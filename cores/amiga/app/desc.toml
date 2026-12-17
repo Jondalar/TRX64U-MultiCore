@@ -39,6 +39,8 @@ reg_seq = "am_video.frame_seq"
 reg_fb_base = 0
 reg_fb_stride = 0
 bpp = 2
+# T316 D2: the rows of mono/host/hdmi_modes_amiga.vh the Picture list offers whatever the screen names (row 5: 1280 x 1024 at 50 Hz, P4); the rows the EDID names are marked
+picture_rows = [0, 1, 2, 5, 6, 7, 8, 9, 10, 11]
 
 [freeze]
 reg_status = "am_machine.status"

@@ -14,7 +14,7 @@ Picture list and its mark), no per-core code there (T192 D24); the manual.
 T234 (the Amiga cores' Frame follow, rows 12-14), T317 D2 (one agent per core).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): 0.3.4 bundle (n034): 6 cores + Amiga + SDK parts built; Amiga opt-in after SDK 0.6.5; board rows (Alex)
+Open (one line, as in the TODO table): 0.3.4 in integration: 6 cores + SDK parts; Amiga opt-in on SDK 0.6.5 (n034-amiga-optin); board rows (Alex)
 
 ---
 
@@ -142,6 +142,10 @@ next SDK release and its pin move; the units below build the tree's `coreapp`.
   VIC path is unchanged (its gateware runs the System Mode's family itself, `mode_req.v`). The local workaround of the Amiga libs, `sysmode_picture` (branch `pkg034-amiga1200`,
   commit `dd432fcbc`, `cores/amiga1200/app/lib/amiga1200.cc` and `cores/amiga/app/lib/amiga.cc`), is this rule for `EDID_ROW_MASK`; it goes away when the Amiga cores' SDK pin
   carries this change: the two libs then call `picture_set_system` again, and the page names the System Mode after NTSC -> PAL with 1280 x 1024 (the workaround left it on NTSC).
+  Removed with the Amiga opt-in (branch `n034-amiga-optin`, on SDK 0.6.5): both libs call `picture_set_system` again; with `picture_rows` the list offers row 5, so PAL
+  with 1280 x 1024 runs row 5 at 50 Hz (unit `pal_1280x1024` in both cores' `test_scale.cc`: start on row 5, a reset requests nothing again).
+  The shared Picture page bench (`tests/coreapp/render/render.cc` `pm_page_case`) follows the table path for a core that opted in: every table row, the mark "EDID" on a
+  row the screen names, the foot "EDID marks the modes your screen names.", row 5 at 50.0 Hz (the opt-in branch's first run went red on the A1200 lane there).
 - **(3) The foot names the rate alone for a System Mode whose values are rates** (`picture.cc:58`, `:421`): a choice row of the core's own whose values are "50 Hz" and "60 Hz" and
   nothing else (the PET's Refresh rate "60 Hz" / "50 Hz", the CPC's System Mode "50 Hz" / "60 Hz") makes the page say "The rate follows the System Mode: 60 Hz." (the family of the System
   Mode in force, not the row's value, which may wait for the next reset). Decided by the value texts, no core name; "MHz" values, other rates (a sample rate "44100 Hz" / "48000 Hz": the review of 12-15 found that the first
@@ -168,9 +172,10 @@ next SDK release and its pin move; the units below build the tree's `coreapp`.
     follows the System Mode: PAL 50 Hz."
   - (4) `test_picture.cc` `home_video_line`: `video.line` is "320 x 200, scale 2", after `set_view(300, 180)` "300 x 180, scale 2", after `set_view(0, 0)` the whole picture again.
 - **The Amiga cores' opt-in** (`cores/amiga/app/lib/amiga.cc`, `cores/amiga1200/app/lib/amiga1200.cc`: `d.picture_rows = 0x0FE7`; both `desc.toml`: `[video] picture_rows =
-  [0, 1, 2, 5, 6, 7, 8, 9, 10, 11]`; both `test_descgen.cc` compare the field) is a commit of its own, AMIGA_COMMIT: the core apps build against the pinned SDK, which has neither the
+  [0, 1, 2, 5, 6, 7, 8, 9, 10, 11]`; both `test_descgen.cc` compare the field) is a commit of its own after the SDK commit ("T316 D2 (Amiga cores): ... opt into their table ...", manual 11.1.8 with it): the core apps build against the pinned SDK, which has neither the
   field nor the record word (an old reader refuses a section 2 of 88 bytes), so it waits for the pin move, and for P4 (row 5 in the gateware, `pkg034-amiga1200`): without row 5 the
-  gateware refuses the request and the previous mode stays.
+  gateware refuses the request and the previous mode stays. Units on the tree's SDK: `test a12_descgen: PASS` (`descgen: amiga1200 ... 2308 fields compared
+  (record, bundle), 0 failed`), `test amiga_descgen: PASS` (`2254 fields compared, 0 failed`).
 - **Open.** S4's picture (ue2emu with zildac's EDID, ux-review): not made here (no `tools/dev.sh`); the coordinator's, after the Amiga commit. Row 5 is never marked: the EDID parse
   (`app/video/edid.cc:250`, `& EDID_ROW_MASK`) keeps no bit 5, so a screen that names 1280 x 1024 at 50 Hz shows no mark there. A start (T288 D5) asks only when the EDID names
   no row of the family that runs: a stored 1280 x 1024 at 50 Hz on a screen that names 50 Hz television rows starts without the question.
@@ -194,7 +199,7 @@ next SDK release and its pin move; the units below build the tree's `coreapp`.
     (`grep -rl fbwin tools ci app`: `descrec.py`, its test, and the sims lists, which name the sim `amiga_fbwin`).
   - What the A1200 must say when it builds against this SDK: `d.fbwin = &picture_window_pal; d.fbwin60 = &picture_window_ntsc;` (both
     `const`), and `[fbwin60]` in `desc.toml` (`y_origin = 22`, `src_h = 241`, `def_lines = 231`, the rest as `[fbwin]`). `op_sysmode` then
-    has no `picture_window = ...` line; `sysmode_picture` stays, because it tells the family (`picture_set_system` or `set_machine_sys`).
+    has no `picture_window = ...` line; `sysmode_picture` stayed until the Amiga opt-in (`n034-amiga-optin`), which calls `picture_set_system` directly.
     Until then the copy in its library keeps working: `fbwin_poll` reads `c->desc` at every call.
   - Proof: unit `fbwin_family` (`tests/coreapp/test_fbwin_family.cc`), `test fbwin_family: PASS 4s`. The display window of the standard
     NTSC screen (0x81..0x1C1 x 0x2C..0xF4) moves the crop window to skip 0 / 234 lines in PAL, to 7 / 230 after `set_machine_sys(NTSC60)`
@@ -550,5 +555,5 @@ D8 (NTSC KERNAL, app only; settles "which ROM goes with which standard" above). 
 
 ### amiga, amiga1200 (n034-amiga)
 
-The merged tree `n034-amiga` (IDE reset branch + fetch margin branch + `origin/integration`, no conflict) was benched once: the fetch-margin numbers are unchanged to the line. `cores/amiga1200/sim/fbload/run.sh 3 1 340 0 0 5 1` (row 5 Fit): `HDMI underruns 0 | A/V late 0 of 328`, writer line avg 2096 max 4081, queue max 1 of 3, `AVLINES whole 658 of 658 requested, paused by an HDMI line 228, words out of place 0`, `PASS tb_fbload`. `... 5 0` (row 5 Integer, D9's trade-off): `HDMI underruns 0 | A/V late 4 of 327`, writer line avg 3105 max 8274, queue max 2 of 3, `AVLINES whole 656 of 658 requested, paused by an HDMI line 366`, `PASS tb_fbload`. The IDE RESET benches of T317 P1 on the same tree (`run_l2check.sh a1200` and `a500`, both PASS) show the two changes do not interfere. `a06e2233b` (SDK table opt-in) is not applied; `sysmode_picture` stays in the libs.
+The merged tree `n034-amiga` (IDE reset branch + fetch margin branch + `origin/integration`, no conflict) was benched once: the fetch-margin numbers are unchanged to the line. `cores/amiga1200/sim/fbload/run.sh 3 1 340 0 0 5 1` (row 5 Fit): `HDMI underruns 0 | A/V late 0 of 328`, writer line avg 2096 max 4081, queue max 1 of 3, `AVLINES whole 658 of 658 requested, paused by an HDMI line 228, words out of place 0`, `PASS tb_fbload`. `... 5 0` (row 5 Integer, D9's trade-off): `HDMI underruns 0 | A/V late 4 of 327`, writer line avg 3105 max 8274, queue max 2 of 3, `AVLINES whole 656 of 658 requested, paused by an HDMI line 366`, `PASS tb_fbload`. The IDE RESET benches of T317 P1 on the same tree (`run_l2check.sh a1200` and `a500`, both PASS) show the two changes do not interfere. `a06e2233b` (SDK table opt-in) is not applied there; `sysmode_picture` stayed in the libs until the opt-in branch `n034-amiga-optin` (after SDK 0.6.5).
 - **Pending:** pipeline bitstream (LUT and WNS of both Amiga cores); board S5 (a screen taking 1280x1024@50, row 5 of `hdmi_modes_amiga.vh`).
