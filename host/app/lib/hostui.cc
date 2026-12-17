@@ -35,6 +35,7 @@
 #include "bootcfg.h"
 #include "fileops.h"
 #include "coremaint.h"
+#include "coretable.h"
 #include "lineedit.h"
 #include "sha256.h"
 #include "coreboot.h"
@@ -1541,7 +1542,7 @@ static bool cm_progress(void *, const char *what, int done, int total, const cha
 static const HcCmEnv &cm_env_ref(void)
 {
     static HcCmEnv env;
-    env.cm = hostfs_cm();
+    env.cm = host_cores();                                      // T319: the core table in front of the card
     env.fo = hostfs_fo();
     env.flow = &flow_env_ref();
     env.ask = cm_ask;
@@ -1601,7 +1602,7 @@ static bool wz_host_set(const char *section, const char *item, const char *label
 static const HcWizEnv &wiz_env_ref(void)
 {
     static HcWizEnv env;
-    env.cm = hostfs_cm();
+    env.cm = host_cores();                                      // T319: the same table as F8 > Cores and ROMs
     env.fo = hostfs_fo();
     env.load = wz_file_load;
     env.go = hc_ui_wiz_go;

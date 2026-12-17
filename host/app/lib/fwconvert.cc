@@ -1,5 +1,6 @@
 #include "fwconvert.h"
 #include "sha256.h"
+#include "coretouch.h"
 #include <string.h>
 #include <stdio.h>
 #include <strings.h>
@@ -369,7 +370,9 @@ FwConvResult fw_convert(FoFs &fs, CorSource &src, const CfwInfo &ci, const FwCon
         fs.remove(part);
         return FWCV_ERR_FS;
     }
-    if (!fs.rename(part, plan.dst)) {
+    bool moved = fs.rename(part, plan.dst);
+    core_touched(plan.dst);                                    // T319 S4: the .cor is new or replaced (or, when the rename failed after the remove, gone): the core table hears it
+    if (!moved) {
         fs.remove(part);
         return FWCV_ERR_FS;
     }

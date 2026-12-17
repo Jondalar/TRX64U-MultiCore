@@ -5,6 +5,7 @@
 #include "fwconvert.h"
 #include "sha256.h"
 #include "known_fw.h"
+#include "coretouch.h"
 #include <stdio.h>
 #include <string.h>
 #include <map>
@@ -174,9 +175,14 @@ static RamFs *fresh()
 
 static uint8_t buf[4096];
 
+// T319 S4: what fw_convert tells the core table (coretouch.h)
+static std::vector<std::string> g_touched;
+static void rec_touch(const char *p) { g_touched.push_back(p); }
+
 int main(int argc, char **argv)
 {
     if (argc < 2) return 2;
+    core_touch_hook() = rec_touch;
     dir = argv[1];
     Bytes cfw = load("vendor.cfw"), want = load("expected_foreign.cor"), icon = load("icon.bin");
     MemSrc src(cfw);
@@ -234,7 +240,9 @@ int main(int argc, char **argv)
     {
         RamFs *fs = fresh();
         CHECK(fwcv_plan(*fs, ci, 0, false, "/SD/cores/vendor.cor", &pl) == FWCV_OK);
+        g_touched.clear();
         CHECK(fw_convert(*fs, src, ci, pl, 0, false, buf, sizeof(buf), 0, 0) == FWCV_OK && fs->files["/SD/cores/vendor.cor"].size() == pl.size);
+        CHECK(g_touched.size() == 1 && g_touched[0] == "/SD/cores/vendor.cor");                    // T319 S4: the new .cor is named to the core table
         MemSrc out(fs->files["/SD/cores/vendor.cor"]);
         CorInfo c;
         CHECK(cor_probe(out, c) == COR_ERR_LARGE && !c.size[COR_PART_ICON]);
@@ -275,7 +283,9 @@ int main(int argc, char **argv)
         MemSrc bad(cfw);
         bad.fail_after_set = true; bad.fail_after = ci.app_data + 100000 > cfw.size() ? ci.bit_off : ci.bit_off + 5000;
         CHECK(fwcv_plan(*fs, ci, 0, true, "/SD/cores/v.cor", &pl) == FWCV_OK);
+        g_touched.clear();
         CHECK(fw_convert(*fs, bad, ci, pl, icon.data(), false, buf, sizeof(buf), 0, 0) == FWCV_ERR_READ && fs->parts() == 0 && !fs->files.count("/SD/cores/v.cor"));
+        CHECK(g_touched.empty());                                                                    // nothing was written: nothing to tell
         delete fs;
     }
     // a cancel

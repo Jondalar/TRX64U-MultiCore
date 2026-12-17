@@ -300,6 +300,7 @@ menu simulator (`tools/menusim/run.sh --host`) over its tree (`tests/hostapp/ren
   - Nit 8, a flow file that is there but cannot be read: the board's loader answers -2 (`hostfs_exists`), `wz_flow_read` says `cannot be read` and page 1
     notes it. `test_wizard`: `flow file there but unreadable: cannot be read`.
   - The ROM page's cost (D15): `cm_rom_list(..., again)` keeps the names of the list before, so a read at every entry opens each `.cor` once (its ROM rows).
+    Replaced by T319 D10 (2026-12-17): `again` is gone; the host's core table answers the names and rows from RAM.
     `test_wizard`: `ROM list read twice: 3 name reads for 3 cores`, `test_wizard: PASS (0 failed)`.
   - UX second review: the folder page's line of the cores without folders stands directly above the two choices (a row, half of what the two foot lines
     held); the two path rows of the folder page are in the secondary colour and page 5's key names white (violet is only the focus). Pictures (menusim,
