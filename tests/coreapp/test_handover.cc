@@ -142,7 +142,7 @@ int main()
             handover_set_safe(&v, true);
             CHECK(handover_safe(&v));
             int wrongv = 0, wrongs = 0;
-            for (unsigned i = offsetof(Handover, safe_sum); i < sizeof(v); i++) {
+            for (unsigned i = offsetof(Handover, safe_sum); i < offsetof(Handover, joymenu_sum); i++) {   // T287: the joystick flag has its own block below
                 for (int bit = 0; bit < 8; bit++) {
                     Handover x = v;
                     ((uint8_t *)&x)[i] ^= (uint8_t)(1 << bit);
@@ -188,6 +188,37 @@ int main()
         memset(&z, 0xA5, sizeof(z));
         CHECK(!handover_safe(&z));                                    // noise
     }
+    // T287 D3 (S3): the joystick-menu flag is a tail field of its own after the host version: Off for a page nobody set, for noise and for another block's check word;
+    // On round-trips and does not disturb the neighbours; a flipped bit of its own word is never read as On
+    {
+        Handover j;
+        handover_fill(&j, "/SD/cores/demo_core.cor", "Amiga 1200", "0.1.0", 0x12345678u, 0, "demo_core");
+        CHECK(!handover_joymenu(&j));                                 // a page nobody set: Off
+        handover_set_host_version(&j, "0.3.4");
+        handover_set_safe(&j, true);
+        handover_set_joymenu(&j, true);
+        CHECK(handover_joymenu(&j) && handover_valid(&j) && handover_safe(&j) && !strcmp(handover_host_version(&j), "0.3.4"));
+        CHECK(offsetof(Handover, joymenu_sum) >= offsetof(Handover, host_version) + sizeof(j.host_version));
+        handover_set_joymenu(&j, false);
+        CHECK(!handover_joymenu(&j) && j.joymenu_sum == 0);
+        handover_set_joymenu(&j, true);
+        Handover o;
+        handover_fill(&o, "/SD/other.cor", "Other", "1.0", 0, 0, "other");
+        o.joymenu_sum = j.joymenu_sum;                                // left behind by another start: its sums are other ones
+        CHECK(!handover_joymenu(&o));
+        Handover z;
+        memset(&z, 0xA5, sizeof(z));
+        CHECK(!handover_joymenu(&z));                                 // noise
+        int wrongj = 0;
+        for (int bit = 0; bit < 32; bit++) {
+            Handover x = j;
+            x.joymenu_sum ^= 1u << bit;
+            wrongj += handover_joymenu(&x) ? 1 : 0;
+        }
+        CHECK_EQ(wrongj, 0);
+        // the policy of the core application (T287 D4, P6): the scan is keyboard-only unless the setting is On and no test with menu_input = "keyboard" is running
+        CHECK(joymenu_keyboard_only(false, true) && joymenu_keyboard_only(false, false) && joymenu_keyboard_only(true, false) && !joymenu_keyboard_only(true, true));
+    }
     // T223 D4: the start file of a large core: path on the .cor's medium, text round trip, refusals
     {
         char p[96], t[STARTFILE_MAX], cor[HANDOVER_PATH_MAX], cfg[HANDOVER_CONFIG_MAX + 2];
@@ -207,6 +238,16 @@ int main()
         CHECK(!startfile_parse("TRXSTART1\nconfig=a\n", 19, cor, sizeof(cor), cfg, sizeof(cfg), &safe));           // no cor=
         CHECK(!startfile_parse("noise", 5, cor, sizeof(cor), cfg, sizeof(cfg), &safe));
         CHECK(startfile_format(t, sizeof(t), "/SD/x.cor", "0123456789012345678901234567890123", false) == 0);         // 34 characters: over HANDOVER_CONFIG_MAX
+        // T287 D3: the file carries the F8 setting as a line of its own; a file without it (an older host) reads as Off, and a reader without the argument skips the line
+        bool jm = true;
+        n = startfile_format(t, sizeof(t), "/SD/cores/demo.cor", "", false, true);
+        CHECK(n > 0 && startfile_parse(t, n, cor, sizeof(cor), cfg, sizeof(cfg), &safe, &jm) && jm && !safe);
+        n = startfile_format(t, sizeof(t), "/SD/cores/demo.cor", "", true, false);
+        CHECK(n > 0 && startfile_parse(t, n, cor, sizeof(cor), cfg, sizeof(cfg), &safe, &jm) && !jm && safe);
+        jm = true;
+        CHECK(startfile_parse("TRXSTART1\ncor=/SD/x.cor\nconfig=\nsafe=0\n", 39, cor, sizeof(cor), cfg, sizeof(cfg), &safe, &jm) && !jm);   // the file of an older host
+        n = startfile_format(t, sizeof(t), "/SD/cores/demo.cor", "", false, true);
+        CHECK(startfile_parse(t, n, cor, sizeof(cor), cfg, sizeof(cfg), &safe));                                       // no joymenu pointer: the line is skipped
     }
     DONE("test_handover");
 }

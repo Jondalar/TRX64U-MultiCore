@@ -366,3 +366,9 @@ for cid in os.listdir(os.path.join(wizvc, "SD/cores")):
     p = os.path.join(wizvc, "SD/cores", cid)
     if cid != "vc20.cor" and cid != "vc20":
         shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+# T318: <root>_wizunk, the wizard's tree and one core the host knows nothing about (no description record, no row in the table): its ROM state is "?", not OK
+wizunk = root + "_wizunk"
+shutil.copytree(wiz, wizunk)
+put_x(wizunk, "SD/cores/mystery.cor", C.pack("Mystery Core", "1.0", bit, app, 0x30000, 0x30010, HOST, contract=C.CONTRACT))
+for sub in ("roms", "saves", "configs"):
+    os.makedirs(os.path.join(wizunk, "SD/cores/mystery", sub), exist_ok=True)

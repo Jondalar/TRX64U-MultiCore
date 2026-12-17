@@ -1,6 +1,6 @@
 # T239.3 D17 part 2: the data tables of a core that a C++ descriptor holds as small structs (sections 7 .. 16 of the description record), as TOML. The values are a real core's,
-# written out once by a throwaway program from its compiled-in descriptor (each core compares its own copy with its descriptor in its unit <core>_descsec); tests/coreapp/test_descsec.cc
-# compiles this file with the real tool and reads it with the real reader, section by section. Only these tables and the pad: no menu, no settings, no ROMs.
+# written out once by a throwaway program from its compiled-in descriptor (copy of the Amiga 1200's tables, done_tag_mask included); tests/coreapp/test_descsec.cc
+# does not read it any more (only its parts 2 and 3 run, on the extra file); no unit compares it with a descriptor. Only these tables and the pad: no menu, no settings, no ROMs.
 [core]
 id = "AMIG"
 name = "Amiga 1200 (AGA, 68020)"
@@ -211,7 +211,7 @@ mbox_lba = 0x1A4
 mbox_done = 0x1A8
 stage_off = 0xC80000
 idle_sync_ms = 1000
-done_tag_mask = 0x0
+done_tag_mask = 0xF0
 
 # the pad of game port 2 (T225): one port fed by the first pad plugged, its map kept per pad
 [pad]

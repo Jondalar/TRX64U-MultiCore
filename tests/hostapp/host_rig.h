@@ -489,6 +489,9 @@ std::string g_rig_host_system = "PAL 50 Hz";
 bool g_rig_app_flash;                                    // T297 D16: [Start] Core program, "SD card" (false) as host.cfg's default
 bool hs_app_flash(void) { return g_rig_app_flash; }
 bool hs_app_flash_set(bool flash) { g_rig_app_flash = flash; return true; }
+bool g_rig_joymenu;                                      // T287 D1: [Input] Joystick in menus, Off (false) as host.cfg's default
+bool hs_joystick_menu(void) { return g_rig_joymenu; }
+bool hs_joystick_menu_set(bool on) { g_rig_joymenu = on; return true; }
 int g_rig_setup_occ = 1;                                 // T299: the occasion --first-start names (1 new, 2 update: tour.h TO_*)
 bool hs_wizard_due(void) { return g_rig_setup_due; }
 int hs_wizard_occasion(void) { return g_rig_setup_due ? g_rig_setup_occ : 0; }
@@ -601,6 +604,7 @@ bool core_stage(const char *path, CorInfo *, const char **why, core_progress_t c
 bool core_swap(const CorInfo *, const char **, core_progress_t, void *) { return false; }
 std::string g_started_cfg = "?";               // T198: what the last core start asked the jump to hand over
 void core_set_start_config(const char *n) { g_started_cfg = n ? n : ""; }
+void core_set_start_joymenu(bool) {}                                // T287 D3: the same for the joystick setting
 void core_set_start_safe(bool) {}                                   // T224 D2: the render bench starts no core; the safe flag has nothing to reach
 void core_jump(const CorInfo *) { exit(1); }
 // T115: the firmware start is recorded, not run

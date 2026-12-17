@@ -2,9 +2,10 @@
 // Amiga edition (cores/amiga, cores/amiga1200 only). Rows 0..11 are the host's own rows, untouched (T234: Frame follow Off, the default, the
 // path of before T188). Rows 12, 13, 14 are T188's (576p, 720p, 1080p at 50 Hz with the raster and the CDCE ratio at which one HDMI frame is
 // the Amiga frame, dot4x x 9/10 / (8 x 227 x 313), within 1 ppm); mode_req.v runs them for a request of row 0..2 only while Frame follow is On,
-// and hdmi_timing follows the core on them. Row 14 has no hm_cdce_lock (a frame-buffer core's row).
+// and hdmi_timing follows the core on them. Row 14 has no hm_cdce_lock (a frame-buffer core's row). Row 5 is 1280x1024 at 50 Hz (T316 D3: this
+// edition only), the timing of the tool's table as it is: no T188 bend, not followed.
 // mode index m = family * 6 + hdmi: family 0 = 50 Hz, 1 = 60 Hz; hdmi 0 576p/480p, 1 720p, 2 1080p, 3 800x600, 4 1024x768, 5 1280x1024
-// the 50 Hz PC rows (3, 4, 5) do not exist (Q5): hm_valid is 0 and every other function answers 0 for them
+// the 50 Hz PC rows (3, 4) do not exist (Q5): hm_valid is 0 and every other function answers 0 for them
 // hm_row: {vic[6:0], gear[3:0], hact[11:0], hfp[11:0], hsync[11:0], hbp[11:0], hpol, vact[10:0], vfp[10:0], vsync[10:0], vbp[10:0], vpol}
 // hm_aspect: AVI picture aspect M1:M0 (0 none, 1 4:3, 2 16:9). hm_rate: the PIXEL clock in Hz (TMDS clock / gear) for N/CTS.
 // hm_cdce: CDCE registers 0x18..0x1B (N[11:4]; N[3:0],R[8:5]; R[4:0],Q[5:3]; Q[2:0],P,range) for the PAL reference (frame-buffer cores).
@@ -16,6 +17,7 @@ function hm_valid(input [3:0] m);
     4'd0: hm_valid = 1'b1;  // 576p/480p 50 Hz
     4'd1: hm_valid = 1'b1;  // 1280x720 50 Hz
     4'd2: hm_valid = 1'b1;  // 1920x1080 50 Hz
+    4'd5: hm_valid = 1'b1;  // 1280x1024 50 Hz (T316 Amiga row)
     4'd6: hm_valid = 1'b1;  // 576p/480p 60 Hz
     4'd7: hm_valid = 1'b1;  // 1280x720 60 Hz
     4'd8: hm_valid = 1'b1;  // 1920x1080 60 Hz
@@ -34,6 +36,7 @@ function [104:0] hm_row(input [3:0] m);
     4'd0: hm_row = {7'd17, 4'd5, 12'd720, 12'd12, 12'd64, 12'd68, 1'b0, 11'd576, 11'd5, 11'd5, 11'd39, 1'b0};  // 576p/480p 50 Hz
     4'd1: hm_row = {7'd19, 4'd2, 12'd1280, 12'd440, 12'd40, 12'd220, 1'b1, 11'd720, 11'd5, 11'd5, 11'd20, 1'b1};  // 1280x720 50 Hz
     4'd2: hm_row = {7'd31, 4'd1, 12'd1920, 12'd528, 12'd44, 12'd148, 1'b1, 11'd1080, 11'd4, 11'd5, 11'd36, 1'b1};  // 1920x1080 50 Hz
+    4'd5: hm_row = {7'd0, 4'd1, 12'd1280, 12'd48, 12'd112, 12'd248, 1'b1, 11'd1024, 11'd27, 11'd3, 11'd38, 1'b1};  // 1280x1024 50 Hz (T316 Amiga row)
     4'd6: hm_row = {7'd1, 4'd5, 12'd640, 12'd16, 12'd96, 12'd48, 1'b0, 11'd480, 11'd10, 11'd2, 11'd33, 1'b0};  // 576p/480p 60 Hz
     4'd7: hm_row = {7'd4, 4'd2, 12'd1280, 12'd110, 12'd40, 12'd220, 1'b1, 11'd720, 11'd5, 11'd5, 11'd20, 1'b1};  // 1280x720 60 Hz
     4'd8: hm_row = {7'd16, 4'd1, 12'd1920, 12'd88, 12'd44, 12'd148, 1'b1, 11'd1080, 11'd4, 11'd5, 11'd36, 1'b1};  // 1920x1080 60 Hz
@@ -52,6 +55,7 @@ function [1:0] hm_aspect(input [3:0] m);
     4'd0: hm_aspect = 2'd1;  // 576p/480p 50 Hz
     4'd1: hm_aspect = 2'd2;  // 1280x720 50 Hz
     4'd2: hm_aspect = 2'd2;  // 1920x1080 50 Hz
+    4'd5: hm_aspect = 2'd0;  // 1280x1024 50 Hz (T316 Amiga row)
     4'd6: hm_aspect = 2'd1;  // 576p/480p 60 Hz
     4'd7: hm_aspect = 2'd2;  // 1280x720 60 Hz
     4'd8: hm_aspect = 2'd2;  // 1920x1080 60 Hz
@@ -70,6 +74,7 @@ function hm_locked(input [3:0] m);
     4'd0: hm_locked = 1'b0;  // 576p/480p 50 Hz
     4'd1: hm_locked = 1'b0;  // 1280x720 50 Hz
     4'd2: hm_locked = 1'b1;  // 1920x1080 50 Hz
+    4'd5: hm_locked = 1'b0;  // 1280x1024 50 Hz (T316 Amiga row)
     4'd6: hm_locked = 1'b0;  // 576p/480p 60 Hz
     4'd7: hm_locked = 1'b0;  // 1280x720 60 Hz
     4'd8: hm_locked = 1'b1;  // 1920x1080 60 Hz
@@ -88,6 +93,7 @@ function [31:0] hm_rate(input [3:0] m);
     4'd0: hm_rate = 32'd27067117;  // 576p/480p 50 Hz
     4'd1: hm_rate = 32'd74434572;  // 1280x720 50 Hz
     4'd2: hm_rate = 32'd148869143;  // 1920x1080 50 Hz
+    4'd5: hm_rate = 32'd92161862;  // 1280x1024 50 Hz (T316 Amiga row)
     4'd6: hm_rate = 32'd25125345;  // 576p/480p 60 Hz
     4'd7: hm_rate = 32'd74035605;  // 1280x720 60 Hz
     4'd8: hm_rate = 32'd148071211;  // 1920x1080 60 Hz
@@ -106,6 +112,7 @@ function [31:0] hm_cdce(input [3:0] m);
     4'd0: hm_cdce = 32'h0190238D;  // N 25 M 7 P 3 Q 28 R 4: TMDS 135.335585 MHz (-5.66 ppm), pixel 27.067117 MHz
     4'd1: hm_cdce = 32'h037033ED;  // N 55 M 14 P 3 Q 31 R 6: TMDS 148.869143 MHz (-4.79 ppm), pixel 74.434572 MHz
     4'd2: hm_cdce = 32'h037033ED;  // N 55 M 14 P 3 Q 31 R 6: TMDS 148.869143 MHz (-4.79 ppm), pixel 148.869143 MHz
+    4'd5: hm_cdce = 32'h0C512A6C;  // N 197 M 81 P 3 Q 19 R 37: TMDS 92.161862 MHz (-31.87 ppm), pixel 92.161862 MHz
     4'd6: hm_cdce = 32'h1311834D;  // N 305 M 92 P 3 Q 26 R 48: TMDS 125.626727 MHz (-64.41 ppm), pixel 25.125345 MHz
     4'd7: hm_cdce = 32'h2A416BED;  // N 676 M 173 P 3 Q 31 R 45: TMDS 148.071211 MHz (+10.82 ppm), pixel 74.035605 MHz
     4'd8: hm_cdce = 32'h2A416BED;  // N 676 M 173 P 3 Q 31 R 45: TMDS 148.071211 MHz (+10.82 ppm), pixel 148.071211 MHz

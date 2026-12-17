@@ -1,5 +1,5 @@
-// T239.3 D17 part 2: the data tables of sections 7 .. 17 of the description record. (1) golden/desc_sections.toml holds the Amiga 1200's tables; it is compiled by the real tool, read by
-// the real reader and compared field by field with amiga1200_desc (reset writes, ID feature, report registers, raw keys, mouse, picture window, ROM set, window media, sector media).
+// T239.3 D17 part 2: the data tables of sections 7 .. 17 of the description record. (1) golden/desc_sections.toml holds the Amiga 1200's tables; this unit no longer reads it (main takes argv[1], the compiled
+// file, only as an argument count; no amiga1200_desc comparison runs here). Only parts (2) and (3) run:
 // (2) golden/desc_sections_extra.toml holds what no compiled-in descriptor has together: a ROM whose content the core's code checks, a second picture, a core that takes the keys that are
 // down, a ROM set whose format functions the code does not give, media slots with a replace action; its values are asserted here, and every hook the record names must be provided
 // by the code or the record is refused. (3) a damaged section is refused with a sentence that names the record and the section.
@@ -97,6 +97,10 @@ int main(int argc, char **argv)
             CHECK_EQ(v.reg_latest, 0xD0); CHECK_EQ(v.reg_seq, 0xD1); CHECK_EQ(v.reg_fb_base, 0xD4); CHECK_EQ(v.reg_fb_stride, 0xD8);
             CHECK_EQ(v.bpp, 2); CHECK_EQ(v.pxfmt, 0); CHECK_EQ(v.h60, 192);
         }
+        // T316 D2: the 22-word section 2 - the picture, a square pixel (the aspect words 0 0) and the rows of the table its Picture list offers
+        CHECK_EQ(got.video.w, 320u); CHECK_EQ(got.video.h, 200u); CHECK_EQ(got.video.reg_fb_stride, 0xC8);
+        CHECK_EQ(got.video.aspect_x, 0); CHECK_EQ(got.video.aspect_y, 0);
+        CHECK_EQ(got.picture_rows, 0x0FE7);
         CHECK(got.romset != 0 && got.romset->version == 0 && got.romset->pick == 0 && got.romset->max == 4 && got.romset->sizes[0] == 8192 && got.romset->sizes[1] == 0);
         CHECK_STR(got.romset->labels->text[0], "Auto");
         CHECK_EQ(got.nmedia, 3);

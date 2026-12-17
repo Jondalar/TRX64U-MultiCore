@@ -6,6 +6,9 @@
 uint32_t picmodes_row_dhz(int row)
 {
     const EdidRow *r = edid_row(row);
+    if (row >= VID_HDMI_800x600 && row <= VID_HDMI_1280x1024) {
+        return 500;                                // T316 P4: a 50 Hz PC row of a core's table (tools/hdmi_modes.py MODES[(0, 3..5)]: 1040 x 672, 1344 x 806, 1688 x 1092, each 50.000 Hz)
+    }
     if (!r || !r->htotal || !r->vtotal) {
         return 0;
     }
@@ -43,6 +46,18 @@ void picmodes_set_row(PictureModes *pm, int i, const char *name, int hdmi, uint1
     pm->sys60 = msys == VID_SYS_NTSC60;
 }
 
+void picmodes_set_row_at(PictureModes *pm, int i, const char *name, int row, uint16_t named, uint16_t native, int msys, int now_hdmi, bool cur_auto)
+{
+    PictureModeRow &r = pm->row[i];
+    snprintf(r.name, sizeof(r.name), "%s", name);
+    r.refresh_dhz = row >= 0 ? picmodes_row_dhz(row) : 0;
+    r.native = row >= 0 && ((native >> row) & 1u);
+    r.named = row >= 0 && ((named >> row) & 1u);
+    r.mode = -1;                                                                        // as picmodes_set_row: the cursor keeps a row by its name (picpage_refresh)
+    r.now = !cur_auto && row >= 0 && video_row_hdmi(row) == now_hdmi;
+    pm->sys60 = msys == VID_SYS_NTSC60;
+}
+
 void picmodes_mode_text(uint16_t mask, int sys, int hdmi, char *out, int n)
 {
     int row;
@@ -74,7 +89,7 @@ void picmodes_refresh_text(const PictureModes *pm, int i, char *out, int n)
 void picmodes_tag_text(const PictureModes *pm, int i, char *out, int n)
 {
     const PictureModeRow &r = pm->row[i];
-    snprintf(out, n, "%s%s%s%s%s", r.now ? "now" : "", r.now && r.native ? "  " : "", r.native ? "native" : "", (r.now || r.native) && r.named ? "  " : "", r.named ? "*" : "");
+    snprintf(out, n, "%s%s%s%s%s", r.now ? "now" : "", r.now && r.native ? "  " : "", r.native ? "native" : "", (r.now || r.native) && r.named ? "  " : "", r.named ? "EDID" : "");   // T316 D2: the mark of a row the screen's EDID names
 }
 
 static bool picmodes_other_family(const PictureModes *pm, int i)   // T187 F6: a row of the other family than the machine's (a PC mode has only a 60 Hz row)
@@ -115,7 +130,9 @@ void picmodes_info(const PictureModes *pm, char *out, int n)
         }
         return;
     }
-    if (pm->no_edid) {
+    if (pm->table) {                                                                 // T316 D2: the list is the core's table; the EDID only marks
+        picmodes_append(out, n, pm->no_edid ? "The screen did not name its modes." : "EDID marks the modes your screen names.");
+    } else if (pm->no_edid) {
         picmodes_append(out, n, "The screen did not name its modes; the standard TV modes are listed.");
     } else if (pm->fallback) {
         snprintf(t, sizeof(t), "This screen names no %d Hz modes; %d Hz modes are listed.", pm->sys60 ? 60 : 50, pm->sys60 ? 50 : 60);
@@ -130,7 +147,7 @@ void picmodes_info(const PictureModes *pm, char *out, int n)
     }
     snprintf(t, sizeof(t), "The rate follows the System Mode: %s.", pm->msys_name);   // T235 D4: the rate is the machine's, not a choice of the picture
     picmodes_append(out, n, t);
-    if (nother > 0 && !pm->no_edid && !pm->fallback) {                               // T259 D12: the rows that keep their own rate, named from the table
+    if (nother > 0 && (pm->table || (!pm->no_edid && !pm->fallback))) {             // T259 D12: the rows that keep their own rate, named from the table
         char names[120] = "";
         int k = 0;
         for (int i = first; i < pm->n; i++) {

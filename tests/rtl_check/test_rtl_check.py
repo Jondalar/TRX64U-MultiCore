@@ -259,7 +259,7 @@ rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cor
               "--bus", "vc20_core:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
               "--bus", "layer2_vc20:write=drv_io_wr,read=drv_io_rd,address=drv_io_addr,data=drv_io_wdata,response=drv_io_rdata", "--window", "0x10020000:0x4000:full",
               "--toml-a", os.path.join(ROOT, "cores", "vc20", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
-must(rc == 0 and "8 block(s), 33 properties agree" in out, "vc20: 8 blocks, 33 properties of gateware.toml agree with the RTL of the partial (the core window with the POT block of T269, and the drive_a block behind drive_l2: no WD177x, no side, no drivetype)", out)
+must(rc == 0 and "8 block(s), 34 properties agree" in out, "vc20: 8 blocks, 34 properties of gateware.toml agree with the RTL of the partial (the core window with the POT block of T269, and the drive_a block behind drive_l2: no WD177x, no side, no drivetype)", out)
 
 rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/amiga1200/app/rtl_check_sources.tcl",
               "--top", "layer2_amiga",
@@ -284,7 +284,7 @@ rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cor
               "--bus", "layer2_c264:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
               "--bus", "layer2_c264:write=drv_io_wr,read=drv_io_rd,address=drv_io_addr,data=drv_io_wdata,response=drv_io_rdata", "--window", "0x10020000:0x4000:full",
               "--toml-a", os.path.join(ROOT, "cores", "c264", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
-must(rc == 0 and "7 block(s), 35 properties agree" in out, "c264: 7 blocks, 35 properties of gateware.toml agree with the RTL of the core window (c264_regs.v: the IRQ pair, the DDR2 calibration, the machine, the ROM aperture's selector with the cartridge and tape pins, the frame buffers; page 6 is the hand-over to the host's pixel layer) and of its own drive_a block behind drive_l2 (no WD177x, no side, no drivetype)", out)
+must(rc == 0 and "7 block(s), 36 properties agree" in out, "c264: 7 blocks, 36 properties of gateware.toml agree with the RTL of the core window (c264_regs.v: the IRQ pair, the DDR2 calibration, the machine, the ROM aperture's selector with the cartridge and tape pins, the frame buffers; page 6 is the hand-over to the host's pixel layer) and of its own drive_a block behind drive_l2 (no WD177x, no side, no drivetype)", out)
 
 rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/zxnext/app/rtl_check_sources.tcl",
               "--top", "layer2_zxnext",
@@ -328,7 +328,7 @@ must(rc == 1 and all(f in out for f in ['block geom, property frame_clks (dir r)
 rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/cpc/app/rtl_check_sources.tcl", "--top", "layer2_cpc",
               "--bus", "layer2_cpc:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
               "--toml-a", os.path.join(ROOT, "cores", "cpc", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
-must(rc == 1 and all(f in out for f in ['block geom, property frame_clks (dir r): byte +0x0 (0x101A0030) has no read']) and "1 finding(s)" in out, "cpc: T264 named every byte the RTL decodes, the interpreter is frozen (T264 P3) and counts a byte that answers the constant 0 as no read: frame_clks is 32 bit since T264, byte 030 answers the constant 0 of 0x99900. Before T264: 12 blocks, 41 properties of gateware.toml agree with the RTL of the core window (cpc_regs.v's ident, irq, ddr_cal, geometry, machine, video, window page, tape, key-injection, disk and the two dirty maps; page 6, the host's pixel layer, is not described)")
+must(rc == 1 and all(f in out for f in ['block geom, property frame_clks (dir r): byte +0x3 (0x101A0033) has no read']) and "1 finding(s)" in out, "cpc: T264 named every byte the RTL decodes, the interpreter is frozen (T264 P3) and counts a byte that answers the constant 0 as no read: frame_clks is 32 bit since T264; since T316 it is 0x99900 or 0x80F40 by standard, so byte 030 decodes and byte 033 answers the constant 0. Before T264: 12 blocks, 41 properties of gateware.toml agree with the RTL of the core window (cpc_regs.v's ident, irq, ddr_cal, geometry, machine, video, window page, tape, key-injection, disk and the two dirty maps; page 6, the host's pixel layer, is not described)", out)
 
 rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/pet/app/rtl_check_sources.tcl", "--top", "layer2_pet",
               "--bus", "layer2_pet:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
@@ -339,13 +339,13 @@ rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cor
               "--bus", "layer2_c128:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
               "--bus", "layer2_c128:write=drv_io_wr,read=drv_io_rd,address=drv_io_addr,data=drv_io_wdata,response=drv_io_rdata", "--window", "0x10020000:0x4000:full",
               "--toml-a", os.path.join(ROOT, "cores", "c128", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"), "--define", "VDC64", "--define", "ROM_CACHE", "--define", "RAM_DDR2", "--define", "SID2", "--define", "SOCK_AUDIO", "--define", "TAPE", "--define", "NO_NET", "--define", "NO_VIC_SCALER")
-must(rc == 0 and "20 block(s), 107 properties agree" in out, "c128: 20 blocks, 107 properties (T269 added the POT and SID blocks; before: 17 blocks, 86) of gateware.toml agree with the RTL of the core window (the C64U window's ident, irq, ddr_cal, caps and tape pins, the host's pixel layer capture, the C128's page E: id, irq, machine, ROM line cache, video, cold start, character store, counters, activity) and of the drive window behind c64u_drive_l2 (mm_drive: the 1541 block and the WD177x block of the 1581)", out)
+must(rc == 0 and "21 block(s), 114 properties agree" in out, "c128: 21 blocks, 114 properties (T308 added the reDIP:SID/CIA block; T269 the POT and SID blocks; before: 17 blocks, 86) of gateware.toml agree with the RTL of the core window (the C64U window's ident, irq, ddr_cal, caps and tape pins, the host's pixel layer capture, the C128's page E: id, irq, machine, ROM line cache, video, cold start, character store, counters, activity) and of the drive window behind c64u_drive_l2 (mm_drive: the 1541 block and the WD177x block of the 1581)", out)
 
 rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/c64scpu/app/rtl_check_sources.tcl", "--top", "layer2_c64scpu",
               "--bus", "layer2_c64scpu:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
               "--bus", "layer2_c64scpu:write=drv_io_wr,read=drv_io_rd,address=drv_io_addr,data=drv_io_wdata,response=drv_io_rdata", "--window", "0x10020000:0x4000:full",
               "--toml-a", os.path.join(ROOT, "cores", "c64scpu", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"), "--define", "SOCK_AUDIO")
-must(rc == 0 and "16 block(s), 71 properties agree" in out, "c64scpu: 16 blocks, 71 properties of gateware.toml agree with the RTL of the core window (ident, irq, ddr_cal, machine, status, ROM control and base, SuperCPU ROM window, character store, cold start, counters) and of the drive window behind its mm_drive (the 1541 block and the WD177x block of the 1581)", out)
+must(rc == 0 and "19 block(s), 91 properties agree" in out, "c64scpu: 19 blocks, 91 properties (T310 D5, D7 added the cartridge page c64cart and SLOT_CTRL of page 7; before: 17 blocks, 76) of gateware.toml agree with the RTL of the core window (ident, irq, ddr_cal, machine, status, ROM control and base, SuperCPU ROM window, character store, cold start, counters, SID and CIA settings, the cartridge page, the expansion port's ROM_WR_EN) and of the drive window behind its mm_drive (the 1541 block and the WD177x block of the 1581)", out)
 
 rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/diag/app/rtl_check_sources.tcl",
               "--top", "layer2_diag",
@@ -379,9 +379,9 @@ with tempfile.TemporaryDirectory() as td:
                   "--scan", "0:0x200", "-j", "1", "--toml-a-out", out_toml, "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"),
                   "--compare", os.path.join(ROOT, "cores", "vc20", "app", "gateware.toml"))
     text = open(out_toml).read() if os.path.exists(out_toml) else ""
-    must(rc == 0 and "emit: " in out and "5 block(s), 18 properties agree with the RTL" in out and '[identity]' in text and 'name = "ident"' in text and 'name = "caps"' in text,
+    must(rc == 0 and "emit: " in out and "5 block(s), 17 properties agree with the RTL" in out and '[identity]' in text and 'name = "ident"' in text and 'name = "caps"' in text,
          "emit: the VIC-20's core window (bytes 0..0x1FF) is written from the decode as 5 blocks, 17 properties with the standard block (id, caps, caps2, build), and `check` agrees with the same RTL", out)
-    must("identical (address, width, count, dir): 16" in out and "bytes the RTL decodes that the hand-written file does not describe: 0 bytes" in out,
+    must("identical (address, width, count, dir): 15" in out and "bytes the RTL decodes that the hand-written file does not describe: 0 bytes" in out,
          "emit --compare: 15 of the hand-written properties of cores/vc20/app/gateware.toml in that range are the same register (address, width, dir); the RTL has no byte the hand-written file leaves out", out)
 
 # D55 review 1a/4a: a stray `endif / `else is Unsupported (not an IndexError); a rejected emit leaves no file

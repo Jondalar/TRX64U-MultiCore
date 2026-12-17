@@ -311,7 +311,7 @@ if [ -f "$out/null_full.bit" ] && [ -f "$out/hostapp.app" ]; then
 else
   echo "no null_full.bit or hostapp.app in this package: no .txu"
 fi
-BITDIR="$c64u" HANDOFF_DIR="$HANDOFF" python3 - "$out" "$sha" "$(git -C "$ROOT" rev-parse HEAD)" "$(branch_slug)" "$(cat "$trxapps/trxapps_commit")" "$("$ROOT/ci/version.sh" bundle)" \
+BITDIR="$c64u" HANDOFF_DIR="$HANDOFF" SDK_PIN="${SDK_PIN:-}" python3 - "$out" "$sha" "$(git -C "$ROOT" rev-parse HEAD)" "$(branch_slug)" "$(cat "$trxapps/trxapps_commit")" "$("$ROOT/ci/version.sh" bundle)" \
   "$("$ROOT/ci/version.sh" host)" "$("$ROOT/ci/version.sh" hostapp)" "$("$ROOT/ci/version.sh" coreapp)" "$ROOT" <<'PY'
 import hashlib, json, os, sys
 out, short, full, branch, trxapps, version, v_host, v_menu, v_coreapp, root = sys.argv[1:]
@@ -341,7 +341,7 @@ for f in names:
         continue
     data = open(os.path.join(out, f), "rb").read()
     files[f] = {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
-json.dump({"trx64_commit": full, "trxapps_commit": trxapps, "branch": branch, "version": version,
+json.dump({"trx64_commit": full, "trxapps_commit": trxapps, "branch": branch, "version": version, "sdk_release": os.environ.get("SDK_PIN", ""),
            "parts": {"host_gateware": v_host, "host_menu": v_menu, "core_app": v_coreapp, "cores": cor_versions()},
            "gateware_key": open(os.path.join(os.environ["BITDIR"], "key")).read().strip(),
            "bitstream_from": open(os.path.join(os.environ["BITDIR"], "from")).read().strip(),

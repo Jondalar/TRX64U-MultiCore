@@ -136,6 +136,8 @@ module c64_top_c64scpu #(
 
   // Flags
   input  wire [15:0] flags,
+  input  wire [39:0] sid_fc,            // T308: the 6581 filter curve, {SID 2 offset 11, base 9, SID 1 offset 11, base 9} (c64scpu_regs.v, synchronised in c64_core_c64scpu.v)
+  input  wire        sid2_model,        // T308 D8: SID 2's model, 1 = 8580 (c64scpu_regs.v SID_CFG b5, synchronised in c64_core_c64scpu.v); flags[1] is SID 1's
   input  wire  [2:0] reu_size,          // Gideon's REU size 0 = 128K ... 7 = 16M (c64_reu)
 
   // IEC serial bus
@@ -753,8 +755,9 @@ assign sid_f_full = 1'b0;
 assign sid_f_empty = 1'b1;
 assign sid_f_quiet = 1'b1;
 assign sid_lv_data = 8'd0;
-// T269 D1: the copy of the vendor wrapper that hands out the SID's discharge phase (cores/c64u/c64_redip_sid_pot.v)
-c64_redip_sid_pot c64_redip_sid_0 (
+// T269 D1: the copy of the vendor wrapper that hands out the SID's discharge phase; T308: this core's own copy of it (c64scpu_redip_sid.v) with the filter curve
+// inputs and SID 2's own model (D8)
+c64scpu_redip_sid c64_redip_sid_0 (
   .clk                 (clk),
   .reset               (cpu_reset),
   .clk_phi             (vic_clk_phi),
@@ -770,12 +773,17 @@ c64_redip_sid_pot c64_redip_sid_0 (
   .audio_sample_word_0 (sid_audio_sample_word_0),
   .audio_sample_word_1 (sid_audio_sample_word_1),
   .sid_model           (sid_model),
+  .sid2_model          (sid2_model),
   .sid_dual            (sid_dual),
   .sid_pan             (sid_pan),
   .sid_auto_mono       (sid_auto_mono),
   .pot_x               (sid_pot_x),
   .pot_y               (sid_pot_y),
-  .pot_dis             (pot_dis)
+  .pot_dis             (pot_dis),
+  .fc1_base            (sid_fc[8:0]),
+  .fc1_offset          (sid_fc[19:9]),
+  .fc2_base            (sid_fc[28:20]),
+  .fc2_offset          (sid_fc[39:29])
 );
 `else
 c64_trx_sid_c64u c64_trx_sid_0 (

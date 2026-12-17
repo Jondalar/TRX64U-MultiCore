@@ -255,8 +255,8 @@ module layer2_apple2 #(
     output wire win_port_we
 );
 
-    // The Apple //e: its machine, memories and registers are in cores/apple2/rtl/trx (a2_core.vhd). The machine runs on sys_clk (the host's NTSC
-    // mode: 32.7273 MHz, 7/16 of it is the Apple's 14.318 MHz), the register bus on cpu_clk. There is no 1541 and no IEC bus.
+    // The Apple //e: its machine, memories and registers are in cores/apple2/rtl/trx (a2_core.vhd). The machine runs on sys_clk (the host's clock of
+    // its vmode_sys, 31.5-32.8 MHz; the 14M enable is a phase accumulator of the standard and of that clock, T316), the register bus on cpu_clk. There is no 1541 and no IEC bus.
     // Freeze (T83 Q6 as changed, T85, D10: choosing Freeze must freeze): the contract's machine pause stops the whole machine. The
     // application's C64_STOP arrives as app_stop; c64_halt_req = machine_ctl[3] | (app_stop & app_pause) with app_pause = gate_frz &
     // !machine_ctl[4] (top.v); mc_halt_s[1] (a System Mode switch) and machine_ctl[1] (the JTAG CPU pause) hold the machine as well.
@@ -264,7 +264,7 @@ module layer2_apple2 #(
     wire a_running, a_halted, a_drv_led, a_drv_hd;
     wire [31:0] a_ce_cnt, a_sig;
     a2_core #(.AUX_DDR(1), .MOUSE(1)) apl (
-        .sys_clk(sys_clk), .sys_rst(sys_rst), .cpu_clk(cpu_clk), .mclk(mclk), .ui_clk(ui_clk), .ui_rst(ui_rst),
+        .sys_clk(sys_clk), .sys_rst(sys_rst), .vmode_sys(vmode_sys), .cpu_clk(cpu_clk), .mclk(mclk), .ui_clk(ui_clk), .ui_rst(ui_rst),
         .reset_req(core_reset_req), .halt_req(c64_halt_req | mc_halt_s[1] | machine_ctl[1]), .halted(a_halted), .running(a_running),
         .keys(c64_keys), .joy1(c64_joy1), .joy2(c64_joy2), .restore(c64_restore),
         .dma_req_tgl(dma_req_tgl), .dma_addr(dma_addr), .dma_we(dma_we), .dma_wdata(dma_wdata), .dma_rom(dma_rom),

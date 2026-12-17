@@ -42,7 +42,7 @@ set core_read {
     $core/c64_redip_cia/via_core.sv \
     $core/c64_redip_sid/reDIP-SID/gateware/sid_pkg.sv \
     {*}[lsort [glob $core/c64_redip_sid/reDIP-SID/gateware/*.sv]] \
-    $core/c64_redip_sid/sid_api.sv $core/c64_redip_sid/sid_multi.sv $core/c64_redip_sid/muladd.sv \
+    $core/c64_redip_sid/sid_api.sv $c64scpu/c64scpu_sid_api.sv $core/c64_redip_sid/sid_multi.sv $core/c64_redip_sid/muladd.sv \
     {*}[glob $core/hdmi/*.sv] ]
   read_verilog -sv [list \
     {*}[lsearch -all -inline -not -regexp [glob $core/*.v] {/c64_(top|turbo|bus_arbiter)\.v$}] {*}[glob $core/cdc/*.v] $core/hdmi/hdmi.v \
@@ -55,14 +55,14 @@ set core_read {
     $kawari/pixel_sequencer.v $kawari/matrix.v $kawari/lightpen.v $kawari/hires_dvi_sync_scaled.v \
     $kawari/hires_pixel_sequencer.v $kawari/hires_matrix.v $kawari/hires_addressgen.v $kawari/cycles.v \
     $kawari/comp_sync.v $kawari/bus_access.v $kawari/border.v $kawari/addressgen_spartan.v $c64scpu/vicii_c64scpu.v ]
-  read_verilog -sv [list ../cores/c64u/c64_redip_sid_pot.v ../cores/c64u/pot_port.v]
+  read_verilog -sv [list $c64scpu/c64scpu_redip_sid.v ../cores/c64u/pot_port.v]
   read_verilog -sv [list $c64scpu/c64_top_c64scpu.v $c64u/c64_turbo_c64u.v $c64scpu/c64_bus_arbiter_c64scpu.v]
   read_verilog $c64scpu/c64_core_c64scpu.v $c64scpu/c64_mem_c64scpu.v $c64scpu/c64scpu_ramd.v $c64scpu/c64scpu_romc.v $c64scpu/c64scpu_chr.v $c64scpu/scpu_pport.v $c64scpu/cpu65816_c64scpu.v $c64scpu/scpu_mem.v $c64scpu/scpu_cache.v $c64scpu/scpu_cfgtab.v $c64u/cart_slot_c64u.v $c64u/slot_port_c64u.v
   read_xdc -mode out_of_context $c64scpu/c64_core_ooc.xdc
 }
 set core_files [concat [trx_tree $core] [trx_tree $trxsid] [glob $c64scpu/*.v] [glob $c64scpu/cpu/*.vhd] \
-  $c64u/c64_turbo_c64u.v $c64u/cart_slot_c64u.v $c64u/slot_port_c64u.v [lsort [glob mem/*.mem]]]
-# one SID block (SID_REDIP; SID2 in the build's defines makes it two SIDs), no turbo (NO_TURBO: the engine stays as the CPU's clock source), no REU unless the build asks for it
+  $c64u/c64_turbo_c64u.v $c64u/cart_slot_c64u.v $c64u/slot_port_c64u.v $c64scpu/c64scpu_sid_api.sv [lsort [glob mem/*.mem]]]
+# one SID block (SID_REDIP: two SIDs, the register page sets their model, the second SID's mode and the filter curves, T308), no turbo (NO_TURBO: the engine stays as the CPU's clock source), no REU unless the build asks for it
 set core_synth [list -include_dirs [list $core $kawari $core/c64_redip_sid/reDIP-SID/gateware] \
   -verilog_define SID_REDIP -verilog_define NO_TURBO -verilog_define NO_REU]
 puts "=== c64scpu core"

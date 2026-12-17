@@ -22,6 +22,14 @@
 #define C128_POT_MODE      C128_OFS(DRV_pot_pot_mode_ADDR)
 #define C128_POT_X1        C128_OFS(DRV_pot_pot_x1_ADDR)
 #define C128_POT_Y1        C128_OFS(DRV_pot_pot_y1_ADDR)
+// T308: the SID and CIA settings (page E, block sid): live, a cold start leaves them. 16 bit values are two writes, low byte first
+#define C128_SID_MODEL     C128_OFS(DRV_sid_model_ADDR)               // b0 = 1: SID 1 is an 8580, b1 = 1: SID 2 is an 8580 (T308 D8; reset 0: both 6581)
+#define C128_SID_CIA       C128_OFS(DRV_sid_cia_ADDR)                 // b0 = 1: both CIAs are the 8521 (reset 1), 0: the 6526
+#define C128_SID_SID2      C128_OFS(DRV_sid_sid2_ADDR)                // b0 second SID on, b1 pan (SID 1 left, SID 2 right), b2 auto mono (reset 7)
+#define C128_SID_F1_BASE   C128_OFS(DRV_sid_f1_base_ADDR)             // 9 bit, SID 1's 6581 filter curve (reset 245)
+#define C128_SID_F1_OFFSET C128_OFS(DRV_sid_f1_offset_ADDR)           // 11 bit two's complement (reset -780)
+#define C128_SID_F2_BASE   C128_OFS(DRV_sid_f2_base_ADDR)
+#define C128_SID_F2_OFFSET C128_OFS(DRV_sid_f2_offset_ADDR)
 #define C128_XKEYS         C128_OFS(DRV_machine_xkeys_ADDR)              // 24 bits, 028-02A: byte n = extra matrix column Kn, bit r = row r, 1 = pressed
 #define C128_XSPECIAL      C128_OFS(DRV_machine_xspecial_ADDR)              // levels, the core acts on the rising edge
 #define C128_XS_CAPSLK   0x01

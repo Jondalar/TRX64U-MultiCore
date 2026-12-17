@@ -41,6 +41,20 @@
 #define SCPU_SW_JIFFY    0x02
 #define SCPU_SW_RESET    0x01
 
+// T308: the SID and CIA settings (page E, block sid): live, a cold start leaves them. 16 bit values are two writes, low byte first
+#define SCPU_SID_CFG       SCPU_OFS(DRV_sid_cfg_ADDR)                 // b0 cia (1: 8521, 0: 6526), b1 SID 1 model (1: 8580), b2 dual, b3 pan, b4 auto mono, b5 SID 2 model (1: 8580, T308 D8) (reset 0x1D)
+#define SCPU_SID_F1_BASE   SCPU_OFS(DRV_sid_f1_base_ADDR)             // 9 bit, SID 1's 6581 filter curve (reset 245)
+#define SCPU_SID_F1_OFFSET SCPU_OFS(DRV_sid_f1_offset_ADDR)           // 11 bit two's complement (reset -780)
+#define SCPU_SID_F2_BASE   SCPU_OFS(DRV_sid_f2_base_ADDR)
+#define SCPU_SID_F2_OFFSET SCPU_OFS(DRV_sid_f2_offset_ADDR)
+
+// T310 D7: the expansion port. SLOT_CTRL (c64u_sys.v page 7, gateware.toml block slot) is a 32-bit register: bytes 0-2 are collected and byte 3 commits the word; b1 ROM_WR_EN
+#define SCPU_SLOT_CTRL      SCPU_OFS(DRV_slot_ctrl_ADDR)
+#define SCPU_SLOT_ROM_WR_EN DRV_slot_ctrl_rom_wr_en_MASK
+// the board block of the host (u64_sys, sdk.toml base_blocks): an absolute address outside the core window, read with CoreIo::read32. b1:0 the EXROM and GAME pins of the
+// C64U's port (ultimate_sys.vhd CART_DETECT): both high = no cartridge in it
+#define SCPU_CART_DETECT    DRV_u64_sys_cart_detect_ADDR
+
 #include "c64scpu_map.h"
 
 #endif

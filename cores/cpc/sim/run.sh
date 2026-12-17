@@ -32,7 +32,7 @@ build() { # build <dir> [verilator options]
 }
 base=$here/build/obj
 sim() { bd=$1; ln=$2; tm=$3; shift 3; "$bd/Vtb_cpc" +MODE="$tm" "$@" $ZX_PLUSARGS > "$here/build/$ln.log" 2>&1 || true; }
-verdict() { grep -E "^(PASS|FAIL|  mismatch|  known|  window|  keys|  disk|clk|audio|tape|disk)" "$here/build/$1.log" || true; }
+verdict() { grep -E "^(PASS|FAIL|  mismatch|  known|  window|  keys|  disk|  hz[ :]|clk|audio|tape|disk|hz)" "$here/build/$1.log" || true; }
 modes=${*:-"z80s clk ctl_rom page page664 page464"}
 mkdir -p "$here/build"
 rc=0
@@ -42,6 +42,7 @@ for m in $modes; do
     z80s)    args="+ROM=$zx/sim/prog/z80s.hex +EXP=$zx/sim/prog/z80s.exp.hex +FRAMES=200" ;;
     clk)     args="+ROM=$here/prog/clk.hex" ;;
     bars)    args="+ROM=$here/prog/bars.hex +FRAMES=40" ;;
+    hz)      args="+ROM=$here/prog/hz.hex +FRAMES=60" ;;      # T316: the System Mode 50 / 60 / 50 Hz
     model)   args="+ROM=$here/prog/page.hex +EXP=$here/prog/page.exp.hex +EXP2=$here/prog/page464.exp.hex +FRAMES=60" ;;
     rom_cat) # MANUAL, not in any CI list: the real ROMs (CPC_ROMDIR holds os6128.rom, basic6128.rom, amsdos.rom; never in the repo), a blank 40 track DSK, CAT typed
              # ZX_PLUSARGS="+MOUNTAT=135 +RESET2 +OBS=100": mount into the running machine at that frame, repeat after a warm reset; ~10 frames a minute, give it an hour

@@ -362,8 +362,9 @@ int main(int, char **argv)
         }
     }
 
-    // the real core: Reset, Reload ROMs and the five tape keys + Eject, nothing to ask; the model, two joystick ports and the tape sound as settings
-    CHECK(zx_desc.ntasks == 8 && zx_desc.nsettings == 4);
+    // the real core: Reset, Reload ROMs and the five tape keys + Eject, nothing to ask; the model, the System Mode (T316), two joystick ports and the
+    // tape sound as settings
+    CHECK(zx_desc.ntasks == 8 && zx_desc.nsettings == 5);
     for (int i = 0; i < zx_desc.ntasks; i++) CHECK(!zx_desc.tasks[i].ask);
     // T157 D1: the joystick ports are two settings of the core's own, each there once (the shared unit joyswap has the cores that keep the other form)
     for (const char *k : { "Joystick port 1", "Joystick port 2" }) {

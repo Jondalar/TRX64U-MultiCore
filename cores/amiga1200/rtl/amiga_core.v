@@ -104,6 +104,7 @@ module amiga_core #(
     wire [31:0] s_reads, s_miss, s_writes, s_pf, s_hold, s_age, s_info, s_gap, s_debt;
     wire [3:0] r_statsel; wire [31:0] stat_val; wire r_cfgtgl;
     wire mb_tgl, mb_we; wire [1:0] mb_drv; wire [31:0] mb_lba; wire dlog_ovf;
+    wire [3:0] mb_tag, r_mbtag;                       // T317 H2: the hard disk request's tag, and the tag of the DONE that answered it
     wire [10:0] r_padw; wire [1:0] r_padm; wire cd32p2;   // T225: the USB pad for game port 2
     wire [7:0] r_rkd; wire r_rkt, rk_room;            // T141: raw key events of the application into amiga_input
     wire [39:0] diw; wire [32:0] r_fbwin;           // T97 5.10: the display window out of Agnus, the crop window the application writes
@@ -115,11 +116,11 @@ module amiga_core #(
         .ctrl(r_ctrl), .mem_cfg(r_mem), .fast_cfg(r_fast), .cpu_cfg(r_cpu), .chipset_cfg(r_chipset),
         .floppy_cfg(r_floppy), .ide_cfg(r_ide), .joy_cfg(r_joy), .lace_cfg(r_lace), .rtc_en(r_rtc_en), .rtc_ld(r_rtc_ld), .rtc_loaded(rtc_loaded_c), .adf_present(r_adf_present), .adf_mount_tgl(r_adf_tgl),
         .hdf_present(r_hdf_present), .hdf_mount_tgl(r_hdf_tgl), .hdf_size0(r_hdf0), .hdf_size1(r_hdf1), .hdf_size2(r_hdf2),
-        .mouse_dx(r_mdx), .mouse_dy(r_mdy), .mouse_btn(r_mbtn), .mouse_tgl(r_mtgl), .rk_data(r_rkd), .rk_tgl(r_rkt), .rk_room(rk_room), .pad_word(r_padw), .pad_mode(r_padm), .mb_done_tgl(r_mbdone),
+        .mouse_dx(r_mdx), .mouse_dy(r_mdy), .mouse_btn(r_mbtn), .mouse_tgl(r_mtgl), .rk_data(r_rkd), .rk_tgl(r_rkt), .rk_room(rk_room), .pad_word(r_padw), .pad_mode(r_padm), .mb_done_tgl(r_mbdone), .mb_done_tag(r_mbtag),
         .dlog_ovf_clr_tgl(r_ovfclr),
         .status(status), .frame_start_tgl(fs_tgl), .frame_done_tgl(fd_tgl), .frames(fb_frames), .overruns(fb_over),
         .stat_sel(r_statsel), .stat_val(stat_val), .cfg_tgl(r_cfgtgl),
-        .mb_req_tgl(mb_tgl), .mb_req_we(mb_we), .mb_req_drv(mb_drv), .mb_req_lba(mb_lba),
+        .mb_req_tgl(mb_tgl), .mb_req_we(mb_we), .mb_req_drv(mb_drv), .mb_req_lba(mb_lba), .mb_req_tag(mb_tag),
         .dlog_empty(dlog_empty), .dlog_head(dlog_head), .dlog_ovf(dlog_ovf), .dlog_pop(dlog_pop), .wb_idx(r_wb),
         .diw(diw), .fbwin(r_fbwin));
 
@@ -293,6 +294,7 @@ module amiga_core #(
         .adf_mount_tgl(adft_b), .adf_present(adfp_b), .hdf_mount_tgl(hdft_b), .hdf_present(hdfp_b),
         .hdf_size0(h0_b), .hdf_size1(h1_b), .hdf_size2(h2_b), .dirty_wr(dirty_wr), .dirty_val(dirty_val),
         .mb_req_tgl(mb_tgl), .mb_req_we(mb_we), .mb_req_drv(mb_drv), .mb_req_lba(mb_lba), .mb_done_tgl(mbd_s[2]),
+        .mb_req_tag(mb_tag), .mb_done_tag(r_mbtag),
         .busy_o(sdc_busy_o), .quiet(q_sdc),
         .ui_clk(ui_clk), .ui_rst(ui_rst), .b_valid(b_valid), .b_we(b_we), .b_addr(b_addr), .b_data(b_data),
         .b_ready(b_ready), .b_rdata(b_rdata));

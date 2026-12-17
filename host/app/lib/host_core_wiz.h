@@ -40,7 +40,7 @@ void hc_wiz_relayout(void);                // the canvas was laid out again or t
 void hc_wiz_key(int act);                  // HCA_WIZ_NEXT (RETURN: what the selected choice says, then the next page), HCA_WIZ_BACK (LEFT), HCA_BACK (ESC ends), the cursor and page intents
 
 #define HC_WIZ_ROWS 12                     // the most a page shows (720p: 11 under a text of two lines); each is 8 LVGL objects of the panel
-enum { HCW_PIC_NONE = 0, HCW_PIC_OK, HCW_PIC_BAD };
+enum { HCW_PIC_NONE = 0, HCW_PIC_OK, HCW_PIC_BAD, HCW_PIC_UNKNOWN };
 struct HcWizRow {
     char a[72];                            // the row's text
     char b[72];                            // its second column ("" none)

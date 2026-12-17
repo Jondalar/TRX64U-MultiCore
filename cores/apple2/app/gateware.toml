@@ -106,7 +106,7 @@ size = 0x8
   dir = "r"
 
 # 0A0-0B7: the machine. ctrl b0 holds CTRL-RESET, b1 halts the clock (Freeze), a write with b2 set is the cold reset (a toggle, reads back 0); cfg b1:0 monitor, b3:2 palette, b4 scanlines, b5 character set (ROMSWITCH),
-# b6 swaps the joystick ports (a2_core.vhd: cfg_s2); caps b0 CAPS LOCK as the application knows it; status b0 in reset, b1 held, b2 cold reset running, b3 CAPS LOCK, b4 aux RAM waits; frames the frame counter (16 bit);
+# b6 swaps the joystick ports, b7 PAL (312 lines, 14.25045 MHz) instead of NTSC, taken while the machine is in reset (a2_core.vhd: cfg_s2, pal_l); caps b0 CAPS LOCK as the application knows it; status b0 in reset, b1 held, b2 cold reset running, b3 CAPS LOCK, b4 aux RAM waits; frames the frame counter (16 bit);
 # cpuaddr the CPU's address bus (a sample); aux_miss and aux_stall the aux RAM cache's counters
 [[block]]
 name = "a2_machine"
@@ -155,6 +155,10 @@ size = 0x18
     [[block.property.field]]
     name = "joy_swap"
     shift = 6
+    bits = 1
+    [[block.property.field]]
+    name = "pal"
+    shift = 7
     bits = 1
   [[block.property]]
   name = "caps"

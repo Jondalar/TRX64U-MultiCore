@@ -51,6 +51,8 @@ Record Core F5/settings 2 set:Drive
 Record Core F5/settings 3 set:Disk swap delay
 Record Core F5/settings 4 set:RAM (at next reset)
 Record Core F5/settings 5 set:Title screen
+Record Core F5/settings 6 fixed:13:ROMs
+Record Core F5/settings 7 set:ROM BIOS
 Record Core F5/video 0 set:Picture
 Record Core F5/video 1 set:Scale
 Record Core F5/video 2 set:Smoothing

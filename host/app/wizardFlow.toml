@@ -51,14 +51,10 @@ text = [
 ]
 
 [[step]]
-type = "roms"
+type = "tour"
 title = "ROMs"
 tour = "roms"
 about = "which ROM files each core is missing"
-text = [
-  "Green: every ROM file is there. Red: the number of missing files.",
-  "Copy a missing file to the folder below, by any of its names.",
-]
 
 [[step]]
 type = "tour"

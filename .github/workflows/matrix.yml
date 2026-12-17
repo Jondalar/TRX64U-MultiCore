@@ -54,6 +54,9 @@ jobs:
       sdk: ${{ steps.dispatch.outputs.sdk }}
       sdk_tests: ${{ steps.dispatch.outputs.sdk_tests }}     # T239.6 D20: the SDK lane's tests; false when it runs only for the host lane's link
       sdk_release: ${{ steps.dispatch.outputs.sdk_release }}
+      sdk_pin: ${{ steps.sdkpin.outputs.sdk_pin }}               # T303 D10: the SDK release every job of this run builds against, resolved once here
+      sdk_pin_sha256: ${{ steps.sdkpin.outputs.sdk_pin_sha256 }}
+      sdk_pin_note: ${{ steps.sdkpin.outputs.sdk_pin_note }}
       host: ${{ steps.dispatch.outputs.host }}
       package: ${{ steps.dispatch.outputs.package }}
       host_emu_core: ${{ steps.dispatch.outputs.host_emu_core }}
@@ -84,9 +87,22 @@ jobs:
         run: |
           echo "CI_HANDOFF=$RUNNER_TEMP/handoff" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/handoff"
+      # T303 D10 (Alex: "When we make an SDK release, it shall apply automatically at the next build."): the newest published sdk-X.Y.Z of the builds repository, when it is newer
+      # than the committed sdk.pin (the floor, and the answer when the repository cannot be read). Resolved once, here; the plan reads SDK_PIN and compares it with the release the base's
+      # package was built against (its artifact sdk-record): only a different one counts as a changed sdk.pin (the core and host apps are built). The job sdk-pin takes the release and its SHA-256 from this job's outputs, so a release published during the run cannot split it.
+      - name: SDK release of this run (T303 D10)
+        id: sdkpin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          python3 -I tools/sdk_pin.py --resolve | tee "$CI_TEMP/sdkpin.out"
+          cat "$CI_TEMP/sdkpin.out" >> "$GITHUB_OUTPUT"
+          sed -n 's/^sdk_pin=/SDK_PIN=/p' "$CI_TEMP/sdkpin.out" >> "$GITHUB_ENV"
       - name: 3 What has changed (the plan)
         env:
           TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}     # T303 D10: ci/base_cor.py sdk_record reads the base's artifact sdk-record
           RUN_ID: ${{ github.run_id }}
           WORKFLOW: pipeline.yml
         run: |
@@ -315,7 +331,7 @@ jobs:
   # No marker (an upload that fails) = the next run of the tree tests again; never red.
   green:
     name: Green tree (T300 D6)
-    permissions:     # the caller grants more (job sdk-pin-prs); this job writes nothing
+    permissions:     # the caller grants more (job sdk-pin-push); this job writes nothing
       contents: read
     needs: [dispatch, lint, keys, apptests]
     if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.dispatch.outputs.tree != '' && ((needs.dispatch.outputs.tested_by == '' && needs.lint.result == 'success' && needs.keys.result == 'success' && (needs.apptests.result == 'success' || (needs.apptests.result == 'skipped' && needs.dispatch.outputs.apptests != 'true'))) || (needs.dispatch.outputs.tested_by != '' && needs.lint.result == 'skipped' && needs.keys.result == 'skipped' && needs.apptests.result == 'success')) }}
@@ -482,25 +498,24 @@ jobs:
           python3 -c "import os, urllib.request as u; r = u.Request(os.environ['RUN_URL'], method='POST', headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'});
           print('cancel the run:', u.urlopen(r).status)" || echo "cancel the run: refused (a fork's token cannot)"
 
-  # T303 D5, D7: the run that published sdk-<version> opens two pull requests: sdk.pin into integration (written by tools/sdk_pin.py), and the sync with the new sdk.pin into
-  # trx64-mc/core-example (ci/sdk_pin_prs.py). A target without a credential is skipped with a warning (the release stays); the job has no stop step: a pull request that failed
-  # is red here and in the summary, the published release and the run's package stay. The example's pull request is opened with the App trx64-mc-publisher (T303 D9; REGISTRY_APP_ID, REGISTRY_APP_KEY), the one into integration with the run's token, and the pipeline is dispatched on its branch (a pull request of the run's token starts no run); no environment.
-  sdk-pin-prs:
-    name: SDK pin pull requests (T303)
+  # T303 D10: the run that published sdk-<version> commits the sync with the new sdk.pin straight onto the main of trx64-mc/core-example (ci/sdk_pin_push.py), pushed with the App
+  # trx64-mc-publisher (T303 D9; REGISTRY_APP_ID, REGISTRY_APP_KEY; the App bypasses that repository's ruleset), which starts the example's own workflows. This repository has no
+  # such job: its builds take the newest published release themselves (job dispatch, step "SDK release of this run"). No credential = skipped with a warning (the release stays);
+  # no stop step: a push that failed is red here and in the summary, the published release and the run's package stay. No environment.
+  sdk-pin-push:
+    name: SDK pin push to core-example (T303)
     needs: [dispatch, sdk-release]
     if: ${{ !cancelled() && needs.sdk-release.result == 'success' && needs.sdk-release.outputs.published == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:     # the run's own token pushes the pin branch, opens the pull request into this repository and dispatches the pipeline on it (ci/sdk_pin_prs.py)
-      contents: write
-      pull-requests: write
-      actions: write
+    permissions:     # the App's token does the push; the run's own token only reads this repository
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Pull requests
+      - name: Pin commits
         env:
           GITHUB_TOKEN: ${{ github.token }}
           REGISTRY_APP_ID: ${{ vars.REGISTRY_APP_ID }}
@@ -508,10 +523,10 @@ jobs:
           RELEASE: ${{ needs.sdk-release.outputs.release }}
         run: |
           set -o pipefail
-          python3 -I ci/sdk_pin_prs.py --release "$RELEASE" --sha "$GITHUB_SHA" --checkout "$GITHUB_WORKSPACE" | tee pins.txt
-          { echo "### SDK pin pull requests (T303)"; echo; sed 's/^/- /' pins.txt; } >> "$GITHUB_STEP_SUMMARY"
+          python3 -I ci/sdk_pin_push.py --release "$RELEASE" --sha "$GITHUB_SHA" --checkout "$GITHUB_WORKSPACE" | tee pins.txt
+          { echo "### SDK pin push to core-example (T303)"; echo; sed 's/^/- /' pins.txt; } >> "$GITHUB_STEP_SUMMARY"
 
-  # T303 D4, D5: the SDK our core lanes build against (the host lane: this run's SDK, T239.6 D20) - the release sdk.pin names, fetched and checked (SHA-256 of the tarball, its VERSION against the pin) by
+  # T303 D4, D5: the SDK our core lanes build against (the host lane: this run's SDK, T239.6 D20) - the release of this run (the newest published one, or sdk.pin's: T303 D10), fetched and checked (SHA-256 of the tarball, its VERSION against the pin) by
   # tools/sdk_pin.py; the artifact `sdk-pinned` is what ci/lane.sh reads as $CI_HANDOFF/sdk (the tarball and archives.sha256). No container: python and the network are all it needs.
   sdk-pin:
     name: SDK pin (the release the lanes build against)
@@ -527,10 +542,15 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Fetch the pinned SDK and stage it
+      - name: Fetch the SDK of this run and stage it
+        env:
+          SDK_PIN: ${{ needs.dispatch.outputs.sdk_pin }}
+          SDK_PIN_SHA256: ${{ needs.dispatch.outputs.sdk_pin_sha256 }}
+          SDK_PIN_NOTE: ${{ needs.dispatch.outputs.sdk_pin_note }}
         run: |
+          python3 -I tools/sdk_pin.py --use "$SDK_PIN" "$SDK_PIN_SHA256"      # T303 D10: the release the dispatcher resolved, in this checkout's sdk.pin (no commit)
           python3 -I tools/sdk_pin.py --stage "$RUNNER_TEMP/handoff/sdk"
-          { echo "### SDK of this run's lanes (T303 D4)"; echo; echo '```'; python3 -I tools/sdk_pin.py --built; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### SDK of this run's lanes (T303 D4, D10)"; echo; echo "$SDK_PIN_NOTE"; echo; echo '```'; python3 -I tools/sdk_pin.py --built; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: sdk-pinned
@@ -1260,6 +1280,7 @@ jobs:
       image: ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08
     timeout-minutes: 30
     env:
+      SDK_PIN: ${{ needs.dispatch.outputs.sdk_pin }}     # T303 D10: the SDK release the core apps of this package were built against (manifest.json sdk_release, artifact sdk-record)
       CI_BRANCH: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}
       CI_REF_TYPE: ${{ github.ref_type }}
     steps:
@@ -1313,6 +1334,15 @@ jobs:
         with:
           name: package
           path: ${{ env.CI_WS }}/out
+          retention-days: 14
+          if-no-files-found: error
+      # T303 D10: the record the next runs compare their SDK release with (ci/base_cor.py sdk_record): small, so that no run downloads a package to read one line
+      - name: 13 Deliver the SDK record (T303 D10)
+        run: mkdir -p "$CI_TEMP/sdk-record" && printf '%s\n' "$SDK_PIN" > "$CI_TEMP/sdk-record/sdk_release"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: sdk-record
+          path: ${{ env.CI_TEMP }}/sdk-record
           retention-days: 14
           if-no-files-found: error
       - name: The first red job ends the run (T239.5 D25)
@@ -1412,6 +1442,19 @@ jobs:
           retention-days: 14
           if-no-files-found: error
           include-hidden-files: true
+      # T303 D10: a taken-over package keeps its SDK record (manifest.json sdk_release), so the next run on top of it is not counted as a new SDK release
+      - name: The SDK record of the taken-over package (T303 D10)
+        run: |
+          mkdir -p "$CI_TEMP/sdk-record"
+          m=$(find "$CI_WS/out" -name manifest.json | head -1)
+          r=$([ -n "$m" ] && python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get("sdk_release",""))' "$m" || true)
+          if [ -n "$r" ]; then printf '%s\n' "$r" > "$CI_TEMP/sdk-record/sdk_release"; else echo "no sdk_release in the taken-over package: no record (the next run counts the SDK as moved once)"; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: sdk-record
+          path: ${{ env.CI_TEMP }}/sdk-record
+          retention-days: 14
+          if-no-files-found: ignore
       - name: The first red job ends the run (T239.5 D25)
         if: ${{ failure() && github.workflow == 'Pipeline' }}     # the nightly and sims-long runs go on to the end
         env:
@@ -1587,7 +1630,7 @@ jobs:
 
   summary:
     name: Result (the matrix)
-    needs: [dispatch, approve, lint, keys, apptests, green, sdk, sdk-pin, sdk-release, sdk-pin-prs, host, sims, host-bits, bits, cor, core, emu, host-emu, ovtest-emu, collect, package, update, promote, prerelease]
+    needs: [dispatch, approve, lint, keys, apptests, green, sdk, sdk-pin, sdk-release, sdk-pin-push, host, sims, host-bits, bits, cor, core, emu, host-emu, ovtest-emu, collect, package, update, promote, prerelease]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions:     # the step "The red job" lists the run's jobs and reads the red job's log (the logs endpoint needs actions: read)

@@ -21,11 +21,12 @@ void Video::write_set(bool on)
     }
     px_->w32(PX_SIZE, (vh_ << 16) | vw_);
     px_->w32(PX_STRIDE, d_.stride_bytes());      // the rows are still the picture's
-    int32_t px = d_.x0 + (int32_t)((d_.w - vw_) / 2) * d_.scale, py = d_.y0 + (int32_t)((d_.h - vh_) / 2) * d_.scale;
+    const uint32_t lw = lay_w(), lh = lay_h();     // the picture the layout is made for (T316: the 60 Hz shape's while that is in force)
+    int32_t px = d_.x0 + (int32_t)((lw - vw_) / 2) * d_.scale, py = d_.y0 + (int32_t)((lh - vh_) / 2) * d_.scale;
     if (gw_) {                                     // any output size: the shown part of the picture keeps the ratio of the whole one
-        px = d_.x0 + (int32_t)((d_.w - vw_) / 2 * ow_ / d_.w);
-        py = d_.y0 + (int32_t)((d_.h - vh_) / 2 * oh_ / d_.h);
-        px_->w32(PX_OSIZE, ((vh_ * oh_ / d_.h) << 16) | (vw_ * ow_ / d_.w));
+        px = d_.x0 + (int32_t)((lw - vw_) / 2 * ow_ / lw);
+        py = d_.y0 + (int32_t)((lh - vh_) / 2 * oh_ / lh);
+        px_->w32(PX_OSIZE, ((vh_ * oh_ / lh) << 16) | (vw_ * ow_ / lw));
     }
     px_->w32(PX_POS, ((uint32_t)(py & 0xFFFF) << 16) | (uint32_t)(px & 0xFFFF));
     px_->w32(PX_GALPHA, 255);
@@ -40,8 +41,9 @@ void Video::set_view(uint32_t w, uint32_t h)
     if (own_picture()) {
         return;
     }
-    vw_ = (w == 0 || w > d_.w) ? d_.w : w;
-    vh_ = (h == 0 || h > d_.h) ? d_.h : h;
+    const uint32_t lw = lay_w(), lh = lay_h();
+    vw_ = (w == 0 || w > lw) ? lw : w;
+    vh_ = (h == 0 || h > lh) ? lh : h;
     if (on_) {
         write_set(true);                           // the geometry changes with the layer off, then it comes back
     }
@@ -53,7 +55,7 @@ void Video::set_rows(uint32_t h)
         return;
     }
     d_.h = h;
-    vh_ = h;
+    vh_ = lay_h();                                 // h, or the 60 Hz shape's height while that is in force and fits
     if (mode_ >= 0) {
         set_mode(mode_, sys_);                     // the layout for the new height
     }
@@ -63,12 +65,60 @@ void Video::set_rows(uint32_t h)
 }
 
 // T272: the width's factor that goes with the height's factor s for the descriptor's pixel aspect (video_layout_aspect's Integer rule); s for a square pixel
-static int width_factor(const VideoDesc &d, int s)
+static int width_factor(int ax, int ay, int s)
 {
-    if (!d.aspect_x || !d.aspect_y) return s;                         // 0 on either side = square, as video_layout_aspect's fallback
-    const int ax = d.aspect_x, ay = d.aspect_y;
+    if (ax < 1 || ay < 1) return s;                                   // 0 on either side = square, as video_layout_aspect's fallback
     const int sx = (2 * s * ax + ay) / (2 * ay);
     return sx < 1 ? 1 : sx;
+}
+
+static int width_factor(const VideoDesc &d, int s)
+{
+    return width_factor(d.aspect_x, d.aspect_y, s);
+}
+
+// T316: the descriptor has a shape of its own for the 60 Hz family (VideoDesc w60, h60, aspect_x60 : aspect_y60)
+static bool has_shape60(const VideoDesc &d)
+{
+    return d.w60 || d.h60 || (d.aspect_x60 && d.aspect_y60);
+}
+
+static bool is_60(int sys)
+{
+    return sys == VID_SYS_NTSC60 || sys == VID_SYS_PAL60;
+}
+
+bool Video::family(int sys)
+{
+    const VideoDesc &p = pic_ ? prim_ : d_;         // the primary's shape, also while the alternative is shown
+    const bool on = has_shape60(p) && is_60(msys_ >= 0 ? msys_ : sys);
+    if (on == fam60_) {
+        return false;
+    }
+    fam60_ = on;
+    if (pic_) {
+        return false;                              // the alternative keeps its view; select_picture(0) gives the primary its shape's
+    }
+    vw_ = lay_w();                                 // the layer shows all of the family's picture
+    vh_ = lay_h();
+    return true;
+}
+
+uint32_t Video::lay_w() const
+{
+    return !pic_ && fam60_ && d_.w60 && d_.w60 <= d_.w ? d_.w60 : d_.w;    // a part of the buffers' rows, never wider than they are
+}
+
+uint32_t Video::lay_h() const
+{
+    return !pic_ && fam60_ && d_.h60 && d_.h60 <= d_.h ? d_.h60 : d_.h;
+}
+
+void Video::lay_aspect(int *ax, int *ay) const
+{
+    const bool own = !pic_ && fam60_ && d_.aspect_x60 && d_.aspect_y60;
+    *ax = own ? d_.aspect_x60 : d_.aspect_x;
+    *ay = own ? d_.aspect_y60 : d_.aspect_y;
 }
 
 int Video::wanted_hdmi() const
@@ -189,8 +239,13 @@ void Video::set_machine_sys(int sys)
         return;
     }
     msys_ = sys;
-    if (pic_ && mode_ >= 0 && !own_picture()) {
-        set_mode(mode_, sys_);                     // the height of the capture changed with the family
+    if (own_picture()) {
+        return;
+    }
+    if ((pic_ || has_shape60(pic_ ? prim_ : d_)) && mode_ >= 0) {
+        set_mode(mode_, sys_);                     // the height of the capture, or the primary's 60 Hz shape (T316), changed with the family
+    } else if (family(sys_) && on_) {
+        write_set(true);                           // no mode yet: the layer shows the family's picture, laid out at the next set_mode
     }
 }
 
@@ -223,10 +278,12 @@ void Video::select_picture(int n)
         front_ = prim_front_;                      // the primary's buffer again (its next flip moves it on as before)
         bias_x_ = prim_bx_;
         bias_y_ = prim_by_;
-        ow_ = d_.w * (uint32_t)width_factor(d_, d_.scale ? d_.scale : 1);
-        oh_ = d_.h * (uint32_t)(d_.scale ? d_.scale : 1);
-        vw_ = d_.w;
-        vh_ = d_.h;
+        int ax = 0, ay = 0;
+        lay_aspect(&ax, &ay);                      // the primary's 60 Hz shape, when the family has it (T316)
+        ow_ = lay_w() * (uint32_t)width_factor(ax, ay, d_.scale ? d_.scale : 1);
+        oh_ = lay_h() * (uint32_t)(d_.scale ? d_.scale : 1);
+        vw_ = lay_w();
+        vh_ = lay_h();
     }
     if (mode_ >= 0) {
         set_mode(mode_, sys_);
@@ -247,10 +304,12 @@ int Video::set_mode(int hdmi, int sys)
         return mode_;
     }
     if (gw_) {
-        int ow = 0, oh = 0, x0 = 0, y0 = 0;
+        int ow = 0, oh = 0, x0 = 0, y0 = 0, ax = 0, ay = 0;
         alt_height(sys);
-        video_layout_aspect((int)d_.w, (int)d_.h, d_.aspect_x, d_.aspect_y, hdmi, sys, scale_mode_, bias_x_, bias_y_, &ow, &oh, &x0, &y0);   // T272: per axis for a pixel that is not square
-        bool moved = (uint32_t)ow != ow_ || (uint32_t)oh != oh_ || x0 != d_.x0 || y0 != d_.y0;
+        const bool reshaped = family(sys);         // T316: the primary's 60 Hz shape came or went: the layer's size changed even where the output did not (Fill)
+        lay_aspect(&ax, &ay);
+        video_layout_aspect((int)lay_w(), (int)lay_h(), ax, ay, hdmi, sys, scale_mode_, bias_x_, bias_y_, &ow, &oh, &x0, &y0);   // T272: per axis for a pixel that is not square
+        bool moved = reshaped || (uint32_t)ow != ow_ || (uint32_t)oh != oh_ || x0 != d_.x0 || y0 != d_.y0;
         ow_ = (uint32_t)ow;
         oh_ = (uint32_t)oh;
         d_.x0 = x0;
@@ -264,8 +323,9 @@ int Video::set_mode(int hdmi, int sys)
         return mode_;
     }
     int scale = d_.scale, x0 = d_.x0, y0 = d_.y0;
-    video_layout((int)d_.w, (int)d_.h, hdmi, sys, bias_x_, bias_y_, &scale, &x0, &y0);
-    bool moved = scale != (int)d_.scale || x0 != d_.x0 || y0 != d_.y0;
+    const bool reshaped = family(sys);
+    video_layout((int)lay_w(), (int)lay_h(), hdmi, sys, bias_x_, bias_y_, &scale, &x0, &y0);
+    bool moved = reshaped || scale != (int)d_.scale || x0 != d_.x0 || y0 != d_.y0;
     d_.scale = (uint8_t)scale;
     d_.x0 = (int32_t)x0;
     d_.y0 = (int32_t)y0;
@@ -399,14 +459,15 @@ bool Video::picture_rect(int *x, int *y, int *w, int *h) const
     } else if (!ready_ || !vw_ || !vh_ || !d_.w || !d_.h) {
         return false;
     } else if (gw_) {
-        ox = d_.x0 + (int32_t)((d_.w - vw_) / 2 * ow_ / d_.w);
-        oy = d_.y0 + (int32_t)((d_.h - vh_) / 2 * oh_ / d_.h);
-        ow = (int)(vw_ * ow_ / d_.w);
-        oh = (int)(vh_ * oh_ / d_.h);
+        const uint32_t lw = lay_w(), lh = lay_h();
+        ox = d_.x0 + (int32_t)((lw - vw_) / 2 * ow_ / lw);
+        oy = d_.y0 + (int32_t)((lh - vh_) / 2 * oh_ / lh);
+        ow = (int)(vw_ * ow_ / lw);
+        oh = (int)(vh_ * oh_ / lh);
     } else {
         const int s = d_.scale ? d_.scale : 1;
-        ox = d_.x0 + (int32_t)((d_.w - vw_) / 2) * s;
-        oy = d_.y0 + (int32_t)((d_.h - vh_) / 2) * s;
+        ox = d_.x0 + (int32_t)((lay_w() - vw_) / 2) * s;
+        oy = d_.y0 + (int32_t)((lay_h() - vh_) / 2) * s;
         ow = (int)vw_ * s;
         oh = (int)vh_ * s;
     }

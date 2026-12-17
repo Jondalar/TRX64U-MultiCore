@@ -369,6 +369,7 @@ module layer2_c128 #(
     wire [23:0] x_usb, xk_layer;
     wire [63:0] keys_m;
     wire        sp_caps, sp_4080, sp_mon, rg_mon, rg_d4080, rg_capslk, rg_boot64, rg_vdc_en, rom_flush_tgl, rg_joy;
+    wire [45:0] rg_sid;                  // T308: the SID and CIA settings of the register page (cpu_clk), taken into the core's clock there
     wire [31:0] rg_fb_base, rg_fb_stride, rom_hits_w, rom_miss_w;
     wire  [7:0] c128_status, pw_latest, pw_seq;
     wire [15:0] pw_over;
@@ -391,7 +392,7 @@ module layer2_c128 #(
     c128_regs regs (
         .clk(cpu_clk), .we(cw_we && pg_e), .re(cw_re && pg_e), .addr(cw_addr), .wdata(cw_wdata), .rdata(rg_rdata), .ack(rg_ack), .irq(rg_irq),
         .sp_caps(sp_caps), .sp_4080(sp_4080), .sp_mon(sp_mon), .x_usb(x_usb),
-        .mon_sel(rg_mon), .d4080(rg_d4080), .capslk(rg_capslk), .boot64(rg_boot64), .joy_swap(rg_joy), .vdc_en(rg_vdc_en), .rom_flush_tgl(rom_flush_tgl), .cold_tgl(cold_tgl_w), .cold_busy(cold_busy_w),
+        .mon_sel(rg_mon), .d4080(rg_d4080), .capslk(rg_capslk), .boot64(rg_boot64), .joy_swap(rg_joy), .sid_cfg(rg_sid), .vdc_en(rg_vdc_en), .rom_flush_tgl(rom_flush_tgl), .cold_tgl(cold_tgl_w), .cold_busy(cold_busy_w),
         .chr_we(chr_we_w), .chr_a(chr_a_w), .chr_d(chr_d_w), .chr_q(chr_q_w), .dbg_clr_tgl(dbg_clr_w), .vk_req(vk_req_w), .vk_ans(vk_ans_w),
         .rom_waits(rom_waits_w), .rom_fill_max(rom_fmax_w), .fr_min(fr_min_w), .fr_max(fr_max_w), .ram_cnt(ram_cnt_w), .act(act_w),
         .fb_base(rg_fb_base), .fb_stride(rg_fb_stride),
@@ -727,7 +728,7 @@ module layer2_c128 #(
         .slot_sid1(sid_sock1_n), .slot_sid2(sid_sock2_n), .slot_sid_addr(sid_sock_addr),
         .tape_read(trd_s_1), .tape_sense_n(tsn_s_1), .tape_motor_n(tape_motor_n), .tape_write(tape_write),
         .pot_cmp(pc_s2), .pot_dis(pot_dis), .pot_mode(pot_mode), .pot_x1(pot_x1), .pot_y1(pot_y1),
-        .x_keys(xk_layer), .x_capslk(rg_capslk), .x_d4080(rg_d4080), .x_boot64(rg_boot64),
+        .x_keys(xk_layer), .x_capslk(rg_capslk), .x_d4080(rg_d4080), .x_boot64(rg_boot64), .sid_cfg(rg_sid),
         .vdc_rgbi(vdc_rgbi), .vdc_ce(vdc_ce), .vdc_hb(vdc_hb), .vdc_vb(vdc_vb), .vdc_il(vdc_il), .c128_fast(c128_fast), .c128_stat(c128_stat),
         .vd_clk(cpu_clk), .vd_addr(vd_addr_t), .vd_we(vd_we_t), .vd_wdata(vd_wdata_t), .vd_rdata(vd_rdata_k),
         .vk_req(vk_req_w), .vk_ans(vk_ans_w),

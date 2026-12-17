@@ -57,7 +57,7 @@ entity VIC20 is
 		i_sysclk     : in  std_logic;  -- comes from CLK_A via DCM (divided by 4)
 		i_sysclk_en  : in  std_logic;  -- 8.867236 MHz enable signal
 		i_reset      : in  std_logic;
-		i_vic_reset  : in  std_logic;  -- TRX: power-on reset of the 6561 only; a machine reset never touches its video timing (it has no reset pin)
+		i_vic_reset  : in  std_logic;  -- TRX: reset of the 6561's raster and clock divider; the core pulses it at power-on and when the standard changes, a machine reset does not (it has no reset pin)
 		o_p2h        : out std_logic;
 		o_caddr      : out std_logic_vector(15 downto 0); -- TRX: the CPU's address, for the host's debug register
 		i_hold       : in  std_logic := '0'; -- TRX: stop the CPU and the VIAs (the app's pause); the 6561 keeps running

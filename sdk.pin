@@ -1,6 +1,6 @@
 # The TRX64 SDK our core lanes and the host lane build against (T303 D4, D5). Written by tools/sdk_pin.py sdk-0.6.4; not edited by hand.
 # tools/sdk_pin.py --fetch downloads the tarball, checks its SHA-256 and unpacks it into .sdk/ (not in git); the build checks
-# the unpacked VERSION against every value below. The run on main that publishes an SDK release opens the pull request that moves this file.
+# the unpacked VERSION against every value below. The floor: a run builds against a newer published release when there is one (tools/sdk_pin.py --resolve, T303 D10).
 sdk_version=0.6.4
 sdk_release=sdk-0.6.4
 sdk_repository=Jondalar/trx64mc-builds

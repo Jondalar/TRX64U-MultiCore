@@ -1792,18 +1792,18 @@ int main()
         f.put("/usb1/roms/vc20/char.bin", pattern(3, 4096));
         f.put("/usb1/roms/kernal-901227-03.bin", pattern(2, 8192));
         f.put("/usb1/roms/kernal.bin", pattern(2, 8192));
-        RomResult rr[8];
+        RomResult rr[ROMS_MAX];
         char summary[300];
         CHECK_EQ(rom_scan(&f, vc20_desc.folder, vc20_desc.roms, vc20_desc.nroms, rr, summary, sizeof(summary), 0), ROM_MISSING);
         CHECK(strstr(summary, "KERNAL") != 0);
-        RomResult dr[8];
+        RomResult dr[ROMS_MAX];
         f.put("/usb1/roms/vc20/kernal.bin", pattern(2, 8192));
         CHECK_EQ(rom_scan(&f, vc20_desc.folder, vc20_desc.roms, vc20_desc.nroms, dr, summary, sizeof(summary), 0), ROM_FOUND);
-        CHECK_EQ(dr[3].status, ROM_ABSENT);
+        CHECK_EQ(dr[4].status, ROM_ABSENT);
         f.put("/usb1/roms/1541.bin", pattern(5, 16384));
         rom_scan(&f, vc20_desc.folder, vc20_desc.roms, vc20_desc.nroms, dr, summary, sizeof(summary), 0);
-        CHECK_EQ(dr[3].status, ROM_FOUND);
-        CHECK_STR(dr[3].hit.dir, "/usb1/roms");
+        CHECK_EQ(dr[4].status, ROM_FOUND);
+        CHECK_STR(dr[4].hit.dir, "/usb1/roms");
     }
 
     // F8 Restart core: the start path again - a drive ROM that appeared after the start is put, the media stay

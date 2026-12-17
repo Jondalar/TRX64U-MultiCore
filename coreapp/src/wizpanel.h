@@ -11,7 +11,7 @@
 struct WizStyle {
     const lv_font_t *title, *text, *small;              // the title, the step's text (the first page's), a row and a foot line
     uint32_t surface, frame, ink, muted, mark;          // the panel, its 2 px frame, the text, a second column, the selection mark
-    uint32_t pic_ok, pic_bad, pic_ink;                  // the count box: its two colours and the colour of its text
+    uint32_t pic_ok, pic_bad, pic_warn, pic_ink;        // the count box: its three colours (OK, BAD, UNKNOWN) and the colour of its text
     int row_h, pic_w;                                   // a row's height, the count box's width
     int mark_t, mark_bar;                               // the selection mark's frame and bar
     bool compact;                                       // the 480p canvas: the text in the small font, a line higher
@@ -22,7 +22,7 @@ struct WizPanel {
     int w, h, y;                                        // the panel's size and its top on the screen
 };
 
-enum { WIZP_PIC_NONE = 0, WIZP_PIC_OK, WIZP_PIC_BAD };
+enum { WIZP_PIC_NONE = 0, WIZP_PIC_OK, WIZP_PIC_BAD, WIZP_PIC_UNKNOWN };   // UNKNOWN (T318): a yellow box with "?"
 struct WizRowV {
     const char *a, *b;                                  // the two cells ("" none)
     uint32_t ca, cb;                                    // their colours

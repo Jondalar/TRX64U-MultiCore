@@ -26,6 +26,7 @@ applies here as it did to the C128 core). `cores/c128/PROVENANCE.md` has the ups
   `cores/common/av_port.v` and `av_guard.v`; the T140 encoder `c64scpu_yc.v`, derived from `vendor/mister/yc_out.sv`, and `c64scpu_avpins.v` are gone), `avid_pins.xdc`,
   `cache_cfg_pkg.vhd`, `stubs/` are the C128 core's with the VDC, Z80 and frame-writer parts removed; `mono/host/` is this core's own copy of the host files (T164 3a Q1;
   `mono/host/FROM` says which).
+- `c64scpu_sid_api.sv` (T308): copy of `vendor/icepi/c64_redip_sid/sid_api.sv` (reDIP-SID, Dag Lem, CERN-OHL-S v2; the vendor file is host-pinned, so not edited) as module `c64scpu_sid_api` with five more inputs: the 6581 filter curve (FC base and offset) of SID 1 and SID 2 that the vendor text fixes to 245 / -780 and 240 / -785, and `sid2_model`, SID 2's model (T308 D8; the vendor text gives both engines `sid_model`). `c64scpu_redip_sid.v` (T308): copy of `cores/c64u/c64_redip_sid_pot.v` (itself the vendor wrapper with `pot_dis`, T269) as module `c64scpu_redip_sid` around `c64scpu_sid_api`, with the same five inputs. Nothing else differs from their sources.
 - Unmodified files are read in place from `vendor/icepi`, `cores/c64u`, `cores/c1541`; nothing there is edited.
 
 ## The 65C816 (T182 step 2)

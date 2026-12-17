@@ -84,6 +84,7 @@ struct CmCore {
     char name[48];            // the manifest's name, "" when the .cor could not be read
     bool folder;              // <core>/ exists beside the .cor
     int need, have;           // ROM files the core must have (a set of variants counts once), and how many of them are in <core>/roms/
+    bool known;               // T318: the core states its ROM needs (a description record) or the table has rows for its name; false: need/have say nothing
     char missing[120];        // what is not there, "" when all are
     int saves;                // files in <core>/saves/
 };
@@ -135,6 +136,7 @@ struct CmRomCore {
     char name[48];            // the manifest's name, "" when the .cor could not be read
     bool folder;              // <core>/ exists beside the .cor
     uint8_t need, have;
+    bool known;               // T318: as CmCore::known
     char missing[CM_MISS];
 };
 struct CmRomList {

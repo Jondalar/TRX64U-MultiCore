@@ -378,6 +378,8 @@ MME="test_media_mounts_engines.cc $MMEL start.cc handover.cc"
 run media_mounts_engines $MME
 # T298: a hooks core that needs a program follows its program slot (S1-S8)
 run needs_program_hooks test_needs_program_hooks.cc $MMEL start.cc handover.cc
+# T311: the choice of a ROM file per role (S1-S9): the rows, the list, Auto, the fall back, the persistence, the put operation and the reset at once
+run romchoice test_romchoice.cc $MMEL start.cc handover.cc
 # T312 final review A1: the program slot synced after a call that answers `more` releases the held core and stores the slot half in (Persist medium mounts)
 control mme_after_op_more ops.cc 's/^    if (c && c->after_op && !o.more) {$/    if (c \&\& c->after_op) {/' test_needs_program_hooks.cc $MMEL start.cc handover.cc
 control mme_c64_cart c64_cart.cc 's/^    mount_notify_name(c, "Cartridge"); *\/\/ T180 D2$/    (void)0;/' $MME
@@ -507,6 +509,10 @@ run firststart test_firststart.cc ${BUNSRC/appindex_stub.cc/appindex.cc}   # TRX
 # T239.3 D17 part 2: the tables of the sections 7 .. 17 (the Amiga 1200's, from golden/desc_sections.toml, and what no descriptor has together, golden/desc_sections_extra.toml)
 CARGS="$BUN/desc_sections.bin $BUN/desc_sections_extra.bin" RARGS="$CARGS"
 run descsec test_descsec.cc $C64 $BASEL overlay.cc descrec.cc
+# T316 (app package, video): the picture window of each family (fbwin_spec, CoreDesc::fbwin60) picked at every poll, never kept; one spec serves both as before;
+# [fbwin60] and the 60 Hz shape of [video] through the real tool and reader (golden/desc_fam60.toml; desc_h60.bin: the same with h60 alone, 21 words)
+CARGS="$BUN/desc_fam60.bin $BUN/desc_h60.bin" RARGS="$CARGS"
+run fbwin_family test_fbwin_family.cc $BASEL overlay.cc descrec.cc
 # T239.3 base 3.3: the key table, the register windows (and the registers the base drives itself) and the job flag of a task (T312: and of a file action, refused with ask, repeat or on an inner action), from golden/desc_keys.toml as the real tool compiles it
 CARGS="$BUN/desc_keys.bin" RARGS="$CARGS"
 run deckeys test_deckeys.cc overlay.cc descrec.cc

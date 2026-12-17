@@ -1,6 +1,7 @@
 #include "romfind.h"
 #include "corefolder.h"
 #include "fsif.h"
+#include "settings.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -195,7 +196,50 @@ static void make_text_base(const RomSpec &s, RomStatus bad, const char *bad_text
     }
 }
 
-RomStatus rom_scan(CoreFs *fs, const char *folder, const RomSpec *specs, int n, RomResult *out, char *summary, int sumlen, const char *first_dir, const char *own_dir)
+// T311: the chosen file of spec s, looked for first in the directories of the scan. True: it is a hit (o filled). False: why[] says why it is not used.
+static bool find_chosen(CoreFs *fs, const RomSpec &s, const char *name, int nsearch, RomResult &o, char *why, int whylen)
+{
+    bool seen = false;
+    for (int r = 0; r < nsearch; r++) {
+        const char *dir = dir_at(r);
+        const FsEntryShort *ls = list_at(r);
+        const int cnt = count_at(r);
+        for (int e = 0; e < cnt; e++) {
+            const FsEntryShort &fe = ls[e];
+            if (fe.dir || fe.cut || strcasecmp(fe.name, name) != 0) {
+                continue;
+            }
+            seen = true;
+            if (!size_ok(s, fs_size32(fe.size))) {
+                snprintf(why, whylen, "chosen file has the wrong size, Auto used");
+                continue;
+            }
+            if (s.check) {
+                char path[160];
+                snprintf(path, sizeof(path), "%s/%s", dir, fe.name);
+                int got = fs->load(path, scratch, SCRATCH_MAX);
+                if (got != (int)fe.size || !s.check(scratch, fs_size32(fe.size))) {
+                    snprintf(why, whylen, "chosen file is not a %s image, Auto used", s.role);
+                    continue;
+                }
+            }
+            o.status = ROM_FOUND;
+            o.chosen = true;
+            strncpy(o.hit.dir, dir, sizeof(o.hit.dir) - 1);
+            strncpy(o.hit.name, fe.name, sizeof(o.hit.name) - 1);
+            o.hit.size = fs_size32(fe.size);
+            why[0] = 0;
+            return true;
+        }
+    }
+    if (!seen) {
+        snprintf(why, whylen, "chosen file missing, Auto used");
+    }
+    return false;
+}
+
+RomStatus rom_scan(CoreFs *fs, const char *folder, const RomSpec *specs, int n, RomResult *out, char *summary, int sumlen, const char *first_dir, const char *own_dir,
+                   const char *const *chosen)
 {
     list_roots(fs, folder, first_dir, own_dir);
     nsdirs = 0;
@@ -221,6 +265,9 @@ RomStatus rom_scan(CoreFs *fs, const char *folder, const RomSpec *specs, int n, 
         char bad_text[160] = "";
         bool found = false;
         int nsearch = ndirs + (s.shared ? nsdirs : 0);
+        if (chosen && chosen[i] && chosen[i][0]) {      // T311 D3: the person's file first; when it is not usable the search below is Auto's, and fell says so
+            found = find_chosen(fs, s, chosen[i], nsearch, o, o.fell, sizeof(o.fell));
+        }
         for (int r = 0; r < nsearch && !found; r++) {
             const char *dir = dir_at(r);
             const FsEntryShort *ls = list_at(r);
@@ -583,4 +630,121 @@ bool RomWait::step(RomStatus worst, const char *msg)
     last_ = h;
     told_ = true;
     return true;
+}
+
+// ---- T311: the files a role's choice may name, and the rows of the settings ---------------------------------------------------------------------------------------------------
+
+#define CAND_ENTRIES 128
+
+static FsEntryShort cand_list[CAND_ENTRIES];
+
+int rom_candidates(CoreFs *fs, const char *folder, const RomSpec &spec, const char *first_dir, const char *own_dir, RomCand *out, int max)
+{
+    char dirs_[ROOTS_MAX][96];
+    int nd = 0;
+    if (own_dir && own_dir[0]) {                       // T148 D2: the core folder alone
+        snprintf(dirs_[nd++], sizeof(dirs_[0]), "%s", own_dir);
+    } else {
+        if (first_dir && first_dir[0]) {
+            snprintf(dirs_[nd++], sizeof(dirs_[0]), "%s", first_dir);
+        }
+        for (int r = 0; rom_roots[r] && nd < ROOTS_MAX; r++) {
+            snprintf(dirs_[nd++], sizeof(dirs_[0]), "%s/roms/%s", rom_roots[r], folder);
+        }
+    }
+    int n = 0;
+    for (int d = 0; d < nd; d++) {
+        int cnt = fs->list_short(dirs_[d], cand_list, CAND_ENTRIES);
+        for (int e = 0; e < cnt; e++) {
+            const FsEntryShort &fe = cand_list[e];
+            if (fe.dir || fe.cut || !size_ok(spec, fs_size32(fe.size)) || strlen(fe.name) >= sizeof(out[0].name)) {
+                continue;
+            }
+            bool dup = false;
+            for (int k = 0; k < n && !dup; k++) {
+                dup = !strcasecmp(out[k].name, fe.name);
+            }
+            if (dup || n >= max) {
+                continue;
+            }
+            int k = n++;
+            while (k > 0 && strcasecmp(out[k - 1].name, fe.name) > 0) {         // insertion sort by name
+                out[k] = out[k - 1];
+                k--;
+            }
+            snprintf(out[k].name, sizeof(out[k].name), "%s", fe.name);
+            out[k].size = fs_size32(fe.size);
+        }
+    }
+    return n;
+}
+
+static char choice_key[ROMS_MAX][72];                // the keys and the lists of the rows rom_choice_extend adds: one core per process, the Setting is const data that points at them
+static const char *choice_values[ROMS_MAX][2];
+
+static void role_key(const RomSpec &s, char *out, int n)
+{
+    snprintf(out, n, "ROM %s", s.role);
+}
+
+int rom_choice_spec(const CoreDesc *d, const Setting &s)
+{
+    char key[72];
+    for (int i = 0; rom_choice_is(s) && i < d->nroms; i++) {
+        role_key(d->roms[i], key, sizeof(key));
+        if (!strcasecmp(key, s.key)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+const char *rom_choice_extend(const CoreDesc *d, CoreDesc *out, Setting *store)
+{
+    *out = *d;
+    int add = 0;
+    for (int i = 0; i < d->nroms && i < ROMS_MAX; i++) {
+        add += !d->roms[i].into && d->roms[i].put_op && d->roms[i].put_op[0];
+    }
+    if (!add) {
+        return 0;
+    }
+    if (d->nsettings + add > SETTINGS_MAX) {
+        return "settings: no room for the ROM file rows the application adds";
+    }
+    if (store != d->settings) {
+        for (int i = 0; i < d->nsettings; i++) {
+            store[i] = d->settings[i];
+        }
+    }
+    int n = d->nsettings;
+    for (int i = 0; i < d->nroms && i < ROMS_MAX; i++) {
+        const RomSpec &r = d->roms[i];
+        if (r.into || !r.put_op || !r.put_op[0]) {
+            continue;
+        }
+        role_key(r, choice_key[i], sizeof(choice_key[i]));
+        bool taken = false;
+        for (int k = 0; k < d->nsettings && !taken; k++) {
+            taken = !strcasecmp(d->settings[k].key, choice_key[i]);
+        }
+        if (taken) {
+            return "settings: a key \"ROM <role>\" belongs to the application (the ROM file rows)";
+        }
+        choice_values[i][0] = "";                      // the default: Auto
+        choice_values[i][1] = "Auto";                  // what an empty text shows
+        Setting &s = store[n++];
+        s = Setting();
+        s.key = choice_key[i];
+        s.label = r.role;
+        s.values = choice_values[i];
+        s.nvalues = 2;
+        s.when = WHEN_LIVE;
+        s.base = ROM_CHOICE_MAX;
+        s.kind = 1;
+        s.pick = ROM_CHOICE_PICK;
+    }
+    out->settings = store;
+    out->nsettings = n;
+    return 0;
 }

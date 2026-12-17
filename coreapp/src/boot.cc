@@ -13,6 +13,140 @@
 #include "corefolder.h"
 #include "keyboard.h"
 
+// T311 D1: the file the person chose for each role, from the settings' rows "ROM <role>" (rom_choice_extend); "" is Auto. names[i] is spec i's, the pointers are what rom_scan takes.
+struct RomChoices {
+    char name[ROMS_MAX][ROM_CHOICE_MAX];
+    const char *ptr[ROMS_MAX];
+};
+
+static void read_choices(CoreCtx *c, RomChoices *ch)
+{
+    const CoreDesc *d = c->desc;
+    for (int i = 0; i < ROMS_MAX; i++) {
+        ch->name[i][0] = 0;
+        ch->ptr[i] = ch->name[i];
+    }
+    for (int k = 0; c->settings && k < c->desc->nsettings; k++) {
+        const Setting &s = d->settings[k];
+        const int i = rom_choice_is(s) ? rom_choice_spec(d, s) : -1;
+        if (i < 0 || i >= ROMS_MAX) {
+            continue;
+        }
+        const char *t = c->settings->text(k);
+        while (*t == ' ') {
+            t++;
+        }
+        snprintf(ch->name[i], sizeof(ch->name[i]), "%s", t);
+        for (size_t l = strlen(ch->name[i]); l && ch->name[i][l - 1] == ' '; l--) {
+            ch->name[i][l - 1] = 0;
+        }
+    }
+}
+
+static char g_note[ROMS_MAX][100];                // what the last scan said about each role's choice: "" or why the chosen file was not used
+static char g_loaded[ROMS_MAX][ROM_CHOICE_MAX];   // the choices the ROMs now in the machine were put for
+static uint32_t g_rom_gen;
+
+// The one scan of a core's ROM files with the person's choices (T311): the start, a reload, the F8 status and the flash check all read the same choice.
+RomStatus rom_scan_chosen(CoreCtx *c, RomResult *res, char *msg, int msglen)
+{
+    const CoreDesc *d = c->desc;
+    char own[96];
+    RomChoices ch;
+    read_choices(c, &ch);
+    RomStatus st = rom_scan(c->fs, d->folder, d->roms, d->nroms, res, msg, msglen, c->board ? c->board->rom_dir : 0, rom_own_dir(c->cor_path, own, sizeof(own)) ? own : 0, ch.ptr);
+    for (int i = 0; i < ROMS_MAX; i++) {
+        snprintf(g_note[i], sizeof(g_note[i]), "%s", i < d->nroms ? res[i].fell : "");
+    }
+    return st;
+}
+
+const char *rom_choice_note(const CoreDesc *d, const Setting &s)
+{
+    const int i = rom_choice_spec(d, s);
+    return i >= 0 && i < ROMS_MAX ? g_note[i] : "";
+}
+
+// T311 D2: the rows of a role's list, as picklist.h reads them (value TAB label TAB right): "Auto" first (the empty value), then every file of the core's roms folder whose size is one of the
+// role's sizes, under any name. Made again when `fresh`, else the last one made is handed back.
+#define CHOICE_CANDS 48
+const char *rom_choice_list(CoreCtx *c, int setting, bool fresh)
+{
+    static char text[CHOICE_CANDS * 140 + 32];
+    static int made = -1;
+    const CoreDesc *d = c->desc;
+    const int i = rom_choice_spec(d, d->settings[setting]);
+    if (i < 0) {
+        return "";
+    }
+    if (!fresh && made == setting) {
+        return text;
+    }
+    static RomCand cand[CHOICE_CANDS];
+    char own[96];
+    const int n = rom_candidates(c->fs, d->folder, d->roms[i], c->board ? c->board->rom_dir : 0, rom_own_dir(c->cor_path, own, sizeof(own)) ? own : 0, cand, CHOICE_CANDS);
+    int w = snprintf(text, sizeof(text), "\tAuto\n");
+    for (int k = 0; k < n && w < (int)sizeof(text) - 140; k++) {
+        const uint32_t sz = cand[k].size;
+        char right[16];
+        if (sz && !(sz % 1024)) {
+            snprintf(right, sizeof(right), "%uK", (unsigned)(sz / 1024));
+        } else {
+            snprintf(right, sizeof(right), "%u", (unsigned)sz);
+        }
+        char label[48];                               // a long name is cut in the middle for the row (the compact screens have room for about 44 characters); the value keeps the whole name
+        const int len = (int)strlen(cand[k].name);
+        if (len <= 44) {
+            snprintf(label, sizeof(label), "%s", cand[k].name);
+        } else {
+            char head[24];
+            memcpy(head, cand[k].name, 20);
+            head[20] = 0;
+            snprintf(label, sizeof(label), "%s...%s", head, cand[k].name + len - 21);
+        }
+        w += snprintf(text + w, sizeof(text) - w, "%s\t%s\t%s\n", cand[k].name, label, right);
+    }
+    made = setting;
+    return text;
+}
+
+bool rom_choice_warning(const CoreDesc *d, char *out, int n)
+{
+    int count = 0;
+    out[0] = 0;
+    for (int i = 0; i < d->nroms && i < ROMS_MAX; i++) {
+        if (!g_note[i][0] || d->roms[i].into || !d->roms[i].put_op) {
+            continue;
+        }
+        if (!count++) {
+            snprintf(out, n, "%s: %s", d->roms[i].role, g_note[i]);
+        }
+    }
+    if (count > 1) {
+        const size_t l = strlen(out);
+        snprintf(out + l, n - l, " (+%d more)", count - 1);
+    }
+    return count > 0;
+}
+
+uint32_t boot_rom_generation()
+{
+    return g_rom_gen;
+}
+
+// What the person chose now differs from what the ROMs in the machine were put for.
+static bool choices_stale(CoreCtx *c)
+{
+    RomChoices ch;
+    read_choices(c, &ch);
+    for (int i = 0; i < c->desc->nroms && i < ROMS_MAX; i++) {
+        if (strcmp(ch.name[i], g_loaded[i]) != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // T148: a core reads its ROMs from its own folder only. What lies in the old places is copied there first (rom_import: it does nothing once
 // every spec has its file), then the folder is scanned. Without a .cor path (a developer start) the old search over the roots stays.
 static RomStatus scan_roms(CoreCtx *c, RomResult *res, char *msg, int msglen)
@@ -24,7 +158,7 @@ static RomStatus scan_roms(CoreCtx *c, RomResult *res, char *msg, int msglen)
     if (own_dir) {
         rom_import(c->fs, d->folder, d->roms, d->nroms, own_dir, first, corefolder_old_roms(c->cor_path, old, sizeof(old)) ? old : 0);
     }
-    return rom_scan(c->fs, d->folder, d->roms, d->nroms, res, msg, msglen, first, own_dir);
+    return rom_scan_chosen(c, res, msg, msglen);
 }
 
 static uint8_t rombuf[1u << 19];
@@ -32,8 +166,13 @@ static uint8_t rombuf[1u << 19];
 int boot_put_roms(CoreCtx *c, const RomResult *res, char *msg, int msglen)
 {
     const CoreDesc *d = c->desc;
+    RomChoices ch;
+    read_choices(c, &ch);
     for (int i = 0; i < d->nroms; i++) {
         const RomSpec &s = d->roms[i];
+        if (i < ROMS_MAX && res[i].status != ROM_MISSING) {      // T311: the machine's ROM of this role is now the one that choice names (ROM_MISSING: a role put_builtin_rom leaves alone)
+            memcpy(g_loaded[i], ch.name[i], sizeof(g_loaded[i]));
+        }
         if (s.into) {                             // T258: a part is put with the image it belongs to
             continue;
         }
@@ -70,6 +209,7 @@ int boot_put_roms(CoreCtx *c, const RomResult *res, char *msg, int msglen)
         }
     }
     c->rom_key_loaded = d->rom_key ? d->rom_key(c) : 0;      // T216 D16: what the ROMs now in the machine were chosen by
+    g_rom_gen++;
     // the ROM set (T104 5.2): the member the choice names, read like a named file and handed to the base's own placement
     if (d->romset) {
         RomHit hit;
@@ -90,6 +230,14 @@ int boot_put_roms(CoreCtx *c, const RomResult *res, char *msg, int msglen)
         }
     }
     return 0;
+}
+
+int boot_rom_choice_changed(CoreCtx *c, char *msg, int msglen)
+{
+    if (!c->started || !c->desc->nroms || !choices_stale(c)) {
+        return 0;                                 // not started: the start reads the choice; unchanged: nothing to do
+    }
+    return boot_cold_reset(c, msg, msglen);       // reloads the ROMs of the new choice (choices_stale) and releases the machine again
 }
 
 int boot_put_builtin_rom(CoreCtx *c, const char *put_op, char *msg, int msglen)
@@ -372,6 +520,9 @@ int boot_cold_reset(CoreCtx *c, char *msg, int msglen)
     }
     if (d->romset && romset_stale(c)) {
         return reload(c, msg, msglen, false);     // the choice names another file than the one in the window (reload_on_change)
+    }
+    if (d->nroms && choices_stale(c)) {
+        return reload(c, msg, msglen, false);     // T311 D4: a new choice of a ROM file: the chosen file goes in through the role's put operation and the machine starts again, the core is not loaded again
     }
     if (d->rom_key && d->rom_key(c) != c->rom_key_loaded) {
         return reload(c, msg, msglen, false);     // T216 D16: a setting that chooses the ROM files changed: the ROMs of the new choice go in, as "Reload ROMs, reset"

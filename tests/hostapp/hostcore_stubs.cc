@@ -95,6 +95,12 @@ void core_set_start_config(const char *name) { stub_start_config = name ? name :
 bool stub_start_safe;                                // T224 D2: what core_set_start_safe last got
 void core_set_start_safe(bool on) { stub_start_safe = on; }
 
+bool stub_start_joymenu;                             // T287 D3: what core_set_start_joymenu last got
+void core_set_start_joymenu(bool on) { stub_start_joymenu = on; }
+bool stub_joymenu;                                   // T287: host.cfg [Input] Joystick in menus as hs_joystick_menu reads it (Off, its default)
+bool hs_joystick_menu(void) { return stub_joymenu; }
+bool hs_joystick_menu_set(bool on) { stub_joymenu = on; return true; }
+
 void core_jump(const CorInfo *)
 {
     stub_calls.push_back("core_jump");

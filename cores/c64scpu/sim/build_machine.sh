@@ -41,7 +41,7 @@ EOT
   echo $C/c64_redip_cia/via_core.sv
   echo $C/c64_redip_sid/reDIP-SID/gateware/sid_pkg.sv
   ls $C/c64_redip_sid/reDIP-SID/gateware/*.sv | grep -v sid_pkg
-  echo $C/c64_redip_sid/sid_api.sv $C/c64_redip_sid/sid_multi.sv $C/c64_redip_sid/muladd.sv
+  echo $C/c64_redip_sid/sid_api.sv $X/c64scpu_sid_api.sv $C/c64_redip_sid/sid_multi.sv $C/c64_redip_sid/muladd.sv
   ls $C/hdmi/*.sv
   ls $C/*.v | grep -vE '/c64_(top|turbo|bus_arbiter)\.v$'
   ls $C/cdc/*.v $C/c64_c1541/*.v $C/usb_hid_host/rtl/*.v
@@ -53,9 +53,9 @@ EOT
     echo $K/$f.v
   done
   echo $X/vicii_c64scpu.v
-  echo $root/cores/c64u/c64_redip_sid_pot.v $root/cores/c64u/pot_port.v
+  echo $X/c64scpu_redip_sid.v $root/cores/c64u/pot_port.v
   echo $X/c64_top_c64scpu.v $U/c64_turbo_c64u.v $X/c64_bus_arbiter_c64scpu.v
-  echo $X/c64_core_c64scpu.v $X/c64_mem_c64scpu.v $X/c64scpu_ramd.v $X/c64scpu_romc.v $X/c64scpu_chr.v $X/c64scpu_ddrx.v $U/cart_slot_c64u.v $U/slot_port_c64u.v
+  echo $X/c64_core_c64scpu.v $X/c64_mem_c64scpu.v $X/c64scpu_ramd.v $X/c64scpu_romc.v $X/c64scpu_chr.v $X/c64scpu_ddrx.v $U/cart_slot_c64u.v $U/slot_port_c64u.v $U/cart_fill_c64u.v
   echo $X/cpu65816_c64scpu.v $X/scpu_pport.v $X/scpu_mem.v $X/scpu_cache.v $X/scpu_cfgtab.v $out/gen/s816_cpu.v
   echo $out/gen/proc_core.v $out/gen/iecdrv_via6522.v $out/gen/T65.v
 } > "$out/gen/files.f"

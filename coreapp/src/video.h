@@ -53,7 +53,8 @@ public:
     // The core's picture goes away / comes back, with exactly the registers init() wrote and the buffer last shown.
     void hide();
     // T97 5.10: the layer shows only the top left w x h of the picture, centred where the whole picture would be (the core fills the
-    // buffers with a smaller window than the descriptor's: everything outside it is not on the screen). 0 x 0 or the descriptor's size: all of it.
+    // buffers with a smaller window than the descriptor's: everything outside it is not on the screen). 0 x 0 or the descriptor's size: all of it
+    // (T316: the size of the descriptor's 60 Hz shape while that is in force, set_machine_sys).
     void set_view(uint32_t w, uint32_t h);
     // T113 D11: the core's own picture changes its height while it runs (the C128's VDC: 400 rows, 480 woven in interlace; the descriptor holds the largest). The layer shows
     // h rows and the layout (Picture, HDMI mode) is made for that height; no effect on the alternative picture, h = 0 or the same height: nothing.
@@ -124,7 +125,11 @@ public:
     void set_alt(const VideoDesc *a) { alt_ = a; }
     void select_picture(int n);
     int picture() const { return pic_; }
-    void set_machine_sys(int sys);                 // the System Mode the core's VIC runs (the capture's family), apart from the HDMI row's
+    // The System Mode the machine runs (the capture's family), apart from the HDMI row's. A family change lays the picture out again for an alternative with
+    // h60 and for a descriptor with its own 60 Hz shape (VideoDesc w60, h60, aspect_x60 : aspect_y60): then the layer shows all of that family's picture.
+    void set_machine_sys(int sys);
+    // T316: the machine's family (VID_SYS_*): what set_machine_sys was told, else the HDMI row's of the last set_mode on the gateware path (PAL50 before one)
+    int machine_sys() const { return msys_ >= 0 ? msys_ : sys_; }
     uint32_t front() const { return front_; }
     bool visible() const { return on_; }
     // fmt: the layer's format, 1 RGB565 or 2 32 bit (T136)
@@ -162,6 +167,13 @@ private:
     void alt_height(int sys);
     uint8_t *still_raw_ = nullptr, *still_slots_ = nullptr;   // T256: the capture's two slots of 64 KB, 16-byte aligned (raw: what malloc gave)
     int msys_ = -1;                                // the machine's System Mode (its VIC's 50 / 60 Hz family); -1 = not told, sys_ stands in
+    // T316: the descriptor's own 60 Hz shape (VideoDesc w60, h60, aspect_x60 : aspect_y60) is in force: the machine's family is a 60 Hz one and the primary
+    // has the shape. The layout's size and pixel (lay_w, lay_h, lay_aspect) are then that shape's while the primary is on the layer, else the descriptor's.
+    bool fam60_ = false;
+    bool family(int sys);                          // sets fam60_ for the family (the machine's, else sys); true when it changed while the primary is shown
+    uint32_t lay_w() const;
+    uint32_t lay_h() const;
+    void lay_aspect(int *ax, int *ay) const;
 };
 
 #endif

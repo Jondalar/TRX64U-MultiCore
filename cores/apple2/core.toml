@@ -1,5 +1,5 @@
 # The Apple //e core (T89): the Enhanced Apple //e of NanoApple2 (MiSTle-Dev, Szombathelyi and Voss, from Stephen Edwards' Apple ][+) in
-# cores/apple2/rtl/src, our glue in rtl/trx (14M enable of the host's NTSC sys_clk, the aux RAM in the DDR2 behind a cache, the
+# cores/apple2/rtl/src, our glue in rtl/trx (14M enable, a phase accumulator on the host's sys_clk for NTSC or PAL, the aux RAM in the DDR2 behind a cache, the
 # artifact colour picture into a frame buffer for the pixel layer, the bit level Disk II with its quarter-track window, the slot 7 hard disk card).
 # GPL v3 (cores/apple2/rtl/NOTICE).
 id           = "apple2"

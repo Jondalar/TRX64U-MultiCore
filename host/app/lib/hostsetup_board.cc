@@ -121,6 +121,50 @@ InitFunction init_hoststartcfg("Host start setting", [](void *, void *) { hostSt
 bool hs_app_flash(void) { return hostStartConfig.flash(); }
 bool hs_app_flash_set(bool flash) { return hostStartConfig.set(flash); }
 
+// T287 D1, D2: [Input] Joystick in menus (hostsetup.h hs_joystick_menu): "Off" (the default) or "On". `mirror` is the stored value as a plain flag: the key reader asks it at every poll.
+#define CFG_INPUT_JOYMENU 0x01
+enum { JOY_OFF = 0, JOY_ON };
+static const char *joy_items[] = { "Off", "On" };
+
+static struct t_cfg_definition input_config[] = {
+    { CFG_INPUT_JOYMENU, CFG_TYPE_ENUM, "Joystick in menus", "%s", joy_items, JOY_OFF, JOY_ON, JOY_OFF },
+    { CFG_TYPE_END,      CFG_TYPE_END,  "",                  "",   NULL,      0,       0,      0 }
+};
+
+static volatile bool joy_mirror;
+
+class HostInputConfig : ConfigurableObject {
+public:
+    void init()
+    {
+        cfg = ConfigManager :: getConfigManager()->register_store(0x48535404, "Input", input_config, this);
+        cfg->set_effectuated();
+        joy_mirror = cfg->get_value(CFG_INPUT_JOYMENU) == JOY_ON;
+    }
+    bool set(bool on)
+    {
+        if (!cfg) {
+            return false;
+        }
+        int old = cfg->get_value(CFG_INPUT_JOYMENU);
+        cfg->set_value(CFG_INPUT_JOYMENU, on ? JOY_ON : JOY_OFF);
+        bool ok = hostcfg_save(cfg);
+        if (ok) {
+            cfg->set_need_flash_write(false);
+            joy_mirror = on;
+        } else {
+            cfg->set_value(CFG_INPUT_JOYMENU, old);             // not saved: the menus keep what host.cfg says (the row and the note say it failed)
+        }
+        return ok;
+    }
+};
+
+static HostInputConfig hostInputConfig;
+InitFunction init_hostinputcfg("Host input setting", [](void *, void *) { hostInputConfig.init(); }, NULL, NULL, 21);
+
+bool hs_joystick_menu(void) { return joy_mirror; }
+bool hs_joystick_menu_set(bool on) { return hostInputConfig.set(on); }
+
 static ConfigItem *choice(const char *section, const char *item, ConfigStore **store)
 {
     ConfigStore *s = ConfigManager :: getConfigManager()->find_store(section);

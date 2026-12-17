@@ -1,6 +1,7 @@
 #include "fbwin.h"
 #include "engines.h"
 #include "video.h"
+#include "videomode.h"
 #include <stdio.h>
 
 namespace {
@@ -118,12 +119,27 @@ static void look(CoreCtx *c, FbWinState *st, const FbWinSpec &s)
     }
 }
 
+const FbWinSpec *fbwin_spec(const CoreCtx *c)
+{
+    if (!c->desc) {
+        return 0;
+    }
+    if (c->desc->fbwin && c->desc->fbwin60 && c->video) {
+        const int sys = c->video->machine_sys();
+        if (sys == VID_SYS_NTSC60 || sys == VID_SYS_PAL60) {
+            return c->desc->fbwin60;
+        }
+    }
+    return c->desc->fbwin;
+}
+
 bool fbwin_poll(CoreCtx *c)
 {
-    if (!c->desc->fbwin || !c->eng) {
+    const FbWinSpec *sp = fbwin_spec(c);           // at every call, never kept (fbwin.h): the family may have changed since the last one
+    if (!sp || !c->eng) {
         return false;
     }
-    const FbWinSpec &s = *c->desc->fbwin;
+    const FbWinSpec &s = *sp;
     FbWinState *st = &c->eng->fw;
     CoreIo *io = c->io;
     if (st->off) {

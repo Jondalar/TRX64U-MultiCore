@@ -54,6 +54,7 @@
 #define AM_DLOG_POP     AM_OFS(DRV_am_dlog_pop_ADDR)
 
 
+#define AM_CHS_NTSC     DRV_am_machine_chipset_cfg_ntsc_MASK     // T316 P1: the machine's standard, taken in reset
 #define AM_CHS_ECS      DRV_am_machine_chipset_cfg_ecs_MASK
 #define AM_CHS_AGA      DRV_am_machine_chipset_cfg_aga_MASK
 
