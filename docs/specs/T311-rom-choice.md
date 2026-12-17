@@ -1,6 +1,6 @@
 # T311 — A person chooses which ROM file a core loads for a ROM role, instead of the first name found
 
-**Status:** BUILT (2026-12-16). Design decided (D1-D4 2026-12-16); S1-S10 in section 2, evidence in section 5. Pending: the board runs of S10 (Alex) and the pipeline build; not merged.
+**Status:** BUILT (2026-12-16). Design decided (D1-D4 2026-12-16); S1-S10 in section 2, evidence in section 5. Merged into integration with the 0.3.4 bundle (#389, 2026-12-17). Pending: the board runs of S10 (Alex), where he also judges the three choices decided here (12-17).
 **Repo:** TRX64U-MultiCore — the shared core app (`coreapp/`: the ROM table of the description record, `[[rom]]` rows; the ROM search and the
 settings), generic for every core with `[[rom]]` rows (T192 D24: no per-core code), the manual.
 **Issue:** [#359](https://github.com/Jondalar/TRX64U-MultiCore/issues/359) (0.3.4)
@@ -76,3 +76,4 @@ Unit = `tests/coreapp/test_romchoice.cc` (unit `romchoice`, in `tests/coreapp/ru
   coleco's `ids_coleco.txt`: `fixed:13:ROMs`, `set:ROM BIOS`); every core's group was run with `UPDATE_GOLDEN=1`: only coleco's goldens changed (the two rows and the hashes that follow them). The keywalk rig
   (`tests/coreapp/record_menu.h`) runs `menu_build` over the library's compiled table before the record applies, so a core whose `[[rom]]` rows come from its record
   shows no ROM rows there; the board path (`coreapp.cc` start_identify -> `coreapp_run` -> `menu_build` over the record's descriptor) does, as the menu simulator shows.
+- Alex, 2026-12-17 (translated), on the three choices decided here (a refused chosen file falls back to Auto, the "ROMs" heading at the end of the machine tab, the amber reason in place of the file name): "I want to look at it in the board test." They are part of S10.

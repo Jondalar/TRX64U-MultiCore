@@ -40,3 +40,4 @@ The ROM check knows what a core needs from two sources: the core's own descripti
 ## §5 Decisions taken while building
 
 - `WizStyle` and `WizPanel`'s pictogram enum live in `coreapp/src` (the SDK): the change is additive (one colour, one enum value); the host is the only user. It reaches a core app with the next SDK release.
+- Alex, 2026-12-17 (translated), on the yellow `?`: "The core does define in its toml which ROMs it needs" - yes: every core of ours states its ROM rows in its description record and the check reads them from the `.cor`; trx64u/trx64uk are in the host's table. The `?` is only for a `.cor` with neither. Accepted.
