@@ -90,6 +90,73 @@ core-example main e6d295c and registry main on 2026-12-17:
 
 ## §5 Decisions taken while building
 
+### P1, P2 (S1-S3): the registry's `.cor` check
+
+Registry branch `t321-sdk-tools` (566c5fa, 709f92a, 79dbb47, 4cbfd90); MultiCore branch `t321-sdk-contract`.
+
+- S1 (566c5fa): `tools/sdktools.py` takes `cor_pack.py`, `descrec.py`, `libtab.py` and `gateware/host.toml` from the newest `sdk-X.Y.Z` release of
+  `Jondalar/trx64mc-builds` at each run, checked against SHA256SUMS and GitHub's digest. The copies frozen on 2026-12-12 are deleted. S3 (566c5fa):
+  publish-entry takes `cor-artifact` and runs step 2 on a build's `.cor` files as a dry run, before a tag.
+- S1 (79dbb47): no registry process imports the SDK. `tools/sdkchild.py` runs it in a child: no secret in its environment, `RLIMIT_NPROC` 0,
+  `RLIMIT_FSIZE` 0, `PR_SET_NO_NEW_PRIVS` on Linux; the caller is non-dumpable on Linux.
+- D5 (the coordinating session, 2026-12-17, on the review of 79dbb47): publish-entry is two jobs in the same reusable workflow; the caller's
+  inputs and secrets stay the same. Job `check` has no secret and `contents: read`; it runs all SDK code through `sdkchild.py` and uploads the
+  entries as an artifact. Job `send` has the secrets and runs no SDK code; it downloads the entries, compares each entry's url, size and sha256
+  with the release asset itself, then signs and opens the pull requests. The child process and the environment scrub stay (check.yml and
+  publish.yml use them). No Landlock: the trust root is the one every fork build already trusts, whoever can publish an `sdk-*` release to
+  `Jondalar/trx64mc-builds` (fork builds fetch that tarball and run its tools in jobs that hold their own tokens); the registry README says so.
+  Stopgap: before the first child the caller records device, inode, size and mtime of `GITHUB_ENV`, `GITHUB_PATH`, `GITHUB_OUTPUT` and
+  `GITHUB_STEP_SUMMARY` and stops when one changed after the children ran. Sentences that claimed more than the code does are corrected (the
+  child can `execve`; it can truncate, rename and link; the README's "nothing that holds a secret runs after it").
+- Built (4cbfd90): `publish_entry.py` `PE_STAGE=check|send`. `check` stops when a `REGISTRY_*` secret is set and writes `entries.json`
+  (a new folder, `O_EXCL`) after the children; the artifact name is drawn per call before any SDK code (a caller may call twice in one run).
+  `send` calls `sdktools.forbid`, downloads the release's files again with step 1's checks and compares every entry with `entry_of` of its
+  file and this call's inputs: url, size, sha256, tag, file, maintainer, repository, state, skip, host id and name; then the entry rules. With
+  `cor-artifact` it compares with the build's `.cor` files.
+- M2 (the review): the release list gave the first 300 of 727 releases of the builds repository, in no useful order. The newest SDK release
+  now comes from `GET repos/{r}/git/matching-refs/tags/sdk-` (every tag), tags matching
+  `^sdk-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`, highest first, then `GET releases/tags/{tag}`, walked down to the first that is no
+  draft, no pre-release and has both assets. Same rule in MultiCore's `tools/sdk_pin.py` (`find_newest`; `--resolve` is what the dispatcher of
+  `matrix.yml` runs for T303 D10). core-example's `tools/sdk_pin.py` is not in its `tools/sync_manifest.toml` and lists no releases (no
+  `--resolve`), so it has no such limit. `tools/builds.py` pages through every release (no limit); `ci/publish_release.py` reads 5 pages
+  only to delete a leftover draft of the tag it publishes, not to find a release.
+- M3 (the review): the surface of `cor_pack.py`/`descrec.py` the registry runs, written at the top of the registry's `tools/sdkchild.py` and
+  checked on the real files by `tools/test_registry_contract.py` (lint group `sdk`, beside the cor_pack test):
+  `cor_pack.descrec` and `cor_pack.libtab` (the imported modules, beside it); `descrec.HOST_TOML_A` (the host.toml it reads);
+  `BIT_MAGIC` (bytes); `IDCODE_XC7A50T` (int, a module global that `parse`/`parse_large` and `pack_large` read at call time; the registry sets
+  it to the part's IDCODE); `IDCODE_MASK`; `parse(blob)` returning a 2-tuple whose manifest has `kind == KIND_LARGE` and str `id`, `name`,
+  `version`, `idcode` (8 lower-case hex digits), `fpga`, JSON-serialisable; `KIND_LARGE`; `CorError`; `scan_config(data)` giving
+  `(idcode, axss)`; `pack_large(cid, name, version, bit, app, fpga=, desc=, pre=, post=)`. The container the registry's `corhooks.py` reads
+  itself: `TRXCOR01`, records in rising order, the manifest first, hooks as records 9 and 10 with `pre_size`/`pre_sha256`/`post_size`/`post_sha256`.
+- Lows (the review, 4cbfd90): `newest()` and `newest_release()` skip pre-releases; leading-zero tags do not match; the child's stderr is
+  relayed between `::stop-commands::<token>` and `::<token>::`; `sdk_error` and `ToolError` texts pass `safe()`, which also escapes `##[`;
+  `checkpr.py` and `checkall.py` drop `tools/` from `sys.path`; no child as root on Linux; a failed `ready()` is kept; tarball members are
+  regular files or folders only (links refused), the unpacked files at most 64 MiB.
+- H1, open until the registry branch is on main: core-example's `registry_check` and `registry` jobs pin the registry commit that lands on
+  main. Jondalar/TRX64U-MultiCore's selected-actions policy lists commits: it must allow that publish-entry commit and the new action pins
+  (`actions/checkout` 3d3c42e5 v7.0.1, `actions/download-artifact` 9000827c v8.0.2, `actions/upload-artifact` cf430e03 v7.0.2) before
+  `registry.yml` moves its pin.
+- Proof (2026-12-17): registry `python3 -I -m unittest`: "Ran 180 tests ... OK" (169 before). `python3 -I tools/checkall.py` with the live
+  lookup: "sdktools: sdk-0.6.5 (Jondalar/trx64mc-builds) ... checked", "22 entries, 0 fail". MultiCore `python3 -I tools/test_registry_contract.py`:
+  "Ran 4 tests ... OK"; `python3 -I ci/test_sdk_pipeline.py`: "Ran 25 tests ... OK"; `python3 -I tools/sdk_pin.py --resolve`: "sdk_pin=sdk-0.6.5",
+  "sdk_pin_source=newer".
+
+### P10 (S12): the registry's items of registry #21
+
+Registry 4cbfd90. Items 5 and 10 are core-example's, built on its own branch.
+
+| # | Item | Where |
+|---|---|---|
+| 1 | Python 3.11+ (`tomllib`) | README "Run the checks and tests locally"; no `tomli` fallback (four modules read TOML, and `tomli` is no standard module on 3.10 either) |
+| 2 | a worked local `checkpr.py` run | README, same section: base worktree, `changed.json`, the command |
+| 3, 4 | check a `.cor`; copy name, id, version and IDCODE for way 1 | new `python3 -I tools/corcheck.py FILE.cor`: the pull request's `.cor` check and the entry's lines; README "Way 1" also names the SDK's `cor_pack.py check` |
+| 6 | a minimal caller for a core that is not a core-example fork | README "Publish from your release workflow": `on: release` plus `workflow_dispatch` |
+| 7 | register without `register.py` | README "Way 2": key, token, `gh secret set`, the `[[maintainer]]` table by pull request |
+| 8 | Node 20 note of publish-entry's pins | checkout v7.0.1, download-artifact v8.0.2, upload-artifact v7.0.2, all `node24`, by full commit |
+| 9 | the version comes from the `.cor`, never from the tag | README "Publish from your release workflow" |
+
+### P3-P9, P10 (core-example part): the template, the tools and the builder
+
 P3-P9 (the core-example and builder part). core-example branch `t321-fork-kit` (local, not pushed): 7fd1936 (P3-P6), a791d19 (P7, P8),
 f19f407 (the review's findings, P10's core-example part). Builder branch `t321-fork-logs` (local, not pushed): 36e37c1, 8fd5c82 (the
 review). Here, on integration 17ff1a75c: 2ab4d796d (the core guide's map of the example) and the mouse of S11.

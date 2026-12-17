@@ -9,10 +9,10 @@ against; nothing of the SDK is in git. The same file format and checks as the ex
                                           .sdk/trx64-sdk-<version>/; its VERSION must equal the pin
     python3 tools/sdk_pin.py --stage DIR  --fetch, then put the tarball and archives.sha256 (the SHA-256 of the base archives in its lib/, the list the app lanes
                                           link against, tools/sdk_core_app.sh SDK_ARCHIVES_REF) into DIR: what ci/lane.sh reads as $CI_HANDOFF/sdk
-    python3 tools/sdk_pin.py --resolve    (T303 D10) the SDK release this run builds against: the newest published `sdk-X.Y.Z` of the builds repository (by version, not by date;
-                                          its tarball and SHA256SUMS present) when it is newer than sdk.pin's sdk_version, else the one sdk.pin names; sdk.pin is the floor and
-                                          the fallback when the repository cannot be read. Prints key=value lines (sdk_pin, sdk_pin_sha256, sdk_pin_source committed|newer|offline,
-                                          sdk_pin_moved yes|no, sdk_pin_note); writes nothing
+    python3 tools/sdk_pin.py --resolve    (T303 D10) the SDK release this run builds against: the newest complete `sdk-X.Y.Z` of the builds repository (find_newest: by
+                                          version, not by date; no draft, no pre-release, its tarball and SHA256SUMS present) when it is newer than sdk.pin's sdk_version, else
+                                          the one sdk.pin names; sdk.pin is the floor and the fallback when the repository cannot be read. Prints key=value lines (sdk_pin,
+                                          sdk_pin_sha256, sdk_pin_source committed|newer|offline, sdk_pin_moved yes|no, sdk_pin_note); writes nothing
     python3 tools/sdk_pin.py --use RELEASE [SHA256]
                                           make this run's sdk.pin name RELEASE (the working tree only, no commit), checked against the tarball SHA-256 the dispatcher
                                           resolved; a RELEASE sdk.pin names already changes nothing
@@ -30,6 +30,7 @@ import sys
 import tarfile
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -42,7 +43,7 @@ DEFAULT_REPO = "Jondalar/trx64mc-builds"
 KEYS = ["sdk_version", "sdk_release", "sdk_repository", "sdk_tarball", "sdk_tarball_sha256", "source_commit", "base_api", "abi_major",
         "api_headers_sha256", "base_archive_sha256"]
 API = "https://api.github.com"
-RELEASE_TAG = re.compile(r"^sdk-([0-9]+)\.([0-9]+)\.([0-9]+)$")
+RELEASE_TAG = re.compile(r"^sdk-(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")      # no leading zero (T321 M2)
 # VERSION's key -> the pin's
 FROM_VERSION = {"sdk": "sdk_version", "commit": "source_commit", "base_api": "base_api", "abi_major": "abi_major",
                 "api_headers_sha256": "api_headers_sha256", "base_archive_sha256": "base_archive_sha256"}
@@ -165,41 +166,69 @@ def vtuple(v):
     return tuple(int(x) for x in m.groups()) if m else (0, 0, 0)
 
 
-def list_releases(repo, api=API, token=""):
-    """the releases of the builds repository (at most 300), as GitHub's API gives them; a token that is refused is dropped (a public repository)"""
-    out = []
-    for page in (1, 2, 3):
-        url = "%s/repos/%s/releases?per_page=100&page=%d" % (api, repo, page)
-        for tok in ([token, ""] if token else [""]):
-            hdr = {"Accept": "application/vnd.github+json", "User-Agent": "trx64-mc-sdk-pin"}
-            if tok:
-                hdr["Authorization"] = "Bearer " + tok
-            try:
-                with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=30) as r:
-                    got = json.load(r)
-                break
-            except urllib.error.HTTPError as e:
-                if tok and e.code in (401, 403, 404):
-                    continue
-                raise
-        out += got
-        if len(got) < 100:
+def api_get(url, token=""):
+    """(JSON, Link header) at an API address, None for a 404; a token that is refused (401, 403) is dropped (a public repository)"""
+    for tok in ([token, ""] if token else [""]):
+        hdr = {"Accept": "application/vnd.github+json", "User-Agent": "trx64-mc-sdk-pin"}
+        if tok:
+            hdr["Authorization"] = "Bearer " + tok
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=hdr), timeout=30) as r:
+                return json.load(r), r.headers.get("Link") or ""
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            if tok and e.code in (401, 403):
+                continue
+            raise
+
+
+def sdk_tags(repo, api=API, token=""):
+    """(T321 M2) the tags sdk-X.Y.Z of the builds repository: git matching-refs lists every tag, where the releases list gives pages of 100 in no
+    useful order (727 releases on 2026-12-17, the first 300 of which were all this read before)"""
+    out, url = [], "%s/repos/%s/git/matching-refs/tags/sdk-" % (api, repo)
+    while url:
+        got = api_get(url, token)
+        if got is None:
             break
+        refs, link = got
+        out += [r["ref"][len("refs/tags/"):] for r in refs if RELEASE_TAG.match(r.get("ref", "")[len("refs/tags/"):])]
+        m = re.search(r'<([^>]+)>\s*;\s*rel="next"', link)
+        url = m.group(1) if m else None
     return out
 
 
+def release_of(repo, tag, api=API, token=""):
+    """the release object of a tag, None when the tag has no published release"""
+    got = api_get("%s/repos/%s/releases/tags/%s" % (api, repo, urllib.parse.quote(tag, safe="")), token)
+    return None if got is None else got[0]
+
+
 def newest_release(releases):
-    """(tag, (x, y, z)) of the newest published sdk-X.Y.Z (no draft; its tarball and SHA256SUMS among the assets), or None"""
+    """(tag, (x, y, z)) of the newest complete sdk-X.Y.Z among release objects (no draft, no pre-release; its tarball and SHA256SUMS among the assets), or None"""
     best = None
     for r in releases:
-        m = RELEASE_TAG.match(r.get("tag_name", ""))
+        m = RELEASE_TAG.match((r or {}).get("tag_name", ""))
+        if not m or r.get("draft") or r.get("prerelease"):
+            continue
         names = [a.get("name", "") for a in r.get("assets", [])]
-        if not m or r.get("draft") or "SHA256SUMS" not in names or "trx64-sdk-%s.%s.%s.tar.gz" % m.groups() not in names:
+        if "SHA256SUMS" not in names or "trx64-sdk-%s.%s.%s.tar.gz" % m.groups() not in names:
             continue
         v = tuple(int(x) for x in m.groups())
         if best is None or v > best[1]:
             best = (r["tag_name"], v)
     return best
+
+
+def find_newest(repo, token="", tags=sdk_tags, release=release_of):
+    """(T303 D10, T321 M2) (tag, (x, y, z)) of the newest complete release, or None: the tags sdk-X.Y.Z from the highest version down, the first whose
+    release newest_release takes"""
+    cands = sorted(((tuple(int(x) for x in RELEASE_TAG.match(t).groups()), t) for t in set(tags(repo, token=token)) if RELEASE_TAG.match(t)), reverse=True)
+    for _, t in cands:
+        best = newest_release([release(repo, t, token=token)])
+        if best and best[0] == t:
+            return best
+    return None
 
 
 def release_sums(repo, tag):
@@ -211,13 +240,13 @@ def release_sums(repo, tag):
         shutil.rmtree(w, ignore_errors=True)
 
 
-def resolve(pin, lister=list_releases, sums_of=release_sums, token=""):
+def resolve(pin, finder=find_newest, sums_of=release_sums, token=""):
     """T303 D10: the release this run builds against, as {sdk_pin, sdk_pin_sha256, sdk_pin_source, sdk_pin_moved, sdk_pin_note}; never raises: sdk.pin is the floor and the
     answer when the builds repository cannot be read or has nothing newer"""
     repo = pin["sdk_repository"]
     base = {"sdk_pin": pin["sdk_release"], "sdk_pin_sha256": pin["sdk_tarball_sha256"], "sdk_pin_moved": "no"}
     try:
-        best = newest_release(lister(repo, token=token))
+        best = finder(repo, token=token)
         if best is None:
             return dict(base, sdk_pin_source="committed", sdk_pin_note="the builds repository lists no complete sdk-X.Y.Z release; sdk.pin %s stays" % pin["sdk_release"])
         tag, v = best
