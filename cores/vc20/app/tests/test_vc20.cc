@@ -392,7 +392,10 @@ int main()
         RomResult rr[ROMS_MAX];
         char summary[300];
         CHECK_EQ(rom_scan(&r.fs, vc20_desc.folder, vc20_desc.roms, vc20_desc.nroms, rr, summary, sizeof(summary), 0), ROM_MISSING);
-        CHECK(strstr(summary, "KERNAL") != 0);                                // the start waits for it, as for the CHAR test below
+        CHECK_STR(vc20_desc.roms[1].role, "KERNAL");
+        CHECK_EQ(rr[1].status, ROM_MISSING);                                  // the start waits for it (boot_start), nothing is put
+        CHECK_EQ(rr[2].status, ROM_FOUND);                                    // the same file is still the NTSC KERNAL
+        CHECK(strstr(summary, "KERNAL") != 0);
         printf("PAL KERNAL: only kernal.901486-06.bin -> KERNAL missing, no start (%s)\n", summary);
     }
     // ---- a CHAR file of the wrong size is told at once, by name; nothing starts
