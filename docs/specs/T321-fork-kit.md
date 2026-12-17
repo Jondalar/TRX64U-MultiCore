@@ -79,6 +79,8 @@ core-example main e6d295c and registry main on 2026-12-17:
 - D3 (Alex, 2026-12-17, translated): forks get their builder logs: "I think that is no problem, because with the Hetzner server we see the logs
   too."
 - D4 (Alex, 2026-12-17, translated): no emulator round with a game ROM for forks (A40): "The board is enough. It is only experimental anyway."
+- D6 (Alex, 2026-12-17, translated): the example's new bitstream is built once by an agent run on the builder, as for T301: "Yes, sure,
+  build it."
 
 ## §4 Out
 
