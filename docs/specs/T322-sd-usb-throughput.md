@@ -138,7 +138,7 @@ FatFs adds no measurable sectors. It hands the driver 64-256 sectors per call; t
   `usb_memory_ctrl.vhd` writes words pipelined on the request acknowledge.
 - Mass storage (bulk-only): one SCSI READ(10) per `disk_read` call with FatFs's count (`usb_scsi.cc:827-848`), so 64 sectors = 32 KiB per
   command for the reads above; command block out, data in, status in (`usb_scsi.cc:368-442`). The data phase is DMA straight into the caller's
-  buffer, at most 49152 bytes per hardware command (`usb_base.cc:830-905`, `:858`, `:863`); an unaligned buffer gets a bounce buffer and a
+  buffer, at most 49152 bytes per hardware command (`usb_base.cc:830-905`, the clamp at `:861`; the same clamp at `:784` in the other transfer function); an unaligned buffer gets a bounce buffer and a
   `memcpy` (`usb_base.cc:841-844, 905-908`). `cache_load` is empty in this build: `DATACACHE` is defined nowhere (`usb_base.cc:25-37`).
 - USB has no byte loop on the CPU and no command per sector. Its cost per 32 KiB is the three bulk phases, the stick's command latency and the
   HS transfer.
@@ -157,6 +157,7 @@ the GameBoy video about 375 KB/s (§1). 16 MiB = 16.78 MB.
 | Stores and loop of the data path | 4.2 M words | about 0.4 s (E) | a few cycles per word |
 | Copy into the DDR2 window (GBA) | 512 x 32 KiB `memcpy` | 0.5-1.5 s (E) | the toolchain's `memcpy` variant not checked |
 | Steps (GBA) | 128 steps, 10 ms wait each, plus a render | 1.3 s or more | `run.cc:1328`, `gba.cc:247`; render time not measured |
+| Save-type scan (GBA) | 16 bytes past each 32 KiB chunk and a seek back: one more single-sector read per chunk, 512 in all | about 1.6 % more commands (E) | `gba.cc:322-330`; not modelled by `fat_bench` |
 | The card's access time per CMD17 (NAC), and anything not modelled | the rest | 25-52 s (inferred) | measured total 45-70 s minus the lines above = 0.8-1.6 ms per CMD17 = 1000-2000 token polls per sector |
 
 The floor of today's driver at 12.5 MHz, with a card that answered at once, is about 16-17 s for 16 MiB (about 1.0 MB/s). The measured

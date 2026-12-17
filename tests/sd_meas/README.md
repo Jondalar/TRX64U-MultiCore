@@ -13,7 +13,7 @@
 The time per SPI byte comes from the gateware, not from these programs: `spi.vhd` and `spi_peripheral_io.vhd`
 (see `docs/specs/T322-sd-usb-throughput.md` §5).
 
-Output of 2026-12-17 (`e25d459eb`):
+Output of 2026-12-17 (`e25d459eb`): all five `fat_bench` rows, and 3 of the 10 lines `drv_bench` prints (an excerpt; `run.sh` shows all):
 
 ```
 FAT32, 32 KiB reads from 0         cluster  32768 B: 518 disk_read calls, 32774 sectors (file part 32768 sectors, +6), data ok
