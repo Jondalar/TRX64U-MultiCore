@@ -47,7 +47,6 @@ host/app_input.v
 host/av_rgb.v
 host/bling_io.v
 host/bling_keyboard.v
-host/bootrom
 host/bootrom_pkg.vhd
 host/build.tcl
 host/c64_text.v
@@ -122,6 +121,9 @@ host/app
 host/sim
 # T320: the boot ROM a large core carries, built from host/bootrom with TRX_FASTSTART 0; no host build reads it, core-example's sync copies it
 host/bootrom_core_pkg.vhd
+# T320 D6 (Alex): the boot ROM's sources; the host builds from host/bootrom_pkg.vhd alone (host: above), so a source change that leaves that
+# package byte-identical moves no host key; tools/check_bootrom_fresh.sh (lint, host leg) keeps the packages built from these sources
+host/bootrom
 host/formal
 host/check
 host/layers.txt

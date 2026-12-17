@@ -74,6 +74,12 @@ No negative control beyond S1's: the core's ROM writes no flash and persists not
   to show. Every `make` now writes `host/bootrom/packages.sha256` (the inputs: `Makefile`, `crt0.S`, `bootrom.c`, `linker.ld`, `mkpkg.py`,
   `host/app/lib/faststart_rec.h`; the three packages). The check runs `sha256sum -c` on it: red for a source changed without a rebuild, and for a
   package edited by hand or not committed. It also works in a shallow checkout.
+- **D6 (Alex, 2026-12-17, translated; D1 moved the host key though the host's package stayed byte-identical):** asked whether the host key should
+  count only the package and not its source: "Yes, then go, otherwise it takes 1-2 hours again." `host/bootrom` moves from the `host:` section of
+  `host/layers.txt` to `ignore:`; the host builds from `host/bootrom_pkg.vhd`, which stays in `host:`. D5's check (`tools/check_bootrom_fresh.sh`,
+  lint) keeps every package built from the sources. The list change moves the host key once: the host and the DFX cores routed against it
+  (apple2, atari800, coleco, ddt_novic, defender, ti99) build once; the large cores' keys read nothing under `host/`. Later source changes that
+  leave the host's package as it is build nothing.
 
 ## §4 Out
 
