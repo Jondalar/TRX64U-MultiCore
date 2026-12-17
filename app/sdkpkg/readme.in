@@ -300,6 +300,14 @@ The description record (TOML A, `tools/descrec.py`) is new: an application built
 - **Unknown core (T318).** `wizpanel` has the picture state `WIZP_PIC_UNKNOWN` (a yellow "?").
 
 
+## What is new in 0.6.6 (base API 4.3, T323)
+
+The base API is 4.3 (4.2 is released with SDK 0.6.4 and 0.6.5 and stays as it was). A library built against 4.0 to 4.2 loads and runs on 4.3 unchanged.
+
+- **`api->settings->set_text` (T323, `api.md` 4.13.20).** The settings group has a text write at the end of its table. The apply of a file row (`file = true`) receives
+  the picked path; it calls `set_text(ix, path)` to keep it as the row's text. The call stores the text of a text, secret, file or folder setting in the core layer
+  and runs no apply (`set` takes a list position only). A library that must also run on a base before 4.3 tests the `size` of the settings table before it calls it.
+
 ## What is new in 0.6.3 (base API 4.1)
 
 A fix and the power rows of T305; the base API stays 4.1.

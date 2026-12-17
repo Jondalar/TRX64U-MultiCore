@@ -828,7 +828,7 @@ Since base 3.3.
 The settings group: the settings of the running core by key, as the base holds them. A setting has three layers: the default of its declaration (0), the flash of the host (1) and the `.cfg` file of the core (2). The value in force is the one of the topmost layer that has one, and one place to write: the file.
 
 4.13.1 No call takes a context. The group acts on the running core. Before the base has handed the core over (while `lib_register` of a library registered at core start runs, section 3.2) there are no settings: every call answers as for a bad index.
-4.13.2 `generation`, `find`, `value`, `text`, `layer`, `info`, `cfg_value`, `cfg_text` and `extra_get` read, and any task may call them. `set`, `override_value`, `apply` and `extra_set` change the state of the core. The task that calls them holds the core lock: a handler, a core hook or a poll. `apply` must not be called from a job.
+4.13.2 `generation`, `find`, `value`, `text`, `layer`, `info`, `cfg_value`, `cfg_text` and `extra_get` read, and any task may call them. `set`, `set_text`, `override_value`, `apply` and `extra_set` change the state of the core. The task that calls them holds the core lock: a handler, a core hook or a poll. `apply` must not be called from a job.
 4.13.3 An index (from `find`) stays valid while `generation` is the same. When the generation changed, find the keys again.
 4.13.4 A bad index gives -1 (an `int`), `false` (a `bool`) or the empty string (a text). Nothing asserts.
 4.13.5 Besides the group, `api->ops->state` answers two states of the base that belong here: `set.<key>`, the value in force of the setting `<key>` as text (a list setting gives its label, a text setting its text with the leading blanks; a space in the key may be written `_`, the case is folded; null when the core has no such setting), and `net.gated`, the text `yes` while the REST token gate is on and null otherwise.
@@ -920,6 +920,15 @@ Since base 3.3.
 4.13.19.5 A descriptor, a menu TOML `core_setting` and a library must not declare one of these keys. The check of the descriptor in the build and the tests refuses it. On the board the base adds a key only when the descriptor does not declare it, so a core's own item would stay and the base would not apply it.
 
 4.13.19.6 The look of the menu is no setting of the base. No setting of the base changes it. From the coming release on (base 3.4, 1.2.9) the page of the application has no Look group and no row for `Overlay Transparency`, `Color Scheme`, `Filename overflow squeeze` or `Navigation Style`. These keys in an older `.cfg` are ignored.
+
+#### 4.13.20 `api->settings->set_text`
+
+Since base 4.3 (T323).
+
+4.13.20.1 `bool set_text(int ix, const char *text)` stores `text` as the text of a text, secret, file or folder setting in the core layer, as the base does for a text typed in the menu, and marks the setting changed. It does not run the operation of the setting: it is the call that the operation of a file row makes to keep the path it was given (`set` takes a list position, and `apply` runs the operation again).
+4.13.20.2 The file is written at once when Auto Save Config is on. With it off the text is held and the file waits for the next save, and the call still returns `true`.
+4.13.20.3 It returns `false` and changes nothing for a list or range setting, a bad index, a null `text`, a text of more than 127 characters, and when the core has no room for another text. It returns `false` too when the core has no place for a file or the file could not be written. The text holds in memory then. `text` returns it.
+4.13.20.4 The table of a base before 4.3 ends at `cfg_text`: a library that must run on such a base tests the `size` of the table (`api->settings` points at it) before it calls this member.
 
 ### 4.14 `api->ctx` (`SvcCtx`)
 

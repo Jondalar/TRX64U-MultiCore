@@ -11,7 +11,7 @@
 // Contracts of the whole group:
 //   - No call takes a CoreCtx.
 //   - Task: `generation`, `find`, `value`, `text`, `layer`, `info`, `cfg_value`, `cfg_text`, `extra_get` read and may be called from any task (a read
-//     races with a write of the same item only as a plain int read does; `text` is the exception, see there). `set`, `override_value`, `apply` and
+//     races with a write of the same item only as a plain int read does; `text` is the exception, see there). `set`, `set_text`, `override_value`, `apply` and
 //     `extra_set` change the core's state and are called by a task that holds the core lock: a handler, a core hook, a poll. `apply` runs the setting's
 //     operation at once on the calling task, as api->ops->call does; from a task without the lock (a job) it is not allowed.
 //   - Errors: a bad index gives -1 (int result), false (bool result) or "" (text result); nothing asserts.
@@ -34,7 +34,7 @@ typedef struct SvcSettings {
     // The value in force: for a list the position of its label, for a range setting the position too (the number the menu shows is base + position: `info`).
     // The override of override_value wins over the stored value. -1 for a bad index. A text setting has no value index (use `text`).
     int (*value)(int ix);
-    // The text in force of a text setting (kind 1, 2, 3): the core layer, else the default, leading blanks kept. The pointer is owned by the base and is
+    // The text in force of a text setting (kind 1 to 4): the core layer, else the default, leading blanks kept. The pointer is owned by the base and is
     // valid until that setting is written again or `generation` changes: copy it at once. "" for a setting that is no text or a bad index.
     const char *(*text)(int ix);
     // Where the value comes from: 0 the descriptor's default, 1 the host's flash, 2 the core's .cfg (Settings::layer). -1 for a bad index.
@@ -66,6 +66,12 @@ typedef struct SvcSettings {
     // address of the string literal. cfg_text's pointer lives as long as `text`'s. Task: any.
     int (*cfg_value)(const char *key, int def);
     const char *(*cfg_text)(const char *key);
+    // Base 4.3 (T323), at the end of the table: a library tests the `size` of the settings table before it calls it. Stores `text` as the text of a text, secret, file or folder setting (kind 1 to 4)
+    // in the core layer, as the base's own writes of a text do, and calls NO apply: the apply of a file row calls it to keep the path it was given. Like `set`, the .cfg is written
+    // at once only with Auto Save Config on, otherwise the file waits for the next save, and the call answers true. Result: false and nothing changed for a list or range setting, a bad
+    // index, a null text, a text of more than 127 characters, or no room for another text; false too when the core has no bundle path or the .cfg could not be written (the text holds in memory
+    // all the same, as `set` says). Task: lock holder.
+    bool (*set_text)(int ix, const char *text);
 } SvcSettings;
 
 // ---- states of the registry that a library reads with api->ops->state (SvcOps::state) ---------------------------------------------------------------------
