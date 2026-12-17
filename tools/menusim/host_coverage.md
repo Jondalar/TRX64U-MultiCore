@@ -84,7 +84,7 @@ modal title, status text); the pictures were looked at for the rows marked (P).
 | Direct start text ("Starting <name> - hold C= for the menu") | Drawn on the hardware text layer (app/video/ovtext.cc, SDK base), not into the LVGL frame, and only by the power-on direct phase, which `hostui_test_init` does not run. |
 | Splash and the saved menu picture at power-on | Power-on path (`startup`), not run by `hostui_test_init`. |
 | A running flow cancelled with ESC in the middle (format, copy of a big file) | Keys reach a job only when it waits for the person; the copy of the 8.3 GiB file would write 8.3 GiB to the Mac's disk and is not played. |
-| Copy / move progress notes ("Copying x: 37%    ESC cancels") | The files of the trees copy in one pass; no note is drawn between two steps. |
+| Copy / move progress notes ("Copying x: 37%    <- cancels") | The files of the trees copy in one pass; no note is drawn between two steps. |
 | Yellow pictogram (an entry whose stored check differs from its file) | No tree has such an entry after the fixed file times; not played. |
 | WiFi pick list with networks | The stub's scan has no networks (`g_naps` 0); the empty list is played. |
 | Toast of the UI service (event stream) | The snapshot holds no events; the note line it mirrors is compared. |

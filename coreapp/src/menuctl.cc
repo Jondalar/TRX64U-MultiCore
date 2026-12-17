@@ -1096,7 +1096,7 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
         if (learn_ >= 0) {                                                        // T207: the row being learned says what it waits for
             const Setting &ls = c_->desc->settings[learn_];
             snprintf(left, ln, "%s", hk_learn_is_modifier(c_, learn_) ? "Press the new modifier key" : "Press the new key");
-            snprintf(right, rn, "RUN/STOP cancels");      // learn_poll: RUN/STOP (a USB keyboard's ESC) cancels; <- is learned like any key
+            snprintf(right, rn, "<- or RUN/STOP cancels");   // <- is ESC (menukeytab.cc KS_ALIAS): text_key cancels; RUN/STOP (a USB ESC): learn_poll
             if (sub && sn) {
                 snprintf(sub, sn, "For %s", ls.label);
             }
@@ -4339,7 +4339,7 @@ void MenuCtl::footer_legend_keys(char *out, int n)
         return;
     }
     if (learn_ >= 0) {
-        snprintf(out, n, "PRESS A KEY   RUN/STOP  CANCEL");
+        snprintf(out, n, "PRESS A KEY   <- OR RUN/STOP  CANCEL");
         return;
     }
     if (entry_) {                                                      // a text has the keys: no hotkey of the menu runs here

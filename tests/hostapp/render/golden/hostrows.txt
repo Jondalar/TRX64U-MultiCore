@@ -72,5 +72,5 @@ page settings/cores|Cores and ROMs|UP/DOWN scroll    <- back
   line 5|Belong to no core: nothing|host
   msg||muted
 page colors|Colour test|
-  text|Colour test (RGB565 from LVGL). r g b k solid, v h stripes, p buffers, x/X 1/2 buffers, Esc returns.
+  text|Colour test (RGB565 from LVGL). r g b k solid, v h stripes, p buffers, x/X 1/2 buffers, <- returns.
   pattern|-
