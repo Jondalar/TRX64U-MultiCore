@@ -1,6 +1,6 @@
 # T321 — A core author builds, tests, releases and registers a core from core-example without Alex's help
 
-**Status:** PROPOSED (2026-12-17, Alex).
+**Status:** BUILDING (2026-12-17: P3-P9 on local branches, §5), PROPOSED 2026-12-17 (Alex).
 **Repo:** three repositories. trx64-mc/registry (its checks), trx64-mc/core-example (template, tools, CI), and TRX64U-MultiCore for every
 core-example file that is a synced copy of a MultiCore file (`tools/sync_manifest.toml` in core-example names them; such a file is fixed at
 its source here and reaches core-example by the sync).
@@ -90,7 +90,64 @@ core-example main e6d295c and registry main on 2026-12-17:
 
 ## §5 Decisions taken while building
 
-(filled in while building)
+P3-P9 (the core-example and builder part). core-example branch `t321-fork-kit` (local, not pushed): 7fd1936 (P3-P6), a791d19 (P7, P8).
+Builder branch `t321-fork-logs` (local, not pushed): 36e37c1. Here: dbe8fdd74 (the core guide's map of the example).
+
+- S4: the stamp is `build/<id>/sdk.stamp`, the `commit` and `base_archive_sha256` lines of the SDK's `VERSION`. Another stamp removes
+  `build/<id>/app`, `desc.bin` and `<id>.elf` and says so; `build/<id>/out` (the bitstream) and the stage stay. PASS
+  `tests/tools/test_build_scripts.sh` (fake SDK and compiler): "T321 S4 ... the same SDK reuses the app's objects", "another VERSION commit builds
+  the app from scratch", "another base archive builds from scratch once, then reuses".
+- S5: test_new_core.py checks the seed's `trx64.toml` (name and cores replaced) or a fork's (name kept, the core added); test_registry_register R4
+  reads the ids of `[fork] cores`. PASS: a scratch fork (a clone of the branch, origin renamed `upstream`, `tools/new_core.py mycore --repo
+  someone/my-fork --four-cc MYCR`, committed): `ci/lint.sh tree` "lint tree: green" (rc 0); `ci/lint.sh core:mycore` green with the two warnings.
+- S6: `releases.md` says a `v<x.y.z>` tag gives the full release, published by the pipeline (`ci/release.py`: `prerelease=not tv`).
+- S7: the fork base is `git merge-base HEAD <upstream main>`; upstream's main is the remote `upstream`, else a remote whose URL names
+  `ci/upstream.toml`'s repository, else fetched from `[upstream] url` (default `https://github.com/<repository>.git`). Lint keeps running it
+  without `--strict` (a list for the author, not a gate). PASS `tests/tools/test_check_ownership.py` (run by lint tree): O1 a fork tag v0.2.0
+  above upstream's v0.1.1, base = the merge-base, the fork's change listed and upstream's not; O2 after merging upstream's main; O3 no remote,
+  fetched by URL; O4 `--strict` red.
+- S8: the example 0.1.5.
+  - CTRL keeps b0 hold and b1 halt; the test picture moves to PICTURE 0x0A2 and the 60 Hz bit is VMODE 0x0A1 b0: the base writes a `reg_bind`
+    register whole (`regset_commit`) at every start, which would clear a hold or a mode bit beside it.
+  - The setting "Video system" (PAL, NTSC, PAL-60 = System Mode 0, 1, 2) runs `example.set_system`: `board->video_set_system` and VMODE b0, no
+    `io->video_format` (#8's correction). The start hook applies the stored setting once more (`settings->find` / `apply`): the place for a fixed-system
+    core's two calls. init sets CTRL b0, release clears it (read, change, write).
+  - The raster: two flops of VMODE b0 into `sys_clk`, 10-bit dots, 501 x 263 or 504 x 312 dots of 4 `sys_clk` (59.82 / 50.12 Hz).
+  - `rtl/example_jrd.v` is the GameBoy fork's `trx_jrd.v` (1251671), renamed, with the read port of `example_regs` shared as there.
+  - The unchanged-template mark is core.toml `template` = `trx64cfg.template_hash(<id>)` (the folder without core.toml), written by `new_core.py`;
+    lint warns (also as a GitHub annotation), `ci/release.py` starts the release text with "Unchanged example" and sets `"template": true`.
+    The icon check is a warning too: a fresh fork stays green. Neither is a build value (`ci/keys.py` reads core.toml's build keys only).
+  - The core guide's section "A clock of the core's own": RST from the host's reset of the input clock (`cpu_rst`, `sys_rst`), never 0; the
+    domain from LOCKED; a wait across the clocks with a time limit, and `cw_ack` always answered.
+  - The app's host test `app/tests/test_example.cc` (fake base: io, board, settings) is built and run by `ci/lint.sh core:<id>` where a host
+    C++ compiler is installed; `new_core.py` renames it.
+  - PASS `cores/example/sim/l2/l2.sh` (Mac, Verilator 5.052): every check ok, among them "PICTURE = 1: the picture is the grid", "raster: 504 x
+    312 ... (50.12 Hz)", "raster: 501 x 263 ... (59.82 Hz)", "init's hold (CTRL b0): the machine is in reset (STATUS b0 = 1), no frame",
+    "release (CTRL b0 = 0): the machine runs again", "JTAG reads the window as the app does (trxdbg trx: ident, video.fb_base)", "JTAG and the
+    app read the window at the same time, each its own word"; "pass l2 example"; the three controls fail as they must. PASS `test_example: ok`
+    (14 checks, `ci/lint.sh core:example` green). PASS `tests/tools/test_new_core.py`: six renamed RTL files, `test_tcore.cc`, "core.toml
+    template marks the unchanged copy (True) and a changed icon ends the mark (False)".
+  - Not run: the emulator round of the example (needs the RISC-V compiler with newlib or the build image; neither is on this Mac). The
+    example's bitstream key moves (its RTL and core.toml `rtl`); with `[vivado] host = "none"` core-example's pipeline is red until the entry
+    of the new key is built and published once (as for T301). No Vivado run was made.
+- S9: the builder publishes a failed, cancelled or timed-out build of a row with `fail_logs` (only `gameboy`) as the pre-release
+  `bitlog-<entry>-<claim time>` in the row's releases repository: `build.log.gz`, `vivado.log.gz`, `utilization*.rpt`, `timing.rpt`,
+  `route_status.rpt` from `build/<id>/out`, else the stage folder; the status and the rejection link it; a later failure replaces it, a green
+  publish deletes it, 14 days at most. A unique tag per build: an immutable repository never takes a deleted release's tag again. PASS
+  builder `test_fork_row.py` (42 tests, failure, cancel, timeout, an approved outside build, green unchanged, other rows unchanged),
+  `test_publish.py` (17), `test_poll.py` (71), `test_sources.py` (33). The fork's Vivado jobs (host `local`, `ephemeral`) upload
+  `logs-vivado-<id>` / `logs-vivado-ephemeral` with `if: always()`, from `out/` and the stage folder (A41); not named `vivado-*`, which
+  bits_publish takes as entries. Not run: a forced failing build of a real fork on the builder, and the deletion of a release and its tag with
+  the row's token against GitHub.
+- S10: actions/checkout v7.0.1, actions/cache v6.1.0, and with them actions/upload-artifact v7.0.2 and actions/download-artifact v8.0.2 (both
+  were node20 too, so the scenario needs them), each by its commit; all `node24`. The runners' pinned 2.338.2 is above node24's 2.327.1.
+  `ci/check_workflows.py` PASS. Not run: a run's annotations (needs a push).
+- S11: Rick's notes against e6d295c. Items 1 (`mkdir` before `vivado -log`), 2 (`docker run --init`, the exit-124 line), 5 (`l2.sh` runs in
+  `stage/host`), 6 (tb_l2.cpp's header), 7 (`PLLE2_BASE` in `unisim.v`) and 9 (a relative `--bit`) were fixed by T301: PASS
+  `tests/tools/test_build_scripts.sh` S1, S2, S5, S6, S8 and `tests/sim/pll_model.sh` "PASS pll_model n0=400 n1=200 n2=100" (on the Mac with
+  fakes, not in the build image: no docker here). Item 3 (zicsr) stays as T301 D2 decided (the build image's compiler; the guide's row).
+  Item 4 is out (D2). Items 10 and 12 are S8. Item 11 (a mouse reaches a core without "mouse" in `caps`) is the base's input path, not
+  core-example's: not built here, open.
 
 **Regression and fix, 2026-12-17 (core-example #14, #15).** P8's action bump in core-example `a791d19` ("T321 P7-P8") moved `actions/download-artifact`
 from v4.3.0 to v8.0.2 (`matrix.yml`, `pipeline.yml`). With `pattern: deliver-*`, v8.0.2 puts a single matching artifact straight into its path (v4.3.0: a
