@@ -93,7 +93,8 @@ names = ["jiffydos-vc20.bin", "jiffydos_vc20.bin", "jiffydos-vic20.bin", "jiffyd
 sizes = [8192]
 put_op = "vc20.put_jiffy_kernal"
 
-# T316 D8: the JiffyDOS KERNAL of System Mode NTSC; without it NTSC takes the PAL one above and a notice
+# T316 D8, D12: the JiffyDOS KERNAL of System Mode NTSC; without it NTSC runs the stock NTSC KERNAL without JiffyDOS (a notice), the PAL JiffyDOS one only
+# when the NTSC KERNAL is missing too
 [[rom]]
 role = "JiffyDOS VC-20 NTSC KERNAL"
 names = ["jiffydos-vc20-ntsc.bin", "jiffydos_vc20_ntsc.bin", "jiffydos-vic20-ntsc.bin", "jiffydos_vic20_ntsc.bin", "jiffydos-kernal-vc20-ntsc.bin"]

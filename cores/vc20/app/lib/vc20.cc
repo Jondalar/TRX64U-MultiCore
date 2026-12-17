@@ -136,8 +136,9 @@ static int op_put_char(CoreCtx *c, const OpArgs &a, OpOut &o) { return put_rom(c
 static const ArgSpec rom_arg[] = { ARG_BLOB("data") };
 
 // ---- the 1541 ROM and the JiffyDOS pair ----------------------------------------------------------------------------------------
-// The JiffyDOS KERNAL of the standard is there: PAL its own file; NTSC its own file, else the PAL one (pick_kernal says so).
-static bool jiffy_kernal_there(const Vc20State *s) { return s->have_jk || (s->ntsc && s->have_njk); }
+// The JiffyDOS KERNAL of the standard is there: PAL its own file; NTSC its own file, else the PAL one only when there is no NTSC KERNAL either (T316 D12:
+// with the NTSC KERNAL there, NTSC runs it without JiffyDOS, a centred picture before JiffyDOS; pick_kernal says so).
+static bool jiffy_kernal_there(const Vc20State *s) { return s->ntsc ? (s->have_njk || (s->have_jk && !s->have_nk)) : s->have_jk != 0; }
 static int keep_drive_rom(CoreCtx *c, const OpArgs &a, bool is_jiffy, OpOut &o)
 {
     Vc20State *s = vc20_state(c);
@@ -168,22 +169,27 @@ static int setting_now(CoreCtx *c, const char *key, int fallback)
 
 // T199, T316 D8: the KERNAL the aperture holds after the reset (written while the core is held, WHEN_RESET). JiffyDOS On takes the JiffyDOS KERNAL and the
 // JiffyDOS 1541 ROM when BOTH were supplied (no half switch); System Mode NTSC takes the NTSC form of the KERNAL and, without its file, the PAL one and a
-// notice: the PAL KERNAL's VIC origins put the NTSC picture right of and below the centre.
+// notice: the PAL KERNAL's VIC origins put the NTSC picture right of and below the centre. D12: JiffyDOS On in NTSC without the NTSC JiffyDOS KERNAL but with
+// the NTSC KERNAL runs the stock NTSC KERNAL and the stock 1541 and says so (jiffy_kernal_there).
 static int pick_kernal(CoreCtx *c, OpOut &o)
 {
     Vc20State *s = vc20_state(c);
     bool want_j = s->jiffy && jiffy_kernal_there(s) && s->drv.n_jiffy;
     uint8_t k;
-    const char *missing = 0;
+    const char *missing = 0, *instead = "using PAL; the picture may be off-centre";
     if (want_j) {
         k = s->ntsc && s->have_njk ? KA_JNTSC : KA_JPAL;
         missing = s->ntsc && !s->have_njk ? "NTSC JiffyDOS KERNAL (" NTSC_JIFFY_FILE ")" : 0;
     } else {
         k = s->ntsc && s->have_nk ? KA_NTSC : KA_PAL;
         missing = s->ntsc && !s->have_nk ? "NTSC KERNAL (" NTSC_KERNAL_FILE ")" : 0;
+        if (!missing && s->ntsc && s->jiffy && s->have_jk && !s->have_njk && s->drv.n_jiffy) {    // T316 D12: JiffyDOS On, its NTSC KERNAL missing
+            missing = "NTSC JiffyDOS KERNAL (" NTSC_JIFFY_FILE ")";
+            instead = "using the NTSC KERNAL without JiffyDOS";
+        }
     }
     char note[sizeof(c->notice)];
-    snprintf(note, sizeof(note), "%s not found - using PAL; the picture may be off-centre", missing ? missing : "");
+    snprintf(note, sizeof(note), "%s not found - %s", missing ? missing : "", instead);
     if (missing && !(c->notice_pending && !strcmp(c->notice, note))) {     // both ops of one reset pick: told once
         snprintf(c->notice, sizeof(c->notice), "%s", note);
         c->notice_pending = true;
@@ -211,7 +217,8 @@ static int op_set_jiffy(CoreCtx *c, const OpArgs &a, OpOut &o)
     s->ntsc = setting_now(c, KEY_SYSMODE, s->ntsc) ? 1 : 0;
     bool kern = jiffy_kernal_there(s);
     if (s->jiffy && !(kern && s->drv.n_jiffy)) {
-        snprintf(o.msg, o.msglen, "JiffyDOS: %s not supplied, KERNAL and 1541 stay stock", kern ? "JiffyDOS 1541 ROM" : "JiffyDOS VC-20 KERNAL");
+        snprintf(o.msg, o.msglen, "JiffyDOS: %s not supplied, KERNAL and 1541 stay stock",
+                 kern ? "JiffyDOS 1541 ROM" : s->ntsc && s->have_nk ? "JiffyDOS VC-20 NTSC KERNAL" : "JiffyDOS VC-20 KERNAL");
         printf("[vc20] %s\n", o.msg);
     }
     return pick_kernal(c, o);
