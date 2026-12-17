@@ -29,6 +29,8 @@
 #include "videomode.h"
 #include "handover.h"
 #include "walltime.h"
+#include "mouse_api.h"
+#include "usb_hid.h"
 
 // trx_io.cc asks which TCP port the core's runtime service listens on for the identity block: the one announced through SvcNet::announce (appsvc.h), 0 while none was.
 extern "C" uint16_t app_trx_rpc_port(void) { return appsvc_rpc_port(); }
@@ -48,6 +50,14 @@ static void video_init(const Handover *h)
 }
 
 static char raw_id[4];
+
+// T321 S11 (item 11 of the first outside core author's notes): the USB mouse reaches a core through the mouse library and nowhere else. An app linked
+// without the library (a core made from core-example) has no table "mouse"; without a sink the USB driver would handle its reports itself (cursor keys
+// in the default mouse mode, port 1, the menu), so this sink takes every report and drops it.
+static bool mouse_drop_report(int, int, uint8_t)
+{
+    return true;
+}
 
 // LVGL and the file system need more stack than the boot task has.
 static void app_task(void *)
@@ -115,6 +125,9 @@ extern "C" void ultimate_main(void *a)
     board = board_detect(hw_board_probe());
     printf("[core] board: %s (%s)\n", board_name(board), board.why);
     libtab_init(board);                           // what the linked libraries do once the board is known (the temp RAM disk on the monolith, T228 R21)
+    if (!libtab_export(MOUSE_API_NAME, 1)) {
+        usb_hid_set_mouse_sink(mouse_drop_report);    // no mouse library: the USB mouse reaches nothing (T321 S11); with it, its init registered its own sink
+    }
     fs_flash_rw() = board.kind == BOARD_MONOLITH;       // T228 R21: /flash writable as in TRX64-Ultimate's firmware, the MultiCore host keeps its protection (T93 S14)
     video_init(board.has_handover ? (const Handover *)HANDOVER_ADDR : 0);
     STARTLOG("phase video mode up (the host's, from the hand-over)");

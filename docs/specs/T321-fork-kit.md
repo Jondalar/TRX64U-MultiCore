@@ -90,8 +90,9 @@ core-example main e6d295c and registry main on 2026-12-17:
 
 ## §5 Decisions taken while building
 
-P3-P9 (the core-example and builder part). core-example branch `t321-fork-kit` (local, not pushed): 7fd1936 (P3-P6), a791d19 (P7, P8).
-Builder branch `t321-fork-logs` (local, not pushed): 36e37c1. Here: dbe8fdd74 (the core guide's map of the example).
+P3-P9 (the core-example and builder part). core-example branch `t321-fork-kit` (local, not pushed): 7fd1936 (P3-P6), a791d19 (P7, P8),
+f19f407 (the review's findings, P10's core-example part). Builder branch `t321-fork-logs` (local, not pushed): 36e37c1, 8fd5c82 (the
+review). Here, on integration 17ff1a75c: 2ab4d796d (the core guide's map of the example) and the mouse of S11.
 
 - S4: the stamp is `build/<id>/sdk.stamp`, the `commit` and `base_archive_sha256` lines of the SDK's `VERSION`. Another stamp removes
   `build/<id>/app`, `desc.bin` and `<id>.elf` and says so; `build/<id>/out` (the bitstream) and the stage stay. PASS
@@ -100,12 +101,17 @@ Builder branch `t321-fork-logs` (local, not pushed): 36e37c1. Here: dbe8fdd74 (t
 - S5: test_new_core.py checks the seed's `trx64.toml` (name and cores replaced) or a fork's (name kept, the core added); test_registry_register R4
   reads the ids of `[fork] cores`. PASS: a scratch fork (a clone of the branch, origin renamed `upstream`, `tools/new_core.py mycore --repo
   someone/my-fork --four-cc MYCR`, committed): `ci/lint.sh tree` "lint tree: green" (rc 0); `ci/lint.sh core:mycore` green with the two warnings.
-- S6: `releases.md` says a `v<x.y.z>` tag gives the full release, published by the pipeline (`ci/release.py`: `prerelease=not tv`).
+- S6: `releases.md`, `pipeline.md` and `registry.md` say a `v<x.y.z>` tag gives the full release `<core>-v<x.y.z>`, published by the pipeline
+  (`ci/release.py`: `prerelease=not tv`).
 - S7: the fork base is `git merge-base HEAD <upstream main>`; upstream's main is the remote `upstream`, else a remote whose URL names
   `ci/upstream.toml`'s repository, else fetched from `[upstream] url` (default `https://github.com/<repository>.git`). Lint keeps running it
   without `--strict` (a list for the author, not a gate). PASS `tests/tools/test_check_ownership.py` (run by lint tree): O1 a fork tag v0.2.0
   above upstream's v0.1.1, base = the merge-base, the fork's change listed and upstream's not; O2 after merging upstream's main; O3 no remote,
-  fetched by URL; O4 `--strict` red.
+  fetched by URL; O4 `--strict` red; O5 a remote whose owner/name is `<owner>/core-example-foo` is not upstream, a mirror's
+  `.../core-example.git` is (owner and name compared exactly, `url_repo`); O6 lint's `ownership_warn` turns a listed path into one warning
+  (`::warning::` on GitHub) and a "Path ownership" list in the run's summary. The tests run with `GIT_CONFIG_GLOBAL=/dev/null` and
+  `GIT_CONFIG_NOSYSTEM=1`. P5's "lint stays without `--strict`" is the coordinator's decision (review, 2026-12-17): the list is the
+  author's, the warning and the summary make it seen.
 - S8: the example 0.1.5.
   - CTRL keeps b0 hold and b1 halt; the test picture moves to PICTURE 0x0A2 and the 60 Hz bit is VMODE 0x0A1 b0: the base writes a `reg_bind`
     register whole (`regset_commit`) at every start, which would clear a hold or a mode bit beside it.
@@ -117,8 +123,20 @@ Builder branch `t321-fork-logs` (local, not pushed): 36e37c1. Here: dbe8fdd74 (t
   - The unchanged-template mark is core.toml `template` = `trx64cfg.template_hash(<id>)` (the folder without core.toml), written by `new_core.py`;
     lint warns (also as a GitHub annotation), `ci/release.py` starts the release text with "Unchanged example" and sets `"template": true`.
     The icon check is a warning too: a fresh fork stays green. Neither is a build value (`ci/keys.py` reads core.toml's build keys only).
-  - The core guide's section "A clock of the core's own": RST from the host's reset of the input clock (`cpu_rst`, `sys_rst`), never 0; the
-    domain from LOCKED; a wait across the clocks with a time limit, and `cw_ack` always answered.
+  - The core guide's section "A clock of the core's own" (core-example's own `docs/upstream/core-guide.md`, not synced; MultiCore's
+    `docs/dev/core-guide.md` has no PLL text): from `cpu_clk`, RST = `cpu_rst`; from `sys_clk`, RST = `sys_rst | mc_halt_s[1]`, because
+    `sys_rst` hides mmcm_sys's lock loss during a video mode change (top.v `mc_reconf`; mode_ctl.v S_HALT to S_I2C raises halt before
+    `sys_en` drops); the VCO range must hold for every `sys_clk` the modes give; never 0. The domain from LOCKED; a wait across the clocks
+    with a time limit, and `cw_ack` always answered. The example has no PLL (only `sim/l2/unisim.v` models one).
+  - `example_jrd.v`: each toggle moves one clock of its own after its data (`rq_go` in `sys_clk` after `rq_off`, `dn_go` in `cpu_clk`
+    after `word`): the clocks are asynchronous groups, so the far side may sample the toggle in the clock the data changes. The GameBoy
+    fork's `trx_jrd.v` (1251671) has the old code.
+  - Reset and Restart Core as `coreapp/src/boot.cc` does them (`example-core.md`, `example.cc`, `updates.md`): Reset = init, the reset-time
+    settings, the reset time, release; Restart Core = the `cold_start` hook, then init, the ROMs, `after_roms`, every setting, the reset
+    time, release; neither runs `start` again.
+  - The template mark hashes what `new_core.py` copies, and it copies only the files git tracks (`git ls-files`; outside git the whole
+    folder): an untracked file in the author's `cores/example/` never reaches the copy or its mark. PASS `test_new_core.py` "only the
+    files git tracks are copied".
   - The app's host test `app/tests/test_example.cc` (fake base: io, board, settings) is built and run by `ci/lint.sh core:<id>` where a host
     C++ compiler is installed; `new_core.py` renames it.
   - PASS `cores/example/sim/l2/l2.sh` (Mac, Verilator 5.052): every check ok, among them "PICTURE = 1: the picture is the grid", "raster: 504 x
@@ -133,9 +151,18 @@ Builder branch `t321-fork-logs` (local, not pushed): 36e37c1. Here: dbe8fdd74 (t
 - S9: the builder publishes a failed, cancelled or timed-out build of a row with `fail_logs` (only `gameboy`) as the pre-release
   `bitlog-<entry>-<claim time>` in the row's releases repository: `build.log.gz`, `vivado.log.gz`, `utilization*.rpt`, `timing.rpt`,
   `route_status.rpt` from `build/<id>/out`, else the stage folder; the status and the rejection link it; a later failure replaces it, a green
-  publish deletes it, 14 days at most. A unique tag per build: an immutable repository never takes a deleted release's tag again. PASS
-  builder `test_fork_row.py` (42 tests, failure, cancel, timeout, an approved outside build, green unchanged, other rows unchanged),
-  `test_publish.py` (17), `test_poll.py` (71), `test_sources.py` (33). The fork's Vivado jobs (host `local`, `ephemeral`) upload
+  publish deletes it, and every poll of the row deletes those whose build started 14 days ago or more (the tags listed by
+  `git/matching-refs/tags/bitlog-`; a tag left without its release goes too). A unique tag per build: an immutable repository never takes
+  a deleted release's tag again. What a log can carry: the tee starts at the fork's own command (`keep_log`, only for a row with
+  `fail_logs`), that command runs with no variable of the runner or the job (`ACTIONS_*`, `GITEA_*`, `GITHUB_*`, `RUNNER_*`, `IN_*`, `SRC_*`,
+  `FW_*`, `UK_*`, `GB_*`, `*TOKEN*` unset), a failed fetch is one fixed line without git's output, and every copied file passes
+  `redact_line`: the builder's Gitea and source URLs and their hosts become `<internal>`, `://user@` loses the user, RFC 1918 addresses and
+  GitHub tokens are replaced, a line naming a job variable is dropped, `/cache/` becomes `<cache>/`, Vivado's `# Running On`, `# Current
+  directory` and `| Host` lines keep only their label. The fork's green path does the same to its reports and `vivado.log.gz` (core-example
+  `ci/bits.py` `redact`, the header lines). Not known here: whether act_runner puts `ACTIONS_RUNTIME_TOKEN` into the step's environment;
+  `build.sh` unsets it either way. PASS builder `test_fork_row.py` (48 tests: failure, cancel, timeout, an approved outside build, green
+  unchanged, other rows unchanged, the filter's rules, the clean environment, the fetch line, the sweep each poll), `test_publish.py` (18),
+  `test_poll.py` (71), `test_sources.py` (33); core-example `tests/tools/test_build_scripts.sh` "T321 S9 bits.py stage". The fork's Vivado jobs (host `local`, `ephemeral`) upload
   `logs-vivado-<id>` / `logs-vivado-ephemeral` with `if: always()`, from `out/` and the stage folder (A41); not named `vivado-*`, which
   bits_publish takes as entries. Not run: a forced failing build of a real fork on the builder, and the deletion of a release and its tag with
   the row's token against GitHub.
@@ -146,8 +173,15 @@ Builder branch `t321-fork-logs` (local, not pushed): 36e37c1. Here: dbe8fdd74 (t
   `stage/host`), 6 (tb_l2.cpp's header), 7 (`PLLE2_BASE` in `unisim.v`) and 9 (a relative `--bit`) were fixed by T301: PASS
   `tests/tools/test_build_scripts.sh` S1, S2, S5, S6, S8 and `tests/sim/pll_model.sh` "PASS pll_model n0=400 n1=200 n2=100" (on the Mac with
   fakes, not in the build image: no docker here). Item 3 (zicsr) stays as T301 D2 decided (the build image's compiler; the guide's row).
-  Item 4 is out (D2). Items 10 and 12 are S8. Item 11 (a mouse reaches a core without "mouse" in `caps`) is the base's input path, not
-  core-example's: not built here, open.
+  Item 4 is out (D2). Items 10 and 12 are S8. Item 11 (a mouse reaches a core without "mouse" in `caps`): an app linked without the mouse
+  library registered no mouse sink, so the USB driver handled each report itself (`process_mouse_report`: cursor keys in the default mode,
+  port 1); `coreapp.cc` now registers a sink that drops every report after `libtab_init` when no table "mouse" is linked (generic, D24).
+  PASS `tests/coreapp/test_mousenav.py` (11 checks, among them "coreapp.cc registers it after libtab_init when no mouse library is linked").
+  Not run: the RISC-V build and the board.
+- S12 (core-example's part): `trx64.toml` `[registry] repository = "trx64-mc/registry"` with a comment that says what publish does and that
+  `tools/register.py` turns it on (#21 item 5); `docs/upstream/registry.md` "A fork whose pipeline stays off" (`gh workflow disable`
+  `pipeline.yml` and `vivado-sweep.yml`, a release workflow of the fork's own as the caller, #21 item 10). PASS core-example
+  `test_registry_register.py`.
 
 **Regression and fix, 2026-12-17 (core-example #14, #15).** P8's action bump in core-example `a791d19` ("T321 P7-P8") moved `actions/download-artifact`
 from v4.3.0 to v8.0.2 (`matrix.yml`, `pipeline.yml`). With `pattern: deliver-*`, v8.0.2 puts a single matching artifact straight into its path (v4.3.0: a

@@ -690,7 +690,8 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     // stayed black because a test hook had opened the menu in the application before.
     ctx.io->stop(false);
     // The USB mouse reaches the core through the mouse library and nowhere else, a USB gamepad through the pad service and nowhere else (T104.1 5.6, T156): the libraries register their USB hooks
-    // by their `init` entry (libtab_init, coreapp.cc), and the XInput claim follows the core's description by their `core` entry (libtab_core), so this file names none of them.
+    // by their `init` entry (libtab_init, coreapp.cc; an app without the mouse library gets a sink there that drops every report, T321 S11), and the XInput claim follows the core's description
+    // by their `core` entry (libtab_core), so this file names none of them.
     libtab_core(&ctx, desc, 0);                       // T196 D3, D4: an XInput pad only in a core that names the capability `pad`
     keyboard_usb_matrix_filter = hk_usb_matrix_filter;   // T181: the USB keyboard's hotkey combination does not reach the core (hotkeys.h)
     hk_usb_set_usage_map(usb_usage_matrix_index);

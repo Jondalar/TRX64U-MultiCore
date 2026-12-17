@@ -12,8 +12,9 @@
 //   BASE_CAP_KEYBOARD_JOYSTICK  Joystick Input: the bitstream turns the keyboard's WASD keys into joystick lines (MATRIX_WASD_TO_JOY) for the machine. No core of this tree has it:
 //                               host/ultimate_sys.vhd decodes page 1 offsets 0 to 10 only, so the store to offset 11 reaches no logic, no layer2 module reads the register, and
 //                               U64II_KEYB_JOY only picks the port the application's own scan reads for the menu.
-//   BASE_CAP_MOUSE_DRIVER       Mouse Mode, Mouse Wheel Sensitivity, Mouse Wheel Direction: the USB driver's own handling of a report (cursor keys, wheel, port 1). run.cc registers
-//                               the mouse sink for every core and mouse_sink_usb_report consumes each report, so that handling never runs and no core has the capability.
+//   BASE_CAP_MOUSE_DRIVER       Mouse Mode, Mouse Wheel Sensitivity, Mouse Wheel Direction: the USB driver's own handling of a report (cursor keys, wheel, port 1). A mouse sink
+//                               consumes every report: the mouse library's (mouse_board.cc, mouse_sink_usb_report) where the app links it, else coreapp.cc's, which drops
+//                               it (T321 S11). So that handling never runs and no core has the capability.
 #ifndef COREAPP_BASESET_H
 #define COREAPP_BASESET_H
 
