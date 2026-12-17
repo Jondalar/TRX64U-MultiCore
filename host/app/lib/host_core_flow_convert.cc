@@ -52,7 +52,7 @@ void cv_read_cb(void *ctx, uint32_t done, uint32_t total)
     snprintf(pg.msg, sizeof(pg.msg), "%s of %s", a, b);
     pg.mcol = HCT_MUTED;
     pg.bar = total ? (int)((uint64_t)done * 100 / total) : 100;
-    snprintf(pg.hint, sizeof(pg.hint), "ESC or LEFT cancels    nothing is written");
+    snprintf(pg.hint, sizeof(pg.hint), "<- or LEFT cancels    nothing is written");
     draw(e, pg, done == 0 || done >= total);
     idle(e);
 }
@@ -79,7 +79,7 @@ int cv_conv_cb(void *ctx, int phase, uint64_t done, uint64_t total)
     snprintf(pg.msg, sizeof(pg.msg), "%s of %s", a, b);
     pg.mcol = HCT_MUTED;
     pg.bar = total ? (int)(done * 100 / total) : 100;
-    snprintf(pg.hint, sizeof(pg.hint), "ESC or LEFT cancels    nothing is left behind");
+    snprintf(pg.hint, sizeof(pg.hint), "<- or LEFT cancels    nothing is left behind");
     bool newphase = phase != u->phase;
     u->phase = phase;
     draw(e, pg, newphase || done == 0 || done >= total);

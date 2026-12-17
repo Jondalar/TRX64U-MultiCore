@@ -112,7 +112,7 @@ void esp_up_result_page(const HcFlowEnv &e, HcPage &pg, bool &again, const EspIn
     if (e.write_failed) {
         e.write_failed(e.ctx, r.why ? r.why : "");
     }
-    snprintf(pg.hint, sizeof(pg.hint), "%s", again ? "RETURN writes again    ESC or LEFT leaves" : "any key returns to the File Browser");
+    snprintf(pg.hint, sizeof(pg.hint), "%s", again ? "RETURN writes again    <- or LEFT leaves" : "any key returns to the File Browser");
 }
 
 }  // namespace

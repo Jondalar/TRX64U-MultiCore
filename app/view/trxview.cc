@@ -2316,7 +2316,7 @@ void trx_find_show(const TrxFindView &v)
         char rb[160];
         trx_txt(pn, 14, fy + 9, trx_fit_mid(v.reason, iw - 28 - fw - 12, t.caption, rb, sizeof(rb)), t.caption, t.warn);
     } else {
-        trx_txt(pn, 14, fy + 9, v.nrow ? "RETURN open   CRSR move   + - page   ESC close" : "type to search   ESC close", t.caption, t.muted);
+        trx_txt(pn, 14, fy + 9, v.nrow ? "RETURN open   CRSR move   + - page   <- close" : "type to search   <- close", t.caption, t.muted);
     }
     if (f[0]) {
         trx_txt(pn, iw - 14 - trx_text_w(f, t.caption), fy + 9, f, t.caption, t.ink);

@@ -24,9 +24,9 @@ restore write these two areas. They do not write the boot menu, the cores or the
 
 | Step | Page | Keys |
 |---|---|---|
-| 1 | Check page: the host reads the file into memory and checks every part. Title `Checking <file>`, a progress bar | **ESC** or **LEFT** cancels. Nothing is written |
-| 2 | Question 1. A red page shows what the write replaces, the version, the effect on the cores and the flash chip | **Y** continues. **RETURN**, **ESC** or any other key cancels. No key for 60 s cancels |
-| 3 | Question 2: `Last question.`, a line that says what is erased and written again, `From the first erase on, no key stops the write.` and `The power must stay on until the result.` The footer reads `Y starts the write    any other key cancels` | **Y** starts the write. The host ignores every key in the first second, and a held **Y** never answers: release it and press **Y** again. Any other key (**RETURN**, **ESC**, **RUN/STOP**) cancels. The page has no time limit: it stays until you answer |
+| 1 | Check page: the host reads the file into memory and checks every part. Title `Checking <file>`, a progress bar | **<-** or **LEFT** cancels. Nothing is written |
+| 2 | Question 1. A red page shows what the write replaces, the version, the effect on the cores and the flash chip | **Y** continues. **RETURN**, **<-** or any other key cancels. No key for 60 s cancels |
+| 3 | Question 2: `Last question.`, a line that says what is erased and written again, `From the first erase on, no key stops the write.` and `The power must stay on until the result.` The footer reads `Y starts the write    any other key cancels` | **Y** starts the write. The host ignores every key in the first second, and a held **Y** never answers: release it and press **Y** again. Any other key (**RETURN**, **<-**, **RUN/STOP**) cancels. The page has no time limit: it stays until you answer |
 | 4 | Write page: `Check the file   done`, then the phases | No key stops the write (9.2.3) |
 | 5 | Read back: the host reads the flash and compares it with the file | |
 | 6 | Result page | Any key returns to the File Browser |
@@ -41,7 +41,7 @@ restore write these two areas. They do not write the boot menu, the cores or the
 
 Each refusal page, except `Nothing to write`, ends with `Nothing was written. The flash is as it was.`
 
-9.2.3 From the first erase on, the host reads and drops every key. **ESC**, **RUN/STOP** and **LEFT** show `Cannot stop now. Wait for the
+9.2.3 From the first erase on, the host reads and drops every key. **<-**, **RUN/STOP** and **LEFT** show `Cannot stop now. Wait for the
 result.` The footer reads `No key stops this    do not switch the power off`.
 
 9.2.4 The host writes only the parts that differ from the flash. A part that is equal shows `not needed, unchanged`.
@@ -53,7 +53,7 @@ has <chip>.`
 9.2.6 A new firmware starts with the next power-up. After a successful write the result page counts down `Restarting in <n> s to start <what>.` (5 s; any key restarts at once) and asks the ESP32 control module to power-cycle the board. If that fails, the page reads `The restart did not happen: <reason>.` and `Switch the power off and on to start <what>.`
 
 > **WARNING** If the write or the read-back fails after the first erase, the result page shows `The flash may not boot` and
-> `Do not switch the power off.` Press **RETURN** to write the file again from the copy in memory. **ESC** or **LEFT** leaves the page. The board
+> `Do not switch the power off.` Press **RETURN** to write the file again from the copy in memory. **<-** or **LEFT** leaves the page. The board
 > then needs a JTAG cable (14.6).
 
 9.2.7 While a page is up, it stands alone on the dark content area (the File Browser and its note are not visible), is as high as its lines and
@@ -217,11 +217,11 @@ function reads the firmware file and writes one new file. It writes no flash. Th
 
 1. Open the File Browser. Select the `.cfw` or `.ue2`. The panel shows `P packages it as a .cor in the cores folder`.
 2. Press **P**.
-3. The page `Checking <file>` compares the file with the list of official firmware (9.4.3). **ESC** or **LEFT** cancels.
+3. The page `Checking <file>` compares the file with the list of official firmware (9.4.3). **<-** or **LEFT** cancels.
 4. If a `.cor` with that name exists, the page `Replace the .cor that is there?` shows `<name>.cor is in the cores folder already.` and `The new file is written first and checked; the old one is replaced only then.` **RETURN** replaces it after the new file is
    written and checked. Any other key cancels (`Not replaced. Nothing was changed.`).
 5. The page `Packaging <name>.cor` shows three steps: `Reading the firmware and hashing both parts`, `Writing the .cor`, `Reading it back
-   and comparing`. **ESC** or **LEFT** cancels. No half-written file stays.
+   and comparing`. **<-** or **LEFT** cancels. No half-written file stays.
 6. The page `Packaged as .cor` shows `<file>  (<size>), written and checked.`, `Name: <name>    Version: <version>`, `Made on this board from a firmware file.` and `Marked "foreign" in the boot menu. A adds it, S starts it.` Press any key. A write that fails or is cancelled shows `Packaging failed` or `Package cancelled`, the reason and `No half-written file was left behind. The firmware file is untouched.`
 
 ![The result page of a package: the .cor is written and checked, marked foreign in the boot menu](img/host-package-done.png)
@@ -252,10 +252,10 @@ firmware file without its extension.
 9.5.7 To make a patch:
 
 1. Open the File Browser. Select the file. Press **P**.
-2. The page `Which core does this patch change?` lists the cores of the boot menu that hold a Commodore or Gideon firmware, each with its version, and the file name when two rows would read the same. **UP** and **DOWN** pick, **RETURN** takes the core, **ESC** cancels. The patch takes the bitstream of that core (its IDCODE and SHA-256). If no such firmware is in the boot menu, the page says so; add the firmware (A in the File Browser) and press **P** again.
-3. The page `Patch fields` is one form with the six fields, each with its value, prefilled where the host knows it: `name` and `version` (from the file name), `author` (empty, to type), `base product` and `base version` (from the picked firmware), `ESP32 version` (`1.14` or `V1.14`). The last row is `Write patch`. **UP** and **DOWN** pick a row. **RETURN** on a field opens its line editor: type, **BACKSPACE** deletes, **RETURN** takes the value and moves to the next row, **ESC** keeps the old value. A field must be 1 to 63 plain characters; the ESP32 version must read `<major>.<minor>`. A field that is empty or invalid shows in the warning colour; while one is, `Write patch` shows `(not yet)` and RETURN on it names the first field to fix instead of writing. **ESC** on the form cancels; nothing is written.
+2. The page `Which core does this patch change?` lists the cores of the boot menu that hold a Commodore or Gideon firmware, each with its version, and the file name when two rows would read the same. **UP** and **DOWN** pick, **RETURN** takes the core, **<-** cancels. The patch takes the bitstream of that core (its IDCODE and SHA-256). If no such firmware is in the boot menu, the page says so; add the firmware (A in the File Browser) and press **P** again.
+3. The page `Patch fields` is one form with the six fields, each with its value, prefilled where the host knows it: `name` and `version` (from the file name), `author` (empty, to type), `base product` and `base version` (from the picked firmware), `ESP32 version` (`1.14` or `V1.14`). The last row is `Write patch`. **UP** and **DOWN** pick a row. **RETURN** on a field opens its line editor: type, **BACKSPACE** deletes, **RETURN** takes the value and moves to the next row, **<-** keeps the old value. A field must be 1 to 63 plain characters; the ESP32 version must read `<major>.<minor>`. A field that is empty or invalid shows in the warning colour; while one is, `Write patch` shows `(not yet)` and RETURN on it names the first field to fix instead of writing. **<-** on the form cancels; nothing is written.
 4. If a patch with that file name is there already, the page `Replace the patch that is there?` asks. **RETURN** or **Y** replaces it after the new file is written and checked. Any other key cancels.
-5. The page `Writing <name>.txp` shows the progress. **ESC** or **LEFT** cancels; nothing is left behind.
+5. The page `Writing <name>.txp` shows the progress. **<-** or **LEFT** cancels; nothing is left behind.
 6. The page `Patch written` names the file, the patch and the core it is for. The host reads the file back the way it reads every patch (header, manifest, the application's SHA-256, the bitstream it names). A patch that fails this check shows `Writing the patch failed` and the reason: a new file is removed again; a patch that was there before is replaced by the new file, and the page says so and asks you to delete it in `/SD/patches`.
 
 9.5.8 The file is `/SD/patches/<name>-<version>.txp`, named after the firmware file. The host offers it at once: the Config menu of every core whose bitstream the patch names shows it as a patch in its list (4.7). If the core is marked changed in the boot menu, press **R** on it first; the page `Patch written` says so.
