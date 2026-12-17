@@ -1,6 +1,6 @@
 # T323 — A library core keeps the path of a file row: the settings group of the SDK writes a text without calling the row's apply
 
-**Status:** PROPOSED (2026-12-17).
+**Status:** BUILDING (2026-12-17).
 **Repo:** TRX64U-MultiCore — the SDK's settings group (`coreapp/src/svc_settings.h` and the base that fills it), its contract (`app/sdkpkg/api.md` 4.13),
 its unit test; published by the SDK's own pipeline (T303). The user is TRX64-Ultimate's trx64u core (a library core on the SDK) and Kawari's trx64uk.
 **Number:** T323. Issue: [#402](https://github.com/Jondalar/TRX64U-MultiCore/issues/402).
@@ -54,4 +54,17 @@ The board step of trx64u's file rows (#49) is TRX64-Ultimate's.
 
 ## §5 Build notes
 
-(filled in while building)
+Built 2026-12-17 on `t323-set-text`.
+
+- **The entry.** `SvcSettings::set_text(int ix, const char *text)` at the end of the table (`coreapp/src/svc_settings.h`); the base fills it in `coreapp/src/libsvc.cc`
+  (`LibSvc::set_text`, `settings_.set_text`). It refuses (false, nothing written) a bad index, a null text, a setting that is not of kind 1 to 4, and a text of more than
+  `Settings::text_max()` = 127 characters (`settings.h`; `Settings::set_text` itself cuts, as before); otherwise it is `Settings::set_text`, the base's own writer: the core
+  layer, `held_`/`dirty_` with Auto Save Config off, `write_cfg` with it on. No generation count and no apply, as `set` has none. Task rule: lock holder, as `set` (`api.md` 4.13.2).
+- **Versions.** `U2A_BASE_MINOR` 3 (`libfmt.h`), `coreapp/version.toml` `base_api = "4.3"`, a new entry 4.3 in `coreapp/api_lock.toml` (`released = false`, hash from
+  `tools/sdk_api.py update`; 4.2 stays as released), `app/sdkpkg/SDK_VERSION` 0.6.6, the readme's "What is new in 0.6.6". `sdk_api.py check` and `check_api_doc.py` are green. The release (`released = true`, tag, publish) is not done (S6).
+- **api.md.** 4.13.2 lists `set_text` among the writers; new 4.13.20 (after 4.13.19, so the references to 4.13.19 keep their number).
+- **Test.** `tests/coreapp/test_corelib.cc` section (6), through the real `LibLoader` services, `Settings`, `ops_of(...)->add_op` and `ops_call_direct`: a kind-3 row whose op calls
+  `api->settings->set_text`. Run: `CA_UNITS=corelib tests/coreapp/run.sh` -> `test_corelib: 1096 checks`, `test corelib: PASS`.
+  S1 the op ran once, `text(ix)` is the path, layer 2; S2 list row, -1, count, null, 128 characters give false and change nothing, 127 fit; S3 the `.cfg` text holds
+  `Model ROM=/usb0/roms/model.rom` and a new `Settings` over the file reads it; S4 `size > offsetof(set_text)`.
+- **Not run:** `tools/dev.sh` (RISC-V build, the SDK lane), the other units: the coordinator's.

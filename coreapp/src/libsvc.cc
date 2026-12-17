@@ -101,6 +101,14 @@ struct LibSvc {
         Settings *s = S();
         return six(s, ix) && !s->item(ix).kind && s->set(ix, v);
     }
+    static bool set_text(int ix, const char *text)
+    {
+        Settings *s = S();
+        if (!six(s, ix) || !text || s->item(ix).kind < 1 || s->item(ix).kind > 4 || (int)strlen(text) > Settings::text_max()) {
+            return false;
+        }
+        return s->set_text(ix, text);
+    }
     static void override_value(int ix, int v)
     {
         Settings *s = S();
@@ -807,6 +815,7 @@ void LibLoader::add_services()
     settings_.extra_set = LibSvc::extra_set;
     settings_.cfg_value = LibSvc::cfg_value;
     settings_.cfg_text = LibSvc::cfg_text;
+    settings_.set_text = LibSvc::set_text;
 
     memset(&ctxtab_, 0, sizeof(ctxtab_));
     ctxtab_.size = sizeof(ctxtab_);
