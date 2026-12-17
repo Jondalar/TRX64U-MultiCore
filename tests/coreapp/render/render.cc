@@ -1757,7 +1757,7 @@ static unsigned pm_row_dhz(int row)
 {
     const EdidRow *er = edid_row(row);
     if (!er) {
-        return 500;                                  // T316 P4: rows 3-5 (the PC modes at 50 Hz) are not in the host's table; a core's table runs them at 50.000 Hz (tools/hdmi_modes.py)
+        return row >= 3 && row <= 5 ? 500 : 0;       // T316 P4: rows 3-5 (the PC modes at 50 Hz) are not in the host's table; a core's table runs them at 50.000 Hz (tools/hdmi_modes.py)
     }
     uint64_t tot = (uint64_t)er->htotal * er->vtotal;
     return (unsigned)(((uint64_t)er->pixel_hz * 10 + tot / 2) / tot);
@@ -1876,6 +1876,7 @@ static void pm_page_case(const char *out, const CoreDesc *src, const char *core,
     { PxRec::Pl g = r.px.place.empty() ? PxRec::Pl{ 32, 114, 960, 540 } : r.px.place.back(); png_out(p, fw, fh, g.x, g.y, g.w, g.h); }
     int autorow = 0;                                                    // the row Default from Host runs: the mode the host handed over
     if (!video_modes_resolve(pmask, VID_SYS_PAL50, f.autohdmi, &autorow)) { autorow = f.autohdmi; }
+    if (table) { autorow = (tbl >> f.autohdmi) & 1u ? f.autohdmi : 6 + f.autohdmi; }    // T316 D2: the previous mode is named by the table's row
     int trow = -1;                                                      // the first resolution that is not the mode in force
     for (int i = 0; i < nl; i++) { if (lst[i] != f.autohdmi) { trow = PIC_DEFAULT_ROWS + i; break; } }
     if (trow < 0) {                                                     // one resolution only, the mode in force: both defaults ask for it, so there is nothing to apply
@@ -1893,7 +1894,7 @@ static void pm_page_case(const char *out, const CoreDesc *src, const char *core,
     char want_now[96], want_prev[96];
     {
         int rn = 0;
-        if (table && ((tbl >> lst[trow - PIC_DEFAULT_ROWS]) & 1u)) { rn = lst[trow - PIC_DEFAULT_ROWS]; }      // T316 D2: a table row is named with its own rate
+        if (table) { rn = trow_of[trow - PIC_DEFAULT_ROWS]; }          // T316 D2: a table row is named with its own rate
         else if (!video_modes_resolve(EDID_ROW_MASK, VID_SYS_PAL50, lst[trow - PIC_DEFAULT_ROWS], &rn)) { rn = lst[trow - PIC_DEFAULT_ROWS]; }
         int rp = autorow;
         unsigned dn = pm_row_dhz(rn), dp = pm_row_dhz(rp);
