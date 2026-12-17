@@ -27,6 +27,23 @@ release replaces the checks: "Yes. But then one cache for all. We also had cache
 - **P3 A large core's `.cor` is checked against no key.** `cor_pack.py check --host-key` refuses a DFX `.cor` built against another host;
   nothing refuses a large core's `.cor` taken from a base whose `mono_key` differs. Such a `.cor` would ship silently.
 
+- **Evidence: the red runs since 2026-11-20** (research 2026-12-17, the logs of every red job of 789 Pipeline runs; 148 runs with a red job). Count,
+  class, example runs:
+  - ~37: test expectations and goldens out of date. A branch run tests only the lanes it touches, so another core's golden breaks later on
+    integration (49415793978, 46181510482, 46240706520).
+  - ~32: a lint check that runs only in CI went red: benches not registered (49543896710), `check_core_names.py` (46154266050),
+    RTL/TOML (49578656396), copies out of sync (46733746883), other gates, self-tests of CI scripts (49554392620).
+  - ~12: builder or Vivado (timing 47583033047, segfault 44848905276, HTTP 49245668501).
+  - 10: build wiring of the native builds (a header only local, 46074885725).
+  - 9: workflow semantics, five of them startup failures (49388634450; permissions of a called job, a missing secret).
+  - 7 runs and 3 commits: the CI image is not the Mac (no PyYAML 647b500ed, git 2.34 a96dd0c80, ue2emu 0.7.0 vs 0.8.0 48785063518).
+  - 5: the plan picks the wrong jobs (50115546949, 49554392620, 46030332712).
+  - 4: a version or a tag (v0.3.1 and v0.3.2 tagged before the version raise, both moved).
+  - 3 each: one key computed differently by two parties (45165030144, "key drift"); an external pin that does not fit (45876429000).
+  - 2 each: a merge dropped one side (47354091983); the public tree check; a release asset refused.
+  This spec takes the plan and key classes at the root. It also takes the goldens' cause: tested by key, a branch tests every core whose key its
+  change moves.
+
 ## §2 Scenarios
 
 To be written before the design (template): each names the run that proves it.
