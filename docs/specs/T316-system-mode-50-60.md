@@ -112,6 +112,12 @@ Parts:
   as with the VIC-20 and C16. All that matters is that it is made clear."
 - **D11 (Alex, 2026-12-17, translated; the Apple II's ROM pairing, D5):** one system ROM and one video ROM for both standards, as built (§5 apple2),
   no PAL row of its own: "Leave it as it is."
+- **D12 (Alex, 2026-12-17, translated; the VC-20 with JiffyDOS On in NTSC without the NTSC JiffyDOS KERNAL):** board: the picture sat right of
+  and below the centre with JiffyDOS On (`PRINT PEEK(60900);PEEK(60901);PEEK(36864);PEEK(36865)` gave `12 38 12 38`: the PAL JiffyDOS KERNAL, D8's rule);
+  with `jiffydos-vc20-ntsc.bin` on the card, Reload ROMs and Reset it was centred. Asked "A: JiffyDOS stays with the PAL KERNAL, picture off-centre, notice;
+  B: the stock NTSC KERNAL wins, centred, JiffyDOS off, notice", Alex: "I would go for B". With the NTSC KERNAL there, NTSC without the NTSC JiffyDOS
+  KERNAL runs the stock NTSC KERNAL and the stock 1541 ROM (T199: no half switch) and says "NTSC JiffyDOS KERNAL (jiffydos-vc20-ntsc.bin) not found -
+  using the NTSC KERNAL without JiffyDOS"; with neither NTSC file D8 stays (the PAL JiffyDOS KERNAL and its notice).
 
 ## §4 Out
 

@@ -370,7 +370,24 @@ int main()
             CHECK(q.boot());
             CHECK(q.io.kernal == jiffy_k && q.io.dm.rom() == jiffy_d);
             CHECK(q.c.notice_pending && strstr(q.c.notice, "NTSC JiffyDOS KERNAL (jiffydos-vc20-ntsc.bin) not found - using PAL") != 0);
-            printf("NTSC KERNAL: JiffyDOS NTSC -> its NTSC KERNAL; PAL -> the PAL one; NTSC without its file -> PAL JiffyDOS KERNAL, notice\n");
+            printf("NTSC KERNAL: JiffyDOS NTSC -> its NTSC KERNAL; PAL -> the PAL one; NTSC without its file and without the NTSC KERNAL -> PAL JiffyDOS KERNAL, notice\n");
+            // T316 D12: NTSC, JiffyDOS On, no NTSC JiffyDOS KERNAL but the NTSC KERNAL there: the stock NTSC KERNAL and the stock 1541 (no half switch), notice
+            Rig w;
+            w.roms();
+            w.fs.put(std::string(D) + "/kernal.901486-06.bin", ntsc_k);
+            w.fs.put(std::string(D) + "/1541.rom", stock_d);
+            w.fs.put(std::string(D) + "/jiffydos-1541.bin", jiffy_d);
+            w.fs.put(std::string(D) + "/jiffydos-vc20.bin", jiffy_k);
+            ntsc(w, 1);
+            w.st->set(w.st->find("JiffyDOS"), 1);
+            CHECK(w.boot());
+            CHECK(w.io.kernal == ntsc_k && w.io.dm.rom() == stock_d);
+            CHECK(w.c.notice_pending && strstr(w.c.notice, "NTSC JiffyDOS KERNAL (jiffydos-vc20-ntsc.bin) not found - using the NTSC KERNAL without JiffyDOS") != 0);
+            ntsc(w, 0);
+            char wmsg[160];
+            CHECK_EQ(boot_cold_reset(&w.c, wmsg, sizeof(wmsg)), 0);
+            CHECK(w.io.kernal == jiffy_k && w.io.dm.rom() == jiffy_d);       // PAL: JiffyDOS again
+            printf("NTSC KERNAL: JiffyDOS NTSC without its file, the NTSC KERNAL there -> stock NTSC KERNAL and 1541, notice (%s); PAL -> JiffyDOS PAL\n", w.c.notice);
         }
     }
 
