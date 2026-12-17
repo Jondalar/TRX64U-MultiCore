@@ -29,6 +29,9 @@ tools/sdk_pack.sh      -> app:sdk
 tools/sdk_check.sh     -> app:sdk
 tests/ui/ovtest        -> app:sdk
 sdk.pin                -> app:host app:core
+# T320 §5: host/layers.txt names the host key's files; moving a path between its sections moves the key without touching a planned file. Every
+# edit of it, a comment too, plans the host and every DFX core; with the key unchanged their bitstreams come from the cache (the key does not hash the file)
+host/layers.txt -> host
 designs         -> aux
 constraints     -> aux
 host/sim        -> simscope:host

@@ -126,3 +126,12 @@ No negative control beyond S1's: the core's ROM writes no flash and persists not
   (T94 D13: a host change needs Alex's go). `host/bootrom_core_pkg.vhd` is an `ignore:` entry: no host build reads it.
 - **Bench input.** `ci/sims.deps` `flash_boot` lists `host/bootrom_core_pkg.vhd`. `tb_flash_boot.vhd` writes one more line, `FSMARK` (0xFF40,
   0xFF44); `run.py` reads it.
+- **The integration run of PR #405 was red at the package (run 50115546949).** D6 moved the host key, and the builder built the host and the six DFX cores
+  (all nine entries published). The plan, however, reads changed paths. `host/bootrom` and `host/layers.txt` are in no section it plans for. The plan
+  therefore named no host, and the package took the base's `.cor` of apple2, atari800, coleco, ddt_novic, defender and ti99. Those carry the old host key,
+  and `cor_pack.py check --host-key 5cff6b9a` refused all six. Fix: `ci/targets.txt` row `host/layers.txt -> host`, because the file names the host key's
+  inputs. Measured with `ci/plan.py make --base 130a51925` in the CI image: without the row, host False and dfx []; with it, host True and dfx apple2,
+  atari800, coleco, ddt_novic, defender, null and ti99.
+  Side effect: every edit of `host/layers.txt`, a comment too, now plans the host and every DFX core (lanes and packages, no Vivado while the key is
+  unchanged). Open and not fixed here: moving a path out of the `shared:` section moves every large core's key (`mono_specs`), and nothing plans the
+  large cores for it. Their packages are not checked against a key, as the DFX ones are by `--host-key`.
