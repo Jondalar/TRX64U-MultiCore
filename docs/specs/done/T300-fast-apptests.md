@@ -4,6 +4,7 @@
 D6 built 2026-12-13 on the same branch (§5.5): S6 proven by a unit test. The same day (§5.6, coordinator): D1's cache follows D6's marker, and only runs of
 this repository count for D6. Review findings of D6 fixed the same day (§5.7): the marker records whether its run ran the apptests job and the benches.
 Second review the same day (§5.8): the marker records the apptests tier too, and a run that kept the apptests job leaves a marker.
+T325 (2026-12-17) replaced the rules of §5.7 and §5.8 (the marker's lines, `keeps_apptests`): a green marker now stops every test job, whatever its run did.
 **Repo:** TRX64U-MultiCore. Parts: CI (`ci/apptests.sh`, `.github/workflows/apptests.yml`, `matrix.yml`), the test harness (`tests/ctlcache.sh`, a compiler wrapper)
 and the dev loop (`tools/dev.sh test`).
 **Issue:** [#340](https://github.com/Jondalar/TRX64U-MultiCore/issues/340) (0.3.3)
