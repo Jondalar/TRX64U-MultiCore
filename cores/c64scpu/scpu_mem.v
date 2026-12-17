@@ -16,9 +16,16 @@
 // `ifdef SCPU_MUT_NOBOOTMAP (S1 control): bootmap resets to 0.  `ifdef SCPU_MUT_NOALIAS (S6 control): $F6/$F7 are two more SuperRAM banks, writes not gated.
 // `ifdef SCPU_MUT_ADDR23 (S6 control): bit 23 of a SuperRAM address is dropped on the way to the DDR2.
 // T310 S5 (a deviation from the oracle): VICE's table has the Ultimax class UM only with boot, dos and hw all set (the RAMLink path); with the boot map off an Ultimax
-// cartridge's ROMH ($E000-$FFFF) and ROML ($8000-$9FFF) would read the SRAM, its reset vector the bank-1 KERNAL (an EasyFlash never starts). Here, with the boot map
-// off and the cartridge in Ultimax (GAME pulled, EXROM not), the 65816 sees the map the C64's PLA shows the 6510: $0000-$0FFF as the table says, $1000-$CFFF and
-// $E000-$FFFF the cartridge's lines (class UM: reads and writes on the C64 bus), $D000-$DFFF I/O whatever the CPU port says.
+// cartridge's ROMH ($E000-$FFFF) and ROML ($8000-$9FFF) would read the SRAM, its reset vector the bank-1 KERNAL (an EasyFlash never starts). Here, after the hand-over
+// below, with the boot map off and the cartridge in Ultimax (GAME pulled, EXROM not), the 65816 sees the map the C64's PLA shows the 6510: $0000-$0FFF as the table
+// says, $1000-$CFFF and $E000-$FFFF the cartridge's lines (class UM: reads and writes on the C64 bus), $D000-$DFFF I/O whatever the CPU port says.
+// T310 Part 8, the hand-over: the CMD ROM (SuperCPU DOS 1.40 and 2.04) ends its boot with JML $00FCE2 into its KERNAL (bank 1), or on its cold path ($D20C = 0) with
+// JML $001400; the boot reads no $FFFC of bank 0, so the vector a 6510 reads from an Ultimax cartridge at a C64 reset is never taken. The boot lasts from the reset to
+// the first fetch of the program stream in bank 0 with the boot map off; until then the table holds as VICE has it (the ROM's RAM test in bank 0 stays in the SRAM;
+// the hand-over's fetch reads the SRAM: $FCE2 class KT/KS, $1400 class R0). At that fetch, with the cartridge in Ultimax, the 65816 alone starts again (restart_o;
+// this map's registers stay) and its reset reads $FFFC through the PLA's map: the cartridge's vector. The fetch of the hand-over may complete; the CPU is reset before
+// its next enable (age stays 0 from that fetch to the end of the restart). hwenable goes off then (2.04 writes $D07F before both JMLs; 1.40 only on its cold path, at
+// $F8:0212, so its warm path hands over with hwenable on), so the speed switch holds for the cartridge (fast_o).
 `timescale 1ns / 1ps
 module scpu_mem (
     input  wire         clk2x,
@@ -73,7 +80,8 @@ module scpu_mem (
     output wire [31:0]  n_miss,
     output wire         bootmap_o,
     output wire         hwenable_o,
-    output wire         dosext_o
+    output wire         dosext_o,
+    output wire         restart_o               // T310 Part 8: the 65816's reset alone (cpu65816_c64scpu.v), at the hand-over with an Ultimax cartridge
 );
     // ---- the application's registers, into clk2x ----------------------------------------------------------------------------------------
     (* ASYNC_REG = "TRUE" *) reg [1:0] rv_s = 2'b00;
@@ -117,18 +125,22 @@ module scpu_mem (
     wire [3:0] area;
     wire [3:0] cls;
     scpu_area ar (.page(a_out[15:8]), .area(area));
-    // T310 S5: an Ultimax cartridge with the boot map off (header): areas 1-5 and 9 take index {1,1,1,1,0,pport} (the boot+dos+hw configs 0xF0-0xF7,
-    // whose Ultimax entries are UM), the I/O areas 6-8 the I/O column (111) whatever $01 says, area 0 its own row
-    wire umx = !boot && !game_pin && exrom_pin;
+    // T310 S5: an Ultimax cartridge with the boot map off, after the hand-over (header): areas 1-5 and 9 take index {1,1,1,1,0,pport} (the boot+dos+hw configs
+    // 0xF0-0xF7, whose Ultimax entries are UM), the I/O areas 6-8 the I/O column (111) whatever $01 says, area 0 its own row
+    reg  ho = 1'b1;                                     // T310 Part 8: the ROM's boot, until the hand-over (header)
+    wire ultimax = !game_pin && exrom_pin;
+    wire umx = !ho && !boot && ultimax;
     wire [7:0] cfg_idx = !umx || area == 4'd0 ? {boot, dos, hw, ~game_pin, ~exrom_pin, pport}
                        : (area >= 4'd6 && area <= 4'd8) ? {boot, dos, hw, 2'b10, 3'b111}
                        : {5'b11110, pport};
     scpu_cfgtab tab (.clk(clk2x), .a({area, cfg_idx}), .q(cls));
     reg b_vpb = 1'b1, b_vpa = 1'b0;
     always @(posedge clk2x) begin b_vpb <= vpb; b_vpa <= vpa; b_a <= a_out; b_bus <= bus_cyc; b_wr <= wr_cyc; b_d <= d_out; end
-    reg [1:0] age = 2'd0;                               // clocks since the CPU's enable (saturates at 2); the lookup shows the new cycle from 2 on
+    // T310 Part 8: the restart (header) - rs counts 4 clocks: restart_o in the first 3, the hold in all 4 (the CPU's rst_q is one clock late); the lookup settles after it
+    reg  [2:0] rs = 3'd0;
+    wire       rs_hold = rs != 3'd0;
+    reg [1:0] age = 2'd0;                               // clocks since the CPU's enable (saturates at 2); the lookup shows the new cycle from 2 on (its always block: below rs_go)
     wire settled = age[1];
-    always @(posedge clk2x) if (core_ce || rst) age <= 2'd0; else if (!age[1]) age <= age + 2'd1;
 
     localparam C_R0 = 0, C_R1 = 1, C_RC = 2, C_UM = 3, C_RL = 4, C_RH = 5, C_IO = 6, C_CR = 7, C_F8 = 8, C_KS = 9, C_KT = 10, C_CO = 11, C_OP = 12;
     localparam RK_NONE = 2'd0, RK_BUS = 2'd1, RK_MEM = 2'd2, RK_INT = 2'd3;
@@ -138,6 +150,29 @@ module scpu_mem (
     wire [7:0]  bank = b_a[23:16];
     wire [15:0] a16  = b_a[15:0];
     wire [7:0]  pg   = a16[15:8];
+    // T310 Part 8: the hand-over (header) - the first fetch of the program stream in bank 0 with the boot map off ends the boot; with an Ultimax cartridge it starts the restart.
+    // ho_q / hou_q are one clock late (fewer terms in rs_go, which clears age and the bus arming beside core_ce): the boot map changes at an enable, the next fetch
+    // settles two clocks after it at the earliest
+    reg  ho_q = 1'b0, hou_q = 1'b0;
+    wire ho_fetch = settled && b_bus && b_vpa && bank == 8'h00;
+    wire ho_ev = ho_q && ho_fetch;
+`ifdef SCPU_FLATMAP
+    wire rs_go = 1'b0;                                  // the flat map of steps 1/2: no boot map, no restart
+`else
+    wire rs_go = hou_q && ho_fetch;
+`endif
+    always @(posedge clk2x) begin
+        ho_q  <= ho && !ho_ev && !boot && !rst;
+        hou_q <= ho && !ho_ev && !boot && !rst && ultimax;
+        if (rst) begin ho <= 1'b1; rs <= 3'd0; end
+        else begin
+            if (ho_ev) ho <= 1'b0;
+            if (rs_go) rs <= 3'd4; else if (rs_hold) rs <= rs - 3'd1;
+        end
+    end
+    assign restart_o = rs[2] || rs[1];
+    // the hand-over's fetch may complete (core_ce with rs_go); rs_go and rs_hold keep age at 0 until the restart is over, so the next enable comes after the CPU's reset
+    always @(posedge clk2x) if (core_ce || rst || rs_go || rs_hold) age <= 2'd0; else if (!age[1]) age <= age + 2'd1;
     function [24:0] sram(input [16:0] s); sram = 25'h1000000 | {8'd0, s}; endfunction
     function [24:0] romp(input [18:0] k); romp = 25'h1080000 | {6'd0, k}; endfunction
     // ---- the interrupt vector reroute (S9, spec 5.8; scpu64_interrupt_reroute() scpu64mem.c:1741-1744 and LOAD_INT_ADDR scpu64cpu.c:409-417): a vector pull whose page $FF reads the kernal shadow or bank 1
@@ -401,7 +436,7 @@ module scpu_mem (
     wire skip_now = ph > 7'd12 && !past_n && !n_d[1];
 `endif
     always @(posedge clk2x) begin
-        if (core_ce || rst) begin armed <= 1'b0; a_skip <= 1'b0; bus_ok <= 1'b0; end
+        if (core_ce || rst || rs_go || rs_hold) begin armed <= 1'b0; a_skip <= 1'b0; bus_ok <= 1'b0; end
         else begin
             if (arm_go) begin armed <= 1'b1; a_skip <= skip_now; end
             else if (armed && l_ev && a_skip) begin a_skip <= 1'b0; if (wr_hold) armed <= 1'b0; end      // the address was to go out in this cycle, but BA holds the write now: not armed, decided again
@@ -445,6 +480,8 @@ module scpu_mem (
         if (core_ce) begin w_p <= d_wp; w_d <= b_d; end
         if (rst) begin
             boot <= BOOT_RST; dos <= 1'b0; hw <= 1'b0; sys1 <= 1'b0; soft1 <= 1'b0; optim <= 8'hC7; simm <= 8'd4;
+        end else if (rs_go) begin
+            hw <= 1'b0;                                 // T310 Part 8: the restart leaves hwenable off (header)
         end else if (core_ce && b_bus && b_wr && d_wk == WK_INT) begin
             case (a16[7:0])
                 8'h72: sys1 <= 1'b1;

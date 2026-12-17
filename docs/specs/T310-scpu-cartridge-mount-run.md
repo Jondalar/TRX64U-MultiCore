@@ -1,6 +1,6 @@
 # T310 — The SuperCPU core runs cartridges (.crt) behind the 65816 and starts programs with Mount & Run; the REU leaves the core
 
-**Status:** BUILDING (0.3.4 bundle n034-bundle, 2026-12-16): built; board S5-S9 open. Before: IN PROGRESS (2026-12-15, branch `pkg034-c64scpu`). Proposed 2026-12-14 (Alex); scope decided (T182 D18); design decided by the coordinator (D2-D6, 2026-12-15).
+**Status:** BUILDING (0.3.4 bundle n034-bundle, 2026-12-16): built; board S5-S9 open. 2026-12-17: no EasyFlash starts on the board, fix in Part 8 (branch `scpu-cart-ultimax`). Before: IN PROGRESS (2026-12-15, branch `pkg034-c64scpu`). Proposed 2026-12-14 (Alex); scope decided (T182 D18); design decided by the coordinator (D2-D6, 2026-12-15).
 **Repo:** TRX64U-MultiCore — `cores/c64scpu/` (gateware: the REU out, the 65816's hold for the app's DMA), its core app (`cores/c64scpu/app/`:
 `sdk.toml` takes the cartridge block, `gateware.toml` describes the cartridge page), the shared cartridge library (`coreapp/cores/c64_cart.cc`),
 benches under `cores/c64scpu/sim/`. Program and cartridge data of third parties never go into a repository.
@@ -44,7 +44,7 @@ Measured file of the origin: `Space_Harrier_scpu.crt`, 1,050,688 bytes, CRT hard
 | S2 | P1 | The Library offers Run on a `.crt`; F5/F8 shows the slot "Cartridge" with Remove; Save cartridge writes a `.crt` | the core's desc / uicover units; menu simulator picture | `cores/c64scpu/app/tests`; Mac |
 | S3 | P1 | Our own generated Normal 16K `.crt` (code in ROML, data in ROMH, CBM80) starts at 20 MHz and at 1 MHz | machine bench `run_crt.sh` (T182 S12, D6); board by hand | `cores/c64scpu/sim`; board |
 | S4 | P1 | Magic Desk, 128 banks: a `$DE00` write switches the bank the next ROML read shows; Space Harrier SCPU runs | the bench with a generated Magic Desk image; `Space_Harrier_scpu.crt` on the board by hand | sim; board |
-| S5 | P1 | An Ultimax / EasyFlash `.crt` behaves as on the original (the SCPU ROM's boot map hides the cartridge's reset vector until `$D0B6`) | generated EasyFlash image; board by hand | board |
+| S5 | P1 | An Ultimax / EasyFlash `.crt` behaves as on the original (the CMD ROM's boot never reads the cartridge's reset vector; the core restarts the 65816 at the hand-over, Part 8) | generated EasyFlash image; board by hand | board |
 | S6 | P1 | EasyFlash write-back: a program/erase from the 65816 reaches the `.crt` on the stick; negative control: the same file without write-back stays unchanged | board by hand (flash = persistence: the negative control is required) | board |
 | S7 | P1 | Remove: the port empties and the machine cold-starts to READY without the cartridge | board by hand | board |
 | S8 | P2 | Regression: Load and run of a `.prg` (T217) still works with the cartridge library linked | board by hand | board |
@@ -179,7 +179,8 @@ Each bench once, `nice -n 15`, one at a time, on the Mac (GHDL through a one-lin
   the cartridge RAM (`$DF00`) and a routine into the SRAM (`$0200`), reads 16 bytes of `$DF00` back, and jumps to `$DF00`; trampoline and routine each
   write every bank to `$DE00` and read ROML and ROMH right after; then `$07` to `$DE02` (16K: ROML, ROMH at `$A000`, the KERNAL at `$E000`), `$04` (off:
   the SRAM under ROML). Every store in Ultimax goes below `$1000`. 278 bytes are checked, markers 0 (reset code), 1 (trampoline), 2 (end).
-- **The synthetic SuperCPU ROM now leaves the boot map as the CMD ROM does.** ROM 1.40 (`scpu64.rom`, read with `tools/dis65816` outside the repository):
+- **The synthetic SuperCPU ROM now leaves the boot map as the CMD ROM does.** (Correction, Part 8: the `scpu64.rom` of these sims is VICE's open "SCPU64
+  ROM V0.07", sha256 `1ca7732d7d61d1e6...`, not CMD's 1.40; CMD's 1.40 and 2.04 hand over with `JML $00FCE2` and read no `$FFFC`.) ROM 1.40 (`scpu64.rom`, read with `tools/dis65816` outside the repository):
   reset `$FC90` -> `JML $F880C1`; `$F880D7`-`$F880EF` copy the ROM's KERNAL into bank 1 (`MVN`, `$F8:2100` -> `$01:E000`); `$F880F7` `STA $D07E`,
   `$F880FA` `STA $D0B6` (boot map off), `$F8810B` `STA $D07F`; `$F88140` `LDA $FFFC`, `DEC`, `PHA`, `RTL`: it jumps through `$FFFC` of bank 0 as the map
   shows it then. The generator's ROM does the same with one KERNAL page (`$01:FF00`, its reset vector `$FF00` runs the "CBM80" test that the tail ran
@@ -216,8 +217,8 @@ Each bench once, `nice -n 15`, one at a time, on the Mac (GHDL through a one-lin
 - **The file (outside the repository, evidence only, nothing of it committed):** Alex's `Lykia.crt`, 1,050,688 bytes, sha256 `83039912c408b7dc...`:
   CRT type 86 (Protovision Megabyter, CART_TYPE `0x0F`), EXROM 0 / GAME 1, 128 CHIPs of 8 KiB at `$8000` (banks 0-127), bank 0 "CBM80" with its cold
   start at `$8009`.
-- **How it ran:** `tools/c64_cart_sim.cc` starts it with the library (`cart|CART_TYPE 0f|ROM_SEL 1|descriptor valid 1|FL_ENABLE 1`) behind ROM 1.40
-  (`scpu64.rom`) and the C64 ROMs, in the machine of `build_machine.sh` with the SuperCPU map, `+TRACE816`, the frame picture with `+PIXDUMP`.
+- **How it ran:** `tools/c64_cart_sim.cc` starts it with the library (`cart|CART_TYPE 0f|ROM_SEL 1|descriptor valid 1|FL_ENABLE 1`) behind "ROM 1.40"
+  (`scpu64.rom`; in fact VICE's SCPU64 ROM V0.07, Part 8; the board runs CMD's 2.04) and the C64 ROMs, in the machine of `build_machine.sh` with the SuperCPU map, `+TRACE816`, the frame picture with `+PIXDUMP`.
   Runs: 9 s and 30 s at 20 MHz on this branch's RTL (0dadf6a59); 9 s at 20 MHz and at 1 MHz on f3e35dff0's; 1.5 s at 20 MHz on 0be14498a's (the RTL of the
   board's `c64scpu.cor`, run 49596433142, branch at ec40c30ef: no file of `cores/` or `coreapp/` differs). The C64 as the reference: the same machine
   with the 6510 and the flat map (`C64SCPU_CPU6510 SCPU_FLATMAP`; the C64 KERNAL starts the cartridge), 9 s and 30 s.
@@ -280,3 +281,74 @@ Each bench once, `nice -n 15`, one at a time, on the Mac (GHDL through a one-lin
   S8 (`.prg`), S9 (a physical cartridge).
 - `n034-scpu`: `origin/integration` (e417306fa) merged into `pkg034-c64scpu` (1b5a564da) without a conflict; the merge touched no gateware or core file
   (`cores/` differs from the merge base only by an Amiga golden), so no c64scpu sim was re-run; the unit group `c64scpu` ran once: `PASS`, 12 units, rc 0.
+
+### Part 8: the CMD ROM's hand-over, Ultimax at reset (S5; 2026-12-17, `scpu-cart-ultimax`)
+
+- **Board, 2026-12-17 (Alex, package `a06e128b`, which has Part 6's fix):** translated, "None of my EasyFlash cartridges start. I think we do not start
+  Ultimax correctly." `Lykia.crt` shows the Protovision intro, then the game does not start. Normal 16K: not clear. On the same board TRX64-Ultimate
+  starts all of these cartridges.
+- **The ROM.** The board's `c64scpu.cfg` names `scpu64-dos-2.06.bin`; its text says "SUPERCPU DOS 2.04" (sha256 `30314d1ce44a8d26...`, 128 KiB, the
+  same bytes as `scpu-dos-2.04.bin`); the board's `scpu64.rom` (`6a13f11188990a5a...`) is CMD's 1.40. The `scpu64.rom` of Parts 6 and 7 (the Mac's ROM
+  folder, `1ca7732d7d61d1e6...`, 64 KiB) is VICE's open "SCPU64 ROM V0.07", not CMD's 1.40: the sims ran a ROM the board does not have.
+- **Cause (read with `tools/dis65816` outside the repository).** VICE's V0.07 ends its boot with `LDA $FFFC`, `DEC`, `PHA`, `RTL` (file `0x8140`): it
+  reads the vector through the map, which Part 6's `umx` makes the cartridge's. CMD's ROMs do not: 2.04's reset `$FE00` -> `JMP $FC90` -> `JML $F800FC`
+  -> `JML $F80118`; `$F8019C` `STA $D0B6` (boot map off), `$F8019F` `STA $D07F`, `$F801BF` `JML $00FCE2` (C64: `$D0B0` bit 6 set); the cold path
+  (`$D20C` = 0) `$F801F4` `JML $001400`. 1.40: `$F801F2` `STA $D0B6`, `$F801F5` `LDA $D20C`, `BEQ`, `$F801FA` `JML $00FCE2` (no `$D07F` on this warm
+  path); cold `$F80212` `STA $D07F`, `$F80218` `JML $001400`. `$00FCE2` with the boot map
+  off is the KERNAL's reset routine; with an Ultimax cartridge the map from Part 6 shows ROMH there, so the 65816 runs the cartridge's bytes at `$FCE2`
+  (not its entry point) and crashes. The 6510 reads `$FFFC` at reset and takes the cartridge's vector. In VICE's model an Ultimax cartridge does not
+  start at all behind the SuperCPU (its table has UM only in the RAMLink rows `0xF0-0xF7`); the 65816 needs nothing here that the 6510 does not, the
+  ROM's hand-over is the difference.
+- **TRX64-Ultimate (read-only):** nothing to copy. Its trx64u core app takes the cartridge library of SDK 0.4.6 (`6e280710`); `git diff 6e280710 HEAD --
+  coreapp/cores/c64_cart.cc` shows only write-back changes. Its `designs/c64_basic/cart_slot.v` is `cart_slot_c64u.v` but the `pk_mask` output, and the
+  instances in `designs/c64_basic/c64_core.v` (lines 600-735) match `cores/c64scpu/c64_core_c64scpu.v` (lines 530-620). The difference is the CPU and its ROM.
+- **Fix (`scpu_mem.v`, `cpu65816_c64scpu.v`).** The boot lasts from the reset to the first fetch of the program stream (VPA) in bank 0 with the boot map
+  off (`ho`); until then the table holds as VICE has it (`umx` waits for `!ho`). That fetch is the warm path's `JML $00FCE2` or the cold path's
+  `JML $001400` (`$D20C` = 0); both fire the same restart. At it, with GAME low and EXROM high, the 65816 alone gets its reset for 3 clocks (`restart_o`
+  into `rst_q`), the map's registers stay, hwenable goes off (2.04 writes `$D07F` before both `JML`s; 1.40 only on its cold path, `$F80212`, so its warm
+  path hands over with hwenable on). The fetch of the hand-over may complete; the CPU is reset before its next enable: `rs_go`, then `rs_hold` keep
+  `age` at 0 (and clear the bus arming) until the restart is over, so `settled`, and with it the enable, comes two clocks after `rst_q` falls. The
+  fetch reads the SRAM with both CMD ROMs (`scpu_cfgtab.v`, boot map off, Ultimax, port 111: `$FCE2` class KT with hwenable off, KS with it on; `$1400`
+  class R0), so completing it changes nothing but the cache. The 65816's reset then reads `$FFFC` through the PLA's map: the cartridge's vector, as on
+  the C64. Without an Ultimax cartridge at the hand-over nothing changes (`rs_go` stays 0). `SCPU_FLATMAP` has no restart. `ok` has no term of the
+  restart (`ho_q`, `hou_q` registered keep `rs_go`, which clears `age` and the arming beside `core_ce`, short: the boot map changes at an enable, the next
+  fetch settles two clocks later).
+- **Bench.** `tools/gen_c64scpu_crt.py` now hands over as the CMD ROM does: reset `$8000` -> `JML $F88004` (on in the ROM's bank), the KERNAL page to
+  `$01:FF00`, `$D07E`, `$D0B6`, `$D07F`, `JML $00FF00`; no read of `$FFFC`. `run_crt.sh`'s header said the ROM jumps through `$FFFC`; corrected.
+- **Before the fix (integration `1147e265e`'s RTL, the new generator):** `PASS normal16k_20`, `normal16k_1`, `magicdesk_20`, `magicdesk_1`;
+  `FAIL easyflash_20: the bench failed; 8 of 278 stored bytes right; markers [0, 1, 2] not all there in order (the program did not run to its end)`, the
+  same for `easyflash_1`; `FAIL run_crt`.
+- **After the fix:** `crt| 58 of 58 stored bytes right; markers 0 at PHI2 cycle 1039, 1 at PHI2 cycle 2276, 2 at PHI2 cycle 3284`, RAM loop 1237 PHI2
+  cycles, `PASS normal16k_20`; `58 of 58 ... 4394, 29519, 31071`, loop 25125, `PASS normal16k_1`; `258 of 258 ... 1443, 2340, 2345`, `PASS magicdesk_20`;
+  `258 of 258 ... 4893, 8610, 8634`, `PASS magicdesk_1`; `278 of 278 ... 738, 2422, 4833`, `PASS easyflash_20`; `278 of 278 ... 3959, 6021, 10169`,
+  `PASS easyflash_1`; `PASS run_crt`. Normal 16K and Magic Desk give the same bytes and markers as before the fix. Trace (`+TRACE816`, easyflash_20):
+  `c816|3357|00d07f|W|ff`, the `JML` `c816|3358|f8801f|R|5c` .. `c816|3361|f88022|R|00`, the reset `c816|3362|000000` .. `c816|3365|0001fe`,
+  `c816|3366|00fffc|R|00`, `c816|3367|00fffd|R|e0` (ROMH), `c816|3369|00e000|R|78`. The machine was built with the VHDL netlists of an earlier build of
+  the same VHDL (no file of `cores/c64scpu/cpu`, `vendor/icepi/6502n` or `iecdrv_via6522.vhd` differs since `0be14498a`); no other bench was run (without
+  an Ultimax cartridge at the hand-over the logic is unchanged).
+- **Review of `ac54e3cbf` (2026-12-17):** the review read the `core_ce` path at +0.086 ns of slack, 18 levels, ending in the LUT chain that makes `ok`
+  (its reading; this branch had no Vivado run). `ok` is again `settled && rom_valid && !flushing && mem_ok && wbuf_ok && bus_go`; `rs_go` joins `rs_hold`
+  in the clears of `age` (its always block now follows the declaration of `rs_go`) and of the bus arming; the hand-over's fetch may complete (Fix, above).
+  The S1 control `SCPU_MUT_NOVALID` takes `cpu_restart` into `rst_q` as the real design does, so it differs from it only by ROM_VALID. Lint:
+  `verilator --lint-only -Wall` of `cpu65816_c64scpu.v` with `scpu_mem.v`, `scpu_pport.v`, `scpu_cache.v`, `scpu_cfgtab.v` and the netlist `s816_cpu.v`
+  (plain, `SCPU_MUT_NOVALID`, `SCPU_FLATMAP`): no `IMPLICIT`, no error. Verilator does not report a use before the declaration (a five-line control file
+  passed it), so `iverilog -g2012 -Wimplicit` read the same files with the same defines: no output, rc 0 (on the control file: `Unable to bind
+  wire/reg/memory 'later' ... Check for declaration after use`).
+- **Run after the review** (`nice -n 15 cores/c64scpu/sim/run_crt.sh`, the machine rebuilt from this tree; through the `ghdl` shim the VHDL netlists
+  `s816_cpu.v`, `proc_core.v`, `iecdrv_via6522.v` of the earlier build, valid because this change touches no VHDL and no VHDL file differs since
+  `0be14498a`): `crt| 58 of 58 stored bytes right; markers 0 at PHI2 cycle 1039, 1 at PHI2 cycle 2276, 2 at PHI2 cycle 3284`, `crt| ok   the RAM loop
+  of 25125 65816 cycles took 1237 PHI2 cycles (20 MHz: under a tenth)`, `PASS normal16k_20`; `58 of 58 ... 4394, 29519, 31071`, loop `25125 PHI2 cycles
+  (1 MHz: within 2 %)`, `PASS normal16k_1`; `258 of 258 ... 1443, 2340, 2345`, `PASS magicdesk_20`; `258 of 258 ... 4893, 8610, 8634`, `PASS
+  magicdesk_1`; `278 of 278 ... 738, 2422, 4833`, `PASS easyflash_20`; `278 of 278 ... 3959, 6021, 10169`, `PASS easyflash_1`; `PASS run_crt`, rc 0:
+  every byte and marker as in the run before the review. `+TRACE816` of easyflash_20 on this build gives the same lines as above (`c816|3361|f88022|R|00`,
+  then the reset `c816|3362|000000`): no completed read of `$00FF00`.
+- **Not covered by the bench:** (a) the generator writes `$D07F` before its `JML`, so hwenable is already off at `rs_go` and the restart's own
+  `hw <= 0` is not exercised; 1.40's warm path (hwenable on at its `JML $00FCE2`) is board-only. (b) The hand-over's fetch completes only when the enable
+  falls in the clock of `rs_go` (a cache hit and the tick of that clock); the generator's KERNAL page (`$01:FF00`) is written (write-through, no allocate) and not read before the hand-over, so the fetch misses and
+  the completed branch is not exercised (the trace above); that it is safe rests on the code: `age` stays 0 from `rs_go` until two clocks after `rst_q`
+  falls. (c) The cold path's `JML $001400` is not in the generator.
+- **Not explained:** Lykia (Megabyter, 8K mode at reset) does not use the restart; its start through the KERNAL's "CBM80" path is unchanged, and the
+  hang after its intro on the board is not explained. Part 7 ran it behind VICE's ROM only; a run behind CMD's 2.04 with JiffyDOS is the next step there.
+- **Open on the board (Alex):** S5: an EasyFlash (`wasteland_ef_v1.0.1.crt`) at 20 MHz and at 1 MHz with the board's 2.04 ROM; a cold start with the
+  cartridge mounted (2.04's cold path, `JML $001400`, takes the same restart); Normal 16K; Lykia. S6 (write-back with its negative control). LUT and
+  timing: the pipeline's build.
