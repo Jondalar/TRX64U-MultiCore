@@ -354,3 +354,7 @@ Each bench once, `nice -n 15`, one at a time, on the Mac (GHDL through a one-lin
 - **Open on the board (Alex):** S5: an EasyFlash (`wasteland_ef_v1.0.1.crt`) at 20 MHz and at 1 MHz with the board's 2.04 ROM; a cold start with the
   cartridge mounted (2.04's cold path, `JML $001400`, takes the same restart); Normal 16K; Lykia. S6 (write-back with its negative control). LUT and
   timing: the pipeline's build.
+- **Board 2026-12-17 (Alex, integration package `3027f166`, translated: "SCPU - EF works well now with the turbo! Steel Ranger 2 detects it too,
+  etc."):** S5's EasyFlash passes with the turbo, and the game detects the SuperCPU. Lykia is a Protovision Megabyter cartridge; Alex suspects a
+  clash between the Megabyter and the SuperCPU (open, after 0.3.4). Not reported: the EasyFlash at 1 MHz, the cold start with the cartridge
+  mounted, Normal 16K, S6-S9. Alex's release go: "As far as I'm concerned, ready for release."

@@ -14,7 +14,7 @@ Picture list and its mark), no per-core code there (T192 D24); the manual.
 T234 (the Amiga cores' Frame follow, rows 12-14), T317 D2 (one agent per core).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): 0.3.4 in integration: 6 cores + SDK parts; Amiga opt-in on SDK 0.6.5 (n034-amiga-optin); board rows (Alex)
+Open (one line, as in the TODO table): 0.3.4 in integration: 6 cores + SDK parts; Amiga opt-in (n034-amiga-optin); VC-20 NTSC board pass 12-17; rest (Alex)
 
 ---
 
@@ -571,3 +571,5 @@ D8 (NTSC KERNAL, app only; settles "which ROM goes with which standard" above). 
 
 The merged tree `n034-amiga` (IDE reset branch + fetch margin branch + `origin/integration`, no conflict) was benched once: the fetch-margin numbers are unchanged to the line. `cores/amiga1200/sim/fbload/run.sh 3 1 340 0 0 5 1` (row 5 Fit): `HDMI underruns 0 | A/V late 0 of 328`, writer line avg 2096 max 4081, queue max 1 of 3, `AVLINES whole 658 of 658 requested, paused by an HDMI line 228, words out of place 0`, `PASS tb_fbload`. `... 5 0` (row 5 Integer, D9's trade-off): `HDMI underruns 0 | A/V late 4 of 327`, writer line avg 3105 max 8274, queue max 2 of 3, `AVLINES whole 656 of 658 requested, paused by an HDMI line 366`, `PASS tb_fbload`. The IDE RESET benches of T317 P1 on the same tree (`run_l2check.sh a1200` and `a500`, both PASS) show the two changes do not interfere. `a06e2233b` (SDK table opt-in) is not applied there; `sysmode_picture` stayed in the libs until the opt-in branch `n034-amiga-optin` (after SDK 0.6.5).
 - **Pending:** pipeline bitstream (LUT and WNS of both Amiga cores); board S5 (a screen taking 1280x1024@50, row 5 of `hdmi_modes_amiga.vh`).
+- **Board 2026-12-17 (Alex, integration package `3027f166`, translated: "VIC-20 NTSC - looks perfect now"):** the VC-20 in NTSC passes on the
+  board.
