@@ -256,7 +256,7 @@ void hc_ui_inspect_pick_start(void)
 {
     hc_ui_go(HCV_BROWSE);
     hc_nav_set_br_mode(HCB_INSPECT);
-    hc_ui_note("Pick a .cfw or .ue2 and press RETURN. ESC goes back to the settings.", HCT_HOST);
+    hc_ui_note("Pick a .cfw or .ue2 and press RETURN. <- goes back to the settings.", HCT_HOST);
 }
 
 // ---- the entries ---------------------------------------------------------------------------------------------------------------------------------
@@ -340,7 +340,7 @@ void hc_ui_settings_change(int kind, int dir)
         break;
     case SK_CORES:
         if (dir > 0 && !hc_cm_open(*g_env.cm)) {
-            hc_ui_note("Stopped with ESC - Cores and ROMs shows nothing.", HCT_MUTED);
+            hc_ui_note("Stopped with <- - Cores and ROMs shows nothing.", HCT_MUTED);
         }
         break;
     case SK_SETUP:
@@ -352,7 +352,7 @@ void hc_ui_settings_change(int kind, int dir)
     case SK_POWER_OFF:
         if (dir > 0) {                                  // T305 D2: RETURN / RIGHT asks first; nothing runs before the answer
             const bool off = kind == SK_POWER_OFF;
-            const char *q = off ? "Power off? RETURN = yes, ESC = no" : "Power cycle? RETURN = yes, ESC = no";
+            const char *q = off ? "Power off? RETURN = yes, <- = no" : "Power cycle? RETURN = yes, <- = no";
             hc_nav_rw().pw_ask = off ? 2 : 1;
             hc_ui_note(q, HCT_WARN);
             if (g_env.ask) {

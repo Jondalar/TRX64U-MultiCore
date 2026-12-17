@@ -1096,7 +1096,7 @@ void MenuCtl::row(int i, char *left, int ln, char *right, int rn, bool *active, 
         if (learn_ >= 0) {                                                        // T207: the row being learned says what it waits for
             const Setting &ls = c_->desc->settings[learn_];
             snprintf(left, ln, "%s", hk_learn_is_modifier(c_, learn_) ? "Press the new modifier key" : "Press the new key");
-            snprintf(right, rn, "ESC cancels");
+            snprintf(right, rn, "RUN/STOP cancels");      // learn_poll: RUN/STOP (a USB keyboard's ESC) cancels; <- is learned like any key
             if (sub && sn) {
                 snprintf(sub, sn, "For %s", ls.label);
             }
@@ -4310,7 +4310,7 @@ static bool legend_key_name(int code, char *out, int n)
 {
     static const struct { int code; const char *name; } names[] = {
         { 0x85, "F1" }, { 0x89, "F2" }, { 0x86, "F3" }, { 0x8A, "F4" }, { 0x87, "F5" }, { 0x8B, "F6" }, { 0x88, "F7" }, { 0x8C, "F8" }, { 0x8E, "F10" },
-        { 0x0D, "RETURN" }, { 0x1B, "ESC" }, { 0x08, "DEL" }, { 0x20, "SPACE" }, { 0x13, "HOME" }, { 0x09, "TAB" }, { 0x11, "R/S" },
+        { 0x0D, "RETURN" }, { 0x1B, "<-" }, { 0x08, "DEL" }, { 0x20, "SPACE" }, { 0x13, "HOME" }, { 0x09, "TAB" }, { 0x11, "R/S" },
         { 0x01, "CTRL+A" }, { 0x02, "CTRL+B" }, { 0x03, "CTRL+C" }, { 0x04, "CTRL+D" }, { 0x05, "CTRL+E" }, { 0x0A, "CTRL+J" }, { 0x0B, "CTRL+K" }, { 0x0C, "CTRL+L" },
         { 0x0E, "CTRL+N" }, { 0x0F, "CTRL+O" }, { 0x10, "CTRL+P" }, { 0xBA, "CTRL+R" }, { 0x16, "CTRL+V" }, { 0x1A, "CTRL+Z" },
     };
@@ -4339,7 +4339,7 @@ void MenuCtl::footer_legend_keys(char *out, int n)
         return;
     }
     if (learn_ >= 0) {
-        snprintf(out, n, "PRESS A KEY   ESC  CANCEL");
+        snprintf(out, n, "PRESS A KEY   RUN/STOP  CANCEL");
         return;
     }
     if (entry_) {                                                      // a text has the keys: no hotkey of the menu runs here

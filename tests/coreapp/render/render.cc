@@ -492,7 +492,7 @@ static void modes_menu(const char *out, const CoreDesc *src, const char *name, c
         lv_timer_handler();
         {
             const char *mt = ui_message_text();
-            const char *want_end = "RETURN keeps it      LEFT or ESC goes back now";     // T187 D5: names the mode that came up and the one that comes back; the keys are the last line
+            const char *want_end = "RETURN keeps it      LEFT or <- goes back now";     // T187 D5: names the mode that came up and the one that comes back; the keys are the last line
             size_t ml = strlen(mt), wl = strlen(want_end);
             CHECK(ml > wl && !strcmp(mt + ml - wl, want_end) && strstr(mt, "1280 x 720, 50.0 Hz") && strstr(mt, "In 8 s 1920 x 1080, 50.0 Hz comes back."));
             char what[64];

@@ -187,14 +187,14 @@ as in 4.5. A `.cfw` or `.ue2` asks `Start full firmware?` first. A refused file 
 | **RIGHT** | Open the selected folder |
 | **LEFT** | One folder up |
 | **RETURN** | On a folder: open it. On `..` or on a file: copy or move into the folder shown in the path line |
-| **ESC**, **RUN/STOP** | Cancel. Nothing changes |
+| **<-**, **RUN/STOP** | Cancel. Nothing changes |
 
 ![The target pick for a copy: the path line reads Copy to, the footer lists the keys of the pick](img/host-copy-pick.png)
 
 *Figure 5-4. Target pick for a copy. The path line reads `Copy to: /USB0/firmware`. The footer does not list **RIGHT**, which also opens a folder.*
 
 5.6.4 The host writes the data to `<name>.part`, reads it back, compares the SHA-256 of both files, and renames the file.
-The note line shows `Copying <name>: <n>%    ESC cancels` and then `Reading back <name>: <n>%    ESC cancels`. A move to the same medium renames the file. A move to
+The note line shows `Copying <name>: <n>%    <- cancels` and then `Reading back <name>: <n>%    <- cancels`. A move to the same medium renames the file. A move to
 another medium copies the file as above, then deletes the original.
 
 > **NOTE** The percent sign shows twice (`39%%`). This is a known defect of the display. The copy is not affected.
@@ -208,7 +208,7 @@ another medium copies the file as above, then deletes the original.
 | `Moved <name> to <folder>. <n> menu entr(y/ies) now point(s) at a file that is not there.` | A move of a file that boot menu entries use. Add the file again in the new folder |
 | `<name> is already in <folder>. RETURN replaces it, any other key cancels.` | A file of that name exists. **RETURN** replaces it. The new file is written and checked first |
 | `Not replaced. Nothing was changed.` | You cancelled the replace question |
-| `Cancelled. The source is untouched; no half copy is left.` | You pressed **ESC** while the host wrote |
+| `Cancelled. The source is untouched; no half copy is left.` | You pressed **<-** while the host wrote |
 | `No room for <name>: <free> free, <needed> needed. Nothing was written.` | The target medium is too small |
 
 5.6.6 Other refusals: `source and target are the same file`, `the target is not a folder`, `cannot read the source`,
@@ -248,7 +248,7 @@ than 2 TiB, or without 512-byte sectors. The note reads `cannot format <name>: <
 1. Go to the first level (path `/`). Select the medium.
 2. Press **F**. The red page `Format <name> as exFAT?` shows `ALL DATA ON <name> WILL BE ERASED.`, the size and the file system (`256.0 MiB  -  FAT32  'STICK'`), the number of boot menu rows on the medium
    (`no boot menu row lives here`, or `<n> boot menu row(s) live(s) here; they show 'missing' until their files are copied back.`)
-   and the result: `Result: one exFAT partition from 4 MiB to the end. Files of 4 GiB and more fit.` It adds `Until the first write you can leave with ESC, and nothing has changed.` and
+   and the result: `Result: one exFAT partition from 4 MiB to the end. Files of 4 GiB and more fit.` It adds `Until the first write you can leave with <-, and nothing has changed.` and
    `To go on, type the name of the medium (<name>) and press RETURN:`.
 3. Type the name of the medium as the list shows it (for example `USB0`). Letter case does not matter. **BACKSPACE** deletes a character.
 4. Press **RETURN**. A wrong name shows `That is not the name of the medium. Nothing was written.`, an empty line `Type the name of the medium first.`
@@ -263,11 +263,11 @@ than 2 TiB, or without 512-byte sectors. The note reads `cannot format <name>: <
 
 *Figure 5-6. Format, last question. The page shows the seconds that remain.*
 
-5.8.4 Any other key at the last question cancels the format. The format also stops when you press **ESC** or **RUN/STOP**
+5.8.4 Any other key at the last question cancels the format. The format also stops when you press **<-** or **RUN/STOP**
 while you type, when you press no key for 60 s, or when you remove the medium. The note reads
 `format of <name> cancelled, nothing was written`.
 
-5.8.5 The page `Formatting <name>` shows the step (`Releasing the old volume`, `Clearing the old partition table`, `Writing the exFAT structures`, `Writing the partition table`, `Flushing the medium`, `Reading it back, mounting it`) with its percent and the bytes written, and `Do not remove the medium.` **ESC** or **RUN/STOP** cancels until the partition
+5.8.5 The page `Formatting <name>` shows the step (`Releasing the old volume`, `Clearing the old partition table`, `Writing the exFAT structures`, `Writing the partition table`, `Flushing the medium`, `Reading it back, mounting it`) with its percent and the bytes written, and `Do not remove the medium.` **<-** or **RUN/STOP** cancels until the partition
 table is written. Then the medium is blank. When the table is written, the format cannot be stopped.
 
 5.8.6 The result page `<name> is formatted` shows the size and the file system, `The host has mounted it: <size> free, no files yet.` and the boot menu rows:
@@ -293,7 +293,7 @@ what is left: `Nothing was written. The medium is as it was.`, `The medium is bl
 |---|---|
 | **F** | Unpack into a folder named after the file |
 | **H** | Unpack here, next to the `.zip` |
-| **O** | Extract one file of the archive (a list: **UP**, **DOWN**, **RETURN**, **ESC**) |
+| **O** | Extract one file of the archive (a list: **UP**, **DOWN**, **RETURN**, **<-**) |
 | Any other key | Cancel. The note reads `Not unpacked. Nothing was changed.` |
 
 ![The page Unzip demo.zip: F, H and O, any other key cancels](img/host-unzip-page.png)

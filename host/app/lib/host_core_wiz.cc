@@ -174,7 +174,7 @@ void read_picture(void)
         char path[CM_PATH], def[24], st2[48], d2[24];
         wz_core_path(g_m->cores[i], path, sizeof(path));
         if (!known(path) && g_env.progress && g_env.progress(g_env.ctx, "Reading cores", ++done, todo, g_m->cores[i].file)) {
-            snprintf(g_note, sizeof(g_note), "Stopped with ESC: the list of cores is not complete.");
+            snprintf(g_note, sizeof(g_note), "Stopped with <-: the list of cores is not complete.");
             g_note_tone = HCT_WARN;
             break;
         }
@@ -221,7 +221,7 @@ void read_roms(void)
     }
     listwin_fix(g_rom_sel, g_m->roms.n, g_rom_rows, &g_rom_first);
     if (g_roms_stopped) {                       // review nit: a list cut by ESC says so
-        snprintf(g_note, sizeof(g_note), "Stopped with ESC: %d of %d cores are listed.", g_m->roms.n, g_m->roms.found);
+        snprintf(g_note, sizeof(g_note), "Stopped with <-: %d of %d cores are listed.", g_m->roms.n, g_m->roms.found);
         g_note_tone = HCT_WARN;
     }
 }
@@ -1179,7 +1179,7 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
                 snprintf(page, sizeof(page), "%s/%s page    ", k_pd, k_pu);
             }
         } else {
-            snprintf(v->foot1, sizeof(v->foot1), "%s", g_roms_stopped ? "The scan was stopped with ESC." : "No .cor found in cores/ of a medium.");
+            snprintf(v->foot1, sizeof(v->foot1), "%s", g_roms_stopped ? "The scan was stopped with <-." : "No .cor found in cores/ of a medium.");
             v->foot1_tone = HCT_MUTED;
         }
         if (g_m->roms.found > g_m->roms.n && !g_roms_stopped) {   // stopped: the note says it, with the same counts

@@ -209,7 +209,7 @@ void read_cb(void *ctx, uint32_t done, uint32_t total)
     hp_line(&pg, 1, HCT_MUTED, t);
     pg.bar = total ? (int)((uint64_t)done * 100 / total) : 100;
     fw_pct(pg.pct, sizeof(pg.pct), (unsigned)pg.bar);
-    snprintf(pg.hint, sizeof(pg.hint), "ESC or LEFT cancels    nothing is written");
+    snprintf(pg.hint, sizeof(pg.hint), "<- or LEFT cancels    nothing is written");
     draw(e, pg, done == 0 || done >= total);
     idle(e);
     hook(e, -6, done, total);                                 // the bench takes the picture of the check page
@@ -566,7 +566,7 @@ void up_result_page_fail(const HcFlowEnv &e, HcPage &pg, const FwWriteResult &r)
         hp_line(&pg, 2, HCT_BAD, "Do not switch the power off.");
         hp_line(&pg, 3, HCT_INK, "RETURN writes it again from the copy in memory.");
         hp_line(&pg, 4, HCT_MUTED, "If you leave, the board needs to be repaired with a JTAG cable.");
-        snprintf(pg.hint, sizeof(pg.hint), "RETURN writes again    ESC or LEFT leaves");
+        snprintf(pg.hint, sizeof(pg.hint), "RETURN writes again    <- or LEFT leaves");
     } else {
         hp_line(&pg, 2, HCT_INK, "The flash is as it was.");
         snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");

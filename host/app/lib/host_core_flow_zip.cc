@@ -171,7 +171,7 @@ int ZipJob::ask_buttons(const char *t, const char *text, int buttons)
     int yes = (buttons & SVC_BUTTON_YES) != 0;
     hp_page(&pg, HCT_WARN, t && t[0] ? t : "Unzip");
     hp_line(&pg, 0, HCT_INK, text ? text : "");
-    snprintf(pg.hint, sizeof(pg.hint), yes ? "RETURN yes    any other key no" : "RETURN continues    ESC cancels");
+    snprintf(pg.hint, sizeof(pg.hint), yes ? "RETURN yes    any other key no" : "RETURN continues    <- cancels");
     draw(env, pg);
     int c = wait_key();
     if (c == KEY_RETURN) {
@@ -203,7 +203,7 @@ int ZipJob::ask_choose(const char *t, const char *const *items, int n, int sel)
             hp_line(&pg, i, first + i == sel ? HCT_OK : HCT_INK, ln);
         }
         snprintf(pg.pct, sizeof(pg.pct), "%d / %d", sel + 1, n);
-        snprintf(pg.hint, sizeof(pg.hint), "UP/DOWN select    RETURN takes it    ESC cancels");
+        snprintf(pg.hint, sizeof(pg.hint), "UP/DOWN select    RETURN takes it    <- cancels");
         draw(env, pg);
         hook(env, -4, (uint64_t)sel, (uint64_t)n);               // the list is up
         int c = wait_key();

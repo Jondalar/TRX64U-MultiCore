@@ -96,7 +96,7 @@ open it. The page shows 19 colour fields with their RGB values.
 
 > **NOTE** Known defect (open in the code of 2026-11-02): the colour page does not appear on the screen after **C**. The host enters the
 > page (`view = V_COLORS`) but does not show its layer, so the screen stays on the Network page, and the patterns of 7.5.2 stay hidden.
-> **ESC** or **RETURN** leaves the page. The text below describes what the code draws.
+> **<-** or **RETURN** leaves the page. The text below describes what the code draws.
 
 7.5.2 Keys:
 
@@ -107,7 +107,7 @@ open it. The page shows 19 colour fields with their RGB values.
 | **P** | Write the state of the two screen buffers to the serial console |
 | **x** | Use one screen buffer |
 | **X** (**SHIFT** + **X**) | Use two screen buffers |
-| **ESC**, **RUN/STOP**, **RETURN** | Back to the Network page. The full screen pattern ends |
+| **<-**, **RUN/STOP**, **RETURN** | Back to the Network page. The full screen pattern ends |
 | **F1** to **F8** | Other view |
 
 7.5.3 A pattern stays until you press another key of the table. A key repeat does not end the page.

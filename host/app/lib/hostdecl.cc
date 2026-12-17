@@ -20,12 +20,12 @@ const HAction ACTIONS[] = {
     KEYS("nav.net", "Network", -1, 0, HAF_GLOBAL, 0, -1, "any screen"),
     KEYS("nav.settings", "Settings", -1, 0, HAF_GLOBAL, 0, -1, "any screen"),
     KEYS("picture.step", "Next picture mode", -1, 0, HAF_GLOBAL, 0, -1, "any screen: V opens the Picture page, the modes the screen names; nothing is applied while browsing"),
-    KEYS("picture.keep", "Keep the picture", -1, 0, HAF_GLOBAL, 0, -1, "while the picture question is up: RETURN or any key but LEFT / ESC"),
-    KEYS("picture.revert", "Go back to the previous picture", -1, 0, HAF_GLOBAL, 0, -1, "while the picture question is up: LEFT or ESC"),
+    KEYS("picture.keep", "Keep the picture", -1, 0, HAF_GLOBAL, 0, -1, "while the picture question is up: RETURN or any key but LEFT / <-"),
+    KEYS("picture.revert", "Go back to the previous picture", -1, 0, HAF_GLOBAL, 0, -1, "while the picture question is up: LEFT or <-"),
     KEYS("picture.apply", "Use the picture mode under the cursor", -1, 0, 0, 0, -1, "the Picture page: asks for a key within 8 s"),
     KEYS("cursor.up", "Up", -1, 0, 0, 0, -1, "the row above"),
     KEYS("cursor.down", "Down", -1, 0, 0, 0, -1, "the row below"),
-    KEYS("back", "Back", -1, 0, 0, 0, -1, "ESC of the page"),
+    KEYS("back", "Back", -1, 0, 0, 0, -1, "<- of the page"),
     // ---- the boot menu (F1) and the editor (F5): the same entries ------------------------------------------------------------------------
     KEYS("entry.start", "Start", HVW_MENU, "entry", HAF_ROW | HAF_FLOW, 0, -1, "a startable entry; foreign firmware asks first"),
     // ---- the old web page's commands (T106) as intents of the service: from any view, the screen stays where it is; the question for foreign firmware is not asked (nobody there can answer it)
@@ -84,8 +84,8 @@ const HAction ACTIONS[] = {
     FIELD("set.cores_open", "Cores and ROMs page", HVW_SET, "settings.cores", 1, 0, "opens the page"),
     FIELD("set.setup_open", "Setup wizard", HVW_SET, "settings.setup", 1, 0, "starts the setup wizard at page 1 (T294)"),
     FIELD("set.report", "Write the bug report", HVW_SET, "settings.report", 1, HAF_FLOW, "report/<date-time>.txt on the SD card, else on a USB stick"),
-    FIELD("set.power_cycle", "Power cycle the board", HVW_SET, "settings.power_cycle", 1, HAF_FLOW, "asks first (RETURN = yes, ESC = no); the ESP32 control module switches the board off and on (T305)"),
-    FIELD("set.power_off", "Power off the board", HVW_SET, "settings.power_off", 1, HAF_FLOW, "asks first (RETURN = yes, ESC = no); the ESP32 control module switches the board off (T305)"),
+    FIELD("set.power_cycle", "Power cycle the board", HVW_SET, "settings.power_cycle", 1, HAF_FLOW, "asks first (RETURN = yes, <- = no); the ESP32 control module switches the board off and on (T305)"),
+    FIELD("set.power_off", "Power off the board", HVW_SET, "settings.power_off", 1, HAF_FLOW, "asks first (RETURN = yes, <- = no); the ESP32 control module switches the board off (T305)"),
     // ---- the WiFi page (over the settings) -----------------------------------------------------------------------------------------------
     FIELD("wifi.radio", "WiFi radio on / off", HVW_SET, "wifi.radio", 1, 0, "the WiFi page"),
     FIELD("wifi.dhcp", "Use DHCP", HVW_SET, "wifi.dhcp", 1, 0, "the WiFi page"),
@@ -97,7 +97,7 @@ const HAction ACTIONS[] = {
     // ---- Cores and ROMs (over the settings): the question is the page's own, its answer is Y --------------------------------------------------
     KEYSF("cores.delete", "Delete what belongs to no core", HVW_SET, 0, HAF_FLOW | HAF_DESTRUCTIVE | HAF_FIND, "Delete the files that belong to no core?", "the Cores and ROMs page: the page asks twice"),
     // ---- the network page (F7) ---------------------------------------------------------------------------------------------------------
-    KEYS("net.colors", "Colour test", HVW_NET, 0, HAF_FIND, 0, -1, "the layer proof screen; ESC returns"),
+    KEYS("net.colors", "Colour test", HVW_NET, 0, HAF_FIND, 0, -1, "the layer proof screen; <- returns"),
 };
 
 // ---- the rows of the pages that are always the same ---------------------------------------------------------------------------------

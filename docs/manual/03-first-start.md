@@ -31,7 +31,7 @@ from the power-on until the menu shows (4.7.3).
 3.2.4 The setup wizard opens over the menu by itself only after a new installation. The start that makes `/Flash/trx/host.cfg` (the host makes it at
 its first start) writes `Wizard=new` into its section `[Setup]`. An update of an installed host keeps that file, and a `host.cfg` without `[Setup]` counts
 as `Wizard=none`, so the wizard never opens by itself after an update. A start by the recovery program shows no wizard; the next normal start does.
-Before the menu opens the wizard, the host writes `Wizard=none`: **ESC**, the last page and a power cycle all end it for good. When that cannot be
+Before the menu opens the wizard, the host writes `Wizard=none`: **<-**, the last page and a power cycle all end it for good. When that cannot be
 written, the board starts as the boot behaviour says, without the wizard. `Wizard=update` opens the update flow once in the same way: what the update
 changes and the ROM page (3.2.8). The updater writes `Wizard=update` when it has installed an update over an installed host: the update package
 (`.ue2`, 2.5.3) and the update from a `.txu` (9.3.7). The host also compares itself: it keeps the version of the host application that ran last in `host.cfg`, `[Setup]`, `Version`, and a start that finds another version there (no `Version` at all counts as another; a different build stamp counts too) writes `Wizard=update` and stores its own version, so the update flow plays once however the files came, a copy by hand to the SD card included. A new installation (no `host.cfg`) is not an update: it shows the setup wizard. **F8** > `Setup` opens a list: `Whole setup` runs all pages, the rows under it play one tour by itself (3.2.9); it does
@@ -44,7 +44,7 @@ not change `Wizard` (8.11). A `host.cfg` that cannot be read shows no wizard by 
 | Welcome | What the setup covers, and that the keys of the boot menu tour act for real |
 | System Mode | Only when the EDID of the screen names no 50 Hz mode. The cores that have the setting `System Mode`, each with the value in force (`(its own)`: the core's saved value). `Set System Mode to PAL-60` stores `PAL 60 Hz` as the host's `System` (8.4.1); every core without its own saved `System Mode` starts in PAL-60. `Leave System Mode as it is` changes nothing. A core with its own value keeps it: start it once with `Boot safe graphics mode` (4.11.5) and set `System Mode` in its menu; the change is stored at once (4.11.5: the safe start itself stores nothing) |
 | Core folders | The layout of one core folder: `<name>.cor`, `<name>/` with `<name>.cfg`, `roms/`, `saves/`, `configs/`. A line above the two choices names the cores that have no folder, as many as it holds, then `and <n> more`. The two choices: `Make the missing folders` makes their folders (what exists stays), `Leave them as they are` changes nothing. Without a missing folder there are no choices. Then the folder tour shows the File Browser in one core folder (3.2.9) |
-| ROMs | The ROM tour over the real page F8 > Cores and ROMs (3.2.9), with no page of its own before it: the whole run scans the ROMs once (T314). The page of the update flow (3.2.8) is the list below: every core with a pictogram, its name and its file: `OK` (green) has every ROM file it needs, a number (red) is the count of missing files, `?` (yellow) a core the host knows nothing about (the foot says `Unknown core, can't check ROMs.`, T318). Before the file stands its medium when that is not the SD card (`Usb0 amiga.cor`). A list longer than the page shows its position on the right of the first text line (`1-11 of 20`). The foot names each missing file of the selected core by its role and first name; then, while the two lines hold them, the other names that the core takes (VICE's names too, 12.1), or `(+<n> more names)`. Under it the folder `<core>/roms/`. The host reads the list each time the page opens: a file copied in meanwhile (FTP) shows after **LEFT** and **RETURN**. A scan stopped with **ESC** says so in the note. The text above the list of the update flow leads with the count of the missing files |
+| ROMs | The ROM tour over the real page F8 > Cores and ROMs (3.2.9), with no page of its own before it: the whole run scans the ROMs once (T314). The page of the update flow (3.2.8) is the list below: every core with a pictogram, its name and its file: `OK` (green) has every ROM file it needs, a number (red) is the count of missing files, `?` (yellow) a core the host knows nothing about (the foot says `Unknown core, can't check ROMs.`, T318). Before the file stands its medium when that is not the SD card (`Usb0 amiga.cor`). A list longer than the page shows its position on the right of the first text line (`1-11 of 20`). The foot names each missing file of the selected core by its role and first name; then, while the two lines hold them, the other names that the core takes (VICE's names too, 12.1), or `(+<n> more names)`. Under it the folder `<core>/roms/`. The host reads the list each time the page opens: a file copied in meanwhile (FTP) shows after **LEFT** and **RETURN**. A scan stopped with **<-** says so in the note. The text above the list of the update flow leads with the count of the missing files |
 | Boot menu | The boot menu tour over the real menu (3.2.9) |
 | Done | What this run changed, one row per step that can change something (`System Mode`, `Core folders`): what it did, or `nothing changed`; then what the keys of the tour did (`Boot menu` `<core> taken in`, `Auto core` `<core>`, `Boot behaviour` `<value>`) |
 
@@ -61,7 +61,7 @@ not change `Wizard` (8.11). A `host.cfg` that cannot be read shows no wizard by 
 | **LEFT** | Previous page (not on page 1) |
 | **UP**, **DOWN** | Move the cursor (System Mode and Core folders: the two choices; the ROM page of the update flow: the cores) |
 | **+**, **-** | Page the ROM list of the update flow |
-| **ESC**, **RUN/STOP** | End the wizard on any page. The key bar shows `ESC ends - F8 > Setup starts it again` on page 1 and `ESC ends` on the pages after it |
+| **<-**, **RUN/STOP** | End the wizard on any page. The key bar shows `<- ends - F8 > Setup starts it again` on page 1 and `<- ends` on the pages after it |
 
 3.2.7 The steps are data: the host has them built in, and a file `/Flash/trx/wizardFlow.toml` replaces them. The host reads that file each
 time the wizard opens. `occasion` before the first step names when the file plays: `new` (the first start of a new installation), `update` (the first
@@ -85,13 +85,13 @@ row, a key of the key bar, an item of the rail, a row of F8). The title is `Setu
 | ROMs | F8 > Cores and ROMs: the first core's line (the ROM files it needs and has, its saves, what is missing), the first core that misses a ROM with each missing file by one name (`(or another name)` where it takes more), where the file goes (VICE's names work, 12.1). A core whose line says `no folder yet` is named only on that line; without a core that has its folder and misses a ROM the tour says so | - |
 | Boot menu | A row and its state, its configs; **F3**, then **A** on a core that is not in the menu takes it in (the tour adds none itself); **F5**, then **A** makes a core the auto core; **RIGHT** on `Boot behaviour`; C= at power-on; C= + SPACE | **F3**, **A**, **F5**, **A**, **RIGHT** |
 
-Keys of a tour step (the key bar names the ones that work, each with its word: `F3 open    RETURN skip    LEFT back    ESC ends`, `RIGHT change`):
+Keys of a tour step (the key bar names the ones that work, each with its word: `F3 open    RETURN skip    LEFT back    <- ends`, `RIGHT change`):
 
 | Key | Action |
 |---|---|
 | **RETURN** | Next step; in a step that waits for a key: skip it, nothing is done. Never the page's own RETURN (it starts no core) |
 | **LEFT** | Previous step; the page it needs comes up again |
-| **ESC**, **RUN/STOP** | End the setup |
+| **<-**, **RUN/STOP** | End the setup |
 | The key the step waits for | Acts on the page; the tour goes on when it did something |
 | **UP**, **DOWN** where the step lets them through | Move the cursor of the page |
 | Any other key | Nothing; the panel says which key to press |
@@ -143,7 +143,7 @@ there (chapter 12). The core looks again and starts by itself.
 the Picture page of **F8** opens. It lists `Auto` and the modes that the screen names, or the standard television modes (576p / 480p, 1280 x 720, 1920 x 1080 and the others of the host) when the screen gives no EDID.
 The cursor starts on the mode in force. **UP** and **DOWN** move the cursor and change nothing. **RETURN** or **SPACE** puts up the mode under the cursor. Without a picture, press **V**, **DOWN**, **RETURN**.
 
-3.6.2 After a new mode comes up, the host waits 8 s for a key. Any key keeps the mode (the first key is spent on that). **LEFT**, **ESC** or no key within 8 s puts the previous mode back (8.4.8).
+3.6.2 After a new mode comes up, the host waits 8 s for a key. Any key keeps the mode (the first key is spent on that). **LEFT**, **<-** or no key within 8 s puts the previous mode back (8.4.8).
 
 3.6.3 A mode that you keep is stored in `/Flash/trx/host.cfg` (8.4.1). Without a stored mode, the host asks the screen what it can do (8.4.3).
 When you connect another screen, the host follows within about a second (8.4.7).

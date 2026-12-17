@@ -45,7 +45,7 @@ state of the selected entry shows in the status line.
 
 1. Select the entry.
 2. Press **C**. The page `Rename menu entry` opens. It shows the path of the entry and the name in an input field.
-3. Edit the name. Press **RETURN** to save, or **ESC** or **RUN/STOP** to cancel.
+3. Edit the name. Press **RETURN** to save, or **<-** or **RUN/STOP** to cancel.
 
 ![The rename page: the path of the entry and an input field with the name](img/host-edit-rename.png)
 
@@ -64,7 +64,7 @@ state of the selected entry shows in the status line.
 | **INS** (**SHIFT** + **DEL**) | Insert a blank at the cursor |
 | **CLR** (**SHIFT** + **CLR/HOME**) | Clear the field |
 | **RETURN** | Save |
-| **ESC**, **RUN/STOP** | Cancel. The note reads `Name unchanged` |
+| **<-**, **RUN/STOP** | Cancel. The note reads `Name unchanged` |
 
 6.3.3 The name holds up to 47 characters. A blank name is refused (`A name cannot be empty.`). The name cannot hold the character `|`
 (`That name cannot be used`).
