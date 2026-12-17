@@ -67,9 +67,11 @@ public:
     bool take_prior(int i, Prior *p);
     bool restore(int i, const Prior &p);
 
-    // A text setting (Setting::kind 1 or 2): the text in force (the core layer, else the default), and a new one. A text setting has no value index.
+    // A text setting (Setting::kind 1 to 4): the text in force (the core layer, else the default), and a new one. A text setting has no value index.
+    // set_text keeps at most text_max() characters (a longer text is cut here; SvcSettings::set_text refuses it).
     const char *text(int i) const;
     bool set_text(int i, const char *s);
+    static int text_max() { return TEXT_LEN - 1; }
 
     // T164 G12: the labels of item i changed (the Picture list follows the screen). The stored indexes of the host and core layers are looked up again
     // by their old label in the new list; a label the new list lacks falls back to the next layer. Nothing is written.

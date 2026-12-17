@@ -1,11 +1,11 @@
 case good_both
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:0 KiB of 1 KiB|msg=-:|bar=0|pct=0 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 81 KiB|msg=-:|bar=14|pct=14 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:28 KiB of 81 KiB|msg=-:|bar=34|pct=34 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:44 KiB of 81 KiB|msg=-:|bar=54|pct=54 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 81 KiB|msg=-:|bar=74|pct=74 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 81 KiB|msg=-:|bar=94|pct=94 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:81 KiB of 81 KiB|msg=-:|bar=100|pct=100 %|hint=ESC or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:0 KiB of 1 KiB|msg=-:|bar=0|pct=0 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 81 KiB|msg=-:|bar=14|pct=14 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:28 KiB of 81 KiB|msg=-:|bar=34|pct=34 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:44 KiB of 81 KiB|msg=-:|bar=54|pct=54 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 81 KiB|msg=-:|bar=74|pct=74 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 81 KiB|msg=-:|bar=94|pct=94 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:81 KiB of 81 KiB|msg=-:|bar=100|pct=100 %|hint=<- or LEFT cancels    nothing is written
 log|[host] update from update.txu asked for:
 page|Update the host and the host app?|bad|l0=bad:This replaces the host and the host app in the flash.|l1=ink:Version main-1a2b3c4d   12 KiB + 69 KiB|l2=ok:The package is complete and intact.|l3=ok:The host key stays the same: no core is affected.|l4=muted:Flash chip: Winbond W25Q128. Nothing has been written yet.|msg=-:|bar=-1|pct=|hint=Y continues    any other key cancels
 page|Update the host and the host app?|bad|l0=bad:Last question.|l1=ink:The host and the host app in the flash are erased and written again.|l2=warn:From the first erase on, no key stops the write.|l3=muted:The power must stay on until the result.|msg=-:|bar=-1|pct=|hint=Y starts the write    any other key cancels
@@ -85,13 +85,13 @@ page|Update written|ok|l0=ok:Written and verified: the host and the host app.|l1
 flash|erase bit=3 app=18 rest=0|program bit=48 app=274 rest=0
 result|ok
 case app_only_host_equal
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:0 KiB of 1 KiB|msg=-:|bar=0|pct=0 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 81 KiB|msg=-:|bar=14|pct=14 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:28 KiB of 81 KiB|msg=-:|bar=34|pct=34 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:44 KiB of 81 KiB|msg=-:|bar=54|pct=54 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 81 KiB|msg=-:|bar=74|pct=74 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 81 KiB|msg=-:|bar=94|pct=94 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:81 KiB of 81 KiB|msg=-:|bar=100|pct=100 %|hint=ESC or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:0 KiB of 1 KiB|msg=-:|bar=0|pct=0 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 81 KiB|msg=-:|bar=14|pct=14 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:28 KiB of 81 KiB|msg=-:|bar=34|pct=34 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:44 KiB of 81 KiB|msg=-:|bar=54|pct=54 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 81 KiB|msg=-:|bar=74|pct=74 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 81 KiB|msg=-:|bar=94|pct=94 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:81 KiB of 81 KiB|msg=-:|bar=100|pct=100 %|hint=<- or LEFT cancels    nothing is written
 log|[host] update from update.txu asked for:
 page|Update the host app?|bad|l0=bad:This replaces the host app in the flash.|l1=ink:Version main-1a2b3c4d   69 KiB|l2=ok:The package is complete and intact.|l3=ok:Only the app changes: no core is affected.|l4=muted:Not written again, the flash holds it already: the host.|l5=muted:Flash chip: Winbond W25Q128. Nothing has been written yet.|msg=-:|bar=-1|pct=|hint=Y continues    any other key cancels
 page|Update the host app?|bad|l0=bad:Last question.|l1=ink:The host app in the flash is erased and written again.|l2=warn:From the first erase on, no key stops the write.|l3=muted:The power must stay on until the result.|msg=-:|bar=-1|pct=|hint=Y starts the write    any other key cancels
@@ -160,24 +160,24 @@ page|Update written|ok|l0=ok:Written and verified: the host app.|l1=muted:Not wr
 flash|erase bit=0 app=18 rest=0|program bit=0 app=274 rest=0
 result|ok
 case nothing_to_write
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:0 KiB of 1 KiB|msg=-:|bar=0|pct=0 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 81 KiB|msg=-:|bar=14|pct=14 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:28 KiB of 81 KiB|msg=-:|bar=34|pct=34 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:44 KiB of 81 KiB|msg=-:|bar=54|pct=54 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 81 KiB|msg=-:|bar=74|pct=74 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 81 KiB|msg=-:|bar=94|pct=94 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:81 KiB of 81 KiB|msg=-:|bar=100|pct=100 %|hint=ESC or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:0 KiB of 1 KiB|msg=-:|bar=0|pct=0 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 81 KiB|msg=-:|bar=14|pct=14 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:28 KiB of 81 KiB|msg=-:|bar=34|pct=34 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:44 KiB of 81 KiB|msg=-:|bar=54|pct=54 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 81 KiB|msg=-:|bar=74|pct=74 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 81 KiB|msg=-:|bar=94|pct=94 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:81 KiB of 81 KiB|msg=-:|bar=100|pct=100 %|hint=<- or LEFT cancels    nothing is written
 page|Nothing to write|ok|l0=ok:The flash already holds exactly this update.|l1=muted:Nothing was written.|msg=-:|bar=-1|pct=|hint=any key returns to the File Browser
 flash|erase bit=0 app=0 rest=0|program bit=0 app=0 rest=0
 result|not ok
 case new_host_key
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:0 KiB of 1 KiB|msg=-:|bar=0|pct=0 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 80 KiB|msg=-:|bar=13|pct=13 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:28 KiB of 80 KiB|msg=-:|bar=34|pct=34 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:44 KiB of 80 KiB|msg=-:|bar=54|pct=54 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 80 KiB|msg=-:|bar=74|pct=74 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 80 KiB|msg=-:|bar=94|pct=94 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:80 KiB of 80 KiB|msg=-:|bar=100|pct=100 %|hint=ESC or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:0 KiB of 1 KiB|msg=-:|bar=0|pct=0 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 80 KiB|msg=-:|bar=13|pct=13 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:28 KiB of 80 KiB|msg=-:|bar=34|pct=34 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:44 KiB of 80 KiB|msg=-:|bar=54|pct=54 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 80 KiB|msg=-:|bar=74|pct=74 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 80 KiB|msg=-:|bar=94|pct=94 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:80 KiB of 80 KiB|msg=-:|bar=100|pct=100 %|hint=<- or LEFT cancels    nothing is written
 log|[host] update from update.txu asked for:
 page|Update the host and the host app?|bad|l0=bad:This replaces the host and the host app in the flash.|l1=ink:Version main-1a2b3c4d   12 KiB + 69 KiB|l2=ok:The package is complete and intact.|l3=ok:The host key changes; no partial core on the media is affected.|l4=muted:Flash chip: Winbond W25Q128. Nothing has been written yet.|msg=-:|bar=-1|pct=|hint=Y continues    any other key cancels
 page|Update the host and the host app?|bad|l0=bad:Last question.|l1=ink:The host and the host app in the flash are erased and written again.|l2=warn:From the first erase on, no key stops the write.|l3=muted:The power must stay on until the result.|msg=-:|bar=-1|pct=|hint=Y starts the write    any other key cancels
@@ -256,13 +256,13 @@ page|Update written|ok|l0=ok:Written and verified: the host and the host app.|l1
 flash|erase bit=3 app=18 rest=0|program bit=45 app=274 rest=0
 result|ok
 case cancel_first_question
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:0 KiB of 1 KiB|msg=-:|bar=0|pct=0 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 81 KiB|msg=-:|bar=14|pct=14 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:28 KiB of 81 KiB|msg=-:|bar=34|pct=34 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:44 KiB of 81 KiB|msg=-:|bar=54|pct=54 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 81 KiB|msg=-:|bar=74|pct=74 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 81 KiB|msg=-:|bar=94|pct=94 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:81 KiB of 81 KiB|msg=-:|bar=100|pct=100 %|hint=ESC or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:0 KiB of 1 KiB|msg=-:|bar=0|pct=0 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 81 KiB|msg=-:|bar=14|pct=14 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:28 KiB of 81 KiB|msg=-:|bar=34|pct=34 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:44 KiB of 81 KiB|msg=-:|bar=54|pct=54 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 81 KiB|msg=-:|bar=74|pct=74 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 81 KiB|msg=-:|bar=94|pct=94 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:81 KiB of 81 KiB|msg=-:|bar=100|pct=100 %|hint=<- or LEFT cancels    nothing is written
 log|[host] update from update.txu asked for:
 page|Update the host and the host app?|bad|l0=bad:This replaces the host and the host app in the flash.|l1=ink:Version main-1a2b3c4d   12 KiB + 69 KiB|l2=ok:The package is complete and intact.|l3=ok:The host key stays the same: no core is affected.|l4=muted:Flash chip: Winbond W25Q128. Nothing has been written yet.|msg=-:|bar=-1|pct=|hint=Y continues    any other key cancels
 log|[host] update from update.txu: not confi
@@ -270,13 +270,13 @@ note|muted|update cancelled, nothing was written
 flash|erase bit=0 app=0 rest=0|program bit=0 app=0 rest=0
 result|not ok
 case cancel_last_question
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:0 KiB of 1 KiB|msg=-:|bar=0|pct=0 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 81 KiB|msg=-:|bar=14|pct=14 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:28 KiB of 81 KiB|msg=-:|bar=34|pct=34 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:44 KiB of 81 KiB|msg=-:|bar=54|pct=54 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 81 KiB|msg=-:|bar=74|pct=74 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 81 KiB|msg=-:|bar=94|pct=94 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:81 KiB of 81 KiB|msg=-:|bar=100|pct=100 %|hint=ESC or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:0 KiB of 1 KiB|msg=-:|bar=0|pct=0 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 81 KiB|msg=-:|bar=14|pct=14 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:28 KiB of 81 KiB|msg=-:|bar=34|pct=34 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:44 KiB of 81 KiB|msg=-:|bar=54|pct=54 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 81 KiB|msg=-:|bar=74|pct=74 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 81 KiB|msg=-:|bar=94|pct=94 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:81 KiB of 81 KiB|msg=-:|bar=100|pct=100 %|hint=<- or LEFT cancels    nothing is written
 log|[host] update from update.txu asked for:
 page|Update the host and the host app?|bad|l0=bad:This replaces the host and the host app in the flash.|l1=ink:Version main-1a2b3c4d   12 KiB + 69 KiB|l2=ok:The package is complete and intact.|l3=ok:The host key stays the same: no core is affected.|l4=muted:Flash chip: Winbond W25Q128. Nothing has been written yet.|msg=-:|bar=-1|pct=|hint=Y continues    any other key cancels
 page|Update the host and the host app?|bad|l0=bad:Last question.|l1=ink:The host and the host app in the flash are erased and written again.|l2=warn:From the first erase on, no key stops the write.|l3=muted:The power must stay on until the result.|msg=-:|bar=-1|pct=|hint=Y starts the write    any other key cancels
@@ -295,13 +295,13 @@ page|Cannot update from update.txu|warn|l0=warn:Not a MultiCore update file.|l1=
 flash|erase bit=0 app=0 rest=0|program bit=0 app=0 rest=0
 result|not ok
 case wrong_chip_in_package
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:0 KiB of 1 KiB|msg=-:|bar=0|pct=0 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 81 KiB|msg=-:|bar=14|pct=14 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:28 KiB of 81 KiB|msg=-:|bar=34|pct=34 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:44 KiB of 81 KiB|msg=-:|bar=54|pct=54 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 81 KiB|msg=-:|bar=74|pct=74 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 81 KiB|msg=-:|bar=94|pct=94 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:81 KiB of 81 KiB|msg=-:|bar=100|pct=100 %|hint=ESC or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:0 KiB of 1 KiB|msg=-:|bar=0|pct=0 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 81 KiB|msg=-:|bar=14|pct=14 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:28 KiB of 81 KiB|msg=-:|bar=34|pct=34 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:44 KiB of 81 KiB|msg=-:|bar=54|pct=54 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 81 KiB|msg=-:|bar=74|pct=74 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 81 KiB|msg=-:|bar=94|pct=94 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:81 KiB of 81 KiB|msg=-:|bar=100|pct=100 %|hint=<- or LEFT cancels    nothing is written
 refused|The host part is not a bitstream for this FPGA.
 page|Update check failed|warn|l0=warn:The host part is not a bitstream for this FPGA.|l1=ink:The file is damaged or is not what it says.|l2=ink:Nothing was written. The flash is as it was.|msg=-:|bar=-1|pct=|hint=any key returns to the File Browser
 flash|erase bit=0 app=0 rest=0|program bit=0 app=0 rest=0
@@ -312,13 +312,13 @@ page|Cannot update from update.txu|warn|l0=warn:The update is written for a Winb
 flash|erase bit=0 app=0 rest=0|program bit=0 app=0 rest=0
 result|not ok
 case payload_corrupt_app
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:0 KiB of 1 KiB|msg=-:|bar=0|pct=0 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 81 KiB|msg=-:|bar=14|pct=14 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:28 KiB of 81 KiB|msg=-:|bar=34|pct=34 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:44 KiB of 81 KiB|msg=-:|bar=54|pct=54 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 81 KiB|msg=-:|bar=74|pct=74 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 81 KiB|msg=-:|bar=94|pct=94 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:81 KiB of 81 KiB|msg=-:|bar=100|pct=100 %|hint=ESC or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:0 KiB of 1 KiB|msg=-:|bar=0|pct=0 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 81 KiB|msg=-:|bar=14|pct=14 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:28 KiB of 81 KiB|msg=-:|bar=34|pct=34 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:44 KiB of 81 KiB|msg=-:|bar=54|pct=54 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 81 KiB|msg=-:|bar=74|pct=74 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 81 KiB|msg=-:|bar=94|pct=94 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:81 KiB of 81 KiB|msg=-:|bar=100|pct=100 %|hint=<- or LEFT cancels    nothing is written
 refused|The app part does not match its SHA-256.
 page|Update check failed|warn|l0=warn:The app part does not match its SHA-256.|l1=ink:The file is damaged or is not what it says.|l2=ink:Nothing was written. The flash is as it was.|msg=-:|bar=-1|pct=|hint=any key returns to the File Browser
 flash|erase bit=0 app=0 rest=0|program bit=0 app=0 rest=0
@@ -334,13 +334,13 @@ page|Cannot update from update.txu|warn|l0=warn:The file cannot be read.|l1=ink:
 flash|erase bit=0 app=0 rest=0|program bit=0 app=0 rest=0
 result|not ok
 case write_fails_then_retry
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:0 KiB of 1 KiB|msg=-:|bar=0|pct=0 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 81 KiB|msg=-:|bar=14|pct=14 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:28 KiB of 81 KiB|msg=-:|bar=34|pct=34 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:44 KiB of 81 KiB|msg=-:|bar=54|pct=54 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 81 KiB|msg=-:|bar=74|pct=74 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 81 KiB|msg=-:|bar=94|pct=94 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:81 KiB of 81 KiB|msg=-:|bar=100|pct=100 %|hint=ESC or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:0 KiB of 1 KiB|msg=-:|bar=0|pct=0 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 81 KiB|msg=-:|bar=14|pct=14 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:28 KiB of 81 KiB|msg=-:|bar=34|pct=34 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:44 KiB of 81 KiB|msg=-:|bar=54|pct=54 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 81 KiB|msg=-:|bar=74|pct=74 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 81 KiB|msg=-:|bar=94|pct=94 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:81 KiB of 81 KiB|msg=-:|bar=100|pct=100 %|hint=<- or LEFT cancels    nothing is written
 log|[host] update from update.txu asked for:
 page|Update the host and the host app?|bad|l0=bad:This replaces the host and the host app in the flash.|l1=ink:Version main-1a2b3c4d   12 KiB + 69 KiB|l2=ok:The package is complete and intact.|l3=ok:The host key stays the same: no core is affected.|l4=muted:Flash chip: Winbond W25Q128. Nothing has been written yet.|msg=-:|bar=-1|pct=|hint=Y continues    any other key cancels
 page|Update the host and the host app?|bad|l0=bad:Last question.|l1=ink:The host and the host app in the flash are erased and written again.|l2=warn:From the first erase on, no key stops the write.|l3=muted:The power must stay on until the result.|msg=-:|bar=-1|pct=|hint=Y starts the write    any other key cancels
@@ -355,7 +355,7 @@ page|Updating the host and the host app|host|l0=ok:Check the file   done|l1=ink:
 page|Updating the host and the host app|host|l0=ok:Check the file   done|l1=ink:Write the host app   ...|l2=muted:Write the host|l3=muted:Read back and compare|l5=muted:Programming sector 4 of 18|msg=warn:|bar=7|pct=7 %|hint=No key stops this    do not switch the power off
 log|[host] update write: FAILED after 0 ms (
 write_failed|the flash did not accept the data (3 tries)
-page|The flash may not boot|bad|l0=warn:The flash did not accept the data (3 tries).|l1=ink:Stopped while writing the host app (address 0x223700).|l2=bad:Do not switch the power off.|l3=ink:RETURN writes it again from the copy in memory.|l4=muted:If you leave, the board needs to be repaired with a JTAG cable.|msg=-:|bar=-1|pct=|hint=RETURN writes again    ESC or LEFT leaves
+page|The flash may not boot|bad|l0=warn:The flash did not accept the data (3 tries).|l1=ink:Stopped while writing the host app (address 0x223700).|l2=bad:Do not switch the power off.|l3=ink:RETURN writes it again from the copy in memory.|l4=muted:If you leave, the board needs to be repaired with a JTAG cable.|msg=-:|bar=-1|pct=|hint=RETURN writes again    <- or LEFT leaves
 page|Updating the host and the host app|host|l0=ok:Check the file   done|l1=ink:Write the host app   ...|l2=muted:Write the host|l3=muted:Read back and compare|l5=muted:Starting|msg=warn:|bar=0|pct=0 %|hint=No key stops this    do not switch the power off
 log|[host] writing the update: host 12179 by
 page|Updating the host and the host app|host|l0=ok:Check the file   done|l1=ink:Write the host app   ...|l2=muted:Write the host|l3=muted:Read back and compare|l5=muted:Erasing sector 1 of 18|msg=warn:|bar=0|pct=0 %|hint=No key stops this    do not switch the power off
@@ -432,13 +432,13 @@ page|Update written|ok|l0=ok:Written and verified: the host and the host app.|l1
 flash|erase bit=3 app=22 rest=0|program bit=48 app=313 rest=0
 result|ok
 case write_fails_and_leave
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:0 KiB of 1 KiB|msg=-:|bar=0|pct=0 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 81 KiB|msg=-:|bar=14|pct=14 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:28 KiB of 81 KiB|msg=-:|bar=34|pct=34 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:44 KiB of 81 KiB|msg=-:|bar=54|pct=54 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 81 KiB|msg=-:|bar=74|pct=74 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 81 KiB|msg=-:|bar=94|pct=94 %|hint=ESC or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:81 KiB of 81 KiB|msg=-:|bar=100|pct=100 %|hint=ESC or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:0 KiB of 1 KiB|msg=-:|bar=0|pct=0 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 81 KiB|msg=-:|bar=14|pct=14 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:28 KiB of 81 KiB|msg=-:|bar=34|pct=34 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:44 KiB of 81 KiB|msg=-:|bar=54|pct=54 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 81 KiB|msg=-:|bar=74|pct=74 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 81 KiB|msg=-:|bar=94|pct=94 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:81 KiB of 81 KiB|msg=-:|bar=100|pct=100 %|hint=<- or LEFT cancels    nothing is written
 log|[host] update from update.txu asked for:
 page|Update the host and the host app?|bad|l0=bad:This replaces the host and the host app in the flash.|l1=ink:Version main-1a2b3c4d   12 KiB + 69 KiB|l2=ok:The package is complete and intact.|l3=ok:The host key stays the same: no core is affected.|l4=muted:Flash chip: Winbond W25Q128. Nothing has been written yet.|msg=-:|bar=-1|pct=|hint=Y continues    any other key cancels
 page|Update the host and the host app?|bad|l0=bad:Last question.|l1=ink:The host and the host app in the flash are erased and written again.|l2=warn:From the first erase on, no key stops the write.|l3=muted:The power must stay on until the result.|msg=-:|bar=-1|pct=|hint=Y starts the write    any other key cancels
@@ -453,6 +453,6 @@ page|Updating the host and the host app|host|l0=ok:Check the file   done|l1=ink:
 page|Updating the host and the host app|host|l0=ok:Check the file   done|l1=ink:Write the host app   ...|l2=muted:Write the host|l3=muted:Read back and compare|l5=muted:Programming sector 4 of 18|msg=warn:|bar=7|pct=7 %|hint=No key stops this    do not switch the power off
 log|[host] update write: FAILED after 0 ms (
 write_failed|the flash did not accept the data (3 tries)
-page|The flash may not boot|bad|l0=warn:The flash did not accept the data (3 tries).|l1=ink:Stopped while writing the host app (address 0x223700).|l2=bad:Do not switch the power off.|l3=ink:RETURN writes it again from the copy in memory.|l4=muted:If you leave, the board needs to be repaired with a JTAG cable.|msg=-:|bar=-1|pct=|hint=RETURN writes again    ESC or LEFT leaves
+page|The flash may not boot|bad|l0=warn:The flash did not accept the data (3 tries).|l1=ink:Stopped while writing the host app (address 0x223700).|l2=bad:Do not switch the power off.|l3=ink:RETURN writes it again from the copy in memory.|l4=muted:If you leave, the board needs to be repaired with a JTAG cable.|msg=-:|bar=-1|pct=|hint=RETURN writes again    <- or LEFT leaves
 flash|erase bit=0 app=4 rest=0|program bit=0 app=39 rest=0
 result|not ok

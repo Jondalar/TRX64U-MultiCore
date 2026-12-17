@@ -168,7 +168,7 @@ void hc_chips_sig(char *out, int n);              // changes when the chips do
 const char *hc_chip_net_text(void);
 
 // ---- the colour test ----------------------------------------------------------------------------------------------------------------------------
-#define HC_COLORS_TEXT "Colour test (RGB565 from LVGL). r g b k solid, v h stripes, p buffers, x/X 1/2 buffers, Esc returns."
+#define HC_COLORS_TEXT "Colour test (RGB565 from LVGL). r g b k solid, v h stripes, p buffers, x/X 1/2 buffers, <- returns."
 
 // ---- the pages and the dump ----------------------------------------------------------------------------------------------------------------------
 // Every page of the screen, by the declaration's id; `dump` prints its rows as text. hc_rows_dump prints them all, in table order.

@@ -76,7 +76,7 @@ def dispatch(apps, env=None, lookup=lambda *a, **k: True, **plan_over):
         out = io.StringIO()
         try:
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
-                rc = D.main([p, "--tier", "0"], get=lambda p: None, dl=None, sdk_lookup=lookup)
+                rc = D.main([p, "--tier", "0"], get=lambda p: None, sdk_lookup=lookup)
         finally:
             for k in list(env or {}) + ["CI_TESTS"]:
                 os.environ.pop(k, None)

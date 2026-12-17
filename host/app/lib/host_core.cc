@@ -178,7 +178,7 @@ static void name_of(int key, char *out, int cap)
     case KEY_DOWN: snprintf(out, cap, "DOWN"); return;
     case KEY_LEFT: snprintf(out, cap, "LEFT"); return;
     case KEY_RIGHT: snprintf(out, cap, "RIGHT"); return;
-    case KEY_ESCAPE: case KEY_BREAK: snprintf(out, cap, "ESC"); return;
+    case KEY_ESCAPE: case KEY_BREAK: snprintf(out, cap, "<-"); return;
     case KEY_DELETE: case KEY_BACK: snprintf(out, cap, "DEL"); return;
     case KEY_SPACE: snprintf(out, cap, "SPACE"); return;
     case KEY_PAGEUP: snprintf(out, cap, "PGUP"); return;           // T296: the default list keys name themselves in a legend where + and - are the view's own

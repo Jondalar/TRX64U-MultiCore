@@ -35,6 +35,7 @@
 #include "bootcfg.h"
 #include "fileops.h"
 #include "coremaint.h"
+#include "coretable.h"
 #include "lineedit.h"
 #include "sha256.h"
 #include "coreboot.h"
@@ -1524,10 +1525,10 @@ static bool cm_progress(void *, const char *what, int done, int total, const cha
     static uint32_t drawn;
     if (done <= 1 || t - drawn >= 150 || done == total) {      // a frame costs more than a small step: drawn at most every 150 ms (the keys are looked at every step)
         char tx[96];
-        snprintf(tx, sizeof(tx), "%s %d of %d (ESC stops): %s", what, done, total, file);
+        snprintf(tx, sizeof(tx), "%s %d of %d (<- stops): %s", what, done, total, file);
         if (hc_wiz_is_open()) {                                 // T299 round 2: under the wizard's panel the page's note is hidden or covered: the key bar says what runs
             update_settings();
-            snprintf(tx, sizeof(tx), "%s %d of %d (ESC stops)", what, done, total);
+            snprintf(tx, sizeof(tx), "%s %d of %d (<- stops)", what, done, total);
             set_foot(foot_label, tx);
         } else {
             hc_ui_note(tx, HCT_HOST);
@@ -1541,7 +1542,7 @@ static bool cm_progress(void *, const char *what, int done, int total, const cha
 static const HcCmEnv &cm_env_ref(void)
 {
     static HcCmEnv env;
-    env.cm = hostfs_cm();
+    env.cm = host_cores();                                      // T319: the core table in front of the card
     env.fo = hostfs_fo();
     env.flow = &flow_env_ref();
     env.ask = cm_ask;
@@ -1574,7 +1575,7 @@ static bool wz_progress(void *, const char *what, int done, int total, const cha
     uint32_t t = now_ms();
     if (done <= 1 || t - drawn >= 150 || done == total) {
         char tx[120];
-        snprintf(tx, sizeof(tx), "%s %d of %d (ESC stops)", what, done, total);
+        snprintf(tx, sizeof(tx), "%s %d of %d (<- stops)", what, done, total);
         set_foot(foot_label, tx);                               // the key bar, for every scan of the wizard: the panel's note lies over the list's last row on a page without foot lines
         trx_lv_handler();
         drawn = now_ms();
@@ -1601,7 +1602,7 @@ static bool wz_host_set(const char *section, const char *item, const char *label
 static const HcWizEnv &wiz_env_ref(void)
 {
     static HcWizEnv env;
-    env.cm = hostfs_cm();
+    env.cm = host_cores();                                      // T319: the same table as F8 > Cores and ROMs
     env.fo = hostfs_fo();
     env.load = wz_file_load;
     env.go = hc_ui_wiz_go;
@@ -2069,7 +2070,7 @@ static char rn_for_path[sizeof(((BootEntry *)0)->path)];      // the entry being
 static void build_rename(void)
 {
     BSTEP {
-        trx_entry_build(&rn, true, "RETURN saves    ESC cancels    LEFT/RIGHT HOME END move    INS blank");
+        trx_entry_build(&rn, true, "RETURN saves    <- cancels    LEFT/RIGHT HOME END move    INS blank");
     }
 }
 
@@ -2078,7 +2079,7 @@ static void rename_set(const HcRenamePage &p)
 {
     EN(A_RENAME);
     trx_entry_head(&rn, p.head, 0, 0);
-    hostapi_entry(p.head, rn_for_path, p.typed, "RETURN saves    ESC cancels    LEFT/RIGHT HOME END move    INS blank");
+    hostapi_entry(p.head, rn_for_path, p.typed, "RETURN saves    <- cancels    LEFT/RIGHT HOME END move    INS blank");
     trx_entry_input(&rn, p.typed, p.cur);
     trx_entry_msg(&rn, p.msg);
 }
@@ -3004,7 +3005,7 @@ static void start_screen_open(const char *title, bool full = false)
         return;
     }
     EN(A_START);
-    trx_start_open(&st, title, full ? step_name_full[0] : step_name[0], "RUN/STOP or ESC stops the start");
+    trx_start_open(&st, title, full ? step_name_full[0] : step_name[0], "RUN/STOP or <- stops the start");
     st_shown_step = -1;
     st_shown_pct = -2;
     st_msg[0] = st_shown_msg[0] = 0;
@@ -3036,7 +3037,7 @@ static void start_screen_update(bool force)
     // one line of text that changes with the phase: the message of progress(), else the step's own words; nothing is stopped by the host after the hand-over step
     const char *line = st_step < STEPS ? (st_msg[0] ? st_msg : (st_full ? step_name_full[st_step] : step_name[st_step])) : 0;
     if (st_shown_step != st_step) {
-        trx_start_step(&st, line, st_step >= STEP_HANDOVER ? "" : "RUN/STOP or ESC stops the start");     // line and hint together: one redraw of the panel
+        trx_start_step(&st, line, st_step >= STEP_HANDOVER ? "" : "RUN/STOP or <- stops the start");     // line and hint together: one redraw of the panel
         if (line) {
             snprintf(st_shown_msg, sizeof(st_shown_msg), "%s", st_msg);
         }
@@ -5553,16 +5554,16 @@ void hostui_test_wifi_panel(int what, int sel_)
         int vis = wifi_entry_vis();
         if (what == 2) {
             le_init(&e, "correct horse battery", 62, "");
-            trx_entry_head(&we, "Password", "Home WLAN    WPA2 PSK", "RETURN connects    ESC cancels    LEFT/RIGHT HOME END move    INS blank");
-            hc_wifi_entry_make(&en, "Password", "Home WLAN    WPA2 PSK", "RETURN connects    ESC cancels    LEFT/RIGHT HOME END move    INS blank", e, true, "", vis);
+            trx_entry_head(&we, "Password", "Home WLAN    WPA2 PSK", "RETURN connects    <- cancels    LEFT/RIGHT HOME END move    INS blank");
+            hc_wifi_entry_make(&en, "Password", "Home WLAN    WPA2 PSK", "RETURN connects    <- cancels    LEFT/RIGHT HOME END move    INS blank", e, true, "", vis);
         } else if (what == 3) {
             le_init(&e, "Cafe Lumiere", 32, "");
-            trx_entry_head(&we, "Enter access point", "The name of the network (SSID)", "RETURN next    ESC cancels    LEFT/RIGHT HOME END move    INS blank");
-            hc_wifi_entry_make(&en, "Enter access point", "The name of the network (SSID)", "RETURN next    ESC cancels    LEFT/RIGHT HOME END move    INS blank", e, false, "", vis);
+            trx_entry_head(&we, "Enter access point", "The name of the network (SSID)", "RETURN next    <- cancels    LEFT/RIGHT HOME END move    INS blank");
+            hc_wifi_entry_make(&en, "Enter access point", "The name of the network (SSID)", "RETURN next    <- cancels    LEFT/RIGHT HOME END move    INS blank", e, false, "", vis);
         } else {
             le_init(&e, "192.168.2.", 15, "");
-            trx_entry_head(&we, hc_wifi_net_set_name(NS_IP), "Static IP, used when DHCP is disabled", "RETURN saves    ESC cancels    LEFT/RIGHT HOME END move    INS blank");
-            hc_wifi_entry_make(&en, hc_wifi_net_set_name(NS_IP), "Static IP, used when DHCP is disabled", "RETURN saves    ESC cancels    LEFT/RIGHT HOME END move    INS blank", e, false, hc_wifi_check_ipv4(e.buf), vis);
+            trx_entry_head(&we, hc_wifi_net_set_name(NS_IP), "Static IP, used when DHCP is disabled", "RETURN saves    <- cancels    LEFT/RIGHT HOME END move    INS blank");
+            hc_wifi_entry_make(&en, hc_wifi_net_set_name(NS_IP), "Static IP, used when DHCP is disabled", "RETURN saves    <- cancels    LEFT/RIGHT HOME END move    INS blank", e, false, hc_wifi_check_ipv4(e.buf), vis);
         }
         we_draw(en);
     }
@@ -5607,7 +5608,7 @@ int hostui_test_fm_demo(int which, int *)
         }
         pg.bar = which == 2 ? 50 : 40;
         snprintf(pg.msg, sizeof(pg.msg), "%d percent", pg.bar);
-        snprintf(pg.hint, sizeof(pg.hint), "ESC cancels");
+        snprintf(pg.hint, sizeof(pg.hint), "<- cancels");
     }
     fm_draw(pg);
     return 0;

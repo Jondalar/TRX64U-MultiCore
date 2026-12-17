@@ -121,7 +121,7 @@ int write_cb(uint32_t done, uint32_t total, void *ctx)
     snprintf(pg.msg, sizeof(pg.msg), "%s of %s", a, b);
     pg.mcol = HCT_MUTED;
     pg.bar = total ? (int)((uint64_t)done * 100 / total) : 100;
-    snprintf(pg.hint, sizeof(pg.hint), "ESC or LEFT cancels    nothing is left behind");
+    snprintf(pg.hint, sizeof(pg.hint), "<- or LEFT cancels    nothing is left behind");
     draw(e, pg, done == 0 || done >= total);
     idle(e);
     return abort_key(e) ? 1 : 0;
@@ -174,7 +174,7 @@ void PatchJob::pick_page()
     hp_line(&pg, 6, HCT_MUTED, "An application only, no bitstream.");
     snprintf(l1, sizeof(l1), "Core %d of %d. The patch takes its bitstream.", sel + 1, nent);
     hp_line(&pg, 7, HCT_MUTED, l1);
-    snprintf(pg.hint, sizeof(pg.hint), "UP/DOWN picks    RETURN takes it    ESC cancels, nothing is written");
+    snprintf(pg.hint, sizeof(pg.hint), "UP/DOWN picks    RETURN takes it    <- cancels, nothing is written");
     pg.hint_foot = true;
     draw(env, pg);
 }
@@ -191,7 +191,7 @@ void PatchJob::text_page()
     snprintf(pg.typed, sizeof(pg.typed), "%s_", val[fld]);
     snprintf(pg.msg, sizeof(pg.msg), "%s", msg);
     pg.mcol = HCT_WARN;
-    snprintf(pg.hint, sizeof(pg.hint), "RETURN takes it    BACKSPACE deletes    ESC keeps the old value");
+    snprintf(pg.hint, sizeof(pg.hint), "RETURN takes it    BACKSPACE deletes    <- keeps the old value");
     pg.hint_foot = true;
     draw(env, pg);
 }
@@ -241,7 +241,7 @@ void PatchJob::form_page()
     }
     snprintf(pg.msg, sizeof(pg.msg), "%s", msg);
     pg.mcol = row == PT_FIELDS && bad >= 0 ? HCT_WARN : HCT_MUTED;
-    snprintf(pg.hint, sizeof(pg.hint), "UP/DOWN picks    RETURN edits or writes    ESC cancels, nothing is written");
+    snprintf(pg.hint, sizeof(pg.hint), "UP/DOWN picks    RETURN edits or writes    <- cancels, nothing is written");
     pg.hint_foot = true;
     draw(env, pg);
 }

@@ -15,6 +15,8 @@ a key on the C64 keyboard and in the navigation bar on the left of the screen:
 
 4.1.2 The footer line names the keys of the selected view. The footer changes with the selection in the File Browser.
 
+4.1.2a **<-** is the key at the top left of the C64 keyboard; it goes back and cancels everywhere. On a USB keyboard press **ESC**. The screens write it `<-`, as the cores' menus do.
+
 4.1.3 The key **V** works in every view. It opens the Picture page (8.4, 4.4.3).
 
 4.1.4 The host application starts a core without the menu when the boot behaviour is `Auto` and an auto core is set, or `Last` and a last core is recorded (8.2, 4.7). The menu
@@ -110,9 +112,9 @@ release. Remove the old entry (6.2).
 4.4.2 **R** reads the whole file, calculates the SHA-256 and stores the size, date and header of the file again in
 `boot.cfg`. The result shows in the note line and in the badge.
 
-4.4.3 **V** opens the Picture page (`Settings > Picture`, 8.4) from every view. The page lists `Auto` and the modes that the screen names, each with its refresh rate and the tags `now` and `native`. Browsing applies nothing. **RETURN** on a mode puts it up and starts the question `Keep this picture?`: **RETURN** or any key keeps the mode and stores it as the default, **LEFT** or **ESC** goes back at once, 8 s without a key goes back (8.4.8). **LEFT** or **ESC** closes the page.
+4.4.3 **V** opens the Picture page (`Settings > Picture`, 8.4) from every view. The page lists `Auto` and the modes that the screen names, each with its refresh rate and the tags `now` and `native`. Browsing applies nothing. **RETURN** on a mode puts it up and starts the question `Keep this picture?`: **RETURN** or any key keeps the mode and stores it as the default, **LEFT** or **<-** goes back at once, 8 s without a key goes back (8.4.8). **LEFT** or **<-** closes the page.
 
-4.4.4 **C=** + **SPACE** opens the search over the page (a USB keyboard: the **WIN** / **CMD** key and **SPACE**). It finds the pages, the rows of the pages and the keys of the WiFi page by their names in the menu, each with its place (`F8 Settings > WiFi`), never a file, a folder or a boot menu entry. Type to search: all words must be in the name or the path, a name that starts with the word comes first, the rows of the page you are on come before equal hits. With nothing typed the search shows the last five rows you opened in this session. **UP**, **DOWN**, **+**, **-** and the page keys move through the hits (8 rows at a time; the footer shows `n of m`), **DEL** takes a letter back. **RETURN** opens the page of the hit and selects its row; for a button or a key it then does what **RETURN** or that key does there, with the page's own question. A row that cannot be used now shows why, and **RETURN** does nothing. **ESC**, **RUN/STOP**, the left-arrow key or **C=** + **SPACE** again close the search (**CRSR LEFT** does nothing); while it is open every key belongs to it, its foot is the only key bar, and it does not open in a text field, a question or the Picture page.
+4.4.4 **C=** + **SPACE** opens the search over the page (a USB keyboard: the **WIN** / **CMD** key and **SPACE**). It finds the pages, the rows of the pages and the keys of the WiFi page by their names in the menu, each with its place (`F8 Settings > WiFi`), never a file, a folder or a boot menu entry. Type to search: all words must be in the name or the path, a name that starts with the word comes first, the rows of the page you are on come before equal hits. With nothing typed the search shows the last five rows you opened in this session. **UP**, **DOWN**, **+**, **-** and the page keys move through the hits (8 rows at a time; the footer shows `n of m`), **DEL** takes a letter back. **RETURN** opens the page of the hit and selects its row; for a button or a key it then does what **RETURN** or that key does there, with the page's own question. A row that cannot be used now shows why, and **RETURN** does nothing. **<-**, **RUN/STOP**, the left-arrow key or **C=** + **SPACE** again close the search (**CRSR LEFT** does nothing); while it is open every key belongs to it, its foot is the only key bar, and it does not open in a text field, a question or the Picture page.
 
 ![The Picture page: Auto and the modes that the screen names, each with its refresh rate and the tag now](img/host-picture-page.png)
 
@@ -147,7 +149,7 @@ the phase:
 
 *Figure 4-3. Start of a core.*
 
-4.5.4 While the host can still stop the start, the screen shows `RUN/STOP or ESC stops the start`. Press **ESC** or **RUN/STOP**
+4.5.4 While the host can still stop the start, the screen shows `RUN/STOP or <- stops the start`. Press **<-** or **RUN/STOP**
 to stop. A stop works until the handover. The host does not hand over after a stop.
 
 4.5.5 If a step fails, the screen shows the reason and `Any key returns to the menu.` For an entry that was refused while the host
@@ -285,7 +287,7 @@ about 550 of the 576 lines, so all 540 fit), **480p** (640 x 480) and **800 x 60
 | **A** | Make the config the auto config of the entry. **A** again clears it. `Auto`, `Last` and **RETURN** on the row use it. Not for a core that is not in the menu |
 | **R** | Rename the config |
 | **DEL**, **DEL** | Delete the config file |
-| **LEFT**, **ESC** | Close the list |
+| **LEFT**, **<-** | Close the list |
 
 ![The list of configs of the VIC-20 entry: No config and three configs, the footer with the keys of a config](img/host-config-overlay.png)
 
@@ -311,5 +313,5 @@ flash, and gets its file at the next core start. While the host saves or writes 
 last row of the list of a stock firmware is `Start with default settings`. It erases the settings area of the flash before the start: the firmware starts
 with its own defaults, and the next core start saves them as its file. No file is deleted. When the stock firmware that started last is not there at the
 next core start (deleted, moved, or its medium is not connected), its settings of that session are not saved. Until 30 seconds after power-on, the host first waits
-for the medium of that firmware; the start panel shows `Waiting for <medium> to save the firmware settings - RUN/STOP skips`, and **RUN/STOP** or **ESC** stops
+for the medium of that firmware; the start panel shows `Waiting for <medium> to save the firmware settings - RUN/STOP skips`, and **RUN/STOP** or **<-** stops
 the wait. A direct start (4.7) shows no such line; there **C=** or fire stops the wait. When the wait is stopped, the settings of that session are not saved.

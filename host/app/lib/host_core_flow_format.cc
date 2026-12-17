@@ -28,7 +28,7 @@ FmtcKey key_class(int k, int *ch)
     return FMTK_OTHER;
 }
 
-// ESC and RUN/STOP only (not the left arrow: the format's page says "ESC or RUN/STOP cancels").
+// ESC (the C64's <-) and RUN/STOP only (not CRSR LEFT: the format's page says "<- or RUN/STOP cancels").
 bool cancel_key(const HcFlowEnv &e)
 {
     int k;
@@ -74,10 +74,10 @@ void ask_page(HcPage &pg, const MediaInfo &mi, int rows, const FmtConfirm &fc, u
         snprintf(pg.hint, sizeof(pg.hint), "RETURN starts the format    any other key cancels, nothing has been written");
     } else {
         snprintf(pg.typed, sizeof(pg.typed), "%s_", fc.typed);
-        hp_line(&pg, 4, HCT_MUTED, "Until the first write you can leave with ESC, and nothing has changed.");
+        hp_line(&pg, 4, HCT_MUTED, "Until the first write you can leave with <-, and nothing has changed.");
         snprintf(a, sizeof(a), "To go on, type the name of the medium (%s) and press RETURN:", mi.name);
         hp_line(&pg, 5, HCT_INK, a);
-        snprintf(pg.hint, sizeof(pg.hint), "RETURN confirms the name    BACKSPACE deletes    ESC cancels");
+        snprintf(pg.hint, sizeof(pg.hint), "RETURN confirms the name    BACKSPACE deletes    <- cancels");
     }
 }
 
@@ -107,7 +107,7 @@ int progress(void *ctx, int step, uint32_t written, uint32_t total)
     hp_line(&pg, 3, HCT_WARN, "Do not remove the medium.");
     pg.bar = ui_percent(step, written, total, false);
     if (step <= FST_TABLE) {
-        snprintf(pg.hint, sizeof(pg.hint), "ESC or RUN/STOP cancels: the medium is blank then");
+        snprintf(pg.hint, sizeof(pg.hint), "<- or RUN/STOP cancels: the medium is blank then");
     } else {
         snprintf(pg.hint, sizeof(pg.hint), "The table is written, the volume is complete");
     }

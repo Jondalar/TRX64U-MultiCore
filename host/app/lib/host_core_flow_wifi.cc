@@ -10,9 +10,9 @@
 
 namespace {
 
-const char *const keys_aps = "UP/DOWN   RETURN connect   R rescan   M manual   D disconnect   F forget   ESC close";
-const char *const keys_choice = "UP/DOWN select    RETURN choose    ESC cancels";
-const char *const keys_entry_save = "RETURN saves    ESC cancels    LEFT/RIGHT HOME END move    INS blank";
+const char *const keys_aps = "UP/DOWN   RETURN connect   R rescan   M manual   D disconnect   F forget   <- close";
+const char *const keys_choice = "UP/DOWN select    RETURN choose    <- cancels";
+const char *const keys_entry_save = "RETURN saves    <- cancels    LEFT/RIGHT HOME END move    INS blank";
 
 char wf_op[72];                                  // what the last action was ("Connecting to Home"): the driver only says busy and ok / not ok
 bool wf_op_run_;
@@ -252,7 +252,7 @@ struct ConnectSub {
             shown[33] = 0;
             if (auth > 0) {
                 snprintf(sub, sizeof(sub), "%s    %s", shown, wifi_auth_names[auth < WIFI_AUTH_N ? auth : 0]);
-                esub.begin(*e, "Password", sub, pass, 64, true, "", "RETURN connects    ESC cancels    LEFT/RIGHT HOME END move    INS blank", open_key, 0);
+                esub.begin(*e, "Password", sub, pass, 64, true, "", "RETURN connects    <- cancels    LEFT/RIGHT HOME END move    INS blank", open_key, 0);
                 WJ_SUB(esub);
                 if (!esub.saved) {
                     wipe(pass, sizeof(pass));
@@ -304,7 +304,7 @@ struct ManualSub {
         case 0:
             ssid[0] = 0;
             ok = false;
-            esub.begin(*e, "Enter access point", "The name of the network (SSID)", ssid, 32, false, "", "RETURN next    ESC cancels    LEFT/RIGHT HOME END move    INS blank", open_key, check_ssid);
+            esub.begin(*e, "Enter access point", "The name of the network (SSID)", ssid, 32, false, "", "RETURN next    <- cancels    LEFT/RIGHT HOME END move    INS blank", open_key, check_ssid);
             WJ_SUB(esub);
             if (!esub.saved) {
                 pc = -1;

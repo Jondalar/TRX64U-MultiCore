@@ -1021,7 +1021,7 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
     case SK_SETUP:
         name = hc_set_name(SK_SETUP);
         snprintf(v, sizeof(v), "open");
-        help = "The setup wizard of the first start: System Mode, the core folders, the ROMs of each core, the boot menu and the configs. RETURN opens it; ESC ends it on any page.";
+        help = "The setup wizard of the first start: System Mode, the core folders, the ROMs of each core, the boot menu and the configs. RETURN opens it; <- ends it on any page.";
         break;
     case SK_REPORT:
         name = hc_set_name(SK_REPORT);

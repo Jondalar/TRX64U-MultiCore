@@ -9,6 +9,7 @@
 #include "host_core_txp.h"
 #include "host_core_cfgov.h"
 #include "configlist.h"
+#include "coretouch.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -63,7 +64,7 @@ int fo_progress(void *, int phase, uint64_t done, uint64_t total)
     line[0] = 0;
     if (t - last_draw >= 150 || done == total) {
         last_draw = t;
-        snprintf(line, sizeof(line), "%s %s: %d%%    ESC cancels", phase == FO_PHASE_COPY ? "Copying" : "Reading back", fo_label,
+        snprintf(line, sizeof(line), "%s %s: %d%%    <- cancels", phase == FO_PHASE_COPY ? "Copying" : "Reading back", fo_label,
                  total ? (int)(done * 100 / total) : 100);
     }
     e.progress(e.ctx, total ? (int)(done * 100 / total) : 100, phase == FO_PHASE_COPY ? "copying" : "reading back", line[0] ? line : 0);
@@ -149,6 +150,10 @@ void fo_run(const HcFoEnv &e, const FoPlan &plan, bool move, bool replace)
     fo_env = &e;
     FoResult r = move ? fo_move(fs, plan, replace, e.buf, e.buf_size, fo_progress, 0) : fo_copy(fs, plan, replace, e.buf, e.buf_size, fo_progress, 0);
     fo_env = 0;
+    core_touched(plan.dst);                               // T319 S4: a .cor copied or moved in (or replaced), and the one a move took away: the core table hears it, also after
+    if (move) {                                           // a failure (a part may have been written or removed)
+        core_touched(plan.src);
+    }
     char dir[160];
     snprintf(dir, sizeof(dir), "%s", plan.dst);
     char *sl = strrchr(dir, '/');
@@ -394,6 +399,7 @@ void hc_fo_delete_run(const HcFoEnv &e, const HcFoRow &row, const char *path)
     int nref = row.is_dir ? 0 : fo_boot_refs(hc_cfg(), path, idx, BOOT_MAX);
     char t[160];
     FoResult r = fo_delete(*hostfs_fo(), path);
+    core_touched(path);                                  // T319 S4: a .cor (or a folder of them) deleted: the core table drops it
     hcf::flog(*e.base, "[host] delete %s: %s", path, fo_text(r));
     if (r != FO_OK) {
         fo_say(e, r, 0);

@@ -17,6 +17,7 @@
 #include "txp.h"
 #include "configlist.h"
 #include "keyboard.h"
+#include "coretouch.h"
 #include <stdio.h>
 #include <string.h>
 #include <string>
@@ -179,6 +180,11 @@ bool FileSource::read(uint32_t off, void *buf, uint32_t len)
 }
 void ui_size_text(char *out, int cap, uint64_t n) { snprintf(out, (size_t)cap, "%llu B", (unsigned long long)n); }
 void cm_delete(FoFs &, const CmReport &, CmDelete *) { }
+
+// T319 S4: what the file operations tell the core table (coretouch.h), in the order they said it
+static std::vector<std::string> g_touched;
+static void rec_touch(const char *p) { g_touched.push_back(p); }
+static bool touched(const char *p) { for (auto &t : g_touched) { if (t == p) return true; } return false; }
 
 // ---- the platform: boot.cfg in memory, the ESP32 and the pair file --------------------------------------------------------------------------------------
 static std::string g_cfgtext;
@@ -389,6 +395,7 @@ int main(int argc, char **argv)
     g_base.now = f_now;
     g_base.log = f_log;
     g_base.getch_nowait = f_getch_nowait;
+    core_touch_hook() = rec_touch;
     memset(&g_fo, 0, sizeof(g_fo));
     g_fo.base = &g_base;
     g_fo.buf = g_buf;
@@ -455,6 +462,7 @@ int main(int argc, char **argv)
     // P on a .txp: the copy lands in /SD/patches (read back), the note names the cores that offer it
     hc_fo_register_txp(g_fo, "/Usb0/inbox/good.txp");
     CHECK(vfs.files.count("/SD/patches/good.txp") && vfs.files["/SD/patches/good.txp"] == vfs.files["/Usb0/inbox/good.txp"]);
+    CHECK(touched("/SD/patches/good.txp") && !touched("/Usb0/inbox/good.txp"));                   // T319 S4: a copy names its target, not its source
     CHECK(g_note == "Registered: prkl 1.2.1s2p19. It is offered by: C64 Ultimate 1.2.1, Converted 1.2.1." && g_note_tone == HCT_OK);
     CHECK(g_pick_ends == 0);                                                                   // the browser is not in a target pick: it stays where it is
     CHECK(hc_txp_n() == 1 && hc_entry_patch_count(0) == 1 && hc_entry_patch_count(1) == 0 && hc_entry_patch_count(2) == 1 && hc_ecfg_ok(0) && !hc_ecfg_ok(1));
@@ -874,7 +882,8 @@ int main(int argc, char **argv)
 
     // S8: the file deleted in /SD/patches with the file browser: it is gone from every Config menu, a core that had it as its default starts plain
     CHECK(!strcmp(hc_cfg().e[0].defcfg, "@good.txp"));
-    { HcFoRow row = { true, "/SD/patches", "good.txp", false }; char p[200]; const char *warn; CHECK(hc_fo_delete_check(row, p, sizeof(p), &warn) == 0 && !strcmp(p, "/SD/patches/good.txp")); hc_fo_delete_run(g_fo, row, p); }
+    { HcFoRow row = { true, "/SD/patches", "good.txp", false }; char p[200]; const char *warn; CHECK(hc_fo_delete_check(row, p, sizeof(p), &warn) == 0 && !strcmp(p, "/SD/patches/good.txp")); g_touched.clear(); hc_fo_delete_run(g_fo, row, p); }
+    CHECK(g_touched.size() == 1 && g_touched[0] == "/SD/patches/good.txp");                       // T319 S4: a delete names what it deleted
     CHECK(!vfs.files.count("/SD/patches/good.txp") && hc_txp_n() == 3 && hc_entry_patch_count(0) == 1);
     CHECK(!hc_cfg().e[0].defcfg[0] && g_cfgtext.find("@good") == std::string::npos);
     hc_cfgov_open("/Usb0/fw/fw121.ue2", "C64 Ultimate 1.2.1", 0);
@@ -976,6 +985,16 @@ int main(int argc, char **argv)
         hc_patch_esp("good.txp", &q); CHECK(!q.ask);
         hc_patch_esp("good_p12.txp", &q); CHECK(q.ask);
     }
+
+    // T319 S4: a move in the file browser (the target pick, RETURN on the folder) names its target and the source it took away, a .cor from the stick to the card
+    vfs.dirs.insert("/SD/cores");
+    vfs.put("/Usb0/inbox/moved.cor", std::vector<uint8_t>(3000, 0x5a));
+    g_touched.clear();
+    CHECK(hc_fo_pick_start(g_fo, true, false, "/Usb0/inbox/moved.cor", "/Usb0/inbox", 0));
+    hc_fo_pick_confirm(g_fo, false, "/SD/cores");
+    CHECK(vfs.files.count("/SD/cores/moved.cor") && !vfs.files.count("/Usb0/inbox/moved.cor"));
+    CHECK(g_touched.size() == 2 && g_touched[0] == "/SD/cores/moved.cor" && g_touched[1] == "/Usb0/inbox/moved.cor");
+    printf("T319 S4: move named %d paths: %s, %s\n", (int)g_touched.size(), g_touched.size() > 0 ? g_touched[0].c_str() : "-", g_touched.size() > 1 ? g_touched[1].c_str() : "-");
 
     printf("test_txp_host: %d checks, %d failed\n", g_pass + g_fail, g_fail);
     return g_fail != 0;

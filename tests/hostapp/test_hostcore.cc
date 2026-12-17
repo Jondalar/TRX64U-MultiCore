@@ -40,8 +40,8 @@ static void legends()
     CHECK_S(hc_foot(HCF_BR_PLAIN), "UP/DOWN select    RETURN open folder    LEFT up a folder    V picture");
     CHECK_S(hc_foot(HCF_BR_FILE), "UP/DOWN select    RETURN open folder    C copy    M move    DEL twice deletes    LEFT up a folder    V picture");
     CHECK_S(hc_foot(HCF_BR_DIR), "UP/DOWN select    RETURN open folder    DEL twice deletes an empty folder    LEFT up a folder    V picture");
-    CHECK_S(hc_foot(HCF_BR_PICK_COPY), "UP/DOWN select    RETURN opens a folder    LEFT up a folder    RETURN on .. or a file copies here    ESC cancels");
-    CHECK_S(hc_foot(HCF_BR_PICK_MOVE), "UP/DOWN select    RETURN opens a folder    LEFT up a folder    RETURN on .. or a file moves here    ESC cancels");
+    CHECK_S(hc_foot(HCF_BR_PICK_COPY), "UP/DOWN select    RETURN opens a folder    LEFT up a folder    RETURN on .. or a file copies here    <- cancels");
+    CHECK_S(hc_foot(HCF_BR_PICK_MOVE), "UP/DOWN select    RETURN opens a folder    LEFT up a folder    RETURN on .. or a file moves here    <- cancels");
     CHECK_S(hc_foot(HCF_BR_ASK), "RETURN replaces the file    any other key cancels");
     CHECK_S(hc_foot(HCF_BR_ASK_REG), "RETURN or Y replaces the file    any other key cancels");      // T271 D14: Replace? Y/N
     CHECK_S(hc_foot(HCF_BR_TXP), "UP/DOWN select    P register patch    C copy    M move    DEL twice deletes    LEFT up a folder    V picture");
@@ -49,18 +49,18 @@ static void legends()
     CHECK_S(hc_foot(HCF_CFG_PATCH), "UP/DOWN pick    RETURN start    LEFT back    A auto");
     CHECK_S(hc_foot(HCF_BR_BACKUP), "UP/DOWN select    A add    S start    R restore    C copy    M move    DEL twice deletes    LEFT up    V picture");
     CHECK_S(hc_foot(HCF_BR_TXU), "UP/DOWN select    U update    C copy    M move    DEL twice deletes    LEFT up a folder    V picture");
-    CHECK_S(hc_foot(HCF_BR_INSPECT), "UP/DOWN select    RIGHT open folder    LEFT up a folder    RETURN inspects a .cfw/.ue2    ESC back");
+    CHECK_S(hc_foot(HCF_BR_INSPECT), "UP/DOWN select    RIGHT open folder    LEFT up a folder    RETURN inspects a .cfw/.ue2    <- back");
     CHECK_S(hc_foot(HCF_BR_CFW), "UP/DOWN select    A add    S start    P package    R restore    C copy    M move    DEL twice deletes    LEFT up    V picture");
-    CHECK_S(hc_foot(HCF_CM_LIST), "UP/DOWN scroll    DEL delete the files that belong to no core    ESC back");
+    CHECK_S(hc_foot(HCF_CM_LIST), "UP/DOWN scroll    DEL delete the files that belong to no core    <- back");
     CHECK_S(hc_foot(HCF_CM_ASK1), "Y continues    RETURN or any other key cancels (No)");
     CHECK_S(hc_foot(HCF_CM_ASK2), "Y deletes the entries listed    RETURN or any other key cancels (No)");
-    CHECK_S(hc_foot(HCF_WM), "UP/DOWN select    LEFT/RIGHT or RETURN change    S AP list    M enter AP    L last AP    D disconnect    F forget    ESC back");
+    CHECK_S(hc_foot(HCF_WM), "UP/DOWN select    LEFT/RIGHT or RETURN change    S AP list    M enter AP    L last AP    D disconnect    F forget    <- back");
     CHECK_S(hc_foot(HCF_PM), "UP/DOWN select    RETURN use this mode    LEFT back");      // T187 D5: the key bar of the Picture page
     CHECK(hc_resolve(HCX_PICMODES, KEY_RETURN) == HCA_PM_APPLY && hc_resolve(HCX_PICMODES, KEY_LEFT) == HCA_BACK && hc_resolve(HCX_PICMODES, KEY_ESCAPE) == HCA_BACK
           && hc_resolve(HCX_PICMODES, KEY_RIGHT) == HCA_NONE && hc_resolve(HCX_PICMODES, 'x') == HCA_NONE);
     CHECK(hc_resolve(HCX_PICMODES, 'v') == HCA_PICTURE_STEP);                                   // V opens the page; on the page it is the global key again
     CHECK(hc_resolve(HCX_SET, KEY_LEFT) == HCA_SET_DEC);       // the closed Picture row is a row of the list: LEFT / RIGHT are consumed in settings_key (Q-D5.1)
-    CHECK_S(hc_foot(HCF_CM_EMPTY), "UP/DOWN scroll    ESC back");
+    CHECK_S(hc_foot(HCF_CM_EMPTY), "UP/DOWN scroll    <- back");
     CHECK_S(hc_nav_key(0), "F1");
     CHECK_S(hc_nav_key(1), "F3");
     CHECK_S(hc_nav_key(2), "F5");

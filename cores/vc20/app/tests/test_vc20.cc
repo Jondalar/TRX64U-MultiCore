@@ -338,7 +338,7 @@ int main()
             CHECK(r.io.kernal == ntsc_k);
             printf("NTSC KERNAL: PAL -> PAL KERNAL; reset in NTSC -> NTSC KERNAL; PAL again -> PAL KERNAL\n");
         }
-        // JiffyDOS On in NTSC: its NTSC form; without it the PAL JiffyDOS KERNAL and a notice; Off again: the NTSC stock KERNAL
+        // JiffyDOS On in NTSC: its NTSC form; without it and without the NTSC KERNAL the PAL JiffyDOS KERNAL and a notice (D12 below); Off again: the NTSC stock KERNAL
         {
             Rig r;
             r.roms();
@@ -370,18 +370,50 @@ int main()
             CHECK(q.boot());
             CHECK(q.io.kernal == jiffy_k && q.io.dm.rom() == jiffy_d);
             CHECK(q.c.notice_pending && strstr(q.c.notice, "NTSC JiffyDOS KERNAL (jiffydos-vc20-ntsc.bin) not found - using PAL") != 0);
-            printf("NTSC KERNAL: JiffyDOS NTSC -> its NTSC KERNAL; PAL -> the PAL one; NTSC without its file -> PAL JiffyDOS KERNAL, notice\n");
+            printf("NTSC KERNAL: JiffyDOS NTSC -> its NTSC KERNAL; PAL -> the PAL one; NTSC without its file and without the NTSC KERNAL -> PAL JiffyDOS KERNAL, notice\n");
+            // T316 D12: NTSC, JiffyDOS On, no NTSC JiffyDOS KERNAL but the NTSC KERNAL there: the stock NTSC KERNAL and the stock 1541 (no half switch), notice
+            Rig w;
+            w.roms();
+            w.fs.put(std::string(D) + "/kernal.901486-06.bin", ntsc_k);
+            w.fs.put(std::string(D) + "/1541.rom", stock_d);
+            w.fs.put(std::string(D) + "/jiffydos-1541.bin", jiffy_d);
+            w.fs.put(std::string(D) + "/jiffydos-vc20.bin", jiffy_k);
+            ntsc(w, 1);
+            w.st->set(w.st->find("JiffyDOS"), 1);
+            CHECK(w.boot());
+            CHECK(w.io.kernal == ntsc_k && w.io.dm.rom() == stock_d);
+            CHECK(w.c.notice_pending && strstr(w.c.notice, "NTSC JiffyDOS KERNAL (jiffydos-vc20-ntsc.bin) not found - using the NTSC KERNAL without JiffyDOS") != 0);
+            ntsc(w, 0);
+            char wmsg[160];
+            CHECK_EQ(boot_cold_reset(&w.c, wmsg, sizeof(wmsg)), 0);
+            CHECK(w.io.kernal == jiffy_k && w.io.dm.rom() == jiffy_d);       // PAL: JiffyDOS again
+            printf("NTSC KERNAL: JiffyDOS NTSC without its file, the NTSC KERNAL there -> stock NTSC KERNAL and 1541, notice (%s); PAL -> JiffyDOS PAL\n", w.c.notice);
         }
     }
 
-    // ---- the names the old application tried: the fourth KERNAL name, the sixth CHAR name, a Commodore part name for BASIC
+    // ---- the names the old application tried: VICE's PAL KERNAL name, the sixth CHAR name, a Commodore part name for BASIC
+    {
+        Rig r;
+        r.fs.put("/usb0/roms/vc20/basic-901486-01.bin", pattern(1, 8192));
+        r.fs.put("/usb0/roms/vc20/kernal.901486-07.bin", pattern(2, 8192));
+        r.fs.put("/usb1/roms/vc20/chargen-901460-02.bin", pattern(3, 4096));      // another root: the roots are searched one by one
+        CHECK(r.boot());
+        CHECK(r.io.basic == want_b && r.io.kernal == want_k && r.io.chr == want_c);
+    }
+    // ---- T316 D10: VICE's NTSC KERNAL alone is no PAL KERNAL: the scan names the missing KERNAL (the start waits for it, boot_start)
     {
         Rig r;
         r.fs.put("/usb0/roms/vc20/basic-901486-01.bin", pattern(1, 8192));
         r.fs.put("/usb0/roms/vc20/kernal.901486-06.bin", pattern(2, 8192));
-        r.fs.put("/usb1/roms/vc20/chargen-901460-02.bin", pattern(3, 4096));      // another root: the roots are searched one by one
-        CHECK(r.boot());
-        CHECK(r.io.basic == want_b && r.io.kernal == want_k && r.io.chr == want_c);
+        r.fs.put("/usb0/roms/vc20/chargen-901460-02.bin", pattern(3, 4096));
+        RomResult rr[ROMS_MAX];
+        char summary[300];
+        CHECK_EQ(rom_scan(&r.fs, vc20_desc.folder, vc20_desc.roms, vc20_desc.nroms, rr, summary, sizeof(summary), 0), ROM_MISSING);
+        CHECK_STR(vc20_desc.roms[1].role, "KERNAL");
+        CHECK_EQ(rr[1].status, ROM_MISSING);                                  // the start waits for it (boot_start), nothing is put
+        CHECK_EQ(rr[2].status, ROM_FOUND);                                    // the same file is still the NTSC KERNAL
+        CHECK(strstr(summary, "KERNAL") != 0);
+        printf("PAL KERNAL: only kernal.901486-06.bin -> KERNAL missing, no start (%s)\n", summary);
     }
     // ---- a CHAR file of the wrong size is told at once, by name; nothing starts
     {

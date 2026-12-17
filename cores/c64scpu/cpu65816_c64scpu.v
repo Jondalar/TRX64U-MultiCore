@@ -114,12 +114,13 @@ wire nmi_latched = clk_phi ? nmi : nmi_r;
 // ---- the CPU ----------------------------------------------------------------------------------------------------------------------------
 reg rst_q = 1'b1;                       // the reset on clk2x: the 65816's reset is asynchronous
 wire rom_valid;
+wire cpu_restart;                       // T310 Part 8: scpu_mem.v's restart at the hand-over with an Ultimax cartridge (the CPU alone)
 `ifdef SCPU_FLATMAP
 always @(posedge clk2x) rst_q <= reset;
 `elsif SCPU_MUT_NOVALID
-always @(posedge clk2x) rst_q <= reset;      // negative control of S1: ROM_VALID = 0 does not hold the CPU
+always @(posedge clk2x) rst_q <= reset || cpu_restart;      // negative control of S1: ROM_VALID = 0 does not hold the CPU (the only difference)
 `else
-always @(posedge clk2x) rst_q <= reset || !rom_valid;      // T10 ROM_VALID: with 0 the CPU is held in reset, no bus cycle of its own
+always @(posedge clk2x) rst_q <= reset || !rom_valid || cpu_restart;      // T10 ROM_VALID: with 0 the CPU is held in reset, no bus cycle of its own
 `endif
 
 `ifdef SCPU_MUT_SLOW
@@ -200,7 +201,8 @@ scpu_mem smem (
   .fwd(fwd), .pla_pport(pla_pport), .rd_mem(rd_mem), .rd_int(rd_int), .mem_q(mem_q), .int_q(int_q),
   .s_req_tgl(s_req_tgl), .s_req_line(s_req_line), .s_done_tgl(s_done_tgl), .fill(s_fill),
   .sw_req_tgl(sw_req_tgl), .sw_req_addr(sw_req_addr), .sw_req_data(sw_req_data), .sw_done_tgl(sw_done_tgl),
-  .dev_cyc(dev_cyc), .n_hit(mem_n_hit), .n_miss(mem_n_miss), .bootmap_o(bootmap_o), .hwenable_o(hwenable_o), .dosext_o(dosext_o));
+  .dev_cyc(dev_cyc), .n_hit(mem_n_hit), .n_miss(mem_n_miss), .bootmap_o(bootmap_o), .hwenable_o(hwenable_o), .dosext_o(dosext_o),
+  .restart_o(cpu_restart));
 assign rom_valid_o = rom_valid;
 
 assign we     = mir_drv || (wr_cyc && fwd);

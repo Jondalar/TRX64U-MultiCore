@@ -89,7 +89,7 @@ possible modes are, in this order:
 | 4 | `1024 x 768` |
 | 5 | `1280 x 1024` |
 
-8.4.3 **RETURN** on the row `Picture` (or **V**) opens the page `Settings > Picture`. The first row is `Auto (<mode> from the screen)`: the host selects the best mode of the screen: `1920 x 1080`, else `1280 x 720`, else `576p / 480p`, else a PC mode (`1024 x 768` first). The other rows are the modes that the screen names, each with its refresh rate (`50.1 Hz`) and the tags `now` (the mode that is chosen) and `native`. The line under the title reads `Your screen offers <n> modes. Nothing changes until you pick one.` **UP**, **DOWN** select and apply nothing. **RETURN** or **SPACE** uses the mode under the cursor and asks as in 8.4.8. **LEFT** or **ESC** closes the page. The row `Picture` shows the mode, or `from the screen: <mode>`.
+8.4.3 **RETURN** on the row `Picture` (or **V**) opens the page `Settings > Picture`. The first row is `Auto (<mode> from the screen)`: the host selects the best mode of the screen: `1920 x 1080`, else `1280 x 720`, else `576p / 480p`, else a PC mode (`1024 x 768` first). The other rows are the modes that the screen names, each with its refresh rate (`50.1 Hz`) and the tags `now` (the mode that is chosen) and `native`. The line under the title reads `Your screen offers <n> modes. Nothing changes until you pick one.` **UP**, **DOWN** select and apply nothing. **RETURN** or **SPACE** uses the mode under the cursor and asks as in 8.4.8. **LEFT** or **<-** closes the page. The row `Picture` shows the mode, or `from the screen: <mode>`.
 
 ![The Picture page: Auto and three modes, 50.1 Hz, the tag now on Auto](img/host-picture-page.png)
 
@@ -110,7 +110,7 @@ and puts up the best mode of the screen. When a screen that names the stored mod
 puts up the stored mode if the screen names it, else the best mode. It does this once for each EDID. The note reads `The screen
 changed: Picture <mode>`.
 
-8.4.8 A change from the Picture page or the web page is not final at once. A box `Keep this picture?` shows the mode, `In <n> s <mode> comes back.` and `RETURN keeps it      LEFT or ESC goes back now`. Any key but **LEFT** and **ESC** keeps the mode and stores it; the key does nothing else. **LEFT** or **ESC** goes back at once. If no key is pressed for 8 s, the host goes back to the last mode that was kept, and stores nothing. The question
+8.4.8 A change from the Picture page or the web page is not final at once. A box `Keep this picture?` shows the mode, `In <n> s <mode> comes back.` and `RETURN keeps it      LEFT or <- goes back now`. Any key but **LEFT** and **<-** keeps the mode and stores it; the key does nothing else. **LEFT** or **<-** goes back at once. If no key is pressed for 8 s, the host goes back to the last mode that was kept, and stores nothing. The question
 exists only on a host that drives the mode itself; on an older host the host stores the change at once.
 
 > **CAUTION** A core starts in the stored mode, or in the best mode of the screen when the choice is `from the screen`. If the screen cannot take the mode, the
@@ -150,10 +150,10 @@ status registers, and the firmware starts without protection.
 8.6.2 To inspect a file:
 
 1. Select the row `Inspect .cfw/.ue2 for ESP32`. Press **RETURN**. The File Browser opens in the pick mode. The note reads
-   `Pick a .cfw or .ue2 and press RETURN. ESC goes back to the settings.`
+   `Pick a .cfw or .ue2 and press RETURN. <- goes back to the settings.`
 2. Select the file. **RIGHT** opens a folder, **LEFT** goes up.
 3. Press **RETURN** on the file. A file of another type shows `That is not a .cfw or .ue2 file`. While the host reads the file the page `Looking into <file>` shows `Searching the file for an ESP32 image set`.
-4. Read the result page `ESP32 in <file>`. For a file without a whole image set any key returns to the File Browser. Press **ESC** there to go back to the Settings page.
+4. Read the result page `ESP32 in <file>`. For a file without a whole image set any key returns to the File Browser. Press **<-** there to go back to the Settings page.
 
 ![The result of the inspection of a firmware file without an ESP32 part](img/host-inspect-result.png)
 
@@ -176,7 +176,7 @@ status registers, and the firmware starts without protection.
 
 1. The host asks `Update the ESP32?`: `Writes ESP32 firmware <version> from <file>.`, `Bootloader, partition table and application. The board's flash is not touched.`, `WiFi and the control module are off while it runs, up to a minute.` and `Do not switch the power off.` **Y** writes. Any other key cancels (`ESP32 not updated. Nothing was written.`).
 2. The page `Updating the ESP32` shows the stage (`Starting the ESP32's ROM loader`, `Connecting to the ROM loader`, `Setting up the ESP32's flash`, `Writing the bootloader`, `Writing the partition table`, `Writing the application`, `Starting the new firmware and asking its version`), the blocks of 1 KiB written and a bar. No key stops it.
-3. The result page: `ESP32 updated` (the module reports the version of the file: `The module reports V<major>.<minor>, the version in the file.`), `ESP32 written` (the module did not report its version yet, or the file has no version text), `Nothing was written` (the write could not start: `The ESP32's flash is as it was.`) or `The ESP32 may not start` / `The ESP32 reports another version` (the write began and failed or the version differs: `The ESP32's flash holds a part of the firmware. Writing it again repairs that:`). After such a failure **RETURN** writes again and **ESC** or **LEFT** leaves. The chip's ROM loader cannot be damaged by a failed write. A successful write ends with `The board's flash was not touched.`
+3. The result page: `ESP32 updated` (the module reports the version of the file: `The module reports V<major>.<minor>, the version in the file.`), `ESP32 written` (the module did not report its version yet, or the file has no version text), `Nothing was written` (the write could not start: `The ESP32's flash is as it was.`) or `The ESP32 may not start` / `The ESP32 reports another version` (the write began and failed or the version differs: `The ESP32's flash holds a part of the firmware. Writing it again repairs that:`). After such a failure **RETURN** writes again and **<-** or **LEFT** leaves. The chip's ROM loader cannot be damaged by a failed write. A successful write ends with `The board's flash was not touched.`
 
 8.6.6 The note after the write reads `ESP32 updated.` or `ESP32 written. It did not report its version yet.`
 
@@ -185,7 +185,7 @@ status registers, and the firmware starts without protection.
 8.7.1 The page lists the folders of the cores, the ROM files and saves in them, files that belong to no core, and files that are
 there twice. It deletes the files that belong to no core.
 
-8.7.2 Press **RETURN** on the row `Cores and ROMs`. The host reads the `cores` folders of the SD card and the USB media (not `Flash`). While it reads, the note of the page names the step (`Reading cores 7 of 21 (ESC stops): c128.cor`, then `Comparing ROM files 2 of 5 (ESC stops): kernal.bin`). **ESC** or **RUN/STOP** ends the reading; the page does not open and the settings stay. Then the page opens.
+8.7.2 Press **RETURN** on the row `Cores and ROMs`. The host reads the `cores` folders of the SD card and the USB media (not `Flash`). While it reads, the note of the page names the step (`Reading cores 7 of 21 (<- stops): c128.cor`, then `Comparing ROM files 2 of 5 (<- stops): kernal.bin`). The host keeps what it read from each `.cor` until the host restarts. It reads a `.cor` again when the file is new or its size or date changed, after the host itself copied, moved, converted or unzipped it, and when its medium was taken out and is back. A `.cor` that the host cannot keep is read at each visit: a `.cor` that it could not read completely, each `.cor` after the 64th, and a `.cor` whose ROM list does not fit the room the host keeps for ROM lists. A `.cor` replaced from outside (FTP, a PC) by a file of the same size and date is read again only after a restart. A second visit, or a visit after F8 > Setup, shows no `Reading cores` when no `.cor` changed. **<-** or **RUN/STOP** ends the reading; the page does not open and the settings stay. Then the page opens.
 
 ![The page Cores and ROMs: one line per core with its ROMs and saves, then the files that belong to no core, then the doubles](img/host-cores-page.png)
 
@@ -211,7 +211,7 @@ them only when a core folder holds a copy with the same bytes (12.2.3).
 | **UP**, **DOWN** | Scroll |
 | **+**, **-**, **PAGE DOWN**, **PAGE UP** | One page down, one page up (the lines the page shows); the footer names `+/- page` when the list is longer than the page |
 | **DEL** | Delete the files that belong to no core (8.7.6). Without such files the note reads `Nothing belongs to no core: nothing to delete.` |
-| **ESC**, **RUN/STOP**, **LEFT** | Close the page |
+| **<-**, **RUN/STOP**, **LEFT** | Close the page |
 
 8.7.6 To delete the files that belong to no core:
 
@@ -268,7 +268,7 @@ fields after them stay and are read at every start.
 
 ## 8.10 WiFi
 
-8.10.1 **RETURN** on the row `WiFi` opens the WiFi page. It shows `State`, `Connected to`, `IP address` and the rows `WiFi` (radio), `Use DHCP`, `Static IP`, `Static Netmask`, `Static Gateway` and `Static DNS` (the static rows count with DHCP off). Keys: **UP**, **DOWN** select, **LEFT**, **RIGHT**, **RETURN**, **SPACE** change a row, **S** list of access points, **M** enter an access point, **L** connect to the last access point, **D** disconnect, **F** **F** forget the stored access points, **ESC** back.
+8.10.1 **RETURN** on the row `WiFi` opens the WiFi page. It shows `State`, `Connected to`, `IP address` and the rows `WiFi` (radio), `Use DHCP`, `Static IP`, `Static Netmask`, `Static Gateway` and `Static DNS` (the static rows count with DHCP off). Keys: **UP**, **DOWN** select, **LEFT**, **RIGHT**, **RETURN**, **SPACE** change a row, **S** list of access points, **M** enter an access point, **L** connect to the last access point, **D** disconnect, **F** **F** forget the stored access points, **<-** back.
 
 ![The WiFi page: State, Connected to, IP address, then the radio, DHCP and the static addresses; the footer lists the keys](img/host-wifi-page.png)
 
@@ -277,16 +277,16 @@ fields after them stay and are read at every start.
 ## 8.11 Setup
 
 8.11.1 Press **RETURN** on the row `Setup`. A list opens: `Whole setup` runs all pages from page 1 (3.2.4 to 3.2.7); `Core folders` (the folders `roms/`, `saves/`, `configs/` of a core), `ROMs` (which ROM files each core is missing) and
-`Boot menu` (boot menu, auto core and boot behaviour) play that tour by itself (3.2.9) and end on the page it showed, without the Done page. The list is a panel over the menu, as the wizard's pages are (3.2.5). **UP**/**DOWN** choose, **RETURN** starts, **ESC** ends. This
+`Boot menu` (boot menu, auto core and boot behaviour) play that tour by itself (3.2.9) and end on the page it showed, without the Done page. The list is a panel over the menu, as the wizard's pages are (3.2.5). **UP**/**DOWN** choose, **RETURN** starts, **<-** ends. This
 start does not read or write `Wizard` in `host.cfg` (3.2.4).
 
 ## 8.12 Power cycle and power off
 
-8.12.1 Press **RETURN** on the row `Power cycle` or `Power off`. The note asks `Power cycle? RETURN = yes, ESC = no` or `Power off? RETURN = yes, ESC = no`; the bar at the foot reads `RETURN yes    ESC no` while the question stands.
+8.12.1 Press **RETURN** on the row `Power cycle` or `Power off`. The note asks `Power cycle? RETURN = yes, <- = no` or `Power off? RETURN = yes, <- = no`; the bar at the foot reads `RETURN yes    <- no` while the question stands.
 
 8.12.2 Press **RETURN** again: the ESP32 control module switches the board off and on (`Power cycle`) or off (`Power off`), as the power button does. The note reads
 `Power cycle requested` or `Power off requested`. When the module does not answer, the note reads `Power cycle failed: <reason>` or `Power off failed: <reason>` and the board stays on.
 
-8.12.3 **ESC**, or any other key, does nothing. The note reads `Not done. Nothing was changed.`. An F key or **V** also ends the question; nothing runs.
+8.12.3 **<-**, or any other key, does nothing. The note reads `Not done. Nothing was changed.`. An F key or **V** also ends the question; nothing runs.
 
 8.12.4 Use `Power cycle` to unlock the flash after a large core with `Protect Flash from updates` (8.5): the lock stays until the power goes off.

@@ -21,26 +21,39 @@
  *     record the application starts as before; with one, a length or CRC that
  *     differs starts the recovery program from its slot instead. A request
  *     over JTAG skips the guard.
- *   - The fast start (T290): when the flash holds an unused one-shot fast-start record (faststart_rec.h) the boot ROM starts a stock firmware from the
- *     power-on instead of the host application: it copies the staged application from the flash drive to DDR2, writes the hand-over page and the clock
- *     synthesizer bytes, marks the record used and issues IPROG to the bitstream copy. Any doubt (no or damaged record, a persistent record (D9), a used
- *     one-shot, C= or fire held, a JTAG request, a bitstream in flash that is not this one) is the normal start below. The only flash write of this ROM is
- *     the used word of a one-shot record (programmed, no erase).
+ *   - The fast start (T290), in the host's ROM only: when the flash holds an unused one-shot fast-start record (faststart_rec.h) the boot ROM starts a
+ *     large core (a stock firmware or one of ours) from the power-on instead of the host application: it copies the staged application from the flash
+ *     drive to DDR2, writes the hand-over page and the clock synthesizer bytes, marks the record used, writes its marker and the boot magic and issues
+ *     IPROG to the bitstream copy. Any doubt (no or damaged record, a persistent record (D9), a used one-shot, C= or fire held, a JTAG request, a bitstream
+ *     in flash that is not this one) is the normal start below. The only flash write of this ROM is the used word of a one-shot record (programmed, no
+ *     erase). The host's main() reads the marker as a fall-back to itself and does not take the boot magic.
+ *   - Two builds (T320): TRX_FASTSTART 1 is the host's ROM (host/bootrom_pkg.vhd); 0 is the ROM a large core carries (host/bootrom_core_pkg.vhd), without
+ *     the fast start and without the marker rule, so it takes the boot magic the fast start leaves for the core. A core ROM built with 1 found the
+ *     marker the host's fast start had written, cleared the boot magic and waited for JTAG for ever (#392).
  *   - Requests over JTAG at 0xFFF4/0xFFF0/0xFFEC (T15 §5): check the flash
  *     image, boot a flash-format image staged in DDR2, boot from flash without
  *     the stamp check. Results at 0xFFC0.
  *
- * The flash is read with opcode 0x03 and the preamble's 0xFF; the one write is the fast start's used word (WREN 0x06, page program 0x02, status 0x05).
+ * The flash is read with opcode 0x03 and the preamble's 0xFF; the one write is the fast start's used word (WREN 0x06, page program 0x02, status 0x05),
+ * so the core's ROM never writes the flash.
  * Everything it prints goes to the console UART (and from there to the JTAG
  * console ring, `trxdbg.sh console`).
  */
 #include <stdint.h>
-#include "../app/lib/faststart_rec.h"
 
 /* T265 P1: the guard. 0 builds the same ROM without the check (the bench's
    negative control, host/sim/flash_boot): the application is started as before. */
 #ifndef TRX_GUARD
 #define TRX_GUARD 1
+#endif
+
+/* T320: the fast start and its marker rule, the host's ROM only. 0 builds the ROM of a large core (host/bootrom_core_pkg.vhd). */
+#ifndef TRX_FASTSTART
+#define TRX_FASTSTART 1
+#endif
+
+#if TRX_FASTSTART
+#include "../app/lib/faststart_rec.h"
 #endif
 
 #define IO8(a)              (*(volatile uint8_t *)(a))
@@ -69,6 +82,7 @@
 
 #define DDR32(a)            (*(volatile uint32_t *)(a))
 
+#if TRX_FASTSTART
 /* T290 fast start. Addresses as the host application sees them (IO base 0x10100000). */
 #define ITU_MS_HI           IO8(ITU_BASE + 0x22)
 #define ITU_MS_LO           IO8(ITU_BASE + 0x23)
@@ -83,6 +97,7 @@
 #define FS_MARK_VALUE       0x54535446          /* "FTST": a fast start was tried; DDR2 keeps it over the IPROG and a fall-back to this bitstream */
 #define FS_MARK0            DDR32(0x0000FF40)
 #define FS_MARK1            DDR32(0x0000FF44)
+#endif
 #define BOOT_MAGIC_LOCATION DDR32(0x0000FFFC)
 #define BOOT_MAGIC_JUMPADDR DDR32(0x0000FFF8)
 #define BOOT_MAGIC_VALUE    0x1571BABE
@@ -523,8 +538,9 @@ static void guard_recover(uint32_t appl)
 #endif
 
 
-/* ---- T290: the fast start --------------------------------------------------------------------------------------------------------------------- */
+/* ---- T290: the fast start (host ROM only) ---------------------------------------------------------------------------------------------------- */
 
+#if TRX_FASTSTART
 static int fs_failed;                           /* the marker was seen at this boot: a fast start failed, the normal start follows (once only) */
 
 static uint16_t ms_now(void)
@@ -724,6 +740,7 @@ static void fast_start(void)
 out:
     SPI_FLASH_CTRL = 0;
 }
+#endif
 
 int main(void)
 {
@@ -757,15 +774,18 @@ int main(void)
     crc_init();
     test_access(0x10000, 0x12345678);
 
+#if TRX_FASTSTART
     /* T290: a fast start that came back (the bitstream copy did not configure: the FPGA fell back to this one) left its marker and the boot magic
        in DDR2; the magic would send us into a firmware that has no hardware under it. Once only: the normal start follows. FS_MARK1 stays: with
-       FS_MARK0 = 0 it is the failed form the host application reads (legacy_fast_failed). */
+       FS_MARK0 = 0 it is the failed form the host application reads (legacy_fast_failed). A core's ROM (TRX_FASTSTART 0) has no such rule: the
+       marker and the magic are the fast start's hand-over to it, and the marker stays in DDR2 for the host's next boot (T297 D15). */
     if (FS_MARK0 == FS_MARK_VALUE && FS_MARK1 == ~(uint32_t)FS_MARK_VALUE) {
         fs_failed = 1;
         FS_MARK0 = 0;
         BOOT_MAGIC_LOCATION = 0;
         my_puts("Fast start failed\n");
     }
+#endif
     if (BOOT_MAGIC_LOCATION == BOOT_MAGIC_VALUE) {
         uint32_t a = BOOT_MAGIC_JUMPADDR;
         BOOT_MAGIC_LOCATION = 0;
@@ -797,8 +817,10 @@ int main(void)
         my_puts("(no stamp) ");
     outbyte('\n');
 
+#if TRX_FASTSTART
     if (!fs_failed && TRX_REQ_MAGIC != TRX_REQ_VALUE && !(caps & CAPAB_BOOT_FPGA) && has_build && found && axss == build)
         fast_start();                       /* T290: only on the host's own flash bitstream, as the flash boot below */
+#endif
 
     if (TRX_REQ_MAGIC == TRX_REQ_VALUE) {
         uint32_t mode = TRX_REQ_MODE;

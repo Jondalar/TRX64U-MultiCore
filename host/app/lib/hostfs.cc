@@ -10,9 +10,10 @@
 #include <strings.h>
 #include <stdio.h>
 
-int hostfs_list(const char *path, HostDirEntry *out, int max, bool only_bundles) { return hostfs_list_n(path, out, max, only_bundles, NULL); }
-
-int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_bundles, int *total)
+// The entries of `path`, folders first, then the files (only_bundles: only *.cor and *.cfw files); put(ctx, i, entry) for each of the first `max`. Returns how
+// many were put, -1 when the folder cannot be read; *total (when not NULL) = every entry that matches. hostfs_list_n and the CmFs listing (T319: it needs the date) share it.
+typedef void (*ListPut)(void *ctx, int i, FileInfo *f, bool dir);
+static int list_infos(const char *path, int max, bool only_bundles, int *total, ListPut put, void *ctx)
 {
     Path p;
     p.cd(path);
@@ -36,11 +37,7 @@ int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_bundle
             if (n >= max) {
                 continue;
             }
-            strncpy(out[n].name, f->lfname, sizeof(out[n].name) - 1);
-            out[n].name[sizeof(out[n].name) - 1] = 0;
-            out[n].dir = dir;
-            out[n].size = f->size32();   // saturated: a file of 4 GiB or more reads as 0xFFFFFFFF, never as a small wrapped size
-            out[n].size64 = f->size;     // the real size, for the File Browser's size column
+            put(ctx, n, f, dir);
             n++;
         }
     }
@@ -51,6 +48,23 @@ int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_bundle
         *total = all;
     }
     return n;
+}
+
+static void put_host(void *ctx, int i, FileInfo *f, bool dir)
+{
+    HostDirEntry &e = ((HostDirEntry *)ctx)[i];
+    strncpy(e.name, f->lfname, sizeof(e.name) - 1);
+    e.name[sizeof(e.name) - 1] = 0;
+    e.dir = dir;
+    e.size = f->size32();   // saturated: a file of 4 GiB or more reads as 0xFFFFFFFF, never as a small wrapped size
+    e.size64 = f->size;     // the real size, for the File Browser's size column
+}
+
+int hostfs_list(const char *path, HostDirEntry *out, int max, bool only_bundles) { return hostfs_list_n(path, out, max, only_bundles, NULL); }
+
+int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_bundles, int *total)
+{
+    return list_infos(path, max, only_bundles, total, put_host, out);
 }
 
 int hostfs_load(const char *path, char *buf, int max)
@@ -245,22 +259,17 @@ FoFs *hostfs_fo(void)
 
 namespace {
 class HostCm : public CmFs {
-public:
-    int list(const char *dir, CmEntry *out, int max)
+    static void put_cm(void *ctx, int i, FileInfo *f, bool dir)
     {
-        HostDirEntry *tmp = (HostDirEntry *)malloc(sizeof(HostDirEntry) * (size_t)(max > 0 ? max : 1));   // a transient buffer: the listing is as long as the caller's
-        if (!tmp) {
-            return -1;
-        }
-        int n = hostfs_list(dir, tmp, max, false);
-        for (int i = 0; i < n; i++) {
-            snprintf(out[i].name, sizeof(out[i].name), "%s", tmp[i].name);
-            out[i].dir = tmp[i].dir;
-            out[i].size = tmp[i].size64;
-        }
-        free(tmp);
-        return n;
+        CmEntry &e = ((CmEntry *)ctx)[i];
+        snprintf(e.name, sizeof(e.name), "%s", f->lfname);
+        e.dir = dir;
+        e.size = f->size;
+        uint32_t m = ((uint32_t)f->date << 16) | f->time;   // as hostfs_stat: the core table (T319) compares it with what core_read took
+        e.mtime = dir ? 0 : (m ? m : 1);
     }
+public:
+    int list(const char *dir, CmEntry *out, int max) { return list_infos(dir, max, false, NULL, put_cm, out); }
     bool core_name(const char *cor_path, char *name, int n)
     {
         FileSource src(cor_path);
@@ -312,6 +321,47 @@ public:
         bool ok = rec && cm_setting_from_record(rec, n, key, value, store, scap, def, dcap);
         free(rec);
         return ok;
+    }
+    // T319: the three answers above out of one open of the .cor: the probe names it, record 6 is read once and parsed once (cm_read_record). The size and the date
+    // are the directory entry's, as the listing gives them. True: the core table keeps the answers. False, nothing to keep: the file cannot be opened, its directory
+    // entry cannot be read (the table could not tell a later change), a read failed (the probe's COR_ERR_IO, record 6), no memory for the record. A read that
+    // fails after the probe keeps the probe's name in *out for this ask (the compiled table then answers the ROMs by that name, T318) and leaves the shared
+    // settings to core_setting (shared false).
+    bool core_read(const char *cor_path, CmCoreRead *out)
+    {
+        out->size = out->mtime = 0;
+        out->named = out->roms = false;
+        out->shared = false;
+        out->name[0] = out->store[0] = 0;
+        out->rows.n = 0;
+        memset(out->share, 0, sizeof(out->share));
+        FileSource src(cor_path);
+        if (!src.ok()) {
+            return false;
+        }
+        const bool dated = hostfs_stat(cor_path, &out->size, &out->mtime);
+        CorInfo ci;
+        cor_result_t r = cor_probe(src, ci);                 // as core_name and record
+        if (r == COR_ERR_IO) {
+            return false;
+        }
+        if (r != COR_OK && r != COR_ERR_LARGE && r != COR_ERR_CONTRACT && r != COR_ERR_HOST) {
+            out->shared = true;                              // not a .cor the host reads: no name, no record, no shared setting
+            return dated;
+        }
+        snprintf(out->name, sizeof(out->name), "%s", ci.name);
+        out->named = ci.name[0] != 0;
+        if (ci.size[COR_PART_DESC] == 0 || ci.size[COR_PART_DESC] > DESCREC_MAX_SIZE) {
+            out->shared = true;                              // no record 6 (or one the host does not read): no ROM rows, no shared setting
+            return dated;
+        }
+        uint8_t *rec = (uint8_t *)malloc(ci.size[COR_PART_DESC]);
+        bool ok = rec && src.read(ci.off[COR_PART_DESC], rec, ci.size[COR_PART_DESC]);
+        if (ok) {
+            cm_read_record(rec, ci.size[COR_PART_DESC], out);   // sets shared
+        }
+        free(rec);
+        return ok && dated;
     }
 };
 }

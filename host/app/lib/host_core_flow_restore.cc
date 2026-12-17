@@ -177,7 +177,7 @@ void fw_result_page_fail(const HcRestoreEnv &re, HcPage &pg, const FwWriteResult
         hp_line(&pg, 2, HCT_BAD, "Do not switch the power off.");
         hp_line(&pg, 3, HCT_INK, "RETURN writes it again from the copy in memory.");
         hp_line(&pg, 4, HCT_MUTED, "If you leave, the board needs to be repaired with a JTAG cable.");
-        snprintf(pg.hint, sizeof(pg.hint), "RETURN writes again    ESC or LEFT leaves");
+        snprintf(pg.hint, sizeof(pg.hint), "RETURN writes again    <- or LEFT leaves");
     } else {
         hp_line(&pg, 2, HCT_INK, "The flash is as it was.");
         snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");

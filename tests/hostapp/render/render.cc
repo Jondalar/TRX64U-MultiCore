@@ -1394,7 +1394,7 @@ static void scenarios_t139(const char *out)
     hostui_test_browse_keep("/Usb0/t139");
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);                // src.bin
     hostui_test_key('c');
-    CHECK(hostui_test_pick() && has("foot='UP/DOWN select    RETURN opens a folder    LEFT up a folder    RETURN on .. or a file copies here    ESC cancels'"));
+    CHECK(hostui_test_pick() && has("foot='UP/DOWN select    RETURN opens a folder    LEFT up a folder    RETURN on .. or a file copies here    <- cancels'"));
     hostui_test_key(KEY_DELETE); hostui_test_key(KEY_DELETE);            // no delete while a target is picked
     CHECK(fsize("/Usb0/t139/src.bin") == 200000);
     hostui_test_key(KEY_UP);                                             // dst
@@ -1632,19 +1632,19 @@ static void scenarios_t139(const char *out)
         auto power_row = [](const char *nm) { for (int u = 0; u < 16; u++) hostui_test_key(KEY_UP); set_pick(nm); };      // UP does not wrap: from the top down to the row
         power_row("Power cycle");
         hostui_test_key(KEY_RETURN);
-        CHECK(has("Power cycle? RETURN = yes, ESC = no") && g_esp_calls == 0 && g_esp_off_calls == 0);   // the question, nothing run yet
+        CHECK(has("Power cycle? RETURN = yes, <- = no") && g_esp_calls == 0 && g_esp_off_calls == 0);   // the question, nothing run yet
         {
             extern const char *hostui_test_foot(void);
-            CHECK(!strcmp(hostui_test_foot(), "RETURN yes    ESC no") || (printf("foot: %s\n", hostui_test_foot()), false));      // review: the bar says the question's keys, not F8's
+            CHECK(!strcmp(hostui_test_foot(), "RETURN yes    <- no") || (printf("foot: %s\n", hostui_test_foot()), false));      // review: the bar says the question's keys, not F8's
             char pd[4096] = "";
             for (int k = 0; k < HC_NPAGES; k++) if (!strcmp(HC_PAGES[k].id, "settings")) HC_PAGES[k].dump(pd, sizeof(pd));
-            CHECK((!strncmp(pd, "page settings|", 14) && strstr(pd, "|RETURN yes    ESC no\n")) || (printf("dump: %.120s\n", pd), false));   // the page dump's foot is the screen's
+            CHECK((!strncmp(pd, "page settings|", 14) && strstr(pd, "|RETURN yes    <- no\n")) || (printf("dump: %.120s\n", pd), false));   // the page dump's foot is the screen's
         }
         hostui_test_key(KEY_RETURN);
         CHECK(g_esp_calls == 1 && g_esp_off_calls == 0 && has("Power cycle requested") && !has("Power cycle? RETURN"));
         power_row("Power off");
         hostui_test_key(KEY_RETURN);
-        CHECK(has("Power off? RETURN = yes, ESC = no") && g_esp_calls == 1 && g_esp_off_calls == 0);
+        CHECK(has("Power off? RETURN = yes, <- = no") && g_esp_calls == 1 && g_esp_off_calls == 0);
         hostui_test_key(KEY_RETURN);
         CHECK(g_esp_calls == 1 && g_esp_off_calls == 1 && has("Power off requested"));
         const int keys[] = { KEY_ESCAPE, KEY_LEFT, 'x' };                    // S5: ESC, LEFT and a letter end the question and run nothing
@@ -1653,9 +1653,9 @@ static void scenarios_t139(const char *out)
                 power_row(r ? "Power off" : "Power cycle");
                 int c0 = g_esp_calls, o0 = g_esp_off_calls;
                 hostui_test_key(KEY_RETURN);
-                CHECK(has(r ? "Power off? RETURN = yes, ESC = no" : "Power cycle? RETURN = yes, ESC = no"));
+                CHECK(has(r ? "Power off? RETURN = yes, <- = no" : "Power cycle? RETURN = yes, <- = no"));
                 hostui_test_key(keys[i]);
-                CHECK(g_esp_calls == c0 && g_esp_off_calls == o0 && has("Not done. Nothing was changed.") && !has("RETURN = yes, ESC = no"));
+                CHECK(g_esp_calls == c0 && g_esp_off_calls == o0 && has("Not done. Nothing was changed.") && !has("RETURN = yes, <- = no"));
                 hostui_test_settings(se, sizeof(se));
                 CHECK(strstr(se, r ? "sel=14|" : "sel=13|"));                    // still on the row
             }
@@ -1804,7 +1804,7 @@ static void scenarios_t148(const char *out)
     CHECK(strstr(cm, "goes /SD/cores/junk.txt") && strstr(cm, "goes /SD/cores/ghost/ghost.cfg") && strstr(cm, "goes /SD/roms/atari800/atarixl.rom"));
     CHECK(strstr(cm, "kept /SD/cores/ghost/saves/s.sav") && strstr(cm, "kept /SD/cores/ghost/    (holds saves, kept)"));
     CHECK(strstr(cm, "There twice or more") && strstr(cm, "in 2 places"));
-    CHECK(!strcmp(hostui_test_foot(), "UP/DOWN scroll    DEL delete the files that belong to no core    ESC back"));
+    CHECK(!strcmp(hostui_test_foot(), "UP/DOWN scroll    DEL delete the files that belong to no core    <- back"));
     snprintf(p, sizeof(p), "%s/cores_roms.png", out); png(p, 2);
     // DEL asks, RETURN is No
     hostui_test_key(KEY_DELETE);
@@ -1833,7 +1833,7 @@ static void scenarios_t148(const char *out)
     CHECK(fsize("/SD/cores/apple2/apple2.cfg") == 40 && fsize("/SD/cores/apple2/saves/a.sav") == 10 && fsize("/SD/cores/ghost/saves/s.sav") == 50);
     CHECK(!strcmp(hostui_test_cm_note(), "Deleted 3 entries (17 KiB)."));
     CHECK(!strstr(cm, "goes /") && !strstr(cm, "There twice or more"));
-    CHECK(!strcmp(hostui_test_foot(), "UP/DOWN scroll    ESC back"));
+    CHECK(!strcmp(hostui_test_foot(), "UP/DOWN scroll    <- back"));
     snprintf(p, sizeof(p), "%s/cores_roms_done.png", out); png(p, 2);
     // DEL with nothing to delete does nothing
     hostui_test_key(KEY_DELETE);
@@ -2745,7 +2745,7 @@ static void zip_hook(int phase, uint64_t done, uint64_t total)
         kb_push(g_zip_one ? 'o' : 'f');
     } else if (phase == -3 || phase == -4) {                              // the application's page / its list is up: the footer is the page's key line
         lv_refr_now(NULL);
-        CHECK(phase == -4 ? has("foot='UP/DOWN select    RETURN takes it    ESC cancels'") : has("foot='any key continues'"));
+        CHECK(phase == -4 ? has("foot='UP/DOWN select    RETURN takes it    <- cancels'") : has("foot='any key continues'"));
         char pp[600]; snprintf(pp, sizeof(pp), "%s/%s.png", g_zip_out, phase == -4 ? "unzip_one" : (g_zip_one ? "unzip_one_done" : "unzip_done")); png(pp, 2);
         g_zip_pics++;
         kb_push(KEY_RETURN);
@@ -4308,7 +4308,7 @@ static void picnote_case(const char *out, const char *name, int view, int want, 
     printf("PICNOTE %-18s mode %d: box %d '%s' / '%s' / '%s' / '%s' key %d above %d bottom %d off %d,%d\n", name, g_gw_mode, (int)shown, t0, l0, l1, kt, ky, up, by, cx, cy);
     snprintf(p, sizeof(p), "%s/picnote_%s.png", out, name);
     png_out(p, 1, hostui_test_canvas_w(), hostui_test_canvas_h(), 0, 0);
-    PCHECK(shown && !strcmp(t0, "Keep this picture?") && strstr(l1, "In 8 s") && strstr(kt, "RETURN keeps it") && strstr(kt, "LEFT or ESC goes back now"));
+    PCHECK(shown && !strcmp(t0, "Keep this picture?") && strstr(l1, "In 8 s") && strstr(kt, "RETURN keeps it") && strstr(kt, "LEFT or <- goes back now"));
     PCHECK(shown && ky - up >= 20 && ky + 20 <= by && by < hostui_test_canvas_h());          // one blank line before the key, the key inside the box, the box on the canvas
     PCHECK(shown && abs(cx) <= 2 && abs(cy) <= 2);                                          // in the middle of the screen
     g_hv_ms += 3000;
@@ -4358,7 +4358,7 @@ static void pmpage_case(void)
     hostui_test_key(KEY_RETURN);
     PCHECK(hv_state()->hdmi == tgt && hv_state()->pending && g_gw_wr == wr0 + 1);
     PCHECK(hostui_test_pq(t0, l0, l1, kt, sizeof(t0), &ky, &up, &by, &cx, &cy) && strstr(l0, tn) && strstr(l0, " Hz") && strstr(l1, "In 8 s") && strstr(l1, on)
-           && strstr(kt, "RETURN keeps it") && strstr(kt, "LEFT or ESC goes back now"));
+           && strstr(kt, "RETURN keeps it") && strstr(kt, "LEFT or <- goes back now"));
     hostui_test_key(KEY_LEFT);                                           // goes back at once, nothing stored
     PCHECK(hv_state()->hdmi == old && !hv_state()->pending && g_saved_hdmi == -1 && !hostui_test_pq(t0, l0, l1, kt, sizeof(t0), &ky, &up, &by, &cx, &cy));
     PCHECK(hostui_test_pm(cn, sizeof(cn), &sl, &rw, 0, 0) == 1 && !strcmp(cn, tn));       // the page stays, the cursor on the rejected mode
@@ -4666,13 +4666,13 @@ int main(int argc, char **argv)
         hostui_test_browse_at("/Usb0/pages");                          // the letters keep their action: C opens the target pick, "+" pages in it too
         hostui_test_key(KEY_DOWN);
         hostui_test_key('c');
-        CHECK(strstr(hostui_test_foot(), "ESC cancels") != NULL);
+        CHECK(strstr(hostui_test_foot(), "<- cancels") != NULL);
         hostui_test_key('+');
         CHECK(hostui_test_bsel() == pg + 2);
         hostui_test_key('-');
         CHECK(hostui_test_bsel() == 2);
         hostui_test_key(KEY_ESCAPE);
-        CHECK(strstr(hostui_test_foot(), "ESC cancels") == NULL);
+        CHECK(strstr(hostui_test_foot(), "<- cancels") == NULL);
     }
     {   // T101: the hint of a bundle that can be added is two lines, one key each, not a long line broken at a word
         hostui_test_browse_at("/Usb0/cores");

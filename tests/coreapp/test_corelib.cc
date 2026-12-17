@@ -38,6 +38,7 @@
 #include "svc_ctx.h"
 #include "svc_settings.h"
 #include "ops.h"
+#include "ops_glue.h"
 #include "exec.h"
 #include "keyboard.h"
 
@@ -351,6 +352,9 @@ struct CountOs : OsPort {
     void sleep_ms(uint32_t) { }
 };
 
+static const Setting *g_extra_rows;                                   // T323: rows the next Run adds to the descriptor's settings
+static int g_extra_n;
+
 struct Run {
     FakeFs fs;
     FakeIo io;
@@ -361,6 +365,7 @@ struct Run {
     DescRecord *rec;
     CoreDesc rd, d;
     Setting items[SETTINGS_MAX];
+    Setting rows[SETTINGS_MAX];
     Settings *st = 0;
     int bind_rc = 0;
     char bind_why[200];
@@ -374,6 +379,12 @@ struct Run {
         const char *pe = persist_extend(&rd, &d, items);                  // "Persist medium mounts", as the application adds it for a core that has slots
         CHECK(pe == 0);
         d.reset_ms = 1;
+        if (g_extra_n) {
+            memcpy(rows, d.settings, sizeof(Setting) * d.nsettings);
+            memcpy(rows + d.nsettings, g_extra_rows, sizeof(Setting) * g_extra_n);
+            d.settings = rows;
+            d.nsettings += g_extra_n;
+        }
         memset(&c, 0, sizeof(c));
         c.desc = &d;
         c.io = &io;
@@ -1176,6 +1187,68 @@ int main(int argc, char **argv)
         CHECK_STR(r.c.config, "");
         hooks_detach();
         g_chunks = 0;
+    }
+    // ---- (6) T323: a library's apply of a file row keeps the path with api->settings->set_text (S1 to S4)
+    {
+        static const char *const none[1] = { "" };
+        static const char *const ab[2] = { "A", "B" };
+        Setting rows[3];
+        memset(rows, 0, sizeof(rows));
+        rows[0].key = "Model ROM"; rows[0].values = none; rows[0].nvalues = 1; rows[0].when = WHEN_LIVE; rows[0].apply = "model.rom"; rows[0].kind = 3;
+        rows[1].key = "Model Mode"; rows[1].values = ab; rows[1].nvalues = 2;
+        rows[2].key = "Model Name"; rows[2].values = none; rows[2].nvalues = 1; rows[2].kind = 1; rows[2].base = 40;
+        g_extra_rows = rows;
+        g_extra_n = 3;
+        make_table();
+        Run r("[Model Core Settings]\nModel Mode=B\n");
+        g_extra_rows = 0;
+        g_extra_n = 0;
+        CHECK_EQ(r.attach(), 0);
+        CHECK(g_api->settings->size > offsetof(SvcSettings, set_text) && g_api->settings->set_text != 0);
+        static int applied, last_ok, ix_rom, ix_mode, ix_name;
+        applied = last_ok = 0;
+        ix_rom = g_api->settings->find("Model ROM");
+        ix_mode = g_api->settings->find("Model Mode");
+        ix_name = g_api->settings->find("Model Name");
+        CHECK(ix_rom >= 0 && ix_mode >= 0 && ix_name >= 0);
+        static const ArgSpec rom_args[] = { ARG_PATH("path") };
+        ops_of(&r.c)->add_op("model.rom", rom_args, 1, [](CoreCtx *, const OpArgs &a, OpOut &) -> int {
+            applied++;
+            last_ok = g_api->settings->set_text(ix_rom, a.s(0)) ? 1 : 0;
+            return OPE_OK;
+        });
+        // S1: the base calls the apply with the picked path (as the menu, REST settings.set and a staged .cfg do); the apply keeps it
+        OpIn in = in_str("path", "/usb0/roms/model.rom");
+        OpResult res;
+        CHECK_EQ(ops_call_direct(&r.c, "model.rom", &in, 1, &res), OPE_OK);
+        CHECK_EQ(applied, 1);                                                // the write did not call the apply again
+        CHECK_EQ(last_ok, 1);
+        CHECK_STR(g_api->settings->text(ix_rom), "/usb0/roms/model.rom");
+        CHECK_STR(r.st->text(ix_rom), "/usb0/roms/model.rom");
+        CHECK_EQ(g_api->settings->layer(ix_rom), 2);
+        // S2: a list setting, a bad index, a null text, a text that does not fit: false and nothing changed
+        const int mode_before = g_api->settings->value(ix_mode);
+        CHECK(!g_api->settings->set_text(ix_mode, "A"));
+        CHECK_EQ(g_api->settings->value(ix_mode), mode_before);
+        CHECK(!g_api->settings->set_text(-1, "x"));
+        CHECK(!g_api->settings->set_text(r.st->count(), "x"));
+        CHECK(!g_api->settings->set_text(ix_rom, 0));
+        CHECK_STR(g_api->settings->text(ix_rom), "/usb0/roms/model.rom");
+        std::string longt(128, 'x');
+        CHECK(!g_api->settings->set_text(ix_rom, longt.c_str()));
+        CHECK_STR(g_api->settings->text(ix_rom), "/usb0/roms/model.rom");
+        std::string fit(127, 'y');
+        CHECK(g_api->settings->set_text(ix_name, fit.c_str()));              // the longest text that fits; a plain text row takes it too
+        CHECK_STR(g_api->settings->text(ix_name), fit.c_str());
+        CHECK(g_api->settings->set_text(ix_name, "Model"));
+        // S3: the path is in the .cfg the base wrote and comes back from it at the next start
+        CHECK(r.fs.text("/sd/cores/modelcore.cfg").find("Model ROM=/usb0/roms/model.rom") != std::string::npos);
+        Settings again(r.d.settings, r.d.nsettings, r.d.store, &r.fs, "/sd/cores/modelcore.cfg", 0);
+        again.load();
+        CHECK_STR(again.text(ix_rom), "/usb0/roms/model.rom");
+        CHECK_STR(again.text(ix_name), "Model");
+        CHECK_EQ(again.value(ix_mode), 1);
+        hooks_detach();
     }
     if (!g_fails) {
         printf("test_corelib: %d checks\n", g_checks);

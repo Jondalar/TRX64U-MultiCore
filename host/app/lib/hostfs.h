@@ -35,7 +35,8 @@ bool hostfs_stat(const char *path, uint32_t *size, uint32_t *mtime);
 // T139: the file layer fileops.cc works on, over the FileManager (delete, copy and move in the File Browser).
 FoFs *hostfs_fo(void);
 
-// T148: the listing and the manifest names the "Cores and ROMs" page (coremaint.cc) reads, over the FileManager.
+// T148: the listing and the reads of a .cor (coremaint.h CmFs) over the FileManager. F8 > Cores and ROMs and the setup read the cores through the core table in
+// front of it (coretable.h host_cores(), T319); the Config overlay's patch list lists folders with it directly.
 CmFs *hostfs_cm(void);
 
 struct File;

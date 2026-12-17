@@ -6,7 +6,7 @@
 //   tools/menusim/run.sh --host [--mode M] [--scale N]                     the window
 //   tools/menusim/run.sh --host --keys DOWN,RETURN --shot out.png [...]    headless: the keys, one PNG, end
 //   --edid FILE      T294: the screen answers with this EDID (the tree _wiz has edid60.bin and edid50.bin); without it nobody answers (the Q9 list)
-//   --shot-scan FILE [--scan-nth N]  T299 round 2: the picture of the Nth frame that shows a scan's progress line ("(ESC stops)"), taken while the scan runs
+//   --shot-scan FILE [--scan-nth N]  T299 round 2: the picture of the Nth frame that shows a scan's progress line ("(<- stops)"), taken while the scan runs
 //   --first-start    T294 D6: host.cfg has no mark of the setup wizard: the menu comes up with it, as at the first start
 //   --tour-layouts FILE  T299 S10, S11: the coach's last placement of the run appended as "<shot name>|<line>" (tour_log.h; tests/coreapp/tour_layouts.inc)
 //   --steps FILE [--shots DIR] [--redraw-each]  T239.6 D17: the A/B run of same_host.sh: one line per step (see "the A/B steps" below), with --shots the PNG
@@ -128,12 +128,12 @@ static void shot_png(const char *path)
     printf("%s\n", path);
 }
 
-// --shot-scan: the picture of the first frame that shows a scan's progress line ("(ESC stops)" in a label), taken while the scan runs; then the run ends.
+// --shot-scan: the picture of the first frame that shows a scan's progress line ("(<- stops)" in a label), taken while the scan runs; then the run ends.
 static char g_prog_text[160];
 static bool has_progress(lv_obj_t *o)
 {
     if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) { return false; }
-    if (lv_obj_check_type(o, &lv_label_class) && strstr(lv_label_get_text(o), "(ESC stops)")) { snprintf(g_prog_text, sizeof(g_prog_text), "%s", lv_label_get_text(o)); return true; }
+    if (lv_obj_check_type(o, &lv_label_class) && strstr(lv_label_get_text(o), "(<- stops)")) { snprintf(g_prog_text, sizeof(g_prog_text), "%s", lv_label_get_text(o)); return true; }
     for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) {
         if (has_progress(lv_obj_get_child(o, (int32_t)i))) { return true; }
     }

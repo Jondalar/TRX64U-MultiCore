@@ -1,6 +1,6 @@
 # T309 — The FLI picture of Popel Premiere shows no late raster line on the SuperCPU core, or the demo's own code is shown to cause them
 
-**Status:** BUILDING (0.3.4 bundle n034-bundle, 2026-12-16): fixed, confirmed by the reporter and on the board 2026-12-15; it moves to DONE after the merge into integration. Before: IN PROGRESS (2026-12-15). The core fix is built on branch `pkg034-c64scpu` (§5, S3's core part); open: the board capture of S3, D3.
+**Status:** DONE (2026-12-17): merged into integration with the 0.3.4 bundle (#389); S3 by the reporter and the board, Alex accepted S4 and D3 as answered (12-17). Before: BUILDING (0.3.4 bundle n034-bundle, 2026-12-16): fixed, confirmed by the reporter and on the board 2026-12-15; it moves to DONE after the merge into integration. Before: IN PROGRESS (2026-12-15). The core fix is built on branch `pkg034-c64scpu` (§5, S3's core part); open: the board capture of S3, D3.
 **Repo:** TRX64U-MultiCore — the gateware of `cores/c64scpu/` (the 65816 and its memory path, if S1 and S2 find the cause there), a measuring
 tool under `tools/`. Program data of the demo never goes into a repository (as T241 S1).
 **Issue:** [#353](https://github.com/Jondalar/TRX64U-MultiCore/issues/353) (Backlog, no release yet)
@@ -215,3 +215,8 @@ The row at video y~400 carries a dash in almost every frame.
   Alex's board. No capture needs a criterion in numbers.
 - **S4:** the measuring script `tools/video_linediff.py` is in the tree (it produced the measurement of §1) and is not needed for S3 now: the proof of S3
   is the reporter and the board, not a new capture. No further measuring script is built.
+
+### Accepted (2026-12-17)
+
+- Alex, asked whether the S4 measuring step may stay unbuilt and D3 stays answered by the reporter and the board (translated): "It is ok."
+  T309 is DONE.

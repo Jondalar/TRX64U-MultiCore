@@ -97,7 +97,7 @@ is a call the base makes itself. The library that is the whole code of a core is
 This package is base API @ABI_MAJOR@.@ABI_MINOR@. The same number is `U2A_ABI_MAJOR` and `U2A_BASE_MINOR` in `include/libfmt.h`, the `base_api` line of
 `base/version.toml` (the base of this package), and the `base_api` line of `VERSION`. A file says in `LIB_NEEDS` (`APP_NEEDS`)
 (`base>=@ABI_MAJOR@.@ABI_MINOR@`) which base API it needs; the loader refuses a file that needs a newer base, with a message that names both versions
-("needs base 4.3, this base is 4.2"), and a file built for another major (a file of major 3 is refused: build it again against this package).
+("needs base 4.4, this base is 4.3"), and a file built for another major (a file of major 3 is refused: build it again against this package).
 
 The public headers of this package are the files of `include/`. Their content hash, comments and blanks left out, starts with `@API_HASH@`.
 In the source repository a lock file holds that hash for every version, and the lint is red when the headers of a released version change. There is one base minor per SDK release: what is added before the release stays under the coming minor (SDK 0.2.0 is base 3.2).
@@ -299,6 +299,14 @@ The description record (TOML A, `tools/descrec.py`) is new: an application built
 - **Host hand-over (T287).** The start file and the hand-over carry the host's F8 "Joystick in menus" (`joymenu`); the menu follows it (default Off).
 - **Unknown core (T318).** `wizpanel` has the picture state `WIZP_PIC_UNKNOWN` (a yellow "?").
 
+
+## What is new in 0.6.6 (base API 4.3, T323)
+
+The base API is 4.3 (4.2 is released with SDK 0.6.4 and 0.6.5 and stays as it was). A library built against 4.0 to 4.2 loads and runs on 4.3 unchanged.
+
+- **`api->settings->set_text` (T323, `api.md` 4.13.20).** The settings group has a text write at the end of its table. The apply of a file row (`file = true`) receives
+  the picked path; it calls `set_text(ix, path)` to keep it as the row's text. The call stores the text of a text, secret, file or folder setting in the core layer
+  and runs no apply (`set` takes a list position only). A library that must also run on a base before 4.3 tests the `size` of the settings table before it calls it.
 
 ## What is new in 0.6.3 (base API 4.1)
 
