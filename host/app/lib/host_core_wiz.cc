@@ -129,6 +129,8 @@ struct ProgressCm : CmFs {
     bool core_name(const char *p, char *name, int n) { return in.core_name(p, name, n); }
     bool core_roms(const char *p, CmRows *out) { return in.core_roms(p, out); }
     bool core_setting(const char *p, const char *k, const char *v, char *s, int sc, char *d, int dc) { return in.core_setting(p, k, v, s, sc, d, dc); }
+    bool core_read(const char *p, CmCoreRead *out) { return in.core_read(p, out); }
+    bool core_known(const char *p) { return in.core_known(p); }
     bool progress(const char *what, int done, int total, const char *file) { return g_env.progress && g_env.progress(g_env.ctx, what, done, total, file); }
 };
 
@@ -157,10 +159,16 @@ void read_picture(void)
     g_pic_read = true;
     char hv[24] = "";
     const bool have_host = host_value(s, hv, sizeof(hv));
+    int todo = 0, done = 0;                                     // T319: the cores the table (g_env.cm) does not hold are the steps
+    for (int i = 0; i < g_ncores; i++) {
+        char path[CM_PATH];
+        wz_core_path(g_m->cores[i], path, sizeof(path));
+        todo += !g_env.cm->core_known(path);
+    }
     for (int i = 0; i < g_ncores; i++) {
         char path[CM_PATH], def[24], st2[48], d2[24];
         wz_core_path(g_m->cores[i], path, sizeof(path));
-        if (g_env.progress && g_env.progress(g_env.ctx, "Reading cores", i + 1, g_ncores, g_m->cores[i].file)) {
+        if (!g_env.cm->core_known(path) && g_env.progress && g_env.progress(g_env.ctx, "Reading cores", ++done, todo, g_m->cores[i].file)) {
             snprintf(g_note, sizeof(g_note), "Stopped with ESC: the list of cores is not complete.");
             g_note_tone = HCT_WARN;
             break;
@@ -196,8 +204,8 @@ void read_folders(void)
     }
 }
 
-// D15: read at every entry, so a file copied in meanwhile (FTP) shows; the cursor stays on its row. A read after the first keeps the cores' names (each .cor is
-// opened once more, for its ROM rows: second review)
+// D15: read at every entry, so a file copied in meanwhile (FTP) shows; the cursor stays on its row. T319: the cores come from the table g_env.cm, which opens
+// only a .cor it does not hold or whose size or date changed; the ROM folders are listed every time
 void read_roms(void)
 {
     ProgressCm pc(*g_env.cm);

@@ -185,7 +185,7 @@ status registers, and the firmware starts without protection.
 8.7.1 The page lists the folders of the cores, the ROM files and saves in them, files that belong to no core, and files that are
 there twice. It deletes the files that belong to no core.
 
-8.7.2 Press **RETURN** on the row `Cores and ROMs`. The host reads the `cores` folders of the SD card and the USB media (not `Flash`). While it reads, the note of the page names the step (`Reading cores 7 of 21 (ESC stops): c128.cor`, then `Comparing ROM files 2 of 5 (ESC stops): kernal.bin`). **ESC** or **RUN/STOP** ends the reading; the page does not open and the settings stay. Then the page opens.
+8.7.2 Press **RETURN** on the row `Cores and ROMs`. The host reads the `cores` folders of the SD card and the USB media (not `Flash`). While it reads, the note of the page names the step (`Reading cores 7 of 21 (ESC stops): c128.cor`, then `Comparing ROM files 2 of 5 (ESC stops): kernal.bin`). The host keeps what it read from each `.cor` until the host restarts: it reads a `.cor` again only when the file is new or its size or date changed. A second visit, or a visit after F8 > Setup, shows no `Reading cores` when no `.cor` changed. **ESC** or **RUN/STOP** ends the reading; the page does not open and the settings stay. Then the page opens.
 
 ![The page Cores and ROMs: one line per core with its ROMs and saves, then the files that belong to no core, then the doubles](img/host-cores-page.png)
 

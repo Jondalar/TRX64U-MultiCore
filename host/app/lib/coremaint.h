@@ -21,10 +21,12 @@
 struct CmEntry {
     char name[56];
     bool dir;
+    uint32_t mtime;           // T319: a file's directory date, FAT date << 16 | time (hostfs_stat's), 0 when the listing does not give it; in the padding before size
     uint64_t size;
 };
 
 struct CmRows;
+struct CmCoreRead;
 
 struct CmFs {
     virtual ~CmFs() { }
@@ -40,6 +42,11 @@ struct CmFs {
         (void)cor_path; (void)key; (void)value; (void)store; (void)scap; (void)def; (void)dcap;
         return false;
     }
+    // T319: what the three calls above answer, and the settings the host shares with the cores, out of one read of the .cor (the core table, coretable.h, keeps
+    // it). False when the file cannot be opened. The default asks core_name and core_roms and leaves the shared settings to core_setting (a bench's file system).
+    virtual bool core_read(const char *cor_path, CmCoreRead *out);
+    // T319: the answers for this .cor are at hand without a read (the core table holds them): a scan counts and shows no "Reading cores" step for it. Default: never.
+    virtual bool core_known(const char *cor_path) { (void)cor_path; return false; }
     // T239.6 S10: called before each step of the scan with what is being done ("Reading cores", "Comparing ROM files"), the step (from 1), the steps of the phase and the file;
     // true ends the scan (ESC on the board). The default does nothing, so a view that does not show the scan is not asked.
     virtual bool progress(const char *what, int done, int total, const char *file) { (void)what; (void)done; (void)total; (void)file; return false; }
@@ -77,6 +84,40 @@ bool cm_rows_from_record(const uint8_t *rec, uint32_t n, CmRows *out);
 // T294 D2: the core setting `key` of a description record (section 4, the core's own settings) is a choice whose values hold `value`: true, the store of the record's
 // core section in `store` and the default's label in `def`. False for a record without the core's data sections or without such a setting.
 bool cm_setting_from_record(const uint8_t *rec, uint32_t n, const char *key, const char *value, char *store, int scap, char *def, int dcap);
+
+// T319: one read of a .cor (CmFs::core_read): its name, its ROM rows and the settings the host shares with the cores (coreapp/src/hostshare.h, T294 D7), which
+// is all the host asks of a .cor. The shared settings are kept as the answers of cm_setting_from_record for each value the host's row maps, so the setup's
+// question (a shared setting and one of its mapped values) is answered without the record.
+#define CM_SHARE 1            // the rows of hostshare_table() a read answers (it has one, System Mode); a row past these is asked of the .cor each time
+struct CmShare {
+    uint8_t vals;             // bit i: cm_setting_from_record(key, the row's v[i].core) is true
+    char def[24];             // the default's label of that setting (the setup's PicCore::now holds 24)
+};
+struct CmCoreRead {
+    uint32_t size, mtime;     // the file's size and directory date as the listing gives them (CmEntry), 0 when not known
+    bool named;               // core_name's answer, in name
+    char name[48];
+    bool roms;                // core_roms's answer, in rows
+    CmRows rows;
+    bool shared;              // store and share hold the answers; false: the reader does not give them (core_setting asks the .cor)
+    char store[48];           // the record's core store ("" when the record has none: then no shared setting is true)
+    CmShare share[CM_SHARE];
+    CmCoreRead() : size(0), mtime(0), named(false), roms(false), shared(false) { name[0] = store[0] = 0; }
+};
+// The rows (cm_rows_from_record) and the shared settings of a description record, from one parse; out->roms and out->shared say what it found.
+void cm_read_record(const uint8_t *rec, uint32_t n, CmCoreRead *out);
+
+inline bool CmFs::core_read(const char *cor_path, CmCoreRead *out)
+{
+    out->size = out->mtime = 0;
+    out->named = core_name(cor_path, out->name, sizeof(out->name));
+    if (!out->named) {
+        out->name[0] = 0;
+    }
+    out->roms = core_roms(cor_path, &out->rows);
+    out->shared = false;
+    return true;
+}
 
 struct CmCore {
     char medium[12];          // "SD"
@@ -144,7 +185,7 @@ struct CmRomList {
     CmRomCore core[CM_CORES];
 };
 // False when CmFs::progress ended it (what was read so far is in *out; `found` counts every .cor there is all the same). `again` (T294 D15, second review):
-// *out holds a list read before; a core of the same medium and file keeps the name read then, so a read at every entry to the page opens each .cor once.
+// *out holds a list read before; a core of the same medium and file keeps the name read then. A .cor the CmFs holds (core_known: the core table, T319) is no step.
 bool cm_rom_list(CmFs &list, CmRomList *out, bool again = false);
 // The text of CmRomCore::missing: "BASIC: basic-4.bin (+2 more names); Editor: edit-4.bin, edit4 or e.bin". Every role with its first name always; then, in order,
 // a row shows all its names, and after that a row that shows one says how many more it takes, while the text stays within `budget` characters (0: no limit).

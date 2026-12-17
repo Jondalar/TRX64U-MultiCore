@@ -272,6 +272,9 @@ struct ProgressFs : CmFs {
     int list(const char *dir, CmEntry *out, int max) { return in.list(dir, out, max); }
     bool core_name(const char *p, char *name, int n) { return in.core_name(p, name, n); }
     bool core_roms(const char *p, CmRows *out) { return in.core_roms(p, out); }
+    bool core_setting(const char *p, const char *k, const char *v, char *s, int sc, char *d, int dc) { return in.core_setting(p, k, v, s, sc, d, dc); }
+    bool core_read(const char *p, CmCoreRead *out) { return in.core_read(p, out); }
+    bool core_known(const char *p) { return in.core_known(p); }      // T319: a core the table holds is no "Reading cores" step
     bool progress(const char *what, int done, int total, const char *file) { return env.progress && env.progress(env.ctx, what, done, total, file); }
 };
 }  // namespace

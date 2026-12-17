@@ -1,6 +1,7 @@
 #include "coremaint.h"
 #include "sha256.h"
 #include "descrec.h"
+#include "hostshare.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -426,12 +427,11 @@ static bool row_add(CmRows *o, const char *role, const char *const *names, int n
     return true;
 }
 
-bool cm_rows_from_record(const uint8_t *rec, uint32_t n, CmRows *out)
+// The rows of a parsed record (cm_rows_from_record, cm_read_record)
+static bool rows_of(const DescRecord *d, CmRows *out)
 {
     out->n = 0;
-    DescRecord *d = new DescRecord;                  // large (the tables of a menu): on the heap, and only while a core is read
-    char why[120];
-    bool ok = descrec_parse(rec, n, d, why, sizeof(why)) == 0 && d->has_core && d->sec;
+    bool ok = d->has_core && d->sec;
     for (int i = 0; ok && i < d->sec->nroms; i++) {
         const RomSpec &r = d->sec->roms[i];
         ok = row_add(out, r.role, r.names, ROM_NAMES_MAX, r.sizes, (r.required ? 1 : 0) | (r.shared ? 2 : 0) | (r.into ? 8 | (r.into << 4) : 0), r.set);
@@ -440,10 +440,41 @@ bool cm_rows_from_record(const uint8_t *rec, uint32_t n, CmRows *out)
         const RomSetSpec &q = d->sec->romset;
         ok = row_add(out, q.role, &q.ext, 1, q.sizes, 1 | 4, 0);
     }
-    delete d;
     if (!ok) {
         out->n = 0;
     }
+    return ok;
+}
+
+// The first choice setting `key` of a parsed record whose values hold `value`; null when there is none or the record has no core store (cm_setting_from_record)
+static const Setting *setting_of(const DescRecord *d, const char *key, const char *value)
+{
+    if (!d->has_core || !d->sec || !d->sec->ident.store || !d->sec->ident.store[0]) {
+        return 0;
+    }
+    for (int i = 0; i < d->ncsettings; i++) {
+        const Setting &s = d->csettings[i];
+        if (s.kind || !s.key || strcasecmp(s.key, key) || !s.values) {
+            continue;
+        }
+        for (int v = 0; v < s.nvalues; v++) {
+            if (s.values[v] && !strcasecmp(s.values[v], value)) {
+                return &s;
+            }
+        }
+    }
+    return 0;
+}
+
+static const char *def_label(const Setting &s) { return s.def >= 0 && s.def < s.nvalues && s.values[s.def] ? s.values[s.def] : ""; }
+
+bool cm_rows_from_record(const uint8_t *rec, uint32_t n, CmRows *out)
+{
+    out->n = 0;
+    DescRecord *d = new DescRecord;                  // large (the tables of a menu): on the heap, and only while a core is read
+    char why[120];
+    bool ok = descrec_parse(rec, n, d, why, sizeof(why)) == 0 && rows_of(d, out);
+    delete d;
     return ok;
 }
 
@@ -452,24 +483,42 @@ bool cm_setting_from_record(const uint8_t *rec, uint32_t n, const char *key, con
     store[0] = def[0] = 0;
     DescRecord *d = new DescRecord;                  // as cm_rows_from_record: on the heap, only while it is read
     char why[120];
-    bool ok = false;
-    if (descrec_parse(rec, n, d, why, sizeof(why)) == 0 && d->has_core && d->sec && d->sec->ident.store && d->sec->ident.store[0]) {
-        for (int i = 0; i < d->ncsettings && !ok; i++) {
-            const Setting &s = d->csettings[i];
-            if (s.kind || !s.key || strcasecmp(s.key, key) || !s.values) {
-                continue;
-            }
-            for (int v = 0; v < s.nvalues && !ok; v++) {
-                ok = s.values[v] && !strcasecmp(s.values[v], value);
-            }
-            if (ok) {
-                snprintf(store, scap, "%s", d->sec->ident.store);
-                snprintf(def, dcap, "%s", s.def >= 0 && s.def < s.nvalues && s.values[s.def] ? s.values[s.def] : "");
+    const Setting *s = descrec_parse(rec, n, d, why, sizeof(why)) == 0 ? setting_of(d, key, value) : 0;
+    if (s) {
+        snprintf(store, scap, "%s", d->sec->ident.store);
+        snprintf(def, dcap, "%s", def_label(*s));
+    }
+    delete d;
+    return s != 0;
+}
+
+void cm_read_record(const uint8_t *rec, uint32_t n, CmCoreRead *out)
+{
+    out->roms = false;
+    out->shared = true;                              // the answers are known: a record that does not parse answers every setting false, as cm_setting_from_record does
+    out->rows.n = 0;
+    out->store[0] = 0;
+    memset(out->share, 0, sizeof(out->share));
+    DescRecord *d = new DescRecord;                  // as cm_rows_from_record: on the heap, only while it is read
+    char why[120];
+    if (descrec_parse(rec, n, d, why, sizeof(why)) == 0) {
+        out->roms = rows_of(d, &out->rows);
+        if (d->has_core && d->sec && d->sec->ident.store) {
+            snprintf(out->store, sizeof(out->store), "%s", d->sec->ident.store);
+        }
+        int nrow;
+        const HostShare *t = hostshare_table(&nrow);
+        for (int r = 0; r < nrow && r < CM_SHARE; r++) {
+            for (int v = 0; v < t[r].nv && v < 8; v++) {
+                const Setting *s = setting_of(d, t[r].key, t[r].v[v].core);
+                if (s && !out->share[r].vals) {
+                    snprintf(out->share[r].def, sizeof(out->share[r].def), "%s", def_label(*s));
+                }
+                out->share[r].vals |= s ? (uint8_t)(1u << v) : 0;
             }
         }
     }
     delete d;
-    return ok;
 }
 
 
@@ -648,7 +697,9 @@ static void scan_medium(CmFs &list, FoFs &fs, CmReport *rep, const char *medium)
             g_cut = true;
             continue;
         }
-        if (list.progress("Reading cores", ++g_step, g_steps, e[i].name)) {
+        char path[CM_PATH], base[56];
+        snprintf(path, sizeof(path), "%s/%s", cores, e[i].name);
+        if (!list.core_known(path) && list.progress("Reading cores", ++g_step, g_steps, e[i].name)) {   // T319: a core the table holds is no step
             g_stopped = true;
             return;
         }
@@ -656,8 +707,6 @@ static void scan_medium(CmFs &list, FoFs &fs, CmReport *rep, const char *medium)
         memset(&c, 0, sizeof(c));
         snprintf(c.medium, sizeof(c.medium), "%s", medium);
         snprintf(c.file, sizeof(c.file), "%s", e[i].name);
-        char path[CM_PATH], base[56];
-        snprintf(path, sizeof(path), "%s/%s", cores, e[i].name);
         snprintf(base, sizeof(base), "%s", e[i].name);
         base[strlen(base) - 4] = 0;
         if (!list.core_name(path, c.name, sizeof(c.name))) {
@@ -756,7 +805,9 @@ bool cm_scan(CmFs &list, FoFs &fs, CmReport *rep)
         snprintf(cores, sizeof(cores), "/%s/cores", media[i].name);
         int n = list.list(cores, le0, CM_DIR);
         for (int k = 0; k < n; k++) {
-            g_steps += !le0[k].dir && ends_with(le0[k].name, ".cor");
+            char path[CM_PATH];
+            snprintf(path, sizeof(path), "%s/%s", cores, le0[k].name);
+            g_steps += !le0[k].dir && ends_with(le0[k].name, ".cor") && !list.core_known(path);   // T319: the .cor files that are read
         }
     }
     for (int i = 0; i < nm; i++) {
@@ -851,9 +902,9 @@ bool cm_rom_list(CmFs &list, CmRomList *out, bool again)
     out->n = out->found = 0;
     static CmEntry media[8];
     int nm = list.list("/", media, 8);
-    int steps = 0, step = 0;
-    for (int pass = 0; pass < 2; pass++) {                  // the first pass counts the steps (one per .cor), the second reads
-        out->found = steps;                                 // review nit: a scan stopped with ESC still says how many cores there are
+    int steps = 0, step = 0, total = 0;
+    for (int pass = 0; pass < 2; pass++) {                  // the first pass counts the steps (one per .cor that is read), the second reads
+        out->found = total;                                 // review nit: a scan stopped with ESC still says how many cores there are
         for (int i = 0; i < nm; i++) {
             if (!media[i].dir || !strcasecmp(media[i].name, "flash")) {
                 continue;
@@ -865,14 +916,18 @@ bool cm_rom_list(CmFs &list, CmRomList *out, bool again)
                 if (le0[k].dir || !ends_with(le0[k].name, ".cor")) {
                     continue;
                 }
+                char path[CM_PATH], base[56];
+                snprintf(path, sizeof(path), "%s/%s", cores, le0[k].name);
+                const bool known_here = list.core_known(path);        // T319: a core the table holds is no step
                 if (pass == 0) {
-                    steps++;
+                    total++;
+                    steps += !known_here;
                     continue;
                 }
                 if (out->n >= CM_CORES) {
                     continue;
                 }
-                if (list.progress("Reading cores", ++step, steps, le0[k].name)) {
+                if (!known_here && list.progress("Reading cores", ++step, steps, le0[k].name)) {
                     return false;
                 }
                 char known[sizeof(out->core[0].name)];
@@ -887,8 +942,6 @@ bool cm_rom_list(CmFs &list, CmRomList *out, bool again)
                 memset(&c, 0, sizeof(c));
                 snprintf(c.medium, sizeof(c.medium), "%s", media[i].name);
                 snprintf(c.file, sizeof(c.file), "%s", le0[k].name);
-                char path[CM_PATH], base[56];
-                snprintf(path, sizeof(path), "%s/%s", cores, le0[k].name);
                 snprintf(base, sizeof(base), "%s", le0[k].name);
                 base[strlen(base) - 4] = 0;
                 if (have_name) {

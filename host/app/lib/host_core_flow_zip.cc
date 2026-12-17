@@ -7,6 +7,7 @@
 #include "ctx.h"
 #include "keyboard.h"
 #include "mediaui.h"
+#include "coretouch.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -381,6 +382,15 @@ bool ZipJob::run()
     }
     g_job = 0;
     rig_->ld.set_dlg(0);
+    if (handle >= 0) {                                          // T319 S4: what unzip wrote lies beside the .zip or in a folder there: the core table forgets the .cor files below
+        char where[sizeof(path)];
+        snprintf(where, sizeof(where), "%s", path);
+        char *sl = strrchr(where, '/');
+        if (sl && sl != where) {
+            *sl = 0;
+        }
+        core_touched(where);
+    }
     flog(env, "[host] unzip %s (%s): rc %d %s%s", file, act, app_rc, err[0] ? err : "", reply);
     state = HCJ_RESULT;
     if (err[0] || app_rc != 0) {

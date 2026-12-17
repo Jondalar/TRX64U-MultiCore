@@ -14,6 +14,7 @@
 #include "host_core_flow_zip.h"
 #include "host_core_job.h"
 #include "keyboard.h"
+#include "coretouch.h"
 
 extern "C" int app_main(const LibApi *api, AppCtx *ctx);               // apps/unzip/glue.cc, compiled for the Mac
 
@@ -116,9 +117,14 @@ static bool any_page(const Rig &r, const char *needle)
     return false;
 }
 
+// T319 S4: what unzip tells the core table (coretouch.h)
+static std::vector<std::string> g_touched;
+static void rec_touch(const char *p) { g_touched.push_back(p); }
+
 int main(int argc, char **argv)
 {
     setvbuf(stdout, 0, _IONBF, 0);
+    core_touch_hook() = rec_touch;
     CHECK(argc == 2);
     std::string dir = argv[1];
     Bytes u1 = slurp(dir + "/unzip.u2a"), zip = slurp(dir + "/t.zip");
@@ -143,8 +149,10 @@ int main(int argc, char **argv)
         r.keys.push_back('f');                                           // the question: into a folder
         r.keys.push_back(KEY_RETURN);                                    // the application's page "Extracted N files into ..."
         int runs0 = hc_zip_runs();
+        g_touched.clear();
         bool ok = run_job(z, "/SD/games/t.zip");
         CHECK(ok);
+        CHECK(g_touched.size() == 1 && g_touched[0] == "/SD/games");      // T319 S4: the folder of the zip goes out of the core table
         CHECK_EQ(hc_zip_runs(), runs0 + 1);
         CHECK(any_page(r, "F   unpack into a folder") && any_page(r, "H   unpack here") && any_page(r, "O   extract one file"));   // the three actions
         CHECK(any_page(r, "Extracted "));

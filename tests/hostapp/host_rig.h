@@ -449,9 +449,39 @@ struct BenchCm : CmFs {
             snprintf(out[i].name, sizeof(out[i].name), "%s", tmp[i].name);
             out[i].dir = tmp[i].dir;
             out[i].size = tmp[i].size64;
+            out[i].mtime = 0;
+            char d[600], f[700];
+            struct stat st;
+            fpath(d, sizeof(d), dir);
+            snprintf(f, sizeof(f), "%s/%s", d, tmp[i].name);
+            if (!tmp[i].dir && !stat(f, &st)) out[i].mtime = (uint32_t)st.st_mtime ? (uint32_t)st.st_mtime : 1;   // T319: the date, as the rig's hostfs_stat gives it
         }
         free(tmp);
         return n;
+    }
+    // T319: the board's one read (hostfs.cc HostCm::core_read) over the tree: the name as core_name gives it, record 6 parsed once, the file's size and date
+    int reads = 0;                                       // .cor files read (the menu simulator's T319 check)
+    bool core_read(const char *path, CmCoreRead *out)
+    {
+        reads++;
+        char d[600];
+        fpath(d, sizeof(d), path);
+        struct stat st;
+        if (stat(d, &st) || S_ISDIR(st.st_mode)) return false;
+        out->size = (uint32_t)st.st_size;
+        out->mtime = (uint32_t)st.st_mtime ? (uint32_t)st.st_mtime : 1;
+        out->named = core_name(path, out->name, sizeof(out->name));
+        if (!out->named) out->name[0] = 0;
+        out->roms = false;
+        out->shared = true;
+        out->store[0] = 0;
+        out->rows.n = 0;
+        memset(out->share, 0, sizeof(out->share));
+        uint32_t n = 0;
+        uint8_t *rec = rig_record(path, &n);
+        if (rec) cm_read_record(rec, n, out);
+        free(rec);
+        return true;
     }
     bool core_name(const char *path, char *name, int n)
     {
