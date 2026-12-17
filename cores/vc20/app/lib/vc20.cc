@@ -217,11 +217,11 @@ static int op_set_jiffy(CoreCtx *c, const OpArgs &a, OpOut &o)
     return pick_kernal(c, o);
 }
 
-// The names the old application tried (the VICE and the Commodore part names), first match wins. The KERNAL row keeps VICE's NTSC file as its last name: a
-// folder with only that file starts, as before T316 D8. The NTSC rows are optional; System Mode NTSC takes them (pick_kernal).
+// The names the old application tried (the VICE and the Commodore part names), first match wins. The KERNAL row names no NTSC file (T316 D10): a folder
+// without a PAL KERNAL does not start, the missing row is named. The NTSC rows are optional; System Mode NTSC takes them (pick_kernal).
 static const RomSpec roms[8] = {
     { "BASIC", { "basic.bin", "basic", "basic-901486-01.bin", 0 }, { VC20_BASIC_BYTES, 0 }, true, 0, "vc20.put_basic" },
-    { "KERNAL", { "kernal.bin", "kernal", "kernal.901486-07.bin", "kernal.901486-06.bin", 0 }, { VC20_KERNAL_BYTES, 0 }, true, 0, "vc20.put_kernal" },
+    { "KERNAL", { "kernal.bin", "kernal", "kernal.901486-07.bin", 0 }, { VC20_KERNAL_BYTES, 0 }, true, 0, "vc20.put_kernal" },
     { "NTSC KERNAL", { "kernal-ntsc.bin", "kernal_ntsc.bin", NTSC_KERNAL_FILE, "kernal-901486-06.bin", 0 }, { VC20_KERNAL_BYTES, 0 }, false, 0, "vc20.put_ntsc_kernal" },
     { "CHAR", { "char.bin", "chargen.bin", "chargen", "characters.bin", "chargen-901460-03.bin", "chargen-901460-02.bin", 0 },
       { VC20_CHAR_BYTES, 0 }, true, 0, "vc20.put_char" },

@@ -18,7 +18,7 @@
     { "Amstrad CPC 464 / 664 / 6128", "cpc", "CPC 6128 BASIC", "basic6128.rom", { 16384, 0, 0 }, 0, 4 },
     { "Amstrad CPC 464 / 664 / 6128", "cpc", "AMSDOS", "amsdos.rom", { 16384, 0, 0 }, 0, 6 },
     { "VIC-20", "vc20", "BASIC", "basic.bin|basic|basic-901486-01.bin", { 8192, 0, 0 }, 1, 0 },
-    { "VIC-20", "vc20", "KERNAL", "kernal.bin|kernal|kernal.901486-07.bin|kernal.901486-06.bin", { 8192, 0, 0 }, 1, 0 },
+    { "VIC-20", "vc20", "KERNAL", "kernal.bin|kernal|kernal.901486-07.bin", { 8192, 0, 0 }, 1, 0 },
     { "VIC-20", "vc20", "NTSC KERNAL", "kernal-ntsc.bin|kernal_ntsc.bin|kernal.901486-06.bin|kernal-901486-06.bin", { 8192, 0, 0 }, 0, 0 },
     { "VIC-20", "vc20", "CHAR", "char.bin|chargen.bin|chargen|characters.bin|chargen-901460-03.bin|chargen-901460-02.bin", { 4096, 0, 0 }, 1, 0 },
     { "VIC-20", "vc20", "1541 drive", "1541.rom|1541.bin|1541-ii.bin|1541-ii.rom|1541ii.rom|1541c.rom|dos1541.rom|dos1541-325302-01+901229-05.bin|dos1541ii-251968-03.bin", { 16384, 32768, 0 }, 2, 0 },

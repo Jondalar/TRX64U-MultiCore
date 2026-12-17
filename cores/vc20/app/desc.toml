@@ -58,7 +58,8 @@ put_op = "vc20.put_basic"
 
 [[rom]]
 role = "KERNAL"
-names = ["kernal.bin", "kernal", "kernal.901486-07.bin", "kernal.901486-06.bin"]
+# T316 D10: the PAL KERNAL names no NTSC file; a folder without a PAL KERNAL does not start and the missing ROM is named
+names = ["kernal.bin", "kernal", "kernal.901486-07.bin"]
 sizes = [8192]
 required = true
 put_op = "vc20.put_kernal"

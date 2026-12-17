@@ -374,14 +374,26 @@ int main()
         }
     }
 
-    // ---- the names the old application tried: the fourth KERNAL name, the sixth CHAR name, a Commodore part name for BASIC
+    // ---- the names the old application tried: VICE's PAL KERNAL name, the sixth CHAR name, a Commodore part name for BASIC
+    {
+        Rig r;
+        r.fs.put("/usb0/roms/vc20/basic-901486-01.bin", pattern(1, 8192));
+        r.fs.put("/usb0/roms/vc20/kernal.901486-07.bin", pattern(2, 8192));
+        r.fs.put("/usb1/roms/vc20/chargen-901460-02.bin", pattern(3, 4096));      // another root: the roots are searched one by one
+        CHECK(r.boot());
+        CHECK(r.io.basic == want_b && r.io.kernal == want_k && r.io.chr == want_c);
+    }
+    // ---- T316 D10: VICE's NTSC KERNAL alone is no PAL KERNAL: the scan names the missing KERNAL (the start waits for it, boot_start)
     {
         Rig r;
         r.fs.put("/usb0/roms/vc20/basic-901486-01.bin", pattern(1, 8192));
         r.fs.put("/usb0/roms/vc20/kernal.901486-06.bin", pattern(2, 8192));
-        r.fs.put("/usb1/roms/vc20/chargen-901460-02.bin", pattern(3, 4096));      // another root: the roots are searched one by one
-        CHECK(r.boot());
-        CHECK(r.io.basic == want_b && r.io.kernal == want_k && r.io.chr == want_c);
+        r.fs.put("/usb0/roms/vc20/chargen-901460-02.bin", pattern(3, 4096));
+        RomResult rr[ROMS_MAX];
+        char summary[300];
+        CHECK_EQ(rom_scan(&r.fs, vc20_desc.folder, vc20_desc.roms, vc20_desc.nroms, rr, summary, sizeof(summary), 0), ROM_MISSING);
+        CHECK(strstr(summary, "KERNAL") != 0);                                // the start waits for it, as for the CHAR test below
+        printf("PAL KERNAL: only kernal.901486-06.bin -> KERNAL missing, no start (%s)\n", summary);
     }
     // ---- a CHAR file of the wrong size is told at once, by name; nothing starts
     {
