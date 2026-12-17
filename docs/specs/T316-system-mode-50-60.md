@@ -14,7 +14,7 @@ Picture list and its mark), no per-core code there (T192 D24); the manual.
 T234 (the Amiga cores' Frame follow, rows 12-14), T317 D2 (one agent per core).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): 0.3.4 bundle (n034): 6 cores + Amiga + SDK parts built; Amiga opt-in after SDK 0.6.5; board rows (Alex)
+Open (one line, as in the TODO table): 0.3.4 in integration: 6 cores + SDK parts; Amiga opt-in on SDK 0.6.5 (n034-amiga-optin); board rows (Alex)
 
 ---
 
