@@ -75,7 +75,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0     # T325 D3: ci/dispatch.py merge_parents needs both parents of a merge and their common history (git merge-tree)
+          fetch-depth: 0     # T325 D3: ci/dispatch.py merge_parents needs both parents of a merge and their common history (a temporary worktree and git merge)
           persist-credentials: false
       - name: Container paths and git
         # $RUNNER_TEMP and $GITHUB_WORKSPACE are the container's paths (env.CI_TEMP, env.CI_WS); git trusts the checkout

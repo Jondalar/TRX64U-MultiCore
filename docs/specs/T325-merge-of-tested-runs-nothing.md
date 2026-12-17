@@ -36,8 +36,8 @@ long. Nothing should have to run at all, or do I see that wrong?" Earlier, 2026-
 | # | Solves | Scenario | Test | Where it runs |
 |---|---|---|---|---|
 | S1 | P2 | A push whose tree has a green marker (any branch of this repository) gives `run_tests=false` and `lint_groups=[]`: no lint, key test, apptest, lane test step, emulator test or sim job runs | `ci/test_dispatch_green.py` against the fake artifacts API | lint (tree) |
-| S2 | P1 | A merge commit whose parents' trees both have a green marker, and whose tree equals `git merge-tree --write-tree` of the two parents (no hand resolution), gives `run_tests=false` | `ci/test_dispatch_green.py` with a two-parent git fixture | lint (tree) |
-| S3 | P1 | The same merge with one parent without a marker, or with a tree that differs from the merge-tree result (a conflict resolved by hand), tests as before | `ci/test_dispatch_green.py` | lint (tree) |
+| S2 | P1 | A merge commit whose parents' trees both have a green marker, and whose tree equals the content merge of the two parents (no hand resolution), gives `run_tests=false` | `ci/test_dispatch_green.py` with a two-parent git fixture | lint (tree) |
+| S3 | P1 | The same merge with one parent without a marker, or with a tree that differs from the merge result (a conflict resolved by hand), tests as before | `ci/test_dispatch_green.py` | lint (tree) |
 | S4 | P3 | A run that tested nothing because of S1 or S2 leaves the marker `green-tree-<its tree>`, naming the runs it took the result from, once its package jobs are green | `ci/test_dispatch_green.py` (the marker's text) and the CI run below | lint (tree); CI |
 | S5 | P1-P3 | The next merge of a branch run green into integration: its run shows no test job in the summary table, and its time from push to package is reported with the run's own numbers | the integration run itself (its id and times in §5) | CI |
 
@@ -47,7 +47,7 @@ long. Nothing should have to run at all, or do I see that wrong?" Earlier, 2026-
   request (not this repository's run) keeps testing everything, as T300 D6 says.
 - **D2:** the dispatcher decides in one place (`ci/dispatch.py`). It writes `run_tests=false` and `lint_groups=[]`. The matrix's existing
   `run_tests` conditions do the rest: no new job condition.
-- **D3:** a clean merge is checked by content: `git merge-tree --write-tree <p1> <p2>` equals `HEAD^{tree}`. The dispatcher already checks out
+- **D3:** a clean merge is checked by content: merging `<p2>` into `<p1>` in a temporary worktree (`git merge --no-commit --no-ff`, then `git write-tree`) equals `HEAD^{tree}`; a conflict is not clean. The build image has git 2.34.1 (measured on the builder), which has no `git merge-tree --write-tree` (2.38). The dispatcher already checks out
   the commit. It needs the parents' history (`fetch-depth` of the dispatch checkout).
 - **D4 (coordinator, from D1):** `keeps_apptests` (T300 §5.7, §5.8) goes. A green marker is enough, whatever tier its run had.
 - **D5:** the job `green` also runs on a run without tests when its package jobs are green, and writes the marker with the line
@@ -60,14 +60,13 @@ Nothing deliberately left out.
 ## §5 Decisions taken while building
 
 - **`ci/dispatch.py`:** `green_run` (line 86) takes the newest marker of the tree, no reading of its lines; `merge_parents` (102) is the clean-merge test
-  (`git rev-list --parents`: exactly two parents; `git merge-tree --write-tree` must exit 0 and print HEAD's tree; then the trees of both parents);
+  (`git rev-list --parents`: exactly two parents; the second parent is merged into the first in a temporary worktree outside the checkout (removed and pruned in a `finally`); the merge must exit 0 and `git write-tree` must give HEAD's tree; then the trees of both parents);
   `tested_runs` (126) is the one decision: own tree first, else both parents' trees, else nothing and a reason (stderr line "dispatch: T325: ...").
   `main` turns it into `tested`: `lint_groups` `[]` (312), `run_tests` false (319), `tested_by` the run ids separated by a space (321), `apptests` false (323).
   `overview` (153, 203) leaves every test cell white and lists the runs, one line each, with their parent role. Gone: `keeps_apptests`, `integration_tier`,
   `INTEGRATION_TIERS`, `marker_of` (nobody reads the marker's lines any more), the `dl` and `keep` parameters, `fundamental_specs` import.
-- **Checkout depth:** the dispatch job already checks out with `fetch-depth: 0` (matrix.yml:78); depth 2 would not do, because `git merge-tree` needs the merge
-  base, which a shallow clone lacks. Left at 0, comment added. The dispatch image's git must know `merge-tree --write-tree` (git 2.38+); if it does not, the
-  run tests as before and says "git merge-tree of the parents failed" on stderr (S5 shows it on the first integration merge).
+- **Checkout depth:** the dispatch job already checks out with `fetch-depth: 0` (matrix.yml:78); depth 2 would not do, because the merge needs the merge
+  base, which a shallow clone lacks. Left at 0, comment added. A failing `git worktree add` or merge means the run tests as before, with the reason on stderr.
 - **Dead path removed with D4:** `apptests.yml` input `tested_by` and its cache-first fetch, `ci/apptests_cache.py fetch --run` and `find(first=)`. An
   integration run that took the result of two parents (S2) has no marker of a tree that tested, so `apptests_cache.py find` does not follow it to a cache; it
   goes on to the next older integration run's cache. Open, no scenario of this spec: the cache only matters to a run that runs the apptests.

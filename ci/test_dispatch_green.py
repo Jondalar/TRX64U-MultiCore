@@ -4,9 +4,9 @@ green's marker. Happy path:
 S1 a push of this repository's pipeline.yml with the same tree left green-tree-<tree> (beside markers whose run has another tree, was a pull request, ran another
 workflow or is this run, none of which is taken) = run_tests false, no lint leg, no key tests, no apptests, tested_by names the run and the summary links it;
 no such artifact, or one left only by a fork's pull-request run = everything as before.
-S2 a merge commit whose two parents' trees each have a marker and whose tree is `git merge-tree --write-tree` of the parents (a two-branch git fixture) = the same,
+S2 a merge commit whose two parents' trees each have a marker and whose tree is what `git merge` of the parents gives (a two-branch git fixture) = the same,
 tested_by names both runs.
-S3 the same merge with one parent untested, or hand-resolved (its tree differs from the merge-tree result), tests as before.
+S3 the same merge with one parent untested, or hand-resolved (its tree differs from the merge result), tests as before.
 S4 the job green's marker (the script of matrix.yml, run here) of a run that took such a result names the runs in the line `inherited <ids>`; a run that tested
 itself writes no such line; the job waits for the lanes and the package.
 D1 with D6: an integration run that took its tree's result from a branch run kept no apptests-cache; the fetch takes the branch run's (ci/apptests_cache.py).
@@ -287,7 +287,7 @@ class MergeOfTested(unittest.TestCase):
 
     def test_s3_hand_resolved(self):
         for commit, what, said in ((self.hand, "an extra line by hand", "the merge differs from a clean merge of its parents (resolved by hand)"),
-                                   (self.conflict, "a conflict resolved by hand", "git merge-tree of the parents found conflicts")):
+                                   (self.conflict, "a conflict resolved by hand", "merging the parents found conflicts")):
             t1, t2 = self.parents(commit)
             fake = Fake([art(21, t1, "2026-12-17T10:00:00Z"), art(22, t2, "2026-12-17T11:00:00Z")], {21: t1, 22: t2})
             rc, kv, sm, err = self.run_at(commit, fake)

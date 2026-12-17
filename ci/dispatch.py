@@ -29,15 +29,17 @@ Nothing touched: no lane, no matrix work. A documentation-only plan (D2.1): no l
       T300 D6, T325: tree (git rev-parse HEAD^{tree}), tested_by (run ids, space separated, or empty) and fundamental (the plan's). A run that would test asks GitHub
       for the artifact green-tree-<tree> (env GH_TOKEN, GITHUB_REPOSITORY, GITHUB_API_URL, GITHUB_RUN_ID; the matrix job green leaves it when the run's lint, key tests,
       apptests, lanes and emulator tests were green on that tree, or when it took such a result itself). Found on a push or a dispatch of this repository, or - T325 D3 -
-      when HEAD is a merge of two parents whose trees each have one and git merge-tree --write-tree of the two parents is HEAD's own tree (a clean merge, nothing
+      when HEAD is a merge of two parents whose trees each have one and merging the two parents in a temporary worktree gives HEAD's own tree (a clean merge, nothing
       resolved by hand): the run tests nothing - lint_groups [], run_tests false, apptests false, tested_by the run id(s), the summary names them. The lanes still build,
       the package is still made. Not found, left only by a fork's pull-request run or by this run, a merge that is not clean (or no token, an API error) = everything
       as before
 """
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -100,10 +102,12 @@ def green_run(get, tree, repo):
 
 
 def merge_parents(root=None):
-    """T325 D3: (tree of the first parent, tree of the second, "") when HEAD is a merge of exactly two parents and `git merge-tree --write-tree <p1> <p2>` gives
-    HEAD's own tree (a clean merge: no conflict, nothing resolved or changed by hand); else (None, None, why). Needs both parents and their history in this checkout
+    """T325 D3: (tree of the first parent, tree of the second, "") when HEAD is a merge of exactly two parents and merging the second into the first (a temporary
+    worktree, `git merge --no-commit --no-ff`: git 2.34 of the build image has no `merge-tree --write-tree`) gives HEAD's own tree - a clean merge: no conflict,
+    nothing resolved or changed by hand; else (None, None, why). The checkout itself is not touched. Needs both parents and their history in this checkout
     (the dispatch job's fetch-depth 0)."""
-    git = lambda *a: subprocess.run(["git", "-C", root or ROOT] + list(a), capture_output=True, text=True)   # noqa: E731
+    root = root or ROOT
+    git = lambda *a, cwd=None: subprocess.run(["git", "-C", cwd or root] + list(a), capture_output=True, text=True)   # noqa: E731
     r = git("rev-list", "--parents", "-n", "1", "HEAD")
     ids = r.stdout.split()
     if r.returncode != 0 or not ids:
@@ -111,12 +115,22 @@ def merge_parents(root=None):
     if len(ids) != 3:
         return None, None, "HEAD is not a merge of two parents"
     p1, p2 = ids[1], ids[2]
-    mt = git("merge-tree", "--write-tree", p1, p2)
-    if mt.returncode != 0:
-        said = (mt.stderr or mt.stdout).strip().splitlines()
-        return None, None, "git merge-tree of the parents %s%s" % ("found conflicts" if mt.returncode == 1 else "failed", ": " + said[0] if said and mt.returncode != 1 else "")
-    if mt.stdout.split()[0] != git("rev-parse", "HEAD^{tree}").stdout.strip():
-        return None, None, "the merge differs from a clean merge of its parents (resolved by hand)"
+    head = git("rev-parse", "HEAD^{tree}").stdout.strip()
+    tmp = tempfile.mkdtemp(prefix="t325-merge-")
+    wt = os.path.join(tmp, "wt")
+    try:
+        r = git("worktree", "add", "--detach", wt, p1)
+        if r.returncode != 0:
+            return None, None, "git worktree add failed: %s" % ((r.stderr or r.stdout).strip().splitlines() or ["rc %d" % r.returncode])[0]
+        m = git("-c", "user.name=ci", "-c", "user.email=ci@invalid", "merge", "--no-commit", "--no-ff", p2, cwd=wt)
+        if m.returncode != 0:
+            return None, None, "merging the parents %s" % ("found conflicts" if "CONFLICT" in m.stdout else "failed")
+        if git("write-tree", cwd=wt).stdout.strip() != head:
+            return None, None, "the merge differs from a clean merge of its parents (resolved by hand)"
+    finally:
+        git("worktree", "remove", "--force", wt)
+        git("worktree", "prune")
+        shutil.rmtree(tmp, ignore_errors=True)
     t1, t2 = git("rev-parse", p1 + "^{tree}").stdout.strip(), git("rev-parse", p2 + "^{tree}").stdout.strip()
     if not t1 or not t2:
         return None, None, "the trees of the parents are unknown"
@@ -202,7 +216,7 @@ def overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, 
         out += ["", "Nothing is built on this run: the package of another run is taken over and stamped (T276, the job promote)."]
     if green:
         out += ["", "T325: no lint, key test, apptest, lane test step, emulator test or sim runs here; the lanes build and the package is made. The result of %s is taken:" % (
-            "the runs that tested the two parents of this clean merge (git merge-tree --write-tree of them is this tree)" if green[0][0] != "this tree" else "the run that tested this tree")]
+            "the runs that tested the two parents of this clean merge (merging them gives this tree)" if green[0][0] != "this tree" else "the run that tested this tree")]
         for what, g in green:
             out.append("- %s (tree %s): run [%d](%s) (%s of %s, commit %s)" % (
                 what, (g.get("head_commit") or {}).get("tree_id", "")[:12], g["id"], g.get("html_url", ""), g.get("event", "?"), g.get("head_branch", "?"),
