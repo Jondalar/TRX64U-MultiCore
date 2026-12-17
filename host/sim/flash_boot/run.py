@@ -12,6 +12,11 @@ T265 P1 (the guard): cases guard_* put a record (magic TRXG, length, CRC-32, che
 at 0x21F000 and a recovery program (its own header, data and CRC-32 trailer) at 0x1E0000.
 guard_off runs the boot ROM built with -DTRX_GUARD=0 (S2's negative control): the same
 flash that the guard stops starts the foreign application.
+
+T320 (#392): cases core_* run the ROM a large core carries (host/bootrom_core_pkg.vhd,
+built with -DTRX_FASTSTART=0): it takes the boot magic with the fast start's full marker in
+DDR2 (the flash way) and without it (the SD way). host_flash_way is the control: the host's
+ROM with the same DDR2 state does not jump (T290's fall-back rule), the hang of #392.
 """
 import os
 import random
@@ -31,6 +36,7 @@ REC_MAGIC = 0x47585254
 GUARD_VALID = 0x54323635
 REC_DEST = 0x1800000
 G_VERDICT, G_REC_LEN, G_REC_CRC, G_LEN, G_CRC, G_IFACE, G_RECOVERY = range(1, 8)
+FS_MARK = 0x54535446        # "FTST", host/bootrom/bootrom.c FS_MARK_VALUE
 
 # ---- a few RV32I instructions ------------------------------------------------
 def lui(rd, imm):
@@ -163,7 +169,8 @@ def run(name, flash, pre=(), build=BUILD, caps2=0x03, button2=False, cmp=None, m
     r["boot"] = [int(x, 16) for x in lines[5].split()[1:]]
     r["flash"] = [int(x) for x in lines[6].split()[1:]]
     r["n_us"] = int(lines[0].split()[2])
-    r["mem"] = b"".join(struct.pack("<I", int(x, 16)) for x in lines[7:])
+    r["fsmark"] = [int(x, 16) for x in lines[7].split()[1:]]
+    r["mem"] = b"".join(struct.pack("<I", int(x, 16)) for x in lines[8:])
     return r
 
 
@@ -437,6 +444,54 @@ def main():
         check("", on["marker"] == MARK_FLASH and off["marker"] == MARK_FLASH, "both boot the 64 KiB application")
         print(f"  boot time with the guard {on['n_us']} us, without {off['n_us']} us")
         check("", on["n_us"] <= off["n_us"] * 1.5, "the guard adds at most 50 % to a 64 KiB boot")
+
+    # ---- T320: the ROM a large core carries -------------------------------------------------------------------------
+    # The boot words a start of the core leaves: its application at 0x40000, entry and boot magic. The flash way (the host's fast_start) adds the
+    # full marker, the SD way (the host application's jump) does not. A core's flash holds the host's bitstream, so its stamp is not the core's.
+    core_app = test_app(MARK_JTAG, "CORE\n")
+    handover = image_words(0x40000, core_app) + [(0xFFF8, 0x40000), (0xFFFC, 0x1571BABE)]
+    full_mark = [(0xFF40, FS_MARK), (0xFF44, ~FS_MARK & 0xFFFFFFFF)]
+    host_flash = _flash(bitstream(BUILD ^ 1), app)
+
+    def core_started(r, mark):
+        check("", r["marker"] == MARK_JTAG and "CORE" in r["console"], f"the core's application ran (marker {r['marker']:08X})")
+        check("", r["boot"][0] == 0, "boot magic cleared")
+        check("", r["flash"][2] == 0, f"flash not read ({r['flash'][2]} bytes)")
+        check("", "Fast start failed" not in r["console"], "no fall-back rule")
+        check("", r["fsmark"] == mark, "marker words as they were: " + " ".join(f"{v:08X}" for v in r["fsmark"]))
+
+    @case
+    def core_flash_way():
+        r = run("core_flash_way", host_flash, pre=handover + full_mark, variant="core")
+        core_started(r, [FS_MARK, ~FS_MARK & 0xFFFFFFFF])
+
+    @case
+    def core_sd_way():
+        r = run("core_sd_way", host_flash, pre=handover, variant="core")
+        core_started(r, [0, 0])
+
+    @case
+    def host_flash_way():
+        # the control: the host's ROM with the flash way's DDR2 state reads the marker as its own fall-back, clears the magic and waits (#392)
+        r = run("host_flash_way", host_flash, pre=handover + full_mark)
+        check("", r["marker"] == 0 and r["end"] == "waiting", f"no jump, waits ({r['end']})")
+        check("", "Fast start failed" in r["console"] and r["boot"][0] == 0, "fall-back rule: magic cleared")
+        check("", r["fsmark"] == [0, ~FS_MARK & 0xFFFFFFFF], "failed form of the marker left for the host application")
+
+    @case
+    def core_no_magic():
+        # nothing handed over: the host's application in flash is never started (another stamp), the ROM waits for JTAG
+        r = run("core_no_magic", host_flash, variant="core")
+        common("core_no_magic", r, 5, 1)
+        check("", r["marker"] == 0 and r["end"] == "waiting", f"no flash boot, waits ({r['end']})")
+
+    @case
+    def core_request():
+        # trxdbg's request on a core: boot a flash-format image staged in DDR2
+        pre = [(0xFFF4, 0x7158B007), (0xFFF0, 2), (0xFFEC, 0x03000000)] + image_words(0x03000000, app2)
+        r = run("core_request", host_flash, pre=pre, cmp=(0x30000, len(body2) // 4), variant="core")
+        common("core_request", r, 1, 2)
+        check("", r["marker"] == MARK_FLASH and r["mem"] == body2, "booted from DDR2, memory equals the image")
 
     for fn in cases:
         if only and fn.__name__ not in only:

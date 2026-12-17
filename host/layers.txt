@@ -120,6 +120,8 @@ cores/common
 ignore:
 host/app
 host/sim
+# T320: the boot ROM a large core carries, built from host/bootrom with TRX_FASTSTART 0; no host build reads it, core-example's sync copies it
+host/bootrom_core_pkg.vhd
 host/formal
 host/check
 host/layers.txt
