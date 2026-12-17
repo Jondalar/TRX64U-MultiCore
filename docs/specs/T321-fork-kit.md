@@ -46,6 +46,13 @@ core-example main e6d295c and registry main on 2026-12-17:
   folder exists; `build_local.sh` runs Vivado without `docker run --init` (zombie hang after synthesis); `pack_core.sh` refuses a relative
   `--bit`; `l2.sh` runs from the wrong folder for `$readmemh`; `sim/l2/unisim.v` has no `PLLE2_BASE`. Each is checked against e6d295c;
   what is still there is fixed.
+- P10 The first outside maintainer's notes (registry issue #21, OldMan2525, 2026-12-17): the registry README does not say that the tools need
+  Python 3.11 (`tomllib`), how to run `checkpr.py` locally (base checkout, `changed.json`), how to check a `.cor` and copy name, id, version
+  and IDCODE from it for way 1, how a minimal caller of publish-entry looks for a core that is not a core-example fork, how to register without
+  `register.py`, or that the entry's version comes from the `.cor` and never from the tag. publish-entry's action pins give the Node 20
+  note. core-example's `trx64.toml` still names `Jondalar/TRX64U-MC-CoreRegistry` with the comment "Off until the registry repository
+  exists", and `docs/upstream/registry.md` does not say how a fork that keeps its pipeline off disables `pipeline.yml` and
+  `vivado-sweep.yml`.
 
 ## §2 Scenarios — what proves it is solved
 
@@ -62,6 +69,7 @@ core-example main e6d295c and registry main on 2026-12-17:
 | S9 | P7 | A fork's builder build gives its log and utilization report back to the fork, on failure, cancel and timeout too | a forced failing build of a scratch fork |
 | S10 | P8 | No Node 20 note in a core-example run | a run's annotations |
 | S11 | P9 | Each still-present item of Rick's notes fixed | the scripts run once in the build image |
+| S12 | P10 | Each item of registry #21 is fixed or answered in the registry README, publish-entry's pins, core-example's `trx64.toml` and `docs/upstream/registry.md`; the issue is answered item by item | doc read; the registry's and core-example's lint; a run without the Node 20 note |
 
 ## §3 Decisions
 
