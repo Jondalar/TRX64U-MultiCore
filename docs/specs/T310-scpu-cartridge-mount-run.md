@@ -349,6 +349,8 @@ Each bench once, `nice -n 15`, one at a time, on the Mac (GHDL through a one-lin
   falls. (c) The cold path's `JML $001400` is not in the generator.
 - **Not explained:** Lykia (Megabyter, 8K mode at reset) does not use the restart; its start through the KERNAL's "CBM80" path is unchanged, and the
   hang after its intro on the board is not explained. Part 7 ran it behind VICE's ROM only; a run behind CMD's 2.04 with JiffyDOS is the next step there.
+- **Lykia does not hold 0.3.4 (Alex, 2026-12-17, translated: "And forget Lykia."):** the release ships with Lykia's hang on the SuperCPU core
+  as a known fault; the next step above (CMD's 2.04 with JiffyDOS) stays open after the release.
 - **Open on the board (Alex):** S5: an EasyFlash (`wasteland_ef_v1.0.1.crt`) at 20 MHz and at 1 MHz with the board's 2.04 ROM; a cold start with the
   cartridge mounted (2.04's cold path, `JML $001400`, takes the same restart); Normal 16K; Lykia. S6 (write-back with its negative control). LUT and
   timing: the pipeline's build.
