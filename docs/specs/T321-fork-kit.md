@@ -81,6 +81,8 @@ core-example main e6d295c and registry main on 2026-12-17:
 - D4 (Alex, 2026-12-17, translated): no emulator round with a game ROM for forks (A40): "The board is enough. It is only experimental anyway."
 - D6 (Alex, 2026-12-17, translated): the example's new bitstream is built once by an agent run on the builder, as for T301: "Yes, sure,
   build it."
+- D7 (Alex, 2026-12-17, translated): T301's release `bit-example-c3d58c7d91887ee5` (built before the redaction, its `vivado.log.gz` names the
+  build folder under the builder user's home) is deleted once core-example #11 is merged: "Yes ok". The new entry was built under `/var/tmp`.
 
 ## §4 Out
 
