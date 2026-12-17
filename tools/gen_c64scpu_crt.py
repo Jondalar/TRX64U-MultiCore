@@ -21,11 +21,13 @@ cases:
              to $0504 (the SRAM under ROML); $5A to $0505, marker 2. Every store in Ultimax goes below $1000 (the C64 maps nothing else there).
 The SuperCPU ROM (128 KiB, pattern-filled) does what the CMD ROM's reset does (SuperCPU DOS 1.40 and 2.04, read with tools/dis65816 outside the repository:
 reset $FC90 -> JML $F800FC, the code runs in the ROM's own bank; the KERNAL is read from the SRAM of bank 1 (class KT); it writes $D0B6 and hands over with
-JML $00FCE2, the KERNAL's reset routine; its boot reads no $FFFC of bank 0): its reset vector is $8000 (the boot map shows the ROM at $8000-$FFFF,
-scpu_cfgtab.txt), whose JML goes on in bank $F8; it puts a KERNAL into the SRAM of bank 1 (here one page, $01:FF00, whose routine at $FF00 does what the C64
-KERNAL's reset does with a cartridge, $FCE2 / $FD02: "CBM80" at $8004-$8008 -> JMP ($8000); none -> $EE at $2100 and a halt; its vectors are $FF00), turns
-hwenable on ($D07E), the boot map off ($D0B6), hwenable off ($D07F) - scpu_mem.v's registers - and hands over with JML $00FF00. An Ultimax cartridge's own
-vector is taken only by scpu_mem.v's restart at that hand-over (T310 Part 8), as the 6510 reads it at a C64 reset.
+JML $00FCE2, the KERNAL's reset routine, or on its cold path ($D20C = 0) with JML $001400, which fires the same restart; its boot reads no $FFFC of bank 0):
+its reset vector is $8000 (the boot map shows the ROM at $8000-$FFFF, scpu_cfgtab.txt), whose JML goes on in bank $F8; it puts a KERNAL into the SRAM of
+bank 1 (here one page, $01:FF00, whose routine at $FF00 does what the C64 KERNAL's reset does with a cartridge, $FCE2 / $FD02: "CBM80" at $8004-$8008 ->
+JMP ($8000); none -> $EE at $2100 and a halt; its vectors are $FF00), turns hwenable on ($D07E), the boot map off ($D0B6), hwenable off ($D07F) - scpu_mem.v's
+registers - and hands over with JML $00FF00. The $D07F before the JML is what 2.04 does on both paths and 1.40 on its cold path; 1.40's warm path hands over
+with hwenable on, which this ROM does not do (the restart's own hwenable clear is not exercised here). An Ultimax cartridge's own vector is taken only by
+scpu_mem.v's restart at that hand-over (T310 Part 8), as the 6510 reads it at a C64 reset.
 """
 import json
 import os

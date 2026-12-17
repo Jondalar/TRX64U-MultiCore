@@ -2,8 +2,8 @@
 # T310 D6 (T182 S12): a cartridge behind the 65816 - the machine bench of S3, S4 and S5 of docs/specs/T310-scpu-cartridge-mount-run.md.
 # The whole machine with the SuperCPU map under Verilator and the cartridge path of the board: cart_slot_c64u in the core, cart_fill_c64u and the cartridge's DDR2
 # in tb_c64scpu.v. Per case tools/gen_c64scpu_crt.py writes a .crt of our own and a synthetic SuperCPU ROM that leaves its boot map and hands over with a JML into a
-# KERNAL page in bank 1 as the CMD ROM does (no read of $FFFC: the page starts a "CBM80" cartridge; an Ultimax cartridge's own vector comes only from scpu_mem.v's
-# restart at the hand-over, T310 Part 8); tools/c64_cart_sim.cc starts that .crt with the application's own c64cart library (coreapp/cores/c64_cart.cc, c64_cart_run) against a
+# KERNAL page in bank 1 as the CMD ROM does with JML $00FCE2 (its cold path, $D20C = 0, with JML $001400, fires the same restart and is not in this bench; no read of
+# $FFFC: the page starts a "CBM80" cartridge; an Ultimax cartridge's own vector comes only from scpu_mem.v's restart at the hand-over, T310 Part 8); tools/c64_cart_sim.cc starts that .crt with the application's own c64cart library (coreapp/cores/c64_cart.cc, c64_cart_run) against a
 # recording model and hands the bench what reached the machine: CART_TYPE, ROM_SEL, the descriptor, the image at DDR2 0x01000000 (cores/c64scpu/sim/check_crt.py judges).
 # Cases (each prints one PASS or FAIL line):
 #   normal16k_20  S3: Normal 16K (code in ROML, data in ROMH, CBM80), the speed switch at 20 MHz: the bytes the program read from ROML and ROMH, its RAM loop at 20 MHz

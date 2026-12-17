@@ -118,7 +118,7 @@ wire cpu_restart;                       // T310 Part 8: scpu_mem.v's restart at 
 `ifdef SCPU_FLATMAP
 always @(posedge clk2x) rst_q <= reset;
 `elsif SCPU_MUT_NOVALID
-always @(posedge clk2x) rst_q <= reset;      // negative control of S1: ROM_VALID = 0 does not hold the CPU
+always @(posedge clk2x) rst_q <= reset || cpu_restart;      // negative control of S1: ROM_VALID = 0 does not hold the CPU (the only difference)
 `else
 always @(posedge clk2x) rst_q <= reset || !rom_valid || cpu_restart;      // T10 ROM_VALID: with 0 the CPU is held in reset, no bus cycle of its own
 `endif

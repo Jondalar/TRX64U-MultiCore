@@ -19,11 +19,13 @@
 // cartridge's ROMH ($E000-$FFFF) and ROML ($8000-$9FFF) would read the SRAM, its reset vector the bank-1 KERNAL (an EasyFlash never starts). Here, after the hand-over
 // below, with the boot map off and the cartridge in Ultimax (GAME pulled, EXROM not), the 65816 sees the map the C64's PLA shows the 6510: $0000-$0FFF as the table
 // says, $1000-$CFFF and $E000-$FFFF the cartridge's lines (class UM: reads and writes on the C64 bus), $D000-$DFFF I/O whatever the CPU port says.
-// T310 Part 8, the hand-over: the CMD ROM (SuperCPU DOS 1.40 and 2.04) ends its boot with JML $00FCE2 into its KERNAL (bank 1); the boot reads no $FFFC of bank 0, so the
-// vector a 6510 reads from an Ultimax cartridge at a C64 reset is never taken. The boot lasts from the reset to the first fetch of the program stream in bank 0 with
-// the boot map off; until then the table holds as VICE has it (the ROM's RAM test in bank 0 stays in the SRAM). At that fetch, with the cartridge in Ultimax, the
-// 65816 alone starts again (restart_o; this map's registers stay) and its reset reads $FFFC through the PLA's map: the cartridge's vector. The fetch of the hand-over
-// does not complete. hwenable goes off then (2.04 writes $D07F before its JML, 1.40 does not), so the speed switch holds for the cartridge (fast_o).
+// T310 Part 8, the hand-over: the CMD ROM (SuperCPU DOS 1.40 and 2.04) ends its boot with JML $00FCE2 into its KERNAL (bank 1), or on its cold path ($D20C = 0) with
+// JML $001400; the boot reads no $FFFC of bank 0, so the vector a 6510 reads from an Ultimax cartridge at a C64 reset is never taken. The boot lasts from the reset to
+// the first fetch of the program stream in bank 0 with the boot map off; until then the table holds as VICE has it (the ROM's RAM test in bank 0 stays in the SRAM;
+// the hand-over's fetch reads the SRAM: $FCE2 class KT/KS, $1400 class R0). At that fetch, with the cartridge in Ultimax, the 65816 alone starts again (restart_o;
+// this map's registers stay) and its reset reads $FFFC through the PLA's map: the cartridge's vector. The fetch of the hand-over may complete; the CPU is reset before
+// its next enable (age stays 0 from that fetch to the end of the restart). hwenable goes off then (2.04 writes $D07F before both JMLs; 1.40 only on its cold path, at
+// $F8:0212, so its warm path hands over with hwenable on), so the speed switch holds for the cartridge (fast_o).
 `timescale 1ns / 1ps
 module scpu_mem (
     input  wire         clk2x,
@@ -137,9 +139,8 @@ module scpu_mem (
     // T310 Part 8: the restart (header) - rs counts 4 clocks: restart_o in the first 3, the hold in all 4 (the CPU's rst_q is one clock late); the lookup settles after it
     reg  [2:0] rs = 3'd0;
     wire       rs_hold = rs != 3'd0;
-    reg [1:0] age = 2'd0;                               // clocks since the CPU's enable (saturates at 2); the lookup shows the new cycle from 2 on
+    reg [1:0] age = 2'd0;                               // clocks since the CPU's enable (saturates at 2); the lookup shows the new cycle from 2 on (its always block: below rs_go)
     wire settled = age[1];
-    always @(posedge clk2x) if (core_ce || rst || rs_hold) age <= 2'd0; else if (!age[1]) age <= age + 2'd1;
 
     localparam C_R0 = 0, C_R1 = 1, C_RC = 2, C_UM = 3, C_RL = 4, C_RH = 5, C_IO = 6, C_CR = 7, C_F8 = 8, C_KS = 9, C_KT = 10, C_CO = 11, C_OP = 12;
     localparam RK_NONE = 2'd0, RK_BUS = 2'd1, RK_MEM = 2'd2, RK_INT = 2'd3;
@@ -150,7 +151,8 @@ module scpu_mem (
     wire [15:0] a16  = b_a[15:0];
     wire [7:0]  pg   = a16[15:8];
     // T310 Part 8: the hand-over (header) - the first fetch of the program stream in bank 0 with the boot map off ends the boot; with an Ultimax cartridge it starts the restart.
-    // ho_q / hou_q are one clock late (fewer terms before core_ce): the boot map changes at an enable, the next fetch settles two clocks after it at the earliest
+    // ho_q / hou_q are one clock late (fewer terms in rs_go, which clears age and the bus arming beside core_ce): the boot map changes at an enable, the next fetch
+    // settles two clocks after it at the earliest
     reg  ho_q = 1'b0, hou_q = 1'b0;
     wire ho_fetch = settled && b_bus && b_vpa && bank == 8'h00;
     wire ho_ev = ho_q && ho_fetch;
@@ -169,6 +171,8 @@ module scpu_mem (
         end
     end
     assign restart_o = rs[2] || rs[1];
+    // the hand-over's fetch may complete (core_ce with rs_go); rs_go and rs_hold keep age at 0 until the restart is over, so the next enable comes after the CPU's reset
+    always @(posedge clk2x) if (core_ce || rst || rs_go || rs_hold) age <= 2'd0; else if (!age[1]) age <= age + 2'd1;
     function [24:0] sram(input [16:0] s); sram = 25'h1000000 | {8'd0, s}; endfunction
     function [24:0] romp(input [18:0] k); romp = 25'h1080000 | {6'd0, k}; endfunction
     // ---- the interrupt vector reroute (S9, spec 5.8; scpu64_interrupt_reroute() scpu64mem.c:1741-1744 and LOAD_INT_ADDR scpu64cpu.c:409-417): a vector pull whose page $FF reads the kernal shadow or bank 1
@@ -432,7 +436,7 @@ module scpu_mem (
     wire skip_now = ph > 7'd12 && !past_n && !n_d[1];
 `endif
     always @(posedge clk2x) begin
-        if (core_ce || rst || rs_hold) begin armed <= 1'b0; a_skip <= 1'b0; bus_ok <= 1'b0; end
+        if (core_ce || rst || rs_go || rs_hold) begin armed <= 1'b0; a_skip <= 1'b0; bus_ok <= 1'b0; end
         else begin
             if (arm_go) begin armed <= 1'b1; a_skip <= skip_now; end
             else if (armed && l_ev && a_skip) begin a_skip <= 1'b0; if (wr_hold) armed <= 1'b0; end      // the address was to go out in this cycle, but BA holds the write now: not armed, decided again
@@ -452,7 +456,7 @@ module scpu_mem (
     assign mem_free = 1'b0;
 `else
     wire wbuf_ok = !(fast && wb_busy && wr_sram0);
-    wire ok = settled && rom_valid && !flushing && mem_ok && wbuf_ok && bus_go && !rs_go && !rs_hold;   // T310 Part 8: the hand-over's fetch does not complete
+    wire ok = settled && rom_valid && !flushing && mem_ok && wbuf_ok && bus_go;
     wire tick = fast ? pend : ce_raw;
     assign core_ce = tick && ok;
     assign fwd = bus_up && b_bus && (b_wr ? (d_wk == WK_BUS || d_wk == WK_BOTH) : d_rk == RK_BUS);
