@@ -1756,6 +1756,9 @@ struct PmFx { const char *name; uint8_t vics[3]; int nv; unsigned pc; bool bad, 
 static unsigned pm_row_dhz(int row)
 {
     const EdidRow *er = edid_row(row);
+    if (!er) {
+        return 500;                                  // T316 P4: rows 3-5 (the PC modes at 50 Hz) are not in the host's table; a core's table runs them at 50.000 Hz (tools/hdmi_modes.py)
+    }
     uint64_t tot = (uint64_t)er->htotal * er->vtotal;
     return (unsigned)(((uint64_t)er->pixel_hz * 10 + tot / 2) / tot);
 }
@@ -1800,9 +1803,37 @@ static void pm_page_case(const char *out, const CoreDesc *src, const char *core,
     int lst[VID_HDMI_COUNT];
     int nl = video_modes_hdmi_list(pmask, VID_SYS_PAL50, lst);
     if (nl == 0) { pmask = EDID_LIST_NONE; nl = video_modes_hdmi_list(pmask, VID_SYS_PAL50, lst); }
+    // T316 D2: a core that opted into its gateware's table (CoreDesc::picture_rows, the Amiga cores) lists every resolution of the table in the machine's family where the
+    // table has it, else at 60 Hz; the screen's EDID only marks rows ("EDID"), and the foot says so. The rows: the table's, in resolution order.
+    PictureModes pmq;
+    picture_modes(&r.c, &pmq);
+    const bool table = pmq.table;
+    const uint16_t tbl = (uint16_t)(d->picture_rows & 0x0FFFu);
+    const bool no_names = env.no_edid || pmask == EDID_LIST_NONE;       // as picture.cc g_no_edid: no EDID, a corrupt one, or none of the rows named
+    const uint16_t named = no_names ? 0 : pmask;
+    int trow_of[VID_HDMI_COUNT];
+    std::string info = f.info;
+    if (table) {
+        nl = 0;
+        std::vector<std::string> other;
+        for (int h = 0; h < VID_HDMI_COUNT; h++) {
+            const int rr = (tbl >> h) & 1u ? h : (tbl >> (6 + h)) & 1u ? 6 + h : -1;
+            if (rr < 0) { continue; }
+            lst[nl] = h;
+            trow_of[nl++] = rr;
+            if (rr >= 6) { other.push_back(video_hdmi_name(h)); }
+        }
+        info = no_names ? "The screen did not name its modes." : "EDID marks the modes your screen names.";
+        info += PM_RATE;
+        if (!other.empty()) {
+            std::string names;
+            for (size_t k = 0; k < other.size(); k++) { names += (k == 0 ? "" : k + 1 == other.size() ? " and " : ", ") + other[k]; }
+            info += " " + names + (other.size() == 1 ? " runs" : " run") + " at 60 Hz.";
+        }
+    }
     const int nrows = PIC_DEFAULT_ROWS + nl;
     CHECK(r.m->rows() == nrows);                                        // the two defaults and the resolutions
-    CHECK(!strcmp(r.m->status(), f.info));                               // 6: the foot line says that the rate follows the System Mode and which rows keep their own rate
+    UXCHECK(!strcmp(r.m->status(), info.c_str()), "%s: the foot says \"%s\", expected \"%s\"", what, r.m->status(), info.c_str());   // 6: the rate follows the System Mode, which rows keep their own rate
     char leg[120];
     r.m->footer_legend(leg, sizeof(leg));
     CHECK(strstr(leg, "RETURN  USE THIS MODE") && strstr(leg, "BROWSE"));  // the key bar
@@ -1813,7 +1844,8 @@ static void pm_page_case(const char *out, const CoreDesc *src, const char *core,
         ux_rowtext(r, i, &l, &v, &a);
         int hdmi = i == 0 ? f.autohdmi : i == 1 ? f.edid_h : lst[i - PIC_DEFAULT_ROWS];
         int row = 0;
-        if (!video_modes_resolve(i < PIC_DEFAULT_ROWS ? (uint16_t)EDID_ROW_MASK : pmask, VID_SYS_PAL50, hdmi, &row)) { row = hdmi; }
+        if (table && i >= PIC_DEFAULT_ROWS) { row = trow_of[i - PIC_DEFAULT_ROWS]; }
+        else if (!video_modes_resolve(i < PIC_DEFAULT_ROWS ? (uint16_t)EDID_ROW_MASK : pmask, VID_SYS_PAL50, hdmi, &row)) { row = hdmi; }
         const char *pn = hdmi == VID_HDMI_480_576 ? "576p" : video_hdmi_name(hdmi);              // T259 D12: PAL 50 Hz: the one row is 576p
         if (i == 0) { CHECK(l == std::string("Default from Host (") + pn + ")"); }
         else if (i == 1) { CHECK(l == std::string("Default from EDID (") + pn + ")"); }
@@ -1821,7 +1853,9 @@ static void pm_page_case(const char *out, const CoreDesc *src, const char *core,
         unsigned dh = pm_row_dhz(row);
         bool nat = (f.nat >> row) & 1, now = i == 0;
         char ex[64];
-        snprintf(ex, sizeof(ex), "%s%s%s%s%u.%u Hz", now ? "now" : "", now && nat ? " " : "", nat ? "native" : "", (now || nat) ? "   " : "", dh / 10, dh % 10);
+        const bool nm = table && i >= PIC_DEFAULT_ROWS && ((named >> row) & 1u);   // T316 D2: the mark of a table row the screen names
+        snprintf(ex, sizeof(ex), "%s%s%s%s%s%s%u.%u Hz", now ? "now" : "", now && nat ? " " : "", nat ? "native" : "", (now || nat) && nm ? " " : "", nm ? "EDID" : "",
+                 (now || nat || nm) ? "   " : "", dh / 10, dh % 10);
         UXCHECK(v == ex, "%s: row %d says \"%s\", expected \"%s\"", what, i, v.c_str(), ex);
         nnow += v.find("now") != std::string::npos;
     }
@@ -1859,7 +1893,8 @@ static void pm_page_case(const char *out, const CoreDesc *src, const char *core,
     char want_now[96], want_prev[96];
     {
         int rn = 0;
-        if (!video_modes_resolve(EDID_ROW_MASK, VID_SYS_PAL50, lst[trow - PIC_DEFAULT_ROWS], &rn)) { rn = lst[trow - PIC_DEFAULT_ROWS]; }
+        if (table && ((tbl >> lst[trow - PIC_DEFAULT_ROWS]) & 1u)) { rn = lst[trow - PIC_DEFAULT_ROWS]; }      // T316 D2: a table row is named with its own rate
+        else if (!video_modes_resolve(EDID_ROW_MASK, VID_SYS_PAL50, lst[trow - PIC_DEFAULT_ROWS], &rn)) { rn = lst[trow - PIC_DEFAULT_ROWS]; }
         int rp = autorow;
         unsigned dn = pm_row_dhz(rn), dp = pm_row_dhz(rp);
         snprintf(want_now, sizeof(want_now), "%s, %u.%u Hz", video_hdmi_name(rn % 6), dn / 10, dn % 10);

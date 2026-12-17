@@ -144,6 +144,8 @@ next SDK release and its pin move; the units below build the tree's `coreapp`.
   carries this change: the two libs then call `picture_set_system` again, and the page names the System Mode after NTSC -> PAL with 1280 x 1024 (the workaround left it on NTSC).
   Removed with the Amiga opt-in (branch `n034-amiga-optin`, on SDK 0.6.5): both libs call `picture_set_system` again; with `picture_rows` the list offers row 5, so PAL
   with 1280 x 1024 runs row 5 at 50 Hz (unit `pal_1280x1024` in both cores' `test_scale.cc`: start on row 5, a reset requests nothing again).
+  The shared Picture page bench (`tests/coreapp/render/render.cc` `pm_page_case`) follows the table path for a core that opted in: every table row, the mark "EDID" on a
+  row the screen names, the foot "EDID marks the modes your screen names.", row 5 at 50.0 Hz (the opt-in branch's first run went red on the A1200 lane there).
 - **(3) The foot names the rate alone for a System Mode whose values are rates** (`picture.cc:58`, `:421`): a choice row of the core's own whose values are "50 Hz" and "60 Hz" and
   nothing else (the PET's Refresh rate "60 Hz" / "50 Hz", the CPC's System Mode "50 Hz" / "60 Hz") makes the page say "The rate follows the System Mode: 60 Hz." (the family of the System
   Mode in force, not the row's value, which may wait for the next reset). Decided by the value texts, no core name; "MHz" values, other rates (a sample rate "44100 Hz" / "48000 Hz": the review of 12-15 found that the first
