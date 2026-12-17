@@ -165,10 +165,13 @@ static bool cor_is_ours(const CoreDesc *d, const char *cor)
     return false;
 }
 
-bool start_file_take(CoreCtx *c, const Handover *h, char *config, int cfglen, bool *safe)
+bool start_file_take(CoreCtx *c, const Handover *h, char *config, int cfglen, bool *safe, bool *joymenu)
 {
     config[0] = 0;
     *safe = false;
+    if (joymenu) {
+        *joymenu = false;
+    }
     if (!c->fs) {
         return false;
     }
@@ -195,8 +198,8 @@ bool start_file_take(CoreCtx *c, const Handover *h, char *config, int cfglen, bo
             printf("[core] start file %s: could not be deleted\n", path);
         }
         char cor[HANDOVER_PATH_MAX], cfg[HANDOVER_CONFIG_MAX + 2];
-        bool sf = false;
-        if (got < 0 || !startfile_parse(buf, got, cor, sizeof(cor), cfg, sizeof(cfg), &sf)) {
+        bool sf = false, jm = false;
+        if (got < 0 || !startfile_parse(buf, got, cor, sizeof(cor), cfg, sizeof(cfg), &sf, &jm)) {
             printf("[core] start file %s: not a start file, dropped\n", path);
             continue;
         }
@@ -218,7 +221,10 @@ bool start_file_take(CoreCtx *c, const Handover *h, char *config, int cfglen, bo
         }
         snprintf(config, cfglen, "%s", cfg);
         *safe = sf;
-        printf("[core] start file %s read and deleted: config \"%s\", safe %d\n", path, cfg, sf ? 1 : 0);
+        if (joymenu) {
+            *joymenu = jm;
+        }
+        printf("[core] start file %s read and deleted: config \"%s\", safe %d, joymenu %d\n", path, cfg, sf ? 1 : 0, jm ? 1 : 0);
         return true;
     }
     return false;

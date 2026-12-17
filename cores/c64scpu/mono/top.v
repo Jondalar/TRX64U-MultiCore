@@ -277,7 +277,7 @@ module top #(
     wire         cart_rbw, ob_v;
     wire [14:0]  ob_addr;
     wire [7:0]   ob_old;
-    // cartridge: ROM image (from the app: DDR2 0x3C00000, the REU block 0x1000000 or the
+    // cartridge: ROM image (from the app: DDR2 0x3C00000, the expansion-port block 0x1000000 or the
     // built-in slot 0xF00000, trx_io ROM_SEL, cart_fill) and RAM (0xEF0000) in
     // DDR2; cart_fill serves the core's cache with them
     wire         cart_req_tgl, cart_req_we, cart_req_cached, cart_ack_tgl;
@@ -309,11 +309,11 @@ module top #(
     );
 
     // DDR2 map: the RISC-V app's 64 MB at the bottom (its own addresses), with the
-    // REU inside it at 16 MB (word 0x0800000, Gideon's REU_MEMORY_BASE), all of its 16 MB (T60),
-    // which is also where the app puts a cartridge's ROM image (cart_fill ROM_SEL 1: the
-    // expansion-port block, REU or cartridge, never both). mig_arb serves cart_fill first,
-    // then drive A, then in turn the RISC-V (cpu_mem_bridge) and one port
-    // shared by the REU (first) and the JTAG debug window (ddr2_port).
+    // expansion-port block inside it at 16 MB (word 0x0800000, Gideon's REU_MEMORY_BASE),
+    // where the app puts a cartridge's ROM image (cart_fill ROM_SEL 1). This core has no REU
+    // (T310 D3: NO_REU, so reu_cmd_valid is a constant 0 and the REU's client below never asks).
+    // mig_arb serves cart_fill first, then drive A, then in turn the RISC-V (cpu_mem_bridge) and
+    // one port shared by the REU client (first), the sampler and the JTAG debug window (ddr2_port).
     localparam [25:0] REU_BASE = 26'h0800000;
     reg         ddr_req = 1'b0;
     reg  [25:0] ddr_addr;
@@ -827,7 +827,7 @@ module top #(
         .done_rline(cpu_done_rline), .line(dc_line), .line_adr(dc_line_adr)
     );
 
-    // client 0: RISC-V, client 1: REU / JTAG, client 2: drive A; cart_fill
+    // client 0: RISC-V, client 1: the port (the REU client idles under NO_REU, sampler, JTAG), client 2: drive A; cart_fill
     // before them
     mig_arb arb (
         .ext_wr_tgl(dc_ext_tgl),

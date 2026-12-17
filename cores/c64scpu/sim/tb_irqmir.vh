@@ -79,14 +79,15 @@
             if (dut.c64.cpu_0.rdy_latched != ba_f) im_rmm[im_ph] = im_rmm[im_ph] + 1;
             if (im_wr && dut.c64.cpu_0.fwd && !aec_f) im_wra[im_ph] = im_wra[im_ph] + 1;       // a write on the C64 bus although AEC was low at the fall
         end
-        // the CIA 1 IRQ line: edges and the vector pull that takes each
+        // the CIA 1 IRQ line: edges and the vector pull that takes each. A pull counts at the step the CPU takes it (rdy_in): a $FFFE read held by RDY (BA low after the three pushes)
+        // repeats in every PHI2 cycle of the BA-low run and is one pull (T309 §5, regression found by run_irqmir)
         im_irq_q <= dut.c64.cia1_irq;
         if (dut.c64.cia1_irq && !im_irq_q && im_ph != 0) begin
             im_edge[im_ph] = im_edge[im_ph] + 1;
             if (im_pend) begin im_lost[im_ph] = im_lost[im_ph] + 1; $display("irqlost|%0d|%0d|previous edge %0d", im_ph, lev_n, im_edge_lev); end
             im_pend = 1'b1; im_edge_lev = lev_n;
         end
-        if (im_ce && dut.c64.cpu_0.bus_cyc && !dut.c64.cpu_0.wr_cyc && !dut.c64.cpu_0.vpb && im_a[15:0] == 16'hFFFE && im_ph != 0) begin
+        if (im_ce && dut.c64.cpu_0.rdy_in && dut.c64.cpu_0.bus_cyc && !dut.c64.cpu_0.wr_cyc && !dut.c64.cpu_0.vpb && im_a[15:0] == 16'hFFFE && im_ph != 0) begin
             im_vec[im_ph] = im_vec[im_ph] + 1;
             $display("irq|%0d|%0d|%0d|%0d", im_ph, im_edge_lev, lev_n, lev_n - im_edge_lev);
             im_pend = 1'b0; im_tr_after = 18;

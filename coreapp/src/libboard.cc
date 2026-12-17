@@ -5,6 +5,7 @@
 #include "menuflows.h"
 #include "ops_glue.h"
 #include "romfind.h"
+#include "boot.h"
 #include "libguard.h"
 #include "keyboard_c64.h"
 #include "u64.h"
@@ -211,9 +212,7 @@ bool roms_from_flash(CoreCtx *c)
     }
     RomResult res[ROMS_MAX];
     char sum[240];
-    char own[96];
-    if (rom_scan(c->fs, d->folder, d->roms, d->nroms, res, sum, sizeof(sum), c->board ? c->board->rom_dir : 0,
-                 rom_own_dir(c->cor_path, own, sizeof(own)) ? own : 0) != ROM_FOUND) {
+    if (rom_scan_chosen(c, res, sum, sizeof(sum)) != ROM_FOUND) {         // T311: with the person's choice per role, as the start reads it
         return false;
     }
     return rom_files_all_flash(d->roms, d->nroms, res);

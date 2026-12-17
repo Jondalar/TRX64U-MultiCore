@@ -4,6 +4,7 @@
         .rst(rst),
         .cold_req_tgl(cold_req_tgl),
         .cold_busy(cold_busy),
+        .sid_cfg(sid_cfg),
         .halt_req(halt_req),
         .halted(halted),
         .gate_shut(gate_shut),

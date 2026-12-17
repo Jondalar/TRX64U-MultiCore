@@ -64,7 +64,7 @@ names = ["diskii.rom"]
 sizes = [256]
 put_op = "apple2.put_diskrom"
 
-# ---- settings: the first five share one register, every item rereads all of them
+# ---- settings: six rows write the one register CFG (five through apple2.set_cfg, System Mode through apple2.set_sysmode), every item rereads all of them
 [[core_setting]]
 key = "Display"
 values = ["Colour", "Black and white", "Green", "Amber"]
@@ -84,6 +84,14 @@ apply = "apple2.set_cfg"
 key = "Character ROM set"
 values = ["First 4 KB", "Second 4 KB"]
 apply = "apple2.set_cfg"
+
+# T316 P1: the machine's standard; the gateware takes it while the machine is in reset
+[[core_setting]]
+key = "System Mode"
+values = ["PAL", "NTSC"]
+default = 1
+when = "reset"
+apply = "apple2.set_sysmode"
 
 [[core_setting]]
 key = "Joystick ports"

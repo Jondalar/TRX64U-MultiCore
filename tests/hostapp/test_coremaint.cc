@@ -278,6 +278,39 @@ int main(int argc, char **argv)
     CmReport *rep = new CmReport;
     CHECK(cm_scan(*w, *w, rep));
 
+    // ---- T318 S1: a core the table has no rows for, and that states none, is "unknown", not a core that needs no ROM
+    {
+        Ram *u = world();
+        u->put("/SD/cores/mystery.cor", 100, 40);
+        u->names["/SD/cores/mystery.cor"] = "Mystery Core";
+        u->put("/SD/cores/mystery/mystery.cfg", 20, 41);
+        u->put("/SD/cores/nameless.cor", 100, 42);                                           // a .cor whose name cannot be read
+        u->put("/SD/cores/nameless/nameless.cfg", 20, 43);
+        u->put("/SD/cores/nes/nes.cfg", 20, 44);
+        CmReport *ur = new CmReport;
+        CHECK(cm_scan(*u, *u, ur));
+        const CmCore *ap = 0, *my = 0, *nl = 0;
+        for (int i = 0; i < ur->ncores; i++) {
+            if (!strcmp(ur->core[i].file, "apple2.cor")) ap = &ur->core[i];
+            if (!strcmp(ur->core[i].file, "mystery.cor")) my = &ur->core[i];
+            if (!strcmp(ur->core[i].file, "nameless.cor")) nl = &ur->core[i];
+        }
+        CHECK(ap && ap->known && ap->need > 0);
+        CHECK(my && my->folder && !my->known && my->need == 0);
+        CHECK(nl && nl->folder && !nl->known);
+        static CmRomList ul;
+        CHECK(cm_rom_list(*u, &ul));
+        int nk = 0, nu = 0;
+        for (int i = 0; i < ul.n; i++) {
+            if (!strcmp(ul.core[i].file, "mystery.cor")) { CHECK(!ul.core[i].known); nu++; }
+            if (!strcmp(ul.core[i].file, "apple2.cor")) { CHECK(ul.core[i].known); nk++; }
+            if (!strcmp(ul.core[i].file, "nes.cor")) { CHECK(!ul.core[i].known && ul.core[i].need == 0); nu++; }   // the table has no row for it either
+        }
+        CHECK(nu == 2 && nk == 1);
+        printf("T318 S1: mystery.cor and nes.cor (no record, no table row) unknown, apple2.cor known\n");
+        delete ur; delete u;
+    }
+
     // ---- S10: every .cor is one step, in the order of the card, and the total is the same at every step
     {
         int reads = 0, total = -1;

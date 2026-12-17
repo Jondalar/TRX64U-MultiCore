@@ -190,16 +190,18 @@ backup `.cor`, chapter 13).
 ## 11.4 VIC-20
 
 11.4.1 ROMs in `cores/vc20/roms/`: `kernal.bin` (8,192 bytes, PAL), `basic.bin` (8,192), `char.bin` (4,096). All three are
-needed. The core is PAL only. Other names that it takes are in 12.4.4.
+needed. For System Mode NTSC the core also takes the NTSC KERNAL `kernal-ntsc.bin` (8,192 bytes; VICE's `kernal.901486-06.bin` too):
+at the reset NTSC loads it, and without it the PAL KERNAL with a notice on the screen (the picture then sits right of and below the
+centre). Other names that it takes are in 12.4.4.
 
 11.4.2 The application reads only this folder; a file that lies in an old place (12.2.3) is copied there once. It keeps trying while
 the stick mounts. After about 10 seconds the screen says what is missing.
 
 11.4.3 Media: `.prg` and `.p00`: `Run PRG` resets and runs, `Load PRG (no reset, no start)` loads into the running machine without typing. Drive A is a 1541 on the IEC bus (11.1.16): `.d64` and `.g64`. Home slots: `Program` and `Drive 8:`.
 
-11.4.4 Settings (F5): `Memory Expansion` (`Unexpanded`, `+3K`, `+8K`, `+16K`, `+24K`, `+3K +24K`, `+3K +24K +8K at $A000`; default `Unexpanded`, at next reset), `Block 5 ($A000), when expanded` (`RAM`, `ROM (read only)`; default `RAM`, at next reset), `JiffyDOS` (`Off`, `On`; default `Off`, at next reset), `Datasette port` (11.1.15) and the drive rows (11.1.16). F7: `Reset`, `Reload ROMs, reset`, and the drive tasks.
+11.4.4 Settings (F5): `Memory Expansion` (`Unexpanded`, `+3K`, `+8K`, `+16K`, `+24K`, `+3K +24K`, `+3K +24K +8K at $A000`; default `Unexpanded`, at next reset), `Block 5 ($A000), when expanded` (`RAM`, `ROM (read only)`; default `RAM`, at next reset), `System Mode` (`PAL`, `NTSC`; default the host's System where it names one, else `PAL`, at next reset; NTSC loads the NTSC KERNAL, 11.4.1), `JiffyDOS` (`Off`, `On`; default `Off`, at next reset), `Datasette port` (11.1.15) and the drive rows (11.1.16). F7: `Reset`, `Reload ROMs, reset`, and the drive tasks.
 
-11.4.5 JiffyDOS (T199): two optional files in `cores/vc20/roms/`, used only by the setting `JiffyDOS` and only as a pair: the VC-20 KERNAL (`jiffydos-vc20.bin`, 8,192 bytes; also `jiffydos_vc20.bin`, `jiffydos-vic20.bin`, `jiffydos_vic20.bin`, `jiffydos-kernal-vc20.bin`) and the 1541 ROM (`jiffydos-1541.bin`, 16,384 or 32,768 bytes; also `jiffydos1541.bin`, `jiffydos_1541.bin`, `jiffydos-1541-ii.bin`, `jiffydos1541-ii.bin`, `jiffydos.bin`).
+11.4.5 JiffyDOS (T199): two optional files in `cores/vc20/roms/`, used only by the setting `JiffyDOS` and only as a pair: the VC-20 KERNAL (`jiffydos-vc20.bin`, 8,192 bytes; also `jiffydos_vc20.bin`, `jiffydos-vic20.bin`, `jiffydos_vic20.bin`, `jiffydos-kernal-vc20.bin`) and the 1541 ROM (`jiffydos-1541.bin`, 16,384 or 32,768 bytes; also `jiffydos1541.bin`, `jiffydos_1541.bin`, `jiffydos-1541-ii.bin`, `jiffydos1541-ii.bin`, `jiffydos.bin`). With System Mode NTSC the JiffyDOS KERNAL is the NTSC one (`jiffydos-vc20-ntsc.bin`; also `jiffydos_vc20_ntsc.bin`, `jiffydos-vic20-ntsc.bin`, `jiffydos_vic20_ntsc.bin`, `jiffydos-kernal-vc20-ntsc.bin`); without it NTSC takes the PAL JiffyDOS KERNAL and the screen says so.
 
 11.4.6 The VIC-20 is a large core since 2026-12-04 (T284 G7): its `.cor` carries a flat bitstream for the whole device, not a partial one for layer 2; its menu and files are as above.
 
@@ -207,11 +209,13 @@ the stick mounts. After about 10 seconds the screen says what is missing.
 
 11.5.1 ROMs in `cores/c264/roms/`: `kernal.bin` and `basic.bin` (16,384 bytes each, PAL). The
 Plus/4 model also takes `3plus1lo.bin` and `3plus1hi.bin` (16,384 each). Without the two function ROMs the Plus/4
-model has BASIC and no built-in programs.
+model has BASIC and no built-in programs. For System Mode NTSC the core also takes the NTSC KERNAL `kernal-ntsc.bin`
+(16,384 bytes; VICE's `kernal-318005-05.bin` too): at the reset NTSC loads it, and without it the PAL KERNAL with a
+notice on the screen. BASIC and the function ROMs are the same for both standards.
 
 11.5.2 Media: `.prg` and `.p00` (`Run PRG`, `Load PRG (no reset, no start)`). A `.bin` of 16 or 32 KB has `Load as cartridge (Plus/4)`. Drive A is a 1541 as in 11.1.16 (`.d64`, `.g64`, optional `1541.rom`).
 
-11.5.3 Settings (F5): `Model` (`C16 / C116`, `Plus/4`; default `Plus/4`, at next reset), `RAM` (`16 KB (C16, C116)`, `64 KB`; default `64 KB`, at next reset), `Joystick ports` (`Normal`, `Swapped`; at next reset, tab `Input`), `Datasette port`, and the drive rows. F7: `Reset`, `Reload ROMs, reset`, `Eject cartridge and reset`, and the drive tasks.
+11.5.3 Settings (F5): `Model` (`C16 / C116`, `Plus/4`; default `Plus/4`, at next reset), `RAM` (`16 KB (C16, C116)`, `64 KB`; default `64 KB`, at next reset), `System Mode` (`PAL`, `NTSC`; default the host's System where it is `PAL 50 Hz` or `NTSC 60 Hz`, else `PAL`; at next reset; NTSC loads the NTSC KERNAL, 11.5.1), `Joystick ports` (`Normal`, `Swapped`; at next reset, tab `Input`), `Datasette port`, and the drive rows. F7: `Reset`, `Reload ROMs, reset`, `Eject cartridge and reset`, and the drive tasks.
 
 ## 11.6 Amiga (OCS/ECS, 68000)
 
@@ -229,7 +233,7 @@ a `rom.key` of the package maker must be converted by you first.
 11.6.5 Media from the **F3** Library: `.adf` (`Mount DF0`, `Mount DF0 and reset`, `Mount DF1` to `Mount DF3`), `.hdf` (`Mount HD0`, `Mount HD1`, `Mount HD2`). The drive is empty after start. Tasks (11.1.3): `Reset Amiga`, `Reload Kickstart, Reset`, `Eject DF0` to `Eject HD2`, `Create blank ADF`, `Mount folder as HD0` to `Mount folder as HD2` (each asks a name; a folder of the card as a hard disk).
 11.6.5a **HD2 needs a driver.** HD0 and HD1 are the master and the slave of Gayle's IDE port, which the Kickstart's `scsi.device` finds. HD2 is on a second IDE port that a real A600 or A1200 does not have, so the Kickstart does not look there. Install IDEfix97 (Aminet) on the Workbench of HD0 or HD1 to see HD2, as on MiSTer. HD2 cannot be the boot disk.
 
-11.6.6 Settings (F5), all at next reset unless noted: `Chip RAM` (`512K`, `1M`, `1.5M`, `2M`; default `512K`), `Slow RAM` (`None`, `512K`, `1M`, `1.5M`; default `512K`), `Fast RAM` (`None`, `2M`, `4M`; default `None`), `Chipset` (`OCS`, `ECS`; default `OCS`), `Floppy drives` (1 to 4; default 2), `Floppy write protect` (`No`, `Yes`; default `No`), `Real-time clock`, `Joystick ports` (`Normal`, `Swapped`; live; `Normal`: the C64's port 1 is the Amiga's port 1, the mouse port, and port 2 its joystick port 2), `LED Load Indicator` (live), and in the tab `Input` the mouse rows (11.1.12).
+11.6.6 Settings (F5), all at next reset unless noted: `Chip RAM` (`512K`, `1M`, `1.5M`, `2M`; default `512K`), `Slow RAM` (`None`, `512K`, `1M`, `1.5M`; default `512K`), `Fast RAM` (`None`, `2M`, `4M`; default `None`), `Chipset` (`OCS`, `ECS`; default `OCS`), `System Mode` (`PAL`, `NTSC`; default `NTSC` when the host's `System` is `NTSC 60 Hz`, 8.4.1, else `PAL`; in `NTSC` the picture is the 462 rows every NTSC frame fills), `Floppy drives` (1 to 4; default 2), `Floppy write protect` (`No`, `Yes`; default `No`), `Real-time clock`, `Joystick ports` (`Normal`, `Swapped`; live; `Normal`: the C64's port 1 is the Amiga's port 1, the mouse port, and port 2 its joystick port 2), `LED Load Indicator` (live), and in the tab `Input` the mouse rows (11.1.12).
 
 11.6.7 **Real-time clock (at next reset)**, `Off` or `On` (default `Off`; Amiga 500 and Amiga 1200). `On` puts a battery-backed clock (MSM6242B) at `$DC0000`; the core app sets it to the board's time at core start, and it keeps counting. Amiga Test Kit, `SetClock` and the file stamps use it. A `SetClock SAVE` on the Amiga does not change the board's clock. `Off` is the stock machine: Test Kit says "No Clock Detected". Not checked on the board yet.
 
@@ -240,7 +244,7 @@ a `rom.key` of the package maker must be converted by you first.
 11.7.1 The same folder and files as the Amiga. **Auto** takes Kickstart 3.1 first (version 40, the 512 KB A1200 image), else
 any 3.0 or later, else any Kickstart (`Auto (3.1 first)`).
 
-11.7.2 Media: `.adf` and `.hdf`, as the Amiga. The settings differ in the defaults and values: `Chip RAM` default `2M`, `Slow RAM` default `None`, `Fast RAM` (`None`, `2M`, `4M`, `5.5M`, `32M (Zorro III)`; default `None`), `Chipset` (`OCS`, `ECS`, `AGA`; default `AGA`).
+11.7.2 Media: `.adf` and `.hdf`, as the Amiga. The settings differ in the defaults and values: `Chip RAM` default `2M`, `Slow RAM` default `None`, `Fast RAM` (`None`, `2M`, `4M`, `5.5M`, `32M (Zorro III)`; default `None`), `Chipset` (`OCS`, `ECS`, `AGA`; default `AGA`). `System Mode` has the Amiga's values and default; in `NTSC` the picture window is at most 460 rows, the lines every NTSC frame fills.
 
 11.7.3 **Frame follow** as in 11.6.8 (default `Off`).
 
@@ -279,7 +283,7 @@ any 3.0 or later, else any Kickstart (`Auto (3.1 first)`).
 11.10.2 Media: `.dsk` `.do` `.nib` `.woz` (floppy: `Mount D1: and cold start` starts the machine from the disk, `Mount D1:`
 swaps the disk without a reset, `Mount D2:` only mounts). `.po` and `.2mg` take the floppy actions and the hard disk actions, `.hdv` the hard disk actions only: the ProDOS hard disk of slot 7 (`Mount S7 unit 1 and cold start`, `Mount S7 unit 1`, `Mount S7 unit 2`). Home slots: `D1:`, `D2:`, `S7.1`, `S7.2`.
 
-11.10.3 Settings (F5), all live: `Display` (`Colour`, `Black and white`, `Green`, `Amber`; default `Colour`), `Palette` (`Original`, `IIgs`, `AppleWin`; default `Original`), `Scanlines` (`Off`, `On`), `Character ROM set` (`First 4 KB`, `Second 4 KB`), `Joystick ports`, `CAPS LOCK` (`On`, `Off`, `Follow SHIFT LOCK`; default `Follow SHIFT LOCK`), `LED Load Indicator`. F7: `Reset (Ctrl-Reset)`, `Cold start`, `Reload ROMs, cold start`, `Eject D1:`, `Eject D2:`, `Eject S7 unit 1`, `Eject S7 unit 2`, `Create blank DSK`.
+11.10.3 Settings (F5), all live: `Display` (`Colour`, `Black and white`, `Green`, `Amber`; default `Colour`), `Palette` (`Original`, `IIgs`, `AppleWin`; default `Original`), `Scanlines` (`Off`, `On`), `Character ROM set` (`First 4 KB`, `Second 4 KB`), `System Mode` (`PAL`, `NTSC`; default `NTSC`, or the host's System when `apple2.cfg` has no value; takes effect at the next reset), `Joystick ports`, `CAPS LOCK` (`On`, `Off`, `Follow SHIFT LOCK`; default `Follow SHIFT LOCK`), `LED Load Indicator`. F7: `Reset (Ctrl-Reset)`, `Cold start`, `Reload ROMs, cold start`, `Eject D1:`, `Eject D2:`, `Eject S7 unit 1`, `Eject S7 unit 2`, `Create blank DSK`.
 
 ## 11.11 ZX Spectrum 48K / 128K
 
@@ -289,7 +293,7 @@ enough. If the **Model** setting names the model whose file is missing, the othe
 11.11.2 Media: `.sna` and `.z80` (`Run snapshot`: the machine starts where the snapshot was taken). `.tap` and `.tzx` (`Insert tape`, `Insert tape and play`, or the task **Tape: Play**; real speed). Tapes with pulses shorter than 16 T-states are refused. There is no
 tape SAVE. The tasks also include `Tape: Stop`, `Tape: Rewind`, `Tape: Previous block`, `Tape: Next block`, `Tape: Eject`, `Reset`, `Reload ROMs, reset`.
 
-11.11.3 Settings (F5): `Model` (`48K`, `128K`; default `48K`, at next reset), `Joystick port 1` (`None`, `Kempston`, `Sinclair 1 (keys 6-0)`, `Sinclair 2 (keys 1-5)`, `Cursor (5 6 7 8 0)`; default `None`), `Joystick port 2` (same values; default `Kempston`), `Tape sound` (`Off`, `On`; default `Off`).
+11.11.3 Settings (F5): `Model` (`48K`, `128K`; default `48K`, at next reset), `System Mode` (`PAL`, `NTSC`; default the host's `System`, 8.4.1, where it is `PAL 50 Hz` or `NTSC 60 Hz`, else `PAL`; at next reset; `NTSC` is the 60 Hz Spectrum: 264 lines a frame, the interrupt 40 lines before the screen, the picture has 24 border lines above and below it and black bands at the top and the bottom), `Joystick port 1` (`None`, `Kempston`, `Sinclair 1 (keys 6-0)`, `Sinclair 2 (keys 1-5)`, `Cursor (5 6 7 8 0)`; default `None`), `Joystick port 2` (same values; default `Kempston`), `Tape sound` (`Off`, `On`; default `Off`).
 
 ## 11.12 ZX Spectrum Next
 
@@ -316,7 +320,7 @@ setting names a model whose files are not all there, the highest complete model 
 
 11.13.2 Media: `.dsk` (`Mount A: and reset`, `Mount A:`, `Mount B: and reset`, `Mount B:`; on F1 the drive rows mount into an empty drive with the reset (`Mount A: and reset`, `Mount B: and reset`) and replace the disk of a filled drive without one (`Mount A:`, `Mount B:`), so a game of several disks keeps running; what the drive writes goes back into the file). `.cdt` (`Insert tape`, `Insert tape and play`, then **Tape: Play** on **F7**; real speed). There is no tape SAVE and no snapshot. F7 also has `Tape: Stop`, `Tape: Rewind`, `Tape: Previous block`, `Tape: Next block`, `Tape: Eject`, `Eject A:`, `Eject B:`, `Create blank DSK`, `Reset`, `Reload ROMs, reset`.
 
-11.13.3 Settings (F5): `Model` (`CPC 464`, `CPC 664`, `CPC 6128`; default `CPC 6128`, at next reset), `CRTC type` (`Type 0 (HD6845S, UM6845)`, `Type 1 (UM6845R)`; default `Type 1`, at next reset), `Joystick ports`, `Disks write protected` (`No`, `Yes`; live), `LED Load Indicator`.
+11.13.3 Settings (F5): `Model` (`CPC 464`, `CPC 664`, `CPC 6128`; default `CPC 6128`, at next reset), `CRTC type` (`Type 0 (HD6845S, UM6845)`, `Type 1 (UM6845R)`; default `Type 1`, at next reset), `Joystick ports`, `System Mode` (`50 Hz`, `60 Hz`; default `50 Hz`, at next reset), `Disks write protected` (`No`, `Yes`; live), `LED Load Indicator`.
 
 11.13.4 The core reads the separate files of 11.13.1 only. The MiSTer Amstrad core keeps its ROMs together in one `boot.rom`; this core does not read that file. Cut the pieces of 16,384 bytes
 out of it and name them as in 11.13.1 (12.4.6).
@@ -325,7 +329,8 @@ out of it and name them as in 11.13.1 (12.4.6).
 
 11.14.1 One system ROM image of 72 KiB (73,728 bytes), the layout of MiSTer's `boot0.rom`, in `cores/c128/roms/`. The names that the core takes: `boot0.rom`, `c128.rom`, `c128-system.rom`, `c128_system.rom`. Instead of that file the core takes VICE's six files, all of them in the same folder: `basic64-901226-01.bin`, `kernal64-901227-03.bin`, `kernal-318020-05.bin`, `basiclo-318018-04.bin`, `basichi-318019-04.bin`, `chargen-315079-01.bin`. A whole image wins over the parts. The 1541 and 1581 ROMs are optional (12.2.7). So are the JiffyDOS files of your kit; you select each one yourself, the core never looks for them by name (11.14.4; sizes and what each replaces in 12.4.7). A `.rom` in the Library has `Load as system ROM image (72 KiB)` and `Set as 1541 ROM`.
 
-11.14.2 Drive A is the 1541 and the 1581 (11.1.16): `.d64`, `.g64` and `.d81`; the menu creates blank images. Settings (F5): `40/80 DISPLAY` (`40 columns`, `80 columns`; at the reset), `Picture shown` (`40 columns (VIC-IIe)`, `80 columns (VDC)`; live; the VIC-IIe through the scaler, or the VDC at 640 x 400), `Auto switch` (`Off`, `On`; default `On`) with `Auto switch time` (`0.5 s`, `1 s`, `2 s`, `3 s`; default `1 s`), `Joystick ports`, `Datasette port`, `System Mode` (`PAL`, `NTSC`, `PAL-60`, `NTSC-50`; default the host's `System`, 8.4.1, else `PAL`), `ROM set` and the four JiffyDOS rows (11.14.4), and the drive rows. The analogue output (S-video and composite) is in development (3.6.5).
+11.14.2 Drive A is the 1541 and the 1581 (11.1.16): `.d64`, `.g64` and `.d81`; the menu creates blank images. Settings (F5): `40/80 DISPLAY` (`40 columns`, `80 columns`; at the reset), `Picture shown` (`40 columns (VIC-IIe)`, `80 columns (VDC)`; live; the VIC-IIe through the scaler, or the VDC at 640 x 400), `Auto switch` (`Off`, `On`; default `On`) with `Auto switch time` (`0.5 s`, `1 s`, `2 s`, `3 s`; default `1 s`), `Joystick ports`, `Datasette port`, `System Mode` (`PAL`, `NTSC`, `PAL-60`, `NTSC-50`; default the host's `System`, 8.4.1, else `PAL`), `ROM set` and the four JiffyDOS rows (11.14.4), `CIA model` (`6526`, `8521`; default `8521`, live; both CIAs), and the drive rows. The analogue output (S-video and composite) is in development (3.6.5).
+F5 tab `Audio`, the two SIDs of the reDIP block, every row live: `reDIP:SID model` (SID 1) and `reDIP:SID 2 model` (SID 2), each `6581`, `8580` (default `6581`); `reDIP:SID 2` (`Off`, `Stereo`, `Stereo (mono until used)`, `Stereo (hard)`; default `Stereo (mono until used)`); per SID `reDIP:SID n filter curve` (`Chip model`, `6581 Follin`, `6581 Galway`, `6581 Average`, `6581 Strong`, `6581 Extreme`, `6581 Custom`; default `Chip model`; it acts on a 6581 only) with `reDIP:SID n 6581 base` (0 to 511, default 245) and `reDIP:SID n 6581 offset` (-1024 to 1023, default -780), the values `6581 Custom` uses. While SID 2 is `Off`, and under `Stereo (mono until used)` until a program writes to SID 2, SID 2 plays SID 1's registers on the right channel with its own model and curve.
 
 11.14.3 Not in this core: cartridge files (`.crt`), the `.tap` player and the REU; the Library offers no `.crt`, `.tap` or `.reu` action. A `.prg` file loads and runs from the Library. A real cartridge in the board's cartridge port is not tested. The extra keys of the C128 keyboard work from a USB keyboard (T141).
 
@@ -390,6 +395,10 @@ made.
 11.20.1 The core `c64scpu` is part of the release from version `0.2.0` on. It is experimental. It needs your own SuperCPU ROM and the C64 ROMs in `cores/c64scpu/roms/`: `scpu64.rom` (131,072, 65,536 or 262,144 bytes; also `scpu.rom`, `supercpu.rom`, `scpu64-v2.04.rom`), `basic-901226-01.bin` (8,192), `kernal-901227-03.bin` (8,192), `chargen-901225-01.bin` (4,096); optional the 1541 ROM, the 1581 ROM and the JiffyDOS 1541 and 1581 ROMs (12.2.7).
 
 11.20.2 Library: `.prg` and `.p00` (**Load**, **Load + run**: into the 65816's own RAM), `.d64`, `.g64`, `.d81` as in 11.1.16, `.rom` (**Set as 1541 ROM**). Settings (F5): `SuperCPU speed` (`20 MHz`, `1 MHz`; default `20 MHz`), `JiffyDOS` (`Off`, `On`; default `Off`), `Joystick ports`, `System Mode` (`PAL`, `NTSC`, `PAL-60`, `NTSC-50`; default the host's `System`, 8.4.1, else `PAL`) and the drive rows. The SuperCPU has no datasette. F7: `Reset`, `Reload ROMs, reset` and the drive tasks.
+
+11.20.3 Cartridges (from version `0.3.4` on): a `.crt` of the Library (**Run cartridge**) goes into the port behind the 65816, and the machine resets into it. The cartridge stays in the port until you remove it: `Reset` starts it again. Home slot: `Cartridge`; removing the cartridge empties the port and cold-starts the machine. `Save cartridge` (a task of the `Cartridge` slot) writes the image as it is now as a `.crt`. `Save Changed Cartridge` (F5: `Off`, `Ask`, `Auto`; default `Ask`) writes what a program changed in a flash cartridge back to its file. Tested in 0.3.4 behind the 65816: Normal 16K and Magic Desk; an EasyFlash or another cartridge that starts in Ultimax mode is not tested yet, and with it the write-back. A real cartridge in the C64U's port has the bus while no `.crt` runs. The core has no REU.
+
+11.20.4 SID and CIA (from version `0.3.4` on). F5, tab `Audio`: `reDIP:SID model` (`6581`, `8580`; default `6581`) is the model of SID 1. `reDIP:SID 2` (`Off`, `Stereo`, `Stereo (mono until used)`, `Stereo (hard)`; default `Stereo (mono until used)`) sets the second SID: with `Off`, SID 2 takes the writes of SID 1; with the other values, SID 2 is at `$D420` and `$D500`. `Stereo` plays each SID 75 % on its side and 25 % on the other side, `Stereo (hard)` plays SID 1 on the left and SID 2 on the right only. `Stereo (mono until used)` is `Stereo`, and the writes to SID 1 go to SID 2 too while a program has not written to `$D420` or `$D500` for 200,000 machine cycles (about 0.2 seconds). `reDIP:SID 2 model` (`6581`, `8580`; default `6581`) is the model of SID 2. `reDIP:SID 1 filter curve` and `reDIP:SID 2 filter curve` (`Chip model`, `6581 Follin`, `6581 Galway`, `6581 Average`, `6581 Strong`, `6581 Extreme`, `6581 Custom`; default `Chip model`) set the filter of a 6581; they have no effect on an 8580. `6581 Custom` uses the rows `reDIP:SID n 6581 base` (0 to 511, default 245) and `reDIP:SID n 6581 offset` (-1024 to 1023, default -780). Tab `SCPU`: `CIA model` (`6526`, `8521`; default `8521`) sets both CIAs. Each of these rows has an effect immediately, without a reset.
 
 ## 11.21 ColecoVision (and Sega SG-1000)
 

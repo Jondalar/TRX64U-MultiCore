@@ -8,7 +8,7 @@ and the log says so (ci/sdk_release.py decides the same for the dispatcher).
     DIR is the SDK lane's artifact `sdk` (ci/lane.sh sdk package): trx64-sdk-<version>.tar.gz, *.u2a, coreapp.map, SHA256SUMS. coreapp.map and the lane's SHA256SUMS
     are not published.
     env  BUILDS_TOKEN, MC_BUILDS_REPO, MC_SRC_REPO, PUBLISH_API, CI_BRANCH, CI_REF_TYPE: as ci/publish_release.py; only a push to main publishes.
-    env  GITHUB_OUTPUT: the file that gets `published=true|false` and `release=<tag>` (the job sdk-pin-prs opens the pin's pull requests on true)
+    env  GITHUB_OUTPUT: the file that gets `published=true|false` and `release=<tag>` (the job sdk-pin-push moves the example's pin on true)
 """
 import argparse
 import os

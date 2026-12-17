@@ -20,7 +20,6 @@ for mode in ${MODES:-720p 480p}; do
   k="$k,RETURN";                shot $mode t299-04-ftour2 "$k" --first-start
   k="$k,RETURN";                shot $mode t299-05-ftour3 "$k" --first-start
   k="$k,RETURN";                shot $mode t299-06-ftour4 "$k" --first-start
-  k="$k,RETURN";                shot $mode t299-07-roms "$k" --first-start
   k="$k,RETURN";                shot $mode t299-08-rtour1 "$k" --first-start
   k="$k,RETURN";                shot $mode t299-09-rtour2 "$k" --first-start
   k="$k,RETURN";                shot $mode t299-10-rtour3 "$k" --first-start

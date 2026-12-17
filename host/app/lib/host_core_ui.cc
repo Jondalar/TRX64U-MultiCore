@@ -299,6 +299,15 @@ void hc_ui_settings_change(int kind, int dir)
         hc_ui_note(flash ? "Core program: Flash - later starts are fast starts" : "Core program: SD card - no fast start for large cores", HCT_HOST);
         break;
     }
+    case SK_JOYMENU: {                                   // T287 D1: two values, every key flips
+        bool on = !hs_joystick_menu();
+        if (!hs_joystick_menu_set(on)) {
+            hc_ui_note("Joystick in menus: host.cfg could not be written", HCT_BAD);
+            break;
+        }
+        hc_ui_note(on ? "Joystick in menus: On - a core follows at its next start" : "Joystick in menus: Off - the menus answer the keyboard only", HCT_HOST);
+        break;
+    }
     case SK_HDMI:                                        // T187 D5 (Q-D5.1): LEFT / RIGHT on the closed row do nothing, RETURN opens the page (settings_key)
         break;
     case SK_AV:

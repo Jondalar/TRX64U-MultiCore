@@ -1,6 +1,6 @@
 // The C64SCPU core's layer 2 (T182), forked from the C128 core's layer 2 (cores/c128/layer2_c128.v), which is the c64u core's (T103: Gideon's stock C64U
 // feature set as one layer 2 for the host's contract, 247 ports) cut down: the C64 with its expansion port, cartridge model, REU, one SID block (two
-// SIDs with -DSID2) and the sockets' audio, one drive (Gideon's mm_drive: 1541 or 1581), the GCR codec, the cassette (-DTAPE), POT and capability
+// SIDs, T308: the register page sets their model, the second SID's mode and the filter curves, c64scpu_regs.v) and the sockets' audio, one drive (Gideon's mm_drive: 1541 or 1581), the GCR codec, the cassette (-DTAPE), POT and capability
 // words in the cw_* window (c64u_cw.vh). The ROM image and the RAM are in the DDR2 behind a line cache and a slot cache (c64scpu_ddrx.v). NOT in it: the
 // ring, the TRX64 engine, the debugger, the lens unit, the state bus, the 1571, drive B, ACIA/SwiftLink, the user port, the UCI, the UDP streams, the
 // sampler. The build is flat (MONO): host and core in one design, so the ports of this module are not a partition boundary.
@@ -362,6 +362,7 @@ module layer2_c64scpu #(
     assign cw_ack   = pg_e ? rg_ack : io_ack;
     assign cw_irq   = io_irq | rg_irq;
     wire        rg_joy, rom_flush_tgl;
+    wire [45:0] rg_sid;                  // T308: the SID and CIA settings of the register page (cpu_clk), taken into the core's clock there
     wire  [7:0] core_status;
     wire [31:0] rom_hits_w, rom_miss_w;
     wire        rom_busy_w;
@@ -383,7 +384,7 @@ module layer2_c64scpu #(
     wire        cold_tgl_w, cold_busy_w;       // the cold start: COLD register (cpu_clk) -> the core (sys_clk) and its running state back
     c64scpu_regs regs (
         .clk(cpu_clk), .we(cw_we && pg_e), .re(cw_re && pg_e), .addr(cw_addr), .wdata(cw_wdata), .rdata(rg_rdata), .ack(rg_ack), .irq(rg_irq),
-        .joy_swap(rg_joy), .rom_flush_tgl(rom_flush_tgl), .rom_valid_o(scpu_rv_w), .srom_log2_o(scpu_lg_w), .scpu_sw_o(scpu_sw_w),
+        .joy_swap(rg_joy), .sid_cfg(rg_sid), .rom_flush_tgl(rom_flush_tgl), .rom_valid_o(scpu_rv_w), .srom_log2_o(scpu_lg_w), .scpu_sw_o(scpu_sw_w),
         .dev_cyc(scpu_dev_w), .cache_hits(scpu_hit_w), .cache_misses(scpu_miss_w), .cold_tgl(cold_tgl_w), .cold_busy(cold_busy_w),
         .chr_we(chr_we_w), .chr_a(chr_a_w), .chr_d(chr_d_w), .chr_q(chr_q_w), .dbg_clr_tgl(dbg_clr_w),
         .rom_waits(rom_waits_w), .rom_fill_max(rom_fmax_w), .fr_min(fr_min_w), .fr_max(fr_max_w), .ram_cnt(ram_cnt_w),
@@ -614,7 +615,7 @@ module layer2_c64scpu #(
         .turbo_stat(turbo_stat), .turbo_w1(turbo_w1), .turbo_w2(turbo_w2), .turbo_ran_clr(turbo_ran_clr), .turbo_on(),
         .dbg_req(port_req), .d7ff_ev(d7ff_ev), .d7ff_data(d7ff_data),
         .clk(sys_clk), .gclk(c64_gclk), .gate_ce(c64_ce), .rst(sys_rst),
-        .cold_req_tgl(cold_tgl_w), .cold_busy(cold_busy_w),
+        .cold_req_tgl(cold_tgl_w), .cold_busy(cold_busy_w), .sid_cfg(rg_sid),
         .scpu_rom_valid(scpu_rv_w), .scpu_srom_log2(scpu_lg_w), .scpu_sw(scpu_sw_w), .scpu_rom_valid_o(scpu_rv_o_w),
         .scpu_s_req_tgl(scpu_s_req_tgl), .scpu_s_req_line(scpu_s_req_line), .scpu_s_done_tgl(scpu_s_done_tgl),
         .scpu_sw_req_tgl(scpu_sw_req_tgl), .scpu_sw_req_addr(scpu_sw_req_addr), .scpu_sw_req_data(scpu_sw_req_data), .scpu_sw_done_tgl(scpu_sw_done_tgl),

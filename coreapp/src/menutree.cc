@@ -12,6 +12,7 @@
 #include "hotkeys.h"
 #include "baseset.h"
 #include "power.h"
+#include "romfind.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -789,12 +790,26 @@ void menu_build(const CoreDesc *d, MenuTree *t, bool return_host, bool reload_co
                 if (heads && nmachine > 0) {
                     add(t, EK_HEADING, "Machine", 0);
                 }
+                int nrom = 0;                                                   // T311 UX R3: the ROM file rows the application adds stand last in the machine's tab, under their own heading
                 for (int oi = 0; oi < d->nsettings; oi++) {                     // the descriptor's order; without headings the routed rows keep their place among them
                     const int i = ord[oi];
                     if (machine_here(i)) {
+                        if (rom_choice_is(d->settings[i])) {
+                            nrom++;
+                            continue;
+                        }
                         add(t, EK_SETTING, d->settings[i].label ? d->settings[i].label : d->settings[i].key, i);
                     } else if (!heads && routed_here(i)) {
                         add_routed(i, routed_here(i));
+                    }
+                }
+                if (nrom > 0) {
+                    add(t, EK_HEADING, "ROMs", 0);
+                    for (int oi = 0; oi < d->nsettings; oi++) {
+                        const int i = ord[oi];
+                        if (machine_here(i) && rom_choice_is(d->settings[i])) {
+                            add(t, EK_SETTING, d->settings[i].label ? d->settings[i].label : d->settings[i].key, i);
+                        }
                     }
                 }
                 }

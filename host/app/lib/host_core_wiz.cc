@@ -1131,7 +1131,7 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
             // D15: the file; its medium only when it is not the SD card (the foot has the whole path)
             const bool sd = !strcasecmp(c.medium, "SD");
             snprintf(r.b, sizeof(r.b), "%s%s%s%s", sd ? "" : c.medium, sd ? "" : " ", c.file, c.folder ? "" : ", no folder");
-            r.pic = c.folder ? (c.have < c.need ? HCW_PIC_BAD : HCW_PIC_OK) : (c.need ? HCW_PIC_BAD : HCW_PIC_OK);
+            r.pic = !c.known ? HCW_PIC_UNKNOWN : c.folder ? (c.have < c.need ? HCW_PIC_BAD : HCW_PIC_OK) : (c.need ? HCW_PIC_BAD : HCW_PIC_OK);   // T318: a core that states no ROM needs and is not in the table is not "OK"
             if (r.pic == HCW_PIC_BAD) {
                 snprintf(r.cnt, sizeof(r.cnt), "%d", c.need - c.have);
             }
@@ -1145,7 +1145,10 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
             char base[56];
             snprintf(base, sizeof(base), "%s", c.file);
             base[strlen(base) - 4] = 0;
-            if (c.have < c.need) {
+            if (!c.known) {
+                snprintf(v->foot1, sizeof(v->foot1), "Unknown core, can't check ROMs.");        // T318
+                v->foot1_tone = HCT_WARN;
+            } else if (c.have < c.need) {
                 // review S4: every missing role with its first name; its other names while the text fits the two foot lines
                 static const char head[] = "Missing: ";
                 const int room = (int)sizeof(v->foot1) - (int)sizeof(head);

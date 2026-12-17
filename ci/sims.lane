@@ -40,11 +40,13 @@ avguard: host
 dma_bus: host
 vc20: large:vc20
 vc20_pixw: large:vc20
+vc20_pixw_ntsc: large:vc20
 hdmigeom: large:vc20
 ti99: core:ti99
 ti99_core: core:ti99
 c264_glue: large:c264
 c264_pixw: large:c264
+c264_std: large:c264
 c264_colors: large:c264
 c264_tedsnd: large:c264
 pet_boot: large:pet
@@ -94,6 +96,7 @@ amiga_fbwin: large:amiga1200
 amiga_z3: large:amiga1200
 pixscale: host
 c128_hdmi_timing: large:c128
+amiga_hdmi_timing: large:amiga
 hdmi_enc: host
 amiga1200_motorled: large:amiga1200
 amiga_fuzz: large:amiga
@@ -126,6 +129,7 @@ amiga_fbweave: large:amiga
 amiga1200_fbweave: large:amiga1200
 amiga_fbsel: large:amiga
 amiga_fbstall: large:amiga
+amiga_fbntsc: large:amiga
 amiga_madi: large:amiga
 null_regs: core:null
 c64u_cw: none
@@ -137,6 +141,7 @@ apple2_clk: core:apple2
 apple2_video: core:apple2
 apple2_video_text: core:apple2
 apple2_video_flip: core:apple2
+apple2_video_pal: core:apple2
 apple2_auxlc: core:apple2
 apple2_keys: core:apple2
 apple2_pdl: core:apple2
@@ -156,6 +161,7 @@ zx_snap: large:zx
 zx_pause: large:zx
 zx_pixw: large:zx
 zx_switch: large:zx
+zx_sysmode: large:zx
 zx_pins: large:zx
 cpc_cpu: large:cpc
 cpc_video: large:cpc
@@ -263,6 +269,8 @@ c64scpu_speed: large:c64scpu
 c64scpu_mirror: large:c64scpu
 c64scpu_irq: large:c64scpu
 c64scpu_mdust: large:c64scpu
+c64scpu_crt: large:c64scpu
+c64scpu_sid: large:c64scpu
 c128_vicpic: large:c128
 c128_vicshow: large:c128
 c128_act: large:c128

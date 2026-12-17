@@ -175,10 +175,11 @@ D108='p["lanes"]["large"] == ["amiga1200"] and "amiga1200_sdc" in p["sims"] and 
 chk "$D108" || fail "D10-8: $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sims"])' "$W/p.json")"
 control 'p["sims"].append("amiga_sdc")' "$D108" || fail "D10-8 control: the Amiga bench planned for an A1200-only change passed"
 control 'p["sims"].remove("amiga1200_sdc")' "$D108" || fail "D10-8 control: a plan without the A1200 bench passed"
-# ... and the shared source the Amiga core and the A1200 both read fires both (large) lanes and both benches (T164 WP19b: the A500 is a large core)
+# ... and the Amiga's sdc in the folder both cores read fires both (large) lanes (T164 WP19b: the A500 is a large core), but only the Amiga's bench:
+# since T317 H2 the A1200's bench builds its own copies (cores/amiga1200/sim/sdc, cores/amiga1200/rtl/amiga_sdc.v), so benches follow their owner as in D10-8
 S10b="$(chg cores/amiga/rtl/trx/amiga_sdc.v)"; mkplan "$S10"
-D108b='"amiga1200_sdc" in p["sims"] and "amiga_sdc" in p["sims"] and p["lanes"]["dfx"] == [] and p["lanes"]["large"] == ["amiga", "amiga1200"]'
-chk "$D108b" || fail "D10-8b: the shared Amiga source did not fire both lanes/benches: $(lanes)"
+D108b='"amiga_sdc" in p["sims"] and "amiga1200_sdc" not in p["sims"] and p["lanes"]["dfx"] == [] and p["lanes"]["large"] == ["amiga", "amiga1200"]'
+chk "$D108b" || fail "D10-8b: the Amiga's sdc did not fire both lanes and the Amiga's bench alone: $(lanes) sims $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sims"])' "$W/p.json")"
 echo "D10 ok (lanes fire on host / reference / app / own sources only, as decided; idle plan fires none, benches follow their owner; 13 controls fail as required)"
 
 # ---- D11 (T164 3a Q1, Alex 2026-11-01: "Copies instead.") large cores build from their own copy of the host files ------------------------

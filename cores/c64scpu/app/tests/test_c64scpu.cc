@@ -4,6 +4,8 @@
 //       bytes and one with a reset vector below $8000 are refused with their own message; a good one (64, 128, 256 KiB) starts the core within 1 s.
 //   S7  the speed and JiffyDOS settings reach SCPU_SW; the JiffyDOS ROM goes into drive A only with the setting On and the file supplied (the drive's
 //       ROM bytes read back equal the file), else the stock ROM; On without the file says so.
+//   T310 S2, D7  a .crt of our own runs from the Library (Run cartridge), the port's state and the slot Cartridge name it, Save cartridge writes it, Remove empties the
+//       port and cold-starts; at every reset SLOT_CTRL gets ROM_WR_EN (byte 3 last) and a cartridge in the C64U's port has the bus while no .crt runs.
 // The descriptor is the real one. Offsets are literal numbers on purpose: this is the bench's own reading of the contract. No ROM byte of any machine
 // is in this file or in the repository: every image is a pattern made here.
 #include <algorithm>
@@ -31,6 +33,8 @@ extern const CoreDesc c64scpu_desc;            // cores.h lists the shared app's
 #define T_CHR_ADDR    0x090
 #define T_CHR_DATA    0x092
 #define T_COLD        0x080
+#define T_SLOT        0x7000u                   // page 7 SLOT_CTRL (c64u_sys.v): b1 ROM_WR_EN, byte 3 commits the word
+#define T_CART_DETECT 0x10100403u               // the host's board block u64_sys: b1:0 EXROM, GAME of the C64U's port
 #define T_SROM_WIN    0x02080000u
 #define T_ROM_WIN     0x00C00000u
 #define OWN           "/SD/cores/c64scpu/roms/"
@@ -47,6 +51,19 @@ struct ScpuIo : FakeIo {
     std::vector<uint8_t> valid_writes;                      // every write of ROM_VALID, in order
     bool released_unvalid = false;                          // the machine was released while ROM_VALID was 0: the 65816 would have run without a ROM
     int cold_polls = 0;
+    uint8_t page4[0x100];                                   // the cartridge page (0x4000-0x40FF), apart from the model's other registers
+    uint8_t slot_bytes[4] = { 0, 0, 0, 0 };
+    uint32_t slot_word = 0, slot_commits = 0;               // SLOT_CTRL as committed by its byte 3, and how often
+    uint8_t busreg[0x40];                                   // the bus bridge (io->bus_wr: +0x2B INTERNAL, +0x2C EXTERNAL)
+    uint8_t port_pins = 3;                                  // CART_DETECT: 3 = EXROM and GAME high, no cartridge in the port
+    void bus_wr(uint32_t off, uint8_t v) { busreg[off & 0x3F] = v; }
+    uint8_t bus_rd(uint32_t off) { return busreg[off & 0x3F]; }
+    bool read32(uint32_t addr, uint32_t *v)
+    {
+        if (addr != T_CART_DETECT) return false;
+        *v = port_pins;
+        return true;
+    }
     bool ev_none(const char *n) { for (auto &x : events) if (x == n) return false; return true; }
     struct Dw { uint32_t off, n; };
     std::vector<Dw> dw;
@@ -55,10 +72,14 @@ struct ScpuIo : FakeIo {
         ddr.assign(0x02200000u, 0);
         memset(e, 0, sizeof(e));
         memset(chr, 0, sizeof(chr));
+        memset(page4, 0, sizeof(page4));
+        memset(busreg, 0, sizeof(busreg));
         e[T_SW] = 0x01;
     }
     uint8_t rd(uint32_t reg)
     {
+        if (reg >= 0x4000 && reg < 0x4100) return page4[reg - 0x4000];
+        if (reg >= T_SLOT && reg < T_SLOT + 4) return (uint8_t)(slot_word >> (8 * (reg - T_SLOT)));
         if (reg < T_PAGE) return FakeIo::rd(reg);
         uint32_t off = reg - T_PAGE;
         if (off >= 0x50 && off <= 0x53) return (uint8_t)(rom_base >> (8 * (off - 0x50)));
@@ -72,6 +93,15 @@ struct ScpuIo : FakeIo {
     }
     void wr(uint32_t reg, uint8_t v)
     {
+        if (reg >= 0x4000 && reg < 0x4100) { page4[reg - 0x4000] = v; return; }
+        if (reg >= T_SLOT && reg < T_SLOT + 4) {
+            slot_bytes[reg - T_SLOT] = v;
+            if (reg == T_SLOT + 3) {
+                slot_word = (uint32_t)slot_bytes[0] | ((uint32_t)slot_bytes[1] << 8) | ((uint32_t)slot_bytes[2] << 16) | ((uint32_t)slot_bytes[3] << 24);
+                slot_commits++;
+            }
+            return;
+        }
         if (reg < T_PAGE) { FakeIo::wr(reg, v); return; }
         log.push_back({ reg, v, t });
         uint32_t off = reg - T_PAGE;
@@ -726,6 +756,77 @@ int main()
         CHECK(!r.io.drv_resets.empty() && r.io.drv_resets.back().v == 6);
         ((CbmDrive *)r.c.drive)->set_reset_with_c64(false);
         CHECK(!reset_in_menu());
+    }
+
+    // T310 S2, D5, D7: the cartridge. A Normal 8K .crt of our own (type 0, EXROM low, one CHIP of 8 KiB at $8000 with CBM80 at $8004, the rest a pattern)
+    {
+        Rig r;
+        r.all();
+        r.io.regs[0x004] |= 0x10;                                     // CAPS b4: the core window has the cartridge page (c64u_io.v page 4)
+        CHECK(r.boot());
+        CHECK_EQ(r.io.slot_word, 0x2u);                                // ROM_WR_EN, committed by byte 3
+        CHECK_EQ(r.io.busreg[0x2B], 15);                               // an empty port: the internal side has the bus
+        CHECK_EQ(r.io.busreg[0x2C], 0);
+        char msg[160];
+        r.io.port_pins = 2;                                            // GAME low: a cartridge in the C64U's port
+        CHECK(boot_cold_reset(&r.c, msg, sizeof(msg)) == 0);
+        CHECK_EQ(r.io.busreg[0x2B], 0);                                // ... has the bus after the next reset
+        CHECK_EQ(r.io.busreg[0x2C], 15);
+
+        Bytes crt(0x40 + 0x10 + 0x2000, 0);
+        memcpy(&crt[0], "C64 CARTRIDGE   ", 16);
+        crt[0x13] = 0x40; crt[0x14] = 0x01;                            // header length 0x40, version 1.0
+        crt[0x18] = 0; crt[0x19] = 1;                                  // EXROM low, GAME high: 8K
+        memcpy(&crt[0x20], "T310 TEST", 9);
+        memcpy(&crt[0x40], "CHIP", 4);
+        crt[0x40 + 6] = 0x20; crt[0x40 + 7] = 0x10;                    // packet length 0x2010
+        crt[0x40 + 12] = 0x80;                                         // load address $8000
+        crt[0x40 + 14] = 0x20;                                         // 8 KiB
+        Bytes rom = pattern(7, 0x2000);
+        static const uint8_t cbm80[9] = { 0x09, 0x80, 0x09, 0x80, 0xC3, 0xC2, 0xCD, 0x38, 0x30 };
+        memcpy(&rom[0], cbm80, 9);
+        memcpy(&crt[0x50], &rom[0], rom.size());
+        r.fs.put("/usb0/t310.crt", crt);
+
+        CHECK(r.c.desc->ncaps == 3 && !strcmp(r.c.desc->caps[2], "cartridge"));
+        CHECK(r.c.desc->mount_slots && r.c.desc->mount_slots->n == 2 && !strcmp(r.c.desc->mount_slots->names[1], "Cartridge"));
+        CHECK(!ops_state(&r.c, "c64scpu.cartridge"));                 // an empty port says nothing
+        OpResult res;
+        memset(&res, 0, sizeof(res));
+        OpIn in = in_str("path", "/usb0/t310.crt");
+        int rc = ops_call(&r.c, "c64scpu.run_crt", &in, 1, &res);
+        if (rc != OPE_OK) printf("run_crt: %s\n", res.msg);
+        CHECK_EQ(rc, OPE_OK);
+        const char *name = ops_state(&r.c, "c64scpu.cartridge");
+        CHECK(name && strstr(name, "t310"));
+        CHECK(!strcmp(r.c.desc->mount_slots->spec(&r.c, 1), "/usb0/t310.crt"));
+        CHECK_EQ(r.io.busreg[0x2B], 15);                               // a running .crt keeps the internal side, the cartridge in the port waits
+        CHECK_EQ(r.io.busreg[0x2C], 0);
+        CHECK(boot_cold_reset(&r.c, msg, sizeof(msg)) == 0);           // a Reset starts it again: still the internal side
+        CHECK_EQ(r.io.busreg[0x2B], 15);
+        CHECK_EQ(r.io.busreg[0x2C], 0);
+        CHECK(!strcmp(ops_state(&r.c, "c64scpu.suggest.cart"), "cartridge"));
+
+        snprintf(r.c.media_dir, sizeof(r.c.media_dir), "/usb0");
+        in = in_str("name", "saved");
+        memset(&res, 0, sizeof(res));
+        rc = ops_call(&r.c, "c64scpu.save_cart", &in, 1, &res);
+        if (rc != OPE_OK) printf("save_cart: %s\n", res.msg);
+        CHECK_EQ(rc, OPE_OK);
+        Bytes saved = r.fs.files["/usb0/saved.crt"];
+        CHECK(saved.size() == crt.size() && !memcmp(&saved[0x50], &rom[0], rom.size()));   // the image as it is in the DDR2: our bytes
+
+        int cold0 = (int)r.io.events.size();
+        memset(&res, 0, sizeof(res));
+        rc = ops_call(&r.c, "c64scpu.remove_cart", 0, 0, &res);
+        if (rc != OPE_OK) printf("remove_cart: %s\n", res.msg);
+        CHECK_EQ(rc, OPE_OK);
+        CHECK(!ops_state(&r.c, "c64scpu.cartridge"));
+        CHECK(!strcmp(r.c.desc->mount_slots->spec(&r.c, 1), ""));
+        CHECK(r.ev("mode_reset", cold0) >= 0 && r.ev("mode_unreset", cold0) >= 0);   // Remove cold-starts the machine: held, then released
+        CHECK_EQ(r.io.busreg[0x2B], 0);                                // the port's own cartridge has the bus again (c64.fx_io)
+        CHECK_EQ(r.io.busreg[0x2C], 15);
+        CHECK_EQ(r.io.slot_word, 0x2u);
     }
 
     DONE("test_c64scpu");

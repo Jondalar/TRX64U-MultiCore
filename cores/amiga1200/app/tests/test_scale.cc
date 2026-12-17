@@ -361,11 +361,49 @@ static void menu_places()
     // a core on a host without the gateware keeps the layer the way it was: no place at all
 }
 
+// T316 (board, 2026-12-15): a PAL machine with the stored Picture 1280 x 1024 at Fit, on a gateware that runs row 5 (1280 x 1024 at 50 Hz). The Picture
+// item resolves 1280 x 1024 to row 11 (EDID_ROW_MASK has no bit 5). The System Mode op moves the HDMI only to a row the list offers: no request of row 5
+// at the start or at a reset; the HDMI stays on row 11 with the layer at Fit, 1280 x 960 at 0, 32 (before: every reset left row 5).
+static void pal_1280x1024()
+{
+#ifdef SC_REC
+    const CoreDesc *d = &SC_REC;
+    FakeFs fs;
+    fs.put_text("/usb0/cores/x.cfg", std::string("[") + d->store + "]\nPicture=1280 x 1024\nScale=Fit\nSystem Mode=PAL\n\n");
+    Setting items[SETTINGS_MAX + 4]; CoreDesc ext;
+    PictureEnv env = { EDID_ROW_MASK, 0, true, VID_SYS_PAL50, false, false, true };
+    CHECK(!picture_extend(d, &ext, items, &env));
+    FakeIo io; PxRec px;
+    Settings st(ext.settings, ext.nsettings, d->store, &fs, "/usb0/cores/x.cfg", 0);
+    settings_start(&st, SS_NORMAL);
+    CHECK_EQ(st.value(st.find("System Mode")), 0);                                  // PAL
+    CoreCtx c; memset(&c, 0, sizeof(c)); c.desc = &ext; c.io = &io; c.fs = &fs; c.settings = &st;
+    Video vid(d->video, &px, &io); c.video = &vid;
+    vid.init(); vid.show();
+    g_gw_row = 2; g_gw_ok = true; g_gw.clear();
+    const auto row5 = [&]() { for (const auto &r : g_gw) { if (r.first == VID_SYS_PAL50 && r.second == VID_HDMI_1280x1024) { return true; } } return false; };
+    picture_start(&c, VID_SYS_PAL50, VID_HDMI_1080P);
+    boot_apply_settings(&c, true);                                                  // the start: every row in table order
+    CHECK_EQ(g_gw_row, 11);
+    CHECK(!row5());
+    CHECK_EQ(px.last(PX_OSIZE), (960u << 16) | 1280u);
+    CHECK_EQ(px.last(PX_POS), 32u << 16);
+    g_gw.clear();
+    d->init(&c, 0, 0); boot_apply_settings(&c, false); d->release(&c, 0, 0);       // a cold reset (boot_cold_reset's steps: hold, the reset rows, release)
+    CHECK_EQ(g_gw_row, 11);
+    CHECK(g_gw.empty());
+    CHECK_EQ(px.last(PX_OSIZE), (960u << 16) | 1280u);
+    CHECK_EQ(px.last(PX_POS), 32u << 16);
+    printf("ok   PAL with Picture 1280 x 1024: start and reset stay on row 11 at Fit, no request of row 5\n");
+#endif
+}
+
 int main()
 {
     layouts();
     menu_places();
     items_and_apply();
     follow_item();
+    pal_1280x1024();
     DONE("scale");
 }

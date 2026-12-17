@@ -35,7 +35,9 @@ struct PictureEnv {
 // out = *d with the Picture item after d's own settings; for every frame-buffer core on a host whose gateware scales (env->gateware), Scale and
 // Smoothing follow it; a core whose picture is the VIC (no frame buffer) on a gateware with the VIC scaler (env->vic_scale, T222) gets Scale (0x4F01), and Smoothing too when env->vic_smooth (T227, 0x4F0B). `store` holds the merged array (SETTINGS_MAX items) and has to outlive `out`. Returns null, or the reason when the core has no
 // room for the items or declares a key itself. The menu, the boot sequence and the settings read the merged copy (CoreCtx::desc points at it), never
-// the table's original. The Picture list is "Default from Host", "Default from EDID" and the resolutions of video_modes_hdmi_list() for the mask and the machine's family (D11a, Q6; T259 D12, T235 D4: no rate in the choice, the rate is the machine's). On a gateware that has the A/V port register (env->av) the item Analog follows the others (from Host, Off, RGB, S-Video; T259 D12, D13);
+// the table's original. The Picture list is "Default from Host", "Default from EDID" and the resolutions of video_modes_hdmi_list() for the mask and the machine's family (D11a, Q6; T259 D12, T235 D4: no rate in the choice, the rate is the machine's);
+// T316 D2: for a frame-buffer core on the gateware whose descriptor names its table (CoreDesc::picture_rows), every resolution of the table, each at the System Mode's rate where the table
+// has that row, whatever the screen names; the page marks the rows the screen's EDID names. On a gateware that has the A/V port register (env->av) the item Analog follows the others (from Host, Off, RGB, S-Video; T259 D12, D13);
 // env null: every row, no gateware.
 const char *picture_extend(const CoreDesc *d, CoreDesc *out, Setting *store, const PictureEnv *env = 0);
 // The board's answer, for run.cc: reads the EDID and probes the gateware.
@@ -78,7 +80,8 @@ int picture_safe(CoreCtx *c);
 
 // T140 D24: the System Mode (0 PAL, 1 NTSC, 2 PAL-60, 3 NTSC-50, the order of t_video_mode) of a core whose clock follows it: the HDMI mode stays, the
 // host's PLL and scan registers go to `sys` through the same call a change of the Picture makes, video_current and the Video follow. The caller writes the
-// core's own format bits (CoreIo::video_format) after it. No change, no call.
+// core's own format bits (CoreIo::video_format) after it. No change, no call. T316 (2): off the VIC path the HDMI moves only to a row the Picture list offers (EDID_ROW_MASK; an opted-in
+// table's row when the choice in force is a resolution of that list); otherwise the row stays, and the page's System Mode, the list's family and the capture's family still follow `sys`.
 void picture_set_system(CoreCtx *c, int sys);
 
 void picture_register(OpRegistry &r);       // Picture, Scale and Smoothing

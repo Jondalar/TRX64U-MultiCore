@@ -1,6 +1,6 @@
 // T164 WP7 (G2, all cores): the HDMI mode request and its status, in the overlay window of the application (0x10144xxx, byte addresses 0x4Fxx).
 //   write 0x4F00  request = family * 6 + hdmi (hdmi_modes_amiga.vh). A value with bits 7:4 set, above 11, or not a row of the table (hm_valid 0:
-//                 family 0 with hdmi 3..5) is refused: nothing changes, the CDCE is not touched. A C64-type core (c64_type = 1) is held to
+//                 family 0 with hdmi 3 or 4) is refused: nothing changes, the CDCE is not touched. A C64-type core (c64_type = 1) is held to
 //                 its family: the family part of the request is replaced by fam_v60 (mode_ctl cdce_v60, the System Mode) and only a locked
 //                 row (hm_locked, the 1080p rows) is accepted. A frame-buffer core (c64_type = 0) gets the request as it is.
 //   read  0x4F04  magic 0x48

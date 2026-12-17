@@ -14,6 +14,7 @@ entity tb_a2_video is
     PROG   : string := "prog.hex";
     FRAMES : integer := 4;                 -- complete Apple frames to wait for
     SCAN   : integer := 0;
+    PAL    : integer := 0;                 -- CFG b7: the PAL machine (312 lines): the picture, 192 lines of it, is the same
     SKIP   : integer := 8;                 -- ANIM: frames to let go by (the program fills its pages first)
     ANIM   : integer := 0;                 -- 1: watch the frames go by, every one has to be a whole picture (asm/flip.s)
     BUSY   : integer := 8
@@ -51,7 +52,7 @@ begin
     wait for 200 ns;
     load_hex(DIR & "/" & PROG, 0, 16384, pclk, app, ain);
     load_hex(DIR & "/chr.hex", 1, 8192, pclk, app, ain);
-    cw_wr(pclk, app, ain, 16#0A1#, SCAN * 16);
+    cw_wr(pclk, app, ain, 16#0A1#, SCAN * 16 + PAL * 128);
     sys_rst <= '0';
     if ANIM = 1 then
       -- the frames as they are completed: each is all white or all black (never a mix, never a half written one), the colour alternates,

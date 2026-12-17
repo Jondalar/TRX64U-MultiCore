@@ -310,6 +310,19 @@ public:
             touched();
             return 0;
         }
+        if (kind == SK_JOYMENU) {                         // T287 D1: Off or On by name
+            int m = !strcasecmp(value, "off") || !strcmp(value, "0") ? 0 : !strcasecmp(value, "on") || !strcmp(value, "1") ? 1 : -1;
+            if (m < 0) {
+                snprintf(why, n, "off or on");
+                return 1;
+            }
+            if (!hs_joystick_menu_set(m == 1)) {
+                snprintf(why, n, "host.cfg could not be written");
+                return 1;
+            }
+            touched();
+            return 0;
+        }
         if (kind == SK_BOOT) {                            // T290 D8: Auto, Last or Menu by name
             int m = !strcasecmp(value, "auto") || !strcmp(value, "0") ? BOOT_AUTO : !strcasecmp(value, "last") || !strcmp(value, "1") ? BOOT_LAST
                   : !strcasecmp(value, "menu") || !strcmp(value, "2") ? BOOT_MENU : -1;

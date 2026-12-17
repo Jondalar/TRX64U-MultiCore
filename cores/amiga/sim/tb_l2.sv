@@ -114,7 +114,7 @@ module tb_l2;
 
     // ---- the application's side
     reg cw_busy = 0;
-    task cw_write(input [16:0] a, input [7:0] d);
+    task automatic cw_write(input [16:0] a, input [7:0] d);
         begin
             while (cw_busy) @(posedge cpu_clk);
             cw_busy = 1;
@@ -125,7 +125,7 @@ module tb_l2;
         end
     endtask
     reg [7:0] rd8;
-    task cw_read(input [16:0] a);
+    task automatic cw_read(input [16:0] a);
         begin
             while (cw_busy) @(posedge cpu_clk);
             cw_busy = 1;
@@ -200,6 +200,8 @@ module tb_l2;
         #2000;
         begin : serve
             integer q, lba;
+            reg [7:0] mb_st;
+            cw_read(17'h1A0); mb_st = rd8;   // T317 H2: the status names the request (b7:4 its tag); DONE carries the tag back
             lba = core.mb_lba;
             // T295 D10 K1 (b): the probe of HD1 is answered late, so that it is still running when the Amiga's data of a write has arrived
             if (k1_slow && !core.mb_we && core.mb_drv == 1 && lba == 0) begin k1_slow = 0; #3000000; end
@@ -238,7 +240,7 @@ module tb_l2;
                 end
                 hdf_reads = hdf_reads + 1;
             end
-            cw_write(17'h1A8, 8'h01);
+            cw_write(17'h1A8, mb_st & 8'hF0);   // done_tag_mask of both cores' desc.toml
         end
     end
     integer hdf_reads = 0;
@@ -704,6 +706,24 @@ module tb_l2;
                 if (win_peek16(24'h000200 + 2 * jj) !== {hdf_byte(5, 2 * jj), hdf_byte(5, 2 * jj + 1)}) bad3 = bad3 + 1;
             $display("IDE: %0d mailbox reads, first words %04x %04x", hdf_reads, win_peek16(24'h200), win_peek16(24'h202));
             check(bad3 == 0, "the four words read from the IDE data port are LBA 5's first bytes");
+            if (IDE2 == 0) begin : rst_check
+                // T317 P1 (#232), MODE=ide: the RESET instruction while HD0 is idle and ready, then the status polled at most 4096 times
+                integer np;
+                np = (win_peek16(24'h000134) === 16'hFFFF) ? -1 : 4096 - win_peek16(24'h000134);
+                $display("IDE RESET: status before %02x, after %02x, polls %0d (-1: all 4096, still not ready)",
+                         win_peek16(24'h000130) & 16'hFF, win_peek16(24'h000132) & 16'hFF, np);
+                $display("IDE RESET: sector number before %0d, after %0d", win_peek16(24'h00013A), win_peek16(24'h00013C));
+                check(win_peek16(24'h000130) === 16'h0040, "before the RESET instruction HD0 is ready (status $40)");
+                check(win_peek16(24'h000136) === 16'hD170 && np > 0 && win_peek16(24'h000132) === 16'h0040,
+                      "after the RESET HD0 reports ready again within 4096 polls");
+                // (only Gayle's reset or the engine's answer to it, which needs the reset's request 110, moves the sector number from 7 to 1)
+                check(win_peek16(24'h00013A) === 16'h0007 && win_peek16(24'h00013C) === 16'h0001,
+                      "the RESET reached Gayle: sector number 7 before, 1 after");
+                bad3 = 0;
+                for (jj = 0; jj < 4; jj = jj + 1)
+                    if (win_peek16(24'h000240 + 2 * jj) !== {hdf_byte(6, 2 * jj), hdf_byte(6, 2 * jj + 1)}) bad3 = bad3 + 1;
+                check(win_peek16(24'h000138) === 16'hD172 && bad3 == 0, "after the RESET a read of HD0 LBA 6 is served");
+            end
             if (IDE2) begin
                 check(win_peek16(24'h00010A) === 16'hD15E, "the ROM read a sector from HD2 through channel 1 (PIO, DRQ seen)");
                 bad3 = 0;
@@ -761,6 +781,13 @@ module tb_l2;
                 for (k3 = 0; k3 < 4; k3 = k3 + 1)
                     if (win_peek16(24'h000230 + 2 * k3) !== {hdf_byte(5, 2 * k3), hdf_byte(5, 2 * k3 + 1)}) bad3 = bad3 + 1;
                 check(bad3 == 0, "M1: ...and it reads HD0's LBA 5");
+                // T317 P1: the RESET came into channel 1's read multiple; that transaction's last register write cleared Gayle's 110, the
+                // engine's reset pass of channel 1 (ide_rr1) must still follow it
+                $display("IDE M1: channel 1 after the transaction the RESET came into: status %02x, sector number %0d, sector count %0d",
+                         win_peek16(24'h000140) & 16'hFF, win_peek16(24'h000142), win_peek16(24'h000144));
+                check(win_peek16(24'h000146) === 16'hD16E && win_peek16(24'h000140) === 16'h0040 && win_peek16(24'h000142) === 16'h0001 &&
+                      win_peek16(24'h000144) === 16'h0000,
+                      "M1: channel 1 after that read: status $40, sector 1, count 0");
                 bad3 = 0;
                 for (k3 = 0; k3 < 256; k3 = k3 + 1)
                     if (win_peek16(24'h070000 + 2 * k3) !== {hdf_byte(5, 2 * k3), hdf_byte(5, 2 * k3 + 1)}) bad3 = bad3 + 1;

@@ -69,6 +69,9 @@ extern "C" bool rtc_time_valid(void);
 #include <stdio.h>
 #include <string.h>
 
+static uint32_t rom_names_gen;                      // boot_rom_generation() the ROM names were collected at (T311)
+static void collect_rom_names(void);
+
 namespace {
 
 // ---- keys (the host app's way: USB first, then what the matrix timer scan queued) -------------------------------------------
@@ -78,6 +81,7 @@ public:
 };
 MatrixHost matrix_host;
 Keyboard_C64 *matrix_kb;
+bool g_joymenu;                // T287: the host's F8 "Joystick in menus" (page or start file); Off by default, also without a host
 
 int getch_nowait(void)
 {
@@ -463,6 +467,9 @@ public:
             break;
         }
         case 4:
+            if (rom_names_gen != boot_rom_generation()) {          // T311 D4: the ROMs were put again (a new choice): the names of the files in the machine now
+                collect_rom_names();
+            }
             snprintf(out, n, "%s", rom_names[0] ? rom_names : ((ctx.desc->nroms || ctx.desc->romset) ? "(not loaded)" : "none needed"));
             break;
         case 5:
@@ -478,6 +485,7 @@ public:
 static void collect_rom_names(void)
 {
     rom_names[0] = 0;
+    rom_names_gen = boot_rom_generation();
     if (ctx.desc->romset && ctx.eng) {
         snprintf(rom_names, sizeof(rom_names), "%s", ctx.eng->rs.loaded);       // the member of the ROM set that went into the window
     }
@@ -486,9 +494,7 @@ static void collect_rom_names(void)
     }
     RomResult res[ROMS_MAX];
     char sum[240];
-    char own[96];
-    rom_scan(ctx.fs, ctx.desc->folder, ctx.desc->roms, ctx.desc->nroms, res, sum, sizeof(sum), ctx.board ? ctx.board->rom_dir : 0,
-             rom_own_dir(ctx.cor_path, own, sizeof(own)) ? own : 0);
+    rom_scan_chosen(&ctx, res, sum, sizeof(sum));         // T311: the same choice the start read
     int parts = 0;
     for (int i = 0; i < ctx.desc->nroms; i++) {
         const int of = ctx.desc->roms[i].into;                 // T258 D11: an image made from its parts is one value, "VICE parts (n)" (n = the parts used); a part of an image that is not made so is not listed
@@ -655,7 +661,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     hostwifi_load(ctx.fs);                              // T184 D3: the WiFi settings are the host's (F8); read once, never written
     start_paths(&ctx, h, board);
     char file_config[HANDOVER_CONFIG_MAX + 2] = "";     // T223 D4: a large core's choice comes in a file beside the page
-    bool file_safe = false;
+    bool file_safe = false, file_joymenu = false;
     {                                                   // T148 D1, D5, D13: the core's own folder, made at the first start (after its medium is up); an old .cfg beside the .cor moves in
         class BoardMediumEnv : public MediumEnv {
         public:
@@ -671,7 +677,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
             lib_board_wait_stick(&ctx);
         }
     }
-    start_file_take(&ctx, h, file_config, sizeof(file_config), &file_safe);    // after start_core_folder: it waits for the core's medium, the file lives on it
+    start_file_take(&ctx, h, file_config, sizeof(file_config), &file_safe, &file_joymenu);    // after start_core_folder: it waits for the core's medium, the file lives on it
     start_migrate_cfg(&ctx, board);
     // T294 D8: the boot menu's fallback start ("Boot safe graphics mode", the safe flag of the page or the start file): the host's defaults and no medium, no config
     const bool fallback = file_safe || (h && handover_valid(h) && handover_safe(h));
@@ -689,7 +695,10 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     keyboard_usb_matrix_filter = hk_usb_matrix_filter;   // T181: the USB keyboard's hotkey combination does not reach the core (hotkeys.h)
     hk_usb_set_usage_map(usb_usage_matrix_index);
     usb_hid_set_keyboard_sink(rawkeys_usb_report);       // T141: a core with a rawkeys record gets the USB keyboard as its own key events
+    g_joymenu = file_joymenu || (h && handover_valid(h) && handover_joymenu(h));            // T287 D3: a core of a host that knows no such field reads Off
     matrix_kb = new Keyboard_C64(&matrix_host, &U64II_KEYB_ROW, &U64II_KEYB_COL, &U64II_KEYB_JOY);
+    matrix_kb->set_keyboard_only(joymenu_keyboard_only(g_joymenu, true));                  // T287 D4: the scan reads no joystick line while the F8 setting is Off
+    printf("[core] menus: joystick %s (host F8 Joystick in menus)\n", g_joymenu ? "on" : "off");
 
     const bool first_start = coretour_first_start(&ctx);   // T299 D12: no settings file before this start: the core's own tour plays by itself
     cs_step(0, "Reading the settings");           // step 3: the views are built when the menu opens, none at the first open
@@ -952,7 +961,7 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
         void joystick_menu(bool on) override
         {
             if (matrix_kb) {
-                matrix_kb->set_keyboard_only(!on);
+                matrix_kb->set_keyboard_only(joymenu_keyboard_only(g_joymenu, on));      // T287 D4, P6: `on` is the test's wish; the F8 setting decides the rest
             }
         }
         bool text(const char *title, char *buf, int max) override { return dlg->text(title, buf, max); }

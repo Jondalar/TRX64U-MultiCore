@@ -19,6 +19,9 @@
 //   0B8 DBG_CLR    W: any value clears FR_MIN / FR_MAX
 //   0C0-0C9 RAM_COUNTERS R   16 bit each (the RAM in the DDR2): 0C0 VIC reads answered $FF (no valid slot page), 0C2 CPU reads held by a
 //                     cache/slot miss, 0C4 DDR2 line reads, 0C6 writes that found the write FIFO full (must stay 0), 0C8 VIC reads of RAM block 1 (not mirrored: $FF; 0 here)
+//   0D0 SID_CFG RW    (T308) icepi's flag bits 0-4 for the reDIP SID and CIA blocks: b0 CIA model (1 = 8521, 0 = 6526), b1 SID 1 model (1 = 8580, 0 = 6581),
+//                     b2 dual (SID 2 alone at $D420/$D500), b3 pan (75/25 mix), b4 auto mono; b5 SID 2 model (1 = 8580, D8); reset 0x1D (SID 2 a 6581). 0D2/0D3 F1_BASE (9 bit), 0D4/0D5 F1_OFFSET (11 bit, read back
+//                     sign-extended), 0D6-0D9 F2_BASE / F2_OFFSET: the 6581 filter curve of SID 1 and SID 2 (reset 245 / -780). Live; COLD leaves them
 //   080 COLD    W/R   W b0 = 1: cold start - every register of the machine goes to its power-on value (the core's reset line is pulsed and held
 //                     until the frame phase of the power-on start comes round, so the host scaler's lock still fits) and JOY_SWAP takes its reset value
 //                     too; R b0 = the cold start is running (up to one frame plus the hold of 256 clocks)
@@ -34,6 +37,7 @@ module c64scpu_regs (
     output wire        irq,
     // state the core uses
     output wire        joy_swap,
+    output wire [45:0] sid_cfg,                 // T308 (cpu_clk, quasi static): {F2_OFFSET 11, F2_BASE 9, F1_OFFSET 11, F1_BASE 9, SID_CFG b5:0}
     output reg         rom_flush_tgl = 1'b0,
     output wire        rom_valid_o,                // T10 ROM_VALID, SROM_LOG2, SCPU_SW (cpu_clk, quasi static)
     output wire  [4:0] srom_log2_o,
@@ -84,6 +88,11 @@ module c64scpu_regs (
     localparam [11:0] R_PERF_FR_MAX_HI = 12'h0B6;
     localparam [11:0] R_PERF_DBG_CLR = 12'h0B8;
     localparam [11:0] R_RAM_CNT_COUNT = 12'h0C0;
+    localparam [11:0] R_SID_CFG = 12'h0D0;
+    localparam [11:0] R_SID_F1_BASE = 12'h0D2;
+    localparam [11:0] R_SID_F1_OFFSET = 12'h0D4;
+    localparam [11:0] R_SID_F2_BASE = 12'h0D6;
+    localparam [11:0] R_SID_F2_OFFSET = 12'h0D8;
     // <<< generated
     wire        sel  = !addr[16] && addr[15:12] == 4'hE;
     wire [11:0] off  = addr[11:0];
@@ -92,6 +101,10 @@ module c64scpu_regs (
     reg         rv_r = 1'b0;
     reg   [4:0] lg_r = 5'd17;
     reg   [1:0] sw_r = 2'b01;
+    reg   [5:0] sc_r = 6'h1D;                                   // T308: SID_CFG (8521, SID 1 6581, dual, pan, auto mono, SID 2 6581)
+    reg   [8:0] f1b_r = 9'd245, f2b_r = 9'd245;
+    reg  [10:0] f1o_r = 11'h4F4, f2o_r = 11'h4F4;               // -780
+    assign sid_cfg = {f2o_r, f2b_r, f1o_r, f1b_r, sc_r};
     assign rom_valid_o = rv_r; assign srom_log2_o = lg_r; assign scpu_sw_o = sw_r;
     reg  [31:0] dv_a = 0, dv_b = 0, dv_q = 0, ch_a = 0, ch_b = 0, ch_q = 0, cm_a = 0, cm_b = 0, cm_q = 0;
     // values of the sys_clk side, accepted when two samples in a row agree
@@ -144,6 +157,15 @@ module c64scpu_regs (
                 R_ROM_SROM_LOG2: lg_r <= wdata[4:0];
                 R_ROM_ROM_VALID: rv_r <= wdata[0];
                 R_ROM_SW: sw_r <= wdata[1:0];
+                R_SID_CFG: sc_r <= wdata[5:0];
+                R_SID_F1_BASE: f1b_r[7:0] <= wdata;
+                R_SID_F1_BASE + 12'd1: f1b_r[8] <= wdata[0];
+                R_SID_F1_OFFSET: f1o_r[7:0] <= wdata;
+                R_SID_F1_OFFSET + 12'd1: f1o_r[10:8] <= wdata[2:0];
+                R_SID_F2_BASE: f2b_r[7:0] <= wdata;
+                R_SID_F2_BASE + 12'd1: f2b_r[8] <= wdata[0];
+                R_SID_F2_OFFSET: f2o_r[7:0] <= wdata;
+                R_SID_F2_OFFSET + 12'd1: f2o_r[10:8] <= wdata[2:0];
                 R_CHR_ADDR: ca[7:0] <= wdata;
                 R_CHR_ADDR + 12'd1: ca[11:8] <= wdata[3:0];
                 R_CHR_DATA: begin cw_we <= 1'b1; cw_d <= wdata; end
@@ -189,6 +211,15 @@ module c64scpu_regs (
                 R_ROM_SROM_LOG2: q <= {3'd0, lg_r};
                 R_ROM_ROM_VALID: q <= {7'd0, rv_r};
                 R_ROM_SW: q <= {6'd0, sw_r};
+                R_SID_CFG: q <= {2'd0, sc_r};
+                R_SID_F1_BASE: q <= f1b_r[7:0];
+                R_SID_F1_BASE + 12'd1: q <= {7'd0, f1b_r[8]};
+                R_SID_F1_OFFSET: q <= f1o_r[7:0];
+                R_SID_F1_OFFSET + 12'd1: q <= {{5{f1o_r[10]}}, f1o_r[10:8]};
+                R_SID_F2_BASE: q <= f2b_r[7:0];
+                R_SID_F2_BASE + 12'd1: q <= {7'd0, f2b_r[8]};
+                R_SID_F2_OFFSET: q <= f2o_r[7:0];
+                R_SID_F2_OFFSET + 12'd1: q <= {{5{f2o_r[10]}}, f2o_r[10:8]};
                 R_CACHE_DEV_CYC: q <= dv_q[7:0];   R_CACHE_DEV_CYC + 12'd1: q <= dv_q[15:8];  R_CACHE_DEV_CYC + 12'd2: q <= dv_q[23:16];  R_CACHE_DEV_CYC + 12'd3: q <= dv_q[31:24];
                 R_CACHE_CACHE_HITS: q <= ch_q[7:0];   R_CACHE_CACHE_HITS + 12'd1: q <= ch_q[15:8];  R_CACHE_CACHE_HITS + 12'd2: q <= ch_q[23:16];  R_CACHE_CACHE_HITS + 12'd3: q <= ch_q[31:24];
                 R_CACHE_CACHE_MISSES: q <= cm_q[7:0];   R_CACHE_CACHE_MISSES + 12'd1: q <= cm_q[15:8];  R_CACHE_CACHE_MISSES + 12'd2: q <= cm_q[23:16];  R_CACHE_CACHE_MISSES + 12'd3: q <= cm_q[31:24];

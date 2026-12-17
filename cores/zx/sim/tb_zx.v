@@ -253,6 +253,27 @@ module tb_zx;
         end
     end
 
+    // ---------------------------------------------------------------- T316 S1: the System Mode (hz, hz128)
+    // From the start of one interrupt to the next: sys_clk and pixel clocks (two a T-state), the interrupt's length in pixel clocks, and the
+    // pixel clocks from the interrupt's start to the ULA's line 0 dot 0 (the first paper line; hc / vc of rtl/ula.sv).
+    integer hz_clk = 0, hz_px = 0, hz_iper = 0, hz_ipx = 0, hz_ilen = 0, hz_ilen_run = 0, hz_i2p = -1, hz_i2p_run = -1, hz_ints = 0;
+    reg hz_ni_d = 1'b1;
+    always @(posedge sys_clk) begin
+        hz_ni_d <= dut.nINT;
+        hz_clk <= hz_clk + 1;
+        if (dut.ce_pix) begin
+            hz_px <= hz_px + 1;
+            if (!dut.nINT) hz_ilen_run <= hz_ilen_run + 1;
+            if (hz_i2p_run >= 0) hz_i2p_run <= hz_i2p_run + 1;
+        end
+        if (hz_i2p_run >= 0 && dut.ce_pix && dut.ula.vc == 9'd0 && dut.ula.hc == 9'd0) begin hz_i2p <= hz_i2p_run; hz_i2p_run <= -1; end
+        if (!dut.nINT && hz_ni_d) begin                                     // an interrupt starts
+            hz_iper <= hz_clk + 1; hz_ipx <= hz_px + (dut.ce_pix ? 1 : 0); hz_clk <= 0; hz_px <= 0; hz_ints <= hz_ints + 1;
+            hz_i2p_run <= 0;
+        end
+        if (dut.nINT && !hz_ni_d) begin hz_ilen <= hz_ilen_run; hz_ilen_run <= 0; end
+    end
+
     // ---------------------------------------------------------------- S7: the picture as the scaler stores it
     // The scaler's ring (vic_scaler.v: every clock the colour is written at {py, px}); a frame is complete at the VSync rise (the
     // lines that are shown are written between the first line after VBlank and the end of the picture, the VSync comes later).
@@ -408,6 +429,28 @@ module tb_zx;
         end
     endfunction
     integer v_k0, v_d0, v_d1, v_d2, v_ph, v_b, v_ctl1, v_ctl2, v_alt;
+    // T316: the newest complete buffer against hz48's picture: rows outside ytop .. ybot - 1 black, the paper (256 x 192 at column 44 / row 44) the
+    // screen of RAM bank 5 by the Spectrum's rules (no FLASH in hz48's attributes), every other pixel the border, cyan
+    integer hz_m, hz_n, hz_p, hz_fail, hz_f0, hz_i0, hz_c0, hz_n0, hz_r0, hz_o0, hz_ni, hz_ci, hz_lines, hz_lpx, hz_wi2p;
+    integer hz_bad_blk, hz_bad_brd, hz_bad_pap, hz_nbrd;
+    reg [7:0] hz_st, hz_sm;
+    real hz_wclk, hz_hz;
+    reg hz_ok;
+    task hz_check_buf(input integer ytop, input integer ybot);
+        integer b, r, c;
+        reg [15:0] p;
+        begin
+            b = dut.fb_latest[1:0];
+            hz_bad_blk = 0; hz_bad_brd = 0; hz_bad_pap = 0; hz_nbrd = 0;
+            for (r = 0; r < 280; r = r + 1)
+                for (c = 0; c < 344; c = c + 1) begin
+                    p = fbm[b * 65536 + r * 43 + c / 8] >> (16 * (c % 8));
+                    if (r < ytop || r >= ybot) begin if (p !== 16'd0) hz_bad_blk = hz_bad_blk + 1; end
+                    else if (r >= 44 && r < 236 && c >= 44 && c < 300) begin if (p !== rgb_of(zx_exp(3'd5, c - 44, r - 44, 0))) hz_bad_pap = hz_bad_pap + 1; end
+                    else begin hz_nbrd = hz_nbrd + 1; if (p !== rgb_of(4'd5)) hz_bad_brd = hz_bad_brd + 1; end
+                end
+        end
+    endtask
 
     // ---------------------------------------------------------------- S8: sound (audio128)
     // rising zero crossings of audio_l, with the time in sys_clk, per phase of the program (the byte at $9000)
@@ -1086,6 +1129,58 @@ module tb_zx;
             if (h_holds == 3 && sk_err == 1 && h_ce == 0 && h_cpu == 0 && h_ay == 0 && h_tape == 0 && h_pix == 0 && h_aud == 0 && h_tbad == 0 && mk_bad == 0 && i == 0)
                 $display("PASS pause_run: held at the frame boundary, nothing moved while held, the lock event stayed on its phase, a reset took the hold away");
             else $display("FAIL pause_run: holds %0d (want 3) / the short request held %0d times (want 1 in total), counters above, halted after reset %0d", h_holds, sk_err, i);
+        end
+        "hz", "hz128": begin
+            // T316 S1: the System Mode PAL -> NTSC -> PAL, each at a reset as the app makes it (CTRL b0 up, MODEL, SYSMODE, CTRL b0 down), the program
+            // hz48 (tools/zx_progs.py). Per standard, after the screen is written: the ULA's lines per frame and dots per line (JTAG words 12, 13), the
+            // interrupt's period (sys_clk, pixel clocks = 2 x T-states), its length and its distance to the first paper line, the interrupts the program
+            // took, STATUS b4; the frame buffer: every frame writes all 280 rows, the newest buffer holds the paper at row 44 / column 44, the border
+            // cyan around it, at 60 Hz rows 0-19 and 260-279 black.
+            hz_m = (mode == "hz128");
+            hz_fail = 0;
+            for (hz_p = 0; hz_p < 3; hz_p = hz_p + 1) begin
+                hz_n = (hz_p == 1);
+                cw_wr(12'h0A0, 8'h01);
+                cw_wr(12'h0A1, {7'd0, hz_m});
+                cw_wr(12'h0A6, {7'd0, hz_n});
+                $readmemh(romfile, dut.mem.rom);
+                cw_wr(12'h0A0, 8'h00);
+                hz_f0 = frames_seen;
+                while (frames_seen < hz_f0 + 9) @(posedge sys_clk);          // the screen is written in about 5 frames
+                hz_i0 = hz_ints; hz_c0 = {cpu_mem(16'h9001), cpu_mem(16'h9000)}; hz_n0 = cv_n; hz_r0 = cv_rows_full; hz_o0 = dut.fb_over;
+                while (frames_seen < hz_f0 + 14) @(posedge sys_clk);
+                @(dut.fb_tgl); #1;                                             // the newest complete buffer, just reported
+                hz_check_buf(hz_n ? 20 : 0, hz_n ? 260 : 280);
+                hz_ni = hz_ints - hz_i0;
+                hz_ci = {cpu_mem(16'h9001), cpu_mem(16'h9000)} - hz_c0;
+                dbg_a = 12'd12; repeat (2) @(posedge sys_clk); sw_j12 = j_rd; dbg_a = 12'd13; repeat (2) @(posedge sys_clk); sw_j13 = j_rd;
+                cw_rd(12'h0A4); hz_st = cw_val;
+                cw_rd(12'h0A6); hz_sm = cw_val;
+                // the machine's frame: lines and line length; the interrupt every frame, 32 / 36 T-states long, 64 / 63 / 40 lines before the paper
+                hz_lines = hz_n ? 264 : (hz_m ? 311 : 312);
+                hz_lpx = hz_m ? 456 : 448;
+                hz_wi2p = (hz_n ? 40 : (hz_m ? 63 : 64)) * hz_lpx - (hz_m ? 8 : 4);
+                hz_wclk = hz_lines * hz_lpx * (hz_m ? 26208.0 / 5909.0 : 4.5);   // the pixel enable is sys_clk x 2/9 (48K), x 5909/26208 (128K)
+                hz_hz = 31527777.78 / hz_iper;
+                hz_ok = (sw_j13[15:0] == hz_lines) && (sw_j12[31:16] == hz_lpx) && (hz_ipx == hz_lines * hz_lpx) &&
+                        (hz_ilen == (hz_m ? 72 : 64)) && (hz_i2p == hz_wi2p) &&
+                        (hz_iper >= hz_wclk - 1.0 && hz_iper <= hz_wclk + 1.0) &&
+                        (hz_ni >= 4) && (hz_ci == hz_ni || hz_ci == hz_ni + 1 || hz_ci + 1 == hz_ni) &&
+                        (hz_st[4] == hz_n) && (hz_st[3] == hz_m) && (hz_sm == {7'd0, hz_n}) &&
+                        (cv_n - hz_n0 >= 4) && (cv_rows_full - hz_r0 == cv_n - hz_n0) && (dut.fb_over == hz_o0) &&
+                        (hz_bad_blk == 0) && (hz_bad_brd == 0) && (hz_bad_pap == 0) && (hz_nbrd > 0);
+                $display("  hz %0s %0s: %0d lines of %0d dots (JTAG words 13, 12); interrupt every %0d sys_clk (want %0.1f) = %0d pixel clocks = %0d T-states, %0.3f Hz; %0d pixel clocks long, %0d pixel clocks before line 0 (want %0d); %0d interrupts, the program took %0d; STATUS %02x, SYSMODE %02x",
+                         hz_m ? "128K" : "48K", hz_n ? "NTSC" : "PAL", sw_j13[15:0], sw_j12[31:16], hz_iper, hz_wclk, hz_ipx, hz_ipx / 2,
+                         hz_hz, hz_ilen, hz_i2p, hz_wi2p, hz_ni, hz_ci, hz_st, hz_sm);
+                $display("  hz %0s %0s: frame buffer - %0d frames reported, %0d with all 280 rows written, overruns +%0d; newest buffer %0d: black rows %0s, pixels in them not black %0d; border pixels %0d (not cyan %0d), paper pixels not the screen's %0d",
+                         hz_m ? "128K" : "48K", hz_n ? "NTSC" : "PAL", cv_n - hz_n0, cv_rows_full - hz_r0, dut.fb_over - hz_o0, dut.fb_latest[1:0],
+                         hz_n ? "0-19 and 260-279 (40)" : "none", hz_bad_blk, hz_nbrd, hz_bad_brd, hz_bad_pap);
+                if (!hz_ok) begin hz_fail = hz_fail + 1; $display("  hz %0s %0s: wrong", hz_m ? "128K" : "48K", hz_n ? "NTSC" : "PAL"); end
+            end
+            if (hz_fail == 0)
+                $display("PASS %0s: System Mode PAL / NTSC / PAL at a reset - %0s: %0d / 264 / %0d lines of %0d dots, the interrupt once a frame (%0d T-states long) %0d / 40 / %0d lines before the paper, every frame writes 280 rows, the paper at row 44 in both, at NTSC rows 0-19 and 260-279 black, STATUS b4 follows",
+                         mode, hz_m ? "128K" : "48K", hz_m ? 311 : 312, hz_m ? 311 : 312, hz_m ? 456 : 448, hz_m ? 36 : 32, hz_m ? 63 : 64, hz_m ? 63 : 64);
+            else $display("FAIL %0s: %0d of 3 standards wrong", mode, hz_fail);
         end
         default: $display("FAIL unknown mode %0s", mode);
         endcase

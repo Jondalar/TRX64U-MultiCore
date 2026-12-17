@@ -13,8 +13,9 @@
 //   0A1 MODEL    RW   b0 0 = ZX Spectrum 48K, 1 = 128K (taken in reset)
 //   0A2 JOY1     RW   what the host's joystick port 1 acts as: 0 none, 1 Kempston, 2 Sinclair 1 (keys 6-0), 3 Sinclair 2 (keys 1-5), 4 Cursor (5 6 7 8 0)
 //   0A3 JOY2     RW   the same for port 2
-//   0A4 STATUS   R    b0 machine in reset, b1 held (Freeze), b2 snapshot load busy, b3 128K model running
+//   0A4 STATUS   R    b0 machine in reset, b1 held (Freeze), b2 snapshot load busy, b3 128K model running, b4 the System Mode running (1 = NTSC)
 //   0A5 SNAP_GO  W    any write starts the snapshot load (below) while CTRL.b0 holds the reset; STATUS.b2 (busy) rises within 1 us and falls when the Z80 runs
+//   0A6 SYSMODE  RW   b0 the System Mode (T316): 0 = PAL (the ULA's 312 / 311 lines, 50 Hz), 1 = NTSC (264 lines, 60 Hz); taken in reset
 //   0A8-0A9 FRAMES    R   Spectrum frame counter (low 16 bits)
 //   0AC-0AD CPUADDR   R   the CPU's address bus (a sample)
 //   0C0 FB_LATEST R   b7 valid, b1:0 the buffer of the newest complete frame (T119)
@@ -55,6 +56,7 @@ module zx_regs #(
     input  wire        ev_frame,
     output wire [7:0]  ctrl,
     output wire        model,
+    output wire        sysmode,                     // SYSMODE b0 (the caller takes it in reset)
     output wire [2:0]  joy1_mode,
     output wire [2:0]  joy2_mode,
     output wire [2:0]  win_page,
@@ -101,6 +103,7 @@ module zx_regs #(
     localparam [11:0] R_MACHINE_JOY2 = 12'h0A3;
     localparam [11:0] R_MACHINE_STATUS = 12'h0A4;
     localparam [11:0] R_MACHINE_SNAP_GO = 12'h0A5;
+    localparam [11:0] R_MACHINE_SYSMODE = 12'h0A6;
     localparam [11:0] R_MACHINE_FRAMES = 12'h0A8;
     localparam [11:0] R_MACHINE_CPUADDR = 12'h0AC;
     localparam [11:0] R_VIDEO_FB_LATEST = 12'h0C0;
@@ -122,7 +125,7 @@ module zx_regs #(
     localparam [11:0] R_TAPE_UNDERRUN = 12'h151;
     localparam [11:0] R_INJECT_KEYS = 12'h160;
     // <<< generated
-    reg [7:0]  ctrl_r = 8'h00, model_r = 8'h00, j1_r = 8'h00, j2_r = 8'h00;
+    reg [7:0]  ctrl_r = 8'h00, model_r = 8'h00, j1_r = 8'h00, j2_r = 8'h00, sys_r = 8'h00;
     reg [2:0]  page_r = 3'b000;
     reg        snap_t = 1'b0;
     reg [215:0] dir_r = 216'd0;
@@ -149,6 +152,7 @@ module zx_regs #(
     assign px_re = re & ~win & (page == 4'h6);
     assign ctrl = ctrl_r;
     assign model = model_r[0];
+    assign sysmode = sys_r[0];
     assign joy1_mode = j1_r[2:0];
     assign joy2_mode = j2_r[2:0];
     assign win_page = page_r;
@@ -190,6 +194,7 @@ module zx_regs #(
                 R_MACHINE_JOY1: j1_r <= wdata;
                 R_MACHINE_JOY2: j2_r <= wdata;
                 R_MACHINE_SNAP_GO: snap_t <= ~snap_t;
+                R_MACHINE_SYSMODE: sys_r <= wdata;
                 R_VIDEO_FB_BASE: fbb_r[7:0] <= wdata;
                 R_VIDEO_FB_BASE + 12'd1: fbb_r[15:8] <= wdata;
                 R_VIDEO_FB_BASE + 12'd2: fbb_r[23:16] <= wdata;
@@ -258,6 +263,7 @@ module zx_regs #(
                 R_MACHINE_JOY1: q <= j1_r;
                 R_MACHINE_JOY2: q <= j2_r;
                 R_MACHINE_STATUS: q <= status;
+                R_MACHINE_SYSMODE: q <= sys_r;
                 R_MACHINE_FRAMES: q <= frames[7:0];
                 R_MACHINE_FRAMES + 12'd1: q <= frames[15:8];
                 R_MACHINE_CPUADDR: q <= cpuaddr[7:0];

@@ -282,6 +282,24 @@ The base API is 4.2 (4.1 is released with SDK 0.6.1 to 0.6.3 and stays as it was
   run); a handler's own `OPE_BUSY` leaves it false. The menu's job makes a call again only in the first case; an operation of a job that answers `OPE_BUSY` itself ends
   the job with its message. The member sits in the padding after `msg`: `OpResult` keeps its size and layout.
 
+## What is new in 0.6.5 (base API 4.2, 0.3.4: T311, T316, T318, T287)
+
+The base API stays 4.2 (released with 0.6.4; its public headers are unchanged). A library built against 4.0, 4.1 or 4.2 loads and runs unchanged.
+The description record (TOML A, `tools/descrec.py`) is new: an application built with 0.6.4 cannot read a record that uses the new words.
+
+- **ROM file per ROM role (T311).** Every `[[rom]]` row with a `put_op` (and not a part of an image) is a row of the core's machine tab, under the heading
+  `ROMs`: "Auto" (the default, the first known name as before) or any file of the core's `roms/` folder whose size is one of the role's `sizes`. A new choice
+  acts at once (the role's `put_op`, then a machine reset, the core is not loaded again); a chosen file that is gone, has the wrong size or fails the role's
+  check falls back to Auto and the row and the F8 ROM status say so in amber. The core's code changes nothing.
+- **Picture list from the gateware's table (T316 P3).** `[video] picture_rows = [rows]` (section 2, word 22) opts a frame-buffer core into every resolution
+  of its gateware's HDMI table; the rows the screen's EDID names are tagged `EDID`. `picture_set_system` moves the HDMI only to a row the list offers (P2).
+- **Picture per standard (T316, video).** `[video]` takes `w60`, `h60` (at most `h`) and `aspect_x60` / `aspect_y60` (section 2, words 23 to 25) for the NTSC
+  form of the picture window and its pixel shape; the Home panel's video line is the view the core set.
+  The table `[fbwin60]` (the keys of `[fbwin]`, only beside it; section 12 of 184 bytes) is the 60 Hz family's picture-window spec.
+- **Host hand-over (T287).** The start file and the hand-over carry the host's F8 "Joystick in menus" (`joymenu`); the menu follows it (default Off).
+- **Unknown core (T318).** `wizpanel` has the picture state `WIZP_PIC_UNKNOWN` (a yellow "?").
+
+
 ## What is new in 0.6.3 (base API 4.1)
 
 A fix and the power rows of T305; the base API stays 4.1.

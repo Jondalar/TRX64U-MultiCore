@@ -149,7 +149,7 @@ t_test_bootcfg() {
 cc_block test_bootcfg t_test_bootcfg
 # T135: the direct-start decision table, the return marker, direct= in boot.cfg, the text layer's layout (no hardware: -DOVTEXT_BENCH)
 t_test_directboot() {
-  c++ -std=gnu++11 -Wall -DOVTEXT_BENCH -I"$H" -I"$HB" -o "$T/test_directboot" "$ROOT/tests/hostapp/test_directboot.cc" "$H/directboot.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$H/ovtext.cc" 2>&1
+  c++ -std=gnu++11 -Wall -DOVTEXT_BENCH -I"$H" -I"$HB" -I"$ROOT/app/video" -o "$T/test_directboot" "$ROOT/tests/hostapp/test_directboot.cc" "$H/directboot.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$ROOT/app/video/ovtext.cc" 2>&1
   "$T/test_directboot"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }

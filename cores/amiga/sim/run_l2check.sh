@@ -1,7 +1,8 @@
 #!/bin/sh
 # T85: amiga_core behind the real mig_arb: frames, three buffers, picture position, keys; and with 4 MB fast RAM
 # (Zorro II autoconfig by the test ROM, the CPU's direct RAM port); and a track read by disk DMA from an ADF in the window
-# (Paula's MFM engine, the sector service, the DDR2), decoded and compared; and a hard disk sector read by the ROM through the Gayle IDE registers (PIO) via the mailbox.
+# (Paula's MFM engine, the sector service, the DDR2), decoded and compared; and a hard disk sector read by the ROM through the Gayle IDE registers (PIO) via the mailbox;
+# after the ROM's RESET instruction the drive reports ready again and Gayle's sector number register shows that the reset reached it (MODE=ide, T317 P1).
 # PASS when all runs have errors=0.
 # run_l2check.sh [a500|a1200|all] (T100 D10: a bench belongs to one core's lane): a500 = the Amiga core (fx68k, OCS/ECS), a1200 = the Amiga 1200
 # core's build (TG68K, AGA, its own copies of paula_floppy.v / amiga_sdc.v; the same bench with its power-up configuration), all = both (by hand).
@@ -29,7 +30,8 @@ FRAMES=14 IDE=1 IDE2=1 MODE=ide2 OUT_SUFFIX=i2 sh "$here/run_l2.sh" > /tmp/amiga
 grep -E "IDE|four words|FAIL|PASS|HD2" /tmp/amiga_l2i2.log
 grep -q 'PASS tb_l2 errors=0' /tmp/amiga_l2i2.log || { echo "FAIL amiga_l2 ide2"; exit 1; }
 # T295 review: HD0, HD1 and HD2 announced in one burst (the machine reset pulsed while HD1's sector 0 is parsed: D10 M2); IDENTIFY, a multi-sector read across a track and a write on channel 1; a write on channel 0 with a command posted on channel 1 meanwhile;
-# HD1 mounted during a c5 write of two sectors on HD0 (D10 K1 a, b); the 68000 RESET during a channel 1 read (D10 M1); the eject of HD2
+# HD1 mounted during a c5 write of two sectors on HD0 (D10 K1 a, b); the 68000 RESET during a channel 1 read (D10 M1; after that read channel 1 is ready with the
+# engine's reset task file, T317 P1); the eject of HD2
 FRAMES=60 IDE=1 IDE2=2 MODE=ide3 OUT_SUFFIX=i3 sh "$here/run_l2.sh" > /tmp/amiga_l2i3.log 2>&1 || { tail -30 /tmp/amiga_l2i3.log; echo FAIL build ide3; exit 1; }
 grep -E "IDE|IDENTIFY|c4|MB write|K1|M2|Gayle|four words|FAIL|PASS|HD[012]|ok  : .*(channel|write|eject|sectors|K1|M1|RESET)" /tmp/amiga_l2i3.log
 grep -q 'PASS tb_l2 errors=0' /tmp/amiga_l2i3.log || { echo "FAIL amiga_l2 ide3"; exit 1; }

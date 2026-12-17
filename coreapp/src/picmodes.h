@@ -17,7 +17,7 @@ struct PictureModeRow {
     int mode;                 // the table row (0-11), -1 for the defaults and for the host's rows (they have a resolution only)
     bool named;               // the screen's EDID names this row (the mark beside the rate)
 };
-#define PIC_ROWS_MAX 9        // the rows of the mode table that exist (hdmi_modes.vh: 3 at 50 Hz, 6 at 60 Hz)
+#define PIC_ROWS_MAX 9        // room for the resolutions of a Picture list (at most VID_HDMI_COUNT, 6; 9 is the rows of hdmi_modes.vh that T235's list held)
 #define PIC_DEFAULT_ROWS 2    // T259 D12: the rows of a core's Picture item before its resolutions (Default from Host, Default from EDID)
 struct PictureModes {
     int n;                    // rows, the defaults included
@@ -29,12 +29,16 @@ struct PictureModes {
     bool no_edid;             // the screen named nothing: the television rows are listed
     bool vic;                 // T288: the VIC path - the gateware runs the machine's family on every row (mode_req.v), so each row shows that family's rate and `native`, and no row is a fallback
     PictureModeRow row[PIC_DEFAULT_ROWS + PIC_ROWS_MAX];
+    bool table;               // T316 D2: the resolutions are the core's table, not the screen's list: a row the EDID names carries the mark "EDID" and the foot says what it means
 };
 
-// Refresh of an EDID row in tenths of Hz (pixel clock over the raster), 0 when the row is unknown.
+// Refresh of a row of the mode table in tenths of Hz (pixel clock over the raster), 0 when the row is unknown. Rows 3, 4, 5 (the PC modes at 50 Hz) are not in the host's table
+// (edid_row): a core's table that has one (T316 P4, the Amiga's row 5) runs it at the raster of tools/hdmi_modes.py MODES[(0, 3..5)], exactly 50.000 Hz each: 500.
 uint32_t picmodes_row_dhz(int row);
 // Fills row i: `hdmi` the resolution it asks for (-1: unknown), `msys` the machine's family, `now_hdmi` the resolution in force (-1: none), `cur_auto` the choice is Auto.
 void picmodes_set_row(PictureModes *pm, int i, const char *name, int hdmi, uint16_t mask, uint16_t native, int msys, int now_hdmi, bool cur_auto);
+// T316 D2: the same for a row of a core's table (PictureModes::table): `row` is the table row it runs, `named` the screen's mask (the mark "EDID" when it has the row; 0: no marks).
+void picmodes_set_row_at(PictureModes *pm, int i, const char *name, int row, uint16_t named, uint16_t native, int msys, int now_hdmi, bool cur_auto);
 
 // "1280 x 720, 50.0 Hz" for the resolution as the screen's list asks for it in family `sys` (the name alone when the raster is unknown, "the previous mode" for none).
 void picmodes_mode_text(uint16_t mask, int sys, int hdmi, char *out, int n);

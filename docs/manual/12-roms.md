@@ -48,8 +48,8 @@ deletes the files that belong to no core. It never deletes a `.cor`, saves or an
 | Core | Folder (beside `<name>.cor`) | Files | Needed |
 |---|---|---|---|
 | TRX64 (`trx64u.cor`) | the board's flash `/flash/roms` (`trx64u.cor`: copied into `cores/trx64u/roms/`) | Kernal 8,192, Basic 8,192, Char 4,096 bytes | Already on the board |
-| VIC-20 | `cores/vc20/roms/` | `kernal.bin` 8,192, `basic.bin` 8,192, `char.bin` 4,096; the drive: `1541.rom` (16,384 or 32,768; also `1541.bin`, `1541-ii.bin`, `1541-ii.rom`, `1541ii.rom`, `1541c.rom`, `dos1541.rom`, `dos1541-325302-01+901229-05.bin`, `dos1541ii-251968-03.bin`); JiffyDOS (11.4.5): `jiffydos-vc20.bin` 8,192, `jiffydos-1541.bin` | All three; the drive ROM and JiffyDOS are optional |
-| Commodore 264 | `cores/c264/roms/` | `kernal.bin`, `basic.bin` 16,384 each (also `kernal-318004-05.bin`, `basic-318006-01.bin`); Plus/4: `3plus1lo.bin`, `3plus1hi.bin` 16,384 each (also `3plus1-317053-01.bin`, `3plus1-317054-01.bin`); the drive: `1541.rom` as for the VIC-20 | Kernal and Basic; the function ROMs for the Plus/4; the drive ROM is optional |
+| VIC-20 | `cores/vc20/roms/` | `kernal.bin` 8,192, `basic.bin` 8,192, `char.bin` 4,096; for System Mode NTSC: `kernal-ntsc.bin` 8,192 (also `kernal.901486-06.bin`); the drive: `1541.rom` (16,384 or 32,768; also `1541.bin`, `1541-ii.bin`, `1541-ii.rom`, `1541ii.rom`, `1541c.rom`, `dos1541.rom`, `dos1541-325302-01+901229-05.bin`, `dos1541ii-251968-03.bin`); JiffyDOS (11.4.5): `jiffydos-vc20.bin` 8,192, `jiffydos-1541.bin`, for NTSC `jiffydos-vc20-ntsc.bin` 8,192 | All three; the NTSC Kernal, the drive ROM and JiffyDOS are optional |
+| Commodore 264 | `cores/c264/roms/` | `kernal.bin`, `basic.bin` 16,384 each (also `kernal-318004-05.bin`, `basic-318006-01.bin`); for System Mode NTSC: `kernal-ntsc.bin` 16,384 (also `kernal_ntsc.bin`, `kernal-318005-05.bin`, `kernal.318005-05.bin`, `318005-05.bin`); Plus/4: `3plus1lo.bin`, `3plus1hi.bin` 16,384 each (also `3plus1-317053-01.bin`, `3plus1-317054-01.bin`); the drive: `1541.rom` as for the VIC-20 | Kernal and Basic; the function ROMs for the Plus/4; the NTSC Kernal and the drive ROM are optional |
 | Commodore PET | `cores/pet/roms/` | BASIC, editor, KERNAL and characters of the model (11.19.1); the drives: `dos4040.bin`, `ctl4040.bin`, `dos8250.bin`, `ctl8250.bin`; SuperPET: `waterloo-*.bin` (11.19.3) | One file of each of the four roles; the drive and 6809 files are optional |
 | TI-99/4A | `cores/ti99/roms/` | `994a_rom_hb.u610`, `994a_rom_lb.u611` 4,096 each (console ROM, high and low bytes); `994a_grom0.u500`, `994a_grom1.u501`, `994a_grom2.u502` 6,144 each (MAME `ti99_4a` names) | All five |
 | Amiga, Amiga 1200 | `cores/amiga/roms/`, `cores/amiga1200/roms/` | any `.rom` of 262,144 or 524,288 bytes (Kickstart) | One Kickstart |
@@ -67,15 +67,18 @@ deletes the files that belong to no core. It never deletes a `.cor`, saves or an
 | Showcase demos, Port Diagnostics | - | none | Nothing |
 | Amstrad CPC | `cores/cpc/roms/` | `os464.rom`, `basic464.rom`; `os664.rom`, `basic664.rom`, `amsdos.rom`; `os6128.rom`, `basic6128.rom`, `amsdos.rom` (16,384 each) | The files of one model |
 
+12.2.8 **Choosing the file of a ROM.** Every ROM of a core with a file of its own (the KERNAL, the SuperCPU ROM, a drive ROM ...) is a row in the core's machine settings (F5), named by its role, with the value `Auto`. `Auto` is the search of 12.2.3: the first of the names listed above. **RETURN** on the row lists `Auto` and every file in the core's `roms/` folder whose size fits the role, under any name (`scpu64-v1.40.rom`, `kernal-jiffy.bin`); choose one and the core loads it at once and starts again, as at its start, without loading the core again. The choice is kept per core in its settings file. A role with a content check (the SuperCPU ROM) checks the chosen file as it checks any other. When the chosen file is gone, has the wrong size or fails the check, the core uses `Auto` for that role and says so: the row shows `chosen file missing, Auto used` (or the reason) in yellow, and so does the line `ROMs` under F8 Status. The choice stays in the settings; put the file back and it is used again.
+
 ## 12.3 Legal sources
 
 12.3.1 **VICE** (https://vice-emu.sourceforge.io/). The distribution holds the Commodore ROM images in `data/VIC20/`,
 `data/PLUS4/` and `data/PET/` (the PET files are named in 11.19.1; their names are the ones the core looks for).
 
 - VIC-20: PAL Kernal `901486-07`, Basic `901486-01`, character ROM `901460-03`. Rename them to `kernal.bin`, `basic.bin`,
-  `char.bin`.
+  `char.bin`. For System Mode NTSC also the NTSC Kernal `kernal.901486-06.bin` (the core takes VICE's name as it is).
 - Plus/4: Kernal `318004-05`, Basic `318006-01`, function ROM `317053-01` (low) and `317054-01` (high). Rename them to
-  `kernal.bin`, `basic.bin`, `3plus1lo.bin`, `3plus1hi.bin`.
+  `kernal.bin`, `basic.bin`, `3plus1lo.bin`, `3plus1hi.bin`. For System Mode NTSC also the NTSC Kernal `kernal-318005-05.bin` (the core
+  takes VICE's name as it is; Basic and the function ROMs are the same in both standards).
 
 12.3.2 **Amiga Forever** (https://www.amigaforever.com/). Cloanto's licensed package with Kickstart 1.3 and 3.1.
 **C64 Forever** (https://www.c64forever.com/) is their C64 package. Use plain images (12.4.2).
@@ -103,7 +106,7 @@ offered; a `.rom` of the wrong size is refused with a message.
 
 12.4.3 **Apple IIe.** `apple2e.rom` is refused if its reset vector is not `$FA62`.
 
-12.4.4 **VIC-20.** Other names that the core accepts: for the character ROM `chargen.bin`, `chargen`, `characters.bin`, `chargen-901460-03.bin`, `chargen-901460-02.bin`; for BASIC `basic` and `basic-901486-01.bin`; for the KERNAL `kernal`, `kernal.901486-07.bin` and `kernal.901486-06.bin`.
+12.4.4 **VIC-20.** Other names that the core accepts: for the character ROM `chargen.bin`, `chargen`, `characters.bin`, `chargen-901460-03.bin`, `chargen-901460-02.bin`; for BASIC `basic` and `basic-901486-01.bin`; for the KERNAL `kernal`, `kernal.901486-07.bin` and `kernal.901486-06.bin`; for the NTSC KERNAL `kernal-ntsc.bin`, `kernal_ntsc.bin`, `kernal.901486-06.bin` and `kernal-901486-06.bin`; for the NTSC JiffyDOS KERNAL `jiffydos-vc20-ntsc.bin`, `jiffydos_vc20_ntsc.bin`, `jiffydos-vic20-ntsc.bin`, `jiffydos_vic20_ntsc.bin` and `jiffydos-kernal-vc20-ntsc.bin`. With System Mode NTSC the core loads the NTSC KERNAL at the reset; without that file it loads the PAL KERNAL and the screen says so (the picture then sits right of and below the centre). The same for JiffyDOS: NTSC takes the NTSC JiffyDOS KERNAL, else the PAL one with the notice.
 
 12.4.5 **Wrong file.** If a core does not take a file, the screen shows a message. The message names the file, its size
 and the size that is expected.

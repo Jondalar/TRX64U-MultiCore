@@ -17,7 +17,8 @@
 #define C264_MODEL      C264_OFS(DRV_c264_machine_model_ADDR)             // b0: 0 C16 / C116, 1 Plus/4; taken at the core's next reset
 #define C264_RAM_SIZE   C264_OFS(DRV_c264_machine_ram_size_ADDR)          // b0: 0 = 16 KB mirrored through the 64 KB space, 1 = 64 KB; taken at the next reset
 #define C264_JOY_SWAP   C264_OFS(DRV_c264_machine_joy_swap_ADDR)          // b0 swaps the host's two joystick ports
-#define C264_STATUS     C264_OFS(DRV_c264_machine_status_ADDR)            // b0 in reset, b1 held (Freeze), b2 the TED's PAL flag
+#define C264_STATUS     C264_OFS(DRV_c264_machine_status_ADDR)            // b0 in reset, b1 held (Freeze), b2 the TED's NTSC flag (0 PAL, 1 NTSC)
+#define C264_SYSMODE    C264_OFS(DRV_c264_machine_sysmode_ADDR)           // b0: 0 PAL, 1 NTSC; taken at the next reset (T316)
 #define C264_ST_HELD    DRV_c264_machine_status_held_MASK
 #define C264_ROM_SEL    C264_OFS(DRV_c264_media_rom_sel_ADDR)             // b2:0 the array behind the 16 KB aperture
 #define C264_TAPE_PIN   C264_OFS(DRV_c264_media_tape_pin_ADDR)            // b0 MOTOR pin driven, b1 WRITE pin driven, b4 READ / SENSE pins are the machine's inputs (reset 0: every pin released)

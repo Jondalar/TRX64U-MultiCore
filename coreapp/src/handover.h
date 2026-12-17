@@ -45,6 +45,9 @@ struct Handover {
     // handover_sum() and every earlier check word like the config: older readers ignore it, a block of an older host has none. Read it with handover_host_version().
     uint32_t hostver_sum;         // handover_hostver_sum(): the string mixed with `sum` and `id_sum`; 0 = none
     char host_version[24];        // "0.2.0" or "0.2.0-dev+1a2b3c4d"
+    // ---- after the host version (T287 D3, 2026-12-15): the host's F8 setting "Joystick in menus" - 1 lets a joystick move the core's menus, 0 (the default) keeps them keyboard-only.
+    // Outside handover_sum() and every earlier check word like the safe flag: older readers ignore it, a block of an older host has none and reads as Off. Read it with handover_joymenu() only.
+    uint32_t joymenu_sum;         // handover_joymenu_sum(): mixed with `sum` and `id_sum`; 0 = Off / not asked
 };
 #define HANDOVER_CONFIG_MAX 32    // T198 D11: a config name is at most 32 characters; the field holds 47
 
@@ -85,15 +88,22 @@ const char *handover_config(const Handover *h);
 void handover_set_safe(Handover *h, bool on);
 bool handover_safe(const Handover *h);
 
+// T287 D3: the host's "Joystick in menus" setting (handover_joymenu() gives it back; false = Off for a block that carries none, whose check does not hold, or that was set Off).
+void handover_set_joymenu(Handover *h, bool on);
+bool handover_joymenu(const Handover *h);
+// T287 D4, P6: whether the core application's menu keys ignore the joystick ports: when the F8 setting is Off, or while a diag test with menu_input = "keyboard" runs
+// (`test_allows`: false while it runs, true otherwise).
+static inline bool joymenu_keyboard_only(bool f8_on, bool test_allows) { return !(f8_on && test_allows); }
+
 // T223 D4: a large core is started as full firmware and the hand-over page may not survive its bitstream change, so the host also writes a small text file on the
 // medium of the .cor ("<medium>/trx64-start.txt", the SD card for the usual place) just before the jump. It carries the .cor path, the config and the safe flag; the core application
-// reads it once at its start and deletes it. Line 1 "TRXSTART1", then "cor=<path>", "config=<name>", "safe=0|1".
+// reads it once at its start and deletes it. Line 1 "TRXSTART1", then "cor=<path>", "config=<name>", "safe=0|1", and (T287) "joymenu=0|1" - a reader that does not know a line skips it.
 #define STARTFILE_NAME "trx64-start.txt"
 #define STARTFILE_MAX  (HANDOVER_PATH_MAX + 96)
 bool startfile_path(const char *cor_path, char *out, int outlen);                 // "/SD/cores/x.cor" -> "/SD/trx64-start.txt"; false for a path with no medium
-int startfile_format(char *out, int outlen, const char *cor_path, const char *config, bool safe);   // the text; its length, 0 when it does not fit
+int startfile_format(char *out, int outlen, const char *cor_path, const char *config, bool safe, bool joymenu = false);   // the text; its length, 0 when it does not fit
 // False for text that is not this file (other first line, no cor=, a config over HANDOVER_CONFIG_MAX characters).
-bool startfile_parse(const char *text, int len, char *cor, int corlen, char *config, int cfglen, bool *safe);
+bool startfile_parse(const char *text, int len, char *cor, int corlen, char *config, int cfglen, bool *safe, bool *joymenu = 0);
 
 // True when magic, version and sum agree and the path is terminated. DDR2 holds noise after a power-up and the previous
 // core's block after a JTAG start: this tells noise from a block, not a fresh block from a stale one.

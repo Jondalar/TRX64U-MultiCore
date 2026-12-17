@@ -1,6 +1,6 @@
 # T287 — The menus are keyboard menus: a joystick moves them only when the host's F8 setting allows it
 
-**Status:** PROPOSED (2026-12-06, Alex).
+**Status:** BUILT 2026-12-15 (pkg034-app) on the MultiCore side; board steps and the TRX64-Ultimate firmware (P5, S6) pending.
 **Repo:** TRX64U-MultiCore. Host app (`host-app/`): the F8 row, the stored value, its own menu input. Hand-over page
 (`coreapp/src/handover.h`, shared by host and core apps): the value for the core. Generic core app (`coreapp/src/`) and the SDK
 apps: reading it. TRX64-Ultimate firmware (`trx64u.cor`, `trx64uk.cor`): reading it too (contract change on both sides).
@@ -63,4 +63,11 @@ the host under F8 (Allow Joystick navigation in Menu on/off)? And then all cores
 
 ## §5 Built
 
-Nothing.
+- The host did set `set_keyboard_only(true)` always (hostui.cc, T135 Q9); now it follows the row. The core app had it false: now it follows page/start file, Off without them.
+- Host: `[Input] Joystick in menus` (`hs_joystick_menu`, hostsetup_board.cc), row SK_JOYMENU after A/V colour, REST `settings.joymenu` / `set.joymenu`, `matrix_follow_setting()` in hostui.cc (acts at once).
+- Transport: `joymenu_sum` after `host_version` (page, core_jump) and, added beyond D3, a line `joymenu=0|1` in the start file: a large core's page carries no tail fields, the file is its only carrier. Contract file has both as proposals.
+- Core app: run.cc `g_joymenu`, `joymenu_keyboard_only()` (diag test P6). SDK apps use the same base code.
+- F8 help texts of Picture, Analogue out, A/V colour shortened: 15 rows leave 2 lines of help at 480p.
+- Proofs: test_handover, test_startfile (PASS), run_hostcfg (ok), test_hostcore (0 failed), render bench (0 failed), pictures `scratchpad/pkg034-app/t287/`. S2/S5/S6 and the real scan: pending board (Alex).
+- Re-applied 2026-12-16 (n034-host) onto the SDK-built host of integration (the hunks of 1ab0b4fdd applied without conflict; the host's `host_getch*` and settings page are unchanged by T239.6 in the places it touches). Re-run once: `tests/hostapp/run.sh` (test_hostcfg, test_hostcore, test_startfile: 0 failed), `tests/hostapp/render/run.sh` (0 failed), `CA_UNITS="handover startfile" tests/coreapp/run.sh` (test_handover 94 checks, 0 failed; startfile PASS). Pictures: menu simulator, F8 with the row `Joystick in menus` Off and after RIGHT On (`scratchpad/n034/host/f8_settings.png`, `f8_joy_on.png`).
+- S6 (TRX64-Ultimate firmware reads `joymenu_sum` / `joymenu=`): pending, the firmware session's. The contract line stands as 1ab0b4fdd wrote it (a proposal, not yet agreed by TRX64-Ultimate): `docs/contracts/trx64u-firmware-handover.md`, `joymenu_sum` after `host_version[24]` and the start-file line `joymenu=0|1`.

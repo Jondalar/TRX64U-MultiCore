@@ -13,11 +13,19 @@
 // takes the hold away.
 // Picture (D6): the Gate Array's ink outputs go through color_mix to RGB565 into three frame buffers (720 x 540, every CPC line twice); the
 // edge's pix_color/pix_x/pix_y carry only a black raster of the scaler's size, so that the scaler locks and the output never stops.
+// System Mode (T316): the CPC's 50 / 60 Hz is the link LK4 on PPI port B bit 4, which the firmware reads at its start to choose the CRTC values
+// (50 Hz: 39 character rows, 312 lines; 60 Hz: 32 rows and 6 lines, 262 lines). The 16 MHz and so sys_clk and the enables are the same for both. The
+// app's SYSMODE bit is taken in reset (as the model) and drives the link and the frame writer's window (cpc_pixw: Y0_60, a frame shorter than the
+// window completes at the Gate Array's VSYNC).
 `timescale 1ns / 1ps
 module cpc_core #(
     parameter integer ID_TRX2 = 0,
     parameter integer PIX_X0 = 168,                // 720 - 640 = 80 border columns, 40 each side (Alex 2026-10-19: centred; it was 152 = 56 left, 24 right)
-    parameter integer PIX_Y0 = 31
+    parameter integer PIX_Y0 = 31,
+    // T316: the window's first line after VSYNC at 60 Hz. With the firmware's CRTC values the first displayed line comes 26 lines sooner after VSYNC
+    // at 60 Hz than at 50 Hz (50 Hz: VSYNC at line 240 of 312, row 30 of 39; 60 Hz: line 216 of 262, row 27 of 32 rows + 6 lines; (312 - 240) -
+    // (262 - 216) = 26), so the window starts 26 lines sooner and the paper stays at the same rows (cores/cpc/sim run.sh hz: row 68 of 540 in both)
+    parameter integer PIX_Y0_60 = PIX_Y0 - 26
 ) (
     input  wire        sys_clk,
     input  wire        sys_rst,
@@ -100,7 +108,7 @@ module cpc_core #(
     // ================================================================ the app's settings (cpu_clk) into sys_clk
     wire [7:0]  r_ctrl;
     wire [1:0]  r_model;
-    wire        r_joyswap, r_crtc, r_tplay, r_tseek;
+    wire        r_joyswap, r_crtc, r_tplay, r_tseek, r_hz60;
     wire [2:0]  r_winpage;
     wire [31:0] r_tbase, r_fbbase, r_fbstride, r_d0b, r_d0s, r_d1b, r_d1s;
     wire [24:0] r_tpos;
@@ -110,7 +118,7 @@ module cpc_core #(
     wire [2:0]  r_clr_i;
     wire [7:0]  r_clr_a;
     (* ASYNC_REG = "TRUE" *) reg [7:0] ctrl_s1 = 8'd0, ctrl_s2 = 8'd0;
-    (* ASYNC_REG = "TRUE" *) reg [7:0] set_s1 = 8'd0, set_s2 = 8'd0;
+    (* ASYNC_REG = "TRUE" *) reg [8:0] set_s1 = 9'd0, set_s2 = 9'd0;
     (* ASYNC_REG = "TRUE" *) reg [2:0] sk_s = 3'b000;
     (* ASYNC_REG = "TRUE" *) reg [2:0] mt0_s = 3'b000, mt1_s = 3'b000, ej0_s = 3'b000, ej1_s = 3'b000;
     reg [79:0] inj_l = 80'd0;
@@ -121,7 +129,7 @@ module cpc_core #(
     always @(posedge sys_clk) begin
         ctrl_s1 <= r_ctrl;
         ctrl_s2 <= ctrl_s1;
-        set_s1 <= {r_tplay, r_winpage, r_crtc, r_joyswap, r_model[1:0]};
+        set_s1 <= {r_hz60, r_tplay, r_winpage, r_crtc, r_joyswap, r_model[1:0]};
         set_s2 <= set_s1;
         sk_s <= {sk_s[1:0], r_tseek};
         mt0_s <= {mt0_s[1:0], r_mount[0]};
@@ -137,6 +145,7 @@ module cpc_core #(
     wire       crtc_s    = set_s2[3];
     wire [2:0] winpage_s = set_s2[6:4];
     wire       tplay_s   = set_s2[7];
+    wire       hz60_s    = set_s2[8];
     wire       mount0_ev = mt0_s[2] ^ mt0_s[1], mount1_ev = mt1_s[2] ^ mt1_s[1];
     wire       eject0_ev = ej0_s[2] ^ ej0_s[1], eject1_ev = ej1_s[2] ^ ej1_s[1];
 
@@ -145,11 +154,12 @@ module cpc_core #(
     reg        rst_q = 1'b1;
     reg [7:0]  rcnt = 8'd0;
     reg [1:0]  model_l = 2'd2;
+    reg        hz60_l = 1'b0;                          // T316: the System Mode the machine runs (1 = 60 Hz), taken in reset
     reg        hold_q = 1'b0;
     wire       hold_req = halt_req | ctrl_s2[1];
     always @(posedge sys_clk) begin
         rst_q <= rst_core;
-        if (rst_core) begin rcnt <= 8'd0; model_l <= (model_s == 2'd3) ? 2'd2 : model_s; end
+        if (rst_core) begin rcnt <= 8'd0; model_l <= (model_s == 2'd3) ? 2'd2 : model_s; hz60_l <= hz60_s; end
         else if (rcnt != 8'hFF) rcnt <= rcnt + 8'd1;
         hold_q <= hold_req & ~rst_core;                // a reset takes the hold away (the menu's Reset works while frozen)
     end
@@ -193,7 +203,7 @@ module cpc_core #(
     wire [7:0] cpu_din = (mem_rd ? mem_q : 8'hFF) & fdc_dout;
     cpc_board board (
         .reset(board_reset), .clk(sys_clk), .ce_16(ce_16),
-        .mat(mat_all), .crtc_type(crtc_s), .ppi_jumpers(4'b1111),
+        .mat(mat_all), .crtc_type(crtc_s), .ppi_jumpers({~hz60_l, 3'b111}),     // b3 = LK4 (port B bit 4): 1 = 50 Hz; b2:0 = LK3-LK1, the distributor (Amstrad)
         .tape_in(tape_in_w), .tape_out(tape_out), .tape_motor(tape_motor),
         .ay_a(ay_a), .ay_b(ay_b), .ay_c(ay_c),
         .mode(mode), .red(red), .green(green), .blue(blue), .hsync(hsync), .vsync(vsync), .crtc_de(crtc_de),
@@ -314,8 +324,8 @@ module cpc_core #(
     wire        pw_quiet, frame_tgl;
     wire [7:0]  fb_latest, fb_seq;
     wire [15:0] fb_over;
-    cpc_pixw #(.X0(PIX_X0), .Y0(PIX_Y0)) pixw (
-        .sys_clk(sys_clk), .sys_rst(sys_rst), .dotst(ce16_d), .rgb565(rgb565), .hblank(cm_hb), .vblank(cm_vb),
+    cpc_pixw #(.X0(PIX_X0), .Y0(PIX_Y0), .Y0_60(PIX_Y0_60)) pixw (
+        .sys_clk(sys_clk), .sys_rst(sys_rst), .dotst(ce16_d), .hz60(hz60_l), .rgb565(rgb565), .hblank(cm_hb), .vblank(cm_vb),
         .quiet(pw_quiet), .frame_tgl(frame_tgl), .latest(fb_latest), .seq(fb_seq), .overruns(fb_over),
         .fb_base(r_fbbase), .fb_stride(r_fbstride),
         .ui_clk(ui_clk), .ui_rst(ui_rst),
@@ -348,16 +358,19 @@ module cpc_core #(
     assign halted = hold_q & pw_quiet & ~fdc_busy & ~fdc_ui_busy & ~t_busy & ~mem_busy;
     assign running = ~board_reset;
     reg [15:0] frames = 16'd0;
-    reg        vs_d = 1'b0;
+    reg        vs_d = 1'b0, hs_d = 1'b0;
     reg        frame_cpc_tgl = 1'b0;
+    reg  [9:0] ln_cnt = 10'd0, lines = 10'd0;         // T316: the Gate Array's lines (HSYNC) between two VSYNC, the frame length the CRTC runs
     always @(posedge sys_clk) begin
         vs_d <= vsync;
-        if (vsync & ~vs_d) begin frames <= frames + 16'd1; frame_cpc_tgl <= ~frame_cpc_tgl; end
+        hs_d <= hsync;
+        if (vsync & ~vs_d) begin frames <= frames + 16'd1; frame_cpc_tgl <= ~frame_cpc_tgl; lines <= ln_cnt; ln_cnt <= 10'd0; end
+        else if (hsync & ~hs_d && ln_cnt != 10'h3FF) ln_cnt <= ln_cnt + 10'd1;
     end
     (* ASYNC_REG = "TRUE" *) reg [2:0] ft_s = 3'b000;
     always @(posedge cpu_clk) ft_s <= {ft_s[1:0], frame_tgl};
     wire ev_frame = ft_s[2] ^ ft_s[1];
-    wire [7:0] status = {4'd0, model_l, hold_q, board_reset};
+    wire [7:0] status = {3'd0, hz60_l, model_l, hold_q, board_reset};
     (* ASYNC_REG = "TRUE" *) reg [3:0] ts1 = 4'd0, ts2 = 4'd0;
     (* ASYNC_REG = "TRUE" *) reg [1:0] ds1 = 2'd0, ds2 = 2'd0;
     always @(posedge cpu_clk) begin
@@ -368,16 +381,16 @@ module cpc_core #(
         .clk(cpu_clk), .we(cw_we), .re(cw_re), .addr(cw_addr), .wdata(cw_wdata), .rdata(cw_rdata), .ack(cw_ack), .irq(cw_irq),
         .build(build), .ddr_cal(ddr_cal), .px_we(px_we), .px_re(px_re), .px_rdata(px_rdata),
         .ev_vsync(px_ev_vsync), .ev_flip(px_ev_flip), .ev_frame(ev_frame),
-        .ctrl(r_ctrl), .model(r_model), .joy_swap(r_joyswap), .crtc_type(r_crtc), .win_page(r_winpage),
+        .ctrl(r_ctrl), .model(r_model), .joy_swap(r_joyswap), .crtc_type(r_crtc), .hz60(r_hz60), .win_page(r_winpage),
         .fb_base(r_fbbase), .fb_stride(r_fbstride),
         .tape_play(r_tplay), .tape_base(r_tbase), .tape_seek_pos(r_tpos), .tape_seek_tgl(r_tseek), .inject(r_inject),
         .d0_base(r_d0b), .d0_size(r_d0s), .d1_base(r_d1b), .d1_size(r_d1s), .mount_tgl(r_mount), .eject_tgl(r_eject), .disk_wp(r_wp),
         .dirty0(dirty0), .dirty1(dirty1), .dirty_clr_a(r_clr_a), .dirty_clr_d(r_clr_d), .dirty_clr_tgl(r_clr_tgl), .dirty_clr_i(r_clr_i),
-        .status(status), .frames(frames), .cpuaddr(cpu_addr), .fb_latest(fb_latest), .fb_seq(fb_seq), .fb_over(fb_over),
+        .status(status), .lines(lines), .frames(frames), .cpuaddr(cpu_addr), .fb_latest(fb_latest), .fb_seq(fb_seq), .fb_over(fb_over),
         .tape_pos(tape_pos), .tape_stat(ts2), .tape_under(tape_under), .disk_stat(ds2)
     );
 
-    // ---- JTAG proof of life (trxdbg "trx 0 ..."), words: 0 "CPC_"  1 status  2 frames  3 CPU address  4 PC of the Z80
+    // ---- JTAG proof of life (trxdbg "trx 0 ..."), words: 0 "CPC_"  1 status  2 frames  3 CPU address  4 PC of the Z80  5 lines a frame (T316)
     reg [31:0] jd;
     always @* begin
         case (dbg_addr[3:0])
@@ -386,6 +399,7 @@ module cpc_core #(
             4'h2: jd = {16'd0, frames};
             4'h3: jd = {16'd0, cpu_addr};
             4'h4: jd = {16'd0, cpu_pc};
+            4'h5: jd = {22'd0, lines};
             default: jd = 32'd0;
         endcase
     end

@@ -8,10 +8,14 @@
 -- from the first line after vblank. The pixel layer makes them 5 : 3 by its two output sizes (PX_OSIZE), from the descriptor's pixel aspect (desc.toml
 -- [video] aspect_x / aspect_y), so every VIC-20 pixel gets the same whole number of output pixels at Integer (5 x 3 at 1080p).
 --
+-- T316: in NTSC the 6561 gives 204 x 244 visible pixels (hblank low for 204 pixel clocks, vblank low from line 17 to line 260); the writer takes
+-- COLS 200 (25 words, from X0 = 2) x 244 lines and hands each line over with its word count. The row stride stays 224 pixels, so the buffers and the
+-- app's registers do not change; the app tells the pixel layer the smaller window (Video::set_view).
+--
 -- Everything on the sys_clk side moves on `fpix`, one strobe per frame buffer pixel, made from the machine's pixel enable
 -- `ce_pix` (one strobe the clock after it, the colour, hblank and vblank are held for it), so the pause (the machine keeps
 -- its pixel enable, the 6561 runs on) needs nothing here. A completed line goes to the ui_clk side by a toggle; that side
--- reads the 128-bit word (8 pixels, little endian, 28 words a row) from the line buffer and writes it through the host's e_
+-- reads the 128-bit word (8 pixels, little endian, 28 words a row, 25 in NTSC) from the line buffer and writes it through the host's e_
 -- port (MIG command, data with the command, one command at a time).
 --
 -- MUT_PIXW <> 0: the window starts that many pixels later. The bench (VC20_MUT_PIXW) must fail with it.
@@ -30,6 +34,7 @@ entity vc20_pixw is
   port (
     sys_clk  : in  std_logic;
     sys_rst  : in  std_logic;
+    is_pal   : in  std_logic := '1';                 -- T316: the standard in force; changes one clock before the core raises sys_rst to this writer (chg), never while it runs
     ce_pix   : in  std_logic;                        -- the machine's pixel enable; colour/hblank/vblank are those of this pixel
     colour   : in  std_logic_vector(3 downto 0);     -- the 6561's colour number
     hblank   : in  std_logic;
@@ -55,7 +60,9 @@ entity vc20_pixw is
 end entity;
 
 architecture rtl of vc20_pixw is
-  constant WORDS : integer := COLS / 8;
+  constant WORDS : integer := COLS / 8;             -- PAL; NTSC has 200 columns = 25 words
+  constant WORDS_N : integer := 25;
+  constant LINES_N : integer := 244;
   constant XS    : integer := X0 + MUT_PIXW;
 
   -- the colours of the 6561 (m6561.vhd col0..colF), RGB444 -> RGB565
@@ -95,6 +102,9 @@ architecture rtl of vc20_pixw is
   signal lb_wd   : std_logic_vector(127 downto 0);
   signal ln_tgl  : std_logic := '0';
   signal ln_row  : unsigned(9 downto 0) := (others => '0');
+  signal ln_nw   : unsigned(5 downto 0) := (others => '0');
+  signal nw_s   : integer range 0 to 63;
+  signal lns_s  : integer range 0 to 511;                    -- words per line, lines per frame of the standard
   signal ln_wb   : unsigned(1 downto 0) := "00";
   signal ln_half : std_logic := '0';
   signal waiting_last : std_logic := '0';
@@ -122,6 +132,7 @@ architecture rtl of vc20_pixw is
   signal rd_a    : unsigned(6 downto 0) := (others => '0');
   signal ug      : unsigned(5 downto 0) := (others => '0');
   signal u_row   : unsigned(9 downto 0) := (others => '0');
+  signal u_nw    : unsigned(5 downto 0) := (others => '0');
   signal u_wb    : unsigned(1 downto 0) := "00";
   signal u_half  : std_logic := '0';
   -- the registers cross from cpu_clk: a value counts when two samples in a row agree
@@ -134,6 +145,8 @@ architecture rtl of vc20_pixw is
   attribute ASYNC_REG of ln_s : signal is "TRUE";
 begin
   assert COLS = 224 report "vc20_pixw: the row address is built for COLS = 224" severity failure;
+  nw_s  <= WORDS when is_pal = '1' else WORDS_N;
+  lns_s <= LINES when is_pal = '1' else LINES_N;
   frame_tgl <= ftgl_i;
   seq       <= std_logic_vector(seq_i);
   overruns  <= std_logic_vector(over_i);
@@ -157,7 +170,7 @@ begin
   end process;
 
   -- the next state of one frame buffer pixel, combinational
-  process (hb_d, hbl, vb_d, vbl, in_frame, x, ly, cap, pk, grp, cap_row)   -- VHDL-93: Vivado reads this file without -vhdl2008
+  process (hb_d, hbl, vb_d, vbl, in_frame, x, ly, cap, pk, grp, cap_row, nw_s, lns_s)   -- VHDL-93: Vivado reads this file without -vhdl2008
     variable v_x, v_ly, v_row : unsigned(9 downto 0);
     variable v_pk  : unsigned(2 downto 0);
     variable v_grp : unsigned(5 downto 0);
@@ -175,19 +188,19 @@ begin
       v_x := (others => '0'); v_pk := (others => '0'); v_grp := (others => '0');
       if v_in and vbl = '0' then
         v_ly := v_ly + 1;
-        v_cap := (to_integer(v_ly) >= Y0) and (to_integer(v_ly) < Y0 + LINES);
+        v_cap := (to_integer(v_ly) >= Y0) and (to_integer(v_ly) < Y0 + lns_s);
         v_row := v_ly - to_unsigned(Y0, 10);
       else
         v_cap := false;
       end if;
     end if;
     if hbl = '0' then
-      if v_cap and to_integer(v_x) >= XS and to_integer(v_x) < XS + COLS then
+      if v_cap and to_integer(v_x) >= XS and to_integer(v_x) < XS + 8 * nw_s then
         v_pc := true;
         v_pk := v_pk + 1;
         if v_pk = 0 then                                 -- the eighth pixel of the word
           v_grp := v_grp + 1;
-          if to_integer(v_grp) = WORDS then v_lw := true; end if;
+          if to_integer(v_grp) = nw_s then v_lw := true; end if;
         end if;
       end if;
       v_x := v_x + 1;
@@ -224,10 +237,10 @@ begin
         if last_word then                                -- the line is complete: hand it to the ui side
           if ack_s(1) /= ln_tgl then over_i <= over_i + 1; end if;
           ln_tgl <= not ln_tgl;
-          ln_row <= n_row; ln_wb <= fwb; ln_half <= half;
+          ln_row <= n_row; ln_nw <= to_unsigned(nw_s, 6); ln_wb <= fwb; ln_half <= half;
           half <= not half;
           cap <= '0';
-          if to_integer(n_row) = LINES - 1 then waiting_last <= '1'; end if;
+          if to_integer(n_row) = lns_s - 1 then waiting_last <= '1'; end if;
         end if;
       end if;
       -- frame done: the last line is written (acknowledged by the ui side)
@@ -265,7 +278,7 @@ begin
         case us is
           when U_IDLE =>
             if ln_s(2) /= ln_s(1) then
-              u_row <= ln_row; u_wb <= ln_wb; u_half <= ln_half; ug <= (others => '0');
+              u_row <= ln_row; u_nw <= ln_nw; u_wb <= ln_wb; u_half <= ln_half; ug <= (others => '0');
               us <= U_BASE;
             end if;
           when U_BASE =>                                  -- buffer base in 16-bit units
@@ -289,7 +302,7 @@ begin
           when U_PUT =>
             if e_rdy = '1' then e_en_i <= '0'; us <= U_NEXT; end if;
           when U_NEXT =>
-            if to_integer(ug) = WORDS - 1 then
+            if ug = u_nw - 1 then
               ack_r <= ln_s(2); us <= U_IDLE;
             else
               ug <= ug + 1; us <= U_RD;

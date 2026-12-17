@@ -84,6 +84,7 @@ dma_bus: host/sim/dma_bus host/sim/usb/unisim_sim.vhd @bt_vhdl @gideon
 # T83: the VC-20 core boots a hand-written test program under GHDL
 vc20: cores/vc20/sim cores/vc20/rtl
 vc20_pixw: cores/vc20/sim cores/vc20/rtl
+vc20_pixw_ntsc: cores/vc20/sim cores/vc20/rtl
 # T118: the VC-20 stream and the A1200 raster into the host's scaler
 hdmigeom: cores/vc20/sim cores/vc20/rtl cores/vc20/mono/host/vic_scaler.v cores/vc20/mono/host/pal_ram.v
 # T280: the TI-99/4A core: clock enables per System Mode, keys, ROM/GROM load, picture writer, registers, DMA window (iverilog)
@@ -91,6 +92,7 @@ ti99: cores/ti99/sim cores/ti99/rtl
 ti99_core: cores/ti99/sim cores/ti99/rtl
 c264_glue: cores/c264/sim cores/c264/rtl
 c264_pixw: cores/c264/sim cores/c264/rtl
+c264_std: cores/c264/sim cores/c264/rtl
 c264_colors: cores/c264/sim cores/c264/rtl
 c264_tedsnd: cores/c264/sim cores/c264/rtl
 pet_boot: cores/pet/sim cores/pet/rtl
@@ -121,7 +123,7 @@ amiga_fuzz: cores/amiga/sim cores/amiga/rtl/trx host/sim/mig_ui_model.v
 amiga_wide: cores/amiga/sim cores/amiga/rtl/trx host/sim/mig_ui_model.v
 amiga1200_wide: cores/amiga1200/sim/wide cores/amiga1200/rtl/amiga_mem.v cores/amiga/rtl/trx/trx_afifo.v host/sim/mig_ui_model.v
 amiga_sdc: cores/amiga/sim cores/amiga/rtl/trx cores/amiga/rtl/a500/trx_afifo_rr.v host/sim/mig_ui_model.v cores/amiga/mono/host/ddr2_port.v
-amiga1200_sdc: cores/amiga/sim cores/amiga/rtl/trx cores/amiga1200/rtl/amiga_sdc.v cores/amiga1200/rtl/amiga_eport.v cores/amiga1200/rtl/trx_afifo_rr.v host/sim/mig_ui_model.v cores/amiga1200/mono/host/ddr2_port.v
+amiga1200_sdc: cores/amiga1200/sim/sdc cores/amiga1200/rtl/amiga_sdc.v cores/amiga1200/rtl/amiga_regs.v cores/amiga1200/rtl/amiga_eport.v cores/amiga1200/rtl/trx_afifo_rr.v host/sim/mig_ui_model.v cores/amiga1200/mono/host/ddr2_port.v
 amiga_input: cores/amiga/sim cores/amiga/rtl/trx
 amiga_dskchg: cores/amiga/sim cores/amiga/rtl/src/minimig-aga cores/amiga/rtl/a500 cores/amiga1200/tools
 amiga1200_dskchg: cores/amiga/sim cores/amiga/rtl/src/minimig-aga cores/amiga1200/rtl cores/amiga1200/tools
@@ -137,6 +139,7 @@ amiga_fbwin: cores/amiga/sim cores/amiga/rtl cores/amiga1200 host/sim/mig_ui_mod
 amiga_z3: cores/amiga/sim cores/amiga/rtl cores/amiga1200 host/sim/mig_ui_model.v
 pixscale: host/sim/pixscale/run.sh host/sim/pixscale/tb_pixscale.v host/sim/pixscale/model.py host/sim/pixscale/mutate.py host/pix_layer.v host/sim/pixlayer/tgl_client.v cores/common/trx_io.v @mig
 c128_hdmi_timing: host/sim/hdmi_timing cores/c128/mono/host/hdmi_timing.v cores/c128/mono/host/hdmi_modes.vh
+amiga_hdmi_timing: cores/amiga/sim/hdmi_timing cores/amiga/mono/host/hdmi_timing.v cores/amiga/mono/host/hdmi_modes_amiga.vh cores/amiga1200/mono/host/hdmi_timing.v cores/amiga1200/mono/host/hdmi_modes_amiga.vh
 hdmi_enc: host/sim/hdmi_enc host/hdmi_enc host/hdmi_modes.vh vendor/icepi/hdmi
 amiga_audio: cores/amiga/sim cores/amiga/rtl/trx/amiga_audio.v
 amiga_rtc: cores/amiga/sim/tb_rtc.sv cores/amiga/sim/run_rtc.sh cores/amiga/rtl/trx/amiga_rtc.v
@@ -174,6 +177,7 @@ amiga_fbweave: cores/amiga/sim cores/amiga/rtl/trx/amiga_fb.v
 amiga_fbsel: cores/amiga/sim cores/amiga/rtl/trx/amiga_regs.v cores/amiga1200/rtl/amiga_regs.v
 amiga_fbstall: cores/amiga/sim cores/amiga/rtl/trx/amiga_fb.v cores/amiga1200/rtl/amiga_fb.v
 amiga1200_fbweave: cores/amiga1200/sim/fbweave cores/amiga1200/rtl/amiga_fb.v
+amiga_fbntsc: cores/amiga/sim cores/amiga/rtl/trx/amiga_fb.v
 amiga_madi: cores/amiga/sim cores/amiga/rtl/trx/amiga_fb.v cores/amiga1200/rtl/amiga_fb.v
 null_regs: cores/null
 c64u_cw: cores/c64u/sim cores/c64u/c64u_io.v cores/c64u/c64u_sys.v cores/c64u/c64u_cw.vh
@@ -189,6 +193,7 @@ apple2_clk: @apple2
 apple2_video: @apple2
 apple2_video_text: @apple2
 apple2_video_flip: @apple2
+apple2_video_pal: @apple2
 apple2_auxlc: @apple2
 apple2_keys: @apple2
 apple2_pdl: @apple2
@@ -215,6 +220,7 @@ zx_snap: @zxrtl :(glob)cores/zx/sim/prog/page48.* :(glob)cores/zx/sim/prog/snap4
 zx_pause: @zxrtl :(glob)cores/zx/sim/prog/pause48.* :(glob)cores/zx/sim/prog/tape48.*
 zx_pixw: @zxrtl :(glob)cores/zx/sim/prog/video48.* :(glob)cores/zx/sim/prog/shadow128.*
 zx_switch: @zxrtl :(glob)cores/zx/sim/prog/video48.* :(glob)cores/zx/sim/prog/shadow128.*
+zx_sysmode: @zxrtl
 # the pin check reads the wrapper and the host's decoupler list (host/top.v), as apple2_pins does
 zx_pins: cores/zx/layer2_zx.v cores/zx/sim/run_pins.sh tools/check_layer2_pins.py cores/zx/mono/host/top.v
 
@@ -225,7 +231,7 @@ zx_pins: cores/zx/layer2_zx.v cores/zx/sim/run_pins.sh tools/check_layer2_pins.p
 @cpcrtl = cores/cpc/rtl cores/cpc/gen cores/cpc/trx cores/cpc/sim/run.sh cores/cpc/sim/tb_cpc.v cores/cpc/sim/hw_rgb.vh cores/cpc/sim/ddr2c_model.v cores/zx/rtl/ym2149.sv cores/zx/gen/t80pa.v cores/zx/shared
 cpc_cpu: @cpcrtl :(glob)cores/cpc/sim/prog/page.* :(glob)cores/cpc/sim/prog/page664.* :(glob)cores/cpc/sim/prog/page464.* :(glob)cores/cpc/sim/prog/slots.*
   :(glob)cores/zx/sim/prog/z80s.* tools/cpc_slots.py
-cpc_video: @cpcrtl :(glob)cores/cpc/sim/prog/clk.* :(glob)cores/cpc/sim/prog/video.* :(glob)cores/cpc/sim/prog/bars.*
+cpc_video: @cpcrtl :(glob)cores/cpc/sim/prog/clk.* :(glob)cores/cpc/sim/prog/video.* :(glob)cores/cpc/sim/prog/bars.* :(glob)cores/cpc/sim/prog/hz.*
 cpc_io: @cpcrtl :(glob)cores/cpc/sim/prog/audio.* :(glob)cores/cpc/sim/prog/keys.* tools/zxcpc_keys.py
 cpc_media: @cpcrtl :(glob)cores/cpc/sim/prog/tape.* :(glob)cores/cpc/sim/prog/disk.* :(glob)cores/zx/sim/prog/tape48.* tools/cpc_progs.py
 cpc_fdcscan: @cpcrtl cores/cpc/sim/tb_fdcscan.v tools/cpc_progs.py
@@ -294,7 +300,7 @@ c128_cold: @c128
 c128_phase: @c128
 c128_chr: @c128
 c128_regs: cores/c128 :(exclude)cores/c128/mono
-c128_pot: cores/c128/sim vendor/icepi cores/c64u/c64_redip_sid_pot.v cores/c128/pot_port.v
+c128_pot: cores/c128/sim vendor/icepi cores/c128/c64_redip_sid_pot_c128.v cores/c128/sid_api_c128.sv cores/c128/pot_port.v
 @neogeo = cores/neogeo :(exclude)cores/neogeo/mono :(exclude)cores/neogeo/core.toml
 neogeo_mover: @neogeo
 neogeo_p68k: @neogeo
@@ -348,6 +354,8 @@ c64scpu_speed: cores/c64scpu :(exclude)cores/c64scpu/mono :(exclude)cores/c64scp
 c64scpu_mirror: cores/c64scpu :(exclude)cores/c64scpu/mono :(exclude)cores/c64scpu/trial vendor/icepi cores/c64u :(exclude)cores/c64u/sim tools/gen_c64scpu_mirror.py cores/nes/sim/ddr2c_model.v
 c64scpu_irq: cores/c64scpu :(exclude)cores/c64scpu/mono :(exclude)cores/c64scpu/trial vendor/icepi cores/c64u :(exclude)cores/c64u/sim tools/gen_c64scpu_irq.py cores/nes/sim/ddr2c_model.v
 c64scpu_mdust: cores/c64scpu :(exclude)cores/c64scpu/mono :(exclude)cores/c64scpu/trial vendor/icepi cores/c64u :(exclude)cores/c64u/sim tools/gen_c64scpu_mdust.py cores/nes/sim/ddr2c_model.v
+c64scpu_crt: cores/c64scpu :(exclude)cores/c64scpu/mono :(exclude)cores/c64scpu/trial vendor/icepi cores/c64u :(exclude)cores/c64u/sim tools/gen_c64scpu_crt.py tools/c64_cart_sim.cc coreapp/cores/c64_cart.cc coreapp/cores/c64_cart.h coreapp/cores/c64_cart_desc.h coreapp/cores/c64_regs.h :(glob)coreapp/src/*.h app/loaders/kickstart.h tests/coreapp/fakes.h cores/nes/sim/ddr2c_model.v
+c64scpu_sid: cores/c64scpu :(exclude)cores/c64scpu/mono :(exclude)cores/c64scpu/trial vendor/icepi
 c128_vicpic: cores/c128/mono/host/pix_layer.v cores/c128/mono/host/pal_ram.v cores/c128/mono/host/ddr2_port.v host/sim/pixlayer/tgl_client.v host/sim/mig_ui_model.v cores/c128/sim/run_vicpic.sh cores/c128/sim/tb_vicpic.v
 c128_vicshow: cores/c128/mono/host/pix_layer.v cores/c128/mono/host/pal_ram.v cores/c128/mono/host/ddr2_port.v host/sim/pixlayer/tgl_client.v host/sim/mig_ui_model.v cores/c128/sim/pixscale/model.py cores/common/trx_io.v cores/c128/sim/run_vicshow.sh cores/c128/sim/job_vicshow.sh cores/c128/sim/tb_vicshow.v
 c128_act: cores/c128/c128_act.v cores/c128/sim/run_act.sh cores/c128/sim/tb_act.v

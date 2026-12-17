@@ -4,6 +4,7 @@
 #define COREAPP_ROMFIND_H
 
 #include "desc.h"
+#include <string.h>
 
 // The roots, in order: the flash first (the files a user keeps with the machine), then the sticks, then the card. Each
 // root is searched under "<root>/roms/<folder>".
@@ -27,6 +28,8 @@ struct RomResult {
     RomStatus status;
     RomHit hit;          // valid for ROM_FOUND
     bool composed;       // T258: a ROM found as the parts that name it (RomSpec::into), not as a file of its own; hit.dir is the first part's folder, hit.name is empty
+    bool chosen;         // T311: the hit is the file the person chose for this role (the settings' "ROM <role>"), not Auto's pick
+    char fell[100];      // T311: a file was chosen and not used: why ("chosen file missing, Auto used"); "" when none was chosen or it is in use
     char why[160];       // an optional ROM (not required, no set) whose file was refused (status ROM_WRONG_SIZE / ROM_BAD_CONTENT): the reason, as the summary would tell it; else ""
 };
 
@@ -44,8 +47,29 @@ struct RomResult {
 // core reads ROMs from it ALONE: first_dir, the roots and the shared folders are not listed, and the message names this one folder (D4).
 // Files elsewhere get there by rom_import. Null: the old search over first_dir and the roots (no .cor path: a developer start, the monolith
 // without a hand-over).
+//
+// chosen (T311 D1-D3): per spec the file name the person chose for the role ("" or a null entry: Auto, the search above; a null array: no role has a choice). The chosen name is
+// looked for first, in the same directories, case-insensitive, and must be of an allowed size and pass the spec's check like any hit. A chosen file that is gone, of another size or
+// refused by the check never stops the scan: the search above runs (Auto) and RomResult::fell says why the choice was not used.
 RomStatus rom_scan(CoreFs *fs, const char *folder, const RomSpec *specs, int n, RomResult *out, char *summary, int sumlen,
-                   const char *first_dir = 0, const char *own_dir = 0);
+                   const char *first_dir = 0, const char *own_dir = 0, const char *const *chosen = 0);
+
+// T311 D2: the files a person may choose for a role: every regular file of the directories rom_scan reads (the core folder alone, or first_dir and the roots) whose size is one of the
+// role's sizes, under any name that fits RomHit::name; each name once (case-insensitive, the first directory's file), sorted by name. Returns the count (at most max).
+struct RomCand {
+    char name[56];
+    uint32_t size;
+};
+int rom_candidates(CoreFs *fs, const char *folder, const RomSpec &spec, const char *first_dir, const char *own_dir, RomCand *out, int max);
+
+// T311 D1: the key of the setting that holds a role's choice ("ROM " and the role), the marker of its row, and the row of the role in the descriptor's list (-1: none).
+#define ROM_CHOICE_PICK "rom.choice"
+#define ROM_CHOICE_MAX 56                      // the longest chosen name (RomHit::name)
+static inline bool rom_choice_is(const Setting &s) { return s.kind == 1 && s.pick && !strcmp(s.pick, ROM_CHOICE_PICK); }
+int rom_choice_spec(const CoreDesc *d, const Setting &s);
+// The rows the application adds to the settings: one text setting per role that has a put operation and is not a part of an image (desc.h RomSpec::into), after the descriptor's own.
+// out gets the descriptor with them (store holds the settings, SETTINGS_MAX); no change to a descriptor without such a role. Null or the reason.
+const char *rom_choice_extend(const CoreDesc *d, CoreDesc *out, Setting *store);
 
 // "<dir>/<name>.cor" -> "<dir>/<name>/roms" into out (corefolder.h). False (out empty) when the path is empty, relative, not a .cor, has no
 // folder below a medium, or does not fit.

@@ -10,11 +10,12 @@ desc = "c64scpu_desc"
 # T239 D17: a render build of its own (tests/coreapp/render/run.sh RENDER_CORE=c64scpu, step 9 of its lane): its cases of the render bench
 render = true
 # TOML A: the core's own (gateware.toml, checked against the RTL by tools/rtl_check.py) and the blocks of the host's TOML A that the shared drivers (hw.cc) name: the host's mode register
-# (cart_regs), the five ICAP blocks of the loader, the partition block, the host's master volume and tone (audio_master) and the IEC block (iec_status: the board's IEC probe reads its version byte).
+# (cart_regs), the five ICAP blocks of the loader, the partition block, the host's master volume and tone (audio_master), the IEC block (iec_status: the board's IEC probe reads its version byte)
+# and the board block u64_sys (its cart_detect: is a cartridge in the C64U's port, read by the core's bus setup, T310 D7).
 # The drive window is the core's own block drive_a (gateware.toml: the registers of its mm_drive, a 1541 or a 1581).
 toml_a = "gateware.toml"
 base_toml_a = "host.toml"
-base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "partition", "audio_master", "iec_status"]
+base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "partition", "audio_master", "iec_status", "u64_sys"]
 
 # The core's own code: its descriptor and hooks (init, release, the ROM image and the character store, the operations of the PRG start and of the drive's ROM choice, the register map),
 # with its own copies of hk_defaults.h and drive_rom_pick.h (T239.3 D61; the original of hk_defaults.h stays in coreapp/cores, drive_rom_pick.h's went to the VIC-20, its last user, T239 D17). Its files are in cores/c64scpu/app/lib.
@@ -23,9 +24,9 @@ base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count",
 [[library]]
 name = "c64scpu"
 sources = ["c64scpu.cc"]
-headers = ["c64scpu_map.h", "c64scpu_prg.h", "c64scpu_regs.h", "hk_defaults.h", "drive_rom_pick.h"]
-needs = ["cbm1541", "cbmprg", "cbmrun", "newfile", "mouse"]
-tests = { unit = ["c64scpu"], service = ["c64scpu_descgen", "c64scpu_romreq"], ui = ["c64scpu_video", "c64scpu_picture", "c64scpu_desc", "c64scpu_hotkeys", "c64scpu_ledcores", "c64scpu_joyswap", "c64scpu_usbmouse", "c64scpu_keywalk"], api = ["c64scpu_uicover"] }
+headers = ["c64scpu_map.h", "c64scpu_prg.h", "c64scpu_regs.h", "c64scpu_sid_ranges.h", "hk_defaults.h", "drive_rom_pick.h"]
+needs = ["cbm1541", "cbmprg", "cbmrun", "newfile", "mouse", "c64cart"]
+tests = { unit = ["c64scpu"], service = ["c64scpu_descgen", "c64scpu_romreq"], ui = ["c64scpu_video", "c64scpu_picture", "c64scpu_desc", "c64scpu_hotkeys", "c64scpu_ledcores", "c64scpu_joyswap", "c64scpu_sid", "c64scpu_usbmouse", "c64scpu_keywalk"], api = ["c64scpu_uicover"] }
 
 [[library]]
 name = "cbm1541"
@@ -54,6 +55,16 @@ needs = ["cbmprg"]
 name = "newfile"
 sources = ["newfile.cc"]
 headers = ["newfile.h"]
+
+# T310 D5: the cartridge (.crt) behind the 65816: the shared app's library c64cart as it is (its run, remove and save; the flash write-back of "Save Changed Cartridge");
+# the core's lib registers the operations of its menu and the c64.fx_io the library calls after a remove (the bus setup, T310 D7). The block c64cart of gateware.toml is its port
+[[library]]
+name = "c64cart"
+sources = ["c64_cart.cc", "c64cart_exports.cc"]
+headers = ["c64_cart.h", "c64_cart_desc.h", "c64cart_api.h"]
+bind = "c64cart_bind"
+core = "c64cart_lib_core"
+exports = [{ name = "c64cart", major = 1, table = "c64cart_table" }]
 
 # T269 D4: the USB mouse as a 1351 on port 1 or port 2 (the descriptor's mouse spec, kind pot1351 on the POT registers): the same sources as the shared app's library; the core's service paces it
 [[library]]

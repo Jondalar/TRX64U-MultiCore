@@ -14,9 +14,12 @@
 #define CPC_MODEL       CPC_OFS(DRV_machine_model_ADDR)               // 0 = 464 (64 KB, no FDC), 1 = 664 (64 KB), 2 = 6128 (128 KB); taken in reset
 #define CPC_JOY         CPC_OFS(DRV_machine_joy_ADDR)                 // b0 swaps the host's two joystick ports
 #define CPC_CRTC        CPC_OFS(DRV_machine_crtc_ADDR)                // b0: 0 HD6845S / UM6845, 1 UM6845R
-#define CPC_STATUS      CPC_OFS(DRV_machine_status_ADDR)              // b0 in reset, b1 held (Freeze), b3:2 the model running
+#define CPC_STATUS      CPC_OFS(DRV_machine_status_ADDR)              // b0 in reset, b1 held (Freeze), b3:2 the model running, b4 the System Mode running (1 = 60 Hz)
 #define CPC_ST_RESET    DRV_machine_status_in_reset_MASK
 #define CPC_ST_HELD     DRV_machine_status_held_MASK
+#define CPC_ST_HZ60     DRV_machine_status_hz60_MASK
+#define CPC_SYSMODE     CPC_OFS(DRV_machine_sysmode_ADDR)             // T316: b0 the System Mode, 0 = 50 Hz, 1 = 60 Hz (the link LK4); taken in reset
+#define CPC_LINES       CPC_OFS(DRV_machine_lines_ADDR)               // 16 bit: the Gate Array's lines between the last two VSYNC (312 / 262 with the firmware's values)
 #define CPC_FRAMES      CPC_OFS(DRV_machine_frames_ADDR)              // 16 bit
 #define CPC_WIN_PAGE    CPC_OFS(DRV_win_win_page_ADDR)                // b0: the 64 KB half of the RAM window; b2:1: the 16 KB bank the ROM aperture shows
 #define CPC_ROM_SEL(n)  ((n) << 1)     // 0 lower ROM (OS), 1 upper ROM 0 (BASIC), 2 upper ROM 7 (AMSDOS)

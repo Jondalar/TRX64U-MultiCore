@@ -36,6 +36,7 @@ module tb_c128;
         tape_read = 1'b1; tape_sense_n = 1'b1;
         sock_mask = 16'hFEFE; sock_base = 16'h0101;
         sid_cfg_base = 16'h0000; sid_cfg_mask = 16'hFFFF;
+        sid_cfg = {1'b0, 11'h4F4, 9'd245, 11'h4F4, 9'd245, 3'b111, 1'b0, 1'b1};   // T308: the register page's reset values (c128_regs.v block sid): 6581 (both SIDs, D8), 8521 CIAs, SID 2 on, pan, auto mono, curve 245 / -780
         cart_ack_tgl = 1'b0;
         reu_cmd_ready = 1'b1;
         rst = 1'b1;

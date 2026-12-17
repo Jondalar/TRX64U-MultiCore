@@ -9,7 +9,7 @@ module tb_c264_tedsnd;
     always #40.69 mclk = ~mclk;
     reg reset = 1;
     wire ted_en;
-    c264_nco nco (.clk(sys_clk), .hold(1'b0), .en(ted_en));
+    c264_nco nco (.clk(sys_clk), .hold(1'b0), .ntsc(1'b0), .en(ted_en));
     reg [15:0] addr = 16'h0000;
     reg [7:0] dat = 8'h00;
     reg rw = 1'b1;

@@ -918,6 +918,54 @@ isr:    push af
         ret
 """
 
+# ------------------------------------------------------------------------------------------------ hz48 (T316 S1)
+# The System Mode bench (tb_zx hz, hz128): a still screen the bench can check from the frame buffer, row by row - the bitmap byte is the low
+# byte of its address XOR the high byte, the attribute the low byte without FLASH (so the paper is the same in every frame), the border
+# cyan (5) once the screen is written - and an interrupt routine that counts the interrupts it takes in a 16 bit word at 0x9000. The
+# main loop only halts: the machine's frame, not the program, sets the timing. Runs as it is on the 48K and the 128K (ROM 0, bank 5 screen).
+HZ48 = """\
+        org 0
+        di
+        jp start
+        org 0x38
+        jp isr
+        org 0x66
+        retn
+start:  ld sp, 0xBFF0
+        ld hl, 0x4000
+fb:     ld a, l
+        xor h
+        ld (hl), a
+        inc hl
+        ld a, h
+        cp 0x58
+        jr nz, fb
+fa:     ld a, l
+        and 0x7F
+        ld (hl), a
+        inc hl
+        ld a, h
+        cp 0x5B
+        jr nz, fa
+        ld hl, 0
+        ld (0x9000), hl
+        ld a, 5
+        out (0xFE), a
+        im 1
+        ei
+main:   halt
+        jr main
+isr:    push af
+        push hl
+        ld hl, (0x9000)
+        inc hl
+        ld (0x9000), hl
+        pop hl
+        pop af
+        ei
+        ret
+"""
+
 
 PROGRAMS = {}      # name -> (image function, expected-result function or None, needs the z80 package for the expected result)
 
@@ -1094,6 +1142,7 @@ register("audio128", image_audio)
 register("keys48", image_keys)
 register("tape48", image_tape, exp_tape)
 register("pause48", lambda: assemble(PAUSE48))
+register("hz48", lambda: assemble(HZ48))
 register("page128", image128, lambda *_: exp128())
 register("page48", lambda: assemble(PAGE48), lambda *_: exp48())
 

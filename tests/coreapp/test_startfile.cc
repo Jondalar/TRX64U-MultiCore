@@ -10,10 +10,10 @@
 static const CoreDesc mono = { {'M', 'O', 'N', 'O'}, "TRX64U", "Monolith", "trx64u", "Monolith Settings" };
 const CoreDesc *const core_table[] = { &mono, 0 };           // T239.5 D13: no moved core in the shared unit (the A500 was a second row no case read)
 
-static void mk(FakeFs *fs, const char *path, const char *cor, const char *config)
+static void mk(FakeFs *fs, const char *path, const char *cor, const char *config, bool joymenu = false)
 {
     char t[300];
-    int n = startfile_format(t, sizeof(t), cor, config, false);
+    int n = startfile_format(t, sizeof(t), cor, config, false, joymenu);
     CHECK(n > 0);
     fs->put_text(path, std::string(t, n));
 }
@@ -91,6 +91,23 @@ int main()
         mk(&fs, "/USB1/trx64-start.txt", "/USB1/cores/TRX64U.COR", "X");
         CHECK(start_file_take(&c, 0, cfg, sizeof(cfg), &safe));
         CHECK_STR(cfg, "X");
+    }
+    // T287 S3/S4: the F8 setting "Joystick in menus" comes in the file: On is taken, a file without it (or with Off) gives Off, the argument is optional
+    {
+        FakeFs fs;
+        CoreCtx c;
+        bool jm = false;
+        ctx(&c, &fs);
+        mk(&fs, "/SD/trx64-start.txt", "/SD/cores/trx64u.cor", "Demo", true);
+        CHECK(start_file_take(&c, 0, cfg, sizeof(cfg), &safe, &jm) && jm);
+        mk(&fs, "/SD/trx64-start.txt", "/SD/cores/trx64u.cor", "Demo", false);
+        CHECK(start_file_take(&c, 0, cfg, sizeof(cfg), &safe, &jm) && !jm);
+        fs.put_text("/SD/trx64-start.txt", "TRXSTART1\ncor=/SD/cores/trx64u.cor\nconfig=Demo\nsafe=0\n");   // an older host's file
+        jm = true;
+        CHECK(start_file_take(&c, 0, cfg, sizeof(cfg), &safe, &jm) && !jm);
+        mk(&fs, "/SD/trx64-start.txt", "/SD/cores/trx64u.cor", "Demo", true);
+        CHECK(start_file_take(&c, 0, cfg, sizeof(cfg), &safe));
+        printf("T287 S3/S4: start file joymenu=1 taken, joymenu=0 and an older file read as Off\n");
     }
     return 0;
 }

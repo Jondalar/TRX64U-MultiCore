@@ -70,6 +70,7 @@ const HAction ACTIONS[] = {
     // ---- the settings (F8) -----------------------------------------------------------------------------------------------------------
     FIELD("set.boot", "Boot behaviour: next", HVW_SET, "settings.boot", 1, 0, "Auto, Last, Menu; by name (auto, last, menu) with a set"),
     FIELD("set.coreapp", "Core program: SD card / Flash", HVW_SET, "settings.coreapp", 1, 0, "toggles; by name (sd, flash) with a set (T297 D16)"),
+    FIELD("set.joymenu", "Joystick in menus: Off / On", HVW_SET, "settings.joymenu", 1, 0, "toggles; by name (off, on) with a set (T287)"),
     FIELD("set.hdmi_next", "Picture: next mode", HVW_SET, "settings.hdmi", 1, 0, "only what the screen names; asks for a key within 8 s"),
     FIELD("set.hdmi_prev", "Picture: previous mode", HVW_SET, "settings.hdmi", -1, 0, "only what the screen names; asks for a key within 8 s"),
     FIELD("set.av", "Analogue out: next", HVW_SET, "settings.av", 1, 0, "Off, RGB, S-Video; the A/V port"),
@@ -103,6 +104,7 @@ const HAction ACTIONS[] = {
 const HItem ITEMS[] = {
     { "settings", "boot", HI_CHOICE, "Boot behaviour", "settings.boot", "set.boot", 0 },
     { "settings", "coreapp", HI_CHOICE, "Core program", "settings.coreapp", "set.coreapp", 0 },
+    { "settings", "joymenu", HI_CHOICE, "Joystick in menus", "settings.joymenu", "set.joymenu", 0 },
     { "settings", "hdmi", HI_CHOICE, "Picture", "settings.hdmi", "set.hdmi_next", 0 },
     { "settings", "av", HI_CHOICE, "Analogue out", "settings.av", "set.av", 0 },
     { "settings", "avcol", HI_CHOICE, "A/V colour", "settings.avcol", "set.avcol", 0 },

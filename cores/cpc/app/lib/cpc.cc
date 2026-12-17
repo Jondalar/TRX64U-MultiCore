@@ -1,4 +1,4 @@
-// The Amstrad CPC descriptor (T92 D11, T93 D3, T104): the ROM sets of the three models from roms/cpc, the model and the joystick settings, two
+// The Amstrad CPC descriptor (T92 D11, T93 D3, T104): the ROM sets of the three models from roms/cpc, the model, CRTC, System Mode (T316) and joystick settings, two
 // DSK drives with write-back (cpc_disk.cc) and the tape (tape_deck.cc) from the file browser. The register block is cores/cpc/trx/cpc_regs.v;
 // the picture is the core's own frame writer into the DDR2 (720 x 540, three buffers) which the host's pixel layer shows (T92 D6).
 #include "hk_defaults.h"
@@ -10,6 +10,7 @@
 #include "tape_deck.h"
 #include "cores.h"
 #include "newdisk.h"
+#include "picture.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -49,10 +50,11 @@ static void write_ctrl(CoreCtx *c)
 }
 
 // ---- settings ------------------------------------------------------------------------------------------------------------
-enum { S_MODEL = 0, S_CRTC, S_JOY, S_WP, S_LED, S_COUNT };
+enum { S_MODEL = 0, S_CRTC, S_SYS, S_JOY, S_WP, S_LED, S_COUNT };
 
 static const char *const model_names[] = { "CPC 464", "CPC 664", "CPC 6128" };
 static const char *const crtc_names[]  = { "Type 0 (HD6845S, UM6845)", "Type 1 (UM6845R)" };
+static const char *const sys_names[]   = { "50 Hz", "60 Hz" };   // T316 D5: the link LK4; the CPC had no colour standard
 static const char *const joy_names[]   = { "Normal", "Swapped" };
 static const char *const led_names[]   = { "On", "Off" };   // T159 D-all: the A1200's "LED Load Indicator" (base operation led.load), case LED 1 = the gateware's drive activity
 static const char *const wp_names[]    = { "No", "Yes" };
@@ -116,6 +118,15 @@ static int select_model(CoreCtx *c, int want, char *msg, int msglen)
 static int op_model(CoreCtx *c, const OpArgs &a, OpOut &o) { return select_model(c, a.i(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
 static int op_crtc(CoreCtx *c, const OpArgs &a, OpOut &) { c->io->wr(CPC_CRTC, (uint8_t)a.i(0)); return OPE_OK; }
 static int op_joy(CoreCtx *c, const OpArgs &a, OpOut &) { c->io->wr(CPC_JOY, (uint8_t)a.i(0)); return OPE_OK; }
+// T316 D5: the System Mode. The link LK4 (the core takes the bit in reset; the firmware reads it at its start and programs the CRTC for 312 or 262 lines) and
+// the HDMI family of the picture (50 Hz or 60 Hz rows), as pet.set_hz. The CPC's clock is the same for both: no format byte for the host's mode controller.
+static int op_sysmode(CoreCtx *c, const OpArgs &a, OpOut &)
+{
+    int v = a.i(0) ? 1 : 0;
+    c->io->wr(CPC_SYSMODE, (uint8_t)v);
+    picture_set_system(c, v ? VID_SYS_NTSC60 : VID_SYS_PAL50);
+    return OPE_OK;
+}
 static int op_wp(CoreCtx *c, const OpArgs &a, OpOut &) { cpc_state(c)->disks.wp_setting = a.i(0) != 0; return OPE_OK; }
 static const ArgSpec model_arg[] = { ARG_INT("value", 0, 2) };
 static const ArgSpec flag_arg[]  = { ARG_INT("value", 0, 1) };
@@ -123,6 +134,7 @@ static const ArgSpec flag_arg[]  = { ARG_INT("value", 0, 1) };
 static const Setting settings[S_COUNT] = {
     { "Model",                  model_names, 3, 2, WHEN_RESET, "cpc.set_model" },
     { "CRTC type",              crtc_names,  2, 1, WHEN_RESET, "cpc.set_crtc" },
+    { "System Mode",            sys_names,   2, 0, WHEN_RESET, "cpc.set_sysmode" },
     { "Joystick ports", joy_names, 2, 0, WHEN_LIVE, "cpc.set_joy", 0, 0, "input" },
     { "Disks write protected",  wp_names,    2, 0, WHEN_LIVE,  "cpc.set_wp" },
     { "LED Load Indicator", led_names, 2, 0, WHEN_LIVE, "led.load" },
@@ -306,6 +318,7 @@ static void cpc_register(OpRegistry &r)
     MEM_OPS(r, cpc_mem, 0x1FFFF);
     r.add_op("cpc.set_model", model_arg, 1, op_model);
     r.add_op("cpc.set_crtc", flag_arg, 1, op_crtc);
+    r.add_op("cpc.set_sysmode", flag_arg, 1, op_sysmode);
     r.add_op("cpc.set_joy", flag_arg, 1, op_joy);
     r.add_op("cpc.set_wp", flag_arg, 1, op_wp);
     r.add_op("cpc.put_os464", rom_arg, 1, op_put_rom<R_OS464>);

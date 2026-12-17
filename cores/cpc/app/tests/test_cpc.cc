@@ -2,15 +2,24 @@
 // the ROM sets of the three models, the frame buffers, the DSK drives with their write-back (dirty chunks taken from the core, written to the file
 // when the writes have stopped), the tape. The descriptor under test is the real one (cores/cpc/app/lib/cpc.cc).
 #include <string>
+#include <vector>
 #include "check.h"
 #include "fakes.h"
 #include "boot.h"
+#include "hostshare.h"
+#include "settings.h"
 #include "cores.h"
 #include "cpc_regs.h"
 extern const CoreDesc cpc_desc;                 // cores.h lists the shared app's cores; the CPC is its own app (cores/cpc/app/lib, run.sh cpcapp)
 #include "cpc_disk.h"
 #include "engines.h"
 #include "ops_glue.h"
+#include "videomode.h"
+#include <utility>
+
+// picture.cc calls the board's video_apply (video_stub.cc has a weak one that does nothing): this bench records the families it is given (T316)
+static std::vector<std::pair<int, int>> g_applied;
+void video_apply(int sys, int hdmi) { g_applied.push_back({ sys, hdmi }); }
 
 // The core as the application sees it: three 16 KB ROM banks behind the aperture (the bank in WIN_PAGE b2:1), the running model in STATUS, the
 // FDC's dirty bits (write-1-to-clear) for two drives.
@@ -162,6 +171,100 @@ int main()
         CHECK(ui.msgs.size() >= 1);
         if (ui.msgs.size() >= 1) CHECK(strstr(ui.msgs[0].c_str(), "AMSDOS (amsdos.rom)") && strstr(ui.msgs[0].c_str(), "One complete set"));
         CHECK_EQ(io.regs[CPC_MODEL], 2);
+    }
+    // --- T316 D5 (S1, S2): the System Mode. "50 Hz" (the default, what the core ran before) and "60 Hz", taken at the machine's reset: the operation writes the
+    // link LK4 (SYSMODE b0, which the core takes in reset) while the machine is held, and hands the picture the HDMI family (picture_set_system, as pet.set_hz);
+    // no format byte for the host's mode controller (the CPC's clock is the same in both). The stored value is applied at the start.
+    {
+        int si = -1;
+        for (int i = 0; i < cpc_desc.nsettings; i++) if (!strcmp(cpc_desc.settings[i].key, "System Mode")) si = i;
+        CHECK(si >= 0);
+        if (si >= 0) {
+            const Setting &s = cpc_desc.settings[si];
+            CHECK_EQ(s.nvalues, 2);
+            CHECK_STR(s.values[0], "50 Hz");
+            CHECK_STR(s.values[1], "60 Hz");
+            CHECK_EQ(s.def, 0);
+            CHECK_EQ(s.when, WHEN_RESET);
+            CHECK_STR(s.apply, "cpc.set_sysmode");
+        }
+        auto sys_now = []() { int s = -1, h = -1; return video_unpack(video_current, &s, &h) ? s : -1; };
+        // the last SYSMODE write came while the machine was held, and the machine was let go after it
+        auto held_write = [](CpcIo &io, uint8_t want) {
+            int at = -1;
+            for (int i = 0; i < (int)io.log.size(); i++) if (io.log[i].reg == CPC_SYSMODE) at = i;
+            if (at < 0 || io.log[at].v != want) return false;
+            int ctrl = -1;
+            for (int i = 0; i < at; i++) if (io.log[i].reg == CPC_CTRL) ctrl = i;
+            bool released = false;
+            for (int i = at + 1; i < (int)io.log.size(); i++) if (io.log[i].reg == CPC_CTRL) released = io.log[i].v == 0;
+            return ctrl >= 0 && io.log[ctrl].v == CPC_CTRL_HOLD && released;
+        };
+        char msg[300];
+        {
+            CpcIo io; FakeFs fs; PxRec px; CoreCtx c; Settings *st; Video *v;
+            put_roms(fs, ALL);
+            setup(c, io, fs, px, st, v);
+            Ui ui; ui.fs = &fs;
+            g_applied.clear();
+            video_current = 0;                                             // nothing applied yet
+            CHECK_EQ(boot_start(&c, &ui), BOOT_RUNNING);
+            CHECK(held_write(io, 0));                                     // S2: nothing stored: 50 Hz, the link as before
+            CHECK_EQ(sys_now(), VID_SYS_PAL50);
+            CHECK(!g_applied.empty() && g_applied.back().first == VID_SYS_PAL50);
+            for (int m : { 1, 0, 1 }) {                                    // S1: 60 Hz, 50 Hz, 60 Hz, each at the next reset
+                if (si < 0) break;
+                st->set(si, m);
+                io.log.clear();
+                g_applied.clear();
+                CHECK_EQ(boot_cold_reset(&c, msg, sizeof(msg)), 0);
+                CHECK(held_write(io, (uint8_t)m));
+                CHECK_EQ(sys_now(), m ? VID_SYS_NTSC60 : VID_SYS_PAL50);
+                CHECK_EQ(g_applied.size(), 1u);                            // the family changed once
+                if (!g_applied.empty()) CHECK_EQ(g_applied.back().first, m ? VID_SYS_NTSC60 : VID_SYS_PAL50);
+                g_applied.clear();
+                CHECK_EQ(boot_cold_reset(&c, msg, sizeof(msg)), 0);          // the same value at the next reset: no second mode change
+                CHECK(held_write(io, (uint8_t)m));
+                CHECK(g_applied.empty());
+            }
+            CHECK_EQ(io.vfmt, -1);                                         // never the host's format byte
+        }
+        {   // the stored 60 Hz is applied at the next start of the core
+            CpcIo io; FakeFs fs; PxRec px; CoreCtx c; Settings *st; Video *v;
+            put_roms(fs, ALL);
+            setup(c, io, fs, px, st, v);
+            if (si >= 0) { st->set(si, 1); st->save(); }
+            Settings *st2 = new Settings(cpc_desc.settings, cpc_desc.nsettings, cpc_desc.store, &fs, "/sd/cores/cpc.cfg", 0);
+            st2->load();
+            if (si >= 0) CHECK_EQ(st2->value(si), 1);
+            c.settings = st2;
+            video_current = video_pack(VID_SYS_PAL50, 2);
+            Ui ui; ui.fs = &fs;
+            CHECK_EQ(boot_start(&c, &ui), BOOT_RUNNING);
+            CHECK(held_write(io, 1));
+            CHECK_EQ(sys_now(), VID_SYS_NTSC60);
+        }
+        {   // D6: no System Mode in cpc.cfg: the host's [Video] System (the board's functions: HostCfgLayer, settings_start) is no CPC value, the CPC keeps 50 Hz
+            for (const char *host : { "NTSC 60 Hz", "PAL 50 Hz", "PAL 60 Hz", "NTSC 50 Hz" }) {
+                CpcIo io; FakeFs fs; PxRec px; CoreCtx c;
+                put_roms(fs, ALL);
+                fs.put_text(HOSTSHARE_CFG_PATH, (std::string("[Video]\nSystem=") + host + "\n").c_str());
+                HostCfgLayer hl(&fs);
+                memset(&c, 0, sizeof(c));
+                c.desc = &cpc_desc; c.io = &io; c.fs = &fs;
+                Settings *st = new Settings(cpc_desc.settings, cpc_desc.nsettings, cpc_desc.store, &fs, "/sd/cores/cpc.cfg", &hl);
+                settings_start(st, SS_NORMAL);
+                Video *v = new Video(cpc_desc.video, &px, &io);
+                c.settings = st; c.video = v;
+                Ui ui; ui.fs = &fs;
+                g_applied.clear();
+                video_current = 0;
+                CHECK_EQ(boot_start(&c, &ui), BOOT_RUNNING);
+                printf("host System %s: CPC SYSMODE %d\n", host, (int)(si >= 0 ? st->value(si) : -1));
+                CHECK(held_write(io, 0));
+                CHECK_EQ(sys_now(), VID_SYS_PAL50);
+            }
+        }
     }
     // --- disks: the image into the window, the registers, the mount; "and reset" is a cold start, the others are swaps
     {
