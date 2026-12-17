@@ -169,7 +169,8 @@ static int setting_now(CoreCtx *c, const char *key, int fallback)
 
 // T199, T316 D8: the KERNAL the aperture holds after the reset (written while the core is held, WHEN_RESET). JiffyDOS On takes the JiffyDOS KERNAL and the
 // JiffyDOS 1541 ROM when BOTH were supplied (no half switch); System Mode NTSC takes the NTSC form of the KERNAL and, without its file, the PAL one and a
-// notice: the PAL KERNAL's VIC origins put the NTSC picture right of and below the centre.
+// notice: the PAL KERNAL's VIC origins put the NTSC picture right of and below the centre. D12: JiffyDOS On in NTSC without the NTSC JiffyDOS KERNAL but with
+// the NTSC KERNAL runs the stock NTSC KERNAL and the stock 1541 and says so (jiffy_kernal_there).
 static int pick_kernal(CoreCtx *c, OpOut &o)
 {
     Vc20State *s = vc20_state(c);
@@ -217,7 +218,7 @@ static int op_set_jiffy(CoreCtx *c, const OpArgs &a, OpOut &o)
     bool kern = jiffy_kernal_there(s);
     if (s->jiffy && !(kern && s->drv.n_jiffy)) {
         snprintf(o.msg, o.msglen, "JiffyDOS: %s not supplied, KERNAL and 1541 stay stock",
-                 kern ? "JiffyDOS 1541 ROM" : s->ntsc && s->have_jk ? "JiffyDOS VC-20 NTSC KERNAL" : "JiffyDOS VC-20 KERNAL");
+                 kern ? "JiffyDOS 1541 ROM" : s->ntsc && s->have_nk ? "JiffyDOS VC-20 NTSC KERNAL" : "JiffyDOS VC-20 KERNAL");
         printf("[vc20] %s\n", o.msg);
     }
     return pick_kernal(c, o);

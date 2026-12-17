@@ -338,7 +338,7 @@ int main()
             CHECK(r.io.kernal == ntsc_k);
             printf("NTSC KERNAL: PAL -> PAL KERNAL; reset in NTSC -> NTSC KERNAL; PAL again -> PAL KERNAL\n");
         }
-        // JiffyDOS On in NTSC: its NTSC form; without it the PAL JiffyDOS KERNAL and a notice; Off again: the NTSC stock KERNAL
+        // JiffyDOS On in NTSC: its NTSC form; without it and without the NTSC KERNAL the PAL JiffyDOS KERNAL and a notice (D12 below); Off again: the NTSC stock KERNAL
         {
             Rig r;
             r.roms();
