@@ -101,7 +101,14 @@ No negative control beyond S1's: the core's ROM writes no flash and persists not
   jump, waits (waiting)", "fall-back rule: magic cleared", "failed form of the marker left for the host application"; `core_no_magic` "status 5",
   "no flash boot, waits (waiting)"; `core_request` "status 1", "source 2", "booted from DDR2, memory equals the image". The 27 cases of T15 and T265
   pass unchanged on the host's ROM (`guard_time`: 72935 us with the guard, 71552 us without).
-- **S3:** pending in this commit; the next commit records the sync against it.
+- **S3 (proven against `92ab5029`, the first commit of this branch).** core-example branch `bootrom-core` (`3c93c15c`, from its `main`
+  `e6d295c`): `tools/sync_from_multicore.py 92ab5029da4c3d07d07cda5f2ea227c82352d0ac --multicore <this checkout>` "sync: MultiCore 92ab5029da4c, 225
+  files, 13 to change" (11 `FROM` files, `blocks/host/bootrom_pkg.vhd` and the core guide copy); `blocks/host/bootrom_pkg.vhd` sha256
+  `6fbb8b0b...` (the core's ROM), `blocks/host/FROM` lists `"bootrom_pkg.vhd (from bootrom_core_pkg.vhd)"`. `--check` after it: "0 to change", exit
+  0. `ci/lint.sh tree`: "lint tree: green" (FROM files, ownership, new_core, build scripts, syntax). `ci/lint.sh core:example`: "lint core:example:
+  green"; its stage `build/example/stage/host/bootrom_pkg.vhd` has sha256 `6fbb8b0b...`. A sync against `ed70e2096` (no core package) stops:
+  "path 'host/bootrom_core_pkg.vhd' ... not in 'ed70e2096...'". So core-example's branch merges only after this repository's `main` has T320,
+  and its sync is redone against that `main` commit (by hand, or by the next `sdk-pin-push`, which runs only when an SDK release is published).
 - **S5 (done):** `docs/dev/core-guide.md` section 5 "The boot ROM" (title of section 5 extended), `PROVENANCE.md` (Boot ROM row), the header of
   `host/bootrom/bootrom.c`; core-example `docs/upstream/layout.md` (Blocks: the host row and the paragraph "The boot ROM"), the manifest's comment.
   core-example's copy of the core guide (`docs/upstream/multicore/core-guide.md`) gets the new section with the next sync after the merge.
