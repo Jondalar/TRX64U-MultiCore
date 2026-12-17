@@ -136,6 +136,10 @@ Registry branch `t321-sdk-tools` (566c5fa, 709f92a, 79dbb47, 4cbfd90); MultiCore
   main. Jondalar/TRX64U-MultiCore's selected-actions policy lists commits: it must allow that publish-entry commit and the new action pins
   (`actions/checkout` 3d3c42e5 v7.0.1, `actions/download-artifact` 9000827c v8.0.2, `actions/upload-artifact` cf430e03 v7.0.2) before
   `registry.yml` moves its pin.
+- H1, MultiCore part done 2026-12-17: registry PR #22 merged as 02f5690c (a merge commit, so 79dbb47 and 4cbfd90 are on main; its `publish.yml`
+  run on main green). The selected-actions policy of Jondalar/TRX64U-MultiCore got that publish-entry commit and the three action pins (11 -> 15
+  patterns, `gh api -X PUT .../actions/permissions/selected-actions`); `registry.yml` pins 02f5690c, so the 0.3.4 release is checked with the SDK
+  release's tools (the old pin d7420ea's copies refuse base 4.2's job flag). core-example's two jobs move in its T321 pull request.
 - Proof (2026-12-17): registry `python3 -I -m unittest`: "Ran 180 tests ... OK" (169 before). `python3 -I tools/checkall.py` with the live
   lookup: "sdktools: sdk-0.6.5 (Jondalar/trx64mc-builds) ... checked", "22 entries, 0 fail". MultiCore `python3 -I tools/test_registry_contract.py`:
   "Ran 4 tests ... OK"; `python3 -I ci/test_sdk_pipeline.py`: "Ran 25 tests ... OK"; `python3 -I tools/sdk_pin.py --resolve`: "sdk_pin=sdk-0.6.5",
