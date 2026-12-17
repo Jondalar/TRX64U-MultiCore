@@ -43,10 +43,13 @@ struct CmFs {
         return false;
     }
     // T319: what the three calls above answer, and the settings the host shares with the cores, out of one read of the .cor (the core table, coretable.h, keeps
-    // it). False when the file cannot be opened. The default asks core_name and core_roms and leaves the shared settings to core_setting (a bench's file system).
+    // it). True: *out may be kept. False: nothing of it may be kept (the file cannot be opened, its directory entry cannot be read, a read failed, no memory);
+    // *out still holds what the read got (the name when the probe gave it), which answers this one ask. The default asks core_name and core_roms, leaves the
+    // shared settings to core_setting and gives no size and date (a bench's file system: the table takes the next listing's, coretable.cc check).
     virtual bool core_read(const char *cor_path, CmCoreRead *out);
-    // T319: the answers for this .cor are at hand without a read (the core table holds them): a scan counts and shows no "Reading cores" step for it. Default: never.
-    virtual bool core_known(const char *cor_path) { (void)cor_path; return false; }
+    // T319: the answers for this .cor are at hand without a read (the core table holds them): a scan counts and shows no "Reading cores" step for it. With `key`
+    // (and `value`): core_setting(key, value) of it is answered without a read too (a setting the host does not share is read from the .cor). Default: never.
+    virtual bool core_known(const char *cor_path, const char *key = 0, const char *value = 0) { (void)cor_path; (void)key; (void)value; return false; }
     // T239.6 S10: called before each step of the scan with what is being done ("Reading cores", "Comparing ROM files"), the step (from 1), the steps of the phase and the file;
     // true ends the scan (ESC on the board). The default does nothing, so a view that does not show the scan is not asked.
     virtual bool progress(const char *what, int done, int total, const char *file) { (void)what; (void)done; (void)total; (void)file; return false; }
@@ -184,9 +187,9 @@ struct CmRomList {
     int n, found;             // the cores read (at most CM_CORES) and the .cor files there are
     CmRomCore core[CM_CORES];
 };
-// False when CmFs::progress ended it (what was read so far is in *out; `found` counts every .cor there is all the same). `again` (T294 D15, second review):
-// *out holds a list read before; a core of the same medium and file keeps the name read then. A .cor the CmFs holds (core_known: the core table, T319) is no step.
-bool cm_rom_list(CmFs &list, CmRomList *out, bool again = false);
+// False when CmFs::progress ended it (what was read so far is in *out; `found` counts every .cor there is all the same). A .cor the CmFs holds (core_known: the
+// core table, T319) is no step.
+bool cm_rom_list(CmFs &list, CmRomList *out);
 // The text of CmRomCore::missing: "BASIC: basic-4.bin (+2 more names); Editor: edit-4.bin, edit4 or e.bin". Every role with its first name always; then, in order,
 // a row shows all its names, and after that a row that shows one says how many more it takes, while the text stays within `budget` characters (0: no limit).
 // A negative `budget` (the ROM tour): the first name of every row only, " (or another name)" after a row that takes more, never cut while `cap` is at least CM_MISS_TEXT + 1.

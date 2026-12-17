@@ -986,6 +986,16 @@ int main(int argc, char **argv)
         hc_patch_esp("good_p12.txp", &q); CHECK(q.ask);
     }
 
+    // T319 S4: a move in the file browser (the target pick, RETURN on the folder) names its target and the source it took away, a .cor from the stick to the card
+    vfs.dirs.insert("/SD/cores");
+    vfs.put("/Usb0/inbox/moved.cor", std::vector<uint8_t>(3000, 0x5a));
+    g_touched.clear();
+    CHECK(hc_fo_pick_start(g_fo, true, false, "/Usb0/inbox/moved.cor", "/Usb0/inbox", 0));
+    hc_fo_pick_confirm(g_fo, false, "/SD/cores");
+    CHECK(vfs.files.count("/SD/cores/moved.cor") && !vfs.files.count("/Usb0/inbox/moved.cor"));
+    CHECK(g_touched.size() == 2 && g_touched[0] == "/SD/cores/moved.cor" && g_touched[1] == "/Usb0/inbox/moved.cor");
+    printf("T319 S4: move named %d paths: %s, %s\n", (int)g_touched.size(), g_touched.size() > 0 ? g_touched[0].c_str() : "-", g_touched.size() > 1 ? g_touched[1].c_str() : "-");
+
     printf("test_txp_host: %d checks, %d failed\n", g_pass + g_fail, g_fail);
     return g_fail != 0;
 }

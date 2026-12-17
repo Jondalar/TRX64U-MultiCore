@@ -323,12 +323,15 @@ public:
         return ok;
     }
     // T319: the three answers above out of one open of the .cor: the probe names it, record 6 is read once and parsed once (cm_read_record). The size and the date
-    // are the directory entry's, as the listing gives them. False when the file cannot be opened, its record cannot be read or there is no memory for it.
+    // are the directory entry's, as the listing gives them. True: the core table keeps the answers. False, nothing to keep: the file cannot be opened, its directory
+    // entry cannot be read (the table could not tell a later change), a read failed (the probe's COR_ERR_IO, record 6), no memory for the record. A read that
+    // fails after the probe keeps the probe's name in *out for this ask (the compiled table then answers the ROMs by that name, T318) and leaves the shared
+    // settings to core_setting (shared false).
     bool core_read(const char *cor_path, CmCoreRead *out)
     {
         out->size = out->mtime = 0;
         out->named = out->roms = false;
-        out->shared = true;                                  // the answers this read gives are known: a .cor without record 6 has no shared setting
+        out->shared = false;
         out->name[0] = out->store[0] = 0;
         out->rows.n = 0;
         memset(out->share, 0, sizeof(out->share));
@@ -336,28 +339,29 @@ public:
         if (!src.ok()) {
             return false;
         }
-        uint32_t sz = 0, mt = 0;
-        if (hostfs_stat(cor_path, &sz, &mt)) {
-            out->size = sz;
-            out->mtime = mt;
-        }
+        const bool dated = hostfs_stat(cor_path, &out->size, &out->mtime);
         CorInfo ci;
         cor_result_t r = cor_probe(src, ci);                 // as core_name and record
+        if (r == COR_ERR_IO) {
+            return false;
+        }
         if (r != COR_OK && r != COR_ERR_LARGE && r != COR_ERR_CONTRACT && r != COR_ERR_HOST) {
-            return true;
+            out->shared = true;                              // not a .cor the host reads: no name, no record, no shared setting
+            return dated;
         }
         snprintf(out->name, sizeof(out->name), "%s", ci.name);
         out->named = ci.name[0] != 0;
         if (ci.size[COR_PART_DESC] == 0 || ci.size[COR_PART_DESC] > DESCREC_MAX_SIZE) {
-            return true;
+            out->shared = true;                              // no record 6 (or one the host does not read): no ROM rows, no shared setting
+            return dated;
         }
         uint8_t *rec = (uint8_t *)malloc(ci.size[COR_PART_DESC]);
         bool ok = rec && src.read(ci.off[COR_PART_DESC], rec, ci.size[COR_PART_DESC]);
         if (ok) {
-            cm_read_record(rec, ci.size[COR_PART_DESC], out);
+            cm_read_record(rec, ci.size[COR_PART_DESC], out);   // sets shared
         }
         free(rec);
-        return ok;
+        return ok && dated;
     }
 };
 }

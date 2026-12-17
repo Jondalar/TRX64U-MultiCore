@@ -274,7 +274,7 @@ struct ProgressFs : CmFs {
     bool core_roms(const char *p, CmRows *out) { return in.core_roms(p, out); }
     bool core_setting(const char *p, const char *k, const char *v, char *s, int sc, char *d, int dc) { return in.core_setting(p, k, v, s, sc, d, dc); }
     bool core_read(const char *p, CmCoreRead *out) { return in.core_read(p, out); }
-    bool core_known(const char *p) { return in.core_known(p); }      // T319: a core the table holds is no "Reading cores" step
+    bool core_known(const char *p, const char *k = 0, const char *v = 0) { return in.core_known(p, k, v); }   // T319: a core the table holds is no "Reading cores" step
     bool progress(const char *what, int done, int total, const char *file) { return env.progress && env.progress(env.ctx, what, done, total, file); }
 };
 }  // namespace

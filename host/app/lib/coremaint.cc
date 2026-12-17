@@ -896,9 +896,8 @@ bool cm_scan(CmFs &list, FoFs &fs, CmReport *rep)
 }
 
 // T294 D5: the per-core part of scan_medium, for every medium, with the full names of what is missing.
-bool cm_rom_list(CmFs &list, CmRomList *out, bool again)
+bool cm_rom_list(CmFs &list, CmRomList *out)
 {
-    const int old_n = again ? out->n : 0;                   // the entries of the list before: those from out->n on are not overwritten yet
     out->n = out->found = 0;
     static CmEntry media[8];
     int nm = list.list("/", media, 8);
@@ -930,23 +929,13 @@ bool cm_rom_list(CmFs &list, CmRomList *out, bool again)
                 if (!known_here && list.progress("Reading cores", ++step, steps, le0[k].name)) {
                     return false;
                 }
-                char known[sizeof(out->core[0].name)];
-                bool have_name = false;
-                for (int j = out->n; j < old_n && !have_name; j++) {   // the same core read before (the list keeps its order unless a .cor came or went)
-                    have_name = !strcasecmp(out->core[j].medium, media[i].name) && !strcasecmp(out->core[j].file, le0[k].name);
-                    if (have_name) {
-                        memcpy(known, out->core[j].name, sizeof(known));
-                    }
-                }
                 CmRomCore &c = out->core[out->n++];
                 memset(&c, 0, sizeof(c));
                 snprintf(c.medium, sizeof(c.medium), "%s", media[i].name);
                 snprintf(c.file, sizeof(c.file), "%s", le0[k].name);
                 snprintf(base, sizeof(base), "%s", le0[k].name);
                 base[strlen(base) - 4] = 0;
-                if (have_name) {
-                    memcpy(c.name, known, sizeof(c.name));
-                } else if (!list.core_name(path, c.name, sizeof(c.name))) {
+                if (!list.core_name(path, c.name, sizeof(c.name))) {
                     c.name[0] = 0;
                 }
                 for (int j = 0; j < n; j++) {

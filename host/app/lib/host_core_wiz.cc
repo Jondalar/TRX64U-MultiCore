@@ -41,7 +41,7 @@ int g_pic_sel;                                 // 0 yes, 1 no
 int g_nfold;
 int g_fold_sel;                                // 0 make the missing folders, 1 leave them
 bool g_roms_stopped;
-bool g_roms_read;                              // the ROM list was read once in this run: a read again keeps the names (cm_rom_list again)
+bool g_roms_read;                              // the ROM list was read once in this run (a coach step with $rom reads it when it was not)
 int g_rom_sel, g_rom_first, g_rom_rows = 8;
 // T299: the step's page and its tour (D4: a step's tour plays after its page, under the same number; a tour step is its tour), the pick list (D8), one tour by
 // itself (P12), a key that does nothing in a coach step (S16)
@@ -130,7 +130,7 @@ struct ProgressCm : CmFs {
     bool core_roms(const char *p, CmRows *out) { return in.core_roms(p, out); }
     bool core_setting(const char *p, const char *k, const char *v, char *s, int sc, char *d, int dc) { return in.core_setting(p, k, v, s, sc, d, dc); }
     bool core_read(const char *p, CmCoreRead *out) { return in.core_read(p, out); }
-    bool core_known(const char *p) { return in.core_known(p); }
+    bool core_known(const char *p, const char *k = 0, const char *v = 0) { return in.core_known(p, k, v); }
     bool progress(const char *what, int done, int total, const char *file) { return g_env.progress && g_env.progress(g_env.ctx, what, done, total, file); }
 };
 
@@ -159,16 +159,21 @@ void read_picture(void)
     g_pic_read = true;
     char hv[24] = "";
     const bool have_host = host_value(s, hv, sizeof(hv));
-    int todo = 0, done = 0;                                     // T319: the cores the table (g_env.cm) does not hold are the steps
+    // T319: a core is a step unless the table (g_env.cm) answers this step's questions without a read: the setting with the step's value and with the host's
+    // (a setting the host does not share is read from the .cor at every ask)
+    auto known = [&](const char *path) {
+        return g_env.cm->core_known(path, s.setting, s.value) && (!have_host || g_env.cm->core_known(path, s.setting, hv));
+    };
+    int todo = 0, done = 0;
     for (int i = 0; i < g_ncores; i++) {
         char path[CM_PATH];
         wz_core_path(g_m->cores[i], path, sizeof(path));
-        todo += !g_env.cm->core_known(path);
+        todo += !known(path);
     }
     for (int i = 0; i < g_ncores; i++) {
         char path[CM_PATH], def[24], st2[48], d2[24];
         wz_core_path(g_m->cores[i], path, sizeof(path));
-        if (!g_env.cm->core_known(path) && g_env.progress && g_env.progress(g_env.ctx, "Reading cores", ++done, todo, g_m->cores[i].file)) {
+        if (!known(path) && g_env.progress && g_env.progress(g_env.ctx, "Reading cores", ++done, todo, g_m->cores[i].file)) {
             snprintf(g_note, sizeof(g_note), "Stopped with ESC: the list of cores is not complete.");
             g_note_tone = HCT_WARN;
             break;
@@ -209,7 +214,7 @@ void read_folders(void)
 void read_roms(void)
 {
     ProgressCm pc(*g_env.cm);
-    g_roms_stopped = !cm_rom_list(pc, &g_m->roms, g_roms_read);
+    g_roms_stopped = !cm_rom_list(pc, &g_m->roms);
     g_roms_read = true;
     if (g_rom_sel >= g_m->roms.n) {
         g_rom_sel = g_m->roms.n > 0 ? g_m->roms.n - 1 : 0;

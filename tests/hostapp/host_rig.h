@@ -460,10 +460,8 @@ struct BenchCm : CmFs {
         return n;
     }
     // T319: the board's one read (hostfs.cc HostCm::core_read) over the tree: the name as core_name gives it, record 6 parsed once, the file's size and date
-    int reads = 0;                                       // .cor files read (the menu simulator's T319 check)
     bool core_read(const char *path, CmCoreRead *out)
     {
-        reads++;
         char d[600];
         fpath(d, sizeof(d), path);
         struct stat st;

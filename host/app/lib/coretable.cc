@@ -60,22 +60,19 @@ bool cores_dir(const char *dir, char *medium, int mcap)
     return true;
 }
 
-// The ROM rows packed: per row the flags, the set and the three sizes (5 x 4 bytes), then the role and the names, each with its 0. A block of the heap as long as
-// the rows need (CmRows holds 16 rows of 368 bytes of text each).
-uint8_t *pack(const CmRows &r, uint16_t *len)
+// The ROM rows packed: per row the flags, the set and the three sizes (5 x 4 bytes), then the role and the names, each with its 0 (CmRows holds 16 rows of 368
+// bytes of text each; packed they take what their text needs). packed_len: the bytes; pack_into writes them.
+size_t packed_len(const CmRows &r)
 {
     size_t n = 0;
     for (int i = 0; i < r.n; i++) {
         n += 20 + strlen(r.role[i]) + 1 + strlen(r.names[i]) + 1;
     }
-    *len = 0;
-    if (!r.n || n > 0xFFFF) {
-        return 0;
-    }
-    uint8_t *b = (uint8_t *)malloc(n), *p = b;
-    if (!b) {
-        return 0;
-    }
+    return n;
+}
+
+void pack_into(const CmRows &r, uint8_t *p)
+{
     for (int i = 0; i < r.n; i++) {
         const CmReq &q = r.req[i];
         int32_t fl = q.flags, st = q.set;
@@ -90,8 +87,22 @@ uint8_t *pack(const CmRows &r, uint16_t *len)
         memcpy(p, r.names[i], l);
         p += l;
     }
-    *len = (uint16_t)n;
-    return b;
+}
+
+// The row of hostshare_table() and the value in it that an entry keeps the answer of core_setting(key, value) for; false: the .cor is asked (a setting the host
+// does not share, a value its row does not map, a row past CM_SHARE)
+bool share_slot(const char *key, const char *value, int *row, int *val)
+{
+    int nrow;
+    const HostShare *t = hostshare_table(&nrow);
+    *row = *val = -1;
+    for (int r = 0; key && r < nrow && r < CM_SHARE && *row < 0; r++) {
+        *row = !strcasecmp(t[r].key, key) ? r : -1;
+    }
+    for (int v = 0; value && *row >= 0 && v < t[*row].nv && v < 8 && *val < 0; v++) {
+        *val = !strcasecmp(t[*row].v[v].core, value) ? v : -1;
+    }
+    return *row >= 0 && *val >= 0;
 }
 
 void unpack(const uint8_t *b, uint16_t len, CmRows *out)
@@ -122,7 +133,7 @@ void unpack(const uint8_t *b, uint16_t len, CmRows *out)
 
 }  // namespace
 
-CoreTable::CoreTable(CmFs &in) : in_(in), reads_(0)
+CoreTable::CoreTable(CmFs &in) : in_(in), reads_(0), pool_(0), pool_used_(0)
 {
     memset(e_, 0, sizeof(e_));
     memset(&spare_, 0, sizeof(spare_));
@@ -132,10 +143,8 @@ CoreTable::CoreTable(CmFs &in) : in_(in), reads_(0)
 
 CoreTable::~CoreTable()
 {
-    for (int i = 0; i < CM_CORES; i++) {
-        drop(e_[i]);
-    }
-    drop(spare_);
+    free(spare_.rows);                                // the entries' rows are in the pool
+    free(pool_);
     if (g_table == this) {
         g_table = 0;
         core_touch_hook() = 0;
@@ -153,7 +162,18 @@ int CoreTable::entries(void) const
 
 void CoreTable::drop(CtEntry &e)
 {
-    free(e.rows);
+    if (&e == &spare_) {
+        free(e.rows);
+    } else if (e.rows && pool_) {                     // the rows of the entries above it in the pool move down, so the pool stays one piece
+        uint8_t *end = e.rows + e.rows_len;
+        memmove(e.rows, end, (size_t)(pool_ + pool_used_ - end));
+        for (int i = 0; i < CM_CORES; i++) {
+            if (&e_[i] != &e && e_[i].rows > e.rows) {
+                e_[i].rows -= e.rows_len;
+            }
+        }
+        pool_used_ -= e.rows_len;
+    }
     memset(&e, 0, sizeof(e));
 }
 
@@ -167,17 +187,27 @@ CtEntry *CoreTable::find(const char *medium, const char *file)
     return 0;
 }
 
-CtEntry *CoreTable::store(const char *medium, const char *file, const CmCoreRead &r)
+// `keep`: the read may be kept (CmFs::core_read true). A read that is not kept, or that the table has no room for (CM_CORES entries, the pool), is put into the
+// spare entry, which no lookup finds: it answers this ask, the next ask reads the .cor again. *why says why it is not kept. Null: no memory for the spare's rows.
+CtEntry *CoreTable::store(const char *medium, const char *file, const CmCoreRead &r, bool keep, const char **why)
 {
     CtEntry *e = find(medium, file);
     if (e) {
         drop(*e);
+        e = 0;
     }
-    for (int i = 0; !e && i < CM_CORES; i++) {
+    const size_t n = r.roms ? packed_len(r.rows) : 0;
+    for (int i = 0; keep && !e && i < CM_CORES; i++) {
         e = e_[i].used ? 0 : &e_[i];
     }
-    if (!e) {                                         // full (CM_CORES .cor files are kept, as many as a scan reads): the answer is given from the spare entry, which
-        drop(spare_);                                 // no lookup finds, so this .cor is read at every ask
+    if (keep && !e) {
+        *why = "the table is full";
+    } else if (keep && n && (!pool_ || n > CT_POOL - pool_used_)) {
+        e = 0;
+        *why = pool_ ? "no room in the pool for its ROM rows" : "no memory for the pool of ROM rows";
+    }
+    if (!e) {
+        drop(spare_);
         e = &spare_;
     }
     snprintf(e->medium, sizeof(e->medium), "%s", medium);
@@ -187,10 +217,17 @@ CtEntry *CoreTable::store(const char *medium, const char *file, const CmCoreRead
     e->named = r.named;
     snprintf(e->name, sizeof(e->name), "%s", r.named ? r.name : "");
     e->roms = r.roms;
-    e->rows = r.roms ? pack(r.rows, &e->rows_len) : 0;
-    if (r.roms && r.rows.n && !e->rows) {
-        drop(*e);
-        return 0;                                     // no memory for the rows: not kept, and answered as a .cor that cannot be read (the next ask reads it again)
+    if (n) {
+        uint8_t *at = e == &spare_ ? (uint8_t *)malloc(n) : pool_ + pool_used_;
+        if (!at) {
+            *why = "no memory for its ROM rows";
+            drop(*e);
+            return 0;                                 // answered as a .cor that cannot be read; the next ask reads it again
+        }
+        pack_into(r.rows, at);
+        e->rows = at;
+        e->rows_len = (uint16_t)n;                    // at most CM_ROWS x (20 + 48 + CM_ROW_NAMES) bytes
+        pool_used_ += e == &spare_ ? 0 : (uint32_t)n;
     }
     e->shared = r.shared;
     snprintf(e->store, sizeof(e->store), "%s", r.shared ? r.store : "");
@@ -200,7 +237,8 @@ CtEntry *CoreTable::store(const char *medium, const char *file, const CmCoreRead
 }
 
 // The entry of a .cor, read now when the table does not hold it. *keyed false: the path is not a .cor of a cores/ folder (the caller asks the real CmFs).
-// Null with *keyed true: the .cor could not be opened (or there was no memory for its rows): every answer is false, as the real CmFs gives it.
+// With *keyed true it is the kept entry, or the spare (store) for a read that is not kept; null when the read gave nothing (not even the name): every answer
+// is false, as the real CmFs gives it.
 CtEntry *CoreTable::get(const char *cor_path, bool *keyed)
 {
     char m[12], f[56];
@@ -212,11 +250,19 @@ CtEntry *CoreTable::get(const char *cor_path, bool *keyed)
     if (e) {
         return e;
     }
+    if (!pool_) {
+        pool_ = (uint8_t *)malloc(CT_POOL);           // once, before the first read's big temporaries (below and in core_read) are on the heap
+    }
     CmCoreRead *r = new CmCoreRead;                   // CmRows is 6 KB: on the heap, only while the .cor is read
     reads_++;
-    bool ok = in_.core_read(cor_path, r);
-    printf("[host] core table: %s read%s (%d reads)\n", cor_path, ok ? "" : ", cannot be opened", reads_);
-    e = ok ? store(m, f, *r) : 0;
+    const bool ok = in_.core_read(cor_path, r);
+    const char *why = "a read failed (open, directory entry, probe or record)";
+    e = ok || r->named ? store(m, f, *r, ok, &why) : 0;
+    if (e && e->used) {
+        printf("[host] core table: %s read (%d reads)\n", cor_path, reads_);
+    } else {
+        printf("[host] core table: %s not kept: %s (%d reads)\n", cor_path, why, reads_);
+    }
     delete r;
     return e;
 }
@@ -257,18 +303,20 @@ void CoreTable::check(const char *medium, const CmEntry *out, int n)
         if (!l) {
             drop(e);
         } else if (!e.size && !e.mtime) {
-            e.size = (uint32_t)l->size;               // a reader that gave no size and date: the listing's stand for the .cor that was read
-            e.mtime = l->mtime;
+            e.size = (uint32_t)l->size;               // only CmFs's default core_read (a bench's file system) gives no size and date: the listing's stand for the .cor
+            e.mtime = l->mtime;                       // that was read (the board's HostCm::core_read keeps nothing when it cannot read them)
         } else if (e.size != (uint32_t)l->size || e.mtime != l->mtime) {
             drop(e);
         }
     }
 }
 
-bool CoreTable::core_known(const char *cor_path)
+bool CoreTable::core_known(const char *cor_path, const char *key, const char *value)
 {
     char m[12], f[56];
-    return key_of(cor_path, m, sizeof(m), f, sizeof(f)) && find(m, f);
+    int row, val;
+    CtEntry *e = key_of(cor_path, m, sizeof(m), f, sizeof(f)) ? find(m, f) : 0;
+    return e && (!key || (e->shared && share_slot(key, value, &row, &val)));     // core_setting answers that question from the entry, else it asks the .cor
 }
 
 bool CoreTable::core_name(const char *cor_path, char *name, int n)
@@ -304,17 +352,10 @@ bool CoreTable::core_roms(const char *cor_path, CmRows *out)
 
 bool CoreTable::core_setting(const char *cor_path, const char *key, const char *value, char *store, int scap, char *def, int dcap)
 {
-    int nrow, row = -1, val = -1;
-    const HostShare *t = hostshare_table(&nrow);
-    for (int r = 0; r < nrow && r < CM_SHARE && row < 0; r++) {
-        row = !strcasecmp(t[r].key, key) ? r : -1;
-    }
-    for (int v = 0; row >= 0 && v < t[row].nv && v < 8 && val < 0; v++) {
-        val = !strcasecmp(t[row].v[v].core, value) ? v : -1;
-    }
+    int row, val;
     bool keyed = false;
-    CtEntry *e = row >= 0 && val >= 0 ? get(cor_path, &keyed) : 0;
-    if (!keyed || (e && !e->shared)) {               // a setting the host does not share, or a reader that does not give them: the .cor answers
+    CtEntry *e = share_slot(key, value, &row, &val) ? get(cor_path, &keyed) : 0;
+    if (!keyed || (e && !e->shared)) {               // a setting the host does not share, or a read that did not give them: the .cor answers
         reads_++;
         return in_.core_setting(cor_path, key, value, store, scap, def, dcap);
     }
@@ -350,7 +391,7 @@ bool CoreTable::core_read(const char *cor_path, CmCoreRead *out)
     out->shared = e->shared;
     snprintf(out->store, sizeof(out->store), "%s", e->store);
     memcpy(out->share, e->share, sizeof(out->share));
-    return true;
+    return e->used;                                   // the spare's answer is not to be kept
 }
 
 void CoreTable::touched(const char *path)

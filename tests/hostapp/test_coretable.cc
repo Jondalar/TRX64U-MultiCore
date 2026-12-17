@@ -1,11 +1,16 @@
 // T319 S1-S6: the host's core table (host/app/lib/coretable.cc) over a card in RAM that counts the reads of every .cor. The parts of the host read through the
-// table with their own functions: the setup's cores (wizard.cc wz_cores), its System Mode step (the calls host_core_wiz.cc read_picture makes), its ROM step
-// (coremaint.cc cm_rom_list), F8 > Cores and ROMs with the ROM check (cm_scan). Happy path and the edges of the spec's scenarios; no mutation tests.
+// table with their own functions: the setup itself (host_core_wiz.cc hc_wiz_open and RETURN to its end: wz_cores, read_picture, the ROM tour's cm_rom_list, the
+// tour's F8 > Cores and ROMs by host_core_cm.cc hc_cm_open), F8 > Cores and ROMs with the ROM check (cm_scan, hc_cm_open). Happy path and the edges of the spec's
+// scenarios; no mutation tests.
 //   argv[1] = the record of cores/c128/app/desc.toml, argv[2] = the PET's, argv[3] = tests/hostapp/golden/roms_record.toml's (run.sh makes them)
 #include "coretable.h"
 #include "coretouch.h"
 #include "wizard.h"
 #include "hostshare.h"
+#include "hostvideo.h"
+#include "host_core_wiz.h"
+#include "host_core_cm.h"
+#include "host_core.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -28,6 +33,7 @@ struct Card : FoFs, CmFs {
     std::map<std::string, std::string> names;
     std::map<std::string, Bytes> records;
     std::map<std::string, int> reads;                   // core_read per .cor
+    std::map<std::string, int> fail;                    // a .cor whose read fails (FAIL_*), as the board's HostCm::core_read returns it
     int direct = 0;                                     // core_name, core_roms, core_setting asked of the card itself (the table passed them through)
     uint32_t clock = 1000;
     void put(const std::string &p, size_t n, int seed = 0)
@@ -108,21 +114,27 @@ struct Card : FoFs, CmFs {
         direct++;
         return records.count(p) && cm_setting_from_record(records[p].data(), (uint32_t)records[p].size(), k, v, s, sc, d, dc);
     }
+    enum { FAIL_IO = 1, FAIL_RECORD, FAIL_DATE };      // the probe's COR_ERR_IO; record 6 not read after the probe named it; the directory entry not read
     bool core_read(const char *p, CmCoreRead *out)
     {
         reads[p]++;
-        if (!files.count(p)) return false;
-        out->size = (uint32_t)files[p].size();
-        out->mtime = mtime[p];
-        out->named = names.count(p) && !names[p].empty();
-        snprintf(out->name, sizeof(out->name), "%s", out->named ? names[p].c_str() : "");
-        out->roms = false;
-        out->shared = true;
-        out->store[0] = 0;
+        out->size = out->mtime = 0;
+        out->named = out->roms = out->shared = false;
+        out->name[0] = out->store[0] = 0;
         out->rows.n = 0;
         memset(out->share, 0, sizeof(out->share));
+        const int f = fail.count(p) ? fail[p] : 0;
+        if (!files.count(p) || f == FAIL_IO) return false;
+        if (f != FAIL_DATE) {
+            out->size = (uint32_t)files[p].size();
+            out->mtime = mtime[p];
+        }
+        out->named = names.count(p) && !names[p].empty();
+        snprintf(out->name, sizeof(out->name), "%s", out->named ? names[p].c_str() : "");
+        if (f == FAIL_RECORD) return false;             // the probe's name for this ask; the shared settings are asked of the .cor
+        out->shared = true;
         if (records.count(p)) cm_read_record(records[p].data(), (uint32_t)records[p].size(), out);
-        return true;
+        return f != FAIL_DATE;
     }
 };
 
@@ -136,7 +148,7 @@ struct Steps : CmFs {
     bool core_roms(const char *p, CmRows *o) { return in.core_roms(p, o); }
     bool core_setting(const char *p, const char *k, const char *v, char *s, int sc, char *d, int dc) { return in.core_setting(p, k, v, s, sc, d, dc); }
     bool core_read(const char *p, CmCoreRead *o) { return in.core_read(p, o); }
-    bool core_known(const char *p) { return in.core_known(p); }
+    bool core_known(const char *p, const char *k = 0, const char *v = 0) { return in.core_known(p, k, v); }
     bool progress(const char *what, int done, int total, const char *file)
     {
         if (!strcmp(what, "Reading cores")) {
@@ -152,6 +164,13 @@ struct Steps : CmFs {
 static Card *g_card;
 CmFs *hostfs_cm(void) { return g_card; }               // host_cores()'s real CmFs (coretable.cc); this test makes its own tables
 
+// What the setup's path and F8 > Cores and ROMs link but never call here: the screen's view context (a coach panel's key names), F8's rows of the settings page
+// (a do step's key that ran), F8's cleanup and its byte counts (the page's text)
+int hc_ui_view_ctx(void) { return HCX_WIZARD; }
+int hc_set_kinds(int *) { return 0; }
+void hc_fo_cores_delete(const HcFlowEnv &, const CmReport &, CmDelete *out, char *msg, int cap, int *tone) { memset(out, 0, sizeof(*out)); snprintf(msg, cap, "-"); *tone = 0; }
+void ui_size_text(char *out, int cap, uint64_t n) { snprintf(out, (size_t)cap, "%llu B", (unsigned long long)n); }
+
 static bool slurp(const char *path, Bytes *out)
 {
     FILE *f = fopen(path, "rb");
@@ -163,21 +182,106 @@ static bool slurp(const char *path, Bytes *out)
     return true;
 }
 
-// The System Mode step's questions for every core of the setup, as host_core_wiz.cc read_picture asks them (the setting, then the name, then the host's value)
-static int picture_pass(CmFs &cm, const WzCore *cores, int n, int *steps)
+// ---- the setup as the board runs it ------------------------------------------------------------------------------------------------------------------------
+// hostui.cc wiz_env_ref hands the wizard the table (host_cores()) and the card; no flow or tour file is on it, so the built-in ones run (System Mode, folders, the
+// tours of the folders, the ROMs and the boot menu). A tour step's `goto` set.cores_open brings up F8 > Cores and ROMs with hc_cm_open, as host_core_ui.cc
+// hc_ui_wiz_go does (once: the page stays up for the tour's other steps); the other views read no .cor. The progress callbacks count the "Reading cores" steps:
+// the wizard's by the page the key brought up, F8's apart.
+extern HvState stub_hv_state_data;                      // hostcore_stubs.cc
+struct WizRun {
+    CmFs *cm = 0;
+    FoFs *fo = 0;
+    bool cm_up = false;
+    int counted = 0;                                    // the wizard's steps while the key in hand runs
+    std::map<std::string, int> by_page;                 // ... by the title of the page the key brought up
+    int f8 = 0;                                         // F8 > Cores and ROMs (hc_cm_open)
+    int keys = 0;
+    bool picture_seen = false;                          // the System Mode page was up with a row of a core
+    std::string picture_row;
+};
+static WizRun g_run;
+static bool run_progress(void *, const char *what, int, int, const char *) { g_run.counted += !strcmp(what, "Reading cores"); return false; }
+static bool run_cm_progress(void *, const char *what, int, int, const char *) { g_run.f8 += !strcmp(what, "Reading cores"); return false; }
+static bool run_go(void *, const char *name)
 {
-    int with = 0;
-    *steps = 0;
-    for (int i = 0; i < n; i++) {
-        char path[CM_PATH], store[48], def[24], name[48], s2[48], d2[24];
-        wz_core_path(cores[i], path, sizeof(path));
-        *steps += !cm.core_known(path);
-        if (!cm.core_setting(path, "System Mode", "PAL-60", store, sizeof(store), def, sizeof(def))) continue;
-        with++;
-        cm.core_name(path, name, sizeof(name));
-        cm.core_setting(path, "System Mode", "PAL", s2, sizeof(s2), d2, sizeof(d2));
+    if (strcmp(name, "set.cores_open")) return true;
+    if (!g_run.cm_up) {
+        HcCmEnv e;
+        memset(&e, 0, sizeof(e));
+        e.cm = g_run.cm;
+        e.fo = g_run.fo;
+        e.progress = run_cm_progress;
+        g_run.cm_up = hc_cm_open(e);
     }
-    return with;
+    return g_run.cm_up;
+}
+static std::string g_flow;                              // a flow file on the card ("": none, the built-in flow runs)
+static int run_load(void *, const char *path, char *buf, int cap)
+{
+    if (g_flow.empty() || strcmp(path, WZ_FLOW_PATH)) return -1;
+    const int n = (int)g_flow.size() < cap ? (int)g_flow.size() : cap;
+    memcpy(buf, g_flow.data(), (size_t)n);
+    return n;
+}
+static bool run_host_get(const char *section, const char *item, char *out, int cap)
+{
+    if (strcmp(section, "Video") || strcmp(item, "System")) return false;
+    snprintf(out, cap, "PAL 50 Hz");                    // the host's System: the cores' PAL (hostshare.h), the second question of read_picture
+    return true;
+}
+static bool run_host_set(const char *, const char *, const char *) { return true; }
+
+// The whole run, RETURN by RETURN until it ends. The title of a page is "Setup n/N - <step>": the step's title is the key of by_page.
+static void run_setup(CmFs &table, FoFs &fo)
+{
+    g_run = WizRun();
+    g_run.cm = &table;
+    g_run.fo = &fo;
+    HcWizEnv env;
+    memset(&env, 0, sizeof(env));
+    env.cm = &table;
+    env.fo = &fo;
+    env.load = run_load;
+    env.go = run_go;
+    env.progress = run_progress;
+    env.host_get = run_host_get;
+    env.host_set = run_host_set;
+    hc_wiz_env(&env);
+    stub_hv_state_data.have_edid = true;                // a screen without 50 Hz: the System Mode step is shown
+    stub_hv_state_data.mask = 0x0038;
+    static HcWizView v;
+    auto page = [&]() {
+        hc_wiz_view(&v, HC_WIZ_ROWS, 0);
+        const char *t = strstr(v.title, " - ");
+        std::string title = t ? t + 3 : v.title;
+        g_run.by_page[title] += g_run.counted;
+        g_run.counted = 0;
+        if (title == "System Mode" && !g_run.picture_seen && v.nrows > 2) {
+            g_run.picture_seen = true;
+            g_run.picture_row = std::string(v.row[0].a) + " | " + v.row[0].b;
+        }
+    };
+    hc_wiz_open(TO_HAND);
+    page();
+    for (; hc_wiz_is_open() && g_run.keys < 80; g_run.keys++) {
+        hc_wiz_key(HCA_WIZ_NEXT);
+        if (hc_wiz_is_open()) page();
+    }
+    hc_cm_close();
+}
+
+// F8 > Cores and ROMs opened by itself (hostui.cc cm_env_ref: the table): its "Reading cores" steps
+static int open_f8(CmFs &table, FoFs &fo)
+{
+    HcCmEnv e;
+    memset(&e, 0, sizeof(e));
+    e.cm = &table;
+    e.fo = &fo;
+    e.progress = run_cm_progress;
+    const int f0 = g_run.f8;
+    CHECK(hc_cm_open(e) && hc_cm_lines() > 0);
+    hc_cm_close();
+    return g_run.f8 - f0;
 }
 
 static bool same_rows(const CmRows &a, const CmRows &b)
@@ -259,38 +363,49 @@ int main(int argc, char **argv)
         CHECK(!t.core_known("/SD/c128.cor") && !t.core_known("/SD/cores/sub/x.cor") && t.core_known("/sd/CORES/C128.COR"));
     }
 
-    {   // S2: one whole setup run (its start, System Mode, folders, the ROM tour, F8 > Cores and ROMs with the ROM check) and the F8 page opened again
+    {   // S2: one whole setup run (its start, System Mode, folders, the ROM tour with F8 > Cores and ROMs and its ROM check) and the F8 page opened again
         Card c;
         card_setup(c, c128, pet, roms4);
         g_card = &c;
         CoreTable t(c);
-        Steps st(t);
-        int found = 0, steps = 0;
-        int n = wz_cores(st, wz, WZ_CORES, &found);                      // hc_wiz_open: the cores of every medium
-        CHECK(n == 5 && found == 5 && c.total_reads() == 0);
-        int with = picture_pass(st, wz, n, &steps);                      // System Mode: the first part that needs the cores reads them
-        CHECK(with >= 1 && steps == 5);
-        for (int i = 0; i < n; i++) {
-            char p[CM_PATH];
-            wz_core_path(wz[i], p, sizeof(p));
-            wz_folder_missing(c, p);                                      // the folders step looks at the card, not at the .cor
-        }
-        CHECK(cm_rom_list(st, &rl, false));                               // the ROM tour's $rom texts
-        int rom_steps = st.reading();
-        CHECK(cm_scan(st, c, &rep));                                      // the tour goes to F8 > Cores and ROMs: the scan and the ROM check
-        int scan_steps = st.reading();
-        CHECK(rep.ncores == 5 && rep.ndups >= 1);
-        CHECK(cm_scan(st, c, &rep));                                      // the page opened again
-        int again_steps = st.reading();
+        run_setup(t, c);
+        const int pic = g_run.by_page["System Mode"], rom = g_run.by_page["ROMs"], f8 = g_run.f8;
+        int other = 0;
+        for (auto &kv : g_run.by_page) other += kv.first == "System Mode" || kv.first == "ROMs" ? 0 : kv.second;
+        CHECK(!hc_wiz_is_open() && g_run.keys > 6 && g_run.cm_up);        // the run ended by RETURN, its ROM tour brought up the page
+        CHECK(g_run.picture_seen && g_run.picture_row.find("Commodore 128 | System Mode: PAL") == 0);   // read_picture's answers: the host's value, the core takes it
+        CHECK(pic == 5 && rom == 0 && f8 == 0 && other == 0);
+        const int again = open_f8(t, c);                                   // the page opened again
         for (int i = 0; i < 5; i++) CHECK(c.reads[cors[i]] == 1);
-        CHECK(c.direct == 0 && rom_steps == 0 && scan_steps == 0 && again_steps == 0);
-        printf("T319 S2: setup run + F8 page twice: reads per .cor %d %d %d %d %d (direct %d); Reading cores steps: System Mode %d, ROM tour %d, F8 %d, F8 again %d\n",
-               c.reads[cors[0]], c.reads[cors[1]], c.reads[cors[2]], c.reads[cors[3]], c.reads[cors[4]], c.direct, steps, rom_steps, scan_steps, again_steps);
+        CHECK(c.direct == 0 && again == 0);
+        printf("T319 S2: setup run (hc_wiz_open, %d keys) + F8 page again: reads per .cor %d %d %d %d %d (direct %d); Reading cores steps: System Mode %d, ROM tour %d, "
+               "F8 in the tour %d, F8 again %d; System Mode row \"%s\"\n", g_run.keys, c.reads[cors[0]], c.reads[cors[1]], c.reads[cors[2]], c.reads[cors[3]], c.reads[cors[4]],
+               c.direct, pic, rom, f8, again, g_run.picture_row.c_str());
         Card c2;                                                         // the same over a table with nothing read: the scan's steps are the cores read
         card_setup(c2, c128, pet, roms4);
         CoreTable t2(c2);
         Steps s2(t2);
         CHECK(cm_scan(s2, c2, &rep) && s2.reading() == 5 && cm_scan(s2, c2, &rep) && s2.reading() == 0 && c2.total_reads() == 5);
+    }
+
+    {   // finding 2 (review 2026-12-17): a flow step with a setting the host does not share is read from the .cor at every ask, so each core is a step
+        Card c;
+        card_setup(c, c128, pet, roms4);
+        g_card = &c;
+        CoreTable t(c);
+        CHECK(cm_rom_list(t, &rl) && t.entries() == 5);
+        CHECK(t.core_known(cors[0]) && t.core_known(cors[0], "System Mode", "PAL-60") && t.core_known(cors[0], "system mode", "ntsc"));
+        CHECK(!t.core_known(cors[0], "ROM set", "JiffyDOS") && !t.core_known(cors[0], "System Mode", "SECAM") && !t.core_known("/SD/cores/none.cor", "System Mode", "PAL"));
+        CHECK(t.core_known(cors[3], "System Mode", "PAL"));                // no record 6: answered from the entry (no shared setting), not read again
+        g_flow = "occasion = [\"hand\"]\n\n[[step]]\ntype = \"picture\"\ntitle = \"Other\"\nsetting = \"ROM set\"\nvalue = \"JiffyDOS\"\n"
+                 "yes = \"Set it\"\nno = \"Leave it\"\ntext = [\"A setting the host does not share.\"]\n";
+        const int r0 = c.total_reads(), d0 = c.direct;
+        run_setup(t, c);                                                  // the wizard's picture step with that setting: every core is a step again
+        g_flow.clear();
+        const int other = g_run.by_page["Other"];
+        CHECK(other == 5 && c.total_reads() == r0 && c.direct >= d0 + 5);
+        printf("T319 finding 2: core_known with the question: System Mode PAL-60 yes, ROM set no, a value the row does not map no; a flow step with ROM set: "
+               "%d Reading cores steps for 5 held cores (asked of the card %d times)\n", other, c.direct - d0);
     }
 
     {   // S3: a .cor whose size or date changed, a new one, a removed one: the next part re-reads only that entry
@@ -358,13 +473,65 @@ int main(int argc, char **argv)
         CHECK(cm_scan(st, c, &rep) && st.reading() == 5 && c.total_reads() == 5);
         c.mtime["/SD/cores/trx.cor"] = ++c.clock;
         c.cor("/USB0/cores/vc20.cor", "VIC-20", 0);
-        int found = 0, steps = 0;
-        int n = wz_cores(st, wz, WZ_CORES, &found);                      // the setup starts
+        int found = 0;
+        int n = wz_cores(st, wz, WZ_CORES, &found);                      // what the setup's start does (hc_wiz_open)
         CHECK(n == 6 && !t.core_known(cors[2]) && t.core_known(cors[0]) && t.core_known(cors[1]) && t.core_known(cors[3]) && t.core_known(cors[4]));
-        picture_pass(st, wz, n, &steps);
-        CHECK(steps == 2 && c.reads[cors[2]] == 2 && c.reads["/USB0/cores/vc20.cor"] == 1 && c.total_reads() == 7);
-        CHECK(cm_rom_list(st, &rl) && st.reading() == 0 && c.total_reads() == 7);
+        run_setup(t, c);                                                  // the setup starts and runs to its end
+        const int steps = g_run.by_page["System Mode"];
+        CHECK(steps == 2 && g_run.by_page["ROMs"] == 0 && g_run.f8 == 0 && c.reads[cors[2]] == 2 && c.reads["/USB0/cores/vc20.cor"] == 1 && c.total_reads() == 7);
         printf("T319 S5: setup start after a date change and a new .cor: %d steps, reads %d in all (5 + 2)\n", steps, c.total_reads());
+    }
+
+    {   // findings 3, 4, 5 (review 2026-12-17): a read the reader says not to keep (core_read false) is not kept; it answers this ask, the next ask reads again
+        Card c;
+        card_setup(c, c128, pet, roms4);
+        g_card = &c;
+        CoreTable t(c);
+        c.fail[cors[0]] = Card::FAIL_RECORD;                              // record 6 not read after the probe named the .cor
+        c.fail[cors[1]] = Card::FAIL_IO;                                  // the probe's read failed
+        c.fail[cors[2]] = Card::FAIL_DATE;                                // the directory entry not read: a later change could not be told
+        static CmRows rows;
+        char nm[48] = "", s1[48], d1[24];
+        CHECK(t.core_name(cors[0], nm, sizeof(nm)) && !strcmp(nm, "Commodore 128") && !t.core_known(cors[0]));   // the probe's name answers (T318: the
+        CHECK(!t.core_roms(cors[0], &rows) && c.reads[cors[0]] == 2);    // compiled table by that name); the ROM rows are asked again: not read
+        const int d0 = c.direct;
+        t.core_setting(cors[0], "System Mode", "PAL", s1, sizeof(s1), d1, sizeof(d1));
+        CHECK(c.reads[cors[0]] == 3 && c.direct == d0 + 1);              // the shared setting of a read that did not give it: the .cor answers
+        CHECK(!t.core_name(cors[1], nm, sizeof(nm)) && !t.core_known(cors[1]) && !t.core_name(cors[1], nm, sizeof(nm)) && c.reads[cors[1]] == 2);
+        CHECK(t.core_roms(cors[2], &rows) && rows.n > 0 && !t.core_known(cors[2]) && c.reads[cors[2]] == 1);   // the answers are right, nothing is kept
+        CHECK(t.entries() == 0);
+        c.fail.clear();                                                    // the next ask after the failure has gone: read once and kept
+        CHECK(cm_rom_list(t, &rl) && t.entries() == 5 && c.reads[cors[0]] == 4 && c.reads[cors[1]] == 3 && c.reads[cors[2]] == 2);
+        CHECK(cm_rom_list(t, &rl) && c.reads[cors[0]] == 4 && c.reads[cors[1]] == 3 && c.reads[cors[2]] == 2);
+        printf("T319 findings 3-5: a failed read is not kept (record: the probe's name answers, I/O: nothing, no date: the answers, unkept); after it, read once and kept\n");
+    }
+
+    {   // the pool of the ROM rows: a drop moves the rows above it down, the others' answers stay; a read whose rows do not fit is answered, not kept
+        Card c;
+        card_setup(c, c128, pet, roms4);
+        g_card = &c;
+        CoreTable t(c);
+        CHECK(cm_rom_list(t, &rl) && t.entries() == 5);
+        static CmRows a, b;
+        c.gone("/SD/cores/c128.cor");                                     // the first one read: its rows are at the bottom of the pool
+        core_touched("/SD/cores/c128.cor");
+        CHECK(!t.core_known(cors[0]) && t.entries() == 4);
+        CHECK(t.core_roms(cors[1], &a) && c.core_roms(cors[1], &b) && same_rows(a, b));   // pet's rows moved down, the same as the card's
+        CHECK(t.core_roms(cors[2], &a) && c.core_roms(cors[2], &b) && same_rows(a, b));
+        CHECK(t.core_roms(cors[4], &a) && c.core_roms(cors[4], &b) && same_rows(a, b));
+        int r0 = c.total_reads();
+        for (int i = 0; i < 40; i++) {                                    // more cores with rows than the pool holds
+            char p[CM_PATH];
+            snprintf(p, sizeof(p), "/SD/cores/m%02d.cor", i);
+            c.cor(p, "Many", &pet);
+            CHECK(t.core_roms(p, &a) && a.n > 0);
+        }
+        const int kept = t.entries();
+        CHECK(kept > 4 && kept < 44 && c.total_reads() == r0 + 40);
+        char p[CM_PATH];
+        snprintf(p, sizeof(p), "/SD/cores/m%02d.cor", 39);                // the last one did not fit: answered, read again at the next ask
+        CHECK(!t.core_known(p) && t.core_roms(p, &a) && a.n > 0 && c.reads[p] == 2);
+        printf("T319 pool: a drop keeps the others' rows; %d of 44 entries kept in CT_POOL %d bytes, the rest answered and read at every ask\n", kept, CT_POOL);
     }
 
     {   // the host's table (host_cores) is one, over hostfs_cm(); the newest table is the one the hook reaches

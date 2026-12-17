@@ -293,8 +293,8 @@ int main(int argc, char **argv)
         const int names0 = r->names;
         CHECK(cm_rom_list(*r, &rl));
         CHECK(rl.n == 3 && rl.found == 3 && r->names == names0 + 3);
-        CHECK(cm_rom_list(*r, &rl, true));                          // D15 cost, second review: a read again keeps the names, each .cor is opened for its rows only
-        CHECK(rl.n == 3 && r->names == names0 + 3 && !strcmp(rl.core[0].name, "Core"));
+        CHECK(cm_rom_list(*r, &rl));                                // T319: a read again asks every name again (no name of the list before is kept); the host's core
+        CHECK(rl.n == 3 && r->names == names0 + 6 && !strcmp(rl.core[0].name, "Core"));   // table answers them from RAM (test_coretable S2)
         printf("ROM list read twice: %d name reads for %d cores\n", r->names - names0, rl.n);
         const CmRomCore *c = 0;
         for (int i = 0; i < rl.n; i++) if (!strcmp(rl.core[i].file, "c128.cor")) c = &rl.core[i];
