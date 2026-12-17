@@ -38,6 +38,10 @@ Parts:
 - P4 What could change: options ranked by gain and cost (driver change, multi-block reads, wider bus, higher clock, DMA, another controller),
   each with what it needs (gateware, software, board risk) and how to prove the gain.
 - P5 Earlier input: Chris Gleisner's remarks on USB performance in the project's GitHub discussions or issues.
+- P6 USB under load (Alex, 2026-12-17, translated): "USB likes to drop out when flash and USB are under load at the same time." The same
+  report started T179 ("USB drops when a lot happens, when flashing for example", 2026-11-04); T179's trace was decided and never built, and
+  the drop while flashing was left out of it, so its cause is unknown. A faster USB path is worth nothing while it drops; the board
+  measurement (§5 option 1) reads a large file from USB once alone and once while the flash is written, and records any drop.
 
 ## §2 Scenarios — what proves it is solved
 
