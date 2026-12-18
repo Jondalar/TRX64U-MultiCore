@@ -1114,9 +1114,14 @@ static int rig_watch(int what, const char *url, int64_t n)
     snprintf(host, sizeof(host), "%.*s", (int)strcspn(h, "/"), h);
     return g_rig_watch ? g_rig_watch(g_rig_watch_ctx, what, host, n) : 0;
 }
-int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen)
+// T239.4.2 D13: g_rig_cut_at > 0: the body of the next file the bench serves breaks off at that byte of it, once; a range is answered with 206 from its byte
+long g_rig_cut_at;
+int https_get_from(const char *url, int64_t from, int64_t *start, https_sink sink, void *ctx, char *why, int whylen)
 {
     g_rig_get_calls++;
+    if (start) {
+        *start = -1;
+    }
     if (strncmp(url, "https://", 8)) {
         snprintf(why, (size_t)whylen, "not https");
         return -1;
@@ -1133,14 +1138,23 @@ int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen
     }
     fseek(f, 0, SEEK_END);
     const long size = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    if (rig_watch(HTTPS_W_BODY, url, size)) {
+    const long at = from > 0 && from < size ? (long)from : 0;
+    fseek(f, at, SEEK_SET);
+    if (start) {
+        *start = at;
+    }
+    long cut = strstr(url, "/releases/download/index/") ? 0 : g_rig_cut_at;
+    if (cut > 0) {
+        g_rig_cut_at = 0;
+    }
+    if (rig_watch(HTTPS_W_BODY, url, size - at)) {
         fclose(f);
         snprintf(why, (size_t)whylen, "Cancelled");
         return -1;
     }
     static uint8_t buf[16384];
     size_t n;
+    long pos = at;
     while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
         g_bench_ticks += 40;
         if (g_rig_chunk) {
@@ -1151,15 +1165,25 @@ int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen
             snprintf(why, (size_t)whylen, "Cancelled");
             return -1;
         }
+        if (cut > 0 && pos + (long)n > cut) {                     // the bytes before the break still come
+            if (cut > pos) {
+                sink(ctx, buf, (size_t)(cut - pos));
+            }
+            fclose(f);
+            snprintf(why, (size_t)whylen, "The transfer from github.com broke off after %ld of %ld bytes", cut, size);
+            return -1;
+        }
         if (sink(ctx, buf, n)) {
             fclose(f);
             snprintf(why, (size_t)whylen, "stopped");
             return -1;
         }
+        pos += (long)n;
     }
     fclose(f);
-    return 200;
+    return at ? 206 : 200;
 }
+int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen) { return https_get_from(url, 0, 0, sink, ctx, why, whylen); }
 // The board's RcEnv (regclient_board.cc BoardEnv) over the bench's tree: the media of its root, the boot menu of the core, the .cor checks of cor.cc.
 // g_rig_src_save_fail: the list of sources cannot be stored; g_rig_boot_remove_fail: the boot menu refuses to drop a line.
 int g_rig_src_save_fail, g_rig_boot_remove_fail;

@@ -7,7 +7,7 @@
 // Files (T239.4.2 §3, the two PROPOSAL lines, built as proposed):
 //   <medium>/cores/<id>.cor                      the core
 //   <medium>/cores/<id>/<id>.source              the source record: "url=<source url>\nname=<owner/name>\n"
-//   <medium>/cores/<id>.cor.part                 the download, until its size and SHA-256 equal the entry
+//   <medium>/cores/<id>.cor.part                 the download, until its size and SHA-256 equal the entry; a body that breaks off keeps it for the next try (D13)
 //   <medium>/cores/<id>.cor.old                  the old .cor, for the instant of a replace only
 //   <medium>/txu/<id>-<version>.txu              a host entry (kind host), handed to the existing .txu update
 //   RC_KEEP_FILE                                 D10: the index of every source as last read, with the time it was read (flash drive only)
@@ -35,6 +35,7 @@
 #define RC_DIRS        96          // T328 D19: the folders of a medium's cores folder looked at for them
 #define RC_FILE_MAX    56          // a file name RcEnv::files hands over (hostfs.h HostDirEntry::name)
 #define RC_PARTS       16          // the .txu.part files of one medium's txu folder load() cleans in one go
+#define RC_TRIES       4           // T239.4.2 D13: a download that breaks off is resumed at most 3 times after the first try
 
 #define RC_KEEP_FILE     "/Flash/trx/registry.idx"   // T239.4.2 D10: "keep the index on /Flash/trx, as the row cache of T229 is"
 #define RC_SESSIONS_FILE "/Flash/trx/tls.sessions"   // T239.4.2 D11: "The host should store that for 7 days"; the flash drive's compaction must leave it out of its backup
@@ -181,6 +182,8 @@ struct RcWatch {
     char name[48];                 // a read: that source's name (owner/repo)
     char host[64];                 // RCS_CONNECT: the host the connection goes to
     uint32_t done, total;          // RCS_INDEX, RCS_FILE: bytes so far; total 0 while the size is not known
+    int attempt, attempts;         // D13, a download: its try k (from 1) of RC_TRIES; a try after the first resumes
+    uint32_t from;                 // D13: the byte that try asks from (0: the whole file)
     volatile bool cancel;          // set by the screen
     volatile bool over;            // the read is over (index_read returned): the screen calls index_take on its own task
 };
