@@ -92,6 +92,8 @@ struct FatScan {
     uint32_t chain_errors;                        // chains that leave the volume, loop or end in a free or bad cluster
     uint32_t damaged;                             // files (size > 0) whose chain holds fewer clusters than their size needs, or that have no first cluster: a torn FAT sector (erase + a cut)
                                                   // leaves exactly that (T327 review 2, finding 1); the clusters behind such a chain read as lost and are not lost
+    uint32_t torn;                                // directory entries of 0xFF bytes: a 4 KiB directory sector erased and cut before it was programmed (T327 fix check, B1). Such an entry is no valid one,
+                                                  // the files it held are gone from the walk and their chains read as lost and freeable: with torn entries the walk is not exact
     int n;                                        // entries filled
     bool overflow;                                // more entries than the caller's array holds (the walk went on: the numbers are those of the whole drive)
     bool incomplete;                              // a folder deeper than FAT_DEPTH_MAX was not walked: its clusters count as lost, none is freeable

@@ -190,3 +190,6 @@ bool flashprot_before_handover(const char **msg)
     *msg = stub_lock_ok ? "" : "the status register did not take it";
     return stub_lock_ok;
 }
+
+// host_core_wiz.cc names a busy flash drive through host_core_fh.cc (hc_save_failed_text); these benches link neither it nor a drive's lock: nothing holds it
+const char *hc_save_failed_text(char *, int, const char *fallback) { return fallback; }

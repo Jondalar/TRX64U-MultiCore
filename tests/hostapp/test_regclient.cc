@@ -53,8 +53,9 @@ struct RamFs : FoFs {
     std::set<std::string> rename_refused;                 // a rename to one of these fails (review A4)
     bool part_flips;                                      // the medium keeps a .part with one byte changed (review A8)
     bool write_fails;                                     // every write fails
+    const char *busy;                                     // the flash drive's lock is held by another job: every open for writing is refused and busy_why says who (fix check B2-a)
     std::set<std::string> remove_refused;                 // a remove of one of these fails
-    RamFs() : room(-1), renames(0), part_flips(false), write_fails(false) { dirs.insert("/SD"); dirs.insert("/Usb0"); dirs.insert("/Flash"); }
+    RamFs() : room(-1), renames(0), part_flips(false), write_fails(false), busy(0) { dirs.insert("/SD"); dirs.insert("/Usb0"); dirs.insert("/Flash"); }
     static std::string parent(const std::string &p) { return p.substr(0, p.rfind('/')); }
     bool stat(const char *path, FoStat *st)
     {
@@ -67,8 +68,10 @@ struct RamFs : FoFs {
     bool free_bytes(const char *, uint64_t *b) { if (room < 0) return false; *b = (uint64_t)room; return true; }
     bool same_volume(const char *, const char *) { return true; }
     void *open_read(const char *path) { if (!files.count(path)) return 0; H *h = new H; h->path = path; h->pos = 0; return h; }
+    const char *busy_why() { return busy; }
     void *open_write(const char *path)
     {
+        if (busy) return 0;
         if (!dirs.count(parent(path))) return 0;            // the folder has to be there, as on FAT
         files[path] = Bytes();
         H *h = new H; h->path = path; h->pos = 0; return h;
@@ -1025,6 +1028,10 @@ int main(int argc, char **argv)
         e.ram.write_fails = true;
         CHECK(rc.install(row_of(rc, "one"), &o) == RCR_WRITE && !strcmp(o.why, "/SD/cores/one.cor.part could not be written") && e.ram.files[cor_path("SD", "one")] == A1);
         e.ram.write_fails = false;
+        // fix check B2-a: the boot check holds the flash drive: the download says why it was not saved, not that the .part could not be created
+        e.ram.busy = "the flash drive is busy (the boot check of the flash drive)";
+        CHECK(rc.install(row_of(rc, "one"), &o) == RCR_WRITE && !strcmp(o.why, "Not saved: the flash drive is busy (the boot check of the flash drive)") && e.ram.files[cor_path("SD", "one")] == A1);
+        e.ram.busy = 0;
         // A4: neither the new file nor the old one can take the name: the checked download stays as the .part, the old file as the .old (control rc_part_dropped)
         e.ram.rename_refused.insert(cor_path("SD", "one"));
         CHECK(rc.install(row_of(rc, "one"), &o) == RCR_WRITE && !strcmp(o.why, "/SD/cores/one.cor could not be written; F5 sorts it out when it opens"));

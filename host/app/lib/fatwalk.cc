@@ -299,6 +299,17 @@ static void walk_dir(Scan &c, const char *base, uint32_t first, bool root, int d
             }
             continue;
         }
+        {
+            int ff = 0;
+            while (ff < 32 && e[ff] == 0xFF) {
+                ff++;
+            }
+            if (ff == 32) {                                // an entry of 0xFF bytes is no entry: a directory sector erased by a cut and not yet programmed (a real label has a name)
+                c.s->torn++;
+                lfnvalid = false;
+                continue;
+            }
+        }
         if ((e[11] & 0x08) || e[0] == '.') {               // the volume label, "." and ".."
             lfnvalid = false;
             continue;

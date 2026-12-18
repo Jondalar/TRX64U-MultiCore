@@ -344,11 +344,11 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
     if (fdrive_holder()) {                           // the screen says why the start waits (a boot check that rewrites the drive takes minutes)
         report(cb, ctx, STEP_VERIFY, 0, "Waiting for the flash drive (its check runs)");
     }
-    if (const char *g = stage_guard()) {            // T327 review 2: the staging area holds the flash drive's only copy
-        *why = g;
+    FdriveHold hold("a large core start");          // T327: one writer of the flash drive at a time (the boot check, the recovery copy, the F8 actions wait or refuse)
+    if (const char *g = stage_guard()) {            // T327 review 2: the staging area holds the flash drive's only copy. Asked after the lock is ours (fix check, B4): a boot check that was
+        *why = g;                                   // restoring from DDR2 is done by now, or has failed and left the record, and nothing stages between the question and the staging
         return false;
     }
-    FdriveHold hold("a large core start");          // T327: one writer of the flash drive at a time (the boot check, the recovery copy, the F8 actions wait or refuse)
     g_fast_dropped = false;
     memset(p, 0, sizeof(*p));
     p->verify = verify;                              // legacy_restage_app checks the application only when the file was never hashed

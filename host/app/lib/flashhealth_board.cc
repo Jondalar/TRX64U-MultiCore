@@ -318,7 +318,15 @@ const char *fh_board_note(void) { return g_note; }
 const char *fh_board_stage_guard(void)
 {
     FhIo io;
-    if (!fh_board_io(&io) || !fh_cut_in_ram(io)) {
+    if (!fh_board_io(&io)) {
+        return 0;
+    }
+    // DDR2 holds the only copy of the drive's files when a backup there is one that would be written back: the marker names it, or - the marker lost with its root directory sector - its own
+    // pending record does (fix check, B4). A marker with no such container (B7: the backup went with the power, or the marker is left of a whole rewrite) refuses nothing: no file is in DDR2.
+    FhSink *d = fh_board_sink_ddr2();
+    const bool due = fh_restore_due(io, *d);
+    delete d;
+    if (!due) {
         return 0;
     }
     return "The files of the flash drive are only in DDR2 (a rewrite was cut): F8, Flash Health, Compact writes them back first. Do not power off";
@@ -334,12 +342,26 @@ static int log_progress(void *, int pct, const char *what)
     return 0;
 }
 
-// The backup of a cut rewrite: DDR2 when a reset kept it, else a medium, which may come up later than /Flash (waited for, 30 s, only when the marker says the backup survives a cut).
+static bool medium_present()
+{
+    for (int i = 0; i < 5; i++) {
+        char nm[24];
+        FhSink *m = medium_at(i, nm, sizeof(nm));
+        const bool there = m != 0;
+        delete m;
+        if (there) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The backup of a cut rewrite: DDR2 when a reset kept it, else a medium, which may come up later than /Flash (waited for, 30 s, when the marker says the backup survives a cut, or when no marker is there but the root directory is torn and no medium is in).
 // null: none is here.
-static FhSink *cut_backup(const FhIo &io, bool keeps)
+static FhSink *cut_backup(const FhIo &io, bool wait)
 {
     FhSink *b = fh_board_find_backup(io);
-    if (b || !keeps) {
+    if (b || !wait) {
         return b;
     }
     for (int i = 0; i < 60; i++) {
@@ -363,11 +385,15 @@ void fh_board_boot_check(void)
     FhHealth h;
     fh_check(io, cfg, 0, 0, &h);
     const bool cut = h.ok && h.cut_rewrite;
+    const bool torn = h.ok && h.torn_seen;
     fh_release(&h);
     const bool keeps = !fh_cut_in_ram(io);
     // a rewrite's backup (the marker names it, or - the marker lost to a cut - its own pending record) is written back from the place it is in; the compaction after it, if the slots
     // still need one, goes to the medium, never to DDR2 (D8: the backup on the medium)
-    FhSink *back = cut_backup(io, cut && keeps);
+    // B6: a cut inside the root directory's sector takes the marker with it and leaves erased entries (0xFF) behind: no marker, but such entries and no medium yet - the backup may be on a USB
+    // stick that is not enumerated yet - is waited for as for a marker. A drive with a medium in is not waited for (every medium is looked at); a torn drive with none waits at each start until the
+    // person formats it (the page says so).
+    FhSink *back = cut_backup(io, (cut && keeps) || (!cut && torn && !medium_present()));
     bool lost_ram = false;
     FhResult r;
     memset(&r, 0, sizeof(r));
@@ -399,7 +425,9 @@ void fh_board_boot_check(void)
         }
     }
     fh_release(&h);
-    if (lost_ram) {
+    if (lost_ram && fh_cut_in_ram(io)) {                            // B7: the marker cannot be removed (it may be of a rewrite that finished): no claim about files
+        snprintf(g_note, sizeof(g_note), "The flash drive holds the marker of a rewrite whose backup was in DDR2, gone with the power; it cannot be removed. Compact stays refused: Format the flash drive (F8) clears it.");
+    } else if (lost_ram) {
         snprintf(g_note, sizeof(g_note), "A rewrite of the flash drive was cut and its DDR2 backup is gone with the power: files it had not written back are lost.");
     } else if (!ok && (cut || r.backup_left || !g_note[0])) {
         snprintf(g_note, sizeof(g_note), "Flash drive: %s", r.why);

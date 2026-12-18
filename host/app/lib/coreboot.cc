@@ -1,5 +1,6 @@
 #include "coreboot.h"
 #include "stageguard.h"
+#include "guardnote.h"
 #include "hostfs.h"
 #include "startcheck.h"
 #include "handover.h"
@@ -69,6 +70,10 @@ uint32_t core_cycles(void)
 bool core_stage(const char *path, CorInfo *ci, const char **why, core_progress_t cb, void *ctx,
                 const BootEntry *trusted, bool skip_checks)
 {
+    if (fdrive_holder()) {                           // the screen says why the start waits (a boot check that reads the flash drive back or rewrites it takes minutes)
+        report(cb, ctx, STEP_VERIFY, 0, "Waiting for the flash drive (its check runs)");
+    }
+    FdriveHold hold("a core start");                // fix check, B4: the boot check's reads and rewrites of the drive end before this core is staged over DDR2 (as legacy_stage waits)
     if (const char *g = stage_guard()) {            // T327 review 2: the staging area holds the flash drive's only copy
         *why = g;
         return false;

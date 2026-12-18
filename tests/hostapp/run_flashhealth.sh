@@ -88,7 +88,7 @@ fh_control fh_expand_from_hint flashhealth_board.cc 's/            fil_of(f)->ob
 fh_control fh_damage_ignored fatwalk.cc 's/s\.damaged++;/;/' f13
 fh_control fh_ensure_damaged flashhealth.cc 's/^        if (h\.damaged) {/        if (false) {/' f13
 # review 2, finding 3: the backup's own pending record is the second witness of a cut rewrite
-fh_control fh_pending_not_set flashhealth.cc 's/    if (ok \&\& !sink.set_pending(token, h.scan.g.serial, h.scan.g.nclust)) {/    if (false) {/' f14
+fh_control fh_pending_not_set flashhealth.cc 's/    if (ok \&\& !sink.set_pending(token, h.scan.g.serial, h.scan.g.nclust, done_read(io) + 1)) {/    if (false) {/' f14
 fh_control fh_pending_no_restore flashhealth.cc 's/    return !drive_has_all(io, sink);/    return false;/' f14
 fh_control fh_stale_pending_restores flashhealth.cc 's/    return !drive_has_all(io, sink);/    return true;/' f14
 fh_control fh_compact_over_pending flashhealth.cc 's/ || backup_pending(io, sink)) {/) {/' f14
@@ -98,10 +98,21 @@ fh_control fh_lock_not_counted guard_board.cc 's/    if (g_dr_owner == me \&\& g
 fh_control fh_gate_skipped flashgate.cc 's/    if (fdrive_try("a write of the host")) {/    if (true) {/' f15
 fh_control fh_gate_no_hold flashgate.cc 's/        leave(g->locked);/        ;/' f15
 # review 2, finding 4: nothing stages over a DDR2 backup that is the only copy
-fh_control fh_stage_guard_off flashhealth_board.cc 's/    if (!fh_board_io(\&io) || !fh_cut_in_ram(io)) {/    if (true) {/' f16
+fh_control fh_stage_guard_off flashhealth_board.cc 's/    if (!due) {/    if (true) {/' f16
 # review 2, findings 10, 11, 13: dates and attributes, no rewrite that cannot make room, reserved names
 fh_control fh_meta_dropped flashhealth.cc 's/^                io.fs->set_meta(path, FhMeta{/                if (false) io.fs->set_meta(path, FhMeta{/' f17
 fh_control fh_tidy_only_free_run flashhealth.cc 's/    bool tidy = h.largest_free == h.free_sum || h.packed;/    bool tidy = h.largest_free == h.free_sum;/' f17
 fh_control fh_tmp_always flashhealth_board.cc 's/fopen(name\[i\], FA_WRITE | FA_CREATE_NEW, \&f)/fopen(name[i], FA_WRITE | FA_CREATE_ALWAYS, \&f)/' f17
 fh_control fh_marker_anywhere fatwalk.cc 's|pre ? !isdir \&\& !s.pin_found\[q\] \&\& !strncasecmp(t.path, c.pins\[q\], pl - 1) \&\& !strchr(t.path + pl - 1, ./.) :|pre ? !s.pin_found[q] \&\& !strncasecmp(t.path, c.pins[q], pl - 1) :|' f17
+# fix check 3 (§5): B1 a torn directory sector is damage; B3 the pending record goes before the marker, a done marker (generation) makes a record that outlived its rewrite stale, a record
+# that cannot be seen is not cleared; B4/B7 the staging guard asks the DDR2 container (marker or pending record), a marker with no container refuses nothing; B6 a late medium is waited for
+# without a marker when the root directory is torn
+fh_control fh_torn_ignored fatwalk.cc 's/                c.s->torn++;/                ;/' f18b1
+fh_control fh_pending_after_marker flashhealth.cc 's/    const bool pc = sink.drop_pending();/    const bool pc = true;/' f18b3
+fh_control fh_done_not_written flashhealth.cc 's/        done = done_write(io, pg);/        done = true;/' f18b3
+fh_control fh_stale_ignores_gen flashhealth.cc 's/    if (pg <= done_read(io)) {/    if (false) {/' f18b3
+fh_control fh_clear_unseen_ok flashhealth.cc 's/            return fs->stat(dir, \&st) \&\& st.dir;.*/            return true;/' f18b3
+fh_control fh_stage_marker_only flashhealth_board.cc 's/    const bool due = fh_restore_due(io, \*d);/    const bool due = fh_cut_in_ram(io);/' f18b4
+fh_control fh_stuck_marker_text flashhealth_board.cc 's/    if (lost_ram \&\& fh_cut_in_ram(io)) {/    if (false) {/' f18b4
+fh_control fh_boot_no_torn_wait flashhealth_board.cc 's/(cut \&\& keeps) || (!cut \&\& torn \&\& !medium_present())/(cut \&\& keeps)/' f18b6
 echo "run_flashhealth: ok"

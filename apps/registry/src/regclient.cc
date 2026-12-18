@@ -1744,7 +1744,12 @@ RcResult RegClient::fetch(const RcEntry &e, const char *dir, const char *part_pa
     sha256_init(&d.sha);
     d.h = fs.open_write(part_path);
     if (!d.h) {
-        snprintf(o->why, RC_WHY, "%s could not be created", part_path);
+        const char *busy = fs.busy_why();                           // the flash drive's lock is held by another job (the boot check): that is the reason, not the file
+        if (busy) {
+            snprintf(o->why, RC_WHY, "Not saved: %s", busy);
+        } else {
+            snprintf(o->why, RC_WHY, "%s could not be created", part_path);
+        }
         return RCR_WRITE;
     }
     char why[RC_WHY] = "";
