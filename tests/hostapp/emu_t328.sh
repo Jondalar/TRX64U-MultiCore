@@ -122,7 +122,7 @@ steps_differ() {   # steps_differ PREFIX STEP...: each picture there and differe
 
 # ---- walk: F8 tabs 1-4, the Ethernet page, F5, <-, F1 -----------------------------------------------------------------------------------------------------
 WALK="00-start 01-f8-tab1 02-f8-tab2 03-eth-dhcp-on 04-f8-tab3-flash 05-f8-tab4-registries 06-f5"
-walk_ctl() {   # walk_ctl PREFIX
+walk_keys() {   # walk_keys PREFIX
     local P=$1
     printf 'wait 15000\npng %s-00-start.png\nkey space\nwait 800\n' "$P"                                   # the boot menu (the flows' start: SPACE ends a countdown)
     printf 'key f8\nwait 2000\npng %s-01-f8-tab1.png\n' "$P"                                                # F8 System opens on tab 1 Host menu
@@ -138,7 +138,7 @@ free_port() { python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.
 net=1
 for scr in $screens; do
     name="walk-$scr"; P="$out/t328-$scr"
-    walk_ctl "$P" > "$out/$name.ctl"
+    walk_keys "$P" > "$out/$name.ctl"
     for try in 1 2; do
         if ! flash_for "$out/$name-flash.bin" registry; then rc=-1; break; fi
         args=(); [ "$scr" = default ] || args+=(--screen "$scr")
