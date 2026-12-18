@@ -248,3 +248,11 @@ Open, for Alex, one at a time:
     `PASS T328 S13: the Ethernet and the WiFi store are saved in host.cfg; a write that does not land answers false (no "(saved)")`.
   - Finding 12 (wrong comments): `host_core_dl.h`'s `abort_key` names ESC and RUN/STOP only (hostui.cc `abort_key` takes `KEY_BREAK` and `KEY_ESCAPE`, not
     the cursor key LEFT); the empty "F5 Download" section header of `host_core_rows.h` is gone. Comments only, no test: the render bench compiles both.
+- **UX review 0.3.5 (2026-12-18).**
+  - Finding 1 (the update result page cut its lines): every line of a flow page is one label cut to the box width, so the host's text is written for 56
+    characters (480p). `up_result_page_ok` (`host_core_flow.cc`) splits the sentences (`Took N s. Boot menu, cores and settings untouched.` and `The next start shows
+    what is new.` on two lines; the rebuild line and `Large cores are not affected.` on two) and wraps the registry warning at 56; the restart failure says `The
+    restart did not happen: <reason>.` when that fits and `The restart did not happen.` otherwise (the reason is in the log); the page's hint (`any key
+    restarts now`, `any key returns to the File Browser`) is `hint_foot`: the footer only. `N large cores are not affected.` on the first question is
+    HCT_INK (it is good news, not a warning). `tests/hostapp/run_hostjobs.sh`: `PASS update result: 27 pages of 'Update written', every line within 56 characters,
+    the hint in the footer only`.

@@ -277,6 +277,7 @@ bool RestartSub::step(HcJob &j)
         while (e.getch_nowait(e.ctx) >= 0) {
         }                                                  // a key from before the page is not an answer to it
         snprintf(pg.hint, sizeof(pg.hint), "any key restarts now");
+        pg.hint_foot = true;                               // the footer says it, not the box again
         t0 = e.now(e.ctx);
         shown = -1;
     }
@@ -317,13 +318,15 @@ bool RestartSub::step(HcJob &j)
                 return false;
     case 2:;
             }
-            why = "the board is still powered after the power cycle was sent";
+            why = "the board is still powered";
         }
         flog(e, "[host] power cycle not done: %s", why);
         snprintf(a, sizeof(a), "The restart did not happen: %s.", why);
+        if (strlen(a) > 56) {                              // 56 characters fit a 480p screen: the reason is in the log then
+            snprintf(a, sizeof(a), "The restart did not happen.");
+        }
         hp_line(&pg, line - 1, HCT_WARN, a);
-        snprintf(a, sizeof(a), "Switch the power off and on to start %s.", what);
-        hp_line(&pg, line, HCT_INK, a);
+        hp_line(&pg, line, HCT_INK, "Switch the power off and on to start it.");
         snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
         draw(e, pg);
         pc = 3;
@@ -416,7 +419,7 @@ void up_ask_page(HcPage &pg, const UpAsk &a, const FwConfirm &c, uint32_t now)
     hp_line(&pg, n++, HCT_OK, "The package is complete and intact.");
     hp_line(&pg, n++, a.cores_col, a.cores);
     if (a.cores2[0]) {
-        hp_line(&pg, n++, HCT_WARN, a.cores2);
+        hp_line(&pg, n++, HCT_INK, a.cores2);
     }
     if (a.skip[0]) {
         hp_line(&pg, n++, HCT_MUTED, a.skip);
@@ -521,36 +524,65 @@ struct UpDone {
     char warn[124];           // T265: the recovery copy or the record could not be written ("" when both are)
 };
 
+// `text` broken at spaces into lines of at most HC_LINE_W characters (a 480p screen holds about 56), from line n on, not past `limit`; returns the next line
+#define HC_LINE_W 56
+int up_wrap(HcPage &pg, int n, int limit, int tone, const char *text)
+{
+    const char *s = text;
+    while (*s && n < limit) {
+        int w = (int)strlen(s);
+        if (w > HC_LINE_W) {
+            w = HC_LINE_W;
+            while (w > 0 && s[w] != ' ') {
+                w--;
+            }
+            if (w == 0) {
+                w = HC_LINE_W;
+            }
+        }
+        char t[HC_LINE_W + 2];
+        memcpy(t, s, (size_t)w);
+        t[w] = 0;
+        hp_line(&pg, n++, tone, t);
+        s += w;
+        while (*s == ' ') {
+            s++;
+        }
+    }
+    return n;
+}
+
 // What the write did, as a page (built and drawn; the waiting is the job's). The ok page ends in the restart page's steps.
+// Every line fits 56 characters. Layout: what was written and what it means for the cores (at most lines 0-3), a blank row, the restart line `rl`, then what was not touched.
 void up_result_page_ok(HcPage &pg, int &rl, const UpDone &d, const FwWriteResult &r, uint32_t ms)
 {
-    char a[124], b[64], c[64];
+    const int TAIL = 4;                                     // the blank row, the restart line and the two lines below it
+    const int lim = HC_PAGE_LINES - TAIL;
+    char a[124];
     hp_page(&pg, HCT_OK, "Update written");
     snprintf(a, sizeof(a), "Written and verified: %s.", d.written);
-    hp_line(&pg, 0, HCT_OK, a);
-    ui_size_text(b, sizeof(b), d.bit_len);
-    ui_size_text(c, sizeof(c), d.app_len);
-    int n = 1;
+    int n = up_wrap(pg, 0, lim, HCT_OK, a);
     if (d.skipped[0]) {
-        snprintf(a, sizeof(a), "Not written again, the flash held it already: %s.", d.skipped);
-        hp_line(&pg, n++, HCT_MUTED, a);
+        snprintf(a, sizeof(a), "Not written again, already in the flash: %s.", d.skipped);
+        n = up_wrap(pg, n, lim, HCT_MUTED, a);
     }
     if (d.host_key_changes) {
         if (d.broken) {
-            snprintf(a, sizeof(a), "%d partial core%s need%s a rebuild for the new host. Large cores are not affected.", d.broken, d.broken == 1 ? "" : "s",
-                     d.broken == 1 ? "s" : "");
+            snprintf(a, sizeof(a), "%d partial core%s need%s a rebuild for the new host.", d.broken, d.broken == 1 ? "" : "s", d.broken == 1 ? "s" : "");
+            n = up_wrap(pg, n, lim, HCT_WARN, a);
+            n = up_wrap(pg, n, lim, HCT_MUTED, "Large cores are not affected.");
         } else {
-            snprintf(a, sizeof(a), "No core on the media needs a rebuild.");
+            n = up_wrap(pg, n, lim, HCT_MUTED, "No core on the media needs a rebuild.");
         }
-        hp_line(&pg, n++, d.broken ? HCT_WARN : HCT_MUTED, a);
     }
     if (d.warn[0]) {
-        hp_line(&pg, n++, HCT_WARN, d.warn);
+        n = up_wrap(pg, n, lim, HCT_WARN, d.warn);
     }
-    n++;                                                    // a blank row: the one thing to do stands apart
+    n++;                                                    // a blank row: the one thing to do stands apart (at most line 4, so the tail fits)
     rl = n++;
-    snprintf(a, sizeof(a), "Took %u s. Boot menu, cores and settings were not touched. The next start shows what is new.", (unsigned)(ms / 1000));
-    hp_line(&pg, n, HCT_MUTED, a);
+    snprintf(a, sizeof(a), "Took %u s. Boot menu, cores and settings untouched.", (unsigned)(ms / 1000));
+    hp_line(&pg, n++, HCT_MUTED, a);
+    hp_line(&pg, n, HCT_MUTED, "The next start shows what is new.");
     (void)r;
 }
 

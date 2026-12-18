@@ -3992,7 +3992,7 @@ static void scenarios_t152(const char *out)
     printf("t152 page: %s\n", pg);
     std::vector<uint8_t> bit2 = txu_part("newkey.txu", 1), app2 = txu_part("newkey.txu", 2);
     CHECK(hostui_test_up_writes() == 2 && strstr(pg, "title=Update written|") && strstr(pg, "Written and verified: the host and the host app.") &&
-          strstr(pg, "3 partial cores need a rebuild for the new host. Large cores are not affected."));
+          strstr(pg, "3 partial cores need a rebuild for the new host.|") && strstr(pg, "Large cores are not affected."));
     CHECK(!bit2.empty() && !memcmp(&fl->mem[0], bit2.data(), bit2.size()) && !app2.empty() && !memcmp(&fl->mem[0x220000], app2.data(), app2.size()));
     CHECK(fl->mem[bit2.size()] == 0xFF && fl->mem[0x1FFFFF] == 0xFF);                                 // the rest of the bitstream slot reads blank
     CHECK(fl->er_rest == 0 && fl->pr_rest == 0);
@@ -4012,7 +4012,7 @@ static void scenarios_t152(const char *out)
     hostui_test_key('u');
     g_key_gap_ms = 0;
     hostui_test_fm_page(pg, sizeof(pg));
-    CHECK(strstr(pg, "title=Update written|") && strstr(pg, "Written and verified: the host app.") && strstr(pg, "Not written again, the flash held it already: the host."));
+    CHECK(strstr(pg, "title=Update written|") && strstr(pg, "Written and verified: the host app.") && strstr(pg, "Not written again, already in the flash: the host."));
     CHECK(fl->er_bit == 0 && fl->pr_bit == 0 && fl->er_app > 0 && !memcmp(&fl->mem[0x220000], app2.data(), app2.size()));
     // ---- D11: after the write the page counts down, then one MACHINE_REBOOT goes to the control module; a key sends it at once; a module that does not answer is said
     {
@@ -4039,7 +4039,7 @@ static void scenarios_t152(const char *out)
         CHECK(g_rs_pages == 1 && g_esp_calls == 1 && ms >= 5000 && ms < 5400);
         CHECK(strstr(g_rs_page, "title=Update written|") && strstr(g_rs_page, "Restarting in 5 s to start the new version.|") && strstr(g_rs_page, "hint=any key restarts now|"));
         CHECK(!strstr(g_rs_page, "Switch the power off and on"));
-        CHECK(strstr(pg, "The restart did not happen: the board is still powered after the power cycle was sent.") && strstr(pg, "Switch the power off and on to start the new version."));
+        CHECK(strstr(pg, "The restart did not happen: the board is still powered.") && strstr(pg, "Switch the power off and on to start it."));
         // a key: at once
         d11_run(5, true, "t152_d11_key");
         ms = (g_esp_tick - g_rs_first_tick) * 5;
@@ -4047,8 +4047,8 @@ static void scenarios_t152(const char *out)
         // the module does not answer: said in the box, the old text stays, nothing else is sent
         d11_run(5, false, "t152_d11_noanswer");
         printf("T152 D11 no answer: %d request(s); page: %s\n", g_esp_calls, pg);
-        CHECK(g_esp_calls == 1 && strstr(pg, "title=Update written|") && strstr(pg, "The restart did not happen: the ESP32 control module did not answer.") &&
-              strstr(pg, "Switch the power off and on to start the new version.") && strstr(pg, "hint=any key returns to the File Browser|"));
+        CHECK(g_esp_calls == 1 && strstr(pg, "title=Update written|") && strstr(pg, "The restart did not happen.|") &&
+              strstr(pg, "Switch the power off and on to start it.") && strstr(pg, "hint=any key returns to the File Browser|"));
         CHECK(kbn == 0 && has("note='Update written. Switch the power off and on.'"));
         snprintf(p, sizeof(p), "%s/t152_d11_noanswer.png", out); png(p, 2);
         g_rs_press_at = 5;

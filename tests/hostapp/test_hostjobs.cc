@@ -132,9 +132,17 @@ static std::string page_text(const HcPage &p)
     return b;
 }
 
+static int g_wide_pages;      // UX review 0.3.5: pages of the update result whose every line was measured against a 480p screen (56 characters)
 static void r_draw(void *c, const HcPage &p, bool)
 {
     Rig *r = (Rig *)c;
+    if (!strcmp(p.title, "Update written")) {
+        g_wide_pages++;
+        for (int i = 0; i < HC_PAGE_LINES; i++) {
+            CHECK(strlen(p.line[i]) <= 56);
+        }
+        CHECK(!p.hint[0] || p.hint_foot);                  // the hint is in the footer only
+    }
     r->top = p;
     r->have_top = true;
     std::string t = page_text(p);
@@ -557,6 +565,7 @@ int main(int argc, char **argv)
         std::string a = run_member("member_both", "member.txu", [](FakeFlash &) { }, fs, &ok);
         CHECK(ok && fs.files.count("/Flash/trx/registry.u2a") && fs.files["/Flash/trx/registry.u2a"] == reg && !fs.files.count("/Flash/trx/registry.new"));
         CHECK(a.find("log|[host] update: /Flash/trx/registry.u2a w") != std::string::npos);      // the log keeps 40 characters of a line
+        if (fails == f0) printf("update result PASS: %d pages of 'Update written', every line within 56 characters, the hint in the footer only\n", g_wide_pages);
         if (fails == f0) printf("update job PASS: both parts written, then /Flash/trx/registry.u2a (%u bytes) written and read back\n", (unsigned)reg.size());
         f0 = fails;
         JobFs fs2;
@@ -576,7 +585,7 @@ int main(int argc, char **argv)
         fs4.flip_path = "/Flash/trx/registry.new";
         a = run_member("member_drive_flips", "member.txu", [](FakeFlash &) { }, fs4, &ok);
         CHECK(ok && !fs4.files.count("/Flash/trx/registry.u2a") && !fs4.files.count("/Flash/trx/registry.new"));
-        CHECK(a.find("warn:The registry app could not be written: it does not read back") != std::string::npos);
+        CHECK(a.find("warn:The registry app could not be written: it does not read") != std::string::npos);
         if (fails == f0) printf("update job control PASS: a drive that does not keep the bytes - no registry.u2a, the result page says so\n");
     }
 #endif
