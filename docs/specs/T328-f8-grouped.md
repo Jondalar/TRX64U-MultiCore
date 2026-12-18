@@ -64,10 +64,11 @@ T327 brings a page more (Flash Health & Maintenance).
   shows information on what the setting does").** It shows the help of the selected row, as today's F8 does.
 - **D7 No title under the tab strip (Alex, 2026-12-18, on the mockups' title "Host menu" and its line "Saved at once." under the strip,
   translated: "that only has to be there once").** The tab strip names the tab; what a row does, saving included, is in the info line (D6).
-- **D8 The rail's names (Alex, 2026-12-18):** F1 Boot Menu, F3 Files, F5 Download, F7 Edit Menu, F8 System. The rail keeps its width at 480p
-  (137 px): today it holds "File Browser" there (menu simulator, 480p), and every new name is shorter. What lost: the long names of D1
-  ("Download Cores", "Edit Boot Menu"), which needed a rail of 164 px, and the core app's one-word names in capitals ("that is too short.
-  Nobody understands it").
+- **D8 The rail's names change only where D1 needs it (Alex, 2026-12-18, translated: "Why always change so much at once ... the problem was
+  only 'Download Cores', and we make that 'Download'").** F1 Boot menu, F3 File Browser, F5 Download, F7 Edit menu, F8 System: today's names
+  and spelling, "Edit menu" moves from F5 to F7, F5 "Download" is new, F8 "System" is D1's. The rail keeps its width at 480p (137 px): it holds
+  "File Browser" there today (menu simulator, 480p), and "Download" is shorter. What lost: D1's long names "Download Cores" and "Edit Boot
+  Menu" (a rail of 164 px), and the core app's one-word names in capitals ("that is too short. Nobody understands it").
 
 Open, for Alex, one at a time:
 - **Q1** The sections: answered, D2; their form: D4 (tabs).
