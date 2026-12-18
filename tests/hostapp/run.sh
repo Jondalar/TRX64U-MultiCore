@@ -707,6 +707,10 @@ cc_block espinspect t_espinspect
 t_espflash() { bash "$ROOT/tests/hostapp/run_espflash.sh" "$T"; }
 cc_block espflash t_espflash
 
+# T239.4.2 S5, S7, S25: the host's HTTPS client and its gate (NTP once, the generator's health flag) with mbedTLS, against fakes (run_https.sh)
+t_https() { bash "$ROOT/tests/hostapp/run_https.sh" "$T"; }
+cc_block https t_https
+
 # T164 WP17 S10-S12, Q7: the host's picture (hostvideo.cc) against a fake screen and a fake mode-request gateware (run_hostvideo.sh)
 t_hostvideo() { bash "$ROOT/tests/hostapp/run_hostvideo.sh" "$T"; }
 cc_block hostvideo t_hostvideo

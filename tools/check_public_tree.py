@@ -74,6 +74,8 @@ _TEXT_ALLOW = (
     ("link-local and mDNS constants and examples of the lwIP sources", _ADDR, (
         "vendor/gideon/software/lwip/src/apps/mdns/mdns_domain.c", "vendor/gideon/software/lwip/src/core/ipv4/autoip.c",
         "vendor/gideon/software/lwip/src/include/lwip/prot/autoip.h")),
+    ("section numbers of NIST SP 800-90A (10.2.1.2, 10.1.2.4) in the comments of the mbedTLS DRBG sources (T239.4.2 P1)", _ADDR, (
+        "vendor/mbedtls/library/ctr_drbg.c", "vendor/mbedtls/library/hmac_drbg.c")),
     ("a struct member or variable (in.local, x.local, r.box) that has the shape of a host name", "internal host", (
         "coreapp/src/uiapp.cc", "host/app/lib/hostdomain.cc", "host/app/lib/hostui.cc",
         "host-app/software/hostapp/hostdomain.cc", "host-app/software/hostapp/hostui.cc", "tests/uicore/test_uicore.cc",
