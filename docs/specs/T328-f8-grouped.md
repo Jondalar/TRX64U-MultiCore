@@ -45,7 +45,7 @@ T327 brings a page more (Flash Health & Maintenance).
 ## §3 Decision
 
 - **D1 The host's F keys (Alex, 2026-12-18, above).** F1 Boot Menu, F3 File Browser, F5 Download Cores (the registry browser), F7 Edit Boot
-  Menu, F8 System. Today F5 edits the boot menu, F7 shows the network and F8 holds the settings.
+  Menu, F8 System. Today F5 edits the boot menu, F7 shows the network and F8 holds the settings. The names on the rail: D8.
 - **D2 F8 System has three sections (Alex, 2026-12-18, above):** host-menu settings, network settings, flash settings.
 - **D3 Mockups first (Alex, 2026-12-18: "With that let the UX agent make mockups").** The UX agent draws the new F keys and F8 System with
   the `ux-review` skill before any code; which row goes where is decided on the mockups. The first set (2026-12-18) drew F8 as one list with
