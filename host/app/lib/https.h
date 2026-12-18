@@ -13,6 +13,10 @@ struct HttpsGate {
 bool https_gate(HttpsGate *g);          // fills g; asks NTP once when the clock is not valid (S5); true when all four are there
 typedef int (*https_sink)(void *ctx, const uint8_t *data, size_t n);   // 0 goes on, anything else stops the transfer
 int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen);   // the HTTP status of the last answer, or -1 with why; follows up to 5 redirects, checks every host's certificate
+// T239.4.2 D13: https_get from byte `from` of the file on: every request of the chain (the redirects too) asks "Range: bytes=<from>-"; from 0 asks no range.
+// *start is -1 until the body of a 2xx answer begins, then, before its first byte reaches the sink: 0 for an answer that is not a 206 (the whole file), the
+// first byte of a 206's Content-Range (-1 when it names none). The caller decides what the bytes are worth (append, start anew); start may be null.
+int https_get_from(const char *url, int64_t from, int64_t *start, https_sink sink, void *ctx, char *why, int whylen);
 
 // T239.4.2 D10: what a transfer is doing, for the screen's overlay. `what`: HTTPS_W_CONNECT before a connection to `host` (the name, the TCP connection and the
 // TLS handshake), HTTPS_W_BODY when the body of the answer of `host` begins (`n` its Content-Length, -1 when the answer names none), HTTPS_W_POLL before every

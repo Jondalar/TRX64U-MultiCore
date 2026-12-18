@@ -6,7 +6,9 @@
 //   D2:     a GitHub URL that redirects off the download hosts (a source archive: codeload.github.com) is refused at the redirect, nothing to the sink.
 //   S3:     a local openssl s_server with a self-signed certificate for github.com (the name pointed at 127.0.0.1; TLS 1.3, and TLS 1.2 only): refused,
 //           the result named, nothing to the sink.
-//   test_https_net INDEX_URL REFERENCE_FILE ARCHIVE_URL PORT_TLS13 PORT_TLS12
+//   D13:    a release asset from a byte on (https_get_from): github.com redirects to the asset host, which answers 206 from that byte; the bytes equal curl's
+//           copy of the same range.
+//   test_https_net INDEX_URL REFERENCE_FILE ARCHIVE_URL PORT_TLS13 PORT_TLS12 ASSET_URL FROM RANGE_REFERENCE_FILE
 #define MBEDTLS_ALLOW_PRIVATE_ACCESS    // D11: the refused session's ticket is changed in place
 #include "https.h"
 #include "https_port.h"
@@ -254,10 +256,27 @@ static void s3(int port, const char *what)
     fprintf(stderr, "PASS S3 (%s): %s -> -1 \"%s\", 0 bytes to the sink\n", what, url, why);
 }
 
+// T239.4.2 D13: the rest of a release asset from byte `from` on, as the client resumes a download that broke off: every request of the chain asks
+// bytes=<from>-; the asset host answers 206 with the Content-Range from that byte; the bytes equal curl's copy of the same range.
+static void d13(const char *url, int64_t from, const char *ref)
+{
+    Mem m;
+    char why[200] = "";
+    int64_t start = -2;
+    const int st = https_get_from(url, from, &start, mem_sink, &m, why, sizeof(why));
+    const std::string want = slurp(ref);
+    CHECK(st == 206, why[0] ? why : "HTTP 206");
+    CHECK(start == from, "the Content-Range begins at the byte asked");
+    CHECK(!want.empty() && m.data == want, "the bytes equal curl's copy of the range");
+    fprintf(stderr, "%s D13 range: %s from byte %lld -> HTTP %d, Content-Range from byte %lld, %zu bytes, %s curl's copy (curl -r %lld-, %zu bytes)\n",
+            st == 206 && start == from && m.data == want ? "PASS" : "FAIL", url, (long long)from, st, (long long)start, m.data.size(),
+            m.data == want ? "equal to" : "NOT equal to", (long long)from, want.size());
+}
+
 int main(int argc, char **argv)
 {
-    if (argc != 6) {
-        fprintf(stderr, "usage: test_https_net INDEX_URL REFERENCE_FILE ARCHIVE_URL PORT_TLS13 PORT_TLS12\n");
+    if (argc != 9) {
+        fprintf(stderr, "usage: test_https_net INDEX_URL REFERENCE_FILE ARCHIVE_URL PORT_TLS13 PORT_TLS12 ASSET_URL FROM RANGE_REFERENCE_FILE\n");
         return 2;
     }
     setvbuf(stdout, 0, _IOLBF, 0);
@@ -273,6 +292,7 @@ int main(int argc, char **argv)
     tls12("objects.githubusercontent.com", "ISRG Root YR");
     s3(atoi(argv[4]), "self-signed, TLS 1.3");
     s3(atoi(argv[5]), "self-signed, TLS 1.2 only");
+    d13(argv[6], strtoll(argv[7], 0, 10), argv[8]);
     fprintf(stderr, fails ? "test_https_net: %d FAILED\n" : "test_https_net: all passed\n", fails);
     return fails ? 1 : 0;
 }
