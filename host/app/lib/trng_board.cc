@@ -34,6 +34,11 @@ bool raw_word(uint32_t *w, uint8_t *status)
             v |= (uint32_t)TRNG_REG(5) << 8;
             v |= (uint32_t)TRNG_REG(6) << 16;
             v |= (uint32_t)TRNG_REG(7) << 24;           // +7 last: its read takes the word
+            // FAIL can rise after the status read, and the data bytes read after it are 0; it stays until reset, so a status read
+            // after +7 sees it (T239.4.2 section 5 B6)
+            if (TRNG_REG(2) & ST_FAIL) {
+                return false;
+            }
             *w = v;
             *status = st;
             return true;
