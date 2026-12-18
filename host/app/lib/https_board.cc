@@ -163,7 +163,11 @@ static int b_recv(int h, uint8_t *buf, size_t n, int timeout_ms)
     if (r >= 0) {
         return r;
     }
-    return errno == EAGAIN || errno == EWOULDBLOCK ? -2 : -1;
+    if (errno == EAGAIN || errno == EWOULDBLOCK) {
+        return -2;
+    }
+    printf("https: recv failed, errno %d\n", errno);                // what ended the connection, for the log
+    return -1;
 }
 
 static void b_close(int h)

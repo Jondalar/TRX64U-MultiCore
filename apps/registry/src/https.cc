@@ -975,6 +975,9 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
             return -1;
         }
         if (r != 0) {
+            char st[64];                                            // what ended the body, for the log (the text below names no code)
+            snprintf(st, sizeof(st), "mbedTLS %d, peer closed %d, close_notify %d", c->err, (int)c->eof, (int)c->clean);
+            logf_("https: the body from %s ended after %s bytes: %s", u.host, got, st);
             const char *how = c->err == MBEDTLS_ERR_SSL_TIMEOUT ? "The transfer from %s was too slow and is stopped after %s" : "The transfer from %s broke off after %s";
             if (clen >= 0) {
                 char sz[56];
