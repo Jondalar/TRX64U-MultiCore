@@ -20,6 +20,7 @@ uint32_t g_total;
 bool g_medium;                       // D7: the backup goes to the medium (session; DDR2 by default)
 char g_mname[24];                    // the medium's name as the board says it ("SD card", "USB stick"), "" when none is in
 bool g_busy;
+bool g_stop_ok;                                                    // a stop request (<-) is honoured at this point of the job: only while the files are backed up, before anything is deleted
 bool g_cut;                          // the drive's marker: a rewrite was cut, its files are in its backup (Compact writes them back)
 char g_note[200];                    // D6: the note of a core larger than the setting (the page's line is short, the note says it whole)
 
@@ -109,6 +110,7 @@ void check(void)
 
 int prog(void *, int pct, const char *what)
 {
+    g_stop_ok = g_stop_ok && strcmp(what, FH_PHASE_WRITE) != 0;      // once the backup is the only copy, <- is no key of this job any more
     if (g_e.progress) {
         g_e.progress(g_e.ctx, pct, what);
     }
@@ -127,7 +129,11 @@ static void cut_name(char *d, int n, const char *name, int keep)       // "Amiga
     if (len <= keep) {
         snprintf(d, (size_t)n, "%s", name);
     } else {
-        snprintf(d, (size_t)n, "%.*s..", keep, name);
+        int cut = keep;
+        while (cut > 0 && ((uint8_t)name[cut] & 0xC0) == 0x80) {       // never inside a UTF-8 sequence: back to the start of the character the cut would split
+            cut--;
+        }
+        snprintf(d, (size_t)n, "%.*s..", cut, name);
     }
 }
 
@@ -163,7 +169,9 @@ void hc_fh_texts(const FhHealth &h, HcFhView *v, char *note, int ncap)
         } else if (!s.one_run) {
             k += snprintf(v->val[2] + k, sizeof(v->val[2]) - k, bad_n == 1 ? " %u split" : " split", (unsigned)s.clusters);
         } else if (s.small) {
-            k += snprintf(v->val[2] + k, sizeof(v->val[2]) - k, bad_n == 1 ? " %u (%u from the next start)" : " small", (unsigned)s.clusters, (unsigned)s.want);
+            // the host enlarges the slot at its next start only from a free run of the setting's size (fh_ensure): without one the line says what is needed
+            const bool room = h.largest_free >= s.want;
+            k += snprintf(v->val[2] + k, sizeof(v->val[2]) - k, bad_n == 1 ? (room ? " %u (%u from the next start)" : " %u (%u needs room: Compact)") : " small", (unsigned)s.clusters, (unsigned)s.want);
         } else {
             k += snprintf(v->val[2] + k, sizeof(v->val[2]) - k, " %u", (unsigned)s.clusters);
         }
@@ -272,7 +280,7 @@ void hc_fh_app_slot_step(int dir, char *note, int n)
     g_valid = false;
     char s[24];
     mib(s, sizeof(s), (uint64_t)v * 4096);
-    // the slot is made at the host's next start, and only from a free run of that size (the Slots line and Check say when there is none); a larger slot that is there stays (a slot is never given back, D1)
+    // the slot is made at the host's next start, and only from a free run of that size (the Slots line says `needs room` when there is none); a larger slot that is there stays (a slot is never given back, D1)
     snprintf(note, (size_t)n, "Application slot %u clusters (%s), from the next start", (unsigned)v, s);
 }
 
@@ -292,8 +300,9 @@ void hc_fh_backup_step(char *note, int n)
 }
 
 bool hc_fh_busy(void) { return g_busy; }
+bool hc_fh_stoppable(void) { return g_busy && g_stop_ok; }
 
-void hc_save_busy_text(const char *who, char *out, int n) { snprintf(out, (size_t)n, "Not saved: flash drive busy (%s)", who); }
+void hc_save_busy_text(const char *who, char *out, int n) { snprintf(out, (size_t)n, "Not saved: the flash drive is busy (%s)", who); }
 
 const char *hc_save_failed_text(char *out, int n, const char *fallback)
 {
@@ -373,7 +382,7 @@ void hc_fh_note_compact(const FhResult &r, bool ok, bool medium, char *note, int
             if (r.freed) {
                 snprintf(note, (size_t)n, "Freed %u lost clusters. Nothing to compact.", (unsigned)r.freed);
             } else {
-                copy(note, n, "Nothing to compact: the free space is one run.");
+                copy(note, n, r.split ? "Packed already: bad or unfreeable clusters split the free space." : "Nothing to compact: the free space is one run.");
             }
         } else {
             snprintf(note, (size_t)n, "Compacted %u files: largest free run %u clusters (was %u)", (unsigned)r.files, (unsigned)r.largest_after, (unsigned)r.largest_before);
@@ -407,6 +416,7 @@ static bool begin_action(char *note, int n, FhIo *io)
         return false;
     }
     g_busy = true;
+    g_stop_ok = true;
     return true;
 }
 
@@ -425,6 +435,7 @@ bool hc_fh_free_lost(char *note, int n)
     }
     FhResult r;
     memset(&r, 0, sizeof(r));
+    g_stop_ok = false;                                             // no stop point: the job is a few writes
     const bool ok = fh_free_lost(io, &r);
     end_action();
     hc_fh_note_free(r, ok, note, n);
@@ -445,6 +456,7 @@ bool hc_fh_compact(char *note, int n)
     // a rewrite that was cut (here or at the last start) is written back first: Compact is its retry, never a second rewrite over its backup
     FhSink *back = due_backup(io);
     if (back) {
+        g_stop_ok = false;                                         // a cut rewrite's restore ignores a stop: its backup is the only copy
         const bool ok = fh_restore(io, *back, prog, 0, &r);
         delete back;
         end_action();
@@ -471,6 +483,7 @@ bool hc_fh_delete_copy(char *note, int n)
     if (!begin_action(note, n, &io)) {
         return false;
     }
+    g_stop_ok = false;
     const bool ok = fh_delete_core_copy(io);
     end_action();
     copy(note, n, ok ? "Core copy deleted; the next large core start writes it again" : "The core copy could not be deleted");

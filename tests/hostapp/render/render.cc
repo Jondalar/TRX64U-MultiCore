@@ -4965,6 +4965,7 @@ extern int hostui_test_job_state(void);
 extern bool hostui_test_fh_widths(int *val_w, int *note_w, int *help_w);
 #include "flashhealth_whys.h"                                   // the reasons the Flash page prints, measured at 480p (UX review 2026-12-18)
 #include "host_core_fh.h"
+#include "guardnote.h"                                           // FDRIVE_BOOT_WHO: the holder the boot check names
 static void ui2(const char *spec, const char *sc, bool ok, const char *what)
 {
     checks++;
@@ -5644,6 +5645,7 @@ static void scenarios_ui2(const char *out)
         fresh(); h.damaged = 1; texts("FAT damaged, one file");
         fresh(); h.damaged = 99999; h.torn = 99999; texts("directory damaged");
         fresh(); h.damaged = 1; h.torn = 1; texts("directory damaged, one entry");
+        fresh(); h.slots_ok = false; h.slot[FH_SLOT_APP].small = true; h.slot[FH_SLOT_APP].clusters = 9999; h.slot[FH_SLOT_APP].want = 9999; h.largest_free = 9998; h.free_sum = 9998; texts("small app, no room");
         fresh(); h.over_n = 1; h.over[0] = big; texts("core over the slot");
         for (int nr = 0; nr < 2; nr++) { fresh(); h.slots_ok = false; h.needs_room = nr; h.need_run = 99999; texts(nr ? "slot needs room" : "slot missing or split"); }
         for (int c = 0; c < 64; c++) {                                  // every state of the three slots: ok, missing, split, small
@@ -5658,12 +5660,14 @@ static void scenarios_ui2(const char *out)
         bool sl = true;                                                 // the setting above the slot: says what it means, not "small"
         fresh(); h.slot[FH_SLOT_APP].small = true; h.slot[FH_SLOT_APP].clusters = 512; h.slot[FH_SLOT_APP].want = 576; h.slots_ok = false; texts("small app");
         sl = !strcmp(v.val[2], "app 512 (576 from the next start)");
+        fresh(); h.slot[FH_SLOT_APP].small = true; h.slot[FH_SLOT_APP].clusters = 512; h.slot[FH_SLOT_APP].want = 576; h.slots_ok = false; h.largest_free = 575; h.free_sum = 575; texts("small app, no room");
+        sl = sl && !strcmp(v.val[2], "app 512 (576 needs room: Compact)");
         // the questions
         static char q[200];
         { const char *med[] = { "", "SD card", "USB stick" };
           for (int c = 0; c < 2; c++) for (int m = 0; m < 3; m++) { hc_fh_compact_question(c, med[m], q, sizeof(q)); fit("question", q, nw); } }
         // the refusals and every holder of the drive's lock
-        static const char *const holders[] = { "a write of the host", "the update", "the boot check of the flash drive", "a core start", "a large core start", "the format", "the fast-start record", "an F8 action", "an FTP upload" };
+        static const char *const holders[] = { "a write of the host", "the update", FDRIVE_BOOT_WHO, "a core start", "a large core start", "the format", "the fast-start record", "an F8 action", "an FTP upload" };
         for (const char *wh : holders) {
             hc_fh_busy_text(wh, q, sizeof(q)); fit("refusal", q, nw);
             hc_save_busy_text(wh, q, sizeof(q)); fit("save refused", q, nw);
@@ -5690,6 +5694,7 @@ static void scenarios_ui2(const char *out)
           hc_fh_note_restore(r, false, q, sizeof(q)); fit("not written back", q, nw);
           r.files = 0; hc_fh_note_compact(r, true, false, q, sizeof(q)); fit("freed, nothing to compact", q, nw);
           r.freed = 0; hc_fh_note_compact(r, true, false, q, sizeof(q)); fit("nothing to compact", q, nw);
+          r.split = true; hc_fh_note_compact(r, true, false, q, sizeof(q)); fit("packed, free space split", q, nw); r.split = false;
           hc_fh_note_free(r, true, q, sizeof(q)); fit("no lost clusters", q, nw);
           r.why = "x"; r.backup_left = true;
           hc_fh_note_compact(r, false, false, q, sizeof(q)); fit("files in DDR2", q, nw);
@@ -5726,18 +5731,18 @@ static void scenarios_ui2(const char *out)
         set_pick("Backup while compacting"); foot = foot && foot_is(chg);
         set_pick("Protect Flash from updates"); foot = foot && foot_is(chg);
         for (const char *row : { "Free lost clusters", "Compact", "Delete the core copy", "Format flash drive" }) { set_pick(row); foot = foot && foot_is(run); }
-        static std::string job_foot;
-        g_rig_fh_tick = [](int pct) { if (pct == 10) job_foot = hostui_test_foot(); };
+        static std::string job_foot, write_foot;
+        g_rig_fh_tick = [](int pct) { if (pct == 10) job_foot = hostui_test_foot(); if (pct == 60) write_foot = hostui_test_foot(); };
         set_pick("Compact"); hostui_test_key(KEY_RETURN); hostui_test_key(KEY_RETURN);
         g_rig_fh_tick = 0;
-        foot = foot && job_foot == "<- stops";
+        foot = foot && job_foot == "<- stops" && write_foot == hc_foot(HCF_SET_WRITE) && write_foot.find("do not power off") != std::string::npos && write_foot.find("<-") == std::string::npos;   // the stop is honoured while the files are backed up; the write-back ignores it
         set_pick("Compact"); foot = foot && foot_is(run);         // the job is over: the row's own foot again
         hostui_test_key('2'); set_pick("Ethernet"); foot = foot && foot_is(chg);   // tab 2 still has its change keys
         hostui_test_key('4'); foot = foot && foot_is(hc_foot(HCF_SET_REG));                 // tab 4 keeps A and DEL
         hostui_test_key('1'); foot = foot && std::string(hostui_test_foot()).find("LEFT/RIGHT or RETURN change    1-4 tab") != std::string::npos;      // tab 1 keeps its picture and colour test
         hostui_test_key('3');
-        printf("ux flash foot: change \"%s\", run \"%s\", job \"%s\"\n", chg.c_str(), run.c_str(), job_foot.c_str());
-        ui2("T327", "S7", foot, "UX review 2026-12-18: the foot of tab 3: a settings row \"LEFT/RIGHT or RETURN change\", an action row (Free lost clusters, Compact, Delete the core copy, Format flash drive) \"RETURN run\", a running Compact \"<- stops\" only; tabs 1, 2 and 4 unchanged");
+        printf("ux flash foot: change \"%s\", run \"%s\", job \"%s\", write-back \"%s\"\n", chg.c_str(), run.c_str(), job_foot.c_str(), write_foot.c_str());
+        ui2("T327", "S7", foot, "UX review 2026-12-18: the foot of tab 3: a settings row \"LEFT/RIGHT or RETURN change\", an action row (Free lost clusters, Compact, Delete the core copy, Format flash drive) \"RETURN run\", a running Compact \"<- stops\" only while the files are backed up and \"Writing the drive: do not power off\" from the write-back on; tabs 1, 2 and 4 unchanged");
         hostui_test_mode(VID_SYS_PAL50, VID_HDMI_1080P);
     }
 

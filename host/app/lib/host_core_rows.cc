@@ -1058,7 +1058,7 @@ int hc_set_foot(void)
     }
     if (hc_nav().stab == 2) {                                  // T327 S7 (UX review 2026-12-18): an action row says RETURN run, a running job only <- stops
         if (hc_fh_busy()) {
-            return HCF_SET_JOB;
+            return hc_fh_stoppable() ? HCF_SET_JOB : HCF_SET_WRITE;
         }
         int k[HC_SET_KINDS_CAP];
         const int n = hc_set_kinds(k), i = hc_nav().ssel;

@@ -15,6 +15,7 @@ enum FhSlotId { FH_SLOT_BIT = 0, FH_SLOT_APP, FH_SLOT_REC, FH_SLOTS };
 #define FH_PATH_STAMP  "/legacy/fullcore.stm"
 #define FH_PATH_RSTAMP "/trx/hostrecovery.stm"
 #define FH_PATH_SECRET "/trx/tls.sessions"      // T239.4.2 D11: holds TLS session keys; never copied off the flash drive (a compaction drops it)
+#define FH_TORN_PREFIX "/fhtorn-"               // "/fhtorn-<n>.mrk", an empty file in the root: the boot check has settled a drive with n erased directory entries (0xFF, never reused until Format): it waited for a late medium once and found no backup, or restored one. The same count is not waited for again (B6).
 #define FH_DONE_PREFIX "/fhdone-"               // "/fhdone-<generation>.mrk", an empty file in the root: the last rewrite that finished on this drive (T327 fix check, B3). A pending record of a
                                                 // generation not above it is stale. Kept by a rewrite (not in the backup, not wiped), replaced by the next one, cleared by Format
 #define FH_MARK_PREFIX "/fhrewrite-"            // "/fhrewrite-<token>-<serial>-<kept>.mrk", an empty file (no cluster) on the drive while a compaction rewrites it: names the
@@ -171,6 +172,7 @@ FhSink *fh_file_sink(FoFs *fs, const char *path, const char *medium_name);
 // ---- the operations (D5, D7, D8) ------------------------------------------------------------------------------------------------------------------
 typedef int (*fh_progress_t)(void *ctx, int pct, const char *what);   // a non-zero return stops the operation (a compaction stops only before it deletes)
 
+#define FH_PHASE_WRITE "Writing the files back"   // the progress text from the point of no return on (the backup is the only whole copy): a stop request is not honoured from here
 struct FhResult {
     bool ok;
     const char *why;           // when not
@@ -180,6 +182,7 @@ struct FhResult {
     bool deleted_copy;         // the core copy in legacy/ was deleted (D8, step 1)
     bool compacted;            // the drive was compacted (D8, step 2)
     bool restored;             // an interrupted compaction was completed from its backup
+    bool split;                // nothing was compacted (the files are packed) and the free space is still in pieces: bad or unfreeable clusters split it
     bool backup_left;          // a compaction failed after the drive was emptied and the files could not be written back: they are only in the backup
 };
 
@@ -200,6 +203,11 @@ bool fh_restore_due(const FhIo &io, FhSink &sink);
 // A pending record of this volume that is not due because the drive already holds every file of it (no marker, newer than the done marker): finishes it as a whole rewrite ends (done
 // marker, record, backup), so a later change of a file's size never brings the old backup back. true: retired.
 bool fh_retire_stale(const FhIo &io, FhSink &sink);
+// A pending record of this volume whose generation the drive's done marker has reached goes with its backup (it can never be due). true: it went.
+bool fh_drop_stale(const FhIo &io, FhSink &sink);
+// The erased directory entries (FhHealth::torn_seen) the boot check has settled (FH_TORN_PREFIX): true when `torn` is the count it wrote. fh_torn_settle writes it (the older one goes after the new one).
+bool fh_torn_settled(const FhIo &io, uint32_t torn);
+void fh_torn_settle(const FhIo &io, uint32_t torn);
 // The drive's marker names a backup in DDR2 (lost with the power): true. fh_forget_cut removes the marker - the board does it when no DDR2 backup is due after a
 // start, so the drive is not held for a backup that is gone.
 bool fh_cut_in_ram(const FhIo &io);

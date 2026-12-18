@@ -1445,11 +1445,11 @@ void (*g_rig_fh_tick)(int pct);                        // a bench looks at the s
 bool fh_compact(const FhIo &, FhSink &, fh_progress_t prog, void *pctx, FhResult *r)
 {
     memset(r, 0, sizeof(*r));
-    static const char *const what[3] = { "Backing up", "Writing back", "Checking" };
     for (int pct = 0; pct <= 100; pct += 5) {
         g_bench_ticks += 60;
         if (g_rig_fh_tick) g_rig_fh_tick(pct);
-        if (prog && prog(pctx, pct, what[pct < 40 ? 0 : pct < 90 ? 1 : 2]) && pct < 90) {
+        // as the real code: a stop request is honoured only while the files are backed up (to 40 %), before anything is deleted
+        if (prog && prog(pctx, pct, pct < 40 ? "Backing up the flash drive" : FH_PHASE_WRITE) && pct < 40) {
             r->why = "stopped with <- before anything was deleted";
             return false;
         }

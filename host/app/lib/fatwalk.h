@@ -59,7 +59,7 @@ void fat_no_run_text(char *out, unsigned max, const FatGeo *g, uint32_t size);
 #define FAT_NAME_MAX 63
 #define FAT_DEPTH_MAX 8
 #define FAT_PINS 4                // paths the walk finds wherever they are in the walk order (the slots, the rewrite's marker), past the list too; a pin that ends in '*'
-                                  // takes the first path that starts with what is before it
+                                  // takes the first path that starts with what is before it; one that ends in '+' takes the highest (by name, case ignored)
 // owner[] values: 0 free, 1 lost, 2 bad, an entry of the list i + 4 (the list holds at most FAT_ENT_CAP), a pinned path FAT_OWN_PIN + k, any other entry FAT_OWN_OTHER
 #define FAT_OWN_FREE  0
 #define FAT_OWN_LOST  1

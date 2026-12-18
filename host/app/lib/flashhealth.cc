@@ -141,7 +141,7 @@ bool fh_check(const FhIo &io, const FhConfig &cfg, const FhCoreApp *cores, int n
         h->not_compactable = FHW_A_FILE_NAME_HAS_A_CHARACTER_;
     } else if (h->damaged) {
         h->compactable = false;
-        h->not_compactable = DAMAGED_TEXT;
+        h->not_compactable = h->torn ? DIR_DAMAGED_TEXT : DAMAGED_TEXT;
     } else if (s.crosslinked || s.chain_errors) {
         h->compactable = false;
         h->not_compactable = FHW_THE_FILE_SYSTEM_HAS_ERRORS_B;
@@ -598,7 +598,8 @@ struct Mark {
 
 static bool is_mark(const char *path)
 {
-    return !strncasecmp(path, FH_MARK_PREFIX, sizeof(FH_MARK_PREFIX) - 1) || !strncasecmp(path, FH_DONE_PREFIX, sizeof(FH_DONE_PREFIX) - 1);   // the rewrite's marker and the done marker: no files of the person's
+    return !strncasecmp(path, FH_MARK_PREFIX, sizeof(FH_MARK_PREFIX) - 1) || !strncasecmp(path, FH_DONE_PREFIX, sizeof(FH_DONE_PREFIX) - 1) ||
+           !strncasecmp(path, FH_TORN_PREFIX, sizeof(FH_TORN_PREFIX) - 1);   // the rewrite's marker, the done marker and the settled count: no files of the person's
 }
 // T239.4.2 D11: the TLS sessions hold keys and stay on the flash drive: the backup on SD or USB never carries them (a compaction drops them; the next
 // connection makes a full handshake)
@@ -653,11 +654,12 @@ static void mark_remove(const FhIo &io)
 // The done marker (T327 fix check, B3): "/fhdone-<generation>.mrk", an empty file in the root, written by a rewrite that finished. The generation of a rewrite is the done marker's plus one, and its
 // pending record carries it: a pending record whose generation the done marker has reached is of a rewrite that finished and is never written back, whatever the drive holds now. This is what
 // the backup place cannot say when it is out of reach at the end (a card pulled: its record stays) and what a later change of the drive (a file that changed size) cannot undo.
-// done_read: the highest generation found (0: none; a generation is never 0).
+// done_read: the highest generation of every "/fhdone-*" entry of the root (0: none; a generation is never 0). More than one is there while done_write is between its two steps, or when
+// the drive refused to delete an older one: the highest says where the drive is, never the first the walk meets.
 static bool done_find(const FhIo &io, char *path, int max, uint32_t *gen)
 {
     FatScan s;
-    const char *pin[1] = { FH_DONE_PREFIX "*" };
+    const char *pin[1] = { FH_DONE_PREFIX "+" };
     if (fat_scan(io.rd, io.rctx, 0, 0, &s, pin, 1) != FAT_OK) {
         return false;
     }
@@ -680,23 +682,36 @@ static uint32_t done_read(const FhIo &io)
     return done_find(io, p, sizeof(p), &g) ? g : 0;
 }
 
-// Replaces the done marker by one of `gen`: the older goes first, then the new one is made. A failure leaves what is there.
-static bool done_write(const FhIo &io, uint32_t gen)
+// Replaces the done marker by one of `gen`: the new one is made FIRST, the older ones go after it (by name: every generation below, up to 8 back; the marker is empty, so a name that is not there
+// costs a lookup). A cut between the two steps leaves both, and the highest counts; the other order left a window with none, in which a pending record of an older rewrite on a card looked due.
+// false: the new one could not be made (what is there stays). An older one the drive refuses to delete stays too, harmless.
+static void done_prune(const FhIo &io, uint32_t gen)
 {
-    char path[32], old[FAT_PATH_MAX];
-    snprintf(path, sizeof(path), FH_DONE_PREFIX "%08x.mrk", (unsigned)gen);
-    for (int i = 0; i < 4; i++) {
-        uint32_t g;
-        if (!done_find(io, old, sizeof(old), &g)) {
-            break;
-        }
-        if (!io.fs->remove(old)) {
-            return false;                                       // the old one stays: it still says its (lower) generation
-        }
+    for (uint32_t g = gen - 1; g >= 1 && g + 8 > gen; g--) {
+        char old[32];
+        snprintf(old, sizeof(old), FH_DONE_PREFIX "%08x.mrk", (unsigned)g);
+        io.fs->remove(old);
     }
+}
+static bool done_create(const FhIo &io, const char *path)
+{
     bool no_run = false;
     void *h = io.fs->create(path, 0, &no_run);
     return h && io.fs->close(h);
+}
+static bool done_write(const FhIo &io, uint32_t gen)
+{
+    char path[32];
+    snprintf(path, sizeof(path), FH_DONE_PREFIX "%08x.mrk", (unsigned)gen);
+    if (done_read(io) >= gen) {                                 // already there (a cut between the two steps was finished by a restore): only the older ones are left
+        done_prune(io, gen);
+        return true;
+    }
+    if (!done_create(io, path)) {
+        return false;
+    }
+    done_prune(io, gen);
+    return true;
 }
 
 // Does the drive hold every file of the container with the size the container says? (The data is not compared: the question is whether a rewrite that lost its marker got as far
@@ -787,6 +802,52 @@ bool fh_retire_stale(const FhIo &io, FhSink &sink)
     memset(&r, 0, sizeof(r));
     finish_rewrite(io, sink, &r);
     return true;
+}
+
+// The settled count of erased directory entries (FH_TORN_PREFIX): the boot check waits for a late medium on a drive with erased entries and no marker (B6), once per count - the erased entries
+// stay after a restore and would hold every later start for the wait. A tear that adds entries is a new count and is waited for again.
+static uint32_t torn_read(const FhIo &io)
+{
+    FatScan s;
+    const char *pin[1] = { FH_TORN_PREFIX "+" };
+    if (fat_scan(io.rd, io.rctx, 0, 0, &s, pin, 1) != FAT_OK) {
+        return 0;
+    }
+    unsigned n = 0;
+    char end[8] = "";
+    const bool ok = s.pin_found[0] && !s.pin[0].dir && sscanf(s.pin[0].path + sizeof(FH_TORN_PREFIX) - 1, "%8x%4s", &n, end) == 2 && !strcmp(end, ".mrk");
+    fat_scan_free(&s);
+    return ok ? n : 0;
+}
+bool fh_torn_settled(const FhIo &io, uint32_t torn) { return torn && torn_read(io) == torn; }
+void fh_torn_settle(const FhIo &io, uint32_t torn)
+{
+    const uint32_t old = torn_read(io);
+    char path[32];
+    snprintf(path, sizeof(path), FH_TORN_PREFIX "%08x.mrk", (unsigned)torn);
+    if (!torn || old == torn) {
+        return;
+    }
+    bool no_run = false;
+    void *h = io.fs->create(path, 0, &no_run);
+    if (h && io.fs->close(h) && old) {
+        snprintf(path, sizeof(path), FH_TORN_PREFIX "%08x.mrk", (unsigned)old);
+        io.fs->remove(path);
+    }
+}
+
+// A pending record of this volume that the drive's done marker has reached (its generation <= the marker's) belongs to a rewrite that finished: it can never be due, and it goes with its
+// backup now, not when the marker happens to vanish. Not while the rewrite's marker is on the drive (the marker alone says a backup is wanted). true: it went.
+bool fh_drop_stale(const FhIo &io, FhSink &sink)
+{
+    FatGeo g;
+    Mark m;
+    uint32_t pt, ps, pn, pg;
+    if (!sink.pending(&pt, &ps, &pn, &pg) || fat_geometry(io.rd, io.rctx, &g) != FAT_OK || ps != g.serial || pn != g.nclust || mark_read(io, &m) || pg > done_read(io)) {
+        return false;
+    }
+    const bool pc = sink.drop_pending();                        // the record first: a cut between the two leaves a container nobody asks for, never a record over nothing
+    return sink.discard() && pc;
 }
 
 // the backup place carries a pending record (the container is read only then: a place without one is not a cut rewrite's, unless the marker says so)
@@ -1007,7 +1068,7 @@ static bool apply_container(const FhIo &io, FhSink &k, uint32_t records, fh_prog
             ok = false;
         }
         n++;
-        if (ok && prog_call(prog, pctx, 40 + 60 * (int)n / (int)(records + 1), "Writing the files back")) {
+        if (ok && prog_call(prog, pctx, 40 + 60 * (int)n / (int)(records + 1), FH_PHASE_WRITE)) {
             // a stop request is not honoured while the drive is written back: the backup is the only copy
         }
     }
@@ -1141,7 +1202,7 @@ bool fh_free_lost(const FhIo &io, FhResult *r)
     FhHealth h;
     fh_check(io, cfg, 0, 0, &h);
     if (!h.ok || !h.walk_exact) {
-        r->why = !h.ok ? h.why : h.incomplete ? FHW_A_FOLDER_IS_TOO_DEEP_NO_CLUS : h.damaged ? DAMAGED_TEXT : FHW_THE_FILE_SYSTEM_HAS_ERRORS_B;
+        r->why = !h.ok ? h.why : h.incomplete ? FHW_A_FOLDER_IS_TOO_DEEP_NO_CLUS : h.damaged ? (h.torn ? DIR_DAMAGED_TEXT : DAMAGED_TEXT) : FHW_THE_FILE_SYSTEM_HAS_ERRORS_B;
         fh_release(&h);
         return false;
     }
@@ -1224,6 +1285,7 @@ bool fh_compact(const FhIo &io, FhSink &sink, fh_progress_t prog, void *pctx, Fh
     if (tidy) {
         r->ok = true;
         r->largest_after = h.largest_free;
+        r->split = h.largest_free < h.free_sum;
         fh_release(&h);
         return true;
     }
@@ -1257,7 +1319,8 @@ bool fh_compact(const FhIo &io, FhSink &sink, fh_progress_t prog, void *pctx, Fh
         fh_release(&h);
         return false;
     }
-    // from here the backup is the only whole copy
+    // from here the backup is the only whole copy: the page stops offering <- (the answer of this call is not looked at)
+    prog_call(prog, pctx, 40, FH_PHASE_WRITE);
     ok = wipe(io, h);
     fh_release(&h);
     if (!ok) {
@@ -1339,7 +1402,7 @@ bool fh_ensure(const FhIo &io, const FhConfig &cfg, FhSink *sink, fh_progress_t 
             return false;
         }
         if (h.damaged) {                                         // review 2, finding 1: a torn FAT: no slot is made, nothing is freed or rewritten (a cut rewrite was restored above)
-            r->why = DAMAGED_TEXT;
+            r->why = h.torn ? DIR_DAMAGED_TEXT : DAMAGED_TEXT;
             fh_release(&h);
             return false;
         }

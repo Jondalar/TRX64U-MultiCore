@@ -43,6 +43,7 @@ void hc_fh_backup_step(char *note, int n);
 const char *hc_save_failed_text(char *out, int n, const char *fallback);
 void hc_save_busy_text(const char *who, char *out, int n);        // the text for a holder `who` (the bench builds it for every holder of the drive's lock)
 void hc_fh_busy_text(const char *who, char *t, int n);            // the refusal of an action while `who` holds the drive
+bool hc_fh_stoppable(void);                                       // a long action runs and <- stops it (only while a compaction backs up, before it deletes); else it runs to its end
 bool hc_fh_busy(void);                                            // a long action runs: nothing else starts
 const char *hc_fh_blocked(void);                                  // why an action cannot start now (a flash job, the drive's lock in another task, an FTP upload); null: it can
 void hc_fh_compact_ask(char *q, int n);                           // the question of Compact (D7: it names the backup place)

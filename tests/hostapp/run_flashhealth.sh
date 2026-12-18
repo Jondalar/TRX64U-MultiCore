@@ -106,7 +106,7 @@ fh_control fh_stage_guard_off flashhealth_board.cc 's/    if (!due) {/    if (tr
 fh_control fh_meta_dropped flashhealth.cc 's/^                io.fs->set_meta(path, FhMeta{/                if (false) io.fs->set_meta(path, FhMeta{/' f17
 fh_control fh_tidy_only_free_run flashhealth.cc 's/    bool tidy = h.largest_free == h.free_sum || h.packed;/    bool tidy = h.largest_free == h.free_sum;/' f17
 fh_control fh_tmp_always flashhealth_board.cc 's/fopen(name\[i\], FA_WRITE | FA_CREATE_NEW, \&f)/fopen(name[i], FA_WRITE | FA_CREATE_ALWAYS, \&f)/' f17
-fh_control fh_marker_anywhere fatwalk.cc 's|pre ? !isdir \&\& !s.pin_found\[q\] \&\& !strncasecmp(t.path, c.pins\[q\], pl - 1) \&\& !strchr(t.path + pl - 1, ./.) :|pre ? !s.pin_found[q] \&\& !strncasecmp(t.path, c.pins[q], pl - 1) :|' f17
+fh_control fh_marker_anywhere fatwalk.cc 's|hi ? !isdir \&\& (hi|hi ? (hi|' f17
 # fix check 3 (§5): B1 a torn directory sector is damage; B3 the pending record goes before the marker, a done marker (generation) makes a record that outlived its rewrite stale, a record
 # that cannot be seen is not cleared; B4/B7 the staging guard asks the DDR2 container (marker or pending record), a marker with no container refuses nothing; B6 a late medium is waited for
 # without a marker when the root directory is torn
@@ -120,5 +120,12 @@ fh_control fh_stuck_marker_text flashhealth_board.cc 's/    if (lost_ram \&\& fh
 # fix check 3 follow-up: a record over a whole drive is retired, never left to come back after a later change of a file's size
 fh_control fh_retire_off flashhealth.cc 's/    finish_rewrite(io, sink, \&r);/    ;/' f18b3r
 fh_control fh_boot_no_retire flashhealth_board.cc 's/        retire_stale_records(io);/        ;/' f18b3r
-fh_control fh_boot_no_torn_wait flashhealth_board.cc 's/(cut \&\& keeps) || (!cut \&\& torn \&\& !medium_present())/(cut \&\& keeps)/' f18b6
+fh_control fh_boot_no_torn_wait flashhealth_board.cc 's/(cut \&\& keeps) || torn_wait, /(cut \&\& keeps), /' f18b6
+# fix check 5, HIGH-2: the done marker is made before the older one goes; the highest of several counts; a record the marker has reached goes at the start
+fh_control fh_done_remove_first flashhealth.cc 's/^    done_prune(io, gen);$/    ;/;s/^    if (!done_create(io, path)) {$/    done_prune(io, gen); if (!done_create(io, path)) {/' f18b3d
+fh_control fh_done_first_found flashhealth.cc 's/FH_DONE_PREFIX "+"/FH_DONE_PREFIX "*"/' f18b3h
+fh_control fh_no_eager_drop flashhealth_board.cc 's/^    drop_stale_records(io); .*$/    ;/' f18b3e
+# fix check 5, MEDIUM: the wait for a late medium ends when a medium is in, and is made once per count of erased entries
+fh_control fh_wait_ignores_medium flashhealth_board.cc 's/        if (any_medium_ends \&\& medium_present()) {/        if (false) {/' f18b6w
+fh_control fh_torn_never_settled flashhealth_board.cc 's/^        fh_torn_settle(io, h.torn_seen); .*$/        ;/' f18b6w
 echo "run_flashhealth: ok"

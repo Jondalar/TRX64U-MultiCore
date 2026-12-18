@@ -142,7 +142,7 @@ static void provision_task(void *)
 {
     FoFs *fs = hostfs_fo();
     guard_install_fs(fs);
-    fdrive_take("the boot check of the flash drive");   // T327: the job is a writer of /Flash from the boot check to the end of the provisioning
+    fdrive_take(FDRIVE_BOOT_WHO);   // T327: the job is a writer of /Flash from the boot check to the end of the provisioning
     // the flash drive may not be mounted yet
     FoStat st;
     for (int i = 0; i < 120 && !fs->stat("/Flash", &st); i++) {

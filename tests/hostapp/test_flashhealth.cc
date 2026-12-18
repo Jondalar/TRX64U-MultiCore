@@ -31,6 +31,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <iterator>
 
 static int fails, checks;
 #define CHECK(c) do { checks++; if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -298,7 +299,7 @@ static void snap_dir(const std::string &vp, Snap &s)
     f_closedir(&d);
     for (auto &e : list) {
         std::string p = vp + "/" + e.first;
-        if (vp.empty() && !e.second && !strncmp(e.first.c_str(), "fhdone-", 7)) continue;      // the done marker is the drive's own state, not a file of the person's
+        if (vp.empty() && !e.second && (!strncmp(e.first.c_str(), "fhdone-", 7) || !strncmp(e.first.c_str(), "fhtorn-", 7))) continue;      // the done marker is the drive's own state, not a file of the person's
         if (e.second) { s.dirs.push_back(p); snap_dir(p, s); }
         else { uint32_t c, n; CHECK(fcrc(p.c_str(), &c, &n)); s.files[p] = { c, n }; }
     }
@@ -1894,6 +1895,11 @@ static void f18_stale_pending()
     CHECK(power_dead);
     g_medium.cut_at_pnd_remove = false;
     reboot();
+    {
+        FhHealth hc = chk();
+        CHECK(hc.cut_rewrite);                                  // the record goes BEFORE the marker: at this cut the marker is still on the drive (the files are written again at the start)
+        fh_release(&hc);
+    }
     fh_board_boot_check();
     CHECK(put("/readme.txt", 7, 202, false));                   // the person's change: the file changes size
     CHECK(put("/new.txt", 3000, 203, false));
@@ -1931,8 +1937,17 @@ static void f18_stale_pending()
     CHECK(put("/after.bin", 9 * CL, 204, false));
     mine = snap();
     reboot();
+    g_medium.sd = false;                                        // the card is not in at the start: the record is not seen, so nothing drops it
     fh_board_boot_check();
+    g_medium.sd = true;                                         // it comes in later and the next check of the drive (an update's room, an F8 action) finds the record: the done marker alone says it is stale
+    m = medium_sink();
+    CHECK(fh_ensure(io(), cfg0(), m, 0, 0, &r));
+    delete m;
+    CHECK(size_of("/readme.txt") == 7 && same(mine, snap()) && g_medium.files[std::string(BAK) + ".pnd"].size() == 24);
+    reboot();
+    fh_board_boot_check();                                      // the start with the card in drops it
     CHECK(size_of("/readme.txt") == 7 && same(mine, snap()));
+    CHECK(!g_medium.files.count(std::string(BAK) + ".pnd") || g_medium.files[std::string(BAK) + ".pnd"].empty());
     // generations: a second rewrite is the next one, the older done marker goes
     CHECK(put("/gap1.bin", 20 * CL, 203, true));
     CHECK(put("/gap2.bin", 20 * CL, 205, true));
@@ -1954,7 +1969,7 @@ static void f18_stale_pending()
            "calls stale: a file changed since is never written back, the generation of a later rewrite replaces the older marker, a record on a medium that is not there is not 'cleared'\n");
 }
 
-// B3 follow-up: a pending record that is newer than the drive's done marker, no marker, every file on the drive (a cut whose torn root sector took only the marker entry): not due, so the boot
+// B3 follow-up: a pending record that is newer than the drive's done marker, no marker, every file on the drive (a done_write that failed while the card was pulled): not due, so the boot
 // check retires it; a file the person changes afterwards is never overwritten by the old backup
 static void f18_retire_pending()
 {
@@ -1974,12 +1989,14 @@ static void f18_retire_pending()
     g_medium.sd = true;
     g_medium.pnd_reads = 0;
     g_medium.vanish_at_pnd_read = reads - 1;                    // the card goes with the last read of the record: the record stays
+    CHECK(f_mkdir("0:/fhdone-00000001.mrk") == FR_OK);          // the drive cannot make the done marker (a folder holds its name): done_write fails, as a full root directory or a refused create would
     m = medium_sink();
     CHECK(fh_compact(io(), *m, 0, 0, &r) && r.compacted);
     delete m;
     g_medium.vanish_at_pnd_read = -1;
     g_medium.sd = true;
-    CHECK(f_unlink("0:/fhdone-00000001.mrk") == FR_OK);          // the drive's own loss: the done marker and the cut marker are gone, the files are all there
+    CHECK(r.why && strstr(r.why, "flashdrive.bak.pnd"));        // the end of the rewrite said so, and names the remedy: no done marker, the record still on the card
+    CHECK(f_unlink("0:/fhdone-00000001.mrk") == FR_OK);          // the cause is gone at the next start: no marker of any kind, every file on the drive
     CHECK(!exists("/fhdone-00000001.mrk"));
     CHECK(g_medium.files[std::string(BAK) + ".pnd"].size() == 24 && g_medium.files[BAK].size() > 1000);
     Snap whole = snap();
@@ -2085,12 +2102,199 @@ static void f18_late_medium()
     printf("PASS F18 B6: no marker, erased directory entries and no medium: the start waits for the medium (5 looks here) and writes the files back from its pending record\n");
 }
 
+// A rewrite A that finished while the card was pulled: its pending record (generation 1) and container stay on the card, the drive's done marker says 1. The card is back afterwards.
+static void pulled_card_rewrite()
+{
+    FhResult r;
+    messy();
+    g_medium.files.clear();
+    g_medium.sd = true;
+    g_medium.pnd_reads = 0;
+    g_medium.vanish_at_pnd_read = -1;
+    FhSink *m = medium_sink();
+    CHECK(fh_compact(io(), *m, 0, 0, &r) && r.compacted);
+    delete m;
+    const int reads = g_medium.pnd_reads;
+    messy();
+    g_medium.files.clear();
+    g_medium.sd = true;
+    g_medium.pnd_reads = 0;
+    g_medium.vanish_at_pnd_read = reads - 1;
+    m = medium_sink();
+    CHECK(fh_compact(io(), *m, 0, 0, &r) && r.compacted);
+    delete m;
+    g_medium.vanish_at_pnd_read = -1;
+    g_medium.sd = true;
+    CHECK(exists("/fhdone-00000001.mrk"));
+    CHECK(g_medium.files[std::string(BAK) + ".pnd"].size() == 24 && g_medium.files[BAK].size() > 1000);
+}
+static void ddr2_gone() { memset(fh_bench_ddr2, 0, sizeof(fh_bench_ddr2)); }
+
+// B3 (HIGH-2, a): the done marker is replaced without a moment of none. A's record stays on the card (pulled at the end); the person changes files; a later Compact B to DDR2 ends in done_write, the
+// power goes inside it, DDR2 is gone with it: whichever write it was, the next start must not write A's old files over the drive.
+static void f18_done_cut()
+{
+    printf("-- F18 B3 a cut inside the done marker's replacement\n");
+    pulled_card_rewrite();
+    CHECK(put("/readme.txt", 7, 202, false));                   // since A: a file changed size, a file is new
+    CHECK(put("/new.txt", 3000, 203, false));
+    CHECK(put("/gap1.bin", 20 * CL, 203, true));                // a gap to close: B has something to compact
+    CHECK(put("/gap2.bin", 20 * CL, 205, true));
+    CHECK(f_unlink("0:/gap1.bin") == FR_OK);
+    const Snap mine = snap();
+    const std::vector<uint8_t> disk0 = disk;
+    const std::map<std::string, std::vector<uint8_t>> card0 = g_medium.files;
+    FhResult r;
+    ddr2_gone();
+    uint64_t w0 = sector_writes;
+    {
+        CutRam d;
+        CHECK(fh_compact(io(), d, 0, 0, &r) && r.compacted);
+    }
+    const int64_t total = (int64_t)(sector_writes - w0);
+    CHECK(exists("/fhdone-00000002.mrk") && !exists("/fhdone-00000001.mrk"));
+    int tail = 0, both = 0, none = 0;
+    for (int64_t k = total - 16; k <= total; k++) {
+        disk = disk0;
+        g_medium.files = card0;
+        g_medium.sd = true;
+        reboot();
+        ddr2_gone();
+        writes_left = k;
+        {
+            CutRam d;
+            fh_compact(io(), d, 0, 0, &r);
+        }
+        if (!power_dead) continue;
+        reboot();
+        Snap now = snap();
+        for (auto i = now.files.begin(); i != now.files.end();) i = !i->first.compare(0, 11, "/fhrewrite-") ? now.files.erase(i) : std::next(i);   // the cut marker is still there
+        const bool all_there = same(mine, now);                  // the cut is after the write-back: the drive holds every file of B
+        both += exists("/fhdone-00000001.mrk") && exists("/fhdone-00000002.mrk");
+        none += !exists("/fhdone-00000001.mrk") && !exists("/fhdone-00000002.mrk");
+        ddr2_gone();                                            // DDR2 goes with the power: only the card's record is left
+        g_medium.sd = true;
+        fh_board_boot_check();
+        if (all_there) {
+            tail++;
+            if (!same(mine, snap()) || size_of("/readme.txt") != 7) printf("  cut at write %lld of %lld: the drive was written over\n", (long long)k, (long long)total);
+            CHECK(same(mine, snap()) && size_of("/readme.txt") == 7 && exists("/new.txt"));
+            CHECK(exists("/fhdone-00000001.mrk") || exists("/fhdone-00000002.mrk"));
+        }
+    }
+    printf("  %d cuts after the write-back, %d with both done markers, %d with none\n", tail, both, none);
+    CHECK(tail >= 4 && both >= 1 && none == 0);
+    printf("PASS F18 B3 done: a cut at each of the last %d writes of a Compact to DDR2 with the power (and DDR2) gone: the done marker is made before the older one is removed (both there at one cut, never none), "
+           "A's record on the card is never written over the drive\n", (int)tail);
+}
+
+// B3 (HIGH-2, b): more than one done marker (a drive that refused to delete the older one, a cut between the two steps): the highest generation counts, not the one the walk meets first
+static void f18_done_highest()
+{
+    printf("-- F18 B3 the highest done marker\n");
+    pulled_card_rewrite();                                      // A: generation 1, the card's record says 1
+    {
+        FhSink *k = fh_file_sink(&g_medium, BAK, "SD card");
+        uint32_t t, sn, n, g;
+        CHECK(k->pending(&t, &sn, &n, &g) && g == 1);
+        CHECK(k->set_pending(t, sn, n, 2));                     // as if the record were of a rewrite B (generation 2) that finished while the card was pulled
+        delete k;
+    }
+    CHECK(f_unlink("0:/fhdone-00000001.mrk") == FR_OK && put("/fhdone-00000001.mrk", 0, 9, false) && put("/fhdone-00000002.mrk", 0, 9, false));   // its done marker beside the older one the drive had not removed: made in this order, the walk meets 1 first
+    CHECK(put("/readme.txt", 7, 202, false));                   // since: a file changed size
+    CHECK(put("/new.txt", 3000, 203, false));
+    const Snap mine = snap();
+    reboot();
+    {
+        DIR d; FILINFO fi; std::string first;
+        CHECK(f_opendir(&d, "0:/") == FR_OK);
+        while (first.empty() && f_readdir(&d, &fi) == FR_OK && fi.fname[0]) if (!strncmp(fi.fname, "fhdone-", 7)) first = fi.fname;
+        f_closedir(&d);
+        CHECK(first == "fhdone-00000001.mrk");                 // the walk meets the older marker first: a reader that takes the first one reads generation 1
+    }
+    fh_board_boot_check();
+    CHECK(size_of("/readme.txt") == 7 && exists("/new.txt") && same(mine, snap()));
+    printf("PASS F18 B3 highest: done markers 1 and 2 on the drive, the card's record of generation 2: nothing is written back (the first marker the walk meets does not decide)\n");
+}
+
+// B3 (HIGH-2, c): a record the done marker has reached is deleted at the start, with its backup, whether or not the marker ever vanishes
+static void f18_eager_stale()
+{
+    printf("-- F18 B3 a stale record goes at the start\n");
+    pulled_card_rewrite();
+    const Snap whole = snap();
+    reboot();
+    std::vector<uint32_t> log;
+    wlog = &log;
+    fh_board_boot_check();
+    wlog = 0;
+    CHECK(!g_medium.files.count(std::string(BAK) + ".pnd") || g_medium.files[std::string(BAK) + ".pnd"].empty());
+    CHECK(!g_medium.files.count(BAK) || g_medium.files[BAK].empty());
+    CHECK(same(whole, snap()) && exists("/fhdone-00000001.mrk") && log.size() < 8);
+    // a record of another volume is not ours to delete
+    pulled_card_rewrite();
+    fresh();                                                    // a new serial number: the drive is another one
+    FhResult r;
+    CHECK(fh_ensure(io(), cfg0(), 0, 0, 0, &r));
+    fh_board_boot_check();
+    CHECK(g_medium.files[std::string(BAK) + ".pnd"].size() == 24 && g_medium.files[BAK].size() > 1000);
+    printf("PASS F18 B3 eager: a record the done marker has reached is dropped with its backup at the boot check (no write-back); the record of another drive stays\n");
+}
+
+// B6: the wait for a late medium on a torn drive ends when a medium is in and holds no backup, and is made once per count of erased entries
+static void torn_no_marker_drive()
+{
+    messy();
+    g_medium.files.clear();
+    g_medium.sd = true;
+    FhResult r;
+    tear_sector = (int64_t)(geo().root_off / SS);               // the marker's own write is the cut
+    tear_pages = 0;
+    FhSink *m = medium_sink();
+    fh_compact(io(), *m, 0, 0, &r);
+    delete m;
+    CHECK(power_dead);
+    reboot();
+}
+static void f18_torn_wait()
+{
+    printf("-- F18 B6 the wait on a torn drive\n");
+    // (1) a medium comes up that holds no backup: the wait is over at once
+    torn_no_marker_drive();
+    FhHealth h = chk();
+    CHECK(h.ok && !h.cut_rewrite && h.torn_seen > 100);
+    fh_release(&h);
+    g_medium.files.clear();                                     // no backup anywhere
+    g_medium.sd = false;
+    sleeps = 0;
+    sd_after = 3;
+    fh_board_boot_check();
+    sd_after = -1;
+    CHECK(sleeps == 3);
+    // (2) no medium at all: waited for once; the same erased entries are not waited for again
+    torn_no_marker_drive();
+    const Snap before = snap();
+    g_medium.sd = false;
+    sleeps = 0;
+    fh_board_boot_check();
+    CHECK(sleeps == 60);
+    h = chk();
+    CHECK(fh_torn_settled(io(), h.torn_seen));
+    fh_release(&h);
+    reboot();
+    sleeps = 0;
+    fh_board_boot_check();
+    CHECK(sleeps == 0);
+    printf("PASS F18 B6 wait: a torn drive with no marker waits 30 s once with no medium in (60 looks) and not again at the next start; a medium that comes up without a backup ends the wait (3 looks)\n");
+    (void)before;
+}
+
 int main(int argc, char **argv)
 {
     setvbuf(stdout, 0, _IOLBF, 0);                              // a mutant that crashes still shows the checks it failed
     static const struct { const char *name; void (*fn)(); } t[] = {
         { "s1", s1_s2 }, { "s4", s4 }, { "s6", s6 }, { "s5", s5 }, { "s3", s3 }, { "s8", s8 }, { "f1", f1 }, { "f2", f2 }, { "f3", f3 }, { "f4", f4 }, { "f5", f5 },
-        { "f6", f6 }, { "f7", f7 }, { "f8", f8 }, { "f8d", f8_discard }, { "f9", f9_f10_f12 }, { "f13", f13 }, { "f14", f14 }, { "f15", f15 }, { "f16", f16 }, { "f17", f17 }, { "f18b1", f18_torn_dir }, { "f18b3", f18_stale_pending }, { "f18b3r", f18_retire_pending }, { "f18b4", f18_stage_guard }, { "f18b6", f18_late_medium },
+        { "f6", f6 }, { "f7", f7 }, { "f8", f8 }, { "f8d", f8_discard }, { "f9", f9_f10_f12 }, { "f13", f13 }, { "f14", f14 }, { "f15", f15 }, { "f16", f16 }, { "f17", f17 }, { "f18b1", f18_torn_dir }, { "f18b3", f18_stale_pending }, { "f18b3r", f18_retire_pending }, { "f18b4", f18_stage_guard }, { "f18b6", f18_late_medium }, { "f18b3d", f18_done_cut }, { "f18b3h", f18_done_highest }, { "f18b3e", f18_eager_stale }, { "f18b6w", f18_torn_wait },
     };
     for (const auto &e : t) {
         bool run = argc < 2;
