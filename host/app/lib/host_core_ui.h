@@ -47,6 +47,7 @@ struct HcUiEnv {
     const HcCmEnv *cm;
     const HcWifiEnv *wifi;
     bool (*power)(void *ctx, bool off, const char **why);                   // T305: the ESP32 control module switches the board off (off) or off and on; true: the request was sent, else *why says why
+    bool (*format_flash)(void *ctx, const char **why);                      // T327 D10: the flash drive /Flash is formatted; true: done, else *why says why
 };
 void hc_ui_init(const HcUiEnv *e);
 const HcUiEnv &hc_ui_env(void);

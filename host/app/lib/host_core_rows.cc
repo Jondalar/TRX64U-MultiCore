@@ -904,7 +904,7 @@ void hc_wifi_texts(HcWifiTexts *t)
 // the declared id of a row (hostdecl.cc ITEMS: "settings.<id>")
 const char *hc_set_id(int kind)
 {
-    static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu" };
+    static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu", "format" };
     return kind >= 0 && kind < SK_COUNT ? id[kind] : "";
 }
 
@@ -928,6 +928,7 @@ int hc_set_kinds(int *k)
     k[n++] = SK_CORES;
     k[n++] = SK_SETUP;                           // T294 D6
     k[n++] = SK_REPORT;
+    k[n++] = SK_FORMAT;                          // T327 D10: before the two rows that stop the machine
     k[n++] = SK_POWER_CYCLE;                     // T305 D1: the last two rows of the page
     k[n++] = SK_POWER_OFF;
     return n;
@@ -1036,6 +1037,10 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         name = hc_set_name(SK_POWER_OFF);
         help = "RETURN asks first, then the ESP32 control module switches the board off. What is running ends; the power button starts it again.";
         break;
+    case SK_FORMAT:
+        name = hc_set_name(SK_FORMAT);
+        help = "RETURN asks first, then the flash drive /Flash is formatted: every file on it is erased (boot menu, settings, ROMs). Copy them back by FTP afterwards.";
+        break;
     }
 }
 
@@ -1051,7 +1056,7 @@ bool hc_set_toggle_state(int kind)
 const char *hc_set_key_name(int kind)
 {
     static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
-                                     "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu" };
+                                     "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu", "settings.format" };
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";
 }
 

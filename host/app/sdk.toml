@@ -55,6 +55,6 @@ headers = ["host_core_cm.h"]
 
 [[library]]
 name = "media"
-sources = ["fatwalk.cc", "fmt.cc", "fmtconfirm.cc", "host_core_flow_format.cc", "mbr.cc", "mediaglue.cc"]
-headers = ["fatwalk.h", "fmtconfirm.h", "host_core_flow_format.h", "mbr.h", "mediaglue.h"]
+sources = ["fatwalk.cc", "flashfmt_board.cc", "fmt.cc", "fmtconfirm.cc", "host_core_flow_format.cc", "mbr.cc", "mediaglue.cc"]
+headers = ["fatwalk.h", "flashfmt.h", "fmtconfirm.h", "host_core_flow_format.h", "mbr.h", "mediaglue.h"]
 

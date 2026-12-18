@@ -770,6 +770,18 @@ bool media_info(const char *name, MediaInfo *mi)
 }
 bool media_present(const char *name) { FakeMed *m = fake(name); return m && m->ready; }
 bool media_free_bytes(const char *, uint64_t *b) { *b = 15000000000ULL; return true; }
+// T327 D10: F8 > Format flash drive; the bench counts the formats and can make one fail (the format itself is mediaglue.cc's, board only)
+static int g_flashfmt_calls;
+static bool g_flashfmt_ok = true;
+bool media_reformat_flash(char *why, int n)
+{
+    g_flashfmt_calls++;
+    if (!g_flashfmt_ok) {
+        snprintf(why, n, "there is no flash drive");
+        return false;
+    }
+    return true;
+}
 uint32_t media_free_heap(void) { return 8000000; }
 FmtResult media_format(const char *name, FmtProgressCb cb, void *ctx, char *why, int n)
 {
