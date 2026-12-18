@@ -776,10 +776,14 @@ bool fh_retire_stale(const FhIo &io, FhSink &sink)
     Mark m;
     VolInfo v;
     uint32_t pt, ps, pn, pg;
-    if (fat_geometry(io.rd, io.rctx, &g) != FAT_OK || !read_container(sink, &v) || v.serial != g.serial || v.nclust != g.nclust || mark_read(io, &m)) {
+    // the pending record first (a few bytes): the container is read only for a record of this volume newer than the done marker, so a start with nothing pending reads no container
+    if (fat_geometry(io.rd, io.rctx, &g) != FAT_OK || mark_read(io, &m)) {
         return false;
     }
-    if (!sink.pending(&pt, &ps, &pn, &pg) || pt != v.token || ps != g.serial || pn != g.nclust || pg <= done_read(io) || !drive_has_all(io, sink)) {
+    if (!sink.pending(&pt, &ps, &pn, &pg) || ps != g.serial || pn != g.nclust || pg <= done_read(io)) {
+        return false;
+    }
+    if (!read_container(sink, &v) || v.serial != g.serial || v.nclust != g.nclust || pt != v.token || !drive_has_all(io, sink)) {
         return false;
     }
     FhResult r;
