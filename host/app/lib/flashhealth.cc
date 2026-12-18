@@ -445,6 +445,9 @@ struct Mark {
 };
 
 static bool is_mark(const char *path) { return !strncasecmp(path, FH_MARK_PREFIX, sizeof(FH_MARK_PREFIX) - 1); }
+// T239.4.2 D11: the TLS sessions hold keys and stay on the flash drive: the backup on SD or USB never carries them (a compaction drops them; the next
+// connection makes a full handshake)
+static bool is_secret(const char *path) { return !strcasecmp(path, FH_PATH_SECRET); }
 
 static bool mark_read(const FhIo &io, Mark *m)
 {
@@ -601,7 +604,7 @@ static bool backup_all(const FhIo &io, const FhHealth &h, FhSink &k, fh_progress
         }
     }
     for (int i = 0; i < s.n; i++) {
-        if (!h.ent[i].dir && !is_slot_path(h.ent[i].path) && !is_mark(h.ent[i].path)) {
+        if (!h.ent[i].dir && !is_slot_path(h.ent[i].path) && !is_mark(h.ent[i].path) && !is_secret(h.ent[i].path)) {
             order[m++] = i;
         }
     }

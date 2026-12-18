@@ -14,6 +14,7 @@ enum FhSlotId { FH_SLOT_BIT = 0, FH_SLOT_APP, FH_SLOT_REC, FH_SLOTS };
 #define FH_PATH_REC    "/trx/hostrecovery.app"
 #define FH_PATH_STAMP  "/legacy/fullcore.stm"
 #define FH_PATH_RSTAMP "/trx/hostrecovery.stm"
+#define FH_PATH_SECRET "/trx/tls.sessions"      // T239.4.2 D11: holds TLS session keys; never copied off the flash drive (a compaction drops it)
 #define FH_MARK_PREFIX "/fhrewrite-"            // "/fhrewrite-<token>-<serial>-<kept>.mrk", an empty file (no cluster) on the drive while a compaction rewrites it: names the
                                                 // backup (its token, the volume's serial number, 1 when the backup survives a power cut) the files are in
 

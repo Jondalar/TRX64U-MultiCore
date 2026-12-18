@@ -266,10 +266,13 @@ static void snap_dir(const std::string &vp, Snap &s)
     }
 }
 static Snap snap() { Snap s; snap_dir("", s); return s; }
+// Every file the same, except the TLS sessions (T239.4.2 D11): a compaction drops them on purpose (s5_one checks that they are gone)
 static bool same(const Snap &a, const Snap &b)
 {
-    if (a.files.size() != b.files.size()) return false;
+    size_t na = a.files.size() - a.files.count(FH_PATH_SECRET), nb = b.files.size() - b.files.count(FH_PATH_SECRET);
+    if (na != nb) return false;
     for (auto &kv : a.files) {
+        if (kv.first == FH_PATH_SECRET) continue;
         auto i = b.files.find(kv.first);
         if (i == b.files.end() || i->second != kv.second) return false;
     }
@@ -504,6 +507,7 @@ static void messy()
     CHECK(put("/cores/deep/b.cfg", 100, 32, false));
     CHECK(put("/cores/deep/another long name.txt", 5000, 33, false));
     CHECK(put("/readme.txt", 1, 34, false));
+    CHECK(put(FH_PATH_SECRET, 600, 37, false));                // T239.4.2 D11: the TLS sessions (keys): a compaction never copies them off the drive
     fill_blockers(60, 3);                                       // the rest of the drive: pieces
     CHECK(put("/after.bin", 70 * CL + 1, 35, false));
     CHECK(put("/hostrecovery.dat", 0, 36, false));
@@ -530,7 +534,8 @@ static void s5_one(FhSink &sink, const char *name, bool stop_mid)
     if (!stop_mid) {
         CHECK(fh_compact(io(), sink, 0, 0, &r) && r.ok && r.compacted);
         Snap after = snap();
-        CHECK(same(before, after));                             // every file byte-identical (CRC-32 and size)
+        CHECK(before.files.count(FH_PATH_SECRET) == 1 && after.files.count(FH_PATH_SECRET) == 0);   // T239.4.2 D11: the sessions are not carried
+        CHECK(same(before, after));                             // every other file byte-identical (CRC-32 and size)
         CHECK(before.dirs.size() == after.dirs.size());
         h = chk();
         CHECK(h.largest_free == h.free_sum);                    // the free space is one run
