@@ -93,8 +93,18 @@ static const HcKey KEYMAP[] = {
     // T328 D4: the digits pick the tab; D5: B, P, O are the letters of the rows Bug report, Power cycle and Power off (tab 1 only, the screen checks); C opens the colour test (tab 1's foot)
     K(HCX_SET, '1', SET_TAB1), K(HCX_SET, '2', SET_TAB2), K(HCX_SET, '3', SET_TAB3), K(HCX_SET, '4', SET_TAB4),
     LET(HCX_SET, 'b', SET_KEY_REPORT), LET(HCX_SET, 'p', SET_KEY_CYCLE), LET(HCX_SET, 'o', SET_KEY_OFF), LET(HCX_SET, 'c', NET_COLORS),
+    // T328 D14, D16: tab 4 Registries: A adds a registry by its URL (the letter of the row "Add registry by URL"), DEL removes the selected one after a question
+    LET(HCX_SET, 'a', REG_ADD), K(HCX_SET, KEY_DELETE, REG_REMOVE), K(HCX_SET, KEY_BACK, REG_REMOVE),
     // F8, the question of Power cycle / Power off (T305 D2, S5): RETURN says yes, every other key no
     K(HCX_SET_ASK, KEY_RETURN, SET_POWER_YES), K(HCX_SET_ASK, KEY_ESCAPE, SET_POWER_NO), K(HCX_SET_ASK, HC_KEY_ANY, SET_POWER_NO),
+    // F5 Download (T328 D15, D16, D21): RETURN and I install or update, D downloads only, DEL removes after a question, U updates every row marked update after a question
+    K(HCX_DOWNLOAD, KEY_UP, CURSOR_UP), K(HCX_DOWNLOAD, KEY_DOWN, CURSOR_DOWN), K(HCX_DOWNLOAD, KEY_RETURN, DL_INSTALL), LET(HCX_DOWNLOAD, 'i', DL_KEY_INSTALL),
+    LET(HCX_DOWNLOAD, 'd', DL_DOWNLOAD), K(HCX_DOWNLOAD, KEY_DELETE, DL_REMOVE), K(HCX_DOWNLOAD, KEY_BACK, DL_REMOVE), LET(HCX_DOWNLOAD, 'u', DL_ALL),
+    K(HCX_DL_ASK, KEY_RETURN, DL_YES), K(HCX_DL_ASK, KEY_ESCAPE, DL_NO), K(HCX_DL_ASK, HC_KEY_ANY, DL_NO),
+    K(HCX_DL_HOME, KEY_LEFT, DL_HOME_PREV), K(HCX_DL_HOME, KEY_RIGHT, DL_HOME_NEXT), K(HCX_DL_HOME, KEY_RETURN, DL_YES), K(HCX_DL_HOME, KEY_ESCAPE, DL_NO),
+    K(HCX_DL_HOME, HC_KEY_ANY, DL_NO),
+    K(HCX_DL_GATE, KEY_RETURN, DL_RETRY),
+    K(HCX_DL_BUSY, KEY_ESCAPE, BACK),
     // F8, the WiFi page
     K(HCX_WIFI, KEY_ESCAPE, BACK), K(HCX_WIFI, KEY_BREAK, BACK), K(HCX_WIFI, KEY_UP, CURSOR_UP), K(HCX_WIFI, KEY_DOWN, CURSOR_DOWN),
     K(HCX_WIFI, KEY_LEFT, WIFI_DEC), K(HCX_WIFI, KEY_RIGHT, WIFI_INC), K(HCX_WIFI, KEY_RETURN, WIFI_ACTIVATE), K(HCX_WIFI, KEY_SPACE, WIFI_INC),
@@ -272,7 +282,14 @@ static const Seg F_EDIT[] = { SEL, S2("%/% move", ENTRY_MOVE_UP, ENTRY_MOVE_DOWN
                               S2("%/% config of this core", ENTRY_DEFCFG_PREV, ENTRY_DEFCFG_NEXT), S1("% twice removes", ENTRY_REMOVE) };
 static const Seg F_EDIT_PLAIN[] = { SEL, S2("%/% move", ENTRY_MOVE_UP, ENTRY_MOVE_DOWN), S1("% auto", ENTRY_DEFAULT), S1("% rename", ENTRY_RENAME),
                                     S1("% twice removes", ENTRY_REMOVE) };   // the same without "config of this core", for a selected row that has none
-static const Seg F_DOWNLOAD[] = { PIC };                                    // T328 D1: the page is empty until UI-2
+static const Seg F_DOWNLOAD[] = { SEL, S2("% or % install or update", DL_INSTALL, DL_KEY_INSTALL), S1("% download", DL_DOWNLOAD), S1("% remove", DL_REMOVE),
+                                  S1("% update all", DL_ALL), PIC };       // T328 D15, D16, D21: U only while a row is marked update (else HCF_DL_NOU); V as in UI-1
+static const Seg F_DL_NOU[] = { SEL, S2("% or % install or update", DL_INSTALL, DL_KEY_INSTALL), S1("% download", DL_DOWNLOAD), S1("% remove", DL_REMOVE), PIC };
+static const Seg F_DL_ASK[] = { S1("% yes", DL_YES), S1("% no", DL_NO) };
+static const Seg F_DL_HOME[] = { S2("%/% medium", DL_HOME_PREV, DL_HOME_NEXT), S1("% yes", DL_YES), S1("% no", DL_NO) };
+static const Seg F_DL_GATE[] = { S1("% try again", DL_RETRY) };            // T328 D20
+static const Seg F_DL_BUSY[] = { S1("% cancels", BACK) };                  // T328 D22
+static const Seg F_SET_REG[] = { SEL, S3("%/% or % change", SET_DEC, SET_INC, SET_ACTIVATE), S1("% add", REG_ADD), S1("% remove", REG_REMOVE), SX("1-4 tab") };   // T328 D14, D16: tab 4
 
 static const Seg F_SET[] = { SEL, S3("%/% or % change", SET_DEC, SET_INC, SET_ACTIVATE), SX("1-4 tab"), PIC, S1("% colour test", NET_COLORS) };      // T328 D4: tab 1
 static const Seg F_SET_TAB[] = { SEL, S3("%/% or % change", SET_DEC, SET_INC, SET_ACTIVATE), SX("1-4 tab") };                                     // tabs 2-4
@@ -298,6 +315,7 @@ static const Foot FOOTS[HCF_N] = {
     FT(HCX_BROWSE_INSPECT, F_BR_INSPECT), FT(HCX_BROWSE, F_BR_CFW), FT(HCX_EDIT, F_EDIT), FT(HCX_DOWNLOAD, F_DOWNLOAD), FT(HCX_SET, F_SET), FT(HCX_CORES, F_CM_LIST),
     FT(HCX_CORES_ASK1, F_CM_ASK1), FT(HCX_CORES_ASK2, F_CM_ASK2), FT(HCX_WIFI, F_WM), FT(HCX_CORES, F_CM_EMPTY), FT(HCX_PICMODES, F_PM), FT(HCX_CFG, F_CFG), FT(HCX_BROWSE, F_BR_ZIP),
     FT(HCX_MENU, F_MENU_PLAIN), FT(HCX_BROWSE, F_BROWSE_PLAIN), FT(HCX_CFG, F_CFG_PLAIN), FT(HCX_EDIT, F_EDIT_PLAIN), FT(HCX_BROWSE, F_BR_TXP), FT(HCX_CFG, F_CFG_PATCH), FT(HCX_BROWSE_ASK_REG, F_BR_ASK_REG), FT(HCX_BROWSE, F_BR_PATCH), FT(HCX_SET_ASK, F_SET_ASK), FT(HCX_SET, F_SET_TAB), FT(HCX_ETH, F_ET),
+    FT(HCX_DOWNLOAD, F_DL_NOU), FT(HCX_DL_ASK, F_DL_ASK), FT(HCX_DL_HOME, F_DL_HOME), FT(HCX_DL_GATE, F_DL_GATE), FT(HCX_DL_BUSY, F_DL_BUSY), FT(HCX_SET, F_SET_REG),
 };
 
 #define FOOT_MAX 240

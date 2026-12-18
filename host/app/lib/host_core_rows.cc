@@ -23,6 +23,8 @@
 #include <stdarg.h>
 #include "host_core_cm.h"
 #include "hostsetup.h"
+#include "host_core_dl.h"
+#include "host_core_fh.h"
 // T223: while the menu is full the browser does not offer "A adds it"
 #define ADD_HINT(rest) (hc_cfg().n >= BOOT_MAX ? "Menu full: remove one in F5 first.\n" rest : "A adds it to the boot menu\n" rest)
 
@@ -950,7 +952,9 @@ void hc_wifi_texts(HcWifiTexts *t)
 // the declared id of a row (hostdecl.cc ITEMS: "settings.<id>")
 const char *hc_set_id(int kind)
 {
-    static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu", "format", "eth" };
+    static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu", "format", "eth",
+                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "source", "source", "source", "source", "source", "source", "source", "source" };
+    static_assert(sizeof(id) / sizeof(id[0]) == SK_COUNT && SK_COUNT - SK_SRC0 == HC_REG_SRC_MAX, "one id per kind; a row per source");
     return kind >= 0 && kind < SK_COUNT ? id[kind] : "";
 }
 
@@ -982,11 +986,23 @@ int hc_set_kinds_of_tab(int tab, int *k)
         k[n++] = SK_FTP;
         k[n++] = SK_ESP;
         break;
-    case 2:
+    case 2:                                      // T327 D4: "Flash Health & Maintenance": the options, then the actions after the divider (T328 D11)
+        k[n++] = SK_APPSLOT;                     // T327 D6
         if (HOSTAPP_FLASH_LOCK) {
             k[n++] = SK_PROTECT;                 // T152 D9: only in a build with HOSTAPP_FLASH_LOCK
         }
-        k[n++] = SK_FORMAT;                      // T327 D10: an action, after the divider; UI-2 puts T327 D4's page here
+        k[n++] = SK_FHBACKUP;                    // T327 D7
+        k[n++] = SK_FREELOST;
+        k[n++] = SK_COMPACT;
+        k[n++] = SK_DELCOPY;
+        k[n++] = SK_FORMAT;                      // T327 D10
+        break;
+    case 3:                                      // T328 D14: Show test entries, then the registries (the official one first), then the row that adds one
+        k[n++] = SK_SHOWTEST;
+        for (int i = 0; i < hc_reg_count() && i < HC_REG_SRC_MAX; i++) {
+            k[n++] = SK_SRC0 + i;
+        }
+        k[n++] = SK_REGADD;
         break;
     }
     return n;
@@ -1011,16 +1027,21 @@ int hc_set_divider(int tab)
 {
     int k[HC_SET_KINDS_CAP], n = hc_set_kinds_of_tab(tab, k);
     for (int i = 0; i < n; i++) {
-        if ((k[i] == SK_REPORT || k[i] == SK_FORMAT) && i > 0) {
+        if ((k[i] == SK_REPORT || k[i] == SK_FREELOST || k[i] == SK_FORMAT || k[i] == SK_SRC0 || k[i] == SK_REGADD) && i > 0) {   // D11: the first action; tab 4: the first registry
             return i;
         }
     }
     return -1;
 }
 
-char hc_set_letter(int kind) { return kind == SK_REPORT ? 'B' : kind == SK_POWER_CYCLE ? 'P' : kind == SK_POWER_OFF ? 'O' : 0; }
+int hc_set_foot(void)
+{
+    return hc_nav().pw_ask ? HCF_SET_ASK : hc_nav().stab == 0 ? HCF_SET : hc_nav().stab == 3 ? HCF_SET_REG : HCF_SET_TAB;    // T305: the question's keys while it stands; T328 D14: tab 4 names A and DEL
+}
+
+char hc_set_letter(int kind) { return kind == SK_REPORT ? 'B' : kind == SK_POWER_CYCLE ? 'P' : kind == SK_POWER_OFF ? 'O' : kind == SK_REGADD ? 'A' : 0; }   // T328 D14: A adds a registry
 const char *hc_set_tab_title(int tab) { return tab >= 0 && tab < HC_SET_TABS ? SET_TAB_TITLE[tab] : ""; }
-bool hc_set_tab_has_data(int tab) { return tab == 1; }
+bool hc_set_tab_has_data(int tab) { return tab == 1 || tab == 2; }
 
 void hc_set_report_name(const char *name) { snprintf(g_rep_last, sizeof(g_rep_last), "%s", name); }
 
@@ -1134,6 +1155,51 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         name = hc_set_name(SK_FORMAT);
         help = "RETURN asks first, then the flash drive /Flash is formatted: every file on it is erased (boot menu, settings, ROMs). Copy them back by FTP afterwards.";
         break;
+    case SK_APPSLOT:
+        name = hc_set_name(SK_APPSLOT);
+        snprintf(v, sizeof(v), "%u clusters (%u KiB)", (unsigned)hc_fh_app_slot(), (unsigned)hc_fh_app_slot() * 4);
+        help = "The room of the application slot in /Flash/trx: a large core's program must fit. LEFT/RIGHT change it by 64 clusters (256 KiB); stored at once, the slot follows at the next start.";
+        break;
+    case SK_FHBACKUP:
+        name = hc_set_name(SK_FHBACKUP);
+        snprintf(v, sizeof(v), "%s", hc_fh_backup_text());
+        help = hc_fh_backup_medium() ? "Compact copies every file of /Flash to the medium first: slower, and a power cut leaves them there; the next start completes the rewrite."
+                                     : "Compact copies every file of /Flash to DDR2 first: fast, but lost with the power. LEFT/RIGHT choose the medium MultiCore runs from.";
+        break;
+    case SK_FREELOST:
+        name = hc_set_name(SK_FREELOST);
+        help = "RETURN gives the clusters back that the FAT marks used and no file holds. No file changes.";
+        break;
+    case SK_COMPACT:
+        name = hc_set_name(SK_COMPACT);
+        help = "RETURN asks first, then every file of /Flash is copied to the backup place and written back in one run each: the free space becomes one run. <- stops it before it deletes.";
+        break;
+    case SK_DELCOPY:
+        name = hc_set_name(SK_DELCOPY);
+        help = "RETURN asks first, then the copy of the last large core in /Flash/legacy is deleted. It is a cache: the next start of a large core writes it again.";
+        break;
+    case SK_SHOWTEST:
+        name = hc_set_name(SK_SHOWTEST);
+        snprintf(v, sizeof(v), "%s", hc_reg_show_test() ? "On" : "Off");
+        help = hc_reg_show_test() ? "On: F5 Download lists the registries' test entries too, marked test. They are not releases."
+                                  : "Off: F5 Download lists the stable entries only. On lists the test entries too, marked test.";
+        break;
+    case SK_REGADD:
+        name = hc_set_name(SK_REGADD);
+        help = "RETURN or A opens the entry field: type the URL of a registry repository on GitHub. F5 Download lists its cores beside the official ones.";
+        break;
+    default:
+        if (kind >= SK_SRC0 && kind < SK_COUNT) {
+            static char src_help[320];
+            const int i = kind - SK_SRC0;
+            name = hc_reg_name(i);
+            snprintf(v, sizeof(v), "%s", hc_reg_official(i) ? "default" : "");
+            snprintf(src_help, sizeof(src_help), hc_reg_official(i) ? "%s - the official registry, read first. It stays: it has no DEL."
+                                                                    : "%s - added by URL. DEL removes it after a question; its cores stay installed and show as no source in F5.",
+                     hc_reg_url(i));
+            help = src_help;
+        }
+        break;
     }
 }
 
@@ -1149,7 +1215,9 @@ bool hc_set_toggle_state(int kind)
 const char *hc_set_key_name(int kind)
 {
     static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
-                                     "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu", "settings.format", "settings.eth" };
+                                     "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu", "settings.format", "settings.eth",
+                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd",
+                                     "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source" };
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";
 }
 
@@ -1341,17 +1409,59 @@ int dump_net(char *out, int cap)
 int dump_download(char *out, int cap)
 {
     Out o = { out, cap, 0 };
-    o.add("page download|%s|%s\n", hc_page_title("download"), hc_foot(HCF_DOWNLOAD));
-    o.add("  text|%s\n", HC_DOWNLOAD_TEXT);
+    static HcDlView v;
+    hc_dl_view(&v);
+    o.add("page download|%s|%s\n", hc_page_title("download"), v.foot >= 0 ? hc_foot(v.foot) : "");
+    if (v.state == HDL_CLOSED) {                                // F5 is not open: no registry was read
+        return o.n;
+    }
+    o.add("  sub|%s\n", v.sub);
+    if (v.state == HDL_GATE || v.state == HDL_NOCLIENT || v.state == HDL_NOINDEX) {
+        for (int i = 0; v.state == HDL_GATE && i < 4; i++) {
+            o.add("  gate|%s|%s|%s\n", v.gate_lab[i], v.gate_val[i], tone_name(v.gate_tone[i]));
+        }
+        o.add("  why|%s\n", v.why);
+        return o.n;
+    }
+    for (int k = 0; k < v.rows && v.first + k < v.n; k++) {
+        const HcDlRow &r = v.row[k];
+        o.add("  row|%s|%s|%s|%s|%s|%s%s\n", r.name, r.ver, r.reg, r.mark, tone_name(r.mark_tone), r.host ? "HOST " : "", v.first + k == v.sel ? "SEL" : "");
+    }
+    if (v.pos[0]) {
+        o.add("  pos|%s\n", v.pos);
+    }
+    if (v.empty[0]) {
+        o.add("  empty|%s\n", v.empty);
+    }
+    if (v.busy) {
+        o.add("  bar|%s|%s|%s|%s\n", v.ptitle, v.pbytes, v.ppct, v.pstep);
+    }
+    o.add("  help|%s\n", v.help);
+    o.add("  note|%s|%s\n", v.note, tone_name(v.note_tone));
     return o.n;
 }
+
 
 int dump_settings(char *out, int cap)
 {
     Out o = { out, cap, 0 };
-    o.add("page settings|%s|%s\n", hc_page_title("settings"), hc_foot(hc_nav().pw_ask ? HCF_SET_ASK : hc_nav().stab == 0 ? HCF_SET : HCF_SET_TAB));     // T305: the question's keys while it stands
+    o.add("page settings|%s|%s\n", hc_page_title("settings"), hc_foot(hc_set_foot()));
     for (int t = 0; t < HC_SET_TABS; t++) {                    // every tab's rows (D4); the selection mark only on the tab that is shown
         o.add("  tab %d|%s|%s\n", t + 1, hc_set_tab_title(t), t == hc_nav().stab ? "SHOWN" : "");
+        if (t == 2 && t == hc_nav().stab) {                    // T327 D4: the drive's data, on the tab that is shown (the check reads the drive)
+            static HcFhView fv;
+            hc_fh_view(&fv, 80);
+            char map[2 * 80 + 2];
+            int m = 0;
+            for (int c = 0; c < fv.ncell && m < (int)sizeof(map) - 1; c++) {
+                map[m++] = ".SFL"[fv.cell[c] & 3];
+            }
+            map[m] = 0;
+            o.add("    map|%u per cell|%s\n", (unsigned)fv.per_cell, map);
+            for (int i = 0; i < HC_FH_LINES; i++) {
+                o.add("    data|%s|%s|%s\n", fv.lab[i], fv.val[i], tone_name(fv.tone[i]));
+            }
+        }
         int k[HC_SET_KINDS_CAP], n = hc_set_kinds_of_tab(t, k);
         for (int i = 0; i < n; i++) {
             char v[64];

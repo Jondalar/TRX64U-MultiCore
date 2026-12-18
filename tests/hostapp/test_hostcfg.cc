@@ -93,6 +93,7 @@ static void drop_host_stores(ConfigManager *cm)
     if (ConfigStore *s = cm->find_store("Start")) cm->remove_store(s);
 if (ConfigStore *s = cm->find_store("Input")) cm->remove_store(s);   // T287
     if (ConfigStore *s = cm->find_store("Registry")) cm->remove_store(s);   // T239.4.2
+    if (ConfigStore *s = cm->find_store("Flash")) cm->remove_store(s);      // T327 D6
 }
 
 int main()
@@ -430,6 +431,34 @@ int main()
         CHECK(!hs_joystick_menu() && !has("[Input]"));
         drop_host_stores(cm);
         printf("T287 S1 [Input]: Joystick in menus Off by default, On read back, a failed write keeps the value\n");
+    }
+
+    // T327 D6, S7: [Flash] Application slot: 512 clusters in a new installation and in an old file without the section (nothing written for it), 640 written and read
+    // back at the next start; a write that does not land reports it and leaves the value as it was
+    {
+        ConfigManager *cm = ConfigManager::getConfigManager();
+        drop_host_stores(cm);
+        flen = -1;
+        read_err = 0;
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(hs_app_slot() == 512 && has("[Flash]") && has("Application slot=512"));
+        CHECK(hs_app_slot_set(640) && hs_app_slot() == 640 && has("Application slot=640"));
+        CHECK(!hs_app_slot_set(2048) && hs_app_slot() == 640);
+        drop_host_stores(cm);
+        hostcfg_install(&memio);                                         // the next start reads it back
+        InitFunction::executeAll();
+        CHECK(hs_app_slot() == 640);
+        write_err = 1;
+        CHECK(!hs_app_slot_set(704) && hs_app_slot() == 640);           // not saved: not applied either
+        write_err = 0;
+        drop_host_stores(cm);
+        set_file("[Video]\nSystem=PAL 50 Hz\n");                        // an update from 0.3.4: no [Flash], the default 512, no [Flash] written
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(hs_app_slot() == 512 && !has("[Flash]"));
+        drop_host_stores(cm);
+        printf("T327 S7 [Flash]: Application slot 512 by default, 640 read back, a failed write keeps the value\n");
     }
 
     // T239.4.2 S30: [Registry] Show test entries: Off in a new installation and in an old file without the section (nothing written for it), On written and read

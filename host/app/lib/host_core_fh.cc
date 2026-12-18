@@ -1,0 +1,299 @@
+// T327 D4, D6, D7, S7: F8 tab 3 Flash (host_core_fh.h). The check and the repairs are flashhealth.h's; this file reads them into the page and says what an
+// action did in one line.
+#include "host_core_fh.h"
+#include "host_core.h"
+#include "host_core_flow.h"
+#include "hostsetup.h"
+#include "flashhealth_board.h"
+#include <stdio.h>
+#include <string.h>
+
+namespace {
+
+HcFhEnv g_e;
+bool g_valid;
+HcFhView g_v;
+#define FH_MAP_MAX 8192                // clusters the page keeps the class of (the 50T drive has 3041)
+uint8_t g_map[FH_MAP_MAX];
+uint32_t g_total;
+bool g_medium;                       // D7: the backup goes to the medium (session; DDR2 by default)
+char g_mname[24];                    // the medium's name as the board says it ("SD card", "USB stick"), "" when none is in
+bool g_busy;
+char g_note[200];                    // D6: the note of a core larger than the setting (the page's line is short, the note says it whole)
+
+void copy(char *d, int n, const char *s) { snprintf(d, (size_t)n, "%s", s ? s : ""); }
+
+void mib(char *out, int n, uint64_t bytes)                         // "4.7 MiB"
+{
+    const uint64_t t = (bytes * 10 + 524288) / 1048576;
+    snprintf(out, (size_t)n, "%u.%u MiB", (unsigned)(t / 10), (unsigned)(t % 10));
+}
+
+void medium_probe(void)
+{
+    char nm[24] = "";
+    FhSink *s = fh_board_sink_medium(nm, sizeof(nm));
+    copy(g_mname, sizeof(g_mname), s ? nm : "");
+    delete s;
+}
+
+int cell_class(const uint8_t *map, uint32_t a, uint32_t b)
+{
+    uint32_t cnt[HFC_N] = { 0, 0, 0, 0 };
+    for (uint32_t c = a; c < b; c++) {
+        switch (map[c]) {
+        case FH_C_BIT: case FH_C_APP: case FH_C_REC: cnt[HFC_SLOT]++; break;
+        case FH_C_FILE: case FH_C_DIR: cnt[HFC_FILE]++; break;
+        case FH_C_LOST: case FH_C_BAD: cnt[HFC_LOST]++; break;
+        default: cnt[HFC_FREE]++; break;
+        }
+    }
+    if (cnt[HFC_LOST]) {
+        return HFC_LOST;                                           // a lost cluster is never hidden in its group
+    }
+    int best = HFC_SLOT;
+    if (cnt[HFC_FILE] > cnt[best]) best = HFC_FILE;
+    if (cnt[HFC_FREE] > cnt[best]) best = HFC_FREE;
+    return best;
+}
+
+void check(void)
+{
+    memset(&g_v, 0, sizeof(g_v));
+    g_total = 0;
+    g_note[0] = 0;
+    const char *lab[HC_FH_LINES] = { "Largest free run", "Lost / bad", "Slots", "Check" };
+    for (int i = 0; i < HC_FH_LINES; i++) {
+        copy(g_v.lab[i], sizeof(g_v.lab[i]), lab[i]);
+        g_v.tone[i] = HCT_INK;
+    }
+    medium_probe();
+    g_valid = true;
+    FhIo io;
+    if (!fh_board_io(&io)) {
+        copy(g_v.val[3], sizeof(g_v.val[3]), "There is no flash drive.");
+        g_v.tone[3] = HCT_BAD;
+        return;
+    }
+    const FhConfig cfg = fh_board_config();
+    // D6: the applications to compare with the setting: every large core of the boot menu (they start through the application slot)
+    static FhCoreApp cores[BOOT_MAX];
+    int nc = 0;
+    const BootCfg &bc = hc_cfg();
+    for (int i = 0; i < bc.n && nc < BOOT_MAX; i++) {
+        const CorInfo &ci = hc_einfo(i);
+        if (ci.large && ci.size[COR_PART_APP]) {
+            cores[nc].name = bc.e[i].name;
+            cores[nc].clusters = (ci.size[COR_PART_APP] + 4095) / 4096;
+            nc++;
+        }
+    }
+    static FhHealth h;
+    if (!fh_check(io, cfg, cores, nc, &h)) {
+        snprintf(g_v.val[3], sizeof(g_v.val[3]), "The flash drive cannot be read: %s.", h.why ? h.why : "?");
+        g_v.tone[3] = HCT_BAD;
+        fh_release(&h);
+        return;
+    }
+    g_v.ok = true;
+    g_total = h.map ? (h.total > FH_MAP_MAX ? FH_MAP_MAX : h.total) : 0;
+    if (g_total) {
+        memcpy(g_map, h.map, g_total);
+    }
+    char s1[24];
+    mib(s1, sizeof(s1), (uint64_t)h.largest_free * h.csize);
+    if (h.largest_free < h.free_sum) {                             // the sum of the pieces is no room a file can take: only the largest run is (never "free" alone)
+        snprintf(g_v.val[0], sizeof(g_v.val[0]), "%u clusters (%s); %u free in pieces", (unsigned)h.largest_free, s1, (unsigned)h.free_sum);
+    } else {
+        snprintf(g_v.val[0], sizeof(g_v.val[0]), "%u clusters (%s), the free space in one run", (unsigned)h.largest_free, s1);
+    }
+    g_v.tone[0] = h.needs_room ? HCT_BAD : HCT_INK;
+    snprintf(g_v.val[1], sizeof(g_v.val[1]), "%u lost, %u bad", (unsigned)h.lost, (unsigned)h.bad);
+    g_v.tone[1] = h.lost || h.bad ? HCT_WARN : HCT_OK;
+    int k = 0;
+    const char *sn[FH_SLOTS] = { "bitstream", "app", "recovery" };              // short: the line fits at 480p
+    for (int i = 0; i < FH_SLOTS && k < (int)sizeof(g_v.val[2]) - 2; i++) {
+        const FhSlotState &s = h.slot[i];
+        k += snprintf(g_v.val[2] + k, sizeof(g_v.val[2]) - k, "%s%s %u%s", i ? ", " : "", sn[i], (unsigned)(s.exists ? s.clusters : s.want),
+                      !s.exists ? " missing" : !s.one_run ? " split" : s.small ? " small" : "");
+    }
+    g_v.tone[2] = h.slots_ok ? HCT_OK : HCT_WARN;
+    // one line, the most urgent first (D6: a core larger than the setting is named with what to do)
+    char *c = g_v.val[3];
+    const int cn = (int)sizeof(g_v.val[3]);
+    g_v.tone[3] = HCT_WARN;
+    if (h.over_n) {
+        snprintf(c, (size_t)cn, "%s needs %u clusters: raise the slot", h.over[0].name, (unsigned)h.over[0].clusters);
+        snprintf(g_note, sizeof(g_note), "%s needs %u clusters: raise the Application slot", h.over[0].name, (unsigned)h.over[0].clusters);
+    } else if (!h.slots_ok) {
+        snprintf(c, (size_t)cn, "A slot is missing or split: it needs a free run of %u clusters", (unsigned)h.need_run);
+        g_v.tone[3] = h.needs_room ? HCT_BAD : HCT_WARN;
+    } else if (h.lost) {
+        snprintf(c, (size_t)cn, "%u clusters are held by no file: Free lost clusters gives them back", (unsigned)h.lost);
+    } else if (h.fragmented) {
+        snprintf(c, (size_t)cn, "The free space is split: Compact makes it one run");
+    } else {
+        copy(c, cn, "Nothing to tidy.");
+        g_v.tone[3] = HCT_OK;
+    }
+    fh_release(&h);
+}
+
+int prog(void *, int pct, const char *what)
+{
+    if (g_e.progress) {
+        g_e.progress(g_e.ctx, pct, what);
+    }
+    return g_e.abort_key && g_e.abort_key(g_e.ctx) ? 1 : 0;
+}
+
+}  // namespace
+
+void hc_fh_init(const HcFhEnv *e)
+{
+    if (e) {
+        g_e = *e;
+    }
+}
+
+void hc_fh_invalidate(void) { g_valid = false; }
+
+const char *hc_fh_note(void)
+{
+    if (!g_valid) {
+        check();
+    }
+    return g_note;
+}
+
+void hc_fh_view(HcFhView *v, int cells)
+{
+    if (!g_valid) {
+        check();
+    }
+    *v = g_v;
+    cells = cells > HC_FH_CELLS ? HC_FH_CELLS : cells < 1 ? 1 : cells;
+    if (!g_total) {
+        return;
+    }
+    uint32_t per = (g_total + (uint32_t)cells - 1) / (uint32_t)cells;      // every cell stands for the same number of clusters; the last may hold fewer
+    per = per ? per : 1;
+    v->per_cell = per;
+    v->ncell = (int)((g_total + per - 1) / per);
+    for (int k = 0; k < v->ncell; k++) {
+        const uint32_t a = (uint32_t)k * per, b = a + per > g_total ? g_total : a + per;
+        v->cell[k] = (uint8_t)cell_class(g_map, a, b);
+    }
+}
+
+const char *hc_fh_legend(int cls)
+{
+    static const char *const n[HFC_N] = { "free", "slots", "files", "lost" };
+    return cls >= 0 && cls < HFC_N ? n[cls] : "";
+}
+
+uint32_t hc_fh_app_slot(void) { return hs_app_slot(); }
+
+void hc_fh_app_slot_step(int dir, char *note, int n)
+{
+    uint32_t v = hs_app_slot();
+    v = dir < 0 ? (v <= 256 ? 1024 : v - 64) : (v >= 1024 ? 256 : v + 64);
+    if (!hs_app_slot_set(v)) {
+        copy(note, n, "Application slot: host.cfg could not be written");
+        return;
+    }
+    fh_board_set_app_clusters(v);                                  // D6: the boot check and the next start take it at once (and every start sets it again from host.cfg)
+    g_valid = false;
+    char s[24];
+    mib(s, sizeof(s), (uint64_t)v * 4096);
+    snprintf(note, (size_t)n, "Application slot: %u clusters (%s), used from the next start", (unsigned)v, s);
+}
+
+bool hc_fh_backup_medium(void) { return g_medium && g_mname[0]; }
+const char *hc_fh_backup_text(void) { return hc_fh_backup_medium() ? g_mname : "DDR2"; }
+
+void hc_fh_backup_step(char *note, int n)
+{
+    medium_probe();
+    if (!g_mname[0]) {
+        g_medium = false;
+        copy(note, n, "Backup while compacting: DDR2 - no SD card or USB stick is in");
+        return;
+    }
+    g_medium = !g_medium;
+    snprintf(note, (size_t)n, g_medium ? "Backup while compacting: %s - survives a power cut" : "Backup while compacting: DDR2 - fast, lost with the power%s", g_medium ? g_mname : "");
+}
+
+bool hc_fh_busy(void) { return g_busy; }
+
+void hc_fh_compact_ask(char *q, int n)
+{
+    if (hc_fh_backup_medium()) {
+        snprintf(q, (size_t)n, "Compact /Flash, backup on the %s? RETURN = yes, <- = no", g_mname);
+    } else {
+        copy(q, n, "Compact /Flash, backup in DDR2? RETURN = yes, <- = no");
+    }
+}
+
+bool hc_fh_free_lost(char *note, int n)
+{
+    FhIo io;
+    if (g_busy || !fh_board_io(&io)) {
+        copy(note, n, g_busy ? "A flash job runs already" : "There is no flash drive.");
+        return false;
+    }
+    g_busy = true;
+    FhResult r;
+    memset(&r, 0, sizeof(r));
+    const bool ok = fh_free_lost(io, &r);
+    g_busy = false;
+    g_valid = false;
+    if (ok) {
+        snprintf(note, (size_t)n, "Freed %u lost clusters. Every file is as it was.", (unsigned)r.freed);
+    } else {
+        snprintf(note, (size_t)n, "Nothing freed: %s", r.why ? r.why : "?");
+    }
+    return ok;
+}
+
+bool hc_fh_compact(char *note, int n)
+{
+    FhIo io;
+    if (g_busy || !fh_board_io(&io)) {
+        copy(note, n, g_busy ? "A flash job runs already" : "There is no flash drive.");
+        return false;
+    }
+    char nm[24] = "";
+    FhSink *sink = hc_fh_backup_medium() ? fh_board_sink_medium(nm, sizeof(nm)) : fh_board_sink_ddr2();
+    if (!sink) {
+        copy(note, n, "Not compacted: the backup place is not there");
+        return false;
+    }
+    g_busy = true;
+    FhResult r;
+    memset(&r, 0, sizeof(r));
+    const bool ok = fh_compact(io, *sink, prog, 0, &r);
+    g_busy = false;
+    delete sink;
+    g_valid = false;
+    if (ok) {
+        snprintf(note, (size_t)n, "Compacted %u files: largest free run %u clusters (was %u)", (unsigned)r.files, (unsigned)r.largest_after,
+                 (unsigned)r.largest_before);
+    } else {
+        snprintf(note, (size_t)n, "Not compacted: %s", r.why ? r.why : "?");
+    }
+    return ok;
+}
+
+bool hc_fh_delete_copy(char *note, int n)
+{
+    FhIo io;
+    if (g_busy || !fh_board_io(&io)) {
+        copy(note, n, g_busy ? "A flash job runs already" : "There is no flash drive.");
+        return false;
+    }
+    const bool ok = fh_delete_core_copy(io);
+    g_valid = false;
+    copy(note, n, ok ? "Core copy deleted; the next large core start writes it again" : "The core copy could not be deleted");
+    return ok;
+}

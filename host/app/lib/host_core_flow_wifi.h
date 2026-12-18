@@ -75,6 +75,8 @@ enum { HCW_NONE = 0, HCW_FORGET_ARM, HCW_JOB };
 // steps it and deletes it); with `job` null it runs the modal to its end (the old blocking call).
 class HcJob;
 int hc_wifi_key(const HcWifiEnv &env, int act, int nsel, int rawk, bool armed, HcJob **job = 0);
+// T328 D14: the entry field of the page for another page's text (F8 tab 4: a registry's URL), as a job the screen steps; `done` gets the text RETURN saved (<-: not called).
+HcJob *hc_text_entry_job(const HcWifiEnv &env, const char *title, const char *sub, const char *start, int max, int open_key, void (*done)(void *ctx, const char *text), void *ctx);
 // The service's confirmation of "forget": false with the reason in `why`.
 bool hc_wifi_forget_confirm(const HcWifiEnv &env, char *why, int n);
 // A static address typed through the API (field_set): 0 done, 1 refused with `why`.

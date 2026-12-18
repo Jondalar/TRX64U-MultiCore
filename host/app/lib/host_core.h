@@ -37,6 +37,10 @@ enum HcCtx {
     HCX_FIND,              // T192.4: the search overlay is open: it owns every key (no global keys, like HCX_PICTURE)
     HCX_WIZARD,            // T294: the setup wizard is open: it owns every key (no global keys); the picture question still comes first
     HCX_SET_ASK,           // T305 D2: F8, the question of Power cycle / Power off: RETURN says yes, every other key no
+    HCX_DL_ASK,            // T328 D16, D21: F5, the question of DEL or U: RETURN says yes, every other key no
+    HCX_DL_HOME,           // T239.4.2 S16: F5, the question of the home medium (an empty boot menu): LEFT / RIGHT another medium, RETURN yes, <- no
+    HCX_DL_GATE,           // T328 D20: F5 has no list (the box of the four checks, no client, no index): RETURN tries again
+    HCX_DL_BUSY,           // T328 D22: F5, a download runs (its bar is up): <- cancels it (the progress callback reads the key; the context names it in the foot)
     HCX_N,
     HCX_GLOBAL = HCX_N,    // the keys of every context (the F keys, V); consulted first (not in HCX_PICTURE and HCX_FIND)
     HCX_LIST               // T296: the default keys of every list context (hc_ctx_is_list): consulted after the context's own entries, so a view's own row wins (F5: + and - move an entry)
@@ -68,7 +72,10 @@ enum HcCtx {
     X(FIND_OPEN, "find.open") X(FIND_KEY, "find.key") \
     X(COLORS_REPORT, "colors.report") X(COLORS_SINGLE, "colors.single") X(COLORS_MULTI, "colors.multi") X(COLORS_PATTERN, "colors.pattern") X(COLORS_CLOSE, "colors.close") \
     X(WIZ_NEXT, "wizard.next") X(WIZ_BACK, "wizard.back") \
-    X(SET_POWER_YES, "set.power_yes") X(SET_POWER_NO, "set.power_no")
+    X(SET_POWER_YES, "set.power_yes") X(SET_POWER_NO, "set.power_no") \
+    X(DL_INSTALL, "download.install") X(DL_KEY_INSTALL, "download.install_key") X(DL_DOWNLOAD, "download.download") X(DL_REMOVE, "download.remove") \
+    X(DL_ALL, "download.update_all") X(DL_RETRY, "download.retry") X(DL_YES, "download.yes") X(DL_NO, "download.no") \
+    X(DL_HOME_PREV, "download.home_prev") X(DL_HOME_NEXT, "download.home_next") X(REG_ADD, "registry.add") X(REG_REMOVE, "registry.remove")
 
 enum HcAct {
 #define HC_X(e, n) HCA_##e,
@@ -113,6 +120,7 @@ enum HcFoot {
     HCF_BR_MEDIA, HCF_BR_PLAIN, HCF_BR_FILE, HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_ASK, HCF_BR_BACKUP, HCF_BR_TXU, HCF_BR_INSPECT, HCF_BR_CFW,
     HCF_EDIT, HCF_DOWNLOAD, HCF_SET, HCF_CM_LIST, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_CM_EMPTY, HCF_PM, HCF_CFG, HCF_BR_ZIP,
     HCF_MENU_PLAIN, HCF_BROWSE_PLAIN, HCF_CFG_PLAIN, HCF_EDIT_PLAIN, HCF_BR_TXP, HCF_CFG_PATCH, HCF_BR_ASK_REG, HCF_BR_PATCH, HCF_SET_ASK, HCF_SET_TAB, HCF_ET,          // T198 D9: the same without "configs", for a selected row that has none
+    HCF_DL_NOU, HCF_DL_ASK, HCF_DL_HOME, HCF_DL_GATE, HCF_DL_BUSY, HCF_SET_REG,   // T328 D15, D16, D20-D22: F5 (HCF_DOWNLOAD names U, HCF_DL_NOU does not: D21), F8 tab 4 (D14, D16)
     HCF_N
 };
 const char *hc_foot(int foot);                 // generated once, kept

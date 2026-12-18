@@ -653,6 +653,47 @@ void hc_wifi_entry_make(HcWifiEntry *o, const char *title, const char *sub, cons
     snprintf(o->msg, sizeof(o->msg), "%s", msg);
 }
 
+// T328 D14: the page's entry field for a text another page asks for (F8 tab 4: a registry's URL). The keys and the field are the WiFi page's; `done` gets the text RETURN saved.
+namespace {
+class TextJob : public HcJob {
+public:
+    TextJob(const HcWifiEnv &en, const char *t, const char *s, const char *start, int m, int okey, void (*d)(void *, const char *), void *c)
+        : HcJob(*en.base), e(en), max(m > LE_MAX ? LE_MAX : m), open_key(okey), done(d), dctx(c)
+    {
+        kind = 7;
+        snprintf(title, sizeof(title), "%s", t);
+        snprintf(sub, sizeof(sub), "%s", s);
+        snprintf(buf, sizeof(buf), "%s", start ? start : "");
+    }
+
+protected:
+    bool run() override
+    {
+        HJ_BEGIN();
+        esub.begin(e, title, sub, buf, max, false, "", keys_entry_save, open_key, 0);
+        HJ_SUB(esub);
+        if (esub.saved && done) {
+            done(dctx, buf);
+        }
+        return finish(esub.saved);
+        HJ_END();
+    }
+
+private:
+    const HcWifiEnv &e;
+    int max, open_key;
+    void (*done)(void *, const char *);
+    void *dctx;
+    EntrySub esub;
+    char title[96], sub[140], buf[LE_MAX + 1];
+};
+}  // namespace
+
+HcJob *hc_text_entry_job(const HcWifiEnv &e, const char *title, const char *sub, const char *start, int max, int open_key, void (*done)(void *ctx, const char *text), void *ctx)
+{
+    return new TextJob(e, title, sub, start, max, open_key, done, ctx);
+}
+
 // A modal action is a job: the caller steps it (job given), or the call runs it to its end (job null: the old blocking call).
 static int run_modal(const HcWifiEnv &e, HcJob **job, int mode, int row, int open_key)
 {

@@ -31,6 +31,9 @@
 #include "coach.h"
 #include "wizpanel.h"
 #include "hostsetup.h"
+#include "host_core_dl.h"
+#include "host_core_fh.h"
+#include "flashhealth_board.h"
 #include "host_core_model.h"
 #include "bootcfg.h"
 #include "fileops.h"
@@ -1476,11 +1479,79 @@ static TrxBoxRow wm_row[NS_N];                              // the WiFi page's r
 static lv_obj_t *wm_root, *wm_a, *wm_b, *wm_c, *wm_note;   // the WiFi page of the settings (F8): its root, the three state lines, its note
 static TrxBoxRow em_row[EN_N];                              // T328 D13: the Ethernet page's rows
 static lv_obj_t *em_root, *em_a, *em_b, *em_c, *em_note;
-static lv_obj_t *dl_note;                                   // F5 Download: the line until UI-2
 
 static int set_top(void) { return COMPACT ? 4 : 8; }       // the tab strip's y in the page
 static int set_y0(void) { return set_top() + trx_tabstrip_h() + (COMPACT ? 8 : 12); }   // the first row (tab 1) or the data box (tab 2)
 static int set_data_h(void) { return trx_kvp_h(3) + (COMPACT ? 6 : 8) + trx_kvp_h(4) + (COMPACT ? 6 : 8); }
+
+// T327 D4, S7: tab 3's data: the drive as a map (one segment per run of cells of one class) and its legend in the first line, then the numbers
+#define FH_KV 5
+static lv_obj_t *f_box, *f_val[FH_KV], *f_seg[HC_FH_CELLS], *f_leg[HFC_N], *f_legl[HFC_N];
+static int f_mx, f_my, f_mw, f_cols, f_ch, f_gap;
+static int fh_data_h(void) { return trx_kvp_h(FH_KV) + (COMPACT ? 6 : 8); }
+static uint32_t fh_col(int c) { return c == HFC_SLOT ? C_HOST : c == HFC_FILE ? C_MUTED : c == HFC_LOST ? C_WARN : C_LINE; }
+static void build_fh_data(lv_obj_t *p)
+{
+    BSTEP {
+        const char *lab[FH_KV] = { "Drive", "Largest free run", "Lost / bad", "Slots", "Check" };
+        const uint32_t tn[FH_KV] = { 0, 0, 0, 0, 0 };
+        f_box = trx_kvp(p, CX0, set_y0(), CW, FH_KV, lab, tn, f_val);
+        trx_lbl_hide(f_box, true);
+        const int vx = (int)lv_obj_get_style_x(f_val[0], LV_PART_MAIN), vy = (int)lv_obj_get_style_y(f_val[0], LV_PART_MAIN);
+        const int pitch = COMPACT ? 19 : 22;
+        f_ch = COMPACT ? 7 : 8;
+        f_gap = COMPACT ? 1 : 2;
+        int lw = 0;                                              // the legend at the right of the map: a swatch and its word per class
+        for (int c = 0; c < HFC_N; c++) {
+            lw += 8 + 4 + trx_text_w(hc_fh_legend(c), F_SMALL) + 10;
+        }
+        f_mx = vx;
+        f_my = vy + (pitch - 2 * f_ch - f_gap) / 2 - 2;
+        f_mw = CW - vx - 16 - lw - 12;
+        f_cols = f_mw / 4 > HC_FH_CELLS / 2 ? HC_FH_CELLS / 2 : f_mw / 4;
+        int lx = vx + f_mw + 12;
+        const int ly = vy + (lv_font_get_line_height(F_TEXT) - lv_font_get_line_height(F_SMALL)) / 2;
+        for (int c = 0; c < HFC_N; c++) {
+            f_leg[c] = trx_box(f_box, lx, ly + 4, 8, 8, fh_col(c), 0);
+            f_legl[c] = trx_txt(f_box, lx + 12, ly, hc_fh_legend(c), F_SMALL, C_MUTED);
+            lx += 8 + 4 + trx_text_w(hc_fh_legend(c), F_SMALL) + 10;
+        }
+    }
+}
+
+static void update_fh(void)
+{
+    static HcFhView v;
+    hc_fh_view(&v, 2 * f_cols);
+    for (int i = 0; i < HC_FH_LINES; i++) {
+        trx_lbl_set(f_val[i + 1], v.val[i]);
+        trx_lbl_col(f_val[i + 1], tone_col(v.tone[i]));
+    }
+    trx_lbl_set(f_val[0], v.ncell ? "" : "no map");
+    int nseg = 0;
+    const int cw = f_cols ? f_mw / f_cols : 4;
+    for (int line = 0; line < 2 && v.ncell; line++) {
+        const int a = line * f_cols, b = a + f_cols < v.ncell ? a + f_cols : v.ncell;
+        for (int k = a; k < b && nseg < HC_FH_CELLS;) {
+            int e = k + 1;
+            while (e < b && v.cell[e] == v.cell[k]) {
+                e++;
+            }
+            if (!f_seg[nseg]) {
+                f_seg[nseg] = trx_box(f_box, 0, 0, 4, 4, C_LINE, 0);
+            }
+            lv_obj_t *o = f_seg[nseg++];
+            lv_obj_set_pos(o, f_mx + (k - a) * cw, f_my + line * (f_ch + f_gap));
+            lv_obj_set_size(o, (e - k) * cw - 1, f_ch);
+            lv_obj_set_style_bg_color(o, lv_color_hex(fh_col(v.cell[k])), LV_PART_MAIN);
+            trx_lbl_hide(o, false);
+            k = e;
+        }
+    }
+    for (int i = nseg; i < HC_FH_CELLS && f_seg[i]; i++) {
+        trx_lbl_hide(f_seg[i], true);
+    }
+}
 
 static void build_net_data(lv_obj_t *p)
 {
@@ -1502,22 +1573,169 @@ static void build_net_data(lv_obj_t *p)
     }
 }
 
-// F5 Download (T328 D1): no content until UI-2; the one line says so
+// F5 Download (T328 D15-D22, T239.4.2): the sub line, the column heads, the rows (Name, Version, Registry, the mark at the right; the host row first, set apart: D18),
+// the help under them (the question or the note in its place), the bar of a download over the list (D22), the box of the four checks (D20).
+#define DL_COLS 3
+static lv_obj_t *dl_sub, *dl_pos, *dl_empty, *dl_gate, *dl_gate_v[4], *dl_why;
+static TrxCells dl_head;
+static TrxBoxRow dl_row[HC_DL_ROWS];
+static lv_obj_t *dl_reg[HC_DL_ROWS], *dl_badge[HC_DL_ROWS], *dl_badge_l[HC_DL_ROWS];
+static lv_obj_t *dl_bar_box, *dl_bar_title, *dl_bar_bytes, *dl_bar_step, *dl_bar;
+static TrxHelp dl_help;
+static int dl_y0, dl_pitch, dl_sh, dl_hgap, dl_nrows;
+static int dl_col_x(int k) { return k == 1 ? CW * (COMPACT ? 45 : 46) / 100 : CW * (COMPACT ? 58 : 62) / 100; }     // 480p: the registry's name has the room the badge leaves (the help names it whole)
+static int dl_badge_w(void) { return COMPACT ? 80 : 92; }
+
 static void build_download(void)
 {
     lv_obj_t *p = bview(V_DOWNLOAD);
+    dl_pitch = COMPACT ? 29 : 34;
+    dl_sh = COMPACT ? 26 : 30;
+    dl_hgap = COMPACT ? 6 : 8;                                   // D18: the host row is set slightly apart
+    dl_y0 = COMPACT ? 84 : 98;
+    const int help_h = 4 * lv_font_get_line_height(F_SMALL) + 4, help_y = CH - 4 - help_h;
+    dl_nrows = (help_y - dl_y0 - dl_hgap - 4) / dl_pitch;
+    dl_nrows = dl_nrows > HC_DL_ROWS ? HC_DL_ROWS : dl_nrows < 1 ? 1 : dl_nrows;
+    hc_dl_geometry(dl_nrows);
     BSTEP {
         trx_page_title(p, CX0, COMPACT ? 8 : 14, page_title("download"));
-        dl_note = trx_page_line(p, CX0, COMPACT ? 38 : 46, CW);
+        dl_pos = trx_page_pos(p, CX0 + CW - 160, COMPACT ? 18 : 24, 160);
+        trx_line1(dl_pos);
+        dl_sub = trx_page_line(p, CX0, COMPACT ? 38 : 46, CW);
+        const int cols[DL_COLS] = { 14, dl_col_x(1), dl_col_x(2) };
+        trx_cells_build(&dl_head, p, CX0, COMPACT ? 62 : 74, CW, cols, DL_COLS, F_SMALL, C_MUTED);
+        trx_cells_set(&dl_head, 0, "Name");
+        trx_cells_set(&dl_head, 1, "Version");
+        trx_cells_set(&dl_head, 2, "Registry");                  // D17: the registry, not the maintainer
+        dl_empty = trx_txt(p, CX0, dl_y0 + 4, "", F_TEXT, C_MUTED, CW);          // an empty list's hint, wrapped in the column
+    }
+    const int lh = lv_font_get_line_height(F_TEXT), ty = dl_sh - 2 < lh ? (dl_sh - 2 - lh) / 2 : (dl_sh - lh) / 2;
+    const int bh = dl_sh - (COMPACT ? 8 : 10), bty = (bh - 2 - lv_font_get_line_height(F_SMALL)) / 2;
+    for (int i0 = 0; i0 < dl_nrows; i0 += 4) {
+        BSTEP {
+            for (int i = i0; i < dl_nrows && i < i0 + 4; i++) {
+                const int vx = dl_col_x(1), rx = dl_col_x(2), bw = dl_badge_w();
+                trx_brow(p, CX0, dl_y0 + i * dl_pitch, CW, dl_sh, ty, vx - 14 - 8, vx, rx - vx - 8, "", true, &dl_row[i]);
+                const int rty = COMPACT ? ty + (lh - lv_font_get_line_height(F_SMALL)) / 2 : ty;
+                dl_reg[i] = trx_lbl_fit(trx_txt(dl_row[i].box, rx, rty, "", COMPACT ? F_SMALL : F_TEXT, C_MUTED, CW - rx - bw - 20), CW - rx - bw - 20);
+                trx_line1(dl_reg[i]);
+                dl_badge[i] = trx_box(dl_row[i].box, CW - bw - 12, (dl_sh - 2 - bh) / 2, bw, bh, C_PANEL, 1, C_LINE);
+                dl_badge_l[i] = trx_txt(dl_badge[i], 0, bty, "", F_SMALL, C_INK, bw - 2);
+                lv_obj_set_style_text_align(dl_badge_l[i], LV_TEXT_ALIGN_CENTER, 0);
+                lv_label_set_long_mode(dl_badge_l[i], LV_LABEL_LONG_CLIP);         // one line: a mark never wraps
+                lv_obj_set_width(dl_badge_l[i], bw - 2);
+                trx_lbl_hide(dl_row[i].box, true);
+            }
+        }
+    }
+    BSTEP {
+        trx_help(p, CX0, CW, help_y, dl_pitch, help_y, &dl_help);
+        // D20: the box of the four checks, then what to do
+        const char *lab[4] = { "Network", "Clock", "TLS", "Random generator" };
+        const uint32_t tn[4] = { 0, 0, 0, 0 };
+        dl_gate = trx_kvp(p, CX0, COMPACT ? 62 : 74, CW, 4, lab, tn, dl_gate_v);
+        trx_lbl_hide(dl_gate, true);
+        dl_why = trx_txt(p, CX0, (COMPACT ? 62 : 74) + trx_kvp_h(4) + 10, "", F_TEXT, C_WARN, CW);
+        lv_label_set_long_mode(dl_why, LV_LABEL_LONG_WRAP);
+        lv_obj_set_width(dl_why, CW);
+    }
+    BSTEP {                                                      // D22: the bar over the list
+        const int bw = CW - 2 * (COMPACT ? 16 : 40), bx = CX0 + (CW - bw) / 2, by = dl_y0 + dl_pitch, bhh = COMPACT ? 92 : 104;
+        dl_bar_box = trx_box(p, bx, by, bw, bhh, C_PANEL2, 1, C_HOST);
+        dl_bar_title = trx_line1(trx_lbl_fit(trx_txt(dl_bar_box, 14, 10, "", F_TEXT, C_INK, bw - 28), bw - 28));
+        dl_bar = trx_pbar(dl_bar_box, 14, COMPACT ? 38 : 42, bw - 30, COMPACT ? 12 : 14, C_PANEL, C_HOST);
+        dl_bar_bytes = trx_line1(trx_lbl_fit(trx_txt(dl_bar_box, 14, COMPACT ? 58 : 66, "", F_SMALL, C_MUTED, bw - 28), bw - 28));
+        dl_bar_step = trx_line1(trx_lbl_fit(trx_txt(dl_bar_box, 14, COMPACT ? 58 : 66, "", F_SMALL, C_INK, 140), 140));
+        trx_lbl_hide(dl_bar_box, true);
     }
 }
 
 static void update_download(void)
 {
     EN(A_DOWNLOAD);
-    trx_lbl_set(dl_note, HC_DOWNLOAD_TEXT);
-    trx_lbl_col(dl_note, C_MUTED);
+    static HcDlView v;
+    hc_dl_view(&v);
+    trx_lbl_set(dl_sub, v.sub);
+    trx_lbl_col(dl_sub, C_MUTED);
+    trx_lbl_set(dl_pos, v.pos);
+    const bool gate = v.state == HDL_GATE, nolist = v.state != HDL_LIST;
+    trx_lbl_hide(dl_gate, !gate);
+    for (int i = 0; gate && i < 4; i++) {
+        trx_lbl_set(dl_gate_v[i], v.gate_val[i]);
+        trx_lbl_col(dl_gate_v[i], tone_col(v.gate_tone[i]));     // D20: the failing one in the error colour
+    }
+    if (dl_why) {
+        lv_obj_set_y(dl_why, gate ? (COMPACT ? 62 : 74) + trx_kvp_h(4) + 10 : (COMPACT ? 62 : 74));
+        lv_label_set_text(dl_why, nolist ? v.why : "");
+        trx_lbl_hide(dl_why, !nolist || !v.why[0]);
+    }
+    for (int k = 0; k < DL_COLS; k++) {
+        trx_lbl_hide(dl_head.cell[k], nolist || !v.n);
+    }
+    trx_lbl_set(dl_empty, nolist ? "" : v.empty);
+    const bool host_first = !nolist && v.first == 0 && v.n && v.row[0].host;
+    for (int k = 0; k < dl_nrows; k++) {
+        const bool on = !nolist && k < v.rows && v.first + k < v.n;
+        trx_lbl_hide(dl_row[k].box, !on);
+        if (!on) {
+            continue;
+        }
+        const HcDlRow &r = v.row[k];
+        const int y = dl_y0 + k * dl_pitch + (host_first && k > 0 ? dl_hgap : 0);
+        if (lv_obj_get_y(dl_row[k].box) != y) {
+            lv_obj_set_y(dl_row[k].box, y);
+        }
+        trx_lbl_set(dl_row[k].name, r.name);
+        trx_lbl_set(dl_row[k].val, r.ver);
+        trx_lbl_set(dl_reg[k], r.reg);
+        trx_lbl_hide(dl_badge[k], !r.mark[0]);
+        if (r.mark[0]) {
+            lv_label_set_text(dl_badge_l[k], r.mark);
+            trx_lbl_col(dl_badge_l[k], tone_col(r.mark_tone));
+            lv_obj_set_style_border_color(dl_badge[k], lv_color_hex(tone_col(r.mark_tone)), LV_PART_MAIN);
+        }
+        trx_brow_select(&dl_row[k], v.first + k == v.sel);
+    }
+    trx_lbl_hide(dl_bar_box, !v.busy);
+    if (v.busy) {
+        trx_lbl_set(dl_bar_title, v.ptitle);
+        char b[96];
+        snprintf(b, sizeof(b), "%s, %s", v.pbytes, v.ppct);
+        trx_lbl_set(dl_bar_bytes, b);
+        trx_lbl_set(dl_bar_step, v.pstep);
+        const int sw = trx_text_w(v.pstep, F_SMALL);
+        lv_obj_set_x(dl_bar_step, lv_obj_get_width(dl_bar_box) - 16 - sw);
+        trx_pbar_set(dl_bar, v.pval, v.prange);
+    }
+    trx_lbl_set(dl_help.help, v.note[0] || nolist ? "" : v.help);
+    trx_question_line(dl_help.note, v.note, tone_col(v.note_tone));
+    set_foot(foot_label, v.foot >= 0 ? hc_foot(v.foot) : "");
 }
+
+// The screen's side of F5's actions (host_core_dl.cc): a download draws its bar and reads <- between its chunks
+static bool abort_key(void);
+static void dl_paint(void *)
+{
+    if (nv.view == V_DOWNLOAD) {
+        update_download();
+    }
+    trx_lv_handler();
+}
+static bool dl_abort(void *) { return abort_key(); }
+static void dl_update_txu(void *, const char *path);
+static void dlfh_init(void);
+static int dl_media(void *, char out[][12], int max)
+{
+    static HostDirEntry e[12];
+    int n = hostfs_list("/", e, 12, false), k = 0;
+    for (int i = 0; i < n && k < max; i++) {
+        if (e[i].dir && strcasecmp(e[i].name, "Flash") && strlen(e[i].name) < 12) {
+            snprintf(out[k++], 12, "%s", e[i].name);
+        }
+    }
+    return k;
+}
+static uint32_t dl_now(void *) { return now_ms(); }
 
 static void net_note(const char *s, int tone)
 {
@@ -1549,6 +1767,7 @@ static lv_obj_t *s_key[SET_SLOTS];                          // T328 D5: the lett
 static lv_obj_t *s_div;                                     // T328 D11: the divider above the actions
 static TrxTabStrip s_tabs;                                  // T328 D4: F8's tab strip
 static int s_pitch, s_sh, s_gap;                            // the rows' pitch, their box height, the divider's gap (set by build_settings)
+static int s_pitch3;                                        // T327 S7: tab 3's pitch (its data box is taller than tab 2's)
 static TrxHelp s_help;                                      // the info text (and the note, in its place) sits under the rows that are shown, not under all slots (T265 P4, T239.6 S9)
 static void fill_snapshot(WebSnapshot *w);
 
@@ -1699,7 +1918,7 @@ static void cm_update(void)
 {
     trx_lbl_hide(cm_root, nv.cm_mode == CMM_OFF);
     if (nv.cm_mode == CMM_OFF) {
-        set_foot(foot_label, hc_foot(nv.pw_ask ? HCF_SET_ASK : nv.stab == 0 ? HCF_SET : HCF_SET_TAB));     // T305: while the question of Power cycle / Power off stands the bar says its keys; T328: tab 1 names the colour test and the picture
+        set_foot(foot_label, hc_foot(hc_set_foot()));     // T305: while a question stands the bar says its keys; T328: tab 1 names the colour test and the picture, tab 4 A and DEL
         return;
     }
     hc_cm_clamp_top();
@@ -1897,6 +2116,13 @@ static void build_settings(void)
             pitch = fit < lh + 1 ? lh + 1 : fit;        // a box of the row text's whole line and a gap of 1; a canvas this small is not a mode the host has
             sh = pitch - 3 < lh ? pitch - 1 : pitch - 3; // the box holds the whole line (descenders too): the gap gives
         }
+        // T327 S7: tab 3 has its data box above its rows: its rows take a pitch of their own when they need less (the boxes keep their height, a gap of 2 at least)
+        int k3[HC_SET_KINDS_CAP], n3 = hc_set_kinds_of_tab(2, k3), p3 = pitch;
+        if (fh_data_h() + n3 * pitch + gap > avail && n3) {
+            p3 = (avail - fh_data_h() - gap) / n3;
+            p3 = p3 < sh + 2 ? sh + 2 : p3;
+        }
+        s_pitch3 = p3;
     }
     s_pitch = pitch;
     s_sh = sh;
@@ -1920,6 +2146,7 @@ static void build_settings(void)
         trx_tabstrip_build(p, CX0, set_top(), titles, HC_SET_TABS, nv.stab, &s_tabs);       // D4, D7: the strip names the tab, no title or line under it
     }
     build_net_data(p);
+    build_fh_data(p);
     // The labels sit in the box's content area, inside its 1 px border (LVGL adds the border to a child's position) and the box cuts them at its outer edge:
     // where the inner height is below the line (480p, T305) the label starts 1 px up, on the border, and fills the box; otherwise it is placed
     // as before (720p, 1080p unchanged).
@@ -1967,22 +2194,27 @@ static void update_settings(void)
     }
     trx_tabstrip_set(&s_tabs, nv.stab);
     strip_hide(false);
-    const bool data = hc_set_tab_has_data(nv.stab);
-    trx_lbl_hide(n_box1, !data);
-    trx_lbl_hide(n_box2, !data);
-    if (data) {
+    const bool data = hc_set_tab_has_data(nv.stab), net = data && nv.stab == 1, fh = data && nv.stab == 2;
+    trx_lbl_hide(n_box1, !net);
+    trx_lbl_hide(n_box2, !net);
+    trx_lbl_hide(f_box, !fh);
+    if (net) {
         update_net();
+    }
+    if (fh) {
+        update_fh();
     }
     int k[HC_SET_KINDS_CAP], n = hc_set_kinds(k);
     hc_nav_clamp_ssel(n);
-    const int div = hc_set_divider(nv.stab), ybase = set_y0() + (data ? set_data_h() : 0);
+    const int pitch = fh ? s_pitch3 : s_pitch;
+    const int div = hc_set_divider(nv.stab), ybase = set_y0() + (net ? set_data_h() : fh ? fh_data_h() : 0);
     const char *help = "";
     for (int i = 0; i < SET_SLOTS; i++) {
         trx_lbl_hide(s_row[i].box, i >= n);
         if (i >= n) {
             continue;
         }
-        const int y = ybase + i * s_pitch + (div >= 0 && i >= div ? s_gap : 0);       // D11: the actions stand below the divider
+        const int y = ybase + i * pitch + (div >= 0 && i >= div ? s_gap : 0);       // D11: the actions stand below the divider
         if (lv_obj_get_y(s_row[i].box) != y) {
             lv_obj_set_y(s_row[i].box, y);
         }
@@ -2003,12 +2235,12 @@ static void update_settings(void)
             lv_label_set_text(lv_obj_get_child(s_key[i], 0), ls);
         }
     }
-    const int ydiv = ybase + div * s_pitch + s_gap / 2 - 1;
+    const int ydiv = ybase + div * pitch + s_gap / 2 - 1;
     trx_lbl_hide(s_div, div < 0);
     if (div >= 0 && lv_obj_get_y(s_div) != ydiv) {
         lv_obj_set_y(s_div, ydiv);
     }
-    const int yh = ybase + n * s_pitch + (div >= 0 ? s_gap : 0) + 4;                 // the info line stays under the list (D6)
+    const int yh = ybase + n * pitch + (div >= 0 ? s_gap : 0) + 4;                 // the info line stays under the list (D6)
     if (s_help.y != yh) {
         s_help.y = yh;
         lv_obj_set_y(s_help.help, yh);
@@ -3049,7 +3281,20 @@ static void areas_forget(void)
     memset(em_row, 0, sizeof(em_row));
     memset(&s_tabs, 0, sizeof(s_tabs));
     memset(s_key, 0, sizeof(s_key));
-    s_div = n_box1 = n_box2 = dl_note = 0;
+    s_div = n_box1 = n_box2 = 0;
+    dl_sub = dl_pos = dl_empty = dl_gate = dl_why = dl_bar_box = dl_bar_title = dl_bar_bytes = dl_bar_step = dl_bar = 0;   // T328 UI-2: F5
+    memset(dl_gate_v, 0, sizeof(dl_gate_v));
+    memset(&dl_head, 0, sizeof(dl_head));
+    memset(dl_row, 0, sizeof(dl_row));
+    memset(dl_reg, 0, sizeof(dl_reg));
+    memset(dl_badge, 0, sizeof(dl_badge));
+    memset(dl_badge_l, 0, sizeof(dl_badge_l));
+    memset(&dl_help, 0, sizeof(dl_help));
+    f_box = 0;                                                   // T327 S7: tab 3's data
+    memset(f_val, 0, sizeof(f_val));
+    memset(f_seg, 0, sizeof(f_seg));
+    memset(f_leg, 0, sizeof(f_leg));
+    memset(f_legl, 0, sizeof(f_legl));
     memset(&s_help, 0, sizeof(s_help));
     cm_head = cm_note = cm_pos = 0;
     memset(cm_cells, 0, sizeof(cm_cells));
@@ -4751,6 +4996,7 @@ static void startup(void)
     hc_rows_init(&rows_plat);
     snprintf(txu_running_version, sizeof(txu_running_version), "%s", APP_BUNDLE_VERSION_STRING);   // T221 D19
     hc_ui_init(&ui_env_ref());
+    dlfh_init();
     hc_cfg_clear();
     if (!guard_recovery_start()) {
         direct_phase();                              // T135: a direct start never returns; otherwise the menu below, with the reason in its note (and wiz_first, T294 D6)
@@ -4831,6 +5077,7 @@ static void startup(void)
         snap_poll_keys();
     }
 #ifndef HOSTUI_RENDER_TEST
+    fh_board_set_app_clusters(hs_app_slot());        // T327 D6: the application slot of host.cfg, before the boot check of the guard's job reads the drive
     guard_board_install();
     if (guard_recovery_start()) {
         sj_start(SJ_REPAIR, "");                     // T265: the application in the flash was replaced; the repair is the first job, before any menu key
@@ -4882,6 +5129,33 @@ static void ue_flow(void *, int kind, const char *arg, int index)
     case HUF_INSPECT: sj_start(SJ_INSPECT, arg); break;
     case HUF_UNZIP: sj_start(SJ_UNZIP, arg); break;
     }
+}
+// T239.4.2 S24: the host update F5 downloaded and checked goes to the update flow of a .txu (it asks before it writes)
+static void dl_update_txu(void *, const char *path) { sj_start(SJ_UPDATE, path); }
+// T327 S7: a long job of tab 3 (compact) says where it is in the note of the tab; <- stops it before it deletes
+static void fh_progress(void *, int pct, const char *what)
+{
+    static uint32_t drawn;
+    const uint32_t t = now_ms();
+    if (pct > 0 && pct < 100 && t - drawn < 150) {
+        return;
+    }
+    char m[120];
+    snprintf(m, sizeof(m), "%s %d %% (<- stops)", what, pct);
+    hc_ui_note(m, HCT_HOST);
+    if (nv.view == V_SET) {
+        update_settings();
+    }
+    trx_lv_handler();
+    drawn = now_ms();
+}
+static bool fh_abort(void *) { return abort_key(); }
+static void dlfh_init(void)
+{
+    static const HcDlEnv de = { dl_paint, dl_abort, dl_update_txu, dl_media, dl_now, 0 };
+    hc_dl_init(&de);
+    static const HcFhEnv fe = { fh_progress, fh_abort, 0 };
+    hc_fh_init(&fe);
 }
 static void ue_colors(void *, int what)
 {
@@ -5271,6 +5545,7 @@ void hostui_test_init_lazy(const char *cfgtext)
     hc_rows_init(&rows_plat);
     snprintf(txu_running_version, sizeof(txu_running_version), "%s", APP_BUNDLE_VERSION_STRING);   // T221 D19
     hc_ui_init(&ui_env_ref());
+    dlfh_init();
     hc_cfg_reset(cfgtext);
     lazy_reset();
     refresh_status();
@@ -5916,8 +6191,12 @@ bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2)
         o = s_tabs.tab[-10 - which];
     } else if (which == -20) {                                          // the divider above the actions
         o = s_div;
-    } else if (which == -21 || which == -22) {                          // the two data boxes of tab 2
-        o = which == -21 ? n_box1 : n_box2;
+    } else if (which == -21 || which == -22) {                          // the two data boxes of tab 2; on tab 3 -21 is its data box (T327 S7)
+        o = which == -21 ? (nv.stab == 2 ? f_box : n_box1) : n_box2;
+    } else if (which == -23) {                                          // T328 D22: the bar of a download on F5
+        o = dl_bar_box;
+    } else if (which <= -30 && which > -30 - HC_DL_ROWS) {              // T328 D18: F5's row k (-30 - k)
+        o = dl_row[-30 - which].box;
     }
     if (!o) {
         return false;

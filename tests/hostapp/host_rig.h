@@ -1031,4 +1031,269 @@ HcZipEnv *hostzip_env(const HcFlowEnv *base)
     return &env;
 }
 
+
+// ---- T328 UI-2: F5 Download and F8 tab 4 run the real registry client (regclient.cc) on the bench's tree; the network is the folder <tree>_reg ----------------
+// An address "https://<host>/<path>" is the file <tree>_reg/<host>/<path> (render/mktree.py writes the registry's index and its .cor files there). The four checks
+// of https_gate are the rig's: g_rig_gate_fail names the one that fails (0 none, 1 network, 2 clock, 3 TLS, 4 random generator). A transfer passes the bench's
+// clock 40 ms a chunk of 16 KiB, so the page draws its bar between them.
+#include "regaccess.h"
+#include "regclient.h"
+#include "regsetup.h"
+#include "https.h"
+#include "flashhealth_board.h"
+int g_rig_gate_fail;
+int g_rig_get_calls;
+static bool g_rig_show_test;
+bool rs_show_test(void) { return g_rig_show_test; }
+bool rs_show_test_set(bool on) { g_rig_show_test = on; return true; }
+bool https_gate(HttpsGate *g)
+{
+    memset(g, 0, sizeof(*g));
+    g->network = g_rig_gate_fail != 1;
+    g->clock = g_rig_gate_fail != 2;
+    g->tls = g_rig_gate_fail != 3;
+    g->random = g_rig_gate_fail != 4;
+    static const char *const why[5] = { "", "No network: plug in the Ethernet cable or connect the WiFi (F8, tab 2), then press RETURN.",
+                                        "The clock is not set: the time server did not answer. Check the network, then press RETURN.",
+                                        "The root certificates did not load. Install the host again, then press RETURN.",
+                                        "The random generator failed its health test. Power the board off and on, then press RETURN." };
+    snprintf(g->why, sizeof(g->why), "%s", why[g_rig_gate_fail >= 0 && g_rig_gate_fail <= 4 ? g_rig_gate_fail : 0]);
+    return g_rig_gate_fail == 0;
+}
+static void (*g_rig_chunk)(void);                         // the bench looks at the screen between two chunks of a transfer (T328 D22)
+int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen)
+{
+    g_rig_get_calls++;
+    if (strncmp(url, "https://", 8)) {
+        snprintf(why, (size_t)whylen, "not https");
+        return -1;
+    }
+    char p[700];
+    snprintf(p, sizeof(p), "%s_reg/%s", g_root, url + 8);
+    FILE *f = fopen(p, "rb");
+    if (!f) {
+        return 404;
+    }
+    static uint8_t buf[16384];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
+        g_bench_ticks += 40;
+        if (g_rig_chunk) {
+            g_rig_chunk();
+        }
+        if (sink(ctx, buf, n)) {
+            fclose(f);
+            snprintf(why, (size_t)whylen, "stopped");
+            return -1;
+        }
+    }
+    fclose(f);
+    return 200;
+}
+// The board's RcEnv (regclient_board.cc BoardEnv) over the bench's tree: the media of its root, the boot menu of the core, the .cor checks of cor.cc
+struct RigRcEnv : RcEnv {
+    FoFs &fs() { return *hostfs_fo(); }
+    int fpga_type() { return 2; }
+    int media(char out[][RC_MEDIUM_MAX], int max)
+    {
+        static HostDirEntry e[RC_MEDIA + 4];
+        int n = hostfs_list("/", e, RC_MEDIA + 4, false), k = 0;
+        for (int i = 0; i < n && k < max; i++) {
+            if (e[i].dir && strcasecmp(e[i].name, "Flash") && strlen(e[i].name) < RC_MEDIUM_MAX) {
+                snprintf(out[k++], RC_MEDIUM_MAX, "%s", e[i].name);
+            }
+        }
+        return k;
+    }
+    const BootCfg &boot() { return hc_cfg(); }
+    int boot_add(const char *path, char *why, int whylen)
+    {
+        RigCor src(path);
+        static CorInfo ci;
+        const cor_result_t r = src.f ? cor_probe(src, ci) : COR_ERR_IO;
+        if (r != COR_OK && r != COR_ERR_LARGE) {
+            snprintf(why, (size_t)whylen, "%s", cor_result_str(r));
+            return 1;
+        }
+        uint32_t fsz = 0, mtime = 0;
+        hostfs_stat(path, &fsz, &mtime);
+        const int ar = hc_entry_add(ci.name, path, ci.sha[COR_PART_PARTIAL], ci.file_size, mtime, ci.hdr_digest);
+        if (ar != HCR_OK) {
+            snprintf(why, (size_t)whylen, "the menu cannot take the name");
+            return 1;
+        }
+        return 0;
+    }
+    int boot_remove(int index) { return hc_entry_remove(index) == HCR_OK ? 0 : 1; }
+    bool cor_info(const char *path, char *version, int vcap, int *hooks)
+    {
+        RigCor src(path);
+        CorInfo ci;
+        if (!src.f) {
+            return false;
+        }
+        cor_result_t r = cor_probe(src, ci);
+        if (r != COR_OK && r != COR_ERR_LARGE) {
+            return false;
+        }
+        snprintf(version, (size_t)vcap, "%s", ci.version);
+        *hooks = 0;
+        return true;
+    }
+    const char *host_version() { return "0.3.4"; }
+    bool show_test() { return g_rig_show_test; }
+    bool set_show_test(bool on) { g_rig_show_test = on; return true; }
+    int sources_load(char *buf, int cap) { return hostfs_load("/Flash/trx/registries.txt", buf, cap); }
+    bool sources_save(const char *text, int n)                 // written into the tree (hostfs_save only records): the next client of this tree reads it
+    {
+        char d[700];
+        snprintf(d, sizeof(d), "%s/Flash/trx", g_root);
+        mkdir(d, 0755);
+        snprintf(d, sizeof(d), "%s/Flash/trx/registries.txt", g_root);
+        FILE *f = fopen(d, "wb");
+        bool ok = f && fwrite(text, 1, (size_t)n, f) == (size_t)n;
+        if (f) fclose(f);
+        return ok;
+    }
+};
+// The board makes one client and keeps it (regaccess_board.cc); the bench one per tree it switches to. An earlier one is not deleted: a screen may still hold it.
+static RegClient *g_rig_rc;
+static char g_rig_rc_root[sizeof(g_root)];
+RegClient *reg_open(char *why, int whylen)
+{
+    (void)why; (void)whylen;
+    static RigRcEnv env;
+    if (!g_rig_rc || strcmp(g_rig_rc_root, g_root)) {
+        g_rig_rc = new RegClient(env);
+        snprintf(g_rig_rc_root, sizeof(g_rig_rc_root), "%s", g_root);
+    }
+    return g_rig_rc;
+}
+void reg_close(void) { }
+
+// ---- T327 S7: the flash drive's page (host_core_fh.cc) on a drive the bench describes: the check (flashhealth.cc needs a FAT volume, the bench has none) is
+// this rig's. g_rig_fh: 0 a tidy drive (the three slots, files in one run, no lost cluster), 1 a fragmented one (the application slot split, lost clusters, a
+// core larger than the setting), 2 the same without the lost clusters; freeing the lost clusters turns 1 into 2, a compaction (its progress in steps) makes it tidy.
+int g_rig_fh;
+static uint32_t g_rig_app_slot = 512;
+uint32_t hs_app_slot(void) { return g_rig_app_slot; }
+bool hs_app_slot_set(uint32_t c) { if (c < 256 || c > 1024) return false; g_rig_app_slot = c; return true; }
+static uint32_t g_rig_fh_app = 512;
+void fh_board_set_app_clusters(uint32_t c) { g_rig_fh_app = c < 64 ? 512 : c; }
+uint32_t fh_board_app_clusters(void) { return g_rig_fh_app; }
+FhConfig fh_board_config(void) { FhConfig c = FH_DEFAULT_CONFIG; c.app_clusters = g_rig_fh_app; return c; }
+bool fh_board_io(FhIo *io) { memset(io, 0, sizeof(*io)); return true; }
+struct RigSink : FhSink {
+    const char *nm;
+    explicit RigSink(const char *n) : nm(n) { }
+    const char *where() { return nm; }
+    uint64_t capacity() { return 0; }
+    bool begin_write() { return true; }
+    bool append(const void *, uint32_t) { return true; }
+    bool end_write() { return true; }
+    bool begin_read() { return false; }
+    int read(void *, uint32_t) { return 0; }
+    void end_read() { }
+    void discard() { }
+};
+FhSink *fh_board_sink_ddr2(void) { return new RigSink("DDR2"); }
+FhSink *fh_board_sink_medium(char *name, int max) { snprintf(name, (size_t)max, "SD card"); return new RigSink("SD card"); }
+static uint8_t g_rig_fh_map[3041];
+bool fh_check(const FhIo &, const FhConfig &cfg, const FhCoreApp *cores, int ncores, FhHealth *h)
+{
+    memset(h, 0, sizeof(*h));
+    const uint32_t total = 3041;
+    h->ok = true;
+    h->csize = 4096;
+    h->total = total;
+    uint8_t *m = g_rig_fh_map;
+    memset(m, FH_C_FREE, total);
+    uint32_t at = 0;
+    auto run = [&](uint32_t n, uint8_t c) { for (uint32_t i = 0; i < n && at < total; i++) m[at++] = c; };
+    const char *paths[FH_SLOTS] = { FH_PATH_BIT, FH_PATH_APP, FH_PATH_REC };
+    const uint32_t want[FH_SLOTS] = { cfg.bit_clusters, cfg.app_clusters, cfg.rec_clusters };
+    for (int i = 0; i < FH_SLOTS; i++) {
+        h->slot[i].path = paths[i];
+        h->slot[i].want = want[i];
+        h->slot[i].exists = true;
+        h->slot[i].one_run = true;
+        h->slot[i].clusters = want[i];
+    }
+    if (g_rig_fh == 0) {
+        run(cfg.bit_clusters, FH_C_BIT); run(cfg.app_clusters, FH_C_APP); run(cfg.rec_clusters, FH_C_REC);
+        run(14, FH_C_DIR); run(420, FH_C_FILE);
+    } else {
+        const uint8_t lost = g_rig_fh == 1 ? FH_C_LOST : FH_C_FREE;
+        run(cfg.bit_clusters, FH_C_BIT); run(300, FH_C_APP); run(60, FH_C_FILE); run(90, FH_C_FREE); run(12, lost);
+        run(cfg.rec_clusters, FH_C_REC); run(140, FH_C_FILE); run(210, FH_C_APP); run(70, FH_C_FREE); run(8, FH_C_DIR);
+        run(160, FH_C_FILE); run(40, FH_C_FREE); run(9, lost); run(150, FH_C_FILE);
+        h->slot[FH_SLOT_APP].one_run = false;
+        h->slot[FH_SLOT_APP].clusters = 510;
+    }
+    for (uint32_t i = 0; i < total; i++) {
+        switch (m[i]) {
+        case FH_C_FREE: h->free_sum++; break;
+        case FH_C_LOST: h->lost++; h->used++; break;
+        case FH_C_FILE: h->files++; h->used++; h->other_clusters++; break;
+        case FH_C_DIR: h->dirs++; h->used++; h->other_clusters++; break;
+        default: h->used++; h->slot_clusters++; break;
+        }
+    }
+    uint32_t best = 0, cur = 0;
+    for (uint32_t i = 0; i < total; i++) {
+        cur = m[i] == FH_C_FREE ? cur + 1 : 0;
+        best = cur > best ? cur : best;
+    }
+    h->largest_free = best;
+    h->lost_freeable = h->lost;
+    h->lost_chains = h->lost ? 2 : 0;
+    h->slots_ok = h->slot[FH_SLOT_APP].one_run;
+    h->need_run = h->slots_ok ? 0 : cfg.app_clusters;
+    h->needs_room = !h->slots_ok && best < h->need_run;
+    h->compactable = true;
+    h->fragmented = best < h->free_sum;
+    for (int i = 0; i < ncores; i++) {
+        h->over_max = cores[i].clusters > h->over_max ? cores[i].clusters : h->over_max;
+        if (cores[i].clusters > cfg.app_clusters && h->over_n < FH_OVER_MAX) {
+            h->over[h->over_n++] = cores[i];
+        }
+    }
+    if (g_rig_fh && !h->over_n) {
+        static const FhCoreApp big = { "Amiga 1200", 600 };
+        h->over[h->over_n++] = big;
+        h->over_max = 600;
+    }
+    h->map = m;
+    return true;
+}
+void fh_release(FhHealth *h) { h->map = 0; }
+bool fh_free_lost(const FhIo &, FhResult *r)
+{
+    memset(r, 0, sizeof(*r));
+    r->ok = true;
+    r->freed = g_rig_fh == 1 ? 21 : 0;
+    g_rig_fh = g_rig_fh == 1 ? 2 : g_rig_fh;
+    return true;
+}
+bool fh_compact(const FhIo &, FhSink &, fh_progress_t prog, void *pctx, FhResult *r)
+{
+    memset(r, 0, sizeof(*r));
+    static const char *const what[3] = { "Backing up", "Writing back", "Checking" };
+    for (int pct = 0; pct <= 100; pct += 5) {
+        g_bench_ticks += 60;
+        if (prog && prog(pctx, pct, what[pct < 40 ? 0 : pct < 90 ? 1 : 2]) && pct < 90) {
+            r->why = "stopped with <- before anything was deleted";
+            return false;
+        }
+    }
+    r->ok = true;
+    r->files = 23;
+    r->largest_before = g_rig_fh ? 90 : 1615;
+    g_rig_fh = 0;
+    r->largest_after = 1615;
+    r->compacted = true;
+    return true;
+}
+bool fh_delete_core_copy(const FhIo &) { return true; }
+
 #endif

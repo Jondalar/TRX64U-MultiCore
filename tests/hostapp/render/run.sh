@@ -37,8 +37,8 @@ python3 -I "$ROOT/tests/coreapp/gen_unzip.py" "$B/zipfx" "$ROOT" > /dev/null
 export ZIP_FIXDIR="$B/zipfx"
 # the benches write into the tree (reports, converted files): every unit starts from the tree as mktree.py made it (cc_block runs CC_PRE first), so
 # that what a unit finds there does not depend on which units before it were served from the cache
-for d in "$B"/tree "$B"/tree_cv; do [ -d "$d" ] && cp -a "$d" "$d.pristine"; done
-reset_trees() { for d in "$B"/tree "$B"/tree_cv; do if [ -d "$d.pristine" ]; then rm -rf "$d"; cp -a "$d.pristine" "$d"; fi; done; }
+for d in "$B"/tree "$B"/tree_cv "$B"/tree_dl; do [ -d "$d" ] && cp -a "$d" "$d.pristine"; done
+reset_trees() { for d in "$B"/tree "$B"/tree_cv "$B"/tree_dl; do if [ -d "$d.pristine" ]; then rm -rf "$d"; cp -a "$d.pristine" "$d"; fi; done; }
 CC_PRE=reset_trees
 # T137: the bench's vendor .ue2 is on the table of official firmware (a row only this build has, known_fw.h FW_TEST_SHA): the name comes from the table
 FW_SHA="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$B/tree_cv/Usb0/fw/vendor.ue2")"
