@@ -173,7 +173,7 @@ static struct t_cfg_definition flash_config[] = {
     { CFG_TYPE_END,      CFG_TYPE_END,   "",                 "",   NULL, 0,   0,    0 }
 };
 
-class HostFlashConfig : ConfigurableObject {
+class HostFlashSlotConfig : ConfigurableObject {
 public:
     void init()
     {
@@ -202,11 +202,11 @@ public:
     }
 };
 
-static HostFlashConfig hostFlashConfig;
-InitFunction init_hostflashcfg("Host flash setting", [](void *, void *) { hostFlashConfig.init(); }, NULL, NULL, 21);
+static HostFlashSlotConfig hostFlashSlotConfig;
+InitFunction init_hostflashslotcfg("Host flash slot setting", [](void *, void *) { hostFlashSlotConfig.init(); }, NULL, NULL, 21);
 
-uint32_t hs_app_slot(void) { return hostFlashConfig.slot(); }
-bool hs_app_slot_set(uint32_t clusters) { return hostFlashConfig.set(clusters); }
+uint32_t hs_app_slot(void) { return hostFlashSlotConfig.slot(); }
+bool hs_app_slot_set(uint32_t clusters) { return hostFlashSlotConfig.set(clusters); }
 
 static ConfigItem *choice(const char *section, const char *item, ConfigStore **store)
 {
