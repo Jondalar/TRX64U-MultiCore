@@ -1,6 +1,6 @@
 # T328 — The host's F keys follow the cores' and F8 System is grouped in three sections instead of one list that grows at the bottom
 
-**Status:** PROPOSED (2026-12-18, Alex); D1-D15 decided 2026-12-18 on the mockups of D4 and of F5.
+**Status:** PROPOSED (2026-12-18, Alex); D1-D16 decided 2026-12-18 on the mockups of D4 and of F5.
 **Repo:** TRX64U-MultiCore — the host app (`host/app/lib/host_core_rows.cc` `hc_set_kinds`, `hostdecl.cc` the `settings` items, the F keys and
 views in `hostui.cc` and `host_core_ui.cc`).
 **Number:** T328.
@@ -99,6 +99,10 @@ T327 brings a page more (Flash Health & Maintenance).
 - **D15 RETURN on an F5 Download row does I (Alex, 2026-12-18, on the mockup of F5, asked whether RETURN installs or updates as I does,
   translated: "Your recommendation? I think yes"; the recommendation was yes).** RETURN and I install the selected entry, or update it when
   it is installed; the letter and RETURN do the same, as on the action rows of tab 1 (D5). The keys of T239.4.2 D18 otherwise stay.
+- **D16 DEL removes, after a question (Alex, 2026-12-18, on the mockups of F5 and tab 4: "Yes"; recommended because DEL is the key for
+  deleting and R stays free for the temporary start of phase 2, T239.4.2 D3).** DEL on an F5 Download row removes the installed core
+  (T239.4 D18), DEL on a user-added registry of tab 4 removes the registry; each asks first (RETURN yes, <- no). The official registry
+  has no DEL (D14).
 Open, for Alex, one at a time:
 - **Q1** The sections: answered, D2; their form: D4 (tabs).
 - **Q2** Which row goes in which section, and where the rows go that are no setting (today's F7 status, Setup, Bug report, Power cycle,
