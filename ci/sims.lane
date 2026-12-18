@@ -24,6 +24,7 @@ bling: host
 bling_io: host
 bling_lamp: host
 esp_ctl: host
+trng: host
 case_leds: host
 ui_buttons: host
 portlock: host
