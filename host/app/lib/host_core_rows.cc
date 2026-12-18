@@ -26,7 +26,7 @@
 #include "host_core_dl.h"
 #include "host_core_fh.h"
 // T223: while the menu is full the browser does not offer "A adds it"
-#define ADD_HINT(rest) (hc_cfg().n >= BOOT_MAX ? "Menu full: remove one in F5 first.\n" rest : "A adds it to the boot menu\n" rest)
+#define ADD_HINT(rest) (hc_cfg().n >= BOOT_MAX ? "Menu full: remove one in F7 first.\n" rest : "A adds it to the boot menu\n" rest)
 
 #ifndef HOSTAPP_FLASH_LOCK
 #define HOSTAPP_FLASH_LOCK 0

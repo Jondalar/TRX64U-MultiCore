@@ -3032,11 +3032,12 @@ static bool co_resolve(const char *anchor, const char *keys, TRect *out)
         return false;
     }
     lv_obj_update_layout(lv_screen_active());
-    if (!strcmp(kind, "nav")) {
-        static const char *const NAVN[] = { "nav.menu", "nav.browse", "nav.edit", "nav.net", "nav.settings" };
-        for (int i = 0; i < NAV_N && i < 5; i++) {
+    if (!strcmp(kind, "nav")) {                                // the rail item of the intent's area: the rail's items are the views HCV_MENU .. HCV_SET (T328 D1)
+        static const char *const NAVN[] = { "nav.menu", "nav.browse", "nav.download", "nav.edit", "nav.net", "nav.settings" };
+        static const int VIEW[] = { HCV_MENU, HCV_BROWSE, HCV_DOWNLOAD, HCV_EDIT, HCV_SET, HCV_SET };   // nav.net has no key of its own: F8 tab 2
+        for (int i = 0; i < 6; i++) {
             if (!strcmp(name, NAVN[i])) {
-                return co_rect(trx_host_nav_item(i), out);
+                return co_rect(trx_host_nav_item(VIEW[i]), out);
             }
         }
         return false;
@@ -6136,6 +6137,19 @@ const char *hostui_test_fmt_why(void) { return hc_format_why(); }
 bool hostui_test_fmt_active(void) { return fmt_active; }
 void hostui_test_fm_keep(bool on) { fm_keep = on; if (!on) { fm_close(); } }
 const char *hostui_test_nav_name(int i) { return nav_title(i); }
+int hostui_test_anchor_nav(const char *anchor)            // the rail item a coach anchor "nav:<intent>" marks: its index, -1 for none
+{
+    TRect a, r;
+    if (!co_resolve(anchor, "", &a)) {
+        return -1;
+    }
+    for (int i = 0; i < NAV_N; i++) {
+        if (co_rect(trx_host_nav_item(i), &r) && r.x == a.x && r.y == a.y && r.w == a.w && r.h == a.h) {
+            return i;
+        }
+    }
+    return -1;
+}
 const char *hostui_test_set_name(int k) { return k >= 0 && k < 10 ? hc_set_name(k) : 0; }
 // T187 D5: the Picture page as the bench reads it: open (1/0), the cursor, the name under it, the rows and the info line
 int hostui_test_pm(char *name, int ncap, int *sel, int *rows, char *info, int icap)

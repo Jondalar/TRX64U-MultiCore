@@ -562,6 +562,7 @@ extern bool hostui_test_fmt_active(void);
 extern void hostui_test_browse_media(void);
 extern void hostui_test_fm_keep(bool on);
 extern const char *hostui_test_nav_name(int i);
+extern int hostui_test_anchor_nav(const char *anchor);    // T299 P11, T328 D1: the rail item a coach anchor "nav:<intent>" marks
 extern const char *hostui_test_set_name(int k);
 extern void hostui_test_pump(void);
 extern int hostui_test_browse_rows(char *out, int max);
@@ -5313,6 +5314,36 @@ static void scenarios_ui2(const char *out)
     snprintf(g_root, sizeof(g_root), "%s", main_root);
 }
 
+// ---- the pre-push review of rel035 (2026-12-18): the fixes of the UI findings, each with its scenario. Runs last: it changes the menu and the browser.
+static void review_rel035(const char *out)
+{
+    (void)out;
+    // D1 (rel035 review, finding 3): the editor is F7. A full menu: the browser's hint and A's note name F7; the menu tour's mark "nav:nav.edit" is the rail's F7 item
+    {
+        std::string full = "default=0\n";
+        for (int i = 0; i < BOOT_MAX; i++) { char l[80]; snprintf(l, sizeof(l), "core=/SD/cores/m%d.cor|M%d||0\n", i, i); full += l; }
+        hostui_test_init(full.c_str());
+        hostui_test_browse_keep("/Usb0/cores");
+        char rp[600];
+        bool hint = false;
+        for (int k = 0; k < 8 && !hint; k++) {                     // vc20.cor: a sound bundle (badicon.cor and c2.cor stop at their own checks)
+            hostui_test_browse_right(rp, sizeof(rp));
+            hint = strstr(rp, "VC-20") && strstr(rp, "Menu full: remove one in F7 first.");
+            if (!hint) hostui_test_key(KEY_DOWN);
+        }
+        hostui_test_key('a');
+        bool note = has("Menu full (32/32): remove one in F7 first.") && hc_cfg().n == BOOT_MAX;
+        t328("D1", hint && note, "a full menu: the browser's hint says \"Menu full: remove one in F7 first.\", A's note \"Menu full (32/32): remove one in F7 first.\", nothing added");
+        hostui_test_key(KEY_F1);
+        static const char *const anc[5] = { "nav:nav.menu", "nav:nav.browse", "nav:nav.download", "nav:nav.edit", "nav:nav.settings" };
+        bool rail = true;
+        for (int v = 0; v < 5; v++) rail = rail && hostui_test_anchor_nav(anc[v]) == v;
+        const int ed = hostui_test_anchor_nav("nav:nav.edit");
+        rail = rail && ed >= 0 && !strcmp(hc_nav_key(ed), "F7") && !strcmp(hostui_test_nav_name(ed), "Edit menu") && hostui_test_anchor_nav("nav:nav.net") == HCV_SET;
+        t328("D1", rail, "a tour's rail anchors mark their own item: nav:nav.edit marks F7 Edit menu (it marked F5 Download), nav:nav.download F5, nav:nav.net F8 System");
+    }
+}
+
 int main(int argc, char **argv)
 {
     setvbuf(stdout, NULL, _IOLBF, 0);                 // a crash later must still have printed the FAIL that went red first
@@ -5484,6 +5515,7 @@ int main(int argc, char **argv)
     modes_pages(out);
     scenarios_ui2(out);                              // after the modes: they draw F5 over the tree as mktree.py made it
     areas();
+    review_rel035(out);
     printf("render bench: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

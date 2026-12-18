@@ -224,3 +224,11 @@ Open, for Alex, one at a time:
     lwIP core (`tests/hostapp/test_dhcprestart.cc`, block `dhcprestart` of `tests/hostapp/run.sh`): `PASS T328 S13: Use DHCP on after off starts the stopped
     client (lwIP keeps its struct OFF); a running client is left alone; a missing one starts`. It does not run `effectuate_settings` itself (its `net_config[]`
     casts strings to int, which a 64-bit build refuses); the board step of S13 stays.
+  - Finding 3 (texts named F5 for the editor, D1 moved it to F7): the browser's hint over a full menu (`ADD_HINT`, `host_core_rows.cc`) and A's note
+    (`host_core_flow_fileops.cc`) say "remove one in F7 first"; the menu tour (`host/app/tours/menu.toml`, regenerated `wizflow_default.inc`) says "Press F7." and
+    waits for `nav.edit` as before. Found while checking that step: its mark `nav:nav.edit` resolved through a stale list in `co_resolve` (`hostui.cc`) to the rail's
+    third item, F5 Download; the anchors now map to the views (`nav.download` F5, `nav.edit` F7, `nav.net` F8). Evidence: `PASS T328 D1: the menu tour's step that
+    waits for nav.edit says "Press F7." and marks nav:nav.edit; no step names F5` (`test_wizard`), render bench `PASS T328 D1: a full menu: the browser's hint says
+    "Menu full: remove one in F7 first.", A's note "Menu full (32/32): remove one in F7 first.", nothing added` and `PASS T328 D1: a tour's rail anchors mark their
+    own item`. Not changed: `regclient.cc`'s own "remove one in F5" (the registry branch's); the ue2emu scripts that still press F5 for the editor
+    (`emu_host.sh`, `emu_t271_auto.sh`, `emu/parity.walk`) are named in the hand-over.
