@@ -9,6 +9,7 @@
 #include "hostfs.h"
 #include "appindex.h"
 #include "fm_fs.h"
+#include "guardnote.h"
 #include "trng.h"
 #include "FreeRTOS.h"
 #include <stdio.h>
@@ -88,6 +89,8 @@ RegClient *reg_open(char *why, int whylen)
         BoardFix fix;
         if (regfix_run(fix)) {
             rc = open_file(why, whylen);
+        } else if (fdrive_holder() && fix.fs().busy_why()) {    // fix check B2-a: the member could not be written because the boot check holds the drive: say so, not "missing"
+            snprintf(why, (size_t)whylen, "Not saved: %s", fix.fs().busy_why());
         }
     }
     printf("[registry] heap free %u KB before load, %u KB after open%s (min ever %u KB)\n", before, heap_kb(), rc ? "" : " (no client)", heap_min_kb());
