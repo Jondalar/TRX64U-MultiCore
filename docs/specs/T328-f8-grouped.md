@@ -1,6 +1,6 @@
 # T328 — The host's F keys follow the cores' and F8 System is grouped in three sections instead of one list that grows at the bottom
 
-**Status:** PROPOSED (2026-12-18, Alex); D1-D5 decided 2026-12-18 on the mockups of D4.
+**Status:** PROPOSED (2026-12-18, Alex); D1-D6 decided 2026-12-18 on the mockups of D4.
 **Repo:** TRX64U-MultiCore — the host app (`host/app/lib/host_core_rows.cc` `hc_set_kinds`, `hostdecl.cc` the `settings` items, the F keys and
 views in `hostui.cc` and `host_core_ui.cc`).
 **Number:** T328.
@@ -60,6 +60,8 @@ T327 brings a page more (Flash Health & Maintenance).
   keys AND the cursor selection trigger something?").** The three rows end tab 1 Host menu; RETURN on a row and its letter (B, P, O, the
   mockups' proposal) do the same thing, the question first, as the core app's rows with a `key` do (`coreapp/src/menuctl.cc:4149`, `:4260`).
   No fourth tab.
+- **D6 The info line under the list stays on every tab (Alex, 2026-12-18, translated: "keep the status line at the bottom please, because it
+  shows information on what the setting does").** It shows the help of the selected row, as today's F8 does.
 
 Open, for Alex, one at a time:
 - **Q1** The sections: answered, D2; their form: D4 (tabs).
