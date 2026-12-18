@@ -1,6 +1,6 @@
 # T328 — The host's F keys follow the cores' and F8 System is grouped in three sections instead of one list that grows at the bottom
 
-**Status:** PROPOSED (2026-12-18, Alex); D1-D7 decided 2026-12-18 on the mockups of D4.
+**Status:** PROPOSED (2026-12-18, Alex); D1-D8 decided 2026-12-18 on the mockups of D4.
 **Repo:** TRX64U-MultiCore — the host app (`host/app/lib/host_core_rows.cc` `hc_set_kinds`, `hostdecl.cc` the `settings` items, the F keys and
 views in `hostui.cc` and `host_core_ui.cc`).
 **Number:** T328.
@@ -64,6 +64,10 @@ T327 brings a page more (Flash Health & Maintenance).
   shows information on what the setting does").** It shows the help of the selected row, as today's F8 does.
 - **D7 No title under the tab strip (Alex, 2026-12-18, on the mockups' title "Host menu" and its line "Saved at once." under the strip,
   translated: "that only has to be there once").** The tab strip names the tab; what a row does, saving included, is in the info line (D6).
+- **D8 The rail's names (Alex, 2026-12-18):** F1 Boot Menu, F3 Files, F5 Download, F7 Edit Menu, F8 System. The rail keeps its width at 480p
+  (137 px): today it holds "File Browser" there (menu simulator, 480p), and every new name is shorter. What lost: the long names of D1
+  ("Download Cores", "Edit Boot Menu"), which needed a rail of 164 px, and the core app's one-word names in capitals ("that is too short.
+  Nobody understands it").
 
 Open, for Alex, one at a time:
 - **Q1** The sections: answered, D2; their form: D4 (tabs).
