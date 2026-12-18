@@ -1281,7 +1281,7 @@ struct RigSink : FhSink {
     bool begin_read() { return false; }
     int read(void *, uint32_t) { return 0; }
     void end_read() { }
-    void discard() { }
+    bool discard() { return true; }
 };
 FhSink *fh_board_sink_ddr2(void) { return new RigSink("DDR2"); }
 FhSink *fh_board_sink_medium(char *name, int max) { snprintf(name, (size_t)max, "SD card"); return new RigSink("SD card"); }
@@ -1328,12 +1328,22 @@ bool fh_check(const FhIo &, const FhConfig &cfg, const FhCoreApp *cores, int nco
         default: h->used++; h->slot_clusters++; break;
         }
     }
-    uint32_t best = 0, cur = 0;
-    for (uint32_t i = 0; i < total; i++) {
-        cur = m[i] == FH_C_FREE ? cur + 1 : 0;
-        best = cur > best ? cur : best;
+    uint32_t best = 0, cur = 0, second = 0;
+    for (uint32_t i = 0; i <= total; i++) {
+        if (i < total && m[i] == FH_C_FREE) {
+            cur++;
+            continue;
+        }
+        if (cur) {
+            h->free_runs++;
+            second = cur > best ? best : (cur > second ? cur : second);
+            best = cur > best ? cur : best;
+        }
+        cur = 0;
     }
     h->largest_free = best;
+    h->free_second = second;
+    h->walk_exact = true;
     h->lost_freeable = h->lost;
     h->lost_chains = h->lost ? 2 : 0;
     h->slots_ok = h->slot[FH_SLOT_APP].one_run;
@@ -1384,5 +1394,15 @@ bool fh_compact(const FhIo &, FhSink &, fh_progress_t prog, void *pctx, FhResult
     return true;
 }
 bool fh_delete_core_copy(const FhIo &) { return true; }
+bool fh_restore_due(const FhIo &, FhSink &) { return false; }
+bool fh_restore(const FhIo &, FhSink &, fh_progress_t, void *, FhResult *r) { memset(r, 0, sizeof(*r)); r->why = "no backup"; return false; }
+// the drive's lock (guardnote.h, flashhealth_board.h): the rig has one task and no FTP server
+bool fdrive_try(const char *) { return true; }
+void fdrive_take(const char *) { }
+void fdrive_give(void) { }
+const char *fdrive_holder(void) { return 0; }
+const char *fh_board_busy(void) { return 0; }
+bool fh_board_try_hold(const char *) { return true; }
+void fh_board_release(void) { }
 
 #endif

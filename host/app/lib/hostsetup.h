@@ -36,8 +36,8 @@ bool hs_joystick_menu(void);
 // Sets it and writes host.cfg; false when the write did not land (the value stays as it was).
 bool hs_joystick_menu_set(bool on);
 
-// T327 D6, S7: host.cfg [Flash] Application slot - the clusters the application slot of /Flash/trx holds, 256 .. 1024 in steps of 64 (default 512, also a host.cfg
-// without [Flash]). Every start hands it to the flash check (fh_board_set_app_clusters) before the boot check runs.
+// T327 D6, S7: host.cfg [Flash] Application slot - the clusters of the application slot /Flash/legacy/fullcore.app, 256 .. 1024 in steps of 64 (default 512, also a
+// host.cfg without [Flash]). hostui.cc hands it to fh_board_set_app_clusters before the direct start (which writes the slot) and before the guard's boot check.
 uint32_t hs_app_slot(void);
 // Sets it and writes host.cfg; false when the write did not land (the value stays as it was).
 bool hs_app_slot_set(uint32_t clusters);

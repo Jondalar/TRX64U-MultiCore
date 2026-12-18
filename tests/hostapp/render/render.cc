@@ -5321,7 +5321,7 @@ static void scenarios_ui2(const char *out)
                      && at("settings.fhbackup|") < at("settings.freelost|") && at("settings.freelost|") < at("settings.compact|") && at("settings.compact|") < at("settings.delcopy|")
                      && at("settings.delcopy|") < at("settings.format|") && t.find("|DIV ", at("settings.freelost|")) < at("settings.compact|") && hc_set_divider(2) == 3;
         bool data = t.find("    map|") != std::string::npos && t.find("L", t.find("    map|")) != std::string::npos
-                    && t.find("    data|Largest free run|812 clusters (3.2 MiB); 1012 free in pieces|") != std::string::npos
+                    && t.find("    data|Largest free run|812 clusters (3.2 MiB); rest: 200 in 3 pieces (largest 90)|") != std::string::npos
                     && t.find("    data|Lost / bad|21 lost, 0 bad|warn") != std::string::npos && t.find("    data|Slots|") != std::string::npos
                     && t.find("    data|Check|Amiga 1200 needs 600 clusters: raise the slot|warn") != std::string::npos;
         bool d6 = strstr(hostui_test_set_text(-2), "Amiga 1200 needs 600 clusters: raise the Application slot") != 0;
@@ -5358,7 +5358,7 @@ static void scenarios_ui2(const char *out)
         printf("ui2 compact: %s\n", hostui_test_set_text(-2));
         snprintf(p, sizeof(p), "%s/ui2_tab3_tidy.png", out); png(p, 2);
         ui2("T327", "S7", order && data && d6 && box && slot && backup && cq && freed && cq2 && compacted,
-            "Flash Health & Maintenance: the map, largest free run and the free clusters in pieces, lost/bad, slots, the check; the D6 note; the slot setting stored and set; the backup place in the question; free lost, compact");
+            "Flash Health & Maintenance: the map, largest free run and the rest named as pieces (never as free), lost/bad, slots, the check; the D6 note; the slot setting stored and set; the backup place in the question; free lost, compact");
         ui2("T328", "S17", order && box, "tab 3 carries T327's page: the options (Application slot, Protect, Backup), the divider, the actions (Free lost clusters, Compact, Delete the core copy, Format)");
     }
 

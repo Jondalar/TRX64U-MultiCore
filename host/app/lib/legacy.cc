@@ -131,6 +131,7 @@ static bool write_file(const FatGeo &geo, const char *name, const char *path, bo
         stamp_remove();                                          // T135 D10: a half-written file must not keep a stamp that names it complete
     }
     FhConfig fc = FH_DEFAULT_CONFIG;
+    fc.bit_clusters = fh_board_bit_clusters();                   // D6: the slot follows the FPGA (935 clusters on a 100T)
     fc.app_clusters = fh_board_app_clusters();
     const bool is_bit = !strcmp(name, LEGACY_FILE);
     char vpath[48];
@@ -339,7 +340,10 @@ static void stage_finish(LegacyPlan *p, const char *path, uint32_t t0, FlashVol 
 
 bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, const char *patch, bool app_sd)
 {
-    guard_wait_idle();                               // T265: the flash drive has one big writer at a time (the recovery copy is written in the background after an update)
+    if (fdrive_holder()) {                           // the screen says why the start waits (a boot check that rewrites the drive takes minutes)
+        report(cb, ctx, STEP_VERIFY, 0, "Waiting for the flash drive (its check runs)");
+    }
+    FdriveHold hold("a large core start");          // T327: one writer of the flash drive at a time (the boot check, the recovery copy, the F8 actions wait or refuse)
     g_fast_dropped = false;
     memset(p, 0, sizeof(*p));
     p->verify = verify;                              // legacy_restage_app checks the application only when the file was never hashed
@@ -661,7 +665,7 @@ bool legacy_fast_arm(const LegacyPlan &p, int kind, const char **why, core_progr
         *why = "no flash";
         return false;
     }
-    guard_wait_idle();
+    FdriveHold hold("a large core start");
     const uint32_t aaddr = p.app_addr;                           // T297: legacy_stage left both files in the flash drive (written, or there already)
     // the hand-over page as legacy_stage left it in DDR2: its non-zero prefix goes into the record (the rest of the 4 KiB is zero by definition)
     const uint8_t *page = (const uint8_t *)HANDOVER_ADDR;
@@ -708,7 +712,7 @@ void legacy_fast_clear(void)
     if (!fl) {
         return;
     }
-    guard_wait_idle();                                           // the flash has one big writer at a time (the recovery copy is written in the background after an update)
+    FdriveHold hold("the fast-start record");                 // T327: one writer of the flash drive at a time
     FwWriteResult res;
     if (!fw_clear_faststart(fl, &res)) {
         printf("[host] fast start: the record could not be cleared: %s\n", res.why);
