@@ -159,6 +159,8 @@ bool FileSource::read(uint32_t off, void *buf, uint32_t len)
     return true;
 }
 
+File *fh_board_open_slot(const char *path, uint32_t len, uint32_t at);   // flashhealth_board.cc
+
 // ---- T139: FoFs over the FileManager --------------------------------------------------------------------------------------------
 namespace {
 struct FoHandle {
@@ -240,6 +242,17 @@ public:
         fm()->fclose(h->f);
         delete h;
         return ok;
+    }
+    void *open_slot(const char *path, uint32_t len, uint32_t at)       // T327 D1 (flashhealth_board.cc): the recovery copy's slot, its clusters kept
+    {
+        File *f = fh_board_open_slot(path, len, at);
+        if (!f) {
+            return 0;
+        }
+        FoHandle *h = new FoHandle;
+        h->f = f;
+        h->w = true;
+        return h;
     }
     bool remove(const char *path) { return fm()->delete_file(path) == FR_OK; }
     bool rename(const char *from, const char *to) { return fm()->rename(from, to) == FR_OK; }

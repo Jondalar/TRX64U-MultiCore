@@ -29,6 +29,9 @@ struct FoFs {
     virtual bool close(void *h) = 0;                                     // false if the data could not be finished
     virtual bool remove(const char *path) = 0;
     virtual bool rename(const char *from, const char *to) = 0;           // within one volume; false if it cannot
+    // T327 D1: an existing file of the flash drive for writing, its clusters kept: len != 0 sets its size to len (the chain grows or its tail is given back), `at` is where the
+    // next write goes. 0: the layer cannot (a copy is written the old way) or the file is not there.
+    virtual void *open_slot(const char *path, uint32_t len, uint32_t at) { (void)path; (void)len; (void)at; return 0; }
     virtual bool make_dir(const char *path) { (void)path; return false; }   // one folder; true when it is there afterwards (T137 D9: <medium>/cores)
 };
 

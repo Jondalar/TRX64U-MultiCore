@@ -778,6 +778,9 @@ bool UpdateJob::run()
         u.phase = w_app ? FWP_APP : FWP_BIT;
         snprintf(u.detail, sizeof(u.detail), "Starting");
         up_run_page(u, true);
+        if (w_app && guard_active()) {
+            guard_prepare_copy(img.app_len);                       // T327 D5, D8: every slot exists in one run before the recovery copy is written, room is made when it is not
+        }
         g_up_writes++;
         flog(env, "[host] writing the update: host %u bytes at 0x%06X, app %u bytes at 0x%06X", (unsigned)(w_host ? img.bit_len : 0), (unsigned)FW_BIT_ADDR,
              (unsigned)(w_app ? img.app_len : 0), (unsigned)FW_APP_ADDR);

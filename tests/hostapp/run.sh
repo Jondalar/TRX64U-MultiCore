@@ -682,6 +682,9 @@ cc_block hostzip t_hostzip
 t_hostwifi() { bash "$ROOT/tests/hostapp/run_hostwifi.sh" "$T"; }
 cc_block hostwifi t_hostwifi
 
+# T327 S1-S6, S8: the flash drive's health: the slots, the check, the compaction, freeing lost clusters, the recovery copy in its slot, over the real FatFS (run_flashhealth.sh)
+t_flashhealth() { bash "$ROOT/tests/hostapp/run_flashhealth.sh" "$T"; }
+cc_block flashhealth t_flashhealth
 # T152 S5-S7: the flash protection before a large core against a W25Q128JV model, the SRP controls (run_flashlock.sh)
 t_flashlock() { bash "$ROOT/tests/hostapp/run_flashlock.sh" "$T"; }
 cc_block flashlock t_flashlock

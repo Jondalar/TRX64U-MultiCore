@@ -143,6 +143,69 @@ void guard_copy_drop(void)
     }
 }
 
+static bool copy_crc_ok(uint32_t len, uint32_t crc)
+{
+    void *h = g_fs->open_read(GUARD_COPY_PATH);
+    uint32_t c = 0, total = 0;
+    int got = 0;
+    while (h && (got = g_fs->read(h, g_buf, COPY_CHUNK)) > 0) {
+        c = fw_crc32_update(c, g_buf, (uint32_t)got);
+        total += (uint32_t)got;
+    }
+    if (h) {
+        g_fs->close(h);
+    }
+    return h && got >= 0 && total == len && c == crc;
+}
+
+// Writes src[from, to) at the slot's `at` through one open; false: a read or a write failed.
+static bool slot_put(CorSource &src, uint32_t from, uint32_t to, uint32_t size, bool zeros)
+{
+    void *h = g_fs->open_slot(GUARD_COPY_PATH, size, from);
+    if (!h) {
+        return false;
+    }
+    bool ok = true;
+    for (uint32_t off = from; ok && off < to; off += COPY_CHUNK) {
+        uint32_t n = to - off < COPY_CHUNK ? to - off : COPY_CHUNK;
+        if (zeros) {
+            memset(g_buf, 0, n);
+        }
+        ok = (zeros || src.read(off, g_buf, n)) && g_fs->write(h, g_buf, n);
+    }
+    return g_fs->close(h) && ok;
+}
+
+// T327 D1: the copy that is there is the slot: its clusters are reused, no second copy is allocated (the largest free run stays as it is). The recovery program takes any file whose header
+// and size fit (guardimg.h), so the order keeps a cut from leaving a wrong one: the stamp goes, the header is zeroed (the file is refused), the body is written, the header is written last.
+// 1: written and read back; 0: failed (*why says); -1: not possible here (the layer has no open_slot, the copy is not there): the caller writes it the old way.
+static int guard_copy_inplace(CorSource &src, uint32_t len, uint32_t crc, const char **why)
+{
+    FoStat st;
+    if (len <= 12 || !g_fs->stat(GUARD_COPY_PATH, &st) || st.dir) {
+        return -1;
+    }
+    void *probe = g_fs->open_slot(GUARD_COPY_PATH, 0, 0);
+    if (!probe) {
+        return -1;
+    }
+    g_fs->close(probe);
+    g_fs->remove(GUARD_STAMP_PATH);
+    if (!slot_put(src, 0, 12, len, true) || !slot_put(src, 12, len, 0, false) || !slot_put(src, 0, 12, 0, false)) {
+        *why = "the recovery copy could not be written";
+        return 0;
+    }
+    if (!copy_crc_ok(len, crc)) {
+        *why = "the recovery copy does not read back as written";
+        return 0;
+    }
+    if (!stamp_write(len, crc)) {
+        *why = "the recovery copy's stamp cannot be written";
+        return 0;
+    }
+    return 1;
+}
+
 bool guard_copy_write(CorSource &src, uint32_t len, uint32_t crc, const char **why, bool *room)
 {
     *room = false;
@@ -151,6 +214,10 @@ bool guard_copy_write(CorSource &src, uint32_t len, uint32_t crc, const char **w
         return false;
     }
     g_fs->make_dir(GUARD_DIR);
+    int ip = guard_copy_inplace(src, len, crc, why);
+    if (ip >= 0) {
+        return ip == 1;
+    }
     uint64_t have = 0;
     if (!g_fs->free_bytes(GUARD_DIR, &have)) {
         *why = "the flash drive cannot be read";
@@ -234,6 +301,10 @@ void guard_finish(Flash *fl, CorSource &app, uint32_t len, uint32_t crc, bool co
 }
 
 bool guard_active(void) { return g_fs != 0; }
+
+static guard_room_fn g_room;
+void guard_set_room_hook(guard_room_fn fn) { g_room = fn; }
+bool guard_prepare_copy(uint32_t len) { return g_room ? g_room(len) : true; }
 
 bool guard_after_update(Flash *fl, const uint8_t *app, uint32_t len, GuardOut *o)
 {

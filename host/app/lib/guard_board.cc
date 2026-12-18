@@ -4,6 +4,7 @@
 #include "hostfs.h"
 #include "flash.h"
 #include "guardnote.h"
+#include "flashhealth_board.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include <stdio.h>
@@ -88,6 +89,17 @@ static void provision_task(void *)
     for (int i = 0; i < 120 && !fs->stat("/Flash", &st); i++) {
         vTaskDelay(pdMS_TO_TICKS(500));
     }
+    fh_board_boot_check();                        // T327 D3: the flash drive's slots and health, before anything is written to it
+    if (fh_board_note()[0]) {
+        snprintf(g_note, sizeof(g_note), "%s", fh_board_note());   // the note of the boot: what is wrong with the flash drive
+        g_tone = 4;                               // HCT_WARN
+    }
+    if (g_info.start != GS_FLASH) {
+        g_busy = false;
+        g_done = true;
+        vTaskDelete(NULL);
+        return;
+    }
     GuardEnv env = { get_flash(), _recovery_slot_app_start, (uint32_t)(_recovery_slot_app_end - _recovery_slot_app_start), log_line };
     GuardProv o;
     bool ok = guard_provision(env, g_info, &o);
@@ -101,7 +113,7 @@ static void provision_task(void *)
 
 void guard_start_background(void)
 {
-    if (g_info.start != GS_FLASH || g_done || g_busy) {
+    if (g_done || g_busy) {                       // T327 D3: the job runs at every start (the flash drive's check); the provisioning only after a start from the flash
         return;
     }
     g_busy = true;
@@ -111,4 +123,8 @@ void guard_start_background(void)
     }
 }
 
-void guard_board_install(void) { guard_install_fs(hostfs_fo()); }
+void guard_board_install(void)
+{
+    guard_install_fs(hostfs_fo());
+    guard_set_room_hook(fh_board_update_room);    // T327 D5: the update makes room for the recovery copy
+}

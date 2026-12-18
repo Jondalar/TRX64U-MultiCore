@@ -1,6 +1,6 @@
 # T327 — The flash drive never blocks a start: reserved slots, a check at every boot and update, an F8 page to tidy it
 
-**Status:** IN PROGRESS (2026-12-18): D10 built; D1, D3-D8 not built yet.
+**Status:** IN PROGRESS (2026-12-18): D10 built; D1, D3, D5, D6, D7, D8 built as logic (`flashhealth.h`, benches S1-S6, S8 green); the F8 page (D4's picture, S7) and the board run (S9) are open.
 **Repo:** TRX64U-MultiCore — the host app (`host/app/lib/legacy.cc`, `guard.cc`, `fatwalk.cc`, the F8 pages).
 **Number:** T327.
 **Origin:** issue #411 and discussion #410 (2026-12-17): a C64U on host 0.3.4 starts no large core, no recovery and no full firmware; every
@@ -112,4 +112,22 @@ Open, for Alex, one at a time:
 
 ## §5 Decisions taken while building
 
-(none yet)
+- **Built (2026-12-18, branch `rel035-flash`).** `host/app/lib/flashhealth.{h,cc}` (pure, over the volume's bytes and `FhFs`), `flashhealth_board.{h,cc}` (the board half), the
+  whole-drive walk `fat_scan` in `fatwalk.cc` (long names, owner of every cluster, lost chains). Benches: `tests/hostapp/test_flashhealth.cc` over the real `ff.c`, run by
+  `run_flashhealth.sh` (S1 + S2 + S4 + S6 + S5 + S3 + S8, controls for S1/S3/S5/S6 as sed mutants of the source under test).
+- **The recovery copy keeps its exact size (a deviation from D1's wording).** The recovery program in the flash (`guardimg_ok`, `recovery.cc`) refuses a file whose length is not
+  exactly 12 + the padded image, so that slot cannot be longer than its content. The copy is therefore written in place into the clusters it holds (`guard_copy_inplace`:
+  the stamp goes, the header is zeroed, the body is written, the header last; the file is sized to the image through `FoFs::open_slot`); a new copy that needs more clusters
+  extends the chain by FatFS's own allocation. The bitstream and the application slots are longer than their content (stamp = real length; `legacyhave.cc` takes a file that
+  is not shorter than the stamp's length). A missing recovery slot is made at the recovery size of the host application in the flash.
+- **A cut in the middle of the in-place write leaves no recovery copy** (header zero: the recovery program refuses it and goes on to the SD card or a stick); before, the old copy
+  stayed whole until the rename. The record is written after the copy, so the window is the update's own. Alex to confirm.
+- **Compaction needs a place for every byte of every file** (the three slots included, ~6 MiB of the drive on a board with a Commodore core): DDR2 is the 12 MiB staging area, the
+  medium is `/SD/flashdrive.bak` (else a USB stick). The backup file is a container of records with a CRC-32 per file and a closing record; at the next boot `fh_ensure` finds a
+  complete one and completes the rewrite before it checks anything. Refused (compactable false, text in the check): more than 160 files, a name with a character outside
+  0x20-0x7E, cross-linked or broken chains. Lost clusters are freed inside a compaction only when every one of them lies in a freeable chain.
+- **Boot check** runs in the guard's background job at every start (`guard_board.cc`, before the provisioning), the update's check through `guard_prepare_copy` (`guard.h`, hook set
+  by `guard_board_install`) in the update write loop of `host_core_flow.cc`. A slot that exists but is smaller than the setting is made again (the core copy in it goes) only when a free
+  run of the setting exists; it is never a reason to rewrite the drive.
+- **Not built here:** the F8 page and its picture (S7, UI-2), the persistence of the application slot setting in host.cfg (`fh_board_set_app_clusters` is the entry; the page's
+  setting calls it at every start), the list of applications for the "larger than the setting" hint (`FhCoreApp[]` is the input of `fh_check`; the page fills it from the core table).
