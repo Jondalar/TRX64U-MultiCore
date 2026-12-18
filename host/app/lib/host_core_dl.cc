@@ -697,8 +697,14 @@ void hc_dl_view(HcDlView *v)
             const RcEntry &e = g_rc->entry_of(i);
             copy(o.name, sizeof(o.name), e.name);
             copy(o.ver, sizeof(o.ver), e.version);
-            copy(o.reg, sizeof(o.reg), g_rc->source(e.src).name);
             o.host = e.kind == RCK_HOST;
+            // Alex 2026-12-18 ("1: '-', origin unknown"): the cell of a row marked no source is where the installed core came from, the registry its .source
+            // record names, "-" when it has no record; every other row shows the registry that offers it (the two rows of an id installed from another source differ by it)
+            if (!o.host && r.mark == RCM_NOSOURCE) {
+                copy(o.reg, sizeof(o.reg), r.origin[0] ? r.origin : "-");
+            } else {
+                copy(o.reg, sizeof(o.reg), g_rc->source(e.src).name);
+            }
         } else {                                                   // T328 D19: the .cor's name and version, the registry its record names
             const RcLoose &l = g_rc->loose_of(i);
             copy(o.name, sizeof(o.name), l.name);

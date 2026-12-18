@@ -19,8 +19,8 @@
 | Part | Content |
 |---|---|
 | Title | `Download`. At the right: the position (`1-8 of 25`) when the list is longer than the window |
-| Sub line | `<n> entries from <registry>, read <date and time>`, or `<n> entries from <k> registries, read <date and time>` |
-| Column heads | `Name`, `Version`, `Registry` |
+| Sub line | `<n> entries from <registry>, read <date and time>` (with installed cores that no registry lists: `<n> entries from <registry>, <m> more on the media, read ...`; the position counts them too), or `<n> entries from <k> registries, read <date and time>` |
+| Column heads | `Name`, `Version`, `Registry`. The cell of a row marked `no source` is the registry the installed core's `.source` record names, `-` when it has no record; every other row names the registry that offers it |
 | Rows | One line for each entry. The mark stands at the right of the line (6.2.3) |
 | Help line | What the selected row is and what **RETURN**, **I**, **D** and **DEL** do on it (6.2.5) |
 | Note line | The result of the last action, or a question, in the place of the help line |

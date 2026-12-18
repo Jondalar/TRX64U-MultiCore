@@ -542,11 +542,12 @@ int main(int argc, char **argv)
         CHECK(c.mark == RCM_INSTALLED && !strcmp(c.installed, "0.1.0") && (c.flags & RCF_IN_MENU) && !strcmp(c.medium, "SD"));
         CHECK(u.mark == RCM_UPDATE && !strcmp(u.installed, "0.1.0") && !(u.flags & RCF_IN_MENU));
         CHECK(n.mark == RCM_NOSOURCE && !strcmp(n.medium, "Usb0"));
+        CHECK(!n.origin[0] && !strcmp(c.origin, "trx64-mc/registry") && !nw.origin[0]);       // Alex 2026-12-18: the Registry cell shows the origin ("-" for none), only an installed core has one
         CHECK(nw.mark == RCM_NONE && !(nw.flags & RCF_INSTALLED));
         CHECK(h.mark == RCM_HOST && (h.flags & RCF_HOST_NEWER));
         e.hostv = "0.3.5"; rc.refresh();
         CHECK(!(rc.row(row_of(rc, "hst")).flags & RCF_HOST_NEWER));
-        PASS("S10 PASS: marks installed, update, no source, host (and none); the row holds no maintainer and no maintenance state\n");
+        PASS("S10 PASS: marks installed, update, no source, host (and none); the row holds no maintainer and no maintenance state; an installed core with a record names its origin, one without none\n");
     }
 
     // ======== S16: the home medium ========

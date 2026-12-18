@@ -265,3 +265,6 @@ Open, for Alex, one at a time:
   - Finding 3 (the boot menu kept R's note after the selection moved): `hc_nav_act` (`host_core_nav.cc`, HCX_MENU) clears the note on UP/DOWN/page when the selection
     moves, as the editor, the settings and the File Browser (`browse_cursor`, `browse_page`: already so) do; R's own note shows after R, and the selected row's state
     word shows after the next move. Render bench: `PASS UX review 0.3.5 finding 3: the boot menu's note after R shows after R and is gone after DOWN`.
+  - Alex's decisions on the review's open questions (2026-12-18, by phone, translated): Q1 (the rename modal, "Yes, centre it on the right"), Q2 (F5's Registry column stays,
+    "meant to show where the core comes from"), Q3 (a no-source row shows "-" when the core has no record) and Q5 (no boot.cfg: "only the hint") are recorded with their
+    build in T239.4.2 §5 (UX review 0.3.5); Q4 (the auto entry after the first install: "Yes, leave it.") and Q6 (the T327 row: "No, Format is enough.") build nothing.

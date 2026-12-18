@@ -174,7 +174,8 @@ flash could not be protected (...); nothing was started`.
 
 | Order | Condition | Result |
 |---|---|---|
-| 1 | `boot.cfg` cannot be read | Menu with the note `boot.cfg could not be read - menu` (a held key shows no note) |
+| 1 | `boot.cfg` exists and cannot be read | Menu with the note `boot.cfg could not be read - menu` (a held key shows no note) |
+| 1a | There is no `boot.cfg` (a first start) | Menu without a note: the empty menu's hint `No cores yet. ...` stands alone, the sub line is empty and the footer names `F5 download    F3 add` |
 | 2 | A core asked for the menu (`Return to host menu`) | Menu |
 | 3 | **C=** held | Menu |
 | 4 | Fire on joystick port 1 held | Menu |

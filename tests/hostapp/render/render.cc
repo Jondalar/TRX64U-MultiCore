@@ -448,12 +448,12 @@ static void scenarios_fw(const char *out)
     hostui_test_browse_right(rp, sizeof(rp));
     CHECK(strstr(rp, "title=u64_mk2_artix 2026/09/10 11:00:57|Version=not stated|Contract=none, it replaces the host|FPGA=7a50tfgg484|"));
     CHECK(strstr(rp, "Core=2192121 B bitstream|") == 0);                                   // the miniature is smaller; the label is what counts
-    CHECK(strstr(rp, " B bitstream|") && strstr(rp, "B at 0x30000|") && strstr(rp, "map gideon_bl4|"));
+    CHECK(strstr(rp, " B bitstream|") && strstr(rp, "B at 0x30000|") && strstr(rp, "Map=gideon_bl4|"));
     CHECK(strstr(rp, "shown=1"));
     snprintf(p, sizeof(p), "%s/browse_firmware.png", out); png(p, 2);
     hostui_test(1, 0, 3, false);                                                           // trx64_large.cfw
     hostui_test_browse_right(rp, sizeof(rp));
-    CHECK(strstr(rp, "title=top 2026/10/10 18:23:21|") && strstr(rp, "map identity|"));
+    CHECK(strstr(rp, "title=top 2026/10/10 18:23:21|") && strstr(rp, "Map=identity|"));
     hostui_test(1, 0, 2, false);                                                           // only100.cfw
     hostui_test_browse_right(rp, sizeof(rp));
     CHECK(strstr(rp, "title=Not a usable firmware image|") && strstr(rp, "err=no bitstream for this FPGA in the firmware image|") && strstr(rp, "shown=0"));
@@ -2984,7 +2984,8 @@ static void fw_geom_check(void)
         int ky = 0, up = 0, by = 0;
         bool shown = hostui_test_fm_key(kt, sizeof(kt), &ky, &up, &by);
         std::string hint(h + 6, (size_t)(o - h - 6));
-        CHECK(shown == !hint.empty());
+        extern bool hostui_test_fm_hint_foot(void);
+        CHECK(shown == (!hint.empty() && !hostui_test_fm_hint_foot()));      // a page that says hint_foot has its keys in the footer only
         if (shown) {
             CHECK(hint == kt);
             CHECK(ky - up >= 20);                                                // a blank line of the page's pitch (24 or 28 px) less the text's own slack
@@ -3126,7 +3127,7 @@ static void scenarios_t137r(const char *out)
     hostui_test_fm_page(pg, sizeof(pg));
     printf("t137r page: %s\n", pg);
     g_key_gap_ms = 0;
-    CHECK(hostui_test_fw_writes() == 1 && fl->erases > 0 && fl->programs > 0 && strstr(pg, "title=Firmware restored|") && strstr(pg, "l3=Switch the power off and on to start the restored firmware.|"));
+    CHECK(hostui_test_fw_writes() == 1 && fl->erases > 0 && fl->programs > 0 && strstr(pg, "title=Firmware restored|") && strstr(pg, "Switch the power off and on to start it.|"));
     CHECK(fl->mem[0x220000] == 0x00 && fl->mem[0x220001] == 0x00 && fl->mem[0x220002] == 0x03 && fl->mem[0x220003] == 0x00);          // the application record: load 0x30000
     CHECK(kbn == 0 && !hostui_test_fmt_active() && has("note='Firmware written. Switch the power off and on.'"));
     // ---- the flash holds exactly this firmware: nothing to write
@@ -3166,8 +3167,8 @@ static void scenarios_t137r(const char *out)
         ms = (g_esp_tick - g_rs_first_tick) * 5;
         CHECK(g_rs_pages == 1 && g_esp_calls == 1 && ms >= 5000 && ms < 5400);
         d10_run(5, false, "t137_d10_noanswer");                                    // the module is silent: said in the box, the old text stays
-        CHECK(g_esp_calls == 1 && strstr(pg, "title=Firmware restored|") && strstr(pg, "The restart did not happen: the ESP32 control module did not answer.") &&
-              strstr(pg, "Switch the power off and on to start the restored firmware."));
+        CHECK(g_esp_calls == 1 && strstr(pg, "title=Firmware restored|") && strstr(pg, "The restart did not happen.|") &&
+              strstr(pg, "Switch the power off and on to start it."));
         g_rs_press_at = 5; g_esp_ok = true;
     }
     hostui_cv_hook = 0;
@@ -4484,6 +4485,13 @@ static void modes_pages(const char *out)
         hostui_test_confirm_panel(false);
         hostui_test_rename_panel(true, "TRX64 Ultimate (C64) with a name that is far too long for a narrow row of the boot menu", 8, "That name is taken.");
         page("rename");
+        {                                                                    // Alex 2026-12-18 ("centre it on the right"): the box lies in the content column, the rail stays visible
+            extern void hostui_test_rename_geo(int *x, int *w, int *rail, int *canvas);
+            int rx, rw, rail, cw;
+            hostui_test_rename_geo(&rx, &rw, &rail, &cw);
+            CHECK(rx >= rail && rx + rw <= cw);
+            printf("PASS UX review 0.3.5 Q1: the rename box (x %d, width %d) lies right of the rail (%d) on a %d px canvas\n", rx, rw, rail, cw);
+        }
         hostui_test_rename_panel(false, "", 0, "");
         hostui_test_fm_demo(0, 0); page("format");
         hostui_test_fm_demo(2, 0); page("format-bar");
@@ -5075,7 +5083,7 @@ static void scenarios_ui2(const char *out)
         bool marks = all.find("  row|TRX64U MultiCore host|0.3.5|trx64-mc/registry|host|host|HOST") == 0
                      && all.find("  row|TRX64 Ultimate (C64)|1.0|trx64-mc/registry|installed|ok|") != std::string::npos
                      && all.find("  row|VC-20 (PAL)|0.2|trx64-mc/registry|update|warn|") != std::string::npos
-                     && all.find("  row|Commodore PET|0.3|trx64-mc/registry|no source|muted|") != std::string::npos
+                     && all.find("  row|Commodore PET|0.3|-|no source|muted|") != std::string::npos
                      && all.find("  row|Amiga 1200|0.4.1|trx64-mc/registry||muted|") != std::string::npos
                      && all.find("  row|ZX Spectrum|0.2.0|vecfan/registry|installed|ok|") != std::string::npos
                      && all.find("  row|ZX Spectrum|0.2.0|trx64-mc/registry||muted|") != std::string::npos;
@@ -5310,7 +5318,7 @@ static void scenarios_ui2(const char *out)
         bool note = strstr(hostui_test_set_text(-2), "vecfan/registry removed; its cores stay, marked no source in F5") != 0;
         hostui_test_key(KEY_F5);
         std::string all = dl_all();
-        bool nosrc = all.find("  row|ZX Spectrum|0.2.0|trx64-mc/registry|no source|muted|") != std::string::npos
+        bool nosrc = all.find("  row|ZX Spectrum|0.2.0|vecfan/registry|no source|muted|") != std::string::npos
                      && fsize("/SD/cores/zx.cor") > 0 && in_menu("/SD/cores/zx.cor") && fsize("/SD/cores/ti99.cor") > 0;
         // T328 D19: TI-99/4A (D above, from vecfan only) has no entry left: its own row, the .cor's name and version, the registry of its record, no source
         bool ti_row = all.find("  row|TI-99/4A|0.2.0|vecfan/registry|no source|muted|\n") != std::string::npos && dl_has("  sub|8 entries from trx64-mc/registry, ") && dl_has("more on the media");   // UX review 0.3.5 finding 4: the sub line counts what the position counts

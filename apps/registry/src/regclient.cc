@@ -1492,6 +1492,7 @@ void RegClient::list_loose()
             if (!env_.cor_info(cor, r.installed, sizeof(r.installed), &hooks)) {
                 r.installed[0] = 0;
             }
+            copy(r.origin, sizeof(r.origin), l.source);
             r.entry = -1;
             r.loose = nloose_++;
             r.mark = RCM_NOSOURCE;
@@ -1549,15 +1550,21 @@ void RegClient::refresh()
             if (fo_boot_refs(env_.boot(), cor, idx, BOOT_MAX) > 0) {
                 r.flags |= RCF_IN_MENU;
             }
-            char url[RC_URL_MAX] = "";
+            char url[RC_URL_MAX] = "", rname[48] = "";
             if (read_text(env_.fs(), rec, text, sizeof(text)) > 0) {
                 rec_get(text, "url", url, sizeof(url));
+                rec_get(text, "name", rname, sizeof(rname));
             }
             int owner = -1;
             for (int s = 0; s < nsrc_ && url[0]; s++) {
                 if (!cmp_path(src_[s].url, url)) {
                     owner = s;
                 }
+            }
+            if (owner >= 0) {                                            // Alex 2026-12-18: the Registry cell of an installed core is its origin, "-" when it has no record
+                copy(r.origin, sizeof(r.origin), src_[owner].name);
+            } else if (url[0]) {
+                copy(r.origin, sizeof(r.origin), rname[0] ? rname : url);
             }
             if (owner < 0) {
                 r.mark = RCM_NOSOURCE;                                   // no record, or a source that is not in the list any more (T328 D18)
