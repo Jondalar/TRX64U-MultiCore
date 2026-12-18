@@ -212,7 +212,7 @@ const char *fh_board_note(void) { return g_note; }
 
 static int log_progress(void *, int pct, const char *what)
 {
-    printf("[host] flash drive: %s %d %%\n", what, pct);
+    printf("[host] flash drive: %s %d %s\n", what, pct, "%");
     return 0;
 }
 

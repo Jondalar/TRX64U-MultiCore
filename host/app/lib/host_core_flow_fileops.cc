@@ -64,8 +64,8 @@ int fo_progress(void *, int phase, uint64_t done, uint64_t total)
     line[0] = 0;
     if (t - last_draw >= 150 || done == total) {
         last_draw = t;
-        snprintf(line, sizeof(line), "%s %s: %d%%    <- cancels", phase == FO_PHASE_COPY ? "Copying" : "Reading back", fo_label,
-                 total ? (int)(done * 100 / total) : 100);
+        snprintf(line, sizeof(line), "%s %s: %d%s    <- cancels", phase == FO_PHASE_COPY ? "Copying" : "Reading back", fo_label,
+                 total ? (int)(done * 100 / total) : 100, "%");   // the firmware's printf has no %% (it prints both)
     }
     e.progress(e.ctx, total ? (int)(done * 100 / total) : 100, phase == FO_PHASE_COPY ? "copying" : "reading back", line[0] ? line : 0);
     if (t - last_poll >= 50) {

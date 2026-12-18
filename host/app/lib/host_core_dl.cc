@@ -494,7 +494,7 @@ void hc_dl_view(HcDlView *v)
         group(b, sizeof(b), g_ptotal);
         snprintf(v->pbytes, sizeof(v->pbytes), "%s of %s bytes", a, b);
         const unsigned pct = g_ptotal ? (unsigned)((uint64_t)g_pdone * 100 / g_ptotal) : 0;
-        snprintf(v->ppct, sizeof(v->ppct), "%u %%", pct > 100 ? 100 : pct);
+        snprintf(v->ppct, sizeof(v->ppct), "%u %s", pct > 100 ? 100 : pct, "%");   // the firmware's printf has no %% (it prints both)
         if (g_pn) {
             snprintf(v->pstep, sizeof(v->pstep), "core %d of %d", g_pk, g_pn);
         }

@@ -5142,7 +5142,7 @@ static void fh_progress(void *, int pct, const char *what)
         return;
     }
     char m[120];
-    snprintf(m, sizeof(m), "%s %d %% (<- stops)", what, pct);
+    snprintf(m, sizeof(m), "%s %d %s (<- stops)", what, pct, "%");   // the firmware's printf has no %% (it prints both)
     hc_ui_note(m, HCT_HOST);
     if (nv.view == V_SET) {
         update_settings();
