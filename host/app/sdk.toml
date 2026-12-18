@@ -59,8 +59,8 @@ headers = ["https.h", "https_port.h", "https_roots.h"]
 
 [[library]]
 name = "install"
-sources = ["host_core_cm.cc", "regclient.cc", "regclient_board.cc", "regsetup_board.cc"]
-headers = ["host_core_cm.h", "regclient.h", "regsetup.h"]
+sources = ["host_core_cm.cc", "regaccess_board.cc", "regclient.cc", "regclient_board.cc", "regsetup_board.cc"]
+headers = ["host_core_cm.h", "regaccess.h", "regclient.h", "regsetup.h"]
 
 [[library]]
 name = "media"
