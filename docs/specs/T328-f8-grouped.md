@@ -1,6 +1,6 @@
 # T328 — The host's F keys follow the cores' and F8 System is grouped in four tabs instead of one list that grows at the bottom
 
-**Status:** PROPOSED (2026-12-18, Alex); D1-D22 decided 2026-12-18 (D1-D20 on the mockups of D4 and of F5).
+**Status:** IN PROGRESS (2026-12-18, Alex; UI-1 built, UI-2 open); D1-D22 decided 2026-12-18 (D1-D20 on the mockups of D4 and of F5).
 **Repo:** TRX64U-MultiCore — the host app (`host/app/lib/host_core_rows.cc` `hc_set_kinds`, `hostdecl.cc` the `settings` items, the F keys and
 views in `hostui.cc` and `host_core_ui.cc`).
 **Number:** T328.
@@ -40,10 +40,30 @@ T327 brings a page more (Flash Health & Maintenance).
 
 | # | Solves | Scenario | Test | Where it runs |
 |---|---|---|---|---|
-| S1 | P1, P2 | F8 shows its rows in sections; each row is in the section of its kind and topic; the selection stays visible while it moves through all sections; `ux-review` PASS at 480p, 720p and 1080p. | menu simulator, ue2emu | by hand |
-| S2 | P3 | T327's page "Flash Health & Maintenance" is reached from the section this spec gives it. | ue2emu | by hand |
-| S4 | P4 | F1 Boot Menu, F3 File Browser, F5 Download Cores, F7 Edit Boot Menu, F8 System, in the keys, the rail and the foot of every host page. | menu simulator, ue2emu | by hand |
-| S3 | P1 | Every row keeps its declared id (`settings.<id>` in `hostdecl.cc`), so the REST interface and the feature files that use them still work. | `tests/hostapp/run.sh`, the host feature files | `tests/hostapp/run.sh` |
+| S1 | P4 | The rail lists F1 Boot menu, F3 File Browser, F5 Download, F7 Edit menu, F8 System, in this order and with today's spelling (D1, D8); the rail stays 137 px wide at 480p and no name is cut. | menu simulator picture at 480p, 720p, 1080p; `tests/hostapp/render` MODES (480p, 720p, 1080p); `tests/hostapp/test_hostcore.cc` (key map) | by hand; `tests/hostapp/run.sh` |
+| S2 | P4 | F5 opens Download, F7 opens Edit menu, F8 opens System; F7 no longer shows the network page, F5 no longer edits the boot menu. The foot of every host page names these keys (D1). | `tools/menusim/host_keys_*.txt` walk with pictures; `test_hostcore.cc`; ue2emu `ab_emu.walk` | by hand; `tests/hostapp/run.sh` |
+| S3 | P4 | F5 Download shows an empty page with the one line "The registry download comes with 0.3.5" until UI-2 fills it (UI-2 S24). | menu simulator picture | by hand |
+| S4 | P1, P2 | F8 System shows a tab strip drawn as the core app's (`coreapp/src/ui.cc`) with 1 Host menu, 2 Network, 3 Flash, 4 Registries; the digits 1-4 pick the tab, the active tab is marked, the selection of the list stays visible on every tab (D4, D14). | menu simulator pictures of the four tabs at 480p, 720p, 1080p; render bench | by hand; `tests/hostapp/run.sh` |
+| S5 | P1 | No title and no sub line stand under the tab strip on any tab (D7). | menu simulator pictures (same as S4) | by hand |
+| S6 | P1, P2 | Tab 1 Host menu holds today's host-menu rows; Bug report, Power cycle and Power off are the last rows, after a divider, each with its letter B, P, O (D5, D11). | menu simulator picture of tab 1; `tests/hostapp/render` rows dump | by hand; `tests/hostapp/run.sh` |
+| S7 | P1 | RETURN on Bug report, Power cycle or Power off and its letter do the same (D5): Power cycle and Power off ask first (RETURN yes, any other key no), Bug report writes at once, as in 0.3.4 and in the core app. | `tools/menusim` key walk (RETURN and the letter, same pictures); `test_hostcore.cc`; render bench of the question | by hand; `tests/hostapp/run.sh` |
+| S8 | P1 | The info line under the list stays on every tab and shows the help of the selected row (D6). | menu simulator pictures (S4); render bench MODES (the info text is not cut at 480p) | by hand; `tests/hostapp/run.sh` |
+| S9 | P1 | Tab 2 Network shows a box with the Ethernet data and the WiFi data (state, connected to, IP address, MAC) and whether FTP is on, then the rows Ethernet, WiFi, FTP service and Inspect .cfw/.ue2 for ESP32; "Media" is not on it (D9, D10). | menu simulator picture of tab 2 (480p, 720p, 1080p); render rows dump | by hand; `tests/hostapp/run.sh` |
+| S10 | P1 | Tab 3 Flash shows today's flash rows, Format flash drive (T327 D10) among them, with the actions after a divider (D11). T327's own page replaces this content in UI-2 (UI-2 S18). | menu simulator picture of tab 3 | by hand |
+| S11 | P1 | An option changes in its row with LEFT/RIGHT or RETURN; no option opens an overlay; only Ethernet, WiFi, Picture, Setup and Cores and ROMs open a page (D12). | menu simulator key walk (LEFT/RIGHT/RETURN on Boot behaviour and Joystick in menus); `test_hostcore.cc` | by hand; `tests/hostapp/run.sh` |
+| S12 | P6 | The row Ethernet on tab 2 opens the Ethernet page: Status, Active IP address, MAC, Use DHCP and the four rows Static IP, Netmask, Gateway, DNS of Gideon's store "Ethernet Settings"; an address is entered with the WiFi page's text entry; the four rows are dimmed while DHCP is on; ESC returns to tab 2 (D13). | menu simulator pictures (480p, 720p, 1080p) with DHCP on and off; render bench | by hand; `tests/hostapp/run.sh` |
+| S13 | P6 | A change on the Ethernet page is written to the store and applied to the running interface (how is found and recorded in §5). | host test with the stubbed network interface: the store holds the value and the interface is re-addressed | `tests/hostapp/run.sh` |
+| S14 | P1 | Every row keeps its declared id (`settings.<id>` in `hostdecl.cc`), so the REST interface and the feature files that use them still work. | `tests/hostapp/run.sh`, the host feature files, rows dump against `hostdecl.cc` | `tests/hostapp/run.sh` |
+| S15 | P1, P2 | The render bench's MODES check at 480p passes: no object outside or cut on F8, WiFi, and Cores and ROMs. | `tests/hostapp/render/run.sh`: `MODES 480p` without FAIL | `tests/hostapp/render/run.sh` |
+| S16 | P4 | `ab_emu.walk`, `tools/menusim/host_keys_*.txt`, `host_coverage.md` and the goldens follow the new keys, tabs and rows. | `tools/menusim/run.sh --host` over the key files; `tests/hostapp/render` golden `hostrows.txt` | by hand; `tests/hostapp/render/run.sh` |
+| S17 | P1 | UI-2: tab 3 Flash carries T327 D4's page "Flash Health & Maintenance" (options, then actions after the divider). | menu simulator, ue2emu | by hand (owner UI-2) |
+| S18 | P5 | UI-2: tab 4 Registries lists the official registry first (default, not deletable), the user adds one by URL and removes one he added after a question (D14, D16). | menu simulator, ue2emu | by hand (owner UI-2) |
+| S19 | P5 | UI-2: tab 4 holds the option "Show test entries", changed in its row (D12, D14). | menu simulator, ue2emu | by hand (owner UI-2) |
+| S20 | P5 | UI-2: F5 Download: RETURN and I install or update the selected entry (D15); DEL removes after a question, RETURN yes, <- no (D16). | ue2emu | by hand (owner UI-2) |
+| S21 | P5 | UI-2: F5 rows have the columns Name, Version, Registry and the mark at the right, no Maintainer (D17); the host update is the first row, set apart (D18). | menu simulator, ue2emu | by hand (owner UI-2) |
+| S22 | P5 | UI-2: a removed registry's cores stay installed, take no updates and are marked `no source` (D19). | ue2emu | by hand (owner UI-2) |
+| S23 | P5 | UI-2: when nothing can be downloaded F5 shows the box with Network, Clock, TLS and Random generator, the failing one in the error colour, RETURN tries again (D20). | menu simulator, ue2emu | by hand (owner UI-2) |
+| S24 | P5 | UI-2: the placeholder line of S3 is gone once F5 has its content. | menu simulator | by hand (owner UI-2) |
 
 ## §3 Decision
 
@@ -61,7 +81,8 @@ T327 brings a page more (Flash Health & Maintenance).
 - **D5 Bug report, Power cycle and Power off are rows of tab 1, each with its letter (Alex, 2026-12-18, on the choice between foot keys and a
   fourth tab "Actions", translated: "I think it should not be a tab of its own. Can it not stand in 1 and then, as in the TRX64U menu, the
   keys AND the cursor selection trigger something?").** The three rows end tab 1 Host menu; RETURN on a row and its letter (B, P, O, the
-  mockups' proposal) do the same thing, the question first, as the core app's rows with a `key` do (`coreapp/src/menuctl.cc:4149`, `:4260`).
+  mockups' proposal) do the same thing, as the core app's rows with a `key` do (`coreapp/src/menuctl.cc:4149`, `:4260`): a row that
+  asks (Power cycle, Power off) asks for both.
   No fourth tab.
 - **D6 The info line under the list stays on every tab (Alex, 2026-12-18, translated: "keep the status line at the bottom please, because it
   shows information on what the setting does").** It shows the help of the selected row, as today's F8 does.
@@ -134,4 +155,9 @@ Open, for Alex, one at a time:
 
 ## §5 Decisions taken while building
 
-(none yet)
+- **UI-1 built (2026-12-18, branch `rel035-ui`; S1-S16 are UI-1, S17-S24 are UI-2's):** rail F1/F3/F5/F7/F8 (`HCV_DOWNLOAD` between browser and editor, `HCV_NET` removed; `nav.net` is a keyless name that opens F8 tab 2, so the snapshot of tab 2 lists the items of the page `net` under the screen `settings`); F8 has four tabs (`hc_set_kinds_of_tab`, `nv.stab`; tab 4 is empty until UI-2); Bug report, Power cycle and Power off follow a divider on tab 1 with the letters B, P, O; the colour test is key C on tab 1 (F7's key before); "Media" is gone from the network data (D9); the Ethernet page is the WiFi flow on the store 0x4E657477 (`hosteth.h`, `HcWifiEnv::cfg_get/cfg_set`).
+- **Tab persistence rule (read from code).** The core app returns to the tab an area was left on: `go()` stores it in `last_tab_[area]` (`coreapp/src/menuctl.cc:486`, zero at `:89`), and the area's key calls `go(a, a == area_ ? tab_ : last_tab_[a])` (`:5622`: the key inside the area stays on the tab, from another area it returns to the last one). F8 does the same: `nv.stab` is kept when F8 is left, F8 reopens on it, a digit picks another (`hc_nav_set_tab`, `host_core_nav.cc:592`); the cursor of a tab starts on row 1 after a tab change (`:596`). Seen in the simulator: `F8,3,F1,F8` shows tab 3.
+- **S13 (Ethernet apply).** Read from code, not run: `ConfigStore::write()` then `effectuate()` calls `NetworkInterface::effectuate_settings()` (`network_interface.cc:364-428`): DHCP starts when it is not running, or DHCP stops and `netif_set_addr` plus DNS are set with the link up. The unit part is `g_e_cfgset`: render bench `T328 S13` (DHCP off, an address, DHCP on = three writes; none for RETURN on a static row with DHCP on, none without a store, the WiFi store untouched). **Board step for Alex's session:** DHCP off, a static address set, the board answers on it (ping or FTP on the new address); then DHCP on again.
+- **Notes the benches do not carry.** Bug report has no question: RETURN and B write the report at once, as in 0.3.4 (S7 says "the question first" for all three rows; the code asks for Power cycle and Power off only; the render bench proves what the code does). `net_note` and `ue_note_out` log `[host] ethernet: ...` while the Ethernet page is up, else `[host] wifi: ...` (no test or feature file held the old text). `hostui_test_net_text(99)` is gone. `HC_SET_SLOTS` is `HC_SET_KINDS_CAP` (room for a list of setting kinds: every kind), `HC_SET_ROWS` is `HC_SET_TAB_ROWS_MAX` (rows of the longest tab, what the screen lays out).
+- **Found with the pictures (fixed).** (1) A page over a tab (WiFi, Ethernet, Cores and ROMs, Picture) was overdrawn by the tab strip: `trx_tabstrip_set` draws a changed tab again, above the page; the strip is hidden while a page is up (`strip_hide`, `hostui.cc`). (2) The value column of `trx_kvp` was fixed, "Active IP address" ran into its value at 480p; the column now starts after the longest label (`app/view/trxview.cc`, only the host calls it).
+- **Evidence.** `tests/hostapp/render/run.sh`: 3345 checks, 0 failed (`PASS T328 S1 ... S13`, MODES per tab at 480p, 576p, 720p, 800x600, 1024x768, 1080p: 21 pages, 0 cut); `tests/hostapp/run.sh` rc 0; golden `hostrows.txt` holds every tab, the Download page and the Ethernet page. The ue2emu walk (`ab_emu.walk`) and the key files are rewritten for the new keys and rows but not played (no emulator in this step).

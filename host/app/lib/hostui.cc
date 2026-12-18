@@ -65,6 +65,7 @@
 #include "mediaui.h"
 #include "listwin.h"
 #include "wifinet.h"
+#include "hosteth.h"
 #include "ftpstate.h"
 #include "trx_lv_port.h"
 #include "trx_io.h"
@@ -173,7 +174,7 @@ static int nav_w_compact(void)
     return w;
 }
 
-enum View { V_MENU = HCV_MENU, V_BROWSE = HCV_BROWSE, V_EDIT = HCV_EDIT, V_NET = HCV_NET, V_SET = HCV_SET, V_COLORS = HCV_COLORS };
+enum View { V_MENU = HCV_MENU, V_BROWSE = HCV_BROWSE, V_DOWNLOAD = HCV_DOWNLOAD, V_EDIT = HCV_EDIT, V_SET = HCV_SET, V_COLORS = HCV_COLORS };
 #define NAV_N 5          // the views with an entry in the navigation (V_COLORS has none)
 
 #define ICON_W 32
@@ -316,6 +317,8 @@ static lv_obj_t *scr;
 #define c_wifi (hc_status().wifi)                     // T184: from refresh_status() (every 3 s) and after an action: the page never waits for the module
 #define c_wcfg (hc_status().wcfg)
 #define c_wcfg_ok (hc_status().wcfg_ok)
+#define c_ecfg (hc_status().ecfg)                     // T328 D13: the cable's store
+#define c_ecfg_ok (hc_status().ecfg_ok)
 
 static bool has_root(const char *prefix)
 {
@@ -380,6 +383,28 @@ static bool eth_ip_string(char *buf, int len)
     return false;
 }
 
+// T328 D13: the wired interface for the Ethernet page: whether there is one, its link and its MAC (Gideon's own "Interface MAC" and "Status" lines, network_interface.cc on_edit)
+static void eth_state(bool *have, bool *link, char *mac, int len)
+{
+    *have = false;
+    *link = false;
+    mac[0] = 0;
+    for (int i = 0; i < 4; i++) {
+        NetworkInterface *ni = NetworkInterface::getInterface(i);
+        if (!ni) {
+            break;
+        }
+        if (!ni->is_wireless()) {
+            uint8_t m[8];
+            ni->getMacAddr(m);
+            snprintf(mac, len, "%02X:%02X:%02X:%02X:%02X:%02X", m[0], m[1], m[2], m[3], m[4], m[5]);
+            *have = true;
+            *link = ni->is_link_up();
+            return;
+        }
+    }
+}
+
 static bool status_media_changed;            // S4: a card or a medium came or went since the main loop last looked: the patch registry is read again
 static bool refresh_status(void)
 {
@@ -423,6 +448,16 @@ static bool refresh_status(void)
     if (wok != c_wcfg_ok || memcmp(&wc, &c_wcfg, sizeof(wc))) { changed = true; }
     c_wcfg = wc;
     c_wcfg_ok = wok;
+    WifiNetCfg ec;                                      // T328 D13: the Ethernet page's store, its link and MAC
+    bool eok = eth_net_cfg_get(&ec), ehave, elink;
+    char emac[20];
+    eth_state(&ehave, &elink, emac, sizeof(emac));
+    if (eok != c_ecfg_ok || memcmp(&ec, &c_ecfg, sizeof(ec)) || ehave != hc_status().ehave || elink != hc_status().elink || strcmp(emac, hc_status().emac)) { changed = true; }
+    c_ecfg = ec;
+    c_ecfg_ok = eok;
+    hc_status().ehave = ehave;
+    hc_status().elink = elink;
+    strcpy(hc_status().emac, emac);
     c_usb = usb; c_sd = sd; c_net = net; c_enet = enet; c_lan = lan;
     strcpy(c_eip, eip);
     strcpy(c_ip, ip);
@@ -947,7 +982,7 @@ static lv_obj_t *m_hint, *m_sub, *m_pos, *m_note, *m_note2;
 static lv_obj_t *e_def, *e_menu, *e_note, *e_pos;
 static TrxBrowse bw;                            // the file browser's list and panel (trxbrowse.h draws them)
 static lv_obj_t *b_note, *b_sub;
-static lv_obj_t *n_eth, *n_ftp, *n_media, *n_rest;
+static lv_obj_t *n_eth, *n_ftp, *n_rest;
 
 
 // T209: the key legend. The compact foot has two lines; a line breaks between two keys, never inside a phrase (the SDK's writer).
@@ -1154,7 +1189,7 @@ static void update_chips(void)
 #define foot_cm_ask2 hc_foot(HCF_CM_ASK2)
 #define foot_wm hc_foot(HCF_WM)
 #define foot_pm hc_foot(HCF_PM)
-static const int foot_all[] = { HCF_MENU, HCF_BROWSE, HCF_EDIT, HCF_NET, HCF_SET, HCF_BR_TXU, HCF_BR_ZIP, HCF_BR_INSPECT, HCF_BR_CFW, HCF_BR_BACKUP, HCF_BR_MEDIA, HCF_BR_PLAIN, HCF_BR_FILE,
+static const int foot_all[] = { HCF_MENU, HCF_BROWSE, HCF_EDIT, HCF_DOWNLOAD, HCF_SET, HCF_SET_TAB, HCF_ET, HCF_BR_TXU, HCF_BR_ZIP, HCF_BR_INSPECT, HCF_BR_CFW, HCF_BR_BACKUP, HCF_BR_MEDIA, HCF_BR_PLAIN, HCF_BR_FILE,
                                 HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_ASK, HCF_BR_ASK_REG, HCF_BR_TXP, HCF_CFG_PATCH, HCF_CM_LIST, HCF_CM_EMPTY, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_BR_PATCH, HCF_SET_ASK };
 
 static lv_obj_t *vhold;                         // T229: the views built after the first frame live in this container (below the overlay): adding a child to the screen
@@ -1171,7 +1206,7 @@ static lv_obj_t *view_box(int v)
 // overlay panels (rename, wifi, start); its builder is written as STEPS: each BSTEP block runs in one call, the builder runs through again for the next
 // one (the values outside the blocks are computed again, they only read). A step is a few objects (about 7 ms each on the board), so the main loop can
 // build between two key checks, as much as the pass budget leaves (95 ms less the recent render time, build_pass); a key that opens an area not built yet builds the rest of it at once (EN).
-enum { A_BROWSE, A_EDIT, A_NET, A_SET, A_COLORS, A_RENAME, A_WIFI, A_START, A_N };
+enum { A_BROWSE, A_DOWNLOAD, A_EDIT, A_SET, A_COLORS, A_RENAME, A_WIFI, A_START, A_N };
 #ifdef HOSTUI_RENDER_TEST
 static bool lazy_build = false;                 // the benches build everything at the start, as before (the lazy bench turns it on)
 #else
@@ -1430,68 +1465,90 @@ static void update_browse(void)
     trx_question_line(b_note, nv.note, note_color());     // F3 replace question, DEL DEL arm note, or a message
 }
 
-// ---- T184: the network page (F7): the host app's Ethernet and FTP, and the board's WiFi state; the WiFi is set on the settings page (D3) ---------
-// F7 shows Status, Connected to, IP address and MAC read-only (the items of Gideon's WiFi menu, network_esp32.cc wifi_config; with U64 == 2 there is no
-// "WiFi Enabled"). The WiFi page of F8 (build_wm) holds Use DHCP and the four static addresses as rows you change, and Select AP from list, Enter AP
-// manually, Connect to last AP, Disconnect and Forget APs as keys (its footer). The module is only asked by the 3 s status refresh and by the modal
-// lists, and never while a view is built; connect, disconnect and forget run on a task of their own (wifinet.cc).
+// ---- T184: the network data of F8 tab 2 (T328 D10): the host app's Ethernet and FTP, and the board's WiFi state; the WiFi is set on its page (D3) ---------
+// The two boxes above the rows of tab 2 show Ethernet, FTP and REST, then State, Connected to, IP address and MAC of the WiFi (the items of Gideon's WiFi menu, network_esp32.cc
+// wifi_config; with U64 == 2 there is no "WiFi Enabled"); "Media" is not here (D9). The WiFi page (build_wm) holds Use DHCP and the four static addresses as rows you change, and
+// Select AP from list, Enter AP manually, Connect to last AP, Disconnect and Forget APs as keys (its footer); the Ethernet page (build_em) holds the same rows for the cable. The
+// module is only asked by the 3 s status refresh and by the modal lists, and never while a view is built; connect, disconnect and forget run on a task of their own (wifinet.cc).
 static lv_obj_t *n_wst, *n_wnet, *n_wip, *n_wmac, *n_note;
+static lv_obj_t *n_box1, *n_box2;                           // the two boxes of tab 2's data
 static TrxBoxRow wm_row[NS_N];                              // the WiFi page's rows: name, value, selection
 static lv_obj_t *wm_root, *wm_a, *wm_b, *wm_c, *wm_note;   // the WiFi page of the settings (F8): its root, the three state lines, its note
+static TrxBoxRow em_row[EN_N];                              // T328 D13: the Ethernet page's rows
+static lv_obj_t *em_root, *em_a, *em_b, *em_c, *em_note;
+static lv_obj_t *dl_note;                                   // F5 Download: the line until UI-2
 
-static void build_net(void)
+static int set_top(void) { return COMPACT ? 4 : 8; }       // the tab strip's y in the page
+static int set_y0(void) { return set_top() + trx_tabstrip_h() + (COMPACT ? 8 : 12); }   // the first row (tab 1) or the data box (tab 2)
+static int set_data_h(void) { return trx_kvp_h(3) + (COMPACT ? 6 : 8) + trx_kvp_h(4) + (COMPACT ? 6 : 8); }
+
+static void build_net_data(lv_obj_t *p)
 {
-    lv_obj_t *p = bview(V_NET);
-    int y0 = COMPACT ? 62 : 74, ph = trx_kvp_h(4);
+    int y0 = set_y0();
     BSTEP {
-        trx_page_title(p, CX0, COMPACT ? 8 : 14, page_title("net"));
-        sub1(p, "The host app's own stack (lwIP). Lets a PC copy .cor bundles onto SD, USB and the flash disk.", "A PC can copy .cor bundles onto SD, USB and flash.");
-        const char *lab[4] = { item_title("net", "ethernet"), item_title("net", "ftp"), item_title("net", "media"), "REST" };
-        const uint32_t tn[4] = { C_OK, 0, 0, 0 };
-        lv_obj_t *v[4];
-        trx_kvp(p, CX0, y0, CW, 4, lab, tn, v);
-        n_eth = v[0]; n_ftp = v[1]; n_media = v[2]; n_rest = v[3];
+        const char *lab[3] = { item_title("net", "ethernet"), item_title("net", "ftp"), "REST" };
+        const uint32_t tn[3] = { C_OK, 0, 0 };
+        lv_obj_t *v[3];
+        n_box1 = trx_kvp(p, CX0, y0, CW, 3, lab, tn, v);
+        n_eth = v[0]; n_ftp = v[1]; n_rest = v[2];
     }
     BSTEP {
-        int y1 = y0 + ph + (COMPACT ? 6 : 8);
+        int y1 = y0 + trx_kvp_h(3) + (COMPACT ? 6 : 8);
         const char *lab[4] = { item_title("net", "wifi_state"), item_title("net", "wifi_net"), item_title("net", "wifi_addr"), item_title("net", "wifi_mac") };
         const uint32_t tn[4] = { 0, 0, 0, C_MUTED };
         lv_obj_t *v[4];
-        trx_kvp(p, CX0, y1, CW, 4, lab, tn, v);
+        n_box2 = trx_kvp(p, CX0, y1, CW, 4, lab, tn, v);
         n_wst = v[0]; n_wnet = v[1]; n_wip = v[2]; n_wmac = v[3];
-        n_note = trx_page_line(p, CX0, CH - (COMPACT ? 20 : 24), CW);
     }
+}
+
+// F5 Download (T328 D1): no content until UI-2; the one line says so
+static void build_download(void)
+{
+    lv_obj_t *p = bview(V_DOWNLOAD);
+    BSTEP {
+        trx_page_title(p, CX0, COMPACT ? 8 : 14, page_title("download"));
+        dl_note = trx_page_line(p, CX0, COMPACT ? 38 : 46, CW);
+    }
+}
+
+static void update_download(void)
+{
+    EN(A_DOWNLOAD);
+    trx_lbl_set(dl_note, HC_DOWNLOAD_TEXT);
+    trx_lbl_col(dl_note, C_MUTED);
 }
 
 static void net_note(const char *s, int tone)
 {
     hc_nnote_set(s, tone);
-    printf("[host] wifi: %s\n", nv.nnote);
+    printf("[host] %s: %s\n", nv.em_mode ? "ethernet" : "wifi", nv.nnote);        // the Ethernet page's notes say so; the rest of tab 2 and the WiFi page are the WiFi's
     hostapi_note(nv.nnote, tone == HCT_BAD);
 }
 
 static const HcRowsPlatform rows_plat = { hostapi_rest_text, net_note, APP_VERSION_STRING, APP_HOST_VERSION_STRING };
 
-static void update_net(void)
+static void update_net(void)                                // the data boxes of tab 2
 {
-    EN(A_NET);
     static HcNetTexts t;
     hc_net_texts(&t);
     put_cell(n_eth, t.eth);
     put_cell(n_ftp, t.ftp);
-    put_cell(n_media, t.media);
     put_cell(n_rest, t.rest);
     put_cell(n_wst, t.wst);
     put_cell(n_wnet, t.wnet);
     put_cell(n_wip, t.wip);
     put_cell(n_wmac, t.wmac);
-    put_cell(n_note, t.note);
 }
 
 // ---- T139 D4: the settings page (F8) ---------------------------------------------------------------------------------------
 // The boot behaviour (Auto, Last, Menu; T290 D8) and the picture, in one place. Every change is written to boot.cfg at once.
-#define SET_SLOTS HC_SET_SLOTS
+#define SET_SLOTS HC_SET_TAB_ROWS_MAX                                // T328: the rows of the longest tab (the tabs share the slots)
 static TrxBoxRow s_row[SET_SLOTS];
+static lv_obj_t *s_key[SET_SLOTS];                          // T328 D5: the letter of an action row (B, P, O) in a keycap at the right of the row
+static lv_obj_t *s_div;                                     // T328 D11: the divider above the actions
+static TrxTabStrip s_tabs;                                  // T328 D4: F8's tab strip
+static int s_pitch, s_sh, s_gap;                            // the rows' pitch, their box height, the divider's gap (set by build_settings)
 static TrxHelp s_help;                                      // the info text (and the note, in its place) sits under the rows that are shown, not under all slots (T265 P4, T239.6 S9)
 static void fill_snapshot(WebSnapshot *w);
 
@@ -1642,7 +1699,7 @@ static void cm_update(void)
 {
     trx_lbl_hide(cm_root, nv.cm_mode == CMM_OFF);
     if (nv.cm_mode == CMM_OFF) {
-        set_foot(foot_label, hc_foot(nv.pw_ask ? HCF_SET_ASK : HCF_SET));     // T305: while the question of Power cycle / Power off stands the bar says its keys
+        set_foot(foot_label, hc_foot(nv.pw_ask ? HCF_SET_ASK : nv.stab == 0 ? HCF_SET : HCF_SET_TAB));     // T305: while the question of Power cycle / Power off stands the bar says its keys; T328: tab 1 names the colour test and the picture
         return;
     }
     hc_cm_clamp_top();
@@ -1722,6 +1779,54 @@ static void wm_update(void)
     set_foot(foot_label, foot_wm);
 }
 
+// ---- T328 D13: the Ethernet page of the settings (F8 tab 2 > Ethernet) -----------------------------------------------------------------------------
+// The WiFi page's shape on the cable's store: the state (Status, Active IP address, Interface MAC), then Use DHCP and the four static addresses as rows you change (the same flow
+// as the WiFi page's, host_core_flow_wifi.cc, on the store "Ethernet Settings"). Every change is written to the store and applied to the running interface (hosteth.h).
+static void build_em(lv_obj_t *p)
+{
+    int y0 = COMPACT ? 62 : 74, ph = trx_kvp_h(3);
+    int sh = COMPACT ? 24 : 26, sp = sh + 3, y2 = y0 + ph + (COMPACT ? 6 : 8);
+    int nw = 200, sx = 14 + nw + 10;
+    BSTEP {
+        em_root = trx_page_box(p, 0, 0, SW - NAV_W, CH);
+        trx_lbl_hide(em_root, true);
+        trx_page_title(em_root, CX0, COMPACT ? 8 : 14, page_title("settings/eth"));
+        sub1(em_root, "Set here, saved at once and applied to the running interface.", "Set here, saved at once.");
+        const char *lab[3] = { item_title("settings/eth", "state"), item_title("settings/eth", "addr"), item_title("settings/eth", "mac") };
+        lv_obj_t *v[3];
+        trx_kvp(em_root, CX0, y0, CW, 3, lab, 0, v);
+        em_a = v[0]; em_b = v[1]; em_c = v[2];
+    }
+    for (int i = 0; i < EN_N; i++) {
+        BSTEP {
+            trx_brow(em_root, CX0, y2 + i * sp, CW, sh, COMPACT ? 2 : 3, nw, sx, CW - sx - 16, hc_eth_set_name(i), false, &em_row[i]);
+        }
+    }
+    BSTEP {
+        em_note = trx_page_line(em_root, CX0, CH - (COMPACT ? 20 : 24), CW);
+    }
+}
+
+static void em_update(void)
+{
+    trx_lbl_hide(em_root, !nv.em_mode);
+    if (!nv.em_mode) {
+        return;
+    }
+    static HcEthTexts t;
+    hc_eth_texts(&t);
+    put_cell(em_a, t.a);
+    put_cell(em_b, t.b);
+    put_cell(em_c, t.c);
+    for (int i = 0; i < EN_N; i++) {
+        put_cell(em_row[i].val, t.val[i]);
+        trx_lbl_col(em_row[i].name, t.name_dim[i] ? C_MUTED : C_INK);
+        trx_brow_select(&em_row[i], i == nv.nsel);
+    }
+    put_cell(em_note, t.note);
+    set_foot(foot_label, hc_foot(HCF_ET));
+}
+
 // ---- T187 D5: the Picture page of the settings (F8 > Picture, the V key) ----------------------------------------------------------------------
 // The modes the screen names, one row each (Auto first): name, refresh, and at the end the tags "now" / "native". The same rows, texts, cursor and keys as the core's
 // page (picmodes.cc). Browsing applies nothing; RETURN uses the mode under the cursor and the 8-second question comes up (pq_*).
@@ -1774,20 +1879,31 @@ static void pm_update(void)
 static void build_settings(void)
 {
     lv_obj_t *p = bview(V_SET);
-    int pitch = COMPACT ? 29 : 34, sh = COMPACT ? 26 : 30, y0 = COMPACT ? 62 : 70;           // up to fourteen rows (T163 S4: FTP service, T265 P4: Analogue out, T305: Power cycle and Power off); the pitch below shrinks to what the canvas holds
+    int pitch = COMPACT ? 29 : 34, sh = COMPACT ? 26 : 30;
+    const int y0 = set_y0(), gap = COMPACT ? 8 : 12, dh = set_data_h();
     int nw = 290, vx = 330;
-    {                                               // S9 (R1, R2): all SET_SLOTS rows and the info area (four lines, the longest text at 480p; the note takes its place) fit the page; the rows give, the page does not scroll
+    {                                               // S9 (R1, R2): the longest tab (eleven rows and the divider's gap, T328 D4) and the info area (four lines, the longest text at 480p; the note takes its place) fit the page;
+                                                    // tab 2 (the data boxes and four rows) too; the rows give, the page does not scroll
         int help_h = 4 * lv_font_get_line_height(F_SMALL) + 4, avail = CH - 4 - y0 - help_h;
-        if (SET_SLOTS * pitch > avail) {
-            const int lh = lv_font_get_line_height(F_TEXT);
-            pitch = avail / SET_SLOTS;
-            pitch = pitch < lh + 1 ? lh + 1 : pitch;    // a box of the row text's whole line and a gap of 1; a canvas this small is not a mode the host has
-            sh = pitch - 3 < lh ? pitch - 1 : pitch - 3; // the box holds the whole line (descenders too): at 480p (fourteen rows, pitch 19, T305) the gap gives
+        const int lh = lv_font_get_line_height(F_TEXT);
+        int fit = pitch;
+        if (HC_SET_TAB_ROWS_MAX * pitch + gap > avail) {
+            fit = (avail - gap) / HC_SET_TAB_ROWS_MAX;
+        }
+        if (dh + 4 * pitch > avail && (avail - dh) / 4 < fit) {
+            fit = (avail - dh) / 4;
+        }
+        if (fit < pitch) {
+            pitch = fit < lh + 1 ? lh + 1 : fit;        // a box of the row text's whole line and a gap of 1; a canvas this small is not a mode the host has
+            sh = pitch - 3 < lh ? pitch - 1 : pitch - 3; // the box holds the whole line (descenders too): the gap gives
         }
     }
+    s_pitch = pitch;
+    s_sh = sh;
+    s_gap = gap;
     if (COMPACT) {                                  // the label column is the width of the longest label (measured, as the File Browser's keys), the value takes the rest
         int lw = 0;
-        for (int sk = 0; sk < SET_SLOTS; sk++) {
+        for (int sk = 0; sk < SK_COUNT; sk++) {
             const char *nm = hc_set_name(sk);
             lv_point_t sz;
             lv_text_get_size(&sz, nm, F_TEXT, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
@@ -1797,25 +1913,41 @@ static void build_settings(void)
         vx = 14 + nw + 12;
     }
     BSTEP {
-        trx_page_title(p, CX0, COMPACT ? 8 : 14, page_title("settings"));
-        sub1(p, "Stored on the flash disk (boot.cfg) and saved at once. UP/DOWN select, LEFT/RIGHT or RETURN change.", "Saved at once. UP/DOWN select, LEFT/RIGHT change.");
+        const char *titles[HC_SET_TABS];
+        for (int t = 0; t < HC_SET_TABS; t++) {
+            titles[t] = hc_set_tab_title(t);
+        }
+        trx_tabstrip_build(p, CX0, set_top(), titles, HC_SET_TABS, nv.stab, &s_tabs);       // D4, D7: the strip names the tab, no title or line under it
     }
+    build_net_data(p);
     // The labels sit in the box's content area, inside its 1 px border (LVGL adds the border to a child's position) and the box cuts them at its outer edge:
-    // where the inner height is below the line (480p, fourteen rows, T305) the label starts 1 px up, on the border, and fills the box; otherwise it is placed
+    // where the inner height is below the line (480p, T305) the label starts 1 px up, on the border, and fills the box; otherwise it is placed
     // as before (720p, 1080p unchanged).
     const int lh = lv_font_get_line_height(F_TEXT);
     int ty = sh - 2 < lh ? (sh - 2 - lh) / 2 : (sh - lh) / 2;
     for (int i = 0; i < SET_SLOTS; i++) {
         BSTEP {
             trx_brow(p, CX0, y0 + i * pitch, CW, sh, ty, nw, vx, CW - vx - 20, "", true, &s_row[i]);   // the strips first: the labels draw over the frame, so its bottom bar hides no descender (480p "Power cycle")
+            s_key[i] = trx_row_keycap(s_row[i].box, CW, sh, 'B');
+            trx_lbl_hide(s_key[i], true);
         }
     }
     BSTEP {
+        s_div = trx_divider(p, CX0, y0, CW);
+        trx_lbl_hide(s_div, true);
         trx_help(p, CX0, CW, y0 + 4, pitch, y0 + SET_SLOTS * pitch + 4, &s_help);      // S9: the note is shown in the info area, in place of the info text
     }
     build_cm(p);
     build_wm(p);
+    build_em(p);
     build_pm(p);
+}
+
+static void strip_hide(bool h)
+{
+    for (int k = 0; k < HC_SET_TABS; k++) {
+        trx_lbl_hide(s_tabs.tab[k], h);
+    }
 }
 
 static void update_settings(void)
@@ -1823,20 +1955,36 @@ static void update_settings(void)
     EN(A_SET);
     cm_update();
     if (nv.cm_mode != CMM_OFF) {
+        strip_hide(true);
         return;
     }
     wm_update();
+    em_update();
     pm_update();
-    if (nv.wm_mode || nv.pm_mode) {
+    if (nv.wm_mode || nv.em_mode || nv.pm_mode) {
+        strip_hide(true);                                        // a page over the tab: the strip is not part of it (a tab that was drawn again after the page would stand over it)
         return;
     }
-    int k[SET_SLOTS], n = hc_set_kinds(k);
+    trx_tabstrip_set(&s_tabs, nv.stab);
+    strip_hide(false);
+    const bool data = hc_set_tab_has_data(nv.stab);
+    trx_lbl_hide(n_box1, !data);
+    trx_lbl_hide(n_box2, !data);
+    if (data) {
+        update_net();
+    }
+    int k[HC_SET_KINDS_CAP], n = hc_set_kinds(k);
     hc_nav_clamp_ssel(n);
+    const int div = hc_set_divider(nv.stab), ybase = set_y0() + (data ? set_data_h() : 0);
     const char *help = "";
     for (int i = 0; i < SET_SLOTS; i++) {
         trx_lbl_hide(s_row[i].box, i >= n);
         if (i >= n) {
             continue;
+        }
+        const int y = ybase + i * s_pitch + (div >= 0 && i >= div ? s_gap : 0);       // D11: the actions stand below the divider
+        if (lv_obj_get_y(s_row[i].box) != y) {
+            lv_obj_set_y(s_row[i].box, y);
         }
         char v[64];
         const char *name = "";
@@ -1848,8 +1996,24 @@ static void update_settings(void)
         trx_lbl_set(s_row[i].name, name);
         trx_lbl_set(s_row[i].val, v);
         trx_brow_select(&s_row[i], i == nv.ssel);
+        const char letter = hc_set_letter(k[i]);                  // D5: B, P and O
+        trx_lbl_hide(s_key[i], !letter);
+        if (letter) {
+            const char ls[2] = { letter, 0 };
+            lv_label_set_text(lv_obj_get_child(s_key[i], 0), ls);
+        }
     }
-    trx_help_place(&s_help, n);
+    const int ydiv = ybase + div * s_pitch + s_gap / 2 - 1;
+    trx_lbl_hide(s_div, div < 0);
+    if (div >= 0 && lv_obj_get_y(s_div) != ydiv) {
+        lv_obj_set_y(s_div, ydiv);
+    }
+    const int yh = ybase + n * s_pitch + (div >= 0 ? s_gap : 0) + 4;                 // the info line stays under the list (D6)
+    if (s_help.y != yh) {
+        s_help.y = yh;
+        lv_obj_set_y(s_help.help, yh);
+        lv_obj_set_y(s_help.note, yh);
+    }
     trx_lbl_set(s_help.help, nv.note[0] ? "" : help);
     trx_question_line(s_help.note, nv.note, note_color());      // F8 power question, or a message
 }
@@ -2299,7 +2463,7 @@ static void refresh_current(void)
     case V_MENU: update_menu(); break;
     case V_BROWSE: update_browse(); break;
     case V_EDIT: update_edit(); break;
-    case V_NET: update_net(); break;
+    case V_DOWNLOAD: update_download(); break;
     case V_SET: update_settings(); break;
     case V_COLORS: update_colors(); break;
     }
@@ -2313,7 +2477,7 @@ static void show_view(View v)
     switch (v) {                                    // T229: the view is built when it is first shown (the rest of it, when the main loop has started on it)
     case V_BROWSE: EN(A_BROWSE); break;
     case V_EDIT: EN(A_EDIT); break;
-    case V_NET: EN(A_NET); break;
+    case V_DOWNLOAD: EN(A_DOWNLOAD); break;
     case V_SET: EN(A_SET); break;
     case V_COLORS: EN(A_COLORS); break;
     default: break;
@@ -2756,7 +2920,7 @@ static bool co_resolve(const char *anchor, const char *keys, TRect *out)
         if (nv.view != V_SET || nv.cm_mode != CMM_OFF) {
             return false;
         }
-        int kinds[HC_SET_SLOTS];
+        int kinds[HC_SET_KINDS_CAP];
         const int k = hc_set_kinds(kinds);
         for (int i = 0; i < k && i < SET_SLOTS; i++) {
             char id[48];
@@ -2879,8 +3043,13 @@ static void areas_forget(void)
     // every other child of a lazy area: the canvas change deleted the objects, a pointer left behind would be written to
     e_def = e_menu = e_note = e_pos = 0;
     b_note = b_sub = 0;
-    n_eth = n_ftp = n_media = n_rest = n_wst = n_wnet = n_wip = n_wmac = n_note = 0;
+    n_eth = n_ftp = n_rest = n_wst = n_wnet = n_wip = n_wmac = n_note = 0;
     wm_a = wm_b = wm_c = wm_note = 0;
+    em_root = em_a = em_b = em_c = em_note = 0;
+    memset(em_row, 0, sizeof(em_row));
+    memset(&s_tabs, 0, sizeof(s_tabs));
+    memset(s_key, 0, sizeof(s_key));
+    s_div = n_box1 = n_box2 = dl_note = 0;
     memset(&s_help, 0, sizeof(s_help));
     cm_head = cm_note = cm_pos = 0;
     memset(cm_cells, 0, sizeof(cm_cells));
@@ -2903,7 +3072,7 @@ static bool area_step(int a)
     switch (a) {
     case A_BROWSE: build_browse(); break;
     case A_EDIT: build_edit(); break;
-    case A_NET: build_net(); break;
+    case A_DOWNLOAD: build_download(); break;
     case A_SET: build_settings(); break;
     case A_COLORS: build_colors(); break;
     case A_RENAME: build_rename(); break;
@@ -2929,7 +3098,7 @@ static bool area_step(int a)
             }
         }
     }
-    static const char *const names[A_N] = { "browser", "editor", "network", "settings", "colours", "rename", "wifi panels", "start panels" };
+    static const char *const names[A_N] = { "browser", "download", "editor", "settings", "colours", "rename", "wifi panels", "start panels" };
     if (g_mt.t_frame) {
         char *nm = g_mt.area_name[a];
         snprintf(nm, sizeof(g_mt.area_name[a]), "area built: %s", names[a]);
@@ -3574,6 +3743,10 @@ static bool ww_arm_yes(void *) { return hc_arm_yes(); }
 static const HcWifiEnv wifi_env = { &flow_env, &c_wifi, &c_wcfg, &c_wcfg_ok, ww_set_name, ww_note, ww_panels, ww_pick_rows, ww_entry_vis, ww_list_up, ww_draw_pick,
                                     ww_pick_end, ww_entry_open, ww_draw_entry, ww_entry_end, ww_history, ww_arm_yes, 0 };
 static const HcWifiEnv &wifi_env_ref(void) { return wifi_env; }
+// T328 D13: the Ethernet page runs the same rows on the cable's store (its read and write, hosteth.h); the panels, the entry field and the notes are the WiFi page's
+static const char *ee_set_name(void *, int row) { return hc_eth_set_name(row - NS_DHCP); }
+static const HcWifiEnv eth_env = { &flow_env, &c_wifi, &c_ecfg, &c_ecfg_ok, ee_set_name, ww_note, ww_panels, ww_pick_rows, ww_entry_vis, ww_list_up, ww_draw_pick,
+                                   ww_pick_end, ww_entry_open, ww_draw_entry, ww_entry_end, ww_history, ww_arm_yes, 0, eth_net_cfg_get, eth_net_cfg_set, "Ethernet" };
 
 // ---- the File Browser's file operations: the screen's side (host_core_flow_fileops.cc runs them) ----------------------------------------------------------------------
 static bool fo_scope_begin(void *, const char *kind, const char *title, bool cancelable) { return hostapi_flow_begin(kind, title, cancelable); }
@@ -4684,7 +4857,11 @@ static void ue_redraw(void *) { need_full = true; }
 static void ue_show(void *, int v) { show_view((View)v); }
 static void ue_note_out(void *, const char *text, int tone, bool net)
 {
-    printf(net ? "[host] wifi: %s\n" : "[host] %s\n", text);
+    if (net) {
+        printf("[host] %s: %s\n", nv.em_mode ? "ethernet" : "wifi", text);
+    } else {
+        printf("[host] %s\n", text);
+    }
     hostapi_note(text, tone == HCT_BAD);
 }
 static void ue_lazy_reset(void *) { lazy_reset(); }
@@ -4756,6 +4933,7 @@ static const HcUiEnv &ui_env_ref(void)
     env.fo = &fo_env;
     env.cm = &cm_env_ref();
     env.wifi = &wifi_env;
+    env.eth = &eth_env;
     env.power = ue_power;
     env.format_flash = ue_format_flash;
     return env;
@@ -4843,12 +5021,9 @@ void hostui_run(void)
             {
                 uint32_t ts = core_cycles();
                 if (refresh_status() && have_ui) {
-                    update_chips();                  // only the header chips (and the network page) change
-                    if (nv.view == V_NET) {
-                        update_net();
-                    }
-                    if (nv.view == V_SET && nv.wm_mode) {
-                        update_settings();           // the WiFi page shows the module's state
+                    update_chips();                  // only the header chips (and the network data of F8 tab 2) change
+                    if (nv.view == V_SET && (nv.wm_mode || nv.em_mode || nv.stab == 1)) {
+                        update_settings();           // tab 2 and the WiFi and Ethernet pages show the interfaces' state
                     }
                     if (nv.view == V_BROWSE && at_media_level()) {
                         browse_load();               // a medium came or went: the media level lists it
@@ -5316,8 +5491,8 @@ uint32_t hostui_test_chips(bool net)
     snprintf(c_eip, sizeof(c_eip), net ? "192.168.1.77" : "");
     snprintf(c_ip, sizeof(c_ip), net ? "192.168.1.77" : "");
     update_chips();
-    if (nv.view == V_NET) {
-        update_net();
+    if (nv.view == V_SET && nv.stab == 1) {
+        update_settings();
     }
     uint32_t px = inv_pixels();
     lv_refr_now(NULL);
@@ -5519,17 +5694,20 @@ void hostui_test_wifi_sync(void)
 {
     wifi_net_status(&c_wifi);
     c_wcfg_ok = wifi_net_cfg_get(&c_wcfg);
+    c_ecfg_ok = eth_net_cfg_get(&c_ecfg);
+    EN(A_SET);
     update_net();
     update_settings();
     lv_refr_now(NULL);
 }
 int hostui_test_net_sel(void) { return nv.nsel; }
+int hostui_test_pages(void) { return (nv.wm_mode ? 1 : 0) | (nv.em_mode ? 2 : 0); }      // T328: which page is up over F8: 1 the WiFi page, 2 the Ethernet page
 const char *hostui_test_net_note(void) { return nv.nnote; }
 const char *hostui_test_wl_sub(void) { return hc_wifi_last_sub(); }
 bool hostui_test_wf_op_run(void) { return hc_wifi_op_run(); }
 const char *hostui_test_net_text(int which)
 {
-    lv_obj_t *l = which == 97 ? n_rest : which == 98 ? n_ftp : which == 99 ? n_note : which == 0 ? n_wst : which == 1 ? n_wnet : which == 2 ? n_wip : which == 3 ? n_wmac : which == 4 ? n_eth : wm_row[which - 5].val;
+    lv_obj_t *l = which == 97 ? n_rest : which == 98 ? n_ftp : which == 0 ? n_wst : which == 1 ? n_wnet : which == 2 ? n_wip : which == 3 ? n_wmac : which == 4 ? n_eth : wm_row[which - 5].val;
     return lv_label_get_text(l);
 }
 const char *hostui_test_net_label(int i) { return i < NS_N ? hc_wifi_net_set_name(i) : 0; }
@@ -5730,10 +5908,17 @@ bool hostui_test_pm_geo(int which, int *x1, int *y1, int *x2, int *y2)
     *x1 = a.x1; *y1 = a.y1; *x2 = a.x2; *y2 = a.y2;
     return true;
 }
-// S9: the settings page's rectangles for the render bench: row i (which >= 0), the info text (-1), the note (-2), the page (-3); false when the object or a parent is hidden. The text of -1 / -2 through hostui_test_set_text.
+// S9: the settings page's rectangles for the render bench: row i (which >= 0), the info text (-1), the note (-2), the page (-3), tab k of the strip (-10 - k), the divider (-20), the data boxes of tab 2 (-21, -22); false when the object or a parent is hidden. The text of -1 / -2 through hostui_test_set_text.
 bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2)
 {
     lv_obj_t *o = which == -1 ? s_help.help : which == -2 ? s_help.note : which == -3 ? (s_row[0].box ? lv_obj_get_parent(s_row[0].box) : NULL) : (which >= 0 && which < SET_SLOTS) ? s_row[which].box : NULL;
+    if (which <= -10 && which > -10 - HC_SET_TABS) {                   // T328: the tab strip's tab k (-10 - k)
+        o = s_tabs.tab[-10 - which];
+    } else if (which == -20) {                                          // the divider above the actions
+        o = s_div;
+    } else if (which == -21 || which == -22) {                          // the two data boxes of tab 2
+        o = which == -21 ? n_box1 : n_box2;
+    }
     if (!o) {
         return false;
     }
@@ -5853,7 +6038,7 @@ int hostui_test_inv_slots(void) { return (int)(sizeof(((lv_display_t *)0)->inv_a
 uint32_t hostui_test_move(bool full)
 {
     if (full) {
-        go(nv.view == V_MENU ? V_NET : V_MENU);
+        go(nv.view == V_MENU ? V_DOWNLOAD : V_MENU);
     } else {
         on_key(nv.sel + 1 < cfg.n ? KEY_DOWN : KEY_UP);
         apply_updates();

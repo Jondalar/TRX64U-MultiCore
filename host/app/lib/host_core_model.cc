@@ -61,6 +61,8 @@ public:
     int mode() override { return (int)nv.br_mode; }
     bool wifi_page() override { return nv.wm_mode != 0; }
     bool cores_page() override { return nv.cm_mode != HCM_OFF; }
+    bool eth_page() override { return nv.em_mode != 0; }
+    int set_tab() override { return nv.stab; }
     bool picture_pending() override { return hv_state()->pending; }
     bool find_open() override { return hc_find_open(); }
     bool key(int k) override { return g_env.key ? g_env.key(g_env.ctx, k) : false; }
@@ -138,19 +140,43 @@ public:
         f->enabled = true;
         int kind = hc_set_kind_of(key);
         if (kind >= 0) {
-            int kinds[HC_SET_SLOTS], n = hc_set_kinds(kinds);
-            f->visible = false;
+            int kinds[HC_SET_KINDS_CAP], n = hc_set_kinds(kinds);
+            f->visible = false;                                      // shown now: on the tab that is up and not behind a page
             for (int i = 0; i < n; i++) {
                 f->visible = f->visible || kinds[i] == kind;
             }
             char v[64];
             const char *name, *help;
-            int kinds2[HC_SET_SLOTS], n2 = hc_set_kinds(kinds2);
+            int kinds2[HC_SET_KINDS_CAP], n2 = hc_set_kinds(kinds2);
             bool selected = n2 > 0 && kinds2[nv.ssel < n2 ? nv.ssel : 0] == kind;
             hc_set_row_text(kind, name, v, help, selected);         // the chip is asked for the flash lock's help of the selected row only
             snprintf(f->value, sizeof(f->value), "%s", v);
             snprintf(f->help, sizeof(f->help), "%s", help);
             f->on = hc_set_toggle_state(kind);
+            return true;
+        }
+        if (!strncmp(key, "eth.", 4) && (!strcmp(key + 4, "state") || !strcmp(key + 4, "addr") || !strcmp(key + 4, "mac"))) {
+            static HcEthTexts et;
+            hc_eth_texts(&et);
+            const HcCell &c = key[4] == 's' ? et.a : key[4] == 'a' ? et.b : et.c;
+            snprintf(f->value, sizeof(f->value), "%s", c.text);
+            return true;
+        }
+        int er = hc_eth_row_of(key);                                 // T328 D13: the Ethernet page's rows, as the WiFi page's
+        if (er >= 0) {
+            const WifiNetCfg &ec = hc_status().ecfg;
+            const bool ok = hc_status().ecfg_ok;
+            if (!ok) {
+                snprintf(f->value, sizeof(f->value), "(no Ethernet store)");
+                f->enabled = false;
+            } else if (er == EN_DHCP) {
+                snprintf(f->value, sizeof(f->value), "%s", ec.dhcp ? "Enabled" : "Disabled");
+                f->on = ec.dhcp;
+            } else {
+                snprintf(f->value, sizeof(f->value), "%s", er == EN_IP ? ec.ip : er == EN_MASK ? ec.netmask : er == EN_GW ? ec.gateway : ec.dns);
+                f->enabled = !ec.dhcp;
+                if (ec.dhcp) snprintf(f->help, sizeof(f->help), "The static addresses are used when DHCP is disabled");
+            }
             return true;
         }
         int wr = hc_wifi_row_of(key);
@@ -194,12 +220,8 @@ public:
             ftp_state_text(ftp_state_now(), c_net, f->value, sizeof(f->value));
             return true;
         }
-        if (!strcmp(key, "net.media")) {
-            snprintf(f->value, sizeof(f->value), "%s", c_media[0] ? c_media : "(none)");
-            return true;
-        }
         if (!strcmp(key, "net.note")) {
-            snprintf(f->value, sizeof(f->value), "%s", nv.nnote[0] ? nv.nnote : "The WiFi is set under F8 (Settings, WiFi).");
+            snprintf(f->value, sizeof(f->value), "%s", nv.nnote[0] ? nv.nnote : "Ethernet and WiFi are set in the rows below.");
             return true;
         }
         if (!strcmp(key, "cores.head")) {
@@ -218,7 +240,10 @@ public:
         hc_arm_drop(HARM_END_GONE);
         int kind = hc_set_kind_of(key);
         if (kind >= 0) {
-            int kinds[HC_SET_SLOTS], n = hc_set_kinds(kinds);
+            if (hc_set_tab_of(kind) >= 0) {
+                hc_nav_set_tab(hc_set_tab_of(kind));                 // T328: a row's id brings its tab up
+            }
+            int kinds[HC_SET_KINDS_CAP], n = hc_set_kinds(kinds);
             for (int i = 0; i < n; i++) {
                 if (kinds[i] == kind) {
                     hc_nav_set_ssel(i);
@@ -226,8 +251,11 @@ public:
             }
         } else {
             int wr = hc_wifi_row_of(key);
+            int er = hc_eth_row_of(key);
             if (wr >= 0) {
                 hc_nav_set_nsel(wr);
+            } else if (er >= 0) {
+                hc_nav_set_nsel(er);
             }
         }
         touched();
@@ -247,7 +275,10 @@ public:
         }
         int kind = hc_set_kind_of(key);
         if (kind >= 0) {
-            int kinds[HC_SET_SLOTS], cnt = hc_set_kinds(kinds), at = -1;
+            if (hc_set_tab_of(kind) >= 0) {
+                hc_nav_set_tab(hc_set_tab_of(kind));                 // T328: a row's id brings its tab up
+            }
+            int kinds[HC_SET_KINDS_CAP], cnt = hc_set_kinds(kinds), at = -1;
             for (int i = 0; i < cnt; i++) {
                 if (kinds[i] == kind) {
                     at = i;
@@ -266,6 +297,13 @@ public:
         if (wr >= 0 && nv.wm_mode) {
             hc_nav_set_nsel(wr);
             hc_ui_wifi_key(dir < 0 ? HCA_WIFI_DEC : HCA_WIFI_INC, -1);
+            touched();
+            return 0;
+        }
+        int er = hc_eth_row_of(key);
+        if (er >= 0 && nv.em_mode) {
+            hc_nav_set_nsel(er);
+            hc_ui_eth_key(dir < 0 ? HCA_WIFI_DEC : HCA_WIFI_INC, -1);
             touched();
             return 0;
         }
@@ -395,6 +433,38 @@ public:
             touched();
             return 0;
         }
+        int er = hc_eth_row_of(key);                                  // T328 D13
+        if (er == EN_DHCP) {
+            bool want;
+            if (!parse_bool(value, &want)) {
+                snprintf(why, n, "on or off");
+                return 1;
+            }
+            if (!hc_status().ecfg_ok) {
+                snprintf(why, n, "The Ethernet settings are not available");
+                return 1;
+            }
+            if (hc_status().ecfg.dhcp != want) {
+                WifiNetCfg c = hc_status().ecfg;
+                c.dhcp = want;
+                if (!g_env.eth || !g_env.eth->cfg_set(&c)) {
+                    snprintf(why, n, "The Ethernet settings could not be saved");
+                    return 1;
+                }
+                g_env.eth->cfg_get(&hc_status().ecfg);
+                touched();
+            }
+            return 0;
+        }
+        if (er >= EN_IP) {
+            if (!g_env.eth || hc_wifi_set_addr(*g_env.eth, NS_DHCP + er, value, why, n)) {
+                if (!g_env.eth) snprintf(why, n, "no Ethernet store");
+                return 1;
+            }
+            if (g_env.history) g_env.history(g_env.ctx, value);
+            touched();
+            return 0;
+        }
         snprintf(why, n, "no such setting");
         return 1;
     }
@@ -421,7 +491,7 @@ public:
         }
         if (!strcmp(what, "footer")) {
             const char *sf = g_env.footer ? g_env.footer(g_env.ctx) : 0;
-            const char *f = sf ? sf : (nv.view == HCV_MENU ? hc_menu_foot() : (nv.view == HCV_EDIT ? hc_edit_foot() : nv.view < HCV_COLORS ? hc_foot_of_view(nv.view) : ""));
+            const char *f = sf ? sf : (nv.view == HCV_MENU ? hc_menu_foot() : (nv.view == HCV_EDIT ? hc_edit_foot() : nv.view == HCV_SET && nv.stab ? hc_foot(HCF_SET_TAB) : nv.view < HCV_COLORS ? hc_foot_of_view(nv.view) : ""));
             snprintf(out, n, "%s", f ? f : "");
             return true;
         }
@@ -440,7 +510,12 @@ public:
                 snprintf(out, n, "%s", hc_wifi_field_name(nv.nsel < NS_N ? nv.nsel : 0));
                 return true;
             }
-            int kinds[HC_SET_SLOTS], cnt = hc_set_kinds(kinds);
+            if (nv.em_mode) {
+                snprintf(out, n, "%s", hc_eth_field_name(nv.nsel < EN_N ? nv.nsel : 0));
+                return true;
+            }
+            int kinds[HC_SET_KINDS_CAP], cnt = hc_set_kinds(kinds);
+            if (cnt == 0) return false;
             snprintf(out, n, "%s", hc_set_key_name(kinds[nv.ssel < cnt ? nv.ssel : 0]));
             return true;
         }

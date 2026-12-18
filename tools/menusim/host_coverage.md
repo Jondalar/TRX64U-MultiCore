@@ -26,7 +26,7 @@ modal title, status text); the pictures were looked at for the rows marked (P).
 | # | Screen / state | Run(s) | Checked |
 |---|---|---|---|
 | 1 | Top bar: TRX64, host, chips (app, host, SD, USB, LAN address) | every run, step 000 | yes (P) |
-| 2 | Navigation rail, the current view marked (F1, F3, F5, F7, F8) | menu:menu_start, browse:browse_media, edit:edit_start, misc:net_page, settings:set_rows | yes (P) |
+| 2 | Navigation rail, the current view marked (F1 Boot menu, F3 File Browser, F5 Download, F7 Edit menu, F8 System; T328 D1) | menu:menu_start, browse:browse_media, edit:download_page, edit:edit_start, misc:net_page, settings:set_rows | yes (P) |
 | 3 | Foot (key bar); two lines in the compact layout | every run; 480p | yes |
 | 4 | Views: menu, browse, edit, net, settings, colours | as 2, misc:colours | yes |
 | 5 | Selection mark, last row selected | menu:menu_last_row, edit:edit_last_row, browse:browse_pages, settings:set_rows | yes |
@@ -45,7 +45,7 @@ modal title, status text); the pictures were looked at for the rows marked (P).
 | 13 | F1 status line: state word, "RETURN starts with: <config>", messages (refused, re-check) | menu:menu_start_refused, menu_recheck, cfg_auto | yes |
 | 14 | Config overlay: rows, paging, auto, delete (DEL twice), rename, safe-mode row, "Start with default settings" of a stock firmware, patch rows | menu:cfg_page, cfg_auto, cfg_delete, cfg_rename_safe_row, stock_overlay, firmware_patches; browse:configs_file | yes |
 | 15 | Rename panel (config, menu entry): typing, cursor keys, empty name, cancel, a name longer than the field | menu:cfg_rename, cfg_rename_cancel, cfg_rename_empty; edit:edit_rename, edit_rename_cancel, edit_rename_empty, edit_rename_long | yes |
-| 16 | F5 edit menu: move (+ = -), auto, remove (DEL twice, cancel), default config LEFT/RIGHT, paging, a stock firmware's entry | edit:edit_move, edit_default, edit_remove, edit_remove_cancel, edit_defcfg, edit_paging, edit_stock | yes |
+| 16 | F7 edit menu: move (+ = -), auto, remove (DEL twice, cancel), default config LEFT/RIGHT, paging, a stock firmware's entry | edit:edit_move, edit_default, edit_remove, edit_remove_cancel, edit_defcfg, edit_paging, edit_stock | yes |
 | 17 | F3 media level, folders, files, '..', right panel (manifest lines, size of an 8.3 GiB file, not a bundle), long names, three pages of rows | browse:browse_media, browse_flash, browse_sd, browse_usb_folders, browse_cores, browse_images, browse_old, browse_pages, browse_long_name, browse_sized, browse_logos | yes |
 | 18 | F3 empty folder "(empty)" | browse:browse_empty_folder (tree wiz) | yes |
 | 19 | F3 add (A): added, added again, refused (contract, host, not a bundle), a folder | browse:add_tiles, add_again, add_refused, add_folder_refused, add_logos, add_large | yes |
@@ -53,15 +53,18 @@ modal title, status text); the pictures were looked at for the rows marked (P).
 | 21 | F3 delete: file, cancel, non-empty folder, '..', a medium | browse:delete_file, delete_cancel, delete_folder_full, delete_dotdot, delete_media | yes |
 | 22 | F3 copy / move: the target pick, copied (read back), the same file, the replace question yes / no, pick cancelled, a folder refused | browse:copy_file, copy_same_file, copy_replace_yes, copy_replace_no, copy_pick_cancel, move_file, move_folder, copy_folder_refused | yes |
 | 23 | F3 keys on the media level (A S C M P R U Z RIGHT) | browse:keys_on_media | yes |
-| 24 | F7 network page | misc:net_page | to check |
-| 25 | Colour test: patterns, single / multi buffer, report, close | misc:colours, colours_esc | to check |
-| 26 | F8 settings: every row, its help text, every value of Boot behaviour, Core program, Analogue out, A/V colour, Protect, FTP | settings:set_rows, set_boot, set_coreapp, set_analogue, set_avcol, set_protect, set_ftp | to check |
+| 24 | F8 tab 2 Network: the Ethernet, FTP and WiFi data boxes above the rows (F7 showed them before T328) | misc:net_page, settings:set_tab2 | to check |
+| 24a | F5 Download: the one line until UI-2 | edit:download_page, download_back | to check |
+| 24b | F8 System: the four tabs, the digits 1-4, the last tab per run, tab 4 empty | settings:set_tab2, set_tab3, set_tab4, set_tab_digits, set_tab_left | to check |
+| 25 | Colour test (key C of F8 tab 1): patterns, single / multi buffer, report, close | misc:colours, colours_esc | to check |
+| 26 | F8 settings: every row of the tabs, its help text, every value of Boot behaviour, Core program, Analogue out, A/V colour, Joystick in menus, Protect, FTP | settings:set_rows, set_tab2, set_tab3, set_boot, set_coreapp, set_analogue, set_avcol, set_joystick, set_protect, set_ftp | to check |
 | 27 | Picture: next mode from F8, the picture question (keep, revert, ESC, countdown run out), the V key | settings:set_picture_keep, set_picture_revert, set_picture_esc, set_picture_countdown, set_v_key | to check |
 | 28 | Picture page: rows, apply, question | settings:set_picture_page, set_picture_page_revert | to check |
-| 29 | Format flash drive / power cycle / power off question: no, other key, yes | settings:format_no, power_cycle_no, power_cycle_other, power_cycle_yes, power_off_no, power_off_yes | to check |
-| 30 | Bug report | settings:set_report | to check |
+| 29 | Format flash drive / power cycle / power off question: no, other key, yes; the letters P and O (T328 D5) | settings:format_no, power_cycle_no, power_cycle_other, power_cycle_yes, power_off_no, power_off_yes, power_cycle_letter_no, power_cycle_letter_yes, power_off_letter_no, power_off_letter_yes | to check |
+| 30 | Bug report (RETURN and the letter B) | settings:set_report, report_letter | to check |
 | 31 | Cores and ROMs: list, paging, 30 cores, a folder too big for the page, the two questions (Y, RETURN, other key), delete | settings:set_cores, set_cores_left, set_cores_30, set_cores_big, cores_delete_yes, cores_delete_no1, cores_delete_no2, cores_delete_move, cores_scan_stop | to check |
 | 32 | WiFi page: rows, values, static fields, scan (the stub's empty list), manual entry, last, disconnect, forget (F twice) | settings:wifi_page, wifi_values, wifi_static_ip, wifi_scan, wifi_manual, wifi_manual_cancel, wifi_last, wifi_disconnect, wifi_forget | to check |
+| 32a | Ethernet page (T328 D13): Status, address and MAC rows, Use DHCP and the four static rows dimmed while DHCP is on, a typed address, the note of RETURN on a static row with DHCP on, ESC back to tab 2 | settings:eth_page, eth_dhcp, eth_static_ip, eth_static_ip_cancel, eth_dhcp_on_explains | to check |
 | 33 | Inspect for ESP32: F3 in inspect mode, each file of the _txu tree's esp folder | settings:set_inspect, set_inspect_files, inspect_1 .. inspect_5 | to check |
 | 34 | Format: Flash refused, ask page, wrong name, cancel, the second RETURN too early, the countdown run out, the format with its result page | flows:format_flash_refused, format_sd_ask, format_typo, format_repeat_return, format_countdown_over, format_run (q step: result page) | yes |
 | 35 | Restore (R) of every file of the _fwr tree: the refusal pages | flows:restore_rows, restore_1 .. restore_7 | yes |
@@ -72,7 +75,7 @@ modal title, status text); the pictures were looked at for the rows marked (P).
 | 40 | Start question of a foreign firmware: up, yes, no; with its patch; the ESP32 module too old or not answering; without a card | menu:firmware_start_ask, firmware_start_yes, firmware_start_no, firmware_patch_start, firmware_patch_esp_old, firmware_no_esp, firmware_nosd | yes |
 | 41 | Setup wizard (new installation) and update flow: every page, back, ESC, the picture page (EDID with 60 Hz only, with 50 Hz), new installation without folders, missing ROM files, from F8 | misc:wiz_new, wiz_new_back, wiz_new_esc, wiz_new_edid60, wiz_new_edid50, wiz_wiznew, wiz_wizvc, wiz_rows, wiz_update, wiz_update_esc, wiz_from_settings; settings:set_setup | to check |
 | 42 | Coach (tour steps of the wizard) | misc:wiz_wiznew, wiz_new | to check |
-| 43 | Search overlay (C= SPACE) in menu, browse, edit, settings, network, Cores and ROMs, WiFi; not over the config overlay | misc:find_menu, find_menu_esc, find_browse, find_edit, find_settings, find_net, find_cores, find_wifi, find_none_in_overlay | to check |
+| 43 | Search overlay (C= SPACE) in menu, browse, edit, settings, network (F8 tab 2), Cores and ROMs, WiFi; not over the config overlay | misc:find_menu, find_menu_esc, find_browse, find_edit, find_settings, find_net, find_cores, find_wifi, find_none_in_overlay | to check |
 
 ## Not reached by the simulator, and why
 

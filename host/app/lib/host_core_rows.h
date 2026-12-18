@@ -20,6 +20,10 @@ struct HcStatus {
     WifiNetStatus wifi;
     WifiNetCfg wcfg;
     bool wcfg_ok;
+    WifiNetCfg ecfg;                              // T328 D13: the cable's store ("Ethernet Settings")
+    bool ecfg_ok;
+    bool elink, ehave;                            // the wired interface: its link is up, there is one
+    char emac[20];                                // its MAC, "AA:BB:CC:00:11:22", empty when there is none
 };
 HcStatus &hc_status(void);
 // What the rows need from the board's side: the REST route's line on the network page (the service's hostapi_rest_text), the WiFi page's note (the screen prints it to the
@@ -33,7 +37,7 @@ struct HcRowsPlatform {
 void hc_rows_init(const HcRowsPlatform *p);
 const char *hc_item_title(const char *page, const char *id);     // the declaration's label of a fixed row
 const char *hc_page_title(const char *id);                        // ... and of a page
-const char *hc_nav_title(int view);                               // the name of a view in the navigation (V_MENU .. V_SET as 0..4)
+const char *hc_nav_title(int view);                               // the name of a view in the navigation (the rail's order, V_MENU .. V_SET as 0..4)
 // The canvas that is up is the compact one (the settings value of the picture is shorter there).
 void hc_rows_set_compact(bool compact);
 
@@ -127,10 +131,22 @@ const CfwInfo &hc_browse_cw(void);
 int hc_browse_cw_res(void);
 
 // ---- the network page and the WiFi page ---------------------------------------------------------------------------------------------------------
-struct HcNetTexts {
-    HcCell eth, ftp, media, rest, wst, wnet, wip, wmac, note;
+struct HcNetTexts {                               // T328 D9, D10: the data box of F8 tab 2 (no "Media": D9)
+    HcCell eth, ftp, rest, wst, wnet, wip, wmac, note;
 };
 void hc_net_texts(HcNetTexts *t);                 // also ends the WiFi action that was under way (its result is the note)
+// T328 D13: the Ethernet page: the state (Status, Active IP address, MAC) and the five rows Use DHCP, Static IP, Netmask, Gateway, DNS (EN_*; the page's rows are the WiFi page's NS_DHCP .. NS_DNS)
+enum { EN_DHCP, EN_IP, EN_MASK, EN_GW, EN_DNS, EN_N };
+struct HcEthTexts {
+    HcCell a, b, c;                               // Status, Active IP address, Interface MAC
+    HcCell val[EN_N];                             // the rows' values; tone MUTED when the row is greyed
+    bool name_dim[EN_N];
+    HcCell note;
+};
+void hc_eth_texts(HcEthTexts *t);
+const char *hc_eth_set_name(int i);               // the label of a row of the Ethernet page (the declaration's)
+const char *hc_eth_field_name(int row);           // "eth.dhcp" ..
+int hc_eth_row_of(const char *key);
 struct HcWifiTexts {
     HcCell a, b, c;                               // the three state lines
     HcCell val[NS_N];                             // the rows' values; tone MUTED when the row is greyed
@@ -143,9 +159,16 @@ const char *hc_wifi_net_set_name(int i);          // the label of a row of the W
 void hc_wifi_op_poll(void);                       // the action that was under way has ended: its result is the page's note
 
 // ---- the settings page ---------------------------------------------------------------------------------------------------------------------------
-enum { SK_BOOT, SK_HDMI, SK_PROTECT, SK_WIFI, SK_FTP, SK_ESP, SK_CORES, SK_REPORT, SK_AV, SK_AVCOL, SK_SETUP, SK_COREAPP, SK_POWER_CYCLE, SK_POWER_OFF, SK_JOYMENU, SK_FORMAT, SK_COUNT };   // SK_JOYMENU: T287 D1 (its place on the page is hc_set_kinds, its slot here the last, as the id arrays go by this order); SK_COREAPP: T297 D16; SK_POWER_CYCLE / SK_POWER_OFF: T305 D1, the last two rows of the page; SK_FORMAT: T327 D10   // SK_BOOT (T290 D8) is the one row that replaced Direct boot, Autostart from the menu and its delay; the order on the page is hc_set_kinds
-#define HC_SET_SLOTS SK_COUNT
-int hc_set_kinds(int *k);                         // the kinds on the page now, in order
+enum { SK_BOOT, SK_HDMI, SK_PROTECT, SK_WIFI, SK_FTP, SK_ESP, SK_CORES, SK_REPORT, SK_AV, SK_AVCOL, SK_SETUP, SK_COREAPP, SK_POWER_CYCLE, SK_POWER_OFF, SK_JOYMENU, SK_FORMAT, SK_ETH, SK_COUNT };   // SK_JOYMENU: T287 D1 (its place on the page is hc_set_kinds, its slot here the last, as the id arrays go by this order); SK_COREAPP: T297 D16; SK_POWER_CYCLE / SK_POWER_OFF: T305 D1, the last two rows of the page; SK_FORMAT: T327 D10   // SK_BOOT (T290 D8) is the one row that replaced Direct boot, Autostart from the menu and its delay; the order on the page is hc_set_kinds
+#define HC_SET_KINDS_CAP SK_COUNT                    // the room a list of setting kinds needs: every kind there is (a tab holds some of them)
+#define HC_SET_TAB_ROWS_MAX 11                                // T328: the most rows of any F8 tab (tab 1 Host menu), what the screen lays out
+int hc_set_kinds(int *k);                         // the kinds on the tab that is up (hc_nav().stab), in order
+int hc_set_kinds_of_tab(int tab, int *k);         // T328 D4: the kinds of tab 0..HC_SET_TABS-1: 1 Host menu, 2 Network, 3 Flash, 4 Registries (empty until UI-2)
+int hc_set_tab_of(int kind);                      // the tab a row is on (-1: not on the page in this build, e.g. Protect without the flash lock)
+int hc_set_divider(int tab);                      // D11: the index of the first row after the divider on `tab` (-1: no divider)
+char hc_set_letter(int kind);                     // D5: the letter of an action row ('B', 'P', 'O'), 0 for every other row
+const char *hc_set_tab_title(int tab);            // "Host menu", "Network", "Flash", "Registries"
+bool hc_set_tab_has_data(int tab);                // tab 2 has the data box above its rows
 const char *hc_set_name(int kind);                // the label of a row (the declaration's)
 const char *hc_set_id(int kind);                  // T299: its declared id ("boot": the row settings.boot)
 // The text of one row: its name, its value and its help (the line under the rows when it is selected). One function for the screen and for the service. with_help: the help of the flash
@@ -168,6 +191,9 @@ void hc_chips_sig(char *out, int n);              // changes when the chips do
 const char *hc_chip_net_text(void);
 
 // ---- the colour test ----------------------------------------------------------------------------------------------------------------------------
+// ---- F5 Download (T328 D1) -------------------------------------------------------------------------------------------------------------
+#define HC_DOWNLOAD_TEXT "The registry download comes with 0.3.5"      // the page until UI-2 fills it (T328 S3, S24)
+
 #define HC_COLORS_TEXT "Colour test (RGB565 from LVGL). r g b k solid, v h stripes, p buffers, x/X 1/2 buffers, <- returns."
 
 // ---- the pages and the dump ----------------------------------------------------------------------------------------------------------------------

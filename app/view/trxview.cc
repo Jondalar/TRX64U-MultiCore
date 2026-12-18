@@ -1632,7 +1632,14 @@ lv_obj_t *trx_kvp(lv_obj_t *par, int x, int y, int w, int n, const char *const *
 {
     const TrxTheme &t = trx_theme();
     const bool c = trx_compact();
-    const int pitch = c ? 19 : 22, vx = c ? 126 : 160, vw = w - vx - 12;
+    const int pitch = c ? 19 : 22;
+    int vx = c ? 126 : 160;
+    for (int i = 0; i < n; i++) {                       // the value column starts after the longest label (T328: "Active IP address" is wider than the column of the shorter names)
+        lv_point_t sz;
+        lv_text_get_size(&sz, labels[i], &lv_font_montserrat_14, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        vx = 12 + sz.x + 12 > vx ? 12 + sz.x + 12 : vx;
+    }
+    const int vw = w - vx - 12;
     lv_obj_t *pn = trx_box(par, x, y, w, trx_kvp_h(n), t.surface, 1);
     int ly = c ? 6 : 7;
     for (int i = 0; i < n; i++) {
@@ -1665,6 +1672,59 @@ void trx_brow_select(TrxBoxRow *r, bool on)
     for (int i = 0; i < 4; i++) {
         trx_lbl_hide(r->mk[i], !on);
     }
+}
+
+int trx_tabstrip_h(void) { return 20; }
+
+void trx_tabstrip_build(lv_obj_t *par, int x, int y, const char *const *titles, int n, int active, TrxTabStrip *s)
+{
+    const TrxTheme &t = trx_theme();
+    s->par = par;
+    s->y = y;
+    s->n = n < TRX_TABS_MAX ? n : TRX_TABS_MAX;
+    s->active = active;
+    int tx = x;
+    for (int i = 0; i < s->n; i++) {
+        s->title[i] = titles[i];
+        s->x[i] = tx;
+        tx += tab_item(par, tx, y, i + 1, titles[i], i == active, &s->tab[i]) + t.space_xs;
+    }
+}
+
+void trx_tabstrip_set(TrxTabStrip *s, int active)
+{
+    if (!s->par || active == s->active) {
+        return;
+    }
+    const int was = s->active;
+    s->active = active;
+    for (int k = 0; k < 2; k++) {
+        const int i = k ? active : was;
+        if (i < 0 || i >= s->n) {
+            continue;
+        }
+        if (s->tab[i]) {
+            lv_obj_delete(s->tab[i]);
+            s->tab[i] = 0;
+        }
+        tab_item(s->par, s->x[i], s->y, i + 1, s->title[i], i == active, &s->tab[i]);
+    }
+}
+
+lv_obj_t *trx_divider(lv_obj_t *par, int x, int y, int w)
+{
+    return trx_box(par, x, y, w, 1, trx_theme().line);
+}
+
+lv_obj_t *trx_row_keycap(lv_obj_t *row, int w, int h, char key)
+{
+    const TrxTheme &t = trx_theme();
+    const int cw = 18, ch = h - 8 < 14 ? h - 4 : h - 8;
+    lv_obj_t *cap = trx_box(row, w - cw - 10, (h - ch) / 2 - 1, cw, ch, t.surface, 1, t.warn);
+    char k[2] = { key, 0 };
+    trx_txt(cap, 0, -1, k, &lv_font_montserrat_14, t.warn, cw - 2);
+    lv_obj_set_style_text_align(lv_obj_get_child(cap, 0), LV_TEXT_ALIGN_CENTER, 0);
+    return cap;
 }
 
 void trx_help(lv_obj_t *par, int x, int w, int top, int pitch, int first_y, TrxHelp *h)

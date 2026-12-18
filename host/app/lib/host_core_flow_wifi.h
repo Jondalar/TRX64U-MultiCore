@@ -62,6 +62,10 @@ struct HcWifiEnv {
     void (*history)(void *ctx, const char *text);                  // a typed text for the service's history
     bool (*arm_yes)(void *ctx);                                    // the key was the board's own, confirming
     void *ctx;
+    // T328 D13: the Ethernet page runs the same rows on another store: its read and write (null: the WiFi store's) and the word the notes use (null: "WiFi")
+    bool (*cfg_get)(WifiNetCfg *c);
+    bool (*cfg_set)(const WifiNetCfg *c);
+    const char *what;
 };
 
 enum { HCW_NONE = 0, HCW_FORGET_ARM, HCW_JOB };

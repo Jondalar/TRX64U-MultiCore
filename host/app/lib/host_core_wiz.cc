@@ -699,7 +699,7 @@ void hc_wiz_coach_ran(int vact, bool done)
     } else if (vact == HCA_BROWSE_ADD && c.n > 0) {
         did("Boot menu", "%s taken in", c.e[c.n - 1].name);
     } else if ((vact == HCA_SET_INC || vact == HCA_SET_DEC || vact == HCA_SET_ACTIVATE) && hc_nav().view == HCV_SET) {
-        int kinds[HC_SET_SLOTS];
+        int kinds[HC_SET_KINDS_CAP];
         int n = hc_set_kinds(kinds);
         if (hc_nav().ssel >= 0 && hc_nav().ssel < n && kinds[hc_nav().ssel] == SK_BOOT) {
             did("Boot behaviour", "%s", c.boot == BOOT_AUTO ? "Auto" : c.boot == BOOT_LAST ? "Last" : "Menu");

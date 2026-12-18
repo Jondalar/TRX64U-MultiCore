@@ -8,7 +8,7 @@
 
 #include <stdint.h>
 
-enum HView { HVW_MENU = 0, HVW_BROWSE, HVW_EDIT, HVW_NET, HVW_SET, HVW_COLORS, HVW_N };
+enum HView { HVW_MENU = 0, HVW_BROWSE, HVW_DOWNLOAD, HVW_EDIT, HVW_SET, HVW_COLORS, HVW_N };   // the rail's order (T328 D1): F1, F3, F5, F7, F8
 enum HMode { HMODE_NORMAL = 0, HMODE_PICK, HMODE_INSPECT };
 
 // One row of a list source ("entry": the boot menu entries, "file": the File Browser's directory listing).
@@ -43,6 +43,8 @@ public:
     virtual int mode() = 0;               // HMode: the browser's
     virtual bool wifi_page() = 0;         // the WiFi page is up over the settings
     virtual bool cores_page() = 0;        // the page "Cores and ROMs" is up over the settings
+    virtual bool eth_page() { return false; }   // T328 D13: the Ethernet page is up over the settings
+    virtual int set_tab() { return 0; }   // T328 D4: F8's tab, 0..3
     virtual bool picture_pending() = 0;   // a picture change waits for a key (8 s)
     virtual bool find_open() { return false; }   // T192.4: the search overlay owns every key
     // The board's key path: the key is queued and handled by on_key in the next pass. Returns false when the queue is full.

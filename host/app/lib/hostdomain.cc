@@ -186,8 +186,8 @@ int nav_act(int view)
     switch (view) {
     case HVW_MENU: return HCA_NAV_MENU;
     case HVW_BROWSE: return HCA_NAV_BROWSE;
+    case HVW_DOWNLOAD: return HCA_NAV_DOWNLOAD;
     case HVW_EDIT: return HCA_NAV_EDIT;
-    case HVW_NET: return HCA_NAV_NET;
     case HVW_SET: return HCA_NAV_SETTINGS;
     }
     return HCA_NONE;
@@ -249,11 +249,17 @@ int find_row(const HPage &pg, const char *id)
     return -1;
 }
 
+// T328 D10: F8 tab 2 shows the data lines of the page "net" above its rows, so the page "settings" lists them there
+bool item_on_page(const HItem &it, const HPage &pg)
+{
+    return !strcmp(it.page, pg.id) || (!strcmp(pg.id, "settings") && !strcmp(it.page, "net") && g_m->set_tab() == 1);
+}
+
 const HItem *find_item_on(const HPage &pg, const char *id)
 {
     const HostDecl &d = D();
     for (int i = 0; i < d.nitems; i++) {
-        if (strcmp(d.items[i].page, pg.id)) {
+        if (!item_on_page(d.items[i], pg)) {
             continue;
         }
         char iid[UIC_ID_MAX + 1];
@@ -356,6 +362,9 @@ int queue_action(const HAction &a, int row, const char *text, char *why, int why
         if (na != HCA_NONE) {
             q_act(na);
         }
+    }
+    if (a.kind == HA_KEYS && act == HCA_NET_COLORS) {
+        q_act(HCA_SET_TAB1);                                    // T328: C is a key of F8 tab 1
     }
     bool ok = true;
     if (list_src && row >= 0) {
@@ -509,7 +518,7 @@ public:
             }
         } else {
             for (int i = 0; i < d.nitems; i++) {
-                if (!strcmp(d.items[i].page, pg.id)) {
+                if (item_on_page(d.items[i], pg)) {
                     item_json(w, d.items[i], cursor, *g_m, &focused, focus);
                 }
             }
@@ -1061,8 +1070,14 @@ public:
         } else if (!strcmp(p->id, "settings/cores")) {
             q_act(HCA_NAV_SETTINGS);
             q_cmd(CMD_STEP, "settings.cores", 0, 1);
+        } else if (!strcmp(p->id, "settings/eth")) {
+            q_act(HCA_NAV_SETTINGS);
+            q_cmd(CMD_STEP, "settings.eth", 0, 1);
+        } else if (!strcmp(p->id, "net")) {
+            q_act(HCA_NAV_NET);                                 // T328: the data box is F8 tab 2
         } else {
-            q_act(HCA_NAV_NET);
+            q_act(HCA_NAV_SETTINGS);
+            q_act(HCA_SET_TAB1);                                // the colour test is a key of tab 1
             q_act(HCA_NET_COLORS);
         }
         r->r = UR_TAKEN;

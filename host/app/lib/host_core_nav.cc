@@ -350,6 +350,7 @@ void hc_nav_go(int v)
         g_plat.ask_gone();
     }
     n.wm_mode = 0;                            // T184 D3: so does the WiFi page
+    n.em_mode = 0;                            // T328 D13: and the Ethernet page
     n.pm_mode = 0;                            // T187 D5: and the Picture page
     n.br_mode = HCB_NORMAL;                   // T139: a target pick or a pending question ends with the view
     if (g_plat.ask_gone) {
@@ -550,6 +551,7 @@ void hc_nav_pm_open(void)
 {
     g_nav.cm_mode = HCM_OFF;
     g_nav.wm_mode = 0;
+    g_nav.em_mode = 0;
     g_nav.pm_mode = 1;
 }
 
@@ -561,6 +563,7 @@ void hc_nav_pm_close(void)
 void hc_nav_wifi_open(void)
 {
     g_nav.wm_mode = 1;
+    g_nav.em_mode = 0;
     g_nav.nsel = 0;
     g_nav.nnote[0] = 0;
 }
@@ -569,6 +572,30 @@ void hc_nav_wifi_close(void)
 {
     g_nav.wm_mode = 0;
     g_nav.note[0] = 0;
+}
+
+void hc_nav_eth_open(void)
+{
+    g_nav.em_mode = 1;
+    g_nav.wm_mode = 0;
+    g_nav.nsel = 0;
+    g_nav.nnote[0] = 0;
+}
+
+void hc_nav_eth_close(void)
+{
+    g_nav.em_mode = 0;
+    g_nav.note[0] = 0;
+}
+
+void hc_nav_set_tab(int tab)
+{
+    tab = tab < 0 ? 0 : tab >= HC_SET_TABS ? HC_SET_TABS - 1 : tab;
+    if (tab != g_nav.stab) {
+        g_nav.stab = tab;
+        g_nav.ssel = 0;
+        g_nav.note[0] = 0;
+    }
 }
 
 void hc_nav_clamp_nsel(int rows)

@@ -252,12 +252,12 @@ static void scenarios(const char *out)
     snprintf(ex, sizeof(ex), "sel=%d first=%d ", 0, 0);
     CHECK(has(ex));
     // the editor scrolls too (the same entries)
-    hostui_test_view(2);
+    hostui_test_view(3);
     const int ER = geom("rows=");
     printf("editor rows on the full canvas: %d (menu rows %d)\n", ER, MR);
     CHECK(ER >= 3);
     for (int i = 0; i < N; i++) hostui_test_key(KEY_DOWN);
-    snprintf(ex, sizeof(ex), "view=2 sel=%d first=%d total=%d ", N - 1, N - ER > 0 ? N - ER : 0, N);
+    snprintf(ex, sizeof(ex), "view=3 sel=%d first=%d total=%d ", N - 1, N - ER > 0 ? N - ER : 0, N);
     CHECK(has(ex) && geom("rows_bottom=") <= geom("note_top="));
     snprintf(p, sizeof(p), "%s/edit_scroll_end.png", out); png(p, 2);
 
@@ -317,7 +317,7 @@ static void scenarios(const char *out)
 
     // S5 removal asks first
     hostui_test_init(CFG3);
-    hostui_test_view(2);
+    hostui_test_view(3);
     g_saves = 0;
     hostui_test_key(KEY_DELETE);
     CHECK(hostui_test_cfg_n() == 3 && g_saves == 0 && has("note='DEL again to remove TRX64 Ultimate (C64) (any other key cancels)'"));
@@ -352,7 +352,7 @@ static void scenarios(const char *out)
     CHECK(has("foot='UP/DOWN select    RETURN start    RIGHT configs    R check entry    V picture'"));   // T223 S14: boot behaviour Auto; T224 D1: RIGHT configs on every non-full row
     CHECK(hostui_test_hint_overflow() == 0);                           // the "No cores yet" hint is cut at the right edge when it is one line
     CHECK(hostui_test_foot_overflow() == 0);                           // every footer is one line (board photo 2026-10-21: it wrapped)
-    hostui_test_view(2);
+    hostui_test_view(3);
     CHECK(has("foot='UP/DOWN select    +/- move    A auto    C rename    DEL twice removes'"));        // T139: no B, no LEFT/RIGHT, no V
     cor_host_key = 0;
     snprintf(p, sizeof(p), "%s/states.png", out); png(p, 2);
@@ -810,19 +810,19 @@ static void areas(void)
     { std::string off = std::string("direct=0\n") + eight; hostui_test_init(off.c_str()); }
     area("F1 menu: chips (network up)", hostui_test_chips(true), 770u * 40);   // T221 §5: the chip holder is 770 wide at the 960 canvas (host SemVer + key + app chip)
     area("F1 menu: chips (network down)", hostui_test_chips(false), 770u * 40);
-    // F5 editor
+    // F7 editor (T328 D1)
     hostui_test_init(eight);
-    hostui_test_key(KEY_F5);
-    area("F5 edit: selection move", hostui_test_key(KEY_DOWN), 2 * EMARK);
+    hostui_test_key(KEY_F7);
+    area("F7 edit: selection move", hostui_test_key(KEY_DOWN), 2 * EMARK);
     for (int i = 0; i < 3; i++) hostui_test_key(KEY_DOWN);
-    area("F5 edit: page change", hostui_test_key(KEY_DOWN), 5 * EROW);
-    area("F5 edit: A (auto)", hostui_test_key('a'), 3 * EROW);
-    area("F5 edit: RIGHT (default config; a core without configs says so)", hostui_test_key(KEY_RIGHT), 19000);   // T198 D13: the note line is drawn
+    area("F7 edit: page change", hostui_test_key(KEY_DOWN), 5 * EROW);
+    area("F7 edit: A (auto)", hostui_test_key('a'), 3 * EROW);
+    area("F7 edit: RIGHT (default config; a core without configs says so)", hostui_test_key(KEY_RIGHT), 19000);   // T198 D13: the note line is drawn
     // F3 browser, a folder of 19
     hostui_test_browse_at("/Usb0/scroll");
     const uint32_t BLW = CW_ / 2 - 8, BPH = 540 - 40 - 30 - 104;
     hostui_test_key(KEY_DOWN);                                              // the first key of a fresh view refills the manifest panel
-    area("F3 browse: selection move", hostui_test_key(KEY_DOWN), 2 * (4 * BLW + 8 * 24) + 6u * 1000 + 19000);   // + the T198 note of the F5 RIGHT before it, cleared by this key
+    area("F3 browse: selection move", hostui_test_key(KEY_DOWN), 2 * (4 * BLW + 8 * 24) + 6u * 1000 + 19000);   // + the T198 note of the F7 RIGHT before it, cleared by this key
     for (int i = 0; i < 10; i++) hostui_test_key(KEY_DOWN);
     area("F3 browse: scroll one row", hostui_test_key(KEY_DOWN), BLW * BPH);
     area("F3 browse: last row (.cfw)", hostui_test_key(KEY_DOWN), BLW * BPH);
@@ -835,11 +835,11 @@ static void areas(void)
     // navigation entries and the footer line
     hostui_test_init(eight);
     area("F3 switch from the menu", hostui_test_key(KEY_F3), VIEW + 35000);
-    area("F5 switch", hostui_test_key(KEY_F5), VIEW + 36000);   // T198: the Default config row
-    area("F7 switch", hostui_test_key(KEY_F7), VIEW + 35000);
+    area("F5 switch (Download)", hostui_test_key(KEY_F5), VIEW + 35000);
+    area("F7 switch (Edit menu)", hostui_test_key(KEY_F7), VIEW + 36000);   // T198: the Default config row
     area("F8 switch", hostui_test_key(KEY_F8), VIEW + 35000);
-    hostui_test_key(KEY_F7);
-    area("F7 net: chips (network up)", hostui_test_chips(true), 770u * 40 + 6000);
+    hostui_test_key('2');                                                  // T328 D10: the network data is tab 2 of F8
+    area("F8 net: chips (network up)", hostui_test_chips(true), 770u * 40 + 6000);
     area("F1 switch", hostui_test_key(KEY_F1), VIEW + 35000);
     area("F1 menu: R (full check of the entry)", hostui_test_key('r'), 12000);   // two notes and the row's badge and picture
 }
@@ -1043,7 +1043,7 @@ static void api_asked_review(void)
     hostui_test_api_pass();
     CHECK(hostui_test_cfg_n() == 3 && g_saves == 0 && fsize("/Usb0/t192/g.bin") == 100);
     // the reverse: entry.remove asked, the API goes to the browser, yes: the file under the cursor is not deleted
-    hostui_test_view(2);
+    hostui_test_view(3);
     r = api_try("{\"do\":\"op\",\"item\":\"entry.remove\",\"target\":\"#0\"}");
     CHECK(r.r == UR_ASKED);
     hostui_test_api_pass();
@@ -1053,7 +1053,7 @@ static void api_asked_review(void)
     hostui_test_api_pass();
     CHECK(hostui_test_cfg_n() == 3 && g_saves == 0 && fsize("/Usb0/t192/g.bin") == 100);
     // 2. a second ask while one is open: busy, the screen does not move (same view, same note)
-    hostui_test_view(2);
+    hostui_test_view(3);
     r = api_try("{\"do\":\"op\",\"item\":\"entry.remove\",\"target\":\"#0\"}");
     CHECK(r.r == UR_ASKED);
     hostui_test_api_pass();
@@ -1155,6 +1155,7 @@ static void api_asked_review(void)
 // that returns before the WiFi page's own key handler.
 extern int hostui_test_cm(char *out, int max);
 static bool set_pick(const char *name);   // T297 D16: settings rows are picked by name, not by a count of DOWN keys
+static void net_tab(void);                 // T328 D10: F8 tab 2, where the network data are (F7 showed them before)
 static void api_asked_findings(void)
 {
     char cm[4096];
@@ -1226,7 +1227,7 @@ static void api_asked_remote_key(void)
 {
     // the editor: the board arms DEL, a remote DEL key: nothing removed, the arm is over (a board DEL afterwards is a first DEL again)
     hostui_test_init(CFG3);
-    hostui_test_view(2);
+    hostui_test_view(3);
     g_saves = 0;
     hostui_test_board_key(KEY_DELETE);
     hostui_test_api_pass();
@@ -1298,7 +1299,7 @@ static void api_asked_remove(void)
     hostui_test_api_init();
     // the Edit menu: entry.remove
     hostui_test_init(CFG3);
-    hostui_test_view(2);
+    hostui_test_view(3);
     g_saves = 0;
     UicReply r = api_js("{\"do\":\"op\",\"item\":\"entry.remove\",\"target\":\"#0\"}");
     CHECK(r.r == UR_ASKED);
@@ -1345,8 +1346,8 @@ static void api_asked_remove(void)
     api_asked_review();
     api_asked_findings();
     api_asked_remote_key();
-    // the Network page's REST row is the server's state, not a fixed text
-    hostui_test_view(3);
+    // the Network data's REST row is the server's state, not a fixed text
+    net_tab();
     const char *rest = hostui_test_net_text(97);
     printf("REST row: %s\n", rest);
     CHECK(!strstr(rest, "not in the host app") && (!strcmp(rest, "waiting for the network") || !strcmp(rest, "on, port 80, no token")));
@@ -1476,7 +1477,7 @@ static void scenarios_t139(const char *out)
     // ---- S4: rename in the edit view; the nav and the legend
     const char *cfg3 = "default=1\ncore=/SD/cores/a.cor|Alpha||0\ncore=/SD/cores/b.cor|Beta||0\ncore=/SD/cores/c.cor|Gamma||0\n";
     hostui_test_init(cfg3);
-    hostui_test_key(KEY_F5);
+    hostui_test_key(KEY_F7);
     CHECK(has("foot='UP/DOWN select    +/- move    A auto    C rename    DEL twice removes'"));
     CHECK(hostui_test_sel_row() == 1);                                   // Beta, the default
     g_loadback = true;
@@ -1492,7 +1493,7 @@ static void scenarios_t139(const char *out)
     hostui_test_key(KEY_UP);
     hostui_test_key(KEY_F1);                                             // the menu shows the new name
     CHECK(has("row 1|New Amiga 1200|"));
-    hostui_test_key(KEY_F5);
+    hostui_test_key(KEY_F7);
     // ESC leaves it; an empty name is refused (the field stays open until a name or ESC)
     g_saves = 0;
     kb_push(KEY_CLEAR); kb_type("Zzz"); kb_push(KEY_ESCAPE);
@@ -1522,15 +1523,15 @@ static void scenarios_t139(const char *out)
     page_pick(3);                                                                   // 1080p
     CHECK(g_vid_hdmi == 2 && g_pl_x == 0 && g_pl_y == 0 && g_pl_w == 1920 && g_pl_h == 1080);   // 1080p: factor 2, the whole frame
     // ---- S5: the settings page
-    CHECK(!strcmp(hostui_test_nav_name(4), "Settings"));
+    CHECK(!strcmp(hostui_test_nav_name(4), "System"));
     fresh_video(VID_SYS_PAL50, -1);
     g_state_set = false;
     hostui_test_init("default=0\ncore=/SD/cores/trx64.cor|C64||0\n");
     hostui_test_key(KEY_F8);
-    CHECK(has("view=4 ") && has("foot='UP/DOWN select    LEFT/RIGHT or RETURN change    V picture'"));
+    CHECK(has("view=4 ") && has("foot='UP/DOWN select    LEFT/RIGHT or RETURN change    1-4 tab    V picture    C colour test'"));
     char se[1024];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|Protect Flash from updates=on|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Setup=open|Bug report=write to SD/USB|Format flash drive=|Power cycle=|Power off=|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));                       // T290 D8 S18: one row for the boot behaviour, no autostart rows
     g_saves = 0; g_state_saves = 0;
     hostui_test_key(KEY_RETURN);                                         // Auto -> Last
@@ -1657,7 +1658,7 @@ static void scenarios_t139(const char *out)
                 hostui_test_key(keys[i]);
                 CHECK(g_esp_calls == c0 && g_esp_off_calls == o0 && has("Not done. Nothing was changed.") && !has("RETURN = yes, <- = no"));
                 hostui_test_settings(se, sizeof(se));
-                CHECK(strstr(se, r ? "sel=15|" : "sel=14|"));                    // still on the row (T327 D10: Format flash drive before them)
+                CHECK(strstr(se, r ? "sel=10|" : "sel=9|"));                    // still on the row (T328: the three actions end tab 1)
             }
         }
         g_esp_ok = false;                                                  // a refusal says why
@@ -1690,7 +1691,7 @@ static void scenarios_t139(const char *out)
     }
     // the screens: the rename field, the target pick
     hostui_test_init(cfg3);
-    hostui_test_key(KEY_F5);
+    hostui_test_key(KEY_F7);
     hostui_test_rename_panel(true, "Amiga 1200 (colour fix)", 6, "");
     snprintf(st, sizeof(st), "%s/rename.png", out); png(st, 2);
     hostui_test_rename_panel(true, "", 0, "A name cannot be empty.");
@@ -1714,7 +1715,7 @@ static void scenarios_t139(const char *out)
         const char *names[4] = { "Gamma", "Alpha", "Beta", "Delta" };
         const char *paths[4] = { "/SD/cores/c.cor", "/SD/cores/a.cor", "/SD/cores/b.cor", "/SD/cores/d.cor" };
         hostui_test_init_lazy(c4);
-        hostui_test_key(KEY_F5);
+        hostui_test_key(KEY_F7);
         hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);           // Gamma
         hostui_test_key('+');                                            // Gamma above Beta
         hostui_test_key('+');                                            // and above Alpha
@@ -1735,7 +1736,7 @@ static void scenarios_t139(const char *out)
         CHECK(strstr(strstr(dump(), "row 1|Alpha|"), "auto") != 0);   // the auto badge went with Alpha
         for (int want = 0; want < 4; want++) {                           // every row: RETURN starts the entry that row shows
             hostui_test_init_lazy(c4);
-            hostui_test_key(KEY_F5);
+            hostui_test_key(KEY_F7);
             hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
             hostui_test_key('+'); hostui_test_key('+');
             hostui_test_key(KEY_F1);
@@ -1752,7 +1753,7 @@ static void scenarios_t139(const char *out)
         static uint16_t moved[960 * 540];
         hostui_test_init(ab);
         hostui_test_key(KEY_F1);
-        hostui_test_key(KEY_F5);
+        hostui_test_key(KEY_F7);
         hostui_test_key('-');
         hostui_test_key(KEY_F1);
         CHECK(has("|?|"));                                                // right after the move every entry is unknown again, not the old state
@@ -1815,7 +1816,7 @@ static void scenarios_t148(const char *out)
     hostui_test_key(KEY_F8);
     set_pick("Cores and ROMs");
     hostui_test_settings(cm, sizeof(cm));
-    CHECK(strstr(cm, "Cores and ROMs=open|") && strstr(cm, "sel=10|"));     // the eleventh row: Core program (T297 D16) is the second, Joystick in menus (T287) the sixth
+    CHECK(strstr(cm, "Cores and ROMs=open|") && strstr(cm, "sel=7|"));     // tab 1: the eighth row (Cores and ROMs follows Setup, T328 D5: Bug report, Power cycle and Power off come after the divider)
     hostui_test_key(KEY_RETURN);                                          // opens the page
     hostui_test_cm(cm, sizeof(cm));
     CHECK(strstr(cm, "mode=1 "));
@@ -1863,7 +1864,7 @@ static void scenarios_t148(const char *out)
     // ESC leaves the page: the settings list and its footer are back
     hostui_test_key(KEY_ESCAPE);
     hostui_test_cm(cm, sizeof(cm));
-    CHECK(strstr(cm, "mode=0 ") && !strcmp(hostui_test_foot(), "UP/DOWN select    LEFT/RIGHT or RETURN change    V picture"));
+    CHECK(strstr(cm, "mode=0 ") && !strcmp(hostui_test_foot(), hc_foot(HCF_SET)));
     // F8 again while the page is open comes back to the list, not to the page
     hostui_test_key(KEY_RETURN);
     hostui_test_cm(cm, sizeof(cm));
@@ -1913,10 +1914,10 @@ static void scenarios_t198(const char *out)
     snprintf(p, sizeof(p), "%s/t198_menu_badges_480.png", out); png(p, 1);
     snprintf(p, sizeof(p), "%s/t198_menu_badges_1080.png", out); png(p, 2);
     // D15: the F5 edit rows carry the same badge as the boot menu rows
-    hostui_test_key(KEY_F5);
+    hostui_test_key(KEY_F7);
     {
         const char *ed = dump();                                                   // the object dump of the F5 page: what the rows drew
-        CHECK(strstr(ed, "view=2 ") != NULL);
+        CHECK(strstr(ed, "view=3 ") != NULL);
         CHECK(strstr(ed, "\ncfgbadge 0|4 configs\n") != NULL);                      // the core with 4 configs: the badge is drawn on its F5 row
         CHECK(strstr(ed, "\ncfgbadge 2|1 config\n") != NULL);                       // 1 config: singular
         CHECK(strstr(ed, "\ncfgbadge 1|") == NULL);                                  // a core without configs: no badge (D9)
@@ -2110,7 +2111,7 @@ static void scenarios_t198(const char *out)
     hostui_test_key(KEY_ESCAPE);
     CHECK(!hc_cfgov_is_open());
     // F5 (D13): a "Default config" row for the selected entry; LEFT/RIGHT step none / the core's configs
-    hostui_test_key(KEY_F5);
+    hostui_test_key(KEY_F7);
     for (int i = 0; i < 4; i++) hostui_test_key(KEY_UP);                 // the first entry, the Amiga
     CHECK(!hc_cfg().e[0].defcfg[0]);
     hostui_test_key(KEY_RIGHT);
@@ -2132,7 +2133,7 @@ static void scenarios_t198(const char *out)
         hostui_test_key(KEY_DOWN);
         CHECK(!hc_cfg().e[1].defcfg[0] && hostui_test_note2(n2, sizeof(n2)) && !n2[0]);
         hostui_test_key(KEY_UP);
-        hostui_test_key(KEY_F5);
+        hostui_test_key(KEY_F7);
     }
     // S15: the listing is read once per generation, not per key
     snprintf(g_root, sizeof(g_root), "%s", main_root);
@@ -2265,7 +2266,7 @@ static void snap_save_scenario(const char *out)
     // a change of boot.cfg (the default moves to the second entry): saved again 2 s after, with another key
     uint32_t k0, c0, k1, c1;
     CHECK(ms_header_info(first_snap.data(), first_snap.size(), &k0, &c0));
-    hostui_test_key(KEY_F5);                                                  // the edit view: DOWN, A = this entry is the auto entry
+    hostui_test_key(KEY_F7);                                                  // the edit view: DOWN, A = this entry is the auto entry
     hostui_test_key(KEY_DOWN);
     hostui_test_key('a');
     hostui_test_key(KEY_F1);
@@ -2284,7 +2285,7 @@ static void snap_save_scenario(const char *out)
     for (int i = 0; i < 20; i++) snap_pass(t += 250, 0);
     CHECK(g_snap_saves == before + 1);
     // keys held on: the quiet time keeps starting again
-    hostui_test_key(KEY_F5);
+    hostui_test_key(KEY_F7);
     hostui_test_key(KEY_UP);
     hostui_test_key('a');
     hostui_test_key(KEY_F1);
@@ -3138,10 +3139,21 @@ static std::vector<uint8_t> slurp(const std::string &path)
     fclose(f);
     return b;
 }
-// the settings row named `name` selected (UP/DOWN from wherever the selection is)
+// T328 D4: the tab a settings row is on (0 = 1 Host menu, 1 = 2 Network, 2 = 3 Flash)
+static int set_tab_of(const char *name)
+{
+    static const char *const net[] = { "Ethernet", "WiFi", "FTP service", "Inspect .cfw/.ue2 for ESP32" };
+    static const char *const flash[] = { "Protect Flash from updates", "Format flash drive" };
+    for (const char *n : net) if (!strcmp(name, n)) return 1;
+    for (const char *n : flash) if (!strcmp(name, n)) return 2;
+    return 0;
+}
+// the settings row named `name` selected: its tab first (the digit key), then UP/DOWN from the top of the tab
 static bool set_pick(const char *name)
 {
     char buf[1024];
+    hostui_test_key('1' + set_tab_of(name));
+    for (int u = 0; u < HC_SET_TAB_ROWS_MAX; u++) hostui_test_key(KEY_UP);
     for (int guard = 0; guard < 16; guard++) {
         hostui_test_settings(buf, sizeof(buf));
         int sel = 0;
@@ -3154,6 +3166,11 @@ static bool set_pick(const char *name)
     printf("FAIL set_pick: %s not found\n", name);
     fails++;
     return false;
+}
+static void net_tab(void)
+{
+    hostui_test_view(4);
+    hostui_test_key('2');
 }
 static std::string txu_dir() { return std::string(g_root) + "/Usb0/upd/"; }
 // the part of a .txu: kind 1 = host bitstream, 2 = app (header of 80 + 48 per part, parts at offset/size)
@@ -3298,7 +3315,7 @@ static void scenarios_t184(const char *out)
         memset(&g_ws, 0, sizeof(g_ws));
         hostui_test_status_refresh(ip, sizeof(ip));
     }
-    hostui_test_view(3);
+    net_tab();
     // T163 S3: the FTP row says what the store says - off, on without and with a password, and off beats a missing network
     {
         auto ftp = [&](bool on, bool pw, bool net) { g_ftp = { on, FTPSTATE_PORT, pw }; hostui_test_chips(net); return std::string(hostui_test_net_text(98)); };
@@ -3315,11 +3332,11 @@ static void scenarios_t184(const char *out)
         hostui_test_key(KEY_RETURN);
         CHECK(!g_ftp.on && g_ftp_sets == 1);
         { char sb[1024]; hostui_test_settings(sb, sizeof(sb)); CHECK(strstr(sb, "FTP service=off|")); }
-        hostui_test_view(3); hostui_test_chips(true);
+        net_tab(); hostui_test_chips(true);
         CHECK(std::string(hostui_test_net_text(98)) == "off");
         hostui_test_view(4); set_pick("FTP service"); hostui_test_key(KEY_RIGHT);
         CHECK(g_ftp.on && g_ftp_sets == 2);
-        hostui_test_view(3); hostui_test_chips(true);
+        net_tab(); hostui_test_chips(true);
         CHECK(std::string(hostui_test_net_text(98)) == "on, port 21, password set");
         hostui_test_view(4); for (int k = 0; k < 12; k++) hostui_test_key(KEY_UP);          // the later cases pick rows with DOWN only
         g_ftp = { true, FTPSTATE_PORT, false }; hostui_test_chips(true);
@@ -3330,7 +3347,6 @@ static void scenarios_t184(const char *out)
     hostui_test_wifi_sync();
     CHECK(!strcmp(hostui_test_net_text(0), "No module"));
     CHECK(!strcmp(hostui_test_net_text(3), "(none)"));
-    CHECK(strstr(hostui_test_net_text(99), "under F8"));
     int c0 = g_w_disc + g_w_last + g_w_forget + g_w_rescan + g_w_conn, s00 = g_w_cfgset;
     const int keys7[] = { 'd', 'l', 'f', 'f', 's', 'm', KEY_LEFT, KEY_RETURN, KEY_DOWN };
     for (int k : keys7) hostui_test_key(k);
@@ -3391,8 +3407,8 @@ static void scenarios_t184(const char *out)
     CHECK(strstr(hostui_test_net_text(3), "a0:76:4e:12:34:56") && strstr(hostui_test_net_text(3), "V1.14"));
     CHECK(!strcmp(hostui_test_net_text(6), "Enabled") && !strcmp(hostui_test_net_text(7), "192.168.2.64"));
     snprintf(p, sizeof(p), "%s/t184_net.png", out); png(p, 2);                  // the WiFi page, linked
-    hostui_test_view(3);
-    snprintf(p, sizeof(p), "%s/t184_net_f7.png", out); png(p, 2);               // F7, linked
+    net_tab();
+    snprintf(p, sizeof(p), "%s/t184_net_f8_tab2.png", out); png(p, 2);          // F8 tab 2, linked
     wifi_page();
     // the labels are Gideon's
     CHECK(!strcmp(hostui_test_net_label(1), "Use DHCP") && !strcmp(hostui_test_net_label(5), "Static DNS") && !hostui_test_net_label(6));
@@ -3492,6 +3508,224 @@ static void scenarios_t184(const char *out)
     hostui_test_wifi_panel(0, 0);
 }
 
+
+// ---- T328 UI-1 (S1, S2, S4-S13): the host's F keys, F8 in tabs, the letters of the action rows, the Ethernet page. Every PASS line names its scenario.
+extern int hostui_test_pages(void);
+extern bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2);
+extern const char *hostui_test_set_text(int which);
+static void t328(const char *sc, bool ok, const char *what)
+{
+    checks++;
+    if (ok) {
+        printf("PASS T328 %s: %s\n", sc, what);
+    } else {
+        printf("FAIL T328 %s: %s\n", sc, what);
+        fails++;
+    }
+}
+static std::string rows_of(const char *id)                       // one page of the model's row dump (host_core_rows.cc)
+{
+    static char all[60000];
+    int n = hc_rows_dump(all, sizeof(all));
+    std::string d(all, n), key = std::string("page ") + id + "|";
+    size_t a = d.find(key);
+    if (a == std::string::npos) return "";
+    size_t b = d.find("\npage ", a);
+    return d.substr(a, b == std::string::npos ? std::string::npos : b - a + 1);
+}
+static int sel_of(void) { char b[1024]; hostui_test_settings(b, sizeof(b)); int s = -1; sscanf(b, "sel=%d|", &s); return s; }
+static void scenarios_t328(const char *out)
+{
+    char p[512], se[2048];
+    g_ec = { true, "192.168.2.64", "255.255.255.0", "192.168.2.1", "8.8.8.8" }; g_ec_present = true; g_e_cfgset = 0;
+    hostui_test_init("default=0\ncore=/SD/cores/trx64.cor|C64||0\n");
+    // S1: the rail
+    {
+        static const char *const nm[5] = { "Boot menu", "File Browser", "Download", "Edit menu", "System" }, *const key[5] = { "F1", "F3", "F5", "F7", "F8" };
+        bool ok = true;
+        for (int i = 0; i < 5; i++) ok = ok && !strcmp(hostui_test_nav_name(i), nm[i]) && !strcmp(hc_nav_key(i), key[i]);
+        t328("S1", ok, "rail F1 Boot menu, F3 File Browser, F5 Download, F7 Edit menu, F8 System (names never cut: MODES key_labels at 480p, 720p, 1080p)");
+    }
+    // S2, S3: the keys and the empty F5 page
+    {
+        hostui_test_key(KEY_F5);
+        bool f5 = has("view=2 ");
+        std::string dl = rows_of("download");
+        t328("S3", f5 && dl.find("The registry download comes with 0.3.5") != std::string::npos, "F5 Download holds the one line until UI-2");
+        hostui_test_key(KEY_F7);
+        bool f7 = has("view=3 ") && !strstr(dump(), "Ethernet|");
+        hostui_test_key(KEY_F8);
+        bool f8 = has("view=4 ");
+        hostui_test_key(KEY_F1);
+        t328("S2", f5 && f7 && f8 && has("view=0 "), "F5 opens Download (view 2), F7 the editor (view 3), F8 System (view 4), F1 the menu; F7 shows no network page");
+    }
+    // S4, S5, S8, S9, S10: the tabs
+    {
+        hostui_test_key(KEY_F8);
+        static const int want_n[4] = { 11, 4, 2, 0 };
+        bool strip = true, rows = true, sel = true, nogap = true, info = true;
+        for (int tab = 1; tab <= 4; tab++) {
+            hostui_test_key('0' + tab);
+            std::string d = rows_of("settings");
+            char mk[40];
+            snprintf(mk, sizeof(mk), "  tab %d|%s|SHOWN", tab, hc_set_tab_title(tab - 1));
+            strip = strip && d.find(mk) != std::string::npos && d.find("SHOWN") == d.find(mk) + strlen(mk) - 5;     // the only SHOWN is this tab's
+            int x1, y1, x2, y2, n = 0, strip_y2 = 0, first_y1 = 0;
+            for (int k = 0; k < HC_SET_TABS; k++) { hostui_test_set_geo(-10 - k, &x1, &y1, &x2, &y2); strip_y2 = y2 > strip_y2 ? y2 : strip_y2; }
+            for (int i = 0; hostui_test_set_geo(i, &x1, &y1, &x2, &y2); i++) { if (!n) first_y1 = y1; n++; }
+#if !HOSTAPP_FLASH_LOCK
+            rows = rows && n == (tab == 3 ? 1 : want_n[tab - 1]);
+#else
+            rows = rows && n == want_n[tab - 1];
+#endif
+            sel = sel && (n == 0 || (sel_of() >= 0 && sel_of() < n));
+            if (hc_set_tab_has_data(tab - 1)) { hostui_test_set_geo(-21, &x1, &y1, &x2, &y2); first_y1 = y1; n = n ? n : 1; }
+            if (n) nogap = nogap && first_y1 - strip_y2 <= 24;
+            info = info && (n == 0 || (hostui_test_set_text(-1)[0] != 0));
+        }
+        hostui_test_key('1');
+        snprintf(p, sizeof(p), "%s/t328_tab1.png", out); png(p, 2);
+        t328("S4", strip, "the four tabs 1 Host menu, 2 Network, 3 Flash, 4 Registries; the digit marks its tab");
+        t328("S5", nogap, "the first row or data box starts under the strip with no title or line between (gap <= 24 px)");
+        t328("S8", info, "the info line has the selected row's help on every tab that has rows");
+        t328("S4", rows && sel, "rows per tab 11, 4, 2 (1 without the lock) and 0; the selection index stays inside the shown rows");
+    }
+    // S6: tab 1 rows and the divider
+    {
+        std::string d = rows_of("settings");
+        size_t t1 = d.find("  tab 1|"), t2 = d.find("  tab 2|");
+        std::string tab1 = d.substr(t1, t2 - t1);
+        bool order = tab1.find("settings.cores|") < tab1.find("settings.report|") && tab1.find("settings.report|") < tab1.find("settings.power_cycle|") && tab1.find("settings.power_cycle|") < tab1.find("settings.power_off|");
+        bool div = tab1.find("settings.report|") != std::string::npos && tab1.find("|DIV ", tab1.find("settings.report|")) != std::string::npos && tab1.find("DIV ") < tab1.find("settings.power_cycle|");
+        t328("S6", order && div && hc_set_divider(0) == 8, "tab 1: Bug report, Power cycle, Power off are the last rows, the divider stands before Bug report (index 8)");
+    }
+    // S7: RETURN and the letter do the same
+    {
+        auto at_top = []() { hostui_test_key('1'); for (int u = 0; u < 12; u++) hostui_test_key(KEY_UP); };
+        bool ok = true;
+        const char *const name[2] = { "Power cycle", "Power off" };
+        const char letter[2] = { 'P', 'O' };
+        for (int r = 0; r < 2; r++) {
+            for (int via = 0; via < 2; via++) {                            // 0: RETURN on the row, 1: its letter from the top of the list
+                int c0 = g_esp_calls, o0 = g_esp_off_calls;
+                hostui_test_init("default=0\ncore=/SD/cores/trx64.cor|C64||0\n");
+                hostui_test_key(KEY_F8);
+                at_top();
+                if (via == 0) { set_pick(name[r]); hostui_test_key(KEY_RETURN); } else { hostui_test_key(letter[r]); }
+                char q[64];
+                snprintf(q, sizeof(q), "%s? RETURN = yes, <- = no", name[r]);
+                ok = ok && has(q) && g_esp_calls == c0 && g_esp_off_calls == o0;                  // the question first, nothing done yet
+                hostui_test_key('x');
+                ok = ok && g_esp_calls == c0 && g_esp_off_calls == o0 && has("Not done. Nothing was changed.");   // any other key: no
+                if (via == 0) { set_pick(name[r]); hostui_test_key(KEY_RETURN); } else { hostui_test_key(letter[r]); }
+                hostui_test_key(KEY_RETURN);                                                         // RETURN: yes
+                ok = ok && g_esp_calls == c0 + (r == 0) && g_esp_off_calls == o0 + (r == 1);
+            }
+        }
+        // Bug report: RETURN on the row and the letter B each write one report (this row has no question, as in 0.3.4)
+        hostui_test_init("default=0\ncore=/SD/cores/trx64.cor|C64||0\n");
+        hostui_test_key(KEY_F8);
+        at_top();
+        int r0 = g_rep_saves;
+        set_pick("Bug report"); hostui_test_key(KEY_RETURN);
+        int via_return = g_rep_saves - r0;
+        at_top();
+        hostui_test_key('B');
+        int via_letter = g_rep_saves - r0 - via_return;
+        t328("S7", ok && via_return == 1 && via_letter == 1, "Power cycle/Power off: RETURN and the letter P/O ask first, any other key refuses, RETURN does it once; Bug report: RETURN and B write one report each");
+    }
+    // S11: options change in the row
+    {
+        hostui_test_init("default=0\ncore=/SD/cores/trx64.cor|C64||0\n");
+        hostui_test_key(KEY_F8);
+        set_pick("Joystick in menus");
+        hostui_test_settings(se, sizeof(se));
+        bool a = strstr(se, "Joystick in menus=Off|") != 0;
+        hostui_test_key(KEY_RIGHT);
+        hostui_test_settings(se, sizeof(se));
+        bool b = strstr(se, "Joystick in menus=On|") && has("view=4 ") && hostui_test_pages() == 0;
+        hostui_test_key(KEY_LEFT);
+        hostui_test_settings(se, sizeof(se));
+        bool c = strstr(se, "Joystick in menus=Off|") != 0;
+        hostui_test_key(KEY_RETURN);
+        hostui_test_settings(se, sizeof(se));
+        bool d = strstr(se, "Joystick in menus=On|") && hostui_test_pages() == 0;
+        hostui_test_key(KEY_RETURN);
+        set_pick("Boot behaviour");
+        hostui_test_settings(se, sizeof(se));
+        char before[64]; const char *bv = strstr(se, "Boot behaviour="); snprintf(before, sizeof(before), "%.16s", bv);
+        hostui_test_key(KEY_RIGHT);
+        hostui_test_settings(se, sizeof(se));
+        bool e = strncmp(strstr(se, "Boot behaviour="), before, 16) && has("view=4 ") && hostui_test_pages() == 0;
+        hostui_test_key(KEY_LEFT);
+        t328("S11", a && b && c && d && e, "LEFT/RIGHT/RETURN change Joystick in menus and Boot behaviour in the row; no page, no overlay opens");
+    }
+    // S9: tab 2
+    {
+        hostui_test_key('2');
+        std::string d = rows_of("net");
+        bool data = d.find("Ethernet|link up") != std::string::npos && d.find("FTP|on, port 21") != std::string::npos && d.find("State|") != std::string::npos
+                    && d.find("Connected to|") != std::string::npos && d.find("IP address|") != std::string::npos && d.find("MAC|") != std::string::npos && d.find("Media|") == std::string::npos;
+        std::string s = rows_of("settings");
+        size_t t2 = s.find("  tab 2|"), t3 = s.find("  tab 3|");
+        std::string tab2 = s.substr(t2, t3 - t2);
+        bool order = tab2.find("settings.eth|") < tab2.find("settings.wifi|") && tab2.find("settings.wifi|") < tab2.find("settings.ftp|") && tab2.find("settings.ftp|") < tab2.find("settings.esp|");
+        snprintf(p, sizeof(p), "%s/t328_tab2.png", out); png(p, 2);
+        t328("S9", data && order, "tab 2: Ethernet data, FTP, WiFi state/connected to/IP/MAC, no Media; then the rows Ethernet, WiFi, FTP service, Inspect .cfw/.ue2 for ESP32");
+    }
+    // S10: tab 3
+    {
+        std::string s = rows_of("settings");
+        size_t t3 = s.find("  tab 3|"), t4 = s.find("  tab 4|");
+        std::string tab3 = s.substr(t3, t4 - t3);
+        bool ok = tab3.find("settings.format|") != std::string::npos && tab3.find("settings.format|") > tab3.find("settings.protect|") && tab3.find("DIV ") > tab3.find("settings.protect|") && hc_set_divider(2) == 1;
+        t328("S10", ok, "tab 3 holds Protect Flash from updates, then after the divider Format flash drive (T327's page replaces it in UI-2)");
+    }
+    // S12, S13: the Ethernet page
+    {
+        hostui_test_init("default=0\ncore=/SD/cores/trx64.cor|C64||0\n");
+        hostui_test_key(KEY_F8);
+        set_pick("Ethernet");
+        hostui_test_key(KEY_RETURN);
+        bool open = hostui_test_pages() == 2;
+        std::string e = rows_of("settings/eth");
+        bool rows_ok = e.find("Status|") != std::string::npos && e.find("Active IP address|") != std::string::npos && e.find("Interface MAC|") != std::string::npos
+                       && e.find("eth.dhcp|Use DHCP|Enabled") != std::string::npos && e.find("eth.ip|Static IP|192.168.2.64|muted|dim") != std::string::npos
+                       && e.find("eth.mask|Static Netmask|255.255.255.0|muted|dim") != std::string::npos && e.find("eth.gw|Static Gateway|") != std::string::npos && e.find("eth.dns|Static DNS|") != std::string::npos;
+        snprintf(p, sizeof(p), "%s/t328_eth_dhcp_on.png", out); png(p, 2);
+        int s0 = g_e_cfgset, w0 = g_w_cfgset;
+        hostui_test_key(KEY_DOWN);                                     // RETURN on a static row with DHCP on: nothing is written, the note explains
+        hostui_test_key(KEY_RETURN);
+        bool explains = g_e_cfgset == s0 && strstr(hostui_test_net_note(), "used when DHCP is disabled");
+        hostui_test_key(KEY_UP);
+        hostui_test_key(KEY_LEFT);                                     // DHCP off
+        bool off = g_e_cfgset == s0 + 1 && !g_ec.dhcp;
+        e = rows_of("settings/eth");
+        bool undimmed = e.find("eth.dhcp|Use DHCP|Disabled") != std::string::npos && e.find("eth.ip|Static IP|192.168.2.64|ink|") != std::string::npos && e.find("eth.ip|Static IP|192.168.2.64|ink|dim") == std::string::npos;
+        snprintf(p, sizeof(p), "%s/t328_eth_dhcp_off.png", out); png(p, 2);
+        hostui_test_key(KEY_DOWN);
+        const int before = g_e_cfgset;
+        g_key_gap_ms = 300;                                            // a RETURN within 300 ms of the one that opened the field is its auto-repeat (EntrySub): each typed key takes 300 ms
+        kb_push(KEY_CLEAR); kb_type("10.0.0.7"); kb_push(KEY_RETURN);       // the address entry (text entry of the WiFi page): CLEAR blanks the field, then the typed address
+        hostui_test_key(KEY_RETURN);
+        g_key_gap_ms = 0;
+        bool entry = g_e_cfgset == before + 1 && !strcmp(g_ec.ip, "10.0.0.7") && strstr(hostui_test_net_note(), "Static IP is 10.0.0.7 (saved)");
+        hostui_test_key(KEY_UP);
+        hostui_test_key(KEY_RIGHT);                                    // DHCP on again
+        bool on = g_e_cfgset == before + 2 && g_ec.dhcp && strcmp(g_ec.ip, "10.0.0.7") == 0;
+        const int writes = g_e_cfgset - s0;
+        g_ec_present = false; hostui_test_wifi_sync();                 // no store: nothing is written
+        int n0 = g_e_cfgset;
+        hostui_test_key(KEY_LEFT);
+        bool nostore = g_e_cfgset == n0;
+        g_ec_present = true; hostui_test_wifi_sync();
+        hostui_test_key(KEY_ESCAPE);                                   // ESC: back to tab 2
+        bool back = hostui_test_pages() == 0 && has("view=4 ") && rows_of("settings").find("tab 2|Network|SHOWN") != std::string::npos;
+        t328("S12", open && rows_ok && explains && off && undimmed && entry && on && back, "Ethernet page: Status, address, MAC, DHCP and four rows dimmed while DHCP is on; DHCP off undims them; an address entered with the text entry; ESC returns to tab 2");
+        t328("S13", writes == 3 && g_w_cfgset == w0 && nostore, "the store is written once per change (DHCP off, address, DHCP on = 3 writes), none with DHCP-on RETURN or without a store, the WiFi store untouched");
+    }
+}
+
 static void scenarios_t152(const char *out)
 {
     char main_root[400], pg[2048], buf[2048], p[512];
@@ -3517,8 +3751,12 @@ static void scenarios_t152(const char *out)
     fresh();
     // ---- F8: the two rows (D7, D8)
     hostui_test_view(4);
+    CHECK(set_pick("Protect Flash from updates"));                 // tab 3
     hostui_test_settings(buf, sizeof(buf));
-    CHECK(strstr(buf, "Protect Flash from updates=on|") && strstr(buf, "Inspect .cfw/.ue2 for ESP32=open|"));
+    CHECK(strstr(buf, "Protect Flash from updates=on|"));
+    CHECK(set_pick("Inspect .cfw/.ue2 for ESP32"));               // tab 2
+    hostui_test_settings(buf, sizeof(buf));
+    CHECK(strstr(buf, "Inspect .cfw/.ue2 for ESP32=open|"));
     CHECK(set_pick("Protect Flash from updates"));
     snprintf(p, sizeof(p), "%s/t152_settings.png", out); png(p, 2);
     hostui_test_key(KEY_RETURN);
@@ -3930,9 +4168,13 @@ static void nolock_scenario(const char *out)
     hostui_test_key(KEY_F8);
     char se[1024], p[512];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Setup=open|Bug report=write to SD/USB|Format flash drive=|Power cycle=|Power off=|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));
     CHECK(!strstr(se, "Protect Flash"));
+    hostui_test_key('3');                                                                       // T328: the flash tab has the format row alone
+    hostui_test_settings(se, sizeof(se));
+    CHECK(!strcmp(se, "sel=0|Format flash drive=|") || (printf("flash tab: %s\n", se), false));
+    hostui_test_key('1');
     snprintf(p, sizeof(p), "%s/t152_nolock_settings.png", out); png(p, 2);
 }
 
@@ -4018,26 +4260,62 @@ static void modes_pages(const char *out)
         };
         hostui_test_view(0); page("menu");
         hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
-        hostui_test_view(2); page("edit");
+        hostui_test_view(3); page("edit");
         hostui_test_browse_at("/Usb0/cores");
         for (int k = 0; k < 3; k++) hostui_test_key(KEY_DOWN);
         page("browser");
         hostui_test_browse_media(); page("media");
-        hostui_test_view(3); page("network");
+        net_tab(); page("network");
         g_ftp = { false, FTPSTATE_PORT, false }; hostui_test_chips(true); page("network-ftp-off");           // T163 S3
         MCHECK(!strcmp(hostui_test_net_text(98), "off"));
         g_ftp = { true, FTPSTATE_PORT, true }; hostui_test_chips(true); page("network-ftp-pw");
         MCHECK(!strcmp(hostui_test_net_text(98), "on, port 21, password set"));
         g_ftp = { true, FTPSTATE_PORT, false }; hostui_test_chips(true);
-        hostui_test_view(4); page("settings");
-        {   // S9 (R1, R2): the page's list (16 rows, T290 D8: one boot row, T294: Setup, T297 D16: Core program, T305: Power cycle, Power off, T287: Joystick in menus, T327 D10: Format flash drive); every row selected in turn: the rows, the info text and the note lie inside the page, none over another
-            hostui_test_key(KEY_RETURN);                                  // Boot behaviour Last: its note is up
-            int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0;
+        hostui_test_view(4);
+        for (int tab = 1; tab <= 3; tab++) {   // S9 (R1, R2), T328 D4: every tab of F8 in turn (the digit first: the last tab persists, as the core app's areas); every row selected in turn: the rows, the info text and the note lie inside the page, none over another
+            char tn[24];
+            hostui_test_key('0' + tab);
+            snprintf(tn, sizeof(tn), "settings-tab%d", tab);
+            page(tn);
+            int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0, first_y1 = 0;
+#if HOSTAPP_FLASH_LOCK
+            const int want_rows[] = { 11, 4, 2 };
+#else
+            const int want_rows[] = { 11, 4, 1 };
+#endif
             MCHECK(hostui_test_set_geo(-3, &px1, &py1, &px2, &py2));
-            MCHECK(hostui_test_set_geo(-2, &x1, &y1, &x2, &y2) && hostui_test_set_text(-2)[0] && y2 <= py2);
-            MCHECK(!hostui_test_set_text(-1)[0]);                         // the note stands in place of the info text, not over it
-            for (int i = 0; hostui_test_set_geo(i, &x1, &y1, &x2, &y2); i++) { nrows++; last_y2 = y2; MCHECK(y2 <= py2); }
-            MCHECK(nrows == 16);
+            if (tab == 1) {                                               // the Boot behaviour note is up: it stands in place of the info text, not over it
+                hostui_test_key(KEY_RETURN);
+                MCHECK(hostui_test_set_geo(-2, &x1, &y1, &x2, &y2) && hostui_test_set_text(-2)[0] && y2 <= py2);
+                MCHECK(!hostui_test_set_text(-1)[0]);
+            }
+            for (int i = 0; hostui_test_set_geo(i, &x1, &y1, &x2, &y2); i++) { if (!nrows) first_y1 = y1; nrows++; last_y2 = y2; MCHECK(y2 <= py2); }
+            MCHECK(nrows == want_rows[tab - 1]);
+            {   // the tab strip: all four tabs inside the page, side by side, above the data boxes and the rows; the divider between the options and the actions; the data boxes of tab 2 between strip and rows
+                int tx1[4], ty1[4], tx2[4], ty2[4], strip_y2 = 0;
+                for (int k = 0; k < HC_SET_TABS; k++) {
+                    MCHECK(hostui_test_set_geo(-10 - k, &tx1[k], &ty1[k], &tx2[k], &ty2[k]));
+                    MCHECK(tx1[k] >= px1 && tx2[k] <= px2 && ty1[k] >= py1 && (k == 0 || tx1[k] > tx2[k - 1]));
+                    strip_y2 = ty2[k] > strip_y2 ? ty2[k] : strip_y2;
+                }
+                if (hc_set_tab_has_data(tab - 1)) {
+                    int b1[4], b2[4];
+                    MCHECK(hostui_test_set_geo(-21, &b1[0], &b1[1], &b1[2], &b1[3]) && hostui_test_set_geo(-22, &b2[0], &b2[1], &b2[2], &b2[3]));
+                    MCHECK(b1[1] > strip_y2 && b2[1] > b1[3] && b2[3] < first_y1 && b1[0] >= px1 && b1[2] <= px2 && b2[0] >= px1 && b2[2] <= px2);      // the two boxes stand one under the other, between the strip and the rows
+                    MCHECK(b2[3] <= py2);
+                } else {
+                    MCHECK(first_y1 > strip_y2);
+                    MCHECK(!hostui_test_set_geo(-21, &x1, &y1, &x2, &y2));
+                }
+                const int dv = hc_set_divider(tab - 1);
+                int d1, d2, d3, d4, r1, r2, r3, r4, q1, q2, q3, q4;
+                if (dv >= 0) {
+                    MCHECK(dv < nrows && hostui_test_set_geo(-20, &d1, &d2, &d3, &d4) && hostui_test_set_geo(dv - 1, &r1, &r2, &r3, &r4) && hostui_test_set_geo(dv, &q1, &q2, &q3, &q4));
+                    MCHECK(d2 > r4 && d4 < q2 && d1 >= px1 && d3 <= px2);
+                } else {
+                    MCHECK(!hostui_test_set_geo(-20, &d1, &d2, &d3, &d4));
+                }
+            }
             {   // T305 (third review): each row's name and value label lie inside its box. LVGL draws a child only inside its parent's rectangle (the
                 // 1 px border included), so a label that reaches past the box loses those pixel rows: the 480p cut of 57df8c159 (label 1 px below the box).
                 // And the labels are drawn over the row's selection frame, so its bottom bar hides no descender of the selected row.
@@ -4048,14 +4326,14 @@ static void modes_pages(const char *out)
                         MCHECK(hostui_test_set_label(i, w, lab, bx, &bw, &over));
                         if (lab[0] < bx[0] || lab[1] < bx[1] || lab[2] > bx[2] || lab[3] > bx[3]) {
                             cut++;
-                            printf("FAIL MODES %s row %d %s label [%d,%d - %d,%d] outside its box [%d,%d - %d,%d]\n", md.name, i, w ? "value" : "name",
+                            printf("FAIL MODES %s tab %d row %d %s label [%d,%d - %d,%d] outside its box [%d,%d - %d,%d]\n", md.name, tab, i, w ? "value" : "name",
                                    lab[0], lab[1], lab[2], lab[3], bx[0], bx[1], bx[2], bx[3]);
                         }
                         under += !over;
                     }
                 MCHECK(cut == 0 && under == 0);
                 MCHECK(hostui_test_set_label(0, 0, lab, bx, &bw, &over));
-                printf("T305 F8 rows %-8s box %d high, border %d, label %d high at box rows %d..%d: %d of %d labels outside their box, %d under the frame\n", md.name,
+                printf("T305 F8 tab %d rows %-8s box %d high, border %d, label %d high at box rows %d..%d: %d of %d labels outside their box, %d under the frame\n", tab, md.name,
                        bx[3] - bx[1] + 1, bw, lab[3] - lab[1] + 1, lab[1] - bx[1], lab[3] - bx[1], cut, 2 * nrows, under);
             }
             for (int i = 0; i < nrows; i++) {
@@ -4065,12 +4343,17 @@ static void modes_pages(const char *out)
                 if (i + 1 < nrows) hostui_test_key(KEY_DOWN);
             }
             for (int i = 0; i < nrows; i++) hostui_test_key(KEY_UP);
-            hostui_test_key(KEY_RETURN); hostui_test_key(KEY_RETURN);     // ... and Auto again (Last, Menu, Auto)
+            if (tab == 1) { hostui_test_key(KEY_RETURN); hostui_test_key(KEY_RETURN); }     // ... and Auto again (Last, Menu, Auto)
         }
+        hostui_test_key('1');
+        hostui_test_view(4); hostui_test_key('4'); page("settings-tab4");                      // D14: the fourth tab is empty until UI-2: strip only, nothing outside
+        hostui_test_key('1');
         g_ws.busy = false; g_ws.last = 1; hostui_test_wifi_sync();       // the stub of an earlier case may still be busy (a stale "Forgetting ...")
         set_pick("WiFi"); hostui_test_key(KEY_RETURN); page("wifi");              // T184 D3: the WiFi page of the settings
         { WifiNetStatus keep = g_ws; g_ws.state = WN_DISABLED; g_ws.text = "Disabled"; hostui_test_wifi_sync();     // UX review: the refusal note at every mode
           hostui_test_key('s'); page("wifi-note"); g_ws = keep; hostui_test_wifi_sync(); }
+        hostui_test_key(KEY_ESCAPE);
+        set_pick("Ethernet"); hostui_test_key(KEY_RETURN); page("eth");                      // T328 D13: the Ethernet page
         hostui_test_key(KEY_ESCAPE);
         set_pick("Cores and ROMs");
         hostui_test_key(KEY_RETURN); page("cores-roms");
@@ -4137,7 +4420,7 @@ static void rows_scenario(const char *out)
     hostui_test(4, 0, 0, false);                                   // the settings, over the bench's three entries
     int cores_at = -1, n = 0;
     {
-        int kinds[HC_SET_SLOTS];
+        int kinds[HC_SET_KINDS_CAP];
         n = hc_set_kinds(kinds);
         for (int i = 0; i < n; i++) {
             if (kinds[i] == SK_CORES) {
@@ -4197,7 +4480,7 @@ static void rows_scenario(const char *out)
     hostui_test_settings(se, sizeof(se));
     hostui_test_key(KEY_ESCAPE);                                   // the page closes
     hostui_test_settings(se, sizeof(se));
-    int kinds[HC_SET_SLOTS];
+    int kinds[HC_SET_KINDS_CAP];
     n = hc_set_kinds(kinds);
     int o = snprintf(want_se, sizeof(want_se), "sel=%d|", 0);
     for (int i = 0; i < n; i++) {
@@ -4587,6 +4870,7 @@ int main(int argc, char **argv)
     scenarios_t152(out);
     scenarios_t271(out);
     scenarios_t184(out);
+    scenarios_t328(out);
     picnote(out);
     rows_scenario(out);
     printf("firmware pages: %d checked, heights %d..%d\n", g_geom_pages, g_geom_hmin, g_geom_hmax);
@@ -4595,7 +4879,7 @@ int main(int argc, char **argv)
     CHECK(g_geom_pages >= 20 && g_geom_hmax - g_geom_hmin >= 100);                // sized to the content: a refusal is not as high as a question
     const struct { int view, sel, bsel; bool start; const char *name; } shots[] = {
         { 0, 0, 0, false, "menu" }, { 1, 0, 1, false, "browse" }, { 1, 0, 3, false, "browse_long" },
-        { 2, 1, 0, false, "edit" }, { 3, 0, 0, false, "net" }, { 4, 0, 0, false, "settings" }, { 0, 0, 0, true, "start" } };
+        { 2, 0, 0, false, "download" }, { 3, 1, 0, false, "edit" }, { 4, 0, 0, false, "settings" }, { 0, 0, 0, true, "start" } };
     for (auto &s : shots) {
         hostui_test(s.view, s.sel, s.bsel, s.start);
         char p[512];

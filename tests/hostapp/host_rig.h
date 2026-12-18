@@ -54,6 +54,7 @@
 #include <sys/statvfs.h>
 #include <errno.h>
 #include "wifinet.h"
+#include "hosteth.h"
 #include "network_interface.h"
 #include "ftpstate.h"
 
@@ -79,6 +80,12 @@ bool wifi_net_disconnect(void) { return job_start(g_w_disc); }
 bool wifi_net_forget(void) { return job_start(g_w_forget); }
 bool wifi_net_cfg_get(WifiNetCfg *c) { *c = g_wc; if (!g_wc_present) c->dhcp = true; return g_wc_present; }
 bool wifi_net_cfg_set(const WifiNetCfg *c) { g_w_cfgset++; if (g_wc_present) g_wc = *c; return g_wc_present; }
+// T328 D13: the cable's store ("Ethernet Settings"): a model with the same fields; every write counts (the page writes at once)
+static WifiNetCfg g_ec = { true, "192.168.2.64", "255.255.255.0", "192.168.2.1", "8.8.8.8" };
+static bool g_ec_present = true;
+static int g_e_cfgset;
+bool eth_net_cfg_get(WifiNetCfg *c) { *c = g_ec; if (!g_ec_present) c->dhcp = true; return g_ec_present; }
+bool eth_net_cfg_set(const WifiNetCfg *c) { g_e_cfgset++; if (g_ec_present) g_ec = *c; return g_ec_present; }
 
 UsbKb system_usb_keyboard;
 volatile uint8_t U64II_KEYB_ROW, U64II_KEYB_COL, U64II_KEYB_JOY;

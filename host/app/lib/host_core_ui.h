@@ -46,6 +46,7 @@ struct HcUiEnv {
     const HcFoEnv *fo;
     const HcCmEnv *cm;
     const HcWifiEnv *wifi;
+    const HcWifiEnv *eth;                                                    // T328 D13: the same rows on the Ethernet store (HcWifiEnv::cfg_get / cfg_set)
     bool (*power)(void *ctx, bool off, const char **why);                   // T305: the ESP32 control module switches the board off (off) or off and on; true: the request was sent, else *why says why
     bool (*format_flash)(void *ctx, const char **why);                      // T327 D10: the flash drive /Flash is formatted; true: done, else *why says why
 };
@@ -118,6 +119,7 @@ bool hc_ui_picture_step(void);                    // V: opens the Picture page
 bool hc_ui_stepped_to(int hdmi);
 void hc_ui_settings_change(int kind, int dir);    // dir: -1 LEFT, +1 RIGHT / RETURN
 void hc_ui_wifi_key(int act, int rawk);           // the WiFi page's keys
+void hc_ui_eth_key(int act, int rawk);            // T328 D13: the Ethernet page's keys
 const char *hc_ui_wifi_forget_arm(void);          // the first F: arms and says so, or the reason it cannot (null: armed)
 void hc_ui_entry_remove_arm(int row);
 void hc_ui_entry_remove_run(int row);

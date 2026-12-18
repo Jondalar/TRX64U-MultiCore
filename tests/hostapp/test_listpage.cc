@@ -39,7 +39,7 @@ int main()
     CHECK(hc_act_by_name("menu.page_up") == HCA_LIST_PAGE_UP && hc_act_by_name("browse.page_up") == HCA_LIST_PAGE_UP, "page_up aliases");
     CHECK(hc_act_by_name("list.page_down") == HCA_LIST_PAGE_DOWN && hc_act_by_name("list.page_up") == HCA_LIST_PAGE_UP, "list.* names");
     // ---- not lists: the questions and the colour test keep their keys
-    static const int others[] = { HCX_CORES_ASK1, HCX_CORES_ASK2, HCX_BROWSE_ASK, HCX_COLORS, HCX_NET };
+    static const int others[] = { HCX_CORES_ASK1, HCX_CORES_ASK2, HCX_BROWSE_ASK, HCX_COLORS, HCX_DOWNLOAD };
     for (unsigned i = 0; i < sizeof(others) / sizeof(others[0]); i++) {
         CHECK(!hc_ctx_is_list(others[i]) && hc_resolve(others[i], '+') != HCA_LIST_PAGE_DOWN, "ctx %d is no list", others[i]);
     }
