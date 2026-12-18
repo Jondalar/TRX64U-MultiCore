@@ -48,6 +48,64 @@ void guard_wait_idle(void)
     }
 }
 
+// ---- the flash drive's lock (guardnote.h) -------------------------------------------------------------------------------------------------------------------
+static TaskHandle_t g_dr_owner;
+static int g_dr_depth;
+static const char *g_dr_who;
+
+bool fdrive_try(const char *who)
+{
+    TaskHandle_t me = xTaskGetCurrentTaskHandle();
+    bool ok;
+    taskENTER_CRITICAL();
+    ok = !g_dr_owner || g_dr_owner == me;
+    if (ok) {
+        if (!g_dr_owner) {
+            g_dr_who = who;
+        }
+        g_dr_owner = me;
+        g_dr_depth++;
+    }
+    taskEXIT_CRITICAL();
+    return ok;
+}
+
+void fdrive_take(const char *who)
+{
+    for (int i = 0; !fdrive_try(who); i++) {
+        if (i % 100 == 0) {
+            const char *h = fdrive_holder();
+            printf("[host] flash drive: %s waits for %s\n", who, h ? h : "?");
+        }
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+}
+
+void fdrive_give(void)
+{
+    TaskHandle_t me = xTaskGetCurrentTaskHandle();
+    taskENTER_CRITICAL();
+    if (g_dr_owner == me && g_dr_depth > 0 && --g_dr_depth == 0) {
+        g_dr_owner = 0;
+        g_dr_who = 0;
+    }
+    taskEXIT_CRITICAL();
+}
+
+const char *fdrive_holder(void)
+{
+    TaskHandle_t me = xTaskGetCurrentTaskHandle();
+    const char *w = 0;
+    taskENTER_CRITICAL();
+    if (g_dr_owner && g_dr_owner != me) {
+        w = g_dr_who ? g_dr_who : "another job";
+    }
+    taskEXIT_CRITICAL();
+    return w;
+}
+
+void guard_sleep_ms(int ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
+
 bool guard_take_note(char *text, int max, int *tone)
 {
     if (!g_tone) {
@@ -84,6 +142,7 @@ static void provision_task(void *)
 {
     FoFs *fs = hostfs_fo();
     guard_install_fs(fs);
+    fdrive_take("the boot check of the flash drive");   // T327: the job is a writer of /Flash from the boot check to the end of the provisioning
     // the flash drive may not be mounted yet
     FoStat st;
     for (int i = 0; i < 120 && !fs->stat("/Flash", &st); i++) {
@@ -95,6 +154,7 @@ static void provision_task(void *)
         g_tone = 4;                               // HCT_WARN
     }
     if (g_info.start != GS_FLASH) {
+        fdrive_give();
         g_busy = false;
         g_done = true;
         vTaskDelete(NULL);
@@ -106,6 +166,7 @@ static void provision_task(void *)
     if (!ok) {
         set_note(o);
     }
+    fdrive_give();
     g_busy = false;
     g_done = true;
     vTaskDelete(NULL);

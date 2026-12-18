@@ -15,9 +15,7 @@
 #include "host_core_flow_zip.h"
 #include "host_core_flow_guard.h"
 #include "guard.h"
-#ifndef HOSTUI_RENDER_TEST
-#include "guardnote.h"
-#endif
+#include "guardnote.h"                              // the render bench too: the format holds the drive's lock (tests/hostapp/host_rig.h has the bench's fdrive_*)
 #include "hostzip_board.h"
 #include "host_core_job.h"
 #include "host_core_nav.h"
@@ -3932,11 +3930,12 @@ static int fe_list(void *, const char *dir, HostDirEntry *out, int max, bool onl
 static bool fe_power_cycle(void *, const char **why) { return esp_power_cycle(why); }
 static bool fe_updated(void *) { return hs_wizard_mark_update(); }        // T299 D15: the next start plays the update flow once
 static bool ue_power(void *, bool off, const char **why) { return off ? esp_power_off(why) : esp_power_cycle(why); }     // T305
-// T327 D10: F8 > Format flash drive. The fast-start record names files on the drive, so it is cleared first (legacy_fast_clear also waits for the recovery
-// copy's writer); then mediaglue lets go of the drive and formats it. Nothing is kept: the person copies the files back by FTP.
+// T327 D10: F8 > Format flash drive. The drive's lock is held throughout (it waits for the boot check and the recovery copy's writer); the fast-start record names files
+// on the drive, so it is cleared first; then mediaglue lets go of the drive and formats it. Nothing is kept: the person copies the files back by FTP.
 static bool ue_format_flash(void *, const char **why)
 {
     static char w[96];
+    FdriveHold hold("the format");                  // T327: no other writer of the flash drive runs beside the format
     legacy_fast_clear();
     printf("[host] flash drive: formatting (F8)\n");
     if (!media_reformat_flash(w, sizeof(w))) {
@@ -5055,6 +5054,7 @@ static void startup(void)
     hc_ui_init(&ui_env_ref());
     dlfh_init();
     hc_cfg_clear();
+    fh_board_set_app_clusters(hs_app_slot());        // T327 D6: the application slot of host.cfg, before a direct start writes the slot and before the guard's boot check
     if (!guard_recovery_start()) {
         direct_phase();                              // T135: a direct start never returns; otherwise the menu below, with the reason in its note (and wiz_first, T294 D6)
     }                                                // T265: started by the recovery program, no autostart and no wizard: the repair comes first (below, once the screen is up);
@@ -5135,7 +5135,6 @@ static void startup(void)
         snap_poll_keys();
     }
 #ifndef HOSTUI_RENDER_TEST
-    fh_board_set_app_clusters(hs_app_slot());        // T327 D6: the application slot of host.cfg, before the boot check of the guard's job reads the drive
     guard_board_install();
     if (guard_recovery_start()) {
         sj_start(SJ_REPAIR, "");                     // T265: the application in the flash was replaced; the repair is the first job, before any menu key

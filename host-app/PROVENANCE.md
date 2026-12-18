@@ -37,8 +37,8 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/filemanager/file_device.h` | `software/filemanager/file_device.h` | d245637349f7 (MODIFIED: T111: declares them and get_block_device()) |
 | `software/filemanager/file_partition.cc` | `software/filemanager/file_partition.cc` | bb164bae3270 |
 | `software/filemanager/file_partition.h` | `software/filemanager/file_partition.h` | d094c88267e3 |
-| `software/filemanager/filemanager.cc` | `software/filemanager/filemanager.cc` | 5e14436b28fd |
-| `software/filemanager/filemanager.h` | `software/filemanager/filemanager.h` | 1f543c0f8cb2 |
+| `software/filemanager/filemanager.cc` | `software/filemanager/filemanager.cc` | 5e14436b28fd (MODIFIED: T327: count_open_writes(), the files under a path that are open for writing (the flash drive's repairs refuse while an FTP upload is open)) |
+| `software/filemanager/filemanager.h` | `software/filemanager/filemanager.h` | 1f543c0f8cb2 (MODIFIED: T327: declares count_open_writes()) |
 | `software/filemanager/path.cc` | `software/filemanager/path.cc` | a411ec1b48f6 |
 | `software/filemanager/path.h` | `software/filemanager/path.h` | 2bd6de48dbf9 |
 | `software/filemanager/ult_syscalls.cc` | `software/filemanager/ult_syscalls.cc` | 0f72df7a77f8 |

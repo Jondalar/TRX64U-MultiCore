@@ -428,8 +428,8 @@ void hc_ui_settings_change(int kind, int dir)
     case SK_FREELOST:
         if (dir > 0) {                                  // frees only what no file holds: no question
             char m[160];
-            if (hc_fh_busy()) {
-                hc_ui_note("A flash job runs already", HCT_WARN);
+            if (const char *b = hc_fh_blocked()) {      // T327: a flash job, the drive's lock in another task (the boot check) or an FTP upload
+                hc_ui_note(b, HCT_WARN);
                 break;
             }
             const bool ok = hc_fh_free_lost(m, sizeof(m));
@@ -439,8 +439,8 @@ void hc_ui_settings_change(int kind, int dir)
     case SK_COMPACT:
     case SK_DELCOPY:
         if (dir > 0) {                                  // T327 D4, D7: asks first, as Format does; the question of Compact names the backup place
-            if (hc_fh_busy()) {
-                hc_ui_note("A flash job runs already", HCT_WARN);
+            if (const char *b = hc_fh_blocked()) {      // T327: as above; the action checks again when it is answered
+                hc_ui_note(b, HCT_WARN);
                 break;
             }
             char q[200];

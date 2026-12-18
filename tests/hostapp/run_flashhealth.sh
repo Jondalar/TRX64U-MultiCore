@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# T327 S1-S6, S8: the flash drive's health (flashhealth.cc, fatwalk.cc, guard.cc's in-place recovery copy) over the real FatFS on a RAM disk, with the controls for the three
-# persistence operations (S3 the slot write, S5 the compaction, S6 freeing lost clusters): a mutant of the source under test has to go red.
+# T327 S1-S6, S8 and the review findings (§5): the flash drive's health (flashhealth.cc, fatwalk.cc, guard.cc's in-place recovery copy, flashhealth_board.cc's FmFs, open_slot
+# and boot check) over the real FatFS on a RAM disk that can lose the power, with the controls for the persistence operations (the slot write, the compaction and its
+# write-back, freeing lost clusters, the restore after a cut): a mutant of the source under test has to go red.
 #   tests/hostapp/run_flashhealth.sh [scratch dir]          (run.sh calls it with its own)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -21,39 +22,63 @@ grep -q '^#define FF_USE_EXPAND 1' "$D/ffc/ffconf.h" || { echo "flashhealth: the
 for c in ff ffunicode ffsystem; do
   [ -f "$D/ffc/$c.o" ] || cc -w -I"$D/ffc" -I"$FFS" -I"$ROOT/vendor/gideon/software/filesystem" -c -o "$D/ffc/$c.o" "$FFS/$c.c"
 done
-INC=(-I"$D/ffc" -I"$FFS" -I"$H" -I"$HB" -I"$HS/io/flash" -I"$HS/components" -I"$HS/infra" -I"$HS/system" -I"$HS/api" -I"$HS/filesystem" -I"$ROOT/vendor/gideon/software/filesystem")
+# tests/hostapp/fhboard first: its FileManager / FileFAT over the same FatFS, for the board half (flashhealth_board.cc) compiled as it is
+INC=(-I"$ROOT/tests/hostapp/fhboard" -I"$D/ffc" -I"$FFS" -I"$H" -I"$HB" -I"$HS/io/flash" -I"$HS/components" -I"$HS/infra" -I"$HS/system" -I"$HS/api" -I"$HS/filesystem" -I"$ROOT/vendor/gideon/software/filesystem")
 TST="$ROOT/tests/hostapp/test_flashhealth.cc"
 FFO=("$D/ffc/ff.o" "$D/ffc/ffunicode.o" "$D/ffc/ffsystem.o")
 build() {   # out, then the sources (the code under test)
   local out="$1"; shift
-  c++ -std=gnu++14 -w "${INC[@]}" -o "$out" "$TST" "$@" "${FFO[@]}" "$T/sha256.o" 2>&1
+  c++ -std=gnu++14 -O2 -w -DFH_DDR2_BASE=fh_bench_ddr2 "${INC[@]}" -o "$out" "$TST" "$@" "${FFO[@]}" "$T/sha256.o" 2>&1
 }
-srcs=("$H/flashhealth.cc" "$H/fatwalk.cc" "$H/guard.cc" "$H/flashfw.cc")
+srcs=("$H/flashhealth.cc" "$H/fatwalk.cc" "$H/guard.cc" "$H/flashfw.cc" "$H/flashhealth_board.cc")
 build "$D/test_flashhealth" "${srcs[@]}"
 "$D/test_flashhealth"
-fh_mutant() {   # name, source file name (in $H), sed expression
+fh_control() {   # name, source file name (in $H), sed expression, the tests that cover it (test_flashhealth's names)
   local name="$1" src="$2" expr="$3" bad="$D/mut_$1.cc" list=()
+  shift 3
   sed -e "$expr" "$H/$src" > "$bad"
   cmp -s "$bad" "$H/$src" && { echo "CONTROL $name: the sed changed nothing" >&2; exit 1; }
   for f in "${srcs[@]}"; do if [ "$(basename "$f")" = "$src" ]; then list+=("$bad"); else list+=("$f"); fi; done
   build "$D/mut_$name" "${list[@]}" || { echo "CONTROL $name: the mutant does not build" >&2; exit 1; }
-  if "$D/mut_$name" > "$D/mut_$name.log" 2>&1; then echo "CONTROL $name: the bench PASSED against the mutant" >&2; exit 1; fi
+  if "$D/mut_$name" "$@" > "$D/mut_$name.log" 2>&1; then echo "CONTROL $name: the bench PASSED against the mutant" >&2; exit 1; fi
   grep -q '^FAIL' "$D/mut_$name.log" || { echo "CONTROL $name: it failed without a red check" >&2; exit 1; }
   echo "control $name: fails as it must ($(grep -c '^FAIL' "$D/mut_$name.log") check(s) red)"
 }
 # S3: today's path (the new copy beside the old one, then the rename) changes the largest free run
-fh_mutant fh_copy_not_inplace guard.cc 's/    int ip = guard_copy_inplace(src, len, crc, why);/    int ip = -1;/'
+fh_control fh_copy_not_inplace guard.cc 's/    int ip = guard_copy_inplace(src, len, crc, why);/    int ip = -1;/' s3
 # S3: the header goes last, the body is written behind a zeroed header
-fh_mutant fh_header_first guard.cc 's/    if (!slot_put(src, 0, 12, len, true) || !slot_put(src, 12, len, 0, false) || !slot_put(src, 0, 12, 0, false)) {/    if (!slot_put(src, 0, len, len, false)) {/'
+fh_control fh_header_first guard.cc 's/    if (!slot_put(src, 0, 12, len, true) || !slot_put(src, 12, len, 0, false) || !slot_put(src, 0, 12, 0, false)) {/    if (!slot_put(src, 0, len, len, false)) {/' s3
 # S1: a slot is written in place; the mutant makes the file again at every start (delete and reserve)
-fh_mutant fh_slot_recreated flashhealth.cc 's/    bool inplace = i >= 0 \&\& !e\[i\].dir \&\& e\[i\].one_run \&\& e\[i\].size >= len;/    bool inplace = false;/'
+fh_control fh_slot_recreated flashhealth.cc 's/    bool inplace = s.pin_found\[0\] \&\& !s.pin\[0\].dir \&\& s.pin\[0\].one_run \&\& s.pin\[0\].size >= len;/    bool inplace = false;/' s1
 # S5: every file is written behind the previous one, from the bottom of the drive
-fh_mutant fh_compact_no_bottom flashhealth.cc 's/    io.fs->bottom();/    ;/'
+fh_control fh_compact_no_bottom flashhealth.cc 's/    io.fs->bottom();/    ;/' s5
 # S5: the backup holds the files' data
-fh_mutant fh_backup_no_data flashhealth.cc 's/        ok = k.append(buf, n);/        ok = true;/'
+fh_control fh_backup_no_data flashhealth.cc 's/        ok = w.put(buf, n);/        ok = true;/' s5
 # S5: the drive is emptied before the files are written back
-fh_mutant fh_compact_no_wipe flashhealth.cc 's/    ok = wipe(io, h);/    ok = true;/'
+fh_control fh_compact_no_wipe flashhealth.cc 's/    ok = wipe(io, h);/    ok = true;/' s5
 # S6: only the chains no file holds are freed
-fh_mutant fh_lost_all_used fatwalk.cc 's/        } else if (!c.seen\[k\]) {/        } else if (true) {/'
-fh_mutant fh_lost_not_freed flashhealth.cc 's/        ok = io.fs->free_chain(h.scan.lost_head\[i\]) \&\& ok;/        ok = true;/'
+fh_control fh_lost_all_used fatwalk.cc 's/        } else if (!c.seen\[k\]) {/        } else if (true) {/' s6
+fh_control fh_lost_not_freed flashhealth.cc 's/        ok = io.fs->free_chain(h.scan.lost_head\[i\]) \&\& ok;/        ok = true;/' s6
+# finding 1: the slots are found by name past the list; the walk reads the read-only attribute; a slot is reserved only as a new file; a slot made new loses its stamp
+fh_control fh_walk_no_pins fatwalk.cc 's/                pin = q;/                ;/' f1
+fh_control fh_walk_no_rdonly fatwalk.cc 's/        t.rdonly = (e\[11\] \& 0x01) != 0;/        t.rdonly = false;/' f1
+fh_control fh_create_always flashhealth_board.cc 's/FA_WRITE | FA_CREATE_NEW, \&f)/FA_WRITE | FA_CREATE_ALWAYS, \&f)/' f1
+fh_control fh_stamp_kept flashhealth.cc 's/    io.fs->remove(q == FH_SLOT_REC ? FH_PATH_RSTAMP : FH_PATH_STAMP);/    ;/' s8 f9
+# finding 2: the backup is read back before the wipe; the write-back needs the end record
+fh_control fh_no_readback flashhealth.cc 's/    if (ok \&\& (!read_container(sink, \&v) || v.records != records || v.token != token)) {/    if (false) {/' f2
+fh_control fh_apply_no_end flashhealth.cc 's/    if (ok \&\& !ended) {/    if (false) {/' f2
+# finding 4: a failed write-back is written back from the backup at once
+fh_control fh_no_immediate_restore flashhealth.cc 's/    if (fh_restore(io, sink, prog, pctx, \&rr)) {/    if (false) {/' f4
+# finding 5: the restore frees what a cut left; a chain the cut did not finish is freeable; Compact never overwrites the backup of a cut rewrite
+fh_control fh_restore_no_free flashhealth.cc 's/    if (h.ok \&\& h.lost_freeable) {/    if (false) {/' f5
+fh_control fh_lost_endmark_only fatwalk.cc 's/            if (s->owner\[nx - 2\] == FAT_OWN_FREE) { good = true; break; }/            if (s->owner[nx - 2] == FAT_OWN_FREE) break;/' f5
+fh_control fh_compact_over_cut flashhealth.cc 's/    if (cut_pending(io, h)) {/    if (false) {/' f5
+# finding 6: a small slot is no missing slot; no rewrite that cannot hold the slots
+fh_control fh_small_is_missing flashhealth.cc 's/            missing\[q\] = !t.exists || (q != FH_SLOT_REC \&\& !t.one_run);/            missing[q] = !t.exists || t.small || (q != FH_SLOT_REC \&\& !t.one_run);/' f6
+fh_control fh_rewrite_without_room flashhealth.cc 's/            if (have < need) {/            if (false) {/' f6
+# finding 8: only the backup the drive's marker names is written back; the start waits for a late medium
+fh_control fh_restore_any_token flashhealth.cc 's/    return this_volume \&\& m.token == v.token;/    return this_volume;/' f8
+fh_control fh_boot_no_wait flashhealth_board.cc 's/    for (int i = 0; i < 60; i++) {/    for (int i = 0; i < 1; i++) {/' f8
+# finding 10: f_expand searches from the bottom
+fh_control fh_expand_from_hint flashhealth_board.cc 's/            fil_of(f)->obj.fs->last_clst = 0xFFFFFFFFu;/            ;/' f9
 echo "run_flashhealth: ok"

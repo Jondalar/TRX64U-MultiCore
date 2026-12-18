@@ -37,6 +37,7 @@ bool hc_fh_backup_medium(void);                                   // D7: the bac
 const char *hc_fh_backup_text(void);                              // "DDR2" or "SD card" / "USB stick" ("DDR2" when no medium is in)
 void hc_fh_backup_step(char *note, int n);
 bool hc_fh_busy(void);                                            // a long action runs: nothing else starts
+const char *hc_fh_blocked(void);                                  // why an action cannot start now (a flash job, the drive's lock in another task, an FTP upload); null: it can
 void hc_fh_compact_ask(char *q, int n);                           // the question of Compact (D7: it names the backup place)
 bool hc_fh_free_lost(char *note, int n);
 bool hc_fh_compact(char *note, int n);
