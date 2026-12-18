@@ -155,7 +155,7 @@ A render test that asserts R1 and R2 (selection inside the view, no overlapping 
 
 ## 10. Learnings 2026-12-18 (T328, T239.4.2 D9, `tests/hostapp/emu_t328.sh`)
 
-- `--screen` came with ue2emu v0.7.3; the pin is v0.8.1 since 2026-12-18 (`UE2EMU_TAG` in ci/lib.sh), so 480p, 720p and 1080p can be pictured everywhere. The
+- `--screen` came with ue2emu v0.7.3; the pin is v0.8.2 since 2026-12-18 (`UE2EMU_TAG` in ci/lib.sh), so 480p, 720p and 1080p can be pictured everywhere. The
   GitHub emulator jobs take their image by digest (`.github/workflows/matrix.yml`): until that digest moves, they run an older ue2emu.
 - Without `--net user` the machine has no Ethernet interface (the emulator sets the capability only with it): the Ethernet page says "No Ethernet interface" and
   every row "(no Ethernet store)". With it the page has its store (Use DHCP Enabled, 10.0.2.15 by the emulator's DHCP). In the builder's container there is no
@@ -163,7 +163,7 @@ A render test that asserts R1 and R2 (selection inside the view, no overlapping 
 - F5's list can be pictured since ue2emu v0.8.1 (S49: the host's random generator at 0x10060920, version 2, GAP 0). With an older ue2emu F5's box says "failed its
   health test": that is the emulator, not the host.
 - release-assets.githubusercontent.com sometimes ends a download with RST about 80 s in; ue2emu 0.8.1's `--net user` then drops the bytes it still buffered
-  for the guest (fixed after 0.8.1 by C64U_emu). With 0.8.1 a core download longer than that breaks off and resumes (T239.4.2 D13, "Resuming from N bytes,
+  for the guest (fixed in v0.8.2). With 0.8.1 a core download longer than that breaks off and resumes (T239.4.2 D13, "Resuming from N bytes,
   try 2 of 4"). A picture of the resume line is real behaviour, not a fault of the screen.
 - A boot.cfg with an auto entry and `direct=1` starts that core at power-on, before any key of the script: ue2emu halts ("IPROG ... no large .cor of --cor-dir").
   For a second run on the same flash, write a boot.cfg with `direct=0` and `default=-1` (tests/updater/fatwrite.py put).
