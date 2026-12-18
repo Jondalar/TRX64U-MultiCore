@@ -29,7 +29,7 @@ DRESULT disk_ioctl(uint8_t, uint8_t cmd, void *b)
     switch (cmd) {
     case CTRL_SYNC: return RES_OK;
     case GET_SECTOR_COUNT: *(uint32_t *)b = NSECT; return RES_OK;
-    case GET_SECTOR_SIZE: *(uint16_t *)b = SS; return RES_OK;
+    case GET_SECTOR_SIZE: *(uint32_t *)b = SS; return RES_OK;   // 32 bits: this ff.c reads a DWORD (as test_flashhealth.cc)
     case GET_BLOCK_SIZE: *(uint32_t *)b = 8; return RES_OK;
     }
     fprintf(stderr, "ioctl %d\n", cmd); return RES_PARERR;

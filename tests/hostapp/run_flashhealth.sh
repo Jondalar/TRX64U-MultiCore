@@ -17,7 +17,10 @@ fi
 D="$T/fh"; mkdir -p "$D/ffc"
 [ -f "$T/sha256.o" ] || cc -c -w -I"$H" -I"$HB" -o "$T/sha256.o" "$HB/sha256.c"
 # the base's ffconf.h of the pc build with f_expand on; the sectors are the board's 4096 bytes (one FatFS sector = one erase sector of the SPI flash, T327 review 2 T1)
-sed -E -e "s/^(#define FF_USE_EXPAND)[[:space:]]+0/\1 1/" -e "s/^(#define FF_USE_CHMOD)[[:space:]]+0/\1 1/" "$ROOT/vendor/gideon/software/chan_fat/pc/ffconf.h" > "$D/ffc/ffconf.h"
+sed -E -e "s/^(#define FF_USE_EXPAND)[[:space:]]+0/\1 1/" -e "s/^(#define FF_USE_CHMOD)[[:space:]]+0/\1 1/" "$ROOT/vendor/gideon/software/chan_fat/pc/ffconf.h" > "$D/ffc/ffconf.h.new"
+# a scratch folder kept from an older run (the builder's tree per branch) holds FatFS objects of the ffconf.h it had then: built again when it differs
+cmp -s "$D/ffc/ffconf.h.new" "$D/ffc/ffconf.h" || { mv "$D/ffc/ffconf.h.new" "$D/ffc/ffconf.h"; rm -f "$D/ffc/ff.o" "$D/ffc/ffunicode.o" "$D/ffc/ffsystem.o"; }
+rm -f "$D/ffc/ffconf.h.new"
 grep -q '^#define FF_USE_EXPAND 1' "$D/ffc/ffconf.h" || { echo "flashhealth: the test ffconf.h did not get f_expand" >&2; exit 1; }
 grep -q '^#define FF_USE_CHMOD 1' "$D/ffc/ffconf.h" || { echo "flashhealth: the test ffconf.h did not get f_chmod and f_utime" >&2; exit 1; }
 for c in ff ffunicode ffsystem; do

@@ -76,7 +76,7 @@ DRESULT disk_ioctl(uint8_t, uint8_t cmd, void *b)
     switch (cmd) {
     case CTRL_SYNC: return RES_OK;
     case GET_SECTOR_COUNT: *(uint32_t *)b = NSECT; return RES_OK;
-    case GET_SECTOR_SIZE: *(uint16_t *)b = SS; return RES_OK;
+    case GET_SECTOR_SIZE: *(uint32_t *)b = SS; return RES_OK;   // 32 bits, as blockdev_flash.cc writes it: this ff.c reads a DWORD (f_mkfs ss, FATFS ssize)
     case GET_BLOCK_SIZE: *(uint32_t *)b = 1; return RES_OK;
     }
     return RES_PARERR;
