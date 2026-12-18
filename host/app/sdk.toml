@@ -48,6 +48,15 @@ name = "webui"
 sources = ["webnet.cc", "webui.cc"]
 headers = ["webnet.h", "webui.h"]
 
+# T239.4.2 P1-P3: HTTPS for the registry client. https.cc: the client and the gate (TLS 1.2 and 1.3, the roots of https_roots.h, NTP once, the DRBG
+# seeded from the generator of trng.h); https_board.cc: its port to lwIP, the RTC and lwIP's SNTP client; mbedTLS 3.6.8 (vendor/mbedtls, its
+# configuration vendor/mbedtls/include/mbedtls/mbedtls_config.h) as one https_tls_<module>.c per module that configuration builds. Their compile
+# needs vendor/mbedtls/include on the include path (APP_EXTRA of ci/lib.sh link_host_app)
+[[library]]
+name = "https"
+sources = ["https.cc", "https_board.cc", "https_tls_aes.c", "https_tls_asn1parse.c", "https_tls_asn1write.c", "https_tls_bignum.c", "https_tls_bignum_core.c", "https_tls_cipher.c", "https_tls_cipher_wrap.c", "https_tls_constant_time.c", "https_tls_ctr_drbg.c", "https_tls_ecdh.c", "https_tls_ecdsa.c", "https_tls_ecp.c", "https_tls_ecp_curves.c", "https_tls_entropy.c", "https_tls_gcm.c", "https_tls_hkdf.c", "https_tls_md.c", "https_tls_mps_reader.c", "https_tls_oid.c", "https_tls_pk.c", "https_tls_pk_ecc.c", "https_tls_pk_wrap.c", "https_tls_pkparse.c", "https_tls_platform.c", "https_tls_platform_util.c", "https_tls_psa_crypto.c", "https_tls_psa_crypto_aead.c", "https_tls_psa_crypto_cipher.c", "https_tls_psa_crypto_client.c", "https_tls_psa_crypto_driver_wrappers_no_static.c", "https_tls_psa_crypto_ecp.c", "https_tls_psa_crypto_hash.c", "https_tls_psa_crypto_mac.c", "https_tls_psa_crypto_rsa.c", "https_tls_psa_crypto_slot_management.c", "https_tls_psa_util.c", "https_tls_rsa.c", "https_tls_rsa_alt_helpers.c", "https_tls_sha256.c", "https_tls_sha512.c", "https_tls_ssl_ciphersuites.c", "https_tls_ssl_client.c", "https_tls_ssl_msg.c", "https_tls_ssl_tls.c", "https_tls_ssl_tls12_client.c", "https_tls_ssl_tls13_client.c", "https_tls_ssl_tls13_generic.c", "https_tls_ssl_tls13_keys.c", "https_tls_x509.c", "https_tls_x509_crt.c"]
+headers = ["https.h", "https_port.h", "https_roots.h", "trng.h"]
+
 [[library]]
 name = "install"
 sources = ["host_core_cm.cc"]
