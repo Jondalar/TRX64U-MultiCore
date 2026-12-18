@@ -5091,18 +5091,33 @@ static void scenarios_ui2(const char *out)
         snprintf(p, sizeof(p), "%s/ui2_f5_update_all_q.png", out); png(p, 2);
         hostui_test_key(KEY_ESCAPE);
         bool no = g_rig_get_calls == g0;
+        // T328 D21 (UI-2's finding): at 480p the summary is one line that is not cut, and the core that failed says why in its row's help when selected
+        hostui_test_mode(VID_SYS_NTSC60, VID_HDMI_480_576);
+        const TrxCanvas c480 = trx_canvas_for(640, 480);
         ui2_steps.clear();
         hostui_test_key('u');
         hostui_test_key(KEY_RETURN);
         std::string d = dl_page();
         size_t a = d.find("  note|");
         printf("ui2 update all: %s; steps %s\n", d.substr(a, d.find('\n', a) - a).c_str(), ui2_steps.c_str());
-        bool sum = d.find("  note|Updated 1 of 2 cores. Not updated: NES") != std::string::npos;
+        static const char *const SUM = "Updated 1 of 2 cores - 1 not updated";
+        bool sum = d.find(std::string("  note|") + SUM + "|bad") != std::string::npos;
+        bool sum480 = sum && shown(SUM) && view_bounds("ui2 480p U summary", c480.w, c480.h) == 0;
+        snprintf(p, sizeof(p), "%s/ui2_f5_update_all_sum_480p.png", out); png_frame(p, 640, 480);
+        static const char *const WHY = "Not updated by U: the file does not match the registry's SHA-256. RETURN or I tries again; its folder (ROMs, saves, configs) stays.";
+        dl_pick("NES");
+        bool why = dl_has((std::string("  help|") + WHY + "\n").c_str()) && shown(WHY) && view_bounds("ui2 480p U reason", c480.w, c480.h) == 0;
+        snprintf(p, sizeof(p), "%s/ui2_f5_update_all_why_480p.png", out); png_frame(p, 640, 480);
+        dl_pick("VC-20 (PAL)");
+        bool other = dl_page().find("Not updated by U") == std::string::npos;           // the updated core's help is its own
+        hostui_test_mode(VID_SYS_PAL50, VID_HDMI_1080P);
         bool vc = dl_row("VC-20 (PAL)").find("|installed|ok|") != std::string::npos, nes = dl_row("NES").find("|update|warn|") != std::string::npos;
         bool host = dl_row("TRX64U MultiCore host").find("|host|host|HOST") != std::string::npos;
         bool steps = ui2_steps == "core 1 of 2;core 2 of 2;";
-        ui2("T239.4.2", "S32", q && no && sum && vc && nes && host && steps, "U asks once with the count (2, the host not counted), <- does nothing; core 1 of 2, 2 of 2; VC-20 updated, NES named with its reason and still marked update");
+        if (!(sum480 && why && other)) printf("ui2 480p summary %d %d, reason %d, other %d\n%s\n", sum, sum480, why, other, dl_page().c_str());
+        ui2("T239.4.2", "S32", q && no && sum && vc && nes && host && steps && why, "U asks once with the count (2, the host not counted), <- does nothing; core 1 of 2, 2 of 2; VC-20 updated, NES still marked update and its row names the reason");
         ui2("T328", "D21", q && sum, "U updates all marked rows after one question and ends with a summary");
+        ui2("T328", "D21", sum480 && why && other, "480p: the summary \"Updated 1 of 2 cores - 1 not updated\" is not cut; NES selected, the info line names its reason, nothing cut (R2); VC-20's help has none");
         dl_pick("NES");
         hostui_test_key(KEY_DELETE);
         hostui_test_key(KEY_RETURN);

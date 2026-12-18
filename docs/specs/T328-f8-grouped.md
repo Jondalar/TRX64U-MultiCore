@@ -191,9 +191,14 @@ Open, for Alex, one at a time:
   `tests/hostapp/run.sh`: red in block `fmt` (`run_fmt.sh`), a link error that is not UI-2's: `hostfs.cc` calls `fh_board_open_slot` since T327's
   `36baa65f6` and `run_fmt.sh` does not link `flashhealth_board.cc`; with that one block left out the suite is green (81 units, rc 0; `test_hostcore`
   1907 passed with the F5 foot).
-- **D19 built (2026-12-18, branch `rel035-nosrc`, #237).** An installed core whose source record names a source that lists it no more (a removed registry, or an id
+- **D19 built, D21's summary fixed (2026-12-18, branch `rel035-nosrc`, #237).** An installed core whose source record names a source that lists it no more (a removed registry, or an id
   every index dropped) is an F5 row without an entry: the `.cor`'s name and version, the registry named in its record, mark `no source`, a help line that says
   so; RETURN and I (D15) say "No registry lists this core - add its registry in F8, tab 4", D and U do nothing, DEL asks and removes it as a listed core; a
-  core without a record is no row; the line "N entries" counts the entries only. Client side: T239.4.2 §5. Evidence: `tests/hostapp/render/run.sh` 3726
-  checks, 0 failed, `PASS T328 D19` (TI-99/4A, downloaded with D, after vecfan/registry is removed: the row, the help, the RETURN line, no fetch for D and U,
-  DEL removes the `.cor` and its record) and `PASS T328 S22` (ZX Spectrum's row as before, TI-99/4A now a row); `ui2_f5_nosource.png`, looked at.
+  core without a record is no row; the line "N entries" counts the entries only. Client side: T239.4.2 §5. D21: UI-2's summary "Updated 1 of 2 cores. Not
+  updated: NES (...)" was cut at 480p; the note is now "Updated k of n cores - m not updated", and the row of a core that failed names its reason in the info
+  line (D6) while it is marked update ("Not updated by U: <reason>. RETURN or I tries again; ..."). Evidence:
+  `tests/hostapp/render/run.sh` 3727 checks, 0 failed, `PASS T328 D19` (TI-99/4A, downloaded with D, after vecfan/registry is removed: the row, the help and
+  the RETURN line at 1080p and 480p, no fetch for D and U, DEL removes the `.cor` and its record), `PASS T328 S22` (ZX Spectrum's row as before, TI-99/4A now
+  a row), `PASS T328 D21: 480p: the summary "Updated 1 of 2 cores - 1 not updated" is not cut; NES selected, the info line names its reason, nothing cut (R2);
+  VC-20's help has none` (`BOUNDS ui2 480p U summary`, `U reason`, `no source line`, `no source help`: 0 outside, 0 cut) and `PASS T239.4.2 S32`; menu
+  simulator `tree=dl`, F5,U,RETURN and four DOWN to NES at 480p and 1080p, and the bench's no-source pictures at 480p and 1080p, looked at.

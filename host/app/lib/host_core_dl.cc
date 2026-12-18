@@ -27,6 +27,12 @@ char g_ptitle[96];
 uint32_t g_pdone, g_ptotal, g_pdrawn;
 int g_pk, g_pn;
 bool g_cancelled;
+struct Failed {                        // T328 D21: a core the last U did not update, and why; its row's help says it while the row is marked update
+    char id[RC_ID_MAX];
+    char why[RC_WHY];
+};
+Failed g_failed[RC_FAILS];
+int g_nfailed;
 
 void copy(char *d, int n, const char *s) { snprintf(d, (size_t)n, "%s", s ? s : ""); }
 void note(const char *t, int tone) { copy(g_note, sizeof(g_note), t); g_note_tone = (uint8_t)tone; }
@@ -158,6 +164,7 @@ void load(void)
     g_ask = HDQ_NONE;
     g_note[0] = 0;
     g_why[0] = 0;
+    g_nfailed = 0;
     memset(&g_gate, 0, sizeof(g_gate));
     if (!g_rc) {
         g_rc = reg_open(g_why, sizeof(g_why));
@@ -275,6 +282,7 @@ void update_all(void)
 {
     RcAllOutcome o;
     memset(&o, 0, sizeof(o));
+    g_nfailed = 0;
     g_rc->set_progress(prog_cb, 0);
     g_rc->set_all_progress(all_cb, 0);
     g_cancelled = false;
@@ -294,12 +302,13 @@ void update_all(void)
         note(m, HCT_OK);
         return;
     }
-    int k = snprintf(m, sizeof(m), "Updated %d of %d core%s. Not updated:", o.updated, o.total, o.total == 1 ? "" : "s");   // T328 D21: a core that fails is named, the others went on
-    for (int i = 0; i < o.nfail && k < (int)sizeof(m) - 8; i++) {
-        const int r = row_of_id(o.fail[i].id);
-        k += snprintf(m + k, sizeof(m) - k, "%s %s (%s)", i ? "," : "", r >= 0 ? g_rc->entry_of(r).name : o.fail[i].id,
-                      o.fail[i].why[0] ? o.fail[i].why : rc_result_str(o.fail[i].result));
+    // T328 D21: the others went on; one line that fits at 480p, and each core that failed says why in its row's help (D6's info line) when selected
+    for (int i = 0; i < o.nfail; i++) {
+        copy(g_failed[i].id, sizeof(g_failed[i].id), o.fail[i].id);
+        copy(g_failed[i].why, sizeof(g_failed[i].why), o.fail[i].why[0] ? o.fail[i].why : rc_result_str(o.fail[i].result));
     }
+    g_nfailed = o.nfail;
+    snprintf(m, sizeof(m), "Updated %d of %d core%s - %d not updated", o.updated, o.total, o.total == 1 ? "" : "s", o.failed);
     note(m, HCT_BAD);
 }
 
@@ -317,6 +326,12 @@ void help_of(int row, char *h, int n)
     }
     const RcEntry &e = g_rc->entry_of(row);
     const char *reg = g_rc->source(e.src).name;
+    for (int i = 0; r.mark == RCM_UPDATE && i < g_nfailed; i++) {   // T328 D21: the reason of the last U
+        if (!strcmp(g_failed[i].id, e.id)) {
+            snprintf(h, (size_t)n, "Not updated by U: %s. RETURN or I tries again; its folder (ROMs, saves, configs) stays.", g_failed[i].why);
+            return;
+        }
+    }
     if (r.mark == RCM_HOST) {
         if (r.flags & RCF_HOST_NEWER) {
             snprintf(h, (size_t)n, "Host update %s. RETURN or I downloads and checks it, then the update asks before it writes. D only downloads it.", e.version);
@@ -359,6 +374,7 @@ void hc_dl_leave(void)
 {
     g_ask = HDQ_NONE;
     g_note[0] = 0;
+    g_nfailed = 0;
     g_state = HDL_CLOSED;
     if (g_rc) {
         g_rc = 0;
