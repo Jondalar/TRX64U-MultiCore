@@ -43,10 +43,14 @@ RcResult t_update_all(RegClient *c, RcAllOutcome *o) { return c->update_all(o); 
 const char *t_result_str(int r) { return rc_result_str(r); }
 bool t_home_medium(const BootCfg *cfg, char *out, int cap) { return rc_home_medium(*cfg, out, cap); }
 bool t_source_url(const char *typed, char *out, int cap, char *name, int ncap) { return rc_source_url(typed, out, cap, name, ncap); }
+bool t_index_kept(RegClient *c) { return c->index_kept(); }
+RcResult t_index_read(RegClient *c, HttpsGate *g) { return c->index_read(g); }
+RcResult t_index_take(RegClient *c) { return c->index_take(); }
 
 const RegApp g_app = {
     sizeof(RegApp), REGAPP_MAJOR, sizeof(RegClient), REGAPP_ABI, t_open, t_close, t_source_add, t_source_remove, t_set_show_test, t_gate, t_load, t_refresh, t_home,
-    t_set_home, t_install, t_download, t_remove, t_install_host, t_update_count, t_update_all, t_result_str, t_home_medium, t_source_url,
+    t_set_home, t_install, t_download, t_remove, t_install_host, t_update_count, t_update_all, t_result_str, t_home_medium, t_source_url, t_index_kept, t_index_read,
+    t_index_take,
 };
 
 void reply(AppCtx *ctx, const char *text)

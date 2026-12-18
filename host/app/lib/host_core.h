@@ -40,7 +40,8 @@ enum HcCtx {
     HCX_DL_ASK,            // T328 D16, D21: F5, the question of DEL or U: RETURN says yes, every other key no
     HCX_DL_HOME,           // T239.4.2 S16: F5, the question of the home medium (an empty boot menu): LEFT / RIGHT another medium, RETURN yes, <- no
     HCX_DL_GATE,           // T328 D20: F5 has no list (the box of the four checks, no client, no index): RETURN tries again
-    HCX_DL_BUSY,           // T328 D22: F5, a download runs (its bar is up): <- cancels it (the progress callback reads the key; the context names it in the foot)
+    HCX_DL_BUSY,           // T328 D22: F5, a download runs (its bar is up): <- cancels it (the progress callback reads the key; the context names it in the foot);
+                           // T239.4.2 D10: also while the indexes are read on their task: <- cancels the read, no global key leaves F5 before it ended
     HCX_N,
     HCX_GLOBAL = HCX_N,    // the keys of every context (the F keys, V); consulted first (not in HCX_PICTURE and HCX_FIND)
     HCX_LIST               // T296: the default keys of every list context (hc_ctx_is_list): consulted after the context's own entries, so a view's own row wins (F5: + and - move an entry)
@@ -75,7 +76,8 @@ enum HcCtx {
     X(SET_POWER_YES, "set.power_yes") X(SET_POWER_NO, "set.power_no") \
     X(DL_INSTALL, "download.install") X(DL_KEY_INSTALL, "download.install_key") X(DL_DOWNLOAD, "download.download") X(DL_REMOVE, "download.remove") \
     X(DL_ALL, "download.update_all") X(DL_RETRY, "download.retry") X(DL_YES, "download.yes") X(DL_NO, "download.no") \
-    X(DL_HOME_PREV, "download.home_prev") X(DL_HOME_NEXT, "download.home_next") X(REG_ADD, "registry.add") X(REG_REMOVE, "registry.remove")
+    X(DL_HOME_PREV, "download.home_prev") X(DL_HOME_NEXT, "download.home_next") X(REG_ADD, "registry.add") X(REG_REMOVE, "registry.remove") \
+    X(DL_READ, "download.read")
 
 enum HcAct {
 #define HC_X(e, n) HCA_##e,

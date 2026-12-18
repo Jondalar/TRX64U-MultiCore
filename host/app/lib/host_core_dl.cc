@@ -1,5 +1,7 @@
 // T328 D14-D22, T239.4.2 (UI-2): F5 Download and the sources of F8 tab 4 Registries (host_core_dl.h). The rules are the client's (regclient.cc); this file
-// keeps the page (the window, the question, the bar, the note) and says what an outcome means in one line.
+// keeps the page (the window, the question, the bar, the note) and says what an outcome means in one line. T239.4.2 D10: F5 shows the kept list at once
+// and reads the indexes behind it on a task of its own; while that task runs nothing here calls into the client (it would run in the app beside the
+// read): the page reads only the client's inline accessors, and hc_dl_poll takes the result on the screen's task.
 #include "host_core_dl.h"
 #include "host_core.h"
 #include "host_core_flow.h"
@@ -29,6 +31,17 @@ char g_ptitle[96];
 uint32_t g_pdone, g_ptotal, g_pdrawn;
 int g_pk, g_pn;
 bool g_cancelled;
+// T239.4.2 D10: the read of the indexes on its own task
+RcWatch g_w;                           // written by the read (or a download) through the client (regclient.h: seq odd while it is written)
+RcWatch g_wv;                          // the last whole copy of it
+volatile bool g_rd;                    // the read's task runs
+bool g_stop;                           // <- came while it runs
+bool g_app;                            // the registry app is being loaded (reg_open)
+bool g_read_start;                     // a read began in this start of the host: the first F5 of each start reads, the next ones show the kept list
+bool g_close_after;                    // F5 was left while the read ran: the client goes when it has ended
+HttpsGate g_rgate;                     // the read's four checks
+RcResult g_rr;
+uint32_t g_wdrawn, g_wseen;
 struct Failed {                        // T328 D21: a core the last U did not update, and why; its row's help says it while the row is marked update
     char id[RC_ID_MAX];
     char why[RC_WHY];
@@ -76,6 +89,8 @@ const char *name_of(int row) { return g_rc->has_entry(row) ? g_rc->entry_of(row)
 
 void bar_begin(const RcEntry &e, int k, int n)
 {
+    memset((void *)&g_w, 0, sizeof(g_w));
+    memset(&g_wv, 0, sizeof(g_wv));
     snprintf(g_ptitle, sizeof(g_ptitle), "Downloading %s %s", e.name, e.version);
     g_pdone = 0;
     g_ptotal = e.size;
@@ -150,7 +165,103 @@ void fail_note(const char *name, int r, const RcOutcome &o)
     note(m, HCT_BAD);
 }
 
-void load(void)
+// The watch as it was last whole (the read's task may be in the middle of writing it)
+void wsnap(void)
+{
+    for (int i = 0; i < 8; i++) {
+        const uint32_t s0 = g_w.seq;
+        __sync_synchronize();
+        if (s0 & 1) {
+            continue;
+        }
+        RcWatch c;
+        memcpy(&c, (const void *)&g_w, sizeof(c));
+        __sync_synchronize();
+        if (g_w.seq == s0) {
+            memcpy(&g_wv, &c, sizeof(c));
+            return;
+        }
+    }
+}
+
+void read_task(void *)
+{
+    g_rr = g_rc->index_read(&g_rgate);
+    __sync_synchronize();
+    g_w.over = true;
+}
+
+void read_end(void)
+{
+    g_rd = false;
+    const RcResult r = g_rc->index_take();
+    if (g_close_after) {                                           // F5 was left meanwhile
+        g_close_after = false;
+        g_state = HDL_CLOSED;
+        g_rc = 0;
+        reg_close();
+        return;
+    }
+    char m[200];
+    if (r == RCR_GATE) {
+        g_gate = g_rgate;
+    }
+    if (g_rc->read_time()) {                                       // a list: the new one, or the kept one when this read got none
+        g_state = HDL_LIST;
+        clamp();
+        if (r == RCR_OK) {
+            for (int i = 0; i < g_rc->source_count(); i++) {     // a source that did not answer: the others are listed (T239.4.2 S21)
+                if (!g_rc->source(i).ok) {
+                    snprintf(m, sizeof(m), "%s was not read: %s", g_rc->source(i).name, g_rc->source(i).why);
+                    note(m, HCT_WARN);
+                    break;
+                }
+            }
+        } else if (r == RCR_GATE) {
+            snprintf(m, sizeof(m), "Not read anew. %s", g_gate.why[0] ? g_gate.why : "R reads again.");
+            note(m, HCT_WARN);
+        } else {
+            snprintf(m, sizeof(m), "Not read anew: %s. R reads again.", g_rc->index_why()[0] ? g_rc->index_why() : "no answer");
+            note(m, r == RCR_DOWNLOAD ? HCT_MUTED : HCT_WARN);
+        }
+        return;
+    }
+    if (r == RCR_GATE) {
+        g_state = HDL_GATE;
+        return;
+    }
+    g_state = HDL_NOINDEX;
+    if (r == RCR_DOWNLOAD) {
+        copy(g_why, sizeof(g_why), "Not read: cancelled. Press RETURN to read the registries.");
+        return;
+    }
+    const RcSource &s = g_rc->source(0);
+    snprintf(g_why, sizeof(g_why), "No registry gave its list (%s: %s). Check the network, then press RETURN.", s.name, s.why[0] ? s.why : "no answer");
+}
+
+// D10: the read on its own task; the overlay names its step, <- stops it (hc_dl_key), hc_dl_poll takes its result
+void read_start(void)
+{
+    memset((void *)&g_w, 0, sizeof(g_w));
+    memset(&g_wv, 0, sizeof(g_wv));
+    g_rc->set_watch(&g_w);
+    g_rd = true;
+    g_stop = false;
+    g_read_start = true;
+    g_note[0] = 0;
+    g_wdrawn = now();
+    g_wseen = 0;
+    paint();                                                       // the gate may ask NTP (up to 25 s) and each source is read over TLS: the overlay is up first
+    if (!g_e.spawn || !g_e.spawn(g_e.ctx, read_task, 0)) {
+        read_task(0);                                              // no task could be had: on this one, as before D10
+    }
+    if (g_w.over) {
+        read_end();
+    }
+}
+
+// F5 opens (again false), or RETURN on the box of the checks / R reads anew (again true)
+void load(bool again)
 {
     g_ask = HDQ_NONE;
     g_note[0] = 0;
@@ -158,7 +269,11 @@ void load(void)
     g_nfailed = 0;
     memset(&g_gate, 0, sizeof(g_gate));
     if (!g_rc) {
+        g_state = HDL_LOADING;
+        g_app = true;
+        paint();                                                   // loading the app from the flash drive takes a moment: the overlay says so
         g_rc = reg_open(g_why, sizeof(g_why));
+        g_app = false;
     }
     if (!g_rc) {
         g_state = HDL_NOCLIENT;
@@ -167,34 +282,17 @@ void load(void)
         }
         return;
     }
-    g_state = HDL_LOADING;
-    paint();                                                       // the gate may ask NTP (up to 25 s) and each source is read over TLS: the page says so first
-    if (!g_rc->gate(&g_gate)) {
-        g_state = HDL_GATE;
-        return;
-    }
-    const RcResult r = g_rc->load();
-    if (r == RCR_GATE) {
-        g_rc->gate(&g_gate);
-        g_state = HDL_GATE;
-        return;
-    }
-    if (r == RCR_NO_INDEX) {
-        g_state = HDL_NOINDEX;
-        const RcSource &s = g_rc->source(0);
-        snprintf(g_why, sizeof(g_why), "No registry gave its list (%s: %s). Check the network, then press RETURN.", s.name, s.why[0] ? s.why : "no answer");
-        return;
-    }
-    g_state = HDL_LIST;
-    clamp();
-    for (int i = 0; i < g_rc->source_count(); i++) {             // a source that did not answer: the others are listed (T239.4.2 S21)
-        if (!g_rc->source(i).ok) {
-            char m[200];
-            snprintf(m, sizeof(m), "%s was not read: %s", g_rc->source(i).name, g_rc->source(i).why);
-            note(m, HCT_WARN);
-            break;
+    g_rc->set_watch(&g_w);
+    if (!again && g_rc->index_kept()) {                            // D10: the kept list at once, with the time it was read
+        g_state = HDL_LIST;
+        clamp();
+        if (g_read_start) {
+            return;                                                // read in this start already: R reads anew
         }
+    } else if (!again || g_state != HDL_LIST) {
+        g_state = HDL_LOADING;
     }
+    read_start();
 }
 
 void home_ask(int act, int row)
@@ -351,6 +449,7 @@ void hc_dl_init(const HcDlEnv *e)
     }
     hc_dl_leave();                                                // a new start holds no client and no question of the last one
     g_sel = g_first = 0;
+    g_read_start = false;                                         // D10: the first F5 of this start reads
 }
 
 void hc_dl_geometry(int rows)
@@ -359,13 +458,45 @@ void hc_dl_geometry(int rows)
     clamp();
 }
 
-void hc_dl_enter(void) { load(); }
+void hc_dl_enter(void)
+{
+    if (g_rd) {                                                   // F5 again while its read runs: it goes on
+        g_close_after = false;
+        return;
+    }
+    load(false);
+}
+
+bool hc_dl_poll(void)
+{
+    if (!g_rd) {
+        return false;
+    }
+    if (g_w.over) {
+        __sync_synchronize();
+        read_end();
+        return true;
+    }
+    const uint32_t t = now();
+    if (g_w.seq != g_wseen && t - g_wdrawn >= 150) {              // as a download's bar: at most every 150 ms
+        g_wseen = g_w.seq;
+        g_wdrawn = t;
+        return true;
+    }
+    return false;
+}
 
 void hc_dl_leave(void)
 {
     g_ask = HDQ_NONE;
     g_note[0] = 0;
     g_nfailed = 0;
+    if (g_rd) {                                                   // the read's task still runs in the client: it stops, and the client goes when it has ended
+        g_w.cancel = true;
+        g_stop = true;
+        g_close_after = true;
+        return;
+    }
     g_state = HDL_CLOSED;
     if (g_rc) {
         g_rc = 0;
@@ -375,10 +506,11 @@ void hc_dl_leave(void)
 
 int hc_dl_state(void) { return g_state; }
 bool hc_dl_busy(void) { return g_busy; }
+bool hc_dl_reading(void) { return g_rd; }
 
 int hc_dl_ctx(void)
 {
-    if (g_busy) {
+    if (g_busy || g_rd) {
         return HCX_DL_BUSY;
     }
     if (g_ask == HDQ_HOME) {
@@ -393,6 +525,60 @@ int hc_dl_ctx(void)
     return HCX_DOWNLOAD;
 }
 
+// T328 D22, T239.4.2 D10: the box in the middle: what runs, the step it is at, the bar, the bytes; U adds "core k of n", a read of several registries
+// "registry k of n"
+static void overlay(HcDlView *v)
+{
+    v->busy = true;
+    v->foot = HCF_DL_BUSY;
+    v->prange = 1;
+    if (g_app) {
+        copy(v->ptitle, sizeof(v->ptitle), "Reading the registries");
+        copy(v->pwhat, sizeof(v->pwhat), "Loading the registry app");
+        v->foot = -1;                                              // nothing to cancel: the app comes from the flash drive
+        return;
+    }
+    wsnap();
+    const RcWatch &w = g_wv;
+    uint32_t done = w.done, total = w.total;
+    if (g_busy) {
+        copy(v->ptitle, sizeof(v->ptitle), g_ptitle);
+        done = g_pdone;
+        total = g_ptotal;
+        if (g_pn) {
+            snprintf(v->pstep, sizeof(v->pstep), "core %d of %d", g_pk, g_pn);
+        }
+    } else {
+        copy(v->ptitle, sizeof(v->ptitle), "Reading the registries");
+        if (w.nsrc > 1) {
+            snprintf(v->pstep, sizeof(v->pstep), "registry %d of %d", w.src + 1, w.nsrc);
+        }
+    }
+    if (g_stop) {
+        copy(v->pwhat, sizeof(v->pwhat), "Stopping ...");
+    } else if (w.step == RCS_CONNECT) {
+        snprintf(v->pwhat, sizeof(v->pwhat), "Connecting to %s", w.host);
+    } else if (w.step == RCS_INDEX) {
+        snprintf(v->pwhat, sizeof(v->pwhat), "Reading the index of %s", w.name);
+    } else if (w.step == RCS_FILE && w.host[0]) {
+        snprintf(v->pwhat, sizeof(v->pwhat), "Receiving from %s", w.host);
+    } else {
+        copy(v->pwhat, sizeof(v->pwhat), g_busy ? "Starting the download" : "Checking the network and the clock");
+    }
+    char a[24], b[24];
+    group(a, sizeof(a), done);
+    if (total) {
+        group(b, sizeof(b), total);
+        snprintf(v->pbytes, sizeof(v->pbytes), "%s of %s bytes", a, b);
+        const unsigned pct = (unsigned)((uint64_t)done * 100 / total);
+        snprintf(v->ppct, sizeof(v->ppct), "%u %s", pct > 100 ? 100 : pct, "%");   // the firmware's printf has no %% (it prints both)
+        v->pval = (int)(done / 1024);
+        v->prange = (int)(total / 1024) ? (int)(total / 1024) : 1;
+    } else if (done) {
+        snprintf(v->pbytes, sizeof(v->pbytes), "%s bytes", a);
+    }
+}
+
 void hc_dl_view(HcDlView *v)
 {
     memset(v, 0, sizeof(*v));
@@ -405,6 +591,9 @@ void hc_dl_view(HcDlView *v)
     switch (g_state) {
     case HDL_LOADING:
         copy(v->sub, sizeof(v->sub), "Reading the registries ...");
+        if (g_rd || g_app) {
+            overlay(v);
+        }
         return;
     case HDL_NOCLIENT:
     case HDL_NOINDEX:
@@ -453,6 +642,14 @@ void hc_dl_view(HcDlView *v)
     } else {
         snprintf(v->sub, sizeof(v->sub), "%d entr%s from %d registries", ne, ne == 1 ? "y" : "ies", ok);
     }
+    char when[32] = "";
+    if (g_e.when && g_rc->read_time()) {                            // D10: when the list was read (the kept one too)
+        g_e.when(g_e.ctx, g_rc->read_time(), when, sizeof(when));
+    }
+    if (when[0]) {
+        const size_t k = strlen(v->sub);
+        snprintf(v->sub + k, sizeof(v->sub) - k, ", read %s", when);
+    }
     if (!v->n) {
         copy(v->empty, sizeof(v->empty), g_rc->show_test() ? "The registries list no core for this board."
                                                             : "The registries list no core for this board. F8, tab 4: Show test entries lists the test entries too.");
@@ -479,21 +676,8 @@ void hc_dl_view(HcDlView *v)
     if (v->n > g_rows) {
         snprintf(v->pos, sizeof(v->pos), "%d-%d of %d", g_first + 1, g_first + g_rows > v->n ? v->n : g_first + g_rows, v->n);
     }
-    if (g_busy) {                                                  // T328 D22: the name, the bytes of the entry's size, the percentage; U adds "core k of n"
-        copy(v->ptitle, sizeof(v->ptitle), g_ptitle);
-        char a[24], b[24];
-        group(a, sizeof(a), g_pdone);
-        group(b, sizeof(b), g_ptotal);
-        snprintf(v->pbytes, sizeof(v->pbytes), "%s of %s bytes", a, b);
-        const unsigned pct = g_ptotal ? (unsigned)((uint64_t)g_pdone * 100 / g_ptotal) : 0;
-        snprintf(v->ppct, sizeof(v->ppct), "%u %s", pct > 100 ? 100 : pct, "%");   // the firmware's printf has no %% (it prints both)
-        if (g_pn) {
-            snprintf(v->pstep, sizeof(v->pstep), "core %d of %d", g_pk, g_pn);
-        }
-        v->pval = (int)(g_pdone / 1024);
-        v->prange = (int)(g_ptotal / 1024) ? (int)(g_ptotal / 1024) : 1;
-        v->busy = true;
-        v->foot = HCF_DL_BUSY;
+    if (g_busy || g_rd) {                                          // T328 D22, D10: the overlay of the download or the read
+        overlay(v);
         return;
     }
     help_of(g_sel, v->help, sizeof(v->help));                     // the help of the selected row (not while a download runs: its bar says what happens)
@@ -526,11 +710,15 @@ void hc_dl_key(int a)
 {
     const int ctx = hc_dl_ctx();
     if (ctx == HCX_DL_BUSY) {
+        if (g_rd && a == HCA_BACK) {                               // D10: the read stops at its next read or write; the kept list stays
+            g_w.cancel = true;
+            g_stop = true;
+        }
         return;
     }
     if (ctx == HCX_DL_GATE) {
         if (a == HCA_DL_RETRY) {
-            load();
+            load(true);
         }
         return;
     }
@@ -610,6 +798,9 @@ void hc_dl_key(int a)
         if (g_rc->update_count()) {
             g_ask = HDQ_ALL;
         }
+        break;
+    case HCA_DL_READ:                                              // T239.4.2 D10: R reads the registries anew, behind the list
+        load(true);
         break;
     }
 }

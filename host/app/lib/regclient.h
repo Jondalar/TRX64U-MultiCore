@@ -10,6 +10,8 @@
 //   <medium>/cores/<id>.cor.part                 the download, until its size and SHA-256 equal the entry
 //   <medium>/cores/<id>.cor.old                  the old .cor, for the instant of a replace only
 //   <medium>/txu/<id>-<version>.txu              a host entry (kind host), handed to the existing .txu update
+//   RC_KEEP_FILE                                 D10: the index of every source as last read, with the time it was read (flash drive only)
+//   RC_SESSIONS_FILE                             D11: the kept TLS sessions (https.h); it holds keys: flash drive only, never on SD or USB, in no report or backup
 #ifndef HOST_REGCLIENT_H
 #define HOST_REGCLIENT_H
 
@@ -34,6 +36,9 @@
 #define RC_FILE_MAX    56          // a file name RcEnv::files hands over (hostfs.h HostDirEntry::name)
 #define RC_PARTS       16          // the .txu.part files of one medium's txu folder load() cleans in one go
 
+#define RC_KEEP_FILE     "/Flash/trx/registry.idx"   // T239.4.2 D10: "keep the index on /Flash/trx, as the row cache of T229 is"
+#define RC_SESSIONS_FILE "/Flash/trx/tls.sessions"   // T239.4.2 D11: "The host should store that for 7 days"; the flash drive's compaction must leave it out of its backup
+#define RC_KEEP_MAX      (128 * 1024)                // the biggest kept file read back
 #define RC_OFFICIAL_URL "https://github.com/trx64-mc/registry"   // T239.4 D17, D19: the one source the package ships; the default; not removable (T239.4.2 D1)
 
 enum RcListed { RCL_STABLE = 0, RCL_TEST, RCL_HIDDEN };          // T239.4.6 D1: "stable", "test", "hidden"; a missing field is stable (S29)
@@ -165,6 +170,21 @@ struct RcAllOutcome {
     } fail[RC_FAILS];
 };
 
+// T239.4.2 D10: what a read of the indexes or a download is doing now, for the screen's overlay. The screen owns it (RegClient::set_watch); the task that runs
+// the transfer writes it: `seq` is odd while it writes, so the screen copies it when `seq` is even and the same before and after. `cancel` is the screen's: the
+// transfer ends at its next read or write ("Cancelled"), and a read keeps the list that was shown.
+enum RcStep { RCS_NONE = 0, RCS_CHECKS, RCS_CONNECT, RCS_INDEX, RCS_FILE };
+struct RcWatch {
+    volatile uint32_t seq;
+    int step;                      // RcStep: the four checks (network, clock, TLS, random generator), a connection, the index of a source, the bytes of a file
+    int src, nsrc;                 // a read: the source k (from 0) of n
+    char name[48];                 // a read: that source's name (owner/repo)
+    char host[64];                 // RCS_CONNECT: the host the connection goes to
+    uint32_t done, total;          // RCS_INDEX, RCS_FILE: bytes so far; total 0 while the size is not known
+    volatile bool cancel;          // set by the screen
+    volatile bool over;            // the read is over (index_read returned): the screen calls index_take on its own task
+};
+
 // What an action did, for the note UI-2 shows.
 struct RcOutcome {
     char path[160];                // the .cor written, or the .txu of a host entry (hand it to the .txu update with its confirmation, S24)
@@ -188,6 +208,7 @@ RcEnv &rc_board_env(void);
 class RegClient {
 public:
     explicit RegClient(RcEnv &env);
+    ~RegClient();
 
     // ---- the sources (S21, F8 tab 4) ---------------------------------------------------------------------------------------------------------------
     int source_count() const { return nsrc_; }
@@ -202,6 +223,18 @@ public:
     // ---- the list (F5 Download, S9, S10, S27-S29) --------------------------------------------------------------------------------------------------
     bool gate(HttpsGate *g);                                                // https_gate: the box of four checks (T328 D20); true when all four are there
     RcResult load();                                                        // reads the index of every source; RCR_GATE (nothing fetched), RCR_NO_INDEX (no source answered), else RCR_OK
+                                                                            // (index_read and index_take in one, on one task)
+    // T239.4.2 D10: F5 shows the kept list at once and reads anew behind it
+    bool index_kept();                                                      // RC_KEEP_FILE (and D11's sessions): true when it is there, decodes, and is of this build, this part and
+                                                                            // this list of sources; the list and its rows are then the kept one, read_time() says when it was read
+    RcResult index_read(HttpsGate *g);                                      // the network half of load(): the gate (g), then every source's index into memory. It writes no file and
+                                                                            // nothing count(), row(), entry() or source() show, so it may run on a task of its own while the screen
+                                                                            // shows the list; it reports through the watch. RCR_GATE, RCR_NO_INDEX, RCR_DOWNLOAD (cancelled), RCR_OK
+    RcResult index_take();                                                  // on the screen's task after index_read: an index read becomes the list (as load()), the kept file and the
+                                                                            // sessions are written; a read that got none changes no row (its result again; index_why() says why)
+    uint32_t read_time() const { return read_utc_; }                        // the wall-clock second the list was read (0: no list)
+    const char *index_why() const { return iwhy_; }                         // why the last read gave no list ("" when it did)
+    void set_watch(RcWatch *w) { watch_ = w; }
     void refresh();                                                         // the rows again from what is on the media and in boot.cfg (after an action, or when the media changed)
     int count() const { return nrows_; }
     const RcRow &row(int i) const { return rows_[i]; }
@@ -242,6 +275,17 @@ private:
     int (*aprog_)(void *, int, int, int);
     void *aprog_ctx_;
     bool batch_;                   // update_all: act() leaves refresh() to the end of the run
+    RcWatch *watch_;               // D10: the screen's (null: none)
+    struct RcRead *read_;          // D10: what index_read got, until index_take
+    uint32_t read_utc_;            // D10: when the list was read
+    int wstep_;                    // D10: what the body of the transfer that runs is: RCS_INDEX or RCS_FILE
+    bool sess_in_;                 // D11: the sessions file was taken by this client
+    char iwhy_[RC_WHY];
+    void sessions_in();
+    void sessions_out();
+    void keep_save(const struct RcRead *rd);
+    void clean_cut();
+    static int watch_cb(void *ctx, int what, const char *host, int64_t n);
     void load_sources();
     bool save_sources();
     int parse_index(int src, const char *text, int n, const char *part);

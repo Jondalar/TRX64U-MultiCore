@@ -24,7 +24,7 @@ void https_watch(https_watch_fn fn, void *ctx);
 // T239.4.2 D11: the TLS sessions the client keeps, one per host name: the server's ticket with its resumption secret, from the handshake that gave it. The next
 // connection to that host offers it and resumes when the server takes it (a refusal is a full handshake, no error). A session is used for at most
 // HTTPS_SESSION_DAYS and never past the lifetime the server gave it; an older one is dropped unused. The registry client keeps them in a file on the flash
-// drive (REG_SESSIONS_FILE, regapp.h) as the image below: a magic, the sessions (host, the wall-clock second the ticket came, the server's lifetime, the bytes
+// drive (RC_SESSIONS_FILE, regclient.h) as the image below: a magic, the sessions (host, the wall-clock second the ticket came, the server's lifetime, the bytes
 // of mbedtls_ssl_session_save, which carry mbedTLS's own version and options) and the SHA-256 of all of it.
 #define HTTPS_SESSION_DAYS 7
 #define HTTPS_SESSIONS_MAX 3                                   // the hosts the client fetches from
@@ -34,4 +34,5 @@ int https_sessions_take(const uint8_t *img, size_t n);         // the sessions o
 int https_sessions_image(uint8_t *out, size_t cap);            // the image of the sessions kept now; -1 when cap is too small
 bool https_sessions_changed(void);                             // a session came or went since the last take or image
 bool https_last_resumed(void);                                 // the last handshake resumed a kept session (mbedTLS's handshake skipped the certificate)
+uint32_t https_utc(void);                                      // the wall clock in seconds since 1970 (UTC), 0 while it is not set (D10: when the index was read)
 #endif

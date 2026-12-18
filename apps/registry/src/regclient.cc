@@ -1,5 +1,6 @@
 // The host's registry client (T239.4.2), logic only: regclient.h says what it is and what it needs. No core is named here (T192 D24).
 #include "regclient.h"
+#include "regabi.h"
 #include "sha256.h"
 #include "semver.h"
 #include <stdio.h>
@@ -663,8 +664,10 @@ int cmp_path(const char *a, const char *b) { return strcasecmp(a, b); }
 // ---- the client -------------------------------------------------------------------------------------------------------------------------------
 
 RegClient::RegClient(RcEnv &env)
-    : env_(env), nsrc_(0), nent_(0), nrows_(0), nskip_(0), nloose_(0), prog_(0), prog_ctx_(0), aprog_(0), aprog_ctx_(0), batch_(false)
+    : env_(env), nsrc_(0), nent_(0), nrows_(0), nskip_(0), nloose_(0), prog_(0), prog_ctx_(0), aprog_(0), aprog_ctx_(0), batch_(false), watch_(0), read_(0),
+      read_utc_(0), wstep_(0), sess_in_(false)
 {
+    iwhy_[0] = 0;
     memset(src_, 0, sizeof(src_));
     memset(ent_, 0, sizeof(ent_));
     memset(rows_, 0, sizeof(rows_));
@@ -808,10 +811,29 @@ bool RegClient::gate(HttpsGate *g)
 
 namespace {
 
+// D10: the screen's watch, written by the task that runs the transfer (regclient.h RcWatch: `seq` odd while it is written)
+void wput(RcWatch *w, int step, const char *host, uint32_t done, uint32_t total)
+{
+    if (!w) {
+        return;
+    }
+    w->seq = w->seq + 1;
+    __sync_synchronize();
+    w->step = step;
+    if (host) {
+        copy(w->host, (int)sizeof(w->host), host);
+    }
+    w->done = done;
+    w->total = total;
+    __sync_synchronize();
+    w->seq = w->seq + 1;
+}
+
 struct Buf {
     char *p;
     int n, cap;
     bool over;
+    RcWatch *w;
 };
 
 int buf_sink(void *c, const uint8_t *d, size_t n)
@@ -823,68 +845,518 @@ int buf_sink(void *c, const uint8_t *d, size_t n)
     }
     memcpy(b->p + b->n, d, n);
     b->n += (int)n;
+    if (b->w) {
+        wput(b->w, RCS_INDEX, 0, (uint32_t)b->n, b->w->total);
+    }
     return 0;
+}
+
+// The kept file (D10): "TRXRIDX1", REGAPP_ABI, the host's version, the FPGA part, the second it was read, the sources (address, read or not, why not, the
+// index as it came), the SHA-256 of all of it. Numbers little endian; a text is its length (16 bits) and its bytes.
+const char KEEP_MAGIC[8] = { 'T', 'R', 'X', 'R', 'I', 'D', 'X', '1' };
+
+struct Out {
+    uint8_t *p;
+    uint32_t n, cap;
+    void put(const void *d, uint32_t k)
+    {
+        if (n + k <= cap) {
+            memcpy(p + n, d, k);
+        }
+        n += k;
+    }
+    void u32(uint32_t v)
+    {
+        const uint8_t b[4] = { (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) };
+        put(b, 4);
+    }
+    void str(const char *t)
+    {
+        const uint32_t k = (uint32_t)strlen(t);
+        const uint8_t b[2] = { (uint8_t)k, (uint8_t)(k >> 8) };
+        put(b, 2);
+        put(t, k);
+    }
+};
+
+struct In {
+    const uint8_t *p, *e;
+    bool bad;
+    const uint8_t *take(uint32_t k)
+    {
+        if (bad || (uint32_t)(e - p) < k) {
+            bad = true;
+            return 0;
+        }
+        const uint8_t *r = p;
+        p += k;
+        return r;
+    }
+    uint32_t u32()
+    {
+        const uint8_t *b = take(4);
+        return b ? (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24 : 0;
+    }
+    bool str(char *out, int cap)
+    {
+        const uint8_t *b = take(2);
+        const uint32_t k = b ? (uint32_t)b[0] | (uint32_t)b[1] << 8 : 0;
+        const uint8_t *t = take(k);
+        if (!t || (int)k >= cap) {
+            bad = true;
+            out[0] = 0;
+            return false;
+        }
+        memcpy(out, t, k);
+        out[k] = 0;
+        return true;
+    }
+};
+
+const char *part_of(int fpga_type) { return fpga_type == 2 ? "t50" : fpga_type == 3 ? "t100" : 0; }
+
+// A whole small file into the heap (one byte more, a 0 after it); null when it is not there or is bigger than cap
+uint8_t *read_all(FoFs &fs, const char *path, uint32_t cap, uint32_t *n)
+{
+    FoStat st;
+    *n = 0;
+    if (!fs.stat(path, &st) || st.dir || st.size > cap) {
+        return 0;
+    }
+    uint8_t *b = (uint8_t *)malloc((size_t)st.size + 1);
+    void *h = b ? fs.open_read(path) : 0;
+    if (!h) {
+        free(b);
+        return 0;
+    }
+    uint32_t k = 0;
+    int r;
+    while (k < st.size && (r = fs.read(h, b + k, (uint32_t)st.size - k)) > 0) {
+        k += (uint32_t)r;
+    }
+    fs.close(h);
+    b[k] = 0;
+    *n = k;
+    return b;
+}
+
+// The flash drive's folder of the host (RC_KEEP_FILE, RC_SESSIONS_FILE): made when it is not there
+bool write_flash(FoFs &fs, const char *path, const uint8_t *d, uint32_t n)
+{
+    char dir[FO_PATH_MAX];
+    copy(dir, sizeof(dir), path);
+    char *sl = strrchr(dir, '/');
+    if (sl) {
+        *sl = 0;
+        FoStat st;
+        if (!fs.stat(dir, &st)) {
+            fs.make_dir(dir);
+        }
+    }
+    void *h = fs.open_write(path);
+    if (!h) {
+        return false;
+    }
+    const bool ok = fs.write(h, d, n);
+    return fs.close(h) && ok;
 }
 
 }  // namespace
 
+// What index_read got (on the heap until index_take): per source read or not, why not, and the index as it came
+struct RcRead {
+    RcResult r;
+    uint32_t utc;
+    const char *part;
+    bool ok[RC_SOURCES];
+    char why[RC_SOURCES][RC_WHY];
+    char *body[RC_SOURCES];
+    int len[RC_SOURCES];
+};
+
+static void read_free(RcRead *rd)
+{
+    if (rd) {
+        for (int i = 0; i < RC_SOURCES; i++) {
+            free(rd->body[i]);
+        }
+        free(rd);
+    }
+}
+
+RegClient::~RegClient()
+{
+    read_free(read_);
+}
+
+// D11: the TLS sessions of the file, once per client (F5 opens; an action that runs without F5's list); a file that does not decode is ignored, and the
+// next image is written over it
+void RegClient::sessions_in()
+{
+    if (sess_in_) {
+        return;
+    }
+    sess_in_ = true;
+    uint32_t n = 0;
+    uint8_t *b = read_all(env_.fs(), RC_SESSIONS_FILE, HTTPS_SESSIONS_IMAGE, &n);
+    const int k = https_sessions_take(b ? b : (const uint8_t *)"", b ? n : 0);
+    free(b);
+    if (b && k < 0) {
+        env_.log("registry: " RC_SESSIONS_FILE " does not decode: ignored, the next one is written over it");
+    }
+}
+
+// D11: the sessions to the file when one came or went; none left: the file goes. Only on the flash drive; the bytes never reach the log.
+void RegClient::sessions_out()
+{
+    if (!https_sessions_changed()) {
+        return;
+    }
+    uint8_t *b = (uint8_t *)malloc(HTTPS_SESSIONS_IMAGE);
+    const int n = b ? https_sessions_image(b, HTTPS_SESSIONS_IMAGE) : -1;
+    FoFs &fs = env_.fs();
+    char l[120];
+    if (n > 0 && b[8] == 0) {                                       // the count: no session left
+        fs.remove(RC_SESSIONS_FILE);
+    } else if (n > 0) {
+        snprintf(l, sizeof(l), "registry: %d TLS session%s kept in " RC_SESSIONS_FILE, b[8], b[8] == 1 ? "" : "s");
+        env_.log(write_flash(fs, RC_SESSIONS_FILE, b, (uint32_t)n) ? l : "registry: " RC_SESSIONS_FILE " could not be written");
+    }
+    free(b);
+}
+
 RcResult RegClient::load()
 {
     HttpsGate g;
-    if (!gate(&g)) {
-        return RCR_GATE;
+    sessions_in();
+    index_read(&g);
+    return index_take();
+}
+
+// D10: the kept list. Refused (false, nothing changes but the log line): not there, does not decode (its SHA-256), another host or app build, another FPGA
+// part, another list of sources, an index that no longer parses.
+bool RegClient::index_kept()
+{
+    sessions_in();
+    FoFs &fs = env_.fs();
+    uint32_t n = 0;
+    uint8_t *b = read_all(fs, RC_KEEP_FILE, RC_KEEP_MAX, &n);
+    if (!b) {
+        return false;
     }
-    nent_ = 0;
-    nskip_ = 0;
-    int t = env_.fpga_type();
-    const char *part = t == 2 ? "t50" : t == 3 ? "t100" : 0;
-    char *body = (char *)malloc(RC_INDEX_MAX + 1);
-    if (!body) {
+    const char *why = 0;
+    char t[RC_URL_MAX];
+    const char *part = part_of(env_.fpga_type());
+    uint8_t dig[32];
+    if (n < sizeof(KEEP_MAGIC) + 32) {
+        why = "too short";
+    } else {
+        sha256_t c;
+        sha256_init(&c);
+        sha256_update(&c, b, n - 32);
+        sha256_final(&c, dig);
+        if (memcmp(dig, b + n - 32, 32) || memcmp(b, KEEP_MAGIC, sizeof(KEEP_MAGIC))) {
+            why = "it does not decode";
+        }
+    }
+    In in = { b + sizeof(KEEP_MAGIC), b + n - 32, false };
+    uint32_t utc = 0;
+    const uint8_t *body[RC_SOURCES];
+    uint32_t len[RC_SOURCES];
+    bool ok[RC_SOURCES];
+    char swhy[RC_SOURCES][RC_WHY];
+    if (!why && in.u32() != REGAPP_ABI) {
+        why = "it is of another build";
+    }
+    if (!why && (!in.str(t, sizeof(t)) || strcmp(t, env_.host_version()))) {
+        why = "it is of another host";
+    }
+    if (!why && (!in.str(t, sizeof(t)) || !part || strcmp(t, part))) {
+        why = "it is of another FPGA part";
+    }
+    if (!why) {
+        utc = in.u32();
+        if (in.u32() != (uint32_t)nsrc_) {
+            why = "the list of registries changed";
+        }
+    }
+    for (int i = 0; !why && i < nsrc_; i++) {
+        if (!in.str(t, sizeof(t)) || strcmp(t, src_[i].url)) {
+            why = "the list of registries changed";
+            break;
+        }
+        const uint8_t *o = in.take(1);
+        ok[i] = o && *o;
+        in.str(swhy[i], RC_WHY);
+        len[i] = in.u32();
+        body[i] = in.take(len[i]);
+        if (in.bad) {
+            why = "it does not decode";
+        }
+    }
+    if (!why && in.p != in.e) {
+        why = "it does not decode";
+    }
+    if (!why) {
+        nent_ = 0;
+        nskip_ = 0;
+        for (int i = 0; i < nsrc_ && !why; i++) {
+            src_[i].ok = false;
+            copy(src_[i].why, RC_WHY, swhy[i]);
+            if (!ok[i]) {
+                continue;
+            }
+            char *tx = (char *)malloc(len[i] + 1);                  // parse_index reads a text with a 0 after it
+            if (!tx) {
+                why = "no heap";
+                break;
+            }
+            memcpy(tx, body[i], len[i]);
+            tx[len[i]] = 0;
+            const int before = nent_;
+            if (parse_index(i, tx, (int)len[i], part) < 0) {
+                nent_ = before;
+                why = "an index in it no longer parses";
+            } else {
+                src_[i].ok = true;
+            }
+            free(tx);
+        }
+        if (why) {
+            nent_ = 0;
+            nskip_ = 0;
+            for (int i = 0; i < nsrc_; i++) {
+                src_[i].ok = false;
+                src_[i].why[0] = 0;
+            }
+        }
+    }
+    free(b);
+    if (why) {
+        char l[160];
+        snprintf(l, sizeof(l), "registry: " RC_KEEP_FILE " is not taken (%s): the list is read anew", why);
+        env_.log(l);
+        return false;
+    }
+    read_utc_ = utc;
+    refresh();
+    return true;
+}
+
+int RegClient::watch_cb(void *ctx, int what, const char *host, int64_t n)
+{
+    RegClient *c = (RegClient *)ctx;
+    RcWatch *w = c->watch_;
+    if (what == HTTPS_W_CONNECT) {
+        wput(w, RCS_CONNECT, host, 0, 0);
+    } else if (what == HTTPS_W_BODY) {
+        wput(w, c->wstep_, 0, 0, n > 0 && n < 0x7fffffff ? (uint32_t)n : 0);
+    }
+    if (c->wstep_ == RCS_FILE && c->prog_ && w && w->step == RCS_CONNECT) {   // a download runs on the screen's task: while it connects the screen paints too,
+        if (c->prog_(c->prog_ctx_, 0, w->total)) {                            // and <- stops it there (in the bytes the sink calls it)
+            return 1;
+        }
+    }
+    return w && w->cancel ? 1 : 0;
+}
+
+// D10: the network half: no file, nothing the screen shows (count, row, entry, source) is touched; it may run on a task of its own
+RcResult RegClient::index_read(HttpsGate *g)
+{
+    read_free(read_);
+    read_ = (RcRead *)calloc(1, sizeof(RcRead));
+    RcRead *rd = read_;
+    if (!rd) {
+        memset(g, 0, sizeof(*g));
         return RCR_NO_INDEX;
     }
+    rd->r = RCR_NO_INDEX;
+    wput(watch_, RCS_CHECKS, 0, 0, 0);
+    if (!gate(g)) {
+        rd->r = RCR_GATE;
+        return rd->r;
+    }
+    rd->part = part_of(env_.fpga_type());
+    char *scratch = rd->part ? (char *)malloc(RC_INDEX_MAX + 1) : 0;
+    wstep_ = RCS_INDEX;
+    https_watch(watch_cb, this);
     int good = 0;
-    for (int i = 0; i < nsrc_; i++) {
-        RcSource &s = src_[i];
-        s.ok = false;
-        s.why[0] = 0;
-        if (!part) {
-            copy(s.why, RC_WHY, "this board's FPGA part has no registry index");
+    bool stop = false;
+    for (int i = 0; i < nsrc_ && !stop; i++) {
+        if (!rd->part) {
+            copy(rd->why[i], RC_WHY, "this board's FPGA part has no registry index");
             continue;
         }
+        if (!scratch) {
+            copy(rd->why[i], RC_WHY, "no heap for the index");
+            continue;
+        }
+        if (watch_) {
+            RcWatch *w = watch_;
+            w->seq = w->seq + 1;
+            __sync_synchronize();
+            w->src = i;
+            w->nsrc = nsrc_;
+            copy(w->name, (int)sizeof(w->name), src_[i].name);
+            __sync_synchronize();
+            w->seq = w->seq + 1;
+        }
         char url[RC_URL_MAX + 48];
-        snprintf(url, sizeof(url), "%s/releases/download/index/index-%s.json", s.url, part);
-        Buf b = { body, 0, RC_INDEX_MAX, false };
+        snprintf(url, sizeof(url), "%s/releases/download/index/index-%s.json", src_[i].url, rd->part);
+        Buf b = { scratch, 0, RC_INDEX_MAX, false, watch_ };
         char why[RC_WHY] = "";
-        int st = https_get(url, buf_sink, &b, why, sizeof(why));
-        if (b.over) {
-            copy(s.why, RC_WHY, "the index file is too big");
+        const int st = https_get(url, buf_sink, &b, why, sizeof(why));
+        if (watch_ && watch_->cancel) {
+            stop = true;
+            copy(rd->why[i], RC_WHY, "cancelled");
+        } else if (b.over) {
+            copy(rd->why[i], RC_WHY, "the index file is too big");
         } else if (st != 200) {
             if (st < 0) {
-                copy(s.why, RC_WHY, why[0] ? why : "no answer");
+                copy(rd->why[i], RC_WHY, why[0] ? why : "no answer");
             } else {
-                snprintf(s.why, RC_WHY, "HTTP %d", st);
+                snprintf(rd->why[i], RC_WHY, "HTTP %d", st);
             }
+        } else if ((rd->body[i] = (char *)malloc((size_t)b.n + 1)) == 0) {
+            copy(rd->why[i], RC_WHY, "no heap for the index");
         } else {
-            body[b.n] = 0;
-            int before = nent_;
-            int r = parse_index(i, body, b.n, part);
-            if (r < 0) {
-                nent_ = before;
-            } else {
-                s.ok = true;
-                good++;
-            }
+            memcpy(rd->body[i], scratch, (size_t)b.n);
+            rd->body[i][b.n] = 0;
+            rd->len[i] = b.n;
+            rd->ok[i] = true;
+            good++;
         }
-        if (!s.ok) {
-            char l[160];
-            snprintf(l, sizeof(l), "registry: %s: %s", s.name, s.why);
+    }
+    https_watch(0, 0);
+    free(scratch);
+    rd->utc = https_utc();
+    rd->r = stop ? RCR_DOWNLOAD : good ? RCR_OK : RCR_NO_INDEX;
+    return rd->r;
+}
+
+// D10: on the screen's task after index_read: a read that got an index is the list (each index parsed as it came), the kept file and the sessions are
+// written; one that got none (the checks, no source, cancelled) changes no row and says why in index_why()
+RcResult RegClient::index_take()
+{
+    RcRead *rd = read_;
+    read_ = 0;
+    iwhy_[0] = 0;
+    if (!rd) {
+        copy(iwhy_, RC_WHY, "no heap for the read");
+        return RCR_NO_INDEX;
+    }
+    const RcResult r = rd->r;
+    char l[200];
+    for (int i = 0; i < nsrc_ && r != RCR_GATE; i++) {
+        if (!rd->ok[i] && rd->why[i][0]) {
+            snprintf(l, sizeof(l), "registry: %s: %s", src_[i].name, rd->why[i]);
             env_.log(l);
         }
     }
-    free(body);
-    // What an interrupted download or replace left behind (S18): an .old comes back when the .cor is not there; a .part goes, unless no .cor could be had
-    // and it is the entry's file, size and SHA-256 as the medium gives it back: then a replace whose restore failed left the checked download, and it takes the
-    // name (review A4). A cut host download in <medium>/txu (<id>-<version>.txu.part) goes too (review A5).
+    if (r == RCR_OK) {
+        nent_ = 0;
+        nskip_ = 0;
+        int good = 0;
+        for (int i = 0; i < nsrc_; i++) {
+            src_[i].ok = false;
+            copy(src_[i].why, RC_WHY, rd->why[i]);
+            if (!rd->ok[i]) {
+                continue;
+            }
+            const int before = nent_;
+            if (parse_index(i, rd->body[i], rd->len[i], rd->part) < 0) {
+                nent_ = before;
+                rd->ok[i] = false;                                    // not kept either
+                snprintf(l, sizeof(l), "registry: %s: %s", src_[i].name, src_[i].why);
+                env_.log(l);
+            } else {
+                src_[i].ok = true;
+                good++;
+            }
+        }
+        if (good) {
+            read_utc_ = rd->utc;
+            keep_save(rd);
+        } else {
+            read_utc_ = 0;
+            nent_ = 0;
+        }
+        read_free(rd);
+        clean_cut();
+        refresh();
+        sessions_out();
+        return good ? RCR_OK : RCR_NO_INDEX;
+    }
+    if (r == RCR_DOWNLOAD) {
+        copy(iwhy_, RC_WHY, "cancelled");
+    } else if (r == RCR_NO_INDEX) {
+        for (int i = 0; i < nsrc_ && !iwhy_[0]; i++) {
+            if (rd->why[i][0]) {
+                snprintf(iwhy_, RC_WHY, "%s: %s", src_[i].name, rd->why[i]);
+            }
+        }
+    }
+    if (!read_utc_) {                                               // no list (none kept): the sources say why, as before D10
+        nent_ = 0;
+        nskip_ = 0;
+        for (int i = 0; i < nsrc_; i++) {
+            src_[i].ok = false;
+            copy(src_[i].why, RC_WHY, rd->why[i]);
+        }
+        refresh();
+    }
+    read_free(rd);
+    if (r != RCR_GATE) {
+        sessions_out();
+    }
+    return r;
+}
+
+// D10: the indexes of the list as they came (rd: the read that made the list), to RC_KEEP_FILE
+void RegClient::keep_save(const RcRead *rd)
+{
+    Out o = { 0, 0, 0 };
+    for (int pass = 0; pass < 2; pass++) {                          // the size, then the bytes
+        o.put(KEEP_MAGIC, sizeof(KEEP_MAGIC));
+        o.u32(REGAPP_ABI);
+        o.str(env_.host_version());
+        o.str(rd->part);
+        o.u32(read_utc_);
+        o.u32((uint32_t)nsrc_);
+        for (int i = 0; i < nsrc_; i++) {
+            o.str(src_[i].url);
+            const uint8_t ok = rd->ok[i] ? 1 : 0;
+            o.put(&ok, 1);
+            o.str(rd->ok[i] ? "" : rd->why[i]);
+            o.u32(rd->ok[i] ? (uint32_t)rd->len[i] : 0);
+            if (rd->ok[i]) {
+                o.put(rd->body[i], (uint32_t)rd->len[i]);
+            }
+        }
+        if (pass == 0) {
+            if (o.n + 32 > RC_KEEP_MAX || (o.p = (uint8_t *)malloc(o.n + 32)) == 0) {
+                env_.log("registry: the list is too big to be kept on the flash drive");
+                return;
+            }
+            o.cap = o.n + 32;
+            o.n = 0;
+        }
+    }
+    sha256_t c;
+    sha256_init(&c);
+    sha256_update(&c, o.p, o.n);
+    sha256_final(&c, o.p + o.n);
+    if (!write_flash(env_.fs(), RC_KEEP_FILE, o.p, o.n + 32)) {
+        env_.log("registry: " RC_KEEP_FILE " could not be written");
+    }
+    free(o.p);
+}
+
+// What an interrupted download or replace left behind (S18): an .old comes back when the .cor is not there; a .part goes, unless no .cor could be had
+// and it is the entry's file, size and SHA-256 as the medium gives it back: then a replace whose restore failed left the checked download, and it takes the
+// name (review A4). A cut host download in <medium>/txu (<id>-<version>.txu.part) goes too (review A5).
+void RegClient::clean_cut()
+{
     char media[RC_MEDIA][RC_MEDIUM_MAX];
     int nm = env_.media(media, RC_MEDIA);
     FoFs &fs = env_.fs();
@@ -941,8 +1413,6 @@ RcResult RegClient::load()
             env_.log(l);
         }
     }
-    refresh();
-    return good ? RCR_OK : RCR_NO_INDEX;
 }
 
 // The medium that holds <id>.cor (the first of the media), 1 and `medium` filled; 0 when none.
@@ -1168,6 +1638,7 @@ struct Dl {
     bool werr, over, cancel;
     int (*prog)(void *, uint32_t, uint32_t);
     void *pctx;
+    RcWatch *w;                                                     // D10: the screen's overlay
 };
 
 int dl_sink(void *c, const uint8_t *d, size_t n)
@@ -1183,6 +1654,7 @@ int dl_sink(void *c, const uint8_t *d, size_t n)
     }
     sha256_update(&s->sha, d, (uint32_t)n);
     s->got += (uint32_t)n;
+    wput(s->w, RCS_FILE, 0, s->got, s->want);
     if (s->prog && s->prog(s->pctx, s->got, s->want)) {
         s->cancel = true;
         return 1;
@@ -1209,6 +1681,7 @@ RcResult RegClient::fetch(const RcEntry &e, const char *dir, const char *part_pa
     d.want = e.size;
     d.prog = prog_;
     d.pctx = prog_ctx_;
+    d.w = watch_;
     sha256_init(&d.sha);
     d.h = fs.open_write(part_path);
     if (!d.h) {
@@ -1216,10 +1689,18 @@ RcResult RegClient::fetch(const RcEntry &e, const char *dir, const char *part_pa
         return RCR_WRITE;
     }
     char why[RC_WHY] = "";
+    wput(watch_, RCS_FILE, "", 0, e.size);                        // no host yet: "Starting the download" until it connects
+    wstep_ = RCS_FILE;
+    sessions_in();                                                  // D11
+    https_watch(watch_cb, this);                                    // D10: the overlay names the connection; <- stops it there too
     int st = https_get(e.url, dl_sink, &d, why, sizeof(why));
+    https_watch(0, 0);
+    if (!batch_) {
+        sessions_out();                                             // update_all: once at its end
+    }
     bool closed = fs.close(d.h);
     RcResult r = RCR_OK;
-    if (d.cancel) {
+    if (d.cancel || !strcmp(why, "Cancelled")) {                     // <- in the bytes, or (D10) while it connects
         copy(o->why, RC_WHY, "cancelled");
         r = RCR_DOWNLOAD;
     } else if (d.werr) {
@@ -1440,6 +1921,7 @@ RcResult RegClient::update_all(RcAllOutcome *o)
         }
     }
     batch_ = false;
+    sessions_out();                                                    // D11: once for the run
     refresh();
     return ret;
 }

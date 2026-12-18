@@ -1434,7 +1434,7 @@ int dump_download(char *out, int cap)
         o.add("  empty|%s\n", v.empty);
     }
     if (v.busy) {
-        o.add("  bar|%s|%s|%s|%s\n", v.ptitle, v.pbytes, v.ppct, v.pstep);
+        o.add("  bar|%s|%s|%s|%s|%s\n", v.ptitle, v.pwhat, v.pbytes, v.ppct, v.pstep);
     }
     o.add("  help|%s\n", v.help);
     o.add("  note|%s|%s\n", v.note, tone_name(v.note_tone));

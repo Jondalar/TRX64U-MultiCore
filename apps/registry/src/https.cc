@@ -197,6 +197,12 @@ static void kept_drop(int i, const char *why)
 bool https_sessions_changed(void) { return g_kept_changed; }
 bool https_last_resumed(void) { return g_resumed; }
 
+uint32_t https_utc(void)
+{
+    const HttpsPort *p = https_port();
+    return p->clock_valid() ? (uint32_t)p->utc_seconds() : 0;
+}
+
 static void put32(uint8_t *p, uint32_t v)
 {
     p[0] = (uint8_t)v;

@@ -1091,11 +1091,38 @@ bool https_gate(HttpsGate *g)
     return g_rig_gate_fail == 0;
 }
 static void (*g_rig_chunk)(void);                         // the bench looks at the screen between two chunks of a transfer (T328 D22)
+// T239.4.2 D10, D11: https.h's watch (a connection, the body, a poll per chunk) and the kept TLS sessions (none on the bench: run_https.sh tests them)
+static https_watch_fn g_rig_watch;
+static void *g_rig_watch_ctx;
+void https_watch(https_watch_fn fn, void *ctx) { g_rig_watch = fn; g_rig_watch_ctx = ctx; }
+int https_sessions_take(const uint8_t *, size_t n) { return n ? -1 : 0; }
+int https_sessions_image(uint8_t *out, size_t cap)
+{
+    static const uint8_t none[44] = { 'T', 'R', 'X', 'T', 'L', 'S', 'S', '1' };
+    if (cap < sizeof(none)) return -1;
+    memcpy(out, none, sizeof(none));
+    return (int)sizeof(none);
+}
+bool https_sessions_changed(void) { return false; }
+bool https_last_resumed(void) { return false; }
+uint32_t g_rig_utc = 1797600000;                          // 2026-12-18 13:20 UTC: when the bench's registries are read
+uint32_t https_utc(void) { return g_rig_utc; }
+static int rig_watch(int what, const char *url, int64_t n)
+{
+    char host[64] = "";
+    const char *h = strncmp(url, "https://", 8) ? url : url + 8;
+    snprintf(host, sizeof(host), "%.*s", (int)strcspn(h, "/"), h);
+    return g_rig_watch ? g_rig_watch(g_rig_watch_ctx, what, host, n) : 0;
+}
 int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen)
 {
     g_rig_get_calls++;
     if (strncmp(url, "https://", 8)) {
         snprintf(why, (size_t)whylen, "not https");
+        return -1;
+    }
+    if (rig_watch(HTTPS_W_CONNECT, url, 0)) {
+        snprintf(why, (size_t)whylen, "Cancelled");
         return -1;
     }
     char p[700];
@@ -1104,12 +1131,25 @@ int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen
     if (!f) {
         return 404;
     }
+    fseek(f, 0, SEEK_END);
+    const long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    if (rig_watch(HTTPS_W_BODY, url, size)) {
+        fclose(f);
+        snprintf(why, (size_t)whylen, "Cancelled");
+        return -1;
+    }
     static uint8_t buf[16384];
     size_t n;
     while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
         g_bench_ticks += 40;
         if (g_rig_chunk) {
             g_rig_chunk();
+        }
+        if (rig_watch(HTTPS_W_POLL, url, 0)) {
+            fclose(f);
+            snprintf(why, (size_t)whylen, "Cancelled");
+            return -1;
         }
         if (sink(ctx, buf, n)) {
             fclose(f);

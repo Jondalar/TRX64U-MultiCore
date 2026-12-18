@@ -66,9 +66,13 @@ static RcResult t_all(RegClient *, RcAllOutcome *) { return RCR_OK; }
 static const char *t_str(int) { return "from the app"; }
 static bool t_home_medium(const BootCfg *, char *o, int cap) { snprintf(o, cap, "USB0"); return true; }
 static bool t_url(const char *, char *, int, char *, int) { return false; }
+static int g_calls_kept, g_calls_read, g_calls_take;
+static bool t_kept(RegClient *) { g_calls_kept++; return true; }                       // T239.4.2 D10
+static RcResult t_read(RegClient *, HttpsGate *) { g_calls_read++; return RCR_OK; }
+static RcResult t_take(RegClient *) { g_calls_take++; return RCR_OK; }
 
 static RegApp g_table = { sizeof(RegApp), REGAPP_MAJOR, sizeof(RegClient), REGAPP_ABI, t_open, t_close, t_add, t_rm, t_show, t_gate, t_load, t_refresh, t_home, t_set_home,
-                          t_row, t_row, t_row, t_row, t_update_count, t_all, t_str, t_home_medium, t_url };
+                          t_row, t_row, t_row, t_row, t_update_count, t_all, t_str, t_home_medium, t_url, t_kept, t_read, t_take };
 
 static void *g_keep;              // a block the app takes in app_main: the account of the image holds it until the close
 
@@ -258,6 +262,8 @@ int main(int argc, char **argv)
         CHECK(rl.open(&src, env, why, sizeof(why)) == rc);         // a second open gives the same client
         CHECK(rc->count() == 0);                                   // an inline accessor reads the app's block
         CHECK(rc->load() == RCR_OK && g_calls_load == 1);
+        HttpsGate hg;
+        CHECK(rc->index_kept() && rc->index_read(&hg) == RCR_OK && rc->index_take() == RCR_OK && g_calls_kept == 1 && g_calls_read == 1 && g_calls_take == 1);
         CHECK(rc->update_count() == 3 && g_calls_update == 1);
         CHECK(!strcmp(rc_result_str(RCR_OK), "from the app"));
         char m[16];
@@ -269,7 +275,7 @@ int main(int argc, char **argv)
         CHECK(g_calls_close == 1 && !rl.live() && h.live.empty());
         CHECK(rc_result_str(RCR_OK) && strcmp(rc_result_str(RCR_OK), "from the app"));   // nothing is loaded: the host's own words
         CHECK(rc->load() == RCR_NO_INDEX && g_calls_load == 1);                         // a stale client calls nothing
-        printf("open PASS: client of the app, load/update_count/result_str/home through its table, close gives back every block\n");
+        printf("open PASS: client of the app, load/update_count/result_str/home and D10's index_kept/index_read/index_take through its table, close gives back every block\n");
         // and again: a close and an open
         MemSource src2(good);
         RegClient *rc2 = rl.open(&src2, env, why, sizeof(why));
