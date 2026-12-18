@@ -15,6 +15,13 @@
 namespace {
 
 HcDlEnv g_e;
+// boot.cfg may have changed (a line added, refreshed or removed): the boot menu's per-entry state no longer lines up and is read again
+static void menu_changed(void)
+{
+    if (g_e.menu_changed) {
+        g_e.menu_changed(g_e.ctx);
+    }
+}
 RegClient *g_rc;                       // held while F5 is up (reg_open on entry, reg_close on leaving)
 int g_state = HDL_CLOSED;
 char g_why[160];
@@ -335,6 +342,9 @@ void act(int row, int what)                                       // what: 1 ins
     }
     g_busy = false;
     g_rc->set_progress(0, 0);
+    if (e.kind != RCK_HOST && what == 1) {
+        menu_changed();                                            // also after a failure: a replace can fail after its line moved
+    }
     clamp();
     if (r == RCR_HOME_ASK) {
         home_ask(e.kind == RCK_HOST ? (what == 1 ? 3 : 4) : what, row);
@@ -379,6 +389,7 @@ void update_all(void)
     g_busy = false;
     g_rc->set_progress(0, 0);
     g_rc->set_all_progress(0, 0);
+    menu_changed();
     clamp();
     char m[200];
     if (o.cancelled) {
@@ -773,6 +784,7 @@ void hc_dl_key(int a)
             memset(&o, 0, sizeof(o));
             g_cancelled = false;                                       // a cancel of an earlier download is not this remove's reason (review C7)
             const RcResult r = g_rc->remove(g_ask_row, &o);
+            menu_changed();
             clamp();
             if (r != RCR_OK) {
                 fail_note(name, r, o);

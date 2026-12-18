@@ -1768,6 +1768,7 @@ static bool dl_spawn(void *, void (*fn)(void *), void *arg)
     return xTaskCreate(dl_task, "Registry", 8 * configMINIMAL_STACK_SIZE, NULL, tskIDLE_PRIORITY + 1, NULL) == pdPASS;
 }
 #endif
+static void dl_menu_changed(void *) { lazy_reset(); }        // F5 wrote boot.cfg: every entry is read again, as after a move or a removal
 static void dl_when(void *, uint32_t utc, char *out, int n)
 {
     const time_t t = (time_t)utc;
@@ -5209,7 +5210,7 @@ static void fh_progress(void *, int pct, const char *what)
 static bool fh_abort(void *) { return abort_key(); }
 static void dlfh_init(void)
 {
-    static const HcDlEnv de = { dl_paint, dl_abort, dl_update_txu, dl_media, dl_now, dl_spawn, dl_when, 0 };
+    static const HcDlEnv de = { dl_paint, dl_abort, dl_update_txu, dl_media, dl_now, dl_spawn, dl_when, dl_menu_changed, 0 };
     hc_dl_init(&de);
     static const HcFhEnv fe = { fh_progress, fh_abort, 0 };
     hc_fh_init(&fe);

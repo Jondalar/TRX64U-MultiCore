@@ -16,6 +16,7 @@ struct HcDlEnv {
     uint32_t (*now)(void *ctx);
     bool (*spawn)(void *ctx, void (*fn)(void *), void *arg);    // D10: fn(arg) on a task of its own (false: none could be had; the read then runs on this one)
     void (*when)(void *ctx, uint32_t utc, char *out, int n);    // D10: the wall-clock second as the screen shows a time ("2026/12/18 14:05")
+    void (*menu_changed)(void *ctx);                             // an install, update or remove may have written boot.cfg: the boot menu reads its entries again
     void *ctx;
 };
 void hc_dl_init(const HcDlEnv *e);

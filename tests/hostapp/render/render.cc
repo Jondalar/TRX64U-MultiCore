@@ -5185,6 +5185,13 @@ static void scenarios_ui2(const char *out)
         hostui_test_key(KEY_RETURN);
         bool removed = fsize("/SD/cores/c128.cor") < 0 && !in_menu("/SD/cores/c128.cor") && same_as("/SD/cores/c128/saves/game.sav", 64, 3)
                        && dl_has("  note|Commodore 128 removed; its folder stays|") && dl_row("Commodore 128").find("|trx64-mc/registry||muted|") != std::string::npos;
+        hostui_test_key(KEY_F1);                                       // the boot menu reads what F5 wrote, without a restart
+        hostui_test_lazy_drain();
+        const int ai = hc_in_menu("/SD/cores/amiga1200.cor");
+        bool known = ai >= 0 && hc_est(ai) != ES_UNKNOWN;
+        if (!known) printf("ui2 menu after F5: entry %d state %d\n", ai, ai >= 0 ? (int)hc_est(ai) : -1);
+        hostui_test_key(KEY_F5);
+        ui2("T239.4.2", "S20", known, "a core installed from F5 has its state in the boot menu at once (no \"?\" until a restart): F5 tells the menu that boot.cfg changed");
         ui2("T328", "S20", inst && i_key && d_key && asked && kept && removed, "RETURN and I install and add to the boot menu, D only downloads; DEL asks, <- keeps it, RETURN removes it");
         ui2("T239.4.2", "S15", removed, "the remove from F5: the .cor and its menu line go, the folder with its saves stays");
     }
