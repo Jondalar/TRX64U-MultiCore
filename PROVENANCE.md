@@ -16,6 +16,7 @@ more detailed than this page are linked, not repeated:
 | `cores/coleco/PROVENANCE.md`, `cores/coleco/CREDITS.md` | the ColecoVision core: upstream commit, what was taken, files adapted from the host's cores |
 | `cores/<name>/rtl/NOTICE` | one per vendored core (amiga, amiga1200, apple2, atari800, c264, cpc, neogeo, nes, snes, ti99, vc20, zx, zxnext): upstream, commit, header terms, what was left out, what was changed |
 | `cores/<name>/rtl/COPYING`, `LICENSE` | the licence texts the upstream trees ship (cpc, nes, snes, zx, zxnext: GPL; c264: GPL-3; amiga `src/fx68k`: GPL-3) |
+| `vendor/mbedtls/README.md` | Mbed TLS: the release, the tarball's sha256, what was taken, our configuration, how to renew |
 | `LICENSING.md`, `LICENSE` | the licence of our own code |
 
 ## 1. What is built, and where licences meet
@@ -177,6 +178,7 @@ The `NOTICE` file of each core is the record of its upstream, commit, header ter
 |---|---|---|---|---|
 | Ultimate application software | `vendor/gideon/software`, `vendor/gideon/apps`, `vendor/gideon/tools`, `vendor/gideon/target`, `vendor/gideon/roms` (our own copy of Gideon Zweijtzer's 1541ultimate, https://github.com/GideonZ/1541ultimate, our fork, branch `trx64/main`, commit in `vendor/gideon/VENDOR.md`; files listed in `tools/gideon_app.list`) | Gideon Zweijtzer and contributors | GPL-3 (`LICENSING.md`); third-party trees inside it (FreeRTOS, FatFS, lwIP, LVGL, httpd) under their own licences, which sit next to their files | Our branch on top of his; what `host-app/`, `coreapp/` and the update_trx installer compile. The application the `trx64` and `c64u` cores run is built elsewhere (T100 D15) |
 | Host application copies | `host-app/software/<dir>/` | Byte-for-byte copies of the Ultimate application's files, licence headers untouched; `host-app/PROVENANCE.md` lists every file with origin and sha256 and records the commit of the fork the copy is taken from | GPL-3 (Gideon's headers); `software/api/jsmn.h` MIT (its header) | Marked MODIFIED in that list: `keyboard_c64.cc`, `trx_io.cc/.h`, `usb_hid.cc/.h`, `trx_lv_port.cc/.h`; the patches are `host-app/patches/` (GPL-3, they change GPL-3 files) |
+| TLS library of the host's HTTPS client (T239.4.2) | `vendor/mbedtls` (`include/`, `library/`, `LICENSE`), compiled through `host/app/lib/https_tls_<module>.c` (one `#include` of the module each) | Mbed TLS 3.6.8, https://github.com/Mbed-TLS/mbedtls, tag `mbedtls-3.6.8`; tarball sha256 in `vendor/mbedtls/README.md` | Apache-2.0 OR GPL-2.0-or-later (`vendor/mbedtls/LICENSE`, the file headers) | None in its files; the configuration `include/mbedtls/mbedtls_config.h` is ours and replaces upstream's |
 | Linked, not copied | `host-app/software/FreeRTOS`, `chan_fat`, `httpd`, `lvgl`, `lwip` | Symlinks to the copies in `vendor/gideon/software` | their own licences (next to their files) | none |
 | Makefiles | `host-app/target/` | Derived from `target/common`, `target/libs/riscv/{lwip,lvgl}` and `target/u64ii/riscv/ultimate` of the Ultimate application (trimmed) | GPL-3 | C64 side removed |
 | Host application proper | `host/app/lib/` and the host's rows in `coreapp/src/` (incl. `sha256.c`: "SHA-256 (FIPS 180-4), written for the TRX64 host boot app"), `tools/hostapp_vendor.py`, `tools/build_hostapp.sh` | Ours | GPL-3.0-or-later | - |
@@ -262,7 +264,7 @@ and the part concerned is removed (section 2).
   SPI, Ethernet MAC, USB host, UCI, 1541 drive and our patches; the boot ROM derived from his loader; the overlay
   fonts); MIT OR Apache-2.0 (HDMI encoder, `vendor/icepi/hdmi`); AMD/Xilinx IP terms (GT wizard, primitives). The host
   application in the same file: GPL-3 (copies of the Ultimate application, MIT for `jsmn.h`); FreeRTOS, FatFS, lwIP,
-  LVGL and httpd under the licences in `vendor/gideon/software`; our code GPL-3.0-or-later.
+  LVGL and httpd under the licences in `vendor/gideon/software`; Mbed TLS (`vendor/mbedtls`) Apache-2.0 OR GPL-2.0-or-later; our code GPL-3.0-or-later.
 - **`trx64` and `c64u` (`.cor`)**: GPL-3 / GPL-3.0-or-later (icepi glue and models, vicii-kawari, Gideon's blocks, our
   code; with `trx_sid`: GPL-2.0-or-later algorithms, tables generated with libresidfp); CERN-OHL-S v2 (reDIP-SID and
   reDIP-CIA, Dag Lem, modified by us); Apache-2.0 (`usb_hid_host`, if not trimmed); MIT OR Apache-2.0 (HDMI encoder);
