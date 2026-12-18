@@ -1,0 +1,735 @@
+// Host test of the registry client (host/app/lib/regclient.cc, T239.4.2): the list, the filters and marks, install, update, bind, remove, the
+// sources, host updates. It runs on a RAM disk, with a fake https_get / https_gate (the transfer is the TLS agent's, host/app/lib/https.h) and the real
+// bootcfg.cc, fileops.cc, cor.cc and sha256.c. The fixtures are made by run_regclient.sh with tools/cor_pack.py (real .cor files); the index is the
+// registry's own output (tests/hostapp/regindex-t50.json, tools/indexgen.py).
+//   test_regclient FIXDIR     (FIXDIR holds a1.cor a2.cor hooks.cor host.bin and regindex-t50.json)
+#include "regclient.h"
+#include "cor.h"
+#include "sha256.h"
+#include <stdio.h>
+#include <string.h>
+#include <strings.h>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+static int fails, checks;
+static int g_mark;
+#define PASS(msg) do { if (fails == g_mark) printf("%s", msg); } while (0)
+#define CHECK(c) do { checks++; if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
+
+typedef std::vector<uint8_t> Bytes;
+
+static Bytes slurp(const std::string &p)
+{
+    Bytes b;
+    FILE *f = fopen(p.c_str(), "rb");
+    if (!f) { printf("cannot read %s\n", p.c_str()); fails++; return b; }
+    uint8_t buf[4096];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) b.insert(b.end(), buf, buf + n);
+    fclose(f);
+    return b;
+}
+
+static std::string sha_of(const Bytes &b)
+{
+    sha256_t c; uint8_t d[32]; char hex[65];
+    sha256_init(&c); sha256_update(&c, b.empty() ? (const uint8_t *)"" : &b[0], (uint32_t)b.size()); sha256_final(&c, d); sha256_hex(d, hex);
+    return hex;
+}
+
+// ---- a RAM disk -----------------------------------------------------------------------------------------------------------------------------
+
+struct RamFs : FoFs {
+    struct H { std::string path; size_t pos; };
+    std::map<std::string, Bytes> files;
+    std::set<std::string> dirs;
+    int64_t room;                                         // bytes left on every volume, -1 = plenty
+    int renames;
+    RamFs() : room(-1), renames(0) { dirs.insert("/SD"); dirs.insert("/Usb0"); dirs.insert("/Flash"); }
+    static std::string parent(const std::string &p) { return p.substr(0, p.rfind('/')); }
+    bool stat(const char *path, FoStat *st)
+    {
+        std::string p = path;
+        if (files.count(p)) { st->dir = false; st->size = files[p].size(); return true; }
+        if (dirs.count(p)) { st->dir = true; st->size = 0; return true; }
+        return false;
+    }
+    int dir_entries(const char *) { return 0; }
+    bool free_bytes(const char *, uint64_t *b) { if (room < 0) return false; *b = (uint64_t)room; return true; }
+    bool same_volume(const char *, const char *) { return true; }
+    void *open_read(const char *path) { if (!files.count(path)) return 0; H *h = new H; h->path = path; h->pos = 0; return h; }
+    void *open_write(const char *path)
+    {
+        if (!dirs.count(parent(path))) return 0;            // the folder has to be there, as on FAT
+        files[path] = Bytes();
+        H *h = new H; h->path = path; h->pos = 0; return h;
+    }
+    int read(void *hh, void *buf, uint32_t n)
+    {
+        H *h = (H *)hh; Bytes &b = files[h->path];
+        size_t k = b.size() - h->pos < n ? b.size() - h->pos : n;
+        if (k) memcpy(buf, &b[0] + h->pos, k);
+        h->pos += k; return (int)k;
+    }
+    bool write(void *hh, const void *buf, uint32_t n)
+    {
+        H *h = (H *)hh; Bytes &b = files[h->path];
+        b.insert(b.end(), (const uint8_t *)buf, (const uint8_t *)buf + n); return true;
+    }
+    bool close(void *hh) { delete (H *)hh; return true; }
+    bool remove(const char *path) { std::string p = path; if (files.erase(p)) return true; return dirs.erase(p) > 0; }
+    bool rename(const char *from, const char *to)
+    {
+        if (!files.count(from) || files.count(to)) return false;     // FatFs f_rename: the target must not exist
+        files[to] = files[from]; files.erase(from); renames++; return true;
+    }
+    bool make_dir(const char *path) { if (files.count(path)) return false; if (!dirs.count(parent(path))) return false; dirs.insert(path); return true; }
+    void put(const std::string &p, const Bytes &b) { files[p] = b; }
+    void put(const std::string &p, const char *t) { files[p] = Bytes((const uint8_t *)t, (const uint8_t *)t + strlen(t)); }
+    bool has(const std::string &p) { return files.count(p) > 0; }
+    int count_suffix(const char *suf)
+    {
+        int n = 0; size_t l = strlen(suf);
+        for (std::map<std::string, Bytes>::iterator i = files.begin(); i != files.end(); ++i)
+            if (i->first.size() > l && !i->first.compare(i->first.size() - l, l, suf)) n++;
+        return n;
+    }
+};
+
+// ---- the web: https.h's two functions, faked ------------------------------------------------------------------------------------------------
+
+static std::map<std::string, Bytes> web;
+static std::map<std::string, int> web_status;
+static std::vector<std::string> web_log;
+static HttpsGate gate_state;
+static bool gate_ok = true;
+static int corrupt_url = 0;                    // 1: flip one byte of every body served
+static int64_t cut_after = -1;                 // >= 0: the connection is lost after that many bytes
+static int cancel_after = -1;
+
+bool https_gate(HttpsGate *g)
+{
+    *g = gate_state;
+    return gate_ok;
+}
+
+int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen)
+{
+    web_log.push_back(url);
+    if (!web.count(url)) { snprintf(why, whylen, "no such file"); return web_status.count(url) ? web_status[url] : 404; }
+    Bytes b = web[url];
+    if (corrupt_url && !b.empty()) b[b.size() / 2] ^= 0x01;
+    size_t at = 0;
+    while (at < b.size()) {
+        size_t n = b.size() - at < 1000 ? b.size() - at : 1000;
+        if (cut_after >= 0 && (int64_t)(at + n) > cut_after) { snprintf(why, whylen, "connection lost"); return -1; }
+        if (sink(ctx, &b[at], n)) { snprintf(why, whylen, "stopped"); return -1; }
+        at += n;
+    }
+    return 200;
+}
+
+// ---- the board, faked -----------------------------------------------------------------------------------------------------------------------
+
+struct MemSrc : CorSource {
+    const Bytes &b;
+    explicit MemSrc(const Bytes &x) : b(x) { }
+    uint32_t size() { return (uint32_t)b.size(); }
+    bool read(uint32_t off, void *buf, uint32_t len) { if ((uint64_t)off + len > b.size()) return false; memcpy(buf, &b[off], len); return true; }
+};
+
+struct TEnv : RcEnv {
+    RamFs ram;
+    BootCfg cfg;
+    std::vector<std::string> mediav;
+    int type;
+    std::string hostv;
+    bool test_on, test_store_ok;
+    std::string srctext;
+    bool src_store_ok;
+    std::vector<std::string> logs;
+    std::vector<std::string> touched_paths;
+    int menu_add_fails;
+    TEnv() : type(2), hostv("0.3.4"), test_on(false), test_store_ok(true), src_store_ok(true), menu_add_fails(0)
+    {
+        bootcfg_init(&cfg);
+        mediav.push_back("SD");
+        mediav.push_back("Usb0");
+    }
+    FoFs &fs() { return ram; }
+    int fpga_type() { return type; }
+    int media(char out[][RC_MEDIUM_MAX], int max)
+    {
+        int n = 0;
+        for (size_t i = 0; i < mediav.size() && n < max; i++) snprintf(out[n++], RC_MEDIUM_MAX, "%s", mediav[i].c_str());
+        return n;
+    }
+    const BootCfg &boot() { return cfg; }
+    int boot_add(const char *path, char *why, int whylen)
+    {
+        if (menu_add_fails) { snprintf(why, whylen, "the check refused it"); return 1; }
+        const char *b = strrchr(path, '/');
+        FoStat st;
+        ram.stat(path, &st);
+        char hash[65];
+        snprintf(hash, sizeof(hash), "%s", sha_of(ram.files[path]).c_str());
+        return bootcfg_add(&cfg, b ? b + 1 : path, path, hash, (unsigned)st.size, 7, 9) ? 0 : 1;
+    }
+    int boot_remove(int i) { bootcfg_remove(&cfg, i); return 0; }
+    bool cor_info(const char *path, char *version, int vcap, int *hooks)
+    {
+        if (!ram.has(path)) return false;
+        MemSrc s(ram.files[path]);
+        CorInfo ci;
+        cor_result_t r = cor_probe(s, ci);
+        if (r != COR_OK && r != COR_ERR_LARGE) return false;
+        snprintf(version, vcap, "%s", ci.version);
+        *hooks = (ci.size[COR_PART_PRE] ? 1 : 0) + (ci.size[COR_PART_POST] ? 1 : 0);
+        return true;
+    }
+    const char *host_version() { return hostv.c_str(); }
+    bool show_test() { return test_on; }
+    bool set_show_test(bool on) { if (!test_store_ok) return false; test_on = on; return true; }
+    int sources_load(char *buf, int cap) { if (srctext.empty()) return -1; snprintf(buf, cap, "%s", srctext.c_str()); return (int)srctext.size(); }
+    bool sources_save(const char *text, int n) { if (!src_store_ok) return false; srctext.assign(text, n); return true; }
+    void touched(const char *p) { touched_paths.push_back(p); }
+    void log(const char *l) { logs.push_back(l); }
+    bool logged(const char *needle)
+    {
+        for (size_t i = 0; i < logs.size(); i++) if (logs[i].find(needle) != std::string::npos) return true;
+        return false;
+    }
+    void menu_line(const char *path) { char h[65] = "00"; bootcfg_add(&cfg, "x", path, h, 1, 1, 1); }
+};
+
+// ---- fixtures -------------------------------------------------------------------------------------------------------------------------------
+
+static std::string fix;
+static Bytes A1, A2, HK, HOSTBIN;                 // a core 0.1.0, the same core 0.2.0, a core with hook records, the bytes of a host update
+static const char *OFFICIAL = "https://github.com/trx64-mc/registry";
+static const char *OTHER = "https://github.com/someone/registry";
+static const char *OFFICIAL_INDEX = "https://github.com/trx64-mc/registry/releases/download/index/index-t50.json";
+static const char *OTHER_INDEX = "https://github.com/someone/registry/releases/download/index/index-t50.json";
+
+struct Ent {
+    std::string id, name, kind, listed, version, url, sha;
+    size_t size;
+    Ent(const char *i, const char *n, const char *k, const char *l, const char *v, const Bytes &b)
+        : id(i), name(n), kind(k), listed(l), version(v), url(std::string("https://github.com/o/r/releases/download/") + i + "/" + i + ".bin"), sha(sha256s(b)), size(b.size()) { }
+    static std::string sha256s(const Bytes &b) { return sha_of(b); }
+};
+
+// An index file as tools/indexgen.py writes it (format 1, sorted keys); `listed` empty = the field is left out
+static std::string index_json(const std::vector<Ent> &es, const char *part = "t50", int format = 1)
+{
+    std::string s = "{\n \"entries\": [\n";
+    for (size_t i = 0; i < es.size(); i++) {
+        const Ent &e = es[i];
+        char t[1200];
+        snprintf(t, sizeof(t), "  {\n   \"id\": \"%s\",\n   \"idcode\": \"0362c093\",\n   \"kind\": \"%s\",\n%s%s%s   \"maintainer\": \"x\",\n   \"name\": \"%s\",\n"
+                 "   \"repository\": \"o/r\",\n   \"sha256\": \"%s\",\n   \"size\": %u,\n   \"state\": \"maintained\",\n   \"url\": \"%s\",\n   \"version\": \"%s\"\n  }%s\n",
+                 e.id.c_str(), e.kind.c_str(), e.listed.empty() ? "" : "   \"listed\": \"", e.listed.c_str(), e.listed.empty() ? "" : "\",\n", e.name.c_str(), e.sha.c_str(),
+                 (unsigned)e.size, e.url.c_str(), e.version.c_str(), i + 1 < es.size() ? "," : "");
+        s += t;
+    }
+    char tail[80];
+    snprintf(tail, sizeof(tail), " ],\n \"format\": %d,\n \"part\": \"%s\"\n}\n", format, part);
+    return s + tail;
+}
+
+static void serve(const char *url, const std::string &text) { web[url] = Bytes(text.begin(), text.end()); }
+static void serve_ent(const Ent &e, const Bytes &b) { web[e.url] = b; }
+
+static void reset_web() { web.clear(); web_status.clear(); web_log.clear(); gate_ok = true; memset(&gate_state, 0, sizeof(gate_state)); corrupt_url = 0; cut_after = -1; cancel_after = -1; }
+
+static int row_of(RegClient &rc, const char *id, int src = -1)
+{
+    for (int i = 0; i < rc.count(); i++)
+        if (!strcmp(rc.entry_of(i).id, id) && (src < 0 || rc.entry_of(i).src == src)) return i;
+    return -1;
+}
+static std::string cor_path(const char *m, const char *id) { return std::string("/") + m + "/cores/" + id + ".cor"; }
+static std::string rec_path(const char *m, const char *id) { return std::string("/") + m + "/cores/" + id + "/" + id + ".source"; }
+
+// A core app's own folder: <id>.cfg, roms/, saves/, configs/ (T148 D1): what an update and a remove must not touch
+static void core_folder(TEnv &e, const char *m, const char *id)
+{
+    std::string d = std::string("/") + m + "/cores/" + id;
+    e.ram.dirs.insert(std::string("/") + m + "/cores");
+    e.ram.dirs.insert(d);
+    e.ram.dirs.insert(d + "/roms"); e.ram.dirs.insert(d + "/saves"); e.ram.dirs.insert(d + "/configs");
+    e.ram.put(d + "/" + id + ".cfg", "Mode=1\n");
+    e.ram.put(d + "/roms/kick.rom", "ROMDATA");
+    e.ram.put(d + "/saves/slot1.sav", "SAVEDATA");
+    e.ram.put(d + "/configs/fast.cfg", "CONFIG");
+}
+static bool folder_intact(TEnv &e, const char *m, const char *id)
+{
+    std::string d = std::string("/") + m + "/cores/" + id;
+    return e.ram.has(d + "/" + id + ".cfg") && e.ram.has(d + "/roms/kick.rom") && e.ram.has(d + "/saves/slot1.sav") && e.ram.has(d + "/configs/fast.cfg")
+           && e.ram.files[d + "/roms/kick.rom"] == Bytes((const uint8_t *)"ROMDATA", (const uint8_t *)"ROMDATA" + 7);
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 2) { printf("usage: test_regclient FIXDIR\n"); return 2; }
+    fix = argv[1];
+    A1 = slurp(fix + "/a1.cor"); A2 = slurp(fix + "/a2.cor"); HK = slurp(fix + "/hooks.cor"); HOSTBIN = slurp(fix + "/host.bin");
+    Bytes B1 = A1; B1[B1.size() / 3] ^= 0x55;                                       // a second core of its own bytes (the client does not read the id from the file)
+    CHECK(A1.size() > 1000 && A2.size() > 1000 && A1 != A2 && HK.size() > 1000 && !HOSTBIN.empty());
+
+    // ======== S9: the registry's own index, every entry parsed; an entry that cannot be parsed is skipped with its reason ========
+    {
+        g_mark = fails;
+        reset_web();
+        TEnv e;
+        Bytes real = slurp(fix + "/regindex-t50.json");
+        web[OFFICIAL_INDEX] = real;
+        RegClient rc(e);
+        CHECK(rc.source_count() == 1 && rc.source(0).official && !strcmp(rc.source(0).url, OFFICIAL));
+        CHECK(rc.load() == RCR_OK);
+        CHECK(web_log.size() == 1 && web_log[0] == OFFICIAL_INDEX);                    // a 50T board reads index-t50.json
+        CHECK(rc.entry_total() == 26 && rc.skip_count() == 0);
+        CHECK(rc.count() == 25);                                                       // the one hidden entry is not a row (S27)
+        CHECK(row_of(rc, "example") < 0 && row_of(rc, "amiga") >= 0 && row_of(rc, "zx") >= 0);
+        CHECK(rc.entry_of(0).kind == RCK_HOST && rc.row(0).mark == RCM_HOST);           // the host update is the first row (T328 D16)
+        CHECK(!strcmp(rc.entry_of(row_of(rc, "amiga")).version, "0.4.0") && rc.entry_of(row_of(rc, "amiga")).size == 3302677);
+        for (int i = 1; i < rc.count(); i++) CHECK(rc.entry_of(i - 1).kind == RCK_HOST || strcasecmp(rc.entry_of(i - 1).name, rc.entry_of(i).name) <= 0);
+        // a 100T board reads index-t100.json
+        TEnv e2; e2.type = 3; web_log.clear();
+        serve("https://github.com/trx64-mc/registry/releases/download/index/index-t100.json", index_json(std::vector<Ent>(), "t100"));
+        RegClient r2(e2);
+        CHECK(r2.load() == RCR_OK && web_log.size() == 1 && web_log[0].find("index-t100.json") != std::string::npos && r2.count() == 0);
+        // entries the host cannot parse: skipped, named; the others stay
+        std::vector<Ent> v;
+        v.push_back(Ent("good", "Good", "core", "stable", "1.0.0", A1));
+        v.push_back(Ent("Bad Id", "Bad id", "core", "stable", "1.0.0", A1));
+        v.push_back(Ent("nover", "No version", "core", "stable", "", A1));
+        v.push_back(Ent("badkind", "Bad kind", "firmware", "stable", "1.0.0", A1));
+        v.push_back(Ent("badlisted", "Bad listed", "core", "maybe", "1.0.0", A1));
+        v.push_back(Ent("good", "Good again", "core", "stable", "1.1.0", A1));
+        Ent shortsha("shortsha", "Short sha", "core", "stable", "1.0.0", A1); shortsha.sha = "abc";
+        v.push_back(shortsha);
+        Ent http("plain", "Plain http", "core", "stable", "1.0.0", A1); http.url = "http://x/y";
+        v.push_back(http);
+        v.push_back(Ent("fine", "Fine", "core", "stable", "1.0.0", A1));
+        TEnv e3; reset_web(); serve(OFFICIAL_INDEX, index_json(v));
+        RegClient r3(e3);
+        CHECK(r3.load() == RCR_OK);
+        CHECK(r3.entry_total() == 2 && r3.count() == 2 && row_of(r3, "good") >= 0 && row_of(r3, "fine") >= 0);
+        CHECK(r3.skip_count() == 7);
+        bool named = true;
+        for (int i = 0; i < r3.skip_count(); i++) named = named && r3.skip(i).why[0];
+        CHECK(named && !strcmp(r3.skip(0).id, "Bad Id") && strstr(r3.skip(2).why, "kind") && strstr(r3.skip(3).why, "listed"));
+        CHECK(e3.logged("skipped") && !strcmp(r3.entry(row_of(r3, "good")).version, "1.0.0"));   // the first of two equal ids stays
+        // an index that is not this host's: another format, another part, no JSON: no source ok
+        TEnv e4; reset_web(); serve(OFFICIAL_INDEX, index_json(v, "t50", 2));
+        RegClient r4(e4);
+        CHECK(r4.load() == RCR_NO_INDEX && !r4.source(0).ok && strstr(r4.source(0).why, "format 2") && r4.count() == 0);
+        reset_web(); serve(OFFICIAL_INDEX, index_json(v, "t100"));
+        CHECK(r4.load() == RCR_NO_INDEX && strstr(r4.source(0).why, "t100"));
+        reset_web(); serve(OFFICIAL_INDEX, "this is not json");
+        CHECK(r4.load() == RCR_NO_INDEX && !r4.source(0).ok);
+        reset_web(); web_status[OFFICIAL_INDEX] = 404;
+        CHECK(r4.load() == RCR_NO_INDEX && strstr(r4.source(0).why, "404"));
+        PASS("S9 PASS: the registry's index of 26 entries parses, 25 rows, host first; 7 bad entries skipped with reasons; index-t50 / index-t100 by part\n");
+    }
+
+    // ======== S27, S28, S29, S30: hidden / test / stable, the option ========
+    {
+        g_mark = fails;
+        reset_web();
+        std::vector<Ent> v;
+        v.push_back(Ent("alpha", "Alpha", "core", "stable", "1.0.0", A1));
+        v.push_back(Ent("beta", "Beta", "core", "test", "1.0.0", A1));
+        v.push_back(Ent("gamma", "Gamma", "core", "hidden", "1.0.0", A1));
+        v.push_back(Ent("delta", "Delta", "core", "", "1.0.0", A1));              // no field (S29)
+        v.push_back(Ent("host-t", "Host test", "host", "test", "9.0.0", HOSTBIN));
+        serve(OFFICIAL_INDEX, index_json(v));
+        TEnv e;
+        RegClient rc(e);
+        CHECK(!rc.show_test());                                                    // S30: off in a new installation
+        CHECK(rc.load() == RCR_OK && rc.entry_total() == 5);
+        CHECK(rc.entry(0).listed == RCL_STABLE && rc.entry(3).listed == RCL_STABLE);   // a missing field is stable
+        CHECK(rc.count() == 2 && row_of(rc, "alpha") >= 0 && row_of(rc, "delta") >= 0 && row_of(rc, "beta") < 0 && row_of(rc, "gamma") < 0 && row_of(rc, "host-t") < 0);   // S28 off
+        CHECK(rc.set_show_test(true) == RCR_OK && rc.show_test());
+        CHECK(rc.count() == 4 && row_of(rc, "beta") >= 0 && rc.row(row_of(rc, "beta")).mark == RCM_TEST && row_of(rc, "gamma") < 0);   // S28 on; S27 hidden in both
+        CHECK(rc.row(row_of(rc, "host-t")).mark == RCM_HOST && (rc.row(row_of(rc, "host-t")).flags & RCF_TEST) && rc.entry_of(0).kind == RCK_HOST);
+        CHECK(rc.set_show_test(false) == RCR_OK && rc.count() == 2);
+        e.test_store_ok = false;
+        CHECK(rc.set_show_test(true) == RCR_SAVE && !rc.show_test() && rc.count() == 2);   // not stored: not applied either
+        PASS("S27 S28 S29 S30 PASS: hidden never listed; test only with the option; a missing field is stable; the option is off by default and a failed store keeps it\n");
+    }
+
+    // ======== S10: the marks ========
+    {
+        g_mark = fails;
+        reset_web();
+        std::vector<Ent> v;
+        v.push_back(Ent("cur", "Current", "core", "stable", "0.1.0", A1));
+        v.push_back(Ent("upd", "Update", "core", "stable", "0.2.0", A2));
+        v.push_back(Ent("nos", "No source", "core", "stable", "0.2.0", A2));
+        v.push_back(Ent("new", "New", "core", "stable", "0.1.0", A1));
+        v.push_back(Ent("hst", "Host", "host", "stable", "0.3.5", HOSTBIN));
+        serve(OFFICIAL_INDEX, index_json(v));
+        TEnv e;
+        char rec[300];
+        snprintf(rec, sizeof(rec), "url=%s\nname=trx64-mc/registry\n", OFFICIAL);
+        core_folder(e, "SD", "cur"); e.ram.put(cor_path("SD", "cur"), A1); e.ram.put(rec_path("SD", "cur"), rec);
+        core_folder(e, "SD", "upd"); e.ram.put(cor_path("SD", "upd"), A1); e.ram.put(rec_path("SD", "upd"), rec);
+        core_folder(e, "Usb0", "nos"); e.ram.put(cor_path("Usb0", "nos"), A1);
+        e.menu_line(cor_path("SD", "cur").c_str());
+        RegClient rc(e);
+        CHECK(rc.load() == RCR_OK && rc.count() == 5);
+        const RcRow &c = rc.row(row_of(rc, "cur")), &u = rc.row(row_of(rc, "upd")), &n = rc.row(row_of(rc, "nos")), &nw = rc.row(row_of(rc, "new")), &h = rc.row(row_of(rc, "hst"));
+        CHECK(c.mark == RCM_INSTALLED && !strcmp(c.installed, "0.1.0") && (c.flags & RCF_IN_MENU) && !strcmp(c.medium, "SD"));
+        CHECK(u.mark == RCM_UPDATE && !strcmp(u.installed, "0.1.0") && !(u.flags & RCF_IN_MENU));
+        CHECK(n.mark == RCM_NOSOURCE && !strcmp(n.medium, "Usb0"));
+        CHECK(nw.mark == RCM_NONE && !(nw.flags & RCF_INSTALLED));
+        CHECK(h.mark == RCM_HOST && (h.flags & RCF_HOST_NEWER));
+        e.hostv = "0.3.5"; rc.refresh();
+        CHECK(!(rc.row(row_of(rc, "hst")).flags & RCF_HOST_NEWER));
+        PASS("S10 PASS: marks installed, update, no source, host (and none); the row holds no maintainer and no maintenance state\n");
+    }
+
+    // ======== S16: the home medium ========
+    {
+        g_mark = fails;
+        BootCfg c; bootcfg_init(&c);
+        char m[16];
+        CHECK(!rc_home_medium(c, m, sizeof(m)));                                   // an empty boot.cfg: ask
+        char h[65] = "00";
+        bootcfg_add(&c, "a", "/SD/cores/a.cor", h); bootcfg_add(&c, "b", "/Usb0/cores/b.cor", h); bootcfg_add(&c, "c", "/Usb0/cores/c.cor", h);
+        c.def = 0;
+        CHECK(rc_home_medium(c, m, sizeof(m)) && !strcmp(m, "SD"));                // the default entry's medium wins over the majority
+        c.def = 2;
+        CHECK(rc_home_medium(c, m, sizeof(m)) && !strcmp(m, "Usb0"));
+        c.def = -1;
+        CHECK(rc_home_medium(c, m, sizeof(m)) && !strcmp(m, "Usb0"));              // no default: the medium most entries are on
+        BootCfg f; bootcfg_init(&f);
+        bootcfg_add(&f, "fw", "/Flash/x.cfw", h); bootcfg_add(&f, "a", "/SD/cores/a.cor", h);
+        f.def = 0;
+        CHECK(rc_home_medium(f, m, sizeof(m)) && !strcmp(m, "SD"));                // /Flash is no home
+        BootCfg g; bootcfg_init(&g); bootcfg_add(&g, "fw", "/Flash/x.cfw", h);
+        CHECK(!rc_home_medium(g, m, sizeof(m)));
+        // the client asks once and remembers the answer for the session
+        reset_web();
+        std::vector<Ent> v; v.push_back(Ent("one", "One", "core", "stable", "0.1.0", A1));
+        serve(OFFICIAL_INDEX, index_json(v)); serve_ent(v[0], A1);
+        TEnv e; RegClient rc(e);
+        CHECK(rc.load() == RCR_OK);
+        char med[16];
+        CHECK(rc.home(med, sizeof(med)) == RCR_HOME_ASK);
+        RcOutcome o;
+        CHECK(rc.download(0, &o) == RCR_HOME_ASK && e.ram.count_suffix(".cor") == 0 && web_log.size() == 1);   // nothing fetched, nothing written
+        rc.set_home("Usb0");
+        CHECK(rc.home(med, sizeof(med)) == RCR_OK && !strcmp(med, "Usb0"));
+        CHECK(rc.download(0, &o) == RCR_OK && e.ram.has(cor_path("Usb0", "one")));
+        e.menu_line("/SD/cores/q.cor"); e.cfg.def = 0;
+        CHECK(rc.home(med, sizeof(med)) == RCR_OK && !strcmp(med, "SD"));          // the rule wins over the answer once it gives one
+        PASS("S16 PASS: default entry's medium, else the majority, /Flash never, empty = ask once; the answer holds for the session\n");
+    }
+
+    // ======== S11, S12 (unit part), S13: D and I ========
+    {
+        g_mark = fails;
+        reset_web();
+        std::vector<Ent> v; v.push_back(Ent("one", "One", "core", "stable", "0.1.0", A1)); v.push_back(Ent("two", "Two", "core", "stable", "0.1.0", B1));
+        serve(OFFICIAL_INDEX, index_json(v)); serve_ent(v[0], A1); serve_ent(v[1], B1);
+        TEnv e; e.menu_line("/SD/cores/other.cor"); e.cfg.def = 0;
+        RegClient rc(e);
+        CHECK(rc.load() == RCR_OK);
+        std::string before = std::string((char *)&e.cfg, sizeof(e.cfg));
+        RcOutcome o;
+        int r1 = row_of(rc, "one");
+        CHECK(rc.download(r1, &o) == RCR_OK);                                      // S11: D writes the .cor and leaves boot.cfg alone
+        CHECK(e.ram.files[cor_path("SD", "one")] == A1 && std::string((char *)&e.cfg, sizeof(e.cfg)) == before);
+        CHECK(e.ram.has(rec_path("SD", "one")) && e.ram.count_suffix(".part") == 0);
+        std::string recs(e.ram.files[rec_path("SD", "one")].begin(), e.ram.files[rec_path("SD", "one")].end());
+        CHECK(recs == std::string("url=") + OFFICIAL + "\nname=trx64-mc/registry\n");   // the source record, as proposed
+        CHECK(rc.row(row_of(rc, "one")).mark == RCM_INSTALLED && !strcmp(o.path, cor_path("SD", "one").c_str()) && !o.added);
+        int r2 = row_of(rc, "two");                                                // S12 unit part: I writes the .cor and adds a line
+        CHECK(rc.install(r2, &o) == RCR_OK && o.added && e.cfg.n == 2 && !strcmp(e.cfg.e[1].path, cor_path("SD", "two").c_str()));
+        CHECK((rc.row(row_of(rc, "two")).flags & RCF_IN_MENU) && e.ram.files[cor_path("SD", "two")] == B1);
+        CHECK(rc.install(row_of(rc, "two"), &o) == RCR_CURRENT && e.cfg.n == 2);   // nothing to do twice
+        // S13: a full menu
+        reset_web(); serve(OFFICIAL_INDEX, index_json(v)); serve_ent(v[0], A1); serve_ent(v[1], B1);
+        TEnv f; char hh[65] = "00";
+        for (int i = 0; i < BOOT_MAX; i++) { char p[40]; snprintf(p, sizeof(p), "/SD/cores/e%d.cor", i); bootcfg_add(&f.cfg, "e", p, hh, 1, 1, 1); }
+        f.cfg.def = 0;
+        RegClient rf(f);
+        CHECK(rf.load() == RCR_OK && f.cfg.n == BOOT_MAX);
+        size_t webn = web_log.size();
+        std::string fb((char *)&f.cfg, sizeof(f.cfg));
+        CHECK(rf.install(row_of(rf, "one"), &o) == RCR_MENU_FULL && strstr(o.why, "Menu full (32/32)"));
+        CHECK(web_log.size() == webn && f.ram.count_suffix(".cor") == 0 && f.ram.count_suffix(".part") == 0 && std::string((char *)&f.cfg, sizeof(f.cfg)) == fb);
+        CHECK(rf.download(row_of(rf, "one"), &o) == RCR_OK && f.ram.has(cor_path("SD", "one")));   // D has no menu line to refuse
+        // the menu refuses the line after the download: the file stays, the result says the line failed
+        TEnv g; g.menu_add_fails = 1; reset_web(); serve(OFFICIAL_INDEX, index_json(v)); serve_ent(v[0], A1); serve_ent(v[1], B1);
+        g.menu_line("/SD/cores/z.cor"); g.cfg.def = 0;
+        RegClient rg(g);
+        CHECK(rg.load() == RCR_OK && rg.install(row_of(rg, "one"), &o) == RCR_MENU && g.ram.has(cor_path("SD", "one")) && strstr(o.why, "refused"));
+        PASS("S11 S12 S13 PASS: D writes the .cor and the source record, boot.cfg byte for byte; I adds the line; 32 lines = menu full, nothing fetched, nothing written\n");
+    }
+
+    // ======== S17: size and SHA-256 before the name; the negative control is a download with one byte changed ========
+    {
+        g_mark = fails;
+        reset_web();
+        std::vector<Ent> v; v.push_back(Ent("one", "One", "core", "stable", "0.2.0", A2));
+        serve(OFFICIAL_INDEX, index_json(v)); serve_ent(v[0], A2);
+        TEnv e; char rec[300]; snprintf(rec, sizeof(rec), "url=%s\nname=trx64-mc/registry\n", OFFICIAL);
+        core_folder(e, "SD", "one"); e.ram.put(cor_path("SD", "one"), A1); e.ram.put(rec_path("SD", "one"), rec);
+        e.menu_line(cor_path("SD", "one").c_str());
+        RegClient rc(e);
+        CHECK(rc.load() == RCR_OK);
+        RcOutcome o;
+        int r = row_of(rc, "one");
+        CHECK(rc.row(r).mark == RCM_UPDATE);
+        corrupt_url = 1;                                                           // one byte of the download changed
+        CHECK(rc.install(r, &o) == RCR_HASH);
+        CHECK(e.ram.files[cor_path("SD", "one")] == A1 && e.ram.count_suffix(".part") == 0 && e.ram.count_suffix(".old") == 0 && folder_intact(e, "SD", "one"));
+        CHECK(rc.row(row_of(rc, "one")).mark == RCM_UPDATE && !strcmp(rc.row(row_of(rc, "one")).installed, "0.1.0"));
+        corrupt_url = 0;
+        // a new core with the wrong download leaves nothing at all
+        TEnv f; reset_web(); serve(OFFICIAL_INDEX, index_json(v)); serve_ent(v[0], A2);
+        RegClient rf(f); rf.set_home("SD");
+        CHECK(rf.load() == RCR_OK);
+        corrupt_url = 1;
+        CHECK(rf.install(0, &o) == RCR_HASH && f.ram.count_suffix(".cor") == 0 && f.ram.count_suffix(".part") == 0 && f.cfg.n == 0 && !f.ram.has(rec_path("SD", "one")));
+        corrupt_url = 0;
+        // the right bytes take the name
+        CHECK(rf.install(0, &o) == RCR_OK && f.ram.files[cor_path("SD", "one")] == A2 && f.ram.count_suffix(".part") == 0 && f.cfg.n == 1);
+        // a file of another size, a body that is too long, another status, no room, a download cut in the middle, a cancel
+        Ent big = v[0]; big.size += 10;
+        std::vector<Ent> vb; vb.push_back(big);
+        TEnv g; reset_web(); serve(OFFICIAL_INDEX, index_json(vb)); serve_ent(big, A2);
+        RegClient rg(g); rg.set_home("SD");
+        CHECK(rg.load() == RCR_OK && rg.install(0, &o) == RCR_SIZE && g.ram.count_suffix(".part") == 0 && g.ram.count_suffix(".cor") == 0);
+        Ent small = v[0]; small.size -= 10; std::vector<Ent> vs; vs.push_back(small);
+        reset_web(); serve(OFFICIAL_INDEX, index_json(vs)); serve_ent(small, A2);
+        CHECK(rg.load() == RCR_OK && rg.install(0, &o) == RCR_SIZE && g.ram.count_suffix(".part") == 0);
+        reset_web(); serve(OFFICIAL_INDEX, index_json(v));
+        CHECK(rg.load() == RCR_OK && rg.install(0, &o) == RCR_DOWNLOAD && strstr(o.why, "404") && g.ram.count_suffix(".part") == 0);
+        serve_ent(v[0], A2); g.ram.room = 100;
+        CHECK(rg.install(0, &o) == RCR_NO_ROOM && g.ram.count_suffix(".part") == 0); g.ram.room = -1;
+        cut_after = 5000;                                                          // the cable is pulled (S18, unit part): the old .cor stays startable
+        g.ram.put(cor_path("SD", "one"), A1);
+        CHECK(rg.load() == RCR_OK);
+        CHECK(rg.install(0, &o) == RCR_DOWNLOAD && strstr(o.why, "connection lost") && g.ram.files[cor_path("SD", "one")] == A1 && g.ram.count_suffix(".part") == 0);
+        cut_after = -1;
+        static int pcalls; pcalls = 0;
+        rg.set_progress([](void *, uint32_t, uint32_t) -> int { return ++pcalls > 2; }, 0);
+        CHECK(rg.install(0, &o) == RCR_DOWNLOAD && !strcmp(o.why, "cancelled") && g.ram.count_suffix(".part") == 0 && g.ram.files[cor_path("SD", "one")] == A1);
+        rg.set_progress(0, 0);
+        // a file that is not a .cor: right size, right SHA-256, nothing this host reads
+        Bytes junk(3000, 0x41);
+        Ent je("junk", "Junk", "core", "stable", "1.0.0", junk); std::vector<Ent> vj; vj.push_back(je);
+        TEnv h; reset_web(); serve(OFFICIAL_INDEX, index_json(vj)); serve_ent(je, junk);
+        RegClient rh(h); rh.set_home("SD");
+        CHECK(rh.load() == RCR_OK && rh.install(0, &o) == RCR_NOT_COR && h.ram.count_suffix(".part") == 0 && h.ram.count_suffix(".cor") == 0);
+        // what an interrupted run left behind is cleaned at the next load: a .part goes, an .old comes back when the .cor is not there
+        TEnv k; reset_web(); serve(OFFICIAL_INDEX, index_json(v));
+        core_folder(k, "SD", "one");
+        k.ram.put(cor_path("SD", "one") + ".part", "half"); k.ram.put(cor_path("SD", "one") + ".old", A1);
+        RegClient rk(k);
+        CHECK(rk.load() == RCR_OK && !k.ram.has(cor_path("SD", "one") + ".part") && !k.ram.has(cor_path("SD", "one") + ".old") && k.ram.files[cor_path("SD", "one")] == A1);
+        k.ram.put(cor_path("SD", "one") + ".old", A2);
+        CHECK(rk.load() == RCR_OK && !k.ram.has(cor_path("SD", "one") + ".old") && k.ram.files[cor_path("SD", "one")] == A1);   // the .cor that is there wins
+        PASS("S17 PASS: a wrong SHA-256 leaves the old .cor and no .part; size, status, room, cut and cancel the same; a file that is no .cor is refused; stale .part / .old are cleaned\n");
+    }
+
+    // ======== S19: an update keeps the core's folder and runs no hook ========
+    {
+        g_mark = fails;
+        reset_web();
+        std::vector<Ent> v; v.push_back(Ent("one", "One", "core", "stable", "0.2.0", A2));
+        serve(OFFICIAL_INDEX, index_json(v)); serve_ent(v[0], A2);
+        TEnv e; char rec[300]; snprintf(rec, sizeof(rec), "url=%s\nname=trx64-mc/registry\n", OFFICIAL);
+        core_folder(e, "Usb0", "one"); e.ram.put(cor_path("Usb0", "one"), A1); e.ram.put(rec_path("Usb0", "one"), rec);
+        e.menu_line(cor_path("Usb0", "one").c_str());
+        RegClient rc(e);
+        CHECK(rc.load() == RCR_OK);
+        std::string oldhash = e.cfg.e[0].hash;
+        RcOutcome o;
+        CHECK(rc.install(row_of(rc, "one"), &o) == RCR_OK && o.replaced && !o.added);
+        CHECK(e.ram.files[cor_path("Usb0", "one")] == A2 && folder_intact(e, "Usb0", "one") && !e.ram.has(cor_path("SD", "one")));   // replaced where it lives, not on the home medium
+        CHECK(e.ram.count_suffix(".part") == 0 && e.ram.count_suffix(".old") == 0 && e.cfg.n == 1 && std::string(e.cfg.e[0].hash) == sha_of(A2) && oldhash != e.cfg.e[0].hash);   // the menu line follows the new file
+        CHECK(rc.row(row_of(rc, "one")).mark == RCM_INSTALLED && !strcmp(rc.row(row_of(rc, "one")).installed, "0.2.0"));
+        CHECK(!e.touched_paths.empty() && e.touched_paths.back() == cor_path("Usb0", "one"));
+        PASS("S19 PASS: the update replaces <id>.cor in place, <id>.cfg roms/ saves/ configs/ are as they were, the menu line follows, no .part or .old\n");
+    }
+
+    // ======== S22, S23, T328 D18: sources that publish the same id; a core without a source; a removed registry ========
+    {
+        g_mark = fails;
+        reset_web();
+        std::vector<Ent> va, vb;
+        va.push_back(Ent("one", "One", "core", "stable", "0.2.0", A2));
+        vb.push_back(Ent("one", "One (other)", "core", "stable", "0.9.0", B1));
+        serve(OFFICIAL_INDEX, index_json(va)); serve(OTHER_INDEX, index_json(vb));
+        serve_ent(va[0], A2); web["https://github.com/o/r/releases/download/one/other.bin"] = B1;
+        vb[0].url = "https://github.com/o/r/releases/download/one/other.bin";
+        serve(OTHER_INDEX, index_json(vb));
+        TEnv e; char rec[300]; snprintf(rec, sizeof(rec), "url=%s\nname=trx64-mc/registry\n", OFFICIAL);
+        core_folder(e, "SD", "one"); e.ram.put(cor_path("SD", "one"), A1); e.ram.put(rec_path("SD", "one"), rec);
+        RegClient rc(e);
+        CHECK(rc.source_add("https://github.com/someone/registry/") == RCR_OK && rc.source_count() == 2);
+        CHECK(rc.load() == RCR_OK && rc.count() == 2);
+        int ra = row_of(rc, "one", 0), rb = row_of(rc, "one", 1);
+        CHECK(ra >= 0 && rb >= 0 && rc.row(ra).mark == RCM_UPDATE && rc.row(rb).mark == RCM_NONE && (rc.row(rb).flags & RCF_OTHER_SOURCE));
+        RcOutcome o;
+        Bytes before = e.ram.files[cor_path("SD", "one")];
+        CHECK(rc.install(rb, &o) == RCR_OTHER_SOURCE && e.ram.files[cor_path("SD", "one")] == before && rc.remove(rb, &o) == RCR_OTHER_SOURCE && e.ram.has(cor_path("SD", "one")));   // S22
+        CHECK(rc.install(ra, &o) == RCR_OK && e.ram.files[cor_path("SD", "one")] == A2);                       // the own source updates it
+        // S23: a core copied by hand, no record
+        TEnv f; core_folder(f, "SD", "one"); f.ram.put(cor_path("SD", "one"), A1);
+        RegClient rf(f);
+        CHECK(rf.source_add(OTHER) == RCR_OK);
+        CHECK(rf.load() == RCR_OK);
+        int fa = row_of(rf, "one", 0), fb = row_of(rf, "one", 1);
+        CHECK(rf.row(fa).mark == RCM_NOSOURCE && rf.row(fb).mark == RCM_NOSOURCE && !strcmp(rf.entry_of(fa).version, "0.2.0"));
+        CHECK(f.ram.files[cor_path("SD", "one")] == A1);                                                       // it keeps starting: nothing changed by listing
+        CHECK(rf.install(fa, &o) == RCR_OK && o.bound && o.replaced && f.ram.files[cor_path("SD", "one")] == A2);   // I binds it (D4)
+        CHECK(folder_intact(f, "SD", "one") && f.ram.has(rec_path("SD", "one")) && f.ram.count_suffix(".part") == 0 && f.ram.count_suffix(".old") == 0);
+        std::string rt(f.ram.files[rec_path("SD", "one")].begin(), f.ram.files[rec_path("SD", "one")].end());
+        CHECK(rt == std::string("url=") + OFFICIAL + "\nname=trx64-mc/registry\n");
+        CHECK(rf.row(row_of(rf, "one", 0)).mark == RCM_INSTALLED && (rf.row(row_of(rf, "one", 1)).flags & RCF_OTHER_SOURCE));   // from then on S22 holds
+        // removing the registry keeps its cores; they show as no source (T328 D18)
+        CHECK(rf.source_remove(0) == RCR_FIXED);
+        CHECK(rf.source_remove(1) == RCR_OK && rf.source_count() == 1 && f.ram.has(cor_path("SD", "one")) && rf.count() == 1);
+        PASS("S22 S23 PASS: the id of another source is neither offered nor replaced; a core without a record is listed as no source and I binds it, .cor replaced, record written, folder unchanged\n");
+    }
+
+    // ======== S15: remove keeps the core's own files; negative control = the mutant run_regclient.sh builds ========
+    {
+        g_mark = fails;
+        reset_web();
+        std::vector<Ent> v; v.push_back(Ent("one", "One", "core", "stable", "0.1.0", A1)); v.push_back(Ent("two", "Two", "core", "stable", "0.1.0", B1));
+        serve(OFFICIAL_INDEX, index_json(v));
+        TEnv e; char rec[300]; snprintf(rec, sizeof(rec), "url=%s\nname=trx64-mc/registry\n", OFFICIAL);
+        core_folder(e, "SD", "one"); e.ram.put(cor_path("SD", "one"), A1); e.ram.put(rec_path("SD", "one"), rec);
+        core_folder(e, "SD", "two"); e.ram.put(cor_path("SD", "two"), B1); e.ram.put(rec_path("SD", "two"), rec);
+        e.menu_line(cor_path("SD", "one").c_str()); e.menu_line(cor_path("SD", "two").c_str()); e.cfg.def = 1;
+        RegClient rc(e);
+        CHECK(rc.load() == RCR_OK);
+        RcOutcome o;
+        int r = row_of(rc, "one");
+        CHECK(rc.remove(r, &o) == RCR_OK);
+        CHECK(!e.ram.has(cor_path("SD", "one")) && !e.ram.has(rec_path("SD", "one")));
+        CHECK(folder_intact(e, "SD", "one"));                                                      // <id>.cfg, roms/, saves/, configs/ stay
+        CHECK(e.cfg.n == 1 && !strcmp(e.cfg.e[0].path, cor_path("SD", "two").c_str()) && e.cfg.def == 0);
+        CHECK(e.ram.has(cor_path("SD", "two")) && folder_intact(e, "SD", "two") && e.ram.has(rec_path("SD", "two")));   // the other core is untouched
+        CHECK(rc.row(row_of(rc, "one")).mark == RCM_NONE && !(rc.row(row_of(rc, "one")).flags & RCF_INSTALLED));
+        CHECK(rc.remove(row_of(rc, "one"), &o) == RCR_NOT_INSTALLED);
+        // a download that is installed again finds the folder as it was (saves and ROMs of the earlier install)
+        serve_ent(v[0], A1);
+        CHECK(rc.install(row_of(rc, "one"), &o) == RCR_OK && folder_intact(e, "SD", "one"));
+        // a boot.cfg that cannot be saved stops the remove before any file is deleted
+        struct FailEnv : TEnv { int boot_remove(int) { return 1; } } fe;
+        core_folder(fe, "SD", "one"); fe.ram.put(cor_path("SD", "one"), A1); fe.ram.put(rec_path("SD", "one"), rec); fe.menu_line(cor_path("SD", "one").c_str());
+        RegClient rfe(fe);
+        CHECK(rfe.load() == RCR_OK && rfe.remove(row_of(rfe, "one"), &o) == RCR_MENU && fe.ram.has(cor_path("SD", "one")) && fe.ram.has(rec_path("SD", "one")));
+        PASS("S15 PASS: remove drops the .cor, its source record and its menu line; <id>.cfg roms/ saves/ configs/ stay\n");
+    }
+
+    // ======== S24: a host entry goes to the .txu path ========
+    {
+        g_mark = fails;
+        reset_web();
+        std::vector<Ent> v; v.push_back(Ent("host-x", "Host x", "host", "stable", "0.3.5+abc", HOSTBIN));
+        serve(OFFICIAL_INDEX, index_json(v)); serve_ent(v[0], HOSTBIN);
+        TEnv e; e.menu_line("/SD/cores/a.cor"); e.cfg.def = 0;
+        RegClient rc(e);
+        CHECK(rc.load() == RCR_OK && rc.count() == 1 && rc.row(0).mark == RCM_HOST);
+        RcOutcome o;
+        CHECK(rc.install(0, &o) == RCR_BAD_ROW && rc.download(0, &o) == RCR_BAD_ROW && rc.remove(0, &o) == RCR_BAD_ROW);   // a host entry is not a core
+        CHECK(rc.install_host(0, &o) == RCR_OK && !strcmp(o.path, "/SD/txu/host-x-0.3.5_abc.txu") && e.ram.files[o.path] == HOSTBIN && e.ram.count_suffix(".part") == 0);
+        corrupt_url = 1; e.ram.files.erase(o.path);
+        CHECK(rc.install_host(0, &o) == RCR_HASH && e.ram.count_suffix(".txu") == 0 && e.ram.count_suffix(".part") == 0);
+        corrupt_url = 0;
+        // a core row is not a host update
+        std::vector<Ent> v2; v2.push_back(Ent("one", "One", "core", "stable", "0.1.0", A1));
+        reset_web(); serve(OFFICIAL_INDEX, index_json(v2));
+        CHECK(rc.load() == RCR_OK && rc.install_host(0, &o) == RCR_BAD_ROW);
+        PASS("S24 PASS: a host entry is downloaded to <home>/txu/<id>-<version>.txu, SHA-256 checked, its path handed on; a wrong SHA-256 leaves no file\n");
+    }
+
+    // ======== S31 (D7): a .cor with hook records installs and updates like any other, no hook runs ========
+    {
+        g_mark = fails;
+        reset_web();
+        std::vector<Ent> v; v.push_back(Ent("hk", "Hooked", "core", "stable", "0.3.0", HK)); v.push_back(Ent("plain", "Plain", "core", "stable", "0.1.0", A1));
+        serve(OFFICIAL_INDEX, index_json(v)); serve_ent(v[0], HK); serve_ent(v[1], A1);
+        TEnv e; e.menu_line("/SD/cores/q.cor"); e.cfg.def = 0;
+        RegClient rc(e);
+        CHECK(rc.load() == RCR_OK);
+        RcOutcome o, o2;
+        CHECK(rc.install(row_of(rc, "hk"), &o) == RCR_OK && o.hooks == 2 && o.added);
+        CHECK(e.ram.files[cor_path("SD", "hk")] == HK && e.ram.has(rec_path("SD", "hk")) && e.cfg.n == 2 && e.logged("hook") && e.logged("none run"));
+        CHECK(rc.install(row_of(rc, "plain"), &o2) == RCR_OK && o2.hooks == 0 && o2.added && e.cfg.n == 3);          // the same writes as for a core without hooks
+        CHECK(e.ram.has(rec_path("SD", "plain")) && !e.logged("plain carries"));
+        CHECK(rc.row(row_of(rc, "hk")).mark == RCM_INSTALLED && !strcmp(rc.row(row_of(rc, "hk")).installed, "0.3.0"));
+        PASS("S31 PASS: a .cor with two hook records installs, its source record and menu line are written as for any core; the log says the hooks were not run\n");
+    }
+
+    // ======== S21: the source list ========
+    {
+        g_mark = fails;
+        TEnv e;
+        RegClient rc(e);
+        CHECK(rc.source_count() == 1 && rc.source(0).official && !strcmp(rc.source(0).name, "trx64-mc/registry"));   // exactly one shipped source, first, the default
+        CHECK(rc.source_remove(0) == RCR_FIXED && rc.source_count() == 1);                                         // not removable
+        CHECK(rc.source_add("github.com/alice/regs") == RCR_OK && !strcmp(rc.source(1).url, "https://github.com/alice/regs") && !strcmp(rc.source(1).name, "alice/regs"));
+        CHECK(rc.source_add("https://github.com/bob/regs.git") == RCR_OK && rc.source_add("https://github.com/bob/regs") == RCR_DUPLICATE);
+        CHECK(rc.source_add("https://github.com/trx64-mc/registry/") == RCR_DUPLICATE && rc.source_add("HTTPS://GITHUB.COM/ALICE/REGS") == RCR_DUPLICATE);
+        CHECK(rc.source_add("http://gitlab.com/a/b") == RCR_BAD_URL && rc.source_add("https://github.com/a") == RCR_BAD_URL && rc.source_add("https://github.com/a/b/releases") == RCR_BAD_URL
+              && rc.source_add("") == RCR_BAD_URL && rc.source_add("https://github.com/a b/c") == RCR_BAD_URL && rc.source_add("https://example.com/a/b") == RCR_BAD_URL);
+        CHECK(rc.source_count() == 3);
+        RegClient again(e);                                                                                          // stored: the next start sees them, the official one still first
+        CHECK(again.source_count() == 3 && again.source(0).official && !strcmp(again.source(2).name, "bob/regs") && !again.source(1).official);
+        e.src_store_ok = false;
+        CHECK(rc.source_add("https://github.com/c/d") == RCR_SAVE && rc.source_count() == 3);                         // not stored: not added
+        CHECK(rc.source_remove(1) == RCR_SAVE && rc.source_count() == 3);
+        e.src_store_ok = true;
+        CHECK(rc.source_remove(1) == RCR_OK && rc.source_count() == 2 && !strcmp(rc.source(1).name, "bob/regs") && rc.source_remove(5) == RCR_BAD_ROW);
+        RegClient third(e);
+        CHECK(third.source_count() == 2);
+        for (int i = 0; i < RC_SOURCES; i++) { char u[64]; snprintf(u, sizeof(u), "https://github.com/n%d/r", i); rc.source_add(u); }
+        CHECK(rc.source_count() == RC_SOURCES && rc.source_add("https://github.com/z/z") == RCR_FULL);
+        // a source that does not answer does not take the others down
+        reset_web();
+        TEnv f; RegClient rf(f);
+        rf.source_add("https://github.com/gone/regs");
+        std::vector<Ent> v; v.push_back(Ent("one", "One", "core", "stable", "0.1.0", A1));
+        serve(OFFICIAL_INDEX, index_json(v));
+        CHECK(rf.load() == RCR_OK && rf.source(0).ok && !rf.source(1).ok && rf.source(1).why[0] && rf.count() == 1 && rf.entry_of(0).src == 0);
+        PASS("S21 PASS: one shipped source, first, not removable; add by URL (variants, duplicates, bad addresses); remove one added; stored across starts; a dead source leaves the others\n");
+    }
+
+    // ======== S25: the gate; nothing is written ========
+    {
+        g_mark = fails;
+        reset_web();
+        std::vector<Ent> v; v.push_back(Ent("one", "One", "core", "stable", "0.1.0", A1));
+        serve(OFFICIAL_INDEX, index_json(v)); serve_ent(v[0], A1);
+        TEnv e; RegClient rc(e); rc.set_home("SD");
+        CHECK(rc.load() == RCR_OK);
+        gate_ok = false; memset(&gate_state, 0, sizeof(gate_state)); gate_state.network = true; gate_state.tls = true; gate_state.random = true;
+        snprintf(gate_state.why, sizeof(gate_state.why), "No valid time: check the network and try again.");
+        HttpsGate g;
+        CHECK(!rc.gate(&g) && g.network && !g.clock && g.tls && g.random);
+        size_t n = web_log.size();
+        std::string fsnap; size_t nf = e.ram.files.size();
+        RcOutcome o;
+        CHECK(rc.install(0, &o) == RCR_GATE && !strcmp(o.why, gate_state.why) && web_log.size() == n && e.ram.files.size() == nf && e.cfg.n == 0);
+        CHECK(rc.load() == RCR_GATE && web_log.size() == n && rc.count() == 1);                                      // the list stays as it was
+        PASS("S25 PASS: a failed gate names itself, nothing is fetched or written\n");
+    }
+
+    printf("test_regclient: %d checks, %d failed\n", checks, fails);
+    return fails != 0;
+}
