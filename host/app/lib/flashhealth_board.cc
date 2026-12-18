@@ -313,6 +313,22 @@ FhSink *fh_board_find_backup(const FhIo &io)
     return 0;
 }
 
+// The boot check's clean-up of a pending record that is not due (the drive holds all its files, the marker entry was the only loss): retired on DDR2 and on every medium.
+static void retire_stale_records(const FhIo &io)
+{
+    FhSink *d = fh_board_sink_ddr2();
+    fh_retire_stale(io, *d);
+    delete d;
+    for (int i = 0; i < 5; i++) {
+        char nm[24];
+        FhSink *m = medium_at(i, nm, sizeof(nm));
+        if (m) {
+            fh_retire_stale(io, *m);
+        }
+        delete m;
+    }
+}
+
 const char *fh_board_note(void) { return g_note; }
 
 const char *fh_board_stage_guard(void)
@@ -402,6 +418,8 @@ void fh_board_boot_check(void)
     if (back) {
         ok = fh_restore(io, *back, log_progress, 0, &r);
         delete back;
+    } else if (!cut) {
+        retire_stale_records(io);
     } else if (cut && !keeps) {                                     // its backup was in DDR2 and went with the power: the marker would hold the drive for good
         fh_forget_cut(io);
         lost_ram = true;

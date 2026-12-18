@@ -273,3 +273,9 @@ Open, for Alex, one at a time:
     cannot be written; the registry client's download (`regclient.cc`) says it through `FoFs::busy_why()`; F5's registry fix (`regaccess_board.cc`) puts the busy reason into F5's own line when the lock holder is another task.
     Unit: `test_regclient.cc` (the download names the busy drive); the other two are board code and compile in the render rig.
   - **7 The numbers.** F14 prints 52 cuts, 20 in the root directory; the second review's row above is corrected.
+- **Fix check 3 follow-up (2026-12-18, branch `rel035-fix4-flash`): a pending record over a whole drive is retired.** Rule: *a pending record of this volume that is newer than the drive's done marker, with no marker on the
+  drive and every file of its backup on the drive, is finished at the boot check as a whole rewrite ends: done marker of its generation, then the record, then the backup.* Case: a cut whose torn root sector took only the
+  marker entry. `fh_restore_due` says "not due" there, and nothing else cleared the record; after the person changed a file's size (boot.cfg, host.cfg) `drive_has_all` turned false and the old backup was written over the
+  newer files (B3 by another path). `fh_retire_stale` (flashhealth.cc) does it, `retire_stale_records` (flashhealth_board.cc) calls it on DDR2 and every medium when the drive shows no cut; `fh_restore_due` stays a pure
+  query. Bench: F18 B3 retire (start 1 writes no write-back and retires the record; a file's size changed; start 2 restores nothing and keeps the change). Controls: `fh_retire_off`, `fh_boot_no_retire`; since the generation
+  rule stops f14's stale case before `drive_has_all`, `fh_stale_pending_restores` is now covered by F18 B3 retire (it restores over the whole drive there).

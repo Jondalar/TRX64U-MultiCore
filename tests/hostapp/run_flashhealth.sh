@@ -93,7 +93,7 @@ fh_control fh_ensure_damaged flashhealth.cc 's/^        if (h\.damaged) {/      
 # review 2, finding 3: the backup's own pending record is the second witness of a cut rewrite
 fh_control fh_pending_not_set flashhealth.cc 's/    if (ok \&\& !sink.set_pending(token, h.scan.g.serial, h.scan.g.nclust, done_read(io) + 1)) {/    if (false) {/' f14
 fh_control fh_pending_no_restore flashhealth.cc 's/    return !drive_has_all(io, sink);/    return false;/' f14
-fh_control fh_stale_pending_restores flashhealth.cc 's/    return !drive_has_all(io, sink);/    return true;/' f14
+fh_control fh_stale_pending_restores flashhealth.cc 's/    return !drive_has_all(io, sink);/    return true;/' f14 f18b3r
 fh_control fh_compact_over_pending flashhealth.cc 's/ || backup_pending(io, sink)) {/) {/' f14
 # review 2, finding 2 and test gap T2: the drive's lock (guard_board.cc, compiled as it is) and the gate round the host's writes (flashgate.cc)
 fh_control fh_lock_any guard_board.cc 's/    ok = !g_dr_owner || g_dr_owner == me;/    ok = true;/' f15
@@ -117,5 +117,8 @@ fh_control fh_stale_ignores_gen flashhealth.cc 's/    if (pg <= done_read(io)) {
 fh_control fh_clear_unseen_ok flashhealth.cc 's/            return fs->stat(dir, \&st) \&\& st.dir;.*/            return true;/' f18b3
 fh_control fh_stage_marker_only flashhealth_board.cc 's/    const bool due = fh_restore_due(io, \*d);/    const bool due = fh_cut_in_ram(io);/' f18b4
 fh_control fh_stuck_marker_text flashhealth_board.cc 's/    if (lost_ram \&\& fh_cut_in_ram(io)) {/    if (false) {/' f18b4
+# fix check 3 follow-up: a record over a whole drive is retired, never left to come back after a later change of a file's size
+fh_control fh_retire_off flashhealth.cc 's/    finish_rewrite(io, sink, \&r);/    ;/' f18b3r
+fh_control fh_boot_no_retire flashhealth_board.cc 's/        retire_stale_records(io);/        ;/' f18b3r
 fh_control fh_boot_no_torn_wait flashhealth_board.cc 's/(cut \&\& keeps) || (!cut \&\& torn \&\& !medium_present())/(cut \&\& keeps)/' f18b6
 echo "run_flashhealth: ok"

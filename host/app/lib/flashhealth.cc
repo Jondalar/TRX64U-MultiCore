@@ -765,6 +765,29 @@ bool fh_restore_due(const FhIo &io, FhSink &sink)
     return !drive_has_all(io, sink);
 }
 
+static void finish_rewrite(const FhIo &io, FhSink &sink, FhResult *r);
+
+// Retires the pending record of a rewrite that was whole: this volume's record, newer than the drive's done marker, no marker on the drive and every file of the backup on it (a cut whose torn root
+// sector took only the marker entry). Not due, but nothing else would ever clear it: after the person changed a file's size drive_has_all would turn false and the old backup would be written
+// over the newer files. It is finished the way a whole rewrite ends (finish_rewrite): done marker first, then the record. true: it was retired.
+bool fh_retire_stale(const FhIo &io, FhSink &sink)
+{
+    FatGeo g;
+    Mark m;
+    VolInfo v;
+    uint32_t pt, ps, pn, pg;
+    if (fat_geometry(io.rd, io.rctx, &g) != FAT_OK || !read_container(sink, &v) || v.serial != g.serial || v.nclust != g.nclust || mark_read(io, &m)) {
+        return false;
+    }
+    if (!sink.pending(&pt, &ps, &pn, &pg) || pt != v.token || ps != g.serial || pn != g.nclust || pg <= done_read(io) || !drive_has_all(io, sink)) {
+        return false;
+    }
+    FhResult r;
+    memset(&r, 0, sizeof(r));
+    finish_rewrite(io, sink, &r);
+    return true;
+}
+
 // the backup place carries a pending record (the container is read only then: a place without one is not a cut rewrite's, unless the marker says so)
 static bool backup_pending_flag(FhSink &sink)
 {
