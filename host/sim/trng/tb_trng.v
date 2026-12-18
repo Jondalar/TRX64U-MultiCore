@@ -1,8 +1,9 @@
 // T239.4.2 S6: the health tests and the registers of host/trng.v with model sources in place of the ring oscillators.
 // Part A drives trng_core sample by sample: a good source passes the start-up test and delivers words made of consecutive
 // samples, none twice; a source of p(1) = 0.70 (H = 0.51, above the assumed 0.5) passes; a stuck source and a source of
-// p(1) = 0.85 set the flag, which stays until reset. Part B drives the whole trng (sampler, XOR, decimation) with model
-// oscillators forced onto the rings' taps, and with the taps held constant.
+// p(1) = 0.85 set the flag, which stays until reset; the cut-offs at their exact boundaries (a run of 80 identical samples
+// passes, 81 fail; a window with 823 matches passes, 824 fail). Part B drives the whole trng (sampler, XOR, decimation) with
+// model oscillators forced onto the rings' taps, and with the taps held constant.
 `timescale 1ps / 1ps
 
 // LUT1 for iverilog: the rings are not simulated (a zero-delay ring never lets time advance); every stage drives 0 and the
@@ -24,8 +25,10 @@ module tb_trng;
     trng_core dut (.clk(clk), .rst(rst), .raw(raw), .raw_stb(raw_stb), .re(re), .addr(addr), .rdata(rdata));
 
     // the source: one sample per clock while feed = 1; every sample is kept in hist
-    localparam M_GOOD = 0, M_BIAS = 1, M_ONE = 2, M_ZERO = 3;
+    localparam M_GOOD = 0, M_BIAS = 1, M_ONE = 2, M_ZERO = 3, M_RCT = 4, M_APT = 5;
     integer    mode = M_GOOD, bias = 0;      // bias: p(1) in 1/65536
+    integer    run_at = 0, run_len = 0;      // M_RCT: sample run_at is 0, the next run_len samples 1, the one after 0, all others good
+    integer    win_zeros = 0;                // M_APT: window 1 (samples 1024-2047) is 1 but 0 at 5, 10, .. 5 * win_zeros; all others good
     reg        feed = 1'b0;
     reg [31:0] xs = 32'h2545F491;
     reg        hist [0:65535];
@@ -38,11 +41,14 @@ module tb_trng;
         raw_stb <= 1'b0;
         if (feed) begin : smp
             reg b;
+            integer p;
             xs = xorshift(xs);
             case (mode)
             M_GOOD:  b = xs[0];
             M_BIAS:  b = xs[15:0] < bias;
             M_ONE:   b = 1'b1;
+            M_RCT:   begin p = nsmp - run_at; b = p >= 1 && p <= run_len ? 1'b1 : p == 0 || p == run_len + 1 ? 1'b0 : xs[0]; end
+            M_APT:   begin p = nsmp - 1024; b = p < 0 || p > 1023 ? xs[0] : !(p >= 5 && p % 5 == 0 && p / 5 <= win_zeros); end
             default: b = 1'b0;
             endcase
             raw <= b; raw_stb <= 1'b1;
@@ -129,7 +135,7 @@ module tb_trng;
     endtask
 
     // ---------------- the scenarios ----------------
-    reg  [7:0]  st, d;
+    reg  [7:0]  st, stw, d;
     reg  [31:0] w, wprev;
     reg         ok;
     integer     k, j, last_end, ones, nwords, fails, same;
@@ -230,6 +236,38 @@ module tb_trng;
         rd(4'd2, st);
         if (!ok || st[1]) begin errors = errors + 1; $display("FAIL A6: after reset a good source gives status %02h", st); end
         else $display("PASS A6 reset clears the flag: start-up passed again, word %08h", w);
+
+        // A7: the repetition count test at its cut-off: a run of 80 identical samples passes, a run of 81 fails with its 81st
+        mode = M_RCT; run_at = 1024 + 100; run_len = 80;
+        reset_core;
+        until_smp(run_at + 90);
+        rd(4'd2, d);
+        if (d[1] || !d[4]) begin errors = errors + 1; $display("FAIL A7: a run of 80 gives status %02h", d); end
+        run_len = 81;
+        reset_core;
+        until_smp(run_at + 80);
+        rd(4'd2, stw);
+        until_smp(run_at + 90);
+        rd(4'd2, st);
+        if (stw[1] || !st[2] || st[3] || !st[1] || st[0]) begin errors = errors + 1; $display("FAIL A7: a run of 81 gives status %02h after 80 of it, %02h after it", stw, st); end
+        else $display("PASS A7 RCT boundary: a run of 80 identical samples passes (status %02h), a run of 81 sets the RCT flag with its 81st sample, not before (%02h, then %02h)",
+                      d, stw, st);
+
+        // A8: the adaptive proportion test at its cut-off: a window with 823 samples equal to its first passes, 824 fail with the 824th
+        mode = M_APT; win_zeros = 201;
+        reset_core;
+        until_smp(2048 + 10);
+        rd(4'd2, d);
+        if (d[1] || !d[4]) begin errors = errors + 1; $display("FAIL A8: a window with 823 matches gives status %02h", d); end
+        win_zeros = 200;
+        reset_core;
+        until_smp(1024 + 1022);
+        rd(4'd2, stw);
+        until_smp(2048 + 10);
+        rd(4'd2, st);
+        if (stw[1] || !st[3] || st[2] || !st[1] || st[0]) begin errors = errors + 1; $display("FAIL A8: a window with 824 matches gives status %02h before its last sample, %02h after it", stw, st); end
+        else $display("PASS A8 APT boundary: a window with 823 matches passes (status %02h), a window with 824 sets the APT flag with its last sample, not before (%02h, then %02h)", d, stw, st);
+        mode = M_GOOD;
 
         // B1: the whole trng, jittered model oscillators on the four taps
         osc_run = 1'b1;
