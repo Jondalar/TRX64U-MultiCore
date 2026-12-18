@@ -105,7 +105,7 @@ void check(void)
     if (h.largest_free < h.free_sum) {                             // the sum of the pieces is no room a file can take: only the largest run is (never "free" alone)
         snprintf(g_v.val[0], sizeof(g_v.val[0]), "%u clusters (%s); %u free in pieces", (unsigned)h.largest_free, s1, (unsigned)h.free_sum);
     } else {
-        snprintf(g_v.val[0], sizeof(g_v.val[0]), "%u clusters (%s), the free space in one run", (unsigned)h.largest_free, s1);
+        snprintf(g_v.val[0], sizeof(g_v.val[0]), "%u clusters (%s), all in one run", (unsigned)h.largest_free, s1);
     }
     g_v.tone[0] = h.needs_room ? HCT_BAD : HCT_INK;
     snprintf(g_v.val[1], sizeof(g_v.val[1]), "%u lost, %u bad", (unsigned)h.lost, (unsigned)h.bad);

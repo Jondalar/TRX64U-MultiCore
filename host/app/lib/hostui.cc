@@ -5060,6 +5060,7 @@ static void startup(void)
     rows_load();                                     // T229: the rows the last settled menu held, taken at once; the files are only stat-checked afterwards
     mt_mark("lazy reset + row cache");
     refresh_status();
+    update_chips();                                  // T184: a medium or a network that is up before the first frame is in the header at once
     hc_nav_sel_default();
     g_mt.t_built = mt_now();
     STARTLOG("phase menu built, drawing the first frame");
