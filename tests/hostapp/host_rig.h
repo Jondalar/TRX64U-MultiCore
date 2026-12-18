@@ -1038,6 +1038,7 @@ HcZipEnv *hostzip_env(const HcFlowEnv *base)
 // clock 40 ms a chunk of 16 KiB, so the page draws its bar between them.
 #include "regaccess.h"
 #include "regclient.h"
+#include "regload.h"
 #include "regsetup.h"
 #include "https.h"
 #include "flashhealth_board.h"
@@ -1090,7 +1091,9 @@ int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen
     fclose(f);
     return 200;
 }
-// The board's RcEnv (regclient_board.cc BoardEnv) over the bench's tree: the media of its root, the boot menu of the core, the .cor checks of cor.cc
+// The board's RcEnv (regclient_board.cc BoardEnv) over the bench's tree: the media of its root, the boot menu of the core, the .cor checks of cor.cc.
+// g_rig_src_save_fail: the list of sources cannot be stored; g_rig_boot_remove_fail: the boot menu refuses to drop a line.
+int g_rig_src_save_fail, g_rig_boot_remove_fail;
 struct RigRcEnv : RcEnv {
     FoFs &fs() { return *hostfs_fo(); }
     int fpga_type() { return 2; }
@@ -1124,7 +1127,7 @@ struct RigRcEnv : RcEnv {
         }
         return 0;
     }
-    int boot_remove(int index) { return hc_entry_remove(index) == HCR_OK ? 0 : 1; }
+    int boot_remove(int index) { return g_rig_boot_remove_fail ? 1 : hc_entry_remove(index) == HCR_OK ? 0 : 1; }
     bool cor_info(const char *path, char *version, int vcap, int *hooks)
     {
         RigCor src(path);
@@ -1172,6 +1175,9 @@ struct RigRcEnv : RcEnv {
     int sources_load(char *buf, int cap) { return hostfs_load("/Flash/trx/registries.txt", buf, cap); }
     bool sources_save(const char *text, int n)                 // written into the tree (hostfs_save only records): the next client of this tree reads it
     {
+        if (g_rig_src_save_fail) {
+            return false;
+        }
         char d[700];
         snprintf(d, sizeof(d), "%s/Flash/trx", g_root);
         mkdir(d, 0755);
@@ -1182,20 +1188,37 @@ struct RigRcEnv : RcEnv {
         return ok;
     }
 };
-// The board makes one client and keeps it (regaccess_board.cc); the bench one per tree it switches to. An earlier one is not deleted: a screen may still hold it.
+// The board's client lives from reg_open to reg_close (regaccess_board.cc, regload.cc): a second reg_open while it is open gives the same one, reg_close drops it
+// with the app, and the app's free functions answer no more. The bench does the same: reg_close deletes the client, and the thunks below (regload.cc's) call
+// the app's functions (rig_regclient.cc) only while one is open. A switch to another tree while one is open makes a new one; the earlier is not deleted (a
+// screen may still hold it). g_rig_reg_fail: reg_open fails with the board's line for a registry app that is missing (1) or does not match (2).
 static RegClient *g_rig_rc;
 static char g_rig_rc_root[sizeof(g_root)];
+int g_rig_reg_fail;
 RegClient *reg_open(char *why, int whylen)
 {
-    (void)why; (void)whylen;
     static RigRcEnv env;
+    if (g_rig_reg_fail) {
+        snprintf(why, (size_t)whylen, "%s", g_rig_reg_fail == 1 ? REGLOAD_MISSING : REGLOAD_MISMATCH);
+        return 0;
+    }
     if (!g_rig_rc || strcmp(g_rig_rc_root, g_root)) {
         g_rig_rc = new RegClient(env);
         snprintf(g_rig_rc_root, sizeof(g_rig_rc_root), "%s", g_root);
     }
     return g_rig_rc;
 }
-void reg_close(void) { }
+void reg_close(void)
+{
+    delete g_rig_rc;
+    g_rig_rc = 0;
+}
+const char *rc_result_str_app(int r);
+bool rc_home_medium_app(const BootCfg &cfg, char *out, int cap);
+bool rc_source_url_app(const char *typed, char *out, int cap, char *name, int ncap);
+const char *rc_result_str(int r) { return g_rig_rc ? rc_result_str_app(r) : "the registry app is not loaded"; }
+bool rc_home_medium(const BootCfg &cfg, char *out, int cap) { return g_rig_rc && rc_home_medium_app(cfg, out, cap); }
+bool rc_source_url(const char *typed, char *out, int cap, char *name, int ncap) { return g_rig_rc && rc_source_url_app(typed, out, cap, name, ncap); }
 
 // ---- T327 S7: the flash drive's page (host_core_fh.cc) on a drive the bench describes: the check (flashhealth.cc needs a FAT volume, the bench has none) is
 // this rig's. g_rig_fh: 0 a tidy drive (the three slots, files in one run, no lost cluster), 1 a fragmented one (the application slot split, lost clusters, a

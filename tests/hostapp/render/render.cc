@@ -5155,6 +5155,28 @@ static void scenarios_ui2(const char *out)
         hostfs_load("/Flash/trx/registries.txt", txt, sizeof(txt) - 1);
         bool added = tab_rows(4).find("settings.source|demo/registry|") != std::string::npos && strstr(txt, "https://github.com/demo/registry");
         if (!added) printf("ui2 add: note [%s] txt [%s] job %d\n%s\n", hostui_test_set_text(-2), txt, hostui_test_job_state(), tab_rows(4).c_str());
+        // review A1: the tab opens the client for one action and closes it after (reg_close drops the app, as on the board): a refused add or remove names the
+        // client's reason, taken before the close
+        g_key_gap_ms = 300;
+        set_pick("Add registry by URL");
+        kb_push(KEY_CLEAR); kb_type("gitlab.com/x/y"); kb_push(KEY_RETURN);
+        hostui_test_key('a');
+        const std::string n_bad = hostui_test_set_text(-2);
+        set_pick("Add registry by URL");
+        kb_push(KEY_CLEAR); kb_type("https://github.com/demo/registry"); kb_push(KEY_RETURN);
+        hostui_test_key('a');
+        const std::string n_dup = hostui_test_set_text(-2);
+        g_key_gap_ms = 0;
+        g_rig_src_save_fail = 1;
+        set_pick("demo/registry");
+        hostui_test_key(KEY_DELETE);
+        hostui_test_key(KEY_RETURN);
+        const std::string n_rm = hostui_test_set_text(-2);
+        g_rig_src_save_fail = 0;
+        const bool why_add = n_bad == "Not added: not a GitHub repository address" && n_dup == "Not added: that registry is in the list already";
+        const bool why_rm = n_rm == "demo/registry not removed: it could not be stored" && tab_rows(4).find("settings.source|demo/registry|") != std::string::npos;
+        if (!(why_add && why_rm)) printf("ui2 tab 4 refusals: [%s] [%s] [%s]\n", n_bad.c_str(), n_dup.c_str(), n_rm.c_str());
+        ui2("T239.4.2", "D9", why_add && why_rm, "tab 4 (review A1): a refused add names the client's reason (not a GitHub repository address; in the list already), a refused remove too (it could not be stored), with the client closed after the action as on the board");
         hostui_test_key(KEY_F5);
         bool others = dl_has("  sub|10 entries from 2 registries") && dl_row("TI-99/4A").find("vecfan/registry") != std::string::npos;
         hostui_test_key(KEY_F8);

@@ -705,15 +705,15 @@ bool hc_reg_remove(int i, char *note_, int n)
     }
     const RcResult r = idx < 0 ? RCR_BAD_ROW : rc->source_remove(idx);
     tab_copy(rc);
+    if (r != RCR_OK) {                                               // the reason is the app's text: taken before reg_close, after it no app answers
+        snprintf(note_, (size_t)n, "%s not removed: %s", nm, rc_result_str(r));
+    } else {
+        snprintf(note_, (size_t)n, "%s removed; its cores stay, marked no source in F5", nm);
+    }
     if (opened) {
         reg_close();
     }
-    if (r != RCR_OK) {
-        snprintf(note_, (size_t)n, "%s not removed: %s", nm, rc_result_str(r));
-        return false;
-    }
-    snprintf(note_, (size_t)n, "%s removed; its cores stay, marked no source in F5", nm);
-    return true;
+    return r == RCR_OK;
 }
 
 bool hc_reg_add(const char *typed, char *note_, int n)
@@ -726,15 +726,15 @@ bool hc_reg_add(const char *typed, char *note_, int n)
     }
     const RcResult r = rc->source_add(typed);
     tab_copy(rc);
+    if (r != RCR_OK) {                                               // the reason is the app's text: taken before reg_close, after it no app answers
+        snprintf(note_, (size_t)n, "Not added: %s", rc_result_str(r));
+    } else {
+        snprintf(note_, (size_t)n, "%s added. F5 Download lists its cores.", g_nsrc ? g_src[g_nsrc - 1].name : typed);
+    }
     if (opened) {
         reg_close();
     }
-    if (r != RCR_OK) {
-        snprintf(note_, (size_t)n, "Not added: %s", rc_result_str(r));
-        return false;
-    }
-    snprintf(note_, (size_t)n, "%s added. F5 Download lists its cores.", g_nsrc ? g_src[g_nsrc - 1].name : typed);
-    return true;
+    return r == RCR_OK;
 }
 
 bool hc_reg_show_test(void) { return rs_show_test(); }
