@@ -283,8 +283,8 @@ static const Seg F_EDIT[] = { SEL, S2("%/% move", ENTRY_MOVE_UP, ENTRY_MOVE_DOWN
 static const Seg F_EDIT_PLAIN[] = { SEL, S2("%/% move", ENTRY_MOVE_UP, ENTRY_MOVE_DOWN), S1("% auto", ENTRY_DEFAULT), S1("% rename", ENTRY_RENAME),
                                     S1("% twice removes", ENTRY_REMOVE) };   // the same without "config of this core", for a selected row that has none
 static const Seg F_DOWNLOAD[] = { SEL, S2("% or % install or update", DL_INSTALL, DL_KEY_INSTALL), S1("% download", DL_DOWNLOAD), S1("% remove", DL_REMOVE),
-                                  S1("% update all", DL_ALL) };            // T328 D15, D16, D21: U only while a row is marked update (else HCF_DL_NOU)
-static const Seg F_DL_NOU[] = { SEL, S2("% or % install or update", DL_INSTALL, DL_KEY_INSTALL), S1("% download", DL_DOWNLOAD), S1("% remove", DL_REMOVE) };
+                                  S1("% update all", DL_ALL), PIC };       // T328 D15, D16, D21: U only while a row is marked update (else HCF_DL_NOU); V as in UI-1
+static const Seg F_DL_NOU[] = { SEL, S2("% or % install or update", DL_INSTALL, DL_KEY_INSTALL), S1("% download", DL_DOWNLOAD), S1("% remove", DL_REMOVE), PIC };
 static const Seg F_DL_ASK[] = { S1("% yes", DL_YES), S1("% no", DL_NO) };
 static const Seg F_DL_HOME[] = { S2("%/% medium", DL_HOME_PREV, DL_HOME_NEXT), S1("% yes", DL_YES), S1("% no", DL_NO) };
 static const Seg F_DL_GATE[] = { S1("% try again", DL_RETRY) };            // T328 D20
