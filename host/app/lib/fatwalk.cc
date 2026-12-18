@@ -375,8 +375,11 @@ static void walk_dir(Scan &c, const char *base, uint32_t first, bool root, int d
         for (int q = 0; q < c.npins && !cut; q++) {
             const size_t pl = strlen(c.pins[q]);
             const bool pre = pl && c.pins[q][pl - 1] == '*';
-            // a prefix pin (the rewrite's marker) is a FILE in the root: a folder of that name, or a file inside one, is the person's (review 2, finding 13)
-            if (pre ? !isdir && !s.pin_found[q] && !strncasecmp(t.path, c.pins[q], pl - 1) && !strchr(t.path + pl - 1, '/') : !strcasecmp(t.path, c.pins[q])) {
+            const bool hi = pl && c.pins[q][pl - 1] == '+';
+            // a prefix pin (the rewrite's marker) is a FILE in the root: a folder of that name, or a file inside one, is the person's (review 2, finding 13). A '+' pin is a prefix pin that
+            // keeps the highest name of all it meets (the done marker: the highest generation), a '*' pin the first
+            if (pre || hi ? !isdir && (hi ? !s.pin_found[q] || strcasecmp(t.path, s.pin[q].path) > 0 : !s.pin_found[q]) && !strncasecmp(t.path, c.pins[q], pl - 1) && !strchr(t.path + pl - 1, '/')
+                          : !strcasecmp(t.path, c.pins[q])) {
                 pin = q;
             }
         }

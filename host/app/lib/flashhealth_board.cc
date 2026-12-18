@@ -329,6 +329,22 @@ static void retire_stale_records(const FhIo &io)
     }
 }
 
+// The boot check's eager clean-up: a record the drive's done marker has reached (a card pulled at the end of a rewrite left it) is dropped on DDR2 and on every medium that is in, with its backup.
+static void drop_stale_records(const FhIo &io)
+{
+    FhSink *d = fh_board_sink_ddr2();
+    fh_drop_stale(io, *d);
+    delete d;
+    for (int i = 0; i < 5; i++) {
+        char nm[24];
+        FhSink *m = medium_at(i, nm, sizeof(nm));
+        if (m) {
+            fh_drop_stale(io, *m);
+        }
+        delete m;
+    }
+}
+
 const char *fh_board_note(void) { return g_note; }
 
 const char *fh_board_stage_guard(void)
@@ -372,9 +388,10 @@ static bool medium_present()
     return false;
 }
 
-// The backup of a cut rewrite: DDR2 when a reset kept it, else a medium, which may come up later than /Flash (waited for, 30 s, when the marker says the backup survives a cut, or when no marker is there but the root directory is torn and no medium is in).
-// null: none is here.
-static FhSink *cut_backup(const FhIo &io, bool wait)
+// The backup of a cut rewrite: DDR2 when a reset kept it, else a medium, which may come up later than /Flash (waited for, 30 s, when the marker says the backup survives a cut, or when no marker is
+// there but the root directory is torn, no medium is in and the torn count is not settled). `any_medium_ends`: the wait is over as soon as a medium is in and holds no backup (no marker: nothing
+// says a backup is on a medium that is not here yet). null: none is here.
+static FhSink *cut_backup(const FhIo &io, bool wait, bool any_medium_ends)
 {
     FhSink *b = fh_board_find_backup(io);
     if (b || !wait) {
@@ -384,6 +401,9 @@ static FhSink *cut_backup(const FhIo &io, bool wait)
         b = fh_board_find_backup(io);
         if (b) {
             return b;
+        }
+        if (any_medium_ends && medium_present()) {
+            return 0;
         }
         guard_sleep_ms(500);
     }
@@ -401,15 +421,18 @@ void fh_board_boot_check(void)
     FhHealth h;
     fh_check(io, cfg, 0, 0, &h);
     const bool cut = h.ok && h.cut_rewrite;
-    const bool torn = h.ok && h.torn_seen;
+    const uint32_t torn_n = h.ok ? h.torn_seen : 0;
     fh_release(&h);
+    drop_stale_records(io);                                         // a record the drive's done marker has reached is never due: it goes now, with its backup
     const bool keeps = !fh_cut_in_ram(io);
     // a rewrite's backup (the marker names it, or - the marker lost to a cut - its own pending record) is written back from the place it is in; the compaction after it, if the slots
     // still need one, goes to the medium, never to DDR2 (D8: the backup on the medium)
     // B6: a cut inside the root directory's sector takes the marker with it and leaves erased entries (0xFF) behind: no marker, but such entries and no medium yet - the backup may be on a USB
-    // stick that is not enumerated yet - is waited for as for a marker. A drive with a medium in is not waited for (every medium is looked at); a torn drive with none waits at each start until the
-    // person formats it (the page says so).
-    FhSink *back = cut_backup(io, (cut && keeps) || (!cut && torn && !medium_present()));
+    // stick that is not enumerated yet - is waited for as for a marker, until a medium is in (every medium is looked at). The erased entries stay after a restore: the wait is made once per count
+    // of them (FH_TORN_PREFIX, written at the end of this check), so a board without a card is not held for 30 s at every start.
+    const bool torn_wait = !cut && torn_n && !fh_torn_settled(io, torn_n) && !medium_present();
+    FhSink *back = cut_backup(io, (cut && keeps) || torn_wait, !cut);
+    const bool had_back = back != 0;
     bool lost_ram = false;
     FhResult r;
     memset(&r, 0, sizeof(r));
@@ -441,6 +464,9 @@ void fh_board_boot_check(void)
         if (!ok) {
             fh_problem(h, g_note, sizeof(g_note));
         }
+    }
+    if (h.ok && h.torn_seen && !h.cut_rewrite && ((torn_wait && !had_back) || (had_back && ok))) {
+        fh_torn_settle(io, h.torn_seen);                            // waited and found no backup, or wrote one back: this count of erased entries is not waited for again
     }
     fh_release(&h);
     if (lost_ram && fh_cut_in_ram(io)) {                            // B7: the marker cannot be removed (it may be of a rewrite that finished): no claim about files

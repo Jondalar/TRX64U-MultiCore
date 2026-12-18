@@ -70,12 +70,20 @@ uint32_t core_cycles(void)
 bool core_stage(const char *path, CorInfo *ci, const char **why, core_progress_t cb, void *ctx,
                 const BootEntry *trusted, bool skip_checks)
 {
-    if (fdrive_holder()) {                           // the screen says why the start waits (a boot check that reads the flash drive back or rewrites it takes minutes)
-        if (cb) {
-            cb(STEP_VERIFY, 0, "Waiting for the flash drive (its check runs)", ctx);
-        }
+    // B4: nothing stages over DDR2 while a restore from it may run or be due. The drive's lock is waited for only then: when the DDR2 backup is due (the boot check's restore may be under way, or
+    // it is left to the person), or when a writer other than the boot check holds it (an F8 compaction may be writing its backup into DDR2). A start in the first seconds after power-on, with the
+    // boot check busy on the medium or the slots, does not wait for it.
+    const char *who = fdrive_holder();
+    const bool boot_only = who && !strcmp(who, FDRIVE_BOOT_WHO);
+    const bool wait = (who && !boot_only) || stage_guard();
+    if (wait && who && cb) {                          // the screen says why the start waits (a boot check that reads the flash drive back or rewrites it takes minutes)
+        cb(STEP_VERIFY, 0, "Waiting for the flash drive (its check runs)", ctx);
     }
-    FdriveHold hold("a core start");                // fix check, B4: the boot check's reads and rewrites of the drive end before this core is staged over DDR2 (as legacy_stage waits)
+    struct MaybeHold {
+        bool on;
+        explicit MaybeHold(bool o) : on(o) { if (on) fdrive_take("a core start"); }
+        ~MaybeHold() { if (on) fdrive_give(); }
+    } hold(wait);
     if (const char *g = stage_guard()) {            // T327 review 2: the staging area holds the flash drive's only copy
         *why = g;
         return false;
