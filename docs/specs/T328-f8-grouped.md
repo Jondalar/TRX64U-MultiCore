@@ -243,3 +243,6 @@ Open, for Alex, one at a time:
   - Finding 10 (D14, RETURN on Add registry by URL did not filter its own repeat): RETURN and RIGHT on the row pass their key to `hc_ui_reg_add_open` as A does;
     the service's step still opens it with no key. Render bench: `PASS T328 D14: RETURN on Add registry by URL: the auto-repeat of that RETURN is not the field's
     answer (no "Not added"), <- leaves the field, nothing added`.
+  - Finding 8 (D13, "(saved)" when host.cfg was not written): `eth_net_cfg_set` and `wifi_net_cfg_set` (`hostwifi_cfg.cc`, one helper) save with `hostcfg_save`
+    and answer its result (`ConfigStore::write` gives none); the interface takes the values either way. Unit `hostcfg` (`tests/hostapp/test_hostcfg.cc`):
+    `PASS T328 S13: the Ethernet and the WiFi store are saved in host.cfg; a write that does not land answers false (no "(saved)")`.
