@@ -32,12 +32,16 @@
 static int fails, checks;
 #define CHECK(c) do { checks++; if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
 
-static const uint32_t SS = 512, NSECT = 25600;                  // 12.5 MiB
+static const uint32_t SS = 4096, NSECT = 3200;                  // 12.5 MiB; one FatFS sector is one 4 KiB erase sector of the SPI flash, as on the board
 static const uint32_t CL = 4096;
 static std::vector<uint8_t> disk;
 static bool power_dead;                                         // from here on no write reaches the disk (a cut)
 static int64_t writes_left = -1;                                // sector writes still taking effect (-1: all)
 static uint64_t sector_writes;                                  // sector writes asked for
+// The board writes a 4 KiB sector as an erase and 16 page programs of 256 bytes (blockdev_flash.cc). A cut inside it leaves the sector erased (0xFF) with the first k pages
+// of the new data; tear_pages < 0 keeps the old model (the sector is lost whole, the old bytes stay). tear_sector >= 0: the first write of that sector is the cut.
+static int tear_pages = -1;
+static int64_t tear_sector = -1;
 
 extern "C" {
 DSTATUS disk_initialize(uint8_t) { return 0; }
@@ -48,7 +52,15 @@ DRESULT disk_write(uint8_t, const uint8_t *b, uint32_t s, uint32_t n)
     for (uint32_t i = 0; i < n; i++) {
         sector_writes++;
         if (power_dead) return RES_OK;
-        if (writes_left == 0) { power_dead = true; return RES_OK; }
+        if (writes_left == 0 || (tear_sector >= 0 && (int64_t)(s + i) == tear_sector)) {
+            if (tear_pages >= 0) {
+                uint8_t *d = &disk[(size_t)(s + i) * SS];
+                memset(d, 0xFF, SS);
+                memcpy(d, b + (size_t)i * SS, (size_t)tear_pages * 256 < SS ? (size_t)tear_pages * 256 : SS);
+            }
+            power_dead = true;
+            return RES_OK;
+        }
         if (writes_left > 0) writes_left--;
         memcpy(&disk[(size_t)(s + i) * SS], b + (size_t)i * SS, SS);
     }
@@ -60,7 +72,7 @@ DRESULT disk_ioctl(uint8_t, uint8_t cmd, void *b)
     case CTRL_SYNC: return RES_OK;
     case GET_SECTOR_COUNT: *(uint32_t *)b = NSECT; return RES_OK;
     case GET_SECTOR_SIZE: *(uint16_t *)b = SS; return RES_OK;
-    case GET_BLOCK_SIZE: *(uint32_t *)b = 8; return RES_OK;
+    case GET_BLOCK_SIZE: *(uint32_t *)b = 1; return RES_OK;
     }
     return RES_PARERR;
 }
@@ -79,6 +91,8 @@ static void fresh()
     disk.assign((size_t)NSECT * SS, 0);
     power_dead = false;
     writes_left = -1;
+    tear_sector = -1;
+    tear_pages = -1;
     MKFS_PARM p = { FM_FAT | FM_SFD, 1, 0, 512, CL };
     static BYTE work[4096];
     f_mount(NULL, "0:", 0);
@@ -783,7 +797,7 @@ static uint32_t first_free(const FatGeo &g, uint32_t from)
     }
     return 0;
 }
-static void reboot() { power_dead = false; writes_left = -1; fault_after = -1; fault_at = -1; mount(); }
+static void reboot() { power_dead = false; writes_left = -1; tear_sector = -1; tear_pages = -1; fault_after = -1; fault_at = -1; mount(); }
 static bool exists(const char *vp) { FILINFO fi; return f_stat(P(vp).c_str(), &fi) == FR_OK; }
 static FhSink *medium_sink() { char nm[24]; return fh_board_sink_medium(nm, sizeof(nm)); }
 static const char *BAK = "/SD/flashdrive.bak";
@@ -1033,18 +1047,19 @@ static void f5()
     CHECK(fh_compact(io(), *m, 0, 0, &r) && r.compacted);
     delete m;
     const uint64_t W = sector_writes - w0;
-    int cut = 0, whole = 0;
-    for (int k = 0; k < 16; k++) {                              // k 0: the power goes with the marker's first sector
+    int cut = 0, whole = 0, lost_cuts = 0;
+    for (int k = 0; k < 64; k++) {                              // k 0: the power goes with the marker's first sector
         messy();
         g_medium.files.clear();
         Snap before = snap();
-        writes_left = (int64_t)(W * (uint64_t)k / 16);
+        writes_left = (int64_t)(W * (uint64_t)k / 64);
         m = medium_sink();
         fh_compact(io(), *m, 0, 0, &r);
         delete m;
         reboot();                                               // the power is back
         h = chk();
         const bool was_cut = h.cut_rewrite;
+        if (h.lost) lost_cuts++;
         fh_release(&h);
         if (was_cut) {
             // Compact before the next start: refused, the backup (the only whole copy) is not touched
@@ -1062,8 +1077,9 @@ static void f5()
         if (was_cut) CHECK(g_medium.files.count(BAK) == 0);
         was_cut ? cut++ : whole++;
     }
-    printf("PASS F5: a chain cut in the FAT is freed; 16 power cuts across a compaction's drive writes: %d after the marker (refused by Compact, written back at the next start, no "
-           "lost cluster), %d before it (drive untouched)\n", cut, whole);
+    CHECK(lost_cuts > 0);                                       // at least one cut left clusters in no file, and the next start freed them
+    printf("PASS F5: a chain cut in the FAT is freed; 64 power cuts across a compaction's drive writes: %d after the marker (refused by Compact, written back at the next start, no "
+           "lost cluster; %d of them left lost clusters), %d before it (drive untouched)\n", cut, lost_cuts, whole);
 }
 
 // finding 6: missing slots first, the largest first; a small slot is made larger only where a run allows, never by a rewrite; no rewrite that cannot help
@@ -1311,12 +1327,81 @@ static void f9_f10_f12()
     printf("PASS F9 F10 F12: the recovery stamp goes with its slot; f_expand from a hint in the middle refuses without a lost cluster; the 100T gets 935 clusters\n");
 }
 
+static uint64_t disk_hash()
+{
+    uint64_t x = 1469598103934665603ull;
+    for (uint8_t c : disk) { x ^= c; x *= 1099511628211ull; }
+    return x;
+}
+
+// review 2, finding 1 (HIGH) and test gap T1: a power cut inside a FAT sector. On the board the sector is an erase and 16 page programs, so the cut leaves it erased (every entry 0xFFF:
+// each chain ends at its first cluster) or partly programmed. Every file behind it ends early and its tail reads as "lost and freeable"; freeing it, or rewriting the drive, gives the data away.
+static void f13()
+{
+    printf("-- F13 a torn FAT sector\n");
+    // the probe of the review: a file of 6 clusters, the FAT sector erased by a cut during an unrelated write
+    fresh();
+    FhResult r;
+    CHECK(fh_ensure(io(), cfg0(), 0, 0, 0, &r));
+    CHECK(put("/six.bin", 6 * CL, 1, false));
+    Snap good = snap();
+    g_medium.files.clear();
+    g_medium.sd = true;
+    tear_pages = 0;
+    tear_sector = (int64_t)(geo().fat_off / SS);
+    put("/touch.txt", 10, 2, false);
+    CHECK(power_dead);
+    reboot();
+    FhHealth h = chk();
+    CHECK(h.ok && h.damaged >= 1 && h.lost_freeable > 0);       // the walk still calls the tails freeable: the check must not let it be freed
+    CHECK(!h.walk_exact && !h.compactable && strstr(h.not_compactable, "damaged"));
+    char t[400];
+    fh_problem(h, t, sizeof(t));
+    CHECK(strstr(t, "FAT of the flash drive is damaged") && strstr(t, "format") && !strstr(t, "held by no file"));
+    fh_release(&h);
+    const uint64_t hash0 = disk_hash();
+    CHECK(!fh_free_lost(io(), &r) && strstr(r.why, "damaged"));
+    FhSink *m = medium_sink();
+    CHECK(!fh_compact(io(), *m, 0, 0, &r) && strstr(r.why, "damaged"));
+    CHECK(!fh_ensure(io(), cfg0(), m, 0, 0, &r) && strstr(r.why, "damaged"));
+    delete m;
+    fh_board_boot_check();
+    CHECK(strstr(fh_board_note(), "damaged"));
+    CHECK(disk_hash() == hash0 && g_medium.files.empty());      // not one sector written, no backup made
+    // a partly programmed sector: the first 8 pages are the new FAT, the rest is erased. A free run is left in the intact part and the slots are missing: still nothing is made
+    fresh();
+    CHECK(put("/blocker.bin", 1700 * CL, 5, false));
+    CHECK(put("/high.bin", 6 * CL, 6, false));
+    CHECK(f_unlink(P("/blocker.bin").c_str()) == FR_OK);
+    tear_pages = 8;
+    tear_sector = (int64_t)(geo().fat_off / SS);
+    put("/t.txt", 10, 7, false);
+    CHECK(power_dead);
+    reboot();
+    h = chk();
+    CHECK(h.damaged >= 1 && h.largest_free > 300);
+    fh_release(&h);
+    FhConfig small = { 100, 100, 100 };
+    const uint64_t hash1 = disk_hash();
+    CHECK(!fh_ensure(io(), small, 0, 0, 0, &r) && strstr(r.why, "damaged"));
+    CHECK(disk_hash() == hash1);
+    // the same drive without the cut: the slots are made (the refusal is the damage's, not a general one)
+    fresh();
+    CHECK(put("/high.bin", 6 * CL, 6, false));
+    CHECK(fh_ensure(io(), small, 0, 0, 0, &r));
+    h = chk();
+    CHECK(h.damaged == 0 && h.slots_ok);
+    fh_release(&h);
+    printf("PASS F13: a FAT sector erased by a cut (and one half programmed): the check counts the files that end early, Free lost clusters, Compact and the boot check refuse and write "
+           "not one sector, the page names the damage and Format or a backup; the same drive without the cut makes its slots\n");
+}
+
 // no argument: every test; else only the named ones (a control runs the tests that cover its mutant)
 int main(int argc, char **argv)
 {
     static const struct { const char *name; void (*fn)(); } t[] = {
         { "s1", s1_s2 }, { "s4", s4 }, { "s6", s6 }, { "s5", s5 }, { "s3", s3 }, { "s8", s8 }, { "f1", f1 }, { "f2", f2 }, { "f3", f3 }, { "f4", f4 }, { "f5", f5 },
-        { "f6", f6 }, { "f7", f7 }, { "f8", f8 }, { "f8d", f8_discard }, { "f9", f9_f10_f12 },
+        { "f6", f6 }, { "f7", f7 }, { "f8", f8 }, { "f8d", f8_discard }, { "f9", f9_f10_f12 }, { "f13", f13 },
     };
     for (const auto &e : t) {
         bool run = argc < 2;

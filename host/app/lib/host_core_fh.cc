@@ -129,6 +129,10 @@ void check(void)
     if (h.cut_rewrite) {
         copy(c, cn, "A rewrite was cut: Compact writes its files back. Do not power off");
         g_v.tone[3] = HCT_BAD;
+    } else if (h.damaged) {                                        // T327 review 2: a torn FAT: no "Free lost clusters" (the clusters are not lost), nothing is rewritten
+        snprintf(c, (size_t)cn, "The FAT is damaged: %u files end early. Format the drive or restore a backup", (unsigned)h.damaged);
+        snprintf(g_note, sizeof(g_note), "The FAT of the flash drive is damaged: nothing is freed or rewritten. Format flash drive (below) or restore a backup by FTP");
+        g_v.tone[3] = HCT_BAD;
     } else if (h.over_n) {
         snprintf(c, (size_t)cn, "%s needs %u clusters: raise the slot", h.over[0].name, (unsigned)h.over[0].clusters);
         snprintf(g_note, sizeof(g_note), "%s needs %u clusters: raise the Application slot", h.over[0].name, (unsigned)h.over[0].clusters);

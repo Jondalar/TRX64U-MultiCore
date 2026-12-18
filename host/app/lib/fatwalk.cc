@@ -372,6 +372,9 @@ static void walk_dir(Scan &c, const char *base, uint32_t first, bool root, int d
         }
         if (!isdir) {
             t.one_run = fc >= 2 ? (cons && t.clusters == (size + g.csize - 1) / g.csize && size > 0) : size == 0;
+            if (size > 0 && (uint64_t)t.clusters * g.csize < size) {
+                s.damaged++;                               // the chain stops before the file does (or there is none): what the FAT says is not what the entry says
+            }
         }
         if (pin >= 0) {
             s.pin[pin] = t;

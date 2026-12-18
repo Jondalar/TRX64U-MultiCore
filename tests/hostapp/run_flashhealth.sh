@@ -16,8 +16,8 @@ if [ ! -f "$FFS/ff.c" ] || [ ! -f "$HS/io/flash/flash.h" ]; then
 fi
 D="$T/fh"; mkdir -p "$D/ffc"
 [ -f "$T/sha256.o" ] || cc -c -w -I"$H" -I"$HB" -o "$T/sha256.o" "$HB/sha256.c"
-# the base's ffconf.h of the pc build with f_expand on and 512-byte sectors (as run.sh's t_test_fatexpand)
-sed -E -e "s/^(#define FF_USE_EXPAND)[[:space:]]+0/\1 1/" -e "s/^(#define FF_MAX_SS)[[:space:]]+4096/\1 512/" "$ROOT/vendor/gideon/software/chan_fat/pc/ffconf.h" > "$D/ffc/ffconf.h"
+# the base's ffconf.h of the pc build with f_expand on; the sectors are the board's 4096 bytes (one FatFS sector = one erase sector of the SPI flash, T327 review 2 T1)
+sed -E -e "s/^(#define FF_USE_EXPAND)[[:space:]]+0/\1 1/" "$ROOT/vendor/gideon/software/chan_fat/pc/ffconf.h" > "$D/ffc/ffconf.h"
 grep -q '^#define FF_USE_EXPAND 1' "$D/ffc/ffconf.h" || { echo "flashhealth: the test ffconf.h did not get f_expand" >&2; exit 1; }
 for c in ff ffunicode ffsystem; do
   [ -f "$D/ffc/$c.o" ] || cc -w -I"$D/ffc" -I"$FFS" -I"$ROOT/vendor/gideon/software/filesystem" -c -o "$D/ffc/$c.o" "$FFS/$c.c"
@@ -33,6 +33,7 @@ build() {   # out, then the sources (the code under test)
 srcs=("$H/flashhealth.cc" "$H/fatwalk.cc" "$H/guard.cc" "$H/flashfw.cc" "$H/flashhealth_board.cc")
 build "$D/test_flashhealth" "${srcs[@]}"
 "$D/test_flashhealth"
+[ -z "${FH_NO_CONTROLS:-}" ] || { echo "run_flashhealth: the bench only (FH_NO_CONTROLS), the controls were not run"; exit 0; }
 fh_control() {   # name, source file name (in $H), sed expression, the tests that cover it (test_flashhealth's names)
   local name="$1" src="$2" expr="$3" bad="$D/mut_$1.cc" list=()
   shift 3
@@ -81,4 +82,7 @@ fh_control fh_restore_any_token flashhealth.cc 's/    return this_volume \&\& m.
 fh_control fh_boot_no_wait flashhealth_board.cc 's/    for (int i = 0; i < 60; i++) {/    for (int i = 0; i < 1; i++) {/' f8
 # finding 10: f_expand searches from the bottom
 fh_control fh_expand_from_hint flashhealth_board.cc 's/            fil_of(f)->obj.fs->last_clst = 0xFFFFFFFFu;/            ;/' f9
+# review 2, finding 1: a file whose chain ends before its size is damage; the boot check makes no slot on a torn FAT
+fh_control fh_damage_ignored fatwalk.cc 's/s\.damaged++;/;/' f13
+fh_control fh_ensure_damaged flashhealth.cc 's/^        if (h\.damaged) {/        if (false) {/' f13
 echo "run_flashhealth: ok"

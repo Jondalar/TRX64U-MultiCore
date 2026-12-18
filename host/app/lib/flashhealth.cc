@@ -16,6 +16,10 @@ static const char *const slot_path[FH_SLOTS + 1] = { FH_PATH_BIT, FH_PATH_APP, F
 
 static char g_why[224];             // a composed reason (r->why points here)
 
+// T327 review 2, finding 1: a torn FAT sector (an erase and a cut) makes every file behind it end early and its tail look lost. Freeing those "lost" clusters or rewriting the drive
+// would give the data away: nothing is written but a cut rewrite's restore (it rewrites every file from its backup).
+#define DAMAGED_TEXT "the FAT of the flash drive is damaged (a file's chain is shorter than the file): nothing is freed or rewritten. Format the drive (F8) or restore a backup"
+
 static bool is_slot_path(const char *path)
 {
     for (int q = 0; q < FH_SLOTS; q++) {
@@ -57,10 +61,11 @@ bool fh_check(const FhIo &io, const FhConfig &cfg, const FhCoreApp *cores, int n
     h->bad = s.bad;
     h->crosslinked = s.crosslinked;
     h->chain_errors = s.chain_errors;
+    h->damaged = s.damaged;
     h->incomplete = s.incomplete;
     h->cut = s.cut;
     h->rdonly = s.rdonly;
-    h->walk_exact = !s.incomplete && !s.crosslinked && !s.chain_errors;
+    h->walk_exact = !s.incomplete && !s.crosslinked && !s.chain_errors && !s.damaged;
     h->cut_rewrite = s.pin_found[PIN_MARK] && !s.pin[PIN_MARK].dir;
     const uint32_t want[FH_SLOTS] = { cfg.bit_clusters, cfg.app_clusters, cfg.rec_clusters };
     bool all_ascii = true;
@@ -119,6 +124,9 @@ bool fh_check(const FhIo &io, const FhConfig &cfg, const FhCoreApp *cores, int n
     } else if (!all_ascii) {
         h->compactable = false;
         h->not_compactable = "a file name has a character the rewrite cannot keep";
+    } else if (s.damaged) {
+        h->compactable = false;
+        h->not_compactable = DAMAGED_TEXT;
     } else if (s.crosslinked || s.chain_errors) {
         h->compactable = false;
         h->not_compactable = "the file system has errors (cross-linked or broken chains)";
@@ -196,13 +204,16 @@ void fh_problem(const FhHealth &h, char *out, int max)
     if (h.cut_rewrite) {
         n += snprintf(out + n, (size_t)(max - n), "A rewrite of the flash drive was cut: its files are in its backup. ");
     }
-    if (!h.slots_ok && n < max) {
+    if (h.damaged && n < max) {
+        n += snprintf(out + n, (size_t)(max - n), "The FAT of the flash drive is damaged: %u files end earlier than their size says. Nothing is freed or rewritten; format the drive (F8) or restore a backup. ",
+                      (unsigned)h.damaged);
+    } else if (!h.slots_ok && n < max) {
         n += snprintf(out + n, (size_t)(max - n), "A slot is missing or split; it needs a free run of %u clusters, the largest is %u (%s). ", (unsigned)h.need_run,
                       (unsigned)h.largest_free, rest);
     } else if (h.largest_free < h.free_sum && n < max) {
         n += snprintf(out + n, (size_t)(max - n), "The free space is split: the largest run is %u clusters, %s. ", (unsigned)h.largest_free, rest);
     }
-    if (h.lost && n < max) {
+    if (h.lost && !h.damaged && n < max) {
         n += snprintf(out + n, (size_t)(max - n), "%u clusters are held by no file. ", (unsigned)h.lost);
     }
     if (h.over_n && n < max) {
@@ -822,7 +833,7 @@ bool fh_free_lost(const FhIo &io, FhResult *r)
     FhHealth h;
     fh_check(io, cfg, 0, 0, &h);
     if (!h.ok || !h.walk_exact) {
-        r->why = !h.ok ? h.why : h.incomplete ? "a folder is nested deeper than the check walks: no cluster is called lost" : "the file system has errors (cross-linked or broken chains)";
+        r->why = !h.ok ? h.why : h.incomplete ? "a folder is nested deeper than the check walks: no cluster is called lost" : h.damaged ? DAMAGED_TEXT : "the file system has errors (cross-linked or broken chains)";
         fh_release(&h);
         return false;
     }
@@ -1009,6 +1020,11 @@ bool fh_ensure(const FhIo &io, const FhConfig &cfg, FhSink *sink, fh_progress_t 
         fh_check(io, cfg, 0, 0, &h);
         if (!h.ok) {
             r->why = h.why;
+            fh_release(&h);
+            return false;
+        }
+        if (h.damaged) {                                         // review 2, finding 1: a torn FAT: no slot is made, nothing is freed or rewritten (a cut rewrite was restored above)
+            r->why = DAMAGED_TEXT;
             fh_release(&h);
             return false;
         }

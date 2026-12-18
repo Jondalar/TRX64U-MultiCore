@@ -192,3 +192,16 @@ Open, for Alex, one at a time:
   - **12** The bitstream slot follows the FPGA by IDCODE (`fh_board_bit_clusters`: 935 clusters on the 100T, 536 on the 50T), in the boot check and in `legacy.cc`. PASS F12.
   - **13** `hostsetup.h`: the slot is `/Flash/legacy/fullcore.app`, handed over before the direct start.
   - Also: the container's CRC is `fw_crc32_update` (table-driven; a backup is read several times); the board's progress log writes one line per tenth.
+- **The second review (2026-12-18, branch `rel035-fix2-flash`, findings of `review2/B_flash.md`).** One row per finding; each has its evidence line.
+  - **The bench's disk is the board's (T1).** `tests/hostapp/test_flashhealth.cc` runs FatFS on 4096-byte sectors (`FF_MAX_SS` is the pc config's 4096 again, no sed to 512): one FatFS sector
+    is one 4 KiB erase sector of the SPI flash as on the board, the FAT is two of them, the root directory four. `tear_pages` / `tear_sector` model the cut inside a sector write: the sector
+    is erased (0xFF) and only its first k pages of 256 bytes are programmed; `tear_pages` below 0 keeps the old model (the sector is lost whole). The F5 sweep is 64 cuts (it was 16: the
+    4 KiB sectors made each write ten times larger) and checks that at least one of them left lost clusters. `FH_NO_CONTROLS=1 run_flashhealth.sh` runs the bench without its controls.
+  - **1 (HIGH) A torn FAT frees data.** `fat_scan` counts `damaged`: a file of size > 0 whose chain holds fewer clusters than its size needs, or that has no first cluster (`FatScan::damaged`,
+    `FhHealth::damaged`). With damage `walk_exact` and `compactable` are false: Free lost clusters and Compact refuse, `fh_ensure` refuses before it makes a slot, deletes the core copy or
+    compacts (a cut rewrite is still restored first: `fh_restore` rewrites every file from its backup and is the only writer); the text is "the FAT of the flash drive is damaged (a file's
+    chain is shorter than the file): nothing is freed or rewritten. Format the drive (F8) or restore a backup". The F8 page's Check line says "The FAT is damaged: N files end early.
+    Format the drive or restore a backup" (red) and its note names Format flash drive; the "held by no file: Free lost clusters gives them back" line is not shown, and `fh_problem` (the
+    boot note) leaves the lost-cluster sentence out. PASS F13 (a FAT sector erased by a cut during an unrelated write, as the review's probe; and one half programmed, with a free run left
+    in the intact part and the slots missing: not one sector written, no backup made, the page text; the same drive without the cut makes its slots); controls `fh_damage_ignored`,
+    `fh_ensure_damaged`. Not done, as decided: the automatic paths still free lost chains of a drive whose walk is exact (the reviewer's further wish: no freeing at all without a question).

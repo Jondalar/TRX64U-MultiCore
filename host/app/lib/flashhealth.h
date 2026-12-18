@@ -75,6 +75,8 @@ struct FhHealth {
     uint32_t used, free_sum, largest_free;     // used includes the lost; free_sum is the sum of the pieces, largest_free the run a file can take
     uint32_t lost, lost_freeable, lost_chains; // clusters the FAT marks used that no file holds
     uint32_t bad, crosslinked, chain_errors;
+    uint32_t damaged;          // files whose chain is shorter than their size (or that have no first cluster): the FAT is damaged (a torn sector). Nothing is freed or rewritten then, only a
+                               // cut rewrite's restore may write; the person formats the drive or restores a backup
     uint32_t files, dirs;
     FhSlotState slot[FH_SLOTS];
     uint32_t slot_clusters;    // held by the slots
@@ -88,7 +90,7 @@ struct FhHealth {
     uint32_t free_runs, free_second;   // the free space in pieces: how many, the largest piece besides the largest run (the rest is never named as free space)
     bool incomplete;           // a folder could not be walked (deeper than FAT_DEPTH_MAX): its clusters read as lost; nothing is written
     uint32_t cut, rdonly;      // entries whose name or path is longer than the walk keeps, entries with the read-only attribute
-    bool walk_exact;           // every cluster's owner is known (complete walk, no cross-link, no broken chain): lost clusters may be freed
+    bool walk_exact;           // every cluster's owner is known (complete walk, no cross-link, no broken or short chain): lost clusters may be freed
     bool cut_rewrite;          // the rewrite's marker (FH_MARK_PREFIX) is on the drive: a compaction was cut, its files are in its backup
     uint32_t over_n;           // D6: applications larger than the application slot setting
     FhCoreApp over[FH_OVER_MAX];
