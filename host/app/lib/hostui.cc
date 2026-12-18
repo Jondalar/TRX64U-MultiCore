@@ -1943,20 +1943,30 @@ static void build_settings(void)
     build_pm(p);
 }
 
+static void strip_hide(bool h)
+{
+    for (int k = 0; k < HC_SET_TABS; k++) {
+        trx_lbl_hide(s_tabs.tab[k], h);
+    }
+}
+
 static void update_settings(void)
 {
     EN(A_SET);
     cm_update();
     if (nv.cm_mode != CMM_OFF) {
+        strip_hide(true);
         return;
     }
     wm_update();
     em_update();
     pm_update();
     if (nv.wm_mode || nv.em_mode || nv.pm_mode) {
+        strip_hide(true);                                        // a page over the tab: the strip is not part of it (a tab that was drawn again after the page would stand over it)
         return;
     }
     trx_tabstrip_set(&s_tabs, nv.stab);
+    strip_hide(false);
     const bool data = hc_set_tab_has_data(nv.stab);
     trx_lbl_hide(n_box1, !data);
     trx_lbl_hide(n_box2, !data);

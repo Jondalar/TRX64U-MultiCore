@@ -1632,7 +1632,14 @@ lv_obj_t *trx_kvp(lv_obj_t *par, int x, int y, int w, int n, const char *const *
 {
     const TrxTheme &t = trx_theme();
     const bool c = trx_compact();
-    const int pitch = c ? 19 : 22, vx = c ? 126 : 160, vw = w - vx - 12;
+    const int pitch = c ? 19 : 22;
+    int vx = c ? 126 : 160;
+    for (int i = 0; i < n; i++) {                       // the value column starts after the longest label (T328: "Active IP address" is wider than the column of the shorter names)
+        lv_point_t sz;
+        lv_text_get_size(&sz, labels[i], &lv_font_montserrat_14, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        vx = 12 + sz.x + 12 > vx ? 12 + sz.x + 12 : vx;
+    }
+    const int vw = w - vx - 12;
     lv_obj_t *pn = trx_box(par, x, y, w, trx_kvp_h(n), t.surface, 1);
     int ly = c ? 6 : 7;
     for (int i = 0; i < n; i++) {
