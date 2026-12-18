@@ -12,7 +12,7 @@ operations one needs to tidy up / make it healthy. 2. The updater should check o
 contiguous space for everything at the next boot?' and if not, make space automatically." On formatting: "We do not allow a flash format like
 Gideon .. he does it in the installer and recommends it too." On the reserved slots proposed in reply: "Sounds sensible to me with the
 reservation."
-**Depends on:** nothing.
+**Depends on:** T328 (the place of the F8 page).
 **Milestone:** M3.
 
 ---
@@ -67,8 +67,8 @@ today 444 (1,817,592 bytes, board 2026-12-18); the largest application the stagi
   every boot and in the `.txu` install before it writes. The install runs in the host itself (`host_core_flow.cc:787`, `guard_after_update`),
   so both call the same function.
 - **D4 An F8 page "Flash Health & Maintenance" (Alex, 1b; the name: Alex, 2026-12-18, Q1).** A picture of the drive (slots, files, free, lost), the numbers that matter (largest free
-  run against the slots' needs) and the actions: compact, free lost clusters, delete the core copy. F8 is regrouped before the page is added,
-  not appended to.
+  run against the slots' needs) and the actions: compact, free lost clusters, delete the core copy. F8 is regrouped before the page is added
+  (T328, D9), not appended to.
 - **D5 The update makes room before the recovery copy (Alex, 2).** Before writing it the update checks that every slot exists in one run or
   can be made; if not, it makes room by itself (D8).
 - **D6 The application slot is 512 clusters (2 MiB), a setting on that page (Alex, 2026-12-18, Q1, translated: "Provide 512 clusters and make
@@ -84,13 +84,15 @@ today 444 (1,817,592 bytes, board 2026-12-18); the largest application the stagi
 - **D8 What the update does by itself to make room (Alex, 2026-12-18, Q3, translated: "Let us try it that way").** First it deletes the
   core copy in `legacy/` (a cache the next start writes again); if that is not enough, it compacts the drive with the backup on the medium
   (D7), without asking. Nothing else is deleted.
+- **D9 The F8 regrouping is a spec of its own, T328 (Alex, 2026-12-18, Q4: "yes").** "Flash Health & Maintenance" goes where T328 places
+  it; this spec does not append it to F8.
 - The flash chip is SPI NOR: it tells its ID, its size and its protection bits, nothing about wear. "Health" here is the file system's.
 
 Open, for Alex, one at a time:
 - **Q1** Slot sizes: answered, D6.
 - **Q2** Backup during compaction: answered, D7.
 - **Q3** Room made by the update: answered, D8.
-- **Q4** The F8 regrouping: in this spec or in its own.
+- **Q4** The F8 regrouping: answered, D9 (T328).
 
 ## §4 Out
 
