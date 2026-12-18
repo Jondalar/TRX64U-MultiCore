@@ -15,15 +15,17 @@ A core is a complete machine in the FPGA. The host loads the core from a `.cor` 
 card.
 
 The release contains these cores: C64 (`trx64u`, `trx64uk` with the VIC-II Kawari), VIC-20, Commodore PET, Commodore 16/Plus/4,
-Commodore 128, Amiga 500, Amiga 1200, Atari 800 XL, NES, Super Nintendo, Neo Geo, Apple IIe, ZX Spectrum 48K/128K,
-ZX Spectrum Next, Amstrad CPC, two demo cores from DDT and a port diagnostics core.
+Commodore 128, C64 with SuperCPU, Amiga 500, Amiga 1200, Atari 800 XL, NES, Super Nintendo, Neo Geo, Apple IIe, ZX Spectrum 48K/128K,
+ZX Spectrum Next, Amstrad CPC, ColecoVision, TI-99/4A, Defender and two demo cores from DDT. The port diagnostics core is in the
+pre-release builds only.
 
 All cores are experimental. The state of each core is in the
 [core table on GitHub Discussions](https://github.com/Jondalar/TRX64U-MultiCore/discussions/66) and in
 [manual chapter 11](docs/manual/11-cores.md). The host, the core application and each core have their own version
 number (SemVer). All version numbers are below 1.0. The boot menu shows the version of each core.
 
-The video output is HDMI only. Analogue video (S-video, composite) is in development.
+The video output is HDMI, and the A/V port (RGB, S-Video, composite) for every core except the Neo Geo
+([manual 11.1.8](docs/manual/11-cores.md)).
 
 The original firmware stays available. You start its `.cfw` file from the boot menu
 ([manual chapter 13](docs/manual/13-full-firmwares-cfw.md)).
