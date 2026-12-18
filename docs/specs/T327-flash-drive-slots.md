@@ -236,7 +236,8 @@ Open, for Alex, one at a time:
     `legacy_stage`, `legacy_restage_app`, the .txu update and the firmware restore (direct start and .ue2 updater go through legacy_stage). PASS F16; control `fh_stage_guard_off`. The call sites themselves
     are not benched (their benches stub the hook; render run not done, see hand-over).
   - **7 (LOW)** answered: keeping the backup when the marker stays would write old files over the person's new ones at every start; the backup is discarded as before and `finish_rewrite` now says that the marker
-    stayed (Compact refused until it is gone, Format clears it). The F8 "Forget the cut rewrite" row is NOT built: a new F8 row needs the ux-review in ue2emu and Alex's placement (T328). Open.
+    stayed (Compact refused until it is gone, Format clears it). The F8 "Forget the cut rewrite" row is NOT built: Alex, 2026-12-18 (translated): "No, Format is enough." The case is rare, the drive is half rewritten
+    then and Format makes it clean; a person who puts the medium with the backup back in gets everything back at the next start.
   - **8 (LOW)** Format refuses like Compact (`hc_fh_blocked` at the question and at `ue_format_flash`). Not benched (hostui, render run pending).
   - **9 (LOW)** the page's split line is `largest_free < free_sum`. **10** date, time, attributes stored (container FHB2) and set back (`FhFs::set_meta`, `f_utime`/`f_chmod`, `FF_USE_CHMOD` in `coreapp/ffconf`): PASS F17,
     control `fh_meta_dropped`. **11** `FhHealth::packed`: no rewrite when only unfreeable lost/bad clusters split the free tail: PASS F17, control `fh_tidy_only_free_run`. **12** `fw_flash_app_len` (header page, local
