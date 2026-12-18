@@ -94,7 +94,8 @@ T327 brings a page more (Flash Health & Maintenance).
   D12 for Use DHCP), and the state (Status, Active IP address, MAC). Solves P6.
 - **D14 F8 has a fourth tab, 4 Registries (Alex, 2026-12-18, asked how a user adds a source of cores (T239.4.2 Q1), translated: "No, so a 4th tab in F8 (Registries), and there our registry is the default and NOT deletable, but one can add new ones by URL").** The tab lists the
   registries F5 Download reads: the official one (`trx64-mc/registry`, T239.4 D17) first, the default, and not deletable; the user adds one
-  by its URL and removes one he added. Its content is T239.4.2's (D16, S21).
+  by its URL and removes one he added. Its content is T239.4.2's (D16, S21). The tab also holds the option that shows the registries' test
+  entries in F5 Download (T239.4.2 D6, Alex 2026-12-18), changed in its row like every option (D12).
 Open, for Alex, one at a time:
 - **Q1** The sections: answered, D2; their form: D4 (tabs).
 - **Q2** Which row goes in which section, and where the rows go that are no setting (today's F7 status, Setup, Bug report, Power cycle,
