@@ -301,6 +301,7 @@ void guard_finish(Flash *fl, CorSource &app, uint32_t len, uint32_t crc, bool co
 }
 
 bool guard_active(void) { return g_fs != 0; }
+FoFs *guard_fs(void) { return g_fs; }
 
 static guard_room_fn g_room;
 void guard_set_room_hook(guard_room_fn fn) { g_room = fn; }

@@ -627,6 +627,7 @@ private:
     ReadUi ru;
     FwImage img;
     uint32_t parts, new_key, t0, ms;
+    int mw;                       // T239.4.2 D9: txu_member_apply's answer
     bool w_host, w_app;
     UpAsk ask;
     AskSub asub;
@@ -694,10 +695,11 @@ bool UpdateJob::run()
         parts |= FW_PART_APP;
     }
     if (!parts) {
+        mw = txu_member_apply(guard_fs(), *srcp, up_info, l0, sizeof(l0), env.log, env.ctx);   // T239.4.2 D9: the registry app, also when the parts are there
         state = HCJ_RESULT;
         hp_page(&pg, HCT_OK, "Nothing to write");
         hp_line(&pg, 0, HCT_OK, "The flash already holds exactly this update.");
-        hp_line(&pg, 1, HCT_MUTED, "Nothing was written.");
+        hp_line(&pg, 1, mw ? (mw > 0 ? HCT_OK : HCT_WARN) : HCT_MUTED, mw ? l0 : "Nothing was written.");
         snprintf(pg.hint, sizeof(pg.hint), "any key returns to the File Browser");
         draw(env, pg);
         HJ_WAIT_KEY(k);
@@ -801,6 +803,9 @@ bool UpdateJob::run()
             } else if (!go.record_ok) {
                 snprintf(done.warn, sizeof(done.warn), "The recovery information could not be written. Restart the board to try again.");
             }
+        }
+        if (wr.ok && txu_member_apply(guard_fs(), *srcp, up_info, l0, sizeof(l0), env.log, env.ctx) < 0 && !done.warn[0]) {   // T239.4.2 D9: then the registry app
+            snprintf(done.warn, sizeof(done.warn), "%s", l0);
         }
         ms = env.now(env.ctx) - t0;
         flog(env, "[host] update write: %s after %u ms (%u erases, %u programs): %s", wr.ok ? "ok" : "FAILED", (unsigned)ms, (unsigned)wr.erases,
