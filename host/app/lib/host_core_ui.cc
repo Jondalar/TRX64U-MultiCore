@@ -79,7 +79,8 @@ void hc_ui_cfg_after(int r)
 {
     g_changed = true;
     if (r == HCR_SAVE_FAILED) {
-        hc_ui_note("cannot save Flash:/boot.cfg", HCT_BAD);
+        char b[96];
+        hc_ui_note(hc_save_failed_text(b, sizeof(b), "cannot save Flash:/boot.cfg"), HCT_BAD);
     }
 }
 
@@ -331,7 +332,8 @@ void hc_ui_settings_change(int kind, int dir)
     case SK_COREAPP: {                                   // T297 D16: two values, every key flips
         bool flash = !hs_app_flash();
         if (!hs_app_flash_set(flash)) {
-            hc_ui_note("Core program: host.cfg could not be written", HCT_BAD);
+            char b[96];
+            hc_ui_note(hc_save_failed_text(b, sizeof(b), "Core program: host.cfg could not be written"), HCT_BAD);
             break;
         }
         hc_ui_note(flash ? "Core program: Flash - later starts are fast starts" : "Core program: SD card - no fast start for large cores", HCT_HOST);
@@ -340,7 +342,8 @@ void hc_ui_settings_change(int kind, int dir)
     case SK_JOYMENU: {                                   // T287 D1: two values, every key flips
         bool on = !hs_joystick_menu();
         if (!hs_joystick_menu_set(on)) {
-            hc_ui_note("Joystick in menus: host.cfg could not be written", HCT_BAD);
+            char b[96];
+            hc_ui_note(hc_save_failed_text(b, sizeof(b), "Joystick in menus: host.cfg could not be written"), HCT_BAD);
             break;
         }
         hc_ui_note(on ? "Joystick in menus: On - a core follows at its next start" : "Joystick in menus: Off - the menus answer the keyboard only", HCT_HOST);
@@ -405,6 +408,10 @@ void hc_ui_settings_change(int kind, int dir)
         break;
     case SK_FORMAT:
         if (dir > 0) {                                  // T327 D10: asks first, as Power cycle does; nothing runs before the answer
+            if (const char *b = hc_fh_blocked()) {      // review 2, finding 8: as Compact: not while a flash job or another task holds the drive (it would freeze the menu for a rewrite)
+                hc_ui_note(b, HCT_WARN);
+                break;
+            }
             const char *q = "Format /Flash? Every file on it is erased. RETURN = yes, <- = no";
             hc_nav_rw().pw_ask = 3;
             hc_ui_note(q, HCT_WARN);

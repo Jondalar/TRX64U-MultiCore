@@ -31,6 +31,9 @@ int hostfs_load(const char *path, char *buf, int max);
 // Replaces dir/name with buf; false on any error.
 bool hostfs_save(const char *dir, const char *name, const void *buf, int len);
 
+// T327 review 2: put the flash drive's lock round the write of host.cfg (hostcfg.h's gate); the host calls it once at start, after hostcfg_install_board.
+void hostfs_install_flash_gate(void);
+
 bool hostfs_exists(const char *path);
 
 // The directory entry of one file: size (saturated) and mtime = FAT date << 16 | time, never 0. One stat, no file opened, no listing.

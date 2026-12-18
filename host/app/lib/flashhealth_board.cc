@@ -35,16 +35,50 @@ void full(char *out, int max, const char *vp) { snprintf(out, (size_t)max, FH_RO
 
 FIL *fil_of(File *f) { return static_cast<FileFAT *>(f)->getFIL(); }   // the flash drive is a FAT volume (fat_geometry accepted it)
 
+// The temporary file of the hint and of free_chain: a NEW file (a person's file of that name is never cut to nothing); an empty leftover of an earlier cut is removed first, a name that
+// holds data is skipped for the next of four (review 2, finding 13). `path` holds the name that was made; null: none could be.
+File *open_tmp(char *path, int max)
+{
+    static const char *const name[4] = { FH_ROOT "/.fhtmp", FH_ROOT "/.fhtmq", FH_ROOT "/.fhtmr", FH_ROOT "/.fhtms" };
+    for (int i = 0; i < 4; i++) {
+        File *f = NULL;
+        FRESULT r = fm()->fopen(name[i], FA_WRITE | FA_CREATE_NEW, &f);
+        if (r == FR_EXIST) {
+            File *o = NULL;
+            bool empty = false;
+            if (fm()->fopen(name[i], FA_READ, &o) == FR_OK && o) {
+                uint8_t b;
+                uint32_t got = 1;
+                empty = o->read(&b, 1, &got) == FR_OK && got == 0;
+                fm()->fclose(o);
+            }
+            if (!empty || fm()->delete_file(name[i]) != FR_OK || fm()->fopen(name[i], FA_WRITE | FA_CREATE_NEW, &f) != FR_OK) {
+                f = NULL;
+            }
+        } else if (r != FR_OK) {
+            f = NULL;
+        }
+        if (f) {
+            snprintf(path, (size_t)max, "%s", name[i]);
+            return f;
+        }
+    }
+    return NULL;
+}
+
 // The allocation hint is a field of the volume's FATFS, reached through any open file of it: a temporary empty file.
 void set_hint(uint32_t v)
 {
-    File *f = NULL;
-    if (fm()->fopen(FH_ROOT "/.fhtmp", FA_WRITE | FA_CREATE_ALWAYS, &f) == FR_OK && f) {
+    char tmp[24];
+    File *f = open_tmp(tmp, sizeof(tmp));
+    if (f) {
         fil_of(f)->obj.fs->last_clst = v;
         fm()->fclose(f);
-        fm()->delete_file(FH_ROOT "/.fhtmp");
+        fm()->delete_file(tmp);
     }
 }
+
+int g_pdrv = -1;                                                // FatFS's drive number of the flash drive, learned from the first file made
 
 class FmFs : public FhFs {
 public:
@@ -82,6 +116,7 @@ public:
         if (fm()->fopen(t, FA_WRITE | FA_CREATE_NEW, &f) != FR_OK || !f) {    // never over a file that is there (a slot the walk missed stays whole)
             return 0;
         }
+        g_pdrv = fil_of(f)->obj.fs->pdrv;
         if (reserve) {
             // the search starts at the bottom: R0.14's f_expand counts a run on across the volume's end when it starts in the middle and then writes past the FAT
             fil_of(f)->obj.fs->last_clst = 0xFFFFFFFFu;
@@ -117,8 +152,9 @@ public:
     // volume (fat_scan called the chain freeable only when it ends so and touches no file).
     bool free_chain(uint32_t first)
     {
-        File *f = NULL;
-        if (fm()->fopen(FH_ROOT "/.fhtmp", FA_WRITE | FA_CREATE_ALWAYS, &f) != FR_OK || !f) {
+        char tmp[24];
+        File *f = open_tmp(tmp, sizeof(tmp));
+        if (!f) {
             return false;
         }
         FIL *fp = fil_of(f);
@@ -128,8 +164,26 @@ public:
         fp->flag |= 0x40;                                       // FA_MODIFIED (internal to ff.c): the entry is written when it is closed
         FRESULT r = f_truncate(fp);
         fm()->fclose(f);
-        fm()->delete_file(FH_ROOT "/.fhtmp");
+        fm()->delete_file(tmp);
         return r == FR_OK;
+    }
+    // the file's date, time and attributes as they were (review 2, finding 10): FatFS's own functions, which take the volume's drive number (any open file of the volume tells it)
+    bool set_meta(const char *p, const FhMeta &m)
+    {
+        char t[FAT_PATH_MAX + 8];
+        if (g_pdrv < 0) {
+            return false;
+        }
+        snprintf(t, sizeof(t), "%d:%s", g_pdrv, p);
+        bool ok = true;
+        if (m.fdate || m.ftime) {
+            FILINFO fi;
+            memset(&fi, 0, sizeof(fi));
+            fi.fdate = m.fdate;
+            fi.ftime = m.ftime;
+            ok = f_utime(t, &fi) == FR_OK;
+        }
+        return f_chmod(t, m.attr, AM_HID | AM_SYS | AM_ARC) == FR_OK && ok;
     }
     void bottom() { set_hint(0xFFFFFFFFu); }
     // a file of /Flash open for writing by anyone (an FTP upload: the FTP server cannot take the drive's lock; FileManager knows its open files)
@@ -194,8 +248,8 @@ FhConfig fh_board_config(void)
     FhConfig c = FH_DEFAULT_CONFIG;
     c.bit_clusters = fh_board_bit_clusters();
     c.app_clusters = g_app_clusters;
-    uint32_t len = 0, crc = 0;
-    if (get_flash() && fw_flash_app_crc(get_flash(), &len, &crc) && len) {
+    uint32_t len = 0;
+    if (get_flash() && fw_flash_app_len(get_flash(), &len) && len) {
         c.rec_clusters = (len + 4095) / 4096;                   // the recovery copy is the application in the flash
     }
     return c;

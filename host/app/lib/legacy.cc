@@ -1,4 +1,5 @@
 #include "legacy.h"
+#include "stageguard.h"
 #include "legacyhave.h"
 #include "handover.h"
 #include "fatwalk.h"
@@ -343,6 +344,10 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
     if (fdrive_holder()) {                           // the screen says why the start waits (a boot check that rewrites the drive takes minutes)
         report(cb, ctx, STEP_VERIFY, 0, "Waiting for the flash drive (its check runs)");
     }
+    if (const char *g = stage_guard()) {            // T327 review 2: the staging area holds the flash drive's only copy
+        *why = g;
+        return false;
+    }
     FdriveHold hold("a large core start");          // T327: one writer of the flash drive at a time (the boot check, the recovery copy, the F8 actions wait or refuse)
     g_fast_dropped = false;
     memset(p, 0, sizeof(*p));
@@ -539,6 +544,10 @@ bool legacy_restage_app(const char *path, LegacyPlan *p, const char **why, core_
 {
     if (p->app_in_ram) {
         return true;
+    }
+    if (const char *g = stage_guard()) {            // T327 review 2
+        *why = g;
+        return false;
     }
     const CfwInfo &ci = p->info;
     uint32_t t0 = core_cycles();

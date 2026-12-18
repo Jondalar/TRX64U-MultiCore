@@ -2,6 +2,7 @@
 // contract); what changed is where it is built: here, as data, against an environment that does the drawing and the key reading.
 #include "host_core_flow.h"
 #include "host_core_flow_util.h"
+#include "stageguard.h"
 #include "fwconfirm.h"
 #include "mediaui.h"
 #include "cor.h"
@@ -672,6 +673,9 @@ bool UpdateJob::run()
             snprintf(l0, sizeof(l0), "%s", cwhy);
         }
         UP_REFUSE(title, l0, "", "");
+    }
+    if (const char *g = stage_guard()) {                       // T327 review 2: DDR2 holds the flash drive's only copy
+        UP_REFUSE(title, g, "", "");
     }
     // the check: read into DDR2 and compare every part, nothing is written
     memset(&ru, 0, sizeof(ru));

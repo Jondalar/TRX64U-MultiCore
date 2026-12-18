@@ -1,6 +1,7 @@
 // Restoring the original firmware as a flow of the core (host_core_flow_restore.h). The text of every page is the old hostui.cc's, word for word.
 #include "host_core_flow_restore.h"
 #include "host_core_flow_util.h"
+#include "stageguard.h"
 #include "fwrestore.h"
 #include "fwknown.h"
 #include "fwconfirm.h"
@@ -301,6 +302,9 @@ bool RestoreJob::run()
             snprintf(l0, sizeof(l0), "%s", cwhy);
         }
         RS_REFUSE(title, l0, "", "");
+    }
+    if (const char *g = stage_guard()) {                       // T327 review 2: DDR2 holds the flash drive's only copy
+        RS_REFUSE(title, g, "", "");
     }
     // the check: read into DDR2 and compare, nothing is written
     memset(&ru, 0, sizeof(ru));

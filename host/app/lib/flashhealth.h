@@ -25,6 +25,11 @@ struct FhConfig {
 };
 #define FH_DEFAULT_CONFIG { 536, 512, 444 }
 
+struct FhMeta {                // what a rewrite gives a file back besides its bytes (review 2, finding 10): a boot entry whose file is on /Flash is checked by size and date
+    uint16_t fdate, ftime;
+    uint8_t attr;              // AM_HID | AM_SYS | AM_ARC
+};
+
 // ---- the file operations of the mounted volume --------------------------------------------------------------------------------------------------
 struct FhFs {
     virtual ~FhFs() { }
@@ -37,7 +42,8 @@ struct FhFs {
     virtual void *open_inplace(const char *path) = 0;                              // an existing file for writing from its first byte; its size and clusters stay
     virtual bool write(void *h, const void *buf, uint32_t n) = 0;
     virtual bool close(void *h) = 0;                                               // false: the data could not be finished
-    virtual bool free_chain(uint32_t first) = 0;                                   // gives a chain of lost clusters back (it ends in an end mark and belongs to no file)
+    virtual bool free_chain(uint32_t first) = 0;                                   // gives a chain of lost clusters back (it ends in an end mark, a free cluster or a value past the volume, and belongs to no file)
+    virtual bool set_meta(const char *path, const FhMeta &m) { (void)path; (void)m; return true; }   // after the file is closed: its date, time and attributes as they were
     virtual void bottom() = 0;                                                     // the next allocation starts at the bottom of the volume (as after a mount)
     virtual const char *writer() { return 0; }                                    // another writer has a file of the drive open (an FTP upload): who; 0: none
 };
@@ -86,6 +92,8 @@ struct FhHealth {
     bool needs_room;           // a slot is missing or fragmented and no free run makes it
     bool compactable;          // a compaction can rewrite this drive
     const char *not_compactable;   // when not: why
+    bool packed;               // no file or folder lies above a free cluster, not counting the lost clusters no chain frees and the bad ones (a rewrite cannot move those): a rewrite
+                               // cannot make the free space more one run than it is (review 2, finding 11)
     bool fragmented;           // the free space is split (largest_free < free_sum) or a file the slots do not own is not in one run
     uint32_t free_runs, free_second;   // the free space in pieces: how many, the largest piece besides the largest run (the rest is never named as free space)
     bool incomplete;           // a folder could not be walked (deeper than FAT_DEPTH_MAX): its clusters read as lost; nothing is written
@@ -188,7 +196,7 @@ void fh_forget_cut(const FhIo &io);
 // D8 step 1: deletes the core copy in legacy/ (bitstream, application, stamp): a cache the next start writes again.
 bool fh_delete_core_copy(const FhIo &io);
 // The check every boot and every update runs (D3, D5, D8): completes a cut compaction, makes every missing slot where a free run holds it and makes room when none does -
-// first the core copy, then (sink given) a compaction. rec_clusters in cfg is the recovery copy about to be written. Nothing is written when the slots are fine.
+// first the core copy, then (sink given) a compaction. rec_clusters in cfg is the recovery copy about to be written. Nothing is written when the slots are fine, except that a slot smaller than the setting is made at the setting once (a free run of it permitting).
 bool fh_ensure(const FhIo &io, const FhConfig &cfg, FhSink *sink, fh_progress_t prog, void *pctx, FhResult *r);
 
 // ---- the start and the update write into the slots (D1) -------------------------------------------------------------------------------------------

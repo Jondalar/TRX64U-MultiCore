@@ -1,4 +1,5 @@
 #include "coreboot.h"
+#include "stageguard.h"
 #include "hostfs.h"
 #include "startcheck.h"
 #include "handover.h"
@@ -68,6 +69,10 @@ uint32_t core_cycles(void)
 bool core_stage(const char *path, CorInfo *ci, const char **why, core_progress_t cb, void *ctx,
                 const BootEntry *trusted, bool skip_checks)
 {
+    if (const char *g = stage_guard()) {            // T327 review 2: the staging area holds the flash drive's only copy
+        *why = g;
+        return false;
+    }
     stage_aborted = false;
     cor_abort = false;
     staged_path[0] = 0;

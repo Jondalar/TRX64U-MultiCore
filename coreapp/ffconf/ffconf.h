@@ -11,3 +11,7 @@
 // T239.6 D11.7: f_expand (the host's flash file, T115 D2) is in the base too: the host app is linked from the SDK's base. FF_USE_EXPAND only adds the function; no structure changes
 #undef FF_USE_EXPAND
 #define FF_USE_EXPAND 1
+
+// T327 review 2, finding 10: a compaction of the flash drive writes every file again and sets its date, time and attributes back (f_utime, f_chmod). FF_USE_CHMOD only adds the two functions
+#undef FF_USE_CHMOD
+#define FF_USE_CHMOD 1

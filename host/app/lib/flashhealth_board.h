@@ -25,7 +25,7 @@ FhSink *fh_board_sink_medium(char *name, int max);     // null: no medium in; na
 FhSink *fh_board_find_backup(const FhIo &io);
 
 // D3: the check every boot runs (called by the guard's background job, which holds the drive's lock, before it provisions): completes a cut compaction from its backup (DDR2,
-// else the medium, waited for), makes the slots (room is made where the SD card is in), logs the summary line. The result of the last check is kept for the page's note.
+// else the medium, waited for), makes the slots (room is made where a medium - the SD card or a USB stick - is in), logs the summary line. The result of the last check is kept for the page's note.
 void fh_board_boot_check(void);
 // The last boot check's note (empty when nothing needs saying); the toast of the boot.
 const char *fh_board_note(void);

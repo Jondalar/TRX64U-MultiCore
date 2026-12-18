@@ -52,7 +52,7 @@ SRCS=("$HS/filesystem/blockdev.cc" "$HS/filesystem/partition.cc" "$HS/filesystem
       "$HS/filesystem/file.cc" "$HS/filesystem/filesystem_fat.cc" "$HS/filesystem/filesystem_root.cc" "$HS/filesystem/diskio.cc"
       "$HS/filemanager/filemanager.cc" "$HS/filemanager/path.cc" "$HS/filemanager/file_device.cc" "$HS/filemanager/file_partition.cc"
       "$HS/components/mystring.cc" "$HS/components/pattern.cc" "$HS/components/size_str.cc"
-      "$H/hostfs.cc" "$H/discover.cc" "$H/mbr.cc" "$HB/mediasniff.cc" "$HB/mediaui.cc" "$H/mediaglue.cc" "$H/fmt.cc" "$H/fmtconfirm.cc" "$HB/cor.cc"
+      "$H/hostfs.cc" "$H/flashgate.cc" "$H/discover.cc" "$H/mbr.cc" "$HB/mediasniff.cc" "$HB/mediaui.cc" "$H/mediaglue.cc" "$H/fmt.cc" "$H/fmtconfirm.cc" "$HB/cor.cc"
       "$H/coremaint.cc" "$HB/fileops.cc" "$HB/bootcfg.cc" "$ROOT/coreapp/src/descrec.cc" "$ROOT/coreapp/src/overlay.cc"
       "$ROOT/tests/hostapp/fh_slot_stub.cc")   # T327: hostfs.cc open_slot without a flash drive   # hostfs.cc::core_roms reads record 6 through cm_rows_from_record (T239.3 P1-6; descrec.cc needs overlay.cc: T256)
 n=0

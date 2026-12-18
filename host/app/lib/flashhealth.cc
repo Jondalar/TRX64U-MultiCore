@@ -2,6 +2,7 @@
 #include "flashhealth.h"
 #include "fileops.h"
 #include "flashfw.h"
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -106,6 +107,21 @@ bool fh_check(const FhIo &io, const FhConfig &cfg, const FhCoreApp *cores, int n
     }
     if (h->largest_free < h->free_sum) {
         h->fragmented = true;
+    }
+    {
+        bool seen_free = false;
+        h->packed = true;
+        for (uint32_t k = 0; k < s.g.nclust && h->packed; k++) {
+            const uint8_t o = s.owner[k];
+            if (o == FAT_OWN_LOST || o == FAT_OWN_BAD) {
+                continue;
+            }
+            if (o == FAT_OWN_FREE) {
+                seen_free = true;
+            } else if (seen_free) {
+                h->packed = false;                                  // a file's cluster behind a free one: a rewrite packs it down
+            }
+        }
     }
     h->compactable = true;
     h->not_compactable = "";
@@ -262,7 +278,7 @@ bool FhRamSink::begin_read()
     if (!len) {
         len = capacity();                          // a new object over the region: the records say where the container ends
     }
-    return cap >= 4 && !memcmp(base, "FHB1", 4);
+    return cap >= 4 && !memcmp(base, "FHB2", 4);
 }
 int FhRamSink::read(void *buf, uint32_t n)
 {
@@ -384,14 +400,18 @@ struct FileSink : FhSink {
 FhSink *fh_file_sink(FoFs *fs, const char *path, const char *medium_name) { return new FileSink(fs, path, medium_name); }
 
 // ---- the container ---------------------------------------------------------------------------------------------------------------------------------
-// record: { magic, type, plen, size, hcrc } (20 bytes, hcrc over the first 16), the path padded to 4, then the payload. The first record is RT_VOL (size = the volume's
+// record: { magic, type, plen, size, date and time, attributes, hcrc } (28 bytes, hcrc over the first 24), the path padded to 4, then the payload. The first record is RT_VOL (size = the volume's
 // clusters, payload its serial number); RT_DIR has none; RT_FILE `size` bytes and the CRC-32 of them; RT_END (size = the records between RT_VOL and it) carries the token:
 // the CRC-32 of every byte before it. The drive's marker names the token, so only this drive's cut rewrite is written back from it.
-#define REC_MAGIC 0x31424846u        // "FHB1"
+#define REC_MAGIC 0x32424846u        // "FHB2" (FHB1 had no date, time and attributes)
 enum { RT_DIR = 1, RT_FILE = 2, RT_END = 3, RT_VOL = 4 };
 struct RecHdr {
-    uint32_t magic, type, plen, size, hcrc;
+    uint32_t magic, type, plen, size;
+    uint32_t aux;                    // date << 16 | time of a file or folder
+    uint32_t attr;
+    uint32_t hcrc;
 };
+#define HDR_CRC_LEN ((uint32_t)offsetof(RecHdr, hcrc))
 
 namespace {
 struct Wr {                          // the writing side: every byte goes into the token
@@ -423,7 +443,7 @@ struct VolInfo {
 };
 }
 
-static bool put_hdr(Wr &w, uint32_t type, const char *path, uint32_t size)
+static bool put_hdr(Wr &w, uint32_t type, const char *path, uint32_t size, const FatEnt *meta = 0)
 {
     RecHdr h;
     uint32_t plen = path ? (uint32_t)strlen(path) : 0;
@@ -431,7 +451,9 @@ static bool put_hdr(Wr &w, uint32_t type, const char *path, uint32_t size)
     h.type = type;
     h.plen = plen;
     h.size = size;
-    h.hcrc = crc_update(0, &h, 16);
+    h.aux = meta ? ((uint32_t)meta->fdate << 16) | meta->ftime : 0;
+    h.attr = meta ? meta->attr : 0;
+    h.hcrc = crc_update(0, &h, HDR_CRC_LEN);
     if (!w.put(&h, sizeof(h))) {
         return false;
     }
@@ -444,7 +466,7 @@ static bool put_hdr(Wr &w, uint32_t type, const char *path, uint32_t size)
 
 static bool get_hdr(Rd &r, RecHdr *h, char *path, uint32_t pmax)
 {
-    if (!r.all(h, sizeof(*h)) || h->magic != REC_MAGIC || h->hcrc != crc_update(0, h, 16) || h->plen >= pmax) {
+    if (!r.all(h, sizeof(*h)) || h->magic != REC_MAGIC || h->hcrc != crc_update(0, h, HDR_CRC_LEN) || h->plen >= pmax) {
         return false;
     }
     uint32_t pad = (4 - h->plen % 4) % 4;
@@ -748,7 +770,7 @@ static bool backup_all(const FhIo &io, const FhHealth &h, FhSink &k, fh_progress
     uint32_t n = 0;
     for (int i = 0; ok && i < s.n; i++) {
         if (h.ent[i].dir) {
-            ok = put_hdr(w, RT_DIR, h.ent[i].path, 0);
+            ok = put_hdr(w, RT_DIR, h.ent[i].path, 0, &h.ent[i]);
             n++;
         }
     }
@@ -767,7 +789,7 @@ static bool backup_all(const FhIo &io, const FhHealth &h, FhSink &k, fh_progress
     }
     for (int j = 0; ok && j < m; j++) {
         const FatEnt &e = h.ent[order[j]];
-        ok = put_hdr(w, RT_FILE, e.path, e.size) && fs_copy_out(io, e.path, e.size, w, buf);
+        ok = put_hdr(w, RT_FILE, e.path, e.size, &e) && fs_copy_out(io, e.path, e.size, w, buf);
         n++;
         if (ok && prog_call(prog, pctx, 40 * (j + 1) / (m + 1), "Backing up the flash drive")) {
             *why = "stopped";
@@ -837,6 +859,10 @@ static bool apply_container(const FhIo &io, FhSink &k, uint32_t records, fh_prog
     VolInfo v;
     bool ok = get_vol(r, &v), ended = false;
     uint32_t n = 0;
+    // the folders' dates are set last: a file written into a folder changes it
+    struct DirMeta { char path[FAT_PATH_MAX]; FhMeta m; };
+    DirMeta *dirs = (DirMeta *)calloc(FH_ENT_MAX, sizeof(DirMeta));
+    int ndirs = 0;
     io.fs->bottom();
     while (ok && get_hdr(r, &h, path, sizeof(path))) {
         if (h.type == RT_END) {
@@ -846,6 +872,11 @@ static bool apply_container(const FhIo &io, FhSink &k, uint32_t records, fh_prog
         if (h.type == RT_DIR) {
             ok = io.fs->mkdir(path);
             if (!ok) *why = "a folder cannot be made again";
+            if (ok && dirs && ndirs < FH_ENT_MAX) {
+                snprintf(dirs[ndirs].path, sizeof(dirs[ndirs].path), "%s", path);
+                dirs[ndirs].m = FhMeta{ (uint16_t)(h.aux >> 16), (uint16_t)h.aux, (uint8_t)h.attr };
+                ndirs++;
+            }
         } else if (h.type == RT_FILE) {
             bool no_run = false;
             void *f = io.fs->create(path, h.size, &no_run);
@@ -858,6 +889,9 @@ static bool apply_container(const FhIo &io, FhSink &k, uint32_t records, fh_prog
             bool got = get_data(r, h.size, buf, IOBUF, write_cb, &w);
             ok = io.fs->close(f) && got;
             if (!ok) *why = "a file cannot be written back";
+            if (ok) {
+                io.fs->set_meta(path, FhMeta{ (uint16_t)(h.aux >> 16), (uint16_t)h.aux, (uint8_t)h.attr });   // best effort: the bytes are the data, the date is a nicety
+            }
             if (files) (*files)++;
         } else {
             ok = false;
@@ -868,6 +902,10 @@ static bool apply_container(const FhIo &io, FhSink &k, uint32_t records, fh_prog
         }
     }
     free(buf);
+    for (int i = 0; ok && i < ndirs; i++) {
+        io.fs->set_meta(dirs[i].path, dirs[i].m);
+    }
+    free(dirs);
     if (ok && !ended) {
         *why = "the backup ends before its last record";
         ok = false;
@@ -898,10 +936,18 @@ static bool free_heads(const FhIo &io, const FhHealth &h)
     return ok;
 }
 
-// The end of a whole rewrite: the marker goes first, then the backup; a backup that cannot be removed is said (the marker is gone, so it is never written back).
+// The end of a whole rewrite: the marker goes first, then the backup; a backup that cannot be removed is said (the marker is gone, so it is never written back). A marker that stays
+// (the drive refused the delete) is said too (review 2, finding 7): its backup is discarded all the same - the drive is whole, and a backup kept for a whole drive would write old files over
+// the person's new ones at every start.
 static void finish_rewrite(const FhIo &io, FhSink &sink, FhResult *r)
 {
     mark_remove(io);
+    Mark m;
+    const bool stuck = mark_read(io, &m);
+    if (stuck) {
+        snprintf(g_why, sizeof(g_why), "the marker of the rewrite could not be removed: Compact stays refused until it is gone (Format clears it)");
+        r->why = g_why;
+    }
     if (!sink.discard()) {
         snprintf(g_why, sizeof(g_why), "the backup on the %s could not be deleted (it is not used again)", sink.where());
         r->why = g_why;
@@ -1053,7 +1099,9 @@ bool fh_compact(const FhIo &io, FhSink &sink, fh_progress_t prog, void *pctx, Fh
             return false;
         }
     }
-    bool tidy = h.largest_free == h.free_sum;                  // a lost cluster no chain frees and a file in pieces are no reason to rewrite the drive
+    // a lost cluster no chain frees and a file in pieces are no reason to rewrite the drive; nor is a free tail that only those split: the rewrite packs the files down and leaves them where
+    // they are (review 2, finding 11: else every boot rewrote the whole drive again for the same slot)
+    bool tidy = h.largest_free == h.free_sum || h.packed;
     for (int q = 0; q < FH_SLOTS; q++) {
         tidy = tidy && (!h.slot[q].exists || h.slot[q].one_run || q == FH_SLOT_REC);
     }

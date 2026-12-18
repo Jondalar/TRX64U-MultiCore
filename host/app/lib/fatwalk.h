@@ -74,6 +74,8 @@ struct FatEnt {
     bool ascii;               // false: the name has a character outside 0x20-0x7E (a compaction cannot write it back)
     bool cut;                 // the name (more than FAT_NAME_MAX characters) or the path (FAT_PATH_MAX) was cut: path is not the entry's name
     bool rdonly;              // the read-only attribute: FatFS refuses to delete it
+    uint16_t fdate, ftime;    // the entry's date and time as FatFS keeps them
+    uint8_t attr;             // its hidden, system and archive attributes (AM_HID | AM_SYS | AM_ARC; read-only is refused by the rewrite)
     bool one_run;             // a file: its chain is first, first + 1, ... for exactly the clusters its size needs
     uint32_t size;            // bytes (a folder: 0)
     uint32_t first;           // first cluster (0: an empty file)
