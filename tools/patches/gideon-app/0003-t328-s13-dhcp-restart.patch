@@ -1,0 +1,53 @@
+diff --git a/software/io/network/network_interface.cc b/software/io/network/network_interface.cc
+index a0b899a67..039e65e84 100644
+--- a/software/io/network/network_interface.cc
++++ b/software/io/network/network_interface.cc
+@@ -411,9 +411,9 @@ void NetworkInterface :: effectuate_settings(void)
+                 // change at all, including the request that asked for this:
+                 // applying these settings over REST answered nothing, because
+                 // the answer went out on a connection it had just aborted.
+-                if (!netif_dhcp_data(&my_net_if)) {
+-                    dhcp_start(&my_net_if);
+-                }
++                // A client that DHCP off stopped keeps its struct (state OFF)
++                // and is started again (dhcp_start_if_stopped).
++                dhcp_start_if_stopped(&my_net_if);
+             } else {
+                 dhcp_stop(&my_net_if);
+                 netif_set_addr(&my_net_if, &my_ip, &my_netmask, &my_gateway);
+diff --git a/software/io/network/network_interface.h b/software/io/network/network_interface.h
+index 06755ab45..5e9791137 100644
+--- a/software/io/network/network_interface.h
++++ b/software/io/network/network_interface.h
+@@ -18,12 +18,31 @@
+ #include "lwip/inet.h"
+ #include "lwip/tcpip.h"
+ #include "lwip/pbuf.h"
++#include "lwip/dhcp.h"
++#include "lwip/prot/dhcp.h"
+ #include <lwip/stats.h>
+ extern "C" {
+ #include "small_printf.h"
+ #include "arch/sys_arch.h"
+ }
+ 
++// Starts the DHCP client of an interface unless it runs. lwIP's dhcp_stop()
++// (dhcp_release_and_stop) only sets the client OFF and keeps its struct; only
++// dhcp_cleanup() frees it. So a struct that is there is no running client:
++// after DHCP off and on again the client must start although the struct is
++// there. A client that runs is left alone: dhcp_start() on it clears the
++// interface address, and lwIP aborts every connection bound to it.
++// Returns whether it started the client (tests/hostapp/test_dhcprestart.cc).
++static inline bool dhcp_start_if_stopped(struct netif *nif)
++{
++    struct dhcp *d = netif_dhcp_data(nif);
++    if (d && d->state != DHCP_STATE_OFF) {
++        return false;
++    }
++    dhcp_start(nif);
++    return true;
++}
++
+ #define CFG_NET_DHCP_EN		0xE0
+ #define CFG_NET_IP          0xE1
+ #define CFG_NET_NETMASK		0xE2

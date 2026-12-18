@@ -1,7 +1,7 @@
-diff --git a/vendor/gideon/software/io/network/network_esp32.cc b/vendor/gideon/software/io/network/network_esp32.cc
+diff --git a/software/io/network/network_esp32.cc b/software/io/network/network_esp32.cc
 index e1f3c6fad..7c23151e8 100644
---- a/vendor/gideon/software/io/network/network_esp32.cc
-+++ b/vendor/gideon/software/io/network/network_esp32.cc
+--- a/software/io/network/network_esp32.cc
++++ b/software/io/network/network_esp32.cc
 @@ -1,3 +1,4 @@
 +// T184 D4: reply slots, timeouts, scan decode and connect feedback ported from https://github.com/omnicron-c64/ultimate-community-edition @ f7f665ab (GPL-3.0)
  /*
@@ -60,10 +60,10 @@ index e1f3c6fad..7c23151e8 100644
 +        (!dhcp_enable || dhcp_supplied_address(&my_net_if));
 +}
 +
-diff --git a/vendor/gideon/software/io/network/network_esp32.h b/vendor/gideon/software/io/network/network_esp32.h
+diff --git a/software/io/network/network_esp32.h b/software/io/network/network_esp32.h
 index 8fc84ed18..cbf7f9d98 100644
---- a/vendor/gideon/software/io/network/network_esp32.h
-+++ b/vendor/gideon/software/io/network/network_esp32.h
+--- a/software/io/network/network_esp32.h
++++ b/software/io/network/network_esp32.h
 @@ -1,3 +1,4 @@
 +// T184 D4: reply slots, timeouts, scan decode and connect feedback ported from https://github.com/omnicron-c64/ultimate-community-edition @ f7f665ab (GPL-3.0)
  /*
@@ -77,10 +77,10 @@ index 8fc84ed18..cbf7f9d98 100644
  };
  
  class BrowsableWifiAPList : public Browsable
-diff --git a/vendor/gideon/software/io/wifi/wifi.cc b/vendor/gideon/software/io/wifi/wifi.cc
+diff --git a/software/io/wifi/wifi.cc b/software/io/wifi/wifi.cc
 index 5d3f0c5d8..48cc86774 100644
---- a/vendor/gideon/software/io/wifi/wifi.cc
-+++ b/vendor/gideon/software/io/wifi/wifi.cc
+--- a/software/io/wifi/wifi.cc
++++ b/software/io/wifi/wifi.cc
 @@ -1,3 +1,4 @@
 +// T184 D4: reply slots, timeouts, scan decode and connect feedback ported from https://github.com/omnicron-c64/ultimate-community-edition @ f7f665ab (GPL-3.0)
  /*
@@ -294,10 +294,10 @@ index 5d3f0c5d8..48cc86774 100644
 +{
 +    return netstack && netstack->hasUsableAddress();
 +}
-diff --git a/vendor/gideon/software/io/wifi/wifi.h b/vendor/gideon/software/io/wifi/wifi.h
+diff --git a/software/io/wifi/wifi.h b/software/io/wifi/wifi.h
 index 517cf0fe7..fc825df99 100644
---- a/vendor/gideon/software/io/wifi/wifi.h
-+++ b/vendor/gideon/software/io/wifi/wifi.h
+--- a/software/io/wifi/wifi.h
++++ b/software/io/wifi/wifi.h
 @@ -1,3 +1,4 @@
 +// T184 D4: reply slots, timeouts, scan decode and connect feedback ported from https://github.com/omnicron-c64/ultimate-community-edition @ f7f665ab (GPL-3.0)
  /*
@@ -377,10 +377,10 @@ index 517cf0fe7..fc825df99 100644
      }
  
      void fetch_context_items(IndexedList<Action *>&items);
-diff --git a/vendor/gideon/software/io/wifi/wifi_cmd.cc b/vendor/gideon/software/io/wifi/wifi_cmd.cc
+diff --git a/software/io/wifi/wifi_cmd.cc b/software/io/wifi/wifi_cmd.cc
 index 594a97664..f840fbefc 100644
---- a/vendor/gideon/software/io/wifi/wifi_cmd.cc
-+++ b/vendor/gideon/software/io/wifi/wifi_cmd.cc
+--- a/software/io/wifi/wifi_cmd.cc
++++ b/software/io/wifi/wifi_cmd.cc
 @@ -1,9 +1,11 @@
 +// T184 D4: reply slots, timeouts, scan decode and connect feedback ported from https://github.com/omnicron-c64/ultimate-community-edition @ f7f665ab (GPL-3.0)
  #include "wifi_cmd.h"
@@ -577,10 +577,10 @@ index 594a97664..f840fbefc 100644
  const char *no_wifi_buf = "*** NO BUFFER TO TRANSMIT ANYTHING.\n";
 +const char *no_wifi_slot = "*** NO REPLY SLOT FOR THE WIFI MODULE.\n";
  
-diff --git a/vendor/gideon/software/io/wifi/wifi_cmd.h b/vendor/gideon/software/io/wifi/wifi_cmd.h
+diff --git a/software/io/wifi/wifi_cmd.h b/software/io/wifi/wifi_cmd.h
 index 6c9e4acab..612b0fa7b 100644
---- a/vendor/gideon/software/io/wifi/wifi_cmd.h
-+++ b/vendor/gideon/software/io/wifi/wifi_cmd.h
+--- a/software/io/wifi/wifi_cmd.h
++++ b/software/io/wifi/wifi_cmd.h
 @@ -1,3 +1,4 @@
 +// T184 D4: reply slots, timeouts, scan decode and connect feedback ported from https://github.com/omnicron-c64/ultimate-community-edition @ f7f665ab (GPL-3.0)
  /*
@@ -658,11 +658,11 @@ index 6c9e4acab..612b0fa7b 100644
  
  #define RETURN_STD          errno = result->xerrno; \
                              int retval = result->retval; \
-diff --git a/vendor/gideon/software/io/wifi/wifi_connection_feedback.h b/vendor/gideon/software/io/wifi/wifi_connection_feedback.h
+diff --git a/software/io/wifi/wifi_connection_feedback.h b/software/io/wifi/wifi_connection_feedback.h
 new file mode 100644
 index 000000000..f957e0a16
 --- /dev/null
-+++ b/vendor/gideon/software/io/wifi/wifi_connection_feedback.h
++++ b/software/io/wifi/wifi_connection_feedback.h
 @@ -0,0 +1,72 @@
 +// T184 D4: from https://github.com/omnicron-c64/ultimate-community-edition @ f7f665ab (GPL-3.0, like the rest of this tree)
 +#ifndef WIFI_CONNECTION_FEEDBACK_H
@@ -736,11 +736,11 @@ index 000000000..f957e0a16
 +    void finish() { phase = Idle; }
 +};
 +#endif
-diff --git a/vendor/gideon/software/io/wifi/wifi_reply.h b/vendor/gideon/software/io/wifi/wifi_reply.h
+diff --git a/software/io/wifi/wifi_reply.h b/software/io/wifi/wifi_reply.h
 new file mode 100644
 index 000000000..b52830a9b
 --- /dev/null
-+++ b/vendor/gideon/software/io/wifi/wifi_reply.h
++++ b/software/io/wifi/wifi_reply.h
 @@ -0,0 +1,59 @@
 +// T184 D4: from https://github.com/omnicron-c64/ultimate-community-edition @ f7f665ab (GPL-3.0, like the rest of this tree)
 +#ifndef WIFI_REPLY_H_
@@ -801,11 +801,11 @@ index 000000000..b52830a9b
 +}
 +
 +#endif /* WIFI_REPLY_H_ */
-diff --git a/vendor/gideon/software/io/wifi/wifi_scan_result.h b/vendor/gideon/software/io/wifi/wifi_scan_result.h
+diff --git a/software/io/wifi/wifi_scan_result.h b/software/io/wifi/wifi_scan_result.h
 new file mode 100644
 index 000000000..5328e1614
 --- /dev/null
-+++ b/vendor/gideon/software/io/wifi/wifi_scan_result.h
++++ b/software/io/wifi/wifi_scan_result.h
 @@ -0,0 +1,30 @@
 +// T184 D4: from https://github.com/omnicron-c64/ultimate-community-edition @ f7f665ab (GPL-3.0, like the rest of this tree)
 +#ifndef WIFI_SCAN_RESULT_H
@@ -837,10 +837,10 @@ index 000000000..5328e1614
 +    return 0;
 +}
 +#endif
-diff --git a/vendor/gideon/software/u64ctrl/main/rpc_calls.h b/vendor/gideon/software/u64ctrl/main/rpc_calls.h
+diff --git a/software/u64ctrl/main/rpc_calls.h b/software/u64ctrl/main/rpc_calls.h
 index f7d5d79d1..c45ce000b 100644
---- a/vendor/gideon/software/u64ctrl/main/rpc_calls.h
-+++ b/vendor/gideon/software/u64ctrl/main/rpc_calls.h
+--- a/software/u64ctrl/main/rpc_calls.h
++++ b/software/u64ctrl/main/rpc_calls.h
 @@ -182,6 +182,12 @@ typedef struct {
      uint8_t ssid[32];
  } event_pkt_connected;
