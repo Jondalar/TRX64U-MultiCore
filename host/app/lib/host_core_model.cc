@@ -140,14 +140,14 @@ public:
         f->enabled = true;
         int kind = hc_set_kind_of(key);
         if (kind >= 0) {
-            int kinds[HC_SET_SLOTS], n = hc_set_kinds(kinds);
+            int kinds[HC_SET_KINDS_CAP], n = hc_set_kinds(kinds);
             f->visible = false;                                      // shown now: on the tab that is up and not behind a page
             for (int i = 0; i < n; i++) {
                 f->visible = f->visible || kinds[i] == kind;
             }
             char v[64];
             const char *name, *help;
-            int kinds2[HC_SET_SLOTS], n2 = hc_set_kinds(kinds2);
+            int kinds2[HC_SET_KINDS_CAP], n2 = hc_set_kinds(kinds2);
             bool selected = n2 > 0 && kinds2[nv.ssel < n2 ? nv.ssel : 0] == kind;
             hc_set_row_text(kind, name, v, help, selected);         // the chip is asked for the flash lock's help of the selected row only
             snprintf(f->value, sizeof(f->value), "%s", v);
@@ -243,7 +243,7 @@ public:
             if (hc_set_tab_of(kind) >= 0) {
                 hc_nav_set_tab(hc_set_tab_of(kind));                 // T328: a row's id brings its tab up
             }
-            int kinds[HC_SET_SLOTS], n = hc_set_kinds(kinds);
+            int kinds[HC_SET_KINDS_CAP], n = hc_set_kinds(kinds);
             for (int i = 0; i < n; i++) {
                 if (kinds[i] == kind) {
                     hc_nav_set_ssel(i);
@@ -278,7 +278,7 @@ public:
             if (hc_set_tab_of(kind) >= 0) {
                 hc_nav_set_tab(hc_set_tab_of(kind));                 // T328: a row's id brings its tab up
             }
-            int kinds[HC_SET_SLOTS], cnt = hc_set_kinds(kinds), at = -1;
+            int kinds[HC_SET_KINDS_CAP], cnt = hc_set_kinds(kinds), at = -1;
             for (int i = 0; i < cnt; i++) {
                 if (kinds[i] == kind) {
                     at = i;
@@ -514,7 +514,7 @@ public:
                 snprintf(out, n, "%s", hc_eth_field_name(nv.nsel < EN_N ? nv.nsel : 0));
                 return true;
             }
-            int kinds[HC_SET_SLOTS], cnt = hc_set_kinds(kinds);
+            int kinds[HC_SET_KINDS_CAP], cnt = hc_set_kinds(kinds);
             if (cnt == 0) return false;
             snprintf(out, n, "%s", hc_set_key_name(kinds[nv.ssel < cnt ? nv.ssel : 0]));
             return true;

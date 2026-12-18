@@ -160,8 +160,8 @@ void hc_wifi_op_poll(void);                       // the action that was under w
 
 // ---- the settings page ---------------------------------------------------------------------------------------------------------------------------
 enum { SK_BOOT, SK_HDMI, SK_PROTECT, SK_WIFI, SK_FTP, SK_ESP, SK_CORES, SK_REPORT, SK_AV, SK_AVCOL, SK_SETUP, SK_COREAPP, SK_POWER_CYCLE, SK_POWER_OFF, SK_JOYMENU, SK_FORMAT, SK_ETH, SK_COUNT };   // SK_JOYMENU: T287 D1 (its place on the page is hc_set_kinds, its slot here the last, as the id arrays go by this order); SK_COREAPP: T297 D16; SK_POWER_CYCLE / SK_POWER_OFF: T305 D1, the last two rows of the page; SK_FORMAT: T327 D10   // SK_BOOT (T290 D8) is the one row that replaced Direct boot, Autostart from the menu and its delay; the order on the page is hc_set_kinds
-#define HC_SET_SLOTS SK_COUNT
-#define HC_SET_ROWS 11                                // T328: the most rows of any F8 tab (tab 1 Host menu), what the screen lays out
+#define HC_SET_KINDS_CAP SK_COUNT                    // the room a list of setting kinds needs: every kind there is (a tab holds some of them)
+#define HC_SET_TAB_ROWS_MAX 11                                // T328: the most rows of any F8 tab (tab 1 Host menu), what the screen lays out
 int hc_set_kinds(int *k);                         // the kinds on the tab that is up (hc_nav().stab), in order
 int hc_set_kinds_of_tab(int tab, int *k);         // T328 D4: the kinds of tab 0..HC_SET_TABS-1: 1 Host menu, 2 Network, 3 Flash, 4 Registries (empty until UI-2)
 int hc_set_tab_of(int kind);                      // the tab a row is on (-1: not on the page in this build, e.g. Protect without the flash lock)

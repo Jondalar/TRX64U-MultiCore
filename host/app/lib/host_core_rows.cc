@@ -997,7 +997,7 @@ int hc_set_kinds(int *k) { return hc_set_kinds_of_tab(hc_nav().stab, k); }
 int hc_set_tab_of(int kind)
 {
     for (int t = 0; t < HC_SET_TABS; t++) {
-        int k[HC_SET_SLOTS], n = hc_set_kinds_of_tab(t, k);
+        int k[HC_SET_KINDS_CAP], n = hc_set_kinds_of_tab(t, k);
         for (int i = 0; i < n; i++) {
             if (k[i] == kind) {
                 return t;
@@ -1009,7 +1009,7 @@ int hc_set_tab_of(int kind)
 
 int hc_set_divider(int tab)
 {
-    int k[HC_SET_SLOTS], n = hc_set_kinds_of_tab(tab, k);
+    int k[HC_SET_KINDS_CAP], n = hc_set_kinds_of_tab(tab, k);
     for (int i = 0; i < n; i++) {
         if ((k[i] == SK_REPORT || k[i] == SK_FORMAT) && i > 0) {
             return i;
@@ -1350,13 +1350,15 @@ int dump_settings(char *out, int cap)
 {
     Out o = { out, cap, 0 };
     o.add("page settings|%s|%s\n", hc_page_title("settings"), hc_foot(hc_nav().pw_ask ? HCF_SET_ASK : hc_nav().stab == 0 ? HCF_SET : HCF_SET_TAB));     // T305: the question's keys while it stands
-    o.add("  tab %d|%s\n", hc_nav().stab + 1, hc_set_tab_title(hc_nav().stab));
-    int k[HC_SET_SLOTS], n = hc_set_kinds(k);
-    for (int i = 0; i < n; i++) {
-        char v[64];
-        const char *name, *help;
-        hc_set_row_text(k[i], name, v, help, true);
-        o.add("  %s|%s|%s|%s|%s\n", hc_set_key_name(k[i]), name, v, help, i == hc_nav().ssel ? "SEL" : "");
+    for (int t = 0; t < HC_SET_TABS; t++) {                    // every tab's rows (D4); the selection mark only on the tab that is shown
+        o.add("  tab %d|%s|%s\n", t + 1, hc_set_tab_title(t), t == hc_nav().stab ? "SHOWN" : "");
+        int k[HC_SET_KINDS_CAP], n = hc_set_kinds_of_tab(t, k);
+        for (int i = 0; i < n; i++) {
+            char v[64];
+            const char *name, *help;
+            hc_set_row_text(k[i], name, v, help, true);
+            o.add("    %s|%s|%s|%s|%s%s\n", hc_set_key_name(k[i]), name, v, help, hc_set_divider(t) == i ? "DIV " : "", t == hc_nav().stab && i == hc_nav().ssel ? "SEL" : "");
+        }
     }
     return o.n;
 }

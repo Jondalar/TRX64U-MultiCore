@@ -473,7 +473,7 @@ void settings_key(int act, int rawk)
         }
         return;
     }
-    int kinds[HC_SET_SLOTS], n = hc_set_kinds(kinds);
+    int kinds[HC_SET_KINDS_CAP], n = hc_set_kinds(kinds);
     if (act == HCA_SET_KEY_REPORT || act == HCA_SET_KEY_CYCLE || act == HCA_SET_KEY_OFF) {      // T328 D5: the letter of an action row does what RETURN on it does (tab 1)
         const int kind = act == HCA_SET_KEY_REPORT ? SK_REPORT : act == HCA_SET_KEY_CYCLE ? SK_POWER_CYCLE : SK_POWER_OFF;
         for (int i = 0; hc_nav().stab == 0 && i < n; i++) {
@@ -1405,7 +1405,7 @@ bool hc_ui_wiz_go(void *, const char *name)
                 hc_ui_go(HCV_SET);
             }
             hc_nav_set_tab(tab);                            // T328: the row's tab comes up first
-            int kinds[HC_SET_SLOTS], n = hc_set_kinds(kinds);
+            int kinds[HC_SET_KINDS_CAP], n = hc_set_kinds(kinds);
             for (int i = 0; i < n; i++) {
                 if (kinds[i] == kind) {
                     hc_nav_set_ssel(i);

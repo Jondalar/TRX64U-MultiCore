@@ -1522,7 +1522,7 @@ static void update_download(void)
 static void net_note(const char *s, int tone)
 {
     hc_nnote_set(s, tone);
-    printf("[host] wifi: %s\n", nv.nnote);
+    printf("[host] %s: %s\n", nv.em_mode ? "ethernet" : "wifi", nv.nnote);        // the Ethernet page's notes say so; the rest of tab 2 and the WiFi page are the WiFi's
     hostapi_note(nv.nnote, tone == HCT_BAD);
 }
 
@@ -1543,7 +1543,7 @@ static void update_net(void)                                // the data boxes of
 
 // ---- T139 D4: the settings page (F8) ---------------------------------------------------------------------------------------
 // The boot behaviour (Auto, Last, Menu; T290 D8) and the picture, in one place. Every change is written to boot.cfg at once.
-#define SET_SLOTS HC_SET_ROWS                                // T328: the rows of the longest tab (the tabs share the slots)
+#define SET_SLOTS HC_SET_TAB_ROWS_MAX                                // T328: the rows of the longest tab (the tabs share the slots)
 static TrxBoxRow s_row[SET_SLOTS];
 static lv_obj_t *s_key[SET_SLOTS];                          // T328 D5: the letter of an action row (B, P, O) in a keycap at the right of the row
 static lv_obj_t *s_div;                                     // T328 D11: the divider above the actions
@@ -1887,8 +1887,8 @@ static void build_settings(void)
         int help_h = 4 * lv_font_get_line_height(F_SMALL) + 4, avail = CH - 4 - y0 - help_h;
         const int lh = lv_font_get_line_height(F_TEXT);
         int fit = pitch;
-        if (HC_SET_ROWS * pitch + gap > avail) {
-            fit = (avail - gap) / HC_SET_ROWS;
+        if (HC_SET_TAB_ROWS_MAX * pitch + gap > avail) {
+            fit = (avail - gap) / HC_SET_TAB_ROWS_MAX;
         }
         if (dh + 4 * pitch > avail && (avail - dh) / 4 < fit) {
             fit = (avail - dh) / 4;
@@ -1963,7 +1963,7 @@ static void update_settings(void)
     if (data) {
         update_net();
     }
-    int k[HC_SET_SLOTS], n = hc_set_kinds(k);
+    int k[HC_SET_KINDS_CAP], n = hc_set_kinds(k);
     hc_nav_clamp_ssel(n);
     const int div = hc_set_divider(nv.stab), ybase = set_y0() + (data ? set_data_h() : 0);
     const char *help = "";
@@ -2910,7 +2910,7 @@ static bool co_resolve(const char *anchor, const char *keys, TRect *out)
         if (nv.view != V_SET || nv.cm_mode != CMM_OFF) {
             return false;
         }
-        int kinds[HC_SET_SLOTS];
+        int kinds[HC_SET_KINDS_CAP];
         const int k = hc_set_kinds(kinds);
         for (int i = 0; i < k && i < SET_SLOTS; i++) {
             char id[48];
@@ -4847,7 +4847,11 @@ static void ue_redraw(void *) { need_full = true; }
 static void ue_show(void *, int v) { show_view((View)v); }
 static void ue_note_out(void *, const char *text, int tone, bool net)
 {
-    printf(net ? "[host] wifi: %s\n" : "[host] %s\n", text);
+    if (net) {
+        printf("[host] %s: %s\n", nv.em_mode ? "ethernet" : "wifi", text);
+    } else {
+        printf("[host] %s\n", text);
+    }
     hostapi_note(text, tone == HCT_BAD);
 }
 static void ue_lazy_reset(void *) { lazy_reset(); }
@@ -5680,16 +5684,20 @@ void hostui_test_wifi_sync(void)
 {
     wifi_net_status(&c_wifi);
     c_wcfg_ok = wifi_net_cfg_get(&c_wcfg);
+    c_ecfg_ok = eth_net_cfg_get(&c_ecfg);
+    EN(A_SET);
+    update_net();
     update_settings();
     lv_refr_now(NULL);
 }
 int hostui_test_net_sel(void) { return nv.nsel; }
+int hostui_test_pages(void) { return (nv.wm_mode ? 1 : 0) | (nv.em_mode ? 2 : 0); }      // T328: which page is up over F8: 1 the WiFi page, 2 the Ethernet page
 const char *hostui_test_net_note(void) { return nv.nnote; }
 const char *hostui_test_wl_sub(void) { return hc_wifi_last_sub(); }
 bool hostui_test_wf_op_run(void) { return hc_wifi_op_run(); }
 const char *hostui_test_net_text(int which)
 {
-    lv_obj_t *l = which == 97 ? n_rest : which == 98 ? n_ftp : which == 99 ? n_note : which == 0 ? n_wst : which == 1 ? n_wnet : which == 2 ? n_wip : which == 3 ? n_wmac : which == 4 ? n_eth : wm_row[which - 5].val;
+    lv_obj_t *l = which == 97 ? n_rest : which == 98 ? n_ftp : which == 0 ? n_wst : which == 1 ? n_wnet : which == 2 ? n_wip : which == 3 ? n_wmac : which == 4 ? n_eth : wm_row[which - 5].val;
     return lv_label_get_text(l);
 }
 const char *hostui_test_net_label(int i) { return i < NS_N ? hc_wifi_net_set_name(i) : 0; }
@@ -5890,10 +5898,17 @@ bool hostui_test_pm_geo(int which, int *x1, int *y1, int *x2, int *y2)
     *x1 = a.x1; *y1 = a.y1; *x2 = a.x2; *y2 = a.y2;
     return true;
 }
-// S9: the settings page's rectangles for the render bench: row i (which >= 0), the info text (-1), the note (-2), the page (-3); false when the object or a parent is hidden. The text of -1 / -2 through hostui_test_set_text.
+// S9: the settings page's rectangles for the render bench: row i (which >= 0), the info text (-1), the note (-2), the page (-3), tab k of the strip (-10 - k), the divider (-20), the data boxes of tab 2 (-21, -22); false when the object or a parent is hidden. The text of -1 / -2 through hostui_test_set_text.
 bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2)
 {
     lv_obj_t *o = which == -1 ? s_help.help : which == -2 ? s_help.note : which == -3 ? (s_row[0].box ? lv_obj_get_parent(s_row[0].box) : NULL) : (which >= 0 && which < SET_SLOTS) ? s_row[which].box : NULL;
+    if (which <= -10 && which > -10 - HC_SET_TABS) {                   // T328: the tab strip's tab k (-10 - k)
+        o = s_tabs.tab[-10 - which];
+    } else if (which == -20) {                                          // the divider above the actions
+        o = s_div;
+    } else if (which == -21 || which == -22) {                          // the two data boxes of tab 2
+        o = which == -21 ? n_box1 : n_box2;
+    }
     if (!o) {
         return false;
     }

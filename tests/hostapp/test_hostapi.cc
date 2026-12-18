@@ -24,7 +24,8 @@ static bool g_ui = false;
 // ---- the fake model ---------------------------------------------------------------------------------------------------------------------
 struct Fake : HostModel {
     int v = HVW_MENU, md = HMODE_NORMAL;
-    bool wifi = false, cores = false, pic = false, find = false;
+    bool wifi = false, cores = false, pic = false, find = false, eth = false;
+    int tab = 0;                                                               // T328: F8's tab
     std::vector<std::string> entries{ "Amiga 1200", "VIC-20", "VIC-20" };      // two entries share a name: the ids must still differ
     std::vector<std::string> files{ "..", "cores", "a.cor", "b.cfw", "x.txu" };
     int esel = 1, fsel = 2;
@@ -36,6 +37,8 @@ struct Fake : HostModel {
     int mode() override { return md; }
     bool wifi_page() override { return wifi; }
     bool cores_page() override { return cores; }
+    bool eth_page() override { return eth; }
+    int set_tab() override { return tab; }
     bool picture_pending() override { return pic; }
     bool find_open() override { return find; }
     bool key(int k) override { keys.push_back(k); return true; }
@@ -394,8 +397,11 @@ static void coverage_snapshot()
         M.v = pg.view;
         M.wifi = !strcmp(pg.id, "settings/wifi");
         M.cores = !strcmp(pg.id, "settings/cores");
+        M.eth = !strcmp(pg.id, "settings/eth");
+        const bool net = !strcmp(pg.id, "net");                                 // T328 D10: the data of "net" are rows of F8 tab 2: the screen is "settings", the tab 2
+        M.tab = net ? 1 : 0;
         std::string s = snap();
-        CHECK(has(s, (std::string("\"screen\":\"") + pg.id + "\"").c_str()));
+        CHECK(has(s, (std::string("\"screen\":\"") + (net ? "settings" : pg.id) + "\"").c_str()));
         for (int i = 0; i < d.nitems; i++) {
             if (strcmp(d.items[i].page, pg.id)) continue;
             char id[64];
