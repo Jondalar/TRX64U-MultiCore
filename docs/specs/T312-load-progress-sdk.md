@@ -1,9 +1,11 @@
 # T312 — The SDK shows progress while a core loads a large file (a file action, a media mount, the restore at start)
 
-**Status:** IN PROGRESS (2026-12-16, D2). D1-D8 decided; the SDK side is built on branch `t312-load-progress` (§5), reviewed four times, self-reviewed and given a
+**Status:** BUILT, shipped in SDK 0.6.4 and release 0.3.4 (2026-12-17). Board 2026-12-17 with the GameBoy cores: the progress shows (card g_load PASS); the
+boot screen's box flickers during the restore at start (#395, 0.3.5). Open: S4's cancel on the real boot screen (the card does not name it), #395, and the
+known gaps of §5 (the `job_step` race, final review A10; a task's job that ignores the cancel; the operations the slot gate does not know). Before: IN PROGRESS (2026-12-16, D2). D1-D8 decided; the SDK side is built on branch `t312-load-progress` (§5), reviewed four times, self-reviewed and given a
 final review (2026-12-16: A1-A10, B1-B4, C1-C8); open: the board run (§2: S3 and S4 on the real boot screen), the known gaps of §5 (the `job_step` race, final review
 A10; a task's job that ignores the cancel; the operations the slot gate does not know). The GameBoy cores' libraries are out of this spec (§4).
-Open (one line, as in the TODO table): In integration (#382), SDK 0.6.4; open: board run; gaps (§5): job_step race, task job cancel, op gate; GB libs §4
+Open (one line, as in the TODO table): In 0.3.4 (SDK 0.6.4); g_load PASS 12-17; open: S4 cancel on board, #395; gaps (§5): job_step race, task cancel, op gate
 **Repo:** TRX64U-MultiCore — the description record (`tools/descrec.py`, the record's flags), the base of the core app (the menu's
 stepped operation, the media mount, the restore of stored mounts at start), the SDK package (`app/sdkpkg/api.md`), the manual. Generic
 for every core (T192 D24: no per-core code).
@@ -299,3 +301,8 @@ when we have 0.3.3, then right away that."
   the checks they broke were control flow (the cancel seen, the slot empty, the return codes), not a stored state. The self-review's tests of control flow (S1, S2, S4, `boot_cancel_key`, the pend bracket, the eject in `config_cancelled`, the untouched mark)
   were each seen to fail against a temporary break of the code they prove, reverted before the commit. The stepping itself is control flow and has none. The menu's job (`test_loadjob`) and the record (`test_descrec.py`, `test_deckeys`) are not persistence and have none; each has a contrast case that must
   differ (the action without job, the damaged flags, the inner action's own type).
+- **Board 2026-12-17 (Alex, integration package `a06e128b`, `gameboy.cor` and `gba.cor` of the GameBoy session):** card g_load PASS ("A large file shows
+  its progress while it loads"; the steps were the GameBoy session's own). The same day the GameBoy session filed #395 (0.3.5) from the board: the GBA core
+  0.2.1-dev+624d4498 (base of `sdk-0.6.4`), a restore at start with Persist mounts on and a 16 MiB `.gba`: every percentage step redraws the boot screen's
+  whole box (`mount_restore` calls `ui->message` per step, `ui_message` builds the shell again), so the box flickers; the menu's job row (Play) does not.
+  S3 on the real boot screen therefore runs, with that flicker; S4's cancel on the board is not named by the card. #360 closed 2026-12-18.

@@ -1,6 +1,7 @@
 # T323 — A library core keeps the path of a file row: the settings group of the SDK writes a text without calling the row's apply
 
-**Status:** BUILDING (2026-12-17).
+**Status:** DONE (2026-12-18): S1-S4 by the unit `corelib`, S5 by the API checks, S6 by the release `sdk-0.6.6` (2026-12-17) and the answer on #402;
+shipped in release 0.3.4. Before: BUILDING (2026-12-17).
 **Repo:** TRX64U-MultiCore — the SDK's settings group (`coreapp/src/svc_settings.h` and the base that fills it), its contract (`app/sdkpkg/api.md` 4.13),
 its unit test; published by the SDK's own pipeline (T303). The user is TRX64-Ultimate's trx64u core (a library core on the SDK) and Kawari's trx64uk.
 **Number:** T323. Issue: [#402](https://github.com/Jondalar/TRX64U-MultiCore/issues/402).
@@ -61,10 +62,17 @@ Built 2026-12-17 on `t323-set-text`.
   `Settings::text_max()` = 127 characters (`settings.h`; `Settings::set_text` itself cuts, as before); otherwise it is `Settings::set_text`, the base's own writer: the core
   layer, `held_`/`dirty_` with Auto Save Config off, `write_cfg` with it on. No generation count and no apply, as `set` has none. Task rule: lock holder, as `set` (`api.md` 4.13.2).
 - **Versions.** `U2A_BASE_MINOR` 3 (`libfmt.h`), `coreapp/version.toml` `base_api = "4.3"`, a new entry 4.3 in `coreapp/api_lock.toml` (`released = false`, hash from
-  `tools/sdk_api.py update`; 4.2 stays as released), `app/sdkpkg/SDK_VERSION` 0.6.6, the readme's "What is new in 0.6.6". `sdk_api.py check` and `check_api_doc.py` are green. The release (`released = true`, tag, publish) is not done (S6).
+  `tools/sdk_api.py update`; 4.2 stays as released), `app/sdkpkg/SDK_VERSION` 0.6.6, the readme's "What is new in 0.6.6". `sdk_api.py check` and `check_api_doc.py` are green. The release (`released = true`, tag, publish) was not done at build time (S6: below).
 - **api.md.** 4.13.2 lists `set_text` among the writers; new 4.13.20 (after 4.13.19, so the references to 4.13.19 keep their number).
 - **Test.** `tests/coreapp/test_corelib.cc` section (6), through the real `LibLoader` services, `Settings`, `ops_of(...)->add_op` and `ops_call_direct`: a kind-3 row whose op calls
   `api->settings->set_text`. Run: `CA_UNITS=corelib tests/coreapp/run.sh` -> `test_corelib: 1096 checks`, `test corelib: PASS`.
   S1 the op ran once, `text(ix)` is the path, layer 2; S2 list row, -1, count, null, 128 characters give false and change nothing, 127 fit; S3 the `.cfg` text holds
   `Model ROM=/usb0/roms/model.rom` and a new `Settings` over the file reads it; S4 `size > offsetof(set_text)`.
 - **Not run:** `tools/dev.sh` (RISC-V build, the SDK lane), the other units: the coordinator's.
+- **Merged** into integration with PR #403 (`130a51925`), 2026-12-17; in release 0.3.4 (`main` `5e6bd9df9`).
+- **S6 (proven 2026-12-17):** the push of release 0.3.4 to `main` ran run 50158011638 (success, 21:08:14-21:14:18 UTC) with the jobs Dispatcher, Promote,
+  SDK (A), SDK release (T303) (21:11:55-21:12:51), Pre-release and SDK pin push to core-example (T303) (21:12:54-21:13:09); lint, the key tests, the apptests, the sims and the
+  emulator tests skipped (T239.1 D51). `sdk-0.6.6` was published in Jondalar/trx64mc-builds at 2026-12-17T21:12:48Z; core-example took the pin with `6960dbf144` ("Sync from
+  TRX64U-MultiCore 5e6bd9df, sdk.pin sdk-0.6.6"). TRX64U-FW told: #402 answered and closed on 2026-12-18 (the release with the entry is sdk-0.6.6; the
+  board step of trx64u's and trx64uk's file rows is TRX64-Ultimate's #49).
+- **Follows in a code change:** `coreapp/api_lock.toml` entry 4.3 gets `released = true` (written `false` above); not part of this spec's commits.

@@ -91,3 +91,18 @@ core-example main e6d295c and registry main on 2026-12-17:
 ## §5 Decisions taken while building
 
 (filled in while building)
+
+**Regression and fix, 2026-12-17 (core-example #14, #15).** P8's action bump in core-example `a791d19` ("T321 P7-P8") moved `actions/download-artifact`
+from v4.3.0 to v8.0.2 (`matrix.yml`, `pipeline.yml`). With `pattern: deliver-*`, v8.0.2 puts a single matching artifact straight into its path (v4.3.0: a
+subfolder per artifact), so in a fork with one core the glob `"$RUNNER_TEMP"/deliver/deliver-*` stayed literal and `ci/release.py prerelease` stopped with
+`FileNotFoundError: '/__w/_temp/deliver/deliver-*/deliver.json'`; the step stayed green (the container's `sh -e` has no pipefail, the output went through
+`| tee`). Found by the MSX fork (Jondalar/TRX64U-MC-MSX run 50152277195, `cores = ["msx"]`); the GameBoy fork has two cores and never hit it. Fix,
+core-example #15 (merge `f3170d84`, 2026-12-17 21:21 UTC): `ci/release.py prerelease` takes the folder - one that holds `deliver.json` is one core, else
+each subfolder that holds one, none stops with a message; the step writes its output to a file without a pipe and goes red when `release.py` fails; new
+unit `tests/tools/test_release_dirs.py` in `ci/lint.sh tree` (one core flat, two cores in subfolders, none); the PR: "`ci/lint.sh tree`: green". A fork
+takes the fix with the tag that carries it (`v0.1.5`). Found the same day, core-example #14 (merge `af8ded8d`, 21:21 UTC): `tools/build_local.sh` ran
+`ci/bits.py stage` and `publish` in the build image as the caller's user, and the image's `/opt/codehash/grammars` is root's (mode 0700), so the key failed
+(`code_hash: grammar 'bash' is not in the local cache dir /opt/codehash/grammars`) after a 20-minute Vivado build of #13 (`bit-example-cc776c14db439aa1`),
+without an entry and a publish. Fix: the two steps run in the image as root, with git's `safe.directory`, and `build/` is given back to the caller; the
+PR's proof on the builder: `inbuild python3 -I ci/bits.py stage example ...`: "staged example-cc776c14db439aa1", exit 0, the entry belongs to uid 1000,
+no file of the checkout belongs to root. The pipeline is not affected (its container runs as root).

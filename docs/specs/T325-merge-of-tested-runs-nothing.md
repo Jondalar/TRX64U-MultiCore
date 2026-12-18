@@ -1,6 +1,7 @@
 # T325 — A merge of tested content into integration tests nothing: it fetches the bitstreams, builds the images and packs
 
-**Status:** BUILT (2026-12-17), S5 open: the next integration merge. Proposed 2026-12-17 (Alex).
+**Status:** BUILT (2026-12-17, PR #406), in release 0.3.4 (2026-12-17). S5 open: the two integration merges since then did not take T325's path (§5,
+"S5, 2026-12-18"); a parent commit of documentation or version files only leaves no marker. Proposed 2026-12-17 (Alex).
 **Repo:** TRX64U-MultiCore — the dispatcher (`ci/dispatch.py`), the matrix (`.github/workflows/matrix.yml`, the job `green`), their test
 (`ci/test_dispatch_green.py`).
 **Number:** T325.
@@ -94,3 +95,21 @@ Nothing deliberately left out.
   `MergeOfTested.test_d6_whole_tree_checks_refuse_the_merge`, `test_d6_merge_checks_runs_check_todo`. Not `ci/orchestrate.py check`: it needs PyYAML, which the dispatch job's image
   (`trx64u-build`) does not have, so it would refuse every merge; a children row added twice is a conflict of the same lines anyway.
 - **S5** is open: it needs the integration run of the next merge of a branch that went green.
+
+### S5, 2026-12-18: the two integration merges after T325
+
+- **Run 50132935350** (merge of PR #407, `3027f166e`, 2026-12-17 19:01:05-19:32:29 UTC): `dispatch: T325: no run of Jondalar/TRX64U-MultiCore left
+  green-tree2-ba446a1d3215; a clean merge, but the first parent tree: no run of Jondalar/TRX64U-MultiCore left green-tree2-c0415a12931f: lint, the tests and
+  the apptests run`, `run_tests=true`, `apptests=true`. The first parent `738f9f892` changed documentation only (T326 proposed). The run tested in full and
+  its job Green tree (19:32:20) left `green-tree2-ba446a1d32157dd57f1477692dff42171b876385`.
+- **Run 50150885549** (merge of PR #408, `530ebb279`, the version files of 0.3.4; 2026-12-17 20:31:19-20:57:26 UTC) is not S5's proof. The dispatcher printed
+  `run_tests=false`, `tested_by=` (empty), `apptests=false`, `sdk_tests=true`, `lint_groups` with all 25 groups and `base_cor: 20 of 20 core .cor from run
+  50132935350 of 3027f166`, and no `dispatch: T325:` line: this is T293's version-only path, and `ci/dispatch.py` asks for a green tree only when the push
+  is not version-only (`if not docs and not vonly and tests_on`). Jobs: Dispatcher 20:31:28-20:35:54; the 25 lint groups (Lint (tree) until 20:42:59); the
+  host's bitstreams, collect and the 20 Bitstream jobs (fetched) until 20:37:48; SDK (A) 20:43:01-20:50:57; Host menu 20:51:11-20:54:45; the 20 lanes (B)
+  20:51:05-20:52:34; package 20:55:07-20:56:18; update until 20:57:20. Skipped: apptests, Key tests, sims, every emulator test, Pre-release, Green tree.
+  From the push to the package 25 minutes (20:31:19 to 20:56:18). The run left no green marker (its artifacts hold none).
+- **Found with it (not fixed):** a commit of documentation only (D33: pushed straight to integration; its push runs no matrix) or of version files only
+  (T293: the job Green tree is skipped) leaves no marker of its tree. `tested_runs` takes a merge only when both parents' exact trees carry a marker, so a
+  merge whose first parent is such a commit tests in full (run 50132935350). After the merge of #408, integration's tree `7fab8cc9` has no marker, so the
+  next merge into integration tests in full as well. S5 waits for a merge whose first parent's tree a run tested or took over.

@@ -1,6 +1,9 @@
 # T317 — The 0.3.4 core bugs without a spec of their own are found and fixed: the A1200 boots an HDF every time, Willy stands still, the SuperCPU core's sound does not pop, the diag delivery carries its EDID task
 
-**Status:** BUILDING (0.3.4 bundle n034-bundle, 2026-12-16): P1, P3, P4 built; P2 and S1 on the board. Before: PROPOSED (2026-12-15, Alex: "lay down the specs and the missing issues with the 0.3.4 tag", translated).
+**Status:** BUILT, shipped in release 0.3.4 (2026-12-17): P1 (the IDE reset answer, both Amiga cores), P3 (#347, closed), P4 (#373, closed). Board
+2026-12-17: S1's five AmigaVision boots, S2 (Willy stands, `.sna` and `.z80`) and S4 (the delivery's `tests/edid.toml`) pass. Open: the reporters' retests,
+#232 (S1, D5) and #291 (P2: its cause was not found in the code), asked on 2026-12-18. Before: BUILDING (0.3.4 bundle n034-bundle, 2026-12-16): P1, P3,
+P4 built; P2 and S1 on the board. Before: PROPOSED (2026-12-15, Alex: "lay down the specs and the missing issues with the 0.3.4 tag", translated).
 **Repo:** TRX64U-MultiCore: `cores/amiga1200/` (P1), `cores/zx/` (P2), `cores/c64scpu/` (P3), the diag core's delivery (P4). Gateware
 or app, wherever the cause is found; no per-core code in `coreapp/` or `uicore/` (T192 D24).
 **Number:** T317 (registry: the table in `TODO.md`).
@@ -10,7 +13,7 @@ the work is cut per core, not per spec (D2), so each part goes to the agent of i
 work on `amiga1200` and `zx`, same agents).
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): 0.3.4 bundle (n034): P1 IDE reset, P3 fixed (#347), P4 text; P2 (#291) board; S1 5 boots (Alex)
+Open (one line, as in the TODO table): In 0.3.4; board 12-17: S1 5 boots, S2 Willy, S4 diag pass; open: the reporters' retests of #232 (D5) and #291
 
 ---
 
@@ -414,3 +417,15 @@ The Amiga package of 0.3.4: branch `n034-amiga` = `pkg034-amiga1200-ide` (T317 P
 - **H1 (the fast-seek link map, shared code `coreapp/src/fastseek.cc`): not needed for #232.** The traces of agent725 (§5, `### amiga1200`) show the cold boot reading the same first 395 requests as a good boot, the one LINKMAP (1.5 s in 001) waited out by the mailbox, no late DONE, no open request at any reset; the failing boots (002, after the 68020's RESET) sit at status $80 on all 131 reads with no command written, which `ide_rst_pend` / the 110 pass now answers (MODE=ide: status before 40, after 40, polls 1; without the fix after 80, polls -1). The link map's cost on a first read is real (up to 1.5 s, more on a 313k-cluster exFAT) but is not the cause the machine measured, so no change to the app package is requested for #232. A latent slow first read stays H1's own matter, not built, not needed for S1.
 - **Benches on the merged tree (`n034-amiga`, nice -n 15, one after the other), A1200 and A500 `run_l2check.sh`:** `PASS amiga_l2 (a1200)` and `PASS amiga_l2 (a500)`, every `tb_l2` line `errors=0`; MODE=ide `IDE RESET: status before 40, after 40, polls 1`, `IDE RESET: sector number before 7, after 1`; MODE=ide3 `IDE M1: channel 1 after the transaction the RESET came into: status 40, sector number 1, sector count 0`, `ok  : M1: channel 1 after that read: status $40, sector 1, count 0`. `run_sdc.sh a500` `PASS run_sdc (a500)`, `cores/amiga1200/sim/sdc/run.sh` `PASS amiga1200_sdc`. Fetch margin (`cores/amiga1200/sim/fbload/run.sh 3 1 340 0 0 5 <scale>`, LOAD 3, A/V on), the same numbers as T316 §5: row 5 Fit `HDMI underruns 0 | A/V late 0 of 328`, writer line avg 2096 max 4081, queue 1 of 3, `AVLINES whole 658 of 658 requested, paused by an HDMI line 228, words out of place 0`; row 5 Integer `HDMI underruns 0 | A/V late 4 of 327`, writer avg 3105 max 8274, queue 2 of 3, `AVLINES whole 656 of 658 ..., paused 366`; both `PASS tb_fbload`. Unit groups `CA_GROUP=amiga1200` (26 test programs passed) and `CA_GROUP=amiga` (43 test programs passed, 49 controls failed as they must).
 - **Pending:** pipeline bitstream of both Amiga cores (LUT and WNS: the IDE branch adds `ide_rst_pend` and the second presence pass to `nanomig.v`, the fetch branch the `cur_tight` priority in `pix_layer.v`; neither was built yet, no Vivado here); board S1 (5 AmigaVision boots by Alex, then Ezella-Garnie and agent725, D5).
+
+### Board 2026-12-17 and release 0.3.4
+
+- **S1 (P1, #232), card f_hdf: PASS** (Alex, integration package `a06e128b`): five cold boots as the reporters had them, `AmigaVision.hdf` as HD0 only - three
+  starts of the core from the host menu with that config (leave and start again), one Config load in the core, one Reload Kickstart: all five reach the
+  Workbench, none stops at the Kickstart screen or black after about 8 s. By D5 the reporters test next: asked on #232 on 2026-12-18 (open).
+- **S2 (P2, #291), card f_willy: PASS**, translated "works, I also put a .z80 there now": Manic Miner and Jet Set Willy from `.sna` and `.z80`, ENTER, no input
+  for 30 s: Willy stands; the keys and a Kempston joystick move him. No fix of P2 is named here (§5 zx: the cause was not found in the code); the reporter
+  is asked to retest on #291 on 2026-12-18 (open).
+- **S4 (P4, #373), card f_diag: PASS**: "Save the screen's EDID" saves the EDID with the delivery's `tests/edid.toml`, no file copied by hand. #373 closed
+  2026-12-18.
+- P3: #347 closed 2026-12-18 (fixed with T308's second SID, §5 c64scpu).

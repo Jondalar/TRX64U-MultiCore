@@ -1,6 +1,9 @@
 # T310 — The SuperCPU core runs cartridges (.crt) behind the 65816 and starts programs with Mount & Run; the REU leaves the core
 
-**Status:** BUILDING (0.3.4 bundle n034-bundle, 2026-12-16): built; board S5-S9 open. 2026-12-17: no EasyFlash starts on the board, fix in Part 8 (branch `scpu-cart-ultimax`). Before: IN PROGRESS (2026-12-15, branch `pkg034-c64scpu`). Proposed 2026-12-14 (Alex); scope decided (T182 D18); design decided by the coordinator (D2-D6, 2026-12-15).
+**Status:** BUILT, shipped in release 0.3.4 (2026-12-17, core c64scpu 0.3.0). S1 and S2 proven; board: S4 (Magic Desk, 2026-12-15) and S5's EasyFlash with
+the turbo (2026-12-17 evening, after Part 8) pass; *Lykia* (Megabyter) is a known fault of 0.3.4 (white screen after its intro). Open on the board: S3 (Normal
+16K), the rest of S5 (EasyFlash at 1 MHz, a cold start with the cartridge mounted, Lykia), S6 (write-back with its negative control), S7, S8, S9.
+Before: BUILDING (0.3.4 bundle n034-bundle, 2026-12-16): built; board S5-S9 open. 2026-12-17: no EasyFlash starts on the board, fix in Part 8 (branch `scpu-cart-ultimax`). Before: IN PROGRESS (2026-12-15, branch `pkg034-c64scpu`). Proposed 2026-12-14 (Alex); scope decided (T182 D18); design decided by the coordinator (D2-D6, 2026-12-15).
 **Repo:** TRX64U-MultiCore — `cores/c64scpu/` (gateware: the REU out, the 65816's hold for the app's DMA), its core app (`cores/c64scpu/app/`:
 `sdk.toml` takes the cartridge block, `gateware.toml` describes the cartridge page), the shared cartridge library (`coreapp/cores/c64_cart.cc`),
 benches under `cores/c64scpu/sim/`. Program and cartridge data of third parties never go into a repository.
@@ -358,3 +361,9 @@ Each bench once, `nice -n 15`, one at a time, on the Mac (GHDL through a one-lin
   etc."):** S5's EasyFlash passes with the turbo, and the game detects the SuperCPU. Lykia is a Protovision Megabyter cartridge; Alex suspects a
   clash between the Megabyter and the SuperCPU (open, after 0.3.4). Not reported: the EasyFlash at 1 MHz, the cold start with the cartridge
   mounted, Normal 16K, S6-S9. Alex's release go: "As far as I'm concerned, ready for release."
+- **Board 2026-12-17 morning, the cards (Alex, package `a06e128b`, before Part 8's fix; his notes are in Part 8's first line):** s_16k (S3): no result;
+  s_lykia (S5): FAIL; s_wb (S6, a save in Lykia written back): FAIL, no note (the card's step saves in Lykia, which did not get into the game); s_wboff
+  (S6's negative control), s_remove (S7, S8) and s_port (S9): "not tested". The evening round on `3027f166` (with Part 8) is the line above.
+- **Release 0.3.4 (2026-12-17)** ships the cartridge path with Part 8. Its notes name *Lykia* (Megabyter) as a known fault (white screen after its intro)
+  and list as not tested on the board: EasyFlash at 1 MHz, a cold start with a cartridge in the port, Normal 16K, the write-back, Remove, a real cartridge
+  in the port. #331 was closed by its reporter on 2026-12-16.
