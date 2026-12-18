@@ -1,0 +1,281 @@
+# The Microbee's data description: what cores/microbee/app/lib/mbee.cc holds as tables and strings, as TOML. tools/descrec.py compiles it into the
+# description record of the .cor; the generic application builds the descriptor from it. The gateware's facts are in the core's TOML A, gateware.toml.
+toml_a = "gateware.toml"
+machine_info = "Model"
+
+[core]
+id = "MBEE"
+name = "Microbee"
+title = "Microbee"
+short_title = "Microbee"
+folder = "microbee"
+store = "Microbee Settings"
+min_contract = 1
+reset_ms = 10
+service_op = "mbee.service"
+service_period_ms = 10
+poll_when_frozen = true
+caps = ["floppy", "tape", "mouse"]
+
+# 640 x 540 at scale 2 is 1280 x 1080 on the 1920 x 1080 output; three buffers of 1 MB from the core's reset value of FB_BASE
+[video]
+w = 640
+h = 540
+scale = 2
+x0 = 320
+y0 = 0
+fb_base = "video.fb_base.reset"
+fb_stride = "video.fb_stride.reset"
+nbuf = 3
+reg_latest = "video.fb_latest"
+reg_seq = "video.frame_seq"
+reg_fb_base = "video.fb_base"
+reg_fb_stride = "video.fb_stride"
+
+[freeze]
+reg_status = "machine.status"
+mask = 0x02
+timeout_ms = 200
+
+# boot0.rom is the MEGA65 port's bundle (bn54 8K, character ROM 4K, BASIC 5.22e 16K, bn56 8K); boot1.rom (WordBee) and boot2.rom (Telcom) are the 32K IC's
+[[rom]]
+role = "Microbee ROMs (boot0)"
+names = ["boot0.rom"]
+sizes = [36864]
+required = true
+put_op = "mbee.put_boot0"
+
+[[rom]]
+role = "WordBee (32K IC)"
+names = ["boot1.rom"]
+sizes = [8192]
+put_op = "mbee.put_boot1"
+
+[[rom]]
+role = "Telcom (32K IC)"
+names = ["boot2.rom"]
+sizes = [4096]
+put_op = "mbee.put_boot2"
+
+# the BeeTalker's speech processor's internal ROM (ubee512: al2.bin / sp0256_1.bin, MD5 54db0ac274146f8c95f8fbd7bab62cdf)
+[[rom]]
+role = "BeeTalker speech (SP0256-AL2)"
+names = ["al2.bin", "sp0256_1.bin", "sp0256-al2.bin"]
+sizes = [2048, 4096]
+put_op = "mbee.put_al2"
+
+[[core_setting]]
+key = "Model"
+values = ["CIAB Standard", "CIAB Premium", "32K IC", "Premium 128K"]
+default = 2
+when = "reset"
+apply = "mbee.set_model"
+
+[[core_setting]]
+key = "Boot ROM BASIC"
+values = ["No", "Yes"]
+when = "reset"
+apply = "mbee.set_basic"
+
+[[core_setting]]
+key = "512K DRAM (Premium 128K)"
+values = ["No", "Yes"]
+when = "reset"
+apply = "mbee.set_ram512"
+
+[[core_setting]]
+key = "Display"
+values = ["Colour", "Amber", "Green", "White"]
+apply = "mbee.set_display"
+
+[[core_setting]]
+key = "Keyboard"
+group = "input"
+values = ["Symbolic", "Positional"]
+apply = "mbee.set_kbd"
+
+[[core_setting]]
+key = "Serial port"
+group = "input"
+values = ["Nothing", "USB mouse", "Modem (telnet)"]
+apply = "mbee.set_serial"
+
+# the wired network (the modem's telnet): Use DHCP, or (Disabled) the four static texts, an empty text keeps the stack's value from the flash (possibly an older
+# firmware's). net.fx pushes them into the network stack at the start and at every change, never into the flash
+[[core_setting]]
+key = "Use DHCP"
+values = ["Disabled", "Enabled"]
+default = 1
+apply = "net.fx"
+
+[[core_setting]]
+key = "Static IP"
+text = true
+maxlen = 15
+apply = "net.fx"
+show_state = "net.static"
+
+[[core_setting]]
+key = "Static Netmask"
+text = true
+maxlen = 15
+apply = "net.fx"
+show_state = "net.static"
+
+[[core_setting]]
+key = "Static Gateway"
+text = true
+maxlen = 15
+apply = "net.fx"
+show_state = "net.static"
+
+[[core_setting]]
+key = "Static DNS"
+text = true
+maxlen = 15
+apply = "net.fx"
+show_state = "net.static"
+
+# the C64 joystick ports (either one) as the cursor keys and SPACE
+[[core_setting]]
+key = "Joystick"
+group = "input"
+values = ["Off", "Cursor keys + SPACE"]
+apply = "mbee.set_joy"
+
+# what is plugged into the parallel port (PIO port A): the Microbee joystick (either C64 joystick port, for games that read a joystick
+# there), the BeeThoven sound synthesiser (an AY-3-8910) or the BeeTalker speech synthesiser (an SP0256-AL2; needs al2.bin)
+[[core_setting]]
+key = "Parallel port"
+group = "input"
+values = ["Nothing", "Microbee joystick", "BeeThoven", "BeeTalker"]
+apply = "mbee.set_par"
+
+# the SN76489AN sound chip in the empty socket on the Premium main board (ports $10-$13; the Premium models only). Off by default: with no
+# chip fitted those ports answer nothing, which some software may count on
+[[core_setting]]
+key = "SN76489 sound chip (Premium)"
+values = ["Not fitted", "Fitted"]
+apply = "mbee.set_sn"
+
+[[task]]
+label = "Reset"
+op = "machine.cold_reset"
+closes_menu = true
+
+[[task]]
+label = "Cold Boot (clear memory)"
+op = "mbee.cold"
+closes_menu = true
+
+[[task]]
+label = "Reload ROMs, reset"
+op = "machine.reload_roms"
+closes_menu = true
+
+[[task]]
+label = "Tape: Rewind"
+op = "mbee.tape_rewind"
+
+[[task]]
+label = "Tape: Eject"
+op = "mbee.tape_eject"
+
+[[task]]
+label = "Eject A:"
+op = "mbee.eject"
+bind = [ { arg = "drive", int = 0 } ]
+
+[[task]]
+label = "Eject B:"
+op = "mbee.eject"
+bind = [ { arg = "drive", int = 1 } ]
+
+# drives A: and B: (CPCEMU .dsk, raw ss80 .ss8, raw ds80 .ds8; written back to the file) and the tape (.tap) - mbee_disk.cc
+[[media]]
+name = "A:"
+state = "mbee.a.image"
+eject_op = "mbee.eject"
+eject_bind = [ { arg = "drive", int = 0 } ]
+exts = ".dsk,.ss8,.ds8"
+mount = "Mount A: and reset"
+
+[[media]]
+name = "B:"
+state = "mbee.b.image"
+eject_op = "mbee.eject"
+eject_bind = [ { arg = "drive", int = 1 } ]
+exts = ".dsk,.ss8,.ds8"
+mount = "Mount B:"
+
+[[media]]
+name = "Tape"
+state = "mbee.tape.image"
+eject_op = "mbee.tape_eject"
+exts = ".tap"
+mount = "Insert tape"
+mounted_tasks = "Tape: Rewind"
+
+[[filetype]]
+ext = ".dsk"
+  [[filetype.action]]
+  label = "Mount A: and reset"
+  op = "mbee.mount"
+  bind = [ { arg = "path", file = true }, { arg = "drive", int = 0 }, { arg = "boot", int = 1 } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Mount B:"
+  op = "mbee.mount"
+  bind = [ { arg = "path", file = true }, { arg = "drive", int = 1 }, { arg = "boot", int = 0 } ]
+
+[[filetype]]
+ext = ".ss8"
+  [[filetype.action]]
+  label = "Mount A: and reset"
+  op = "mbee.mount"
+  bind = [ { arg = "path", file = true }, { arg = "drive", int = 0 }, { arg = "boot", int = 1 } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Mount B:"
+  op = "mbee.mount"
+  bind = [ { arg = "path", file = true }, { arg = "drive", int = 1 }, { arg = "boot", int = 0 } ]
+
+[[filetype]]
+ext = ".ds8"
+  [[filetype.action]]
+  label = "Mount A: and reset"
+  op = "mbee.mount"
+  bind = [ { arg = "path", file = true }, { arg = "drive", int = 0 }, { arg = "boot", int = 1 } ]
+  closes_menu = true
+  [[filetype.action]]
+  label = "Mount B:"
+  op = "mbee.mount"
+  bind = [ { arg = "path", file = true }, { arg = "drive", int = 1 }, { arg = "boot", int = 0 } ]
+
+# LOAD in BASIC starts the tape by itself
+[[filetype]]
+ext = ".tap"
+  [[filetype.action]]
+  label = "Insert tape"
+  op = "mbee.tape_insert"
+  bind = [ { arg = "path", file = true } ]
+  closes_menu = true
+
+# hotkeys: C= + CTRL as the modifier (CTRL is a typing key on the Microbee); keys as hotkeys.h
+[hotkeys]
+mod = [61, 58]
+actions = [64, 40, 43, 17, 34, 41, 255]
+pc_keys = true
+
+[mount]
+names = ["A", "B", "Tape"]
+
+# the USB mouse as the Microbee mouse (a serial mouse on PIO port B: Electric Paintbrush, the shells that use one); the setting "Mouse" switches it on
+[mouse]
+kind = "counters"
+reg_dx = "mouse.mouse_dx"
+reg_dy = "mouse.mouse_dy"
+reg_btn = "mouse.mouse_btn"
+clamp = 4000
+step = 127
+interval_ms = 2
