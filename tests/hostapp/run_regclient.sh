@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # T239.4.2: the registry client (apps/registry/src/regclient.cc, the app registry.u2a since D9) on a RAM disk with a fake https_get / https_gate (test_regclient.cc): the list and its filters,
-# install, update, bind, remove, the sources, host updates. The .cor fixtures are packed by tools/cor_pack.py; regindex-t50.json is the registry's own
+# install, update, bind, remove, the sources, host updates, and the app's entry with its table (apps/registry/src/regapp.cc). The .cor fixtures are packed by tools/cor_pack.py; regindex-t50.json is the registry's own
 # tools/indexgen.py output. Negative controls (T174 D5.4: persistence only): S17 the SHA-256 compare, S15 the core's own files in the remove.
 #   tests/hostapp/run_regclient.sh [scratch dir]          (run.sh calls it with its own)
 set -euo pipefail
@@ -27,11 +27,12 @@ open(t + "/hooks.cor", "wb").write(pk("0.3.0", pre=b'[[step]]\nop = "mkdir"\npat
 open(t + "/host.bin", "wb").write(bytes((i * 11) & 0xFF for i in range(7777)))
 PY
 cp "$ROOT/tests/hostapp/regindex-t50.json" "$T/"
-SRCS=("$A/regclient.cc" "$HB/fileops.cc" "$HB/bootcfg.cc" "$HB/cor.cc" "$HB/sha256.c")
+# regapp.cc (the app's entry and its table) is linked as it is; its libc (regapp_libc.cc, the board's) is the test's stub
+SRCS=("$A/regclient.cc" "$A/regapp.cc" "$HB/fileops.cc" "$HB/bootcfg.cc" "$HB/cor.cc")
 build() {   # out, regclient.cc
-    local list=("$2" "${SRCS[@]:1}") objs=()
+    local list=("$2" "${SRCS[@]:1}")
     [ -f "$T/sha256.o" ] || cc -c -w -I"$H" -I"$HB" -o "$T/sha256.o" "$HB/sha256.c"
-    c++ -std=gnu++11 -Wall -Wno-unused-function -I"$H" -I"$HB" -o "$1" "$ROOT/tests/hostapp/test_regclient.cc" "${list[@]:0:4}" "$T/sha256.o" 2>&1 | head -40
+    c++ -std=gnu++11 -Wall -Wno-unused-function -I"$H" -I"$HB" -o "$1" "$ROOT/tests/hostapp/test_regclient.cc" "${list[@]}" "$T/sha256.o" 2>&1 | head -40
 }
 build "$T/test_regclient" "$A/regclient.cc"
 "$T/test_regclient" "$T" | tee "$T/regclient.log" | tail -20

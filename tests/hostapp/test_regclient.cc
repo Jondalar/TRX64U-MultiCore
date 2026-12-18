@@ -4,6 +4,8 @@
 // registry's own output (tests/hostapp/regindex-t50.json, tools/indexgen.py).
 //   test_regclient FIXDIR     (FIXDIR holds a1.cor a2.cor hooks.cor host.bin and regindex-t50.json)
 #include "regclient.h"
+#include "regapp.h"
+#include "libapi.h"
 #include "cor.h"
 #include "sha256.h"
 #include <stdio.h>
@@ -304,6 +306,31 @@ static bool folder_intact(TEnv &e, const char *m, const char *id)
     std::string d = std::string("/") + m + "/cores/" + id;
     return e.ram.has(d + "/" + id + ".cfg") && e.ram.has(d + "/roms/kick.rom") && e.ram.has(d + "/saves/slot1.sav") && e.ram.has(d + "/configs/fast.cfg")
            && e.ram.files[d + "/roms/kick.rom"] == Bytes((const uint8_t *)"ROMDATA", (const uint8_t *)"ROMDATA" + 7);
+}
+
+// ---- the app's entry (apps/registry/src/regapp.cc, linked as it is): its host and its loader, faked ---------------------------------------
+
+static int libc_calls;
+extern "C" void regapp_libc(const LibApi *, const RegHost *) { libc_calls++; }   // regapp_libc.cc is the board's libc: the test runs on the Mac's
+extern "C" int app_main(const LibApi *api, AppCtx *ctx);
+
+static const RegApp *g_attached;
+static const HttpsPort *no_port(void) { return 0; }
+static bool no_trng(void) { return false; }
+static int no_trng_read(uint8_t *, size_t) { return -1; }
+static void take_table(const RegApp *t) { g_attached = t; }
+static RegHost g_fake_host = { sizeof(RegHost), REGAPP_ABI, no_port, no_trng, no_trng_read, vsnprintf, take_table };
+static uint32_t g_fake_host_size = sizeof(RegHost);
+static const void *fake_need(uint32_t n, uint32_t *size) { *size = g_fake_host_size; return n == REGHOST_NEED ? &g_fake_host : 0; }
+
+static int run_app_main(char *reply, int cap)
+{
+    static SvcLib lib = { sizeof(SvcLib), fake_need };
+    LibApi api; memset(&api, 0, sizeof(api)); api.struct_size = sizeof(api); api.lib = &lib;
+    AppCtx ctx; memset(&ctx, 0, sizeof(ctx)); ctx.struct_size = sizeof(ctx); ctx.action = ""; ctx.file = ""; ctx.reply = reply; ctx.reply_len = cap;
+    reply[0] = 0;
+    g_attached = 0;
+    return app_main(&api, &ctx);
 }
 
 int main(int argc, char **argv)
@@ -873,6 +900,61 @@ int main(int argc, char **argv)
         CHECK(last >= half && last < A2.size() && f.ram.count_suffix(".part") == 0 && f.ram.count_suffix(".old") == 0 && f.ram.files[cor_path("SD", "good")] == A1);
         rg.set_progress(0, 0);
         PASS("S33 PASS: the callback sees the bytes rise to the entry's size; a cancel at the half leaves no .part and the old .cor\n");
+    }
+
+    // ======== D9 (review, test gap): app_main and the table of the real apps/registry/src/regapp.cc, every entry called once ========
+    {
+        g_mark = fails;
+        char reply[160];
+        g_fake_host.abi = REGAPP_ABI ^ 1;                                          // a host built with other boundary headers
+        CHECK(run_app_main(reply, sizeof(reply)) == 1 && !g_attached && libc_calls == 0 && strstr(reply, "stamp"));
+        g_fake_host.abi = REGAPP_ABI; g_fake_host_size = 4;                         // a table too small to hold the stamp
+        CHECK(run_app_main(reply, sizeof(reply)) == 1 && !g_attached && libc_calls == 0 && strstr(reply, "missing"));
+        g_fake_host_size = sizeof(RegHost);
+        CHECK(run_app_main(reply, sizeof(reply)) == 0 && g_attached && libc_calls == 1 && !reply[0]);
+        const RegApp *t = g_attached;
+        CHECK(t && t->size == sizeof(RegApp) && t->major == REGAPP_MAJOR && t->client_size == sizeof(RegClient) && t->abi == REGAPP_ABI);
+        reset_web();
+        std::vector<Ent> v;
+        v.push_back(Ent("hst", "Host", "host", "stable", "9.9.9", HOSTBIN));
+        v.push_back(Ent("one", "One", "core", "stable", "0.1.0", A1));
+        v.push_back(Ent("two", "Two", "core", "stable", "0.2.0", A2));
+        serve(OFFICIAL_INDEX, index_json(v)); serve_ent(v[0], HOSTBIN); serve_ent(v[1], A1); serve_ent(v[2], A2);
+        TEnv e;
+        RegClient *c = t ? t->open(&e) : 0;
+        CHECK(c && c->source_count() == 1 && c->count() == 0);
+        if (c) {
+            RcOutcome o;
+            RcAllOutcome ao;
+            HttpsGate g;
+            char med[RC_MEDIUM_MAX], url[RC_URL_MAX], name[RC_URL_MAX];
+            CHECK(t->source_add(c, "github.com/alice/regs") == RCR_OK && c->source_count() == 2 && !strcmp(c->source(1).name, "alice/regs"));
+            CHECK(t->source_remove(c, 1) == RCR_OK && c->source_count() == 1);
+            CHECK(t->set_show_test(c, true) == RCR_OK && e.test_on);
+            gate_ok = false; gate_state.network = true;
+            CHECK(!t->gate(c, &g) && g.network && !g.clock);
+            gate_ok = true; memset(&gate_state, 0, sizeof(gate_state));
+            CHECK(t->load(c) == RCR_OK && c->count() == 3 && web_log.size() == 1);
+            CHECK(t->home(c, med, sizeof(med)) == RCR_HOME_ASK);
+            t->set_home(c, "Usb0");
+            CHECK(t->home(c, med, sizeof(med)) == RCR_OK && !strcmp(med, "Usb0"));
+            CHECK(t->download(c, row_of(*c, "one"), &o) == RCR_OK && e.ram.files[cor_path("Usb0", "one")] == A1 && e.cfg.n == 0 && !o.added);   // D: no menu line
+            CHECK(t->install(c, row_of(*c, "two"), &o) == RCR_OK && o.added && e.cfg.n == 1);                                                     // I: a menu line
+            e.ram.put(cor_path("Usb0", "two"), A1);                                   // an older .cor under two's name: refresh() sees an update
+            CHECK(c->row(row_of(*c, "two")).mark == RCM_INSTALLED);
+            t->refresh(c);
+            CHECK(c->row(row_of(*c, "two")).mark == RCM_UPDATE && t->update_count(c) == 1);
+            CHECK(t->update_all(c, &ao) == RCR_OK && ao.total == 1 && ao.updated == 1 && e.ram.files[cor_path("Usb0", "two")] == A2);
+            CHECK(t->remove(c, row_of(*c, "one"), &o) == RCR_OK && !e.ram.has(cor_path("Usb0", "one")) && e.ram.has(cor_path("Usb0", "two")));
+            CHECK(t->install_host(c, row_of(*c, "hst"), &o) == RCR_OK && !strcmp(o.path, "/Usb0/txu/hst-9.9.9.txu") && e.ram.files[o.path] == HOSTBIN);
+            CHECK(!strcmp(t->result_str(RCR_HASH), rc_result_str(RCR_HASH)) && strcmp(t->result_str(RCR_HASH), rc_result_str(RCR_WRITE)));
+            CHECK(t->home_medium(&e.cfg, med, sizeof(med)) && !strcmp(med, "Usb0"));
+            CHECK(t->source_url("github.com/bob/regs.git", url, sizeof(url), name, sizeof(name)) && !strcmp(url, "https://github.com/bob/regs") && !strcmp(name, "bob/regs"));
+            t->close(c);
+        }
+        PASS("regapp PASS: app_main refuses a host of another stamp or a short table and hands this build's table over (size, major 1, client size, stamp); open, every "
+             "entry once (source add and remove, show test, gate, load, home and set_home, D, I, refresh, update count, update all, DEL, host update, result text, "
+             "home medium, source URL), close\n");
     }
 
     printf("test_regclient: %d checks, %d failed\n", checks, fails);
