@@ -11,8 +11,11 @@
 // either test sets a flag that only rst clears; while it is set no word is delivered and the data bytes read 0.
 //
 // Registers (the app: 0x10060920 + addr, region r_trng of ultimate_sys.vhd; rdata is valid the clock after re; read only):
-//   +0 0x52 (ID)         +1 version (1)
-//   +2 status: b0 READY (a word is in +4..+7), b1 FAIL (b2 | b3), b2 RCT failed, b3 APT failed, b4 start-up test passed
+//   +0 0x52 (ID)         +1 version (2: b5 of +2 added)
+//   +2 status: b0 READY (a word is in +4..+7), b1 FAIL (b2 | b3), b2 RCT failed, b3 APT failed, b4 start-up test passed,
+//      b5 GAP: samples were lost between the word taken last and the word now collected or in +4..+7 (a sample that comes while
+//      READY waits for the reader is dropped); the take of +7 sets it from the samples lost while the taken word waited, so it
+//      stays the same from one take to the next, and a reader that polls +2 before +4..+7 sees the bit of the word it then reads
 //   +4..+7 the word, little endian; reading +7 takes it (READY falls, the next 32 samples make the next word)
 //   +8 RCT_C, +9 / +A APT_C (little endian); every other address reads 0
 module trng #(
@@ -116,12 +119,15 @@ module trng_core #(
     reg    [5:0] cnt = 6'd0;
     reg          ready = 1'b0;
     wire         take = re && addr == 4'd7 && ready;
+    // GAP (+2 b5): lost = a sample came while the word waited (READY, the take's own clock included), gap = lost at the last take
+    reg          lost = 1'b0, gap = 1'b0;
+    wire         drop = raw_stb && ready;
 
     always @(posedge clk) begin
         if (rst) begin
             rct_a <= 1'b0; rct_go <= 1'b0; rct_fail <= 1'b0; rct_b <= {RW{1'b0}};
             apt_a <= 1'b0; apt_fail <= 1'b0; apt_i <= {IW{1'b0}}; apt_b <= {BW{1'b0}};
-            started <= 1'b0; word <= 32'd0; cnt <= 6'd0; ready <= 1'b0;
+            started <= 1'b0; word <= 32'd0; cnt <= 6'd0; ready <= 1'b0; lost <= 1'b0; gap <= 1'b0;
         end else begin
             if (raw_stb) begin
                 if (rct_go && raw == rct_a) begin
@@ -150,14 +156,17 @@ module trng_core #(
             end
             if (take) begin
                 ready <= 1'b0; cnt <= 6'd0;
+                gap <= lost | drop; lost <= 1'b0;
+            end else if (drop) begin
+                lost <= 1'b1;
             end
             if (fail) ready <= 1'b0;
         end
         if (re) begin
             case (addr)
             4'd0:    rdata <= 8'h52;
-            4'd1:    rdata <= 8'h01;
-            4'd2:    rdata <= {3'd0, started, apt_fail, rct_fail, fail, ready & ~fail};
+            4'd1:    rdata <= 8'h02;
+            4'd2:    rdata <= {2'd0, gap, started, apt_fail, rct_fail, fail, ready & ~fail};
             4'd4:    rdata <= (ready & ~fail) ? word[7:0]   : 8'h00;
             4'd5:    rdata <= (ready & ~fail) ? word[15:8]  : 8'h00;
             4'd6:    rdata <= (ready & ~fail) ? word[23:16] : 8'h00;

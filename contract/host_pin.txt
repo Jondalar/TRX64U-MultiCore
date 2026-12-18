@@ -115,7 +115,7 @@ a2e00c0eebb3f1ead5880554edd560692bb40c4e host/rvlite_wrapper_dc.vhd
 649cc874d88e64f8e2e0bbe93c7ee065401d6056 host/tmds.v
 94d45d79013a688e3ae6e791ac2ce181d6775efd host/tmds_rep.v
 845eb36a07d272bafdc5b1e79411a50450f2c53d host/top.v
-9035a19155dae115c3b1294ee5fb65188b07da75 host/trng.v
+3eab0b3fe5618ddaa0e67cb93495b65a6c62bee8 host/trng.v
 71071e32caac8b9621ecc7e8dd271420208bff76 host/trng.xdc
 0fafdec72a58ee11150e687f1e030da458631425 host/trx_gain.v
 6e523747af775bc14452518b0e396f57e016f668 host/trx_tone.v
