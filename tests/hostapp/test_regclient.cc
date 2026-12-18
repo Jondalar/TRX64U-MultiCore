@@ -910,6 +910,15 @@ int main(int argc, char **argv)
         std::vector<Ent> v; v.push_back(Ent("one", "One", "core", "stable", "0.1.0", A1));
         serve(OFFICIAL_INDEX, index_json(v));
         CHECK(rf.load() == RCR_OK && rf.source(0).ok && !rf.source(1).ok && rf.source(1).why[0] && rf.count() == 1 && rf.entry_of(0).src == 0);
+        // review 2 L3: a source whose index does not parse keeps its reason in the kept file (after a restart it is "not read" with the reason, not with an empty one)
+        {
+            reset_web();
+            serve(OFFICIAL_INDEX, index_json(v));
+            serve("https://github.com/gone/regs/releases/download/index/index-t50.json", index_json(v, "t50", 2));   // parses as JSON, is of format 2
+            CHECK(rf.load() == RCR_OK && !rf.source(1).ok && strstr(rf.source(1).why, "format 2"));
+            RegClient rk(f);
+            CHECK(rk.index_kept() && !rk.source(1).ok && strstr(rk.source(1).why, "format 2"));
+        }
         PASS("S21 PASS: one shipped source, first, not removable; add by URL (variants, duplicates, bad addresses); remove one added; stored across starts; a dead source leaves the others\n");
     }
 

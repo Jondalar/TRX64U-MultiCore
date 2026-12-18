@@ -241,7 +241,7 @@ try:
     for _ in range(20):
         m = j(ws_recv(sk))
         if m.get('t') == 'ack' and m.get('id') == 'k1' and m.get('r') == 'taken': got_ack = True
-        if m.get('t') == 'snap' and m.get('rev', 0) > last and m.get('screen') == 'net': got_snap = True; last = m['rev']
+        if m.get('t') == 'snap' and m.get('rev', 0) > last and m.get('screen') == 'settings': got_snap = True; last = m['rev']
         if got_ack and got_snap: break
     check(got_ack, 'WS open intent acknowledged'); check(got_snap, 'a newer snapshot shows the network page')
     ctl('wait 500'); png('14-network-by-ws')
@@ -254,7 +254,7 @@ try:
     check(any(m.get('t') == 'toast' for m in ev), 'a toast event arrives for the note the screen showed: %s' % [m.get('text') for m in ev if m.get('t') == 'toast'])
     sk.close()
     # ---- the board's own key and the API give the same screen; the T106 forms still work -------------------------------------------------------------
-    ctl('key f8'); ctl('type 2'); ctl('wait 600'); s = state(); check(s['screen'] == 'net', 'the key script reaches the network tab (F8, 2) too'); png('13-network-rest-row')
+    ctl('key f8'); ctl('type 2'); ctl('wait 600'); s = state(); check(s['screen'] == 'settings', 'the key script reaches F8 (tab 2, network) too: the host reports the page of F8 as settings'); png('13-network-rest-row')
     st, b = rest('POST', '/v1/countdown', b'seconds=7', token=False); print('  form /v1/countdown:', st)
     check(st == 404, 'the countdown form is gone with the setting (T290 D8)')
     # ---- start the DFX core by intent: the partial is found, as with the key script -----------------------------------------------------------------------------
