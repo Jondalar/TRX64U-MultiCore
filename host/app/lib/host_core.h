@@ -44,7 +44,7 @@ enum HcCtx {
                            // T239.4.2 D10: also while the indexes are read on their task: <- cancels the read, no global key leaves F5 before it ended
     HCX_N,
     HCX_GLOBAL = HCX_N,    // the keys of every context (the F keys, V); consulted first (not in HCX_PICTURE and HCX_FIND)
-    HCX_LIST               // T296: the default keys of every list context (hc_ctx_is_list): consulted after the context's own entries, so a view's own row wins (F5: + and - move an entry)
+    HCX_LIST               // T296: the default keys of every list context (hc_ctx_is_list): consulted after the context's own entries, so a view's own row wins (F7: + and - move an entry)
 };
 
 // ---- the intents -------------------------------------------------------------------------------------------------------------------------

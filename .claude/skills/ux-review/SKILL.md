@@ -155,13 +155,16 @@ A render test that asserts R1 and R2 (selection inside the view, no overlapping 
 
 ## 10. Learnings 2026-12-18 (T328, T239.4.2 D9, `tests/hostapp/emu_t328.sh`)
 
-- `--screen` came with ue2emu v0.7.3; the builder's pin (`UE2EMU_TAG` v0.7.0) has none, so there the host walk runs at the default monitor only. Say that 480p and
-  720p are not pictured; the Mac's own build has the flag.
+- `--screen` came with ue2emu v0.7.3; the pin is v0.8.1 since 2026-12-18 (`UE2EMU_TAG` in ci/lib.sh), so 480p, 720p and 1080p can be pictured everywhere. The
+  GitHub emulator jobs take their image by digest (`.github/workflows/matrix.yml`): until that digest moves, they run an older ue2emu.
 - Without `--net user` the machine has no Ethernet interface (the emulator sets the capability only with it): the Ethernet page says "No Ethernet interface" and
   every row "(no Ethernet store)". With it the page has its store (Use DHCP Enabled, 10.0.2.15 by the emulator's DHCP). In the builder's container there is no
   way out (`docker --network none`), so no clock from NTP there.
-- F5's list cannot be pictured in ue2emu yet: the host gateware's random generator (0x10060920, `trng_board.cc`) is not in the emulator, whose WiFi UART
-  window 0x10060900-0x100609FF repeats its 16-byte block there; F5's box says "failed its health test" even with network and clock. Report it; do not take
-  the box as the list.
+- F5's list can be pictured since ue2emu v0.8.1 (S49: the host's random generator at 0x10060920, version 2, GAP 0). With an older ue2emu F5's box says "failed its
+  health test": that is the emulator, not the host.
+- ue2emu's `--net user` resets a TCP connection about 80 s after its SYN (reported to C64U_emu 2026-12-18): a core download longer than that breaks off and
+  resumes (T239.4.2 D13, "Resuming from N bytes, try 2 of 4"). A picture of the resume line is real behaviour, not a fault of the screen.
+- A boot.cfg with an auto entry and `direct=1` starts that core at power-on, before any key of the script: ue2emu halts ("IPROG ... no large .cor of --cor-dir").
+  For a second run on the same flash, write a boot.cfg with `direct=0` and `default=-1` (tests/updater/fatwrite.py put).
 - `<-` on F5's gate box changes nothing (F5 has no back key; F1 or another rail key leaves it). Judge the box with RETURN, not `<-`.
 - A picture of a refusal box is only evidence with its log: `emu_t328.sh` fails a run when `reg_open` refused (`Registry app missing`, `does not match`).
