@@ -82,11 +82,12 @@ T327 brings a page more (Flash Health & Maintenance).
 - **D11 Options and actions are set apart (Alex, 2026-12-18, translated: "3 - there the operations/actions are better set off a bit with a
   divider, in my opinion. The one are options, the other actions").** On tab 3 the actions (compact, free lost clusters, delete the core
   copy, format) stand below the options, after a divider; tab 1 follows the same rule for Bug report, Power cycle and Power off.
-- **D12 A setting is edited in an overlay (Alex, 2026-12-18, on the mockups of D11, translated: "But one must be able to edit the settings
-  at 1 too ... that is missing. By overlay would be good").** RETURN on a setting row opens the SDK's modal pick list over the tab
-  (`app/view/trxpick.h`, the list the WiFi access points use) with the setting's values, the current one selected; UP/DOWN chooses, RETURN
-  takes it, <- closes it and changes nothing. LEFT/RIGHT still step the value in place, as today. The settings on tabs 2 and 3 work the
-  same way; a row that opens a page (Picture, WiFi, Setup, Cores and ROMs) keeps its page.
+- **D12 An option changes in its row; only Ethernet and WiFi open over the tab (Alex, 2026-12-18).** On the mockups of D11 Alex asked
+  first (translated): "But one must be able to edit the settings at 1 too ... that is missing. By overlay would be good"; the mockup of a
+  pick list per setting he stopped the same hour: "No! Stop! Options simply stay with RETURN or cursor left/right in the row. That is
+  exactly one of the lousy UX mistakes of Gideon's UI. So on NO account does every option now get an overlay. Only Ethernet and WiFi."
+  An option keeps today's handling: LEFT/RIGHT or RETURN change it in the row. Ethernet (D13) and WiFi open their page over the tab, as the
+  WiFi page does today; Picture, Setup and Cores and ROMs keep their pages. What lost: an overlay per option.
 - **D13 Tab 2 gets an Ethernet page (Alex, 2026-12-18, translated: "Ethernet too!!! That is a gap, I think; today we rely on the Ethernet
   settings from the Gideon core").** A row "Ethernet" on tab 2 opens a page like the WiFi page: Use DHCP and the four static addresses
   (Static IP, Netmask, Gateway, DNS) of the store "Ethernet Settings", changed as the WiFi page changes its own (text entry for an address,
