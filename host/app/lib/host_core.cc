@@ -513,8 +513,12 @@ void hc_cfg_reset(const char *text)
     g_loaded = true;
 }
 
+static unsigned g_cfg_saves;
+unsigned hc_cfg_saves(void) { return g_cfg_saves; }
+
 int hc_cfg_save(void)
 {
+    g_cfg_saves++;
     changed();                                          // the entries changed: an arm on one of them does not hold
     g_edited = true;
     int n = bootcfg_format(&g_cfg, g_text, sizeof(g_text));

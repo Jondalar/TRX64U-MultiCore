@@ -46,6 +46,7 @@ public:
     virtual bool eth_page() { return false; }   // T328 D13: the Ethernet page is up over the settings
     virtual int set_tab() { return 0; }   // T328 D4: F8's tab, 0..3
     virtual bool picture_pending() = 0;   // a picture change waits for a key (8 s)
+    virtual bool dl_reading() { return false; }   // T239.4.2 D10: F5's read task is inside the registry client; nothing of a remote client reaches the app until it ends
     virtual bool find_open() { return false; }   // T192.4: the search overlay owns every key
     // The board's key path: the key is queued and handled by on_key in the next pass. Returns false when the queue is full.
     virtual bool key(int k) = 0;

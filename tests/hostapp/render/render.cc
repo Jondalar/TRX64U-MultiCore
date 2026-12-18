@@ -5423,6 +5423,14 @@ static void scenarios_ui2(const char *out)
         hostui_test_key(KEY_F1);                                   // the F keys wait for the read: F5 stays
         hostui_test_key(KEY_F8);
         const bool stays = hc_dl_reading() && dl_page().find("  bar|Reading the registries|") != std::string::npos;
+        // review 2 M1: the service's way in waits too: a REST set, an arm and an open are answered busy, nothing is queued, F5 stays with the same read
+        const UicReply sv1 = api_try("{\"do\":\"op\",\"item\":\"set.regadd\"}");
+        const UicReply sv2 = api_try("{\"do\":\"op\",\"item\":\"entry.remove\",\"target\":\"#0\"}");
+        const UicReply sv3 = api_try("{\"do\":\"open\",\"target\":\"settings\"}");
+        hostui_test_api_pass();
+        const bool svc_busy = sv1.r == UR_BUSY && sv2.r == UR_BUSY && sv3.r == UR_BUSY && !open_question() && hostapi_pop_key() < 0
+                              && hc_dl_reading() && dl_page().find("  bar|Reading the registries|") != std::string::npos;
+        if (!svc_busy) printf("ui2 D10 service: %s %s %s\n%s\n", uic_r_name(sv1.r), uic_r_name(sv2.r), uic_r_name(sv3.r), dl_page().c_str());
         hostui_test_dl_run();
         const std::string d1 = dl_page();
         const bool read1 = !hc_dl_reading() && d1.find(", read 2026/12/18 14:20\n") != std::string::npos && d1.find("  bar|") == std::string::npos && g_rig_get_calls == g0 + 1
@@ -5484,6 +5492,7 @@ static void scenarios_ui2(const char *out)
         ui2("T239.4.2", "D10", at_once && box1080, "after a start F5 shows the kept list at once with the time it was read (2026/12/18 13:20) and the overlay in the middle over it "
             "(Reading the registries, the step, <- cancels in the foot), nothing fetched yet; the overlay inside the view, its parts apart (R1, R2)");
         ui2("T239.4.2", "D10", stays && read1, "the read runs behind it on its task: F1 and F8 wait, F5 stays; when it ends the new list shows its time (14:20) and is kept");
+        ui2("T239.4.2", "D10", svc_busy, "the service waits for the read too (review 2 M1): a REST set.regadd, an arm (entry.remove) and an open of the settings are answered busy while F5 reads, nothing is queued, F5 stays with its read");
         ui2("T239.4.2", "D10", second && r_foot && r_read, "the next F5 of the start reads nothing; R (named in the foot) reads anew (14:21)");
         ui2("T239.4.2", "D10", back && nonet, "<- while it reads: Stopping ..., then the list and the kept file as they were, \"Not read anew: cancelled\"; no network: the list stays, the note says why");
         ui2("T239.4.2", "D10", first && refused, "a board with no kept list reads first (Reading the registries ... under the overlay); a kept file with a changed byte is refused and read anew");

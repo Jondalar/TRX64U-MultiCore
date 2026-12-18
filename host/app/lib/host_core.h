@@ -168,6 +168,7 @@ bool hc_cfg_edited(void);                                // the person changed t
 void hc_cfg_clear(void);                                 // the start state: empty, not loaded
 void hc_cfg_reset(const char *text);                     // the start state of a bench: empty, then `text` (null: nothing), loaded
 bool hc_cfg_try_load(int *save = 0);                     // reads boot.cfg; true when it was read. The old `video=` moves to host.cfg once (then boot.cfg is written: *save = HCR_OK / HCR_SAVE_FAILED, else HCR_REFUSED).
+unsigned hc_cfg_saves(void);                              // how often boot.cfg was written since the start: a caller that ran something compares before and after
 int hc_cfg_save(void);                                   // writes boot.cfg (HCR_OK / HCR_SAVE_FAILED); marks the menu as edited by the person
 bool hc_cfg_readback_ok(int i);                          // boot.cfg as the board holds it now has as many entries as the menu and the same name at i
 

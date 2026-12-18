@@ -321,7 +321,21 @@ const char *owner()
     if (g_flow_on) {
         return "job";
     }
+    if (g_m->dl_reading()) {
+        return "download";                         // T239.4.2 D10: F5's read task is inside the registry client; nothing of a remote client reaches the app meanwhile
+    }
     return "menu";
+}
+
+// F5's read is running: not a refusal for good but "not now" (the read ends on its own)
+bool busy_reading(UicReply *r)
+{
+    if (!g_m->dl_reading()) {
+        return false;
+    }
+    r->r = UR_BUSY;
+    snprintf(r->why, sizeof(r->why), "F5 is reading the registries");
+    return true;
 }
 
 bool action_applies(const HAction &a, HostModel &m)
@@ -338,6 +352,10 @@ bool action_applies(const HAction &a, HostModel &m)
 // Queues the action: the navigation key if the menu is on another view, the focus of its row or field, then its keys or its field step.
 int queue_action(const HAction &a, int row, const char *text, char *why, int whycap)
 {
+    if (g_m->dl_reading()) {
+        snprintf(why, whycap, "F5 is reading the registries");
+        return UR_BUSY;
+    }
     const int act = a.kind == HA_KEYS ? hc_act_by_name(a.name) : HCA_NONE;
     if (a.kind == HA_KEYS && act == HCA_NONE) {
         snprintf(why, whycap, "%s is not an intent of the host", a.name);
@@ -885,6 +903,9 @@ public:
             snprintf(r->why, sizeof(r->why), "a confirmation is open already");
             return;
         }
+        if (busy_reading(r)) {
+            return;
+        }
         const char *own = owner();
         if (strcmp(own, "menu") || g_dlg.kind == DK_PICK) {    // a dialog, a typed entry, a pick list, a job: the user is in the middle of something
             r->r = UR_BLOCKED;
@@ -947,9 +968,12 @@ public:
             snprintf(r->why, sizeof(r->why), "no such action: %s", in.item);
             return;
         }
+        if (busy_reading(r)) {
+            return;
+        }
         const char *own = owner();
         bool free_action = (a->flags & HAF_GLOBAL) || !strcmp(a->name, "back") || !strncmp(a->name, "cursor.", 7);
-        if (strcmp(own, "menu") && (!free_action || !strcmp(own, "search"))) {
+        if (strcmp(own, "menu") && (!free_action || !strcmp(own, "search") || !strcmp(own, "download"))) {
             r->r = UR_BLOCKED;
             snprintf(r->why, sizeof(r->why), "the keys belong to %s now", own);
             return;
@@ -1042,6 +1066,9 @@ public:
         const char *t = in.target;
         if (!t[0]) {
             r->r = UR_TAKEN;                                  // the host's menu is always open
+            return;
+        }
+        if (busy_reading(r)) {
             return;
         }
         if (strcmp(owner(), "menu")) {
@@ -1288,6 +1315,10 @@ int hostapi_pop_key()
 {
     while (g_qn > 0) {
         int v = g_q[g_qh];
+        const int vc = v & ~QLOCAL;
+        if (vc >= CMD_BASE && vc < CMD_BASE + CMD_N && g_m && g_m->dl_reading()) {
+            break;                                           // T239.4.2 D10: the commands of the service wait until F5's read has ended (the keys behind them too: the order stays)
+        }
         g_qh = (g_qh + 1) % QMAX;
         g_qn--;
         const bool local = (v & QLOCAL) != 0;

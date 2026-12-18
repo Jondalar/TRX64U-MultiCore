@@ -110,6 +110,9 @@ void hc_ui_go(int view)
     }
     hc_fo_replace_drop();                     // T139: a pending question ends with the view
     const int from = hc_nav().view;
+    if (from == HCV_DOWNLOAD && view != HCV_DOWNLOAD && hc_dl_reading()) {
+        return;                               // D10: the read task is inside the registry client; nothing leaves F5 until it has ended
+    }
     if (from == HCV_DOWNLOAD && view != HCV_DOWNLOAD) {
         hc_dl_leave();                        // T239.4.2 D9: the registry client is given back when F5 is left
     }
@@ -1505,6 +1508,9 @@ bool hc_ui_wiz_go(void *, const char *name)
     static const int VIEW[] = { HCV_MENU, HCV_BROWSE, HCV_DOWNLOAD, HCV_EDIT, HCV_SET, HCV_SET };
     for (int i = 0; i < 6; i++) {
         if (!strcmp(name, NAV[i])) {
+            if (hc_dl_reading() && v.view == HCV_DOWNLOAD && VIEW[i] != HCV_DOWNLOAD) {
+                return false;                               // D10: a coach step does not leave F5 while it reads
+            }
             const bool go = v.view != VIEW[i] || hc_cfgov_is_open() || (i == 4 && v.stab != 1);
             if (i == 4) {
                 hc_ui_set_tab(1);                           // T328: the old F7 page's name is F8 tab 2 Network
