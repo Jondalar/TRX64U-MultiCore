@@ -8,6 +8,8 @@
 #include "filemanager.h"
 #include "filesystem_fat.h"
 #include "flash.h"
+#include "guardnote.h"
+#include "cfw.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -77,10 +79,12 @@ public:
         full(t, sizeof(t), p);
         *no_run = false;
         File *f = NULL;
-        if (fm()->fopen(t, FA_WRITE | FA_CREATE_ALWAYS, &f) != FR_OK || !f) {
+        if (fm()->fopen(t, FA_WRITE | FA_CREATE_NEW, &f) != FR_OK || !f) {    // never over a file that is there (a slot the walk missed stays whole)
             return 0;
         }
         if (reserve) {
+            // the search starts at the bottom: R0.14's f_expand counts a run on across the volume's end when it starts in the middle and then writes past the FAT
+            fil_of(f)->obj.fs->last_clst = 0xFFFFFFFFu;
             FRESULT er = f_expand(fil_of(f), reserve, 1);       // one run, or FR_DENIED
             if (er != FR_OK) {
                 fm()->fclose(f);
@@ -109,7 +113,8 @@ public:
         fm()->fclose((File *)h);
         return ok;
     }
-    // A file object that owns the lost chain, truncated to nothing: FatFS gives the clusters back (the chain ends in an end mark and touches no file: fat_scan checked).
+    // A file object that owns the lost chain, truncated to nothing: FatFS's remove_chain gives the clusters back up to an end mark, a free cluster or a value past the
+    // volume (fat_scan called the chain freeable only when it ends so and touches no file).
     bool free_chain(uint32_t first)
     {
         File *f = NULL;
@@ -127,12 +132,14 @@ public:
         return r == FR_OK;
     }
     void bottom() { set_hint(0xFFFFFFFFu); }
+    // a file of /Flash open for writing by anyone (an FTP upload: the FTP server cannot take the drive's lock; FileManager knows its open files)
+    const char *writer() { return fm()->count_open_writes(FH_ROOT "/") > 0 ? "a file transfer (FTP)" : 0; }
 };
 
 FmFs g_fs;
 bool g_have;
 uint32_t g_app_clusters = 512;
-char g_note[160];
+char g_note[200];
 bool g_checked;
 
 bool open_vol()
@@ -157,7 +164,10 @@ bool open_vol()
 }
 
 // D7: a backup place in DDR2: the staging area of the application and of the partial bitstream, 12 MiB.
-uint8_t *const ddr2_base = (uint8_t *)STAGE_APP_ADDR;
+#ifndef FH_DDR2_BASE
+#define FH_DDR2_BASE ((uint8_t *)STAGE_APP_ADDR)          // tests/hostapp/test_flashhealth.cc compiles this file with a region of its own
+#endif
+uint8_t *const ddr2_base = FH_DDR2_BASE;
 const uint64_t ddr2_cap = (uint64_t)STAGE_APP_MAX + STAGE_PART_MAX;
 }
 
@@ -172,9 +182,17 @@ bool fh_board_io(FhIo *io)
     return true;
 }
 
+// D6: the bitstream slot follows the FPGA: an uncompressed full bitstream of the part (UG470: XC7A50T 17,536,096 bits = 2,192,012 bytes, XC7A100T 30,606,304 bits =
+// 3,825,788 bytes) and the .bit header, in clusters of 4096 bytes.
+uint32_t fh_board_bit_clusters(void)
+{
+    return (cfw_host_idcode() & CFW_IDCODE_MASK) == (CFW_IDCODE_XC7A100T & CFW_IDCODE_MASK) ? 935 : 536;
+}
+
 FhConfig fh_board_config(void)
 {
     FhConfig c = FH_DEFAULT_CONFIG;
+    c.bit_clusters = fh_board_bit_clusters();
     c.app_clusters = g_app_clusters;
     uint32_t len = 0, crc = 0;
     if (get_flash() && fw_flash_app_crc(get_flash(), &len, &crc) && len) {
@@ -212,7 +230,31 @@ const char *fh_board_note(void) { return g_note; }
 
 static int log_progress(void *, int pct, const char *what)
 {
-    printf("[host] flash drive: %s %d %s\n", what, pct, "%");
+    static int last = -1;
+    if (pct / 10 != last / 10 || pct < last) {                   // a line per tenth, not per file
+        printf("[host] flash drive: %s %d %s\n", what, pct, "%");
+    }
+    last = pct;
+    return 0;
+}
+
+// The backup of a cut rewrite: DDR2 when a reset kept it, else the medium, which may come up later than /Flash (waited for, 30 s). null: none is here.
+static FhSink *cut_backup(const FhIo &io)
+{
+    FhSink *d = fh_board_sink_ddr2();
+    if (fh_restore_due(io, *d)) {
+        return d;
+    }
+    delete d;
+    for (int i = 0; i < 60; i++) {
+        char nm[24];
+        FhSink *m = fh_board_sink_medium(nm, sizeof(nm));
+        if (m && fh_restore_due(io, *m)) {
+            return m;
+        }
+        delete m;
+        guard_sleep_ms(500);
+    }
     return 0;
 }
 
@@ -224,24 +266,34 @@ void fh_board_boot_check(void)
         return;
     }
     FhConfig cfg = fh_board_config();
+    FhHealth h;
+    fh_check(io, cfg, 0, 0, &h);
+    const bool cut = h.ok && h.cut_rewrite;
+    fh_release(&h);
     char name[24];
-    FhSink *sink = fh_board_sink_medium(name, sizeof(name));
+    FhSink *sink = cut ? cut_backup(io) : fh_board_sink_medium(name, sizeof(name));
+    bool lost_ram = false;
+    if (cut && !sink && fh_cut_in_ram(io)) {                       // its backup was in DDR2 and went with the power: the marker would hold the drive for good
+        fh_forget_cut(io);
+        lost_ram = true;
+    }
     FhResult r;
     bool ok = fh_ensure(io, cfg, sink, log_progress, 0, &r);
     delete sink;
-    FhHealth h;
     char line[240];
     if (fh_check(io, cfg, 0, 0, &h)) {
         fh_summary(h, line, sizeof(line));
         printf("[host] %s\n", line);
         if (!ok) {
             fh_problem(h, g_note, sizeof(g_note));
-            if (!g_note[0]) {
-                snprintf(g_note, sizeof(g_note), "The flash drive has no room for its slots: %s", r.why);
-            }
         }
     }
     fh_release(&h);
+    if (lost_ram) {
+        snprintf(g_note, sizeof(g_note), "A rewrite of the flash drive was cut and its DDR2 backup is gone with the power: files it had not written back are lost.");
+    } else if (!ok && (cut || r.backup_left || !g_note[0])) {
+        snprintf(g_note, sizeof(g_note), "Flash drive: %s", r.why);
+    }
     if (r.restored) {
         printf("[host] flash drive: a rewrite that was cut was completed from its backup (%u files)\n", (unsigned)r.files);
     }
@@ -265,14 +317,28 @@ bool fh_board_update_room(uint32_t rec_bytes)
     if (rec_bytes) {
         cfg.rec_clusters = (rec_bytes + 4095) / 4096;
     }
+    fdrive_take("the update");                                     // finding 3: one writer of the drive at a time
     char name[24];
     FhSink *sink = fh_board_sink_medium(name, sizeof(name));
     FhResult r;
     bool ok = fh_ensure(io, cfg, sink, log_progress, 0, &r);
     delete sink;
+    fdrive_give();
     printf("[host] flash drive: room for the update %s (core copy deleted %d, drive rewritten %d)%s%s\n", ok ? "ok" : "NOT made", r.deleted_copy, r.compacted, ok ? "" : ": ", ok ? "" : r.why);
     return ok;
 }
+
+const char *fh_board_busy(void)
+{
+    const char *who = fdrive_holder();
+    if (who) {
+        return who;
+    }
+    return g_fs.writer();
+}
+
+bool fh_board_try_hold(const char *who) { return fdrive_try(who); }
+void fh_board_release(void) { fdrive_give(); }
 
 bool fh_board_write_slot(const char *vpath, uint32_t want_bytes, const uint8_t *data, uint32_t len, fh_wprogress_t prog, void *pctx, bool *no_run, const char **why)
 {

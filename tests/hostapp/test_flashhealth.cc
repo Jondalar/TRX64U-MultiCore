@@ -8,10 +8,18 @@
 //   S5 compaction with each backup place; a stopped write leaves every file restorable
 //   S6 freeing lost clusters frees exactly the orphan chains
 //   S8 the first boot of the new host on a drive without slots
+//   F1-F12 the pre-push review of 2026-12-18 (T327 §5): the walk's limits, the container's end, the lock, the backup's place, power cuts in the FAT, the drive's own backup
+// The board half (flashhealth_board.cc: FmFs, the hint, free_chain, open_slot, the boot check, the DDR2 region) is compiled as it is, against tests/hostapp/fhboard/'s
+// FileManager over the same FatFS; disk_write can lose the power (power_dead, writes_left): what was written before the cut stays, nothing after it.
 #include "flashhealth.h"
+#include "flashhealth_board.h"
 #include "fileops.h"
 #include "guard.h"
 #include "guardimg.h"
+#include "guardnote.h"
+#include "cfw.h"
+#include "flash.h"
+#include "filemanager.h"
 #include "ff.h"
 #include "diskio.h"
 #include <stdio.h>
@@ -29,6 +37,7 @@ static const uint32_t CL = 4096;
 static std::vector<uint8_t> disk;
 static bool power_dead;                                         // from here on no write reaches the disk (a cut)
 static int64_t writes_left = -1;                                // sector writes still taking effect (-1: all)
+static uint64_t sector_writes;                                  // sector writes asked for
 
 extern "C" {
 DSTATUS disk_initialize(uint8_t) { return 0; }
@@ -37,6 +46,7 @@ DRESULT disk_read(uint8_t, uint8_t *b, uint32_t s, uint32_t n) { memcpy(b, &disk
 DRESULT disk_write(uint8_t, const uint8_t *b, uint32_t s, uint32_t n)
 {
     for (uint32_t i = 0; i < n; i++) {
+        sector_writes++;
         if (power_dead) return RES_OK;
         if (writes_left == 0) { power_dead = true; return RES_OK; }
         if (writes_left > 0) writes_left--;
@@ -71,7 +81,11 @@ static void fresh()
     writes_left = -1;
     MKFS_PARM p = { FM_FAT | FM_SFD, 1, 0, 512, CL };
     static BYTE work[4096];
+    f_mount(NULL, "0:", 0);
     CHECK(f_mkfs("0:", &p, work, sizeof(work)) == FR_OK);
+    static uint32_t serial = 0x51A70000;                        // every format a serial number of its own (the bench's clock does not move)
+    serial++;
+    memcpy(&disk[39], &serial, 4);
     mount();
 }
 static bool rd(void *, uint32_t off, void *buf, uint32_t n)
@@ -83,69 +97,42 @@ static bool rd(void *, uint32_t off, void *buf, uint32_t n)
 
 static std::string P(const char *vp) { return std::string("0:") + vp; }
 
-// ---- FhFs over FatFS --------------------------------------------------------------------------------------------------------------------------------
-static int fault_after = -1;                                    // write() calls that still work; then every operation fails (-1: never)
-static bool fault_tick()
+// ---- the board half's surroundings ----------------------------------------------------------------------------------------------------------------------
+static int fault_after = -1;                                    // write() calls that still work; then every write fails (-1: never)
+static int fault_at = -1, write_calls;                          // the write() call (counted from 0 when set) that fails once
+int fhb_removes;                                                // remove() calls (FileManager::delete_file)
+bool fhb_write_fault(void)
 {
-    if (fault_after < 0) return true;
-    if (fault_after == 0) return false;
+    int k = write_calls++;
+    if (fault_at >= 0 && k == fault_at) return true;
+    if (fault_after < 0) return false;
+    if (fault_after == 0) return true;
     fault_after--;
-    return true;
+    return false;
 }
+uint8_t fh_bench_ddr2[(4u << 20) + (8u << 20)];                 // flashhealth_board.cc's DDR2 region (FH_DDR2_BASE)
 
-static int removes;                                             // remove() calls of the code under test
-struct FfFs : FhFs {
-    bool mkdir(const char *p) { FRESULT r = f_mkdir(P(p).c_str()); return r == FR_OK || r == FR_EXIST; }
-    bool remove(const char *p) { removes++; return f_unlink(P(p).c_str()) == FR_OK; }
-    void *open_read(const char *p) { FIL *f = new FIL; if (f_open(f, P(p).c_str(), FA_READ) != FR_OK) { delete f; return 0; } return f; }
-    int read(void *h, void *buf, uint32_t n) { UINT br = 0; return f_read((FIL *)h, buf, n, &br) == FR_OK ? (int)br : -1; }
-    void *create(const char *p, uint32_t reserve, bool *no_run)
-    {
-        *no_run = false;
-        FIL *f = new FIL;
-        if (f_open(f, P(p).c_str(), FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) { delete f; return 0; }
-        if (reserve) {
-            FRESULT r = f_expand(f, reserve, 1);
-            if (r != FR_OK) { f_close(f); f_unlink(P(p).c_str()); delete f; *no_run = r == FR_DENIED; return 0; }
-        }
-        return f;
-    }
-    void *open_inplace(const char *p) { FIL *f = new FIL; if (f_open(f, P(p).c_str(), FA_WRITE | FA_OPEN_EXISTING) != FR_OK) { delete f; return 0; } return f; }
-    bool write(void *h, const void *buf, uint32_t n)
-    {
-        if (!fault_tick()) return false;
-        UINT bw = 0;
-        return f_write((FIL *)h, buf, n, &bw) == FR_OK && bw == n;
-    }
-    bool close(void *h) { bool ok = f_close((FIL *)h) == FR_OK; delete (FIL *)h; return ok; }
-    bool free_chain(uint32_t first)
-    {
-        // a file object that owns the orphan chain, truncated to nothing: FatFS gives the clusters back
-        FIL f;
-        if (f_open(&f, "0:/.fhtmp", FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) return false;
-        f.obj.sclust = first;
-        f.obj.objsize = 0x7FFFFFFF;
-        f.fptr = 0;
-        f.flag |= 0x40;                               // FA_MODIFIED (internal to ff.c)
-        FRESULT r = f_truncate(&f);
-        f_close(&f);
-        f_unlink("0:/.fhtmp");
-        return r == FR_OK;
-    }
-    void bottom() { fs.last_clst = 0xFFFFFFFF; }
+struct BenchFlash : Flash {                                     // the flash drive is the RAM disk from byte 0
+    void get_image_addresses(int id, t_flash_address *a) { memset(a, 0, sizeof(*a)); if (id == FLASH_ID_FLASHDRIVE) { a->id = FLASH_ID_FLASHDRIVE; a->start = 0; } }
+    void read_linear_addr(int addr, int len, void *buf) { memcpy(buf, &disk[(size_t)addr], (size_t)len); }
 };
+static BenchFlash g_flash;
+Flash *get_flash(void) { return &g_flash; }
+static uint32_t g_idcode = CFW_IDCODE_XC7A50T;
+uint32_t cfw_host_idcode(void) { return g_idcode; }
+static const char *g_other;                                     // another task holds the drive's lock
+bool fdrive_try(const char *) { return !g_other; }
+void fdrive_take(const char *) { }
+void fdrive_give(void) { }
+const char *fdrive_holder(void) { return g_other; }
 
-static FfFs ff_fs;
-static FhIo io() { FhIo i = { rd, 0, &ff_fs }; return i; }
-static FhConfig cfg0() { FhConfig c = FH_DEFAULT_CONFIG; return c; }
-
-// ---- FoFs over FatFS (the guard) and over a map (the medium) --------------------------------------------------------------------------------------------
+// ---- FoFs over the FileManager (the guard, as hostfs.cc's) and over a map (the medium) -----------------------------------------------------------------
 struct FfFo : FoFs {
-    static std::string pp(const char *p) { return P(strncmp(p, "/Flash", 6) ? p : p + 6); }
+    static FileManager *m() { return FileManager::getFileManager(); }
     bool stat(const char *path, FoStat *st)
     {
         FILINFO fi;
-        if (f_stat(pp(path).c_str(), &fi) != FR_OK) return false;
+        if (f_stat(FileManager::map(path).c_str(), &fi) != FR_OK) return false;
         st->dir = (fi.fattrib & AM_DIR) != 0;
         st->size = fi.fsize;
         return true;
@@ -153,41 +140,42 @@ struct FfFo : FoFs {
     int dir_entries(const char *) { return 0; }
     bool free_bytes(const char *, uint64_t *b) { DWORD n; FATFS *f; if (f_getfree("0:", &n, &f) != FR_OK) return false; *b = (uint64_t)n * CL; return true; }
     bool same_volume(const char *, const char *) { return true; }
-    void *open_read(const char *p) { FIL *f = new FIL; if (f_open(f, pp(p).c_str(), FA_READ) != FR_OK) { delete f; return 0; } return f; }
-    void *open_write(const char *p) { FIL *f = new FIL; if (f_open(f, pp(p).c_str(), FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) { delete f; return 0; } return f; }
-    int read(void *h, void *buf, uint32_t n) { UINT br = 0; return f_read((FIL *)h, buf, n, &br) == FR_OK ? (int)br : -1; }
-    bool write(void *h, const void *buf, uint32_t n)
-    {
-        if (!fault_tick()) return false;
-        UINT bw = 0;
-        return f_write((FIL *)h, buf, n, &bw) == FR_OK && bw == n;
-    }
-    bool close(void *h) { bool ok = f_close((FIL *)h) == FR_OK; delete (FIL *)h; return ok; }
-    bool remove(const char *p) { return f_unlink(pp(p).c_str()) == FR_OK; }
-    bool rename(const char *a, const char *b) { return f_rename(pp(a).c_str(), pp(b).c_str()) == FR_OK; }
-    bool make_dir(const char *p) { FRESULT r = f_mkdir(pp(p).c_str()); return r == FR_OK || r == FR_EXIST; }
-    void *open_slot(const char *p, uint32_t len, uint32_t at)
-    {
-        FIL *f = new FIL;
-        if (f_open(f, pp(p).c_str(), FA_WRITE | FA_OPEN_EXISTING) != FR_OK) { delete f; return 0; }
-        if (len && len != f_size(f)) {
-            bool shrink = len < f_size(f);
-            if (f_lseek(f, len) != FR_OK || (shrink && f_truncate(f) != FR_OK) || f_size(f) != len) { f_close(f); delete f; return 0; }
-        }
-        f_lseek(f, at);
-        return f;
-    }
+    void *open_read(const char *p) { File *f = 0; return m()->fopen(p, FA_READ, &f) == FR_OK ? f : 0; }
+    void *open_write(const char *p) { File *f = 0; return m()->fopen(p, FA_WRITE | FA_CREATE_ALWAYS, &f) == FR_OK ? f : 0; }
+    int read(void *h, void *buf, uint32_t n) { uint32_t g = 0; return ((File *)h)->read(buf, n, &g) == FR_OK ? (int)g : -1; }
+    bool write(void *h, const void *buf, uint32_t n) { uint32_t t = 0; return ((File *)h)->write(buf, n, &t) == FR_OK && t == n; }
+    bool close(void *h) { bool ok = ((File *)h)->sync() == FR_OK; m()->fclose((File *)h); return ok; }
+    bool remove(const char *p) { return m()->delete_file(p) == FR_OK; }
+    bool rename(const char *a, const char *b) { return f_rename(FileManager::map(a).c_str(), FileManager::map(b).c_str()) == FR_OK; }
+    bool make_dir(const char *p) { FRESULT r = f_mkdir(FileManager::map(p).c_str()); return r == FR_OK || r == FR_EXIST; }
+    void *open_slot(const char *p, uint32_t len, uint32_t at) { return fh_board_open_slot(p, len, at); }      // the board's own
 };
 
-struct MapFo : FoFs {
+struct MapFo : FoFs {                                           // a medium; it dies with the board (power_dead: nothing more lands)
     std::map<std::string, std::vector<uint8_t>> files;
+    bool sd = true, deny_remove = false, deny_write = false;
+    int opens_ok = -1;                                          // open_write calls that still work (-1: all)
     struct H { std::string p; size_t pos; bool w; };
-    bool stat(const char *p, FoStat *st) { auto i = files.find(p); if (i == files.end()) return false; st->dir = false; st->size = i->second.size(); return true; }
+    bool stat(const char *p, FoStat *st)
+    {
+        if (!strcmp(p, "/SD")) { st->dir = true; st->size = 0; return sd; }
+        auto i = files.find(p);
+        if (!sd || i == files.end()) return false;
+        st->dir = false;
+        st->size = i->second.size();
+        return true;
+    }
     int dir_entries(const char *) { return 0; }
     bool free_bytes(const char *, uint64_t *b) { *b = 64u << 20; return true; }
     bool same_volume(const char *, const char *) { return true; }
-    void *open_read(const char *p) { if (!files.count(p)) return 0; return new H{ p, 0, false }; }
-    void *open_write(const char *p) { files[p].clear(); return new H{ p, 0, true }; }
+    void *open_read(const char *p) { if (!sd || !files.count(p)) return 0; return new H{ p, 0, false }; }
+    void *open_write(const char *p)
+    {
+        if (deny_write || opens_ok == 0) return 0;
+        if (opens_ok > 0) opens_ok--;
+        if (!power_dead) files[p].clear();
+        return new H{ p, 0, true };
+    }
     int read(void *h, void *buf, uint32_t n)
     {
         H *x = (H *)h;
@@ -200,14 +188,22 @@ struct MapFo : FoFs {
     bool write(void *h, const void *buf, uint32_t n)
     {
         H *x = (H *)h;
+        if (power_dead) return true;
         auto &b = files[x->p];
         b.insert(b.end(), (const uint8_t *)buf, (const uint8_t *)buf + n);
         return true;
     }
     bool close(void *h) { delete (H *)h; return true; }
-    bool remove(const char *p) { return files.erase(p) > 0; }
+    bool remove(const char *p) { if (deny_remove) return false; if (power_dead) return true; return files.erase(p) > 0; }
     bool rename(const char *, const char *) { return false; }
 };
+static MapFo g_medium;                                          // the board's medium (hostfs_fo): /SD/flashdrive.bak
+FoFs *hostfs_fo(void) { return &g_medium; }
+static int sleeps, sd_after = -1;                               // the medium comes up after sd_after waits of the boot check
+void guard_sleep_ms(int) { sleeps++; if (sd_after >= 0 && sleeps >= sd_after) g_medium.sd = true; }
+
+static FhIo io() { FhIo i; memset(&i, 0, sizeof(i)); CHECK(fh_board_io(&i)); return i; }
+static FhConfig cfg0() { FhConfig c = FH_DEFAULT_CONFIG; return c; }
 
 // ---- the judge ---------------------------------------------------------------------------------------------------------------------------------------
 static uint32_t crc32(uint32_t crc, const uint8_t *p, uint32_t n)
@@ -355,7 +351,7 @@ static void s1_s2()
         f_close(&f);
     }
     // S2: ten starts, the cores alternate; no slot is deleted, none moves
-    removes = 0;
+    fhb_removes = 0;
     for (int k = 0; k < 10; k++) {
         bool even = (k & 1) == 0;
         CHECK(start_core(io(), k, even ? BITLEN_A : BITLEN_B, even ? APPLEN_A : APPLEN_B, &no_run));
@@ -365,8 +361,15 @@ static void s1_s2()
         for (int q = 0; q < FH_SLOTS; q++) CHECK(h.slot[q].exists && h.slot[q].first == first[q]);
         fh_release(&h);
     }
-    CHECK(removes == 0);                                        // a start deletes nothing
+    CHECK(fhb_removes == 0);                                    // a start deletes nothing
     CHECK(fat_bytes_crc() == fat_before);
+    // the review's gap: starts in one session (no remount), the allocation hint left in the middle of the drive by other writes
+    for (int k = 0; k < 6; k++) {
+        bool even = (k & 1) == 0;
+        fs.last_clst = 1500 + 37 * (uint32_t)k;
+        CHECK(start_core(io(), k, even ? BITLEN_A : BITLEN_B, even ? APPLEN_A : APPLEN_B, &no_run));
+    }
+    CHECK(fhb_removes == 0 && fat_bytes_crc() == fat_before);
     // the control of S1: the same kind of drive without slots - the start is refused for want of a run of the size
     fresh();
     fill_blockers(100, 2);
@@ -698,6 +701,10 @@ static void s8()
     CHECK(fh_ensure(io(), cfg0(), 0, 0, 0, &r) && r.ok && !r.deleted_copy && !r.compacted);
     h = chk();
     CHECK(h.slots_ok && h.slot[FH_SLOT_BIT].clusters >= 536 && h.slot[FH_SLOT_APP].clusters == 512);
+    {
+        FILINFO fi;
+        CHECK(f_stat("0:/legacy/fullcore.stm", &fi) == FR_NO_FILE);   // finding 1: the stamp of a slot made new is gone (it named the old content)
+    }
     uint32_t c, n;
     CHECK(fcrc("/trx/hostrecovery.app", &c, &n) && n == 1817592);   // the recovery copy was not touched
     fh_release(&h);
@@ -753,14 +760,564 @@ static void s8()
     printf("PASS S8: slots made on a drive without them; room made (core copy, then a rewrite with the backup); a cut rewrite is completed at the next boot; no sink: the text says why\n");
 }
 
-int main()
+// ---- the pre-push review of 2026-12-18 (T327 §5, findings 1-12) ---------------------------------------------------------------------------------------
+static FatGeo geo() { FatGeo g; CHECK(fat_geometry(rd, 0, &g) == FAT_OK); return g; }
+// a FAT12 entry written on the disk itself (the volume is unmounted around it)
+static void fat12_set(const FatGeo &g, uint32_t cl, uint32_t v)
 {
-    s1_s2();
-    s4();
-    s6();
-    s5();
-    s3();
-    s8();
+    uint8_t *f = &disk[g.fat_off];
+    uint32_t o = cl + cl / 2;
+    if (cl & 1) { f[o] = (uint8_t)((f[o] & 0x0F) | ((v & 0x0F) << 4)); f[o + 1] = (uint8_t)(v >> 4); }
+    else { f[o] = (uint8_t)v; f[o + 1] = (uint8_t)((f[o + 1] & 0xF0) | ((v >> 8) & 0x0F)); }
+}
+static uint32_t first_free(const FatGeo &g, uint32_t from)
+{
+    for (uint32_t k = from; k < g.nclust + 2; k++) {
+        uint32_t o = k + k / 2, v = (k & 1) ? (disk[g.fat_off + o] >> 4) | (disk[g.fat_off + o + 1] << 4) : disk[g.fat_off + o] | ((disk[g.fat_off + o + 1] & 0x0F) << 8);
+        if (v == 0) return k;
+    }
+    return 0;
+}
+static void reboot() { power_dead = false; writes_left = -1; fault_after = -1; fault_at = -1; mount(); }
+static bool exists(const char *vp) { FILINFO fi; return f_stat(P(vp).c_str(), &fi) == FR_OK; }
+static FhSink *medium_sink() { char nm[24]; return fh_board_sink_medium(nm, sizeof(nm)); }
+static const char *BAK = "/SD/flashdrive.bak";
+
+// A backup place that fails the way a medium does: a byte changed on its way in (a failing card), or reads that stop (a stick pulled) from the n-th begin_read on.
+struct FaultSink : FhSink {
+    FhRamSink in;
+    int reads = 0, pull_from = -1;
+    uint64_t rpos = 0, cut_end = 0, wpos = 0, wlen = 0, flip_at = ~0ull;  // cut_end: the reads stop that many bytes before the container's end
+    FaultSink(uint8_t *b, uint64_t c) : in(b, c) { }
+    const char *where() { return "USB stick"; }
+    uint64_t capacity() { return in.capacity(); }
+    bool begin_write() { wpos = 0; return in.begin_write(); }
+    bool append(const void *b, uint32_t n)
+    {
+        std::vector<uint8_t> t((const uint8_t *)b, (const uint8_t *)b + n);
+        if (flip_at >= wpos && flip_at < wpos + n) t[flip_at - wpos] ^= 0x5A;
+        wpos += n;
+        return in.append(t.data(), n);
+    }
+    bool end_write() { wlen = wpos; return in.end_write(); }
+    bool begin_read() { reads++; rpos = 0; return in.begin_read(); }
+    int read(void *b, uint32_t n)
+    {
+        if (pull_from >= 0 && reads >= pull_from) {
+            const uint64_t lim = wlen - cut_end;
+            if (rpos >= lim) return 0;
+            if (rpos + n > lim) n = (uint32_t)(lim - rpos);
+        }
+        int g = in.read(b, n);
+        if (g > 0) rpos += (uint64_t)g;
+        return g;
+    }
+    void end_read() { in.end_read(); }
+    bool discard() { return in.discard(); }
+    bool keeps() { return true; }
+};
+
+// finding 1: the walk's limits - more entries than the list, deep folders, long names and paths, read-only files; a slot is never made over a file
+static void f1()
+{
+    printf("-- F1 the walk's limits\n");
+    // (a) 200 files in front of the slots in the walk order: the slots are found past the list and written in place; nothing reads as lost
+    fresh();
+    f_mkdir("0:/many");
+    for (int i = 0; i < 200; i++) {
+        char nm[32];
+        snprintf(nm, sizeof(nm), "/many/f%03d.bin", i);
+        CHECK(put(nm, 1, 500 + i, false));
+    }
+    FhResult r;
+    CHECK(fh_ensure(io(), cfg0(), 0, 0, 0, &r) && r.ok);
+    CHECK(put("/legacy/fullcore.stm", 60, 3, false));
+    FhHealth h = chk();
+    CHECK(h.scan.overflow && h.slots_ok && h.lost == 0 && h.lost_freeable == 0 && !h.compactable);
+    for (int q = 0; q < FH_SLOTS; q++) CHECK(h.slot[q].exists && h.slot[q].one_run);
+    fh_release(&h);
+    uint32_t fat0 = fat_bytes_crc();
+    fhb_removes = 0;
+    bool no_run = false;
+    CHECK(start_core(io(), 0, BITLEN_A, APPLEN_A, &no_run));
+    CHECK(fh_ensure(io(), cfg0(), 0, 0, 0, &r) && r.ok);
+    CHECK(fhb_removes == 0 && fat_bytes_crc() == fat0 && exists("/legacy/fullcore.stm"));
+    // (b) a folder nested deeper than the walk goes: nothing is called lost and freeable, nothing is rewritten, no slot is made
+    fresh();
+    std::string d;
+    for (int i = 0; i < 10; i++) { d += "/d" + std::to_string(i); f_mkdir(P(d.c_str()).c_str()); }
+    std::string deep = d + "/deep.bin";
+    CHECK(put(deep.c_str(), 9 * CL, 61, false));
+    Snap b0 = snap();
+    h = chk();
+    CHECK(h.incomplete && h.lost_freeable == 0 && !h.compactable && !h.walk_exact);
+    fh_release(&h);
+    CHECK(!fh_free_lost(io(), &r) && !r.ok);
+    MapFo m1;
+    FhSink *s1 = fh_file_sink(&m1, "/SD/x.bak", "SD card");
+    CHECK(!fh_compact(io(), *s1, 0, 0, &r) && m1.files.empty());
+    CHECK(!fh_ensure(io(), cfg0(), s1, 0, 0, &r) && !r.compacted && !r.deleted_copy);
+    delete s1;
+    CHECK(same(b0, snap()));
+    // (c) a name longer than the walk keeps, a path longer than it keeps, a read-only file: a rewrite is refused before anything is deleted
+    for (int v = 0; v < 3; v++) {
+        messy();
+        if (v == 0) CHECK(put("/A file name that is longer than sixty-three characters, as FAT allows.txt", 3000, 71, false));
+        if (v == 1) {
+            f_mkdir("0:/a folder with a long name of fifty characters each");
+            f_mkdir("0:/a folder with a long name of fifty characters each/and another folder whose name is long as well");
+            CHECK(put("/a folder with a long name of fifty characters each/and another folder whose name is long as well/the file.txt", 3000, 72, false));
+        }
+        if (v == 2) {
+            CHECK(put("/RO.BIN", 5 * CL, 73, false));
+            FatGeo g = geo();
+            f_mount(NULL, "0:", 0);
+            bool set = false;
+            for (uint32_t k = 0; k < g.root_ents && !set; k++) {
+                uint8_t *e = &disk[g.root_off + k * 32];
+                if (!memcmp(e, "RO      BIN", 11)) { e[11] |= AM_RDO; set = true; }
+            }
+            CHECK(set);
+            mount();
+        }
+        Snap before = snap();
+        h = chk();
+        CHECK(!h.compactable && (v == 2 ? h.rdonly == 1 : h.cut >= 1));     // v 1: the folder's path is cut too
+        fh_release(&h);
+        MapFo m2;
+        FhSink *s2 = fh_file_sink(&m2, "/SD/x.bak", "SD card");
+        CHECK(!fh_compact(io(), *s2, 0, 0, &r) && !r.compacted && !r.backup_left);
+        delete s2;
+        CHECK(same(before, snap()) && m2.files.empty());
+    }
+    // (d) a slot is reserved only as a new file: a file that is there is never cut to nothing
+    fresh();
+    CHECK(put("/x.bin", 3 * CL, 81, false));
+    uint32_t c0, n0, c1, n1;
+    CHECK(fcrc("/x.bin", &c0, &n0));
+    FhIo i = io();
+    CHECK(i.fs->create("/x.bin", 10 * CL, &no_run) == 0 && !no_run);
+    CHECK(fcrc("/x.bin", &c1, &n1) && c1 == c0 && n1 == n0);
+    printf("PASS F1: 200 entries in front: slots found and written in place, no remove, nothing lost; depth 10, a 73-character name, a 111-character path, "
+           "a read-only file: no rewrite, nothing deleted; create never overwrites\n");
+}
+
+// finding 2: the write-back trusts nothing it has not read back
+static void f2()
+{
+    printf("-- F2 the backup is read back, the write-back needs the end record\n");
+    static uint8_t *ram = (uint8_t *)malloc(14u << 20);
+    // (a) a medium that changes a byte: the read-back finds it before the drive is touched
+    messy();
+    Snap before = snap();
+    FaultSink a(ram, 14u << 20);
+    a.flip_at = 3u << 20;
+    FhResult r;
+    CHECK(!fh_compact(io(), a, 0, 0, &r) && !r.compacted && !r.backup_left && strstr(r.why, "read back"));
+    CHECK(same(before, snap()));
+    FhHealth h = chk();
+    CHECK(!h.cut_rewrite);
+    fh_release(&h);
+    // (b) the stick is pulled after the drive was emptied, at the record boundary in front of the end record: a failure that says so, never "compacted"
+    messy();
+    before = snap();
+    FaultSink b(ram, 14u << 20);
+    b.pull_from = 2;                                            // the 1st read is the read-back, the 2nd the write-back
+    b.cut_end = 24;                                             // the end record: its 20-byte header and the token
+    CHECK(!fh_compact(io(), b, 0, 0, &r) && !r.compacted && r.backup_left && !r.restored);
+    CHECK(strstr(r.why, "ends before its last record") != 0);
+    printf("  stick pulled: %s\n", r.why);
+    // the stick is back: the next start writes every file back
+    reboot();
+    b.pull_from = -1;
+    CHECK(fh_restore(io(), b, 0, 0, &r) && r.restored);
+    CHECK(same(before, snap()));
+    h = chk();
+    CHECK(!h.cut_rewrite && h.lost == 0 && h.slots_ok);
+    fh_release(&h);
+    printf("PASS F2: a changed byte is found by the read-back before the drive is touched; a backup that ends early is a failure, its files come back with the medium\n");
+}
+
+// finding 3: one writer of the drive at a time
+static void f3()
+{
+    printf("-- F3 the drive's lock\n");
+    messy();
+    CHECK(fh_board_busy() == 0 && fh_board_try_hold("F8"));
+    g_other = "the boot check of the flash drive";
+    CHECK(fh_board_busy() == g_other && !fh_board_try_hold("F8"));
+    g_other = 0;
+    // an FTP upload into /Flash: the server cannot take the lock, its open file stops every repair
+    File *up = 0;
+    CHECK(FileManager::getFileManager()->fopen("/Flash/upload.bin", FA_WRITE | FA_CREATE_ALWAYS, &up) == FR_OK);
+    CHECK(fh_board_busy() && strstr(fh_board_busy(), "FTP"));
+    Snap before = snap();
+    FhResult r;
+    MapFo m;
+    FhSink *s = fh_file_sink(&m, "/SD/x.bak", "SD card");
+    CHECK(!fh_compact(io(), *s, 0, 0, &r) && strstr(r.why, "FTP") && m.files.empty());
+    CHECK(!fh_free_lost(io(), &r) && strstr(r.why, "FTP"));
+    f_unlink(P(FH_PATH_REC).c_str());
+    CHECK(!fh_ensure(io(), cfg0(), s, 0, 0, &r) && strstr(r.why, "FTP") && !r.compacted && !r.deleted_copy);
+    printf("  refused: %s\n", r.why);
+    FileManager::getFileManager()->fclose(up);
+    CHECK(fh_board_busy() == 0);
+    CHECK(fh_ensure(io(), cfg0(), s, 0, 0, &r) && r.ok);
+    delete s;
+    printf("PASS F3: the lock refuses a second holder; an open FTP upload into /Flash stops compaction, freeing and slot making; closed, they run\n");
+}
+
+// finding 4: a failure after the drive was emptied writes the files back from DDR2 at once
+static void f4()
+{
+    printf("-- F4 DDR2: written back at once\n");
+    messy();
+    Snap before = snap();
+    FhSink *d = fh_board_sink_ddr2();
+    write_calls = 0;
+    fault_at = 25;                                              // one write of the write-back fails (a FAT error), the next ones work
+    FhResult r;
+    CHECK(!fh_compact(io(), *d, 0, 0, &r) && r.restored && !r.backup_left && !r.compacted);
+    fault_at = -1;
+    printf("  %s\n", r.why);
+    CHECK(same(before, snap()));
+    FhHealth h = chk();
+    CHECK(!h.cut_rewrite && h.slots_ok);
+    fh_release(&h);
+    CHECK(!fh_backup_pending(*d));
+    // a write-back that keeps failing: the files stay in DDR2, the text says not to power off; Compact (the retry) writes them back
+    messy();
+    before = snap();
+    fault_after = 25;
+    CHECK(!fh_compact(io(), *d, 0, 0, &r) && r.backup_left && strstr(r.why, "do not power off"));
+    fault_after = -1;
+    CHECK(fh_restore_due(io(), *d) && fh_restore(io(), *d, 0, 0, &r) && r.restored);
+    CHECK(same(before, snap()));
+    delete d;
+    printf("PASS F4: a failed write-back with the backup in DDR2 is written back at once; when that fails too the text says so and the retry completes it\n");
+}
+
+// finding 5: a power cut at any point of a compaction; the next start completes it and gives back every cluster the cut left in no file
+static void f5()
+{
+    printf("-- F5 power cuts\n");
+    // a lost chain whose end the cut did not write (it ends in a free cluster): freeable
+    fresh();
+    CHECK(put("/keep.bin", 6 * CL, 91, false));
+    FatGeo g = geo();
+    uint32_t a = first_free(g, 2) + 3;
+    f_mount(NULL, "0:", 0);
+    for (uint32_t k = 0; k < 4; k++) fat12_set(g, a + k, a + k + 1);   // 4 clusters, the 4th points at a free one
+    mount();
+    Snap b0 = snap();
+    FhHealth h = chk();
+    CHECK(h.lost == 4 && h.lost_freeable == 4);
+    fh_release(&h);
+    FhResult r;
+    CHECK(fh_free_lost(io(), &r) && r.freed == 4);
+    h = chk();
+    CHECK(h.lost == 0);
+    fh_release(&h);
+    CHECK(same(b0, snap()));
+    // the sector writes of a whole compaction with the backup on the medium
+    g_medium.files.clear();
+    g_medium.sd = true;
+    messy();
+    uint64_t w0 = sector_writes;
+    FhSink *m = medium_sink();
+    CHECK(fh_compact(io(), *m, 0, 0, &r) && r.compacted);
+    delete m;
+    const uint64_t W = sector_writes - w0;
+    int cut = 0, whole = 0;
+    for (int k = 0; k < 16; k++) {                              // k 0: the power goes with the marker's first sector
+        messy();
+        g_medium.files.clear();
+        Snap before = snap();
+        writes_left = (int64_t)(W * (uint64_t)k / 16);
+        m = medium_sink();
+        fh_compact(io(), *m, 0, 0, &r);
+        delete m;
+        reboot();                                               // the power is back
+        h = chk();
+        const bool was_cut = h.cut_rewrite;
+        fh_release(&h);
+        if (was_cut) {
+            // Compact before the next start: refused, the backup (the only whole copy) is not touched
+            std::vector<uint8_t> bak = g_medium.files[BAK];
+            m = medium_sink();
+            CHECK(!fh_compact(io(), *m, 0, 0, &r) && strstr(r.why, "was cut"));
+            delete m;
+            CHECK(g_medium.files[BAK] == bak);
+        }
+        fh_board_boot_check();
+        CHECK(same(before, snap()));
+        h = chk();
+        CHECK(h.ok && !h.cut_rewrite && h.lost == 0 && h.chain_errors == 0 && h.crosslinked == 0 && h.slots_ok);
+        fh_release(&h);
+        if (was_cut) CHECK(g_medium.files.count(BAK) == 0);
+        was_cut ? cut++ : whole++;
+    }
+    printf("PASS F5: a chain cut in the FAT is freed; 16 power cuts across a compaction's drive writes: %d after the marker (refused by Compact, written back at the next start, no "
+           "lost cluster), %d before it (drive untouched)\n", cut, whole);
+}
+
+// finding 6: missing slots first, the largest first; a small slot is made larger only where a run allows, never by a rewrite; no rewrite that cannot help
+static void f6()
+{
+    printf("-- F6 the order of the slots\n");
+    // a 0.3.4 drive: core copy (application 317 clusters, small), no recovery copy, one free run of 600, the rest in pieces of 60
+    fresh();
+    f_mkdir("0:/legacy");
+    CHECK(put("/legacy/fullcore.bit", 536 * CL - 3000, 1, true));
+    CHECK(put("/legacy/fullcore.app", 317 * CL - 50, 2, true));
+    CHECK(put("/legacy/fullcore.stm", 60, 3, false));
+    CHECK(put("/hole.bin", 600 * CL, 4, true));
+    fill_blockers(60, 2);
+    f_unlink("0:/hole.bin");
+    mount();
+    Snap before = snap();
+    FhHealth h = chk();
+    CHECK(h.largest_free == 600 && h.slot[FH_SLOT_APP].small && !h.slot[FH_SLOT_REC].exists);
+    fh_release(&h);
+    g_medium.files.clear();
+    FhSink *m = medium_sink();
+    FhResult r;
+    CHECK(fh_ensure(io(), cfg0(), m, 0, 0, &r) && r.ok && !r.deleted_copy && !r.compacted);
+    delete m;
+    CHECK(g_medium.files.empty());
+    h = chk();
+    CHECK(h.slots_ok && h.slot[FH_SLOT_REC].clusters == 444 && h.slot[FH_SLOT_APP].clusters == 317);
+    fh_release(&h);
+    Snap after = snap();
+    for (auto &kv : before.files) CHECK(after.files.count(kv.first) && after.files[kv.first] == kv.second);
+    // the slots cannot fit even in a rewritten drive: no rewrite, the text names what they need
+    fresh();
+    CHECK(put("/big.bin", (geo().nclust - 400) * CL, 5, true));     // no slot fits anywhere
+    before = snap();
+    m = medium_sink();
+    CHECK(!fh_ensure(io(), cfg0(), m, 0, 0, &r) && !r.compacted && strstr(r.why, "in all"));
+    delete m;
+    printf("  %s\n", r.why);
+    CHECK(g_medium.files.empty() && same(before, snap()));
+    // a lost cluster no chain frees is no reason to rewrite: tidy stays tidy
+    fresh();
+    CHECK(fh_ensure(io(), cfg0(), 0, 0, 0, &r));
+    h = chk();
+    uint32_t bit_first = h.slot[FH_SLOT_BIT].first;
+    fh_release(&h);
+    FatGeo g = geo();
+    f_mount(NULL, "0:", 0);
+    fat12_set(g, g.nclust + 1, bit_first);                      // the last cluster points into the bitstream slot: lost, not freeable
+    mount();
+    h = chk();
+    CHECK(h.lost == 1 && h.lost_freeable == 0 && h.largest_free == h.free_sum);
+    fh_release(&h);
+    m = medium_sink();
+    CHECK(fh_compact(io(), *m, 0, 0, &r) && r.ok && !r.compacted);
+    delete m;
+    printf("PASS F6: the missing recovery slot takes the 600 run, the small application slot stays (no core copy deleted, no rewrite); a rewrite that cannot "
+           "hold the slots is not started; a lost cluster no chain frees does not start one\n");
+}
+
+// finding 7: the free space besides the largest run is never named free
+static void f7()
+{
+    printf("-- F7 the words for the space\n");
+    fresh();
+    fill_blockers(100, 2);
+    FhHealth h = chk();
+    char sum[320], prob[320];
+    fh_summary(h, sum, sizeof(sum));
+    fh_problem(h, prob, sizeof(prob));
+    printf("  %s\n  %s\n", sum, prob);
+    for (const char *t : { sum, prob }) {
+        CHECK(!strstr(t, "free in") && !strstr(t, "free clusters") && !strstr(t, "clusters free"));
+        char want[80];
+        snprintf(want, sizeof(want), "the rest %u clusters in %u pieces, the largest %u", (unsigned)(h.free_sum - h.largest_free), (unsigned)(h.free_runs - 1),
+                 (unsigned)h.free_second);
+        CHECK(strstr(t, want) != 0);
+    }
+    fh_release(&h);
+    printf("PASS F7: summary and problem name the largest run and the rest as pieces, never a free sum\n");
+}
+
+// finding 8: only the backup of this drive's cut rewrite is written back, from a medium that may come up late
+static void f8()
+{
+    printf("-- F8 the backup belongs to the drive\n");
+    g_medium.sd = true;
+    // a cut rewrite (backup T0 on the medium), written back at the next start; the card's copy is kept aside
+    messy();
+    g_medium.files.clear();
+    FhSink *m = medium_sink();
+    FhResult r;
+    write_calls = 0;
+    fault_after = 30;                                           // the write-back fails, the immediate write-back too: the files stay on the card
+    CHECK(!fh_compact(io(), *m, 0, 0, &r) && r.backup_left);
+    delete m;
+    std::vector<uint8_t> old_bak = g_medium.files[BAK];
+    reboot();
+    fh_board_boot_check();
+    FhHealth h = chk();
+    CHECK(!h.cut_rewrite);
+    fh_release(&h);
+    // work goes on: a new file, a changed one, a hole (so the next rewrite has work)
+    CHECK(put("/new.txt", 5000, 201, false));
+    CHECK(put("/readme.txt", 7, 202, false));
+    CHECK(put("/gap1.bin", 20 * CL, 203, true));
+    CHECK(put("/gap2.bin", 20 * CL, 204, true));
+    CHECK(f_unlink("0:/gap1.bin") == FR_OK);
+    Snap before = snap();
+    // (a) a stale card: the old backup with a cut of a new rewrite on the drive is not written back; the start waits, says so and changes nothing more
+    m = medium_sink();
+    fault_after = 30;
+    CHECK(!fh_compact(io(), *m, 0, 0, &r) && r.backup_left);
+    delete m;
+    std::vector<uint8_t> new_bak = g_medium.files[BAK];
+    g_medium.files[BAK] = old_bak;
+    reboot();
+    sleeps = 0;
+    fh_board_boot_check();
+    CHECK(sleeps == 60 && strstr(fh_board_note(), "backup is not here"));
+    printf("  stale card: %s\n", fh_board_note());
+    h = chk();
+    CHECK(h.cut_rewrite);
+    fh_release(&h);
+    CHECK(!exists("/readme.txt") || !same(before, snap()));     // the drive is as the cut left it: nothing of the old backup came back
+    {
+        uint32_t c, n;
+        CHECK(!fcrc("/readme.txt", &c, &n) || n != 100);        // the old readme (100 bytes) is not back
+    }
+    // (b) a card from another board: the whole backup of another volume's cut rewrite is not written back either
+    {
+        Snap mid = snap();
+        std::vector<uint8_t> saved = disk;
+        messy();                                                // another drive (its own serial number), its rewrite cut as well
+        m = medium_sink();
+        fault_after = 30;
+        CHECK(!fh_compact(io(), *m, 0, 0, &r) && r.backup_left);
+        delete m;
+        std::vector<uint8_t> foreign = g_medium.files[BAK];
+        disk = saved;
+        reboot();
+        g_medium.files[BAK] = foreign;
+        sleeps = 0;
+        fh_board_boot_check();
+        CHECK(sleeps == 60 && same(mid, snap()));
+        h = chk();
+        CHECK(h.cut_rewrite);
+        fh_release(&h);
+    }
+    // (c) the right card comes up late (the 5th look): the start waits for it and writes the files back
+    g_medium.files[BAK] = new_bak;
+    g_medium.sd = false;
+    sleeps = 0;
+    sd_after = 5;
+    fh_board_boot_check();
+    sd_after = -1;
+    CHECK(sleeps == 5);
+    CHECK(same(before, snap()));
+    h = chk();
+    CHECK(!h.cut_rewrite && h.lost == 0);
+    fh_release(&h);
+    CHECK(g_medium.files.count(BAK) == 0);
+    // (d) the DDR2 backup is gone with the power: the marker is removed and the start says what is lost
+    messy();
+    m = fh_board_sink_ddr2();
+    fault_after = 30;
+    CHECK(!fh_compact(io(), *m, 0, 0, &r) && r.backup_left);
+    delete m;
+    reboot();
+    memset(fh_bench_ddr2, 0, 4096);                             // the power was off
+    fh_board_boot_check();
+    CHECK(strstr(fh_board_note(), "DDR2") != 0);
+    printf("  DDR2 lost: %s\n", fh_board_note());
+    h = chk();
+    CHECK(!h.cut_rewrite);
+    fh_release(&h);
+    printf("PASS F8: a stale backup and one of another volume are not written back (the start waits 30 s and says so); a late card is waited for; a lost DDR2 backup "
+           "frees the drive and is named\n");
+}
+
+// finding 8 (discard): a backup that cannot be removed is emptied; one that cannot be emptied either is said, and never written back (the marker went first)
+static void f8_discard()
+{
+    printf("-- F8 a backup that cannot be deleted\n");
+    for (int v = 0; v < 2; v++) {
+        messy();
+        Snap before = snap();
+        g_medium.files.clear();
+        g_medium.sd = true;
+        g_medium.deny_remove = true;
+        g_medium.opens_ok = v ? 1 : -1;                         // v 1: the open that would empty it fails too (the first open is the backup's)
+        FhSink *m = medium_sink();
+        FhResult r;
+        CHECK(fh_compact(io(), *m, 0, 0, &r) && r.compacted);
+        delete m;
+        if (!v) CHECK(g_medium.files.count(BAK) && g_medium.files[BAK].empty());
+        if (v) CHECK(strstr(r.why, "could not be deleted") && g_medium.files[BAK].size() > 1000);
+        if (v) printf("  %s\n", r.why);
+        g_medium.deny_remove = false;
+        g_medium.opens_ok = -1;
+        reboot();
+        fh_board_boot_check();
+        CHECK(same(before, snap()) && fh_board_note()[0] == 0);
+    }
+    printf("PASS F8 (discard): a backup that cannot be removed is emptied; one that cannot be emptied is named and the next start does not touch the drive\n");
+}
+
+// finding 9: the recovery slot made new loses its stamp; finding 10: f_expand from a hint in the middle never runs past the volume; finding 12: the 100T's slot
+static void f9_f10_f12()
+{
+    printf("-- F9 F10 F12\n");
+    fresh();
+    FhResult r;
+    CHECK(fh_ensure(io(), cfg0(), 0, 0, 0, &r));
+    CHECK(put("/trx/hostrecovery.stm", 20, 5, false));
+    CHECK(f_unlink(P(FH_PATH_REC).c_str()) == FR_OK);
+    CHECK(fh_ensure(io(), cfg0(), 0, 0, 0, &r) && r.ok);
+    CHECK(exists(FH_PATH_REC) && !exists("/trx/hostrecovery.stm"));
+    // f_expand: free clusters at both ends, the hint in the middle, a request larger than either end
+    fresh();
+    FatGeo g = geo();
+    CHECK(put("/a.bin", 100 * CL, 1, true));
+    CHECK(put("/mid.bin", (g.nclust - 200) * CL, 2, true));
+    f_unlink("0:/a.bin");
+    FhHealth h = chk();
+    const uint32_t free0 = h.free_sum;
+    CHECK(h.largest_free < 150 && h.free_runs == 2);
+    fh_release(&h);
+    fs.last_clst = g.nclust / 2;
+    bool no_run = false;
+    CHECK(io().fs->create("/big.bin", 150 * CL, &no_run) == 0 && no_run);
+    h = chk();
+    CHECK(h.lost == 0 && h.chain_errors == 0 && h.free_sum == free0);
+    fh_release(&h);
+    // the 100T: the bitstream slot is the 100T's bitstream
+    g_idcode = CFW_IDCODE_XC7A100T;
+    CHECK(fh_board_bit_clusters() == 935 && fh_board_config().bit_clusters == 935);
+    fresh();
+    fh_board_boot_check();
+    h = chk();
+    CHECK(h.slot[FH_SLOT_BIT].exists && h.slot[FH_SLOT_BIT].clusters == 935);
+    fh_release(&h);
+    g_idcode = CFW_IDCODE_XC7A50T;
+    CHECK(fh_board_bit_clusters() == 536);
+    printf("PASS F9 F10 F12: the recovery stamp goes with its slot; f_expand from a hint in the middle refuses without a lost cluster; the 100T gets 935 clusters\n");
+}
+
+// no argument: every test; else only the named ones (a control runs the tests that cover its mutant)
+int main(int argc, char **argv)
+{
+    static const struct { const char *name; void (*fn)(); } t[] = {
+        { "s1", s1_s2 }, { "s4", s4 }, { "s6", s6 }, { "s5", s5 }, { "s3", s3 }, { "s8", s8 }, { "f1", f1 }, { "f2", f2 }, { "f3", f3 }, { "f4", f4 }, { "f5", f5 },
+        { "f6", f6 }, { "f7", f7 }, { "f8", f8 }, { "f8d", f8_discard }, { "f9", f9_f10_f12 },
+    };
+    for (const auto &e : t) {
+        bool run = argc < 2;
+        for (int i = 1; i < argc; i++) run = run || !strcmp(argv[i], e.name);
+        if (run) e.fn();
+    }
     printf("%d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }
