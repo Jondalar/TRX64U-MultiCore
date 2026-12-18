@@ -1,6 +1,7 @@
 # T321 — A core author builds, tests, releases and registers a core from core-example without Alex's help
 
-**Status:** BUILDING (2026-12-17: P3-P9 on local branches, §5), PROPOSED 2026-12-17 (Alex).
+**Status:** BUILDING (2026-12-18: P1-P2 in registry #22, P3-P10 in core-example #11 and on the builder's main, the MultiCore part in its pull
+request; open: §5 "Open"). Before: BUILDING (2026-12-17: P3-P9 on local branches). PROPOSED 2026-12-17 (Alex).
 **Repo:** three repositories. trx64-mc/registry (its checks), trx64-mc/core-example (template, tools, CI), and TRX64U-MultiCore for every
 core-example file that is a synced copy of a MultiCore file (`tools/sync_manifest.toml` in core-example names them; such a file is fixed at
 its source here and reaches core-example by the sync).
@@ -96,7 +97,8 @@ core-example main e6d295c and registry main on 2026-12-17:
 
 ### P1, P2 (S1-S3): the registry's `.cor` check
 
-Registry branch `t321-sdk-tools` (566c5fa, 709f92a, 79dbb47, 4cbfd90); MultiCore branch `t321-sdk-contract`.
+Registry: 566c5fa, 709f92a, 79dbb47, 4cbfd90, merged with registry PR #22 (merge 02f5690c, 2026-12-17). MultiCore: M2, M3 and H1 below, in this
+spec's pull request.
 
 - S1 (566c5fa): `tools/sdktools.py` takes `cor_pack.py`, `descrec.py`, `libtab.py` and `gateware/host.toml` from the newest `sdk-X.Y.Z` release of
   `Jondalar/trx64mc-builds` at each run, checked against SHA256SUMS and GitHub's digest. The copies frozen on 2026-12-12 are deleted. S3 (566c5fa):
@@ -142,8 +144,10 @@ Registry branch `t321-sdk-tools` (566c5fa, 709f92a, 79dbb47, 4cbfd90); MultiCore
   `registry.yml` moves its pin.
 - H1, MultiCore part done 2026-12-17: registry PR #22 merged as 02f5690c (a merge commit, so 79dbb47 and 4cbfd90 are on main; its `publish.yml`
   run on main green). The selected-actions policy of Jondalar/TRX64U-MultiCore got that publish-entry commit and the three action pins (11 -> 15
-  patterns, `gh api -X PUT .../actions/permissions/selected-actions`); `registry.yml` pins 02f5690c, so the 0.3.4 release is checked with the SDK
-  release's tools (the old pin d7420ea's copies refuse base 4.2's job flag). core-example's two jobs move in its T321 pull request.
+  patterns, `gh api -X PUT .../actions/permissions/selected-actions`); `registry.yml` pins 02f5690c on integration. `main` keeps d7420ea until
+  the next merge into main, so registry run 50161552884 of v0.3.4 used d7420ea and failed ("amiga.cor fails the registry's .cor check: ... section
+  video: 88 bytes"); the registry has no entry of 0.3.4. Main's `cor_pack.py` (the source of sdk-0.6.6) accepts v0.3.4's `amiga.cor` and `c128.cor`
+  (checked 2026-12-18). Open: `registry.yml` dispatched for v0.3.4 after the merge (it opens the registry's pull requests). core-example's two jobs move in its T321 pull request.
 - Proof (2026-12-17): registry `python3 -I -m unittest`: "Ran 180 tests ... OK" (169 before). `python3 -I tools/checkall.py` with the live
   lookup: "sdktools: sdk-0.6.5 (Jondalar/trx64mc-builds) ... checked", "22 entries, 0 fail". MultiCore `python3 -I tools/test_registry_contract.py`:
   "Ran 4 tests ... OK"; `python3 -I ci/test_sdk_pipeline.py`: "Ran 25 tests ... OK"; `python3 -I tools/sdk_pin.py --resolve`: "sdk_pin=sdk-0.6.5",
@@ -165,9 +169,9 @@ Registry 4cbfd90. Items 5 and 10 are core-example's, built on its own branch.
 
 ### P3-P9, P10 (core-example part): the template, the tools and the builder
 
-P3-P9 (the core-example and builder part). core-example branch `t321-fork-kit` (local, not pushed): 7fd1936 (P3-P6), a791d19 (P7, P8),
-f19f407 (the review's findings, P10's core-example part). Builder branch `t321-fork-logs` (local, not pushed): 36e37c1, 8fd5c82 (the
-review). Here, on integration 17ff1a75c: 2ab4d796d (the core guide's map of the example) and the mouse of S11.
+P3-P9 (the core-example and builder part). core-example: 7fd1936 (P3-P6), a791d19 (P7, P8), f19f407 (the review's findings, P10's
+core-example part), merged with core-example #11 (2026-12-17 12:39 UTC). Builder: 36e37c1, 8fd5c82 (the review), on the builder's main. Here:
+the core guide's map of the example (S8) and the mouse of S11, in this spec's pull request.
 
 - S4: the stamp is `build/<id>/sdk.stamp`, the `commit` and `base_archive_sha256` lines of the SDK's `VERSION`. Another stamp removes
   `build/<id>/app`, `desc.bin` and `<id>.elf` and says so; `build/<id>/out` (the bitstream) and the stage stay. PASS
@@ -252,7 +256,11 @@ review). Here, on integration 17ff1a75c: 2ab4d796d (the core guide's map of the 
   library registered no mouse sink, so the USB driver handled each report itself (`process_mouse_report`: cursor keys in the default mode,
   port 1); `coreapp.cc` now registers a sink that drops every report after `libtab_init` when no table "mouse" is linked (generic, D24).
   PASS `tests/coreapp/test_mousenav.py` (11 checks, among them "coreapp.cc registers it after libtab_init when no mouse library is linked").
-  Not run: the RISC-V build and the board.
+  Not run: the RISC-V build and the board. A core gets it only with the next SDK release (0.6.7): the core lanes link the pinned, published SDK
+  (`ci/lane.sh`), so the merge changes no `.cor`. Then a USB mouse does nothing in the in-tree cores without the mouse library, which since
+  T239.3 L-1 (v0.3.0) ran the driver's own path (port-1 buttons and pots, cursor keys): apple2, atari800, c264, coleco, cpc, ddt_novic, defender,
+  diag, neogeo, nes, pet, snes, ti99, vc20, zx (trx64u links "mouse" and keeps it). That is T104.1 5.6's design; the release notes of that SDK's
+  first package name it.
 - S12 (core-example's part): `trx64.toml` `[registry] repository = "trx64-mc/registry"` with a comment that says what publish does and that
   `tools/register.py` turns it on (#21 item 5); `docs/upstream/registry.md` "A fork whose pipeline stays off" (`gh workflow disable`
   `pipeline.yml` and `vivado-sweep.yml`, a release workflow of the fork's own as the caller, #21 item 10). PASS core-example
@@ -272,3 +280,9 @@ takes the fix with the tag that carries it (`v0.1.5`). Found the same day, core-
 without an entry and a publish. Fix: the two steps run in the image as root, with git's `safe.directory`, and `build/` is given back to the caller; the
 PR's proof on the builder: `inbuild python3 -I ci/bits.py stage example ...`: "staged example-cc776c14db439aa1", exit 0, the entry belongs to uid 1000,
 no file of the checkout belongs to root. The pipeline is not affected (its container runs as root).
+
+**Open (2026-12-18).** S2: the GameBoy fork's `gameboy` and `gba` are 0.2.0 in the registry, and its `pipeline.yml` still pins d7420ea. S3: a
+core-example main run with the check step, and a red unit for a bad `.cor`. S8: the example's emulator round. S9: a forced failing build. S10: a
+run's annotations. S11: SDK 0.6.7, the RISC-V build, the board. H1: the registry entries of v0.3.4 (above). The follow-ups of registry #26 (items
+5, 8, 12) are registry #29 and core-example #16. D6 and D7 are done: trx64-mc/core-example has the releases
+`bit-example-9745a4726b8cb09a` and `bit-example-cc776c14db439aa1`, and `bit-example-c3d58c7d91887ee5` is gone (checked 2026-12-18).
