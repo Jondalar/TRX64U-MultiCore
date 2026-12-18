@@ -1060,6 +1060,7 @@ bool https_gate(HttpsGate *g)
     snprintf(g->why, sizeof(g->why), "%s", why[g_rig_gate_fail >= 0 && g_rig_gate_fail <= 4 ? g_rig_gate_fail : 0]);
     return g_rig_gate_fail == 0;
 }
+static void (*g_rig_chunk)(void);                         // the bench looks at the screen between two chunks of a transfer (T328 D22)
 int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen)
 {
     g_rig_get_calls++;
@@ -1077,6 +1078,9 @@ int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen
     size_t n;
     while ((n = fread(buf, 1, sizeof(buf), f)) > 0) {
         g_bench_ticks += 40;
+        if (g_rig_chunk) {
+            g_rig_chunk();
+        }
         if (sink(ctx, buf, n)) {
             fclose(f);
             snprintf(why, (size_t)whylen, "stopped");
@@ -1140,22 +1144,36 @@ struct RigRcEnv : RcEnv {
     bool show_test() { return g_rig_show_test; }
     bool set_show_test(bool on) { g_rig_show_test = on; return true; }
     int sources_load(char *buf, int cap) { return hostfs_load("/Flash/trx/registries.txt", buf, cap); }
-    bool sources_save(const char *text, int n) { return hostfs_save("/Flash/trx", "registries.txt", text, n); }
+    bool sources_save(const char *text, int n)                 // written into the tree (hostfs_save only records): the next client of this tree reads it
+    {
+        char d[700];
+        snprintf(d, sizeof(d), "%s/Flash/trx", g_root);
+        mkdir(d, 0755);
+        snprintf(d, sizeof(d), "%s/Flash/trx/registries.txt", g_root);
+        FILE *f = fopen(d, "wb");
+        bool ok = f && fwrite(text, 1, (size_t)n, f) == (size_t)n;
+        if (f) fclose(f);
+        return ok;
+    }
 };
+// The board makes one client and keeps it (regaccess_board.cc); the bench one per tree it switches to. An earlier one is not deleted: a screen may still hold it.
 static RegClient *g_rig_rc;
+static char g_rig_rc_root[sizeof(g_root)];
 RegClient *reg_open(char *why, int whylen)
 {
     (void)why; (void)whylen;
     static RigRcEnv env;
-    delete g_rig_rc;
-    g_rig_rc = new RegClient(env);
+    if (!g_rig_rc || strcmp(g_rig_rc_root, g_root)) {
+        g_rig_rc = new RegClient(env);
+        snprintf(g_rig_rc_root, sizeof(g_rig_rc_root), "%s", g_root);
+    }
     return g_rig_rc;
 }
 void reg_close(void) { }
 
 // ---- T327 S7: the flash drive's page (host_core_fh.cc) on a drive the bench describes: the check (flashhealth.cc needs a FAT volume, the bench has none) is
 // this rig's. g_rig_fh: 0 a tidy drive (the three slots, files in one run, no lost cluster), 1 a fragmented one (the application slot split, lost clusters, a
-// core larger than the setting); a compaction (its progress in steps) or freeing the lost clusters makes it tidy.
+// core larger than the setting), 2 the same without the lost clusters; freeing the lost clusters turns 1 into 2, a compaction (its progress in steps) makes it tidy.
 int g_rig_fh;
 static uint32_t g_rig_app_slot = 512;
 uint32_t hs_app_slot(void) { return g_rig_app_slot; }
@@ -1205,9 +1223,10 @@ bool fh_check(const FhIo &, const FhConfig &cfg, const FhCoreApp *cores, int nco
         run(cfg.bit_clusters, FH_C_BIT); run(cfg.app_clusters, FH_C_APP); run(cfg.rec_clusters, FH_C_REC);
         run(14, FH_C_DIR); run(420, FH_C_FILE);
     } else {
-        run(cfg.bit_clusters, FH_C_BIT); run(300, FH_C_APP); run(60, FH_C_FILE); run(90, FH_C_FREE); run(12, FH_C_LOST);
+        const uint8_t lost = g_rig_fh == 1 ? FH_C_LOST : FH_C_FREE;
+        run(cfg.bit_clusters, FH_C_BIT); run(300, FH_C_APP); run(60, FH_C_FILE); run(90, FH_C_FREE); run(12, lost);
         run(cfg.rec_clusters, FH_C_REC); run(140, FH_C_FILE); run(210, FH_C_APP); run(70, FH_C_FREE); run(8, FH_C_DIR);
-        run(160, FH_C_FILE); run(40, FH_C_FREE); run(9, FH_C_LOST); run(150, FH_C_FILE);
+        run(160, FH_C_FILE); run(40, FH_C_FREE); run(9, lost); run(150, FH_C_FILE);
         h->slot[FH_SLOT_APP].one_run = false;
         h->slot[FH_SLOT_APP].clusters = 510;
     }
@@ -1239,7 +1258,7 @@ bool fh_check(const FhIo &, const FhConfig &cfg, const FhCoreApp *cores, int nco
             h->over[h->over_n++] = cores[i];
         }
     }
-    if (g_rig_fh == 1 && !h->over_n) {
+    if (g_rig_fh && !h->over_n) {
         static const FhCoreApp big = { "Amiga 1200", 600 };
         h->over[h->over_n++] = big;
         h->over_max = 600;
@@ -1253,6 +1272,7 @@ bool fh_free_lost(const FhIo &, FhResult *r)
     memset(r, 0, sizeof(*r));
     r->ok = true;
     r->freed = g_rig_fh == 1 ? 21 : 0;
+    g_rig_fh = g_rig_fh == 1 ? 2 : g_rig_fh;
     return true;
 }
 bool fh_compact(const FhIo &, FhSink &, fh_progress_t prog, void *pctx, FhResult *r)
@@ -1268,7 +1288,7 @@ bool fh_compact(const FhIo &, FhSink &, fh_progress_t prog, void *pctx, FhResult
     }
     r->ok = true;
     r->files = 23;
-    r->largest_before = g_rig_fh == 1 ? 90 : 1615;
+    r->largest_before = g_rig_fh ? 90 : 1615;
     g_rig_fh = 0;
     r->largest_after = 1615;
     r->compacted = true;

@@ -329,6 +329,8 @@ void hc_dl_init(const HcDlEnv *e)
     if (e) {
         g_e = *e;
     }
+    hc_dl_leave();                                                // a new start holds no client and no question of the last one
+    g_sel = g_first = 0;
 }
 
 void hc_dl_geometry(int rows)
@@ -420,9 +422,9 @@ void hc_dl_view(HcDlView *v)
         }
     }
     if (ok == 1) {
-        snprintf(v->sub, sizeof(v->sub), "%d entries from %s", v->n, g_rc->source(last).name);
+        snprintf(v->sub, sizeof(v->sub), "%d entr%s from %s", v->n, v->n == 1 ? "y" : "ies", g_rc->source(last).name);
     } else {
-        snprintf(v->sub, sizeof(v->sub), "%d entries from %d registries", v->n, ok);
+        snprintf(v->sub, sizeof(v->sub), "%d entr%s from %d registries", v->n, v->n == 1 ? "y" : "ies", ok);
     }
     if (!v->n) {
         copy(v->empty, sizeof(v->empty), g_rc->show_test() ? "The registries list no core for this board."

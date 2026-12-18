@@ -1,5 +1,6 @@
 // Renders the boot menu screens natively (LVGL + the real hostui.cc, firmware stubbed) to PNG files, upscaled 2x
 // nearest like the pixel layer's scale 2:  tests/hostapp/render/run.sh <outdir>
+#include <functional>
 #include "../host_rig.h"                    // T236 D12: the stubbed firmware, the native layer, PNG and CHECK, shared with tools/menusim
 static char D[16384];
 static const char *dump(void) { hostui_test_dump(D, sizeof(D)); return D; }
@@ -3143,10 +3144,13 @@ static std::vector<uint8_t> slurp(const std::string &path)
 static int set_tab_of(const char *name)
 {
     static const char *const net[] = { "Ethernet", "WiFi", "FTP service", "Inspect .cfw/.ue2 for ESP32" };
-    static const char *const flash[] = { "Protect Flash from updates", "Format flash drive" };
+    static const char *const flash[] = { "Application slot", "Protect Flash from updates", "Backup while compacting", "Free lost clusters", "Compact", "Delete the core copy",
+                                         "Format flash drive" };
+    static const char *const reg[] = { "Show test entries", "Add registry by URL" };
     for (const char *n : net) if (!strcmp(name, n)) return 1;
     for (const char *n : flash) if (!strcmp(name, n)) return 2;
-    return 0;
+    for (const char *n : reg) if (!strcmp(name, n)) return 3;
+    return strstr(name, "/registry") ? 3 : 0;                    // T328 D14: a source row of tab 4 has the registry's name
 }
 // the settings row named `name` selected: its tab first (the digit key), then UP/DOWN from the top of the tab
 static bool set_pick(const char *name)
@@ -3551,7 +3555,8 @@ static void scenarios_t328(const char *out)
         hostui_test_key(KEY_F5);
         bool f5 = has("view=2 ");
         std::string dl = rows_of("download");
-        t328("S3", f5 && dl.find("The registry download comes with 0.3.5") != std::string::npos, "F5 Download holds the one line until UI-2");
+        t328("S3", f5 && dl.find("The registry download comes with 0.3.5") == std::string::npos && dl.find("  why|No registry gave its list") != std::string::npos,
+             "UI-2 replaced the one line (S24): F5 reads the registries and, with no answer (this tree has no index), says why");
         hostui_test_key(KEY_F7);
         bool f7 = has("view=3 ") && !strstr(dump(), "Ethernet|");
         hostui_test_key(KEY_F8);
@@ -3562,7 +3567,7 @@ static void scenarios_t328(const char *out)
     // S4, S5, S8, S9, S10: the tabs
     {
         hostui_test_key(KEY_F8);
-        static const int want_n[4] = { 11, 4, 2, 0 };
+        static const int want_n[4] = { 11, 4, 7, 3 };
         bool strip = true, rows = true, sel = true, nogap = true, info = true;
         for (int tab = 1; tab <= 4; tab++) {
             hostui_test_key('0' + tab);
@@ -3574,7 +3579,7 @@ static void scenarios_t328(const char *out)
             for (int k = 0; k < HC_SET_TABS; k++) { hostui_test_set_geo(-10 - k, &x1, &y1, &x2, &y2); strip_y2 = y2 > strip_y2 ? y2 : strip_y2; }
             for (int i = 0; hostui_test_set_geo(i, &x1, &y1, &x2, &y2); i++) { if (!n) first_y1 = y1; n++; }
 #if !HOSTAPP_FLASH_LOCK
-            rows = rows && n == (tab == 3 ? 1 : want_n[tab - 1]);
+            rows = rows && n == (tab == 3 ? 6 : want_n[tab - 1]);
 #else
             rows = rows && n == want_n[tab - 1];
 #endif
@@ -3588,7 +3593,7 @@ static void scenarios_t328(const char *out)
         t328("S4", strip, "the four tabs 1 Host menu, 2 Network, 3 Flash, 4 Registries; the digit marks its tab");
         t328("S5", nogap, "the first row or data box starts under the strip with no title or line between (gap <= 24 px)");
         t328("S8", info, "the info line has the selected row's help on every tab that has rows");
-        t328("S4", rows && sel, "rows per tab 11, 4, 2 (1 without the lock) and 0; the selection index stays inside the shown rows");
+        t328("S4", rows && sel, "rows per tab 11, 4, 7 (6 without the lock) and 3; the selection index stays inside the shown rows");
     }
     // S6: tab 1 rows and the divider
     {
@@ -3678,8 +3683,9 @@ static void scenarios_t328(const char *out)
         std::string s = rows_of("settings");
         size_t t3 = s.find("  tab 3|"), t4 = s.find("  tab 4|");
         std::string tab3 = s.substr(t3, t4 - t3);
-        bool ok = tab3.find("settings.format|") != std::string::npos && tab3.find("settings.format|") > tab3.find("settings.protect|") && tab3.find("DIV ") > tab3.find("settings.protect|") && hc_set_divider(2) == 1;
-        t328("S10", ok, "tab 3 holds Protect Flash from updates, then after the divider Format flash drive (T327's page replaces it in UI-2)");
+        bool ok = tab3.find("settings.format|") != std::string::npos && tab3.find("settings.format|") > tab3.find("settings.protect|") && tab3.find("DIV ") > tab3.find("settings.protect|")
+                  && tab3.find("DIV ") < tab3.find("settings.format|") && hc_set_divider(2) == 3;
+        t328("S10", ok, "tab 3 holds Protect Flash from updates and Format flash drive, the actions after the divider (T327's page, UI-2 S17)");
     }
     // S12, S13: the Ethernet page
     {
@@ -4171,9 +4177,10 @@ static void nolock_scenario(const char *out)
     CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));
     CHECK(!strstr(se, "Protect Flash"));
-    hostui_test_key('3');                                                                       // T328: the flash tab has the format row alone
+    hostui_test_key('3');                                                                       // T328, T327 S7: the flash tab without Protect
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Format flash drive=|") || (printf("flash tab: %s\n", se), false));
+    CHECK(!strcmp(se, "sel=0|Application slot=512 clusters (2048 KiB)|Backup while compacting=DDR2|Free lost clusters=|Compact=|Delete the core copy=|Format flash drive=|")
+          || (printf("flash tab: %s\n", se), false));
     hostui_test_key('1');
     snprintf(p, sizeof(p), "%s/t152_nolock_settings.png", out); png(p, 2);
 }
@@ -4217,6 +4224,7 @@ static void png_frame(const char *path, int OW, int OH)
     fclose(f);
     free(raw); free(z);
 }
+bool hc_dl_busy(void);                                            // host_core_dl.h
 static void modes_pages(const char *out)
 {
     struct { const char *name; int sys, hdmi, fw, fh; } modes[] = {
@@ -4272,16 +4280,16 @@ static void modes_pages(const char *out)
         MCHECK(!strcmp(hostui_test_net_text(98), "on, port 21, password set"));
         g_ftp = { true, FTPSTATE_PORT, false }; hostui_test_chips(true);
         hostui_test_view(4);
-        for (int tab = 1; tab <= 3; tab++) {   // S9 (R1, R2), T328 D4: every tab of F8 in turn (the digit first: the last tab persists, as the core app's areas); every row selected in turn: the rows, the info text and the note lie inside the page, none over another
+        for (int tab = 1; tab <= 4; tab++) {   // S9 (R1, R2), T328 D4: every tab of F8 in turn (the digit first: the last tab persists, as the core app's areas); every row selected in turn: the rows, the info text and the note lie inside the page, none over another
             char tn[24];
             hostui_test_key('0' + tab);
             snprintf(tn, sizeof(tn), "settings-tab%d", tab);
             page(tn);
             int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0, first_y1 = 0;
 #if HOSTAPP_FLASH_LOCK
-            const int want_rows[] = { 11, 4, 2 };
+            const int want_rows[] = { 11, 4, 7, 3 };
 #else
-            const int want_rows[] = { 11, 4, 1 };
+            const int want_rows[] = { 11, 4, 6, 3 };
 #endif
             MCHECK(hostui_test_set_geo(-3, &px1, &py1, &px2, &py2));
             if (tab == 1) {                                               // the Boot behaviour note is up: it stands in place of the info text, not over it
@@ -4298,11 +4306,15 @@ static void modes_pages(const char *out)
                     MCHECK(tx1[k] >= px1 && tx2[k] <= px2 && ty1[k] >= py1 && (k == 0 || tx1[k] > tx2[k - 1]));
                     strip_y2 = ty2[k] > strip_y2 ? ty2[k] : strip_y2;
                 }
-                if (hc_set_tab_has_data(tab - 1)) {
+                if (hc_set_tab_has_data(tab - 1) && tab == 2) {
                     int b1[4], b2[4];
                     MCHECK(hostui_test_set_geo(-21, &b1[0], &b1[1], &b1[2], &b1[3]) && hostui_test_set_geo(-22, &b2[0], &b2[1], &b2[2], &b2[3]));
                     MCHECK(b1[1] > strip_y2 && b2[1] > b1[3] && b2[3] < first_y1 && b1[0] >= px1 && b1[2] <= px2 && b2[0] >= px1 && b2[2] <= px2);      // the two boxes stand one under the other, between the strip and the rows
                     MCHECK(b2[3] <= py2);
+                } else if (hc_set_tab_has_data(tab - 1)) {                   // T327 S7: tab 3's one box (the map and the numbers) between the strip and the rows
+                    int b1[4];
+                    MCHECK(hostui_test_set_geo(-21, &b1[0], &b1[1], &b1[2], &b1[3]) && !hostui_test_set_geo(-22, &x1, &y1, &x2, &y2));
+                    MCHECK(b1[1] > strip_y2 && b1[3] < first_y1 && b1[0] >= px1 && b1[2] <= px2);
                 } else {
                     MCHECK(first_y1 > strip_y2);
                     MCHECK(!hostui_test_set_geo(-21, &x1, &y1, &x2, &y2));
@@ -4346,7 +4358,38 @@ static void modes_pages(const char *out)
             if (tab == 1) { hostui_test_key(KEY_RETURN); hostui_test_key(KEY_RETURN); }     // ... and Auto again (Last, Menu, Auto)
         }
         hostui_test_key('1');
-        hostui_test_view(4); hostui_test_key('4'); page("settings-tab4");                      // D14: the fourth tab is empty until UI-2: strip only, nothing outside
+        {   // T328 UI-2: F5 over the registries of mktree.py's tree_dl (the list, a question, a bar, the refusal box), tab 3 on a fragmented drive with its note
+            char keep[400];
+            snprintf(keep, sizeof(keep), "%s", g_root);
+            snprintf(g_root, sizeof(g_root), "%s_dl", keep);
+            hostui_test_key(KEY_F5); page("download");
+            int r1[4], r2[4];
+            MCHECK(hostui_test_set_geo(-30, &r1[0], &r1[1], &r1[2], &r1[3]) && hostui_test_set_geo(-31, &r2[0], &r2[1], &r2[2], &r2[3]) && r2[1] > r1[3] && r2[3] <= g_pl_h);
+            hostui_test_key('u'); page("download-ask"); hostui_test_key(KEY_ESCAPE);
+            static std::function<void()> bar_page;
+            static int bar_n;
+            bar_n = 0;
+            bar_page = [&]() { if (hc_dl_busy() && ++bar_n == 40) { int b[4]; MCHECK(hostui_test_set_geo(-23, &b[0], &b[1], &b[2], &b[3])); page("download-bar"); kb_push(KEY_ESCAPE); } };
+            g_rig_chunk = []() { bar_page(); };
+            for (int u = 0; u < 12; u++) hostui_test_key(KEY_UP);
+            hostui_test_key(KEY_DOWN);
+            hostui_test_ui_task(true);                                                     // <- reaches the download as the board's key does: on the UI task
+            hostui_test_key(KEY_RETURN);                                                   // Amiga 1200: 2 MiB, the bar is up from the first chunk; <- at chunk 40
+            hostui_test_ui_task(false);
+            g_rig_chunk = 0;
+            MCHECK(bar_n == 40);                                                           // <- pushed before chunk 40: the bar's next look at the keys stops it
+            g_rig_gate_fail = 2; hostui_test_key(KEY_F1); hostui_test_key(KEY_F5); page("download-refusal");
+            g_rig_gate_fail = 0;
+            snprintf(g_root, sizeof(g_root), "%s_dlempty", keep);
+            hostui_test_key(KEY_F1); hostui_test_key(KEY_F5); page("download-empty");
+            snprintf(g_root, sizeof(g_root), "%s", keep);
+            g_rig_fh = 1;
+            hostui_test_view(4); hostui_test_key('3'); page("settings-tab3-fragmented");
+            set_pick("Compact"); hostui_test_key(KEY_RETURN); page("settings-tab3-question"); hostui_test_key(KEY_ESCAPE);
+            g_rig_fh = 0;
+            hostui_test_key('4'); set_pick("Add registry by URL"); hostui_test_key(KEY_DELETE); page("settings-tab4-note");
+        }
+        hostui_test_view(4);
         hostui_test_key('1');
         g_ws.busy = false; g_ws.last = 1; hostui_test_wifi_sync();       // the stub of an earlier case may still be busy (a stale "Forgetting ...")
         set_pick("WiFi"); hostui_test_key(KEY_RETURN); page("wifi");              // T184 D3: the WiFi page of the settings
@@ -4824,6 +4867,398 @@ static void picnote(const char *out)
     hostui_test_mode(VID_SYS_PAL50, VID_HDMI_1080P);
 }
 
+// ---- T328 UI-2 (S17-S24), T327 S7 and the screens of T239.4.2 (S10, S13, S15, S16, S21, S25, S27-S30, S32, S33): F5 Download, F8 tab 3 Flash, tab 4
+// Registries. The registries are mktree.py's tree_dl_reg (the rig's https_get serves them), the drive is the rig's (g_rig_fh). Every PASS line names its
+// spec and scenario; the client's own rules (hash, .part, folder, home medium, list filter) are test_regclient's, these lines prove what the screen does with them.
+bool hc_fh_busy(void);                                            // host_core_fh.h
+extern int hostui_test_job_state(void);
+static void ui2(const char *spec, const char *sc, bool ok, const char *what)
+{
+    checks++;
+    printf("%s %s %s: %s\n", ok ? "PASS" : "FAIL", spec, sc, what);
+    fails += !ok;
+}
+static bool label_on(lv_obj_t *o, const char *text)               // a visible label under o holds the text
+{
+    if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return false;
+    if (lv_obj_check_type(o, &lv_label_class) && strstr(lv_label_get_text(o), text)) return true;
+    for (int32_t i = 0; i < (int32_t)lv_obj_get_child_count(o); i++) if (label_on(lv_obj_get_child(o, i), text)) return true;
+    return false;
+}
+static bool shown(const char *text) { lv_refr_now(NULL); return label_on(lv_screen_active(), text); }
+static bool in_menu(const char *path) { for (int i = 0; i < hc_cfg().n; i++) if (!strcmp(hc_cfg().e[i].path, path)) return true; return false; }
+static std::string dl_page(void) { return rows_of("download"); }
+static bool dl_has(const char *s) { return dl_page().find(s) != std::string::npos; }
+static std::string dl_all(void)                                   // every row of the list, the screen scrolled through it (the dump holds the shown rows)
+{
+    std::string all;
+    for (int u = 0; u < 24; u++) hostui_test_key(KEY_UP);
+    for (int k = 0; k < 24; k++) {
+        std::string d = dl_page();
+        for (size_t a = d.find("  row|"); a != std::string::npos; a = d.find("  row|", a + 1)) {
+            std::string r = d.substr(a, d.find('\n', a) - a);
+            if (r.size() >= 3 && r.compare(r.size() - 3, 3, "SEL") == 0) r.resize(r.size() - 3);
+            if (all.find(r + "\n") == std::string::npos) all += r + "\n";
+        }
+        hostui_test_key(KEY_DOWN);
+    }
+    for (int u = 0; u < 24; u++) hostui_test_key(KEY_UP);
+    return all;
+}
+static bool dl_pick(const char *name)                             // the F5 row of that name selected (from the top: the first of that name)
+{
+    for (int u = 0; u < 24; u++) hostui_test_key(KEY_UP);
+    char want[120];
+    snprintf(want, sizeof(want), "  row|%s|", name);
+    for (int k = 0; k < 24; k++) {
+        std::string d = dl_page();
+        size_t a = d.find(want);
+        if (a != std::string::npos && d.substr(a, d.find('\n', a) - a).find("SEL") != std::string::npos) return true;
+        hostui_test_key(KEY_DOWN);
+    }
+    printf("FAIL dl_pick: %s not found\n", name);
+    fails++;
+    return false;
+}
+static std::string dl_row(const char *name)
+{
+    std::string all = dl_all();
+    size_t a = all.find(std::string("  row|") + name + "|");
+    return a == std::string::npos ? "" : all.substr(a, all.find('\n', a) - a);
+}
+static std::string tab_rows(int tab)                              // the settings dump of one tab
+{
+    std::string s = rows_of("settings");
+    char a[16], b[16];
+    snprintf(a, sizeof(a), "  tab %d|", tab);
+    snprintf(b, sizeof(b), "  tab %d|", tab + 1);
+    size_t x = s.find(a), y = s.find(b);
+    return x == std::string::npos ? "" : s.substr(x, y == std::string::npos ? std::string::npos : y - x);
+}
+static std::string ui2_bar;                                       // the bar's dump line, taken between two chunks of a transfer
+static int ui2_chunks, ui2_esc_at;
+static char ui2_png[600];
+static std::string ui2_steps;
+static void ui2_chunk(void)
+{
+    if (!hc_dl_busy()) return;                                    // an index is read: no bar
+    ui2_chunks++;
+    std::string d = dl_page();
+    size_t a = d.find("  bar|");
+    if (a != std::string::npos) {
+        std::string b = d.substr(a, d.find('\n', a) - a);
+        size_t s = b.rfind('|');
+        std::string step = b.substr(s + 1);
+        if (!step.empty() && ui2_steps.find(step + ";") == std::string::npos) ui2_steps += step + ";";
+        if (ui2_bar.empty() || ui2_chunks == 40) ui2_bar = b + (d.find("<- cancels") != std::string::npos ? " FOOT" : "");
+    }
+    if (ui2_chunks == 40 && ui2_png[0]) { lv_refr_now(NULL); png(ui2_png, 2); ui2_png[0] = 0; }
+    if (ui2_esc_at && ui2_chunks == ui2_esc_at) kb_push(KEY_ESCAPE);
+}
+
+static void scenarios_ui2(const char *out)
+{
+    char main_root[400], p[600];
+    snprintf(main_root, sizeof(main_root), "%s", g_root);
+    snprintf(g_root, sizeof(g_root), "%s_dl", main_root);
+    static const char *const DLCFG = "default=0\ncore=/SD/cores/trx64u.cor|TRX64 Ultimate (C64)||0\ncore=/SD/cores/vc20.cor|VC-20 (PAL)||0\n"
+                                     "core=/SD/cores/pet.cor|Commodore PET||0\ncore=/SD/cores/zx.cor|ZX Spectrum||0\ncore=/SD/cores/nes.cor|NES||0\n";
+    g_rig_gate_fail = 0;
+    g_rig_show_test = false;
+    g_rig_fh = 1;
+    g_rig_chunk = ui2_chunk;
+    hostui_test_init(DLCFG);
+    hostui_test_ui_task(true);                                    // the keys of a running download (<-) take the board's path: on the UI task
+
+    // ---- F5: the list
+    hostui_test_key(KEY_F5);
+    {
+        std::string d = dl_page(), all = dl_all();
+        snprintf(p, sizeof(p), "%s/ui2_f5_list.png", out); png(p, 2);
+        bool cols = shown("Name") && shown("Version") && shown("Registry") && !shown("Maintainer");
+        bool marks = all.find("  row|TRX64U MultiCore host|0.3.5|trx64-mc/registry|host|host|HOST") == 0
+                     && all.find("  row|TRX64 Ultimate (C64)|1.0|trx64-mc/registry|installed|ok|") != std::string::npos
+                     && all.find("  row|VC-20 (PAL)|0.2|trx64-mc/registry|update|warn|") != std::string::npos
+                     && all.find("  row|Commodore PET|0.3|trx64-mc/registry|no source|muted|") != std::string::npos
+                     && all.find("  row|Amiga 1200|0.4.1|trx64-mc/registry||muted|") != std::string::npos
+                     && all.find("  row|ZX Spectrum|0.2.0|vecfan/registry|installed|ok|") != std::string::npos
+                     && all.find("  row|ZX Spectrum|0.2.0|trx64-mc/registry||muted|") != std::string::npos;
+        int x1[3], y1[3], x2[3], y2[3];
+        bool geo = true;
+        for (int k = 0; k < 3; k++) geo = geo && hostui_test_set_geo(-30 - k, &x1[k], &y1[k], &x2[k], &y2[k]);
+        bool apart = geo && y1[1] - y2[0] > y1[2] - y2[1];
+        if (!(cols && marks && apart)) {
+            char rt[600] = "", fp[700];
+            snprintf(fp, sizeof(fp), "%s/Flash/trx/registries.txt", g_root);
+            if (FILE *f = fopen(fp, "rb")) { size_t n = fread(rt, 1, sizeof(rt) - 1, f); rt[n] = 0; fclose(f); }
+            printf("ui2 F5 page:\n%s\nall rows:\n%s\ncols %d marks %d apart %d; registries.txt [%s] rc root [%s] root [%s]\n", d.c_str(), all.c_str(), cols, marks, apart, rt, g_rig_rc_root, g_root);
+        }
+        ui2("T328", "S21", cols && marks && apart, "F5 columns Name, Version, Registry and the mark, no Maintainer; the host update first, set apart (gap to the next row larger than between two cores)");
+        ui2("T239.4.2", "S10", marks, "marks installed (ok), update (warn), no source, host; a core of another source has none; no maintenance state");
+        ui2("T328", "S24", d.find("comes with 0.3.5") == std::string::npos && !shown("comes with 0.3.5") && d.find("  sub|10 entries from 2 registries") != std::string::npos,
+            "the placeholder line is gone: F5 lists 10 entries from 2 registries");
+        bool hidden = all.find("Example core") == std::string::npos, notest = all.find("Vectrex") == std::string::npos && all.find("Intellivision") == std::string::npos;
+        bool nofield = all.find("  row|NES|0.1.2|trx64-mc/registry|update|warn|") != std::string::npos;
+        ui2("T239.4.2", "S29", nofield, "NES, an entry without the field listed, is shown as stable (with Show test entries off)");
+        bool u_foot = d.find("U update all") != std::string::npos;
+        // Show test entries on (tab 4, its row), then F5 again
+        hostui_test_key(KEY_F8);
+        hostui_test_key('4');
+        std::string t4 = tab_rows(4);
+        bool off0 = t4.find("settings.showtest|Show test entries|Off|") != std::string::npos;
+        set_pick("Show test entries");
+        hostui_test_key(KEY_RETURN);
+        bool on = rs_show_test() && tab_rows(4).find("settings.showtest|Show test entries|On|") != std::string::npos && hostui_test_pages() == 0;
+        hostui_test_key(KEY_F5);
+        std::string allt = dl_all();
+        bool withtest = allt.find("  row|Vectrex|0.1.0|trx64-mc/registry|test|muted|") != std::string::npos && allt.find("  row|Intellivision|0.1.0|vecfan/registry|test|muted|") != std::string::npos
+                        && allt.find("Example core") == std::string::npos && dl_has("  sub|12 entries from 2 registries");
+        hostui_test_key(KEY_F8);
+        hostui_test_key('4');
+        set_pick("Show test entries");
+        hostui_test_key(KEY_LEFT);
+        bool off1 = !rs_show_test() && tab_rows(4).find("settings.showtest|Show test entries|Off|") != std::string::npos;
+        hostui_test_key(KEY_F5);
+        ui2("T239.4.2", "S27", hidden && allt.find("Example core") == std::string::npos, "the hidden Example core is not in F5, with Show test entries off and on");
+        ui2("T239.4.2", "S28", notest && withtest && dl_all().find("Vectrex") == std::string::npos, "off: no test entry; on: Vectrex and Intellivision marked test (12 entries); off again: gone");
+        ui2("T328", "S19", off0 && on && off1, "tab 4 holds Show test entries, Off at first, changed in its row (RETURN On, LEFT Off), no page opens");
+        ui2("T239.4.2", "S30", off0 && on && off1, "the row of F8 tab 4: Off in a new installation, changed in its row, stored through rs_show_test_set");
+        ui2("T328", "D21", u_foot, "the foot names U while a row is marked update");
+    }
+
+    // ---- S13: the menu is full
+    {
+        std::string full = "default=0\n";
+        for (int i = 0; i < BOOT_MAX; i++) { char l[80]; snprintf(l, sizeof(l), "core=/SD/cores/m%d.cor|M%d||0\n", i, i); full += l; }
+        hostui_test_init(full.c_str());
+        hostui_test_key(KEY_F5);
+        dl_pick("Commodore 128");
+        const int g0 = g_rig_get_calls;
+        hostui_test_key(KEY_RETURN);
+        ui2("T239.4.2", "S13", dl_has("Menu full (32/32): remove one in F5 first.|bad") && g_rig_get_calls == g0 && fsize("/SD/cores/c128.cor") < 0 && hc_cfg().n == BOOT_MAX,
+            "RETURN with 32 entries: Menu full (32/32) in the error colour, nothing fetched, nothing written, no line added");
+    }
+
+    // ---- S20: install, download, remove; S33: the bar and the cancel
+    hostui_test_init(DLCFG);
+    hostui_test_key(KEY_F5);
+    {
+        dl_pick("Amiga 1200");
+        ui2_chunks = 0; ui2_esc_at = 64; ui2_bar.clear();
+        hostui_test_key(KEY_RETURN);
+        bool cancelled = dl_has("  note|Amiga 1200: cancelled, nothing was kept|") && fsize("/SD/cores/amiga1200.cor") < 0 && fsize("/SD/cores/amiga1200.cor.part") < 0
+                         && !in_menu("/SD/cores/amiga1200.cor") && ui2_chunks == 64;
+        ui2_esc_at = 0; ui2_chunks = 0; ui2_bar.clear();
+        snprintf(ui2_png, sizeof(ui2_png), "%s/ui2_f5_bar.png", out);
+        hostui_test_key(KEY_RETURN);
+        ui2_png[0] = 0;
+        bool bar = ui2_bar.find("  bar|Downloading Amiga 1200 0.4.1|638,976 of 2,101,627 bytes|30 %|") == 0 && ui2_bar.find("FOOT") != std::string::npos;
+        bool inst = fsize("/SD/cores/amiga1200.cor") > 2000000 && in_menu("/SD/cores/amiga1200.cor") && dl_has("  note|Installed: /SD/cores/amiga1200.cor, in the boot menu|")
+                    && dl_row("Amiga 1200").find("|installed|ok|") != std::string::npos;
+        printf("ui2 bar: %s (chunks %d) cancelled %d inst %d\n%s\n", ui2_bar.c_str(), ui2_chunks, cancelled, inst, dl_page().c_str());
+        ui2("T239.4.2", "S33", bar && cancelled, "the bar: name, bytes of the size, percent, <- cancels in the foot; <- at the half stops it: nothing kept, no .part, not in the menu");
+        ui2("T328", "D22", bar, "every download shows its bar (Downloading Amiga 1200 0.4.1, 638,976 of 2,101,627 bytes, 30 %)");
+        dl_pick("Commodore 128");
+        hostui_test_key('i');
+        bool i_key = fsize("/SD/cores/c128.cor") > 0 && in_menu("/SD/cores/c128.cor") && dl_row("Commodore 128").find("|installed|ok|") != std::string::npos;
+        dl_pick("TI-99/4A");
+        const int n0 = hc_cfg().n;
+        hostui_test_key('d');
+        bool d_key = fsize("/SD/cores/ti99.cor") > 0 && !in_menu("/SD/cores/ti99.cor") && hc_cfg().n == n0 && dl_has("  note|Downloaded: /SD/cores/ti99.cor (not in the boot menu)|");
+        mkd("/SD/cores/c128/saves");
+        put("/SD/cores/c128/saves/game.sav", 64, 3);
+        dl_pick("Commodore 128");
+        hostui_test_key(KEY_DELETE);
+        bool asked = dl_has("  note|Remove Commodore 128 from SD? RETURN = yes, <- = no|") && dl_page().find("RETURN yes") != std::string::npos;
+        snprintf(p, sizeof(p), "%s/ui2_f5_remove_q.png", out); png(p, 2);
+        hostui_test_key(KEY_ESCAPE);
+        bool kept = fsize("/SD/cores/c128.cor") > 0 && in_menu("/SD/cores/c128.cor");
+        hostui_test_key(KEY_DELETE);
+        hostui_test_key(KEY_RETURN);
+        bool removed = fsize("/SD/cores/c128.cor") < 0 && !in_menu("/SD/cores/c128.cor") && same_as("/SD/cores/c128/saves/game.sav", 64, 3)
+                       && dl_has("  note|Commodore 128 removed; its folder stays|") && dl_row("Commodore 128").find("|trx64-mc/registry||muted|") != std::string::npos;
+        ui2("T328", "S20", inst && i_key && d_key && asked && kept && removed, "RETURN and I install and add to the boot menu, D only downloads; DEL asks, <- keeps it, RETURN removes it");
+        ui2("T239.4.2", "S15", removed, "the remove from F5: the .cor and its menu line go, the folder with its saves stays");
+    }
+
+    // ---- S32: U, one question with the count, the host not counted, the summary
+    {
+        hostui_test_key(KEY_F1);
+        hostui_test_key(KEY_F5);
+        const int g0 = g_rig_get_calls;
+        hostui_test_key('u');
+        bool q = dl_has("  note|Update 2 cores? RETURN = yes, <- = no|");
+        snprintf(p, sizeof(p), "%s/ui2_f5_update_all_q.png", out); png(p, 2);
+        hostui_test_key(KEY_ESCAPE);
+        bool no = g_rig_get_calls == g0;
+        ui2_steps.clear();
+        hostui_test_key('u');
+        hostui_test_key(KEY_RETURN);
+        std::string d = dl_page();
+        size_t a = d.find("  note|");
+        printf("ui2 update all: %s; steps %s\n", d.substr(a, d.find('\n', a) - a).c_str(), ui2_steps.c_str());
+        bool sum = d.find("  note|Updated 1 of 2 cores. Not updated: NES") != std::string::npos;
+        bool vc = dl_row("VC-20 (PAL)").find("|installed|ok|") != std::string::npos, nes = dl_row("NES").find("|update|warn|") != std::string::npos;
+        bool host = dl_row("TRX64U MultiCore host").find("|host|host|HOST") != std::string::npos;
+        bool steps = ui2_steps == "core 1 of 2;core 2 of 2;";
+        ui2("T239.4.2", "S32", q && no && sum && vc && nes && host && steps, "U asks once with the count (2, the host not counted), <- does nothing; core 1 of 2, 2 of 2; VC-20 updated, NES named with its reason and still marked update");
+        ui2("T328", "D21", q && sum, "U updates all marked rows after one question and ends with a summary");
+        dl_pick("NES");
+        hostui_test_key(KEY_DELETE);
+        hostui_test_key(KEY_RETURN);
+        ui2("T328", "D21", dl_page().find("U update all") == std::string::npos && dl_page().find("D download") != std::string::npos, "with no row marked update the foot does not name U");
+    }
+
+    // ---- tab 4: the sources (S18, S22, T239.4.2 S21)
+    {
+        hostui_test_key(KEY_F8);
+        hostui_test_key('4');
+        std::string t = tab_rows(4);
+        bool order = t.find("settings.showtest|") < t.find("settings.source|trx64-mc/registry|default|") && t.find("settings.source|trx64-mc/registry|") < t.find("settings.source|vecfan/registry||")
+                     && t.find("settings.source|vecfan/registry|") < t.find("settings.regadd|Add registry by URL|") && t.find("|DIV ") != std::string::npos;
+        snprintf(p, sizeof(p), "%s/ui2_tab4.png", out); png(p, 2);
+        set_pick("trx64-mc/registry");
+        hostui_test_key(KEY_DELETE);
+        bool stays = strstr(hostui_test_set_text(-2), "The official registry stays") && tab_rows(4).find("trx64-mc/registry") != std::string::npos;
+        set_pick("Add registry by URL");
+        g_key_gap_ms = 300;
+        kb_push(KEY_CLEAR); kb_type("https://github.com/demo/registry"); kb_push(KEY_RETURN);
+        hostui_test_key('a');
+        g_key_gap_ms = 0;
+        char txt[512] = "";
+        hostfs_load("/Flash/trx/registries.txt", txt, sizeof(txt) - 1);
+        bool added = tab_rows(4).find("settings.source|demo/registry|") != std::string::npos && strstr(txt, "https://github.com/demo/registry");
+        if (!added) printf("ui2 add: note [%s] txt [%s] job %d\n%s\n", hostui_test_set_text(-2), txt, hostui_test_job_state(), tab_rows(4).c_str());
+        hostui_test_key(KEY_F5);
+        bool others = dl_has("  sub|10 entries from 2 registries") && dl_row("TI-99/4A").find("vecfan/registry") != std::string::npos;
+        hostui_test_key(KEY_F8);
+        hostui_test_key('4');
+        set_pick("demo/registry");
+        hostui_test_key(KEY_DELETE);
+        bool q = strstr(hostui_test_set_text(-2), "Remove demo/registry? RETURN = yes, <- = no") != 0;
+        snprintf(p, sizeof(p), "%s/ui2_tab4_remove_q.png", out); png(p, 2);
+        hostui_test_key(KEY_ESCAPE);
+        bool kept = tab_rows(4).find("settings.source|demo/registry|") != std::string::npos;
+        set_pick("demo/registry");
+        hostui_test_key(KEY_DELETE);
+        hostui_test_key(KEY_RETURN);
+        bool gone = tab_rows(4).find("demo/registry") == std::string::npos;
+        set_pick("vecfan/registry");
+        hostui_test_key(KEY_DELETE);
+        hostui_test_key(KEY_RETURN);
+        bool note = strstr(hostui_test_set_text(-2), "vecfan/registry removed; its cores stay, marked no source in F5") != 0;
+        hostui_test_key(KEY_F5);
+        std::string all = dl_all();
+        bool nosrc = all.find("  row|ZX Spectrum|0.2.0|trx64-mc/registry|no source|muted|") != std::string::npos && all.find("vecfan/registry") == std::string::npos
+                     && fsize("/SD/cores/zx.cor") > 0 && in_menu("/SD/cores/zx.cor") && fsize("/SD/cores/ti99.cor") > 0;
+        snprintf(p, sizeof(p), "%s/ui2_f5_nosource.png", out); png(p, 2);
+        ui2("T328", "S18", order && stays && added && q && kept && gone, "tab 4: the official registry first (default, DEL refused), A adds one by URL (text entry, stored), DEL asks, <- keeps, RETURN removes");
+        ui2("T239.4.2", "S21", order && stays && added && gone && others, "one shipped source, first, not removable; add by URL; remove one added; a source without an index leaves the others (10 entries from 2)");
+        ui2("T328", "S22", note && nosrc, "vecfan removed: ZX Spectrum stays installed and in the menu, its row (the official's) is marked no source; TI-99/4A's file stays");
+    }
+
+    // ---- S16: the home medium is asked with an empty boot menu
+    {
+        hostui_test_init("default=0\n");
+        hostui_test_key(KEY_F5);
+        dl_pick("Commodore 128");
+        hostui_test_key(KEY_RETURN);
+        bool ask = dl_has("  note|No core yet: put the cores on SD? RETURN = yes, <- = no|");
+        snprintf(p, sizeof(p), "%s/ui2_f5_home_q.png", out); png(p, 2);
+        hostui_test_key(KEY_RIGHT);
+        bool next = dl_has("  note|No core yet: put the cores on Usb0? RETURN = yes, <- = no|");
+        hostui_test_key(KEY_RETURN);
+        bool there = fsize("/Usb0/cores/c128.cor") > 0 && in_menu("/Usb0/cores/c128.cor");
+        ui2("T239.4.2", "S16", ask && next && there, "an empty boot menu: F5 asks for the medium once (LEFT/RIGHT another), the core goes there and into the menu");
+    }
+
+    // ---- S23 / S25: the refusal box
+    {
+        static const char *const lab[4] = { "Network", "Clock", "TLS", "Random generator" };
+        bool all_ok = true;
+        for (int f = 1; f <= 4; f++) {
+            g_rig_gate_fail = f;
+            hostui_test_key(KEY_F1);
+            hostui_test_key(KEY_F5);
+            std::string d = dl_page();
+            bool ok = d.find("  sub|Registry not read") != std::string::npos && d.find("RETURN try again") != std::string::npos && d.find("  why|Nothing can be downloaded.") != std::string::npos;
+            for (int i = 0; i < 4; i++) {
+                char want[96];
+                snprintf(want, sizeof(want), "  gate|%s|", lab[i]);
+                size_t a = d.find(want);
+                ok = ok && a != std::string::npos && d.substr(a, d.find('\n', a) - a).find(i + 1 == f ? "|bad" : "|ok") != std::string::npos;
+            }
+            if (f == 2) { snprintf(p, sizeof(p), "%s/ui2_f5_refusal.png", out); png(p, 2); }
+            all_ok = all_ok && ok;
+        }
+        g_rig_gate_fail = 0;
+        hostui_test_key(KEY_RETURN);
+        bool retry = dl_has("entries from");
+        ui2("T328", "S23", all_ok && retry, "nothing can be downloaded: Network, Clock, TLS, Random generator, the failing one in the error colour (each in turn), RETURN tries again");
+        ui2("T239.4.2", "S25", all_ok, "the registry page names which of the four fails and offers nothing to write");
+    }
+
+    // ---- T327 S7, T328 S17: tab 3 Flash Health & Maintenance
+    {
+        g_rig_fh = 1;
+        hostui_test_init(DLCFG);
+        hostui_test_key(KEY_F8);
+        hostui_test_key('3');
+        std::string t = tab_rows(3);
+        snprintf(p, sizeof(p), "%s/ui2_tab3_fragmented.png", out); png(p, 2);
+        auto at = [&](const char *k) { return t.find(k); };
+        bool order = at("settings.appslot|Application slot|512 clusters (2048 KiB)|") < at("settings.protect|") && at("settings.protect|") < at("settings.fhbackup|Backup while compacting|DDR2|")
+                     && at("settings.fhbackup|") < at("settings.freelost|") && at("settings.freelost|") < at("settings.compact|") && at("settings.compact|") < at("settings.delcopy|")
+                     && at("settings.delcopy|") < at("settings.format|") && t.find("|DIV ", at("settings.freelost|")) < at("settings.compact|") && hc_set_divider(2) == 3;
+        bool data = t.find("    map|") != std::string::npos && t.find("L", t.find("    map|")) != std::string::npos
+                    && t.find("    data|Largest free run|812 clusters (3.2 MiB); 1012 free in pieces|") != std::string::npos
+                    && t.find("    data|Lost / bad|21 lost, 0 bad|warn") != std::string::npos && t.find("    data|Slots|") != std::string::npos
+                    && t.find("    data|Check|Amiga 1200 needs 600 clusters: raise the slot|warn") != std::string::npos;
+        bool d6 = strstr(hostui_test_set_text(-2), "Amiga 1200 needs 600 clusters: raise the Application slot") != 0;
+        int x1, y1, x2, y2;
+        bool box = hostui_test_set_geo(-21, &x1, &y1, &x2, &y2);
+        set_pick("Application slot");
+        hostui_test_key(KEY_RIGHT);
+        bool slot = hs_app_slot() == 576 && fh_board_app_clusters() == 576 && tab_rows(3).find("settings.appslot|Application slot|576 clusters (2304 KiB)|") != std::string::npos;
+        hostui_test_key(KEY_LEFT);
+        slot = slot && hs_app_slot() == 512 && fh_board_app_clusters() == 512;
+        set_pick("Backup while compacting");
+        hostui_test_key(KEY_RIGHT);
+        bool backup = tab_rows(3).find("settings.fhbackup|Backup while compacting|SD card|") != std::string::npos;
+        set_pick("Compact");
+        hostui_test_key(KEY_RETURN);
+        bool cq = strstr(hostui_test_set_text(-2), "Compact /Flash, backup on the SD card? RETURN = yes, <- = no") != 0;
+        snprintf(p, sizeof(p), "%s/ui2_tab3_compact_q.png", out); png(p, 2);
+        hostui_test_key(KEY_ESCAPE);
+        set_pick("Backup while compacting");
+        hostui_test_key(KEY_RIGHT);
+        backup = backup && tab_rows(3).find("settings.fhbackup|Backup while compacting|DDR2|") != std::string::npos;
+        set_pick("Free lost clusters");
+        hostui_test_key(KEY_RETURN);
+        std::string t2 = tab_rows(3);
+        bool freed = t2.find("    data|Lost / bad|0 lost, 0 bad|") != std::string::npos && g_rig_fh == 2;
+        printf("ui2 free lost: %s\n", hostui_test_set_text(-2));
+        set_pick("Compact");
+        hostui_test_key(KEY_RETURN);
+        bool cq2 = strstr(hostui_test_set_text(-2), "Compact /Flash, backup in DDR2? RETURN = yes, <- = no") != 0;
+        hostui_test_key(KEY_RETURN);
+        std::string t3 = tab_rows(3);
+        bool compacted = strstr(hostui_test_set_text(-2), "Compacted 23 files: largest free run 1615 clusters (was 90)") != 0 && g_rig_fh == 0
+                         && t3.find("    data|Check|Nothing to tidy.|") != std::string::npos && !hc_fh_busy();
+        printf("ui2 compact: %s\n", hostui_test_set_text(-2));
+        snprintf(p, sizeof(p), "%s/ui2_tab3_tidy.png", out); png(p, 2);
+        ui2("T327", "S7", order && data && d6 && box && slot && backup && cq && freed && cq2 && compacted,
+            "Flash Health & Maintenance: the map, largest free run and the free clusters in pieces, lost/bad, slots, the check; the D6 note; the slot setting stored and set; the backup place in the question; free lost, compact");
+        ui2("T328", "S17", order && box, "tab 3 carries T327's page: the options (Application slot, Protect, Backup), the divider, the actions (Free lost clusters, Compact, Delete the core copy, Format)");
+    }
+
+    hostui_test_ui_task(false);
+    g_rig_chunk = 0;
+    g_rig_fh = 0;
+    g_rig_show_test = false;
+    snprintf(g_root, sizeof(g_root), "%s", main_root);
+}
+
 int main(int argc, char **argv)
 {
     setvbuf(stdout, NULL, _IOLBF, 0);                 // a crash later must still have printed the FAIL that went red first
@@ -4993,6 +5428,7 @@ int main(int argc, char **argv)
     api_remote_start_timeout();
     api_asked_remove();
     modes_pages(out);
+    scenarios_ui2(out);                              // after the modes: they draw F5 over the tree as mktree.py made it
     areas();
     printf("render bench: %d checks, %d failed\n", checks, fails);
     return fails != 0;

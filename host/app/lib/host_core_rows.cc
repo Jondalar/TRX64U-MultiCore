@@ -1412,6 +1412,9 @@ int dump_download(char *out, int cap)
     static HcDlView v;
     hc_dl_view(&v);
     o.add("page download|%s|%s\n", hc_page_title("download"), v.foot >= 0 ? hc_foot(v.foot) : "");
+    if (v.state == HDL_CLOSED) {                                // F5 is not open: no registry was read
+        return o.n;
+    }
     o.add("  sub|%s\n", v.sub);
     if (v.state == HDL_GATE || v.state == HDL_NOCLIENT || v.state == HDL_NOINDEX) {
         for (int i = 0; v.state == HDL_GATE && i < 4; i++) {

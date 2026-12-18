@@ -1479,7 +1479,6 @@ static TrxBoxRow wm_row[NS_N];                              // the WiFi page's r
 static lv_obj_t *wm_root, *wm_a, *wm_b, *wm_c, *wm_note;   // the WiFi page of the settings (F8): its root, the three state lines, its note
 static TrxBoxRow em_row[EN_N];                              // T328 D13: the Ethernet page's rows
 static lv_obj_t *em_root, *em_a, *em_b, *em_c, *em_note;
-static lv_obj_t *dl_note;                                   // F5 Download: the line until UI-2
 
 static int set_top(void) { return COMPACT ? 4 : 8; }       // the tab strip's y in the page
 static int set_y0(void) { return set_top() + trx_tabstrip_h() + (COMPACT ? 8 : 12); }   // the first row (tab 1) or the data box (tab 2)
@@ -1608,7 +1607,7 @@ static void build_download(void)
         trx_cells_set(&dl_head, 0, "Name");
         trx_cells_set(&dl_head, 1, "Version");
         trx_cells_set(&dl_head, 2, "Registry");                  // D17: the registry, not the maintainer
-        dl_empty = trx_page_hint(p, CX0, dl_y0 + 4, "");
+        dl_empty = trx_txt(p, CX0, dl_y0 + 4, "", F_TEXT, C_MUTED, CW);          // an empty list's hint, wrapped in the column
     }
     const int lh = lv_font_get_line_height(F_TEXT), ty = dl_sh - 2 < lh ? (dl_sh - 2 - lh) / 2 : (dl_sh - lh) / 2;
     const int bh = dl_sh - (COMPACT ? 8 : 10), bty = (bh - 2 - lv_font_get_line_height(F_SMALL)) / 2;
@@ -6196,6 +6195,8 @@ bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2)
         o = which == -21 ? (nv.stab == 2 ? f_box : n_box1) : n_box2;
     } else if (which == -23) {                                          // T328 D22: the bar of a download on F5
         o = dl_bar_box;
+    } else if (which <= -30 && which > -30 - HC_DL_ROWS) {              // T328 D18: F5's row k (-30 - k)
+        o = dl_row[-30 - which].box;
     }
     if (!o) {
         return false;
