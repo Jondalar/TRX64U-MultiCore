@@ -300,6 +300,14 @@ The description record (TOML A, `tools/descrec.py`) is new: an application built
 - **Unknown core (T318).** `wizpanel` has the picture state `WIZP_PIC_UNKNOWN` (a yellow "?").
 
 
+## What is new in 0.6.7 (base API 4.3, a fix)
+
+The base API stays 4.3. Only `tools/descrec.py` changes.
+
+- **The pack checks a file row as the start does (T239.3 D17).** `cor_pack.py pack` and `check --ops` (`descrec.py check_ops`) refused every file row
+  (`file = true`, kind 3) whose `apply` takes one text `path`: they checked it as a row of values (one number or enum `value`). The start
+  (`desc_check.cc`) asks for one text `path` (`ARG_STRING`; `ARG_PATH` is refused). The pack now asks the same. A folder row (kind 4) is checked as before.
+
 ## What is new in 0.6.6 (base API 4.3, T323)
 
 The base API is 4.3 (4.2 is released with SDK 0.6.4 and 0.6.5 and stays as it was). A library built against 4.0 to 4.2 loads and runs on 4.3 unchanged.

@@ -501,6 +501,18 @@ class AgainstTheApplication(unittest.TestCase):
         ops, states = D.load_ops(ops_text())
         return D.check_ops(D.parse_desc(D.compile_text(text)), ops, states)
 
+    def test_a_file_row_is_checked_as_the_start_checks_it(self):
+        # T239.3 D17: the apply of a file row takes one text "path" (desc_check.cc); a folder row (kind 4) stays a "value" operation, as there
+        def arg(name, typ):
+            return {"name": name, "type": typ, "lo": 0, "hi": 519, "maxlen": 519, "labels": []}
+        row = MIN + '\n[[core_setting]]\nkey = "Kernal file"\nfile = true\nwhen = "reset"\napply = "a.rom"\n'
+        rec = D.parse_desc(D.compile_text(row))
+        self.assertEqual(D.check_ops(rec, {"a.rom": [arg("path", "string")]}, set()), [])
+        for ops in ({}, {"a.rom": [arg("value", "int")]}, {"a.rom": [arg("path", "path")]}, {"a.rom": [arg("path", "string"), arg("x", "int")]}):
+            self.assertEqual(len(D.check_ops(rec, ops, set())), 1, ops)
+        folder = MIN + '\n[[core_setting]]\nkey = "Kit folder"\nfolder = true\nmaxlen = 60\ndefault = ""\napply = "a.kit"\n'
+        self.assertEqual(len(D.check_ops(D.parse_desc(D.compile_text(folder)), {"a.kit": [arg("path", "string")]}, set())), 1)
+
     def test_a_check_that_sees_nothing_is_no_check(self):
         # the export that names nothing refuses everything: the check is not vacuous
         bad = D.check_ops(D.parse_desc(D.compile_text(menu_text())), {}, set())
