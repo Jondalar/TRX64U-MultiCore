@@ -125,6 +125,17 @@ void hc_ui_go(int view)
     }
 }
 
+// T328 D4: F8's tab changes. Every path that picks a tab comes here (the digits, nav.net, a coach step, the model's focus and step): the tab that comes up
+// reads what it shows (hc_ui_set_tab_enter), at once while F8 is up, else when hc_ui_go opens F8 on it. Picking the tab that is up reads nothing.
+void hc_ui_set_tab(int tab)
+{
+    const int t0 = hc_nav().stab;
+    hc_nav_set_tab(tab);
+    if (hc_nav().stab != t0 && hc_nav().view == HCV_SET) {
+        hc_ui_set_tab_enter();
+    }
+}
+
 // T327 S7, T328 D14: a tab of F8 is opened: tab 3 reads the drive again, tab 4 the list of sources
 void hc_ui_set_tab_enter(void)
 {
@@ -453,7 +464,7 @@ void hc_ui_settings_change(int kind, int dir)
     }
     case SK_REGADD:
         if (dir > 0) {
-            hc_ui_reg_add_open(0);
+            hc_ui_reg_add_open(0);                       // the service's step (no key opened it); RETURN and RIGHT pass their key (settings_key)
         }
         break;
     case SK_REPORT:
@@ -538,7 +549,9 @@ void power_answer(int act)
     }
     if (format) {                                       // T327 D10
         const char *why = "not on this screen";
-        if (g_env.format_flash && g_env.format_flash(g_env.ctx, &why)) {
+        const bool ok = g_env.format_flash && g_env.format_flash(g_env.ctx, &why);
+        hc_fh_invalidate();                             // tab 3 reads the drive again, formatted or not: a failed format may have written part of it
+        if (ok) {
             hc_ui_note("/Flash formatted. Copy your files back by FTP.", HCT_OK);
         } else {
             char m[120];
@@ -581,12 +594,8 @@ void settings_key(int act, int rawk)
     }
     g_changed = true;
     if (act >= HCA_SET_TAB1 && act <= HCA_SET_TAB4) {                       // T328 D4: the digits pick the tab
-        const int t0 = hc_nav().stab;
-        hc_nav_set_tab(act - HCA_SET_TAB1);
         hc_note_clear();
-        if (hc_nav().stab != t0) {
-            hc_ui_set_tab_enter();
-        }
+        hc_ui_set_tab(act - HCA_SET_TAB1);
         return;
     }
     if (act == HCA_REG_ADD || act == HCA_REG_REMOVE) {                     // T328 D14, D16: tab 4's A and DEL
@@ -641,6 +650,8 @@ void settings_key(int act, int rawk)
         hc_note_clear();                    // S9: the note of the last change belongs to that row; it goes when the selection moves
     } else if (kinds[hc_nav().ssel] == SK_HDMI && act == HCA_SET_ACTIVATE) {
         hc_ui_pm_open();
+    } else if (kinds[hc_nav().ssel] == SK_REGADD && (act == HCA_SET_ACTIVATE || act == HCA_SET_INC)) {
+        hc_ui_reg_add_open(rawk);           // the key that opened the field: its auto-repeat is not typed into it, as with A (above) and the WiFi page
     } else if (act == HCA_SET_DEC || act == HCA_SET_INC || act == HCA_SET_ACTIVATE) {
         hc_ui_settings_change(kinds[hc_nav().ssel], act == HCA_SET_DEC ? -1 : 1);
     }
@@ -1209,7 +1220,7 @@ void hc_ui_input(int k, HcUiResult *res)
     case HCA_NAV_BROWSE: hc_ui_go(HCV_BROWSE); res->redraw = true; return;
     case HCA_NAV_DOWNLOAD: hc_ui_go(HCV_DOWNLOAD); res->redraw = true; return;
     case HCA_NAV_EDIT: hc_ui_go(HCV_EDIT); res->redraw = true; return;
-    case HCA_NAV_NET: hc_ui_go(HCV_SET); hc_nav_set_tab(1); res->redraw = true; return;      // T328: the old F7 page's name is F8 tab 2 Network (no key)
+    case HCA_NAV_NET: hc_ui_set_tab(1); hc_ui_go(HCV_SET); res->redraw = true; return;      // T328: the old F7 page's name is F8 tab 2 Network (no key)
     case HCA_NAV_SETTINGS: hc_ui_go(HCV_SET); res->redraw = true; return;       // SHIFT+F7 on the C64 keyboard
     // The old web page's commands (T106), as intents of the service: from any view, the screen stays where it is. The answer the page shows is set here.
     case HCA_WEB_START:
@@ -1494,11 +1505,12 @@ bool hc_ui_wiz_go(void *, const char *name)
     static const int VIEW[] = { HCV_MENU, HCV_BROWSE, HCV_DOWNLOAD, HCV_EDIT, HCV_SET, HCV_SET };
     for (int i = 0; i < 6; i++) {
         if (!strcmp(name, NAV[i])) {
-            if (v.view != VIEW[i] || hc_cfgov_is_open() || (i == 4 && v.stab != 1)) {
-                hc_ui_go(VIEW[i]);
-            }
+            const bool go = v.view != VIEW[i] || hc_cfgov_is_open() || (i == 4 && v.stab != 1);
             if (i == 4) {
-                hc_nav_set_tab(1);                          // T328: the old F7 page's name is F8 tab 2 Network
+                hc_ui_set_tab(1);                           // T328: the old F7 page's name is F8 tab 2 Network
+            }
+            if (go) {
+                hc_ui_go(VIEW[i]);
             }
             return true;
         }
@@ -1536,13 +1548,13 @@ bool hc_ui_wiz_go(void *, const char *name)
         return v.bn > 0 && !strcmp(v.bpath, name + 7);
     }
     if (!strcmp(name, "set.cores_open")) {
+        hc_ui_set_tab(hc_set_tab_of(SK_CORES));
         if (v.view != HCV_SET) {
             hc_ui_go(HCV_SET);
         }
         if (v.pm_mode) {
             hc_ui_go(HCV_SET);
         }
-        hc_nav_set_tab(hc_set_tab_of(SK_CORES));
         if (v.cm_mode == HCM_OFF && g_env.cm) {
             return hc_cm_open(*g_env.cm);
         }
@@ -1554,13 +1566,16 @@ bool hc_ui_wiz_go(void *, const char *name)
         snprintf(id, sizeof(id), "settings.%s", hc_set_id(kind));
         int tab = hc_set_tab_of(kind);
         if (!strcmp(id, name) && tab >= 0) {
+            if (v.view != HCV_SET) {
+                hc_ui_set_tab(tab);                         // T328: F8 opens on the row's tab, hc_ui_go reads it
+            }
             if (v.view != HCV_SET || v.cm_mode != HCM_OFF || v.pm_mode || v.wm_mode || v.em_mode) {
                 if (v.cm_mode != HCM_OFF) {
                     hc_cm_close();
                 }
                 hc_ui_go(HCV_SET);
             }
-            hc_nav_set_tab(tab);                            // T328: the row's tab comes up first
+            hc_ui_set_tab(tab);                             // F8 was up on another tab: it changes now and reads (after the page closed: its note stays)
             int kinds[HC_SET_KINDS_CAP], n = hc_set_kinds(kinds);
             for (int i = 0; i < n; i++) {
                 if (kinds[i] == kind) {

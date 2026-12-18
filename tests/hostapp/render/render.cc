@@ -5314,6 +5314,9 @@ static void scenarios_ui2(const char *out)
     snprintf(g_root, sizeof(g_root), "%s", main_root);
 }
 
+#include "host_core_model.h"
+#include "host_core_ui.h"
+#include "host_core_dl.h"
 // ---- the pre-push review of rel035 (2026-12-18): the fixes of the UI findings, each with its scenario. Runs last: it changes the menu and the browser.
 static void review_rel035(const char *out)
 {
@@ -5341,6 +5344,93 @@ static void review_rel035(const char *out)
         const int ed = hostui_test_anchor_nav("nav:nav.edit");
         rail = rail && ed >= 0 && !strcmp(hc_nav_key(ed), "F7") && !strcmp(hostui_test_nav_name(ed), "Edit menu") && hostui_test_anchor_nav("nav:nav.net") == HCV_SET;
         t328("D1", rail, "a tour's rail anchors mark their own item: nav:nav.edit marks F7 Edit menu (it marked F5 Download), nav:nav.download F5, nav:nav.net F8 System");
+    }
+    const char *const one = "default=0\ncore=/SD/cores/trx64.cor|C64||0\n";
+    // D4 (finding 5): every path that changes F8's tab reads the tab that comes up (tab 3 the drive, tab 4 the list of sources): the model's focus (the
+    // service), a coach step's goto, and from another view only the tab F8 opens on
+    {
+        HostModel *m = hc_model();
+        hostui_test_init(one);
+        hostui_test_key(KEY_F8);
+        hostui_test_key('1');
+        int f0 = g_rig_fh_checks, r0 = g_rig_reg_opens;
+        m->field_focus("settings.format");
+        const bool m3 = m->set_tab() == 2 && g_rig_fh_checks > f0;
+        m->field_focus("settings.showtest");
+        const bool m4 = m->set_tab() == 3 && g_rig_reg_opens > r0;
+        hostui_test_key('1');
+        f0 = g_rig_fh_checks; r0 = g_rig_reg_opens;
+        const bool c3 = hc_ui_wiz_go(0, "settings.format") && m->set_tab() == 2 && g_rig_fh_checks > f0;
+        const bool c4 = hc_ui_wiz_go(0, "settings.showtest") && m->set_tab() == 3 && g_rig_reg_opens > r0;
+        hostui_test_key(KEY_F1);                                     // F8 left on tab 4
+        f0 = g_rig_fh_checks; r0 = g_rig_reg_opens;
+        const bool from_f1 = hc_ui_wiz_go(0, "settings.format") && m->set_tab() == 2 && g_rig_fh_checks > f0 && g_rig_reg_opens == r0;
+        hostui_test_key('2');
+        f0 = g_rig_fh_checks;
+        hostui_test_key('3');
+        const bool digit = g_rig_fh_checks > f0;
+        t328("D4", m3 && m4 && c3 && c4 && from_f1 && digit, "the service's focus and a coach step that bring up tab 3 or 4 read it (the drive, the sources); from F1 F8 reads the tab it opens on, not the one it was left on; the digits as before");
+    }
+    // S10 (finding 6, T327 D10): after Format, formatted or not, tab 3 reads the drive again
+    {
+        hostui_test_init(one);
+        hostui_test_key(KEY_F8);
+        hostui_test_key('3');
+        bool ok = true;
+        for (int r = 0; r < 2; r++) {
+            g_flashfmt_ok = r == 0;
+            set_pick("Format flash drive");
+            hostui_test_key(KEY_RETURN);                              // the question
+            const int f0 = g_rig_fh_checks;
+            hostui_test_key(KEY_RETURN);                              // yes
+            ok = ok && g_rig_fh_checks > f0 && has(r == 0 ? "/Flash formatted." : "Format failed:");
+        }
+        g_flashfmt_ok = true;
+        t328("S10", ok, "after Format flash drive, formatted and failed, tab 3 reads the drive again (its data are not the drive before the format)");
+    }
+    // D4 (finding 9): the model's footer without a screen is F8's foot as the screen draws it: each tab and the question of Power off
+    {
+        hostui_test_init(one);
+        hostui_test_key(KEY_F8);
+        const HcUiEnv full = hc_ui_env();
+        HcUiEnv bare = full;
+        bare.footer = 0;
+        auto norm = [](const char *t) { std::string o; for (const char *c = t; *c; c++) { const bool sp = *c == ' ' || *c == '\n'; if (!sp || (!o.empty() && o.back() != ' ')) o += sp ? ' ' : *c; } return o; };
+        auto same = [&]() {
+            char drawn[512], model[512];
+            hc_model()->text("footer", drawn, sizeof(drawn));
+            hc_ui_init(&bare);
+            hc_model()->text("footer", model, sizeof(model));
+            hc_ui_init(&full);
+            return drawn[0] && norm(drawn) == norm(model);
+        };
+        bool ok = true;
+        for (int tab = 1; tab <= 4; tab++) {
+            hostui_test_key('0' + tab);
+            ok = ok && same();
+        }
+        hostui_test_key('1');
+        hostui_test_key('O');                                          // Power off asks
+        ok = ok && has("Power off? RETURN = yes, <- = no") && same();
+        hostui_test_key(KEY_ESCAPE);
+        t328("D4", ok, "the model's footer without a screen is the screen's: tab 1, 2, 3, 4 and the question of Power off");
+    }
+    // D14 (finding 10): RETURN on "Add registry by URL" opens the field and its own auto-repeat is not taken as the answer (as A and the WiFi page)
+    {
+        hostui_test_init(one);
+        hostui_test_key(KEY_F8);
+        hostui_test_key('4');
+        const int n0 = hc_reg_count();
+        set_pick("Add registry by URL");
+        g_key_gap_ms = 0;                                              // within the 300 ms of the RETURN that opens the field
+        kb_push(KEY_RETURN);                                           // its auto-repeat
+        kb_push(KEY_ESCAPE);                                           // then the field is left
+        hostui_test_ui_task(true);                                     // the field's keys take the board's path (on the UI task)
+        hostui_test_key(KEY_RETURN);
+        hostui_test_ui_task(false);
+        const bool ok = !strstr(hostui_test_set_text(-2), "Not added") && hc_reg_count() == n0 && hostui_test_job_state() == (int)HCJ_DONE;
+        if (!ok) printf("finding 10: note [%s] sources %d (were %d)\n", hostui_test_set_text(-2), hc_reg_count(), n0);
+        t328("D14", ok, "RETURN on Add registry by URL: the auto-repeat of that RETURN is not the field's answer (no \"Not added\"), <- leaves the field, nothing added");
     }
 }
 

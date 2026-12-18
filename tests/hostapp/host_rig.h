@@ -1185,10 +1185,12 @@ struct RigRcEnv : RcEnv {
 // The board makes one client and keeps it (regaccess_board.cc); the bench one per tree it switches to. An earlier one is not deleted: a screen may still hold it.
 static RegClient *g_rig_rc;
 static char g_rig_rc_root[sizeof(g_root)];
+static int g_rig_reg_opens;                       // the registry client handed out: tab 4 reads its list of sources through it (hc_reg_refresh)
 RegClient *reg_open(char *why, int whylen)
 {
     (void)why; (void)whylen;
     static RigRcEnv env;
+    g_rig_reg_opens++;
     if (!g_rig_rc || strcmp(g_rig_rc_root, g_root)) {
         g_rig_rc = new RegClient(env);
         snprintf(g_rig_rc_root, sizeof(g_rig_rc_root), "%s", g_root);
@@ -1225,8 +1227,10 @@ struct RigSink : FhSink {
 FhSink *fh_board_sink_ddr2(void) { return new RigSink("DDR2"); }
 FhSink *fh_board_sink_medium(char *name, int max) { snprintf(name, (size_t)max, "SD card"); return new RigSink("SD card"); }
 static uint8_t g_rig_fh_map[3041];
+static int g_rig_fh_checks;                       // the drive read: tab 3 reads it when it comes up (hc_fh_invalidate, then the view)
 bool fh_check(const FhIo &, const FhConfig &cfg, const FhCoreApp *cores, int ncores, FhHealth *h)
 {
+    g_rig_fh_checks++;
     memset(h, 0, sizeof(*h));
     const uint32_t total = 3041;
     h->ok = true;

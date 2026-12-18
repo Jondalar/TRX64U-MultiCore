@@ -93,6 +93,7 @@ struct HcUiResult {
 // One input: a key (the board's, or a `key` intent's) or an intent (HC_ACT_KEY, from a declared action).
 void hc_ui_input(int k, HcUiResult *r);
 void hc_ui_set_tab_enter(void);                    // T327 S7, T328 D14: the tab of F8 that is up reads what it shows (tab 3 the drive, tab 4 the sources)
+void hc_ui_set_tab(int tab);                        // T328 D4: F8's tab changes, the one path for every caller; the tab that comes up reads (at once, or when F8 opens)
 void hc_ui_reg_add_open(int open_key);             // T328 D14: the entry field for a registry's URL (A on tab 4)
 unsigned hc_ui_fingerprint(void);                 // what a key may change; a key that leaves it as it was does not rebuild the view (the service's snapshot follows it too)
 int hc_ui_ctx(void);                              // the context the key map is read in now

@@ -232,3 +232,14 @@ Open, for Alex, one at a time:
     "Menu full: remove one in F7 first.", A's note "Menu full (32/32): remove one in F7 first.", nothing added` and `PASS T328 D1: a tour's rail anchors mark their
     own item`. Not changed: `regclient.cc`'s own "remove one in F5" (the registry branch's); the ue2emu scripts that still press F5 for the editor
     (`emu_host.sh`, `emu_t271_auto.sh`, `emu/parity.walk`) are named in the hand-over.
+  - Finding 5 (D4, some paths changed F8's tab without the tab's read): `hc_ui_set_tab()` (`host_core_ui.cc`) is the one path for every caller - the digits,
+    `nav.net`, a coach step's `settings.*`, `nav.net` and `set.cores_open` (`hc_ui_wiz_go`), the model's `field_focus` and `field_step` (`host_core_model.cc`): the
+    tab that comes up reads at once while F8 is up, else `hc_ui_go` reads the tab F8 opens on. Render bench: `PASS T328 D4: the service's focus and a coach step that
+    bring up tab 3 or 4 read it (the drive, the sources); from F1 F8 reads the tab it opens on, not the one it was left on; the digits as before`.
+  - Finding 6 (S10, tab 3 stale after Format): `power_answer` calls `hc_fh_invalidate()` after the format, formatted or failed. Render bench: `PASS T328 S10: after
+    Format flash drive, formatted and failed, tab 3 reads the drive again (its data are not the drive before the format)`.
+  - Finding 9 (D4, the model's footer without a screen ignored tab 4 and the questions): the fallback is `hc_foot(hc_set_foot())`, the screen's own. Render bench:
+    `PASS T328 D4: the model's footer without a screen is the screen's: tab 1, 2, 3, 4 and the question of Power off`.
+  - Finding 10 (D14, RETURN on Add registry by URL did not filter its own repeat): RETURN and RIGHT on the row pass their key to `hc_ui_reg_add_open` as A does;
+    the service's step still opens it with no key. Render bench: `PASS T328 D14: RETURN on Add registry by URL: the auto-repeat of that RETURN is not the field's
+    answer (no "Not added"), <- leaves the field, nothing added`.
