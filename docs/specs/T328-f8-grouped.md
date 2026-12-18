@@ -1,6 +1,6 @@
 # T328 — The host's F keys follow the cores' and F8 System is grouped in three sections instead of one list that grows at the bottom
 
-**Status:** PROPOSED (2026-12-18, Alex); D1-D4 decided 2026-12-18, mockups of D4 next.
+**Status:** PROPOSED (2026-12-18, Alex); D1-D5 decided 2026-12-18 on the mockups of D4.
 **Repo:** TRX64U-MultiCore — the host app (`host/app/lib/host_core_rows.cc` `hc_set_kinds`, `hostdecl.cc` the `settings` items, the F keys and
 views in `hostui.cc` and `host_core_ui.cc`).
 **Number:** T328.
@@ -55,11 +55,16 @@ T327 brings a page more (Flash Health & Maintenance).
   please").** The navigation contract (`docs/lvgl_ui_project/NAVIGATION.md`: the F key picks the area, a digit the tab in it) holds for the host
   too: F8 System has the tabs 1 Host menu, 2 Network, 3 Flash (D2), drawn as the core app's tab strip (`coreapp/src/ui.cc`). The Flash tab
   is the page "Flash Health & Maintenance" of T327 D4, no row that opens it.
+- **D5 Bug report, Power cycle and Power off are rows of tab 1, each with its letter (Alex, 2026-12-18, on the choice between foot keys and a
+  fourth tab "Actions", translated: "I think it should not be a tab of its own. Can it not stand in 1 and then, as in the TRX64U menu, the
+  keys AND the cursor selection trigger something?").** The three rows end tab 1 Host menu; RETURN on a row and its letter (B, P, O, the
+  mockups' proposal) do the same thing, the question first, as the core app's rows with a `key` do (`coreapp/src/menuctl.cc:4149`, `:4260`).
+  No fourth tab.
 
 Open, for Alex, one at a time:
 - **Q1** The sections: answered, D2; their form: D4 (tabs).
 - **Q2** Which row goes in which section, and where the rows go that are no setting (today's F7 status, Setup, Bug report, Power cycle,
-  Power off, Cores and ROMs, Inspect .cfw/.ue2 for ESP32): on the mockups (D3).
+  Power off, Cores and ROMs, Inspect .cfw/.ue2 for ESP32): on the mockups (D3); the three actions: D5.
 - **Q3** F5 Download Cores, the registry browser: "needs more brainpower" (Alex); with T324.
 
 ## §4 Out
