@@ -291,7 +291,7 @@ about 550 of the 576 lines, so all 540 fit), **480p** (640 x 480) and **800 x 60
 
 ![The list of configs of the VIC-20 entry: No config and three configs, the footer with the keys of a config](img/host-config-overlay.png)
 
-*Figure 4-8. RIGHT on the VIC-20 entry opens its configs. The second row is selected: the footer shows A, R and DEL.*
+*Figure 4-8. RIGHT on the VIC-20 entry opens its configs. The second row, a config, is selected: the footer shows A, R and DEL. The list ends with the row `Boot safe graphics mode` (4.11.5).*
 
 4.11.3 The Edit menu shows the auto config (7.1.3) and sets it with **LEFT** and **RIGHT** (7.2).
 

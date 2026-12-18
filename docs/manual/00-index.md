@@ -41,4 +41,4 @@ are the same on both.
 0.5 The figures of the host application are screens of the real application that runs in the ue2 emulator (`tools/ui_emu.sh`), cut to the menu: 960 x 540 pixels of the
 1920 x 1080 picture, or the size of the mode where a figure shows a compact layout. The figures of a core application (chapter 11) are rendered from the application code by the render bench
 (`tests/coreapp/render`) unless a caption says otherwise. The files are in `docs/manual/img/`. The names of files, cores and addresses in the
-figures are test data. The emulator has no version stamp and no host key, so the header chips `app` and `host` carry no text in a figure. A figure shows the screen, not the exact content of your card.
+figures are test data. The header chips `app` and `host` read `0.3.4-dev+9f4900b0` in the figures: the development build that the pictures were made with, not a release version; the address chip shows the emulator's network (`LAN 10.0.2.15`), or `no network` where a figure has none. A figure shows the screen, not the exact content of your card.

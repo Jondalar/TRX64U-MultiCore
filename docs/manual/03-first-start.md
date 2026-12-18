@@ -26,7 +26,7 @@ from the power-on until the menu shows (4.7.3).
 
 ![The boot menu: three entries, the first has the tag auto](img/first-start-boot-menu.png)
 
-*Figure 3-1. F1 Boot menu with three entries. The first has the tag `auto`: the boot behaviour `Auto` starts it at power-on. The header chips (here from the emulator and a development build: `app 0.3.0-dev+<commit>`, `host 0.3.0-dev+<commit>`, no network) are explained in 3.2.3.*
+*Figure 3-1. F1 Boot menu with three entries. The first has the tag `auto`: the boot behaviour `Auto` starts it at power-on. The header chips (here from the emulator and a development build: `app 0.3.4-dev+9f4900b0`, `host 0.3.4-dev+9f4900b0`, `LAN 10.0.2.15`) are explained in 3.2.3.*
 
 3.2.4 The setup wizard opens over the menu by itself only after a new installation. The start that makes `/Flash/trx/host.cfg` (the host makes it at
 its first start) writes `Wizard=new` into its section `[Setup]`. An update of an installed host keeps that file, and a `host.cfg` without `[Setup]` counts
@@ -48,10 +48,10 @@ not change `Wizard` (8.11). A `host.cfg` that cannot be read shows no wizard by 
 | Boot menu | The boot menu tour over the real menu (3.2.9) |
 | Done | What this run changed, one row per step that can change something (`System Mode`, `Core folders`): what it did, or `nothing changed`; then what the keys of the tour did (`Boot menu` `<core> taken in`, `Auto core` `<core>`, `Boot behaviour` `<value>`) |
 
-![The ROM step of the setup wizard: one row per core with a pictogram, the foot names the missing file and the folder](img/host-setup-roms.png)
+![The ROM page of the update flow: one row per core with a pictogram, the foot names the missing file and the folder](img/host-setup-roms.png)
 
-*Figure 3-2. Setup, ROM step (menu simulator, 720p). Red: the count of missing files. The foot names the C128's missing image with its four names and its folder.
-`1-11 of 20`: the first eleven of the twenty cores are on the page.*
+*Figure 3-2. The ROM page of the update flow (`Update 2/3 - ROMs`, emulator, 720p). Red: the count of missing files. The foot names the missing Kickstart file and the folder of the core that is selected.
+`1-9 of 11`: the first nine of the eleven cores are on the page.*
 
 3.2.6 Keys of the wizard (the key bar shows them):
 

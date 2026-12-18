@@ -49,7 +49,7 @@ state of the selected entry shows in the status line.
 
 ![The rename page: the path of the entry and an input field with the name](img/host-edit-rename.png)
 
-*Figure 7-2. Rename of the entry `Amiga 1200 (colour fix)`.*
+*Figure 7-2. Rename of the entry `Amiga 1200 (AGA, 68020)`.*
 
 7.3.2 Keys in the input field:
 

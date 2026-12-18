@@ -96,7 +96,7 @@
 
 ![F5 while the host reads the registries: the box names the step and shows the bytes](img/host-download-reading.png)
 
-*Figure 6-2. F5 while the host reads the registries. The box is over the list that the host read last.*
+*Figure 6-2. F5 while the host reads the registries. The box shows the step (`Reading the index of trx64-mc/registry`) and the bytes that came (`5,512 of 11,640 bytes, 47 %`).*
 
 6.4.2 The steps, in the order in which they come:
 
@@ -198,7 +198,7 @@ When several checks fail the line reads `Missing: <names>.` and `Connect the net
 
 ![F5 when a check fails: the four checks, the failing one in the error colour, RETURN tries again](img/host-download-checks.png)
 
-*Figure 6-3. F5 with a failed check. Here the random generator of the emulator fails its health test.*
+*Figure 6-3. F5 with a failed check. Here the emulator has no network: `Network` (`no network`) and `Clock` (`no time`) fail, `TLS` and `Random generator` pass. The line under the box reads `Missing: network, time.`*
 
 6.7.5 The registry app can be missing or not match the host. F5 then reads `Registry not read` and one of these lines. **RETURN** tries again:
 
