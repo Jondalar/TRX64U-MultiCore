@@ -26,6 +26,8 @@ struct HcFhView {
     char val[HC_FH_LINES][120];
     uint8_t tone[HC_FH_LINES];                                    // HcTone
 };
+struct FhHealth;                                                  // flashhealth.h
+void hc_fh_texts(const FhHealth &h, HcFhView *v, char *note, int ncap);   // the four lines and the note of a core larger than the setting, from a check (the bench builds every variant); each fits one line at 480p
 void hc_fh_view(HcFhView *v, int cells);                          // the map in `cells` cells (at most HC_FH_CELLS); the drive is read when the page has not read it since hc_fh_invalidate
 void hc_fh_invalidate(void);                                      // the tab opens, an action ended: read it again
 const char *hc_fh_note(void);                                     // D6: a core larger than the application slot setting, in a whole sentence ("" when none)
@@ -39,9 +41,16 @@ void hc_fh_backup_step(char *note, int n);
 // T327 review 2: the text of a save that failed. While another task holds the flash drive's lock (the boot check rewrites the drive for minutes) the host's writes to /Flash are refused
 // (flashgate.h): then it says "Not saved: the flash drive is busy (<holder>)"; else `fallback`. `out` holds the text (n bytes).
 const char *hc_save_failed_text(char *out, int n, const char *fallback);
+void hc_save_busy_text(const char *who, char *out, int n);        // the text for a holder `who` (the bench builds it for every holder of the drive's lock)
+void hc_fh_busy_text(const char *who, char *t, int n);            // the refusal of an action while `who` holds the drive
 bool hc_fh_busy(void);                                            // a long action runs: nothing else starts
 const char *hc_fh_blocked(void);                                  // why an action cannot start now (a flash job, the drive's lock in another task, an FTP upload); null: it can
 void hc_fh_compact_ask(char *q, int n);                           // the question of Compact (D7: it names the backup place)
+struct FhResult;                                                  // flashhealth.h
+void hc_fh_compact_question(bool cut, const char *medium, char *q, int n);   // medium: the backup medium's name ("" or null: DDR2)
+void hc_fh_note_free(const FhResult &r, bool ok, char *note, int n);         // the one-line notes after the actions, as the actions say them (the bench builds every case)
+void hc_fh_note_restore(const FhResult &r, bool ok, char *note, int n);
+void hc_fh_note_compact(const FhResult &r, bool ok, bool medium, char *note, int n);
 bool hc_fh_free_lost(char *note, int n);
 bool hc_fh_compact(char *note, int n);
 bool hc_fh_delete_copy(char *note, int n);

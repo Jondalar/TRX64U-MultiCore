@@ -92,7 +92,7 @@ void check(void)
     }
     static FhHealth h;
     if (!fh_check(io, cfg, cores, nc, &h)) {
-        snprintf(g_v.val[3], sizeof(g_v.val[3]), "The flash drive cannot be read: %s.", h.why ? h.why : "?");
+        snprintf(g_v.val[3], sizeof(g_v.val[3]), "Cannot read the flash drive: %s", h.why ? h.why : "?");
         g_v.tone[3] = HCT_BAD;
         fh_release(&h);
         return;
@@ -103,56 +103,7 @@ void check(void)
     if (g_total) {
         memcpy(g_map, h.map, g_total);
     }
-    char s1[24];
-    mib(s1, sizeof(s1), (uint64_t)h.largest_free * h.csize);
-    if (h.largest_free < h.free_sum) {                             // the pieces are no room a file of one run can take: named as pieces, never as free space
-        const uint32_t pieces = h.free_runs ? h.free_runs - 1 : 0;
-        snprintf(g_v.val[0], sizeof(g_v.val[0]), "%u clusters (%s); rest: %u in %u piece%s (largest %u)", (unsigned)h.largest_free, s1, (unsigned)(h.free_sum - h.largest_free),
-                 (unsigned)pieces, pieces == 1 ? "" : "s", (unsigned)h.free_second);
-    } else {
-        snprintf(g_v.val[0], sizeof(g_v.val[0]), "%u clusters (%s), all in one run", (unsigned)h.largest_free, s1);
-    }
-    g_v.tone[0] = h.needs_room ? HCT_BAD : HCT_INK;
-    snprintf(g_v.val[1], sizeof(g_v.val[1]), "%u lost, %u bad", (unsigned)h.lost, (unsigned)h.bad);
-    g_v.tone[1] = h.lost || h.bad ? HCT_WARN : HCT_OK;
-    int k = 0;
-    const char *sn[FH_SLOTS] = { "bitstream", "app", "recovery" };              // short: the line fits at 480p
-    for (int i = 0; i < FH_SLOTS && k < (int)sizeof(g_v.val[2]) - 2; i++) {
-        const FhSlotState &s = h.slot[i];
-        k += snprintf(g_v.val[2] + k, sizeof(g_v.val[2]) - k, "%s%s %u%s", i ? ", " : "", sn[i], (unsigned)(s.exists ? s.clusters : s.want),
-                      !s.exists ? " missing" : !s.one_run ? " split" : s.small ? " small" : "");
-    }
-    g_v.tone[2] = h.slots_ok ? HCT_OK : HCT_WARN;
-    // one line, the most urgent first (D6: a core larger than the setting is named with what to do)
-    char *c = g_v.val[3];
-    const int cn = (int)sizeof(g_v.val[3]);
-    g_v.tone[3] = HCT_WARN;
-    if (h.cut_rewrite) {
-        copy(c, cn, "A rewrite was cut: Compact writes its files back. Do not power off");
-        g_v.tone[3] = HCT_BAD;
-    } else if (h.damaged) {                                        // T327 review 2: a torn FAT: no "Free lost clusters" (the clusters are not lost), nothing is rewritten
-        if (h.torn) {
-            snprintf(c, (size_t)cn, "A directory is damaged: %u entries erased. Format the drive or restore a backup", (unsigned)h.torn);
-            snprintf(g_note, sizeof(g_note), "A directory of the flash drive is damaged: nothing is freed or rewritten. Format flash drive (below) or restore a backup by FTP");
-        } else {
-            snprintf(c, (size_t)cn, "The FAT is damaged: %u files end early. Format the drive or restore a backup", (unsigned)h.damaged);
-            snprintf(g_note, sizeof(g_note), "The FAT of the flash drive is damaged: nothing is freed or rewritten. Format flash drive (below) or restore a backup by FTP");
-        }
-        g_v.tone[3] = HCT_BAD;
-    } else if (h.over_n) {
-        snprintf(c, (size_t)cn, "%s needs %u clusters: raise the slot", h.over[0].name, (unsigned)h.over[0].clusters);
-        snprintf(g_note, sizeof(g_note), "%s needs %u clusters: raise the Application slot", h.over[0].name, (unsigned)h.over[0].clusters);
-    } else if (!h.slots_ok) {
-        snprintf(c, (size_t)cn, "A slot is missing or split: it needs a free run of %u clusters", (unsigned)h.need_run);
-        g_v.tone[3] = h.needs_room ? HCT_BAD : HCT_WARN;
-    } else if (h.lost) {
-        snprintf(c, (size_t)cn, "%u clusters are held by no file: Free lost clusters gives them back", (unsigned)h.lost);
-    } else if (h.largest_free < h.free_sum) {                      // review 2, finding 9: the line is the split free space; a file in pieces with the free space whole is nothing Compact changes
-        snprintf(c, (size_t)cn, "The free space is split: Compact makes it one run");
-    } else {
-        copy(c, cn, "Nothing to tidy.");
-        g_v.tone[3] = HCT_OK;
-    }
+    hc_fh_texts(h, &g_v, g_note, (int)sizeof(g_note));
     fh_release(&h);
 }
 
@@ -165,6 +116,103 @@ int prog(void *, int pct, const char *what)
 }
 
 }  // namespace
+
+// UX review of the F8 Flash page (2026-12-18): every value is ONE line and is shown whole at 480p (the Check value holds about 38 characters, a note about 75); the
+// action comes first, a long name is cut, never the action. The bench measures every variant here (render.cc, "UX flash texts").
+static void plural_s(char *d, int n, uint32_t k, const char *one, const char *many) { snprintf(d, (size_t)n, "%u %s", (unsigned)k, k == 1 ? one : many); }
+
+static void cut_name(char *d, int n, const char *name, int keep)       // "Amiga 1200 Extra Long" -> "Amiga 1200 Extr.."
+{
+    const int len = (int)strlen(name);
+    if (len <= keep) {
+        snprintf(d, (size_t)n, "%s", name);
+    } else {
+        snprintf(d, (size_t)n, "%.*s..", keep, name);
+    }
+}
+
+void hc_fh_texts(const FhHealth &h, HcFhView *v, char *note, int ncap)
+{
+    char s1[24];
+    mib(s1, sizeof(s1), (uint64_t)h.largest_free * h.csize);
+    if (h.largest_free < h.free_sum) {                             // the pieces are no room a file of one run can take: named as pieces, never as free space
+        snprintf(v->val[0], sizeof(v->val[0]), "%u clusters (%s), %u pieces", (unsigned)h.largest_free, s1, (unsigned)h.free_runs);
+    } else {
+        snprintf(v->val[0], sizeof(v->val[0]), "%u clusters (%s), one run", (unsigned)h.largest_free, s1);
+    }
+    v->tone[0] = h.needs_room ? HCT_BAD : HCT_INK;
+    snprintf(v->val[1], sizeof(v->val[1]), "%u lost, %u bad", (unsigned)h.lost, (unsigned)h.bad);
+    v->tone[1] = h.damaged ? HCT_INK : h.lost || h.bad ? HCT_WARN : HCT_OK;   // a damaged FAT: Check says nothing is freed, so the count is no job for Free lost clusters (normal tone)
+    // the Slots line: three sizes while every slot is as it should be; else only the slots that are not (one: its size and what it means; more: names and states, the line is one line at 480p)
+    const char *sn[FH_SLOTS] = { "bitstream", "app", "recovery" }, *sh[FH_SLOTS] = { "bit", "app", "rec" };
+    int bad_n = 0;
+    for (int i = 0; i < FH_SLOTS; i++) {
+        bad_n += !h.slot[i].exists || !h.slot[i].one_run || h.slot[i].small;
+    }
+    int k = 0;
+    v->val[2][0] = 0;
+    for (int i = 0; i < FH_SLOTS && k < (int)sizeof(v->val[2]) - 2; i++) {
+        const FhSlotState &s = h.slot[i];
+        const bool bad = !s.exists || !s.one_run || s.small;
+        if (bad_n && !bad) {
+            continue;
+        }
+        k += snprintf(v->val[2] + k, sizeof(v->val[2]) - k, "%s%s", k ? ", " : "", bad_n > 1 ? sh[i] : sn[i]);
+        if (!s.exists) {
+            k += snprintf(v->val[2] + k, sizeof(v->val[2]) - k, " missing");
+        } else if (!s.one_run) {
+            k += snprintf(v->val[2] + k, sizeof(v->val[2]) - k, bad_n == 1 ? " %u split" : " split", (unsigned)s.clusters);
+        } else if (s.small) {
+            k += snprintf(v->val[2] + k, sizeof(v->val[2]) - k, bad_n == 1 ? " %u (%u from the next start)" : " small", (unsigned)s.clusters, (unsigned)s.want);
+        } else {
+            k += snprintf(v->val[2] + k, sizeof(v->val[2]) - k, " %u", (unsigned)s.clusters);
+        }
+    }
+    v->tone[2] = h.slots_ok ? HCT_OK : HCT_WARN;
+    // one line, the most urgent first, the action first (D6: a core larger than the setting is named with what to do)
+    char *c = v->val[3];
+    const int cn = (int)sizeof(v->val[3]);
+    v->tone[3] = HCT_WARN;
+    note[0] = 0;
+    if (h.cut_rewrite) {
+        snprintf(c, (size_t)cn, "Cut rewrite: Compact writes it back");
+        snprintf(note, (size_t)ncap, "Do not power off: Compact writes the cut rewrite back");
+        v->tone[3] = HCT_BAD;
+    } else if (h.damaged) {                                        // T327 review 2: a torn FAT: no "Free lost clusters" (the clusters are not lost), nothing is rewritten
+        if (h.torn) {
+            char n[32];
+            plural_s(n, sizeof(n), h.torn, "directory entry is", "directory entries are");
+            snprintf(c, (size_t)cn, "Directory damaged: Format or restore");
+            snprintf(note, (size_t)ncap, "%s damaged: Format or restore", n);
+        } else {
+            char n[32];
+            plural_s(n, sizeof(n), h.damaged, "file is", "files are");
+            snprintf(c, (size_t)cn, "FAT damaged: Format or restore");
+            snprintf(note, (size_t)ncap, "%s cut short: Format or restore", n);
+        }
+        v->tone[3] = HCT_BAD;
+    } else if (h.over_n) {
+        char nm[32];
+        cut_name(nm, sizeof(nm), h.over[0].name, 12);
+        snprintf(c, (size_t)cn, "Raise the slot: %u clusters needed", (unsigned)h.over[0].clusters);
+        snprintf(note, (size_t)ncap, "Raise the slot: %s needs %u clusters", nm, (unsigned)h.over[0].clusters);
+    } else if (!h.slots_ok) {
+        if (h.needs_room) {
+            snprintf(c, (size_t)cn, "Make room: a slot needs %u clusters", (unsigned)h.need_run);
+            v->tone[3] = HCT_BAD;
+        } else {
+            snprintf(c, (size_t)cn, "Compact: a slot needs %u in one run", (unsigned)h.need_run);
+        }
+    } else if (h.lost) {
+        snprintf(c, (size_t)cn, "Free lost: %u clusters unused", (unsigned)h.lost);
+    } else if (h.largest_free < h.free_sum) {                      // review 2, finding 9: the line is the split free space; a file in pieces with the free space whole is nothing Compact changes
+        snprintf(c, (size_t)cn, "Compact: free space is split");
+    } else {
+        snprintf(c, (size_t)cn, "Nothing to tidy.");
+        v->tone[3] = HCT_OK;
+    }
+}
+
 
 void hc_fh_init(const HcFhEnv *e)
 {
@@ -224,8 +272,8 @@ void hc_fh_app_slot_step(int dir, char *note, int n)
     g_valid = false;
     char s[24];
     mib(s, sizeof(s), (uint64_t)v * 4096);
-    // the slot is made at the host's next start, and only from a free run of that size; a larger slot that is there stays (a slot is never given back, D1)
-    snprintf(note, (size_t)n, "Application slot: %u clusters (%s); the next host start makes it when a free run of that size is there", (unsigned)v, s);
+    // the slot is made at the host's next start, and only from a free run of that size (the Slots line and Check say when there is none); a larger slot that is there stays (a slot is never given back, D1)
+    snprintf(note, (size_t)n, "Application slot %u clusters (%s), from the next start", (unsigned)v, s);
 }
 
 bool hc_fh_backup_medium(void) { return g_medium && g_mname[0]; }
@@ -236,14 +284,16 @@ void hc_fh_backup_step(char *note, int n)
     medium_probe();
     if (!g_mname[0]) {
         g_medium = false;
-        copy(note, n, "Backup while compacting: DDR2 - no SD card or USB stick is in");
+        copy(note, n, "Backup: DDR2. No SD card or USB stick is in");
         return;
     }
     g_medium = !g_medium;
-    snprintf(note, (size_t)n, g_medium ? "Backup while compacting: %s - survives a power cut" : "Backup while compacting: DDR2 - fast, lost with the power%s", g_medium ? g_mname : "");
+    snprintf(note, (size_t)n, g_medium ? "Backup on the %s: survives a power cut" : "Backup in DDR2: fast, lost with the power%s", g_medium ? g_mname : "");
 }
 
 bool hc_fh_busy(void) { return g_busy; }
+
+void hc_save_busy_text(const char *who, char *out, int n) { snprintf(out, (size_t)n, "Not saved: flash drive busy (%s)", who); }
 
 const char *hc_save_failed_text(char *out, int n, const char *fallback)
 {
@@ -251,9 +301,11 @@ const char *hc_save_failed_text(char *out, int n, const char *fallback)
     if (!who) {
         return fallback;
     }
-    snprintf(out, (size_t)n, "Not saved: the flash drive is busy (%s)", who);
+    hc_save_busy_text(who, out, n);
     return out;
 }
+
+void hc_fh_busy_text(const char *who, char *t, int n) { snprintf(t, (size_t)n, "Busy (%s): try again later", who); }
 
 const char *hc_fh_blocked(void)
 {
@@ -263,10 +315,21 @@ const char *hc_fh_blocked(void)
     }
     const char *who = fh_board_busy();                             // the drive's lock in another task (the boot check), or a file of /Flash open for writing (FTP)
     if (who) {
-        snprintf(t, sizeof(t), "The flash drive is busy (%s): try again when it is done", who);
+        hc_fh_busy_text(who, t, (int)sizeof(t));
         return t;
     }
     return 0;
+}
+
+void hc_fh_compact_question(bool cut, const char *medium, char *q, int n)
+{
+    if (cut) {
+        copy(q, n, "Write the rewrite back (do not power off)? RETURN = yes, <- = no");
+    } else if (medium && medium[0]) {
+        snprintf(q, (size_t)n, "Compact /Flash, backup on the %s? RETURN = yes, <- = no", medium);
+    } else {
+        copy(q, n, "Compact /Flash, backup in DDR2? RETURN = yes, <- = no");
+    }
 }
 
 void hc_fh_compact_ask(char *q, int n)
@@ -274,12 +337,56 @@ void hc_fh_compact_ask(char *q, int n)
     if (!g_valid) {
         check();
     }
-    if (g_cut) {
-        copy(q, n, "Write the files of the cut rewrite back from its backup? Do not power off. RETURN = yes, <- = no");
-    } else if (hc_fh_backup_medium()) {
-        snprintf(q, (size_t)n, "Compact /Flash, backup on the %s? RETURN = yes, <- = no", g_mname);
+    hc_fh_compact_question(g_cut, hc_fh_backup_medium() ? g_mname : "", q, n);
+}
+
+// The one-line notes after an action (UX review 2026-12-18): the action first, the cause in the log; each fits one line at 480p (the bench measures them with every reason).
+void hc_fh_note_free(const FhResult &r, bool ok, char *note, int n)
+{
+    if (ok) {
+        if (r.freed) {
+            snprintf(note, (size_t)n, "Freed %u lost clusters. Every file is as it was.", (unsigned)r.freed);
+        } else {
+            copy(note, n, "No lost clusters: nothing to free.");
+        }
     } else {
-        copy(q, n, "Compact /Flash, backup in DDR2? RETURN = yes, <- = no");
+        snprintf(note, (size_t)n, "Nothing freed: %s", r.why ? r.why : "?");
+    }
+}
+
+void hc_fh_note_restore(const FhResult &r, bool ok, char *note, int n)
+{
+    if (ok) {
+        snprintf(note, (size_t)n, "Wrote %u files back from the backup. Every file is there again.", (unsigned)r.files);
+    } else {
+        printf("[host] flash drive: the files were not written back: %s\n", r.why ? r.why : "?");     // the cause is in the log; the note holds the action
+        copy(note, n, "Not written back. Do not power off: Compact tries again");
+    }
+}
+
+void hc_fh_note_compact(const FhResult &r, bool ok, bool medium, char *note, int n)
+{
+    if (ok) {
+        if (r.why && r.why[0]) {                                   // the rewrite is done; a leftover (the backup or its marker stays) is the one thing to say
+            snprintf(note, (size_t)n, "Compacted. %c%s", r.why[0] >= 'a' && r.why[0] <= 'z' ? r.why[0] - 32 : r.why[0], r.why + 1);
+        } else if (!r.files) {
+            if (r.freed) {
+                snprintf(note, (size_t)n, "Freed %u lost clusters. Nothing to compact.", (unsigned)r.freed);
+            } else {
+                copy(note, n, "Nothing to compact: the free space is one run.");
+            }
+        } else {
+            snprintf(note, (size_t)n, "Compacted %u files: largest free run %u clusters (was %u)", (unsigned)r.files, (unsigned)r.largest_after, (unsigned)r.largest_before);
+        }
+        return;
+    }
+    printf("[host] flash drive: not compacted: %s\n", r.why ? r.why : "?");
+    if (r.backup_left) {                                           // the drive was emptied and the files stayed in the backup: the action, not the cause
+        copy(note, n, medium ? "Not compacted. Keep the medium in: next start restores files" : "Not compacted. Do not power off: Compact writes the files back");
+    } else if (r.restored) {
+        copy(note, n, "Not compacted. Every file was written back from the backup");
+    } else {
+        snprintf(note, (size_t)n, "Not compacted: %s", r.why ? r.why : "?");
     }
 }
 
@@ -296,7 +403,7 @@ static bool begin_action(char *note, int n, FhIo *io)
         return false;
     }
     if (!fh_board_try_hold("an F8 action")) {
-        copy(note, n, "The flash drive is busy: try again when it is done");
+        copy(note, n, "Flash drive busy: try again later");
         return false;
     }
     g_busy = true;
@@ -320,11 +427,7 @@ bool hc_fh_free_lost(char *note, int n)
     memset(&r, 0, sizeof(r));
     const bool ok = fh_free_lost(io, &r);
     end_action();
-    if (ok) {
-        snprintf(note, (size_t)n, "Freed %u lost clusters. Every file is as it was.", (unsigned)r.freed);
-    } else {
-        snprintf(note, (size_t)n, "Nothing freed: %s", r.why ? r.why : "?");
-    }
+    hc_fh_note_free(r, ok, note, n);
     return ok;
 }
 
@@ -345,11 +448,7 @@ bool hc_fh_compact(char *note, int n)
         const bool ok = fh_restore(io, *back, prog, 0, &r);
         delete back;
         end_action();
-        if (ok) {
-            snprintf(note, (size_t)n, "Wrote %u files back from the backup. Every file is there again.", (unsigned)r.files);
-        } else {
-            snprintf(note, (size_t)n, "Not written back: %s. Do not power off; Compact tries again", r.why ? r.why : "?");
-        }
+        hc_fh_note_restore(r, ok, note, n);
         return ok;
     }
     char nm[24] = "";
@@ -362,12 +461,7 @@ bool hc_fh_compact(char *note, int n)
     const bool ok = fh_compact(io, *sink, prog, 0, &r);
     delete sink;
     end_action();
-    if (ok) {
-        snprintf(note, (size_t)n, "Compacted %u files: largest free run %u clusters (was %u)%s%s", (unsigned)r.files, (unsigned)r.largest_after,
-                 (unsigned)r.largest_before, r.why && r.why[0] ? "; " : "", r.why ? r.why : "");
-    } else {
-        snprintf(note, (size_t)n, "Not compacted: %s", r.why ? r.why : "?");
-    }
+    hc_fh_note_compact(r, ok, hc_fh_backup_medium(), note, n);
     return ok;
 }
 

@@ -2,6 +2,7 @@
 #include "flashhealth.h"
 #include "fileops.h"
 #include "flashfw.h"
+#include "flashhealth_whys.h"
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,10 +17,6 @@ static const char *const slot_path[FH_SLOTS + 1] = { FH_PATH_BIT, FH_PATH_APP, F
 #define PIN_MARK FH_SLOTS
 
 static char g_why[224];             // a composed reason (r->why points here)
-
-// T327 review 2, finding 1: a torn FAT sector (an erase and a cut) makes every file behind it end early and its tail look lost. Freeing those "lost" clusters or rewriting the drive
-// would give the data away: nothing is written but a cut rewrite's restore (it rewrites every file from its backup).
-#define DAMAGED_TEXT "the FAT or a directory of the flash drive is damaged (a file's chain is shorter than the file, or a directory entry was erased): nothing is freed or rewritten. Format the drive (F8) or restore a backup"
 
 static bool is_slot_path(const char *path)
 {
@@ -37,7 +34,7 @@ bool fh_check(const FhIo &io, const FhConfig &cfg, const FhCoreApp *cores, int n
     h->why = "";
     h->ent = (FatEnt *)calloc(FH_ENT_MAX, sizeof(FatEnt));
     if (!h->ent) {
-        h->why = "no memory";
+        h->why = FHW_NO_MEMORY;
         return false;
     }
     fat_result_t r = fat_scan(io.rd, io.rctx, h->ent, FH_ENT_MAX, &h->scan, slot_path, FH_SLOTS + 1);
@@ -129,25 +126,25 @@ bool fh_check(const FhIo &io, const FhConfig &cfg, const FhCoreApp *cores, int n
     h->not_compactable = "";
     if (s.overflow) {
         h->compactable = false;
-        h->not_compactable = "the drive holds more files than the check can list";
+        h->not_compactable = FHW_TOO_MANY_FILES_FOR_THE_CHECK;
     } else if (s.incomplete) {
         h->compactable = false;
-        h->not_compactable = "a folder is nested deeper than the check walks";
+        h->not_compactable = FHW_A_FOLDER_IS_NESTED_TOO_DEEP_;
     } else if (s.cut) {
         h->compactable = false;
-        h->not_compactable = "a file name or path is longer than the rewrite can keep";
+        h->not_compactable = FHW_A_FILE_NAME_OR_PATH_IS_TOO_L;
     } else if (s.rdonly) {
         h->compactable = false;
-        h->not_compactable = "a file is read-only: the rewrite cannot delete it";
+        h->not_compactable = FHW_A_FILE_IS_READ_ONLY_IT_CANNO;
     } else if (!all_ascii) {
         h->compactable = false;
-        h->not_compactable = "a file name has a character the rewrite cannot keep";
+        h->not_compactable = FHW_A_FILE_NAME_HAS_A_CHARACTER_;
     } else if (h->damaged) {
         h->compactable = false;
         h->not_compactable = DAMAGED_TEXT;
     } else if (s.crosslinked || s.chain_errors) {
         h->compactable = false;
-        h->not_compactable = "the file system has errors (cross-linked or broken chains)";
+        h->not_compactable = FHW_THE_FILE_SYSTEM_HAS_ERRORS_B;
     }
     for (int i = 0; i < ncores; i++) {
         if (cores[i].clusters > h->over_max) {
@@ -861,7 +858,7 @@ static bool writer_free(const FhIo &io, const char **why)
 {
     const char *w = io.fs->writer();
     if (w) {
-        snprintf(g_why, sizeof(g_why), "%s has a file of the flash drive open: try again when it is done", w);
+        snprintf(g_why, sizeof(g_why), FHW_WRITER_FMT, w);
         *why = g_why;
         return false;
     }
@@ -874,7 +871,7 @@ static bool backup_all(const FhIo &io, const FhHealth &h, FhSink &k, fh_progress
 {
     uint8_t *buf = (uint8_t *)malloc(IOBUF);
     if (!buf) {
-        *why = "no memory";
+        *why = FHW_NO_MEMORY;
         return false;
     }
     const FatScan &s = h.scan;
@@ -905,7 +902,7 @@ static bool backup_all(const FhIo &io, const FhHealth &h, FhSink &k, fh_progress
         ok = put_hdr(w, RT_FILE, e.path, e.size, &e) && fs_copy_out(io, e.path, e.size, w, buf);
         n++;
         if (ok && prog_call(prog, pctx, 40 * (j + 1) / (m + 1), "Backing up the flash drive")) {
-            *why = "stopped";
+            *why = FHW_STOPPED;
             ok = false;
         }
     }
@@ -915,7 +912,7 @@ static bool backup_all(const FhIo &io, const FhHealth &h, FhSink &k, fh_progress
     free(buf);
     *records = n;
     if (!ok && !*why[0]) {
-        *why = "the backup could not be written";
+        *why = FHW_THE_BACKUP_COULD_NOT_BE_WRIT;
     }
     return ok;
 }
@@ -963,7 +960,7 @@ static bool apply_container(const FhIo &io, FhSink &k, uint32_t records, fh_prog
 {
     uint8_t *buf = (uint8_t *)malloc(IOBUF);
     if (!buf) {
-        *why = "no memory";
+        *why = FHW_NO_MEMORY;
         return false;
     }
     Rd r = { &k, 0 };
@@ -984,7 +981,7 @@ static bool apply_container(const FhIo &io, FhSink &k, uint32_t records, fh_prog
         }
         if (h.type == RT_DIR) {
             ok = io.fs->mkdir(path);
-            if (!ok) *why = "a folder cannot be made again";
+            if (!ok) *why = FHW_A_FOLDER_CANNOT_BE_MADE_AGAI;
             if (ok && dirs && ndirs < FH_ENT_MAX) {
                 snprintf(dirs[ndirs].path, sizeof(dirs[ndirs].path), "%s", path);
                 dirs[ndirs].m = FhMeta{ (uint16_t)(h.aux >> 16), (uint16_t)h.aux, (uint8_t)h.attr };
@@ -994,14 +991,14 @@ static bool apply_container(const FhIo &io, FhSink &k, uint32_t records, fh_prog
             bool no_run = false;
             void *f = io.fs->create(path, h.size, &no_run);
             if (!f) {
-                *why = no_run ? "no free run for a file while writing it back" : "a file cannot be made again";
+                *why = no_run ? FHW_NO_FREE_RUN_FOR_A_FILE_WHILE : FHW_A_FILE_CANNOT_BE_MADE_AGAIN;
                 ok = false;
                 break;
             }
             WriteCtx w = { io.fs, f };
             bool got = get_data(r, h.size, buf, IOBUF, write_cb, &w);
             ok = io.fs->close(f) && got;
-            if (!ok) *why = "a file cannot be written back";
+            if (!ok) *why = FHW_A_FILE_CANNOT_BE_WRITTEN_BAC;
             if (ok) {
                 io.fs->set_meta(path, FhMeta{ (uint16_t)(h.aux >> 16), (uint16_t)h.aux, (uint8_t)h.attr });   // best effort: the bytes are the data, the date is a nicety
             }
@@ -1020,7 +1017,7 @@ static bool apply_container(const FhIo &io, FhSink &k, uint32_t records, fh_prog
     }
     free(dirs);
     if (ok && !ended) {
-        *why = "the backup ends before its last record";
+        *why = FHW_THE_BACKUP_ENDS_BEFORE_ITS_L;
         ok = false;
     }
     return ok;
@@ -1066,12 +1063,10 @@ static void finish_rewrite(const FhIo &io, FhSink &sink, FhResult *r)
     Mark m;
     const bool stuck = mark_read(io, &m);
     if (stuck) {
-        snprintf(g_why, sizeof(g_why), "the marker of the rewrite could not be removed: Compact stays refused until it is gone (Format clears it)");
-        r->why = g_why;
+        r->why = FHW_MARKER;
     }
     if (!sink.discard() || !pc) {
-        snprintf(g_why, sizeof(g_why), "the backup on the %s could not be deleted (it is not used again%s)", sink.where(), done ? "" : "; its record may be written back over newer files: Format clears the drive's state");
-        r->why = g_why;
+        r->why = done ? FHW_BAK_DEL : FHW_BAK_DEL2;
     }
 }
 
@@ -1080,7 +1075,7 @@ bool fh_restore(const FhIo &io, FhSink &sink, fh_progress_t prog, void *pctx, Fh
     rparam(r);
     VolInfo v;
     if (!fh_restore_due(io, sink) || !read_container(sink, &v)) {
-        r->why = "no backup of a cut rewrite of this flash drive";
+        r->why = FHW_NO_BACKUP_OF_A_CUT_REWRITE_O;
         return false;
     }
     if (!writer_free(io, &r->why)) {
@@ -1100,7 +1095,7 @@ bool fh_restore(const FhIo &io, FhSink &sink, fh_progress_t prog, void *pctx, Fh
     uint8_t *buf = (uint8_t *)malloc(IOBUF);
     if (!buf || !sink.begin_read()) {
         free(buf);
-        r->why = "the backup cannot be read";
+        r->why = FHW_THE_BACKUP_CANNOT_BE_READ;
         return false;
     }
     Rd rd = { &sink, 0 };
@@ -1123,7 +1118,7 @@ bool fh_restore(const FhIo &io, FhSink &sink, fh_progress_t prog, void *pctx, Fh
     }
     fh_release(&h);
     if (!ok || !sink.begin_read()) {
-        r->why = "the backup cannot be read";
+        r->why = FHW_THE_BACKUP_CANNOT_BE_READ;
         return false;
     }
     ok = apply_container(io, sink, v.records, prog, pctx, &r->files, &r->why);
@@ -1146,7 +1141,7 @@ bool fh_free_lost(const FhIo &io, FhResult *r)
     FhHealth h;
     fh_check(io, cfg, 0, 0, &h);
     if (!h.ok || !h.walk_exact) {
-        r->why = !h.ok ? h.why : h.incomplete ? "a folder is nested deeper than the check walks: no cluster is called lost" : h.damaged ? DAMAGED_TEXT : "the file system has errors (cross-linked or broken chains)";
+        r->why = !h.ok ? h.why : h.incomplete ? FHW_A_FOLDER_IS_TOO_DEEP_NO_CLUS : h.damaged ? DAMAGED_TEXT : FHW_THE_FILE_SYSTEM_HAS_ERRORS_B;
         fh_release(&h);
         return false;
     }
@@ -1163,7 +1158,7 @@ bool fh_free_lost(const FhIo &io, FhResult *r)
     r->largest_after = h.largest_free;
     r->ok = ok && h.ok;
     if (!r->ok) {
-        r->why = "a lost chain could not be freed";
+        r->why = FHW_A_LOST_CHAIN_COULD_NOT_BE_FR;
     }
     fh_release(&h);
     return r->ok;
@@ -1201,7 +1196,7 @@ bool fh_compact(const FhIo &io, FhSink &sink, fh_progress_t prog, void *pctx, Fh
         return false;
     }
     if (cut_pending(io, h) || backup_pending(io, sink)) {      // the backup of a cut rewrite is the only whole copy: it is written back, never overwritten (the marker, or the backup's own pending record)
-        r->why = "a rewrite was cut: its files must be written back from its backup first";
+        r->why = FHW_A_REWRITE_WAS_CUT_WRITE_ITS_;
         fh_release(&h);
         return false;
     }
@@ -1238,7 +1233,7 @@ bool fh_compact(const FhIo &io, FhSink &sink, fh_progress_t prog, void *pctx, Fh
     }
     uint64_t cap = sink.capacity();
     if (cap && cap < need) {
-        r->why = "the backup place is too small for the files on the flash drive";
+        r->why = FHW_THE_BACKUP_PLACE_IS_TOO_SMAL;
         fh_release(&h);
         return false;
     }
@@ -1246,15 +1241,15 @@ bool fh_compact(const FhIo &io, FhSink &sink, fh_progress_t prog, void *pctx, Fh
     VolInfo v;
     bool ok = backup_all(io, h, sink, prog, pctx, &records, &token, &r->why);
     if (ok && (!read_container(sink, &v) || v.records != records || v.token != token)) {
-        r->why = "the backup does not read back whole: nothing was changed";     // read back before anything is deleted
+        r->why = FHW_THE_BACKUP_DID_NOT_READ_BACK;     // read back before anything is deleted
         ok = false;
     }
     if (ok && !sink.set_pending(token, h.scan.g.serial, h.scan.g.nclust, done_read(io) + 1)) {       // the second witness, before the first: a cut inside the marker's own sector may take the root's entries
-        r->why = "the backup place cannot take the pending record: nothing was changed";
+        r->why = FHW_THE_BACKUP_PLACE_CANNOT_TAKE;
         ok = false;
     }
     if (ok && !mark_write(io, token, h.scan.g.serial, sink.keeps())) {
-        r->why = "the flash drive cannot take the rewrite's marker: nothing was changed";
+        r->why = FHW_THE_DRIVE_CANNOT_TAKE_THE_MA;
         ok = false;
     }
     if (!ok) {
@@ -1266,9 +1261,9 @@ bool fh_compact(const FhIo &io, FhSink &sink, fh_progress_t prog, void *pctx, Fh
     ok = wipe(io, h);
     fh_release(&h);
     if (!ok) {
-        r->why = "the drive could not be emptied";
+        r->why = FHW_THE_DRIVE_COULD_NOT_BE_EMPTI;
     } else if (!sink.begin_read()) {
-        r->why = "the backup cannot be read";
+        r->why = FHW_THE_BACKUP_CANNOT_BE_READ;
         ok = false;
     } else {
         ok = apply_container(io, sink, records, prog, pctx, &r->files, &r->why);

@@ -24,7 +24,7 @@
 
 An option changes in its row. Only the rows `Ethernet`, `WiFi`, `Picture`, `Setup` and `Cores and ROMs` open a page.
 
-8.1.4a The footer names the keys of the tab. Tab 1: `UP/DOWN select    LEFT/RIGHT or RETURN change    1-4 tab    V picture    C colour test`. Tabs 2 and 3: the same without `V picture` and `C colour test`. Tab 4: `UP/DOWN select    LEFT/RIGHT or RETURN change    A add    DEL remove    1-4 tab`. While a question stands the footer reads `RETURN yes    <- no`.
+8.1.4a The footer names the keys of the tab. Tab 1: `UP/DOWN select    LEFT/RIGHT or RETURN change    1-4 tab    V picture    C colour test`. Tab 2: the same without `V picture` and `C colour test`. Tab 3 on a setting row: the same as tab 2; on an action row (`Free lost clusters`, `Compact`, `Delete the core copy`, `Format flash drive`) `UP/DOWN select    RETURN run    1-4 tab`; while `Compact` runs only `<- stops`. Tab 4: `UP/DOWN select    LEFT/RIGHT or RETURN change    A add    DEL remove    1-4 tab`. While a question stands the footer reads `RETURN yes    <- no`.
 
 ![F8 System, tab 1 Host menu: the options, then after the divider the actions with their letters B, P and O; the help text of the selected row at the bottom](img/host-settings.png)
 
@@ -157,7 +157,7 @@ included.
 8.5.6 The host sets the protection only on a Winbond W25Q128JV (JEDEC ID `EF 40 18`). On another chip the host does not touch the
 status registers, and the firmware starts without protection.
 
-8.5.7 The help text of the row shows the state of the status registers (`Flash chip <id>: status registers SR1 <xx>, SR2 <xx> now.`) or, on another chip, `Flash chip <id>: not a W25Q128JV, its status registers are not touched.` The note after a change reads `Flash protection on: a large core cannot write the host or its app` or `Flash protection off: a large core can write the whole flash`. The reasons in the refusal of 8.5.5 are `status register protect bit would not clear: lock-down not attempted` and `the flash status registers do not read back as set`.
+8.5.7 The help text of the row says what the setting does and that **LEFT** and **RIGHT** switch it. The status registers (`Flash chip <id>: status registers SR1 <xx>, SR2 <xx>`) are in the log when a large core starts. The note after a change reads `Flash protection on: a large core cannot write the host or its app` or `Flash protection off: a large core can write the whole flash`. The reasons in the refusal of 8.5.5 are `status register protect bit would not clear: lock-down not attempted` and `the flash status registers do not read back as set`.
 
 > **NOTE** The setting never sets the one-time-programmable lock of the chip. The host clears the bit for it in every write.
 
@@ -404,9 +404,9 @@ Without a medium for the backup the host cannot compact. The host deletes nothin
 | Line | Content |
 |---|---|
 | `Drive` | A map of the drive in two bars. A cell stands for the same number of clusters. A cell shows the class of most of its clusters: `free`, `slots`, `files`; a cell that holds a lost cluster shows `lost`. The legend stands at the right |
-| `Largest free run` | The largest run of clusters that no file and no slot holds: `<n> clusters (<x> MiB), all in one run`. When the rest lies in pieces: `<n> clusters (<x> MiB); rest: <m> in <k> pieces (largest <p>)`. The line does not add the pieces up: a bitstream needs one run. It is in the error colour when a slot has no room |
+| `Largest free run` | The largest run of clusters that no file and no slot holds: `<n> clusters (<x> MiB), one run`. When the free space lies in pieces: `<n> clusters (<x> MiB), <k> pieces`. The line does not add the pieces up: a bitstream needs one run. It is in the error colour when a slot has no room |
 | `Lost / bad` | `<n> lost, <m> bad`. A lost cluster is marked used in the file allocation table and no file holds it |
-| `Slots` | `bitstream <n>, app <n>, recovery <n>` with the clusters of each slot. A slot that is not as it should be shows `missing`, `split` or `small` after its number |
+| `Slots` | `bitstream <n>, app <n>, recovery <n>` with the clusters of each slot. When a slot is not as it should be, the line names only that slot: `app <n> split`, `app missing`, or, when the setting is above the slot, `app <n> (<m> from the next start)`. With two or more such slots the line reads `bit missing, app split, rec small` |
 | `Check` | The most urgent finding (8.16.4a) |
 
 ![F8 System, tab 3 Flash: the map of the drive, the numbers, the options and, after the divider, the actions](img/host-flash.png)
@@ -417,30 +417,33 @@ Without a medium for the backup the host cannot compact. The host deletes nothin
 
 | Text | Meaning |
 |---|---|
-| `A rewrite was cut: Compact writes its files back. Do not power off` | A compaction did not end (8.16.7) |
-| `<name> needs <n> clusters: raise the slot` | A large core in the boot menu has an application larger than the setting `Application slot` |
-| `A slot is missing or split: it needs a free run of <n> clusters` | A slot cannot be made without a larger run |
-| `<n> clusters are held by no file: Free lost clusters gives them back` | See 8.16.6 |
-| `The free space is split: Compact makes it one run` | See 8.16.7 |
+| `Cut rewrite: Compact writes it back` | A compaction did not end (8.16.7). The note reads `Do not power off: Compact writes the cut rewrite back` |
+| `FAT damaged: Format or restore` | Files end early. The note counts them: `<n> files are cut short: Format or restore`. Nothing is freed or rewritten |
+| `Directory damaged: Format or restore` | Directory entries are erased. The note reads `<n> directory entries are damaged: Format or restore` |
+| `Raise the slot: <n> clusters needed` | A large core in the boot menu has an application larger than the setting `Application slot`. The note names the core: `Raise the slot: <name> needs <n> clusters` |
+| `Compact: a slot needs <n> in one run` | A slot is missing or split and a free run of that size can be made |
+| `Make room: a slot needs <n> clusters` | No free run makes the slot: delete files or compact |
+| `Free lost: <n> clusters unused` | See 8.16.6 |
+| `Compact: free space is split` | See 8.16.7 |
 | `Nothing to tidy.` | The drive is in order |
 
-When the host cannot read the drive the line reads `There is no flash drive.` or `The flash drive cannot be read: <reason>.`
+When the host cannot read the drive the line reads `There is no flash drive.` or `Cannot read the flash drive: <reason>`. A damaged FAT shows the count of `Lost / bad` in the normal colour: those clusters are not freed.
 
 8.16.5 The options:
 
 | Row | Action |
 |---|---|
-| `Application slot` | **LEFT** and **RIGHT** change the setting by 64 clusters (256 KiB), from 256 to 1024, and go round at the ends. The host stores it at once. The note reads `Application slot: <n> clusters (<x> MiB); the next host start makes it when a free run of that size is there`. A slot that exists is never made smaller. When a core is larger than the setting, the page names it in a note when it opens: `<name> needs <n> clusters: raise the Application slot` |
+| `Application slot` | **LEFT** and **RIGHT** change the setting by 64 clusters (256 KiB), from 256 to 1024, and go round at the ends. The host stores it at once. The note reads `Application slot <n> clusters (<x> MiB), from the next start`. The host makes the slot at its next start, and only from a free run of that size (`Check` and `Slots` say when there is none). A slot that exists is never made smaller. When a core is larger than the setting, the page names it in a note when it opens: `Raise the slot: <name> needs <n> clusters` |
 | `Protect Flash from updates` | 8.5. The row is only in a build with the flash lock |
-| `Backup while compacting` | The place for the copy of the files while Compact runs: `DDR2` (fast; lost when the power goes) or the medium that the host runs from, named `SD card` or `USB stick` (slower; a power cut leaves the copy there). Every change key toggles. Without a medium the note reads `Backup while compacting: DDR2 - no SD card or USB stick is in`. The copy on a medium is the file `flashdrive.bak` |
+| `Backup while compacting` | The place for the copy of the files while Compact runs: `DDR2` (fast; lost when the power goes) or the medium that the host runs from, named `SD card` or `USB stick` (slower; a power cut leaves the copy there). Every change key toggles. The note reads `Backup on the <medium>: survives a power cut` or `Backup in DDR2: fast, lost with the power`. Without a medium it reads `Backup: DDR2. No SD card or USB stick is in`. The copy on a medium is the file `flashdrive.bak` |
 
-8.16.6 `Free lost clusters`. **RETURN** gives the lost clusters back. No file changes, and the host asks no question. The note reads `Freed <n> lost clusters. Every file is as it was.` or `Nothing freed: <reason>`.
+8.16.6 `Free lost clusters`. **RETURN** gives the lost clusters back. No file changes, and the host asks no question. The note reads `Freed <n> lost clusters. Every file is as it was.`, `No lost clusters: nothing to free.` or `Nothing freed: <reason>`, for example `Nothing freed: FAT damaged. Format or restore a backup`.
 
-8.16.7 `Compact`. **RETURN** asks `Compact /Flash, backup in DDR2? RETURN = yes, <- = no`, or `Compact /Flash, backup on the <medium>? RETURN = yes, <- = no`. After **RETURN** the host copies every file of `/Flash` to the backup place, erases the files and writes each one back in one run. The free space becomes one run. The note shows the step and the percentage (`<step> <n> % (<- stops)`). **<-** stops it before it deletes. The note at the end reads `Compacted <n> files: largest free run <n> clusters (was <m>)`, or `Not compacted: <reason>`. Compact refuses a drive that it cannot copy safely and says why.
+8.16.7 `Compact`. **RETURN** asks `Compact /Flash, backup in DDR2? RETURN = yes, <- = no`, or `Compact /Flash, backup on the <medium>? RETURN = yes, <- = no`. After **RETURN** the host copies every file of `/Flash` to the backup place, erases the files and writes each one back in one run. The free space becomes one run. The note shows the step and the percentage (`<step> <n> % (<- stops)`). **<-** stops it before it deletes. The note at the end reads `Compacted <n> files: largest free run <n> clusters (was <m>)`, `Nothing to compact: the free space is one run.` or `Not compacted: <reason>`. When the drive was emptied and the files could not be written back at once, the note reads `Not compacted. Do not power off: Compact writes the files back` (backup in DDR2) or `Not compacted. Keep the medium in: next start restores files`; the log has the reason. Compact refuses a drive that it cannot copy safely and says why.
 
 > **WARNING** Do not switch the power off while Compact runs. With the backup in DDR2 a power cut loses every file that was not written back. With the backup on a medium, the next start writes the files back from `flashdrive.bak`. Keep the medium in until then.
 
-8.16.7a A compaction that was cut leaves a mark on the drive. The row `Compact` then asks `Write the files of the cut rewrite back from its backup? Do not power off. RETURN = yes, <- = no` and writes the files back from the backup. The note reads `Wrote <n> files back from the backup. Every file is there again.` When the backup was in DDR2 and the power went, the boot menu shows `A rewrite of the flash drive was cut and its DDR2 backup is gone with the power: files it had not written back are lost.`
+8.16.7a A compaction that was cut leaves a mark on the drive. The row `Compact` then asks `Write the rewrite back (do not power off)? RETURN = yes, <- = no` and writes the files back from the backup. The note reads `Wrote <n> files back from the backup. Every file is there again.` or `Not written back. Do not power off: Compact tries again`. When the backup was in DDR2 and the power went, the boot menu shows `A rewrite of the flash drive was cut and its DDR2 backup is gone with the power: files it had not written back are lost.`
 
 8.16.8 `Delete the core copy`. **RETURN** asks `Delete the core copy in /Flash/legacy? RETURN = yes, <- = no`. The copy is a cache: the next start of a large core writes it again. The row deletes `fullcore.bit`, `fullcore.app` and their stamp. Both slots are then missing until the host makes them again at its next start (8.16.3). The note reads `Core copy deleted; the next large core start writes it again`.
 
@@ -448,7 +451,7 @@ When the host cannot read the drive the line reads `There is no flash drive.` or
 
 > **WARNING** The format erases the boot menu (`boot.cfg`), the settings (`host.cfg`), the ROMs and every other file on `/Flash`. Use it only when Compact does not help. Copy the files back by FTP afterwards, and start the host again.
 
-8.16.10 A repair does not start while another job writes to the drive. The note reads `A flash job runs already` or `The flash drive is busy (<job>): try again when it is done`. A file of `/Flash` that FTP has open for writing blocks a repair too.
+8.16.10 A repair does not start while another job writes to the drive. The note reads `A flash job runs already` or `Busy (<job>): try again later`. A file of `/Flash` that FTP has open for writing blocks a repair too.
 
 ## 8.17 Registries (tab 4)
 

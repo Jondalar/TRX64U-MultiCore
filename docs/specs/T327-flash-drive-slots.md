@@ -279,3 +279,15 @@ Open, for Alex, one at a time:
   newer files (B3 by another path). `fh_retire_stale` (flashhealth.cc) does it, `retire_stale_records` (flashhealth_board.cc) calls it on DDR2 and every medium when the drive shows no cut; `fh_restore_due` stays a pure
   query. Bench: F18 B3 retire (start 1 writes no write-back and retires the record; a file's size changed; start 2 restores nothing and keeps the change). Controls: `fh_retire_off`, `fh_boot_no_retire`; since the generation
   rule stops f14's stale case before `drive_has_all`, `fh_stale_pending_restores` is now covered by F18 B3 retire (it restores over the whole drive there).
+- **UX review of the F8 Flash page (2026-12-18, branch `rel035-uxflash`).** The review found texts cut with "..." at 480p (the Check value holds about 38 characters, a note about 75), a foot
+  that named the change keys on action rows, and wording a person cannot act on. Fixed: (1) every value, note, question and result is one line and shown whole at 480p, the action first
+  (`hc_fh_texts`, `hc_fh_note_free/compact/restore`, `hc_fh_compact_question` in `host_core_fh.cc`; the fixed reasons of the flash code are `flashhealth_whys.h`, shortened, "FAT damaged. Format
+  or restore a backup"); a long core name is cut (12 characters), never the action; a result that has two causes says the action and writes the cause to the log; Slots names only the
+  slots that are not right (`app 512 (576 from the next start)`); the Largest free run line says "N clusters (x MiB), K pieces". (2) The foot: a setting row keeps "LEFT/RIGHT or RETURN
+  change", the four action rows say "RETURN run", a running Compact "<- stops" (`HCF_SET_ACT`, `HCF_SET_JOB`; RIGHT still runs an action, not changed). (3) "1 files end early" is
+  "1 file is cut short", "N entries erased" is "N directory entries are damaged"; the help of Backup says "LEFT/RIGHT: DDR2 (fast) or the SD card / USB stick (survives a power cut)" and
+  the help of Protect says what it does and the key (the status registers stay in the log at the handover). (4) A drive with nothing lost says "No lost clusters: nothing to free."
+  and a tidy one "Nothing to compact: the free space is one run." after the run; with a damaged FAT the count in Lost / bad is in the normal colour (Check says nothing is freed).
+  Open, with Alex: RIGHT as the trigger of an action, dimming or refusing rows before the question, the map's two rows and colours, and "Delete the core copy" without a copy
+  (`fh_delete_core_copy` returns true without looking, so the note "Core copy deleted" also appears when there is none). Bench: the render bench measures every Check, Largest-free, Lost,
+  Slots value, every note, question, refusal for every holder of the drive's lock and every reason at 480p as the page measures it (PASS T327 S7, "UX review 2026-12-18").

@@ -4962,6 +4962,9 @@ static void picnote(const char *out)
 // spec and scenario; the client's own rules (hash, .part, folder, home medium, list filter) are test_regclient's, these lines prove what the screen does with them.
 bool hc_fh_busy(void);                                            // host_core_fh.h
 extern int hostui_test_job_state(void);
+extern bool hostui_test_fh_widths(int *val_w, int *note_w, int *help_w);
+#include "flashhealth_whys.h"                                   // the reasons the Flash page prints, measured at 480p (UX review 2026-12-18)
+#include "host_core_fh.h"
 static void ui2(const char *spec, const char *sc, bool ok, const char *what)
 {
     checks++;
@@ -5559,10 +5562,10 @@ static void scenarios_ui2(const char *out)
                      && at("settings.fhbackup|") < at("settings.freelost|") && at("settings.freelost|") < at("settings.compact|") && at("settings.compact|") < at("settings.delcopy|")
                      && at("settings.delcopy|") < at("settings.format|") && t.find("|DIV ", at("settings.freelost|")) < at("settings.compact|") && hc_set_divider(2) == 3;
         bool data = t.find("    map|") != std::string::npos && t.find("L", t.find("    map|")) != std::string::npos
-                    && t.find("    data|Largest free run|812 clusters (3.2 MiB); rest: 200 in 3 pieces (largest 90)|") != std::string::npos
+                    && t.find("    data|Largest free run|812 clusters (3.2 MiB), 4 pieces|") != std::string::npos
                     && t.find("    data|Lost / bad|21 lost, 0 bad|warn") != std::string::npos && t.find("    data|Slots|") != std::string::npos
-                    && t.find("    data|Check|Amiga 1200 needs 600 clusters: raise the slot|warn") != std::string::npos;
-        bool d6 = strstr(hostui_test_set_text(-2), "Amiga 1200 needs 600 clusters: raise the Application slot") != 0;
+                    && t.find("    data|Check|Raise the slot: 600 clusters needed|warn") != std::string::npos;
+        bool d6 = strstr(hostui_test_set_text(-2), "Raise the slot: Amiga 1200 needs 600 clusters") != 0;
         int x1, y1, x2, y2;
         bool box = hostui_test_set_geo(-21, &x1, &y1, &x2, &y2);
         set_pick("Application slot");
@@ -5598,6 +5601,144 @@ static void scenarios_ui2(const char *out)
         ui2("T327", "S7", order && data && d6 && box && slot && backup && cq && freed && cq2 && compacted,
             "Flash Health & Maintenance: the map, largest free run and the rest named as pieces (never as free), lost/bad, slots, the check; the D6 note; the slot setting stored and set; the backup place in the question; free lost, compact");
         ui2("T328", "S17", order && box, "tab 3 carries T327's page: the options (Application slot, Protect, Backup), the divider, the actions (Free lost clusters, Compact, Delete the core copy, Format)");
+    }
+
+    // ---- T327 S7, UX review of the F8 Flash page (2026-12-18): every text of tab 3 is shown whole at 480p, the foot names what acts
+    {
+        g_rig_fh = 0;
+        hostui_test_init(DLCFG);
+        hostui_test_mode(VID_SYS_NTSC60, VID_HDMI_480_576);
+        hostui_test_key(KEY_F8);
+        hostui_test_key('3');
+        int vw = 0, nw = 0, hw = 0;
+        const bool geo = hostui_test_fh_widths(&vw, &nw, &hw) && vw > 100 && nw > vw && hw > 100;
+        const lv_font_t *f14 = &lv_font_montserrat_14;
+        // as trx_lbl_set measures it: the text's width in the label's font against the width the page gives the label (a wider text is cut with "...")
+        auto tw = [&](const char *t) { lv_point_t sz; lv_text_get_size(&sz, t, f14, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE); return (int)sz.x + 4; };
+        int nbad = 0, nchk = 0, widest = 0;
+        auto fit = [&](const char *what, const char *t, int maxw) {
+            nchk++;
+            const int w = tw(t);
+            if (w > widest && maxw == nw) widest = w;
+            if (w > maxw) { nbad++; printf("  CUT at 480p (%d > %d px) %s: %s\n", w, maxw, what, t); }
+        };
+        static FhHealth h;
+        static HcFhView v;
+        static char note[200];
+        auto texts = [&](const char *what) {
+            note[0] = 0;
+            hc_fh_texts(h, &v, note, sizeof(note));
+            for (int i = 0; i < 4; i++) fit(what, v.val[i], vw);
+            if (note[0]) fit(what, note, nw);
+        };
+        auto fresh = [&]() { memset(&h, 0, sizeof(h)); h.ok = true; h.csize = 4096; h.total = 8192; h.largest_free = 99999; h.free_sum = 99999; h.slots_ok = true; h.slot_clusters = 0;
+                             for (int i = 0; i < FH_SLOTS; i++) { h.slot[i].exists = true; h.slot[i].one_run = true; h.slot[i].clusters = h.slot[i].want = 1024; } };
+        const char *longname = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW";
+        static const FhCoreApp big = { longname, 9999 };
+        fresh(); texts("tidy");
+        fresh(); h.largest_free = 88888; h.free_runs = 12345; texts("split free space");
+        fresh(); h.largest_free = 88888; h.free_runs = 12345; h.lost = 99999; h.bad = 99999; texts("lost and split");
+        fresh(); h.lost = 99999; texts("lost");
+        fresh(); h.cut_rewrite = true; texts("cut rewrite");
+        fresh(); h.damaged = 99999; texts("FAT damaged");
+        fresh(); h.damaged = 1; texts("FAT damaged, one file");
+        fresh(); h.damaged = 99999; h.torn = 99999; texts("directory damaged");
+        fresh(); h.damaged = 1; h.torn = 1; texts("directory damaged, one entry");
+        fresh(); h.over_n = 1; h.over[0] = big; texts("core over the slot");
+        for (int nr = 0; nr < 2; nr++) { fresh(); h.slots_ok = false; h.needs_room = nr; h.need_run = 99999; texts(nr ? "slot needs room" : "slot missing or split"); }
+        for (int c = 0; c < 64; c++) {                                  // every state of the three slots: ok, missing, split, small
+            fresh();
+            for (int i = 0; i < FH_SLOTS; i++) {
+                const int st = (c >> (2 * i)) & 3;
+                h.slot[i].exists = st != 1; h.slot[i].one_run = st != 2; h.slot[i].small = st == 3; h.slot[i].want = 1024; h.slot[i].clusters = 1024;
+            }
+            h.slots_ok = false;
+            texts("slots");
+        }
+        bool sl = true;                                                 // the setting above the slot: says what it means, not "small"
+        fresh(); h.slot[FH_SLOT_APP].small = true; h.slot[FH_SLOT_APP].clusters = 512; h.slot[FH_SLOT_APP].want = 576; h.slots_ok = false; texts("small app");
+        sl = !strcmp(v.val[2], "app 512 (576 from the next start)");
+        // the questions
+        static char q[200];
+        { const char *med[] = { "", "SD card", "USB stick" };
+          for (int c = 0; c < 2; c++) for (int m = 0; m < 3; m++) { hc_fh_compact_question(c, med[m], q, sizeof(q)); fit("question", q, nw); } }
+        // the refusals and every holder of the drive's lock
+        static const char *const holders[] = { "a write of the host", "the update", "the boot check of the flash drive", "a core start", "a large core start", "the format", "the fast-start record", "an F8 action", "an FTP upload" };
+        for (const char *wh : holders) {
+            hc_fh_busy_text(wh, q, sizeof(q)); fit("refusal", q, nw);
+            hc_save_busy_text(wh, q, sizeof(q)); fit("save refused", q, nw);
+        }
+        { char why[160]; snprintf(why, sizeof(why), FHW_WRITER_FMT, "an FTP upload");          // the only writer the drive names (flashhealth_board.cc writer())
+          FhResult r; memset(&r, 0, sizeof(r)); r.why = why;
+          hc_fh_note_free(r, false, q, sizeof(q)); fit("free: the writer", q, nw);
+          hc_fh_note_compact(r, false, false, q, sizeof(q)); fit("compact: the writer", q, nw); }
+        fit("blocked", "A flash job runs already", nw);
+        // the notes after the actions, with every reason the flash code can give
+        const char *const *whys = 0;
+        const int nwhy = fh_page_whys(&whys);
+        for (int i = 0; i < nwhy; i++) {
+            FhResult r; memset(&r, 0, sizeof(r)); r.why = whys[i];
+            const bool left = whys[i] == FHW_MARKER || whys[i] == FHW_BAK_DEL || whys[i] == FHW_BAK_DEL2;   // a compaction that is done and leaves its backup or marker: only "Compacted. ..."
+            if (!left) { hc_fh_note_free(r, false, q, sizeof(q)); fit(whys[i], q, nw);
+                         hc_fh_note_compact(r, false, false, q, sizeof(q)); fit(whys[i], q, nw); }
+            else { r.ok = true; hc_fh_note_compact(r, true, false, q, sizeof(q)); fit(whys[i], q, nw); }
+        }
+        { FhResult r; memset(&r, 0, sizeof(r)); r.files = 9999; r.largest_after = 9999; r.largest_before = 9999; r.freed = 9999; r.why = "";
+          hc_fh_note_compact(r, true, false, q, sizeof(q)); fit("compacted", q, nw);
+          hc_fh_note_free(r, true, q, sizeof(q)); fit("freed", q, nw);
+          hc_fh_note_restore(r, true, q, sizeof(q)); fit("written back", q, nw);
+          hc_fh_note_restore(r, false, q, sizeof(q)); fit("not written back", q, nw);
+          r.files = 0; hc_fh_note_compact(r, true, false, q, sizeof(q)); fit("freed, nothing to compact", q, nw);
+          r.freed = 0; hc_fh_note_compact(r, true, false, q, sizeof(q)); fit("nothing to compact", q, nw);
+          hc_fh_note_free(r, true, q, sizeof(q)); fit("no lost clusters", q, nw);
+          r.why = "x"; r.backup_left = true;
+          hc_fh_note_compact(r, false, false, q, sizeof(q)); fit("files in DDR2", q, nw);
+          hc_fh_note_compact(r, false, true, q, sizeof(q)); fit("files in the backup", q, nw);
+          r.backup_left = false; r.restored = true;
+          hc_fh_note_compact(r, false, false, q, sizeof(q)); fit("files back", q, nw); }
+        // the steps of the settings and the slot's note, at the largest values
+        { char m[200]; hs_app_slot_set(960); hc_fh_app_slot_step(1, m, sizeof(m)); fit("slot step", m, nw); hs_app_slot_set(512); fh_board_set_app_clusters(512);
+          hc_fh_backup_step(m, sizeof(m)); fit("backup step", m, nw); hc_fh_backup_step(m, sizeof(m)); fit("backup step", m, nw); hc_fh_backup_step(m, sizeof(m)); }
+        // the help lines of the rows this review reworded: two lines at most, and the rows' own words
+        bool help = true;
+        for (int kind : { SK_PROTECT, SK_FHBACKUP }) {
+            char vv[64]; const char *name, *hp;
+            hc_set_row_text(kind, name, vv, hp, true);
+            lv_point_t sz; lv_text_get_size(&sz, hp, f14, 0, 0, hw, LV_TEXT_FLAG_NONE);
+            if (sz.y > 2 * lv_font_get_line_height(f14)) { help = false; printf("  help of %s wraps to more than two lines at 480p\n", name); }
+        }
+        { char vv[64]; const char *name, *hp;
+          hc_set_row_text(SK_PROTECT, name, vv, hp, true);
+          help = help && !strstr(hp, "SR1") && !strstr(hp, "status registers") && strstr(hp, "LEFT/RIGHT");
+          hc_set_row_text(SK_FHBACKUP, name, vv, hp, true);
+          help = help && !strcmp(hp, "LEFT/RIGHT: DDR2 (fast) or the SD card / USB stick (survives a power cut)."); }
+        printf("ux flash texts: geo %d slots %d help %d; %d texts measured, %d cut; widths at 480p: value %d, note %d, help %d px; the widest note %d px\n", (int)geo, (int)sl, (int)help, nchk, nbad, vw, nw, hw, widest);
+        ui2("T327", "S7", geo && nbad == 0 && sl && help && nchk > 400,
+            "UX review 2026-12-18: at 480p every Check, Largest-free, Lost, Slots value and every note (cut rewrite, damaged FAT or directory, core over the slot with a 32-letter name, slot missing, split or small, needs room, "
+            "the refusals for every holder of the drive, every reason after Not compacted / Nothing freed, the questions, the step notes) is shown whole, measured as the page measures it; the help of Protect and Backup say what the row does");
+
+        // the foot: a settings row keeps its change keys, an action row says RETURN run, a running job <- stops
+        const std::string chg = hc_foot(HCF_SET_TAB), run = hc_foot(HCF_SET_ACT), stop = hc_foot(HCF_SET_JOB);
+        bool foot = chg.find("LEFT/RIGHT or RETURN change") != std::string::npos && run.find("RETURN run") != std::string::npos && run.find("LEFT/RIGHT") == std::string::npos
+                    && run.find("UP/DOWN select") != std::string::npos && run.find("1-4 tab") != std::string::npos && stop == "<- stops";
+        auto foot_is = [&](const std::string &want) { const bool ok = want == hostui_test_foot(); if (!ok) printf("  foot is \"%s\", wanted \"%s\"\n", hostui_test_foot(), want.c_str()); return ok; };
+        set_pick("Application slot"); foot = foot && foot_is(chg);
+        set_pick("Backup while compacting"); foot = foot && foot_is(chg);
+        set_pick("Protect Flash from updates"); foot = foot && foot_is(chg);
+        for (const char *row : { "Free lost clusters", "Compact", "Delete the core copy", "Format flash drive" }) { set_pick(row); foot = foot && foot_is(run); }
+        static std::string job_foot;
+        g_rig_fh_tick = [](int pct) { if (pct == 10) job_foot = hostui_test_foot(); };
+        set_pick("Compact"); hostui_test_key(KEY_RETURN); hostui_test_key(KEY_RETURN);
+        g_rig_fh_tick = 0;
+        foot = foot && job_foot == "<- stops";
+        set_pick("Compact"); foot = foot && foot_is(run);         // the job is over: the row's own foot again
+        hostui_test_key('2'); set_pick("Ethernet"); foot = foot && foot_is(chg);   // tab 2 still has its change keys
+        hostui_test_key('4'); foot = foot && foot_is(hc_foot(HCF_SET_REG));                 // tab 4 keeps A and DEL
+        hostui_test_key('1'); foot = foot && std::string(hostui_test_foot()).find("LEFT/RIGHT or RETURN change    1-4 tab") != std::string::npos;      // tab 1 keeps its picture and colour test
+        hostui_test_key('3');
+        printf("ux flash foot: change \"%s\", run \"%s\", job \"%s\"\n", chg.c_str(), run.c_str(), job_foot.c_str());
+        ui2("T327", "S7", foot, "UX review 2026-12-18: the foot of tab 3: a settings row \"LEFT/RIGHT or RETURN change\", an action row (Free lost clusters, Compact, Delete the core copy, Format flash drive) \"RETURN run\", a running Compact \"<- stops\" only; tabs 1, 2 and 4 unchanged");
+        hostui_test_mode(VID_SYS_PAL50, VID_HDMI_1080P);
     }
 
     hostui_test_ui_task(false);
