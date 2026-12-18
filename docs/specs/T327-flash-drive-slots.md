@@ -52,7 +52,7 @@ today 444 (1,817,592 bytes, board 2026-12-18); the largest application the stagi
 | S5 | P4 | Compaction, with each backup place (D7): every file byte-identical afterwards (CRC-32 per file), the free space in one run (largest free run = free sum). With the backup on the medium, a write stopped in the middle leaves every file restorable from it. Control. | bench | `tests/hostapp/run.sh` |
 | S6 | P4 | Freeing lost clusters frees exactly the orphan chains; every file unchanged. Control. | bench | `tests/hostapp/run.sh` |
 | S7 | P5 | F8 regrouped; "Flash Health & Maintenance" shows its map, the numbers, the actions and the application slot setting (D6); `ux-review` PASS. | menu simulator, ue2emu | by hand |
-| S8 | P6 | First boot of the new host on a drive without slots: the slots are made; with no run free, room is made (Q3) or the boot says why not. | bench + board | board session |
+| S8 | P6 | First boot of the new host on a drive without slots: the slots are made; with no run free, room is made as D8 says, or the boot says why not. | bench + board | board session |
 | S9 | P1, P2 | On the board, with the free space split by FTP: a large core and a full firmware start, a `.txu` update runs, the next boot shows the check's numbers. | board | board session |
 
 ## §3 Decision
@@ -70,7 +70,7 @@ today 444 (1,817,592 bytes, board 2026-12-18); the largest application the stagi
   run against the slots' needs) and the actions: compact, free lost clusters, delete the core copy. F8 is regrouped before the page is added,
   not appended to.
 - **D5 The update makes room before the recovery copy (Alex, 2).** Before writing it the update checks that every slot exists in one run or
-  can be made; if not, it makes room by itself (what it may delete: Q3).
+  can be made; if not, it makes room by itself (D8).
 - **D6 The application slot is 512 clusters (2 MiB), a setting on that page (Alex, 2026-12-18, Q1, translated: "Provide 512 clusters and make
   the whole thing a parameter under F8 in Flash Health & Maintenance. Gladly with 'hey, we found an app that is larger than 512, adjust this
   value!'").** The bitstream slot follows the FPGA (536 clusters on the 50T, larger on a 100T, T53), the recovery slot the host app. A
@@ -81,12 +81,15 @@ today 444 (1,817,592 bytes, board 2026-12-18); the largest application the stagi
   Backup flash data to DDR2 *or* Medium while defrag? Then show the medium MultiCore runs on").** The page offers the two places and names the
   medium MultiCore runs from (SD card or USB stick). DDR2 is the fast one and is lost with the power; the medium survives a cut, and the
   files are copied back from it.
+- **D8 What the update does by itself to make room (Alex, 2026-12-18, Q3, translated: "Let us try it that way").** First it deletes the
+  core copy in `legacy/` (a cache the next start writes again); if that is not enough, it compacts the drive with the backup on the medium
+  (D7), without asking. Nothing else is deleted.
 - The flash chip is SPI NOR: it tells its ID, its size and its protection bits, nothing about wear. "Health" here is the file system's.
 
 Open, for Alex, one at a time:
 - **Q1** Slot sizes: answered, D6.
 - **Q2** Backup during compaction: answered, D7.
-- **Q3** What the automatic room-making may delete without asking: only the core copy in `legacy/` (a cache the next start writes again)?
+- **Q3** Room made by the update: answered, D8.
 - **Q4** The F8 regrouping: in this spec or in its own.
 
 ## §4 Out
