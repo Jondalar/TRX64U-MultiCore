@@ -217,3 +217,10 @@ Open, for Alex, one at a time:
   a row), `PASS T328 D21: 480p: the summary "Updated 1 of 2 cores - 1 not updated" is not cut; NES selected, the info line names its reason, nothing cut (R2);
   VC-20's help has none` (`BOUNDS ui2 480p U summary`, `U reason`, `no source line`, `no source help`: 0 outside, 0 cut) and `PASS T239.4.2 S32`; menu
   simulator `tree=dl`, F5,U,RETURN and four DOWN to NES at 480p and 1080p, and the bench's no-source pictures at 480p and 1080p, looked at.
+- **Pre-push review of rel035, fixes (2026-12-18, branch `rel035-fix-ui`).** One line per finding of the UI review:
+  - Finding 1 (S13, Use DHCP back on did not start DHCP): `effectuate_settings` started the client only when `netif_dhcp_data()` was null, but lwIP's `dhcp_stop`
+    (`dhcp_release_and_stop`, `dhcp.c:1325`) only sets the client OFF and keeps its struct. Now `dhcp_start_if_stopped()` (`network_interface.h`, the host app's
+    and the core apps' copy under `host-app/software`, and `vendor/gideon`'s, kept identical) starts it when the struct is null or OFF. Native test on the host's
+    lwIP core (`tests/hostapp/test_dhcprestart.cc`, block `dhcprestart` of `tests/hostapp/run.sh`): `PASS T328 S13: Use DHCP on after off starts the stopped
+    client (lwIP keeps its struct OFF); a running client is left alone; a missing one starts`. It does not run `effectuate_settings` itself (its `net_config[]`
+    casts strings to int, which a 64-bit build refuses); the board step of S13 stays.

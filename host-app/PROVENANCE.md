@@ -107,8 +107,8 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/io/mdio/mdio.h` | `software/io/mdio/mdio.h` | d73e54b4bd8f |
 | `software/io/network/network_esp32.cc` | `software/io/network/network_esp32.cc` | 99c9ff3394e6 (MODIFIED: T184: -DTRX_HOSTAPP leaves out the tree browser, popups and string boxes of the Ultimate menu (getDisplayString, context actions, AP list/enter); the settings store, effectuate_settings and on_edit are unchanged) |
 | `software/io/network/network_esp32.h` | `software/io/network/network_esp32.h` | d9dde2b81cf0 (MODIFIED: T184: declares only what network_esp32.cc keeps with -DTRX_HOSTAPP) |
-| `software/io/network/network_interface.cc` | `software/io/network/network_interface.cc` | 59994df6000a |
-| `software/io/network/network_interface.h` | `software/io/network/network_interface.h` | d0eb14d37256 |
+| `software/io/network/network_interface.cc` | `software/io/network/network_interface.cc` | d272950cdb30 |
+| `software/io/network/network_interface.h` | `software/io/network/network_interface.h` | 9d43d40c53f4 |
 | `software/io/network/pcap.h` | `software/io/network/pcap.h` | 70b63a86d191 |
 | `software/io/network/rmii_interface.cc` | `software/io/network/rmii_interface.cc` | e56ae033cb7e |
 | `software/io/network/rmii_interface.h` | `software/io/network/rmii_interface.h` | 946ffc9bc6a0 |
