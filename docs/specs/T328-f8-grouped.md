@@ -191,3 +191,12 @@ Open, for Alex, one at a time:
   `tests/hostapp/run.sh`: red in block `fmt` (`run_fmt.sh`), a link error that is not UI-2's: `hostfs.cc` calls `fh_board_open_slot` since T327's
   `36baa65f6` and `run_fmt.sh` does not link `flashhealth_board.cc`; with that one block left out the suite is green (81 units, rc 0; `test_hostcore`
   1907 passed with the F5 foot).
+- **ue2emu flow (2026-12-18, branch `rel035-emu`).** `tests/hostapp/emu_t328.sh`, run by `tools/dev.sh emu` after `emu_host.sh` (pictures, logs and
+  `summary.txt` in `.ci/dev/<branch>/emu/t328/`): the real RISC-V host image, this build's `registry.u2a` put into `/Flash/trx`, `--net user`; F8, 2, RETURN
+  (Ethernet page), RUN/STOP, 3, 4, F5, `<-`, F1, a picture after each step, at 480p60, 720p60 and 1080p60 when the emulator has `--screen` (the builder's v0.7.0
+  has none: one run at its default monitor, said in the summary). A run fails when `reg_open` refused or a step changed no picture. Played on the Mac only, with
+  ue2emu 0.8.0 and `hostapp.elf` of `17a3f5b21` in place of `hostapp_emu.elf` (none was built): `PASS T328 walk 480p60`, `720p60`, `1080p60`. Seen: the Ethernet
+  page with "Link up", 10.0.2.15, Use DHCP Enabled (S13's page; the apply is still the board step); F5 shows the D20 box with Network connected, Clock set and
+  "Random generator failed its health test" (ue2emu has no random generator, so the list of S20-S22 cannot be pictured there); `<-` on the box changes 0 pixels
+  (F5 has no back key, F1 leaves it); the status bar says "no network" while the Ethernet page and F5 say the link is up; the box carries the subtitle "Registry
+  not read". Not yet played on the builder; the `ux-review` pass is open.
