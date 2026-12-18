@@ -1,6 +1,6 @@
 # T327 — The flash drive never blocks a start: reserved slots, a check at every boot and update, an F8 page to tidy it
 
-**Status:** IN PROGRESS (2026-12-18): D10 built; D1, D3, D5, D6, D7, D8 built as logic (`flashhealth.h`, benches S1-S6, S8 green); the F8 page (D4's picture, S7) and the board run (S9) are open.
+**Status:** IN PROGRESS (2026-12-18): D10 built; D1, D3, D5, D6, D7, D8 built as logic (`flashhealth.h`, benches S1-S6, S8 green); the F8 page (D4, S7) built in UI-2 (render bench, pictures); its ue2emu `ux-review` and the board run (S9) are open.
 **Repo:** TRX64U-MultiCore — the host app (`host/app/lib/legacy.cc`, `guard.cc`, `fatwalk.cc`, the F8 pages).
 **Number:** T327.
 **Origin:** issue #411 and discussion #410 (2026-12-17): a C64U on host 0.3.4 starts no large core, no recovery and no full firmware; every
@@ -134,3 +134,18 @@ Open, for Alex, one at a time:
   run of the setting exists; it is never a reason to rewrite the drive.
 - **Not built here:** the F8 page and its picture (S7, UI-2), the persistence of the application slot setting in host.cfg (`fh_board_set_app_clusters` is the entry; the page's
   setting calls it at every start), the list of applications for the "larger than the setting" hint (`FhCoreApp[]` is the input of `fh_check`; the page fills it from the core table).
+- **The page (S7, UI-2, 2026-12-18, branch `rel035-ui2`).** F8 tab 3 "Flash" (T328 D9) is `host/app/lib/host_core_fh.{h,cc}`, drawn by `hostui.cc`: a box with the map of the
+  drive (each cell the clusters it stands for; a cell with a lost cluster shows lost, else its most frequent class: free, slots, files) and the lines Largest free run (with
+  the free clusters as "N free in pieces" when they are not one run: the sum is never named as free space), Lost / bad, Slots (bitstream, app, recovery: their clusters, "split"
+  when not one run), Check (the first of: a core over the setting, a slot to make, lost clusters, fragmentation, "Nothing to tidy."). The rows: Application slot (D6),
+  Protect Flash from updates, Backup while compacting (D7: DDR2 or the medium of `fh_board_sink_medium`), then after the divider Free lost clusters, Compact (asks, naming the
+  backup place), Delete the core copy (D4, D8), Format flash drive (D10). Compact shows "<what> <n> % (<- stops)" in the note; `hc_fh_busy` keeps a second action from starting.
+  - The D6 hint: on opening the tab the note says "<name> needs <n> clusters: raise the Application slot" for the first core over the setting; the Check line says it short.
+  - The setting is the store "Flash" (0x48535405) of host.cfg, item "Application slot", 256-1024 clusters, default 512 (`hostsetup.h` `hs_app_slot`, `hs_app_slot_set`):
+    LEFT/RIGHT step 64 clusters, stored at once and handed to `fh_board_set_app_clusters`; `hostui.cc` hands the stored value over at every start before
+    `guard_board_install`. Unit: `test_hostcfg` "T327 S7 [Flash]" (512 by default, 640 read back, a failed write keeps the value).
+  - `FhCoreApp[]` comes from the boot menu's entries that are large and have an application part (its size in clusters, rounded up), not from a separate core table: the
+    boot menu is the list of cores the host knows.
+  - Evidence: `PASS T327 S7` and `PASS T328 S17` in `tests/hostapp/render/run.sh` (the rig's drive, tidy and fragmented: order of the rows, the map, the numbers, the note, the
+    setting stored and set, the backup place in the question, free lost, compact); MODES draws the tab fragmented and its question at six modes; pictures at 480p, 720p,
+    1080p (tidy, fragmented, the compact question).

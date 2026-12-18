@@ -1,6 +1,6 @@
 # T328 — The host's F keys follow the cores' and F8 System is grouped in four tabs instead of one list that grows at the bottom
 
-**Status:** IN PROGRESS (2026-12-18, Alex; UI-1 built, UI-2 open); D1-D22 decided 2026-12-18 (D1-D20 on the mockups of D4 and of F5).
+**Status:** IN PROGRESS (2026-12-18, Alex; UI-1 and UI-2 built, §5; ue2emu with `ux-review`, the RISC-V build and the board step of S13 open); D1-D22 decided 2026-12-18 (D1-D20 on the mockups of D4 and of F5).
 **Repo:** TRX64U-MultiCore — the host app (`host/app/lib/host_core_rows.cc` `hc_set_kinds`, `hostdecl.cc` the `settings` items, the F keys and
 views in `hostui.cc` and `host_core_ui.cc`).
 **Number:** T328.
@@ -161,3 +161,29 @@ Open, for Alex, one at a time:
 - **Notes the benches do not carry.** Bug report has no question: RETURN and B write the report at once, as in 0.3.4 (S7 says "the question first" for all three rows; the code asks for Power cycle and Power off only; the render bench proves what the code does). `net_note` and `ue_note_out` log `[host] ethernet: ...` while the Ethernet page is up, else `[host] wifi: ...` (no test or feature file held the old text). `hostui_test_net_text(99)` is gone. `HC_SET_SLOTS` is `HC_SET_KINDS_CAP` (room for a list of setting kinds: every kind), `HC_SET_ROWS` is `HC_SET_TAB_ROWS_MAX` (rows of the longest tab, what the screen lays out).
 - **Found with the pictures (fixed).** (1) A page over a tab (WiFi, Ethernet, Cores and ROMs, Picture) was overdrawn by the tab strip: `trx_tabstrip_set` draws a changed tab again, above the page; the strip is hidden while a page is up (`strip_hide`, `hostui.cc`). (2) The value column of `trx_kvp` was fixed, "Active IP address" ran into its value at 480p; the column now starts after the longest label (`app/view/trxview.cc`, only the host calls it).
 - **Evidence.** `tests/hostapp/render/run.sh`: 3345 checks, 0 failed (`PASS T328 S1 ... S13`, MODES per tab at 480p, 576p, 720p, 800x600, 1024x768, 1080p: 21 pages, 0 cut); `tests/hostapp/run.sh` rc 0; golden `hostrows.txt` holds every tab, the Download page and the Ethernet page. The ue2emu walk (`ab_emu.walk`) and the key files are rewritten for the new keys and rows but not played (no emulator in this step).
+- **UI-2 built (2026-12-18, branch `rel035-ui2`; S17-S24).** F5 Download is `host/app/lib/host_core_dl.{h,cc}` (headless: the view, the keys, the questions, the bar's
+  state) over `reg_open`/`reg_close` and the public methods of `RegClient`; F8 tab 3 is `host_core_fh.{h,cc}` over `flashhealth.h`/`flashhealth_board.h`; tab 4's
+  rows are setting kinds (`SK_SHOWTEST`, `SK_SRC0`+i for up to 8 sources, all with the id `source`, `SK_REGADD` with the letter A). `hostui.cc` only draws.
+  Where the mockups and the decisions are silent, the closest pattern of the host was taken:
+  - The questions of F5 (remove, update all, the home medium) and of tab 4 (remove a registry) stand in the note line with "RETURN yes / <- no" in the foot, as the
+    power questions of tab 1 (D5); the home-medium question takes LEFT/RIGHT for another medium (T239.4.2 S16).
+  - The mark colours are the menu's tones: installed = the "ok" colour, update = the warning colour, host = the accent, test and no source muted (the mockup had update
+    cyan and test amber). Under the list a help line names the selected row's registry and what RETURN, I and D do there (480p shortens the registry column).
+  - The bar (D22) is a box over the list: "Downloading <name> <version>", the bar, "<bytes> of <size> bytes, <n> %" and, for U, "core k of n"; the foot is "<- cancels";
+    the frame is drawn at most every 150 ms. U ends with "Updated k of n cores" or "... Not updated: <name> (<reason>)" in the error colour (one line: at 480p the reason
+    can be cut).
+  - With no index read at all (every source failed, the gate passed) F5 says "Registry not read" and why, with RETURN to try again, in the place of the D20 box.
+  - An empty list says "The registries list no core for this board." and, while Show test entries is off, where to switch it on.
+  - The URL entry of tab 4 is the text entry of the WiFi page ("Add registry", prefilled "https://github.com/"); the official registry's DEL gives the note "The official
+    registry stays: it has no DEL.".
+  - Tab 3 had no mockup: its data box follows tab 2's (the map as a bar of cells: free, slots, files, lost; then the lines of T327 S7), the rows after it; tab 3 has a pitch
+    of its own so that the box and seven rows fit at 480p.
+- **Read from code, for the reviewer.** The "Menu full (32/32): remove one in F5 first." line is `regclient.cc`'s (not this branch's); F5's DEL removes an installed core,
+  F7 removes a menu line. On the bench a key reaches a running download only on the UI task (`hostui_test_ui_task`), as on the board's main loop.
+- **Evidence.** `tests/hostapp/render/run.sh`: 3725 checks, 0 failed, with `PASS T328 S17` ... `S24`, `PASS T328 D21` (three lines), `PASS T328 D22`, `PASS T327 S7` and
+  `PASS T239.4.2 S10, S13, S15, S16, S21, S25, S27, S28, S29, S30, S32, S33` over `mktree.py`'s tree `_dl` (two registries; a hidden, a test and a field-less entry; an
+  update with a changed byte) and the rig's flash drive; MODES draws F5 (list, U question, bar, refusal, empty) and tabs 3 and 4 at 480p, 576p, 720p, 800x600, 1024x768
+  and 1080p: 29 pages each, 0 cut. S3 and S10 of UI-1 now check UI-2's content (S3: no placeholder; S10: Protect and Format on T327's page). Pictures (menu simulator,
+  480p, 720p, 1080p, looked at): F5 list, update-all question and summary, bar (one core and "core 2 of 2"), remove question, refusal box, empty registry; tab 3 tidy,
+  fragmented and its compact question; tab 4, its URL entry and remove question. Key runs: `host_keys_edit.txt` `dl_*`, `host_keys_settings.txt` `set_tab3*`,
+  `set_appslot` ... `set_reg_del` (options `fh=`, `gate=` in `same_host.py`); `ab_emu.walk` has the steps of tabs 3, 4 and F5, not played (no emulator in this step).
