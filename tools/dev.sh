@@ -10,7 +10,9 @@
 #                                                   first (ue2emu runs the RISC-V image itself), then ue2emu runs in the Linux image UE2EMU_IMAGE (ci/lib.sh) through
 #                                                   ci/ue2emu.sh, with the kit of the CI cache (ROMs, flash image, profile, a vc20.cor; tools/ue2emu_kit.sh): the
 #                                                   host app's flow tests/hostapp/emu_host.sh (host > vc20.cor > core menu > back; PNGs come back to
-#                                                   .ci/dev/<branch>/emu/). The Mac's own tests/ui (the profile cores) runs for the core app when a
+#                                                   .ci/dev/<branch>/emu/), then tests/hostapp/emu_t328.sh (F8 System's tabs, the Ethernet page, F5 Download
+#                                                   with this build's registry.u2a, its heap lines and F5's self-repair from a .txu; PNGs, logs and summary.txt
+#                                                   come back to .ci/dev/<branch>/emu/t328/). The Mac's own tests/ui (the profile cores) runs for the core app when a
 #                                                   local ue2emu exists (UE2EMU). No kit or no image on the builder: said out loud, not run.
 #   tools/dev.sh cor CORE  [--branch B]             ONE .cor (T174 D2.7): the images of this tree, then ci/pack_one.sh with the bitstream the pipeline's cache
 #                                                   holds for this tree's gateware; kept in ~/scratch/cor/<branch>/ on the builder and copied to
@@ -133,14 +135,18 @@ if [ "$mode" = emu ] || [ "$mode" = integrate ]; then
       printf '#!/bin/bash\ncd "%s" || exit 1\nrc=0\nexport EMU_OUT="%s/.dev-out/emu"\n' "$abs" "$abs"
       # the VIC-20 has an app of its own since T239.3 (the shared app holds no core): its ELF is the core's symbols, the kit's vc20.cor carries its app (as the host-emu job does, EMU_OWN_APP)
       printf 'rm -rf "%s/.dev-out/emu-img"; mkdir -p "%s/.dev-out/emu-img"; cp "%s/.dev-out/trxapps/coreapps/vc20.elf" "%s/.dev-out/trxapps/coreapps/vc20.app" "%s/.dev-out/trxapps/hostapp_emu.elf" "%s/.dev-out/emu-img/"\n' "$abs" "$abs" "$abs" "$abs" "$abs" "$abs"
+      printf '[ ! -f "%s/.dev-out/trxapps/registry.u2a" ] || cp "%s/.dev-out/trxapps/registry.u2a" "%s/.dev-out/emu-img/"\n' "$abs" "$abs" "$abs"   # T239.4.2 D9: emu_t328.sh puts it into /Flash/trx
       printf 'export EMU_OWN_APP=vc20\n'
       printf 'tests/hostapp/emu_host.sh "%s/.dev-out/emu-img" "%s/.dev-out/emu/host" || { [ $? = 77 ] || rc=1; }\n' "$abs" "$abs"
+      printf 'tests/hostapp/emu_t328.sh "%s/.dev-out/emu-img" "%s/.dev-out/emu/t328" || { [ $? = 77 ] || rc=1; }\n' "$abs" "$abs"
       printf 'exit $rc\n'
     } | ssh "$host" "cat > $tree/.dev-emu.sh"
     echo "=== dev.sh $mode: emulator scripts on $host (ue2emu in the container image $(grep -o 'UE2EMU_IMAGE:-[^}]*' ci/lib.sh | head -1 | cut -d- -f2))"
     if ssh "$host" "[ -x $slot ]"; then ssh "$host" "$slot bash $tree/.dev-emu.sh" && erc=0 || erc=$?
     else ssh "$host" "bash $tree/.dev-emu.sh" && erc=0 || erc=$?; fi
     mkdir -p "$out/emu"; scp -q "$host:$abs/.dev-out/emu/host/*.png" "$out/emu/" 2>/dev/null && ls "$out/emu"
+    rm -rf "$out/emu/t328"; mkdir -p "$out/emu/t328"
+    scp -q "$host:$abs/.dev-out/emu/t328/*.png" "$host:$abs/.dev-out/emu/t328/*.log" "$host:$abs/.dev-out/emu/t328/summary.txt" "$out/emu/t328/" 2>/dev/null || echo "(not every file of emu/t328 came back)"; ls "$out/emu/t328"
     lap "emulator scripts on $host (rc=$erc)"
     [ "$erc" -eq 0 ] || { echo "=== dev.sh $mode: emulator scripts FAILED (rc=$erc)" >&2; exit "$erc"; }
   fi
