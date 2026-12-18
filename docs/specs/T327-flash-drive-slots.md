@@ -123,6 +123,8 @@ Open, for Alex, one at a time:
 - **A cut in the middle of the in-place write leaves no recovery copy** (header zero: the recovery program refuses it and goes on to the SD card or a stick); before, the old copy
   stayed whole until the rename. The record is written after the copy, so the window is the update's own. Decided (Alex, 2026-12-18, "1": write in place,
   as built, over the other way, two recovery slots taken in turn, which would cost 444 clusters of `/Flash` for good).
+- **A start with the application from the SD card no longer deletes `fullcore.app`** (T290 D16 did, `legacy.cc`): the stamp names the bitstream alone and the
+  application slot stays, because D1 says a start never gives a slot back.
 - **Compaction needs a place for every byte of every file** (the three slots included, ~6 MiB of the drive on a board with a Commodore core): DDR2 is the 12 MiB staging area, the
   medium is `/SD/flashdrive.bak` (else a USB stick). The backup file is a container of records with a CRC-32 per file and a closing record; at the next boot `fh_ensure` finds a
   complete one and completes the rewrite before it checks anything. Refused (compactable false, text in the check): more than 160 files, a name with a character outside
