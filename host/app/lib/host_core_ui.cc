@@ -22,6 +22,10 @@
 #include <stdio.h>
 #include <string.h>
 #include "hostsetup.h"
+#include "host_core_dl.h"
+#include "host_core_fh.h"
+#include "host_core_flow_wifi.h"
+#include "regclient.h"
 
 namespace {
 
@@ -105,9 +109,29 @@ void hc_ui_go(int view)
         }
     }
     hc_fo_replace_drop();                     // T139: a pending question ends with the view
+    const int from = hc_nav().view;
+    if (from == HCV_DOWNLOAD && view != HCV_DOWNLOAD) {
+        hc_dl_leave();                        // T239.4.2 D9: the registry client is given back when F5 is left
+    }
     hc_nav_go(view);
+    if (view == HCV_SET && from != HCV_SET) {
+        hc_ui_set_tab_enter();                // the tab F8 reopens on reads what it shows (tab 3 the drive, tab 4 the sources)
+    }
     if (g_env.show) {
         g_env.show(g_env.ctx, view);
+    }
+    if (view == HCV_DOWNLOAD && from != HCV_DOWNLOAD) {
+        hc_dl_enter();                        // T328 D20, T239.4.2: the gate and the index of every source, after the page says it reads them
+    }
+}
+
+// T327 S7, T328 D14: a tab of F8 is opened: tab 3 reads the drive again, tab 4 the list of sources
+void hc_ui_set_tab_enter(void)
+{
+    if (hc_nav().stab == 2) {
+        hc_fh_invalidate();
+    } else if (hc_nav().stab == 3) {
+        hc_reg_refresh();
     }
 }
 
@@ -141,7 +165,7 @@ int hc_ui_view_ctx(void)
     case HCV_BROWSE: return hc_fo_replace_pending() ? (hc_fo_replace_is_reg() ? HCX_BROWSE_ASK_REG : HCX_BROWSE_ASK) : v.br_mode == HCB_INSPECT ? HCX_BROWSE_INSPECT : v.br_mode == HCB_PICK ? HCX_BROWSE_PICK : HCX_BROWSE;
     case HCV_EDIT: return HCX_EDIT;
     case HCV_SET: return v.pw_ask ? HCX_SET_ASK : v.cm_mode == HCM_ASK1 ? HCX_CORES_ASK1 : v.cm_mode == HCM_ASK2 ? HCX_CORES_ASK2 : v.cm_mode != HCM_OFF ? HCX_CORES : v.wm_mode ? HCX_WIFI : v.em_mode ? HCX_ETH : HCX_SET;
-    case HCV_DOWNLOAD: return HCX_DOWNLOAD;
+    case HCV_DOWNLOAD: return hc_dl_ctx();
     case HCV_COLORS: return HCX_COLORS;
     }
     return HCX_MENU;
@@ -375,6 +399,60 @@ void hc_ui_settings_change(int kind, int dir)
             }
         }
         break;
+    case SK_APPSLOT: {                                   // T327 D6: 64 clusters a step, in its row
+        char m[120];
+        hc_fh_app_slot_step(dir, m, sizeof(m));
+        hc_ui_note(m, strstr(m, "could not") ? HCT_BAD : HCT_HOST);
+        break;
+    }
+    case SK_FHBACKUP: {                                  // T327 D7: DDR2 or the medium MultiCore runs from
+        char m[120];
+        hc_fh_backup_step(m, sizeof(m));
+        hc_ui_note(m, HCT_HOST);
+        break;
+    }
+    case SK_FREELOST:
+        if (dir > 0) {                                  // frees only what no file holds: no question
+            char m[160];
+            if (hc_fh_busy()) {
+                hc_ui_note("A flash job runs already", HCT_WARN);
+                break;
+            }
+            const bool ok = hc_fh_free_lost(m, sizeof(m));
+            hc_ui_note(m, ok ? HCT_OK : HCT_BAD);
+        }
+        break;
+    case SK_COMPACT:
+    case SK_DELCOPY:
+        if (dir > 0) {                                  // T327 D4, D7: asks first, as Format does; the question of Compact names the backup place
+            if (hc_fh_busy()) {
+                hc_ui_note("A flash job runs already", HCT_WARN);
+                break;
+            }
+            char q[200];
+            if (kind == SK_COMPACT) {
+                hc_fh_compact_ask(q, sizeof(q));
+            } else {
+                snprintf(q, sizeof(q), "Delete the core copy in /Flash/legacy? The next start of a large core writes it again. RETURN = yes, <- = no");
+            }
+            hc_nav_rw().pw_ask = kind == SK_COMPACT ? 4 : 5;
+            hc_ui_note(q, HCT_WARN);
+            if (g_env.ask) {
+                g_env.ask(g_env.ctx, q, KEY_RETURN, KEY_ESCAPE);
+            }
+        }
+        break;
+    case SK_SHOWTEST: {                                  // T239.4.2 D6, S30: in its row (T328 D12)
+        char m[120];
+        const bool ok = hc_reg_show_test_toggle(m, sizeof(m));
+        hc_ui_note(m, ok ? HCT_HOST : HCT_BAD);
+        break;
+    }
+    case SK_REGADD:
+        if (dir > 0) {
+            hc_ui_reg_add_open(0);
+        }
+        break;
     case SK_REPORT:
         if (dir > 0 && g_env.report) {
             char nm[40], why[64];
@@ -407,15 +485,52 @@ void hc_ui_power_ask_end(void)
     }
 }
 
+static int g_reg_ask;                                   // the source the question of DEL is about (pw_ask 6)
+
+// T328 D14, T239.4.2 D1: A (or RETURN on "Add registry by URL") opens the entry field; RETURN there adds the typed address, the note says what came of it
+static void reg_added(void *, const char *text)
+{
+    char m[200];
+    const bool ok = hc_reg_add(text, m, sizeof(m));
+    hc_ui_note(m, ok ? HCT_OK : HCT_BAD);
+}
+
+void hc_ui_reg_add_open(int open_key)
+{
+    if (!g_env.wifi || !g_env.job) {
+        hc_ui_note("There is no entry field on this screen.", HCT_BAD);
+        return;
+    }
+    hc_note_clear();
+    g_env.job(g_env.ctx, hc_text_entry_job(*g_env.wifi, "Add registry", "The URL of the registry repository, like https://github.com/owner/registry", "https://github.com/",
+                                           RC_URL_MAX - 1, open_key, reg_added, 0));
+}
+
 namespace {
 
 // T305 D2, S5: RETURN runs what the question asked; every other key ends it, nothing runs
 void power_answer(int act)
 {
-    const bool off = hc_nav().pw_ask == 2, format = hc_nav().pw_ask == 3;
+    const int q = hc_nav().pw_ask;
+    const bool off = q == 2, format = q == 3;
     hc_ui_power_ask_end();
     if (act != HCA_SET_POWER_YES) {
         hc_ui_note("Not done. Nothing was changed.", HCT_MUTED);
+        return;
+    }
+    if (q == 4 || q == 5 || q == 6) {                   // T327 D4: Compact, Delete the core copy; T328 D16: remove a registry
+        char m[200];
+        bool ok;
+        if (q == 4) {
+            ok = hc_fh_compact(m, sizeof(m));
+        } else if (q == 5) {
+            ok = hc_fh_delete_copy(m, sizeof(m));
+        } else {
+            ok = hc_reg_remove(g_reg_ask, m, sizeof(m));
+            int kinds[HC_SET_KINDS_CAP];
+            hc_nav_clamp_ssel(hc_set_kinds(kinds));
+        }
+        hc_ui_note(m, ok ? HCT_OK : HCT_BAD);
         return;
     }
     if (format) {                                       // T327 D10
@@ -463,8 +578,40 @@ void settings_key(int act, int rawk)
     }
     g_changed = true;
     if (act >= HCA_SET_TAB1 && act <= HCA_SET_TAB4) {                       // T328 D4: the digits pick the tab
+        const int t0 = hc_nav().stab;
         hc_nav_set_tab(act - HCA_SET_TAB1);
         hc_note_clear();
+        if (hc_nav().stab != t0) {
+            hc_ui_set_tab_enter();
+        }
+        return;
+    }
+    if (act == HCA_REG_ADD || act == HCA_REG_REMOVE) {                     // T328 D14, D16: tab 4's A and DEL
+        if (hc_nav().stab != 3) {
+            return;
+        }
+        int kinds[HC_SET_KINDS_CAP], n = hc_set_kinds(kinds);
+        if (act == HCA_REG_ADD) {
+            for (int i = 0; i < n; i++) {
+                if (kinds[i] == SK_REGADD) {
+                    hc_nav_set_ssel(i);
+                }
+            }
+            hc_ui_reg_add_open(rawk);
+            return;
+        }
+        const int k = n ? kinds[hc_nav().ssel] : -1;
+        char q[160];
+        if (k >= SK_SRC0 && k < SK_COUNT && hc_reg_remove_ask(k - SK_SRC0, q, sizeof(q))) {
+            g_reg_ask = k - SK_SRC0;
+            hc_nav_rw().pw_ask = 6;
+            hc_ui_note(q, HCT_WARN);
+            if (g_env.ask) {
+                g_env.ask(g_env.ctx, q, KEY_RETURN, KEY_ESCAPE);
+            }
+        } else if (k == SK_SRC0 && hc_reg_official(0)) {
+            hc_ui_note("The official registry stays: it has no DEL.", HCT_MUTED);
+        }
         return;
     }
     if (act == HCA_NET_COLORS) {                                            // the colour test: tab 1's foot names it
@@ -484,7 +631,7 @@ void settings_key(int act, int rawk)
         }
         return;
     }
-    if (n == 0) {                                                           // a tab with no rows yet (4 Registries, UI-2)
+    if (n == 0) {                                                           // a tab with no rows
         return;
     }
     if (hc_nav_settings_act(act, n)) {
@@ -1284,7 +1431,13 @@ void hc_ui_input(int k, HcUiResult *res)
     case HCX_CORES_ASK2:
         settings_key(act, rawk);
         break;
-    case HCX_DOWNLOAD:                                       // T328 D1: the page is empty until UI-2; only the global keys act
+    case HCX_DOWNLOAD:                                       // T328 D15-D22: the list, its questions, the box of the four checks, the bar
+    case HCX_DL_ASK:
+    case HCX_DL_HOME:
+    case HCX_DL_GATE:
+    case HCX_DL_BUSY:
+        hc_dl_key(act);
+        g_changed = true;
         break;
     case HCX_ETH:
         hc_ui_eth_key(act, rawk);

@@ -159,7 +159,8 @@ const char *hc_wifi_net_set_name(int i);          // the label of a row of the W
 void hc_wifi_op_poll(void);                       // the action that was under way has ended: its result is the page's note
 
 // ---- the settings page ---------------------------------------------------------------------------------------------------------------------------
-enum { SK_BOOT, SK_HDMI, SK_PROTECT, SK_WIFI, SK_FTP, SK_ESP, SK_CORES, SK_REPORT, SK_AV, SK_AVCOL, SK_SETUP, SK_COREAPP, SK_POWER_CYCLE, SK_POWER_OFF, SK_JOYMENU, SK_FORMAT, SK_ETH, SK_COUNT };   // SK_JOYMENU: T287 D1 (its place on the page is hc_set_kinds, its slot here the last, as the id arrays go by this order); SK_COREAPP: T297 D16; SK_POWER_CYCLE / SK_POWER_OFF: T305 D1, the last two rows of the page; SK_FORMAT: T327 D10   // SK_BOOT (T290 D8) is the one row that replaced Direct boot, Autostart from the menu and its delay; the order on the page is hc_set_kinds
+enum { SK_BOOT, SK_HDMI, SK_PROTECT, SK_WIFI, SK_FTP, SK_ESP, SK_CORES, SK_REPORT, SK_AV, SK_AVCOL, SK_SETUP, SK_COREAPP, SK_POWER_CYCLE, SK_POWER_OFF, SK_JOYMENU, SK_FORMAT, SK_ETH,
+       SK_APPSLOT, SK_FHBACKUP, SK_FREELOST, SK_COMPACT, SK_DELCOPY, SK_SHOWTEST, SK_REGADD, SK_SRC0, SK_COUNT = SK_SRC0 + 8 };   // T327 D4, D6, D7 (tab 3); T328 D14 (tab 4: SK_SRC0 + i is source i, HC_REG_SRC_MAX of them)   // SK_JOYMENU: T287 D1 (its place on the page is hc_set_kinds, its slot here the last, as the id arrays go by this order); SK_COREAPP: T297 D16; SK_POWER_CYCLE / SK_POWER_OFF: T305 D1, the last two rows of the page; SK_FORMAT: T327 D10   // SK_BOOT (T290 D8) is the one row that replaced Direct boot, Autostart from the menu and its delay; the order on the page is hc_set_kinds
 #define HC_SET_KINDS_CAP SK_COUNT                    // the room a list of setting kinds needs: every kind there is (a tab holds some of them)
 #define HC_SET_TAB_ROWS_MAX 11                                // T328: the most rows of any F8 tab (tab 1 Host menu), what the screen lays out
 int hc_set_kinds(int *k);                         // the kinds on the tab that is up (hc_nav().stab), in order
@@ -168,7 +169,8 @@ int hc_set_tab_of(int kind);                      // the tab a row is on (-1: no
 int hc_set_divider(int tab);                      // D11: the index of the first row after the divider on `tab` (-1: no divider)
 char hc_set_letter(int kind);                     // D5: the letter of an action row ('B', 'P', 'O'), 0 for every other row
 const char *hc_set_tab_title(int tab);            // "Host menu", "Network", "Flash", "Registries"
-bool hc_set_tab_has_data(int tab);                // tab 2 has the data box above its rows
+int hc_set_foot(void);                             // the foot of the settings tabs (the question's, tab 1's, tab 4's, the others')
+bool hc_set_tab_has_data(int tab);                // tab 2 (the network) and tab 3 (the drive, T327 D4) have the data box above their rows
 const char *hc_set_name(int kind);                // the label of a row (the declaration's)
 const char *hc_set_id(int kind);                  // T299: its declared id ("boot": the row settings.boot)
 // The text of one row: its name, its value and its help (the line under the rows when it is selected). One function for the screen and for the service. with_help: the help of the flash
@@ -192,7 +194,6 @@ const char *hc_chip_net_text(void);
 
 // ---- the colour test ----------------------------------------------------------------------------------------------------------------------------
 // ---- F5 Download (T328 D1) -------------------------------------------------------------------------------------------------------------
-#define HC_DOWNLOAD_TEXT "The registry download comes with 0.3.5"      // the page until UI-2 fills it (T328 S3, S24)
 
 #define HC_COLORS_TEXT "Colour test (RGB565 from LVGL). r g b k solid, v h stripes, p buffers, x/X 1/2 buffers, <- returns."
 

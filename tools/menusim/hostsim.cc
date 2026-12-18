@@ -6,7 +6,7 @@
 //   tools/menusim/run.sh --host [--mode M] [--scale N]                     the window
 //   tools/menusim/run.sh --host --keys DOWN,RETURN --shot out.png [...]    headless: the keys, one PNG, end
 //   --edid FILE      T294: the screen answers with this EDID (the tree _wiz has edid60.bin and edid50.bin); without it nobody answers (the Q9 list)
-//   --shot-scan FILE [--scan-nth N]  T299 round 2: the picture of the Nth frame that shows a scan's progress line ("(<- stops)"), taken while the scan runs
+//   --shot-scan FILE [--scan-nth N] [--scan-text T]  T299 round 2: the picture of the Nth frame that shows a scan's progress line ("(<- stops)", or T), taken while the scan runs
 //   --first-start    T294 D6: host.cfg has no mark of the setup wizard: the menu comes up with it, as at the first start
 //   --tour-layouts FILE  T299 S10, S11: the coach's last placement of the run appended as "<shot name>|<line>" (tour_log.h; tests/coreapp/tour_layouts.inc)
 //   --steps FILE [--shots DIR] [--redraw-each]  T239.6 D17: the A/B run of same_host.sh: one line per step (see "the A/B steps" below), with --shots the PNG
@@ -130,10 +130,11 @@ static void shot_png(const char *path)
 
 // --shot-scan: the picture of the first frame that shows a scan's progress line ("(<- stops)" in a label), taken while the scan runs; then the run ends.
 static char g_prog_text[160];
+static const char *g_scan_text = "(<- stops)";                  // --scan-text: another line that marks the frame (T328 D22: the bar of a download, " bytes, ")
 static bool has_progress(lv_obj_t *o)
 {
     if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) { return false; }
-    if (lv_obj_check_type(o, &lv_label_class) && strstr(lv_label_get_text(o), "(<- stops)")) { snprintf(g_prog_text, sizeof(g_prog_text), "%s", lv_label_get_text(o)); return true; }
+    if (lv_obj_check_type(o, &lv_label_class) && strstr(lv_label_get_text(o), g_scan_text)) { snprintf(g_prog_text, sizeof(g_prog_text), "%s", lv_label_get_text(o)); return true; }
     for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) {
         if (has_progress(lv_obj_get_child(o, (int32_t)i))) { return true; }
     }
@@ -381,6 +382,7 @@ int main(int argc, char **argv)
         else if (a == "--shot") { o.shot = val(); }
         else if (a == "--scan-nth") { g_scan_nth = atoi(val()); }
         else if (a == "--shot-scan") { g_scan_shot = val(); }
+        else if (a == "--scan-text") { g_scan_text = val(); }
         else if (a == "--scale") { o.scale = atoi(val()); }
         else if (a == "--edid") { o.edid = val(); }
         else if (a == "--tour-layouts") { o.layouts = val(); }
@@ -400,6 +402,8 @@ int main(int argc, char **argv)
     if (!o.tree) { usage(); }
     if (o.layouts) { tour_place_log = tour_layout_keep; }
     snprintf(g_root, sizeof(g_root), "%s", o.tree);
+    if (const char *e = getenv("MENUSIM_REG_GATE")) { g_rig_gate_fail = atoi(e); }   // T328 D20: 1 network, 2 clock, 3 TLS, 4 random generator fails
+    if (const char *e = getenv("MENUSIM_FH")) { g_rig_fh = atoi(e); }                 // T327 S7: 1 a fragmented flash drive
     if (!o.keys && !o.shot) { rig_tick = sim_wall_tick; }             // the window runs on the wall clock; headless keeps the bench's steps
     rig_on_frame = g_scan_shot ? scan_on_frame : sim_on_frame;
     if (o.shot) {                                                       // a page that waits for a key (T271: the question before a patch starts): the picture is of that page

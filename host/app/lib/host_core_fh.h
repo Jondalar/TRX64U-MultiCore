@@ -1,0 +1,44 @@
+// T327 D4, D6, D7, S7 (T328 S17): F8 tab 3 Flash, the page "Flash Health & Maintenance", as the core runs it: the check of the drive (flashhealth.h, through
+// flashhealth_board.h), its map in cells, the numbers, the application slot setting (host.cfg [Flash], hostsetup.h), the backup place of a compaction and the
+// actions (free lost clusters, compact, delete the core copy). The page is data (HcFhView), drawn by the screen. A long action is synchronous and reports
+// through HcFhEnv (the screen paints, <- stops a compaction before it deletes). No LVGL, no FreeRTOS.
+#ifndef HOST_HOSTCORE_FH_H
+#define HOST_HOSTCORE_FH_H
+
+#include <stdint.h>
+
+struct HcFhEnv {
+    void (*progress)(void *ctx, int pct, const char *what);      // a long action runs: the note says what and how far (the screen paints at once)
+    bool (*abort_key)(void *ctx);                                 // <- is pressed
+    void *ctx;
+};
+void hc_fh_init(const HcFhEnv *e);
+
+#define HC_FH_CELLS 160                                           // the map: at most two lines of 80 cells, each a group of clusters
+enum { HFC_FREE = 0, HFC_SLOT, HFC_FILE, HFC_LOST, HFC_N };      // what a cell shows (D4: slots, files, free, lost; a bad cluster counts as lost)
+#define HC_FH_LINES 4
+struct HcFhView {
+    bool ok;                                                      // the drive was read
+    int ncell;                                                    // cells used (0: no map)
+    uint32_t per_cell;                                            // clusters a cell stands for
+    uint8_t cell[HC_FH_CELLS];                                    // HFC_*
+    char lab[HC_FH_LINES][24];
+    char val[HC_FH_LINES][120];
+    uint8_t tone[HC_FH_LINES];                                    // HcTone
+};
+void hc_fh_view(HcFhView *v, int cells);                          // the map in `cells` cells (at most HC_FH_CELLS); the drive is read when the page has not read it since hc_fh_invalidate
+void hc_fh_invalidate(void);                                      // the tab opens, an action ended: read it again
+const char *hc_fh_legend(int cls);                                // "free", "slots", "files", "lost"
+
+uint32_t hc_fh_app_slot(void);                                    // D6: the application slot setting in clusters
+void hc_fh_app_slot_step(int dir, char *note, int n);             // LEFT / RIGHT, RETURN: 64 clusters a step, 256 .. 1024; stored in host.cfg and set at once
+bool hc_fh_backup_medium(void);                                   // D7: the backup of a compaction goes to the medium (else DDR2)
+const char *hc_fh_backup_text(void);                              // "DDR2" or "SD card" / "USB stick" ("DDR2" when no medium is in)
+void hc_fh_backup_step(char *note, int n);
+bool hc_fh_busy(void);                                            // a long action runs: nothing else starts
+void hc_fh_compact_ask(char *q, int n);                           // the question of Compact (D7: it names the backup place)
+bool hc_fh_free_lost(char *note, int n);
+bool hc_fh_compact(char *note, int n);
+bool hc_fh_delete_copy(char *note, int n);
+
+#endif
