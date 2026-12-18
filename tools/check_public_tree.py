@@ -67,10 +67,11 @@ _TEXT_ALLOW = (
         "host/app/lib/hostui.cc", "host-app/software/hostapp/hostui.cc", "tests/coreapp/render/render.cc", "tests/coreapp/test_ftp.cc", "tests/coreapp/test_hostwifi.cc",
         "tests/coreapp/test_wifistate.cc", "tests/hostapp/render/render.cc", "tests/hostapp/test_hostwifi.cc", "tests/hostapp/test_nettransport.cc",
         "tests/hostapp/test_report.cc", "tests/hostapp/test_webnet.cc", "tests/hostapp/test_webui.cc", "docs/specs/done/T186-ftp-client-fixes.md",
-        "tests/hostapp/emu/ab_emu.walk")),
+        "tests/hostapp/emu/ab_emu.walk", "tests/hostapp/host_rig.h", "tools/menusim/host_keys_settings.txt")),
     ("QEMU/SLIRP guest and gateway addresses (10.0.2.x) of the emulator and the simulation", _ADDR, (
         "docs/specs/done/T164-host-package-2.md", "docs/ui/trx64u-row-audit-2026-11-18.md", "tests/hostapp/emu/parity_walk.py", "host/sim/tb_udp_audio.v",
-        "tests/hostapp/ab_emu.sh", "tests/hostapp/emu/ab_emu.py")),
+        "tests/hostapp/ab_emu.sh", "tests/hostapp/emu/ab_emu.py", ".claude/skills/ux-review/SKILL.md", "docs/manual/00-index.md",
+        "docs/manual/03-first-start.md", "docs/specs/T328-f8-grouped.md")),
     ("link-local and mDNS constants and examples of the lwIP sources", _ADDR, (
         "vendor/gideon/software/lwip/src/apps/mdns/mdns_domain.c", "vendor/gideon/software/lwip/src/core/ipv4/autoip.c",
         "vendor/gideon/software/lwip/src/include/lwip/prot/autoip.h")),
