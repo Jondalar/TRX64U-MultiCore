@@ -1954,6 +1954,58 @@ static void f18_stale_pending()
            "calls stale: a file changed since is never written back, the generation of a later rewrite replaces the older marker, a record on a medium that is not there is not 'cleared'\n");
 }
 
+// B3 follow-up: a pending record that is newer than the drive's done marker, no marker, every file on the drive (a cut whose torn root sector took only the marker entry): not due, so the boot
+// check retires it; a file the person changes afterwards is never overwritten by the old backup
+static void f18_retire_pending()
+{
+    printf("-- F18 B3 a pending record over a whole drive is retired\n");
+    messy();
+    g_medium.files.clear();
+    g_medium.sd = true;
+    g_medium.pnd_reads = 0;
+    g_medium.vanish_at_pnd_read = -1;
+    FhResult r;
+    FhSink *m = medium_sink();
+    CHECK(fh_compact(io(), *m, 0, 0, &r) && r.compacted);
+    delete m;
+    const int reads = g_medium.pnd_reads;
+    messy();
+    g_medium.files.clear();
+    g_medium.sd = true;
+    g_medium.pnd_reads = 0;
+    g_medium.vanish_at_pnd_read = reads - 1;                    // the card goes with the last read of the record: the record stays
+    m = medium_sink();
+    CHECK(fh_compact(io(), *m, 0, 0, &r) && r.compacted);
+    delete m;
+    g_medium.vanish_at_pnd_read = -1;
+    g_medium.sd = true;
+    CHECK(f_unlink("0:/fhdone-00000001.mrk") == FR_OK);          // the drive's own loss: the done marker and the cut marker are gone, the files are all there
+    CHECK(!exists("/fhdone-00000001.mrk"));
+    CHECK(g_medium.files[std::string(BAK) + ".pnd"].size() == 24 && g_medium.files[BAK].size() > 1000);
+    Snap whole = snap();
+    // start 1: nothing is written back, the record is retired (done marker of its generation, record and backup gone)
+    reboot();
+    std::vector<uint32_t> log;
+    wlog = &log;
+    fh_board_boot_check();
+    wlog = 0;
+    CHECK(log.size() < 8);                                      // nothing is written back (a write-back is a hundred sectors and more): the done marker and the record's clean-up only
+    CHECK(same(whole, snap()));
+    CHECK(exists("/fhdone-00000001.mrk"));
+    CHECK(!g_medium.files.count(std::string(BAK) + ".pnd") || g_medium.files[std::string(BAK) + ".pnd"].empty());
+    CHECK(!g_medium.files.count(BAK) || g_medium.files[BAK].empty());
+    // the person changes a file's size
+    CHECK(put("/readme.txt", 7, 202, false));
+    CHECK(put("/new.txt", 3000, 203, false));
+    Snap mine = snap();
+    // start 2: nothing is restored, the change is kept
+    reboot();
+    fh_board_boot_check();
+    CHECK(size_of("/readme.txt") == 7 && exists("/new.txt") && same(mine, snap()));
+    printf("PASS F18 B3 retire: a pending record newer than the done marker over a drive that holds all its files is retired at the first start (done marker, record, backup), a file changed since is "
+           "kept at the second\n");
+}
+
 // B4 (pending only in DDR2) and B7 (a marker left with no DDR2 container)
 static void f18_stage_guard()
 {
@@ -2038,7 +2090,7 @@ int main(int argc, char **argv)
     setvbuf(stdout, 0, _IOLBF, 0);                              // a mutant that crashes still shows the checks it failed
     static const struct { const char *name; void (*fn)(); } t[] = {
         { "s1", s1_s2 }, { "s4", s4 }, { "s6", s6 }, { "s5", s5 }, { "s3", s3 }, { "s8", s8 }, { "f1", f1 }, { "f2", f2 }, { "f3", f3 }, { "f4", f4 }, { "f5", f5 },
-        { "f6", f6 }, { "f7", f7 }, { "f8", f8 }, { "f8d", f8_discard }, { "f9", f9_f10_f12 }, { "f13", f13 }, { "f14", f14 }, { "f15", f15 }, { "f16", f16 }, { "f17", f17 }, { "f18b1", f18_torn_dir }, { "f18b3", f18_stale_pending }, { "f18b4", f18_stage_guard }, { "f18b6", f18_late_medium },
+        { "f6", f6 }, { "f7", f7 }, { "f8", f8 }, { "f8d", f8_discard }, { "f9", f9_f10_f12 }, { "f13", f13 }, { "f14", f14 }, { "f15", f15 }, { "f16", f16 }, { "f17", f17 }, { "f18b1", f18_torn_dir }, { "f18b3", f18_stale_pending }, { "f18b3r", f18_retire_pending }, { "f18b4", f18_stage_guard }, { "f18b6", f18_late_medium },
     };
     for (const auto &e : t) {
         bool run = argc < 2;

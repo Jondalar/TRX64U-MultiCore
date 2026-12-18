@@ -197,6 +197,9 @@ bool fh_backup_pending(FhSink &sink);
 // Is the backup in `sink` the one of this drive's cut rewrite: complete, made from this volume (serial number, clusters) and named by the drive's marker (FH_MARK_PREFIX) - or,
 // when the marker is gone (a cut inside the root directory's sector), pending on the backup place itself (FhSink::set_pending) while the drive lacks a file of it?
 bool fh_restore_due(const FhIo &io, FhSink &sink);
+// A pending record of this volume that is not due because the drive already holds every file of it (no marker, newer than the done marker): finishes it as a whole rewrite ends (done
+// marker, record, backup), so a later change of a file's size never brings the old backup back. true: retired.
+bool fh_retire_stale(const FhIo &io, FhSink &sink);
 // The drive's marker names a backup in DDR2 (lost with the power): true. fh_forget_cut removes the marker - the board does it when no DDR2 backup is due after a
 // start, so the drive is not held for a backup that is gone.
 bool fh_cut_in_ram(const FhIo &io);
