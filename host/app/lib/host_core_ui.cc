@@ -362,7 +362,7 @@ void hc_ui_settings_change(int kind, int dir)
         break;
     case SK_FORMAT:
         if (dir > 0) {                                  // T327 D10: asks first, as Power cycle does; nothing runs before the answer
-            const char *q = "Format the flash drive? Every file on /Flash is erased. RETURN = yes, <- = no";
+            const char *q = "Format /Flash? Every file on it is erased. RETURN = yes, <- = no";
             hc_nav_rw().pw_ask = 3;
             hc_ui_note(q, HCT_WARN);
             if (g_env.ask) {
@@ -416,7 +416,7 @@ void power_answer(int act)
     if (format) {                                       // T327 D10
         const char *why = "not on this screen";
         if (g_env.format_flash && g_env.format_flash(g_env.ctx, &why)) {
-            hc_ui_note("Flash drive formatted. Copy your files back by FTP, then switch the power off and on.", HCT_OK);
+            hc_ui_note("/Flash formatted. Copy your files back by FTP.", HCT_OK);
         } else {
             char m[120];
             snprintf(m, sizeof(m), "Format failed: %s", why);

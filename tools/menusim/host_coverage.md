@@ -58,7 +58,7 @@ modal title, status text); the pictures were looked at for the rows marked (P).
 | 26 | F8 settings: every row, its help text, every value of Boot behaviour, Core program, Analogue out, A/V colour, Protect, FTP | settings:set_rows, set_boot, set_coreapp, set_analogue, set_avcol, set_protect, set_ftp | to check |
 | 27 | Picture: next mode from F8, the picture question (keep, revert, ESC, countdown run out), the V key | settings:set_picture_keep, set_picture_revert, set_picture_esc, set_picture_countdown, set_v_key | to check |
 | 28 | Picture page: rows, apply, question | settings:set_picture_page, set_picture_page_revert | to check |
-| 29 | Power cycle / power off question: no, other key, yes | settings:power_cycle_no, power_cycle_other, power_cycle_yes, power_off_no, power_off_yes | to check |
+| 29 | Format flash drive / power cycle / power off question: no, other key, yes | settings:format_no, power_cycle_no, power_cycle_other, power_cycle_yes, power_off_no, power_off_yes | to check |
 | 30 | Bug report | settings:set_report | to check |
 | 31 | Cores and ROMs: list, paging, 30 cores, a folder too big for the page, the two questions (Y, RETURN, other key), delete | settings:set_cores, set_cores_left, set_cores_30, set_cores_big, cores_delete_yes, cores_delete_no1, cores_delete_no2, cores_delete_move, cores_scan_stop | to check |
 | 32 | WiFi page: rows, values, static fields, scan (the stub's empty list), manual entry, last, disconnect, forget (F twice) | settings:wifi_page, wifi_values, wifi_static_ip, wifi_scan, wifi_manual, wifi_manual_cancel, wifi_last, wifi_disconnect, wifi_forget | to check |

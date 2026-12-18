@@ -103,7 +103,7 @@ Open, for Alex, one at a time:
 
 ## §4 Out
 
-- A format of the flash drive (D2).
+- A format that keeps files (D2); the format of D10 keeps nothing.
 - Wear or health data of the chip: SPI NOR offers none.
 - Gideon's and Commodore's firmware and installers stay as they are; when one of them formats the drive, the host makes the slots again at
   its next boot (S8).

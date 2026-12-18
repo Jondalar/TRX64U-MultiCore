@@ -785,6 +785,12 @@ step settings-power-cycle-asked
   wait 800
 step settings-power-cycle-other-key
   key down
+step settings-format-asked
+  key up
+  key return
+  wait 800
+step settings-format-no
+  key runstop
 step settings-report
   key up
   key return

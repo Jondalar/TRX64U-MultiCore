@@ -717,9 +717,6 @@ void bling_led_enable(void) { }
 // T290: the fast start is not part of what the render bench shows: no record is armed, a menu start goes on from here
 bool legacy_fast_arm(const LegacyPlan &, int, const char **why, core_progress_t, void *) { *why = "render bench"; return false; }
 void legacy_fast_clear(void) { }
-// T327 D10: F8 > Format flash drive; the bench counts the calls (the format itself is the base's, board only)
-static int g_flashfmt_calls;
-void reformat_flash_disk(void) { g_flashfmt_calls++; }
 bool legacy_restage_app(const char *, LegacyPlan *, const char **, core_progress_t, void *, const char *) { return true; }
 bool legacy_fast_failed(void) { return false; }
 bool legacy_fast_oneshot(const LegacyPlan &, const char **why, core_progress_t, void *) { *why = "render bench"; return false; }
@@ -773,6 +770,18 @@ bool media_info(const char *name, MediaInfo *mi)
 }
 bool media_present(const char *name) { FakeMed *m = fake(name); return m && m->ready; }
 bool media_free_bytes(const char *, uint64_t *b) { *b = 15000000000ULL; return true; }
+// T327 D10: F8 > Format flash drive; the bench counts the formats and can make one fail (the format itself is mediaglue.cc's, board only)
+static int g_flashfmt_calls;
+static bool g_flashfmt_ok = true;
+bool media_reformat_flash(char *why, int n)
+{
+    g_flashfmt_calls++;
+    if (!g_flashfmt_ok) {
+        snprintf(why, n, "there is no flash drive");
+        return false;
+    }
+    return true;
+}
 uint32_t media_free_heap(void) { return 8000000; }
 FmtResult media_format(const char *name, FmtProgressCb cb, void *ctx, char *why, int n)
 {

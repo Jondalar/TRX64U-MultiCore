@@ -1666,6 +1666,27 @@ static void scenarios_t139(const char *out)
         CHECK(has("Power cycle failed: the ESP32 control module did not answer"));
         g_esp_ok = true;
         printf("T305 host: power rows checked, fails so far %d\n", fails);
+        // T327 D10: F8 > Format flash drive asks first like the power rows; only RETURN formats, once; ESC, LEFT and a letter format nothing; a failure says why
+        g_flashfmt_calls = 0; g_flashfmt_ok = true;
+        const int ec = g_esp_calls, eo = g_esp_off_calls;                  // no power request comes from the format's question
+        const int no_keys[] = { KEY_ESCAPE, KEY_LEFT, 'x' };
+        for (unsigned i = 0; i < sizeof(no_keys) / sizeof(no_keys[0]); i++) {
+            power_row("Format flash drive");
+            hostui_test_key(KEY_RETURN);
+            CHECK(has("Format /Flash? Every file on it is erased. RETURN = yes, <- = no") && g_flashfmt_calls == 0);
+            hostui_test_key(no_keys[i]);
+            CHECK(g_flashfmt_calls == 0 && has("Not done. Nothing was changed.") && g_esp_calls == ec && g_esp_off_calls == eo);
+        }
+        power_row("Format flash drive");
+        hostui_test_key(KEY_RETURN); hostui_test_key(KEY_RETURN);
+        CHECK((g_flashfmt_calls == 1 && has("/Flash formatted. Copy your files back by FTP.") && g_esp_calls == ec && g_esp_off_calls == eo) ||
+              (printf("format: calls %d\n", g_flashfmt_calls), false));
+        g_flashfmt_ok = false;
+        power_row("Format flash drive");
+        hostui_test_key(KEY_RETURN); hostui_test_key(KEY_RETURN);
+        CHECK(g_flashfmt_calls == 2 && has("Format failed: there is no flash drive"));
+        g_flashfmt_ok = true;
+        printf("T327 host: format row checked, fails so far %d\n", fails);
     }
     // the screens: the rename field, the target pick
     hostui_test_init(cfg3);
