@@ -86,6 +86,7 @@ const HAction ACTIONS[] = {
     FIELD("set.report", "Write the bug report", HVW_SET, "settings.report", 1, HAF_FLOW, "report/<date-time>.txt on the SD card, else on a USB stick"),
     FIELD("set.power_cycle", "Power cycle the board", HVW_SET, "settings.power_cycle", 1, HAF_FLOW, "asks first (RETURN = yes, <- = no); the ESP32 control module switches the board off and on (T305)"),
     FIELD("set.power_off", "Power off the board", HVW_SET, "settings.power_off", 1, HAF_FLOW, "asks first (RETURN = yes, <- = no); the ESP32 control module switches the board off (T305)"),
+    FIELD("set.format", "Format the flash drive", HVW_SET, "settings.format", 1, HAF_FLOW, "asks first (RETURN = yes, <- = no); erases every file on /Flash (T327 D10)"),
     // ---- the WiFi page (over the settings) -----------------------------------------------------------------------------------------------
     FIELD("wifi.radio", "WiFi radio on / off", HVW_SET, "wifi.radio", 1, 0, "the WiFi page"),
     FIELD("wifi.dhcp", "Use DHCP", HVW_SET, "wifi.dhcp", 1, 0, "the WiFi page"),
@@ -117,6 +118,7 @@ const HItem ITEMS[] = {
     { "settings", "report", HI_BUTTON, "Bug report", "settings.report", "set.report", 0 },
     { "settings", "power_cycle", HI_BUTTON, "Power cycle", "settings.power_cycle", "set.power_cycle", 0 },
     { "settings", "power_off", HI_BUTTON, "Power off", "settings.power_off", "set.power_off", 0 },
+    { "settings", "format", HI_BUTTON, "Format flash drive", "settings.format", "set.format", 0 },
     { "settings/wifi", "state", HI_INFO, "State", "wifi.state", 0, 0 },
     { "settings/wifi", "net", HI_INFO, "Connected to", "wifi.net", 0, 0 },
     { "settings/wifi", "addr", HI_INFO, "IP address", "wifi.addr", 0, 0 },

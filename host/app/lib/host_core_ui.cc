@@ -360,6 +360,16 @@ void hc_ui_settings_change(int kind, int dir)
             }
         }
         break;
+    case SK_FORMAT:
+        if (dir > 0) {                                  // T327 D10: asks first, as Power cycle does; nothing runs before the answer
+            const char *q = "Format the flash drive? Every file on /Flash is erased. RETURN = yes, <- = no";
+            hc_nav_rw().pw_ask = 3;
+            hc_ui_note(q, HCT_WARN);
+            if (g_env.ask) {
+                g_env.ask(g_env.ctx, q, KEY_RETURN, KEY_ESCAPE);
+            }
+        }
+        break;
     case SK_REPORT:
         if (dir > 0 && g_env.report) {
             char nm[40], why[64];
@@ -397,10 +407,21 @@ namespace {
 // T305 D2, S5: RETURN runs what the question asked; every other key ends it, nothing runs
 void power_answer(int act)
 {
-    const bool off = hc_nav().pw_ask == 2;
+    const bool off = hc_nav().pw_ask == 2, format = hc_nav().pw_ask == 3;
     hc_ui_power_ask_end();
     if (act != HCA_SET_POWER_YES) {
         hc_ui_note("Not done. Nothing was changed.", HCT_MUTED);
+        return;
+    }
+    if (format) {                                       // T327 D10
+        const char *why = "not on this screen";
+        if (g_env.format_flash && g_env.format_flash(g_env.ctx, &why)) {
+            hc_ui_note("Flash drive formatted. Copy your files back by FTP, then switch the power off and on.", HCT_OK);
+        } else {
+            char m[120];
+            snprintf(m, sizeof(m), "Format failed: %s", why);
+            hc_ui_note(m, HCT_BAD);
+        }
         return;
     }
     const char *why = "no control module on this screen";

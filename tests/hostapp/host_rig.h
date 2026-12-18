@@ -717,6 +717,9 @@ void bling_led_enable(void) { }
 // T290: the fast start is not part of what the render bench shows: no record is armed, a menu start goes on from here
 bool legacy_fast_arm(const LegacyPlan &, int, const char **why, core_progress_t, void *) { *why = "render bench"; return false; }
 void legacy_fast_clear(void) { }
+// T327 D10: F8 > Format flash drive; the bench counts the calls (the format itself is the base's, board only)
+static int g_flashfmt_calls;
+void reformat_flash_disk(void) { g_flashfmt_calls++; }
 bool legacy_restage_app(const char *, LegacyPlan *, const char **, core_progress_t, void *, const char *) { return true; }
 bool legacy_fast_failed(void) { return false; }
 bool legacy_fast_oneshot(const LegacyPlan &, const char **why, core_progress_t, void *) { *why = "render bench"; return false; }

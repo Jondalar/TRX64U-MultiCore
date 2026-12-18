@@ -3460,6 +3460,27 @@ static int fe_list(void *, const char *dir, HostDirEntry *out, int max, bool onl
 static bool fe_power_cycle(void *, const char **why) { return esp_power_cycle(why); }
 static bool fe_updated(void *) { return hs_wizard_mark_update(); }        // T299 D15: the next start plays the update flow once
 static bool ue_power(void *, bool off, const char **why) { return off ? esp_power_off(why) : esp_power_cycle(why); }     // T305
+void reformat_flash_disk(void);                   // the base's (host-app/software/filesystem/blockdev_flash.cc): detaches /Flash, formats it as Gideon's updater does, probes it again
+// T327 D10: F8 > Format flash drive. The fast-start record names files on the drive, so it is cleared first (legacy_fast_clear also waits for the recovery
+// copy's writer); nothing is kept: the person copies the files back by FTP. Afterwards the drive must answer with its free space, else it failed.
+static bool ue_format_flash(void *, const char **why)
+{
+    FoFs *fo = hostfs_fo();
+    uint64_t free_b = 0;
+    if (!fo->free_bytes("/Flash", &free_b)) {
+        *why = "there is no flash drive";
+        return false;
+    }
+    legacy_fast_clear();
+    printf("[host] flash drive: formatting (F8)\n");
+    reformat_flash_disk();
+    if (!fo->free_bytes("/Flash", &free_b)) {
+        *why = "the flash drive does not answer after the format";
+        return false;
+    }
+    printf("[host] flash drive: formatted, %u KiB free\n", (unsigned)(free_b >> 10));
+    return true;
+}
 
 // T271 D2, D8, D16: the question before a start with a patch. True: go on (no question due, or yes). Y remembers the pair (patch, module version); N remembers nothing.
 static bool confirm_patch_esp(const char *file)
@@ -4743,6 +4764,7 @@ static const HcUiEnv &ui_env_ref(void)
     env.cm = &cm_env_ref();
     env.wifi = &wifi_env;
     env.power = ue_power;
+    env.format_flash = ue_format_flash;
     return env;
 }
 

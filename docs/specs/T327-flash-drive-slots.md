@@ -1,6 +1,6 @@
 # T327 — The flash drive never blocks a start: reserved slots, a check at every boot and update, an F8 page to tidy it
 
-**Status:** PROPOSED (2026-12-18, Alex).
+**Status:** IN PROGRESS (2026-12-18): D10 built; D1, D3-D8 not built yet.
 **Repo:** TRX64U-MultiCore — the host app (`host/app/lib/legacy.cc`, `guard.cc`, `fatwalk.cc`, the F8 pages).
 **Number:** T327.
 **Origin:** issue #411 and discussion #410 (2026-12-17): a C64U on host 0.3.4 starts no large core, no recovery and no full firmware; every
@@ -62,7 +62,7 @@ today 444 (1,817,592 bytes, board 2026-12-18); the largest application the stagi
   lengths go into the stamps (`fullcore.stm`, `hostrecovery.stm`), so a file's size is the slot's, not the content's. What lost: today's
   delete-and-reserve per start, which fails whenever the free space is split (#411). The slots are spoken for: the drive shows them as such,
   never as free.
-- **D2 No format (Alex, 2026-12-18).** Repair keeps every file: compaction and freeing lost clusters.
+- **D2 No format (Alex, 2026-12-18).** Repair keeps every file: compaction and freeing lost clusters. Amended by D10: one F8 row formats.
 - **D3 One check, two callers (Alex, 1a).** A read-only walk of the FAT and the directories (`fatwalk.cc`; `fat_largest_free` exists) runs at
   every boot and in the `.txu` install before it writes. The install runs in the host itself (`host_core_flow.cc:787`, `guard_after_update`),
   so both call the same function.
@@ -86,6 +86,13 @@ today 444 (1,817,592 bytes, board 2026-12-18); the largest application the stagi
   (D7), without asking. Nothing else is deleted.
 - **D9 The F8 regrouping is a spec of its own, T328 (Alex, 2026-12-18, Q4: "yes").** "Flash Health & Maintenance" goes where T328 places
   it; this spec does not append it to F8.
+- **D10 F8 > Format flash drive, at once (Alex, 2026-12-18, after way 1 of #410 did not help on the reporter's board, translated: "So please
+  let us build ASAP a .txu that then has the option 'format flash' in the F8 menu"; "if he then starts again WITHOUT boot.cfg, he can copy it
+  back by hand"; "no DFX partial core build etc... he should flash 0.3.4 again afterwards").** This amends D2: the format is there as one F8
+  row that asks first (RETURN = yes) and keeps nothing; the person copies the files back by FTP. Built: the row and its question
+  (`host_core_rows.cc`, `host_core_ui.cc`, `hostdecl.cc`), `ue_format_flash` in `hostui.cc` (clears the fast-start record, then the base's
+  `reformat_flash_disk`, the format Gideon's updater offers). For #411 a one-off `.txu`: the 0.3.4 host bitstream and this application,
+  built on the builder past the pipeline, no release.
 - The flash chip is SPI NOR: it tells its ID, its size and its protection bits, nothing about wear. "Health" here is the file system's.
 
 Open, for Alex, one at a time:

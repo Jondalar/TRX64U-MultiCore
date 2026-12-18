@@ -1,7 +1,7 @@
 # T239.6 D17, same_host.sh: F8, the settings, their value pages and questions, the picture, Cores and ROMs, the WiFi page.
-# F8 rows: 0 Boot behaviour, 1 Core program, 2 Picture, 3 Analogue out, 4 A/V colour, 5 Protect, 6 WiFi, 7 FTP, 8 Inspect, 9 Cores and ROMs, 10 Setup,
-# 11 Bug report, 12 Power cycle, 13 Power off.
-set_rows: F8,DOWN*13,UP*13
+# F8 rows (the simulator builds with the flash lock): 0 Boot behaviour, 1 Core program, 2 Picture, 3 Analogue out, 4 A/V colour, 5 Joystick in menus,
+# 6 Protect, 7 WiFi, 8 FTP, 9 Inspect, 10 Cores and ROMs, 11 Setup, 12 Bug report, 13 Format flash drive (T327 D10), 14 Power cycle, 15 Power off.
+set_rows: F8,DOWN*15,UP*15
 set_boot: F8,RIGHT,RIGHT,RIGHT,RIGHT,LEFT,LEFT,RETURN,SPACE
 set_coreapp: F8,DOWN,RIGHT,RIGHT,LEFT,RETURN
 set_picture_keep: F8,DOWN*2,RIGHT,RETURN,DOWN
@@ -33,11 +33,12 @@ cores_delete_move: tree=cm30 :: F8,DOWN*9,RETURN,DOWN,DEL,DOWN,UP,y,DOWN,y
 cores_scan_stop: tree=cm30 :: F8,DOWN*9,RETURN|ESC
 set_setup: F8,DOWN*10,RETURN,RETURN,LEFT,ESC
 set_report: F8,DOWN*11,RETURN,DOWN,RETURN
-power_cycle_no: F8,DOWN*12,RETURN,ESC
-power_cycle_other: F8,DOWN*12,RETURN,x,DOWN
-power_cycle_yes: F8,DOWN*12,RETURN,RETURN,WAIT:6000
-power_off_no: F8,DOWN*13,RETURN,DOWN
-power_off_yes: F8,DOWN*13,RETURN,RETURN,WAIT:6000
+format_no: F8,DOWN*13,RETURN,ESC
+power_cycle_no: F8,DOWN*14,RETURN,ESC
+power_cycle_other: F8,DOWN*14,RETURN,x,DOWN
+power_cycle_yes: F8,DOWN*14,RETURN,RETURN,WAIT:6000
+power_off_no: F8,DOWN*15,RETURN,DOWN
+power_off_yes: F8,DOWN*15,RETURN,RETURN,WAIT:6000
 wifi_page: F8,DOWN*6,RETURN,DOWN*8,UP*8,ESC
 wifi_values: F8,DOWN*6,RETURN,DOWN*3,RIGHT,LEFT,DOWN,RIGHT,RETURN,SPACE,DOWN,RETURN,ESC
 wifi_static_ip: F8,DOWN*6,RETURN,DOWN*4,RETURN,DOWN,RETURN,BACK*4,'1.2.3.4',RETURN,DOWN,RETURN,ESC,ESC
