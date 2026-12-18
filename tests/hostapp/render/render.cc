@@ -5311,7 +5311,7 @@ static void scenarios_ui2(const char *out)
         bool nosrc = all.find("  row|ZX Spectrum|0.2.0|trx64-mc/registry|no source|muted|") != std::string::npos
                      && fsize("/SD/cores/zx.cor") > 0 && in_menu("/SD/cores/zx.cor") && fsize("/SD/cores/ti99.cor") > 0;
         // T328 D19: TI-99/4A (D above, from vecfan only) has no entry left: its own row, the .cor's name and version, the registry of its record, no source
-        bool ti_row = all.find("  row|TI-99/4A|0.2.0|vecfan/registry|no source|muted|\n") != std::string::npos && dl_has("  sub|8 entries from trx64-mc/registry");
+        bool ti_row = all.find("  row|TI-99/4A|0.2.0|vecfan/registry|no source|muted|\n") != std::string::npos && dl_has("  sub|8 entries from trx64-mc/registry, ") && dl_has("more on the media");   // UX review 0.3.5 finding 4: the sub line counts what the position counts
         snprintf(p, sizeof(p), "%s/ui2_f5_nosource.png", out); png(p, 2);
         dl_pick("TI-99/4A");
         bool ti_help = dl_has("  help|Installed 0.2.0 on SD from vecfan/registry; no registry lists it now. It starts as before and takes no updates. DEL removes it; its folder stays.\n");

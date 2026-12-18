@@ -663,6 +663,10 @@ void hc_dl_view(HcDlView *v)
     }
     if (ok == 1) {
         snprintf(v->sub, sizeof(v->sub), "%d entr%s from %s", ne, ne == 1 ? "y" : "ies", g_rc->source(last).name);
+        if (v->n > ne) {                                           // UX review 0.3.5: the position counts these rows too (installed cores no registry lists)
+            const size_t k = strlen(v->sub);
+            snprintf(v->sub + k, sizeof(v->sub) - k, ", %d more on the media", v->n - ne);
+        }
     } else {
         snprintf(v->sub, sizeof(v->sub), "%d entr%s from %d registries", ne, ne == 1 ? "y" : "ies", ok);
     }
