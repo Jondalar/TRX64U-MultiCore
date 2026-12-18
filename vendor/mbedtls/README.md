@@ -1,7 +1,8 @@
 # Mbed TLS, vendored part
 
-The TLS 1.2 / 1.3 client of the host's HTTPS download (T239.4.2 P1, P2): `host/app/lib/https.cc` builds on it, each module the
-configuration needs is compiled through one `host/app/lib/https_tls_<module>.c` (the library `https` of `host/app/sdk.toml`).
+The TLS 1.2 / 1.3 client of the host's HTTPS download (T239.4.2 P1, P2): `apps/registry/src/https.cc` builds on it, each module the
+configuration needs is compiled through one `apps/registry/src/https_tls_<module>.c` (`TLS_CSRCS` of `apps/registry/tls.mk`), all of it in the
+app `registry.u2a` the host loads when F5 opens (T239.4.2 D9).
 
 | upstream | release | date | tarball sha256 |
 |---|---|---|---|
@@ -9,8 +10,8 @@ configuration needs is compiled through one `host/app/lib/https_tls_<module>.c` 
 
 The sha256 is the one of `mbedtls-3.6.8.tar.bz2`, checked against `mbedtls-3.6.8-sha256sum.txt` of the release.
 
-Licence: Apache-2.0 OR GPL-2.0-or-later, the choice of the user (`LICENSE`, the file headers). The host app is
-GPL-3.0-or-later; both choices allow it.
+Licence: Apache-2.0 OR GPL-2.0-or-later, the choice of the user (`LICENSE`, the file headers). The app
+`registry.u2a` is GPL-3.0-or-later, as the host app; both choices allow it.
 
 What is here, unchanged from the tarball: `LICENSE`, `include/` (without its `CMakeLists.txt`), `library/` (without
 `CMakeLists.txt` and `Makefile`). Not taken: `3rdparty/`, `framework/`, `tests/`, `programs/`, `configs/`, `docs/`, `scripts/`,

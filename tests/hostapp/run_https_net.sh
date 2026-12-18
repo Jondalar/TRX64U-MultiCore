@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# T239.4.2 S1, S2, S3 on the Mac, with the network (not a unit of run.sh: it needs GitHub and openssl). The HTTPS client of the host (host/app/lib/https.cc,
+# T239.4.2 S1, S2, S3 on the Mac, with the network (not a unit of run.sh: it needs GitHub and openssl). The HTTPS client of the registry app (apps/registry/src/https.cc,
 # https_board.cc, mbedTLS) built as tests/hostapp/run_https.sh builds it; only the roots of https_roots.h are trusted.
 #   S1, S2: the registry index of trx64-mc/registry (a release asset: github.com redirects to the asset host), compared with curl's copy; the API host;
 #           a TLS 1.2 handshake with both hosts

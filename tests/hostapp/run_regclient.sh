@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# T239.4.2: the registry client (host/app/lib/regclient.cc) on a RAM disk with a fake https_get / https_gate (test_regclient.cc): the list and its filters,
+# T239.4.2: the registry client (apps/registry/src/regclient.cc, the app registry.u2a since D9) on a RAM disk with a fake https_get / https_gate (test_regclient.cc): the list and its filters,
 # install, update, bind, remove, the sources, host updates. The .cor fixtures are packed by tools/cor_pack.py; regindex-t50.json is the registry's own
 # tools/indexgen.py output. Negative controls (T174 D5.4: persistence only): S17 the SHA-256 compare, S15 the core's own files in the remove.
 #   tests/hostapp/run_regclient.sh [scratch dir]          (run.sh calls it with its own)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$ROOT/tests/hostgen.sh"
-H="$ROOT/host/app/lib"; HB="$ROOT/coreapp/src"
+H="$ROOT/host/app/lib"; HB="$ROOT/coreapp/src"; A="$ROOT/apps/registry/src"
 T="${1:-}"
 if [ -z "$T" ]; then T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT; fi
 mkdir -p "$T"
@@ -27,21 +27,21 @@ open(t + "/hooks.cor", "wb").write(pk("0.3.0", pre=b'[[step]]\nop = "mkdir"\npat
 open(t + "/host.bin", "wb").write(bytes((i * 11) & 0xFF for i in range(7777)))
 PY
 cp "$ROOT/tests/hostapp/regindex-t50.json" "$T/"
-SRCS=("$H/regclient.cc" "$HB/fileops.cc" "$HB/bootcfg.cc" "$HB/cor.cc" "$HB/sha256.c")
+SRCS=("$A/regclient.cc" "$HB/fileops.cc" "$HB/bootcfg.cc" "$HB/cor.cc" "$HB/sha256.c")
 build() {   # out, regclient.cc
     local list=("$2" "${SRCS[@]:1}") objs=()
     [ -f "$T/sha256.o" ] || cc -c -w -I"$H" -I"$HB" -o "$T/sha256.o" "$HB/sha256.c"
     c++ -std=gnu++11 -Wall -Wno-unused-function -I"$H" -I"$HB" -o "$1" "$ROOT/tests/hostapp/test_regclient.cc" "${list[@]:0:4}" "$T/sha256.o" 2>&1 | head -40
 }
-build "$T/test_regclient" "$H/regclient.cc"
+build "$T/test_regclient" "$A/regclient.cc"
 "$T/test_regclient" "$T" | tee "$T/regclient.log" | tail -20
 grep -q ' 0 failed' "$T/regclient.log" || { echo "run_regclient: the test is red" >&2; exit 1; }
 
 rc_mutant() {   # name, perl expression applied to regclient.cc
     local name="$1" d="$T/mut_$1"
     mkdir -p "$d"
-    perl -0pe "$2" "$H/regclient.cc" > "$d/regclient.cc"
-    cmp -s "$d/regclient.cc" "$H/regclient.cc" && { echo "CONTROL $name: the edit changed nothing" >&2; exit 1; }
+    perl -0pe "$2" "$A/regclient.cc" > "$d/regclient.cc"
+    cmp -s "$d/regclient.cc" "$A/regclient.cc" && { echo "CONTROL $name: the edit changed nothing" >&2; exit 1; }
     build "$d/t" "$d/regclient.cc"
     if "$d/t" "$T" > "$d/log" 2>&1; then echo "CONTROL $name: the test PASSED against the mutant" >&2; exit 1; fi
     grep -q '^FAIL' "$d/log" || { echo "CONTROL $name: it failed without a red check" >&2; exit 1; }

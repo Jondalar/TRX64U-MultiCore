@@ -1,6 +1,6 @@
 // T239.4.2: the board side of regclient.h - the RcEnv over the FileManager (hostfs.h), the host's boot menu (host_core.h) and the stored settings (regsetup.h).
 // The list of sources the user added is a text file beside boot.state, /Flash/trx/registries.txt, one address a line. Nothing here decides anything: the rules are
-// regclient.cc's, run by tests/hostapp/test_regclient.cc.
+// apps/registry/src/regclient.cc's (the app registry.u2a, D9), run by tests/hostapp/test_regclient.cc.
 #include "regclient.h"
 #include "regsetup.h"
 #include "hostfs.h"

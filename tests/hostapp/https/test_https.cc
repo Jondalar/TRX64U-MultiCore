@@ -1,4 +1,4 @@
-// T239.4.2 S5, S7, S25: host/app/lib/https.cc and the board's port https_board.cc, compiled unchanged on the Mac against the fakes of stub.cc
+// T239.4.2 S5, S7, S25: apps/registry/src/https.cc (the app registry.u2a, D9) and the host's port https_board.cc, compiled unchanged on the Mac against the fakes of stub.cc
 // (FreeRTOS ticks, the RTC, lwIP's SNTP client, the network) and fake_trng.cc (the generator with its health flag). Also the UTC calendar mbedTLS
 // checks a certificate's dates with (mbedtls_platform_gmtime_r) against the Mac's gmtime_r. Run by tests/hostapp/run_https.sh.
 // The cases share the process on purpose, in this order: the DRBG is seeded once per start of the host, as on the board.

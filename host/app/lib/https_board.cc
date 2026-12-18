@@ -1,4 +1,4 @@
-// host/app/lib/https_board.cc - the board's port of https.cc (https_port.h, T239.4.2 P1, P2): lwIP's sockets and DNS, the RTC of rtc_dummy.cc,
+// host/app/lib/https_board.cc - the board's port of the registry app's https.cc (apps/registry/src; the app reaches it through RegHost::port, regapp.h, D9; https_port.h, T239.4.2 P1, P2): lwIP's sockets and DNS, the RTC of rtc_dummy.cc,
 // lwIP's one SNTP client (the one sntp_time.cc starts when NTP is on), FreeRTOS. The board parts only; the logic is in https.cc.
 #include "https_port.h"
 #include <errno.h>

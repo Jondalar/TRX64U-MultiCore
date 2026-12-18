@@ -1,4 +1,4 @@
-// Host test of the registry client (host/app/lib/regclient.cc, T239.4.2): the list, the filters and marks, install, update, bind, remove, the
+// Host test of the registry client (apps/registry/src/regclient.cc, T239.4.2; the app registry.u2a since D9): the list, the filters and marks, install, update, bind, remove, the
 // sources, host updates. It runs on a RAM disk, with a fake https_get / https_gate (the transfer is the TLS agent's, host/app/lib/https.h) and the real
 // bootcfg.cc, fileops.cc, cor.cc and sha256.c. The fixtures are made by run_regclient.sh with tools/cor_pack.py (real .cor files); the index is the
 // registry's own output (tests/hostapp/regindex-t50.json, tools/indexgen.py).

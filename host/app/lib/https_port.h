@@ -1,4 +1,4 @@
-// host/app/lib/https_port.h - what https.cc needs of the machine it runs on (T239.4.2 P1, P2): the network, the clock, NTP, a TCP socket, the log.
+// host/app/lib/https_port.h - what the registry app's https.cc (apps/registry/src, T239.4.2 D9) needs of the machine it runs on (T239.4.2 P1, P2): the network, the clock, NTP, a TCP socket, the log.
 // The board's is https_board.cc (lwIP, the RTC, lwIP's SNTP, FreeRTOS); a test links its own (tests/hostapp/https/).
 #ifndef HTTPS_PORT_H
 #define HTTPS_PORT_H

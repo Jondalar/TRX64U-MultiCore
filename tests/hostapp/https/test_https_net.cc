@@ -1,4 +1,4 @@
-// T239.4.2 S1, S2, S3 on the Mac (tests/hostapp/run_https_net.sh starts it): host/app/lib/https.cc and https_board.cc unchanged, the board's lwIP socket
+// T239.4.2 S1, S2, S3 on the Mac (tests/hostapp/run_https_net.sh starts it): apps/registry/src/https.cc and host/app/lib/https_board.cc unchanged, the board's lwIP socket
 // calls on the Mac's sockets (stub.cc), the clock the Mac's, the generator fake_trng.cc. Only the roots built into https_roots.h are trusted.
 //   S1, S2: a registry index asset of trx64-mc/registry: github.com answers with a redirect to the asset host; both handshakes are checked against the
 //           built-in roots; the bytes equal the copy curl fetched. Also the API host. Also a TLS 1.2 handshake with the hosts (mbedTLS directly, the

@@ -1,4 +1,5 @@
-// The host's registry client (T239.4.2): the logic behind F5 Download and F8 tab 4 Registries. It reads the index of the board's FPGA part from each source,
+// The registry client (T239.4.2): the logic behind F5 Download and F8 tab 4 Registries; since D9 the app registry.u2a (apps/registry/src/regclient.cc),
+// which the host reaches through regaccess.h (regload.cc: each method below that is not inline is one call into the app). It reads the index of the board's FPGA part from each source,
 // filters it, marks every row, and installs, updates, removes and binds cores. It draws nothing and speaks no TLS itself: the transfer is https.h's, the
 // files are FoFs (fileops.h), the boot menu is the BootCfg the host keeps (bootcfg.h), and everything the board supplies comes through RcEnv, so
 // tests/hostapp/test_regclient.cc runs every rule on a RAM disk with a fake https_get. The client names no core (T192 D24).
