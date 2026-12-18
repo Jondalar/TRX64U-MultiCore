@@ -103,7 +103,7 @@ static int h_vsnprintf(char *b, size_t n, const char *f, va_list ap) { return vs
 static const HttpsPort *no_port(void) { return 0; }
 static bool no_trng(void) { return false; }
 static int no_read(uint8_t *, size_t) { return -1; }
-static const RegHost g_host = { sizeof(RegHost), REGAPP_ABI, no_port, no_trng, no_read, h_vsnprintf, regload_attach };
+static const RegHost g_host = { sizeof(RegHost), REGAPP_ABI, no_port, no_trng, no_read, no_trng, h_vsnprintf, regload_attach };
 static const void *reghost_table(void) { return &g_host; }
 
 const void *g_libslot_bound[1];

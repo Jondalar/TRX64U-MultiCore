@@ -23,7 +23,10 @@
 #define HTTPS_LINE_MAX 4096             // one header line; a longer one is skipped, unless it is the Location
 #define HTTPS_RX 2048                   // what one mbedtls_ssl_read asks for
 #define HTTPS_REDIRECTS 5
-#define HTTPS_TIMEOUT_MS 20000          // one read of the handshake or the answer
+#define HTTPS_TIMEOUT_MS 20000          // one read of the handshake or the answer; also the window of HTTPS_PROGRESS below
+#define HTTPS_PROGRESS 4096             // review D3: at least this many bytes in every HTTPS_TIMEOUT_MS, or the transfer is stopped (a peer that sends a byte
+                                        // every 19 s passes every single read)
+#define HTTPS_HEAD_MS 60000             // review D3: the handshake and the answer's head (status, header lines, 1xx answers) within this from the connection
 
 // ---- the time mbedTLS checks a certificate against (MBEDTLS_PLATFORM_TIME_ALT, _MS_TIME_ALT, _GMTIME_R_ALT) ---------------------------------------------
 
@@ -90,7 +93,8 @@ extern "C" int mbedtls_hardware_poll(void *data, unsigned char *output, size_t l
 
 static mbedtls_entropy_context g_entropy;
 static mbedtls_ctr_drbg_context g_drbg;
-static bool g_seeded;
+static bool g_seeded;                    // the DRBG is seeded and PSA started: set only when both are done (review D5)
+static int g_random_fault;               // HTTPS_RANDOM_*: why the last seed() did not give a generator
 
 // PSA (the TLS 1.3 key exchange) draws from the same DRBG as the TLS layer.
 extern "C" psa_status_t mbedtls_psa_external_get_random(mbedtls_psa_external_random_context_t *context, uint8_t *output, size_t output_size,
@@ -164,14 +168,19 @@ static bool client_init(void)            // under the port's lock
     return true;
 }
 
-// The DRBG, seeded once from the generator before the first handshake (S7); PSA comes up with it. Under the port's lock.
+// The DRBG, seeded once from the generator before the first handshake (S7); PSA comes up with it, and only when both are up is the client seeded: a PSA
+// that does not start leaves nothing behind, and the next call tries again (review D5). A gateware without the generator (its ID does not answer: a host
+// older than this app) is told from a failed health test (review D6). Under the port's lock.
 static bool seed(char *why, int whylen)
 {
     if (!trng_ok()) {
-        say(why, whylen, "The random generator failed its health test: no TLS handshake");
+        g_random_fault = trng_present() ? HTTPS_RANDOM_FAILED : HTTPS_RANDOM_ABSENT;
+        say(why, whylen, g_random_fault == HTTPS_RANDOM_ABSENT ? "This host's gateware has no random generator: update the host" :
+                                                                  "The random generator failed its health test: no TLS handshake");
         return false;
     }
     if (g_seeded) {
+        g_random_fault = HTTPS_RANDOM_OK;
         return true;
     }
     static const char pers[] = "TRX64 host https";
@@ -184,19 +193,25 @@ static bool seed(char *why, int whylen)
         char line[96];
         snprintf(line, sizeof(line), "https: the random generator did not seed the DRBG (-0x%04x)", (unsigned)-r);
         https_port()->log(line);
+        g_random_fault = HTTPS_RANDOM_START;
         say(why, whylen, "The random generator gives no bytes: no TLS handshake");
         return false;
     }
-    g_seeded = true;
-    https_port()->log("https: DRBG seeded from TRNG");
+    g_seeded = true;                                              // PSA's random (mbedtls_psa_external_get_random) draws from the DRBG while it starts
     psa_status_t ps = psa_crypto_init();
     if (ps != PSA_SUCCESS) {
+        g_seeded = false;
+        mbedtls_ctr_drbg_free(&g_drbg);
+        mbedtls_entropy_free(&g_entropy);
         char line[64];
         snprintf(line, sizeof(line), "https: PSA crypto does not start (%d)", (int)ps);
         https_port()->log(line);
+        g_random_fault = HTTPS_RANDOM_START;
         say(why, whylen, "No TLS: PSA crypto does not start");
         return false;
     }
+    https_port()->log("https: DRBG seeded from TRNG");
+    g_random_fault = HTTPS_RANDOM_OK;
     return true;
 }
 
@@ -215,21 +230,27 @@ bool https_gate(HttpsGate *g)
     }
     if (p->try_lock()) {
         g->tls = client_init();
-        g->random = trng_ok() && seed(0, 0);
+        g->random = seed(0, 0);
         p->unlock();
     } else {                                                      // a transfer runs: it made the client and the seed
         g->tls = g_init > 0;
         g->random = trng_ok() && g_seeded;
+        if (!g->random) {
+            g_random_fault = trng_ok() ? HTTPS_RANDOM_START : trng_present() ? HTTPS_RANDOM_FAILED : HTTPS_RANDOM_ABSENT;
+        }
     }
+    g->random_fault = g->random ? HTTPS_RANDOM_OK : g_random_fault;
     if (g->network && g->clock && g->tls && g->random) {
         return true;
     }
     static const char *const what[4] = { "network", "time", "TLS", "random generator" };
-    static const char *const todo[4] = {
+    const char *const todo[4] = {                                 // not static: the last one follows the fault of this call
         "No network: connect the cable or Wi-Fi, then try again",
         "No time: NTP gave no answer; check the network, then try again",
         "No TLS: the root certificates did not load; update the host",
-        "The random generator failed its health test; restart the board",
+        g->random_fault == HTTPS_RANDOM_ABSENT ? "No random generator in this host's gateware; update the host" :
+        g->random_fault == HTTPS_RANDOM_START  ? "The random generator did not start TLS; restart the board" :
+                                                 "The random generator failed its health test; restart the board",
     };
     const bool ok[4] = { g->network, g->clock, g->tls, g->random };
     int n = 0, first = -1;
@@ -252,6 +273,22 @@ bool https_gate(HttpsGate *g)
 }
 
 // ---- URLs ----------------------------------------------------------------------------------------------------------------------------------------------
+
+// T239.4 D3: the board downloads only from GitHub (review D2). The registry's index and an entry's file are GitHub release assets: github.com answers and
+// redirects to its asset host. Measured 2026-12-18 for one asset of each of the 11 repositories the official index-t50.json names: github.com 302 to
+// release-assets.githubusercontent.com; objects.githubusercontent.com is GitHub's other asset host (the same certificate chain). The client reads nothing
+// else (no API, no raw files). Every URL, the first and each redirect, names one of these, or it is not fetched.
+static const char *const g_hosts[] = { "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com" };
+
+static bool host_allowed(const char *host)
+{
+    for (size_t i = 0; i < sizeof(g_hosts) / sizeof(g_hosts[0]); i++) {
+        if (!strcasecmp(host, g_hosts[i])) {
+            return true;
+        }
+    }
+    return false;
+}
 
 struct Url {
     char host[256];
@@ -377,20 +414,44 @@ struct Conn {
     char loc[HTTPS_URL_MAX];             // the Location of the answer
     char url[HTTPS_URL_MAX];             // the URL of this exchange
     char next[HTTPS_URL_MAX];            // the URL a redirect leads to (here, not on the caller's stack)
+    bool head;                           // review D3: the handshake and the answer's head, due by head_due
+    int64_t head_due;                    // ms_now() by which the head must be in
+    int64_t mark_ms, mark_bytes, bytes;  // the window of HTTPS_PROGRESS: since mark_ms, bytes - mark_bytes have come
 };
+
+// Review D3: the time limits of one exchange, from the port's ms_now(): the head within HTTPS_HEAD_MS of the connection, and in every phase at least
+// HTTPS_PROGRESS bytes in each HTTPS_TIMEOUT_MS. A read waits at most until the nearer of the two; past it the read ends as a timeout.
+static int bio_recv(void *ctx, unsigned char *buf, size_t len, uint32_t timeout)
+{
+    Conn *c = (Conn *)ctx;
+    const int64_t now = https_port()->ms_now();
+    if (c->bytes - c->mark_bytes >= HTTPS_PROGRESS) {
+        c->mark_ms = now;
+        c->mark_bytes = c->bytes;
+    }
+    int64_t left = c->mark_ms + HTTPS_TIMEOUT_MS - now;
+    if (c->head && c->head_due - now < left) {
+        left = c->head_due - now;
+    }
+    if (left <= 0) {
+        return MBEDTLS_ERR_SSL_TIMEOUT;
+    }
+    int wait = timeout ? (int)timeout : HTTPS_TIMEOUT_MS;
+    if (wait > left) {
+        wait = (int)left;
+    }
+    int n = https_port()->recv(c->h, buf, len, wait);
+    if (n > 0) {
+        c->bytes += n;
+    }
+    return n >= 0 ? n : n == -2 ? MBEDTLS_ERR_SSL_TIMEOUT : MBEDTLS_ERR_NET_RECV_FAILED;
+}
 
 static int bio_send(void *ctx, const unsigned char *buf, size_t len)
 {
     Conn *c = (Conn *)ctx;
     int n = https_port()->send(c->h, buf, len);
     return n > 0 ? n : MBEDTLS_ERR_NET_SEND_FAILED;
-}
-
-static int bio_recv(void *ctx, unsigned char *buf, size_t len, uint32_t timeout)
-{
-    Conn *c = (Conn *)ctx;
-    int n = https_port()->recv(c->h, buf, len, timeout ? (int)timeout : HTTPS_TIMEOUT_MS);
-    return n >= 0 ? n : n == -2 ? MBEDTLS_ERR_SSL_TIMEOUT : MBEDTLS_ERR_NET_RECV_FAILED;
 }
 
 // More decrypted bytes into rx; false at the end (eof) or on an error (err).
@@ -567,7 +628,7 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
         c->loc[0] = 0;
         for (;;) {
             if (!read_line(c, &cut)) {
-                say(why, whylen, "The answer of %s ended in its header", u.host);
+                say(why, whylen, c->err == MBEDTLS_ERR_SSL_TIMEOUT ? "%s did not send its answer in time" : "The answer of %s ended in its header", u.host);
                 return -1;
             }
             if (!c->line[0]) {
@@ -602,6 +663,7 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
             say(why, whylen, "%s answered HTTP %s", u.host, code);
             return status;                                        // the body of an error is not the file: it does not reach the sink
         }
+        c->head = false;                                          // the body: only the window of HTTPS_PROGRESS from here
         int64_t moved = 0;
         int r = 0;
         if (chunked) {
@@ -637,12 +699,15 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
             return -1;
         }
         if (r != 0) {
+            const char *how = c->err == MBEDTLS_ERR_SSL_TIMEOUT ? "The transfer from %s was too slow and is stopped after %s" : "The transfer from %s broke off after %s";
             if (clen >= 0) {
                 char sz[56];
                 snprintf(sz, sizeof(sz), "%s of %s bytes", got, all);
-                say(why, whylen, "The transfer from %s broke off after %s", u.host, sz);
+                say(why, whylen, how, u.host, sz);
             } else {
-                say(why, whylen, "The transfer from %s broke off after %s bytes", u.host, got);
+                char sz[32];
+                snprintf(sz, sizeof(sz), "%s bytes", got);
+                say(why, whylen, how, u.host, sz);
             }
             return -1;
         }
@@ -659,6 +724,10 @@ static int fetch_one(Conn *c, https_sink sink, void *ctx, char *why, int whylen)
     if (!parse_url(c->url, &u, why, whylen)) {
         return -1;
     }
+    if (!host_allowed(u.host)) {
+        say(why, whylen, "Not fetched: %s is not one of the GitHub hosts the registry downloads from", u.host);
+        return -1;
+    }
     char cwhy[80] = "";
     c->h = p->connect(u.host, u.port, cwhy, sizeof(cwhy));
     if (c->h < 0) {
@@ -668,6 +737,10 @@ static int fetch_one(Conn *c, https_sink sink, void *ctx, char *why, int whylen)
     c->rpos = c->rlen = 0;
     c->eof = c->clean = false;
     c->err = 0;
+    c->head = true;
+    c->mark_ms = p->ms_now();
+    c->head_due = c->mark_ms + HTTPS_HEAD_MS;
+    c->mark_bytes = c->bytes = 0;
     mbedtls_ssl_init(&c->ssl);
     int status = -1, r = mbedtls_ssl_setup(&c->ssl, &g_conf);
     if (r == 0) {

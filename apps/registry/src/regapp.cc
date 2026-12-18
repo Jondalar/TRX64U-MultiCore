@@ -64,6 +64,7 @@ void reply(AppCtx *ctx, const char *text)
 const HttpsPort *https_port(void) { return g_host->port(); }
 bool trng_ok(void) { return g_host->trng_ok(); }
 int trng_read(uint8_t *buf, size_t n) { return g_host->trng_read(buf, n); }
+bool trng_present(void) { return g_host->trng_present(); }
 
 // The host's export reghost is the needs entry REGHOST_NEED (Makefile APP_NEEDS); the loader refused the file already when the host has another major. A host
 // of another stamp (REGAPP_ABI, regabi.h: its size and stamp come first in every build) or with a smaller table is refused here, before anything of its table

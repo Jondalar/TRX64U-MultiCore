@@ -338,7 +338,7 @@ static const HttpsPort *no_port(void) { return 0; }
 static bool no_trng(void) { return false; }
 static int no_trng_read(uint8_t *, size_t) { return -1; }
 static void take_table(const RegApp *t) { g_attached = t; }
-static RegHost g_fake_host = { sizeof(RegHost), REGAPP_ABI, no_port, no_trng, no_trng_read, vsnprintf, take_table };
+static RegHost g_fake_host = { sizeof(RegHost), REGAPP_ABI, no_port, no_trng, no_trng_read, no_trng, vsnprintf, take_table };
 static uint32_t g_fake_host_size = sizeof(RegHost);
 static const void *fake_need(uint32_t n, uint32_t *size) { *size = g_fake_host_size; return n == REGHOST_NEED ? &g_fake_host : 0; }
 

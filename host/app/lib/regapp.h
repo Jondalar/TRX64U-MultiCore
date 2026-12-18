@@ -8,7 +8,7 @@
 //   RegApp   the app to the host: the client. app_main hands it over through RegHost::attach; regload.cc refuses a table of another major, a smaller size,
 //            another stamp or a RegClient of another size (the screens read count(), row() and entry() of the object inline).
 // The files, the boot menu, host.cfg, the core table's touch and the log reach the app as the RcEnv the host passes to open() (regclient_board.cc); the network,
-// the clock and NTP as the HttpsPort (https_board.cc); the random generator as trng_ok / trng_read (trng_board.cc). The app's heap is the host's, through the
+// the clock and NTP as the HttpsPort (https_board.cc); the random generator as trng_ok / trng_read (trng_board.cc) and trng_present (regaccess_board.cc). The app's heap is the host's, through the
 // loader's api->mem, on the app's account: what it still holds when the screen closes goes with its image (regload.cc). Its stack is the caller's.
 #ifndef HOST_REGAPP_H
 #define HOST_REGAPP_H
@@ -35,6 +35,7 @@ struct RegHost {
     const HttpsPort *(*port)(void);                                       // lwIP's sockets and DNS, the RTC, NTP once, the log, the one-transfer lock
     bool (*trng_ok)(void);                                                // trng.h
     int (*trng_read)(uint8_t *buf, size_t n);
+    bool (*trng_present)(void);                                           // the generator's ID answers (review D6: absent is not a failed health test)
     int (*vsnprintf)(char *buf, size_t n, const char *fmt, va_list ap);   // the host's (small_printf.cc): no "%.*s", no "%ld" or "%lld", returns what it wrote
     void (*attach)(const RegApp *app);                                    // app_main hands its table over (regload.cc)
 };

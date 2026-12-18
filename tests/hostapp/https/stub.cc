@@ -11,16 +11,27 @@
 extern "C" {
 #include "lwip/apps/sntp.h"
 }
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <map>
 
 bool stub_net = true, stub_real_clock = false, stub_sntp_running = false, stub_sntp_unlocked_call = false;
 int64_t stub_utc = 0, stub_ntp_time = 0, stub_ticks = 0;
 int stub_ntp_answer_ms = -1, stub_sntp_inits = 0, stub_sntp_stops = 0, stub_connects = 0;
 std::vector<std::string> stub_sntp_servers;
+std::map<std::string, std::string> stub_dns;
+bool stub_connect_hang = false;
+int64_t stub_select_ms = -1;
+bool stub_peer = false;
+std::string stub_peer_data;
+int stub_peer_chunk = 0, stub_peer_gap_ms = 0, stub_psa_fails = 0;
+static int64_t peer_next;               // the tick the next chunk of the scripted peer comes at
+static size_t peer_pos, peer_avail;     // bytes of stub_peer_data read, and arrived but not read
+static int rcv_ms = 20000;              // the SO_RCVTIMEO last set
 static int64_t ntp_due = -1;            // the tick at which the fake answer comes
 static int tcpip_depth;
 
@@ -45,18 +56,91 @@ NetworkInterface *NetworkInterface::DoWeHaveLink(void)
 static ConfigStore store;
 NetworkConfig networkConfig = { &store };
 
+static int64_t ms_ticks(int64_t ms) { return ms * configTICK_RATE_HZ / 1000; }
+
 int lwip_socket(int d, int t, int p) { return socket(d, t, p); }
-int lwip_connect(int s, const struct sockaddr *a, socklen_t n) { stub_connects++; return connect(s, a, n); }
-ssize_t lwip_send(int s, const void *d, size_t n, int f) { return send(s, d, n, f); }
-ssize_t lwip_recv(int s, void *m, size_t n, int f) { return recv(s, m, n, f); }
-int lwip_setsockopt(int s, int l, int o, const void *v, socklen_t n) { return setsockopt(s, l, o, v, n); }
+// stub_connect_hang: no answer to the SYN. Blocking, the call takes as long as lwIP's SYN retries (75 s on the fake clock) and fails; without blocking,
+// EINPROGRESS and lwip_select waits its timeout. stub_peer: no connection at all, the scripted peer below answers.
+int lwip_connect(int s, const struct sockaddr *a, socklen_t n)
+{
+    stub_connects++;
+    if (stub_peer) {
+        peer_next = stub_ticks + ms_ticks(stub_peer_gap_ms);
+        peer_pos = peer_avail = 0;
+        return 0;
+    }
+    if (stub_connect_hang) {
+        if (fcntl(s, F_GETFL, 0) & O_NONBLOCK) {
+            errno = EINPROGRESS;
+            return -1;
+        }
+        stub_ticks += ms_ticks(75000);
+        errno = ETIMEDOUT;
+        return -1;
+    }
+    return connect(s, a, n);
+}
+int lwip_select(int m, fd_set *r, fd_set *w, fd_set *e, struct timeval *tv)
+{
+    stub_select_ms = tv ? (int64_t)tv->tv_sec * 1000 + tv->tv_usec / 1000 : -1;
+    if (stub_connect_hang) {
+        stub_ticks += ms_ticks(stub_select_ms);
+        return 0;
+    }
+    return select(m, r, w, e, tv);
+}
+int lwip_fcntl(int s, int cmd, int val) { return fcntl(s, cmd, val); }
+int lwip_getsockopt(int s, int l, int o, void *v, socklen_t *n) { return getsockopt(s, l, o, v, n); }
+ssize_t lwip_send(int s, const void *d, size_t n, int f) { return stub_peer ? (ssize_t)n : send(s, d, n, f); }
+// The scripted peer: stub_peer_data comes in chunks of stub_peer_chunk bytes, one every stub_peer_gap_ms on the fake clock, the first that long after the
+// connection; then nothing. A read waits at most its SO_RCVTIMEO and moves the clock as far as it waited.
+ssize_t lwip_recv(int s, void *m, size_t n, int f)
+{
+    if (!stub_peer) return recv(s, m, n, f);
+    if (!peer_avail) {
+        const int64_t due = stub_ticks + ms_ticks(rcv_ms);
+        if (peer_pos >= stub_peer_data.size() || peer_next > due) {
+            stub_ticks = due;
+            errno = EAGAIN;
+            return -1;
+        }
+        stub_ticks = peer_next;
+        peer_avail = stub_peer_data.size() - peer_pos < (size_t)stub_peer_chunk ? stub_peer_data.size() - peer_pos : (size_t)stub_peer_chunk;
+        peer_next = stub_ticks + ms_ticks(stub_peer_gap_ms);
+    }
+    const size_t k = n < peer_avail ? n : peer_avail;
+    memcpy(m, stub_peer_data.data() + peer_pos, k);
+    peer_pos += k;
+    peer_avail -= k;
+    return (ssize_t)k;
+}
+int lwip_setsockopt(int s, int l, int o, const void *v, socklen_t n)
+{
+    if (l == SOL_SOCKET && o == SO_RCVTIMEO && n == sizeof(struct timeval)) {
+        const struct timeval *tv = (const struct timeval *)v;
+        rcv_ms = (int)(tv->tv_sec * 1000 + tv->tv_usec / 1000);
+    }
+    return setsockopt(s, l, o, v, n);
+}
 int lwip_close(int s) { return close(s); }
+
+// review D5: psa_crypto_init of mbedTLS (renamed psa_crypto_init_real by build.sh in https_tls_psa_crypto.c) fails stub_psa_fails more times.
+extern "C" int32_t psa_crypto_init_real(void);
+extern "C" int32_t psa_crypto_init(void)
+{
+    if (stub_psa_fails > 0) {
+        stub_psa_fails--;
+        return -148;                     // PSA_ERROR_INSUFFICIENT_ENTROPY
+    }
+    return psa_crypto_init_real();
+}
 
 // lwIP's reentrant lookup, made of getaddrinfo (the Mac has no gethostbyname_r): one IPv4 address in buf.
 int lwip_gethostbyname_r(const char *name, struct hostent *ret, char *buf, size_t buflen, struct hostent **result, int *h_errnop)
 {
     struct addrinfo hints, *ai = 0;
     memset(&hints, 0, sizeof(hints));
+    if (stub_dns.count(name)) name = stub_dns[name].c_str();   // a name the test points elsewhere (an address, no lookup)
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_STREAM;
     *result = 0;

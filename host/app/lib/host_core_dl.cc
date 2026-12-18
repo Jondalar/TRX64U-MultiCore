@@ -416,7 +416,9 @@ void hc_dl_view(HcDlView *v)
         copy(v->sub, sizeof(v->sub), "Registry not read");
         const bool ok[4] = { g_gate.network, g_gate.clock, g_gate.tls, g_gate.random };
         const char *yes[4] = { "connected", "set", "ready", "ok" };
-        const char *no[4] = { "no network", "no time", "the root certificates did not load", "failed its health test" };
+        const char *no[4] = { "no network", "no time", "the root certificates did not load",
+                              g_gate.random_fault == HTTPS_RANDOM_ABSENT ? "not in this gateware" : g_gate.random_fault == HTTPS_RANDOM_START ? "did not start" :
+                                                                           "failed its health test" };   // review D6
         for (int i = 0; i < 4; i++) {
             copy(v->gate_val[i], sizeof(v->gate_val[i]), ok[i] ? yes[i] : no[i]);
             v->gate_tone[i] = ok[i] ? HCT_OK : HCT_BAD;            // T328 D20: the failing one in the error colour

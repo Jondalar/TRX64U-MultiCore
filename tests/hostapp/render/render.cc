@@ -5290,6 +5290,16 @@ static void scenarios_ui2(const char *out)
             if (f == 2) { snprintf(p, sizeof(p), "%s/ui2_f5_refusal.png", out); png(p, 2); }
             all_ok = all_ok && ok;
         }
+        g_rig_gate_fail = 4;                                       // review D6: a failed health test and a gateware without the generator are told apart
+        hostui_test_key(KEY_F1);
+        hostui_test_key(KEY_F5);
+        const bool d6_fail = dl_has("  gate|Random generator|failed its health test|bad");
+        g_rig_gate_fail = 5;
+        hostui_test_key(KEY_F1);
+        hostui_test_key(KEY_F5);
+        const bool d6_absent = dl_has("  gate|Random generator|not in this gateware|bad") && dl_has("update the host");
+        if (!(d6_fail && d6_absent)) printf("ui2 D6:\n%s\n", dl_page().c_str());
+        ui2("T239.4.2", "D9", d6_fail && d6_absent, "the refusal box (review D6): Random generator \"failed its health test\" when its test failed, \"not in this gateware\" with \"update the host\" when the gateware has none");
         g_rig_gate_fail = 0;
         hostui_test_key(KEY_RETURN);
         bool retry = dl_has("entries from");

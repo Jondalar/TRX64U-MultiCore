@@ -1,10 +1,12 @@
 // T239.4.2 S1, S2, S3 on the Mac (tests/hostapp/run_https_net.sh starts it): apps/registry/src/https.cc and host/app/lib/https_board.cc unchanged, the board's lwIP socket
 // calls on the Mac's sockets (stub.cc), the clock the Mac's, the generator fake_trng.cc. Only the roots built into https_roots.h are trusted.
 //   S1, S2: a registry index asset of trx64-mc/registry: github.com answers with a redirect to the asset host; both handshakes are checked against the
-//           built-in roots; the bytes equal the copy curl fetched. Also the API host. Also a TLS 1.2 handshake with the hosts (mbedTLS directly, the
-//           configuration and roots of the build): the suites GitHub negotiates when TLS 1.3 is not offered.
-//   S3:     a local openssl s_server with a self-signed certificate (TLS 1.3, and TLS 1.2 only): refused, the result named, nothing to the sink.
-//   test_https_net INDEX_URL REFERENCE_FILE API_URL PORT_TLS13 PORT_TLS12
+//           built-in roots; the bytes equal the copy curl fetched. Also a TLS 1.2 handshake with the hosts (mbedTLS directly, the configuration and roots
+//           of the build): the suites GitHub negotiates when TLS 1.3 is not offered; and each host with only the self-signed root of its chain (review D9).
+//   D2:     a GitHub URL that redirects off the download hosts (a source archive: codeload.github.com) is refused at the redirect, nothing to the sink.
+//   S3:     a local openssl s_server with a self-signed certificate for github.com (the name pointed at 127.0.0.1; TLS 1.3, and TLS 1.2 only): refused,
+//           the result named, nothing to the sink.
+//   test_https_net INDEX_URL REFERENCE_FILE ARCHIVE_URL PORT_TLS13 PORT_TLS12
 #include "https.h"
 #include "https_port.h"
 #include "https_roots.h"
@@ -55,7 +57,7 @@ static std::string slurp(const char *path)
 
 // The log of the port goes to stdout; the runner keeps it (https_net_log.txt) and greps the handshake lines.
 
-static void s1_s2(const char *url, const char *ref, const char *api)
+static void s1_s2(const char *url, const char *ref, const char *archive)
 {
     HttpsGate g;
     bool all = https_gate(&g);
@@ -71,9 +73,9 @@ static void s1_s2(const char *url, const char *ref, const char *api)
     CHECK(m.data.size() > 2 && (m.data[0] == '{' || m.data[0] == '['), "a JSON document");
     fprintf(stderr, "PASS S1+S2: %s -> HTTP %d, %zu bytes in %d pieces, equal to curl's copy, %.2f s on the Mac\n", url, st, m.data.size(), m.calls, t1 - t0);
     Mem a;
-    st = https_get(api, mem_sink, &a, why, sizeof(why));
-    CHECK(st == 200 && a.data.find("\"tag_name\"") != std::string::npos, why);
-    fprintf(stderr, "PASS S1 (API host): %s -> HTTP %d, %zu bytes\n", api, st, a.data.size());
+    st = https_get(archive, mem_sink, &a, why, sizeof(why));
+    CHECK(st == -1 && !strcmp(why, "Not fetched: codeload.github.com is not one of the GitHub hosts the registry downloads from") && a.calls == 0, why);
+    fprintf(stderr, "PASS D2 (review): %s -> -1 \"%s\", 0 bytes to the sink\n", archive, why);
 }
 
 // TLS 1.2 with the configuration and the roots of the build, without https.cc (which offers 1.3, and GitHub takes 1.3).
@@ -83,22 +85,28 @@ static int bio_recv(void *c, unsigned char *b, size_t n, uint32_t t)
     int r = https_port()->recv(*(int *)c, b, n, t ? (int)t : 20000);
     return r >= 0 ? r : r == -2 ? MBEDTLS_ERR_SSL_TIMEOUT : MBEDTLS_ERR_NET_RECV_FAILED;
 }
-static void tls12(const char *host)
+// only: the name of the one built-in root to trust (review D9), or 0 for all of them.
+static void tls12(const char *host, const char *only = 0)
 {
     static mbedtls_entropy_context ent;
     static mbedtls_ctr_drbg_context drbg;
-    static mbedtls_x509_crt roots;
     static bool once;
     if (!once) {
         once = true;
         mbedtls_entropy_init(&ent);
         mbedtls_ctr_drbg_init(&drbg);
         CHECK(mbedtls_ctr_drbg_seed(&drbg, mbedtls_entropy_func, &ent, 0, 0) == 0, "seed");
-        mbedtls_x509_crt_init(&roots);
-        for (size_t i = 0; i < sizeof(https_roots) / sizeof(https_roots[0]); i++) {
+    }
+    mbedtls_x509_crt roots;
+    mbedtls_x509_crt_init(&roots);
+    int nroots = 0;
+    for (size_t i = 0; i < sizeof(https_roots) / sizeof(https_roots[0]); i++) {
+        if (!only || !strcmp(only, https_roots[i].name)) {
             CHECK(mbedtls_x509_crt_parse_der(&roots, https_roots[i].der, https_roots[i].len) == 0, "root");
+            nroots++;
         }
     }
+    CHECK(nroots > 0, "a root of that name");
     mbedtls_ssl_config conf;
     mbedtls_ssl_context ssl;
     mbedtls_ssl_config_init(&conf);
@@ -120,7 +128,11 @@ static void tls12(const char *host)
         r = mbedtls_ssl_handshake(&ssl);
     } while (r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE);
     CHECK(r == 0 && mbedtls_ssl_get_verify_result(&ssl) == 0, host);
-    if (r == 0) {
+    if (r == 0 && only) {
+        fprintf(stderr, "PASS D9 (review): %s: %s %s, the chain checked against only %s (self-signed)\n", host, mbedtls_ssl_get_version(&ssl),
+                mbedtls_ssl_get_ciphersuite(&ssl), only);
+        mbedtls_ssl_close_notify(&ssl);
+    } else if (r == 0) {
         fprintf(stderr, "PASS TLS 1.2: %s: %s %s, the chain checked against the built-in roots\n", host, mbedtls_ssl_get_version(&ssl), mbedtls_ssl_get_ciphersuite(&ssl));
         mbedtls_ssl_close_notify(&ssl);
     } else {
@@ -128,17 +140,20 @@ static void tls12(const char *host)
     }
     mbedtls_ssl_free(&ssl);
     mbedtls_ssl_config_free(&conf);
+    mbedtls_x509_crt_free(&roots);
     https_port()->close(h);
 }
 
 static void s3(int port, const char *what)
 {
     char url[64], why[200];
-    snprintf(url, sizeof(url), "https://localhost:%d/", port);
+    snprintf(url, sizeof(url), "https://github.com:%d/", port);
+    stub_dns["github.com"] = "127.0.0.1";                         // the name of a download host, the local server behind it (review D2)
     Mem m;
     int st = https_get(url, mem_sink, &m, why, sizeof(why));
+    stub_dns.clear();
     CHECK(st == -1, "refused");
-    CHECK(strstr(why, "The certificate of localhost is refused: it does not chain to a root built into the host") != 0, why);
+    CHECK(strstr(why, "The certificate of github.com is refused: it does not chain to a root built into the host") != 0, why);
     CHECK(m.calls == 0 && m.data.empty(), "nothing reached the sink");
     fprintf(stderr, "PASS S3 (%s): %s -> -1 \"%s\", 0 bytes to the sink\n", what, url, why);
 }
@@ -146,7 +161,7 @@ static void s3(int port, const char *what)
 int main(int argc, char **argv)
 {
     if (argc != 6) {
-        fprintf(stderr, "usage: test_https_net INDEX_URL REFERENCE_FILE API_URL PORT_TLS13 PORT_TLS12\n");
+        fprintf(stderr, "usage: test_https_net INDEX_URL REFERENCE_FILE ARCHIVE_URL PORT_TLS13 PORT_TLS12\n");
         return 2;
     }
     setvbuf(stdout, 0, _IOLBF, 0);
@@ -156,6 +171,9 @@ int main(int argc, char **argv)
     s1_s2(argv[1], argv[2], argv[3]);
     tls12("github.com");
     tls12("release-assets.githubusercontent.com");
+    tls12("github.com", "Sectigo Public Server Authentication Root E46");
+    tls12("release-assets.githubusercontent.com", "ISRG Root YR");
+    tls12("objects.githubusercontent.com", "ISRG Root YR");
     s3(atoi(argv[4]), "self-signed, TLS 1.3");
     s3(atoi(argv[5]), "self-signed, TLS 1.2 only");
     fprintf(stderr, fails ? "test_https_net: %d FAILED\n" : "test_https_net: all passed\n", fails);

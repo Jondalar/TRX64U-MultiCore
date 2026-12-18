@@ -20,6 +20,8 @@ extern "C" bool rtc_time_valid(void);                                           
 extern "C" void get_current_time(int &wd, int &year, int &month, int &day, int &hour, int &min, int &sec);   // rtc_dummy.cc: local time, calendar year
 
 #define NTP_WAIT_MS 25000              // lwIP's SNTP: up to 5 s start delay (SNTP_STARTUP_DELAY), 15 s for a server before the next (SNTP_RECV_TIMEOUT)
+#define CONNECT_MS 10000               // review D3: a connection that is not made in this is given up (a blocking connect waits through lwIP's SYN retries)
+#define SEND_MS 20000                  // review D3: one send that the peer does not take in this fails (SO_SNDTIMEO)
 
 static bool b_net_up(void)
 {
@@ -103,11 +105,45 @@ static int b_connect(const char *host, int port, char *why, int whylen)
     a.sin_family = AF_INET;
     a.sin_port = htons(port);
     memcpy(&a.sin_addr, res->h_addr, sizeof(a.sin_addr));
-    if (lwip_connect(s, (struct sockaddr *)&a, sizeof(a)) < 0) {
+    const int fl = lwip_fcntl(s, F_GETFL, 0);                    // review D3: connect without blocking, wait CONNECT_MS for it, then block again
+    if (fl < 0 || lwip_fcntl(s, F_SETFL, fl | O_NONBLOCK) < 0) {
         lwip_close(s);
-        snprintf(why, whylen, "the connection was refused or timed out");
+        snprintf(why, whylen, "the socket cannot connect without blocking");
         return -1;
     }
+    if (lwip_connect(s, (struct sockaddr *)&a, sizeof(a)) < 0) {
+        if (errno != EINPROGRESS) {
+            lwip_close(s);
+            snprintf(why, whylen, "the connection was refused");
+            return -1;
+        }
+        fd_set w, e;
+        FD_ZERO(&w);
+        FD_ZERO(&e);
+        FD_SET(s, &w);
+        FD_SET(s, &e);
+        struct timeval tv;
+        tv.tv_sec = CONNECT_MS / 1000;
+        tv.tv_usec = (CONNECT_MS % 1000) * 1000;
+        const int n = lwip_select(s + 1, 0, &w, &e, &tv);
+        int err = 0;
+        socklen_t el = sizeof(err);
+        if (n == 0) {
+            lwip_close(s);
+            snprintf(why, whylen, "no answer in %d s", CONNECT_MS / 1000);
+            return -1;
+        }
+        if (n < 0 || lwip_getsockopt(s, SOL_SOCKET, SO_ERROR, &err, &el) < 0 || err != 0) {
+            lwip_close(s);
+            snprintf(why, whylen, "the connection was refused");
+            return -1;
+        }
+    }
+    lwip_fcntl(s, F_SETFL, fl & ~O_NONBLOCK);
+    struct timeval st;
+    st.tv_sec = SEND_MS / 1000;
+    st.tv_usec = 0;
+    lwip_setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &st, sizeof(st));
     return s;
 }
 

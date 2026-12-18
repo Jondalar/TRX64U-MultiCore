@@ -1060,7 +1060,8 @@ HcZipEnv *hostzip_env(const HcFlowEnv *base)
 
 // ---- T328 UI-2: F5 Download and F8 tab 4 run the real registry client (regclient.cc) on the bench's tree; the network is the folder <tree>_reg ----------------
 // An address "https://<host>/<path>" is the file <tree>_reg/<host>/<path> (render/mktree.py writes the registry's index and its .cor files there). The four checks
-// of https_gate are the rig's: g_rig_gate_fail names the one that fails (0 none, 1 network, 2 clock, 3 TLS, 4 random generator). A transfer passes the bench's
+// of https_gate are the rig's: g_rig_gate_fail names the one that fails (0 none, 1 network, 2 clock, 3 TLS, 4 random generator, 5 random generator
+// not in the gateware). A transfer passes the bench's
 // clock 40 ms a chunk of 16 KiB, so the page draws its bar between them.
 #include "regaccess.h"
 #include "regclient.h"
@@ -1079,12 +1080,14 @@ bool https_gate(HttpsGate *g)
     g->network = g_rig_gate_fail != 1;
     g->clock = g_rig_gate_fail != 2;
     g->tls = g_rig_gate_fail != 3;
-    g->random = g_rig_gate_fail != 4;
-    static const char *const why[5] = { "", "No network: plug in the Ethernet cable or connect the WiFi (F8, tab 2), then press RETURN.",
+    g->random = g_rig_gate_fail != 4 && g_rig_gate_fail != 5;
+    g->random_fault = g_rig_gate_fail == 4 ? HTTPS_RANDOM_FAILED : g_rig_gate_fail == 5 ? HTTPS_RANDOM_ABSENT : HTTPS_RANDOM_OK;
+    static const char *const why[6] = { "", "No network: plug in the Ethernet cable or connect the WiFi (F8, tab 2), then press RETURN.",
                                         "The clock is not set: the time server did not answer. Check the network, then press RETURN.",
                                         "The root certificates did not load. Install the host again, then press RETURN.",
-                                        "The random generator failed its health test. Power the board off and on, then press RETURN." };
-    snprintf(g->why, sizeof(g->why), "%s", why[g_rig_gate_fail >= 0 && g_rig_gate_fail <= 4 ? g_rig_gate_fail : 0]);
+                                        "The random generator failed its health test. Power the board off and on, then press RETURN.",
+                                        "No random generator in this host's gateware; update the host" };
+    snprintf(g->why, sizeof(g->why), "%s", why[g_rig_gate_fail >= 0 && g_rig_gate_fail <= 5 ? g_rig_gate_fail : 0]);
     return g_rig_gate_fail == 0;
 }
 static void (*g_rig_chunk)(void);                         // the bench looks at the screen between two chunks of a transfer (T328 D22)
