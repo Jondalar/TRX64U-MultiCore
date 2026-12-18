@@ -13,4 +13,25 @@ struct HttpsGate {
 bool https_gate(HttpsGate *g);          // fills g; asks NTP once when the clock is not valid (S5); true when all four are there
 typedef int (*https_sink)(void *ctx, const uint8_t *data, size_t n);   // 0 goes on, anything else stops the transfer
 int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen);   // the HTTP status of the last answer, or -1 with why; follows up to 5 redirects, checks every host's certificate
+
+// T239.4.2 D10: what a transfer is doing, for the screen's overlay. `what`: HTTPS_W_CONNECT before a connection to `host` (the name, the TCP connection and the
+// TLS handshake), HTTPS_W_BODY when the body of the answer of `host` begins (`n` its Content-Length, -1 when the answer names none), HTTPS_W_POLL before every
+// read and write of a transfer. A non-zero answer stops the transfer at once ("Cancelled"). The watch runs on the task of https_get. Null: none.
+enum { HTTPS_W_CONNECT = 1, HTTPS_W_BODY, HTTPS_W_POLL };
+typedef int (*https_watch_fn)(void *ctx, int what, const char *host, int64_t n);
+void https_watch(https_watch_fn fn, void *ctx);
+
+// T239.4.2 D11: the TLS sessions the client keeps, one per host name: the server's ticket with its resumption secret, from the handshake that gave it. The next
+// connection to that host offers it and resumes when the server takes it (a refusal is a full handshake, no error). A session is used for at most
+// HTTPS_SESSION_DAYS and never past the lifetime the server gave it; an older one is dropped unused. The registry client keeps them in a file on the flash
+// drive (REG_SESSIONS_FILE, regapp.h) as the image below: a magic, the sessions (host, the wall-clock second the ticket came, the server's lifetime, the bytes
+// of mbedtls_ssl_session_save, which carry mbedTLS's own version and options) and the SHA-256 of all of it.
+#define HTTPS_SESSION_DAYS 7
+#define HTTPS_SESSIONS_MAX 3                                   // the hosts the client fetches from
+#define HTTPS_SESSIONS_IMAGE 4096                              // the largest image
+int https_sessions_take(const uint8_t *img, size_t n);         // the sessions of a file image that are still good now (their number); -1: the image does not
+                                                               // decode or is of another build (it is ignored; the next image is written over it)
+int https_sessions_image(uint8_t *out, size_t cap);            // the image of the sessions kept now; -1 when cap is too small
+bool https_sessions_changed(void);                             // a session came or went since the last take or image
+bool https_last_resumed(void);                                 // the last handshake resumed a kept session (mbedTLS's handshake skipped the certificate)
 #endif

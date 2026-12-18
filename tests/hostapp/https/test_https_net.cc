@@ -7,6 +7,7 @@
 //   S3:     a local openssl s_server with a self-signed certificate for github.com (the name pointed at 127.0.0.1; TLS 1.3, and TLS 1.2 only): refused,
 //           the result named, nothing to the sink.
 //   test_https_net INDEX_URL REFERENCE_FILE ARCHIVE_URL PORT_TLS13 PORT_TLS12
+#define MBEDTLS_ALLOW_PRIVATE_ACCESS    // D11: the refused session's ticket is changed in place
 #include "https.h"
 #include "https_port.h"
 #include "https_roots.h"
@@ -15,11 +16,13 @@
 #include "mbedtls/ctr_drbg.h"
 #include "mbedtls/entropy.h"
 #include "mbedtls/net_sockets.h"
+#include "mbedtls/sha256.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <string>
 #include <sys/time.h>
+#include <sys/resource.h>
 
 static int fails;
 #define CHECK(c, what) do { if (!(c)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, what); fails++; } } while (0)
@@ -76,6 +79,99 @@ static void s1_s2(const char *url, const char *ref, const char *archive)
     st = https_get(archive, mem_sink, &a, why, sizeof(why));
     CHECK(st == -1 && !strcmp(why, "Not fetched: codeload.github.com is not one of the GitHub hosts the registry downloads from") && a.calls == 0, why);
     fprintf(stderr, "PASS D2 (review): %s -> -1 \"%s\", 0 bytes to the sink\n", archive, why);
+}
+
+// T239.4.2 D11: the second connection to a host resumes with the session the first one kept, also after a restart (the sessions go through their file
+// image); a session the server does not take (its ticket changed) is a full handshake and the transfer goes on. The handshake times are in the log
+// ("https: <host>: handshake <n> ms (full|resumed)"); run_https_net.sh prints them.
+static double g_wall_ms, g_cpu_ms;                                // the last get(): its wall time and the process's CPU time in it (the crypto on the Mac)
+static double cpu_ms(void)
+{
+    struct rusage ru;
+    getrusage(RUSAGE_SELF, &ru);
+    return ru.ru_utime.tv_sec * 1e3 + ru.ru_utime.tv_usec / 1e3 + ru.ru_stime.tv_sec * 1e3 + ru.ru_stime.tv_usec / 1e3;
+}
+static int get(const char *url, Mem *m, char *why, int whylen)
+{
+    const double w0 = now_s(), c0 = cpu_ms();
+    const int st = https_get(url, mem_sink, m, why, whylen);
+    g_wall_ms = (now_s() - w0) * 1e3;
+    g_cpu_ms = cpu_ms() - c0;
+    return st;
+}
+static int count_kept(void)
+{
+    static uint8_t img[HTTPS_SESSIONS_IMAGE];
+    int n = https_sessions_image(img, sizeof(img));
+    return n < 12 ? -1 : img[8] | img[9] << 8;
+}
+static std::string image(void)
+{
+    static uint8_t img[HTTPS_SESSIONS_IMAGE];
+    int n = https_sessions_image(img, sizeof(img));
+    return n > 0 ? std::string((const char *)img, (size_t)n) : std::string();
+}
+// Every kept session's ticket with one byte changed (the server cannot open it), the image made whole again (its SHA-256)
+static std::string spoil(const std::string &in)
+{
+    std::string out = in.substr(0, 12);
+    const uint8_t *p = (const uint8_t *)in.data();
+    size_t at = 12, end = in.size() - 32;
+    while (at < end) {
+        size_t hl = p[at], len = p[at + 1 + hl + 12] | p[at + 1 + hl + 13] << 8;
+        size_t head = 1 + hl + 14;
+        mbedtls_ssl_session s;
+        mbedtls_ssl_session_init(&s);
+        CHECK(mbedtls_ssl_session_load(&s, p + at + head, len) == 0, "the kept session loads");
+        CHECK(s.ticket && s.ticket_len > 8, "it has a ticket");
+        if (s.ticket && s.ticket_len > 8) s.ticket[s.ticket_len / 2] ^= 0x5a;
+        uint8_t blob[2048];
+        size_t bl = 0;
+        CHECK(mbedtls_ssl_session_save(&s, blob, sizeof(blob), &bl) == 0, "saved again");
+        mbedtls_ssl_session_free(&s);
+        std::string rec((const char *)p + at, head);
+        rec[1 + hl + 12] = (char)(bl & 0xff);
+        rec[1 + hl + 13] = (char)(bl >> 8);
+        out += rec + std::string((const char *)blob, bl);
+        at += head + len;
+    }
+    uint8_t sum[32];
+    mbedtls_sha256((const uint8_t *)out.data(), out.size(), sum, 0);
+    return out + std::string((const char *)sum, 32);
+}
+static void d11(const char *index, const char *ref)
+{
+    const char *page = "https://github.com/robots.txt";
+    char why[200];
+    std::string want = slurp(ref);
+    Mem a, b, c, d;
+    https_sessions_take((const uint8_t *)"", 0);                  // none kept
+    int st = get(index, &a, why, sizeof(why));
+    const double w1 = g_wall_ms, c1 = g_cpu_ms;
+    CHECK(st == 200 && a.data == want && !https_last_resumed(), "the first read of the index: full handshakes");
+    CHECK(count_kept() == 2, "the sessions of github.com and of the asset host are kept");
+    std::string img = image();
+    printf("test: the session image is %zu bytes\n", img.size());
+    CHECK(https_sessions_take((const uint8_t *)img.data(), img.size()) == 2, "a restart: both sessions come back from the image");
+    st = get(index, &b, why, sizeof(why));
+    const bool asset = https_last_resumed();
+    const double w2 = g_wall_ms, c2 = g_cpu_ms;
+    CHECK(st == 200 && b.data == want && asset, "after the restart the asset host resumes");
+    fprintf(stderr, "D11 times (native, the Mac): the first read of the index (github.com full, the asset host full) %.0f ms, CPU %.1f ms; the second (github.com full, "
+            "the asset host resumed) %.0f ms, CPU %.1f ms\n", w1, c1, w2, c2);
+    fprintf(stderr, "%s D11 resumed: after a restart (the sessions taken from their image of %zu bytes) the second connection to release-assets.githubusercontent.com "
+            "resumes (mbedTLS's handshake went from EncryptedExtensions to Finished: no certificate); the index equal to curl's copy\n", asset ? "PASS" : "FAIL", img.size());
+    st = get(page, &c, why, sizeof(why));
+    fprintf(stderr, "%s D11 github.com: HTTP %d, %s (github.com sends two TLS 1.3 tickets and took none in every run on 2026-12-18, as with openssl s_client -sess_in: "
+            "a full handshake, no error)\n", st == 200 ? "PASS" : "FAIL", st, https_last_resumed() ? "resumed" : "not resumed: the server did not take its ticket");
+    CHECK(st == 200, why);
+    std::string bad = spoil(image());
+    CHECK(https_sessions_take((const uint8_t *)bad.data(), bad.size()) == 2, "the spoiled sessions load (only the server can tell)");
+    st = get(index, &d, why, sizeof(why));
+    const bool full = !https_last_resumed();
+    CHECK(st == 200 && d.data == want && full, "a session the server does not take: a full handshake, the transfer goes on");
+    fprintf(stderr, "%s D11 refused: a kept ticket with one byte changed is not taken by the asset host: a full handshake, HTTP %d, the index whole, no error\n",
+            st == 200 && d.data == want && full ? "PASS" : "FAIL", st);
 }
 
 // TLS 1.2 with the configuration and the roots of the build, without https.cc (which offers 1.3, and GitHub takes 1.3).
@@ -169,6 +265,7 @@ int main(int argc, char **argv)
     stub_real_clock = true;
     trng_fake_health = true;
     s1_s2(argv[1], argv[2], argv[3]);
+    d11(argv[1], argv[2]);
     tls12("github.com");
     tls12("release-assets.githubusercontent.com");
     tls12("github.com", "Sectigo Public Server Authentication Root E46");

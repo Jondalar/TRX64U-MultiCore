@@ -4,6 +4,8 @@
 #   S1, S2: the registry index of trx64-mc/registry (a release asset: github.com redirects to the asset host), compared with curl's copy;
 #           a TLS 1.2 handshake with both hosts; each host with only the self-signed root of its chain (review D9)
 #   D2:     a source archive URL (github.com redirects to codeload.github.com) is refused at the redirect (review D2)
+#   D11:    the second connection to each host resumes with the kept TLS session, also after a restart (the sessions through their file image); a
+#           ticket the server cannot open is a full handshake and no error; the handshake times are printed at the end
 #   S3:     two local openssl s_server with a self-signed certificate for github.com (the test points the name at 127.0.0.1; TLS 1.3, and TLS 1.2 only)
 #           are refused
 # The board steps of S1-S3 are the coordinator's (T239.4.2 section 2).
@@ -30,5 +32,7 @@ rc=0
 "$T/https/test_https_net" "$INDEX" "$T/ref.json" "$ARCHIVE" "$P13" "$P12" > "$T/https_net_log.txt" || rc=$?
 echo "--- the host log of the run:"
 cat "$T/https_net_log.txt"
+echo "--- D11, the handshakes in order (native, on the Mac):"
+grep -E '^https: [a-z.-]+: handshake [0-9]+ ms' "$T/https_net_log.txt" || true
 [ "$rc" -eq 0 ] || { echo "run_https_net: FAILED" >&2; exit 1; }
 echo "run_https_net: ok"

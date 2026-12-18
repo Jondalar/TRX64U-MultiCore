@@ -2,12 +2,15 @@
 // (FreeRTOS ticks, the RTC, lwIP's SNTP client, the network) and fake_trng.cc (the generator with its health flag). Also the UTC calendar mbedTLS
 // checks a certificate's dates with (mbedtls_platform_gmtime_r) against the Mac's gmtime_r. Run by tests/hostapp/run_https.sh.
 // The cases share the process on purpose, in this order: the DRBG is seeded once per start of the host, as on the board.
+#define MBEDTLS_ALLOW_PRIVATE_ACCESS    // D11: a TLS 1.3 client session made by hand, as a NewSessionTicket leaves it
 #include "https.h"
 #include "https_port.h"
 #include "https_roots.h"
 #include "stub_ctl.h"
 #include "mbedtls/platform_util.h"
 #include "mbedtls/x509_crt.h"
+#include "mbedtls/ssl.h"
+#include "mbedtls/sha256.h"
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -393,6 +396,120 @@ static void test_refusals(void)
     fprintf(stderr, "PASS refusals: %d URLs refused before a connection (not https, user, IPv6, host, port)\n", (int)(sizeof(bad) / sizeof(bad[0])));
 }
 
+// ---- T239.4.2 D11: the kept TLS sessions, their file image and their age (no network: the server's half is run_https_net.sh) ------------------------------
+
+// The bytes mbedtls_ssl_session_save gives for a TLS 1.3 client session after a NewSessionTicket of `life` seconds; `mark` makes the ticket and the secret unique.
+static std::string session_blob(uint32_t life, uint8_t mark)
+{
+    mbedtls_ssl_session s;
+    mbedtls_ssl_session_init(&s);
+    s.tls_version = MBEDTLS_SSL_VERSION_TLS1_3;
+    s.endpoint = MBEDTLS_SSL_IS_CLIENT;
+    s.ciphersuite = MBEDTLS_TLS1_3_AES_128_GCM_SHA256;
+    s.ticket_lifetime = life;
+    s.ticket_age_add = 0x12345678;
+    s.ticket_flags = 0x05;                                         // MBEDTLS_SSL_TLS1_3_TICKET_ALLOW_PSK_EPHEMERAL_RESUMPTION and PSK
+    s.resumption_key_len = 32;
+    memset(s.secret, 0xA0 ^ mark, 32);                             // 3.6 keeps the resumption key in `secret` (resumption_key is unused)
+    s.ticket_len = 96;
+    s.ticket = (unsigned char *)malloc(96);
+    memset(s.ticket, mark, 96);
+    uint8_t out[1200];
+    size_t n = 0;
+    int r = mbedtls_ssl_session_save(&s, out, sizeof(out), &n);
+    mbedtls_ssl_session_free(&s);
+    CHECK(r == 0, "a session saves");
+    return std::string((const char *)out, n);
+}
+struct Sess {
+    const char *host;
+    int64_t utc;
+    uint32_t life;
+    std::string blob;
+};
+// The image as https.h describes it, made by the test (the client's own image is compared against it)
+static std::string image_of(const Sess *v, int n)
+{
+    std::string o = "TRXTLSS1";
+    const uint32_t c = (uint32_t)n;
+    o.append((const char *)&c, 4);                                 // little endian on the Mac, as the image is
+    for (int i = 0; i < n; i++) {
+        o += (char)strlen(v[i].host);
+        o += v[i].host;
+        o.append((const char *)&v[i].utc, 8);
+        o.append((const char *)&v[i].life, 4);
+        const uint16_t l = (uint16_t)v[i].blob.size();
+        o.append((const char *)&l, 2);
+        o += v[i].blob;
+    }
+    uint8_t sum[32];
+    mbedtls_sha256((const uint8_t *)o.data(), o.size(), sum, 0);
+    return o + std::string((const char *)sum, 32);
+}
+static int take(const std::string &img) { return https_sessions_take((const uint8_t *)img.data(), img.size()); }
+static std::string image_now(void)
+{
+    uint8_t b[HTTPS_SESSIONS_IMAGE];
+    int n = https_sessions_image(b, sizeof(b));
+    return n > 0 ? std::string((const char *)b, (size_t)n) : std::string();
+}
+
+static void test_d11_sessions(void)
+{
+    stub_real_clock = false;
+    stub_utc = 1797600000;                                         // 2026-12-18
+    const int64_t now = stub_utc, day = 86400;
+    Sess good[3] = { { "github.com", now - 3600, 7200, session_blob(7200, 1) },
+                     { "release-assets.githubusercontent.com", now - 2 * day, 7 * day, session_blob(7 * day, 2) },
+                     { "objects.githubusercontent.com", now - 10, 86400, session_blob(86400, 3) } };
+    const std::string img = image_of(good, 3);
+    const int got = take(img);
+    const std::string back = image_now();
+    const bool saved = got == 3 && back == img && !https_sessions_changed();
+    CHECK(saved, "three good sessions are taken and their image is the same bytes");
+    // 7 days: a lifetime of 30 days (more than TLS 1.3 allows) still ends after 7 days; the server's lifetime ends one sooner
+    Sess old[4] = { { "github.com", now - 7 * day, 30 * day, session_blob(30 * day, 4) },
+                    { "release-assets.githubusercontent.com", now - 7 * day + 1, 30 * day, session_blob(30 * day, 5) },
+                    { "objects.githubusercontent.com", now - 7200, 7200, session_blob(7200, 6) } };
+    const int left = take(image_of(old, 3));
+    const std::string after = image_now();
+    const bool expired = left == 1 && https_sessions_changed() == false && after.size() > 44 && after[8] == 1
+                         && after.find("release-assets.githubusercontent.com") != std::string::npos && after.find("objects.") == std::string::npos;
+    CHECK(left == 1, "of three, one is still good: 7 days less a second");
+    CHECK(expired, "the image holds only the one that is still good");
+    std::string l = log_since_mark();
+    const bool logged = l.find("the kept TLS session of github.com is deleted unused: older than its lifetime or 7 days") != std::string::npos
+                        && l.find("the kept TLS session of objects.githubusercontent.com is deleted unused: older than its lifetime or 7 days") != std::string::npos;
+    CHECK(logged, "each one deleted unused is named in the log");
+    // later the same day the last one has passed its 7 days too: the image drops it (deleted unused), the file is written anew
+    take(image_of(old + 1, 1));
+    stub_utc = now + 2;
+    const std::string later = image_now();
+    const bool later_ok = later.size() == 44 && later[8] == 0;
+    CHECK(later_ok, "a session that passes its time while kept is not written");
+    stub_utc = now;
+    // a file that does not decode: a flipped bit, a cut, another magic, a session of another mbedTLS build (its own header): ignored, nothing kept, written anew
+    std::string flip = img, cut = img.substr(0, img.size() - 1), magic = img;
+    flip[20] ^= 1;
+    magic[0] = 'X';
+    Sess other[1] = { { "github.com", now - 60, 7200, session_blob(7200, 7) } };
+    other[0].blob[2] ^= 0x40;                                       // the options word of mbedTLS's session header
+    const bool refused = take(flip) == -1 && take(cut) == -1 && take(magic) == -1 && https_sessions_changed() && take(image_of(other, 1)) == 0
+                         && https_sessions_changed() && image_now().size() == 44;
+    CHECK(refused, "a damaged image or another build's session is ignored");
+    log_since_mark();
+    // the key never reaches the log: a session kept and dropped says the host and why, not its bytes
+    take(img);
+    std::string lg = log_since_mark();
+    const bool no_key = lg.find(std::string(32, (char)(0xA0 ^ 1))) == std::string::npos && lg.find(std::string(96, (char)1)) == std::string::npos;
+    CHECK(no_key, "the log holds no ticket and no resumption secret");
+    stub_real_clock = true;
+    fprintf(stderr, "%s D11 sessions: three sessions taken from their image and written back byte for byte; a session ends after 7 days (also when the server "
+            "gave 30) and at the server's lifetime (7200 s), and is deleted unused: not in the next image, named in the log; a flipped bit, a cut image, "
+            "another magic and a session of another mbedTLS build are ignored and written over; no ticket or secret in the log\n",
+            saved && expired && logged && later_ok && refused && no_key ? "PASS" : "FAIL");
+}
+
 int main(void)
 {
     snprintf(logpath, sizeof(logpath), "%s/https_unit_log.txt", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp");
@@ -414,6 +531,7 @@ int main(void)
     test_d3_connect();
     test_d3_deadlines();
     test_d9_roots();
+    test_d11_sessions();
     fprintf(stderr, fails ? "test_https: %d FAILED\n" : "test_https: all passed\n", fails);
     return fails ? 1 : 0;
 }
