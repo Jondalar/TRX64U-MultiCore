@@ -26,6 +26,7 @@ vendor/gideon/tools    -> app:host app:core app:sdk
 vendor/gideon/target   -> app:host app:core app:sdk
 vendor/gideon/roms     -> app:host app:core app:sdk
 vendor/mbedtls         -> app:host
+apps/registry          -> app:host
 tools/sdk_pack.sh      -> app:sdk
 tools/sdk_check.sh     -> app:sdk
 tests/ui/ovtest        -> app:sdk

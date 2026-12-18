@@ -360,17 +360,16 @@ image_id() { "$CI_CODE/ci/image_id.sh" "$1"; }
 # writes <out dir>/hostapp.app (the boot ROM's record), hostapp.elf, hostapp.map, host.archives, and hostapp_emu.elf (the same link with -DHOSTAPP_EMU_FLASH, which the emulator runs: its flash chip is
 # accepted there, never packed, never flashed). The archives reference is the list of the base archives' sha256 of the package (S2; tools/sdk_pin.py --stage writes it, and the SDK lane's step package).
 link_host_app() {
-  local t="$1" blobs="$2" o="$3" r="$4" ref="${5:-}" e hex="$4/host-app/tools/hex2bin" inc
+  local t="$1" blobs="$2" o="$3" r="$4" ref="${5:-}" e hex="$4/host-app/tools/hex2bin"
   mkdir -p "$o"
-  # T239.4.2: the headers of mbedTLS (the library https of host/app/sdk.toml) include each other as "mbedtls/..." and "psa/...": its include directory is on the path
-  inc="-I$(cd "$r" && pwd)/vendor/mbedtls/include"
+  # T239.4.2 D9: mbedTLS is the registry app's (apps/registry), the host compiles none of it
   # the record writer of the boot ROM's format (Gideon's tools/hex2bin.c, one C file): ci/trxapps.sh links it into host-app/tools of its build tree, a lane's checkout has none (the file is gitignored)
   [ -x "$hex" ] || { hex="$(mktemp -d)/hex2bin"; cc -std=c99 -o "$hex" "$r/vendor/gideon/tools/hex2bin.c" || return 1; }
-  env APP_EXTRA="$inc" ${ref:+SDK_ARCHIVES_REF="$ref"} HEX2BIN="$hex" SDK_APP_SRC="$blobs" RV_PREFIX=riscv32-unknown-elf- bash "$r/tools/sdk_core_app.sh" "$t" host "$o" || return 1
+  env ${ref:+SDK_ARCHIVES_REF="$ref"} HEX2BIN="$hex" SDK_APP_SRC="$blobs" RV_PREFIX=riscv32-unknown-elf- bash "$r/tools/sdk_core_app.sh" "$t" host "$o" || return 1
   mv "$o/host.app" "$o/hostapp.app" && mv "$o/host.elf" "$o/hostapp.elf" && mv "$o/host.map" "$o/hostapp.map" || return 1
   python3 -I "$r/tools/check_app_size.py" "$o/hostapp.app" || return 1
   e="$(mktemp -d)"
-  env APP_EXTRA="-DHOSTAPP_EMU_FLASH $inc" ${ref:+SDK_ARCHIVES_REF="$ref"} HEX2BIN="$hex" SDK_APP_SRC="$blobs" RV_PREFIX=riscv32-unknown-elf- bash "$r/tools/sdk_core_app.sh" "$t" host "$e" || { rm -rf "$e"; return 1; }
+  env APP_EXTRA="-DHOSTAPP_EMU_FLASH" ${ref:+SDK_ARCHIVES_REF="$ref"} HEX2BIN="$hex" SDK_APP_SRC="$blobs" RV_PREFIX=riscv32-unknown-elf- bash "$r/tools/sdk_core_app.sh" "$t" host "$e" || { rm -rf "$e"; return 1; }
   mv "$e/host.elf" "$o/hostapp_emu.elf"; rm -rf "$e"
 }
 

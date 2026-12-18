@@ -49,7 +49,7 @@ out="$(stage_dir trxapps)"
 # the shell would be served out of the cache and never reach the board.
 key=""; cache=""
 if [ -z "$inplace" ]; then
-  key="$(cd "$ROOT" && set -o pipefail && git ls-files -s -- host-app host/app coreapp uicore ci/version.sh app tools/sdk_pack.sh tools/sdk_api.py tools/sdk_check.sh tools/check_no_roms.sh tools/u2a_pack.py tools/descrec.py tools/libtab.py tools/core_toml.py tools/sdk_core_app.sh tools/app_build.py tools/rtl_check.py tools/cor_pack.py tools/menusim tools/gen_base_ui.py tools/check_d24.py tools/d24_ledger.txt tests/lvgl_objs.sh tests/overlay_probe.h tests/drv_fake.h tests/parallel.sh tests/coreapp ':(glob)cores/*/app/**' LICENSE apps/unzip apps/miniz cores/apple2/rtl/roms vendor/gideon/software vendor/gideon/tools vendor/gideon/target vendor/gideon/roms vendor/mbedtls > "$out/.keyall" && cut -f2 "$out/.keyall" | python3 ci/code_hash.py keep > "$out/.keynames" && [ -s "$out/.keynames" ] && { awk -F'\t' 'NR==FNR{k[$0];next} ($2 in k)' "$out/.keynames" "$out/.keyall"; printf 'image %s\n' "$(image_id build)"; printf 'own-app %s\n' "$(python3 -I "$ROOT/tools/core_toml.py" list-own-app | tr '\n' ' ')"; } | sha256sum | cut -c1-16)" || { echo "trxapps: stage key failed" >&2; exit 1; }
+  key="$(cd "$ROOT" && set -o pipefail && git ls-files -s -- host-app host/app coreapp uicore ci/version.sh app tools/sdk_pack.sh tools/sdk_api.py tools/sdk_check.sh tools/check_no_roms.sh tools/u2a_pack.py tools/descrec.py tools/libtab.py tools/core_toml.py tools/sdk_core_app.sh tools/app_build.py tools/rtl_check.py tools/cor_pack.py tools/menusim tools/gen_base_ui.py tools/check_d24.py tools/d24_ledger.txt tests/lvgl_objs.sh tests/overlay_probe.h tests/drv_fake.h tests/parallel.sh tests/coreapp ':(glob)cores/*/app/**' LICENSE apps/unzip apps/miniz apps/registry cores/apple2/rtl/roms vendor/gideon/software vendor/gideon/tools vendor/gideon/target vendor/gideon/roms vendor/mbedtls > "$out/.keyall" && cut -f2 "$out/.keyall" | python3 ci/code_hash.py keep > "$out/.keynames" && [ -s "$out/.keynames" ] && { awk -F'\t' 'NR==FNR{k[$0];next} ($2 in k)' "$out/.keynames" "$out/.keyall"; printf 'image %s\n' "$(image_id build)"; printf 'own-app %s\n' "$(python3 -I "$ROOT/tools/core_toml.py" list-own-app | tr '\n' ' ')"; } | sha256sum | cut -c1-16)" || { echo "trxapps: stage key failed" >&2; exit 1; }
   rm -f "$out/.keynames" "$out/.keyall"
   key="$key${only:+-$only}"
   cache="${CI_TRXAPPS_CACHE:-/cache/trxapps}/$key"
@@ -172,9 +172,9 @@ else
   # T174 D3: the two library applications are keyed by the content of what they read (their folder, the library makefile, the SDK, the core application
   # headers they include with -I, the packer) and the compiler's version line: an unchanged key copies the .u2a from $CI_TRXAPPS_CACHE/lib-apps/<key>
   # instead of building and cleaning every run (the stage key above is coarser: any change in app/ or coreapp/ rebuilds the stage, but not these two).
-  libapp() {   # libapp DIR NAME.u2a : DIR relative to the tree
+  libapp() {   # libapp DIR NAME.u2a [PATHSPEC...] : DIR relative to the tree; the pathspecs are what else it compiles or includes (the key)
     local d="$1" n="$2" k c
-    k="$( (cd "$ROOT" && git ls-files -s -- "$d" apps/miniz app/lib/app.mk app/lib/lib.mk app/lib/sdkroot.mk app/lib/lib.ld app/sdk coreapp/src tools/u2a_pack.py tools/descrec.py > "$out/.liball" && cut -f2 "$out/.liball" | python3 ci/code_hash.py keep > "$out/.libnames" && [ -s "$out/.libnames" ] && awk -F'\t' 'NR==FNR{k[$0];next} ($2 in k)' "$out/.libnames" "$out/.liball"; rm -f "$out/.libnames" "$out/.liball"; riscv32-unknown-elf-gcc --version | head -1; echo "$d $n") | sha256sum | cut -c1-16)"
+    k="$( (cd "$ROOT" && git ls-files -s -- "$d" "${@:3}" apps/miniz app/lib/app.mk app/lib/lib.mk app/lib/sdkroot.mk app/lib/lib.ld app/sdk coreapp/src tools/u2a_pack.py tools/descrec.py > "$out/.liball" && cut -f2 "$out/.liball" | python3 ci/code_hash.py keep > "$out/.libnames" && [ -s "$out/.libnames" ] && awk -F'\t' 'NR==FNR{k[$0];next} ($2 in k)' "$out/.libnames" "$out/.liball"; rm -f "$out/.libnames" "$out/.liball"; riscv32-unknown-elf-gcc --version | head -1; echo "$d $n") | sha256sum | cut -c1-16)"
     c="${CI_TRXAPPS_CACHE:-/cache/trxapps}/lib-apps/$k"
     if [ -f "$c/$n" ]; then echo "=== trxapps $n: from cache $c (key $k)"; cp "$c/$n" "$out/"; return 0; fi
     nice -n 15 make -j"$J" -C "$B/$d" RV_PREFIX=riscv32-unknown-elf- "$n"
@@ -187,6 +187,12 @@ else
   libapp apps/unzip unzip.u2a
   # T239.3 D60: unzip.u2a carries the zip code of miniz (apps/miniz, linked into its image) and needs the base only.
   echo "=== trxapps: unzip.u2a $(wc -c < "$out/unzip.u2a") bytes"
+  fi
+  if part host; then
+  # T239.4.2 D9: the registry client, HTTPS and mbedTLS as the app the host loads from /Flash/trx when F5 opens; it includes the host's headers of the boundary
+  # (regapp.h, regclient.h, https.h, https_port.h, trng.h) and compiles vendor/mbedtls
+  libapp apps/registry registry.u2a vendor/mbedtls ':(glob)host/app/lib/*.h'
+  echo "=== trxapps: registry.u2a $(wc -c < "$out/registry.u2a") bytes"
   fi
   if [ -z "$only" ]; then
   mkdir -p "$out/coreapps"
@@ -252,7 +258,7 @@ printf '%s\n' "${key:-inplace}" > "$out/trxapps_key"
 ( cd "$ROOT" && git rev-parse HEAD 2>/dev/null || echo inplace ) > "$out/trxapps_commit"
 ls -l "$out"; [ ! -d "$out/coreapps" ] || ls -l "$out/coreapps"
 sums=()
-part host && sums+=("$out/recovery_slot.app"); [ -n "$only" ] || sums+=("$out/hostapp.app")   # the host app itself is linked from the SDK package: here only in the whole stage, in a lane by ci/lane.sh host build
+part host && sums+=("$out/recovery_slot.app" "$out/registry.u2a"); [ -n "$only" ] || sums+=("$out/hostapp.app")   # the host app itself is linked from the SDK package: here only in the whole stage, in a lane by ci/lane.sh host build
 part sdk && sums+=("$out/coreapp.bin" "$out/unzip.u2a")
 sha256sum "${sums[@]}"; ! part sdk || [ ! -f "$out/coreapp.app" ] || sha256sum "$out/coreapp.app"   # an older cache entry has no .app
 : > "$out/DONE"
