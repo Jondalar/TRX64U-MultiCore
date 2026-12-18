@@ -1,12 +1,18 @@
-# T328 — The host's F8 page is grouped: settings, pages and actions in sections instead of one list that grows at the bottom
+# T328 — The host's F keys follow the cores' and F8 System is grouped in three sections instead of one list that grows at the bottom
 
-**Status:** PROPOSED (2026-12-18, Alex).
-**Repo:** TRX64U-MultiCore — the host app (`host/app/lib/host_core_rows.cc` `hc_set_kinds`, `hostdecl.cc` the `settings` items, the F8 view).
+**Status:** PROPOSED (2026-12-18, Alex); D1-D3 decided 2026-12-18, mockups next (D3).
+**Repo:** TRX64U-MultiCore — the host app (`host/app/lib/host_core_rows.cc` `hc_set_kinds`, `hostdecl.cc` the `settings` items, the F keys and
+views in `hostui.cc` and `host_core_ui.cc`).
 **Number:** T328.
 **Origin:** Alex, 2026-12-18, while deciding T327 (translated): "a UI as a sub-item of F8 (we would have to reorganise that sensibly, at the
 moment we slap everything on at the bottom and it slowly gets silly)". Asked whether the regrouping is part of T327 or a spec of its own:
-"yes" (its own).
-**Depends on:** nothing. T327's page "Flash Health & Maintenance" goes where this spec places it.
+"yes" (its own). The first proposal of sections (one list with headings: Start, Picture, Input, Network, Storage, System) Alex turned down
+the same day (translated): "No, and you are too fast for me ... the redesign please is looked at under the following points and I want you
+to use the UX skill: 1. F1 = Boot menu 2. F3 = File Browser 3. F5 = Edit Menu 4. F7 = network 5. F8 = Settings. That breaks with the UX in
+the cores. We should change it directly I think... F1 = Boot Menu, F3 = File Browser, F5 = Download Cores, F7 = Edit Boot Menu, F8 = System.
+F5 then becomes the Registry Browser, we build that right away too .. I am tired of it. F8: 1: host-menu relevant settings 2: network
+settings 3: flash settings. With that let the UX agent make mockups. The registry F5 needs more brainpower ..."
+**Depends on:** T324 (the registry client, F5 Download Cores, D1). T327's page "Flash Health & Maintenance" goes where this spec places it.
 **Milestone:** M3.
 
 ---
@@ -22,6 +28,10 @@ T327 brings a page more (Flash Health & Maintenance).
 - **P1 Kinds mixed.** Settings, pages and actions stand in one list (`ux-review` R10: settings, actions and information do not mix).
 - **P2 No groups.** A list longer than one screen at 480p is not grouped in sections (`ux-review` R3).
 - **P3 No place for the next row.** A new page or setting has no rule for where it goes, so it lands at the bottom (Alex, above).
+- **P4 The F keys break with the cores.** The host has F1 Boot menu, F3 File Browser, F5 the boot menu editor, F7 the network page (status,
+  read only: `build_net`, `hostui.cc`) and F8 Settings; the core app has F1 Home, F3 Library, F5 the machine, F7 the menu app, F8 System
+  (`ux-review` R4). The same key does different things on the two sides (Alex, above).
+- **P5 No place to get a core.** Cores come by FTP or by copying the SD card; the registry (T239.4) has no page in the host.
 
 ## §2 Scenarios
 
@@ -29,12 +39,22 @@ T327 brings a page more (Flash Health & Maintenance).
 |---|---|---|---|---|
 | S1 | P1, P2 | F8 shows its rows in sections; each row is in the section of its kind and topic; the selection stays visible while it moves through all sections; `ux-review` PASS at 480p, 720p and 1080p. | menu simulator, ue2emu | by hand |
 | S2 | P3 | T327's page "Flash Health & Maintenance" is reached from the section this spec gives it. | ue2emu | by hand |
+| S4 | P4 | F1 Boot Menu, F3 File Browser, F5 Download Cores, F7 Edit Boot Menu, F8 System, in the keys, the rail and the foot of every host page. | menu simulator, ue2emu | by hand |
 | S3 | P1 | Every row keeps its declared id (`settings.<id>` in `hostdecl.cc`), so the REST interface and the feature files that use them still work. | `tests/hostapp/run.sh`, the host feature files | `tests/hostapp/run.sh` |
 
 ## §3 Decision
 
+- **D1 The host's F keys (Alex, 2026-12-18, above).** F1 Boot Menu, F3 File Browser, F5 Download Cores (the registry browser), F7 Edit Boot
+  Menu, F8 System. Today F5 edits the boot menu, F7 shows the network and F8 holds the settings.
+- **D2 F8 System has three sections (Alex, 2026-12-18, above):** host-menu settings, network settings, flash settings.
+- **D3 Mockups first (Alex, 2026-12-18: "With that let the UX agent make mockups").** The UX agent draws the new F keys and F8 System with
+  the `ux-review` skill before any code; which row goes where is decided on the mockups.
+
 Open, for Alex, one at a time:
-- **Q1** The sections and which row goes where.
+- **Q1** The sections: answered, D2.
+- **Q2** Which row goes in which section, and where the rows go that are no setting (today's F7 status, Setup, Bug report, Power cycle,
+  Power off, Cores and ROMs, Inspect .cfw/.ue2 for ESP32): on the mockups (D3).
+- **Q3** F5 Download Cores, the registry browser: "needs more brainpower" (Alex); with T324.
 
 ## §4 Out
 
