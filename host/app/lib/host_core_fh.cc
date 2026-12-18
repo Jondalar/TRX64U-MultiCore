@@ -19,6 +19,7 @@ uint32_t g_total;
 bool g_medium;                       // D7: the backup goes to the medium (session; DDR2 by default)
 char g_mname[24];                    // the medium's name as the board says it ("SD card", "USB stick"), "" when none is in
 bool g_busy;
+bool g_cut;                          // the drive's marker: a rewrite was cut, its files are in its backup (Compact writes them back)
 char g_note[200];                    // D6: the note of a core larger than the setting (the page's line is short, the note says it whole)
 
 void copy(char *d, int n, const char *s) { snprintf(d, (size_t)n, "%s", s ? s : ""); }
@@ -96,14 +97,17 @@ void check(void)
         return;
     }
     g_v.ok = true;
+    g_cut = h.cut_rewrite;
     g_total = h.map ? (h.total > FH_MAP_MAX ? FH_MAP_MAX : h.total) : 0;
     if (g_total) {
         memcpy(g_map, h.map, g_total);
     }
     char s1[24];
     mib(s1, sizeof(s1), (uint64_t)h.largest_free * h.csize);
-    if (h.largest_free < h.free_sum) {                             // the sum of the pieces is no room a file can take: only the largest run is (never "free" alone)
-        snprintf(g_v.val[0], sizeof(g_v.val[0]), "%u clusters (%s); %u free in pieces", (unsigned)h.largest_free, s1, (unsigned)h.free_sum);
+    if (h.largest_free < h.free_sum) {                             // the pieces are no room a file of one run can take: named as pieces, never as free space
+        const uint32_t pieces = h.free_runs ? h.free_runs - 1 : 0;
+        snprintf(g_v.val[0], sizeof(g_v.val[0]), "%u clusters (%s); rest: %u in %u piece%s (largest %u)", (unsigned)h.largest_free, s1, (unsigned)(h.free_sum - h.largest_free),
+                 (unsigned)pieces, pieces == 1 ? "" : "s", (unsigned)h.free_second);
     } else {
         snprintf(g_v.val[0], sizeof(g_v.val[0]), "%u clusters (%s), all in one run", (unsigned)h.largest_free, s1);
     }
@@ -122,7 +126,10 @@ void check(void)
     char *c = g_v.val[3];
     const int cn = (int)sizeof(g_v.val[3]);
     g_v.tone[3] = HCT_WARN;
-    if (h.over_n) {
+    if (h.cut_rewrite) {
+        copy(c, cn, "A rewrite was cut: Compact writes its files back. Do not power off");
+        g_v.tone[3] = HCT_BAD;
+    } else if (h.over_n) {
         snprintf(c, (size_t)cn, "%s needs %u clusters: raise the slot", h.over[0].name, (unsigned)h.over[0].clusters);
         snprintf(g_note, sizeof(g_note), "%s needs %u clusters: raise the Application slot", h.over[0].name, (unsigned)h.over[0].clusters);
     } else if (!h.slots_ok) {
@@ -206,7 +213,8 @@ void hc_fh_app_slot_step(int dir, char *note, int n)
     g_valid = false;
     char s[24];
     mib(s, sizeof(s), (uint64_t)v * 4096);
-    snprintf(note, (size_t)n, "Application slot: %u clusters (%s), used from the next start", (unsigned)v, s);
+    // the slot is made at the host's next start, and only from a free run of that size; a larger slot that is there stays (a slot is never given back, D1)
+    snprintf(note, (size_t)n, "Application slot: %u clusters (%s); the next host start makes it when a free run of that size is there", (unsigned)v, s);
 }
 
 bool hc_fh_backup_medium(void) { return g_medium && g_mname[0]; }
@@ -226,28 +234,71 @@ void hc_fh_backup_step(char *note, int n)
 
 bool hc_fh_busy(void) { return g_busy; }
 
+const char *hc_fh_blocked(void)
+{
+    static char t[120];
+    if (g_busy) {
+        return "A flash job runs already";
+    }
+    const char *who = fh_board_busy();                             // the drive's lock in another task (the boot check), or a file of /Flash open for writing (FTP)
+    if (who) {
+        snprintf(t, sizeof(t), "The flash drive is busy (%s): try again when it is done", who);
+        return t;
+    }
+    return 0;
+}
+
 void hc_fh_compact_ask(char *q, int n)
 {
-    if (hc_fh_backup_medium()) {
+    if (!g_valid) {
+        check();
+    }
+    if (g_cut) {
+        copy(q, n, "Write the files of the cut rewrite back from its backup? Do not power off. RETURN = yes, <- = no");
+    } else if (hc_fh_backup_medium()) {
         snprintf(q, (size_t)n, "Compact /Flash, backup on the %s? RETURN = yes, <- = no", g_mname);
     } else {
         copy(q, n, "Compact /Flash, backup in DDR2? RETURN = yes, <- = no");
     }
 }
 
-bool hc_fh_free_lost(char *note, int n)
+// An action holds the drive's lock from its first read to its last write; it never waits for it.
+static bool begin_action(char *note, int n, FhIo *io)
 {
-    FhIo io;
-    if (g_busy || !fh_board_io(&io)) {
-        copy(note, n, g_busy ? "A flash job runs already" : "There is no flash drive.");
+    const char *b = hc_fh_blocked();
+    if (b) {
+        copy(note, n, b);
+        return false;
+    }
+    if (!fh_board_io(io)) {
+        copy(note, n, "There is no flash drive.");
+        return false;
+    }
+    if (!fh_board_try_hold("an F8 action")) {
+        copy(note, n, "The flash drive is busy: try again when it is done");
         return false;
     }
     g_busy = true;
+    return true;
+}
+
+static void end_action(void)
+{
+    g_busy = false;
+    g_valid = false;
+    fh_board_release();
+}
+
+bool hc_fh_free_lost(char *note, int n)
+{
+    FhIo io;
+    if (!begin_action(note, n, &io)) {
+        return false;
+    }
     FhResult r;
     memset(&r, 0, sizeof(r));
     const bool ok = fh_free_lost(io, &r);
-    g_busy = false;
-    g_valid = false;
+    end_action();
     if (ok) {
         snprintf(note, (size_t)n, "Freed %u lost clusters. Every file is as it was.", (unsigned)r.freed);
     } else {
@@ -256,29 +307,57 @@ bool hc_fh_free_lost(char *note, int n)
     return ok;
 }
 
+// The backup of a cut rewrite, wherever it is (DDR2 kept over a reset, or the medium): null when none of this drive's is there.
+static FhSink *due_backup(const FhIo &io)
+{
+    FhSink *d = fh_board_sink_ddr2();
+    if (d && fh_restore_due(io, *d)) {
+        return d;
+    }
+    delete d;
+    char nm[24] = "";
+    FhSink *m = fh_board_sink_medium(nm, sizeof(nm));
+    if (m && fh_restore_due(io, *m)) {
+        return m;
+    }
+    delete m;
+    return 0;
+}
+
 bool hc_fh_compact(char *note, int n)
 {
     FhIo io;
-    if (g_busy || !fh_board_io(&io)) {
-        copy(note, n, g_busy ? "A flash job runs already" : "There is no flash drive.");
+    if (!begin_action(note, n, &io)) {
         return false;
+    }
+    FhResult r;
+    memset(&r, 0, sizeof(r));
+    // a rewrite that was cut (here or at the last start) is written back first: Compact is its retry, never a second rewrite over its backup
+    FhSink *back = due_backup(io);
+    if (back) {
+        const bool ok = fh_restore(io, *back, prog, 0, &r);
+        delete back;
+        end_action();
+        if (ok) {
+            snprintf(note, (size_t)n, "Wrote %u files back from the backup. Every file is there again.", (unsigned)r.files);
+        } else {
+            snprintf(note, (size_t)n, "Not written back: %s. Do not power off; Compact tries again", r.why ? r.why : "?");
+        }
+        return ok;
     }
     char nm[24] = "";
     FhSink *sink = hc_fh_backup_medium() ? fh_board_sink_medium(nm, sizeof(nm)) : fh_board_sink_ddr2();
     if (!sink) {
+        end_action();
         copy(note, n, "Not compacted: the backup place is not there");
         return false;
     }
-    g_busy = true;
-    FhResult r;
-    memset(&r, 0, sizeof(r));
     const bool ok = fh_compact(io, *sink, prog, 0, &r);
-    g_busy = false;
     delete sink;
-    g_valid = false;
+    end_action();
     if (ok) {
-        snprintf(note, (size_t)n, "Compacted %u files: largest free run %u clusters (was %u)", (unsigned)r.files, (unsigned)r.largest_after,
-                 (unsigned)r.largest_before);
+        snprintf(note, (size_t)n, "Compacted %u files: largest free run %u clusters (was %u)%s%s", (unsigned)r.files, (unsigned)r.largest_after,
+                 (unsigned)r.largest_before, r.why && r.why[0] ? "; " : "", r.why ? r.why : "");
     } else {
         snprintf(note, (size_t)n, "Not compacted: %s", r.why ? r.why : "?");
     }
@@ -288,12 +367,11 @@ bool hc_fh_compact(char *note, int n)
 bool hc_fh_delete_copy(char *note, int n)
 {
     FhIo io;
-    if (g_busy || !fh_board_io(&io)) {
-        copy(note, n, g_busy ? "A flash job runs already" : "There is no flash drive.");
+    if (!begin_action(note, n, &io)) {
         return false;
     }
     const bool ok = fh_delete_core_copy(io);
-    g_valid = false;
+    end_action();
     copy(note, n, ok ? "Core copy deleted; the next large core start writes it again" : "The core copy could not be deleted");
     return ok;
 }

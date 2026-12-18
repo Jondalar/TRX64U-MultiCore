@@ -1,6 +1,6 @@
 # T327 — The flash drive never blocks a start: reserved slots, a check at every boot and update, an F8 page to tidy it
 
-**Status:** IN PROGRESS (2026-12-18): D10 built; D1, D3, D5, D6, D7, D8 built as logic (`flashhealth.h`, benches S1-S6, S8 green); the F8 page (D4, S7) built in UI-2 (render bench, pictures); its ue2emu `ux-review` and the board run (S9) are open.
+**Status:** IN PROGRESS (2026-12-18): D10 built; D1, D3, D5, D6, D7, D8 built as logic (`flashhealth.h`, benches S1-S6, S8 green); the F8 page (D4, S7) built in UI-2 (render bench, pictures); the pre-push review's findings 1-13 fixed (§5, benches F1-F12); its ue2emu `ux-review` and the board run (S9) are open.
 **Repo:** TRX64U-MultiCore — the host app (`host/app/lib/legacy.cc`, `guard.cc`, `fatwalk.cc`, the F8 pages).
 **Number:** T327.
 **Origin:** issue #411 and discussion #410 (2026-12-17): a C64U on host 0.3.4 starts no large core, no recovery and no full firmware; every
@@ -126,9 +126,10 @@ Open, for Alex, one at a time:
 - **A start with the application from the SD card no longer deletes `fullcore.app`** (T290 D16 did, `legacy.cc`): the stamp names the bitstream alone and the
   application slot stays, because D1 says a start never gives a slot back.
 - **Compaction needs a place for every byte of every file** (the three slots included, ~6 MiB of the drive on a board with a Commodore core): DDR2 is the 12 MiB staging area, the
-  medium is `/SD/flashdrive.bak` (else a USB stick). The backup file is a container of records with a CRC-32 per file and a closing record; at the next boot `fh_ensure` finds a
-  complete one and completes the rewrite before it checks anything. Refused (compactable false, text in the check): more than 160 files, a name with a character outside
-  0x20-0x7E, cross-linked or broken chains. Lost clusters are freed inside a compaction only when every one of them lies in a freeable chain.
+  medium is `/SD/flashdrive.bak` (else a USB stick). The backup file is a container of records with a CRC-32 per file and a closing record; at the next boot `fh_ensure` completes
+  the rewrite from it before it checks anything, when the drive's marker names it (review finding 8 below). Refused (compactable false, text in the check): more than 160 entries,
+  a folder deeper than 8, a name or path the walk cuts, a read-only entry, a name with a character outside 0x20-0x7E, cross-linked or broken chains. The freeable lost chains
+  are freed first; a lost cluster no chain frees stays and is no reason to rewrite.
 - **Boot check** runs in the guard's background job at every start (`guard_board.cc`, before the provisioning), the update's check through `guard_prepare_copy` (`guard.h`, hook set
   by `guard_board_install`) in the update write loop of `host_core_flow.cc`. A slot that exists but is smaller than the setting is made again (the core copy in it goes) only when a free
   run of the setting exists; it is never a reason to rewrite the drive.
@@ -136,16 +137,58 @@ Open, for Alex, one at a time:
   setting calls it at every start), the list of applications for the "larger than the setting" hint (`FhCoreApp[]` is the input of `fh_check`; the page fills it from the core table).
 - **The page (S7, UI-2, 2026-12-18, branch `rel035-ui2`).** F8 tab 3 "Flash" (T328 D9) is `host/app/lib/host_core_fh.{h,cc}`, drawn by `hostui.cc`: a box with the map of the
   drive (each cell the clusters it stands for; a cell with a lost cluster shows lost, else its most frequent class: free, slots, files) and the lines Largest free run (with
-  the free clusters as "N free in pieces" when they are not one run: the sum is never named as free space), Lost / bad, Slots (bitstream, app, recovery: their clusters, "split"
+  the rest as "rest: N in K pieces (largest P)" when the free space is not one run: the sum is never named as free space), Lost / bad, Slots (bitstream, app, recovery: their clusters, "split"
   when not one run), Check (the first of: a core over the setting, a slot to make, lost clusters, fragmentation, "Nothing to tidy."). The rows: Application slot (D6),
   Protect Flash from updates, Backup while compacting (D7: DDR2 or the medium of `fh_board_sink_medium`), then after the divider Free lost clusters, Compact (asks, naming the
   backup place), Delete the core copy (D4, D8), Format flash drive (D10). Compact shows "<what> <n> % (<- stops)" in the note; `hc_fh_busy` keeps a second action from starting.
   - The D6 hint: on opening the tab the note says "<name> needs <n> clusters: raise the Application slot" for the first core over the setting; the Check line says it short.
   - The setting is the store "Flash" (0x48535405) of host.cfg, item "Application slot", 256-1024 clusters, default 512 (`hostsetup.h` `hs_app_slot`, `hs_app_slot_set`):
     LEFT/RIGHT step 64 clusters, stored at once and handed to `fh_board_set_app_clusters`; `hostui.cc` hands the stored value over at every start before
-    `guard_board_install`. Unit: `test_hostcfg` "T327 S7 [Flash]" (512 by default, 640 read back, a failed write keeps the value).
+    the direct start and the guard's boot check (review finding 11). Unit: `test_hostcfg` "T327 S7 [Flash]" (512 by default, 640 read back, a failed write keeps the value).
   - `FhCoreApp[]` comes from the boot menu's entries that are large and have an application part (its size in clusters, rounded up), not from a separate core table: the
     boot menu is the list of cores the host knows.
   - Evidence: `PASS T327 S7` and `PASS T328 S17` in `tests/hostapp/render/run.sh` (the rig's drive, tidy and fragmented: order of the rows, the map, the numbers, the note, the
     setting stored and set, the backup place in the question, free lost, compact); MODES draws the tab fragmented and its question at six modes; pictures at 480p, 720p,
     1080p (tidy, fragmented, the compact question).
+- **The pre-push review (2026-12-18, branch `rel035-fix-flash`): 13 findings, each fixed with a bench in `tests/hostapp/test_flashhealth.cc` (F1-F12) and, for the flash and
+  persistence ones, a sed control in `run_flashhealth.sh` (`fh_control`, allowed in `ci/controls.allow.d/hostapp.allow`) that goes red.** The bench now compiles the board
+  half `flashhealth_board.cc` as it is (FmFs, the hint, `free_chain`, `fh_board_open_slot`, the boot check, the DDR2 region) against `tests/hostapp/fhboard/`'s FileManager over
+  the same `ff.c`, and its RAM disk can lose the power (`power_dead`, `writes_left`).
+  - **1 The walk's limits.** `fat_scan` walks every folder past the list (its entries claimed, counted), finds the slots and the rewrite's marker by path (pins), flags a cut
+    name or path, depth > 8 (`incomplete`: nothing lost is freeable, `fh_ensure`, Free lost and Compact refuse) and the read-only attribute; `wipe` checks every entry before
+    the first delete; `FmFs::create` is `FA_CREATE_NEW` (never over a file); a slot made new loses its stamp first. PASS F1 (200 entries in front, depth 10, a 73-character
+    name, a 110-character path, a read-only file, create over a file); controls `fh_walk_no_pins`, `fh_walk_no_rdonly`, `fh_create_always`, `fh_stamp_kept`.
+  - **2 The write-back trusts nothing unread.** The container starts with a volume record and ends with an end record (record count, token = CRC-32 of every byte before it);
+    `fh_compact` reads it back whole before the marker and the wipe; `apply_container` fails without the end record and the count; `begin_read` is checked. PASS F2 (a
+    changed byte: refused, drive untouched; a stick pulled before the end record: "the backup ends before its last record", written back when it is in again); controls
+    `fh_no_readback`, `fh_apply_no_end`.
+  - **3 One writer at a time.** A task-owned, counted lock (`guardnote.h` `fdrive_*`, `guard_board.cc`): the guard's job holds it from the boot check to the end of the
+    provisioning, the update's room (`fh_board_update_room`), the format, `legacy_stage`, the fast-start record and every F8 action take it; the F8 actions never wait, they
+    refuse while another task holds it. The FTP server cannot take it (its code is not ours): a vendored read-only accessor `FileManager::count_open_writes` (patch in
+    `host-app/patches/`) lets every repair refuse while a file of `/Flash` is open for writing. Left: an FTP upload that starts during a repair is not held back; the update's
+    in-place recovery copy (`guard_after_update`) is written without the lock (the update is refused while the guard's job runs, its room step holds the lock). PASS F3.
+  - **4 DDR2 has a way back.** A failure after the wipe writes the files back from the same backup at once; when that fails too the text says "the files are only in DDR2:
+    do not power off, Compact writes them back", the Check line says a rewrite was cut, and Compact is the retry (it writes back before it compacts). No separate Retry row.
+    PASS F4 (one failed write: written back at once; a lasting failure: the retry completes it); control `fh_no_immediate_restore`.
+  - **5 Power cuts.** A lost chain is freeable when it ends in an end mark, a free cluster or a value past the volume and touches no file (`remove_chain` stops on all of
+    them); the restore removes only the backup's files, frees the lost chains, then writes back; Compact refuses while the marker is there. PASS F5 (a chain whose end the cut
+    did not write is freed; 16 power cuts across a compaction's drive writes: the next start writes back, no lost cluster, Compact refused before it); controls
+    `fh_restore_no_free`, `fh_lost_endmark_only`, `fh_compact_over_cut`.
+  - **6 No rewrite the slots do not need.** Missing slots first, the largest first; a small slot is made larger once, best effort, only from a free run, never through D8;
+    step 2 only when free + freeable lost clusters hold the missing slots ("the slots need N clusters, the flash drive has M in all: delete files from it"); tidy is "the free
+    space is one run and the bitstream and application slots are". PASS F6; controls `fh_small_is_missing`, `fh_rewrite_without_room`.
+  - **7 Words.** The boot note, the log and the page name the largest run and "the rest N clusters in K pieces, the largest P"; nothing calls the sum free. PASS F7; render
+    bench T327 S7 line updated.
+  - **8 The backup belongs to the drive.** The rewrite's marker is an empty file `/fhrewrite-<token>-<serial>-<kept>.mrk` (no cluster); only a backup whose token and volume
+    (serial number, clusters) match is written back (`fh_restore_due`); the marker goes before the backup is discarded, a backup that cannot be removed is emptied or named;
+    the boot check waits up to 30 s for the medium; a lost DDR2 backup removes the marker and the boot note says files may be lost. PASS F8 (a stale card and another
+    board's card: not written back, the start waits and says so; a late card is waited for; a backup that cannot be deleted); controls `fh_restore_any_token`,
+    `fh_boot_no_wait`.
+  - **9** A recovery slot made new loses `hostrecovery.stm` first. PASS F9; control `fh_stamp_kept`.
+  - **10** `FmFs::create` sets FatFS's hint to the bottom before `f_expand` (R0.14 counts a run across the volume's end when it starts in the middle). PASS F10 (free at both
+    ends, hint in the middle: refused, no lost cluster); control `fh_expand_from_hint`.
+  - **11** `hostui.cc` hands the Application slot setting over before the direct start; the page's note says the next host start makes the slot when a free run of that
+    size is there (a slot is never made smaller, D1).
+  - **12** The bitstream slot follows the FPGA by IDCODE (`fh_board_bit_clusters`: 935 clusters on the 100T, 536 on the 50T), in the boot check and in `legacy.cc`. PASS F12.
+  - **13** `hostsetup.h`: the slot is `/Flash/legacy/fullcore.app`, handed over before the direct start.
+  - Also: the container's CRC is `fw_crc32_update` (table-driven; a backup is read several times); the board's progress log writes one line per tenth.
