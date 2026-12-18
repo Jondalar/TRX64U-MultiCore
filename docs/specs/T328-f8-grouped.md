@@ -268,3 +268,6 @@ Open, for Alex, one at a time:
   - Alex's decisions on the review's open questions (2026-12-18, by phone, translated): Q1 (the rename modal, "Yes, centre it on the right"), Q2 (F5's Registry column stays,
     "meant to show where the core comes from"), Q3 (a no-source row shows "-" when the core has no record) and Q5 (no boot.cfg: "only the hint") are recorded with their
     build in T239.4.2 §5 (UX review 0.3.5); Q4 (the auto entry after the first install: "Yes, leave it.") and Q6 (the T327 row: "No, Format is enough.") build nothing.
+  - Seen in ue2emu 0.8.2 on d34c6054 (2026-12-18): the update result page at 480p has six whole lines and the hint in the foot only; the
+    panel of amiga1200.cor shows Version 0.6.0 (the boot menu's) and Map identity; after R and DOWN the status line shows the selected row's "changed".
+    The rename box no longer covers the rail; it still covers the second line of the Edit menu's info box, as a modal does.
