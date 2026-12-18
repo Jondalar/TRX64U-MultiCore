@@ -172,6 +172,7 @@ Open, for Alex, one at a time:
   - The bar (D22) is a box over the list: "Downloading <name> <version>", the bar, "<bytes> of <size> bytes, <n> %" and, for U, "core k of n"; the foot is "<- cancels";
     the frame is drawn at most every 150 ms. U ends with "Updated k of n cores" or "... Not updated: <name> (<reason>)" in the error colour (one line: at 480p the reason
     can be cut).
+  - The foot of the list keeps "V picture" at its end, as UI-1's F5 foot had it (V is a key of every view); at 480p the foot takes two lines.
   - With no index read at all (every source failed, the gate passed) F5 says "Registry not read" and why, with RETURN to try again, in the place of the D20 box.
   - An empty list says "The registries list no core for this board." and, while Show test entries is off, where to switch it on.
   - The URL entry of tab 4 is the text entry of the WiFi page ("Add registry", prefilled "https://github.com/"); the official registry's DEL gives the note "The official
@@ -187,3 +188,6 @@ Open, for Alex, one at a time:
   480p, 720p, 1080p, looked at): F5 list, update-all question and summary, bar (one core and "core 2 of 2"), remove question, refusal box, empty registry; tab 3 tidy,
   fragmented and its compact question; tab 4, its URL entry and remove question. Key runs: `host_keys_edit.txt` `dl_*`, `host_keys_settings.txt` `set_tab3*`,
   `set_appslot` ... `set_reg_del` (options `fh=`, `gate=` in `same_host.py`); `ab_emu.walk` has the steps of tabs 3, 4 and F5, not played (no emulator in this step).
+  `tests/hostapp/run.sh`: red in block `fmt` (`run_fmt.sh`), a link error that is not UI-2's: `hostfs.cc` calls `fh_board_open_slot` since T327's
+  `36baa65f6` and `run_fmt.sh` does not link `flashhealth_board.cc`; with that one block left out the suite is green (81 units, rc 0; `test_hostcore`
+  1907 passed with the F5 foot).
