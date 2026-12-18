@@ -1,6 +1,6 @@
 # T328 — The host's F keys follow the cores' and F8 System is grouped in three sections instead of one list that grows at the bottom
 
-**Status:** PROPOSED (2026-12-18, Alex); D1-D12 decided 2026-12-18 on the mockups of D4.
+**Status:** PROPOSED (2026-12-18, Alex); D1-D13 decided 2026-12-18 on the mockups of D4.
 **Repo:** TRX64U-MultiCore — the host app (`host/app/lib/host_core_rows.cc` `hc_set_kinds`, `hostdecl.cc` the `settings` items, the F keys and
 views in `hostui.cc` and `host_core_ui.cc`).
 **Number:** T328.
@@ -31,6 +31,9 @@ T327 brings a page more (Flash Health & Maintenance).
 - **P4 The F keys break with the cores.** The host has F1 Boot menu, F3 File Browser, F5 the boot menu editor, F7 the network page (status,
   read only: `build_net`, `hostui.cc`) and F8 Settings; the core app has F1 Home, F3 Library, F5 the machine, F7 the menu app, F8 System
   (`ux-review` R4). The same key does different things on the two sides (Alex, above).
+- **P6 Ethernet cannot be set in the host.** The host's Ethernet takes Gideon's store "Ethernet Settings" (`host-app/software/io/network/
+  network_interface.cc:26-36`, `attach_config`: Use DHCP, Static IP, Netmask, Gateway, DNS) as Gideon's or Commodore's firmware left it; no
+  host page shows or changes it (Alex, 2026-12-18: "today we rely on the Ethernet settings from the Gideon core").
 - **P5 No place to get a core.** Cores come by FTP or by copying the SD card; the registry (T239.4) has no page in the host.
 
 ## §2 Scenarios
@@ -84,6 +87,10 @@ T327 brings a page more (Flash Health & Maintenance).
   (`app/view/trxpick.h`, the list the WiFi access points use) with the setting's values, the current one selected; UP/DOWN chooses, RETURN
   takes it, <- closes it and changes nothing. LEFT/RIGHT still step the value in place, as today. The settings on tabs 2 and 3 work the
   same way; a row that opens a page (Picture, WiFi, Setup, Cores and ROMs) keeps its page.
+- **D13 Tab 2 gets an Ethernet page (Alex, 2026-12-18, translated: "Ethernet too!!! That is a gap, I think; today we rely on the Ethernet
+  settings from the Gideon core").** A row "Ethernet" on tab 2 opens a page like the WiFi page: Use DHCP and the four static addresses
+  (Static IP, Netmask, Gateway, DNS) of the store "Ethernet Settings", changed as the WiFi page changes its own (text entry for an address,
+  D12 for Use DHCP), and the state (Status, Active IP address, MAC). Solves P6.
 Open, for Alex, one at a time:
 - **Q1** The sections: answered, D2; their form: D4 (tabs).
 - **Q2** Which row goes in which section, and where the rows go that are no setting (today's F7 status, Setup, Bug report, Power cycle,
