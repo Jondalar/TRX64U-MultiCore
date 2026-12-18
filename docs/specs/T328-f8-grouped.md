@@ -1,6 +1,6 @@
 # T328 — The host's F keys follow the cores' and F8 System is grouped in four tabs instead of one list that grows at the bottom
 
-**Status:** PROPOSED (2026-12-18, Alex); D1-D20 decided 2026-12-18 on the mockups of D4 and of F5.
+**Status:** PROPOSED (2026-12-18, Alex); D1-D22 decided 2026-12-18 (D1-D20 on the mockups of D4 and of F5).
 **Repo:** TRX64U-MultiCore — the host app (`host/app/lib/host_core_rows.cc` `hc_set_kinds`, `hostdecl.cc` the `settings` items, the F keys and
 views in `hostui.cc` and `host_core_ui.cc`).
 **Number:** T328.
@@ -115,6 +115,13 @@ T327 brings a page more (Flash Health & Maintenance).
 - **D20 F5 names what is missing in a box (Alex, 2026-12-18, on the mockup of the refusal (T239.4.2 S25), asked: 1 the box with four
   lines and RETURN to try again, as drawn, 2 one line with the reason; "1").** When nothing can be downloaded, F5 shows a box with Network,
   Clock, TLS and Random generator, the failing one in the error colour, then what to do; RETURN tries again.
+- **D21 F5 updates all cores at once (Alex, 2026-12-18, translated: "F5 needs something like 'update all cores'").** The key U updates
+  every row marked update, one after the other, after one question that names the count (RETURN yes, <- no). The host row is not part of
+  it: its update restarts the board and stays the row's own (D18). A core that fails is named in a summary at the end, and the others go on.
+  The foot names U only while a row is marked update.
+- **D22 Every download shows a progress bar (Alex, 2026-12-18, translated: "And downloads must be visible with a progress bar!").** I, D,
+  U and the host update show a bar over the list with the name, the bytes done of the entry's size and the percentage; U adds "core 2 of 3".
+  <- cancels the download that runs; a cancelled one leaves nothing behind (T239.4.2 S17).
 Open, for Alex, one at a time:
 - **Q1** The sections: answered, D2; their form: D4 (tabs).
 - **Q2** Which row goes in which section, and where the rows go that are no setting (today's F7 status, Setup, Bug report, Power cycle,

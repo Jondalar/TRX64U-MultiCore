@@ -50,8 +50,8 @@ headers = ["webnet.h", "webui.h"]
 
 [[library]]
 name = "install"
-sources = ["host_core_cm.cc"]
-headers = ["host_core_cm.h"]
+sources = ["host_core_cm.cc", "regclient.cc", "regclient_board.cc", "regsetup_board.cc"]
+headers = ["host_core_cm.h", "https.h", "regclient.h", "regsetup.h"]
 
 [[library]]
 name = "media"

@@ -677,6 +677,9 @@ cc_block hostjobs t_hostjobs
 # T197 P3 / S3: Unzip in the File Browser: the job over the loader of coreapp/src and the Mac build of unzip + miniz (run_hostzip.sh)
 t_hostzip() { bash "$ROOT/tests/hostapp/run_hostzip.sh" "$T/hostzip"; }
 cc_block hostzip t_hostzip
+# T239.4.2: the registry client on a RAM disk with a fake https (run_regclient.sh); the controls are S17's SHA-256 compare and S15's core folder
+t_regclient() { bash "$ROOT/tests/hostapp/run_regclient.sh" "$T/regclient"; }
+cc_block regclient t_regclient
 
 # T192.2-S10 (no radio): the WiFi page's modal actions as jobs: blocking call and stepped job equal the golden capture of the old flows (run_hostwifi.sh)
 t_hostwifi() { bash "$ROOT/tests/hostapp/run_hostwifi.sh" "$T"; }
