@@ -16,7 +16,7 @@ TEST="$ROOT/tests/hostapp/test_hostcfg.cc"
 for f in cfgfile.h cfgfile.cc; do
   cmp -s "$ROOT/coreapp/src/$f" "$ROOT/vendor/gideon/software/application/update_u2p/$f" || { echo "FAIL: $f differs between coreapp/src and vendor/gideon (update_trx.cc)" >&2; exit 1; }
 done
-srcs=("$HS/components/config.cc" "$HS/components/mystring.cc" "$ROOT/coreapp/src/hostcfg.cc" "$ROOT/coreapp/src/cfgfile.cc" "$ROOT/host/app/lib/hostsetup_board.cc" "$HS/components/init_function.cc")   # T294: the [Setup] store as the board registers it
+srcs=("$HS/components/config.cc" "$HS/components/mystring.cc" "$ROOT/coreapp/src/hostcfg.cc" "$ROOT/coreapp/src/cfgfile.cc" "$ROOT/host/app/lib/hostsetup_board.cc" "$ROOT/host/app/lib/regsetup_board.cc" "$HS/components/init_function.cc")   # T294: the [Setup] store as the board registers it
 c++ -std=gnu++14 -w -g -DU64=2 -DRUNS_ON_PC "${INC[@]}" -o "$T/test_hostcfg" "$TEST" "${srcs[@]}" 2>&1 | head -30
 "$T/test_hostcfg" | tail -3
 "$T/test_hostcfg" | grep -q ' 0 failed' || { echo "run_hostcfg: the test is red" >&2; exit 1; }

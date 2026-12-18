@@ -3,6 +3,7 @@
 // in miniature (same FTP item: id 0x24, "FTP File Service", Disabled / Enabled, default Enabled).
 #include "hostcfg.h"
 #include "hostsetup.h"
+#include "regsetup.h"
 #include "cfgfile.h"
 #include "init_function.h"
 #include "gitinfo.h"
@@ -91,6 +92,7 @@ static void drop_host_stores(ConfigManager *cm)
     if (ConfigStore *s = cm->find_store("Setup")) cm->remove_store(s);
     if (ConfigStore *s = cm->find_store("Start")) cm->remove_store(s);
 if (ConfigStore *s = cm->find_store("Input")) cm->remove_store(s);   // T287
+    if (ConfigStore *s = cm->find_store("Registry")) cm->remove_store(s);   // T239.4.2
 }
 
 int main()
@@ -428,6 +430,32 @@ int main()
         CHECK(!hs_joystick_menu() && !has("[Input]"));
         drop_host_stores(cm);
         printf("T287 S1 [Input]: Joystick in menus Off by default, On read back, a failed write keeps the value\n");
+    }
+
+    // T239.4.2 S30: [Registry] Show test entries: Off in a new installation and in an old file without the section (nothing written for it), On written and read
+    // back at the next start; a write that does not land reports it and leaves the value as it was
+    {
+        ConfigManager *cm = ConfigManager::getConfigManager();
+        flen = -1;
+        read_err = 0;
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(!rs_show_test() && has("[Registry]") && has("Show test entries=Off"));
+        CHECK(rs_show_test_set(true) && rs_show_test() && has("Show test entries=On"));
+        drop_host_stores(cm);
+        hostcfg_install(&memio);                                         // the next start reads it back
+        InitFunction::executeAll();
+        CHECK(rs_show_test());
+        write_err = 1;
+        CHECK(!rs_show_test_set(false) && rs_show_test());               // not saved: not applied either
+        write_err = 0;
+        drop_host_stores(cm);
+        set_file("[Video]\nSystem=PAL 50 Hz\n");                        // an update from 0.3.4: no [Registry], the default Off, no [Registry] written
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(!rs_show_test() && !has("[Registry]"));
+        drop_host_stores(cm);
+        printf("T239.4.2 S30 [Registry]: Show test entries Off by default, On read back, a failed write keeps the value\n");
     }
 
     // the page files of the original's fallback and the FileManager are never touched
