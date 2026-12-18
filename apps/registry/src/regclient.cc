@@ -1147,13 +1147,14 @@ int RegClient::watch_cb(void *ctx, int what, const char *host, int64_t n)
 {
     RegClient *c = (RegClient *)ctx;
     RcWatch *w = c->watch_;
+    const bool on = c->wstep_ == RCS_FILE && w && w->from;                    // D13: a resumed download counts on from the byte it asks from
     if (what == HTTPS_W_CONNECT) {
-        wput(w, RCS_CONNECT, host, 0, 0);
+        wput(w, RCS_CONNECT, host, on ? w->from : 0, on ? w->total : 0);
     } else if (what == HTTPS_W_BODY) {
-        wput(w, c->wstep_, 0, 0, n > 0 && n < 0x7fffffff ? (uint32_t)n : 0);
+        wput(w, c->wstep_, 0, on ? w->from : 0, on ? w->total : n > 0 && n < 0x7fffffff ? (uint32_t)n : 0);
     }
     if (c->wstep_ == RCS_FILE && c->prog_ && w && w->step == RCS_CONNECT) {   // a download runs on the screen's task: while it connects the screen paints too,
-        if (c->prog_(c->prog_ctx_, 0, w->total)) {                            // and <- stops it there (in the bytes the sink calls it)
+        if (c->prog_(c->prog_ctx_, w->done, w->total)) {                      // and <- stops it there (in the bytes the sink calls it)
             return 1;
         }
     }
@@ -1633,17 +1634,65 @@ namespace {
 struct Dl {
     FoFs *fs;
     void *h;
-    sha256_t sha;
+    const char *path;                                               // D13: the .part, emptied when the file starts anew
+    sha256_t sha;                                                   // of the bytes of the .part from its first byte on, also across the tries (D13)
     uint32_t got, want;
     bool werr, over, cancel;
+    bool fresh;                                                     // D13: no byte of this try has come yet
+    bool anew;                                                      // D13: this try's answer began at another byte: the .part was emptied, nothing of it taken
+    int64_t start;                                                  // D13: where the body of this try's answer begins in the file (https_get_from)
     int (*prog)(void *, uint32_t, uint32_t);
     void *pctx;
     RcWatch *w;                                                     // D10: the screen's overlay
 };
 
+// D13: the try a download is at and the byte it asks from, for the overlay
+void wtry(RcWatch *w, int k, uint32_t from)
+{
+    if (!w) {
+        return;
+    }
+    w->seq = w->seq + 1;
+    __sync_synchronize();
+    w->attempt = k;
+    w->attempts = RC_TRIES;
+    w->from = from;
+    __sync_synchronize();
+    w->seq = w->seq + 1;
+}
+
+// D13: the file starts anew: the .part emptied (open_write empties it), the hash begun again
+bool dl_restart(Dl *s)
+{
+    if (s->h) {
+        s->fs->close(s->h);
+    }
+    s->h = s->fs->open_write(s->path);
+    sha256_init(&s->sha);
+    s->got = 0;
+    if (!s->h) {
+        s->werr = true;
+        return false;
+    }
+    return true;
+}
+
 int dl_sink(void *c, const uint8_t *d, size_t n)
 {
     Dl *s = (Dl *)c;
+    if (s->fresh) {                                                 // D13: the first bytes of a try continue the .part only when they begin where it ends
+        s->fresh = false;
+        if (s->start != (int64_t)s->got) {
+            const bool whole = s->start == 0;                       // a 200 (the server ignored the range), or a 206 from the first byte: the file anew
+            if (!dl_restart(s)) {
+                return 1;
+            }
+            if (!whole) {                                           // a 206 from another byte: none of it is taken; the next try asks for the whole file
+                s->anew = true;
+                return 1;
+            }
+        }
+    }
     if ((uint64_t)s->got + n > s->want) {
         s->over = true;
         return 1;
@@ -1668,6 +1717,8 @@ int dl_sink(void *c, const uint8_t *d, size_t n)
 // reads it), then named final_path; an existing final_path is replaced by a rename of it to <final>.old and back out of the way (the old file is there until
 // the new one has its name). Nothing is left but the final file: the .part goes on every failure but one - when the new file cannot take the name and the
 // old one cannot come back either, both stay (.part and .old) and load() sorts them out. RCR_WRITE names the file in o->why.
+// D13: a body that breaks off keeps the .part (its handle stays open) and the client asks github.com again from the bytes it holds, at most RC_TRIES - 1
+// times after the first try; the first try is resumed only when its body broke off, a later one also after any other failure. A cancel ends it at once.
 RcResult RegClient::fetch(const RcEntry &e, const char *dir, const char *part_path, const char *final_path, RcOutcome *o, bool is_cor)
 {
     FoFs &fs = env_.fs();
@@ -1678,6 +1729,7 @@ RcResult RegClient::fetch(const RcEntry &e, const char *dir, const char *part_pa
     Dl d;
     memset(&d, 0, sizeof(d));
     d.fs = &fs;
+    d.path = part_path;
     d.want = e.size;
     d.prog = prog_;
     d.pctx = prog_ctx_;
@@ -1689,18 +1741,54 @@ RcResult RegClient::fetch(const RcEntry &e, const char *dir, const char *part_pa
         return RCR_WRITE;
     }
     char why[RC_WHY] = "";
-    wput(watch_, RCS_FILE, "", 0, e.size);                        // no host yet: "Starting the download" until it connects
     wstep_ = RCS_FILE;
     sessions_in();                                                  // D11
     https_watch(watch_cb, this);                                    // D10: the overlay names the connection; <- stops it there too
-    int st = https_get(e.url, dl_sink, &d, why, sizeof(why));
+    int st = -1;
+    bool stop = false;
+    uint32_t from = 0;
+    for (int t = 1;; t++) {                                         // D13: each try asks github.com again (the asset host's URL is signed and runs out)
+        from = d.got;
+        wtry(watch_, t, from);
+        wput(watch_, RCS_FILE, "", from, e.size);                   // no host yet: "Starting the download" until it connects
+        if (t > 1) {
+            char l[160];
+            snprintf(l, sizeof(l), "registry: %s: try %d of %d asks from byte %u of %u", e.id, t, RC_TRIES, (unsigned)from, (unsigned)e.size);
+            env_.log(l);
+        }
+        d.fresh = true;
+        d.anew = false;
+        d.start = -1;
+        why[0] = 0;
+        st = https_get_from(e.url, from, &d.start, dl_sink, &d, why, sizeof(why));
+        stop = d.cancel || !strcmp(why, "Cancelled");               // <- in the bytes, or (D10) while it connects: nothing goes on
+        if (stop || d.werr || d.over) {
+            break;
+        }
+        if (from && (d.anew || d.start == 0)) {
+            char l[160];
+            snprintf(l, sizeof(l), "registry: %s: the answer to byte %u began at byte %d: the .part starts anew", e.id, (unsigned)from, (int)d.start);
+            env_.log(l);
+        }
+        if ((st == 200 || st == 206) && !d.anew) {                  // the body came whole; the checks below say what it is worth
+            break;
+        }
+        const bool broke = st < 0 && d.start >= 0 && !d.anew;      // the body began and broke off (an error, the peer closed, a time limit of D3)
+        if ((t == 1 && !broke) || t == RC_TRIES) {
+            break;
+        }
+        char l[200];
+        snprintf(l, sizeof(l), "registry: %s: try %d of %d ended with %u of %u bytes in the .part: %s", e.id, t, RC_TRIES, (unsigned)d.got, (unsigned)e.size,
+                 why[0] ? why : "no answer");
+        env_.log(l);
+    }
     https_watch(0, 0);
     if (!batch_) {
         sessions_out();                                             // update_all: once at its end
     }
-    bool closed = fs.close(d.h);
+    bool closed = d.h ? fs.close(d.h) : false;
     RcResult r = RCR_OK;
-    if (d.cancel || !strcmp(why, "Cancelled")) {                     // <- in the bytes, or (D10) while it connects
+    if (stop) {
         copy(o->why, RC_WHY, "cancelled");
         r = RCR_DOWNLOAD;
     } else if (d.werr) {
@@ -1708,7 +1796,10 @@ RcResult RegClient::fetch(const RcEntry &e, const char *dir, const char *part_pa
         r = RCR_WRITE;
     } else if (d.over) {
         r = RCR_SIZE;
-    } else if (st != 200) {
+    } else if (d.anew) {
+        snprintf(o->why, RC_WHY, "the answer to the resume did not begin at byte %u", (unsigned)from);
+        r = RCR_DOWNLOAD;
+    } else if (st != 200 && st != 206) {
         if (st < 0) {
             copy(o->why, RC_WHY, why[0] ? why : "no answer");
         } else {

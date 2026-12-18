@@ -117,8 +117,14 @@ static HttpsGate gate_state;
 static bool gate_ok = true;
 static std::string corrupt_only;               // when set, only the URL that contains it is corrupted
 static int corrupt_url = 0;                    // 1: flip one byte of every body served
-static int64_t cut_after = -1;                 // >= 0: the connection is lost after that many bytes
+static int64_t cut_after = -1;                 // >= 0: the connection is lost after that many bytes of the file
 static int cancel_after = -1;
+// D13: what the asset host does with a range, and where the bodies of a file break off
+enum { RANGE_TAKEN = 0, RANGE_IGNORED, RANGE_WRONG };   // 206 from the byte asked; 200 with the whole file; 206 from half that byte
+static int range_mode = RANGE_TAKEN;
+static std::vector<int64_t> cuts;              // the body of the k-th request of a file (not an index) breaks off at this byte of the file; one taken per request
+static std::vector<int64_t> web_from;          // the byte each request asked from (0: no range)
+static int64_t flip_first = -1;                // >= 0: the first request of a file brings this byte of it changed (the later ones bring it right)
 
 // D10, D11: the watch and the kept TLS sessions of https.h, faked (the sessions are an opaque image here: run_https.sh tests the real ones)
 static https_watch_fn g_watch;
@@ -168,19 +174,34 @@ static int watch(int what, const char *url, int64_t n)
     return g_watch ? g_watch(g_watch_ctx, what, "github.com", n) : 0;
 }
 
-int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen)
+int https_get_from(const char *url, int64_t from, int64_t *start, https_sink sink, void *ctx, char *why, int whylen)
 {
+    if (start) *start = -1;
     web_log.push_back(url);
+    web_from.push_back(from);
     if (watch(HTTPS_W_CONNECT, url, 0)) { snprintf(why, whylen, "Cancelled"); return -1; }
     fake_ticket(url);
     if (!web.count(url)) { snprintf(why, whylen, "no such file"); return web_status.count(url) ? web_status[url] : 404; }
     Bytes b = web[url];
     if (corrupt_url && !b.empty() && (corrupt_only.empty() || std::string(url).find(corrupt_only) != std::string::npos)) b[b.size() / 2] ^= 0x01;
-    if (watch(HTTPS_W_BODY, url, (int64_t)b.size())) { snprintf(why, whylen, "Cancelled"); return -1; }
+    if (flip_first >= 0 && flip_first < (int64_t)b.size() && !strstr(url, "/releases/download/index/")) { b[(size_t)flip_first] ^= 0x01; flip_first = -1; }
+    int st = 200;                                                  // D13: the answer to a range
     size_t at = 0;
+    if (from > 0 && range_mode != RANGE_IGNORED) {
+        st = 206;
+        at = (size_t)(range_mode == RANGE_WRONG ? from / 2 : from);
+    }
+    if (start) *start = (int64_t)at;
+    int64_t cut = cut_after;
+    if (!cuts.empty() && !strstr(url, "/releases/download/index/")) { cut = cuts.front(); cuts.erase(cuts.begin()); }
+    if (watch(HTTPS_W_BODY, url, (int64_t)(b.size() - at))) { snprintf(why, whylen, "Cancelled"); return -1; }
     while (at < b.size()) {
         size_t n = b.size() - at < 1000 ? b.size() - at : 1000;
-        if (cut_after >= 0 && (int64_t)(at + n) > cut_after) { snprintf(why, whylen, "connection lost"); return -1; }
+        if (cut >= 0 && (int64_t)(at + n) > cut) {                 // the bytes before the break still come
+            if (cut > (int64_t)at && sink(ctx, &b[at], (size_t)(cut - (int64_t)at))) { snprintf(why, whylen, "stopped"); return -1; }
+            snprintf(why, whylen, "connection lost");
+            return -1;
+        }
         if (press_back && (int64_t)at >= press_at) {
             press_back->cancel = true;
         }
@@ -188,8 +209,9 @@ int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen
         if (sink(ctx, &b[at], n)) { snprintf(why, whylen, "stopped"); return -1; }
         at += n;
     }
-    return 200;
+    return st;
 }
+int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen) { return https_get_from(url, 0, 0, sink, ctx, why, whylen); }
 
 // ---- the board, faked -----------------------------------------------------------------------------------------------------------------------
 
@@ -340,7 +362,8 @@ static std::string index_json(const std::vector<Ent> &es, const char *part = "t5
 static void serve(const char *url, const std::string &text) { web[url] = Bytes(text.begin(), text.end()); }
 static void serve_ent(const Ent &e, const Bytes &b) { web[e.url] = b; }
 
-static void reset_web() { web.clear(); web_status.clear(); web_log.clear(); gate_ok = true; memset(&gate_state, 0, sizeof(gate_state)); corrupt_url = 0; cut_after = -1; cancel_after = -1; }
+static void reset_web() { web.clear(); web_status.clear(); web_log.clear(); gate_ok = true; memset(&gate_state, 0, sizeof(gate_state)); corrupt_url = 0; cut_after = -1; cancel_after = -1;
+                         range_mode = RANGE_TAKEN; cuts.clear(); web_from.clear(); flip_first = -1; }
 
 static int row_of(RegClient &rc, const char *id, int src = -1)
 {
@@ -1094,6 +1117,138 @@ int main(int argc, char **argv)
         PASS("regapp PASS: app_main refuses a host of another stamp or a short table and hands this build's table over (size, major 1, client size, stamp); open, every "
              "entry once (source add and remove, show test, gate, load, home and set_home, D, I, refresh, update count, update all, DEL, host update, result text, "
              "home medium, source URL, D10's kept index, read and take), close\n");
+    }
+
+    // ======== T239.4.2 D13: a download that breaks off is resumed from the .part with a range, at most 3 tries after the first ========
+    {
+        g_mark = fails;
+        std::vector<Ent> v; v.push_back(Ent("one", "One", "core", "stable", "0.2.0", A2));
+        const std::string part = cor_path("SD", "one") + ".part";
+        static TEnv *pe; static std::string ppath; static const Bytes *pwant; static bool prefix_ok, rising; static uint32_t plast;
+        static RcWatch *pw; static int cancel_in_try; static uint32_t cancel_after_bytes; static bool connect_ok; static int connect_seen;
+        ppath = part; pwant = &A2;
+        // every progress call: the .part holds the file's first `done` bytes (the bytes are appended where they belong); the count only rises within a try
+        int (*prog)(void *, uint32_t, uint32_t) = [](void *, uint32_t done, uint32_t total) -> int {
+            if (pw && pw->step == RCS_CONNECT) {                                      // a try connects: the bar stands at the byte it asks from
+                if (pw->attempt < 2) return done || total;                            // the first try: no bytes yet, as before D13
+                connect_seen++;
+                if (!(pw->attempts == RC_TRIES && done == pw->from && total == pwant->size() && done == plast)) connect_ok = false;
+                if (cancel_in_try && pw->attempt == cancel_in_try && !cancel_after_bytes) return 1;   // <- while the resume connects
+                return 0;
+            }
+            const Bytes &b = pe->ram.files[ppath];
+            if (b.size() != done || total != pwant->size() || memcmp(&b[0], &(*pwant)[0], done)) prefix_ok = false;
+            if (done < plast) rising = false;
+            plast = done;
+            if (pw && cancel_in_try && pw->attempt == cancel_in_try && cancel_after_bytes && done >= cancel_after_bytes) return 1;   // <- in the bytes of the resume
+            return 0;
+        };
+        struct Run {
+            TEnv e; RegClient rc; RcOutcome o; RcWatch w;
+            Run() : rc(e) { memset(&o, 0, sizeof(o)); memset(&w, 0, sizeof(w)); }
+        };
+        auto begin = [&](Run &r, int (*cb)(void *, uint32_t, uint32_t)) {
+            reset_web(); serve(OFFICIAL_INDEX, index_json(v)); serve_ent(v[0], A2);
+            r.rc.set_home("SD");
+            CHECK(r.rc.load() == RCR_OK);
+            web_log.clear(); web_from.clear();
+            pe = &r.e; prefix_ok = true; rising = true; plast = 0; pw = 0; cancel_in_try = 0; cancel_after_bytes = 0; connect_ok = true; connect_seen = 0;
+            r.rc.set_progress(cb, 0);
+        };
+        auto all_github = [&]() { for (size_t i = 0; i < web_log.size(); i++) if (web_log[i] != v[0].url) return false; return !web_log.empty(); };
+        // 1. a break at a byte count, the resume answered 206: appended, the whole file right; three breaks and the fourth try whole: the limit
+        {
+            Run r; begin(r, prog);
+            cuts.push_back(3001);
+            CHECK(r.rc.install(0, &r.o) == RCR_OK && r.e.ram.files[cor_path("SD", "one")] == A2 && !r.e.ram.has(part) && r.e.cfg.n == 1);
+            CHECK(web_from.size() == 2 && web_from[0] == 0 && web_from[1] == 3001 && all_github() && prefix_ok && rising);
+            CHECK(r.e.logged("registry: one: try 1 of 4 ended with 3001 of ") && r.e.logged("registry: one: try 2 of 4 asks from byte 3001 of "));
+        }
+        {
+            Run r; begin(r, prog);
+            r.rc.set_watch(&r.w); pw = &r.w;
+            cuts.push_back(3001); cuts.push_back(5500); cuts.push_back(9000);
+            CHECK(r.rc.install(0, &r.o) == RCR_OK && r.e.ram.files[cor_path("SD", "one")] == A2 && !r.e.ram.has(part));
+            CHECK(web_from.size() == 4 && web_from[1] == 3001 && web_from[2] == 5500 && web_from[3] == 9000 && all_github() && prefix_ok && rising);
+            CHECK(connect_ok && connect_seen == 3 && r.w.attempt == 4 && r.w.attempts == RC_TRIES && r.w.from == 9000);   // each resume: try k of 4, the bar at its byte
+        }
+        const bool c1 = fails == g_mark;
+        PASS("D13 PASS (break, 206): a body cut after 3001 bytes is resumed with bytes=3001- from github.com again, the 206 appended to the .part (every progress step: "
+             "the .part is the file's first bytes, the count only rises), the file whole and named; three breaks (3001, 5500, 9000) and the fourth try whole: installed, "
+             "each resume shows try k of 4 with the bar at its byte while it connects\n");
+        // 2. the server ignores the range (200): the .part starts anew with the whole file
+        g_mark = fails;
+        {
+            Run r; begin(r, 0);
+            range_mode = RANGE_IGNORED; cuts.push_back(3001);
+            CHECK(r.rc.install(0, &r.o) == RCR_OK && r.e.ram.files[cor_path("SD", "one")] == A2 && !r.e.ram.has(part));
+            CHECK(web_from.size() == 2 && web_from[1] == 3001 && r.e.logged("registry: one: the answer to byte 3001 began at byte 0: the .part starts anew"));
+        }
+        PASS("D13 PASS (200): the asset host answers the range with the whole file (200): the .part is emptied and takes it from byte 0, the file whole and named\n");
+        // 3. a 206 that begins at another byte: nothing of it is taken, the .part is emptied, the next try asks for the whole file; on the last try it is the error
+        g_mark = fails;
+        {
+            Run r; begin(r, 0);
+            range_mode = RANGE_WRONG; cuts.push_back(3001);
+            CHECK(r.rc.install(0, &r.o) == RCR_OK && r.e.ram.files[cor_path("SD", "one")] == A2 && !r.e.ram.has(part));
+            CHECK(web_from.size() == 3 && web_from[1] == 3001 && web_from[2] == 0 && r.e.logged("registry: one: the answer to byte 3001 began at byte 1500: the .part starts anew"));
+        }
+        {
+            Run r; begin(r, 0);
+            range_mode = RANGE_WRONG; cuts.push_back(3001); cuts.push_back(-1); cuts.push_back(2000);
+            CHECK(r.rc.install(0, &r.o) == RCR_DOWNLOAD && !strcmp(r.o.why, "the answer to the resume did not begin at byte 2000") && !r.e.ram.has(part)
+                  && !r.e.ram.has(cor_path("SD", "one")) && r.e.cfg.n == 0);
+            CHECK(web_from.size() == 4 && web_from[1] == 3001 && web_from[2] == 0 && web_from[3] == 2000);
+        }
+        PASS("D13 PASS (wrong Content-Range start): a 206 from byte 1500 to bytes=3001- is not appended; the .part is emptied and the next try (bytes from 0) gets the "
+             "whole file; the same on the fourth try: \"the answer to the resume did not begin at byte 2000\", no .part, nothing installed\n");
+        // 4. four breaks: the error, no .part, the old .cor as it was; no fifth request
+        g_mark = fails;
+        {
+            Run r; begin(r, 0);
+            r.e.ram.dirs.insert("/SD/cores"); r.e.ram.put(cor_path("SD", "one"), A1);
+            r.rc.refresh();
+            cuts.push_back(1000); cuts.push_back(2000); cuts.push_back(3000); cuts.push_back(4000);
+            CHECK(r.rc.install(row_of(r.rc, "one"), &r.o) == RCR_DOWNLOAD && !strcmp(r.o.why, "connection lost") && !r.e.ram.has(part)
+                  && r.e.ram.files[cor_path("SD", "one")] == A1 && r.e.ram.count_suffix(".old") == 0);
+            CHECK(web_from.size() == 4 && web_from[0] == 0 && web_from[1] == 1000 && web_from[2] == 2000 && web_from[3] == 3000 && all_github());
+            CHECK(r.e.logged("registry: one: try 3 of 4 ended with 3000 of ") && !r.e.logged("try 4 of 4 ended"));
+        }
+        // a first try that fails before its body (no answer) is not resumed, as before
+        {
+            Run r; begin(r, 0);
+            web.erase(v[0].url); web_status[v[0].url] = 503;
+            CHECK(r.rc.install(0, &r.o) == RCR_DOWNLOAD && !strcmp(r.o.why, "HTTP 503") && web_from.size() == 1 && !r.e.ram.has(part));
+        }
+        PASS("D13 PASS (4 breaks): bytes=0, 1000-, 2000-, 3000- each broke off: \"connection lost\", no .part, the old .cor as it was, no fifth request; a first try "
+             "that gets no body (HTTP 503) is not resumed\n");
+        // 5. <- during a resume: in its bytes, and while it connects; nothing goes on after it
+        g_mark = fails;
+        {
+            Run r; begin(r, prog);
+            r.rc.set_watch(&r.w); pw = &r.w;
+            cuts.push_back(3001); cancel_in_try = 2; cancel_after_bytes = 5000;
+            CHECK(r.rc.install(0, &r.o) == RCR_DOWNLOAD && !strcmp(r.o.why, "cancelled") && !r.e.ram.has(part) && !r.e.ram.has(cor_path("SD", "one")));
+            CHECK(web_from.size() == 2 && plast >= 5000 && plast < 7000);
+        }
+        {
+            Run r; begin(r, prog);
+            r.rc.set_watch(&r.w); pw = &r.w;
+            cuts.push_back(3001); cancel_in_try = 2;
+            CHECK(r.rc.install(0, &r.o) == RCR_DOWNLOAD && !strcmp(r.o.why, "cancelled") && !r.e.ram.has(part) && r.e.cfg.n == 0);
+            CHECK(web_from.size() == 2 && connect_seen == 1 && connect_ok && plast == 3001);
+        }
+        PASS("D13 PASS (<-): <- in the bytes of try 2 and <- while try 2 connects (the bar at byte 3001) each stop it: \"cancelled\", no .part, nothing installed, "
+             "no further request\n");
+        // 6. the SHA-256 is of the whole file: a byte changed before the break (in the first piece) fails the check after the resume; no try is left after that
+        g_mark = fails;
+        {
+            Run r; begin(r, 0);
+            flip_first = 100; cuts.push_back(3001);
+            CHECK(r.rc.install(0, &r.o) == RCR_HASH && !r.e.ram.has(part) && !r.e.ram.has(cor_path("SD", "one")) && web_from.size() == 2);
+        }
+        PASS("D13 PASS (the hash): a byte changed at 100, before the break at 3001, and the resume right: RCR_HASH over the whole file, the .part deleted, no third request\n");
+        (void)c1;
     }
 
     // ======== T239.4.2 D10: the kept index (RC_KEEP_FILE) - kept, shown after a restart, refused and read anew, read behind the list, <- ========

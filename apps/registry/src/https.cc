@@ -672,6 +672,8 @@ struct Conn {
     bool head;                           // review D3: the handshake and the answer's head, due by head_due
     int64_t head_due;                    // ms_now() by which the head must be in
     int64_t mark_ms, mark_bytes, bytes;  // the window of HTTPS_PROGRESS: since mark_ms, bytes - mark_bytes have come
+    int64_t from;                        // D13: every request asks "Range: bytes=<from>-" (0: no range)
+    int64_t *start;                      // D13: where the body of the 2xx answer begins in the file (https_get_from), or null
 };
 
 // Review D3: the time limits of one exchange, from the port's ms_now(): the head within HTTPS_HEAD_MS of the connection, and in every phase at least
@@ -837,6 +839,24 @@ static int body_bytes(Conn *c, int64_t n, https_sink sink, void *ctx, int64_t *m
     return 0;
 }
 
+// D13: the first byte of a Content-Range ("bytes <first>-<last>/<size>"), -1 when it names none ("bytes */<size>", another unit)
+static int64_t range_first(const char *v)
+{
+    if (strncasecmp(v, "bytes ", 6) != 0) {
+        return -1;
+    }
+    v += 6;
+    while (*v == ' ') {
+        v++;
+    }
+    int64_t s = 0;
+    int digits = 0;
+    for (; *v >= '0' && *v <= '9' && digits < 18; v++, digits++) {
+        s = s * 10 + (*v - '0');
+    }
+    return digits && *v == '-' ? s : -1;
+}
+
 static int64_t parse_hex(const char *s, bool *ok)
 {
     int64_t v = 0;
@@ -862,7 +882,13 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
     }
     static const char tail[] = "\r\nUser-Agent: TRX64-host\r\nAccept: */*\r\nConnection: close\r\n\r\n";
     const char *slash = u.path_len && u.path[0] == '/' ? "" : "/";
-    size_t need = 4 + strlen(slash) + u.path_len + 17 + strlen(u.host) + strlen(port) + sizeof(tail) - 1;   // "GET " ... " HTTP/1.1\r\nHost: " ...
+    char range[48] = "";                                          // D13: "\r\nRange: bytes=<from>-" on every request of the chain
+    if (c->from > 0) {
+        char f[24];
+        dec(f, c->from);
+        snprintf(range, sizeof(range), "\r\nRange: bytes=%s-", f);
+    }
+    size_t need = 4 + strlen(slash) + u.path_len + 17 + strlen(u.host) + strlen(port) + strlen(range) + sizeof(tail) - 1;   // "GET " ... " HTTP/1.1\r\nHost: " ...
     if (need >= sizeof(c->line)) {
         say(why, whylen, "The request for %s is too long", u.host);
         return -1;
@@ -874,7 +900,7 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
     w += strlen(slash);
     memcpy(w, u.path, u.path_len);
     w += u.path_len;
-    snprintf(w, sizeof(c->line) - (w - c->line), " HTTP/1.1\r\nHost: %s%s%s", u.host, port, tail);
+    snprintf(w, sizeof(c->line) - (w - c->line), " HTTP/1.1\r\nHost: %s%s%s%s", u.host, port, range, tail);
     int n = (int)strlen(c->line);
     for (int off = 0; off < n;) {
         int r = mbedtls_ssl_write(&c->ssl, (const unsigned char *)c->line + off, n - off);
@@ -895,7 +921,7 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
             return -1;
         }
         status = atoi(c->line + 9);
-        int64_t clen = -1;
+        int64_t clen = -1, first = -1;                            // first: D13, the Content-Range's first byte
         bool chunked = false;
         c->loc[0] = 0;
         for (;;) {
@@ -917,6 +943,8 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
                 clen = strtoll(v, 0, 10);
             } else if (!cut && header_is(c->line, "Transfer-Encoding", &v)) {
                 chunked = strstr(v, "chunked") != 0;
+            } else if (!cut && header_is(c->line, "Content-Range", &v)) {
+                first = range_first(v);
             }
         }
         if (status >= 100 && status < 200) {
@@ -936,6 +964,15 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
             return status;                                        // the body of an error is not the file: it does not reach the sink
         }
         c->head = false;                                          // the body: only the window of HTTPS_PROGRESS from here
+        const int64_t base = status == 206 ? first : 0;           // D13: where these bytes begin in the file; the caller takes them or not
+        if (c->start) {
+            *c->start = base;
+        }
+        if (status == 206) {
+            char b[24];
+            dec(b, base < 0 ? 0 : base);
+            logf_("https: %s sends the file from byte %s%s", u.host, b, base < 0 ? " (no Content-Range)" : "");
+        }
         if (watch(HTTPS_W_BODY, u.host, chunked ? -1 : clen)) {
             say(why, whylen, "Cancelled");
             return -1;
@@ -968,8 +1005,9 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
             r = body_bytes(c, clen, sink, ctx, &moved);
         }
         char got[24], all[24];
-        dec(got, moved);
-        dec(all, clen < 0 ? 0 : clen);
+        const int64_t off = base > 0 ? base : 0;                  // D13: a 206 counts the bytes of the file
+        dec(got, off + moved);
+        dec(all, clen < 0 ? 0 : off + clen);
         if (r == -2) {
             say(why, whylen, "The receiver stopped the transfer from %s after %s bytes", u.host, got);
             return -1;
@@ -990,6 +1028,7 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
             }
             return -1;
         }
+        dec(got, moved);
         logf_("https: %s bytes from %s", got, u.host);
         return status;
     } while (true);
@@ -1109,7 +1148,7 @@ static int fetch_one(Conn *c, https_sink sink, void *ctx, char *why, int whylen)
     return again ? fetch_try(c, sink, ctx, why, whylen, false, &again) : st;
 }
 
-static int get_locked(const char *url, https_sink sink, void *ctx, char *why, int whylen)
+static int get_locked(const char *url, int64_t from, int64_t *start, https_sink sink, void *ctx, char *why, int whylen)
 {
     const HttpsPort *p = https_port();
     if (!client_init()) {
@@ -1133,6 +1172,8 @@ static int get_locked(const char *url, https_sink sink, void *ctx, char *why, in
         return -1;
     }
     c->h = -1;
+    c->from = from;
+    c->start = start;
     snprintf(c->url, sizeof(c->url), "%s", url);
     int status = -1;
     for (int hop = 0;; hop++) {
@@ -1163,6 +1204,14 @@ static int get_locked(const char *url, https_sink sink, void *ctx, char *why, in
 
 int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen)
 {
+    return https_get_from(url, 0, 0, sink, ctx, why, whylen);
+}
+
+int https_get_from(const char *url, int64_t from, int64_t *start, https_sink sink, void *ctx, char *why, int whylen)
+{
+    if (start) {
+        *start = -1;
+    }
     if (why && whylen > 0) {
         why[0] = 0;
     }
@@ -1176,7 +1225,7 @@ int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen
         return -1;
     }
     g_stopped = false;
-    int r = get_locked(url, sink, ctx, why, whylen);
+    int r = get_locked(url, from < 0 ? 0 : from, start, sink, ctx, why, whylen);
     p->unlock();
     return r;
 }
