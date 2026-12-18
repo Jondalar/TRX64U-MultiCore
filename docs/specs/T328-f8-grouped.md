@@ -1,6 +1,6 @@
 # T328 — The host's F keys follow the cores' and F8 System is grouped in three sections instead of one list that grows at the bottom
 
-**Status:** PROPOSED (2026-12-18, Alex); D1-D19 decided 2026-12-18 on the mockups of D4 and of F5.
+**Status:** PROPOSED (2026-12-18, Alex); D1-D20 decided 2026-12-18 on the mockups of D4 and of F5.
 **Repo:** TRX64U-MultiCore — the host app (`host/app/lib/host_core_rows.cc` `hc_set_kinds`, `hostdecl.cc` the `settings` items, the F keys and
 views in `hostui.cc` and `host_core_ui.cc`).
 **Number:** T328.
@@ -112,6 +112,9 @@ T327 brings a page more (Flash Health & Maintenance).
 - **D19 Removing a registry keeps its cores (Alex, 2026-12-18, Q: what happens to the cores installed from a removed registry; "1").**
   They stay installed and start as before; they take no updates. F5 marks them `no source`, and I binds them to a source again
   (T239.4.2 D4). The question of D16 names only the registry.
+- **D20 F5 names what is missing in a box (Alex, 2026-12-18, on the mockup of the refusal (T239.4.2 S25), asked: 1 the box with four
+  lines and RETURN to try again, as drawn, 2 one line with the reason; "1").** When nothing can be downloaded, F5 shows a box with Network,
+  Clock, TLS and Random generator, the failing one in the error colour, then what to do; RETURN tries again.
 Open, for Alex, one at a time:
 - **Q1** The sections: answered, D2; their form: D4 (tabs).
 - **Q2** Which row goes in which section, and where the rows go that are no setting (today's F7 status, Setup, Bug report, Power cycle,
