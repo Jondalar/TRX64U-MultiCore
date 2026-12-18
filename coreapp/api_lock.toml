@@ -75,8 +75,8 @@ version = "4.2"
 released = true
 headers = "318e5523d99a992840638f23351bc923df0263b3b7bb81b2b9bf61bd25be3556"
 #
-# 4.3 (T323, SDK 0.6.6): SvcSettings::set_text (svc_settings.h), appended at the end of the table: a library keeps the path of a file row without the row's apply running again; U2A_BASE_MINOR 3.
+# 4.3 (T323, SDK 0.6.6): SvcSettings::set_text (svc_settings.h), appended at the end of the table: a library keeps the path of a file row without the row's apply running again; U2A_BASE_MINOR 3. Released: sdk-0.6.6 (2026-12-17) ships it, its VERSION names commit 5e6bd9df and api_headers_sha256 8cfd1a02...; the hash is fixed.
 [[lock]]
 version = "4.3"
-released = false
+released = true
 headers = "8cfd1a020713c85651f9a52c269e963657d89facb3121eb79eb203f78de69ecb"
