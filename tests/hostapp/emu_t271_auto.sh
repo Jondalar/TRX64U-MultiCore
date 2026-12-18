@@ -41,7 +41,7 @@ nav() { printf 'wait 15000\nkey space\nwait 800\nkey f3\nwait 1500\nkey down\nwa
   printf 'key down\nwait 800\nkey a\nwait 15000\nkey down\nwait 800\nkey down\nwait 2500\nkey p\nwait 6000\npng %s-1a-registered.png\n' "$P"
   printf 'key f1\nwait 2500\nkey right\nwait 2500\npng %s-1b-config.png\n' "$P"
   printf 'key down\nwait 800\nkey a\nwait 1500\npng %s-1c-config-auto.png\n' "$P"
-  printf 'key left\nwait 1000\nkey f5\nwait 2500\npng %s-1d-edit-menu.png\nkey a\nwait 1500\npng %s-1e-edit-auto-again.png\nkey a\nwait 1500\nquit\n' "$P" "$P"; } > "$w/f1.ctl"
+  printf 'key left\nwait 1000\nkey f7\nwait 2500\npng %s-1d-edit-menu.png\nkey a\nwait 1500\npng %s-1e-edit-auto-again.png\nkey a\nwait 1500\nquit\n' "$P" "$P"; } > "$w/f1.ctl"
 emu run1 "$w/f1.ctl"
 # run 2: nobody presses a key: Auto starts the default entry (1.5 s "Starting", then the start sequence) with its auto config
 printf 'wait 30000\npng %s-2a-auto.png\nquit\n' "$P" > "$w/f2.ctl"
