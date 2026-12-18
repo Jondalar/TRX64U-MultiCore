@@ -1193,7 +1193,7 @@ static void update_chips(void)
 #define foot_wm hc_foot(HCF_WM)
 #define foot_pm hc_foot(HCF_PM)
 static const int foot_all[] = { HCF_MENU, HCF_BROWSE, HCF_EDIT, HCF_DOWNLOAD, HCF_SET, HCF_SET_TAB, HCF_ET, HCF_BR_TXU, HCF_BR_ZIP, HCF_BR_INSPECT, HCF_BR_CFW, HCF_BR_BACKUP, HCF_BR_MEDIA, HCF_BR_PLAIN, HCF_BR_FILE,
-                                HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_ASK, HCF_BR_ASK_REG, HCF_BR_TXP, HCF_CFG_PATCH, HCF_CM_LIST, HCF_CM_EMPTY, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_BR_PATCH, HCF_SET_ASK };
+                                HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_ASK, HCF_BR_ASK_REG, HCF_BR_TXP, HCF_CFG_PATCH, HCF_CM_LIST, HCF_CM_EMPTY, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_BR_PATCH, HCF_SET_ASK, HCF_SET_ACT, HCF_SET_JOB };
 
 static lv_obj_t *vhold;                         // T229: the views built after the first frame live in this container (below the overlay): adding a child to the screen
                                                 // would put the overlay out of last place, and moving it back redraws the whole screen (600-800 ms on the board)
@@ -6292,6 +6292,19 @@ bool hostui_test_pm_geo(int which, int *x1, int *y1, int *x2, int *y2)
     lv_area_t a;
     lv_obj_get_coords(o, &a);
     *x1 = a.x1; *y1 = a.y1; *x2 = a.x2; *y2 = a.y2;
+    return true;
+}
+// UX flash texts (T327 S7, review 2026-12-18): the widths the tab 3 page gives its texts, for the render bench: a value of the data box and the note are one line each (a label wider
+// than its width is cut with "..." by trx_lbl_set), the help wraps in `help`. True when the page is built.
+bool hostui_test_fh_widths(int *val_w, int *note_w, int *help_w)
+{
+    if (!f_val[1] || !s_help.note || !s_help.help) {
+        return false;
+    }
+    lv_obj_update_layout(s_help.help);
+    *val_w = (int)(intptr_t)lv_obj_get_user_data(f_val[1]);
+    *note_w = (int)(intptr_t)lv_obj_get_user_data(s_help.note);
+    *help_w = (int)lv_obj_get_width(s_help.help);
     return true;
 }
 // S9: the settings page's rectangles for the render bench: row i (which >= 0), the info text (-1), the note (-2), the page (-3), tab k of the strip (-10 - k), the divider (-20), the data boxes of tab 2 (-21, -22); false when the object or a parent is hidden. The text of -1 / -2 through hostui_test_set_text.

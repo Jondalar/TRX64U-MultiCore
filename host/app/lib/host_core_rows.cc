@@ -1047,7 +1047,26 @@ int hc_set_divider(int tab)
 
 int hc_set_foot(void)
 {
-    return hc_nav().pw_ask ? HCF_SET_ASK : hc_nav().stab == 0 ? HCF_SET : hc_nav().stab == 3 ? HCF_SET_REG : HCF_SET_TAB;    // T305: the question's keys while it stands; T328 D14: tab 4 names A and DEL
+    if (hc_nav().pw_ask) {
+        return HCF_SET_ASK;                                    // T305: the question's keys while it stands
+    }
+    if (hc_nav().stab == 0) {
+        return HCF_SET;
+    }
+    if (hc_nav().stab == 3) {
+        return HCF_SET_REG;                                    // T328 D14: tab 4 names A and DEL
+    }
+    if (hc_nav().stab == 2) {                                  // T327 S7 (UX review 2026-12-18): an action row says RETURN run, a running job only <- stops
+        if (hc_fh_busy()) {
+            return HCF_SET_JOB;
+        }
+        int k[HC_SET_KINDS_CAP];
+        const int n = hc_set_kinds(k), i = hc_nav().ssel;
+        if (i >= 0 && i < n && (k[i] == SK_FREELOST || k[i] == SK_COMPACT || k[i] == SK_DELCOPY || k[i] == SK_FORMAT)) {
+            return HCF_SET_ACT;
+        }
+    }
+    return HCF_SET_TAB;
 }
 
 char hc_set_letter(int kind) { return kind == SK_REPORT ? 'B' : kind == SK_POWER_CYCLE ? 'P' : kind == SK_POWER_OFF ? 'O' : kind == SK_REGADD ? 'A' : 0; }   // T328 D14: A adds a registry
@@ -1109,14 +1128,8 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
     case SK_PROTECT:
         name = hc_set_name(SK_PROTECT);
         snprintf(v, sizeof(v), "%s", flashprot_enabled() ? "on" : "off");
-        if (with_help) {
-            static char prot_help[240];
-            char st[120];
-            flashprot_status_text(st, sizeof(st));
-            snprintf(prot_help, sizeof(prot_help), "%s %s", flashprot_enabled() ? "On: a large core gets the machine with the host and its app (flash 0x000000-0x3FFFFF) locked until power-off."
-                                                                                 : "Off: a large core can write the whole flash, the host and its app included.", st);
-            help = prot_help;
-        }
+        help = flashprot_enabled() ? "On: a large core's start locks the host and its app (flash 0x000000-0x3FFFFF) until power-off. LEFT/RIGHT: off."
+                                   : "Off: a large core can write the whole flash, the host included. LEFT/RIGHT: on, locks it until power-off.";   // UX review 2026-12-18: what it does and the key; the status registers are in the log at the handover
         break;
     case SK_WIFI:
         name = hc_set_name(SK_WIFI);
@@ -1174,8 +1187,7 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
     case SK_FHBACKUP:
         name = hc_set_name(SK_FHBACKUP);
         snprintf(v, sizeof(v), "%s", hc_fh_backup_text());
-        help = hc_fh_backup_medium() ? "Compact copies every file of /Flash to the medium first: slower, and a power cut leaves them there; the next start completes the rewrite."
-                                     : "Compact copies every file of /Flash to DDR2 first: fast, but lost with the power. LEFT/RIGHT choose the medium MultiCore runs from.";
+        help = "LEFT/RIGHT: DDR2 (fast) or the SD card / USB stick (survives a power cut).";
         break;
     case SK_FREELOST:
         name = hc_set_name(SK_FREELOST);

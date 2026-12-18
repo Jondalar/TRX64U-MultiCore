@@ -1441,12 +1441,14 @@ bool fh_free_lost(const FhIo &, FhResult *r)
     g_rig_fh = g_rig_fh == 1 ? 2 : g_rig_fh;
     return true;
 }
+void (*g_rig_fh_tick)(int pct);                        // a bench looks at the screen while Compact runs (the foot of a running job)
 bool fh_compact(const FhIo &, FhSink &, fh_progress_t prog, void *pctx, FhResult *r)
 {
     memset(r, 0, sizeof(*r));
     static const char *const what[3] = { "Backing up", "Writing back", "Checking" };
     for (int pct = 0; pct <= 100; pct += 5) {
         g_bench_ticks += 60;
+        if (g_rig_fh_tick) g_rig_fh_tick(pct);
         if (prog && prog(pctx, pct, what[pct < 40 ? 0 : pct < 90 ? 1 : 2]) && pct < 90) {
             r->why = "stopped with <- before anything was deleted";
             return false;

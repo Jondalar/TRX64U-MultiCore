@@ -55,8 +55,8 @@ page settings|System|UP/DOWN select    LEFT/RIGHT or RETURN change    1-4 tab   
     settings.esp|Inspect .cfw/.ue2 for ESP32|open|Looks into a firmware file for its ESP32 image set and version. RETURN opens the File Browser; pick the file there. Reads the file only, writes nothing.|
   tab 3|Flash|
     settings.appslot|Application slot|512 clusters (2048 KiB)|The room of the application slot in /Flash/trx: a large core's program must fit. LEFT/RIGHT change it by 64 clusters (256 KiB); stored at once, the slot follows at the next start.|
-    settings.protect|Protect Flash from updates|on|On: a large core gets the machine with the host and its app (flash 0x000000-0x3FFFFF) locked until power-off. Flash chip ef4018: status registers SR1 34, SR2 01 now.|
-    settings.fhbackup|Backup while compacting|DDR2|Compact copies every file of /Flash to DDR2 first: fast, but lost with the power. LEFT/RIGHT choose the medium MultiCore runs from.|
+    settings.protect|Protect Flash from updates|on|On: a large core's start locks the host and its app (flash 0x000000-0x3FFFFF) until power-off. LEFT/RIGHT: off.|
+    settings.fhbackup|Backup while compacting|DDR2|LEFT/RIGHT: DDR2 (fast) or the SD card / USB stick (survives a power cut).|
     settings.freelost|Free lost clusters||RETURN gives the clusters back that the FAT marks used and no file holds. No file changes.|DIV 
     settings.compact|Compact||RETURN asks first, then every file of /Flash is copied to the backup place and written back in one run each: the free space becomes one run. <- stops it before it deletes.|
     settings.delcopy|Delete the core copy||RETURN asks first, then the copy of the last large core in /Flash/legacy is deleted. It is a cache: the next start of a large core writes it again.|

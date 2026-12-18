@@ -39,7 +39,7 @@ bool fh_board_update_room(uint32_t rec_bytes);
 const char *fh_board_stage_guard(void);
 
 // Finding 3 of the review: one lock for every writer of /Flash (guardnote.h fdrive_*). Who keeps the F8 actions from starting: the holder of the lock in another task, or
-// "a file transfer (FTP)" while a file of /Flash is open for writing (the FTP server cannot take the lock); null: nobody.
+// "an FTP upload" while a file of /Flash is open for writing (the FTP server cannot take the lock); null: nobody.
 const char *fh_board_busy(void);
 bool fh_board_try_hold(const char *who);              // the F8 actions: at once or not at all
 void fh_board_release(void);

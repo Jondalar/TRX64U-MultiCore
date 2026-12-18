@@ -187,7 +187,7 @@ public:
     }
     void bottom() { set_hint(0xFFFFFFFFu); }
     // a file of /Flash open for writing by anyone (an FTP upload: the FTP server cannot take the drive's lock; FileManager knows its open files)
-    const char *writer() { return fm()->count_open_writes(FH_ROOT "/") > 0 ? "a file transfer (FTP)" : 0; }
+    const char *writer() { return fm()->count_open_writes(FH_ROOT "/") > 0 ? "an FTP upload" : 0; }
 };
 
 FmFs g_fs;
