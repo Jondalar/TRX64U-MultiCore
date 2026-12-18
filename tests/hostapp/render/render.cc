@@ -845,6 +845,12 @@ static void areas(void)
     area("F8 net: chips (network up)", hostui_test_chips(true), 770u * 40 + 6000);
     area("F1 switch", hostui_test_key(KEY_F1), VIEW + 35000);
     area("F1 menu: R (full check of the entry)", hostui_test_key('r'), 12000);   // two notes and the row's badge and picture
+    {                                                                      // UX review 0.3.5 finding 3: the note of R is R's own result, and it goes when the selection moves
+        const bool shown = hc_nav().note[0] != 0;
+        hostui_test_key(KEY_DOWN);
+        CHECK(shown && hc_nav().note[0] == 0);
+        printf("PASS UX review 0.3.5 finding 3: the boot menu's note after R shows after R and is gone after DOWN\n");
+    }
 }
 
 // T101 S9: the start-up. The splash is on the layer after the first step, a step changes only the bar and its label, and the

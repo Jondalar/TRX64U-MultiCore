@@ -262,3 +262,6 @@ Open, for Alex, one at a time:
     follow it where that is the origin); Contract stays "none, it replaces the host" (a large core has none); the address map has its own label, Map; there is no
     SHA-256 row (the manifest's bitstream hash is not shown). Render bench: `PASS UX review 0.3.5 finding 2: a large .cor's panel shows its manifest version
     (0.3.0), and its map under the label Map, no SHA-256 row`.
+  - Finding 3 (the boot menu kept R's note after the selection moved): `hc_nav_act` (`host_core_nav.cc`, HCX_MENU) clears the note on UP/DOWN/page when the selection
+    moves, as the editor, the settings and the File Browser (`browse_cursor`, `browse_page`: already so) do; R's own note shows after R, and the selected row's state
+    word shows after the next move. Render bench: `PASS UX review 0.3.5 finding 3: the boot menu's note after R shows after R and is gone after DOWN`.
