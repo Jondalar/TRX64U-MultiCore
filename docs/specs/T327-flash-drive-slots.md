@@ -207,12 +207,12 @@ Open, for Alex, one at a time:
     `fh_ensure_damaged`. Not done, as decided: the automatic paths still free lost chains of a drive whose walk is exact (the reviewer's further wish: no freeing at all without a question).
   - **3 (MEDIUM) The marker is lost with its sector.** The rewrite's marker is an entry of the root directory, a 4 KiB flash sector that the wipe and the write-back rewrite by erase and page
     programs; a cut inside it takes the marker with the entries around it. Now the container on the backup place carries a second witness, its **pending record** (`FhSink::set_pending`,
-    `pending`; a file `<backup>.pnd` of 20 bytes beside `flashdrive.bak` on a medium, the last 32 bytes of the DDR2 region): set after the read-back and before the marker is written
+    `pending`; a file `<backup>.pnd` of 24 bytes beside `flashdrive.bak` (token, serial, clusters, generation, CRC) on a medium, the last 32 bytes of the DDR2 region): set after the read-back and before the marker is written
     (so a cut inside the marker's own sector is covered too), cleared first by `discard` and by `begin_write`. `fh_restore_due` takes a container of this volume (serial number, clusters)
     named by the marker, or - no marker - pending with the container's token **and only while the drive lacks a file of it** (name and size, `drive_has_all`): a rewrite that was whole but
     could not clear its backup place (a card that takes no delete) leaves a pending record behind, and must not write old files over the person's new ones at every start. `fh_compact`
-    never overwrites a backup that is due (marker or pending), `fh_ensure` and the boot check write it back without the marker. PASS F14 (54 cuts at the FAT's and the root directory's sector
-    writes of a compaction, the sector erased or half programmed, 18 of them in the root directory: every file back, no lost cluster, no backup left; with the marker removed from a half
+    never overwrites a backup that is due (marker or pending), `fh_ensure` and the boot check write it back without the marker. PASS F14 (52 cuts at the FAT's and the root directory's sector
+    writes of a compaction, the sector erased or half programmed, 20 of them in the root directory: every file back, no lost cluster, no backup left; with the marker removed from a half
     written drive Compact is refused over the pending backup and leaves it byte-identical, the start writes it back, also with the backup in DDR2; a whole drive with a stuck pending record
     gets not one sector written at the start); controls `fh_pending_not_set`, `fh_pending_no_restore`, `fh_stale_pending_restores`, `fh_compact_over_pending`. Known edge: a medium that
     takes neither the removal nor the emptying of its pending record keeps it for good; the drive then is judged by `drive_has_all`, so a file the person deleted afterwards makes the start
@@ -244,3 +244,32 @@ Open, for Alex, one at a time:
     buffer) used by `fh_board_config`: checked in test_guard.cc. **13** temp file is `FA_CREATE_NEW` over four names, the marker pin is a file in the root only: PASS F17, controls `fh_tmp_always`, `fh_marker_anywhere`.
     **14** comments fixed (guardnote.h, flashhealth.h x2, fatwalk.h, flashhealth_board.h).
   - F5's lost-cluster proof is now explicit (one cut is given a chain the cut did not finish), as the 4 KiB sectors made natural lost clusters rare.
+- **The third fix check (2026-12-18, branch `rel035-fix3-flash`, findings B1-B7 and the numbers of the second review's §5).** Bench: `tests/hostapp/test_flashhealth.cc` F18 (B1, B3, B4+B7, B6), the sed controls in
+  `run_flashhealth.sh`; all earlier checks unchanged but for the pending record (24 bytes, see below) and the F14 numbers.
+  - **B4 (MEDIUM) The stage check missed the DDR2 pending record.** `fh_board_stage_guard` refuses while the DDR2 container is one that would be written back (`fh_restore_due(io, ddr2)`: the marker names it, or - marker lost
+    with its root directory sector - its own pending record does and the drive lacks a file of it), not only while the marker says "DDR2". `legacy_stage` asks after it holds `FdriveHold` (a start that waited out a boot check
+    that failed its restore sees the record afterwards); `core_stage` now waits for the drive's lock the same way (with the "Waiting for the flash drive" line) and asks after it. PASS F18 B4 (marker removed, pending only in
+    DDR2: refused until the start has written the files back); controls `fh_stage_marker_only`, `fh_stage_guard_off`. The lock order of `legacy_stage` / `core_stage` is board code: not benched.
+  - **B3 (MEDIUM) A stale pending record wrote an old backup over newer files.** Rule: *a pending record restores a drive only while no rewrite of its generation or a later one has finished on that drive.* The record carries a
+    generation (the drive's done marker plus one); a finished rewrite writes the done marker `/fhdone-<generation>.mrk` (an empty file in the root, kept by the wipe, not in the backup, one only: the older goes first) BEFORE it
+    clears anything, so the drive itself says the rewrite is over, wherever its backup place is (a pulled card cannot be written to). Order at the end: done marker, pending record (`FhSink::drop_pending`), marker, container
+    (a cut anywhere in between leaves the marker with its backup: the next start writes the same files again and ends the rewrite; the old order left a pending record over a drive that had moved on). `clear_pending` says
+    true only when the record is gone or the medium's folder is there to say so ("cannot stat" = not cleared); `fh_restore_due` takes a pending-only container only with a generation above the done marker's and while the
+    drive lacks a file of it. PASS F18 B3 (the power goes at the pending record's removal; the card is pulled at the end; in both a file that changed size afterwards is never written back; the second rewrite is generation 2
+    and replaces the first marker; a record on a medium that is not there is not cleared); controls `fh_pending_after_marker`, `fh_done_not_written`, `fh_stale_ignores_gen`, `fh_clear_unseen_ok`. Known edges: a done marker that
+    cannot be removed keeps its lower generation (a later record of a rewrite that was cut is then judged by the old marker; the restore it asks for is right); Format clears the marker, a record of an older format of the same
+    volume number is not taken (serial number and clusters must match).
+  - **B1 (MEDIUM) A torn directory sector freed the data of vanished files.** A directory entry of 32 bytes of 0xFF is no volume label: `fat_scan` counts it (`FatScan::torn`); `FhHealth::torn` (counted in `damaged`) and
+    `walk_exact`/`compactable` follow whenever clusters are held by no file (the vanished files' chains); the page and the boot note say "a directory ... erased" and name Format or a backup; free lost, Compact, `fh_ensure`
+    refuse. A drive whose erased entries hide no lost cluster (after a restore, which frees the lost chains and writes every file again) is not refused for them (`torn_seen` still counts them): the junk entries cannot be removed
+    through FatFS. D8 stays as decided for an exact walk. PASS F18 B1 (root sector erased: 128 entries, the chains of three files; every path refuses, not one sector written); control `fh_torn_ignored`.
+  - **B7 (LOW) A marker left by a DDR2 rewrite refused every start.** The stage check asks the DDR2 container, not the marker: with none there it refuses nothing. The boot check removes such a marker; when it cannot
+    (the drive refuses the delete) it says "holds the marker of a rewrite whose backup was in DDR2 ... cannot be removed. Compact stays refused: Format the flash drive (F8) clears it" and makes no claim about lost files. No extra
+    F8 row (Alex, 2026-12-18, translated: "No, Format is enough"). PASS F18 B7; control `fh_stuck_marker_text`.
+  - **B6 (LOW) A late medium was not waited for without a marker.** The 30 s wait now also runs when there is no marker but the root directory shows erased entries (`torn_seen`: the mark of a cut inside it) and no medium is in
+    yet; a medium that is in is looked at, not waited for. A drive with erased entries and no medium waits at every start until it is formatted. B3's rule does not cover this case (the record is not stale, the files were never
+    written). PASS F18 B6 (the stick comes at the 5th look: written back from its pending record); control `fh_boot_no_torn_wait`.
+  - **B2-a (LOW) Wrong reasons while the boot check holds the lock.** The setup's picture step (`host_core_wiz.cc`) says "Not saved: the flash drive is busy (<holder>)" through `hc_save_failed_text` when the host setting
+    cannot be written; the registry client's download (`regclient.cc`) says it through `FoFs::busy_why()`; F5's registry fix (`regaccess_board.cc`) puts the busy reason into F5's own line when the lock holder is another task.
+    Unit: `test_regclient.cc` (the download names the busy drive); the other two are board code and compile in the render rig.
+  - **7 The numbers.** F14 prints 52 cuts, 20 in the root directory; the second review's row above is corrected.

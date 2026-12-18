@@ -15,6 +15,8 @@ enum FhSlotId { FH_SLOT_BIT = 0, FH_SLOT_APP, FH_SLOT_REC, FH_SLOTS };
 #define FH_PATH_STAMP  "/legacy/fullcore.stm"
 #define FH_PATH_RSTAMP "/trx/hostrecovery.stm"
 #define FH_PATH_SECRET "/trx/tls.sessions"      // T239.4.2 D11: holds TLS session keys; never copied off the flash drive (a compaction drops it)
+#define FH_DONE_PREFIX "/fhdone-"               // "/fhdone-<generation>.mrk", an empty file in the root: the last rewrite that finished on this drive (T327 fix check, B3). A pending record of a
+                                                // generation not above it is stale. Kept by a rewrite (not in the backup, not wiped), replaced by the next one, cleared by Format
 #define FH_MARK_PREFIX "/fhrewrite-"            // "/fhrewrite-<token>-<serial>-<kept>.mrk", an empty file (no cluster) on the drive while a compaction rewrites it: names the
                                                 // backup (its token, the volume's serial number, 1 when the backup survives a power cut) the files are in
 
@@ -83,6 +85,8 @@ struct FhHealth {
     uint32_t bad, crosslinked, chain_errors;
     uint32_t damaged;          // files whose chain is shorter than their size (or that have no first cluster): the FAT is damaged (a torn sector). Nothing is freed or rewritten then, only a
                                // cut rewrite's restore may write; the person formats the drive or restores a backup
+    uint32_t torn;             // directory entries of 0xFF bytes (a directory sector erased by a cut) while clusters are held by no file: counted in `damaged`. The files they held are not known (their chains read as lost); nothing is freed or rewritten
+    uint32_t torn_seen;        // those entries whether or not clusters are lost (a restore frees the lost chains and writes every file again: the entries stay, harmless)
     uint32_t files, dirs;
     FhSlotState slot[FH_SLOTS];
     uint32_t slot_clusters;    // held by the slots
@@ -132,8 +136,11 @@ struct FhSink {
     virtual bool keeps() { return true; }                  // it survives a power cut
     // T327 review 2, finding 3: the container's own witness that the drive's files are only in it. Set before the drive is emptied, cleared by begin_write and discard. A cut inside a
     // root-directory sector of the drive can take the rewrite's marker with it; this one lives on the backup place, not in the FAT volume.
-    virtual bool set_pending(uint32_t token, uint32_t serial, uint32_t nclust) { (void)token; (void)serial; (void)nclust; return true; }
-    virtual bool pending(uint32_t *token, uint32_t *serial, uint32_t *nclust) { (void)token; (void)serial; (void)nclust; return false; }
+    // `gen` is the generation of the rewrite (one above the drive's done marker, FH_DONE_PREFIX): a pending record whose generation the drive's done marker has reached belongs to a rewrite
+    // that finished, and is never written back (T327 fix check, B3).
+    virtual bool set_pending(uint32_t token, uint32_t serial, uint32_t nclust, uint32_t gen) { (void)token; (void)serial; (void)nclust; (void)gen; return true; }
+    virtual bool pending(uint32_t *token, uint32_t *serial, uint32_t *nclust, uint32_t *gen) { (void)token; (void)serial; (void)nclust; (void)gen; return false; }
+    virtual bool drop_pending() { return true; }           // only the pending record goes (the end of a whole rewrite clears it before the marker); false: it is still there or cannot be known to be gone
 };
 
 #define FH_RAM_TAIL 32u
@@ -152,8 +159,9 @@ struct FhRamSink : FhSink {
     void end_read() { }
     bool discard();
     bool keeps() { return false; }
-    bool set_pending(uint32_t token, uint32_t serial, uint32_t nclust);
-    bool pending(uint32_t *token, uint32_t *serial, uint32_t *nclust);
+    bool set_pending(uint32_t token, uint32_t serial, uint32_t nclust, uint32_t gen);
+    bool pending(uint32_t *token, uint32_t *serial, uint32_t *nclust, uint32_t *gen);
+    bool drop_pending();
 };
 
 // A backup in one file of a medium (the SD card or a USB stick): survives a power cut. fs is the file layer of the medium (FoFs, coreapp/src/fileops.h).
