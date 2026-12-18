@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The content check of a MultiCore installer bundle before hand-over (T172 S5).
 
-  tools/check_bundle.py DIR [DIR...]      DIR holds the package files: manifest.json, c64_basic.bit, null_full.bit, hostapp.app,
+  tools/check_bundle.py DIR [DIR...]      DIR holds the package files: manifest.json, c64_basic.bit, null_full.bit, hostapp.app, recovery_slot.app, registry.u2a,
                                           trx64host_update_<sha8>.txu and trx64host_update_<sha8>_<date>.cfw/.ue2, of a release build (tag,
                                           manifest version x.y.z) trx64host_update_<x.y.z>.txu/.cfw/.ue2 (several DIRs are one set,
                                           ci/update.sh passes the downloaded inputs and the freshly built update files)
@@ -12,7 +12,8 @@ What it asserts, from the files and not from their names:
   - the two host bitstreams (c64_basic.bit, null_full.bit): the same design (header: design name, part XC7A50T) and the same host key (AXSS),
     and that key is the one the manifest names (layers.host.host_key)
   - the .txu: parses and verifies (txu_pack), host part == null_full.bit, app part == hostapp.app, host key == AXSS of null_full.bit,
-    version field == the bundle version of manifest.json (T221 D17), commit == the manifest's trx64_commit
+    version field == the bundle version of manifest.json (T221 D17), commit == the manifest's trx64_commit, and its member is registry.u2a byte for byte
+    (T239.4.2 D9: the host writes it to /Flash/trx; a .txu without it leaves the registry client off the board)
   - the .cfw and the .ue2 (both must exist): tools/trx_pkg_check.py with the bitstream and app (byte-equal, CRC, CHK, AXSS, app record), the
     manifest id of the package names the same <sha8> as the manifest.json; a release build's id is its version
   - the names (Alex 2026-11-18, translated: "with a tag it becomes the tag name, everywhere"): a release build's three update files are named
@@ -36,7 +37,7 @@ import trx_pkg_check as K      # noqa: E402
 import txu_pack as X           # noqa: E402
 import stamp_version as S      # noqa: E402
 
-INPUTS = ("c64_basic.bit", "null_full.bit", "hostapp.app", "recovery_slot.app")
+INPUTS = ("c64_basic.bit", "null_full.bit", "hostapp.app", "recovery_slot.app", "registry.u2a")
 
 
 def bit_header(bit):
@@ -159,6 +160,11 @@ def check(dirs):
             err(".txu: version '%s', expected '%s'" % (m["version"], want))
         if not man["trx64_commit"].startswith(m["commit"]):
             err(".txu: commit '%s' is not the package's %s" % (m["commit"], man["trx64_commit"]))
+        mem = X.member_of(blob, m)                 # T239.4.2 D9
+        if mem is None:
+            err(".txu: carries no member: the host would not get registry.u2a")
+        elif mem != ("registry.u2a", data["registry.u2a"]):
+            err(".txu: its member %s differs from the package's registry.u2a" % mem[0])
 
     # the .cfw and the .ue2
     for ext in ("cfw", "ue2"):
@@ -198,7 +204,8 @@ def _fixture(root, branch="t172", sha="0123456789abcdef0123456789abcdef01234567"
     recovery = body + struct.pack("<I", P.crc32(body))
     app = app[:30000] + recovery + app[30000 + len(recovery):]        # the host application carries its recovery image as a blob
     os.makedirs(root, exist_ok=True)
-    files = {"null_full.bit": bit, "c64_basic.bit": base, "hostapp.app": app, "recovery_slot.app": recovery}
+    reg = b"U2AP" + bytes((i * 5) & 0xFF for i in range(3001))          # registry.u2a (T239.4.2 D9): the .txu carries it as its member
+    files = {"null_full.bit": bit, "c64_basic.bit": base, "hostapp.app": app, "recovery_slot.app": recovery, "registry.u2a": reg}
     for n, b in files.items():
         open(os.path.join(root, n), "wb").write(b)
     man = {"trx64_commit": sha, "branch": branch, "version": ver, "parts": {"host_gateware": ver, "host_menu": ver, "core_app": ver, "cores": {}},
@@ -207,7 +214,7 @@ def _fixture(root, branch="t172", sha="0123456789abcdef0123456789abcdef01234567"
     json.dump(man, open(os.path.join(root, "manifest.json"), "w"))
     release = re.match(r"^\d+\.\d+\.\d+$", ver) is not None      # a tag build: its files and the id carry the version (ci/lib.sh file_id)
     stem = "trx64host_update_%s" % (ver if release else sha8)
-    open(os.path.join(root, stem + ".txu"), "wb").write(X.pack(bit, app, ver, sha[:15]))
+    open(os.path.join(root, stem + ".txu"), "wb").write(X.pack(bit, app, ver, sha[:15], member=("registry.u2a", reg)))
     code = bytes(range(256)) * 4
     blobs = P.build_blobs(bit, app, ver if release else "%s-%s" % (branch, sha8), sha[:15], sha[:15], rec=recovery)
     img = code + blobs
@@ -232,7 +239,7 @@ def selftest():
         if e:
             fails += ["the good fixture is refused: %s" % e]
         else:
-            print("good bundle: PASS (txu, cfw, ue2, versions, host key, design)")
+            print("good bundle: PASS (txu and its member registry.u2a, cfw, ue2, versions, host key, design)")
         rel = os.path.join(W, "release")
         _fixture(rel, branch="v0.2.0", ver="0.2.0")
         e = check([rel])
@@ -292,6 +299,13 @@ def selftest():
             app = open(os.path.join(d, "hostapp.app"), "rb").read()
             open(n, "wb").write(X.pack(TC.full_bit(frames=3300), app, "t172-" + sha8, "0123456789abcde"))
 
+        def txu_member(d, member):   # the package's .txu packed again with another member, or none (T239.4.2 D9: check_bundle is red without it)
+            n = glob.glob(os.path.join(d, "*.txu"))[0]
+            b = open(n, "rb").read()
+            m = X.parse(b)
+            parts = {q["kind"]: b[q["off"]:q["off"] + q["size"]] for q in m["parts"]}
+            open(n, "wb").write(X.pack(parts[X.KIND_HOST], parts[X.KIND_APP], m["version"], m["commit"], member=member))
+
         mutant("cfw_wrong_bitstream", cfw_other_bitstream, "differs from --bitstream")
         def cfw_no_recovery(d):   # an installer that writes no recovery program and no record: the gap of issue #196
             n = glob.glob(os.path.join(d, "*.cfw"))[0]
@@ -312,6 +326,7 @@ def selftest():
         mutant("recovery_not_in_app", recovery_other, "is not the image hostapp.app carries")
         mutant("txu_wrong_app", txu_other_app, ".txu: app part is not hostapp.app")
         mutant("txu_wrong_bitstream", txu_other_bit, ".txu: host part is not null_full.bit")
+        mutant("txu_no_member", lambda d: txu_member(d, None), ".txu: carries no member")
         def old_version(d):   # the cache hit of 2026-11-01: an app image stamped by an earlier commit, listed in the manifest as it is
             rw(d, "hostapp.app", lambda b: S.stamp(b, "old@1234abcd")[0])
             b = open(os.path.join(d, "hostapp.app"), "rb").read()

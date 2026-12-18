@@ -103,7 +103,8 @@ cp "$trxapps/hostapp.app" "$trxapps/hostapp.elf" "$trxapps/coreapp.bin" "$trxapp
 [ -s "$trxapps/recovery_slot.app" ] && cp "$trxapps/recovery_slot.app" "$out/" || mark_red package recovery "stage trxapps made no recovery_slot.app"
 # T180 D9: Unzip, the one application every core reads from <root>/cores/apps/; the release bundle takes it from here (tools/release_mc.sh)
 [ -s "$trxapps/unzip.u2a" ] && cp "$trxapps/unzip.u2a" "$out/" || mark_red package unzip "stage trxapps made no unzip.u2a"
-# T239.4.2 D9: the registry app, which the host loads from /Flash/trx/registry.u2a (not an app of <root>/cores/apps: ci/prerelease.sh leaves it out of that list)
+# T239.4.2 D9: the registry app, which the host loads from /Flash/trx/registry.u2a: the .txu below carries it as its member, the bundle beside the installer
+# (ci/prerelease.sh --registry), never among the apps of <root>/cores/apps
 [ -s "$trxapps/registry.u2a" ] && cp "$trxapps/registry.u2a" "$out/" || mark_red package registry "stage trxapps made no registry.u2a"
 # T261 D6/D7: trex_crt.u2a and online.u2a are TRX64-Ultimate's: they come with the bit-imports below (the pin's U2A field), not from this stage; softboot.u2a is not shipped.
 # T239.3 D17, T239.5 D14: the SDK package of this run (built by the stage trxapps or by the matrix's SDK lane; the SDK release of T261 D4 publishes it), beside the apps
@@ -307,9 +308,10 @@ sha="$(git -C "$ROOT" rev-parse --short=8 HEAD)"
 # in the partition, T123) and OUR host app, both from this run. The host part carries the host key (its AXSS stamp) and the host-app interface version it
 # provides; the app part the interface it needs. tools/txu_pack.py checks both like the host does before the first erase. No null_full.bit (the host lane is
 # red or left nothing): the file is not made and the red target says so - an app-only .txu is not made here on purpose, the update stage works from a whole run.
+# T239.4.2 D9: the registry app rides in the .txu as its member; the host writes it to /Flash/trx/registry.u2a (no registry.u2a: pack_txu_mc.sh refuses, the target is red).
 if [ -f "$out/null_full.bit" ] && [ -f "$out/hostapp.app" ]; then
   "$ROOT/tools/pack_txu_mc.sh" --host "$out/null_full.bit" --app "$out/hostapp.app" --branch "$(branch_slug)" --sha "$sha" --file-id "$(file_id)" --version "$("$ROOT/ci/version.sh" bundle)" \
-    --commit "$(git -C "$ROOT" rev-parse --short=15 HEAD)" --out "$out" || mark_red package txu "tools/pack_txu_mc.sh could not pack the .txu"
+    --commit "$(git -C "$ROOT" rev-parse --short=15 HEAD)" --out "$out" --member "$out/registry.u2a" || mark_red package txu "tools/pack_txu_mc.sh could not pack the .txu"
 else
   echo "no null_full.bit or hostapp.app in this package: no .txu"
 fi
