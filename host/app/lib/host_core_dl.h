@@ -56,6 +56,7 @@ void hc_dl_enter(void);                                                     // F
 bool hc_dl_poll(void);                                                      // D10, each pass of the screen's loop: true when the page is to be drawn again
 void hc_dl_leave(void);                                                     // F5 is left: the question ends, reg_close
 void hc_dl_view(HcDlView *v);
+const char *hc_dl_foot(const HcDlView *v);                               // the key bar of the view: v->foot, with "+/- page" when the list is longer than its window
 int hc_dl_ctx(void);                                                        // HCX_DOWNLOAD, or the question's / the gate's / the bar's context
 void hc_dl_key(int act);                                                    // an intent of those contexts
 int hc_dl_state(void);

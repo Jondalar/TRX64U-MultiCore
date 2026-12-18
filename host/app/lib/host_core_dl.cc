@@ -706,6 +706,20 @@ void hc_dl_view(HcDlView *v)
     v->foot = g_rc->update_count() ? HCF_DOWNLOAD : HCF_DL_NOU;   // T328 D21: the foot names U only while a row is marked update
 }
 
+// T209 D4, T328 D15: a list longer than its window names its paging keys as the foot's last words, as the File Browser's and the boot menu's do
+const char *hc_dl_foot(const HcDlView *v)
+{
+    if (v->foot < 0) {
+        return "";
+    }
+    const char *base = hc_foot(v->foot);
+    if ((v->foot != HCF_DOWNLOAD && v->foot != HCF_DL_NOU) || v->n <= v->rows) {
+        return base;
+    }
+    static char buf[320];
+    return hc_foot_page(buf, sizeof(buf), base, HCX_DOWNLOAD);
+}
+
 void hc_dl_key(int a)
 {
     const int ctx = hc_dl_ctx();

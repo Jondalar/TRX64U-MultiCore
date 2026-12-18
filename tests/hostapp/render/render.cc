@@ -4237,6 +4237,7 @@ static void nolock_scenario(const char *out)
 // wide: 576p PAL 720 x 540 (T259 D17), 480p NTSC 640 x 480, 800 x 600), the pages are laid out for it, and every visible object lies inside the canvas and is not cut by its
 // parent. The pictures (the mode's frame, the canvas at its place) go to the output directory.
 #define MCHECK(c) do { checks++; if (!(c)) { printf("FAIL MODES %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
+static int dl_foot_paged, dl_foot_plain;                                  // T328 D15: the modes whose F5 foot named +/- page (list longer than its window) / did not (it fits)
 extern void hostui_test_mode(int sys, int hdmi);
 extern bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2);
 extern bool hostui_test_set_label(int i, int which, int lab[4], int bx[4], int *bw, bool *over_marks);
@@ -4411,6 +4412,19 @@ static void modes_pages(const char *out)
             snprintf(keep, sizeof(keep), "%s", g_root);
             snprintf(g_root, sizeof(g_root), "%s_dl", keep);
             hostui_test_key(KEY_F5); page("download");
+            {   // T328 D15: + and - page F5's list; its foot names them as its last words exactly when the list is longer than its window (T209 D4)
+                const std::string d = rows_of("download");
+                int n = 0, shown = 0;
+                const size_t sb = d.find("  sub|");
+                if (sb != std::string::npos) sscanf(d.c_str() + sb + 6, "%d", &n);
+                for (size_t q = d.find("  row|"); q != std::string::npos; q = d.find("  row|", q + 1)) shown++;
+                const char *ft = hostui_test_foot();
+                const size_t fl = strlen(ft), pl = strlen("    +/- page");
+                const bool pg = fl > pl && !strcmp(ft + fl - pl, "    +/- page");
+                MCHECK(n > 0 && shown > 0 && pg == (n > shown) && strstr(ft, "R read again"));
+                dl_foot_paged += n > shown && pg;
+                dl_foot_plain += n <= shown && !pg;
+            }
             int r1[4], r2[4];
             MCHECK(hostui_test_set_geo(-30, &r1[0], &r1[1], &r1[2], &r1[3]) && hostui_test_set_geo(-31, &r2[0], &r2[1], &r2[2], &r2[3]) && r2[1] > r1[3] && r2[3] <= g_pl_h);
             hostui_test_key('u'); page("download-ask"); hostui_test_key(KEY_ESCAPE);
@@ -4470,6 +4484,13 @@ static void modes_pages(const char *out)
     }
     hostui_test_mode(VID_SYS_PAL50, VID_HDMI_1080P);               // and back: the menu is not left at the small size
     MCHECK(hostui_test_canvas_w() == 960 && g_pl_w == 1920 && g_pl_h == 1080);
+    {
+        const bool ok = dl_foot_paged > 0 && dl_foot_plain > 0 && dl_foot_paged + dl_foot_plain == (int)(sizeof(modes) / sizeof(modes[0])) && hostui_test_foot_overflow() == 0;
+        checks++;
+        fails += !ok;
+        printf("%s T328 D15: F5's foot ends with \"+/- page\" at the %d modes whose window is shorter than the list (10 entries), not at the %d where it fits; R read again "
+               "in it; every foot of the host, F5's paged ones too, is one line (two in the compact modes)\n", ok ? "PASS" : "FAIL", dl_foot_paged, dl_foot_plain);
+    }
 }
 
 

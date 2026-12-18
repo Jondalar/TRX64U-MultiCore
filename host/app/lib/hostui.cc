@@ -1713,7 +1713,7 @@ static void update_download(void)
     }
     trx_lbl_set(dl_help.help, v.note[0] || nolist ? "" : v.help);
     trx_question_line(dl_help.note, v.note, tone_col(v.note_tone));
-    set_foot(foot_label, v.foot >= 0 ? hc_foot(v.foot) : "");
+    set_foot(foot_label, hc_dl_foot(&v));
 }
 
 // The screen's side of F5's actions (host_core_dl.cc): a download draws its bar and reads <- between its chunks
@@ -5741,6 +5741,14 @@ int hostui_test_foot_overflow(void)
         lv_point_t sz;
         lv_text_get_size(&sz, f, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         bad += COMPACT ? sz.x > 2 * (SW - 20) - 40 : sz.x > SW - 28;     // the compact footer has two lines
+    }
+    static const int paged[] = { HCF_DOWNLOAD, HCF_DL_NOU };          // T328 D15: F5's list longer than its window adds "+/- page"
+    for (unsigned v = 0; v < sizeof(paged) / sizeof(paged[0]); v++) {
+        char b[320];
+        const char *f = hc_foot_page(b, sizeof(b), hc_foot(paged[v]), HCX_DOWNLOAD);
+        lv_point_t sz;
+        lv_text_get_size(&sz, f, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        bad += COMPACT ? sz.x > 2 * (SW - 20) - 40 : sz.x > SW - 28;
     }
     return bad;
 }
