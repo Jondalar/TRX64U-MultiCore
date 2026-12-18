@@ -311,22 +311,8 @@ bool hc_fh_free_lost(char *note, int n)
     return ok;
 }
 
-// The backup of a cut rewrite, wherever it is (DDR2 kept over a reset, or the medium): null when none of this drive's is there.
-static FhSink *due_backup(const FhIo &io)
-{
-    FhSink *d = fh_board_sink_ddr2();
-    if (d && fh_restore_due(io, *d)) {
-        return d;
-    }
-    delete d;
-    char nm[24] = "";
-    FhSink *m = fh_board_sink_medium(nm, sizeof(nm));
-    if (m && fh_restore_due(io, *m)) {
-        return m;
-    }
-    delete m;
-    return 0;
-}
+// The backup of a cut rewrite, wherever it is (DDR2 kept over a reset, or any medium that is in): null when none of this drive's is there.
+static FhSink *due_backup(const FhIo &io) { return fh_board_find_backup(io); }
 
 bool hc_fh_compact(char *note, int n)
 {

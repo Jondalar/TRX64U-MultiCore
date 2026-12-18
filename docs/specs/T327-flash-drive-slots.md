@@ -205,3 +205,20 @@ Open, for Alex, one at a time:
     boot note) leaves the lost-cluster sentence out. PASS F13 (a FAT sector erased by a cut during an unrelated write, as the review's probe; and one half programmed, with a free run left
     in the intact part and the slots missing: not one sector written, no backup made, the page text; the same drive without the cut makes its slots); controls `fh_damage_ignored`,
     `fh_ensure_damaged`. Not done, as decided: the automatic paths still free lost chains of a drive whose walk is exact (the reviewer's further wish: no freeing at all without a question).
+  - **3 (MEDIUM) The marker is lost with its sector.** The rewrite's marker is an entry of the root directory, a 4 KiB flash sector that the wipe and the write-back rewrite by erase and page
+    programs; a cut inside it takes the marker with the entries around it. Now the container on the backup place carries a second witness, its **pending record** (`FhSink::set_pending`,
+    `pending`; a file `<backup>.pnd` of 20 bytes beside `flashdrive.bak` on a medium, the last 32 bytes of the DDR2 region): set after the read-back and before the marker is written
+    (so a cut inside the marker's own sector is covered too), cleared first by `discard` and by `begin_write`. `fh_restore_due` takes a container of this volume (serial number, clusters)
+    named by the marker, or - no marker - pending with the container's token **and only while the drive lacks a file of it** (name and size, `drive_has_all`): a rewrite that was whole but
+    could not clear its backup place (a card that takes no delete) leaves a pending record behind, and must not write old files over the person's new ones at every start. `fh_compact`
+    never overwrites a backup that is due (marker or pending), `fh_ensure` and the boot check write it back without the marker. PASS F14 (54 cuts at the FAT's and the root directory's sector
+    writes of a compaction, the sector erased or half programmed, 18 of them in the root directory: every file back, no lost cluster, no backup left; with the marker removed from a half
+    written drive Compact is refused over the pending backup and leaves it byte-identical, the start writes it back, also with the backup in DDR2; a whole drive with a stuck pending record
+    gets not one sector written at the start); controls `fh_pending_not_set`, `fh_pending_no_restore`, `fh_stale_pending_restores`, `fh_compact_over_pending`. Known edge: a medium that
+    takes neither the removal nor the emptying of its pending record keeps it for good; the drive then is judged by `drive_has_all`, so a file the person deleted afterwards makes the start
+    write the backup's files back once more (stated, not hidden). The F8 compaction's retry and the boot check use one finder (`fh_board_find_backup`).
+  - **5 (LOW) After a DDR2 restore at boot D8 step 2 used the DDR2 backup.** The boot check restores from the sink the cut's backup is in and calls `fh_ensure` with the medium's sink
+    (D8: "with the backup on the medium"). Covered by F14 (restore from DDR2, then the slots checked).
+  - **6 (LOW) `cut_backup` waited 30 s for DDR2 and looked at the first medium only.** The marker's `keeps` is read first (a DDR2 backup is not waited for); the backup is looked for in DDR2, on
+    the SD card and on every USB stick (`fh_board_find_backup`, also used by F8's Compact). Not separately benched: the scenario needs a second medium in the fake; F14 and F8 run through the
+    same finder with the SD card, the 30 s wait is F8's.

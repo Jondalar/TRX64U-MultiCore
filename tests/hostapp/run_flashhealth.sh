@@ -37,6 +37,7 @@ build "$D/test_flashhealth" "${srcs[@]}"
 fh_control() {   # name, source file name (in $H), sed expression, the tests that cover it (test_flashhealth's names)
   local name="$1" src="$2" expr="$3" bad="$D/mut_$1.cc" list=()
   shift 3
+  [[ -z "${FH_CONTROLS:-}" || "$name" =~ $FH_CONTROLS ]] || return 0      # FH_CONTROLS=regex: only the controls it matches (while working on one)
   sed -e "$expr" "$H/$src" > "$bad"
   cmp -s "$bad" "$H/$src" && { echo "CONTROL $name: the sed changed nothing" >&2; exit 1; }
   for f in "${srcs[@]}"; do if [ "$(basename "$f")" = "$src" ]; then list+=("$bad"); else list+=("$f"); fi; done
@@ -73,16 +74,21 @@ fh_control fh_no_immediate_restore flashhealth.cc 's/    if (fh_restore(io, sink
 # finding 5: the restore frees what a cut left; a chain the cut did not finish is freeable; Compact never overwrites the backup of a cut rewrite
 fh_control fh_restore_no_free flashhealth.cc 's/    if (h.ok \&\& h.lost_freeable) {/    if (false) {/' f5
 fh_control fh_lost_endmark_only fatwalk.cc 's/            if (s->owner\[nx - 2\] == FAT_OWN_FREE) { good = true; break; }/            if (s->owner[nx - 2] == FAT_OWN_FREE) break;/' f5
-fh_control fh_compact_over_cut flashhealth.cc 's/    if (cut_pending(io, h)) {/    if (false) {/' f5
+fh_control fh_compact_over_cut flashhealth.cc 's/    if (cut_pending(io, h) || backup_pending(io, sink)) {/    if (false) {/' f5
 # finding 6: a small slot is no missing slot; no rewrite that cannot hold the slots
 fh_control fh_small_is_missing flashhealth.cc 's/            missing\[q\] = !t.exists || (q != FH_SLOT_REC \&\& !t.one_run);/            missing[q] = !t.exists || t.small || (q != FH_SLOT_REC \&\& !t.one_run);/' f6
 fh_control fh_rewrite_without_room flashhealth.cc 's/            if (have < need) {/            if (false) {/' f6
 # finding 8: only the backup the drive's marker names is written back; the start waits for a late medium
-fh_control fh_restore_any_token flashhealth.cc 's/    return this_volume \&\& m.token == v.token;/    return this_volume;/' f8
+fh_control fh_restore_any_token flashhealth.cc 's/        return m.serial == g.serial \&\& m.token == v.token;/        return m.serial == g.serial;/' f8
 fh_control fh_boot_no_wait flashhealth_board.cc 's/    for (int i = 0; i < 60; i++) {/    for (int i = 0; i < 1; i++) {/' f8
 # finding 10: f_expand searches from the bottom
 fh_control fh_expand_from_hint flashhealth_board.cc 's/            fil_of(f)->obj.fs->last_clst = 0xFFFFFFFFu;/            ;/' f9
 # review 2, finding 1: a file whose chain ends before its size is damage; the boot check makes no slot on a torn FAT
 fh_control fh_damage_ignored fatwalk.cc 's/s\.damaged++;/;/' f13
 fh_control fh_ensure_damaged flashhealth.cc 's/^        if (h\.damaged) {/        if (false) {/' f13
+# review 2, finding 3: the backup's own pending record is the second witness of a cut rewrite
+fh_control fh_pending_not_set flashhealth.cc 's/    if (ok \&\& !sink.set_pending(token, h.scan.g.serial, h.scan.g.nclust)) {/    if (false) {/' f14
+fh_control fh_pending_no_restore flashhealth.cc 's/    return !drive_has_all(io, sink);/    return false;/' f14
+fh_control fh_stale_pending_restores flashhealth.cc 's/    return !drive_has_all(io, sink);/    return true;/' f14
+fh_control fh_compact_over_pending flashhealth.cc 's/ || backup_pending(io, sink)) {/) {/' f14
 echo "run_flashhealth: ok"

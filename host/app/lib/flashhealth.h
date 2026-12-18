@@ -120,17 +120,22 @@ struct FhSink {
     virtual bool begin_read() = 0;                         // false: there is none
     virtual int read(void *buf, uint32_t n) = 0;           // bytes read, 0 at the end, -1 on error
     virtual void end_read() = 0;
-    virtual bool discard() = 0;                            // the backup is not needed any more; false: it could not be removed
+    virtual bool discard() = 0;                            // the backup is not needed any more (its pending state goes first); false: it could not be removed
     virtual bool keeps() { return true; }                  // it survives a power cut
+    // T327 review 2, finding 3: the container's own witness that the drive's files are only in it. Set before the drive is emptied, cleared by begin_write and discard. A cut inside a
+    // root-directory sector of the drive can take the rewrite's marker with it; this one lives on the backup place, not in the FAT volume.
+    virtual bool set_pending(uint32_t token, uint32_t serial, uint32_t nclust) { (void)token; (void)serial; (void)nclust; return true; }
+    virtual bool pending(uint32_t *token, uint32_t *serial, uint32_t *nclust) { (void)token; (void)serial; (void)nclust; return false; }
 };
 
+#define FH_RAM_TAIL 32u
 // A backup in memory (DDR2: the caller gives the region). Lost with the power.
 struct FhRamSink : FhSink {
     uint8_t *base;
     uint64_t cap, len, pos;
     FhRamSink(void *b, uint64_t c) : base((uint8_t *)b), cap(c), len(0), pos(0) { }
     const char *where() { return "DDR2"; }
-    uint64_t capacity() { return cap; }
+    uint64_t capacity() { return cap > FH_RAM_TAIL ? cap - FH_RAM_TAIL : 0; }   // the last bytes of the region hold the pending record
     bool begin_write();
     bool append(const void *buf, uint32_t n);
     bool end_write();
@@ -139,6 +144,8 @@ struct FhRamSink : FhSink {
     void end_read() { }
     bool discard();
     bool keeps() { return false; }
+    bool set_pending(uint32_t token, uint32_t serial, uint32_t nclust);
+    bool pending(uint32_t *token, uint32_t *serial, uint32_t *nclust);
 };
 
 // A backup in one file of a medium (the SD card or a USB stick): survives a power cut. fs is the file layer of the medium (FoFs, coreapp/src/fileops.h).
@@ -171,7 +178,8 @@ bool fh_compact(const FhIo &io, FhSink &sink, fh_progress_t prog, void *pctx, Fh
 bool fh_restore(const FhIo &io, FhSink &sink, fh_progress_t prog, void *pctx, FhResult *r);
 // Is there a complete backup in `sink` (whatever drive it was made from)?
 bool fh_backup_pending(FhSink &sink);
-// Is the backup in `sink` the one of this drive's cut rewrite: complete, made from this volume (serial number, clusters) and named by the drive's marker (FH_MARK_PREFIX)?
+// Is the backup in `sink` the one of this drive's cut rewrite: complete, made from this volume (serial number, clusters) and named by the drive's marker (FH_MARK_PREFIX) - or,
+// when the marker is gone (a cut inside the root directory's sector), pending on the backup place itself (FhSink::set_pending) while the drive lacks a file of it?
 bool fh_restore_due(const FhIo &io, FhSink &sink);
 // The drive's marker names a backup in DDR2 (lost with the power): true. fh_forget_cut removes the marker - the board does it when no DDR2 backup is due after a
 // start, so the drive is not held for a backup that is gone.

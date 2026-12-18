@@ -222,10 +222,33 @@ void fh_problem(const FhHealth &h, char *out, int max)
 }
 
 // ---- the sinks -----------------------------------------------------------------------------------------------------------------------------------------
-bool FhRamSink::begin_write() { len = 0; pos = 0; return true; }
+// the pending record: { magic "FHP1", token, serial, nclust, crc of the first 16 bytes } in the last bytes of the region / in the file beside the backup
+struct PendRec {
+    uint32_t magic, token, serial, nclust, crc;
+};
+#define PEND_MAGIC 0x31504846u
+static void pend_make(PendRec *p, uint32_t token, uint32_t serial, uint32_t nclust)
+{
+    p->magic = PEND_MAGIC;
+    p->token = token;
+    p->serial = serial;
+    p->nclust = nclust;
+    p->crc = crc_update(0, p, 16);
+}
+static bool pend_ok(const PendRec &p) { return p.magic == PEND_MAGIC && p.crc == crc_update(0, &p, 16); }
+
+bool FhRamSink::begin_write()
+{
+    len = 0;
+    pos = 0;
+    if (cap >= FH_RAM_TAIL) {
+        memset(base + cap - FH_RAM_TAIL, 0, FH_RAM_TAIL);       // a new container is not pending
+    }
+    return true;
+}
 bool FhRamSink::append(const void *buf, uint32_t n)
 {
-    if (len + n > cap) {
+    if (len + n > capacity()) {
         return false;
     }
     memcpy(base + len, buf, n);
@@ -237,7 +260,7 @@ bool FhRamSink::begin_read()
 {
     pos = 0;
     if (!len) {
-        len = cap;                                 // a new object over the region: the records say where the container ends
+        len = capacity();                          // a new object over the region: the records say where the container ends
     }
     return cap >= 4 && !memcmp(base, "FHB1", 4);
 }
@@ -251,19 +274,48 @@ int FhRamSink::read(void *buf, uint32_t n)
 }
 bool FhRamSink::discard()
 {
+    if (cap >= FH_RAM_TAIL) {
+        memset(base + cap - FH_RAM_TAIL, 0, FH_RAM_TAIL);       // not pending first
+    }
     memset(base, 0, cap < 64 ? (size_t)cap : 64);   // the first record goes: no later object finds the container
     len = 0;
+    return true;
+}
+bool FhRamSink::set_pending(uint32_t token, uint32_t serial, uint32_t nclust)
+{
+    PendRec p;
+    pend_make(&p, token, serial, nclust);
+    if (cap < FH_RAM_TAIL) {
+        return false;
+    }
+    memcpy(base + cap - FH_RAM_TAIL, &p, sizeof(p));
+    return true;
+}
+bool FhRamSink::pending(uint32_t *token, uint32_t *serial, uint32_t *nclust)
+{
+    PendRec p;
+    if (cap < FH_RAM_TAIL) {
+        return false;
+    }
+    memcpy(&p, base + cap - FH_RAM_TAIL, sizeof(p));
+    if (!pend_ok(p)) {
+        return false;
+    }
+    *token = p.token;
+    *serial = p.serial;
+    *nclust = p.nclust;
     return true;
 }
 
 namespace {
 struct FileSink : FhSink {
     FoFs *fs;
-    char path[96], name[24];
+    char path[96], pnd[104], name[24];
     void *h;
     FileSink(FoFs *f, const char *p, const char *m) : fs(f), h(0)
     {
         snprintf(path, sizeof(path), "%s", p);
+        snprintf(pnd, sizeof(pnd), "%s.pnd", p);                // the pending record: a file of its own beside the container
         snprintf(name, sizeof(name), "%s", m);
     }
     const char *where() { return name; }
@@ -272,7 +324,17 @@ struct FileSink : FhSink {
         uint64_t b = 0;
         return fs->free_bytes(path, &b) ? b : 0;
     }
-    bool begin_write() { h = fs->open_write(path); return h != 0; }
+    // the pending record goes: the file is removed, else emptied (an empty record is none). false: neither worked
+    bool clear_pending()
+    {
+        FoStat st;
+        if (!fs->stat(pnd, &st) || fs->remove(pnd)) {
+            return true;
+        }
+        void *t = fs->open_write(pnd);
+        return t && fs->close(t) && fs->stat(pnd, &st) && st.size == 0;
+    }
+    bool begin_write() { clear_pending(); h = fs->open_write(path); return h != 0; }
     bool append(const void *buf, uint32_t n) { return h && fs->write(h, buf, n); }
     bool end_write() { bool ok = h && fs->close(h); h = 0; return ok; }
     bool begin_read() { h = fs->open_read(path); return h != 0; }
@@ -280,12 +342,41 @@ struct FileSink : FhSink {
     void end_read() { if (h) fs->close(h); h = 0; }
     bool discard()
     {
+        const bool pc = clear_pending();                         // first: a container that is not pending is never written back without its marker
         FoStat st;
         if (!fs->stat(path, &st) || fs->remove(path)) {
-            return true;
+            return pc;
         }
         void *t = fs->open_write(path);                 // it cannot be removed: emptied, it is no container any more
-        return t && fs->close(t) && fs->stat(path, &st) && st.size == 0;
+        return pc && t && fs->close(t) && fs->stat(path, &st) && st.size == 0;
+    }
+    bool set_pending(uint32_t token, uint32_t serial, uint32_t nclust)
+    {
+        PendRec p;
+        pend_make(&p, token, serial, nclust);
+        void *t = fs->open_write(pnd);
+        bool ok = t && fs->write(t, &p, sizeof(p));
+        if (t) {
+            ok = fs->close(t) && ok;
+        }
+        return ok;
+    }
+    bool pending(uint32_t *token, uint32_t *serial, uint32_t *nclust)
+    {
+        void *t = fs->open_read(pnd);
+        if (!t) {
+            return false;
+        }
+        PendRec p;
+        const int n = fs->read(t, &p, sizeof(p));
+        fs->close(t);
+        if (n != (int)sizeof(p) || !pend_ok(p)) {
+            return false;
+        }
+        *token = p.token;
+        *serial = p.serial;
+        *nclust = p.nclust;
+        return true;
     }
 };
 }
@@ -506,18 +597,73 @@ static void mark_remove(const FhIo &io)
     }
 }
 
+// Does the drive hold every file of the container with the size the container says? (The data is not compared: the question is whether a rewrite that lost its marker got as far
+// as writing every file, or was cut before it.) The sink is read from its start.
+static bool drive_has_all(const FhIo &io, FhSink &sink)
+{
+    FhHealth h;
+    FhConfig cfg = FH_DEFAULT_CONFIG;
+    if (!fh_check(io, cfg, 0, 0, &h)) {
+        fh_release(&h);
+        return false;
+    }
+    uint8_t *buf = (uint8_t *)malloc(IOBUF);
+    bool all = buf != 0 && sink.begin_read();
+    if (all) {
+        Rd r = { &sink, 0 };
+        char path[FAT_PATH_MAX + 8];
+        RecHdr hd;
+        VolInfo vi;
+        all = get_vol(r, &vi);
+        while (all && get_hdr(r, &hd, path, sizeof(path)) && hd.type != RT_END) {
+            if (hd.type == RT_FILE) {
+                bool there = false;
+                for (int i = 0; i < h.scan.n && !there; i++) {
+                    there = !h.ent[i].dir && h.ent[i].size == hd.size && !strcasecmp(h.ent[i].path, path);
+                }
+                all = there && get_data(r, hd.size, buf, IOBUF, 0, 0);
+            } else if (hd.type != RT_DIR) {
+                all = false;
+            }
+        }
+        sink.end_read();
+    }
+    free(buf);
+    fh_release(&h);
+    return all;
+}
+
 bool fh_restore_due(const FhIo &io, FhSink &sink)
 {
     FatGeo g;
     Mark m;
     VolInfo v;
     // the marker first (a walk of the drive), the container (read whole, maybe from a card) only when there is one
-    if (fat_geometry(io.rd, io.rctx, &g) != FAT_OK || !mark_read(io, &m) || m.serial != g.serial || !read_container(sink, &v)) {
+    if (fat_geometry(io.rd, io.rctx, &g) != FAT_OK || !read_container(sink, &v)) {
         return false;
     }
-    const bool this_volume = v.serial == g.serial && v.nclust == g.nclust;
-    return this_volume && m.token == v.token;
+    if (v.serial != g.serial || v.nclust != g.nclust) {
+        return false;
+    }
+    if (mark_read(io, &m)) {
+        return m.serial == g.serial && m.token == v.token;
+    }
+    // no marker: a cut inside the root directory's sector took it (finding 3). The container's own pending record says the files are only in it; it counts while the drive lacks one
+    // of its files - a rewrite that was whole but could not clear its backup place leaves a pending record behind, and must not write old files over new ones at every start
+    uint32_t pt, ps, pn;
+    if (!sink.pending(&pt, &ps, &pn) || pt != v.token || ps != g.serial || pn != g.nclust) {
+        return false;
+    }
+    return !drive_has_all(io, sink);
 }
+
+// the backup place carries a pending record (the container is read only then: a place without one is not a cut rewrite's, unless the marker says so)
+static bool backup_pending_flag(FhSink &sink)
+{
+    uint32_t a, b, c;
+    return sink.pending(&a, &b, &c);
+}
+static bool backup_pending(const FhIo &io, FhSink &sink) { return backup_pending_flag(sink) && fh_restore_due(io, sink); }
 
 bool fh_cut_in_ram(const FhIo &io)
 {
@@ -887,7 +1033,7 @@ bool fh_compact(const FhIo &io, FhSink &sink, fh_progress_t prog, void *pctx, Fh
         fh_release(&h);
         return false;
     }
-    if (cut_pending(io, h)) {                                  // the backup of a cut rewrite is the only whole copy: it is written back, never overwritten
+    if (cut_pending(io, h) || backup_pending(io, sink)) {      // the backup of a cut rewrite is the only whole copy: it is written back, never overwritten (the marker, or the backup's own pending record)
         r->why = "a rewrite was cut: its files must be written back from its backup first";
         fh_release(&h);
         return false;
@@ -932,6 +1078,10 @@ bool fh_compact(const FhIo &io, FhSink &sink, fh_progress_t prog, void *pctx, Fh
     bool ok = backup_all(io, h, sink, prog, pctx, &records, &token, &r->why);
     if (ok && (!read_container(sink, &v) || v.records != records || v.token != token)) {
         r->why = "the backup does not read back whole: nothing was changed";     // read back before anything is deleted
+        ok = false;
+    }
+    if (ok && !sink.set_pending(token, h.scan.g.serial, h.scan.g.nclust)) {       // the second witness, before the first: a cut inside the marker's own sector may take the root's entries
+        r->why = "the backup place cannot take the pending record: nothing was changed";
         ok = false;
     }
     if (ok && !mark_write(io, token, h.scan.g.serial, sink.keeps())) {
@@ -997,8 +1147,9 @@ bool fh_ensure(const FhIo &io, const FhConfig &cfg, FhSink *sink, fh_progress_t 
         fh_check(io, cfg, 0, 0, &h0);
         const bool cut = cut_pending(io, h0), incomplete = h0.ok && h0.incomplete;
         fh_release(&h0);
-        if (cut) {
-            if (!sink || !fh_restore_due(io, *sink)) {
+        const bool due = sink && (cut || backup_pending_flag(*sink)) && fh_restore_due(io, *sink);   // with the marker, or pending on the backup place alone (finding 3)
+        if (cut || due) {
+            if (!due) {
                 r->why = "a rewrite of the flash drive was cut and its backup is not here: put the medium with flashdrive.bak in and restart";
                 return false;
             }

@@ -206,27 +206,69 @@ uint32_t fh_board_app_clusters(void) { return g_app_clusters; }
 
 FhSink *fh_board_sink_ddr2(void) { return new FhRamSink(ddr2_base, ddr2_cap); }
 
-FhSink *fh_board_sink_medium(char *name, int max)
+// medium i: 0 the SD card, 1-4 the USB sticks 0-3 (the order the boot looks in); null when it is not in
+static FhSink *medium_at(int i, char *name, int max)
 {
     FoFs *fo = hostfs_fo();
     FoStat st;
-    if (fo->stat("/SD", &st) && st.dir) {
+    char p[24], b[40];
+    if (i == 0) {
+        if (!fo->stat("/SD", &st) || !st.dir) {
+            return 0;
+        }
         snprintf(name, (size_t)max, "SD card");
         return fh_file_sink(fo, "/SD/flashdrive.bak", "SD card");
     }
-    for (int i = 0; i < 4; i++) {
-        char p[24], b[40];
-        snprintf(p, sizeof(p), "/USB%d", i);
-        if (fo->stat(p, &st) && st.dir) {
-            snprintf(name, (size_t)max, "USB stick");
-            snprintf(b, sizeof(b), "%s/flashdrive.bak", p);
-            return fh_file_sink(fo, b, "USB stick");
+    snprintf(p, sizeof(p), "/USB%d", i - 1);
+    if (!fo->stat(p, &st) || !st.dir) {
+        return 0;
+    }
+    snprintf(name, (size_t)max, "USB stick");
+    snprintf(b, sizeof(b), "%s/flashdrive.bak", p);
+    return fh_file_sink(fo, b, "USB stick");
+}
+
+FhSink *fh_board_sink_medium(char *name, int max)
+{
+    for (int i = 0; i < 5; i++) {
+        FhSink *m = medium_at(i, name, max);
+        if (m) {
+            return m;
         }
     }
     return 0;
 }
 
+// The backup of a cut rewrite of this drive, wherever it is: DDR2 (kept over a reset), else on any medium that is in (a backup written to a stick while no card was in is found
+// once a card is in too). null: none is there.
+FhSink *fh_board_find_backup(const FhIo &io)
+{
+    FhSink *d = fh_board_sink_ddr2();
+    if (fh_restore_due(io, *d)) {
+        return d;
+    }
+    delete d;
+    for (int i = 0; i < 5; i++) {
+        char nm[24];
+        FhSink *m = medium_at(i, nm, sizeof(nm));
+        if (m && fh_restore_due(io, *m)) {
+            return m;
+        }
+        delete m;
+    }
+    return 0;
+}
+
 const char *fh_board_note(void) { return g_note; }
+
+const char *fh_board_stage_guard(void)
+{
+    FhIo io;
+    if (!fh_board_io(&io) || !fh_cut_in_ram(io)) {
+        return 0;
+    }
+    return "The files of the flash drive are only in DDR2 (a rewrite was cut): F8, Flash Health, Compact writes them back first. Do not power off";
+}
 
 static int log_progress(void *, int pct, const char *what)
 {
@@ -238,21 +280,19 @@ static int log_progress(void *, int pct, const char *what)
     return 0;
 }
 
-// The backup of a cut rewrite: DDR2 when a reset kept it, else the medium, which may come up later than /Flash (waited for, 30 s). null: none is here.
-static FhSink *cut_backup(const FhIo &io)
+// The backup of a cut rewrite: DDR2 when a reset kept it, else a medium, which may come up later than /Flash (waited for, 30 s, only when the marker says the backup survives a cut).
+// null: none is here.
+static FhSink *cut_backup(const FhIo &io, bool keeps)
 {
-    FhSink *d = fh_board_sink_ddr2();
-    if (fh_restore_due(io, *d)) {
-        return d;
+    FhSink *b = fh_board_find_backup(io);
+    if (b || !keeps) {
+        return b;
     }
-    delete d;
     for (int i = 0; i < 60; i++) {
-        char nm[24];
-        FhSink *m = fh_board_sink_medium(nm, sizeof(nm));
-        if (m && fh_restore_due(io, *m)) {
-            return m;
+        b = fh_board_find_backup(io);
+        if (b) {
+            return b;
         }
-        delete m;
         guard_sleep_ms(500);
     }
     return 0;
@@ -270,16 +310,32 @@ void fh_board_boot_check(void)
     fh_check(io, cfg, 0, 0, &h);
     const bool cut = h.ok && h.cut_rewrite;
     fh_release(&h);
-    char name[24];
-    FhSink *sink = cut ? cut_backup(io) : fh_board_sink_medium(name, sizeof(name));
+    const bool keeps = !fh_cut_in_ram(io);
+    // a rewrite's backup (the marker names it, or - the marker lost to a cut - its own pending record) is written back from the place it is in; the compaction after it, if the slots
+    // still need one, goes to the medium, never to DDR2 (D8: the backup on the medium)
+    FhSink *back = cut_backup(io, cut && keeps);
     bool lost_ram = false;
-    if (cut && !sink && fh_cut_in_ram(io)) {                       // its backup was in DDR2 and went with the power: the marker would hold the drive for good
+    FhResult r;
+    memset(&r, 0, sizeof(r));
+    r.why = "";
+    bool ok = true;
+    if (back) {
+        ok = fh_restore(io, *back, log_progress, 0, &r);
+        delete back;
+    } else if (cut && !keeps) {                                     // its backup was in DDR2 and went with the power: the marker would hold the drive for good
         fh_forget_cut(io);
         lost_ram = true;
     }
-    FhResult r;
-    bool ok = fh_ensure(io, cfg, sink, log_progress, 0, &r);
-    delete sink;
+    char name[24];
+    if (ok) {
+        FhSink *sink = fh_board_sink_medium(name, sizeof(name));
+        FhResult e;
+        ok = fh_ensure(io, cfg, sink, log_progress, 0, &e);
+        delete sink;
+        e.restored = e.restored || r.restored;
+        e.files += r.files;
+        r = e;
+    }
     char line[240];
     if (fh_check(io, cfg, 0, 0, &h)) {
         fh_summary(h, line, sizeof(line));

@@ -42,6 +42,7 @@ static uint64_t sector_writes;                                  // sector writes
 // of the new data; tear_pages < 0 keeps the old model (the sector is lost whole, the old bytes stay). tear_sector >= 0: the first write of that sector is the cut.
 static int tear_pages = -1;
 static int64_t tear_sector = -1;
+static std::vector<uint32_t> *wlog;                              // when set: the sector of every write, in order
 
 extern "C" {
 DSTATUS disk_initialize(uint8_t) { return 0; }
@@ -51,6 +52,7 @@ DRESULT disk_write(uint8_t, const uint8_t *b, uint32_t s, uint32_t n)
 {
     for (uint32_t i = 0; i < n; i++) {
         sector_writes++;
+        if (wlog && !power_dead) wlog->push_back(s + i);
         if (power_dead) return RES_OK;
         if (writes_left == 0 || (tear_sector >= 0 && (int64_t)(s + i) == tear_sector)) {
             if (tear_pages >= 0) {
@@ -834,6 +836,8 @@ struct FaultSink : FhSink {
     void end_read() { in.end_read(); }
     bool discard() { return in.discard(); }
     bool keeps() { return true; }
+    bool set_pending(uint32_t t, uint32_t s, uint32_t n) { return in.set_pending(t, s, n); }
+    bool pending(uint32_t *t, uint32_t *s, uint32_t *n) { return in.pending(t, s, n); }
 };
 
 // finding 1: the walk's limits - more entries than the list, deep folders, long names and paths, read-only files; a slot is never made over a file
@@ -1270,7 +1274,7 @@ static void f8_discard()
         g_medium.files.clear();
         g_medium.sd = true;
         g_medium.deny_remove = true;
-        g_medium.opens_ok = v ? 1 : -1;                         // v 1: the open that would empty it fails too (the first open is the backup's)
+        g_medium.opens_ok = v ? 2 : -1;                         // v 1: the open that would empty it fails too (the first opens are the backup's and its pending record's)
         FhSink *m = medium_sink();
         FhResult r;
         CHECK(fh_compact(io(), *m, 0, 0, &r) && r.compacted);
@@ -1396,12 +1400,153 @@ static void f13()
            "not one sector, the page names the damage and Format or a backup; the same drive without the cut makes its slots\n");
 }
 
+struct CutRam : FhRamSink {                                     // DDR2 as the board's: after the cut the running code is gone, so nothing it does to the region lands
+    CutRam() : FhRamSink(fh_bench_ddr2, sizeof(fh_bench_ddr2)) { }
+    bool begin_write() { return power_dead ? true : FhRamSink::begin_write(); }
+    bool append(const void *b, uint32_t n) { return power_dead ? true : FhRamSink::append(b, n); }
+    bool discard() { return power_dead ? true : FhRamSink::discard(); }
+    bool set_pending(uint32_t t, uint32_t s, uint32_t n) { return power_dead ? true : FhRamSink::set_pending(t, s, n); }
+};
+
+static bool remove_marker()                                     // what a cut inside the root directory's sector does to the rewrite's marker (the other entries stay: the worst case is a cut that also takes those)
+{
+    DIR d;
+    FILINFO fi;
+    std::string name;
+    if (f_opendir(&d, "0:/") != FR_OK) return false;
+    while (f_readdir(&d, &fi) == FR_OK && fi.fname[0]) if (!strncmp(fi.fname, "fhrewrite-", 10)) name = fi.fname;
+    f_closedir(&d);
+    return !name.empty() && f_unlink(P(("/" + name).c_str()).c_str()) == FR_OK;
+}
+
+static void after_boot_whole(const Snap &before, const char *what)
+{
+    fh_board_boot_check();
+    Snap after = snap();
+    if (!same(before, after)) {
+        printf("  %s: the files differ:", what);
+        for (auto &kv : before.files) if (!after.files.count(kv.first) || after.files[kv.first] != kv.second) printf(" -%s", kv.first.c_str());
+        for (auto &kv : after.files) if (!before.files.count(kv.first)) printf(" +%s", kv.first.c_str());
+        printf("\n");
+    }
+    CHECK(same(before, after));
+    FhHealth h = chk();
+    const bool good = h.ok && !h.cut_rewrite && h.lost == 0 && h.chain_errors == 0 && h.crosslinked == 0 && h.damaged == 0 && h.slots_ok;
+    if (!good) printf("  %s: ok %d cut %d lost %u chain %u cross %u damaged %u slots %d\n", what, h.ok, h.cut_rewrite, (unsigned)h.lost, (unsigned)h.chain_errors, (unsigned)h.crosslinked, (unsigned)h.damaged, h.slots_ok);
+    CHECK(good);
+    fh_release(&h);
+    CHECK(!g_medium.files.count("/SD/flashdrive.bak") || g_medium.files["/SD/flashdrive.bak"].empty());
+    CHECK(!g_medium.files.count("/SD/flashdrive.bak.pnd") || g_medium.files["/SD/flashdrive.bak.pnd"].empty());
+}
+
+// review 2, finding 3 (MEDIUM): the rewrite's marker is an entry of the root directory, whose 4 KiB sector the wipe and the write-back rewrite by erase and page programs; a cut inside it
+// may take the marker with the entries around it. The container on the medium carries its own pending record; the boot check writes a pending container back without the marker, and
+// no backup of this drive that is pending is ever overwritten.
+static void f14()
+{
+    printf("-- F14 the marker lost with its sector\n");
+    // (a) a cut at every write of the FAT and of the root directory during a compaction (sampled), the sector erased or half programmed: the next start writes every file back
+    messy();
+    g_medium.files.clear();
+    g_medium.sd = true;
+    const FatGeo g = geo();
+    const uint32_t fat0 = g.fat_off / SS, fatn = (g.data_off - g.fat_off) / SS, root0 = g.root_off / SS, rootn = g.root_ents * 32 / SS;
+    std::vector<uint32_t> log;
+    wlog = &log;
+    FhResult r;
+    FhSink *m = medium_sink();
+    CHECK(fh_compact(io(), *m, 0, 0, &r) && r.compacted);
+    delete m;
+    wlog = 0;
+    std::vector<size_t> meta;
+    for (size_t i = 0; i < log.size(); i++) {
+        const uint32_t s = log[i];
+        if ((s >= fat0 && s < fat0 + fatn) || (s >= root0 && s < root0 + rootn)) meta.push_back(i);
+    }
+    CHECK(meta.size() > 30);
+    int cases = 0, torn_root = 0;
+    for (int pass = 0; pass < 2; pass++) {
+        const size_t step = meta.size() / 24 + 1;
+        for (size_t k = 0; k < meta.size(); k += (k < 6 ? 1 : step)) {
+            messy();
+            g_medium.files.clear();
+            Snap before = snap();
+            tear_pages = pass ? 5 : 0;
+            writes_left = (int64_t)meta[k];
+            m = medium_sink();
+            fh_compact(io(), *m, 0, 0, &r);
+            delete m;
+            CHECK(power_dead);
+            torn_root += log[meta[k]] >= root0 && log[meta[k]] < root0 + rootn;
+            reboot();
+            after_boot_whole(before, "sweep");
+            cases++;
+        }
+    }
+    // (b) the marker is gone and the drive is half written: Compact is refused over the pending backup, the backup is untouched, the next start writes the files back
+    messy();
+    g_medium.files.clear();
+    Snap before = snap();
+    writes_left = (int64_t)(log.size() * 3 / 5);                // inside the write-back
+    m = medium_sink();
+    fh_compact(io(), *m, 0, 0, &r);
+    delete m;
+    CHECK(power_dead);
+    reboot();
+    CHECK(remove_marker());
+    mount();
+    FhHealth h = chk();
+    CHECK(!h.cut_rewrite);
+    fh_release(&h);
+    std::vector<uint8_t> bak = g_medium.files[BAK], pnd = g_medium.files[std::string(BAK) + ".pnd"];
+    CHECK(bak.size() > 1000 && pnd.size() == 20);
+    m = medium_sink();
+    const uint64_t w0 = sector_writes;
+    CHECK(!fh_compact(io(), *m, 0, 0, &r) && strstr(r.why, "was cut"));
+    CHECK(!fh_ensure(io(), cfg0(), 0, 0, 0, &r) || true);       // (no sink: it cannot restore; it only must not hurt)
+    delete m;
+    CHECK(g_medium.files[BAK] == bak && g_medium.files[std::string(BAK) + ".pnd"] == pnd);
+    (void)w0;
+    after_boot_whole(before, "pending without marker");
+    // (c) the same with the backup in DDR2 (kept over a reset)
+    messy();
+    g_medium.files.clear();
+    before = snap();
+    writes_left = (int64_t)(log.size() * 3 / 5);
+    CutRam d;
+    fh_compact(io(), d, 0, 0, &r);
+    CHECK(power_dead);
+    reboot();
+    CHECK(remove_marker());
+    mount();
+    after_boot_whole(before, "pending in DDR2 without marker");
+    // (d) a rewrite that was whole but could not clear its backup place: the pending record stays, the drive has every file, the next start leaves the drive alone
+    messy();
+    g_medium.files.clear();
+    before = snap();
+    g_medium.deny_remove = true;
+    g_medium.opens_ok = 2;                                      // the backup's and the pending record's opens; nothing after
+    m = medium_sink();
+    CHECK(fh_compact(io(), *m, 0, 0, &r) && r.compacted);
+    delete m;
+    g_medium.deny_remove = false;
+    g_medium.opens_ok = -1;
+    CHECK(g_medium.files[std::string(BAK) + ".pnd"].size() == 20);   // still pending
+    reboot();
+    const uint64_t w1 = sector_writes;
+    fh_board_boot_check();
+    CHECK(sector_writes == w1);                                  // not one sector written
+    CHECK(same(before, snap()));                                 // the files are all there
+    printf("PASS F14: %d cuts at the FAT's and the root directory's writes of a compaction (sector erased, or half programmed; %d in the root directory): the next start writes every file back; with the "
+           "marker gone Compact is refused over the pending backup (also in DDR2) and the start restores; a stale pending record over a whole drive is left alone\n", cases, torn_root);
+}
+
 // no argument: every test; else only the named ones (a control runs the tests that cover its mutant)
 int main(int argc, char **argv)
 {
     static const struct { const char *name; void (*fn)(); } t[] = {
         { "s1", s1_s2 }, { "s4", s4 }, { "s6", s6 }, { "s5", s5 }, { "s3", s3 }, { "s8", s8 }, { "f1", f1 }, { "f2", f2 }, { "f3", f3 }, { "f4", f4 }, { "f5", f5 },
-        { "f6", f6 }, { "f7", f7 }, { "f8", f8 }, { "f8d", f8_discard }, { "f9", f9_f10_f12 }, { "f13", f13 },
+        { "f6", f6 }, { "f7", f7 }, { "f8", f8 }, { "f8d", f8_discard }, { "f9", f9_f10_f12 }, { "f13", f13 }, { "f14", f14 },
     };
     for (const auto &e : t) {
         bool run = argc < 2;
