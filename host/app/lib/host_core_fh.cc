@@ -5,6 +5,7 @@
 #include "host_core_flow.h"
 #include "hostsetup.h"
 #include "flashhealth_board.h"
+#include "guardnote.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -129,6 +130,10 @@ void check(void)
     if (h.cut_rewrite) {
         copy(c, cn, "A rewrite was cut: Compact writes its files back. Do not power off");
         g_v.tone[3] = HCT_BAD;
+    } else if (h.damaged) {                                        // T327 review 2: a torn FAT: no "Free lost clusters" (the clusters are not lost), nothing is rewritten
+        snprintf(c, (size_t)cn, "The FAT is damaged: %u files end early. Format the drive or restore a backup", (unsigned)h.damaged);
+        snprintf(g_note, sizeof(g_note), "The FAT of the flash drive is damaged: nothing is freed or rewritten. Format flash drive (below) or restore a backup by FTP");
+        g_v.tone[3] = HCT_BAD;
     } else if (h.over_n) {
         snprintf(c, (size_t)cn, "%s needs %u clusters: raise the slot", h.over[0].name, (unsigned)h.over[0].clusters);
         snprintf(g_note, sizeof(g_note), "%s needs %u clusters: raise the Application slot", h.over[0].name, (unsigned)h.over[0].clusters);
@@ -137,7 +142,7 @@ void check(void)
         g_v.tone[3] = h.needs_room ? HCT_BAD : HCT_WARN;
     } else if (h.lost) {
         snprintf(c, (size_t)cn, "%u clusters are held by no file: Free lost clusters gives them back", (unsigned)h.lost);
-    } else if (h.fragmented) {
+    } else if (h.largest_free < h.free_sum) {                      // review 2, finding 9: the line is the split free space; a file in pieces with the free space whole is nothing Compact changes
         snprintf(c, (size_t)cn, "The free space is split: Compact makes it one run");
     } else {
         copy(c, cn, "Nothing to tidy.");
@@ -206,7 +211,8 @@ void hc_fh_app_slot_step(int dir, char *note, int n)
     uint32_t v = hs_app_slot();
     v = dir < 0 ? (v <= 256 ? 1024 : v - 64) : (v >= 1024 ? 256 : v + 64);
     if (!hs_app_slot_set(v)) {
-        copy(note, n, "Application slot: host.cfg could not be written");
+        char b[96];
+        copy(note, n, hc_save_failed_text(b, sizeof(b), "Application slot: host.cfg could not be written"));
         return;
     }
     fh_board_set_app_clusters(v);                                  // D6: the boot check and the next start take it at once (and every start sets it again from host.cfg)
@@ -233,6 +239,16 @@ void hc_fh_backup_step(char *note, int n)
 }
 
 bool hc_fh_busy(void) { return g_busy; }
+
+const char *hc_save_failed_text(char *out, int n, const char *fallback)
+{
+    const char *who = fdrive_holder();
+    if (!who) {
+        return fallback;
+    }
+    snprintf(out, (size_t)n, "Not saved: the flash drive is busy (%s)", who);
+    return out;
+}
 
 const char *hc_fh_blocked(void)
 {
@@ -307,22 +323,8 @@ bool hc_fh_free_lost(char *note, int n)
     return ok;
 }
 
-// The backup of a cut rewrite, wherever it is (DDR2 kept over a reset, or the medium): null when none of this drive's is there.
-static FhSink *due_backup(const FhIo &io)
-{
-    FhSink *d = fh_board_sink_ddr2();
-    if (d && fh_restore_due(io, *d)) {
-        return d;
-    }
-    delete d;
-    char nm[24] = "";
-    FhSink *m = fh_board_sink_medium(nm, sizeof(nm));
-    if (m && fh_restore_due(io, *m)) {
-        return m;
-    }
-    delete m;
-    return 0;
-}
+// The backup of a cut rewrite, wherever it is (DDR2 kept over a reset, or any medium that is in): null when none of this drive's is there.
+static FhSink *due_backup(const FhIo &io) { return fh_board_find_backup(io); }
 
 bool hc_fh_compact(char *note, int n)
 {

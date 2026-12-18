@@ -36,6 +36,9 @@ void hc_fh_app_slot_step(int dir, char *note, int n);             // LEFT / RIGH
 bool hc_fh_backup_medium(void);                                   // D7: the backup of a compaction goes to the medium (else DDR2)
 const char *hc_fh_backup_text(void);                              // "DDR2" or "SD card" / "USB stick" ("DDR2" when no medium is in)
 void hc_fh_backup_step(char *note, int n);
+// T327 review 2: the text of a save that failed. While another task holds the flash drive's lock (the boot check rewrites the drive for minutes) the host's writes to /Flash are refused
+// (flashgate.h): then it says "Not saved: the flash drive is busy (<holder>)"; else `fallback`. `out` holds the text (n bytes).
+const char *hc_save_failed_text(char *out, int n, const char *fallback);
 bool hc_fh_busy(void);                                            // a long action runs: nothing else starts
 const char *hc_fh_blocked(void);                                  // why an action cannot start now (a flash job, the drive's lock in another task, an FTP upload); null: it can
 void hc_fh_compact_ask(char *q, int n);                           // the question of Compact (D7: it names the backup place)

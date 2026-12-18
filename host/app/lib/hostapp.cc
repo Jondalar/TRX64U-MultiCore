@@ -1,6 +1,7 @@
 // TRX64 Ultimate host boot app (T84): the program that always starts on the C64U, shows the boot menu and
 // starts a core from a .cor bundle on SD or USB. FreeRTOS, USB, SD, FatFS, the file system layer, lwIP and
 // FTP are Gideon's GPL firmware (PROVENANCE.md); there is no C64 part in here.
+#include "hostfs.h"
 #include <stdio.h>
 #include "FreeRTOS.h"
 #include "task.h"
@@ -96,6 +97,7 @@ extern "C" void ultimate_main(void *a)
     menukeys_sample();                  // T135 D2: C= / port-1 fire are latched from the first moment; hostui.cc decides later
 
     hostcfg_install_board();            // T163: our own settings file, before any store registers
+    hostfs_install_flash_gate();        // T327 review 2: its write takes the flash drive's lock like every other writer of /Flash
     puts("Executing init functions.");
     InitFunction :: executeAll();
     STARTLOG("phase init functions done (network config, lwIP, RMII, FTP daemon object)");

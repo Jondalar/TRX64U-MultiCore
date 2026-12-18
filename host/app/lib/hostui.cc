@@ -32,6 +32,7 @@
 #include "host_core_dl.h"
 #include "host_core_fh.h"
 #include "flashhealth_board.h"
+#include "stageguard.h"
 #include "host_core_model.h"
 #include "bootcfg.h"
 #include "fileops.h"
@@ -3936,6 +3937,10 @@ static bool ue_power(void *, bool off, const char **why) { return off ? esp_powe
 static bool ue_format_flash(void *, const char **why)
 {
     static char w[96];
+    if (const char *b = hc_fh_blocked()) {          // review 2, finding 8: the answer may come after a boot check started: refused, never a wait in the UI task
+        *why = b;
+        return false;
+    }
     FdriveHold hold("the format");                  // T327: no other writer of the flash drive runs beside the format
     legacy_fast_clear();
     printf("[host] flash drive: formatting (F8)\n");
@@ -5056,6 +5061,7 @@ static void startup(void)
     dlfh_init();
     hc_cfg_clear();
     fh_board_set_app_clusters(hs_app_slot());        // T327 D6: the application slot of host.cfg, before a direct start writes the slot and before the guard's boot check
+    stage_guard_install(fh_board_stage_guard);       // T327 review 2: before the direct start stages: nothing stages over a DDR2 backup that is the only copy of the drive's files
     if (!guard_recovery_start()) {
         direct_phase();                              // T135: a direct start never returns; otherwise the menu below, with the reason in its note (and wiz_first, T294 D6)
     }                                                // T265: started by the recovery program, no autostart and no wizard: the repair comes first (below, once the screen is up);

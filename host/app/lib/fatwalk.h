@@ -74,6 +74,8 @@ struct FatEnt {
     bool ascii;               // false: the name has a character outside 0x20-0x7E (a compaction cannot write it back)
     bool cut;                 // the name (more than FAT_NAME_MAX characters) or the path (FAT_PATH_MAX) was cut: path is not the entry's name
     bool rdonly;              // the read-only attribute: FatFS refuses to delete it
+    uint16_t fdate, ftime;    // the entry's date and time as FatFS keeps them
+    uint8_t attr;             // its hidden, system and archive attributes (AM_HID | AM_SYS | AM_ARC; read-only is refused by the rewrite)
     bool one_run;             // a file: its chain is first, first + 1, ... for exactly the clusters its size needs
     uint32_t size;            // bytes (a folder: 0)
     uint32_t first;           // first cluster (0: an empty file)
@@ -85,9 +87,11 @@ struct FatScan {
     uint32_t used, free_sum, largest_free, bad;   // clusters: used by a file or folder or lost, free (entry 0), the longest free run, marked bad
     uint32_t free_runs, free_second;              // the free runs, and the longest run besides the longest
     uint32_t lost, lost_chains;                   // used by nothing, and the chains they form
-    uint32_t lost_freeable;                       // lost clusters in chains fat_free_lost can free (each ends in an end mark, a free cluster or leaves the volume, and touches no file)
+    uint32_t lost_freeable;                       // lost clusters in chains fh_free_lost can free (each ends in an end mark, a free cluster or leaves the volume, and touches no file)
     uint32_t crosslinked;                         // clusters claimed by two chains
     uint32_t chain_errors;                        // chains that leave the volume, loop or end in a free or bad cluster
+    uint32_t damaged;                             // files (size > 0) whose chain holds fewer clusters than their size needs, or that have no first cluster: a torn FAT sector (erase + a cut)
+                                                  // leaves exactly that (T327 review 2, finding 1); the clusters behind such a chain read as lost and are not lost
     int n;                                        // entries filled
     bool overflow;                                // more entries than the caller's array holds (the walk went on: the numbers are those of the whole drive)
     bool incomplete;                              // a folder deeper than FAT_DEPTH_MAX was not walked: its clusters count as lost, none is freeable

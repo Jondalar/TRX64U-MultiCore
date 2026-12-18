@@ -3,6 +3,7 @@
 // and reads the indexes behind it on a task of its own; while that task runs nothing here calls into the client (it would run in the app beside the
 // read): the page reads only the client's inline accessors, and hc_dl_poll takes the result on the screen's task.
 #include "host_core_dl.h"
+#include "host_core_fh.h"
 #include "host_core.h"
 #include "host_core_flow.h"
 #include "host_core_ui.h"
@@ -972,7 +973,8 @@ bool hc_reg_show_test_toggle(char *note_, int n)
 {
     const bool on = !rs_show_test();
     if (!rs_show_test_set(on)) {
-        copy(note_, n, "Show test entries: host.cfg could not be written");
+        char b[96];
+        copy(note_, n, hc_save_failed_text(b, sizeof(b), "Show test entries: host.cfg could not be written"));
         return false;
     }
     copy(note_, n, on ? "Show test entries: On - F5 Download lists the test entries too" : "Show test entries: Off - F5 Download lists the stable entries");

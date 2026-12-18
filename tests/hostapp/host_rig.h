@@ -1331,6 +1331,8 @@ uint32_t hs_app_slot(void) { return g_rig_app_slot; }
 bool hs_app_slot_set(uint32_t c) { if (c < 256 || c > 1024) return false; g_rig_app_slot = c; return true; }
 static uint32_t g_rig_fh_app = 512;
 void fh_board_set_app_clusters(uint32_t c) { g_rig_fh_app = c < 64 ? 512 : c; }
+const char *g_rig_stage_guard = 0;                     // T327 review 2: set by a bench to say the drive's files are only in DDR2
+const char *fh_board_stage_guard(void) { return g_rig_stage_guard; }
 uint32_t fh_board_app_clusters(void) { return g_rig_fh_app; }
 FhConfig fh_board_config(void) { FhConfig c = FH_DEFAULT_CONFIG; c.app_clusters = g_rig_fh_app; return c; }
 bool fh_board_io(FhIo *io) { memset(io, 0, sizeof(*io)); return true; }
@@ -1349,6 +1351,7 @@ struct RigSink : FhSink {
 };
 FhSink *fh_board_sink_ddr2(void) { return new RigSink("DDR2"); }
 FhSink *fh_board_sink_medium(char *name, int max) { snprintf(name, (size_t)max, "SD card"); return new RigSink("SD card"); }
+FhSink *fh_board_find_backup(const FhIo &) { return 0; }   // T327 review 2: no backup of a cut rewrite in the rig
 static uint8_t g_rig_fh_map[3041];
 static int g_rig_fh_checks;                       // the drive read: tab 3 reads it when it comes up (hc_fh_invalidate, then the view)
 bool fh_check(const FhIo &, const FhConfig &cfg, const FhCoreApp *cores, int ncores, FhHealth *h)

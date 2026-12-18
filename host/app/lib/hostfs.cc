@@ -5,6 +5,8 @@
 #include "indexed_list.h"
 #include "path.h"
 #include "descrec.h"
+#include "flashgate.h"
+#include "guardnote.h"
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -94,7 +96,8 @@ int hostfs_load(const char *path, char *buf, int max)
     return (r == FR_OK) ? (int)got : -1;
 }
 
-bool hostfs_save(const char *dir, const char *name, const void *buf, int len)
+// T327 review 2, finding 2: a save to /Flash takes the drive's lock first (flashgate.h); refused while another task holds it, the caller's failure path says so
+static bool save_now(const char *dir, const char *name, const void *buf, int len)
 {
     uint32_t tr = 0;
     FileManager *fm = FileManager :: getFileManager();
@@ -120,6 +123,33 @@ bool hostfs_save(const char *dir, const char *name, const void *buf, int len)
     fm->fclose(f);
     return same;
 }
+
+bool hostfs_save(const char *dir, const char *name, const void *buf, int len)
+{
+    char path[200];
+    snprintf(path, sizeof(path), "%s/%s", dir, name);
+    bool held;
+    if (!flashgate_enter(path, &held)) {
+        return false;
+    }
+    const bool ok = save_now(dir, name, buf, len);
+    if (held) {
+        fdrive_give();
+    }
+    return ok;
+}
+
+void hostcfg_set_write_gate(bool (*take)(void), void (*give)(void));   // coreapp/src/hostcfg.h (not included: it pulls the whole config component)
+
+// host.cfg's write (hostcfg.h's gate) is a write to /Flash like the others
+static bool cfg_gate_take(void)
+{
+    bool held;
+    return flashgate_enter("/Flash/trx/host.cfg", &held);   // the lock is held when this says yes; cfg_gate_give gives it
+}
+static void cfg_gate_give(void) { fdrive_give(); }
+
+void hostfs_install_flash_gate(void) { hostcfg_set_write_gate(cfg_gate_take, cfg_gate_give); }
 
 bool hostfs_exists(const char *path)
 {
@@ -281,7 +311,8 @@ public:
 FoFs *hostfs_fo(void)
 {
     static HostFo fo;
-    return &fo;
+    static FoFs *gated = flashgate_wrap(&fo);       // T327 review 2, finding 2: every writer of /Flash through here takes the drive's lock
+    return gated;
 }
 
 namespace {

@@ -360,7 +360,7 @@ int txu_member_write(FoFs &fs, CorSource &src, const TxuMember &m, const char *d
     }
     void *h = fs.open_write(tmp);
     if (!h) {
-        *why = "it cannot be created";
+        *why = fs.busy_why() ? fs.busy_why() : "it cannot be created";
         return TXU_MEMBER_FAILED;
     }
     bool ok = true;

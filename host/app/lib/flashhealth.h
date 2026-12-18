@@ -25,6 +25,11 @@ struct FhConfig {
 };
 #define FH_DEFAULT_CONFIG { 536, 512, 444 }
 
+struct FhMeta {                // what a rewrite gives a file back besides its bytes (review 2, finding 10): a boot entry whose file is on /Flash is checked by size and date
+    uint16_t fdate, ftime;
+    uint8_t attr;              // AM_HID | AM_SYS | AM_ARC
+};
+
 // ---- the file operations of the mounted volume --------------------------------------------------------------------------------------------------
 struct FhFs {
     virtual ~FhFs() { }
@@ -37,7 +42,8 @@ struct FhFs {
     virtual void *open_inplace(const char *path) = 0;                              // an existing file for writing from its first byte; its size and clusters stay
     virtual bool write(void *h, const void *buf, uint32_t n) = 0;
     virtual bool close(void *h) = 0;                                               // false: the data could not be finished
-    virtual bool free_chain(uint32_t first) = 0;                                   // gives a chain of lost clusters back (it ends in an end mark and belongs to no file)
+    virtual bool free_chain(uint32_t first) = 0;                                   // gives a chain of lost clusters back (it ends in an end mark, a free cluster or a value past the volume, and belongs to no file)
+    virtual bool set_meta(const char *path, const FhMeta &m) { (void)path; (void)m; return true; }   // after the file is closed: its date, time and attributes as they were
     virtual void bottom() = 0;                                                     // the next allocation starts at the bottom of the volume (as after a mount)
     virtual const char *writer() { return 0; }                                    // another writer has a file of the drive open (an FTP upload): who; 0: none
 };
@@ -75,6 +81,8 @@ struct FhHealth {
     uint32_t used, free_sum, largest_free;     // used includes the lost; free_sum is the sum of the pieces, largest_free the run a file can take
     uint32_t lost, lost_freeable, lost_chains; // clusters the FAT marks used that no file holds
     uint32_t bad, crosslinked, chain_errors;
+    uint32_t damaged;          // files whose chain is shorter than their size (or that have no first cluster): the FAT is damaged (a torn sector). Nothing is freed or rewritten then, only a
+                               // cut rewrite's restore may write; the person formats the drive or restores a backup
     uint32_t files, dirs;
     FhSlotState slot[FH_SLOTS];
     uint32_t slot_clusters;    // held by the slots
@@ -84,11 +92,13 @@ struct FhHealth {
     bool needs_room;           // a slot is missing or fragmented and no free run makes it
     bool compactable;          // a compaction can rewrite this drive
     const char *not_compactable;   // when not: why
+    bool packed;               // no file or folder lies above a free cluster, not counting the lost clusters no chain frees and the bad ones (a rewrite cannot move those): a rewrite
+                               // cannot make the free space more one run than it is (review 2, finding 11)
     bool fragmented;           // the free space is split (largest_free < free_sum) or a file the slots do not own is not in one run
     uint32_t free_runs, free_second;   // the free space in pieces: how many, the largest piece besides the largest run (the rest is never named as free space)
     bool incomplete;           // a folder could not be walked (deeper than FAT_DEPTH_MAX): its clusters read as lost; nothing is written
     uint32_t cut, rdonly;      // entries whose name or path is longer than the walk keeps, entries with the read-only attribute
-    bool walk_exact;           // every cluster's owner is known (complete walk, no cross-link, no broken chain): lost clusters may be freed
+    bool walk_exact;           // every cluster's owner is known (complete walk, no cross-link, no broken or short chain): lost clusters may be freed
     bool cut_rewrite;          // the rewrite's marker (FH_MARK_PREFIX) is on the drive: a compaction was cut, its files are in its backup
     uint32_t over_n;           // D6: applications larger than the application slot setting
     FhCoreApp over[FH_OVER_MAX];
@@ -118,17 +128,22 @@ struct FhSink {
     virtual bool begin_read() = 0;                         // false: there is none
     virtual int read(void *buf, uint32_t n) = 0;           // bytes read, 0 at the end, -1 on error
     virtual void end_read() = 0;
-    virtual bool discard() = 0;                            // the backup is not needed any more; false: it could not be removed
+    virtual bool discard() = 0;                            // the backup is not needed any more (its pending state goes first); false: it could not be removed
     virtual bool keeps() { return true; }                  // it survives a power cut
+    // T327 review 2, finding 3: the container's own witness that the drive's files are only in it. Set before the drive is emptied, cleared by begin_write and discard. A cut inside a
+    // root-directory sector of the drive can take the rewrite's marker with it; this one lives on the backup place, not in the FAT volume.
+    virtual bool set_pending(uint32_t token, uint32_t serial, uint32_t nclust) { (void)token; (void)serial; (void)nclust; return true; }
+    virtual bool pending(uint32_t *token, uint32_t *serial, uint32_t *nclust) { (void)token; (void)serial; (void)nclust; return false; }
 };
 
+#define FH_RAM_TAIL 32u
 // A backup in memory (DDR2: the caller gives the region). Lost with the power.
 struct FhRamSink : FhSink {
     uint8_t *base;
     uint64_t cap, len, pos;
     FhRamSink(void *b, uint64_t c) : base((uint8_t *)b), cap(c), len(0), pos(0) { }
     const char *where() { return "DDR2"; }
-    uint64_t capacity() { return cap; }
+    uint64_t capacity() { return cap > FH_RAM_TAIL ? cap - FH_RAM_TAIL : 0; }   // the last bytes of the region hold the pending record
     bool begin_write();
     bool append(const void *buf, uint32_t n);
     bool end_write();
@@ -137,6 +152,8 @@ struct FhRamSink : FhSink {
     void end_read() { }
     bool discard();
     bool keeps() { return false; }
+    bool set_pending(uint32_t token, uint32_t serial, uint32_t nclust);
+    bool pending(uint32_t *token, uint32_t *serial, uint32_t *nclust);
 };
 
 // A backup in one file of a medium (the SD card or a USB stick): survives a power cut. fs is the file layer of the medium (FoFs, coreapp/src/fileops.h).
@@ -169,7 +186,8 @@ bool fh_compact(const FhIo &io, FhSink &sink, fh_progress_t prog, void *pctx, Fh
 bool fh_restore(const FhIo &io, FhSink &sink, fh_progress_t prog, void *pctx, FhResult *r);
 // Is there a complete backup in `sink` (whatever drive it was made from)?
 bool fh_backup_pending(FhSink &sink);
-// Is the backup in `sink` the one of this drive's cut rewrite: complete, made from this volume (serial number, clusters) and named by the drive's marker (FH_MARK_PREFIX)?
+// Is the backup in `sink` the one of this drive's cut rewrite: complete, made from this volume (serial number, clusters) and named by the drive's marker (FH_MARK_PREFIX) - or,
+// when the marker is gone (a cut inside the root directory's sector), pending on the backup place itself (FhSink::set_pending) while the drive lacks a file of it?
 bool fh_restore_due(const FhIo &io, FhSink &sink);
 // The drive's marker names a backup in DDR2 (lost with the power): true. fh_forget_cut removes the marker - the board does it when no DDR2 backup is due after a
 // start, so the drive is not held for a backup that is gone.
@@ -178,7 +196,7 @@ void fh_forget_cut(const FhIo &io);
 // D8 step 1: deletes the core copy in legacy/ (bitstream, application, stamp): a cache the next start writes again.
 bool fh_delete_core_copy(const FhIo &io);
 // The check every boot and every update runs (D3, D5, D8): completes a cut compaction, makes every missing slot where a free run holds it and makes room when none does -
-// first the core copy, then (sink given) a compaction. rec_clusters in cfg is the recovery copy about to be written. Nothing is written when the slots are fine.
+// first the core copy, then (sink given) a compaction. rec_clusters in cfg is the recovery copy about to be written. Nothing is written when the slots are fine, except that a slot smaller than the setting is made at the setting once (a free run of it permitting).
 bool fh_ensure(const FhIo &io, const FhConfig &cfg, FhSink *sink, fh_progress_t prog, void *pctx, FhResult *r);
 
 // ---- the start and the update write into the slots (D1) -------------------------------------------------------------------------------------------

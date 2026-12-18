@@ -351,6 +351,9 @@ static void walk_dir(Scan &c, const char *base, uint32_t first, bool root, int d
         t.ascii = ascii;
         t.cut = cut;
         t.rdonly = (e[11] & 0x01) != 0;
+        t.fdate = (uint16_t)(e[24] | (e[25] << 8));
+        t.ftime = (uint16_t)(e[22] | (e[23] << 8));
+        t.attr = (uint8_t)(e[11] & 0x26);
         t.size = isdir ? 0 : size;
         t.first = fc;
         t.one_run = false;
@@ -361,7 +364,8 @@ static void walk_dir(Scan &c, const char *base, uint32_t first, bool root, int d
         for (int q = 0; q < c.npins && !cut; q++) {
             const size_t pl = strlen(c.pins[q]);
             const bool pre = pl && c.pins[q][pl - 1] == '*';
-            if (pre ? !s.pin_found[q] && !strncasecmp(t.path, c.pins[q], pl - 1) : !strcasecmp(t.path, c.pins[q])) {
+            // a prefix pin (the rewrite's marker) is a FILE in the root: a folder of that name, or a file inside one, is the person's (review 2, finding 13)
+            if (pre ? !isdir && !s.pin_found[q] && !strncasecmp(t.path, c.pins[q], pl - 1) && !strchr(t.path + pl - 1, '/') : !strcasecmp(t.path, c.pins[q])) {
                 pin = q;
             }
         }
@@ -372,6 +376,9 @@ static void walk_dir(Scan &c, const char *base, uint32_t first, bool root, int d
         }
         if (!isdir) {
             t.one_run = fc >= 2 ? (cons && t.clusters == (size + g.csize - 1) / g.csize && size > 0) : size == 0;
+            if (size > 0 && (uint64_t)t.clusters * g.csize < size) {
+                s.damaged++;                               // the chain stops before the file does (or there is none): what the FAT says is not what the entry says
+            }
         }
         if (pin >= 0) {
             s.pin[pin] = t;

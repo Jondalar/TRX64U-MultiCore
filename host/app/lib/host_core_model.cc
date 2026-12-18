@@ -1,5 +1,6 @@
 // The model the service sees over the core's state (host_core_model.h): the code of hostui.cc's UiModel, moved with its texts and its order unchanged.
 #include "host_core_model.h"
+#include "host_core_fh.h"
 #include "host_core_ui.h"
 #include "host_core_dl.h"
 #include "host_core_nav_rw.h"
@@ -348,7 +349,8 @@ public:
                 return 1;
             }
             if (!hs_app_flash_set(m == 1)) {
-                snprintf(why, n, "host.cfg could not be written");
+                char b[96];
+                snprintf(why, n, "%s", hc_save_failed_text(b, sizeof(b), "host.cfg could not be written"));
                 return 1;
             }
             touched();
@@ -361,7 +363,8 @@ public:
                 return 1;
             }
             if (!hs_joystick_menu_set(m == 1)) {
-                snprintf(why, n, "host.cfg could not be written");
+                char b[96];
+                snprintf(why, n, "%s", hc_save_failed_text(b, sizeof(b), "host.cfg could not be written"));
                 return 1;
             }
             touched();

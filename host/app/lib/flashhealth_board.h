@@ -21,9 +21,11 @@ uint32_t fh_board_app_clusters(void);
 // D7: the backup places. DDR2 is the staging area (4 + 8 MiB); the medium is the SD card, else the first USB stick. A page offers both and names the medium. delete the sink after use.
 FhSink *fh_board_sink_ddr2(void);
 FhSink *fh_board_sink_medium(char *name, int max);     // null: no medium in; name: "SD card" or "USB stick"
+// The backup of this drive's cut rewrite wherever it is (DDR2, the SD card, any USB stick); null: none. delete it after use.
+FhSink *fh_board_find_backup(const FhIo &io);
 
 // D3: the check every boot runs (called by the guard's background job, which holds the drive's lock, before it provisions): completes a cut compaction from its backup (DDR2,
-// else the medium, waited for), makes the slots (room is made where the SD card is in), logs the summary line. The result of the last check is kept for the page's note.
+// else the medium, waited for), makes the slots (room is made where a medium - the SD card or a USB stick - is in), logs the summary line. The result of the last check is kept for the page's note.
 void fh_board_boot_check(void);
 // The last boot check's note (empty when nothing needs saying); the toast of the boot.
 const char *fh_board_note(void);
@@ -31,6 +33,10 @@ const char *fh_board_note(void);
 // D5, D8: the update's check before the recovery copy of `rec_bytes` is written: every slot exists in one run or is made; where no run is free the core copy goes, then the drive is
 // rewritten with the backup on the medium. false: no room could be made (the copy is written the old way, or reports it).
 bool fh_board_update_room(uint32_t rec_bytes);
+
+// Review 2, finding 4: a note while the drive's marker names a DDR2 backup (its only copy of the files), else null. Installed as the staging guard (stageguard.h): nothing that stages
+// into DDR2 - a core, a .txu, a firmware, a .ue2 - may start over it.
+const char *fh_board_stage_guard(void);
 
 // Finding 3 of the review: one lock for every writer of /Flash (guardnote.h fdrive_*). Who keeps the F8 actions from starting: the holder of the lock in another task, or
 // "a file transfer (FTP)" while a file of /Flash is open for writing (the FTP server cannot take the lock); null: nobody.

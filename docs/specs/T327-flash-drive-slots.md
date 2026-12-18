@@ -1,6 +1,6 @@
 # T327 — The flash drive never blocks a start: reserved slots, a check at every boot and update, an F8 page to tidy it
 
-**Status:** IN PROGRESS (2026-12-18): D10 built; D1, D3, D5, D6, D7, D8 built as logic (`flashhealth.h`, benches S1-S6, S8 green); the F8 page (D4, S7) built in UI-2 (render bench, pictures); the pre-push review's findings 1-13 fixed (§5, benches F1-F12); its ue2emu `ux-review` and the board run (S9) are open.
+**Status:** IN PROGRESS (2026-12-18): D10 built; D1, D3, D5, D6, D7, D8 built as logic (`flashhealth.h`, benches S1-S6, S8 green); the F8 page (D4, S7) built in UI-2 (render bench, pictures); the pre-push review's findings 1-13 fixed (§5, benches F1-F12); review 2's findings fixed (§5, benches F13-F17, 9899 checks, 0 failed); its ue2emu `ux-review` and the board run (S9) are open.
 **Repo:** TRX64U-MultiCore — the host app (`host/app/lib/legacy.cc`, `guard.cc`, `fatwalk.cc`, the F8 pages).
 **Number:** T327.
 **Origin:** issue #411 and discussion #410 (2026-12-17): a C64U on host 0.3.4 starts no large core, no recovery and no full firmware; every
@@ -192,3 +192,54 @@ Open, for Alex, one at a time:
   - **12** The bitstream slot follows the FPGA by IDCODE (`fh_board_bit_clusters`: 935 clusters on the 100T, 536 on the 50T), in the boot check and in `legacy.cc`. PASS F12.
   - **13** `hostsetup.h`: the slot is `/Flash/legacy/fullcore.app`, handed over before the direct start.
   - Also: the container's CRC is `fw_crc32_update` (table-driven; a backup is read several times); the board's progress log writes one line per tenth.
+- **The second review (2026-12-18, branch `rel035-fix2-flash`, findings of `review2/B_flash.md`).** One row per finding; each has its evidence line.
+  - **The bench's disk is the board's (T1).** `tests/hostapp/test_flashhealth.cc` runs FatFS on 4096-byte sectors (`FF_MAX_SS` is the pc config's 4096 again, no sed to 512): one FatFS sector
+    is one 4 KiB erase sector of the SPI flash as on the board, the FAT is two of them, the root directory four. `tear_pages` / `tear_sector` model the cut inside a sector write: the sector
+    is erased (0xFF) and only its first k pages of 256 bytes are programmed; `tear_pages` below 0 keeps the old model (the sector is lost whole). The F5 sweep is 64 cuts (it was 16: the
+    4 KiB sectors made each write ten times larger) and checks that at least one of them left lost clusters. `FH_NO_CONTROLS=1 run_flashhealth.sh` runs the bench without its controls.
+  - **1 (HIGH) A torn FAT frees data.** `fat_scan` counts `damaged`: a file of size > 0 whose chain holds fewer clusters than its size needs, or that has no first cluster (`FatScan::damaged`,
+    `FhHealth::damaged`). With damage `walk_exact` and `compactable` are false: Free lost clusters and Compact refuse, `fh_ensure` refuses before it makes a slot, deletes the core copy or
+    compacts (a cut rewrite is still restored first: `fh_restore` rewrites every file from its backup and is the only writer); the text is "the FAT of the flash drive is damaged (a file's
+    chain is shorter than the file): nothing is freed or rewritten. Format the drive (F8) or restore a backup". The F8 page's Check line says "The FAT is damaged: N files end early.
+    Format the drive or restore a backup" (red) and its note names Format flash drive; the "held by no file: Free lost clusters gives them back" line is not shown, and `fh_problem` (the
+    boot note) leaves the lost-cluster sentence out. PASS F13 (a FAT sector erased by a cut during an unrelated write, as the review's probe; and one half programmed, with a free run left
+    in the intact part and the slots missing: not one sector written, no backup made, the page text; the same drive without the cut makes its slots); controls `fh_damage_ignored`,
+    `fh_ensure_damaged`. Not done, as decided: the automatic paths still free lost chains of a drive whose walk is exact (the reviewer's further wish: no freeing at all without a question).
+  - **3 (MEDIUM) The marker is lost with its sector.** The rewrite's marker is an entry of the root directory, a 4 KiB flash sector that the wipe and the write-back rewrite by erase and page
+    programs; a cut inside it takes the marker with the entries around it. Now the container on the backup place carries a second witness, its **pending record** (`FhSink::set_pending`,
+    `pending`; a file `<backup>.pnd` of 20 bytes beside `flashdrive.bak` on a medium, the last 32 bytes of the DDR2 region): set after the read-back and before the marker is written
+    (so a cut inside the marker's own sector is covered too), cleared first by `discard` and by `begin_write`. `fh_restore_due` takes a container of this volume (serial number, clusters)
+    named by the marker, or - no marker - pending with the container's token **and only while the drive lacks a file of it** (name and size, `drive_has_all`): a rewrite that was whole but
+    could not clear its backup place (a card that takes no delete) leaves a pending record behind, and must not write old files over the person's new ones at every start. `fh_compact`
+    never overwrites a backup that is due (marker or pending), `fh_ensure` and the boot check write it back without the marker. PASS F14 (54 cuts at the FAT's and the root directory's sector
+    writes of a compaction, the sector erased or half programmed, 18 of them in the root directory: every file back, no lost cluster, no backup left; with the marker removed from a half
+    written drive Compact is refused over the pending backup and leaves it byte-identical, the start writes it back, also with the backup in DDR2; a whole drive with a stuck pending record
+    gets not one sector written at the start); controls `fh_pending_not_set`, `fh_pending_no_restore`, `fh_stale_pending_restores`, `fh_compact_over_pending`. Known edge: a medium that
+    takes neither the removal nor the emptying of its pending record keeps it for good; the drive then is judged by `drive_has_all`, so a file the person deleted afterwards makes the start
+    write the backup's files back once more (stated, not hidden). The F8 compaction's retry and the boot check use one finder (`fh_board_find_backup`).
+  - **5 (LOW) After a DDR2 restore at boot D8 step 2 used the DDR2 backup.** The boot check restores from the sink the cut's backup is in and calls `fh_ensure` with the medium's sink
+    (D8: "with the backup on the medium"). Covered by F14 (restore from DDR2, then the slots checked).
+  - **6 (LOW) `cut_backup` waited 30 s for DDR2 and looked at the first medium only.** The marker's `keeps` is read first (a DDR2 backup is not waited for); the backup is looked for in DDR2, on
+    the SD card and on every USB stick (`fh_board_find_backup`, also used by F8's Compact). Not separately benched: the scenario needs a second medium in the fake; F14 and F8 run through the
+    same finder with the SD card, the 30 s wait is F8's.
+  - **2 (MEDIUM) The host's own writers ran beside the boot rewrite.** `flashgate.{h,cc}`: every write the host makes under /Flash takes the drive's lock with `fdrive_try` (never a wait): `hostfs_fo()` is a
+    gated `FoFs` (open_write, open_slot, remove, rename, make_dir; a write handle holds the lock from open to close), `hostfs_save` and host.cfg's write (`hostcfg_set_write_gate`, `hostfs_install_flash_gate`)
+    enter it too. A refusal is logged (cache or file), the caller's own failure path runs: `FoFs::busy_why()` names the holder (regfix's "NOT written: the flash drive is busy (..)" through
+    `txu_member_write`), the F8/boot.cfg/host.cfg notes say "Not saved: the flash drive is busy (<holder>)" (`hc_save_failed_text`); caches (menu.snap, menu.rows, registry.idx, tls.sessions) only log. The
+    holder's own task passes (counted lock); the compaction writes through its own layer. The regfix write (M2 of the second review) is `txu_member_write` through `hostfs_fo()`: covered. PASS F15 (task 2
+    holds: cache, save, slot, remove, rename, make_dir refused, not one sector written; reads and a medium pass; handle holds the lock open to close; holder's own write passes). Controls `fh_gate_skipped`,
+    `fh_gate_no_hold`. Not benched: `hostfs_save` and the host.cfg gate (hostfs.cc needs the real FileManager; they call `flashgate_enter`, which F15 covers). Not done: other writers that use the
+    FileManager directly (legacy.cc stamps, cfgseesaw's FM paths are through hostfs_fo; legacy_stage holds the lock itself).
+  - **T2/T3 bench.** guard_board.cc and flashgate.cc are compiled as they are (`tests/hostapp/fhboard/FreeRTOS.h`, `task.h`: a "task" is a number); F3 uses the real lock. T3 (FileManager mutex, FF_FS_REENTRANT, other
+    tasks beside a compaction) is answered, not built: the bench is one thread and its ff.c has no re-entrancy; the interleaving is excluded by the lock (F15), not simulated.
+  - **4 (MEDIUM) Nothing may stage over a DDR2 backup.** `stageguard.h` (hook), `fh_board_stage_guard()` (marker names DDR2 = `fh_cut_in_ram`), installed in `hostui.cc` before the direct start; called by `core_stage`,
+    `legacy_stage`, `legacy_restage_app`, the .txu update and the firmware restore (direct start and .ue2 updater go through legacy_stage). PASS F16; control `fh_stage_guard_off`. The call sites themselves
+    are not benched (their benches stub the hook; render run not done, see hand-over).
+  - **7 (LOW)** answered: keeping the backup when the marker stays would write old files over the person's new ones at every start; the backup is discarded as before and `finish_rewrite` now says that the marker
+    stayed (Compact refused until it is gone, Format clears it). The F8 "Forget the cut rewrite" row is NOT built: a new F8 row needs the ux-review in ue2emu and Alex's placement (T328). Open.
+  - **8 (LOW)** Format refuses like Compact (`hc_fh_blocked` at the question and at `ue_format_flash`). Not benched (hostui, render run pending).
+  - **9 (LOW)** the page's split line is `largest_free < free_sum`. **10** date, time, attributes stored (container FHB2) and set back (`FhFs::set_meta`, `f_utime`/`f_chmod`, `FF_USE_CHMOD` in `coreapp/ffconf`): PASS F17,
+    control `fh_meta_dropped`. **11** `FhHealth::packed`: no rewrite when only unfreeable lost/bad clusters split the free tail: PASS F17, control `fh_tidy_only_free_run`. **12** `fw_flash_app_len` (header page, local
+    buffer) used by `fh_board_config`: checked in test_guard.cc. **13** temp file is `FA_CREATE_NEW` over four names, the marker pin is a file in the root only: PASS F17, controls `fh_tmp_always`, `fh_marker_anywhere`.
+    **14** comments fixed (guardnote.h, flashhealth.h x2, fatwalk.h, flashhealth_board.h).
+  - F5's lost-cluster proof is now explicit (one cut is given a chain the cut did not finish), as the 4 KiB sectors made natural lost clusters rare.

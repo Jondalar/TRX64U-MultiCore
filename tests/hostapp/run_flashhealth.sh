@@ -16,9 +16,10 @@ if [ ! -f "$FFS/ff.c" ] || [ ! -f "$HS/io/flash/flash.h" ]; then
 fi
 D="$T/fh"; mkdir -p "$D/ffc"
 [ -f "$T/sha256.o" ] || cc -c -w -I"$H" -I"$HB" -o "$T/sha256.o" "$HB/sha256.c"
-# the base's ffconf.h of the pc build with f_expand on and 512-byte sectors (as run.sh's t_test_fatexpand)
-sed -E -e "s/^(#define FF_USE_EXPAND)[[:space:]]+0/\1 1/" -e "s/^(#define FF_MAX_SS)[[:space:]]+4096/\1 512/" "$ROOT/vendor/gideon/software/chan_fat/pc/ffconf.h" > "$D/ffc/ffconf.h"
+# the base's ffconf.h of the pc build with f_expand on; the sectors are the board's 4096 bytes (one FatFS sector = one erase sector of the SPI flash, T327 review 2 T1)
+sed -E -e "s/^(#define FF_USE_EXPAND)[[:space:]]+0/\1 1/" -e "s/^(#define FF_USE_CHMOD)[[:space:]]+0/\1 1/" "$ROOT/vendor/gideon/software/chan_fat/pc/ffconf.h" > "$D/ffc/ffconf.h"
 grep -q '^#define FF_USE_EXPAND 1' "$D/ffc/ffconf.h" || { echo "flashhealth: the test ffconf.h did not get f_expand" >&2; exit 1; }
+grep -q '^#define FF_USE_CHMOD 1' "$D/ffc/ffconf.h" || { echo "flashhealth: the test ffconf.h did not get f_chmod and f_utime" >&2; exit 1; }
 for c in ff ffunicode ffsystem; do
   [ -f "$D/ffc/$c.o" ] || cc -w -I"$D/ffc" -I"$FFS" -I"$ROOT/vendor/gideon/software/filesystem" -c -o "$D/ffc/$c.o" "$FFS/$c.c"
 done
@@ -30,12 +31,14 @@ build() {   # out, then the sources (the code under test)
   local out="$1"; shift
   c++ -std=gnu++14 -O2 -w -DFH_DDR2_BASE=fh_bench_ddr2 "${INC[@]}" -o "$out" "$TST" "$@" "${FFO[@]}" "$T/sha256.o" 2>&1
 }
-srcs=("$H/flashhealth.cc" "$H/fatwalk.cc" "$H/guard.cc" "$H/flashfw.cc" "$H/flashhealth_board.cc")
+srcs=("$H/flashhealth.cc" "$H/fatwalk.cc" "$H/guard.cc" "$H/flashfw.cc" "$H/flashhealth_board.cc" "$H/guard_board.cc" "$H/flashgate.cc")
 build "$D/test_flashhealth" "${srcs[@]}"
 "$D/test_flashhealth"
+[ -z "${FH_NO_CONTROLS:-}" ] || { echo "run_flashhealth: the bench only (FH_NO_CONTROLS), the controls were not run"; exit 0; }
 fh_control() {   # name, source file name (in $H), sed expression, the tests that cover it (test_flashhealth's names)
   local name="$1" src="$2" expr="$3" bad="$D/mut_$1.cc" list=()
   shift 3
+  [[ -z "${FH_CONTROLS:-}" || "$name" =~ $FH_CONTROLS ]] || return 0      # FH_CONTROLS=regex: only the controls it matches (while working on one)
   sed -e "$expr" "$H/$src" > "$bad"
   cmp -s "$bad" "$H/$src" && { echo "CONTROL $name: the sed changed nothing" >&2; exit 1; }
   for f in "${srcs[@]}"; do if [ "$(basename "$f")" = "$src" ]; then list+=("$bad"); else list+=("$f"); fi; done
@@ -72,13 +75,33 @@ fh_control fh_no_immediate_restore flashhealth.cc 's/    if (fh_restore(io, sink
 # finding 5: the restore frees what a cut left; a chain the cut did not finish is freeable; Compact never overwrites the backup of a cut rewrite
 fh_control fh_restore_no_free flashhealth.cc 's/    if (h.ok \&\& h.lost_freeable) {/    if (false) {/' f5
 fh_control fh_lost_endmark_only fatwalk.cc 's/            if (s->owner\[nx - 2\] == FAT_OWN_FREE) { good = true; break; }/            if (s->owner[nx - 2] == FAT_OWN_FREE) break;/' f5
-fh_control fh_compact_over_cut flashhealth.cc 's/    if (cut_pending(io, h)) {/    if (false) {/' f5
+fh_control fh_compact_over_cut flashhealth.cc 's/    if (cut_pending(io, h) || backup_pending(io, sink)) {/    if (false) {/' f5
 # finding 6: a small slot is no missing slot; no rewrite that cannot hold the slots
 fh_control fh_small_is_missing flashhealth.cc 's/            missing\[q\] = !t.exists || (q != FH_SLOT_REC \&\& !t.one_run);/            missing[q] = !t.exists || t.small || (q != FH_SLOT_REC \&\& !t.one_run);/' f6
 fh_control fh_rewrite_without_room flashhealth.cc 's/            if (have < need) {/            if (false) {/' f6
 # finding 8: only the backup the drive's marker names is written back; the start waits for a late medium
-fh_control fh_restore_any_token flashhealth.cc 's/    return this_volume \&\& m.token == v.token;/    return this_volume;/' f8
+fh_control fh_restore_any_token flashhealth.cc 's/        return m.serial == g.serial \&\& m.token == v.token;/        return m.serial == g.serial;/' f8
 fh_control fh_boot_no_wait flashhealth_board.cc 's/    for (int i = 0; i < 60; i++) {/    for (int i = 0; i < 1; i++) {/' f8
 # finding 10: f_expand searches from the bottom
 fh_control fh_expand_from_hint flashhealth_board.cc 's/            fil_of(f)->obj.fs->last_clst = 0xFFFFFFFFu;/            ;/' f9
+# review 2, finding 1: a file whose chain ends before its size is damage; the boot check makes no slot on a torn FAT
+fh_control fh_damage_ignored fatwalk.cc 's/s\.damaged++;/;/' f13
+fh_control fh_ensure_damaged flashhealth.cc 's/^        if (h\.damaged) {/        if (false) {/' f13
+# review 2, finding 3: the backup's own pending record is the second witness of a cut rewrite
+fh_control fh_pending_not_set flashhealth.cc 's/    if (ok \&\& !sink.set_pending(token, h.scan.g.serial, h.scan.g.nclust)) {/    if (false) {/' f14
+fh_control fh_pending_no_restore flashhealth.cc 's/    return !drive_has_all(io, sink);/    return false;/' f14
+fh_control fh_stale_pending_restores flashhealth.cc 's/    return !drive_has_all(io, sink);/    return true;/' f14
+fh_control fh_compact_over_pending flashhealth.cc 's/ || backup_pending(io, sink)) {/) {/' f14
+# review 2, finding 2 and test gap T2: the drive's lock (guard_board.cc, compiled as it is) and the gate round the host's writes (flashgate.cc)
+fh_control fh_lock_any guard_board.cc 's/    ok = !g_dr_owner || g_dr_owner == me;/    ok = true;/' f15
+fh_control fh_lock_not_counted guard_board.cc 's/    if (g_dr_owner == me \&\& g_dr_depth > 0 \&\& --g_dr_depth == 0) {/    if (g_dr_owner == me \&\& g_dr_depth > 0 \&\& (--g_dr_depth, true)) {/' f15
+fh_control fh_gate_skipped flashgate.cc 's/    if (fdrive_try("a write of the host")) {/    if (true) {/' f15
+fh_control fh_gate_no_hold flashgate.cc 's/        leave(g->locked);/        ;/' f15
+# review 2, finding 4: nothing stages over a DDR2 backup that is the only copy
+fh_control fh_stage_guard_off flashhealth_board.cc 's/    if (!fh_board_io(\&io) || !fh_cut_in_ram(io)) {/    if (true) {/' f16
+# review 2, findings 10, 11, 13: dates and attributes, no rewrite that cannot make room, reserved names
+fh_control fh_meta_dropped flashhealth.cc 's/^                io.fs->set_meta(path, FhMeta{/                if (false) io.fs->set_meta(path, FhMeta{/' f17
+fh_control fh_tidy_only_free_run flashhealth.cc 's/    bool tidy = h.largest_free == h.free_sum || h.packed;/    bool tidy = h.largest_free == h.free_sum;/' f17
+fh_control fh_tmp_always flashhealth_board.cc 's/fopen(name\[i\], FA_WRITE | FA_CREATE_NEW, \&f)/fopen(name[i], FA_WRITE | FA_CREATE_ALWAYS, \&f)/' f17
+fh_control fh_marker_anywhere fatwalk.cc 's|pre ? !isdir \&\& !s.pin_found\[q\] \&\& !strncasecmp(t.path, c.pins\[q\], pl - 1) \&\& !strchr(t.path + pl - 1, ./.) :|pre ? !s.pin_found[q] \&\& !strncasecmp(t.path, c.pins[q], pl - 1) :|' f17
 echo "run_flashhealth: ok"

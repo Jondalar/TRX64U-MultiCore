@@ -143,5 +143,7 @@ bool fw_write_config(Flash *fl, const uint8_t *img, FwWriteResult *res);
 // The application as the flash holds it: its record is read, checked as fw_image_seal_parts does, the CRC-32 of the whole image is made while it is read.
 // *len is the image length (record + data padded to 4, the number the guard's record keeps). false: nothing valid there.
 bool fw_flash_app_crc(Flash *fl, uint32_t *len, uint32_t *crc);
+// The same record's length alone, from its header page (no CRC, no shared buffer); false when the record is not a valid application.
+bool fw_flash_app_len(Flash *fl, uint32_t *len);
 
 #endif
