@@ -198,5 +198,19 @@ Open, for Alex, one at a time:
   ue2emu 0.8.0 and `hostapp.elf` of `17a3f5b21` in place of `hostapp_emu.elf` (none was built): `PASS T328 walk 480p60`, `720p60`, `1080p60`. Seen: the Ethernet
   page with "Link up", 10.0.2.15, Use DHCP Enabled (S13's page; the apply is still the board step); F5 shows the D20 box with Network connected, Clock set and
   "Random generator failed its health test" (ue2emu has no random generator, so the list of S20-S22 cannot be pictured there); `<-` on the box changes 0 pixels
-  (F5 has no back key, F1 leaves it); the status bar says "no network" while the Ethernet page and F5 say the link is up; the box carries the subtitle "Registry
-  not read". Not yet played on the builder; the `ux-review` pass is open.
+  (F5 has no back key, F1 leaves it); the status bar said "no network" while the Ethernet page and F5 said the link is up; the box carries the subtitle "Registry
+  not read" (true there too: nothing was read). The header was a fault of 0.3.4 as well (played with integration's image): the start read the interfaces
+  after the frame was built and did not draw the chips again, so a network or a medium that was up before the first frame stayed grey (`hostui.cc`, one line
+  after the start's `refresh_status`; T184 D5). Played again on `rel035-int` 12d9a4910: `PASS` at the three modes and the repair, the header "LAN 10.0.2.15",
+  tab 3's free run "1496 clusters (5.8 MiB), all in one run" (cut at 480p before). Not yet played on the builder; the `ux-review` pass is open.
+- **D19 built, D21's summary fixed (2026-12-18, branch `rel035-nosrc`, #237).** An installed core whose source record names a source that lists it no more (a removed registry, or an id
+  every index dropped) is an F5 row without an entry: the `.cor`'s name and version, the registry named in its record, mark `no source`, a help line that says
+  so; RETURN and I (D15) say "No registry lists this core - add its registry in F8, tab 4", D and U do nothing, DEL asks and removes it as a listed core; a
+  core without a record is no row; the line "N entries" counts the entries only. Client side: T239.4.2 §5. D21: UI-2's summary "Updated 1 of 2 cores. Not
+  updated: NES (...)" was cut at 480p; the note is now "Updated k of n cores - m not updated", and the row of a core that failed names its reason in the info
+  line (D6) while it is marked update ("Not updated by U: <reason>. RETURN or I tries again; ..."). Evidence:
+  `tests/hostapp/render/run.sh` 3727 checks, 0 failed, `PASS T328 D19` (TI-99/4A, downloaded with D, after vecfan/registry is removed: the row, the help and
+  the RETURN line at 1080p and 480p, no fetch for D and U, DEL removes the `.cor` and its record), `PASS T328 S22` (ZX Spectrum's row as before, TI-99/4A now
+  a row), `PASS T328 D21: 480p: the summary "Updated 1 of 2 cores - 1 not updated" is not cut; NES selected, the info line names its reason, nothing cut (R2);
+  VC-20's help has none` (`BOUNDS ui2 480p U summary`, `U reason`, `no source line`, `no source help`: 0 outside, 0 cut) and `PASS T239.4.2 S32`; menu
+  simulator `tree=dl`, F5,U,RETURN and four DOWN to NES at 480p and 1080p, and the bench's no-source pictures at 480p and 1080p, looked at.

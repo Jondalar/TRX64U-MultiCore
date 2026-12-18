@@ -12,6 +12,7 @@
 #include "txu.h"
 #include "itu.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
@@ -101,6 +102,34 @@ public:
     bool sources_save(const char *text, int n) { return hostfs_save(REG_SOURCES_DIR, REG_SOURCES_FILE, text, n); }
     void touched(const char *path) { core_touched(path); }
     void log(const char *line) { printf("[host] %s\n", line); }
+    // T328 D19: hostfs_list puts the folders first (hostfs.cc list_infos), so the first max entries hold every folder up to max
+    int dirs(const char *path, char out[][RC_ID_MAX], int max)
+    {
+        HostDirEntry *e = (HostDirEntry *)malloc(sizeof(HostDirEntry) * (size_t)(max > 0 ? max : 1));
+        if (!e) {
+            return -1;
+        }
+        const int n = hostfs_list(path, e, max, true);
+        int k = 0;
+        for (int i = 0; i < n && k < max; i++) {
+            if (e[i].dir && strlen(e[i].name) < RC_ID_MAX) {
+                snprintf(out[k++], RC_ID_MAX, "%s", e[i].name);
+            }
+        }
+        free(e);
+        return n < 0 ? -1 : k;
+    }
+    bool cor_name(const char *path, char *name, int ncap)
+    {
+        FileSource src(path);
+        static CorInfo ci;
+        cor_result_t r = src.ok() ? cor_probe(src, ci) : COR_ERR_IO;
+        if (r != COR_OK && r != COR_ERR_LARGE) {
+            return false;
+        }
+        snprintf(name, ncap, "%s", ci.name);
+        return true;
+    }
 };
 
 }  // namespace

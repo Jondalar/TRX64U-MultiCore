@@ -5091,18 +5091,33 @@ static void scenarios_ui2(const char *out)
         snprintf(p, sizeof(p), "%s/ui2_f5_update_all_q.png", out); png(p, 2);
         hostui_test_key(KEY_ESCAPE);
         bool no = g_rig_get_calls == g0;
+        // T328 D21 (UI-2's finding): at 480p the summary is one line that is not cut, and the core that failed says why in its row's help when selected
+        hostui_test_mode(VID_SYS_NTSC60, VID_HDMI_480_576);
+        const TrxCanvas c480 = trx_canvas_for(640, 480);
         ui2_steps.clear();
         hostui_test_key('u');
         hostui_test_key(KEY_RETURN);
         std::string d = dl_page();
         size_t a = d.find("  note|");
         printf("ui2 update all: %s; steps %s\n", d.substr(a, d.find('\n', a) - a).c_str(), ui2_steps.c_str());
-        bool sum = d.find("  note|Updated 1 of 2 cores. Not updated: NES") != std::string::npos;
+        static const char *const SUM = "Updated 1 of 2 cores - 1 not updated";
+        bool sum = d.find(std::string("  note|") + SUM + "|bad") != std::string::npos;
+        bool sum480 = sum && shown(SUM) && view_bounds("ui2 480p U summary", c480.w, c480.h) == 0;
+        snprintf(p, sizeof(p), "%s/ui2_f5_update_all_sum_480p.png", out); png_frame(p, 640, 480);
+        static const char *const WHY = "Not updated by U: the file does not match the registry's SHA-256. RETURN or I tries again; its folder (ROMs, saves, configs) stays.";
+        dl_pick("NES");
+        bool why = dl_has((std::string("  help|") + WHY + "\n").c_str()) && shown(WHY) && view_bounds("ui2 480p U reason", c480.w, c480.h) == 0;
+        snprintf(p, sizeof(p), "%s/ui2_f5_update_all_why_480p.png", out); png_frame(p, 640, 480);
+        dl_pick("VC-20 (PAL)");
+        bool other = dl_page().find("Not updated by U") == std::string::npos;           // the updated core's help is its own
+        hostui_test_mode(VID_SYS_PAL50, VID_HDMI_1080P);
         bool vc = dl_row("VC-20 (PAL)").find("|installed|ok|") != std::string::npos, nes = dl_row("NES").find("|update|warn|") != std::string::npos;
         bool host = dl_row("TRX64U MultiCore host").find("|host|host|HOST") != std::string::npos;
         bool steps = ui2_steps == "core 1 of 2;core 2 of 2;";
-        ui2("T239.4.2", "S32", q && no && sum && vc && nes && host && steps, "U asks once with the count (2, the host not counted), <- does nothing; core 1 of 2, 2 of 2; VC-20 updated, NES named with its reason and still marked update");
+        if (!(sum480 && why && other)) printf("ui2 480p summary %d %d, reason %d, other %d\n%s\n", sum, sum480, why, other, dl_page().c_str());
+        ui2("T239.4.2", "S32", q && no && sum && vc && nes && host && steps && why, "U asks once with the count (2, the host not counted), <- does nothing; core 1 of 2, 2 of 2; VC-20 updated, NES still marked update and its row names the reason");
         ui2("T328", "D21", q && sum, "U updates all marked rows after one question and ends with a summary");
+        ui2("T328", "D21", sum480 && why && other, "480p: the summary \"Updated 1 of 2 cores - 1 not updated\" is not cut; NES selected, the info line names its reason, nothing cut (R2); VC-20's help has none");
         dl_pick("NES");
         hostui_test_key(KEY_DELETE);
         hostui_test_key(KEY_RETURN);
@@ -5149,12 +5164,40 @@ static void scenarios_ui2(const char *out)
         bool note = strstr(hostui_test_set_text(-2), "vecfan/registry removed; its cores stay, marked no source in F5") != 0;
         hostui_test_key(KEY_F5);
         std::string all = dl_all();
-        bool nosrc = all.find("  row|ZX Spectrum|0.2.0|trx64-mc/registry|no source|muted|") != std::string::npos && all.find("vecfan/registry") == std::string::npos
+        bool nosrc = all.find("  row|ZX Spectrum|0.2.0|trx64-mc/registry|no source|muted|") != std::string::npos
                      && fsize("/SD/cores/zx.cor") > 0 && in_menu("/SD/cores/zx.cor") && fsize("/SD/cores/ti99.cor") > 0;
+        // T328 D19: TI-99/4A (D above, from vecfan only) has no entry left: its own row, the .cor's name and version, the registry of its record, no source
+        bool ti_row = all.find("  row|TI-99/4A|0.2.0|vecfan/registry|no source|muted|\n") != std::string::npos && dl_has("  sub|8 entries from trx64-mc/registry");
         snprintf(p, sizeof(p), "%s/ui2_f5_nosource.png", out); png(p, 2);
+        dl_pick("TI-99/4A");
+        bool ti_help = dl_has("  help|Installed 0.2.0 on SD from vecfan/registry; no registry lists it now. It starts as before and takes no updates. DEL removes it; its folder stays.\n");
+        const int g1 = g_rig_get_calls;
+        hostui_test_key(KEY_RETURN);
+        bool ti_line = dl_has("  note|No registry lists this core - add its registry in F8, tab 4|warn") && shown("No registry lists this core - add its registry in F8, tab 4");
+        snprintf(p, sizeof(p), "%s/ui2_f5_nosource_return.png", out); png(p, 2);
+        hostui_test_mode(VID_SYS_NTSC60, VID_HDMI_480_576);                               // the line and the row's help at 480p: not cut (R2)
+        const TrxCanvas c480 = trx_canvas_for(640, 480);
+        ti_line = ti_line && shown("No registry lists this core - add its registry in F8, tab 4") && view_bounds("ui2 480p no source line", c480.w, c480.h) == 0;
+        snprintf(p, sizeof(p), "%s/ui2_f5_nosource_return_480p.png", out); png_frame(p, 640, 480);
+        hostui_test_key(KEY_DOWN);
+        hostui_test_key(KEY_UP);
+        ti_help = ti_help && shown("Installed 0.2.0 on SD from vecfan/registry; no registry lists it now. It starts as before and takes no updates. DEL removes it; its folder stays.")
+                  && view_bounds("ui2 480p no source help", c480.w, c480.h) == 0;
+        snprintf(p, sizeof(p), "%s/ui2_f5_nosource_help_480p.png", out); png_frame(p, 640, 480);
+        hostui_test_mode(VID_SYS_PAL50, VID_HDMI_1080P);
+        hostui_test_key('d');
+        hostui_test_key('u');
+        bool ti_none = g_rig_get_calls == g1 && fsize("/SD/cores/ti99.cor") > 0 && fsize("/SD/cores/ti99/ti99.source") > 0 && !dl_has("Update ");
+        hostui_test_key(KEY_DELETE);
+        bool ti_q = dl_has("  note|Remove TI-99/4A from SD? RETURN = yes, <- = no|");
+        hostui_test_key(KEY_RETURN);
+        bool ti_del = fsize("/SD/cores/ti99.cor") < 0 && fsize("/SD/cores/ti99/ti99.source") < 0 && dl_has("  note|TI-99/4A removed; its folder stays|")
+                      && dl_all().find("TI-99/4A") == std::string::npos && fsize("/SD/cores/zx.cor") > 0;
+        if (!(ti_row && ti_help && ti_line && ti_none && ti_q && ti_del)) printf("ui2 D19: row %d help %d line %d none %d q %d del %d\n%s\n%s\n", ti_row, ti_help, ti_line, ti_none, ti_q, ti_del, all.c_str(), dl_page().c_str());
         ui2("T328", "S18", order && stays && added && q && kept && gone, "tab 4: the official registry first (default, DEL refused), A adds one by URL (text entry, stored), DEL asks, <- keeps, RETURN removes");
         ui2("T239.4.2", "S21", order && stays && added && gone && others, "one shipped source, first, not removable; add by URL; remove one added; a source without an index leaves the others (10 entries from 2)");
-        ui2("T328", "S22", note && nosrc, "vecfan removed: ZX Spectrum stays installed and in the menu, its row (the official's) is marked no source; TI-99/4A's file stays");
+        ui2("T328", "S22", note && nosrc && ti_row, "vecfan removed: ZX Spectrum stays installed and in the menu, its row (the official's) is marked no source; TI-99/4A's file stays and is a row");
+        ui2("T328", "D19", ti_row && ti_help && ti_line && ti_none && ti_q && ti_del, "TI-99/4A, whose registry was removed: a row with its .cor's name and version and vecfan/registry, marked no source; RETURN says no registry lists it, D and U fetch nothing; DEL asks and removes the .cor and its record");
     }
 
     // ---- S16: the home medium is asked with an empty boot menu

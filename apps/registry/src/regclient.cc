@@ -631,11 +631,12 @@ int cmp_path(const char *a, const char *b) { return strcasecmp(a, b); }
 // ---- the client -------------------------------------------------------------------------------------------------------------------------------
 
 RegClient::RegClient(RcEnv &env)
-    : env_(env), nsrc_(0), nent_(0), nrows_(0), nskip_(0), prog_(0), prog_ctx_(0), aprog_(0), aprog_ctx_(0), batch_(false)
+    : env_(env), nsrc_(0), nent_(0), nrows_(0), nskip_(0), nloose_(0), prog_(0), prog_ctx_(0), aprog_(0), aprog_ctx_(0), batch_(false)
 {
     memset(src_, 0, sizeof(src_));
     memset(ent_, 0, sizeof(ent_));
     memset(rows_, 0, sizeof(rows_));
+    memset(loose_, 0, sizeof(loose_));
     memset(skip_, 0, sizeof(skip_));
     home_[0] = 0;
     load_sources();
@@ -897,6 +898,84 @@ int RegClient::find_cor(const char *id, char *medium)
     return 0;
 }
 
+// T328 D19: the rows of the installed cores no index lists. A core counts when its .cor is in <medium>/cores (the first medium that holds it, as for a
+// listed core) and its folder holds <id>.source: the client installed it. Its id is no entry of any source's index, and the source its record names is
+// not in the list, or is and was read (a source in the list that was not read cannot say whether it still lists the core: no row). A core without a
+// record that no index lists is not a row.
+void RegClient::list_loose()
+{
+    nloose_ = 0;
+    char media[RC_MEDIA][RC_MEDIUM_MAX];
+    const int nm = env_.media(media, RC_MEDIA);
+    static char dirs[RC_DIRS][RC_ID_MAX];
+    bool over = false;
+    for (int m = 0; m < nm; m++) {
+        char dir[FO_PATH_MAX];
+        snprintf(dir, sizeof(dir), "/%s/cores", media[m]);
+        const int nd = env_.dirs(dir, dirs, RC_DIRS);
+        for (int k = 0; k < nd; k++) {
+            const char *id = dirs[k];
+            bool listed = !id_ok(id);
+            for (int i = 0; i < nent_ && !listed; i++) {
+                listed = ent_[i].kind == RCK_CORE && !strcmp(ent_[i].id, id);
+            }
+            char medium[RC_MEDIUM_MAX];
+            if (listed || !find_cor(id, medium) || strcasecmp(medium, media[m])) {
+                continue;
+            }
+            char rec[FO_PATH_MAX], cor[FO_PATH_MAX], text[RC_URL_MAX + 96], url[RC_URL_MAX], name[48];
+            snprintf(rec, sizeof(rec), "/%s/cores/%s/%s.source", medium, id, id);
+            snprintf(cor, sizeof(cor), "/%s/cores/%s.cor", medium, id);
+            if (read_text(env_.fs(), rec, text, sizeof(text)) <= 0) {
+                continue;
+            }
+            rec_get(text, "url", url, sizeof(url));
+            rec_get(text, "name", name, sizeof(name));
+            int owner = -1;
+            for (int s = 0; s < nsrc_ && url[0]; s++) {
+                if (!cmp_path(src_[s].url, url)) {
+                    owner = s;
+                }
+            }
+            if (owner >= 0 && !src_[owner].ok) {
+                continue;
+            }
+            if (nloose_ >= RC_LOOSE) {
+                over = true;
+                continue;
+            }
+            RcLoose &l = loose_[nloose_];
+            RcRow &r = rows_[nrows_];
+            memset(&l, 0, sizeof(l));
+            memset(&r, 0, sizeof(r));
+            copy(l.id, sizeof(l.id), id);
+            copy(l.source, sizeof(l.source), name[0] ? name : url);
+            if (!env_.cor_name(cor, l.name, sizeof(l.name)) || !l.name[0]) {
+                copy(l.name, sizeof(l.name), id);
+            }
+            int hooks = 0;
+            if (!env_.cor_info(cor, r.installed, sizeof(r.installed), &hooks)) {
+                r.installed[0] = 0;
+            }
+            r.entry = -1;
+            r.loose = nloose_++;
+            r.mark = RCM_NOSOURCE;
+            r.flags = RCF_INSTALLED;
+            copy(r.medium, sizeof(r.medium), medium);
+            int idx[BOOT_MAX];
+            if (fo_boot_refs(env_.boot(), cor, idx, BOOT_MAX) > 0) {
+                r.flags |= RCF_IN_MENU;
+            }
+            nrows_++;
+        }
+    }
+    if (over) {
+        char l[120];
+        snprintf(l, sizeof(l), "registry: more than %d installed cores that no index lists; the rest have no row", RC_LOOSE);
+        env_.log(l);
+    }
+}
+
 void RegClient::refresh()
 {
     nrows_ = 0;
@@ -910,6 +989,7 @@ void RegClient::refresh()
         RcRow &r = rows_[nrows_];
         memset(&r, 0, sizeof(r));
         r.entry = i;
+        r.loose = -1;
         r.mark = RCM_NONE;
         if (e.listed == RCL_TEST) {
             r.flags |= RCF_TEST;
@@ -957,14 +1037,20 @@ void RegClient::refresh()
         }
         nrows_++;
     }
-    // the host update first, then the cores by name (T328 D16)
+    list_loose();
+    // the host update first, then the cores by name (T328 D16); a core no index lists after a listed one of the same name
     for (int a = 1; a < nrows_; a++) {
         RcRow t = rows_[a];
-        const RcEntry &te = ent_[t.entry];
+        const bool th = t.entry >= 0 && ent_[t.entry].kind == RCK_HOST;
+        const char *tn = t.entry >= 0 ? ent_[t.entry].name : loose_[t.loose].name;
+        const int ts = t.entry >= 0 ? ent_[t.entry].src : RC_SOURCES;
         int b = a - 1;
         while (b >= 0) {
-            const RcEntry &be = ent_[rows_[b].entry];
-            bool before = te.kind != be.kind ? te.kind == RCK_HOST : (strcasecmp(te.name, be.name) ? strcasecmp(te.name, be.name) < 0 : te.src < be.src);
+            const RcRow &o = rows_[b];
+            const bool bh = o.entry >= 0 && ent_[o.entry].kind == RCK_HOST;
+            const char *bn = o.entry >= 0 ? ent_[o.entry].name : loose_[o.loose].name;
+            const int bs = o.entry >= 0 ? ent_[o.entry].src : RC_SOURCES;
+            bool before = th != bh ? th : (strcasecmp(tn, bn) ? strcasecmp(tn, bn) < 0 : ts < bs);
             if (!before) {
                 break;
             }
@@ -1136,7 +1222,7 @@ RcResult RegClient::fetch(const RcEntry &e, const char *dir, const char *part_pa
 RcResult RegClient::act(int row, bool menu, RcOutcome *o)
 {
     memset(o, 0, sizeof(*o));
-    if (row < 0 || row >= nrows_ || ent_[rows_[row].entry].kind != RCK_CORE) {
+    if (row < 0 || row >= nrows_ || rows_[row].entry < 0 || ent_[rows_[row].entry].kind != RCK_CORE) {
         return RCR_BAD_ROW;
     }
     const RcRow &r = rows_[row];
@@ -1227,7 +1313,7 @@ int RegClient::update_count() const
 {
     int n = 0;
     for (int i = 0; i < nrows_; i++) {
-        if (rows_[i].mark == RCM_UPDATE && ent_[rows_[i].entry].kind == RCK_CORE && !(rows_[i].flags & RCF_OTHER_SOURCE)) {
+        if (rows_[i].mark == RCM_UPDATE && rows_[i].entry >= 0 && ent_[rows_[i].entry].kind == RCK_CORE && !(rows_[i].flags & RCF_OTHER_SOURCE)) {
             n++;
         }
     }
@@ -1244,7 +1330,7 @@ RcResult RegClient::update_all(RcAllOutcome *o)
     batch_ = true;
     for (int i = 0; i < nrows_; i++) {
         const RcRow &r = rows_[i];
-        if (r.mark != RCM_UPDATE || ent_[r.entry].kind != RCK_CORE || (r.flags & RCF_OTHER_SOURCE)) {
+        if (r.mark != RCM_UPDATE || r.entry < 0 || ent_[r.entry].kind != RCK_CORE || (r.flags & RCF_OTHER_SOURCE)) {
             continue;
         }
         k++;
@@ -1284,11 +1370,11 @@ RcResult RegClient::download(int row, RcOutcome *o) { return act(row, false, o);
 RcResult RegClient::remove(int row, RcOutcome *o)
 {
     memset(o, 0, sizeof(*o));
-    if (row < 0 || row >= nrows_ || ent_[rows_[row].entry].kind != RCK_CORE) {
+    if (row < 0 || row >= nrows_ || (rows_[row].entry >= 0 && ent_[rows_[row].entry].kind != RCK_CORE)) {
         return RCR_BAD_ROW;
     }
     const RcRow &r = rows_[row];
-    const RcEntry &e = ent_[r.entry];
+    const char *id = r.entry >= 0 ? ent_[r.entry].id : loose_[r.loose].id;   // T328 D19: a core no index lists is removed as a listed one
     if (!(r.flags & RCF_INSTALLED)) {
         return RCR_NOT_INSTALLED;
     }
@@ -1297,8 +1383,8 @@ RcResult RegClient::remove(int row, RcOutcome *o)
     }
     FoFs &fs = env_.fs();
     char cor[FO_PATH_MAX], rec[FO_PATH_MAX];
-    snprintf(cor, sizeof(cor), "/%s/cores/%s.cor", r.medium, e.id);
-    snprintf(rec, sizeof(rec), "/%s/cores/%s/%s.source", r.medium, e.id, e.id);
+    snprintf(cor, sizeof(cor), "/%s/cores/%s.cor", r.medium, id);
+    snprintf(rec, sizeof(rec), "/%s/cores/%s/%s.source", r.medium, id, id);
     copy(o->path, sizeof(o->path), cor);
     for (int guard = 0; guard < BOOT_MAX; guard++) {                   // the boot menu line first: a failed save stops here with every file still there
         int idx[BOOT_MAX];
@@ -1327,7 +1413,7 @@ RcResult RegClient::remove(int row, RcOutcome *o)
 RcResult RegClient::install_host(int row, RcOutcome *o)
 {
     memset(o, 0, sizeof(*o));
-    if (row < 0 || row >= nrows_ || ent_[rows_[row].entry].kind != RCK_HOST) {
+    if (row < 0 || row >= nrows_ || rows_[row].entry < 0 || ent_[rows_[row].entry].kind != RCK_HOST) {
         return RCR_BAD_ROW;
     }
     const RcEntry &e = ent_[rows_[row].entry];

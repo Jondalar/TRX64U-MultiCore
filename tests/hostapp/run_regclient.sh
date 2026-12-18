@@ -50,5 +50,5 @@ rc_mutant() {   # name, perl expression applied to regclient.cc
 # S17: the download is named without comparing its SHA-256 -> the wrong bytes replace the old .cor
 rc_mutant rc_hash_unchecked 's/if \(strcmp\(hex, e\.sha256\)\) \{/if (false) {/'
 # S15: the remove deletes the core's own files (its .cfg, ROMs, saves and configs) with the .cor
-rc_mutant rc_folder_deleted 's/(    if \(!fs\.remove\(cor\)\) \{)/    { const char *own[] = { "\/%s\/cores\/%s\/%s.cfg", "\/%s\/cores\/%s\/roms\/kick.rom", "\/%s\/cores\/%s\/saves\/slot1.sav", "\/%s\/cores\/%s\/configs\/fast.cfg" };\n      for (int q = 0; q < 4; q++) { char pp[FO_PATH_MAX]; snprintf(pp, sizeof(pp), own[q], r.medium, e.id, e.id); fs.remove(pp); } }\n$1/'
+rc_mutant rc_folder_deleted 's/(    if \(!fs\.remove\(cor\)\) \{)/    { const char *own[] = { "\/%s\/cores\/%s\/%s.cfg", "\/%s\/cores\/%s\/roms\/kick.rom", "\/%s\/cores\/%s\/saves\/slot1.sav", "\/%s\/cores\/%s\/configs\/fast.cfg" };\n      for (int q = 0; q < 4; q++) { char pp[FO_PATH_MAX]; snprintf(pp, sizeof(pp), own[q], r.medium, id, id); fs.remove(pp); } }\n$1/'
 echo "run_regclient: ok"
