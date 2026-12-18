@@ -1,7 +1,7 @@
 # T324 — The host app runs `.u2a` applications as a core's menu does: it finds and starts them, answers their dialogs and draws their screens
 
 **Status:** PROPOSED (2026-12-17).
-**Next after 0.3.4 (Alex, 2026-12-17, translated: "Once this release is out, we next build the u2a app in the host and the registry client. So that cores can then \"move\" from the repository and CI/CD without a break for the users."):** built together with T239.4.2 (the registry client), so that a core can leave this repository and its pipeline without a break for the users.
+**Next, now that 0.3.4 is out (released 2026-12-17; Alex, 2026-12-17, translated: "Once this release is out, we next build the u2a app in the host and the registry client. So that cores can then \"move\" from the repository and CI/CD without a break for the users."):** built together with T239.4.2 (the registry client), so that a core can leave this repository and its pipeline without a break for the users.
 **Repo:** TRX64U-MultiCore — the host app (`host/app/lib/`), the base code it links (`coreapp/src/apphost.cc`, `appindex.cc`, `libload.cc`),
 the SDK package (an example application) and its contract (`app/sdkpkg/api.md`).
 **Number:** T324. Issue: [#404](https://github.com/Jondalar/TRX64U-MultiCore/issues/404) (enhancement, 0.4.0).

@@ -1,0 +1,137 @@
+# T328 — The host's F keys follow the cores' and F8 System is grouped in four tabs instead of one list that grows at the bottom
+
+**Status:** PROPOSED (2026-12-18, Alex); D1-D22 decided 2026-12-18 (D1-D20 on the mockups of D4 and of F5).
+**Repo:** TRX64U-MultiCore — the host app (`host/app/lib/host_core_rows.cc` `hc_set_kinds`, `hostdecl.cc` the `settings` items, the F keys and
+views in `hostui.cc` and `host_core_ui.cc`).
+**Number:** T328.
+**Origin:** Alex, 2026-12-18, while deciding T327 (translated): "a UI as a sub-item of F8 (we would have to reorganise that sensibly, at the
+moment we slap everything on at the bottom and it slowly gets silly)". Asked whether the regrouping is part of T327 or a spec of its own:
+"yes" (its own). The first proposal of sections (one list with headings: Start, Picture, Input, Network, Storage, System) Alex turned down
+the same day (translated): "No, and you are too fast for me ... the redesign please is looked at under the following points and I want you
+to use the UX skill: 1. F1 = Boot menu 2. F3 = File Browser 3. F5 = Edit Menu 4. F7 = network 5. F8 = Settings. That breaks with the UX in
+the cores. We should change it directly I think... F1 = Boot Menu, F3 = File Browser, F5 = Download Cores, F7 = Edit Boot Menu, F8 = System.
+F5 then becomes the Registry Browser, we build that right away too .. I am tired of it. F8: 1: host-menu relevant settings 2: network
+settings 3: flash settings. With that let the UX agent make mockups. The registry F5 needs more brainpower ..."
+**Depends on:** T324 (the registry client, F5 Download Cores, D1). T327's page "Flash Health & Maintenance" goes where this spec places it.
+**Milestone:** M3.
+
+---
+
+## §1 The problem
+
+F8 is one flat list, built in `hc_set_kinds` (`host_core_rows.cc`); every feature added its row to it, mostly at the bottom. Today, in this order:
+Boot behaviour, Core program (T297 D16), Picture, Analogue out, A/V colour, Joystick in menus (T287 D1), Protect Flash from updates (only with
+`HOSTAPP_FLASH_LOCK`, T152 D9), WiFi, FTP service, Inspect .cfw/.ue2 for ESP32, Cores and ROMs, Setup (T294 D6), Bug report, Power cycle,
+Power off (T305 D1). That is 14 rows (15 with the lock) of three kinds mixed: values that change in place, rows that open a page, and actions.
+T327 brings a page more (Flash Health & Maintenance).
+
+- **P1 Kinds mixed.** Settings, pages and actions stand in one list (`ux-review` R10: settings, actions and information do not mix).
+- **P2 No groups.** A list longer than one screen at 480p is not grouped in sections (`ux-review` R3).
+- **P3 No place for the next row.** A new page or setting has no rule for where it goes, so it lands at the bottom (Alex, above).
+- **P4 The F keys break with the cores.** The host has F1 Boot menu, F3 File Browser, F5 the boot menu editor, F7 the network page (status,
+  read only: `build_net`, `hostui.cc`) and F8 Settings; the core app has F1 Home, F3 Library, F5 the machine, F7 the menu app, F8 System
+  (`ux-review` R4). The same key does different things on the two sides (Alex, above).
+- **P6 Ethernet cannot be set in the host.** The host's Ethernet takes Gideon's store "Ethernet Settings" (`host-app/software/io/network/
+  network_interface.cc:26-36`, `attach_config`: Use DHCP, Static IP, Netmask, Gateway, DNS) as Gideon's or Commodore's firmware left it; no
+  host page shows or changes it (Alex, 2026-12-18: "today we rely on the Ethernet settings from the Gideon core").
+- **P5 No place to get a core.** Cores come by FTP or by copying the SD card; the registry (T239.4) has no page in the host.
+
+## §2 Scenarios
+
+| # | Solves | Scenario | Test | Where it runs |
+|---|---|---|---|---|
+| S1 | P1, P2 | F8 shows its rows in sections; each row is in the section of its kind and topic; the selection stays visible while it moves through all sections; `ux-review` PASS at 480p, 720p and 1080p. | menu simulator, ue2emu | by hand |
+| S2 | P3 | T327's page "Flash Health & Maintenance" is reached from the section this spec gives it. | ue2emu | by hand |
+| S4 | P4 | F1 Boot Menu, F3 File Browser, F5 Download Cores, F7 Edit Boot Menu, F8 System, in the keys, the rail and the foot of every host page. | menu simulator, ue2emu | by hand |
+| S3 | P1 | Every row keeps its declared id (`settings.<id>` in `hostdecl.cc`), so the REST interface and the feature files that use them still work. | `tests/hostapp/run.sh`, the host feature files | `tests/hostapp/run.sh` |
+
+## §3 Decision
+
+- **D1 The host's F keys (Alex, 2026-12-18, above).** F1 Boot Menu, F3 File Browser, F5 Download Cores (the registry browser), F7 Edit Boot
+  Menu, F8 System. Today F5 edits the boot menu, F7 shows the network and F8 holds the settings. The names on the rail: D8.
+- **D2 F8 System has three sections (Alex, 2026-12-18, above):** host-menu settings, network settings, flash settings. D4 made them tabs; D14 added a fourth, Registries.
+- **D3 Mockups first (Alex, 2026-12-18: "With that let the UX agent make mockups").** The UX agent draws the new F keys and F8 System with
+  the `ux-review` skill before any code; which row goes where is decided on the mockups. The first set (2026-12-18) drew F8 as one list with
+  section headings (core app T209) and, as the alternative, an index of sub-pages; both are replaced by D4.
+- **D4 F8 System's sections are numbered tabs (Alex, 2026-12-18, on the first mockups, translated: "Counter-question - what did we establish
+  F1 F3 F5 F7 F2 F4 F6 F8 times tab 1, 2, 3 ... 9 for in the basic UX design, and all cores use it?"; on the answer: "Yes, carry on
+  please").** The navigation contract (`docs/lvgl_ui_project/NAVIGATION.md`: the F key picks the area, a digit the tab in it) holds for the host
+  too: F8 System has the tabs 1 Host menu, 2 Network, 3 Flash (D2), drawn as the core app's tab strip (`coreapp/src/ui.cc`). The Flash tab
+  is the page "Flash Health & Maintenance" of T327 D4, no row that opens it.
+- **D5 Bug report, Power cycle and Power off are rows of tab 1, each with its letter (Alex, 2026-12-18, on the choice between foot keys and a
+  fourth tab "Actions", translated: "I think it should not be a tab of its own. Can it not stand in 1 and then, as in the TRX64U menu, the
+  keys AND the cursor selection trigger something?").** The three rows end tab 1 Host menu; RETURN on a row and its letter (B, P, O, the
+  mockups' proposal) do the same thing, the question first, as the core app's rows with a `key` do (`coreapp/src/menuctl.cc:4149`, `:4260`).
+  No fourth tab.
+- **D6 The info line under the list stays on every tab (Alex, 2026-12-18, translated: "keep the status line at the bottom please, because it
+  shows information on what the setting does").** It shows the help of the selected row, as today's F8 does.
+- **D7 No title under the tab strip (Alex, 2026-12-18, on the mockups' title "Host menu" and its line "Saved at once." under the strip,
+  translated: "that only has to be there once").** The tab strip names the tab; what a row does, saving included, is in the info line (D6).
+- **D8 The rail's names change only where D1 needs it (Alex, 2026-12-18, translated: "Why always change so much at once ... the problem was
+  only 'Download Cores', and we make that 'Download'").** F1 Boot menu, F3 File Browser, F5 Download, F7 Edit menu, F8 System: today's names
+  and spelling, "Edit menu" moves from F5 to F7, F5 "Download" is new, F8 "System" is D1's. The rail keeps its width at 480p (137 px): it holds
+  "File Browser" there today (menu simulator, 480p), and "Download" is shorter. What lost: D1's long names "Download Cores" and "Edit Boot
+  Menu" (a rail of 164 px), and the core app's one-word names in capitals ("that is too short. Nobody understands it").
+
+- **D9 F7's line "Media" does not move to the Network tab (Alex, 2026-12-18, translated: "Counter-question - what sense does /media have
+  under network settings?").** It lists the mounted drives (`g_st.media`, `host_core_rows.cc:854`: /Flash /SD /Usb0), which a PC reaches
+  by FTP; the top bar shows SD and USB already, and the File Browser lists the drives.
+- **D10 Tab 2 Network shows the data (Alex, 2026-12-18, translated: "2 - show what data Ethernet and WiFi have, gladly also whether FTP is on
+  or not").** The Ethernet data and the WiFi data (today's F7: state, connected to, IP address, MAC) and whether FTP is on; the rows that set
+  them (WiFi, FTP service, Inspect .cfw/.ue2 for ESP32) stay on the tab.
+- **D11 Options and actions are set apart (Alex, 2026-12-18, translated: "3 - there the operations/actions are better set off a bit with a
+  divider, in my opinion. The one are options, the other actions").** On tab 3 the actions (compact, free lost clusters, delete the core
+  copy, format) stand below the options, after a divider; tab 1 follows the same rule for Bug report, Power cycle and Power off.
+- **D12 An option changes in its row; only Ethernet and WiFi open over the tab (Alex, 2026-12-18).** On the mockups of D11 Alex asked
+  first (translated): "But one must be able to edit the settings at 1 too ... that is missing. By overlay would be good"; the mockup of a
+  pick list per setting he stopped the same hour: "No! Stop! Options simply stay with RETURN or cursor left/right in the row. That is
+  exactly one of the lousy UX mistakes of Gideon's UI. So on NO account does every option now get an overlay. Only Ethernet and WiFi."
+  An option keeps today's handling: LEFT/RIGHT or RETURN change it in the row. Ethernet (D13) and WiFi open their page over the tab, as the
+  WiFi page does today; Picture, Setup and Cores and ROMs keep their pages. What lost: an overlay per option.
+- **D13 Tab 2 gets an Ethernet page (Alex, 2026-12-18, translated: "Ethernet too!!! That is a gap, I think; today we rely on the Ethernet
+  settings from the Gideon core").** A row "Ethernet" on tab 2 opens a page like the WiFi page: Use DHCP and the four static addresses
+  (Static IP, Netmask, Gateway, DNS) of the store "Ethernet Settings", changed as the WiFi page changes its own (text entry for an address,
+  D12 for Use DHCP), and the state (Status, Active IP address, MAC). Solves P6.
+- **D14 F8 has a fourth tab, 4 Registries (Alex, 2026-12-18, asked how a user adds a source of cores (T239.4.2 Q1), translated: "No, so a 4th tab in F8 (Registries), and there our registry is the default and NOT deletable, but one can add new ones by URL").** The tab lists the
+  registries F5 Download reads: the official one (`trx64-mc/registry`, T239.4 D17) first, the default, and not deletable; the user adds one
+  by its URL and removes one he added. Its content is T239.4.2's (D16, S21). The tab also holds the option that shows the registries' test
+  entries in F5 Download (T239.4.2 D6, Alex 2026-12-18), changed in its row like every option (D12).
+- **D15 RETURN on an F5 Download row does I (Alex, 2026-12-18, on the mockup of F5, asked whether RETURN installs or updates as I does,
+  translated: "Your recommendation? I think yes"; the recommendation was yes).** RETURN and I install the selected entry, or update it when
+  it is installed; the letter and RETURN do the same, as on the action rows of tab 1 (D5). The keys of T239.4.2 D18 otherwise stay.
+- **D16 DEL removes, after a question (Alex, 2026-12-18, on the mockups of F5 and tab 4: "Yes"; recommended because DEL is the key for
+  deleting and R stays free for the temporary start of phase 2, T239.4.2 D3).** DEL on an F5 Download row removes the installed core
+  (T239.4 D18), DEL on a user-added registry of tab 4 removes the registry; each asks first (RETURN yes, <- no). The official registry
+  has no DEL (D14).
+- **D17 F5 Download shows the registry in a column, and no maintainer (Alex, 2026-12-18, asked: 1 a heading per registry, 2 a registry
+  column; translated: "I think 2, and the maintainer does not matter in my opinion").** The rows of F5 have the columns Name, Version and
+  Registry, and the mark at the right (installed, update, no source, host, test; not the maintenance state of T239.4 D14); the Maintainer column goes (it changes T239.4.2 S10).
+- **D18 The host update is the first row of F5, set slightly apart (Alex, 2026-12-18, asked whether the host update is always the first
+  row with the mark "host"; translated: "Yes, and slightly set apart").** The host update (T239.4 D2, T239.4.2 S24) is the first row of
+  F5 Download with the mark `host`; a small gap or the divider of D11 separates it from the cores below.
+- **D19 Removing a registry keeps its cores (Alex, 2026-12-18, Q: what happens to the cores installed from a removed registry; "1").**
+  They stay installed and start as before; they take no updates. F5 marks them `no source`, and I binds them to a source again
+  (T239.4.2 D4). The question of D16 names only the registry.
+- **D20 F5 names what is missing in a box (Alex, 2026-12-18, on the mockup of the refusal (T239.4.2 S25), asked: 1 the box with four
+  lines and RETURN to try again, as drawn, 2 one line with the reason; "1").** When nothing can be downloaded, F5 shows a box with Network,
+  Clock, TLS and Random generator, the failing one in the error colour, then what to do; RETURN tries again.
+- **D21 F5 updates all cores at once (Alex, 2026-12-18, translated: "F5 needs something like 'update all cores'").** The key U updates
+  every row marked update, one after the other, after one question that names the count (RETURN yes, <- no). The host row is not part of
+  it: its update restarts the board and stays the row's own (D18). A core that fails is named in a summary at the end, and the others go on.
+  The foot names U only while a row is marked update.
+- **D22 Every download shows a progress bar (Alex, 2026-12-18, translated: "And downloads must be visible with a progress bar!").** I, D,
+  U and the host update show a bar over the list with the name, the bytes done of the entry's size and the percentage; U adds "core 2 of 3".
+  <- cancels the download that runs; a cancelled one leaves nothing behind (T239.4.2 S17).
+Open, for Alex, one at a time:
+- **Q1** The sections: answered, D2; their form: D4 (tabs).
+- **Q2** Which row goes in which section, and where the rows go that are no setting (today's F7 status, Setup, Bug report, Power cycle,
+  Power off, Cores and ROMs, Inspect .cfw/.ue2 for ESP32): on the mockups (D3); the three actions: D5.
+- **Q3** F5 Download Cores, the registry browser: "needs more brainpower" (Alex). Answered: its content is T239.4.2, its screen D15-D20.
+
+## §4 Out
+
+(nothing decided yet)
+
+## §5 Decisions taken while building
+
+(none yet)

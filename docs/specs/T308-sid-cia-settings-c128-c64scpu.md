@@ -1,6 +1,9 @@
 # T308 — The C128 and the SuperCPU core set their reDIP:SID and CIA models from F5, at once, with the rows of trx64u
 
-**Status:** BUILDING (0.3.4 bundle n034-bundle, 2026-12-16): both cores built; board rows open. Before: IN PROGRESS (2026-12-15). Proposed 2026-12-13 (Alex), design decided (D1-D7). The SuperCPU part is built on branch `pkg034-c64scpu`, the C128 part on `pkg034-c128`; open: the board steps of both.
+**Status:** BUILT, shipped in release 0.3.4 (2026-12-17; core versions c128 0.3.0, c64scpu 0.3.0). Board rows of both cores pass (C128 2026-12-15 and
+2026-12-17, SuperCPU 2026-12-17; §5 at the end). Open: S4's CIA difference read by a test program (none exists; the board checked a start to READY with
+each model), S6's report lines of the shipped builds (WNS, LUT and FF of c128 with D8 and of c64scpu). Before: BUILDING (0.3.4 bundle n034-bundle,
+2026-12-16): both cores built; board rows open. Before: IN PROGRESS (2026-12-15). Proposed 2026-12-13 (Alex), design decided (D1-D7). The SuperCPU part is built on branch `pkg034-c64scpu`, the C128 part on `pkg034-c128`; open: the board steps of both.
 **Repo:** TRX64U-MultiCore — the gateware of `cores/c128/` and `cores/c64scpu/` (a register in place of the constant `C64_FLAGS` bits, the 6581
 filter values of the reDIP block), their core apps (`app/desc.toml` rows, the register writes in `app/gateware.toml`).
 **Issue:** [#351](https://github.com/Jondalar/TRX64U-MultiCore/issues/351) (Backlog, no release yet)
@@ -151,3 +154,20 @@ the property `model` has the fields `sid1` (b0) and `sid2` (b1). Evidence (commi
 
 - D8 board row: play a 6581 tune with `SID 2` `Stereo (hard)` and a two-SID tune (or a mono tune under `Off`, where SID 2 plays the same registers on the right channel): set
   `reDIP:SID 2 model` to 8580 while `reDIP:SID model` stays 6581: the right channel (SID 2) changes at once, the left (SID 1) does not; then the other way round.
+
+### Board 2026-12-15 and 2026-12-17, release 0.3.4
+
+- **C128, 2026-12-15 (test builds):** the board-test page of 2026-12-17 (package `a06e128b`) records as passed on 2026-12-15 and not repeated: SID 1's
+  model (S1), the filter curves (S2), the stereo modes (S3), the CIA model (S4) and the settings kept (S5). Its 12-15 cards: S4 "both start to READY; with
+  the Lorenz disks the matching disk passes" (whether the Lorenz disks ran is not recorded); S5 "leave the core, start it again" (a restart, not a power cycle).
+- **C128, 2026-12-17 (Alex, package `a06e128b`), D8:** card c_sid2 PASS: `reDIP:SID 2 = Stereo (hard)`, a tune for two SIDs; `reDIP:SID 2 model` 8580 while
+  `reDIP:SID model` stays 6581, then the other way round: the row sits below `reDIP:SID 2`, only the right channel changes with SID 2's model, only the left
+  with SID 1's, at once.
+- **SuperCPU, 2026-12-17 (Alex, package `a06e128b`):** card s_sid PASS (S1-S3, D8: `reDIP:SID 2 = Stereo (hard)`, both model rows switched between 6581 and
+  8580, the filter curves stepped: each switch acts at once on its own channel, a curve changes a 6581 and not an 8580); card s_cia PASS (S4: CIA 6526,
+  reset; 8521, reset: both start to READY with the 65816 in front); card s_keep PASS (S5: SID model 8580, SID 2 model 6581, CIA 6526, power off and on,
+  the core started: the rows read the values, the sound matches).
+- **Still open:** S4's proof as §2 writes it (a CIA test program that reads the 6526 / 8521 difference; the repository has none, §5 c128 S4) and S6's report
+  lines of the builds that shipped (the c128 build with D8: WNS, LUT against 26843; the FF difference of both cores). The integration run 50132935350 of the
+  0.3.4 package fetched both bitstreams by key (`fetch_bits: 1 entries restored ... (0 from the cache, 1 fetched)`); its log holds no report line.
+- Release 0.3.4 (2026-12-17) ships both cores with these rows; #351 closed 2026-12-18.

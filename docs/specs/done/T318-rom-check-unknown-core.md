@@ -1,6 +1,7 @@
 # T318 — The ROM check says "unknown core, can't check ROMs" for a core it knows nothing about, instead of OK
 
-**Status:** PROPOSED (2026-12-16, Alex, issue #378: his ok for the "unknown core" state); BUILT 2026-12-16 (n034-host), S4 pending the board.
+**Status:** DONE (2026-12-18): S1 and S3 (host units), S2 (menu simulator pictures), S4 (board 2026-12-17, card h_unknown PASS); shipped in release 0.3.4
+(2026-12-17). Before: PROPOSED (2026-12-16, Alex, issue #378: his ok for the "unknown core" state); BUILT 2026-12-16 (n034-host), S4 pending the board.
 **Repo:** TRX64U-MultiCore — the host's ROM check (`host/app/lib/coremaint.cc`, its two pages `host_core_cm.cc` and `host_core_wiz.cc`, the wizard texts in `wizard.cc`) and the SDK's wizard panel (`coreapp/src/wizpanel.*`, additive).
 **Number:** T318 (registry: the table in `TODO.md`).
 **Origin:** [#378](https://github.com/Jondalar/TRX64U-MultiCore/issues/378), split from [#377](https://github.com/Jondalar/TRX64U-MultiCore/issues/377) (second point): "ROMs check shows OK in green and 'This core needs no ROM file' for unknown cores which may actually require ROMs. Should mark them as '?' in yellow, and print message 'Unknown core, can't check ROMs' instead."
@@ -41,3 +42,11 @@ The ROM check knows what a core needs from two sources: the core's own descripti
 
 - `WizStyle` and `WizPanel`'s pictogram enum live in `coreapp/src` (the SDK): the change is additive (one colour, one enum value); the host is the only user. It reaches a core app with the next SDK release.
 - Alex, 2026-12-17 (translated), on the yellow `?`: "The core does define in its toml which ROMs it needs" - yes: every core of ours states its ROM rows in its description record and the check reads them from the `.cor`; trx64u/trx64uk are in the host's table. The `?` is only for a `.cor` with neither. Accepted.
+- Evidence of S1-S3, the run of `tests/hostapp/run.sh` on `n034-host` (2026-12-16, before `4f22facfb`; the run T287 §5 names; its log
+  `scratchpad/n034/host/hostapp.log`): S1 `T318 S1: mystery.cor and nes.cor (no record, no table row) unknown, apple2.cor known`, `test_coremaint: 0 failed`,
+  `test test_coremaint: PASS`; S3 `T318 S3 ROM tour step 2, an unknown core: No core misses a ROM file now. A core marked ? is not checked.`,
+  `test_wizard: PASS (0 failed)`. S2, menu simulator: `scratchpad/n034/host/t318-cores-roms-unknown.png` (F8 > Cores and ROMs: the line `SD mystery.cor`
+  `ROMs ?` `unknown core, can't check ROMs` in the warning colour) and `t318-update-rom-unknown.png` (Update 2/3 - ROMs: a yellow `?` box at `Mystery Core`,
+  the foot `Unknown core, can't check ROMs.`).
+- S4: board 2026-12-17 (Alex, integration package `a06e128b`, card h_unknown: a `.cor` not built with our SDK in `/SD/cores/`, then F8 > Cores and ROMs):
+  PASS. #378 closed 2026-12-18.

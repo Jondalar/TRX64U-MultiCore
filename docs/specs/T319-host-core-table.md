@@ -1,7 +1,8 @@
 # T319 — The host reads every .cor once into one core table in RAM; the setup, F8 > Cores and ROMs and the ROM check read from it
 
-**Status:** BUILT 2026-12-17 (branch `t319-core-table`), S1-S6 proven, the review round of 2026-12-17 applied (D10-D12); S7 pending the board (Alex).
-For 0.3.4.
+**Status:** BUILT 2026-12-17 (branch `t319-core-table`, merged with PR #399), S1-S6 proven, the review round of 2026-12-17 applied (D10-D12); shipped in
+release 0.3.4 (2026-12-17, the host update). Open: S7 on the board (Alex): it came after the board round of 2026-12-17 morning and was not reported in the
+evening round.
 **Repo:** TRX64U-MultiCore — the host app only (`host/app/lib`: `coretable.*` and `coretouch.h` (new), `coremaint.*`, `hostfs.cc`, `host_core_cm.cc`,
 `host_core_wiz.cc`, `hostui.cc`, and the three actions that write a `.cor`: `fwconvert.cc`, `host_core_flow_fileops.cc`, `host_core_flow_zip.cc`) and
 `host/app/sdk.toml` (the new files in the library `hostcore`). No SDK change, no core is rebuilt; it ships in the host update `.txu`.
@@ -149,3 +150,7 @@ failed)" ("ROM list read twice: 6 name reads for 3 cores", D10); `test_txp_host`
 file of the host app has one place, no shared source branches on TRX_HOSTAPP"; `check_d24` rc 0 (only the ledger's three exceptions); `check_host_cut`
 "green; 7 (function, mutator) pairs still in hostui.cc"; `neutral.py` "neutral selftest: ok", "neutral: ok"; `check_todo` green. Not run (brief): the
 RISC-V build and the whole suite (`tools/dev.sh`), left to the coordinator; no mutation test.
+
+- **Release 0.3.4 (2026-12-17):** merged into integration with PR #399 (`467ebeb6c`), in the evening package `3027f166` and in the release. The board round of
+  2026-12-17 morning ran on `a06e128b`, before it (its card h_setup gave this spec's origin); the evening round on `3027f166` reported the SuperCPU and the
+  VC-20 only. S7 stays open. #369 was closed on 2026-12-18 for T314 and this spec; its comment says the core table came after the board check.

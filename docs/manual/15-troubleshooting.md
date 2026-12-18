@@ -10,7 +10,7 @@
 |---|---|---|
 | After the install the old firmware starts, not the host menu | The boot behaviour is `Auto` and the auto entry is the backup of the old firmware (2.6.2) | Hold **C=** from the power-on (4.7.3) |
 | No picture at all | The screen cannot take the mode | Press **V** (the Picture page opens), **DOWN**, **RETURN**. Press a key within 8 s when a picture shows. The host saves the mode that you keep (3.6) |
-| No picture on composite or S-video | Only the C128 core has an analogue output, and its board check is open. The menu of `trx64u` has the row `Analog video mode` (3.6.5) | Use HDMI |
+| No picture on composite or S-video | The host's `Analogue out` is `Off` (host menu), or the core's `Analog` row is `Off`, or the core is the Neo Geo (HDMI only, 11.16.5). The menu of `trx64u` has the row `Analog video mode` (3.6.5) | Set `Analogue out` (8.1.7) or the core's `Analog` (11.1.8). Use HDMI for the Neo Geo |
 | Updater: `No bitstream for this board. Nothing written.` | The FPGA is not an XC7A50T | This firmware does not fit the board |
 | Updater: `Not the expected flash (W25Q128). Nothing written.` | Another flash chip | Do not install |
 | Updater: `Package damaged. Nothing written.` | The file is damaged | Copy the file again. Compare it with `SHA256SUMS` |
@@ -26,6 +26,10 @@
 | Note: `refused: built for another host contract` | The `.cor` is for another host | Use the `.cor` files of the release that you installed |
 | Note: `refused: routed against host <key>, this host is <key>` | The `.cor` is built against another host image | Use the `.cor` files of the release that you installed |
 | Core stays held, the screen names a missing file | A required ROM is not there | Put the file in `roms/` in the folder of the core (12.2). The core starts by itself |
+| VIC-20 stays held and names the KERNAL | `roms/` holds only an NTSC KERNAL (`kernal.901486-06.bin`, `kernal-ntsc.bin`): it is no PAL KERNAL | Put the PAL KERNAL (`kernal.bin` or `kernal.901486-07.bin`) in `cores/vc20/roms/` (12.4.4) |
+| VIC-20 or C16 / Plus/4 in System Mode NTSC: the picture sits right of and below the centre, a notice names the NTSC KERNAL | The NTSC KERNAL is missing, so the PAL KERNAL runs | Put the NTSC KERNAL in the core's `roms/` and reset (11.4.1, 11.5.1) |
+| A ROM row of F5 shows `chosen file missing, Auto used` in yellow | The chosen file is gone, has the wrong size or another content | Choose the file again, or `Auto` (12.2.8) |
+| A joystick or a mouse does not move the menu | `Joystick in menus` is `Off`, the default since 0.3.4 | Set it `On` in F8 (8.1.9) |
 | F3 **Z**: `Unzip is not installed.` | `unzip.u2a` is not in `cores/apps` on the SD card | Copy the file from the release into `cores/apps` on the SD card |
 | Core says a file has the wrong size | Wrong ROM | Use the file with the size that the screen shows |
 | Amiga: `Kickstart not found` | No `.rom` in the `roms/` folder of the core | Put a 256 KB or 512 KB `.rom` in `cores/amiga/roms/` |

@@ -1,6 +1,8 @@
 # T320 — A large core built from core-example starts with Core program = Flash: it carries the core's boot ROM, not the host's
 
-**Status:** PROPOSED (2026-12-17, Alex, #392); BUILT 2026-12-17 (branch `t320-core-bootrom`; core-example branch `bootrom-core`), S4 pending the board.
+**Status:** BUILT 2026-12-17 (PR #405, the plan fix PR #407), shipped in release 0.3.4 (2026-12-17); core-example's sync merged (core-example #13, tag
+`v0.1.5`). Open: S4 on the board (a fork rebuilt with the core's ROM, Core program = Flash), asked of #392's reporter. Before: PROPOSED (2026-12-17, Alex,
+#392); BUILT 2026-12-17 (branch `t320-core-bootrom`; core-example branch `bootrom-core`), S4 pending the board.
 **Repo:** TRX64U-MultiCore — the boot ROM source and its packages (`host/bootrom/`, `host/bootrom_core_pkg.vhd`), the freshness check
 (`tools/check_bootrom_fresh.sh`), the bench `host/sim/flash_boot`, the core guide. trx64-mc/core-example — the sync (`tools/sync_manifest.toml`,
 `tools/sync_from_multicore.py`) and `docs/upstream/layout.md`.
@@ -135,3 +137,15 @@ No negative control beyond S1's: the core's ROM writes no flash and persists not
   Side effect: every edit of `host/layers.txt`, a comment too, now plans the host and every DFX core (lanes and packages, no Vivado while the key is
   unchanged). Open and not fixed here: moving a path out of the `shared:` section moves every large core's key (`mono_specs`), and nothing plans the
   large cores for it. Their packages are not checked against a key, as the DFX ones are by `--host-key`.
+
+### 2026-12-17/18: release 0.3.4 and core-example
+
+- Release 0.3.4 (`main` `5e6bd9df9`, 2026-12-17) carries `host/bootrom_core_pkg.vhd` (PR #405, merge `70bc5f1f1`) and the plan fix (PR #407, merge `3027f166e`).
+- **core-example (S3 on its `main`):** the branch `bootrom-core` (`c1e2ec04d6`, "The sync takes MultiCore's core boot ROM as blocks/host/bootrom_pkg.vhd")
+  merged as core-example #13 on 2026-12-17 22:09 UTC (merge `c5ef4ffd`), after this repository's `main` had T320 and after the SDK pin push of the release
+  had synced core-example to `5e6bd9df` (`6960dbf144`, "Sync from TRX64U-MultiCore 5e6bd9df, sdk.pin sdk-0.6.6"). Read on `c5ef4ffd` (2026-12-18):
+  `blocks/host/bootrom_pkg.vhd` sha256 `6fbb8b0b8faf2496da72c8ba6d8bbf4381859fba259d85edcadc0c888057408b` (equal to this repository's
+  `host/bootrom_core_pkg.vhd`), `blocks/host/FROM` lists `"bootrom_pkg.vhd (from bootrom_core_pkg.vhd)"`. Tag `v0.1.5`, release `example-v0.1.5`
+  (2026-12-18 01:54 UTC; run 50204432467 of the tag push: success, 01:50:05-01:54:39 UTC). A fork takes the core's ROM when it merges that tag, or with
+  the override until then (§4).
+- **S4: open.** It needs a fork rebuilt with the core's ROM and started with Core program = Flash; asked of #392's reporter on 2026-12-18 (#392 stays open).

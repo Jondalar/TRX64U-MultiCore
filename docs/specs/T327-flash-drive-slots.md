@@ -1,0 +1,106 @@
+# T327 — The flash drive never blocks a start: reserved slots, a check at every boot and update, an F8 page to tidy it
+
+**Status:** PROPOSED (2026-12-18, Alex).
+**Repo:** TRX64U-MultiCore — the host app (`host/app/lib/legacy.cc`, `guard.cc`, `fatwalk.cc`, the F8 pages).
+**Number:** T327.
+**Origin:** issue #411 and discussion #410 (2026-12-17): a C64U on host 0.3.4 starts no large core, no recovery and no full firmware; every
+start stops at 20 % with "flash drive: no free run of 2144 KiB (536 clusters) in one piece", also after the person deleted every file he did
+not need. Alex, 2026-12-18 (translated): "I think we need 2 things: 1. The host app should always check at start how the flash 'health' is.
+So whether it is fragmented etc. ... a) function calls that the updater can call too before the update, b) a UI as a sub-item of F8 (we would
+have to reorganise that sensibly, at the moment we slap everything on at the bottom and it slowly gets silly) with a nice graphic and then the
+operations one needs to tidy up / make it healthy. 2. The updater should check once before writing the recovery app 'is there enough
+contiguous space for everything at the next boot?' and if not, make space automatically." On formatting: "We do not allow a flash format like
+Gideon .. he does it in the installer and recommends it too." On the reserved slots proposed in reply: "Sounds sensible to me with the
+reservation."
+**Depends on:** T328 (the place of the F8 page).
+**Milestone:** M3.
+
+---
+
+## §1 The problem
+
+The flash drive `/Flash` is a FAT12 volume of 3041 clusters of 4096 bytes (T297 §5.2, measured 2026-12-11). Three files on it must lie in one
+run of clusters each: the core's bitstream copy `/Flash/legacy/fullcore.bit` (IPROG starts from its flash address), the core's application
+`/Flash/legacy/fullcore.app` (the boot ROM copies it from the flash, T290) and the recovery copy `/Flash/trx/hostrecovery.app` (T265 D4).
+Sizes: an uncompressed XC7A50T bitstream needs 536 clusters (#411); the Commodore 1.2.1 application 317 (T297 §5.2); the recovery copy of
+today 444 (1,817,592 bytes, board 2026-12-18); the largest application the staging takes is 4 MiB = 1024 clusters (`CFW_APP_MAX`, `cfw.h:15`).
+
+- **P1 The start reserves anew every time.** `write_file` (`legacy.cc:112`) deletes the old file and reserves a new run with `f_expand(..., 1)`;
+  when the free space has no run of the size, the start is refused (`FR_DENIED`, `fat_no_run_text`). Before the bitstream is reserved the old
+  `fullcore.app` is still there (it is deleted first only with Core program = SD card, `legacy.cc:501`). Small files written after a big one
+  land behind it (FatFS's last-cluster hint) and stay there as islands; empty directories hold a cluster each. Over time the free space splits
+  into pieces smaller than 536 clusters, while the sum stays large (#411).
+- **P2 The update chops the largest run.** `guard_copy_write` (`guard.cc:146`) writes the new recovery copy as `.new` beside the old one: for a
+  moment two copies (888 clusters), checked against the sum of free space only (`free_bytes`), and allocated cluster by cluster, not reserved.
+  The new copy lands where the hint is, often inside the largest free run; the old one then leaves a hole elsewhere.
+- **P3 Nobody sees the drive's state.** The largest free run is measured only after a start (`stage_finish`, `legacy.cc:331`) and only logged.
+  No boot check; clusters the FAT marks used that no file holds (lost clusters) are not found at all. The person learns it from a refused start.
+- **P4 No repair in the host.** The only way today is by FTP: everything off, everything deleted, copied back (#410, way 1). Our installer has
+  no format (`update_trx.cc` never calls Gideon's `check_flash_disk`), and a format is not allowed (Alex, above).
+- **P5 F8 has no place for it.** New rows are appended at the bottom of F8 (Alex: "it slowly gets silly").
+- **P6 Getting there.** A drive of today has no slots. The first boot or update after this change must make them; when no run is free, room is
+  made without the person (Alex's point 2).
+
+## §2 Scenarios
+
+| # | Solves | Scenario | Test | Where it runs |
+|---|---|---|---|---|
+| S1 | P1 | Slots present, free space split by small files into pieces below 536 clusters: a large core starts, both files are written into their slots, no cluster is allocated. Control: the same drive without slots gives `FR_DENIED`. | bench, the real `ff.c` over a RAM disk (as `tests/hostapp/test_fatexpand.cc`) | `tests/hostapp/run.sh` |
+| S2 | P1 | Ten starts of alternating cores: no slot is deleted, each slot's first cluster is unchanged. | bench | `tests/hostapp/run.sh` |
+| S3 | P2 | A `.txu` update writes the recovery copy into its slot; the largest free run is the same before and after. Control: today's path changes it. | bench | `tests/hostapp/run.sh` |
+| S4 | P3, D6 | The check names every core whose application is larger than the slot setting, and reports the largest free run, the free sum, the lost clusters (an orphan chain on the RAM disk: its count; a clean drive: 0) and whether each slot exists in one run. | bench | `tests/hostapp/run.sh` |
+| S5 | P4 | Compaction, with each backup place (D7): every file byte-identical afterwards (CRC-32 per file), the free space in one run (largest free run = free sum). With the backup on the medium, a write stopped in the middle leaves every file restorable from it. Control. | bench | `tests/hostapp/run.sh` |
+| S6 | P4 | Freeing lost clusters frees exactly the orphan chains; every file unchanged. Control. | bench | `tests/hostapp/run.sh` |
+| S7 | P5 | F8 regrouped; "Flash Health & Maintenance" shows its map, the numbers, the actions and the application slot setting (D6); `ux-review` PASS. | menu simulator, ue2emu | by hand |
+| S8 | P6 | First boot of the new host on a drive without slots: the slots are made; with no run free, room is made as D8 says, or the boot says why not. | bench + board | board session |
+| S9 | P1, P2 | On the board, with the free space split by FTP: a large core and a full firmware start, a `.txu` update runs, the next boot shows the check's numbers. | board | board session |
+
+## §3 Decision
+
+- **D1 Reserved slots (Alex, 2026-12-18: "Sounds sensible to me with the reservation").** `fullcore.bit`, `fullcore.app` and `hostrecovery.app`
+  each get one run, reserved once (`f_expand`) and from then on overwritten in place; a start or an update never deletes them. Their real
+  lengths go into the stamps (`fullcore.stm`, `hostrecovery.stm`), so a file's size is the slot's, not the content's. What lost: today's
+  delete-and-reserve per start, which fails whenever the free space is split (#411). The slots are spoken for: the drive shows them as such,
+  never as free.
+- **D2 No format (Alex, 2026-12-18).** Repair keeps every file: compaction and freeing lost clusters.
+- **D3 One check, two callers (Alex, 1a).** A read-only walk of the FAT and the directories (`fatwalk.cc`; `fat_largest_free` exists) runs at
+  every boot and in the `.txu` install before it writes. The install runs in the host itself (`host_core_flow.cc:787`, `guard_after_update`),
+  so both call the same function.
+- **D4 An F8 page "Flash Health & Maintenance" (Alex, 1b; the name: Alex, 2026-12-18, Q1).** A picture of the drive (slots, files, free, lost), the numbers that matter (largest free
+  run against the slots' needs) and the actions: compact, free lost clusters, delete the core copy. F8 is regrouped before the page is added
+  (T328, D9), not appended to.
+- **D5 The update makes room before the recovery copy (Alex, 2).** Before writing it the update checks that every slot exists in one run or
+  can be made; if not, it makes room by itself (D8).
+- **D6 The application slot is 512 clusters (2 MiB), a setting on that page (Alex, 2026-12-18, Q1, translated: "Provide 512 clusters and make
+  the whole thing a parameter under F8 in Flash Health & Maintenance. Gladly with 'hey, we found an app that is larger than 512, adjust this
+  value!'").** The bitstream slot follows the FPGA (536 clusters on the 50T, larger on a 100T, T53), the recovery slot the host app. A
+  core or firmware whose application is larger than the setting is named on the page and in a note that says to raise the value. With
+  today's recovery copy the three slots take 536 + 512 + 444 = 1492 of the 3041 clusters. What lost: the slot at the largest application
+  in use (317, too tight for the next larger one) and at `CFW_APP_MAX` (1024, two thirds of the drive with all three).
+- **D7 The backup during compaction is chosen on the page (Alex, 2026-12-18, Q2, translated: "Backup selectable please, also in the menu. So:
+  Backup flash data to DDR2 *or* Medium while defrag? Then show the medium MultiCore runs on").** The page offers the two places and names the
+  medium MultiCore runs from (SD card or USB stick). DDR2 is the fast one and is lost with the power; the medium survives a cut, and the
+  files are copied back from it.
+- **D8 What the update does by itself to make room (Alex, 2026-12-18, Q3, translated: "Let us try it that way").** First it deletes the
+  core copy in `legacy/` (a cache the next start writes again); if that is not enough, it compacts the drive with the backup on the medium
+  (D7), without asking. Nothing else is deleted.
+- **D9 The F8 regrouping is a spec of its own, T328 (Alex, 2026-12-18, Q4: "yes").** "Flash Health & Maintenance" goes where T328 places
+  it; this spec does not append it to F8.
+- The flash chip is SPI NOR: it tells its ID, its size and its protection bits, nothing about wear. "Health" here is the file system's.
+
+Open, for Alex, one at a time:
+- **Q1** Slot sizes: answered, D6.
+- **Q2** Backup during compaction: answered, D7.
+- **Q3** Room made by the update: answered, D8.
+- **Q4** The F8 regrouping: answered, D9 (T328).
+
+## §4 Out
+
+- A format of the flash drive (D2).
+- Wear or health data of the chip: SPI NOR offers none.
+- Gideon's and Commodore's firmware and installers stay as they are; when one of them formats the drive, the host makes the slots again at
+  its next boot (S8).
+
+## §5 Decisions taken while building
+
+(none yet)

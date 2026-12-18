@@ -1,6 +1,7 @@
 # T314 — The whole setup run checks the ROMs once: the ROMs tour over F8 > Cores and ROMs, without the wizard's own ROM page
 
-**Status:** BUILT 2026-12-15 (pkg034-app), S2 pending the board (Alex); for 0.3.4.
+**Status:** DONE (2026-12-18): S1 (unit, picture) and S2 (board 2026-12-17, card h_setup PASS); shipped in release 0.3.4 (2026-12-17). Alex's note on
+the board, the cores read three times on the way to the ROM step, became T319. Before: BUILT 2026-12-15 (pkg034-app), S2 pending the board (Alex); for 0.3.4.
 **Repo:** TRX64U-MultiCore — the host's setup flow (`host/app/wizardFlow.toml`, compiled by `tools/gen_wizflow.py` into
 `host/app/lib/wizflow_default.inc`), its tests and the manual (3.2).
 **Issue:** [#369](https://github.com/Jondalar/TRX64U-MultiCore/issues/369) (0.3.4).
@@ -46,4 +47,6 @@ Parts:
   The tour reads the ROM list itself (`enter()` in `host_core_wiz.cc`), once. Manual 3.2.5 row ROMs and the keys table say that the ROM page is the update flow's.
 - S1: `tests/hostapp/test_wizard.cc` S5 block (step types INFO, PICTURE, FOLDERS, TOUR, TOUR, INFO; `test_wizard: PASS (0 failed)`); menusim picture
   `scratchpad/pkg034-app/t314/t299-08-rtour1_720p.png`: after the folder tour the next RETURN shows F8 > Cores and ROMs with "Setup 3/5 - ROMs"; `shoot_host.sh` lost the `t299-07-roms` shot.
-- S2: pending: board (Alex): F8 > Setup > Whole setup, step ROMs.
+- S2: board 2026-12-17 (Alex, integration package `a06e128b`, card h_setup: F8 > Setup, the whole run, up to the step ROMs): PASS, translated "The
+  Comparing step comes only once - but why does it load the cores 3 times on the way to Comparing ROM files?". The three reads (System Mode step, ROM
+  step, F8 > Cores and ROMs) are T319's (one core table; its S7 is the board step). #369 closed 2026-12-18.

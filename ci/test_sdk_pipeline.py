@@ -327,8 +327,8 @@ class Prs(unittest.TestCase):
         print("PASS T303 S5: a refused push is an error of the job (red), not a retry")
 
 
-def release(tag, assets=("SHA256SUMS", "trx64-sdk-X.tar.gz"), draft=False):
-    return {"tag_name": tag, "draft": draft, "assets": [{"name": a.replace("X", tag[4:])} for a in assets]}
+def release(tag, assets=("SHA256SUMS", "trx64-sdk-X.tar.gz"), draft=False, prerelease=False):
+    return {"tag_name": tag, "draft": draft, "prerelease": prerelease, "assets": [{"name": a.replace("X", tag[4:])} for a in assets]}
 
 
 PIN = {"sdk_repository": "o/b", "sdk_release": "sdk-0.6.4", "sdk_version": "0.6.4", "sdk_tarball_sha256": "a" * 64}
@@ -336,12 +336,17 @@ PIN = {"sdk_repository": "o/b", "sdk_release": "sdk-0.6.4", "sdk_version": "0.6.
 
 class Resolve(unittest.TestCase):
     """T303 D10: the release a run builds against"""
-    def res(self, rels, sums=None):
-        def lister(repo, **k):
+    def res(self, rels, sums=None, extra_tags=()):
+        """resolve over the releases rels, found as find_newest finds them: every tag (rels' and extra_tags, which have no release), one release per tag"""
+        def tags(repo, **k):
             if isinstance(rels, BaseException):
                 raise rels
-            return rels
-        return SP.resolve(PIN, lister=lister, sums_of=sums or (lambda repo, tag: {"trx64-sdk-%s.tar.gz" % tag[4:]: "b" * 64}))
+            return [r["tag_name"] for r in rels] + list(extra_tags)
+
+        def rel_of(repo, tag, **k):
+            return next((r for r in rels if r["tag_name"] == tag), None)
+        return SP.resolve(PIN, finder=lambda repo, token="": SP.find_newest(repo, token, tags=tags, release=rel_of),
+                          sums_of=sums or (lambda repo, tag: {"trx64-sdk-%s.tar.gz" % tag[4:]: "b" * 64}))
 
     def test_newest_by_version_wins_over_the_committed_pin(self):
         r = self.res([release("sdk-0.6.5"), release("sdk-0.6.4"), release("sdk-0.6.10"), release("sdk-0.6.9")])
@@ -349,9 +354,41 @@ class Resolve(unittest.TestCase):
         print("PASS T303 D10: the newest published release, by version, is the one the run builds against when it is newer than sdk.pin")
 
     def test_incomplete_draft_and_prerelease_tags_do_not_count(self):
-        rels = [release("sdk-0.7.0", draft=True), release("sdk-0.6.9", assets=("trx64-sdk-X.tar.gz",)), release("sdk-0.6.8", assets=("SHA256SUMS",)),
-                release("sdk-0.6.7-e304aa5b"), release("v0.3.3"), release("sdk-0.6.5")]
-        self.assertEqual(self.res(rels)["sdk_pin"], "sdk-0.6.5")
+        rels = [release("sdk-0.7.0", draft=True), release("sdk-0.6.11", prerelease=True), release("sdk-0.6.9", assets=("trx64-sdk-X.tar.gz",)),
+                release("sdk-0.6.8", assets=("SHA256SUMS",)), release("sdk-0.6.7-e304aa5b"), release("sdk-0.06.10"), release("v0.3.3"), release("sdk-0.6.5")]
+        self.assertEqual(self.res(rels, extra_tags=("sdk-1.0.0",))["sdk_pin"], "sdk-0.6.5")
+        print("PASS T321 M2: the walk down the tags skips a tag without a release, a draft, a pre-release, an incomplete release, a suffixed tag and leading zeros")
+
+    def test_tags_come_from_matching_refs_every_page(self):
+        """T321 M2: the API side of find_newest: git matching-refs (all pages), then releases/tags/<tag> per tag, highest first; a refused token is dropped"""
+        import urllib.error as UE
+        refs = {1: ["sdk-0.6.3", "sdk-0.6.3-0609727b", "sdk-0.6.5", "sdk-00.7.0"], 2: ["sdk-0.6.10", "sdk-0.7.0"]}
+        rels = {"sdk-0.7.0": release("sdk-0.7.0", prerelease=True), "sdk-0.6.10": release("sdk-0.6.10"), "sdk-0.6.5": release("sdk-0.6.5")}
+        seen = []
+
+        class R(io.BytesIO):
+            def __init__(self, obj, link=""):
+                super().__init__(json.dumps(obj).encode())
+                self.headers = {"Link": link}
+
+        def urlopen(req, timeout=0):
+            url, auth = req.full_url, req.get_header("Authorization")
+            seen.append((url, auth))
+            if auth:
+                raise UE.HTTPError(url, 401, "bad credentials", {}, None)
+            if "/git/matching-refs/tags/sdk-" in url:
+                page = 2 if url.endswith("?page=2") else 1
+                return R([{"ref": "refs/tags/" + t} for t in refs[page]], '<%s?page=2>; rel="next"' % url if page == 1 else "")
+            tag = url.rsplit("/", 1)[1]
+            if tag not in rels:
+                raise UE.HTTPError(url, 404, "not found", {}, None)
+            return R(rels[tag])
+        with mock.patch.object(SP.urllib.request, "urlopen", urlopen):
+            self.assertEqual(SP.find_newest("o/b", token="t"), ("sdk-0.6.10", (0, 6, 10)))
+        asked = [u.rsplit("/", 1)[1] for u, a in seen if "/releases/tags/" in u and not a]
+        self.assertEqual(asked, ["sdk-0.7.0", "sdk-0.6.10"])
+        self.assertFalse(any("00.7.0" in u or "0609727b" in u for u, _ in seen))
+        print("PASS T321 M2: find_newest reads every sdk- tag from git matching-refs (all pages), asks releases/tags highest first and drops a refused token")
 
     def test_committed_pin_when_it_is_the_newest_or_unreadable(self):
         for rels in ([release("sdk-0.6.4"), release("sdk-0.6.3")], [release("sdk-0.6.3")], [], [release("sdk-0.6.9", draft=True)]):
