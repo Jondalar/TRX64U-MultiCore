@@ -54,10 +54,12 @@ modal title, status text); the pictures were looked at for the rows marked (P).
 | 22 | F3 copy / move: the target pick, copied (read back), the same file, the replace question yes / no, pick cancelled, a folder refused | browse:copy_file, copy_same_file, copy_replace_yes, copy_replace_no, copy_pick_cancel, move_file, move_folder, copy_folder_refused | yes |
 | 23 | F3 keys on the media level (A S C M P R U Z RIGHT) | browse:keys_on_media | yes |
 | 24 | F8 tab 2 Network: the Ethernet, FTP and WiFi data boxes above the rows (F7 showed them before T328) | misc:net_page, settings:set_tab2 | to check |
-| 24a | F5 Download: the one line until UI-2 | edit:download_page, download_back | to check |
-| 24b | F8 System: the four tabs, the digits 1-4, the last tab per run, tab 4 empty | settings:set_tab2, set_tab3, set_tab4, set_tab_digits, set_tab_left | to check |
+| 24a | F5 Download (T328 UI-2) over the dl tree: the list (columns Name, Version, Registry, the marks; the host row first, set apart), install (RETURN, I), download (D), the bar and its cancel (<-), remove (DEL: no, yes), update all (U: no, yes, the summary), the host row, the refusal box (each failing check), the empty registry, no index | edit:download_page, download_back, dl_list, dl_install, dl_install_i, dl_download, dl_cancel (q step: <-), dl_remove_no, dl_remove, dl_update_all_no, dl_update_all, dl_host, dl_refusal, dl_refusal_net, dl_empty, dl_noindex | to check |
+| 24b | F8 System: the four tabs, the digits 1-4, the last tab per run | settings:set_tab2, set_tab3, set_tab4, set_tab_digits, set_tab_left | to check |
+| 24c | F8 tab 3 Flash Health & Maintenance (T327 S7): the map and the numbers, tidy and fragmented, the D6 note, Application slot, Backup while compacting, Free lost clusters, Compact (no, yes, with the medium), Delete the core copy | settings:set_tab3, set_tab3_frag, set_appslot, set_fhbackup, set_freelost, set_compact_no, set_compact, set_compact_medium, set_delcopy | to check |
+| 24d | F8 tab 4 Registries (T328 D14, D16): Show test entries, the sources (official first, DEL refused), add by URL (added, refused, ESC), remove (no, yes; F5 then shows no source) | settings:set_tab4, set_tab4_dl, set_showtest, set_reg_add, set_reg_add_bad, set_reg_add_esc, set_reg_del_official, set_reg_del_no, set_reg_del | to check |
 | 25 | Colour test (key C of F8 tab 1): patterns, single / multi buffer, report, close | misc:colours, colours_esc | to check |
-| 26 | F8 settings: every row of the tabs, its help text, every value of Boot behaviour, Core program, Analogue out, A/V colour, Joystick in menus, Protect, FTP | settings:set_rows, set_tab2, set_tab3, set_boot, set_coreapp, set_analogue, set_avcol, set_joystick, set_protect, set_ftp | to check |
+| 26 | F8 settings: every row of the tabs, its help text, every value of Boot behaviour, Core program, Analogue out, A/V colour, Joystick in menus, Protect, FTP, Application slot, Backup while compacting, Show test entries | settings:set_rows, set_tab2, set_tab3, set_boot, set_coreapp, set_analogue, set_avcol, set_joystick, set_protect, set_ftp, set_appslot, set_fhbackup, set_showtest | to check |
 | 27 | Picture: next mode from F8, the picture question (keep, revert, ESC, countdown run out), the V key | settings:set_picture_keep, set_picture_revert, set_picture_esc, set_picture_countdown, set_v_key | to check |
 | 28 | Picture page: rows, apply, question | settings:set_picture_page, set_picture_page_revert | to check |
 | 29 | Format flash drive / power cycle / power off question: no, other key, yes; the letters P and O (T328 D5) | settings:format_no, power_cycle_no, power_cycle_other, power_cycle_yes, power_off_no, power_off_yes, power_cycle_letter_no, power_cycle_letter_yes, power_off_letter_no, power_off_letter_yes | to check |
@@ -91,5 +93,7 @@ modal title, status text); the pictures were looked at for the rows marked (P).
 | Yellow pictogram (an entry whose stored check differs from its file) | No tree has such an entry after the fixed file times; not played. |
 | WiFi pick list with networks | The stub's scan has no networks (`g_naps` 0); the empty list is played. |
 | Toast of the UI service (event stream) | The snapshot holds no events; the note line it mirrors is compared. |
+| F5 home-medium question (an empty boot menu, T239.4.2 S16) and Menu full (32/32) | No tree of `mktree.py` has an empty or a full boot.cfg next to the registries; the render bench builds both (`T239.4.2 S16`, `S13`). |
+| A compaction cancelled with <- in the middle | As the flows above: keys reach a job only when it waits; the rig's compaction has no step that waits. |
 
-Count: 43 rows reached of 53 screens and states (43 + the 10 above).
+Count: 48 rows reached (43 numbered, 24a-24d and 32a) of 60 screens and states (48 + the 12 above).

@@ -861,18 +861,76 @@ step settings-joystick-off
   wait 1500
 step settings-tab3
   type 3
+  wait 1500
+step settings-appslot-up
+  key right
+  wait 800
+step settings-appslot-back
+  key left
+  wait 800
 step settings-protect-on
+  key down
   key return
   wait 1500
 step settings-protect-off
   key return
   wait 1500
+step settings-fhbackup
+  key down
+  key right
+step settings-fhbackup-back
+  key right
+step settings-freelost
+  key down
+  key return
+  wait 2000
+step settings-compact-asked
+  key down
+  key return
+  wait 800
+step settings-compact-no
+  key runstop
+step settings-delcopy-asked
+  key down
+  key return
+  wait 800
+step settings-delcopy-no
+  key runstop
 step settings-format-asked
   key down
   key return
   wait 800
 step settings-format-no
   key runstop
+step settings-tab4
+  type 4
+step settings-showtest-on
+  key return
+  wait 800
+step settings-showtest-off
+  key left
+  wait 800
+step settings-reg-official-del
+  key down
+  key del
+step settings-reg-add-open
+  key down
+  key return
+  wait 800
+step settings-reg-add-typed
+  type demo/registry
+step settings-reg-add-saved
+  key return
+  wait 800
+step settings-reg-del-asked
+  key up
+  key del
+step settings-reg-del-no
+  key runstop
+step settings-reg-del-yes
+  key del
+  key return
+  wait 800
 step settings-wifi-open
   type 2
   key down
@@ -1873,6 +1931,12 @@ step f7
   usbkey f7
 step f5
   usbkey f5
+  wait 3000
+step f5-retry
+  usbkey return
+  wait 3000
+step f5-down
+  usbkey down
 
 # ==== 8. other monitors: the mode the screen offers decides the layout and the Picture page (T187, S9) ==============================================
 scenario screen720 stick=main screen=720p60
