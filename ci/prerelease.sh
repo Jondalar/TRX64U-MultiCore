@@ -37,7 +37,8 @@ print(m["trx64_commit"][:8], (m.get("trxapps_commit") or m["trx64_commit"])[:8],
 if [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then id="$ver"; else id="$(branch_slug)-$(git -C "$ROOT" rev-parse --short=8 HEAD)"; fi
 cors=(); for c in "$P"/*.cor; do [ -e "$c" ] && cors+=(--cor "$c"); done
 [ "${#cors[@]}" -gt 0 ] || die "the package holds no .cor"
-u2as=(); for u in "$P"/*.u2a; do [ -e "$u" ] && u2as+=(--u2a "$u"); done
+# T239.4.2 D9: registry.u2a belongs on /Flash/trx, not in <root>/cores/apps, where the bundle's .u2a files go: it is not one of them (its way to the flash is open, spec section 5.2)
+u2as=(); for u in "$P"/*.u2a; do [ -e "$u" ] && [ "${u##*/}" != registry.u2a ] && u2as+=(--u2a "$u"); done
 W="$(mktemp -d)"; trap 'rm -rf "${W:?}"' EXIT
 # T239.5 D21: the package's SD/ tree (SD/cores/diag/ ...) rides along as SD.zip; the bundle of a v* tag build (id x.y.z) is the one a release takes over (tools/release_mc.sh), so it is
 # made --release: without the cores that are for the pre-release only ([app] release = false: diag) and without their SD folder. Every other pre-release carries them.

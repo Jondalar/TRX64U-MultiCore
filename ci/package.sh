@@ -103,6 +103,8 @@ cp "$trxapps/hostapp.app" "$trxapps/hostapp.elf" "$trxapps/coreapp.bin" "$trxapp
 [ -s "$trxapps/recovery_slot.app" ] && cp "$trxapps/recovery_slot.app" "$out/" || mark_red package recovery "stage trxapps made no recovery_slot.app"
 # T180 D9: Unzip, the one application every core reads from <root>/cores/apps/; the release bundle takes it from here (tools/release_mc.sh)
 [ -s "$trxapps/unzip.u2a" ] && cp "$trxapps/unzip.u2a" "$out/" || mark_red package unzip "stage trxapps made no unzip.u2a"
+# T239.4.2 D9: the registry app, which the host loads from /Flash/trx/registry.u2a (not an app of <root>/cores/apps: ci/prerelease.sh leaves it out of that list)
+[ -s "$trxapps/registry.u2a" ] && cp "$trxapps/registry.u2a" "$out/" || mark_red package registry "stage trxapps made no registry.u2a"
 # T261 D6/D7: trex_crt.u2a and online.u2a are TRX64-Ultimate's: they come with the bit-imports below (the pin's U2A field), not from this stage; softboot.u2a is not shipped.
 # T239.3 D17, T239.5 D14: the SDK package of this run (built by the stage trxapps or by the matrix's SDK lane; the SDK release of T261 D4 publishes it), beside the apps
 sdkpkg=("$trxapps"/trx64-sdk-*.tar.gz)
