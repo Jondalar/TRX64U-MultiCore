@@ -1,6 +1,7 @@
 // The model the service sees over the core's state (host_core_model.h): the code of hostui.cc's UiModel, moved with its texts and its order unchanged.
 #include "host_core_model.h"
 #include "host_core_ui.h"
+#include "host_core_dl.h"
 #include "host_core_nav_rw.h"
 #include "hostvideo.h"
 #include "flashlock.h"
@@ -65,6 +66,7 @@ public:
     int set_tab() override { return nv.stab; }
     bool picture_pending() override { return hv_state()->pending; }
     bool find_open() override { return hc_find_open(); }
+    bool dl_reading() override { return hc_dl_reading(); }
     bool key(int k) override { return g_env.key ? g_env.key(g_env.ctx, k) : false; }
 
     int rows(const char *src) override
@@ -263,6 +265,10 @@ public:
 
     int field_step(const char *key, int dir, char *why, int n) override
     {
+        if (hc_dl_reading()) {
+            snprintf(why, n, "F5 is reading the registries");
+            return 1;
+        }
         hc_arm_drop(HARM_END_GONE);
         if (!strcmp(key, "pick.here")) {
             if (nv.br_mode != HCB_PICK) {
@@ -553,6 +559,10 @@ public:
     {
         if (hv_state()->pending) {
             snprintf(why, n, "a picture change waits for a key");
+            return HARM_BUSY;
+        }
+        if (hc_dl_reading()) {
+            snprintf(why, n, "F5 is reading the registries");
             return HARM_BUSY;
         }
         if (nv.br_mode != HCB_NORMAL || hc_fo_replace_pending() || nv.cm_mode != HCM_OFF) {   // go() would end these silently: a target pick, a pending question, the ask-twice state

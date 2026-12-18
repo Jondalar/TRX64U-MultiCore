@@ -503,11 +503,23 @@ static void test_d11_sessions(void)
     std::string lg = log_since_mark();
     const bool no_key = lg.find(std::string(32, (char)(0xA0 ^ 1))) == std::string::npos && lg.find(std::string(96, (char)1)) == std::string::npos;
     CHECK(no_key, "the log holds no ticket and no resumption secret");
+    // review 2 M2: before the clock is set (it reads 1970) no session is judged and none is deleted; once it is set the expired ones go
+    stub_utc = 100;
+    const int unset_got = take(image_of(old, 3));
+    const std::string unset_img = image_now();
+    const bool unset_kept = unset_got == 3 && !https_sessions_changed() && unset_img == image_of(old, 3) && log_since_mark().find("deleted unused") == std::string::npos;
+    CHECK(unset_kept, "the clock unset: three sessions are taken, written back as they were, none deleted");
+    stub_utc = now;
+    const std::string set_img = image_now();
+    const bool set_judged = set_img.size() > 44 && set_img[8] == 1 && https_sessions_changed() == false
+                            && set_img.find("release-assets.githubusercontent.com") != std::string::npos && set_img.find("objects.") == std::string::npos;
+    CHECK(set_judged, "the clock set: the expired ones are dropped from the next image");
+    log_since_mark();
     stub_real_clock = true;
     fprintf(stderr, "%s D11 sessions: three sessions taken from their image and written back byte for byte; a session ends after 7 days (also when the server "
             "gave 30) and at the server's lifetime (7200 s), and is deleted unused: not in the next image, named in the log; a flipped bit, a cut image, "
-            "another magic and a session of another mbedTLS build are ignored and written over; no ticket or secret in the log\n",
-            saved && expired && logged && later_ok && refused && no_key ? "PASS" : "FAIL");
+            "another magic and a session of another mbedTLS build are ignored and written over; no ticket or secret in the log; with the clock unset (1970) none is judged or deleted, once it is set the expired ones go\n",
+            saved && expired && logged && later_ok && refused && no_key && unset_kept && set_judged ? "PASS" : "FAIL");
 }
 
 int main(void)

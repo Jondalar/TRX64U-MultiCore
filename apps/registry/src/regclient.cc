@@ -1328,7 +1328,7 @@ void RegClient::keep_save(const RcRead *rd)
             o.str(src_[i].url);
             const uint8_t ok = rd->ok[i] ? 1 : 0;
             o.put(&ok, 1);
-            o.str(rd->ok[i] ? "" : rd->why[i]);
+            o.str(rd->ok[i] ? "" : src_[i].why);
             o.u32(rd->ok[i] ? (uint32_t)rd->len[i] : 0);
             if (rd->ok[i]) {
                 o.put(rd->body[i], (uint32_t)rd->len[i]);

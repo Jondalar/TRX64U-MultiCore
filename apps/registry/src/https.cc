@@ -177,6 +177,18 @@ static bool kept_fresh(const Kept &k, int64_t now)
     return k.host[0] && now >= k.utc && now - k.utc < kept_limit(k);
 }
 
+// The clock is set when the port says so and reads 2026 or later (before the NTP step it reads 1970). A session is never deleted for an age that cannot be judged yet.
+static bool clock_set(void)
+{
+    const HttpsPort *p = https_port();
+    return p->clock_valid() && p->utc_seconds() >= 1767225600;   // 2026-01-01 00:00:00 UTC
+}
+
+static bool kept_ok(const Kept &k, int64_t now)
+{
+    return clock_set() ? kept_fresh(k, now) : k.host[0] != 0;
+}
+
 static int kept_find(const char *host)
 {
     for (int i = 0; i < HTTPS_SESSIONS_MAX; i++) {
@@ -228,7 +240,7 @@ int https_sessions_image(uint8_t *out, size_t cap)
         if (!k.host[0]) {
             continue;
         }
-        if (!kept_fresh(k, now)) {                                     // an older one is not written: deleted unused
+        if (!kept_ok(k, now)) {                                        // an older one is not written: deleted unused (with the clock unset none is judged)
             kept_drop(i, "older than its lifetime or 7 days");
             continue;
         }
@@ -300,7 +312,7 @@ int https_sessions_take(const uint8_t *img, size_t n)
         mbedtls_ssl_session_init(&s);
         const bool loads = mbedtls_ssl_session_load(&s, k.blob, k.len) == 0;
         mbedtls_ssl_session_free(&s);
-        if (!loads || !kept_fresh(k, now) || kept_find(k.host) >= 0 || kept >= HTTPS_SESSIONS_MAX) {
+        if (!loads || !kept_ok(k, now) || kept_find(k.host) >= 0 || kept >= HTTPS_SESSIONS_MAX) {
             logf_("https: the kept TLS session of %s is deleted unused: %s", k.host, !loads ? "it does not load (another build)" : "older than its lifetime or 7 days");
             g_kept_changed = true;
             continue;
@@ -357,6 +369,9 @@ static bool kept_offer(mbedtls_ssl_context *ssl, const char *host)
     const int i = kept_find(host);
     if (i < 0) {
         return false;
+    }
+    if (!clock_set()) {
+        return false;                                                  // no age to judge, no reception time to give: the session stays for a later read
     }
     const int64_t now = https_port()->utc_seconds();
     if (!kept_fresh(g_kept[i], now)) {

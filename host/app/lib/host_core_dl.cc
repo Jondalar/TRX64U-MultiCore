@@ -201,7 +201,11 @@ void read_task(void *)
 void read_end(void)
 {
     g_rd = false;
+    const unsigned saves = hc_cfg_saves();
     const RcResult r = g_rc->index_take();
+    if (hc_cfg_saves() != saves) {
+        menu_changed();                                            // index_take's clean_cut rescue wrote boot.cfg (a line added or refreshed)
+    }
     if (g_close_after) {                                           // F5 was left meanwhile
         g_close_after = false;
         g_state = HDL_CLOSED;
@@ -334,6 +338,7 @@ void act(int row, int what)                                       // what: 1 ins
     char m[200];
     g_rc->set_progress(prog_cb, 0);
     bar_begin(e, 0, 0);
+    const unsigned saves = hc_cfg_saves();
     RcResult r;
     if (e.kind == RCK_HOST) {
         r = g_rc->install_host(row, &o);                           // T239.4.2 S24: downloaded to <home>/txu/ and checked; the flow of the .txu asks before it writes
@@ -342,8 +347,8 @@ void act(int row, int what)                                       // what: 1 ins
     }
     g_busy = false;
     g_rc->set_progress(0, 0);
-    if (e.kind != RCK_HOST && what == 1) {
-        menu_changed();                                            // also after a failure: a replace can fail after its line moved
+    if (e.kind != RCK_HOST && (what == 1 || hc_cfg_saves() != saves)) {
+        menu_changed();                                            // I and RETURN also after a failure (a replace can fail after its line moved); D when it refreshed the line of an installed core
     }
     clamp();
     if (r == RCR_HOME_ASK) {
@@ -853,6 +858,10 @@ char g_rwhy[160];
 RegClient *tab_open(bool *opened)
 {
     *opened = false;
+    if (g_rd) {                                                    // D10: the read task is inside the app; the UI task makes no call into it
+        copy(g_rwhy, sizeof(g_rwhy), "F5 is reading the registries.");
+        return 0;
+    }
     if (g_rc) {
         return g_rc;
     }
