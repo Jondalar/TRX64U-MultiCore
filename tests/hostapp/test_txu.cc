@@ -566,11 +566,19 @@ struct FakeCard : RegFixEnv {
         e.dir = dir;
         dirs[d].push_back(e);
     }
-    int list(const char *d, HostDirEntry *out, int max)
+    int list(const char *d, HostDirEntry *out, int max)       // folders first, as hostfs_list
     {
         if (!dirs.count(d)) return -1;
         int n = 0;
-        for (auto &e : dirs[d]) if (n < max) out[n++] = e;
+        for (int pass = 0; pass < 2; pass++)
+            for (auto &e : dirs[d]) if (e.dir == (pass == 0) && n < max) out[n++] = e;
+        return n;
+    }
+    int txu_files(const char *d, HostDirEntry *out, int max)  // as hostfs_list_files(d, out, max, ".txu")
+    {
+        if (!dirs.count(d)) return -1;
+        int n = 0;
+        for (auto &e : dirs[d]) if (!e.dir && txu_is_name(e.name) && n < max) out[n++] = e;
         return n;
     }
     CorSource *open(const char *path)
@@ -613,6 +621,15 @@ static void t_regfix()
     o.files["/SD/trx64host_update_old.txu"] = "member.txu";
     CHECK(!regfix_run(o) && o.ram.files.empty());
     if (fails == f0) printf("regfix other version PASS: the update of another host version and an app that needs reghost 2 are passed over, nothing written\n");
+    f0 = fails;
+    FakeCard r;                                                                                      // review A3: a root of 70 folders, the .txu after them
+    r.add("/", "SD", true);
+    for (int i = 0; i < 70; i++) { char nm[16]; snprintf(nm, sizeof(nm), "games%02d", i); r.add("/SD", nm, true); }
+    r.add("/SD", "readme.txt", false);
+    r.add("/SD", "trx64host_update.txu", false);
+    r.files["/SD/trx64host_update.txu"] = "member.txu";
+    CHECK(regfix_run(r) && r.ram.files.count(REGAPP_FILE) && r.ram.files[REGAPP_FILE] == want_reg && r.opened == 1);
+    if (fails == f0) printf("regfix root PASS: a medium's root of 70 folders: its .txu is found and its registry app written to " REGAPP_FILE "\n");
 }
 
 int main(int argc, char **argv)

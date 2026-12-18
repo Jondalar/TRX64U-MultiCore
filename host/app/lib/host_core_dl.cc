@@ -3,6 +3,7 @@
 #include "host_core_dl.h"
 #include "host_core.h"
 #include "host_core_flow.h"
+#include "host_core_ui.h"
 #include "regaccess.h"
 #include "regsetup.h"
 #include "listwin.h"
@@ -73,16 +74,6 @@ int prog_cb(void *, uint32_t done, uint32_t total)
 // T328 D19: a row without an entry is an installed core no index lists; its name and registry are its .cor's and its source record's
 const char *name_of(int row) { return g_rc->has_entry(row) ? g_rc->entry_of(row).name : g_rc->loose_of(row).name; }
 
-int row_of_id(const char *id)
-{
-    for (int i = 0; g_rc && i < g_rc->count(); i++) {
-        if (g_rc->has_entry(i) && !strcmp(g_rc->entry_of(i).id, id)) {
-            return i;
-        }
-    }
-    return -1;
-}
-
 void bar_begin(const RcEntry &e, int k, int n)
 {
     snprintf(g_ptitle, sizeof(g_ptitle), "Downloading %s %s", e.name, e.version);
@@ -96,11 +87,10 @@ void bar_begin(const RcEntry &e, int k, int n)
     paint();
 }
 
-int all_cb(void *, int k, int n, const char *id)
+int all_cb(void *, int k, int n, int row)                         // the client names the row: two sources may list one id (review A7)
 {
-    const int r = row_of_id(id);
-    if (r >= 0) {
-        bar_begin(g_rc->entry_of(r), k, n);
+    if (g_rc && row >= 0 && row < g_rc->count() && g_rc->has_entry(row)) {
+        bar_begin(g_rc->entry_of(row), k, n);
     }
     if (g_e.abort_key && g_e.abort_key(g_e.ctx)) {
         g_cancelled = true;
@@ -570,6 +560,7 @@ void hc_dl_key(int a)
             copy(name, sizeof(name), name_of(g_ask_row));             // the rows are made again by the remove
             RcOutcome o;
             memset(&o, 0, sizeof(o));
+            g_cancelled = false;                                       // a cancel of an earlier download is not this remove's reason (review C7)
             const RcResult r = g_rc->remove(g_ask_row, &o);
             clamp();
             if (r != RCR_OK) {
@@ -667,6 +658,9 @@ void hc_reg_refresh(void)
     tab_copy(rc);
     if (opened) {
         reg_close();
+    }
+    if (!rc) {
+        hc_ui_note(g_rwhy, HCT_WARN);                                  // without the client the tab has no source rows: the note says why (review C4)
     }
 }
 

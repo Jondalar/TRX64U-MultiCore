@@ -5046,7 +5046,7 @@ static void scenarios_ui2(const char *out)
         dl_pick("Commodore 128");
         const int g0 = g_rig_get_calls;
         hostui_test_key(KEY_RETURN);
-        ui2("T239.4.2", "S13", dl_has("Menu full (32/32): remove one in F5 first.|bad") && g_rig_get_calls == g0 && fsize("/SD/cores/c128.cor") < 0 && hc_cfg().n == BOOT_MAX,
+        ui2("T239.4.2", "S13", dl_has("Menu full (32/32): remove one in F7 first.|bad") && g_rig_get_calls == g0 && fsize("/SD/cores/c128.cor") < 0 && hc_cfg().n == BOOT_MAX,
             "RETURN with 32 entries: Menu full (32/32) in the error colour, nothing fetched, nothing written, no line added");
     }
 
@@ -5059,6 +5059,16 @@ static void scenarios_ui2(const char *out)
         hostui_test_key(KEY_RETURN);
         bool cancelled = dl_has("  note|Amiga 1200: cancelled, nothing was kept|") && fsize("/SD/cores/amiga1200.cor") < 0 && fsize("/SD/cores/amiga1200.cor.part") < 0
                          && !in_menu("/SD/cores/amiga1200.cor") && ui2_chunks == 64;
+        // review C7: after that cancel, a remove that fails says its own reason, not "cancelled"
+        g_rig_boot_remove_fail = 1;
+        dl_pick("TRX64 Ultimate (C64)");
+        hostui_test_key(KEY_DELETE);
+        hostui_test_key(KEY_RETURN);
+        const bool c7 = dl_has("  note|TRX64 Ultimate (C64): the boot menu line could not be changed|bad") && fsize("/SD/cores/trx64u.cor") > 0 && in_menu("/SD/cores/trx64u.cor");
+        g_rig_boot_remove_fail = 0;
+        if (!c7) printf("ui2 C7:\n%s\n", dl_page().c_str());
+        ui2("T239.4.2", "D9", c7, "F5 (review C7): after a cancelled download, a DEL whose remove fails names the reason (the boot menu line could not be changed), not \"cancelled\"");
+        dl_pick("Amiga 1200");
         ui2_esc_at = 0; ui2_chunks = 0; ui2_bar.clear();
         snprintf(ui2_png, sizeof(ui2_png), "%s/ui2_f5_bar.png", out);
         hostui_test_key(KEY_RETURN);
@@ -5231,6 +5241,19 @@ static void scenarios_ui2(const char *out)
         ui2("T239.4.2", "S21", order && stays && added && gone && others, "one shipped source, first, not removable; add by URL; remove one added; a source without an index leaves the others (10 entries from 2)");
         ui2("T328", "S22", note && nosrc && ti_row, "vecfan removed: ZX Spectrum stays installed and in the menu, its row (the official's) is marked no source; TI-99/4A's file stays and is a row");
         ui2("T328", "D19", ti_row && ti_help && ti_line && ti_none && ti_q && ti_del, "TI-99/4A, whose registry was removed: a row with its .cor's name and version and vecfan/registry, marked no source; RETURN says no registry lists it, D and U fetch nothing; DEL asks and removes the .cor and its record");
+        // review C4: without the registry app tab 4 has no source rows; its note says why, and the rows come back with the app
+        g_rig_reg_fail = 1;
+        hostui_test_key(KEY_F8);
+        hostui_test_key('3');
+        hostui_test_key('4');
+        const std::string n_noapp = hostui_test_set_text(-2), t_noapp = tab_rows(4);
+        g_rig_reg_fail = 0;
+        hostui_test_key('3');
+        hostui_test_key('4');
+        const bool c4 = n_noapp == REGLOAD_MISSING && t_noapp.find("settings.source|") == std::string::npos && tab_rows(4).find("settings.source|trx64-mc/registry|") != std::string::npos
+                        && !strstr(hostui_test_set_text(-2), "Registry app");
+        if (!c4) printf("ui2 C4: [%s]\n%s\n", n_noapp.c_str(), t_noapp.c_str());
+        ui2("T239.4.2", "D9", c4, "tab 4 (review C4): with the registry app missing the note says so (" REGLOAD_MISSING "); with the app the rows are back, the note gone");
     }
 
     // ---- S16: the home medium is asked with an empty boot menu

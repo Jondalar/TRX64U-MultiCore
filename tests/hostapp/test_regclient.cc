@@ -50,7 +50,11 @@ struct RamFs : FoFs {
     std::set<std::string> dirs;
     int64_t room;                                         // bytes left on every volume, -1 = plenty
     int renames;
-    RamFs() : room(-1), renames(0) { dirs.insert("/SD"); dirs.insert("/Usb0"); dirs.insert("/Flash"); }
+    std::set<std::string> rename_refused;                 // a rename to one of these fails (review A4)
+    bool part_flips;                                      // the medium keeps a .part with one byte changed (review A8)
+    bool write_fails;                                     // every write fails
+    std::set<std::string> remove_refused;                 // a remove of one of these fails
+    RamFs() : room(-1), renames(0), part_flips(false), write_fails(false) { dirs.insert("/SD"); dirs.insert("/Usb0"); dirs.insert("/Flash"); }
     static std::string parent(const std::string &p) { return p.substr(0, p.rfind('/')); }
     bool stat(const char *path, FoStat *st)
     {
@@ -78,14 +82,17 @@ struct RamFs : FoFs {
     }
     bool write(void *hh, const void *buf, uint32_t n)
     {
+        if (write_fails) return false;
         H *h = (H *)hh; Bytes &b = files[h->path];
-        b.insert(b.end(), (const uint8_t *)buf, (const uint8_t *)buf + n); return true;
+        b.insert(b.end(), (const uint8_t *)buf, (const uint8_t *)buf + n);
+        if (part_flips && n && h->path.size() > 5 && !h->path.compare(h->path.size() - 5, 5, ".part")) b[b.size() - 1] ^= 0x10;
+        return true;
     }
     bool close(void *hh) { delete (H *)hh; return true; }
-    bool remove(const char *path) { std::string p = path; if (files.erase(p)) return true; return dirs.erase(p) > 0; }
+    bool remove(const char *path) { std::string p = path; if (remove_refused.count(p)) return false; if (files.erase(p)) return true; return dirs.erase(p) > 0; }
     bool rename(const char *from, const char *to)
     {
-        if (!files.count(from) || files.count(to)) return false;     // FatFs f_rename: the target must not exist
+        if (!files.count(from) || files.count(to) || rename_refused.count(to)) return false;     // FatFs f_rename: the target must not exist
         files[to] = files[from]; files.erase(from); renames++; return true;
     }
     bool make_dir(const char *path) { if (files.count(path)) return false; if (!dirs.count(parent(path))) return false; dirs.insert(path); return true; }
@@ -220,6 +227,18 @@ struct TEnv : RcEnv {
         int n = 0;
         for (std::set<std::string>::iterator i = names.begin(); i != names.end() && n < max; ++i)
             if (i->size() < RC_ID_MAX) snprintf(out[n++], RC_ID_MAX, "%s", i->c_str());
+        return n;
+    }
+    int files(const char *dir, const char *suffix, char out[][RC_FILE_MAX], int max)   // review A5: the files of a folder by the end of their name
+    {
+        std::string p = std::string(dir) + "/";
+        if (!ram.dirs.count(dir)) return -1;
+        int n = 0;
+        for (std::map<std::string, Bytes>::iterator i = ram.files.begin(); i != ram.files.end() && n < max; ++i) {
+            if (i->first.compare(0, p.size(), p) || i->first.find('/', p.size()) != std::string::npos) continue;
+            std::string nm = i->first.substr(p.size());
+            if (nm.size() >= strlen(suffix) && !strcasecmp(nm.c_str() + nm.size() - strlen(suffix), suffix) && nm.size() < RC_FILE_MAX) snprintf(out[n++], RC_FILE_MAX, "%s", nm.c_str());
+        }
         return n;
     }
     bool cor_name(const char *path, char *name, int ncap)
@@ -375,15 +394,18 @@ int main(int argc, char **argv)
         v.push_back(shortsha);
         Ent http("plain", "Plain http", "core", "stable", "1.0.0", A1); http.url = "http://x/y";
         v.push_back(http);
+        Ent away("away", "Not on GitHub", "core", "stable", "1.0.0", A1); away.url = "https://example.com/r/releases/download/away/away.cor";   // T239.4 D3 (review D2)
+        v.push_back(away);
         v.push_back(Ent("fine", "Fine", "core", "stable", "1.0.0", A1));
         TEnv e3; reset_web(); serve(OFFICIAL_INDEX, index_json(v));
         RegClient r3(e3);
         CHECK(r3.load() == RCR_OK);
         CHECK(r3.entry_total() == 2 && r3.count() == 2 && row_of(r3, "good") >= 0 && row_of(r3, "fine") >= 0);
-        CHECK(r3.skip_count() == 7);
+        CHECK(r3.skip_count() == 8);
         bool named = true;
         for (int i = 0; i < r3.skip_count(); i++) named = named && r3.skip(i).why[0];
         CHECK(named && !strcmp(r3.skip(0).id, "Bad Id") && strstr(r3.skip(2).why, "kind") && strstr(r3.skip(3).why, "listed"));
+        CHECK(!strcmp(r3.skip(7).id, "away") && !strcmp(r3.skip(7).why, "its file is not on github.com"));
         CHECK(e3.logged("skipped") && !strcmp(r3.entry(row_of(r3, "good")).version, "1.0.0"));   // the first of two equal ids stays
         // an index that is not this host's: another format, another part, no JSON: no source ok
         TEnv e4; reset_web(); serve(OFFICIAL_INDEX, index_json(v, "t50", 2));
@@ -395,7 +417,7 @@ int main(int argc, char **argv)
         CHECK(r4.load() == RCR_NO_INDEX && !r4.source(0).ok);
         reset_web(); web_status[OFFICIAL_INDEX] = 404;
         CHECK(r4.load() == RCR_NO_INDEX && strstr(r4.source(0).why, "404"));
-        PASS("S9 PASS: the registry's index of 26 entries parses, 25 rows, host first; 7 bad entries skipped with reasons; index-t50 / index-t100 by part\n");
+        PASS("S9 PASS: the registry's index of 26 entries parses, 25 rows, host first; 8 bad entries skipped with reasons (one whose file is not on github.com); index-t50 / index-t100 by part\n");
     }
 
     // ======== S27, S28, S29, S30: hidden / test / stable, the option ========
@@ -524,7 +546,7 @@ int main(int argc, char **argv)
         CHECK(rf.load() == RCR_OK && f.cfg.n == BOOT_MAX);
         size_t webn = web_log.size();
         std::string fb((char *)&f.cfg, sizeof(f.cfg));
-        CHECK(rf.install(row_of(rf, "one"), &o) == RCR_MENU_FULL && strstr(o.why, "Menu full (32/32)"));
+        CHECK(rf.install(row_of(rf, "one"), &o) == RCR_MENU_FULL && !strcmp(o.why, "Menu full (32/32): remove one in F7 first."));
         CHECK(web_log.size() == webn && f.ram.count_suffix(".cor") == 0 && f.ram.count_suffix(".part") == 0 && std::string((char *)&f.cfg, sizeof(f.cfg)) == fb);
         CHECK(rf.download(row_of(rf, "one"), &o) == RCR_OK && f.ram.has(cor_path("SD", "one")));   // D has no menu line to refuse
         // the menu refuses the line after the download: the file stays, the result says the line failed
@@ -857,7 +879,7 @@ int main(int argc, char **argv)
         CHECK(rc.load() == RCR_OK && rc.update_count() == 2);                      // the host row is not counted
         corrupt_url = 1; corrupt_only = "/bad/";
         static int ks[4], ns[4], nk; nk = 0;
-        rc.set_all_progress([](void *, int k, int n, const char *) -> int { if (nk < 4) { ks[nk] = k; ns[nk] = n; nk++; } return 0; }, 0);
+        rc.set_all_progress([](void *, int k, int n, int) -> int { if (nk < 4) { ks[nk] = k; ns[nk] = n; nk++; } return 0; }, 0);
         RcAllOutcome o;
         CHECK(rc.update_all(&o) == RCR_OK);
         corrupt_url = 0; corrupt_only.clear();
@@ -874,7 +896,7 @@ int main(int argc, char **argv)
         corrupt_url = 0;
         e.ram.put(cor_path("SD", "good"), A1); rc.refresh();
         static int cancel_k; cancel_k = 0;
-        rc.set_all_progress([](void *, int k, int, const char *) -> int { cancel_k = k; return k == 2; }, 0);
+        rc.set_all_progress([](void *, int k, int, int) -> int { cancel_k = k; return k == 2; }, 0);
         CHECK(rc.update_count() == 2 && rc.update_all(&o) == RCR_OK && o.cancelled && o.updated == 1 && o.failed == 0 && cancel_k == 2);
         rc.set_all_progress(0, 0);
         PASS("S32 PASS: of three installed cores, two with a newer version, the good one is updated, the one with a changed byte is named with RCR_HASH and keeps its old .cor, the third and the host row are untouched; core k of n is reported; a cancel stops the run\n");
@@ -900,6 +922,73 @@ int main(int argc, char **argv)
         CHECK(last >= half && last < A2.size() && f.ram.count_suffix(".part") == 0 && f.ram.count_suffix(".old") == 0 && f.ram.files[cor_path("SD", "good")] == A1);
         rg.set_progress(0, 0);
         PASS("S33 PASS: the callback sees the bytes rise to the entry's size; a cancel at the half leaves no .part and the old .cor\n");
+    }
+
+    // ======== review fixes A4 to A8: what lands on the medium, a failed restore, cut host downloads, hidden installed cores, the row U names ========
+    {
+        g_mark = fails;
+        char rec[300]; snprintf(rec, sizeof(rec), "url=%s\nname=trx64-mc/registry\n", OFFICIAL);
+        std::vector<Ent> v; v.push_back(Ent("one", "One", "core", "stable", "0.2.0", A2));
+        TEnv e; reset_web(); serve(OFFICIAL_INDEX, index_json(v)); serve_ent(v[0], A2);
+        core_folder(e, "SD", "one"); e.ram.put(cor_path("SD", "one"), A1); e.ram.put(rec_path("SD", "one"), rec);
+        RegClient rc(e);
+        CHECK(rc.load() == RCR_OK && rc.row(row_of(rc, "one")).mark == RCM_UPDATE);
+        RcOutcome o;
+        // A8: the medium keeps other bytes than it was sent: the read back refuses the file, the old .cor stays, no .part (control rc_readback_unchecked)
+        e.ram.part_flips = true;
+        CHECK(rc.install(row_of(rc, "one"), &o) == RCR_WRITE && !strcmp(o.why, "/SD/cores/one.cor.part does not read back as it was downloaded"));
+        CHECK(e.ram.files[cor_path("SD", "one")] == A1 && e.ram.count_suffix(".part") == 0 && e.ram.count_suffix(".old") == 0);
+        e.ram.part_flips = false;
+        // RCR_WRITE names the file: a medium that takes no bytes; a .cor that cannot be deleted
+        e.ram.write_fails = true;
+        CHECK(rc.install(row_of(rc, "one"), &o) == RCR_WRITE && !strcmp(o.why, "/SD/cores/one.cor.part could not be written") && e.ram.files[cor_path("SD", "one")] == A1);
+        e.ram.write_fails = false;
+        // A4: neither the new file nor the old one can take the name: the checked download stays as the .part, the old file as the .old (control rc_part_dropped)
+        e.ram.rename_refused.insert(cor_path("SD", "one"));
+        CHECK(rc.install(row_of(rc, "one"), &o) == RCR_WRITE && !strcmp(o.why, "/SD/cores/one.cor could not be written; F5 sorts it out when it opens"));
+        CHECK(!e.ram.has(cor_path("SD", "one")) && e.ram.files[cor_path("SD", "one") + ".part"] == A2 && e.ram.files[cor_path("SD", "one") + ".old"] == A1);
+        e.ram.rename_refused.clear();
+        CHECK(rc.load() == RCR_OK && e.ram.files[cor_path("SD", "one")] == A1 && e.ram.count_suffix(".part") == 0 && e.ram.count_suffix(".old") == 0);   // the old file first
+        e.ram.files.erase(cor_path("SD", "one")); e.ram.put(cor_path("SD", "one") + ".part", A2);                                     // the old file lost as well
+        CHECK(rc.load() == RCR_OK && e.ram.files[cor_path("SD", "one")] == A2 && e.ram.count_suffix(".part") == 0 && e.logged("the checked download takes the name"));
+        e.ram.files.erase(cor_path("SD", "one")); e.ram.put(cor_path("SD", "one") + ".part", A1);                                     // a .part that is not the entry's file
+        CHECK(rc.load() == RCR_OK && !e.ram.has(cor_path("SD", "one")) && e.ram.count_suffix(".part") == 0);
+        e.ram.put(cor_path("SD", "one"), A1); rc.refresh();
+        e.ram.remove_refused.insert(cor_path("SD", "one"));
+        CHECK(rc.remove(row_of(rc, "one"), &o) == RCR_WRITE && !strcmp(o.why, "/SD/cores/one.cor could not be deleted"));
+        e.ram.remove_refused.clear();
+        // A5: a cut host download in <medium>/txu goes at the next load; a whole .txu stays
+        e.ram.dirs.insert("/SD/txu"); e.ram.dirs.insert("/Usb0/txu");
+        e.ram.put("/SD/txu/host-x-0.3.5.txu.part", "half"); e.ram.put("/Usb0/txu/host-y-0.3.4.TXU.PART", "half"); e.ram.put("/SD/txu/host-x-0.3.4.txu", HOSTBIN);
+        CHECK(rc.load() == RCR_OK && e.ram.count_suffix(".txu.part") == 0 && e.ram.count_suffix(".TXU.PART") == 0 && e.ram.has("/SD/txu/host-x-0.3.4.txu") && e.logged("a cut host download"));
+        // A6: an installed core whose entry is hidden, or test with Show test entries off, is a row without an entry (DEL reaches it); test with the option on is its entry's row
+        std::vector<Ent> w; w.push_back(Ent("hid", "Hid", "core", "hidden", "0.2.0", A2)); w.push_back(Ent("tst", "Tst", "core", "test", "0.2.0", A2));
+        TEnv f; reset_web(); serve(OFFICIAL_INDEX, index_json(w));
+        core_folder(f, "SD", "hid"); f.ram.put(cor_path("SD", "hid"), A1); f.ram.put(rec_path("SD", "hid"), rec);
+        core_folder(f, "SD", "tst"); f.ram.put(cor_path("SD", "tst"), A1); f.ram.put(rec_path("SD", "tst"), rec);
+        RegClient rf(f);
+        CHECK(rf.load() == RCR_OK && rf.count() == 2 && loose_row(rf, "hid") >= 0 && loose_row(rf, "tst") >= 0 && row_of(rf, "tst") < 0);
+        CHECK(rf.remove(loose_row(rf, "hid"), &o) == RCR_OK && !f.ram.has(cor_path("SD", "hid")) && folder_intact(f, "SD", "hid"));
+        CHECK(rf.set_show_test(true) == RCR_OK && row_of(rf, "tst") >= 0 && loose_row(rf, "tst") < 0 && rf.row(row_of(rf, "tst")).mark == RCM_UPDATE);
+        // A7: U names the row it updates: two sources list "one"; the core is from the second, whose entry sorts after the first's
+        std::vector<Ent> va, vb;
+        va.push_back(Ent("one", "Aaa first", "core", "stable", "0.3.0", A2));
+        vb.push_back(Ent("one", "Zzz mine", "core", "stable", "0.2.0", A2));
+        vb[0].url = "https://github.com/o/r/releases/download/one/mine.bin";
+        TEnv g; reset_web(); serve(OFFICIAL_INDEX, index_json(va)); serve(OTHER_INDEX, index_json(vb)); web[vb[0].url] = A2;
+        char recb[300]; snprintf(recb, sizeof(recb), "url=%s\nname=someone/registry\n", OTHER);
+        core_folder(g, "SD", "one"); g.ram.put(cor_path("SD", "one"), A1); g.ram.put(rec_path("SD", "one"), recb);
+        RegClient rg(g);
+        CHECK(rg.source_add(OTHER) == RCR_OK && rg.load() == RCR_OK && rg.update_count() == 1);
+        static int seen_row; seen_row = -1;
+        rg.set_all_progress([](void *, int, int, int row) -> int { seen_row = row; return 0; }, 0);
+        const int mine = row_of(rg, "one", 1);
+        RcAllOutcome ao;
+        CHECK(mine > row_of(rg, "one", 0) && rg.update_all(&ao) == RCR_OK && ao.updated == 1 && seen_row == mine && g.ram.files[cor_path("SD", "one")] == A2);
+        rg.set_all_progress(0, 0);
+        PASS("review A4-A8 PASS: a .part the medium does not give back as downloaded is refused (old .cor kept); RCR_WRITE names the file; a failed restore keeps the .part "
+             "and the .old, the next load brings the old file back, or names the .part when it is the entry's file; cut .txu.part files go; hidden and test entries "
+             "leave an installed core a row; U names the row of its own source\n");
     }
 
     // ======== D9 (review, test gap): app_main and the table of the real apps/registry/src/regapp.cc, every entry called once ========

@@ -259,6 +259,32 @@ int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_cor, i
     if (total) *total = all;
     return n;
 }
+int hostfs_list_files(const char *path, HostDirEntry *out, int max, const char *suffix)   // hostfs.cc's: the files only, by the end of their names
+{
+    char d[600];
+    fpath(d, sizeof(d), path);
+    struct dirent **nl;
+    int c = scandir(d, &nl, 0, alphasort);
+    if (c < 0) return -1;
+    int n = 0;
+    const size_t sl = suffix ? strlen(suffix) : 0;
+    for (int i = 0; i < c; i++) {
+        const char *nm = nl[i]->d_name;
+        char full[700];
+        snprintf(full, sizeof(full), "%s/%s", d, nm);
+        struct stat st;
+        const size_t l = strlen(nm);
+        if (nm[0] == '.' || stat(full, &st) || S_ISDIR(st.st_mode) || l < sl || strcasecmp(nm + l - sl, suffix ? suffix : "") || n >= max) continue;
+        memset(&out[n], 0, sizeof(out[n]));
+        strncpy(out[n].name, nm, sizeof(out[n].name) - 1);
+        out[n].size = st.st_size > 0xFFFFFFFFLL ? 0xFFFFFFFFu : (uint32_t)st.st_size;
+        out[n].size64 = (uint64_t)st.st_size;
+        n++;
+    }
+    for (int i = 0; i < c; i++) free(nl[i]);
+    free(nl);
+    return n;
+}
 static bool g_loadback;              // T139: boot.cfg reads back what the host saved last
 std::string g_txp_ack;                                 // T271: /Flash/trx/txp.cfg, the pairs the person answered yes to (kept in memory: the tree stays as mktree.py made it)
 bool g_txp_ack_set;
@@ -1142,6 +1168,13 @@ struct RigRcEnv : RcEnv {
         snprintf(version, (size_t)vcap, "%s", ci.version);
         *hooks = 0;
         return true;
+    }
+    int files(const char *dir, const char *suffix, char out[][RC_FILE_MAX], int max)  // review A5: as BoardEnv, over the tree
+    {
+        static HostDirEntry e[RC_PARTS];
+        const int n = hostfs_list_files(dir, e, max < RC_PARTS ? max : RC_PARTS, suffix);
+        for (int i = 0; i < n; i++) snprintf(out[i], RC_FILE_MAX, "%s", e[i].name);
+        return n;
     }
     int dirs(const char *path, char out[][RC_ID_MAX], int max)                       // T328 D19: as BoardEnv, over the tree
     {

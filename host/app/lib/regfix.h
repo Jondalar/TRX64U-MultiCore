@@ -11,6 +11,7 @@
 struct RegFixEnv {
     virtual ~RegFixEnv() { }
     virtual int list(const char *dir, HostDirEntry *out, int max) = 0;   // as hostfs_list: "/" lists the media; -1 when it cannot be read
+    virtual int txu_files(const char *dir, HostDirEntry *out, int max) = 0;   // as hostfs_list_files(dir, out, max, ".txu"): the .txu files only, no folder hides one
     virtual CorSource *open(const char *path) = 0;                       // null: cannot; the caller deletes it
     virtual FoFs &fs() = 0;                                              // where REGAPP_FILE is written
     virtual const char *host_version() = 0;                              // the running host's bundle version (txu_running_version)
@@ -22,7 +23,8 @@ struct RegFixEnv {
 // which does not, for the log.
 bool regfix_fits(CorSource &src, const TxuInfo &ci, const char *host_version, const char **why);
 
-// Looks for a .txu in <medium>/txu, then in the root of the medium, for every medium but the flash drive, in the order "/" lists them; the first whose member
+// Looks for a .txu in <medium>/txu, then in the root of the medium (their .txu files only: a root of many folders hides none), for every medium but the
+// flash drive, in the order "/" lists them; the first whose member
 // fits is written to REGAPP_FILE (txu_member_write: a temporary name, read back against its SHA-256, then its name). true: REGAPP_FILE holds a member that
 // fits, written now. false: no .txu had one, or every write failed; the log says what it found.
 bool regfix_run(RegFixEnv &env);

@@ -12,8 +12,14 @@
 
 // The entries of `path`, folders first, then the files (only_bundles: only *.cor and *.cfw files); put(ctx, i, entry) for each of the first `max`. Returns how
 // many were put, -1 when the folder cannot be read; *total (when not NULL) = every entry that matches. hostfs_list_n and the CmFs listing (T319: it needs the date) share it.
+// files_end (hostfs_list_files): no folders, only the files whose names end in it (case ignored; "" = every file).
 typedef void (*ListPut)(void *ctx, int i, FileInfo *f, bool dir);
-static int list_infos(const char *path, int max, bool only_bundles, int *total, ListPut put, void *ctx)
+static bool name_ends(const char *name, const char *end)
+{
+    size_t n = strlen(name), e = strlen(end);
+    return n >= e && !strcasecmp(name + n - e, end);
+}
+static int list_infos(const char *path, int max, bool only_bundles, int *total, ListPut put, void *ctx, const char *files_end = 0)
 {
     Path p;
     p.cd(path);
@@ -31,6 +37,9 @@ static int list_infos(const char *path, int max, bool only_bundles, int *total, 
                 continue;
             }
             if (!dir && only_bundles && !discover_is_bundle(f->lfname)) {
+                continue;
+            }
+            if (files_end && (dir || !name_ends(f->lfname, files_end))) {
                 continue;
             }
             all++;
@@ -65,6 +74,11 @@ int hostfs_list(const char *path, HostDirEntry *out, int max, bool only_bundles)
 int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_bundles, int *total)
 {
     return list_infos(path, max, only_bundles, total, put_host, out);
+}
+
+int hostfs_list_files(const char *path, HostDirEntry *out, int max, const char *suffix)
+{
+    return list_infos(path, max, false, NULL, put_host, out, suffix ? suffix : "");
 }
 
 int hostfs_load(const char *path, char *buf, int max)

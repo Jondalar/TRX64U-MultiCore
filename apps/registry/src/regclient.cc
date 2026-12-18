@@ -489,6 +489,8 @@ int RegClient::parse_index(int src, const char *text, int n, const char *part)
                         copy(why, sizeof(why), "no version");
                     } else if (!has_url || strncmp(e.url, "https://", 8)) {
                         copy(why, sizeof(why), "no https url");
+                    } else if (strncasecmp(e.url, "https://github.com/", 19)) {
+                        copy(why, sizeof(why), "its file is not on github.com");   // T239.4 D3: an entry's file is a GitHub release asset
                     } else if (!has_size || e.size == 0) {
                         copy(why, sizeof(why), "no size");
                     } else if (!has_sha || !sha_ok(e.sha256)) {
@@ -584,6 +586,36 @@ int read_text(FoFs &fs, const char *path, char *buf, int cap)
     fs.close(h);
     buf[n] = 0;
     return n;
+}
+
+// The SHA-256 of a file as the medium gives it back, and its size (T239.4.2 S17, review A8). false: it cannot be read.
+bool file_sha(FoFs &fs, const char *path, char hex[65], uint64_t *size)
+{
+    void *h = fs.open_read(path);
+    uint8_t *buf = h ? (uint8_t *)malloc(4096) : 0;
+    if (!buf) {
+        if (h) {
+            fs.close(h);
+        }
+        return false;
+    }
+    sha256_t c;
+    sha256_init(&c);
+    *size = 0;
+    int r;
+    while ((r = fs.read(h, buf, 4096)) > 0) {
+        sha256_update(&c, buf, (uint32_t)r);
+        *size += (uint32_t)r;
+    }
+    free(buf);
+    fs.close(h);
+    if (r < 0) {
+        return false;
+    }
+    uint8_t dig[32];
+    sha256_final(&c, dig);
+    sha256_hex(dig, hex);
+    return true;
 }
 
 bool write_text(FoFs &fs, const char *path, const char *text)
@@ -850,7 +882,9 @@ RcResult RegClient::load()
         }
     }
     free(body);
-    // what an interrupted download or replace left behind (S18): a stale .part goes, an .old comes back when the .cor is not there
+    // What an interrupted download or replace left behind (S18): an .old comes back when the .cor is not there; a .part goes, unless no .cor could be had
+    // and it is the entry's file, size and SHA-256 as the medium gives it back: then a replace whose restore failed left the checked download, and it takes the
+    // name (review A4). A cut host download in <medium>/txu (<id>-<version>.txu.part) goes too (review A5).
     char media[RC_MEDIA][RC_MEDIUM_MAX];
     int nm = env_.media(media, RC_MEDIA);
     FoFs &fs = env_.fs();
@@ -859,23 +893,52 @@ RcResult RegClient::load()
             continue;
         }
         for (int m = 0; m < nm; m++) {
-            char cor[FO_PATH_MAX], part_p[FO_PATH_MAX], old[FO_PATH_MAX];
+            char cor[FO_PATH_MAX], part_p[FO_PATH_MAX], old[FO_PATH_MAX], l[200];
             snprintf(cor, sizeof(cor), "/%s/cores/%s.cor", media[m], ent_[k].id);
             snprintf(part_p, sizeof(part_p), "%s.part", cor);
             snprintf(old, sizeof(old), "%s.old", cor);
-            if (is_file(fs, part_p)) {
-                fs.remove(part_p);
-            }
+            bool has_cor = is_file(fs, cor);
             if (is_file(fs, old)) {
-                if (is_file(fs, cor)) {
+                if (has_cor) {
                     fs.remove(old);
                 } else if (fs.rename(old, cor)) {
-                    char l[200];
                     snprintf(l, sizeof(l), "registry: %s was cut in a replace; the old file is back", cor);
                     env_.log(l);
                     env_.touched(cor);
+                    has_cor = true;
                 }
             }
+            if (is_file(fs, part_p)) {
+                char hex[65], ver[RC_VER_MAX];
+                uint64_t size = 0;
+                int hooks = 0;
+                if (!has_cor && file_sha(fs, part_p, hex, &size) && size == ent_[k].size && !strcmp(hex, ent_[k].sha256)
+                    && env_.cor_info(part_p, ver, sizeof(ver), &hooks) && fs.rename(part_p, cor)) {
+                    snprintf(l, sizeof(l), "registry: %s was cut in a replace; the checked download takes the name", cor);
+                    env_.log(l);
+                    env_.touched(cor);
+                    int idx[BOOT_MAX];
+                    char why[RC_WHY];
+                    if (fo_boot_refs(env_.boot(), cor, idx, BOOT_MAX) > 0 && env_.boot_add(cor, why, sizeof(why)) != 0) {   // its menu line follows the file
+                        snprintf(l, sizeof(l), "registry: the menu line of %s did not follow: %s", cor, why);
+                        env_.log(l);
+                    }
+                } else {
+                    fs.remove(part_p);
+                }
+            }
+        }
+    }
+    static char parts[RC_PARTS][RC_FILE_MAX];
+    for (int m = 0; m < nm; m++) {
+        char dir[FO_PATH_MAX];
+        snprintf(dir, sizeof(dir), "/%s/txu", media[m]);
+        const int np = env_.files(dir, ".txu.part", parts, RC_PARTS);
+        for (int i = 0; i < np; i++) {
+            char p[FO_PATH_MAX], l[240];
+            snprintf(p, sizeof(p), "%s/%s", dir, parts[i]);
+            snprintf(l, sizeof(l), "registry: %s, a cut host download, %s", p, fs.remove(p) ? "is deleted" : "could not be deleted");
+            env_.log(l);
         }
     }
     refresh();
@@ -905,6 +968,7 @@ int RegClient::find_cor(const char *id, char *medium)
 void RegClient::list_loose()
 {
     nloose_ = 0;
+    const bool test = env_.show_test();
     char media[RC_MEDIA][RC_MEDIUM_MAX];
     const int nm = env_.media(media, RC_MEDIA);
     static char dirs[RC_DIRS][RC_ID_MAX];
@@ -916,8 +980,8 @@ void RegClient::list_loose()
         for (int k = 0; k < nd; k++) {
             const char *id = dirs[k];
             bool listed = !id_ok(id);
-            for (int i = 0; i < nent_ && !listed; i++) {
-                listed = ent_[i].kind == RCK_CORE && !strcmp(ent_[i].id, id);
+            for (int i = 0; i < nent_ && !listed; i++) {                // an entry whose row is not shown (hidden, or test with the option off) lists nothing (review A6)
+                listed = ent_[i].kind == RCK_CORE && !strcmp(ent_[i].id, id) && ent_[i].listed != RCL_HIDDEN && (ent_[i].listed != RCL_TEST || test);
             }
             char medium[RC_MEDIUM_MAX];
             if (listed || !find_cor(id, medium) || strcasecmp(medium, media[m])) {
@@ -1128,9 +1192,10 @@ int dl_sink(void *c, const uint8_t *d, size_t n)
 
 }  // namespace
 
-// The download of `e` to part_path, checked (size, SHA-256, and for a .cor that this host reads it), then named final_path; an existing final_path is
-// replaced by a rename of it to <final>.old and back out of the way (the old file is there until the new one has its name). Nothing is left but the
-// final file: the .part goes on every failure.
+// The download of `e` to part_path, checked (size, SHA-256 of the bytes received and of the file read back from the medium, and for a .cor that this host
+// reads it), then named final_path; an existing final_path is replaced by a rename of it to <final>.old and back out of the way (the old file is there until
+// the new one has its name). Nothing is left but the final file: the .part goes on every failure but one - when the new file cannot take the name and the
+// old one cannot come back either, both stay (.part and .old) and load() sorts them out. RCR_WRITE names the file in o->why.
 RcResult RegClient::fetch(const RcEntry &e, const char *dir, const char *part_path, const char *final_path, RcOutcome *o, bool is_cor)
 {
     FoFs &fs = env_.fs();
@@ -1147,6 +1212,7 @@ RcResult RegClient::fetch(const RcEntry &e, const char *dir, const char *part_pa
     sha256_init(&d.sha);
     d.h = fs.open_write(part_path);
     if (!d.h) {
+        snprintf(o->why, RC_WHY, "%s could not be created", part_path);
         return RCR_WRITE;
     }
     char why[RC_WHY] = "";
@@ -1157,6 +1223,7 @@ RcResult RegClient::fetch(const RcEntry &e, const char *dir, const char *part_pa
         copy(o->why, RC_WHY, "cancelled");
         r = RCR_DOWNLOAD;
     } else if (d.werr) {
+        snprintf(o->why, RC_WHY, "%s could not be written", part_path);
         r = RCR_WRITE;
     } else if (d.over) {
         r = RCR_SIZE;
@@ -1168,6 +1235,7 @@ RcResult RegClient::fetch(const RcEntry &e, const char *dir, const char *part_pa
         }
         r = RCR_DOWNLOAD;
     } else if (!closed) {
+        snprintf(o->why, RC_WHY, "%s could not be written", part_path);
         r = RCR_WRITE;
     } else if (d.got != e.size) {
         r = RCR_SIZE;
@@ -1178,6 +1246,12 @@ RcResult RegClient::fetch(const RcEntry &e, const char *dir, const char *part_pa
         sha256_hex(dig, hex);
         if (strcmp(hex, e.sha256)) {
             r = RCR_HASH;
+        } else {
+            uint64_t back = 0;                                      // what the medium gives back, not what was sent to it (review A8)
+            if (!file_sha(fs, part_path, hex, &back) || back != e.size || strcmp(hex, e.sha256)) {
+                snprintf(o->why, RC_WHY, "%s does not read back as it was downloaded", part_path);
+                r = RCR_WRITE;
+            }
         }
     }
     if (r == RCR_OK && is_cor) {
@@ -1202,14 +1276,17 @@ RcResult RegClient::fetch(const RcEntry &e, const char *dir, const char *part_pa
         }
         if (!fs.rename(final_path, old)) {
             fs.remove(part_path);
+            snprintf(o->why, RC_WHY, "%s could not be replaced", final_path);
             return RCR_WRITE;
         }
     }
     if (!fs.rename(part_path, final_path)) {
-        if (had) {
-            fs.rename(old, final_path);
+        if (had && !fs.rename(old, final_path)) {                   // review A4: the old file did not come back: the checked download stays for load()
+            snprintf(o->why, RC_WHY, "%s could not be written; F5 sorts it out when it opens", final_path);
+            return RCR_WRITE;
         }
         fs.remove(part_path);
+        snprintf(o->why, RC_WHY, "%s could not be written", final_path);
         return RCR_WRITE;
     }
     if (had) {
@@ -1251,7 +1328,7 @@ RcResult RegClient::act(int row, bool menu, RcOutcome *o)
     int idx[BOOT_MAX];
     bool in_menu = fo_boot_refs(env_.boot(), cor, idx, BOOT_MAX) > 0;
     if (menu && !in_menu && env_.boot().n >= BOOT_MAX) {
-        snprintf(o->why, RC_WHY, "Menu full (%d/%d): remove one in F5 first.", env_.boot().n, BOOT_MAX);
+        snprintf(o->why, RC_WHY, "Menu full (%d/%d): remove one in F7 first.", env_.boot().n, BOOT_MAX);
         return RCR_MENU_FULL;                                          // S13: before anything is fetched or written
     }
     HttpsGate g;
@@ -1262,6 +1339,7 @@ RcResult RegClient::act(int row, bool menu, RcOutcome *o)
     FoFs &fs = env_.fs();
     FoStat st;
     if (!fs.stat(dir, &st) && !fs.make_dir(dir)) {
+        snprintf(o->why, RC_WHY, "the folder %s could not be made", dir);
         return RCR_WRITE;
     }
     bool was_installed = (r.flags & RCF_INSTALLED) != 0;
@@ -1335,7 +1413,7 @@ RcResult RegClient::update_all(RcAllOutcome *o)
         }
         k++;
         const char *id = ent_[r.entry].id;
-        if (aprog_ && aprog_(aprog_ctx_, k, o->total, id)) {
+        if (aprog_ && aprog_(aprog_ctx_, k, o->total, i)) {            // the row, not the id: two sources may list one id (review A7)
             o->cancelled = true;
             break;
         }
@@ -1397,9 +1475,13 @@ RcResult RegClient::remove(int row, RcOutcome *o)
     }
     RcResult res = RCR_OK;
     if (!fs.remove(cor)) {
+        snprintf(o->why, RC_WHY, "%s could not be deleted", cor);
         res = RCR_WRITE;
     }
     if (is_file(fs, rec) && !fs.remove(rec)) {                         // the source record only: <id>.cfg, roms/, saves/ and configs/ are the core's own
+        if (res == RCR_OK) {
+            snprintf(o->why, RC_WHY, "%s could not be deleted", rec);
+        }
         res = RCR_WRITE;
     }
     env_.touched(cor);
@@ -1440,6 +1522,7 @@ RcResult RegClient::install_host(int row, RcOutcome *o)
     snprintf(part, sizeof(part), "%s.part", fin);
     FoStat st;
     if (!fs.stat(dir, &st) && !fs.make_dir(dir)) {
+        snprintf(o->why, RC_WHY, "the folder %s could not be made", dir);
         return RCR_WRITE;
     }
     RcResult fr = fetch(e, dir, part, fin, o, false);

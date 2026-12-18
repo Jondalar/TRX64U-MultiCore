@@ -28,6 +28,7 @@ RegLoad *g_rig;                  // made on the first open and kept, as the File
 class BoardFix : public RegFixEnv {
 public:
     int list(const char *dir, HostDirEntry *out, int max) { return hostfs_list(dir, out, max, false); }
+    int txu_files(const char *dir, HostDirEntry *out, int max) { return hostfs_list_files(dir, out, max, ".txu"); }
     CorSource *open(const char *path)
     {
         FileSource *s = new FileSource(path);
