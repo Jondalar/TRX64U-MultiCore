@@ -58,3 +58,9 @@ name = "media"
 sources = ["fatwalk.cc", "flashfmt_board.cc", "fmt.cc", "fmtconfirm.cc", "host_core_flow_format.cc", "mbr.cc", "mediaglue.cc"]
 headers = ["fatwalk.h", "flashfmt.h", "fmtconfirm.h", "host_core_flow_format.h", "mbr.h", "mediaglue.h"]
 
+
+# T239.4.2 P3: the true random generator of the host gateware (host/trng.v); its user is the registry client's TLS (T239 D7)
+[[library]]
+name = "trng"
+sources = ["trng_board.cc"]
+headers = ["trng.h"]

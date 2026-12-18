@@ -96,6 +96,8 @@ host/stream_mux.v
 host/tmds.v
 host/tmds_rep.v
 host/top.v
+host/trng.v
+host/trng.xdc
 host/trx_gain.v
 host/trx_tone.v
 host/uci_unit.vhd
