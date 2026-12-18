@@ -71,7 +71,7 @@ void hc_entry_auto_text(int i, char *out, size_t n);    // T290 D10: "RETURN sta
 void hc_entry_ver(int i, char *out, size_t n);          // the displayed version of entry i (T209 D16), empty for none
 
 // The menu page: the line under the title, the hint while there are no entries, the position.
-#define HC_NO_CORES_HINT "No cores yet. Press F3, open a folder on SD or USB\nand press A on a .cor bundle or a .cfw firmware."
+#define HC_NO_CORES_HINT "No cores yet. Press F5 to download one, or F3 to add\na .cor or .cfw from SD or USB."   // T239.4.2 (Alex 2026-12-18: "1")
 struct HcMenuTexts {
     char sub[96];
     bool hint_on;

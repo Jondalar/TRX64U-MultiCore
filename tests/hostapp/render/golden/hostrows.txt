@@ -1,7 +1,7 @@
 page menu|Boot menu|UP/DOWN select    RETURN start    RIGHT configs    R check entry    V picture
   sub|Pick a core.
-  hint|No cores yet. Press F3, open a folder on SD or USB
-and press A on a .cor bundle or a .cfw firmware.|hidden
+  hint|No cores yet. Press F5 to download one, or F3 to add
+a .cor or .cfw from SD or USB.|hidden
   pos|
   row 0|TRX64 Ultimate (C64)|/SD/cores/trx64.cor|1.0-rc1|hash ok|ok|auto|TRX6|SEL
   row 1|VC-20 (PAL)|/Usb0/cores/vc20.cor|0.1|hash ok|ok||VC20|
