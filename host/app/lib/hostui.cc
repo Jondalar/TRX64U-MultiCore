@@ -1583,8 +1583,8 @@ static lv_obj_t *dl_reg[HC_DL_ROWS], *dl_badge[HC_DL_ROWS], *dl_badge_l[HC_DL_RO
 static lv_obj_t *dl_bar_box, *dl_bar_title, *dl_bar_bytes, *dl_bar_step, *dl_bar;
 static TrxHelp dl_help;
 static int dl_y0, dl_pitch, dl_sh, dl_hgap, dl_nrows;
-static int dl_col_x(int k) { return k == 1 ? CW * (COMPACT ? 45 : 46) / 100 : CW * (COMPACT ? 56 : 62) / 100; }     // 480p: the registry's name has the room the badge leaves (the help names it whole)
-static int dl_badge_w(void) { return COMPACT ? 74 : 92; }
+static int dl_col_x(int k) { return k == 1 ? CW * (COMPACT ? 45 : 46) / 100 : CW * (COMPACT ? 58 : 62) / 100; }     // 480p: the registry's name has the room the badge leaves (the help names it whole)
+static int dl_badge_w(void) { return COMPACT ? 80 : 92; }
 
 static void build_download(void)
 {
