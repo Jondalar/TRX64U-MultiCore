@@ -8,7 +8,9 @@
 #include <limits.h>
 #include <string.h>
 
+#ifndef TRNG_REG   // tests/hostapp/test_trng.cc puts a register model here
 #define TRNG_REG(o) (*(volatile uint8_t *)(0x10060920 + (o)))
+#endif
 
 namespace {
 const uint8_t TRNG_ID = 0x52, ST_READY = 0x01, ST_FAIL = 0x02;

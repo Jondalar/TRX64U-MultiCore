@@ -665,6 +665,9 @@ cc_block guard t_guard
 # T290: the fast-start record (encode, parse, the boot ROM's range rules), the header patch of a stock bitstream (dual SPI, faster clock, CRC made right) and the record's place in the flash over power cuts (run_faststart.sh)
 t_faststart() { bash "$ROOT/tests/hostapp/run_faststart.sh" "$T"; }
 cc_block faststart t_faststart
+# T239.4.2 P3 / S7: the host side of the true random generator, trng_board.cc over a register model (run_trng.sh)
+t_trng() { bash "$ROOT/tests/hostapp/run_trng.sh" "$T"; }
+cc_block trng t_trng
 
 # T304: the settings seesaw of the stock firmwares: the config sectors saved as the last one's file, the new one's file written in, over power cuts (run_cfgseesaw.sh)
 t_cfgseesaw() { bash "$ROOT/tests/hostapp/run_cfgseesaw.sh" "$T"; }
