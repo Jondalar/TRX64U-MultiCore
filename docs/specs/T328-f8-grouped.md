@@ -1,6 +1,6 @@
 # T328 — The host's F keys follow the cores' and F8 System is grouped in three sections instead of one list that grows at the bottom
 
-**Status:** PROPOSED (2026-12-18, Alex); D1-D3 decided 2026-12-18, mockups next (D3).
+**Status:** PROPOSED (2026-12-18, Alex); D1-D4 decided 2026-12-18, mockups of D4 next.
 **Repo:** TRX64U-MultiCore — the host app (`host/app/lib/host_core_rows.cc` `hc_set_kinds`, `hostdecl.cc` the `settings` items, the F keys and
 views in `hostui.cc` and `host_core_ui.cc`).
 **Number:** T328.
@@ -48,10 +48,16 @@ T327 brings a page more (Flash Health & Maintenance).
   Menu, F8 System. Today F5 edits the boot menu, F7 shows the network and F8 holds the settings.
 - **D2 F8 System has three sections (Alex, 2026-12-18, above):** host-menu settings, network settings, flash settings.
 - **D3 Mockups first (Alex, 2026-12-18: "With that let the UX agent make mockups").** The UX agent draws the new F keys and F8 System with
-  the `ux-review` skill before any code; which row goes where is decided on the mockups.
+  the `ux-review` skill before any code; which row goes where is decided on the mockups. The first set (2026-12-18) drew F8 as one list with
+  section headings (core app T209) and, as the alternative, an index of sub-pages; both are replaced by D4.
+- **D4 F8 System's sections are numbered tabs (Alex, 2026-12-18, on the first mockups, translated: "Counter-question - what did we establish
+  F1 F3 F5 F7 F2 F4 F6 F8 times tab 1, 2, 3 ... 9 for in the basic UX design, and all cores use it?"; on the answer: "Yes, carry on
+  please").** The navigation contract (`docs/lvgl_ui_project/NAVIGATION.md`: the F key picks the area, a digit the tab in it) holds for the host
+  too: F8 System has the tabs 1 Host menu, 2 Network, 3 Flash (D2), drawn as the core app's tab strip (`coreapp/src/ui.cc`). The Flash tab
+  is the page "Flash Health & Maintenance" of T327 D4, no row that opens it.
 
 Open, for Alex, one at a time:
-- **Q1** The sections: answered, D2.
+- **Q1** The sections: answered, D2; their form: D4 (tabs).
 - **Q2** Which row goes in which section, and where the rows go that are no setting (today's F7 status, Setup, Bug report, Power cycle,
   Power off, Cores and ROMs, Inspect .cfw/.ue2 for ESP32): on the mockups (D3).
 - **Q3** F5 Download Cores, the registry browser: "needs more brainpower" (Alex); with T324.
