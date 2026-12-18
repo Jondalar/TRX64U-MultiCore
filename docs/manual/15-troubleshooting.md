@@ -19,24 +19,24 @@
 | Updater: `Update FAILED:` and `Do NOT switch off.` | A part did not verify after three tries | Do not switch off. Report the screen (15.4) |
 | Updater: `Cancelled. Nothing written.` or `Cancelled. Nothing written to the flash.` | **No** to one of the two warranty questions, or **No** to a question of the setup (2.4.3) | Nothing changed. Run the update again when you want it (2.4) |
 | Updater: `No backup, no update. Nothing written.` | No medium had room for the backup and **No** was the answer to the retry question | Insert a medium with room. Run the update again (2.4.8) |
-| Menu: `No auto core is set`, `Auto core: file missing`, `Auto core: file changed (press R to check it)`, `Auto core: refused (see its badge)` | The rules 6 to 9 (under `Last` the notes begin `Last core:`) of the boot behaviour (4.7.2); with `Last`: `Last core: none yet or no longer in the menu` | Set the auto entry (6.2). Plug in the medium. Press **R** (4.4.2) |
+| Menu: `No auto core is set`, `Auto core: file missing`, `Auto core: file changed (press R to check it)`, `Auto core: refused (see its badge)` | The rules 6 to 9 (under `Last` the notes begin `Last core:`) of the boot behaviour (4.7.2); with `Last`: `Last core: none yet or no longer in the menu` | Set the auto entry (7.2). Plug in the medium. Press **R** (4.4.2) |
 | Boot menu lists no core | The cores are not in `boot.cfg` | Add them with **A** in the File Browser (3.3) |
 | Badge `missing` | The medium or file is gone | Plug the medium in. Press **R** |
-| Badge `changed` | The file is not the one that was added | Press **R** to check it. Or remove the entry (6.4) and add it again |
+| Badge `changed` | The file is not the one that was added | Press **R** to check it. Or remove the entry (7.4) and add it again |
 | Note: `refused: built for another host contract` | The `.cor` is for another host | Use the `.cor` files of the release that you installed |
 | Note: `refused: routed against host <key>, this host is <key>` | The `.cor` is built against another host image | Use the `.cor` files of the release that you installed |
 | Core stays held, the screen names a missing file | A required ROM is not there | Put the file in `roms/` in the folder of the core (12.2). The core starts by itself |
 | VIC-20 stays held and names the KERNAL | `roms/` holds only an NTSC KERNAL (`kernal.901486-06.bin`, `kernal-ntsc.bin`): it is no PAL KERNAL | Put the PAL KERNAL (`kernal.bin` or `kernal.901486-07.bin`) in `cores/vc20/roms/` (12.4.4) |
 | VIC-20 or C16 / Plus/4 in System Mode NTSC: the picture sits right of and below the centre, a notice names the NTSC KERNAL | The NTSC KERNAL is missing, so the PAL KERNAL runs | Put the NTSC KERNAL in the core's `roms/` and reset (11.4.1, 11.5.1) |
 | A ROM row of F5 shows `chosen file missing, Auto used` in yellow | The chosen file is gone, has the wrong size or another content | Choose the file again, or `Auto` (12.2.8) |
-| A joystick or a mouse does not move the menu | `Joystick in menus` is `Off`, the default since 0.3.4 | Set it `On` in F8 (8.1.9) |
+| A joystick or a mouse does not move the menu | `Joystick in menus` is `Off`, the default since 0.3.4 | Set it `On` in F8, tab 1 (8.1.9) |
 | F3 **Z**: `Unzip is not installed.` | `unzip.u2a` is not in `cores/apps` on the SD card | Copy the file from the release into `cores/apps` on the SD card |
 | Core says a file has the wrong size | Wrong ROM | Use the file with the size that the screen shows |
 | Amiga: `Kickstart not found` | No `.rom` in the `roms/` folder of the core | Put a 256 KB or 512 KB `.rom` in `cores/amiga/roms/` |
 | Apple IIe: a disk image does not mount | `diskii.rom` is missing | Put `diskii.rom` in `cores/apple2/roms/` and reload the ROMs |
 | ZX Spectrum Next: `Error initializing SD card!` | No `next.img` yet | Put the image in `cores/zxnext/roms/` or mount one (11.12). The core looks again every second and starts over when the image is there |
-| Header: `no network` | No link or no address | Check the cable. The F7 page shows the link state (7.1) |
-| After a direct start the core is not the one you want | The auto entry | Change it on **F5** with **A** (6.2) |
+| Header: `no network` | No link or no address | Check the cable. F8, tab 2, shows the link state (8.13) |
+| After a direct start the core is not the one you want | The auto entry | Change it on **F7** with **A** (7.2) |
 | Cannot get back to the host: F8 System has no `Return to host menu` | The core cannot give the FPGA back to the host (the TRX64 core) | Switch the power off and on. Hold **C=** (3.7.2) |
 | The menu of a core is cut at the right | The screen mode is narrower than 960 px and the core is an older build | Use the `.cor` of the current release: it has the compact layout (4.10) |
 | After a change of the picture the screen goes back by itself | The host and the cores ask 8 s: any key keeps the mode. **LEFT** and **<-** go back at once | Press a key (not **LEFT** or **<-**) within 8 s (8.4.8) |
@@ -49,8 +49,8 @@
 
 ## 15.3 The network
 
-15.3.1 The web page is at the address on the F7 page, port 80. The JSON is at `/v1/status` (7.4), the text of the bug report at `/v1/report`. FTP is on port 21. None of these asks for a
-password (7.2, 7.3). The remote-control routes `/v1/ui/...` need a token (1.4).
+15.3.1 The web page is at the address on F8, tab 2 (8.13), port 80. The JSON is at `/v1/status` (16.3), the text of the bug report at `/v1/report`. FTP is on port 21. None of these asks for a
+password (16.1, 16.2). The remote-control routes `/v1/ui/...` need a token (1.4).
 
 ## 15.4 Report a problem
 

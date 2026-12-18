@@ -9,9 +9,9 @@ a key on the C64 keyboard and in the navigation bar on the left of the screen:
 |---|---|---|
 | **F1** | Boot menu | 4 |
 | **F3** | File Browser | 5 |
-| **F5** | Edit menu | 6 |
-| **F7** | Network | 7 |
-| **F8** (**SHIFT** + **F7**) | Settings | 8 |
+| **F5** | Download | 6 |
+| **F7** | Edit menu | 7 |
+| **F8** (**SHIFT** + **F7**) | System | 8 |
 
 4.1.2 The footer line names the keys of the selected view. The footer changes with the selection in the File Browser.
 
@@ -47,7 +47,7 @@ the window.
 | Part | Content |
 |---|---|
 | Picture | The 32 x 32 logo of the core. Without a logo: the core's short name (`short` in its `core.toml`, at most 4 characters), else the first four letters and digits of the name, or `FW` for a full firmware |
-| Name | The name stored in `boot.cfg` (6.3). A name that does not fit is cut in the middle with `...` |
+| Name | The name stored in `boot.cfg` (7.3). A name that does not fit is cut in the middle with `...` |
 | `C` | The core has configs (the **RIGHT** key opens them, 4.11). The count shows in the config list, not in the row |
 | `auto` | The entry that starts at power-on with the boot behaviour `Auto`. Only that row shows it |
 | Pictogram | The state of the file (4.3): a green circle with a check mark, a yellow circle with a question mark, or a red circle with a cross |
@@ -55,7 +55,7 @@ the window.
 
 4.2.2a The word of the state of the selected entry (4.3) shows in the status line under the list. When the selected entry has an auto config (a config marked auto, or a patch that fits), the line goes on
 with ` - RETURN starts with: <config>`; an entry without one shows the word alone. The path of an entry shows in
-the Edit menu (6.1), not here.
+the Edit menu (7.1), not here.
 
 4.2.3 The note line shows the result of the last action.
 
@@ -90,7 +90,7 @@ background. A badge shows `?` until the host has looked at the entry.
 **RETURN**.
 
 4.3.4 A `.cor` of one release fits only the host of that release. Replace such a `.cor` with the file of the matching
-release. Remove the old entry (6.2).
+release. Remove the old entry (7.2).
 
 4.3.5 The host looks at a `missing` entry again when a medium appears.
 
@@ -112,9 +112,9 @@ release. Remove the old entry (6.2).
 4.4.2 **R** reads the whole file, calculates the SHA-256 and stores the size, date and header of the file again in
 `boot.cfg`. The result shows in the note line and in the badge.
 
-4.4.3 **V** opens the Picture page (`Settings > Picture`, 8.4) from every view. The page lists `Auto` and the modes that the screen names, each with its refresh rate and the tags `now` and `native`. Browsing applies nothing. **RETURN** on a mode puts it up and starts the question `Keep this picture?`: **RETURN** or any key keeps the mode and stores it as the default, **LEFT** or **<-** goes back at once, 8 s without a key goes back (8.4.8). **LEFT** or **<-** closes the page.
+4.4.3 **V** opens the Picture page (`F8 System > Picture`, 8.4) from every view. The page lists `Auto` and the modes that the screen names, each with its refresh rate and the tags `now` and `native`. Browsing applies nothing. **RETURN** on a mode puts it up and starts the question `Keep this picture?`: **RETURN** or any key keeps the mode and stores it as the default, **LEFT** or **<-** goes back at once, 8 s without a key goes back (8.4.8). **LEFT** or **<-** closes the page.
 
-4.4.4 **C=** + **SPACE** opens the search over the page (a USB keyboard: the **WIN** / **CMD** key and **SPACE**). It finds the pages, the rows of the pages and the keys of the WiFi page by their names in the menu, each with its place (`F8 Settings > WiFi`), never a file, a folder or a boot menu entry. Type to search: all words must be in the name or the path, a name that starts with the word comes first, the rows of the page you are on come before equal hits. With nothing typed the search shows the last five rows you opened in this session. **UP**, **DOWN**, **+**, **-** and the page keys move through the hits (8 rows at a time; the footer shows `n of m`), **DEL** takes a letter back. **RETURN** opens the page of the hit and selects its row; for a button or a key it then does what **RETURN** or that key does there, with the page's own question. A row that cannot be used now shows why, and **RETURN** does nothing. **<-**, **RUN/STOP**, the left-arrow key or **C=** + **SPACE** again close the search (**CRSR LEFT** does nothing); while it is open every key belongs to it, its foot is the only key bar, and it does not open in a text field, a question or the Picture page.
+4.4.4 **C=** + **SPACE** opens the search over the page (a USB keyboard: the **WIN** / **CMD** key and **SPACE**). It finds the pages, the rows of the pages and the keys of the WiFi page by their names in the menu, each with its place (`F8 System > WiFi`), never a file, a folder or a boot menu entry. Type to search: all words must be in the name or the path, a name that starts with the word comes first, the rows of the page you are on come before equal hits. With nothing typed the search shows the last five rows you opened in this session. **UP**, **DOWN**, **+**, **-** and the page keys move through the hits (8 rows at a time; the footer shows `n of m`), **DEL** takes a letter back. **RETURN** opens the page of the hit and selects its row; for a button or a key it then does what **RETURN** or that key does there, with the page's own question. A row that cannot be used now shows why, and **RETURN** does nothing. **<-**, **RUN/STOP**, the left-arrow key or **C=** + **SPACE** again close the search (**CRSR LEFT** does nothing); while it is open every key belongs to it, its foot is the only key bar, and it does not open in a text field, a question or the Picture page.
 
 ![The Picture page: Auto and the modes that the screen names, each with its refresh rate and the tag now](img/host-picture-page.png)
 
@@ -169,7 +169,7 @@ flash could not be protected (...); nothing was started`.
 
 ## 4.7 Boot behaviour at power-on
 
-4.7.1 The Settings page (8.2) holds the boot behaviour `Auto`, `Last` or `Menu`. `Auto` starts the auto core, `Last` the core that was started last, `Menu` brings up the menu. At every power-on the host application runs first. It reads `boot.cfg` (it waits up to
+4.7.1 F8, tab 1 `Host menu` (8.2) holds the boot behaviour `Auto`, `Last` or `Menu`. `Auto` starts the auto core, `Last` the core that was started last, `Menu` brings up the menu. At every power-on the host application runs first. It reads `boot.cfg` (it waits up to
 1.5 s for the flash disk), shows `Starting <name>` for 1.5 s while it reads the keys **C=** and fire, then decides in this order. The first rule that applies wins:
 
 | Order | Condition | Result |
@@ -270,9 +270,9 @@ about 550 of the 576 lines, so all 540 fit), **480p** (640 x 480) and **800 x 60
 
 *Figure 4-6. F1 Boot menu at 480p. The `app` chip is left out of the header, and a long name ends in dots in the middle (`Amiga 120...A, 68020)`).*
 
-![The Settings page at 576p: the compact layout with the short value of the Picture row](img/host-compact-576-settings.png)
+![The System page at 576p: the compact layout with the short value of the Picture row](img/host-compact-576-settings.png)
 
-*Figure 4-7. F8 Settings at 576p. The canvas is 720 x 540; the 576 lines of the picture have a black band above and below. The value of `Picture` is the short form `screen: 576p / 480p`. A name or a value that does not fit ends in dots.*
+*Figure 4-7. F8 System, tab 1, at 576p. The canvas is 720 x 540; the 576 lines of the picture have a black band above and below. The value of `Picture` is the short form `screen: 576p / 480p`. A name or a value that does not fit ends in dots.*
 
 ## 4.11 Configs of a core
 
@@ -293,7 +293,7 @@ about 550 of the 576 lines, so all 540 fit), **480p** (640 x 480) and **800 x 60
 
 *Figure 4-8. RIGHT on the VIC-20 entry opens its configs. The second row is selected: the footer shows A, R and DEL.*
 
-4.11.3 The Edit menu shows the auto config (6.1.3) and sets it with **LEFT** and **RIGHT** (6.2).
+4.11.3 The Edit menu shows the auto config (7.1.3) and sets it with **LEFT** and **RIGHT** (7.2).
 
 4.11.4 A core with an auto config always starts with it: at power-on with the boot behaviour `Auto`, and with **RETURN** on its row (and from the web page and the service when no config is named). The boot behaviour `Last` starts the core with the config it was started with, `No config` included. The core that is started last and its config are stored in `boot.cfg` (`last=`; 8.9).
 

@@ -12,7 +12,7 @@ replaced until the next power cycle.
 13.2.1 Copy the file to a medium. Any folder works.
 
 13.2.2 Add it to the boot menu: **F3**, select the file, press **A** (5.4). The entry shows the badge `ready`. A file that the host refuses
-shows `unusable`, and the File Browser says why (5.4.5). The entry can be the default (6.2).
+shows `unusable`, and the File Browser says why (5.4.5). The entry can be the default (7.2).
 
 13.2.3 To start it once without an entry: select the file in the File Browser and press **S** (5.5).
 
@@ -64,7 +64,7 @@ pre-header that names it. The host takes both. MultiCore stays installed: you do
 | B. Package the file | **F3**, select the file, **P** (9.5). | A large `.cor` in `<medium>/cores/` with the badge `foreign`. It starts like a core, without the question of 13.2.4 |
 | C. Flash it, then install MultiCore again | Start the entry of the old firmware, run the updater of the new file there, then install MultiCore again (chapter 2) | The installer keeps the new firmware as a `.cor` with the badge `backup`, named after vendor and version, for example `commodore-120.cor` (2.4.4) |
 
-13.6.3 To start the new firmware at power-up, make its entry the auto entry: **F5**, select it, **A** (6.2). With the boot behaviour `Auto` (4.7) the
+13.6.3 To start the new firmware at power-up, make its entry the auto entry: **F7**, select it, **A** (7.2). With the boot behaviour `Auto` (4.7) the
 host menu does not show.
 
 13.6.4 Way C needs `Protect Flash from updates` off (8.5): with it on, the updater of the firmware cannot write the host area.
