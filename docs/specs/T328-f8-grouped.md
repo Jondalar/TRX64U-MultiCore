@@ -46,7 +46,7 @@ T327 brings a page more (Flash Health & Maintenance).
 | S4 | P1, P2 | F8 System shows a tab strip drawn as the core app's (`coreapp/src/ui.cc`) with 1 Host menu, 2 Network, 3 Flash, 4 Registries; the digits 1-4 pick the tab, the active tab is marked, the selection of the list stays visible on every tab (D4, D14). | menu simulator pictures of the four tabs at 480p, 720p, 1080p; render bench | by hand; `tests/hostapp/run.sh` |
 | S5 | P1 | No title and no sub line stand under the tab strip on any tab (D7). | menu simulator pictures (same as S4) | by hand |
 | S6 | P1, P2 | Tab 1 Host menu holds today's host-menu rows; Bug report, Power cycle and Power off are the last rows, after a divider, each with its letter B, P, O (D5, D11). | menu simulator picture of tab 1; `tests/hostapp/render` rows dump | by hand; `tests/hostapp/run.sh` |
-| S7 | P1 | RETURN on Bug report, Power cycle or Power off and its letter do the same: the question first (RETURN yes, any other key no), then the action (D5). | `tools/menusim` key walk (RETURN and the letter, same pictures); `test_hostcore.cc`; render bench of the question | by hand; `tests/hostapp/run.sh` |
+| S7 | P1 | RETURN on Bug report, Power cycle or Power off and its letter do the same (D5): Power cycle and Power off ask first (RETURN yes, any other key no), Bug report writes at once, as in 0.3.4 and in the core app. | `tools/menusim` key walk (RETURN and the letter, same pictures); `test_hostcore.cc`; render bench of the question | by hand; `tests/hostapp/run.sh` |
 | S8 | P1 | The info line under the list stays on every tab and shows the help of the selected row (D6). | menu simulator pictures (S4); render bench MODES (the info text is not cut at 480p) | by hand; `tests/hostapp/run.sh` |
 | S9 | P1 | Tab 2 Network shows a box with the Ethernet data and the WiFi data (state, connected to, IP address, MAC) and whether FTP is on, then the rows Ethernet, WiFi, FTP service and Inspect .cfw/.ue2 for ESP32; "Media" is not on it (D9, D10). | menu simulator picture of tab 2 (480p, 720p, 1080p); render rows dump | by hand; `tests/hostapp/run.sh` |
 | S10 | P1 | Tab 3 Flash shows today's flash rows, Format flash drive (T327 D10) among them, with the actions after a divider (D11). T327's own page replaces this content in UI-2 (UI-2 S18). | menu simulator picture of tab 3 | by hand |
@@ -81,7 +81,8 @@ T327 brings a page more (Flash Health & Maintenance).
 - **D5 Bug report, Power cycle and Power off are rows of tab 1, each with its letter (Alex, 2026-12-18, on the choice between foot keys and a
   fourth tab "Actions", translated: "I think it should not be a tab of its own. Can it not stand in 1 and then, as in the TRX64U menu, the
   keys AND the cursor selection trigger something?").** The three rows end tab 1 Host menu; RETURN on a row and its letter (B, P, O, the
-  mockups' proposal) do the same thing, the question first, as the core app's rows with a `key` do (`coreapp/src/menuctl.cc:4149`, `:4260`).
+  mockups' proposal) do the same thing, as the core app's rows with a `key` do (`coreapp/src/menuctl.cc:4149`, `:4260`): a row that
+  asks (Power cycle, Power off) asks for both.
   No fourth tab.
 - **D6 The info line under the list stays on every tab (Alex, 2026-12-18, translated: "keep the status line at the bottom please, because it
   shows information on what the setting does").** It shows the help of the selected row, as today's F8 does.
