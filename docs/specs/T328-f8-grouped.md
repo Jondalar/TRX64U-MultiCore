@@ -1,6 +1,6 @@
 # T328 — The host's F keys follow the cores' and F8 System is grouped in three sections instead of one list that grows at the bottom
 
-**Status:** PROPOSED (2026-12-18, Alex); D1-D8 decided 2026-12-18 on the mockups of D4.
+**Status:** PROPOSED (2026-12-18, Alex); D1-D9 decided 2026-12-18 on the mockups of D4.
 **Repo:** TRX64U-MultiCore — the host app (`host/app/lib/host_core_rows.cc` `hc_set_kinds`, `hostdecl.cc` the `settings` items, the F keys and
 views in `hostui.cc` and `host_core_ui.cc`).
 **Number:** T328.
@@ -70,6 +70,9 @@ T327 brings a page more (Flash Health & Maintenance).
   "File Browser" there today (menu simulator, 480p), and "Download" is shorter. What lost: D1's long names "Download Cores" and "Edit Boot
   Menu" (a rail of 164 px), and the core app's one-word names in capitals ("that is too short. Nobody understands it").
 
+- **D9 F7's line "Media" does not move to the Network tab (Alex, 2026-12-18, translated: "Counter-question - what sense does /media have
+  under network settings?").** It lists the mounted drives (`g_st.media`, `host_core_rows.cc:854`: /Flash /SD /Usb0), which a PC reaches
+  by FTP; the top bar shows SD and USB already, and the File Browser lists the drives.
 Open, for Alex, one at a time:
 - **Q1** The sections: answered, D2; their form: D4 (tabs).
 - **Q2** Which row goes in which section, and where the rows go that are no setting (today's F7 status, Setup, Bug report, Power cycle,
