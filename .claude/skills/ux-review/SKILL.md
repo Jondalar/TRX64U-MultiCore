@@ -162,8 +162,9 @@ A render test that asserts R1 and R2 (selection inside the view, no overlapping 
   way out (`docker --network none`), so no clock from NTP there.
 - F5's list can be pictured since ue2emu v0.8.1 (S49: the host's random generator at 0x10060920, version 2, GAP 0). With an older ue2emu F5's box says "failed its
   health test": that is the emulator, not the host.
-- ue2emu's `--net user` resets a TCP connection about 80 s after its SYN (reported to C64U_emu 2026-12-18): a core download longer than that breaks off and
-  resumes (T239.4.2 D13, "Resuming from N bytes, try 2 of 4"). A picture of the resume line is real behaviour, not a fault of the screen.
+- release-assets.githubusercontent.com sometimes ends a download with RST about 80 s in; ue2emu 0.8.1's `--net user` then drops the bytes it still buffered
+  for the guest (fixed after 0.8.1 by C64U_emu). With 0.8.1 a core download longer than that breaks off and resumes (T239.4.2 D13, "Resuming from N bytes,
+  try 2 of 4"). A picture of the resume line is real behaviour, not a fault of the screen.
 - A boot.cfg with an auto entry and `direct=1` starts that core at power-on, before any key of the script: ue2emu halts ("IPROG ... no large .cor of --cor-dir").
   For a second run on the same flash, write a boot.cfg with `direct=0` and `default=-1` (tests/updater/fatwrite.py put).
 - `<-` on F5's gate box changes nothing (F5 has no back key; F1 or another rail key leaves it). Judge the box with RETURN, not `<-`.
