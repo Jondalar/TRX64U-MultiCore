@@ -193,8 +193,6 @@ void hc_chips_sig(char *out, int n);              // changes when the chips do
 const char *hc_chip_net_text(void);
 
 // ---- the colour test ----------------------------------------------------------------------------------------------------------------------------
-// ---- F5 Download (T328 D1) -------------------------------------------------------------------------------------------------------------
-
 #define HC_COLORS_TEXT "Colour test (RGB565 from LVGL). r g b k solid, v h stripes, p buffers, x/X 1/2 buffers, <- returns."
 
 // ---- the pages and the dump ----------------------------------------------------------------------------------------------------------------------

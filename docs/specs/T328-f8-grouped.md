@@ -246,3 +246,5 @@ Open, for Alex, one at a time:
   - Finding 8 (D13, "(saved)" when host.cfg was not written): `eth_net_cfg_set` and `wifi_net_cfg_set` (`hostwifi_cfg.cc`, one helper) save with `hostcfg_save`
     and answer its result (`ConfigStore::write` gives none); the interface takes the values either way. Unit `hostcfg` (`tests/hostapp/test_hostcfg.cc`):
     `PASS T328 S13: the Ethernet and the WiFi store are saved in host.cfg; a write that does not land answers false (no "(saved)")`.
+  - Finding 12 (wrong comments): `host_core_dl.h`'s `abort_key` names ESC and RUN/STOP only (hostui.cc `abort_key` takes `KEY_BREAK` and `KEY_ESCAPE`, not
+    the cursor key LEFT); the empty "F5 Download" section header of `host_core_rows.h` is gone. Comments only, no test: the render bench compiles both.
