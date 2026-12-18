@@ -48,10 +48,10 @@ today 444 (1,817,592 bytes, board 2026-12-18); the largest application the stagi
 | S1 | P1 | Slots present, free space split by small files into pieces below 536 clusters: a large core starts, both files are written into their slots, no cluster is allocated. Control: the same drive without slots gives `FR_DENIED`. | bench, the real `ff.c` over a RAM disk (as `tests/hostapp/test_fatexpand.cc`) | `tests/hostapp/run.sh` |
 | S2 | P1 | Ten starts of alternating cores: no slot is deleted, each slot's first cluster is unchanged. | bench | `tests/hostapp/run.sh` |
 | S3 | P2 | A `.txu` update writes the recovery copy into its slot; the largest free run is the same before and after. Control: today's path changes it. | bench | `tests/hostapp/run.sh` |
-| S4 | P3 | The check reports the largest free run, the free sum, the lost clusters (an orphan chain on the RAM disk: its count; a clean drive: 0) and whether each slot exists in one run. | bench | `tests/hostapp/run.sh` |
+| S4 | P3, D6 | The check names every core whose application is larger than the slot setting, and reports the largest free run, the free sum, the lost clusters (an orphan chain on the RAM disk: its count; a clean drive: 0) and whether each slot exists in one run. | bench | `tests/hostapp/run.sh` |
 | S5 | P4 | Compaction: every file byte-identical afterwards (CRC-32 per file), the free space in one run (largest free run = free sum). Control. A power cut in the middle: Q2. | bench | `tests/hostapp/run.sh` |
 | S6 | P4 | Freeing lost clusters frees exactly the orphan chains; every file unchanged. Control. | bench | `tests/hostapp/run.sh` |
-| S7 | P5 | F8 regrouped; the flash drive page shows its map, the numbers and the actions; `ux-review` PASS. | menu simulator, ue2emu | by hand |
+| S7 | P5 | F8 regrouped; "Flash Health & Maintenance" shows its map, the numbers, the actions and the application slot setting (D6); `ux-review` PASS. | menu simulator, ue2emu | by hand |
 | S8 | P6 | First boot of the new host on a drive without slots: the slots are made; with no run free, room is made (Q3) or the boot says why not. | bench + board | board session |
 | S9 | P1, P2 | On the board, with the free space split by FTP: a large core and a full firmware start, a `.txu` update runs, the next boot shows the check's numbers. | board | board session |
 
@@ -66,16 +66,21 @@ today 444 (1,817,592 bytes, board 2026-12-18); the largest application the stagi
 - **D3 One check, two callers (Alex, 1a).** A read-only walk of the FAT and the directories (`fatwalk.cc`; `fat_largest_free` exists) runs at
   every boot and in the `.txu` install before it writes. The install runs in the host itself (`host_core_flow.cc:787`, `guard_after_update`),
   so both call the same function.
-- **D4 An F8 page for the flash drive (Alex, 1b).** A picture of the drive (slots, files, free, lost), the numbers that matter (largest free
+- **D4 An F8 page "Flash Health & Maintenance" (Alex, 1b; the name: Alex, 2026-12-18, Q1).** A picture of the drive (slots, files, free, lost), the numbers that matter (largest free
   run against the slots' needs) and the actions: compact, free lost clusters, delete the core copy. F8 is regrouped before the page is added,
   not appended to.
 - **D5 The update makes room before the recovery copy (Alex, 2).** Before writing it the update checks that every slot exists in one run or
   can be made; if not, it makes room by itself (what it may delete: Q3).
+- **D6 The application slot is 512 clusters (2 MiB), a setting on that page (Alex, 2026-12-18, Q1, translated: "Provide 512 clusters and make
+  the whole thing a parameter under F8 in Flash Health & Maintenance. Gladly with 'hey, we found an app that is larger than 512, adjust this
+  value!'").** The bitstream slot follows the FPGA (536 clusters on the 50T, larger on a 100T, T53), the recovery slot the host app. A
+  core or firmware whose application is larger than the setting is named on the page and in a note that says to raise the value. With
+  today's recovery copy the three slots take 536 + 512 + 444 = 1492 of the 3041 clusters. What lost: the slot at the largest application
+  in use (317, too tight for the next larger one) and at `CFW_APP_MAX` (1024, two thirds of the drive with all three).
 - The flash chip is SPI NOR: it tells its ID, its size and its protection bits, nothing about wear. "Health" here is the file system's.
 
 Open, for Alex, one at a time:
-- **Q1** Slot sizes: the application slot at the largest application in use (317 clusters today) or at `CFW_APP_MAX` (1024); the bitstream
-  slot at 536 on the 50T, larger on a 100T (T53). The three slots take 1297 or 2004 of the 3041 clusters.
+- **Q1** Slot sizes: answered, D6.
 - **Q2** Compaction: a backup to the SD card first (Alex in #410: "incl a backup option for settings and roms") or DDR2 only (a power cut in
   the middle loses files).
 - **Q3** What the automatic room-making may delete without asking: only the core copy in `legacy/` (a cache the next start writes again)?
