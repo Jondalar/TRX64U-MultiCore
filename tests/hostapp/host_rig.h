@@ -1351,6 +1351,7 @@ struct RigSink : FhSink {
 };
 FhSink *fh_board_sink_ddr2(void) { return new RigSink("DDR2"); }
 FhSink *fh_board_sink_medium(char *name, int max) { snprintf(name, (size_t)max, "SD card"); return new RigSink("SD card"); }
+FhSink *fh_board_find_backup(const FhIo &) { return 0; }   // T327 review 2: no backup of a cut rewrite in the rig
 static uint8_t g_rig_fh_map[3041];
 static int g_rig_fh_checks;                       // the drive read: tab 3 reads it when it comes up (hc_fh_invalidate, then the view)
 bool fh_check(const FhIo &, const FhConfig &cfg, const FhCoreApp *cores, int ncores, FhHealth *h)

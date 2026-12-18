@@ -303,8 +303,8 @@ bool RestoreJob::run()
         }
         RS_REFUSE(title, l0, "", "");
     }
-    if (const char *g = stage_guard()) {                       // T327 review 2: DDR2 holds the flash drive's only copy
-        RS_REFUSE(title, g, "", "");
+    if (stage_guard()) {                                       // T327 review 2: DDR2 holds the flash drive's only copy (no local: the job is a switch)
+        RS_REFUSE(title, stage_guard(), "", "");
     }
     // the check: read into DDR2 and compare, nothing is written
     memset(&ru, 0, sizeof(ru));
