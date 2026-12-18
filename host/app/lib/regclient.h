@@ -130,6 +130,21 @@ enum RcResult {
 };
 const char *rc_result_str(int r);
 
+// What update_all did (D8, S32): the cores whose update ran, and each core that failed with the reason.
+#define RC_FAILS 16                // failed cores kept by name; `failed` counts them all
+struct RcAllOutcome {
+    int total;                     // the cores the run set out to update (update_count() at its start)
+    int updated;
+    int failed;
+    bool cancelled;                // the run was stopped by a cancel (the progress callback or the core hook); the core in flight is not counted as failed
+    int nfail;                     // entries of fail[] filled (at most RC_FAILS)
+    struct {
+        char id[RC_ID_MAX];
+        int result;                // RcResult
+        char why[RC_WHY];          // RcOutcome::why of that core
+    } fail[RC_FAILS];
+};
+
 // What an action did, for the note UI-2 shows.
 struct RcOutcome {
     char path[160];                // the .cor written, or the .txu of a host entry (hand it to the .txu update with its confirmation, S24)
@@ -183,7 +198,12 @@ public:
     RcResult download(int row, RcOutcome *o);                               // D: as I, without a boot menu line
     RcResult remove(int row, RcOutcome *o);                                 // DEL: the .cor, its source record and its boot menu line go; <id>.cfg, roms/, saves/ and configs/ stay (S15)
     RcResult install_host(int row, RcOutcome *o);                           // a host entry: downloaded to <home>/txu/, checked, o->path is the .txu for the existing update flow (S24)
-    void set_progress(int (*cb)(void *ctx, uint32_t done, uint32_t total), void *ctx) { prog_ = cb; prog_ctx_ = ctx; }   // called per chunk; non-zero cancels the download
+    void set_progress(int (*cb)(void *ctx, uint32_t done, uint32_t total), void *ctx) { prog_ = cb; prog_ctx_ = ctx; }   // called per chunk with the bytes so far and the entry's size (S33); non-zero cancels the download and leaves no .part
+
+    // ---- update all (D8, S32) ----------------------------------------------------------------------------------------------------------------------
+    int update_count() const;                                               // the rows U would update: mark update, a core, the host never
+    RcResult update_all(RcAllOutcome *o);                                   // install() on each of them in list order; a failure is recorded and the next runs; a cancel stops; refresh() once at the end
+    void set_all_progress(int (*cb)(void *ctx, int k, int n, const char *id), void *ctx) { aprog_ = cb; aprog_ctx_ = ctx; }   // before core k (1-based) of n; non-zero cancels the run
 
 private:
     RcEnv &env_;
@@ -195,6 +215,9 @@ private:
     char home_[RC_MEDIUM_MAX];
     int (*prog_)(void *, uint32_t, uint32_t);
     void *prog_ctx_;
+    int (*aprog_)(void *, int, int, const char *);
+    void *aprog_ctx_;
+    bool batch_;                   // update_all: act() leaves refresh() to the end of the run
     void load_sources();
     bool save_sources();
     int parse_index(int src, const char *text, int n, const char *part);

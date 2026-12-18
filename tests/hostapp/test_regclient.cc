@@ -106,6 +106,7 @@ static std::map<std::string, int> web_status;
 static std::vector<std::string> web_log;
 static HttpsGate gate_state;
 static bool gate_ok = true;
+static std::string corrupt_only;               // when set, only the URL that contains it is corrupted
 static int corrupt_url = 0;                    // 1: flip one byte of every body served
 static int64_t cut_after = -1;                 // >= 0: the connection is lost after that many bytes
 static int cancel_after = -1;
@@ -121,7 +122,7 @@ int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen
     web_log.push_back(url);
     if (!web.count(url)) { snprintf(why, whylen, "no such file"); return web_status.count(url) ? web_status[url] : 404; }
     Bytes b = web[url];
-    if (corrupt_url && !b.empty()) b[b.size() / 2] ^= 0x01;
+    if (corrupt_url && !b.empty() && (corrupt_only.empty() || std::string(url).find(corrupt_only) != std::string::npos)) b[b.size() / 2] ^= 0x01;
     size_t at = 0;
     while (at < b.size()) {
         size_t n = b.size() - at < 1000 ? b.size() - at : 1000;
@@ -728,6 +729,69 @@ int main(int argc, char **argv)
         CHECK(rc.install(0, &o) == RCR_GATE && !strcmp(o.why, gate_state.why) && web_log.size() == n && e.ram.files.size() == nf && e.cfg.n == 0);
         CHECK(rc.load() == RCR_GATE && web_log.size() == n && rc.count() == 1);                                      // the list stays as it was
         PASS("S25 PASS: a failed gate names itself, nothing is fetched or written\n");
+    }
+
+    // ======== S32, S33: update all, and the progress of a download (D8) ========
+    {
+        g_mark = fails;
+        reset_web();
+        std::vector<Ent> v;
+        v.push_back(Ent("good", "Good", "core", "stable", "0.2.0", A2));
+        v.push_back(Ent("bad", "Bad", "core", "stable", "0.2.0", A2));
+        v.push_back(Ent("same", "Same", "core", "stable", "0.1.0", A1));
+        v.push_back(Ent("hst", "Host", "host", "stable", "9.9.9", HOSTBIN));
+        serve(OFFICIAL_INDEX, index_json(v));
+        for (size_t i = 0; i < v.size(); i++) serve_ent(v[i], v[i].kind == "host" ? HOSTBIN : v[i].id == "same" ? A1 : A2);
+        TEnv e; char rec[300]; snprintf(rec, sizeof(rec), "url=%s\nname=trx64-mc/registry\n", OFFICIAL);
+        const char *ids[3] = { "good", "bad", "same" };
+        for (int i = 0; i < 3; i++) { core_folder(e, "SD", ids[i]); e.ram.put(cor_path("SD", ids[i]), A1); e.ram.put(rec_path("SD", ids[i]), rec); }
+        RegClient rc(e);
+        CHECK(rc.load() == RCR_OK && rc.update_count() == 2);                      // the host row is not counted
+        corrupt_url = 1; corrupt_only = "/bad/";
+        static int ks[4], ns[4], nk; nk = 0;
+        rc.set_all_progress([](void *, int k, int n, const char *) -> int { if (nk < 4) { ks[nk] = k; ns[nk] = n; nk++; } return 0; }, 0);
+        RcAllOutcome o;
+        CHECK(rc.update_all(&o) == RCR_OK);
+        corrupt_url = 0; corrupt_only.clear();
+        CHECK(o.total == 2 && o.updated == 1 && o.failed == 1 && !o.cancelled && o.nfail == 1);
+        CHECK(!strcmp(o.fail[0].id, "bad") && o.fail[0].result == RCR_HASH);
+        CHECK(nk == 2 && ks[0] == 1 && ks[1] == 2 && ns[0] == 2 && ns[1] == 2);    // "core k of n"
+        CHECK(e.ram.files[cor_path("SD", "good")] == A2 && e.ram.files[cor_path("SD", "bad")] == A1 && e.ram.files[cor_path("SD", "same")] == A1);
+        CHECK(e.ram.count_suffix(".part") == 0 && e.ram.count_suffix(".old") == 0);
+        CHECK(rc.row(row_of(rc, "good")).mark == RCM_INSTALLED && rc.row(row_of(rc, "bad")).mark == RCM_UPDATE && rc.update_count() == 1);   // refreshed at the end
+        bool hostfetched = false;
+        for (size_t i = 0; i < web_log.size(); i++) if (web_log[i] == v[3].url) hostfetched = true;
+        CHECK(!hostfetched && !e.ram.has("/SD/txu/hst-9.9.9.txu"));
+        // a cancel stops the run: the second core is never started
+        corrupt_url = 0;
+        e.ram.put(cor_path("SD", "good"), A1); rc.refresh();
+        static int cancel_k; cancel_k = 0;
+        rc.set_all_progress([](void *, int k, int, const char *) -> int { cancel_k = k; return k == 2; }, 0);
+        CHECK(rc.update_count() == 2 && rc.update_all(&o) == RCR_OK && o.cancelled && o.updated == 1 && o.failed == 0 && cancel_k == 2);
+        rc.set_all_progress(0, 0);
+        PASS("S32 PASS: of three installed cores, two with a newer version, the good one is updated, the one with a changed byte is named with RCR_HASH and keeps its old .cor, the third and the host row are untouched; core k of n is reported; a cancel stops the run\n");
+
+        // S33: the bytes rise to the entry's size; a cancel at the half leaves no .part and the old .cor
+        g_mark = fails;
+        TEnv f; core_folder(f, "SD", "good"); f.ram.put(cor_path("SD", "good"), A1); f.ram.put(rec_path("SD", "good"), rec);
+        reset_web(); std::vector<Ent> w; w.push_back(Ent("good", "Good", "core", "stable", "0.2.0", A2));
+        serve(OFFICIAL_INDEX, index_json(w)); serve_ent(w[0], A2);
+        RegClient rg(f);
+        CHECK(rg.load() == RCR_OK);
+        static std::vector<uint32_t> seen; static uint32_t tot; seen.clear(); tot = 0;
+        rg.set_progress([](void *, uint32_t d, uint32_t t) -> int { seen.push_back(d); tot = t; return 0; }, 0);
+        RcOutcome oc;
+        CHECK(rg.install(row_of(rg, "good"), &oc) == RCR_OK);
+        bool rising = seen.size() > 2 && tot == (uint32_t)A2.size() && seen.back() == tot;
+        for (size_t i = 1; i < seen.size(); i++) if (seen[i] <= seen[i - 1]) rising = false;
+        CHECK(rising);
+        f.ram.put(cor_path("SD", "good"), A1); rg.refresh();
+        static uint32_t half; half = (uint32_t)A2.size() / 2; static uint32_t last; last = 0;
+        rg.set_progress([](void *, uint32_t d, uint32_t) -> int { last = d; return d >= half; }, 0);
+        CHECK(rg.install(row_of(rg, "good"), &oc) == RCR_DOWNLOAD && !strcmp(oc.why, "cancelled"));
+        CHECK(last >= half && last < A2.size() && f.ram.count_suffix(".part") == 0 && f.ram.count_suffix(".old") == 0 && f.ram.files[cor_path("SD", "good")] == A1);
+        rg.set_progress(0, 0);
+        PASS("S33 PASS: the callback sees the bytes rise to the entry's size; a cancel at the half leaves no .part and the old .cor\n");
     }
 
     printf("test_regclient: %d checks, %d failed\n", checks, fails);

@@ -626,7 +626,7 @@ int cmp_path(const char *a, const char *b) { return strcasecmp(a, b); }
 // ---- the client -------------------------------------------------------------------------------------------------------------------------------
 
 RegClient::RegClient(RcEnv &env)
-    : env_(env), nsrc_(0), nent_(0), nrows_(0), nskip_(0), prog_(0), prog_ctx_(0)
+    : env_(env), nsrc_(0), nent_(0), nrows_(0), nskip_(0), prog_(0), prog_ctx_(0), aprog_(0), aprog_ctx_(0), batch_(false)
 {
     memset(src_, 0, sizeof(src_));
     memset(ent_, 0, sizeof(ent_));
@@ -1210,11 +1210,70 @@ RcResult RegClient::act(int row, bool menu, RcOutcome *o)
     char l[200];
     snprintf(l, sizeof(l), "registry: %s %s from %s -> %s%s%s", e.id, e.version, src_[e.src].name, cor, o->replaced ? " (replaced)" : "", o->bound ? " (bound)" : "");
     env_.log(l);
-    refresh();
+    if (!batch_) {
+        refresh();
+    }
     return res;
 }
 
 RcResult RegClient::install(int row, RcOutcome *o) { return act(row, true, o); }
+
+int RegClient::update_count() const
+{
+    int n = 0;
+    for (int i = 0; i < nrows_; i++) {
+        if (rows_[i].mark == RCM_UPDATE && ent_[rows_[i].entry].kind == RCK_CORE && !(rows_[i].flags & RCF_OTHER_SOURCE)) {
+            n++;
+        }
+    }
+    return n;
+}
+
+// The rows keep their order over act(): refresh() runs once at the end, so the marks of the cores not yet reached are those of the start.
+RcResult RegClient::update_all(RcAllOutcome *o)
+{
+    memset(o, 0, sizeof(*o));
+    o->total = update_count();
+    int k = 0;
+    RcResult ret = RCR_OK;
+    batch_ = true;
+    for (int i = 0; i < nrows_; i++) {
+        const RcRow &r = rows_[i];
+        if (r.mark != RCM_UPDATE || ent_[r.entry].kind != RCK_CORE || (r.flags & RCF_OTHER_SOURCE)) {
+            continue;
+        }
+        k++;
+        const char *id = ent_[r.entry].id;
+        if (aprog_ && aprog_(aprog_ctx_, k, o->total, id)) {
+            o->cancelled = true;
+            break;
+        }
+        RcOutcome oc;
+        RcResult res = act(i, false, &oc);                     // as D: a menu line that is there follows the new file, none is added
+        if (res == RCR_DOWNLOAD && !strcmp(oc.why, "cancelled")) {
+            o->cancelled = true;
+            break;
+        }
+        if (res == RCR_OK) {
+            o->updated++;
+            continue;
+        }
+        o->failed++;
+        if (o->nfail < RC_FAILS) {
+            copy(o->fail[o->nfail].id, RC_ID_MAX, id);
+            o->fail[o->nfail].result = res;
+            copy(o->fail[o->nfail].why, RC_WHY, oc.why);
+            o->nfail++;
+        }
+        if (res == RCR_GATE) {
+            ret = RCR_GATE;                                            // the gate is the same for every core: nothing more can be fetched
+            break;
+        }
+    }
+    batch_ = false;
+    refresh();
+    return ret;
+}
 RcResult RegClient::download(int row, RcOutcome *o) { return act(row, false, o); }
 
 RcResult RegClient::remove(int row, RcOutcome *o)
