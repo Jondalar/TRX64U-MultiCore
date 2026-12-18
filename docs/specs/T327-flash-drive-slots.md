@@ -49,7 +49,7 @@ today 444 (1,817,592 bytes, board 2026-12-18); the largest application the stagi
 | S2 | P1 | Ten starts of alternating cores: no slot is deleted, each slot's first cluster is unchanged. | bench | `tests/hostapp/run.sh` |
 | S3 | P2 | A `.txu` update writes the recovery copy into its slot; the largest free run is the same before and after. Control: today's path changes it. | bench | `tests/hostapp/run.sh` |
 | S4 | P3, D6 | The check names every core whose application is larger than the slot setting, and reports the largest free run, the free sum, the lost clusters (an orphan chain on the RAM disk: its count; a clean drive: 0) and whether each slot exists in one run. | bench | `tests/hostapp/run.sh` |
-| S5 | P4 | Compaction: every file byte-identical afterwards (CRC-32 per file), the free space in one run (largest free run = free sum). Control. A power cut in the middle: Q2. | bench | `tests/hostapp/run.sh` |
+| S5 | P4 | Compaction, with each backup place (D7): every file byte-identical afterwards (CRC-32 per file), the free space in one run (largest free run = free sum). With the backup on the medium, a write stopped in the middle leaves every file restorable from it. Control. | bench | `tests/hostapp/run.sh` |
 | S6 | P4 | Freeing lost clusters frees exactly the orphan chains; every file unchanged. Control. | bench | `tests/hostapp/run.sh` |
 | S7 | P5 | F8 regrouped; "Flash Health & Maintenance" shows its map, the numbers, the actions and the application slot setting (D6); `ux-review` PASS. | menu simulator, ue2emu | by hand |
 | S8 | P6 | First boot of the new host on a drive without slots: the slots are made; with no run free, room is made (Q3) or the boot says why not. | bench + board | board session |
@@ -77,12 +77,15 @@ today 444 (1,817,592 bytes, board 2026-12-18); the largest application the stagi
   core or firmware whose application is larger than the setting is named on the page and in a note that says to raise the value. With
   today's recovery copy the three slots take 536 + 512 + 444 = 1492 of the 3041 clusters. What lost: the slot at the largest application
   in use (317, too tight for the next larger one) and at `CFW_APP_MAX` (1024, two thirds of the drive with all three).
+- **D7 The backup during compaction is chosen on the page (Alex, 2026-12-18, Q2, translated: "Backup selectable please, also in the menu. So:
+  Backup flash data to DDR2 *or* Medium while defrag? Then show the medium MultiCore runs on").** The page offers the two places and names the
+  medium MultiCore runs from (SD card or USB stick). DDR2 is the fast one and is lost with the power; the medium survives a cut, and the
+  files are copied back from it.
 - The flash chip is SPI NOR: it tells its ID, its size and its protection bits, nothing about wear. "Health" here is the file system's.
 
 Open, for Alex, one at a time:
 - **Q1** Slot sizes: answered, D6.
-- **Q2** Compaction: a backup to the SD card first (Alex in #410: "incl a backup option for settings and roms") or DDR2 only (a power cut in
-  the middle loses files).
+- **Q2** Backup during compaction: answered, D7.
 - **Q3** What the automatic room-making may delete without asking: only the core copy in `legacy/` (a cache the next start writes again)?
 - **Q4** The F8 regrouping: in this spec or in its own.
 
