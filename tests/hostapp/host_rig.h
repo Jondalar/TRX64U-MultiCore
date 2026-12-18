@@ -259,6 +259,32 @@ int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_cor, i
     if (total) *total = all;
     return n;
 }
+int hostfs_list_files(const char *path, HostDirEntry *out, int max, const char *suffix)   // hostfs.cc's: the files only, by the end of their names
+{
+    char d[600];
+    fpath(d, sizeof(d), path);
+    struct dirent **nl;
+    int c = scandir(d, &nl, 0, alphasort);
+    if (c < 0) return -1;
+    int n = 0;
+    const size_t sl = suffix ? strlen(suffix) : 0;
+    for (int i = 0; i < c; i++) {
+        const char *nm = nl[i]->d_name;
+        char full[700];
+        snprintf(full, sizeof(full), "%s/%s", d, nm);
+        struct stat st;
+        const size_t l = strlen(nm);
+        if (nm[0] == '.' || stat(full, &st) || S_ISDIR(st.st_mode) || l < sl || strcasecmp(nm + l - sl, suffix ? suffix : "") || n >= max) continue;
+        memset(&out[n], 0, sizeof(out[n]));
+        strncpy(out[n].name, nm, sizeof(out[n].name) - 1);
+        out[n].size = st.st_size > 0xFFFFFFFFLL ? 0xFFFFFFFFu : (uint32_t)st.st_size;
+        out[n].size64 = (uint64_t)st.st_size;
+        n++;
+    }
+    for (int i = 0; i < c; i++) free(nl[i]);
+    free(nl);
+    return n;
+}
 static bool g_loadback;              // T139: boot.cfg reads back what the host saved last
 std::string g_txp_ack;                                 // T271: /Flash/trx/txp.cfg, the pairs the person answered yes to (kept in memory: the tree stays as mktree.py made it)
 bool g_txp_ack_set;
@@ -1034,10 +1060,12 @@ HcZipEnv *hostzip_env(const HcFlowEnv *base)
 
 // ---- T328 UI-2: F5 Download and F8 tab 4 run the real registry client (regclient.cc) on the bench's tree; the network is the folder <tree>_reg ----------------
 // An address "https://<host>/<path>" is the file <tree>_reg/<host>/<path> (render/mktree.py writes the registry's index and its .cor files there). The four checks
-// of https_gate are the rig's: g_rig_gate_fail names the one that fails (0 none, 1 network, 2 clock, 3 TLS, 4 random generator). A transfer passes the bench's
+// of https_gate are the rig's: g_rig_gate_fail names the one that fails (0 none, 1 network, 2 clock, 3 TLS, 4 random generator, 5 random generator
+// not in the gateware). A transfer passes the bench's
 // clock 40 ms a chunk of 16 KiB, so the page draws its bar between them.
 #include "regaccess.h"
 #include "regclient.h"
+#include "regload.h"
 #include "regsetup.h"
 #include "https.h"
 #include "flashhealth_board.h"
@@ -1052,12 +1080,14 @@ bool https_gate(HttpsGate *g)
     g->network = g_rig_gate_fail != 1;
     g->clock = g_rig_gate_fail != 2;
     g->tls = g_rig_gate_fail != 3;
-    g->random = g_rig_gate_fail != 4;
-    static const char *const why[5] = { "", "No network: plug in the Ethernet cable or connect the WiFi (F8, tab 2), then press RETURN.",
+    g->random = g_rig_gate_fail != 4 && g_rig_gate_fail != 5;
+    g->random_fault = g_rig_gate_fail == 4 ? HTTPS_RANDOM_FAILED : g_rig_gate_fail == 5 ? HTTPS_RANDOM_ABSENT : HTTPS_RANDOM_OK;
+    static const char *const why[6] = { "", "No network: plug in the Ethernet cable or connect the WiFi (F8, tab 2), then press RETURN.",
                                         "The clock is not set: the time server did not answer. Check the network, then press RETURN.",
                                         "The root certificates did not load. Install the host again, then press RETURN.",
-                                        "The random generator failed its health test. Power the board off and on, then press RETURN." };
-    snprintf(g->why, sizeof(g->why), "%s", why[g_rig_gate_fail >= 0 && g_rig_gate_fail <= 4 ? g_rig_gate_fail : 0]);
+                                        "The random generator failed its health test. Power the board off and on, then press RETURN.",
+                                        "No random generator in this host's gateware; update the host" };
+    snprintf(g->why, sizeof(g->why), "%s", why[g_rig_gate_fail >= 0 && g_rig_gate_fail <= 5 ? g_rig_gate_fail : 0]);
     return g_rig_gate_fail == 0;
 }
 static void (*g_rig_chunk)(void);                         // the bench looks at the screen between two chunks of a transfer (T328 D22)
@@ -1090,7 +1120,9 @@ int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen
     fclose(f);
     return 200;
 }
-// The board's RcEnv (regclient_board.cc BoardEnv) over the bench's tree: the media of its root, the boot menu of the core, the .cor checks of cor.cc
+// The board's RcEnv (regclient_board.cc BoardEnv) over the bench's tree: the media of its root, the boot menu of the core, the .cor checks of cor.cc.
+// g_rig_src_save_fail: the list of sources cannot be stored; g_rig_boot_remove_fail: the boot menu refuses to drop a line.
+int g_rig_src_save_fail, g_rig_boot_remove_fail;
 struct RigRcEnv : RcEnv {
     FoFs &fs() { return *hostfs_fo(); }
     int fpga_type() { return 2; }
@@ -1124,7 +1156,7 @@ struct RigRcEnv : RcEnv {
         }
         return 0;
     }
-    int boot_remove(int index) { return hc_entry_remove(index) == HCR_OK ? 0 : 1; }
+    int boot_remove(int index) { return g_rig_boot_remove_fail ? 1 : hc_entry_remove(index) == HCR_OK ? 0 : 1; }
     bool cor_info(const char *path, char *version, int vcap, int *hooks)
     {
         RigCor src(path);
@@ -1139,6 +1171,13 @@ struct RigRcEnv : RcEnv {
         snprintf(version, (size_t)vcap, "%s", ci.version);
         *hooks = 0;
         return true;
+    }
+    int files(const char *dir, const char *suffix, char out[][RC_FILE_MAX], int max)  // review A5: as BoardEnv, over the tree
+    {
+        static HostDirEntry e[RC_PARTS];
+        const int n = hostfs_list_files(dir, e, max < RC_PARTS ? max : RC_PARTS, suffix);
+        for (int i = 0; i < n; i++) snprintf(out[i], RC_FILE_MAX, "%s", e[i].name);
+        return n;
     }
     int dirs(const char *path, char out[][RC_ID_MAX], int max)                       // T328 D19: as BoardEnv, over the tree
     {
@@ -1172,6 +1211,9 @@ struct RigRcEnv : RcEnv {
     int sources_load(char *buf, int cap) { return hostfs_load("/Flash/trx/registries.txt", buf, cap); }
     bool sources_save(const char *text, int n)                 // written into the tree (hostfs_save only records): the next client of this tree reads it
     {
+        if (g_rig_src_save_fail) {
+            return false;
+        }
         char d[700];
         snprintf(d, sizeof(d), "%s/Flash/trx", g_root);
         mkdir(d, 0755);
@@ -1182,22 +1224,39 @@ struct RigRcEnv : RcEnv {
         return ok;
     }
 };
-// The board makes one client and keeps it (regaccess_board.cc); the bench one per tree it switches to. An earlier one is not deleted: a screen may still hold it.
+// The board's client lives from reg_open to reg_close (regaccess_board.cc, regload.cc): a second reg_open while it is open gives the same one, reg_close drops it
+// with the app, and the app's free functions answer no more. The bench does the same: reg_close deletes the client, and the thunks below (regload.cc's) call
+// the app's functions (rig_regclient.cc) only while one is open. A switch to another tree while one is open makes a new one; the earlier is not deleted (a
+// screen may still hold it). g_rig_reg_fail: reg_open fails with the board's line for a registry app that is missing (1) or does not match (2).
 static RegClient *g_rig_rc;
 static char g_rig_rc_root[sizeof(g_root)];
-static int g_rig_reg_opens;                       // the registry client handed out: tab 4 reads its list of sources through it (hc_reg_refresh)
+static int g_rig_reg_opens;                       // the registry client asked for: tab 4 reads its list of sources through it (hc_reg_refresh)
+int g_rig_reg_fail;
 RegClient *reg_open(char *why, int whylen)
 {
-    (void)why; (void)whylen;
     static RigRcEnv env;
     g_rig_reg_opens++;
+    if (g_rig_reg_fail) {
+        snprintf(why, (size_t)whylen, "%s", g_rig_reg_fail == 1 ? REGLOAD_MISSING : REGLOAD_MISMATCH);
+        return 0;
+    }
     if (!g_rig_rc || strcmp(g_rig_rc_root, g_root)) {
         g_rig_rc = new RegClient(env);
         snprintf(g_rig_rc_root, sizeof(g_rig_rc_root), "%s", g_root);
     }
     return g_rig_rc;
 }
-void reg_close(void) { }
+void reg_close(void)
+{
+    delete g_rig_rc;
+    g_rig_rc = 0;
+}
+const char *rc_result_str_app(int r);
+bool rc_home_medium_app(const BootCfg &cfg, char *out, int cap);
+bool rc_source_url_app(const char *typed, char *out, int cap, char *name, int ncap);
+const char *rc_result_str(int r) { return g_rig_rc ? rc_result_str_app(r) : "the registry app is not loaded"; }
+bool rc_home_medium(const BootCfg &cfg, char *out, int cap) { return g_rig_rc && rc_home_medium_app(cfg, out, cap); }
+bool rc_source_url(const char *typed, char *out, int cap, char *name, int ncap) { return g_rig_rc && rc_source_url_app(typed, out, cap, name, ncap); }
 
 // ---- T327 S7: the flash drive's page (host_core_fh.cc) on a drive the bench describes: the check (flashhealth.cc needs a FAT volume, the bench has none) is
 // this rig's. g_rig_fh: 0 a tidy drive (the three slots, files in one run, no lost cluster), 1 a fragmented one (the application slot split, lost clusters, a

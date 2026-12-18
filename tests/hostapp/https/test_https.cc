@@ -3,8 +3,15 @@
 // checks a certificate's dates with (mbedtls_platform_gmtime_r) against the Mac's gmtime_r. Run by tests/hostapp/run_https.sh.
 // The cases share the process on purpose, in this order: the DRBG is seeded once per start of the host, as on the board.
 #include "https.h"
+#include "https_port.h"
+#include "https_roots.h"
 #include "stub_ctl.h"
 #include "mbedtls/platform_util.h"
+#include "mbedtls/x509_crt.h"
+#include <fcntl.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -116,6 +123,26 @@ static void test_s25_network(void)       // after the seed (the gate seeds when 
     stub_net = true;
 }
 
+// Review D5: PSA does not start on the first two tries: the gate says random = false (did not start), https_get tries again and refuses too (before the
+// fix the second seed() found the DRBG seeded and went on), nothing is logged as seeded; the next gate seeds (test_s7_seed below).
+static void test_d5_psa(void)
+{
+    const int f0 = fails;
+    stub_net = true; stub_utc = NOW; trng_fake_health = true;
+    stub_psa_fails = 2;
+    HttpsGate g;
+    bool all = https_gate(&g);
+    char why[160];
+    int c0 = stub_connects;
+    int r = https_get("https://github.com/", sink, 0, why, sizeof(why));
+    std::string log = log_since_mark();
+    CHECK(!all && !g.random && g.random_fault == HTTPS_RANDOM_START, "the gate: random false, PSA did not start");
+    CHECK(!strcmp(g.why, "The random generator did not start TLS; restart the board"), g.why);
+    CHECK(r == -1 && strstr(why, "PSA crypto does not start") && stub_connects == c0 && sink_calls == 0, "https_get tries the seed again and refuses: no connection");
+    CHECK(stub_psa_fails == 0 && count(log, "PSA crypto does not start") == 2 && count(log, "seeded from TRNG") == 0, "two tries, both logged, none seeded");
+    if (fails == f0) fprintf(stderr, "PASS D5 (review): PSA fails twice: gate random=false \"%s\"; https_get tries again, -1 \"%s\", 0 connections; not logged as seeded\n", g.why, why);
+}
+
 // S7: the generator answers: the gate seeds the DRBG before any handshake and logs it once.
 static void test_s7_seed(void)
 {
@@ -206,6 +233,140 @@ static void test_s7_flag_after_seed(void)
     trng_fake_health = true;
 }
 
+// Review D6: a host gateware without the generator (its ID does not answer) is not a failed health test: the gate and https_get say "update the host".
+static void test_d6_absent(void)
+{
+    const int f0 = fails;
+    stub_net = true; stub_utc = NOW; trng_fake_health = true; trng_fake_present = false;
+    HttpsGate g;
+    bool all = https_gate(&g);
+    char why[160];
+    int c0 = stub_connects;
+    int r = https_get("https://github.com/", sink, 0, why, sizeof(why));
+    log_since_mark();
+    CHECK(!all && !g.random && g.random_fault == HTTPS_RANDOM_ABSENT, "the gate: random false, the generator absent");
+    CHECK(!strcmp(g.why, "No random generator in this host's gateware; update the host"), g.why);
+    CHECK(r == -1 && strstr(why, "update the host") && !strstr(why, "health") && stub_connects == c0, "https_get: update the host, no connection");
+    trng_fake_present = true;
+    trng_fake_health = false;
+    all = https_gate(&g);
+    log_since_mark();
+    CHECK(!all && g.random_fault == HTTPS_RANDOM_FAILED && strstr(g.why, "failed its health test"), "a failed test still says so");
+    trng_fake_health = true;
+    if (fails == f0) fprintf(stderr, "PASS D6 (review): no generator in the gateware: gate \"%s\", https_get -1 \"%s\"; a failed health test stays \"failed its health test\"\n",
+            "No random generator in this host's gateware; update the host", why);
+}
+
+// Review D2 (T239.4 D3): a URL whose host is not one of GitHub's download hosts is refused before a connection (a redirect goes through the same check:
+// run_https_net.sh, the archive redirect to codeload.github.com).
+static void test_d2_hosts(void)
+{
+    const int f0 = fails;
+    stub_net = true; stub_utc = NOW; trng_fake_health = true;
+    static const char *const bad[] = { "https://example.com/index.json", "https://api.github.com/repos/trx64-mc/registry/releases", "https://codeload.github.com/x/y/zip/main",
+                                       "https://raw.githubusercontent.com/x/y/main/index.json", "https://github.com.example.com/x", "https://evilgithub.com/x" };
+    int c0 = stub_connects;
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        char why[200];
+        int r = https_get(bad[i], sink, 0, why, sizeof(why));
+        CHECK(r == -1 && strstr(why, "is not one of the GitHub hosts the registry downloads from"), bad[i]);
+    }
+    log_since_mark();
+    CHECK(stub_connects == c0 && sink_calls == 0, "no connection for a host off the list");
+    if (fails == f0) fprintf(stderr, "PASS D2 (review): %d URLs off GitHub's download hosts (example.com, the API, codeload, raw, look-alikes) refused before a connection\n",
+            (int)(sizeof(bad) / sizeof(bad[0])));
+}
+
+static int64_t fake_ms(void) { return stub_ticks * 1000 / 200; }
+
+// Review D3, the board's connect: a peer that does not answer the SYN is given up after 10 s (lwip_select), not after lwIP's SYN retries; a made
+// connection blocks again and has a send timeout; a refused one says so.
+static void test_d3_connect(void)
+{
+    const int f0 = fails;
+    stub_dns["github.com"] = "127.0.0.1";
+    char why[80];
+    stub_connect_hang = true;
+    int64_t t0 = fake_ms();
+    int h = https_port()->connect("github.com", 443, why, sizeof(why));
+    const int64_t waited = fake_ms() - t0;
+    stub_connect_hang = false;
+    CHECK(h == -1 && !strcmp(why, "no answer in 10 s") && stub_select_ms == 10000 && waited == 10000, "no answer: given up after 10 s");
+    int l = socket(AF_INET, SOCK_STREAM, 0);
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t al = sizeof(a);
+    CHECK(l >= 0 && bind(l, (struct sockaddr *)&a, sizeof(a)) == 0 && listen(l, 1) == 0 && getsockname(l, (struct sockaddr *)&a, &al) == 0, "a listener");
+    const int port = ntohs(a.sin_port);
+    h = https_port()->connect("github.com", port, why, sizeof(why));
+    struct timeval st = { 0, 0 };
+    socklen_t sl = sizeof(st);
+    CHECK(h >= 0 && !(fcntl(h, F_GETFL, 0) & O_NONBLOCK) && getsockopt(h, SOL_SOCKET, SO_SNDTIMEO, &st, &sl) == 0 && st.tv_sec == 20, "made: blocking, 20 s send timeout");
+    if (h >= 0) https_port()->close(h);
+    close(l);
+    h = https_port()->connect("github.com", port, why, sizeof(why));
+    CHECK(h == -1 && !strcmp(why, "the connection was refused"), why);
+    stub_dns.clear();
+    if (fails == f0) fprintf(stderr, "PASS D3 (review, connect): no answer to the SYN: -1 \"no answer in 10 s\" after %lld ms (select 10 s); made: blocking again, send timeout %ld s; "
+            "a closed port: \"%s\"\n", (long long)waited, (long)st.tv_sec, why);
+}
+
+// Review D3, the exchange: a peer that sends the head too slowly. The handshake's first record (16 KiB) comes 1 byte every 19 s: each read is within the
+// 20 s of one read, but fewer than 4096 bytes in 20 s stop it at 20 s. Then 1 KiB every 4 s (enough bytes, the record complete only at 64 s): the head
+// is due 60 s after the connection.
+static void test_d3_deadlines(void)
+{
+    const int f0 = fails;
+    stub_net = true; stub_utc = NOW; trng_fake_health = true;
+    stub_dns["github.com"] = "127.0.0.1";
+    stub_peer = true;
+    stub_peer_data = std::string("\x16\x03\x03\x40\x00", 5) + std::string(16384, '\0');
+    char why[200];
+    stub_peer_chunk = 1;
+    stub_peer_gap_ms = 19000;
+    int64_t t0 = fake_ms();
+    int r = https_get("https://github.com/x", sink, 0, why, sizeof(why));
+    const int64_t slow = fake_ms() - t0;
+    CHECK(r == -1 && !strcmp(why, "github.com did not answer the TLS handshake in time") && slow == 20000, "1 byte every 19 s: stopped at 20 s");
+    std::string w1 = why;
+    stub_peer_chunk = 1024;
+    stub_peer_gap_ms = 4000;
+    t0 = fake_ms();
+    r = https_get("https://github.com/x", sink, 0, why, sizeof(why));
+    const int64_t head = fake_ms() - t0;
+    CHECK(r == -1 && !strcmp(why, "github.com did not answer the TLS handshake in time") && head == 60000, "1 KiB every 4 s: stopped at 60 s");
+    log_since_mark();
+    CHECK(sink_calls == 0, "nothing to the sink");
+    stub_peer = false;
+    stub_dns.clear();
+    if (fails == f0) fprintf(stderr, "PASS D3 (review, exchange): 1 byte every 19 s: -1 \"%s\" after %lld ms of the fake clock; 1 KiB every 4 s: the head not in at %lld ms, "
+            "stopped\n", w1.c_str(), (long long)slow, (long long)head);
+}
+
+// Review D9: every built-in root is a self-signed CA certificate (it verifies its own signature), the two self-signed roots of the chains included.
+static void test_d9_roots(void)
+{
+    const int f0 = fails;
+    int ok = 0;
+    std::string names;
+    for (size_t i = 0; i < sizeof(https_roots) / sizeof(https_roots[0]); i++) {
+        mbedtls_x509_crt c;
+        mbedtls_x509_crt_init(&c);
+        uint32_t flags = 0;
+        bool good = mbedtls_x509_crt_parse_der(&c, https_roots[i].der, https_roots[i].len) == 0 && c.MBEDTLS_PRIVATE(ca_istrue) &&
+                    c.issuer_raw.len == c.subject_raw.len && !memcmp(c.issuer_raw.p, c.subject_raw.p, c.issuer_raw.len) &&
+                    mbedtls_x509_crt_verify(&c, &c, 0, 0, &flags, 0, 0) == 0;
+        CHECK(good, https_roots[i].name);
+        ok += good;
+        names += std::string(names.empty() ? "" : ", ") + https_roots[i].name;
+        mbedtls_x509_crt_free(&c);
+    }
+    CHECK(ok == 4, "four roots");
+    if (fails == f0) fprintf(stderr, "PASS D9 (review): %d built-in roots, each a self-signed CA that verifies its own signature: %s\n", ok, names.c_str());
+}
+
 // URLs that are refused before a connection.
 static void test_refusals(void)
 {
@@ -240,6 +401,7 @@ int main(void)
     test_gmtime();
     test_s7_flag_before_seed();
     test_s25_missing();
+    test_d5_psa();
     test_s7_seed();
     test_s25_network();
     test_s5_ntp_off_answers();
@@ -247,6 +409,11 @@ int main(void)
     test_s5_ntp_on();
     test_s7_flag_after_seed();
     test_refusals();
+    test_d6_absent();
+    test_d2_hosts();
+    test_d3_connect();
+    test_d3_deadlines();
+    test_d9_roots();
     fprintf(stderr, fails ? "test_https: %d FAILED\n" : "test_https: all passed\n", fails);
     return fails ? 1 : 0;
 }

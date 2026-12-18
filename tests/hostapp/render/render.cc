@@ -5047,7 +5047,7 @@ static void scenarios_ui2(const char *out)
         dl_pick("Commodore 128");
         const int g0 = g_rig_get_calls;
         hostui_test_key(KEY_RETURN);
-        ui2("T239.4.2", "S13", dl_has("Menu full (32/32): remove one in F5 first.|bad") && g_rig_get_calls == g0 && fsize("/SD/cores/c128.cor") < 0 && hc_cfg().n == BOOT_MAX,
+        ui2("T239.4.2", "S13", dl_has("Menu full (32/32): remove one in F7 first.|bad") && g_rig_get_calls == g0 && fsize("/SD/cores/c128.cor") < 0 && hc_cfg().n == BOOT_MAX,
             "RETURN with 32 entries: Menu full (32/32) in the error colour, nothing fetched, nothing written, no line added");
     }
 
@@ -5060,6 +5060,16 @@ static void scenarios_ui2(const char *out)
         hostui_test_key(KEY_RETURN);
         bool cancelled = dl_has("  note|Amiga 1200: cancelled, nothing was kept|") && fsize("/SD/cores/amiga1200.cor") < 0 && fsize("/SD/cores/amiga1200.cor.part") < 0
                          && !in_menu("/SD/cores/amiga1200.cor") && ui2_chunks == 64;
+        // review C7: after that cancel, a remove that fails says its own reason, not "cancelled"
+        g_rig_boot_remove_fail = 1;
+        dl_pick("TRX64 Ultimate (C64)");
+        hostui_test_key(KEY_DELETE);
+        hostui_test_key(KEY_RETURN);
+        const bool c7 = dl_has("  note|TRX64 Ultimate (C64): the boot menu line could not be changed|bad") && fsize("/SD/cores/trx64u.cor") > 0 && in_menu("/SD/cores/trx64u.cor");
+        g_rig_boot_remove_fail = 0;
+        if (!c7) printf("ui2 C7:\n%s\n", dl_page().c_str());
+        ui2("T239.4.2", "D9", c7, "F5 (review C7): after a cancelled download, a DEL whose remove fails names the reason (the boot menu line could not be changed), not \"cancelled\"");
+        dl_pick("Amiga 1200");
         ui2_esc_at = 0; ui2_chunks = 0; ui2_bar.clear();
         snprintf(ui2_png, sizeof(ui2_png), "%s/ui2_f5_bar.png", out);
         hostui_test_key(KEY_RETURN);
@@ -5156,6 +5166,28 @@ static void scenarios_ui2(const char *out)
         hostfs_load("/Flash/trx/registries.txt", txt, sizeof(txt) - 1);
         bool added = tab_rows(4).find("settings.source|demo/registry|") != std::string::npos && strstr(txt, "https://github.com/demo/registry");
         if (!added) printf("ui2 add: note [%s] txt [%s] job %d\n%s\n", hostui_test_set_text(-2), txt, hostui_test_job_state(), tab_rows(4).c_str());
+        // review A1: the tab opens the client for one action and closes it after (reg_close drops the app, as on the board): a refused add or remove names the
+        // client's reason, taken before the close
+        g_key_gap_ms = 300;
+        set_pick("Add registry by URL");
+        kb_push(KEY_CLEAR); kb_type("gitlab.com/x/y"); kb_push(KEY_RETURN);
+        hostui_test_key('a');
+        const std::string n_bad = hostui_test_set_text(-2);
+        set_pick("Add registry by URL");
+        kb_push(KEY_CLEAR); kb_type("https://github.com/demo/registry"); kb_push(KEY_RETURN);
+        hostui_test_key('a');
+        const std::string n_dup = hostui_test_set_text(-2);
+        g_key_gap_ms = 0;
+        g_rig_src_save_fail = 1;
+        set_pick("demo/registry");
+        hostui_test_key(KEY_DELETE);
+        hostui_test_key(KEY_RETURN);
+        const std::string n_rm = hostui_test_set_text(-2);
+        g_rig_src_save_fail = 0;
+        const bool why_add = n_bad == "Not added: not a GitHub repository address" && n_dup == "Not added: that registry is in the list already";
+        const bool why_rm = n_rm == "demo/registry not removed: it could not be stored" && tab_rows(4).find("settings.source|demo/registry|") != std::string::npos;
+        if (!(why_add && why_rm)) printf("ui2 tab 4 refusals: [%s] [%s] [%s]\n", n_bad.c_str(), n_dup.c_str(), n_rm.c_str());
+        ui2("T239.4.2", "D9", why_add && why_rm, "tab 4 (review A1): a refused add names the client's reason (not a GitHub repository address; in the list already), a refused remove too (it could not be stored), with the client closed after the action as on the board");
         hostui_test_key(KEY_F5);
         bool others = dl_has("  sub|10 entries from 2 registries") && dl_row("TI-99/4A").find("vecfan/registry") != std::string::npos;
         hostui_test_key(KEY_F8);
@@ -5210,6 +5242,19 @@ static void scenarios_ui2(const char *out)
         ui2("T239.4.2", "S21", order && stays && added && gone && others, "one shipped source, first, not removable; add by URL; remove one added; a source without an index leaves the others (10 entries from 2)");
         ui2("T328", "S22", note && nosrc && ti_row, "vecfan removed: ZX Spectrum stays installed and in the menu, its row (the official's) is marked no source; TI-99/4A's file stays and is a row");
         ui2("T328", "D19", ti_row && ti_help && ti_line && ti_none && ti_q && ti_del, "TI-99/4A, whose registry was removed: a row with its .cor's name and version and vecfan/registry, marked no source; RETURN says no registry lists it, D and U fetch nothing; DEL asks and removes the .cor and its record");
+        // review C4: without the registry app tab 4 has no source rows; its note says why, and the rows come back with the app
+        g_rig_reg_fail = 1;
+        hostui_test_key(KEY_F8);
+        hostui_test_key('3');
+        hostui_test_key('4');
+        const std::string n_noapp = hostui_test_set_text(-2), t_noapp = tab_rows(4);
+        g_rig_reg_fail = 0;
+        hostui_test_key('3');
+        hostui_test_key('4');
+        const bool c4 = n_noapp == REGLOAD_MISSING && t_noapp.find("settings.source|") == std::string::npos && tab_rows(4).find("settings.source|trx64-mc/registry|") != std::string::npos
+                        && !strstr(hostui_test_set_text(-2), "Registry app");
+        if (!c4) printf("ui2 C4: [%s]\n%s\n", n_noapp.c_str(), t_noapp.c_str());
+        ui2("T239.4.2", "D9", c4, "tab 4 (review C4): with the registry app missing the note says so (" REGLOAD_MISSING "); with the app the rows are back, the note gone");
     }
 
     // ---- S16: the home medium is asked with an empty boot menu
@@ -5246,6 +5291,16 @@ static void scenarios_ui2(const char *out)
             if (f == 2) { snprintf(p, sizeof(p), "%s/ui2_f5_refusal.png", out); png(p, 2); }
             all_ok = all_ok && ok;
         }
+        g_rig_gate_fail = 4;                                       // review D6: a failed health test and a gateware without the generator are told apart
+        hostui_test_key(KEY_F1);
+        hostui_test_key(KEY_F5);
+        const bool d6_fail = dl_has("  gate|Random generator|failed its health test|bad");
+        g_rig_gate_fail = 5;
+        hostui_test_key(KEY_F1);
+        hostui_test_key(KEY_F5);
+        const bool d6_absent = dl_has("  gate|Random generator|not in this gateware|bad") && dl_has("update the host");
+        if (!(d6_fail && d6_absent)) printf("ui2 D6:\n%s\n", dl_page().c_str());
+        ui2("T239.4.2", "D9", d6_fail && d6_absent, "the refusal box (review D6): Random generator \"failed its health test\" when its test failed, \"not in this gateware\" with \"update the host\" when the gateware has none");
         g_rig_gate_fail = 0;
         hostui_test_key(KEY_RETURN);
         bool retry = dl_has("entries from");

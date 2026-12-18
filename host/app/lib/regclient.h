@@ -31,6 +31,8 @@
 #define RC_INDEX_MAX   (96 * 1024) // the biggest index file read
 #define RC_LOOSE       16          // T328 D19: installed cores no index lists, kept as rows (the rest have none; the log says so)
 #define RC_DIRS        96          // T328 D19: the folders of a medium's cores folder looked at for them
+#define RC_FILE_MAX    56          // a file name RcEnv::files hands over (hostfs.h HostDirEntry::name)
+#define RC_PARTS       16          // the .txu.part files of one medium's txu folder load() cleans in one go
 
 #define RC_OFFICIAL_URL "https://github.com/trx64-mc/registry"   // T239.4 D17, D19: the one source the package ships; the default; not removable (T239.4.2 D1)
 
@@ -74,6 +76,7 @@ struct RcEnv {
     // T328 D19: what the rows of the cores no index lists need; an env without them shows no such row
     virtual int dirs(const char *path, char out[][RC_ID_MAX], int max) { (void)path; (void)out; (void)max; return -1; }   // the folders in `path` whose names fit, at most max; -1: not readable
     virtual bool cor_name(const char *path, char *name, int ncap) { (void)path; (void)name; (void)ncap; return false; }   // the name in a .cor's manifest (cor_probe); false: not a usable .cor
+    virtual int files(const char *dir, const char *suffix, char out[][RC_FILE_MAX], int max) { (void)dir; (void)suffix; (void)out; (void)max; return -1; }   // the files (no folders) in `dir` whose names end in `suffix` (case ignored) and fit, at most max; -1: not readable
 };
 
 struct RcEntry {
@@ -222,7 +225,7 @@ public:
     // ---- update all (D8, S32) ----------------------------------------------------------------------------------------------------------------------
     int update_count() const;                                               // the rows U would update: mark update, a core, the host never
     RcResult update_all(RcAllOutcome *o);                                   // install() on each of them in list order; a failure is recorded and the next runs; a cancel stops; refresh() once at the end
-    void set_all_progress(int (*cb)(void *ctx, int k, int n, const char *id), void *ctx) { aprog_ = cb; aprog_ctx_ = ctx; }   // before core k (1-based) of n; non-zero cancels the run
+    void set_all_progress(int (*cb)(void *ctx, int k, int n, int row), void *ctx) { aprog_ = cb; aprog_ctx_ = ctx; }   // before core k (1-based) of n, the row it is (valid during the run); non-zero cancels the run
 
 private:
     RcEnv &env_;
@@ -236,7 +239,7 @@ private:
     char home_[RC_MEDIUM_MAX];
     int (*prog_)(void *, uint32_t, uint32_t);
     void *prog_ctx_;
-    int (*aprog_)(void *, int, int, const char *);
+    int (*aprog_)(void *, int, int, int);
     void *aprog_ctx_;
     bool batch_;                   // update_all: act() leaves refresh() to the end of the run
     void load_sources();

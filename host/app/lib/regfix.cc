@@ -8,7 +8,7 @@
 #include <strings.h>
 
 #define RF_MEDIA 8                    // media in "/"
-#define RF_FILES 64                   // entries of one folder that are looked at
+#define RF_FILES 64                   // .txu files of one folder that are looked at
 
 bool regfix_fits(CorSource &src, const TxuInfo &ci, const char *host_version, const char **why)
 {
@@ -97,7 +97,7 @@ bool regfix_run(RegFixEnv &env)
         for (int pass = 0; pass < 2 && !ok; pass++) {
             char dir[80];
             snprintf(dir, sizeof(dir), pass ? "/%s" : "/%s/txu", media[m].name);
-            int n = env.list(dir, ents, RF_FILES);
+            int n = env.txu_files(dir, ents, RF_FILES);
             for (int i = 0; i < n && !ok; i++) {
                 if (ents[i].dir || !txu_is_name(ents[i].name)) {
                     continue;

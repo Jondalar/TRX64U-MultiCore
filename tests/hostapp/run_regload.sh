@@ -2,7 +2,8 @@
 # T239.4.2 D9: the host's loader of registry.u2a (host/app/lib/regload.cc) over the loader of coreapp/src (test_regload.cc): the app missing, an app that does
 # not match this host, no room, and the open, the calls and the close of one that matches. The fixtures are tests/loader's ELF packed by tools/u2a_pack.py with
 # the needs of apps/registry/Makefile (and once with reghost 2.0). Also: the major of the export reghost is the same in regapp.h, the TOML B of the host and the
-# app's needs. No negative control: nothing here writes the flash.
+# app's needs, and the stamp REGAPP_ABI of host/app/lib/regabi.h is that of the headers both sides compile (tests/hostapp/regabi.py). No negative control:
+# nothing here writes the flash.
 #   tests/hostapp/run_regload.sh [scratch dir]          (run.sh calls it with its own)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -40,6 +41,7 @@ for f, ns in (("registry.u2a", needs), ("reghost2.u2a", ["base>=4.0", "%s>=%d.0"
     subprocess.check_call([sys.executable, os.path.join(root, "tools/u2a_pack.py"), os.path.join(out, "fix.elf"), "-o", os.path.join(out, f), "--kind", "app",
                            "--residence", "transient", "--name", "registry", "--version", "1.0"] + [a for n in ns for a in ("--needs", n)], stdout=subprocess.DEVNULL)
 PY
+python3 -I "$ROOT/tests/hostapp/regabi.py" --check   # review A2: REGAPP_ABI (regabi.h) is the stamp of the boundary headers as they are now
 INC=(-I"$H" -I"$SRC" -I"$ROOT/tests/coreapp" -I"$ROOT/app/sdk")
 srcs=("$H/regload.cc" "$SRC/libload.cc" "$SRC/libscan.cc" "$SRC/libmenu.cc" "$SRC/descrec.cc" "$SRC/overlay.cc" "$SRC/ops.cc")
 c++ -std=gnu++14 -Wall -Wno-unused-function -Wno-sign-compare -Wno-inconsistent-missing-override -fno-exceptions "${INC[@]}" -o "$T/test_regload" \

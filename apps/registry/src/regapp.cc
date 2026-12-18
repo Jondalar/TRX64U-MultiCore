@@ -45,7 +45,7 @@ bool t_home_medium(const BootCfg *cfg, char *out, int cap) { return rc_home_medi
 bool t_source_url(const char *typed, char *out, int cap, char *name, int ncap) { return rc_source_url(typed, out, cap, name, ncap); }
 
 const RegApp g_app = {
-    sizeof(RegApp), REGAPP_MAJOR, sizeof(RegClient), t_open, t_close, t_source_add, t_source_remove, t_set_show_test, t_gate, t_load, t_refresh, t_home,
+    sizeof(RegApp), REGAPP_MAJOR, sizeof(RegClient), REGAPP_ABI, t_open, t_close, t_source_add, t_source_remove, t_set_show_test, t_gate, t_load, t_refresh, t_home,
     t_set_home, t_install, t_download, t_remove, t_install_host, t_update_count, t_update_all, t_result_str, t_home_medium, t_source_url,
 };
 
@@ -64,15 +64,21 @@ void reply(AppCtx *ctx, const char *text)
 const HttpsPort *https_port(void) { return g_host->port(); }
 bool trng_ok(void) { return g_host->trng_ok(); }
 int trng_read(uint8_t *buf, size_t n) { return g_host->trng_read(buf, n); }
+bool trng_present(void) { return g_host->trng_present(); }
 
-// The host's export reghost is the needs entry REGHOST_NEED (Makefile APP_NEEDS); the loader refused the file already when the host has another major. A table
-// smaller than this build's is an older minor of the host: refused here, with the reply in the host's log.
+// The host's export reghost is the needs entry REGHOST_NEED (Makefile APP_NEEDS); the loader refused the file already when the host has another major. A host
+// of another stamp (REGAPP_ABI, regabi.h: its size and stamp come first in every build) or with a smaller table is refused here, before anything of its table
+// is called, with the reply in the host's log; the host then takes it as an app that does not match (F5's self-repair).
 extern "C" int app_main(const LibApi *api, AppCtx *ctx)
 {
     uint32_t n = 0;
     const RegHost *h = api->lib ? static_cast<const RegHost *>(api->lib->need(REGHOST_NEED, &n)) : 0;
-    if (!h || n < sizeof(RegHost)) {
-        reply(ctx, "the host's table reghost is missing or older than this app");
+    if (!h || n < 2 * sizeof(uint32_t)) {
+        reply(ctx, "the host's table reghost is missing");
+        return 1;
+    }
+    if (h->abi != REGAPP_ABI || n < sizeof(RegHost)) {
+        reply(ctx, "the host was built with other boundary headers than this app (its stamp differs)");
         return 1;
     }
     g_host = h;

@@ -3,6 +3,7 @@
 #include "host_core_dl.h"
 #include "host_core.h"
 #include "host_core_flow.h"
+#include "host_core_ui.h"
 #include "regaccess.h"
 #include "regsetup.h"
 #include "listwin.h"
@@ -73,16 +74,6 @@ int prog_cb(void *, uint32_t done, uint32_t total)
 // T328 D19: a row without an entry is an installed core no index lists; its name and registry are its .cor's and its source record's
 const char *name_of(int row) { return g_rc->has_entry(row) ? g_rc->entry_of(row).name : g_rc->loose_of(row).name; }
 
-int row_of_id(const char *id)
-{
-    for (int i = 0; g_rc && i < g_rc->count(); i++) {
-        if (g_rc->has_entry(i) && !strcmp(g_rc->entry_of(i).id, id)) {
-            return i;
-        }
-    }
-    return -1;
-}
-
 void bar_begin(const RcEntry &e, int k, int n)
 {
     snprintf(g_ptitle, sizeof(g_ptitle), "Downloading %s %s", e.name, e.version);
@@ -96,11 +87,10 @@ void bar_begin(const RcEntry &e, int k, int n)
     paint();
 }
 
-int all_cb(void *, int k, int n, const char *id)
+int all_cb(void *, int k, int n, int row)                         // the client names the row: two sources may list one id (review A7)
 {
-    const int r = row_of_id(id);
-    if (r >= 0) {
-        bar_begin(g_rc->entry_of(r), k, n);
+    if (g_rc && row >= 0 && row < g_rc->count() && g_rc->has_entry(row)) {
+        bar_begin(g_rc->entry_of(row), k, n);
     }
     if (g_e.abort_key && g_e.abort_key(g_e.ctx)) {
         g_cancelled = true;
@@ -426,7 +416,9 @@ void hc_dl_view(HcDlView *v)
         copy(v->sub, sizeof(v->sub), "Registry not read");
         const bool ok[4] = { g_gate.network, g_gate.clock, g_gate.tls, g_gate.random };
         const char *yes[4] = { "connected", "set", "ready", "ok" };
-        const char *no[4] = { "no network", "no time", "the root certificates did not load", "failed its health test" };
+        const char *no[4] = { "no network", "no time", "the root certificates did not load",
+                              g_gate.random_fault == HTTPS_RANDOM_ABSENT ? "not in this gateware" : g_gate.random_fault == HTTPS_RANDOM_START ? "did not start" :
+                                                                           "failed its health test" };   // review D6
         for (int i = 0; i < 4; i++) {
             copy(v->gate_val[i], sizeof(v->gate_val[i]), ok[i] ? yes[i] : no[i]);
             v->gate_tone[i] = ok[i] ? HCT_OK : HCT_BAD;            // T328 D20: the failing one in the error colour
@@ -570,6 +562,7 @@ void hc_dl_key(int a)
             copy(name, sizeof(name), name_of(g_ask_row));             // the rows are made again by the remove
             RcOutcome o;
             memset(&o, 0, sizeof(o));
+            g_cancelled = false;                                       // a cancel of an earlier download is not this remove's reason (review C7)
             const RcResult r = g_rc->remove(g_ask_row, &o);
             clamp();
             if (r != RCR_OK) {
@@ -668,6 +661,9 @@ void hc_reg_refresh(void)
     if (opened) {
         reg_close();
     }
+    if (!rc) {
+        hc_ui_note(g_rwhy, HCT_WARN);                                  // without the client the tab has no source rows: the note says why (review C4)
+    }
 }
 
 int hc_reg_count(void) { return g_nsrc; }
@@ -705,15 +701,15 @@ bool hc_reg_remove(int i, char *note_, int n)
     }
     const RcResult r = idx < 0 ? RCR_BAD_ROW : rc->source_remove(idx);
     tab_copy(rc);
+    if (r != RCR_OK) {                                               // the reason is the app's text: taken before reg_close, after it no app answers
+        snprintf(note_, (size_t)n, "%s not removed: %s", nm, rc_result_str(r));
+    } else {
+        snprintf(note_, (size_t)n, "%s removed; its cores stay, marked no source in F5", nm);
+    }
     if (opened) {
         reg_close();
     }
-    if (r != RCR_OK) {
-        snprintf(note_, (size_t)n, "%s not removed: %s", nm, rc_result_str(r));
-        return false;
-    }
-    snprintf(note_, (size_t)n, "%s removed; its cores stay, marked no source in F5", nm);
-    return true;
+    return r == RCR_OK;
 }
 
 bool hc_reg_add(const char *typed, char *note_, int n)
@@ -726,15 +722,15 @@ bool hc_reg_add(const char *typed, char *note_, int n)
     }
     const RcResult r = rc->source_add(typed);
     tab_copy(rc);
+    if (r != RCR_OK) {                                               // the reason is the app's text: taken before reg_close, after it no app answers
+        snprintf(note_, (size_t)n, "Not added: %s", rc_result_str(r));
+    } else {
+        snprintf(note_, (size_t)n, "%s added. F5 Download lists its cores.", g_nsrc ? g_src[g_nsrc - 1].name : typed);
+    }
     if (opened) {
         reg_close();
     }
-    if (r != RCR_OK) {
-        snprintf(note_, (size_t)n, "Not added: %s", rc_result_str(r));
-        return false;
-    }
-    snprintf(note_, (size_t)n, "%s added. F5 Download lists its cores.", g_nsrc ? g_src[g_nsrc - 1].name : typed);
-    return true;
+    return r == RCR_OK;
 }
 
 bool hc_reg_show_test(void) { return rs_show_test(); }

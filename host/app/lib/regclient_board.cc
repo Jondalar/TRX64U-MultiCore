@@ -103,6 +103,22 @@ public:
     void touched(const char *path) { core_touched(path); }
     void log(const char *line) { printf("[host] %s\n", line); }
     // T328 D19: hostfs_list puts the folders first (hostfs.cc list_infos), so the first max entries hold every folder up to max
+    int files(const char *dir, const char *suffix, char out[][RC_FILE_MAX], int max)   // review A5: only files, so the folders of `dir` hide none
+    {
+        HostDirEntry *e = (HostDirEntry *)malloc(sizeof(HostDirEntry) * (size_t)(max > 0 ? max : 1));
+        if (!e) {
+            return -1;
+        }
+        const int n = hostfs_list_files(dir, e, max, suffix);
+        int k = 0;
+        for (int i = 0; i < n && k < max; i++) {
+            if (strlen(e[i].name) < RC_FILE_MAX) {
+                snprintf(out[k++], RC_FILE_MAX, "%s", e[i].name);
+            }
+        }
+        free(e);
+        return n < 0 ? -1 : k;
+    }
     int dirs(const char *path, char out[][RC_ID_MAX], int max)
     {
         HostDirEntry *e = (HostDirEntry *)malloc(sizeof(HostDirEntry) * (size_t)(max > 0 ? max : 1));

@@ -21,5 +21,7 @@ struct HttpsPort {
 };
 
 const HttpsPort *https_port(void);                // the board's (https_board.cc) or the test's
+bool trng_present(void);                          // the host gateware has the random generator (its ID answers); trng_ok() false with it there is a failed health
+                                                  // test, without it a gateware older than the app (review D6). The app's: RegHost::trng_present
 
 #endif

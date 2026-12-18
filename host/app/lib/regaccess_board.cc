@@ -20,7 +20,14 @@ int h_vsnprintf(char *buf, size_t n, const char *fmt, va_list ap)
     return vsnprintf(buf, n, fmt, ap);
 }
 
-const RegHost g_host = { sizeof(RegHost), https_port, trng_ok, trng_read, h_vsnprintf, regload_attach };
+// Review D6: the generator's ID register (+0 of the block trng_board.cc reads, host/trng.v, 0x10060920) reads 0x52; a host gateware without the block
+// reads something else there. trng_ok() is false in both cases; this tells them apart, so the app says "update the host" and not "a health test failed".
+static bool trng_id_answers(void)
+{
+    return *(volatile uint8_t *)0x10060920 == 0x52;
+}
+
+const RegHost g_host = { sizeof(RegHost), REGAPP_ABI, https_port, trng_ok, trng_read, trng_id_answers, h_vsnprintf, regload_attach };
 
 RegLoad *g_rig;                  // made on the first open and kept, as the File Browser keeps its zip loader
 
@@ -28,6 +35,7 @@ RegLoad *g_rig;                  // made on the first open and kept, as the File
 class BoardFix : public RegFixEnv {
 public:
     int list(const char *dir, HostDirEntry *out, int max) { return hostfs_list(dir, out, max, false); }
+    int txu_files(const char *dir, HostDirEntry *out, int max) { return hostfs_list_files(dir, out, max, ".txu"); }
     CorSource *open(const char *path)
     {
         FileSource *s = new FileSource(path);

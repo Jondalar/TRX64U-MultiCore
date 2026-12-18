@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # T239.4.2: the registry client (apps/registry/src/regclient.cc, the app registry.u2a since D9) on a RAM disk with a fake https_get / https_gate (test_regclient.cc): the list and its filters,
-# install, update, bind, remove, the sources, host updates. The .cor fixtures are packed by tools/cor_pack.py; regindex-t50.json is the registry's own
-# tools/indexgen.py output. Negative controls (T174 D5.4: persistence only): S17 the SHA-256 compare, S15 the core's own files in the remove.
+# install, update, bind, remove, the sources, host updates, and the app's entry with its table (apps/registry/src/regapp.cc). The .cor fixtures are packed by tools/cor_pack.py; regindex-t50.json is the registry's own
+# tools/indexgen.py output. Negative controls (T174 D5.4: persistence only): S17 the SHA-256 compare, S15 the core's own files in the remove, the read back of a
+# download (review A8), the .part kept when a restore fails (review A4).
 #   tests/hostapp/run_regclient.sh [scratch dir]          (run.sh calls it with its own)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -27,11 +28,12 @@ open(t + "/hooks.cor", "wb").write(pk("0.3.0", pre=b'[[step]]\nop = "mkdir"\npat
 open(t + "/host.bin", "wb").write(bytes((i * 11) & 0xFF for i in range(7777)))
 PY
 cp "$ROOT/tests/hostapp/regindex-t50.json" "$T/"
-SRCS=("$A/regclient.cc" "$HB/fileops.cc" "$HB/bootcfg.cc" "$HB/cor.cc" "$HB/sha256.c")
+# regapp.cc (the app's entry and its table) is linked as it is; its libc (regapp_libc.cc, the board's) is the test's stub
+SRCS=("$A/regclient.cc" "$A/regapp.cc" "$HB/fileops.cc" "$HB/bootcfg.cc" "$HB/cor.cc")
 build() {   # out, regclient.cc
-    local list=("$2" "${SRCS[@]:1}") objs=()
+    local list=("$2" "${SRCS[@]:1}")
     [ -f "$T/sha256.o" ] || cc -c -w -I"$H" -I"$HB" -o "$T/sha256.o" "$HB/sha256.c"
-    c++ -std=gnu++11 -Wall -Wno-unused-function -I"$H" -I"$HB" -o "$1" "$ROOT/tests/hostapp/test_regclient.cc" "${list[@]:0:4}" "$T/sha256.o" 2>&1 | head -40
+    c++ -std=gnu++11 -Wall -Wno-unused-function -I"$H" -I"$HB" -o "$1" "$ROOT/tests/hostapp/test_regclient.cc" "${list[@]}" "$T/sha256.o" 2>&1 | head -40
 }
 build "$T/test_regclient" "$A/regclient.cc"
 "$T/test_regclient" "$T" | tee "$T/regclient.log" | tail -20
@@ -51,4 +53,8 @@ rc_mutant() {   # name, perl expression applied to regclient.cc
 rc_mutant rc_hash_unchecked 's/if \(strcmp\(hex, e\.sha256\)\) \{/if (false) {/'
 # S15: the remove deletes the core's own files (its .cfg, ROMs, saves and configs) with the .cor
 rc_mutant rc_folder_deleted 's/(    if \(!fs\.remove\(cor\)\) \{)/    { const char *own[] = { "\/%s\/cores\/%s\/%s.cfg", "\/%s\/cores\/%s\/roms\/kick.rom", "\/%s\/cores\/%s\/saves\/slot1.sav", "\/%s\/cores\/%s\/configs\/fast.cfg" };\n      for (int q = 0; q < 4; q++) { char pp[FO_PATH_MAX]; snprintf(pp, sizeof(pp), own[q], r.medium, id, id); fs.remove(pp); } }\n$1/'
+# review A8: the file is read back but not compared -> a .part the medium keeps with other bytes replaces the old .cor
+rc_mutant rc_readback_unchecked 's/(if \(!file_sha\(fs, part_path, hex, &back\)) \|\| back != e\.size \|\| strcmp\(hex, e\.sha256\)\) \{/$1) {/'
+# review A4: a failed restore deletes the checked download as well
+rc_mutant rc_part_dropped 's/(if \(had && !fs\.rename\(old, final_path\)\) \{)/$1 fs.remove(part_path);/'
 echo "run_regclient: ok"
