@@ -120,22 +120,71 @@ static int corrupt_url = 0;                    // 1: flip one byte of every body
 static int64_t cut_after = -1;                 // >= 0: the connection is lost after that many bytes
 static int cancel_after = -1;
 
+// D10, D11: the watch and the kept TLS sessions of https.h, faked (the sessions are an opaque image here: run_https.sh tests the real ones)
+static https_watch_fn g_watch;
+static void *g_watch_ctx;
+static RcWatch *press_back;                   // D10: the screen's <- comes when the body has reached press_at bytes (the screen sets the watch's cancel)
+static int64_t press_at;
+static int watch_calls;
+void https_watch(https_watch_fn fn, void *ctx) { g_watch = fn; g_watch_ctx = ctx; }
+static Bytes g_sess;                          // the image the fake https.cc holds ("TRXTLSS1" + 1 count byte at 8 + anything)
+static bool g_sess_changed;
+static int g_sess_takes;
+static uint32_t g_utc = 1797600000;           // 2026-12-18
+int https_sessions_take(const uint8_t *img, size_t n)
+{
+    g_sess_takes++;
+    if (n == 0) { g_sess.clear(); g_sess_changed = false; return 0; }
+    if (n < 12 || memcmp(img, "TRXTLSS1", 8)) { g_sess.clear(); g_sess_changed = true; return -1; }
+    g_sess.assign(img, img + n); g_sess_changed = false; return img[8];
+}
+int https_sessions_image(uint8_t *out, size_t cap)
+{
+    Bytes b = g_sess;
+    if (b.empty()) { const char e[12] = { 'T', 'R', 'X', 'T', 'L', 'S', 'S', '1', 0, 0, 0, 0 }; b.assign(e, e + 12); }
+    if (b.size() > cap) return -1;
+    memcpy(out, &b[0], b.size()); g_sess_changed = false; return (int)b.size();
+}
+bool https_sessions_changed(void) { return g_sess_changed; }
+bool https_last_resumed(void) { return false; }
+uint32_t https_utc(void) { return g_utc; }
+// a transfer's handshake keeps a session for its host (the fake: one byte per host, the count at 8)
+static void fake_ticket(const char *url)
+{
+    if (g_sess.empty()) { const char e[12] = { 'T', 'R', 'X', 'T', 'L', 'S', 'S', '1', 0, 0, 0, 0 }; g_sess.assign(e, e + 12); }
+    g_sess[8] = 1; g_sess.push_back((uint8_t)strlen(url)); g_sess_changed = true;
+}
+
+
 bool https_gate(HttpsGate *g)
 {
     *g = gate_state;
     return gate_ok;
 }
 
+static int watch(int what, const char *url, int64_t n)
+{
+    watch_calls++;
+    return g_watch ? g_watch(g_watch_ctx, what, "github.com", n) : 0;
+}
+
 int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen)
 {
     web_log.push_back(url);
+    if (watch(HTTPS_W_CONNECT, url, 0)) { snprintf(why, whylen, "Cancelled"); return -1; }
+    fake_ticket(url);
     if (!web.count(url)) { snprintf(why, whylen, "no such file"); return web_status.count(url) ? web_status[url] : 404; }
     Bytes b = web[url];
     if (corrupt_url && !b.empty() && (corrupt_only.empty() || std::string(url).find(corrupt_only) != std::string::npos)) b[b.size() / 2] ^= 0x01;
+    if (watch(HTTPS_W_BODY, url, (int64_t)b.size())) { snprintf(why, whylen, "Cancelled"); return -1; }
     size_t at = 0;
     while (at < b.size()) {
         size_t n = b.size() - at < 1000 ? b.size() - at : 1000;
         if (cut_after >= 0 && (int64_t)(at + n) > cut_after) { snprintf(why, whylen, "connection lost"); return -1; }
+        if (press_back && (int64_t)at >= press_at) {
+            press_back->cancel = true;
+        }
+        if (watch(HTTPS_W_POLL, url, 0)) { snprintf(why, whylen, "Cancelled"); return -1; }
         if (sink(ctx, &b[at], n)) { snprintf(why, whylen, "stopped"); return -1; }
         at += n;
     }
@@ -1039,11 +1088,179 @@ int main(int argc, char **argv)
             CHECK(!strcmp(t->result_str(RCR_HASH), rc_result_str(RCR_HASH)) && strcmp(t->result_str(RCR_HASH), rc_result_str(RCR_WRITE)));
             CHECK(t->home_medium(&e.cfg, med, sizeof(med)) && !strcmp(med, "Usb0"));
             CHECK(t->source_url("github.com/bob/regs.git", url, sizeof(url), name, sizeof(name)) && !strcmp(url, "https://github.com/bob/regs") && !strcmp(name, "bob/regs"));
+            CHECK(t->index_kept(c) && t->index_read(c, &g) == RCR_OK && t->index_take(c) == RCR_OK && c->count() == 3);   // D10
             t->close(c);
         }
         PASS("regapp PASS: app_main refuses a host of another stamp or a short table and hands this build's table over (size, major 1, client size, stamp); open, every "
              "entry once (source add and remove, show test, gate, load, home and set_home, D, I, refresh, update count, update all, DEL, host update, result text, "
-             "home medium, source URL), close\n");
+             "home medium, source URL, D10's kept index, read and take), close\n");
+    }
+
+    // ======== T239.4.2 D10: the kept index (RC_KEEP_FILE) - kept, shown after a restart, refused and read anew, read behind the list, <- ========
+    {
+        g_mark = fails;
+        reset_web();
+        std::vector<Ent> v;
+        v.push_back(Ent("one", "One", "core", "stable", "0.1.0", A1));
+        v.push_back(Ent("two", "Two", "core", "stable", "0.2.0", A2));
+        serve(OFFICIAL_INDEX, index_json(v));
+        TEnv e;
+        g_utc = 1797600000;
+        {
+            RegClient a(e);
+            CHECK(!a.index_kept() && a.count() == 0 && a.read_time() == 0);               // the first start: nothing kept
+            CHECK(a.load() == RCR_OK && a.count() == 2 && a.read_time() == g_utc && e.ram.has(RC_KEEP_FILE));
+        }
+        const Bytes kept = e.ram.files[RC_KEEP_FILE];
+        // a restart: a new client on the same flash drive, no network at all; the list is there at once, with the second it was read
+        reset_web(); gate_ok = false;
+        RegClient b(e);
+        CHECK(b.index_kept() && b.count() == 2 && web_log.empty() && b.read_time() == 1797600000u);
+        CHECK(row_of(b, "one") >= 0 && !strcmp(b.entry_of(row_of(b, "two")).version, "0.2.0") && b.source(0).ok);
+        const bool shown = fails == g_mark;
+        // read behind the list: the index has a newer two; until index_take the rows are the kept ones and no file is written
+        gate_ok = true;
+        v[1] = Ent("two", "Two", "core", "stable", "0.3.0", A2);
+        serve(OFFICIAL_INDEX, index_json(v));
+        g_utc = 1797600000 + 3600;
+        RcWatch w; memset(&w, 0, sizeof(w));
+        b.set_watch(&w);
+        std::map<std::string, Bytes> before = e.ram.files;
+        HttpsGate g;
+        CHECK(b.index_read(&g) == RCR_OK && web_log.size() == 1);
+        CHECK(e.ram.files == before && !strcmp(b.entry_of(row_of(b, "two")).version, "0.2.0") && b.read_time() == 1797600000u);   // nothing shown or written yet
+        CHECK(w.step == RCS_INDEX && w.nsrc == 1 && w.src == 0 && !strcmp(w.name, "trx64-mc/registry") && w.done == (uint32_t)index_json(v).size()
+              && w.total == w.done && !strcmp(w.host, "github.com") && (w.seq & 1) == 0 && w.seq > 0);
+        CHECK(b.index_take() == RCR_OK && !strcmp(b.entry_of(row_of(b, "two")).version, "0.3.0") && b.read_time() == 1797600000u + 3600);
+        CHECK(e.ram.files[RC_KEEP_FILE] != kept);                                       // the new list is kept
+        const bool behind = fails == g_mark && shown;
+        // R: the next read on the same client reads anew (the host's R and the first F5 of a start call index_read)
+        web_log.clear();
+        CHECK(b.index_read(&g) == RCR_OK && b.index_take() == RCR_OK && web_log.size() == 1);
+        // <- while the index comes: the read stops, the list and the kept file stay as they were
+        const Bytes kept2 = e.ram.files[RC_KEEP_FILE];
+        v[1] = Ent("two", "Two", "core", "stable", "0.4.0", A2);
+        serve(OFFICIAL_INDEX, index_json(v));
+        press_back = &w; press_at = 0; w.cancel = false;                              // as the body begins
+        CHECK(b.index_read(&g) == RCR_DOWNLOAD && w.cancel);
+        press_back = 0; w.cancel = false;
+        CHECK(b.index_take() == RCR_DOWNLOAD && !strcmp(b.index_why(), "cancelled") && !strcmp(b.entry_of(row_of(b, "two")).version, "0.3.0") && b.count() == 2);
+        CHECK(e.ram.files[RC_KEEP_FILE] == kept2);
+        // no network, or no index: the list stays, the read says why
+        gate_ok = false; gate_state.network = false;
+        CHECK(b.index_read(&g) == RCR_GATE && b.index_take() == RCR_GATE && b.count() == 2 && e.ram.files[RC_KEEP_FILE] == kept2);
+        gate_ok = true; memset(&gate_state, 0, sizeof(gate_state));
+        reset_web();
+        CHECK(b.index_read(&g) == RCR_NO_INDEX && b.index_take() == RCR_NO_INDEX && b.count() == 2 && strstr(b.index_why(), "trx64-mc/registry: HTTP 404"));
+        CHECK(e.ram.files[RC_KEEP_FILE] == kept2 && b.source(0).ok);
+        b.set_watch(0);
+        const bool back = fails == g_mark && behind;
+        // refused, each read anew: one byte changed (a version in the index: it would still parse), another app build (its stamp, the file signed again),
+        // another host version, another FPGA part, another list of registries
+        Bytes flip = kept2;
+        std::string fs(flip.begin(), flip.end());
+        size_t at = fs.find("\"0.3.0\"");
+        CHECK(at != std::string::npos);
+        flip[at + 5] = '9';                                                            // "0.3.9"
+        e.ram.files[RC_KEEP_FILE] = flip;
+        { RegClient c(e); CHECK(!c.index_kept() && c.count() == 0 && c.read_time() == 0); }
+        CHECK(e.logged(RC_KEEP_FILE " is not taken (it does not decode)"));
+        Bytes other = kept2;
+        other[8] ^= 0x01;                                                             // REGAPP_ABI, after the magic
+        { sha256_t c; sha256_init(&c); sha256_update(&c, &other[0], (uint32_t)other.size() - 32); sha256_final(&c, &other[other.size() - 32]); }
+        e.ram.files[RC_KEEP_FILE] = other;
+        { RegClient c(e); CHECK(!c.index_kept() && c.count() == 0); }
+        CHECK(e.logged("(it is of another build)"));
+        e.ram.files[RC_KEEP_FILE] = kept2;
+        e.hostv = "0.3.5";
+        { RegClient c(e); CHECK(!c.index_kept()); }
+        CHECK(e.logged("(it is of another host)"));
+        e.hostv = "0.3.4"; e.type = 3;
+        { RegClient c(e); CHECK(!c.index_kept()); }
+        CHECK(e.logged("(it is of another FPGA part)"));
+        e.type = 2;
+        e.srctext = std::string(OTHER) + "\n";
+        { RegClient c(e); CHECK(c.source_count() == 2 && !c.index_kept()); }
+        CHECK(e.logged("(the list of registries changed)"));
+        e.srctext.clear();
+        { RegClient c(e); CHECK(c.index_kept() && c.count() == 2); }                // the file itself was good
+        // a refused file is written over by the next read
+        e.ram.files[RC_KEEP_FILE] = flip;
+        serve(OFFICIAL_INDEX, index_json(v));
+        { RegClient c(e); CHECK(!c.index_kept() && c.load() == RCR_OK); }
+        { RegClient c(e); CHECK(c.index_kept() && !strcmp(c.entry_of(row_of(c, "two")).version, "0.4.0")); }
+        PASS("D10 PASS: the list is kept in " RC_KEEP_FILE " with the second it was read; after a restart a new client shows it at once with that time, without the network; "
+             "a read behind it changes no row and writes no file until index_take, the watch names the step, the source and the bytes; R reads again; <- in the index, "
+             "no network and no index keep the list and the kept file; a changed byte, another app build, host, FPGA part or list of registries is refused (logged) and "
+             "the next read writes the file over\n");
+        (void)back;
+    }
+
+    // ======== T239.4.2 D11: the kept TLS sessions (RC_SESSIONS_FILE) - written after a read and a download, taken by the next client, refused, flash only ========
+    {
+        g_mark = fails;
+        reset_web();
+        g_sess.clear(); g_sess_changed = false; g_sess_takes = 0;
+        std::vector<Ent> v;
+        v.push_back(Ent("hst", "Host", "host", "stable", "9.9.9", HOSTBIN));
+        v.push_back(Ent("one", "One", "core", "stable", "0.1.0", A1));
+        v.push_back(Ent("two", "Two", "core", "stable", "0.2.0", A2));
+        serve(OFFICIAL_INDEX, index_json(v)); serve_ent(v[0], HOSTBIN); serve_ent(v[1], A1); serve_ent(v[2], A2);
+        TEnv e;
+        {
+            RegClient a(e);
+            CHECK(!a.index_kept() && g_sess_takes == 1 && !e.ram.has(RC_SESSIONS_FILE));   // nothing kept yet: the client starts with none
+            CHECK(a.load() == RCR_OK && e.ram.has(RC_SESSIONS_FILE) && e.ram.files[RC_SESSIONS_FILE] == g_sess && !g_sess_changed);
+            CHECK(g_sess_takes == 1);                                                   // once per client
+        }
+        const Bytes after_read = e.ram.files[RC_SESSIONS_FILE];
+        g_sess.clear();                                                                  // a restart: the app's memory is new
+        {
+            RegClient b(e);
+            CHECK(b.index_kept() && g_sess_takes == 2 && g_sess == after_read);       // the next client takes the file
+            RcOutcome o; RcAllOutcome ao;
+            b.set_home("Usb0");
+            CHECK(b.download(row_of(b, "one"), &o) == RCR_OK && e.ram.files[RC_SESSIONS_FILE] == g_sess && g_sess != after_read);   // a download keeps its session
+            CHECK(b.install(row_of(b, "two"), &o) == RCR_OK && b.install_host(row_of(b, "hst"), &o) == RCR_OK);
+            e.ram.put(cor_path("Usb0", "two"), A1); b.refresh();
+            CHECK(b.update_all(&ao) == RCR_OK && ao.updated == 1 && e.ram.files[RC_SESSIONS_FILE] == g_sess);
+        }
+        // a file that does not decode: ignored (logged), the next read writes it anew
+        e.ram.put(RC_SESSIONS_FILE, "garbage that is no image");
+        g_sess.clear();
+        {
+            RegClient c(e);
+            CHECK(c.index_kept() && e.logged(RC_SESSIONS_FILE " does not decode"));
+            HttpsGate g;
+            CHECK(c.index_read(&g) == RCR_OK && c.index_take() == RCR_OK && e.ram.files[RC_SESSIONS_FILE].size() > 12
+                  && !memcmp(&e.ram.files[RC_SESSIONS_FILE][0], "TRXTLSS1", 8));
+        }
+        // a failed gate fetches nothing and writes no session; no session left: the file goes
+        Bytes held = e.ram.files[RC_SESSIONS_FILE];
+        {
+            RegClient c(e);
+            gate_ok = false;
+            HttpsGate g;
+            CHECK(c.index_read(&g) == RCR_GATE && c.index_take() == RCR_GATE && e.ram.files[RC_SESSIONS_FILE] == held);
+            gate_ok = true;
+            g_sess.clear(); g_sess_changed = true;                                       // every session ran out of time
+            reset_web();
+            CHECK(c.index_read(&g) == RCR_NO_INDEX);
+            g_sess.clear(); g_sess_changed = true;
+            CHECK(c.index_take() == RCR_NO_INDEX && !e.ram.has(RC_SESSIONS_FILE));
+        }
+        // flash only: neither file is on the SD card or a USB stick, whatever ran
+        bool flash_only = !strncmp(RC_SESSIONS_FILE, "/Flash/", 7) && !strncmp(RC_KEEP_FILE, "/Flash/", 7);
+        for (std::map<std::string, Bytes>::iterator i = e.ram.files.begin(); i != e.ram.files.end(); ++i)
+            if ((i->first.find("tls.sessions") != std::string::npos || i->first.find("registry.idx") != std::string::npos) && i->first.compare(0, 7, "/Flash/"))
+                flash_only = false;
+        CHECK(flash_only);
+        bool quiet = true;                                                              // the log never holds the image's bytes
+        for (size_t i = 0; i < e.logs.size(); i++) if (e.logs[i].find("TRXTLSS1") != std::string::npos) quiet = false;
+        CHECK(quiet);
+        PASS("D11 PASS: the sessions go to " RC_SESSIONS_FILE " after a read, a download, I, a host update and once after U; the next client takes the file once; a file "
+             "that does not decode is ignored (logged) and written over; a failed gate writes nothing; no session left: the file goes; neither file is ever on SD or USB; "
+             "the log holds no image\n");
     }
 
     printf("test_regclient: %d checks, %d failed\n", checks, fails);

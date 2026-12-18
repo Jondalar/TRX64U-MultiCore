@@ -1,6 +1,7 @@
 // T328 D14-D22, T239.4.2 (UI-2): F5 Download and the registry rows of F8 tab 4 Registries as the core runs them. The registry client is reached through
 // regaccess.h only (reg_open / reg_close, the public methods of regclient.h; T239.4.2 D9). The page is data (HcDlView), drawn by the screen; a download is
-// synchronous and reports its bytes through HcDlEnv (the screen paints the bar and reads <-). No LVGL, no FreeRTOS, no key wait of its own.
+// synchronous and reports its bytes through HcDlEnv (the screen paints the bar and reads <-). D10: the read of the indexes runs on a task the screen starts
+// (HcDlEnv::spawn) behind the kept list; the screen's loop calls hc_dl_poll, <- sets the read's cancel. No LVGL, no FreeRTOS, no key wait of its own.
 #ifndef HOST_HOSTCORE_DL_H
 #define HOST_HOSTCORE_DL_H
 
@@ -13,6 +14,8 @@ struct HcDlEnv {
     void (*update)(void *ctx, const char *txu_path);             // the host update (T239.4.2 S24): the checked .txu goes to the existing update flow with its confirmation
     int (*media)(void *ctx, char out[][12], int max);            // the media a core can be installed on ("SD", "Usb0"; never Flash), for the home question (S16)
     uint32_t (*now)(void *ctx);
+    bool (*spawn)(void *ctx, void (*fn)(void *), void *arg);    // D10: fn(arg) on a task of its own (false: none could be had; the read then runs on this one)
+    void (*when)(void *ctx, uint32_t utc, char *out, int n);    // D10: the wall-clock second as the screen shows a time ("2026/12/18 14:05")
     void *ctx;
 };
 void hc_dl_init(const HcDlEnv *e);
@@ -38,9 +41,9 @@ struct HcDlView {
     char gate_lab[4][24], gate_val[4][64];
     uint8_t gate_tone[4];
     char why[160];                                                          // what is missing and what to do (the gate), or why there is no client / no list
-    // T328 D22: the bar of the download that runs
+    // T328 D22: the bar of the download that runs; T239.4.2 D10: the same box, in the middle, for the read of the indexes, with the step it is at
     bool busy;
-    char ptitle[96], pbytes[64], pstep[24], ppct[8];
+    char ptitle[96], pwhat[96], pbytes[64], pstep[24], ppct[8];
     int pval, prange;
     // the info area under the list (T328 D6's rule on F5): the selected row's help, and the question or the last note in its place
     char help[200];
@@ -49,13 +52,16 @@ struct HcDlView {
     int foot;                                                               // HcFoot, -1: none (the registries are being read)
 };
 void hc_dl_geometry(int rows);                                              // the rows the screen's window holds
-void hc_dl_enter(void);                                                     // F5 opens: reg_open, the gate, the index of every source (paint first: "Reading ...")
+void hc_dl_enter(void);                                                     // F5 opens: reg_open, the kept list (D10), and the read behind it at the first F5 of a start
+bool hc_dl_poll(void);                                                      // D10, each pass of the screen's loop: true when the page is to be drawn again
 void hc_dl_leave(void);                                                     // F5 is left: the question ends, reg_close
 void hc_dl_view(HcDlView *v);
+const char *hc_dl_foot(const HcDlView *v);                               // the key bar of the view: v->foot, with "+/- page" when the list is longer than its window
 int hc_dl_ctx(void);                                                        // HCX_DOWNLOAD, or the question's / the gate's / the bar's context
 void hc_dl_key(int act);                                                    // an intent of those contexts
 int hc_dl_state(void);
 bool hc_dl_busy(void);                                                      // a download runs (nothing else starts)
+bool hc_dl_reading(void);                                                   // D10: the indexes are being read (on their task)
 
 // ---- F8 tab 4 Registries: the sources (T328 D14, D16, D19; T239.4.2 D1, S21) ----------------------------------------------------------------------
 #define HC_REG_SRC_MAX 8

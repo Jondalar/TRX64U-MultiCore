@@ -989,6 +989,53 @@ static bool same_as(const char *p, size_t n, int seed)           // the file hol
 // T192 D21: a destructive row action asked over the API shows on the screen exactly what the first local key shows, and the keys at the board answer it.
 extern void hostui_test_api_init(void);
 extern void hostui_test_ui_task(bool on);
+extern void hostui_test_dl_defer(bool on);                       // T239.4.2 D10: F5's read waits for hostui_test_dl_run
+extern bool hostui_test_dl_run(void);
+extern lv_obj_t *hostui_test_dl_box(void);
+extern uint32_t g_rig_utc;
+bool hc_dl_reading(void);
+static void dl_forget(void)                                      // D10: the flash drive holds no kept list (a board that never read one)
+{
+    char d[700]; snprintf(d, sizeof(d), "%s/Flash/trx/registry.idx", g_root);
+    remove(d);
+}
+static std::string slurp_tree(const char *p)
+{
+    char d[700]; snprintf(d, sizeof(d), "%s%s", g_root, p);
+    std::string o;
+    if (FILE *f = fopen(d, "rb")) { char b[4096]; size_t n; while ((n = fread(b, 1, sizeof(b), f)) > 0) o.append(b, n); fclose(f); }
+    return o;
+}
+// D10 (R1, R2): the overlay of F5 lies inside the canvas, in its middle third, and no two of its visible parts (title, step, bar, bytes, "core k of n") overlap
+static bool dl_box_ok(const char *what, int cw, int ch)
+{
+    lv_obj_t *b = hostui_test_dl_box();
+    if (!b || lv_obj_has_flag(b, LV_OBJ_FLAG_HIDDEN)) { printf("FAIL %s: the overlay is not up\n", what); return false; }
+    lv_obj_update_layout(b);
+    lv_area_t a;
+    lv_obj_get_coords(b, &a);
+    bool ok = a.x1 >= 0 && a.y1 >= 0 && a.x2 < cw && a.y2 < ch && (a.y1 + a.y2) / 2 > ch / 3 && (a.y1 + a.y2) / 2 < 2 * ch / 3;
+    const int n = (int)lv_obj_get_child_count(b);
+    for (int i = 0; i < n; i++) {
+        lv_obj_t *c = lv_obj_get_child(b, i);
+        if (lv_obj_has_flag(c, LV_OBJ_FLAG_HIDDEN) || (lv_obj_check_type(c, &lv_label_class) && !lv_label_get_text(c)[0])) continue;
+        lv_area_t ca;
+        lv_obj_get_coords(c, &ca);
+        ok = ok && ca.x1 >= a.x1 && ca.x2 <= a.x2 && ca.y1 >= a.y1 && ca.y2 <= a.y2;
+        for (int j = i + 1; j < n; j++) {
+            lv_obj_t *e = lv_obj_get_child(b, j);
+            if (lv_obj_has_flag(e, LV_OBJ_FLAG_HIDDEN) || (lv_obj_check_type(e, &lv_label_class) && !lv_label_get_text(e)[0])) continue;
+            lv_area_t ea;
+            lv_obj_get_coords(e, &ea);
+            if (ca.x1 <= ea.x2 && ea.x1 <= ca.x2 && ca.y1 <= ea.y2 && ea.y1 <= ca.y2) {
+                printf("FAIL %s: overlay parts %d and %d overlap\n", what, i, j);
+                ok = false;
+            }
+        }
+    }
+    if (!ok) printf("FAIL %s: the overlay [%d,%d - %d,%d] on %d x %d\n", what, (int)a.x1, (int)a.y1, (int)a.x2, (int)a.y2, cw, ch);
+    return ok;
+}
 extern const char *hostui_test_net_text(int which);
 extern int hostui_test_api_pass(void);
 extern void hostui_test_board_key(int k);
@@ -4190,6 +4237,7 @@ static void nolock_scenario(const char *out)
 // wide: 576p PAL 720 x 540 (T259 D17), 480p NTSC 640 x 480, 800 x 600), the pages are laid out for it, and every visible object lies inside the canvas and is not cut by its
 // parent. The pictures (the mode's frame, the canvas at its place) go to the output directory.
 #define MCHECK(c) do { checks++; if (!(c)) { printf("FAIL MODES %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
+static int dl_foot_paged, dl_foot_plain;                                  // T328 D15: the modes whose F5 foot named +/- page (list longer than its window) / did not (it fits)
 extern void hostui_test_mode(int sys, int hdmi);
 extern bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2);
 extern bool hostui_test_set_label(int i, int which, int lab[4], int bx[4], int *bw, bool *over_marks);
@@ -4364,6 +4412,19 @@ static void modes_pages(const char *out)
             snprintf(keep, sizeof(keep), "%s", g_root);
             snprintf(g_root, sizeof(g_root), "%s_dl", keep);
             hostui_test_key(KEY_F5); page("download");
+            {   // T328 D15: + and - page F5's list; its foot names them as its last words exactly when the list is longer than its window (T209 D4)
+                const std::string d = rows_of("download");
+                int n = 0, shown = 0;
+                const size_t sb = d.find("  sub|");
+                if (sb != std::string::npos) sscanf(d.c_str() + sb + 6, "%d", &n);
+                for (size_t q = d.find("  row|"); q != std::string::npos; q = d.find("  row|", q + 1)) shown++;
+                const char *ft = hostui_test_foot();
+                const size_t fl = strlen(ft), pl = strlen("    +/- page");
+                const bool pg = fl > pl && !strcmp(ft + fl - pl, "    +/- page");
+                MCHECK(n > 0 && shown > 0 && pg == (n > shown) && strstr(ft, "R read again"));
+                dl_foot_paged += n > shown && pg;
+                dl_foot_plain += n <= shown && !pg;
+            }
             int r1[4], r2[4];
             MCHECK(hostui_test_set_geo(-30, &r1[0], &r1[1], &r1[2], &r1[3]) && hostui_test_set_geo(-31, &r2[0], &r2[1], &r2[2], &r2[3]) && r2[1] > r1[3] && r2[3] <= g_pl_h);
             hostui_test_key('u'); page("download-ask"); hostui_test_key(KEY_ESCAPE);
@@ -4379,7 +4440,11 @@ static void modes_pages(const char *out)
             hostui_test_ui_task(false);
             g_rig_chunk = 0;
             MCHECK(bar_n == 40);                                                           // <- pushed before chunk 40: the bar's next look at the keys stops it
-            g_rig_gate_fail = 2; hostui_test_key(KEY_F1); hostui_test_key(KEY_F5); page("download-refusal");
+            hostui_test_dl_defer(true); hostui_test_key('r');                              // T239.4.2 D10: the overlay of the read over the list, at every mode
+            page("download-read");
+            MCHECK(dl_box_ok(what, want.w, want.h));
+            hostui_test_dl_run(); hostui_test_dl_defer(false);
+            g_rig_gate_fail = 2; dl_forget(); hostui_test_key(KEY_F1); hostui_test_key(KEY_F5); page("download-refusal");
             g_rig_gate_fail = 0;
             snprintf(g_root, sizeof(g_root), "%s_dlempty", keep);
             hostui_test_key(KEY_F1); hostui_test_key(KEY_F5); page("download-empty");
@@ -4419,6 +4484,13 @@ static void modes_pages(const char *out)
     }
     hostui_test_mode(VID_SYS_PAL50, VID_HDMI_1080P);               // and back: the menu is not left at the small size
     MCHECK(hostui_test_canvas_w() == 960 && g_pl_w == 1920 && g_pl_h == 1080);
+    {
+        const bool ok = dl_foot_paged > 0 && dl_foot_plain > 0 && dl_foot_paged + dl_foot_plain == (int)(sizeof(modes) / sizeof(modes[0])) && hostui_test_foot_overflow() == 0;
+        checks++;
+        fails += !ok;
+        printf("%s T328 D15: F5's foot ends with \"+/- page\" at the %d modes whose window is shorter than the list (10 entries), not at the %d where it fits; R read again "
+               "in it; every foot of the host, F5's paged ones too, is one line (two in the compact modes)\n", ok ? "PASS" : "FAIL", dl_foot_paged, dl_foot_plain);
+    }
 }
 
 
@@ -4942,7 +5014,7 @@ static char ui2_png[600];
 static std::string ui2_steps;
 static void ui2_chunk(void)
 {
-    if (!hc_dl_busy()) return;                                    // an index is read: no bar
+    if (!hc_dl_busy()) return;                                    // an index read (its overlay, D10) is not a download: no chunk counted
     ui2_chunks++;
     std::string d = dl_page();
     size_t a = d.find("  bar|");
@@ -5074,12 +5146,12 @@ static void scenarios_ui2(const char *out)
         snprintf(ui2_png, sizeof(ui2_png), "%s/ui2_f5_bar.png", out);
         hostui_test_key(KEY_RETURN);
         ui2_png[0] = 0;
-        bool bar = ui2_bar.find("  bar|Downloading Amiga 1200 0.4.1|638,976 of 2,101,627 bytes|30 %|") == 0 && ui2_bar.find("FOOT") != std::string::npos;
+        bool bar = ui2_bar.find("  bar|Downloading Amiga 1200 0.4.1|Receiving from github.com|638,976 of 2,101,627 bytes|30 %|") == 0 && ui2_bar.find("FOOT") != std::string::npos;
         bool inst = fsize("/SD/cores/amiga1200.cor") > 2000000 && in_menu("/SD/cores/amiga1200.cor") && dl_has("  note|Installed: /SD/cores/amiga1200.cor, in the boot menu|")
                     && dl_row("Amiga 1200").find("|installed|ok|") != std::string::npos;
         printf("ui2 bar: %s (chunks %d) cancelled %d inst %d\n%s\n", ui2_bar.c_str(), ui2_chunks, cancelled, inst, dl_page().c_str());
         ui2("T239.4.2", "S33", bar && cancelled, "the bar: name, bytes of the size, percent, <- cancels in the foot; <- at the half stops it: nothing kept, no .part, not in the menu");
-        ui2("T328", "D22", bar, "every download shows its bar (Downloading Amiga 1200 0.4.1, 638,976 of 2,101,627 bytes, 30 %)");
+        ui2("T328", "D22", bar, "every download shows its bar (Downloading Amiga 1200 0.4.1, Receiving from github.com, 638,976 of 2,101,627 bytes, 30 %)");
         dl_pick("Commodore 128");
         hostui_test_key('i');
         bool i_key = fsize("/SD/cores/c128.cor") > 0 && in_menu("/SD/cores/c128.cor") && dl_row("Commodore 128").find("|installed|ok|") != std::string::npos;
@@ -5278,6 +5350,7 @@ static void scenarios_ui2(const char *out)
         bool all_ok = true;
         for (int f = 1; f <= 4; f++) {
             g_rig_gate_fail = f;
+            dl_forget();                                           // T239.4.2 D10: the box is the page of a board that holds no kept list
             hostui_test_key(KEY_F1);
             hostui_test_key(KEY_F5);
             std::string d = dl_page();
@@ -5292,10 +5365,12 @@ static void scenarios_ui2(const char *out)
             all_ok = all_ok && ok;
         }
         g_rig_gate_fail = 4;                                       // review D6: a failed health test and a gateware without the generator are told apart
+        dl_forget();
         hostui_test_key(KEY_F1);
         hostui_test_key(KEY_F5);
         const bool d6_fail = dl_has("  gate|Random generator|failed its health test|bad");
         g_rig_gate_fail = 5;
+        dl_forget();
         hostui_test_key(KEY_F1);
         hostui_test_key(KEY_F5);
         const bool d6_absent = dl_has("  gate|Random generator|not in this gateware|bad") && dl_has("update the host");
@@ -5306,6 +5381,92 @@ static void scenarios_ui2(const char *out)
         bool retry = dl_has("entries from");
         ui2("T328", "S23", all_ok && retry, "nothing can be downloaded: Network, Clock, TLS, Random generator, the failing one in the error colour (each in turn), RETURN tries again");
         ui2("T239.4.2", "S25", all_ok, "the registry page names which of the four fails and offers nothing to write");
+    }
+
+    // ---- T239.4.2 D10: after a start F5 shows the kept list at once with its time and reads behind it on its task (the overlay names the step, <-
+    // stops it and keeps the list, F keys wait), the next F5 of the start reads nothing, R reads anew, no network keeps the list; a board with no kept
+    // list (or one it refuses) reads first
+    {
+        hostui_test_init(DLCFG);                                   // a new start: the list read above is kept on the flash drive
+        const std::string kept0 = slurp_tree("/Flash/trx/registry.idx");
+        const int g0 = g_rig_get_calls;
+        g_rig_utc = 1797600000 + 3600;                             // this start's read comes an hour later
+        hostui_test_dl_defer(true);
+        hostui_test_key(KEY_F5);
+        const std::string d0 = dl_page();
+        const bool at_once = !kept0.empty() && d0.find(", read 2026/12/18 13:20\n") != std::string::npos && d0.find("  row|") != std::string::npos
+                             && d0.find("  bar|Reading the registries|Checking the network and the clock|") != std::string::npos && d0.find("<- cancels") != std::string::npos
+                             && g_rig_get_calls == g0 && hc_dl_reading();
+        snprintf(p, sizeof(p), "%s/ui2_f5_reading.png", out); png(p, 2);
+        const bool box1080 = dl_box_ok("ui2 D10 overlay", hostui_test_canvas_w(), hostui_test_canvas_h()) && view_bounds("ui2 D10 overlay", hostui_test_canvas_w(), hostui_test_canvas_h()) == 0;
+        hostui_test_key(KEY_F1);                                   // the F keys wait for the read: F5 stays
+        hostui_test_key(KEY_F8);
+        const bool stays = hc_dl_reading() && dl_page().find("  bar|Reading the registries|") != std::string::npos;
+        hostui_test_dl_run();
+        const std::string d1 = dl_page();
+        const bool read1 = !hc_dl_reading() && d1.find(", read 2026/12/18 14:20\n") != std::string::npos && d1.find("  bar|") == std::string::npos && g_rig_get_calls == g0 + 1
+                           && slurp_tree("/Flash/trx/registry.idx") != kept0;
+        if (!(at_once && stays && read1)) printf("ui2 D10 start:\n%s\n--- after the read:\n%s\n", d0.c_str(), d1.c_str());
+        // the next F5 of this start: the kept list, nothing read
+        hostui_test_dl_defer(false);
+        hostui_test_key(KEY_F1);
+        hostui_test_key(KEY_F5);
+        const bool second = g_rig_get_calls == g0 + 1 && dl_has(", read 2026/12/18 14:20\n") && !dl_has("  bar|");
+        // R reads anew (the foot names it)
+        const bool r_foot = dl_has("R read again");
+        g_rig_utc += 60;
+        hostui_test_key('r');
+        const bool r_read = g_rig_get_calls == g0 + 2 && dl_has(", read 2026/12/18 14:21\n");
+        // <- while it reads: "Stopping ...", then the list and the kept file as they were, a muted note
+        const std::string kept1 = slurp_tree("/Flash/trx/registry.idx");
+        g_rig_utc += 60;
+        hostui_test_dl_defer(true);
+        hostui_test_key('r');
+        hostui_test_key(KEY_ESCAPE);
+        const std::string ds = dl_page();
+        snprintf(p, sizeof(p), "%s/ui2_f5_reading_stop.png", out); png(p, 2);
+        hostui_test_dl_run();
+        hostui_test_dl_defer(false);
+        const bool back = ds.find("  bar|Reading the registries|Stopping ...|") != std::string::npos && dl_has(", read 2026/12/18 14:21\n")
+                          && dl_has("  note|Not read anew: cancelled. R reads again.|muted") && slurp_tree("/Flash/trx/registry.idx") == kept1 && dl_has("  row|")
+                          && g_rig_get_calls == g0 + 3;                                  // the read had begun its connection when <- came
+        if (!back) printf("ui2 D10 <-:\n%s\n--- after:\n%s\n", ds.c_str(), dl_page().c_str());
+        // no network: the list stays, the note says why
+        g_rig_gate_fail = 1;
+        hostui_test_key('r');
+        const bool nonet = dl_has(", read 2026/12/18 14:21\n") && dl_has("  note|Not read anew. No network: plug in the Ethernet cable") && dl_has("  row|");
+        if (!nonet) printf("ui2 D10 no network:\n%s\n", dl_page().c_str());
+        g_rig_gate_fail = 0;
+        // a board without a kept list reads first: "Reading the registries ..." under the overlay, no rows; one whose file is damaged likewise
+        dl_forget();
+        hostui_test_init(DLCFG);
+        hostui_test_dl_defer(true);
+        hostui_test_key(KEY_F5);
+        const std::string de = dl_page();
+        snprintf(p, sizeof(p), "%s/ui2_f5_reading_first.png", out); png(p, 2);
+        hostui_test_dl_run();
+        hostui_test_dl_defer(false);
+        const bool first = de.find("  sub|Reading the registries ...") != std::string::npos && de.find("  row|") == std::string::npos
+                           && de.find("  bar|Reading the registries|") != std::string::npos && dl_has(", read 2026/12/18 14:22\n") && dl_has("  row|");
+        {
+            std::string bad = slurp_tree("/Flash/trx/registry.idx");
+            char d[700]; snprintf(d, sizeof(d), "%s/Flash/trx/registry.idx", g_root);
+            if (!bad.empty()) bad[bad.size() / 2] ^= 0x20;
+            if (FILE *f = fopen(d, "wb")) { fwrite(bad.data(), 1, bad.size(), f); fclose(f); }
+        }
+        hostui_test_init(DLCFG);
+        const int g2 = g_rig_get_calls;
+        g_rig_utc += 60;
+        hostui_test_key(KEY_F5);
+        const bool refused = g_rig_get_calls == g2 + 1 && dl_has(", read 2026/12/18 14:23\n");
+        if (!(second && r_foot && r_read && nonet && first && refused)) printf("ui2 D10: second %d foot %d R %d nonet %d first %d refused %d\n%s\n", second, r_foot, r_read, nonet, first, refused, dl_page().c_str());
+        ui2("T239.4.2", "D10", at_once && box1080, "after a start F5 shows the kept list at once with the time it was read (2026/12/18 13:20) and the overlay in the middle over it "
+            "(Reading the registries, the step, <- cancels in the foot), nothing fetched yet; the overlay inside the view, its parts apart (R1, R2)");
+        ui2("T239.4.2", "D10", stays && read1, "the read runs behind it on its task: F1 and F8 wait, F5 stays; when it ends the new list shows its time (14:20) and is kept");
+        ui2("T239.4.2", "D10", second && r_foot && r_read, "the next F5 of the start reads nothing; R (named in the foot) reads anew (14:21)");
+        ui2("T239.4.2", "D10", back && nonet, "<- while it reads: Stopping ..., then the list and the kept file as they were, \"Not read anew: cancelled\"; no network: the list stays, the note says why");
+        ui2("T239.4.2", "D10", first && refused, "a board with no kept list reads first (Reading the registries ... under the overlay); a kept file with a changed byte is refused and read anew");
+        g_rig_utc = 1797600000;
     }
 
     // ---- T327 S7, T328 S17: tab 3 Flash Health & Maintenance

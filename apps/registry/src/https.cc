@@ -1,6 +1,7 @@
 // apps/registry/src/https.cc - HTTPS for the registry client (T239.4.2 P1, P2, P3, P9): mbedTLS 3.6 (vendor/mbedtls) over the TCP of https_port.h.
 // TLS 1.2 and 1.3, the chain checked against the roots of https_roots.h only (T239.4 D4); the CTR_DRBG seeded from the true random generator
 // of the host gateware only (trng.h, T239 D7); the gate of S25 with NTP once (T239.4 D5). No board header here: https_board.cc is the board's port.
+#define MBEDTLS_ALLOW_PRIVATE_ACCESS    // T239.4.2 D11: a kept session's ticket lifetime and reception time, the handshake's state (resumed or not)
 #include "https.h"
 #include "https_port.h"
 #include "https_roots.h"
@@ -17,6 +18,7 @@
 #include "mbedtls/net_sockets.h"        // the MBEDTLS_ERR_NET_ codes a transport returns (mbedTLS's own sockets are not built)
 #include "mbedtls/platform_time.h"
 #include "mbedtls/platform_util.h"
+#include "mbedtls/sha256.h"
 #include "psa/crypto.h"
 
 #define HTTPS_URL_MAX 3072              // a GitHub release download redirects to a URL of about 1,400 characters (measured 2026-12-18)
@@ -125,6 +127,257 @@ static void logf_(const char *fmt, const char *a = "", const char *b = "", const
     https_port()->log(line);
 }
 
+static void dec(char *out, int64_t v);
+
+// ---- T239.4.2 D10: the watch of the screen --------------------------------------------------------------------------------------------------------------
+
+static https_watch_fn g_watch;
+static void *g_watch_ctx;
+static bool g_stopped;                   // the watch said stop: the transfer that runs ends as "Cancelled"
+
+void https_watch(https_watch_fn fn, void *ctx)
+{
+    g_watch = fn;
+    g_watch_ctx = ctx;
+}
+
+static bool watch(int what, const char *host, int64_t n)
+{
+    if (g_watch && g_watch(g_watch_ctx, what, host, n) != 0) {
+        g_stopped = true;
+    }
+    return g_stopped;
+}
+
+// ---- T239.4.2 D11: the TLS sessions, one per host name --------------------------------------------------------------------------------------------------
+
+#define HTTPS_SESSION_BYTES 1200         // one session as mbedtls_ssl_session_save writes it (GitHub's TLS 1.3 ticket and its secret: measured in run_https_net.sh)
+#define HTTPS_SESSION_MAGIC "TRXTLSS1"
+
+struct Kept {
+    char host[64];                       // "" for a free slot
+    int64_t utc;                         // the wall-clock second the ticket came
+    uint32_t life;                       // the lifetime the server gave it, seconds (at most 7 days: mbedTLS refuses a longer one)
+    uint16_t len;
+    uint8_t blob[HTTPS_SESSION_BYTES];   // mbedtls_ssl_session_save
+};
+static Kept g_kept[HTTPS_SESSIONS_MAX];
+static bool g_kept_changed;
+static bool g_resumed;
+
+static int64_t kept_limit(const Kept &k)
+{
+    const int64_t week = (int64_t)HTTPS_SESSION_DAYS * 86400;
+    return k.life < week ? (int64_t)k.life : week;
+}
+
+// Still good at `now`: not older than 7 days, not past the server's lifetime, not from the future (a clock set back).
+static bool kept_fresh(const Kept &k, int64_t now)
+{
+    return k.host[0] && now >= k.utc && now - k.utc < kept_limit(k);
+}
+
+static int kept_find(const char *host)
+{
+    for (int i = 0; i < HTTPS_SESSIONS_MAX; i++) {
+        if (g_kept[i].host[0] && !strcasecmp(g_kept[i].host, host)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void kept_drop(int i, const char *why)
+{
+    logf_("https: the kept TLS session of %s is deleted unused: %s", g_kept[i].host, why);
+    memset(&g_kept[i], 0, sizeof(g_kept[i]));
+    g_kept_changed = true;
+}
+
+bool https_sessions_changed(void) { return g_kept_changed; }
+bool https_last_resumed(void) { return g_resumed; }
+
+uint32_t https_utc(void)
+{
+    const HttpsPort *p = https_port();
+    return p->clock_valid() ? (uint32_t)p->utc_seconds() : 0;
+}
+
+static void put32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
+    p[3] = (uint8_t)(v >> 24);
+}
+
+static uint32_t get32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+
+// The image: "TRXTLSS1", the count (4), per session the host's length (1), the host, utc (8), life (4), len (2), the bytes; then the SHA-256 of all before it.
+int https_sessions_image(uint8_t *out, size_t cap)
+{
+    const int64_t now = https_port()->utc_seconds();
+    size_t n = 12;
+    uint32_t count = 0;
+    if (cap < n + 32) {
+        return -1;
+    }
+    memcpy(out, HTTPS_SESSION_MAGIC, 8);
+    for (int i = 0; i < HTTPS_SESSIONS_MAX; i++) {
+        const Kept &k = g_kept[i];
+        if (!k.host[0]) {
+            continue;
+        }
+        if (!kept_fresh(k, now)) {                                     // an older one is not written: deleted unused
+            kept_drop(i, "older than its lifetime or 7 days");
+            continue;
+        }
+        const size_t hl = strlen(k.host), need = 1 + hl + 8 + 4 + 2 + k.len;
+        if (n + need + 32 > cap) {
+            return -1;
+        }
+        out[n++] = (uint8_t)hl;
+        memcpy(out + n, k.host, hl);
+        n += hl;
+        put32(out + n, (uint32_t)(uint64_t)k.utc);
+        put32(out + n + 4, (uint32_t)((uint64_t)k.utc >> 32));
+        put32(out + n + 8, k.life);
+        out[n + 12] = (uint8_t)k.len;
+        out[n + 13] = (uint8_t)(k.len >> 8);
+        n += 14;
+        memcpy(out + n, k.blob, k.len);
+        n += k.len;
+        count++;
+    }
+    put32(out + 8, count);
+    if (mbedtls_sha256(out, n, out + n, 0) != 0) {
+        return -1;
+    }
+    g_kept_changed = false;
+    return (int)(n + 32);
+}
+
+int https_sessions_take(const uint8_t *img, size_t n)
+{
+    memset(g_kept, 0, sizeof(g_kept));
+    g_kept_changed = false;
+    uint8_t sum[32];
+    if (n < 12 + 32 || memcmp(img, HTTPS_SESSION_MAGIC, 8) != 0 || mbedtls_sha256(img, n - 32, sum, 0) != 0 || memcmp(sum, img + n - 32, 32) != 0) {
+        g_kept_changed = true;                                         // the file is written over at the next image
+        return -1;
+    }
+    const uint32_t count = get32(img + 8);
+    const int64_t now = https_port()->utc_seconds();
+    size_t at = 12, end = n - 32;
+    int kept = 0;
+    for (uint32_t c = 0; c < count; c++) {
+        if (at + 1 > end) {
+            g_kept_changed = true;
+            return -1;
+        }
+        const size_t hl = img[at];
+        if (at + 1 + hl + 14 > end || hl == 0 || hl >= sizeof(g_kept[0].host)) {
+            memset(g_kept, 0, sizeof(g_kept));
+            g_kept_changed = true;
+            return -1;
+        }
+        Kept k;
+        memset(&k, 0, sizeof(k));
+        memcpy(k.host, img + at + 1, hl);
+        at += 1 + hl;
+        k.utc = (int64_t)((uint64_t)get32(img + at) | (uint64_t)get32(img + at + 4) << 32);
+        k.life = get32(img + at + 8);
+        k.len = (uint16_t)(img[at + 12] | img[at + 13] << 8);
+        at += 14;
+        if (k.len == 0 || k.len > sizeof(k.blob) || at + k.len > end) {
+            memset(g_kept, 0, sizeof(g_kept));
+            g_kept_changed = true;
+            return -1;
+        }
+        memcpy(k.blob, img + at, k.len);
+        at += k.len;
+        mbedtls_ssl_session s;                                         // a session of another mbedTLS build or options is refused here (its own header)
+        mbedtls_ssl_session_init(&s);
+        const bool loads = mbedtls_ssl_session_load(&s, k.blob, k.len) == 0;
+        mbedtls_ssl_session_free(&s);
+        if (!loads || !kept_fresh(k, now) || kept_find(k.host) >= 0 || kept >= HTTPS_SESSIONS_MAX) {
+            logf_("https: the kept TLS session of %s is deleted unused: %s", k.host, !loads ? "it does not load (another build)" : "older than its lifetime or 7 days");
+            g_kept_changed = true;
+            continue;
+        }
+        g_kept[kept++] = k;
+    }
+    return kept;
+}
+
+// After the handshake: a NewSessionTicket the server sent is kept as the session of this host (the last one wins). Its bytes never reach the log.
+static void kept_store(mbedtls_ssl_context *ssl, const char *host)
+{
+    mbedtls_ssl_session s;
+    mbedtls_ssl_session_init(&s);
+    if (mbedtls_ssl_get_session(ssl, &s) != 0) {
+        mbedtls_ssl_session_free(&s);
+        return;
+    }
+    Kept k;
+    memset(&k, 0, sizeof(k));
+    size_t len = 0;
+    const int r = strlen(host) < sizeof(k.host) ? mbedtls_ssl_session_save(&s, k.blob, sizeof(k.blob), &len) : -1;
+    k.life = s.ticket_lifetime;
+    mbedtls_ssl_session_free(&s);
+    if (r != 0 || len == 0 || k.life == 0) {
+        logf_("https: the TLS session of %s is not kept (%s)", host, r != 0 ? "it does not fit" : "the server gave it no lifetime");
+        return;
+    }
+    snprintf(k.host, sizeof(k.host), "%s", host);
+    k.utc = https_port()->utc_seconds();
+    k.len = (uint16_t)len;
+    int i = kept_find(host);
+    for (int j = 0; i < 0 && j < HTTPS_SESSIONS_MAX; j++) {
+        i = g_kept[j].host[0] ? -1 : j;
+    }
+    if (i < 0) {                                                       // full: the oldest goes
+        i = 0;
+        for (int j = 1; j < HTTPS_SESSIONS_MAX; j++) {
+            i = g_kept[j].utc < g_kept[i].utc ? j : i;
+        }
+    }
+    g_kept[i] = k;
+    g_kept_changed = true;
+    char life[24], bytes[24];
+    dec(life, k.life);
+    dec(bytes, (int64_t)len);
+    logf_("https: %s: a TLS session is kept (the server's lifetime %s s, %s bytes)", host, life, bytes);
+}
+
+// Before the handshake: the kept session of the host, when it is still good, is offered (mbedTLS sends its ticket; the server takes it or does a full handshake).
+// The ticket's age is counted on mbedTLS's millisecond clock (mbedtls_ms_time, which starts at every boot): it is set from the wall-clock second it came.
+static bool kept_offer(mbedtls_ssl_context *ssl, const char *host)
+{
+    const int i = kept_find(host);
+    if (i < 0) {
+        return false;
+    }
+    const int64_t now = https_port()->utc_seconds();
+    if (!kept_fresh(g_kept[i], now)) {
+        kept_drop(i, "older than its lifetime or 7 days");
+        return false;
+    }
+    mbedtls_ssl_session s;
+    mbedtls_ssl_session_init(&s);
+    int r = mbedtls_ssl_session_load(&s, g_kept[i].blob, g_kept[i].len);
+    if (r == 0) {
+        s.ticket_reception_time = mbedtls_ms_time() - (mbedtls_ms_time_t)(now - g_kept[i].utc) * 1000;
+        r = mbedtls_ssl_set_session(ssl, &s);
+    }
+    mbedtls_ssl_session_free(&s);
+    if (r != 0) {
+        kept_drop(i, "it does not load");
+        return false;
+    }
+    return true;
+}
+
 // ---- the client: roots, configuration, seed --------------------------------------------------------------------------------------------------------------
 
 static mbedtls_x509_crt g_roots;
@@ -163,6 +416,7 @@ static bool client_init(void)            // under the port's lock
     mbedtls_ssl_conf_groups(&g_conf, g_groups);
     mbedtls_ssl_conf_rng(&g_conf, mbedtls_ctr_drbg_random, &g_drbg);
     mbedtls_ssl_conf_read_timeout(&g_conf, HTTPS_TIMEOUT_MS);
+    mbedtls_ssl_conf_tls13_enable_signal_new_session_tickets(&g_conf, MBEDTLS_SSL_TLS1_3_SIGNAL_NEW_SESSION_TICKETS_ENABLED);   // D11: fill() keeps them
     g_init = 1;
     g_init_why[0] = 0;
     return true;
@@ -405,6 +659,7 @@ static void dec(char *out, int64_t v)        // v >= 0, into at least 21 bytes
 
 struct Conn {
     int h;                               // the port's connection
+    const char *host;                    // the host of this exchange (D11: the session a NewSessionTicket gives is kept under it)
     mbedtls_ssl_context ssl;
     uint8_t rx[HTTPS_RX];
     int rpos, rlen;
@@ -440,16 +695,29 @@ static int bio_recv(void *ctx, unsigned char *buf, size_t len, uint32_t timeout)
     if (wait > left) {
         wait = (int)left;
     }
-    int n = https_port()->recv(c->h, buf, len, wait);
-    if (n > 0) {
-        c->bytes += n;
+    for (;;) {                                                    // D10: in slices of 250 ms, so a cancel of the screen stops a read that waits
+        if (watch(HTTPS_W_POLL, c->host, 0)) {
+            return MBEDTLS_ERR_NET_RECV_FAILED;
+        }
+        const int slice = wait < 250 ? wait : 250;
+        int n = https_port()->recv(c->h, buf, len, slice);
+        if (n == -2 && wait > slice) {
+            wait -= slice;
+            continue;
+        }
+        if (n > 0) {
+            c->bytes += n;
+        }
+        return n >= 0 ? n : n == -2 ? MBEDTLS_ERR_SSL_TIMEOUT : MBEDTLS_ERR_NET_RECV_FAILED;
     }
-    return n >= 0 ? n : n == -2 ? MBEDTLS_ERR_SSL_TIMEOUT : MBEDTLS_ERR_NET_RECV_FAILED;
 }
 
 static int bio_send(void *ctx, const unsigned char *buf, size_t len)
 {
     Conn *c = (Conn *)ctx;
+    if (watch(HTTPS_W_POLL, c->host, 0)) {
+        return MBEDTLS_ERR_NET_SEND_FAILED;
+    }
     int n = https_port()->send(c->h, buf, len);
     return n > 0 ? n : MBEDTLS_ERR_NET_SEND_FAILED;
 }
@@ -467,7 +735,11 @@ static bool fill(Conn *c)
             c->rlen = r;
             return true;
         }
-        if (r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE || r == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) {
+        if (r == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) {         // D11: the session of this host, kept for the next connection
+            kept_store(&c->ssl, c->host);
+            continue;
+        }
+        if (r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE) {
             continue;
         }
         if (r == 0 || r == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY) {
@@ -664,6 +936,10 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
             return status;                                        // the body of an error is not the file: it does not reach the sink
         }
         c->head = false;                                          // the body: only the window of HTTPS_PROGRESS from here
+        if (watch(HTTPS_W_BODY, u.host, chunked ? -1 : clen)) {
+            say(why, whylen, "Cancelled");
+            return -1;
+        }
         int64_t moved = 0;
         int r = 0;
         if (chunked) {
@@ -719,16 +995,22 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
     } while (true);
 }
 
-// Connect, handshake (the certificate checked against the roots and the host name), exchange, close.
-static int fetch_one(Conn *c, https_sink sink, void *ctx, char *why, int whylen)
+// offer: the kept session of the host may be offered (D11). *again: the handshake failed with a session offered (a server that does not speak TLS 1.3 refuses
+// a TLS 1.3 session's hello): the session is dropped and the caller connects once more without it.
+static int fetch_try(Conn *c, https_sink sink, void *ctx, char *why, int whylen, bool offer, bool *again)
 {
     const HttpsPort *p = https_port();
+    *again = false;
     Url u;
     if (!parse_url(c->url, &u, why, whylen)) {
         return -1;
     }
     if (!host_allowed(u.host)) {
         say(why, whylen, "Not fetched: %s is not one of the GitHub hosts the registry downloads from", u.host);
+        return -1;
+    }
+    if (watch(HTTPS_W_CONNECT, u.host, 0)) {
+        say(why, whylen, "Cancelled");
         return -1;
     }
     char cwhy[80] = "";
@@ -755,10 +1037,30 @@ static int fetch_one(Conn *c, https_sink sink, void *ctx, char *why, int whylen)
         say(why, whylen, "No TLS session for %s (%s)", u.host, code);
     } else {
         mbedtls_ssl_set_bio(&c->ssl, c, bio_send, 0, bio_recv);
-        do {
-            r = mbedtls_ssl_handshake(&c->ssl);
-        } while (r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE);
-        if (r != 0) {
+        c->host = u.host;
+        const bool offered = offer && kept_offer(&c->ssl, u.host);   // D11
+        const int64_t t0 = p->ms_now();
+        bool chain = false;                                         // mbedTLS's handshake entered the server's certificate: a full handshake
+        g_resumed = false;
+        r = 0;
+        while (!mbedtls_ssl_is_handshake_over(&c->ssl)) {           // mbedtls_ssl_handshake() step by step, to see the states it passes
+            const int st = c->ssl.state;
+            chain = chain || st == MBEDTLS_SSL_SERVER_CERTIFICATE || st == MBEDTLS_SSL_CERTIFICATE_REQUEST;
+            r = mbedtls_ssl_handshake_step(&c->ssl);
+            if (r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE) {
+                r = 0;
+                continue;
+            }
+            if (r != 0) {
+                break;
+            }
+        }
+        char ms[24];
+        dec(ms, p->ms_now() - t0);
+        if (r != 0 && g_stopped) {
+            say(why, whylen, "Cancelled");
+            logf_("https: %s: the handshake is cancelled after %s ms", u.host, ms);
+        } else if (r != 0) {
             uint32_t f = mbedtls_ssl_get_verify_result(&c->ssl);
             if (r == MBEDTLS_ERR_X509_CERT_VERIFY_FAILED && f != 0 && f != (uint32_t)-1) {
                 say(why, whylen, "The certificate of %s is refused: %s", u.host, verify_text(f));
@@ -768,8 +1070,22 @@ static int fetch_one(Conn *c, https_sink sink, void *ctx, char *why, int whylen)
                 say(why, whylen, r == MBEDTLS_ERR_SSL_TIMEOUT ? "%s did not answer the TLS handshake in time" : "The TLS handshake with %s failed (%s)", u.host, code);
             }
             logf_("https: %s: %s", u.host, why && whylen > 0 ? why : "handshake failed");
+            const int k = kept_find(u.host);
+            if (offered && k >= 0 && !(r == MBEDTLS_ERR_X509_CERT_VERIFY_FAILED && f != 0 && f != (uint32_t)-1)) {
+                kept_drop(k, "the handshake that offered it failed; once more without it");
+                *again = true;
+            }
         } else {
-            logf_("https: %s: %s %s, the chain checked against the built-in roots", u.host, mbedtls_ssl_get_version(&c->ssl), mbedtls_ssl_get_ciphersuite(&c->ssl));
+            g_resumed = offered && !chain;                          // D11: mbedTLS took the PSK path (ENCRYPTED_EXTENSIONS to SERVER_FINISHED, no certificate)
+            if (g_resumed) {
+                logf_("https: %s: %s %s, resumed with the kept session", u.host, mbedtls_ssl_get_version(&c->ssl), mbedtls_ssl_get_ciphersuite(&c->ssl));
+            } else {
+                logf_("https: %s: %s %s, the chain checked against the built-in roots", u.host, mbedtls_ssl_get_version(&c->ssl), mbedtls_ssl_get_ciphersuite(&c->ssl));
+                if (offered) {
+                    logf_("https: %s did not take the kept session: a full handshake", u.host);
+                }
+            }
+            logf_("https: %s: handshake %s ms (%s)", u.host, ms, g_resumed ? "resumed" : "full");
             status = exchange(c, u, sink, ctx, why, whylen);
             mbedtls_ssl_close_notify(&c->ssl);
         }
@@ -777,7 +1093,20 @@ static int fetch_one(Conn *c, https_sink sink, void *ctx, char *why, int whylen)
     mbedtls_ssl_free(&c->ssl);
     p->close(c->h);
     c->h = -1;
+    c->host = 0;
+    if (g_stopped) {
+        say(why, whylen, "Cancelled");
+        return -1;
+    }
     return status;
+}
+
+// Connect, handshake (the certificate checked against the roots and the host name), exchange, close. D11: a refused resumption is never an error the person sees.
+static int fetch_one(Conn *c, https_sink sink, void *ctx, char *why, int whylen)
+{
+    bool again;
+    const int st = fetch_try(c, sink, ctx, why, whylen, true, &again);
+    return again ? fetch_try(c, sink, ctx, why, whylen, false, &again) : st;
 }
 
 static int get_locked(const char *url, https_sink sink, void *ctx, char *why, int whylen)
@@ -846,6 +1175,7 @@ int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen
         say(why, whylen, "Another HTTPS transfer is running");
         return -1;
     }
+    g_stopped = false;
     int r = get_locked(url, sink, ctx, why, whylen);
     p->unlock();
     return r;

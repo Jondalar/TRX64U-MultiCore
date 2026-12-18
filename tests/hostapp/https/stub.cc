@@ -1,6 +1,7 @@
 // T239.4.2 Mac test (tests/hostapp/https): the board below https_board.cc - FreeRTOS ticks, NetworkInterface, the Network settings, lwIP's
 // sockets (the Mac's own), the core lock, lwIP's SNTP client and the RTC (fakes the test steers, stub_ctl.h).
 #include "stub_ctl.h"
+#include <sys/time.h>
 #include "FreeRTOS.h"
 #include "task.h"
 #include "network_interface.h"
@@ -36,7 +37,21 @@ static int64_t ntp_due = -1;            // the tick at which the fake answer com
 static int tcpip_depth;
 
 void stub_critical(int in) { (void)in; }
-TickType_t xTaskGetTickCount(void) { return (TickType_t)stub_ticks; }
+// with the Mac's clock (the network test) the ticks are the Mac's too, so the log's handshake times are measured (T239.4.2 D11)
+TickType_t xTaskGetTickCount(void)
+{
+    if (stub_real_clock && stub_net) {
+        static int64_t base_us = -1;
+        struct timeval tv;
+        gettimeofday(&tv, 0);
+        const int64_t us = (int64_t)tv.tv_sec * 1000000 + tv.tv_usec;
+        if (base_us < 0) {
+            base_us = us;
+        }
+        return (TickType_t)((us - base_us) / (1000000 / configTICK_RATE_HZ));   // since the first call: a 32-bit tick count does not wrap in a test
+    }
+    return (TickType_t)stub_ticks;
+}
 void vTaskDelay(TickType_t ticks)
 {
     stub_ticks += ticks ? ticks : 1;

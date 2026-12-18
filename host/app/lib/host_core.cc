@@ -100,11 +100,12 @@ static const HcKey KEYMAP[] = {
     // F5 Download (T328 D15, D16, D21): RETURN and I install or update, D downloads only, DEL removes after a question, U updates every row marked update after a question
     K(HCX_DOWNLOAD, KEY_UP, CURSOR_UP), K(HCX_DOWNLOAD, KEY_DOWN, CURSOR_DOWN), K(HCX_DOWNLOAD, KEY_RETURN, DL_INSTALL), LET(HCX_DOWNLOAD, 'i', DL_KEY_INSTALL),
     LET(HCX_DOWNLOAD, 'd', DL_DOWNLOAD), K(HCX_DOWNLOAD, KEY_DELETE, DL_REMOVE), K(HCX_DOWNLOAD, KEY_BACK, DL_REMOVE), LET(HCX_DOWNLOAD, 'u', DL_ALL),
+    LET(HCX_DOWNLOAD, 'r', DL_READ),                          // T239.4.2 D10: R reads the registries anew
     K(HCX_DL_ASK, KEY_RETURN, DL_YES), K(HCX_DL_ASK, KEY_ESCAPE, DL_NO), K(HCX_DL_ASK, HC_KEY_ANY, DL_NO),
     K(HCX_DL_HOME, KEY_LEFT, DL_HOME_PREV), K(HCX_DL_HOME, KEY_RIGHT, DL_HOME_NEXT), K(HCX_DL_HOME, KEY_RETURN, DL_YES), K(HCX_DL_HOME, KEY_ESCAPE, DL_NO),
     K(HCX_DL_HOME, HC_KEY_ANY, DL_NO),
     K(HCX_DL_GATE, KEY_RETURN, DL_RETRY),
-    K(HCX_DL_BUSY, KEY_ESCAPE, BACK),
+    K(HCX_DL_BUSY, KEY_ESCAPE, BACK), K(HCX_DL_BUSY, KEY_BREAK, BACK),       // T239.4.2 D10: <- or RUN/STOP stops the read, as a download
     // F8, the WiFi page
     K(HCX_WIFI, KEY_ESCAPE, BACK), K(HCX_WIFI, KEY_BREAK, BACK), K(HCX_WIFI, KEY_UP, CURSOR_UP), K(HCX_WIFI, KEY_DOWN, CURSOR_DOWN),
     K(HCX_WIFI, KEY_LEFT, WIFI_DEC), K(HCX_WIFI, KEY_RIGHT, WIFI_INC), K(HCX_WIFI, KEY_RETURN, WIFI_ACTIVATE), K(HCX_WIFI, KEY_SPACE, WIFI_INC),
@@ -162,7 +163,7 @@ bool hc_ctx_is_list(int ctx)
 
 int hc_resolve(int ctx, int key)
 {
-    if (ctx != HCX_PICTURE && ctx != HCX_FIND && ctx != HCX_WIZARD) {
+    if (ctx != HCX_PICTURE && ctx != HCX_FIND && ctx != HCX_WIZARD && ctx != HCX_DL_BUSY) {   // D10: a read or a download of F5 ends before F5 is left
         int a = find_in(HCX_GLOBAL, key);
         if (a != HCA_NONE) {
             return a;
@@ -175,7 +176,7 @@ int hc_resolve(int ctx, int key)
 bool hc_act_in_ctx(int ctx, int act)
 {
     for (unsigned i = 0; i < sizeof(KEYMAP) / sizeof(KEYMAP[0]); i++) {
-        if (KEYMAP[i].act == act && (KEYMAP[i].ctx == ctx || KEYMAP[i].ctx == HCX_GLOBAL || (KEYMAP[i].ctx == HCX_LIST && hc_ctx_is_list(ctx)))) {
+        if (KEYMAP[i].act == act && (KEYMAP[i].ctx == ctx || (KEYMAP[i].ctx == HCX_GLOBAL && ctx != HCX_DL_BUSY) || (KEYMAP[i].ctx == HCX_LIST && hc_ctx_is_list(ctx)))) {
             return true;
         }
     }
@@ -283,8 +284,9 @@ static const Seg F_EDIT[] = { SEL, S2("%/% move", ENTRY_MOVE_UP, ENTRY_MOVE_DOWN
 static const Seg F_EDIT_PLAIN[] = { SEL, S2("%/% move", ENTRY_MOVE_UP, ENTRY_MOVE_DOWN), S1("% auto", ENTRY_DEFAULT), S1("% rename", ENTRY_RENAME),
                                     S1("% twice removes", ENTRY_REMOVE) };   // the same without "config of this core", for a selected row that has none
 static const Seg F_DOWNLOAD[] = { SEL, S2("% or % install or update", DL_INSTALL, DL_KEY_INSTALL), S1("% download", DL_DOWNLOAD), S1("% remove", DL_REMOVE),
-                                  S1("% update all", DL_ALL), PIC };       // T328 D15, D16, D21: U only while a row is marked update (else HCF_DL_NOU); V as in UI-1
-static const Seg F_DL_NOU[] = { SEL, S2("% or % install or update", DL_INSTALL, DL_KEY_INSTALL), S1("% download", DL_DOWNLOAD), S1("% remove", DL_REMOVE), PIC };
+                                  S1("% update all", DL_ALL), S1("% read again", DL_READ), PIC };   // T328 D15, D16, D21: U only while a row is marked update (else HCF_DL_NOU); V as in UI-1
+static const Seg F_DL_NOU[] = { SEL, S2("% or % install or update", DL_INSTALL, DL_KEY_INSTALL), S1("% download", DL_DOWNLOAD), S1("% remove", DL_REMOVE),
+                                S1("% read again", DL_READ), PIC };       // T239.4.2 D10: R
 static const Seg F_DL_ASK[] = { S1("% yes", DL_YES), S1("% no", DL_NO) };
 static const Seg F_DL_HOME[] = { S2("%/% medium", DL_HOME_PREV, DL_HOME_NEXT), S1("% yes", DL_YES), S1("% no", DL_NO) };
 static const Seg F_DL_GATE[] = { S1("% try again", DL_RETRY) };            // T328 D20

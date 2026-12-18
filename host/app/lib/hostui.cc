@@ -100,6 +100,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <time.h>
 #include "gitinfo.h"
 #include "menusnap.h"
 #include "startlog.h"
@@ -1572,13 +1573,14 @@ static void build_net_data(lv_obj_t *p)
 }
 
 // F5 Download (T328 D15-D22, T239.4.2): the sub line, the column heads, the rows (Name, Version, Registry, the mark at the right; the host row first, set apart: D18),
-// the help under them (the question or the note in its place), the bar of a download over the list (D22), the box of the four checks (D20).
+// the help under them (the question or the note in its place), the bar of a download over the list (D22), the box of the four checks (D20). T239.4.2 D10:
+// the bar's box sits in the middle of the page and names the step (the app, a connection, an index, the bytes); the read of the indexes shows it too.
 #define DL_COLS 3
 static lv_obj_t *dl_sub, *dl_pos, *dl_empty, *dl_gate, *dl_gate_v[4], *dl_why;
 static TrxCells dl_head;
 static TrxBoxRow dl_row[HC_DL_ROWS];
 static lv_obj_t *dl_reg[HC_DL_ROWS], *dl_badge[HC_DL_ROWS], *dl_badge_l[HC_DL_ROWS];
-static lv_obj_t *dl_bar_box, *dl_bar_title, *dl_bar_bytes, *dl_bar_step, *dl_bar;
+static lv_obj_t *dl_bar_box, *dl_bar_title, *dl_bar_what, *dl_bar_bytes, *dl_bar_step, *dl_bar;
 static TrxHelp dl_help;
 static int dl_y0, dl_pitch, dl_sh, dl_hgap, dl_nrows;
 static int dl_col_x(int k) { return k == 1 ? CW * (COMPACT ? 45 : 46) / 100 : CW * (COMPACT ? 58 : 62) / 100; }     // 480p: the registry's name has the room the badge leaves (the help names it whole)
@@ -1637,13 +1639,16 @@ static void build_download(void)
         lv_label_set_long_mode(dl_why, LV_LABEL_LONG_WRAP);
         lv_obj_set_width(dl_why, CW);
     }
-    BSTEP {                                                      // D22: the bar over the list
-        const int bw = CW - 2 * (COMPACT ? 16 : 40), bx = CX0 + (CW - bw) / 2, by = dl_y0 + dl_pitch, bhh = COMPACT ? 92 : 104;
+    BSTEP {                                                      // D22: the bar over the list; D10: in the middle of the page, with the step under the title
+        const int lt = lv_font_get_line_height(F_TEXT), ls = lv_font_get_line_height(F_SMALL), ph = COMPACT ? 12 : 14, gap = COMPACT ? 6 : 8;
+        const int y_what = 10 + lt + 2, y_bar = y_what + ls + gap, y_bytes = y_bar + ph + gap, bhh = y_bytes + ls + 10;
+        const int bw = CW - 2 * (COMPACT ? 16 : 40), bx = CX0 + (CW - bw) / 2, by = (CH - bhh) / 2;
         dl_bar_box = trx_box(p, bx, by, bw, bhh, C_PANEL2, 1, C_HOST);
         dl_bar_title = trx_line1(trx_lbl_fit(trx_txt(dl_bar_box, 14, 10, "", F_TEXT, C_INK, bw - 28), bw - 28));
-        dl_bar = trx_pbar(dl_bar_box, 14, COMPACT ? 38 : 42, bw - 30, COMPACT ? 12 : 14, C_PANEL, C_HOST);
-        dl_bar_bytes = trx_line1(trx_lbl_fit(trx_txt(dl_bar_box, 14, COMPACT ? 58 : 66, "", F_SMALL, C_MUTED, bw - 28), bw - 28));
-        dl_bar_step = trx_line1(trx_lbl_fit(trx_txt(dl_bar_box, 14, COMPACT ? 58 : 66, "", F_SMALL, C_INK, 140), 140));
+        dl_bar_what = trx_line1(trx_lbl_fit(trx_txt(dl_bar_box, 14, y_what, "", F_SMALL, C_MUTED, bw - 28), bw - 28));
+        dl_bar = trx_pbar(dl_bar_box, 14, y_bar, bw - 30, ph, C_PANEL, C_HOST);
+        dl_bar_bytes = trx_line1(trx_lbl_fit(trx_txt(dl_bar_box, 14, y_bytes, "", F_SMALL, C_MUTED, bw - 28 - 150), bw - 28 - 150));
+        dl_bar_step = trx_line1(trx_lbl_fit(trx_txt(dl_bar_box, 14, y_bytes, "", F_SMALL, C_INK, 140), 140));
         trx_lbl_hide(dl_bar_box, true);
     }
 }
@@ -1697,8 +1702,9 @@ static void update_download(void)
     trx_lbl_hide(dl_bar_box, !v.busy);
     if (v.busy) {
         trx_lbl_set(dl_bar_title, v.ptitle);
+        trx_lbl_set(dl_bar_what, v.pwhat);
         char b[96];
-        snprintf(b, sizeof(b), "%s, %s", v.pbytes, v.ppct);
+        snprintf(b, sizeof(b), "%s%s%s", v.pbytes, v.pbytes[0] && v.ppct[0] ? ", " : "", v.ppct);
         trx_lbl_set(dl_bar_bytes, b);
         trx_lbl_set(dl_bar_step, v.pstep);
         const int sw = trx_text_w(v.pstep, F_SMALL);
@@ -1707,7 +1713,7 @@ static void update_download(void)
     }
     trx_lbl_set(dl_help.help, v.note[0] || nolist ? "" : v.help);
     trx_question_line(dl_help.note, v.note, tone_col(v.note_tone));
-    set_foot(foot_label, v.foot >= 0 ? hc_foot(v.foot) : "");
+    set_foot(foot_label, hc_dl_foot(&v));
 }
 
 // The screen's side of F5's actions (host_core_dl.cc): a download draws its bar and reads <- between its chunks
@@ -1734,6 +1740,56 @@ static int dl_media(void *, char out[][12], int max)
     return k;
 }
 static uint32_t dl_now(void *) { return now_ms(); }
+// T239.4.2 D10: the read of F5's indexes on a task of its own, with the UI task's stack (the TLS handshake ran there before); it ends itself
+static void (*dl_task_fn)(void *);
+static void *dl_task_arg;
+#ifdef HOSTUI_RENDER_TEST
+static bool dl_defer;                                            // the bench holds the read until hostui_test_dl_run (the overlay and <- while it runs)
+static bool dl_spawn(void *, void (*fn)(void *), void *arg)
+{
+    dl_task_fn = fn;
+    dl_task_arg = arg;
+    if (!dl_defer) {
+        dl_task_fn = 0;
+        fn(arg);
+    }
+    return true;
+}
+#else
+static void dl_task(void *)
+{
+    dl_task_fn(dl_task_arg);
+    vTaskDelete(NULL);
+}
+static bool dl_spawn(void *, void (*fn)(void *), void *arg)
+{
+    dl_task_fn = fn;
+    dl_task_arg = arg;
+    return xTaskCreate(dl_task, "Registry", 8 * configMINIMAL_STACK_SIZE, NULL, tskIDLE_PRIORITY + 1, NULL) == pdPASS;
+}
+#endif
+static void dl_when(void *, uint32_t utc, char *out, int n)
+{
+    const time_t t = (time_t)utc;
+    struct tm tm;
+#ifdef HOSTUI_RENDER_TEST
+    const bool ok = gmtime_r(&t, &tm) != 0;                      // the bench: UTC, the same on every machine
+#else
+    const bool ok = localtime_r(&t, &tm) != 0;                   // the RTC's zone, as https_board.cc turns it into UTC
+#endif
+    if (!ok) {
+        out[0] = 0;
+        return;
+    }
+    snprintf(out, (size_t)n, "%04u/%02u/%02u %02u:%02u", (unsigned)tm.tm_year + 1900, (unsigned)tm.tm_mon + 1, (unsigned)tm.tm_mday, (unsigned)tm.tm_hour, (unsigned)tm.tm_min);
+}
+// each pass of the loop: the read's step on the overlay, its end
+static void dl_tick(void)
+{
+    if (hc_dl_poll() && have_ui && nv.view == V_DOWNLOAD) {
+        update_download();
+    }
+}
 
 static void net_note(const char *s, int tone)
 {
@@ -5153,7 +5209,7 @@ static void fh_progress(void *, int pct, const char *what)
 static bool fh_abort(void *) { return abort_key(); }
 static void dlfh_init(void)
 {
-    static const HcDlEnv de = { dl_paint, dl_abort, dl_update_txu, dl_media, dl_now, 0 };
+    static const HcDlEnv de = { dl_paint, dl_abort, dl_update_txu, dl_media, dl_now, dl_spawn, dl_when, 0 };
     hc_dl_init(&de);
     static const HcFhEnv fe = { fh_progress, fh_abort, 0 };
     hc_fh_init(&fe);
@@ -5357,6 +5413,7 @@ void hostui_run(void)
             bling_led_enable();              // T290 D4: the keyboard LED chain stays dark until the menu is up, unless the direct phase enabled it (D9; it would take the keyboard board's one announce from a stock firmware)
         }
         picture_tick();                      // T164: the hot-plug follow and the question's timer
+        dl_tick();                           // T239.4.2 D10: F5's read on its task
         if (!nk && (need_full || need_sel)) {
             apply_updates();
         }
@@ -5429,6 +5486,18 @@ int hostui_test_build_steps(void)                // one main-loop pass of the bu
     return n;
 }
 bool hostui_test_job_active(void) { return sj_active(); }
+void hostui_test_dl_defer(bool on) { dl_defer = on; }      // T239.4.2 D10: F5's read waits for hostui_test_dl_run
+lv_obj_t *hostui_test_dl_box(void) { return dl_bar_box; }  // its overlay, for the bench's geometry (R1, R2)
+bool hostui_test_dl_run(void)                               // the held read runs, then one pass of the loop's tick; false: none was held
+{
+    void (*fn)(void *) = dl_task_fn;
+    dl_task_fn = 0;
+    if (fn) {
+        fn(dl_task_arg);
+    }
+    dl_tick();
+    return fn != 0;
+}
 int hostui_test_job_state(void) { return sj.job ? sj.job->state : (int)HCJ_DONE; }
 bool hostui_test_job_step(void) { return sj_pump(); }
 void hostui_test_job_async(bool on) { hostui_test_async_jobs = on; }
@@ -5672,6 +5741,14 @@ int hostui_test_foot_overflow(void)
         lv_point_t sz;
         lv_text_get_size(&sz, f, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
         bad += COMPACT ? sz.x > 2 * (SW - 20) - 40 : sz.x > SW - 28;     // the compact footer has two lines
+    }
+    static const int paged[] = { HCF_DOWNLOAD, HCF_DL_NOU };          // T328 D15: F5's list longer than its window adds "+/- page"
+    for (unsigned v = 0; v < sizeof(paged) / sizeof(paged[0]); v++) {
+        char b[320];
+        const char *f = hc_foot_page(b, sizeof(b), hc_foot(paged[v]), HCX_DOWNLOAD);
+        lv_point_t sz;
+        lv_text_get_size(&sz, f, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        bad += COMPACT ? sz.x > 2 * (SW - 20) - 40 : sz.x > SW - 28;
     }
     return bad;
 }

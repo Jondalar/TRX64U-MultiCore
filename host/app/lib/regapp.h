@@ -65,6 +65,9 @@ struct RegApp {
     const char *(*result_str)(int r);                                     // the free functions of regclient.h
     bool (*home_medium)(const BootCfg *cfg, char *out, int cap);
     bool (*source_url)(const char *typed, char *out, int cap, char *name, int ncap);
+    bool (*index_kept)(RegClient *c);                                     // T239.4.2 D10
+    RcResult (*index_read)(RegClient *c, HttpsGate *g);                   // on a task of its own: the screen calls nothing else of the table until it returned
+    RcResult (*index_take)(RegClient *c);
 };
 
 #endif

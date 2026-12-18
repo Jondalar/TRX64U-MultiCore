@@ -87,8 +87,9 @@
 #define MBEDTLS_KEY_EXCHANGE_ECDHE_ECDSA_ENABLED
 #define MBEDTLS_KEY_EXCHANGE_ECDHE_RSA_ENABLED
 #define MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_EPHEMERAL_ENABLED
+#define MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_PSK_EPHEMERAL_ENABLED  /* T239.4.2 D11: a kept ticket resumes (psk_dhe_ke): no certificate chain, still ECDHE */
 #define MBEDTLS_SSL_TLS1_3_COMPATIBILITY_MODE    /* the middlebox compatibility mode of RFC 8446 D.4 */
-#define MBEDTLS_SSL_SESSION_TICKETS              /* a TLS 1.3 server's NewSessionTicket is read and dropped */
+#define MBEDTLS_SSL_SESSION_TICKETS              /* T239.4.2 D11: a TLS 1.3 server's NewSessionTicket is kept (https.cc) and resumes the next connection */
 #define MBEDTLS_SSL_KEEP_PEER_CERTIFICATE        /* TLS 1.3 requires it */
 #define MBEDTLS_SSL_SERVER_NAME_INDICATION       /* GitHub's hosts pick their certificate by SNI */
 #define MBEDTLS_SSL_EXTENDED_MASTER_SECRET
