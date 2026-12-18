@@ -40,10 +40,30 @@ T327 brings a page more (Flash Health & Maintenance).
 
 | # | Solves | Scenario | Test | Where it runs |
 |---|---|---|---|---|
-| S1 | P1, P2 | F8 shows its rows in sections; each row is in the section of its kind and topic; the selection stays visible while it moves through all sections; `ux-review` PASS at 480p, 720p and 1080p. | menu simulator, ue2emu | by hand |
-| S2 | P3 | T327's page "Flash Health & Maintenance" is reached from the section this spec gives it. | ue2emu | by hand |
-| S4 | P4 | F1 Boot Menu, F3 File Browser, F5 Download Cores, F7 Edit Boot Menu, F8 System, in the keys, the rail and the foot of every host page. | menu simulator, ue2emu | by hand |
-| S3 | P1 | Every row keeps its declared id (`settings.<id>` in `hostdecl.cc`), so the REST interface and the feature files that use them still work. | `tests/hostapp/run.sh`, the host feature files | `tests/hostapp/run.sh` |
+| S1 | P4 | The rail lists F1 Boot menu, F3 File Browser, F5 Download, F7 Edit menu, F8 System, in this order and with today's spelling (D1, D8); the rail stays 137 px wide at 480p and no name is cut. | menu simulator picture at 480p, 720p, 1080p; `tests/hostapp/render` MODES (480p, 720p, 1080p); `tests/hostapp/test_hostcore.cc` (key map) | by hand; `tests/hostapp/run.sh` |
+| S2 | P4 | F5 opens Download, F7 opens Edit menu, F8 opens System; F7 no longer shows the network page, F5 no longer edits the boot menu. The foot of every host page names these keys (D1). | `tools/menusim/host_keys_*.txt` walk with pictures; `test_hostcore.cc`; ue2emu `ab_emu.walk` | by hand; `tests/hostapp/run.sh` |
+| S3 | P4 | F5 Download shows an empty page with the one line "The registry download comes with 0.3.5" until UI-2 fills it (UI-2 S27). | menu simulator picture | by hand |
+| S4 | P1, P2 | F8 System shows a tab strip drawn as the core app's (`coreapp/src/ui.cc`) with 1 Host menu, 2 Network, 3 Flash, 4 Registries; the digits 1-4 pick the tab, the active tab is marked, the selection of the list stays visible on every tab (D4, D14). | menu simulator pictures of the four tabs at 480p, 720p, 1080p; render bench | by hand; `tests/hostapp/run.sh` |
+| S5 | P1 | No title and no sub line stand under the tab strip on any tab (D7). | menu simulator pictures (same as S4) | by hand |
+| S6 | P1, P2 | Tab 1 Host menu holds today's host-menu rows; Bug report, Power cycle and Power off are the last rows, after a divider, each with its letter B, P, O (D5, D11). | menu simulator picture of tab 1; `tests/hostapp/render` rows dump | by hand; `tests/hostapp/run.sh` |
+| S7 | P1 | RETURN on Bug report, Power cycle or Power off and its letter do the same: the question first (RETURN yes, any other key no), then the action (D5). | `tools/menusim` key walk (RETURN and the letter, same pictures); `test_hostcore.cc`; render bench of the question | by hand; `tests/hostapp/run.sh` |
+| S8 | P1 | The info line under the list stays on every tab and shows the help of the selected row (D6). | menu simulator pictures (S4); render bench MODES (the info text is not cut at 480p) | by hand; `tests/hostapp/run.sh` |
+| S9 | P1 | Tab 2 Network shows a box with the Ethernet data and the WiFi data (state, connected to, IP address, MAC) and whether FTP is on, then the rows Ethernet, WiFi, FTP service and Inspect .cfw/.ue2 for ESP32; "Media" is not on it (D9, D10). | menu simulator picture of tab 2 (480p, 720p, 1080p); render rows dump | by hand; `tests/hostapp/run.sh` |
+| S10 | P1 | Tab 3 Flash shows today's flash rows, Format flash drive (T327 D10) among them, with the actions after a divider (D11). T327's own page replaces this content in UI-2 (UI-2 S18). | menu simulator picture of tab 3 | by hand |
+| S11 | P1 | An option changes in its row with LEFT/RIGHT or RETURN; no option opens an overlay; only Ethernet, WiFi, Picture, Setup and Cores and ROMs open a page (D12). | menu simulator key walk (LEFT/RIGHT/RETURN on Boot behaviour and Joystick in menus); `test_hostcore.cc` | by hand; `tests/hostapp/run.sh` |
+| S12 | P6 | The row Ethernet on tab 2 opens the Ethernet page: Status, Active IP address, MAC, Use DHCP and the four rows Static IP, Netmask, Gateway, DNS of Gideon's store "Ethernet Settings"; an address is entered with the WiFi page's text entry; the four rows are dimmed while DHCP is on; ESC returns to tab 2 (D13). | menu simulator pictures (480p, 720p, 1080p) with DHCP on and off; render bench | by hand; `tests/hostapp/run.sh` |
+| S13 | P6 | A change on the Ethernet page is written to the store and applied to the running interface (how is found and recorded in §5). | host test with the stubbed network interface: the store holds the value and the interface is re-addressed | `tests/hostapp/run.sh` |
+| S14 | P1 | Every row keeps its declared id (`settings.<id>` in `hostdecl.cc`), so the REST interface and the feature files that use them still work. | `tests/hostapp/run.sh`, the host feature files, rows dump against `hostdecl.cc` | `tests/hostapp/run.sh` |
+| S15 | P1, P2 | The render bench's MODES check at 480p passes: no object outside or cut on F8, WiFi, and Cores and ROMs. | `tests/hostapp/render/run.sh`: `MODES 480p` without FAIL | `tests/hostapp/render/run.sh` |
+| S16 | P4 | `ab_emu.walk`, `tools/menusim/host_keys_*.txt`, `host_coverage.md` and the goldens follow the new keys, tabs and rows. | `tools/menusim/run.sh --host` over the key files; `tests/hostapp/render` golden `hostrows.txt` | by hand; `tests/hostapp/render/run.sh` |
+| S17 | P1 | UI-2: tab 3 Flash carries T327 D4's page "Flash Health & Maintenance" (options, then actions after the divider). | menu simulator, ue2emu | by hand (owner UI-2) |
+| S18 | P5 | UI-2: tab 4 Registries lists the official registry first (default, not deletable), the user adds one by URL and removes one he added after a question (D14, D16). | menu simulator, ue2emu | by hand (owner UI-2) |
+| S19 | P5 | UI-2: tab 4 holds the option "Show test entries", changed in its row (D12, D14). | menu simulator, ue2emu | by hand (owner UI-2) |
+| S20 | P5 | UI-2: F5 Download: RETURN and I install or update the selected entry (D15); DEL removes after a question, RETURN yes, <- no (D16). | ue2emu | by hand (owner UI-2) |
+| S21 | P5 | UI-2: F5 rows have the columns Name, Version, Registry and the mark at the right, no Maintainer (D17); the host update is the first row, set apart (D18). | menu simulator, ue2emu | by hand (owner UI-2) |
+| S22 | P5 | UI-2: a removed registry's cores stay installed, take no updates and are marked `no source` (D19). | ue2emu | by hand (owner UI-2) |
+| S23 | P5 | UI-2: when nothing can be downloaded F5 shows the box with Network, Clock, TLS and Random generator, the failing one in the error colour, RETURN tries again (D20). | menu simulator, ue2emu | by hand (owner UI-2) |
+| S24 | P5 | UI-2: the placeholder line of S3 is gone once F5 has its content. | menu simulator | by hand (owner UI-2) |
 
 ## §3 Decision
 
