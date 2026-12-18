@@ -28,6 +28,7 @@ struct HcFhView {
 };
 void hc_fh_view(HcFhView *v, int cells);                          // the map in `cells` cells (at most HC_FH_CELLS); the drive is read when the page has not read it since hc_fh_invalidate
 void hc_fh_invalidate(void);                                      // the tab opens, an action ended: read it again
+const char *hc_fh_note(void);                                     // D6: a core larger than the application slot setting, in a whole sentence ("" when none)
 const char *hc_fh_legend(int cls);                                // "free", "slots", "files", "lost"
 
 uint32_t hc_fh_app_slot(void);                                    // D6: the application slot setting in clusters

@@ -19,6 +19,7 @@ uint32_t g_total;
 bool g_medium;                       // D7: the backup goes to the medium (session; DDR2 by default)
 char g_mname[24];                    // the medium's name as the board says it ("SD card", "USB stick"), "" when none is in
 bool g_busy;
+char g_note[200];                    // D6: the note of a core larger than the setting (the page's line is short, the note says it whole)
 
 void copy(char *d, int n, const char *s) { snprintf(d, (size_t)n, "%s", s ? s : ""); }
 
@@ -60,6 +61,7 @@ void check(void)
 {
     memset(&g_v, 0, sizeof(g_v));
     g_total = 0;
+    g_note[0] = 0;
     const char *lab[HC_FH_LINES] = { "Largest free run", "Lost / bad", "Slots", "Check" };
     for (int i = 0; i < HC_FH_LINES; i++) {
         copy(g_v.lab[i], sizeof(g_v.lab[i]), lab[i]);
@@ -109,7 +111,7 @@ void check(void)
     snprintf(g_v.val[1], sizeof(g_v.val[1]), "%u lost, %u bad", (unsigned)h.lost, (unsigned)h.bad);
     g_v.tone[1] = h.lost || h.bad ? HCT_WARN : HCT_OK;
     int k = 0;
-    const char *sn[FH_SLOTS] = { "bitstream", "application", "recovery" };
+    const char *sn[FH_SLOTS] = { "bitstream", "app", "recovery" };              // short: the line fits at 480p
     for (int i = 0; i < FH_SLOTS && k < (int)sizeof(g_v.val[2]) - 2; i++) {
         const FhSlotState &s = h.slot[i];
         k += snprintf(g_v.val[2] + k, sizeof(g_v.val[2]) - k, "%s%s %u%s", i ? ", " : "", sn[i], (unsigned)(s.exists ? s.clusters : s.want),
@@ -121,7 +123,8 @@ void check(void)
     const int cn = (int)sizeof(g_v.val[3]);
     g_v.tone[3] = HCT_WARN;
     if (h.over_n) {
-        snprintf(c, (size_t)cn, "%s needs %u clusters: raise the application slot", h.over[0].name, (unsigned)h.over[0].clusters);
+        snprintf(c, (size_t)cn, "%s needs %u clusters: raise the slot", h.over[0].name, (unsigned)h.over[0].clusters);
+        snprintf(g_note, sizeof(g_note), "%s needs %u clusters: raise the Application slot", h.over[0].name, (unsigned)h.over[0].clusters);
     } else if (!h.slots_ok) {
         snprintf(c, (size_t)cn, "A slot is missing or split: it needs a free run of %u clusters", (unsigned)h.need_run);
         g_v.tone[3] = h.needs_room ? HCT_BAD : HCT_WARN;
@@ -154,6 +157,14 @@ void hc_fh_init(const HcFhEnv *e)
 }
 
 void hc_fh_invalidate(void) { g_valid = false; }
+
+const char *hc_fh_note(void)
+{
+    if (!g_valid) {
+        check();
+    }
+    return g_note;
+}
 
 void hc_fh_view(HcFhView *v, int cells)
 {
@@ -195,7 +206,7 @@ void hc_fh_app_slot_step(int dir, char *note, int n)
     g_valid = false;
     char s[24];
     mib(s, sizeof(s), (uint64_t)v * 4096);
-    snprintf(note, (size_t)n, "Application slot: %u clusters (%s) - the slot follows at the next start", (unsigned)v, s);
+    snprintf(note, (size_t)n, "Application slot: %u clusters (%s), used from the next start", (unsigned)v, s);
 }
 
 bool hc_fh_backup_medium(void) { return g_medium && g_mname[0]; }
@@ -218,9 +229,9 @@ bool hc_fh_busy(void) { return g_busy; }
 void hc_fh_compact_ask(char *q, int n)
 {
     if (hc_fh_backup_medium()) {
-        snprintf(q, (size_t)n, "Compact /Flash? Every file is rewritten, the backup goes to the %s. RETURN = yes, <- = no", g_mname);
+        snprintf(q, (size_t)n, "Compact /Flash, backup on the %s? RETURN = yes, <- = no", g_mname);
     } else {
-        copy(q, n, "Compact /Flash? Every file is rewritten, the backup goes to DDR2 (lost with the power). RETURN = yes, <- = no");
+        copy(q, n, "Compact /Flash, backup in DDR2? RETURN = yes, <- = no");
     }
 }
 
@@ -266,7 +277,7 @@ bool hc_fh_compact(char *note, int n)
     delete sink;
     g_valid = false;
     if (ok) {
-        snprintf(note, (size_t)n, "Compacted: %u files rewritten, the largest free run is %u clusters (was %u)", (unsigned)r.files, (unsigned)r.largest_after,
+        snprintf(note, (size_t)n, "Compacted %u files: largest free run %u clusters (was %u)", (unsigned)r.files, (unsigned)r.largest_after,
                  (unsigned)r.largest_before);
     } else {
         snprintf(note, (size_t)n, "Not compacted: %s", r.why ? r.why : "?");
@@ -283,6 +294,6 @@ bool hc_fh_delete_copy(char *note, int n)
     }
     const bool ok = fh_delete_core_copy(io);
     g_valid = false;
-    copy(note, n, ok ? "The core copy is deleted: the next start of a large core writes it again" : "The core copy could not be deleted");
+    copy(note, n, ok ? "Core copy deleted; the next large core start writes it again" : "The core copy could not be deleted");
     return ok;
 }

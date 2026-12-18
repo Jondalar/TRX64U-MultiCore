@@ -1584,8 +1584,8 @@ static lv_obj_t *dl_reg[HC_DL_ROWS], *dl_badge[HC_DL_ROWS], *dl_badge_l[HC_DL_RO
 static lv_obj_t *dl_bar_box, *dl_bar_title, *dl_bar_bytes, *dl_bar_step, *dl_bar;
 static TrxHelp dl_help;
 static int dl_y0, dl_pitch, dl_sh, dl_hgap, dl_nrows;
-static int dl_col_x(int k) { return k == 1 ? CW * (COMPACT ? 44 : 46) / 100 : CW * (COMPACT ? 60 : 62) / 100; }
-static int dl_badge_w(void) { return COMPACT ? 76 : 92; }
+static int dl_col_x(int k) { return k == 1 ? CW * (COMPACT ? 45 : 46) / 100 : CW * (COMPACT ? 56 : 62) / 100; }     // 480p: the registry's name has the room the badge leaves (the help names it whole)
+static int dl_badge_w(void) { return COMPACT ? 74 : 92; }
 
 static void build_download(void)
 {
@@ -1617,11 +1617,14 @@ static void build_download(void)
             for (int i = i0; i < dl_nrows && i < i0 + 4; i++) {
                 const int vx = dl_col_x(1), rx = dl_col_x(2), bw = dl_badge_w();
                 trx_brow(p, CX0, dl_y0 + i * dl_pitch, CW, dl_sh, ty, vx - 14 - 8, vx, rx - vx - 8, "", true, &dl_row[i]);
-                dl_reg[i] = trx_lbl_fit(trx_txt(dl_row[i].box, rx, ty, "", F_TEXT, C_MUTED, CW - rx - bw - 24), CW - rx - bw - 24);
+                const int rty = COMPACT ? ty + (lh - lv_font_get_line_height(F_SMALL)) / 2 : ty;
+                dl_reg[i] = trx_lbl_fit(trx_txt(dl_row[i].box, rx, rty, "", COMPACT ? F_SMALL : F_TEXT, C_MUTED, CW - rx - bw - 20), CW - rx - bw - 20);
                 trx_line1(dl_reg[i]);
                 dl_badge[i] = trx_box(dl_row[i].box, CW - bw - 12, (dl_sh - 2 - bh) / 2, bw, bh, C_PANEL, 1, C_LINE);
                 dl_badge_l[i] = trx_txt(dl_badge[i], 0, bty, "", F_SMALL, C_INK, bw - 2);
                 lv_obj_set_style_text_align(dl_badge_l[i], LV_TEXT_ALIGN_CENTER, 0);
+                lv_label_set_long_mode(dl_badge_l[i], LV_LABEL_LONG_CLIP);         // one line: a mark never wraps
+                lv_obj_set_width(dl_badge_l[i], bw - 2);
                 trx_lbl_hide(dl_row[i].box, true);
             }
         }

@@ -130,6 +130,9 @@ void hc_ui_set_tab_enter(void)
 {
     if (hc_nav().stab == 2) {
         hc_fh_invalidate();
+        if (hc_fh_note()[0]) {
+            hc_ui_note(hc_fh_note(), HCT_WARN);      // T327 D6: the core larger than the setting, named in a note that says to raise the value
+        }
     } else if (hc_nav().stab == 3) {
         hc_reg_refresh();
     }
@@ -433,7 +436,7 @@ void hc_ui_settings_change(int kind, int dir)
             if (kind == SK_COMPACT) {
                 hc_fh_compact_ask(q, sizeof(q));
             } else {
-                snprintf(q, sizeof(q), "Delete the core copy in /Flash/legacy? The next start of a large core writes it again. RETURN = yes, <- = no");
+                snprintf(q, sizeof(q), "Delete the core copy in /Flash/legacy? RETURN = yes, <- = no");
             }
             hc_nav_rw().pw_ask = kind == SK_COMPACT ? 4 : 5;
             hc_ui_note(q, HCT_WARN);

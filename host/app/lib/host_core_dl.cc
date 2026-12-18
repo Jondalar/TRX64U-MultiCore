@@ -241,7 +241,7 @@ void act(int row, int what)                                       // what: 1 ins
     }
     if (e.kind == RCK_HOST) {
         if (what == 1 && g_e.update) {
-            snprintf(m, sizeof(m), "Host update %s downloaded and checked: %s", e.version, o.path);
+            snprintf(m, sizeof(m), "Host update %s checked: %s", e.version, o.path);
             note(m, HCT_OK);
             g_e.update(g_e.ctx, o.path);
         } else {
@@ -251,13 +251,13 @@ void act(int row, int what)                                       // what: 1 ins
         return;
     }
     if (o.bound) {
-        snprintf(m, sizeof(m), "%s %s: bound to %s, it takes its updates from there", e.name, e.version, g_rc->source(e.src).name);
+        snprintf(m, sizeof(m), "%s bound to %s: its updates come from there", e.name, g_rc->source(e.src).name);
     } else if (o.replaced) {
         snprintf(m, sizeof(m), "%s updated to %s", e.name, e.version);
     } else if (what == 1) {
-        snprintf(m, sizeof(m), "%s %s installed: %s%s", e.name, e.version, o.path, o.added ? ", in the boot menu" : "");
+        snprintf(m, sizeof(m), "Installed: %s%s", o.path, o.added ? ", in the boot menu" : "");
     } else {
-        snprintf(m, sizeof(m), "%s %s downloaded: %s (not in the boot menu)", e.name, e.version, o.path);
+        snprintf(m, sizeof(m), "Downloaded: %s (not in the boot menu)", o.path);
     }
     note(m, HCT_OK);
 }
@@ -276,16 +276,16 @@ void update_all(void)
     clamp();
     char m[200];
     if (o.cancelled) {
-        snprintf(m, sizeof(m), "Stopped: %d of %d cores updated", o.updated, o.total);
+        snprintf(m, sizeof(m), "Stopped: %d of %d core%s updated", o.updated, o.total, o.total == 1 ? "" : "s");
         note(m, HCT_MUTED);
         return;
     }
     if (!o.failed) {
-        snprintf(m, sizeof(m), "Updated %d of %d cores", o.updated, o.total);
+        snprintf(m, sizeof(m), "Updated %d of %d core%s", o.updated, o.total, o.total == 1 ? "" : "s");
         note(m, HCT_OK);
         return;
     }
-    int k = snprintf(m, sizeof(m), "Updated %d of %d cores. Not updated:", o.updated, o.total);   // T328 D21: a core that fails is named, the others went on
+    int k = snprintf(m, sizeof(m), "Updated %d of %d core%s. Not updated:", o.updated, o.total, o.total == 1 ? "" : "s");   // T328 D21: a core that fails is named, the others went on
     for (int i = 0; i < o.nfail && k < (int)sizeof(m) - 8; i++) {
         const int r = row_of_id(o.fail[i].id);
         k += snprintf(m + k, sizeof(m) - k, "%s %s (%s)", i ? "," : "", r >= 0 ? g_rc->entry_of(r).name : o.fail[i].id,
@@ -318,7 +318,7 @@ void help_of(int row, char *h, int n)
     } else if (r.flags & RCF_OTHER_SOURCE) {
         snprintf(h, (size_t)n, "Installed on %s from another registry: %s does not replace it.", r.medium, reg);
     } else {
-        snprintf(h, (size_t)n, "%sRETURN or I installs it and adds it to the boot menu; D only downloads it to the core folder.", r.mark == RCM_TEST ? "A test entry. " : "");
+        snprintf(h, (size_t)n, "%s%s. RETURN or I installs it and adds it to the boot menu; D only downloads it to the core folder.", r.mark == RCM_TEST ? "A test entry from " : "From ", reg);
     }
 }
 
@@ -443,7 +443,6 @@ void hc_dl_view(HcDlView *v)
     if (v->n > g_rows) {
         snprintf(v->pos, sizeof(v->pos), "%d-%d of %d", g_first + 1, g_first + g_rows > v->n ? v->n : g_first + g_rows, v->n);
     }
-    help_of(g_sel, v->help, sizeof(v->help));
     if (g_busy) {                                                  // T328 D22: the name, the bytes of the entry's size, the percentage; U adds "core k of n"
         copy(v->ptitle, sizeof(v->ptitle), g_ptitle);
         char a[24], b[24];
@@ -461,9 +460,10 @@ void hc_dl_view(HcDlView *v)
         v->foot = HCF_DL_BUSY;
         return;
     }
+    help_of(g_sel, v->help, sizeof(v->help));                     // the help of the selected row (not while a download runs: its bar says what happens)
     if (g_ask == HDQ_REMOVE && g_ask_row < v->n) {
         const RcRow &r = g_rc->row(g_ask_row);
-        snprintf(v->note, sizeof(v->note), "Remove %s from %s? Its folder (ROMs, saves, configs) stays. RETURN = yes, <- = no", g_rc->entry_of(g_ask_row).name, r.medium);
+        snprintf(v->note, sizeof(v->note), "Remove %s from %s? RETURN = yes, <- = no", g_rc->entry_of(g_ask_row).name, r.medium);
         v->note_tone = HCT_WARN;
         v->foot = HCF_DL_ASK;
         return;
@@ -476,7 +476,7 @@ void hc_dl_view(HcDlView *v)
         return;
     }
     if (g_ask == HDQ_HOME) {
-        snprintf(v->note, sizeof(v->note), "The boot menu is empty: put the cores on %s? LEFT/RIGHT another medium, RETURN = yes, <- = no", g_home[g_home_i]);
+        snprintf(v->note, sizeof(v->note), "No core yet: put the cores on %s? RETURN = yes, <- = no", g_home[g_home_i]);
         v->note_tone = HCT_WARN;
         v->foot = HCF_DL_HOME;
         return;
@@ -531,7 +531,7 @@ void hc_dl_key(int a)
                 fail_note(e, r, o);
             } else {
                 char m[200];
-                snprintf(m, sizeof(m), "%s removed; its folder (ROMs, saves, configs) stays", e.name);
+                snprintf(m, sizeof(m), "%s removed; its folder stays", e.name);
                 note(m, HCT_OK);
             }
         }
@@ -661,7 +661,7 @@ bool hc_reg_remove(int i, char *note_, int n)
         snprintf(note_, (size_t)n, "%s not removed: %s", nm, rc_result_str(r));
         return false;
     }
-    snprintf(note_, (size_t)n, "%s removed. Its cores stay installed and show as no source in F5.", nm);
+    snprintf(note_, (size_t)n, "%s removed; its cores stay, marked no source in F5", nm);
     return true;
 }
 
