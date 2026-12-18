@@ -1,9 +1,10 @@
 // T239.4.2 D9: the host's half of registry.u2a (host/app/lib/regload.cc) over the loader of coreapp/src: what F5 says when the app is missing, when it does not
-// match this host (its needs name another major of the export reghost, its table another major or another client size, its app_main refuses) or when the heap
-// has no room, and the open, the calls and the close of an app that matches. What is real: RegLoad, the loader, the fixture images (tests/loader's ELF packed
-// by tools/u2a_pack.py with the needs of apps/registry/Makefile, run_regload.sh), the binding of the need to the export through g_libslot. What is not: the
-// RISC-V code (the loader places the fixture and LibHost::call_main runs the app_main below, which does what apps/registry/src/regapp.cc does) and the client
-// (a block of sizeof(RegClient) whose methods count the calls; apps/registry/src/regclient.cc has its own test, run_regclient.sh).
+// match this host (its needs name another major of the export reghost, its table another major, another stamp REGAPP_ABI or another client size, its
+// app_main refuses) or when the heap has no room, and the open, the calls and the close of an app that matches. What is real: RegLoad, the loader, the
+// fixture images (tests/loader's ELF packed by tools/u2a_pack.py with the needs of apps/registry/Makefile, run_regload.sh), the binding of the need to the
+// export through g_libslot. What is not: the RISC-V code (the loader places the fixture and LibHost::call_main runs the app_main below, which does what
+// apps/registry/src/regapp.cc does) and the client (a block of sizeof(RegClient) whose methods count the calls; apps/registry/src/regclient.cc has its own
+// test, run_regclient.sh, which also calls every entry of regapp.cc's own table).
 //
 //   test_regload FIXDIR      (FIXDIR: registry.u2a, reghost2.u2a - run_regload.sh makes them)
 #include <string>
@@ -39,7 +40,7 @@ struct MemSource : LibSource {
 
 // ---- the app, as apps/registry/src/regapp.cc: the need, the attach, the table
 
-enum Mode { M_GOOD, M_MAJOR, M_CLIENT, M_NOATTACH, M_REFUSE, M_NOHEAP };
+enum Mode { M_GOOD, M_MAJOR, M_CLIENT, M_ABI, M_NOATTACH, M_REFUSE, M_NOHEAP };
 static Mode g_mode;
 static const LibApi *g_api;
 static int g_calls_load, g_calls_close, g_calls_update;
@@ -66,7 +67,7 @@ static const char *t_str(int) { return "from the app"; }
 static bool t_home_medium(const BootCfg *, char *o, int cap) { snprintf(o, cap, "USB0"); return true; }
 static bool t_url(const char *, char *, int, char *, int) { return false; }
 
-static RegApp g_table = { sizeof(RegApp), REGAPP_MAJOR, sizeof(RegClient), t_open, t_close, t_add, t_rm, t_show, t_gate, t_load, t_refresh, t_home, t_set_home,
+static RegApp g_table = { sizeof(RegApp), REGAPP_MAJOR, sizeof(RegClient), REGAPP_ABI, t_open, t_close, t_add, t_rm, t_show, t_gate, t_load, t_refresh, t_home, t_set_home,
                           t_row, t_row, t_row, t_row, t_update_count, t_all, t_str, t_home_medium, t_url };
 
 static void *g_keep;              // a block the app takes in app_main: the account of the image holds it until the close
@@ -89,6 +90,7 @@ static int fake_main(const LibApi *api, AppCtx *ctx)
     RegApp t = g_table;
     if (g_mode == M_MAJOR) t.major = REGAPP_MAJOR + 1;
     if (g_mode == M_CLIENT) t.client_size = sizeof(RegClient) + 4;
+    if (g_mode == M_ABI) t.abi = REGAPP_ABI ^ 0x00010000u;            // an app built with other boundary headers (T239.4.2 D9, review A2)
     static RegApp held;
     held = t;
     if (g_mode != M_NOATTACH) h->attach(&held);
@@ -101,7 +103,7 @@ static int h_vsnprintf(char *b, size_t n, const char *f, va_list ap) { return vs
 static const HttpsPort *no_port(void) { return 0; }
 static bool no_trng(void) { return false; }
 static int no_read(uint8_t *, size_t) { return -1; }
-static const RegHost g_host = { sizeof(RegHost), no_port, no_trng, no_read, h_vsnprintf, regload_attach };
+static const RegHost g_host = { sizeof(RegHost), REGAPP_ABI, no_port, no_trng, no_read, h_vsnprintf, regload_attach };
 static const void *reghost_table(void) { return &g_host; }
 
 const void *g_libslot_bound[1];
@@ -198,6 +200,7 @@ int main(int argc, char **argv)
     const struct { Mode m; const char *said; const char *name; } bad[] = {
         { M_MAJOR, "its table is major 2", "table major" },
         { M_CLIENT, "its client is", "client size" },
+        { M_ABI, "built for another host", "abi stamp" },
         { M_NOATTACH, "handed no table over", "no table" },
         { M_REFUSE, "refused for the test", "app_main refuses" },
     };

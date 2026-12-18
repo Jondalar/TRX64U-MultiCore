@@ -106,6 +106,9 @@ RegClient *RegLoad::open(LibSource *file, RcEnv &env, char *why, int whylen)
         snprintf(detail, sizeof(detail), "its table is major %u of %u bytes, this host takes major %u of %u bytes", (unsigned)app_->major, (unsigned)app_->size,
                  (unsigned)REGAPP_MAJOR, (unsigned)sizeof(RegApp));
         bad = detail;
+    } else if (app_->abi != REGAPP_ABI) {
+        snprintf(detail, sizeof(detail), "it was built for another host (its stamp %08x, this host's %08x)", (unsigned)app_->abi, (unsigned)REGAPP_ABI);
+        bad = detail;
     } else if (app_->client_size != sizeof(RegClient)) {
         snprintf(detail, sizeof(detail), "its client is %u bytes, this host's %u", (unsigned)app_->client_size, (unsigned)sizeof(RegClient));
         bad = detail;

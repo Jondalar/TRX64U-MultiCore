@@ -20,7 +20,7 @@ int h_vsnprintf(char *buf, size_t n, const char *fmt, va_list ap)
     return vsnprintf(buf, n, fmt, ap);
 }
 
-const RegHost g_host = { sizeof(RegHost), https_port, trng_ok, trng_read, h_vsnprintf, regload_attach };
+const RegHost g_host = { sizeof(RegHost), REGAPP_ABI, https_port, trng_ok, trng_read, h_vsnprintf, regload_attach };
 
 RegLoad *g_rig;                  // made on the first open and kept, as the File Browser keeps its zip loader
 
