@@ -9,9 +9,12 @@
 #include "libload.h"
 #include "ops.h"
 
-#define REGLOAD_MISSING  "Registry app missing - install the host update again"
-#define REGLOAD_MISMATCH "Registry app does not match this host - install the host update again"
+// The lines F5 shows. Missing and not matching come after regfix_run (regfix.h) found no .txu that carries this host's registry app.
+#define REGLOAD_MISSING  "Registry app missing - copy the host update (.txu) to the SD card, then open F5 again"
+#define REGLOAD_MISMATCH "Registry app does not match this host - copy the host update (.txu) to the SD card, then open F5 again"
 #define REGLOAD_NO_ROOM  "Not enough memory for the registry app - restart the board, then try again"
+
+enum RegLoadFail { RLF_NONE, RLF_MISSING, RLF_MISMATCH, RLF_NO_ROOM };   // why the last open() gave no client
 
 class RegLoad {
 public:
@@ -23,6 +26,7 @@ public:
     RegClient *open(LibSource *file, RcEnv &env, char *why, int whylen);
     void close();                                       // the client, the image and every block the app still holds go back to the heap
     bool live() const { return rc_ != 0; }
+    RegLoadFail failed() const { return fail_; }         // the last open(): RLF_NONE when it gave a client
     uint32_t held() const;                              // the bytes of the host's heap the app holds now (image and blocks)
     void attached(const RegApp *app) { app_ = app; }    // RegHost::attach, while open() runs the app
     const RegApp *app() const { return rc_ ? app_ : 0; }
@@ -34,6 +38,7 @@ private:
     int handle_;
     const RegApp *app_;
     RegClient *rc_;
+    RegLoadFail fail_;
     void drop();
 };
 

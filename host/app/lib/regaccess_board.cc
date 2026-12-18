@@ -1,11 +1,16 @@
 // T239.4.2 D9: reg_open / reg_close on the board. registry.u2a comes from the flash drive (REGAPP_FILE) through regload.cc, placed in the FreeRTOS heap by the
-// board's LibHost (hostzip_board.cc); what only the host has goes to the app as RegHost (regapp.h), the export "reghost" of the library install.
+// board's LibHost (hostzip_board.cc); what only the host has goes to the app as RegHost (regapp.h), the export "reghost" of the library install. When the file
+// is missing or does not match this host, regfix.cc writes it from a .txu on the media first. reg_open and reg_close each log the FreeRTOS heap in one line
+// ("[registry] heap free ..."), so a run in ue2emu (the real RISC-V image) shows what the app and its client take and that the close gives it back.
 #include "regaccess.h"
 #include "regload.h"
+#include "regfix.h"
 #include "hostzip_board.h"
+#include "hostfs.h"
 #include "appindex.h"
 #include "fm_fs.h"
 #include "trng.h"
+#include "FreeRTOS.h"
 #include <stdio.h>
 
 namespace {
@@ -19,22 +24,26 @@ const RegHost g_host = { sizeof(RegHost), https_port, trng_ok, trng_read, h_vsnp
 
 RegLoad *g_rig;                  // made on the first open and kept, as the File Browser keeps its zip loader
 
-}  // namespace
-
-const void *reghost_table(void)
-{
-    return &g_host;
-}
-
-RegClient *reg_open(char *why, int whylen)
-{
-    if (!g_rig) {
-        LibLoader::Use keep(0);  // the loader made here does not take the zip loader's place
-        g_rig = new RegLoad(hostzip_libhost());
+// regfix.h over the FileManager (hostfs.h) and the client's own environment (regclient_board.cc)
+class BoardFix : public RegFixEnv {
+public:
+    int list(const char *dir, HostDirEntry *out, int max) { return hostfs_list(dir, out, max, false); }
+    CorSource *open(const char *path)
+    {
+        FileSource *s = new FileSource(path);
+        if (!s->ok()) {
+            delete s;
+            return 0;
+        }
+        return s;
     }
-    if (g_rig->live()) {
-        return g_rig->open(0, rc_board_env(), why, whylen);
-    }
+    FoFs &fs() { return rc_board_env().fs(); }
+    const char *host_version() { return rc_board_env().host_version(); }
+    void log(const char *line) { rc_board_env().log(line); }
+};
+
+RegClient *open_file(char *why, int whylen)
+{
     CoreFs *fs = fm_fs();
     CoreFile *f = fs ? fs->open(REGAPP_FILE, false) : 0;
     if (!f) {
@@ -46,9 +55,41 @@ RegClient *reg_open(char *why, int whylen)
     return rc;
 }
 
+}  // namespace
+
+const void *reghost_table(void)
+{
+    return &g_host;
+}
+
+static unsigned heap_kb(void) { return (unsigned)(xPortGetFreeHeapSize() / 1024); }
+static unsigned heap_min_kb(void) { return (unsigned)(xPortGetMinimumEverFreeHeapSize() / 1024); }
+
+RegClient *reg_open(char *why, int whylen)
+{
+    unsigned before = heap_kb();
+    if (!g_rig) {
+        LibLoader::Use keep(0);  // the loader made here does not take the zip loader's place
+        g_rig = new RegLoad(hostzip_libhost());
+    }
+    if (g_rig->live()) {
+        return g_rig->open(0, rc_board_env(), why, whylen);
+    }
+    RegClient *rc = open_file(why, whylen);
+    if (!rc && (g_rig->failed() == RLF_MISSING || g_rig->failed() == RLF_MISMATCH)) {
+        BoardFix fix;
+        if (regfix_run(fix)) {
+            rc = open_file(why, whylen);
+        }
+    }
+    printf("[registry] heap free %u KB before load, %u KB after open%s (min ever %u KB)\n", before, heap_kb(), rc ? "" : " (no client)", heap_min_kb());
+    return rc;
+}
+
 void reg_close(void)
 {
     if (g_rig) {
         g_rig->close();
     }
+    printf("[registry] heap free %u KB after close (min ever %u KB)\n", heap_kb(), heap_min_kb());
 }

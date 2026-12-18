@@ -175,7 +175,7 @@ int main(int argc, char **argv)
         Env env;
         why[0] = 0;
         CHECK(rl.open(0, env, why, sizeof(why)) == 0);
-        CHECK(!strcmp(why, REGLOAD_MISSING));
+        CHECK(!strcmp(why, REGLOAD_MISSING) && rl.failed() == RLF_MISSING);   // the case F5's self-repair (regfix.cc) answers
         CHECK(env.said(REGAPP_FILE " is not there"));
         CHECK(!rl.live() && h.live.empty());
         printf("missing PASS: no client, \"%s\"\n", why);
@@ -189,7 +189,7 @@ int main(int argc, char **argv)
         g_mode = M_GOOD;
         g_need_size = 0;
         CHECK(rl.open(&src, env, why, sizeof(why)) == 0);
-        CHECK(!strcmp(why, REGLOAD_MISMATCH));
+        CHECK(!strcmp(why, REGLOAD_MISMATCH) && rl.failed() == RLF_MISMATCH);
         CHECK(env.said("is refused") && env.said("reghost"));
         CHECK(g_need_size == 0);                                  // app_main never ran
         CHECK(!rl.live() && h.live.empty());
@@ -209,7 +209,7 @@ int main(int argc, char **argv)
         MemSource src(good);
         g_mode = bad[i].m;
         CHECK(rl.open(&src, env, why, sizeof(why)) == 0);
-        CHECK(!strcmp(why, REGLOAD_MISMATCH));
+        CHECK(!strcmp(why, REGLOAD_MISMATCH) && rl.failed() == RLF_MISMATCH);
         CHECK(env.said("does not match") && env.said(bad[i].said));
         CHECK(!rl.live() && h.live.empty() && rl.held() == 0);
         printf("%s PASS: \"%s\", nothing held\n", bad[i].name, why);
@@ -223,7 +223,7 @@ int main(int argc, char **argv)
         MemSource src(good);
         g_mode = M_GOOD;
         CHECK(rl.open(&src, env, why, sizeof(why)) == 0);
-        CHECK(!strcmp(why, REGLOAD_NO_ROOM));
+        CHECK(!strcmp(why, REGLOAD_NO_ROOM) && rl.failed() == RLF_NO_ROOM);   // a .txu does not help here: no self-repair
         CHECK(h.live.empty());
         printf("room PASS: \"%s\"\n", why);
     }
@@ -248,7 +248,7 @@ int main(int argc, char **argv)
         g_mode = M_GOOD;
         g_calls_load = g_calls_close = g_calls_update = 0;
         RegClient *rc = rl.open(&src, env, why, sizeof(why));
-        CHECK(rc != 0 && rl.live());
+        CHECK(rc != 0 && rl.live() && rl.failed() == RLF_NONE);
         CHECK(g_need_size == sizeof(RegHost));
         CHECK(rl.held() > good.size());                            // the image and the block of app_main, on the app's account
         CHECK(env.said("loaded"));

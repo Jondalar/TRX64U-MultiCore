@@ -34,7 +34,7 @@ void regload_attach(const RegApp *app)
     }
 }
 
-RegLoad::RegLoad(LibHost *host) : ld_(host, &reg_, U2A_BASE_MINOR), handle_(-1), app_(0), rc_(0)
+RegLoad::RegLoad(LibHost *host) : ld_(host, &reg_, U2A_BASE_MINOR), handle_(-1), app_(0), rc_(0), fail_(RLF_NONE)
 {
 }
 
@@ -73,6 +73,7 @@ RegClient *RegLoad::open(LibSource *file, RcEnv &env, char *why, int whylen)
     if (!file) {
         env.log("registry: " REGAPP_FILE " is not there");
         say(why, whylen, REGLOAD_MISSING);
+        fail_ = RLF_MISSING;
         return 0;
     }
     LibLoader::Use use(&ld_);
@@ -83,6 +84,7 @@ RegClient *RegLoad::open(LibSource *file, RcEnv &env, char *why, int whylen)
         snprintf(line, sizeof(line), "registry: " REGAPP_FILE " is refused: %s", err);
         env.log(line);
         say(why, whylen, r == LIB_NO_ROOM ? REGLOAD_NO_ROOM : REGLOAD_MISMATCH);
+        fail_ = r == LIB_NO_ROOM ? RLF_NO_ROOM : RLF_MISMATCH;
         return 0;
     }
     handle_ = h;
@@ -113,6 +115,7 @@ RegClient *RegLoad::open(LibSource *file, RcEnv &env, char *why, int whylen)
         env.log(line);
         drop();
         say(why, whylen, REGLOAD_MISMATCH);
+        fail_ = RLF_MISMATCH;
         return 0;
     }
     rc_ = app_->open(&env);
@@ -120,8 +123,10 @@ RegClient *RegLoad::open(LibSource *file, RcEnv &env, char *why, int whylen)
         env.log("registry: no heap for the client");
         drop();
         say(why, whylen, REGLOAD_NO_ROOM);
+        fail_ = RLF_NO_ROOM;
         return 0;
     }
+    fail_ = RLF_NONE;
     s_live = this;
     snprintf(line, sizeof(line), "registry: " REGAPP_FILE " loaded, %u bytes of heap", (unsigned)held());
     env.log(line);

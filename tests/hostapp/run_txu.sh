@@ -33,7 +33,7 @@ fi
 echo "control pack_txu_mc: a host part that is no bitstream is refused and leaves no file"
 INC=(-I"$H" -I"$HB" -I"$HS/io/flash" -I"$HS/components" -I"$HS/infra" -I"$HS/system" -I"$HS/api" -I"$HS/filesystem")
 TST="$ROOT/tests/hostapp/test_txu.cc"
-srcs=("$H/txu.cc" "$H/flashfw.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc")
+srcs=("$H/txu.cc" "$H/regfix.cc" "$H/flashfw.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc")
 c++ -std=gnu++14 -Wall -Wno-unused-function "${INC[@]}" -o "$T/test_txu" "$TST" "${srcs[@]}" "$T/sha256.o" 2>&1
 "$T/test_txu" "$T/txu"
 tx_mutant() {   # name, source file name (in $H), sed expression
@@ -67,6 +67,9 @@ tx_mutant tx_app_sha_unchecked txu.cc 's/        if (!sha_equal(o->app_sha, ap->
 tx_mutant tx_bit_header_unchecked txu.cc 's/        if (bit_length_from_header(bit_dst, hp->size, \&data_off) != hp->size) {/        if (false) {/'
 tx_mutant tx_idcode_unchecked txu.cc 's/        if (!cfw_bit_idcode(ms, data_off, hp->size - data_off, \&id) || ((id ^ host_id) \& CFW_IDCODE_MASK)) {/        if (false) {/'
 tx_mutant tx_key_unchecked txu.cc 's/        if (!fw_axss(bit_dst, hp->size, \&ax) || ax != ci.host_key) {/        if (false) {/'
+# T239.4.2 D9: the member's SHA-256 before the first erase and after its write (the flash drive): each check has its control
+tx_mutant tx_member_sha_unchecked txu.cc 's/        if (!sha_equal(hex, ci.member.sha)) {/        if (false) {/'
+tx_mutant tx_member_readback_unchecked txu.cc 's/    if (!file_sha(fs, tmp, \&size, sha) || size != m.size || memcmp(sha, m.sha, 32)) {/    if (false) {/'
 tx_mutant tx_abort_ignored txu.cc 's/return fail(o, abort \&\& abort(ctx) ? "cancelled" : "the file cannot be read");/return fail(o, "the file cannot be read");/'
 # the flash layer: a part that is not named is not touched, and an unsealed image is not written
 tx_mutant tx_bit_always flashfw.cc 's/const bool do_bit = (parts \& FW_PART_BIT) != 0, do_app = (parts \& FW_PART_APP) != 0;/const bool do_bit = img.bit != 0, do_app = (parts \& FW_PART_APP) != 0;/'
@@ -77,5 +80,5 @@ tx_mutant tx_equal_bit_always flashfw.cc 's/    return img.bit \&\& region_equal
 tx_mutant tx_seal_empty flashfw.cc 's/    if (!bit \&\& !app) {/    if (false) {/'
 tx_mutant tx_parts_tail_kept flashfw.cc 's/        if (!clear_tail(w, FW_BIT_ADDR + img.bit_len, bslot, FWP_BIT)) {/        if (false) {/'
 # the sources print no format the firmware's printf gets wrong
-if grep -nE '%%|%\.[0-9*]+s|%0[0-9]x' "$H/txu.cc" "$H/flashlock.cc" "$H/flashlock_board.cc" "$H/espinspect.cc" | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//'; then echo "run_txu: a format the firmware's printf gets wrong (above)" >&2; exit 1; fi
+if grep -nE '%%|%\.[0-9*]+s|%0[0-9]x' "$H/txu.cc" "$H/regfix.cc" "$H/flashlock.cc" "$H/flashlock_board.cc" "$H/espinspect.cc" | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//'; then echo "run_txu: a format the firmware's printf gets wrong (above)" >&2; exit 1; fi
 echo "run_txu: ok"

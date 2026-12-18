@@ -56,11 +56,12 @@ sources = ["https_board.cc"]
 headers = ["https.h", "https_port.h"]
 
 # T239.4.2 D9: the registry client is the app registry.u2a (apps/registry), loaded from /Flash/trx when F5 opens: regload.cc loads it and calls it (regapp.h),
-# regaccess_board.cc gives it the board, the export reghost is what only the host has (the port of https_board.cc, the generator of trng.h, the formatting)
+# regaccess_board.cc gives it the board, regfix.cc writes it from a .txu's member when it is missing or does not match, the export reghost is what only the host
+# has (the port of https_board.cc, the generator of trng.h, the formatting)
 [[library]]
 name = "install"
-sources = ["host_core_cm.cc", "regaccess_board.cc", "regclient_board.cc", "regload.cc", "regsetup_board.cc"]
-headers = ["host_core_cm.h", "regaccess.h", "regapp.h", "regclient.h", "regload.h", "regsetup.h"]
+sources = ["host_core_cm.cc", "regaccess_board.cc", "regclient_board.cc", "regfix.cc", "regload.cc", "regsetup_board.cc"]
+headers = ["host_core_cm.h", "regaccess.h", "regapp.h", "regclient.h", "regfix.h", "regload.h", "regsetup.h"]
 exports = [{ name = "reghost", major = 1, table = "reghost_table" }]
 
 [[library]]
