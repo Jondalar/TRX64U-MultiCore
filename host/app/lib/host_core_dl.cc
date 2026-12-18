@@ -5,6 +5,7 @@
 #include "host_core_flow.h"
 #include "regaccess.h"
 #include "regsetup.h"
+#include "listwin.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -590,6 +591,12 @@ void hc_dl_key(int a)
         g_sel += a == HCA_CURSOR_UP ? -1 : 1;
         clamp();
         g_note[0] = 0;                                             // the note of the last action belongs to that row
+        break;
+    case HCA_LIST_PAGE_DOWN:
+    case HCA_LIST_PAGE_UP:                                         // + / - and PGDN / PGUP: a page, as every host list (T296)
+        listwin_page(&g_sel, &g_first, g_rc->count(), g_rows, a == HCA_LIST_PAGE_DOWN ? 1 : -1);
+        clamp();
+        g_note[0] = 0;
         break;
     case HCA_DL_INSTALL:
     case HCA_DL_KEY_INSTALL:                                       // T328 D15: RETURN and I do the same

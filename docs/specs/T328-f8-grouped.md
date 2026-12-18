@@ -191,6 +191,9 @@ Open, for Alex, one at a time:
   `tests/hostapp/run.sh`: red in block `fmt` (`run_fmt.sh`), a link error that is not UI-2's: `hostfs.cc` calls `fh_board_open_slot` since T327's
   `36baa65f6` and `run_fmt.sh` does not link `flashhealth_board.cc`; with that one block left out the suite is green (81 units, rc 0; `test_hostcore`
   1907 passed with the F5 foot).
+- **+ / - in F5 (2026-12-18, Alex in ue2emu: "+/- fehlt zum scrollen").** F5's list is a list context like every other host list (`hc_ctx_is_list`), so + / -
+  and PGDN / PGUP page it (`listwin_page`). Evidence: `PASS T328 D15: + pages F5's list down (1-8 of 10 to 3-10 of 10), - pages it back (1-8 of 10)`,
+  render bench 3728 checks, 0 failed.
 - **ue2emu flow (2026-12-18, branch `rel035-emu`).** `tests/hostapp/emu_t328.sh`, run by `tools/dev.sh emu` after `emu_host.sh` (pictures, logs and
   `summary.txt` in `.ci/dev/<branch>/emu/t328/`): the real RISC-V host image, this build's `registry.u2a` put into `/Flash/trx`, `--net user`; F8, 2, RETURN
   (Ethernet page), RUN/STOP, 3, 4, F5, `<-`, F1, a picture after each step, at 480p60, 720p60 and 1080p60 when the emulator has `--screen` (the builder's v0.7.0

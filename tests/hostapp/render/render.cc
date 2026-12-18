@@ -4997,6 +4997,17 @@ static void scenarios_ui2(const char *out)
         ui2("T239.4.2", "S10", marks, "marks installed (ok), update (warn), no source, host; a core of another source has none; no maintenance state");
         ui2("T328", "S24", d.find("comes with 0.3.5") == std::string::npos && !shown("comes with 0.3.5") && d.find("  sub|10 entries from 2 registries") != std::string::npos,
             "the placeholder line is gone: F5 lists 10 entries from 2 registries");
+        {                                                                 // + / - page the list, as every host list (T296; Alex in ue2emu 2026-12-18: "+/- fehlt zum scrollen")
+            for (int u = 0; u < 24; u++) hostui_test_key(KEY_UP);
+            std::string p0 = dl_page();
+            hostui_test_key('+');
+            std::string p1 = dl_page();
+            hostui_test_key('-');
+            std::string p2 = dl_page();
+            bool moved = p0.find("pos|1-8 of 10") != std::string::npos && p1.find("pos|3-10 of 10") != std::string::npos && p2.find("pos|1-8 of 10") != std::string::npos;
+            if (!moved) printf("ui2 F5 page keys:\n%s\n--- after +:\n%s\n--- after -:\n%s\n", p0.c_str(), p1.c_str(), p2.c_str());
+            ui2("T328", "D15", moved, "+ pages F5's list down (1-8 of 10 to 3-10 of 10), - pages it back (1-8 of 10), as listwin_page does in every host list");
+        }
         bool hidden = all.find("Example core") == std::string::npos, notest = all.find("Vectrex") == std::string::npos && all.find("Intellivision") == std::string::npos;
         bool nofield = all.find("  row|NES|0.1.2|trx64-mc/registry|update|warn|") != std::string::npos;
         ui2("T239.4.2", "S29", nofield, "NES, an entry without the field listed, is shown as stable (with Show test entries off)");

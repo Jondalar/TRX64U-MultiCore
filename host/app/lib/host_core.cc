@@ -154,7 +154,7 @@ bool hc_ctx_is_list(int ctx)
 {
     switch (ctx) {
     case HCX_MENU: case HCX_BROWSE: case HCX_BROWSE_PICK: case HCX_BROWSE_INSPECT: case HCX_EDIT: case HCX_SET: case HCX_WIFI: case HCX_ETH: case HCX_PICMODES: case HCX_CORES: case HCX_CFG:
-    case HCX_WIZARD:
+    case HCX_WIZARD: case HCX_DOWNLOAD:
         return true;
     }
     return false;
