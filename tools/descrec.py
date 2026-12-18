@@ -3590,7 +3590,15 @@ def check_ops(rec, ops, states):
         for a in ft["inner"]:
             add(_bind_problem(ops, "filetype %s inner" % ft["ext"], a["label"], a["op"], a["bind"], True, False, False))
     for cs in rec["cset"]:
-        if cs["apply"] is not None:                                  # a setting that is register bits (reg_bind) calls no operation
+        if cs["apply"] is not None and cs["file"]:                   # T239.3 D17: the apply of a file row (kind 3) takes one text "path", as desc_check.cc checks it at the start
+            if "$slot" in cs["apply"]:
+                continue
+            a = ops.get(cs["apply"])
+            if a is None:
+                add('core_setting: "%s" is applied by operation "%s", which the application does not export' % (cs["key"], cs["apply"]))
+            elif len(a) != 1 or a[0]["name"] != "path" or a[0]["type"] != "string":
+                add('core_setting: operation "%s" has to take exactly one text named "path" (the file selected for "%s")' % (cs["apply"], cs["key"]))
+        elif cs["apply"] is not None:                                # a setting that is register bits (reg_bind) calls no operation
             add(_setting_problem(ops, "core_setting", cs["key"], cs["apply"], len(cs["values"]), cs["base"]))
     for n in rec["node"]:
         ui = _ui_table(n.get("ui"), UI_NODE_KEYS)
