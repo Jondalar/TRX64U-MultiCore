@@ -105,8 +105,8 @@ static void test_s25_missing(void)
     HttpsGate g;
     bool all = https_gate(&g);
     log_since_mark();
-    CHECK(!all && !g.network && !g.clock && g.tls && !g.random, "network, time and random generator missing, TLS there");
-    CHECK(!strcmp(g.why, "Missing: network, time, random generator. Connect the network, then try again"), g.why);
+    CHECK(!all && !g.network && !g.clock && g.tls && !g.random, "network, clock and random generator missing, TLS there");
+    CHECK(!strcmp(g.why, "Missing: network, clock, random generator. Connect the network, then try again"), g.why);
     CHECK(stub_sntp_inits == inits, "no NTP request without a network");
     fprintf(stderr, "PASS S25 (three missing): \"%s\"\n", g.why);
     stub_net = true;

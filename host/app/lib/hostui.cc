@@ -2523,7 +2523,7 @@ static char rn_for_path[sizeof(((BootEntry *)0)->path)];      // the entry being
 static void build_rename(void)
 {
     BSTEP {
-        trx_entry_build(&rn, true, "RETURN saves    <- cancels    LEFT/RIGHT HOME END move    INS blank");
+        trx_entry_build(&rn, true, "RETURN saves    <- cancels    LEFT/RIGHT HOME END move    INS blank", NAV_W, SW - NAV_W);   // the content column: the rail and the info box stay visible
     }
 }
 
@@ -2606,7 +2606,7 @@ static void build_wifi_panels(void)
         trx_cfgov_build_foot(&oc);
     }
     BSTEP {
-        trx_entry_build(&we, false, "");
+        trx_entry_build(&we, false, "", NAV_W, SW - NAV_W);
     }
 }
 
@@ -4748,6 +4748,7 @@ static void direct_phase(void)
         vTaskDelay(pdMS_TO_TICKS(20));
     }
     in.cfg_loaded = hc_cfg_loaded();
+    in.cfg_absent = !in.cfg_loaded && !hostfs_exists(BOOTCFG_PATH);      // a first start has no boot.cfg: the menu's hint says what to do, no note
     in.boot = cfg.boot;
     in.n = cfg.n;
     direct_target = in.cfg_loaded ? hc_boot_target(direct_cfg, sizeof(direct_cfg)) : -1;     // T290 D8: Auto the default entry, Last the one started last
@@ -5559,6 +5560,14 @@ void hostui_test_set_note(const char *s)
 }
 const char *hostui_test_start_err(void) { return st_err_last; }
 const char *hostui_test_hint(void) { return lv_label_get_text(m_hint); }
+// The rename panel's geometry (the panel built by hostui_test_rename_panel): its left edge, its width, the rail's width, the canvas width
+void hostui_test_rename_geo(int *x, int *w, int *rail, int *canvas)
+{
+    *x = lv_obj_get_x(rn_root);
+    *w = lv_obj_get_width(rn_root);
+    *rail = NAV_W;
+    *canvas = SW;
+}
 bool hostui_test_hint_shown(void) { return !lv_obj_has_flag(m_hint, LV_OBJ_FLAG_HIDDEN); }
 // The lazy reader to its end (the old synchronous start): every phase of every entry, then the migrations.
 void hostui_test_lazy_drain(void)
@@ -6189,6 +6198,7 @@ void hostui_test_fm_geom(int *scrim, int *box_)
     lv_obj_get_coords(fm.box, &a);
     box_[0] = a.x1; box_[1] = a.y1; box_[2] = a.x2 - a.x1 + 1; box_[3] = a.y2 - a.y1 + 1;
 }
+bool hostui_test_fm_hint_foot(void) { return fm.shown.hint_foot; }     // the page's keys are in the footer only (UX review 0.3.5)
 // T152 D10: the key line inside the page: its text, its top, the bottom of what stands above it, the page's bottom (screen y; false = no key line shown)
 bool hostui_test_fm_key(char *text, int max, int *key_y, int *above_y2, int *box_y2)
 {

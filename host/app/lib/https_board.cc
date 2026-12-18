@@ -92,7 +92,7 @@ static int b_connect(const char *host, int port, char *why, int whylen)
     char buf[256];
     int err = 0;
     if (lwip_gethostbyname_r(host, &he, buf, sizeof(buf), &res, &err) != 0 || !res || !res->h_addr) {
-        snprintf(why, whylen, "the name %s is not found (DNS)", host);
+        snprintf(why, whylen, "%s was not found", host);
         return -1;
     }
     int s = lwip_socket(AF_INET, SOCK_STREAM, 0);

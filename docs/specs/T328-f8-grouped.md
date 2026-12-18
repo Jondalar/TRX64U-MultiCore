@@ -248,3 +248,23 @@ Open, for Alex, one at a time:
     `PASS T328 S13: the Ethernet and the WiFi store are saved in host.cfg; a write that does not land answers false (no "(saved)")`.
   - Finding 12 (wrong comments): `host_core_dl.h`'s `abort_key` names ESC and RUN/STOP only (hostui.cc `abort_key` takes `KEY_BREAK` and `KEY_ESCAPE`, not
     the cursor key LEFT); the empty "F5 Download" section header of `host_core_rows.h` is gone. Comments only, no test: the render bench compiles both.
+- **UX review 0.3.5 (2026-12-18).**
+  - Finding 1 (the update result page cut its lines): every line of a flow page is one label cut to the box width, so the host's text is written for 56
+    characters (480p). `up_result_page_ok` (`host_core_flow.cc`) splits the sentences (`Took N s. Boot menu, cores and settings untouched.` and `The next start shows
+    what is new.` on two lines; the rebuild line and `Large cores are not affected.` on two) and wraps the registry warning at 56; the restart failure says `The
+    restart did not happen: <reason>.` when that fits and `The restart did not happen.` otherwise (the reason is in the log); the page's hint (`any key
+    restarts now`, `any key returns to the File Browser`) is `hint_foot`: the footer only. `N large cores are not affected.` on the first question is
+    HCT_INK (it is good news, not a warning). `tests/hostapp/run_hostjobs.sh`: `PASS update result: 27 pages of 'Update written', every line within 56 characters,
+    the hint in the footer only`.
+  - Finding 2 (the File Browser panel of a large .cor): the full-firmware panel wrote its values in .cfw order under the bundle's labels (Version "full firmware",
+    SHA-256 "map identity"). It has its own key column now (`hc_panel_key` mode 2: Version, Contract, FPGA, Core, Application, Map, Status). Version is the manifest
+    version of the .cor, the one the boot menu shows (`large_version`), or "not stated" for a .cfw/.ue2 that names none ("packaged firmware" or "backup of this board"
+    follow it where that is the origin); Contract stays "none, it replaces the host" (a large core has none); the address map has its own label, Map; there is no
+    SHA-256 row (the manifest's bitstream hash is not shown). Render bench: `PASS UX review 0.3.5 finding 2: a large .cor's panel shows its manifest version
+    (0.3.0), and its map under the label Map, no SHA-256 row`.
+  - Finding 3 (the boot menu kept R's note after the selection moved): `hc_nav_act` (`host_core_nav.cc`, HCX_MENU) clears the note on UP/DOWN/page when the selection
+    moves, as the editor, the settings and the File Browser (`browse_cursor`, `browse_page`: already so) do; R's own note shows after R, and the selected row's state
+    word shows after the next move. Render bench: `PASS UX review 0.3.5 finding 3: the boot menu's note after R shows after R and is gone after DOWN`.
+  - Alex's decisions on the review's open questions (2026-12-18, by phone, translated): Q1 (the rename modal, "Yes, centre it on the right"), Q2 (F5's Registry column stays,
+    "meant to show where the core comes from"), Q3 (a no-source row shows "-" when the core has no record) and Q5 (no boot.cfg: "only the hint") are recorded with their
+    build in T239.4.2 §5 (UX review 0.3.5); Q4 (the auto entry after the first install: "Yes, leave it.") and Q6 (the T327 row: "No, Format is enough.") build nothing.

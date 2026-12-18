@@ -80,6 +80,8 @@ static void scenarios(const char *out)
     g_saves = 0;
     hostui_test_key('a'); hostui_test_key('r');
     CHECK(hostui_test_cfg_n() == 0 && g_saves == 0 && g_list_deep == 0);    // the keys of the old scan do nothing here
+    CHECK(has("foot='F5 download    F3 add'"));                              // UX review 0.3.5 finding 5: the empty menu's foot names the keys that act
+    printf("PASS UX review 0.3.5 finding 5: the empty boot menu's foot is 'F5 download    F3 add'\n");
     snprintf(p, sizeof(p), "%s/menu_empty.png", out); png(p, 2);
     // adding by hand: F3, the folder, RETURN on the file; the other contract is refused, as before
     hostui_test_browse_keep("/Usb0/cores");
@@ -444,14 +446,14 @@ static void scenarios_fw(const char *out)
     char rp[1024];
     hostui_test(1, 0, 1, false);                                                           // /Usb0/cores, row 1 = gideon.cfw
     hostui_test_browse_right(rp, sizeof(rp));
-    CHECK(strstr(rp, "title=u64_mk2_artix 2026/09/10 11:00:57|Version=full firmware|Contract=none, it replaces the host|FPGA=7a50tfgg484|"));
+    CHECK(strstr(rp, "title=u64_mk2_artix 2026/09/10 11:00:57|Version=not stated|Contract=none, it replaces the host|FPGA=7a50tfgg484|"));
     CHECK(strstr(rp, "Core=2192121 B bitstream|") == 0);                                   // the miniature is smaller; the label is what counts
-    CHECK(strstr(rp, " B bitstream|") && strstr(rp, "B at 0x30000|") && strstr(rp, "map gideon_bl4|"));
+    CHECK(strstr(rp, " B bitstream|") && strstr(rp, "B at 0x30000|") && strstr(rp, "Map=gideon_bl4|"));
     CHECK(strstr(rp, "shown=1"));
     snprintf(p, sizeof(p), "%s/browse_firmware.png", out); png(p, 2);
     hostui_test(1, 0, 3, false);                                                           // trx64_large.cfw
     hostui_test_browse_right(rp, sizeof(rp));
-    CHECK(strstr(rp, "title=top 2026/10/10 18:23:21|") && strstr(rp, "map identity|"));
+    CHECK(strstr(rp, "title=top 2026/10/10 18:23:21|") && strstr(rp, "Map=identity|"));
     hostui_test(1, 0, 2, false);                                                           // only100.cfw
     hostui_test_browse_right(rp, sizeof(rp));
     CHECK(strstr(rp, "title=Not a usable firmware image|") && strstr(rp, "err=no bitstream for this FPGA in the firmware image|") && strstr(rp, "shown=0"));
@@ -548,7 +550,8 @@ static void scenarios_lc(const char *out)
     hostui_test_browse_keep("/Usb0/cores");
     hostui_test_key(KEY_DOWN);
     hostui_test_browse_right(rp, sizeof(rp));
-    CHECK(strstr(rp, "title=Amiga 1200 (AGA)|Version=full firmware|") && strstr(rp, "map identity|") && strstr(rp, "shown=1"));
+    CHECK(strstr(rp, "title=Amiga 1200 (AGA)|Version=0.3.0|") && strstr(rp, "Map=identity|") && !strstr(rp, "SHA-256") && strstr(rp, "shown=1"));
+    printf("PASS UX review 0.3.5 finding 2: a large .cor's panel shows its manifest version (0.3.0), and its map under the label Map, no SHA-256 row\n");
     snprintf(g_root, sizeof(g_root), "%s", main_root);
 }
 
@@ -844,6 +847,12 @@ static void areas(void)
     area("F8 net: chips (network up)", hostui_test_chips(true), 770u * 40 + 6000);
     area("F1 switch", hostui_test_key(KEY_F1), VIEW + 35000);
     area("F1 menu: R (full check of the entry)", hostui_test_key('r'), 12000);   // two notes and the row's badge and picture
+    {                                                                      // UX review 0.3.5 finding 3: the note of R is R's own result, and it goes when the selection moves
+        const bool shown = hc_nav().note[0] != 0;
+        hostui_test_key(KEY_DOWN);
+        CHECK(shown && hc_nav().note[0] == 0);
+        printf("PASS UX review 0.3.5 finding 3: the boot menu's note after R shows after R and is gone after DOWN\n");
+    }
 }
 
 // T101 S9: the start-up. The splash is on the layer after the first step, a step changes only the bar and its label, and the
@@ -2975,7 +2984,8 @@ static void fw_geom_check(void)
         int ky = 0, up = 0, by = 0;
         bool shown = hostui_test_fm_key(kt, sizeof(kt), &ky, &up, &by);
         std::string hint(h + 6, (size_t)(o - h - 6));
-        CHECK(shown == !hint.empty());
+        extern bool hostui_test_fm_hint_foot(void);
+        CHECK(shown == (!hint.empty() && !hostui_test_fm_hint_foot()));      // a page that says hint_foot has its keys in the footer only
         if (shown) {
             CHECK(hint == kt);
             CHECK(ky - up >= 20);                                                // a blank line of the page's pitch (24 or 28 px) less the text's own slack
@@ -3117,7 +3127,7 @@ static void scenarios_t137r(const char *out)
     hostui_test_fm_page(pg, sizeof(pg));
     printf("t137r page: %s\n", pg);
     g_key_gap_ms = 0;
-    CHECK(hostui_test_fw_writes() == 1 && fl->erases > 0 && fl->programs > 0 && strstr(pg, "title=Firmware restored|") && strstr(pg, "l3=Switch the power off and on to start the restored firmware.|"));
+    CHECK(hostui_test_fw_writes() == 1 && fl->erases > 0 && fl->programs > 0 && strstr(pg, "title=Firmware restored|") && strstr(pg, "Switch the power off and on to start it.|"));
     CHECK(fl->mem[0x220000] == 0x00 && fl->mem[0x220001] == 0x00 && fl->mem[0x220002] == 0x03 && fl->mem[0x220003] == 0x00);          // the application record: load 0x30000
     CHECK(kbn == 0 && !hostui_test_fmt_active() && has("note='Firmware written. Switch the power off and on.'"));
     // ---- the flash holds exactly this firmware: nothing to write
@@ -3157,8 +3167,8 @@ static void scenarios_t137r(const char *out)
         ms = (g_esp_tick - g_rs_first_tick) * 5;
         CHECK(g_rs_pages == 1 && g_esp_calls == 1 && ms >= 5000 && ms < 5400);
         d10_run(5, false, "t137_d10_noanswer");                                    // the module is silent: said in the box, the old text stays
-        CHECK(g_esp_calls == 1 && strstr(pg, "title=Firmware restored|") && strstr(pg, "The restart did not happen: the ESP32 control module did not answer.") &&
-              strstr(pg, "Switch the power off and on to start the restored firmware."));
+        CHECK(g_esp_calls == 1 && strstr(pg, "title=Firmware restored|") && strstr(pg, "The restart did not happen.|") &&
+              strstr(pg, "Switch the power off and on to start it."));
         g_rs_press_at = 5; g_esp_ok = true;
     }
     hostui_cv_hook = 0;
@@ -3603,7 +3613,7 @@ static void scenarios_t328(const char *out)
         hostui_test_key(KEY_F5);
         bool f5 = has("view=2 ");
         std::string dl = rows_of("download");
-        t328("S3", f5 && dl.find("The registry download comes with 0.3.5") == std::string::npos && dl.find("  why|No registry gave its list") != std::string::npos,
+        t328("S3", f5 && dl.find("The registry download comes with 0.3.5") == std::string::npos && dl.find("  why|") != std::string::npos && dl.find("\nCheck the network, then press RETURN.") != std::string::npos && dl.find("(DNS)") == std::string::npos,   // UX review 0.3.5 finding 6: the problem, then what to do
              "UI-2 replaced the one line (S24): F5 reads the registries and, with no answer (this tree has no index), says why");
         hostui_test_key(KEY_F7);
         bool f7 = has("view=3 ") && !strstr(dump(), "Ethernet|");
@@ -3992,7 +4002,7 @@ static void scenarios_t152(const char *out)
     printf("t152 page: %s\n", pg);
     std::vector<uint8_t> bit2 = txu_part("newkey.txu", 1), app2 = txu_part("newkey.txu", 2);
     CHECK(hostui_test_up_writes() == 2 && strstr(pg, "title=Update written|") && strstr(pg, "Written and verified: the host and the host app.") &&
-          strstr(pg, "3 partial cores need a rebuild for the new host. Large cores are not affected."));
+          strstr(pg, "3 partial cores need a rebuild for the new host.|") && strstr(pg, "Large cores are not affected."));
     CHECK(!bit2.empty() && !memcmp(&fl->mem[0], bit2.data(), bit2.size()) && !app2.empty() && !memcmp(&fl->mem[0x220000], app2.data(), app2.size()));
     CHECK(fl->mem[bit2.size()] == 0xFF && fl->mem[0x1FFFFF] == 0xFF);                                 // the rest of the bitstream slot reads blank
     CHECK(fl->er_rest == 0 && fl->pr_rest == 0);
@@ -4012,7 +4022,7 @@ static void scenarios_t152(const char *out)
     hostui_test_key('u');
     g_key_gap_ms = 0;
     hostui_test_fm_page(pg, sizeof(pg));
-    CHECK(strstr(pg, "title=Update written|") && strstr(pg, "Written and verified: the host app.") && strstr(pg, "Not written again, the flash held it already: the host."));
+    CHECK(strstr(pg, "title=Update written|") && strstr(pg, "Written and verified: the host app.") && strstr(pg, "Not written again, already in the flash: the host."));
     CHECK(fl->er_bit == 0 && fl->pr_bit == 0 && fl->er_app > 0 && !memcmp(&fl->mem[0x220000], app2.data(), app2.size()));
     // ---- D11: after the write the page counts down, then one MACHINE_REBOOT goes to the control module; a key sends it at once; a module that does not answer is said
     {
@@ -4039,7 +4049,7 @@ static void scenarios_t152(const char *out)
         CHECK(g_rs_pages == 1 && g_esp_calls == 1 && ms >= 5000 && ms < 5400);
         CHECK(strstr(g_rs_page, "title=Update written|") && strstr(g_rs_page, "Restarting in 5 s to start the new version.|") && strstr(g_rs_page, "hint=any key restarts now|"));
         CHECK(!strstr(g_rs_page, "Switch the power off and on"));
-        CHECK(strstr(pg, "The restart did not happen: the board is still powered after the power cycle was sent.") && strstr(pg, "Switch the power off and on to start the new version."));
+        CHECK(strstr(pg, "The restart did not happen: the board is still powered.") && strstr(pg, "Switch the power off and on to start it."));
         // a key: at once
         d11_run(5, true, "t152_d11_key");
         ms = (g_esp_tick - g_rs_first_tick) * 5;
@@ -4047,8 +4057,8 @@ static void scenarios_t152(const char *out)
         // the module does not answer: said in the box, the old text stays, nothing else is sent
         d11_run(5, false, "t152_d11_noanswer");
         printf("T152 D11 no answer: %d request(s); page: %s\n", g_esp_calls, pg);
-        CHECK(g_esp_calls == 1 && strstr(pg, "title=Update written|") && strstr(pg, "The restart did not happen: the ESP32 control module did not answer.") &&
-              strstr(pg, "Switch the power off and on to start the new version.") && strstr(pg, "hint=any key returns to the File Browser|"));
+        CHECK(g_esp_calls == 1 && strstr(pg, "title=Update written|") && strstr(pg, "The restart did not happen.|") &&
+              strstr(pg, "Switch the power off and on to start it.") && strstr(pg, "hint=any key returns to the File Browser|"));
         CHECK(kbn == 0 && has("note='Update written. Switch the power off and on.'"));
         snprintf(p, sizeof(p), "%s/t152_d11_noanswer.png", out); png(p, 2);
         g_rs_press_at = 5;
@@ -4475,6 +4485,13 @@ static void modes_pages(const char *out)
         hostui_test_confirm_panel(false);
         hostui_test_rename_panel(true, "TRX64 Ultimate (C64) with a name that is far too long for a narrow row of the boot menu", 8, "That name is taken.");
         page("rename");
+        {                                                                    // Alex 2026-12-18 ("centre it on the right"): the box lies in the content column, the rail stays visible
+            extern void hostui_test_rename_geo(int *x, int *w, int *rail, int *canvas);
+            int rx, rw, rail, cw;
+            hostui_test_rename_geo(&rx, &rw, &rail, &cw);
+            CHECK(rx >= rail && rx + rw <= cw);
+            printf("PASS UX review 0.3.5 Q1: the rename box (x %d, width %d) lies right of the rail (%d) on a %d px canvas\n", rx, rw, rail, cw);
+        }
         hostui_test_rename_panel(false, "", 0, "");
         hostui_test_fm_demo(0, 0); page("format");
         hostui_test_fm_demo(2, 0); page("format-bar");
@@ -5066,7 +5083,7 @@ static void scenarios_ui2(const char *out)
         bool marks = all.find("  row|TRX64U MultiCore host|0.3.5|trx64-mc/registry|host|host|HOST") == 0
                      && all.find("  row|TRX64 Ultimate (C64)|1.0|trx64-mc/registry|installed|ok|") != std::string::npos
                      && all.find("  row|VC-20 (PAL)|0.2|trx64-mc/registry|update|warn|") != std::string::npos
-                     && all.find("  row|Commodore PET|0.3|trx64-mc/registry|no source|muted|") != std::string::npos
+                     && all.find("  row|Commodore PET|0.3|-|no source|muted|") != std::string::npos
                      && all.find("  row|Amiga 1200|0.4.1|trx64-mc/registry||muted|") != std::string::npos
                      && all.find("  row|ZX Spectrum|0.2.0|vecfan/registry|installed|ok|") != std::string::npos
                      && all.find("  row|ZX Spectrum|0.2.0|trx64-mc/registry||muted|") != std::string::npos;
@@ -5301,10 +5318,10 @@ static void scenarios_ui2(const char *out)
         bool note = strstr(hostui_test_set_text(-2), "vecfan/registry removed; its cores stay, marked no source in F5") != 0;
         hostui_test_key(KEY_F5);
         std::string all = dl_all();
-        bool nosrc = all.find("  row|ZX Spectrum|0.2.0|trx64-mc/registry|no source|muted|") != std::string::npos
+        bool nosrc = all.find("  row|ZX Spectrum|0.2.0|vecfan/registry|no source|muted|") != std::string::npos
                      && fsize("/SD/cores/zx.cor") > 0 && in_menu("/SD/cores/zx.cor") && fsize("/SD/cores/ti99.cor") > 0;
         // T328 D19: TI-99/4A (D above, from vecfan only) has no entry left: its own row, the .cor's name and version, the registry of its record, no source
-        bool ti_row = all.find("  row|TI-99/4A|0.2.0|vecfan/registry|no source|muted|\n") != std::string::npos && dl_has("  sub|8 entries from trx64-mc/registry");
+        bool ti_row = all.find("  row|TI-99/4A|0.2.0|vecfan/registry|no source|muted|\n") != std::string::npos && dl_has("  sub|8 entries from trx64-mc/registry, ") && dl_has("more on the media");   // UX review 0.3.5 finding 4: the sub line counts what the position counts
         snprintf(p, sizeof(p), "%s/ui2_f5_nosource.png", out); png(p, 2);
         dl_pick("TI-99/4A");
         bool ti_help = dl_has("  help|Installed 0.2.0 on SD from vecfan/registry; no registry lists it now. It starts as before and takes no updates. DEL removes it; its folder stays.\n");

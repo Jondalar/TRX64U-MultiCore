@@ -10,7 +10,7 @@ DbReason directboot_decide(const DirectIn &in)
     }
     if (!in.cfg_loaded) {
         // issue #69: a held key is a request for the menu even when boot.cfg could not be read in time; else the start is decided once it is read
-        return in.key_cbm ? DB_KEY_CBM : in.key_fire ? DB_KEY_FIRE : DB_NOCFG;
+        return in.key_cbm ? DB_KEY_CBM : in.key_fire ? DB_KEY_FIRE : in.cfg_absent ? DB_NOFILE : DB_NOCFG;
     }
     if (in.marker) {
         return DB_RETURN;
@@ -73,6 +73,7 @@ const char *directboot_text(DbReason r, int boot)
     case DB_ASK: return last ? "Last core: ESP32 question due, the menu asks it and starts the core" : "Auto core: ESP32 question due, the menu asks it and starts the core";
     case DB_FASTFAIL: return "Fast start failed - menu";
     case DB_SETUP: return "First start: the setup wizard";
+    case DB_NOFILE: return "";
     default: return "";
     }
 }

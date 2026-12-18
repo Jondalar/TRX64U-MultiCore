@@ -108,7 +108,7 @@ int hc_boot_rows_on(const char *name);           // boot menu rows whose file li
 // The right panel: the manifest of the selected bundle or firmware, the medium under the selection, the update, the note. Probes the file at most once per selection
 // (the cache is dropped when the folder is read anew); what it did not decide is not written (set false), as before the cut.
 struct HcPanel {
-    int keys_mode;                                // 0: the manifest's key column, 1: the medium's
+    int keys_mode;                                // 0: the manifest's key column, 1: the medium's, 2: a full firmware's (Map where the manifest has SHA-256)
     bool kv_vis[7];
     bool msg_vis, err_vis;
     HcCell title, val[7], msg, err;

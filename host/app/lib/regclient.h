@@ -105,6 +105,7 @@ struct RcRow {
     unsigned flags;                // RCF_*
     char installed[RC_VER_MAX];    // the installed .cor's version ("" when not installed or not readable)
     char medium[RC_MEDIUM_MAX];    // the medium it is installed on ("" when not installed)
+    char origin[48];               // an installed core's origin: the registry its .source record names ("" when it has no record, or is not installed)
 };
 
 // T328 D19: an installed core whose source record names a source that lists it no more (a removed registry, or an id every index dropped). It stays

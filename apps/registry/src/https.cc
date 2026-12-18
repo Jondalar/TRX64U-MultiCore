@@ -512,7 +512,7 @@ bool https_gate(HttpsGate *g)
     if (g->network && g->clock && g->tls && g->random) {
         return true;
     }
-    static const char *const what[4] = { "network", "time", "TLS", "random generator" };
+    static const char *const what[4] = { "network", "clock", "TLS", "random generator" };
     const char *const todo[4] = {                                 // not static: the last one follows the fault of this call
         "No network: connect the cable or Wi-Fi, then try again",
         "No time: NTP gave no answer; check the network, then try again",

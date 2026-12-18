@@ -207,10 +207,14 @@ void trx_cfgov_fill(TrxCfgOv *o, const TrxCfgFill &f)
 }
 
 // ---- the text entry ----
-void trx_entry_build(TrxEntry *e, bool cursor, const char *keys)
+void trx_entry_build(TrxEntry *e, bool cursor, const char *keys, int col_x, int col_w)
 {
-    const int w = SW - 40 < 700 ? SW - 40 : 700;
-    e->root = trx_box(trx_overlay(), (SW - w) / 2, 150 + (SH - 540) / 2, w, 220, C_PANEL, 3, C_HOST);
+    if (col_w <= 0) {                                                       // no column given: the whole canvas
+        col_x = 0;
+        col_w = SW;
+    }
+    const int w = col_w - 40 < 700 ? col_w - 40 : 700;
+    e->root = trx_box(trx_overlay(), col_x + (col_w - w) / 2, 150 + (SH - 540) / 2, w, 220, C_PANEL, 3, C_HOST);
     trx_page_hide(e->root);
     e->title = trx_lbl_fit(trx_txt(e->root, 20, 12, "", F_TITLE, C_INK, w - 40), w - 40);
     e->sub = trx_lbl_fit(trx_txt(e->root, 20, 46, "", F_SMALL, C_MUTED, w - 40), w - 40);
