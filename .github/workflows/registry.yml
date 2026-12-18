@@ -65,7 +65,7 @@ jobs:
     needs: [settings]
     permissions:
       contents: read
-    uses: trx64-mc/registry/.github/workflows/publish-entry.yml@d7420ea10abfd76618462859371049f34ea980a4   # registry PR #10 (T239.4.5 D15)
+    uses: trx64-mc/registry/.github/workflows/publish-entry.yml@02f5690c99d2cd00f9ba2dfbb02f2260ae8275c7   # registry PR #22 (T321 S1: the SDK release's tools, two jobs)
     with:
       release: ${{ needs.settings.outputs.tag }}
       release-repository: Jondalar/TRX64U-MultiCore

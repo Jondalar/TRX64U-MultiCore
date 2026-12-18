@@ -4,8 +4,8 @@
 The driver (usb_hid.cc) cannot be built on the Mac, so this reads the two places that decide it:
   1. process_mouse_report(): the mouse sink is called, and returns, BEFORE the first use of menu_override (the menu navigation by mouse and
      the wheel keys), so a sink that consumes the report leaves the navigation no way to run;
-  2. the mouse library (coreapp/src/mouse_board.cc) registers itself as that sink, and nothing in coreapp/ queues a menu key or switches the
-     mouse navigation setting on.
+  2. the mouse library (coreapp/src/mouse_board.cc) registers itself as that sink, an app linked without it registers one that drops every report
+     (coreapp/src/coreapp.cc, T321 S11), and nothing in coreapp/ queues a menu key or switches the mouse navigation setting on.
 Fails if any of it is not so. TRX_MOUSE_HID / TRX_MOUSE_RUN / TRX_MOUSE_CFG point at other copies (the negative controls in run.sh)."""
 import os
 import re
@@ -47,6 +47,15 @@ check("usb_hid_mouse_sink(motion_x, motion_y," in tail, "the sink gets the motio
 run = open(RUN).read()
 check(re.search(r"^\s*usb_hid_set_mouse_sink\(mouse_sink_usb_report\);", run, re.M) is not None,
       "the mouse library (mouse_board.cc, its init entry) registers itself as the USB mouse sink")
+
+# T321 S11: an app linked without the mouse library (a core made from core-example) still registers a sink, one that takes every report and drops it,
+# right after the libraries' init and only when no table "mouse" is linked; else the driver's own path (cursor keys, port 1) reaches the core.
+app = open(os.path.join(COREAPP, "src/coreapp.cc")).read()
+drop = re.search(r"static bool (\w+)\(int, int, uint8_t\)\s*\{\s*return true;\s*\}", app)
+check(drop is not None, "coreapp.cc has a mouse sink that consumes every report (returns true)")
+reg = re.search(r"libtab_init\(board\);[^\n]*\n\s*if \(!libtab_export\(MOUSE_API_NAME, 1\)\) \{\s*usb_hid_set_mouse_sink\((\w+)\);", app)
+check(reg is not None and drop is not None and reg.group(1) == drop.group(1),
+      "coreapp.cc registers it after libtab_init when no mouse library is linked")
 
 # "menumouse raus" (Alex, 2026-10-29, T104.1: no mouse control in our application): the driver asks the application (baseset.cc, u64_get_usb_hid_config_value) for Gideon's item CFG_MENU_MOUSE_NAV (0x58) and is told 0, always;
 # and nothing else in coreapp/ names the navigation or queues a menu key.
