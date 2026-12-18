@@ -45,6 +45,17 @@ typedef const char *(*WfCheck)(const char *text);
 
 void note(const HcWifiEnv &e, const char *text, int tone) { e.note(e.ctx, text, tone); }
 void status_now(const HcWifiEnv &e) { wifi_net_status(e.st); }
+// T328 D13: the store the rows read and write: the WiFi's, or the Ethernet page's (the environment's own read and write)
+const char *cfg_what(const HcWifiEnv &e) { return e.what ? e.what : "WiFi"; }
+bool cfg_put(const HcWifiEnv &e, const WifiNetCfg *c) { return e.cfg_set ? e.cfg_set(c) : wifi_net_cfg_set(c); }
+void cfg_read(const HcWifiEnv &e)
+{
+    if (e.cfg_get) {
+        e.cfg_get(e.cfg);
+    } else {
+        wifi_net_cfg_get(e.cfg);
+    }
+}
 int keyin(const HcWifiEnv &e) { return e.base->getch(e.base->ctx); }
 void nap(const HcWifiEnv &e) { hcf::sleep_ms(*e.base, 20); }
 uint32_t now(const HcWifiEnv &e) { return e.base->now(e.base->ctx); }
@@ -502,12 +513,13 @@ protected:
             return finish(false);
         }
         snprintf(f, 17, "%s", buf);
-        if (wifi_net_cfg_set(&c)) {
-            wifi_net_cfg_get(e.cfg);
+        if (cfg_put(e, &c)) {
+            cfg_read(e);
             snprintf(m, sizeof(m), "%s is %s (saved)", e.set_name(e.ctx, row), f);
             note(e, m, HCT_OK);
         } else {
-            note(e, "The WiFi settings could not be saved", HCT_BAD);
+            snprintf(m, sizeof(m), "The %s settings could not be saved", cfg_what(e));
+            note(e, m, HCT_BAD);
         }
         return finish(true);
         HJ_END();
@@ -669,15 +681,19 @@ int hc_wifi_key(const HcWifiEnv &e, int act, int nsel, int rawk, bool armed, HcJ
                 status_now(e);
             }
         } else if (!*e.cfg_ok) {
-            note(e, "The WiFi settings are not available", HCT_WARN);
+            char m[64];
+            snprintf(m, sizeof(m), "The %s settings are not available", cfg_what(e));
+            note(e, m, HCT_WARN);
         } else if (nsel == NS_DHCP) {
             WifiNetCfg c = *e.cfg;
             c.dhcp = !c.dhcp;
-            if (wifi_net_cfg_set(&c)) {
-                wifi_net_cfg_get(e.cfg);
+            if (cfg_put(e, &c)) {
+                cfg_read(e);
                 note(e, e.cfg->dhcp ? "DHCP enabled (saved)" : "DHCP disabled, the static addresses are used (saved)", HCT_OK);
             } else {
-                note(e, "The WiFi settings could not be saved", HCT_BAD);
+                char m[64];
+                snprintf(m, sizeof(m), "The %s settings could not be saved", cfg_what(e));
+                note(e, m, HCT_BAD);
             }
         } else if (act == HCA_WIFI_ACTIVATE) {
             if (e.cfg->dhcp) {
@@ -734,7 +750,7 @@ bool hc_wifi_forget_confirm(const HcWifiEnv &e, char *why, int n)
 int hc_wifi_set_addr(const HcWifiEnv &e, int row, const char *value, char *why, int n)
 {
     if (!*e.cfg_ok) {
-        snprintf(why, n, "The WiFi settings are not available");
+        snprintf(why, n, "The %s settings are not available", cfg_what(e));
         return 1;
     }
     if (!hc_wifi_ipv4_ok(value)) {
@@ -744,12 +760,12 @@ int hc_wifi_set_addr(const HcWifiEnv &e, int row, const char *value, char *why, 
     WifiNetCfg c = *e.cfg;
     char *f = row == NS_IP ? c.ip : row == NS_MASK ? c.netmask : row == NS_GW ? c.gateway : c.dns;
     snprintf(f, 17, "%s", value);
-    if (!wifi_net_cfg_set(&c)) {
-        note(e, "The WiFi settings could not be saved", HCT_BAD);
-        snprintf(why, n, "The WiFi settings could not be saved");
+    if (!cfg_put(e, &c)) {
+        snprintf(why, n, "The %s settings could not be saved", cfg_what(e));
+        note(e, why, HCT_BAD);
         return 1;
     }
-    wifi_net_cfg_get(e.cfg);
+    cfg_read(e);
     char m[96];
     snprintf(m, sizeof(m), "%s is %s (saved)", e.set_name(e.ctx, row), f);
     note(e, m, HCT_OK);

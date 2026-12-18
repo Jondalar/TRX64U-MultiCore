@@ -9,7 +9,8 @@
 #include "hostfs.h"
 #include "hostmodel.h"
 
-enum HcView { HCV_MENU = 0, HCV_BROWSE, HCV_EDIT, HCV_NET, HCV_SET, HCV_COLORS, HCV_N };      // HCV_MENU .. HCV_SET are the navigation's 0..4; the colour test has no entry
+enum HcView { HCV_MENU = 0, HCV_BROWSE, HCV_DOWNLOAD, HCV_EDIT, HCV_SET, HCV_COLORS, HCV_N };      // HCV_MENU .. HCV_SET are the rail's 0..4 (F1, F3, F5, F7, F8; T328 D1); the colour test has no entry
+#define HC_SET_TABS 4                                                                           // T328 D4, D14: the tabs of F8: 1 Host menu, 2 Network, 3 Flash, 4 Registries
 enum HcBrMode { HCB_NORMAL = 0, HCB_PICK, HCB_INSPECT };                                    // the browser: ordinary, picking the target folder of a copy / move, picking a .cfw/.ue2 to look into
 enum HcCmMode { HCM_OFF = 0, HCM_LIST, HCM_ASK1, HCM_ASK2 };                                // the page "Cores and ROMs" over the settings: off, the list, the first / the second question
 #ifndef HC_BR_START                                                                         // (a mock-up build for the pictures of the "more" row sets both small: -DHC_BR_START=40 -DHC_BR_HARD=60)
@@ -24,7 +25,8 @@ struct HcNav {
     int view;                           // HcView
     int sel;                            // menu / editor cursor
     int ssel;                           // settings: the selected slot
-    int nsel;                           // the WiFi page: the selected row
+    int nsel;                           // the WiFi page and the Ethernet page: the selected row
+    int stab;                           // T328 D4: F8's tab, 0..HC_SET_TABS-1 (the person's last one stays when F8 is left and opened again)
     int bsel;                           // browser cursor
     int mfirst, efirst, bfirst;         // the first visible row of the menu / the editor / the browser window
     char bpath[160];                    // the browser's folder ("/" = the media)
@@ -36,6 +38,7 @@ struct HcNav {
     uint32_t gen;                       // counts the times the list was read anew: what is cached per row is stale when it changes
     int br_mode;                        // HcBrMode
     int wm_mode;                        // 1: the WiFi page is up over the settings rows
+    int em_mode;                        // T328 D13: 1: the Ethernet page is up over the settings rows
     int pm_mode;                        // 1: the Picture page (T187 D5, the modes the screen names) is up over the settings rows
     int cm_mode;                        // HcCmMode
     int pw_ask;                         // T305 D2: the question of F8 > Power cycle (1) / Power off (2) / Format flash drive (3, T327 D10) is up; 0 none
@@ -125,6 +128,9 @@ void hc_nav_pm_open(void);                                       // T187 D5: the
 void hc_nav_pm_close(void);
 void hc_nav_wifi_open(void);                                     // the WiFi page opens over the settings rows
 void hc_nav_wifi_close(void);                                    // ESC on it
+void hc_nav_eth_open(void);                                      // T328 D13: the Ethernet page opens over the settings rows
+void hc_nav_eth_close(void);
+void hc_nav_set_tab(int tab);                                    // T328 D4: F8's tab (clamped); the cursor goes to its first row when the tab changes
 void hc_nav_clamp_nsel(int rows);
 void hc_nav_colors_open(void);                                   // the colour test (F7 page)
 void hc_nav_colors_pattern(char c);

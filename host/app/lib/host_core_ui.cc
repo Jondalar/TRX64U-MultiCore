@@ -140,8 +140,8 @@ int hc_ui_view_ctx(void)
     case HCV_MENU: return HCX_MENU;
     case HCV_BROWSE: return hc_fo_replace_pending() ? (hc_fo_replace_is_reg() ? HCX_BROWSE_ASK_REG : HCX_BROWSE_ASK) : v.br_mode == HCB_INSPECT ? HCX_BROWSE_INSPECT : v.br_mode == HCB_PICK ? HCX_BROWSE_PICK : HCX_BROWSE;
     case HCV_EDIT: return HCX_EDIT;
-    case HCV_SET: return v.pw_ask ? HCX_SET_ASK : v.cm_mode == HCM_ASK1 ? HCX_CORES_ASK1 : v.cm_mode == HCM_ASK2 ? HCX_CORES_ASK2 : v.cm_mode != HCM_OFF ? HCX_CORES : v.wm_mode ? HCX_WIFI : HCX_SET;
-    case HCV_NET: return HCX_NET;
+    case HCV_SET: return v.pw_ask ? HCX_SET_ASK : v.cm_mode == HCM_ASK1 ? HCX_CORES_ASK1 : v.cm_mode == HCM_ASK2 ? HCX_CORES_ASK2 : v.cm_mode != HCM_OFF ? HCX_CORES : v.wm_mode ? HCX_WIFI : v.em_mode ? HCX_ETH : HCX_SET;
+    case HCV_DOWNLOAD: return HCX_DOWNLOAD;
     case HCV_COLORS: return HCX_COLORS;
     }
     return HCX_MENU;
@@ -327,6 +327,11 @@ void hc_ui_settings_change(int kind, int dir)
             hc_nav_wifi_open();
         }
         break;
+    case SK_ETH:                                         // T328 D13: opens the Ethernet page over the tab, as WiFi opens its page
+        if (dir > 0) {
+            hc_nav_eth_open();
+        }
+        break;
     case SK_FTP: {
         bool on = !ftp_state_now().on;
         hc_ftp_set(on);                                 // stored in host.cfg and effectuated (ftpd.cc follows its setting)
@@ -451,7 +456,37 @@ void settings_key(int act, int rawk)
         g_changed = true;
         return;
     }
+    if (hc_nav().em_mode) {
+        hc_ui_eth_key(act, rawk);
+        g_changed = true;
+        return;
+    }
+    g_changed = true;
+    if (act >= HCA_SET_TAB1 && act <= HCA_SET_TAB4) {                       // T328 D4: the digits pick the tab
+        hc_nav_set_tab(act - HCA_SET_TAB1);
+        hc_note_clear();
+        return;
+    }
+    if (act == HCA_NET_COLORS) {                                            // the colour test: tab 1's foot names it
+        if (hc_nav().stab == 0) {
+            hc_nav_colors_open();
+        }
+        return;
+    }
     int kinds[HC_SET_SLOTS], n = hc_set_kinds(kinds);
+    if (act == HCA_SET_KEY_REPORT || act == HCA_SET_KEY_CYCLE || act == HCA_SET_KEY_OFF) {      // T328 D5: the letter of an action row does what RETURN on it does (tab 1)
+        const int kind = act == HCA_SET_KEY_REPORT ? SK_REPORT : act == HCA_SET_KEY_CYCLE ? SK_POWER_CYCLE : SK_POWER_OFF;
+        for (int i = 0; hc_nav().stab == 0 && i < n; i++) {
+            if (kinds[i] == kind) {
+                hc_nav_set_ssel(i);
+                hc_ui_settings_change(kind, 1);
+            }
+        }
+        return;
+    }
+    if (n == 0) {                                                           // a tab with no rows yet (4 Registries, UI-2)
+        return;
+    }
     if (hc_nav_settings_act(act, n)) {
         hc_note_clear();                    // S9: the note of the last change belongs to that row; it goes when the selection moves
     } else if (kinds[hc_nav().ssel] == SK_HDMI && act == HCA_SET_ACTIVATE) {
@@ -494,6 +529,23 @@ void hc_ui_wifi_key(int act, int rawk)
             hc_ui_wifi_forget_arm();
         } else if (wr == HCW_JOB && job) {
             g_env.job(g_env.ctx, job);                       // the access point list, the entry fields: modal pages the screen steps
+        }
+    }
+    g_changed = true;
+}
+
+// T328 D13: the keys of the Ethernet page: the WiFi page's rows (Use DHCP and the four addresses, the same flow) on the cable's store. Its rows are the WiFi rows NS_DHCP .. NS_DNS.
+void hc_ui_eth_key(int act, int rawk)
+{
+    hc_nnote_clear();
+    if (act == HCA_BACK) {
+        hc_nav_eth_close();
+        return;
+    }
+    if (!hc_nav_wifi_act(act, EN_N)) {
+        HcJob *job = 0;
+        if (g_env.eth && hc_wifi_key(*g_env.eth, act, hc_nav().nsel + NS_DHCP, rawk, false, &job) == HCW_JOB && job) {
+            g_env.job(g_env.ctx, job);                       // a typed address: the entry field is a modal page the screen steps
         }
     }
     g_changed = true;
@@ -725,8 +777,8 @@ int nav_act_of_view(int view)
     switch (view) {
     case HVW_MENU: return HCA_NAV_MENU;
     case HVW_BROWSE: return HCA_NAV_BROWSE;
+    case HVW_DOWNLOAD: return HCA_NAV_DOWNLOAD;
     case HVW_EDIT: return HCA_NAV_EDIT;
-    case HVW_NET: return HCA_NAV_NET;
     case HVW_SET: return HCA_NAV_SETTINGS;
     }
     return HCA_NONE;
@@ -1005,8 +1057,9 @@ void hc_ui_input(int k, HcUiResult *res)
     switch (act) {
     case HCA_NAV_MENU: hc_ui_go(HCV_MENU); res->redraw = true; return;
     case HCA_NAV_BROWSE: hc_ui_go(HCV_BROWSE); res->redraw = true; return;
+    case HCA_NAV_DOWNLOAD: hc_ui_go(HCV_DOWNLOAD); res->redraw = true; return;
     case HCA_NAV_EDIT: hc_ui_go(HCV_EDIT); res->redraw = true; return;
-    case HCA_NAV_NET: hc_ui_go(HCV_NET); res->redraw = true; return;
+    case HCA_NAV_NET: hc_ui_go(HCV_SET); hc_nav_set_tab(1); res->redraw = true; return;      // T328: the old F7 page's name is F8 tab 2 Network (no key)
     case HCA_NAV_SETTINGS: hc_ui_go(HCV_SET); res->redraw = true; return;       // SHIFT+F7 on the C64 keyboard
     // The old web page's commands (T106), as intents of the service: from any view, the screen stays where it is. The answer the page shows is set here.
     case HCA_WEB_START:
@@ -1231,11 +1284,10 @@ void hc_ui_input(int k, HcUiResult *res)
     case HCX_CORES_ASK2:
         settings_key(act, rawk);
         break;
-    case HCX_NET:
-        if (act == HCA_NET_COLORS) {                         // the network page shows the state only; its one key opens the colour test
-            hc_nav_colors_open();
-        }
-        g_changed = true;
+    case HCX_DOWNLOAD:                                       // T328 D1: the page is empty until UI-2; only the global keys act
+        break;
+    case HCX_ETH:
+        hc_ui_eth_key(act, rawk);
         break;
     case HCX_COLORS:
         // stays until Esc / RUN/STOP / RETURN (or an F key, handled above): a key's auto-repeat or a stray key must not end it (the repeat of the C that opened it did)
@@ -1249,7 +1301,7 @@ void hc_ui_input(int k, HcUiResult *res)
             hc_nav_colors_pattern((char)rawk);
         } else if (act == HCA_COLORS_CLOSE) {
             hc_nav_colors_pattern(0);
-            hc_ui_go(HCV_NET);
+            hc_ui_go(HCV_SET);
         }
         break;
     default:
@@ -1282,12 +1334,15 @@ void hc_ui_input(int k, HcUiResult *res)
 bool hc_ui_wiz_go(void *, const char *name)
 {
     const HcNav &v = hc_nav();
-    static const char *const NAV[] = { "nav.menu", "nav.browse", "nav.edit", "nav.net", "nav.settings" };
-    static const int VIEW[] = { HCV_MENU, HCV_BROWSE, HCV_EDIT, HCV_NET, HCV_SET };
-    for (int i = 0; i < 5; i++) {
+    static const char *const NAV[] = { "nav.menu", "nav.browse", "nav.download", "nav.edit", "nav.net", "nav.settings" };
+    static const int VIEW[] = { HCV_MENU, HCV_BROWSE, HCV_DOWNLOAD, HCV_EDIT, HCV_SET, HCV_SET };
+    for (int i = 0; i < 6; i++) {
         if (!strcmp(name, NAV[i])) {
-            if (v.view != VIEW[i] || hc_cfgov_is_open()) {
+            if (v.view != VIEW[i] || hc_cfgov_is_open() || (i == 4 && v.stab != 1)) {
                 hc_ui_go(VIEW[i]);
+            }
+            if (i == 4) {
+                hc_nav_set_tab(1);                          // T328: the old F7 page's name is F8 tab 2 Network
             }
             return true;
         }
@@ -1331,24 +1386,31 @@ bool hc_ui_wiz_go(void *, const char *name)
         if (v.pm_mode) {
             hc_ui_go(HCV_SET);
         }
+        hc_nav_set_tab(hc_set_tab_of(SK_CORES));
         if (v.cm_mode == HCM_OFF && g_env.cm) {
             return hc_cm_open(*g_env.cm);
         }
         return v.cm_mode != HCM_OFF;
     }
     // a declared row of F8 ("settings.boot"): the page comes up and the row is selected
-    int kinds[HC_SET_SLOTS], n = hc_set_kinds(kinds);
-    for (int i = 0; i < n; i++) {
+    for (int kind = 0; kind < SK_COUNT; kind++) {
         char id[48];
-        snprintf(id, sizeof(id), "settings.%s", hc_set_id(kinds[i]));
-        if (!strcmp(id, name)) {
-            if (v.view != HCV_SET || v.cm_mode != HCM_OFF || v.pm_mode || v.wm_mode) {
+        snprintf(id, sizeof(id), "settings.%s", hc_set_id(kind));
+        int tab = hc_set_tab_of(kind);
+        if (!strcmp(id, name) && tab >= 0) {
+            if (v.view != HCV_SET || v.cm_mode != HCM_OFF || v.pm_mode || v.wm_mode || v.em_mode) {
                 if (v.cm_mode != HCM_OFF) {
                     hc_cm_close();
                 }
                 hc_ui_go(HCV_SET);
             }
-            hc_nav_set_ssel(i);
+            hc_nav_set_tab(tab);                            // T328: the row's tab comes up first
+            int kinds[HC_SET_SLOTS], n = hc_set_kinds(kinds);
+            for (int i = 0; i < n; i++) {
+                if (kinds[i] == kind) {
+                    hc_nav_set_ssel(i);
+                }
+            }
             return true;
         }
     }

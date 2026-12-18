@@ -15,4 +15,5 @@ struct NetworkInterface {
     bool is_link_up() { return slots()[idx].up; }
     bool is_wireless() { return slots()[idx].wireless; }
     void getIpAddrString(char *b, int) { strcpy(b, slots()[idx].ip); }
+    void getMacAddr(unsigned char *m) { static const unsigned char mac[6] = { 0xAA, 0xBB, 0xCC, 0x00, 0x11, 0x33 }; memcpy(m, mac, 6); }
 };

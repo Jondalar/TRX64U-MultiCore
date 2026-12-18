@@ -1667,6 +1667,59 @@ void trx_brow_select(TrxBoxRow *r, bool on)
     }
 }
 
+int trx_tabstrip_h(void) { return 20; }
+
+void trx_tabstrip_build(lv_obj_t *par, int x, int y, const char *const *titles, int n, int active, TrxTabStrip *s)
+{
+    const TrxTheme &t = trx_theme();
+    s->par = par;
+    s->y = y;
+    s->n = n < TRX_TABS_MAX ? n : TRX_TABS_MAX;
+    s->active = active;
+    int tx = x;
+    for (int i = 0; i < s->n; i++) {
+        s->title[i] = titles[i];
+        s->x[i] = tx;
+        tx += tab_item(par, tx, y, i + 1, titles[i], i == active, &s->tab[i]) + t.space_xs;
+    }
+}
+
+void trx_tabstrip_set(TrxTabStrip *s, int active)
+{
+    if (!s->par || active == s->active) {
+        return;
+    }
+    const int was = s->active;
+    s->active = active;
+    for (int k = 0; k < 2; k++) {
+        const int i = k ? active : was;
+        if (i < 0 || i >= s->n) {
+            continue;
+        }
+        if (s->tab[i]) {
+            lv_obj_delete(s->tab[i]);
+            s->tab[i] = 0;
+        }
+        tab_item(s->par, s->x[i], s->y, i + 1, s->title[i], i == active, &s->tab[i]);
+    }
+}
+
+lv_obj_t *trx_divider(lv_obj_t *par, int x, int y, int w)
+{
+    return trx_box(par, x, y, w, 1, trx_theme().line);
+}
+
+lv_obj_t *trx_row_keycap(lv_obj_t *row, int w, int h, char key)
+{
+    const TrxTheme &t = trx_theme();
+    const int cw = 18, ch = h - 8 < 14 ? h - 4 : h - 8;
+    lv_obj_t *cap = trx_box(row, w - cw - 10, (h - ch) / 2 - 1, cw, ch, t.surface, 1, t.warn);
+    char k[2] = { key, 0 };
+    trx_txt(cap, 0, -1, k, &lv_font_montserrat_14, t.warn, cw - 2);
+    lv_obj_set_style_text_align(lv_obj_get_child(cap, 0), LV_TEXT_ALIGN_CENTER, 0);
+    return cap;
+}
+
 void trx_help(lv_obj_t *par, int x, int w, int top, int pitch, int first_y, TrxHelp *h)
 {
     const uint32_t m = trx_theme().muted;

@@ -34,8 +34,10 @@ static void legends()
     CHECK_S(hc_foot(HCF_MENU), "UP/DOWN select    RETURN start    RIGHT configs    R check entry    V picture");
     CHECK_S(hc_foot(HCF_BROWSE), "UP/DOWN select    RETURN open    A add    S start    RIGHT configs    C copy    M move    DEL twice deletes    LEFT up    V picture");
     CHECK_S(hc_foot(HCF_EDIT), "UP/DOWN select    +/- move    A auto    C rename    LEFT/RIGHT config of this core    DEL twice removes");
-    CHECK_S(hc_foot(HCF_NET), "C colours    V picture");
-    CHECK_S(hc_foot(HCF_SET), "UP/DOWN select    LEFT/RIGHT or RETURN change    V picture");
+    CHECK_S(hc_foot(HCF_DOWNLOAD), "V picture");                                                                                      // T328 D1: F5 Download, empty until UI-2
+    CHECK_S(hc_foot(HCF_SET), "UP/DOWN select    LEFT/RIGHT or RETURN change    1-4 tab    V picture    C colour test");                 // T328 D4: tab 1
+    CHECK_S(hc_foot(HCF_SET_TAB), "UP/DOWN select    LEFT/RIGHT or RETURN change    1-4 tab");                                         // tabs 2-4
+    CHECK_S(hc_foot(HCF_ET), "UP/DOWN select    LEFT/RIGHT or RETURN change    <- back");                                               // T328 D13: the Ethernet page
     CHECK_S(hc_foot(HCF_BR_MEDIA), "UP/DOWN select    RETURN open    F format as exFAT    V picture");
     CHECK_S(hc_foot(HCF_BR_PLAIN), "UP/DOWN select    RETURN open folder    LEFT up a folder    V picture");
     CHECK_S(hc_foot(HCF_BR_FILE), "UP/DOWN select    RETURN open folder    C copy    M move    DEL twice deletes    LEFT up a folder    V picture");
@@ -66,7 +68,9 @@ static void legends()
     CHECK_S(hc_nav_key(2), "F5");
     CHECK_S(hc_nav_key(3), "F7");
     CHECK_S(hc_nav_key(4), "F8");
-    CHECK_S(hc_foot_of_view(2), hc_foot(HCF_EDIT));
+    CHECK_S(hc_foot_of_view(2), hc_foot(HCF_DOWNLOAD));
+    CHECK_S(hc_foot_of_view(3), hc_foot(HCF_EDIT));
+    CHECK_S(hc_foot_of_view(4), hc_foot(HCF_SET));
 }
 
 static void table()
@@ -131,7 +135,18 @@ static void resolve()
     // the colour test: X and x differ, only the lower case patterns
     CHECK(hc_resolve(HCX_COLORS, 'x') == HCA_COLORS_SINGLE && hc_resolve(HCX_COLORS, 'X') == HCA_COLORS_MULTI && hc_resolve(HCX_COLORS, 'r') == HCA_COLORS_PATTERN);
     CHECK(hc_resolve(HCX_COLORS, 'R') == HCA_NONE && hc_resolve(HCX_COLORS, KEY_RETURN) == HCA_COLORS_CLOSE);
-    CHECK(hc_resolve(HCX_NET, 'C') == HCA_NET_COLORS);
+    CHECK(hc_resolve(HCX_SET, 'C') == HCA_NET_COLORS && hc_resolve(HCX_SET, 'c') == HCA_NET_COLORS);                  // T328: the colour test is a key of F8 tab 1
+    // T328 D1: the rail keys F1, F3, F5, F7, F8 name Boot menu, File Browser, Download, Edit menu, System; F7 no longer shows the network page, F5 no longer edits
+    CHECK(hc_resolve(HCX_SET, KEY_F1) == HCA_NAV_MENU && hc_resolve(HCX_SET, KEY_F3) == HCA_NAV_BROWSE && hc_resolve(HCX_SET, KEY_F5) == HCA_NAV_DOWNLOAD
+          && hc_resolve(HCX_SET, KEY_F7) == HCA_NAV_EDIT && hc_resolve(HCX_SET, KEY_F8) == HCA_NAV_SETTINGS);
+    CHECK(hc_act_in_ctx(HCX_MENU, HCA_NAV_NET) && hc_resolve(HCX_MENU, KEY_F7) != HCA_NAV_NET);                        // "nav.net" is a name only (F8 tab 2), no key
+    // T328 D4: the digits pick the tab; D5: the letters B, P, O are the action rows' keys; in no other context
+    CHECK(hc_resolve(HCX_SET, '1') == HCA_SET_TAB1 && hc_resolve(HCX_SET, '2') == HCA_SET_TAB2 && hc_resolve(HCX_SET, '3') == HCA_SET_TAB3 && hc_resolve(HCX_SET, '4') == HCA_SET_TAB4);
+    CHECK(hc_resolve(HCX_SET, 'B') == HCA_SET_KEY_REPORT && hc_resolve(HCX_SET, 'p') == HCA_SET_KEY_CYCLE && hc_resolve(HCX_SET, 'O') == HCA_SET_KEY_OFF);
+    CHECK(hc_resolve(HCX_WIFI, 'b') == HCA_NONE && hc_resolve(HCX_ETH, 'p') == HCA_NONE && hc_resolve(HCX_ETH, '2') == HCA_NONE && hc_resolve(HCX_MENU, 'o') == HCA_NONE);
+    // T328 D13: the Ethernet page takes the WiFi page's cursor and change keys, ESC goes back
+    CHECK(hc_resolve(HCX_ETH, KEY_RETURN) == HCA_WIFI_ACTIVATE && hc_resolve(HCX_ETH, KEY_LEFT) == HCA_WIFI_DEC && hc_resolve(HCX_ETH, KEY_RIGHT) == HCA_WIFI_INC
+          && hc_resolve(HCX_ETH, KEY_ESCAPE) == HCA_BACK && hc_resolve(HCX_ETH, KEY_UP) == HCA_CURSOR_UP);
     // an intent that no key reaches in a context does nothing there
     CHECK(hc_act_in_ctx(HCX_WIFI, HCA_WIFI_SCAN) && !hc_act_in_ctx(HCX_SET, HCA_WIFI_SCAN) && hc_act_in_ctx(HCX_SET, HCA_NAV_MENU));
 }
@@ -758,7 +773,7 @@ static void boot_behaviour()
 // T192.4: the search overlay's keys. C= SPACE opens it in the list pages and the network page only (no letter does), and while it is open every key of the board is its own: the global keys are not consulted.
 static void find_keys()
 {
-    static const int open_in[] = { HCX_MENU, HCX_BROWSE, HCX_EDIT, HCX_SET, HCX_WIFI, HCX_CORES, HCX_NET };
+    static const int open_in[] = { HCX_MENU, HCX_BROWSE, HCX_EDIT, HCX_SET, HCX_WIFI, HCX_CORES, HCX_ETH };
     for (unsigned i = 0; i < sizeof(open_in) / sizeof(open_in[0]); i++) {
         CHECK(hc_resolve(open_in[i], KEY_CBM_SPACE) == HCA_FIND_OPEN);
     }

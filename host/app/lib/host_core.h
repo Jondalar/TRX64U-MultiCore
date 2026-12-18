@@ -23,14 +23,15 @@ enum HcCtx {
     HCX_BROWSE_INSPECT,    // F3, the pick of a .cfw/.ue2 to look into
     HCX_BROWSE_ASK,        // F3, "replace the file that is there?"
     HCX_BROWSE_ASK_REG,    // T271: the same question for the registering of a .txp ("Replace? Y/N": Y says yes too)
-    HCX_EDIT,              // F5
-    HCX_SET,               // F8
+    HCX_EDIT,              // F7 (T328 D1)
+    HCX_SET,               // F8, every tab
     HCX_WIFI,              // F8, the WiFi page
+    HCX_ETH,               // T328 D13: F8, the Ethernet page
     HCX_PICMODES,          // F8, the Picture page (T187 D5): the modes the screen names
     HCX_CORES,             // F8, Cores and ROMs, the list
     HCX_CORES_ASK1,        // ... the first question
     HCX_CORES_ASK2,        // ... the second question
-    HCX_NET,               // F7
+    HCX_DOWNLOAD,          // T328 D1: F5 Download
     HCX_COLORS,            // the colour test
     HCX_CFG,               // T198: the config overlay over F1 or F3
     HCX_FIND,              // T192.4: the search overlay is open: it owns every key (no global keys, like HCX_PICTURE)
@@ -46,7 +47,7 @@ enum HcCtx {
 // cursor, the colour test's patterns).
 #define HC_ACT_LIST(X) \
     X(NONE, "") \
-    X(NAV_MENU, "nav.menu") X(NAV_BROWSE, "nav.browse") X(NAV_EDIT, "nav.edit") X(NAV_NET, "nav.net") X(NAV_SETTINGS, "nav.settings") \
+    X(NAV_MENU, "nav.menu") X(NAV_BROWSE, "nav.browse") X(NAV_DOWNLOAD, "nav.download") X(NAV_EDIT, "nav.edit") X(NAV_NET, "nav.net") X(NAV_SETTINGS, "nav.settings") \
     X(PICTURE_STEP, "picture.step") X(PICTURE_KEEP, "picture.keep") X(PICTURE_REVERT, "picture.revert") X(PM_APPLY, "picture.apply") \
     X(CURSOR_UP, "cursor.up") X(CURSOR_DOWN, "cursor.down") X(LIST_PAGE_DOWN, "list.page_down") X(LIST_PAGE_UP, "list.page_up") X(BACK, "back") \
     X(ENTRY_START, "entry.start") X(ENTRY_RECHECK, "entry.recheck") X(ENTRY_MOVE_UP, "entry.move_up") X(ENTRY_MOVE_DOWN, "entry.move_down") \
@@ -56,6 +57,8 @@ enum HcCtx {
     X(BROWSE_CONVERT, "browse.convert") X(BROWSE_RESTORE, "browse.restore") X(BROWSE_UPDATE, "browse.update") X(BROWSE_FORMAT, "browse.format") X(BROWSE_UNZIP, "browse.unzip") \
     X(BROWSE_PICK_CANCEL, "browse.pick_cancel") X(BROWSE_REPLACE, "browse.replace") X(BROWSE_REPLACE_CANCEL, "browse.replace_cancel") \
     X(SET_DEC, "set.dec") X(SET_INC, "set.inc") X(SET_ACTIVATE, "set.activate") \
+    X(SET_TAB1, "set.tab1") X(SET_TAB2, "set.tab2") X(SET_TAB3, "set.tab3") X(SET_TAB4, "set.tab4") \
+    X(SET_KEY_REPORT, "set.key_report") X(SET_KEY_CYCLE, "set.key_cycle") X(SET_KEY_OFF, "set.key_off") \
     X(WIFI_DEC, "wifi.dec") X(WIFI_INC, "wifi.inc") X(WIFI_ACTIVATE, "wifi.activate") X(WIFI_SCAN, "wifi.scan") X(WIFI_MANUAL, "wifi.manual") \
     X(WIFI_LAST, "wifi.last") X(WIFI_DISCONNECT, "wifi.disconnect") X(WIFI_FORGET, "wifi.forget") \
     X(CORES_DELETE, "cores.delete") X(CORES_YES, "cores.yes") X(CORES_NO, "cores.no") \
@@ -108,8 +111,8 @@ void hc_key_name(int ctx, int act, char *out, int cap);
 enum HcFoot {
     HCF_MENU = 0, HCF_BROWSE,                  // HCF_BROWSE: a boot-menu file (the longest of the browser's)
     HCF_BR_MEDIA, HCF_BR_PLAIN, HCF_BR_FILE, HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_ASK, HCF_BR_BACKUP, HCF_BR_TXU, HCF_BR_INSPECT, HCF_BR_CFW,
-    HCF_EDIT, HCF_NET, HCF_SET, HCF_CM_LIST, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_CM_EMPTY, HCF_PM, HCF_CFG, HCF_BR_ZIP,
-    HCF_MENU_PLAIN, HCF_BROWSE_PLAIN, HCF_CFG_PLAIN, HCF_EDIT_PLAIN, HCF_BR_TXP, HCF_CFG_PATCH, HCF_BR_ASK_REG, HCF_BR_PATCH, HCF_SET_ASK,          // T198 D9: the same without "configs", for a selected row that has none
+    HCF_EDIT, HCF_DOWNLOAD, HCF_SET, HCF_CM_LIST, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_CM_EMPTY, HCF_PM, HCF_CFG, HCF_BR_ZIP,
+    HCF_MENU_PLAIN, HCF_BROWSE_PLAIN, HCF_CFG_PLAIN, HCF_EDIT_PLAIN, HCF_BR_TXP, HCF_CFG_PATCH, HCF_BR_ASK_REG, HCF_BR_PATCH, HCF_SET_ASK, HCF_SET_TAB, HCF_ET,          // T198 D9: the same without "configs", for a selected row that has none
     HCF_N
 };
 const char *hc_foot(int foot);                 // generated once, kept
@@ -117,7 +120,7 @@ const char *hc_foot(int foot);                 // generated once, kept
 const char *hc_foot_page(char *buf, int cap, const char *base, int ctx);
 // T299 S19: the segment of the bar of context `ctx` that names `act` ("A auto", "UP/DOWN select"); false when no footer of that context names it.
 bool hc_seg_text(int ctx, int act, char *out, int cap);
-// The footer of a view of the navigation (V_MENU .. V_SET as 0..4).
+// The footer of a view of the navigation (the rail's order: V_MENU, V_BROWSE, V_DOWNLOAD, V_EDIT, V_SET as 0..4).
 const char *hc_foot_of_view(int view);
 // "F1" .. "F8": the navigation key of a view, from the key map.
 const char *hc_nav_key(int view);

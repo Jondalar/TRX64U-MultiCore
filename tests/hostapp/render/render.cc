@@ -252,12 +252,12 @@ static void scenarios(const char *out)
     snprintf(ex, sizeof(ex), "sel=%d first=%d ", 0, 0);
     CHECK(has(ex));
     // the editor scrolls too (the same entries)
-    hostui_test_view(2);
+    hostui_test_view(3);
     const int ER = geom("rows=");
     printf("editor rows on the full canvas: %d (menu rows %d)\n", ER, MR);
     CHECK(ER >= 3);
     for (int i = 0; i < N; i++) hostui_test_key(KEY_DOWN);
-    snprintf(ex, sizeof(ex), "view=2 sel=%d first=%d total=%d ", N - 1, N - ER > 0 ? N - ER : 0, N);
+    snprintf(ex, sizeof(ex), "view=3 sel=%d first=%d total=%d ", N - 1, N - ER > 0 ? N - ER : 0, N);
     CHECK(has(ex) && geom("rows_bottom=") <= geom("note_top="));
     snprintf(p, sizeof(p), "%s/edit_scroll_end.png", out); png(p, 2);
 
@@ -317,7 +317,7 @@ static void scenarios(const char *out)
 
     // S5 removal asks first
     hostui_test_init(CFG3);
-    hostui_test_view(2);
+    hostui_test_view(3);
     g_saves = 0;
     hostui_test_key(KEY_DELETE);
     CHECK(hostui_test_cfg_n() == 3 && g_saves == 0 && has("note='DEL again to remove TRX64 Ultimate (C64) (any other key cancels)'"));
@@ -352,7 +352,7 @@ static void scenarios(const char *out)
     CHECK(has("foot='UP/DOWN select    RETURN start    RIGHT configs    R check entry    V picture'"));   // T223 S14: boot behaviour Auto; T224 D1: RIGHT configs on every non-full row
     CHECK(hostui_test_hint_overflow() == 0);                           // the "No cores yet" hint is cut at the right edge when it is one line
     CHECK(hostui_test_foot_overflow() == 0);                           // every footer is one line (board photo 2026-10-21: it wrapped)
-    hostui_test_view(2);
+    hostui_test_view(3);
     CHECK(has("foot='UP/DOWN select    +/- move    A auto    C rename    DEL twice removes'"));        // T139: no B, no LEFT/RIGHT, no V
     cor_host_key = 0;
     snprintf(p, sizeof(p), "%s/states.png", out); png(p, 2);
@@ -810,19 +810,19 @@ static void areas(void)
     { std::string off = std::string("direct=0\n") + eight; hostui_test_init(off.c_str()); }
     area("F1 menu: chips (network up)", hostui_test_chips(true), 770u * 40);   // T221 §5: the chip holder is 770 wide at the 960 canvas (host SemVer + key + app chip)
     area("F1 menu: chips (network down)", hostui_test_chips(false), 770u * 40);
-    // F5 editor
+    // F7 editor (T328 D1)
     hostui_test_init(eight);
-    hostui_test_key(KEY_F5);
-    area("F5 edit: selection move", hostui_test_key(KEY_DOWN), 2 * EMARK);
+    hostui_test_key(KEY_F7);
+    area("F7 edit: selection move", hostui_test_key(KEY_DOWN), 2 * EMARK);
     for (int i = 0; i < 3; i++) hostui_test_key(KEY_DOWN);
-    area("F5 edit: page change", hostui_test_key(KEY_DOWN), 5 * EROW);
-    area("F5 edit: A (auto)", hostui_test_key('a'), 3 * EROW);
-    area("F5 edit: RIGHT (default config; a core without configs says so)", hostui_test_key(KEY_RIGHT), 19000);   // T198 D13: the note line is drawn
+    area("F7 edit: page change", hostui_test_key(KEY_DOWN), 5 * EROW);
+    area("F7 edit: A (auto)", hostui_test_key('a'), 3 * EROW);
+    area("F7 edit: RIGHT (default config; a core without configs says so)", hostui_test_key(KEY_RIGHT), 19000);   // T198 D13: the note line is drawn
     // F3 browser, a folder of 19
     hostui_test_browse_at("/Usb0/scroll");
     const uint32_t BLW = CW_ / 2 - 8, BPH = 540 - 40 - 30 - 104;
     hostui_test_key(KEY_DOWN);                                              // the first key of a fresh view refills the manifest panel
-    area("F3 browse: selection move", hostui_test_key(KEY_DOWN), 2 * (4 * BLW + 8 * 24) + 6u * 1000 + 19000);   // + the T198 note of the F5 RIGHT before it, cleared by this key
+    area("F3 browse: selection move", hostui_test_key(KEY_DOWN), 2 * (4 * BLW + 8 * 24) + 6u * 1000 + 19000);   // + the T198 note of the F7 RIGHT before it, cleared by this key
     for (int i = 0; i < 10; i++) hostui_test_key(KEY_DOWN);
     area("F3 browse: scroll one row", hostui_test_key(KEY_DOWN), BLW * BPH);
     area("F3 browse: last row (.cfw)", hostui_test_key(KEY_DOWN), BLW * BPH);
@@ -835,11 +835,11 @@ static void areas(void)
     // navigation entries and the footer line
     hostui_test_init(eight);
     area("F3 switch from the menu", hostui_test_key(KEY_F3), VIEW + 35000);
-    area("F5 switch", hostui_test_key(KEY_F5), VIEW + 36000);   // T198: the Default config row
-    area("F7 switch", hostui_test_key(KEY_F7), VIEW + 35000);
+    area("F5 switch (Download)", hostui_test_key(KEY_F5), VIEW + 35000);
+    area("F7 switch (Edit menu)", hostui_test_key(KEY_F7), VIEW + 36000);   // T198: the Default config row
     area("F8 switch", hostui_test_key(KEY_F8), VIEW + 35000);
-    hostui_test_key(KEY_F7);
-    area("F7 net: chips (network up)", hostui_test_chips(true), 770u * 40 + 6000);
+    hostui_test_key('2');                                                  // T328 D10: the network data is tab 2 of F8
+    area("F8 net: chips (network up)", hostui_test_chips(true), 770u * 40 + 6000);
     area("F1 switch", hostui_test_key(KEY_F1), VIEW + 35000);
     area("F1 menu: R (full check of the entry)", hostui_test_key('r'), 12000);   // two notes and the row's badge and picture
 }
@@ -1043,7 +1043,7 @@ static void api_asked_review(void)
     hostui_test_api_pass();
     CHECK(hostui_test_cfg_n() == 3 && g_saves == 0 && fsize("/Usb0/t192/g.bin") == 100);
     // the reverse: entry.remove asked, the API goes to the browser, yes: the file under the cursor is not deleted
-    hostui_test_view(2);
+    hostui_test_view(3);
     r = api_try("{\"do\":\"op\",\"item\":\"entry.remove\",\"target\":\"#0\"}");
     CHECK(r.r == UR_ASKED);
     hostui_test_api_pass();
@@ -1053,7 +1053,7 @@ static void api_asked_review(void)
     hostui_test_api_pass();
     CHECK(hostui_test_cfg_n() == 3 && g_saves == 0 && fsize("/Usb0/t192/g.bin") == 100);
     // 2. a second ask while one is open: busy, the screen does not move (same view, same note)
-    hostui_test_view(2);
+    hostui_test_view(3);
     r = api_try("{\"do\":\"op\",\"item\":\"entry.remove\",\"target\":\"#0\"}");
     CHECK(r.r == UR_ASKED);
     hostui_test_api_pass();
@@ -1155,6 +1155,7 @@ static void api_asked_review(void)
 // that returns before the WiFi page's own key handler.
 extern int hostui_test_cm(char *out, int max);
 static bool set_pick(const char *name);   // T297 D16: settings rows are picked by name, not by a count of DOWN keys
+static void net_tab(void);                 // T328 D10: F8 tab 2, where the network data are (F7 showed them before)
 static void api_asked_findings(void)
 {
     char cm[4096];
@@ -1226,7 +1227,7 @@ static void api_asked_remote_key(void)
 {
     // the editor: the board arms DEL, a remote DEL key: nothing removed, the arm is over (a board DEL afterwards is a first DEL again)
     hostui_test_init(CFG3);
-    hostui_test_view(2);
+    hostui_test_view(3);
     g_saves = 0;
     hostui_test_board_key(KEY_DELETE);
     hostui_test_api_pass();
@@ -1298,7 +1299,7 @@ static void api_asked_remove(void)
     hostui_test_api_init();
     // the Edit menu: entry.remove
     hostui_test_init(CFG3);
-    hostui_test_view(2);
+    hostui_test_view(3);
     g_saves = 0;
     UicReply r = api_js("{\"do\":\"op\",\"item\":\"entry.remove\",\"target\":\"#0\"}");
     CHECK(r.r == UR_ASKED);
@@ -1345,8 +1346,8 @@ static void api_asked_remove(void)
     api_asked_review();
     api_asked_findings();
     api_asked_remote_key();
-    // the Network page's REST row is the server's state, not a fixed text
-    hostui_test_view(3);
+    // the Network data's REST row is the server's state, not a fixed text
+    net_tab();
     const char *rest = hostui_test_net_text(97);
     printf("REST row: %s\n", rest);
     CHECK(!strstr(rest, "not in the host app") && (!strcmp(rest, "waiting for the network") || !strcmp(rest, "on, port 80, no token")));
@@ -1476,7 +1477,7 @@ static void scenarios_t139(const char *out)
     // ---- S4: rename in the edit view; the nav and the legend
     const char *cfg3 = "default=1\ncore=/SD/cores/a.cor|Alpha||0\ncore=/SD/cores/b.cor|Beta||0\ncore=/SD/cores/c.cor|Gamma||0\n";
     hostui_test_init(cfg3);
-    hostui_test_key(KEY_F5);
+    hostui_test_key(KEY_F7);
     CHECK(has("foot='UP/DOWN select    +/- move    A auto    C rename    DEL twice removes'"));
     CHECK(hostui_test_sel_row() == 1);                                   // Beta, the default
     g_loadback = true;
@@ -1492,7 +1493,7 @@ static void scenarios_t139(const char *out)
     hostui_test_key(KEY_UP);
     hostui_test_key(KEY_F1);                                             // the menu shows the new name
     CHECK(has("row 1|New Amiga 1200|"));
-    hostui_test_key(KEY_F5);
+    hostui_test_key(KEY_F7);
     // ESC leaves it; an empty name is refused (the field stays open until a name or ESC)
     g_saves = 0;
     kb_push(KEY_CLEAR); kb_type("Zzz"); kb_push(KEY_ESCAPE);
@@ -1522,15 +1523,15 @@ static void scenarios_t139(const char *out)
     page_pick(3);                                                                   // 1080p
     CHECK(g_vid_hdmi == 2 && g_pl_x == 0 && g_pl_y == 0 && g_pl_w == 1920 && g_pl_h == 1080);   // 1080p: factor 2, the whole frame
     // ---- S5: the settings page
-    CHECK(!strcmp(hostui_test_nav_name(4), "Settings"));
+    CHECK(!strcmp(hostui_test_nav_name(4), "System"));
     fresh_video(VID_SYS_PAL50, -1);
     g_state_set = false;
     hostui_test_init("default=0\ncore=/SD/cores/trx64.cor|C64||0\n");
     hostui_test_key(KEY_F8);
-    CHECK(has("view=4 ") && has("foot='UP/DOWN select    LEFT/RIGHT or RETURN change    V picture'"));
+    CHECK(has("view=4 ") && has("foot='UP/DOWN select    LEFT/RIGHT or RETURN change    1-4 tab    V picture    C colour test'"));
     char se[1024];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|Protect Flash from updates=on|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Setup=open|Bug report=write to SD/USB|Format flash drive=|Power cycle=|Power off=|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));                       // T290 D8 S18: one row for the boot behaviour, no autostart rows
     g_saves = 0; g_state_saves = 0;
     hostui_test_key(KEY_RETURN);                                         // Auto -> Last
@@ -1657,7 +1658,7 @@ static void scenarios_t139(const char *out)
                 hostui_test_key(keys[i]);
                 CHECK(g_esp_calls == c0 && g_esp_off_calls == o0 && has("Not done. Nothing was changed.") && !has("RETURN = yes, <- = no"));
                 hostui_test_settings(se, sizeof(se));
-                CHECK(strstr(se, r ? "sel=15|" : "sel=14|"));                    // still on the row (T327 D10: Format flash drive before them)
+                CHECK(strstr(se, r ? "sel=10|" : "sel=9|"));                    // still on the row (T328: the three actions end tab 1)
             }
         }
         g_esp_ok = false;                                                  // a refusal says why
@@ -1690,7 +1691,7 @@ static void scenarios_t139(const char *out)
     }
     // the screens: the rename field, the target pick
     hostui_test_init(cfg3);
-    hostui_test_key(KEY_F5);
+    hostui_test_key(KEY_F7);
     hostui_test_rename_panel(true, "Amiga 1200 (colour fix)", 6, "");
     snprintf(st, sizeof(st), "%s/rename.png", out); png(st, 2);
     hostui_test_rename_panel(true, "", 0, "A name cannot be empty.");
@@ -1714,7 +1715,7 @@ static void scenarios_t139(const char *out)
         const char *names[4] = { "Gamma", "Alpha", "Beta", "Delta" };
         const char *paths[4] = { "/SD/cores/c.cor", "/SD/cores/a.cor", "/SD/cores/b.cor", "/SD/cores/d.cor" };
         hostui_test_init_lazy(c4);
-        hostui_test_key(KEY_F5);
+        hostui_test_key(KEY_F7);
         hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);           // Gamma
         hostui_test_key('+');                                            // Gamma above Beta
         hostui_test_key('+');                                            // and above Alpha
@@ -1735,7 +1736,7 @@ static void scenarios_t139(const char *out)
         CHECK(strstr(strstr(dump(), "row 1|Alpha|"), "auto") != 0);   // the auto badge went with Alpha
         for (int want = 0; want < 4; want++) {                           // every row: RETURN starts the entry that row shows
             hostui_test_init_lazy(c4);
-            hostui_test_key(KEY_F5);
+            hostui_test_key(KEY_F7);
             hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
             hostui_test_key('+'); hostui_test_key('+');
             hostui_test_key(KEY_F1);
@@ -1752,7 +1753,7 @@ static void scenarios_t139(const char *out)
         static uint16_t moved[960 * 540];
         hostui_test_init(ab);
         hostui_test_key(KEY_F1);
-        hostui_test_key(KEY_F5);
+        hostui_test_key(KEY_F7);
         hostui_test_key('-');
         hostui_test_key(KEY_F1);
         CHECK(has("|?|"));                                                // right after the move every entry is unknown again, not the old state
@@ -1913,7 +1914,7 @@ static void scenarios_t198(const char *out)
     snprintf(p, sizeof(p), "%s/t198_menu_badges_480.png", out); png(p, 1);
     snprintf(p, sizeof(p), "%s/t198_menu_badges_1080.png", out); png(p, 2);
     // D15: the F5 edit rows carry the same badge as the boot menu rows
-    hostui_test_key(KEY_F5);
+    hostui_test_key(KEY_F7);
     {
         const char *ed = dump();                                                   // the object dump of the F5 page: what the rows drew
         CHECK(strstr(ed, "view=2 ") != NULL);
@@ -2110,7 +2111,7 @@ static void scenarios_t198(const char *out)
     hostui_test_key(KEY_ESCAPE);
     CHECK(!hc_cfgov_is_open());
     // F5 (D13): a "Default config" row for the selected entry; LEFT/RIGHT step none / the core's configs
-    hostui_test_key(KEY_F5);
+    hostui_test_key(KEY_F7);
     for (int i = 0; i < 4; i++) hostui_test_key(KEY_UP);                 // the first entry, the Amiga
     CHECK(!hc_cfg().e[0].defcfg[0]);
     hostui_test_key(KEY_RIGHT);
@@ -2132,7 +2133,7 @@ static void scenarios_t198(const char *out)
         hostui_test_key(KEY_DOWN);
         CHECK(!hc_cfg().e[1].defcfg[0] && hostui_test_note2(n2, sizeof(n2)) && !n2[0]);
         hostui_test_key(KEY_UP);
-        hostui_test_key(KEY_F5);
+        hostui_test_key(KEY_F7);
     }
     // S15: the listing is read once per generation, not per key
     snprintf(g_root, sizeof(g_root), "%s", main_root);
@@ -2265,7 +2266,7 @@ static void snap_save_scenario(const char *out)
     // a change of boot.cfg (the default moves to the second entry): saved again 2 s after, with another key
     uint32_t k0, c0, k1, c1;
     CHECK(ms_header_info(first_snap.data(), first_snap.size(), &k0, &c0));
-    hostui_test_key(KEY_F5);                                                  // the edit view: DOWN, A = this entry is the auto entry
+    hostui_test_key(KEY_F7);                                                  // the edit view: DOWN, A = this entry is the auto entry
     hostui_test_key(KEY_DOWN);
     hostui_test_key('a');
     hostui_test_key(KEY_F1);
@@ -2284,7 +2285,7 @@ static void snap_save_scenario(const char *out)
     for (int i = 0; i < 20; i++) snap_pass(t += 250, 0);
     CHECK(g_snap_saves == before + 1);
     // keys held on: the quiet time keeps starting again
-    hostui_test_key(KEY_F5);
+    hostui_test_key(KEY_F7);
     hostui_test_key(KEY_UP);
     hostui_test_key('a');
     hostui_test_key(KEY_F1);
@@ -3138,10 +3139,21 @@ static std::vector<uint8_t> slurp(const std::string &path)
     fclose(f);
     return b;
 }
-// the settings row named `name` selected (UP/DOWN from wherever the selection is)
+// T328 D4: the tab a settings row is on (0 = 1 Host menu, 1 = 2 Network, 2 = 3 Flash)
+static int set_tab_of(const char *name)
+{
+    static const char *const net[] = { "Ethernet", "WiFi", "FTP service", "Inspect .cfw/.ue2 for ESP32" };
+    static const char *const flash[] = { "Protect Flash from updates", "Format flash drive" };
+    for (const char *n : net) if (!strcmp(name, n)) return 1;
+    for (const char *n : flash) if (!strcmp(name, n)) return 2;
+    return 0;
+}
+// the settings row named `name` selected: its tab first (the digit key), then UP/DOWN from the top of the tab
 static bool set_pick(const char *name)
 {
     char buf[1024];
+    hostui_test_key('1' + set_tab_of(name));
+    for (int u = 0; u < HC_SET_ROWS; u++) hostui_test_key(KEY_UP);
     for (int guard = 0; guard < 16; guard++) {
         hostui_test_settings(buf, sizeof(buf));
         int sel = 0;
@@ -3154,6 +3166,11 @@ static bool set_pick(const char *name)
     printf("FAIL set_pick: %s not found\n", name);
     fails++;
     return false;
+}
+static void net_tab(void)
+{
+    hostui_test_view(4);
+    hostui_test_key('2');
 }
 static std::string txu_dir() { return std::string(g_root) + "/Usb0/upd/"; }
 // the part of a .txu: kind 1 = host bitstream, 2 = app (header of 80 + 48 per part, parts at offset/size)
@@ -3298,7 +3315,7 @@ static void scenarios_t184(const char *out)
         memset(&g_ws, 0, sizeof(g_ws));
         hostui_test_status_refresh(ip, sizeof(ip));
     }
-    hostui_test_view(3);
+    net_tab();
     // T163 S3: the FTP row says what the store says - off, on without and with a password, and off beats a missing network
     {
         auto ftp = [&](bool on, bool pw, bool net) { g_ftp = { on, FTPSTATE_PORT, pw }; hostui_test_chips(net); return std::string(hostui_test_net_text(98)); };
@@ -3315,11 +3332,11 @@ static void scenarios_t184(const char *out)
         hostui_test_key(KEY_RETURN);
         CHECK(!g_ftp.on && g_ftp_sets == 1);
         { char sb[1024]; hostui_test_settings(sb, sizeof(sb)); CHECK(strstr(sb, "FTP service=off|")); }
-        hostui_test_view(3); hostui_test_chips(true);
+        net_tab(); hostui_test_chips(true);
         CHECK(std::string(hostui_test_net_text(98)) == "off");
         hostui_test_view(4); set_pick("FTP service"); hostui_test_key(KEY_RIGHT);
         CHECK(g_ftp.on && g_ftp_sets == 2);
-        hostui_test_view(3); hostui_test_chips(true);
+        net_tab(); hostui_test_chips(true);
         CHECK(std::string(hostui_test_net_text(98)) == "on, port 21, password set");
         hostui_test_view(4); for (int k = 0; k < 12; k++) hostui_test_key(KEY_UP);          // the later cases pick rows with DOWN only
         g_ftp = { true, FTPSTATE_PORT, false }; hostui_test_chips(true);
@@ -3330,7 +3347,6 @@ static void scenarios_t184(const char *out)
     hostui_test_wifi_sync();
     CHECK(!strcmp(hostui_test_net_text(0), "No module"));
     CHECK(!strcmp(hostui_test_net_text(3), "(none)"));
-    CHECK(strstr(hostui_test_net_text(99), "under F8"));
     int c0 = g_w_disc + g_w_last + g_w_forget + g_w_rescan + g_w_conn, s00 = g_w_cfgset;
     const int keys7[] = { 'd', 'l', 'f', 'f', 's', 'm', KEY_LEFT, KEY_RETURN, KEY_DOWN };
     for (int k : keys7) hostui_test_key(k);
@@ -3391,8 +3407,8 @@ static void scenarios_t184(const char *out)
     CHECK(strstr(hostui_test_net_text(3), "a0:76:4e:12:34:56") && strstr(hostui_test_net_text(3), "V1.14"));
     CHECK(!strcmp(hostui_test_net_text(6), "Enabled") && !strcmp(hostui_test_net_text(7), "192.168.2.64"));
     snprintf(p, sizeof(p), "%s/t184_net.png", out); png(p, 2);                  // the WiFi page, linked
-    hostui_test_view(3);
-    snprintf(p, sizeof(p), "%s/t184_net_f7.png", out); png(p, 2);               // F7, linked
+    net_tab();
+    snprintf(p, sizeof(p), "%s/t184_net_f8_tab2.png", out); png(p, 2);          // F8 tab 2, linked
     wifi_page();
     // the labels are Gideon's
     CHECK(!strcmp(hostui_test_net_label(1), "Use DHCP") && !strcmp(hostui_test_net_label(5), "Static DNS") && !hostui_test_net_label(6));
@@ -3930,9 +3946,13 @@ static void nolock_scenario(const char *out)
     hostui_test_key(KEY_F8);
     char se[1024], p[512];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|WiFi=open|FTP service=on, port 21, no password|Inspect .cfw/.ue2 for ESP32=open|Cores and ROMs=open|Setup=open|Bug report=write to SD/USB|Format flash drive=|Power cycle=|Power off=|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));
     CHECK(!strstr(se, "Protect Flash"));
+    hostui_test_key('3');                                                                       // T328: the flash tab has the format row alone
+    hostui_test_settings(se, sizeof(se));
+    CHECK(!strcmp(se, "sel=0|Format flash drive=|") || (printf("flash tab: %s\n", se), false));
+    hostui_test_key('1');
     snprintf(p, sizeof(p), "%s/t152_nolock_settings.png", out); png(p, 2);
 }
 
@@ -4018,12 +4038,12 @@ static void modes_pages(const char *out)
         };
         hostui_test_view(0); page("menu");
         hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
-        hostui_test_view(2); page("edit");
+        hostui_test_view(3); page("edit");
         hostui_test_browse_at("/Usb0/cores");
         for (int k = 0; k < 3; k++) hostui_test_key(KEY_DOWN);
         page("browser");
         hostui_test_browse_media(); page("media");
-        hostui_test_view(3); page("network");
+        net_tab(); page("network");
         g_ftp = { false, FTPSTATE_PORT, false }; hostui_test_chips(true); page("network-ftp-off");           // T163 S3
         MCHECK(!strcmp(hostui_test_net_text(98), "off"));
         g_ftp = { true, FTPSTATE_PORT, true }; hostui_test_chips(true); page("network-ftp-pw");

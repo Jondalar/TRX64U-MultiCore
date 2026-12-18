@@ -42,7 +42,7 @@ T327 brings a page more (Flash Health & Maintenance).
 |---|---|---|---|---|
 | S1 | P4 | The rail lists F1 Boot menu, F3 File Browser, F5 Download, F7 Edit menu, F8 System, in this order and with today's spelling (D1, D8); the rail stays 137 px wide at 480p and no name is cut. | menu simulator picture at 480p, 720p, 1080p; `tests/hostapp/render` MODES (480p, 720p, 1080p); `tests/hostapp/test_hostcore.cc` (key map) | by hand; `tests/hostapp/run.sh` |
 | S2 | P4 | F5 opens Download, F7 opens Edit menu, F8 opens System; F7 no longer shows the network page, F5 no longer edits the boot menu. The foot of every host page names these keys (D1). | `tools/menusim/host_keys_*.txt` walk with pictures; `test_hostcore.cc`; ue2emu `ab_emu.walk` | by hand; `tests/hostapp/run.sh` |
-| S3 | P4 | F5 Download shows an empty page with the one line "The registry download comes with 0.3.5" until UI-2 fills it (UI-2 S27). | menu simulator picture | by hand |
+| S3 | P4 | F5 Download shows an empty page with the one line "The registry download comes with 0.3.5" until UI-2 fills it (UI-2 S24). | menu simulator picture | by hand |
 | S4 | P1, P2 | F8 System shows a tab strip drawn as the core app's (`coreapp/src/ui.cc`) with 1 Host menu, 2 Network, 3 Flash, 4 Registries; the digits 1-4 pick the tab, the active tab is marked, the selection of the list stays visible on every tab (D4, D14). | menu simulator pictures of the four tabs at 480p, 720p, 1080p; render bench | by hand; `tests/hostapp/run.sh` |
 | S5 | P1 | No title and no sub line stand under the tab strip on any tab (D7). | menu simulator pictures (same as S4) | by hand |
 | S6 | P1, P2 | Tab 1 Host menu holds today's host-menu rows; Bug report, Power cycle and Power off are the last rows, after a divider, each with its letter B, P, O (D5, D11). | menu simulator picture of tab 1; `tests/hostapp/render` rows dump | by hand; `tests/hostapp/run.sh` |
@@ -147,4 +147,4 @@ Open, for Alex, one at a time:
 
 ## §5 Decisions taken while building
 
-(none yet)
+- **UI-1 frame, work in progress (hand-over, not finished):** rail F1/F3/F5/F7/F8 (HCV_DOWNLOAD between browser and editor, HCV_NET removed, `nav.net` is a keyless name for F8 tab 2); F8 has four tabs (`hc_set_kinds_of_tab`, `nv.stab`, the last tab stays when F8 is left); Bug report/Power cycle/Power off after a divider with letters B/P/O; the colour test is key C on tab 1 (it was F7's); "Media" is gone from the network data (D9); Ethernet page = the WiFi flow on store 0x4E657477 (`hosteth.h`, `HcWifiEnv::cfg_get/cfg_set`). How a change reaches the running interface (read from code): `ConfigStore::write()` then `effectuate()` calls `NetworkInterface::effectuate_settings()` (network_interface.cc:364-428): DHCP starts if not running, or DHCP stops and `netif_set_addr` plus DNS are set with the link up. Not yet proven by a test. Render bench not yet green: see the hand-over report.

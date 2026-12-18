@@ -851,7 +851,6 @@ void hc_net_texts(HcNetTexts *t)
     char fv[64];
     ftp_state_text(ftp_state_now(), g_st.net, fv, sizeof(fv));
     cell(&t->ftp, fv);
-    cell(&t->media, g_st.media[0] ? g_st.media : "(none)");
     char rv[96] = "";
     if (g_pl.rest_text) {
         g_pl.rest_text(g_st.net, rv, sizeof(rv));
@@ -863,13 +862,60 @@ void hc_net_texts(HcNetTexts *t)
     snprintf(v, sizeof(v), "%s%s%s", mod ? g_st.wifi.mac : "(none)", mod && g_st.wifi.module[0] ? "    " : "", mod ? g_st.wifi.module : "");
     cell(&t->wmac, v);
     const HcNav &nav = hc_nav();
-    cell(&t->note, nav.nnote[0] ? nav.nnote : "The WiFi is set under F8 (Settings, WiFi).", nav.nnote[0] ? nav.nnote_tone : HCT_MUTED);
+    cell(&t->note, nav.nnote[0] ? nav.nnote : "Ethernet and WiFi are set in the rows below.", nav.nnote[0] ? nav.nnote_tone : HCT_MUTED);
 }
 
 const char *hc_wifi_net_set_name(int i)
 {
     static const char *const id[NS_N] = { "radio", "dhcp", "ip", "mask", "gw", "dns" };
     return hc_item_title("settings/wifi", id[i]);
+}
+
+// T328 D13: the Ethernet page, as the WiFi page: three state lines, then the five rows; the four addresses are greyed while DHCP is on (Gideon's dhcp_change)
+const char *hc_eth_set_name(int i)
+{
+    static const char *const id[EN_N] = { "dhcp", "ip", "mask", "gw", "dns" };
+    return hc_item_title("settings/eth", id[i]);
+}
+
+const char *hc_eth_field_name(int row)
+{
+    static const char *const names[EN_N] = { "eth.dhcp", "eth.ip", "eth.mask", "eth.gw", "eth.dns" };
+    return row >= 0 && row < EN_N ? names[row] : "";
+}
+
+int hc_eth_row_of(const char *key)
+{
+    for (int i = 0; i < EN_N; i++) {
+        if (!strcmp(key, hc_eth_field_name(i))) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+void hc_eth_texts(HcEthTexts *t)
+{
+    memset(t, 0, sizeof(*t));
+    cell(&t->a, !g_st.ehave ? "No Ethernet interface" : g_st.elink ? "Link up" : "Link down", !g_st.ehave ? HCT_MUTED : g_st.elink ? HCT_OK : HCT_WARN);
+    cell(&t->b, g_st.enet ? g_st.eip : "(none)", g_st.enet ? HCT_INK : HCT_MUTED);
+    cell(&t->c, g_st.emac[0] ? g_st.emac : "(none)", g_st.emac[0] ? HCT_INK : HCT_MUTED);
+    for (int i = 0; i < EN_N; i++) {
+        const char *s = "";
+        bool dim = false;
+        if (!g_st.ecfg_ok) {
+            s = "(no Ethernet store)";
+            dim = true;
+        } else if (i == EN_DHCP) {
+            s = g_st.ecfg.dhcp ? "Enabled" : "Disabled";
+        } else {
+            s = i == EN_IP ? g_st.ecfg.ip : i == EN_MASK ? g_st.ecfg.netmask : i == EN_GW ? g_st.ecfg.gateway : g_st.ecfg.dns;
+            dim = g_st.ecfg.dhcp;                                       // used with DHCP off only (Gideon greys them)
+        }
+        cell(&t->val[i], s, dim ? HCT_MUTED : HCT_INK);
+        t->name_dim[i] = dim && i != EN_DHCP;
+    }
+    cell(&t->note, hc_nav().nnote, hc_nav().nnote_tone);
 }
 
 void hc_wifi_texts(HcWifiTexts *t)
@@ -904,35 +950,77 @@ void hc_wifi_texts(HcWifiTexts *t)
 // the declared id of a row (hostdecl.cc ITEMS: "settings.<id>")
 const char *hc_set_id(int kind)
 {
-    static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu", "format" };
+    static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu", "format", "eth" };
     return kind >= 0 && kind < SK_COUNT ? id[kind] : "";
 }
 
 const char *hc_set_name(int kind) { return kind >= 0 && kind < SK_COUNT ? hc_item_title("settings", hc_set_id(kind)) : ""; }
 
-int hc_set_kinds(int *k)
+// T328 D4: F8's tabs. A row is on one tab (D2, D10, D11); the divider separates the options above it from the actions below it (D5, D11).
+static const char *const SET_TAB_TITLE[HC_SET_TABS] = { "Host menu", "Network", "Flash", "Registries" };
+
+int hc_set_kinds_of_tab(int tab, int *k)
 {
     int n = 0;
-    k[n++] = SK_BOOT;
-    k[n++] = SK_COREAPP;                         // T297 D16: how a large core starts, beside how the board starts
-    k[n++] = SK_HDMI;
-    k[n++] = SK_AV;
-    k[n++] = SK_AVCOL;
-    k[n++] = SK_JOYMENU;                         // T287 D1: whether a joystick moves the menus
-    if (HOSTAPP_FLASH_LOCK) {
-        k[n++] = SK_PROTECT;                     // T152 D9: only in a build with HOSTAPP_FLASH_LOCK
+    switch (tab) {
+    case 0:
+        k[n++] = SK_BOOT;
+        k[n++] = SK_COREAPP;                     // T297 D16: how a large core starts, beside how the board starts
+        k[n++] = SK_HDMI;
+        k[n++] = SK_AV;
+        k[n++] = SK_AVCOL;
+        k[n++] = SK_JOYMENU;                     // T287 D1: whether a joystick moves the menus
+        k[n++] = SK_SETUP;                       // T294 D6
+        k[n++] = SK_CORES;
+        k[n++] = SK_REPORT;                      // D5: the three actions end the tab, after the divider
+        k[n++] = SK_POWER_CYCLE;                 // T305 D1
+        k[n++] = SK_POWER_OFF;
+        break;
+    case 1:
+        k[n++] = SK_ETH;                         // D13
+        k[n++] = SK_WIFI;
+        k[n++] = SK_FTP;
+        k[n++] = SK_ESP;
+        break;
+    case 2:
+        if (HOSTAPP_FLASH_LOCK) {
+            k[n++] = SK_PROTECT;                 // T152 D9: only in a build with HOSTAPP_FLASH_LOCK
+        }
+        k[n++] = SK_FORMAT;                      // T327 D10: an action, after the divider; UI-2 puts T327 D4's page here
+        break;
     }
-    k[n++] = SK_WIFI;
-    k[n++] = SK_FTP;
-    k[n++] = SK_ESP;
-    k[n++] = SK_CORES;
-    k[n++] = SK_SETUP;                           // T294 D6
-    k[n++] = SK_REPORT;
-    k[n++] = SK_FORMAT;                          // T327 D10: before the two rows that stop the machine
-    k[n++] = SK_POWER_CYCLE;                     // T305 D1: the last two rows of the page
-    k[n++] = SK_POWER_OFF;
     return n;
 }
+
+int hc_set_kinds(int *k) { return hc_set_kinds_of_tab(hc_nav().stab, k); }
+
+int hc_set_tab_of(int kind)
+{
+    for (int t = 0; t < HC_SET_TABS; t++) {
+        int k[HC_SET_SLOTS], n = hc_set_kinds_of_tab(t, k);
+        for (int i = 0; i < n; i++) {
+            if (k[i] == kind) {
+                return t;
+            }
+        }
+    }
+    return -1;
+}
+
+int hc_set_divider(int tab)
+{
+    int k[HC_SET_SLOTS], n = hc_set_kinds_of_tab(tab, k);
+    for (int i = 0; i < n; i++) {
+        if ((k[i] == SK_REPORT || k[i] == SK_FORMAT) && i > 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+char hc_set_letter(int kind) { return kind == SK_REPORT ? 'B' : kind == SK_POWER_CYCLE ? 'P' : kind == SK_POWER_OFF ? 'O' : 0; }
+const char *hc_set_tab_title(int tab) { return tab >= 0 && tab < HC_SET_TABS ? SET_TAB_TITLE[tab] : ""; }
+bool hc_set_tab_has_data(int tab) { return tab == 1; }
 
 void hc_set_report_name(const char *name) { snprintf(g_rep_last, sizeof(g_rep_last), "%s", name); }
 
@@ -1009,6 +1097,11 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         help = "Switches the FTP file service. Stored in host.cfg; the listener follows at once, a connection that is already open ends with its session.";
         break;
     }
+    case SK_ETH:
+        name = hc_set_name(SK_ETH);
+        snprintf(v, sizeof(v), "open");
+        help = "Use DHCP or static addresses for the Ethernet port, and the state of the link and the address in use. Saved at once and applied to the running interface.";
+        break;
     case SK_ESP:
         name = hc_set_name(SK_ESP);
         snprintf(v, sizeof(v), "open");
@@ -1056,7 +1149,7 @@ bool hc_set_toggle_state(int kind)
 const char *hc_set_key_name(int kind)
 {
     static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
-                                     "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu", "settings.format" };
+                                     "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu", "settings.format", "settings.eth" };
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";
 }
 
@@ -1233,10 +1326,9 @@ int dump_net(char *out, int cap)
     Out o = { out, cap, 0 };
     static HcNetTexts t;
     hc_net_texts(&t);
-    o.add("page net|%s|%s\n", hc_page_title("net"), hc_foot(HCF_NET));
+    o.add("page net|%s|%s\n", hc_page_title("net"), hc_foot(HCF_SET_TAB));
     cellrow(o, hc_item_title("net", "ethernet"), t.eth);
     cellrow(o, hc_item_title("net", "ftp"), t.ftp);
-    cellrow(o, hc_item_title("net", "media"), t.media);
     cellrow(o, "REST", t.rest);
     cellrow(o, hc_item_title("net", "wifi_state"), t.wst);
     cellrow(o, hc_item_title("net", "wifi_net"), t.wnet);
@@ -1246,10 +1338,19 @@ int dump_net(char *out, int cap)
     return o.n;
 }
 
+int dump_download(char *out, int cap)
+{
+    Out o = { out, cap, 0 };
+    o.add("page download|%s|%s\n", hc_page_title("download"), hc_foot(HCF_DOWNLOAD));
+    o.add("  text|%s\n", HC_DOWNLOAD_TEXT);
+    return o.n;
+}
+
 int dump_settings(char *out, int cap)
 {
     Out o = { out, cap, 0 };
-    o.add("page settings|%s|%s\n", hc_page_title("settings"), hc_foot(hc_nav().pw_ask ? HCF_SET_ASK : HCF_SET));     // T305: the question's keys while it stands
+    o.add("page settings|%s|%s\n", hc_page_title("settings"), hc_foot(hc_nav().pw_ask ? HCF_SET_ASK : hc_nav().stab == 0 ? HCF_SET : HCF_SET_TAB));     // T305: the question's keys while it stands
+    o.add("  tab %d|%s\n", hc_nav().stab + 1, hc_set_tab_title(hc_nav().stab));
     int k[HC_SET_SLOTS], n = hc_set_kinds(k);
     for (int i = 0; i < n; i++) {
         char v[64];
@@ -1271,6 +1372,22 @@ int dump_wifi(char *out, int cap)
     cellrow(o, hc_item_title("settings/wifi", "addr"), t.c);
     for (int i = 0; i < NS_N; i++) {
         o.add("  %s|%s|%s|%s|%s%s\n", hc_wifi_field_name(i), hc_wifi_net_set_name(i), t.val[i].text, tone_name(t.val[i].tone), t.name_dim[i] ? "dim " : "", i == hc_nav().nsel ? "SEL" : "");
+    }
+    cellrow(o, "note", t.note);
+    return o.n;
+}
+
+int dump_eth(char *out, int cap)
+{
+    Out o = { out, cap, 0 };
+    static HcEthTexts t;
+    hc_eth_texts(&t);
+    o.add("page settings/eth|%s|%s\n", hc_page_title("settings/eth"), hc_foot(HCF_ET));
+    cellrow(o, hc_item_title("settings/eth", "state"), t.a);
+    cellrow(o, hc_item_title("settings/eth", "addr"), t.b);
+    cellrow(o, hc_item_title("settings/eth", "mac"), t.c);
+    for (int i = 0; i < EN_N; i++) {
+        o.add("  %s|%s|%s|%s|%s%s\n", hc_eth_field_name(i), hc_eth_set_name(i), t.val[i].text, tone_name(t.val[i].tone), t.name_dim[i] ? "dim " : "", i == hc_nav().nsel ? "SEL" : "");
     }
     cellrow(o, "note", t.note);
     return o.n;
@@ -1309,10 +1426,12 @@ int dump_colors(char *out, int cap)
 const HcPageDef HC_PAGES[] = {
     { "menu", dump_menu },
     { "browse", dump_browse },
+    { "download", dump_download },
     { "edit", dump_edit },
     { "net", dump_net },
     { "settings", dump_settings },
     { "settings/wifi", dump_wifi },
+    { "settings/eth", dump_eth },
     { "settings/cores", dump_cores },
     { "colors", dump_colors },
 };
