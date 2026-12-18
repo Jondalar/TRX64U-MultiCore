@@ -1,4 +1,4 @@
-// T311 (docs/specs/T311-rom-choice.md, S1-S10): a person chooses which ROM file a core loads per ROM role. The descriptor, the settings, the ROM scan, the start, the operations
+// T311 (docs/specs/done/T311-rom-choice.md, S1-S10): a person chooses which ROM file a core loads per ROM role. The descriptor, the settings, the ROM scan, the start, the operations
 // settings.set and machine.cold_reset are the real ones; the machine is a fixture whose put operations record the bytes they were given (a file's fill byte tells which file it was).
 #include <string>
 #include <vector>
