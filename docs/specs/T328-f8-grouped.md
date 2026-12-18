@@ -1,6 +1,6 @@
 # T328 — The host's F keys follow the cores' and F8 System is grouped in three sections instead of one list that grows at the bottom
 
-**Status:** PROPOSED (2026-12-18, Alex); D1-D11 decided 2026-12-18 on the mockups of D4.
+**Status:** PROPOSED (2026-12-18, Alex); D1-D12 decided 2026-12-18 on the mockups of D4.
 **Repo:** TRX64U-MultiCore — the host app (`host/app/lib/host_core_rows.cc` `hc_set_kinds`, `hostdecl.cc` the `settings` items, the F keys and
 views in `hostui.cc` and `host_core_ui.cc`).
 **Number:** T328.
@@ -79,6 +79,11 @@ T327 brings a page more (Flash Health & Maintenance).
 - **D11 Options and actions are set apart (Alex, 2026-12-18, translated: "3 - there the operations/actions are better set off a bit with a
   divider, in my opinion. The one are options, the other actions").** On tab 3 the actions (compact, free lost clusters, delete the core
   copy, format) stand below the options, after a divider; tab 1 follows the same rule for Bug report, Power cycle and Power off.
+- **D12 A setting is edited in an overlay (Alex, 2026-12-18, on the mockups of D11, translated: "But one must be able to edit the settings
+  at 1 too ... that is missing. By overlay would be good").** RETURN on a setting row opens the SDK's modal pick list over the tab
+  (`app/view/trxpick.h`, the list the WiFi access points use) with the setting's values, the current one selected; UP/DOWN chooses, RETURN
+  takes it, <- closes it and changes nothing. LEFT/RIGHT still step the value in place, as today. The settings on tabs 2 and 3 work the
+  same way; a row that opens a page (Picture, WiFi, Setup, Cores and ROMs) keeps its page.
 Open, for Alex, one at a time:
 - **Q1** The sections: answered, D2; their form: D4 (tabs).
 - **Q2** Which row goes in which section, and where the rows go that are no setting (today's F7 status, Setup, Bug report, Power cycle,
