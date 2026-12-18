@@ -542,7 +542,8 @@ const char *hc_panel_key(int mode, int i)
 {
     static const char *const manifest[7] = { "Version", "Contract", "FPGA", "Core", "Application", "SHA-256", "Status" };
     static const char *const media[7] = { "Size", "Contents", "Boot menu", "Access", "Format", "", "" };
-    return mode ? media[i] : manifest[i];
+    static const char *const full[7] = { "Version", "Contract", "FPGA", "Core", "Application", "Map", "Status" };     // a full firmware has no SHA-256 row: what it shows there is the address map
+    return mode == 2 ? full[i] : (mode ? media[i] : manifest[i]);
 }
 
 // T111: boot menu rows whose file lives on the medium `name` (a path starts with /<name>/).
@@ -666,16 +667,23 @@ static void panel_full(HcPanel *p, const char *path)
         return;
     }
     cell(&p->title, cfw_title(g_bcw), HCT_INK);
-    // T254: the version a foreign firmware gives itself, else the manifest version of a package made from one, unless that is its bitstream's date (packaged
-    // before T254) or "unknown". A backup and a large core of ours keep the row as it was.
-    const char *kind = g_bcw_origin == COR_ORIGIN_FOREIGN ? "packaged firmware" : (g_bcw_origin == COR_ORIGIN_BACKUP ? "backup of this board" : "full firmware");
-    const bool mver_ok = g_bcw_origin == COR_ORIGIN_FOREIGN && strncmp(g_bcw_mver, "bit ", 4) && strcmp(g_bcw_mver, "unknown");
+    // The Version row holds a version: what a foreign firmware gives itself (T254), else the manifest version of a .cor (a large core of ours: the one the boot menu shows,
+    // host_core.cc large_version), unless that is its bitstream's date (packaged before T254) or "unknown". A .cfw/.ue2 that names none says so; a packaged or backup
+    // origin is added after it.
+    p->keys_mode = 2;
+    const bool mver_ok = g_bcw_mver[0] && strncmp(g_bcw_mver, "bit ", 4) && strcmp(g_bcw_mver, "unknown");
     const char *ver = g_bcw.self_ver[0] ? g_bcw.self_ver : (mver_ok ? g_bcw_mver : "");
-    if (ver[0]) {
+    const char *kind = g_bcw_origin == COR_ORIGIN_FOREIGN ? "packaged firmware" : (g_bcw_origin == COR_ORIGIN_BACKUP ? "backup of this board" : "");
+    if (ver[0] && kind[0]) {
         snprintf(t, sizeof(t), "%s, %s", ver, kind);
         cell(&p->val[0], t);
+    } else if (ver[0]) {
+        cell(&p->val[0], ver);
+    } else if (kind[0]) {
+        snprintf(t, sizeof(t), "not stated, %s", kind);
+        cell(&p->val[0], t);
     } else {
-        cell(&p->val[0], kind);
+        cell(&p->val[0], "not stated");
     }
     cell(&p->val[1], "none, it replaces the host");
     cell(&p->val[2], g_bcw.part);
@@ -683,7 +691,7 @@ static void panel_full(HcPanel *p, const char *path)
     cell(&p->val[3], t);
     snprintf(t, sizeof(t), "%u B at 0x%X", (unsigned)g_bcw.app_len, (unsigned)g_bcw.app_load);
     cell(&p->val[4], t);
-    cell(&p->val[5], g_bcw.map == CFW_MAP_IDENTITY ? "map identity" : "map gideon_bl4");
+    cell(&p->val[5], g_bcw.map == CFW_MAP_IDENTITY ? "identity" : "gideon_bl4");
     int m = hc_in_menu(path);
     cell(&p->val[6], m >= 0 ? "in the boot menu" : "not in the menu");
     if (cfw_is_name(path)) {                                      // T137: a .cfw/.ue2 can be made into a .cor

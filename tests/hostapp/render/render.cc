@@ -444,7 +444,7 @@ static void scenarios_fw(const char *out)
     char rp[1024];
     hostui_test(1, 0, 1, false);                                                           // /Usb0/cores, row 1 = gideon.cfw
     hostui_test_browse_right(rp, sizeof(rp));
-    CHECK(strstr(rp, "title=u64_mk2_artix 2026/09/10 11:00:57|Version=full firmware|Contract=none, it replaces the host|FPGA=7a50tfgg484|"));
+    CHECK(strstr(rp, "title=u64_mk2_artix 2026/09/10 11:00:57|Version=not stated|Contract=none, it replaces the host|FPGA=7a50tfgg484|"));
     CHECK(strstr(rp, "Core=2192121 B bitstream|") == 0);                                   // the miniature is smaller; the label is what counts
     CHECK(strstr(rp, " B bitstream|") && strstr(rp, "B at 0x30000|") && strstr(rp, "map gideon_bl4|"));
     CHECK(strstr(rp, "shown=1"));
@@ -548,7 +548,8 @@ static void scenarios_lc(const char *out)
     hostui_test_browse_keep("/Usb0/cores");
     hostui_test_key(KEY_DOWN);
     hostui_test_browse_right(rp, sizeof(rp));
-    CHECK(strstr(rp, "title=Amiga 1200 (AGA)|Version=full firmware|") && strstr(rp, "map identity|") && strstr(rp, "shown=1"));
+    CHECK(strstr(rp, "title=Amiga 1200 (AGA)|Version=0.3.0|") && strstr(rp, "Map=identity|") && !strstr(rp, "SHA-256") && strstr(rp, "shown=1"));
+    printf("PASS UX review 0.3.5 finding 2: a large .cor's panel shows its manifest version (0.3.0), and its map under the label Map, no SHA-256 row\n");
     snprintf(g_root, sizeof(g_root), "%s", main_root);
 }
 

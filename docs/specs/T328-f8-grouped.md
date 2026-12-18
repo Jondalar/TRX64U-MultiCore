@@ -256,3 +256,9 @@ Open, for Alex, one at a time:
     restarts now`, `any key returns to the File Browser`) is `hint_foot`: the footer only. `N large cores are not affected.` on the first question is
     HCT_INK (it is good news, not a warning). `tests/hostapp/run_hostjobs.sh`: `PASS update result: 27 pages of 'Update written', every line within 56 characters,
     the hint in the footer only`.
+  - Finding 2 (the File Browser panel of a large .cor): the full-firmware panel wrote its values in .cfw order under the bundle's labels (Version "full firmware",
+    SHA-256 "map identity"). It has its own key column now (`hc_panel_key` mode 2: Version, Contract, FPGA, Core, Application, Map, Status). Version is the manifest
+    version of the .cor, the one the boot menu shows (`large_version`), or "not stated" for a .cfw/.ue2 that names none ("packaged firmware" or "backup of this board"
+    follow it where that is the origin); Contract stays "none, it replaces the host" (a large core has none); the address map has its own label, Map; there is no
+    SHA-256 row (the manifest's bitstream hash is not shown). Render bench: `PASS UX review 0.3.5 finding 2: a large .cor's panel shows its manifest version
+    (0.3.0), and its map under the label Map, no SHA-256 row`.
