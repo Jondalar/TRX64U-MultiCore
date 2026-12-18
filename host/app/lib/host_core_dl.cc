@@ -554,8 +554,16 @@ static void overlay(HcDlView *v)
             snprintf(v->pstep, sizeof(v->pstep), "registry %d of %d", w.src + 1, w.nsrc);
         }
     }
+    char a[24], b[24];
     if (g_stop) {
         copy(v->pwhat, sizeof(v->pwhat), "Stopping ...");
+    } else if (g_busy && w.attempt > 1) {                          // T239.4.2 D13: a try after the first resumes where the file broke off
+        group(a, sizeof(a), w.from);
+        if (w.from) {
+            snprintf(v->pwhat, sizeof(v->pwhat), "Resuming from %s bytes, try %d of %d", a, w.attempt, w.attempts);
+        } else {
+            snprintf(v->pwhat, sizeof(v->pwhat), "Starting again, try %d of %d", w.attempt, w.attempts);
+        }
     } else if (w.step == RCS_CONNECT) {
         snprintf(v->pwhat, sizeof(v->pwhat), "Connecting to %s", w.host);
     } else if (w.step == RCS_INDEX) {
@@ -565,7 +573,6 @@ static void overlay(HcDlView *v)
     } else {
         copy(v->pwhat, sizeof(v->pwhat), g_busy ? "Starting the download" : "Checking the network and the clock");
     }
-    char a[24], b[24];
     group(a, sizeof(a), done);
     if (total) {
         group(b, sizeof(b), total);

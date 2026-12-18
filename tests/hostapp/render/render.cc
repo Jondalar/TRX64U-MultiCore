@@ -5012,6 +5012,10 @@ static std::string ui2_bar;                                       // the bar's d
 static int ui2_chunks, ui2_esc_at;
 static char ui2_png[600];
 static std::string ui2_steps;
+static std::string ui2_resume, ui2_resume_last;                  // T239.4.2 D13: the bar's first and last line while a download resumes
+static char ui2_resume_png[600];
+static bool ui2_resume_box, ui2_resume_drawn;                     // at its 8th chunk (the bar is painted at most every 150 ms): inside the view, its line on the screen
+static int ui2_resume_chunks;
 static void ui2_chunk(void)
 {
     if (!hc_dl_busy()) return;                                    // an index read (its overlay, D10) is not a download: no chunk counted
@@ -5024,6 +5028,16 @@ static void ui2_chunk(void)
         std::string step = b.substr(s + 1);
         if (!step.empty() && ui2_steps.find(step + ";") == std::string::npos) ui2_steps += step + ";";
         if (ui2_bar.empty() || ui2_chunks == 40) ui2_bar = b + (d.find("<- cancels") != std::string::npos ? " FOOT" : "");
+        if (b.find("|Resuming from ") != std::string::npos) {
+            if (ui2_resume.empty()) ui2_resume = b + (d.find("<- cancels") != std::string::npos ? " FOOT" : "");
+            if (++ui2_resume_chunks == 8) {
+                ui2_resume_drawn = shown("Resuming from 1,000,000 bytes, try 2 of 4");
+                ui2_resume_box = dl_box_ok("ui2 D13 overlay", hostui_test_canvas_w(), hostui_test_canvas_h())
+                                 && view_bounds("ui2 D13 overlay", hostui_test_canvas_w(), hostui_test_canvas_h()) == 0;
+                if (ui2_resume_png[0]) { png(ui2_resume_png, 2); ui2_resume_png[0] = 0; }
+            }
+            ui2_resume_last = b;
+        }
     }
     if (ui2_chunks == 40 && ui2_png[0]) { lv_refr_now(NULL); png(ui2_png, 2); ui2_png[0] = 0; }
     if (ui2_esc_at && ui2_chunks == ui2_esc_at) kb_push(KEY_ESCAPE);
@@ -5467,6 +5481,36 @@ static void scenarios_ui2(const char *out)
         ui2("T239.4.2", "D10", back && nonet, "<- while it reads: Stopping ..., then the list and the kept file as they were, \"Not read anew: cancelled\"; no network: the list stays, the note says why");
         ui2("T239.4.2", "D10", first && refused, "a board with no kept list reads first (Reading the registries ... under the overlay); a kept file with a changed byte is refused and read anew");
         g_rig_utc = 1797600000;
+    }
+
+    // ---- T239.4.2 D13: a download that breaks off resumes from its .part: the overlay names the try and counts on from the byte it broke at
+    {                                                              // on F5 as D10 left it; S20 installed the Amiga 1200: its files go, F1 and F5 show the kept list again
+        char d[700];                                               // without it
+        snprintf(d, sizeof(d), "%s/SD/cores/amiga1200.cor", g_root);
+        remove(d);
+        snprintf(d, sizeof(d), "%s/SD/cores/amiga1200/amiga1200.source", g_root);
+        remove(d);
+        hostui_test_key(KEY_F1);
+        hostui_test_key(KEY_F5);
+        const bool gone = fsize("/SD/cores/amiga1200.cor") < 0 && dl_row("Amiga 1200").find("|installed|") == std::string::npos;
+        const int g0 = g_rig_get_calls;
+        g_rig_cut_at = 1000000;
+        ui2_resume.clear(); ui2_resume_last.clear(); ui2_resume_box = ui2_resume_drawn = false; ui2_resume_chunks = 0; ui2_esc_at = 0; ui2_chunks = 0;
+        snprintf(ui2_resume_png, sizeof(ui2_resume_png), "%s/ui2_f5_resume.png", out);
+        dl_pick("Amiga 1200");
+        hostui_test_key(KEY_RETURN);
+        ui2_resume_png[0] = 0;
+        const bool first = ui2_resume.find("  bar|Downloading Amiga 1200 0.4.1|Resuming from 1,000,000 bytes, try 2 of 4|1,000,000 of 2,101,627 bytes|47 %|") == 0
+                           && ui2_resume.find("FOOT") != std::string::npos;
+        const bool rose = ui2_resume_last.find("|Resuming from 1,000,000 bytes, try 2 of 4|2,") != std::string::npos;
+        const bool inst = gone && g_rig_cut_at == 0 && g_rig_get_calls == g0 + 2 && fsize("/SD/cores/amiga1200.cor") == 2101627 && fsize("/SD/cores/amiga1200.cor.part") < 0
+                          && in_menu("/SD/cores/amiga1200.cor") && dl_has("  note|Installed: /SD/cores/amiga1200.cor, in the boot menu|");
+        printf("ui2 D13: first %s\n  last %s\n  gone %d calls %d inst %d box %d drawn %d\n", ui2_resume.c_str(), ui2_resume_last.c_str(), gone, g_rig_get_calls - g0, inst,
+               ui2_resume_box, ui2_resume_drawn);
+        g_rig_cut_at = 0;
+        ui2("T239.4.2", "D13", first && rose && inst && ui2_resume_box && ui2_resume_drawn,
+            "a download cut at 1,000,000 bytes resumes: the overlay says \"Resuming from 1,000,000 bytes, try 2 of 4\" (on the screen too), the bytes count on from 1,000,000 of "
+            "2,101,627 (47 %, then 2,...), <- cancels stays in the foot, the overlay inside the view with its parts apart; the core is installed whole, no .part, two requests");
     }
 
     // ---- T327 S7, T328 S17: tab 3 Flash Health & Maintenance
