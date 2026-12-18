@@ -1,4 +1,4 @@
-# T328 — The host's F keys follow the cores' and F8 System is grouped in three sections instead of one list that grows at the bottom
+# T328 — The host's F keys follow the cores' and F8 System is grouped in four tabs instead of one list that grows at the bottom
 
 **Status:** PROPOSED (2026-12-18, Alex); D1-D20 decided 2026-12-18 on the mockups of D4 and of F5.
 **Repo:** TRX64U-MultiCore — the host app (`host/app/lib/host_core_rows.cc` `hc_set_kinds`, `hostdecl.cc` the `settings` items, the F keys and
@@ -49,7 +49,7 @@ T327 brings a page more (Flash Health & Maintenance).
 
 - **D1 The host's F keys (Alex, 2026-12-18, above).** F1 Boot Menu, F3 File Browser, F5 Download Cores (the registry browser), F7 Edit Boot
   Menu, F8 System. Today F5 edits the boot menu, F7 shows the network and F8 holds the settings. The names on the rail: D8.
-- **D2 F8 System has three sections (Alex, 2026-12-18, above):** host-menu settings, network settings, flash settings.
+- **D2 F8 System has three sections (Alex, 2026-12-18, above):** host-menu settings, network settings, flash settings. D4 made them tabs; D14 added a fourth, Registries.
 - **D3 Mockups first (Alex, 2026-12-18: "With that let the UX agent make mockups").** The UX agent draws the new F keys and F8 System with
   the `ux-review` skill before any code; which row goes where is decided on the mockups. The first set (2026-12-18) drew F8 as one list with
   section headings (core app T209) and, as the alternative, an index of sub-pages; both are replaced by D4.
@@ -105,7 +105,7 @@ T327 brings a page more (Flash Health & Maintenance).
   has no DEL (D14).
 - **D17 F5 Download shows the registry in a column, and no maintainer (Alex, 2026-12-18, asked: 1 a heading per registry, 2 a registry
   column; translated: "I think 2, and the maintainer does not matter in my opinion").** The rows of F5 have the columns Name, Version and
-  Registry, and the state mark at the right; the Maintainer column goes (it changes T239.4.2 S10).
+  Registry, and the mark at the right (installed, update, no source, host, test; not the maintenance state of T239.4 D14); the Maintainer column goes (it changes T239.4.2 S10).
 - **D18 The host update is the first row of F5, set slightly apart (Alex, 2026-12-18, asked whether the host update is always the first
   row with the mark "host"; translated: "Yes, and slightly set apart").** The host update (T239.4 D2, T239.4.2 S24) is the first row of
   F5 Download with the mark `host`; a small gap or the divider of D11 separates it from the cores below.
@@ -119,7 +119,7 @@ Open, for Alex, one at a time:
 - **Q1** The sections: answered, D2; their form: D4 (tabs).
 - **Q2** Which row goes in which section, and where the rows go that are no setting (today's F7 status, Setup, Bug report, Power cycle,
   Power off, Cores and ROMs, Inspect .cfw/.ue2 for ESP32): on the mockups (D3); the three actions: D5.
-- **Q3** F5 Download Cores, the registry browser: "needs more brainpower" (Alex); with T324.
+- **Q3** F5 Download Cores, the registry browser: "needs more brainpower" (Alex). Answered: its content is T239.4.2, its screen D15-D20.
 
 ## §4 Out
 
