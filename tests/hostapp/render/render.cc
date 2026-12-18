@@ -80,6 +80,8 @@ static void scenarios(const char *out)
     g_saves = 0;
     hostui_test_key('a'); hostui_test_key('r');
     CHECK(hostui_test_cfg_n() == 0 && g_saves == 0 && g_list_deep == 0);    // the keys of the old scan do nothing here
+    CHECK(has("foot='F5 download    F3 add'"));                              // UX review 0.3.5 finding 5: the empty menu's foot names the keys that act
+    printf("PASS UX review 0.3.5 finding 5: the empty boot menu's foot is 'F5 download    F3 add'\n");
     snprintf(p, sizeof(p), "%s/menu_empty.png", out); png(p, 2);
     // adding by hand: F3, the folder, RETURN on the file; the other contract is refused, as before
     hostui_test_browse_keep("/Usb0/cores");
@@ -3610,7 +3612,7 @@ static void scenarios_t328(const char *out)
         hostui_test_key(KEY_F5);
         bool f5 = has("view=2 ");
         std::string dl = rows_of("download");
-        t328("S3", f5 && dl.find("The registry download comes with 0.3.5") == std::string::npos && dl.find("  why|No registry gave its list") != std::string::npos,
+        t328("S3", f5 && dl.find("The registry download comes with 0.3.5") == std::string::npos && dl.find("  why|") != std::string::npos && dl.find("\nCheck the network, then press RETURN.") != std::string::npos && dl.find("(DNS)") == std::string::npos,   // UX review 0.3.5 finding 6: the problem, then what to do
              "UI-2 replaced the one line (S24): F5 reads the registries and, with no answer (this tree has no index), says why");
         hostui_test_key(KEY_F7);
         bool f7 = has("view=3 ") && !strstr(dump(), "Ethernet|");

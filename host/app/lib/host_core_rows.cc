@@ -232,7 +232,7 @@ void hc_pos_text(char *b, int n, int first, int total, int rows)
 
 void hc_menu_texts(int first, int total, HcMenuTexts *t)
 {
-    snprintf(t->sub, sizeof(t->sub), "Pick a core.");
+    snprintf(t->sub, sizeof(t->sub), "%s", total ? "Pick a core." : "");      // UX review 0.3.5: with no entry there is nothing to pick
     t->hint_on = total == 0;
     snprintf(t->hint, sizeof(t->hint), "%s", HC_NO_CORES_HINT);
     hc_pos_text(t->pos, sizeof(t->pos), first, total, hc_nav_menu_rows());
@@ -385,6 +385,9 @@ const char *hc_edit_foot(void)
 const char *hc_menu_foot(void)
 {
     const HcNav &v = hc_nav();
+    if (hc_cfg().n == 0) {
+        return hc_foot(HCF_MENU_EMPTY);                       // UX review 0.3.5: only the keys that act: F5 downloads, F3 adds
+    }
     const bool has = v.sel >= 0 && v.sel < hc_cfg().n && hc_ecfg_ok(v.sel);      // T224 D1, T223 D4: RIGHT opens the overlay on every row but a foreign firmware (the rescue row)
     const char *base = hc_foot(has ? HCF_MENU : HCF_MENU_PLAIN);
     if (hc_cfg().n <= hc_nav_menu_rows()) {

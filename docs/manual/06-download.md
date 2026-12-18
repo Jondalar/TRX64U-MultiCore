@@ -167,7 +167,7 @@
 
 | Text | Cause |
 |---|---|
-| `No registry gave its list (<registry>: <reason>). Check the network, then press RETURN.` | The network or GitHub did not answer |
+| `<registry>: <reason>.` on one line and `Check the network, then press RETURN.` on the next (for a name that does not resolve the reason reads `github.com was not found`) | The network or GitHub did not answer |
 | `Not read: cancelled. Press RETURN to read the registries.` | **<-** stopped the first read |
 
 ## 6.7 When nothing can be downloaded
@@ -177,7 +177,7 @@
 | Check | Passes with | Fails with |
 |---|---|---|
 | `Network` | `connected` | `no network` |
-| `Clock` | `set` | `no time` |
+| `Clock` | `set` | `not set` |
 | `TLS` | `ready` | `the root certificates did not load` |
 | `Random generator` | `ok` | `not in this gateware`, `did not start` or `failed its health test` |
 
@@ -198,7 +198,7 @@ When several checks fail the line reads `Missing: <names>.` and `Connect the net
 
 ![F5 when a check fails: the four checks, the failing one in the error colour, RETURN tries again](img/host-download-checks.png)
 
-*Figure 6-3. F5 with a failed check. Here the emulator has no network: `Network` (`no network`) and `Clock` (`no time`) fail, `TLS` and `Random generator` pass. The line under the box reads `Missing: network, time.`*
+*Figure 6-3. F5 with a failed check. Here the emulator has no network: `Network` (`no network`) and `Clock` (`not set`) fail, `TLS` and `Random generator` pass. The line under the box reads `Missing: network, clock.`*
 
 6.7.5 The registry app can be missing or not match the host. F5 then reads `Registry not read` and one of these lines. **RETURN** tries again:
 

@@ -248,7 +248,14 @@ void read_end(void)
         return;
     }
     const RcSource &s = g_rc->source(0);
-    snprintf(g_why, sizeof(g_why), "No registry gave its list (%s: %s). Check the network, then press RETURN.", s.name, s.why[0] ? s.why : "no answer");
+    // UX review 0.3.5: one short line for the problem, one for what to do (no brackets inside brackets). "No connection to <host>: <host> was not found" says the host once.
+    const char *why = s.why[0] ? s.why : "no answer";
+    const char *nf = strstr(why, " was not found");
+    const char *colon = strstr(why, ": ");
+    if (!strncmp(why, "No connection to ", 17) && nf && colon && colon < nf) {
+        why = colon + 2;
+    }
+    snprintf(g_why, sizeof(g_why), "%s: %s.\nCheck the network, then press RETURN.", s.name, why);
 }
 
 // D10: the read on its own task; the overlay names its step, <- stops it (hc_dl_key), hc_dl_poll takes its result
@@ -629,7 +636,7 @@ void hc_dl_view(HcDlView *v)
         copy(v->sub, sizeof(v->sub), "Registry not read");
         const bool ok[4] = { g_gate.network, g_gate.clock, g_gate.tls, g_gate.random };
         const char *yes[4] = { "connected", "set", "ready", "ok" };
-        const char *no[4] = { "no network", "no time", "the root certificates did not load",
+        const char *no[4] = { "no network", "not set", "the root certificates did not load",
                               g_gate.random_fault == HTTPS_RANDOM_ABSENT ? "not in this gateware" : g_gate.random_fault == HTTPS_RANDOM_START ? "did not start" :
                                                                            "failed its health test" };   // review D6
         for (int i = 0; i < 4; i++) {
