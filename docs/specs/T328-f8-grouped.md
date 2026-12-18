@@ -191,3 +191,9 @@ Open, for Alex, one at a time:
   `tests/hostapp/run.sh`: red in block `fmt` (`run_fmt.sh`), a link error that is not UI-2's: `hostfs.cc` calls `fh_board_open_slot` since T327's
   `36baa65f6` and `run_fmt.sh` does not link `flashhealth_board.cc`; with that one block left out the suite is green (81 units, rc 0; `test_hostcore`
   1907 passed with the F5 foot).
+- **D19 built (2026-12-18, branch `rel035-nosrc`, #237).** An installed core whose source record names a source that lists it no more (a removed registry, or an id
+  every index dropped) is an F5 row without an entry: the `.cor`'s name and version, the registry named in its record, mark `no source`, a help line that says
+  so; RETURN and I (D15) say "No registry lists this core - add its registry in F8, tab 4", D and U do nothing, DEL asks and removes it as a listed core; a
+  core without a record is no row; the line "N entries" counts the entries only. Client side: T239.4.2 §5. Evidence: `tests/hostapp/render/run.sh` 3726
+  checks, 0 failed, `PASS T328 D19` (TI-99/4A, downloaded with D, after vecfan/registry is removed: the row, the help, the RETURN line, no fetch for D and U,
+  DEL removes the `.cor` and its record) and `PASS T328 S22` (ZX Spectrum's row as before, TI-99/4A now a row); `ui2_f5_nosource.png`, looked at.

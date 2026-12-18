@@ -63,10 +63,13 @@ int prog_cb(void *, uint32_t done, uint32_t total)
     return 0;
 }
 
+// T328 D19: a row without an entry is an installed core no index lists; its name and registry are its .cor's and its source record's
+const char *name_of(int row) { return g_rc->has_entry(row) ? g_rc->entry_of(row).name : g_rc->loose_of(row).name; }
+
 int row_of_id(const char *id)
 {
     for (int i = 0; g_rc && i < g_rc->count(); i++) {
-        if (!strcmp(g_rc->entry_of(i).id, id)) {
+        if (g_rc->has_entry(i) && !strcmp(g_rc->entry_of(i).id, id)) {
             return i;
         }
     }
@@ -138,15 +141,15 @@ void clamp(void)
     g_first = g_first < 0 ? 0 : g_first;
 }
 
-void fail_note(const RcEntry &e, int r, const RcOutcome &o)
+void fail_note(const char *name, int r, const RcOutcome &o)
 {
     char m[200];
     if (g_cancelled) {
-        snprintf(m, sizeof(m), "%s: cancelled, nothing was kept", e.name);
+        snprintf(m, sizeof(m), "%s: cancelled, nothing was kept", name);
         note(m, HCT_MUTED);
         return;
     }
-    snprintf(m, sizeof(m), "%s: %s", e.name, o.why[0] ? o.why : rc_result_str(r));
+    snprintf(m, sizeof(m), "%s: %s", name, o.why[0] ? o.why : rc_result_str(r));
     note(m, HCT_BAD);
 }
 
@@ -216,6 +219,12 @@ void act(int row, int what)                                       // what: 1 ins
     if (!g_rc || row < 0 || row >= g_rc->count()) {
         return;
     }
+    if (!g_rc->has_entry(row)) {                                   // T328 D19: no registry lists it: I, D and U do nothing on it; RETURN (and I, D15) says why
+        if (what == 1) {
+            note("No registry lists this core - add its registry in F8, tab 4", HCT_WARN);
+        }
+        return;
+    }
     const RcEntry e = g_rc->entry_of(row);
     RcOutcome o;
     memset(&o, 0, sizeof(o));
@@ -236,7 +245,7 @@ void act(int row, int what)                                       // what: 1 ins
         return;
     }
     if (r != RCR_OK) {
-        fail_note(e, r, o);
+        fail_note(e.name, r, o);
         return;
     }
     if (e.kind == RCK_HOST) {
@@ -301,6 +310,11 @@ void help_of(int row, char *h, int n)
         return;
     }
     const RcRow &r = g_rc->row(row);
+    if (!g_rc->has_entry(row)) {                                   // T328 D19
+        snprintf(h, (size_t)n, "Installed %s on %s from %s; no registry lists it now. It starts as before and takes no updates. DEL removes it; its folder stays.",
+                 r.installed[0] ? r.installed : "?", r.medium, g_rc->loose_of(row).source);
+        return;
+    }
     const RcEntry &e = g_rc->entry_of(row);
     const char *reg = g_rc->source(e.src).name;
     if (r.mark == RCM_HOST) {
@@ -421,10 +435,14 @@ void hc_dl_view(HcDlView *v)
             last = i;
         }
     }
+    int ne = 0;                                                    // the rows of the indexes; a core no index lists is no entry (T328 D19)
+    for (int i = 0; i < v->n; i++) {
+        ne += g_rc->has_entry(i) ? 1 : 0;
+    }
     if (ok == 1) {
-        snprintf(v->sub, sizeof(v->sub), "%d entr%s from %s", v->n, v->n == 1 ? "y" : "ies", g_rc->source(last).name);
+        snprintf(v->sub, sizeof(v->sub), "%d entr%s from %s", ne, ne == 1 ? "y" : "ies", g_rc->source(last).name);
     } else {
-        snprintf(v->sub, sizeof(v->sub), "%d entr%s from %d registries", v->n, v->n == 1 ? "y" : "ies", ok);
+        snprintf(v->sub, sizeof(v->sub), "%d entr%s from %d registries", ne, ne == 1 ? "y" : "ies", ok);
     }
     if (!v->n) {
         copy(v->empty, sizeof(v->empty), g_rc->show_test() ? "The registries list no core for this board."
@@ -433,14 +451,21 @@ void hc_dl_view(HcDlView *v)
     for (int k = 0; k < g_rows && g_first + k < v->n; k++) {
         const int i = g_first + k;
         const RcRow &r = g_rc->row(i);
-        const RcEntry &e = g_rc->entry_of(i);
         HcDlRow &o = v->row[k];
-        copy(o.name, sizeof(o.name), e.name);
-        copy(o.ver, sizeof(o.ver), e.version);
-        copy(o.reg, sizeof(o.reg), g_rc->source(e.src).name);
+        if (g_rc->has_entry(i)) {
+            const RcEntry &e = g_rc->entry_of(i);
+            copy(o.name, sizeof(o.name), e.name);
+            copy(o.ver, sizeof(o.ver), e.version);
+            copy(o.reg, sizeof(o.reg), g_rc->source(e.src).name);
+            o.host = e.kind == RCK_HOST;
+        } else {                                                   // T328 D19: the .cor's name and version, the registry its record names
+            const RcLoose &l = g_rc->loose_of(i);
+            copy(o.name, sizeof(o.name), l.name);
+            copy(o.ver, sizeof(o.ver), r.installed);
+            copy(o.reg, sizeof(o.reg), l.source);
+        }
         copy(o.mark, sizeof(o.mark), mark_text(r.mark));
         o.mark_tone = (uint8_t)mark_tone(r.mark);
-        o.host = e.kind == RCK_HOST;
     }
     if (v->n > g_rows) {
         snprintf(v->pos, sizeof(v->pos), "%d-%d of %d", g_first + 1, g_first + g_rows > v->n ? v->n : g_first + g_rows, v->n);
@@ -465,7 +490,7 @@ void hc_dl_view(HcDlView *v)
     help_of(g_sel, v->help, sizeof(v->help));                     // the help of the selected row (not while a download runs: its bar says what happens)
     if (g_ask == HDQ_REMOVE && g_ask_row < v->n) {
         const RcRow &r = g_rc->row(g_ask_row);
-        snprintf(v->note, sizeof(v->note), "Remove %s from %s? RETURN = yes, <- = no", g_rc->entry_of(g_ask_row).name, r.medium);
+        snprintf(v->note, sizeof(v->note), "Remove %s from %s? RETURN = yes, <- = no", name_of(g_ask_row), r.medium);
         v->note_tone = HCT_WARN;
         v->foot = HCF_DL_ASK;
         return;
@@ -524,16 +549,17 @@ void hc_dl_key(int a)
         if (q == HDQ_ALL) {
             update_all();
         } else if (q == HDQ_REMOVE) {
-            const RcEntry e = g_rc->entry_of(g_ask_row);
+            char name[RC_NAME_MAX];
+            copy(name, sizeof(name), name_of(g_ask_row));             // the rows are made again by the remove
             RcOutcome o;
             memset(&o, 0, sizeof(o));
             const RcResult r = g_rc->remove(g_ask_row, &o);
             clamp();
             if (r != RCR_OK) {
-                fail_note(e, r, o);
+                fail_note(name, r, o);
             } else {
                 char m[200];
-                snprintf(m, sizeof(m), "%s removed; its folder stays", e.name);
+                snprintf(m, sizeof(m), "%s removed; its folder stays", name);
                 note(m, HCT_OK);
             }
         }
@@ -559,7 +585,7 @@ void hc_dl_key(int a)
         act(g_sel, 2);
         break;
     case HCA_DL_REMOVE:                                            // T328 D16: after a question; only an installed core of this source
-        if (g_sel < g_rc->count() && (g_rc->row(g_sel).flags & RCF_INSTALLED) && g_rc->entry_of(g_sel).kind != RCK_HOST) {
+        if (g_sel < g_rc->count() && (g_rc->row(g_sel).flags & RCF_INSTALLED) && (!g_rc->has_entry(g_sel) || g_rc->entry_of(g_sel).kind != RCK_HOST)) {
             g_ask = HDQ_REMOVE;
             g_ask_row = g_sel;
         }

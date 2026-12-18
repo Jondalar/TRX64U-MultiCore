@@ -5149,12 +5149,40 @@ static void scenarios_ui2(const char *out)
         bool note = strstr(hostui_test_set_text(-2), "vecfan/registry removed; its cores stay, marked no source in F5") != 0;
         hostui_test_key(KEY_F5);
         std::string all = dl_all();
-        bool nosrc = all.find("  row|ZX Spectrum|0.2.0|trx64-mc/registry|no source|muted|") != std::string::npos && all.find("vecfan/registry") == std::string::npos
+        bool nosrc = all.find("  row|ZX Spectrum|0.2.0|trx64-mc/registry|no source|muted|") != std::string::npos
                      && fsize("/SD/cores/zx.cor") > 0 && in_menu("/SD/cores/zx.cor") && fsize("/SD/cores/ti99.cor") > 0;
+        // T328 D19: TI-99/4A (D above, from vecfan only) has no entry left: its own row, the .cor's name and version, the registry of its record, no source
+        bool ti_row = all.find("  row|TI-99/4A|0.2.0|vecfan/registry|no source|muted|\n") != std::string::npos && dl_has("  sub|8 entries from trx64-mc/registry");
         snprintf(p, sizeof(p), "%s/ui2_f5_nosource.png", out); png(p, 2);
+        dl_pick("TI-99/4A");
+        bool ti_help = dl_has("  help|Installed 0.2.0 on SD from vecfan/registry; no registry lists it now. It starts as before and takes no updates. DEL removes it; its folder stays.\n");
+        const int g1 = g_rig_get_calls;
+        hostui_test_key(KEY_RETURN);
+        bool ti_line = dl_has("  note|No registry lists this core - add its registry in F8, tab 4|warn") && shown("No registry lists this core - add its registry in F8, tab 4");
+        snprintf(p, sizeof(p), "%s/ui2_f5_nosource_return.png", out); png(p, 2);
+        hostui_test_mode(VID_SYS_NTSC60, VID_HDMI_480_576);                               // the line and the row's help at 480p: not cut (R2)
+        const TrxCanvas c480 = trx_canvas_for(640, 480);
+        ti_line = ti_line && shown("No registry lists this core - add its registry in F8, tab 4") && view_bounds("ui2 480p no source line", c480.w, c480.h) == 0;
+        snprintf(p, sizeof(p), "%s/ui2_f5_nosource_return_480p.png", out); png_frame(p, 640, 480);
+        hostui_test_key(KEY_DOWN);
+        hostui_test_key(KEY_UP);
+        ti_help = ti_help && shown("Installed 0.2.0 on SD from vecfan/registry; no registry lists it now. It starts as before and takes no updates. DEL removes it; its folder stays.")
+                  && view_bounds("ui2 480p no source help", c480.w, c480.h) == 0;
+        snprintf(p, sizeof(p), "%s/ui2_f5_nosource_help_480p.png", out); png_frame(p, 640, 480);
+        hostui_test_mode(VID_SYS_PAL50, VID_HDMI_1080P);
+        hostui_test_key('d');
+        hostui_test_key('u');
+        bool ti_none = g_rig_get_calls == g1 && fsize("/SD/cores/ti99.cor") > 0 && fsize("/SD/cores/ti99/ti99.source") > 0 && !dl_has("Update ");
+        hostui_test_key(KEY_DELETE);
+        bool ti_q = dl_has("  note|Remove TI-99/4A from SD? RETURN = yes, <- = no|");
+        hostui_test_key(KEY_RETURN);
+        bool ti_del = fsize("/SD/cores/ti99.cor") < 0 && fsize("/SD/cores/ti99/ti99.source") < 0 && dl_has("  note|TI-99/4A removed; its folder stays|")
+                      && dl_all().find("TI-99/4A") == std::string::npos && fsize("/SD/cores/zx.cor") > 0;
+        if (!(ti_row && ti_help && ti_line && ti_none && ti_q && ti_del)) printf("ui2 D19: row %d help %d line %d none %d q %d del %d\n%s\n%s\n", ti_row, ti_help, ti_line, ti_none, ti_q, ti_del, all.c_str(), dl_page().c_str());
         ui2("T328", "S18", order && stays && added && q && kept && gone, "tab 4: the official registry first (default, DEL refused), A adds one by URL (text entry, stored), DEL asks, <- keeps, RETURN removes");
         ui2("T239.4.2", "S21", order && stays && added && gone && others, "one shipped source, first, not removable; add by URL; remove one added; a source without an index leaves the others (10 entries from 2)");
-        ui2("T328", "S22", note && nosrc, "vecfan removed: ZX Spectrum stays installed and in the menu, its row (the official's) is marked no source; TI-99/4A's file stays");
+        ui2("T328", "S22", note && nosrc && ti_row, "vecfan removed: ZX Spectrum stays installed and in the menu, its row (the official's) is marked no source; TI-99/4A's file stays and is a row");
+        ui2("T328", "D19", ti_row && ti_help && ti_line && ti_none && ti_q && ti_del, "TI-99/4A, whose registry was removed: a row with its .cor's name and version and vecfan/registry, marked no source; RETURN says no registry lists it, D and U fetch nothing; DEL asks and removes the .cor and its record");
     }
 
     // ---- S16: the home medium is asked with an empty boot menu

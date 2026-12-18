@@ -29,6 +29,8 @@
 #define RC_SKIPS       12          // skipped entries kept with their reason
 #define RC_WHY         96
 #define RC_INDEX_MAX   (96 * 1024) // the biggest index file read
+#define RC_LOOSE       16          // T328 D19: installed cores no index lists, kept as rows (the rest have none; the log says so)
+#define RC_DIRS        96          // T328 D19: the folders of a medium's cores folder looked at for them
 
 #define RC_OFFICIAL_URL "https://github.com/trx64-mc/registry"   // T239.4 D17, D19: the one source the package ships; the default; not removable (T239.4.2 D1)
 
@@ -42,7 +44,8 @@ enum RcMark {
     RCM_HOST,                      // an entry of the kind host: a host update
     RCM_INSTALLED,                 // installed from this source, at this version or newer
     RCM_UPDATE,                    // installed from this source, the entry is newer
-    RCM_NOSOURCE                   // a core of this id is installed and has no source record (or its source is not in the list): I binds it (D4)
+    RCM_NOSOURCE                   // a core of this id is installed and has no source record (or its source is not in the list): I binds it (D4);
+                                   // also a row without an entry (T328 D19): a core whose record names a source that lists it no more
 };
 // RcRow::flags
 #define RCF_INSTALLED     1        // a <id>.cor is on a medium (RcRow::installed, ::medium)
@@ -68,6 +71,9 @@ struct RcEnv {
     virtual bool sources_save(const char *text, int n) = 0;
     virtual void touched(const char *path) { (void)path; }         // a .cor was written or deleted: the core table hears it (core_touched)
     virtual void log(const char *line) { (void)line; }             // "[host] ..." without the prefix
+    // T328 D19: what the rows of the cores no index lists need; an env without them shows no such row
+    virtual int dirs(const char *path, char out[][RC_ID_MAX], int max) { (void)path; (void)out; (void)max; return -1; }   // the folders in `path` whose names fit, at most max; -1: not readable
+    virtual bool cor_name(const char *path, char *name, int ncap) { (void)path; (void)name; (void)ncap; return false; }   // the name in a .cor's manifest (cor_probe); false: not a usable .cor
 };
 
 struct RcEntry {
@@ -84,11 +90,21 @@ struct RcEntry {
 };
 
 struct RcRow {
-    int entry;                     // index into RegClient::entry()
+    int entry;                     // index into RegClient::entry(); -1: an installed core no index lists (T328 D19, RegClient::has_entry)
+    int loose;                     // with entry -1: index into the client's list of those cores (RegClient::loose_of)
     int mark;                      // RcMark
     unsigned flags;                // RCF_*
     char installed[RC_VER_MAX];    // the installed .cor's version ("" when not installed or not readable)
     char medium[RC_MEDIUM_MAX];    // the medium it is installed on ("" when not installed)
+};
+
+// T328 D19: an installed core whose source record names a source that lists it no more (a removed registry, or an id every index dropped). It stays
+// installed and starts as before; its row has no entry, the mark no source, its version in RcRow::installed. DEL removes it; install, download and
+// update do not apply (RCR_BAD_ROW).
+struct RcLoose {
+    char id[RC_ID_MAX];
+    char name[RC_NAME_MAX];        // the name in its .cor (the id when the .cor cannot be read)
+    char source[48];               // the name in its source record (its url when the record has no name)
 };
 
 struct RcSource {
@@ -187,7 +203,9 @@ public:
     int count() const { return nrows_; }
     const RcRow &row(int i) const { return rows_[i]; }
     const RcEntry &entry(int e) const { return ent_[e]; }
-    const RcEntry &entry_of(int row) const { return ent_[rows_[row].entry]; }
+    const RcEntry &entry_of(int row) const { return ent_[rows_[row].entry]; }          // only for a row with an entry (has_entry)
+    bool has_entry(int row) const { return rows_[row].entry >= 0; }                       // false: an installed core no index lists (T328 D19)
+    const RcLoose &loose_of(int row) const { return loose_[rows_[row].loose]; }           // only for a row without an entry
     int skip_count() const { return nskip_; }
     const RcSkip &skip(int i) const { return skip_[i]; }
     int entry_total() const { return nent_; }                               // every entry read, before the filter
@@ -211,7 +229,9 @@ private:
     int nsrc_, nent_, nrows_, nskip_;
     RcSource src_[RC_SOURCES];
     RcEntry ent_[RC_ENTRIES];
-    RcRow rows_[RC_ENTRIES];
+    RcRow rows_[RC_ENTRIES + RC_LOOSE];
+    RcLoose loose_[RC_LOOSE];
+    int nloose_;
     RcSkip skip_[RC_SKIPS];
     char home_[RC_MEDIUM_MAX];
     int (*prog_)(void *, uint32_t, uint32_t);
@@ -226,6 +246,7 @@ private:
     RcResult act(int row, bool menu, RcOutcome *o);
     RcResult fetch(const RcEntry &e, const char *dir, const char *part_path, const char *final_path, RcOutcome *o, bool is_cor);
     int find_cor(const char *id, char *medium);
+    void list_loose();
     friend struct RcTestPeek;
 };
 

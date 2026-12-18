@@ -204,6 +204,32 @@ struct TEnv : RcEnv {
         return false;
     }
     void menu_line(const char *path) { char h[65] = "00"; bootcfg_add(&cfg, "x", path, h, 1, 1, 1); }
+    int dirs(const char *path, char out[][RC_ID_MAX], int max)          // T328 D19: the folders under path (made, or holding a file)
+    {
+        std::string p = std::string(path) + "/";
+        if (!ram.dirs.count(path)) return -1;
+        std::set<std::string> names;
+        for (std::set<std::string>::iterator i = ram.dirs.begin(); i != ram.dirs.end(); ++i)
+            if (!i->compare(0, p.size(), p) && i->find('/', p.size()) == std::string::npos) names.insert(i->substr(p.size()));
+        for (std::map<std::string, Bytes>::iterator i = ram.files.begin(); i != ram.files.end(); ++i) {
+            size_t sl = i->first.compare(0, p.size(), p) ? std::string::npos : i->first.find('/', p.size());
+            if (sl != std::string::npos) names.insert(i->first.substr(p.size(), sl - p.size()));
+        }
+        int n = 0;
+        for (std::set<std::string>::iterator i = names.begin(); i != names.end() && n < max; ++i)
+            if (i->size() < RC_ID_MAX) snprintf(out[n++], RC_ID_MAX, "%s", i->c_str());
+        return n;
+    }
+    bool cor_name(const char *path, char *name, int ncap)
+    {
+        if (!ram.has(path)) return false;
+        MemSrc s(ram.files[path]);
+        CorInfo ci;
+        cor_result_t r = cor_probe(s, ci);
+        if (r != COR_OK && r != COR_ERR_LARGE) return false;
+        snprintf(name, ncap, "%s", ci.name);
+        return true;
+    }
 };
 
 // ---- fixtures -------------------------------------------------------------------------------------------------------------------------------
@@ -249,7 +275,13 @@ static void reset_web() { web.clear(); web_status.clear(); web_log.clear(); gate
 static int row_of(RegClient &rc, const char *id, int src = -1)
 {
     for (int i = 0; i < rc.count(); i++)
-        if (!strcmp(rc.entry_of(i).id, id) && (src < 0 || rc.entry_of(i).src == src)) return i;
+        if (rc.has_entry(i) && !strcmp(rc.entry_of(i).id, id) && (src < 0 || rc.entry_of(i).src == src)) return i;
+    return -1;
+}
+static int loose_row(RegClient &rc, const char *id)          // T328 D19: the row of an installed core no index lists
+{
+    for (int i = 0; i < rc.count(); i++)
+        if (!rc.has_entry(i) && !strcmp(rc.loose_of(i).id, id)) return i;
     return -1;
 }
 static std::string cor_path(const char *m, const char *id) { return std::string("/") + m + "/cores/" + id + ".cor"; }
@@ -603,6 +635,55 @@ int main(int argc, char **argv)
         CHECK(rf.source_remove(0) == RCR_FIXED);
         CHECK(rf.source_remove(1) == RCR_OK && rf.source_count() == 1 && f.ram.has(cor_path("SD", "one")) && rf.count() == 1);
         PASS("S22 S23 PASS: the id of another source is neither offered nor replaced; a core without a record is listed as no source and I binds it, .cor replaced, record written, folder unchanged\n");
+    }
+
+    // ======== T328 D19: a core whose registry was removed, or whose id no index lists any more, stays a row without an entry ========
+    {
+        g_mark = fails;
+        reset_web();
+        std::vector<Ent> va, vb;
+        va.push_back(Ent("one", "One", "core", "stable", "0.1.0", A1));
+        vb.push_back(Ent("theirs", "Theirs", "core", "stable", "0.2.0", A2));
+        serve(OFFICIAL_INDEX, index_json(va)); serve(OTHER_INDEX, index_json(vb));
+        TEnv e; char rec_o[300], rec_b[300];
+        snprintf(rec_o, sizeof(rec_o), "url=%s\nname=trx64-mc/registry\n", OFFICIAL);
+        snprintf(rec_b, sizeof(rec_b), "url=%s\nname=someone/registry\n", OTHER);
+        core_folder(e, "SD", "theirs"); e.ram.put(cor_path("SD", "theirs"), A2); e.ram.put(rec_path("SD", "theirs"), rec_b); e.menu_line(cor_path("SD", "theirs").c_str());
+        core_folder(e, "Usb0", "dropped"); e.ram.put(cor_path("Usb0", "dropped"), A1); e.ram.put(rec_path("Usb0", "dropped"), rec_o);   // the official lists it no more
+        core_folder(e, "SD", "byhand"); e.ram.put(cor_path("SD", "byhand"), A1);                                                     // no record: not the client's
+        RegClient rc(e);
+        CHECK(rc.source_add(OTHER) == RCR_OK && rc.load() == RCR_OK);
+        CHECK(rc.count() == 3 && rc.row(row_of(rc, "theirs", 1)).mark == RCM_INSTALLED && loose_row(rc, "theirs") < 0 && loose_row(rc, "dropped") >= 0);
+        CHECK(rc.source_remove(1) == RCR_OK && rc.source_count() == 1);                                // the registry goes, its core stays
+        const int lt = loose_row(rc, "theirs"), ld = loose_row(rc, "dropped");
+        CHECK(rc.count() == 3 && lt >= 0 && ld >= 0 && row_of(rc, "one") >= 0 && row_of(rc, "theirs") < 0);
+        CHECK(!rc.has_entry(lt) && rc.row(lt).entry == -1 && rc.row(lt).mark == RCM_NOSOURCE && (rc.row(lt).flags & RCF_INSTALLED) && (rc.row(lt).flags & RCF_IN_MENU)
+              && !strcmp(rc.row(lt).medium, "SD"));
+        CHECK(!strcmp(rc.loose_of(lt).name, "Registry test core") && !strcmp(rc.row(lt).installed, "0.2.0") && !strcmp(rc.loose_of(lt).source, "someone/registry"));   // the .cor's name and version, the record's registry
+        CHECK(!strcmp(rc.loose_of(ld).source, "trx64-mc/registry") && !strcmp(rc.row(ld).installed, "0.1.0") && !strcmp(rc.row(ld).medium, "Usb0") && !(rc.row(ld).flags & RCF_IN_MENU));
+        CHECK(loose_row(rc, "byhand") < 0 && row_of(rc, "byhand") < 0);                                 // a core without a record that no index lists is not a row
+        CHECK(rc.row(0).entry >= 0 && !strcmp(rc.entry_of(0).id, "one"));                               // by name: One, then the two named "Registry test core"
+        // install, download and update do nothing on it
+        const size_t nweb = web_log.size();
+        const Bytes before = e.ram.files[cor_path("SD", "theirs")];
+        RcOutcome o;
+        RcAllOutcome ao;
+        CHECK(rc.install(lt, &o) == RCR_BAD_ROW && rc.download(lt, &o) == RCR_BAD_ROW && rc.install_host(lt, &o) == RCR_BAD_ROW);
+        CHECK(rc.update_count() == 0 && rc.update_all(&ao) == RCR_OK && ao.total == 0);
+        CHECK(web_log.size() == nweb && e.ram.files[cor_path("SD", "theirs")] == before && e.ram.has(rec_path("SD", "theirs")) && e.cfg.n == 1);
+        // DEL removes it as a listed core: the .cor, its record and its menu line; <id>.cfg, roms/, saves/ and configs/ stay
+        CHECK(rc.remove(loose_row(rc, "theirs"), &o) == RCR_OK && !strcmp(o.path, cor_path("SD", "theirs").c_str()));
+        CHECK(!e.ram.has(cor_path("SD", "theirs")) && !e.ram.has(rec_path("SD", "theirs")) && folder_intact(e, "SD", "theirs") && e.cfg.n == 0);
+        CHECK(rc.count() == 2 && loose_row(rc, "theirs") < 0 && e.ram.has(cor_path("Usb0", "dropped")) && e.ram.has(cor_path("SD", "byhand")));
+        CHECK(!e.touched_paths.empty() && e.touched_paths.back() == cor_path("SD", "theirs"));
+        // a source in the list that was not read cannot say whether it still lists a core: no row for it; a record of a source not in the list still gives one
+        reset_web();
+        TEnv f;
+        core_folder(f, "SD", "dropped"); f.ram.put(cor_path("SD", "dropped"), A1); f.ram.put(rec_path("SD", "dropped"), rec_o);
+        core_folder(f, "SD", "theirs"); f.ram.put(cor_path("SD", "theirs"), A2); f.ram.put(rec_path("SD", "theirs"), rec_b);
+        RegClient rf(f);
+        CHECK(rf.load() == RCR_NO_INDEX && rf.count() == 1 && loose_row(rf, "theirs") == 0 && loose_row(rf, "dropped") < 0);
+        PASS("T328 D19 PASS: a removed registry's core and a core its index dropped are rows without an entry, marked no source, with the .cor's name and version and the record's registry; I, D and U do nothing; DEL removes the .cor, its record and its menu line, the folder stays; a core without a record is no row\n");
     }
 
     // ======== S15: remove keeps the core's own files; negative control = the mutant run_regclient.sh builds ========

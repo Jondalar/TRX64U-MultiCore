@@ -1140,6 +1140,32 @@ struct RigRcEnv : RcEnv {
         *hooks = 0;
         return true;
     }
+    int dirs(const char *path, char out[][RC_ID_MAX], int max)                       // T328 D19: as BoardEnv, over the tree
+    {
+        static HostDirEntry e[RC_DIRS];
+        const int n = hostfs_list(path, e, max < RC_DIRS ? max : RC_DIRS, true);
+        int k = 0;
+        for (int i = 0; i < n && k < max; i++) {
+            if (e[i].dir && strlen(e[i].name) < RC_ID_MAX) {
+                snprintf(out[k++], RC_ID_MAX, "%s", e[i].name);
+            }
+        }
+        return n < 0 ? -1 : k;
+    }
+    bool cor_name(const char *path, char *name, int ncap)
+    {
+        RigCor src(path);
+        CorInfo ci;
+        if (!src.f) {
+            return false;
+        }
+        cor_result_t r = cor_probe(src, ci);
+        if (r != COR_OK && r != COR_ERR_LARGE) {
+            return false;
+        }
+        snprintf(name, (size_t)ncap, "%s", ci.name);
+        return true;
+    }
     const char *host_version() { return "0.3.4"; }
     bool show_test() { return g_rig_show_test; }
     bool set_show_test(bool on) { g_rig_show_test = on; return true; }
