@@ -1,49 +1,67 @@
-# 8. Settings (F8)
+# 8. System (F8)
 
 ## 8.1 General
 
-8.1.1 The Settings page sets the boot behaviour, where a large core's program comes from, the picture, the flash protection and the FTP service. It opens the pages `WiFi`, `Inspect
-.cfw/.ue2 for ESP32` and `Cores and ROMs`, starts the setup wizard and writes the bug report.
+8.1.1 The System page sets the host. It has four tabs. A tab strip at the top of the page names them: `1 HOST MENU`, `2 NETWORK`, `3 FLASH` and `4 REGISTRIES`. The digits **1** to **4** pick a tab. The page keeps the tab that was open when you left it, and F8 opens on that tab. After a change of tab the cursor stands on the first row. No title stands under the tab strip.
 
 8.1.2 On the C64 keyboard, **F8** is **SHIFT** + **F7**.
 
-8.1.3 The page shows one row per setting: name and value. A help text for the selected row is at the bottom of the page.
-The host applies every change at once. The note shows the result in the place of the help text; it goes when the selection moves.
+8.1.3 A tab shows one row per setting: name and value. Some tabs show data in a box above the rows (8.13, 8.16). A help text for the selected row is at the bottom of the page. The host applies every change at once. The note shows the result in the place of the help text; it goes when the selection moves.
+
+8.1.3a A divider separates the options above it from the actions below it. The actions are the rows that do something: `Bug report`, `Power cycle` and `Power off` on tab 1; `Free lost clusters`, `Compact`, `Delete the core copy` and `Format flash drive` on tab 3; the registries and `Add registry by URL` on tab 4.
 
 8.1.4 Keys:
 
 | Key | Action |
 |---|---|
 | **UP**, **DOWN** | Select a row |
-| **LEFT**, **RIGHT**, **RETURN**, **SPACE** | Change the value. On the rows `WiFi`, `Inspect .cfw/.ue2 for ESP32`, `Cores and ROMs`, `Setup`, `Bug report`, `Power cycle` and `Power off` only **RIGHT**, **RETURN** and **SPACE** act. On `Picture` only **RETURN** acts: it opens the Picture page |
+| **LEFT**, **RIGHT**, **RETURN**, **SPACE** | Change the value. On the rows `Ethernet`, `WiFi`, `Inspect .cfw/.ue2 for ESP32`, `Cores and ROMs`, `Setup`, `Bug report`, `Power cycle`, `Power off`, the actions of tab 3 and `Add registry by URL` only **RIGHT**, **RETURN** and **SPACE** act. On `Picture` only **RETURN** acts: it opens the Picture page |
+| **1** to **4** | Pick the tab |
+| **B**, **P**, **O** | Tab 1: the same as **RETURN** on `Bug report`, `Power cycle`, `Power off`. The letter stands in a small key at the right of the row |
+| **C** | Tab 1: open the colour test (8.15) |
+| **A**, **DEL** | Tab 4: add a registry, remove the selected one (8.17) |
 | **V** | Open the Picture page (4.4.3) |
 
-![The Settings page: 14 rows, the help text of the selected row at the bottom](img/host-settings.png)
+An option changes in its row. Only the rows `Ethernet`, `WiFi`, `Picture`, `Setup` and `Cores and ROMs` open a page.
 
-*Figure 8-1. F8 Settings with the first row, `Boot behaviour`, selected. The help text of the row stands under the list. The row `Protect Flash from updates` exists only in a build with the flash lock.*
+8.1.4a The footer names the keys of the tab. Tab 1: `UP/DOWN select    LEFT/RIGHT or RETURN change    1-4 tab    V picture    C colour test`. Tabs 2 and 3: the same without `V picture` and `C colour test`. Tab 4: `UP/DOWN select    LEFT/RIGHT or RETURN change    A add    DEL remove    1-4 tab`. While a question stands the footer reads `RETURN yes    <- no`.
 
-8.1.5 Rows:
+![F8 System, tab 1 Host menu: the options, then after the divider the actions with their letters B, P and O; the help text of the selected row at the bottom](img/host-settings.png)
 
-| Row | Values | Default | Effect |
-|---|---|---|---|
-| `Boot behaviour` | `Auto`, `Last`, `Menu`; RIGHT and RETURN step forward, LEFT back | `Auto` | 8.2 |
-| `Core program` | `SD card`, `Flash`; every change key toggles it. The note reads `Core program: SD card - no fast start for large cores` or `Core program: Flash - later starts are fast starts` | `SD card` | 8.2.6 |
-| `Picture` | `from the screen: <mode>` or a mode that the screen names; **RETURN** opens the Picture page | `from the screen` | 8.4 |
-| `Analogue out` | `Off`, `RGB`, `S-Video`; RIGHT and RETURN step forward, LEFT back. The note reads `Analogue out: RGB`, `Analogue out: S-Video` or `Analogue out: off` | `RGB` | 8.1.7 |
-| `A/V colour` | `Auto`, `NTSC`, `PAL`; RIGHT and RETURN step forward, LEFT back. The note reads `A/V colour: Auto`, `A/V colour: NTSC` or `A/V colour: PAL` | `Auto` | 8.1.8 |
-| `Joystick in menus` | `Off`, `On`; every change key toggles it. The note reads `Joystick in menus: Off - the menus answer the keyboard only` or `Joystick in menus: On - a core follows at its next start` | `Off` | 8.1.9 |
-| `Protect Flash from updates` | `on`, `off` | `off` | 8.5 |
-| `WiFi` | `open` | none | 8.10 |
-| `FTP service` | the state of the FTP row of the Network page (`on, port 21, no password`, `waiting for the network`, `off`); every change key toggles it. The note reads `FTP service on` or `FTP service off` | on | 7.2 |
-| `Inspect .cfw/.ue2 for ESP32` | `open` | none | 8.6 |
-| `Cores and ROMs` | `open` | none | 8.7 |
-| `Setup` | `open` | none | 8.11 |
-| `Bug report` | `write to SD/USB`, or the name of the last report file | none | 8.8 |
-| `Power cycle` | none; asks first | none | 8.12 |
-| `Power off` | none; asks first | none | 8.12 |
+*Figure 8-1. F8 System, tab 1 `Host menu`, with the first row, `Boot behaviour`, selected. The row `Cores and ROMs` is the last option; `Bug report`, `Power cycle` and `Power off` follow the divider.*
+
+8.1.5 Rows of the four tabs:
+
+| Tab | Row | Values | Default | Effect |
+|---|---|---|---|---|
+| 1 | `Boot behaviour` | `Auto`, `Last`, `Menu`; RIGHT and RETURN step forward, LEFT back | `Auto` | 8.2 |
+| 1 | `Core program` | `SD card`, `Flash`; every change key toggles it. The note reads `Core program: SD card - no fast start for large cores` or `Core program: Flash - later starts are fast starts` | `SD card` | 8.2.6 |
+| 1 | `Picture` | `from the screen: <mode>` or a mode that the screen names; **RETURN** opens the Picture page | `from the screen` | 8.4 |
+| 1 | `Analogue out` | `Off`, `RGB`, `S-Video`; RIGHT and RETURN step forward, LEFT back. The note reads `Analogue out: RGB`, `Analogue out: S-Video` or `Analogue out: off` | `RGB` | 8.1.7 |
+| 1 | `A/V colour` | `Auto`, `NTSC`, `PAL`; RIGHT and RETURN step forward, LEFT back. The note reads `A/V colour: Auto`, `A/V colour: NTSC` or `A/V colour: PAL` | `Auto` | 8.1.8 |
+| 1 | `Joystick in menus` | `Off`, `On`; every change key toggles it. The note reads `Joystick in menus: Off - the menus answer the keyboard only` or `Joystick in menus: On - a core follows at its next start` | `Off` | 8.1.9 |
+| 1 | `Setup` | `open` | none | 8.11 |
+| 1 | `Cores and ROMs` | `open` | none | 8.7 |
+| 1 | `Bug report` (**B**) | `write to SD/USB`, or the name of the last report file | none | 8.8 |
+| 1 | `Power cycle` (**P**) | none; asks first | none | 8.12 |
+| 1 | `Power off` (**O**) | none; asks first | none | 8.12 |
+| 2 | `Ethernet` | `open` | none | 8.14 |
+| 2 | `WiFi` | `open` | none | 8.10 |
+| 2 | `FTP service` | the state of the FTP line of the data box (`on, port 21, no password`, `waiting for the network`, `off`); every change key toggles it. The note reads `FTP service on` or `FTP service off` | on | 8.13, 16.1 |
+| 2 | `Inspect .cfw/.ue2 for ESP32` | `open` | none | 8.6 |
+| 3 | `Application slot` | `<n> clusters (<n x 4> KiB)`; LEFT and RIGHT step by 64 clusters, from 256 to 1024 | 512 clusters | 8.16.5 |
+| 3 | `Protect Flash from updates` | `on`, `off`. The row exists only in a build with the flash lock | `off` | 8.5 |
+| 3 | `Backup while compacting` | `DDR2` or the name of the medium (`SD card`, `USB stick`); every change key toggles it | `DDR2` | 8.16.5 |
+| 3 | `Free lost clusters` | none | none | 8.16.6 |
+| 3 | `Compact` | none; asks first | none | 8.16.7 |
+| 3 | `Delete the core copy` | none; asks first | none | 8.16.8 |
+| 3 | `Format flash drive` | none; asks first | none | 8.16.9 |
+| 4 | `Show test entries` | `Off`, `On`; every change key toggles it | `Off` | 8.17.2 |
+| 4 | one row for each registry | `default` for the official registry, no value for another | none | 8.17.3 |
+| 4 | `Add registry by URL` (**A**) | none | none | 8.17.4 |
 
 8.1.6 The host stores the boot behaviour (8.2) in `Flash:/trx/boot.state` (8.9.6) and, as `direct=`, in `Flash:/boot.cfg` (8.9). It stores `Picture` (8.4), `Core program` (`[Start]`), `Joystick in menus` (`[Input]`), `Protect Flash from updates` and `FTP service` in its own
-settings store, `Flash:/trx/host.cfg`, not in `boot.cfg`. `Analogue out` is the exception: it is the third field of the `video=` line of `boot.cfg` (`0` off, `1` RGB, `2` S-Video), and `A/V colour` the fourth (`1` NTSC, `2` PAL; Auto is not written).
+settings store, `Flash:/trx/host.cfg`, not in `boot.cfg`. `Application slot` is the item `Application slot` of the store `[Flash]` and `Show test entries` an item of `[Registry]`, both in the same file. `Analogue out` is the exception: it is the third field of the `video=` line of `boot.cfg` (`0` off, `1` RGB, `2` S-Video), and `A/V colour` the fourth (`1` NTSC, `2` PAL; Auto is not written).
 
 8.1.7 `Analogue out` (T265 D9) puts the host menu and the picture of a frame-buffer core on the A/V port as RGB with composite sync, 15 kHz, progressive, for a SCART cable. The
 menu is shown with two lines averaged into one, squeezed to 4:3. The line `Starting <name>` of a start at power-on is shown on HDMI only. The host switches it on at power-on. `S-Video` puts luma on the G pin, chroma on the B pin and composite on the R pin at the same time (T259 P5); a core's `Analog` setting `from Host` takes the value of this row.
@@ -54,9 +72,9 @@ menu is shown with two lines averaged into one, squeezed to 4:3. The line `Start
 
 ## 8.2 Boot behaviour
 
-8.2.1 The row `Boot behaviour` says what the board does at power-on. In every case the host application runs first, shows `Starting <name>` for 1.5 s and reads **C=** and the fire button of joystick port 1; with one of them held the menu comes up. The rules of the decision are in 4.7.
+8.2.1 The row `Boot behaviour` (tab 1) says what the board does at power-on. In every case the host application runs first, shows `Starting <name>` for 1.5 s and reads **C=** and the fire button of joystick port 1; with one of them held the menu comes up. The rules of the decision are in 4.7.
 
-8.2.2 `Auto` starts the auto core (the row with the tag `auto`, 6.2) with its auto config, if it has one. `Last` starts the core that was started last, with the config it was started with. `Menu` brings up the boot menu and nothing starts until you choose. There is no autostart from the menu and no delay any more.
+8.2.2 `Auto` starts the auto core (the row with the tag `auto`, 7.2) with its auto config, if it has one. `Last` starts the core that was started last, with the config it was started with. `Menu` brings up the boot menu and nothing starts until you choose. There is no autostart from the menu and no delay any more.
 
 8.2.3 The host records the core that is started (from the menu, from a config list, by the service or at power-on) in `Flash:/trx/boot.state` (8.9.6), and writes the file only when the record differs from the one stored. If that core is no longer in the menu, `Last` shows the menu with the note `Last core: none yet or no longer in the menu`.
 
@@ -119,7 +137,7 @@ exists only on a host that drives the mode itself; on an older host the host sto
 
 ## 8.5 Protect Flash from updates
 
-8.5.1 The setting protects the first 4 MiB of the flash (`0x000000` to `0x3FFFFF`: the host and the host application) against
+8.5.1 The setting (tab 3) protects the first 4 MiB of the flash (`0x000000` to `0x3FFFFF`: the host and the host application) against
 writes while a full firmware runs. The default is `off` (the row exists only in a build with the flash lock).
 
 8.5.2 With `on`, the host sets the write protection of the flash chip before its own handover to a full firmware (a `.cfw`, a
@@ -145,7 +163,7 @@ status registers, and the firmware starts without protection.
 
 ## 8.6 Inspect .cfw/.ue2 for ESP32
 
-8.6.1 The function reads a firmware file, shows the ESP32 image set in it and its version, and can write that image set into the ESP32 of the board (8.6.5). The inspection writes nothing.
+8.6.1 The function (tab 2) reads a firmware file, shows the ESP32 image set in it and its version, and can write that image set into the ESP32 of the board (8.6.5). The inspection writes nothing.
 
 8.6.2 To inspect a file:
 
@@ -153,7 +171,7 @@ status registers, and the firmware starts without protection.
    `Pick a .cfw or .ue2 and press RETURN. <- goes back to the settings.`
 2. Select the file. **RIGHT** opens a folder, **LEFT** goes up.
 3. Press **RETURN** on the file. A file of another type shows `That is not a .cfw or .ue2 file`. While the host reads the file the page `Looking into <file>` shows `Searching the file for an ESP32 image set`.
-4. Read the result page `ESP32 in <file>`. For a file without a whole image set any key returns to the File Browser. Press **<-** there to go back to the Settings page.
+4. Read the result page `ESP32 in <file>`. For a file without a whole image set any key returns to the File Browser. Press **<-** there to go back to the System page.
 
 ![The result of the inspection of a firmware file without an ESP32 part](img/host-inspect-result.png)
 
@@ -182,7 +200,7 @@ status registers, and the firmware starts without protection.
 
 ## 8.7 Cores and ROMs
 
-8.7.1 The page lists the folders of the cores, the ROM files and saves in them, files that belong to no core, and files that are
+8.7.1 The page (tab 1) lists the folders of the cores, the ROM files and saves in them, files that belong to no core, and files that are
 there twice. It deletes the files that belong to no core.
 
 8.7.2 Press **RETURN** on the row `Cores and ROMs`. The host reads the `cores` folders of the SD card and the USB media (not `Flash`). While it reads, the note of the page names the step (`Reading cores 7 of 21 (<- stops): c128.cor`, then `Comparing ROM files 2 of 5 (<- stops): kernal.bin`). The host keeps what it read from each `.cor` until the host restarts. It reads a `.cor` again when the file is new or its size or date changed, after the host itself copied, moved, converted or unzipped it, and when its medium was taken out and is back. A `.cor` that the host cannot keep is read at each visit: a `.cor` that it could not read completely, each `.cor` after the 64th, and a `.cor` whose ROM list does not fit the room the host keeps for ROM lists. A `.cor` replaced from outside (FTP, a PC) by a file of the same size and date is read again only after a restart. A second visit, or a visit after F8 > Setup, shows no `Reading cores` when no `.cor` changed. **<-** or **RUN/STOP** ends the reading; the page does not open and the settings stay. Then the page opens.
@@ -230,7 +248,7 @@ them only when a core folder holds a copy with the same bytes (12.2.3).
 
 ## 8.8 Bug report
 
-8.8.1 Press **RETURN** on the row `Bug report`. The host writes the report (chapter 10). The row shows the file name, and the note reads
+8.8.1 Press **RETURN** or **B** on the row `Bug report` (tab 1). The host writes the report (chapter 10). The row shows the file name, and the note reads
 `Bug report written: <folder>/<file>` or `Bug report not written: <reason>`.
 
 ## 8.9 The file boot.cfg
@@ -247,7 +265,7 @@ them only when a core folder holds a copy with the same bytes (12.2.3).
 | `default=<n>` | Index of the default entry, from 0. -1 is none. An index above the last entry counts as -1 | -1 |
 | `video=<system>,<hdmi>[,<av>[,<colour>]]` | System and HDMI are read once (8.9.5): system 0 PAL 50 Hz, 1 NTSC 60 Hz (0 to 5 are read), HDMI 0 to 5 as in 8.4.2, -1 is not chosen, a value out of range counts as -1. A/V (8.1.7): 0 off, 1 RGB, 2 S-Video, missing is RGB. A/V colour: 1 NTSC, 2 PAL, missing is Auto. The host writes the A/V field only when it is not RGB or a colour follows, the colour only when it is not Auto | `-1,-1` |
 | `lib_attempt=<n>` | A counter of the host. The host writes the line only when n is above 0. Do not edit | 0 |
-| `core=<path>\|<name>\|<sha256>\|<size>\|<date>\|<header>\|<config>` | One entry. The last four fields are optional. The file stores the SHA-256 of the first part for a `.cor` and nothing for a firmware. `<header>` is 8 hex digits. `<config>` is the auto config of the entry (4.11, 6.1.3); it is read only when it is a valid config name (4.11.1) | |
+| `core=<path>\|<name>\|<sha256>\|<size>\|<date>\|<header>\|<config>` | One entry. The last four fields are optional. The file stores the SHA-256 of the first part for a `.cor` and nothing for a firmware. `<header>` is 8 hex digits. `<config>` is the auto config of the entry (4.11, 7.1.3); it is read only when it is a valid config name (4.11.1) | |
 
 8.9.3 The menu holds up to 32 `core=` lines. A name holds up to 47 characters and no `|`.
 
@@ -260,7 +278,7 @@ them only when a core folder holds a copy with the same bytes (12.2.3).
 
 Without `boot.state` (the first start after an update, or after a downgrade and an upgrade) the host takes the behaviour from `direct=` in `boot.cfg` (1 is `Auto`, 0 is `Menu`) and writes `boot.state` at the next change. If `boot.state` says `Menu` and `direct=` is 1, or the other way round (a host of an earlier version changed the row), `direct=` wins and `last=` is kept.
 
-8.9.4 The host reads the file once at the start. You can edit it over FTP (7.2) when the host application does not run.
+8.9.4 The host reads the file once at the start. You can edit it over FTP (16.1) when the host application does not run.
 
 8.9.5 The host reads the line `video=` once. When it finds a choice there (not `-1,-1`) and `host.cfg` holds no mode (`Mode=From the screen`),
 it copies the system and the mode to `[Video]` in `Flash:/trx/host.cfg` and sets both to -1 in `boot.cfg` (`video=-1,-1`). After that they have no effect; the A/V
@@ -268,7 +286,7 @@ fields after them stay and are read at every start.
 
 ## 8.10 WiFi
 
-8.10.1 **RETURN** on the row `WiFi` opens the WiFi page. It shows `State`, `Connected to`, `IP address` and the rows `WiFi` (radio), `Use DHCP`, `Static IP`, `Static Netmask`, `Static Gateway` and `Static DNS` (the static rows count with DHCP off). Keys: **UP**, **DOWN** select, **LEFT**, **RIGHT**, **RETURN**, **SPACE** change a row, **S** list of access points, **M** enter an access point, **L** connect to the last access point, **D** disconnect, **F** **F** forget the stored access points, **<-** back.
+8.10.1 **RETURN** on the row `WiFi` (tab 2) opens the WiFi page. It shows `State`, `Connected to`, `IP address` and the rows `WiFi` (radio), `Use DHCP`, `Static IP`, `Static Netmask`, `Static Gateway` and `Static DNS` (the static rows count with DHCP off). Keys: **UP**, **DOWN** select, **LEFT**, **RIGHT**, **RETURN**, **SPACE** change a row, **S** list of access points, **M** enter an access point, **L** connect to the last access point, **D** disconnect, **F** **F** forget the stored access points, **<-** back.
 
 ![The WiFi page: State, Connected to, IP address, then the radio, DHCP and the static addresses; the footer lists the keys](img/host-wifi-page.png)
 
@@ -276,13 +294,13 @@ fields after them stay and are read at every start.
 
 ## 8.11 Setup
 
-8.11.1 Press **RETURN** on the row `Setup`. A list opens: `Whole setup` runs all pages from page 1 (3.2.4 to 3.2.7); `Core folders` (the folders `roms/`, `saves/`, `configs/` of a core), `ROMs` (which ROM files each core is missing) and
+8.11.1 Press **RETURN** on the row `Setup` (tab 1). A list opens: `Whole setup` runs all pages from page 1 (3.2.4 to 3.2.7); `Core folders` (the folders `roms/`, `saves/`, `configs/` of a core), `ROMs` (which ROM files each core is missing) and
 `Boot menu` (boot menu, auto core and boot behaviour) play that tour by itself (3.2.9) and end on the page it showed, without the Done page. The list is a panel over the menu, as the wizard's pages are (3.2.5). **UP**/**DOWN** choose, **RETURN** starts, **<-** ends. This
 start does not read or write `Wizard` in `host.cfg` (3.2.4).
 
 ## 8.12 Power cycle and power off
 
-8.12.1 Press **RETURN** on the row `Power cycle` or `Power off`. The note asks `Power cycle? RETURN = yes, <- = no` or `Power off? RETURN = yes, <- = no`; the bar at the foot reads `RETURN yes    <- no` while the question stands.
+8.12.1 Press **RETURN** on the row `Power cycle` or `Power off` (tab 1), or press **P** or **O**. The note asks `Power cycle? RETURN = yes, <- = no` or `Power off? RETURN = yes, <- = no`; the bar at the foot reads `RETURN yes    <- no` while the question stands.
 
 8.12.2 Press **RETURN** again: the ESP32 control module switches the board off and on (`Power cycle`) or off (`Power off`), as the power button does. The note reads
 `Power cycle requested` or `Power off requested`. When the module does not answer, the note reads `Power cycle failed: <reason>` or `Power off failed: <reason>` and the board stays on.
@@ -290,3 +308,166 @@ start does not read or write `Wizard` in `host.cfg` (3.2.4).
 8.12.3 **<-**, or any other key, does nothing. The note reads `Not done. Nothing was changed.`. An F key or **V** also ends the question; nothing runs.
 
 8.12.4 Use `Power cycle` to unlock the flash after a large core with `Protect Flash from updates` (8.5): the lock stays until the power goes off.
+
+## 8.13 Network data (tab 2)
+
+8.13.1 Tab 2 shows the state of the network in two boxes above the rows. The first box has the Ethernet link and the services of the host application. The second box has the WiFi: `State`, `Connected to`, `IP address`, `MAC` (the address and the module). The services run in the host application only. A core has its own network functions.
+
+| Line | Content |
+|---|---|
+| `Ethernet` | `link up, <address>` (green), or `no link or no address yet` (amber) |
+| `FTP` | `on, port 21, no password`, `on, port 21, password set`, `waiting for the network` or `off` (the row `FTP service` switches it) |
+| `REST` | `on, port 80, token required` (or `... token required, none granted yet`), `on, port 80, no token`, `waiting for the network`, or `off` |
+
+![F8 System, tab 2 Network: the two data boxes, then the rows Ethernet, WiFi, FTP service and Inspect .cfw/.ue2 for ESP32](img/host-network.png)
+
+*Figure 8-1a. F8 System, tab 2 `Network`, with the link up. The WiFi box shows a module without a link.*
+
+8.13.2 The rows under the boxes set the network: `Ethernet` opens the Ethernet page (8.14), `WiFi` the WiFi page (8.10), `FTP service` switches FTP and `Inspect .cfw/.ue2 for ESP32` looks into a firmware file (8.6).
+
+8.13.3 The address shows on this tab and in the header chip.
+
+8.13.4 The tab has no line for the media. The File Browser lists them (5.1.3). FTP gives access to the same media (16.1).
+
+> **WARNING** FTP, the web page and the JSON status ask for no password. Use them in a network that you trust only.
+
+## 8.14 Ethernet
+
+8.14.1 **RETURN** on the row `Ethernet` (tab 2) opens the Ethernet page over the tab. The page sets the Ethernet port. The values are Gideon's store `Ethernet Settings`, the same store that the Commodore firmware and Gideon's firmware use.
+
+8.14.2 The page shows three lines of data and five rows:
+
+| Line or row | Content |
+|---|---|
+| `Status` | `Link up`, `Link down` or `No Ethernet interface` |
+| `Active IP address` | The address in use, or `(none)` |
+| `Interface MAC` | The MAC address, or `(none)` |
+| `Use DHCP` | `Enabled` or `Disabled` |
+| `Static IP`, `Static Netmask`, `Static Gateway`, `Static DNS` | The four addresses. The host uses them with DHCP `Disabled` only. With DHCP `Enabled` the rows are dimmed |
+
+Without the store the rows read `(no Ethernet store)`.
+
+8.14.3 Keys: **UP**, **DOWN** select a row. **LEFT**, **RIGHT**, **RETURN** and **SPACE** change `Use DHCP`. **RETURN** on an address opens an entry field, as on the WiFi page (8.10); **RETURN** in the field saves the address. **<-** goes back to tab 2. The footer reads `UP/DOWN select    LEFT/RIGHT or RETURN change    <- back`.
+
+8.14.4 The host stores each change at once and applies it to the running interface: DHCP starts, or DHCP stops and the static address is set.
+
+## 8.15 Colour test
+
+8.15.1 The colour test shows the colours that the host draws, to check the HDMI path and the screen. Press **C** on tab 1 of F8 to open it. The page shows 19 colour fields with their RGB values.
+
+> **NOTE** Known defect (open in the code of 2026-11-02): the colour page does not appear on the screen after **C**. The host enters the
+> page (`view = V_COLORS`) but does not show its layer, so the screen stays on tab 1, and the patterns of 8.15.2 stay hidden.
+> **<-** or **RETURN** leaves the page. The text below describes what the code draws.
+
+8.15.2 Keys:
+
+| Key | Action |
+|---|---|
+| **R**, **G**, **B**, **K** | Full screen red, green, blue, black |
+| **H** | Full screen of horizontal red lines (one line in two) |
+| **P** | Write the state of the two screen buffers to the serial console |
+| **x** | Use one screen buffer |
+| **X** (**SHIFT** + **X**) | Use two screen buffers |
+| **<-**, **RUN/STOP**, **RETURN** | Back to tab 1. The full screen pattern ends |
+| **F1** to **F8** | Other view |
+
+8.15.3 A pattern stays until you press another key of the table. A key repeat does not end the page.
+
+> **NOTE** The colour page's own text names the key **v** for vertical lines, but the key table of the page has no **V**: **V**
+> opens the Picture page in every view (4.4.3), and the pattern of vertical lines cannot be started. This is a known defect.
+
+> **NOTE** The keys **P**, **x** and **X** are for service. They change nothing that is stored.
+
+## 8.16 Flash drive (tab 3)
+
+8.16.1 Tab 3 shows the state of the flash drive `/Flash` and tidies it. `/Flash` holds the boot menu, the settings, the copy of the last large core and the recovery program. Its clusters are 4096 bytes.
+
+8.16.2 Three files need one run of clusters each. A run is clusters in a row with no other file between them. The host reserves one run for each file once, the slot, and then writes the file in place. A start or an update never deletes a slot.
+
+| Slot | File | Size |
+|---|---|---|
+| `bitstream` | `/Flash/legacy/fullcore.bit` | The bitstream of the FPGA: 536 clusters on the XC7A50T |
+| `app` | `/Flash/legacy/fullcore.app` | The `Application slot` setting: 512 clusters by default |
+| `recovery` | `/Flash/trx/hostrecovery.app` | The recovery copy of the host application |
+
+The slots are in use for these files. The page never counts a slot as free.
+
+8.16.3 The host checks the drive at every start, before it writes anything to it. The check reads the file system and writes nothing. If a slot is missing, split or too small, the host makes it. When no run of the size is there, the host makes room in this order and stops as soon as the slots can be made:
+
+1. It deletes the core copy in `/Flash/legacy` (8.16.8).
+2. It compacts the drive with the backup on the medium, without a question (8.16.7), when the clusters that no file holds can hold the missing slots.
+
+Without a medium for the backup the host cannot compact. The host deletes nothing else. When it cannot make a slot, the boot menu shows a note that names the reason, and the log has it too. The update of 9.3 makes the same check and makes room in the same way before it writes the recovery copy.
+
+8.16.4 The data box above the rows shows:
+
+| Line | Content |
+|---|---|
+| `Drive` | A map of the drive in two bars. A cell stands for the same number of clusters. A cell shows the class of most of its clusters: `free`, `slots`, `files`; a cell that holds a lost cluster shows `lost`. The legend stands at the right |
+| `Largest free run` | The largest run of clusters that no file and no slot holds: `<n> clusters (<x> MiB), all in one run`. When the rest lies in pieces: `<n> clusters (<x> MiB); rest: <m> in <k> pieces (largest <p>)`. The line does not add the pieces up: a bitstream needs one run. It is in the error colour when a slot has no room |
+| `Lost / bad` | `<n> lost, <m> bad`. A lost cluster is marked used in the file allocation table and no file holds it |
+| `Slots` | `bitstream <n>, app <n>, recovery <n>` with the clusters of each slot. A slot that is not as it should be shows `missing`, `split` or `small` after its number |
+| `Check` | The most urgent finding (8.16.4a) |
+
+![F8 System, tab 3 Flash: the map of the drive, the numbers, the options and, after the divider, the actions](img/host-flash.png)
+
+*Figure 8-6a. F8 System, tab 3 `Flash`, of a tidy drive: one run of 1,473 clusters, three slots, nothing lost.*
+
+8.16.4a The line `Check` shows the first of these that applies:
+
+| Text | Meaning |
+|---|---|
+| `A rewrite was cut: Compact writes its files back. Do not power off` | A compaction did not end (8.16.7) |
+| `<name> needs <n> clusters: raise the slot` | A large core in the boot menu has an application larger than the setting `Application slot` |
+| `A slot is missing or split: it needs a free run of <n> clusters` | A slot cannot be made without a larger run |
+| `<n> clusters are held by no file: Free lost clusters gives them back` | See 8.16.6 |
+| `The free space is split: Compact makes it one run` | See 8.16.7 |
+| `Nothing to tidy.` | The drive is in order |
+
+When the host cannot read the drive the line reads `There is no flash drive.` or `The flash drive cannot be read: <reason>.`
+
+8.16.5 The options:
+
+| Row | Action |
+|---|---|
+| `Application slot` | **LEFT** and **RIGHT** change the setting by 64 clusters (256 KiB), from 256 to 1024, and go round at the ends. The host stores it at once. The note reads `Application slot: <n> clusters (<x> MiB); the next host start makes it when a free run of that size is there`. A slot that exists is never made smaller. When a core is larger than the setting, the page names it in a note when it opens: `<name> needs <n> clusters: raise the Application slot` |
+| `Protect Flash from updates` | 8.5. The row is only in a build with the flash lock |
+| `Backup while compacting` | The place for the copy of the files while Compact runs: `DDR2` (fast; lost when the power goes) or the medium that the host runs from, named `SD card` or `USB stick` (slower; a power cut leaves the copy there). Every change key toggles. Without a medium the note reads `Backup while compacting: DDR2 - no SD card or USB stick is in`. The copy on a medium is the file `flashdrive.bak` |
+
+8.16.6 `Free lost clusters`. **RETURN** gives the lost clusters back. No file changes, and the host asks no question. The note reads `Freed <n> lost clusters. Every file is as it was.` or `Nothing freed: <reason>`.
+
+8.16.7 `Compact`. **RETURN** asks `Compact /Flash, backup in DDR2? RETURN = yes, <- = no`, or `Compact /Flash, backup on the <medium>? RETURN = yes, <- = no`. After **RETURN** the host copies every file of `/Flash` to the backup place, erases the files and writes each one back in one run. The free space becomes one run. The note shows the step and the percentage (`<step> <n> % (<- stops)`). **<-** stops it before it deletes. The note at the end reads `Compacted <n> files: largest free run <n> clusters (was <m>)`, or `Not compacted: <reason>`. Compact refuses a drive that it cannot copy safely and says why.
+
+> **WARNING** Do not switch the power off while Compact runs. With the backup in DDR2 a power cut loses every file that was not written back. With the backup on a medium, the next start writes the files back from `flashdrive.bak`. Keep the medium in until then.
+
+8.16.7a A compaction that was cut leaves a mark on the drive. The row `Compact` then asks `Write the files of the cut rewrite back from its backup? Do not power off. RETURN = yes, <- = no` and writes the files back from the backup. The note reads `Wrote <n> files back from the backup. Every file is there again.` When the backup was in DDR2 and the power went, the boot menu shows `A rewrite of the flash drive was cut and its DDR2 backup is gone with the power: files it had not written back are lost.`
+
+8.16.8 `Delete the core copy`. **RETURN** asks `Delete the core copy in /Flash/legacy? RETURN = yes, <- = no`. The copy is a cache: the next start of a large core writes it again. The row deletes `fullcore.bit`, `fullcore.app` and their stamp. Both slots are then missing until the host makes them again at its next start (8.16.3). The note reads `Core copy deleted; the next large core start writes it again`.
+
+8.16.9 `Format flash drive`. **RETURN** asks `Format /Flash? Every file on it is erased. RETURN = yes, <- = no`. After **RETURN** the host formats the drive and keeps nothing. The note reads `/Flash formatted. Copy your files back by FTP.` or `Format failed: <reason>`. The host makes the slots at its next start.
+
+> **WARNING** The format erases the boot menu (`boot.cfg`), the settings (`host.cfg`), the ROMs and every other file on `/Flash`. Use it only when Compact does not help. Copy the files back by FTP afterwards, and start the host again.
+
+8.16.10 A repair does not start while another job writes to the drive. The note reads `A flash job runs already` or `The flash drive is busy (<job>): try again when it is done`. A file of `/Flash` that FTP has open for writing blocks a repair too.
+
+## 8.17 Registries (tab 4)
+
+8.17.1 Tab 4 sets which registries F5 Download reads (chapter 6). It lists one row for each registry. The official registry, `trx64-mc/registry`, is the first row. It has the value `default`, the host reads it first, and it cannot be removed. You add registries by their address and remove those that you added. The host takes up to 8 registries.
+
+8.17.2 `Show test entries` (`Off` or `On`) says whether F5 Download lists the test entries of the registries, marked `test`. The row sits above the divider and changes in its row. The note reads `Show test entries: On - F5 Download lists the test entries too` or `Show test entries: Off - F5 Download lists the stable entries`. The test entries are not releases.
+
+8.17.3 The help text of a registry row shows its address. For the official registry it reads `<address> - the official registry, read first. It stays: it has no DEL.` For another one it reads `<address> - added by URL. DEL removes it after a question; its cores stay installed and show as no source in F5.`
+
+![F8 System, tab 4 Registries: Show test entries, the official registry as the default, the row Add registry by URL](img/host-registries.png)
+
+*Figure 8-6b. F8 System, tab 4 `Registries`.*
+
+8.17.4 To add a registry:
+
+1. Press **A**, or press **RETURN** on the row `Add registry by URL`. The entry field `Add registry` opens. The text under it reads `The URL of the registry repository, like https://github.com/owner/registry`. The field starts with `https://github.com/`.
+2. Type the address. The field takes the keys of 7.3.2.
+3. Press **RETURN**. The note reads `<name> added. F5 Download lists its cores.`
+
+The host takes only addresses of the form `https://github.com/<owner>/<repository>`. The note reads `Not added: <reason>` with `not a GitHub repository address`, `that registry is in the list already`, `the list of registries is full` or `it could not be stored`. The host stores the added registries in `/Flash/trx/registries.txt`.
+
+8.17.5 To remove a registry, select its row and press **DEL**. The note asks `Remove <name>? RETURN = yes, <- = no`. **RETURN** removes the registry. The note reads `<name> removed; its cores stay, marked no source in F5`. The cores that were installed from it stay installed and start as before; they take no updates (6.5.8). **DEL** on the official registry shows `The official registry stays: it has no DEL.`

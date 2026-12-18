@@ -1,4 +1,4 @@
-# 16. Glossary
+# 17. Glossary
 
 | Term | Meaning |
 |---|---|
@@ -15,7 +15,7 @@
 | Partial core | A `.cor` that holds a partial bitstream. The host loads it under the running host. It fits only the host it was routed against |
 | Large core | A `.cor` that holds a full bitstream and its application. The host starts it like a full firmware (no question, 13.5.2). It carries its own copy of the host |
 | Null core | The empty core in the flash image: host and no machine |
-| `.u2a` | An application file that a core or the File Browser starts: `unzip.u2a`. They lie in `cores/apps` (2.7.1) |
+| `.u2a` | An application file that a core or the File Browser starts: `unzip.u2a`. They lie in `cores/apps` (2.7.1). The registry client `registry.u2a` lies in `/Flash/trx` (6.1.5) |
 | Config | A named copy of the settings of one core and of its mounted media, a file in `cores/<name>/configs/` (2.7.1) |
 | Common application | The one application that runs most cores: file browser, settings, menu |
 | `boot.cfg` | The boot menu, stored in `/Flash` |
@@ -35,3 +35,7 @@
 | Compact layout | The layout of the host menu and the core menus in the modes narrower than 960 px (4.10) |
 | Core folder | `cores/<name>/` beside `<name>.cor`: the settings `<name>.cfg`, `roms/`, `saves/` and `configs/` of one core (12.2) |
 | EDID | The list of modes that the screen names. The host offers only these (8.4.2) |
+| Registry | A list of cores on GitHub that F5 Download reads. The official one is `trx64-mc/registry` (6.1.2, 8.17) |
+| Home medium | The medium that F5 Download puts a core on: the medium of the auto entry (6.5.3) |
+| Slot | A run of clusters on `/Flash` that the host reserves for one file: the bitstream copy, the application copy and the recovery copy of the host (8.16.2) |
+| Tab | One of the four parts of F8 System, picked with the digits 1 to 4 (8.1.1) |
