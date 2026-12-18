@@ -241,7 +241,7 @@ public:
         int kind = hc_set_kind_of(key);
         if (kind >= 0) {
             if (hc_set_tab_of(kind) >= 0) {
-                hc_nav_set_tab(hc_set_tab_of(kind));                 // T328: a row's id brings its tab up
+                hc_ui_set_tab(hc_set_tab_of(kind));                  // T328: a row's id brings its tab up (and the tab reads what it shows)
             }
             int kinds[HC_SET_KINDS_CAP], n = hc_set_kinds(kinds);
             for (int i = 0; i < n; i++) {
@@ -276,7 +276,7 @@ public:
         int kind = hc_set_kind_of(key);
         if (kind >= 0) {
             if (hc_set_tab_of(kind) >= 0) {
-                hc_nav_set_tab(hc_set_tab_of(kind));                 // T328: a row's id brings its tab up
+                hc_ui_set_tab(hc_set_tab_of(kind));                  // T328: a row's id brings its tab up (and the tab reads what it shows)
             }
             int kinds[HC_SET_KINDS_CAP], cnt = hc_set_kinds(kinds), at = -1;
             for (int i = 0; i < cnt; i++) {
@@ -491,7 +491,7 @@ public:
         }
         if (!strcmp(what, "footer")) {
             const char *sf = g_env.footer ? g_env.footer(g_env.ctx) : 0;
-            const char *f = sf ? sf : (nv.view == HCV_MENU ? hc_menu_foot() : (nv.view == HCV_EDIT ? hc_edit_foot() : nv.view == HCV_SET && nv.stab ? hc_foot(HCF_SET_TAB) : nv.view < HCV_COLORS ? hc_foot_of_view(nv.view) : ""));
+            const char *f = sf ? sf : (nv.view == HCV_MENU ? hc_menu_foot() : (nv.view == HCV_EDIT ? hc_edit_foot() : nv.view == HCV_SET ? hc_foot(hc_set_foot()) : nv.view < HCV_COLORS ? hc_foot_of_view(nv.view) : ""));   // F8: the tab's foot or the question's, as the screen's (hc_set_foot)
             snprintf(out, n, "%s", f ? f : "");
             return true;
         }

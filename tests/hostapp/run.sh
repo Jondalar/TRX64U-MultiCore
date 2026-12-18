@@ -753,6 +753,22 @@ t_ntp_ok() {
 }
 cc_block ntp_ok t_ntp_ok ntp_build
 
+# T328 S13 (rel035 review, finding 1): Use DHCP on after off starts the DHCP client again. The host's lwIP core (its own lwipopts.h; lwipstub/ has the
+# two arch headers of a 64-bit build) and dhcp_start_if_stopped() of network_interface.h, which effectuate_settings calls; what it covers: test_dhcprestart.cc.
+t_dhcprestart() {
+  local L="$HS/lwip/src" o="$T/dhcp" f
+  local inc=(-I"$ROOT/tests/hostapp/lwipstub" -I"$ROOT/tests/hostapp/stubfs" -I"$ROOT/tests/hostapp/cfgstub" -I"$HS/components" -I"$HS/infra" -I"$HS/system"
+             -I"$HS/userinterface" -I"$HS/filemanager" -I"$HS/filesystem" -I"$HS/io/flash" -I"$HS/network/config" -I"$L/include" -I"$HS/io/network")
+  mkdir -p "$o"
+  for f in "$L"/core/*.c "$L"/core/ipv4/*.c "$L"/netif/ethernet.c; do
+    [ "$(basename "$f")" = sys.c ] || cc -w -c "${inc[@]}" -o "$o/$(basename "$f" .c).o" "$f" 2>&1
+  done
+  c++ -std=gnu++14 -w -DU64=2 -DRUNS_ON_PC "${inc[@]}" -o "$o/t" "$ROOT/tests/hostapp/test_dhcprestart.cc" "$o"/*.o 2>&1
+  "$o/t"
+  return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
+}
+cc_block dhcprestart t_dhcprestart
+
 # T164 D1: the zone table's POSIX strings give the real zones' offsets around the EU, US and southern-hemisphere changes.
 TZT="$ROOT/tests/hostapp/test_tz.cc"
 t_tz_ok() {

@@ -9,7 +9,7 @@
 // The screen's side.
 struct HcDlEnv {
     void (*paint)(void *ctx);                                    // draws the view that is up now and runs the LVGL handler (a long action shows where it is)
-    bool (*abort_key)(void *ctx);                                // <- (ESC, RUN/STOP or LEFT) is pressed: the download that runs stops
+    bool (*abort_key)(void *ctx);                                // <- (ESC) or RUN/STOP is pressed: the download that runs stops (the cursor key LEFT does not)
     void (*update)(void *ctx, const char *txu_path);             // the host update (T239.4.2 S24): the checked .txu goes to the existing update flow with its confirmation
     int (*media)(void *ctx, char out[][12], int max);            // the media a core can be installed on ("SD", "Usb0"; never Flash), for the home question (S16)
     uint32_t (*now)(void *ctx);

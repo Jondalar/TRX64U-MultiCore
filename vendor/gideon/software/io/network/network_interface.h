@@ -18,10 +18,29 @@
 #include "lwip/inet.h"
 #include "lwip/tcpip.h"
 #include "lwip/pbuf.h"
+#include "lwip/dhcp.h"
+#include "lwip/prot/dhcp.h"
 #include <lwip/stats.h>
 extern "C" {
 #include "small_printf.h"
 #include "arch/sys_arch.h"
+}
+
+// Starts the DHCP client of an interface unless it runs. lwIP's dhcp_stop()
+// (dhcp_release_and_stop) only sets the client OFF and keeps its struct; only
+// dhcp_cleanup() frees it. So a struct that is there is no running client:
+// after DHCP off and on again the client must start although the struct is
+// there. A client that runs is left alone: dhcp_start() on it clears the
+// interface address, and lwIP aborts every connection bound to it.
+// Returns whether it started the client (tests/hostapp/test_dhcprestart.cc).
+static inline bool dhcp_start_if_stopped(struct netif *nif)
+{
+    struct dhcp *d = netif_dhcp_data(nif);
+    if (d && d->state != DHCP_STATE_OFF) {
+        return false;
+    }
+    dhcp_start(nif);
+    return true;
 }
 
 #define CFG_NET_DHCP_EN		0xE0

@@ -217,3 +217,34 @@ Open, for Alex, one at a time:
   a row), `PASS T328 D21: 480p: the summary "Updated 1 of 2 cores - 1 not updated" is not cut; NES selected, the info line names its reason, nothing cut (R2);
   VC-20's help has none` (`BOUNDS ui2 480p U summary`, `U reason`, `no source line`, `no source help`: 0 outside, 0 cut) and `PASS T239.4.2 S32`; menu
   simulator `tree=dl`, F5,U,RETURN and four DOWN to NES at 480p and 1080p, and the bench's no-source pictures at 480p and 1080p, looked at.
+- **Pre-push review of rel035, fixes (2026-12-18, branch `rel035-fix-ui`).** One line per finding of the UI review:
+  - Finding 1 (S13, Use DHCP back on did not start DHCP): `effectuate_settings` started the client only when `netif_dhcp_data()` was null, but lwIP's `dhcp_stop`
+    (`dhcp_release_and_stop`, `dhcp.c:1325`) only sets the client OFF and keeps its struct. Now `dhcp_start_if_stopped()` (`network_interface.h`, the host app's
+    and the core apps' copy under `host-app/software`, and `vendor/gideon`'s, kept identical) starts it when the struct is null or OFF. Native test on the host's
+    lwIP core (`tests/hostapp/test_dhcprestart.cc`, block `dhcprestart` of `tests/hostapp/run.sh`): `PASS T328 S13: Use DHCP on after off starts the stopped
+    client (lwIP keeps its struct OFF); a running client is left alone; a missing one starts`. It does not run `effectuate_settings` itself (its `net_config[]`
+    casts strings to int, which a 64-bit build refuses); the board step of S13 stays.
+  - Finding 3 (texts named F5 for the editor, D1 moved it to F7): the browser's hint over a full menu (`ADD_HINT`, `host_core_rows.cc`) and A's note
+    (`host_core_flow_fileops.cc`) say "remove one in F7 first"; the menu tour (`host/app/tours/menu.toml`, regenerated `wizflow_default.inc`) says "Press F7." and
+    waits for `nav.edit` as before. Found while checking that step: its mark `nav:nav.edit` resolved through a stale list in `co_resolve` (`hostui.cc`) to the rail's
+    third item, F5 Download; the anchors now map to the views (`nav.download` F5, `nav.edit` F7, `nav.net` F8). Evidence: `PASS T328 D1: the menu tour's step that
+    waits for nav.edit says "Press F7." and marks nav:nav.edit; no step names F5` (`test_wizard`), render bench `PASS T328 D1: a full menu: the browser's hint says
+    "Menu full: remove one in F7 first.", A's note "Menu full (32/32): remove one in F7 first.", nothing added` and `PASS T328 D1: a tour's rail anchors mark their
+    own item`. Not changed: `regclient.cc`'s own "remove one in F5" (the registry branch's); the ue2emu scripts that still press F5 for the editor
+    (`emu_host.sh`, `emu_t271_auto.sh`, `emu/parity.walk`) are named in the hand-over.
+  - Finding 5 (D4, some paths changed F8's tab without the tab's read): `hc_ui_set_tab()` (`host_core_ui.cc`) is the one path for every caller - the digits,
+    `nav.net`, a coach step's `settings.*`, `nav.net` and `set.cores_open` (`hc_ui_wiz_go`), the model's `field_focus` and `field_step` (`host_core_model.cc`): the
+    tab that comes up reads at once while F8 is up, else `hc_ui_go` reads the tab F8 opens on. Render bench: `PASS T328 D4: the service's focus and a coach step that
+    bring up tab 3 or 4 read it (the drive, the sources); from F1 F8 reads the tab it opens on, not the one it was left on; the digits as before`.
+  - Finding 6 (S10, tab 3 stale after Format): `power_answer` calls `hc_fh_invalidate()` after the format, formatted or failed. Render bench: `PASS T328 S10: after
+    Format flash drive, formatted and failed, tab 3 reads the drive again (its data are not the drive before the format)`.
+  - Finding 9 (D4, the model's footer without a screen ignored tab 4 and the questions): the fallback is `hc_foot(hc_set_foot())`, the screen's own. Render bench:
+    `PASS T328 D4: the model's footer without a screen is the screen's: tab 1, 2, 3, 4 and the question of Power off`.
+  - Finding 10 (D14, RETURN on Add registry by URL did not filter its own repeat): RETURN and RIGHT on the row pass their key to `hc_ui_reg_add_open` as A does;
+    the service's step still opens it with no key. Render bench: `PASS T328 D14: RETURN on Add registry by URL: the auto-repeat of that RETURN is not the field's
+    answer (no "Not added"), <- leaves the field, nothing added`.
+  - Finding 8 (D13, "(saved)" when host.cfg was not written): `eth_net_cfg_set` and `wifi_net_cfg_set` (`hostwifi_cfg.cc`, one helper) save with `hostcfg_save`
+    and answer its result (`ConfigStore::write` gives none); the interface takes the values either way. Unit `hostcfg` (`tests/hostapp/test_hostcfg.cc`):
+    `PASS T328 S13: the Ethernet and the WiFi store are saved in host.cfg; a write that does not land answers false (no "(saved)")`.
+  - Finding 12 (wrong comments): `host_core_dl.h`'s `abort_key` names ESC and RUN/STOP only (hostui.cc `abort_key` takes `KEY_BREAK` and `KEY_ESCAPE`, not
+    the cursor key LEFT); the empty "F5 Download" section header of `host_core_rows.h` is gone. Comments only, no test: the render bench compiles both.
