@@ -1,6 +1,6 @@
 # T327 — The flash drive never blocks a start: reserved slots, a check at every boot and update, an F8 page to tidy it
 
-**Status:** IN PROGRESS (2026-12-18): D10 built; D1, D3, D5, D6, D7, D8 built as logic (`flashhealth.h`, benches S1-S6, S8 green); the F8 page (D4, S7) built in UI-2 (render bench, pictures); the pre-push review's findings 1-13 fixed (§5, benches F1-F12); review 2's findings fixed (§5, benches F13-F17, 9899 checks, 0 failed); its ue2emu `ux-review` and the board run (S9) are open.
+**Status:** IN PROGRESS (2026-12-18): D10 built; D1, D3, D5, D6, D7, D8 built as logic (`flashhealth.h`, benches S1-S6, S8 green); the F8 page (D4, S7) built in UI-2 (render bench, pictures); the pre-push review's findings 1-13 fixed (§5, benches F1-F12); review 2's findings fixed (§5, benches F13-F17, 9899 checks, 0 failed); fix checks 3 and 4 and the pre-push review of 2026-12-18 fixed (§5, F18, 11769 checks, 0 failed); the F8 page's ue2emu `ux-review` (2026-12-18) fixed and seen in ue2emu 0.8.2 at 480p (§5); the board run (S9) is open.
 **Repo:** TRX64U-MultiCore — the host app (`host/app/lib/legacy.cc`, `guard.cc`, `fatwalk.cc`, the F8 pages).
 **Number:** T327.
 **Origin:** issue #411 and discussion #410 (2026-12-17): a C64U on host 0.3.4 starts no large core, no recovery and no full firmware; every
