@@ -61,7 +61,9 @@ Parts:
 - **D4 (Alex, 2026-12-19, translated):** "first we finish 0.3.5! then this cleanup" - the removal (S3) waits for the release. After the board
   test of 0.3.5: "you can take them out of the package then? coleco.cor, defender.cor and ti99.cor" - yes: `pipeline = false` in the three
   `core.toml` (T92 D-17e: not built, not packed, not in `ROMS.txt`, no lane; the code stays until S3), and `ci/test_plan.sh` takes apple2
-  as its DFX example in place of coleco (the change of the S3 branch).
+  as its DFX example in place of coleco (the change of the S3 branch). Two checks follow from it (review 2026-12-19): `host/layers.txt`
+  ignores the three folders whole (a core out of the pipeline has no `core:` section, `ci/layers_check.sh`), and the issue form
+  `experimental.yml` no longer offers them (`tools/check_issue_forms.py` lists only pipeline cores).
 
 ## §4 Out
 
