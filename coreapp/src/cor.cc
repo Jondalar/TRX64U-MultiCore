@@ -13,10 +13,9 @@ const char *cor_result_str(cor_result_t r)
     case COR_OK: return "ok";
     case COR_ERR_IO: return "cannot read the file";
     case COR_ERR_FORMAT: return "not a valid core bundle";
-    case COR_ERR_CONTRACT: return "built for another host contract";
     case COR_ERR_HASH: return "SHA-256 mismatch: the file is damaged";
     case COR_ERR_RANGE: return "application outside the allowed memory";
-    case COR_ERR_HOST: return "built for another host";
+    case COR_ERR_PARTIAL: return "Partial core from 0.3.x - this host starts large cores only. Install its large version (F5 Download).";
     case COR_ERR_LARGE: return "a large core: it replaces the host and starts as full firmware";
     }
     return "?";
@@ -263,31 +262,12 @@ cor_result_t cor_probe(CorSource &src, CorInfo &ci)
         }
         return COR_ERR_LARGE;
     }
+    // T284 S3: no partition any more. A manifest without kind "large" is a partial core of 0.3.x: it names itself (ci.name, version) and is refused by every caller.
     if (!cor_json_get(m, "name", ci.name, sizeof(ci.name)) ||
-        !cor_json_get(m, "version", ci.version, sizeof(ci.version)) ||
-        !cor_json_get(m, "fpga", ci.fpga, sizeof(ci.fpga)) ||
-        !get_u32(m, "contract", &ci.contract) || !get_hex32(m, "host_key", &ci.host_key) ||
-        !get_u32(m, "app_load", &ci.app_load) ||
-        !get_u32(m, "app_entry", &ci.app_entry)) {
+        !cor_json_get(m, "version", ci.version, sizeof(ci.version))) {
         return COR_ERR_FORMAT;
     }
-    if (ci.app_entry < ci.app_load || ci.app_entry - ci.app_load >= ci.size[COR_PART_APP] ||
-        (ci.size[COR_PART_PARTIAL] & 3)) {
-        return COR_ERR_FORMAT;
-    }
-    if (ci.size[COR_PART_ICON] && ci.size[COR_PART_ICON] != 2048) {
-        return COR_ERR_FORMAT;
-    }
-    if (ci.contract != COR_HOST_CONTRACT) {
-        return COR_ERR_CONTRACT;
-    }
-    // T84 D5b: the partial fits ONE host. The contract only rises when the partition's edge
-    // changes, so a host re-routed with the same ports keeps it and an old partial would hang in
-    // the ICAP with a black picture instead of being named.
-    if (cor_host_key && ci.host_key != cor_host_key) {
-        return COR_ERR_HOST;
-    }
-    return COR_OK;
+    return COR_ERR_PARTIAL;
 }
 
 uint32_t cor_host_key;

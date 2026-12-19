@@ -243,7 +243,7 @@ bool hc_lock_flash(const char **why);
 // ---- the state of the boot menu's entries ----------------------------------------------------------------------------------------------------------
 // What is read per entry, and when (T101 S10). Not at the start: the menu comes up from boot.cfg alone and an entry is read afterwards, one unit per pass of
 // the loop (hc_lazy_step). The state is the core's; the icon (a picture) is the screen's cache: the core says when the icon of an entry is due.
-enum EState { ES_UNKNOWN, ES_OK, ES_CHANGED, ES_MISSING, ES_BAD, ES_CONTRACT, ES_HOST, ES_FWBAD };
+enum EState { ES_UNKNOWN, ES_OK, ES_CHANGED, ES_MISSING, ES_BAD, ES_PARTIAL, ES_FWBAD };
 EState hc_est(int i);
 const CorInfo &hc_einfo(int i);
 bool hc_efull(int i);                                    // T115: the entry is a .cfw full firmware or a large .cor, not a partial bundle

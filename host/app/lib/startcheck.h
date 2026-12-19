@@ -29,8 +29,7 @@ enum EntryCheck {
     EC_CHANGED,       // the file or its header is not what the entry stored (a start checks every part)
     EC_MISSING,       // no such file
     EC_BAD,           // not a package (or unreadable)
-    EC_CONTRACT,      // a package for another host contract
-    EC_HOST,          // routed against another host
+    EC_PARTIAL,       // T284 S3: a partial core of 0.3.x: this host starts large cores only
     EC_UNCHECKED      // an entry from an older boot.cfg: no mtime stored yet (startcheck_migrate does the full check once)
 };
 

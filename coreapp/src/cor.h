@@ -6,7 +6,6 @@
 
 #include <stdint.h>
 
-#define COR_HOST_CONTRACT 2          // the host/core contract version this host speaks (T79.1)
 #define COR_MANIFEST_MAX  2048
 #define COR_REC_MAX       32         // a file with more records than this is refused (records skipped for an unknown type count)
 #define COR_REC_KNOWN     10         // the highest record type this reader knows; a higher one is skipped
@@ -23,10 +22,9 @@ typedef enum {
     COR_OK = 0,
     COR_ERR_IO,        // cannot read the file
     COR_ERR_FORMAT,    // not a bundle, truncated, manifest and records disagree
-    COR_ERR_CONTRACT,  // a bundle for another host contract
     COR_ERR_HASH,      // a part does not match its SHA-256
     COR_ERR_RANGE,     // application load address/size outside what the host may overwrite
-    COR_ERR_HOST,      // the partial was routed against another host (T84 D5b)
+    COR_ERR_PARTIAL,   // T284 S3: a partial core of 0.3.x (a manifest without kind "large"): well formed enough to name itself, never started or added
     COR_ERR_LARGE      // a LARGE core (full bitstream): well formed, ci is filled, but it is not started as a layer-2 core
 } cor_result_t;
 

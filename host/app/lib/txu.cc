@@ -432,17 +432,9 @@ void txu_survey_add(TxuSurvey *s, cor_result_t r, const CorInfo &ci, uint32_t ru
         s->large++;
         return;
     }
-    if (r != COR_OK && r != COR_ERR_HOST) {
-        return;                                               // not a layer-2 core this host could ever have run
+    if (r != COR_ERR_PARTIAL) {
+        return;
     }
-    s->partial++;
-    bool works_now = r == COR_OK && (running_key == 0 || ci.host_key == running_key);
-    bool works_after = new_key == 0 || ci.host_key == new_key;
-    if (works_now && !works_after) {
-        s->broken++;
-    } else if (!works_now && works_after) {
-        s->revived++;
-    } else if (!works_now) {
-        s->already_off++;
-    }
+    s->partial++;                                             // T284: a partial core of 0.3.x: no host of 0.4.x starts it
+    s->already_off++;
 }

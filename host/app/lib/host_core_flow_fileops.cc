@@ -433,11 +433,8 @@ void hc_fo_delete_run(const HcFoEnv &e, const HcFoRow &row, const char *path)
 
 void hc_fo_refuse(cor_result_t r, const CorInfo &ci, char *out, int cap, int *tone)
 {
-    if (r == COR_ERR_CONTRACT) {
-        snprintf(out, cap, "refused: built for another host contract");
-        *tone = HCT_WARN;
-    } else if (r == COR_ERR_HOST) {
-        snprintf(out, cap, "refused: routed against host %08x, this host is %08x", (unsigned)ci.host_key, (unsigned)cor_host_key);
+    if (r == COR_ERR_PARTIAL) {
+        snprintf(out, cap, "refused: %s", cor_result_str(r));
         *tone = HCT_WARN;
     } else {
         snprintf(out, cap, "refused: not a usable bundle");

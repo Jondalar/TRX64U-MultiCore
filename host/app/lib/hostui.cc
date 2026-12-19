@@ -548,7 +548,7 @@ static void probe_icon(int i)
             hc_entry_origin(i, origin);
             icon_c_ok[i] = true;
         }
-    } else if (hc_est(i) == ES_OK || hc_est(i) == ES_CHANGED || hc_est(i) == ES_CONTRACT || hc_est(i) == ES_HOST) {
+    } else if (hc_est(i) == ES_OK || hc_est(i) == ES_CHANGED || hc_est(i) == ES_PARTIAL) {
         FileSource s(cfg.e[i].path);
         icon_c_ok[i] = s.ok() && load_icon(s, hc_einfo(i), icon_c[i]);
     }
@@ -686,11 +686,11 @@ static void mt_report(void)
 static MsSettle rows_st;
 static bool rows_file_known;
 static uint32_t rows_file_crc;
-// The key a row cache is good for: this build and the host contract it stands on (a cached ES_OK / ES_HOST / ES_CONTRACT is a verdict against both).
+// The key a row cache is good for: this build and the host it stands on (a cached ES_OK / ES_PARTIAL is a verdict against both).
 static uint32_t rows_key(void)
 {
     uint32_t k = ms_crc32(0, APP_VERSION_HASH, (uint32_t)strlen(APP_VERSION_HASH));
-    const uint32_t host[2] = { cor_host_key, (uint32_t)COR_HOST_CONTRACT };
+    const uint32_t host[2] = { cor_host_key, 0 };
     return ms_crc32(k, host, sizeof(host));
 }
 

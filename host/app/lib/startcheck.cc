@@ -7,8 +7,7 @@ static EntryCheck of_result(cor_result_t r)
 {
     switch (r) {
     case COR_OK: return EC_OK;
-    case COR_ERR_CONTRACT: return EC_CONTRACT;
-    case COR_ERR_HOST: return EC_HOST;
+    case COR_ERR_PARTIAL: return EC_PARTIAL;
     default: return EC_BAD;
     }
 }
