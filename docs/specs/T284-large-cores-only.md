@@ -87,6 +87,20 @@ Open, one at a time:
   Answered (Alex, 2026-12-19, translated: "Definitely 1"): the host keeps only what the menu itself needs. The blocks that serve the
   machine cores (IEC bus, 1541 drive, DMA window, cw window, snoop) leave the host bitstream; every large core brings its own from
   `blocks/`. Before the build, the menu's use of each block is checked in the code (a block the menu does use stays, with the line).
+  The check (2026-12-19, read from `origin/integration` c0b901711; utilization of host run pull-50411330661, 20,152 LUT, WNS +0.052):
+  the IEC bus, the 1541 drive, `dma_win`, `trx_io`, `trx_sys`, `trx_engine` and `drv_dbg` are not in the host at all, they are in layer 2
+  (`c64ref`: 6,565 LUT, 25 RAMB36); `host/build.tcl:107-110` and `host/gideon_vhdl.tcl` only read them (dead reads, no LUT). The host
+  holds their host end: the decode in `ultimate_sys.vhd` (`r_cw`, `r_dma`, `r_drive`, `r_gcr`, `r_rom`, `r_sidcv`, `r_iec`) and the edge
+  registers in `top.v`. Core-only, they go: that host end, the decoupler (`dfx_decouple.v`), `portlock_clk`, `app_input`, `pktport_host`,
+  `c64_text`, `pal_ram`, `reu_ddr_map`, the pad glue of the expansion port, cassette, paddles and SID slots, and `l2`. The menu keeps:
+  RISC-V and `ultimate_sys`, DDR2, SD, flash gate, Ethernet, WiFi/ESP, TRNG, USB, keyboards, `bling_io`, `ui_buttons`, the I2C buses,
+  `hdmi_out`, `overlay`, `pix_layer`, `av_rgb`/`av_port`, ICAP for IPROG, the clocks.
+- **D5 (coordinator, 2026-12-19).** What the null core gives the menu today moves into the host: the ident block at 0x101A0000 (ID, CAPS,
+  CAPS2, BUILD, IRQ_EN/IRQ_CAUSE for flip and vsync; `bootrom.c:79-81`, `hostapp.cc:35-44`, `trx_lv_port.cc:74,129,162`), the page-6
+  path of the cw window to `pix_layer`, and a free-running 504 x 312 raster on `pix_x`/`pix_y` (`layer2_null.v`), so `vic_scaler` and
+  `pix_layer` keep their frame events unchanged. The blocks the check left unclear stay as they are: `mode_ctl`, the audio path
+  (`trx_tone`, `trx_gain`, `i2s_out`, HDMI audio packets), `case_leds`, and the board tooling `jtag_dbg`, `rv_dbg`, `con_ring` (the board
+  tests use it); `mig_arb` keeps its cpu, `pix_layer` and JTAG clients.
 - **Q4** Flash writes per core start (P9): accepted as they are, or a cache that skips an unchanged scratch file?
   Answered by the code: the cache exists since T297 D3. `legacy_flash_have` (`host/app/lib/legacy.cc:443`) finds the core in the flash
   drive by its stamp and starts it with no SD read and no flash write (`LH_HAVE`); only a core that is not there is written. S8 still
