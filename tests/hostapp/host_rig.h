@@ -518,8 +518,8 @@ struct BenchCm : CmFs {
     {
         const char *b = strrchr(path, '/');
         b = b ? b + 1 : path;
-        if (!strcasecmp(b, "apple2.cor")) { snprintf(name, n, "Apple IIe"); return true; }
-        if (!strcasecmp(b, "atari800.cor")) { snprintf(name, n, "Atari 800 XL"); return true; }
+        if (!strcasecmp(b, "c16.cor")) { snprintf(name, n, "Commodore 264 (C16, Plus/4)"); return true; }
+        if (!strcasecmp(b, "zx.cor")) { snprintf(name, n, "ZX Spectrum 48K / 128K"); return true; }
         RigCor src(path);                                // T294: a real bundle of the tree (the _wiz tree) names itself, as on the board
         CorInfo ci;
         if (src.f && cor_probe(src, ci) != COR_ERR_IO && ci.name[0]) { snprintf(name, n, "%s", ci.name); return true; }

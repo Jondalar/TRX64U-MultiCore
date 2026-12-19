@@ -275,7 +275,7 @@ static void scenarios(const char *out)
     // S4b T114: the real core logos reach the screen. The bundle's icon is searched in the frame buffer pixel for
     // pixel (drawn 1:1, 32 x 32 RGB565), so a wrong picture, a missing one or a text tile cannot pass.
     {
-        const char *ids[] = { "amiga", "amiga1200", "apple2", "atari800", "c128", "c264", "c64u", "cpc", "nes", "trx64", "vc20", "zx", "zxnext" };
+        const char *ids[] = { "amiga", "amiga1200", "c128", "c264", "c64u", "cpc", "nes", "trx64", "vc20", "zx", "zxnext" };
         const char *ld = getenv("LOGO_DIR");
         CHECK(ld != 0);
         int drawn = 0;
@@ -1858,19 +1858,18 @@ static void scenarios_t148(const char *out)
     snprintf(main_root, sizeof(main_root), "%s", g_root);
     snprintf(g_root, sizeof(g_root), "%s_cm", main_root);
     mkdir(g_root, 0755);
-    putp("/SD/cores/apple2.cor", 100, 1);
-    putp("/SD/cores/apple2/apple2.cfg", 40, 2);
-    putp("/SD/cores/apple2/roms/apple2e.rom", 16384, 3);
-    putp("/SD/cores/apple2/saves/a.sav", 10, 4);
-    putp("/SD/cores/atari800.cor", 100, 6);
-    putp("/SD/cores/atari800/roms/ATARIXL.ROM", 16384, 8);
-    putp("/SD/cores/atari800/roms/basic.rom", 8192, 9);
+    putp("/SD/cores/c16.cor", 100, 1);
+    putp("/SD/cores/c16/c16.cfg", 40, 2);
+    putp("/SD/cores/c16/roms/kernal.bin", 16384, 3);
+    putp("/SD/cores/c16/saves/a.sav", 10, 4);
+    putp("/SD/cores/zx.cor", 100, 6);
+    putp("/SD/cores/zx/roms/48.rom", 16384, 8);
     putp("/SD/cores/junk.txt", 77, 20);
     putp("/SD/cores/ghost/ghost.cfg", 20, 15);
     putp("/SD/cores/ghost/saves/s.sav", 50, 17);
-    putp("/SD/roms/atari800/atarixl.rom", 16384, 8);                  // the same bytes as the core folder's
+    putp("/SD/roms/zx/48.rom", 16384, 8);                         // the same bytes as the core folder's
     putp("/Usb0/cores/nes.cor", 100, 12);
-    hostui_test_init("default=0\ncore=/SD/cores/apple2.cor|Apple||0\n");
+    hostui_test_init("default=0\ncore=/SD/cores/c16.cor|Plus/4||0\n");
     hostui_test_key(KEY_F8);
     set_pick("Cores and ROMs");
     hostui_test_settings(cm, sizeof(cm));
@@ -1878,10 +1877,10 @@ static void scenarios_t148(const char *out)
     hostui_test_key(KEY_RETURN);                                          // opens the page
     hostui_test_cm(cm, sizeof(cm));
     CHECK(strstr(cm, "mode=1 "));
-    CHECK(strstr(cm, "SD apple2.cor  ROMs 1/2  saves 1  missing apple2e-video.rom|"));
-    CHECK(strstr(cm, "SD atari800.cor  ROMs 2/2  saves 0|"));
+    CHECK(strstr(cm, "SD c16.cor  ROMs 1/2  saves 1  missing basic.bin|"));
+    CHECK(strstr(cm, "SD zx.cor  ROMs 1/1  saves 0|"));
     CHECK(strstr(cm, "Usb0 nes.cor  no folder yet|"));
-    CHECK(strstr(cm, "goes /SD/cores/junk.txt") && strstr(cm, "goes /SD/cores/ghost/ghost.cfg") && strstr(cm, "goes /SD/roms/atari800/atarixl.rom"));
+    CHECK(strstr(cm, "goes /SD/cores/junk.txt") && strstr(cm, "goes /SD/cores/ghost/ghost.cfg") && strstr(cm, "goes /SD/roms/zx/48.rom"));
     CHECK(strstr(cm, "kept /SD/cores/ghost/saves/s.sav") && strstr(cm, "kept /SD/cores/ghost/    (holds saves, kept)"));
     CHECK(strstr(cm, "There twice or more") && strstr(cm, "in 2 places"));
     CHECK(!strcmp(hostui_test_foot(), "UP/DOWN scroll    DEL delete the files that belong to no core    <- back"));
@@ -1889,7 +1888,7 @@ static void scenarios_t148(const char *out)
     // DEL asks, RETURN is No
     hostui_test_key(KEY_DELETE);
     hostui_test_cm(cm, sizeof(cm));
-    CHECK(strstr(cm, "mode=2 ") && strstr(cm, "/SD/cores/junk.txt") && !strstr(cm, "apple2.cor"));
+    CHECK(strstr(cm, "mode=2 ") && strstr(cm, "/SD/cores/junk.txt") && !strstr(cm, "c16.cor"));
     CHECK(strstr(hostui_test_cm_head(), "Delete these 3 entries? Press Y. RETURN or any other key is No."));
     snprintf(p, sizeof(p), "%s/cores_roms_ask.png", out); png(p, 2);
     hostui_test_key(KEY_RETURN);
@@ -1903,14 +1902,14 @@ static void scenarios_t148(const char *out)
     hostui_test_key('n');
     CHECK(fsize("/SD/cores/junk.txt") == 77);
     hostui_test_key(KEY_DELETE); hostui_test_key('y'); hostui_test_key(KEY_RETURN);
-    CHECK(fsize("/SD/cores/junk.txt") == 77 && fsize("/SD/roms/atari800/atarixl.rom") == 16384);
+    CHECK(fsize("/SD/cores/junk.txt") == 77 && fsize("/SD/roms/zx/48.rom") == 16384);
     // Y, Y deletes what was listed and nothing else
     hostui_test_key(KEY_DELETE); hostui_test_key('y'); hostui_test_key('y');
     hostui_test_cm(cm, sizeof(cm));
-    CHECK(strstr(cm, "mode=1 ") && fsize("/SD/cores/junk.txt") == -1 && fsize("/SD/cores/ghost/ghost.cfg") == -1 && fsize("/SD/roms/atari800/atarixl.rom") == -1);
-    CHECK(fsize("/SD/cores/apple2.cor") == 100 && fsize("/SD/cores/atari800.cor") == 100 && fsize("/Usb0/cores/nes.cor") == 100);
-    CHECK(fsize("/SD/cores/apple2/roms/apple2e.rom") == 16384 && fsize("/SD/cores/atari800/roms/ATARIXL.ROM") == 16384 && fsize("/SD/cores/atari800/roms/basic.rom") == 8192);
-    CHECK(fsize("/SD/cores/apple2/apple2.cfg") == 40 && fsize("/SD/cores/apple2/saves/a.sav") == 10 && fsize("/SD/cores/ghost/saves/s.sav") == 50);
+    CHECK(strstr(cm, "mode=1 ") && fsize("/SD/cores/junk.txt") == -1 && fsize("/SD/cores/ghost/ghost.cfg") == -1 && fsize("/SD/roms/zx/48.rom") == -1);
+    CHECK(fsize("/SD/cores/c16.cor") == 100 && fsize("/SD/cores/zx.cor") == 100 && fsize("/Usb0/cores/nes.cor") == 100);
+    CHECK(fsize("/SD/cores/c16/roms/kernal.bin") == 16384 && fsize("/SD/cores/zx/roms/48.rom") == 16384);
+    CHECK(fsize("/SD/cores/c16/c16.cfg") == 40 && fsize("/SD/cores/c16/saves/a.sav") == 10 && fsize("/SD/cores/ghost/saves/s.sav") == 50);
     CHECK(!strcmp(hostui_test_cm_note(), "Deleted 3 entries (17 KiB)."));
     CHECK(!strstr(cm, "goes /") && !strstr(cm, "There twice or more"));
     CHECK(!strcmp(hostui_test_foot(), "UP/DOWN scroll    <- back"));

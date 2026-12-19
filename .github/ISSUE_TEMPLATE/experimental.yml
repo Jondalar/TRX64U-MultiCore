@@ -35,8 +35,6 @@ body:
       options:
         - amiga - Amiga (OCS/ECS, 68000)
         - amiga1200 - Amiga 1200 (AGA, 68020)
-        - apple2 - Apple IIe
-        - atari800 - Atari 800 XL
         - c128 - Commodore 128
         - c264 - Commodore 264 (C16, Plus/4)
         - c64scpu - C64 with SuperCPU
