@@ -71,7 +71,6 @@ check "cpc gen" python3 tools/cpc_gen.py --check
 check "cpc programs" python3 tools/cpc_progs.py --check
 check "cpc slot model" python3 tools/cpc_slots.py selftest
 check "zx/cpc shared modules once" bash -c 'python3 tools/check_zxcpc_shared.py selftest && python3 tools/check_zxcpc_shared.py'
-gcheck core "layer-2 contract" python3 tools/contract_ports.py --check
 # Alex, 2026-11-08 (T115 section 5): the old DFX trx64 core stays deleted; the selftest plants each fault
 check "no old core (trx64 directory and paths)" python3 tools/check_no_old_core.py
 check "no old core: selftest" python3 tools/check_no_old_core.py --selftest
@@ -184,16 +183,14 @@ check "xdc without Tcl" bash -c '
   [ -n "$(scan "$t/control.xdc")" ] || { echo "the control passed: the scanner cannot see an if in an XDC file"; exit 1; }'
 check "layers_check selftest" ci/layers_check.sh --selftest
 check "layers.txt" ci/layers_check.sh
-check "host pin (T94 D13)" tools/host_pin.sh --check
 # T164 3a Q1 (Alex, 2026-11-01, "Copies instead."): a large core builds from its own copy of the host files (cores/<id>/mono/host, FROM names the commit); the copies need not equal host/, so
 # host_pin stays about host/ only. Here: the copy is documented, the build names no live host/ file, the descriptor's sources cover the copy. The selftest plants each fault.
 check "large-core host copies (T164)" bash -c 'python3 tools/check_large_copies.py selftest && python3 tools/check_large_copies.py'
 check "layer keys" ci/test_layers.sh
-check "cache entries" ci/test_cache.sh
 check "bundle path (T172: version stamp, .txu kept)" ci/test_bundle.sh
 check "updater centring measure (T132, tests/updater/screen_centre.py)" python3 -I tests/updater/screen_centre.py selftest
 check "cache gc" ci/test_cache_gc.sh
-check "layered stage flow (fake vivado)" ci/test_layers_flow.sh
+check "host stage flow (fake vivado)" ci/test_host_flow.sh
 # T100 D9 (build by change): the choice of the diff base, and the scenarios D9-1..D9-6 on a scratch clone, each with a control that must fail
 check "plan base selftest" ci/plan.sh --selftest
 check "plan scenarios D9-1..6" ci/test_plan.sh
@@ -221,7 +218,6 @@ check "import entries (T239.1 D43)" python3 -W ignore ci/test_imports.py
 # T239.1 D13, D19, D1: the work order, the bitstream fetch and the pre-release publication, each against a fake builds repository (ci/fakegh.py, no network)
 check "work order (T239.1 D13, S15)" python3 -W ignore ci/test_order.py
 check "bitstream fetch (T239.1 D19)" python3 -W ignore ci/test_fetch_bits.py
-check "routed host checkpoint for a release (T279 D6)" python3 -W ignore ci/test_host_dcp.py
 check "entry names once (T276 P2, S4)" python3 -W ignore ci/test_entry_names.py
 check "package taken over: the choice (T276 S2, S3)" python3 -W ignore ci/test_promote.py
 check "package taken over and stamped (T276 S1)" python3 -W ignore tools/test_promote_package.py

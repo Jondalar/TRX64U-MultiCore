@@ -86,7 +86,7 @@ def changed_names(base, head, specs):
     return set(p for p in git("diff", "--name-only", "--no-renames", "-z", base, head, "--", *specs).split("\0") if p)
 
 
-VERSION_FILES = ("bundle.toml", "host-app/version.toml", "coreapp/version.toml", "contract/version.toml")
+VERSION_FILES = ("bundle.toml", "host-app/version.toml", "coreapp/version.toml", "host/version.toml")
 
 
 def without_version_line(text):
