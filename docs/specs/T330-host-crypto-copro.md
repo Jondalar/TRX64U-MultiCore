@@ -55,6 +55,10 @@ Parts:
 - **D2 (Alex, 2026-12-19, "Yes").** Measure first, then build: S1 and S2 come before any gateware; the block follows from the numbers
   (S3), not the other way round.
 
+- **D3 (Alex, 2026-12-19, "Do 1").** S1 samples the program counter through ue2emu's monitor (`fw` reads the RISC-V registers) about
+  20 times a second during a handshake and a core download, and maps the samples to function groups by the host app's symbols; no
+  change to the emulator. The sampler is committed as a tool, not kept as scratch.
+
 Open:
 - **Q1** Which block, after S1/S2 (candidates: ECC for the handshake, AES-GCM for the transfer, SHA-256 for the check after it).
 
