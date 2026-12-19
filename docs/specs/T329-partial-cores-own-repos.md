@@ -87,5 +87,17 @@ Nothing. S7 (board) and S10's App installation need Alex; they stay scenarios of
 - P7: builder repository branch `t329-rows` (Gitea): the fork rows as one table, rows `atari800` (`A8_`), `apple2` (`AP_`), `ddt_novic`
   (`DN_`); `pull/run_tests.sh`: 233 tests OK. Environments `vivado` (reviewer: the maintainer) and `bitstreams` created in the three
   repositories; the App protection rule of `bitstreams` waits for the App installation (Alex).
+- 2026-12-19 evening, S2-S5: core-example PR #22 merged (08fb396; its run green, Vivado skipped: the example's entry `bit-example-347af7f152d7530e`,
+  WNS 0.268 ns, built by hand on the builder and published before the push). Entries built by hand (D5) and published with `ci/bits.py publish`:
+  `apple2-b444ecda068870c4` (WNS 0.297), `atari800-aa37ecaa64d87987` (0.125), `ddt_novic-e91341a57d7bdb91` (0.296). First pipeline runs of
+  `main`, all green, Vivado skipped: apple2 run 50524289535 (pre-release `apple2-a9469649`), atari800 run 50525930467 (`atari800-926675b9`),
+  ddt_novic run 50526004547 (`ddt_novic-07ca56fa`). Emulator round of each run: atari800 and ddt_novic reach F1 Home; apple2 ends on its ROM
+  page with the stand-in ROMs (its profile's `[round] ends = "rompage"`).
+  Fixes on the way: atari800's 33 Watson `.vhdl` files are named `.vhd` (`build_core.tcl` reads only `.vhd` as VHDL; the first run read them
+  as Verilog); the core's 6502n packages are `a8_pkg_6502_*` (the host reads Gideon's packages of the same name into `work`). A review of the
+  three ports: findings fixed (stale references, bench paths, pronouns).
+- Open, Alex's: the registry secrets `REGISTRY_APP_KEY` and `REGISTRY_SSH_KEY` (the publisher App's) in the three repositories, then
+  `[registry] publish = true` and the tags (S6); the App `trx64-builder` on the three repositories and the merge of the builder branch
+  `t329-rows` (S10); atari800's licence: the flat `.cor` joins Gideon's GPL-3 host with Watson's non-commercial files.
 - Open (deviation from D3, a question to Alex): the MultiCore app tests of the three cores (72 files with goldens) run only in MultiCore's
   harness (`tests/coreapp`); the repositories do not carry them yet. `ddt_novic` has one stand-alone test (`app/tests/test_ddt_novic.cc`).
