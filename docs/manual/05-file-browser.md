@@ -77,7 +77,6 @@ Every footer starts with `UP/DOWN select` and ends with `V picture`. A list long
 |---|---|
 | Title | Name inside the firmware image |
 | Version | `full firmware`, `packaged firmware` or `backup of this board` |
-| Contract | `none, it replaces the host` |
 | FPGA | Part of the firmware image |
 | Core | Size of the bitstream |
 | Application | Size and load address of the application |
@@ -95,7 +94,7 @@ The panel then shows `A adds it to the boot menu`, `S starts once    back: power
 
 | File | Text |
 |---|---|
-| `.txu` | `MultiCore update <version>: host, host app, or host and host app` and `Press U to install it.` For an update with a host: the host key. A file that is not usable: `Not a usable update: <reason>.` |
+| `.txu` | `MultiCore update <version>: host, host app, or host and host app` and `Press U to install it.` A file that is not usable: `Not a usable update: <reason>.` |
 | Another file | `Not a boot menu file: the boot menu takes .cor bundles and .cfw firmware.` |
 | A folder, or no file | `Select a .cor bundle or a .cfw firmware to see its manifest.` |
 

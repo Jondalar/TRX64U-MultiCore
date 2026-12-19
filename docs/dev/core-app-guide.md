@@ -379,10 +379,9 @@ named in `report_regs` (`ReportReg { name, reg, bytes }`; only registers whose r
 (`corereport.h`).
 
 **Return to host.** *System, Return to host menu* (`EK_RETURN_HOST`) is a fixed entry, present when the board profile is the host's
-(`board.can_return_host`). Since T239.3 D37 (SDK 0.4.4) the profile is the host's when the ICAP loader's ID byte reads 0x7A **and** the app links the block
-`partition` or the hand-over page is valid (a core's copy of `top.v` still has the decoupler register; the host's has none); any other answer is the standalone (monolith) profile (`board_detect`; SDK: `api.md` 6.17.5.5, 6.17.5.6). An
+(`board.can_return_host`). Since T239.3 D37 (SDK 0.4.4) the profile is the host's when the ICAP loader's ID byte reads 0x7A **and** the hand-over page is valid (since T284 the host has no partition and no decoupler register); any other answer is the standalone (monolith) profile (`board_detect`; SDK: `api.md` 6.17.5.5, 6.17.5.6). An
 app linked without the block `icap` has no ICAP access at all. `hw_return_to_host` (`hw.cc`) writes the hand-over "menu requested" marker, then the ICAP
-sequence `WBSTAR := 0; IPROG`: the FPGA reconfigures from flash address 0 (the host). It works for a core whose bitstream has the loader: `c64_basic` has one since D37 (block `icap`, no `partition`), so trx64u offers the row when the host started it and not
+sequence `WBSTAR := 0; IPROG`: the FPGA reconfigures from flash address 0 (the host). It works for a core whose bitstream has the loader: `c64_basic` has one since D37 (block `icap`), so trx64u offers the row when the host started it and not
 when it runs standalone at flash 0x0. On a bitstream without the loader (a stock firmware) the way back is a power cycle. The same call is offered on the
 held page of a core that cannot be started (`held_offers_return`).
 
