@@ -61,12 +61,6 @@ struct CorInfo {
 
 enum { COR_ORIGIN_TRX = 0, COR_ORIGIN_FOREIGN = 1, COR_ORIGIN_BACKUP = 2 };
 
-// The host key of the RUNNING bitstream: its AXSS word, which the host build sets from the first 8
-// hex of ci/lib.sh's host_key (host/pins.xdc, T84 D5b). The application sets this once at start from
-// the TRX IO block's BUILD register; 0 means the running bitstream names no host (a build without
-// the register, or an older TIMESTAMP one) and then no bundle is refused for it.
-extern uint32_t cor_host_key;
-
 // Reads header, manifest and record layout (no part bytes). COR_ERR_CONTRACT and COR_ERR_HOST
 // still fill ci, so the caller can say which contract or host the bundle wants. A large core (T115) returns
 // COR_ERR_LARGE with ci filled and no contract or host check: the callers that start layer-2 cores must treat it as a refusal.
