@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""T168 S9: the ported trees of DDT's designs (cores/ddt_mandel, cores/ddt_novic) are marked as CC BY 4.0 asks.
+"""T168 S9: the ported trees of DDT's designs (cores/ddt_mandel; look_ma_no_vic lives in its own repository since T329) are marked as CC BY 4.0 asks.
 
   1. every file of rtl/ is byte-identical to the upstream file it was copied from (rtl/SHA256SUMS holds the hashes taken at the pinned commit)
   2. every changed file has its .diff next to the upstream copy, and the .diff is the difference between that copy and the file that is built (regenerated here with difflib's unified diff; `python3 tools/check_ddt_tree.py regen` rewrites them)
@@ -18,7 +18,6 @@ ROOT = os.path.dirname(HERE)
 # core -> (repository, commit, {changed file under trx/: upstream file under rtl/})
 CORES = {
     "ddt_mandel": ("github.com/0x444454/mandelbrUlt", "93aee1cc6ae33ff927a32012b5696f1dee1619a1", {"screen_matrix.v": "screen_matrix.v", "pixel_gen_mandelbrot.sv": "pixel_gen_mandelbrot.sv", "fb_scanline_writer.sv": "fb_scanline_writer.sv"}),
-    "ddt_novic": ("github.com/0x444454/look_ma_no_vic", "1002b7f070e9a9b89cc47e49413523e269a9d382", {"ddt_novic_video.v": "video_pattern.v"}),
 }
 
 
@@ -88,14 +87,14 @@ def selftest():
     def mut(name, fn):
         cases.append((name, fn))
     mut("an upstream copy edited", lambda t: open(os.path.join(t, "cores/ddt_mandel/rtl/joystick_buttons.sv"), "a").write("\n// x\n"))
-    mut("a changed file edited without its diff", lambda t: open(os.path.join(t, "cores/ddt_novic/trx/ddt_novic_video.v"), "a").write("\n// x\n"))
+    mut("a changed file edited without its diff", lambda t: open(os.path.join(t, "cores/ddt_mandel/trx/screen_matrix.v"), "a").write("\n// x\n"))
     mut("the diff missing", lambda t: os.remove(os.path.join(t, "cores/ddt_mandel/rtl/screen_matrix.v.diff")))
-    mut("the licence missing from NOTICE", lambda t: open(os.path.join(t, "cores/ddt_novic/NOTICE"), "w").write("nothing"))
-    mut("a character ROM added", lambda t: open(os.path.join(t, "cores/ddt_novic/trx/c64_chargen_ucg.hex"), "w").write("00\n"))
+    mut("the licence missing from NOTICE", lambda t: open(os.path.join(t, "cores/ddt_mandel/NOTICE"), "w").write("nothing"))
+    mut("a character ROM added", lambda t: open(os.path.join(t, "cores/ddt_mandel/trx/c64_chargen_ucg.hex"), "w").write("00\n"))
     mut("an unlisted file in rtl/", lambda t: open(os.path.join(t, "cores/ddt_mandel/rtl/extra.v"), "w").write("module x; endmodule\n"))
     for name, fn in cases:
         with tempfile.TemporaryDirectory() as t:
-            for sub in ("cores/ddt_mandel", "cores/ddt_novic", "tools"):
+            for sub in ("cores/ddt_mandel", "tools"):
                 shutil.copytree(os.path.join(ROOT, sub), os.path.join(t, sub), ignore=shutil.ignore_patterns("build", "__pycache__"))
             bad = check(t)
             if bad:

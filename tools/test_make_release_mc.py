@@ -25,7 +25,7 @@ KEY = 0x820EDED2
 
 
 def bitstream(key=KEY):
-    """A .bit the AXSS walk of cor_pack.host_key_from_bit accepts: header, sync, one type-1 write of
+    """A .bit of the host (no cor_pack function reads it): header, sync, one type-1 write of
     USR_ACCESS, then DESYNC."""
     hdr = C.BIT_MAGIC
     for k in b"abcd":
@@ -37,14 +37,15 @@ def bitstream(key=KEY):
     return hdr + b"e" + struct.pack(">I", len(body)) + body
 
 
-def partial_bit():
-    data = b"\xFF" * 8 + C.SYNC + bytes(range(256)) * 5
-    return data[: len(data) // 4 * 4]
+def full_bit():
+    """A full 7-series .bit (the one of test_cor_pack), what cor_pack.pack_large takes."""
+    from test_cor_pack import full_bit as fb
+    return fb()
 
 
 def core(path, name):
     app = bytes((i * 7) & 0xFF for i in range(4096))
-    blob = C.pack(name, "0.1", partial_bit(), app, 0x30000, 0x30000, "%08x" % KEY)
+    blob = C.pack_large(cid=re.sub(r"[^a-z0-9]", "", name.lower()), name=name, version="0.1", bit=full_bit(), app=app)
     open(path, "wb").write(blob)
 
 
