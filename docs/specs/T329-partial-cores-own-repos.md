@@ -1,0 +1,75 @@
+# T329 — Atari 800 XL, Apple IIe and DDT Look Ma, No VIC are large cores in repositories of their own, made from core-example
+
+**Status:** IN PROGRESS (2026-12-19).
+**Repo:** three new repositories `trx64-mc/atari800`, `trx64-mc/apple2`, `trx64-mc/ddt_novic` (the cores, their apps, their pipelines);
+core-example (`trx64-mc/core-example`, build features the ports need); TRX64U-MultiCore (the three cores leave the package and then the tree);
+the builder repository (one row per new repository).
+**Number:** T329.
+**Origin:** Alex, 2026-12-19 (translated): "Agents go, own repositories on the core-example base"; "open todos for the partial cores so that
+they become large cores"; "They are ported already. So. Own repositories please. With CoreExample as the boilerplate so that the pipelines
+are there. Will you do that autonomously?" (the first remark of the last quote is about ColecoVision, TI-99/4A and Defender, T315).
+**Depends on:** T284 D4 (#317, #318, #319), T315 D4 (the same way for coleco, defender, ti99), core-example `main` (v0.1.x with the registry
+publish, T239.4.5, T239.4.6), release 0.3.5.
+**Milestone:** M3.
+
+---
+
+## §1 The problem
+
+From 0.4.x the host has no partition (T284 D1, ADR-0065): a partial `.cor` stops starting. Three of our cores are still partial cores built
+inside this repository: `atari800`, `apple2`, `ddt_novic` (`host/layers.txt` partial lane, `ci/test_plan.sh` DFX pairs). Each is a
+`layer2_<id>.v` against contract 2, built out of context (`cores/<id>/core_sources.tcl`) and routed into the host's `pb_l2`. A 0.3.5 partial
+`.cor` carries host key 3459e2c1 and stops with the next host gateware change, as the 0.3.4 copies did.
+
+core-example builds the same thing flat: `cores/<id>/layer2_<id>.v` against the same contract, the host from `blocks/`, one bitstream per
+core (`tools/build_core.sh`), its own pipeline, pre-releases and the registry publish. A core made from it is a large core.
+
+- **P1** Each core needs a repository of its own made from core-example, so that the pipeline, the releases and the registry publish come
+  with it.
+- **P2** Each core's gateware must build flat in that repository and meet timing. The three cores read files outside their folder
+  (`vendor/icepi/6502n`, `cores/ddt_mandel/trx`) and use build features core-example's `tools/build_core.tcl` lacks today: VHDL-2008
+  (`atari800`), an include directory and a data file for `$readmemh` (`apple2`'s jt6805 and `6805.uc`).
+- **P3** Each core's application and `.cor` must come out of that repository's pipeline: the app as it is (SDK app, `app/sdk.toml`), the
+  emulator round of the lane.
+- **P4** The cores must be installable: registry entries, so that F5 Download lists and installs them.
+- **P5** Each core must run on the board as a large core, as the partial core does in 0.3.5.
+- **P6** MultiCore must stop building and packing them once the registry has them, and then drop their code.
+- **P7** The pipeline of each new repository needs a Vivado: the maintainer's builder (`[vivado] host = "builder"`), as GameBoy and MSX have.
+
+## §2 Scenarios — what proves it is solved
+
+| # | Solves | Scenario | Test | Where it runs |
+|---|---|---|---|---|
+| S1 | P1 | `trx64-mc/<id>` exists for each of the three, made with `tools/new_core.py <id>` from core-example `main`, remote `upstream` = core-example; `trx64.toml` names the one core; the lint of its pipeline is green (`ci/lint.sh`, ownership in fork mode). | the repository's pipeline run, job lint | GitHub |
+| S2 | P2 | `tools/build_core.sh <id>` builds the flat bitstream in `vivado-env:2024.1`; WNS >= 0; the entry `bit-<id>-<key>` holds `<id>.bit`, `wns.txt` and the reports. | `wns.txt` of the entry | builder |
+| S3 | P2 | core-example builds a core's VHDL as VHDL-2008, reads an include directory and copies a data file into the run, each named in `core.toml`; a core that names none builds as before (the example's key does not move). | core-example unit tests of `tools/trx64cfg.py`; the example's key before and after | core-example CI |
+| S4 | P3 | The repository's pipeline fetches the entry by its key, packs `<id>.cor` and publishes the pre-release `<id>-<sha8>` on a push to `main`; the core's own app tests pass. | the pipeline run | GitHub |
+| S5 | P3 | The lane's emulator round shows the core's menu (F1 Home) in ue2emu. | the round's pictures | GitHub |
+| S6 | P4 | A tag `v<x.y.z>` publishes the core's registry entry; after the merge the registry index lists `atari800`, `apple2`, `ddt_novic`. | the index after the merge | registry CI |
+| S7 | P5 | On the board, F5 Download installs the core; it starts from the boot menu; keys, picture, sound and one medium (Atari: an `.atr`; Apple: a `.dsk`; Look Ma, No VIC: its scroller) work as in 0.3.5. | board card | board (Alex) |
+| S8 | P6 | MultiCore: `pipeline = false` for the three (as T315 D4); the next package carries no `atari800.cor`, `apple2.cor`, `ddt_novic.cor`; the manual points to the registry. | package listing | MultiCore CI |
+| S9 | P6 | MultiCore: `cores/atari800`, `cores/apple2`, `cores/ddt_novic` leave the tree with the removal of T315 S3 (one branch); lint, plan and package tests green. | the branch's pipeline run | MultiCore CI |
+| S10 | P7 | A push to `main` of each repository with a missing key builds it on the builder (statuses `builder/bits-<id>`, `builder/order`). | the statuses on a commit | builder |
+
+## §3 Decision
+
+- **D1 (Alex, 2026-12-19).** Quotes above: repositories of their own, core-example as the boilerplate, built autonomously.
+- **D2 (coordinator).** Names: the core id, in the organization `trx64-mc` (the repository split, T284 D4): `trx64-mc/atari800`,
+  `trx64-mc/apple2`, `trx64-mc/ddt_novic`. Public, as core-example. Made by "a start without a fork" (core-example `docs/upstream/fork.md`):
+  an organization cannot fork its own repository.
+- **D3 (coordinator).** Copies, not links: everything a core reads from outside its MultiCore folder is copied into `cores/<id>/rtl/` of its
+  repository (`vendor/icepi/6502n` for `atari800`, the five `cores/ddt_mandel/trx` files for `ddt_novic`), named in its `PROVENANCE.md`.
+  The benches (`sim/`) and the app tests come along.
+- **D4 (coordinator).** The build features of P2 are core-example `core.toml` keys (`vhdl2008`, `include_dirs`, `data_files`), an upstream
+  change by pull request, not overrides in three forks.
+- **D5 (coordinator).** Vivado: `[vivado] host = "builder"` (P7). A builder row needs the builder's App `trx64-builder` installed on the
+  repository, its environments and the tokens extended to it: the App installation is Alex's. Until the rows run, the first entries are
+  built by hand on the builder in `vivado-env:2024.1` under the heavy lock and published with `ci/bits.py publish`, the way
+  `docs/upstream/fork.md` §3 names.
+- **D6 (coordinator).** Versions: the next minor as a large core: `atari800` 0.2.0, `apple2` 0.4.0, `ddt_novic` 0.2.0.
+
+## §4 Out
+
+Nothing. S7 (board) and S10's App installation need Alex; they stay scenarios of this spec.
+
+## §5 Built (filled in while building)
