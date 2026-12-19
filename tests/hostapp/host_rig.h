@@ -1069,6 +1069,7 @@ HcZipEnv *hostzip_env(const HcFlowEnv *base)
 #include "regsetup.h"
 #include "https.h"
 #include "flashhealth_board.h"
+#include "guard.h"
 int g_rig_gate_fail;
 int g_rig_get_calls;
 static bool g_rig_show_test;
@@ -1357,6 +1358,7 @@ struct RigSink : FhSink {
 };
 FhSink *fh_board_sink_ddr2(void) { return new RigSink("DDR2"); }
 FhSink *fh_board_sink_medium(char *name, int max) { snprintf(name, (size_t)max, "SD card"); return new RigSink("SD card"); }
+const GuardInfo &guard_info(void) { static GuardInfo g; return g; }   // the board's half (guard_board.cc) is not in the bench: no recovery start, no restore image (as tools/menusim/hostsim.cc)
 FhSink *fh_board_find_backup(const FhIo &) { g_rig_fh_probes++; return g_rig_fh_backup ? new RigSink("SD card") : 0; }   // T327 review 2: a backup of a cut rewrite only when the bench says so
 static uint8_t g_rig_fh_map[3041];
 static int g_rig_fh_checks;                       // the drive read: tab 3 reads it when it comes up (hc_fh_invalidate, then the view)
