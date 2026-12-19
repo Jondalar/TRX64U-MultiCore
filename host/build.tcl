@@ -111,15 +111,16 @@ proc impl_pass {place_dir} {
     set fh [open $::bdir/congestion_placed.rpt]
     set n 0
     foreach ln [split [read $fh] "\n"] {
-      if {[regexp {^\| (North|South|East|West)|Window|INT_|CLE|Level|Congestion} $ln] && $n < 40} { puts "=== T79 congestion $ln"; incr n }
+      if {[regexp {^\| (North|South|East|West)|Window|INT_|CLE|Level|Congestion} $ln] && $n < 40} { puts "=== route congestion $ln"; incr n }
     }
     close $fh
   }
+  set rdir Explore
   if {[catch {route_design -directive $rdir} rerr]} {
     # T79 run 718: routing gave up with conflicts left; where are they? (driver site of each
     # conflicted net, counted per clock region and per 8 x 25 slice window)
     set cn [get_nets -quiet -hier -filter {ROUTE_STATUS == CONFLICTS}]
-    puts "=== T79 conflicts: [llength $cn] nets"
+    puts "=== route conflicts: [llength $cn] nets"
     set reg [dict create]; set win [dict create]; set nm [dict create]
     foreach n $cn {
       set d [get_cells -quiet -of_objects [get_pins -quiet -of_objects $n -filter {DIRECTION == OUT && IS_LEAF}]]
@@ -131,11 +132,11 @@ proc impl_pass {place_dir} {
       if {[regexp {X(\d+)Y(\d+)} $site -> sx sy]} { dict incr win "[expr {$sx / 8 * 8}]-[expr {$sy / 25 * 25}] ([lindex [split $site _] 0])" }
       dict incr nm [join [lrange [split $n /] 0 2] /]
     }
-    foreach {k v} [lsort -stride 2 -index 1 -integer -decreasing $reg] { puts "=== T79 conflicts region $k: $v" }
+    foreach {k v} [lsort -stride 2 -index 1 -integer -decreasing $reg] { puts "=== route conflicts region $k: $v" }
     set i 0
-    foreach {k v} [lsort -stride 2 -index 1 -integer -decreasing $win] { if {[incr i] > 25} break; puts "=== T79 conflicts window x-y $k: $v" }
+    foreach {k v} [lsort -stride 2 -index 1 -integer -decreasing $win] { if {[incr i] > 25} break; puts "=== route conflicts window x-y $k: $v" }
     set i 0
-    foreach {k v} [lsort -stride 2 -index 1 -integer -decreasing $nm] { if {[incr i] > 25} break; puts "=== T79 conflicts module $k: $v" }
+    foreach {k v} [lsort -stride 2 -index 1 -integer -decreasing $nm] { if {[incr i] > 25} break; puts "=== route conflicts module $k: $v" }
     error $rerr
   }
   phys_opt_design -directive AggressiveExplore

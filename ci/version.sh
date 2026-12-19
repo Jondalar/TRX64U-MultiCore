@@ -6,7 +6,7 @@
 #   ci/version.sh [bundle]        bundle.toml            the bundle: manifest.json, the .txu and the package (D17)
 #   ci/version.sh hostapp         host-app/version.toml  the host menu
 #   ci/version.sh coreapp         coreapp/version.toml   the generic core application
-#   ci/version.sh host            contract/version.toml  the host gateware
+#   ci/version.sh host            host/version.toml  the host gateware
 #   ci/version.sh with <X.Y.Z>    a given base (a core's core.toml version) in the form of this build
 # The kind of build is read from GITHUB_REF_TYPE alone: tag = a release.
 set -eu
@@ -19,7 +19,7 @@ case "$what" in
   bundle) base="$(read_version "$ROOT/bundle.toml")";;
   hostapp) base="$(read_version "$ROOT/host-app/version.toml")";;
   coreapp) base="$(read_version "$ROOT/coreapp/version.toml")";;
-  host) base="$(read_version "$ROOT/contract/version.toml")";;
+  host) base="$(read_version "$ROOT/host/version.toml")";;
   with) base="${2:?ci/version.sh with <X.Y.Z>}";;
   *) echo "ci/version.sh: unknown component '$what'" >&2; exit 2;;
 esac

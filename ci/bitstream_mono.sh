@@ -7,8 +7,7 @@
 #                                        from the cache and a core without any entry is built and marked, as for every unnamed target.
 #                                        No cache janitor in a lane (the host lane runs it once).
 #
-# Such a core does not fit layer 2 and is not implemented against the host (ci/bitstream_layers.sh skips it): host and core are
-# ONE flat design, built by cores/<core>/mono/build_mono.tcl from the core's own copy of the host files (cores/<core>/mono/host, T164 3a Q1); host/ is only Vivado's
+# Host and core are ONE flat design, built by cores/<core>/mono/build_mono.tcl from the core's own copy of the host files (cores/<core>/mono/host, T164 3a Q1); host/ is only Vivado's
 # working directory (output, relative paths), nothing under host/ edited and no file of it read.
 # The variant is the core's mono_env (tools/core_toml.py env <core>). The stage hands over, per core:
 #   <core>_mono.bit  the bitstream            <core>_mono.timing.rpt, .utilization.rpt, .route_status.rpt, .steps.txt, .vivado.log.gz
@@ -38,7 +37,7 @@ if [ "${#cores[@]}" -eq 0 ]; then
   exit 0
 fi
 [ -z "$lane" ] || { if plan_has "lane:large:$lane"; then echo "=== lane $lane: in the plan"; else echo "=== lane $lane: not in the plan (no trigger fired): the entry is handed over from the cache"; fi; }
-source "$ROOT/ci/bitstream_layers.sh"          # vivado_filtered, wns_of, wns_fails, worst_paths, steps_of, entry_manifest
+# (vivado_filtered, wns_of, wns_fails, worst_paths, steps_of, entry_manifest come from ci/lib.sh)
 
 cache="${CI_BIT_CACHE:-/cache/multicore/bit}"
 failed=""

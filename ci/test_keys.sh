@@ -11,7 +11,7 @@
 #     (core.symlinks=false: a symlink is a plain file holding its link text). Its names are those of a plain checkout of HEAD, and no file of the read
 #     tree runs or is written: every script and module the key code could start or import is planted there and leaves a marker when it runs.
 #  8. (T276 P2) the names ci/order.py writes for the dispatcher are what ci/keys.sh prints, and lib.sh named_key gives back the key of each
-#  9. (T302 S1) a core's version and name lines move no bitstream key (nor the host key); mono_env, a field its build reads, moves its key
+#  9. (T302 S1) a large core's version and name lines move no bitstream key (nor the host key); mono_env, a field its build reads, moves its key
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 W="$(mktemp -d)"; trap 'rm -rf "${W:?}"' EXIT

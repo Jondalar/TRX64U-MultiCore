@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Pack the MultiCore update file (.txu) of one CI run (T152 D3/D5; ci/package.sh calls it).
 #
-#   tools/pack_txu_mc.sh --host <null_full.bit> --app <hostapp.app> --branch <name> --sha <8 digit commit> --commit <15 digit commit> --out <dir> [--version <bundle version>]
+#   tools/pack_txu_mc.sh --host <c64_basic.bit> --app <hostapp.app> --branch <name> --sha <8 digit commit> --commit <15 digit commit> --out <dir> [--version <bundle version>]
 #                        [--file-id <name part>] [--member <registry.u2a>]
 #
-# The host part is the bitstream the update stage writes into the flash (null_full.bit: the host with the null core in the partition, T123), the app part is
+# The host part is the bitstream the update stage writes into the flash (c64_basic.bit: the host's one full bitstream, T284), the app part is
 # OUR host application (the .app of stage trxapps, record and data as the boot ROM reads them). tools/txu_pack.py checks both like the host does before its first
 # erase (a .bit of the stated length, the XC7A50T, the host key stamp, an application record the boot ROM takes), writes <out>/trx64host_update_<file id>.txu
 # (--file-id, default the --sha; ci/package.sh passes ci/lib.sh file_id: the version on a tag) and

@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Read the cores' descriptors, cores/<name>/core.toml (T94 D1).
 
-A descriptor says what a core is (id, version, the contract it was written for, which
+A descriptor says what a core is (id, version, which
 application it runs, whether it is experimental) and which files are its layer: its `sources`
 are the pathspecs that were the `core:<name>` section of host/layers.txt before, and they are
 what ci/lib.sh hashes into that core's keys.
 
-  tools/core_toml.py list                 core names, in build order (every descriptor, the flash filler too)
+  tools/core_toml.py list                 core names, in build order
   tools/core_toml.py list [cor|cfw]       (with cor or cfw: only the cores of that delivery; cfw also names the large cores that
                                           have only cores/<name>/mono/core.toml)
-  tools/core_toml.py list-cor             the cores a user starts: the same without the flash filler (T123) and the build-only cores (T115)
+  tools/core_toml.py list-cor             the cores a user starts as a partial .cor: those whose delivery is not cfw
   (a core with `pipeline = false` is left out of all three lists: T92 D-17e)
   tools/core_toml.py sources <name>       the core's pathspecs, one per line
   tools/core_toml.py env <name>           the core's mono_env, one NAME=value per line (a value may hold spaces)
@@ -46,33 +46,14 @@ SCHEMA = {
     # the first 4 letters of the name when a core says none; "name" is at most 30 characters (D17)
     "short":        ("str",  False),
     "version":      ("str",  True),
-    "contract":     ("int",  True),
     "app":          ("str",  True),     # "blueprint" | "ultimate" | "none"
     "order":        ("int",  True),     # build order; the reference core is 0
     "experimental": ("bool", True),
     "sources":      ("list", True),
-    "ooc":          ("list", False),    # extra options for the out-of-context synthesis
-    "features":     ("list", False),    # "TRX_FEATURES=jtag", "TRX_SID=redip2"
     "roms":         ("list", False),    # names only, never files (clean room)
-    # the partition top, when it is not this core's own layer2_<id>.v: a core that is another core's
-    # gateware with other parameters (cores/amiga1200) names that file here, so the contract check
-    # sees it too instead of silently skipping the core.
-    "top":          ("str",  False),
-    # Vivado directives for this core's place and route against the host (host/core.tcl reads T79_PLACE and
-    # T79_ROUTE); ci/bitstream_layers.sh sets them for this core only, so the host key and the other cores stay.
-    "place":        ("str",  False),
-    "route":        ("str",  False),
-    # T123: the core is not a machine but the filler of the core partition in the host update file's bitstream (cores/null). It is built
-    # like any core and never packed as a .cor, listed in a release or shown in the boot menu: list-cor leaves it out.
-    "flash_filler": ("bool", False),
-    # T115: the core is built only so that something else can be built against it (cores/c64ref: the host's static is routed with it). It is
-    # never shipped: no .cor, no release set, no boot menu entry, no app. list-cor leaves it out like the flash filler; the flash filler's own
-    # checks (the host key in its image, the static diff) are not part of it.
-    "build_only":   ("bool", False),
-    # How the core reaches a board (T113 Q12, T115). "cor" (the default) is a partial bitstream for layer 2 and the
-    # bundle of tools/cor_pack.py. "cfw" is a monolithic full bitstream - host and core flat in one design, built by
-    # cores/<id>/mono/build_mono.tcl (ci/bitstream_mono.sh) - that the host starts as a .cfw (tools/pack_cfw_mc.sh). A
-    # "cfw" core is not implemented against the host (ci/bitstream_layers.sh skips it) and has no .cor.
+    # How the core reaches a board (T113 Q12, T115). "cfw" (a large core, T284: the only kind from 0.4.x) is a full bitstream - host and core flat in one design, built
+    # by cores/<id>/mono/build_mono.tcl (ci/bitstream_mono.sh); its .cor is packed by tools/pack_large_cor.sh. "cor" (the default of a descriptor that says nothing) is
+    # a plain descriptor with no flat build.
     "delivery":     ("str",  False),
     # The environment of that flat build, "NAME=value" each (the variant: TRX_DEFS, TRX_Z80, TRX_REU, ... of build_mono.tcl).
     "mono_env":     ("list", False),
@@ -90,8 +71,6 @@ SCHEMA = {
     # parses no TOML. Absent = HEAP_DEFAULT, the heap every core had before. 0 = the region left behind the linked image and the stack reserve (P4-1). Otherwise at
     # least HEAP_MIN, a multiple of 16, at most HEAP_MAX; whether the image fits with it is the packer's check.
     "heap":         ("int",  False),
-    # T170: the ports a large core's layer 2 has beyond the contract's 247 (tools/contract_ports.py): the flat build has no partition to bound it
-    "layer2_extra": ("list", False),
 }
 # T239.3 D25, V-4: cores/<id>/app/sdk.toml, the TOML B of a core's app (tools/libtab.py, tools/app_build.py read the tables [[library]] and [sizes]) and, in its [app] table, the switches of
 # a core on its way onto the SDK. It lies in the core's app part (cores/*/app/** is no part of a bitstream key), not in
@@ -272,8 +251,6 @@ def check():
             bad += err("app %r is none of %s" % (t.get("app"), ", ".join(APPS)))
         if "delivery" in t and t["delivery"] not in DELIVERIES:
             bad += err("delivery %r is none of %s" % (t["delivery"], ", ".join(DELIVERIES)))
-        if "layer2_extra" in t and not is_large:
-            bad += err("layer2_extra belongs to a large core's cores/%s/mono/core.toml (the flat build has no partition to bound the ports)" % name)
         if is_large and t.get("delivery") != "cfw":
             bad += err("a large-core descriptor (mono/core.toml) says delivery = \"cfw\"")
         if t.get("delivery") == "cfw":
@@ -290,9 +267,6 @@ def check():
                 bad += err("mono_env entry %r is not NAME=value" % e)
         if not re.match(r"^\d+\.\d+\.\d+$", str(t.get("version", ""))):
             bad += err("version %r is not <major>.<minor>.<patch>" % t.get("version"))
-        cv = open(os.path.join(ROOT, "contract", "VERSION"), encoding="utf-8").read().strip()
-        if str(t.get("contract")) != cv:
-            bad += err("contract %s is not the contract/VERSION %s" % (t.get("contract"), cv))
         if not is_large and t.get("order") in seen:
             bad += err("order %s is also %s's" % (t.get("order"), seen[t["order"]]))
         if not is_large:
@@ -326,9 +300,7 @@ def main():
             names += [n for n, _, t in large_descriptors() if n not in names and in_pipeline(t)]
         print("\n".join(names))
     elif a[:1] == ["list-cor"]:
-        print("\n".join(n for n, _, t in descriptors() if in_pipeline(t) and not t.get("flash_filler") and not t.get("build_only") and delivery_of(t) != "cfw"))
-    elif a[:1] == ["flash-fillers"]:        # T265 P5: the cores that fill the flash image with the host (ci/order.py, ci/fetch_bits.py target host)
-        print("\n".join(n for n, _, t in descriptors() if in_pipeline(t) and t.get("flash_filler")))
+        print("\n".join(n for n, _, t in descriptors() if in_pipeline(t) and delivery_of(t) != "cfw"))
     elif a[:1] == ["list-own-app"]:
         print("\n".join(own_app_cores()))
     elif a[:1] == ["pre-release-only"]:
@@ -354,5 +326,5 @@ def main():
         raise SystemExit(__doc__)
 
 
-if __name__ == "__main__":        # importable: contract_ports.py reads the descriptors too
+if __name__ == "__main__":        # importable
     main()

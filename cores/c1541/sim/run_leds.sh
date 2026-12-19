@@ -12,7 +12,7 @@ w="$root/cores/$core/layer2_$core.v"
 case "$core" in
   c128) top="$root/cores/c128/mono/top.v" ;;
   c264|vc20) top="$root/cores/$core/mono/host/top.v" ;;
-  *)    top="$root/host/top.v" ;;
+  *)    echo "no flat top known for core $core (the host has no drive, T284)" >&2; exit 2 ;;
 esac
 tb() { # name map.v
   iverilog -g2012 -o "$out/$1.vvp" -s tb_drive_leds_map "$here/tb_drive_leds_map.v" "$2"

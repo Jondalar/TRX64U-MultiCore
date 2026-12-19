@@ -3,7 +3,7 @@
 ci/bitstream*.sh read them as they read the builder's cache.
 
   ci/fetch_bits.sh [host | large:<id>]    no argument: every entry of ci/keys.sh and of ci/imports.py (imp-<id>-<key>: trx64u.cor, trx64uk.cor, D43);
-                                               host: the host and aux (T265 P5); large:<id>: its flat entry
+                                               host: the host and aux (T284: the host is one flat full build); large:<id>: its flat entry
   ci/fetch_bits.sh --names [host | large:<id>]   print the entry names only (the collect job keys GitHub's cache with them, D40)
     env  CI_BIT_CACHE   the directory the entries are restored into (default $RUNNER_TEMP/bit)
          CI_HANDOFF     gets bit-releases.json: per entry the release tag and id and the SHA-256 of SHA256SUMS and of every asset (ci/package.sh puts it into manifest.json)
@@ -12,8 +12,7 @@ ci/bitstream*.sh read them as they read the builder's cache.
 
 Per entry, nothing is trusted before it has passed these checks: the release is published (not a draft); it has SHA256SUMS; every asset has the SHA-256 that GitHub lists
 for it (`digest`) and the one SHA256SUMS lists, and SHA256SUMS lists no asset that is missing; reports.tar.gz holds plain files with plain names only; manifest.json (when
-the entry has one) lists files whose SHA-256 are the ones restored - a *.dcp is the one kind that may be absent (bit-host-<H> leaves the host's static_routed.dcp out: it is the
-release dcp-host-<H> of its own, T279 D6, which a run never fetches; ci/host_dcp.py takes it for a release); host.bit, when present, has the SHA-256 the manifest names as host_sha. The directory is made beside the cache and renamed into place with DONE as its last file, so a failed fetch leaves no entry.
+the entry has one) lists files whose SHA-256 are the ones restored; the host entry's c64_basic.bit has the SHA-256 the manifest names as host_sha. The directory is made beside the cache and renamed into place with DONE as its last file, so a failed fetch leaves no entry.
 
 D40: the collect job restores $CI_BIT_CACHE from GitHub's cache. An entry found there is used again when it has DONE, its record in .releases/<entry>.json
 (written after its fetch) and every asset file the record lists with that SHA-256 (reports.tar.gz is unpacked at the fetch, so it is not on disk); any other entry
@@ -83,7 +82,7 @@ def entry_names():
 def select(names, target):
     if not target:
         return list(names)
-    if target == "host":        # T265 P5: the host gateware and aux (what ci/order.py orders for the target host)
+    if target == "host":        # the host gateware and aux (what ci/order.py orders for the target host)
         want = {"host", "aux"}
     elif target.startswith("large:"):
         want = {"mono-" + target[6:]}
@@ -262,14 +261,12 @@ def fetch_entry(api, entry, cache):
             for n, want in files.items():
                 p = os.path.join(tmp, n)
                 if not os.path.isfile(p):
-                    if n.endswith(".dcp"):
-                        continue
                     raise FetchError("%s: manifest.json lists %s, the release lacks it" % (tag, n))
                 if sha256_file(p) != want:
                     raise FetchError("%s: %s differs from manifest.json" % (tag, n))
-            hb = os.path.join(tmp, "host.bit")
+            hb = os.path.join(tmp, "c64_basic.bit")
             if entry.startswith("host-") and os.path.isfile(hb) and manifest.get("host_sha") and sha256_file(hb) != manifest["host_sha"]:
-                raise FetchError("%s: host.bit is not the host_sha of its manifest" % tag)
+                raise FetchError("%s: c64_basic.bit is not the host_sha of its manifest" % tag)
         open(os.path.join(tmp, "DONE"), "w").close()
         shutil.rmtree(final, ignore_errors=True)
         os.chmod(tmp, 0o755)

@@ -7,7 +7,6 @@
 id           = "amiga1200"
 name         = "Amiga 1200 (AGA, 68020)"
 version      = "0.6.0"
-contract     = 2
 app          = "blueprint"     # the generic core application; the A1200's record is amiga1200_desc: its own app cores/amiga1200/app (T213.3), not the shared one
 delivery     = "cfw"
 order        = 5
@@ -16,7 +15,5 @@ experimental = true
 mono_env     = ["TRX_FEATURES=jtag", "TRX_DEFS=NO_C64VIDEO"]   # T164 WP18: no VIC path, no C64 text (hdmi_out); Ethernet stays
 # T259 D30: the A/V port shows the frame buffer's scan-out (mono/host/hdmi_out.v av_rgb); of what leaves layer 2 only av_hs / av_vs are used (the chipset's raw
 # syncs, from which mono/host/top.v takes the machine's rate). The shared cores/amiga/layer2_amiga.v declares just these two beyond the contract.
-layer2_extra = ["av_hs", "av_vs"]
 sources      = ["cores/amiga1200", "cores/amiga", ":(exclude)cores/amiga/sim", ":(exclude)cores/amiga/mono"]
-top          = "cores/amiga/layer2_amiga.v"
 roms         = ["Kickstart 3.1"]

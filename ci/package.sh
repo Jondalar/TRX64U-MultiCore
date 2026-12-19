@@ -16,9 +16,9 @@
 # The 100T bitstream is not part of this: the builder's target ue2 makes it by hand (T239.1 D16).
 #
 # T239.5 D13, D14: the matrix's whole package (ci/lane.sh package package, .github/workflows/matrix.yml) runs this script with CI_LANE_COR set, the directory that
-# holds each core lane's deliverable (deliver-<id>/<id>.cor, ci/lane.sh core:<id> deliver). Its trxapps hand-over is what the SDK lane and the host menu lane built:
-# no coreapps/. A core with an app of its own (tools/core_toml.py lanes) then takes its .cor from its lane, unchanged and checked against this package's host; every
-# other .cor core whose core.toml says app = blueprint gets a copy of the shared image. Without CI_LANE_COR (a run outside the matrix) a large core with an app of
+# holds each core lane's deliverable (deliver-<id>/<id>.cor, ci/lane.sh core:<id> deliver). Its trxapps hand-over is what the SDK lane and the host menu lane built.
+# A core with an app of its own (tools/core_toml.py lanes) takes its .cor from its lane, unchanged and checked; every other large core is packed with the shared
+# image (coreapp.bin). Without CI_LANE_COR (a run outside the matrix) a large core with an app of
 # its own is left out, out loud.
 #
 set -euo pipefail
@@ -31,7 +31,7 @@ red_reset package
 
 # T174 D2 7/8 + D4: the complete release package (every .cor, the imports, the bundle). The parent starts this child on main, integ-*, release/*,
 # tags (plan scope `full`) and when update files are asked for; a feature branch gets its touched .cor files from the child `cor` (ci/cor.sh).
-# The bitstream lanes (T100 D10): stage bit-host (host + reference core + aux designs), bit-<core> per DFX core, large-<core> per large
+# The bitstream lanes (T100 D10): stage bit-host (the host, one flat full build, and the aux designs), large-<core> per large
 # core, each in its own hand-over directory - one writer per directory, so lanes in parallel never touch each other's files (a shared
 # directory would be emptied by the stage_dir of whichever lane starts last). They are merged here into one directory with the layout
 # the rest of this script reads (stage bit-c64u: the files of every lane, wns.txt / plan_result.txt joined, layers.json merged).
@@ -74,7 +74,6 @@ else
   for lane in $(python3 "$ROOT/ci/plan.py" lanes); do
     case "$lane" in
       host) st=bit-host ;;
-      core:*) st="bit-${lane#core:}" ;;
       *) continue ;;
     esac
     if [ -f "$HANDOFF/$st/DONE" ]; then lanedirs+=("$HANDOFF/$st")
@@ -87,11 +86,10 @@ else
   merge_lanes "$c64u" "${lanedirs[@]}"      # (bit-host is the first: its key and from are the package's)
 fi
 for g in "$c64u"/*.bit "$c64u"/*.rpt "$c64u"/*.gz "$c64u"/*.steps.txt; do [ ! -e "$g" ] || cp "$g" "$out/"; done
-# layered build (T87): the host id/sha and per core the key and the partial's SHA-256 go into the manifest
+# the host's key, id and SHA-256 go into the manifest
 [ ! -f "$c64u/layers.json" ] || cp "$c64u/layers.json" "$out/layers.json"
 cp "$c64u/wns.txt" "$out/wns.c64u.txt"
 [ -f "$c64u/plan_result.txt" ] && cat "$c64u/plan_result.txt"
-# Every core's partial and full image goes into the package: the pre-release is how a build reaches the Mac and the board. The .cor files come from these.
 
 # Our own applications (T94 P6): the host boot app goes into the package so an update file can be made
 # from exactly this run, and the blueprint images are what the .cor bundles below are packed with. Until
@@ -116,7 +114,7 @@ cp "$trxapps/trxapps_commit" "$out/trxapps_commit"
 # copy that ships is stamped with this run's version (the field TRXVSTAMP: in the image, host-app/target/common/rules.mk), before the .txu and the
 # update files are made from it; the cache itself stays as it is. A long branch name is cut so the commit stays whole.
 # T221: three fields, each from its own SemVer file: the host menu (TRXVSTAMP), the host gateware shown in the "host" chip (TRXHSTAMP) and the bundle (TRXBSTAMP).
-# The core app of a blueprint core carries its own version (TRXVSTAMP, coreapp/version.toml); its copies are stamped below, before a .cor is packed with them.
+# The core app carries its own version (TRXVSTAMP, coreapp/version.toml); it is stamped here, before a .cor is packed with it.
 for fld in "TRXVSTAMP hostapp" "TRXHSTAMP host" "TRXBSTAMP bundle"; do
   python3 -I "$ROOT/tools/stamp_version.py" stamp "$out/hostapp.app" "$out/hostapp.elf" --marker "${fld% *}" --version "$("$ROOT/ci/version.sh" "${fld#* }")" \
     || mark_red package stamp "tools/stamp_version.py could not stamp ${fld% *} into the host app"
@@ -129,54 +127,10 @@ python3 -I "$ROOT/tools/stamp_version.py" stamp "$out/coreapp.bin" "$out/coreapp
 cp "$out/hostapp.app" "$out/hostrecovery.bin"
 cmp -s "$out/hostapp.app" "$out/hostrecovery.bin" || mark_red package recovery "hostrecovery.bin is not a copy of hostapp.app"
 
-# The applications the .cor bundles are packed with (stage trxapps, coreapps/): the blueprint image of every blueprint core, and for a core with a TOML B of its own
-# (cores/<id>/app/sdk.toml, tools/core_toml.py list-own-app) its app linked from the SDK package (T239.3 V-5, D25: the other cores keep the shared image until each is pulled). trx64 is a
-# Gideon-base build that lives in another tree and is not built in this repository (T93 5.2); a core without an application is named and skipped by
-# pack_cores_mc.sh.
-coreapps="$out/.coreapps"
-mkdir -p "$coreapps"
+# The one application image every large core without an app of its own is packed with is coreapp.bin (stage trxapps); a core with an app of its own (cores/<id>/app/sdk.toml)
+# is packed by its matrix lane. own_lanes lists those (tools/core_toml.py lanes).
 lane_cor="${CI_LANE_COR:-}" own_lanes=""
-if [ -n "$lane_cor" ]; then
-  # T239.5 D14: the lanes hand over the shared image (the SDK lane) and no coreapps/: a copy of it for every .cor core that runs it (app = blueprint in its core.toml,
-  # and no core lane); the .cor of a core lane comes from its lane, below
-  own_lanes="$(python3 -I "$ROOT/tools/core_toml.py" lanes)" || { echo "tools/core_toml.py lanes failed" >&2; exit 1; }
-  for c in $(python3 -I "$ROOT/tools/core_toml.py" list-cor); do
-    if awk -v c="$c" '$1 == c { f = 1 } END { exit !f }' <<< "$own_lanes"; then continue; fi
-    app="$(python3 -I "$ROOT/tools/core_toml.py" get "$c" app)"
-    [ "$app" != blueprint ] || cp "$trxapps/coreapp.bin" "$coreapps/$c.app"
-  done
-else
-  cp "$trxapps/coreapps"/*.app "$coreapps/"
-  # V-5: a core with a TOML B of its own must have its linked app here, and it is not the blueprint image the others were copied from (the stage checks it too; a hand-over from the cache or an older run must not slip past)
-  own_apps="$(python3 -I "$ROOT/tools/core_toml.py" list-own-app)" || mark_red package own-app "core_toml.py list-own-app failed"
-  for c in $own_apps; do
-    [ -s "$coreapps/$c.app" ] || mark_red package "$c" "stage trxapps made no linked app for $c (TOML B of its own)"
-    ! cmp -s "$coreapps/$c.app" "$trxapps/coreapp.bin" || mark_red package "$c" "coreapps/$c.app is the shared image, not the app linked from the SDK package"
-  done
-fi
-apps=("$coreapps"/*.app)
-if [ -e "${apps[0]}" ]; then
-  python3 -I "$ROOT/tools/stamp_version.py" stamp "${apps[@]}" --version "$("$ROOT/ci/version.sh" coreapp)" \
-    || mark_red package stamp "tools/stamp_version.py could not stamp the version into the blueprint core apps"
-fi
-ls -l "$coreapps"
-
-# The .cor files of this package, packed here instead of by hand on the Mac (T100 §5, 2026-10-14).
-# Alex waited for a person for them after every run: a .cor is the partial plus the core's
-# application, bound to the AXSS word of THIS package's c64_basic.bit, and the boot app refuses it
-# on any other host - so it can only be packed once the host of this very run is routed, and it is
-# the one file he needs on the stick. A core without an application in the stage is named and
-# skipped, exactly as on the Mac.
-if [ -f "$out/c64_basic.bit" ]; then
-  "$ROOT/tools/pack_cores_mc.sh" --bits "$out" --app-dir "$coreapps" --out "$out" || {
-    echo "packing the .cor files failed; the package keeps the bitstreams" >&2
-    rm -f "$out"/*.cor
-    mark_red package cor "packing the .cor files failed"
-  }
-else
-  echo "no c64_basic.bit (the host is red): no .cor can be packed against it"
-fi
-rm -rf "$coreapps"
+[ -z "$lane_cor" ] || own_lanes="$(python3 -I "$ROOT/tools/core_toml.py" lanes)" || { echo "tools/core_toml.py lanes failed" >&2; exit 1; }
 
 # The large .cor of every large core (T115 D9, Alex 2026-10-28: our cores always as .cor, with logo and metadata): the flat bitstream
 # of stage bit-mono and the generic core application of stage trxapps, packed by tools/pack_large_cor.sh (python3 only); the name and
@@ -230,31 +184,24 @@ else
 fi
 
 # T239.5 D13, D14: the .cor of every core lane (a core with an app of its own, tools/core_toml.py lanes) as its lane packed it (ci/lane.sh core:<id> package): its own
-# app, no byte changed here. A partial core's .cor must name this package's host (the AXSS word of c64_basic.bit), as pack_cores_mc.sh checks the ones it packs.
+# app, no byte changed here.
 if [ -n "$lane_cor" ]; then
-  hk=""; [ ! -f "$out/c64_basic.bit" ] || hk="$(python3 "$ROOT/tools/cor_pack.py" hostkey "$out/c64_basic.bit")"
-  cv="$(cat "$ROOT/contract/VERSION")"
   while read -r c kind; do
     [ -n "$c" ] || continue
     f="$lane_cor/deliver-$c/$c.cor" src="from its matrix lane"
     # T239.5 D24: a lane this run did not start (the plan does not touch it): its .cor of the base's package (ci/base_cor.py, the artifact base-cor), checked as a lane's
     if [ ! -s "$f" ] && [ -s "$HANDOFF/base-cor/$c.cor" ]; then f="$HANDOFF/base-cor/$c.cor" src="from the base's package ($(cut -c1-60 "$HANDOFF/base-cor/FROM" 2>/dev/null))"; fi
     if [ ! -s "$f" ]; then mark_red package "cor-$c" "the lane core:$c delivered no $c.cor ($f)"; continue; fi
-    chk=()
-    if [ "$kind" = dfx ]; then
-      if [ -z "$hk" ]; then mark_red package "cor-$c" "no c64_basic.bit (the host is red): $c.cor cannot be checked against this package's host"; continue; fi
-      chk=(--contract "$cv" --host-key "$hk")
-    fi
-    if python3 "$ROOT/tools/cor_pack.py" check ${chk[@]+"${chk[@]}"} "$f" > /dev/null; then
+    if python3 "$ROOT/tools/cor_pack.py" check "$f" > /dev/null; then
       cp "$f" "$out/$c.cor"
-      echo "=== $c.cor ($kind): $src, $(wc -c < "$f") bytes, checked ${chk[*]:-as a flat .cor}"
+      echo "=== $c.cor ($kind): $src, $(wc -c < "$f") bytes, checked as a flat .cor"
       # D24: the SD files of a core taken from the base's package come from there too (a lane that ran delivers its own below)
       if [ "$f" = "$HANDOFF/base-cor/$c.cor" ] && [ -d "$HANDOFF/base-cor/SD/cores/$c" ]; then
         mkdir -p "$out/SD/cores"; cp -R "$HANDOFF/base-cor/SD/cores/$c" "$out/SD/cores/"
         echo "=== SD/cores/$c/ from the base's package: $(find "$HANDOFF/base-cor/SD/cores/$c" -type f | wc -l | tr -d ' ') files"
       fi
     else
-      mark_red package "cor-$c" "$c.cor of the lane core:$c fails tools/cor_pack.py check ${chk[*]:-(a flat .cor)}"
+      mark_red package "cor-$c" "$c.cor of the lane core:$c fails tools/cor_pack.py check"
     fi
   done <<< "$own_lanes"
   # T239.5 D21: the files a core lane delivers for the SD card (deliver-<id>/SD/..., T260 D6) go into this package's SD/ tree as they are, for every core that delivers one
@@ -304,16 +251,15 @@ python3 "$ROOT/tools/check_package_layout.py" "$out" || mark_red package layout 
 
 sha="$(git -C "$ROOT" rev-parse --short=8 HEAD)"
 
-# T152 D3/D5: the MultiCore update file (.txu, trx64host_update_<file_id>.txu: the version on a tag, else the commit) of this run: the host bitstream the update stage writes into the flash (null_full.bit, the host with the null core
-# in the partition, T123) and OUR host app, both from this run. The host part carries the host key (its AXSS stamp) and the host-app interface version it
-# provides; the app part the interface it needs. tools/txu_pack.py checks both like the host does before the first erase. No null_full.bit (the host lane is
+# T152 D3/D5: the MultiCore update file (.txu, trx64host_update_<file_id>.txu: the version on a tag, else the commit) of this run: the host bitstream the update stage writes into the flash (c64_basic.bit, the host's one full bitstream) and OUR host app, both from this run. The host part carries the host key (its AXSS stamp) and the host-app interface version it
+# provides; the app part the interface it needs. tools/txu_pack.py checks both like the host does before the first erase. No c64_basic.bit (the host lane is
 # red or left nothing): the file is not made and the red target says so - an app-only .txu is not made here on purpose, the update stage works from a whole run.
 # T239.4.2 D9: the registry app rides in the .txu as its member; the host writes it to /Flash/trx/registry.u2a (no registry.u2a: pack_txu_mc.sh refuses, the target is red).
-if [ -f "$out/null_full.bit" ] && [ -f "$out/hostapp.app" ]; then
-  "$ROOT/tools/pack_txu_mc.sh" --host "$out/null_full.bit" --app "$out/hostapp.app" --branch "$(branch_slug)" --sha "$sha" --file-id "$(file_id)" --version "$("$ROOT/ci/version.sh" bundle)" \
+if [ -f "$out/c64_basic.bit" ] && [ -f "$out/hostapp.app" ]; then
+  "$ROOT/tools/pack_txu_mc.sh" --host "$out/c64_basic.bit" --app "$out/hostapp.app" --branch "$(branch_slug)" --sha "$sha" --file-id "$(file_id)" --version "$("$ROOT/ci/version.sh" bundle)" \
     --commit "$(git -C "$ROOT" rev-parse --short=15 HEAD)" --out "$out" --member "$out/registry.u2a" || mark_red package txu "tools/pack_txu_mc.sh could not pack the .txu"
 else
-  echo "no null_full.bit or hostapp.app in this package: no .txu"
+  echo "no c64_basic.bit or hostapp.app in this package: no .txu"
 fi
 BITDIR="$c64u" HANDOFF_DIR="$HANDOFF" SDK_PIN="${SDK_PIN:-}" python3 - "$out" "$sha" "$(git -C "$ROOT" rev-parse HEAD)" "$(branch_slug)" "$(cat "$trxapps/trxapps_commit")" "$("$ROOT/ci/version.sh" bundle)" \
   "$("$ROOT/ci/version.sh" host)" "$("$ROOT/ci/version.sh" hostapp)" "$("$ROOT/ci/version.sh" coreapp)" "$ROOT" <<'PY'

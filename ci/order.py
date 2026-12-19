@@ -19,8 +19,8 @@ The entries are the cache entry names ci/keys.sh prints (host-<H>, aux-<A>, mono
 missing when that release does not exist or is still a draft. work-order.json is `{"version": 1, "sha": ..., "lanes": [...], "entries": [...]}`; entries lists the missing
 ones, in the order of keys.sh, and the builder reads nothing else of it (builder pull/order.py). An empty list means no gateware is built for this run.
 
-What a run needs: a package (or update) child needs every entry, because the package carries every core; a feature branch's cor child needs the flat
-bitstream of its large core; the target `host` (T265 P5) the host and aux; a run with neither needs none.
+What a run needs: a package (or update) child needs every entry, because the package carries every core; a feature branch's cor child needs the flat bitstream of
+its large core; the target `host` the host and aux (T284: the host is one flat full build); a run with neither needs none.
 """
 import json
 import os
@@ -79,7 +79,7 @@ def needed(names, children, cor_targets):
         return list(names)
     want = set()
     for t in cor_targets:
-        if t == "host":       # T265 P5: the host gateware and its aux designs
+        if t == "host":       # the host gateware and its aux designs
             want |= {"host", "aux"}
         elif t.startswith("large:"):
             want.add("mono-" + t[6:])
@@ -99,11 +99,12 @@ def import_names():
 
 
 def job_missing(names, gone, cores, host_job):
-    """T239.5 D28: (host_missing, bits_missing). The job host-bits fetches the entries of the target host, the job bits of a core those of large:<id>; a job waits at the environment bitstreams only when one of them is not published. The same rule as the work order: `gone` is its test."""
+    """T239.5 D28: (host_missing, bits_missing). The job host-bits fetches the entries of the target host, the job bits of a core those of large:<id> (a core with
+    no mono entry fetches none); a job waits at the environment bitstreams only when one of them is not published. The same rule as the work order: `gone` is its test."""
     host = host_job and any(gone(n) for n in needed(names, ["cor"], ["host"]))
     bits = []
     for c in cores:
-        if any(gone(n) for n in needed(names, ["cor"], ["large:" + c])):
+        if any(group_of(n) == "mono-" + c for n in names) and any(gone(n) for n in needed(names, ["cor"], ["large:" + c])):
             bits.append(c)
     return host, bits
 

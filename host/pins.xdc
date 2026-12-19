@@ -161,11 +161,10 @@ set_property BITSTREAM.GENERAL.COMPRESS TRUE [current_design]
 #
 # T84 D5b (Alex, 2026-10-14): that identity is the HOST KEY, the first 8 hex digits of the key the
 # build cache uses to decide "same host" (ci/lib.sh host_key, exported as TRX_HOST_KEY8 by
-# ci/bitstream_layers.sh). It is derived from the host's own sources, so the same sources always
+# ci/lib.sh build_host). It is derived from the host's own sources, so the same sources always
 # give the same number - a cache hit that copies an older image keeps it, which a TIMESTAMP would
 # not. USR_ACCESSE2 (top.v) hands it to the design and flash_axss() (bootrom.c) reads it out of the
-# flash image, so a .cor can name the host it was routed against and the boot app can refuse a
-# partial that belongs to another one. The key is applied by trx_axss (tools/vivado_lib.tcl) right
+# flash image, so the boot ROM can tell the host in the flash from the running one. The key is applied by trx_axss (tools/vivado_lib.tcl) right
 # before every full write_bitstream, NOT here: an XDC is restricted Tcl, an "if" in it is a CRITICAL
 # WARNING ([Designutils 20-1307]) and the skipped block left run 26 with no AXSS word at all. The
 # TIMESTAMP below is what a hand build without TRX_HOST_KEY8 keeps.

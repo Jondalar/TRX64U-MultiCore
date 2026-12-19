@@ -9,7 +9,6 @@
 
 FROM itself is documentation and is no input of any CI key (ci/code_hash.py is_doc, 2026-11-15), so it is not a probe of the `sources` either.
 The copies are NOT compared with host/: they may differ from it and from each other (a host fix reaches a large core only by copying it in on purpose).
-tools/host_pin.sh stays about host/ only.
 
   tools/check_large_copies.py            the checkout
   tools/check_large_copies.py selftest   a bare host name, a stray file, a missing FROM and a missing `set hd` must each be refused
@@ -21,8 +20,8 @@ import sys
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 TOK = r"[A-Za-z0-9_./$\-]+"
-NOT_INPUT = ("sim/", "formal/", "bootrom/", "icap_test/")          # host/ folders no build reads
-NOT_INPUT_FILES = ("build.tcl", "core.tcl", "layers.txt", "mig_ddr2.prj")
+NOT_INPUT = ("sim/", "formal/", "bootrom/")          # host/ folders no build reads
+NOT_INPUT_FILES = ("build.tcl", "layers.txt", "mig_ddr2.prj", "version.toml")
 
 
 def sh(root, *a):
@@ -95,7 +94,7 @@ def selftest():
         open(os.path.join(t, "cores", "x", "mono", "host", "FROM"), "w").write("Copy of host files, taken from host/ at commit abcdef123.\nFiles:\npins.xdc\n")
         open(os.path.join(t, "cores", "x", "mono", "build_mono.tcl"), "w").write("set hd     ../cores/x/mono/host\nread_xdc $hd/pins.xdc\n")
         open(os.path.join(t, "cores", "x", "mono", "core.toml"), "w").write(
-            'id = "x"\nname = "X"\nversion = "0.0.1"\ncontract = 2\napp = "blueprint"\norder = 99\ndelivery = "cfw"\nexperimental = true\nsources = ["cores/x"]\n')
+            'id = "x"\nname = "X"\nversion = "0.0.1"\napp = "blueprint"\norder = 99\ndelivery = "cfw"\nexperimental = true\nsources = ["cores/x"]\n')
         g("init", "-q")
         g("add", "-A")
         g("commit", "-q", "-m", "x")

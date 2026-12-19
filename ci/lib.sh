@@ -164,18 +164,9 @@ tool_versions() {
   { iverilog -V 2>/dev/null | head -1; ghdl --version 2>/dev/null | head -1; verilator --version 2>/dev/null | head -1; } | tr '\n' ' '
 }
 
-# gateware_key <part>: what decides a bitstream. The RTL and the build scripts
-# (not the benches), the constraints, Gideon's VHDL from vendor/gideon (so a
-# renewal of the copy that moves fpga/ counts, one that does not does not), the options that change the netlist, the part and the Vivado image.
-gateware_key() {
-  KEY_EXTRA="$1 vivado-env:2024.1 sid=${TRX_SID:-} slot=${T16_SLOT:-} features=${TRX_FEATURES:-} t79=${T79_HOST_ONLY:-}/${T79_PLACE:-}/${T79_ROUTE:-}/${T79_NO_DFX:-}/${T79_NO_DRIVE:-}/${T79_FLOOR:-} core=${TRX_CORE:-}" tree_key \
-    designs constraints cores tools/vivado_lib.tcl tools/vendor_gideon.sh tools/patches/gideon \
-    ':(exclude)designs/*/sim' ':(exclude)designs/*/build'
-}
-
 # mono_key <part> <core>: what decides the flat bitstream of a core with delivery = "cfw" (T113 Q12, ci/bitstream_mono.sh). The core's own sources and its
 # build variant (mono_env), plus the shared: files the build reads in place (vendor/icepi/hdmi, cores/common, the cores/common trx_* files, tools/vivado_lib.tcl, Gideon's
-# vendoring). NOT host/ and NOT the reference core: a large core builds from its own copy of the host files (cores/<id>/mono/host, part of its sources;
+# vendoring). NOT host/: a large core builds from its own copy of the host files (cores/<id>/mono/host, part of its sources;
 # T164 3a Q1, Alex 2026-11-01: "If that now needs a new core every time, then no include!" / "Copies instead."), so a change in host/ moves no large core's key
 # (run 1126 had rebuilt all of them for a host-only change). The shared files the host alone reads (host/gideon_vhdl.tcl) are left out of the key with host/.
 # The core's benches (sim/) and its measurement reports (mono/reports/) are in the core's sources for the layer check (ci/layers_check.sh) but are no input of the build.
@@ -188,11 +179,9 @@ mono_specs() {
   layer_specs "$lf" "core:$1"
   printf '%s\n' ":(exclude)cores/$1/sim" ":(exclude)cores/$1/mono/reports"
 }
-# T302 D2: a core's bitstream key (mono_key, ooc_key and core_key on top of it) takes of the core's descriptor only what its build reads: the files of `sources`
-# (hashed as files), mono_env and delivery (in the key's text), place and route (core_key's impl=, read by ci/keys.sh, ci/bitstream_layers.sh, ci/pack_one.sh). The
-# descriptor files themselves are not hashed (DESC_EXCLUDE: a core's own and one a core's sources reach in another core's folder), so a new version, name, order,
-# experimental or roms line builds nothing. A field the build starts to read goes into the key's text in the same change. Not the reference core (T302 §4):
-# its ooc key is the one it had (ooc_key below), because the host key holds it and the host entry's name is the one the host manifests and the packages keep.
+# T302 D2: a large core's bitstream key (mono_key) takes of the core's descriptor only what its build reads: the files of `sources` (hashed as files), mono_env and
+# delivery (in the key's text). The descriptor files themselves are not hashed (DESC_EXCLUDE: a core's own and one a core's sources reach in another core's folder), so
+# a new version, name, order, experimental or roms line builds nothing. A field the build starts to read goes into the key's text in the same change.
 DESC_EXCLUDE=(':(exclude,glob)cores/*/core.toml' ':(exclude,glob)cores/*/mono/core.toml')
 # desc_build <tree> <core>: the descriptor fields of the build that go into the key's text (T302 D2), on one line
 desc_build() {
@@ -273,13 +262,10 @@ layer_specs() {
     /^[[:space:]]*(#|$)/ { next }
     /^(host|shared|ignore):[[:space:]]*$/ { sec = $0; sub(/:.*/, "", sec); next }
     /^core:[A-Za-z0-9_-]+[[:space:]]*$/ { sec = $0; sub(/[[:space:]]+$/, "", sec); next }
-    /^reference:/ { sec = "reference"; next }
     sec == want { sub(/[[:space:]]+$/, ""); print }' "$1"
 }
 # layer_cores <layers file>: the core names in build order (core.toml order field).
 layer_cores() { core_toml_of "$(layer_root "$1")" list; }
-# layer_reference <layers file>: the core the static is routed with.
-layer_reference() { sed -n 's/^reference:[[:space:]]*//p' "$1" | head -1; }
 
 # feat_on <name>: 0 when the optional block is on in TRX_FEATURES (unset or empty = all on).
 feat_on() {
@@ -297,32 +283,111 @@ layer_shared_key() {
   KEY_EXTRA="shared" tree_key "${specs[@]}"
 }
 
-# host_key <part> [layers file]: D3 as amended in section 5 (run 400): the host files, the REFERENCE core's key (the static is routed together with the reference core, and its partial comes out of that very run), the host build options (the blocks that
-# live in the host, the placer/router knobs), part and Vivado. Nothing of a core section.
+# host_key <part> [layers file]: the host's content key (T284: one flat full build, no reference core, no partition). The files of the host: section, the shared: files
+# (the host and the large cores both read them), the host build options (the blocks that live in the host), part and Vivado. Nothing of a core section.
 host_key() {
   local lf="${2:-$ROOT/host/layers.txt}" specs l
   specs=(); while IFS= read -r l; do specs+=("$l"); done < <(layer_specs "$lf" host)
-  KEY_EXTRA="host ref-core=$(layer_reference "$lf"):$(ooc_key "$1" "$(layer_reference "$lf")" "$lf") shared=$(layer_shared_key "$lf") $1 vivado-env:2024.1 $(feat_state uci jtag streams)t79=${T79_PLACE:-}/${T79_ROUTE:-}/${T79_NO_DFX:-}/${T79_FLOOR:-}" tree_key "${specs[@]}"
+  KEY_EXTRA="host shared=$(layer_shared_key "$lf") $1 vivado-env:2024.1 $(feat_state jtag)" tree_key "${specs[@]}"
 }
-# ooc_key <part> <core> [layers file]: D4. That core's files, the options that change its
-# netlist (SID, slot, the blocks that live in the core), part and Vivado. No host in it.
-# T302 D2: the descriptor's build fields in the text, its file not hashed (DESC_EXCLUDE above). The reference core keeps its key as it was (T302 §4, §5:
-# coordinator, 2026-12-13, review): its descriptor file hashed, no build fields in the text. host_key holds that key (ref-core=), so with D2 on the reference
-# core the host key would move and the host entry named by the host manifests of the packages (ci/host_dcp.py) would be missing.
-ooc_key() {
-  local lf="${3:-$ROOT/host/layers.txt}" specs l desc="" excl=()
-  specs=(); while IFS= read -r l; do specs+=("$l"); done < <(layer_specs "$lf" "core:$2")
-  [ "${#specs[@]}" -gt 0 ] || { echo "ooc_key: $lf has no section core:$2" >&2; return 1; }
-  if [ "$2" != "$(layer_reference "$lf")" ]; then
-    desc=" $(desc_build "$(layer_root "$lf")" "$2")" || { echo "ooc_key: cores/$2: the descriptor cannot be read" >&2; return 1; }
-    excl=("${DESC_EXCLUDE[@]}")
+
+# --- helpers of the Vivado stages ---------------------------------------------------
+
+# vivado_filtered: the lines of Vivado's stdout that matter in the CI log.
+vivado_filtered() {
+  grep --line-buffered -E "^(ERROR|CRITICAL WARNING|===|Starting [A-Za-z ]+ Task|Phase [0-9]+ [A-Z])|^INFO: \[Route 35-|Number of Nodes with overlaps|Congested Area|^\|.*(Direction|NORTH|SOUTH|EAST|WEST)" || true
+}
+
+# wns_of <timing.rpt>: the worst setup slack of the summary, or "none".
+wns_of() { local w; w="$({ grep -A2 'WNS(ns)' "$1" || true; } | sed -n 3p | awk '{print $1}')"; printf '%s' "${w:-none}"; }
+
+# wns_fails <wns>: true when the slack is a number below zero.
+wns_fails() { [ "$1" != none ] && awk -v w="$1" 'BEGIN { exit !(w < 0) }'; }
+
+# worst_paths <timing.rpt>: the violated paths, short.
+worst_paths() {
+  grep -A14 "Slack (VIOLATED)" "$1" \
+    | grep -E "Slack \(VIOLATED\)|Source:|Destination:|Path Group:|Requirement:|Data Path Delay:|Logic Levels:" | head -48 || true
+}
+
+# steps_of <vivado.log>: Vivado's own timer per command, elapsed.
+steps_of() {
+  grep -E '^(create_project|link_design|generate_target|synth_ip|synth_design|opt_design|place_design|phys_opt_design|route_design|write_checkpoint|write_bitstream|report_[a-z_]+): Time \(s\)' "$1" \
+    | sed -E 's/^([a-z_]+): Time \(s\): cpu = ([0-9:.]+) ; elapsed = ([0-9:.]+).*/\1 \3 (cpu \2)/' || true
+}
+
+# entry_manifest <dir> key=value ...: manifest.json of a cache entry (strings, plus "files": sha256 of every file).
+entry_manifest() {
+  local dir="$1"; shift
+  python3 - "$dir" "$@" <<'PY'
+import hashlib, json, os, sys
+d = sys.argv[1]
+m = dict(a.split("=", 1) for a in sys.argv[2:])
+files = {}
+for f in sorted(os.listdir(d)):
+    p = os.path.join(d, f)
+    if os.path.isfile(p) and f not in ("manifest.json", "DONE"):
+        files[f] = hashlib.sha256(open(p, "rb").read()).hexdigest()
+m["files"] = files
+json.dump(m, open(os.path.join(d, "manifest.json"), "w"), indent=2)
+PY
+}
+
+# --- the host build (T284: one flat full build, no layers) -----------------------------
+
+# build_host <entry dir> <H> <part>
+# Builds host/build.tcl into host/build_host and moves the result into place atomically (cache_put). The entry holds c64_basic.bit (the host's full bitstream, the
+# one the flash image, the update files and the .txu carry), its reports and manifest.json (host_key, host_sha = SHA-256 of c64_basic.bit). The caller says why it
+# failed in $BUILD_WHY.
+# T84 D5b: the host's AXSS register carries the first 8 hex of the host key (host/pins.xdc, tools/vivado_lib.tcl trx_axss), so the boot ROM can tell the running
+# host from the one in the flash.
+build_host() {
+  local entry="$1" H="$2" part="$3" d b tmp wns r
+  d="$ROOT/host"; b="$d/build_host"; tmp="$(mktemp -d)"
+  heavy_lock required
+  export HOME=/tmp/vivado-home TRX_CACHE="${TRX_CACHE:-/cache/multicore}"
+  mkdir -p "$HOME" "$b"
+  rm -f "${b:?}/routed.dcp" "${b:?}/c64_basic.bit" "${b:?}/timing.rpt" "${b:?}/vivado.rc"
+  (cd "$d" && vivado_limited host "$b/vivado.rc" env TRX_BUILD=build_host TRX_HOST_KEY8="$(printf '%s' "$H" | cut -c1-8)" \
+     vivado -mode batch -nojournal -log build_host/vivado.log -source build.tcl) | vivado_filtered
+  if [ "$(cat "$b/vivado.rc" 2>/dev/null)" = 124 ]; then
+    echo "host $H: stopped at the time limit"; BUILD_WHY="timeout (stopped at the limit of the host run)"
+    rm -rf "${tmp:?}"; return 1
   fi
-  KEY_EXTRA="core $2 shared=$(layer_shared_key "$lf") $1 vivado-env:2024.1 sid=${TRX_SID:-} slot=${T16_SLOT:-} $(feat_state reu sampler turbo)drive=${T79_NO_DRIVE:-}$desc" \
-    tree_key "${specs[@]}" ${excl[@]+"${excl[@]}"}
+  if [ ! -f "$b/c64_basic.bit" ] || [ ! -f "$b/timing.rpt" ]; then
+    BUILD_WHY="no bitstream"
+    echo "host $H: no bitstream; post-synthesis utilization:"
+    grep -E "^\| (Slice LUTs|LUT as Memory|Slice Registers|Block RAM Tile|DSPs|Bonded IOB) " "$b/utilization_synth.rpt" 2>/dev/null || true
+    tail -40 "$b/vivado.log" 2>/dev/null || true
+    rm -rf "${tmp:?}"; return 1
+  fi
+  wns="$(wns_of "$b/timing.rpt")"
+  echo "WNS host $H: $wns ns"
+  grep -E "^\| (Slice LUTs|Slice Registers|Block RAM Tile|DSPs) " "$b/utilization.rpt" 2>/dev/null || true
+  grep -E "^=== (impl pass|kept:)" "$b/vivado.log" 2>/dev/null || true
+  if wns_fails "$wns"; then
+    BUILD_WHY="timing failed (WNS $wns ns)"
+    echo "timing failed for the host (WNS $wns ns); worst paths:"
+    worst_paths "$b/timing.rpt"
+    cp "$b/timing.rpt" "$HANDOFF_OUT/host.timing.rpt"
+    rm -rf "${tmp:?}"; return 1
+  fi
+  cp "$b/c64_basic.bit" "$tmp/c64_basic.bit"
+  cp "$b/timing.rpt" "$tmp/host.timing.rpt"
+  cp "$b/utilization.rpt" "$tmp/host.utilization.rpt"
+  for r in utilization_hier utilization_synth utilization_hier_synth cdc qor_suggestions design_analysis; do
+    cp "$b/$r.rpt" "$tmp/host.$r.rpt" 2>/dev/null || true
+  done
+  gzip -c "$b/vivado.log" > "$tmp/host.vivado.log.gz" 2>/dev/null || true
+  steps_of "$b/vivado.log" > "$tmp/host.steps.txt"
+  echo "--- Vivado steps, host (elapsed)"; cat "$tmp/host.steps.txt"
+  git -C "$ROOT" rev-parse --short=8 HEAD > "$tmp/from"
+  entry_manifest "$tmp" host_key="$H" host_id="$H" host_sha="$(sha256sum "$tmp/c64_basic.bit" | cut -d' ' -f1)" \
+    from="$(cat "$tmp/from")" part="$part" wns_ns="$wns" vivado="$(vivado -version 2>/dev/null | head -1)"
+  cache_put "$tmp" "$entry"
+  : > "$entry/DONE"
+  rm -rf "${tmp:?}"
 }
-# core_key <host key> <ooc key>: D5. A core's implementation depends on the host it is routed
-# against and its own synthesis; the implementation knobs are part of it.
-core_key() { printf '%s %s impl=%s/%s\n' "$1" "$2" "${T79_PLACE:-}" "${T79_ROUTE:-}" | sha256sum | cut -c1-16; }
 
 # T276 P2: a run computes the entry names once, in the dispatcher (ci/order.py writes entry-names.txt, the jobs download it and set CI_ENTRY_NAMES to it). A job
 # that has the file reads its keys from it and runs no ci/keys.sh; without CI_ENTRY_NAMES (dev.sh, the builder, a Mac) the callers compute the keys as before.
@@ -451,8 +516,8 @@ file_id() {
   if [ "$(ci_ref_type)" = tag ]; then "$CI_CODE/ci/version.sh" bundle; else git -C "$ROOT" rev-parse --short=8 HEAD; fi
 }
 
-# build_update_host <manifest.json> <null_full.bit> <hostapp.app> <outdir> <recovery_slot.app>: the MultiCore host update
-# file (trx64host_update_*.cfw/.ue2) from the same package; its bitstream is the host with the null core (T123). The application it installs
+# build_update_host <manifest.json> <c64_basic.bit> <hostapp.app> <outdir> <recovery_slot.app>: the MultiCore host update
+# file (trx64host_update_*.cfw/.ue2) from the same package; its bitstream is the host's one full bitstream (T284). The application it installs
 # is our own boot app from stage trxapps, so the commit it records is the manifest's trxapps_commit.
 # Before this existed the file was built on a Mac in the u64-build-env image and a release could not be
 # made without it (Alex, 2026-10-15: build it with the pipeline).

@@ -52,7 +52,7 @@ case "$child" in
             lim="$(env "CI_SIMS_CORES=${CI_SIMS_CORES:-$half}" "$HERE/sims.sh" --limit -t "${tier:-${SIMS_TIER:-2}}" ${benches[@]+"${benches[@]}"} 2>/dev/null)" || lim=""
             if [[ "$lim" =~ ^[0-9]+$ ]]; then echo "time limit for this sim child: $lim min (from the timeouts of the benches that run)"; cmd=(timeout -k 60 "${lim}m" "${cmd[@]}"); fi ;;
   vivado)   case "$target" in
-              host)         cmd=("$HERE/bitstream.sh" c64u --lane "$target") ;;
+              host)         cmd=("$HERE/bitstream.sh" c64u --lane host) ;;
               large:?*)     cmd=("$HERE/bitstream_mono.sh" --lane "${target#large:}") ;;
               ue2)          cmd=(env UE2_INPUT=true "$HERE/bitstream.sh" ue2) ;;
               *) echo "vivado target: host, large:<id> or ue2" >&2; exit 2 ;;

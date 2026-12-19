@@ -89,7 +89,7 @@ class OrderTest(unittest.TestCase):
         self.assertEqual(wo["entries"], [NAMES[0], NAMES[1], NAMES[2]])
 
     def test_jobs_wait_only_for_missing(self):                                            # T239.5 D28
-        kw = dict(children=["cor", "package"], cores=["vc20", "zx_next", "amiga1200"], host_bits=True)
+        kw = dict(children=["cor", "package"], cores=["zx_next", "amiga1200"], host_bits=True)
         for n in NAMES:
             self.gh.add_release("bit-" + n, {"SHA256SUMS": b"x"})
         self.run_order(**kw)
@@ -108,7 +108,7 @@ class OrderTest(unittest.TestCase):
         self.assertEqual(self.outputs["bits_missing"], '["zx_next","amiga1200"]')
 
     def test_collect_waits_for_a_missing_import(self):                                    # T239.5 D28: collect fetches the imports too
-        kw = dict(children=["cor", "package"], cores=["vc20"], host_bits=True)
+        kw = dict(children=["cor", "package"], cores=["amiga1200"], host_bits=True)
         for n in NAMES:
             self.gh.add_release("bit-" + n, {"SHA256SUMS": b"x"})
         self.run_order(**kw)
