@@ -16,8 +16,9 @@ card.
 
 The release contains these cores: C64 (`trx64u`, `trx64uk` with the VIC-II Kawari), VIC-20, Commodore PET, Commodore 16/Plus/4,
 Commodore 128, C64 with SuperCPU, Amiga 500, Amiga 1200, Atari 800 XL, NES, Super Nintendo, Neo Geo, Apple IIe, ZX Spectrum 48K/128K,
-ZX Spectrum Next, Amstrad CPC, ColecoVision, TI-99/4A, Defender and two demo cores from DDT. The port diagnostics core is in the
-pre-release builds only.
+ZX Spectrum Next, Amstrad CPC and two demo cores from DDT. The port diagnostics core is in the
+pre-release builds only. TI-99/4A, ColecoVision and Defender are no longer part of it: their author builds and releases them in his own
+repositories, and from 0.3.5 they come through the registry (see section 11.21 of the manual).
 
 All cores are experimental. The state of each core is in the
 [core table on GitHub Discussions](https://github.com/Jondalar/TRX64U-MultiCore/discussions/66) and in
