@@ -451,7 +451,7 @@ When the host cannot read the drive the line reads `There is no flash drive.` or
 
 > **WARNING** The format erases the boot menu (`boot.cfg`), the settings (`host.cfg`), the ROMs and every other file on `/Flash`. Use it only when Compact does not help. Copy the files back by FTP afterwards, and start the host again.
 
-8.16.9a A question of Compact, Delete the core copy or Format ignores a **RETURN** that arrives within 0.4 s of the question opening: it is the repeat of a held key. Press **RETURN** again to answer.
+8.16.9a A question of Compact, Delete the core copy or Format takes only a new press of **RETURN**. It ignores a **RETURN** within 1 s of the question opening, and a **RETURN** that follows the one before within 0.15 s: that is the repeat of a held key. Holding **RETURN** never answers. Release **RETURN**, then press it again to answer.
 
 8.16.10 A repair does not start while another job writes to the drive. The note reads `A flash job runs already` or `Busy (<job>): try again later`. A file of `/Flash` that FTP has open for writing blocks a repair too.
 

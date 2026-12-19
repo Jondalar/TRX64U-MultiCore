@@ -1737,12 +1737,12 @@ static void scenarios_t139(const char *out)
             CHECK(g_flashfmt_calls == 0 && has("Not done. Nothing was changed.") && g_esp_calls == ec && g_esp_off_calls == eo);
         }
         power_row("Format flash drive");
-        hostui_test_key(KEY_RETURN); g_bench_ticks += 100; hostui_test_key(KEY_RETURN);
+        hostui_test_key(KEY_RETURN); g_bench_ticks += 220; hostui_test_key(KEY_RETURN);
         CHECK((g_flashfmt_calls == 1 && has("/Flash formatted. Copy your files back by FTP.") && g_esp_calls == ec && g_esp_off_calls == eo) ||
               (printf("format: calls %d\n", g_flashfmt_calls), false));
         g_flashfmt_ok = false;
         power_row("Format flash drive");
-        hostui_test_key(KEY_RETURN); g_bench_ticks += 100; hostui_test_key(KEY_RETURN);
+        hostui_test_key(KEY_RETURN); g_bench_ticks += 220; hostui_test_key(KEY_RETURN);
         CHECK(g_flashfmt_calls == 2 && has("Format failed: there is no flash drive"));
         g_flashfmt_ok = true;
         printf("T327 host: format row checked, fails so far %d\n", fails);
@@ -5597,7 +5597,7 @@ static void scenarios_ui2(const char *out)
         set_pick("Compact");
         hostui_test_key(KEY_RETURN);
         bool cq2 = strstr(hostui_test_set_text(-2), "Compact /Flash, backup in DDR2? RETURN = yes, <- = no") != 0;
-        g_bench_ticks += 100;
+        g_bench_ticks += 220;
         hostui_test_key(KEY_RETURN);
         std::string t3 = tab_rows(3);
         bool compacted = strstr(hostui_test_set_text(-2), "Compacted 23 files: largest free run 1615 clusters (was 90)") != 0 && g_rig_fh == 0
@@ -5788,7 +5788,7 @@ static void scenarios_ui2(const char *out)
         g_rig_fh = 2; hc_fh_invalidate();                       // Q8: a tidy drive refuses Compact before the question: the job runs on a split one
         static std::string job_foot, write_foot;
         g_rig_fh_tick = [](int pct) { if (pct == 10) job_foot = hostui_test_foot(); if (pct == 60) write_foot = hostui_test_foot(); };
-        set_pick("Compact"); hostui_test_key(KEY_RETURN); g_bench_ticks += 100; hostui_test_key(KEY_RETURN);
+        set_pick("Compact"); hostui_test_key(KEY_RETURN); g_bench_ticks += 220; hostui_test_key(KEY_RETURN);
         g_rig_fh_tick = 0;
         foot = foot && job_foot == "<- stops" && write_foot == hc_foot(HCF_SET_WRITE) && write_foot.find("do not power off") != std::string::npos && write_foot.find("<-") == std::string::npos;   // the stop is honoured while the files are backed up; the write-back ignores it
         set_pick("Compact"); foot = foot && foot_is(run);         // the job is over: the row's own foot again
@@ -5880,7 +5880,7 @@ static void scenarios_ui2(const char *out)
             set_pick("Delete the core copy"); hostui_test_key(KEY_RETURN); q10 = q10 && question();
             hostui_test_key(KEY_RETURN); hostui_test_key(KEY_RETURN);               // M2 review: the key repeat of the RETURN that opened the question answers nothing
             q10 = q10 && question() && g_rig_fh_copy;
-            g_bench_ticks += 100; hostui_test_key(KEY_RETURN);                      // a press of a person
+            g_bench_ticks += 220; hostui_test_key(KEY_RETURN);                      // a press of a person
             q10 = q10 && note_is("Core copy deleted; the next large core start writes it again") && !g_rig_fh_copy;
             std::string gone = tab_rows(3);
             { char b[1024]; int sel = -1; hostui_test_settings(b, sizeof(b)); sscanf(b, "sel=%d|", &sel); int kk[HC_SET_KINDS_CAP]; q10 = q10 && sel >= 0 && sel < hc_set_kinds(kk) && kk[sel] == SK_COMPACT; }   // M2 review: the selection goes to the row before it, never to Format
@@ -5905,7 +5905,7 @@ static void scenarios_ui2(const char *out)
                 const int r0 = g_rig_fh_restores;
                 hostui_test_key(KEY_RETURN);
                 m1 = m1 && question() && strstr(hostui_test_set_text(-2), "Write the rewrite back") != 0;   // Compact is the restore, not a refusal
-                g_bench_ticks += 100; hostui_test_key(KEY_RETURN);
+                g_bench_ticks += 220; hostui_test_key(KEY_RETURN);
                 m1 = m1 && g_rig_fh_restores == r0 + 1;
                 g_rig_fh_backup = false; g_rig_fh_torn = false; g_rig_fh = 0; hc_fh_invalidate();
                 // L7: the backup place is read when the tab opens and at the key, not at an Application slot step
@@ -5932,10 +5932,14 @@ static void scenarios_ui2(const char *out)
                 g_flashfmt_calls = 0;
                 set_pick("Format flash drive"); hostui_test_key(KEY_RETURN); hostui_test_key(KEY_RETURN);
                 m2 = m2 && question() && g_flashfmt_calls == 0;
-                g_bench_ticks += 100; hostui_test_key(KEY_RETURN);
+                for (int i = 0; i < 20; i++) {                                                   // RETURN held: a repeat every 100 ms for 2 s answers nothing
+                    g_bench_ticks += 20; hostui_test_key(KEY_RETURN);
+                }
+                m2 = m2 && question() && g_flashfmt_calls == 0;
+                g_bench_ticks += 220; hostui_test_key(KEY_RETURN);                              // let go, then a new press
                 m2 = m2 && g_flashfmt_calls == 1;
                 g_rig_fh = 0; g_rig_fh_copy = true; hc_fh_invalidate();
-                ui2("T327", "M2", m2, "review 2026-12-19: a RETURN that comes with the question (the key repeat of the one that opened it) answers neither Compact nor Format; the first RETURN 500 ms later does");
+                ui2("T327", "M2", m2, "review 2026-12-19: a RETURN that comes with the question (the key repeat of the one that opened it) answers neither Compact nor Format, nor does RETURN held for 2 s; a new press 1.1 s later does");
             }
             // M3 on the page: a drive that refuses the removal says so, and the row stays
             {
@@ -6046,7 +6050,7 @@ static void review_rel035(const char *out)
             set_pick("Format flash drive");
             hostui_test_key(KEY_RETURN);                              // the question
             const int f0 = g_rig_fh_checks;
-            g_bench_ticks += 100; hostui_test_key(KEY_RETURN);                              // yes
+            g_bench_ticks += 220; hostui_test_key(KEY_RETURN);                              // yes
             ok = ok && g_rig_fh_checks > f0 && has(r == 0 ? "/Flash formatted." : "Format failed:");
         }
         g_flashfmt_ok = true;

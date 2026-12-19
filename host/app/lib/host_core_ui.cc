@@ -23,6 +23,7 @@
 #include <string.h>
 #include "hostsetup.h"
 #include "host_core_dl.h"
+#include "fmtconfirm.h"
 #include "host_core_fh.h"
 #include "host_core_flow_wifi.h"
 #include "regclient.h"
@@ -48,8 +49,11 @@ void hc_ui_init(const HcUiEnv *e)
 void hc_ui_changed(void) { g_changed = true; }
 void hc_ui_web_arg(int a) { g_web_arg = a; }
 static bool g_remote_ask;
-static uint32_t g_ask_t;                      // T327 Q7 review: when the question of Format / Compact / Delete the core copy opened (hc_now_ms): a RETURN this soon after is the key repeat of the one that opened it
-#define HC_ASK_REPEAT_MS 400                  // the first repeat of a held key comes 250-660 ms after the press (fmtconfirm.h); the host has no flag for a repeat, so the question takes no board RETURN in this time
+// T327 Q7 review: the question of Format / Compact / Delete the core copy takes a board RETURN only as a new press, by the rule of fmtconfirm.h (T111): not within
+// FMTC_MIN_GAP_MS of the question opening (the first repeat of a held key comes 250-660 ms after the press), and not within FMTC_REPEAT_MS of the previous RETURN,
+// which counts as the previous one even when it was ignored (a held key repeats faster than that, so holding RETURN never answers). The host has no flag for a repeat.
+static uint32_t g_ask_t;                      // when the question opened (hc_now_ms)
+static uint32_t g_ask_ret;                    // the last board RETURN while it is open (the one that opened it first)
 static char g_web_cfg_path[200], g_web_cfg_name[CONFIG_NAME_MAX + 1];
 void hc_ui_web_config(const char *path, const char *name)
 {
@@ -419,7 +423,7 @@ void hc_ui_settings_change(int kind, int dir)
             }
             const char *q = "Format /Flash? Every file on it is erased. RETURN = yes, <- = no";
             hc_nav_rw().pw_ask = 3;
-            g_ask_t = hc_now_ms();
+            g_ask_t = g_ask_ret = hc_now_ms();
             hc_ui_note(q, HCT_WARN);
             if (g_env.ask) {
                 g_env.ask(g_env.ctx, q, KEY_RETURN, KEY_ESCAPE);
@@ -477,7 +481,7 @@ void hc_ui_settings_change(int kind, int dir)
                 snprintf(q, sizeof(q), "Delete the core copy in /Flash/legacy? RETURN = yes, <- = no");
             }
             hc_nav_rw().pw_ask = kind == SK_COMPACT ? 4 : 5;
-            g_ask_t = hc_now_ms();
+            g_ask_t = g_ask_ret = hc_now_ms();
             hc_ui_note(q, HCT_WARN);
             if (g_env.ask) {
                 g_env.ask(g_env.ctx, q, KEY_RETURN, KEY_ESCAPE);
@@ -1476,8 +1480,13 @@ void hc_ui_input(int k, HcUiResult *res)
     case HCX_SET_ASK: {
         const int q = hc_nav().pw_ask;
         const uint32_t now = hc_now_ms();
-        if (act == HCA_SET_POWER_YES && rawk >= 0 && q >= 3 && q <= 5 && now && (uint32_t)(now - g_ask_t) < HC_ASK_REPEAT_MS) {
-            break;                                      // a held RETURN repeats into the question it opened: no answer (a remote intent is no key and is never held back)
+        if (act == HCA_SET_POWER_YES && rawk >= 0 && q >= 3 && q <= 5 && now) {    // a remote intent is no key and is never held back
+            const bool early = (uint32_t)(now - g_ask_t) < FMTC_MIN_GAP_MS;
+            const bool repeat = (uint32_t)(now - g_ask_ret) < FMTC_REPEAT_MS;
+            g_ask_ret = now;
+            if (early || repeat) {
+                break;                                  // a held RETURN repeats into the question it opened: no answer
+            }
         }
         power_answer(act);
         g_changed = true;
