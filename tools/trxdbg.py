@@ -37,9 +37,6 @@
                                          as the app addresses it), read or write;
                                          takes MDC/MDIO from the app meanwhile
     tools/trxdbg.sh net                  Ethernet and app counters (registers 12-15)
-    tools/trxdbg.sh decouple [on|off]    T79 DFX build: cut the core off for a swap
-                                         (0x100029 bit 0, T79.1 section 7), or show it
-                                         (bit 1 = effective, JTAG or app bit)
     tools/trxdbg.sh pause [on|off]       machine pause (the whole C64 and drive A stop
                                          on one cycle; RAM peek/poke still work), or
                                          show whether it is paused
@@ -730,12 +727,6 @@ def main(argv):
                   f"out: {v[1] & 0xFFFF} from the MAC, {v[1] >> 16} video frames")
             print(f"PHY carrier edges: {v[2] & 0xFFFF}, app DMA bytes into C64 RAM: {v[2] >> 16}, "
                   f"stream enable 0x{v[3] & 0xFF:02X}")
-        elif cmd == "decouple":
-            if args:
-                d.write(0x100029, 1 if args[0] == "on" else 0)
-            v = d.read(0x100029)
-            print(f"core {'decoupled' if v & 2 else 'connected'} (effective); "
-                  f"JTAG bit {v & 1}, app bit {1 if (v & 2) and not (v & 1) else 0 if not (v & 2) else '?'}")
         elif cmd == "pause":
             if args:
                 d.machine_pause(args[0] == "on")
