@@ -58,7 +58,6 @@ ui_buttons: host/sim/ui_buttons host/sim/tb_ui_buttons.v host/ui_buttons.v host/
 host_gain: host/sim/gain host/trx_gain.v host/top.v host/ultimate_sys.vhd
 host_tone: host/sim/tone host/trx_tone.v host/trx_gain.v host/top.v host/ultimate_sys.vhd
 mig_arb: ci/sim_iv.sh host/sim/tb_mig_arb.v @mig
-udp_audio: ci/sim_iv.sh host/sim/tb_udp_audio.v host/udp_stream.v host/udp_audio.v host/stream_mux.v
 scaler: ci/sim_iv.sh host/sim/tb_scaler.v host/vic_scaler.v host/pal_ram.v
 
 tmds_rep: host/sim/tmds_rep/run.sh host/sim/tmds_rep/tb_tmds_rep.v host/tmds_rep.v

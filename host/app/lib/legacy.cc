@@ -43,7 +43,7 @@ extern "C" void get_current_time(int &wd, int &year, int &month, int &day, int &
 
 static_assert(CFW_APP_MAX == STAGE_APP_MAX, "the parser and the staging area agree on the largest application");
 static_assert(CFW_BIT_MAX <= STAGE_BIT_MAX, "a .bit fits where the bitstream is staged");
-static_assert(CFW_APP_ADDR >= APP_LOAD_MIN, "the firmware's application lands above the boot ROM's scratch");
+static_assert(CFW_APP_ADDR >= FSR_APP_DEST_MIN, "the firmware's application lands above the boot ROM's scratch");
 
 extern "C" void tb_legacy_start(void);
 extern "C" void tb_legacy_end(void);
@@ -630,7 +630,7 @@ void legacy_jump(const LegacyPlan *p)
 
     legacy_clocks();
 
-    // what core_jump does: pixel layer off, nothing writing into the old memory, no interrupts
+    // before the jump: pixel layer off, nothing writing into the old memory, no interrupts
     trx_lv_yield_layer();
     HOST_RMII_RX_ENABLE = 0;                         // received frames would land in the heap
     ioWrite8(ITU_IRQ_GLOBAL, 0);

@@ -25,7 +25,7 @@ typedef enum {
     COR_ERR_HASH,      // a part does not match its SHA-256
     COR_ERR_RANGE,     // application load address/size outside what the host may overwrite
     COR_ERR_PARTIAL,   // T284 S3: a partial core of 0.3.x (a manifest without kind "large"): well formed enough to name itself, never started or added
-    COR_ERR_LARGE      // a LARGE core (full bitstream): well formed, ci is filled, but it is not started as a layer-2 core
+    COR_ERR_LARGE      // a LARGE core (full bitstream): well formed, ci is filled; the host starts it through legacy_stage
 } cor_result_t;
 
 const char *cor_result_str(cor_result_t r);
@@ -43,7 +43,7 @@ struct CorInfo {
     char version[24];
     char fpga[16];
     uint32_t contract;
-    uint32_t host_key;                 // the host this partial was routed against (manifest "host_key")
+    uint32_t host_key;                 // manifest "host_key" of a 0.3.x partial (T284: no host checks it any more)
     uint32_t app_load, app_entry;
     uint32_t size[COR_PARTS];          // 0 = part absent
     uint32_t off[COR_PARTS];          // file offset of the part's bytes
@@ -61,9 +61,8 @@ struct CorInfo {
 
 enum { COR_ORIGIN_TRX = 0, COR_ORIGIN_FOREIGN = 1, COR_ORIGIN_BACKUP = 2 };
 
-// Reads header, manifest and record layout (no part bytes). COR_ERR_CONTRACT and COR_ERR_HOST
-// still fill ci, so the caller can say which contract or host the bundle wants. A large core (T115) returns
-// COR_ERR_LARGE with ci filled and no contract or host check: the callers that start layer-2 cores must treat it as a refusal.
+// Reads header, manifest and record layout (no part bytes). A large core (T115) returns COR_ERR_LARGE with ci filled; a 0.3.x
+// partial returns COR_ERR_PARTIAL with its name and version filled (T284 S3: no host starts it).
 cor_result_t cor_probe(CorSource &src, CorInfo &ci);
 
 // Streams part `part` into dst (size ci.size[part]) in chunks, hashing as it goes, and compares

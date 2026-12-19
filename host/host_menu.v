@@ -1,6 +1,6 @@
 // T284 D5: what the menu of the host has of a machine. Until T284 the null core gave the host this, in the partition; now the host has it itself.
 //
-// The register block at 0x101A0000 (the window cw_*, the bytes the boot ROM and the application read; the layout is trx_io.v's and nes_regs.v's):
+// The register block at 0x101A0000 (the window cw_*, the bytes the boot ROM and the application read; the layout of the former null core's null_regs.v):
 //   000-003 ID        "TRX2" (the boot ROM takes the block for ours only with it)
 //   004 CAPS 0xC0     b6 page 6 (the pixel layer), b7 the pixel layer is RGB565
 //   005 CAPS2 0x02    b1 BUILD is there
@@ -50,7 +50,7 @@ module host_menu (
     always @(posedge cpu_clk) begin
         cause <= cause | ev;
         ack_r <= 1'b0;
-        if (cw_re | cw_we) ack_r <= 1'b1;           // one clock after the address, as trx_io.v does for its pages in this clock
+        if (cw_re | cw_we) ack_r <= 1'b1;           // one clock after the address
         q_p6 <= cw_re && !win && page == 4'h6;
 
         if (cw_we && !win && page == 4'h0) begin

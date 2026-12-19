@@ -44,7 +44,7 @@ use work.io_bus_pkg.all;
 entity ultimate_sys is
 generic (
     -- spec 5: ULTIMATE64, type 2 (XC7A50T), CARTRIDGE, HARDWARE_IEC, DRIVE_1541_1,
-    -- ETH_RMII, USB_HOST2, EEPROM (GMod2, trx_io.v), COMMAND_INTF (the UCI)
+    -- ETH_RMII, USB_HOST2, EEPROM (GMod2), COMMAND_INTF (the UCI)
     g_capabilities  : std_logic_vector(31 downto 0) := X"25C40222";
     -- T164 console flat builds (NO_NET in top.v): 0 leaves out the Ethernet interface; its I/O region (0x060800..) still acks with zeros
     -- so a read never hangs the RISC-V, its DMA port and interrupts are idle. The WiFi UART stays (it carries the ESP32 button events)
@@ -404,7 +404,7 @@ begin
         cts         => wifi_cts );
 
     -- ITU high interrupts as in ultimate_logic_32: 3 WiFi; 4 Bling RX; ours:
-    -- 2 (drive B there) our IO block (level, cause register in trx_io.v)
+    -- 2 (drive B there) our IO block (level, cause register in host_menu.v)
     irq_high <= (2 => cw_irq, 3 => wifi_irq, 4 => bl_irq, others => '0');
 
     g_eth: if g_net /= 0 generate

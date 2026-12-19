@@ -127,7 +127,7 @@ void cfw_stage_copy(int kind, void *dst, uint32_t off, const void *src, uint32_t
 // block of an earlier start cannot be taken for its own.
 #define CFW_HANDOVER_BYTES 4096u
 // T191 S9: `ymdhms` (year, month, day, hour, minute, second; 0 = the host has no valid clock) goes into the block of a .cor start, so a
-// large core's application (the A1200) gets the board's time as a layer-2 core does through coreboot.cc.
+// large core's application (the A1200) gets the board's time.
 void cfw_handover_page(const CfwInfo &ci, const char *path, uint8_t *page, const int *ymdhms = 0);
 
 // The bytes the ICAP gets for IPROG with WBSTAR = faddr, in bitstream (file) order (D4).

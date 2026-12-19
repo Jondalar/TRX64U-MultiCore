@@ -144,7 +144,7 @@ static void t_probe()
         CHECK(r == FW_OK && p.kind == want[i].k);
     }
     CHECK(true);
-    // a layer-2 core is not a firmware
+    // a 0.3.x partial (layer2.cor) is not a firmware
     { MemSrc s(load("layer2.cor")); FwPkg p; CHECK(fw_probe(s, CFW_IDCODE_XC7A50T, &p) == FW_ERR_PROBE && p.kind == FWK_NONE); }
     // not for another FPGA
     { MemSrc s(load("vendor.cfw")); FwPkg p; CHECK(fw_probe(s, 0x03631093, &p) == FW_ERR_PROBE && p.kind == FWK_NONE); }

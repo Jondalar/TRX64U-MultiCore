@@ -1,8 +1,8 @@
 # T239.4.2 P3: the ring oscillators of the true random generator (host/trng.v: trng/ro0..ro3, 3, 5, 7 and 9 LUT1 stages).
 # Each ring is a combinational loop on purpose: ALLOW_COMBINATORIAL_LOOPS waives the bitstream DRC LUTLP-1, DONT_TOUCH keeps
 # synthesis, opt_design and phys_opt_design from removing, merging or rewiring the stages. Placement: one CLB tile (slices
-# X26|X27) per ring, rows four apart, the two sampling flip-flops in the slice of stages 0-3. X26-27 of rows 100-149 is pb_l1
-# in both floorplans (B: X0-65 of rows 100-149, outside pb_cpu X34-59; A: X20-35 of rows 100-149) and every site exists on the
+# X26|X27) per ring, rows four apart, the two sampling flip-flops in the slice of stages 0-3. X26-27 of rows 100-149 was inside
+# the former host pblock pb_l1 (floorplans A and B); the flat host (T284) has no pblock, and every site exists on the
 # XC7A50T (prjxray tilegrid: CLBLL_R_X17Y120..Y133).
 set_property ALLOW_COMBINATORIAL_LOOPS TRUE [get_nets -hier -filter {NAME =~ trng/ro*/ro_loop*}]
 set_property DONT_TOUCH TRUE [get_nets -hier -filter {NAME =~ trng/ro*/ro_loop*}]

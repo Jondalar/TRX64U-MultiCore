@@ -146,7 +146,7 @@ puti("Usb0/cores/wrong.cfw", cfw([T50]))
 puti("Usb0/cores/wrong.icon", bytes((i * 29 + 7) & 0xFF for i in range(2049)))
 
 # T115 §7: a fourth tree (<root>_lc) for the LARGE .cor: a package with its own icon, one with a damaged bitstream record (the hash fails on
-# adding, the probe does not hash), one for the 100T, and a layer-2 core beside them.
+# adding, the probe does not hash), one for the 100T, and vc20.cor beside them.
 lc_root = root + "_lc"
 def putl(path, data):
     p = os.path.join(lc_root, path)
@@ -171,7 +171,7 @@ put("Flash/boot.cfg", ("default=0\n" + "".join("core=%s|%s||0\n" % (p, n) for p,
 
 # T137: a fifth tree (<root>_cv) for the conversion of a .cfw/.ue2 to a .cor (T in the File Browser): a Gideon-style .cfw, a .ue2 as the vendors ship them
 # (the updater's record first, loading at 0x03000000; the bench builds with the hash of this file in its table), a file that only has the name, a firmware on
-# the internal drive, and a layer-2 core. There is no cores folder on the stick: the conversion makes it.
+# the internal drive, and a large core. There is no cores folder on the stick: the conversion makes it.
 cv_root = root + "_cv"
 def putc(path, data):
     p = os.path.join(cv_root, path)

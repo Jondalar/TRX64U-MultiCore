@@ -21,7 +21,7 @@ module hdmi_out #(
 ) (
     input  wire        clk50,
     input  wire        cpu_clk,          // the application's bus clock (overlay, pixel layer, mode request, palette)
-    input  wire        sys_clk,          // the C64 system clock (VIC pixel side, freeze text, measure register)
+    input  wire        sys_clk,          // the C64 system clock (VIC pixel side, measure register)
     input  wire [1:0]  vmode_sys,        // sys_clk: the System Mode in use (top.v vmode_sys), whose clock sys_clk is: the A/V port's subcarrier
     input  wire        cdce_rst,         // clk50: por_rst | ~clocks_ok; cdce_mode also restarts with every accepted mode request
     input  wire        gt_rst,           // clk50: GTP reset (the synthesizer settles for 50 ms first)
@@ -205,7 +205,7 @@ module hdmi_out #(
         .rgb(p_rgb), .de(p_de), .hs(p_hs), .vs(p_vs), .cx(p_cx), .cy(p_cy)
     );
 
-    // ---- the A/V port: the same shown buffer at 15 kHz (the overlay's start line and the freeze text are not on it, T265 D11)
+    // ---- the A/V port: the same shown buffer at 15 kHz (the overlay's start line is not on it, T265 D11)
     av_rgb avr (
         .cpu_clk(cpu_clk), .r_mode(av_mode), .r_std(av_std), .r_col(av_col),
         .r_ctrl(avc_ctrl), .r_w(avc_w), .r_h(avc_h), .r_stride(avc_stride), .r_front(avc_front), .r_back(avc_back),

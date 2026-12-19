@@ -365,7 +365,7 @@ bool hostfs_save(const char *dir, const char *name, const void *buf, int len)
         g_state_saves++;
         return true;
     }
-    if (!strcmp(name, "trx64-start.txt") && len > 0) {           // T284: a large core's start hands its config over in the start file (the partial start's core_set_start_config is gone)
+    if (!strcmp(name, "trx64-start.txt") && len > 0) {           // T284: a large core's start hands its config over in the start file
         const char *c = strstr((const char *)buf, "\nconfig=");
         g_started_cfg = "";
         if (c) {

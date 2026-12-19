@@ -241,7 +241,7 @@ module av_rgb #(
     reg [1:0] cs_d = 2'd0, hs_d = 2'd0;
     always @(posedge clk) begin cs_d <= {cs_d[0], cs_w}; hs_d <= {hs_d[0], hc < HS4}; end
     generate if (PORT != 0) begin : g_port
-        // DSP = 1: pb_l1's tight resource is LUTs; its DSP48 sites serve only the host, 24 of 80 in use (T265 P4 report). Costs: T259 5
+        // DSP = 1: the host's tight resource is LUTs (measured in the former pb_l1); its DSP48 sites serve only the host, 24 of 80 in use (T265 P4 report). Costs: T259 5
         av_port #(.DSP(1)) port (
             .clk(clk), .mode(mo2[1:0]), .vmode(vmode), .v60(col == 2'd1 || (col != 2'd2 && (s60 || vmode == 2'd3))),    // av_port's v60 = the colour system NTSC (D32: Auto = the raster's rate, D27: also for NTSC-50; NTSC / PAL = as chosen)
             .hs(hs_d[1]), .cs(cs_d[1]), .de(on_p[1]), .rgb({sr[8:1], sg[8:1], sb[8:1]}),

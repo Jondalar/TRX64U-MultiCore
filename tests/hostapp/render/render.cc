@@ -495,8 +495,8 @@ static void scenarios_ic(const char *out)
 
 
 // T115 §7: a LARGE .cor is a row of the full-firmware kind. The tree is mktree.py's fourth (<root>_lc): amiga1200.cor (own icon), damaged.cor
-// (a byte of the bitstream record flipped), big100t.cor (a 100T bitstream), and a layer-2 core. The package goes through the .cfw start path
-// (legacy_stage), never through core_stage; the hashes are checked when it is added, and no start hashes again (T297 D14).
+// (a byte of the bitstream record flipped), big100t.cor (a 100T bitstream), and vc20.cor beside them. The package goes through the .cfw start path
+// (legacy_stage); the hashes are checked when it is added, and no start hashes again (T297 D14).
 static void scenarios_lc(const char *out)
 {
     // T115 section 7 with T101 S10: nothing is searched for, so a large .cor comes into the menu by hand like any bundle (F3, the

@@ -233,7 +233,7 @@ struct HcStartOutcome {
     bool staged;                    // the file was read and accepted (a failure after it is not the entry's fault)
 };
 #define HC_START_BUSY "another start is under way"
-// Returns only when nothing was started: the reason (CORE_ABORTED, CORE_LOADED_NOT_STARTED, the module's words), or null with no word. A start jumps and does not return.
+// Returns only when nothing was started: the reason (CORE_ABORTED, the module's words), or null with no word. A start jumps and does not return.
 const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHooks &h, HcStartOutcome *out);
 bool hc_start_running(void);
 // T152 D4/D6: before the handover to a firmware the flash is protected, read back, and the start is refused when it did not take (off sets nothing).

@@ -360,7 +360,7 @@ module top #(
     wire        cw_we, cw_re, cw_ack, cw_irq;
     wire [16:0] cw_addr;
     wire  [7:0] cw_wdata, cw_rdata;
-    // T79.1 (run 721: the app CPU's address -> decode -> register path was timed across the partition
+    // T79.1 (run 721: the app CPU's address -> decode -> register path was timed across the former partition
     // in 10 levels): one register stage on the request side of the cw window. The window answers with ack, so the extra
     // clock of latency is harmless.
     wire        cw_we_u, cw_re_u;
@@ -596,7 +596,7 @@ module top #(
     // System Mode (T40): the app's C64_VIDEOFORMAT picks PAL, NTSC, PAL-60 or
     // NTSC-50; mode_ctl switches the system clock (mmcm_sys DRP), the
     // synthesizers and with them the HDMI frame, live. There is no machine to halt: the switch does not wait for one
-    // (the "machine is in reset" input, which the host with the null core held at 1 from power-on).
+    // (the "machine is in reset" input: tied to 1, the flat host runs no machine, T284).
     mode_ctl mctl (
         .clk(clk50), .rst(por_rst), .fmt(video_fmt),
         .halt_req(mc_halt), .halted(1'b0), .in_reset(1'b1),

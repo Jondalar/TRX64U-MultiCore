@@ -48,7 +48,7 @@ struct CoreCtx {
     char host_version[24];      // T221: the host gateware SemVer from the hand-over ("" = a host that names none)
     char config[48];                      // T198: the config this run started with or has loaded (configs/<name>.cfg), "" = the core's own .cfg
     char settings_path[HANDOVER_PATH_MAX];   // T198: the file the settings are read from and written to: the config's, or "" = cfg_path
-    uint32_t host_key;                    // the host build the .cor was routed against, from the hand-over (8 hex digits); 0: none named
+    uint32_t host_key;                    // the build of the host that started the core, from the hand-over (8 hex digits); 0: none named
     void *state;                          // the descriptor's own state (mounted disks, loaded program)
     bool started;                         // the core has been released once
     uint32_t rom_key_loaded;              // T216 D16: desc->rom_key() of the settings the ROMs in the machine were put for
