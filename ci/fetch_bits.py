@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""T239.1 D19, S5, S8: restore cache entries of $CI_BIT_CACHE from the bit-<entry> releases of the builds repository, so ci/collect.sh, ci/pack_one.sh and
+"""T239.1 D19, S5, S8: restore cache entries of $CI_BIT_CACHE from the bit-<entry> releases of the builds repository, so ci/collect.sh and
 ci/bitstream*.sh read them as they read the builder's cache.
 
   ci/fetch_bits.sh [host | large:<id>]    no argument: every entry of ci/keys.sh and of ci/imports.py (imp-<id>-<key>: trx64u.cor, trx64uk.cor, D43);

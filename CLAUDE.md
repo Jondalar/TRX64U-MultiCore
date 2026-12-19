@@ -115,10 +115,9 @@ No code for a change that has no spec section to point at; a one-line fix points
   ue2emu with the `ux-review` skill (PASS, the coordinator opens the pictures) before it goes to a person. No new spec is built while
   the finish plan (waves 1-3, 2026-11-07) is open, unless Alex says so (he did for the T192 MVP, 2026-11-08, epic D20: agents again,
   emulator tests only, features merged into `integ-1`, test builds from there).
-- **Dev loop (T174 D1):** `tools/dev.sh build|test|riscv|emu|cor CORE|integrate [--branch B] [--clean]` on the Mac runs on the builder
+- **Dev loop (T174 D1):** `tools/dev.sh build|test|riscv|emu|integrate [--branch B] [--clean]` on the Mac runs on the builder
   (app slot, persistent tree per branch, incremental, CI's cache); `riscv` is the pipeline's build stage (`ci/trxapps.sh`, images only),
-  tests/benches are the separate stage `ci/render.sh`. `emu` = the Mac-side emulator scripts of the touched app, `cor CORE` = one .cor
-  from this tree and the cached bitstream (`ci/pack_one.sh`). Warm `riscv` about 13 s, one changed source about 13 s (D2: `gitinfo.h`
+  tests/benches are the separate stage `ci/render.sh`. `emu` = the Mac-side emulator scripts of the touched app. Warm `riscv` about 13 s, one changed source about 13 s (D2: `gitinfo.h`
   derives from the commit, so an unchanged tree recompiles nothing). A feature-branch push builds only the cores it touches (plan
   scope), sims run before Vivado, benches only for fundamental files (`ci/fundamental.txt`).
 - **Clean up right after a merge** (Alex, 2026-10-30: "all branches that are in main and not pinned or linked elsewhere -> gone,
