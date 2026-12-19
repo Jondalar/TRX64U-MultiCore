@@ -1,6 +1,6 @@
 # T315 — TI-99/4A, ColecoVision and Defender go back to Rick: each is a large core in his fork of the example, published through the registry, and leaves MultiCore's tree and package
 
-**Status:** PROPOSED (2026-12-15, Alex).
+**Status:** IN PROGRESS (2026-12-19): S2 and S4 done; release 0.3.5 ships without the three (D4); S1 (guide) and S3 (removal) open. Proposed 2026-12-15 (Alex).
 **Repo:** TRX64U-MultiCore (the removal: `cores/ti99/`, `cores/coleco/`, `cores/defender/`, the package, the manual, `PROVENANCE.md`);
 `trx64-mc/core-example` (the guide, an upstream path under `docs/upstream/`); Rick's (OldMan2525) repositories (the cores, built by him).
 **Issue:** [#372](https://github.com/Jondalar/TRX64U-MultiCore/issues/372) (0.3.5); it takes over #320, #321, #322.
@@ -58,9 +58,18 @@ Parts:
   build them here?" - it did (the core guide's checklist leads into this tree and its CI) - "do it urgently". `CONTRIBUTING.md` gets the section
   New cores (a new core lives in a fork of the example, is released there and goes through the registry); the core guide points there.
 
+- **D4 (Alex, 2026-12-19, translated):** "first we finish 0.3.5! then this cleanup" - the removal (S3) waits for the release. After the board
+  test of 0.3.5: "you can take them out of the package then? coleco.cor, defender.cor and ti99.cor" - yes: `pipeline = false` in the three
+  `core.toml` (T92 D-17e: not built, not packed, not in `ROMS.txt`, no lane; the code stays until S3), and `ci/test_plan.sh` takes apple2
+  as its DFX example in place of coleco (the change of the S3 branch).
+
 ## §4 Out
 
 - Changes to the cores' gateware or applications: Rick's.
 - The host menu's registry client (T239.4.2).
 
 ## §5 Decisions taken while building
+
+- 2026-12-19 S2: Rick's v0.3.3 releases are in the registry (`trx64-mc/registry` PRs #24 defender, #28 coleco, #35 ti99; maintainer OldMan2525).
+- 2026-12-19 S4: Discussion #66 and the wiki page Cores link each of the three to `OldMan2525/<core>-trx64u`.
+- 2026-12-19 D4: release 0.3.5 is packed without the three (`pipeline = false`); S3 (the tree) follows on its own branch after the release.
