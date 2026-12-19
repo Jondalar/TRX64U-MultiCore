@@ -2300,16 +2300,27 @@ static void q10_core_copy()
     const bool had = h.core_copy;
     fh_release(&h);
     CHECK(had);                                                      // /legacy/fullcore.bit and .app exist
-    CHECK(fh_delete_core_copy(io()));                                // a file was removed: success
+    CHECK(fh_delete_core_copy(io()) == FH_DEL_REMOVED);              // a file was removed: success
     h = chk();
     CHECK(!h.core_copy && !h.slot[FH_SLOT_BIT].exists && !h.slot[FH_SLOT_APP].exists);
     fh_release(&h);
-    CHECK(!fh_delete_core_copy(io()));                               // nothing there: no success
+    CHECK(fh_delete_core_copy(io()) == FH_DEL_NONE);                 // nothing there: no success
     fresh();                                                         // an empty drive
     h = chk();
     CHECK(!h.core_copy);
     fh_release(&h);
-    CHECK(!fh_delete_core_copy(io()));
+    CHECK(fh_delete_core_copy(io()) == FH_DEL_NONE);
+    // review 2026-12-19 M3: a read-only application file is refused by FatFS; the stamp goes, the copy stays: "refused", and the row stays
+    fresh();
+    CHECK(fh_ensure(io(), cfg0(), 0, 0, 0, &r));
+    CHECK(f_chmod(P(FH_PATH_APP).c_str(), AM_RDO, AM_RDO) == FR_OK);
+    CHECK(fh_delete_core_copy(io()) == FH_DEL_REFUSED);
+    h = chk();
+    CHECK(h.core_copy && h.slot[FH_SLOT_APP].exists);
+    fh_release(&h);
+    CHECK(f_chmod(P(FH_PATH_APP).c_str(), 0, AM_RDO) == FR_OK);
+    CHECK(fh_delete_core_copy(io()) == FH_DEL_REMOVED);               // the attribute off: it goes
+    printf("PASS Q10: a delete is removed only when a file went and none is left; none without a copy; refused for a read-only file\n");
 }
 
 int main(int argc, char **argv)

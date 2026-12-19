@@ -213,8 +213,10 @@ void fh_torn_settle(const FhIo &io, uint32_t torn);
 // start, so the drive is not held for a backup that is gone.
 bool fh_cut_in_ram(const FhIo &io);
 void fh_forget_cut(const FhIo &io);
-// D8 step 1: deletes the core copy in legacy/ (bitstream, application, stamp): a cache the next start writes again. true only when a file was removed (T327 Q10); false: there was no copy, or the drive refused.
-bool fh_delete_core_copy(const FhIo &io);
+// D8 step 1: deletes the core copy in legacy/ (bitstream, application, stamp): a cache the next start writes again. T327 Q10: FH_DEL_REMOVED only when a copy was there before and neither
+// file is there afterwards; FH_DEL_NONE: there was none; FH_DEL_REFUSED: one is still there (the drive refused).
+enum { FH_DEL_NONE = 0, FH_DEL_REMOVED, FH_DEL_REFUSED };
+int fh_delete_core_copy(const FhIo &io);
 // The check every boot and every update runs (D3, D5, D8): completes a cut compaction, makes every missing slot where a free run holds it and makes room when none does -
 // first the core copy, then (sink given) a compaction. rec_clusters in cfg is the recovery copy about to be written. Nothing is written when the slots are fine, except that a slot smaller than the setting is made at the setting once (a free run of it permitting).
 bool fh_ensure(const FhIo &io, const FhConfig &cfg, FhSink *sink, fh_progress_t prog, void *pctx, FhResult *r);

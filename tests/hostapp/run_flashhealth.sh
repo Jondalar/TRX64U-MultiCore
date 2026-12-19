@@ -128,4 +128,6 @@ fh_control fh_no_eager_drop flashhealth_board.cc 's/^    drop_stale_records(io);
 # fix check 5, MEDIUM: the wait for a late medium ends when a medium is in, and is made once per count of erased entries
 fh_control fh_wait_ignores_medium flashhealth_board.cc 's/        if (any_medium_ends \&\& medium_present()) {/        if (false) {/' f18b6w
 fh_control fh_torn_never_settled flashhealth_board.cc 's/^        fh_torn_settle(io, h.torn_seen); .*$/        ;/' f18b6w
+# review 2026-12-19 M3 (a delete): a file that stays on the drive is no success (the old `return stamp || app || bit`)
+fh_control fh_delcopy_stamp_only flashhealth.cc 's/    const bool kept = file_there(io, FH_PATH_APP) || file_there(io, FH_PATH_BIT);/    const bool kept = false;/' q10
 echo "run_flashhealth: ok"
