@@ -1,6 +1,6 @@
 # T328 — The host's F keys follow the cores' and F8 System is grouped in four tabs instead of one list that grows at the bottom
 
-**Status:** IN PROGRESS (2026-12-18, Alex; UI-1 and UI-2 built, §5; ue2emu with `ux-review`, the RISC-V build and the board step of S13 open); D1-D22 decided 2026-12-18 (D1-D20 on the mockups of D4 and of F5).
+**Status:** DONE (2026-12-19): D1-D22 decided 2026-12-18 (D1-D20 on the mockups of D4 and of F5); UI-1 and UI-2 built, benches and ue2emu pictures in §5; the board round of 2026-12-19 passed S13 and the keys (§5). Findings that stay open are issues: #434 (closing the Ethernet panel) and #435 (the progress box).
 **Repo:** TRX64U-MultiCore — the host app (`host/app/lib/host_core_rows.cc` `hc_set_kinds`, `hostdecl.cc` the `settings` items, the F keys and
 views in `hostui.cc` and `host_core_ui.cc`).
 **Number:** T328.
@@ -271,3 +271,9 @@ Open, for Alex, one at a time:
   - Seen in ue2emu 0.8.2 on d34c6054 (2026-12-18): the update result page at 480p has six whole lines and the hint in the foot only; the
     panel of amiga1200.cor shows Version 0.6.0 (the boot menu's) and Map identity; after R and DOWN the status line shows the selected row's "changed".
     The rename box no longer covers the rail; it still covers the second line of the Edit menu's info box, as a modal does.
+- **Board 2026-12-19 (Alex, integration package 325ce6a7 = merge of PR #421, host update .txu first).**
+  - e_static, S13: PASS. A static Ethernet address applies at once, without a restart. Finding: closing the Ethernet panel with LEFT needs a second key press; the WiFi panel closes at the first. Issue #434 (label 0.3.6). S12 names ESC for the way back, so the scenario holds.
+  - e_dhcp, S13: PASS.
+  - e_keys: PASS. F5 Download, F7 Edit menu, F8 System and its four tabs (S1, S2, S4).
+  - F5 finding: the download progress box (D22) is a hand-made `trx_box` over the list (`host/app/lib/hostui.cc:1652`, UI-2) and the list stays visible around it. The SDK's `TrxFlowPage` scrim, as the format page has it, is the fix. Issue #435 (label 0.3.6). D22 asks for a visible bar, which the box gives, so the scenarios hold.
+  - The scenarios S3 to S24 that are bench or ue2emu scenarios keep the evidence above; the board round shows nothing against them.
