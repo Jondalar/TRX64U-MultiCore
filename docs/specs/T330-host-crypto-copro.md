@@ -55,8 +55,14 @@ Parts:
 - **D2 (Alex, 2026-12-19, "Yes").** Measure first, then build: S1 and S2 come before any gateware; the block follows from the numbers
   (S3), not the other way round.
 
-Open:
-- **Q1** Which block, after S1/S2 (candidates: ECC for the handshake, AES-GCM for the transfer, SHA-256 for the check after it).
+- **D3 (Alex, 2026-12-19, "Do 1").** S1 samples the program counter through ue2emu's monitor (`fw` reads the RISC-V registers) about
+  20 times a second during a handshake and a core download, and maps the samples to function groups by the host app's symbols; no
+  change to the emulator. The sampler is committed as a tool, not kept as scratch.
+
+- **D4 (Alex, 2026-12-19, after S1).** "Yes, but since we now have so much room, why not ECC too?" (translated): the CoPro gets all three
+  blocks: AES-GCM (the transfer, 61 % of its samples), SHA-256 (13 % of the transfer, 84 % from the last byte to installed) and ECC
+  (the handshake, about 73 % with the big numbers' memcpy; every F5 list load and every download starts with one). Built in that order;
+  each block's LUT/DSP/BRAM cost is measured in its host run (S4). Q1 is answered by this.
 
 ## §4 Out
 
@@ -64,4 +70,27 @@ Nothing yet.
 
 ## §5 Decisions taken while building
 
-(empty)
+- **S1 measured (2026-12-19, ue2emu, host 0.3.5 package 325ce6a7).** `tools/emu_pcprof.py` (branch `t330-profile`, 78c8f35bd) sampled the
+  program counter through the monitor (`fw`, 5.6 ms per call, the machine does not pause; 0.999 emulated s per wall s) at 20 per second
+  during an F5 install of Amiga 1200 0.6.0 (3,292,299 bytes). The TLS code is in the app `registry.u2a`, not in `hostapp.elf`; its ELF was
+  rebuilt from the release tree, byte-identical `.u2a` (sha256 8650475b...817d6), so the symbols are exact. Phases (console stamps): full
+  handshake github.com 11.25 s, redirect 0.6 s, resumed handshake release-assets 2.5 s, transfer 84.2 s (39 KB/s), last byte to
+  "installed" 24.0 s. Share of samples (%):
+
+  | Group | full handshake (239) | resumed (53) | transfer (1686) | last byte to installed (480) |
+  |---|---|---|---|---|
+  | big numbers / ECP | 50.2 | 35.8 | 0 | 0 |
+  | AES / GCM | 1.3 | 0 | 61.3 | 0 |
+  | SHA-256 | 0 | 0 | 13.4 | 84.2 |
+  | other TLS / X.509 | 6.3 | 1.9 | 0.4 | 0 |
+  | TCP/IP (lwIP) | 0 | 0 | 0.1 | 0 |
+  | file system and SD (`sdio_crc16`) | 0 | 0 | 0.1 | 13.8 |
+  | idle | 4.6 | 9.4 | 5.0 | 0 |
+  | rest | 37.7 | 52.8 | 19.8 | 2.1 |
+
+  In "rest", `memcpy`/`memset` by caller (`ra`): full handshake 55 of 63 from big numbers; transfer 45 of 60 from TLS record handling; the
+  rest of the transfer is mostly LVGL redraw (`get_selector_style_prop`, `lv_draw_sw_blend_color_to_rgb565`). Top functions in the
+  transfer: `gcm_mult` 43.7 %, `mbedtls_internal_aes_encrypt` 13.5 %, SHA-256 `block` 13.4 %. Read from the result: the transfer is
+  CPU-bound (idle 5 %), not network-bound. The configuration chooses size over speed: `vendor/mbedtls/include/mbedtls/mbedtls_config.h`
+  sets `MBEDTLS_AES_FEWER_TABLES`, `MBEDTLS_SHA256_SMALLER`, `MBEDTLS_ECP_WINDOW_SIZE 2`, `MBEDTLS_ECP_FIXED_POINT_OPTIM 0`, and offers
+  only AES-128-GCM cipher suites. The emulator's instruction timing is not the board's: S2 measures the same on the board.

@@ -75,6 +75,20 @@ Parts:
   MultiCore stops building a core (`pipeline = false`, as T315 D4 did for coleco, defender and ti99) once its repository's release is
   in the registry. Q2 is answered by T315: their author ports coleco, defender and ti99 in their own repositories.
 
+- **D6 (Alex, 2026-12-19, "Then go").** Built now as one bundle on branch `t284-large-host` (integration plus T315 S3, the removal of coleco,
+  defender and ti99): gateware and CI (`t284-gw`), host application, core application, tools and the removal of atari800, apple2 and
+  ddt_novic (T329 S9, `t284-app`), then the documents (P7). The host is built flat, like a large core; the null core's menu duties move
+  into the host as its own module (D5). Merged into `integration` only after T329 S8 (the three cores from the registry pass on the board).
+
+- **D7 (Alex, 2026-12-19, "1").** The large cores' own copies of the old host (`cores/<id>/mono/host/`, 14 cores) keep their decoupler
+  signals: dead inheritance in a full bitstream, not a partition. S6's check (`tools/check_no_partition.py`) covers the host, CI, tools and
+  the applications and leaves the cores' own trees out. The T284 branch changes nothing that goes into a large core's key, so no large core
+  is built again and none needs a new board test.
+
+- **D8 (Alex, 2026-12-19, translated: "The icon for large/partial core can go too. Right?").** The core-type badge of the host's core
+  rows (T223 D7: "L" large, "P" partial, `host_core_rows.cc` `ctype`, drawn in `hostui.cc`) is removed, slot included: every core the
+  host starts is large, and a 0.3.x partial already says so in its row (`partial core (0.3.x)`, refused).
+
 Open, one at a time:
 - **Q1** Which of the seven DFX cores move to large for 0.4.x, which leave the set (ddt_novic never routed, atari800 never on a
   board)?
