@@ -349,7 +349,9 @@ Without the store the rows read `(no Ethernet store)`.
 
 8.14.3 Keys: **UP**, **DOWN** select a row. **LEFT**, **RIGHT**, **RETURN** and **SPACE** change `Use DHCP`. **RETURN** on an address opens an entry field, as on the WiFi page (8.10); **RETURN** in the field saves the address. **<-** goes back to tab 2. The footer reads `UP/DOWN select    LEFT/RIGHT or RETURN change    <- back`.
 
-8.14.4 The host stores each change at once and applies it to the running interface: DHCP starts, or DHCP stops and the static address is set.
+8.14.4 The host stores each change at once and applies it to the running interface: DHCP starts, or DHCP stops and the static address is set. No restart is needed (board test of 0.3.5).
+
+> **NOTE** Known defect in 0.3.5 (#434): **<-** on the Ethernet page needs a second press before it goes back to tab 2. The WiFi page goes back at the first press. The setting is not affected.
 
 ## 8.15 Colour test
 

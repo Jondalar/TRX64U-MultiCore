@@ -71,7 +71,7 @@ _TEXT_ALLOW = (
     ("QEMU/SLIRP guest and gateway addresses (10.0.2.x) of the emulator and the simulation", _ADDR, (
         "docs/specs/done/T164-host-package-2.md", "docs/ui/trx64u-row-audit-2026-11-18.md", "tests/hostapp/emu/parity_walk.py", "host/sim/tb_udp_audio.v",
         "tests/hostapp/ab_emu.sh", "tests/hostapp/emu/ab_emu.py", ".claude/skills/ux-review/SKILL.md", "docs/manual/00-index.md",
-        "docs/manual/03-first-start.md", "docs/specs/T328-f8-grouped.md")),
+        "docs/manual/03-first-start.md", "docs/specs/done/T328-f8-grouped.md")),
     ("link-local and mDNS constants and examples of the lwIP sources", _ADDR, (
         "vendor/gideon/software/lwip/src/apps/mdns/mdns_domain.c", "vendor/gideon/software/lwip/src/core/ipv4/autoip.c",
         "vendor/gideon/software/lwip/src/include/lwip/prot/autoip.h")),
