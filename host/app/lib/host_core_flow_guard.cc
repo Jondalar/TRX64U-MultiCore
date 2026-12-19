@@ -24,7 +24,7 @@ namespace {
 
 struct RepairUi {
     const HcFlowEnv *env;
-    uint32_t medium, host_key;
+    uint32_t medium;
     bool app_needed, copy_needed;
     int step;                        // 0 the application, 1 the copy and the record
     char detail[64];
@@ -134,7 +134,6 @@ bool RepairJob::run()
     memset(&u, 0, sizeof(u));
     u.env = &env;
     u.medium = gi.medium;
-    u.host_key = cor_host_key;
     u.app_needed = !fw_flash_equals_app(fl, img);                    // a cut between the application and the record leaves the flash with it already
     u.copy_needed = gi.medium != GM_FLASH_COPY;
     snprintf(u.detail, sizeof(u.detail), "Starting");

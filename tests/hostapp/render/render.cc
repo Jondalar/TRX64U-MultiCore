@@ -348,7 +348,6 @@ static void scenarios(const char *out)
     CHECK(hostui_test_foot_overflow() == 0);                           // every footer is one line (board photo 2026-10-21: it wrapped)
     hostui_test_view(3);
     CHECK(has("foot='UP/DOWN select    +/- move    A auto    C rename    DEL twice removes'"));        // T139: no B, no LEFT/RIGHT, no V
-    cor_host_key = 0;
     snprintf(p, sizeof(p), "%s/states.png", out); png(p, 2);
 }
 
@@ -437,7 +436,7 @@ static void scenarios_fw(const char *out)
     char rp[1024];
     hostui_test(1, 0, 1, false);                                                           // /Usb0/cores, row 1 = gideon.cfw
     hostui_test_browse_right(rp, sizeof(rp));
-    CHECK(strstr(rp, "title=u64_mk2_artix 2026/09/10 11:00:57|Version=not stated|Contract=none, it replaces the host|FPGA=7a50tfgg484|"));
+    CHECK(strstr(rp, "title=u64_mk2_artix 2026/09/10 11:00:57|Version=not stated|FPGA=7a50tfgg484|"));
     CHECK(strstr(rp, "Core=2192121 B bitstream|") == 0);                                   // the miniature is smaller; the label is what counts
     CHECK(strstr(rp, " B bitstream|") && strstr(rp, "B at 0x30000|") && strstr(rp, "Map=gideon_bl4|"));
     CHECK(strstr(rp, "shown=1"));
@@ -3171,7 +3170,6 @@ static void scenarios_t137r(const char *out)
 // The rules are benched without the UI: tests/hostapp/test_txu.cc (the package, the checks, the partial writes), test_flashlock.cc (the status registers), test_espinspect.cc
 // (the image set). What is under test here is the UI around them: which files get which key, which pages come in which order, that a refusal or a "No" leaves the
 // flash untouched, that only the parts that differ are written, that the lock is set before the jump and never when the setting is off, and that the inspection writes nothing.
-extern uint32_t cor_host_key;
 extern int hostui_test_up_writes(void);
 extern const char *hostui_test_up_why(void);
 extern bool hostui_test_inspect(void);
@@ -3792,7 +3790,6 @@ static void scenarios_t152(const char *out)
     g_fw_out = out;
     g_fw_shot5 = true;
     hostui_test_fm_keep(true);
-    cor_host_key = 0x820eded2;
     const int fw0 = hostui_test_fw_writes(), cv0 = hostui_test_cv_runs();               // the restore and the conversion benches ran before: counters are not zero
     const std::vector<uint8_t> old_bit(300000, 0x5A), old_app(70000, 0xA5);
     auto fresh = [&]() {
@@ -3854,7 +3851,7 @@ static void scenarios_t152(const char *out)
     {
         char rp[1024];
         hostui_test_browse_right(rp, sizeof(rp));                                                    // the side panel of a .txu: what it is, how it is installed
-        CHECK(strstr(rp, "title=both.txu|") && strstr(rp, "MultiCore update main-1a2b3c4d: host and host app, host key 553525d3.") && strstr(rp, "Press U to install it."));
+        CHECK(strstr(rp, "title=both.txu|") && strstr(rp, "MultiCore update main-1a2b3c4d: host and host app.") && strstr(rp, "Press U to install it."));
         fw_pick("/Usb0/upd", "crc.txu");
         hostui_test_browse_right(rp, sizeof(rp));
         CHECK(strstr(rp, "Not a usable update: the header of the update file does not match its checksum."));
@@ -3973,14 +3970,12 @@ static void scenarios_t152(const char *out)
     CHECK(strstr(pg, "title=Update the host and the host app?|") && strstr(pg, "3 partial cores of 0.3.x on the media: this host starts large cores only.") &&
           strstr(pg, "2 large cores are not affected."));
     CHECK(fl->erases == 0 && hostui_test_up_writes() == 1);
-    // the same host with the running key: T284 binds no core to the host key, the page says the same and names no key
-    cor_host_key = 0x553525D3;
+    // a package with the same host key: T284 binds no core to a host key, the page says the same and names no key
     fw_pick("/Usb0/upd", "both.txu");
     g_fw_png3 = "t152_ask1_samekey"; g_fw_keys = K_X;
     hostui_test_key('u');
     hostui_test_fm_page(pg, sizeof(pg));
     CHECK(strstr(pg, "3 partial cores of 0.3.x on the media: this host starts large cores only.") && !strstr(pg, "host key") && !strstr(pg, "rebuild") && fl->erases == 0);
-    cor_host_key = 0x820eded2;
     // the write: progress shot in the bitstream phase, the bench presses ESC there (no key stops it), the result names the cores
     fw_pick("/Usb0/upd", "newkey.txu");
     g_key_gap_ms = 1100;
@@ -4208,7 +4203,6 @@ static void scenarios_t152(const char *out)
     hostui_cv_hook = 0;
     hostui_test_flash = 0;
     delete fl;
-    cor_host_key = 0;
     hostui_test_fm_keep(false);
     snprintf(g_root, sizeof(g_root), "%s", main_root);
 }
@@ -4287,9 +4281,9 @@ static void modes_pages(const char *out)
                              "core=/Usb0/cores/vc20.cor|VC-20 (PAL)||0\ncore=/Usb0/cores/amiga.cor|Amiga (OCS)||0\ncore=/Usb0/cores/c264.cor|Plus/4||0\n"
                              "core=/Usb0/cores/nes.cor|NES||0\ncore=/Usb0/cores/atari.cor|Atari 800||0\ncore=/Usb0/cores/zx.cor|ZX Spectrum 48K||0\ncore=/Usb0/cores/c128.cor|C128||0\n";
     // never cut to dots: the file panel's keys, the names in the navigation (the side bar) and the labels of the F8 rows (T164 D10q)
-    static const char *key_labels[64] = { "Version", "Contract", "FPGA", "Core", "Application", "SHA-256", "Status", "Size", "Contents", "Boot menu", "Access", "Format", 0 };
+    static const char *key_labels[64] = { "Version", "FPGA", "Core", "Application", "SHA-256", "Status", "Size", "Contents", "Boot menu", "Access", "Format", 0 };
     {
-        int n = 12;
+        int n = 11;
         for (int i = 0; i < 5; i++) key_labels[n++] = hostui_test_nav_name(i);
         for (int i = 0; hostui_test_set_name(i); i++) key_labels[n++] = hostui_test_set_name(i);
         for (int i = 0; hostui_test_net_label(i); i++) key_labels[n++] = hostui_test_net_label(i);

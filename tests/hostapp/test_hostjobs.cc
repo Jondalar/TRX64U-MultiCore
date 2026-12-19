@@ -446,7 +446,6 @@ int main(int argc, char **argv)
         if (f) fclose(f);
         KEY = (uint32_t)strtoul(facts["key"].c_str(), 0, 16);
     }
-    cor_host_key = KEY;
     want_bit = load("bit.bin");
     want_app = load("app.bin");
     std::string golden_all;

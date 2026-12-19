@@ -2,9 +2,7 @@
 """The USB stick for tests/hostapp/emu_txu.sh (T152): the .txu files of mktxutest.py in upd/, vendor-style .ue2/.cfw with and without an ESP32 image set in esp/,
 three partial cores routed for the emulated host and two large cores in cores/ (the question of a host update counts them).
 
-  mkemustick.py <outdir> <host key of the emulated host, 8 hex digits>
-
-The host key is what the host app prints at start ("host key xxxxxxxx") in the emulator's log."""
+  mkemustick.py <outdir>"""
 import os
 import subprocess
 import struct
@@ -16,7 +14,7 @@ import cor_pack as C          # noqa: E402
 import test_cor_pack as TC    # noqa: E402
 
 
-def main(out, key):
+def main(out):
     for d in ("upd", "esp", "cores"):
         os.makedirs(os.path.join(out, d), exist_ok=True)
     subprocess.check_call([sys.executable, os.path.join(HERE, "mktxutest.py"), os.path.join(out, "upd")])
@@ -38,4 +36,4 @@ def main(out, key):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1])

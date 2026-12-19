@@ -90,7 +90,7 @@ static Bytes pattern(size_t n, uint8_t seed) { Bytes v(n); for (size_t i = 0; i 
 
 static uint8_t bit_stage[FW_BIT_SLOT + 8192], app_stage[FW_APP_SLOT + 8192];
 static uint32_t KEY, KEY2;
-static TxuRunning running() { TxuRunning r; r.host_key = KEY; r.iface_provided = TXU_IFACE_PROVIDED; r.iface_needed = TXU_IFACE_NEEDED; return r; }
+static TxuRunning running() { TxuRunning r; r.iface_provided = TXU_IFACE_PROVIDED; r.iface_needed = TXU_IFACE_NEEDED; return r; }
 
 struct Loaded {
     Bytes file;
@@ -180,10 +180,6 @@ static void t_check()
     CHECK(c.ok);
     txu_check(open_txu("app_only.txu").ci, r, &c);
     CHECK(!c.ok);
-    // the host key
-    CHECK(!open_txu("both.txu").chk.host_key_changes);
-    CHECK(open_txu("newkey.txu").chk.host_key_changes);
-    CHECK(!open_txu("app_only.txu").chk.host_key_changes);
 }
 
 // the check of every byte and of the host part (nothing is written; the image is not sealed on a failure)

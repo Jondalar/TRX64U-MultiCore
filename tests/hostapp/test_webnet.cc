@@ -35,7 +35,6 @@ static WebSnapshot snap(void)
     WebSnapshot s;
     memset(&s, 0, sizeof(s));
     snprintf(s.app, sizeof(s.app), "6a20094");
-    snprintf(s.host_key, sizeof(s.host_key), "0e8fb06e");
     snprintf(s.ip, sizeof(s.ip), "192.168.2.44");
     s.net = true; s.usb = true; s.sd = true;
     snprintf(s.media, sizeof(s.media), "Usb1, Sd");
@@ -294,7 +293,7 @@ int main(void)
         int wn = web_json(&s, web_note(), want, sizeof(want));
         Resp r = ask(get("/v1/status"));
         CHECK(r.status == 200 && r.hdr("Content-Type") == "application/json" && r.body == std::string(want, wn));
-        CHECK(r.body.find("\"host_key\":\"0e8fb06e\"") != std::string::npos && r.body.find("\"menu\":[") != std::string::npos);
+        CHECK(r.body.find("host_key") == std::string::npos && r.body.find("\"menu\":[") != std::string::npos);
         r = ask(get("/v1/status?pretty=1"));
         CHECK(r.status == 200 && r.body == std::string(want, wn));
     }
@@ -389,7 +388,7 @@ int main(void)
         int n = webnet_ws_next(&w, m, sizeof(m));
         std::string h(m, n);
         CHECK(n > 0 && h.find("\"method\":\"hello\"") != std::string::npos && h.find("\"role\":\"host\"") != std::string::npos &&
-              h.find("\"app\":\"6a20094\"") != std::string::npos && h.find("\"host_key\":\"0e8fb06e\"") != std::string::npos && h.find("\"transport\":1") != std::string::npos);
+              h.find("\"app\":\"6a20094\"") != std::string::npos && h.find("host_key") == std::string::npos && h.find("\"transport\":1") != std::string::npos);
         CHECK(webnet_ws_next(&w, m, sizeof(m)) == 0);            // once
         const char *call = "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"hello\"}";
         n = webnet_ws_handle(&w, call, (int)strlen(call), m, sizeof(m));
