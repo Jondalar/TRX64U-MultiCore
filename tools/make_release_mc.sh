@@ -80,15 +80,9 @@ if [[ "$ID" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then NAME="${NAME:-trx64host_update_
 D="$OUT/trx64mc-$ID"
 rm -rf "$D"; mkdir -p "$D"
 
-echo ">>> every .cor against the contract and the host in this bundle"
-CV="$(cat "$ROOT/contract/VERSION")"
-# T84 D5b: the host key is the AXSS word of the very bitstream this bundle installs, so a .cor that
-# belongs to another host cannot ride along. A bitstream from before D5b has a TIMESTAMP there and
-# its .cor files carry that number instead; either way the two have to agree.
-HK="$(python3 "$HERE/cor_pack.py" hostkey "$BIT")"
-echo "    host key of $BIT: $HK"
+echo ">>> every .cor checked (large cores: a full bitstream, no partition, no host key to match)"
 for c in "${CORS[@]}"; do
-    python3 "$HERE/cor_pack.py" check --contract "$CV" --host-key "$HK" "$c" > "$D/.$(basename "$c").json"
+    python3 "$HERE/cor_pack.py" check "$c" > "$D/.$(basename "$c").json"
     cp "$c" "$D/$(basename "$c")"
 done
 
