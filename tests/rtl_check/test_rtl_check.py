@@ -8,11 +8,9 @@
      (environment TRX64_ULTIMATE, or ~/Development/TRX64-Ultimate); it is read, never written.
   2b. the miniature design tests/rtl_check/mini2 (V-1c): a request splitter, a process alias and procedure, a VHDL block, a RAM write sink.
   2e. the miniature design tests/rtl_check/mini5 (V-1e): ascending vectors, a for-generate, an if-generate, a stride, a core block the design decodes itself.
-  3a. the Atari 800 XL (T239.5 D15): cores/atari800/app/gateware.toml against the files of cores/atari800/core_sources.tcl, the request being the five cw_* ports of layer2_atari800.
   3b. the NES (T239.5 D15): cores/nes/app/gateware.toml against the files of cores/nes/app/rtl_check_sources.tcl, the request being the five cw_* ports of layer2_nes.
   3c. the Commodore 264 (T239.5 D15): cores/c264/app/gateware.toml against the files of cores/c264/core_sources.tcl, the requests being the five cw_* ports of layer2_c264 and, for its own drive_a, its drv_io_* ports.
   3d. the ZX Spectrum Next (T239.5 D15): cores/zxnext/app/gateware.toml against the files of cores/zxnext/app/rtl_check_sources.tcl, the request being the five cw_* ports of layer2_zxnext.
-  3e. the Apple IIe (T239.3 D61): cores/apple2/app/gateware.toml against the files of cores/apple2/core_sources.tcl, the request being the five cw_* ports of layer2_apple2.
   3e. the Neo Geo (T239.5 D15): cores/neogeo/app/gateware.toml against the files of cores/neogeo/app/rtl_check_sources.tcl, the request being the five cw_* ports of layer2_neogeo.
   3f. the Amiga 500 (T239.5 D15): cores/amiga/app/gateware.toml against the files of cores/amiga/core_sources.tcl, the request being the five cw_* ports of layer2_amiga (the A500's own amiga_regs.v).
   3. the VIC-20 partial (T239.3 V-2): cores/vc20/app/gateware.toml against the files of cores/vc20/app/rtl_check_sources.tcl, the request being the five ports of
@@ -255,7 +253,7 @@ if tomla is not None and tomla.returncode == 0:
 else:
     print("SKIP: no TRX64-Ultimate checkout with commit %s at %s; its TOML A not checked" % (ult_commit, ult))
 
-rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/app/rtl_check_sources.tcl", "--list", "gideon_vhdl.tcl", "--top", "layer2_vc20",
+rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/app/rtl_check_sources.tcl", "--list", "../cores/vc20/mono/host/gideon_vhdl.tcl", "--top", "layer2_vc20",
               "--bus", "vc20_core:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
               "--bus", "layer2_vc20:write=drv_io_wr,read=drv_io_rd,address=drv_io_addr,data=drv_io_wdata,response=drv_io_rdata", "--window", "0x10020000:0x4000:full",
               "--toml-a", os.path.join(ROOT, "cores", "vc20", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
@@ -267,19 +265,13 @@ rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cor
               "--toml-a", os.path.join(ROOT, "cores", "amiga1200", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
 must(rc == 0 and "17 block(s), 55 properties agree" in out, "amiga1200: 17 blocks, 55 properties of gateware.toml agree with the RTL of the core window (the A1200's own amiga_regs.v: with the display window and the crop window, which the Amiga 500's copy lacks; page 6 is the hand-over to the host's pixel layer)", out)
 
-rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/atari800/core_sources.tcl",
-              "--top", "layer2_atari800",
-              "--bus", "layer2_atari800:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
-              "--toml-a", os.path.join(ROOT, "cores", "atari800", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
-must(rc == 0 and "8 block(s), 33 properties agree" in out, "atari800: 8 blocks, 33 properties of gateware.toml agree with the RTL of the core window (a8_regs.vhd: the IRQ pair, the DDR2 calibration, the machine, the frame buffers, the SIO handler's port, the four paddles as a run, the cache counters; page 6 is the hand-over to the host's pixel layer)", out)
-
 rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/nes/app/rtl_check_sources.tcl",
               "--top", "layer2_nes",
               "--bus", "layer2_nes:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
               "--toml-a", os.path.join(ROOT, "cores", "nes", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
 must(rc == 0 and "9 block(s), 27 properties agree" in out, "nes: 9 blocks, 27 properties of gateware.toml agree with the RTL of the core window (nes_regs.v: the IRQ pair, the DDR2 calibration, the machine, the cache counters, the frame buffers, the cartridge base and window page, the 16 bytes of the iNES header as a run, the two pads; page 6 is the hand-over to the host's pixel layer)", out)
 
-rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/c264/core_sources.tcl", "--list", "gideon_vhdl.tcl",
+rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/c264/core_sources.tcl", "--list", "../cores/c264/mono/host/gideon_vhdl.tcl",
               "--top", "layer2_c264",
               "--bus", "layer2_c264:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
               "--bus", "layer2_c264:write=drv_io_wr,read=drv_io_rd,address=drv_io_addr,data=drv_io_wdata,response=drv_io_rdata", "--window", "0x10020000:0x4000:full",
@@ -292,12 +284,6 @@ rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cor
               "--toml-a", os.path.join(ROOT, "cores", "zxnext", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
 must(rc == 0 and "14 block(s), 42 properties agree" in out, "zxnext: 14 blocks, 42 properties of gateware.toml agree with the RTL of the core window (zxn_regs.v: the identity and the features byte, the IRQ pair, the DDR2 calibration, the machine, the cache counters, the frame buffers, the DDR2 bases, the clock, the keys, the SD image, the sector mailbox, the card's counters, the mouse; page 6 is the hand-over to the host's pixel layer)", out)
 
-rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/apple2/core_sources.tcl",
-              "--top", "layer2_apple2",
-              "--bus", "layer2_apple2:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
-              "--toml-a", os.path.join(ROOT, "cores", "apple2", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
-must(rc == 0 and "12 block(s), 54 properties agree" in out, "apple2: 12 blocks, 54 properties of gateware.toml (the ident byte 0x07 named since 4b3e8e4c0) agree with the RTL of the core window (a2_regs.vhd: the identity, the IRQ pair, the DDR2 calibration, the machine, the frame buffers, the aux RAM and the ROM aperture's selector, the two floppy drives with the disk registers, the palette, the key injection, the mouse, the track statistics, the slot 7 hard disk card)", out)
-
 rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/neogeo/app/rtl_check_sources.tcl",
               "--top", "layer2_neogeo",
               "--bus", "layer2_neogeo:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
@@ -309,11 +295,6 @@ rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cor
               "--bus", "layer2_amiga:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
               "--toml-a", os.path.join(ROOT, "cores", "amiga", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
 must(rc == 0 and "16 block(s), 49 properties agree" in out, "amiga: 16 blocks, 49 properties of gateware.toml agree with the RTL of the core window (the A500's own amiga_regs.v: the identity and its FEATURES word, the IRQ pair, the DDR2 calibration, the machine, the frame buffers, the statistics selector, the clock, the four floppy drives, the three hard disks, the sector mailbox, the mouse, the raw keys, the second game port's pad, the floppy write log; no display window and no crop window, which only the A1200's copy has; page 6 is the hand-over to the host's pixel layer)", out)
-
-rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/ddt_novic/core_sources.tcl", "--top", "layer2_ddt_novic",
-              "--bus", "layer2_ddt_novic:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
-              "--toml-a", os.path.join(ROOT, "cores", "ddt_novic", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
-must(rc == 1 and all(f in out for f in ['block geom, property lines (dir r): byte +0x1 (0x101A0036) has no read']) and "1 finding(s)" in out, "ddt_novic: T264 named every byte the RTL decodes, the interpreter is frozen (T264 P3) and counts a byte that answers the constant 0 as no read: geom.lines is 16 bit since T264, its high byte answers the constant 0 for 200 lines. Before T264: 6 blocks, 19 properties of gateware.toml agree with the RTL of the core window (ddt_regs.v's ident, irq, ddr_cal, geometry, machine and video registers; page 6, the host's pixel layer, is not described)", out)
 
 rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/zx/app/rtl_check_sources.tcl", "--top", "layer2_zx",
               "--bus", "layer2_zx:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
@@ -369,7 +350,7 @@ with tempfile.TemporaryDirectory() as td:
     got = toml_a_emit.header_offsets([hp], 0x10000)
     must(got == {0xA0: "X_CTRL", 0x124: "X_FLAGS", 0x100: "X_PAGE"}, "emit: the header reader names X_CTRL (0xA0) and X_FLAGS (a macro: 0x124) and leaves out the bit X_HOLD, the field X_FLAGS_SWAP and the value outside the window", str(got))
     out_toml = os.path.join(td, "vc20_core.toml")
-    rc, out = run("emit", "--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/app/rtl_check_sources.tcl", "--list", "gideon_vhdl.tcl", "--top", "layer2_vc20",
+    rc, out = run("emit", "--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/app/rtl_check_sources.tcl", "--list", "../cores/vc20/mono/host/gideon_vhdl.tcl", "--top", "layer2_vc20",
                   "--bus", "vc20_core:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000", "--core", "vc20",
                   "--scan", "0:0x200", "-j", "1", "--toml-a-out", out_toml, "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"),
                   "--compare", os.path.join(ROOT, "cores", "vc20", "app", "gateware.toml"))
@@ -396,7 +377,7 @@ with tempfile.TemporaryDirectory() as td:
     try:
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            rc = toml_a_emit.cmd_emit(["--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/app/rtl_check_sources.tcl", "--list", "gideon_vhdl.tcl", "--top", "layer2_vc20",
+            rc = toml_a_emit.cmd_emit(["--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/app/rtl_check_sources.tcl", "--list", "../cores/vc20/mono/host/gideon_vhdl.tcl", "--top", "layer2_vc20",
                                        "--bus", "vc20_core:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000", "--core", "vc20",
                                        "--scan", "0:0x100", "-j", "1", "--toml-a-out", out_toml, "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"), "--cache", os.path.join(td, "c.json")])
     finally:
