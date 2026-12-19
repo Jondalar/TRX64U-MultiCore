@@ -42,7 +42,7 @@ core (`tools/build_core.sh`), its own pipeline, pre-releases and the registry pu
 |---|---|---|---|---|
 | S1 | P1 | `trx64-mc/<id>` exists for each of the three, made with `tools/new_core.py <id>` from core-example `main`, remote `upstream` = core-example; `trx64.toml` names the one core; the lint of its pipeline is green (`ci/lint.sh`, ownership in fork mode). | the repository's pipeline run, job lint | GitHub |
 | S2 | P2 | `tools/build_core.sh <id>` builds the flat bitstream in `vivado-env:2024.1`; WNS >= 0; the entry `bit-<id>-<key>` holds `<id>.bit`, `wns.txt` and the reports. | `wns.txt` of the entry | builder |
-| S3 | P2 | core-example builds a core's VHDL as VHDL-2008, reads an include directory and copies a data file into the run, each named in `core.toml`; a core that names none builds as before (the example's key does not move). | core-example unit tests of `tools/trx64cfg.py`; the example's key before and after | core-example CI |
+| S3 | P2 | core-example builds a core's VHDL as VHDL-2008, reads an include directory and copies a data file into the run, each named in `core.toml`; a core that names none builds the identical design (its key moves once: the build scripts are part of every key, so each core of a fork that merges the change is built once more). | core-example unit tests of `tools/trx64cfg.py` and of the build keys; the example's new entry routed | core-example CI |
 | S4 | P3 | The repository's pipeline fetches the entry by its key, packs `<id>.cor` and publishes the pre-release `<id>-<sha8>` on a push to `main`; the core's own app tests pass. | the pipeline run | GitHub |
 | S5 | P3 | The lane's emulator round shows the core's menu (F1 Home) in ue2emu. | the round's pictures | GitHub |
 | S6 | P4 | A tag `v<x.y.z>` publishes the core's registry entry; after the merge the registry index lists `atari800`, `apple2`, `ddt_novic`. | the index after the merge | registry CI |
@@ -73,3 +73,19 @@ core (`tools/build_core.sh`), its own pipeline, pre-releases and the registry pu
 Nothing. S7 (board) and S10's App installation need Alex; they stay scenarios of this spec.
 
 ## §5 Built (filled in while building)
+
+- 2026-12-19, P1: the three repositories made with core-example's `tools/new_core.py <id> --four-cc A8XL|APL2|DDTN --repo trx64-mc/<id>`
+  (start without a fork, D2), created public in trx64-mc, not pushed yet (S1-S4 push only once the entry exists, so the first run is green).
+  Each holds the MultiCore core folder of `origin/integration` (`ef96e65f8`): `layer2_<id>.v` against contract 2 (`tools/layer2_ports.py
+  check <id>`: "the 247 ports of the contract (version 2)"; the unused `parameter REU_BASE` of atari800 and apple2 removed, the port
+  reader takes no parameter), `core.toml` with `rtl` in the order of the old `core_sources.tcl`, `trx64.toml` `[vivado] host = "builder"`.
+  Local lint `ci/lint.sh tree` and `ci/lint.sh core:<id>`: green for all three. `newfile`/`newdisk` come from the SDK
+  (`base/src/coreapp/src`, byte-identical with MultiCore's `coreapp/src`), not copied.
+- P2: core-example branch `t329-build-keys`: `vhdl2008`, `include_dirs`, `data_files` validated in `tools/trx64cfg.py`, passed by
+  `tools/build_core.sh`, part of the bitstream key (`ci/keys.py`); tests `tests/tools/test_build_keys.py`. Review findings (path checks on the
+  resolved path, `logo/` refused, allowed characters, duplicate data file names, data files copied into the stage) in work.
+- P7: builder repository branch `t329-rows` (Gitea): the fork rows as one table, rows `atari800` (`A8_`), `apple2` (`AP_`), `ddt_novic`
+  (`DN_`); `pull/run_tests.sh`: 233 tests OK. Environments `vivado` (reviewer: the maintainer) and `bitstreams` created in the three
+  repositories; the App protection rule of `bitstreams` waits for the App installation (Alex).
+- Open (deviation from D3, a question to Alex): the MultiCore app tests of the three cores (72 files with goldens) run only in MultiCore's
+  harness (`tests/coreapp`); the repositories do not carry them yet. `ddt_novic` has one stand-alone test (`app/tests/test_ddt_novic.cc`).
