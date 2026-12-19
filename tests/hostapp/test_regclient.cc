@@ -269,7 +269,7 @@ struct TEnv : RcEnv {
         MemSrc s(ram.files[path]);
         CorInfo ci;
         cor_result_t r = cor_probe(s, ci);
-        if (r != COR_OK && r != COR_ERR_LARGE) return false;
+        if (r != COR_ERR_LARGE) return false;
         snprintf(version, vcap, "%s", ci.version);
         *hooks = (ci.size[COR_PART_PRE] ? 1 : 0) + (ci.size[COR_PART_POST] ? 1 : 0);
         return true;
@@ -321,7 +321,7 @@ struct TEnv : RcEnv {
         MemSrc s(ram.files[path]);
         CorInfo ci;
         cor_result_t r = cor_probe(s, ci);
-        if (r != COR_OK && r != COR_ERR_LARGE) return false;
+        if (r != COR_ERR_LARGE) return false;
         snprintf(name, ncap, "%s", ci.name);
         return true;
     }

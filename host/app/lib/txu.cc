@@ -146,7 +146,6 @@ void txu_check(const TxuInfo &ci, const TxuRunning &run, TxuCheck *o)
     memset(o, 0, sizeof(*o));
     o->has_host = ci.host() != 0;
     o->has_app = ci.app() != 0;
-    o->host_key_changes = o->has_host && ci.host_key != run.host_key;
     uint32_t provided = o->has_host ? ci.iface_provided : run.iface_provided;
     uint32_t needed = o->has_app ? ci.iface_needed : run.iface_needed;
     if (provided != needed) {

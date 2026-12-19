@@ -9,8 +9,8 @@
 
 #define STAGE_APP_ADDR   0x03000000u   // the application image waits here (4 MiB)
 #define STAGE_APP_MAX    0x00400000u
-#define STAGE_PART_ADDR  0x03400000u   // the bitstream waits here (up to 0x03C00000)
-#define STAGE_PART_MAX   0x00800000u
+#define STAGE_BIT_ADDR  0x03400000u   // the bitstream waits here (up to 0x03C00000)
+#define STAGE_BIT_MAX   0x00800000u
 #define TRAMPOLINE_ADDR  0x03F00000u   // the copy routine runs from here, outside every target
 
 // *why is this when the user aborted; the core is then untouched.

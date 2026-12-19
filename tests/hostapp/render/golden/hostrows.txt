@@ -3,9 +3,9 @@ page menu|Boot menu|UP/DOWN select    RETURN start    RIGHT configs    R check e
   hint|No cores yet. Press F5 to download one, or F3 to add
 a .cor or .cfw from SD or USB.|hidden
   pos|
-  row 0|TRX64 Ultimate (C64)|/SD/cores/trx64.cor|1.0-rc1|hash ok|ok|auto|TRX6|SEL
-  row 1|VC-20 (PAL)|/Usb0/cores/vc20.cor|0.1|hash ok|ok||VC20|
-  row 2|TRX64 Ultimate (old host)|/Usb0/old/trx64-0.9.cor||contract 3 != 2|warn||TRX6|
+  row 0|TRX64 Ultimate (C64)|/SD/cores/trx64.cor|1.0-rc1|ready|ok|auto|FW|SEL
+  row 1|VC-20 (PAL)|/Usb0/cores/vc20.cor|0.1|ready|ok||FW|
+  row 2|TRX64 Ultimate (old host)|/Usb0/old/trx64-0.9.cor||partial core (0.3.x)|warn||TRX6|
 page browse|File Browser|UP/DOWN select    RETURN open    F format as exFAT    V picture
   path|/
   empty|
@@ -23,9 +23,9 @@ page edit|Edit menu|UP/DOWN select    +/- move    A auto    C rename    DEL twic
   auto|Auto: TRX64 Ultimate (C64)
   menu|Menu: /Flash/boot.cfg
   pos|
-  row 0|TRX64 Ultimate (C64)|/SD/cores/trx64.cor|1.0-rc1|hash ok|ok|auto|SEL
-  row 1|VC-20 (PAL)|/Usb0/cores/vc20.cor|0.1|hash ok|ok||
-  row 2|TRX64 Ultimate (old host)|/Usb0/old/trx64-0.9.cor||contract 3 != 2|warn||
+  row 0|TRX64 Ultimate (C64)|/SD/cores/trx64.cor|1.0-rc1|ready|ok|auto|SEL
+  row 1|VC-20 (PAL)|/Usb0/cores/vc20.cor|0.1|ready|ok||
+  row 2|TRX64 Ultimate (old host)|/Usb0/old/trx64-0.9.cor||partial core (0.3.x)|warn||
 page net|Network|UP/DOWN select    LEFT/RIGHT or RETURN change    1-4 tab
   Ethernet|link up, 192.0.2.189|ok
   FTP|on, port 21, no password|-

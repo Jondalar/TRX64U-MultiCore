@@ -145,7 +145,7 @@ def make_stick(stick, roms_dir, core="amiga1200", ovtest=False):
 
 # T256: the overlay features (S3, S5, S10) run the SDK's example app linked with the test library (T239.5 D19: the SDK lane only; base 4.0 loads no library file, T239.3 D58: tests/ui/ovtest/build.sh links it
 # through the example's TOML B; emu.py runs that image, ovtest_app) on the machine of the emulator profile named by the feature (vc20) and a .cor that carries the UI TOML of the test element (tests/ui/ovtest/ovtest.toml). The .cor is made by the real
-# packer on a stand-in bitstream (the tests of the packer's readers do the same: tests/coreapp/gen_bundle.py); the application reads the description from it at the hand-over path of
+# packer (pack_large) on a stand-in bitstream (the tests of the packer's readers do the same: tests/coreapp/gen_bundle.py); the application reads the description from it at the hand-over path of
 # the core's profile. The names are the core names the profiles hand over (cores/<core>/app/ue2emu.toml, `core`).
 OVTEST_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ovtest")
 OVTEST_NAMES = {"vc20": "VIC-20", "c64scpu": "C64 with SuperCPU"}
@@ -157,14 +157,9 @@ def ovtest_app(core=None):
 
 
 def _stand_in_bit():
-    import struct
-    import cor_pack
-    hdr = cor_pack.BIT_MAGIC
-    for key in b"abcd":
-        txt = b"x" * 5 + b"\0"
-        hdr += bytes([key]) + struct.pack(">H", len(txt)) + txt
-    data = b"\xFF" * 8 + cor_pack.SYNC + bytes(range(256)) * 4
-    return hdr + b"e" + struct.pack(">I", len(data)) + data
+    """A full bitstream of the packer's own test (T284: every core is a large core; the bits are synthetic: header, IDCODE, AXSS, frames, DESYNC)."""
+    import test_cor_pack
+    return test_cor_pack.full_bit(frames=40)
 
 
 def make_ovtest_cor(stick, core):
@@ -174,8 +169,7 @@ def make_ovtest_cor(stick, core):
     import cor_pack
     import descrec
     desc = descrec.compile_text(open(os.path.join(OVTEST_DIR, "ovtest.toml")).read())
-    blob = cor_pack.pack(name=OVTEST_NAMES[core], desc=desc, version="0.1", partial=_stand_in_bit(), app=bytes(0x60 for _ in range(64)),
-                         load=0x30000, entry=0x30000, host_key="820eded2")
+    blob = cor_pack.pack_large(core, OVTEST_NAMES[core], "0.1", _stand_in_bit(), bytes(0x60 for _ in range(64)), desc=desc)
     os.makedirs(os.path.join(stick, "cores"), exist_ok=True)
     with open(os.path.join(stick, "cores", core + ".cor"), "wb") as f:
         f.write(blob)

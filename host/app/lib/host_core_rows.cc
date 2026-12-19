@@ -101,9 +101,9 @@ const char *hc_nav_title(int i)
 }
 
 // ---- the entries ---------------------------------------------------------------------------------------------------------------------------------
-// The words of the badges (T101 D7; the mock says "hash ok", "contract N != host M"). "hash ok" is the full check done when the entry was added, with the file unchanged since
-// (size, mtime, header: T101 S10).
-static void badge_text(EState st, bool full, int origin, unsigned contract, char *t, int n, uint8_t *tone)
+// The words of the badges (T101 D7; the mock says "hash ok"). "hash ok" is the full check done when the entry was added, with the file unchanged since
+// (size, mtime, header: T101 S10). "ready" is a large core's (and a firmware's) state; a partial core of 0.3.x says so (T284 S3).
+static void badge_text(EState st, bool full, int origin, char *t, int n, uint8_t *tone)
 {
     *tone = HCT_WARN;
     switch (st) {
@@ -197,7 +197,7 @@ bool hc_row_entry(int i, bool menu_style, HcEntryRow *r)
     hc_entry_ver(i, r->ver, sizeof(r->ver));
     (void)menu_style;
     snprintf(r->sub, sizeof(r->sub), "%s", cfg.e[i].path);
-    badge_text(st, full, hc_einfo(i).origin, (unsigned)hc_einfo(i).contract, r->badge, sizeof(r->badge), &r->badge_tone);
+    badge_text(st, full, hc_einfo(i).origin, r->badge, sizeof(r->badge), &r->badge_tone);
     r->pic = st == ES_OK ? HCP_OK : (st == ES_CHANGED || st == ES_UNKNOWN) ? HCP_CHECK : HCP_BAD;      // T209 D10: hash ok, ready, backup, foreign / changed, not read yet / the rest
     r->def = i == cfg.def;
     r->full = full;
@@ -531,9 +531,9 @@ void hc_browse_probe(HcBrowseProbe *p)
 
 const char *hc_panel_key(int mode, int i)
 {
-    static const char *const manifest[7] = { "Version", "Contract", "FPGA", "Core", "Application", "SHA-256", "Status" };
+    static const char *const manifest[7] = { "Version", "FPGA", "Core", "Application", "SHA-256", "Status", "" };
     static const char *const media[7] = { "Size", "Contents", "Boot menu", "Access", "Format", "", "" };
-    static const char *const full[7] = { "Version", "Contract", "FPGA", "Core", "Application", "Map", "Status" };     // a full firmware has no SHA-256 row: what it shows there is the address map
+    static const char *const full[7] = { "Version", "FPGA", "Core", "Application", "Map", "Status", "" };     // a full firmware has no SHA-256 row: what it shows there is the address map
     return mode == 2 ? full[i] : (mode ? media[i] : manifest[i]);
 }
 
@@ -564,18 +564,8 @@ static void txu_panel(const char *name, const char *size_text, char *out, int n)
         snprintf(out, n, "%s\nNot a usable update: %s.", size_text, txu_result_str(r));
         return;
     }
-    char key[12] = "";
-    static const char hx[] = "0123456789abcdef";
-    for (int i = 0; i < 8; i++) {
-        key[i] = hx[(ti.host_key >> (28 - 4 * i)) & 15];
-    }
-    key[8] = 0;
     const char *what = ti.host() && ti.app() ? "host and host app" : (ti.host() ? "host" : "host app");
-    if (ti.host()) {
-        snprintf(out, n, "%s\nMultiCore update %s: %s, host key %s.\nPress U to install it.", size_text, ti.version, what, key);
-    } else {
-        snprintf(out, n, "%s\nMultiCore update %s: %s.\nPress U to install it.", size_text, ti.version, what);
-    }
+    snprintf(out, n, "%s\nMultiCore update %s: %s.\nPress U to install it.", size_text, ti.version, what);
 }
 
 // The media level (T111 Q1): what the medium under the selection is, and what the format would do to it.
@@ -648,7 +638,7 @@ static void panel_full(HcPanel *p, const char *path)
     }
     bool usable = g_bcw_res == CFW_OK;
     for (int i = 0; i < 7; i++) {
-        p->kv_vis[i] = usable;
+        p->kv_vis[i] = usable && i < 6;                          // T284: six rows (there is no contract row any more)
     }
     p->msg_vis = usable;
     p->err_vis = !usable;
@@ -676,15 +666,14 @@ static void panel_full(HcPanel *p, const char *path)
     } else {
         cell(&p->val[0], "not stated");
     }
-    cell(&p->val[1], "none, it replaces the host");
-    cell(&p->val[2], g_bcw.part);
+    cell(&p->val[1], g_bcw.part);
     snprintf(t, sizeof(t), "%u B bitstream", (unsigned)g_bcw.bit_len);
-    cell(&p->val[3], t);
+    cell(&p->val[2], t);
     snprintf(t, sizeof(t), "%u B at 0x%X", (unsigned)g_bcw.app_len, (unsigned)g_bcw.app_load);
-    cell(&p->val[4], t);
-    cell(&p->val[5], g_bcw.map == CFW_MAP_IDENTITY ? "identity" : "gideon_bl4");
+    cell(&p->val[3], t);
+    cell(&p->val[4], g_bcw.map == CFW_MAP_IDENTITY ? "identity" : "gideon_bl4");
     int m = hc_in_menu(path);
-    cell(&p->val[6], m >= 0 ? "in the boot menu" : "not in the menu");
+    cell(&p->val[5], m >= 0 ? "in the boot menu" : "not in the menu");
     if (cfw_is_name(path)) {                                      // T137: a .cfw/.ue2 can be made into a .cor
         cell(&p->msg, m >= 0 ? "A refreshes the entry\nS starts once    back: power cycle\nP packages it as a .cor in the cores folder" : ADD_HINT("S starts once    back: power cycle\nP packages it as a .cor in the cores folder"), HCT_OK);
     } else {
@@ -1266,15 +1255,10 @@ int hc_chips(HcChip *out, int cap)
         snprintf(out[n].text, sizeof(out[n].text), "SD");
         out[n++].ok = g_st.sd;
     }
-    // T221 D12/D14: the host gateware's SemVer (its MAJOR is the contract, so the "contract N" chip is gone); a release shows the SemVer alone, a test
-    // build ("-dev+<sha8>") the host key of the running bitstream (T84 D5b) after it
+    // T221 D12/D14: the host gateware's SemVer (T284: no contract and no host key any more)
     if (n < cap) {
         const char *hv = g_pl.host_version ? g_pl.host_version : "";
-        if (cor_host_key && strstr(hv, "-dev+")) {
-            snprintf(out[n].text, sizeof(out[n].text), "host %s / %08x", hv, (unsigned)cor_host_key);
-        } else {
-            snprintf(out[n].text, sizeof(out[n].text), "host %s", hv);
-        }
+        snprintf(out[n].text, sizeof(out[n].text), "host %s", hv);
         out[n++].ok = false;
     }
     if (n < cap) {

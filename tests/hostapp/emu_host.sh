@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # T174 D2.8: the host application's real flow in ue2emu (S44, docs/specs/S44-multicore-cores.md of the emulator): the host app starts, F3 > USB0 > cores >
-# <core>.cor > S starts the core (a DFX core's partial is found by its SHA-256 in the emulator's --cor-dir, a large core by IPROG), the core application
+# <core>.cor > S starts the core (a large core, by IPROG), the core application
 # identifies it and takes the machine, its menu hotkey (or the menu button) opens the menu, F8 > "Return to host menu" brings the host application back.
 #
 #   tests/hostapp/emu_host.sh <images dir> <out dir>
@@ -9,7 +9,7 @@
 # from the core's own app, linked from the SDK); its symbols are <images dir>/<core>.elf and nothing is swapped in. Unset: the shared app (coreapp.app) is swapped
 # into the kit's vc20.cor (the old pipeline). A core lane's own step 12 runs the core's app alone, without the host (tests/coreapp/emu/core_round.sh).
 # The round host -> core -> menu -> host is the same for every core of the kit (ci/emu_kit.sh --core <core>); what differs is the core's own data, read by
-# tools/ue2emu_core.py: a DFX core's partial or a large core's IPROG and boot magic, the ID word and name the core app identifies, the modifier of its menu hotkey
+# tools/ue2emu_core.py: a large core's IPROG and boot magic, the ID word and name the core app identifies, the modifier of its menu hotkey
 # (with RESTORE; the menu button when the core has no hotkey) and the stand-ins of the ROM files it needs. The host menu's own flows walk vc20.cor and run only
 # when the round's core is the VIC-20.
 # <images dir>: hostapp_emu.elf (ci/trxapps.sh: the host app built with HOSTAPP_EMU_FLASH) and coreapp.elf. <out dir>: the run's log, flash image and PNGs
@@ -40,7 +40,7 @@ for c in "$core" vc20; do
     [ -f "$kit/cors/$c.cor" ] || continue
     python3 -I "$ROOT/tools/ue2emu_core.py" profile "$c" "$kit/cors/$c.cor" "$kprof" > /dev/null || { echo "FAIL host->$core->menu->host: no profile of $c"; exit 1; }
 done
-# kind, cname, prof, ident, hold, magic, start_ms (tools/ue2emu_core.py facts)
+# cname, prof, ident, hold, magic, start_ms (tools/ue2emu_core.py facts)
 facts="$(python3 -I "$ROOT/tools/ue2emu_core.py" facts "$core" "$kit/cors/$core.cor" "$kprof")" || { echo "FAIL host->$core->menu->host: no facts of the round"; exit 1; }
 eval "$facts"
 "$UE2EMU" run --help >/dev/null 2>&1 || skip "no emulator ($UE2EMU)"
@@ -104,12 +104,9 @@ run_flow() {   # run_flow NAME WITH_COR(1|0): the whole flow; the log is $out/NA
 }
 check_flow() {   # check_flow NAME: 0 when the flow ran through; prints the first missing step. The icap lines are not anchored: the firmware's UART text is written in pieces and can sit in front of an emulator line on the same log line
     local l="$out/$1.log"
-    if [ "$kind" = dfx ]; then
-        grep -aqF "icap: the partial of \"$cname\"" "$l" || { echo "the partial of $cname was not found"; return 1; }
-    else   # a large core: IPROG to its bitstream in the flash, its application started by the boot magic at the image's entry
-        grep -a 'icap: IPROG WBSTAR 0x' "$l" | grep -aF "the large core \"$cname\"" | grep -aqF "boot magic: $magic" \
-            || { echo "no IPROG into the large core $cname"; return 1; }
-    fi
+    # IPROG to the large core's bitstream in the flash, its application started by the boot magic at the image's entry
+    grep -a 'icap: IPROG WBSTAR 0x' "$l" | grep -aF "the large core \"$cname\"" | grep -aqF "boot magic: $magic" \
+        || { echo "no IPROG into the large core $cname"; return 1; }
     grep -aqF "phase core identified: [core] $ident, cor /USB0/cores/$core.cor" "$l" || { echo "the core application did not identify ${ident%% *}"; return 1; }
     grep -aq 'icap: IPROG WBSTAR 0: the host bitstream, .* the menu marker set' "$l" || { echo "no IPROG back to the host bitstream"; return 1; }
     grep -aq 'direct boot: decision .*marker 1' "$l" || { echo "the host application did not take the menu marker"; return 1; }
@@ -117,7 +114,7 @@ check_flow() {   # check_flow NAME: 0 when the flow ran through; prints the firs
 }
 
 run_flow flow 1; rc=$?
-if [ "$kind" = dfx ]; then how="partial found"; else how="IPROG into the large core"; fi
+how="IPROG into the large core"
 if [ $rc -ne 0 ]; then echo "FAIL host->$core->menu->host: the emulator exited $rc (see $out/flow.log)"; FAIL=1
 elif why="$(check_flow flow)"; then echo "PASS host->$core->menu->host: $how, ${ident%% *} identified, back on the host with the menu marker (PNGs in $out)"
 else echo "FAIL host->$core->menu->host: $why (see $out/flow.log)"; FAIL=1; fi

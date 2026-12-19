@@ -683,7 +683,6 @@ bool UpdateJob::run()
     if (pr != TXU_OK) {
         UP_REFUSE(title, txu_result_str(pr), pr == TXU_ERR_NOT_TXU ? "Only a .txu from the MultiCore update is installed here." : "", "");
     }
-    running.host_key = cor_host_key;
     running.iface_provided = TXU_IFACE_PROVIDED;
     running.iface_needed = TXU_IFACE_NEEDED;
     txu_check(up_info, running, &chk);

@@ -120,7 +120,7 @@ def selftest():
         reg = b"U2AP" + bytes(range(200))
         open(os.path.join(W, "trx64host_update_%s.txu" % sha8), "wb").write(X.pack(bit, app, dv("1.4.0"), "0123abcd0123abc", member=("registry.u2a", reg)))
         part = TC.full_bit(frames=40)
-        cor = C.pack("Core", dv("0.9.0"), part, capp, 0x30000, 0x30000, "%08x" % 0x1234abcd)
+        cor = C.pack_large("core", "Core", dv("0.9.0"), part, capp)
         open(os.path.join(W, "c.cor"), "wb").write(cor)
         man = {"version": dv("1.4.0"), "parts": {"host_gateware": dv("0.2.0"), "host_menu": dv("0.3.0"), "core_app": dv("0.2.0"), "cores": {"c": dv("0.9.0")}},
                "files": {n: {"sha256": "", "size": 0} for n in ("hostapp.app", "coreapp.bin", "c.cor")}}

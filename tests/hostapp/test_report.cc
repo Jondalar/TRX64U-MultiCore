@@ -86,9 +86,9 @@ static WebSnapshot snap(void)
     WebSnapshot s;
     memset(&s, 0, sizeof(s));
     snprintf(s.app, sizeof(s.app), "6a20094");
+    snprintf(s.host_ver, sizeof(s.host_ver), "0.3.4");
     snprintf(s.app_date, sizeof(s.app_date), "2026-10-30");
     snprintf(s.board, sizeof(s.board), "C64 Ultimate");
-    snprintf(s.host_key, sizeof(s.host_key), "0e8fb06e");
     snprintf(s.ip, sizeof(s.ip), "192.168.2.44");
     s.net = true; s.usb = true; s.sd = true;
     snprintf(s.media, sizeof(s.media), "Usb1, Sd");
@@ -127,7 +127,7 @@ int main()
         std::string t = build(s, "boot line 1\nboot line 2\n");
         CHECK(has(t, "== Versions =="));
         CHECK(has(t, "Host app: 6a20094 built 2026-10-30"));
-        CHECK(has(t, "Host bitstream: 0e8fb06e"));
+        CHECK(has(t, "Host bitstream: 0.3.4"));
         CHECK(has(t, "Board: C64 Ultimate"));
         CHECK(has(t, "Date: 2026-10-30 14:05:10"));
         CHECK(has(t, "== Settings =="));

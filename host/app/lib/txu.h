@@ -6,7 +6,7 @@
 //    0  "TXU1"
 //    4  u32 hdr_len            80 + 48 * nparts (the CRC-32 below included)
 //    8  u32 flags              0
-//   12  u32 host_key           the AXSS stamp of the host part (what cor_host_key is when it runs); 0 without a host part
+//   12  u32 host_key           the AXSS stamp of the host part (txu_stage checks the part against it); 0 without a host part
 //   16  u32 iface_provided     the host-app interface version the host part provides; 0 without a host part
 //   20  u32 iface_needed       the host-app interface version the app part needs; 0 without an app part
 //   24  u32 nparts            1 or 2
@@ -94,7 +94,6 @@ txu_result_t txu_probe(CorSource &src, TxuInfo *ci);
 
 // What the running system is, for the checks that come before the first erase.
 struct TxuRunning {
-    uint32_t host_key;           // cor_host_key, 0 = the running bitstream names none
     uint32_t iface_provided;     // TXU_IFACE_PROVIDED of the running app
     uint32_t iface_needed;       // TXU_IFACE_NEEDED of the running app
 };
@@ -102,7 +101,6 @@ struct TxuRunning {
 struct TxuCheck {
     bool ok;
     char why[160];               // the reason in words when !ok
-    bool host_key_changes;       // a host part whose key differs from the running one
     bool has_host, has_app;
 };
 

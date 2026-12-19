@@ -42,7 +42,7 @@ extern "C" void get_current_time(int &wd, int &year, int &month, int &day, int &
 #define TRAMP_SEQ_OFFSET 0x200u         // the ICAP bytes wait in DDR2 this far behind the trampoline code
 
 static_assert(CFW_APP_MAX == STAGE_APP_MAX, "the parser and the staging area agree on the largest application");
-static_assert(CFW_BIT_MAX <= STAGE_PART_MAX, "a .bit fits where the partial bitstreams are staged");
+static_assert(CFW_BIT_MAX <= STAGE_BIT_MAX, "a .bit fits where the bitstream is staged");
 static_assert(CFW_APP_ADDR >= APP_LOAD_MIN, "the firmware's application lands above the boot ROM's scratch");
 
 extern "C" void tb_legacy_start(void);
@@ -463,7 +463,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
     // `verify` says it was never hashed (a file started from the browser, not added to the menu): against its manifest's SHA-256, BEFORE the header patch (the patch changes the
     // bytes). A .cfw has no hash and is read once. The bitstream: 0-40 %, the application: 40-100 % of the VERIFY bar.
     uint32_t t1 = core_cycles();
-    uint8_t *bit = (uint8_t *)STAGE_PART_ADDR;
+    uint8_t *bit = (uint8_t *)STAGE_BIT_ADDR;
     {
         StageCtx sc_bit = { cb, ctx, 0, 40, ci.bit_len, NULL, STEP_VERIFY, "Reading the core from the SD card..." };
         SvJob jb = { ci.bit_off, ci.bit_len, bit, chunk, sizeof(chunk), verify && ci.from_cor ? ci.bit_sha : NULL, false, stage_sink, &sc_bit, 3, 1, "bitstream", path };

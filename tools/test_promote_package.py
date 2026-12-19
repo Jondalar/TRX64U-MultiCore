@@ -65,11 +65,10 @@ class PromoteTest(unittest.TestCase):
         open(os.path.join(pkg, "coreapp.bin"), "wb").write(capp)
         open(os.path.join(pkg, "coreapp.elf"), "wb").write(S.stamp(b"E" + blank(b"TRXVSTAMP") + b"\x22" * 50, dv("0.3.0"))[0])
         # cores: one of this build, one of the base's package (an older commit), the two imports
-        hk = "%08x" % P.axss(null)
         part = TC.full_bit(frames=40)
 
         def cor(name, version, app_img):
-            return C.pack(name, version, part, app_img, 0x30000, 0x30000, hk)
+            return C.pack_large(name.lower(), name, version, part, app_img)
         open(os.path.join(pkg, "vc20.cor"), "wb").write(cor("VC20", dv("0.9.0"), capp))
         old_app = S.stamp(blank(b"TRXVSTAMP") + b"\x44" * 700, dv("0.3.0", SHA_OLD))[0]
         open(os.path.join(pkg, "zx_next.cor"), "wb").write(cor("ZX", dv("0.4.0", SHA_OLD), old_app))

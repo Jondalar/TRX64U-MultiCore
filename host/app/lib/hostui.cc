@@ -686,12 +686,10 @@ static void mt_report(void)
 static MsSettle rows_st;
 static bool rows_file_known;
 static uint32_t rows_file_crc;
-// The key a row cache is good for: this build and the host it stands on (a cached ES_OK / ES_PARTIAL is a verdict against both).
+// The key a row cache is good for: this build (a cached ES_OK / ES_PARTIAL is a verdict of its code; T284: no core is bound to a host any more).
 static uint32_t rows_key(void)
 {
-    uint32_t k = ms_crc32(0, APP_VERSION_HASH, (uint32_t)strlen(APP_VERSION_HASH));
-    const uint32_t host[2] = { cor_host_key, 0 };
-    return ms_crc32(k, host, sizeof(host));
+    return ms_crc32(0, APP_VERSION_HASH, (uint32_t)strlen(APP_VERSION_HASH));
 }
 
 // At the start, after lazy_reset(): every entry whose path and boot.cfg line a record names takes the record's state, icon and config count. It waits for its stat.
@@ -4368,7 +4366,6 @@ static void fill_snapshot(WebSnapshot *wp)
         }
         w.cfgtext[o] = 0;
     }
-    snprintf(w.host_key, sizeof(w.host_key), "%08x", (unsigned)cor_host_key);
     w.net = c_net;
     snprintf(w.ip, sizeof(w.ip), "%s", c_ip);
     w.usb = c_usb;
