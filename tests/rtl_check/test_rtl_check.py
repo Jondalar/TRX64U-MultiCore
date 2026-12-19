@@ -38,7 +38,8 @@
       `when others` is no write of the byte; a value that merges the address with another value (a conditional signal, `sel <= addr when mode = '1' else x"00"`) is
       refused where a decision on it is open; an always @* reg of a blocking assignment and a VHDL variable are read on their path; a plain case item with ? bits and
       a casez are refused. Each block fails on ghost alone (r agrees) or is refused.
-  3. check on host/ with coreapp/gateware/host.toml (T239.3 V-1, V-1b): the host's own decode, no checkout of another repository needed. One finding: sd_spi.crc,
+  3. check of coreapp/gateware/host.toml (T239.3 V-1, V-1b) against a large core's base, the VIC-20's host copy (T284 D7: the flat host keeps only its menu's
+     blocks), no checkout of another repository needed. One finding: sd_spi.crc,
      a strobe of the SPI's state writing a clock after the request, which the check does not follow (no write proved, no pass).
   5. emit (D55, tools/toml_a_emit.py): the TOML A of the VIC-20's core window written from the RTL decode (the first 0x200 bytes), named from a C header by offset, checked by `check` against the
      same RTL (by construction) and compared with cores/vc20/app/gateware.toml; the header reader skips the mask of a register.
@@ -329,11 +330,14 @@ rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cor
               "--toml-a", os.path.join(ROOT, "cores", "diag", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
 must(rc == 1 and all(f in out for f in ['block ident, property ticks_us_x256 (dir r): byte +0xC (0x101A000C) has no read', 'block capcnt, property lines (dir r): byte +0xB (0x101A012F) has no read']) and "2 finding(s)" in out, "diag: T264 named every byte the RTL decodes, the interpreter is frozen (T264 P3) and counts a byte that answers the constant 0 as no read: ticks_us_x256 comes from the module parameter TICKS_US, which the interpreter does not read; capcnt.lines is 32 bit since T264, byte 12F answers the top's constant 0. Before T264: 14 blocks, 51 properties of gateware.toml agree with the RTL of the core window (diag_regs.v v2: ident, engine, live snapshot, A/V, DRVEN, pin bank, pin ROM, capture; TICKS_US is a module parameter the checker does not read)", out)
 
-rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "build.tcl", "--list", "gideon_vhdl.tcl",
+# T284 D7: coreapp/gateware/host.toml is the base TOML A of every large core's app (cores/<id>/app/sdk.toml base_toml_a); the flat host keeps
+# only what its menu needs (T284 D5), so the base blocks (drive, IEC, DMA, mixer, palette, ...) live in the large cores' own host copies. The
+# check reads the VIC-20's, built by cores/vc20/mono/build_mono.tcl from host/ as Vivado runs it.
+rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/mono/build_mono.tcl", "--list", "../cores/vc20/mono/host/gideon_vhdl.tcl",
               "--toml-a", os.path.join(ROOT, "coreapp", "gateware", "host.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
 crc = "rtl_check: block sd_spi, property crc (dir rw): byte +0xC (0x1006000C) has no write in the RTL"
 must(rc == 1 and [l for l in out.splitlines() if l.startswith("rtl_check: ")] == [crc, "rtl_check: 1 finding(s)"] and "clean room" not in out,
-     "host: coreapp/gateware/host.toml against the RTL of host/: one finding, sd_spi.crc has no write (spi_peripheral_io.vhd clears the CRC in its state writing, a "
+     "host: coreapp/gateware/host.toml against the RTL of a large core's base (cores/vc20/mono/host, T284 D7): one finding, sd_spi.crc has no write (spi_peripheral_io.vhd clears the CRC in its state writing, a "
      "clock after the request, by the address alone: `when \"11\" => clear_crc <= '1'`; the request's own clock only moves the state, `state <= writing` for every byte "
      "of the window, which selects no byte by name; the check proves no write there and says so). The rest agrees (base blocks by property, core blocks by hand-over; the overlay, the palette, "
      "IEC, SD and WiFi windows (wifi_uart.tx_push and rx_get: strobes in arms of io_req.address, which wifi_req <= io_req copies field by field), the overlay palette as three runs of 16 elements with the stride 4, behind io_bus_splitter the ITU with its console UART, USB and Ethernet, and the flash window whose flash_gate holds each request one clock (a held request); no Gideon file of the deny list is in the source list, the Minimig agnus_copper.v is Verilog and is no Gideon file)", out)
