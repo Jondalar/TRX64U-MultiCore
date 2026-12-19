@@ -27,7 +27,7 @@ struct HAction {
     int view;                // HView the keys are meant for (-1: any); the runner presses the page's navigation key first when the menu is elsewhere
     const char *src;         // the list source whose row is focused first ("entry", "file"), or null
     const char *field;       // HA_FIELD: the field; HA_KEYS with src null: a field to focus first (the settings and WiFi rows)
-    int dir;                 // HA_FIELD: -1 LEFT, +1 RIGHT/RETURN
+    int dir;                 // HA_FIELD: -1 LEFT, +1 RIGHT/RETURN, 2 RETURN only (the action rows of F8 tab 3: RIGHT and LEFT do nothing there, T327 Q7)
     unsigned flags;          // HActFlag
     const char *ask;         // the question a destructive action asks
     int mode;                // -1 any, else the HMode the browser has to be in

@@ -48,6 +48,8 @@ void hc_ui_init(const HcUiEnv *e)
 void hc_ui_changed(void) { g_changed = true; }
 void hc_ui_web_arg(int a) { g_web_arg = a; }
 static bool g_remote_ask;
+static uint32_t g_ask_t;                      // T327 Q7 review: when the question of Format / Compact / Delete the core copy opened (hc_now_ms): a RETURN this soon after is the key repeat of the one that opened it
+#define HC_ASK_REPEAT_MS 400                  // the first repeat of a held key comes 250-660 ms after the press (fmtconfirm.h); the host has no flag for a repeat, so the question takes no board RETURN in this time
 static char g_web_cfg_path[200], g_web_cfg_name[CONFIG_NAME_MAX + 1];
 void hc_ui_web_config(const char *path, const char *name)
 {
@@ -417,6 +419,7 @@ void hc_ui_settings_change(int kind, int dir)
             }
             const char *q = "Format /Flash? Every file on it is erased. RETURN = yes, <- = no";
             hc_nav_rw().pw_ask = 3;
+            g_ask_t = hc_now_ms();
             hc_ui_note(q, HCT_WARN);
             if (g_env.ask) {
                 g_env.ask(g_env.ctx, q, KEY_RETURN, KEY_ESCAPE);
@@ -438,13 +441,14 @@ void hc_ui_settings_change(int kind, int dir)
     case SK_FREELOST:
         if (dir > 0) {                                  // frees only what no file holds: no question
             char m[160];
+            if (const char *b = hc_fh_blocked()) {      // T327: a flash job, the drive's lock in another task (the boot check) or an FTP upload; first: a busy drive says so, never a stale reason
+                hc_ui_note(b, HCT_WARN);
+                break;
+            }
+            hc_fh_invalidate();                         // Q8 review: the reason is taken from the drive as it is now, not from the page's last read (an FTP upload, a stick put in)
             int tone = HCT_MUTED;
             if (const char *why = hc_fh_free_why(&tone)) {   // Q8: nothing to free, or the drive is damaged: said at once, nothing runs
                 hc_ui_note(why, tone);
-                break;
-            }
-            if (const char *b = hc_fh_blocked()) {      // T327: a flash job, the drive's lock in another task (the boot check) or an FTP upload
-                hc_ui_note(b, HCT_WARN);
                 break;
             }
             const bool ok = hc_fh_free_lost(m, sizeof(m));
@@ -454,16 +458,17 @@ void hc_ui_settings_change(int kind, int dir)
     case SK_COMPACT:
     case SK_DELCOPY:
         if (dir > 0) {                                  // T327 D4, D7: asks first, as Format does; the question of Compact names the backup place
-            int tone = HCT_MUTED;
+            if (const char *b = hc_fh_blocked()) {      // T327: as above; the action checks again when it is answered
+                hc_ui_note(b, HCT_WARN);
+                break;
+            }
             if (kind == SK_COMPACT) {
+                int tone = HCT_MUTED;
+                hc_fh_invalidate();                     // Q8 review: read again, the backup place too, before the reason is taken
                 if (const char *why = hc_fh_compact_why(&tone)) {   // Q8: nothing to compact, or the drive is damaged: said at once, no question, no backup
                     hc_ui_note(why, tone);
                     break;
                 }
-            }
-            if (const char *b = hc_fh_blocked()) {      // T327: as above; the action checks again when it is answered
-                hc_ui_note(b, HCT_WARN);
-                break;
             }
             char q[200];
             if (kind == SK_COMPACT) {
@@ -472,6 +477,7 @@ void hc_ui_settings_change(int kind, int dir)
                 snprintf(q, sizeof(q), "Delete the core copy in /Flash/legacy? RETURN = yes, <- = no");
             }
             hc_nav_rw().pw_ask = kind == SK_COMPACT ? 4 : 5;
+            g_ask_t = hc_now_ms();
             hc_ui_note(q, HCT_WARN);
             if (g_env.ask) {
                 g_env.ask(g_env.ctx, q, KEY_RETURN, KEY_ESCAPE);
@@ -565,7 +571,12 @@ void power_answer(int act)
             ok = hc_reg_remove(g_reg_ask, m, sizeof(m));
         }
         int kinds[HC_SET_KINDS_CAP];
-        hc_nav_clamp_ssel(hc_set_kinds(kinds));         // a row may be gone (a removed registry; Q10: the core copy that was deleted): the selection stays on a row
+        const int was = hc_nav().ssel;
+        int cnt = hc_set_kinds(kinds);
+        if (q == 5 && was > 0 && (was >= cnt || kinds[was] != SK_DELCOPY)) {
+            hc_nav_set_ssel(was - 1);                   // Q10 review: the row is gone: the one before it (Compact), never the destructive Format that moved up under a held RETURN
+        }
+        hc_nav_clamp_ssel(cnt);                         // a row may be gone (a removed registry; Q10: the core copy that was deleted): the selection stays on a row
         hc_ui_note(m, ok ? HCT_OK : HCT_BAD);
         return;
     }
@@ -1462,10 +1473,16 @@ void hc_ui_input(int k, HcUiResult *res)
             g_env.flow(g_env.ctx, HUF_RENAME, "", v.sel);
         }
         break;
-    case HCX_SET_ASK:
+    case HCX_SET_ASK: {
+        const int q = hc_nav().pw_ask;
+        const uint32_t now = hc_now_ms();
+        if (act == HCA_SET_POWER_YES && rawk >= 0 && q >= 3 && q <= 5 && now && (uint32_t)(now - g_ask_t) < HC_ASK_REPEAT_MS) {
+            break;                                      // a held RETURN repeats into the question it opened: no answer (a remote intent is no key and is never held back)
+        }
         power_answer(act);
         g_changed = true;
         break;
+    }
     case HCX_SET:
     case HCX_WIFI:
     case HCX_PICMODES:
@@ -1609,12 +1626,14 @@ bool hc_ui_wiz_go(void *, const char *name)
             }
             hc_ui_set_tab(tab);                             // F8 was up on another tab: it changes now and reads (after the page closed: its note stays)
             int kinds[HC_SET_KINDS_CAP], n = hc_set_kinds(kinds);
+            bool there = false;
             for (int i = 0; i < n; i++) {
                 if (kinds[i] == kind) {
                     hc_nav_set_ssel(i);
+                    there = true;
                 }
             }
-            return true;
+            return there;                                   // Q10 review: a row that is not on the page now (Delete the core copy without a copy) is not "opened"
         }
     }
     return false;

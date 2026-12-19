@@ -1327,6 +1327,11 @@ bool rc_source_url(const char *typed, char *out, int cap, char *name, int ncap) 
 // core larger than the setting), 2 the same without the lost clusters; freeing the lost clusters turns 1 into 2, a compaction (its progress in steps) makes it tidy.
 int g_rig_fh;
 bool g_rig_fh_copy = true;                          // T327 Q10: a core copy (/legacy/fullcore.*) is on the rig's drive; fh_delete_core_copy removes it and says so only when it was there
+bool g_rig_fh_refuse;                               // the rig's drive refuses to remove the core copy (a read-only file)
+bool g_rig_fh_torn;                                 // the rig's root directory is torn (a damaged drive: Compact refuses unless a backup waits)
+int g_rig_fh_probes;                                // fh_board_find_backup calls: one per read of the backup place
+int g_rig_fh_restores;                              // fh_restore calls: Compact took the restore path
+bool g_rig_fh_backup;                               // a backup of a cut rewrite waits on the backup place (fh_board_find_backup finds it)
 static uint32_t g_rig_app_slot = 512;
 uint32_t hs_app_slot(void) { return g_rig_app_slot; }
 bool hs_app_slot_set(uint32_t c) { if (c < 256 || c > 1024) return false; g_rig_app_slot = c; return true; }
@@ -1352,7 +1357,7 @@ struct RigSink : FhSink {
 };
 FhSink *fh_board_sink_ddr2(void) { return new RigSink("DDR2"); }
 FhSink *fh_board_sink_medium(char *name, int max) { snprintf(name, (size_t)max, "SD card"); return new RigSink("SD card"); }
-FhSink *fh_board_find_backup(const FhIo &) { return 0; }   // T327 review 2: no backup of a cut rewrite in the rig
+FhSink *fh_board_find_backup(const FhIo &) { g_rig_fh_probes++; return g_rig_fh_backup ? new RigSink("SD card") : 0; }   // T327 review 2: a backup of a cut rewrite only when the bench says so
 static uint8_t g_rig_fh_map[3041];
 static int g_rig_fh_checks;                       // the drive read: tab 3 reads it when it comes up (hc_fh_invalidate, then the view)
 bool fh_check(const FhIo &, const FhConfig &cfg, const FhCoreApp *cores, int ncores, FhHealth *h)
@@ -1430,6 +1435,9 @@ bool fh_check(const FhIo &, const FhConfig &cfg, const FhCoreApp *cores, int nco
         h->over[h->over_n++] = big;
         h->over_max = 600;
     }
+    if (g_rig_fh_torn) {
+        h->damaged = 1; h->torn = 1; h->walk_exact = false; h->compactable = false; h->not_compactable = "Directory damaged. Format or restore a backup";
+    }
     h->core_copy = g_rig_fh_copy;
     h->map = m;
     return true;
@@ -1464,9 +1472,9 @@ bool fh_compact(const FhIo &, FhSink &, fh_progress_t prog, void *pctx, FhResult
     r->compacted = true;
     return true;
 }
-bool fh_delete_core_copy(const FhIo &) { const bool had = g_rig_fh_copy; g_rig_fh_copy = false; return had; }
+int fh_delete_core_copy(const FhIo &) { if (g_rig_fh_refuse) return g_rig_fh_copy ? FH_DEL_REFUSED : FH_DEL_NONE; const bool had = g_rig_fh_copy; g_rig_fh_copy = false; return had ? FH_DEL_REMOVED : FH_DEL_NONE; }
 bool fh_restore_due(const FhIo &, FhSink &) { return false; }
-bool fh_restore(const FhIo &, FhSink &, fh_progress_t, void *, FhResult *r) { memset(r, 0, sizeof(*r)); r->why = "no backup"; return false; }
+bool fh_restore(const FhIo &, FhSink &, fh_progress_t, void *, FhResult *r) { g_rig_fh_restores++; memset(r, 0, sizeof(*r)); r->why = "no backup"; return false; }
 // the drive's lock (guardnote.h, flashhealth_board.h): the rig has one task and no FTP server
 bool fdrive_try(const char *) { return true; }
 void fdrive_take(const char *) { }

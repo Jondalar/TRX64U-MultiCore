@@ -295,8 +295,15 @@ public:
                 snprintf(why, n, "that row is not on the page now");
                 return 1;
             }
+            if (hc_set_is_action(kind)) {                           // T327 Q7 review: the four action rows of tab 3 run on RETURN only (dir 2); a step to the left or right does nothing, as at the keyboard
+                if (dir != 2) {
+                    snprintf(why, n, "only RETURN runs this row");
+                    return 1;
+                }
+                dir = 1;
+            }
             hc_nav_set_ssel(at);
-            hc_ui_settings_change(kind, dir);
+            hc_ui_settings_change(kind, dir > 0 ? 1 : -1);
             touched();
             return 0;
         }

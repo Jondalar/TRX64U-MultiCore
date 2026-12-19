@@ -884,18 +884,12 @@ step settings-freelost
   key down
   key return
   wait 2000
-step settings-compact-asked
+# T327 Q8, Q10 (review 2026-12-19): the installed flash is a tidy drive with no core copy. RETURN on Compact says "Nothing to compact: the free space is one run." (or "Packed
+# already") at once: no question is open, so no key ends one. The row "Delete the core copy" is not there without a copy: the next row down is Format flash drive.
+step settings-compact-nothing
   key down
   key return
   wait 800
-step settings-compact-no
-  key runstop
-step settings-delcopy-asked
-  key down
-  key return
-  wait 800
-step settings-delcopy-no
-  key runstop
 step settings-format-asked
   key down
   key return

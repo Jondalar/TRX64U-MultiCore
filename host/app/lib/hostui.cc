@@ -6335,7 +6335,7 @@ bool hostui_test_fh_bar(int *col_x1, int *col_x2, int *bar_x1, int *bar_y1, int 
     lv_area_t a;
     lv_obj_get_coords(f_val[0], &a);
     *col_x1 = a.x1;
-    *col_x2 = a.x1 + f_mw - 1;
+    *col_x2 = a.x2;                                   // the value label's own right edge (the bar is drawn from f_mw: the check must not read it back)
     bool first = true;
     for (int i = 0; i < HC_FH_CELLS && f_seg[i] && !lv_obj_has_flag(f_seg[i], LV_OBJ_FLAG_HIDDEN); i++) {
         lv_obj_get_coords(f_seg[i], &a);
