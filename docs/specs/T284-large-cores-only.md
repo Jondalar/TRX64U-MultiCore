@@ -75,6 +75,11 @@ Parts:
   MultiCore stops building a core (`pipeline = false`, as T315 D4 did for coleco, defender and ti99) once its repository's release is
   in the registry. Q2 is answered by T315: their author ports coleco, defender and ti99 in their own repositories.
 
+- **D6 (Alex, 2026-12-19, "Then go").** Built now as one bundle on branch `t284-large-host` (integration plus T315 S3, the removal of coleco,
+  defender and ti99): gateware and CI (`t284-gw`), host application, core application, tools and the removal of atari800, apple2 and
+  ddt_novic (T329 S9, `t284-app`), then the documents (P7). The host is built flat, like a large core; the null core's menu duties move
+  into the host as its own module (D5). Merged into `integration` only after T329 S8 (the three cores from the registry pass on the board).
+
 Open, one at a time:
 - **Q1** Which of the seven DFX cores move to large for 0.4.x, which leave the set (ddt_novic never routed, atari800 never on a
   board)?
