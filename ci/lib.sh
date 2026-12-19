@@ -516,8 +516,8 @@ file_id() {
   if [ "$(ci_ref_type)" = tag ]; then "$CI_CODE/ci/version.sh" bundle; else git -C "$ROOT" rev-parse --short=8 HEAD; fi
 }
 
-# build_update_host <manifest.json> <null_full.bit> <hostapp.app> <outdir> <recovery_slot.app>: the MultiCore host update
-# file (trx64host_update_*.cfw/.ue2) from the same package; its bitstream is the host with the null core (T123). The application it installs
+# build_update_host <manifest.json> <c64_basic.bit> <hostapp.app> <outdir> <recovery_slot.app>: the MultiCore host update
+# file (trx64host_update_*.cfw/.ue2) from the same package; its bitstream is the host's one full bitstream (T284). The application it installs
 # is our own boot app from stage trxapps, so the commit it records is the manifest's trxapps_commit.
 # Before this existed the file was built on a Mac in the u64-build-env image and a release could not be
 # made without it (Alex, 2026-10-15: build it with the pipeline).
