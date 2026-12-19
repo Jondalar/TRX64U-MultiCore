@@ -85,9 +85,8 @@ def main(out):
     w("backup_selfbuilt.cor", C.pack_large("backup-004", "Commodore 1.1.1 pkrl", "backup", bit, app_bin, icon, origin="backup", flash_id="Winbond W25Q128"))
     w("foreign.cor", C.pack_large("fw-00000001", "Somebody", "1", bit_stock, app_bin, icon, origin="foreign"))
     w("our.cor", C.pack_large("amiga1200", "Amiga 1200", "0.3.0", bit, app_bin, icon))
-    # layer-2 .cor
-    hb, _ = TC.bit_file()
-    w("layer2.cor", C.pack("VIC-20", "0.1", hb, bytes(5000), 0x30000, 0x30000, "820eded2"))
+    # a partial core of 0.3.x (T284: written by hand, cor_pack.py cannot make one any more); fw_probe says it is no firmware
+    w("layer2.cor", TC.legacy_partial("VIC-20", "0.1", app=bytes(5000)))
     facts.update(bit_sha=sha(bit), stock_bit_sha=sha(bit_stock), backup_app_len=len(app_bin), v_bit_len=len(bit_stock), v_app_len=len(v_app),
                  vendor_sha=sha(vendor_image(bit_stock, v_app, True)), vendor_ue2_sha=sha(vendor_image(bit_stock, v_app, False)))
     open(os.path.join(out, "facts.txt"), "w").write("".join("%s %s\n" % kv for kv in sorted(facts.items())))

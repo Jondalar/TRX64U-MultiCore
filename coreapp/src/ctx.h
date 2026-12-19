@@ -13,7 +13,6 @@ class Video;
 class OpRegistry;
 class Executor;
 class CoreLock;
-class PartialPort;
 class CoreDialogs;
 
 // What the Library shows and has marked (T104.2 UI): the menu writes it as the browser moves, the file operations (fileops.cc) read it. One writer, and the
@@ -50,7 +49,6 @@ struct CoreCtx {
     char config[48];                      // T198: the config this run started with or has loaded (configs/<name>.cfg), "" = the core's own .cfg
     char settings_path[HANDOVER_PATH_MAX];   // T198: the file the settings are read from and written to: the config's, or "" = cfg_path
     uint32_t host_key;                    // the host build the .cor was routed against, from the hand-over (8 hex digits); 0: none named
-    PartialPort *partial;                 // the host's ICAP loader and decoupler (partial.h); null: nothing to reload a partial with
     void *state;                          // the descriptor's own state (mounted disks, loaded program)
     bool started;                         // the core has been released once
     uint32_t rom_key_loaded;              // T216 D16: desc->rom_key() of the settings the ROMs in the machine were put for

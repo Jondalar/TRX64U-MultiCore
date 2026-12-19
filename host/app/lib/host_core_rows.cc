@@ -120,8 +120,7 @@ static void badge_text(EState st, bool full, int origin, unsigned contract, char
     case ES_FWBAD: snprintf(t, n, "unusable"); break;
     case ES_CHANGED: snprintf(t, n, "changed"); break;
     case ES_MISSING: snprintf(t, n, "missing"); break;
-    case ES_CONTRACT: snprintf(t, n, "contract %u != %d", contract, COR_HOST_CONTRACT); break;
-    case ES_HOST: snprintf(t, n, "other host"); break;
+    case ES_PARTIAL: snprintf(t, n, "partial core (0.3.x)"); *tone = HCT_WARN; break;
     case ES_BAD: snprintf(t, n, "damaged"); *tone = HCT_BAD; break;
     default: snprintf(t, n, "?"); *tone = HCT_MUTED; break;
     }
@@ -461,17 +460,6 @@ int hc_browse_ci_res(void) { return g_bci_res; }
 const CfwInfo &hc_browse_cw(void) { return g_bcw; }
 int hc_browse_cw_res(void) { return g_bcw_res; }
 
-bool hc_browse_probed_cor(const CorInfo **ci)
-{
-    if (bci_valid() && g_bci_res == COR_OK) {
-        if (ci) {
-            *ci = &g_bci;
-        }
-        return true;
-    }
-    return false;
-}
-
 // T115: the manifest of a .cfw: what the parser found
 static void probe_full(const char *path)
 {
@@ -725,7 +713,6 @@ void hc_browse_panel(HcPanel *p)
         return;
     }
     bool sel_cor = hc_browse_sel_bundle(path, sizeof(path));
-    bool usable = false, contract_bad = false, host_bad = false;
     if (!sel_cor) {                                   // a folder, a file the boot menu does not take, or nothing
         p->msg_vis = false;
         p->err_vis = true;
@@ -754,46 +741,19 @@ void hc_browse_panel(HcPanel *p)
         return;
     }
     probe_cor(path);
-    // a bundle for another contract or another host still shows its manifest, so the reason is on the screen; adding and starting refuse it (T84 D5a, D5b)
-    usable = g_bci_res == COR_OK || g_bci_res == COR_ERR_CONTRACT || g_bci_res == COR_ERR_HOST;
-    contract_bad = g_bci_res == COR_ERR_CONTRACT;
-    host_bad = g_bci_res == COR_ERR_HOST;
+    // T284 S3: a partial core of 0.3.x names itself and says why it is refused; adding and starting refuse it
     for (int i = 0; i < 7; i++) {
-        p->kv_vis[i] = usable;
+        p->kv_vis[i] = false;
     }
-    p->msg_vis = usable;
-    p->err_vis = !usable;
-    if (!usable) {
-        cell(&p->title, "Not a usable bundle", HCT_BAD);
-        cell(&p->err, cor_result_str((cor_result_t)g_bci_res), HCT_MUTED);
+    p->msg_vis = false;
+    p->err_vis = true;
+    if (g_bci_res == COR_ERR_PARTIAL) {
+        cell(&p->title, g_bci.name, HCT_INK);
+        cell(&p->err, cor_result_str(COR_ERR_PARTIAL), HCT_WARN);
         return;
     }
-    char t[96];
-    cell(&p->title, g_bci.name, HCT_INK);
-    cell(&p->val[0], g_bci.version);
-    if (cor_host_key) {
-        snprintf(t, sizeof(t), "%u (host %d), host %08x", (unsigned)g_bci.contract, COR_HOST_CONTRACT, (unsigned)g_bci.host_key);
-    } else {
-        snprintf(t, sizeof(t), "%u (host %d)", (unsigned)g_bci.contract, COR_HOST_CONTRACT);
-    }
-    cell(&p->val[1], t);
-    cell(&p->val[2], g_bci.fpga);
-    snprintf(t, sizeof(t), "%u B", (unsigned)g_bci.size[COR_PART_PARTIAL]);
-    cell(&p->val[3], t);
-    snprintf(t, sizeof(t), "%u B at 0x%X", (unsigned)g_bci.size[COR_PART_APP], (unsigned)g_bci.app_load);
-    cell(&p->val[4], t);
-    cell(&p->val[5], "checked once, when added");
-    int m = hc_in_menu(path);
-    cell(&p->val[6], m >= 0 ? "in the boot menu" : "not in the menu");
-    if (contract_bad) {
-        snprintf(t, sizeof(t), "Built for host contract %u; this host has %d. Cannot be added.", (unsigned)g_bci.contract, COR_HOST_CONTRACT);
-        cell(&p->msg, t, HCT_WARN);
-    } else if (host_bad) {
-        snprintf(t, sizeof(t), "Routed against host %08x; this host is %08x. Cannot be added.", (unsigned)g_bci.host_key, (unsigned)cor_host_key);
-        cell(&p->msg, t, HCT_WARN);
-    } else {
-        cell(&p->msg, m >= 0 ? "A refreshes the entry\nS starts once" : ADD_HINT("S starts once"), HCT_OK);
-    }
+    cell(&p->title, "Not a usable bundle", HCT_BAD);
+    cell(&p->err, cor_result_str((cor_result_t)g_bci_res), HCT_MUTED);
 }
 
 // ---- the network page and the WiFi page ------------------------------------------------------------------------------------------------------------

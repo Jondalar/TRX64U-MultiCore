@@ -119,7 +119,7 @@ struct WriteProg {
 static int write_prog(void *c, uint32_t done, uint32_t total)
 {
     WriteProg *w = (WriteProg *)c;
-    report(w->cb, w->ctx, STEP_DECOUPLE, (int)((uint64_t)done * 100 / total), w->msg);   // T297 D6: the write names itself; a stop request is honoured after the write
+    report(w->cb, w->ctx, STEP_STAGE, (int)((uint64_t)done * 100 / total), w->msg);   // T297 D6: the write names itself; a stop request is honoured after the write
     return 0;
 }
 
@@ -450,8 +450,8 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
             printf(p->app_sd ? "[host] legacy: bitstream in flash (stamp, one run, checked in %u ms), no flash write; the application comes from the SD card\n"
                              : "[host] legacy: core in flash (stamp, both files in one run, checked in %u ms), no SD read, no flash write\n", (unsigned)p->ms_check);
             report(cb, ctx, STEP_VERIFY, 100, "Checking the flash...");
-            report(cb, ctx, STEP_DECOUPLE, 100);
-            report(cb, ctx, STEP_ICAP, 100);
+            report(cb, ctx, STEP_STAGE, 100);
+            report(cb, ctx, STEP_READY, 100);
             stage_finish(p, path, t0, fv, geo);
             return true;
         }
@@ -489,7 +489,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
     printf("[host] legacy: read from the SD card once in %u ms\n", (unsigned)p->ms_read);
     report(cb, ctx, STEP_VERIFY, 100);
 
-    if (report(cb, ctx, STEP_DECOUPLE, 0)) {
+    if (report(cb, ctx, STEP_STAGE, 0)) {
         *why = CORE_ABORTED;
         return false;
     }
@@ -531,8 +531,8 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
         }
     }
     p->app_in_ram = true;
-    report(cb, ctx, STEP_DECOUPLE, 100);
-    report(cb, ctx, STEP_ICAP, 100);
+    report(cb, ctx, STEP_STAGE, 100);
+    report(cb, ctx, STEP_READY, 100);
     stage_finish(p, path, t0, fv, geo);
     return true;
 }

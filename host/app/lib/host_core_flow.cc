@@ -356,8 +356,8 @@ TxuInfo up_info;
 TxuStaged up_staged;
 TxuSurvey up_survey;
 
-// The cores on the media (D1): partial cores are bound to the host key, large cores to nothing of ours. new_key = the key after the update.
-void up_survey_cores(const HcFlowEnv &e, uint32_t new_key, TxuSurvey *s)
+// The cores on the media (D1, T284): a partial core of 0.3.x is not started by any host of 0.4.x, a large core is never affected by an update.
+void up_survey_cores(const HcFlowEnv &e, TxuSurvey *s)
 {
     memset(s, 0, sizeof(*s));
     static HostDirEntry media[8], cores[48];
@@ -379,7 +379,7 @@ void up_survey_cores(const HcFlowEnv &e, uint32_t new_key, TxuSurvey *s)
             CorSource *fs = e.open(e.ctx, p);
             static CorInfo ci;
             if (fs) {
-                txu_survey_add(s, cor_probe(*fs, ci), ci, cor_host_key, new_key);
+                txu_survey_add(s, cor_probe(*fs, ci));
                 delete fs;
             }
         }
@@ -519,8 +519,7 @@ struct UpDone {
     const char *written;      // "the host app", "the host and the host app"
     const char *skipped;      // "" or "the host"
     uint32_t bit_len, app_len;
-    bool host_key_changes;
-    int broken;
+    int partial;              // partial cores of 0.3.x on the media
     char warn[124];           // T265: the recovery copy or the record could not be written ("" when both are)
 };
 
@@ -566,14 +565,10 @@ void up_result_page_ok(HcPage &pg, int &rl, const UpDone &d, const FwWriteResult
         snprintf(a, sizeof(a), "Not written again, already in the flash: %s.", d.skipped);
         n = up_wrap(pg, n, lim, HCT_MUTED, a);
     }
-    if (d.host_key_changes) {
-        if (d.broken) {
-            snprintf(a, sizeof(a), "%d partial core%s need%s a rebuild for the new host.", d.broken, d.broken == 1 ? "" : "s", d.broken == 1 ? "s" : "");
-            n = up_wrap(pg, n, lim, HCT_WARN, a);
-            n = up_wrap(pg, n, lim, HCT_MUTED, "Large cores are not affected.");
-        } else {
-            n = up_wrap(pg, n, lim, HCT_MUTED, "No core on the media needs a rebuild.");
-        }
+    if (d.partial) {
+        snprintf(a, sizeof(a), "%d partial core%s of 0.3.x on the media: this host starts large cores only.", d.partial, d.partial == 1 ? "" : "s");
+        n = up_wrap(pg, n, lim, HCT_WARN, a);
+        n = up_wrap(pg, n, lim, HCT_MUTED, "Large cores are not affected.");
     }
     if (d.warn[0]) {
         n = up_wrap(pg, n, lim, HCT_WARN, d.warn);
@@ -659,7 +654,7 @@ private:
     const char *chip, *cwhy;
     ReadUi ru;
     FwImage img;
-    uint32_t parts, new_key, t0, ms;
+    uint32_t parts, t0, ms;
     int mw;                       // T239.4.2 D9: txu_member_apply's answer
     bool w_host, w_app;
     UpAsk ask;
@@ -743,9 +738,8 @@ bool UpdateJob::run()
     }
     w_host = (parts & FW_PART_BIT) != 0;
     w_app = (parts & FW_PART_APP) != 0;
-    // the effect on the cores (D1): only when the host is written and its key changes; the survey reads the cores' headers only
-    new_key = chk.has_host ? up_info.host_key : cor_host_key;
-    up_survey_cores(env, new_key, &up_survey);
+    // the effect on the cores (D1, T284): the survey reads the cores' headers only
+    up_survey_cores(env, &up_survey);
     memset(&ask, 0, sizeof(ask));
     snprintf(ask.title, sizeof(ask.title), "Update %s?", up_what(w_host, w_app));
     snprintf(ask.what, sizeof(ask.what), "This replaces %s in the flash.", up_what(w_host, w_app));
@@ -759,25 +753,18 @@ bool UpdateJob::run()
     if (semver_cmp(up_info.version, txu_running_version) == -1) {
         snprintf(ask.older, sizeof(ask.older), "Downgrade from the running %s.", txu_running_version);
     }
-    if (w_host && chk.host_key_changes) {
-        if (up_survey.broken) {
-            snprintf(ask.cores, sizeof(ask.cores), "The host key changes: %d partial core%s need%s a rebuild for the new host.", up_survey.broken,
-                     up_survey.broken == 1 ? "" : "s", up_survey.broken == 1 ? "s" : "");
-        } else {
-            snprintf(ask.cores, sizeof(ask.cores), "The host key changes; no partial core on the media is affected.");
-        }
-        ask.cores_col = up_survey.broken ? HCT_WARN : HCT_OK;
-        snprintf(ask.cores2, sizeof(ask.cores2), "%d large core%s %s not affected.%s", up_survey.large, up_survey.large == 1 ? "" : "s",
-                 up_survey.large == 1 ? "is" : "are", up_survey.revived ? " Some cores that are off now start again." : "");
-        if (!up_survey.broken && !up_survey.large) {
-            ask.cores2[0] = 0;
-        }
+    if (w_host && up_survey.partial) {
+        snprintf(ask.cores, sizeof(ask.cores), "%d partial core%s of 0.3.x on the media: this host starts large cores only.", up_survey.partial, up_survey.partial == 1 ? "" : "s");
+        ask.cores_col = HCT_WARN;
     } else if (w_host) {
-        snprintf(ask.cores, sizeof(ask.cores), "The host key stays the same: no core is affected.");
+        snprintf(ask.cores, sizeof(ask.cores), "No core on the media is affected.");
         ask.cores_col = HCT_OK;
     } else {
         snprintf(ask.cores, sizeof(ask.cores), "Only the app changes: no core is affected.");
         ask.cores_col = HCT_OK;
+    }
+    if (w_host && up_survey.large) {
+        snprintf(ask.cores2, sizeof(ask.cores2), "%d large core%s %s not affected.", up_survey.large, up_survey.large == 1 ? "" : "s", up_survey.large == 1 ? "is" : "are");
     }
     if (img.bit && img.app && !(w_host && w_app)) {
         snprintf(ask.skip, sizeof(ask.skip), "Not written again, the flash holds it already: %s.", w_host ? "the host app" : "the host");
@@ -801,8 +788,7 @@ bool UpdateJob::run()
     done.skipped = (img.bit && img.app && !(w_host && w_app)) ? (w_host ? "the host app" : "the host") : "";
     done.bit_len = w_host ? img.bit_len : 0;
     done.app_len = w_app ? img.app_len : 0;
-    done.host_key_changes = w_host && chk.host_key_changes;
-    done.broken = up_survey.broken;
+    done.partial = w_host ? up_survey.partial : 0;
     for (;;) {
         state = HCJ_RUNNING;
         can_cancel = false;

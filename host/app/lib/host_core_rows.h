@@ -124,7 +124,6 @@ struct HcBrowseProbe {
     bool probed;                                  // the panel has probed this row
 };
 void hc_browse_probe(HcBrowseProbe *p);           // probes now when it has not
-bool hc_browse_probed_cor(const CorInfo **ci);    // the panel probed the selected row and it is a good .cor
 const CorInfo &hc_browse_ci(void);
 int hc_browse_ci_res(void);
 const CfwInfo &hc_browse_cw(void);

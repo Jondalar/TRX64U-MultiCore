@@ -3,7 +3,6 @@
 #include "overlay.h"
 #include "mediamounts.h"
 #include "home.h"
-#include "partial.h"
 #include "ctx.h"
 #include "keyboard.h"
 #include "picture.h"
@@ -864,7 +863,7 @@ void menu_build(const CoreDesc *d, MenuTree *t, bool return_host, bool reload_co
                 // T187 D8: System actions, Network, Support; what the route contributes to the tab; Reset to host defaults is the last row. The first row that takes the focus is
                 // Restart core (a heading is never selected), not the reset.
                 add(t, EK_HEADING, "Actions", 0);                      // the tab and the title say System already (gate 1)
-                add_fixed(EK_RESTART_CORE, reload_core ? "Reload core" : "Restart core", reload_core ? 1 : 0);
+                add_fixed(EK_RESTART_CORE, "Restart core", 0);
                 if (return_host) {
                     add_fixed(EK_RETURN_HOST, "Return to host menu", 0);
                 }
@@ -1061,7 +1060,7 @@ const FixedDef *menu_fixed(EntryKind kind, int variant)
 
 void menu_build_for(const CoreCtx *c, MenuTree *t, MenuVisFn vis, void *vis_user)
 {
-    menu_build(c->desc, t, !c->board || c->board->can_return_host, reload_is_dfx(c), c->merge, vis, vis_user);
+    menu_build(c->desc, t, !c->board || c->board->can_return_host, false, c->merge, vis, vis_user);
 }
 
 void menu_drop_entry(MenuTree *t, int area, int tab, int i)

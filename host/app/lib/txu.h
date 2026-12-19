@@ -136,15 +136,12 @@ int txu_member_write(FoFs &fs, CorSource &src, const TxuMember &m, const char *d
 // not take, no file layer (fs null: a bench without the board's glue), or the file is there already). One log line ("[host] update: ...") either way.
 int txu_member_apply(FoFs *fs, CorSource &src, const TxuInfo &ci, char *line, int n, void (*log)(void *ctx, const char *line), void *ctx);
 
-// The cores on the media, as far as a host update concerns them (D1): partial cores are bound to the host key, large cores to nothing of ours.
+// The cores on the media, as far as a host update concerns them (D1, T284): no core is bound to the host's key any more; a partial core of 0.3.x is not started by any host of 0.4.x, a large core is never affected.
 struct TxuSurvey {
-    int partial;                 // layer-2 cores found
-    int broken;                  // work with the running host, stop with the new key
-    int already_off;             // do not work with the running host (routed for another key)
-    int revived;                 // do not work now, work with the new key
+    int partial;                 // partial cores of 0.3.x found (COR_ERR_PARTIAL)
     int large;                   // large cores: never affected
 };
-// One .cor, as cor_probe described it. new_key = the key after the update (the package's, else the running one).
-void txu_survey_add(TxuSurvey *s, cor_result_t r, const CorInfo &ci, uint32_t running_key, uint32_t new_key);
+// One .cor, as cor_probe described it.
+void txu_survey_add(TxuSurvey *s, cor_result_t r);
 
 #endif

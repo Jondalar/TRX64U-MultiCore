@@ -2,11 +2,6 @@
 // core = the manifest name, role, names = file names separated by '|' (a ROM set: the extension), sizes, flags (1 required,
 // 2 shared device ROM, 4 one file of the extension out of a set,
 // 8 a part of another ROM's image: bits 4 and up are that ROM's number in the core's rows, from 1), set = bit mask of the variants (desc.h)
-    { "Atari 800 XL", "atari800", "XL OS", "ATARIXL.ROM", { 16384, 0, 0 }, 1, 0 },
-    { "Atari 800 XL", "atari800", "BASIC", "BASIC.ROM|ATARIBAS.ROM", { 8192, 0, 0 }, 1, 0 },
-    { "Apple IIe", "apple2", "System ROM", "apple2e.rom", { 16384, 0, 0 }, 1, 0 },
-    { "Apple IIe", "apple2", "Video ROM", "apple2e-video.rom", { 8192, 0, 0 }, 1, 0 },
-    { "Apple IIe", "apple2", "Disk II ROM", "diskii.rom", { 256, 0, 0 }, 0, 0 },
     { "ZX Spectrum 48K / 128K", "zx", "48K ROM", "48.rom", { 16384, 0, 0 }, 0, 1 },
     { "ZX Spectrum 48K / 128K", "zx", "128K ROM", "128.rom", { 32768, 0, 0 }, 0, 2 },
     { "Amstrad CPC 464 / 664 / 6128", "cpc", "CPC 464 OS", "os464.rom", { 16384, 0, 0 }, 0, 1 },

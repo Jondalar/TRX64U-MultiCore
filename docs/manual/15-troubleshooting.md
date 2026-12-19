@@ -33,7 +33,6 @@
 | F3 **Z**: `Unzip is not installed.` | `unzip.u2a` is not in `cores/apps` on the SD card | Copy the file from the release into `cores/apps` on the SD card |
 | Core says a file has the wrong size | Wrong ROM | Use the file with the size that the screen shows |
 | Amiga: `Kickstart not found` | No `.rom` in the `roms/` folder of the core | Put a 256 KB or 512 KB `.rom` in `cores/amiga/roms/` |
-| Apple IIe: a disk image does not mount | `diskii.rom` is missing | Put `diskii.rom` in `cores/apple2/roms/` and reload the ROMs |
 | ZX Spectrum Next: `Error initializing SD card!` | No `next.img` yet | Put the image in `cores/zxnext/roms/` or mount one (11.12). The core looks again every second and starts over when the image is there |
 | Header: `no network` | No link or no address | Check the cable. F8, tab 2, shows the link state (8.13) |
 | After a direct start the core is not the one you want | The auto entry | Change it on **F7** with **A** (7.2) |
@@ -41,7 +40,7 @@
 | The menu of a core is cut at the right | The screen mode is narrower than 960 px and the core is an older build | Use the `.cor` of the current release: it has the compact layout (4.10) |
 | After a change of the picture the screen goes back by itself | The host and the cores ask 8 s: any key keeps the mode. **LEFT** and **<-** go back at once | Press a key (not **LEFT** or **<-**) within 8 s (8.4.8) |
 | ZX Spectrum Next: `wrong board revision` | The `Board issue` is higher than the `TBBLUE.FW` on the image takes | Set `Board issue` to `Auto` (the default: the core reads `TBBLUE.FW`) or to a lower issue (11.12.3a) |
-| The case LED does not flicker with the floppy | The row `LED Load Indicator` is `Off`, or the core has no such row (it has one in the Amiga, Apple IIe, Atari 800 XL, CPC and the cores with a 1541) | Set the row to `On` (the default). See 11.1.9 |
+| The case LED does not flicker with the floppy | The row `LED Load Indicator` is `Off`, or the core has no such row (it has one in the Amiga, CPC and the cores with a 1541) | Set the row to `On` (the default). See 11.1.9 |
 | A two-colour LED shows the drive and power colours the other way round in the C64U firmware | The cores use LED 1 for the drive and LED 2 for power (11.1.9). The firmware's default is the opposite: `Output 1` is `On`, `Output 2` is `Drive A Act`. This is a setting, not a fault | Connect the drive colour to LED 1 and the power colour to LED 2. In the firmware's `LED Lighting` settings, set `Output 1` to `Drive A Act` and `Output 2` to `On`. See 11.1.9a |
 | Start refused: `the flash could not be protected (...); nothing was started` | The write protection of the flash did not take | Read 8.5.5 |
 | The screen stays dark after a power cycle; the host does not come | The host application in the flash is damaged or was replaced | Put `hostrecovery.bin` in the root of a stick or the SD card and wait about a minute (14.5) |

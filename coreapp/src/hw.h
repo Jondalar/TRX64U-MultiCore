@@ -4,7 +4,6 @@
 
 #include "io.h"
 #include "board.h"
-#include "partial.h"
 
 CoreIo *hw_io(void);
 
@@ -12,8 +11,6 @@ CoreIo *hw_io(void);
 class WbPort;
 WbPort *hw_wb_port(void);
 
-// The host's ICAP loader and decoupler for Reload core (partial.h): the registers coreboot.cc drives, from this CPU.
-PartialPort *hw_partial(void);
 
 // The reads the board profile is made of (board.h); board_detect() takes it.
 BoardProbe *hw_board_probe(void);

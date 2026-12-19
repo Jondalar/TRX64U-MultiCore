@@ -335,8 +335,8 @@ public:
             return false;
         }
         CorInfo ci;
-        cor_result_t r = cor_probe(src, ci);               // a large core, another contract or another host still names itself
-        if (r != COR_OK && r != COR_ERR_LARGE && r != COR_ERR_CONTRACT && r != COR_ERR_HOST) {
+        cor_result_t r = cor_probe(src, ci);               // a large core or a partial core of 0.3.x still names itself
+        if (r != COR_ERR_LARGE && r != COR_ERR_PARTIAL) {
             return false;
         }
         snprintf(name, n, "%s", ci.name);
@@ -351,7 +351,7 @@ public:
         }
         CorInfo ci;
         cor_result_t r = cor_probe(src, ci);
-        if ((r != COR_OK && r != COR_ERR_LARGE && r != COR_ERR_CONTRACT && r != COR_ERR_HOST) || ci.size[COR_PART_DESC] == 0 || ci.size[COR_PART_DESC] > DESCREC_MAX_SIZE) {
+        if ((r != COR_ERR_LARGE && r != COR_ERR_PARTIAL) || ci.size[COR_PART_DESC] == 0 || ci.size[COR_PART_DESC] > DESCREC_MAX_SIZE) {
             return 0;
         }
         uint8_t *rec = (uint8_t *)malloc(ci.size[COR_PART_DESC]);
@@ -403,7 +403,7 @@ public:
         if (r == COR_ERR_IO) {
             return false;
         }
-        if (r != COR_OK && r != COR_ERR_LARGE && r != COR_ERR_CONTRACT && r != COR_ERR_HOST) {
+        if (r != COR_ERR_LARGE && r != COR_ERR_PARTIAL) {
             out->shared = true;                              // not a .cor the host reads: no name, no record, no shared setting
             return dated;
         }

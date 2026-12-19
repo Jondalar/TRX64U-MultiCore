@@ -548,7 +548,7 @@ static void probe_icon(int i)
             hc_entry_origin(i, origin);
             icon_c_ok[i] = true;
         }
-    } else if (hc_est(i) == ES_OK || hc_est(i) == ES_CHANGED || hc_est(i) == ES_CONTRACT || hc_est(i) == ES_HOST) {
+    } else if (hc_est(i) == ES_OK || hc_est(i) == ES_CHANGED || hc_est(i) == ES_PARTIAL) {
         FileSource s(cfg.e[i].path);
         icon_c_ok[i] = s.ok() && load_icon(s, hc_einfo(i), icon_c[i]);
     }
@@ -686,11 +686,11 @@ static void mt_report(void)
 static MsSettle rows_st;
 static bool rows_file_known;
 static uint32_t rows_file_crc;
-// The key a row cache is good for: this build and the host contract it stands on (a cached ES_OK / ES_HOST / ES_CONTRACT is a verdict against both).
+// The key a row cache is good for: this build and the host it stands on (a cached ES_OK / ES_PARTIAL is a verdict against both).
 static uint32_t rows_key(void)
 {
     uint32_t k = ms_crc32(0, APP_VERSION_HASH, (uint32_t)strlen(APP_VERSION_HASH));
-    const uint32_t host[2] = { cor_host_key, (uint32_t)COR_HOST_CONTRACT };
+    const uint32_t host[2] = { cor_host_key, 0 };
     return ms_crc32(k, host, sizeof(host));
 }
 
@@ -2857,12 +2857,9 @@ static void buffers_mode(bool single)
 // dimmer (a blend reads the destination: ~100 ms for a full screen). Progress only changes labels and the bar, rendered at
 // most every UPDATE_MS. Everything runs in this one task, so LVGL is never entered while a staging loop holds the CPU.
 #define UPDATE_MS 100                // the other panels (the format page); the start panel is drawn by drawgate.h: START_UPDATE_MS
-static const char *step_name[STEPS] = { "Checking the core...", "Cutting off the old core...",
-                                        "Loading the core...", "Handing over...", "Starting the core..." };
-// T115: the steps of a full-firmware start have their own words; the numbers are the same. T297 D12: each is the line of text while the step runs.
-static const char *step_name_full[STEPS] = { "Checking the firmware image...", "Copying core to flash...",
-                                             "Core ready in the flash drive", "Handing over...", "Restarting..." };
-static bool st_full;
+// The steps of a start (every core is a large core since T284: the firmware way). T297 D12: each is the line of text while the step runs.
+static const char *step_name[STEPS] = { "Checking the firmware image...", "Copying core to flash...",
+                                        "Core ready in the flash drive", "Handing over...", "Restarting..." };
 static int st_step, st_pct;
 static TrxConfirm cf;     // T115: the confirm panel of a full firmware
 #define cf_root (cf.root)
@@ -3482,14 +3479,13 @@ static void build_pass(bool one_step = false)
     }
 }
 
-static void start_screen_open(const char *title, bool full = false)
+static void start_screen_open(const char *title)
 {
-    st_full = full;
     if (!have_ui) {
         return;
     }
     EN(A_START);
-    trx_start_open(&st, title, full ? step_name_full[0] : step_name[0], "RUN/STOP or <- stops the start");
+    trx_start_open(&st, title, step_name[0], "RUN/STOP or <- stops the start");
     st_shown_step = -1;
     st_shown_pct = -2;
     st_msg[0] = st_shown_msg[0] = 0;
@@ -3519,7 +3515,7 @@ static void start_screen_update(bool force)
         return;
     }
     // one line of text that changes with the phase: the message of progress(), else the step's own words; nothing is stopped by the host after the hand-over step
-    const char *line = st_step < STEPS ? (st_msg[0] ? st_msg : (st_full ? step_name_full[st_step] : step_name[st_step])) : 0;
+    const char *line = st_step < STEPS ? (st_msg[0] ? st_msg : step_name[st_step]) : 0;
     if (st_shown_step != st_step) {
         trx_start_step(&st, line, st_step >= STEP_HANDOVER ? "" : "RUN/STOP or <- stops the start");     // line and hint together: one redraw of the panel
         if (line) {
@@ -3566,12 +3562,12 @@ static int progress(int step, int pct, const char *msg, void *)
 {
     bool newstep = step != st_step;
     if (newstep) {
-        printf("[host] step %d: %s\n", step, st_full ? step_name_full[step] : step_name[step]);
+        printf("[host] step %d: %s\n", step, step_name[step]);
     }
     st_step = step;
     st_pct = pct;
     snprintf(st_msg, sizeof(st_msg), "%s", msg ? msg : "");
-    hostapi_flow_progress(pct, 100, msg ? msg : (st_full ? step_name_full[step] : step_name[step]));
+    hostapi_flow_progress(pct, 100, msg ? msg : step_name[step]);
     // T297 S6: a step change is drawn at the next due draw (at most twice a second), not at once. T304 (UX review): a new line after the hand-over step is drawn at once:
     // nothing follows it on the panel while the settings seesaw runs (its CS_SAY, its medium wait's line)
     start_screen_update(step >= STEP_HANDOVER && st_msg[0] && strcmp(st_msg, st_shown_msg) != 0);
@@ -3632,23 +3628,6 @@ static void st_lap(void *, const char *what)
 static void st_before_jump(void *, bool) { }
 static const HcStartHooks menu_start_hooks = { progress, st_abort_key, st_pause, st_settle, st_lap, st_before_jump, NULL };
 
-static void start_core(const char *path, const char *title, const BootEntry *trusted = 0)
-{
-    FlowScope flow_("start", title, true);
-    hc_ui_changed();
-    char tt[80];
-    snprintf(tt, sizeof(tt), "Starting %s", title);
-    st_step = STEP_VERIFY;
-    st_pct = 0;
-    printf("[host] %s from %s\n", tt, path);
-    start_screen_open(tt);
-    start_screen_update(true);
-    const HcStartEntry entry = { path, false, trusted, false };
-    HcStartOutcome oc;
-    const char *why = hc_start_sequence(entry, HC_START_MENU, menu_start_hooks, &oc);
-    start_fail(why, trusted && !oc.staged);
-}
-
 // T115: a full firmware (.cfw). Same screen, its own steps; nothing is handed over unless every check passed.
 static void start_full(const char *path, const char *title, bool verify)
 {
@@ -3659,7 +3638,7 @@ static void start_full(const char *path, const char *title, bool verify)
     st_step = STEP_VERIFY;
     st_pct = 0;
     printf("[host] %s from %s (full firmware)\n", tt, path);
-    start_screen_open(tt, true);
+    start_screen_open(tt);
     start_screen_update(true);
     const HcStartEntry entry = { path, true, 0, verify };
     HcStartOutcome oc;
@@ -3734,7 +3713,13 @@ static void start_any(const char *path, const char *title, const BootEntry *trus
         }
         return;
     }
-    start_core(path, title, trusted);
+    // T284: a .cor that is no large core is a partial core of 0.3.x; its row is ES_PARTIAL and hc_startable is false, so the keys never get here. A start that asks anyway
+    // (a network request for a path, a stale selection) gets the same refusal as the row.
+    const char *why = cor_result_str(COR_ERR_PARTIAL);
+    printf("[host] %s: %s\n", path, why);
+    start_screen_open(title);
+    start_screen_update(true);
+    start_fail(why, false);
 }
 
 
@@ -5193,7 +5178,6 @@ static void ue_lazy_mark(void *, int i) { lazy_mark(i); }
 static void ue_pq_hide(void *) { pq_hide(); }
 static bool ue_picture_set(void *, int hdmi, const char *how) { return picture_set(hdmi, how); }
 static void ue_start_any(void *, const char *path, const char *title, const BootEntry *trusted, bool ask) { start_any(path, title, trusted, ask); }
-static void ue_start_core(void *, const char *path, const char *title) { slog_started(); start_core(path, title); }
 static void ue_flow(void *, int kind, const char *arg, int index)
 {
     switch (kind) {
@@ -5269,7 +5253,6 @@ static const HcUiEnv &ui_env_ref(void)
     env.picture_set = ue_picture_set;
     env.picture_event = ue_picture_event;
     env.start_any = ue_start_any;
-    env.start_core = ue_start_core;
     env.flow = ue_flow;
     env.colors = ue_colors;
     env.busy = ue_busy;
@@ -5908,7 +5891,7 @@ void hostui_test_web(int kind, int a, int b, const char *path)
 
 void hostui_test_start_panel(void)
 {
-    st_step = STEP_ICAP; st_pct = 42;
+    st_step = STEP_READY; st_pct = 42;
     start_screen_open("Starting VC-20 (PAL)");
     start_screen_update(true);
     lv_refr_now(NULL);
@@ -5983,8 +5966,8 @@ void hostui_test_confirm_panel(bool show)
 
 void hostui_test_start_panel_full(void)
 {
-    st_step = STEP_DECOUPLE; st_pct = 37;
-    start_screen_open("Starting u64_mk2_artix 2026/09/10 11:00:57", true);
+    st_step = STEP_STAGE; st_pct = 37;
+    start_screen_open("Starting u64_mk2_artix 2026/09/10 11:00:57");
     start_screen_update(true);
     lv_refr_now(NULL);
 }
@@ -6452,7 +6435,7 @@ void hostui_test(int v, int sel_, int browse_sel, bool start)
     }
     show_view(cur_view());
     if (start) {
-        st_step = STEP_ICAP; st_pct = 42;
+        st_step = STEP_READY; st_pct = 42;
         start_screen_open("Starting VC-20 (PAL)");
         start_screen_update(true);
     } else {

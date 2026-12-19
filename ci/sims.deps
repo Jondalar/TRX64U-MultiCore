@@ -142,18 +142,6 @@ hdmi_enc: host/sim/hdmi_enc host/hdmi_enc host/hdmi_modes.vh vendor/icepi/hdmi
 amiga_audio: cores/amiga/sim cores/amiga/rtl/trx/amiga_audio.v
 amiga_rtc: cores/amiga/sim/tb_rtc.sv cores/amiga/sim/run_rtc.sh cores/amiga/rtl/trx/amiga_rtc.v
 amiga_lat: cores/amiga/sim cores/amiga/rtl/trx designs/ddr2_test/sim cores/amiga/mono/host/cal_seq.v cores/amiga/mono/host/ddr2_lean.v cores/amiga/mono/host/ddr2_port.v
-# T88: the Atari core under GHDL: Watson's files as vendored (rtl) and as the core builds them (gen), ours (trx), the 6502 (vendor/icepi)
-@a8 = cores/atari800 vendor/icepi tools/atari800_gen.sh tools/atari800_ce28.py tools/patches/atari800
-atari_gate: @a8
-atari_machine: @reads
-atari_osbasic: @a8 ci/roms.txt
-atari_osoption: @a8 ci/roms.txt
-# T108: the disk bench also compiles the application's SIO responder and what it includes; its drvtab.h is made by own_drv.sh through tools/app_build.py and tools/descrec.py with the maps
-@a8disk = @a8 ci/roms.txt tests/coreapp/own_drv.sh tools/app_build.py tools/descrec.py app/sdkpkg/maps cores/atari800/app/gateware.toml cores/atari800/app/sdk.toml coreapp/gateware/host.toml coreapp/src/fsif.h coreapp/src/io.h
-atari_disk: @a8disk
-atari_disk_ghost: @a8disk
-atari_disk_nobaud: @a8disk
-atari_disk_slow: @a8disk
 # the NES benches compile cores/nes (gen/ = the machine as tools/nes_gen.py made it, trx/ = our glue, sim/ = the benches and their cartridge
 # generator) and nothing of the host: the DDR2 port is modelled in cores/nes/sim/ddr2c_model.v, not read from host/. `rtl/` (the pristine
 # upstream copy) and the generator are lint's, not the benches'.
@@ -182,24 +170,6 @@ c64u_cw: cores/c64u/sim cores/c64u/c64u_io.v cores/c64u/c64u_sys.v cores/c64u/c6
 c64u_sock: cores/c64u host/i2s_out.v
 c64u_dp_arb: cores/c64u/sim cores/c64u/c64u_dp_arb.v
 c64u_pktport: cores/c64u/sim cores/c64u/pktport_core_c64u.v cores/c64u/udp_stream_c64u.v cores/c64u/udp_audio_c64u.v cores/c64u/stream_mux_c64u.v host/sim/pktport/tb_pktport.v host/pktport_host.v host/udp_stream.v host/udp_audio.v host/stream_mux.v
-# T89: the Apple //e benches read cores/apple2 (rtl, sim, asm), the assembler wrapper and the contract version; nothing of the host
-@apple2 = cores/apple2 tools/64tass.sh contract/VERSION
-apple2_clk: @apple2
-apple2_video: @apple2
-apple2_video_text: @apple2
-apple2_video_flip: @apple2
-apple2_video_pal: @apple2
-apple2_auxlc: @apple2
-apple2_keys: @apple2
-apple2_pdl: @apple2
-apple2_spk: @apple2
-apple2_win: @apple2
-apple2_pause: @apple2
-apple2_woz: @apple2
-apple2_hdd: @apple2
-apple2_mouse: @apple2
-apple2_pins: cores/apple2 host/top.v
-apple2_stall: @apple2
 
 
 # T91: the ZX Spectrum benches build zx_core under Verilator from cores/zx/rtl (the ULA and the AY as MiSTer-devel publishes them), gen/ (the Z80 as
@@ -216,7 +186,7 @@ zx_pause: @zxrtl :(glob)cores/zx/sim/prog/pause48.* :(glob)cores/zx/sim/prog/tap
 zx_pixw: @zxrtl :(glob)cores/zx/sim/prog/video48.* :(glob)cores/zx/sim/prog/shadow128.*
 zx_switch: @zxrtl :(glob)cores/zx/sim/prog/video48.* :(glob)cores/zx/sim/prog/shadow128.*
 zx_sysmode: @zxrtl
-# the pin check reads the wrapper and the host's decoupler list (host/top.v), as apple2_pins does
+# the pin check reads the wrapper and the host's decoupler list (host/top.v)
 zx_pins: cores/zx/layer2_zx.v cores/zx/sim/run_pins.sh tools/check_layer2_pins.py cores/zx/mono/host/top.v
 
 # T92: the CPC benches build cpc_core under Verilator from cores/cpc/rtl (Gate Array, CRTC, PPI, MMU and ink table as Amstrad_MiSTer publishes
@@ -315,10 +285,7 @@ amiga1200_bling: cores/amiga1200/sim/bling cores/amiga1200/mono/host/bling_io.v 
 amiga1200_motorpath: cores/amiga1200/sim/motorpath cores/amiga/sim cores/amiga/rtl cores/amiga1200 host/sim/mig_ui_model.v
 amiga1200_motorwire: cores/amiga1200/sim/motorwire cores/amiga1200/mono/host/bling_io.v cores/amiga1200/mono/host/top.v cores/amiga1200/mono/build_mono.tcl cores/amiga/layer2_amiga.v cores/amiga1200/mono/host/case_leds.v
 amiga_motorpath: cores/amiga/sim cores/amiga/rtl cores/amiga/layer2_amiga.v host/sim/mig_ui_model.v cores/amiga/mono/host/ddr2_port.v
-atari_led: @reads
 
-ddt_novic_pix: cores/ddt_novic cores/ddt_mandel/trx cores/ddt_mandel/sim host/mem/ovl_font8.mem
-ddt_novic_pins: cores/ddt_novic/layer2_ddt_novic.v cores/ddt_mandel/sim/run_pins.sh tools/check_layer2_pins.py host/top.v
 avrgb: host/sim/avrgb host/av_rgb.v cores/common/av_port.v host/pix_layer.v host/ddr2_port.v host/sim/mig_ui_model.v
 avrgb_rq: host/sim/avrgb host/av_rgb.v cores/common/av_port.v
 avrgb_rate: cores/nes/sim cores/nes/mono/host

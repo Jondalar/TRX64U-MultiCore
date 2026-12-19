@@ -4,7 +4,6 @@
 #include "regset.h"
 #include "engines.h"
 #include "mediamounts.h"
-#include "partial.h"
 #include "picture.h"
 #include "writeback.h"
 #include "exec.h"
@@ -492,7 +491,7 @@ BootResult boot_start(CoreCtx *c, BootUi *ui)
     return BOOT_RUNNING;
 }
 
-static int reload(CoreCtx *c, char *msg, int msglen, bool rescan, bool cold = false, bool partial = false);
+static int reload(CoreCtx *c, char *msg, int msglen, bool rescan, bool cold = false);
 
 // T154, T180 D4: a reset, a reload and a restart come after the media: everything pending for a writable medium is written back first (media_writeback).
 // A write-back that fails stops the action, the medium stays mounted and the reason is the answer (no silent loss).
@@ -551,9 +550,6 @@ int boot_restart(CoreCtx *c, char *msg, int msglen)
     if (need_program(c, msg, msglen)) {
         return 1;                                 // nothing to restart yet: the machine stays as it is
     }
-    if (reload_is_dfx(c)) {
-        return reload(c, msg, msglen, true, true, true);   // "Reload core": the partial bitstream loaded again (T104 5.14)
-    }
     if (c->desc->cold_start) {
         int rc = c->desc->cold_start(c, msg, msglen);      // a flat build: the core's own cold start, then the same sequence
         if (rc) {
@@ -579,25 +575,13 @@ static void clear_machine_ram(CoreCtx *c)
     }
 }
 
-// After a partial bitstream every flip-flop and block RAM of the core is at its configuration value: what the start wrote into the registers is
-// gone. The libraries that keep a copy of it write it again (the drive, the window and sector media, the picture window).
-static void after_partial(CoreCtx *c)
-{
-    OpRegistry *reg = ops_of(c);
-    if (reg && reg->find_op("drive.resync")) {
-        OpResult r;
-        ops_call(c, "drive.resync", 0, 0, &r);
-    }
-    engines_after_reload(c);
-}
-
 static bool reg_has_after_roms(CoreCtx *c)
 {
     OpRegistry *reg = ops_of(c);
     return reg && reg->find_op("machine.after_roms");
 }
 
-static int reload(CoreCtx *c, char *msg, int msglen, bool rescan, bool cold, bool partial)
+static int reload(CoreCtx *c, char *msg, int msglen, bool rescan, bool cold)
 {
     const CoreDesc *d = c->desc;
     RomResult res[ROMS_MAX];
@@ -608,21 +592,7 @@ static int reload(CoreCtx *c, char *msg, int msglen, bool rescan, bool cold, boo
     if (st != ROM_FOUND) {
         return 1;                                 // the machine keeps running; msg says what is missing
     }
-    CorInfo ci;
-    if (partial && partial_check(c, &ci, msg, msglen)) {
-        return 1;                                 // nothing touched: the machine keeps running
-    }
     d->init(c, msg, msglen);                      // hold
-    if (partial) {
-        if (partial_stream(c, &ci, msg, msglen)) {
-            return 1;
-        }
-        d->init(c, msg, msglen);                  // the core is new: held again, then what the start puts into it
-        after_partial(c);
-        if (c->video) {
-            c->video->init();                     // the frame buffers black, FB_BASE / FB_STRIDE told to the core
-        }
-    }
     if (d->romset && c->started) {
         romset_clear(c);                          // a cold start: no leftovers in chip, slow and fast RAM
     }

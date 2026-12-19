@@ -643,7 +643,6 @@ void coreapp_run(const CoreDesc *desc, const Handover *h, const BoardProfile *bo
     ctx.saving = saving_note;
     ctx.loading = loading_note;
     ctx.mount_changed = mounts_engine_changed;     // T180 D2: a mount or unmount in the core's own media engine is stored (mediamounts.h)
-    ctx.partial = hw_partial();
     // a .d64 / .d81 is a folder for everything that goes through CoreFs (the browser, Run PRG, Mount & Run of a PRG inside an image; d1541_fs.h)
     static DiskFs disk_fs(fm_fs());
     static NetFs net_fs(&disk_fs);                      // the FTP hosts and the Assembly64 results are folders of the same file system

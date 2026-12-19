@@ -8,33 +8,26 @@ One file per core. Little endian throughout:
   12  records: u32 type, u32 length, value (back to back, no padding)
 
 Records (type: value):
-  1 manifest   compact JSON, keys sorted, flat:
-               name, version, contract, fpga, partial_size, partial_sha256, app_size, app_load,
+  1 manifest   compact JSON, keys sorted, flat (a large core: format, kind "large", id, name, version, fpga, idcode, map, bit_size, bit_sha256, app_size, app_load,
                app_entry, app_sha256, icon_size, icon_sha256 (icon_* only with an icon),
-               short (optional: the boot menu's text tile, 1 to 4 of A-Z a-z 0-9 + / .; T209 D15)
-  2 partial    the configuration data of layer 2's partial bitstream (Xilinx .bit header
-               stripped; the words start at the bytes the ICAP gets, file order)
+               short (optional: the boot menu's text tile, 1 to 4 of A-Z a-z 0-9 + / .; T209 D15))
   3 app        the application image (raw binary, copied to app_load, started at app_entry)
   4 icon       32 x 32 RGB565, little endian (2048 bytes), optional
+  5 bit        the full bitstream of a large core (.bit as it is)
 
-The records are in this order, each once; the manifest first so a browser can stop reading there.
-`contract` is the host/core contract version (docs/specs/T79.1-host-core-contract.md); the boot app
-refuses a bundle whose contract is not its own. `host_key` names the one host this partial was
-routed against (T84 D5b): the first 8 hex of ci/lib.sh's host_key, which the host build also writes
-into the bitstream's AXSS register (host/pins.xdc), so the boot app reads the running host's own
-number and refuses a partial that belongs to another one. The contract alone does not cover that: it
-only rises when the partition's edge changes, and a host re-routed with the same 228 ports keeps it.
+T284: from 0.4.x every core is a large core. The partial record (type 2), the host/core contract version and the host key of 0.3.x are gone; a bundle with a
+manifest without kind "large" is refused by `check` and by the host (it says it is a partial core of 0.3.x).
+
 Hashes are SHA-256 over each part (integrity only, no signatures).
 
-  cor_pack.py pack  -o core.cor --name N --version V --partial P.bit|P.bin --app A.bin --host-key K
-                    [--load 0x30000] [--entry 0x30000] [--contract 2] [--fpga xc7a50t] [--icon I.rgb565|I.png] [--heap BYTES]
-  cor_pack.py check core.cor [--contract 2] [--host-key K]   exit 0 = intact, prints the manifest
-  cor_pack.py hostkey host.bit                   prints the AXSS word of a full bitstream (the host key)
+  cor_pack.py pack-large -o core.cor --id I --name N --version V --bit B.bit --app A.bin [--icon I.rgb565|I.png]
+                    [--map auto|identity|gideon_bl4] [--bit-commit C] [--app-commit C] [--heap BYTES]
+  cor_pack.py check core.cor                     prints the manifest; exit 0 = intact
   cor_pack.py heap APP.bin --core ID [--sizes TOML_B] [--heap BYTES]
-                                                 T239.5 (step 7 of a core lane): the heap check of `pack` on the app alone, before a .cor exists - the layout figures,
+                                                 T239.5 (step 7 of a core lane): the heap check of `pack-large` on the app alone, before a .cor exists - the layout figures,
                                                  the heap the TOML B's libraries keep against the heap (default 0: the region left behind the image); exit 1 = refused
 
-OPTIONAL records of either kind (T104.1 D9, D12), after the others, each once, both announced by the manifest ("records": 1 and
+OPTIONAL records (T104.1 D9, D12), after the others, each once, both announced by the manifest ("records": 1 and
 `desc_size`/`desc_sha256`, `libs_size`/`libs_sha256`). A bundle without them is byte for byte what this tool wrote before they existed.
   6 desc   the menu description, compiled from TOML (tools/descrec.py; the layout is coreapp/src/descrec.h). Since T239.3 D17 it may also carry the core's data
            sections (the descriptor's identity, ROMs, video, hotkeys, mount slots; cores/vc20/app/desc.toml): its [core] name has to be the manifest's name
@@ -54,22 +47,14 @@ OPTIONAL records of either kind (T104.1 D9, D12), after the others, each once, b
            file, except one that is byte for byte (size and hash) an earlier version listed in the entry (coreapp/src/instfiles.cc).
            Manifest: files_size, files_sha256, files_count. Source: the core's descriptor (core.toml `install_dir`, `install_old`).
 
-  cor_pack.py pack ... [--desc D.toml [--desc E.toml]] [--sizes TOML_B] [--files DIR [--files-old DIR]]      (also for pack-large)
-  cor_pack.py pack-large ... [--pre PRE.toml] [--post POST.toml]
+  cor_pack.py pack-large ... [--desc D.toml [--desc E.toml]] [--sizes TOML_B] [--files DIR [--files-old DIR]] [--pre PRE.toml] [--post POST.toml]
   9 pre, 10 post   the install hooks (T239.4 D12): a TOML text each, after record 8, each once. Manifest: pre_size/pre_sha256, post_size/post_sha256
-           ("records": 1 as well). What the tables mean is T239.4.3; the host's full check (host/app/lib/startcheck.cc cor_full_check; cor_large_verify in coreapp/src/cor.cc for a large core)
-           hashes them. A record type above 10 is skipped by the reader and by `check` (types strictly increasing, inside the file, at most 32 records in all).
+           ("records": 1 as well). What the tables mean is T239.4.3; cor_large_verify in coreapp/src/cor.cc hashes them. A record type above 10 is skipped by the reader and by `check` (types strictly increasing, inside the file, at most 32 records in all).
   cor_pack.py files-record DIR [--old DIR] -o F.rec            only the record 8 (for the application's benches)
 
-LARGE cores (T115 §7 "The extended .cor"): a core that does not fit layer 2 is one FULL bitstream of the 50T (host and core
-flat in one design), started by IPROG the way a .cfw is. Same container and magic, `kind` = "large" in the manifest (a DFX
-manifest has no `kind`), records 1 manifest, 3 app, 4 icon, 5 bitstream (the .bit file as it is, header included: the flash file
-the host writes for the IPROG). No `contract`, no `host_key`, no partial record: it does not run on the host's static. The
-manifest names the FPGA by IDCODE (`idcode`, 8 hex); the host refuses another one when the entry is added and again at the start.
-
-  cor_pack.py pack-large -o core.cor --id I --name N --version V --bit B.bit --app A.bin [--icon I.rgb565|I.png]
-                    [--map auto|identity|gideon_bl4] [--bit-commit C] [--app-commit C] [--heap BYTES]
-  cor_pack.py check core.cor                     both kinds
+A LARGE core (T115 §7 "The extended .cor") is one FULL bitstream of the 50T (host and core flat in one design), started by IPROG the way a .cfw is. `kind` = "large"
+in the manifest, records 1 manifest, 3 app, 4 icon, 5 bitstream (the .bit file as it is, header included: the flash file the host writes for the IPROG). The manifest
+names the FPGA by IDCODE (`idcode`, 8 hex); the host refuses another one when the entry is added and again at the start. A manifest with `contract` or `host_key` is refused.
 """
 import argparse
 import hashlib
@@ -84,7 +69,7 @@ import descrec  # noqa: E402
 import libtab  # noqa: E402
 
 MAGIC = b"TRXCOR01"
-T_MANIFEST, T_PARTIAL, T_APP, T_ICON, T_BIT, T_DESC, T_LIBS, T_FILES, T_PRE, T_POST = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+T_MANIFEST, T_APP, T_ICON, T_BIT, T_DESC, T_LIBS, T_FILES, T_PRE, T_POST = 1, 3, 4, 5, 6, 7, 8, 9, 10
 REC_MAX = 32                              # the reader (coreapp/src/cor.cc COR_REC_MAX) refuses a file with more records
 RECORDS_FORMAT = 1                        # manifest "records": the version of the two optional records below
 LIBS_MAGIC = b"TRXL"
@@ -111,7 +96,6 @@ HEAP_MAGIC = b"TRXHEAP:"
 HEAP_WORDS = 4
 HEAP_DEFAULT = 0x7A0000                   # coreapp/src/heapcfg.c: what the image says when the core's TOML sets nothing
 HEAP_MIN = 0x10000
-CONTRACT = 2
 ICON_BYTES = 32 * 32 * 2
 BIT_MAGIC = bytes([0x00, 0x09, 0x0F, 0xF0, 0x0F, 0xF0, 0x0F, 0xF0, 0x0F, 0xF0, 0x00, 0x00, 0x01])
 SYNC = bytes([0xAA, 0x99, 0x55, 0x66])
@@ -140,32 +124,8 @@ def bit_config_data(raw):
     return data
 
 
-def check_partial(data):
-    if not data or len(data) % 4:
-        raise CorError("partial: length is not a positive multiple of 4")
-    i = data[:4096].find(SYNC)
-    if i < 0 or i % 4:
-        raise CorError("partial: no word-aligned sync word in the first 4 KiB")
-
-
 def sha(b):
     return hashlib.sha256(b).hexdigest()
-
-
-def norm_host_key(v):
-    """The host key as it stands in a manifest: 8 lower-case hex digits (T84 D5b).
-
-    It is the first 8 hex of ci/lib.sh's host_key, which is also the AXSS word of the host
-    bitstream (host/pins.xdc), so the boot app can read the running host's and compare.
-    """
-    if isinstance(v, int):
-        v = "%08x" % v
-    v = str(v).strip().lower()
-    if v.startswith("0x"):
-        v = v[2:]
-    if len(v) != 8 or any(c not in "0123456789abcdef" for c in v):
-        raise CorError("host key %r: 8 hex digits expected" % v)
-    return v
 
 
 def rec(t, v):
@@ -490,38 +450,6 @@ AXSS_SYNC = 0xAA995566
 REG_AXSS, REG_CMD, CMD_DESYNC = 0x0D, 0x04, 0x0D
 
 
-def host_key_from_bit(data):
-    """The AXSS word of a 7-series bitstream, as 8 lower-case hex (T84 D5b).
-
-    The host build writes the host key there (host/pins.xdc), so a bundle can be checked against
-    the very image it belongs to. Same walk over the configuration packets as flash_axss() in
-    host/bootrom/bootrom.c: find the sync word, then read type-1 writes of one word.
-    """
-    i = data.find(struct.pack(">I", AXSS_SYNC))
-    if i < 0:
-        raise CorError("bitstream: no sync word")
-    i += 4
-    while i + 4 <= len(data):
-        w, = struct.unpack_from(">I", data, i)
-        i += 4
-        if (w >> 29) == 1:                                  # type 1: register write
-            op, reg, count = (w >> 27) & 3, (w >> 13) & 0x3FFF, w & 0x7FF
-            if op != 2:
-                continue
-            if count == 1:
-                v, = struct.unpack_from(">I", data, i)
-                i += 4
-                if reg == REG_AXSS:
-                    return "%08x" % v
-                if reg == REG_CMD and v == CMD_DESYNC:
-                    break
-            else:
-                i += 4 * count
-        elif (w >> 29) == 2:                                # type 2: the configuration data
-            i += 4 * (w & 0x7FFFFFF)
-    raise CorError("bitstream: no USR_ACCESS (AXSS) word; it was built without a host key")
-
-
 SHORT_RE = re.compile(r"[A-Za-z0-9+/.]{1,4}")
 
 
@@ -595,44 +523,6 @@ def app_heap(app, heap, core, needs=None, report=None):
     return app[:o] + struct.pack("<I", word) + app[o + 4:]
 
 
-def pack(name, version, partial, app, load, entry, host_key, contract=CONTRACT, fpga="xc7a50t", icon=None, desc=None, libs=None, files=None, short=None, heap=None, heap_needs=None, report=None, pre=None, post=None):
-    partial = bit_config_data(partial)
-    check_partial(partial)
-    if not app:
-        raise CorError("app: empty")
-    app = app_heap(app, heap, name, heap_needs, report)
-    if not (load <= entry < load + len(app)):
-        raise CorError("app: entry outside the image")
-    # Record 3 is the raw image: the boot app copies it to app_load and jumps to app_entry. A `.app` file is that
-    # image with a 12-byte header (load, length, entry) in front, which is right for the host update file and wrong
-    # here - the three header words end up on the entry point and the application executes its own load address.
-    # That shipped in the Atari and the NES bundles of trx64mc-main-51e89821 (T93 5.12). The test is exact, not a
-    # guess: the header has to agree with the arguments we were given and with the rest of the file.
-    if len(app) > 12:
-        h_load, h_len, h_entry = struct.unpack("<III", app[:12])
-        if h_load == load and h_entry == entry and h_len == len(app) - 12:
-            raise CorError("app: this is a .app, not the image - it starts with the 12-byte header "
-                           "(load 0x%08x, %d bytes, entry 0x%08x). Pack the .bin beside it." % (h_load, h_len, h_entry))
-    if icon is not None and len(icon) != ICON_BYTES:
-        raise CorError("icon: must be 32x32 RGB565 (%d bytes)" % ICON_BYTES)
-    host_key = norm_host_key(host_key)
-    m = {"name": name, "version": version, "contract": contract, "fpga": fpga,
-         "host_key": host_key,
-         "partial_size": len(partial), "partial_sha256": sha(partial),
-         "app_size": len(app), "app_load": load, "app_entry": entry, "app_sha256": sha(app)}
-    put_short(m, short)
-    if icon is not None:
-        m.update(icon_size=len(icon), icon_sha256=sha(icon))
-    # P1-4 stamps no build word here: the BUILD register of a DFX core answers the static host (USR_ACCESSE2 in host/top.v), not the partial; which word its identity carries is open (step 2)
-    extra = optional_records(m, desc, libs, files, pre, post)
-    man = json.dumps(m, sort_keys=True, separators=(",", ":")).encode()
-    body = rec(T_MANIFEST, man) + rec(T_PARTIAL, partial) + rec(T_APP, app)
-    if icon is not None:
-        body += rec(T_ICON, icon)
-    body += extra
-    return MAGIC + struct.pack("<I", len(body)) + body
-
-
 def retag(blob, version, app_fn=None, **fields):
     """the same .cor with another manifest `version` (T221 D4: a release is the tested build with its version strings rewritten) and, when `app_fn` is
     given, the application image (record 3) it returns for the old one, the manifest's app_size / app_sha256 following. `fields` are further manifest
@@ -687,12 +577,11 @@ def replace_app(blob, app):
             r[1] = app
     body = b"".join(rec(t, v) for t, v in recs)
     out = MAGIC + struct.pack("<I", len(body)) + body
-    if T_BIT not in [r[0] for r in recs]:
-        parse(out)                                         # a DFX core's .cor: the checker the host's reading follows
+    parse(out)
     return out
 
 
-def parse(blob, contract=None, host_key=None):
+def parse(blob):
     """Returns (manifest dict, {type: bytes}); raises CorError on any inconsistency."""
     if len(blob) < 12 or blob[:8] != MAGIC:
         raise CorError("not a TRX64 core bundle (magic)")
@@ -732,48 +621,14 @@ def parse(blob, contract=None, host_key=None):
             raise CorError("manifest is not JSON: %s" % e)
         if isinstance(lm, dict) and lm.get("kind") == KIND_LARGE:
             return parse_large(lm, recs, order)
-    if T_BIT in recs:
-        raise CorError("record %d in a bundle that is not a large core" % T_BIT)
-    if order != sorted(order) or order[:1] != [T_MANIFEST] or T_PARTIAL not in recs or T_APP not in recs:
-        raise CorError("records missing or out of order: %s" % order)
-    try:
-        m = json.loads(recs[T_MANIFEST])
-    except ValueError as e:
-        raise CorError("manifest is not JSON: %s" % e)
-    if "short" in m and not (isinstance(m["short"], str) and SHORT_RE.fullmatch(m["short"])):
-        raise CorError("manifest: short %r is not 1 to 4 of A-Z a-z 0-9 + / ." % (m["short"],))
-    for k in ("name", "version", "contract", "fpga", "host_key", "partial_size", "partial_sha256",
-              "app_size", "app_load", "app_entry", "app_sha256"):
-        if k not in m:
-            raise CorError("manifest lacks %s" % k)
-    for part, t in (("partial", T_PARTIAL), ("app", T_APP), ("icon", T_ICON)):
-        if part == "icon" and t not in recs and "icon_size" not in m:
-            continue
-        if t not in recs or (part + "_size") not in m:
-            raise CorError("%s: record and manifest disagree on its presence" % part)
-        if m[part + "_size"] != len(recs[t]):
-            raise CorError("%s: size %d in the manifest, %d in the file" % (part, m[part + "_size"], len(recs[t])))
-        if m[part + "_sha256"] != sha(recs[t]):
-            raise CorError("%s: SHA-256 mismatch" % part)
-    check_partial(recs[T_PARTIAL])
-    if not (m["app_load"] <= m["app_entry"] < m["app_load"] + m["app_size"]):
-        raise CorError("app: entry outside the image")
-    if T_ICON in recs and len(recs[T_ICON]) != ICON_BYTES:
-        raise CorError("icon: wrong size")
-    check_optional(m, recs)
-    norm_host_key(m["host_key"])                            # the field itself must be well formed
-    if contract is not None and m["contract"] != contract:
-        raise CorError("contract version %s, the host speaks %s" % (m["contract"], contract))
-    if host_key is not None and m["host_key"] != norm_host_key(host_key):
-        raise CorError("built for host %s, this host is %s" % (m["host_key"], norm_host_key(host_key)))
-    return m, recs
+    raise CorError("not a large core: a manifest without kind \"large\" is a partial core of 0.3.x; from 0.4.x every core is a large core")
 
 
 REG_IDCODE = 0x0C
 
 
 def scan_config(data):
-    """(idcode or None, axss word or None) of a 7-series configuration data: the same walk as host_key_from_bit and as cfw.cc
+    """(idcode or None, axss word or None) of a 7-series configuration data: the same walk as cfw.cc
     scan_config (after the sync word type-1 headers carry their words, type-2 headers skip the frame data, DESYNC ends it)."""
     i = data.find(struct.pack(">I", AXSS_SYNC))
     if i < 0:
@@ -876,15 +731,17 @@ def parse_large(m, recs, order):
     if m.get("format") != LARGE_FORMAT:
         raise CorError("large core: format %r, this tool reads %d" % (m.get("format"), LARGE_FORMAT))
     if order[:1] != [T_MANIFEST] or order != sorted(order) or T_APP not in recs or T_BIT not in recs \
-            or T_PARTIAL in recs or set(order) - {T_MANIFEST, T_APP, T_ICON, T_BIT, T_DESC, T_LIBS, T_FILES, T_PRE, T_POST}:
+            or set(order) - {T_MANIFEST, T_APP, T_ICON, T_BIT, T_DESC, T_LIBS, T_FILES, T_PRE, T_POST}:
         raise CorError("large core: records missing, extra or out of order: %s" % order)
     for k in ("id", "name", "version", "fpga", "idcode", "map", "bit_size", "bit_sha256", "app_size", "app_load",
               "app_entry", "app_sha256"):
         if k not in m:
             raise CorError("manifest lacks %s" % k)
+    if "short" in m and not (isinstance(m["short"], str) and SHORT_RE.fullmatch(m["short"])):
+        raise CorError("manifest: short %r is not 1 to 4 of A-Z a-z 0-9 + / ." % (m["short"],))
     for k in ("contract", "host_key"):
         if k in m:
-            raise CorError("large core: manifest has %s, which only a layer-2 core has" % k)
+            raise CorError("large core: manifest has %s, which only a partial core of 0.3.x has" % k)
     for part, t in (("bit", T_BIT), ("app", T_APP), ("icon", T_ICON)):
         if part == "icon" and t not in recs and "icon_size" not in m:
             continue
@@ -955,26 +812,6 @@ def heap_needs_of(a):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("pack")
-    p.add_argument("-o", "--out", required=True)
-    p.add_argument("--name", required=True)
-    p.add_argument("--version", required=True)
-    p.add_argument("--partial", required=True)
-    p.add_argument("--app", required=True)
-    p.add_argument("--load", type=lambda s: int(s, 0), default=0x30000)
-    p.add_argument("--entry", type=lambda s: int(s, 0), default=None)
-    p.add_argument("--contract", type=int, default=CONTRACT)
-    p.add_argument("--host-key", required=True, help="the host this partial was routed against, 8 hex")
-    p.add_argument("--fpga", default="xc7a50t")
-    p.add_argument("--icon")
-    p.add_argument("--short", help="T209 D15: the text tile's short name (core.toml `short`)")
-    p.add_argument("--heap", type=lambda s: int(s, 0), help="T239.3 D15: the core's heap in bytes (core.toml `heap`), set in the packed copy of the application; 0: the region left behind the image and the stack reserve (P4-1)")
-    p.add_argument("--desc", action="append", default=[], help="the menu description (TOML, tools/descrec.py): record 6; repeat for a core's menu.toml and desc.toml (one record; a table or key in two files is refused)")
-    p.add_argument("--sizes", help="the TOML B of the core's app: its [sizes] table sets the record maxima the description is compiled against (T239.3 P3-2); the heap its libraries keep (P4-1); the menu records of its libraries with `register` (record 7, base 4.0) and the library of [core] hooks")
-    p.add_argument("--toml-a", help="the TOML A the core's app is linked with: a [[window]] of --desc may not cover a block of its base (T239.3 D30 point 1; default coreapp/gateware/host.toml)")
-    p.add_argument("--ops", help="the operations and states the application exports (cores/amiga1200/app/tests/golden/ops_amiga1200.txt): every name and binding of --desc is checked against it")
-    p.add_argument("--files", help="a folder: every file below it is installed into the core's folder at the same relative path: record 8")
-    p.add_argument("--files-old", help="earlier shipped versions of those files, <name>.v<N>.<ext>: the app replaces a file only when it is byte for byte one of them")
     g = sub.add_parser("pack-large")
     g.add_argument("-o", "--out", required=True)
     g.add_argument("--id", required=True)
@@ -1006,8 +843,6 @@ def main(argv=None):
     r.add_argument("file")
     r.add_argument("--app", required=True)
     r.add_argument("-o", "--out", required=True)
-    k = sub.add_parser("hostkey")
-    k.add_argument("file")
     h = sub.add_parser("heap")
     h.add_argument("app")
     h.add_argument("--core", required=True)
@@ -1015,19 +850,10 @@ def main(argv=None):
     h.add_argument("--heap", type=lambda s: int(s, 0), default=0, help="the core's heap in bytes (core.toml `heap`); 0 (default): the region left behind the image")
     c = sub.add_parser("check")
     c.add_argument("file")
-    c.add_argument("--contract", type=int, default=None)
-    c.add_argument("--host-key", default=None, help="refuse a bundle built for another host")
     a = ap.parse_args(argv)
     try:
         rep = []
-        if a.cmd == "pack":
-            entry = a.load if a.entry is None else a.entry
-            blob = pack(a.name, a.version, open(a.partial, "rb").read(), open(a.app, "rb").read(),
-                        a.load, entry, a.host_key, a.contract, a.fpga,
-                        load_icon(a.icon) if a.icon else None, *read_extras(a), short=a.short, heap=a.heap, heap_needs=heap_needs_of(a), report=rep)
-            open(a.out, "wb").write(blob)
-            print("\n".join(rep + ["%s: %d bytes" % (a.out, len(blob))]))
-        elif a.cmd == "pack-large":
+        if a.cmd == "pack-large":
             blob = pack_large(a.id, a.name, a.version, open(a.bit, "rb").read(), open(a.app, "rb").read(),
                               load_icon(a.icon) if a.icon else None, a.map, a.bit_commit, a.app_commit, "xc7a50t", *read_extras(a),
                               origin=a.origin, flash_id=a.flash_id, short=a.short, heap=a.heap, heap_needs=heap_needs_of(a), report=rep,
@@ -1042,13 +868,11 @@ def main(argv=None):
             blob = replace_app(open(a.file, "rb").read(), open(a.app, "rb").read())
             open(a.out, "wb").write(blob)
             print("%s: %d bytes" % (a.out, len(blob)))
-        elif a.cmd == "hostkey":
-            print(host_key_from_bit(open(a.file, "rb").read()))
         elif a.cmd == "heap":
             app_heap(open(a.app, "rb").read(), a.heap, a.core, heap_needs_of(a), rep)
             print("\n".join(rep))
         else:
-            m, _ = parse(open(a.file, "rb").read(), a.contract, a.host_key)
+            m, _ = parse(open(a.file, "rb").read())
             print(json.dumps(m, indent=1, sort_keys=True))
     except CorError as e:
         print("cor_pack: %s" % e, file=sys.stderr)

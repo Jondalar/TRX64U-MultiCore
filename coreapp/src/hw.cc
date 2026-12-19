@@ -319,54 +319,6 @@ CoreIo *hw_io(void)
 static bool icap_loader(void) { return HW_ICAP_ID_RD() == HW_ICAP_ID_LOADER; }
 #endif
 
-#if defined(HW_HAS_ICAP) && defined(DRV_HAS_partition)
-
-namespace {
-
-// The loader of layer 1 (host-app coreboot.cc core_swap, the same registers in the same order): decouple request of the block partition (status bit 1 is the
-// effective decouple), enable at +14 of the block icap (a rising edge clears the word counter at +18), data bytes at +10 - four make one word, the loader
-// reverses the bits itself (top.v icap_swap), so the bytes go out as the file has them.
-class HwPartialPort : public PartialPort {
-public:
-    bool present() { return icap_loader(); }
-    bool decouple(bool on)
-    {
-        DRV_partition_decouple_WR(on ? DRV_partition_decouple_request_MASK : 0);
-        if (!on) {
-            return true;
-        }
-        vTaskDelay(pdMS_TO_TICKS(10) + 1);              // the core's DDR2 request is served (T79.1: about 1 ms)
-        if (!(DRV_partition_decouple_RD() & DRV_partition_decouple_effective_MASK)) {
-            DRV_partition_decouple_WR(0);
-            return false;
-        }
-        return true;
-    }
-    void begin() { HW_ICAP_ENABLE_WR(HW_ICAP_ENABLE_ON); }
-    void write(const uint8_t *p, uint32_t n)
-    {
-        volatile uint8_t *dp = DRV_PTR(uint8_t, HW_ICAP_DATA_ADDR);
-        const uint32_t *w = (const uint32_t *)p;        // the buffer is word aligned (partial.cc)
-        for (uint32_t words = n >> 2; words; words--, w++) {
-            uint32_t a = *w;
-            *dp = (uint8_t)a; *dp = (uint8_t)(a >> 8); *dp = (uint8_t)(a >> 16); *dp = (uint8_t)(a >> 24);
-        }
-    }
-    void end() { HW_ICAP_ENABLE_WR(HW_ICAP_ENABLE_OFF); }
-    uint32_t words() { return HW_ICAP_COUNT0() | (HW_ICAP_COUNT1() << 8) | (HW_ICAP_COUNT2() << 16) | ((uint32_t)HW_ICAP_COUNT3() << 24); }
-};
-
-}
-
-PartialPort *hw_partial(void)
-{
-    static HwPartialPort port;
-    return &port;
-}
-#else
-PartialPort *hw_partial(void) { return 0; }                // no icap or no partition block in the linked TOML A: nothing to reload a partial with (ctx.h)
-#endif
-
 namespace {
 
 // The reads board_detect() is made of (T104.2 D2, D3). Every one is a read; nothing here writes.

@@ -34,9 +34,9 @@ LOGO_WHILE_BUILD_ONLY: set[str] = set()
 def definitions() -> dict[str, str]:
     """Core id -> label of the contact sheet."""
     return {
-        "amiga": "Amiga", "amiga1200": "Amiga 1200", "apple2": "Apple IIe", "atari800": "Atari 800 XL",
+        "amiga": "Amiga", "amiga1200": "Amiga 1200",
         "c128": "Commodore 128", "c64scpu": "C64 SuperCPU", "c264": "Commodore 264", "c64u": "C64U", "cpc": "Amstrad CPC",
-        "ddt_mandel": "DDT Mandelbrot", "ddt_novic": "DDT No VIC",
+        "ddt_mandel": "DDT Mandelbrot",
         "neogeo": "Neo Geo", "nes": "NES", "pet": "Commodore PET", "snes": "SNES", "vc20": "VIC-20", "zx": "ZX Spectrum", "zxnext": "ZX Spectrum Next",
     }
 
@@ -114,40 +114,6 @@ def cubic_points(p0: tuple[int, int], p1: tuple[int, int], p2: tuple[int, int],
     return result
 
 
-def apple_symbol(draw: ImageDraw.ImageDraw) -> None:
-    # A smooth, reduced Apple silhouette: shoulder/notch, two lower lobes and the bite are visible at 32 px.
-    start = (128, 70)
-    segments = [
-        ((105, 51), (75, 55), (57, 82)),
-        ((34, 116), (40, 166), (61, 198)),
-        ((76, 221), (92, 231), (112, 218)),
-        ((123, 210), (133, 210), (145, 219)),
-        ((163, 230), (178, 219), (193, 197)),
-        ((214, 166), (219, 124), (204, 92)),
-        ((190, 64), (159, 51), (140, 66)),
-        ((135, 70), (131, 72), start),
-    ]
-    outline: list[tuple[float, float]] = [start]
-    current = start
-    for c1, c2, end in segments:
-        outline.extend(cubic_points(current, c1, c2, end))
-        current = end
-    draw.polygon(outline, fill=INK)
-    draw.ellipse((183, 83, 231, 131), fill=BG)
-
-    leaf_start = (124, 58)
-    leaf = [leaf_start]
-    leaf.extend(cubic_points(leaf_start, (124, 34), (143, 13), (171, 9), 14))
-    leaf.extend(cubic_points((171, 9), (171, 34), (153, 55), leaf_start, 14))
-    draw.polygon(leaf, fill=INK)
-
-
-def atari_symbol(draw: ImageDraw.ImageDraw) -> None:
-    draw.line((128, 35, 128, 211), fill=INK, width=22)
-    draw.polygon(((92, 38), (115, 38), (92, 143), (38, 222), (13, 222), (66, 139)), fill=INK)
-    draw.polygon(((141, 38), (164, 38), (190, 139), (243, 222), (218, 222), (164, 143)), fill=INK)
-
-
 def mandelbrot_symbol(draw: ImageDraw.ImageDraw) -> None:
     """The set itself (T168), 64 iterations, drawn at the master size over x -1.95 .. 0.5, y -1.225 .. 1.225: what the core renders."""
     for py in range(ICON_MASTER):
@@ -160,15 +126,6 @@ def mandelbrot_symbol(draw: ImageDraw.ImageDraw) -> None:
                     break
             else:
                 draw.point((px, py), fill=INK)
-
-
-def xor_symbol(draw: ImageDraw.ImageDraw) -> None:
-    """The AND/XOR texture the demo's background is made of (T168): 8 x 8 cells of 28 px with a margin, a cell lit when its column and row share no bit."""
-    cell, margin = 28, (ICON_MASTER - 8 * 28) // 2
-    for j in range(8):
-        for i in range(8):
-            if i & j == 0:
-                draw.rectangle((margin + i * cell, margin + j * cell, margin + (i + 1) * cell - 1, margin + (j + 1) * cell - 1), fill=INK)
 
 
 def firmware_symbol(draw: ImageDraw.ImageDraw) -> None:
@@ -202,10 +159,6 @@ def icon_master(identity: str) -> Image.Image:
         commodore_symbol(draw)
     elif identity in {"amiga", "amiga1200"}:
         centred_text(draw, "A", 206, y_adjust=-4)
-    elif identity == "apple2":
-        apple_symbol(draw)
-    elif identity == "atari800":
-        atari_symbol(draw)
     elif identity == "nes":
         centred_text(draw, "NES", 93, y_adjust=-2)
     elif identity == "neogeo":
@@ -226,8 +179,6 @@ def icon_master(identity: str) -> Image.Image:
         firmware_symbol(draw)
     elif identity == "ddt_mandel":
         mandelbrot_symbol(draw)
-    elif identity == "ddt_novic":
-        xor_symbol(draw)
     else:
         raise KeyError(f"no 32 px platform symbol for {identity}")
     return flat_icon_master(image)
@@ -294,7 +245,7 @@ def make_pixel_contact_sheet(items: dict[str, str]) -> None:
 
 def display_items(items: dict[str, str], extras: dict[str, str]) -> dict[str, str]:
     order = ["trx64", "u64", "c64u", "c128", "c64scpu", "c264", "vc20", "pet", "amiga", "amiga1200",
-             "apple2", "atari800", "cpc", "neogeo", "ddt_mandel", "ddt_novic", "nes", "snes", "zx", "zxnext"]
+             "cpc", "neogeo", "ddt_mandel", "nes", "snes", "zx", "zxnext"]
     all_items = {**items, "u64": extras["u64"], "trx64": extras["trx64"]}
     if set(order) != set(all_items):
         raise RuntimeError(f"contact-sheet identities differ: {sorted(set(order) ^ set(all_items))}")

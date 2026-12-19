@@ -24,7 +24,6 @@ LINK_HOSTS = ("vice-emu.sourceforge.io", "www.amigaforever.com", "www.c64forever
 VICE = "https://vice-emu.sourceforge.io/"
 AMIGA_FOREVER = "https://www.amigaforever.com/"
 C64_FOREVER = "https://www.c64forever.com/"
-ALTIRRA = "https://www.virtualdub.org/altirra.html"
 
 
 def bad_links(text):
@@ -42,9 +41,6 @@ CORES = [
     dict(id="ddt_mandel", match=("mandelbrot",), title="DDT Mandelbrot (mandelbrUlt)", folder="ddt_mandel",
          files="none", needed="nothing",
          sources="cores/ddt_mandel/mono/core.toml (a large core without an application: no ROM list)"),
-    dict(id="ddt_novic", match=("no vic",), title="DDT Look Ma, No VIC", folder="ddt_novic",
-         files="none", needed="nothing",
-         sources="cores/ddt_novic/app/lib/ddt_novic.cc (no ROM list in the descriptor)"),
     dict(id="vc20", match=("vic-20", "vc20"), title="VIC-20", folder="vc20",
          files="`kernal.bin` 8,192, `basic.bin` 8,192, `char.bin` 4,096 bytes; NTSC: `kernal-ntsc.bin` 8,192", needed="all three; the NTSC Kernal for System Mode NTSC",
          sources="cores/vc20/app/lib/vc20.cc (roms[], names and sizes); cores/vc20/app/lib/vc20_regs.h"),
@@ -60,7 +56,7 @@ CORES = [
                "`basic-901226-01.bin` (8,192), `kernal-901227-03.bin` (8,192), `chargen-901225-01.bin` (4,096); optional: the 1541 ROM "
                "(16,384 or 32,768), the 1581 ROM (32,768), the JiffyDOS 1541 and 1581 ROMs",
          needed="the SuperCPU ROM, BASIC, KERNAL and the character ROM",
-         sources="host/app/lib/romreq_table.inc:58-65 (the core's RomSpec rows)"),
+         sources="host/app/lib/romreq_table.inc:53-60 (the core's RomSpec rows)"),
     dict(id="c128", match=("commodore 128",), title="Commodore 128", folder="c128",
          files="one system ROM image of 73,728 bytes: `boot0.rom`, `c128.rom`, `c128-system.rom` or `c128_system.rom`; or VICE's six files `basic64-901226-01.bin`, `kernal64-901227-03.bin`, `kernal-318020-05.bin`, `basiclo-318018-04.bin`, `basichi-318019-04.bin`, `chargen-315079-01.bin`",
          needed="the system ROM image",
@@ -72,9 +68,6 @@ CORES = [
     dict(id="amiga", match=("amiga (ocs", "amiga 500"), title="Amiga (OCS/ECS, 68000)", folder="amiga",
          files="any `.rom` of 262,144 or 524,288 bytes (Kickstart); Auto takes 1.3", needed="one Kickstart",
          sources="cores/amiga/app/lib/amiga.cc (variant table, Kickstart, folder); coreapp/src/romset.cc:39-126; app/loaders/kickstart.cc:11-58"),
-    dict(id="atari800", match=("atari",), title="Atari 800 XL", folder="atari800",
-         files="`ATARIXL.ROM` 16,384; `BASIC.ROM` or `ATARIBAS.ROM` 8,192 bytes", needed="both",
-         sources="cores/atari800/app/lib/atari800.cc:72-75; cores/atari800/app/lib/atari800_regs.h:43-44; coreapp/src/romfind.cc:59-130"),
     dict(id="snes", match=("super nintendo",), title="Super Nintendo", folder="snes",
          files="none: the S-SMP's 64 byte boot ROM is embedded in the application",
          needed="nothing",
@@ -85,10 +78,6 @@ CORES = [
     dict(id="diag", match=("port diagnostics",), title="Port Diagnostics", folder="diag",
          files="none", needed="nothing",
          sources="cores/diag/app/lib/portdiag.cc (the folders `tests/`, `panels/`, `presets/` and `results/` under the core folder); T260 D6, P6; T239.5 D21 (the tests, panels and presets are the repository folder cores/diag/sd; a package and a pre-release carry them as SD/cores/diag/ (SD.zip), diag.cor does not, and a release bundle carries neither the core nor them); cores/diag/mono/core.toml (no ROM, no media)"),
-    dict(id="apple2", match=("apple",), title="Apple IIe", folder="apple2",
-         files="`apple2e.rom` 16,384, `apple2e-video.rom` 8,192, `diskii.rom` 256 bytes",
-         needed="the first two; the third for any floppy",
-         sources="cores/apple2/app/lib/apple2.cc (roms); cores/apple2/app/desc.toml"),
     dict(id="zxnext", match=("spectrum next",), title="ZX Spectrum Next", folder="zxnext",
          files="`next.img`: a whole SD card image (FAT, MBR) with the Next's system files on it (any size the machine reads; it is written back)",
          needed="the image; without it the machine's boot ROM shows its own error",
@@ -114,8 +103,6 @@ TREE = {
     "c16": "kernal.bin  basic.bin  3plus1lo.bin  3plus1hi.bin",
     "pet": "basic*.bin  edit*.bin  kernal*.bin  characters*.bin (VICE names) or basic.bin edit.bin kernal.bin chargen.bin",
     "amiga": "any name.rom, 256 KB or 512 KB (Kickstart)",
-    "atari800": "ATARIXL.ROM  BASIC.ROM",
-    "apple2": "apple2e.rom  apple2e-video.rom  diskii.rom",
     "zx": "48.rom  128.rom",
     "cpc": "os464.rom basic464.rom  os664.rom basic664.rom  os6128.rom basic6128.rom  amsdos.rom",
     "zxnext": "next.img (a whole SD card image)",
@@ -214,33 +201,11 @@ PARAS = {
         "Kickstart, and Auto cannot tell what it is. A file that needs Cloanto's `rom.key` to be read has to be",
         "converted by you first.",
     ],
-    "atari800": [
-        "Needs two files in `cores/atari800/roms/`, both required: `ATARIXL.ROM` (the XL operating system, exactly 16,384",
-        "bytes) and `BASIC.ROM` or `ATARIBAS.ROM` (BASIC, exactly 8,192 bytes). Upper or lower case does not",
-        "matter. The core checks the size only, not the content, so any 16 KB XL OS and any 8 KB BASIC image is",
-        "accepted. A file of the wrong size is reported at once with its size, a missing file after about 10",
-        "seconds. It looks twice a second, so plugging the stick in late is enough.",
-        "Where to get them: **AltirraOS**, the free replacement Atari OS, and **AltirraBASIC** from the Altirra",
-        "project (%s). Use the 16 KB XL image of AltirraOS as `ATARIXL.ROM` and the 8 KB AltirraBASIC as" % ALTIRRA,
-        "`BASIC.ROM`; check the sizes, the file names in the Altirra package are not ours. Atari's own ROMs are not",
-        "offered here.",
-    ],
     "ddt_mandel": [
         "Needs **no ROM**. A large core: DDT's Mandelbrot generator with 20 engines, HDMI output only, no menu. It starts by itself; the joystick in port 2 pans and zooms. The way back to the host is a power cycle.",
     ],
-    "ddt_novic": [
-        "Needs **no ROM**. DDT's demo starts by itself.",
-    ],
     "nes": [
         "Needs **no ROM**. A `.nes` file carries its own program; start it from the core's file browser.",
-    ],
-    "apple2": [
-        "Needs `apple2e.rom` (16,384 bytes; a file whose reset vector is not `$FA62` is refused) and",
-        "`apple2e-video.rom` (8,192 bytes) in `cores/apple2/roms/`. `diskii.rom` (256 bytes, the Disk II controller ROM)",
-        "is optional for starting, but **mounting any disk image needs it**: without it the mount is refused with a",
-        "message, and the ROM is picked up on the next ROM reload.",
-        "Where to get them: **there is no free legal source for the Apple IIe ROMs.** Dump them from your own",
-        "machine (and your own Disk II card). We cannot point you to a download.",
     ],
     "zx": [
         "Needs the ROM of the model you want in `cores/zx/roms/`: `48.rom` (16,384 bytes, the 48K BASIC) for the 48K and",
@@ -292,12 +257,9 @@ MEDIA = {
     "pet": "`.prg` `.p00` (Run PRG, Load PRG), `.d64` on the 4040, `.d80` `.d82` on the 8250, `.tap` (Datasette).",
     "c264": "`.prg` `.p00` (Run PRG, Load PRG), `.bin` of 16 or 32 KB (Load as cartridge: the Plus/4 model). No disk drive yet.",
     "amiga": "`.adf` (Mount DF0 ... DF3) and `.hdf` (Mount HD0, HD1, HD2) from the **F3 Library**.",
-    "atari800": "`.atr` `.xfd` (Mount D1: ... D4:; the first entry also cold-starts), `.xex` `.obx` `.com` (Run), `.car` `.rom` `.bin` (cartridge).",
     "nes": "`.nes` (Run).",
     "ddt_mandel": "none (no disk, no tape, no file).",
-    "ddt_novic": "none (no disk, no tape, no file).",
     "diag": "`.toml` test files from `cores/diag/tests/` (a test says what to plug in and press); results go to `cores/diag/results/`.",
-    "apple2": "`.dsk` `.do` `.po` `.nib` (Mount D1: and cold start, Mount D1:, Mount D2:).",
     "zx": "`.sna` `.z80` (Run snapshot: the machine starts where the snapshot was taken), `.tap` `.tzx` (Insert tape, then **Tape: Play** in the Tape row of F1; real speed).",
     "cpc": "`.dsk` (Mount A: and reset, Mount A:, Mount B: and reset, Mount B:; the F1 drive list mounts into an empty drive with the reset and replaces the disk of a filled drive without it, so a game of several disks keeps running; what the disk drive writes goes back into the file), `.cdt` (Insert tape, then **Tape: Play** in the Tape row of F1; real speed).",
     "snes": "`.sfc` `.smc` (Run; the battery RAM is saved as `.srm`); cartridges with a DSP-n chip need its firmware (section 5).",
@@ -307,8 +269,6 @@ MEDIA = {
 
 KNOWN = {
     "c64scpu": "**C64 with SuperCPU (large core, experimental):** *Run Disk* types `LOAD\"*\",8,1` and `RUN` through the keyboard matrix at READY (no board pass yet); *Load + run* of a `.prg` on the stick and *Mount & Run* of one inside a disk image place it into the 65816's own RAM and type RUN or SYS (Load + run: board pass 2026-11-15). *Metal Dust* scrolls without picture faults (board 2026-11-15). A large core replaces the whole FPGA: power off and on to come back.",
-    "atari800": "**Atari 800 XL:** a mounted `.atr` boots. Some executables (the trainer demo) show a broken scroller and ignore input.",
-    "apple2": "**Apple IIe:** swapping the disk in D1: while a game runs is not tested on the board yet.",
     "pet": "**Commodore PET (large core, experimental):** starts on the board and runs demos (2026-11-11); the models and the cassette are not checked yet. Needs your own PET ROMs. A large core replaces the whole FPGA: power off and on to come back.",
     "c264": "**Commodore 264:** runs on the board with sound (Plus/4). Cartridges are not tested. The 1541 disk drive is not there yet.",
     "nes": "**NES:** the picture does not fill as much of the screen as it could.",
@@ -487,7 +447,7 @@ def render(a, cors, bit_len, alen, dest):
         w("  in a core's own `/cores/<name>/apps/` wins over that one. Then ENTER on a `.zip` in the File Browser (F3) offers **Unzip here**, **Unzip to folder**")
         w("  and **Extract one file**.")
     w("- **Media** (disks, games, images) can lie anywhere; you browse to them from the core's menu.")
-    w("- **Settings:** the cores on the common application (Amiga, Amiga 1200, Atari 800 XL, NES, Apple IIe, ZX Spectrum, Amstrad CPC, ZX Spectrum Next, VIC-20, Commodore 264) keep")
+    w("- **Settings:** the cores on the common application (Amiga, Amiga 1200, NES, ZX Spectrum, Amstrad CPC, ZX Spectrum Next, VIC-20, Commodore 264) keep")
     w("  them in `<name>.cfg` in the core's folder, `/cores/<name>/<name>.cfg`.")
     w("- **Full firmwares** (`.cfw`, section 8) lie beside the cores.")
     w("")
@@ -519,8 +479,6 @@ def render(a, cors, bit_len, alen, dest):
     w("")
     w("- VICE (%s): its distribution holds the Commodore ROM images for the VIC-20 and the Plus/4." % VICE)
     w("- Amiga Forever (%s): Cloanto's licensed Kickstarts. C64 Forever (%s) is their C64 package." % (AMIGA_FOREVER, C64_FOREVER))
-    w("- Altirra (%s): the free AltirraOS and AltirraBASIC for the Atari." % ALTIRRA)
-    w("- Apple IIe: your own machine. There is no legal download.")
     w("")
     w("## 6. First start")
     w("")
@@ -552,7 +510,7 @@ def render(a, cors, bit_len, alen, dest):
     w("## 7. In a core")
     w("")
     w("**Open the menu** with the Menu button on the board (the rocker). The cores on the common application")
-    w("(Amiga, Amiga 1200, Atari 800 XL, NES, Apple IIe, ZX Spectrum, Amstrad CPC, ZX Spectrum Next, VIC-20, Commodore 264) also open it with **F10**, **Scroll Lock** or the **Menu** key of a")
+    w("(Amiga, Amiga 1200, NES, ZX Spectrum, Amstrad CPC, ZX Spectrum Next, VIC-20, Commodore 264) also open it with **F10**, **Scroll Lock** or the **Menu** key of a")
     w("USB keyboard and close it with **Esc** or **F10**; the machine stands still while it is open. TRX64 and C64U")
     w("show the Ultimate menu.")
     w("")

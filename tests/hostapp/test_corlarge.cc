@@ -138,12 +138,12 @@ int main(int argc, char **argv)
         CHECK(cor_probe(t, c) == COR_ERR_FORMAT);
     }
 
-    // 5. a layer-2 .cor is not a full firmware, and a large one is not a layer-2 core
+    // 5. a partial core of 0.3.x is not a full firmware: cfw_probe refuses it, cor_probe names it as a partial core (T284 S3)
     MemSrc dfx;
     CHECK(load(dfx, argv[9]));
     CHECK(cfw_probe(dfx, ID_50T, ci) == CFW_ERR_FORMAT);
-    CHECK(cor_probe(dfx, c) == COR_OK && !c.large);              // unchanged for the layer-2 reader
-    // a layer-2 bundle with a record 5 stuck on: refused, whatever its manifest says
+    CHECK(cor_probe(dfx, c) == COR_ERR_PARTIAL && !c.large);
+    // a partial bundle with a record 5 stuck on: refused, whatever its manifest says
     {
         MemSrc x = dfx;
         uint8_t rec5[8 + 4] = { 5, 0, 0, 0, 4, 0, 0, 0, 1, 2, 3, 4 };

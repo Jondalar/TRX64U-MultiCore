@@ -16,26 +16,16 @@ source "$ROOT/tests/ctlcache.sh"
 CC_SUITE=hostapp
 trap 'cc_summary; rm -rf "$T"' EXIT
 CC_EXTRA="$HB/sha256.c"   # what $T/sha256.o is made of
+# T284 S3: a partial core of 0.3.x (cor_pack.py cannot write one any more: test_cor_pack.legacy_partial writes the old format by hand) - the host refuses it
 python3 - "$T" <<'PY'
 import os, struct, sys
 sys.path.insert(0, os.path.join(os.environ.get("ROOT", "."), "tools"))
 sys.path.insert(0, "tools")
-import cor_pack as C
+import test_cor_pack as TC
 t = sys.argv[1]
-hdr = C.BIT_MAGIC
-for key in b"abcd":
-    hdr += bytes([key]) + struct.pack(">H", 6) + b"xxxxx\0"
-data = b"\xFF" * 8 + C.SYNC + bytes(range(256)) * 600
-bit = hdr + b"e" + struct.pack(">I", len(data)) + data
-app = bytes((i * 5) & 0xFF for i in range(70000))
-open(t + "/app.bin", "wb").write(app)
-open(t + "/good.cor", "wb").write(C.pack('VIC-20 "test"', "0.1", bit, app, 0x30000, 0x30010,
-                                         "820eded2", icon=bytes(2048)))
-open(t + "/c2.cor", "wb").write(C.pack("x", "1", bit, app, 0x30000, 0x30000, "820eded2", contract=3))
-# T209 D15: a bundle with the text tile's short name
-open(t + "/short.cor", "wb").write(C.pack("Commodore PET", "0.1", bit, app, 0x30000, 0x30010, "820eded2", short="PET"))
-# T84 D5b: a bundle routed against another host
-open(t + "/h2.cor", "wb").write(C.pack("x", "1", bit, app, 0x30000, 0x30000, "9ae17385"))
+open(t + "/good.cor", "wb").write(TC.legacy_partial('VIC-20 "test"', "0.1", entry=0x30010, icon=bytes(2048)))
+open(t + "/short.cor", "wb").write(TC.legacy_partial("Commodore PET", "0.1", entry=0x30010, short="PET"))
+open(t + "/noname.cor", "wb").write(TC.legacy_partial("noname", "1").replace(b'"name"', b'"nXme"'))    # a manifest of 0.3.x that names nothing: not a bundle, no refusal that names it
 PY
 # T115 §7: large .cor packages made by cor_pack.py pack-large (the bitstreams are synthetic: header, IDCODE, AXSS, frames, DESYNC)
 python3 - "$T" <<'PY'
@@ -75,8 +65,8 @@ m100["idcode"] = "0362c093"                                  # manifest says 50T
 body = C.rec(1, json.dumps(m100, sort_keys=True, separators=(",", ":")).encode()) + C.rec(3, r100[3]) + C.rec(4, r100[4]) + C.rec(5, r100[5])
 open(t + "/large_bit100.cor", "wb").write(C.MAGIC + struct.pack("<I", len(body)) + body)
 open(t + "/large_mapm.cor", "wb").write(hand({"map": "gideon_bl4"}, bit))                 # manifest map against the AXSS write
-dbit, _ = TC.bit_file()
-open(t + "/dfx2.cor", "wb").write(C.pack("x", "1", dbit, TC.APP, 0x30000, 0x30000, "820eded2", icon=bytes(2048)))
+open(t + "/large_short.cor", "wb").write(pk(short="PET"))
+open(t + "/dfx2.cor", "wb").write(TC.legacy_partial("x", "1", icon=bytes(2048)))      # T284: a partial core of 0.3.x is refused by cfw_probe as it was
 PY
 # T104.1 D9, D12: bundles with the optional records 6 (description) and 7 (libraries), and the ways a manifest and its records can disagree
 mkdir -p "$T/rec"
@@ -94,31 +84,30 @@ _menu = open("tests/loader/menu_lib.toml").read().replace('op = "test.poll"', 'o
 _big = _menu + "".join('\n[[node]]\nanchor = "F5/lib"\nkind = "op"\nlabel = "Pulse number %d of the big record"\nop = "test.echo"\norder = %d\n' % (i, i + 2) for i in range(120))
 libs = TC.blibs([("alpha", [], '[poll]\nop = "alpha.poll"\nperiod_ms = 10\n'), ("beta", [], _big)])
 lib1 = TC.blibs([("alpha", [], '[poll]\nop = "alpha.poll"\nperiod_ms = 10\n')])
-bit, _ = TC.bit_file()
 app = bytes((i * 5) & 0xFF for i in range(512))
-kw = dict(name="VIC-20 rec", version="0.1", partial=bit, app=app, load=0x30000, entry=0x30000, host_key="820eded2")
-open(t + "/old.cor", "wb").write(C.pack(**kw))
-open(t + "/rec.cor", "wb").write(C.pack(desc=desc, libs=libs, **kw))
+kw = dict(cid="vic20", name="VIC-20 rec", version="0.1", bit=TC.full_bit(frames=500), app=app)       # T284: every core is a large core
+open(t + "/old.cor", "wb").write(C.pack_large(**kw))
+open(t + "/rec.cor", "wb").write(C.pack_large(desc=desc, libs=libs, **kw))
 open(t + "/desc.bin", "wb").write(desc)
 open(t + "/libs.bin", "wb").write(C.pack_libs([(n, b) for n, _, b in libs]))
-open(t + "/libsonly.cor", "wb").write(C.pack(libs=lib1, **kw))
+open(t + "/libsonly.cor", "wb").write(C.pack_large(libs=lib1, **kw))
 open(t + "/recl.cor", "wb").write(C.pack_large("amiga1200", "Amiga 1200", "0.3.0", TC.full_bit(frames=500), app, desc=desc, libs=lib1))
 # T239.4.4 P2: the hooks records 9 (pre) and 10 (post), a layer-2 and a large .cor, and the two texts as the packer wrote them
 pre = b'[[step]]\nop = "mkdir"\npath = "data"\n'
 post = b'[[step]]\nop = "rm"\npath = "tmp"\n'
 open(t + "/pre.bin", "wb").write(pre)
 open(t + "/post.bin", "wb").write(post)
-open(t + "/hooks.cor", "wb").write(C.pack(desc=desc, libs=libs, pre=pre, post=post, **kw))
+open(t + "/hooks.cor", "wb").write(C.pack_large(desc=desc, libs=libs, pre=pre, post=post, **kw))
 open(t + "/hooksl.cor", "wb").write(C.pack_large("amiga1200", "Amiga 1200", "0.3.0", TC.full_bit(frames=500), app, desc=desc, libs=lib1, pre=pre, post=post))
 mh, rh = C.parse(open(t + "/hooks.cor", "rb").read())                       # L1: records 9 and 10 without "records": 1 in the manifest
 bodyh = C.rec(1, json.dumps({k: v for k, v in mh.items() if k != "records"}, sort_keys=True, separators=(",", ":")).encode())
-for k in (2, 3, 6, 7, 9, 10):
+for k in (3, 5, 6, 7, 9, 10):
     bodyh += C.rec(k, rh[k])
 open(t + "/hooks_norecords.cor", "wb").write(C.MAGIC + struct.pack("<I", len(bodyh)) + bodyh)
 m, r = C.parse(open(t + "/rec.cor", "rb").read())
 def rebuild(mm, drop=()):
     body = C.rec(1, json.dumps(mm, sort_keys=True, separators=(",", ":")).encode())
-    for k in (2, 3, 6, 7):
+    for k in (3, 5, 6, 7):
         if k in r and k not in drop:
             body += C.rec(k, r[k])
     return C.MAGIC + struct.pack("<I", len(body)) + body
@@ -131,7 +120,7 @@ cc -c -Wall -I"$H" -I"$HB" -o "$T/sha256.o" "$HB/sha256.c"
 python3 -I "$ROOT/tests/hostapp/mktxptest.py" "$T/txp"
 t_test_cor() {
   c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_cor" "$ROOT/tests/hostapp/test_cor.cc" "$HB/cor.cc" "$T/sha256.o" 2>&1 | head -30
-  "$T/test_cor" "$T/good.cor" "$T/c2.cor" "$T/app.bin" "$T/h2.cor" "$T/short.cor"
+  "$T/test_cor" "$T/good.cor" "$T/large.cor" "$T/lapp.bin" "$T/large_short.cor" "$T/noname.cor"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_cor t_test_cor
@@ -371,7 +360,7 @@ cc_block test_discover t_test_discover
 SC_SRC=("$H/startcheck.cc" "$HB/cor.cc" "$HB/bootcfg.cc" "$T/sha256.o")
 t_test_startcheck() {
   c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_startcheck" "$ROOT/tests/hostapp/test_startcheck.cc" "${SC_SRC[@]}" 2>&1
-  "$T/test_startcheck" "$T/good.cor" "$T/c2.cor" "$T/h2.cor"
+  "$T/test_startcheck" "$T/good.cor" "$T/large.cor"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_startcheck t_test_startcheck

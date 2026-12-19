@@ -643,12 +643,12 @@ int hc_entry_add(const char *name, const char *path, const char *hash, unsigned 
 
 static bool bitsha_firmware(const char *path, char *out);
 
-int hc_entry_migrate(int i, StartFs &fs, bool fw)
+int hc_entry_migrate(int i, StartFs &fs)
 {
-    if (i < 0 || i >= g_cfg.n || !startcheck_migrate(g_cfg.e[i], fs, fw)) {
+    if (i < 0 || i >= g_cfg.n || !startcheck_migrate(g_cfg.e[i], fs)) {
         return HCR_REFUSED;
     }
-    if (fw && cfw_is_name(g_cfg.e[i].path)) {
+    if (cfw_is_name(g_cfg.e[i].path)) {
         char sha[65];
         g_cfg.e[i].hash[0] = 0;                                    // the file is the one just checked: an old hash is not trusted for it
         if (bitsha_firmware(g_cfg.e[i].path, sha)) {                // T271: the bitstream's SHA-256 (hc_ebitsha); a file that cannot be read now gets it from the quiet pass
@@ -837,7 +837,7 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
             h.lap(h.ctx, "firmware ready");
         } else {
             h.lap(h.ctx, "firmware ready");
-            int ab = h.progress(STEP_ICAP, 100, NULL, h.ctx);
+            int ab = h.progress(STEP_READY, 100, NULL, h.ctx);
             ab |= h.progress(STEP_HANDOVER, 0, NULL, h.ctx);
             ab |= h.progress(STEP_JUMP, 0, NULL, h.ctx);
             h.settle(h.ctx);
@@ -909,51 +909,7 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
         write_start_file();                     // T223 D4: the large core's application reads the choice from this file (the page of a .cfw start may not survive the bitstream change); written last, nothing can fail after it
         legacy_jump(&plan);
     }
-    core_set_start_safe(safe);
-    core_set_start_joymenu(joymenu);
-    core_set_start_config(cfgname);                             // T198 D7: every core start sets what the jump hands over ("" = plain)
-    CorInfo ci;
-    if (!core_stage(e.path, &ci, &why, h.progress, h.ctx, e.trusted, direct)) {
-        return why;
-    }
-    out->staged = true;
-    if (direct) {
-        if (h.progress(0, 0, NULL, h.ctx)) {                    // the last moment the start can stop with nothing loaded (core_swap cuts the core off)
-            return CORE_ABORTED;
-        }
-        h.lap(h.ctx, "bundle ready");
-    } else {
-        h.lap(h.ctx, "bundle ready");
-        if (h.progress(STEP_VERIFY, 100, NULL, h.ctx)) {
-            return CORE_ABORTED;
-        }
-    }
-    h.lap(h.ctx, NULL);
-    if (!core_swap(&ci, &why, direct ? NULL : h.progress, direct ? NULL : h.ctx)) {
-        return why;
-    }
-    h.lap(h.ctx, "core loaded");
-    if (!direct) {
-        int ab = h.progress(STEP_ICAP, 100, NULL, h.ctx);
-        ab |= h.progress(STEP_HANDOVER, 0, NULL, h.ctx);
-        ab |= h.progress(STEP_JUMP, 0, NULL, h.ctx);
-        h.settle(h.ctx);
-        if (ab) {
-            return CORE_LOADED_NOT_STARTED;                     // the last point to stop: nothing jumps after this check
-        }
-        h.pause_ms(h.ctx, 200);
-        if (h.abort_key(h.ctx)) {
-            return CORE_LOADED_NOT_STARTED;
-        }
-    }
-    if (g_plat.seesaw && !g_plat.seesaw(e.path, false, false, h.progress, h.ctx, &why)) {   // T304 D1: a core that is no stock firmware: the store of one that ran before it is saved
-        return why;
-    }
-    hc_last_record(e.path, reccfg);
-    hv_av_core();                                               // T259 D33
-    bling_led_enable();                                         // T290 D4: a core brings its own keyboard lighting; the chain is on before it starts, as it was before the host kept it dark
-    h.before_jump(h.ctx, false);
-    core_jump(&ci);
+    return cor_result_str(COR_ERR_PARTIAL);                     // T284 S3: a partial core of 0.3.x is no entry this host starts (its row is ES_PARTIAL, hc_startable is false)
 }
 
 // ---- the entries' state ----------------------------------------------------------------------------------------------------------------------
@@ -982,8 +938,7 @@ EState state_of_check(EntryCheck c)
     case EC_OK: return ES_OK;
     case EC_CHANGED: case EC_UNCHECKED: return ES_CHANGED;
     case EC_MISSING: return ES_MISSING;
-    case EC_CONTRACT: return ES_CONTRACT;
-    case EC_HOST: return ES_HOST;
+    case EC_PARTIAL: return ES_PARTIAL;
     default: return ES_BAD;
     }
 }
@@ -1259,22 +1214,22 @@ static bool migrate_one(int i, HcLazy *out)
         }
         return true;
     }
+    if (!hc_is_full(g_cfg.e[i].path)) {
+        return false;                                // T284: a .cor that is no large core is a partial core of 0.3.x: nothing is stored for it, the row says so
+    }
     out->index = i;
     out->unit = HCL_MIGRATE;
     out->save = HCR_REFUSED;
-    bool fw = hc_is_full(g_cfg.e[i].path);
-    if (fw) {
-        CorSource *fsrc = g_plat.fs->open(g_cfg.e[i].path);
-        bool bad = !fsrc || probe_full(*fsrc, g_ent[i].info) != ES_OK;
-        delete fsrc;
-        if (bad) {
-            return true;                             // not a usable firmware: hc_probe_state says so
-        }
+    CorSource *fsrc = g_plat.fs->open(g_cfg.e[i].path);
+    bool bad = !fsrc || probe_full(*fsrc, g_ent[i].info) != ES_OK;
+    delete fsrc;
+    if (bad) {
+        return true;                                 // not a usable firmware: hc_probe_state says so
     }
     char b[200];
     snprintf(b, sizeof(b), "[host] boot.cfg entry %s has no stored check: full check once", g_cfg.e[i].path);
     say(b);
-    int r = hc_entry_migrate(i, *g_plat.fs, fw);
+    int r = hc_entry_migrate(i, *g_plat.fs);
     if (r != HCR_REFUSED) {
         out->save = r;
         hc_lazy_mark(i);
@@ -1310,7 +1265,7 @@ bool hc_lazy_step(bool quiet, int sel_hint, HcLazy *out)
     }
     if (g_pend[i] == 1) {
         hc_probe_state(i);
-        g_pend[i] = (g_ent[i].st == ES_OK || g_ent[i].st == ES_CHANGED || g_ent[i].st == ES_CONTRACT || g_ent[i].st == ES_HOST) ? 2 : 0;
+        g_pend[i] = (g_ent[i].st == ES_OK || g_ent[i].st == ES_CHANGED || g_ent[i].st == ES_PARTIAL) ? 2 : 0;
         out->unit = HCL_STATE;
         out->icon_next = g_pend[i] == 2;
     } else {
