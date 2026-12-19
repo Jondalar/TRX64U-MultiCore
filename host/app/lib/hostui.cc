@@ -1484,33 +1484,41 @@ static int set_top(void) { return COMPACT ? 4 : 8; }       // the tab strip's y 
 static int set_y0(void) { return set_top() + trx_tabstrip_h() + (COMPACT ? 8 : 12); }   // the first row (tab 1) or the data box (tab 2)
 static int set_data_h(void) { return trx_kvp_h(3) + (COMPACT ? 6 : 8) + trx_kvp_h(4) + (COMPACT ? 6 : 8); }
 
-// T327 D4, S7: tab 3's data: the drive as a map (one segment per run of cells of one class) and its legend in the first line, then the numbers
-#define FH_KV 5
+// T327 D4, S7, Q9: tab 3's data: the drive as ONE bar over the whole value column (one segment per run of cells of one class) in the first line, its legend under it in the
+// second line (a line of its own at every mode: the bar keeps the column), then the numbers
+#define FH_KV 6
 static lv_obj_t *f_box, *f_val[FH_KV], *f_seg[HC_FH_CELLS], *f_leg[HFC_N], *f_legl[HFC_N];
-static int f_mx, f_my, f_mw, f_cols, f_ch, f_gap;
+static int f_mx, f_my, f_mw, f_cols, f_bh;
 static int fh_data_h(void) { return trx_kvp_h(FH_KV) + (COMPACT ? 6 : 8); }
-static uint32_t fh_col(int c) { return c == HFC_SLOT ? C_HOST : c == HFC_FILE ? C_MUTED : c == HFC_LOST ? C_WARN : C_LINE; }
+// free cells: the line colour is dark on the panel (the bar read as nothing); a third of the way to the muted ink makes it a lighter graphite, still quieter than a file (muted) - the
+// scheme's own two tokens, mixed, no colour of its own
+static uint32_t fh_free_col(void)
+{
+    const uint32_t a = C_LINE, b = C_MUTED;
+    uint32_t o = 0;
+    for (int sh = 0; sh <= 16; sh += 8) {
+        const uint32_t ca = (a >> sh) & 0xff, cb = (b >> sh) & 0xff;
+        o |= ((ca * 2 + cb) / 3) << sh;
+    }
+    return o;
+}
+static uint32_t fh_col(int c) { return c == HFC_SLOT ? C_HOST : c == HFC_FILE ? C_MUTED : c == HFC_LOST ? C_WARN : fh_free_col(); }
 static void build_fh_data(lv_obj_t *p)
 {
     BSTEP {
-        const char *lab[FH_KV] = { "Drive", "Largest free run", "Lost / bad", "Slots", "Check" };
-        const uint32_t tn[FH_KV] = { 0, 0, 0, 0, 0 };
+        const char *lab[FH_KV] = { "Drive", "", "Largest free run", "Lost / bad", "Slots", "Check" };
+        const uint32_t tn[FH_KV] = { 0, 0, 0, 0, 0, 0 };
         f_box = trx_kvp(p, CX0, set_y0(), CW, FH_KV, lab, tn, f_val);
         trx_lbl_hide(f_box, true);
         const int vx = (int)lv_obj_get_style_x(f_val[0], LV_PART_MAIN), vy = (int)lv_obj_get_style_y(f_val[0], LV_PART_MAIN);
         const int pitch = COMPACT ? 19 : 22;
-        f_ch = COMPACT ? 7 : 8;
-        f_gap = COMPACT ? 1 : 2;
-        int lw = 0;                                              // the legend at the right of the map: a swatch and its word per class
-        for (int c = 0; c < HFC_N; c++) {
-            lw += 8 + 4 + trx_text_w(hc_fh_legend(c), F_SMALL) + 10;
-        }
+        f_bh = COMPACT ? 9 : 10;
         f_mx = vx;
-        f_my = vy + (pitch - 2 * f_ch - f_gap) / 2 - 2;
-        f_mw = CW - vx - 16 - lw - 12;
-        f_cols = f_mw / 4 > HC_FH_CELLS / 2 ? HC_FH_CELLS / 2 : f_mw / 4;
-        int lx = vx + f_mw + 12;
-        const int ly = vy + (lv_font_get_line_height(F_TEXT) - lv_font_get_line_height(F_SMALL)) / 2;
+        f_my = vy + (lv_font_get_line_height(F_SMALL) - f_bh) / 2;
+        f_mw = (int)(intptr_t)lv_obj_get_user_data(f_val[0]);        // the value column's width, as trx_kvp gives it to its labels
+        f_cols = f_mw / 2 > HC_FH_CELLS ? HC_FH_CELLS : f_mw / 2 < 1 ? 1 : f_mw / 2;
+        int lx = vx;                                                   // the legend under the bar: a swatch and its word per class
+        const int ly = vy + pitch;
         for (int c = 0; c < HFC_N; c++) {
             f_leg[c] = trx_box(f_box, lx, ly + 4, 8, 8, fh_col(c), 0);
             f_legl[c] = trx_txt(f_box, lx + 12, ly, hc_fh_legend(c), F_SMALL, C_MUTED);
@@ -1522,31 +1530,28 @@ static void build_fh_data(lv_obj_t *p)
 static void update_fh(void)
 {
     static HcFhView v;
-    hc_fh_view(&v, 2 * f_cols);
+    hc_fh_view(&v, f_cols);
     for (int i = 0; i < HC_FH_LINES; i++) {
-        trx_lbl_set(f_val[i + 1], v.val[i]);
-        trx_lbl_col(f_val[i + 1], tone_col(v.tone[i]));
+        trx_lbl_set(f_val[i + 2], v.val[i]);
+        trx_lbl_col(f_val[i + 2], tone_col(v.tone[i]));
     }
     trx_lbl_set(f_val[0], v.ncell ? "" : "no map");
     int nseg = 0;
-    const int cw = f_cols ? f_mw / f_cols : 4;
-    for (int line = 0; line < 2 && v.ncell; line++) {
-        const int a = line * f_cols, b = a + f_cols < v.ncell ? a + f_cols : v.ncell;
-        for (int k = a; k < b && nseg < HC_FH_CELLS;) {
-            int e = k + 1;
-            while (e < b && v.cell[e] == v.cell[k]) {
-                e++;
-            }
-            if (!f_seg[nseg]) {
-                f_seg[nseg] = trx_box(f_box, 0, 0, 4, 4, C_LINE, 0);
-            }
-            lv_obj_t *o = f_seg[nseg++];
-            lv_obj_set_pos(o, f_mx + (k - a) * cw, f_my + line * (f_ch + f_gap));
-            lv_obj_set_size(o, (e - k) * cw - 1, f_ch);
-            lv_obj_set_style_bg_color(o, lv_color_hex(fh_col(v.cell[k])), LV_PART_MAIN);
-            trx_lbl_hide(o, false);
-            k = e;
+    for (int k = 0; k < v.ncell && nseg < HC_FH_CELLS;) {
+        int e = k + 1;
+        while (e < v.ncell && v.cell[e] == v.cell[k]) {
+            e++;
         }
+        if (!f_seg[nseg]) {
+            f_seg[nseg] = trx_box(f_box, 0, 0, 4, 4, C_LINE, 0);
+        }
+        lv_obj_t *o = f_seg[nseg++];
+        const int x1 = f_mx + k * f_mw / v.ncell, x2 = f_mx + e * f_mw / v.ncell;      // the segments tile the column exactly: the last ends at its right edge
+        lv_obj_set_pos(o, x1, f_my);
+        lv_obj_set_size(o, x2 - x1, f_bh);
+        lv_obj_set_style_bg_color(o, lv_color_hex(fh_col(v.cell[k])), LV_PART_MAIN);
+        trx_lbl_hide(o, false);
+        k = e;
     }
     for (int i = nseg; i < HC_FH_CELLS && f_seg[i]; i++) {
         trx_lbl_hide(f_seg[i], true);
@@ -2174,6 +2179,13 @@ static void build_settings(void)
         }
         // T327 S7: tab 3 has its data box above its rows: its rows take a pitch of their own when they need less (the boxes keep their height, a gap of 2 at least)
         int k3[HC_SET_KINDS_CAP], n3 = hc_set_kinds_of_tab(2, k3), p3 = pitch;
+        {                                           // T327 Q10: the rows with the core copy shown (the most the page lays out), whether or not the drive has one
+            bool has = false;
+            for (int i = 0; i < n3; i++) {
+                has = has || k3[i] == SK_DELCOPY;
+            }
+            n3 += has ? 0 : 1;
+        }
         if (fh_data_h() + n3 * pitch + gap > avail && n3) {
             p3 = (avail - fh_data_h() - gap) / n3;
             p3 = p3 < sh + 2 ? sh + 2 : p3;
@@ -6298,14 +6310,58 @@ bool hostui_test_pm_geo(int which, int *x1, int *y1, int *x2, int *y2)
 // than its width is cut with "..." by trx_lbl_set), the help wraps in `help`. True when the page is built.
 bool hostui_test_fh_widths(int *val_w, int *note_w, int *help_w)
 {
-    if (!f_val[1] || !s_help.note || !s_help.help) {
+    if (!f_val[2] || !s_help.note || !s_help.help) {
         return false;
     }
     lv_obj_update_layout(s_help.help);
-    *val_w = (int)(intptr_t)lv_obj_get_user_data(f_val[1]);
+    *val_w = (int)(intptr_t)lv_obj_get_user_data(f_val[2]);
     *note_w = (int)(intptr_t)lv_obj_get_user_data(s_help.note);
     *help_w = (int)lv_obj_get_width(s_help.help);
     return true;
+}
+// T327 Q9: the drive map of tab 3 for the render bench, in canvas coordinates: the value column (x1, x2), the bar (the union of its segments) and the legend (swatches and words).
+// False when tab 3's data are not shown or the map is empty.
+bool hostui_test_fh_bar(int *col_x1, int *col_x2, int *bar_x1, int *bar_y1, int *bar_x2, int *bar_y2, int *leg_x1, int *leg_y1, int *leg_x2, int *leg_y2)
+{
+    if (!f_box || !f_val[0] || !f_seg[0]) {
+        return false;
+    }
+    for (lv_obj_t *q = f_seg[0]; q; q = lv_obj_get_parent(q)) {
+        if (lv_obj_has_flag(q, LV_OBJ_FLAG_HIDDEN)) {
+            return false;
+        }
+    }
+    lv_obj_update_layout(f_box);
+    lv_area_t a;
+    lv_obj_get_coords(f_val[0], &a);
+    *col_x1 = a.x1;
+    *col_x2 = a.x1 + f_mw - 1;
+    bool first = true;
+    for (int i = 0; i < HC_FH_CELLS && f_seg[i] && !lv_obj_has_flag(f_seg[i], LV_OBJ_FLAG_HIDDEN); i++) {
+        lv_obj_get_coords(f_seg[i], &a);
+        if (first) {
+            *bar_x1 = a.x1; *bar_y1 = a.y1; *bar_x2 = a.x2; *bar_y2 = a.y2;
+            first = false;
+        } else {
+            *bar_x1 = a.x1 < *bar_x1 ? a.x1 : *bar_x1; *bar_y1 = a.y1 < *bar_y1 ? a.y1 : *bar_y1;
+            *bar_x2 = a.x2 > *bar_x2 ? a.x2 : *bar_x2; *bar_y2 = a.y2 > *bar_y2 ? a.y2 : *bar_y2;
+        }
+    }
+    bool lf = true;
+    for (int c = 0; c < HFC_N; c++) {
+        lv_obj_t *o[2] = { f_leg[c], f_legl[c] };
+        for (int j = 0; j < 2; j++) {
+            lv_obj_get_coords(o[j], &a);
+            if (lf) {
+                *leg_x1 = a.x1; *leg_y1 = a.y1; *leg_x2 = a.x2; *leg_y2 = a.y2;
+                lf = false;
+            } else {
+                *leg_x1 = a.x1 < *leg_x1 ? a.x1 : *leg_x1; *leg_y1 = a.y1 < *leg_y1 ? a.y1 : *leg_y1;
+                *leg_x2 = a.x2 > *leg_x2 ? a.x2 : *leg_x2; *leg_y2 = a.y2 > *leg_y2 ? a.y2 : *leg_y2;
+            }
+        }
+    }
+    return !first;
 }
 // S9: the settings page's rectangles for the render bench: row i (which >= 0), the info text (-1), the note (-2), the page (-3), tab k of the strip (-10 - k), the divider (-20), the data boxes of tab 2 (-21, -22); false when the object or a parent is hidden. The text of -1 / -2 through hostui_test_set_text.
 bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2)
