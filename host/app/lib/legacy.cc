@@ -1,4 +1,5 @@
 #include "legacy.h"
+#include "stageguard.h"
 #include "legacyhave.h"
 #include "handover.h"
 #include "fatwalk.h"
@@ -9,6 +10,7 @@
 #include "txp.h"
 #include "bitpatch.h"
 #include "faststart.h"
+#include "flashhealth_board.h"
 #include "flashfw.h"
 #include "espreboot.h"
 #include "FreeRTOS.h"
@@ -78,7 +80,7 @@ static Scratch locate_file(FlashVol &fv, const FatGeo &geo, const char *name, ui
     }
     uint32_t size = f->get_size32(), first = f->get_inode();
     fm->fclose(f);
-    if (size != len) {
+    if (size < len) {                                            // T327 D1: a slot is larger than the content; its real length is the stamp's
         return SC_MISSING;
     }
     uint32_t vol_off = 0;
@@ -106,49 +108,46 @@ static void fast_drop(void)
         legacy_fast_clear();
     }
 }
-// Replaces the flash file with the RAM copy (nothing is compared before, nothing read back after; T297 D14): deleted first (its clusters are free again), then ONE run of clusters is reserved for it
-// (f_expand, opt 1: FatFS' own cluster-by-cluster allocation does not lay a 2 MB file out in one run, even on an almost empty drive),
-// then it is written over the reserved clusters.
+// Writes the RAM copy into the flash file (nothing is compared before, nothing read back after; T297 D14). T327 D1: the file is a SLOT: a run of clusters reserved once (f_expand) that
+// every start writes over in place; the file keeps the slot's size and the stamp names the real lengths. Only a missing or too small file is made again, reserved in one run.
+struct WriteProg {
+    core_progress_t cb;
+    void *ctx;
+    const char *msg;
+};
+
+static int write_prog(void *c, uint32_t done, uint32_t total)
+{
+    WriteProg *w = (WriteProg *)c;
+    report(w->cb, w->ctx, STEP_DECOUPLE, (int)((uint64_t)done * 100 / total), w->msg);   // T297 D6: the write names itself; a stop request is honoured after the write
+    return 0;
+}
+
 static bool write_file(const FatGeo &geo, const char *name, const char *path, bool drop_stamp, const uint8_t *bit, uint32_t len, const char *msg, const char **why, core_progress_t cb, void *ctx)
 {
     static char no_run[192];
-    FileManager *fm = FileManager :: getFileManager();
+    (void)path;
     fast_drop();
-    fm->create_dir(LEGACY_DIR);                                  // exists: not an error
     if (drop_stamp) {
         stamp_remove();                                          // T135 D10: a half-written file must not keep a stamp that names it complete
     }
-    fm->delete_file(path);
-    File *f = NULL;
-    if (fm->fopen(LEGACY_DIR, name, FA_WRITE | FA_CREATE_ALWAYS, &f) != FR_OK || !f) {
-        *why = "cannot create the file in the flash drive";
-        return false;
-    }
-    // the flash drive is a FAT volume (fat_geometry accepted it), so this File is a FileFAT; there is no RTTI to ask
-    FRESULT er = f_expand(static_cast<FileFAT *>(f)->getFIL(), len, 1);
-    if (er != FR_OK) {
-        fm->fclose(f);
-        fm->delete_file(path);
-        if (er == FR_DENIED) {
+    FhConfig fc = FH_DEFAULT_CONFIG;
+    fc.bit_clusters = fh_board_bit_clusters();                   // D6: the slot follows the FPGA (935 clusters on a 100T)
+    fc.app_clusters = fh_board_app_clusters();
+    const bool is_bit = !strcmp(name, LEGACY_FILE);
+    char vpath[48];
+    snprintf(vpath, sizeof(vpath), "/legacy/%s", name);
+    WriteProg wp = { cb, ctx, msg };
+    bool nr = false;
+    const char *w = "";
+    if (!fh_board_write_slot(vpath, (is_bit ? fc.bit_clusters : fc.app_clusters) * geo.csize, bit, len, write_prog, &wp, &nr, &w)) {
+        if (nr) {
             fat_no_run_text(no_run, sizeof(no_run), &geo, len);
+            *why = no_run;
+            printf("[host] legacy: %s\n", no_run);
         } else {
-            snprintf(no_run, sizeof(no_run), "cannot reserve the flash file (FatFS error %d)", (int)er);
+            *why = w;
         }
-        *why = no_run;
-        printf("[host] legacy: %s\n", no_run);
-        return false;
-    }
-    bool ok = true;
-    for (uint32_t done = 0; ok && done < len;) {
-        uint32_t n = len - done > 65536 ? 65536 : len - done, tr = 0;
-        ok = f->write(bit + done, n, &tr) == FR_OK && tr == n;
-        done += n;
-        report(cb, ctx, STEP_DECOUPLE, (int)((uint64_t)(ok ? done : 0) * 100 / len), msg);   // T297 D6: the write names itself; a stop request is honoured after the write
-    }
-    fm->fclose(f);
-    if (!ok) {
-        fm->delete_file(path);
-        *why = "cannot write the flash file (flash drive full?)";
         return false;
     }
     return true;
@@ -342,7 +341,14 @@ static void stage_finish(LegacyPlan *p, const char *path, uint32_t t0, FlashVol 
 
 bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progress_t cb, void *ctx, bool verify, const char *patch, bool app_sd)
 {
-    guard_wait_idle();                               // T265: the flash drive has one big writer at a time (the recovery copy is written in the background after an update)
+    if (fdrive_holder()) {                           // the screen says why the start waits (a boot check that rewrites the drive takes minutes)
+        report(cb, ctx, STEP_VERIFY, 0, "Waiting for the flash drive (its check runs)");
+    }
+    FdriveHold hold("a large core start");          // T327: one writer of the flash drive at a time (the boot check, the recovery copy, the F8 actions wait or refuse)
+    if (const char *g = stage_guard()) {            // T327 review 2: the staging area holds the flash drive's only copy. Asked after the lock is ours (fix check, B4): a boot check that was
+        *why = g;                                   // restoring from DDR2 is done by now, or has failed and left the record, and nothing stages between the question and the staging
+        return false;
+    }
     g_fast_dropped = false;
     memset(p, 0, sizeof(*p));
     p->verify = verify;                              // legacy_restage_app checks the application only when the file was never hashed
@@ -498,9 +504,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
         { LEGACY_APP_FILE, LEGACY_APP_PATH, "Copying core to flash: application", "flash drive fragmented: the application file does not lie in one run of clusters. Free space on the flash drive",
           img, p->stage_len, &p->app_addr, &p->ms_app },
     };
-    if (p->app_sd) {
-        FileManager :: getFileManager()->delete_file(LEGACY_APP_PATH);   // D16: an application file of the flash way names nothing now; its clusters go back to the drive
-    }
+    // D16: with the application from the SD card the stamp names the bitstream alone; the application slot stays where it is (T327 D1: a start never gives a slot back)
     for (int k = 0; k < (p->app_sd ? 1 : 2); k++) {               // T297 D16: the application stays in DDR2 only
         Part &pt = parts[k];
         uint32_t t3 = core_cycles();
@@ -540,6 +544,10 @@ bool legacy_restage_app(const char *path, LegacyPlan *p, const char **why, core_
 {
     if (p->app_in_ram) {
         return true;
+    }
+    if (const char *g = stage_guard()) {            // T327 review 2
+        *why = g;
+        return false;
     }
     const CfwInfo &ci = p->info;
     uint32_t t0 = core_cycles();
@@ -666,7 +674,7 @@ bool legacy_fast_arm(const LegacyPlan &p, int kind, const char **why, core_progr
         *why = "no flash";
         return false;
     }
-    guard_wait_idle();
+    FdriveHold hold("a large core start");
     const uint32_t aaddr = p.app_addr;                           // T297: legacy_stage left both files in the flash drive (written, or there already)
     // the hand-over page as legacy_stage left it in DDR2: its non-zero prefix goes into the record (the rest of the 4 KiB is zero by definition)
     const uint8_t *page = (const uint8_t *)HANDOVER_ADDR;
@@ -713,7 +721,7 @@ void legacy_fast_clear(void)
     if (!fl) {
         return;
     }
-    guard_wait_idle();                                           // the flash has one big writer at a time (the recovery copy is written in the background after an update)
+    FdriveHold hold("the fast-start record");                 // T327: one writer of the flash drive at a time
     FwWriteResult res;
     if (!fw_clear_faststart(fl, &res)) {
         printf("[host] fast start: the record could not be cleared: %s\n", res.why);

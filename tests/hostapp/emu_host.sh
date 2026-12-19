@@ -173,7 +173,7 @@ cfg_nav() {
     printf 'key a\nwait 12000\nkey down\nwait 800\nkey a\nwait 12000\n'                 # the bundle check (SHA-256) takes its time, as on the board
     printf 'key f1\nwait 2000\npng %s-menu-badges.png\nkey right\nwait 1500\npng %s-overlay-3.png\n' "$P" "$P"
     printf 'key down\nwait 400\nkey down\nwait 400\nkey a\nwait 1000\npng %s-overlay-3-default.png\nkey left\nwait 800\n' "$P"
-    printf 'key f5\nwait 1500\npng %s-edit-badges.png\nkey f1\nwait 1500\n' "$P"
+    printf 'key f7\nwait 1500\npng %s-edit-badges.png\nkey f1\nwait 1500\n' "$P"
     printf 'key down\nwait 800\nkey right\nwait 1500\npng %s-overlay-10-first.png\n' "$P"
     for ((i = 0; i < 11; i++)); do printf 'key down\nwait 300\n'; done
     printf 'png %s-overlay-10-last.png\nkey left\nwait 800\nkey up\nwait 800\n' "$P"
@@ -244,7 +244,7 @@ else echo "PASS T198 config overlay flow: overlay, badges, default, 10-config sc
 
 # ---- T223: 32 boot entries, the visible rows read, the full menu's message -----------------------------------------------------------------------
 # The stick has 33 copies of the VIC-20 bundle (cores/c01.cor .. c33.cor). The walk adds them one by one with A (the browser's own add, no seeded boot.cfg): the 33rd is
-# refused with the message "Menu full (32/32): remove one in F5 first." (PNG), then the boot menu at its top, scrolled, on its last page, and the editor on the last page.
+# refused with the message "Menu full (32/32): remove one in F7 first." (PNG), then the boot menu at its top, scrolled, on its last page, and the editor on the last page.
 m32_nav() {
     local P="$out/t223" i
     printf 'wait 15000\nkey space\nwait 800\nkey f3\nwait 1500\nkey down\nwait 500\nkey down\nwait 500\nkey return\nwait 2000\n'
@@ -254,7 +254,7 @@ m32_nav() {
     for ((i = 0; i < 14; i++)); do printf 'key down\nwait 300\n'; done
     printf 'wait 3000\npng %s-menu-scrolled.png\n' "$P"
     for ((i = 0; i < 17; i++)); do printf 'key down\nwait 300\n'; done
-    printf 'wait 6000\npng %s-menu-last.png\nkey f5\nwait 2500\npng %s-editor-last.png\nquit\n' "$P" "$P"
+    printf 'wait 6000\npng %s-menu-last.png\nkey f7\nwait 2500\npng %s-editor-last.png\nquit\n' "$P" "$P"
 }
 run_m32_flow() {
     local w="$out/work-m32" i

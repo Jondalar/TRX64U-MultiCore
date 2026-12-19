@@ -64,8 +64,8 @@ int fo_progress(void *, int phase, uint64_t done, uint64_t total)
     line[0] = 0;
     if (t - last_draw >= 150 || done == total) {
         last_draw = t;
-        snprintf(line, sizeof(line), "%s %s: %d%%    <- cancels", phase == FO_PHASE_COPY ? "Copying" : "Reading back", fo_label,
-                 total ? (int)(done * 100 / total) : 100);
+        snprintf(line, sizeof(line), "%s %s: %d%s    <- cancels", phase == FO_PHASE_COPY ? "Copying" : "Reading back", fo_label,
+                 total ? (int)(done * 100 / total) : 100, "%");   // the firmware's printf has no %% (it prints both)
     }
     e.progress(e.ctx, total ? (int)(done * 100 / total) : 100, phase == FO_PHASE_COPY ? "copying" : "reading back", line[0] ? line : 0);
     if (t - last_poll >= 50) {
@@ -203,7 +203,7 @@ bool add_entry(const HcFoEnv &e, const char *name, const char *path, const char 
     }
     if (hc_cfg().n >= BOOT_MAX) {                              // T223 P4: the full menu says so, and how many entries it holds
         char t[120];
-        snprintf(t, sizeof(t), "Menu full (%d/%d): remove one in F5 first.", hc_cfg().n, BOOT_MAX);
+        snprintf(t, sizeof(t), "Menu full (%d/%d): remove one in F7 first.", hc_cfg().n, BOOT_MAX);
         note(e, t, HCT_BAD);
         return false;
     }

@@ -181,6 +181,18 @@ LibLoader::Scope::~Scope()
     }
 }
 
+LibLoader::Use::Use(LibLoader *l) : prev_(s_ld)
+{
+    if (l) {
+        s_ld = l;
+    }
+}
+
+LibLoader::Use::~Use()
+{
+    s_ld = prev_;
+}
+
 // ---- the service table (T104.3 D2)
 
 void LibLoader::svc_log(const char *text) { s_ld->api_.log(text); }

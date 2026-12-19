@@ -52,7 +52,7 @@ reached, and why: the last section.
 
 | Action | Keys | Step |
 |---|---|---|
-| NAV_MENU, NAV_BROWSE, NAV_EDIT, NAV_NET, NAV_SETTINGS | F1 F3 F5 F7 F8 | walk/menu-with-entry, f3-media, edit-menu, net-page, settings-page; usbkbd/f1, f8, f7 |
+| NAV_MENU, NAV_BROWSE, NAV_DOWNLOAD, NAV_EDIT, NAV_SETTINGS (NAV_NET is a name for F8 tab 2, no key) | F1 F3 F5 F7 F8 (T328 D1) | walk/menu-with-entry, f3-media, edit-menu, net-page (F8 tab 2), settings-page; usbkbd/f1, f8, f7, f5 |
 | PICTURE_STEP | V | walk/picture-page; screen720/picture; screen480/picture |
 | PICTURE_KEEP, PICTURE_REVERT | any key; LEFT, ESC after a picture change | walk/picture-apply-kept, picture-apply-reverted, settings-picture-next-reverted, settings-picture-prev-reverted; rest/form-video-kept |
 | PM_APPLY | RETURN on the Picture page | walk/picture-apply-reverted, picture-apply-kept, picture-apply-timeout, picture-back-kept |

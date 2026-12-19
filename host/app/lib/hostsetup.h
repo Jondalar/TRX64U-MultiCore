@@ -3,6 +3,8 @@
 #ifndef HOST_HOSTSETUP_H
 #define HOST_HOSTSETUP_H
 
+#include <stdint.h>
+
 // D6, D9, D20: true while host.cfg says [Setup] Wizard = new - written by the boot that made the file (a new installation, any kind of boot) - or, T299 S2,
 // update; kept until hs_wizard_mark lands. A host.cfg without [Setup] reads none until the boot's version check (T299 D15.1, hostsetup_board.cc) has made it update. The updater writes update (T299 D15: hs_wizard_mark_update after a .txu, and
 // update_trx.cc after an update package).
@@ -33,5 +35,11 @@ bool hs_app_flash_set(bool flash);
 bool hs_joystick_menu(void);
 // Sets it and writes host.cfg; false when the write did not land (the value stays as it was).
 bool hs_joystick_menu_set(bool on);
+
+// T327 D6, S7: host.cfg [Flash] Application slot - the clusters of the application slot /Flash/legacy/fullcore.app, 256 .. 1024 in steps of 64 (default 512, also a
+// host.cfg without [Flash]). hostui.cc hands it to fh_board_set_app_clusters before the direct start (which writes the slot) and before the guard's boot check.
+uint32_t hs_app_slot(void);
+// Sets it and writes host.cfg; false when the write did not land (the value stays as it was).
+bool hs_app_slot_set(uint32_t clusters);
 
 #endif

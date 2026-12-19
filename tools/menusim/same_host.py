@@ -20,7 +20,8 @@ A key file holds one run per line: NAME: [OPTIONS ::] KEYS. '#' starts a comment
 --keys list (F1-F8, UP, DOWN, LEFT, RIGHT, RETURN, ESC, BACK, DEL, HOME, END, PGUP, PGDN, SPACE, CBMSPACE, TAB, one character; after '|' the keys a page
 takes that waits inside the key before); KEY*N is the key N times, 'text' its characters (a space is SPACE; no comma). OPTIONS: tree=NAME (the sibling
 tree of mktree.py, run.sh's MENUSIM_HOST_TREE), first-start=new|update, edid=FILE (%T is the trees' base path: edid=%T_wiz/edid60.bin), esp=VER|none,
-modes=M,M (the run only in these modes)."""
+modes=M,M (the run only in these modes), fh=N (the rig's flash drive, MENUSIM_FH: 1 fragmented), gate=N (the rig's HTTPS gate, MENUSIM_REG_GATE: the
+check that fails, 1 network .. 4 random generator)."""
 import argparse, concurrent.futures, glob, hashlib, json, os, shutil, struct, subprocess, sys, tempfile, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -86,7 +87,7 @@ def parse_keys_file(path):
                 if "=" not in kv:
                     die("%s: option %r is not KEY=VALUE" % (where, kv))
                 k, v = kv.split("=", 1)
-                if k not in ("tree", "first-start", "edid", "esp", "modes"):
+                if k not in ("tree", "first-start", "edid", "esp", "modes", "fh", "gate"):
                     die("%s: unknown option %s" % (where, k))
                 opts[k] = v
         keys = expand_keys(rest.strip(), where)
@@ -120,6 +121,12 @@ def play(tree, run, mode, out_dir, work, shots, redraw_each, build=False):
     env.pop("MENUSIM_HOST_TREE", None)
     if run["opts"].get("tree"):
         env["MENUSIM_HOST_TREE"] = run["opts"]["tree"]
+    env.pop("MENUSIM_FH", None)
+    env.pop("MENUSIM_REG_GATE", None)
+    if run["opts"].get("fh"):
+        env["MENUSIM_FH"] = run["opts"]["fh"]
+    if run["opts"].get("gate"):
+        env["MENUSIM_REG_GATE"] = run["opts"]["gate"]
     if not build:
         env["MENUSIM_NO_BUILD"] = "1"
     steps = os.path.join(out_dir, "steps.txt")

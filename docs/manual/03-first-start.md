@@ -18,15 +18,15 @@ from the power-on until the menu shows (4.7.3).
 |---|---|---|
 | **F1** | Boot menu | 4 |
 | **F3** | File Browser | 5 |
-| **F5** | Edit menu | 6 |
-| **F7** | Network | 7 |
-| **F8** (**SHIFT** + **F7**) | Settings | 8 |
+| **F5** | Download | 6 |
+| **F7** | Edit menu | 7 |
+| **F8** (**SHIFT** + **F7**) | System | 8 |
 
 3.2.3 The header shows the address of the board (`LAN <address>` or `WiFi <address>`, the cable first; `no network` without an address), whether a USB stick (`USB`) and an SD card (`SD`) are present, the version of the host bitstream (`host <version>`, a test build adds its key) and the version of the host application (`app`, for example `0.2.0+1a2b3c4d`; a test build shows `<branch>@<commit>`) (4.1.5).
 
 ![The boot menu: three entries, the first has the tag auto](img/first-start-boot-menu.png)
 
-*Figure 3-1. F1 Boot menu with three entries. The first has the tag `auto`: the boot behaviour `Auto` starts it at power-on. The header chips (here from the emulator and a development build: `app 0.3.0-dev+<commit>`, `host 0.3.0-dev+<commit>`, no network) are explained in 3.2.3.*
+*Figure 3-1. F1 Boot menu with three entries. The first has the tag `auto`: the boot behaviour `Auto` starts it at power-on. The header chips (here from the emulator and a development build: `app 0.3.4-dev+9f4900b0`, `host 0.3.4-dev+9f4900b0`, `LAN 10.0.2.15`) are explained in 3.2.3.*
 
 3.2.4 The setup wizard opens over the menu by itself only after a new installation. The start that makes `/Flash/trx/host.cfg` (the host makes it at
 its first start) writes `Wizard=new` into its section `[Setup]`. An update of an installed host keeps that file, and a `host.cfg` without `[Setup]` counts
@@ -34,7 +34,7 @@ as `Wizard=none`, so the wizard never opens by itself after an update. A start b
 Before the menu opens the wizard, the host writes `Wizard=none`: **<-**, the last page and a power cycle all end it for good. When that cannot be
 written, the board starts as the boot behaviour says, without the wizard. `Wizard=update` opens the update flow once in the same way: what the update
 changes and the ROM page (3.2.8). The updater writes `Wizard=update` when it has installed an update over an installed host: the update package
-(`.ue2`, 2.5.3) and the update from a `.txu` (9.3.7). The host also compares itself: it keeps the version of the host application that ran last in `host.cfg`, `[Setup]`, `Version`, and a start that finds another version there (no `Version` at all counts as another; a different build stamp counts too) writes `Wizard=update` and stores its own version, so the update flow plays once however the files came, a copy by hand to the SD card included. A new installation (no `host.cfg`) is not an update: it shows the setup wizard. **F8** > `Setup` opens a list: `Whole setup` runs all pages, the rows under it play one tour by itself (3.2.9); it does
+(`.ue2`, 2.5.3) and the update from a `.txu` (9.3.7). The host also compares itself: it keeps the version of the host application that ran last in `host.cfg`, `[Setup]`, `Version`, and a start that finds another version there (no `Version` at all counts as another; a different build stamp counts too) writes `Wizard=update` and stores its own version, so the update flow plays once however the files came, a copy by hand to the SD card included. A new installation (no `host.cfg`) is not an update: it shows the setup wizard. **F8**, tab 1, `Setup` opens a list: `Whole setup` runs all pages, the rows under it play one tour by itself (3.2.9); it does
 not change `Wizard` (8.11). A `host.cfg` that cannot be read shows no wizard by itself.
 
 3.2.5 The wizard has one page per step. A page is a panel in the content area over the live menu: the rail, the header and the key bar stay visible. The title is `Setup <n>/<N> - <step>` (`Update <n>/<N> - <step>` in the update flow, 3.2.8); `<N>` counts the steps this board shows.
@@ -48,10 +48,10 @@ not change `Wizard` (8.11). A `host.cfg` that cannot be read shows no wizard by 
 | Boot menu | The boot menu tour over the real menu (3.2.9) |
 | Done | What this run changed, one row per step that can change something (`System Mode`, `Core folders`): what it did, or `nothing changed`; then what the keys of the tour did (`Boot menu` `<core> taken in`, `Auto core` `<core>`, `Boot behaviour` `<value>`) |
 
-![The ROM step of the setup wizard: one row per core with a pictogram, the foot names the missing file and the folder](img/host-setup-roms.png)
+![The ROM page of the update flow: one row per core with a pictogram, the foot names the missing file and the folder](img/host-setup-roms.png)
 
-*Figure 3-2. Setup, ROM step (menu simulator, 720p). Red: the count of missing files. The foot names the C128's missing image with its four names and its folder.
-`1-11 of 20`: the first eleven of the twenty cores are on the page.*
+*Figure 3-2. The ROM page of the update flow (`Update 2/3 - ROMs`, emulator, 720p). Red: the count of missing files. The foot names the missing Kickstart file and the folder of the core that is selected.
+`1-9 of 11`: the first nine of the eleven cores are on the page.*
 
 3.2.6 Keys of the wizard (the key bar shows them):
 
@@ -83,7 +83,7 @@ row, a key of the key bar, an item of the rail, a row of F8). The title is `Setu
 |---|---|---|
 | Core folders | The File Browser in `cores/` of the first medium that holds a core (the SD card, then USB) and in one core folder; with no core folder on any medium (no core, or the folders were left out) the steps show their text without a mark over `cores/`: what `roms/`, `saves/` and `configs/` hold | - |
 | ROMs | F8 > Cores and ROMs: the first core's line (the ROM files it needs and has, its saves, what is missing), the first core that misses a ROM with each missing file by one name (`(or another name)` where it takes more), where the file goes (VICE's names work, 12.1). A core whose line says `no folder yet` is named only on that line; without a core that has its folder and misses a ROM the tour says so | - |
-| Boot menu | A row and its state, its configs; **F3**, then **A** on a core that is not in the menu takes it in (the tour adds none itself); **F5**, then **A** makes a core the auto core; **RIGHT** on `Boot behaviour`; C= at power-on; C= + SPACE | **F3**, **A**, **F5**, **A**, **RIGHT** |
+| Boot menu | A row and its state, its configs; **F3**, then **A** on a core that is not in the menu takes it in (the tour adds none itself); **F7**, then **A** makes a core the auto core; **RIGHT** on `Boot behaviour`; C= at power-on; C= + SPACE | **F3**, **A**, **F7**, **A**, **RIGHT** |
 
 Keys of a tour step (the key bar names the ones that work, each with its word: `F3 open    RETURN skip    LEFT back    <- ends`, `RIGHT change`):
 
@@ -122,9 +122,11 @@ entries.
 3.3.3 The host refuses a bundle that is built for another host contract or routed against another host. The note line says why (5.4.5).
 The file cannot be added. Use the `.cor` files of the release that you installed.
 
+3.3.4 To get a core from the registry in place of a medium, press **F5** and use the page Download (chapter 6). An installed core is in the boot menu at once.
+
 ## 3.4 Set the default and the boot behaviour
 
-3.4.1 Press **F5**. Select the entry that should start by itself. Press **A** (6.2).
+3.4.1 Press **F7**. Select the entry that should start by itself. Press **A** (7.2).
 
 3.4.2 To start the default at power-on, keep the boot behaviour `Auto` (8.2). To start the core you started last, set `Last`. To get the menu at every power-on, set `Menu`. Nothing starts from the menu by itself.
 

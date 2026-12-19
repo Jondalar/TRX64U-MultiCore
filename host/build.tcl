@@ -108,7 +108,7 @@ read_verilog $core_stub $l2_stub top.v vic_scaler.v pal_ram.v hdmi_out.v av_rgb.
   con_ring.v pktport_host.v app_i2c.v overlay.v usb_phy.v $common/iec_bus.v \
   cart_fill.v $common/trx_io.v $common/trx_sys.v $common/dma_win.v pix_layer.v c64_text.v $common/trx_engine.v \
   $common/drv_dbg.v app_input.v rv_dbg.v
-read_verilog bling_io.v esp_ctl.v ui_buttons.v case_leds.v reu_ddr_map.v dfx_decouple.v
+read_verilog bling_io.v esp_ctl.v ui_buttons.v case_leds.v reu_ddr_map.v dfx_decouple.v trng.v
 # Gideon's RISC-V and the blocks around it (vendor/gideon), our boot ROM package
 # for his bootrom_8k, his 1541 drive (drive_unit.vhd, drive_mem.vhd), his
 # command interface (the UCI, uci_unit.vhd), and ultimate_sys.vhd that puts
@@ -118,6 +118,8 @@ read_xdc ddr2_pins.xdc
 read_xdc pins.xdc
 read_xdc gtp_pins.xdc
 read_xdc usb_pins.xdc
+# T239.4.2 P3: the true random generator's ring oscillators (loops allowed, kept, placed)
+read_xdc trng.xdc
 
 synth_design -top top -part $part -generic FPGA_TYPE=$fpga_type {*}$top_synth
 # T79 control (run 715): T79_NO_DFX=1 keeps the same content and fences but no partition, to tell

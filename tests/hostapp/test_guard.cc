@@ -310,6 +310,7 @@ static void record_and_recovery_slot()
     uint32_t len = 0, crc = 0;
     flash_app(f, a);
     CHECK(fw_flash_app_crc(&f, &len, &crc) && len == a.size() && crc == crc_of(a));
+    { uint32_t l2 = 0; CHECK(fw_flash_app_len(&f, &l2) && l2 == len); }          // review 2, finding 12: the length alone, from the header page
     // the recovery slot
     Bytes rec = make_rec(5, 20000);
     CHECK(!fw_recovery_equals(&f, rec.data(), (uint32_t)rec.size()));

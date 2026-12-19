@@ -372,3 +372,57 @@ shutil.copytree(wiz, wizunk)
 put_x(wizunk, "SD/cores/mystery.cor", C.pack("Mystery Core", "1.0", bit, app, 0x30000, 0x30010, HOST, contract=C.CONTRACT))
 for sub in ("roms", "saves", "configs"):
     os.makedirs(os.path.join(wizunk, "SD/cores/mystery", sub), exist_ok=True)
+# T328 UI-2, T239.4.2: <root>_dl, F5 Download and F8 tab 4 over two registries; <root>_dl_reg is their network (the file of an address "https://<host>/<path>" is
+# <root>_dl_reg/<host>/<path>, host_rig.h https_get). The official registry lists the host update, a core installed from it at its version (installed), one installed
+# older (update), one installed without a source record (no source), new cores (one of 2 MiB: the bar of a download has steps), a test entry and a hidden one; the
+# registry the user added (Flash/trx/registries.txt) lists two cores. Sizes and SHA-256 are the files'. <root>_dlempty: the official registry lists nothing for this board.
+import hashlib, json
+def reg_tree(base, net, entries_by_repo, user_urls):
+    for repo, ents in entries_by_repo.items():
+        idx = {"format": 1, "part": "t50", "entries": []}
+        for cid, name, ver, kind, listed, data, *bad in ents:
+            fn = "%s-%s.txu" % (cid, ver) if kind == "host" else cid + ".cor"
+            served = data[:-1] + bytes([data[-1] ^ 1]) if bad else data       # bad: the file on the net has one byte changed against the index's SHA-256
+            put_x(net, "%s/releases/download/v%s/%s" % (repo, ver, fn), served)
+            e = {"id": cid, "idcode": "0362c093", "kind": kind, "listed": listed, "maintainer": repo.split("/")[1], "name": name,
+                 "repository": repo[len("github.com/"):], "sha256": hashlib.sha256(data).hexdigest(), "size": len(data), "state": "released",
+                 "url": "https://%s/releases/download/v%s/%s" % (repo, ver, fn), "version": ver}
+            if listed is None:
+                del e["listed"]                                                # an entry without the field (T239.4.2 S29)
+            idx["entries"].append(e)
+        put_x(net, "%s/releases/download/index/index-t50.json" % repo, json.dumps(idx, indent=1).encode())
+    if user_urls:
+        put_x(base, "Flash/trx/registries.txt", "".join(u + "\n" for u in user_urls).encode())
+dl = root + "_dl"
+OFF, USR = "github.com/trx64-mc/registry", "github.com/vecfan/registry"
+big = C.pack("Amiga 1200", "0.4.1", bit, bytes((i * 7) & 0xFF for i in range(2 * 1024 * 1024)), 0x30000, 0x30010, HOST, contract=C.CONTRACT)
+reg_tree(dl, root + "_dl_reg", {
+    OFF: [("host-multicore", "TRX64U MultiCore host", "0.3.5", "host", "stable", b"TXU not a real update\n" * 64),
+          ("amiga1200", "Amiga 1200", "0.4.1", "core", "stable", big),
+          ("c128", "Commodore 128", "0.3.3", "core", "stable", core("Commodore 128", "0.3.3")),
+          ("trx64u", "TRX64 Ultimate (C64)", "1.0", "core", "stable", core("TRX64 Ultimate (C64)", "1.0")),
+          ("vc20", "VC-20 (PAL)", "0.2", "core", "stable", core("VC-20 (PAL)", "0.2", icon=icon)),
+          ("pet", "Commodore PET", "0.3", "core", "stable", core("Commodore PET", "0.3")),
+          ("zx", "ZX Spectrum", "0.2.0", "core", "stable", core("ZX Spectrum", "0.2.0")),
+          ("nes", "NES", "0.1.2", "core", None, core("NES", "0.1.2"), "bad"),
+          ("vectrex", "Vectrex", "0.1.0", "core", "test", core("Vectrex", "0.1.0")),
+          ("example", "Example core", "0.1.0", "core", "hidden", core("Example core", "0.1.0"))],
+    USR: [("ti99", "TI-99/4A", "0.2.0", "core", "stable", core("TI-99/4A", "0.2.0")),
+          ("zx", "ZX Spectrum", "0.2.0", "core", "stable", core("ZX Spectrum", "0.2.0")),
+          ("intv", "Intellivision", "0.1.0", "core", "test", core("Intellivision", "0.1.0"))],
+}, ["https://" + USR])
+put_x(dl, "SD/cores/trx64u.cor", core("TRX64 Ultimate (C64)", "1.0"))
+put_x(dl, "SD/cores/trx64u/trx64u.source", ("url=https://%s\nname=trx64-mc/registry\n" % OFF).encode())
+put_x(dl, "SD/cores/vc20.cor", core("VC-20 (PAL)", "0.1", icon=icon))
+put_x(dl, "SD/cores/vc20/vc20.source", ("url=https://%s\nname=trx64-mc/registry\n" % OFF).encode())
+put_x(dl, "SD/cores/pet.cor", core("Commodore PET", "0.2"))
+put_x(dl, "SD/cores/nes.cor", core("NES", "0.1.0"))
+put_x(dl, "SD/cores/nes/nes.source", ("url=https://%s\nname=trx64-mc/registry\n" % OFF).encode())
+put_x(dl, "SD/cores/zx.cor", core("ZX Spectrum", "0.2.0"))                 # both registries carry zx; this one came from the user's (T328 S22)
+put_x(dl, "SD/cores/zx/zx.source", ("url=https://%s\nname=vecfan/registry\n" % USR).encode())
+put_x(dl, "Usb0/readme.txt", b"a stick\n")
+put_x(dl, "Flash/boot.cfg", b"default=0\ncore=/SD/cores/trx64u.cor|TRX64 Ultimate (C64)||0\ncore=/SD/cores/vc20.cor|VC-20 (PAL)||0\ncore=/SD/cores/pet.cor|Commodore PET||0\ncore=/SD/cores/zx.cor|ZX Spectrum||0\ncore=/SD/cores/nes.cor|NES||0\n")
+dle = root + "_dlempty"
+reg_tree(dle, root + "_dlempty_reg", {OFF: []}, [])
+put_x(dle, "SD/cores/trx64u.cor", core("TRX64 Ultimate (C64)", "1.0"))
+put_x(dle, "Flash/boot.cfg", b"default=0\ncore=/SD/cores/trx64u.cor|TRX64 Ultimate (C64)||0\n")

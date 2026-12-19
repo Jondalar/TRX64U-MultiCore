@@ -47,18 +47,19 @@ int hc_act_by_name(const char *name)
 
 static const HcKey KEYMAP[] = {
     // every context
-    K(HCX_GLOBAL, KEY_F1, NAV_MENU), K(HCX_GLOBAL, KEY_F3, NAV_BROWSE), K(HCX_GLOBAL, KEY_F5, NAV_EDIT), K(HCX_GLOBAL, KEY_F7, NAV_NET), K(HCX_GLOBAL, KEY_F8, NAV_SETTINGS),
+    K(HCX_GLOBAL, KEY_F1, NAV_MENU), K(HCX_GLOBAL, KEY_F3, NAV_BROWSE), K(HCX_GLOBAL, KEY_F5, NAV_DOWNLOAD), K(HCX_GLOBAL, KEY_F7, NAV_EDIT), K(HCX_GLOBAL, KEY_F8, NAV_SETTINGS),
     LET(HCX_GLOBAL, 'v', PICTURE_STEP),
     // the old web page's commands (T106): intents no key reaches; the service queues them from the page's form (web.start / default: the row is focused first; video: the argument is hc_ui_web_arg)
     K(HCX_GLOBAL, HC_KEY_NONE, WEB_START), K(HCX_GLOBAL, HC_KEY_NONE - 1, WEB_DEFAULT), K(HCX_GLOBAL, HC_KEY_NONE - 2, WEB_VIDEO),
+    K(HCX_GLOBAL, HC_KEY_NONE - 3, NAV_NET),                 // T328: the old F7 page's name: the service opens F8 tab 2 Network (no key)
     // a picture change waits: LEFT / ESC goes back at once (T187 D5, Q-D5.2), any other key keeps it (and is spent on that)
     K(HCX_PICTURE, KEY_LEFT, PICTURE_REVERT), K(HCX_PICTURE, KEY_ESCAPE, PICTURE_REVERT), K(HCX_PICTURE, KEY_BREAK, PICTURE_REVERT), K(HCX_PICTURE, HC_KEY_ANY, PICTURE_KEEP),
     // T296: the default of every list context (hc_ctx_is_list), consulted after the context's own entries: + and - page (the first entry of an intent names it in the legends), Page Down / Page Up too
     K(HCX_LIST, LISTWIN_KEY_DOWN, LIST_PAGE_DOWN), K(HCX_LIST, LISTWIN_KEY_UP, LIST_PAGE_UP), K(HCX_LIST, KEY_PAGEDOWN, LIST_PAGE_DOWN), K(HCX_LIST, KEY_PAGEUP, LIST_PAGE_UP),
-    // T192.4: C= SPACE opens the search overlay from the pages that are lists or the network page; not from a picture question, the config overlay, a replace / delete question, the pick modes or the colour test.
+    // T192.4: C= SPACE opens the search overlay from the pages that are lists or F8 (every tab); not from a picture question, the config overlay, a replace / delete question, the pick modes or the colour test.
     // While it is open every key is its own (the global keys are not consulted in HCX_FIND).
     K(HCX_MENU, KEY_CBM_SPACE, FIND_OPEN), K(HCX_BROWSE, KEY_CBM_SPACE, FIND_OPEN), K(HCX_EDIT, KEY_CBM_SPACE, FIND_OPEN), K(HCX_SET, KEY_CBM_SPACE, FIND_OPEN),
-    K(HCX_WIFI, KEY_CBM_SPACE, FIND_OPEN), K(HCX_CORES, KEY_CBM_SPACE, FIND_OPEN), K(HCX_NET, KEY_CBM_SPACE, FIND_OPEN),
+    K(HCX_WIFI, KEY_CBM_SPACE, FIND_OPEN), K(HCX_CORES, KEY_CBM_SPACE, FIND_OPEN), K(HCX_ETH, KEY_CBM_SPACE, FIND_OPEN),
     K(HCX_FIND, HC_KEY_ANY, FIND_KEY),
     // F1
     K(HCX_MENU, KEY_UP, CURSOR_UP), K(HCX_MENU, KEY_DOWN, CURSOR_DOWN), K(HCX_MENU, KEY_RETURN, ENTRY_START), LET(HCX_MENU, 'r', ENTRY_RECHECK),
@@ -83,18 +84,35 @@ static const HcKey KEYMAP[] = {
     K(HCX_BROWSE_ASK, KEY_RETURN, BROWSE_REPLACE), K(HCX_BROWSE_ASK, HC_KEY_ANY, BROWSE_REPLACE_CANCEL),
     // T271 D14: the registering of a .txp asks "Replace? Y/N": Y or RETURN says yes (the plain copy above is unchanged)
     K(HCX_BROWSE_ASK_REG, KEY_RETURN, BROWSE_REPLACE), LET(HCX_BROWSE_ASK_REG, 'y', BROWSE_REPLACE), K(HCX_BROWSE_ASK_REG, HC_KEY_ANY, BROWSE_REPLACE_CANCEL),
-    // F5
+    // F7
     K(HCX_EDIT, KEY_UP, CURSOR_UP), K(HCX_EDIT, KEY_DOWN, CURSOR_DOWN), K(HCX_EDIT, '+', ENTRY_MOVE_UP), K(HCX_EDIT, '=', ENTRY_MOVE_UP), K(HCX_EDIT, '-', ENTRY_MOVE_DOWN),
     LET(HCX_EDIT, 'a', ENTRY_DEFAULT), K(HCX_EDIT, KEY_DELETE, ENTRY_REMOVE), K(HCX_EDIT, KEY_BACK, ENTRY_REMOVE), LET(HCX_EDIT, 'c', ENTRY_RENAME), K(HCX_EDIT, KEY_LEFT, ENTRY_DEFCFG_PREV), K(HCX_EDIT, KEY_RIGHT, ENTRY_DEFCFG_NEXT),
     // F8
     K(HCX_SET, KEY_UP, CURSOR_UP), K(HCX_SET, KEY_DOWN, CURSOR_DOWN), K(HCX_SET, KEY_LEFT, SET_DEC), K(HCX_SET, KEY_RIGHT, SET_INC), K(HCX_SET, KEY_RETURN, SET_ACTIVATE),
     K(HCX_SET, KEY_SPACE, SET_INC),
+    // T328 D4: the digits pick the tab; D5: B, P, O are the letters of the rows Bug report, Power cycle and Power off (tab 1 only, the screen checks); C opens the colour test (tab 1's foot)
+    K(HCX_SET, '1', SET_TAB1), K(HCX_SET, '2', SET_TAB2), K(HCX_SET, '3', SET_TAB3), K(HCX_SET, '4', SET_TAB4),
+    LET(HCX_SET, 'b', SET_KEY_REPORT), LET(HCX_SET, 'p', SET_KEY_CYCLE), LET(HCX_SET, 'o', SET_KEY_OFF), LET(HCX_SET, 'c', NET_COLORS),
+    // T328 D14, D16: tab 4 Registries: A adds a registry by its URL (the letter of the row "Add registry by URL"), DEL removes the selected one after a question
+    LET(HCX_SET, 'a', REG_ADD), K(HCX_SET, KEY_DELETE, REG_REMOVE), K(HCX_SET, KEY_BACK, REG_REMOVE),
     // F8, the question of Power cycle / Power off (T305 D2, S5): RETURN says yes, every other key no
     K(HCX_SET_ASK, KEY_RETURN, SET_POWER_YES), K(HCX_SET_ASK, KEY_ESCAPE, SET_POWER_NO), K(HCX_SET_ASK, HC_KEY_ANY, SET_POWER_NO),
+    // F5 Download (T328 D15, D16, D21): RETURN and I install or update, D downloads only, DEL removes after a question, U updates every row marked update after a question
+    K(HCX_DOWNLOAD, KEY_UP, CURSOR_UP), K(HCX_DOWNLOAD, KEY_DOWN, CURSOR_DOWN), K(HCX_DOWNLOAD, KEY_RETURN, DL_INSTALL), LET(HCX_DOWNLOAD, 'i', DL_KEY_INSTALL),
+    LET(HCX_DOWNLOAD, 'd', DL_DOWNLOAD), K(HCX_DOWNLOAD, KEY_DELETE, DL_REMOVE), K(HCX_DOWNLOAD, KEY_BACK, DL_REMOVE), LET(HCX_DOWNLOAD, 'u', DL_ALL),
+    LET(HCX_DOWNLOAD, 'r', DL_READ),                          // T239.4.2 D10: R reads the registries anew
+    K(HCX_DL_ASK, KEY_RETURN, DL_YES), K(HCX_DL_ASK, KEY_ESCAPE, DL_NO), K(HCX_DL_ASK, HC_KEY_ANY, DL_NO),
+    K(HCX_DL_HOME, KEY_LEFT, DL_HOME_PREV), K(HCX_DL_HOME, KEY_RIGHT, DL_HOME_NEXT), K(HCX_DL_HOME, KEY_RETURN, DL_YES), K(HCX_DL_HOME, KEY_ESCAPE, DL_NO),
+    K(HCX_DL_HOME, HC_KEY_ANY, DL_NO),
+    K(HCX_DL_GATE, KEY_RETURN, DL_RETRY),
+    K(HCX_DL_BUSY, KEY_ESCAPE, BACK), K(HCX_DL_BUSY, KEY_BREAK, BACK),       // T239.4.2 D10: <- or RUN/STOP stops the read, as a download
     // F8, the WiFi page
     K(HCX_WIFI, KEY_ESCAPE, BACK), K(HCX_WIFI, KEY_BREAK, BACK), K(HCX_WIFI, KEY_UP, CURSOR_UP), K(HCX_WIFI, KEY_DOWN, CURSOR_DOWN),
     K(HCX_WIFI, KEY_LEFT, WIFI_DEC), K(HCX_WIFI, KEY_RIGHT, WIFI_INC), K(HCX_WIFI, KEY_RETURN, WIFI_ACTIVATE), K(HCX_WIFI, KEY_SPACE, WIFI_INC),
     LET(HCX_WIFI, 's', WIFI_SCAN), LET(HCX_WIFI, 'm', WIFI_MANUAL), LET(HCX_WIFI, 'l', WIFI_LAST), LET(HCX_WIFI, 'd', WIFI_DISCONNECT), LET(HCX_WIFI, 'f', WIFI_FORGET),
+    // F8, the Ethernet page (T328 D13): the WiFi page's cursor and change keys on the Ethernet store
+    K(HCX_ETH, KEY_ESCAPE, BACK), K(HCX_ETH, KEY_BREAK, BACK), K(HCX_ETH, KEY_LEFT, WIFI_DEC), K(HCX_ETH, KEY_UP, CURSOR_UP), K(HCX_ETH, KEY_DOWN, CURSOR_DOWN),
+    K(HCX_ETH, KEY_RIGHT, WIFI_INC), K(HCX_ETH, KEY_RETURN, WIFI_ACTIVATE), K(HCX_ETH, KEY_SPACE, WIFI_INC),
     // F8, the Picture page (T187 D5): browsing applies nothing, RETURN uses the mode under the cursor
     K(HCX_PICMODES, KEY_UP, CURSOR_UP), K(HCX_PICMODES, KEY_DOWN, CURSOR_DOWN), K(HCX_PICMODES, KEY_RETURN, PM_APPLY), K(HCX_PICMODES, KEY_SPACE, PM_APPLY),
     K(HCX_PICMODES, KEY_LEFT, BACK), K(HCX_PICMODES, KEY_ESCAPE, BACK), K(HCX_PICMODES, KEY_BREAK, BACK),
@@ -105,8 +123,6 @@ static const HcKey KEYMAP[] = {
     K(HCX_CORES_ASK1, HC_KEY_ANY, CORES_NO),
     K(HCX_CORES_ASK2, KEY_UP, CURSOR_UP), K(HCX_CORES_ASK2, KEY_DOWN, CURSOR_DOWN), LET(HCX_CORES_ASK2, 'y', CORES_YES), K(HCX_CORES_ASK2, KEY_RETURN, CORES_NO),
     K(HCX_CORES_ASK2, HC_KEY_ANY, CORES_NO),
-    // F7
-    LET(HCX_NET, 'c', NET_COLORS),
     // the colour test: its pattern keys are lower case, X and x differ
     LET(HCX_COLORS, 'p', COLORS_REPORT), K(HCX_COLORS, 'x', COLORS_SINGLE), K(HCX_COLORS, 'X', COLORS_MULTI),
     K(HCX_COLORS, 'r', COLORS_PATTERN), K(HCX_COLORS, 'g', COLORS_PATTERN), K(HCX_COLORS, 'b', COLORS_PATTERN), K(HCX_COLORS, 'k', COLORS_PATTERN), K(HCX_COLORS, 'h', COLORS_PATTERN),
@@ -138,8 +154,8 @@ static int find_in(int ctx, int key)
 bool hc_ctx_is_list(int ctx)
 {
     switch (ctx) {
-    case HCX_MENU: case HCX_BROWSE: case HCX_BROWSE_PICK: case HCX_BROWSE_INSPECT: case HCX_EDIT: case HCX_SET: case HCX_WIFI: case HCX_PICMODES: case HCX_CORES: case HCX_CFG:
-    case HCX_WIZARD:
+    case HCX_MENU: case HCX_BROWSE: case HCX_BROWSE_PICK: case HCX_BROWSE_INSPECT: case HCX_EDIT: case HCX_SET: case HCX_WIFI: case HCX_ETH: case HCX_PICMODES: case HCX_CORES: case HCX_CFG:
+    case HCX_WIZARD: case HCX_DOWNLOAD:
         return true;
     }
     return false;
@@ -147,7 +163,7 @@ bool hc_ctx_is_list(int ctx)
 
 int hc_resolve(int ctx, int key)
 {
-    if (ctx != HCX_PICTURE && ctx != HCX_FIND && ctx != HCX_WIZARD) {
+    if (ctx != HCX_PICTURE && ctx != HCX_FIND && ctx != HCX_WIZARD && ctx != HCX_DL_BUSY) {   // D10: a read or a download of F5 ends before F5 is left
         int a = find_in(HCX_GLOBAL, key);
         if (a != HCA_NONE) {
             return a;
@@ -160,7 +176,7 @@ int hc_resolve(int ctx, int key)
 bool hc_act_in_ctx(int ctx, int act)
 {
     for (unsigned i = 0; i < sizeof(KEYMAP) / sizeof(KEYMAP[0]); i++) {
-        if (KEYMAP[i].act == act && (KEYMAP[i].ctx == ctx || KEYMAP[i].ctx == HCX_GLOBAL || (KEYMAP[i].ctx == HCX_LIST && hc_ctx_is_list(ctx)))) {
+        if (KEYMAP[i].act == act && (KEYMAP[i].ctx == ctx || (KEYMAP[i].ctx == HCX_GLOBAL && ctx != HCX_DL_BUSY) || (KEYMAP[i].ctx == HCX_LIST && hc_ctx_is_list(ctx)))) {
             return true;
         }
     }
@@ -233,6 +249,7 @@ struct Foot {
 #define PIC S1("% picture", PICTURE_STEP)
 
 static const Seg F_MENU[] = { SEL, S1("% start", ENTRY_START), S1("% configs", CONFIG_LIST), S1("% check entry", ENTRY_RECHECK), PIC };
+static const Seg F_MENU_EMPTY[] = { S1("% download", NAV_DOWNLOAD), S1("% add", NAV_BROWSE) };   // UX review 0.3.5: no entry, so no row to select, start or check
 static const Seg F_MENU_PLAIN[] = { SEL, S1("% start", ENTRY_START), S1("% check entry", ENTRY_RECHECK), PIC };
 static const Seg F_BROWSE_PLAIN[] = { SEL, S1("% open", BROWSE_OPEN), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% copy", BROWSE_COPY),
                                       S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
@@ -267,8 +284,22 @@ static const Seg F_EDIT[] = { SEL, S2("%/% move", ENTRY_MOVE_UP, ENTRY_MOVE_DOWN
                               S2("%/% config of this core", ENTRY_DEFCFG_PREV, ENTRY_DEFCFG_NEXT), S1("% twice removes", ENTRY_REMOVE) };
 static const Seg F_EDIT_PLAIN[] = { SEL, S2("%/% move", ENTRY_MOVE_UP, ENTRY_MOVE_DOWN), S1("% auto", ENTRY_DEFAULT), S1("% rename", ENTRY_RENAME),
                                     S1("% twice removes", ENTRY_REMOVE) };   // the same without "config of this core", for a selected row that has none
-static const Seg F_NET[] = { S1("% colours", NET_COLORS), PIC };
-static const Seg F_SET[] = { SEL, S3("%/% or % change", SET_DEC, SET_INC, SET_ACTIVATE), PIC };
+static const Seg F_DOWNLOAD[] = { SEL, S2("% or % install or update", DL_INSTALL, DL_KEY_INSTALL), S1("% download", DL_DOWNLOAD), S1("% remove", DL_REMOVE),
+                                  S1("% update all", DL_ALL), S1("% read again", DL_READ), PIC };   // T328 D15, D16, D21: U only while a row is marked update (else HCF_DL_NOU); V as in UI-1
+static const Seg F_DL_NOU[] = { SEL, S2("% or % install or update", DL_INSTALL, DL_KEY_INSTALL), S1("% download", DL_DOWNLOAD), S1("% remove", DL_REMOVE),
+                                S1("% read again", DL_READ), PIC };       // T239.4.2 D10: R
+static const Seg F_DL_ASK[] = { S1("% yes", DL_YES), S1("% no", DL_NO) };
+static const Seg F_DL_HOME[] = { S2("%/% medium", DL_HOME_PREV, DL_HOME_NEXT), S1("% yes", DL_YES), S1("% no", DL_NO) };
+static const Seg F_DL_GATE[] = { S1("% try again", DL_RETRY) };            // T328 D20
+static const Seg F_DL_BUSY[] = { S1("% cancels", BACK) };                  // T328 D22
+static const Seg F_SET_REG[] = { SEL, S3("%/% or % change", SET_DEC, SET_INC, SET_ACTIVATE), S1("% add", REG_ADD), S1("% remove", REG_REMOVE), SX("1-4 tab") };   // T328 D14, D16: tab 4
+
+static const Seg F_SET[] = { SEL, S3("%/% or % change", SET_DEC, SET_INC, SET_ACTIVATE), SX("1-4 tab"), PIC, S1("% colour test", NET_COLORS) };      // T328 D4: tab 1
+static const Seg F_SET_TAB[] = { SEL, S3("%/% or % change", SET_DEC, SET_INC, SET_ACTIVATE), SX("1-4 tab") };                                     // tabs 2-4
+static const Seg F_SET_ACT[] = { SEL, S1("% run", SET_ACTIVATE), SX("1-4 tab") };                                                                  // tab 3, an action row: only RETURN runs it (T327 Q7: RIGHT, LEFT and SPACE do nothing)
+static const Seg F_SET_JOB[] = { S1("% stops", BACK) };                                                                                         // tab 3, a flash job runs (Compact's progress): the one key that acts
+static const Seg F_SET_WRITE[] = { SX("Writing the drive: do not power off") };                                                                   // tab 3, a flash job past its stop point (the write-back, a restore, Free lost clusters): no key acts
+static const Seg F_ET[] = { SEL, S3("%/% or % change", WIFI_DEC, WIFI_INC, WIFI_ACTIVATE), S1("% back", BACK) };                                // T328 D13: the Ethernet page
 static const Seg F_SET_ASK[] = { S1("% yes", SET_POWER_YES), S1("% no", SET_POWER_NO) };          // T305 D2: the words of the question's note
 static const Seg F_CM_LIST[] = { S2("%/% scroll", CURSOR_UP, CURSOR_DOWN), S1("% delete the files that belong to no core", CORES_DELETE), S1("% back", BACK) };
 static const Seg F_CM_EMPTY[] = { S2("%/% scroll", CURSOR_UP, CURSOR_DOWN), S1("% back", BACK) };
@@ -287,9 +318,10 @@ static const Seg F_CFG_PLAIN[] = { S2("%/% pick", CURSOR_UP, CURSOR_DOWN), S1("%
 static const Foot FOOTS[HCF_N] = {
     FT(HCX_MENU, F_MENU), FT(HCX_BROWSE, F_BROWSE), FT(HCX_BROWSE, F_BR_MEDIA), FT(HCX_BROWSE, F_BR_PLAIN), FT(HCX_BROWSE, F_BR_FILE), FT(HCX_BROWSE, F_BR_DIR),
     FT(HCX_BROWSE_PICK, F_BR_PICK_COPY), FT(HCX_BROWSE_PICK, F_BR_PICK_MOVE), FT(HCX_BROWSE_ASK, F_BR_ASK), FT(HCX_BROWSE, F_BR_BACKUP), FT(HCX_BROWSE, F_BR_TXU),
-    FT(HCX_BROWSE_INSPECT, F_BR_INSPECT), FT(HCX_BROWSE, F_BR_CFW), FT(HCX_EDIT, F_EDIT), FT(HCX_NET, F_NET), FT(HCX_SET, F_SET), FT(HCX_CORES, F_CM_LIST),
+    FT(HCX_BROWSE_INSPECT, F_BR_INSPECT), FT(HCX_BROWSE, F_BR_CFW), FT(HCX_EDIT, F_EDIT), FT(HCX_DOWNLOAD, F_DOWNLOAD), FT(HCX_SET, F_SET), FT(HCX_CORES, F_CM_LIST),
     FT(HCX_CORES_ASK1, F_CM_ASK1), FT(HCX_CORES_ASK2, F_CM_ASK2), FT(HCX_WIFI, F_WM), FT(HCX_CORES, F_CM_EMPTY), FT(HCX_PICMODES, F_PM), FT(HCX_CFG, F_CFG), FT(HCX_BROWSE, F_BR_ZIP),
-    FT(HCX_MENU, F_MENU_PLAIN), FT(HCX_BROWSE, F_BROWSE_PLAIN), FT(HCX_CFG, F_CFG_PLAIN), FT(HCX_EDIT, F_EDIT_PLAIN), FT(HCX_BROWSE, F_BR_TXP), FT(HCX_CFG, F_CFG_PATCH), FT(HCX_BROWSE_ASK_REG, F_BR_ASK_REG), FT(HCX_BROWSE, F_BR_PATCH), FT(HCX_SET_ASK, F_SET_ASK),
+    FT(HCX_MENU, F_MENU_PLAIN), FT(HCX_BROWSE, F_BROWSE_PLAIN), FT(HCX_CFG, F_CFG_PLAIN), FT(HCX_EDIT, F_EDIT_PLAIN), FT(HCX_BROWSE, F_BR_TXP), FT(HCX_CFG, F_CFG_PATCH), FT(HCX_BROWSE_ASK_REG, F_BR_ASK_REG), FT(HCX_BROWSE, F_BR_PATCH), FT(HCX_SET_ASK, F_SET_ASK), FT(HCX_SET, F_SET_TAB), FT(HCX_ETH, F_ET),
+    FT(HCX_DOWNLOAD, F_DL_NOU), FT(HCX_DL_ASK, F_DL_ASK), FT(HCX_DL_HOME, F_DL_HOME), FT(HCX_DL_GATE, F_DL_GATE), FT(HCX_DL_BUSY, F_DL_BUSY), FT(HCX_SET, F_SET_REG), FT(HCX_MENU, F_MENU_EMPTY), FT(HCX_SET, F_SET_ACT), FT(HCX_DL_BUSY, F_SET_JOB), FT(HCX_SET, F_SET_WRITE),
 };
 
 #define FOOT_MAX 240
@@ -378,13 +410,13 @@ const char *hc_foot_page(char *buf, int cap, const char *base, int ctx)
 
 const char *hc_foot_of_view(int view)
 {
-    static const int F[] = { HCF_MENU, HCF_BROWSE, HCF_EDIT, HCF_NET, HCF_SET };
+    static const int F[] = { HCF_MENU, HCF_BROWSE, HCF_DOWNLOAD, HCF_EDIT, HCF_SET };
     return view >= 0 && view < 5 ? hc_foot(F[view]) : "";
 }
 
 const char *hc_nav_key(int view)
 {
-    static const int A[] = { HCA_NAV_MENU, HCA_NAV_BROWSE, HCA_NAV_EDIT, HCA_NAV_NET, HCA_NAV_SETTINGS };
+    static const int A[] = { HCA_NAV_MENU, HCA_NAV_BROWSE, HCA_NAV_DOWNLOAD, HCA_NAV_EDIT, HCA_NAV_SETTINGS };
     static char nm[5][8];
     if (view < 0 || view >= 5) {
         return "";
@@ -485,8 +517,12 @@ void hc_cfg_reset(const char *text)
     g_loaded = true;
 }
 
+static unsigned g_cfg_saves;
+unsigned hc_cfg_saves(void) { return g_cfg_saves; }
+
 int hc_cfg_save(void)
 {
+    g_cfg_saves++;
     changed();                                          // the entries changed: an arm on one of them does not hold
     g_edited = true;
     int n = bootcfg_format(&g_cfg, g_text, sizeof(g_text));

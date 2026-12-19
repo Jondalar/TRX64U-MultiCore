@@ -124,6 +124,23 @@ class ReleaseBundleTest(unittest.TestCase):
         r = self.run_it("--update", self.cfw, "--update-ue2", self.ue2, "--u2a", os.path.join(self.d, "nope.u2a"))
         self.assertNotEqual(r.returncode, 0)
 
+    def test_registry_ships_for_the_flash_drive(self):
+        # T239.4.2 D9: registry.u2a rides beside the installer, which writes it to /Flash/trx; INSTALL.md says so and does not list it among the Unzip apps
+        reg = os.path.join(self.d, "registry.u2a")
+        open(reg, "wb").write(b"REG" * 40)
+        u2a = os.path.join(self.d, "unzip.u2a")
+        open(u2a, "wb").write(b"U2A" * 50)
+        r = self.run_it("--update", self.cfw, "--update-ue2", self.ue2, "--u2a", u2a, "--registry", reg)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        d = os.path.join(self.out, "trx64mc-main-deadbeef")
+        self.assertEqual(open(os.path.join(d, "registry.u2a"), "rb").read(), b"REG" * 40)
+        txt = open(os.path.join(d, "INSTALL.md"), encoding="utf-8").read()
+        self.assertIn("| `registry.u2a` |", txt)
+        self.assertIn("`registry.u2a` into `/Flash/trx`", txt)
+        self.assertNotIn("`unzip.u2a`, `registry.u2a`", txt)
+        self.assertRegex(txt, r"[0-9a-f]{64}  registry\.u2a")
+        print("registry PASS: registry.u2a beside the installer, INSTALL.md names /Flash/trx")
+
     def _diag_inputs(self):
         # T239.5 D21: a package as ci/package.sh makes it: diag.cor next to vc20.cor and the SD/ tree the core lanes delivered (diag's, and one of another core)
         diag = os.path.join(self.d, "diag.cor")

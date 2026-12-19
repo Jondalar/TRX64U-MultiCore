@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# T239.4.2: the registry client (apps/registry/src/regclient.cc, the app registry.u2a since D9) on a RAM disk with a fake https_get / https_gate (test_regclient.cc): the list and its filters,
+# install, update, bind, remove, the sources, host updates, and the app's entry with its table (apps/registry/src/regapp.cc). The .cor fixtures are packed by tools/cor_pack.py; regindex-t50.json is the registry's own
+# tools/indexgen.py output. Negative controls (T174 D5.4: persistence only): S17 the SHA-256 compare, S15 the core's own files in the remove, the read back of a
+# download (review A8), the .part kept when a restore fails (review A4), the SHA-256 of the kept index (D10), where a resumed answer begins (D13).
+#   tests/hostapp/run_regclient.sh [scratch dir]          (run.sh calls it with its own)
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+source "$ROOT/tests/hostgen.sh"
+H="$ROOT/host/app/lib"; HB="$ROOT/coreapp/src"; A="$ROOT/apps/registry/src"
+T="${1:-}"
+if [ -z "$T" ]; then T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT; fi
+mkdir -p "$T"
+python3 -I - "$T" "$ROOT" <<'PY'
+import os, sys
+t, root = sys.argv[1], sys.argv[2]
+sys.path.insert(0, os.path.join(root, "tools"))
+import cor_pack as C
+import test_cor_pack as TC
+app = bytes((i * 7 + 1) & 0xFF for i in range(9001))
+icon = bytes((i * 3) & 0xFF for i in range(2048))
+bit = TC.full_bit(frames=300)
+def pk(version, **kw):
+    return C.pack_large("regtest", "Registry test core", version, bit, app, icon=icon, **kw)
+open(t + "/a1.cor", "wb").write(pk("0.1.0"))
+open(t + "/a2.cor", "wb").write(pk("0.2.0", ))
+open(t + "/hooks.cor", "wb").write(pk("0.3.0", pre=b'[[step]]\nop = "mkdir"\npath = "data"\n', post=b'[[step]]\nop = "rm"\npath = "tmp"\n'))
+open(t + "/host.bin", "wb").write(bytes((i * 11) & 0xFF for i in range(7777)))
+PY
+cp "$ROOT/tests/hostapp/regindex-t50.json" "$T/"
+# regapp.cc (the app's entry and its table) is linked as it is; its libc (regapp_libc.cc, the board's) is the test's stub
+SRCS=("$A/regclient.cc" "$A/regapp.cc" "$HB/fileops.cc" "$HB/bootcfg.cc" "$HB/cor.cc")
+build() {   # out, regclient.cc
+    local list=("$2" "${SRCS[@]:1}")
+    [ -f "$T/sha256.o" ] || cc -c -w -I"$H" -I"$HB" -o "$T/sha256.o" "$HB/sha256.c"
+    c++ -std=gnu++11 -Wall -Wno-unused-function -I"$H" -I"$HB" -o "$1" "$ROOT/tests/hostapp/test_regclient.cc" "${list[@]}" "$T/sha256.o" 2>&1 | head -40
+}
+build "$T/test_regclient" "$A/regclient.cc"
+"$T/test_regclient" "$T" | tee "$T/regclient.log" | tail -20
+grep -q ' 0 failed' "$T/regclient.log" || { echo "run_regclient: the test is red" >&2; exit 1; }
+
+rc_mutant() {   # name, perl expression applied to regclient.cc
+    local name="$1" d="$T/mut_$1"
+    mkdir -p "$d"
+    perl -0pe "$2" "$A/regclient.cc" > "$d/regclient.cc"
+    cmp -s "$d/regclient.cc" "$A/regclient.cc" && { echo "CONTROL $name: the edit changed nothing" >&2; exit 1; }
+    build "$d/t" "$d/regclient.cc"
+    if "$d/t" "$T" > "$d/log" 2>&1; then echo "CONTROL $name: the test PASSED against the mutant" >&2; exit 1; fi
+    grep -q '^FAIL' "$d/log" || { echo "CONTROL $name: it failed without a red check" >&2; exit 1; }
+    echo "control $name: fails as it must ($(grep -c '^FAIL' "$d/log") check(s) red)"
+}
+# S17: the download is named without comparing its SHA-256 -> the wrong bytes replace the old .cor
+rc_mutant rc_hash_unchecked 's/if \(strcmp\(hex, e\.sha256\)\) \{/if (false) {/'
+# S15: the remove deletes the core's own files (its .cfg, ROMs, saves and configs) with the .cor
+rc_mutant rc_folder_deleted 's/(    if \(!fs\.remove\(cor\)\) \{)/    { const char *own[] = { "\/%s\/cores\/%s\/%s.cfg", "\/%s\/cores\/%s\/roms\/kick.rom", "\/%s\/cores\/%s\/saves\/slot1.sav", "\/%s\/cores\/%s\/configs\/fast.cfg" };\n      for (int q = 0; q < 4; q++) { char pp[FO_PATH_MAX]; snprintf(pp, sizeof(pp), own[q], r.medium, id, id); fs.remove(pp); } }\n$1/'
+# review A8: the file is read back but not compared -> a .part the medium keeps with other bytes replaces the old .cor
+rc_mutant rc_readback_unchecked 's/(if \(!file_sha\(fs, part_path, hex, &back\)) \|\| back != e\.size \|\| strcmp\(hex, e\.sha256\)\) \{/$1) {/'
+# review A4: a failed restore deletes the checked download as well
+rc_mutant rc_part_dropped 's/(if \(had && !fs\.rename\(old, final_path\)\) \{)/$1 fs.remove(part_path);/'
+# D10: the kept index is taken without its SHA-256 -> a file with one byte changed shows a version no registry gave
+rc_mutant rc_keep_unchecked 's/if \(memcmp\(dig, b \+ n - 32, 32\) \|\| memcmp\(b, KEEP_MAGIC/if (memcmp(b, KEEP_MAGIC/'
+# D13: a resumed answer is appended to the .part without checking where it begins (its Content-Range start, or a 200's whole file) -> bytes land at the wrong place
+rc_mutant rc_range_unchecked 's/if \(s->start != \(int64_t\)s->got\) \{/if (false) {/'
+echo "run_regclient: ok"

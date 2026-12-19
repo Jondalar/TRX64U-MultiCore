@@ -10,13 +10,15 @@ T="${1:-}"
 if [ -z "$T" ]; then T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT; fi
 T="$T/hostcfg"; mkdir -p "$T"
 INC=(-I"$ROOT/tests/hostapp/cfgstub" -I"$ROOT/tests/hostapp/stubfs" -I"$ROOT/host/app/lib" -I"$ROOT/coreapp/src" -I"$HS/components" -I"$HS/filesystem" -I"$HS/filemanager" -I"$HS/io/flash"
-     -I"$HS/infra" -I"$HS/system" -I"$HS/userinterface")
+     -I"$HS/infra" -I"$HS/system" -I"$HS/userinterface"
+     -I"$ROOT/tests/hostapp/lwipstub" -I"$HS/network/config" -I"$HS/lwip/src/include" -I"$HS/io/network")   # T328 D13: hostwifi_cfg.cc takes the CFG_NET_* ids from network_interface.h
 TEST="$ROOT/tests/hostapp/test_hostcfg.cc"
 # T299 D15: the updater writes [Setup] Wizard=update with its copy of cfgfile.cc (its build sees vendor/gideon only): the same file as the host's
 for f in cfgfile.h cfgfile.cc; do
   cmp -s "$ROOT/coreapp/src/$f" "$ROOT/vendor/gideon/software/application/update_u2p/$f" || { echo "FAIL: $f differs between coreapp/src and vendor/gideon (update_trx.cc)" >&2; exit 1; }
 done
-srcs=("$HS/components/config.cc" "$HS/components/mystring.cc" "$ROOT/coreapp/src/hostcfg.cc" "$ROOT/coreapp/src/cfgfile.cc" "$ROOT/host/app/lib/hostsetup_board.cc" "$HS/components/init_function.cc")   # T294: the [Setup] store as the board registers it
+srcs=("$HS/components/config.cc" "$HS/components/mystring.cc" "$ROOT/coreapp/src/hostcfg.cc" "$ROOT/coreapp/src/cfgfile.cc" "$ROOT/host/app/lib/hostsetup_board.cc" "$ROOT/host/app/lib/regsetup_board.cc" "$HS/components/init_function.cc"   # T294: the [Setup] store as the board registers it
+      "$ROOT/host/app/lib/hostwifi_cfg.cc")                                                                   # T328 D13: the set of the Ethernet and the WiFi store
 c++ -std=gnu++14 -w -g -DU64=2 -DRUNS_ON_PC "${INC[@]}" -o "$T/test_hostcfg" "$TEST" "${srcs[@]}" 2>&1 | head -30
 "$T/test_hostcfg" | tail -3
 "$T/test_hostcfg" | grep -q ' 0 failed' || { echo "run_hostcfg: the test is red" >&2; exit 1; }

@@ -23,22 +23,28 @@ enum HcCtx {
     HCX_BROWSE_INSPECT,    // F3, the pick of a .cfw/.ue2 to look into
     HCX_BROWSE_ASK,        // F3, "replace the file that is there?"
     HCX_BROWSE_ASK_REG,    // T271: the same question for the registering of a .txp ("Replace? Y/N": Y says yes too)
-    HCX_EDIT,              // F5
-    HCX_SET,               // F8
+    HCX_EDIT,              // F7 (T328 D1)
+    HCX_SET,               // F8, every tab
     HCX_WIFI,              // F8, the WiFi page
+    HCX_ETH,               // T328 D13: F8, the Ethernet page
     HCX_PICMODES,          // F8, the Picture page (T187 D5): the modes the screen names
     HCX_CORES,             // F8, Cores and ROMs, the list
     HCX_CORES_ASK1,        // ... the first question
     HCX_CORES_ASK2,        // ... the second question
-    HCX_NET,               // F7
+    HCX_DOWNLOAD,          // T328 D1: F5 Download
     HCX_COLORS,            // the colour test
     HCX_CFG,               // T198: the config overlay over F1 or F3
     HCX_FIND,              // T192.4: the search overlay is open: it owns every key (no global keys, like HCX_PICTURE)
     HCX_WIZARD,            // T294: the setup wizard is open: it owns every key (no global keys); the picture question still comes first
     HCX_SET_ASK,           // T305 D2: F8, the question of Power cycle / Power off: RETURN says yes, every other key no
+    HCX_DL_ASK,            // T328 D16, D21: F5, the question of DEL or U: RETURN says yes, every other key no
+    HCX_DL_HOME,           // T239.4.2 S16: F5, the question of the home medium (an empty boot menu): LEFT / RIGHT another medium, RETURN yes, <- no
+    HCX_DL_GATE,           // T328 D20: F5 has no list (the box of the four checks, no client, no index): RETURN tries again
+    HCX_DL_BUSY,           // T328 D22: F5, a download runs (its bar is up): <- cancels it (the progress callback reads the key; the context names it in the foot);
+                           // T239.4.2 D10: also while the indexes are read on their task: <- cancels the read, no global key leaves F5 before it ended
     HCX_N,
     HCX_GLOBAL = HCX_N,    // the keys of every context (the F keys, V); consulted first (not in HCX_PICTURE and HCX_FIND)
-    HCX_LIST               // T296: the default keys of every list context (hc_ctx_is_list): consulted after the context's own entries, so a view's own row wins (F5: + and - move an entry)
+    HCX_LIST               // T296: the default keys of every list context (hc_ctx_is_list): consulted after the context's own entries, so a view's own row wins (F7: + and - move an entry)
 };
 
 // ---- the intents -------------------------------------------------------------------------------------------------------------------------
@@ -46,7 +52,7 @@ enum HcCtx {
 // cursor, the colour test's patterns).
 #define HC_ACT_LIST(X) \
     X(NONE, "") \
-    X(NAV_MENU, "nav.menu") X(NAV_BROWSE, "nav.browse") X(NAV_EDIT, "nav.edit") X(NAV_NET, "nav.net") X(NAV_SETTINGS, "nav.settings") \
+    X(NAV_MENU, "nav.menu") X(NAV_BROWSE, "nav.browse") X(NAV_DOWNLOAD, "nav.download") X(NAV_EDIT, "nav.edit") X(NAV_NET, "nav.net") X(NAV_SETTINGS, "nav.settings") \
     X(PICTURE_STEP, "picture.step") X(PICTURE_KEEP, "picture.keep") X(PICTURE_REVERT, "picture.revert") X(PM_APPLY, "picture.apply") \
     X(CURSOR_UP, "cursor.up") X(CURSOR_DOWN, "cursor.down") X(LIST_PAGE_DOWN, "list.page_down") X(LIST_PAGE_UP, "list.page_up") X(BACK, "back") \
     X(ENTRY_START, "entry.start") X(ENTRY_RECHECK, "entry.recheck") X(ENTRY_MOVE_UP, "entry.move_up") X(ENTRY_MOVE_DOWN, "entry.move_down") \
@@ -56,6 +62,8 @@ enum HcCtx {
     X(BROWSE_CONVERT, "browse.convert") X(BROWSE_RESTORE, "browse.restore") X(BROWSE_UPDATE, "browse.update") X(BROWSE_FORMAT, "browse.format") X(BROWSE_UNZIP, "browse.unzip") \
     X(BROWSE_PICK_CANCEL, "browse.pick_cancel") X(BROWSE_REPLACE, "browse.replace") X(BROWSE_REPLACE_CANCEL, "browse.replace_cancel") \
     X(SET_DEC, "set.dec") X(SET_INC, "set.inc") X(SET_ACTIVATE, "set.activate") \
+    X(SET_TAB1, "set.tab1") X(SET_TAB2, "set.tab2") X(SET_TAB3, "set.tab3") X(SET_TAB4, "set.tab4") \
+    X(SET_KEY_REPORT, "set.key_report") X(SET_KEY_CYCLE, "set.key_cycle") X(SET_KEY_OFF, "set.key_off") \
     X(WIFI_DEC, "wifi.dec") X(WIFI_INC, "wifi.inc") X(WIFI_ACTIVATE, "wifi.activate") X(WIFI_SCAN, "wifi.scan") X(WIFI_MANUAL, "wifi.manual") \
     X(WIFI_LAST, "wifi.last") X(WIFI_DISCONNECT, "wifi.disconnect") X(WIFI_FORGET, "wifi.forget") \
     X(CORES_DELETE, "cores.delete") X(CORES_YES, "cores.yes") X(CORES_NO, "cores.no") \
@@ -65,7 +73,11 @@ enum HcCtx {
     X(FIND_OPEN, "find.open") X(FIND_KEY, "find.key") \
     X(COLORS_REPORT, "colors.report") X(COLORS_SINGLE, "colors.single") X(COLORS_MULTI, "colors.multi") X(COLORS_PATTERN, "colors.pattern") X(COLORS_CLOSE, "colors.close") \
     X(WIZ_NEXT, "wizard.next") X(WIZ_BACK, "wizard.back") \
-    X(SET_POWER_YES, "set.power_yes") X(SET_POWER_NO, "set.power_no")
+    X(SET_POWER_YES, "set.power_yes") X(SET_POWER_NO, "set.power_no") \
+    X(DL_INSTALL, "download.install") X(DL_KEY_INSTALL, "download.install_key") X(DL_DOWNLOAD, "download.download") X(DL_REMOVE, "download.remove") \
+    X(DL_ALL, "download.update_all") X(DL_RETRY, "download.retry") X(DL_YES, "download.yes") X(DL_NO, "download.no") \
+    X(DL_HOME_PREV, "download.home_prev") X(DL_HOME_NEXT, "download.home_next") X(REG_ADD, "registry.add") X(REG_REMOVE, "registry.remove") \
+    X(DL_READ, "download.read")
 
 enum HcAct {
 #define HC_X(e, n) HCA_##e,
@@ -108,8 +120,9 @@ void hc_key_name(int ctx, int act, char *out, int cap);
 enum HcFoot {
     HCF_MENU = 0, HCF_BROWSE,                  // HCF_BROWSE: a boot-menu file (the longest of the browser's)
     HCF_BR_MEDIA, HCF_BR_PLAIN, HCF_BR_FILE, HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_ASK, HCF_BR_BACKUP, HCF_BR_TXU, HCF_BR_INSPECT, HCF_BR_CFW,
-    HCF_EDIT, HCF_NET, HCF_SET, HCF_CM_LIST, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_CM_EMPTY, HCF_PM, HCF_CFG, HCF_BR_ZIP,
-    HCF_MENU_PLAIN, HCF_BROWSE_PLAIN, HCF_CFG_PLAIN, HCF_EDIT_PLAIN, HCF_BR_TXP, HCF_CFG_PATCH, HCF_BR_ASK_REG, HCF_BR_PATCH, HCF_SET_ASK,          // T198 D9: the same without "configs", for a selected row that has none
+    HCF_EDIT, HCF_DOWNLOAD, HCF_SET, HCF_CM_LIST, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_CM_EMPTY, HCF_PM, HCF_CFG, HCF_BR_ZIP,
+    HCF_MENU_PLAIN, HCF_BROWSE_PLAIN, HCF_CFG_PLAIN, HCF_EDIT_PLAIN, HCF_BR_TXP, HCF_CFG_PATCH, HCF_BR_ASK_REG, HCF_BR_PATCH, HCF_SET_ASK, HCF_SET_TAB, HCF_ET,          // T198 D9: the same without "configs", for a selected row that has none
+    HCF_DL_NOU, HCF_DL_ASK, HCF_DL_HOME, HCF_DL_GATE, HCF_DL_BUSY, HCF_SET_REG, HCF_MENU_EMPTY, HCF_SET_ACT, HCF_SET_JOB, HCF_SET_WRITE,   // UX review 0.3.5 (T327 S7): F8 tab 3 on an action row (RETURN run) and while a flash job runs (<- stops); T328 D15, D16, D20-D22: F5 (HCF_DOWNLOAD names U, HCF_DL_NOU does not: D21), F8 tab 4 (D14, D16)
     HCF_N
 };
 const char *hc_foot(int foot);                 // generated once, kept
@@ -117,7 +130,7 @@ const char *hc_foot(int foot);                 // generated once, kept
 const char *hc_foot_page(char *buf, int cap, const char *base, int ctx);
 // T299 S19: the segment of the bar of context `ctx` that names `act` ("A auto", "UP/DOWN select"); false when no footer of that context names it.
 bool hc_seg_text(int ctx, int act, char *out, int cap);
-// The footer of a view of the navigation (V_MENU .. V_SET as 0..4).
+// The footer of a view of the navigation (the rail's order: V_MENU, V_BROWSE, V_DOWNLOAD, V_EDIT, V_SET as 0..4).
 const char *hc_foot_of_view(int view);
 // "F1" .. "F8": the navigation key of a view, from the key map.
 const char *hc_nav_key(int view);
@@ -155,6 +168,7 @@ bool hc_cfg_edited(void);                                // the person changed t
 void hc_cfg_clear(void);                                 // the start state: empty, not loaded
 void hc_cfg_reset(const char *text);                     // the start state of a bench: empty, then `text` (null: nothing), loaded
 bool hc_cfg_try_load(int *save = 0);                     // reads boot.cfg; true when it was read. The old `video=` moves to host.cfg once (then boot.cfg is written: *save = HCR_OK / HCR_SAVE_FAILED, else HCR_REFUSED).
+unsigned hc_cfg_saves(void);                              // how often boot.cfg was written since the start: a caller that ran something compares before and after
 int hc_cfg_save(void);                                   // writes boot.cfg (HCR_OK / HCR_SAVE_FAILED); marks the menu as edited by the person
 bool hc_cfg_readback_ok(int i);                          // boot.cfg as the board holds it now has as many entries as the menu and the same name at i
 

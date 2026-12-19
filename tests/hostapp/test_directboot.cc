@@ -150,6 +150,11 @@ int main()
     in = base(); in.cfg_loaded = false;
     CHECK(directboot_decide(in) == DB_NOCFG);
     CHECK(!strcmp(directboot_text(DB_NOCFG), "boot.cfg could not be read - menu"));
+    in = base(); in.cfg_loaded = false; in.cfg_absent = true;                    // Alex 2026-12-18 ("only the hint"): no boot.cfg at all is a first start, not a fault
+    CHECK(directboot_decide(in) == DB_NOFILE && !directboot_has_note(DB_NOFILE) && !directboot_text(DB_NOFILE)[0]);
+    in.key_cbm = true;
+    CHECK(directboot_decide(in) == DB_KEY_CBM);                                  // a held key still wins
+    printf("PASS UX review 0.3.5 Q5: no boot.cfg is DB_NOFILE with no note; one that exists and cannot be read stays DB_NOCFG with its note\n");
     for (int r = DB_START; r <= DB_FASTFAIL; r++) {                              // the menu shows a note for exactly the reasons the person did not cause
         bool note = r == DB_NOCFG || r == DB_NODEFAULT || r == DB_NOLAST || r == DB_MISSING || r == DB_CHANGED || r == DB_REFUSED || r == DB_FASTFAIL;
         CHECK(directboot_has_note((DbReason)r) == note);

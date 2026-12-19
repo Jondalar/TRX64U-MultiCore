@@ -97,9 +97,9 @@ file says which. The host compares each part with the flash and writes only the 
 | Not written again | `Not written again, the flash holds it already: <part>.` Only when the file holds a host and a host application and one of them is the same as in the flash |
 | Flash chip | `Flash chip: <chip>. Nothing has been written yet.` |
 
-![Question 1 of an update of the host app: red frame, version, the effect on the cores, the flash chip](img/host-update-ask1.png)
+![Question 1 of an update of the host and the host app: red frame, version, the effect on the cores, the flash chip](img/host-update-ask1.png)
 
-*Figure 9-3. Question 1 of an update of the host app. The page names the effect on the cores. The footer holds the keys of the page.* The pictures of the update and the restore were made in the emulator, except Figure 9-4 (from the render bench): the emulator's flash chip shows as `Infineon S25FL128L`, a board shows `Winbond W25Q128`.
+*Figure 9-3. Question 1 of an update of the host and the host app. The page names the effect on the cores (`The host key changes; no partial core on the media is affected.`, `4 large cores are not affected.`). The footer holds the keys of the page.* The pictures of the update were made in the emulator; the picture of Figure 9-6a is from an earlier build. The flash chip line shows the chip of the emulated board, `Winbond W25Q128`.
 
 ![Question 2 of the update: Last question, the erase sentence, no key stops the write, the footer says Y starts the write](img/host-update-ask2.png)
 
@@ -133,18 +133,18 @@ file says which. The host compares each part with the flash and writes only the 
 9.3.6 The write page shows the phases (`Check the file`, `Write the host app`, `Write the host`, `Read back and compare`) with `done` for those that are over (`...` for the one that runs), the step as a line below (`Erasing sector <n> of <m>`, `Programming sector <n> of <m>`) and one
 bar with its percent. The title is `Updating <what>`. The footer reads `No key stops this    do not switch the power off`.
 
-![The write page of an update: the phases, the sector that is programmed, 37 %](img/host-update-progress.png)
+![The write page of an update: the phases, the sector that is programmed, 40 %](img/host-update-progress.png)
 
-*Figure 9-5a. The write page. The host app is written (sector 198 of 265); the host is `not needed, unchanged`.*
+*Figure 9-5a. The write page. The host app is written (`done`); the host is being written (sector 250 of 409, 40 %).*
 
-9.3.7 The result page `Update written` shows `Written and verified: <part>.`, then, when it applies, `Not written again, the flash held it already: <part>.` and (only when the host key changes) the effect on the cores: `<n> partial core(s) need(s) a rebuild for the new host. Large cores are not affected.` or `No core on the media needs a rebuild.` Then it shows the countdown `Restarting in <n> s to start the new version.` (9.2.6) and
-`Took <n> s. Boot menu, cores and settings were not touched. The next start shows what is new.` Before the page shows, the host writes `Wizard=update` into `/Flash/trx/host.cfg`
+9.3.7 The result page `Update written` shows `Written and verified: <part>.`, then, when it applies, `Not written again, already in the flash: <part>.` and (only when the host key changes) the effect on the cores: `<n> partial core(s) need(s) a rebuild for the new host.` with `Large cores are not affected.` below it, or `No core on the media needs a rebuild.` Then it shows the countdown `Restarting in <n> s to start the new version.` (9.2.6) and
+`Took <n> s. Boot menu, cores and settings untouched.` and `The next start shows what is new.` Every line fits a 480p screen; the hint of the page is in the footer only. Before the page shows, the host writes `Wizard=update` into `/Flash/trx/host.cfg`
 (3.2.4): the new version plays the update flow once at its first start (3.2.8). A host that finds another `[Setup]` `Version` in `host.cfg` at its start marks it by itself (3.2.4), so a `.txu` installed by a host that did not write the mark shows it too. When that write fails, the console says
 `[host] update: host.cfg not marked, the next start shows no update tour`; the update itself is complete.
 
 ![The result page of an update: Written and verified, the restart countdown](img/host-update-done.png)
 
-*Figure 9-6. Result of an update of the host app. The page counts down `Restarting in <n> s to start the new version.`*
+*Figure 9-6. Result of an update of the host and the host app. The page counts down `Restarting in <n> s to start the new version.`*
 
 ## 9.4 Restore (R)
 

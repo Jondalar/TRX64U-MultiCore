@@ -350,6 +350,7 @@ void hc_nav_go(int v)
         g_plat.ask_gone();
     }
     n.wm_mode = 0;                            // T184 D3: so does the WiFi page
+    n.em_mode = 0;                            // T328 D13: and the Ethernet page
     n.pm_mode = 0;                            // T187 D5: and the Picture page
     n.br_mode = HCB_NORMAL;                   // T139: a target pick or a pending question ends with the view
     if (g_plat.ask_gone) {
@@ -435,19 +436,23 @@ int hc_nav_act(int ctx, int act)
 {
     HcNav &n = g_nav;
     switch (ctx) {
-    case HCX_MENU:
+    case HCX_MENU: {
+        int r = HCN_NONE;
         if (page_dir(act)) {                                              // T209 D7: a page moves the selection one page (the rows the menu shows), stopping at the ends
-            return sel_page(&n.sel, &n.mfirst, hc_cfg().n, g_mrows, page_dir(act));
-        }
-        if (act == HCA_CURSOR_UP && n.sel > 0) {
+            r = sel_page(&n.sel, &n.mfirst, hc_cfg().n, g_mrows, page_dir(act));
+        } else if (act == HCA_CURSOR_UP && n.sel > 0) {
             n.sel--;
-            return HCN_DONE | HCN_SELMOVE;
-        }
-        if (act == HCA_CURSOR_DOWN && n.sel + 1 < hc_cfg().n) {
+            r = HCN_DONE | HCN_SELMOVE;
+        } else if (act == HCA_CURSOR_DOWN && n.sel + 1 < hc_cfg().n) {
             n.sel++;
-            return HCN_DONE | HCN_SELMOVE;
+            r = HCN_DONE | HCN_SELMOVE;
         }
-        return HCN_NONE;
+        if ((r & HCN_SELMOVE) && n.note[0]) {                             // UX review 0.3.5: the note of R (or of a start) belongs to the row it was made on: it goes when the selection moves,
+            n.note[0] = 0;                                                // as in the browser and the settings; the row's own state word shows again (a redraw, not a selection-only move)
+            r &= ~HCN_SELMOVE;
+        }
+        return r;
+    }
     case HCX_EDIT:
         if (page_dir(act)) {                                              // T296: Page Down / Page Up (+ and - move an entry here: the view's own keys)
             return sel_page(&n.sel, &n.efirst, hc_cfg().n, g_erows, page_dir(act));
@@ -550,6 +555,7 @@ void hc_nav_pm_open(void)
 {
     g_nav.cm_mode = HCM_OFF;
     g_nav.wm_mode = 0;
+    g_nav.em_mode = 0;
     g_nav.pm_mode = 1;
 }
 
@@ -561,6 +567,7 @@ void hc_nav_pm_close(void)
 void hc_nav_wifi_open(void)
 {
     g_nav.wm_mode = 1;
+    g_nav.em_mode = 0;
     g_nav.nsel = 0;
     g_nav.nnote[0] = 0;
 }
@@ -569,6 +576,30 @@ void hc_nav_wifi_close(void)
 {
     g_nav.wm_mode = 0;
     g_nav.note[0] = 0;
+}
+
+void hc_nav_eth_open(void)
+{
+    g_nav.em_mode = 1;
+    g_nav.wm_mode = 0;
+    g_nav.nsel = 0;
+    g_nav.nnote[0] = 0;
+}
+
+void hc_nav_eth_close(void)
+{
+    g_nav.em_mode = 0;
+    g_nav.note[0] = 0;
+}
+
+void hc_nav_set_tab(int tab)
+{
+    tab = tab < 0 ? 0 : tab >= HC_SET_TABS ? HC_SET_TABS - 1 : tab;
+    if (tab != g_nav.stab) {
+        g_nav.stab = tab;
+        g_nav.ssel = 0;
+        g_nav.note[0] = 0;
+    }
 }
 
 void hc_nav_clamp_nsel(int rows)

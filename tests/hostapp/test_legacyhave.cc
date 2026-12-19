@@ -126,18 +126,18 @@ int main()
         for (uint32_t i = 0; i < 64; i++) d.img[g.data_off + (BIT_FIRST - 2) * CS + i] ^= 0xFF;   // D14: no compare, no CRC: the file's data does not matter to the decision
         CHECK(decide(d) == LH_HAVE);
     }
-    // S5: the application file missing, shorter, longer; the bitstream file missing or another length
+    // S5: the application file missing, shorter (longer is a slot, T327 D1); the bitstream file missing or another length
     {
         Drive d = full(); d.has_file[1] = false;
         CHECK(decide(d) == LH_NO_APP);
         d = full(); d.size[1] = APP_LEN - 128;
         CHECK(decide(d) == LH_NO_APP);
-        d = full(); d.size[1] = APP_LEN + 128;
-        CHECK(decide(d) == LH_NO_APP);
+        d = full(); d.size[1] = APP_LEN + 128;                    // T327 D1: a slot is longer than the core in it
+        CHECK(decide(d) == LH_HAVE);
         d = full(); d.has_file[0] = false;
         CHECK(decide(d) == LH_NO_BIT);
         d = full(); d.size[0] = BIT_LEN + 1;
-        CHECK(decide(d) == LH_NO_BIT);
+        CHECK(decide(d) == LH_HAVE);
     }
     // S5: the stamp: none, an old one (the 0.3.1 format with CRC lines; an older version prefix), another core, another application length (a patch)
     {

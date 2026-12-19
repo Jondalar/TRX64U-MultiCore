@@ -7,7 +7,7 @@ patching the metadata"): x.y.z-dev+<sha8> becomes x.y.z, and nothing else change
 
 What is rewritten: the stamp fields of hostapp.app / hostapp.elf (TRXVSTAMP host menu, TRXHSTAMP host gateware, TRXBSTAMP bundle) and of coreapp.bin /
 coreapp.elf; every *.cor (manifest `version`, and the application image inside it, its size and SHA-256 following); the .txu (repacked from null_full.bit
-and the promoted hostapp.app with the bundle version); manifest.json (version, parts, file hashes); SHA256SUMS when there is one. The .cfw / .ue2 files
+and the promoted hostapp.app with the bundle version, its member as it was); manifest.json (version, parts, file hashes); SHA256SUMS when there is one. The .cfw / .ue2 files
 are made by stage update from the package and carry their own branch-sha identity: they are not touched, they are made again from the promoted package.
 """
 import hashlib
@@ -72,10 +72,11 @@ def promote(d):
             rw(f, one)
     txus = [f for f in os.listdir(d) if f.endswith(".txu")]
     for f in txus:
-        old = X.parse(open(os.path.join(d, f), "rb").read())
+        ob = open(os.path.join(d, f), "rb").read()
+        old = X.parse(ob)
         bit = open(os.path.join(d, "null_full.bit"), "rb").read()
         app = open(os.path.join(d, "hostapp.app"), "rb").read()
-        blob = X.pack(bit, app, bundle, old["commit"])
+        blob = X.pack(bit, app, bundle, old["commit"], member=X.member_of(ob, old))     # T239.4.2 D9: the member (registry.u2a) as it was
         X.verify(blob, X.parse(blob))
         open(os.path.join(d, f), "wb").write(blob)
     man["version"] = bundle
@@ -116,7 +117,8 @@ def selftest():
         open(os.path.join(W, "null_full.bit"), "wb").write(bit)
         open(os.path.join(W, "hostapp.app"), "wb").write(app)
         open(os.path.join(W, "coreapp.bin"), "wb").write(capp)
-        open(os.path.join(W, "trx64host_update_%s.txu" % sha8), "wb").write(X.pack(bit, app, dv("1.4.0"), "0123abcd0123abc"))
+        reg = b"U2AP" + bytes(range(200))
+        open(os.path.join(W, "trx64host_update_%s.txu" % sha8), "wb").write(X.pack(bit, app, dv("1.4.0"), "0123abcd0123abc", member=("registry.u2a", reg)))
         part = TC.full_bit(frames=40)
         cor = C.pack("Core", dv("0.9.0"), part, capp, 0x30000, 0x30000, "%08x" % 0x1234abcd)
         open(os.path.join(W, "c.cor"), "wb").write(cor)
@@ -129,8 +131,10 @@ def selftest():
         assert len(a2) == len(app) and a2.replace(b"\0", b"")[:0] == b""
         m2, recs = C.parse(open(os.path.join(W, "c.cor"), "rb").read())
         assert m2["version"] == "0.9.0" and S.read(recs[C.T_APP]) == ["0.2.0"], "cor"
-        t = X.parse(open(glob_one(W, ".txu"), "rb").read())
+        tb = open(glob_one(W, ".txu"), "rb").read()
+        t = X.parse(tb)
         assert t["version"] == "1.4.0", "txu"
+        assert X.member_of(tb, t) == ("registry.u2a", reg), "the .txu's member rides along"
         m3 = json.load(open(os.path.join(W, "manifest.json")))
         assert m3["version"] == "1.4.0" and m3["parts"]["cores"] == {"c": "0.9.0"}
         assert m3["files"]["hostapp.app"]["sha256"] == hashlib.sha256(a2).hexdigest()

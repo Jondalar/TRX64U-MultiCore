@@ -23,8 +23,10 @@
 #include <stdarg.h>
 #include "host_core_cm.h"
 #include "hostsetup.h"
+#include "host_core_dl.h"
+#include "host_core_fh.h"
 // T223: while the menu is full the browser does not offer "A adds it"
-#define ADD_HINT(rest) (hc_cfg().n >= BOOT_MAX ? "Menu full: remove one in F5 first.\n" rest : "A adds it to the boot menu\n" rest)
+#define ADD_HINT(rest) (hc_cfg().n >= BOOT_MAX ? "Menu full: remove one in F7 first.\n" rest : "A adds it to the boot menu\n" rest)
 
 #ifndef HOSTAPP_FLASH_LOCK
 #define HOSTAPP_FLASH_LOCK 0
@@ -230,7 +232,7 @@ void hc_pos_text(char *b, int n, int first, int total, int rows)
 
 void hc_menu_texts(int first, int total, HcMenuTexts *t)
 {
-    snprintf(t->sub, sizeof(t->sub), "Pick a core.");
+    snprintf(t->sub, sizeof(t->sub), "%s", total ? "Pick a core." : "");      // UX review 0.3.5: with no entry there is nothing to pick
     t->hint_on = total == 0;
     snprintf(t->hint, sizeof(t->hint), "%s", HC_NO_CORES_HINT);
     hc_pos_text(t->pos, sizeof(t->pos), first, total, hc_nav_menu_rows());
@@ -383,6 +385,9 @@ const char *hc_edit_foot(void)
 const char *hc_menu_foot(void)
 {
     const HcNav &v = hc_nav();
+    if (hc_cfg().n == 0) {
+        return hc_foot(HCF_MENU_EMPTY);                       // UX review 0.3.5: only the keys that act: F5 downloads, F3 adds
+    }
     const bool has = v.sel >= 0 && v.sel < hc_cfg().n && hc_ecfg_ok(v.sel);      // T224 D1, T223 D4: RIGHT opens the overlay on every row but a foreign firmware (the rescue row)
     const char *base = hc_foot(has ? HCF_MENU : HCF_MENU_PLAIN);
     if (hc_cfg().n <= hc_nav_menu_rows()) {
@@ -540,7 +545,8 @@ const char *hc_panel_key(int mode, int i)
 {
     static const char *const manifest[7] = { "Version", "Contract", "FPGA", "Core", "Application", "SHA-256", "Status" };
     static const char *const media[7] = { "Size", "Contents", "Boot menu", "Access", "Format", "", "" };
-    return mode ? media[i] : manifest[i];
+    static const char *const full[7] = { "Version", "Contract", "FPGA", "Core", "Application", "Map", "Status" };     // a full firmware has no SHA-256 row: what it shows there is the address map
+    return mode == 2 ? full[i] : (mode ? media[i] : manifest[i]);
 }
 
 // T111: boot menu rows whose file lives on the medium `name` (a path starts with /<name>/).
@@ -664,16 +670,23 @@ static void panel_full(HcPanel *p, const char *path)
         return;
     }
     cell(&p->title, cfw_title(g_bcw), HCT_INK);
-    // T254: the version a foreign firmware gives itself, else the manifest version of a package made from one, unless that is its bitstream's date (packaged
-    // before T254) or "unknown". A backup and a large core of ours keep the row as it was.
-    const char *kind = g_bcw_origin == COR_ORIGIN_FOREIGN ? "packaged firmware" : (g_bcw_origin == COR_ORIGIN_BACKUP ? "backup of this board" : "full firmware");
-    const bool mver_ok = g_bcw_origin == COR_ORIGIN_FOREIGN && strncmp(g_bcw_mver, "bit ", 4) && strcmp(g_bcw_mver, "unknown");
+    // The Version row holds a version: what a foreign firmware gives itself (T254), else the manifest version of a .cor (a large core of ours: the one the boot menu shows,
+    // host_core.cc large_version), unless that is its bitstream's date (packaged before T254) or "unknown". A .cfw/.ue2 that names none says so; a packaged or backup
+    // origin is added after it.
+    p->keys_mode = 2;
+    const bool mver_ok = g_bcw_mver[0] && strncmp(g_bcw_mver, "bit ", 4) && strcmp(g_bcw_mver, "unknown");
     const char *ver = g_bcw.self_ver[0] ? g_bcw.self_ver : (mver_ok ? g_bcw_mver : "");
-    if (ver[0]) {
+    const char *kind = g_bcw_origin == COR_ORIGIN_FOREIGN ? "packaged firmware" : (g_bcw_origin == COR_ORIGIN_BACKUP ? "backup of this board" : "");
+    if (ver[0] && kind[0]) {
         snprintf(t, sizeof(t), "%s, %s", ver, kind);
         cell(&p->val[0], t);
+    } else if (ver[0]) {
+        cell(&p->val[0], ver);
+    } else if (kind[0]) {
+        snprintf(t, sizeof(t), "not stated, %s", kind);
+        cell(&p->val[0], t);
     } else {
-        cell(&p->val[0], kind);
+        cell(&p->val[0], "not stated");
     }
     cell(&p->val[1], "none, it replaces the host");
     cell(&p->val[2], g_bcw.part);
@@ -681,7 +694,7 @@ static void panel_full(HcPanel *p, const char *path)
     cell(&p->val[3], t);
     snprintf(t, sizeof(t), "%u B at 0x%X", (unsigned)g_bcw.app_len, (unsigned)g_bcw.app_load);
     cell(&p->val[4], t);
-    cell(&p->val[5], g_bcw.map == CFW_MAP_IDENTITY ? "map identity" : "map gideon_bl4");
+    cell(&p->val[5], g_bcw.map == CFW_MAP_IDENTITY ? "identity" : "gideon_bl4");
     int m = hc_in_menu(path);
     cell(&p->val[6], m >= 0 ? "in the boot menu" : "not in the menu");
     if (cfw_is_name(path)) {                                      // T137: a .cfw/.ue2 can be made into a .cor
@@ -851,7 +864,6 @@ void hc_net_texts(HcNetTexts *t)
     char fv[64];
     ftp_state_text(ftp_state_now(), g_st.net, fv, sizeof(fv));
     cell(&t->ftp, fv);
-    cell(&t->media, g_st.media[0] ? g_st.media : "(none)");
     char rv[96] = "";
     if (g_pl.rest_text) {
         g_pl.rest_text(g_st.net, rv, sizeof(rv));
@@ -863,13 +875,60 @@ void hc_net_texts(HcNetTexts *t)
     snprintf(v, sizeof(v), "%s%s%s", mod ? g_st.wifi.mac : "(none)", mod && g_st.wifi.module[0] ? "    " : "", mod ? g_st.wifi.module : "");
     cell(&t->wmac, v);
     const HcNav &nav = hc_nav();
-    cell(&t->note, nav.nnote[0] ? nav.nnote : "The WiFi is set under F8 (Settings, WiFi).", nav.nnote[0] ? nav.nnote_tone : HCT_MUTED);
+    cell(&t->note, nav.nnote[0] ? nav.nnote : "Ethernet and WiFi are set in the rows below.", nav.nnote[0] ? nav.nnote_tone : HCT_MUTED);
 }
 
 const char *hc_wifi_net_set_name(int i)
 {
     static const char *const id[NS_N] = { "radio", "dhcp", "ip", "mask", "gw", "dns" };
     return hc_item_title("settings/wifi", id[i]);
+}
+
+// T328 D13: the Ethernet page, as the WiFi page: three state lines, then the five rows; the four addresses are greyed while DHCP is on (Gideon's dhcp_change)
+const char *hc_eth_set_name(int i)
+{
+    static const char *const id[EN_N] = { "dhcp", "ip", "mask", "gw", "dns" };
+    return hc_item_title("settings/eth", id[i]);
+}
+
+const char *hc_eth_field_name(int row)
+{
+    static const char *const names[EN_N] = { "eth.dhcp", "eth.ip", "eth.mask", "eth.gw", "eth.dns" };
+    return row >= 0 && row < EN_N ? names[row] : "";
+}
+
+int hc_eth_row_of(const char *key)
+{
+    for (int i = 0; i < EN_N; i++) {
+        if (!strcmp(key, hc_eth_field_name(i))) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+void hc_eth_texts(HcEthTexts *t)
+{
+    memset(t, 0, sizeof(*t));
+    cell(&t->a, !g_st.ehave ? "No Ethernet interface" : g_st.elink ? "Link up" : "Link down", !g_st.ehave ? HCT_MUTED : g_st.elink ? HCT_OK : HCT_WARN);
+    cell(&t->b, g_st.enet ? g_st.eip : "(none)", g_st.enet ? HCT_INK : HCT_MUTED);
+    cell(&t->c, g_st.emac[0] ? g_st.emac : "(none)", g_st.emac[0] ? HCT_INK : HCT_MUTED);
+    for (int i = 0; i < EN_N; i++) {
+        const char *s = "";
+        bool dim = false;
+        if (!g_st.ecfg_ok) {
+            s = "(no Ethernet store)";
+            dim = true;
+        } else if (i == EN_DHCP) {
+            s = g_st.ecfg.dhcp ? "Enabled" : "Disabled";
+        } else {
+            s = i == EN_IP ? g_st.ecfg.ip : i == EN_MASK ? g_st.ecfg.netmask : i == EN_GW ? g_st.ecfg.gateway : g_st.ecfg.dns;
+            dim = g_st.ecfg.dhcp;                                       // used with DHCP off only (Gideon greys them)
+        }
+        cell(&t->val[i], s, dim ? HCT_MUTED : HCT_INK);
+        t->name_dim[i] = dim && i != EN_DHCP;
+    }
+    cell(&t->note, hc_nav().nnote, hc_nav().nnote_tone);
 }
 
 void hc_wifi_texts(HcWifiTexts *t)
@@ -904,34 +963,119 @@ void hc_wifi_texts(HcWifiTexts *t)
 // the declared id of a row (hostdecl.cc ITEMS: "settings.<id>")
 const char *hc_set_id(int kind)
 {
-    static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu" };
+    static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu", "format", "eth",
+                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "source", "source", "source", "source", "source", "source", "source", "source" };
+    static_assert(sizeof(id) / sizeof(id[0]) == SK_COUNT && SK_COUNT - SK_SRC0 == HC_REG_SRC_MAX, "one id per kind; a row per source");
     return kind >= 0 && kind < SK_COUNT ? id[kind] : "";
 }
 
 const char *hc_set_name(int kind) { return kind >= 0 && kind < SK_COUNT ? hc_item_title("settings", hc_set_id(kind)) : ""; }
 
-int hc_set_kinds(int *k)
+// T328 D4: F8's tabs. A row is on one tab (D2, D10, D11); the divider separates the options above it from the actions below it (D5, D11).
+static const char *const SET_TAB_TITLE[HC_SET_TABS] = { "Host menu", "Network", "Flash", "Registries" };
+
+int hc_set_kinds_of_tab(int tab, int *k)
 {
     int n = 0;
-    k[n++] = SK_BOOT;
-    k[n++] = SK_COREAPP;                         // T297 D16: how a large core starts, beside how the board starts
-    k[n++] = SK_HDMI;
-    k[n++] = SK_AV;
-    k[n++] = SK_AVCOL;
-    k[n++] = SK_JOYMENU;                         // T287 D1: whether a joystick moves the menus
-    if (HOSTAPP_FLASH_LOCK) {
-        k[n++] = SK_PROTECT;                     // T152 D9: only in a build with HOSTAPP_FLASH_LOCK
+    switch (tab) {
+    case 0:
+        k[n++] = SK_BOOT;
+        k[n++] = SK_COREAPP;                     // T297 D16: how a large core starts, beside how the board starts
+        k[n++] = SK_HDMI;
+        k[n++] = SK_AV;
+        k[n++] = SK_AVCOL;
+        k[n++] = SK_JOYMENU;                     // T287 D1: whether a joystick moves the menus
+        k[n++] = SK_SETUP;                       // T294 D6
+        k[n++] = SK_CORES;
+        k[n++] = SK_REPORT;                      // D5: the three actions end the tab, after the divider
+        k[n++] = SK_POWER_CYCLE;                 // T305 D1
+        k[n++] = SK_POWER_OFF;
+        break;
+    case 1:
+        k[n++] = SK_ETH;                         // D13
+        k[n++] = SK_WIFI;
+        k[n++] = SK_FTP;
+        k[n++] = SK_ESP;
+        break;
+    case 2:                                      // T327 D4: "Flash Health & Maintenance": the options, then the actions after the divider (T328 D11)
+        k[n++] = SK_APPSLOT;                     // T327 D6
+        if (HOSTAPP_FLASH_LOCK) {
+            k[n++] = SK_PROTECT;                 // T152 D9: only in a build with HOSTAPP_FLASH_LOCK
+        }
+        k[n++] = SK_FHBACKUP;                    // T327 D7
+        k[n++] = SK_FREELOST;
+        k[n++] = SK_COMPACT;
+        if (hc_nav().stab != 2 || hc_fh_has_copy()) {   // T327 Q10: only with a core copy on the drive (the shown tab reads it; another tab is not drawn)
+            k[n++] = SK_DELCOPY;
+        }
+        k[n++] = SK_FORMAT;                      // T327 D10
+        break;
+    case 3:                                      // T328 D14: Show test entries, then the registries (the official one first), then the row that adds one
+        k[n++] = SK_SHOWTEST;
+        for (int i = 0; i < hc_reg_count() && i < HC_REG_SRC_MAX; i++) {
+            k[n++] = SK_SRC0 + i;
+        }
+        k[n++] = SK_REGADD;
+        break;
     }
-    k[n++] = SK_WIFI;
-    k[n++] = SK_FTP;
-    k[n++] = SK_ESP;
-    k[n++] = SK_CORES;
-    k[n++] = SK_SETUP;                           // T294 D6
-    k[n++] = SK_REPORT;
-    k[n++] = SK_POWER_CYCLE;                     // T305 D1: the last two rows of the page
-    k[n++] = SK_POWER_OFF;
     return n;
 }
+
+int hc_set_kinds(int *k) { return hc_set_kinds_of_tab(hc_nav().stab, k); }
+
+int hc_set_tab_of(int kind)
+{
+    for (int t = 0; t < HC_SET_TABS; t++) {
+        int k[HC_SET_KINDS_CAP], n = hc_set_kinds_of_tab(t, k);
+        for (int i = 0; i < n; i++) {
+            if (k[i] == kind) {
+                return t;
+            }
+        }
+    }
+    return -1;
+}
+
+int hc_set_divider(int tab)
+{
+    int k[HC_SET_KINDS_CAP], n = hc_set_kinds_of_tab(tab, k);
+    for (int i = 0; i < n; i++) {
+        if ((k[i] == SK_REPORT || k[i] == SK_FREELOST || k[i] == SK_FORMAT || k[i] == SK_SRC0 || k[i] == SK_REGADD) && i > 0) {   // D11: the first action; tab 4: the first registry
+            return i;
+        }
+    }
+    return -1;
+}
+
+bool hc_set_is_action(int kind) { return kind == SK_FREELOST || kind == SK_COMPACT || kind == SK_DELCOPY || kind == SK_FORMAT; }
+
+int hc_set_foot(void)
+{
+    if (hc_nav().pw_ask) {
+        return HCF_SET_ASK;                                    // T305: the question's keys while it stands
+    }
+    if (hc_nav().stab == 0) {
+        return HCF_SET;
+    }
+    if (hc_nav().stab == 3) {
+        return HCF_SET_REG;                                    // T328 D14: tab 4 names A and DEL
+    }
+    if (hc_nav().stab == 2) {                                  // T327 S7 (UX review 2026-12-18): an action row says RETURN run, a running job only <- stops
+        if (hc_fh_busy()) {
+            return hc_fh_stoppable() ? HCF_SET_JOB : HCF_SET_WRITE;
+        }
+        int k[HC_SET_KINDS_CAP];
+        const int n = hc_set_kinds(k), i = hc_nav().ssel;
+        if (i >= 0 && i < n && hc_set_is_action(k[i])) {
+            return HCF_SET_ACT;
+        }
+    }
+    return HCF_SET_TAB;
+}
+
+char hc_set_letter(int kind) { return kind == SK_REPORT ? 'B' : kind == SK_POWER_CYCLE ? 'P' : kind == SK_POWER_OFF ? 'O' : kind == SK_REGADD ? 'A' : 0; }   // T328 D14: A adds a registry
+const char *hc_set_tab_title(int tab) { return tab >= 0 && tab < HC_SET_TABS ? SET_TAB_TITLE[tab] : ""; }
+bool hc_set_tab_has_data(int tab) { return tab == 1 || tab == 2; }
 
 void hc_set_report_name(const char *name) { snprintf(g_rep_last, sizeof(g_rep_last), "%s", name); }
 
@@ -988,14 +1132,8 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
     case SK_PROTECT:
         name = hc_set_name(SK_PROTECT);
         snprintf(v, sizeof(v), "%s", flashprot_enabled() ? "on" : "off");
-        if (with_help) {
-            static char prot_help[240];
-            char st[120];
-            flashprot_status_text(st, sizeof(st));
-            snprintf(prot_help, sizeof(prot_help), "%s %s", flashprot_enabled() ? "On: a large core gets the machine with the host and its app (flash 0x000000-0x3FFFFF) locked until power-off."
-                                                                                 : "Off: a large core can write the whole flash, the host and its app included.", st);
-            help = prot_help;
-        }
+        help = flashprot_enabled() ? "On: a large core's start locks the host and its app (flash 0x000000-0x3FFFFF) until power-off. LEFT/RIGHT: off."
+                                   : "Off: a large core can write the whole flash, the host included. LEFT/RIGHT: on, locks it until power-off.";   // UX review 2026-12-18: what it does and the key; the status registers are in the log at the handover
         break;
     case SK_WIFI:
         name = hc_set_name(SK_WIFI);
@@ -1008,6 +1146,11 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         help = "Switches the FTP file service. Stored in host.cfg; the listener follows at once, a connection that is already open ends with its session.";
         break;
     }
+    case SK_ETH:
+        name = hc_set_name(SK_ETH);
+        snprintf(v, sizeof(v), "open");
+        help = "Use DHCP or static addresses for the Ethernet port, and the state of the link and the address in use. Saved at once and applied to the running interface.";
+        break;
     case SK_ESP:
         name = hc_set_name(SK_ESP);
         snprintf(v, sizeof(v), "open");
@@ -1036,6 +1179,62 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         name = hc_set_name(SK_POWER_OFF);
         help = "RETURN asks first, then the ESP32 control module switches the board off. What is running ends; the power button starts it again.";
         break;
+    case SK_FORMAT:
+        name = hc_set_name(SK_FORMAT);
+        help = "RETURN asks first, then the flash drive /Flash is formatted: every file on it is erased (boot menu, settings, ROMs). Copy them back by FTP afterwards.";
+        break;
+    case SK_APPSLOT:
+        name = hc_set_name(SK_APPSLOT);
+        snprintf(v, sizeof(v), "%u clusters (%u KiB)", (unsigned)hc_fh_app_slot(), (unsigned)hc_fh_app_slot() * 4);
+        help = "The room of the application slot in /Flash/trx: a large core's program must fit. LEFT/RIGHT change it by 64 clusters (256 KiB); stored at once, the slot follows at the next start.";
+        break;
+    case SK_FHBACKUP:
+        name = hc_set_name(SK_FHBACKUP);
+        snprintf(v, sizeof(v), "%s", hc_fh_backup_text());
+        help = "LEFT/RIGHT: DDR2 (fast) or the SD card / USB stick (survives a power cut).";
+        break;
+    case SK_FREELOST: {
+        name = hc_set_name(SK_FREELOST);
+        const char *why = hc_nav().stab == 2 ? hc_fh_free_why(0) : 0;     // Q8: while there is nothing to free (or the drive cannot be), the help says it
+        help = why ? why : "RETURN gives the clusters back that the FAT marks used and no file holds. No file changes.";
+        break;
+    }
+    case SK_COMPACT: {
+        name = hc_set_name(SK_COMPACT);
+        const char *why = hc_nav().stab == 2 ? hc_fh_compact_why(0) : 0;
+        if (why) {
+            help = why;
+            break;
+        }
+        help = "RETURN asks first, then every file of /Flash is copied to the backup place and written back in one run each: the free space becomes one run. <- stops it before it deletes.";
+        break;
+    }
+    case SK_DELCOPY:
+        name = hc_set_name(SK_DELCOPY);
+        help = "RETURN asks first, then the copy of the last large core in /Flash/legacy is deleted. It is a cache: the next start of a large core writes it again.";
+        break;
+    case SK_SHOWTEST:
+        name = hc_set_name(SK_SHOWTEST);
+        snprintf(v, sizeof(v), "%s", hc_reg_show_test() ? "On" : "Off");
+        help = hc_reg_show_test() ? "On: F5 Download lists the registries' test entries too, marked test. They are not releases."
+                                  : "Off: F5 Download lists the stable entries only. On lists the test entries too, marked test.";
+        break;
+    case SK_REGADD:
+        name = hc_set_name(SK_REGADD);
+        help = "RETURN or A opens the entry field: type the URL of a registry repository on GitHub. F5 Download lists its cores beside the official ones.";
+        break;
+    default:
+        if (kind >= SK_SRC0 && kind < SK_COUNT) {
+            static char src_help[320];
+            const int i = kind - SK_SRC0;
+            name = hc_reg_name(i);
+            snprintf(v, sizeof(v), "%s", hc_reg_official(i) ? "default" : "");
+            snprintf(src_help, sizeof(src_help), hc_reg_official(i) ? "%s - the official registry, read first. It stays: it has no DEL."
+                                                                    : "%s - added by URL. DEL removes it after a question; its cores stay installed and show as no source in F5.",
+                     hc_reg_url(i));
+            help = src_help;
+        }
+        break;
     }
 }
 
@@ -1051,7 +1250,9 @@ bool hc_set_toggle_state(int kind)
 const char *hc_set_key_name(int kind)
 {
     static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
-                                     "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu" };
+                                     "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu", "settings.format", "settings.eth",
+                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd",
+                                     "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source" };
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";
 }
 
@@ -1228,10 +1429,9 @@ int dump_net(char *out, int cap)
     Out o = { out, cap, 0 };
     static HcNetTexts t;
     hc_net_texts(&t);
-    o.add("page net|%s|%s\n", hc_page_title("net"), hc_foot(HCF_NET));
+    o.add("page net|%s|%s\n", hc_page_title("net"), hc_foot(HCF_SET_TAB));
     cellrow(o, hc_item_title("net", "ethernet"), t.eth);
     cellrow(o, hc_item_title("net", "ftp"), t.ftp);
-    cellrow(o, hc_item_title("net", "media"), t.media);
     cellrow(o, "REST", t.rest);
     cellrow(o, hc_item_title("net", "wifi_state"), t.wst);
     cellrow(o, hc_item_title("net", "wifi_net"), t.wnet);
@@ -1241,16 +1441,69 @@ int dump_net(char *out, int cap)
     return o.n;
 }
 
+int dump_download(char *out, int cap)
+{
+    Out o = { out, cap, 0 };
+    static HcDlView v;
+    hc_dl_view(&v);
+    o.add("page download|%s|%s\n", hc_page_title("download"), hc_dl_foot(&v));
+    if (v.state == HDL_CLOSED) {                                // F5 is not open: no registry was read
+        return o.n;
+    }
+    o.add("  sub|%s\n", v.sub);
+    if (v.state == HDL_GATE || v.state == HDL_NOCLIENT || v.state == HDL_NOINDEX) {
+        for (int i = 0; v.state == HDL_GATE && i < 4; i++) {
+            o.add("  gate|%s|%s|%s\n", v.gate_lab[i], v.gate_val[i], tone_name(v.gate_tone[i]));
+        }
+        o.add("  why|%s\n", v.why);
+        return o.n;
+    }
+    for (int k = 0; k < v.rows && v.first + k < v.n; k++) {
+        const HcDlRow &r = v.row[k];
+        o.add("  row|%s|%s|%s|%s|%s|%s%s\n", r.name, r.ver, r.reg, r.mark, tone_name(r.mark_tone), r.host ? "HOST " : "", v.first + k == v.sel ? "SEL" : "");
+    }
+    if (v.pos[0]) {
+        o.add("  pos|%s\n", v.pos);
+    }
+    if (v.empty[0]) {
+        o.add("  empty|%s\n", v.empty);
+    }
+    if (v.busy) {
+        o.add("  bar|%s|%s|%s|%s|%s\n", v.ptitle, v.pwhat, v.pbytes, v.ppct, v.pstep);
+    }
+    o.add("  help|%s\n", v.help);
+    o.add("  note|%s|%s\n", v.note, tone_name(v.note_tone));
+    return o.n;
+}
+
+
 int dump_settings(char *out, int cap)
 {
     Out o = { out, cap, 0 };
-    o.add("page settings|%s|%s\n", hc_page_title("settings"), hc_foot(hc_nav().pw_ask ? HCF_SET_ASK : HCF_SET));     // T305: the question's keys while it stands
-    int k[HC_SET_SLOTS], n = hc_set_kinds(k);
-    for (int i = 0; i < n; i++) {
-        char v[64];
-        const char *name, *help;
-        hc_set_row_text(k[i], name, v, help, true);
-        o.add("  %s|%s|%s|%s|%s\n", hc_set_key_name(k[i]), name, v, help, i == hc_nav().ssel ? "SEL" : "");
+    o.add("page settings|%s|%s\n", hc_page_title("settings"), hc_foot(hc_set_foot()));
+    for (int t = 0; t < HC_SET_TABS; t++) {                    // every tab's rows (D4); the selection mark only on the tab that is shown
+        o.add("  tab %d|%s|%s\n", t + 1, hc_set_tab_title(t), t == hc_nav().stab ? "SHOWN" : "");
+        if (t == 2 && t == hc_nav().stab) {                    // T327 D4: the drive's data, on the tab that is shown (the check reads the drive)
+            static HcFhView fv;
+            hc_fh_view(&fv, 80);
+            char map[2 * 80 + 2];
+            int m = 0;
+            for (int c = 0; c < fv.ncell && m < (int)sizeof(map) - 1; c++) {
+                map[m++] = ".SFL"[fv.cell[c] & 3];
+            }
+            map[m] = 0;
+            o.add("    map|%u per cell|%s\n", (unsigned)fv.per_cell, map);
+            for (int i = 0; i < HC_FH_LINES; i++) {
+                o.add("    data|%s|%s|%s\n", fv.lab[i], fv.val[i], tone_name(fv.tone[i]));
+            }
+        }
+        int k[HC_SET_KINDS_CAP], n = hc_set_kinds_of_tab(t, k);
+        for (int i = 0; i < n; i++) {
+            char v[64];
+            const char *name, *help;
+            hc_set_row_text(k[i], name, v, help, true);
+            o.add("    %s|%s|%s|%s|%s%s\n", hc_set_key_name(k[i]), name, v, help, hc_set_divider(t) == i ? "DIV " : "", t == hc_nav().stab && i == hc_nav().ssel ? "SEL" : "");
+        }
     }
     return o.n;
 }
@@ -1266,6 +1519,22 @@ int dump_wifi(char *out, int cap)
     cellrow(o, hc_item_title("settings/wifi", "addr"), t.c);
     for (int i = 0; i < NS_N; i++) {
         o.add("  %s|%s|%s|%s|%s%s\n", hc_wifi_field_name(i), hc_wifi_net_set_name(i), t.val[i].text, tone_name(t.val[i].tone), t.name_dim[i] ? "dim " : "", i == hc_nav().nsel ? "SEL" : "");
+    }
+    cellrow(o, "note", t.note);
+    return o.n;
+}
+
+int dump_eth(char *out, int cap)
+{
+    Out o = { out, cap, 0 };
+    static HcEthTexts t;
+    hc_eth_texts(&t);
+    o.add("page settings/eth|%s|%s\n", hc_page_title("settings/eth"), hc_foot(HCF_ET));
+    cellrow(o, hc_item_title("settings/eth", "state"), t.a);
+    cellrow(o, hc_item_title("settings/eth", "addr"), t.b);
+    cellrow(o, hc_item_title("settings/eth", "mac"), t.c);
+    for (int i = 0; i < EN_N; i++) {
+        o.add("  %s|%s|%s|%s|%s%s\n", hc_eth_field_name(i), hc_eth_set_name(i), t.val[i].text, tone_name(t.val[i].tone), t.name_dim[i] ? "dim " : "", i == hc_nav().nsel ? "SEL" : "");
     }
     cellrow(o, "note", t.note);
     return o.n;
@@ -1304,10 +1573,12 @@ int dump_colors(char *out, int cap)
 const HcPageDef HC_PAGES[] = {
     { "menu", dump_menu },
     { "browse", dump_browse },
+    { "download", dump_download },
     { "edit", dump_edit },
     { "net", dump_net },
     { "settings", dump_settings },
     { "settings/wifi", dump_wifi },
+    { "settings/eth", dump_eth },
     { "settings/cores", dump_cores },
     { "colors", dump_colors },
 };

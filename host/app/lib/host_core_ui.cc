@@ -22,6 +22,11 @@
 #include <stdio.h>
 #include <string.h>
 #include "hostsetup.h"
+#include "host_core_dl.h"
+#include "fmtconfirm.h"
+#include "host_core_fh.h"
+#include "host_core_flow_wifi.h"
+#include "regclient.h"
 
 namespace {
 
@@ -44,6 +49,11 @@ void hc_ui_init(const HcUiEnv *e)
 void hc_ui_changed(void) { g_changed = true; }
 void hc_ui_web_arg(int a) { g_web_arg = a; }
 static bool g_remote_ask;
+// T327 Q7 review: the question of Format / Compact / Delete the core copy takes a board RETURN only as a new press, by the rule of fmtconfirm.h (T111): not within
+// FMTC_MIN_GAP_MS of the question opening (the first repeat of a held key comes 250-660 ms after the press), and not within FMTC_REPEAT_MS of the previous RETURN,
+// which counts as the previous one even when it was ignored (a held key repeats faster than that, so holding RETURN never answers). The host has no flag for a repeat.
+static uint32_t g_ask_t;                      // when the question opened (hc_now_ms)
+static uint32_t g_ask_ret;                    // the last board RETURN while it is open (the one that opened it first)
 static char g_web_cfg_path[200], g_web_cfg_name[CONFIG_NAME_MAX + 1];
 void hc_ui_web_config(const char *path, const char *name)
 {
@@ -75,7 +85,8 @@ void hc_ui_cfg_after(int r)
 {
     g_changed = true;
     if (r == HCR_SAVE_FAILED) {
-        hc_ui_note("cannot save Flash:/boot.cfg", HCT_BAD);
+        char b[96];
+        hc_ui_note(hc_save_failed_text(b, sizeof(b), "cannot save Flash:/boot.cfg"), HCT_BAD);
     }
 }
 
@@ -105,9 +116,46 @@ void hc_ui_go(int view)
         }
     }
     hc_fo_replace_drop();                     // T139: a pending question ends with the view
+    const int from = hc_nav().view;
+    if (from == HCV_DOWNLOAD && view != HCV_DOWNLOAD && hc_dl_reading()) {
+        return;                               // D10: the read task is inside the registry client; nothing leaves F5 until it has ended
+    }
+    if (from == HCV_DOWNLOAD && view != HCV_DOWNLOAD) {
+        hc_dl_leave();                        // T239.4.2 D9: the registry client is given back when F5 is left
+    }
     hc_nav_go(view);
+    if (view == HCV_SET && from != HCV_SET) {
+        hc_ui_set_tab_enter();                // the tab F8 reopens on reads what it shows (tab 3 the drive, tab 4 the sources)
+    }
     if (g_env.show) {
         g_env.show(g_env.ctx, view);
+    }
+    if (view == HCV_DOWNLOAD && from != HCV_DOWNLOAD) {
+        hc_dl_enter();                        // T328 D20, T239.4.2: the gate and the index of every source, after the page says it reads them
+    }
+}
+
+// T328 D4: F8's tab changes. Every path that picks a tab comes here (the digits, nav.net, a coach step, the model's focus and step): the tab that comes up
+// reads what it shows (hc_ui_set_tab_enter), at once while F8 is up, else when hc_ui_go opens F8 on it. Picking the tab that is up reads nothing.
+void hc_ui_set_tab(int tab)
+{
+    const int t0 = hc_nav().stab;
+    hc_nav_set_tab(tab);
+    if (hc_nav().stab != t0 && hc_nav().view == HCV_SET) {
+        hc_ui_set_tab_enter();
+    }
+}
+
+// T327 S7, T328 D14: a tab of F8 is opened: tab 3 reads the drive again, tab 4 the list of sources
+void hc_ui_set_tab_enter(void)
+{
+    if (hc_nav().stab == 2) {
+        hc_fh_invalidate();
+        if (hc_fh_note()[0]) {
+            hc_ui_note(hc_fh_note(), HCT_WARN);      // T327 D6: the core larger than the setting, named in a note that says to raise the value
+        }
+    } else if (hc_nav().stab == 3) {
+        hc_reg_refresh();
     }
 }
 
@@ -140,8 +188,8 @@ int hc_ui_view_ctx(void)
     case HCV_MENU: return HCX_MENU;
     case HCV_BROWSE: return hc_fo_replace_pending() ? (hc_fo_replace_is_reg() ? HCX_BROWSE_ASK_REG : HCX_BROWSE_ASK) : v.br_mode == HCB_INSPECT ? HCX_BROWSE_INSPECT : v.br_mode == HCB_PICK ? HCX_BROWSE_PICK : HCX_BROWSE;
     case HCV_EDIT: return HCX_EDIT;
-    case HCV_SET: return v.pw_ask ? HCX_SET_ASK : v.cm_mode == HCM_ASK1 ? HCX_CORES_ASK1 : v.cm_mode == HCM_ASK2 ? HCX_CORES_ASK2 : v.cm_mode != HCM_OFF ? HCX_CORES : v.wm_mode ? HCX_WIFI : HCX_SET;
-    case HCV_NET: return HCX_NET;
+    case HCV_SET: return v.pw_ask ? HCX_SET_ASK : v.cm_mode == HCM_ASK1 ? HCX_CORES_ASK1 : v.cm_mode == HCM_ASK2 ? HCX_CORES_ASK2 : v.cm_mode != HCM_OFF ? HCX_CORES : v.wm_mode ? HCX_WIFI : v.em_mode ? HCX_ETH : HCX_SET;
+    case HCV_DOWNLOAD: return hc_dl_ctx();
     case HCV_COLORS: return HCX_COLORS;
     }
     return HCX_MENU;
@@ -293,7 +341,8 @@ void hc_ui_settings_change(int kind, int dir)
     case SK_COREAPP: {                                   // T297 D16: two values, every key flips
         bool flash = !hs_app_flash();
         if (!hs_app_flash_set(flash)) {
-            hc_ui_note("Core program: host.cfg could not be written", HCT_BAD);
+            char b[96];
+            hc_ui_note(hc_save_failed_text(b, sizeof(b), "Core program: host.cfg could not be written"), HCT_BAD);
             break;
         }
         hc_ui_note(flash ? "Core program: Flash - later starts are fast starts" : "Core program: SD card - no fast start for large cores", HCT_HOST);
@@ -302,7 +351,8 @@ void hc_ui_settings_change(int kind, int dir)
     case SK_JOYMENU: {                                   // T287 D1: two values, every key flips
         bool on = !hs_joystick_menu();
         if (!hs_joystick_menu_set(on)) {
-            hc_ui_note("Joystick in menus: host.cfg could not be written", HCT_BAD);
+            char b[96];
+            hc_ui_note(hc_save_failed_text(b, sizeof(b), "Joystick in menus: host.cfg could not be written"), HCT_BAD);
             break;
         }
         hc_ui_note(on ? "Joystick in menus: On - a core follows at its next start" : "Joystick in menus: Off - the menus answer the keyboard only", HCT_HOST);
@@ -325,6 +375,11 @@ void hc_ui_settings_change(int kind, int dir)
     case SK_WIFI:
         if (dir > 0) {
             hc_nav_wifi_open();
+        }
+        break;
+    case SK_ETH:                                         // T328 D13: opens the Ethernet page over the tab, as WiFi opens its page
+        if (dir > 0) {
+            hc_nav_eth_open();
         }
         break;
     case SK_FTP: {
@@ -360,6 +415,90 @@ void hc_ui_settings_change(int kind, int dir)
             }
         }
         break;
+    case SK_FORMAT:
+        if (dir > 0) {                                  // T327 D10: asks first, as Power cycle does; nothing runs before the answer
+            if (const char *b = hc_fh_blocked()) {      // review 2, finding 8: as Compact: not while a flash job or another task holds the drive (it would freeze the menu for a rewrite)
+                hc_ui_note(b, HCT_WARN);
+                break;
+            }
+            const char *q = "Format /Flash? Every file on it is erased. RETURN = yes, <- = no";
+            hc_nav_rw().pw_ask = 3;
+            g_ask_t = g_ask_ret = hc_now_ms();
+            hc_ui_note(q, HCT_WARN);
+            if (g_env.ask) {
+                g_env.ask(g_env.ctx, q, KEY_RETURN, KEY_ESCAPE);
+            }
+        }
+        break;
+    case SK_APPSLOT: {                                   // T327 D6: 64 clusters a step, in its row
+        char m[120];
+        hc_fh_app_slot_step(dir, m, sizeof(m));
+        hc_ui_note(m, strstr(m, "could not") ? HCT_BAD : HCT_HOST);
+        break;
+    }
+    case SK_FHBACKUP: {                                  // T327 D7: DDR2 or the medium MultiCore runs from
+        char m[120];
+        hc_fh_backup_step(m, sizeof(m));
+        hc_ui_note(m, HCT_HOST);
+        break;
+    }
+    case SK_FREELOST:
+        if (dir > 0) {                                  // frees only what no file holds: no question
+            char m[160];
+            if (const char *b = hc_fh_blocked()) {      // T327: a flash job, the drive's lock in another task (the boot check) or an FTP upload; first: a busy drive says so, never a stale reason
+                hc_ui_note(b, HCT_WARN);
+                break;
+            }
+            hc_fh_invalidate();                         // Q8 review: the reason is taken from the drive as it is now, not from the page's last read (an FTP upload, a stick put in)
+            int tone = HCT_MUTED;
+            if (const char *why = hc_fh_free_why(&tone)) {   // Q8: nothing to free, or the drive is damaged: said at once, nothing runs
+                hc_ui_note(why, tone);
+                break;
+            }
+            const bool ok = hc_fh_free_lost(m, sizeof(m));
+            hc_ui_note(m, ok ? HCT_OK : HCT_BAD);
+        }
+        break;
+    case SK_COMPACT:
+    case SK_DELCOPY:
+        if (dir > 0) {                                  // T327 D4, D7: asks first, as Format does; the question of Compact names the backup place
+            if (const char *b = hc_fh_blocked()) {      // T327: as above; the action checks again when it is answered
+                hc_ui_note(b, HCT_WARN);
+                break;
+            }
+            if (kind == SK_COMPACT) {
+                int tone = HCT_MUTED;
+                hc_fh_invalidate();                     // Q8 review: read again, the backup place too, before the reason is taken
+                if (const char *why = hc_fh_compact_why(&tone)) {   // Q8: nothing to compact, or the drive is damaged: said at once, no question, no backup
+                    hc_ui_note(why, tone);
+                    break;
+                }
+            }
+            char q[200];
+            if (kind == SK_COMPACT) {
+                hc_fh_compact_ask(q, sizeof(q));
+            } else {
+                snprintf(q, sizeof(q), "Delete the core copy in /Flash/legacy? RETURN = yes, <- = no");
+            }
+            hc_nav_rw().pw_ask = kind == SK_COMPACT ? 4 : 5;
+            g_ask_t = g_ask_ret = hc_now_ms();
+            hc_ui_note(q, HCT_WARN);
+            if (g_env.ask) {
+                g_env.ask(g_env.ctx, q, KEY_RETURN, KEY_ESCAPE);
+            }
+        }
+        break;
+    case SK_SHOWTEST: {                                  // T239.4.2 D6, S30: in its row (T328 D12)
+        char m[120];
+        const bool ok = hc_reg_show_test_toggle(m, sizeof(m));
+        hc_ui_note(m, ok ? HCT_HOST : HCT_BAD);
+        break;
+    }
+    case SK_REGADD:
+        if (dir > 0) {
+            hc_ui_reg_add_open(0);                       // the service's step (no key opened it); RETURN and RIGHT pass their key (settings_key)
+        }
+        break;
     case SK_REPORT:
         if (dir > 0 && g_env.report) {
             char nm[40], why[64];
@@ -392,15 +531,74 @@ void hc_ui_power_ask_end(void)
     }
 }
 
+static int g_reg_ask;                                   // the source the question of DEL is about (pw_ask 6)
+
+// T328 D14, T239.4.2 D1: A (or RETURN on "Add registry by URL") opens the entry field; RETURN there adds the typed address, the note says what came of it
+static void reg_added(void *, const char *text)
+{
+    char m[200];
+    const bool ok = hc_reg_add(text, m, sizeof(m));
+    hc_ui_note(m, ok ? HCT_OK : HCT_BAD);
+}
+
+void hc_ui_reg_add_open(int open_key)
+{
+    if (!g_env.wifi || !g_env.job) {
+        hc_ui_note("There is no entry field on this screen.", HCT_BAD);
+        return;
+    }
+    hc_note_clear();
+    g_env.job(g_env.ctx, hc_text_entry_job(*g_env.wifi, "Add registry", "The URL of the registry repository, like https://github.com/owner/registry", "https://github.com/",
+                                           RC_URL_MAX - 1, open_key, reg_added, 0));
+}
+
 namespace {
 
 // T305 D2, S5: RETURN runs what the question asked; every other key ends it, nothing runs
 void power_answer(int act)
 {
-    const bool off = hc_nav().pw_ask == 2;
+    const int q = hc_nav().pw_ask;
+    const bool off = q == 2, format = q == 3;
     hc_ui_power_ask_end();
     if (act != HCA_SET_POWER_YES) {
         hc_ui_note("Not done. Nothing was changed.", HCT_MUTED);
+        return;
+    }
+    if (q == 4 || q == 5 || q == 6) {                   // T327 D4: Compact, Delete the core copy; T328 D16: remove a registry
+        char m[200];
+        bool ok;
+        if (q == 4) {
+            ok = hc_fh_compact(m, sizeof(m));
+        } else if (q == 5) {
+            ok = hc_fh_delete_copy(m, sizeof(m));
+        } else {
+            ok = hc_reg_remove(g_reg_ask, m, sizeof(m));
+        }
+        int kinds[HC_SET_KINDS_CAP];
+        const int was = hc_nav().ssel;
+        int cnt = hc_set_kinds(kinds);
+        if (q == 5 && was > 0 && (was >= cnt || kinds[was] != SK_DELCOPY)) {
+            hc_nav_set_ssel(was - 1);                   // Q10 review: the row is gone: the one before it (Compact), never the destructive Format that moved up under a held RETURN
+        }
+        hc_nav_clamp_ssel(cnt);                         // a row may be gone (a removed registry; Q10: the core copy that was deleted): the selection stays on a row
+        hc_ui_note(m, ok ? HCT_OK : HCT_BAD);
+        return;
+    }
+    if (format) {                                       // T327 D10
+        const char *why = "not on this screen";
+        const bool ok = g_env.format_flash && g_env.format_flash(g_env.ctx, &why);
+        hc_fh_invalidate();                             // tab 3 reads the drive again, formatted or not: a failed format may have written part of it
+        {
+            int kinds[HC_SET_KINDS_CAP];
+            hc_nav_clamp_ssel(hc_set_kinds(kinds));     // Q10: a formatted drive has no core copy: its row is gone, the selection stays on a row
+        }
+        if (ok) {
+            hc_ui_note("/Flash formatted. Copy your files back by FTP.", HCT_OK);
+        } else {
+            char m[120];
+            snprintf(m, sizeof(m), "Format failed: %s", why);
+            hc_ui_note(m, HCT_BAD);
+        }
         return;
     }
     const char *why = "no control module on this screen";
@@ -430,11 +628,74 @@ void settings_key(int act, int rawk)
         g_changed = true;
         return;
     }
-    int kinds[HC_SET_SLOTS], n = hc_set_kinds(kinds);
+    if (hc_nav().em_mode) {
+        hc_ui_eth_key(act, rawk);
+        g_changed = true;
+        return;
+    }
+    g_changed = true;
+    if (act >= HCA_SET_TAB1 && act <= HCA_SET_TAB4) {                       // T328 D4: the digits pick the tab
+        hc_note_clear();
+        hc_ui_set_tab(act - HCA_SET_TAB1);
+        return;
+    }
+    if (act == HCA_REG_ADD || act == HCA_REG_REMOVE) {                     // T328 D14, D16: tab 4's A and DEL
+        if (hc_nav().stab != 3) {
+            return;
+        }
+        int kinds[HC_SET_KINDS_CAP], n = hc_set_kinds(kinds);
+        if (act == HCA_REG_ADD) {
+            for (int i = 0; i < n; i++) {
+                if (kinds[i] == SK_REGADD) {
+                    hc_nav_set_ssel(i);
+                }
+            }
+            hc_ui_reg_add_open(rawk);
+            return;
+        }
+        const int k = n ? kinds[hc_nav().ssel] : -1;
+        char q[160];
+        if (k >= SK_SRC0 && k < SK_COUNT && hc_reg_remove_ask(k - SK_SRC0, q, sizeof(q))) {
+            g_reg_ask = k - SK_SRC0;
+            hc_nav_rw().pw_ask = 6;
+            hc_ui_note(q, HCT_WARN);
+            if (g_env.ask) {
+                g_env.ask(g_env.ctx, q, KEY_RETURN, KEY_ESCAPE);
+            }
+        } else if (k == SK_SRC0 && hc_reg_official(0)) {
+            hc_ui_note("The official registry stays: it has no DEL.", HCT_MUTED);
+        }
+        return;
+    }
+    if (act == HCA_NET_COLORS) {                                            // the colour test: tab 1's foot names it
+        if (hc_nav().stab == 0) {
+            hc_nav_colors_open();
+        }
+        return;
+    }
+    int kinds[HC_SET_KINDS_CAP], n = hc_set_kinds(kinds);
+    hc_nav_clamp_ssel(n);                                                   // the list may have lost a row since the selection was made (Q10: the core copy)
+    if (act == HCA_SET_KEY_REPORT || act == HCA_SET_KEY_CYCLE || act == HCA_SET_KEY_OFF) {      // T328 D5: the letter of an action row does what RETURN on it does (tab 1)
+        const int kind = act == HCA_SET_KEY_REPORT ? SK_REPORT : act == HCA_SET_KEY_CYCLE ? SK_POWER_CYCLE : SK_POWER_OFF;
+        for (int i = 0; hc_nav().stab == 0 && i < n; i++) {
+            if (kinds[i] == kind) {
+                hc_nav_set_ssel(i);
+                hc_ui_settings_change(kind, 1);
+            }
+        }
+        return;
+    }
+    if (n == 0) {                                                           // a tab with no rows
+        return;
+    }
     if (hc_nav_settings_act(act, n)) {
         hc_note_clear();                    // S9: the note of the last change belongs to that row; it goes when the selection moves
     } else if (kinds[hc_nav().ssel] == SK_HDMI && act == HCA_SET_ACTIVATE) {
         hc_ui_pm_open();
+    } else if (kinds[hc_nav().ssel] == SK_REGADD && (act == HCA_SET_ACTIVATE || act == HCA_SET_INC)) {
+        hc_ui_reg_add_open(rawk);           // the key that opened the field: its auto-repeat is not typed into it, as with A (above) and the WiFi page
+    } else if ((act == HCA_SET_DEC || act == HCA_SET_INC) && hc_set_is_action(kinds[hc_nav().ssel])) {
+        // T327 Q7 (Alex 2026-12-19): only RETURN runs an action row of tab 3 (Free lost clusters, Compact, Delete the core copy, Format flash drive); LEFT and RIGHT do nothing there
     } else if (act == HCA_SET_DEC || act == HCA_SET_INC || act == HCA_SET_ACTIVATE) {
         hc_ui_settings_change(kinds[hc_nav().ssel], act == HCA_SET_DEC ? -1 : 1);
     }
@@ -473,6 +734,23 @@ void hc_ui_wifi_key(int act, int rawk)
             hc_ui_wifi_forget_arm();
         } else if (wr == HCW_JOB && job) {
             g_env.job(g_env.ctx, job);                       // the access point list, the entry fields: modal pages the screen steps
+        }
+    }
+    g_changed = true;
+}
+
+// T328 D13: the keys of the Ethernet page: the WiFi page's rows (Use DHCP and the four addresses, the same flow) on the cable's store. Its rows are the WiFi rows NS_DHCP .. NS_DNS.
+void hc_ui_eth_key(int act, int rawk)
+{
+    hc_nnote_clear();
+    if (act == HCA_BACK) {
+        hc_nav_eth_close();
+        return;
+    }
+    if (!hc_nav_wifi_act(act, EN_N)) {
+        HcJob *job = 0;
+        if (g_env.eth && hc_wifi_key(*g_env.eth, act, hc_nav().nsel + NS_DHCP, rawk, false, &job) == HCW_JOB && job) {
+            g_env.job(g_env.ctx, job);                       // a typed address: the entry field is a modal page the screen steps
         }
     }
     g_changed = true;
@@ -704,8 +982,8 @@ int nav_act_of_view(int view)
     switch (view) {
     case HVW_MENU: return HCA_NAV_MENU;
     case HVW_BROWSE: return HCA_NAV_BROWSE;
+    case HVW_DOWNLOAD: return HCA_NAV_DOWNLOAD;
     case HVW_EDIT: return HCA_NAV_EDIT;
-    case HVW_NET: return HCA_NAV_NET;
     case HVW_SET: return HCA_NAV_SETTINGS;
     }
     return HCA_NONE;
@@ -984,8 +1262,9 @@ void hc_ui_input(int k, HcUiResult *res)
     switch (act) {
     case HCA_NAV_MENU: hc_ui_go(HCV_MENU); res->redraw = true; return;
     case HCA_NAV_BROWSE: hc_ui_go(HCV_BROWSE); res->redraw = true; return;
+    case HCA_NAV_DOWNLOAD: hc_ui_go(HCV_DOWNLOAD); res->redraw = true; return;
     case HCA_NAV_EDIT: hc_ui_go(HCV_EDIT); res->redraw = true; return;
-    case HCA_NAV_NET: hc_ui_go(HCV_NET); res->redraw = true; return;
+    case HCA_NAV_NET: hc_ui_set_tab(1); hc_ui_go(HCV_SET); res->redraw = true; return;      // T328: the old F7 page's name is F8 tab 2 Network (no key)
     case HCA_NAV_SETTINGS: hc_ui_go(HCV_SET); res->redraw = true; return;       // SHIFT+F7 on the C64 keyboard
     // The old web page's commands (T106), as intents of the service: from any view, the screen stays where it is. The answer the page shows is set here.
     case HCA_WEB_START:
@@ -1198,10 +1477,21 @@ void hc_ui_input(int k, HcUiResult *res)
             g_env.flow(g_env.ctx, HUF_RENAME, "", v.sel);
         }
         break;
-    case HCX_SET_ASK:
+    case HCX_SET_ASK: {
+        const int q = hc_nav().pw_ask;
+        const uint32_t now = hc_now_ms();
+        if (act == HCA_SET_POWER_YES && rawk >= 0 && q >= 3 && q <= 5 && now) {    // a remote intent is no key and is never held back
+            const bool early = (uint32_t)(now - g_ask_t) < FMTC_MIN_GAP_MS;
+            const bool repeat = (uint32_t)(now - g_ask_ret) < FMTC_REPEAT_MS;
+            g_ask_ret = now;
+            if (early || repeat) {
+                break;                                  // a held RETURN repeats into the question it opened: no answer
+            }
+        }
         power_answer(act);
         g_changed = true;
         break;
+    }
     case HCX_SET:
     case HCX_WIFI:
     case HCX_PICMODES:
@@ -1210,11 +1500,16 @@ void hc_ui_input(int k, HcUiResult *res)
     case HCX_CORES_ASK2:
         settings_key(act, rawk);
         break;
-    case HCX_NET:
-        if (act == HCA_NET_COLORS) {                         // the network page shows the state only; its one key opens the colour test
-            hc_nav_colors_open();
-        }
+    case HCX_DOWNLOAD:                                       // T328 D15-D22: the list, its questions, the box of the four checks, the bar
+    case HCX_DL_ASK:
+    case HCX_DL_HOME:
+    case HCX_DL_GATE:
+    case HCX_DL_BUSY:
+        hc_dl_key(act);
         g_changed = true;
+        break;
+    case HCX_ETH:
+        hc_ui_eth_key(act, rawk);
         break;
     case HCX_COLORS:
         // stays until Esc / RUN/STOP / RETURN (or an F key, handled above): a key's auto-repeat or a stray key must not end it (the repeat of the C that opened it did)
@@ -1228,7 +1523,7 @@ void hc_ui_input(int k, HcUiResult *res)
             hc_nav_colors_pattern((char)rawk);
         } else if (act == HCA_COLORS_CLOSE) {
             hc_nav_colors_pattern(0);
-            hc_ui_go(HCV_NET);
+            hc_ui_go(HCV_SET);
         }
         break;
     default:
@@ -1261,11 +1556,18 @@ void hc_ui_input(int k, HcUiResult *res)
 bool hc_ui_wiz_go(void *, const char *name)
 {
     const HcNav &v = hc_nav();
-    static const char *const NAV[] = { "nav.menu", "nav.browse", "nav.edit", "nav.net", "nav.settings" };
-    static const int VIEW[] = { HCV_MENU, HCV_BROWSE, HCV_EDIT, HCV_NET, HCV_SET };
-    for (int i = 0; i < 5; i++) {
+    static const char *const NAV[] = { "nav.menu", "nav.browse", "nav.download", "nav.edit", "nav.net", "nav.settings" };
+    static const int VIEW[] = { HCV_MENU, HCV_BROWSE, HCV_DOWNLOAD, HCV_EDIT, HCV_SET, HCV_SET };
+    for (int i = 0; i < 6; i++) {
         if (!strcmp(name, NAV[i])) {
-            if (v.view != VIEW[i] || hc_cfgov_is_open()) {
+            if (hc_dl_reading() && v.view == HCV_DOWNLOAD && VIEW[i] != HCV_DOWNLOAD) {
+                return false;                               // D10: a coach step does not leave F5 while it reads
+            }
+            const bool go = v.view != VIEW[i] || hc_cfgov_is_open() || (i == 4 && v.stab != 1);
+            if (i == 4) {
+                hc_ui_set_tab(1);                           // T328: the old F7 page's name is F8 tab 2 Network
+            }
+            if (go) {
                 hc_ui_go(VIEW[i]);
             }
             return true;
@@ -1304,6 +1606,7 @@ bool hc_ui_wiz_go(void *, const char *name)
         return v.bn > 0 && !strcmp(v.bpath, name + 7);
     }
     if (!strcmp(name, "set.cores_open")) {
+        hc_ui_set_tab(hc_set_tab_of(SK_CORES));
         if (v.view != HCV_SET) {
             hc_ui_go(HCV_SET);
         }
@@ -1316,19 +1619,30 @@ bool hc_ui_wiz_go(void *, const char *name)
         return v.cm_mode != HCM_OFF;
     }
     // a declared row of F8 ("settings.boot"): the page comes up and the row is selected
-    int kinds[HC_SET_SLOTS], n = hc_set_kinds(kinds);
-    for (int i = 0; i < n; i++) {
+    for (int kind = 0; kind < SK_COUNT; kind++) {
         char id[48];
-        snprintf(id, sizeof(id), "settings.%s", hc_set_id(kinds[i]));
-        if (!strcmp(id, name)) {
-            if (v.view != HCV_SET || v.cm_mode != HCM_OFF || v.pm_mode || v.wm_mode) {
+        snprintf(id, sizeof(id), "settings.%s", hc_set_id(kind));
+        int tab = hc_set_tab_of(kind);
+        if (!strcmp(id, name) && tab >= 0) {
+            if (v.view != HCV_SET) {
+                hc_ui_set_tab(tab);                         // T328: F8 opens on the row's tab, hc_ui_go reads it
+            }
+            if (v.view != HCV_SET || v.cm_mode != HCM_OFF || v.pm_mode || v.wm_mode || v.em_mode) {
                 if (v.cm_mode != HCM_OFF) {
                     hc_cm_close();
                 }
                 hc_ui_go(HCV_SET);
             }
-            hc_nav_set_ssel(i);
-            return true;
+            hc_ui_set_tab(tab);                             // F8 was up on another tab: it changes now and reads (after the page closed: its note stays)
+            int kinds[HC_SET_KINDS_CAP], n = hc_set_kinds(kinds);
+            bool there = false;
+            for (int i = 0; i < n; i++) {
+                if (kinds[i] == kind) {
+                    hc_nav_set_ssel(i);
+                    there = true;
+                }
+            }
+            return there;                                   // Q10 review: a row that is not on the page now (Delete the core copy without a copy) is not "opened"
         }
     }
     return false;

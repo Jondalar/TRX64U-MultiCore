@@ -14,7 +14,7 @@ What is rewritten (the version is the only difference; tools/test_promote_packag
   coreapp.bin/.elf     TRXVSTAMP
   *.cor                the manifest `version` and the application's TRXVSTAMP (tools/cor_pack.py retag); an import (release/imports/*.pin) only as the policy file says
                        (`<id> keep|strip`, default keep = byte for byte; a tag strips the dev suffix of an import that says strip - its file is not ours, only its version string)
-  trx64host_update_*.txu          again packed (tools/txu_pack.py): version, commit
+  trx64host_update_*.txu          again packed (tools/txu_pack.py): version, commit; its member (registry.u2a, T239.4.2 D9) as it was
   trx64host_update_*.cfw/.ue2     the updater code of the source file as it is (a compile), the blobs again (tools/trx_pkg.py build_blobs): the installer id, the bit commit
   manifest.json        version, branch, trx64_commit, parts, files (sha256, size)     SHA256SUMS again as ci/package.sh writes it
 What is left alone: every bitstream, report, log, the SDK package, the .u2a files, ROMS.txt, SD/, and the .cor bit/app commit fields (the commit the core was built from).
@@ -128,9 +128,12 @@ class Promoter:
         # the update files of the package
         fid = bundle if self.mode == "tag" else self.sha8
         null_bit, app = rd("null_full.bit"), rd("hostapp.app")
+        member = None                                              # T239.4.2 D9: the member (registry.u2a) rides along unchanged
         for f in [f for f in os.listdir(W) if re.match(r"^trx64host_update_.*\.txu$", f)]:
+            old = rd(f)
+            member = X.member_of(old, X.parse(old))
             os.remove(os.path.join(W, f))
-        txu = X.pack(null_bit, app, bundle, self.sha[:15])
+        txu = X.pack(null_bit, app, bundle, self.sha[:15], member=member)
         X.verify(txu, X.parse(txu))
         wr("trx64host_update_%s.txu" % fid, txu)
         # .cfw/.ue2: the updater code of the source file, the blobs of the new bitstream and app

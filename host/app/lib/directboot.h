@@ -16,6 +16,7 @@ enum DbDefault {          // what the cheap look at the default entry found (hos
 
 struct DirectIn {
     bool cfg_loaded;      // boot.cfg was read
+    bool cfg_absent;      // not read, and there is no such file (a first start): not a fault, no note (Alex 2026-12-18, translated: "Yes, only the hint")
     int boot;             // T290 D8: boot.cfg boot= (BOOT_AUTO, BOOT_LAST, BOOT_MENU)
     int n;                // entries
     int target;           // T290 D8: the entry to start: the default for Auto, the one recorded last for Last (-1 = none)
@@ -42,7 +43,8 @@ enum DbReason {
     DB_REFUSED,
     DB_ASK,               // T271 D20: the default would start, but its ESP32 question is due: the menu comes up and starts it at once (Y starts, N stays)
     DB_FASTFAIL,          // T290 D9: the fast start of a large core failed (record refused or the bitstream did not come up): the menu, so the boot does not cycle the power again
-    DB_SETUP              // T294 D6: the first start: the menu with the setup wizard, no core (once: the mark is written before the decision, directboot_setup_due)
+    DB_SETUP,             // T294 D6: the first start: the menu with the setup wizard, no core (once: the mark is written before the decision, directboot_setup_due)
+    DB_NOFILE             // no boot.cfg exists (a first start): the menu, which shows its empty-menu hint and no note; a boot.cfg that exists and cannot be read is DB_NOCFG
 };
 
 // Order of the rules: a failed fast start -> no boot.cfg (a held key still wins over it, issue #69) -> a return marker -> a held key -> boot=menu -> the first start (T294) -> no entry to start -> the entry's file. The first that applies wins.

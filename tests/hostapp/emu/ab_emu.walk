@@ -280,8 +280,8 @@ step menu-tour-f3
 step menu-tour-add
   key a
   wait 15000
-step menu-tour-f5
-  key f5
+step menu-tour-f7
+  key f7
   wait 2500
 step menu-tour-auto
   key a
@@ -325,10 +325,6 @@ step wizard-from-settings
   key up
   key up
   key up
-  key down
-  key down
-  key down
-  key down
   key down
   key down
   key down
@@ -380,12 +376,6 @@ step setup-by-hand
   key down
   key down
   key down
-  key down
-  key down
-  key down
-  key down
-  key return
-  wait 2000
 step by-hand-system-mode
   key return
   wait 1500
@@ -659,7 +649,7 @@ step menu-find-typed
 step menu-find-closed
   key runstop
 step edit-menu
-  key f5
+  key f7
 step edit-default
   key a
 step edit-config-next
@@ -688,7 +678,8 @@ step edit-del-armed
 step edit-del-cancelled
   key up
 step net-page
-  key f7
+  key f8
+  type 2
 step net-find
   key cbm+space
   wait 800
@@ -705,7 +696,7 @@ step net-find-go
   key return
   wait 1200
 step net-back
-  key f7
+  type 1
   wait 800
 step net-colours
   key c
@@ -766,12 +757,6 @@ step settings-row-10
   key down
 step settings-row-11
   key down
-step settings-row-12
-  key down
-step settings-row-13
-  key down
-step settings-row-14
-  key down
 step settings-row-last-down
   key down
 step settings-power-off-asked
@@ -787,8 +772,28 @@ step settings-power-cycle-other-key
   key down
 step settings-report
   key up
+  key up
   key return
   wait 6000
+step settings-report-letter
+  key down
+  key down
+  type B
+  wait 6000
+step settings-power-cycle-letter
+  type P
+  wait 800
+step settings-power-cycle-letter-no
+  key runstop
+step settings-power-off-letter
+  type O
+  wait 800
+step settings-power-off-letter-no
+  key runstop
+step settings-tab4
+  type 4
+step settings-tab1
+  type 1
 step settings-top
   key up
   key up
@@ -847,6 +852,22 @@ step settings-avcol-2
   key right
 step settings-avcol-3
   key right
+step settings-joystick-on
+  key down
+  key return
+  wait 1500
+step settings-joystick-off
+  key return
+  wait 1500
+step settings-tab3
+  type 3
+  wait 1500
+step settings-appslot-up
+  key right
+  wait 800
+step settings-appslot-back
+  key left
+  wait 800
 step settings-protect-on
   key down
   key return
@@ -854,7 +875,58 @@ step settings-protect-on
 step settings-protect-off
   key return
   wait 1500
+step settings-fhbackup
+  key down
+  key right
+step settings-fhbackup-back
+  key right
+step settings-freelost
+  key down
+  key return
+  wait 2000
+# T327 Q8, Q10 (review 2026-12-19): the installed flash is a tidy drive with no core copy. RETURN on Compact says "Nothing to compact: the free space is one run." (or "Packed
+# already") at once: no question is open, so no key ends one. The row "Delete the core copy" is not there without a copy: the next row down is Format flash drive.
+step settings-compact-nothing
+  key down
+  key return
+  wait 800
+step settings-format-asked
+  key down
+  key return
+  wait 800
+step settings-format-no
+  key runstop
+step settings-tab4
+  type 4
+step settings-showtest-on
+  key return
+  wait 800
+step settings-showtest-off
+  key left
+  wait 800
+step settings-reg-official-del
+  key down
+  key del
+step settings-reg-add-open
+  key down
+  key return
+  wait 800
+step settings-reg-add-typed
+  type demo/registry
+step settings-reg-add-saved
+  key return
+  wait 800
+step settings-reg-del-asked
+  key up
+  key del
+step settings-reg-del-no
+  key runstop
+step settings-reg-del-yes
+  key del
+  key return
+  wait 800
 step settings-wifi-open
+  type 2
   key down
   key return
   wait 1500
@@ -1044,8 +1116,75 @@ step esp-pick-not-cfw
 step esp-pick-cancel
   key runstop
   wait 1000
-step settings-cores-roms
+step settings-eth-open
   key f8
+  key up
+  key up
+  key up
+  key up
+  key up
+  key up
+  key return
+  wait 1500
+step eth-down
+  key down
+step eth-dhcp-off
+  key up
+  key left
+  wait 1500
+step eth-static-ip-open
+  key down
+  key return
+  wait 1000
+step eth-static-ip-typed
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  key del
+  type 10.0.0.7
+step eth-static-ip-done
+  key return
+  wait 1500
+step eth-dhcp-on
+  key up
+  key right
+  wait 1500
+step eth-closed
+  key runstop
+step settings-cores-roms
+  type 1
+  key up
+  key up
+  key up
+  key up
+  key up
+  key up
+  key up
+  key up
+  key up
+  key up
+  key up
+  key up
+  key up
+  key up
+  key down
+  key down
+  key down
+  key down
+  key down
+  key down
   key down
   key return
   wait 8000
@@ -1110,9 +1249,6 @@ step settings-power-cycle-row
   key up
   key up
   key up
-  key down
-  key down
-  key down
   key down
   key down
   key down
@@ -1711,7 +1847,7 @@ step menu-last
   key down
   key down
 step editor-last
-  key f5
+  key f7
   wait 2000
 step editor-move-up
   type +
@@ -1787,6 +1923,14 @@ step f8-up-down
   usbkey up
 step f7
   usbkey f7
+step f5
+  usbkey f5
+  wait 3000
+step f5-retry
+  usbkey return
+  wait 3000
+step f5-down
+  usbkey down
 
 # ==== 8. other monitors: the mode the screen offers decides the layout and the Picture page (T187, S9) ==============================================
 scenario screen720 stick=main screen=720p60
@@ -1813,9 +1957,6 @@ step browse
 step settings
   key f8
 step settings-last
-  key down
-  key down
-  key down
   key down
   key down
   key down

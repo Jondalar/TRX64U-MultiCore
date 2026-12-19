@@ -880,6 +880,22 @@ FRESULT FileManager::fstat(const char *pathname, FileInfo &info)
     return FR_OK;
 }
 
+// MultiCore T327: how many files under `prefix` are open for writing
+int FileManager::count_open_writes(const char *prefix)
+{
+    int n = 0;
+    const size_t len = strlen(prefix);
+    lock();
+    for (int i = 0; i < open_file_list.get_elements(); i++) {
+        File *f = open_file_list[i];
+        if (f && f->write_intent && !strncasecmp(f->get_path(), prefix, len)) {
+            n++;
+        }
+    }
+    unlock();
+    return n;
+}
+
 void FileManager::fclose(File *f)
 {
     bool delete_on_last_close = false;

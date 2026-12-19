@@ -39,7 +39,7 @@ in, for example `apple2e-video.rom is missing in /SD/cores/apple2/roms/`. Put th
 12.2.5 **Update.** Copy the `.cor` files of a new release over the old ones. The folders (settings, ROMs, saves) are not part of a release and
 stay as they are.
 
-12.2.6 **Tidy up.** The page `Cores and ROMs` (F8 Settings, 8.7) shows for every core on the media whether its folder is there, which ROMs are
+12.2.6 **Tidy up.** The page `Cores and ROMs` (F8 System, tab 1, 8.7) shows for every core on the media whether its folder is there, which ROMs are
 present or missing, and how many saves it has. It lists the files that belong to no core and the files that exist more than once, and it
 deletes the files that belong to no core. It never deletes a `.cor`, saves or anything in the folder of a core that is there.
 
@@ -51,13 +51,10 @@ deletes the files that belong to no core. It never deletes a `.cor`, saves or an
 | VIC-20 | `cores/vc20/roms/` | `kernal.bin` 8,192, `basic.bin` 8,192, `char.bin` 4,096; for System Mode NTSC: `kernal-ntsc.bin` 8,192 (also `kernal.901486-06.bin`); the drive: `1541.rom` (16,384 or 32,768; also `1541.bin`, `1541-ii.bin`, `1541-ii.rom`, `1541ii.rom`, `1541c.rom`, `dos1541.rom`, `dos1541-325302-01+901229-05.bin`, `dos1541ii-251968-03.bin`); JiffyDOS (11.4.5): `jiffydos-vc20.bin` 8,192, `jiffydos-1541.bin`, for NTSC `jiffydos-vc20-ntsc.bin` 8,192 | All three; the NTSC Kernal, the drive ROM and JiffyDOS are optional |
 | Commodore 264 | `cores/c264/roms/` | `kernal.bin`, `basic.bin` 16,384 each (also `kernal-318004-05.bin`, `basic-318006-01.bin`); for System Mode NTSC: `kernal-ntsc.bin` 16,384 (also `kernal_ntsc.bin`, `kernal-318005-05.bin`, `kernal.318005-05.bin`, `318005-05.bin`); Plus/4: `3plus1lo.bin`, `3plus1hi.bin` 16,384 each (also `3plus1-317053-01.bin`, `3plus1-317054-01.bin`); the drive: `1541.rom` as for the VIC-20 | Kernal and Basic; the function ROMs for the Plus/4; the NTSC Kernal and the drive ROM are optional |
 | Commodore PET | `cores/pet/roms/` | BASIC, editor, KERNAL and characters of the model (11.19.1); the drives: `dos4040.bin`, `ctl4040.bin`, `dos8250.bin`, `ctl8250.bin`; SuperPET: `waterloo-*.bin` (11.19.3) | One file of each of the four roles; the drive and 6809 files are optional |
-| TI-99/4A | `cores/ti99/roms/` | `994a_rom_hb.u610`, `994a_rom_lb.u611` 4,096 each (console ROM, high and low bytes); `994a_grom0.u500`, `994a_grom1.u501`, `994a_grom2.u502` 6,144 each (MAME `ti99_4a` names) | All five |
 | Amiga, Amiga 1200 | `cores/amiga/roms/`, `cores/amiga1200/roms/` | any `.rom` of 262,144 or 524,288 bytes (Kickstart) | One Kickstart |
 | Atari 800 XL | `cores/atari800/roms/` | `ATARIXL.ROM` 16,384; `BASIC.ROM` or `ATARIBAS.ROM` 8,192 | Both |
 | NES | - | none | Nothing |
 | Apple IIe | `cores/apple2/roms/` | `apple2e.rom` 16,384; `apple2e-video.rom` 8,192; `diskii.rom` 256 | The first two; the third for any floppy |
-| ColecoVision | `cores/coleco/roms/` | `coleco.rom` 8,192 (also `colecovision.rom`, `bios.col`, `colecobios.rom`, `boot.rom`) | The BIOS |
-| Defender | `cores/defender/roms/` | `defender.rom` 36,864 (the MiSTer MRA image, made from your own MAME set) | The one file |
 | ZX Spectrum | `cores/zx/roms/` | `48.rom` 16,384; `128.rom` 32,768 | One of the two |
 | ZX Spectrum Next | `cores/zxnext/roms/` (else `roms/zxnext/` of a medium) | `next.img`: a whole SD card image (FAT, MBR). The image is used where it lies, it is not copied | The image |
 | SNK Neo Geo | `cores/neogeo/roms/` | `sp-s2.sp1` (or `sp-s1.sp1`) or `neo-epo.sp1` (or `neo-po.sp1`) or `uni-bios.rom` (131,072 each); `000-lo.lo` 65,536 (or 131,072); `sfix.sfix` 131,072; `romsets.xml` (the file list of the game sets); the games as `.neo` files or folders | A BIOS, the zoom table and the fix ROM |
@@ -66,6 +63,8 @@ deletes the files that belong to no core. It never deletes a `.cor`, saves or an
 | C64 with SuperCPU (11.20) | `cores/c64scpu/roms/` | `scpu64.rom` (also VICE's `scpu64`) 131,072 (or 65,536, 262,144); `basic-901226-01.bin`, `kernal-901227-03.bin` 8,192 each; `chargen-901225-01.bin` 4,096; the drives: `1541.rom` (also `dos1541ii-251968-03.bin`), `1581.rom` 32,768 (also `dos1581-318045-02.bin`); JiffyDOS 1541 and 1581 ROMs | The SuperCPU ROM and the three C64 ROMs; the rest is optional |
 | Showcase demos, Port Diagnostics | - | none | Nothing |
 | Amstrad CPC | `cores/cpc/roms/` | `os464.rom`, `basic464.rom`; `os664.rom`, `basic664.rom`, `amsdos.rom`; `os6128.rom`, `basic6128.rom`, `amsdos.rom` (16,384 each) | The files of one model |
+
+The community cores TI-99/4A, ColecoVision and Defender are not in this table: they are not in the package from release `0.3.5` on, and their ROM needs are in their author's documentation (11.21).
 
 12.2.8 **Choosing the file of a ROM.** Every ROM of a core with a file of its own (the KERNAL, the SuperCPU ROM, a drive ROM ...) is a row in the core's machine settings (F5), named by its role, with the value `Auto`. `Auto` is the search of 12.2.3: the first of the names listed above. **RETURN** on the row lists `Auto` and every file in the core's `roms/` folder whose size fits the role, under any name (`scpu64-v1.40.rom`, `kernal-jiffy.bin`); choose one and the core loads it at once and starts again, as at its start, without loading the core again. The choice is kept per core in its settings file. A role with a content check (the SuperCPU ROM) checks the chosen file as it checks any other. When the chosen file is gone, has the wrong size or fails the check, the core uses `Auto` for that role and says so: the row shows `chosen file missing, Auto used` (or the reason) in yellow, and so does the line `ROMs` under F8 Status. The choice stays in the settings; put the file back and it is used again.
 
@@ -87,8 +86,8 @@ deletes the files that belong to no core. It never deletes a `.cor`, saves or an
 AltirraOS as `ATARIXL.ROM` and the 8 KB AltirraBASIC as `BASIC.ROM`. Check the sizes. The file names in the Altirra
 package are not ours.
 
-12.3.4 **Apple IIe, ColecoVision, ZX Spectrum, Amstrad CPC, ZX Spectrum Next, Defender.** There is no legal download that we can point to. Dump the
-ROMs from your own machine (and your own Disk II card; the ColecoVision BIOS from your own console); for Defender, make `defender.rom` from your own MAME set with `cores/defender/tools/make_defender_rom.py`. For the ZX Spectrum Next, make the SD card image from your own
+12.3.4 **Apple IIe, ZX Spectrum, Amstrad CPC, ZX Spectrum Next.** There is no legal download that we can point to. Dump the
+ROMs from your own machine (and your own Disk II card). For the ZX Spectrum Next, make the SD card image from your own
 system files.
 
 12.3.5 **How others source them.** The MiSTer project has core repositories at https://github.com/MiSTer-devel/ for

@@ -186,8 +186,8 @@ int nav_act(int view)
     switch (view) {
     case HVW_MENU: return HCA_NAV_MENU;
     case HVW_BROWSE: return HCA_NAV_BROWSE;
+    case HVW_DOWNLOAD: return HCA_NAV_DOWNLOAD;
     case HVW_EDIT: return HCA_NAV_EDIT;
-    case HVW_NET: return HCA_NAV_NET;
     case HVW_SET: return HCA_NAV_SETTINGS;
     }
     return HCA_NONE;
@@ -249,11 +249,17 @@ int find_row(const HPage &pg, const char *id)
     return -1;
 }
 
+// T328 D10: F8 tab 2 shows the data lines of the page "net" above its rows, so the page "settings" lists them there
+bool item_on_page(const HItem &it, const HPage &pg)
+{
+    return !strcmp(it.page, pg.id) || (!strcmp(pg.id, "settings") && !strcmp(it.page, "net") && g_m->set_tab() == 1);
+}
+
 const HItem *find_item_on(const HPage &pg, const char *id)
 {
     const HostDecl &d = D();
     for (int i = 0; i < d.nitems; i++) {
-        if (strcmp(d.items[i].page, pg.id)) {
+        if (!item_on_page(d.items[i], pg)) {
             continue;
         }
         char iid[UIC_ID_MAX + 1];
@@ -315,7 +321,21 @@ const char *owner()
     if (g_flow_on) {
         return "job";
     }
+    if (g_m->dl_reading()) {
+        return "download";                         // T239.4.2 D10: F5's read task is inside the registry client; nothing of a remote client reaches the app meanwhile
+    }
     return "menu";
+}
+
+// F5's read is running: not a refusal for good but "not now" (the read ends on its own)
+bool busy_reading(UicReply *r)
+{
+    if (!g_m->dl_reading()) {
+        return false;
+    }
+    r->r = UR_BUSY;
+    snprintf(r->why, sizeof(r->why), "F5 is reading the registries");
+    return true;
 }
 
 bool action_applies(const HAction &a, HostModel &m)
@@ -332,6 +352,10 @@ bool action_applies(const HAction &a, HostModel &m)
 // Queues the action: the navigation key if the menu is on another view, the focus of its row or field, then its keys or its field step.
 int queue_action(const HAction &a, int row, const char *text, char *why, int whycap)
 {
+    if (g_m->dl_reading()) {
+        snprintf(why, whycap, "F5 is reading the registries");
+        return UR_BUSY;
+    }
     const int act = a.kind == HA_KEYS ? hc_act_by_name(a.name) : HCA_NONE;
     if (a.kind == HA_KEYS && act == HCA_NONE) {
         snprintf(why, whycap, "%s is not an intent of the host", a.name);
@@ -356,6 +380,9 @@ int queue_action(const HAction &a, int row, const char *text, char *why, int why
         if (na != HCA_NONE) {
             q_act(na);
         }
+    }
+    if (a.kind == HA_KEYS && act == HCA_NET_COLORS) {
+        q_act(HCA_SET_TAB1);                                    // T328: C is a key of F8 tab 1
     }
     bool ok = true;
     if (list_src && row >= 0) {
@@ -509,7 +536,7 @@ public:
             }
         } else {
             for (int i = 0; i < d.nitems; i++) {
-                if (!strcmp(d.items[i].page, pg.id)) {
+                if (item_on_page(d.items[i], pg)) {
                     item_json(w, d.items[i], cursor, *g_m, &focused, focus);
                 }
             }
@@ -876,6 +903,9 @@ public:
             snprintf(r->why, sizeof(r->why), "a confirmation is open already");
             return;
         }
+        if (busy_reading(r)) {
+            return;
+        }
         const char *own = owner();
         if (strcmp(own, "menu") || g_dlg.kind == DK_PICK) {    // a dialog, a typed entry, a pick list, a job: the user is in the middle of something
             r->r = UR_BLOCKED;
@@ -938,9 +968,12 @@ public:
             snprintf(r->why, sizeof(r->why), "no such action: %s", in.item);
             return;
         }
+        if (busy_reading(r)) {
+            return;
+        }
         const char *own = owner();
         bool free_action = (a->flags & HAF_GLOBAL) || !strcmp(a->name, "back") || !strncmp(a->name, "cursor.", 7);
-        if (strcmp(own, "menu") && (!free_action || !strcmp(own, "search"))) {
+        if (strcmp(own, "menu") && (!free_action || !strcmp(own, "search") || !strcmp(own, "download"))) {
             r->r = UR_BLOCKED;
             snprintf(r->why, sizeof(r->why), "the keys belong to %s now", own);
             return;
@@ -1035,6 +1068,9 @@ public:
             r->r = UR_TAKEN;                                  // the host's menu is always open
             return;
         }
+        if (busy_reading(r)) {
+            return;
+        }
         if (strcmp(owner(), "menu")) {
             r->r = UR_BLOCKED;
             snprintf(r->why, sizeof(r->why), "the keys belong to %s now", owner());
@@ -1061,8 +1097,14 @@ public:
         } else if (!strcmp(p->id, "settings/cores")) {
             q_act(HCA_NAV_SETTINGS);
             q_cmd(CMD_STEP, "settings.cores", 0, 1);
+        } else if (!strcmp(p->id, "settings/eth")) {
+            q_act(HCA_NAV_SETTINGS);
+            q_cmd(CMD_STEP, "settings.eth", 0, 1);
+        } else if (!strcmp(p->id, "net")) {
+            q_act(HCA_NAV_NET);                                 // T328: the data box is F8 tab 2
         } else {
-            q_act(HCA_NAV_NET);
+            q_act(HCA_NAV_SETTINGS);
+            q_act(HCA_SET_TAB1);                                // the colour test is a key of tab 1
             q_act(HCA_NET_COLORS);
         }
         r->r = UR_TAKEN;
@@ -1273,6 +1315,10 @@ int hostapi_pop_key()
 {
     while (g_qn > 0) {
         int v = g_q[g_qh];
+        const int vc = v & ~QLOCAL;
+        if (vc >= CMD_BASE && vc < CMD_BASE + CMD_N && g_m && g_m->dl_reading()) {
+            break;                                           // T239.4.2 D10: the commands of the service wait until F5's read has ended (the keys behind them too: the order stays)
+        }
         g_qh = (g_qh + 1) % QMAX;
         g_qn--;
         const bool local = (v & QLOCAL) != 0;

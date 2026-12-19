@@ -147,6 +147,14 @@ int main(int argc, char **argv)
         for (int k = 0; k < fl.n; k++) if (fl.step[k].type == WZT_DO) waits += std::string(fl.step[k].wait[0]) + " ";
         CHECK_STR(waits, "nav.browse browse.add nav.edit entry.default set.inc ");
         printf("T299 S23 menu tour waits for: %s\n", waits.c_str());
+        // T328 D1 (rel035 review, finding 3): the editor is F7; the step that waits for nav.edit says F7 and marks nav.edit's rail item, no step names F5
+        bool f7 = false, f5 = false;
+        for (int k = 0; k < fl.n; k++) {
+            f7 = f7 || (fl.step[k].type == WZT_DO && !strcmp(fl.step[k].wait[0], "nav.edit") && !strcmp(fl.step[k].anchor, "nav:nav.edit") && strstr(fl.step[k].text, "Press F7."));
+            f5 = f5 || strstr(fl.step[k].text, "F5");
+        }
+        CHECK(f7 && !f5);
+        if (f7 && !f5) printf("PASS T328 D1: the menu tour's step that waits for nav.edit says \"Press F7.\" and marks nav:nav.edit; no step names F5\n");
     }
     {   // T299 S1: the flow of an occasion - the files first (by their `occasion`), then the built-in ones; a file without the key is for new and hand
         struct Files { std::map<std::string, std::string> f; } files;

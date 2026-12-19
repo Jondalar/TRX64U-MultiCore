@@ -67,7 +67,8 @@ struct TrxEntry {
     lv_obj_t *root, *title, *sub, *in, *cur, *msg, *keys;
 };
 // cursor: a bar after the typed text (trx_entry_input gets the caret index); keys: the key line the panel starts with (null: empty).
-void trx_entry_build(TrxEntry *e, bool cursor, const char *keys);
+// col_x, col_w: the content column the panel is centred in (the screen right of the rail, so the rail stays visible); col_w 0: the whole canvas.
+void trx_entry_build(TrxEntry *e, bool cursor, const char *keys, int col_x = 0, int col_w = 0);
 void trx_entry_head(TrxEntry *e, const char *title, const char *sub, const char *keys);   // null: that line stays
 void trx_entry_input(TrxEntry *e, const char *text, int cur);                              // cur < 0: no cursor move
 void trx_entry_msg(TrxEntry *e, const char *text);

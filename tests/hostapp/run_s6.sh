@@ -13,7 +13,7 @@ root = sys.argv[1]
 sys.path.insert(0, os.path.join(root, "tools"))
 import descrec
 UNITS = {"flashfw.cc": ("run_txu.sh", "run_fwrestore.sh"), "fwrestore.cc": ("run_fwrestore.sh",), "fwconfirm.cc": ("run_fwrestore.sh",), "fwknown.cc": ("run_fwrestore.sh",),
-         "cfw.cc": ("run_fwrestore.sh",), "txu.cc": ("run_txu.sh",), "flashlock.cc": ("run_flashlock.sh",), "guard.cc": ("run_guard.sh",)}
+         "cfw.cc": ("run_fwrestore.sh",), "txu.cc": ("run_txu.sh",), "flashlock.cc": ("run_flashlock.sh",), "guard.cc": ("run_guard.sh",), "flashhealth.cc": ("run_flashhealth.sh",)}
 
 
 def check(toml, root):

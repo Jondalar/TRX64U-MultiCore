@@ -23,7 +23,16 @@ static int board_read(char *buf, int max)
     return (r == FR_OK) ? (int)got : -2;
 }
 
-static bool board_write(const char *buf, int len)
+static bool (*gate_take)(void);
+static void (*gate_give)(void);
+
+void hostcfg_set_write_gate(bool (*take)(void), void (*give)(void))
+{
+    gate_take = take;
+    gate_give = give;
+}
+
+static bool board_write_now(const char *buf, int len)
 {
     FileManager *fm = FileManager::getFileManager();
     fm->create_dir(HOSTCFG_DIR);                    // exists or not: the open tells
@@ -35,6 +44,18 @@ static bool board_write(const char *buf, int len)
     FRESULT r = f->write(buf, (uint32_t)len, &wr);
     fm->fclose(f);
     return r == FR_OK && (int)wr == len;
+}
+
+static bool board_write(const char *buf, int len)
+{
+    if (gate_take && !gate_take()) {
+        return false;
+    }
+    const bool ok = board_write_now(buf, len);
+    if (gate_give) {
+        gate_give();
+    }
+    return ok;
 }
 
 static const HostCfgIo board_io = { board_read, board_write };

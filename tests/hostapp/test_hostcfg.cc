@@ -3,10 +3,13 @@
 // in miniature (same FTP item: id 0x24, "FTP File Service", Disabled / Enabled, default Enabled).
 #include "hostcfg.h"
 #include "hostsetup.h"
+#include "regsetup.h"
 #include "cfgfile.h"
 #include "init_function.h"
 #include "gitinfo.h"
 #include "filemanager.h"
+#include "network_interface.h"
+#include "hosteth.h"
 #include <stdio.h>
 #include <unistd.h>
 #include <string.h>
@@ -91,6 +94,8 @@ static void drop_host_stores(ConfigManager *cm)
     if (ConfigStore *s = cm->find_store("Setup")) cm->remove_store(s);
     if (ConfigStore *s = cm->find_store("Start")) cm->remove_store(s);
 if (ConfigStore *s = cm->find_store("Input")) cm->remove_store(s);   // T287
+    if (ConfigStore *s = cm->find_store("Registry")) cm->remove_store(s);   // T239.4.2
+    if (ConfigStore *s = cm->find_store("Flash")) cm->remove_store(s);      // T327 D6
 }
 
 int main()
@@ -428,6 +433,93 @@ int main()
         CHECK(!hs_joystick_menu() && !has("[Input]"));
         drop_host_stores(cm);
         printf("T287 S1 [Input]: Joystick in menus Off by default, On read back, a failed write keeps the value\n");
+    }
+
+    // T327 D6, S7: [Flash] Application slot: 512 clusters in a new installation and in an old file without the section (nothing written for it), 640 written and read
+    // back at the next start; a write that does not land reports it and leaves the value as it was
+    {
+        ConfigManager *cm = ConfigManager::getConfigManager();
+        drop_host_stores(cm);
+        flen = -1;
+        read_err = 0;
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(hs_app_slot() == 512 && has("[Flash]") && has("Application slot=512"));
+        CHECK(hs_app_slot_set(640) && hs_app_slot() == 640 && has("Application slot=640"));
+        CHECK(!hs_app_slot_set(2048) && hs_app_slot() == 640);
+        drop_host_stores(cm);
+        hostcfg_install(&memio);                                         // the next start reads it back
+        InitFunction::executeAll();
+        CHECK(hs_app_slot() == 640);
+        write_err = 1;
+        CHECK(!hs_app_slot_set(704) && hs_app_slot() == 640);           // not saved: not applied either
+        write_err = 0;
+        drop_host_stores(cm);
+        set_file("[Video]\nSystem=PAL 50 Hz\n");                        // an update from 0.3.4: no [Flash], the default 512, no [Flash] written
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(hs_app_slot() == 512 && !has("[Flash]"));
+        drop_host_stores(cm);
+        printf("T327 S7 [Flash]: Application slot 512 by default, 640 read back, a failed write keeps the value\n");
+    }
+
+    // T239.4.2 S30: [Registry] Show test entries: Off in a new installation and in an old file without the section (nothing written for it), On written and read
+    // back at the next start; a write that does not land reports it and leaves the value as it was
+    {
+        ConfigManager *cm = ConfigManager::getConfigManager();
+        flen = -1;
+        read_err = 0;
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(!rs_show_test() && has("[Registry]") && has("Show test entries=Off"));
+        CHECK(rs_show_test_set(true) && rs_show_test() && has("Show test entries=On"));
+        drop_host_stores(cm);
+        hostcfg_install(&memio);                                         // the next start reads it back
+        InitFunction::executeAll();
+        CHECK(rs_show_test());
+        write_err = 1;
+        CHECK(!rs_show_test_set(false) && rs_show_test());               // not saved: not applied either
+        write_err = 0;
+        drop_host_stores(cm);
+        set_file("[Video]\nSystem=PAL 50 Hz\n");                        // an update from 0.3.4: no [Registry], the default Off, no [Registry] written
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(!rs_show_test() && !has("[Registry]"));
+        drop_host_stores(cm);
+        printf("T239.4.2 S30 [Registry]: Show test entries Off by default, On read back, a failed write keeps the value\n");
+    }
+
+    // T328 D13 (rel035 review, finding 8): the Ethernet page's and the WiFi page's set (hostwifi_cfg.cc) save the store in host.cfg and say whether it landed:
+    // the page's "(saved)" follows that answer
+    {
+        static t_cfg_definition net[] = {
+            { CFG_NET_DHCP_EN, CFG_TYPE_ENUM,   "Use DHCP",       "%s", en_dis_t, 0,  1, 1 },
+            { CFG_NET_IP,      CFG_TYPE_STRING, "Static IP",      "%s", NULL,     7, 16, (long)"192.0.2.64" },
+            { CFG_NET_NETMASK, CFG_TYPE_STRING, "Static Netmask", "%s", NULL,     7, 16, (long)"255.255.255.0" },
+            { CFG_NET_GATEWAY, CFG_TYPE_STRING, "Static Gateway", "%s", NULL,     7, 16, (long)"192.0.2.1" },
+            { CFG_NET_DNS,     CFG_TYPE_STRING, "Static DNS",     "%s", NULL,     7, 16, (long)"192.0.2.1" },
+            { CFG_TYPE_END,    CFG_TYPE_END,    "", "", NULL, 0, 0, 0 }
+        };
+        ConfigManager *cm = ConfigManager::getConfigManager();
+        flen = -1; read_err = 0; write_err = 0;
+        hostcfg_install(&memio);
+        ConfigStore *eth = cm->register_store(0x4E657477, "Ethernet Settings", net, NULL);
+        ConfigStore *wifi = cm->register_store(0x57494649, "WiFi settings", net, NULL);
+        WifiNetCfg c = { false, "192.0.2.7", "255.255.255.0", "192.0.2.1", "192.0.2.1" };
+        const bool e_ok = eth_net_cfg_set(&c) && has("[Ethernet Settings]") && has("Use DHCP=Disabled") && has("Static IP=192.0.2.7");
+        const bool w_ok = wifi_net_cfg_set(&c) && has("[WiFi settings]");
+        write_err = 1;                                                   // host.cfg reads but cannot be written
+        c.dhcp = true;
+        const bool e_no = !eth_net_cfg_set(&c) && eth->get_value(CFG_NET_DHCP_EN) == 1 && has("Use DHCP=Disabled");   // false; the store holds the value, the file the old one
+        const bool w_no = !wifi_net_cfg_set(&c);
+        write_err = 0;
+        cm->remove_store(eth);
+        cm->remove_store(wifi);
+        CHECK(e_ok && w_ok);
+        CHECK(e_no && w_no);
+        if (e_ok && w_ok && e_no && w_no) {
+            printf("PASS T328 S13: the Ethernet and the WiFi store are saved in host.cfg; a write that does not land answers false (no \"(saved)\")\n");
+        }
     }
 
     // the page files of the original's fallback and the FileManager are never touched

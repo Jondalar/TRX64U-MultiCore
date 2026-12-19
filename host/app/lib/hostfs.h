@@ -21,11 +21,18 @@ int hostfs_list(const char *path, HostDirEntry *out, int max, bool only_bundles)
 // The same, and *total (when not NULL) = how many entries the folder has that match, also the ones that did not fit max.
 int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_bundles, int *total);
 
+// Only the files of `path` whose names end in `suffix` (case ignored; null or "" = every file), no folders, at most max: a folder of many folders hides none
+// of them (T239.4.2 review A3, A5). Returns the number of entries, -1 if the path cannot be read.
+int hostfs_list_files(const char *path, HostDirEntry *out, int max, const char *suffix);
+
 // Whole file into buf (max bytes); returns the length, -1 if it cannot be read.
 int hostfs_load(const char *path, char *buf, int max);
 
 // Replaces dir/name with buf; false on any error.
 bool hostfs_save(const char *dir, const char *name, const void *buf, int len);
+
+// T327 review 2: put the flash drive's lock round the write of host.cfg (hostcfg.h's gate); the host calls it once at start, after hostcfg_install_board.
+void hostfs_install_flash_gate(void);
 
 bool hostfs_exists(const char *path);
 
