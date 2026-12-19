@@ -69,6 +69,11 @@ Parts:
   on its own branch line after 0.3.x is out.
 
 - **D3 (Alex, 2026-12-04, G7).** "If it does not build, convert it into a large core please and hang it at the end of the pipeline" (translated). The VIC-20 `vc20` did not route in the 45-minute limit after T283 D4's smaller `pb_l2` (CI run 47354091983); it is converted first, flat like the PET (`cores/vc20/mono/`).
+- **D4 (Alex, 2026-12-19).** "Agents go, own repositories on the core-example base" and, for the partial cores, "open todos so that they
+  become large cores" (translated). `atari800` (#317), `apple2` (#318) and `ddt_novic` (#319) each become a large core in a repository of
+  their own in `trx64-mc`, made from core-example, and released through the registry; not a `mono/` tree here as D3 did for `vc20`.
+  MultiCore stops building a core (`pipeline = false`, as T315 D4 did for coleco, defender and ti99) once its repository's release is
+  in the registry. Q2 is answered by T315: their author ports coleco, defender and ti99 in their own repositories.
 
 Open, one at a time:
 - **Q1** Which of the seven DFX cores move to large for 0.4.x, which leave the set (ddt_novic never routed, atari800 never on a
