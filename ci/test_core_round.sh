@@ -47,12 +47,12 @@ eh = b"\x7fELF\x01\x01\x01" + bytes(9) + struct.pack("<HHIIIIIHHHHHH", 2, 0xF3, 
 open(out + ".elf", "wb").write(eh + ph + bytes(0x1000 - len(eh) - len(ph)) + link)
 PY
 }
-mk vc20 '{"name": "VIC-20"}'
+mk vc20 '{"kind": "large", "id": "vc20", "name": "VIC-20"}'
 mk nes '{"kind": "large", "id": "nes", "name": "Nintendo Entertainment System"}'
-mk pet '{"name": "Commodore PET"}'
-mk diag '{"name": "Port Diagnostics"}'
-mk other '{"name": "VIC-20"}' other
-mk size '{"name": "VIC-20"}' size
+mk pet '{"kind": "large", "id": "pet", "name": "Commodore PET"}'
+mk diag '{"kind": "large", "id": "diag", "name": "Port Diagnostics"}'
+mk other '{"kind": "large", "id": "other", "name": "VIC-20"}' other
+mk size '{"kind": "large", "id": "size", "name": "VIC-20"}' size
 
 # tools/ue2emu_core.py firmware: the ELF with the .cor's app; another byte or another size is not the link of this app
 python3 -I tools/ue2emu_core.py firmware "$W/vc20.cor" "$W/vc20.elf" "$W/fw.elf" > /dev/null || fail "firmware refused the link of the .cor's app"
