@@ -1037,13 +1037,8 @@ static int ver_col_w(void)
     }
     return m;
 }
-// T223 D7 (T221 D16): the core-type badge, a small purple square right of the version ("L" large, "P" partial), as on mock-up t1b. Its slot is kept on rows
-// without a type (a .cfw) so the version column does not move. The status pictogram stands at the far right end, after the version and the badge
-// (Alex 2026-11-16, from pictures A/B: A).
-#define TB_W (COMPACT ? 18 : 22)
-#define TB_GAP 6
-#define TB_BG 0x5B49C8
-#define TB_INK 0xEDE9FF
+// The status pictogram stands at the far right end, after the version.
+#define PIC_GAP 6
 // T209 D8 (Alex 2026-11-12): the editor row is the boot menu's row as it was before T209 (fcd8abd9a^1), copied, without the logo: the name (F_TEXT), under it the
 // path (F_SMALL), the version, the pictogram and the badges at the right (D16). Same row height (56) as that row; the pitch is 60 so five rows fit above the status line on the full canvas.
 #define EROW_H 56
@@ -1063,10 +1058,7 @@ static TrxLogoCfg logo_cfg(bool menu)
     c.f_small = F_SMALL;
     c.ver_max = LROW_VER_W;
     c.ver_gap = RGRP_GAP;
-    c.type_w = TB_W;
-    c.type_gap = TB_GAP;
-    c.type_bg = TB_BG;
-    c.type_ink = TB_INK;
+    c.pic_gap = PIC_GAP;
     c.auto_w = DEF_W;
     c.cfg_w = menu ? CFGM_W : CFG_W;
     c.cfg_room = CFG_W - 12;                        // as the rows always had it (the marker's label keeps the badge's room)
@@ -1112,7 +1104,6 @@ static void fill_logo_row(Row &r, int i, bool menu)
     d.badge = menu ? v.cfgmark : v.cfgbadge;
     d.pic = v.pic;
     d.is_auto = v.def;
-    d.type = v.ctype;
     d.icon = menu && icon_c_ok[i] ? icon_c[i] : 0;
     d.icon_gen = icons_gen;
     d.ver_w = vcol_w;

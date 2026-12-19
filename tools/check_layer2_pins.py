@@ -9,7 +9,7 @@ Read from the code, not from comments:
      module body: a cartridge in the port cannot change what the machine shows
   4. nothing of the C64's I/O is instantiated in the wrapper (no CIA, SID, VIC, no drive): the only instance is the machine's core (CORE_MODULE) and the register
      bus answers 0 to what it does not know (the register block's own decode)
-The same check as cores/apple2/sim/check_pins.py (T89 S13), for the wrapper and the core module the command line names.
+For the wrapper and the core module the command line names.
 Exit 0 = pass."""
 import os, re, sys
 
@@ -19,7 +19,7 @@ if len(sys.argv) != 4:
     print(__doc__)
     sys.exit(2)
 wrapper, module, core_module = sys.argv[1:4]
-# HOSTDIR (relative to the repository root): the top.v of a large core's own copy of the host files (cores/<id>/mono/host); the default host/ has no decoupler list since T284, so pass HOSTDIR
+# HOSTDIR (relative to the repository root): the top.v of a large core's own copy of the host files (cores/<id>/mono/host), which keeps its decoupler list (T284 D7); the default host/ has none since T284, so pass HOSTDIR
 top = open(os.path.join(root, os.environ.get("HOSTDIR", "host"), "top.v")).read()
 src = open(wrapper).read()
 
@@ -77,7 +77,7 @@ names = sorted(set(i[0] for i in insts))
 print("instances in the wrapper:", ", ".join(names))
 if any(re.search(r"cia|sid|vic|c64|iec|drive|slot", n, re.I) for n in names if n != core_module):
     print("FAIL the wrapper instantiates a C64 device: %s" % names); bad += 1
-print("%d host idle values read from host/top.v, %d slot/IEC outputs checked, %d slot/IEC inputs unused" % (len(idle), len(checked), len(slot_in)))
+print("%d host idle values read from %s/top.v, %d slot/IEC outputs checked, %d slot/IEC inputs unused" % (len(idle), os.environ.get("HOSTDIR", "host"), len(checked), len(slot_in)))
 if bad:
     print("FAIL check_pins: %d problems" % bad); sys.exit(1)
 print("PASS check_pins")

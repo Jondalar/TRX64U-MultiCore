@@ -80,7 +80,7 @@ if [[ "$ID" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then NAME="${NAME:-trx64host_update_
 D="$OUT/trx64mc-$ID"
 rm -rf "$D"; mkdir -p "$D"
 
-echo ">>> every .cor checked (large cores: a full bitstream, no partition, no host key to match)"
+echo ">>> every .cor checked (every core is a large core: a full bitstream)"
 for c in "${CORS[@]}"; do
     python3 "$HERE/cor_pack.py" check "$c" > "$D/.$(basename "$c").json"
     cp "$c" "$D/$(basename "$c")"

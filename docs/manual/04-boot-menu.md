@@ -51,7 +51,7 @@ the window.
 | `C` | The core has configs (the **RIGHT** key opens them, 4.11). The count shows in the config list, not in the row |
 | `auto` | The entry that starts at power-on with the boot behaviour `Auto`. Only that row shows it |
 | Pictogram | The state of the file (4.3): a green circle with a check mark, a yellow circle with a question mark, or a red circle with a cross |
-| Version | The version of a `.cor` (`0.9.0`, without a leading `v`) or `full firmware`. Right of it a small purple square names the type of the core: `L` for a large `.cor`; a `.cfw` has none. The pictogram stands directly beside it |
+| Version | The version of a `.cor` (`0.9.0`, without a leading `v`) or `full firmware`. The pictogram stands directly beside it |
 
 4.2.2a The word of the state of the selected entry (4.3) shows in the status line under the list. When the selected entry has an auto config (a config marked auto, or a patch that fits), the line goes on
 with ` - RETURN starts with: <config>`; an entry without one shows the word alone. The path of an entry shows in

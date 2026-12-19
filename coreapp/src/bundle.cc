@@ -25,7 +25,7 @@ bool is_cor(const char *path)
 }
 
 // `name`: the core the bundle has to be for (its manifest's name); null: any (the descriptor is still to be made of the bundle, T239.3 D17)
-static void read_cor_at(CoreFs *fs, const char *cor_path, uint32_t host_key, const char *name, BundleExtras *out)
+static void read_cor_at(CoreFs *fs, const char *cor_path, const char *name, BundleExtras *out)
 {
     memset(out, 0, sizeof(*out));
     if (!is_cor(cor_path)) {
@@ -37,7 +37,6 @@ static void read_cor_at(CoreFs *fs, const char *cor_path, uint32_t host_key, con
         return;
     }
     FileSrc src(f);
-    cor_host_key = host_key;
     cor_result_t r = cor_probe(src, out->ci);
     if ((r != COR_OK && r != COR_ERR_LARGE) || (name && strcasecmp(out->ci.name, name) != 0)) {
         const char *reason = (r != COR_OK && r != COR_ERR_LARGE) ? cor_result_str(r) : "this is another core's bundle";
@@ -76,7 +75,7 @@ static void read_cor_at(CoreFs *fs, const char *cor_path, uint32_t host_key, con
 
 static void read_cor(CoreCtx *c, BundleExtras *out)
 {
-    read_cor_at(c->fs, c->cor_path, c->host_key, c->desc->cor_name, out);
+    read_cor_at(c->fs, c->cor_path, c->desc->cor_name, out);
 }
 
 // T104.2 D10: a start that has no .cor, or whose .cor carries no (readable) menu record, uses the record the application carries for this core, if it does:
@@ -155,7 +154,7 @@ const CoreDesc *BundleDescSource::describe(const uint8_t id[4], const Handover *
         }
     }
     BundleExtras x;
-    read_cor_at(fs_, h->path, start_host_key(h), 0, &x);
+    read_cor_at(fs_, h->path, 0, &x);
     // the record and its bytes are freed with every refusal; only the descriptor that is returned keeps them (its strings live in them)
     struct Keep {
         BundleExtras &x;

@@ -55,7 +55,9 @@ class RomsTxt(unittest.TestCase):
 
     def test_control_a_table_row_missing_is_seen(self):
         rows = G.rows()
-        gone = [r for r in rows if r["names"][0] != "apple2e-video.rom"]
+        firsts = [r["names"][0] for r in rows]
+        name = next(n for n in firsts if firsts.count(n) == 1)    # a row of the table that no other row repeats
+        gone = [r for r in rows if r["names"][0] != name]
         self.assertEqual(len(gone), len(rows) - 1)
         old = G.rows
         G.rows = lambda: gone
@@ -63,7 +65,7 @@ class RomsTxt(unittest.TestCase):
             text = G.render()
         finally:
             G.rows = old
-        self.assertNotIn("apple2e-video.rom", text)               # the test above would have failed for this table
+        self.assertNotIn(name, text)               # the test above would have failed for this table
 
     def test_control_another_link_is_dropped_from_the_legal_part(self):
         old = G.MANUAL

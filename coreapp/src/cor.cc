@@ -270,7 +270,6 @@ cor_result_t cor_probe(CorSource &src, CorInfo &ci)
     return COR_ERR_PARTIAL;
 }
 
-uint32_t cor_host_key;
 uint32_t (*cor_clock)(void);
 bool cor_abort;
 uint32_t cor_t_read, cor_t_hash;

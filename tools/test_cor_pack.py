@@ -1039,9 +1039,8 @@ class CoreTomlHeapTest(unittest.TestCase):
         import core_toml as T
         saved = T.ROOT, T.CORES
         with tempfile.TemporaryDirectory() as d:
-            os.makedirs(d + "/cores/x"); os.makedirs(d + "/contract")
-            open(d + "/contract/VERSION", "w").write(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "contract", "VERSION")).read())
-            base = 'id = "x"\nname = "X"\nversion = "0.1.0"\ncontract = %s\napp = "blueprint"\norder = 1\nexperimental = true\nsources = ["cores/x"]\n' % open(d + "/contract/VERSION").read().strip()
+            os.makedirs(d + "/cores/x")
+            base = 'id = "x"\nname = "X"\nversion = "0.1.0"\napp = "blueprint"\norder = 1\nexperimental = true\nsources = ["cores/x"]\n'
             try:
                 T.ROOT, T.CORES = d, d + "/cores"
                 res = {}

@@ -201,7 +201,6 @@ bool hc_row_entry(int i, bool menu_style, HcEntryRow *r)
     r->pic = st == ES_OK ? HCP_OK : (st == ES_CHANGED || st == ES_UNKNOWN) ? HCP_CHECK : HCP_BAD;      // T209 D10: hash ok, ready, backup, foreign / changed, not read yet / the rest
     r->def = i == cfg.def;
     r->full = full;
-    r->ctype = !ok ? 0 : !full ? 'P' : cfw_is_name(cfg.e[i].path) ? 0 : 'L';     // T223 D7 (T221 D16): L = a large .cor (flat bitstream), P = a partial (DFX) .cor; a .cfw names no type
     r->ok_state = ok;
     r->configs = hc_ecfg_ok(i) && st != ES_UNKNOWN ? hc_cfgov_count(cfg.e[i].path) : 0;      // one directory read per generation and core (S15); none before the entry has been read (T101 S10: the first frame lists no folder)
     int nbadge = r->configs;                                                       // what the badge and the marker count

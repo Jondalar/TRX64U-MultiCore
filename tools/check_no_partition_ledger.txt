@@ -1,0 +1,2 @@
+# path or folder prefix | spec reference with the decision (a line that excuses no hit is an error)
+tools/check_layer2_pins.py | T284 D7 (Alex 2026-12-19): reads the decoupler list of a large core's own copy of the host, which stays
