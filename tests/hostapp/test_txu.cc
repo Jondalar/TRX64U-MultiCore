@@ -329,29 +329,16 @@ static void t_unsealed()
 // S2: the survey of the cores on the media
 static void t_survey()
 {
-    CorInfo ci;
-    memset(&ci, 0, sizeof(ci));
     TxuSurvey s;
     memset(&s, 0, sizeof(s));
-    // 3 partial cores for the running key, 2 large cores; a host with another key
-    ci.host_key = KEY;
-    for (int i = 0; i < 3; i++) txu_survey_add(&s, COR_OK, ci, KEY, KEY2);
-    for (int i = 0; i < 2; i++) txu_survey_add(&s, COR_ERR_LARGE, ci, KEY, KEY2);
-    CHECK(s.partial == 3 && s.broken == 3 && s.large == 2 && s.already_off == 0 && s.revived == 0);
-    // the same cores, a host with the same key: nothing breaks
-    memset(&s, 0, sizeof(s));
-    for (int i = 0; i < 3; i++) txu_survey_add(&s, COR_OK, ci, KEY, KEY);
-    for (int i = 0; i < 2; i++) txu_survey_add(&s, COR_ERR_LARGE, ci, KEY, KEY);
-    CHECK(s.partial == 3 && s.broken == 0 && s.large == 2);
-    // a core routed for the new key comes back; one routed for a third key stays off; a damaged file is nobody's
-    memset(&s, 0, sizeof(s));
-    ci.host_key = KEY2;
-    txu_survey_add(&s, COR_ERR_HOST, ci, KEY, KEY2);
-    ci.host_key = 0x11111111;
-    txu_survey_add(&s, COR_ERR_HOST, ci, KEY, KEY2);
-    txu_survey_add(&s, COR_ERR_FORMAT, ci, KEY, KEY2);
-    txu_survey_add(&s, COR_ERR_HASH, ci, KEY, KEY2);
-    CHECK(s.partial == 2 && s.revived == 1 && s.already_off == 1 && s.broken == 0 && s.large == 0);
+    // T284: 3 partial cores of 0.3.x and 2 large cores; no core is bound to a host key any more
+    for (int i = 0; i < 3; i++) txu_survey_add(&s, COR_ERR_PARTIAL);
+    for (int i = 0; i < 2; i++) txu_survey_add(&s, COR_ERR_LARGE);
+    CHECK(s.partial == 3 && s.large == 2);
+    // a damaged file is nobody's
+    txu_survey_add(&s, COR_ERR_FORMAT);
+    txu_survey_add(&s, COR_ERR_HASH);
+    CHECK(s.partial == 3 && s.large == 2);
 }
 
 // ---- T239.4.2 D9: the member ---------------------------------------------------------------------------------------------------------------------------

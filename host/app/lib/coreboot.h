@@ -16,7 +16,8 @@
 // *why is this when the user aborted; the core is then untouched.
 #define CORE_ABORTED "aborted"
 
-enum { STEP_VERIFY = 0, STEP_DECOUPLE, STEP_ICAP, STEP_HANDOVER, STEP_JUMP, STEPS };
+// The steps of the start screen: the check, the copy to the flash drive, the core ready in it, the hand-over, the restart.
+enum { STEP_VERIFY = 0, STEP_STAGE, STEP_READY, STEP_HANDOVER, STEP_JUMP, STEPS };
 
 // Progress for the screen: step, percent of that step, message (NULL = none).
 // A non-zero return asks to abort (RUN/STOP, Esc); it is honoured while that is still safe.

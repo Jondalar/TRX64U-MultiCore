@@ -27,14 +27,9 @@ def main(out, key):
     for name in os.listdir(os.path.join(out, "esp")):
         if name not in ("v111.ue2", "v18.ue2", "app_only.ue2", "damaged.ue2", "plain.cfw"):
             os.remove(os.path.join(out, "esp", name))
-    hdr = C.BIT_MAGIC
-    for k in b"abcd":
-        hdr += bytes([k]) + struct.pack(">H", 6) + b"xxxxx\0"
-    data = b"\xFF" * 8 + C.SYNC + bytes(range(256)) * 16
-    bit = hdr + b"e" + struct.pack(">I", len(data)) + data
     app = bytes((i * 5) & 0xFF for i in range(3000))
-    for i in (1, 2, 3):
-        open(os.path.join(out, "cores", "partial%d.cor" % i), "wb").write(C.pack("Partial core %d" % i, "1.%d" % i, bit, app, 0x30000, 0x30010, key))
+    for i in (1, 2, 3):                                                  # T284 S3: partial cores of 0.3.x on the stick, every one is a refused row
+        open(os.path.join(out, "cores", "partial%d.cor" % i), "wb").write(TC.legacy_partial("Partial core %d" % i, "1.%d" % i, app=app, entry=0x30010))
     icon = bytes(2048)
     for i in (1, 2):
         open(os.path.join(out, "cores", "large%d.cor" % i), "wb").write(

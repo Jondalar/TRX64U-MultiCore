@@ -426,7 +426,7 @@ int txu_member_apply(FoFs *fs, CorSource &src, const TxuInfo &ci, char *line, in
     return 0;
 }
 
-void txu_survey_add(TxuSurvey *s, cor_result_t r, const CorInfo &ci, uint32_t running_key, uint32_t new_key)
+void txu_survey_add(TxuSurvey *s, cor_result_t r)
 {
     if (r == COR_ERR_LARGE) {
         s->large++;
@@ -436,5 +436,4 @@ void txu_survey_add(TxuSurvey *s, cor_result_t r, const CorInfo &ci, uint32_t ru
         return;
     }
     s->partial++;                                             // T284: a partial core of 0.3.x: no host of 0.4.x starts it
-    s->already_off++;
 }

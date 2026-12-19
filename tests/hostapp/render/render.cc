@@ -3980,16 +3980,16 @@ static void scenarios_t152(const char *out)
     hostui_test_key('u');
     hostui_test_fm_page(pg, sizeof(pg));
     printf("t152 page: %s\n", pg);
-    CHECK(strstr(pg, "title=Update the host and the host app?|") && strstr(pg, "The host key changes: 3 partial cores need a rebuild for the new host.") &&
+    CHECK(strstr(pg, "title=Update the host and the host app?|") && strstr(pg, "3 partial cores of 0.3.x on the media: this host starts large cores only.") &&
           strstr(pg, "2 large cores are not affected."));
     CHECK(fl->erases == 0 && hostui_test_up_writes() == 1);
-    // a host with the running key: no core is affected, nothing is said about a rebuild
+    // the same host with the running key: T284 binds no core to the host key, the page says the same and names no key
     cor_host_key = 0x553525D3;
     fw_pick("/Usb0/upd", "both.txu");
     g_fw_png3 = "t152_ask1_samekey"; g_fw_keys = K_X;
     hostui_test_key('u');
     hostui_test_fm_page(pg, sizeof(pg));
-    CHECK(strstr(pg, "The host key stays the same: no core is affected.") && !strstr(pg, "rebuild") && fl->erases == 0);
+    CHECK(strstr(pg, "3 partial cores of 0.3.x on the media: this host starts large cores only.") && !strstr(pg, "host key") && !strstr(pg, "rebuild") && fl->erases == 0);
     cor_host_key = 0x820eded2;
     // the write: progress shot in the bitstream phase, the bench presses ESC there (no key stops it), the result names the cores
     fw_pick("/Usb0/upd", "newkey.txu");
@@ -4001,7 +4001,7 @@ static void scenarios_t152(const char *out)
     printf("t152 page: %s\n", pg);
     std::vector<uint8_t> bit2 = txu_part("newkey.txu", 1), app2 = txu_part("newkey.txu", 2);
     CHECK(hostui_test_up_writes() == 2 && strstr(pg, "title=Update written|") && strstr(pg, "Written and verified: the host and the host app.") &&
-          strstr(pg, "3 partial cores need a rebuild for the new host.|") && strstr(pg, "Large cores are not affected."));
+          strstr(pg, "3 partial cores of 0.3.x on the media: this host starts large cores only.|") && strstr(pg, "Large cores are not affected."));
     CHECK(!bit2.empty() && !memcmp(&fl->mem[0], bit2.data(), bit2.size()) && !app2.empty() && !memcmp(&fl->mem[0x220000], app2.data(), app2.size()));
     CHECK(fl->mem[bit2.size()] == 0xFF && fl->mem[0x1FFFFF] == 0xFF);                                 // the rest of the bitstream slot reads blank
     CHECK(fl->er_rest == 0 && fl->pr_rest == 0);

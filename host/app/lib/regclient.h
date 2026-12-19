@@ -69,7 +69,7 @@ struct RcEnv {
     virtual int fpga_type() = 0;                                   // capability bits 29:28 of the running host: 2 = XC7A50T (index-t50.json), 3 = XC7A100T (index-t100.json); anything else: no index
     virtual int media(char out[][RC_MEDIUM_MAX], int max) = 0;     // the media a core can be installed on, in the order they are searched: "SD", "Usb0", ... never Flash
     virtual const BootCfg &boot() = 0;                             // the host's boot menu as it is now
-    virtual int boot_add(const char *path, char *why, int whylen) = 0;   // the one full check of the .cor (cor_full_check / cor_large_verify), then the menu line (added, or refreshed when there is one); 0 = done
+    virtual int boot_add(const char *path, char *why, int whylen) = 0;   // the one full check of the .cor (cor_large_verify), then the menu line (added, or refreshed when there is one); 0 = done
     virtual int boot_remove(int index) = 0;                        // drops entry `index` and saves boot.cfg; 0 = done
     virtual bool cor_info(const char *path, char *version, int vcap, int *hooks) = 0;   // probes a .cor (cor_probe: well formed, large or not); its manifest version; the number of hook records it carries (0, 1 or 2); false: not a usable .cor
     virtual const char *host_version() = 0;                        // the running host's bundle version (txu_running_version)

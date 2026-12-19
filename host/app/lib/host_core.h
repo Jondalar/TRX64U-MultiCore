@@ -184,7 +184,7 @@ int hc_entry_remove(int i);
 int hc_entry_rename(int i, const char *name);            // HCR_REFUSED: the name cannot be used (nothing changed)
 int hc_entry_add(const char *name, const char *path, const char *hash, unsigned size, unsigned mtime, unsigned hdr,
                  const char *old_name = nullptr);    // HCR_REFUSED: full, or a bad name. T254 D7: the entry of `path`, if it is named `old_name`, takes `name`
-int hc_entry_migrate(int i, StartFs &fs, bool fw);       // the full check of an old entry stored once (HCR_REFUSED: nothing stored); the host's own rewrite, not an edit by the person
+int hc_entry_migrate(int i, StartFs &fs);                // size, mtime (and for a .cfw/.ue2 the bitstream's SHA-256) of an old entry stored once (HCR_REFUSED: nothing stored); the host's own rewrite, not an edit by the person
 int hc_boot_set(int boot);                               // T290 D8: boot behaviour BOOT_AUTO / BOOT_LAST / BOOT_MENU, written to boot.cfg (HCR_REFUSED for another value)
 int hc_boot_cycle(int dir);                              // the next (+1) or the previous (-1) behaviour
 

@@ -56,11 +56,10 @@ tx_mutant tx_addr_any txu.cc 's/(t.kind != TXU_KIND_HOST \&\& t.kind != TXU_KIND
 # S3: the interface check
 tx_mutant tx_iface_unchecked txu.cc 's/    if (provided != needed) {/    if (false) {/'
 tx_mutant tx_iface_running_host_only txu.cc 's/    uint32_t provided = o->has_host ? ci.iface_provided : run.iface_provided;/    uint32_t provided = run.iface_provided;/'
-# S2: the host key and the survey
+# S2: the host key and the survey (T284: a partial core is counted, no core is bound to the key)
 tx_mutant tx_key_change_never txu.cc 's/    o->host_key_changes = o->has_host \&\& ci.host_key != run.host_key;/    o->host_key_changes = false;/'
 tx_mutant tx_key_change_always txu.cc 's/    o->host_key_changes = o->has_host \&\& ci.host_key != run.host_key;/    o->host_key_changes = o->has_host;/'
-tx_mutant tx_large_breaks txu.cc 's/        s->large++;/        s->large++; s->broken++;/'
-tx_mutant tx_survey_ignores_key txu.cc 's/    if (works_now \&\& !works_after) {/    if (works_now) {/'
+tx_mutant tx_large_breaks txu.cc 's/        s->large++;/        s->large++; s->partial++;/'
 # the check of every byte before the first erase
 tx_mutant tx_host_sha_unchecked txu.cc 's/        if (!sha_equal(o->host_sha, hp->sha)) {/        if (false) {/'
 tx_mutant tx_app_sha_unchecked txu.cc 's/        if (!sha_equal(o->app_sha, ap->sha)) {/        if (false) {/'

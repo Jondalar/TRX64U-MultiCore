@@ -643,12 +643,12 @@ int hc_entry_add(const char *name, const char *path, const char *hash, unsigned 
 
 static bool bitsha_firmware(const char *path, char *out);
 
-int hc_entry_migrate(int i, StartFs &fs, bool fw)
+int hc_entry_migrate(int i, StartFs &fs)
 {
-    if (i < 0 || i >= g_cfg.n || !startcheck_migrate(g_cfg.e[i], fs, fw)) {
+    if (i < 0 || i >= g_cfg.n || !startcheck_migrate(g_cfg.e[i], fs)) {
         return HCR_REFUSED;
     }
-    if (fw && cfw_is_name(g_cfg.e[i].path)) {
+    if (cfw_is_name(g_cfg.e[i].path)) {
         char sha[65];
         g_cfg.e[i].hash[0] = 0;                                    // the file is the one just checked: an old hash is not trusted for it
         if (bitsha_firmware(g_cfg.e[i].path, sha)) {                // T271: the bitstream's SHA-256 (hc_ebitsha); a file that cannot be read now gets it from the quiet pass
@@ -837,7 +837,7 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
             h.lap(h.ctx, "firmware ready");
         } else {
             h.lap(h.ctx, "firmware ready");
-            int ab = h.progress(STEP_ICAP, 100, NULL, h.ctx);
+            int ab = h.progress(STEP_READY, 100, NULL, h.ctx);
             ab |= h.progress(STEP_HANDOVER, 0, NULL, h.ctx);
             ab |= h.progress(STEP_JUMP, 0, NULL, h.ctx);
             h.settle(h.ctx);
@@ -1214,22 +1214,22 @@ static bool migrate_one(int i, HcLazy *out)
         }
         return true;
     }
+    if (!hc_is_full(g_cfg.e[i].path)) {
+        return false;                                // T284: a .cor that is no large core is a partial core of 0.3.x: nothing is stored for it, the row says so
+    }
     out->index = i;
     out->unit = HCL_MIGRATE;
     out->save = HCR_REFUSED;
-    bool fw = hc_is_full(g_cfg.e[i].path);
-    if (fw) {
-        CorSource *fsrc = g_plat.fs->open(g_cfg.e[i].path);
-        bool bad = !fsrc || probe_full(*fsrc, g_ent[i].info) != ES_OK;
-        delete fsrc;
-        if (bad) {
-            return true;                             // not a usable firmware: hc_probe_state says so
-        }
+    CorSource *fsrc = g_plat.fs->open(g_cfg.e[i].path);
+    bool bad = !fsrc || probe_full(*fsrc, g_ent[i].info) != ES_OK;
+    delete fsrc;
+    if (bad) {
+        return true;                                 // not a usable firmware: hc_probe_state says so
     }
     char b[200];
     snprintf(b, sizeof(b), "[host] boot.cfg entry %s has no stored check: full check once", g_cfg.e[i].path);
     say(b);
-    int r = hc_entry_migrate(i, *g_plat.fs, fw);
+    int r = hc_entry_migrate(i, *g_plat.fs);
     if (r != HCR_REFUSED) {
         out->save = r;
         hc_lazy_mark(i);

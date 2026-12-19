@@ -542,12 +542,7 @@ public:
             if (nv.bl[nv.bsel].dir) {
                 snprintf(out, n, "%s (folder)", nv.bl[nv.bsel].name);
             } else {
-                const CorInfo *ci = 0;
-                if (hc_browse_probed_cor(&ci)) {
-                    snprintf(out, n, "%s v%s, %s", ci->name, ci->version, sz);
-                } else {
-                    snprintf(out, n, "%s, %s", nv.bl[nv.bsel].name, sz);
-                }
+                snprintf(out, n, "%s, %s", nv.bl[nv.bsel].name, sz);
             }
             return true;
         }

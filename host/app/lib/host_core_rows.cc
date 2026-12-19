@@ -460,17 +460,6 @@ int hc_browse_ci_res(void) { return g_bci_res; }
 const CfwInfo &hc_browse_cw(void) { return g_bcw; }
 int hc_browse_cw_res(void) { return g_bcw_res; }
 
-bool hc_browse_probed_cor(const CorInfo **ci)
-{
-    if (bci_valid() && g_bci_res == COR_OK) {
-        if (ci) {
-            *ci = &g_bci;
-        }
-        return true;
-    }
-    return false;
-}
-
 // T115: the manifest of a .cfw: what the parser found
 static void probe_full(const char *path)
 {

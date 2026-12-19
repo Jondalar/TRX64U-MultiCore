@@ -950,7 +950,7 @@ bool cfgov_input(int act, HcUiResult *res)
         if (entry >= 0 && entry < cfg().n && hc_startable(entry)) {
             g_env.start_any(g_env.ctx, cfg().e[entry].path, cfg().e[entry].name, &cfg().e[entry], true);
         } else if (entry < 0) {
-            g_env.start_core(g_env.ctx, path, title);
+            g_env.start_any(g_env.ctx, path, title, 0, true);       // a file of the File Browser that is no menu entry: a firmware or a large core
         }
         hc_start_config_set("");                      // a start that came back (refused, aborted) leaves nothing armed
         hc_start_safe_set(false);
@@ -1434,10 +1434,8 @@ void hc_ui_input(int k, HcUiResult *res)
                     } else {
                         g_env.start_any(g_env.ctx, path, cfw_title(*pr.cw), 0, true);     // T254: the name the firmware gives itself
                     }
-                } else if (pr.res != COR_OK) {
-                    hc_ui_refuse(pr.res, *pr.ci);
                 } else {
-                    g_env.start_core(g_env.ctx, path, pr.ci->name);
+                    hc_ui_refuse(pr.res, *pr.ci);                  // T284: a .cor that is no large core is a partial core of 0.3.x: refused with the message that says why
                 }
             }
         }
