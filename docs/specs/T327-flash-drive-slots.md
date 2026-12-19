@@ -289,6 +289,10 @@ Open, for Alex, one at a time:
   "1 file is cut short", "N entries erased" is "N directory entries are damaged"; the help of Backup says "LEFT/RIGHT: DDR2 (fast) or the SD card / USB stick (survives a power cut)" and
   the help of Protect says what it does and the key (the status registers stay in the log at the handover). (4) A drive with nothing lost says "No lost clusters: nothing to free."
   and a tidy one "Nothing to compact: the free space is one run." after the run; with a damaged FAT the count in Lost / bad is in the normal colour (Check says nothing is freed).
-  Open, with Alex: RIGHT as the trigger of an action, dimming or refusing rows before the question, the map's two rows and colours, and "Delete the core copy" without a copy
+  The four questions it left were decided by Alex on 2026-12-19 (answers translated): (Q7) "Yes, only RETURN": RIGHT no longer runs an action row (Free lost
+  clusters, Compact, Delete the core copy, Format flash drive); (Q8) "Yes, say it before": Free lost and Compact say before the question that there is nothing to do or why they cannot
+  run (no lost clusters, nothing to compact, FAT or directory damaged), ask nothing and start no backup; the row stays selectable and its help line names the reason; (Q9) "Yes, one bar":
+  the drive map is one bar over the whole value column, free cells a lighter graphite, the legend under the bar at 480p; (Q10) "Yes, only with a copy": "Delete the core copy" is shown
+  only when a core copy is on the drive, and reports success only when a file was removed
   (`fh_delete_core_copy` returns true without looking, so the note "Core copy deleted" also appears when there is none). Bench: the render bench measures every Check, Largest-free, Lost,
   Slots value, every note, question, refusal for every holder of the drive's lock and every reason at 480p as the page measures it (PASS T327 S7, "UX review 2026-12-18").
