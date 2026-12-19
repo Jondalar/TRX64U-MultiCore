@@ -97,6 +97,7 @@ bool fh_check(const FhIo &io, const FhConfig &cfg, const FhCoreApp *cores, int n
             }
         }
     }
+    h->core_copy = h->slot[FH_SLOT_BIT].exists || h->slot[FH_SLOT_APP].exists;       // T327 Q10: what fh_delete_core_copy removes
     h->needs_room = h->need_run > h->largest_free;
     h->other_clusters = s.used - s.lost - s.bad - h->slot_clusters;
     for (int i = 0; i < s.n; i++) {
@@ -1347,10 +1348,11 @@ bool fh_compact(const FhIo &io, FhSink &sink, fh_progress_t prog, void *pctx, Fh
 
 bool fh_delete_core_copy(const FhIo &io)
 {
-    io.fs->remove(FH_PATH_STAMP);                             // the stamp first: a stamp without its files is not believed, files without a stamp are written again
-    io.fs->remove(FH_PATH_APP);
-    io.fs->remove(FH_PATH_BIT);
-    return true;
+    // T327 Q10: true only when a file was removed (remove() is false for a path that is not there): a drive without a core copy says so, not "deleted"
+    const bool stamp = io.fs->remove(FH_PATH_STAMP);          // the stamp first: a stamp without its files is not believed, files without a stamp are written again
+    const bool app = io.fs->remove(FH_PATH_APP);
+    const bool bit = io.fs->remove(FH_PATH_BIT);
+    return stamp || app || bit;
 }
 
 // A slot is made new: its stamp goes first (a stamp must never name what a new slot holds), the old file goes, the new one is reserved (FhFs::create never overwrites).

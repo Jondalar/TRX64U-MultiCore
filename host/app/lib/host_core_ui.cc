@@ -438,6 +438,11 @@ void hc_ui_settings_change(int kind, int dir)
     case SK_FREELOST:
         if (dir > 0) {                                  // frees only what no file holds: no question
             char m[160];
+            int tone = HCT_MUTED;
+            if (const char *why = hc_fh_free_why(&tone)) {   // Q8: nothing to free, or the drive is damaged: said at once, nothing runs
+                hc_ui_note(why, tone);
+                break;
+            }
             if (const char *b = hc_fh_blocked()) {      // T327: a flash job, the drive's lock in another task (the boot check) or an FTP upload
                 hc_ui_note(b, HCT_WARN);
                 break;
@@ -449,6 +454,13 @@ void hc_ui_settings_change(int kind, int dir)
     case SK_COMPACT:
     case SK_DELCOPY:
         if (dir > 0) {                                  // T327 D4, D7: asks first, as Format does; the question of Compact names the backup place
+            int tone = HCT_MUTED;
+            if (kind == SK_COMPACT) {
+                if (const char *why = hc_fh_compact_why(&tone)) {   // Q8: nothing to compact, or the drive is damaged: said at once, no question, no backup
+                    hc_ui_note(why, tone);
+                    break;
+                }
+            }
             if (const char *b = hc_fh_blocked()) {      // T327: as above; the action checks again when it is answered
                 hc_ui_note(b, HCT_WARN);
                 break;
@@ -551,9 +563,9 @@ void power_answer(int act)
             ok = hc_fh_delete_copy(m, sizeof(m));
         } else {
             ok = hc_reg_remove(g_reg_ask, m, sizeof(m));
-            int kinds[HC_SET_KINDS_CAP];
-            hc_nav_clamp_ssel(hc_set_kinds(kinds));
         }
+        int kinds[HC_SET_KINDS_CAP];
+        hc_nav_clamp_ssel(hc_set_kinds(kinds));         // a row may be gone (a removed registry; Q10: the core copy that was deleted): the selection stays on a row
         hc_ui_note(m, ok ? HCT_OK : HCT_BAD);
         return;
     }
@@ -561,6 +573,10 @@ void power_answer(int act)
         const char *why = "not on this screen";
         const bool ok = g_env.format_flash && g_env.format_flash(g_env.ctx, &why);
         hc_fh_invalidate();                             // tab 3 reads the drive again, formatted or not: a failed format may have written part of it
+        {
+            int kinds[HC_SET_KINDS_CAP];
+            hc_nav_clamp_ssel(hc_set_kinds(kinds));     // Q10: a formatted drive has no core copy: its row is gone, the selection stays on a row
+        }
         if (ok) {
             hc_ui_note("/Flash formatted. Copy your files back by FTP.", HCT_OK);
         } else {
@@ -643,6 +659,7 @@ void settings_key(int act, int rawk)
         return;
     }
     int kinds[HC_SET_KINDS_CAP], n = hc_set_kinds(kinds);
+    hc_nav_clamp_ssel(n);                                                   // the list may have lost a row since the selection was made (Q10: the core copy)
     if (act == HCA_SET_KEY_REPORT || act == HCA_SET_KEY_CYCLE || act == HCA_SET_KEY_OFF) {      // T328 D5: the letter of an action row does what RETURN on it does (tab 1)
         const int kind = act == HCA_SET_KEY_REPORT ? SK_REPORT : act == HCA_SET_KEY_CYCLE ? SK_POWER_CYCLE : SK_POWER_OFF;
         for (int i = 0; hc_nav().stab == 0 && i < n; i++) {
@@ -662,6 +679,8 @@ void settings_key(int act, int rawk)
         hc_ui_pm_open();
     } else if (kinds[hc_nav().ssel] == SK_REGADD && (act == HCA_SET_ACTIVATE || act == HCA_SET_INC)) {
         hc_ui_reg_add_open(rawk);           // the key that opened the field: its auto-repeat is not typed into it, as with A (above) and the WiFi page
+    } else if ((act == HCA_SET_DEC || act == HCA_SET_INC) && hc_set_is_action(kinds[hc_nav().ssel])) {
+        // T327 Q7 (Alex 2026-12-19): only RETURN runs an action row of tab 3 (Free lost clusters, Compact, Delete the core copy, Format flash drive); LEFT and RIGHT do nothing there
     } else if (act == HCA_SET_DEC || act == HCA_SET_INC || act == HCA_SET_ACTIVATE) {
         hc_ui_settings_change(kinds[hc_nav().ssel], act == HCA_SET_DEC ? -1 : 1);
     }

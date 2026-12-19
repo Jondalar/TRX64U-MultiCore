@@ -14,7 +14,7 @@ struct HcFhEnv {
 };
 void hc_fh_init(const HcFhEnv *e);
 
-#define HC_FH_CELLS 160                                           // the map: at most two lines of 80 cells, each a group of clusters
+#define HC_FH_CELLS 160                                           // the map: one bar of at most 160 cells, each a group of clusters (Q9)
 enum { HFC_FREE = 0, HFC_SLOT, HFC_FILE, HFC_LOST, HFC_N };      // what a cell shows (D4: slots, files, free, lost; a bad cluster counts as lost)
 #define HC_FH_LINES 4
 struct HcFhView {
@@ -52,6 +52,14 @@ void hc_fh_compact_question(bool cut, const char *medium, char *q, int n);   // 
 void hc_fh_note_free(const FhResult &r, bool ok, char *note, int n);         // the one-line notes after the actions, as the actions say them (the bench builds every case)
 void hc_fh_note_restore(const FhResult &r, bool ok, char *note, int n);
 void hc_fh_note_compact(const FhResult &r, bool ok, bool medium, char *note, int n);
+// T327 Q8 (Alex 2026-12-19): Free lost clusters and Compact say it BEFORE the question when there is nothing to do or they cannot run; nothing runs, no backup starts. Decided from the
+// check the page holds. The reason functions are pure (the bench builds every case): true with the one-line text in `out`, `tone` an HcTone (muted: nothing to do, warn: cannot run, bad: damaged).
+// A cut rewrite or a backup waiting on the backup place is never refused: Compact writes it back.
+bool hc_fh_free_reason(const FhHealth &h, char *out, int n, int *tone);
+bool hc_fh_compact_reason(const FhHealth &h, bool backup_pending, char *out, int n, int *tone);
+const char *hc_fh_free_why(int *tone);                            // from the page's own check (read when the page has not read the drive since hc_fh_invalidate): null when Free lost can run
+const char *hc_fh_compact_why(int *tone);                         // null when Compact can run
+bool hc_fh_has_copy(void);                                        // T327 Q10: a core copy is on the drive: only then the page shows "Delete the core copy"
 bool hc_fh_free_lost(char *note, int n);
 bool hc_fh_compact(char *note, int n);
 bool hc_fh_delete_copy(char *note, int n);

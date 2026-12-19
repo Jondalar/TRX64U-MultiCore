@@ -296,7 +296,7 @@ static const Seg F_SET_REG[] = { SEL, S3("%/% or % change", SET_DEC, SET_INC, SE
 
 static const Seg F_SET[] = { SEL, S3("%/% or % change", SET_DEC, SET_INC, SET_ACTIVATE), SX("1-4 tab"), PIC, S1("% colour test", NET_COLORS) };      // T328 D4: tab 1
 static const Seg F_SET_TAB[] = { SEL, S3("%/% or % change", SET_DEC, SET_INC, SET_ACTIVATE), SX("1-4 tab") };                                     // tabs 2-4
-static const Seg F_SET_ACT[] = { SEL, S1("% run", SET_ACTIVATE), SX("1-4 tab") };                                                                  // tab 3, an action row: only RETURN is named (RIGHT still runs it)
+static const Seg F_SET_ACT[] = { SEL, S1("% run", SET_ACTIVATE), SX("1-4 tab") };                                                                  // tab 3, an action row: only RETURN runs it (T327 Q7: RIGHT, LEFT and SPACE do nothing)
 static const Seg F_SET_JOB[] = { S1("% stops", BACK) };                                                                                         // tab 3, a flash job runs (Compact's progress): the one key that acts
 static const Seg F_SET_WRITE[] = { SX("Writing the drive: do not power off") };                                                                   // tab 3, a flash job past its stop point (the write-back, a restore, Free lost clusters): no key acts
 static const Seg F_ET[] = { SEL, S3("%/% or % change", WIFI_DEC, WIFI_INC, WIFI_ACTIVATE), S1("% back", BACK) };                                // T328 D13: the Ethernet page

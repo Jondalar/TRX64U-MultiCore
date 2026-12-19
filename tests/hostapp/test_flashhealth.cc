@@ -2289,12 +2289,35 @@ static void f18_torn_wait()
     (void)before;
 }
 
+// ---- T327 Q10: the core copy. fh_check says whether one is on the drive; fh_delete_core_copy is true only when a file was removed
+static void q10_core_copy()
+{
+    printf("-- Q10\n");
+    fresh();
+    FhResult r;
+    CHECK(fh_ensure(io(), cfg0(), 0, 0, 0, &r));                    // the three slots, no core copy yet: fh_ensure made the slots but the bitstream and application are the copy
+    FhHealth h = chk();
+    const bool had = h.core_copy;
+    fh_release(&h);
+    CHECK(had);                                                      // /legacy/fullcore.bit and .app exist
+    CHECK(fh_delete_core_copy(io()));                                // a file was removed: success
+    h = chk();
+    CHECK(!h.core_copy && !h.slot[FH_SLOT_BIT].exists && !h.slot[FH_SLOT_APP].exists);
+    fh_release(&h);
+    CHECK(!fh_delete_core_copy(io()));                               // nothing there: no success
+    fresh();                                                         // an empty drive
+    h = chk();
+    CHECK(!h.core_copy);
+    fh_release(&h);
+    CHECK(!fh_delete_core_copy(io()));
+}
+
 int main(int argc, char **argv)
 {
     setvbuf(stdout, 0, _IOLBF, 0);                              // a mutant that crashes still shows the checks it failed
     static const struct { const char *name; void (*fn)(); } t[] = {
         { "s1", s1_s2 }, { "s4", s4 }, { "s6", s6 }, { "s5", s5 }, { "s3", s3 }, { "s8", s8 }, { "f1", f1 }, { "f2", f2 }, { "f3", f3 }, { "f4", f4 }, { "f5", f5 },
-        { "f6", f6 }, { "f7", f7 }, { "f8", f8 }, { "f8d", f8_discard }, { "f9", f9_f10_f12 }, { "f13", f13 }, { "f14", f14 }, { "f15", f15 }, { "f16", f16 }, { "f17", f17 }, { "f18b1", f18_torn_dir }, { "f18b3", f18_stale_pending }, { "f18b3r", f18_retire_pending }, { "f18b4", f18_stage_guard }, { "f18b6", f18_late_medium }, { "f18b3d", f18_done_cut }, { "f18b3h", f18_done_highest }, { "f18b3e", f18_eager_stale }, { "f18b6w", f18_torn_wait },
+        { "f6", f6 }, { "f7", f7 }, { "f8", f8 }, { "f8d", f8_discard }, { "f9", f9_f10_f12 }, { "f13", f13 }, { "f14", f14 }, { "f15", f15 }, { "f16", f16 }, { "f17", f17 }, { "f18b1", f18_torn_dir }, { "f18b3", f18_stale_pending }, { "f18b3r", f18_retire_pending }, { "f18b4", f18_stage_guard }, { "f18b6", f18_late_medium }, { "f18b3d", f18_done_cut }, { "f18b3h", f18_done_highest }, { "f18b3e", f18_eager_stale }, { "f18b6w", f18_torn_wait }, { "q10", q10_core_copy },
     };
     for (const auto &e : t) {
         bool run = argc < 2;
