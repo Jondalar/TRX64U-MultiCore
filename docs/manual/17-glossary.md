@@ -2,19 +2,16 @@
 
 | Term | Meaning |
 |---|---|
-| Host | Layer 1. The floorplan, the boot ROM, the boot menu and the loader in the board's flash |
-| Core | Layer 2. One machine and its application. A `.cor` file |
-| `.cor` | A core bundle: a bitstream (partial or full), the core's application and a manifest |
+| Host | The boot ROM, the boot menu and the loader in the board's flash. One full bitstream with no core in it |
+| Core | One machine and its application. A `.cor` file |
+| `.cor` | A core bundle: the core's full bitstream, the core's application and a manifest |
 | `.cfw` | A full firmware file: bitstream and application. Also the format of the installer with a pre-header and of the restore bundle |
 | `.ue2` | The same package without the pre-header. The Commodore firmware 1.1.0 takes this form. Also an official firmware file that the host restores (9.4) |
 | `.txu` | A MultiCore update file. The host installs it with **U** (9.3) |
 | Full firmware | A complete firmware that replaces the host until the next power cycle |
-| ICAP | The port inside the FPGA through which the host loads a partial bitstream |
-| Contract | The version of the ports between host and core. A `.cor` fits a host with the same contract |
-| Partial bitstream | The part of the FPGA design that is the core |
-| Partial core | A `.cor` that holds a partial bitstream. The host loads it under the running host. It fits only the host it was routed against |
+| ICAP | The port inside the FPGA through which the host starts a core by IPROG |
+| Partial core | A `.cor` of 0.3.x that holds a partial bitstream. A host of 0.4.x refuses it. Its large version replaces it |
 | Large core | A `.cor` that holds a full bitstream and its application. The host starts it like a full firmware (no question, 13.5.2). It carries its own copy of the host |
-| Null core | The empty core in the flash image: host and no machine |
 | `.u2a` | An application file that a core or the File Browser starts: `unzip.u2a`. They lie in `cores/apps` (2.7.1). The registry client `registry.u2a` lies in `/Flash/trx` (6.1.5) |
 | Config | A named copy of the settings of one core and of its mounted media, a file in `cores/<name>/configs/` (2.7.1) |
 | Common application | The one application that runs most cores: file browser, settings, menu |
@@ -23,7 +20,7 @@
 | Backup (`TRXBK_<date>_nnn.BIN`) | The raw copy of the flash that the installer writes before it writes the flash (2.4.4) |
 | Restore bundle (`TRXBK_<date>_nnn.CFW`) | The installable package of the state before the install (14.3) |
 | Boot behaviour | What the power-on does: `Auto` starts the auto entry, `Last` the core started last, `Menu` brings up the menu (4.7, 8.2) |
-| Host key | The identity of the host bitstream. A partial `.cor` is routed against one host key (9.3.5) |
+| Host key | The identity of the host bitstream. No core is bound to it |
 | Kickstart | The Amiga's system ROM |
 | AGA | The Amiga's advanced graphics chipset (Amiga 1200) |
 | OCS/ECS | The Amiga's original and enhanced chipsets (Amiga 500) |

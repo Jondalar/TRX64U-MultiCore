@@ -19,7 +19,7 @@ python3 tools/core_logos/build.py --check
 By hand:
 
 ```sh
-python3 tools/cor_pack.py pack ... --icon tools/core_logos/trx64/icon.rgb565
+python3 tools/cor_pack.py pack-large ... --icon tools/core_logos/trx64/icon.rgb565
 ```
 
-The script deliberately fails if the set of logo IDs and the live core descriptors diverge. Planned cores receive artwork only after their `core.toml` exists. `ci/lib.sh` leaves `cores/*/logo/` out of the build keys: a picture is not gateware.
+The script deliberately fails if the set of logo IDs and the live core descriptors diverge. Planned cores receive artwork only after their `mono/core.toml` exists. `ci/lib.sh` leaves `cores/*/logo/` out of the build keys: a picture is not gateware.

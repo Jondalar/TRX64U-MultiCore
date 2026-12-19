@@ -23,7 +23,7 @@
 | Boot menu lists no core | The cores are not in `boot.cfg` | Add them with **A** in the File Browser (3.3) |
 | Badge `missing` | The medium or file is gone | Plug the medium in. Press **R** |
 | Badge `changed` | The file is not the one that was added | Press **R** to check it. Or remove the entry (7.4) and add it again |
-| Note: `refused: built for another host contract` | The `.cor` is for another host | Use the `.cor` files of the release that you installed |
+| Note: `refused: Partial core from 0.3.x - this host starts large cores only...` | The `.cor` holds a partial bitstream of 0.3.x | Install its large version: F5 Download |
 | Note: `refused: routed against host <key>, this host is <key>` | The `.cor` is built against another host image | Use the `.cor` files of the release that you installed |
 | Core stays held, the screen names a missing file | A required ROM is not there | Put the file in `roms/` in the folder of the core (12.2). The core starts by itself |
 | VIC-20 stays held and names the KERNAL | `roms/` holds only an NTSC KERNAL (`kernal.901486-06.bin`, `kernal-ntsc.bin`): it is no PAL KERNAL | Put the PAL KERNAL (`kernal.bin` or `kernal.901486-07.bin`) in `cores/vc20/roms/` (12.4.4) |

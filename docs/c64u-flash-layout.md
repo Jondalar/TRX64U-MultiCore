@@ -11,10 +11,9 @@ W25Q128, 16 MB; ranges from `w25q_flash.cc` (U64-II 50T), use from the dump:
 | 0x400000-0xFE8000 | FAT12 flash drive (ROMS, CARTS, HTML, CONFIG, APPS) | 320 of 3041 clusters (1.3 MB), data up to 0x556000 |
 | 0xFE8000-0x1000000 | config | 16 of 24 sectors |
 
-- **MultiCore line (state 2026-10-26):** 0x000000 holds the host bitstream with the null core in the partition
-  (`null_full.bit`, T123: no machine in the flash), 0x220000 the host application (`hostapp.app`); both come from
+- **MultiCore line (state 2026-12-19):** 0x000000 holds the host bitstream (`c64_basic.bit` of `host/build.tcl`, a flat full bitstream with no machine in it, T284), 0x220000 the host application (`hostapp.app`); both come from
   `trx64host_update_*` (`docs/board-tooling.md`, "Installing from Commodore firmware 1.1.0"). Cores are not in the
-  flash: a `.cor` is loaded through the ICAP from the stick or SD card; a large `.cor` and a `.cfw` start by IPROG from
+  flash: every `.cor` (all are large cores from 0.4.x) and every `.cfw` start by IPROG from
   one scratch file `/Flash/legacy/fullcore.bit` on the flash drive (0x400000-0xFE8000), where `/Flash/boot.cfg` lives too.
   The paragraphs "No other cores in flash" and "Gideon's updaters" below describe the TRX64-Ultimate monolith line.
 - Boot: the boot ROM in the bitstream loads the app image at 0x220000 (Gideon's format,

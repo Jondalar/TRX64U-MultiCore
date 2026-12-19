@@ -19,18 +19,18 @@ more detailed than this page are linked, not repeated:
 
 ## 1. What is built, and where licences meet
 
-The design is one host (layer 1) and swappable cores (layer 2) on the same board (XC7A50T). The licences that meet are
+The design is one host and the cores on the same board (XC7A50T); each core is a whole bitstream of its own (T284). The licences that meet are
 those of one bitstream, so they are listed per bitstream, not for the whole tree (section 12):
 
-- **Host image (`.cfw`)**: a full bitstream with the host and the null core (`cores/null`, ours, no machine in it), plus
+- **Host image (`.cfw`)**: a full bitstream with the host (`host/`, `host/build.tcl`; no machine in it), plus
   the host application. The flash holds the host and no machine.
-- **Core (`.cor`)**: the partial bitstream of one core (`cores/<name>/`), the core application, an icon.
+- **Core (`.cor`)**: the full bitstream of one core (`cores/<name>/`, built flat with its own copy of the host files in `mono/host/`), the core application, an icon.
 - **Applications**: the host application (`host-app/`), the core application (`coreapp/`, `app/`), and Gideon
   Zweijtzer's Ultimate application that the `trx64` and `c64u` cores run. The last is not built from this repository
   (T100 D15); what it shares with ours (the software that `host-app/` and `coreapp/` compile) is our own copy in `vendor/gideon`.
 
-Vivado builds run from `host/` as the working directory. `host/build.tcl` builds the host (it is routed together with
-the reference core `trx64`), `host/core.tcl` builds every other core against the cached host result.
+Vivado builds run from `host/` as the working directory. `host/build.tcl` builds the host alone, as one flat full bitstream. Every core builds in its own run
+with its own copy of the host files (`cores/<name>/mono/build_mono.tcl`).
 
 ## 2. Rights holders
 
@@ -58,8 +58,8 @@ an SPDX header.
 | Boot ROM | `host/bootrom/bootrom.c`, `crt0.S`, `linker.ld`, `mkpkg.py` -> `host/bootrom_pkg.vhd` (the host's) and `host/bootrom_core_pkg.vhd` (a large core's, T320), both generated | `bootrom.c` says in its header that it is made from Gideon's U64-II boot loader (`bootloader_u64ii.c`, vendored, GPL-3): a derivative of GPL-3 code | GPL-3 (derivative) |
 | Overlay fonts | `host/mem/ovl_font8.mem`, `ovl_font12.mem`, made by `tools/font2mem.py` | Gideon's `char_generator_rom_pkg.vhd` and `font_pkg.vhd` (header of `font2mem.py`) | GPL-3 (`vendor/gideon/LICENSE.txt`) |
 | Pin constraints | `host/c64u.xdc` | Posted by Gideon Zweijtzer in the 1541ultimate issue 615 (https://github.com/GideonZ/1541ultimate/issues/615#issuecomment-3853426291, header of the file), copied verbatim. No licence stated for it. `host/pins.xdc`, `ddr2_pins.xdc`, `usb_pins.xdc`, `gtp_pins.xdc` take balls and standards from it | none stated for `c64u.xdc`; the others are ours |
-| Null core | `cores/null/` (`layer2_null.v`, `null_regs.v`) | Ours | GPL-3.0-or-later |
-| Layer-1 / layer-2 contract | `contract/`, `host/layers.txt` | Ours | GPL-3.0-or-later |
+| Host menu and identity block | `host/host_menu.v`, `host/host_pins.v` | Ours | GPL-3.0-or-later |
+| Layer check | `host/layers.txt` | Ours | GPL-3.0-or-later |
 | MIG pin list | `host/mig_ddr2.prj` | Configuration of AMD's MIG 7 Series IP. The MIG controller is not built; the file is read only by `tools/pincheck.tcl` for pad names | AMD/Xilinx terms (section 9) |
 
 ## 4. The C64 gateware: `vendor/icepi`
@@ -160,7 +160,6 @@ them, mechanically.
 | `zxnext` (ZX Spectrum Next) | ZX Spectrum Next FPGA source (Alvin Albrecht, Victor Trucco, Fabio Belavenuto, Garry Lancaster, Charlie Ingley and others): `zxnext.vhd`, `audio`, `cpu` (Z80N), `device`, `rom`, `serial`, `misc`, `video`. `rom/bootrom.vhd` and `rom/bootrom_ab.vhd` are the FPGA core's own boot ROM as machine-generated VHDL ("generated with romgen v3.0 by MikeJ"), source of the upstream tree; not NextZXOS, not a Spectrum ROM | https://gitlab.com/SpectrumNext/ZX_Spectrum_Next_FPGA, b047011 (core version 3.02.03) | GPL v3 or later in the headers; `rtl/COPYING`; BSD-style in `t80n.vhd`, `ym2149.vhd`, `spi_master.vhd`; the boot ROM files carry no licence header (the NOTICE names `bootrom.vhd`, not `bootrom_ab.vhd`) | `gen/` made by `tools/zxnext_gen.py`; `ip/zxn_ip.vhd` ours | `cores/zxnext/rtl/NOTICE` |
 | `snes` (Super Nintendo) | SNES_MiSTer machine by srg320: S-CPU (`CPU.vhd`, `65C816/`), S-PPU (`PPU.vhd`), S-SMP (`SMP.vhd`, `SPC700/`), S-DSP (`DSP.vhd`), `SWRAM.vhd`, `CEGen.vhd`, `SNES.vhd`, the plain cartridge mapper `chip/DSP/DSP_LHRomMap.vhd` with `OBC1.vhd`, `chip/SRTC.vhd`, `chip/RTC4513.vhd`; the DSP-n core `DSPn.vhd` is vendored but not built | https://github.com/MiSTer-devel/SNES_MiSTer, bdcd33c5 (2026-10-23) | no licence header in the files; GPL-3.0 by the repository's `LICENSE` (`rtl/COPYING`) | `SMP.vhd` is the upstream file but for the 64 byte boot ROM (a chip ROM dump), which `tools/vendor_snes.sh` cuts out (the user's `spc700.rom` replaces it); `gen/` made by `tools/snes_gen.py` (GHDL, edits counted, clock enables); the memories (Altera wrappers `bram.vhd`, `mlab.vhd` are not taken) and the machine's top `ip/snes_ip.vhd`, `ip/snes_sys.vhd` are ours; the MiSTer shell (`SNES.sv`, `main.v`, SDRAM, HPS) is not taken, the glue in `trx/` is written for this project from its behaviour | `cores/snes/rtl/NOTICE` |
 | `neogeo` (SNK Neo Geo MVS/AES) | NeoGeo_MiSTer: furrtek's chip models (`cells`, `io`, `video`, `mem/memcard.v`, `mem/backup.v`; Sean Gonsalves), the CPU wrappers, FX68K (Jorge Cwik), T80 (Daniel Wallner, MikeJ, Sorgelig), jt10 / jt49 (Jose Tejada); `neogeo.sv` is kept as the reference of our top and is not built | https://github.com/MiSTer-devel/NeoGeo_MiSTer, ffaab14 | GPL v2 or later (io, mem, part of video), GPL v3 or later (cells, most of video, cpu wrappers), FX68K GPL v3 or later by `fx68k.txt` (the .sv files name the copyright only), jt10 / jt49 GPL v3 (own `LICENSE`), T80 BSD-style; `register.v` and `jt12_pcm.v` carry no header | `trx/neo_core.v` is `neogeo.sv` with the MiSTer framework, the Neo Geo CD, the SDRAM / DDR3 controllers and the altsyncram memories replaced (marked "TRX"); the memories, DDR2 service, register block, picture writer and audio hand-over are ours; no ROM, BIOS or game anywhere | `cores/neogeo/rtl/NOTICE` |
-| `null` | none | ours | GPL-3.0-or-later | the flash filler (section 1) | `cores/null/core.toml` |
 
 TI-99/4A, ColecoVision and Defender are not in this tree (T315, 2026-12-19): their author, OldMan2525, maintains them in his own
 repositories (`ti99-trx64u`, `coleco-trx64u`, `defender-trx64u`), and their provenance records are there.
@@ -248,7 +247,7 @@ the tree; this was not audited file by file.
 
 ## 12. Licence summary
 
-**Distribution.** The host update file (`.cfw`: the host with the null core) and the cores (`.cor`) are published as
+**Distribution.** The host update file (`.cfw`: the host) and the cores (`.cor`) are published as
 built bitstreams together with the source (GitHub releases), never with a ROM. The AMD/Xilinx parts in them are
 primitives instantiated in our sources and IP generated at build time from the configuration in `host/build.tcl` (the
 GT wizard); no generated AMD/Xilinx source is in the repository. Rights holders who see a problem: please contact us,
@@ -256,7 +255,7 @@ and the part concerned is removed (section 2).
 
 **Licences that meet, per bitstream**
 
-- **Host image (`.cfw`)**: host and null core. GPL-3.0-or-later (ours, `cores/null`); GPL-3 (Gideon's rvlite, buses, UART,
+- **Host image (`.cfw`)**: the host. GPL-3.0-or-later (ours); GPL-3 (Gideon's rvlite, buses, UART,
   SPI, Ethernet MAC, USB host, UCI, 1541 drive and our patches; the boot ROM derived from his loader; the overlay
   fonts); MIT OR Apache-2.0 (HDMI encoder, `vendor/icepi/hdmi`); AMD/Xilinx IP terms (GT wizard, primitives). The host
   application in the same file: GPL-3 (copies of the Ultimate application, MIT for `jsmn.h`); FreeRTOS, FatFS, lwIP,

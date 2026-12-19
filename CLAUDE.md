@@ -1,6 +1,6 @@
 # TRX64U MultiCore — rules for Claude sessions
 
-The multi-core line of TRX64 Ultimate: one host (layer 1), n swappable cores (layer 2) on the C64U / U64 Elite II
+The multi-core line of TRX64 Ultimate: one host and n cores, each a whole bitstream of its own, on the C64U / U64 Elite II
 (from 0.4.x every core is a large core and the host has no partition: ADR-0065, T284, Alex #233)
 (same board, XC7A50T). Spec of this repository: `docs/specs/done/T94-trx64host-gitops.md` (D1-D11 and Q1-Q10 decided), its plan
 and state: `docs/todo/T94.md`. The 1:1 drop-in line (a full C64; RC1 stays as the tag `trx64-integ-m1-692f643d`) lives in the
@@ -15,18 +15,17 @@ The direct documentation push, coordinator and builder instructions below descri
 Contributor changes go through a topic branch and pull request.
 
 ## The tree (T94 D1, layout since 2026-10-13)
-`host/` = layer 1 with the floorplan, the boot ROM and the generic `core.tcl`; `cores/<name>/` = one core with
-`layer2_<name>.v`, its `core_sources.tcl` (it must set `l2_dcp`) and `core.toml` (id, version, contract, app, order,
-`experimental`, sources, optional `pipeline = false` = code stays, no pipeline stage builds its gateware, packs it or benches it; lint,
+`host/` = the host: one flat full bitstream (`host/build.tcl`, the boot ROM, the menu's identity block `host_menu.v`, the pins `host_pins.v`), no core in it;
+`cores/<name>/` = one core with `layer2_<name>.v`, its own copy of the host files (`mono/host/`), `mono/build_mono.tcl` and `mono/core.toml` (id, version, app,
+order, `delivery`, `experimental`, sources, optional `pipeline = false` = code stays, no pipeline stage builds its gateware, packs it or benches it; lint,
 the core app (its code is in the app image) and its unit tests still read it (T92 D-17e) - `ci/lib.sh` reads the cores from these
 descriptors, `host/layers.txt` has no `core:` sections any more); `cores/common/` = IEC bus, 1541 drive and the five TRX modules
 (`trx_io`, `trx_sys`, `dma_win`, `trx_engine`, `drv_dbg`) the host and the large cores read in place, read by several cores; the old
-DFX trx64 core is deleted (Alex, 2026-11-08, T115 D12; `tools/check_no_old_core.py` in lint keeps it so); `contract/` = the 247 ports
-of the partition plus its version, checked per core in the lint stage; `host-app/`, `coreapp/`, `vendor/{icepi,gideon}` = third-party
+DFX trx64 core is deleted (Alex, 2026-11-08, T115 D12; `tools/check_no_old_core.py` in lint keeps it so); there is no `contract/`, no partition and no null core (T284); `host-app/`, `coreapp/`, `vendor/{icepi,gideon}` = third-party
 trees the host reads too (`vendor/gideon`: our own copy of 1541ultimate, VHDL plus the software our apps compile, renewed with
 `tools/gideon_sources.sh <checkout>`, T120); `release/` = sets and board manifests.
-The host is routed together with the reference core `c64ref` (a slim C64U copy, `build_only`: never shipped, T115), every other core
-against the cached result; an `experimental = true` core is built and reported like any other; since T100 D9.6 its failure makes the
+The host is built alone, and every core builds in a run of its own (T284: from 0.4.x every core is a large core, the host has no partition; a partial `.cor` of 0.3.x is refused);
+an `experimental = true` core is built and reported like any other; since T100 D9.6 its failure makes the
 run red too (T94 D8's exemption is gone). The bitstreams are built on the private builder by content key (T239.1); at most two Vivado
 runs at a time there, one of them maybe TRX64-Ultimate's (`ci/lib.sh` heavy_lock, T100 D11, T239.1 D27).
 Vivado runs with `host/` as its working directory, so paths in the Tcl files are relative to it.

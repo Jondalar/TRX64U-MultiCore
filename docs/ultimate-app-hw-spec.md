@@ -109,7 +109,7 @@ present), WD177x, UCI.
 | 0x10060304/05 | profiler sub/task (written on every context switch) | — | OPT (WI) |
 | 0x10060400-0F | RTC seconds timer | `ip/clock/real_time_clock.vhd` | OPT (0 = 1970 dates) |
 | 0x10060500-0F | GCR codec | `1541/gcr_codec.vhd` | OPT |
-| 0x10060604/08 | ICAP pulse/write (reboot after update) | `io/icap/*` (Spartan only): inert here; 0x10060600 reads 0x7A and 0x10060610.. is the T79 ICAP loader (T79.1 section 7) | OPT |
+| 0x10060604/08 | ICAP pulse/write (reboot after update) | `io/icap/*` (Spartan only): inert here; 0x10060600 reads 0x7A and 0x10060610.. is the ICAP loader of the MultiCore host, which writes the IPROG command words that start a core (`host/top.v`; there is no partial loading from 0.4.x, T284) | OPT |
 | 0x10060700 | audio select | `io/audio_select/audio_select.vhd` | OPT |
 | 0x10060800-2F | **RMII MAC** | `io/rmii/ethernet_rmii.vhd` + `ip/free_queue/free_queue.vhd` | **REQ, REAL** |
 | 0x10060900-0F | WiFi DMA UART to the ESP32 | `io/uart_lite/uart_dma.vhd` | REAL (see §4.8) |

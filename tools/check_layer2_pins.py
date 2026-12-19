@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """check_layer2_pins.py WRAPPER.v MODULE CORE_MODULE: T91 S12 / T92 S12 - a Z80 core (Spectrum, CPC) drives nothing on the cartridge slot or the IEC bus, a cartridge changes nothing, no C64 device answers.
 Read from the code, not from comments:
-  1. every layer-2 output that host/top.v gates with the decoupler (`assign X = core_decouple ? <idle> : l2_X;`) and that the wrapper ties to a
-     constant is tied to that idle value (the host's own list, parsed from host/top.v)
+  1. every layer-2 output that the top.v of the core's own copy of the host files gates with the decoupler (`assign X = core_decouple ? <idle> : l2_X;`)
+     and that the wrapper ties to a constant is tied to that idle value (the list is parsed from that top.v; HOSTDIR names its folder, `host/` has no such
+     list since T284)
   2. the slot and IEC outputs (SLOT_*, slot_*, IEC_*) are all tied to constants, none to the core instance or to an input
   3. none of the cartridge slot and IEC inputs (SLOT_DATA, SLOT_IRQn, SLOT_NMIn, SLOT_RST_I, SLOT_DMAn, SLOT_EXROMn, SLOT_GAMEn, IEC_*_I) is used anywhere in the
      module body: a cartridge in the port cannot change what the machine shows
@@ -18,7 +19,7 @@ if len(sys.argv) != 4:
     print(__doc__)
     sys.exit(2)
 wrapper, module, core_module = sys.argv[1:4]
-# HOSTDIR (relative to the repository root): the top.v of a large core's own copy of the host files (cores/<id>/mono/host); default host/
+# HOSTDIR (relative to the repository root): the top.v of a large core's own copy of the host files (cores/<id>/mono/host); the default host/ has no decoupler list since T284, so pass HOSTDIR
 top = open(os.path.join(root, os.environ.get("HOSTDIR", "host"), "top.v")).read()
 src = open(wrapper).read()
 

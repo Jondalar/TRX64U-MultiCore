@@ -35,6 +35,10 @@ register write (overlay window `0x4F00`) and reads one status register (`0x4F04`
 - The A1200 forks go ([ADR-0061](0061-one-video-out-for-the-host-and-the-large-cores.md)).
 - The VIC raster path stays for C64-type cores; its modes are limited by the frame lock (T164 §3a Q4).
 
+## Addendum (T284, 2026-12-19, [ADR-0065](0065-large-cores-only-from-0-4.md))
+
+The picture path is still one source, `host/hdmi_out.v` with `host/hdmi_modes.vh`. From 0.4.x there is no layer 2 and no partition contract: a core is a whole bitstream that carries its own copy of the host files (`cores/<id>/mono/host/`) and delivers its picture to that copy (a DDR2 frame buffer or the VIC raster). The sentences on `contract/`, the 247 ports, `pb_l1`/`pb_l2` and the host key in this ADR describe 0.3.x. A change to the picture path reaches a core by rebuilding it.
+
 ## Links
 
 [T164](../specs/done/T164-host-package-2.md) §3b G1-G9, [T107](../specs/done/T107-application-owns-the-picture.md) §5.7, §5.8, [ADR-0057](0057-every-application-owns-the-video-mode.md)

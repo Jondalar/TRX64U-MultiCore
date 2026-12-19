@@ -135,7 +135,7 @@ With a clone of this repository, use `origin` in place of `upstream` and skip ad
 push with `git push -u origin fix/boot-menu-label` and select upstream `integration` as the PR base.
 
 - Keep one change per PR. Link the issue or discussion, describe the intended outcome, and give the evidence. A reference such as `Refs #123` makes the connection visible. GitHub's closing keywords in PR descriptions apply when the PR targets the default branch, `main`.
-- For a core, keep changes local to the core and its app where possible. For changes to the host or shared paths such as `cores/common/` and `contract/`, account for all affected cores and explain what was checked.
+- For a core, keep changes local to the core and its app where possible. For changes to the host or shared paths such as `cores/common/` and `host/`, account for all affected cores and explain what was checked.
 - Third-party code keeps its licence ([LICENSING.md](LICENSING.md), [PROVENANCE.md](PROVENANCE.md)). Say where code came from and under which licence.
 - **No game compatibility lists**, and no reports that a single title runs: not in the manual, not in the wiki (2026-11-30).
 

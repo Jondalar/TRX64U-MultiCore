@@ -17,7 +17,7 @@ still while the menu is open (the top bar says `FROZEN`).
 | **F3** | Library | The file browser. **RETURN** on a file opens the sheet of what to do with it (11.1.5) |
 | **F5** | The machine (the area carries the short name of the core: `NES`, `A1200`, `C64`) | Tab 1: the settings of the machine (named after the core), then the tabs `Video`, `Audio`, `Input` (11.1.10) |
 | **F7** | App | One page, `Settings`: the headings `Storage` and `Menu` with the generic rows (11.1.10), `Hotkeys` (a row that opens the page of 11.1.14), and, where the core has apps, the heading `Apps` |
-| **F8** | System | One tab with the headings `Actions` (`Restart core`, in a partial core `Reload core`; `Return to host menu`, 11.1.4; `Power cycle` and `Power off`, 11.1.4a), `Network` (`WiFi`), `Support` (`Bug report`, `Keys and help`, and `Menu tour` in a core that has a tour, 11.1.18), `Reset` (`Reset to host defaults`) and `Status` (`Build`, `ROMs`, `Libraries`) |
+| **F8** | System | One tab with the headings `Actions` (`Restart core`; `Return to host menu`, 11.1.4; `Power cycle` and `Power off`, 11.1.4a), `Network` (`WiFi`), `Support` (`Bug report`, `Keys and help`, and `Menu tour` in a core that has a tour, 11.1.18), `Reset` (`Reset to host defaults`) and `Status` (`Build`, `ROMs`, `Libraries`) |
 
 TRX64 (`trx64u.cor`) uses the same five areas with more rows and tabs (11.2.1). A tab is picked with the number keys **1** to **8**, or with the cursor keys and **RETURN**. There are no areas F2, F4 and F6. Where a core declares tasks (reset, eject, create a blank disk, map buttons), they stand where they belong: the resets and the tasks of no slot on Home, the tasks of a medium on the page of its slot, and the tasks that are settings of the machine (`Map buttons`, 11.1.12) in the tabs of F5.
 
@@ -33,7 +33,7 @@ TRX64 (`trx64u.cor`) uses the same five areas with more rows and tabs (11.2.1). 
 
 *Figure 11-3. F7 App of a core: the page `Settings` with the generic rows and the row `Hotkeys`.*
 
-![The System page of a core: Reload core, Return to host menu, WiFi, Bug report, Keys and help, Reset to host defaults, status lines](img/core-system.png)
+![The System page of a core: Return to host menu, WiFi, Bug report, Keys and help, Reset to host defaults, status lines](img/core-system.png)
 
 *Figure 11-4. F8 System of a core. `Return to host menu` is there when the core can give the FPGA back to the host (11.1.4).*
 

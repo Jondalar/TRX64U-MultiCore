@@ -1,6 +1,6 @@
 # Boot chain: host firmware and guest cores (concept)
 
-Status: concept, 2026-10-01. **Superseded 2026-10-12 by [T84](specs/done/T84-boot-chain.md)** (Alex: no ESP32 loader; cores through ICAP and DFX). The flash-protection section stays valid and is taken over by T84 D8.
+Status: concept, 2026-10-01. **Superseded 2026-10-12 by [T84](specs/done/T84-boot-chain.md)** (Alex: no ESP32 loader; cores through ICAP and DFX). From 0.4.x ([ADR-0065](adr/0065-large-cores-only-from-0-4.md)) every core is a full bitstream started by IPROG from a flash drive file; there is no DFX loading. The flash-protection section stays valid and is taken over by T84 D8.
 
 ## Idea
 
@@ -89,7 +89,7 @@ Risk and safeguards:
 ## Flash
 
 The host replaces what boots from flash, and flash writes are released (2026-10-13; `docs/board-tooling.md`): the host
-bitstream (with the null core) sits at 0x000000 and the host application at 0x220000, written from a `trx64host_update_*`
+bitstream (`c64_basic.bit`, no core in it) sits at 0x000000 and the host application at 0x220000, written from a `trx64host_update_*`
 update file or with openFPGALoader (`docs/c64u-flash-layout.md`). Guests are not in the flash. The original image
 stays available as a guest (`.cfw`) or as the way back through its own `.ue2`.
 
