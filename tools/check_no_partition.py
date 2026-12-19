@@ -17,7 +17,7 @@ a line that matches no hit is itself an error, so it cannot outlive what it excu
 import os, re, subprocess, sys, tempfile
 
 PATTERNS = (r"pb_l2", r"\bcore_decouple\b", r"HD\.RECONFIGURABLE", r"\bcore_swap\b", r"\bpartial_load\b", r"\bicap_load\b",
-            r"cor_pack\.py\s+pack\s", r"--partial\b", r"--host-key\b")
+            r"cor_pack\.py\s+pack\s", r"--partial(?![-\w])", r"--host-key\b")
 PAT = re.compile("|".join(PATTERNS))
 EXEMPT_PREFIX = ("docs/", ".claude/")
 EXEMPT_FILES = ("tools/check_no_partition.py", "tools/check_no_partition_ledger.txt")

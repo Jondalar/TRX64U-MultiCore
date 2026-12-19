@@ -74,8 +74,8 @@ check "zx/cpc shared modules once" bash -c 'python3 tools/check_zxcpc_shared.py 
 # Alex, 2026-11-08 (T115 section 5): the old DFX trx64 core stays deleted; the selftest plants each fault
 check "no old core (trx64 directory and paths)" python3 tools/check_no_old_core.py
 check "no old core: selftest" python3 tools/check_no_old_core.py --selftest
-# T284 S6 (ADR-0065): the partition stays gone: no pb_l2, core_decouple, HD.RECONFIGURABLE, ICAP partial load or DFX pack in code (docs/ and *.md keep the history); the selftest plants each
-check "no partition (T284 S6: pb_l2, core_decouple, ICAP partial load, DFX pack)" python3 tools/check_no_partition.py
+# T284 S6 (ADR-0065): the partition stays gone: no floorplan block, decoupler signal, partial-reconfiguration property, ICAP partial load or DFX pack in code (the patterns are in tools/check_no_partition.py; docs/ and *.md keep the history); the selftest plants each
+check "no partition (T284 S6)" python3 tools/check_no_partition.py
 check "no partition: selftest" python3 tools/check_no_partition.py --selftest
 check "no trx64g (T285: pin, policy, import and package code)" python3 tools/check_no_trx64g.py
 check "no trx64g: selftest" python3 tools/check_no_trx64g.py --selftest
