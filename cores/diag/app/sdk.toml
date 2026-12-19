@@ -19,7 +19,7 @@ render = true
 # audio_master. The core has no IEC bus drive, no 1541, no cartridge, no DMA window and no command interface in the app: it reads their pins through its own probe engine.
 toml_a = "gateware.toml"
 base_toml_a = "host.toml"
-base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "partition", "audio_master"]
+base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "audio_master"]
 
 # The core's own code: its descriptor and hooks (init, release, the operations of the runner and the panels), the test runner (diagtest.cc: the parser, the compiler, the evaluation, the result files) and the panels (panel.cc).
 # Its files are in cores/diag/app/lib; the dialogs the runner asks through are the application's CoreDialogs (coreapp/src/coredlg.h), which the base gives every app.

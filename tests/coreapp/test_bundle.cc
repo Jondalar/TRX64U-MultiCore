@@ -213,7 +213,7 @@ int main(int argc, char **argv)
         c.desc = &merged;
         c.merge = &mm;
         MenuTree t;
-        menu_build(&merged, &t, true, false, &mm);
+        menu_build(&merged, &t, true, &mm);
         static char buf[16384];
         menu_dump(&merged, &t, buf, sizeof(buf));
         std::string dump = buf;
@@ -284,7 +284,7 @@ int main(int argc, char **argv)
         CHECK_EQ(bundle_merge(&c, &testcore::desc, &x, 0, 0, &merged, &mm), 0);
         MenuTree a, b;
         menu_build(&testcore::desc, &a);
-        menu_build(&merged, &b, true, false, &mm);
+        menu_build(&merged, &b, true, &mm);
         static char da[8192], db[8192];
         menu_dump(&testcore::desc, &a, da, sizeof(da));
         menu_dump(&merged, &b, db, sizeof(db));
@@ -292,7 +292,7 @@ int main(int argc, char **argv)
         free_extras(&x);
     }
 
-    // ---- not this core's, not this host's, not a .cor, a large core
+    // ---- not this core's, not a .cor, a large core
     {
         CoreCtx c;
         BundleExtras x;
@@ -300,10 +300,6 @@ int main(int argc, char **argv)
         bundle_read(&c, &x);
         CHECK(!x.probed && x.desc == 0);
         CHECK(strstr(x.why, "another core's bundle") != 0);
-        ctx_for(&c, &fs, &io, "/usb0/cores/new.cor", 0x11111111);
-        bundle_read(&c, &x);
-        CHECK(!x.probed && x.desc == 0);
-        CHECK(strstr(x.why, "another host") != 0);
         ctx_for(&c, &fs, &io, "");
         bundle_read(&c, &x);
         CHECK(!x.probed && x.desc == 0 && x.why[0] == 0);
@@ -336,7 +332,7 @@ int main(int argc, char **argv)
         CHECK(x.probed && x.desc == 0);
         CHECK(strstr(x.why, "description record") != 0 && strstr(x.why, "SHA-256") != 0);
         // (a record whose hash is right and whose content is not is test_descrec's: the manifest's hash cannot follow a rewritten byte)
-        // a damaged library record: no menu record of it is read, it is told, and the libraries still register without one. Its hash is the host's to check (cor_full_check), the structure is ours.
+        // a damaged library record: no menu record of it is read, it is told, and the libraries still register without one. The structure is checked here.
         Bytes bad2 = whole;
         bad2[lo + 8] = 2;                                          // two entries claimed, one there: the second runs past the end
         fs.put("/usb0/cores/bad2.cor", bad2);
@@ -394,7 +390,7 @@ int main(int argc, char **argv)
         say.l = &log;
         CHECK_EQ(bundle_merge(&c, &testcore::desc, &x, &ld, &say, &merged, &mm), 0);
         MenuTree t;
-        menu_build(&merged, &t, true, false, &mm);
+        menu_build(&merged, &t, true, &mm);
         static char buf[16384];
         menu_dump(&merged, &t, buf, sizeof(buf));
         std::string dump = buf;
@@ -407,7 +403,7 @@ int main(int argc, char **argv)
         static MenuMerge mm2;
         bundle_merge(&c, &testcore::desc, &x, &ld, &say, &merged2, &mm2);
         MenuTree t2;
-        menu_build(&merged2, &t2, true, false, &mm2);
+        menu_build(&merged2, &t2, true, &mm2);
         static char buf2[16384];
         menu_dump(&merged2, &t2, buf2, sizeof(buf2));
         std::string dump2 = buf2;

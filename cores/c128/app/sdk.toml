@@ -14,7 +14,7 @@ render = true
 # The drive window is the core's own block drive_a (gateware.toml: the registers of its mm_drive, a 1541 or a 1581).
 toml_a = "gateware.toml"
 base_toml_a = "host.toml"
-base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "partition", "audio_master", "iec_status"]
+base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "audio_master", "iec_status"]
 
 # The bug report of this core is longer than the default buffer: with the VDC's 40 registers (about 2.2 KB) and the serial port trace (about 5 KB) it needs more than the shared worst case
 # (26,850 of 28,672 bytes without them); [sizes] report_bytes (tools/app_build.py, CORE_REPORT_MAX) sizes the static buffer of this app's image.

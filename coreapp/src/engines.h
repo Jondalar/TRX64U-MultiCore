@@ -80,9 +80,6 @@ int media_writeback(CoreCtx *c, WbWhy why, char *msg, int msglen);
 void engines_before_hold(CoreCtx *c);
 void engines_after_hold(CoreCtx *c);
 
-// The core's partial bitstream was loaded again: the state that remembers registers of the old core is cleared (boot.cc, Reload core).
-void engines_after_reload(CoreCtx *c);
-
 // One pass of the media service (sector mailbox, window dirty log, idle sync, mouse, picture window); true: call again at once.
 bool engines_poll(CoreCtx *c);
 void engines_register(OpRegistry &r);

@@ -107,10 +107,15 @@ if command -v "${RV}gcc" >/dev/null 2>&1; then
   rep_sz="$("${RV}nm" -C -S -t d appout/obj/diag.o | awk '$4 == "g_rep" { print $2 + 0 }')"
   [ "$rep_sz" = "16384" ] || fail "the report buffer of the example's app is ${rep_sz:-missing} bytes, its TOML B says report_bytes = 16384"
   # and packs: the image and the description in a .cor, the menu record of the library example from its TOML B (hooks = "example": cor_pack refuses a core whose TOML B does not
-  # link that library with the export corehooks major 1) (a dummy partial: the packer's own checks are what is shown here, not a bitstream)
-  # the packer looks for the word-aligned sync word in the first 4 KiB of a partial (cor_pack.py check_partial): 16 bytes, the sync word, zeros
-  { head -c 16 /dev/zero; printf '\252\231\125\146'; head -c 4076 /dev/zero; } > appcheck/partial.bin
-  python3 "$P/tools/cor_pack.py" pack -o appcheck/example.cor --name Example --version 1 --partial appcheck/partial.bin --app appout/app.bin --host-key 00000000 --desc app/desc.toml --sizes app/toml_b.toml >/dev/null \
+  # link that library with the export corehooks major 1) (a dummy full bitstream: the packer's own checks are what is shown here, not a bitstream)
+  # pack-large wants configuration data with the sync word and an IDCODE write of the XC7A50T: 64 bytes of it, then the DESYNC write
+  python3 - appcheck/full.bit <<'PY'
+import struct, sys
+w = [0xFFFFFFFF, 0xAA995566, 0x20000000, (1 << 29) | (2 << 27) | (0x0C << 13) | 1, 0x0362C093]
+w += [0x20000000] * 8 + [(1 << 29) | (2 << 27) | (0x04 << 13) | 1, 0x0000000D, 0x20000000, 0x20000000]
+open(sys.argv[1], "wb").write(b"".join(struct.pack(">I", x) for x in w))
+PY
+  python3 "$P/tools/cor_pack.py" pack-large -o appcheck/example.cor --id example --name Example --version 1 --bit appcheck/full.bit --app appout/app.bin --desc app/desc.toml --sizes app/toml_b.toml >/dev/null \
     || fail "the example's app does not pack into a .cor"
   python3 "$P/tools/cor_pack.py" check appcheck/example.cor >/dev/null || fail "the packed .cor of the example does not check"
   # every object of the example library was made, and the dependency files name the package's headers

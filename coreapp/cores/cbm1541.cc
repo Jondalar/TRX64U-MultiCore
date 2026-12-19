@@ -218,7 +218,7 @@ static int op_reset(CoreCtx *c, const OpArgs &a, OpOut &o)
     return d->reset(o.msg, o.msglen) ? OPE_FAILED : OPE_OK;
 }
 
-// Reload core (T104 5.14): the registers of the drive are at their configuration values; nothing to do when no drive was ever made.
+// Writes the drive's registers again from its configuration; nothing to do when no drive was ever made. No path of the app calls it since T284 (it was the Reload core step).
 static int op_resync(CoreCtx *c, const OpArgs &, OpOut &)
 {
     if (c->drive) {

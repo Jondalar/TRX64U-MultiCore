@@ -17,7 +17,6 @@
 #include "medialabel.h"
 #include "keyboard.h"
 #include "vc20_regs.h"
-#include "cor_build.h"
 
 #define T20_RAM_EXT   0x0A1
 #define T20_RAM_RO    0x0A2

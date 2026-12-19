@@ -392,7 +392,7 @@ static void menu_rows(const Prof &p)
     FakeFs fs;
     Run r(fs, p);
     static MenuTree t;
-    menu_build(&r.desc, &t, true, false, r.c.merge);
+    menu_build(&r.desc, &t, true, r.c.merge);
     bool persist = false;
     for (int i = 0; i < r.desc.nsettings; i++) persist |= persist_is_generic(r.desc.settings[i]);
     CHECK(persist);                                                          // the item is a setting of the core

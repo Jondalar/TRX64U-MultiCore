@@ -483,7 +483,7 @@ bool menu_fixed_stands(const MenuMerge *mm, int kind)
     return true;
 }
 
-void menu_build(const CoreDesc *d, MenuTree *t, bool return_host, bool reload_core, const MenuMerge *mm, MenuVisFn vis, void *vis_user)
+void menu_build(const CoreDesc *d, MenuTree *t, bool return_host, const MenuMerge *mm, MenuVisFn vis, void *vis_user)
 {
     memset(t, 0, sizeof(*t));
     const Skeleton *sk = mm && mm->skel ? mm->skel : contrib_default_skeleton();
@@ -1033,9 +1033,8 @@ int menu_tab_of_number(const MenuTree *t, int area, int n)
 static const FixedDef g_fixed[] = {
     // kind, variant, op, pre_op, value_state, value_none, value_suffix, sub_state, ok_text, fail_text, closes, confirm, wait
     { EK_RESET_HOST, 0, "settings.reset_to_host", 0, 0, 0, 0, 0, 0, 0, false, "Reset every setting to the host's defaults?" },
-    // a cold boot of the core without the host: on a DFX core its partial bitstream loaded again, then every ROM scanned and put, the RAM cleared, every setting written, released
+    // a cold boot of the core without the host: every ROM scanned and put, the RAM cleared, every setting written, released
     { EK_RESTART_CORE, 0, "machine.restart", 0, 0, 0, 0, 0, "Core restarted: ROMs loaded again", "The core did not restart", true },
-    { EK_RESTART_CORE, 1, "machine.restart", 0, 0, 0, 0, 0, "Core reloaded: bitstream and ROMs loaded again", "The core did not reload", true },
     { EK_BUG_REPORT, 0, "diag.bug_report", 0, 0, 0, 0, 0, 0, 0, false },
     { EK_WIFI, 0, "wifi.toggle", 0, "wifi.onoff", "No module", 0, "wifi.line", 0, 0, false },
     { EK_SAVE_SET, 0, "config.save", 0, 0, 0, 0, 0, 0, 0, false },
@@ -1060,7 +1059,7 @@ const FixedDef *menu_fixed(EntryKind kind, int variant)
 
 void menu_build_for(const CoreCtx *c, MenuTree *t, MenuVisFn vis, void *vis_user)
 {
-    menu_build(c->desc, t, !c->board || c->board->can_return_host, false, c->merge, vis, vis_user);
+    menu_build(c->desc, t, !c->board || c->board->can_return_host, c->merge, vis, vis_user);
 }
 
 void menu_drop_entry(MenuTree *t, int area, int tab, int i)

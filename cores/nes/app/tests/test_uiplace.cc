@@ -149,7 +149,7 @@ int main(int argc, char **argv)
 
     // ---- the menu of the base alone: Volume in F5 Audio, the home rows in the Storage block of F7 in the order of the numbers
     static MenuTree t0, t1;
-    menu_build(&bd, &t0, true, false, 0);
+    menu_build(&bd, &t0, true, 0);
     CHECK(row_in(t0, "F5", "audio", "Volume") >= 0 && row_in(t0, "F5", "audio", "Tone") >= 0);
     CHECK(row_in(t0, "F5", "video", "Volume") < 0);
     const int enter0 = row_in(t0, "F7", "settings", "Enter home on startup"), dir0 = row_in(t0, "F7", "settings", "Home directory");
@@ -204,7 +204,7 @@ int main(int argc, char **argv)
     memset(&mm, 0, sizeof(mm));
     mm.place_store = merged;
     mm.has_place = true;
-    menu_build(&md, &t1, true, false, &mm);
+    menu_build(&md, &t1, true, &mm);
     CHECK(row_in(t1, "F5", "video", "Volume") >= 0);                                // moved to the tab of its new route
     CHECK(row_in(t1, "F5", "audio", "Volume") < 0);
     CHECK(row_in(t1, "F5", "audio", "Tone") >= 0);                                  // the refused place changed nothing

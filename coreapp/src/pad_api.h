@@ -63,7 +63,7 @@ typedef struct PadApi {
     uint32_t size;
     void (*register_ops)(OpRegistry &r);       // the base's pad operations and states (pad.set_map, pad.port, pad.poll, pad.map.*, menu.pad_map_1 / _2, pad.1, pad.2 ...), for every core
     bool (*pace)(CoreCtx *c);                  // the poll's side: writes the words that changed; true when it wrote
-    void (*reset)(void);                       // the core's registers are at zero again (Reload core): the next pace writes both words
+    void (*reset)(void);                       // the core's registers are at zero again : the next pace writes both words
 } PadApi;
 
 #endif

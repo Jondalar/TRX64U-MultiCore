@@ -14,7 +14,7 @@ render = true
 # drive unit is the core's own "drive" block), no cartridge, no ring and no DMA window block of its own, so board.cc runs no cartridge, ring, REU or command interface probe in this app.
 toml_a = "gateware.toml"
 base_toml_a = "host.toml"
-base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "partition", "audio_master"]
+base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "audio_master"]
 
 # The core's own code: its descriptor and hooks (init, release, the ROM choice per model, the dual drive unit's media functions, the tape slot, the register map), the model table, the tape deck with its
 # pulse converter (copies of the files the ZX Spectrum's and the CPC's apps have their own copies of, T239.5 D16: the shared app's last users were the PET and the cores that moved before it). Its files are in cores/pet/app/lib.

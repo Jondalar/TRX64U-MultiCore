@@ -189,7 +189,7 @@ Source (TOML; every key is checked, an unknown one is an error - a typo must not
                                    # face_left face_top l r select start (resolved per pad, pad.h PAD_ROLE_*), button1 .. button32, none
 
     # T239.3 base 3.3 (sections 18 and 19, version 6; they need no [core]): the key table of a core's UI TOML (menu.toml) and the register windows of its API TOML (desc.toml).
-    # Both files are one record: cor_pack.py pack --desc menu.toml --desc desc.toml (a table or key present in two files is refused with both names).
+    # Both files are one record: cor_pack.py pack-large --desc menu.toml --desc desc.toml (a table or key present in two files is refused with both names).
     [[key]]                        # a row of the key table (replaces the KS_MONITOR and KS_TIMELINE rows of menukeytab.cc); rows are tried in file order, after an application's
                                    # screens and before the grammar of the menu, the first that matches takes the key. `key = [ {..}, {..} ]` is the same table (one line a row)
     layout = "terminal"            # the scope: while the shown tab has this layout (home desk split settings status library timeline terminal app grid) ...
