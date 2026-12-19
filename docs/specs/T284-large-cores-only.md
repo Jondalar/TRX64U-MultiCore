@@ -84,7 +84,13 @@ Open, one at a time:
 - **Q2** Community cores (coleco, defender and ti99, all by Rick, GitHub OldMan2525): do we port them, or does he?
 - **Q3** What the host keeps of the hardware it serves today through the contract (IEC bus, 1541 drive, DMA window, cw window,
   snoop): only what the menu needs, or more?
+  Answered (Alex, 2026-12-19, translated: "Definitely 1"): the host keeps only what the menu itself needs. The blocks that serve the
+  machine cores (IEC bus, 1541 drive, DMA window, cw window, snoop) leave the host bitstream; every large core brings its own from
+  `blocks/`. Before the build, the menu's use of each block is checked in the code (a block the menu does use stays, with the line).
 - **Q4** Flash writes per core start (P9): accepted as they are, or a cache that skips an unchanged scratch file?
+  Answered by the code: the cache exists since T297 D3. `legacy_flash_have` (`host/app/lib/legacy.cc:443`) finds the core in the flash
+  drive by its stamp and starts it with no SD read and no flash write (`LH_HAVE`); only a core that is not there is written. S8 still
+  measures the start time and the bytes written.
 
 ## §4 Out
 
