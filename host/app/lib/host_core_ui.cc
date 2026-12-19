@@ -1344,6 +1344,8 @@ void hc_ui_input(int k, HcUiResult *res)
                 hc_start_config_set(dc);                       // T290 D8 (replaces T198 D1/D8): RETURN on a row starts the entry with its auto config; RIGHT's list has "No config"
                 g_env.start_any(g_env.ctx, cfg().e[v.sel].path, cfg().e[v.sel].name, &cfg().e[v.sel], true);
                 hc_start_config_set("");                       // a start that came back (refused, answered no) leaves nothing armed
+            } else if (hc_est(v.sel) == ES_PARTIAL) {
+                hc_ui_note(cor_result_str(COR_ERR_PARTIAL), HCT_WARN);   // T284 S3: the reason and the way out, the File Browser's words
             } else {
                 hc_ui_note("this entry cannot be started (see its badge)", HCT_WARN);
             }

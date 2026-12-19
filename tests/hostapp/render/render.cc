@@ -335,6 +335,13 @@ static void scenarios(const char *out)
     CHECK(has("B||missing"));
     CHECK(has("C||partial core (0.3.x)"));
     CHECK(hc_est(2) == ES_PARTIAL && !hc_startable(2));                      // T284 S3: the state of the row is ES_PARTIAL, and no key starts it
+    hostui_test_key(KEY_DOWN);
+    hostui_test_key(KEY_DOWN);
+    g_started_cfg = "?";
+    hostui_test_key(KEY_RETURN);                                            // T284 S3: RETURN on the partial row says why and what to do; nothing starts
+    CHECK(g_started_cfg == "?" && has("note='Partial core from 0.3.x - this host starts large cores only. Install its large version (F5 Download).'"));
+    hostui_test_key(KEY_UP);
+    hostui_test_key(KEY_UP);
     CHECK(has("D|1|ready"));
     CHECK(has("E||damaged"));
     hostui_test_key(KEY_DOWN);
