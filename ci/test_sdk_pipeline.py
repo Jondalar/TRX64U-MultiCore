@@ -65,7 +65,7 @@ class Publish(unittest.TestCase):
 def dispatch(apps, env=None, lookup=lambda *a, **k: True, **plan_over):
     """ci/dispatch.py main over a feature-branch plan with these apps, as a run of env: its key=value lines"""
     plan = {"version": 1, "branch": "t303", "scope": "branch", "fundamental": False, "changed": 1, "docs_only": False, "host": False, "aux": False,
-            "tests": False, "all": False, "dfx": [], "large": [], "sims": [], "apps": apps, "lanes": {"host": False, "dfx": [], "large": []},
+            "tests": False, "all": False, "large": [], "sims": [], "apps": apps, "lanes": {"host": False, "large": []},
             "base": {"commit": "a" * 40, "source": "test"}}
     plan.update(plan_over)
     with tempfile.TemporaryDirectory() as td:

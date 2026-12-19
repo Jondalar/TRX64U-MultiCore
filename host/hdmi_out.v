@@ -1,8 +1,8 @@
-// T164 WP8 (G1, the host, every core): the HDMI side from the picture sources to the pins. One module holds the mode request and status
-// (mode_req), the synthesizer sequencer (cdce_mode), mmcm_pix, the timing generator (hdmi_timing), the VIC path (vic_scaler on the timing's
-// counters, 1080p rows only), the menu overlay, the pixel layer, the freeze text, the encoder fork (hdmi_enc), the TMDS bit repeater (tmds_rep),
-// the GTPs, the HDMI side of the audio crossing and the measure register. A core delivers a picture and nothing else: the VIC raster (pix_*),
-// or the DDR2 frame buffer through pix_layer.
+// T164 WP8 (G1, the host): the HDMI side from the picture sources to the pins. One module holds the mode request and status
+// (mode_req), the synthesizer sequencer (cdce_mode), mmcm_pix, the timing generator (hdmi_timing), the raster path (vic_scaler on the timing's
+// counters, 1080p rows only), the menu overlay, the pixel layer, the encoder fork (hdmi_enc), the TMDS bit repeater (tmds_rep),
+// the GTPs, the HDMI side of the audio crossing and the measure register. The host delivers a picture through the DDR2 frame buffer
+// (pix_layer) over the raster of host_menu.v (pix_*). (The large cores have their own copy of this module in their mono/host/.)
 //
 // Clocks: the GTPs run on usrclk = pix_clk / 2; mmcm_pix (x14 / 7 from usrclk) makes pix_clk = the TMDS clock of the mode (92 .. 149 MHz). A
 // pixel lasts `gear` pix_clk (hdmi_timing.v), `pce` is high in the last pix_clk of a pixel; every register of the picture chain after the
@@ -14,8 +14,8 @@
 // The A/V port (T265 P4, T259 P5): av_rgb.v scans the pixel layer's shown buffer out at 15 kHz in sys_clk (own raster, a second requester in
 // pix_layer's fetcher) as RGB or S-Video and composite (cores/common/av_port.v); the register is mode_req's 0x4F0A. The words go to the AVID pins in top.v.
 //
-// c64_type (static): the core is a C64-type one, held to the System Mode's family and to the VIC-locked rows (mode_req, cdce_mode `lock`). The
-// DFX host ties it to 0 (no DFX core ships on the VIC path, T164 Q4); a large C64-type core's top sets 1.
+// c64_type (static): the machine is a C64-type one, held to the System Mode's family and to the VIC-locked rows (mode_req, cdce_mode `lock`). The
+// host ties it to 0.
 module hdmi_out #(
     parameter SMOOTH = 1                 // pix_layer: bilinear smoothing
 ) (
@@ -27,7 +27,6 @@ module hdmi_out #(
     input  wire        gt_rst,           // clk50: GTP reset (the synthesizer settles for 50 ms first)
     input  wire        c64_type,
     input  wire        fam_v60,          // clk50: the System Mode's family (mode_ctl cdce_v60)
-    input  wire        core_decouple,    // JTAG: a core swap; the VIC lock is taken again afterwards
 
     // pins
     input  wire        refclk_p, refclk_n,
@@ -62,32 +61,15 @@ module hdmi_out #(
     input  wire        v_rd_data_valid,
     output wire        v_urgent,
 
-    // the freeze text
-    output wire [7:0]  tx_rdata,
-    input  wire        c64_halted,
-    input  wire [15:0] tx_view,
-    output wire        tx_req,
-    output wire [15:0] tx_paddr,
-    output wire        tx_rom,
-    input  wire        tx_go,
-    input  wire [7:0]  ram_rdata,
-    output wire [9:0]  tx_cram_addr,
-    input  wire        cram_grant,
-    input  wire [3:0]  cram_rdata,
-
     // the A/V port (T265 P4): the words are registers in sys_clk (IOB flops), AVID_CLK is top's ODDR on the inverted sys_clk
     output wire [7:0]  av_r, av_g, av_b,
     output wire        av_syn_n, av_fb,
 
-    // the VIC raster and the palette
+    // the raster
     input  wire [3:0]  pix_color,
     input  wire [9:0]  pix_x,
     input  wire [8:0]  pix_y,
     input  wire        v60,
-    input  wire        scanlines,
-    input  wire        pal_we,
-    input  wire [5:0]  pal_addr,
-    input  wire [7:0]  pal_wdata,
     output wire [9:0]  x_text,
 
     // audio: the samples held in the mclk domain, a toggle per sample
@@ -155,31 +137,20 @@ module hdmi_out #(
     wire        vic_row = hm_locked(m_mode);       // static while running
     wire [1:0]  m_aspect = hm_aspect(m_mode);
 
-    // ---- the VIC path (1080p rows)
-    wire        dc_pix;
-    reg         dc_pix_q = 1'b0;
-    dfx_sync dcs_pix (.clk(pix_clk), .i(core_decouple), .o(dc_pix));
-    always @(posedge pix_clk) dc_pix_q <= dc_pix;
-    wire        relock = dc_pix_q && !dc_pix;
+    // ---- the raster path (1080p rows)
     wire [23:0] v_rgb;
     wire        v_de, v_hs, v_vs, sc_locked;
     wire [11:0] v_cx;
     wire [10:0] v_cy;
-`ifdef NO_C64VIDEO
-    // T164 console flat builds (NO_C64VIDEO): no VIC path. The picture selection below never takes it (vic_sel = 0), the status reads "locked".
-    wire        vic_sel = 1'b0;
-    assign v_rgb = 24'd0, v_de = 1'b0, v_hs = 1'b0, v_vs = 1'b0, v_cx = 12'd0, v_cy = 11'd0, sc_locked = 1'b1, x_text = 10'd0, align = 1'b0;
-`else
     wire        vic_sel = vic_row;
     vic_scaler #(.EXT(1'b1)) scaler (
         .vclk(sys_clk), .pix(pix_color), .px(pix_x), .py(pix_y),
         .clk(pix_clk), .rst(pix_rst),
-        .pal_clk(cpu_clk), .pal_we(pal_we), .pal_addr(pal_addr), .pal_wdata(pal_wdata),
+        .pal_clk(cpu_clk), .pal_we(1'b0), .pal_addr(6'd0), .pal_wdata(8'd0),
         .rgb(v_rgb), .de(v_de), .hs(v_hs), .vs(v_vs), .cx(v_cx), .cy(v_cy), .locked(sc_locked),
-        .blank(c64_halted), .x_text(x_text), .v60(v60), .scan(scanlines), .relock(relock),
+        .blank(1'b0), .x_text(x_text), .v60(v60), .scan(1'b0), .relock(1'b0),
         .en(vic_row), .t_de(t_de), .t_hs(t_hs), .t_vs(t_vs), .t_cx(t_cx), .t_cy(t_cy), .xact0(m_xact0), .yact0(m_yact0), .align(align)
     );
-`endif
     wire [23:0] s_rgb = vic_sel ? v_rgb : t_rgb;
     wire        s_de  = vic_sel ? v_de  : t_de;
     wire        s_hs  = vic_sel ? v_hs  : t_hs;
@@ -245,29 +216,11 @@ module hdmi_out #(
         .clk(sys_clk), .r_o(av_r), .g_o(av_g), .b_o(av_b), .syn_n(av_syn_n), .fb(av_fb)
     );
 
-    // ---- the freeze menu's C64 text on top: the still the app drew on the pixel layer stays below it
-    wire [23:0] rgb;
-    wire        de, hs, vs;
-    wire [11:0] cx;
-    wire [10:0] cy;
-`ifdef NO_C64VIDEO
-    // T164 console flat builds (NO_C64VIDEO): no C64 freeze text; the pixel layer's picture goes to the encoder, the text port reads 0 and asks for nothing
-    assign rgb = p_rgb, de = p_de, hs = p_hs, vs = p_vs, cx = p_cx, cy = p_cy;
-    assign tx_rdata = 8'd0, tx_req = 1'b0, tx_paddr = 16'd0, tx_rom = 1'b0, tx_cram_addr = 10'd0;
-`else
-    c64_text txt (
-        .clk_sys(cpu_clk), .we(px_we), .re(px_re), .addr(px_addr), .wdata(px_wdata),
-        .rdata(tx_rdata),
-        .cclk(sys_clk), .halted(c64_halted), .vic_view(tx_view),
-        .pal_clk(cpu_clk), .pal_we(pal_we), .pal_addr(pal_addr), .pal_wdata(pal_wdata),
-        .port_req(tx_req), .port_addr(tx_paddr), .port_rom(tx_rom), .port_grant(tx_go),
-        .port_rdata(ram_rdata), .cram_addr(tx_cram_addr), .cram_grant(cram_grant),
-        .cram_rdata(cram_rdata),
-        .clk(pix_clk), .ce(pce), .hact(m_hact), .vact(m_vact), .xact0(m_xact0), .yact0(m_yact0),
-        .rgb_in(p_rgb), .de_in(p_de), .hs_in(p_hs), .vs_in(p_vs), .cx_in(p_cx), .cy_in(p_cy),
-        .rgb(rgb), .de(de), .hs(hs), .vs(vs), .cx(cx), .cy(cy)
-    );
-`endif
+    // ---- the picture of the chain goes to the encoder
+    wire [23:0] rgb = p_rgb;
+    wire        de = p_de, hs = p_hs, vs = p_vs;
+    wire [11:0] cx = p_cx;
+    wire [10:0] cy = p_cy;
 
     // ---- audio: the samples held in the mclk domain, taken over here (the encoder sends them at its own 48 kHz; a pair is repeated or
     // skipped now and then, the two clocks being 0.005 % apart)

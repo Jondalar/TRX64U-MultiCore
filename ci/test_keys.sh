@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # T239.1 D13: ci/keys.sh and the ci/lib.sh helpers that depend on where a run happens. Unit and happy path, nothing built.
-#  1. keys.sh prints one name per gateware target (host, aux, reference core, DFX cores, large cores), twice the same, and the names are
-#     what lib.sh computes with the options of ci/vivado.env (host_key / core_key by hand)
+#  1. keys.sh prints one name per gateware target (host, aux, large cores), twice the same, and the names are
+#     what lib.sh computes with the options of ci/vivado.env (host_key by hand)
 #  2. a caller's stray option variables do not move a name
 #  3. CI_BRANCH / CI_REF_TYPE win over GITHUB_REF_NAME / GITHUB_REF_TYPE in branch_slug and pin_entry
 #  4. heavy_lock required refuses under CI without the lock directory; plain heavy_lock and runs without CI go on
@@ -52,29 +52,28 @@ a="$(cat "$W/a.txt")"; b="$(cat "$W/b.txt")"
 [ "$a" = "$(cat "$W/o.txt")" ] || fail "the names ci/order.py writes differ from ci/keys.sh"
 ( source ci/lib.sh; export CI_ENTRY_NAMES="$W/a.txt"
   while IFS= read -r e; do
-    case "$e" in host-*|aux-*) k="$(named_key "${e%%-*}")" ;; core-*) id="${e#core-}"; k="$(named_key core "${id%-*}")" ;; mono-*) id="${e#mono-}"; k="$(named_key mono "${id%-*}")" ;; esac
+    case "$e" in host-*|aux-*) k="$(named_key "${e%%-*}")" ;; mono-*) id="${e#mono-}"; k="$(named_key mono "${id%-*}")" ;; esac
     [ "$k" = "${e##*-}" ] || exit 41
   done < "$W/a.txt" ) || fail "named_key does not give back the key of an entry of ci/keys.sh (code $?)"
 [ "$a" = "$b" ] || fail "a stray TRX_SID / T79_ROUTE of the caller moved the names"
 n="$(printf '%s\n' "$a" | wc -l | tr -d ' ')"
-want=$(( 3 + $(python3 ci/plan.py lanes | grep -c '^core:') + $(python3 ci/plan.py lanes | grep -c '^large:') ))
-[ "$n" = "$want" ] || fail "$n names, expected $want (host, aux, reference core, DFX cores, large cores)"
+want=$(( 2 + $(python3 ci/plan.py lanes | grep -c '^large:') ))
+[ "$n" = "$want" ] || fail "$n names, expected $want (host, aux, large cores)"
 printf '%s\n' "$a" | grep -Eq '^host-[0-9a-f]{16}$' || fail "no host-<16 hex> name"
 printf '%s\n' "$a" | grep -Eq '^aux-[0-9a-f]{16}$' || fail "no aux-<16 hex> name"
 [ "$(printf '%s\n' "$a" | sort -u | wc -l | tr -d ' ')" = "$n" ] || fail "duplicate names"
 
-# by hand with lib.sh: the host name and the reference core's name
+# by hand with lib.sh: the host name
 cat > "$W/hand.sh" <<'HAND'
 set -euo pipefail
 source ci/lib.sh
 while IFS='=' read -r k v; do case "$k" in ''|'#'*) continue ;; esac; export "$k=$v"; done < ci/vivado.env
 part="$(sed -n 's/^  c64u) part=\([^;]*\);.*/\1/p' ci/bitstream.sh)"
-H="$(host_key "$part")"; ref="$(layer_reference host/layers.txt)"
-echo "host-$H"; echo "core-$ref-$(core_key "$H" "$(ooc_key "$part" "$ref")")"
+H="$(host_key "$part")"
+echo "host-$H"
 HAND
 by_hand="$(bash "$W/hand.sh")"
 [ "$(printf '%s\n' "$a" | sed -n 1p)" = "$(printf '%s\n' "$by_hand" | sed -n 1p)" ] || fail "host name differs from host_key by hand"
-[ "$(printf '%s\n' "$a" | sed -n 3p)" = "$(printf '%s\n' "$by_hand" | sed -n 2p)" ] || fail "reference core name differs from core_key by hand"
 
 # 3 branch and tag
 ( source ci/lib.sh
@@ -129,21 +128,19 @@ ran="$(cd "$W" && ls ran.* 2>/dev/null || true)"
 git -C "$W/data" status --porcelain --ignored --untracked-files=all | cmp -s - "$W/data_before.txt" || fail "the key run changed the read tree"
 echo "ok: the key code from its own folder over a checkout it only reads ($(wc -l < "$W/s.txt" | tr -d ' ') names, equal to the plain checkout; nothing of the tree ran)"
 
-# 9 (T302 S1, D2): the first large core and the first DFX core (not the reference core) of ci/plan.py lanes, in a checkout of HEAD whose descriptors are changed
-# and staged (a key reads the git index), with this tree's key code over it (CI_DATA_ROOT, as ci/keys.sh --data): their version and name lines keep the mono key,
-# the ooc key and the host key; a mono_env line moves the large core's key and leaves the DFX core's and the host's
+# 9 (T302 S1, D2): the first large core of ci/plan.py lanes, in a checkout of HEAD whose descriptor is changed and staged (a key reads the git index), with this
+# tree's key code over it (CI_DATA_ROOT, as ci/keys.sh --data): its version and name lines keep the mono key and the host key; a mono_env line moves the
+# large core's key and leaves the host's
 head_checkout "$W/s1" true || fail "checkout of HEAD for T302 S1"
-ref="$(sed -n 's/^reference:[[:space:]]*//p' "$W/s1/host/layers.txt" | head -1)"
 large="$(CI_DATA_ROOT="$W/s1" python3 -I ci/plan.py lanes | sed -n 's/^large://p' | head -1)"
-dfx="$(CI_DATA_ROOT="$W/s1" python3 -I ci/plan.py lanes | sed -n 's/^core://p' | grep -vxF -- "${ref:-}" | head -1 || true)"
-[ -n "$ref" ] && [ -n "$large" ] && [ -n "$dfx" ] || fail "T302 S1: no reference core in host/layers.txt, or no large or no DFX core in ci/plan.py lanes"
-s1_keys() (   # "<mono key of $large> <ooc key of $dfx> <host key>" over $W/s1; set -e is off here (left of || fail), so every key is checked
+[ -n "$large" ] || fail "T302 S1: no large core in ci/plan.py lanes"
+s1_keys() (   # "<mono key of $large> <host key>" over $W/s1; set -e is off here (left of || fail), so every key is checked
   export CI_DATA_ROOT="$W/s1"
   source ci/lib.sh
   part="$(sed -n 's/^  c64u) part=\([^;]*\);.*/\1/p' ci/bitstream.sh)"
-  m="$(mono_key "$part" "$large")"; o="$(ooc_key "$part" "$dfx")"; h="$(host_key "$part")"
-  [[ $m =~ ^[0-9a-f]{16}$ && $o =~ ^[0-9a-f]{16}$ && $h =~ ^[0-9a-f]{16}$ ]] || { echo "no key: mono '$m' ooc '$o' host '$h'" >&2; exit 1; }
-  echo "$m $o $h"
+  m="$(mono_key "$part" "$large")"; h="$(host_key "$part")"
+  [[ $m =~ ^[0-9a-f]{16}$ && $h =~ ^[0-9a-f]{16}$ ]] || { echo "no key: mono '$m' host '$h'" >&2; exit 1; }
+  echo "$m $h"
 )
 s1_edit() {   # s1_edit <descriptor> <field> <new value>: the field's line in the descriptor, staged
   python3 -I - "$W/s1/$1" "$2" "$3" <<'PY' || fail "T302 S1: $1 has no $2 line"
@@ -162,13 +159,11 @@ PY
 }
 k0="$(s1_keys 2> "$W/s1.err")" || fail "T302 S1: the keys before: $(tail -3 "$W/s1.err")"
 s1_edit "cores/$large/mono/core.toml" version 9.9.9; s1_edit "cores/$large/mono/core.toml" name "T302 test"
-s1_edit "cores/$dfx/core.toml" version 9.9.9; s1_edit "cores/$dfx/core.toml" name "T302 test"
 k1="$(s1_keys 2> "$W/s1.err")" || fail "T302 S1: the keys after the version change: $(tail -3 "$W/s1.err")"
-[ "$k1" = "$k0" ] || fail "T302 S1: a version and name change moved a key: $k0 -> $k1 ($large mono, $dfx ooc, host)"
+[ "$k1" = "$k0" ] || fail "T302 S1: a version and name change moved a key: $k0 -> $k1 ($large mono, host)"
 s1_edit "cores/$large/mono/core.toml" mono_env TRX_T302=1
 k2="$(s1_keys 2> "$W/s1.err")" || fail "T302 S1: the keys after the mono_env change: $(tail -3 "$W/s1.err")"
-read -r m1 o1 h1 <<< "$k1"; read -r m2 o2 h2 <<< "$k2"
+read -r m1 h1 <<< "$k1"; read -r m2 h2 <<< "$k2"
 [ "$m2" != "$m1" ] || fail "T302 S1: a mono_env change left the key of $large at $m1"
-[ "$o2" = "$o1" ] || fail "T302 S1: a mono_env change of $large moved the key of $dfx"
 [ "$h2" = "$h1" ] || fail "T302 S1: a mono_env change of $large moved the host key"
-echo "ok: T302 S1 - version and name lines of $large and $dfx keep their keys and the host key ($k0); mono_env of $large moves its key ($m1 -> $m2)"
+echo "ok: T302 S1 - version and name lines of $large keep its key and the host key ($k0); mono_env of $large moves its key ($m1 -> $m2)"

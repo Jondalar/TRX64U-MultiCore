@@ -51,7 +51,6 @@ check "ruff" bash -c 'git ls-files -- "*.py" | xargs ruff check --no-cache --sel
 gcheck core "core descriptors" python3 tools/core_toml.py --check
 gcheck core "diag pin table (T260)" python3 tools/diag_pins_gen.py --check
 check "issue forms (T161)" python3 tools/check_issue_forms.py --selftest
-if command -v patch >/dev/null; then check "atari800 gen" sh tools/atari800_gen.sh --check; fi
 check "nes gen" python3 tools/nes_gen.py --check
 check "zx gen" sh tools/zx_gen.sh --check
 check "zxnext gen" python3 tools/zxnext_gen.py --check
@@ -76,6 +75,9 @@ gcheck core "layer-2 contract" python3 tools/contract_ports.py --check
 # Alex, 2026-11-08 (T115 section 5): the old DFX trx64 core stays deleted; the selftest plants each fault
 check "no old core (trx64 directory and paths)" python3 tools/check_no_old_core.py
 check "no old core: selftest" python3 tools/check_no_old_core.py --selftest
+# T284 S6 (ADR-0065): the partition stays gone: no pb_l2, core_decouple, HD.RECONFIGURABLE, ICAP partial load or DFX pack in code (docs/ and *.md keep the history); the selftest plants each
+check "no partition (T284 S6: pb_l2, core_decouple, ICAP partial load, DFX pack)" python3 tools/check_no_partition.py
+check "no partition: selftest" python3 tools/check_no_partition.py --selftest
 check "no trx64g (T285: pin, policy, import and package code)" python3 tools/check_no_trx64g.py
 check "no trx64g: selftest" python3 tools/check_no_trx64g.py --selftest
 gcheck tree "TODO rows and specs (Open lines, DONE specs in docs/specs/done/)" python3 -I tools/check_todo.py

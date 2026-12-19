@@ -16,7 +16,7 @@
   ci/orchestrate.py check
         ci/children.txt against the workflow files, pipeline.yml and matrix.yml; every bench of ci/sims.txt has exactly one owner in ci/sims.lane
 
-The table: ci/children.txt (child, workflow, when). A child id is "<child>" or "<child>/<target>" (sim/host, cor/core:vc20).
+The table: ci/children.txt (child, workflow, when). A child id is "<child>" or "<child>/<target>" (sim/host, cor/large:amiga1200).
 """
 import json, os, re, sys
 
@@ -54,7 +54,7 @@ def sims_tiers():
 
 
 def bench_owners(text=None):
-    """bench -> [owner] from ci/sims.lane (host | core:<id> | large:<id> | none)."""
+    """bench -> [owner] from ci/sims.lane (host | large:<id> | none)."""
     out = {}
     for line in (text if text is not None else open(os.path.join(HERE, "sims.lane"), encoding="utf-8").read()).split("\n"):
         if not line.strip() or line.lstrip().startswith("#"):
@@ -92,8 +92,9 @@ def targets_of(row, plan, tier, update):
 
 
 def lane_target(name, kind):
-    """the bitstream target of a core lane (ci/fetch_bits.sh, ci/order.py): core:<id> for a partial, large:<id> for a flat bitstream."""
-    return ("large:" if kind == "large" else "core:") + name
+    """the bitstream target of a core lane (ci/fetch_bits.sh, ci/order.py): large:<id>, the flat bitstream (every core is large since T284)."""
+    assert kind == "large", kind
+    return "large:" + name
 
 
 HOST_EMU_CORE = "vc20"   # the core whose .cor the host menu lane's emulator test runs (tests/hostapp/emu_host.sh EMU_OWN_APP, matrix.yml host-emu)
@@ -101,11 +102,11 @@ HOST_EMU_CORE = "vc20"   # the core whose .cor the host menu lane's emulator tes
 
 def matrix_lanes(plan, lanes):
     """T239.5 D13: the one rule of the dispatcher (ci/dispatch.py, a push without the whole package) and of the work order (order_cors): of the core lanes
-    `lanes` ((name, kind) of the cores with an app of their own), those that start - a core the plan names (plan dfx and large, plan lanes), every one when
+    `lanes` ((name, kind) of the cores with an app of their own), those that start - a core the plan names (plan large, plan lanes), every one when
     the plan has no base (all) or the application tests changed (tests) - and the VIC-20 whenever the host app changed: the host menu lane's emulator
     test (S6, D15) runs the host with the .cor of the vc20 lane."""
     L = plan.get("lanes") or {}
-    named = set(plan.get("dfx", [])) | set(plan.get("large", [])) | set(L.get("dfx", [])) | set(L.get("large", []))
+    named = set(plan.get("large", [])) | set(L.get("large", []))
     every = bool(plan.get("all") or plan.get("tests"))
     if (plan.get("apps") or {}).get("host") and not plan.get("version_only"):     # T293: no host-emu job on a version-only push, so no lane only for it
         named.add(HOST_EMU_CORE)
@@ -116,15 +117,14 @@ def order_cors(plan, matrix=True):
     """the .cor targets of a feature branch's plan: the cor legs' targets (the cores the plan names, those with an app of their own left out: plan
     universe.own) and, with matrix (the matrix runs beside this pipeline), the bitstream targets of every core lane it starts (matrix_lanes; a core of
     universe.large is a large lane) - the work order's COR_TARGETS."""
-    uni = plan.get("universe", {})
-    own = uni.get("own", [])
-    named = ["core:" + c for c in plan.get("dfx", []) if c in uni.get("cor", plan.get("dfx", []))] + ["large:" + c for c in plan.get("large", [])]
+    own = plan.get("universe", {}).get("own", [])
+    named = ["large:" + c for c in plan.get("large", [])]
     legs = [t for t in named if t.split(":", 1)[1] not in own]
     if not matrix:
         return legs
     # T265 P5: the matrix owns the work order and builds the host gateware: the target host when the plan changes the host or aux designs
     host = ["host"] if plan.get("host") or plan.get("aux") else []
-    lanes = [(c, "large" if c in uni.get("large", []) else "dfx") for c in own]
+    lanes = [(c, "large") for c in own]
     return host + legs + [lane_target(c, k) for c, k in matrix_lanes(plan, lanes)]
 
 
@@ -133,7 +133,7 @@ def check_benches():
     owners = bench_owners()
     sims = P.parse_sims(open(os.path.join(HERE, "sims.txt"), encoding="utf-8").read())
     deps = P.parse_deps(open(os.path.join(HERE, "sims.deps"), encoding="utf-8").read(), P.read_reads())
-    _, dfx, large = P.universe()
+    large = P.universe()
     sys.path.insert(0, os.path.join(os.path.dirname(HERE), "tools"))
     import core_toml as CT  # noqa: E402
     off = set(n for n, _, t in CT.descriptors() + CT.large_descriptors() if not CT.in_pipeline(t))   # T92 D-17e: no stage builds, packs or benches it
@@ -155,7 +155,7 @@ def check_benches():
             ok = any(x == "host" or x.startswith("host/") for x in specs)
         elif o == "none":
             ok = any(x.startswith("cores/c64u") for x in specs)
-        elif (o.startswith("core:") and o[5:] in dfx) or (o.startswith("large:") and o[6:] in large):
+        elif o.startswith("large:") and o[6:] in large:
             c = o.split(":", 1)[1]
             ok = any(x == "cores/" + c or x.startswith("cores/%s/" % c) for x in specs)
         else:

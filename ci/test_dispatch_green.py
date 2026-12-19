@@ -95,8 +95,8 @@ def dispatch(get, **plan_over):
     """ci/dispatch.py main over a feature-branch plan that changes the host app (plan_over: fields to change), in repository REPO, as run ME:
     (rc, outputs, summary, stderr)"""
     plan = {"version": 1, "branch": "t300-fast-apptests", "scope": "branch", "fundamental": False, "changed": 1, "docs_only": False, "host": False, "aux": False,
-            "tests": False, "all": False, "dfx": [], "large": [], "sims": [], "apps": {"host": True, "core": False, "ultimate": False},
-            "lanes": {"host": False, "dfx": [], "large": []}, "base": {"commit": "a" * 40, "source": "test"}}
+            "tests": False, "all": False, "large": [], "sims": [], "apps": {"host": True, "core": False, "ultimate": False},
+            "lanes": {"host": False, "large": []}, "base": {"commit": "a" * 40, "source": "test"}}
     plan.update(plan_over)
     with tempfile.TemporaryDirectory() as td:
         p, sm = os.path.join(td, "plan.json"), os.path.join(td, "summary.md")

@@ -62,7 +62,7 @@ with tempfile.TemporaryDirectory() as td:
 
     # full scope with an app change and a host change: the app tests, the update files, no cor leg
     def full(p):
-        p.update(docs_only=False, scope="full", sims=[], dfx=[], large=[], host=True, aux=False)
+        p.update(docs_only=False, scope="full", sims=[], large=[], host=True, aux=False)
         p["apps"] = {"host": True, "core": True}
     fp = mk("full.json", full)
     rc, out, _ = run("outputs", fp, "--tier", "0", "--update", "yes")
@@ -73,16 +73,17 @@ with tempfile.TemporaryDirectory() as td:
 
     # a feature branch: one cor leg per touched core, no package; T239.5 D13: a core with an app of its own (universe.own) has no cor leg (its .cor comes from
     # its matrix lane), and the work order's targets (order_targets) still name it
+    plain = next((c for c in plan["universe"]["large"] if c not in plan["universe"]["own"]), None)     # a large core with no app of its own: it gets a cor leg
+    want("the tree has a large core without an app of its own", plain is not None, plan["universe"])
     def feat(p):
-        p.update(docs_only=False, scope="branch", sims=[], large=["amiga1200"], host=False, aux=False, dfx=["atari800", "apple2"])
+        p.update(docs_only=False, scope="branch", sims=[], large=["amiga1200", plain], host=False, aux=False)
         p["apps"] = {"host": False, "core": True}
-        p.setdefault("universe", {})["cor"] = ["atari800", "apple2"]
-        p["universe"]["own"] = ["atari800", "amiga1200"]
+        p["universe"]["own"] = ["amiga1200"]
     bp = mk("branch.json", feat)
     rc, out, _ = run("outputs", bp, "--tier", "0", "--update", "no")
     kv = dict(l.split("=", 1) for l in out.strip().splitlines())
-    want("branch: cor leg core:apple2 only", json.loads(kv["cor_targets"]) == ["core:apple2"] and "cor" in json.loads(kv["children"]), out)
-    want("branch: order_targets name every touched core", sorted(json.loads(kv["order_targets"])) == ["core:apple2", "core:atari800", "large:amiga1200"], out)
+    want("branch: cor leg large:%s only" % plain, json.loads(kv["cor_targets"]) == ["large:" + plain] and "cor" in json.loads(kv["children"]), out)
+    want("branch: order_targets name every touched core", sorted(json.loads(kv["order_targets"])) == sorted(["large:amiga1200", "large:" + plain]), out)
     rc, out, _ = run("outputs", fp, "--tier", "0", "--update", "yes")
     kv = dict(l.split("=", 1) for l in out.strip().splitlines())
     want("full: no order_targets (the package names every entry)", json.loads(kv["order_targets"]) == [], out)
@@ -90,12 +91,12 @@ with tempfile.TemporaryDirectory() as td:
     # T239.5 D13: a feature branch that changes host gateware and the application tests names no core of its own, yet the dispatcher starts every core lane
     # (plan tests); the work order names the bitstreams of each of them (ci/orchestrate.py matrix_lanes, the rule of both). The tree's own cores and kinds.
     def host_tests(p):
-        p.update(docs_only=False, scope="branch", sims=[], large=[], host=True, aux=False, dfx=["null"], tests=True, all=False)
+        p.update(docs_only=False, scope="branch", sims=[], large=[], host=True, aux=False, tests=True, all=False)
         p["apps"] = {"host": False, "core": False, "ultimate": False}
-        p["lanes"] = {"host": True, "dfx": ["null"], "large": []}
+        p["lanes"] = {"host": True, "large": []}
     hp = mk("host_tests.json", host_tests)
     own = plan["universe"]["own"]
-    want_own = sorted(("large:" if c in plan["universe"]["large"] else "core:") + c for c in own)
+    want_own = sorted("large:" + c for c in own)
     rc, out, _ = run("outputs", hp, "--tier", "0", "--update", "no")
     order = json.loads(kv_of(out)["order_targets"])
     rc2, d, dout = dispatch(hp)
@@ -116,9 +117,9 @@ with tempfile.TemporaryDirectory() as td:
     # T239.5 S6, D15: a push that changes only the host app starts the host menu lane and, with it, the vc20 lane (the host lane's emulator test runs the
     # host with vc20's .cor); the work order names vc20's bitstream, no other core lane starts
     def host_app(p):
-        p.update(docs_only=False, scope="branch", sims=[], large=[], host=False, aux=False, dfx=[], tests=False, all=False)
+        p.update(docs_only=False, scope="branch", sims=[], large=[], host=False, aux=False, tests=False, all=False)
         p["apps"] = {"host": True, "core": False, "ultimate": False}
-        p["lanes"] = {"host": False, "dfx": [], "large": []}
+        p["lanes"] = {"host": False, "large": []}
     ap = mk("host_app.json", host_app)
     rc2, d, dout = dispatch(ap)
     want("host app only: the dispatcher starts the vc20 lane and nothing else of the cores", rc2 == 0 and d["cores"] == ["vc20"] and d["host"] == "true", dout)
@@ -128,11 +129,11 @@ with tempfile.TemporaryDirectory() as td:
 
     want("host app only: the dispatcher prints the core of the host lane", d.get("host_emu_core") == "vc20", dout)
     # a push that starts a core lane other than the host lane's core (its own source) does not start the host menu lane
-    other = next((c for c in own if c != "vc20" and c in plan["universe"].get("dfx", plan["universe"]["own"])), None) or next(c for c in own if c != "vc20")
+    other = next(c for c in own if c != "vc20")
     def core_only(p):
-        p.update(docs_only=False, scope="branch", sims=[], large=[], host=False, aux=False, dfx=[other], tests=False, all=False)
+        p.update(docs_only=False, scope="branch", sims=[], large=[other], host=False, aux=False, tests=False, all=False)
         p["apps"] = {"host": False, "core": False, "ultimate": False}
-        p["lanes"] = {"host": False, "dfx": [other], "large": []}
+        p["lanes"] = {"host": False, "large": [other]}
     cp = mk("core_only.json", core_only)
     rc2, d, dout = dispatch(cp)
     want("a core lane of another core: no host menu lane", rc2 == 0 and other in d["cores"] and "vc20" not in d["cores"] and d["host"] == "false", dout)
@@ -157,7 +158,7 @@ with tempfile.TemporaryDirectory() as td:
     # T239.5 D13: --matrix no: the work order names the cor legs only, no core with an app of its own
     rc, out, _ = run("outputs", bp, "--tier", "0", "--update", "no", "--matrix", "no")
     kv = kv_of(out)
-    want("--matrix no: order_targets = the cor legs (core:apple2), no own-app core", json.loads(kv["order_targets"]) == ["core:apple2"]
+    want("--matrix no: order_targets = the cor legs (large:%s)" % plain + ", no own-app core", json.loads(kv["order_targets"]) == ["large:" + plain]
          and json.loads(kv["order_targets"]) == json.loads(kv["cor_targets"]), out)
     rc, out, _ = run("outputs", hp, "--tier", "0", "--update", "no", "--matrix", "no")
     want("--matrix no, host+tests: no own-app entry ordered", not any(":" in t and t.split(":", 1)[1] in own for t in json.loads(kv_of(out)["order_targets"])), out)
@@ -210,19 +211,19 @@ with tempfile.TemporaryDirectory() as td:
     want("T293 summary: a green base is named as tested", "that run tested" in summ(vg))
     mn = summ(vp, CI_TESTS="false")
     want("T293 summary on a push to main: no 'Lint still runs' / 'built and packed' claim", "Lint still runs" not in mn and "built and packed" not in mn and "T239.1 D51" in mn, mn[-300:])
-    vb = mk("version_branch.json", lambda p: p.update(version_only=True, docs_only=False, scope="branch", all=False, tests=False, apps={"host": True, "core": False, "ultimate": False}, dfx=[], large=[], host=False, aux=False))
+    vb = mk("version_branch.json", lambda p: p.update(version_only=True, docs_only=False, scope="branch", all=False, tests=False, apps={"host": True, "core": False, "ultimate": False}, large=[], host=False, aux=False))
     rc, d, dout = dispatch(vb)
     want("T293 branch, host app changed: no lane only for the host menu's emulator test", rc == 0 and O.HOST_EMU_CORE not in d["cores"] and d["host"] == "true", dout)
 
     # T239.5 D22: a feature branch of a core without a lane of its own: a cor leg, the shared image of the SDK lane, no package
     rc, d, dout = dispatch(bp)
-    want("branch: the cor leg of core:apple2, the SDK lane for its image, no package", rc == 0 and d["cor_legs"] == ["core:apple2"] and d["sdk"] == "true"
+    want("branch: the cor leg of large:%s, the SDK lane for its image, no package" % plain, rc == 0 and d["cor_legs"] == ["large:" + plain] and d["sdk"] == "true"
          and d["package"] == "false", dout)
     rc, d, dout = dispatch(bp, "--update", "yes")
     want("branch with the update files asked: the package, no cor leg", rc == 0 and d["package"] == "true" and d["cor_legs"] == [], dout)
     # the sims of the owners the plan names, every owner (not only the host and the moved cores), in the tier
     def sims_plan(p):
-        p.update(docs_only=False, scope="branch", sims=sorted(O.sims_tiers()), dfx=[], large=[], host=False, aux=False, tests=False)
+        p.update(docs_only=False, scope="branch", sims=sorted(O.sims_tiers()), large=[], host=False, aux=False, tests=False)
         p["apps"] = {"host": False, "core": False}
     sp = mk("sims.json", sims_plan)
     rc, d, dout = dispatch(sp)
