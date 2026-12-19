@@ -166,7 +166,7 @@ declare_specs() {
   printf 'tree\n'; printf '%s\n' designs cores tools roms ci vendor/gideon
 }
 
-# owner_of <bench>: the lane that owns it, from ci/sims.lane (T100 D10): host | core:<id> | large:<id> | none; empty when the bench has no row.
+# owner_of <bench>: the lane that owns it, from ci/sims.lane (T100 D10): host | large:<id> | none; empty when the bench has no row.
 # The owner is declared, not derived from the cores/<id>/ its ci/sims.deps line names: several benches read two cores' files (a
 # negative control runs the other core's file, a shared Amiga source) and the one lane that answers for the bench is a decision.
 # ci/orchestrate.py check keeps the table complete and consistent with ci/sims.deps.
@@ -174,7 +174,7 @@ owner_of() {
   awk -F: -v want="$1" '/^[ \t]*(#|$)/ { next } { k = $1; gsub(/[ \t]/, "", k); if (k == want) { v = $0; sub(/^[^:]*:[ \t]*/, "", v); print v; exit } }' "$ROOT/ci/sims.lane"
 }
 # owner_core <bench>: the core of its owner lane (empty for host, none and a bench without a row).
-owner_core() { case "$(owner_of "$1")" in core:*) owner_of "$1" | sed 's/^core://' ;; large:*) owner_of "$1" | sed 's/^large://' ;; esac; }
+owner_core() { case "$(owner_of "$1")" in large:*) owner_of "$1" | sed 's/^large://' ;; esac; }
 
 # experimental <core>: 0 when the core's descriptor says experimental = true (T94 D8). The failure
 # of such a core's bench is reported but does not fail the stage - the same rule the bitstream stage
@@ -454,7 +454,7 @@ if [ ${#run_names[@]} -gt 0 ]; then
 fi
 
 failed=()
-failed_at=()      # the reds per owner: host, dfx-<core>, large-<core> (T174 D4: the parent does not start that owner's Vivado run)
+failed_at=()      # the reds per owner: host, large-<core> (T174 D4: the parent does not start that owner's Vivado run)
 soft=()
 summary=()
 [ -n "$check" ] || red_reset sims
@@ -484,7 +484,7 @@ for i in "${!names[@]}"; do
          soft+=("$name ($core)"); note="  experimental core $core owns it: reported, not fatal"
        else
          failed+=("$name")
-         case "$(owner_of "$name")" in host) failed_at+=("host $name: $verdict") ;; core:*) failed_at+=("dfx-$core $name: $verdict") ;; large:*) failed_at+=("large-$core $name: $verdict") ;; *) failed_at+=("other $name: $verdict") ;; esac
+         case "$(owner_of "$name")" in host) failed_at+=("host $name: $verdict") ;; large:*) failed_at+=("large-$core $name: $verdict") ;; *) failed_at+=("other $name: $verdict") ;; esac
        fi ;;
   esac
   summary+=("$(printf '%-16s %-22s %4ss%s' "$name" "$verdict" "$secs" "$note")")

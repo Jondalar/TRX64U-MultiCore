@@ -7,8 +7,6 @@ pixscale: 12
 ovl_geom: 4
 ovl_hold: 4
 hdmi_enc: 4
-apple2_woz: 3
-apple2_hdd: 3
 diag_co: 4
 c64scpu_hdmi_out: 2
 c64scpu_scaler: 3
