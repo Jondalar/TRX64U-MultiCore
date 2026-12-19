@@ -2,9 +2,10 @@
  * update_trx.cc: the TRX64 Ultimate tester updater (TRX64-Ultimate docs/specs/T49-update-packages.md).
  *
  * Writes the bitstream at 0x000000 and the application at 0x220000 of the W25Q128 and, when the package carries the recovery program (T265 D14, the MultiCore host),
- * the recovery program at 0x1E0000 and the guard's record at 0x21F000. A MultiCore host package also writes two files of the flash drive (/Flash, mounted, never
- * formatted: mount_flash_disk): /Flash/boot.cfg when it replaces a firmware that is not ours (T135 D8), and [Setup] Wizard=update in an existing
- * /Flash/trx/host.cfg after the install (T299 D15). Nothing else: no ROM files, no html pages, no ESP32, no config reset, no protect_*.
+ * the recovery program at 0x1E0000 and the guard's record at 0x21F000. A MultiCore host package also writes files of the flash drive (/Flash, mounted, never
+ * formatted: mount_flash_disk): /Flash/boot.cfg when it replaces a firmware that is not ours (T135 D8), /Flash/trx/registry.u2a when it lies beside the update
+ * file (T239.4.2 D9: the host's registry app), and [Setup] Wizard=update in an existing /Flash/trx/host.cfg after the install (T299 D15). Nothing else: no ROM
+ * files, no html pages, no ESP32, no config reset, no protect_*.
  * 50T only (FPGA type 2): the C64 Ultimate and the Ultimate 64 Elite II.
  * The config pages 0xFE8000-0xFFFFFF are written only when a restore bundle runs and the tester says yes.
  *
@@ -1486,7 +1487,11 @@ struct bundle_file {
     uint32_t size;
     bool is_cor;
     bool is_app;                  // a .u2a: an application every core reads, goes to <cores>/apps (#43, appindex.h APP_SHARED_FOLDER), is no boot entry
+    bool is_reg;                  // T239.4.2 D9: registry.u2a, the host's registry app: goes to REG_DIR on the flash drive, not to <cores>/apps
 };
+
+#define REG_DIR  "/Flash/trx"     // host/app/lib/regapp.h REGAPP_FILE
+#define REG_FILE "registry.u2a"
 
 static bundle_file bundle[BUNDLE_MAX];
 static int bundle_n;
@@ -1577,6 +1582,7 @@ static bool find_bundle(const char *dir, int depth, bool *found)
             bundle[bundle_n].size = (uint32_t)fi->size;
             bundle[bundle_n].is_cor = ext_is(fi, "COR");
             bundle[bundle_n].is_app = ext_is(fi, "U2A");
+            bundle[bundle_n].is_reg = ext_is(fi, "U2A") && !strcasecmp(fi->lfname, REG_FILE);
             bundle_n++;
         }
         *found = true;
@@ -1989,6 +1995,9 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
     }
     int copied = 0, same = 0, failed = 0;
     for (int i = 0; i < bundle_n; i++) {
+        if (bundle[i].is_reg) {                              // written to the flash drive below, after boot.cfg
+            continue;
+        }
         char shown[21], label[48];                           // the one line the copy runs on: the name cut to 20 characters
         strncpy(shown, bundle[i].name, 20);
         shown[20] = 0;
@@ -2049,6 +2058,18 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
         console_print(screen, C_OK "boot.cfg written, %d entr%s.\nDefault: %s\n" C_NORM, cfg_n, cfg_n == 1 ? "y" : "ies", have_cor ? cplan.name : "(none)");
         if (cfg_dropped) {                                   // T240 P1: more cores than the boot menu holds
             console_print(screen, C_BAD "%d core(s) not added: the menu holds %d.\n" C_NORM, cfg_dropped, BOOT_ENTRIES);
+        }
+    }
+    for (int i = 0; i < bundle_n; i++) {                     // T239.4.2 D9: the registry app onto the flash drive (copy_one: compared, written, read back)
+        if (!bundle[i].is_reg) {
+            continue;
+        }
+        FRESULT dr = mount_flash_disk() ? fm->create_dir(REG_DIR) : FR_NOT_READY;
+        int r = (dr == FR_OK || dr == FR_EXIST) ? copy_one(bundle_dir, REG_DIR, bundle[i].name, bundle[i].size, "Copying " REG_FILE) : -1;
+        if (r >= 0) {
+            console_print(screen, C_OK REG_DIR "/" REG_FILE " %s\n" C_NORM, r ? "written" : "is there already");
+        } else {
+            console_print(screen, C_BAD REG_DIR "/" REG_FILE " not written: F5 takes it from the .txu later.\n" C_NORM);
         }
     }
     return true;

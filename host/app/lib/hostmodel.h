@@ -8,7 +8,7 @@
 
 #include <stdint.h>
 
-enum HView { HVW_MENU = 0, HVW_BROWSE, HVW_EDIT, HVW_NET, HVW_SET, HVW_COLORS, HVW_N };
+enum HView { HVW_MENU = 0, HVW_BROWSE, HVW_DOWNLOAD, HVW_EDIT, HVW_SET, HVW_COLORS, HVW_N };   // the rail's order (T328 D1): F1, F3, F5, F7, F8
 enum HMode { HMODE_NORMAL = 0, HMODE_PICK, HMODE_INSPECT };
 
 // One row of a list source ("entry": the boot menu entries, "file": the File Browser's directory listing).
@@ -43,7 +43,10 @@ public:
     virtual int mode() = 0;               // HMode: the browser's
     virtual bool wifi_page() = 0;         // the WiFi page is up over the settings
     virtual bool cores_page() = 0;        // the page "Cores and ROMs" is up over the settings
+    virtual bool eth_page() { return false; }   // T328 D13: the Ethernet page is up over the settings
+    virtual int set_tab() { return 0; }   // T328 D4: F8's tab, 0..3
     virtual bool picture_pending() = 0;   // a picture change waits for a key (8 s)
+    virtual bool dl_reading() { return false; }   // T239.4.2 D10: F5's read task is inside the registry client; nothing of a remote client reaches the app until it ends
     virtual bool find_open() { return false; }   // T192.4: the search overlay owns every key
     // The board's key path: the key is queued and handled by on_key in the next pass. Returns false when the queue is full.
     virtual bool key(int k) = 0;
@@ -57,7 +60,7 @@ public:
     virtual void field_focus(const char *key) = 0;
     // A value of the field set by name ("on", "off", "5", "720p", an address). 0 taken, else the reason in `why`.
     virtual int field_set(const char *key, const char *value, char *why, int n) = 0;
-    // The same as the key the row takes: dir -1 LEFT, +1 RIGHT or RETURN. Runs settings_change for the settings page, the WiFi page's own handler for its rows.
+    // The same as the key the row takes: dir -1 LEFT, +1 RIGHT or RETURN, 2 RETURN (an action row of F8 tab 3 takes only this: T327 Q7). Runs settings_change for the settings page, the WiFi page's own handler for its rows.
     virtual int field_step(const char *key, int dir, char *why, int n) = 0;
     // Named texts: "path" (browser), "title", "crumb", "footer", "note" (the line at the bottom), "detail" (the right panel of the browser).
     virtual bool text(const char *what, char *out, int n) = 0;

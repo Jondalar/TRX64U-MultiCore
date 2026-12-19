@@ -84,7 +84,8 @@ bool wifi_net_forget(void);                          // "Forget APs": the access
 bool wifi_net_radio(bool on);
 
 // Gideon's "WiFi settings" store (id 0x57494649; with U64 == 2 it has no "WiFi Enabled"): Use DHCP, Static IP / Netmask / Gateway / DNS. The host app keeps it in its
-// settings file (T163). set writes the store, saves it and applies it to the interface; false when the store is not there.
+// settings file (T163). set writes the store, saves it and applies it to the interface; false when the store is not there or host.cfg did not take it
+// (hostwifi_cfg.cc: the interface takes the values either way).
 struct WifiNetCfg {
     bool dhcp;
     char ip[17], netmask[17], gateway[17], dns[17];

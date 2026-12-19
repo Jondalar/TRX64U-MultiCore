@@ -70,7 +70,7 @@ const char *lh_result_str(LhResult r)
 static LhResult file_place(const LhIo &io, int which, uint32_t len, uint32_t *addr)
 {
     uint32_t size = 0, first = 0;
-    if (!io.file_info(io.ctx, which, &size, &first) || size != len) {
+    if (!io.file_info(io.ctx, which, &size, &first) || size < len) {   // T327 D1: a slot holds more than the core (its length is the stamp's)
         return which ? LH_NO_APP : LH_NO_BIT;
     }
     int c = io.contiguous(io.ctx, first, size, addr);

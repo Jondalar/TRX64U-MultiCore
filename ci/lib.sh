@@ -362,13 +362,14 @@ image_id() { "$CI_CODE/ci/image_id.sh" "$1"; }
 link_host_app() {
   local t="$1" blobs="$2" o="$3" r="$4" ref="${5:-}" e hex="$4/host-app/tools/hex2bin"
   mkdir -p "$o"
+  # T239.4.2 D9: mbedTLS is the registry app's (apps/registry), the host compiles none of it
   # the record writer of the boot ROM's format (Gideon's tools/hex2bin.c, one C file): ci/trxapps.sh links it into host-app/tools of its build tree, a lane's checkout has none (the file is gitignored)
   [ -x "$hex" ] || { hex="$(mktemp -d)/hex2bin"; cc -std=c99 -o "$hex" "$r/vendor/gideon/tools/hex2bin.c" || return 1; }
   env ${ref:+SDK_ARCHIVES_REF="$ref"} HEX2BIN="$hex" SDK_APP_SRC="$blobs" RV_PREFIX=riscv32-unknown-elf- bash "$r/tools/sdk_core_app.sh" "$t" host "$o" || return 1
   mv "$o/host.app" "$o/hostapp.app" && mv "$o/host.elf" "$o/hostapp.elf" && mv "$o/host.map" "$o/hostapp.map" || return 1
   python3 -I "$r/tools/check_app_size.py" "$o/hostapp.app" || return 1
   e="$(mktemp -d)"
-  env APP_EXTRA=-DHOSTAPP_EMU_FLASH ${ref:+SDK_ARCHIVES_REF="$ref"} HEX2BIN="$hex" SDK_APP_SRC="$blobs" RV_PREFIX=riscv32-unknown-elf- bash "$r/tools/sdk_core_app.sh" "$t" host "$e" || { rm -rf "$e"; return 1; }
+  env APP_EXTRA="-DHOSTAPP_EMU_FLASH" ${ref:+SDK_ARCHIVES_REF="$ref"} HEX2BIN="$hex" SDK_APP_SRC="$blobs" RV_PREFIX=riscv32-unknown-elf- bash "$r/tools/sdk_core_app.sh" "$t" host "$e" || { rm -rf "$e"; return 1; }
   mv "$e/host.elf" "$o/hostapp_emu.elf"; rm -rf "$e"
 }
 
@@ -472,10 +473,10 @@ build_update_host() {
 }
 
 # T174 D2.8: the emulator the app suites run in (tests/hostapp/emu_host.sh). A Linux image whose entrypoint is `ue2emu`; the
-# tag is the pinned emulator release (u64-emulator v0.7.0 = 4612884e7a63, S44). This is the ONE place that names it (UE2EMU_IMAGE in the environment
-# overrides); ci/ue2emu.sh runs it. The CI jobs have no docker: on GitHub they run in the image ghcr.io/<owner>/trx64u-emu (ci/emu/Dockerfile, built by ci-images.yml), in the Gitea
+# tag is the pinned emulator release (u64-emulator v0.8.2 = d52a42caf81f; v0.8.1 S49: the host's TRNG and ESP32 boot control, T239.4.2; v0.8.2: --net user keeps the bytes before a server's RST). ci/emu/Dockerfile (UE2EMU_TAG, UE2EMU_COMMIT) and .gitea/workflows/emu.yml name it too and move with it; the GitHub jobs take the image by digest
+# (.github/workflows/matrix.yml), moved after ci-images.yml pushed the new image (UE2EMU_IMAGE in the environment overrides); ci/ue2emu.sh runs it. The CI jobs have no docker: on GitHub they run in the image ghcr.io/<owner>/trx64u-emu (ci/emu/Dockerfile, built by ci-images.yml), in the Gitea
 # workflows (by hand, T239.1 D45) in u64-build-env:emu-$UE2EMU_TAG (ci/emu/build.sh); both have ue2emu on PATH.
-UE2EMU_TAG="v0.7.0"
+UE2EMU_TAG="v0.8.2"
 UE2EMU_IMAGE="${UE2EMU_IMAGE:-ue2emu:$UE2EMU_TAG}"
 # The kit the emulator needs and the repository must not hold (ROMs, the flash image, the VIC-20 profile, a DFX .cor): a directory, never in git.
 # tools/ue2emu_kit.sh makes one. The builder's is in the CI cache.

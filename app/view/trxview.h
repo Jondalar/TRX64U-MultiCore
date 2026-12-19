@@ -287,6 +287,20 @@ int trx_kvp_h(int n);
 
 // The value-box row: a bordered box with its name at x 14 (nw wide) and its value at vx (vw wide), both one line, and the selection strips (a frame and a bar at the left; hidden).
 // `marks_first`: the strips are drawn under the labels (the settings list: a descender of the last row is not hidden by the frame), otherwise over them.
+// T328 D4: a strip of numbered tabs inside a page (the host's F8): the core application's tab (a number in a keycap, then the label, tab_item.xml), drawn at (x, y) of `par`. The active
+// tab is restyled by trx_tabstrip_set (only the two that changed are drawn again). The strip is trx_tabstrip_h() high.
+struct TrxTabStrip {
+    lv_obj_t *par, *tab[TRX_TABS_MAX];
+    const char *title[TRX_TABS_MAX];
+    int x[TRX_TABS_MAX], y, n, active;
+};
+int trx_tabstrip_h(void);
+void trx_tabstrip_build(lv_obj_t *par, int x, int y, const char *const *titles, int n, int active, TrxTabStrip *s);
+void trx_tabstrip_set(TrxTabStrip *s, int active);
+// A line across a page that sets the rows below it apart from those above (T328 D5, D11): the divider of the lists.
+lv_obj_t *trx_divider(lv_obj_t *par, int x, int y, int w);
+// The letter of an action row in a keycap at the right edge of the row's box (T328 D5): `h` is the row box's height.
+lv_obj_t *trx_row_keycap(lv_obj_t *row, int w, int h, char key);
 struct TrxBoxRow { lv_obj_t *box, *name, *val, *mk[4]; };
 void trx_brow(lv_obj_t *par, int x, int y, int w, int h, int ty, int nw, int vx, int vw, const char *name, bool marks_first, TrxBoxRow *r);
 void trx_brow_select(TrxBoxRow *r, bool on);

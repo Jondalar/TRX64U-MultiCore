@@ -13,9 +13,9 @@ This manual follows `main` as of 2026-11-13 (commit `5a87975ed`).
 | [3](03-first-start.md) | First start | Open the host menu, add a core and start it |
 | [4](04-boot-menu.md) | Boot menu (F1) | Start an entry, read the badges, the boot behaviour at power-on |
 | [5](05-file-browser.md) | File Browser (F3) | Add, start, copy, move, delete, format |
-| [6](06-edit-menu.md) | Edit menu (F5) | Order, rename and remove entries, set the default |
-| [7](07-network-web-colours.md) | Network, web page and colour test (F7) | Find the address, use FTP and the web page |
-| [8](08-settings.md) | Settings (F8) | Set the boot behaviour, picture, flash protection, ROM folders |
+| [6](06-download.md) | Download (F5) | Install, update and remove cores from the registries; update the host |
+| [7](07-edit-menu.md) | Edit menu (F7) | Order, rename and remove entries, set the default |
+| [8](08-settings.md) | System (F8) | Set the boot behaviour, the picture, the network, the flash drive and the registries |
 | [9](09-update-restore-package.md) | Update, restore and package (U, R, P) | Update the host, restore the vendor firmware, package a firmware |
 | [10](10-bug-report.md) | Bug report | Write the report of a fault |
 | [11](11-cores.md) | Cores | Find ROMs, media, keys and state of each core |
@@ -23,7 +23,8 @@ This manual follows `main` as of 2026-11-13 (commit `5a87975ed`).
 | [13](13-full-firmwares-cfw.md) | Full firmwares (.cfw) | Start a complete firmware from the host |
 | [14](14-recovery-and-way-back.md) | Recovery and the way back | Restore the previous state |
 | [15](15-troubleshooting.md) | Troubleshooting | Find the cause of a symptom |
-| [16](16-glossary.md) | Glossary | Look up a term |
+| [16](16-network-services.md) | Network services and web page | Use FTP, the web page and the JSON routes |
+| [17](17-glossary.md) | Glossary | Look up a term |
 
 ## Conventions
 
@@ -40,4 +41,4 @@ are the same on both.
 0.5 The figures of the host application are screens of the real application that runs in the ue2 emulator (`tools/ui_emu.sh`), cut to the menu: 960 x 540 pixels of the
 1920 x 1080 picture, or the size of the mode where a figure shows a compact layout. The figures of a core application (chapter 11) are rendered from the application code by the render bench
 (`tests/coreapp/render`) unless a caption says otherwise. The files are in `docs/manual/img/`. The names of files, cores and addresses in the
-figures are test data. The emulator has no version stamp and no host key, so the header chips `app` and `host` carry no text in a figure. A figure shows the screen, not the exact content of your card.
+figures are test data. The header chips `app` and `host` read `0.3.4-dev+9f4900b0` in the figures: the development build that the pictures were made with, not a release version; the address chip shows the emulator's network (`LAN 10.0.2.15`), or `no network` where a figure has none. A figure shows the screen, not the exact content of your card.

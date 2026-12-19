@@ -37,6 +37,9 @@ bool hostcfg_available(void);
 // false then.
 bool hostcfg_is_new(void);
 
+// T327 review 2: a gate round the board io's write (the host app puts the flash drive's lock there): take() false refuses the write (the save fails), give() after it. Null: none.
+void hostcfg_set_write_gate(bool (*take)(void), void (*give)(void));
+
 // The board's io (FileManager on /Flash); installs itself with hostcfg_install.
 void hostcfg_install_board(void);
 

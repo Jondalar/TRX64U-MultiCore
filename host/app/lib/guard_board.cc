@@ -4,6 +4,7 @@
 #include "hostfs.h"
 #include "flash.h"
 #include "guardnote.h"
+#include "flashhealth_board.h"
 #include "FreeRTOS.h"
 #include "task.h"
 #include <stdio.h>
@@ -47,6 +48,64 @@ void guard_wait_idle(void)
     }
 }
 
+// ---- the flash drive's lock (guardnote.h) -------------------------------------------------------------------------------------------------------------------
+static TaskHandle_t g_dr_owner;
+static int g_dr_depth;
+static const char *g_dr_who;
+
+bool fdrive_try(const char *who)
+{
+    TaskHandle_t me = xTaskGetCurrentTaskHandle();
+    bool ok;
+    taskENTER_CRITICAL();
+    ok = !g_dr_owner || g_dr_owner == me;
+    if (ok) {
+        if (!g_dr_owner) {
+            g_dr_who = who;
+        }
+        g_dr_owner = me;
+        g_dr_depth++;
+    }
+    taskEXIT_CRITICAL();
+    return ok;
+}
+
+void fdrive_take(const char *who)
+{
+    for (int i = 0; !fdrive_try(who); i++) {
+        if (i % 100 == 0) {
+            const char *h = fdrive_holder();
+            printf("[host] flash drive: %s waits for %s\n", who, h ? h : "?");
+        }
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+}
+
+void fdrive_give(void)
+{
+    TaskHandle_t me = xTaskGetCurrentTaskHandle();
+    taskENTER_CRITICAL();
+    if (g_dr_owner == me && g_dr_depth > 0 && --g_dr_depth == 0) {
+        g_dr_owner = 0;
+        g_dr_who = 0;
+    }
+    taskEXIT_CRITICAL();
+}
+
+const char *fdrive_holder(void)
+{
+    TaskHandle_t me = xTaskGetCurrentTaskHandle();
+    const char *w = 0;
+    taskENTER_CRITICAL();
+    if (g_dr_owner && g_dr_owner != me) {
+        w = g_dr_who ? g_dr_who : "another job";
+    }
+    taskEXIT_CRITICAL();
+    return w;
+}
+
+void guard_sleep_ms(int ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
+
 bool guard_take_note(char *text, int max, int *tone)
 {
     if (!g_tone) {
@@ -83,10 +142,23 @@ static void provision_task(void *)
 {
     FoFs *fs = hostfs_fo();
     guard_install_fs(fs);
+    fdrive_take(FDRIVE_BOOT_WHO);   // T327: the job is a writer of /Flash from the boot check to the end of the provisioning
     // the flash drive may not be mounted yet
     FoStat st;
     for (int i = 0; i < 120 && !fs->stat("/Flash", &st); i++) {
         vTaskDelay(pdMS_TO_TICKS(500));
+    }
+    fh_board_boot_check();                        // T327 D3: the flash drive's slots and health, before anything is written to it
+    if (fh_board_note()[0]) {
+        snprintf(g_note, sizeof(g_note), "%s", fh_board_note());   // the note of the boot: what is wrong with the flash drive
+        g_tone = 4;                               // HCT_WARN
+    }
+    if (g_info.start != GS_FLASH) {
+        fdrive_give();
+        g_busy = false;
+        g_done = true;
+        vTaskDelete(NULL);
+        return;
     }
     GuardEnv env = { get_flash(), _recovery_slot_app_start, (uint32_t)(_recovery_slot_app_end - _recovery_slot_app_start), log_line };
     GuardProv o;
@@ -94,6 +166,7 @@ static void provision_task(void *)
     if (!ok) {
         set_note(o);
     }
+    fdrive_give();
     g_busy = false;
     g_done = true;
     vTaskDelete(NULL);
@@ -101,7 +174,7 @@ static void provision_task(void *)
 
 void guard_start_background(void)
 {
-    if (g_info.start != GS_FLASH || g_done || g_busy) {
+    if (g_done || g_busy) {                       // T327 D3: the job runs at every start (the flash drive's check); the provisioning only after a start from the flash
         return;
     }
     g_busy = true;
@@ -111,4 +184,8 @@ void guard_start_background(void)
     }
 }
 
-void guard_board_install(void) { guard_install_fs(hostfs_fo()); }
+void guard_board_install(void)
+{
+    guard_install_fs(hostfs_fo());
+    guard_set_room_hook(fh_board_update_room);    // T327 D5: the update makes room for the recovery copy
+}

@@ -8,6 +8,7 @@
 #include "host_core_flow.h"
 #include "host_core_job.h"
 #include "txu.h"
+#include "guard.h"
 #include "flash.h"
 #include "flashfw.h"
 #include "cor.h"
@@ -131,9 +132,17 @@ static std::string page_text(const HcPage &p)
     return b;
 }
 
+static int g_wide_pages;      // UX review 0.3.5: pages of the update result whose every line was measured against a 480p screen (56 characters)
 static void r_draw(void *c, const HcPage &p, bool)
 {
     Rig *r = (Rig *)c;
+    if (!strcmp(p.title, "Update written")) {
+        g_wide_pages++;
+        for (int i = 0; i < HC_PAGE_LINES; i++) {
+            CHECK(strlen(p.line[i]) <= 56);
+        }
+        CHECK(!p.hint[0] || p.hint_foot);                  // the hint is in the footer only
+    }
     r->top = p;
     r->have_top = true;
     std::string t = page_text(p);
@@ -359,6 +368,61 @@ static std::string run_stepped(const Case &c, int *steps_out = 0, bool allow_unt
 
 #endif
 
+// T239.4.2 D9: the flash drive the update writes registry.u2a to (guard_install_fs, as the board's guard_board_install does). flip: a medium that does not keep
+// what it is given (one bit of what goes to `flip_path`).
+struct JobFs : FoFs {
+    struct H { std::string path; size_t pos; };
+    std::map<std::string, Bytes> files;
+    std::string flip_path;
+    bool stat(const char *path, FoStat *st) { if (!files.count(path)) return false; st->dir = false; st->size = files[path].size(); return true; }
+    int dir_entries(const char *) { return 0; }
+    bool free_bytes(const char *, uint64_t *b) { *b = 8u << 20; return true; }
+    bool same_volume(const char *, const char *) { return true; }
+    void *open_read(const char *path) { if (!files.count(path)) return 0; return new H{ path, 0 }; }
+    void *open_write(const char *path) { files[path] = Bytes(); return new H{ path, 0 }; }
+    int read(void *hh, void *buf, uint32_t n)
+    {
+        H *h = (H *)hh;
+        Bytes &b = files[h->path];
+        size_t k = b.size() - h->pos < n ? b.size() - h->pos : n;
+        memcpy(buf, b.data() + h->pos, k);
+        h->pos += k;
+        return (int)k;
+    }
+    bool write(void *hh, const void *buf, uint32_t n)
+    {
+        H *h = (H *)hh;
+        Bytes &b = files[h->path];
+        b.insert(b.end(), (const uint8_t *)buf, (const uint8_t *)buf + n);
+        if (h->path == flip_path && b.size() > 3000 && b.size() - n <= 3000) b[3000] ^= 0x10;
+        return true;
+    }
+    bool close(void *hh) { delete (H *)hh; return true; }
+    bool remove(const char *path) { return files.erase(path) > 0; }
+    bool rename(const char *from, const char *to)
+    {
+        if (!files.count(from) || files.count(to)) return false;
+        files[to] = files[from];
+        files.erase(from);
+        return true;
+    }
+    bool make_dir(const char *) { return true; }
+};
+
+// One update of `file` over a flash `setup` made and the drive `fs`, answered as a person would; the record and whether it wrote.
+static std::string run_member(const char *name, const char *file, std::function<void(FakeFlash &)> setup, JobFs &fs, bool *ok)
+{
+    guard_install_fs(&fs);
+    Case c = { name, file, setup, [](const HcPage &top, int &st) { return answer(top, false, st); } };
+    FakeFlash f;
+    Rig r;
+    start_rig(r, f, c);
+    HcFlowEnv e = make_env(&r);
+    *ok = hc_update_run(e, "/SD/txu/update.txu");
+    guard_install_fs(0);
+    return record(r, *ok);
+}
+
 static void on_alarm(int)
 {
     printf("FAIL the flow did not end within 30 s\n");
@@ -488,6 +552,41 @@ int main(int argc, char **argv)
         j2->step(in2);
         CHECK(j2->state == HCJ_ASKING && f2.writes() == 0);
         delete j2;
+    }
+#endif
+#ifndef OLD_FLOW
+    // T239.4.2 D9: the update job writes the package's registry app to /Flash/trx after the parts, also when the parts need no write; a member whose bytes do not
+    // match its SHA-256 refuses the package before the first erase (nothing written anywhere), and a drive that does not keep the bytes leaves no file and says so
+    {
+        Bytes reg = load("registry.bin");
+        int f0 = fails;
+        bool ok = false;
+        JobFs fs;
+        std::string a = run_member("member_both", "member.txu", [](FakeFlash &) { }, fs, &ok);
+        CHECK(ok && fs.files.count("/Flash/trx/registry.u2a") && fs.files["/Flash/trx/registry.u2a"] == reg && !fs.files.count("/Flash/trx/registry.new"));
+        CHECK(a.find("log|[host] update: /Flash/trx/registry.u2a w") != std::string::npos);      // the log keeps 40 characters of a line
+        if (fails == f0) printf("update result PASS: %d pages of 'Update written', every line within 56 characters, the hint in the footer only\n", g_wide_pages);
+        if (fails == f0) printf("update job PASS: both parts written, then /Flash/trx/registry.u2a (%u bytes) written and read back\n", (unsigned)reg.size());
+        f0 = fails;
+        JobFs fs2;
+        a = run_member("member_nothing_to_write", "member.txu", [](FakeFlash &fl) { fl.fill(FW_BIT_ADDR, want_bit); fl.fill(FW_APP_ADDR, want_app); }, fs2, &ok);
+        CHECK(fs2.files.count("/Flash/trx/registry.u2a") && fs2.files["/Flash/trx/registry.u2a"] == reg);
+        CHECK(a.find("page|Nothing to write|") != std::string::npos && a.find("l1=ok:The registry app is written to the flash drive and checked.") != std::string::npos);
+        CHECK(a.find("flash|erase bit=0 app=0 rest=0|program bit=0 app=0 rest=0") != std::string::npos);
+        if (fails == f0) printf("update job nothing to write PASS: the flash holds both parts, only /Flash/trx/registry.u2a is written\n");
+        f0 = fails;
+        JobFs fs3;
+        a = run_member("member_bad_sha", "member_bad_sha.txu", [](FakeFlash &) { }, fs3, &ok);
+        CHECK(!ok && fs3.files.empty() && a.find("flash|erase bit=0 app=0 rest=0|program bit=0 app=0 rest=0") != std::string::npos);
+        CHECK(a.find("page|Update check failed|") != std::string::npos);
+        if (fails == f0) printf("update job bad sha256 PASS: refused before the first erase, nothing written to the flash or the drive\n");
+        f0 = fails;
+        JobFs fs4;
+        fs4.flip_path = "/Flash/trx/registry.new";
+        a = run_member("member_drive_flips", "member.txu", [](FakeFlash &) { }, fs4, &ok);
+        CHECK(ok && !fs4.files.count("/Flash/trx/registry.u2a") && !fs4.files.count("/Flash/trx/registry.new"));
+        CHECK(a.find("warn:The registry app could not be written: it does not read") != std::string::npos);
+        if (fails == f0) printf("update job control PASS: a drive that does not keep the bytes - no registry.u2a, the result page says so\n");
     }
 #endif
     printf("%s (%d failed)\n", fails ? "test_hostjobs FAILED" : "test_hostjobs ok", fails);

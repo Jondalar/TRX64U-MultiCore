@@ -418,9 +418,12 @@ def render(a, cors, bit_len, alen, dest):
         else:
             w("| `%s` | %s %s, partial %s bytes + its application %s bytes |"
               % (f, m["name"], m["version"], format(m["partial_size"], ","), format(m["app_size"], ",")))
-    u2as = sorted(f for f in os.listdir(a.cor_dir) if f.endswith(".u2a"))   # T180 D9: applications every core reads
+    u2as = sorted(f for f in os.listdir(a.cor_dir) if f.endswith(".u2a") and f != "registry.u2a")   # T180 D9: applications every core reads
+    reg = os.path.exists(os.path.join(a.cor_dir, "registry.u2a"))   # T239.4.2 D9: the host's own app, for the flash drive
     for f in u2as:
         w("| `%s` | an application for every core: **Unzip here** on a `.zip` in the F3 browser (section 4) |" % f)
+    if reg:
+        w("| `registry.u2a` | the host's registry client (F5 Download): the installer writes it to `/Flash/trx`; the `.txu` carries it too |")
     if os.path.exists(os.path.join(a.cor_dir, "SD.zip")):   # T239.5 D21: the files the core lanes deliver for the card (diag's tests, presets, panels)
         import zipfile
         sdc = sorted({e.split("/")[1] for e in zipfile.ZipFile(os.path.join(a.cor_dir, "SD.zip")).namelist() if e.startswith("cores/") and e.count("/") >= 2})
@@ -446,7 +449,8 @@ def render(a, cors, bit_len, alen, dest):
     w("## 3. Install the host")
     w("")
     w("1. Unzip the whole bundle into **one folder** on a USB stick or the SD card, e.g. `/TRX64-MC/`: the update file and")
-    w("   the `.cor` files side by side. The installer copies every `.cor` and `.cfw` that lies beside it into `/cores`, and every `.u2a` (Unzip) into `/cores/apps`.")
+    w("   the `.cor` files side by side. The installer copies every `.cor` and `.cfw` that lies beside it into `/cores`, and every `.u2a` (Unzip) into `/cores/apps`%s."
+      % (", but `registry.u2a` into `/Flash/trx`, the board's own drive" if reg else ""))
     w("2. In the file browser of the firmware the machine runs now, open `%s.ue2` (stock firmware: Gideon's, or" % a.name)
     w("   Commodore's 1.1.0, which takes no `.cfw`) or `%s.cfw` (our firmware) and pick **Run Update**." % a.name)
     w("3. Two questions: you leave the warranty of Gideon and Commodore. Answer both with **Yes**; any **No** goes back to")
@@ -472,8 +476,13 @@ def render(a, cors, bit_len, alen, dest):
         w("")
         w("**Order matters: update the host first, then copy the cores.** A `.cor` of this bundle can carry a record an older host does not know (`diag.cor` has record 8, the files it installs on the card); an older host refuses it.")
         w("")
-        w("1. Copy `%s` anywhere on the SD card or stick. Do not use the `.cfw` here: the host's File Browser starts a `.cfw` as a core." % a.txu)
-        if u2as:   # the .txu writes the flash only; it copies no file (#43: the tester who updated this way had no Unzip)
+        if reg:   # T239.4.2 D9: F5 takes the registry app from a .txu in <medium>/txu or a medium's root when a host before this one applied the update
+            w("1. Copy `%s` into the folder `txu` on the SD card or stick (create it). Do not use the `.cfw` here: the host's File Browser starts a `.cfw` as a core." % a.txu)
+            w("   Leave it there: when the host that applies it is older than this bundle, it writes the flash only, and the new host takes its registry app")
+            w("   (F5 Download) from this file the first time F5 opens.")
+        else:
+            w("1. Copy `%s` anywhere on the SD card or stick. Do not use the `.cfw` here: the host's File Browser starts a `.cfw` as a core." % a.txu)
+        if u2as:   # the .txu writes the flash and /Flash/trx/registry.u2a (T239.4.2 D9), no other file (#43: the tester who updated this way had no Unzip)
             w("   Also copy `%s` into `/cores/apps/` (create the folder): the update does not copy it." % "`, `".join(u2as))
         w("2. Host menu, **F3**, open `%s`. It shows what it writes (only the parts that changed) and asks; answer **Yes**." % a.txu)
         w("3. When it reports the flash written and verified, power-cycle the board. A host from this bundle on restarts by itself.")

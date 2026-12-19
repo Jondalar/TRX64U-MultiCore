@@ -165,6 +165,49 @@ InitFunction init_hostinputcfg("Host input setting", [](void *, void *) { hostIn
 bool hs_joystick_menu(void) { return joy_mirror; }
 bool hs_joystick_menu_set(bool on) { return hostInputConfig.set(on); }
 
+// T327 D6, S7: [Flash] Application slot (hostsetup.h hs_app_slot): clusters, 256 .. 1024 in steps of 64, 512 by default.
+#define CFG_FLASH_APPSLOT 0x01
+
+static struct t_cfg_definition flash_config[] = {
+    { CFG_FLASH_APPSLOT, CFG_TYPE_VALUE, "Application slot", "%d", NULL, 256, 1024, 512 },
+    { CFG_TYPE_END,      CFG_TYPE_END,   "",                 "",   NULL, 0,   0,    0 }
+};
+
+class HostFlashSlotConfig : ConfigurableObject {
+public:
+    void init()
+    {
+        cfg = ConfigManager :: getConfigManager()->register_store(0x48535405, "Flash", flash_config, this);
+        cfg->set_effectuated();
+    }
+    uint32_t slot()
+    {
+        const int v = cfg ? cfg->get_value(CFG_FLASH_APPSLOT) : 512;
+        return v < 256 || v > 1024 ? 512 : (uint32_t)(v & ~63);
+    }
+    bool set(uint32_t c)
+    {
+        if (!cfg || c < 256 || c > 1024) {
+            return false;
+        }
+        int old = cfg->get_value(CFG_FLASH_APPSLOT);
+        cfg->set_value(CFG_FLASH_APPSLOT, (int)c);
+        bool ok = hostcfg_save(cfg);
+        if (ok) {
+            cfg->set_need_flash_write(false);
+        } else {
+            cfg->set_value(CFG_FLASH_APPSLOT, old);
+        }
+        return ok;
+    }
+};
+
+static HostFlashSlotConfig hostFlashSlotConfig;
+InitFunction init_hostflashslotcfg("Host flash slot setting", [](void *, void *) { hostFlashSlotConfig.init(); }, NULL, NULL, 21);
+
+uint32_t hs_app_slot(void) { return hostFlashSlotConfig.slot(); }
+bool hs_app_slot_set(uint32_t clusters) { return hostFlashSlotConfig.set(clusters); }
+
 static ConfigItem *choice(const char *section, const char *item, ConfigStore **store)
 {
     ConfigStore *s = ConfigManager :: getConfigManager()->find_store(section);

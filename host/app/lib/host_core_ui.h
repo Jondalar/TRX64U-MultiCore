@@ -46,7 +46,9 @@ struct HcUiEnv {
     const HcFoEnv *fo;
     const HcCmEnv *cm;
     const HcWifiEnv *wifi;
+    const HcWifiEnv *eth;                                                    // T328 D13: the same rows on the Ethernet store (HcWifiEnv::cfg_get / cfg_set)
     bool (*power)(void *ctx, bool off, const char **why);                   // T305: the ESP32 control module switches the board off (off) or off and on; true: the request was sent, else *why says why
+    bool (*format_flash)(void *ctx, const char **why);                      // T327 D10: the flash drive /Flash is formatted; true: done, else *why says why
 };
 void hc_ui_init(const HcUiEnv *e);
 const HcUiEnv &hc_ui_env(void);
@@ -90,6 +92,9 @@ struct HcUiResult {
 };
 // One input: a key (the board's, or a `key` intent's) or an intent (HC_ACT_KEY, from a declared action).
 void hc_ui_input(int k, HcUiResult *r);
+void hc_ui_set_tab_enter(void);                    // T327 S7, T328 D14: the tab of F8 that is up reads what it shows (tab 3 the drive, tab 4 the sources)
+void hc_ui_set_tab(int tab);                        // T328 D4: F8's tab changes, the one path for every caller; the tab that comes up reads (at once, or when F8 opens)
+void hc_ui_reg_add_open(int open_key);             // T328 D14: the entry field for a registry's URL (A on tab 4)
 unsigned hc_ui_fingerprint(void);                 // what a key may change; a key that leaves it as it was does not rebuild the view (the service's snapshot follows it too)
 int hc_ui_ctx(void);                              // the context the key map is read in now
 int hc_ui_view_ctx(void);                         // T299: the context of the view under the wizard (a coach step resolves a key there)
@@ -117,6 +122,7 @@ bool hc_ui_picture_step(void);                    // V: opens the Picture page
 bool hc_ui_stepped_to(int hdmi);
 void hc_ui_settings_change(int kind, int dir);    // dir: -1 LEFT, +1 RIGHT / RETURN
 void hc_ui_wifi_key(int act, int rawk);           // the WiFi page's keys
+void hc_ui_eth_key(int act, int rawk);            // T328 D13: the Ethernet page's keys
 const char *hc_ui_wifi_forget_arm(void);          // the first F: arms and says so, or the reason it cannot (null: armed)
 void hc_ui_entry_remove_arm(int row);
 void hc_ui_entry_remove_run(int row);

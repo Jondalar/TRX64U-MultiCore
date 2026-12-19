@@ -449,6 +449,9 @@ module top #(
     wire        wifi_boot_u, wifi_enable_u, esp_we, esp_re, esp_boot_o, esp_dis_o, esp_oe;   // T152 S8
     wire [3:0]  esp_addr;
     wire [7:0]  esp_wdata, esp_rdata;
+    wire        trng_re;                    // T239.4.2 P3: the true random generator (trng.v), region r_trng of ultimate_sys
+    wire [3:0]  trng_addr;
+    wire [7:0]  trng_rdata;
     wire [7:0]  ai2c_wdata, ai2c_rdata;
     wire [2:0]  ai2c_scl_lo, ai2c_sda_lo;
     wire        app_c64_reset, app_c64_pause;
@@ -739,6 +742,7 @@ module top #(
         .i2c_rdata(ai2c_rdata),
         .wifi_boot(wifi_boot_u), .wifi_enable(wifi_enable_u),
         .esp_we(esp_we), .esp_re(esp_re), .esp_addr(esp_addr), .esp_wdata(esp_wdata), .esp_rdata(esp_rdata),
+        .trng_re(trng_re), .trng_addr(trng_addr), .trng_rdata(trng_rdata),
         .ovl_we(ovl_we), .ovl_addr(ovl_addr), .ovl_wdata(ovl_wdata), .ovl_rdata(ovl_rdata),
         .pal_we(pal_we), .pal_addr(pal_addr), .pal_wdata(pal_wdata),
         .bl_we(bl_we), .bl_addr(bl_addr), .bl_wdata(bl_wdata), .bl_rdata(bl_rdata), .bl_irq(bl_irq),
@@ -1108,6 +1112,8 @@ module top #(
     // T152 S8: the ESP32's GPIO0 (BOOT) and EN (DIS); z until the app arms esp_ctl at 0x10060910
     esp_ctl esp (.clk(cpu_clk), .rst(cpu_rst), .we(esp_we), .re(esp_re), .addr(esp_addr), .wdata(esp_wdata), .rdata(esp_rdata),
                  .boot_i(wifi_boot_u), .enable_i(wifi_enable_u), .boot_o(esp_boot_o), .dis_o(esp_dis_o), .oe(esp_oe));
+    // T239.4.2 P3: the true random generator at 0x10060920 (ring oscillators and the SP 800-90B health tests; placement in trng.xdc)
+    trng trng (.clk(cpu_clk), .rst(cpu_rst), .re(trng_re), .addr(trng_addr), .rdata(trng_rdata));
     // T195: the board's buttons; the debounce counts ultimate_sys's 1 ms tick
     ui_buttons ubtn (.clk(cpu_clk), .tick_1ms(drv_t1k), .pin_n(UI_BUTTON), .btn(ui_btn));
     assign WIFI_BOOT = esp_oe ? esp_boot_o : 1'bz;

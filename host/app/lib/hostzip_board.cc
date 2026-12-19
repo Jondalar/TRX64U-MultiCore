@@ -47,6 +47,11 @@ public:
 
 }  // namespace
 
+LibHost *hostzip_libhost(void)
+{
+    return new HostLibHost;
+}
+
 HcZipEnv *hostzip_env(const HcFlowEnv *base)
 {
     static HostLibHost lh;

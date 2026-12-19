@@ -6,7 +6,10 @@
 Files: both.txu (host + app), app_only.txu, host_only.txu, newkey.txu (host with another key), iface_bad.txu / iface_fixed.txu (the S3 pair: the app needs
 interface 2 / 1), host_iface2.txu (a host that provides interface 2), plus broken ones: crc.txu, trailing.txu, payload.txu (a flipped payload bit),
 idcode100t.txu, keymismatch.txu (header host key differs from the bitstream's), badrecord.txu, foreign_origin.txu; vendor-like files that are not a .txu:
-not_txu.cfw, not_txu.ue2; and facts.txt (key value lines)."""
+not_txu.cfw, not_txu.ue2; and facts.txt (key value lines).
+T239.4.2 D9, the member: registry.bin (a made-up registry app: a U2a3Header that names registry 1.0, needs base 4.0 and reghost 1.0, then bytes), member.txu
+(both parts and it), member_other_version.txu (the same for version main-99999999), member_bad_sha.txu (a flipped bit of the member's bytes),
+member_reghost2.txu (an app that needs reghost 2.0)."""
 import os
 import struct
 import sys
@@ -25,6 +28,15 @@ def fix_crc(b):
     hl = struct.unpack_from("<I", b, 4)[0]
     struct.pack_into("<I", b, hl - 4, zlib.crc32(bytes(b[:hl - 4])) & 0xFFFFFFFF)
     return bytes(b)
+
+
+def registry_app(reghost=1, name=b"registry", n=9001):
+    """A made-up registry.u2a: the header of coreapp/src/libfmt.h U2a3Header (104 bytes), its two needs (20 bytes each), then bytes. Only what regfix.cc reads."""
+    needs = b"base".ljust(16, b"\0") + struct.pack("<I", (4 << 16) | 3) + b"reghost".ljust(16, b"\0") + struct.pack("<I", reghost << 16)
+    hdr = struct.pack("<IHHHHBBBBI", 0x50413255, 104, 3, 1, 1, 2, 1, 1, 2, 0) + name.ljust(16, b"\0") + struct.pack("<I", 1 << 16) + bytes(16)
+    hdr += struct.pack("<IIIIIIIIIIII", 144, n, 0, 16, 0, 0, 144 + n, 0, 104, 0, 0, 0)
+    assert len(hdr) == 104
+    return hdr + needs + bytes((i * 3 + 7) & 0xFF for i in range(n))
 
 
 def main(out):
@@ -82,6 +94,16 @@ def main(out):
     P.check_app_record = lambda a: (0, 0, 0)
     w("badrecord.txu", X.pack(None, bad_app, ver, com))
     P.check_app_record = saved
+    # T239.4.2 D9: the member
+    reg = registry_app()
+    w("registry.bin", reg)
+    mem = X.pack(bit, app, ver, com, member=("registry.u2a", reg))
+    w("member.txu", mem)
+    w("member_other_version.txu", X.pack(bit, app, "main-99999999", com, member=("registry.u2a", reg)))
+    w("member_reghost2.txu", X.pack(bit, app, ver, com, member=("registry.u2a", registry_app(reghost=2))))
+    b = bytearray(mem)
+    b[X.parse(mem)["member"]["off"] + 500] ^= 1
+    w("member_bad_sha.txu", bytes(b))
     # a vendor-style file: the "firmware" the host starts, never installs
     w("not_txu.cfw", bytes((i * 11) & 0xFF for i in range(50000)))
     w("not_txu.ue2", b"\xDE\xAD\x15\x41U64MK2" + bytes(60000))

@@ -787,16 +787,28 @@ bool fw_write_recovery(Flash *fl, const uint8_t *img, uint32_t len, FwWriteResul
     return true;
 }
 
-bool fw_flash_app_crc(Flash *fl, uint32_t *len, uint32_t *crc)
+// The length of the application record in the flash (its header and its padded body) from its header page alone: a local buffer, no CRC, nothing shared (review 2, finding 12:
+// the boot check and the F8 page ask this, in two tasks).
+bool fw_flash_app_len(Flash *fl, uint32_t *len)
 {
-    if (!fl->read_page((int)(FW_APP_ADDR / FW_PAGE), rd_buf)) {
+    uint8_t pg[FW_PAGE] __attribute__((aligned(4)));
+    if (!fl->read_page((int)(FW_APP_ADDR / FW_PAGE), pg)) {
         return false;
     }
-    uint32_t dest = le32(rd_buf), dlen = le32(rd_buf + 4), run = le32(rd_buf + 8);
+    uint32_t dest = le32(pg), dlen = le32(pg + 4), run = le32(pg + 8);
     if (dlen == 0 || dlen > FW_APP_SLOT - FW_REC_HDR || (dest & 3) || dest < 0x10000u || dest > 0x04000000u - dlen || run < dest || run >= dest + dlen) {
         return false;                                                           // the rules fw_image_seal_parts takes from the boot ROM
     }
-    const uint32_t total = FW_REC_HDR + ((dlen + 3u) & ~3u);
+    *len = FW_REC_HDR + ((dlen + 3u) & ~3u);
+    return true;
+}
+
+bool fw_flash_app_crc(Flash *fl, uint32_t *len, uint32_t *crc)
+{
+    uint32_t total;
+    if (!fw_flash_app_len(fl, &total)) {
+        return false;
+    }
     uint32_t c = 0;
     for (uint32_t off = 0; off < total; off += FW_PAGE) {
         if (!fl->read_page((int)((FW_APP_ADDR + off) / FW_PAGE), rd_buf)) {

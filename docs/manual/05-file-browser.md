@@ -17,7 +17,7 @@ with **RETURN**.
 
 ![The first level of the File Browser](img/host-browser-media.png)
 
-*Figure 5-1. F3 File Browser, first level of the stick `USB0`: its folders.*
+*Figure 5-1. F3 File Browser, first level: the media `SD`, `Flash` and `USB0`; the panel names the medium that is selected (here `Flash`).*
 
 ## 5.2 Keys
 

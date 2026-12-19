@@ -146,7 +146,7 @@
 },
 { "tour", "menu",
 "# T299 P8 (carries P5): the tour of the boot menu. The person's own keys act (D5): F3 and A take a core into the menu (D11: the tour adds none\n"
-"# itself), A on F5 sets the auto core, RIGHT changes Boot behaviour. One file per tour (D13): a copy in /Flash/trx/tours/menu.toml replaces it.\n"
+"# itself), A on F7 sets the auto core, RIGHT changes Boot behaviour. One file per tour (D13): a copy in /Flash/trx/tours/menu.toml replaces it.\n"
 "\n"
 "title = \"Boot menu\"\n"
 "\n"
@@ -191,7 +191,7 @@
 "type = \"do\"\n"
 "anchor = \"nav:nav.edit\"\n"
 "wait = [\"nav.edit\"]\n"
-"text = [\"Press F5. The Edit menu orders the boot menu; a core you took in is its last row.\"]\n"
+"text = [\"Press F7. The Edit menu orders the boot menu; a core you took in is its last row.\"]\n"
 "\n"
 "[[step]]\n"
 "type = \"do\"\n"

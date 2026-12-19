@@ -45,6 +45,17 @@ typedef const char *(*WfCheck)(const char *text);
 
 void note(const HcWifiEnv &e, const char *text, int tone) { e.note(e.ctx, text, tone); }
 void status_now(const HcWifiEnv &e) { wifi_net_status(e.st); }
+// T328 D13: the store the rows read and write: the WiFi's, or the Ethernet page's (the environment's own read and write)
+const char *cfg_what(const HcWifiEnv &e) { return e.what ? e.what : "WiFi"; }
+bool cfg_put(const HcWifiEnv &e, const WifiNetCfg *c) { return e.cfg_set ? e.cfg_set(c) : wifi_net_cfg_set(c); }
+void cfg_read(const HcWifiEnv &e)
+{
+    if (e.cfg_get) {
+        e.cfg_get(e.cfg);
+    } else {
+        wifi_net_cfg_get(e.cfg);
+    }
+}
 int keyin(const HcWifiEnv &e) { return e.base->getch(e.base->ctx); }
 void nap(const HcWifiEnv &e) { hcf::sleep_ms(*e.base, 20); }
 uint32_t now(const HcWifiEnv &e) { return e.base->now(e.base->ctx); }
@@ -502,12 +513,13 @@ protected:
             return finish(false);
         }
         snprintf(f, 17, "%s", buf);
-        if (wifi_net_cfg_set(&c)) {
-            wifi_net_cfg_get(e.cfg);
+        if (cfg_put(e, &c)) {
+            cfg_read(e);
             snprintf(m, sizeof(m), "%s is %s (saved)", e.set_name(e.ctx, row), f);
             note(e, m, HCT_OK);
         } else {
-            note(e, "The WiFi settings could not be saved", HCT_BAD);
+            snprintf(m, sizeof(m), "The %s settings could not be saved", cfg_what(e));
+            note(e, m, HCT_BAD);
         }
         return finish(true);
         HJ_END();
@@ -641,6 +653,47 @@ void hc_wifi_entry_make(HcWifiEntry *o, const char *title, const char *sub, cons
     snprintf(o->msg, sizeof(o->msg), "%s", msg);
 }
 
+// T328 D14: the page's entry field for a text another page asks for (F8 tab 4: a registry's URL). The keys and the field are the WiFi page's; `done` gets the text RETURN saved.
+namespace {
+class TextJob : public HcJob {
+public:
+    TextJob(const HcWifiEnv &en, const char *t, const char *s, const char *start, int m, int okey, void (*d)(void *, const char *), void *c)
+        : HcJob(*en.base), e(en), max(m > LE_MAX ? LE_MAX : m), open_key(okey), done(d), dctx(c)
+    {
+        kind = 7;
+        snprintf(title, sizeof(title), "%s", t);
+        snprintf(sub, sizeof(sub), "%s", s);
+        snprintf(buf, sizeof(buf), "%s", start ? start : "");
+    }
+
+protected:
+    bool run() override
+    {
+        HJ_BEGIN();
+        esub.begin(e, title, sub, buf, max, false, "", keys_entry_save, open_key, 0);
+        HJ_SUB(esub);
+        if (esub.saved && done) {
+            done(dctx, buf);
+        }
+        return finish(esub.saved);
+        HJ_END();
+    }
+
+private:
+    const HcWifiEnv &e;
+    int max, open_key;
+    void (*done)(void *, const char *);
+    void *dctx;
+    EntrySub esub;
+    char title[96], sub[140], buf[LE_MAX + 1];
+};
+}  // namespace
+
+HcJob *hc_text_entry_job(const HcWifiEnv &e, const char *title, const char *sub, const char *start, int max, int open_key, void (*done)(void *ctx, const char *text), void *ctx)
+{
+    return new TextJob(e, title, sub, start, max, open_key, done, ctx);
+}
+
 // A modal action is a job: the caller steps it (job given), or the call runs it to its end (job null: the old blocking call).
 static int run_modal(const HcWifiEnv &e, HcJob **job, int mode, int row, int open_key)
 {
@@ -669,15 +722,19 @@ int hc_wifi_key(const HcWifiEnv &e, int act, int nsel, int rawk, bool armed, HcJ
                 status_now(e);
             }
         } else if (!*e.cfg_ok) {
-            note(e, "The WiFi settings are not available", HCT_WARN);
+            char m[64];
+            snprintf(m, sizeof(m), "The %s settings are not available", cfg_what(e));
+            note(e, m, HCT_WARN);
         } else if (nsel == NS_DHCP) {
             WifiNetCfg c = *e.cfg;
             c.dhcp = !c.dhcp;
-            if (wifi_net_cfg_set(&c)) {
-                wifi_net_cfg_get(e.cfg);
+            if (cfg_put(e, &c)) {
+                cfg_read(e);
                 note(e, e.cfg->dhcp ? "DHCP enabled (saved)" : "DHCP disabled, the static addresses are used (saved)", HCT_OK);
             } else {
-                note(e, "The WiFi settings could not be saved", HCT_BAD);
+                char m[64];
+                snprintf(m, sizeof(m), "The %s settings could not be saved", cfg_what(e));
+                note(e, m, HCT_BAD);
             }
         } else if (act == HCA_WIFI_ACTIVATE) {
             if (e.cfg->dhcp) {
@@ -734,7 +791,7 @@ bool hc_wifi_forget_confirm(const HcWifiEnv &e, char *why, int n)
 int hc_wifi_set_addr(const HcWifiEnv &e, int row, const char *value, char *why, int n)
 {
     if (!*e.cfg_ok) {
-        snprintf(why, n, "The WiFi settings are not available");
+        snprintf(why, n, "The %s settings are not available", cfg_what(e));
         return 1;
     }
     if (!hc_wifi_ipv4_ok(value)) {
@@ -744,12 +801,12 @@ int hc_wifi_set_addr(const HcWifiEnv &e, int row, const char *value, char *why, 
     WifiNetCfg c = *e.cfg;
     char *f = row == NS_IP ? c.ip : row == NS_MASK ? c.netmask : row == NS_GW ? c.gateway : c.dns;
     snprintf(f, 17, "%s", value);
-    if (!wifi_net_cfg_set(&c)) {
-        note(e, "The WiFi settings could not be saved", HCT_BAD);
-        snprintf(why, n, "The WiFi settings could not be saved");
+    if (!cfg_put(e, &c)) {
+        snprintf(why, n, "The %s settings could not be saved", cfg_what(e));
+        note(e, why, HCT_BAD);
         return 1;
     }
-    wifi_net_cfg_get(e.cfg);
+    cfg_read(e);
     char m[96];
     snprintf(m, sizeof(m), "%s is %s (saved)", e.set_name(e.ctx, row), f);
     note(e, m, HCT_OK);

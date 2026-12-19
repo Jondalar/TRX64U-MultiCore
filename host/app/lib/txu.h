@@ -17,17 +17,34 @@
 //  hdr_len-4  u32 CRC-32 of the bytes before it
 // The parts follow, 4-aligned; the file ends with the last of them. host part = the .bit as written at flash 0x000000; app part = the record and its
 // data as written at 0x220000. Cores are never in a .txu (Q1).
+//
+// T239.4.2 D9: one member may lie between the header and the first part, a file for the flash drive (registry.u2a). Every released host (0.3.4 and older)
+// passes over those bytes: it checks only that the first part starts at or behind the header, and no CRC covers them. The member, little endian:
+//    0  "TXM1"
+//    4  u32 mhdr_len           80 (this block, its CRC included)
+//    8  u32 size               the member's bytes, which follow this block (1 .. TXU_MEMBER_MAX)
+//   12  char name[32]          its file name in TXU_MEMBER_DIR, NUL-terminated, no folder
+//   44  u8 sha256[32]          of the bytes
+//   76  u32 CRC-32 of the 76 bytes before it
+// Then the bytes, then zeros up to the first part (the next multiple of 4): nothing else lies between the header and the first part.
 #ifndef HOST_TXU_H
 #define HOST_TXU_H
 
 #include <stdint.h>
 #include "cor.h"
+#include "fileops.h"
 #include "flashfw.h"
 
 #define TXU_HDR_FIXED    80u
 #define TXU_PART_BYTES   48u
 #define TXU_KIND_HOST    1u
 #define TXU_KIND_APP     2u
+#define TXU_MEMBER_MAGIC "TXM1"
+#define TXU_MEMBER_HDR   80u
+#define TXU_MEMBER_NAME  32
+#define TXU_MEMBER_MAX   0x100000u
+#define TXU_MEMBER_DIR      "/Flash/trx"         // where a member is written (regapp.h REGAPP_FILE is TXU_MEMBER_DIR "/" TXU_MEMBER_REGISTRY)
+#define TXU_MEMBER_REGISTRY "registry.u2a"       // the one member this host takes
 
 // The host-app interface (D5): what the host gateware offers the app and what the app expects of it. The running host app is built for ONE host; the
 // number moves whenever the interface between them changes in a way an old app or host cannot live with. A package's app and host must agree on it,
@@ -52,19 +69,27 @@ struct TxuPart {
     uint8_t sha[32];
 };
 
+struct TxuMember {
+    char name[TXU_MEMBER_NAME + 1];
+    uint32_t off, size;            // its bytes in the file
+    uint8_t sha[32];
+};
+
 struct TxuInfo {
     char origin[9], version[25], commit[17];
     uint32_t host_key, iface_provided, iface_needed;
     int nparts;
     TxuPart part[2];
     uint32_t file_size;
+    bool has_member;
+    TxuMember member;
     const TxuPart *host() const { for (int i = 0; i < nparts; i++) if (part[i].kind == TXU_KIND_HOST) return &part[i]; return 0; }
     const TxuPart *app() const { for (int i = 0; i < nparts; i++) if (part[i].kind == TXU_KIND_APP) return &part[i]; return 0; }
 };
 
-// Reads and checks the header (no part bytes). *ci is filled as far as it got.
 // T221 D19: the bundle version the host runs ("" until the host app sets it), what an update file is compared with
 extern char txu_running_version[32];
+// Reads and checks the header and the member's block (no part bytes, no member bytes). *ci is filled as far as it got.
 txu_result_t txu_probe(CorSource &src, TxuInfo *ci);
 
 // What the running system is, for the checks that come before the first erase.
@@ -95,9 +120,21 @@ struct TxuStaged {
 
 // Reads the parts into bit_dst (at least FW_BIT_SLOT bytes of room) and app_dst (FW_APP_SLOT), compares each with the SHA-256 of the header, checks the
 // host part (a .bit whose header length matches the part, the IDCODE of this FPGA, the stamp = host_key) and seals the image (flashfw.h: the
-// application's record is checked there). Nothing is written anywhere. `abort` (may be NULL) is polled per chunk.
+// application's record is checked there). The member's bytes are read through and compared with its SHA-256 too (T239.4.2 D9): a package whose member is
+// damaged is refused before the first erase. Nothing is written anywhere. `abort` (may be NULL) is polled per chunk.
 bool txu_stage(CorSource &src, const TxuInfo &ci, uint8_t *bit_dst, uint8_t *app_dst, FwStageProgress cb, void *ctx, bool (*abort)(void *), TxuStaged *o,
                FwImage *img);
+
+// T239.4.2 D9: the member onto the flash drive. Its bytes go from src to dir/<stem>.new, are read back and compared by SHA-256 with the member's, then the
+// old file goes and the new one gets its name: a cut leaves the old file, or none, under the name, never a wrong one. When the drive has no room for the new
+// file beside the old one, the old one goes first (it belongs to another host application: nothing else uses it).
+enum { TXU_MEMBER_FAILED = -1, TXU_MEMBER_SAME = 0, TXU_MEMBER_WRITTEN = 1 };
+// TXU_MEMBER_SAME: dir/<name> holds these bytes already, nothing written. TXU_MEMBER_FAILED: *why says what, in words that follow "it ...".
+int txu_member_write(FoFs &fs, CorSource &src, const TxuMember &m, const char *dir, const char **why);
+// The update's step after the parts are written, or when the flash holds them already (host_core_flow.cc UpdateJob): the member goes to TXU_MEMBER_DIR when
+// it is TXU_MEMBER_REGISTRY. 1: written, `line` says so; -1: it failed, `line` says it for the result page; 0: nothing to do (no member, a member this host does
+// not take, no file layer (fs null: a bench without the board's glue), or the file is there already). One log line ("[host] update: ...") either way.
+int txu_member_apply(FoFs *fs, CorSource &src, const TxuInfo &ci, char *line, int n, void (*log)(void *ctx, const char *line), void *ctx);
 
 // The cores on the media, as far as a host update concerns them (D1): partial cores are bound to the host key, large cores to nothing of ours.
 struct TxuSurvey {

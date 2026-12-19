@@ -105,6 +105,12 @@ void guard_finish(Flash *fl, CorSource &app, uint32_t len, uint32_t crc, bool co
 // The step of the .txu writer after the application is in the flash (host_core_flow.cc): the copy, then the record, from the staged image. false (nothing done)
 // when no file layer was installed: a build without the board's glue (the benches of the other flows) writes no copy and no record.
 bool guard_active(void);
+// The file layer guard_install_fs set (null: none). T239.4.2 D9: the update writes the package's member (txu.h) to the same flash drive through it.
+FoFs *guard_fs(void);
+// T327 D5, D8: before the update writes the recovery copy of `len` bytes, the flash drive's slots are checked and room is made (flashhealth.h). The board sets the hook; without one this does nothing.
+typedef bool (*guard_room_fn)(uint32_t len);
+void guard_set_room_hook(guard_room_fn fn);
+bool guard_prepare_copy(uint32_t len);
 bool guard_after_update(Flash *fl, const uint8_t *app, uint32_t len, GuardOut *o);
 
 // ---- a host application started from the flash (the boot ROM's verdict: no record, or a match)

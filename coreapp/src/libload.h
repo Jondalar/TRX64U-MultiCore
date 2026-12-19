@@ -261,6 +261,17 @@ public:
         int prev_;
         bool on_;
     };
+    // The service functions of api carry no context: they reach the loader made last. An application that keeps two loaders (the host's: the File Browser's unzip,
+    // host_core_flow_zip.cc, and the registry app, T239.4.2 D9) puts a Use around every call into the image of one of them, and around the making of it: from here to the
+    // end of the object the service functions reach `l` (null: the loader they reach stays, and one made inside the Use takes the place until its end); then the one
+    // before again.
+    class Use {
+    public:
+        explicit Use(LibLoader *l);
+        ~Use();
+    private:
+        LibLoader *prev_;
+    };
 
     // Where a library's api->log goes (nothing, until this is called).
     void set_log(void (*fn)(const char *text));

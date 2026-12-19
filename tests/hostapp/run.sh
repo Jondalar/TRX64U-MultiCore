@@ -665,6 +665,9 @@ cc_block guard t_guard
 # T290: the fast-start record (encode, parse, the boot ROM's range rules), the header patch of a stock bitstream (dual SPI, faster clock, CRC made right) and the record's place in the flash over power cuts (run_faststart.sh)
 t_faststart() { bash "$ROOT/tests/hostapp/run_faststart.sh" "$T"; }
 cc_block faststart t_faststart
+# T239.4.2 P3 / S7: the host side of the true random generator, trng_board.cc over a register model (run_trng.sh)
+t_trng() { bash "$ROOT/tests/hostapp/run_trng.sh" "$T"; }
+cc_block trng t_trng
 
 # T304: the settings seesaw of the stock firmwares: the config sectors saved as the last one's file, the new one's file written in, over power cuts (run_cfgseesaw.sh)
 t_cfgseesaw() { bash "$ROOT/tests/hostapp/run_cfgseesaw.sh" "$T"; }
@@ -677,11 +680,20 @@ cc_block hostjobs t_hostjobs
 # T197 P3 / S3: Unzip in the File Browser: the job over the loader of coreapp/src and the Mac build of unzip + miniz (run_hostzip.sh)
 t_hostzip() { bash "$ROOT/tests/hostapp/run_hostzip.sh" "$T/hostzip"; }
 cc_block hostzip t_hostzip
+# T239.4.2: the registry client on a RAM disk with a fake https (run_regclient.sh); the controls are S17's SHA-256 compare and S15's core folder
+t_regclient() { bash "$ROOT/tests/hostapp/run_regclient.sh" "$T/regclient"; }
+cc_block regclient t_regclient
+# T239.4.2 D9: the host's loader of registry.u2a: missing, not matching, no room, open and close (run_regload.sh)
+t_regload() { bash "$ROOT/tests/hostapp/run_regload.sh" "$T/regload"; }
+cc_block regload t_regload
 
 # T192.2-S10 (no radio): the WiFi page's modal actions as jobs: blocking call and stepped job equal the golden capture of the old flows (run_hostwifi.sh)
 t_hostwifi() { bash "$ROOT/tests/hostapp/run_hostwifi.sh" "$T"; }
 cc_block hostwifi t_hostwifi
 
+# T327 S1-S6, S8: the flash drive's health: the slots, the check, the compaction, freeing lost clusters, the recovery copy in its slot, over the real FatFS (run_flashhealth.sh)
+t_flashhealth() { bash "$ROOT/tests/hostapp/run_flashhealth.sh" "$T"; }
+cc_block flashhealth t_flashhealth
 # T152 S5-S7: the flash protection before a large core against a W25Q128JV model, the SRP controls (run_flashlock.sh)
 t_flashlock() { bash "$ROOT/tests/hostapp/run_flashlock.sh" "$T"; }
 cc_block flashlock t_flashlock
@@ -697,6 +709,10 @@ cc_block espinspect t_espinspect
 # T152 S8: flashing the ESP32 image set against a model of the ESP32 ROM loader (run_espflash.sh)
 t_espflash() { bash "$ROOT/tests/hostapp/run_espflash.sh" "$T"; }
 cc_block espflash t_espflash
+
+# T239.4.2 S5, S7, S25: the host's HTTPS client and its gate (NTP once, the generator's health flag) with mbedTLS, against fakes (run_https.sh)
+t_https() { bash "$ROOT/tests/hostapp/run_https.sh" "$T"; }
+cc_block https t_https
 
 # T164 WP17 S10-S12, Q7: the host's picture (hostvideo.cc) against a fake screen and a fake mode-request gateware (run_hostvideo.sh)
 t_hostvideo() { bash "$ROOT/tests/hostapp/run_hostvideo.sh" "$T"; }
@@ -736,6 +752,22 @@ t_ntp_ok() {
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block ntp_ok t_ntp_ok ntp_build
+
+# T328 S13 (rel035 review, finding 1): Use DHCP on after off starts the DHCP client again. The host's lwIP core (its own lwipopts.h; lwipstub/ has the
+# two arch headers of a 64-bit build) and dhcp_start_if_stopped() of network_interface.h, which effectuate_settings calls; what it covers: test_dhcprestart.cc.
+t_dhcprestart() {
+  local L="$HS/lwip/src" o="$T/dhcp" f
+  local inc=(-I"$ROOT/tests/hostapp/lwipstub" -I"$ROOT/tests/hostapp/stubfs" -I"$ROOT/tests/hostapp/cfgstub" -I"$HS/components" -I"$HS/infra" -I"$HS/system"
+             -I"$HS/userinterface" -I"$HS/filemanager" -I"$HS/filesystem" -I"$HS/io/flash" -I"$HS/network/config" -I"$L/include" -I"$HS/io/network")
+  mkdir -p "$o"
+  for f in "$L"/core/*.c "$L"/core/ipv4/*.c "$L"/netif/ethernet.c; do
+    [ "$(basename "$f")" = sys.c ] || cc -w -c "${inc[@]}" -o "$o/$(basename "$f" .c).o" "$f" 2>&1
+  done
+  c++ -std=gnu++14 -w -DU64=2 -DRUNS_ON_PC "${inc[@]}" -o "$o/t" "$ROOT/tests/hostapp/test_dhcprestart.cc" "$o"/*.o 2>&1
+  "$o/t"
+  return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
+}
+cc_block dhcprestart t_dhcprestart
 
 # T164 D1: the zone table's POSIX strings give the real zones' offsets around the EU, US and southern-hemisphere changes.
 TZT="$ROOT/tests/hostapp/test_tz.cc"

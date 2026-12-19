@@ -8,6 +8,7 @@
 #include "hostshare.h"
 #include "host_core_ui.h"
 #include "host_core_rows.h"
+#include "host_core_fh.h"
 #include <stdarg.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -382,8 +383,13 @@ void apply_picture(void)
     }
     const HostShare *h = hostshare_find(s.setting);
     const char *lab = hostshare_host(h, s.value);
-    if (!lab || !g_env.host_set || !g_env.host_set(h->section, h->item, lab)) {
+    if (!lab || !g_env.host_set) {
         record(false, HCT_BAD, "not written: this host keeps no %s %s for the cores", s.setting, s.value);
+        return;
+    }
+    if (!g_env.host_set(h->section, h->item, lab)) {
+        char b[160];                                                  // fix check B2-a: while the boot check holds the flash drive the reason is that, not a missing setting
+        record(false, HCT_BAD, "%s", hc_save_failed_text(b, sizeof(b), "not written: host.cfg could not be written"));
         return;
     }
     int take = 0, keep = 0;
@@ -699,7 +705,7 @@ void hc_wiz_coach_ran(int vact, bool done)
     } else if (vact == HCA_BROWSE_ADD && c.n > 0) {
         did("Boot menu", "%s taken in", c.e[c.n - 1].name);
     } else if ((vact == HCA_SET_INC || vact == HCA_SET_DEC || vact == HCA_SET_ACTIVATE) && hc_nav().view == HCV_SET) {
-        int kinds[HC_SET_SLOTS];
+        int kinds[HC_SET_KINDS_CAP];
         int n = hc_set_kinds(kinds);
         if (hc_nav().ssel >= 0 && hc_nav().ssel < n && kinds[hc_nav().ssel] == SK_BOOT) {
             did("Boot behaviour", "%s", c.boot == BOOT_AUTO ? "Auto" : c.boot == BOOT_LAST ? "Last" : "Menu");

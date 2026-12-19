@@ -5,6 +5,8 @@
 #include "indexed_list.h"
 #include "path.h"
 #include "descrec.h"
+#include "flashgate.h"
+#include "guardnote.h"
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -12,8 +14,14 @@
 
 // The entries of `path`, folders first, then the files (only_bundles: only *.cor and *.cfw files); put(ctx, i, entry) for each of the first `max`. Returns how
 // many were put, -1 when the folder cannot be read; *total (when not NULL) = every entry that matches. hostfs_list_n and the CmFs listing (T319: it needs the date) share it.
+// files_end (hostfs_list_files): no folders, only the files whose names end in it (case ignored; "" = every file).
 typedef void (*ListPut)(void *ctx, int i, FileInfo *f, bool dir);
-static int list_infos(const char *path, int max, bool only_bundles, int *total, ListPut put, void *ctx)
+static bool name_ends(const char *name, const char *end)
+{
+    size_t n = strlen(name), e = strlen(end);
+    return n >= e && !strcasecmp(name + n - e, end);
+}
+static int list_infos(const char *path, int max, bool only_bundles, int *total, ListPut put, void *ctx, const char *files_end = 0)
 {
     Path p;
     p.cd(path);
@@ -31,6 +39,9 @@ static int list_infos(const char *path, int max, bool only_bundles, int *total, 
                 continue;
             }
             if (!dir && only_bundles && !discover_is_bundle(f->lfname)) {
+                continue;
+            }
+            if (files_end && (dir || !name_ends(f->lfname, files_end))) {
                 continue;
             }
             all++;
@@ -67,6 +78,11 @@ int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_bundle
     return list_infos(path, max, only_bundles, total, put_host, out);
 }
 
+int hostfs_list_files(const char *path, HostDirEntry *out, int max, const char *suffix)
+{
+    return list_infos(path, max, false, NULL, put_host, out, suffix ? suffix : "");
+}
+
 int hostfs_load(const char *path, char *buf, int max)
 {
     FileManager *fm = FileManager :: getFileManager();
@@ -80,7 +96,8 @@ int hostfs_load(const char *path, char *buf, int max)
     return (r == FR_OK) ? (int)got : -1;
 }
 
-bool hostfs_save(const char *dir, const char *name, const void *buf, int len)
+// T327 review 2, finding 2: a save to /Flash takes the drive's lock first (flashgate.h); refused while another task holds it, the caller's failure path says so
+static bool save_now(const char *dir, const char *name, const void *buf, int len)
 {
     uint32_t tr = 0;
     FileManager *fm = FileManager :: getFileManager();
@@ -106,6 +123,33 @@ bool hostfs_save(const char *dir, const char *name, const void *buf, int len)
     fm->fclose(f);
     return same;
 }
+
+bool hostfs_save(const char *dir, const char *name, const void *buf, int len)
+{
+    char path[200];
+    snprintf(path, sizeof(path), "%s/%s", dir, name);
+    bool held;
+    if (!flashgate_enter(path, &held)) {
+        return false;
+    }
+    const bool ok = save_now(dir, name, buf, len);
+    if (held) {
+        fdrive_give();
+    }
+    return ok;
+}
+
+void hostcfg_set_write_gate(bool (*take)(void), void (*give)(void));   // coreapp/src/hostcfg.h (not included: it pulls the whole config component)
+
+// host.cfg's write (hostcfg.h's gate) is a write to /Flash like the others
+static bool cfg_gate_take(void)
+{
+    bool held;
+    return flashgate_enter("/Flash/trx/host.cfg", &held);   // the lock is held when this says yes; cfg_gate_give gives it
+}
+static void cfg_gate_give(void) { fdrive_give(); }
+
+void hostfs_install_flash_gate(void) { hostcfg_set_write_gate(cfg_gate_take, cfg_gate_give); }
 
 bool hostfs_exists(const char *path)
 {
@@ -158,6 +202,8 @@ bool FileSource::read(uint32_t off, void *buf, uint32_t len)
     }
     return true;
 }
+
+File *fh_board_open_slot(const char *path, uint32_t len, uint32_t at);   // flashhealth_board.cc
 
 // ---- T139: FoFs over the FileManager --------------------------------------------------------------------------------------------
 namespace {
@@ -241,6 +287,17 @@ public:
         delete h;
         return ok;
     }
+    void *open_slot(const char *path, uint32_t len, uint32_t at)       // T327 D1 (flashhealth_board.cc): the recovery copy's slot, its clusters kept
+    {
+        File *f = fh_board_open_slot(path, len, at);
+        if (!f) {
+            return 0;
+        }
+        FoHandle *h = new FoHandle;
+        h->f = f;
+        h->w = true;
+        return h;
+    }
     bool remove(const char *path) { return fm()->delete_file(path) == FR_OK; }
     bool rename(const char *from, const char *to) { return fm()->rename(from, to) == FR_OK; }
     bool make_dir(const char *path)
@@ -254,7 +311,8 @@ public:
 FoFs *hostfs_fo(void)
 {
     static HostFo fo;
-    return &fo;
+    static FoFs *gated = flashgate_wrap(&fo);       // T327 review 2, finding 2: every writer of /Flash through here takes the drive's lock
+    return gated;
 }
 
 namespace {

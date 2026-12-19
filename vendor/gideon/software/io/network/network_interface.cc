@@ -411,9 +411,9 @@ void NetworkInterface :: effectuate_settings(void)
                 // change at all, including the request that asked for this:
                 // applying these settings over REST answered nothing, because
                 // the answer went out on a connection it had just aborted.
-                if (!netif_dhcp_data(&my_net_if)) {
-                    dhcp_start(&my_net_if);
-                }
+                // A client that DHCP off stopped keeps its struct (state OFF)
+                // and is started again (dhcp_start_if_stopped).
+                dhcp_start_if_stopped(&my_net_if);
             } else {
                 dhcp_stop(&my_net_if);
                 netif_set_addr(&my_net_if, &my_ip, &my_netmask, &my_gateway);

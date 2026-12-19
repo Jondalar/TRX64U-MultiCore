@@ -39,7 +39,7 @@ in, for example `apple2e-video.rom is missing in /SD/cores/apple2/roms/`. Put th
 12.2.5 **Update.** Copy the `.cor` files of a new release over the old ones. The folders (settings, ROMs, saves) are not part of a release and
 stay as they are.
 
-12.2.6 **Tidy up.** The page `Cores and ROMs` (F8 Settings, 8.7) shows for every core on the media whether its folder is there, which ROMs are
+12.2.6 **Tidy up.** The page `Cores and ROMs` (F8 System, tab 1, 8.7) shows for every core on the media whether its folder is there, which ROMs are
 present or missing, and how many saves it has. It lists the files that belong to no core and the files that exist more than once, and it
 deletes the files that belong to no core. It never deletes a `.cor`, saves or anything in the folder of a core that is there.
 

@@ -12,13 +12,13 @@
 10.2.1 To write the report on the board:
 
 1. Put an SD card or a USB stick in the board.
-2. Open the Settings (**F8**). Select the row `Bug report`.
-3. Press **RETURN**. The help text of the row shows what the report holds.
+2. Open the System page (**F8**). Tab 1 `Host menu` is the tab to use; press **1** if another tab is open. Select the row `Bug report`.
+3. Press **RETURN**, or press **B**. The help text of the row shows what the report holds.
 4. Read the note line: `Bug report written: <folder>/<file>`. The row shows the file name.
 
-![The Settings page with the row Bug report, before the report is written](img/host-settings.png)
+![The System page, tab 1, with the row Bug report, before the report is written](img/host-settings.png)
 
-*Figure 10-1. F8 Settings before the report: the row `Bug report` reads `write to SD/USB`. After the report it shows the file name; without a clock the name starts with `nodate`.*
+*Figure 10-1. F8 System, tab 1, before the report: the row `Bug report` reads `write to SD/USB`. After the report it shows the file name; without a clock the name starts with `nodate`.*
 
 10.2.2 If the report cannot be written, the note reads `Bug report not written: <reason>`:
 
@@ -39,7 +39,7 @@ report reads `clock not set`. The host never replaces an older report.
 
 ## 10.4 Read the report over the network
 
-10.4.1 With a network address, the browser or `curl` gets the same text at `http://<address>/v1/report` (7.4). The text is not stored on a medium.
+10.4.1 With a network address, the browser or `curl` gets the same text at `http://<address>/v1/report` (16.3). The text is not stored on a medium.
 
 ## 10.5 Content
 

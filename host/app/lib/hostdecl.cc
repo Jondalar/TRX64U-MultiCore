@@ -13,12 +13,13 @@ namespace {
 #define FIELD(name, title, view, field, dir, flags, when) ACT(name, title, HA_FIELD, view, 0, field, dir, flags, 0, -1, when)
 
 const HAction ACTIONS[] = {
-    // ---- the shell: the five views and the picture --------------------------------------------------------------------------------------
+    // ---- the shell: the five rail areas (F1, F3, F5, F7, F8; T328 D1) and the picture --------------------------------------------------------------------------------------
     KEYS("nav.menu", "Boot menu", -1, 0, HAF_GLOBAL, 0, -1, "any screen"),
     KEYS("nav.browse", "File Browser", -1, 0, HAF_GLOBAL, 0, -1, "any screen"),
-    KEYS("nav.edit", "Edit menu", -1, 0, HAF_GLOBAL, 0, -1, "any screen"),
-    KEYS("nav.net", "Network", -1, 0, HAF_GLOBAL, 0, -1, "any screen"),
-    KEYS("nav.settings", "Settings", -1, 0, HAF_GLOBAL, 0, -1, "any screen"),
+    KEYS("nav.download", "Download", -1, 0, HAF_GLOBAL, 0, -1, "any screen (F5: the cores of the registries, T328 D15-D22)"),
+    KEYS("nav.edit", "Edit menu", -1, 0, HAF_GLOBAL, 0, -1, "any screen (F7)"),
+    KEYS("nav.net", "Network", -1, 0, HAF_GLOBAL, 0, -1, "any screen: opens F8 tab 2 Network (no key; the old F7 page)"),
+    KEYS("nav.settings", "System", -1, 0, HAF_GLOBAL, 0, -1, "any screen (F8; the digits 1-4 pick the tab)"),
     KEYS("picture.step", "Next picture mode", -1, 0, HAF_GLOBAL, 0, -1, "any screen: V opens the Picture page, the modes the screen names; nothing is applied while browsing"),
     KEYS("picture.keep", "Keep the picture", -1, 0, HAF_GLOBAL, 0, -1, "while the picture question is up: RETURN or any key but LEFT / <-"),
     KEYS("picture.revert", "Go back to the previous picture", -1, 0, HAF_GLOBAL, 0, -1, "while the picture question is up: LEFT or <-"),
@@ -26,7 +27,7 @@ const HAction ACTIONS[] = {
     KEYS("cursor.up", "Up", -1, 0, 0, 0, -1, "the row above"),
     KEYS("cursor.down", "Down", -1, 0, 0, 0, -1, "the row below"),
     KEYS("back", "Back", -1, 0, 0, 0, -1, "<- of the page"),
-    // ---- the boot menu (F1) and the editor (F5): the same entries ------------------------------------------------------------------------
+    // ---- the boot menu (F1) and the editor (F7): the same entries ------------------------------------------------------------------------
     KEYS("entry.start", "Start", HVW_MENU, "entry", HAF_ROW | HAF_FLOW, 0, -1, "a startable entry; foreign firmware asks first"),
     // ---- the old web page's commands (T106) as intents of the service: from any view, the screen stays where it is; the question for foreign firmware is not asked (nobody there can answer it)
     KEYS("web.start", "Start (web page)", -1, "entry", HAF_ROW | HAF_FLOW, 0, -1, "the T106 page's start: as Start, with no question"),
@@ -80,10 +81,20 @@ const HAction ACTIONS[] = {
     FIELD("set.protect", "Protect the flash from updates", HVW_SET, "settings.protect", 1, 0, "toggles; only in a build with the flash lock"),
     FIELD("set.ftp", "FTP service", HVW_SET, "settings.ftp", 1, 0, "toggles"),
     FIELD("set.wifi_open", "WiFi page", HVW_SET, "settings.wifi", 1, 0, "opens the WiFi page"),
+    FIELD("set.eth_open", "Ethernet page", HVW_SET, "settings.eth", 1, 0, "opens the Ethernet page (T328 D13)"),
     FIELD("set.esp_inspect", "Inspect a .cfw / .ue2 for the ESP32", HVW_SET, "settings.esp", 1, HAF_FLOW, "opens the File Browser to pick the file"),
     FIELD("set.cores_open", "Cores and ROMs page", HVW_SET, "settings.cores", 1, 0, "opens the page"),
     FIELD("set.setup_open", "Setup wizard", HVW_SET, "settings.setup", 1, 0, "starts the setup wizard at page 1 (T294)"),
     FIELD("set.report", "Write the bug report", HVW_SET, "settings.report", 1, HAF_FLOW, "report/<date-time>.txt on the SD card, else on a USB stick"),
+    FIELD("set.format", "Format the flash drive", HVW_SET, "settings.format", 2, HAF_FLOW, "asks first (RETURN = yes, <- = no); erases every file on /Flash (T327 D10)"),
+    FIELD("set.appslot", "Application slot: 64 clusters more", HVW_SET, "settings.appslot", 1, 0, "256 to 1024 clusters, stored in host.cfg (T327 D6)"),
+    FIELD("set.appslot_prev", "Application slot: 64 clusters less", HVW_SET, "settings.appslot", -1, 0, "256 to 1024 clusters, stored in host.cfg (T327 D6)"),
+    FIELD("set.fhbackup", "Backup while compacting: DDR2 / medium", HVW_SET, "settings.fhbackup", 1, 0, "toggles (T327 D7)"),
+    FIELD("set.freelost", "Free lost clusters", HVW_SET, "settings.freelost", 2, HAF_FLOW, "gives back what no file holds (T327 D4)"),
+    FIELD("set.compact", "Compact the flash drive", HVW_SET, "settings.compact", 2, HAF_FLOW, "asks first (RETURN = yes, <- = no); names the backup place (T327 D4, D7)"),
+    FIELD("set.delcopy", "Delete the core copy", HVW_SET, "settings.delcopy", 2, HAF_FLOW, "asks first (RETURN = yes, <- = no); /Flash/legacy (T327 D4)"),
+    FIELD("set.showtest", "Show test entries: Off / On", HVW_SET, "settings.showtest", 1, 0, "toggles; stored in host.cfg [Registry] (T239.4.2 D6)"),
+    FIELD("set.regadd", "Add a registry by URL", HVW_SET, "settings.regadd", 1, HAF_FLOW, "opens the entry field for the URL (T328 D14)"),
     FIELD("set.power_cycle", "Power cycle the board", HVW_SET, "settings.power_cycle", 1, HAF_FLOW, "asks first (RETURN = yes, <- = no); the ESP32 control module switches the board off and on (T305)"),
     FIELD("set.power_off", "Power off the board", HVW_SET, "settings.power_off", 1, HAF_FLOW, "asks first (RETURN = yes, <- = no); the ESP32 control module switches the board off (T305)"),
     // ---- the WiFi page (over the settings) -----------------------------------------------------------------------------------------------
@@ -94,10 +105,12 @@ const HAction ACTIONS[] = {
     KEYSF("wifi.last", "Connect to the last access point", HVW_SET, "wifi.radio", HAF_FLOW | HAF_FIND, 0, "the WiFi page"),
     KEYSF("wifi.disconnect", "Disconnect", HVW_SET, "wifi.radio", HAF_FLOW | HAF_FIND, 0, "the WiFi page"),
     KEYSF("wifi.forget", "Forget the stored access points", HVW_SET, "wifi.radio", HAF_FLOW | HAF_DESTRUCTIVE | HAF_FIND, "Forget all stored access points?", "the WiFi page: F, F"),
+    // ---- the Ethernet page (over the settings, T328 D13): the WiFi page's rows on the store "Ethernet Settings" ---------------------------------------------------------
+    FIELD("eth.dhcp", "Use DHCP (Ethernet)", HVW_SET, "eth.dhcp", 1, 0, "the Ethernet page"),
     // ---- Cores and ROMs (over the settings): the question is the page's own, its answer is Y --------------------------------------------------
     KEYSF("cores.delete", "Delete what belongs to no core", HVW_SET, 0, HAF_FLOW | HAF_DESTRUCTIVE | HAF_FIND, "Delete the files that belong to no core?", "the Cores and ROMs page: the page asks twice"),
-    // ---- the network page (F7) ---------------------------------------------------------------------------------------------------------
-    KEYS("net.colors", "Colour test", HVW_NET, 0, HAF_FIND, 0, -1, "the layer proof screen; <- returns"),
+    // ---- the colour test (tab 1 of F8, the C key; it was the key of the F7 page) ----------------------------------------------------------------
+    KEYS("net.colors", "Colour test", HVW_SET, 0, HAF_FIND, 0, -1, "F8 tab 1: the layer proof screen; <- returns"),
 };
 
 // ---- the rows of the pages that are always the same ---------------------------------------------------------------------------------
@@ -109,12 +122,22 @@ const HItem ITEMS[] = {
     { "settings", "av", HI_CHOICE, "Analogue out", "settings.av", "set.av", 0 },
     { "settings", "avcol", HI_CHOICE, "A/V colour", "settings.avcol", "set.avcol", 0 },
     { "settings", "protect", HI_TOGGLE, "Protect Flash from updates", "settings.protect", "set.protect", 0 },
+    { "settings", "eth", HI_BUTTON, "Ethernet", "settings.eth", "set.eth_open", 0 },
     { "settings", "wifi", HI_BUTTON, "WiFi", "settings.wifi", "set.wifi_open", 0 },
     { "settings", "ftp", HI_TOGGLE, "FTP service", "settings.ftp", "set.ftp", 0 },
     { "settings", "esp", HI_BUTTON, "Inspect .cfw/.ue2 for ESP32", "settings.esp", "set.esp_inspect", 0 },
     { "settings", "cores", HI_BUTTON, "Cores and ROMs", "settings.cores", "set.cores_open", 0 },
     { "settings", "setup", HI_BUTTON, "Setup", "settings.setup", "set.setup_open", 0 },
     { "settings", "report", HI_BUTTON, "Bug report", "settings.report", "set.report", 0 },
+    { "settings", "format", HI_BUTTON, "Format flash drive", "settings.format", "set.format", 0 },
+    { "settings", "appslot", HI_VALUE, "Application slot", "settings.appslot", "set.appslot", 0 },
+    { "settings", "fhbackup", HI_CHOICE, "Backup while compacting", "settings.fhbackup", "set.fhbackup", 0 },
+    { "settings", "freelost", HI_BUTTON, "Free lost clusters", "settings.freelost", "set.freelost", 0 },
+    { "settings", "compact", HI_BUTTON, "Compact", "settings.compact", "set.compact", 0 },
+    { "settings", "delcopy", HI_BUTTON, "Delete the core copy", "settings.delcopy", "set.delcopy", 0 },
+    { "settings", "showtest", HI_TOGGLE, "Show test entries", "settings.showtest", "set.showtest", 0 },
+    { "settings", "source", HI_INFO, "Registry", "settings.source", 0, 0 },
+    { "settings", "regadd", HI_BUTTON, "Add registry by URL", "settings.regadd", "set.regadd", 0 },
     { "settings", "power_cycle", HI_BUTTON, "Power cycle", "settings.power_cycle", "set.power_cycle", 0 },
     { "settings", "power_off", HI_BUTTON, "Power off", "settings.power_off", "set.power_off", 0 },
     { "settings/wifi", "state", HI_INFO, "State", "wifi.state", 0, 0 },
@@ -126,10 +149,17 @@ const HItem ITEMS[] = {
     { "settings/wifi", "mask", HI_TEXT, "Static Netmask", "wifi.mask", 0, 0 },
     { "settings/wifi", "gw", HI_TEXT, "Static Gateway", "wifi.gw", 0, 0 },
     { "settings/wifi", "dns", HI_TEXT, "Static DNS", "wifi.dns", 0, 0 },
+    { "settings/eth", "state", HI_INFO, "Status", "eth.state", 0, 0 },
+    { "settings/eth", "addr", HI_INFO, "Active IP address", "eth.addr", 0, 0 },
+    { "settings/eth", "mac", HI_INFO, "Interface MAC", "eth.mac", 0, 0 },
+    { "settings/eth", "dhcp", HI_TOGGLE, "Use DHCP", "eth.dhcp", "eth.dhcp", 0 },
+    { "settings/eth", "ip", HI_TEXT, "Static IP", "eth.ip", 0, 0 },
+    { "settings/eth", "mask", HI_TEXT, "Static Netmask", "eth.mask", 0, 0 },
+    { "settings/eth", "gw", HI_TEXT, "Static Gateway", "eth.gw", 0, 0 },
+    { "settings/eth", "dns", HI_TEXT, "Static DNS", "eth.dns", 0, 0 },
     { "settings/cores", "head", HI_INFO, "Cores and ROMs", "cores.head", "cores.delete", 0 },
     { "net", "ethernet", HI_INFO, "Ethernet", "net.eth", 0, 0 },
     { "net", "ftp", HI_INFO, "FTP", "net.ftp", 0, 0 },
-    { "net", "media", HI_INFO, "Media", "net.media", 0, 0 },
     { "net", "wifi_state", HI_INFO, "State", "net.wifi_state", 0, 0 },
     { "net", "wifi_net", HI_INFO, "Connected to", "net.wifi_net", 0, 0 },
     { "net", "wifi_addr", HI_INFO, "IP address", "net.wifi_addr", 0, 0 },
@@ -140,10 +170,12 @@ const HItem ITEMS[] = {
 const HPage PAGES[] = {
     { "menu", "Boot menu", HVW_MENU, "f1", "entry", "entry:", "entry.start" },
     { "browse", "File Browser", HVW_BROWSE, "f3", "file", "fs:", "browse.open" },
-    { "edit", "Edit menu", HVW_EDIT, "f5", "entry", "entry:", 0 },
-    { "net", "Network", HVW_NET, "f7", 0, 0, 0 },
-    { "settings", "Settings", HVW_SET, "f8", 0, 0, 0 },
+    { "download", "Download", HVW_DOWNLOAD, "f5", 0, 0, 0 },
+    { "edit", "Edit menu", HVW_EDIT, "f7", "entry", "entry:", 0 },
+    { "net", "Network", HVW_SET, 0, 0, 0, 0 },
+    { "settings", "System", HVW_SET, "f8", 0, 0, 0 },
     { "settings/wifi", "WiFi", HVW_SET, 0, 0, 0, 0 },
+    { "settings/eth", "Ethernet", HVW_SET, 0, 0, 0, 0 },
     { "settings/cores", "Cores and ROMs", HVW_SET, 0, 0, 0, 0 },
     { "colors", "Colour test", HVW_COLORS, 0, 0, 0, 0 },
 };
@@ -211,6 +243,9 @@ const HPage &hd_current_page(const HostDecl &d, HostModel &m)
 {
     int v = m.view();
     if (v == HVW_SET) {
+        if (m.eth_page()) {
+            return *hd_page(d, "settings/eth");
+        }
         if (m.cores_page()) {
             return *hd_page(d, "settings/cores");
         }

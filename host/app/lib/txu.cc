@@ -1,10 +1,14 @@
 #include "txu.h"
 #include "cfw.h"
+#include "sha256.h"
 #include <string.h>
 #include <stdio.h>
 #include <strings.h>
 
 static uint32_t le32(const uint8_t *p) { return p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
+
+#define TXU_CHUNK 4096u
+static uint8_t tx_buf[TXU_CHUNK] __attribute__((aligned(4)));        // the member's bytes on their way (stage, write, read-back)
 
 const char *txu_result_str(txu_result_t r)
 {
@@ -26,6 +30,39 @@ bool txu_is_name(const char *name)
 }
 
 char txu_running_version[32];
+
+// T239.4.2 D9: the member's block at `at`, the first part at `first` (txu.h). Only a member and its padding may lie between them.
+static txu_result_t member_probe(CorSource &src, uint32_t at, uint32_t first, TxuInfo *ci)
+{
+    uint8_t m[TXU_MEMBER_HDR];
+    if (first - at < TXU_MEMBER_HDR) {
+        return TXU_ERR_FORMAT;
+    }
+    if (!src.read(at, m, TXU_MEMBER_HDR)) {
+        return TXU_ERR_IO;
+    }
+    if (memcmp(m, TXU_MEMBER_MAGIC, 4) || le32(m + 4) != TXU_MEMBER_HDR) {
+        return TXU_ERR_FORMAT;
+    }
+    if (fw_crc32(m, TXU_MEMBER_HDR - 4) != le32(m + TXU_MEMBER_HDR - 4)) {
+        return TXU_ERR_CRC;
+    }
+    uint32_t size = le32(m + 8), off = at + TXU_MEMBER_HDR;
+    if (size == 0 || size > TXU_MEMBER_MAX || first - off < size || first - off - size != ((0u - size) & 3u)) {
+        return TXU_ERR_FORMAT;
+    }
+    const char *name = (const char *)m + 12;
+    size_t nl = strnlen(name, TXU_MEMBER_NAME);
+    if (nl == 0 || nl == TXU_MEMBER_NAME || strpbrk(name, "/\\:") || name[0] == '.') {
+        return TXU_ERR_FORMAT;
+    }
+    memcpy(ci->member.name, name, nl + 1);
+    ci->member.off = off;
+    ci->member.size = size;
+    memcpy(ci->member.sha, m + 44, 32);
+    ci->has_member = true;
+    return TXU_OK;
+}
 
 txu_result_t txu_probe(CorSource &src, TxuInfo *ci)
 {
@@ -97,6 +134,9 @@ txu_result_t txu_probe(CorSource &src, TxuInfo *ci)
     }
     if ((ap != 0) != (ci->iface_needed != 0)) {
         return TXU_ERR_FORMAT;
+    }
+    if (ci->part[0].off > hdr_len) {                          // T239.4.2 D9: bytes between the header and the first part are the member
+        return member_probe(src, hdr_len, ci->part[0].off, ci);
     }
     return TXU_OK;
 }
@@ -186,7 +226,7 @@ bool txu_stage(CorSource &src, const TxuInfo &ci, uint8_t *bit_dst, uint8_t *app
     if (!hp && !ap) {
         return fail(o, "the package holds no part");
     }
-    uint32_t total = (hp ? hp->size : 0) + (ap ? ap->size : 0), done = 0;
+    uint32_t total = (hp ? hp->size : 0) + (ap ? ap->size : 0) + (ci.has_member ? ci.member.size : 0), done = 0;
     o->host_len = hp ? hp->size : 0;
     o->app_len = ap ? ap->size : 0;
     if (hp) {
@@ -209,6 +249,30 @@ bool txu_stage(CorSource &src, const TxuInfo &ci, uint8_t *bit_dst, uint8_t *app
         fw_hash_sha_hex(&h, o->app_sha);
         if (!sha_equal(o->app_sha, ap->sha)) {
             return fail(o, "the app part does not match its SHA-256");
+        }
+    }
+    if (ci.has_member) {                                      // T239.4.2 D9: read through, not kept: the write takes the bytes from the file again
+        FwHash h;
+        fw_hash_begin(&h, 0);
+        for (uint32_t got = 0; got < ci.member.size;) {
+            if (abort && abort(ctx)) {
+                return fail(o, "cancelled");
+            }
+            uint32_t c = ci.member.size - got > TXU_CHUNK ? TXU_CHUNK : ci.member.size - got;
+            if (!src.read(ci.member.off + got, tx_buf, c)) {
+                return fail(o, "the file cannot be read");
+            }
+            fw_hash_feed(&h, tx_buf, c);
+            got += c;
+            done += c;
+            if (cb) {
+                cb(ctx, done, total);
+            }
+        }
+        char hex[65];
+        fw_hash_sha_hex(&h, hex);
+        if (!sha_equal(hex, ci.member.sha)) {
+            return fail(o, "the file the package carries for the flash drive does not match its SHA-256");
         }
     }
     uint32_t ax = 0;
@@ -238,6 +302,128 @@ bool txu_stage(CorSource &src, const TxuInfo &ci, uint8_t *bit_dst, uint8_t *app
     o->ok = true;
     o->why = "";
     return true;
+}
+
+// ---- T239.4.2 D9: the member onto the flash drive -----------------------------------------------------------------------------------------------------------------
+#define TXU_MEMBER_SLACK 65536u         // the directory and the FAT beside the data (guard.cc COPY_SLACK)
+
+// The size and SHA-256 of the file at `path` as the medium keeps it; false: it is not there or cannot be read.
+static bool file_sha(FoFs &fs, const char *path, uint32_t *size, uint8_t sha[32])
+{
+    void *h = fs.open_read(path);
+    if (!h) {
+        return false;
+    }
+    sha256_t c;
+    sha256_init(&c);
+    uint32_t total = 0;
+    int got = 0;
+    while ((got = fs.read(h, tx_buf, TXU_CHUNK)) > 0) {
+        sha256_update(&c, tx_buf, (uint32_t)got);
+        total += (uint32_t)got;
+    }
+    fs.close(h);
+    sha256_final(&c, sha);
+    *size = total;
+    return got == 0;
+}
+
+int txu_member_write(FoFs &fs, CorSource &src, const TxuMember &m, const char *dir, const char **why)
+{
+    char path[96], tmp[96], stem[TXU_MEMBER_NAME + 1];
+    snprintf(path, sizeof(path), "%s/%s", dir, m.name);
+    snprintf(stem, sizeof(stem), "%s", m.name);
+    if (char *dot = strrchr(stem, '.')) {
+        *dot = 0;
+    }
+    snprintf(tmp, sizeof(tmp), "%s/%s.new", dir, stem);           // registry.u2a -> registry.new
+    uint8_t sha[32];
+    uint32_t size = 0;
+    if (file_sha(fs, path, &size, sha) && size == m.size && !memcmp(sha, m.sha, 32)) {
+        return TXU_MEMBER_SAME;
+    }
+    fs.make_dir(dir);
+    fs.remove(tmp);                                           // what a cut left
+    FoStat st;
+    bool old = fs.stat(path, &st) && !st.dir;
+    uint64_t have = 0;
+    if (!fs.free_bytes(dir, &have)) {
+        *why = "the flash drive cannot be read";
+        return TXU_MEMBER_FAILED;
+    }
+    if (have < (uint64_t)m.size + TXU_MEMBER_SLACK) {
+        if (!old || !fs.remove(path) || !fs.free_bytes(dir, &have) || have < (uint64_t)m.size + TXU_MEMBER_SLACK) {
+            *why = "the flash drive has no room for it";
+            return TXU_MEMBER_FAILED;
+        }
+        old = false;
+    }
+    void *h = fs.open_write(tmp);
+    if (!h) {
+        *why = fs.busy_why() ? fs.busy_why() : "it cannot be created";
+        return TXU_MEMBER_FAILED;
+    }
+    bool ok = true;
+    for (uint32_t off = 0; ok && off < m.size; off += TXU_CHUNK) {
+        uint32_t c = m.size - off > TXU_CHUNK ? TXU_CHUNK : m.size - off;
+        ok = src.read(m.off + off, tx_buf, c) && fs.write(h, tx_buf, c);
+    }
+    ok = fs.close(h) && ok;
+    if (!ok) {
+        fs.remove(tmp);
+        *why = "it could not be written";
+        return TXU_MEMBER_FAILED;
+    }
+    if (!file_sha(fs, tmp, &size, sha) || size != m.size || memcmp(sha, m.sha, 32)) {   // what the medium keeps, against the package's SHA-256
+        fs.remove(tmp);
+        *why = "it does not read back as the package's SHA-256 says";
+        return TXU_MEMBER_FAILED;
+    }
+    if (old && !fs.remove(path)) {
+        fs.remove(tmp);
+        *why = "the old file cannot be replaced";
+        return TXU_MEMBER_FAILED;
+    }
+    if (!fs.rename(tmp, path)) {
+        fs.remove(tmp);
+        *why = "it cannot get its name";
+        return TXU_MEMBER_FAILED;
+    }
+    return TXU_MEMBER_WRITTEN;
+}
+
+int txu_member_apply(FoFs *fs, CorSource &src, const TxuInfo &ci, char *line, int n, void (*log)(void *ctx, const char *line), void *ctx)
+{
+    char l[200];
+    line[0] = 0;
+    if (!ci.has_member) {
+        return 0;
+    }
+    if (strcmp(ci.member.name, TXU_MEMBER_REGISTRY)) {
+        snprintf(l, sizeof(l), "[host] update: the package carries %s, which this host does not take", ci.member.name);
+    } else if (!fs) {
+        snprintf(l, sizeof(l), "[host] update: no file layer, %s not written", ci.member.name);
+    } else {
+        const char *why = "";
+        int r = txu_member_write(*fs, src, ci.member, TXU_MEMBER_DIR, &why);
+        if (r == TXU_MEMBER_SAME) {
+            snprintf(l, sizeof(l), "[host] update: " TXU_MEMBER_DIR "/%s holds the package's already", ci.member.name);
+        } else if (r == TXU_MEMBER_WRITTEN) {
+            snprintf(l, sizeof(l), "[host] update: " TXU_MEMBER_DIR "/%s written, %u bytes, read back", ci.member.name, (unsigned)ci.member.size);
+            snprintf(line, n, "The registry app is written to the flash drive and checked.");
+        } else {
+            snprintf(l, sizeof(l), "[host] update: " TXU_MEMBER_DIR "/%s NOT written: %s", ci.member.name, why);
+            snprintf(line, n, "The registry app could not be written: %s. F5 tries it again.", why);
+        }
+        if (log) {
+            log(ctx, l);
+        }
+        return r;
+    }
+    if (log) {
+        log(ctx, l);
+    }
+    return 0;
 }
 
 void txu_survey_add(TxuSurvey *s, cor_result_t r, const CorInfo &ci, uint32_t running_key, uint32_t new_key)
