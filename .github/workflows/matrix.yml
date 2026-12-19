@@ -666,13 +666,13 @@ jobs:
       target: ${{ matrix.owner }}
       tier: ${{ needs.dispatch.outputs.sims_tier }}
 
-  # T265 P5: the host gateware (the host, the aux designs, the reference core, the flash filler): the builder builds it when the work order names it (the target host
+  # T265 P5: the host gateware (the host and the aux designs; every core is a large core of its own, T284): the builder builds it when the work order names it (the target host
   # of ci/order.py: a push that changes host/ or the aux designs, or a whole package); this job keys, fetches and reports it. The jobs bits wait for it.
   host-bits:
     permissions:     # T239.5 D25: the stop step cancels the run
       contents: read
       actions: write
-    name: "Bitstreams: the host (reference core, flash filler, aux)"
+    name: "Bitstreams: the host (aux)"
     needs: [dispatch, approve, sims]
     if: ${{ !cancelled() && needs.dispatch.result == 'success' && needs.dispatch.outputs.host_bits == 'true' && needs.approve.result != 'failure' && needs.approve.result != 'cancelled' && needs.sims.result != 'failure' && needs.sims.result != 'cancelled' }}
     runs-on: ubuntu-latest
@@ -736,15 +736,15 @@ jobs:
           python3 -c "import os, urllib.request as u; r = u.Request(os.environ['RUN_URL'], method='POST', headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'});
           print('cancel the run:', u.urlopen(r).status)" || echo "cancel the run: refused (a fork's token cannot)"
 
-  # the bitstream lanes of each moved core (after the host gateware: the host key moves every core key) - 3 key, 6 Vivado (the builder, while this job waits at the environment bitstreams),
+  # the bitstream lanes of each moved core (a large core's flat design reads its own copy of the host files: no wait for the host gateware, T284) - 3 key, 6 Vivado (the builder, while this job waits at the environment bitstreams),
   # 7 report, 11 keep (the entries restored from the builds repository), 13 to the lanes (the artifact bits-<id>)
   bits:
     permissions:     # T239.5 D25: the stop step cancels the run
       contents: read
       actions: write
     name: "Bitstream: ${{ matrix.core }}"
-    needs: [dispatch, approve, sims, host-bits]
-    if: ${{ !cancelled() && needs.dispatch.result == 'success' && needs.dispatch.outputs.cores != '[]' && needs.approve.result != 'failure' && needs.approve.result != 'cancelled' && needs.sims.result != 'failure' && needs.sims.result != 'cancelled' && needs.host-bits.result != 'failure' && needs.host-bits.result != 'cancelled' }}
+    needs: [dispatch, approve, sims]
+    if: ${{ !cancelled() && needs.dispatch.result == 'success' && needs.dispatch.outputs.cores != '[]' && needs.approve.result != 'failure' && needs.approve.result != 'cancelled' && needs.sims.result != 'failure' && needs.sims.result != 'cancelled' }}
     runs-on: ubuntu-latest
     # T239.5 D28: the environment (the builder's release) only where an entry this job fetches is missing; an empty name is no environment
     environment: ${{ contains(fromJSON(needs.dispatch.outputs.bits_missing), matrix.core) && 'bitstreams' || '' }}
@@ -1243,7 +1243,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FETCH_KEYS: ${{ env.CI_TEMP }}/handoff/entry-names.txt
         run: ci/fetch_bits.sh
-      - name: 11 Collect (the host, every partial core, every large core, the imports)
+      - name: 11 Collect (the host, every large core, the imports)
         run: ci/lane.sh package collect
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
@@ -1361,8 +1361,8 @@ jobs:
     permissions:     # T239.5 D25: the stop step cancels the run
       contents: read
       actions: write
-    needs: [dispatch, approve, sims, sdk, host-bits]
-    if: ${{ !cancelled() && needs.dispatch.result == 'success' && needs.dispatch.outputs.cor_legs != '[]' && needs.approve.result != 'failure' && needs.approve.result != 'cancelled' && needs.sims.result != 'failure' && needs.sims.result != 'cancelled' && needs.sdk.result == 'success' && needs.host-bits.result != 'failure' && needs.host-bits.result != 'cancelled' }}
+    needs: [dispatch, approve, sims, sdk]
+    if: ${{ !cancelled() && needs.dispatch.result == 'success' && needs.dispatch.outputs.cor_legs != '[]' && needs.approve.result != 'failure' && needs.approve.result != 'cancelled' && needs.sims.result != 'failure' && needs.sims.result != 'cancelled' && needs.sdk.result == 'success' }}
     strategy:
       fail-fast: false
       max-parallel: 6

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # T174 D4, T239.1 S6: one child of the pipeline (ci/children.txt), run by its workflow in .github/workflows/, by the builder (vivado) or by hand.
 #
-#   ci/child.sh <child> [<target>]     child: apptests | images | emu | sim <owner>|all | vivado <host|core:id|large:id|ue2> | cor <core:id|large:id>
+#   ci/child.sh <child> [<target>]     child: apptests | images | emu | sim <owner>|all | vivado <host|large:id|ue2> | cor <large:id>
 #                                      | collect | package | update | prerelease
 #
 # env: CI_HANDOFF (the hand-over directory of the run; the workflows set it inside the job and fill it from the artifacts of the jobs before),
@@ -41,7 +41,7 @@ case "$child" in
   images)   cmd=("$HERE/trxapps.sh") ;;
   emu)      need_stage trxapps >/dev/null || exit 1
             cmd=(env "EMU_IMAGES=$HANDOFF/trxapps" "$HERE/apptests.sh" --tier integration hostapp_emu) ;;
-  sim)      [ -n "$target" ] || { echo "sim needs an owner (host, core:<id>, large:<id>) or all" >&2; exit 2; }
+  sim)      [ -n "$target" ] || { echo "sim needs an owner (host, large:<id>) or all" >&2; exit 2; }
             if [ "$target" = all ]; then cmd=(env "CI_SIMS_CORES=${CI_SIMS_CORES:-$half}" "$HERE/sims.sh" -t "${SIMS_TIER:-2}"); else
             tier="$(python3 "$HERE/orchestrate.py" tier "$HANDOFF/plan.json")"
             mapfile -t benches < <(python3 "$HERE/orchestrate.py" benches "$HANDOFF/plan.json" "$target")
@@ -52,10 +52,10 @@ case "$child" in
             lim="$(env "CI_SIMS_CORES=${CI_SIMS_CORES:-$half}" "$HERE/sims.sh" --limit -t "${tier:-${SIMS_TIER:-2}}" ${benches[@]+"${benches[@]}"} 2>/dev/null)" || lim=""
             if [[ "$lim" =~ ^[0-9]+$ ]]; then echo "time limit for this sim child: $lim min (from the timeouts of the benches that run)"; cmd=(timeout -k 60 "${lim}m" "${cmd[@]}"); fi ;;
   vivado)   case "$target" in
-              host|core:?*) cmd=("$HERE/bitstream.sh" c64u --lane "$target") ;;
+              host)         cmd=("$HERE/bitstream.sh" c64u --lane "$target") ;;
               large:?*)     cmd=("$HERE/bitstream_mono.sh" --lane "${target#large:}") ;;
               ue2)          cmd=(env UE2_INPUT=true "$HERE/bitstream.sh" ue2) ;;
-              *) echo "vivado target: host, core:<id>, large:<id> or ue2" >&2; exit 2 ;;
+              *) echo "vivado target: host, large:<id> or ue2" >&2; exit 2 ;;
             esac ;;
   cor)      cmd=("$HERE/cor.sh" "$target") ;;
   collect)  cmd=("$HERE/collect.sh") ;;
