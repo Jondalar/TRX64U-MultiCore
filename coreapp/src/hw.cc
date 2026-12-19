@@ -1,4 +1,5 @@
 #include "hw.h"
+#include "ctx.h"          // first: ops.h (through ctx.h) declares a member bind(); wifi_cmd.h pulls in lwIP's socket macros, bind among them
 #include "FreeRTOS.h"
 #include "task.h"
 #include "itu.h"
