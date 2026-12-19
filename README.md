@@ -11,8 +11,8 @@ TRX64U MultiCore is a firmware for the C64 Ultimate (C64U). It runs different FP
 
 The package contains the host firmware and a set of cores. The host starts and shows the boot menu.
 
-A core is a complete machine in the FPGA. The host loads the core from a `.cor` file on a USB stick or an SD
-card.
+A core is a complete machine in the FPGA, a whole bitstream of its own. The host starts it from a `.cor` file on a USB stick or an SD
+card. A `.cor` of 0.3.x that holds a partial bitstream is refused: install its large version.
 
 The release contains these cores: C64 (`trx64u`, `trx64uk` with the VIC-II Kawari), VIC-20, Commodore PET, Commodore 16/Plus/4,
 Commodore 128, C64 with SuperCPU, Amiga 500, Amiga 1200, NES, Super Nintendo, Neo Geo, ZX Spectrum 48K/128K,
