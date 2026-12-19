@@ -83,12 +83,12 @@ static void scenarios(const char *out)
     CHECK(has("foot='F5 download    F3 add'"));                              // UX review 0.3.5 finding 5: the empty menu's foot names the keys that act
     printf("PASS UX review 0.3.5 finding 5: the empty boot menu's foot is 'F5 download    F3 add'\n");
     snprintf(p, sizeof(p), "%s/menu_empty.png", out); png(p, 2);
-    // adding by hand: F3, the folder, RETURN on the file; the other contract is refused, as before
+    // adding by hand: F3, the folder, RETURN on the file; a partial core of 0.3.x is refused (T284 S3)
     hostui_test_browse_keep("/Usb0/cores");
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);                   // row 0 "..", 1 badicon, 2 c2.cor
     g_saves = 0;
     hostui_test_key('a');
-    CHECK(hostui_test_cfg_n() == 0 && g_saves == 0 && has("note='refused: built for another host contract'"));   // the negative
+    CHECK(hostui_test_cfg_n() == 0 && g_saves == 0 && has("note='refused: Partial core from 0.3.x"));   // the negative
     hostui_test_key(KEY_DOWN);                                              // 3 vc20.cor
     g_bytes_read = 0;
     hostui_test_key('a');
@@ -97,22 +97,21 @@ static void scenarios(const char *out)
     CHECK(g_bytes_read > 8000);                                             // adding is where the whole bundle is read and hashed
     char vline[512] = "";
     { const char *h = strstr(g_last_save, "core=/Usb0/cores/vc20.cor|"); if (h) { snprintf(vline, sizeof(vline), "%.*s", (int)strcspn(h, "\n"), h); } }
-    char vhash[80] = ""; unsigned vsize = 0, vmtime = 0, vhdr = 0;
-    CHECK(sscanf(vline, "core=/Usb0/cores/vc20.cor|VC-20 (PAL)|%64[0-9a-f]|%u|%u|%x", vhash, &vsize, &vmtime, &vhdr) == 4);
-    CHECK(strlen(vhash) == 64 && vsize > 8000 && vmtime != 0 && vhdr != 0);   // hash, size, mtime and header digest are kept
+    unsigned vsize = 0, vmtime = 0, vhdr = 0;
+    CHECK(sscanf(vline, "core=/Usb0/cores/vc20.cor|VC-20 (PAL)||%u|%u|%x", &vsize, &vmtime, &vhdr) == 3);
+    CHECK(vsize > 8000 && vmtime != 0);                                     // T284: a large core keeps no hash (the field is empty), size and mtime are kept
     // a configured entry starts WITH its trusted entry: the control is a start once from the browser, which has none
     hostui_test_view(0);
-    g_stage_calls = 0; g_stage_trusted = 0;
+    g_stage_calls = 0;
     hostui_test_key(KEY_RETURN);
-    CHECK(g_stage_calls == 1 && g_stage_trusted != 0 && !strcmp(g_stage_trusted->path, "/Usb0/cores/vc20.cor"));
+    CHECK(g_stage_calls == 1 && !strcmp(g_stage_path, "/Usb0/cores/vc20.cor"));
     CHECK(strstr(hostui_test_start_err(), "Press R") != 0);          // refused at its start: the reason and what to do (T101 S10)
     hostui_test_browse_keep("/Usb0/cores");
     for (int i = 0; i < 3; i++) hostui_test_key(KEY_DOWN);
-    g_stage_trusted = (const BootEntry *)1;
     g_stage_progress = true; g_ovp_n = g_ovp_bad = g_ovp_states = g_ovp_visits = 0; ovp::run_reset(); g_ovp_out = out;
     hostui_test_key('s');
     g_stage_progress = false;
-    CHECK(g_stage_calls == 2 && g_stage_trusted == 0 && !strcmp(g_stage_path, "/Usb0/cores/vc20.cor"));
+    CHECK(g_stage_calls == 2 && !strcmp(g_stage_path, "/Usb0/cores/vc20.cor"));
     // T167 S1: the start page's percent and bar change over the File Browser; no pixel of the browser shows inside the panel
     printf("overlay start: %d reports, %d states, %d visits, %d foreign pixels\n", g_ovp_n, g_ovp_states, g_ovp_visits, g_ovp_bad);
     CHECK(g_ovp_n >= 15 && g_ovp_visits >= g_ovp_n && g_ovp_states >= g_ovp_n);
@@ -134,7 +133,6 @@ static void scenarios(const char *out)
     {   // T164 (board 2026-11-01): the start's bar covers the whole start and never goes back, so it stands above 0 while a large core reloads the FPGA
         hostui_test_browse_keep("/Usb0/cores");
         for (int i = 0; i < 3; i++) hostui_test_key(KEY_DOWN);
-        g_stage_trusted = (const BootEntry *)1;
         g_stage_all = true; g_bar_out = out;
         hostui_test_key('s');
         g_stage_all = false;
@@ -157,41 +155,35 @@ static void scenarios(const char *out)
     {
         char txt[1024];
         const char *head = "default=0\n";
-        snprintf(txt, sizeof(txt), "%score=/Usb0/cores/vc20.cor|VC-20 (PAL)|%s|%u|%u|%08x\n", head, vhash, vsize, vmtime, vhdr);
+        snprintf(txt, sizeof(txt), "%score=/Usb0/cores/vc20.cor|VC-20 (PAL)||%u|%u|%08x\n", head, vsize, vmtime, vhdr);
         g_list_deep = 0; g_bytes_read = 0; g_saves = 0;
         hostui_test_init(txt);
-        CHECK(has("VC-20 (PAL)|0.1|hash ok|auto|SEL|img f800"));
+        CHECK(has("VC-20 (PAL)|0.1|ready|auto|SEL|img f800"));
         CHECK(g_saves == 0 && g_list_deep == 0);                            // nothing to migrate, nothing listed
         CHECK(g_bytes_read < vsize / 2);                                    // header, manifest and the 2 KB icon, not the 8 KB+ of parts
         printf("start of one entry: %lu of %u bytes read\n", g_bytes_read, vsize);
         // T101 S10: an entry the lazy reader has not reached starts all the same, with its trusted entry, and says what to do if refused
         hostui_test_init_lazy(txt);
         CHECK(has("|?|") && hostui_test_startable(0));
-        g_stage_calls = 0; g_stage_trusted = 0;
+        g_stage_calls = 0;
         hostui_test_key(KEY_RETURN);
-        CHECK(g_stage_calls == 1 && g_stage_trusted != 0 && strstr(hostui_test_start_err(), "bench: no hardware. Press R") != 0);
-        snprintf(txt, sizeof(txt), "%score=/Usb0/cores/vc20.cor|VC-20 (PAL)|%s|%u|%u|%08x\n", head, vhash, vsize, vmtime + 2, vhdr);
+        CHECK(g_stage_calls == 1 && strstr(hostui_test_start_err(), "bench: no hardware. Press R") != 0);
+        // T284: a large core keeps no hash and no header digest; its entry is checked as a firmware's is: the size and the mtime of the file against the entry (another one: marked, the parse decides)
+        snprintf(txt, sizeof(txt), "%score=/Usb0/cores/vc20.cor|VC-20 (PAL)||%u|%u|%08x\n", head, vsize, vmtime + 2, vhdr);
         hostui_test_init(txt);
         CHECK(has("0.1|changed|auto|SEL") && hostui_test_cfg_n() == 1);   // (a) another mtime
-        snprintf(txt, sizeof(txt), "%score=/Usb0/cores/vc20.cor|VC-20 (PAL)|%s|%u|%u|%08x\n", head, vhash, vsize + 1, vmtime, vhdr);
+        snprintf(txt, sizeof(txt), "%score=/Usb0/cores/vc20.cor|VC-20 (PAL)||%u|%u|%08x\n", head, vsize + 1, vmtime, vhdr);
         hostui_test_init(txt);
         CHECK(has("0.1|changed|auto|SEL"));                              // (a) another size
-        snprintf(txt, sizeof(txt), "%score=/Usb0/cores/vc20.cor|VC-20 (PAL)|%s|%u|%u|%08x\n", head, vhash, vsize, vmtime, vhdr ^ 1);
-        hostui_test_init(txt);
-        CHECK(has("0.1|changed|auto|SEL"));                              // (b) another header digest
-        CHECK(hostui_test_startable(0));                                     // marked, still startable (the start checks every part)
-        // R on it: the full check again, the new state stored, the mark gone
+        CHECK(hostui_test_startable(0));                                     // marked, still startable
+        // R on it: the full check again, the mark gone
         g_saves = 0; g_bytes_read = 0;
         hostui_test_key('r');
-        CHECK(has("0.1|hash ok|auto|SEL") && g_saves == 1 && g_bytes_read > 8000 && strstr(g_last_save, vline));
-        // an entry of an older boot.cfg (no mtime, no hash): the full check runs once at the start and is stored
+        CHECK(has("0.1|ready|auto|SEL") && g_bytes_read > 8000);
+        // an entry of an older boot.cfg (no mtime): the full check runs at the start and the entry is ready
         g_saves = 0; g_bytes_read = 0;
         hostui_test_init("default=0\ncore=/Usb0/cores/vc20.cor|VC-20 (PAL)||0\n");
-        CHECK(has("0.1|hash ok|auto|SEL") && g_saves == 1 && g_bytes_read > 8000 && strstr(g_last_save, vline));
-        const char *olds = strdup(g_last_save);
-        g_saves = 0; g_bytes_read = 0;
-        hostui_test_init(olds);
-        CHECK(has("0.1|hash ok|auto|SEL") && g_saves == 0 && g_bytes_read < vsize / 2);   // and never again
+        CHECK(has("0.1|ready|auto|SEL") && g_bytes_read > 8000);
         // a file that is gone: marked missing, kept in the menu
         hostui_test_init("default=0\ncore=/Usb0/cores/gone.cor|Gone|ab|10|5|00000001\n");
         CHECK(has("Gone||missing") && hostui_test_cfg_n() == 1);
@@ -267,9 +259,9 @@ static void scenarios(const char *out)
     // S4 icons
     hostui_test_init("default=0\ncore=/Usb0/cores/vc20.cor|VC-20 (PAL)||0\ncore=/SD/cores/trx64.cor|TRX64 Ultimate (C64)||0\n"
                      "core=/Usb0/cores/badicon.cor|Bad icon||0\n");
-    CHECK(has("VC-20 (PAL)|0.1|hash ok|auto|SEL|img f800"));
-    CHECK(has("|TRX64 Ultimate (C64)|1.0-rc1|hash ok||") && has("1.0-rc1|hash ok|||tag"));
-    CHECK(has("Bad icon|0.3|changed|||tag"));     // the full check of the older entry finds the icon's SHA-256 wrong: not accepted, no picture
+    CHECK(has("VC-20 (PAL)|0.1|ready|auto|SEL|img f800"));
+    CHECK(has("|TRX64 Ultimate (C64)|1.0-rc1|ready||") && has("1.0-rc1|ready|||img 0042"));   // T284: a large core without its own icon shows the built-in default (img 0042), never the text tile
+    CHECK(has("Bad icon|0.3|ready|||img 0042"));  // the icon record's SHA-256 is wrong: not accepted, the built-in default stands in and the picture is absent
     snprintf(p, sizeof(p), "%s/icons.png", out); png(p, 2);
 
     // S4b T114: the real core logos reach the screen. The bundle's icon is searched in the frame buffer pixel for
@@ -292,11 +284,11 @@ static void scenarios(const char *out)
             CHECK(got);
             snprintf(cfgt, sizeof(cfgt), "default=0\ncore=/Usb0/logos/%s.cor|%s||0\n", id, id);
             hostui_test_init(cfgt);
-            if (got && has("|hash ok|auto|SEL|img") && find_icon(logo)) drawn++;
+            if (got && has("|ready|auto|SEL|img") && find_icon(logo)) drawn++;
             else printf("FAIL logo %s not drawn\n", id);
         }
-        CHECK(drawn == 13);
-        printf("logos: %d of 13 real icons found pixel-exact in the frame\n", drawn);
+        CHECK(drawn == (int)(sizeof(ids) / sizeof(*ids)));   // every id of the list above (it said 13 for a list of 11)
+        printf("logos: %d of %d real icons found pixel-exact in the frame\n", drawn, (int)(sizeof(ids) / sizeof(*ids)));
         // the control: the same bundle with a damaged icon record shows the text tile and not the picture
         uint16_t amiga[1024];
         char lp[600];
@@ -308,8 +300,8 @@ static void scenarios(const char *out)
         CHECK(find_icon(amiga));                                                         // the control can succeed ...
         CHECK(icon_no_bars(amiga));                                                      // T114: and sits in no wider box
         hostui_test_init("default=0\ncore=/Usb0/logos/bad_amiga.cor|amiga bad||0\n");
-        CHECK(has("|auto|SEL|tag") && !find_icon(amiga));                             // ... and fails on a bad hash
-        printf("logos control: damaged icon -> text tile, picture absent\n");
+            CHECK(has("|auto|SEL|img 0042") && !find_icon(amiga));                       // ... and fails on a bad hash (T284: the built-in default icon, not the text tile)
+        printf("logos control: damaged icon -> built-in default icon, picture absent\n");
         hostui_test_init("default=0\ncore=/Usb0/logos/trx64.cor|TRX64 Ultimate (C64)||0\ncore=/Usb0/logos/amiga.cor|Amiga (OCS)||0\n"
                          "core=/Usb0/logos/c64u.cor|C64 Ultimate||0\ncore=/Usb0/logos/vc20.cor|VC-20 (PAL)||0\ncore=/Usb0/logos/c264.cor|Plus/4||0\n");
         snprintf(p, sizeof(p), "%s/logos.png", out); png(p, 2);
@@ -336,22 +328,21 @@ static void scenarios(const char *out)
     hostui_test_key(KEY_DELETE);                                            // DEL DEL: gone
     CHECK(hostui_test_cfg_n() == 2 && g_saves == 1 && !strcmp(hostui_test_cfg_path(1), "/Usb0/old/trx64-0.9.cor") && !strstr(g_last_save, "vc20.cor"));
 
-    // S6 the mock's words; the other-host badge needs a host key
-    extern uint32_t cor_host_key;
-    cor_host_key = 0x820eded2;
+    // S6 the mock's words (T284: a partial core of 0.3.x says so; there is no contract and no other-host badge any more)
     hostui_test_init("default=0\ncore=/SD/cores/trx64.cor|A||0\ncore=/SD/cores/trx64.cor.x|B||0\ncore=/Usb0/old/trx64-0.9.cor|C||0\n"
                      "core=/Usb0/old/h2.cor|D||0\ncore=/Usb0/old/garbage.cor|E||0\ncore=/Usb0/cores/vc20.cor|F|0000|0\n");
-    CHECK(has("A|1.0-rc1|hash ok|auto|SEL"));
+    CHECK(has("A|1.0-rc1|ready|auto|SEL"));
     CHECK(has("B||missing"));
-    CHECK(has("C||contract 3 != 2"));
-    CHECK(has("D||other host"));
+    CHECK(has("C||partial core (0.3.x)"));
+    CHECK(hc_est(2) == ES_PARTIAL && !hc_startable(2));                      // T284 S3: the state of the row is ES_PARTIAL, and no key starts it
+    CHECK(has("D|1|ready"));
     CHECK(has("E||damaged"));
     hostui_test_key(KEY_DOWN);
     hostui_test_key(KEY_DOWN);
     hostui_test_key(KEY_DOWN);
     hostui_test_key(KEY_DOWN);
     hostui_test_key(KEY_DOWN);                                              // 6 rows: F is row 5, off the 5-row window
-    CHECK(has("F|0.1|changed"));
+    CHECK(has("F|0.1|ready"));                                        // T284: a stored hash is not read for a large core; the entry is the older kind (no mtime), its size and mtime are taken once
     CHECK(has("foot='UP/DOWN select    RETURN start    RIGHT configs    R check entry    V picture'"));   // T223 S14: boot behaviour Auto; T224 D1: RIGHT configs on every non-full row
     CHECK(hostui_test_hint_overflow() == 0);                           // the "No cores yet" hint is cut at the right edge when it is one line
     CHECK(hostui_test_foot_overflow() == 0);                           // every footer is one line (board photo 2026-10-21: it wrapped)
@@ -528,9 +519,9 @@ static void scenarios_lc(const char *out)
     CHECK(hostui_test_cfg_n() == 0 && g_saves == 0 && has("note='refused: bitstream: SHA-256 mismatch"));
     // S on the good one starts at once (no requester for our large cores, owner 2026-10-28), through legacy_stage (the stamp decides, T297 D14)
     hostui_test_key(KEY_UP); hostui_test_key(KEY_UP);
-    int calls = g_legacy_calls, stage = g_stage_calls, conf = hostui_test_confirms();
+    int calls = g_legacy_calls, conf = hostui_test_confirms();
     hostui_test_key('s');
-    CHECK(hostui_test_confirms() == conf && g_legacy_calls == calls + 1 && g_stage_calls == stage);
+    CHECK(hostui_test_confirms() == conf && g_legacy_calls == calls + 1);
     CHECK(!strcmp(g_legacy_path, "/Usb0/cores/amiga1200.cor") && g_legacy_verify);
     // RETURN adds it after its SHA-256 check; the entry keeps size and mtime, and a start of the entry does not hash again
     g_saves = 0;
@@ -540,10 +531,10 @@ static void scenarios_lc(const char *out)
     CHECK(has("Amiga 1200 (AGA)|0.3.0|ready|auto|SEL"));   // T221 D13: the version, as for every core
     calls = g_legacy_calls;
     hostui_test_key(KEY_RETURN);                                                           // RETURN on the large .cor row: no dialog, started
-    CHECK(hostui_test_confirms() == conf && g_legacy_calls == calls + 1 && !g_legacy_verify && g_stage_calls == stage);
+    CHECK(hostui_test_confirms() == conf && g_legacy_calls == calls + 1 && !g_legacy_verify);
     calls = g_legacy_calls;
     hostui_test_web(WEB_BOOT, 0, 0, 0);
-    CHECK(g_legacy_calls == calls + 1 && !g_legacy_verify && g_stage_calls == stage);
+    CHECK(g_legacy_calls == calls + 1 && !g_legacy_verify);
     snprintf(p, sizeof(p), "%s/menu_large_cor.png", out); png(p, 2);
     // the browser: the manifest panel is the full-firmware one, with the map the bitstream decided
     char rp[1024];
@@ -846,7 +837,7 @@ static void areas(void)
     hostui_test_key('2');                                                  // T328 D10: the network data is tab 2 of F8
     area("F8 net: chips (network up)", hostui_test_chips(true), 770u * 40 + 6000);
     area("F1 switch", hostui_test_key(KEY_F1), VIEW + 35000);
-    area("F1 menu: R (full check of the entry)", hostui_test_key('r'), 12000);   // two notes and the row's badge and picture
+    area("F1 menu: R (full check of the entry)", hostui_test_key('r'), 16000);   // two notes and the row's badge and picture; T284: 15,624 px with a large core's row (its icon is read again), 12,000 with a partial one
     {                                                                      // UX review 0.3.5 finding 3: the note of R is R's own result, and it goes when the selection moves
         const bool shown = hc_nav().note[0] != 0;
         hostui_test_key(KEY_DOWN);
@@ -906,7 +897,7 @@ static void lazy_phase_check(void)
     }
     printf("LAZY: %d steps, at most %d open, %d stat, %lu bytes per step\n", steps, max_open, max_stat, max_bytes);
     CHECK(steps >= 13 && steps <= 26);                                 // state + icon of each entry, at most two phases
-    CHECK(max_open <= 2 && max_stat <= 3);                             // a phase touches one file (is_full and cor_probe each open it), one stat
+    CHECK(max_open <= 3 && max_stat <= 3);                             // a phase touches one file (T284: three opens of it since every entry is a large core), one stat
     CHECK(max_bytes < 6000);                                           // header, manifest, a 2 KB icon: no part
     CHECK(first_is_default);                                           // the default entry is read before the others
     CHECK(!has("|?|"));                                                // every entry has its state now
@@ -1769,9 +1760,10 @@ static void scenarios_t139(const char *out)
     rmdir((std::string(g_root) + "/Usb0/t139").c_str());
     // ---- the screen follows cfg: after +/- the F1 rows are cfg's order and RETURN starts the row that is shown
     {
-        const char *c4 = "default=0\ncore=/SD/cores/a.cor|Alpha||0\ncore=/SD/cores/b.cor|Beta||0\ncore=/SD/cores/c.cor|Gamma||0\ncore=/SD/cores/d.cor|Delta||0\n";
+        // T284: the entries are real large cores (a start of one that is not there is refused at its probe; it was staged on trust before)
+        const char *c4 = "default=0\ncore=/Usb0/many/m1.cor|Alpha||0\ncore=/Usb0/many/m2.cor|Beta||0\ncore=/Usb0/many/m3.cor|Gamma||0\ncore=/Usb0/many/m4.cor|Delta||0\n";
         const char *names[4] = { "Gamma", "Alpha", "Beta", "Delta" };
-        const char *paths[4] = { "/SD/cores/c.cor", "/SD/cores/a.cor", "/SD/cores/b.cor", "/SD/cores/d.cor" };
+        const char *paths[4] = { "/Usb0/many/m3.cor", "/Usb0/many/m1.cor", "/Usb0/many/m2.cor", "/Usb0/many/m4.cor" };
         hostui_test_init_lazy(c4);
         hostui_test_key(KEY_F7);
         hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);           // Gamma
@@ -2037,25 +2029,27 @@ static void scenarios_t198(const char *out)
     CHECK(!hc_cfgov_is_open());
     hostui_test_key(KEY_RIGHT); hostui_test_key(KEY_ESCAPE);
     CHECK(!hc_cfgov_is_open());
+    g_legacy_ok = true;                                                 // T284: a large core hands its config over in the start file; the start runs up to the jump
     // T290 D8 S14 (replaces T198 S5): RETURN on the row with the overlay closed starts with the entry's auto config
     g_started_cfg = "?";
-    hostui_test_key(KEY_RETURN);
+    try { hostui_test_key(KEY_RETURN); } catch (JumpReached &) { }
     CHECK(g_started_cfg == "Games");
     // S4/S6: RETURN in the overlay starts with the picked config, once
     hostui_test_key(KEY_RIGHT);
     hostui_test_key(KEY_UP);                                             // Demo collection
     CHECK(!strcmp(hc_cfgov_cur_name(), "Demo collection"));
     g_started_cfg = "?";
-    hostui_test_key(KEY_RETURN);
+    try { hostui_test_key(KEY_RETURN); } catch (JumpReached &) { }
     CHECK(!hc_cfgov_is_open() && g_started_cfg == "Demo collection");
-    hostui_test_key(KEY_RETURN);
+    try { hostui_test_key(KEY_RETURN); } catch (JumpReached &) { }
     CHECK(g_started_cfg == "Games");                                     // the next start is the auto config again (the overlay's pick is one-shot)
     // "No config" (the first row) starts plain, whatever the auto config is
     hostui_test_key(KEY_RIGHT); hostui_test_key(KEY_UP); hostui_test_key(KEY_UP);
     CHECK(hc_cfgov().cur == 0);
     g_started_cfg = "?";
-    hostui_test_key(KEY_RETURN);
+    try { hostui_test_key(KEY_RETURN); } catch (JumpReached &) { }
     CHECK(g_started_cfg.empty());
+    g_legacy_ok = false;
     // S9: A marks the default (written to boot.cfg), A again clears it
     hostui_test_key(KEY_RIGHT);
     hostui_test_key(KEY_UP);
@@ -2204,19 +2198,15 @@ static void scenarios_t209_tiles(const char *out)
     hostui_test_init("default=0\ncore=/Usb0/tiles/pet.cor|Commodore PET||0\ncore=/Usb0/tiles/wide.cor|Wide tile||0\n"
                      "core=/Usb0/tiles/plain.cor|VIC-20 (PAL)||0\ncore=/Usb0/tiles/plain.cor|Commodore 64||0\ncore=/Usb0/tiles/plain.cor|!!||0\n");
     hostui_test_pump();
-    const char *want[] = { "PET", "MMMM", "VIC2", "Comm", "!!" };
+    const char *want[] = { "Comm", "Wide", "VIC2", "Comm", "!!" };   // T284: partial cores of 0.3.x (they are no icon rows); the manifest's short name is read for a core that is ok only, and a large core shows its icon, never a tile
     HcEntryRow r;
     for (int i = 0; i < 5; i++) {
         CHECK(hc_row_entry(i, true, &r));
-        if (i == 1) {
-            CHECK(!strcmp(r.tile, "MMMM"));                                  // the data layer keeps the whole short name ...
-        } else {
-            CHECK(!strcmp(r.tile, want[i]));
-        }
+        CHECK(!strcmp(r.tile, want[i]));
         char tx[16];
         int lx1, lx2, tx1, tx2;
         if (!hostui_test_tile(i, tx, sizeof(tx), &lx1, &lx2, &tx1, &tx2)) {
-            CHECK(r.tile[0] == 0 || false);                                   // ... and every tile with text is on the screen
+            CHECK(r.tile[0] == 0 || false);                                   // every tile with text is on the screen
             continue;
         }
         CHECK(!strstr(tx, "..."));                                            // never cut to dots
@@ -2639,7 +2629,7 @@ static void rows_start_scenario(const char *out)
         CHECK(vi >= 0);
         CHECK(hostui_test_est(vi) == (c == "touch" ? ES_CHANGED : ES_MISSING));    // S3 / S4: the row shows the new state
         for (int i = 0; i < (int)est0.size(); i++) if (i != vi) CHECK(hostui_test_est(i) == est0[i]);
-        CHECK(max_open >= 1 && max_open <= 2);                                      // only that entry's units open a file ...
+        CHECK(max_open >= 1 && max_open <= 3);                                      // only that entry's units open a file (T284: three opens of a large core in a unit: the check, the walk, its version) ...
         CHECK(hostui_test_redraws() - redraws0 >= 1 && hostui_test_redraws() - redraws0 <= 3);   // ... and only its row is drawn again
         CHECK(units >= (int)est0.size() - 4 && units < (int)est0.size() + 4);       // one verify per cached entry, plus the changed one's own units
         if (c == "touch") { struct timespec ts[2] = { { vst.st_atime, 0 }, { vst.st_mtime, 0 } }; utimensat(AT_FDCWD, vpath, ts, 0); }
@@ -2649,7 +2639,7 @@ static void rows_start_scenario(const char *out)
             CHECK(max_open == 0 && opens_all == 0);                                 // S2/S6: no open, no probe
             CHECK(hostui_test_redraws() == redraws0);                               // ... no redraw
         } else {
-            CHECK(max_open <= 2 && hostui_test_redraws() - redraws0 <= 4);          // S8: the new / changed / shifted-in entry is read; the cached ones are not (9 would be 18+ opens)
+            CHECK(max_open <= 3 && hostui_test_redraws() - redraws0 <= 4);          // S8: the new / changed / shifted-in entry is read; the cached ones are not (9 would be 18+ opens)
         }
         CHECK(max_stat <= 3);                                                       // one file stat
         for (int i = 0; i < 80; i++) hostui_test_snap_tick(t += 250, 0);
@@ -3831,7 +3821,7 @@ static void scenarios_t152(const char *out)
     CHECK(g_prot_on && strstr(buf, "Protect Flash from updates=on|"));
     // ---- the lock before the handover (S5, S7, D6): a .cfw and a large .cor are large cores, a refused lock stops the start
     g_legacy_ok = true;
-    int jumps = 0;
+    int jumps = g_jump_calls;                                                                       // the jumps of the scenarios before are in the count
     auto start_s = [&](const char *dir, const char *name, bool confirm) -> bool {
         fw_pick(dir, name);
         if (confirm) kb_push(KEY_RETURN);
@@ -4001,7 +3991,7 @@ static void scenarios_t152(const char *out)
     printf("t152 page: %s\n", pg);
     std::vector<uint8_t> bit2 = txu_part("newkey.txu", 1), app2 = txu_part("newkey.txu", 2);
     CHECK(hostui_test_up_writes() == 2 && strstr(pg, "title=Update written|") && strstr(pg, "Written and verified: the host and the host app.") &&
-          strstr(pg, "3 partial cores of 0.3.x on the media: this host starts large cores only.|") && strstr(pg, "Large cores are not affected."));
+          strstr(pg, "3 partial cores of 0.3.x on the media: this host starts|l2=large cores only.|") && strstr(pg, "Large cores are not affected."));   // the page wraps the line at 56 characters
     CHECK(!bit2.empty() && !memcmp(&fl->mem[0], bit2.data(), bit2.size()) && !app2.empty() && !memcmp(&fl->mem[0x220000], app2.data(), app2.size()));
     CHECK(fl->mem[bit2.size()] == 0xFF && fl->mem[0x1FFFFF] == 0xFF);                                 // the rest of the bitstream slot reads blank
     CHECK(fl->er_rest == 0 && fl->pr_rest == 0);
