@@ -1,6 +1,6 @@
 # T315 — TI-99/4A, ColecoVision and Defender go back to Rick: each is a large core in his fork of the example, published through the registry, and leaves MultiCore's tree and package
 
-**Status:** PROPOSED (2026-12-15, Alex).
+**Status:** IN PROGRESS (2026-12-19: S2, S4 proven; S3 built, proven by the next pipeline run; S1 open).
 **Repo:** TRX64U-MultiCore (the removal: `cores/ti99/`, `cores/coleco/`, `cores/defender/`, the package, the manual, `PROVENANCE.md`);
 `trx64-mc/core-example` (the guide, an upstream path under `docs/upstream/`); Rick's (OldMan2525) repositories (the cores, built by him).
 **Issue:** [#372](https://github.com/Jondalar/TRX64U-MultiCore/issues/372) (0.3.5); it takes over #320, #321, #322.
@@ -64,3 +64,21 @@ Parts:
 - The host menu's registry client (T239.4.2).
 
 ## §5 Decisions taken while building
+
+- **S2 proven (2026-12-19):** registry pull requests trx64-mc/registry #24 (defender), #28 (coleco) and #35 (ti99) are merged. Each core has its release v0.3.3 in Rick's repository.
+- **S4 proven (2026-12-19):** Discussion #66 and the wiki page Cores link Rick's releases.
+- **S1 stays open:** the guide in the example (`docs/upstream/`) is not written.
+- **S3 built (2026-12-19), proven by the next pipeline run** (the coordinator adds the package listing):
+  - Removed: `cores/ti99`, `cores/coleco`, `cores/defender` (`git rm -r`); their benches and lane lines in `ci/sims.txt`, `ci/sims.deps`, `ci/sims.lane`; the three `sim` lines of `host/layers.txt`;
+    the ui features `coleco_missing`, `coleco_shots`, `ti99_shots`, the ti99/coleco branches of `tests/ui/fixtures.py` and the two ids in `tests/ui/emu.py`;
+    the pairs in `tools/check_core_id.py`; the coleco T80 exception of `tools/check_zxcpc_shared.py`; the three cores in `tools/core_logos/build.py` (and the contact sheet, made again);
+    their entries in `tools/release_notes_mc.py` (and its stale line cite of `romreq_table.inc`, now 58-65).
+  - `ci/test_plan.sh`: the DFX test subject is `apple2` (was `coleco`). Why: its benches (`@apple2` in `ci/sims.deps`) read only `cores/apple2`, `tools/64tass.sh` and `contract/VERSION`, as `coleco_pad` read only its own directories; `apple2_clk` is the bench the scenarios name.
+    The D9-5 oracle now also follows a `@macro` that names `cores/apple2` (the apple2 benches name it through `@apple2`, not literally). D9-6 pairs `atari800` with `ddt_novic` (was `coleco`), D2 addendum's second-core control uses `atari800`.
+  - `tests/rtl_check/test_rtl_check.py`: the ti99 case is removed, not moved. Why: the amiga case in the same file is a clean pass of the same kind (a core window, `--bus`, `--toml-a`; "16 block(s), 49 properties agree"), so a real core still covers it.
+  - `host/app/lib/romreq_table.inc`: the Defender row, the ColecoVision BIOS row and the five TI-99/4A rows are removed (coordinator, after first keeping them). Why: the host reads a core's ROM needs from the .cor's own description record 6 (`coremaint.cc`, `list.core_roms`, `cm_rows_from_record`); the table is only the fallback for a .cor without that record.
+    Rick's v0.3.3 .cor files carry their `[[rom]]` rows (his ti99 has two more than our table: `fdc_dsr.u26`, `fdc_dsr.u27`), so the rows were dead and stale. `t_romreq` in `tests/coreapp/run.sh` requires only that the shared app's rows are in the table, in order (it holds none), so extra or fewer host rows keep it green.
+    `tools/gen_roms_txt.py` writes ROMS.txt from the table at package time; no checked-in file is generated from it; `tools/test_roms_txt.py` passes (9 tests).
+  - Documents: README, CONTRIBUTING, LICENSING, PROVENANCE, issue template, manual 11.21 (one section, three links) and 12 (rows and 12.3.4), `docs/dev/sdk-guide.md` 4.3 (now the Neo Geo app, from `desc.toml`, `sdk.toml` and `neogeo.cc`); done specs T280-T282 marked superseded. Left as history: ADR-0065, `docs/dev/core-guide.md` line 4, `app/sdkpkg/readme.in` (0.6.7 note), `tests/hostapp` registry test data.
+  - Checks: `check_todo.py` ok; `check_d24.py` rc 0; `check_core_id.py`, `check_zxcpc_shared.py`, `check_public_tree.py` clean; `test_roms_txt.py` OK. `tools/core_logos/build.py --check` fails on `diag` before and after this change (not ours).
+
