@@ -96,7 +96,13 @@ Nothing. S7 (board) and S10's App installation need Alex; they stay scenarios of
   Fixes on the way: atari800's 33 Watson `.vhdl` files are named `.vhd` (`build_core.tcl` reads only `.vhd` as VHDL; the first run read them
   as Verilog); the core's 6502n packages are `a8_pkg_6502_*` (the host reads Gideon's packages of the same name into `work`). A review of the
   three ports: findings fixed (stale references, bench paths, pronouns).
-- Open, Alex's: the registry secrets `REGISTRY_APP_KEY` and `REGISTRY_SSH_KEY` (the publisher App's) in the three repositories, then
+- 2026-12-19 night, S6: the publisher keys were deleted on 2026-12-14 (T239.4.5 D8), so: a new private key of the App `trx64-mc-publisher`
+  (Alex generated it) as the organization secret `REGISTRY_APP_KEY`, a new signing key as the organization secret `REGISTRY_SSH_KEY` (both
+  `selected`: atari800, apple2, ddt_novic) and in Alex's four repositories; registry #41 (the publisher's new public key, Alex merged). Tags
+  `atari800` v0.2.0, `apple2` v0.4.0, `ddt_novic` v0.2.0: their runs green, the publisher's pull requests registry #43, #44, #42 merged (#42
+  after a rerun of its merge job: three merges at once, "Base branch was modified"). Index `index-t50.json`: atari800 0.2.0, apple2 0.4.0,
+  ddt_novic 0.2.0, state experimental, listed stable. S7: the board test page has the four steps (F5 list, install and start each).
+- Superseded by the line above: the registry secrets `REGISTRY_APP_KEY` and `REGISTRY_SSH_KEY` (the publisher App's) in the three repositories, then
   `[registry] publish = true` and the tags (S6); the App `trx64-builder` on the three repositories and the merge of the builder branch
   `t329-rows` (S10); atari800's licence: the flat `.cor` joins Gideon's GPL-3 host with Watson's non-commercial files.
 - Open (deviation from D3, a question to Alex): the MultiCore app tests of the three cores (72 files with goldens) run only in MultiCore's
