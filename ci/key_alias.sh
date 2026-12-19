@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One-time migration of the bitstream cache when the key function changes, so that no gateware is built again for it. Run on the builder, in a checkout
-# of the commit that carries the change BEFORE its first push, with the cache mounted. For every entry the tree has today (host, aux, core-<id>, mono-<id>:
+# of the commit that carries the change BEFORE its first push, with the cache mounted. For every entry the tree has today (host, aux, mono-<id>:
 # the names of ci/keys.sh, with the build options of ci/vivado.env) it computes the old name and the new one; where an entry of the old name exists and the
 # new one does not, it copies it under the new name (a copy without its pins/, not a link: cache_gc works per entry). Nothing is built, nothing deleted;
 # run it again at will. Valid only when the checkout's gateware content equals the content the old entries were built from.

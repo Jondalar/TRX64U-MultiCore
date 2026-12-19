@@ -5,7 +5,7 @@ These are TRX64 UI adaptations, not vendor-supplied originals. They keep the his
 A logo belongs to its core: `cores/<id>/logo/` holds two files, and this folder holds the shared generator, standalone full-firmware identities and contact sheets.
 
 - `logo-32.png` — one separately authored, reduced platform symbol at the host selector's real size, already quantised to the display's RGB565 values. Most are monochrome; Commodore keeps its canonical blue/red `C=`. The adjacent menu label carries model and variant; the icon has no frame, model number, rainbow or footer.
-- `icon.rgb565` — 32 x 32, little-endian RGB565, exactly 2,048 bytes: the `.cor` icon record 4. `tools/pack_cores_mc.sh` takes it by this fixed name; `core.toml` has no field for it.
+- `icon.rgb565` — 32 x 32, little-endian RGB565, exactly 2,048 bytes: the `.cor` icon record 4. `tools/pack_large_cor.sh` takes it from `cores/<id>/logo/icon.rgb565` by this fixed name; `core.toml` has no field for it.
 
 `u64/` holds Gideon's distinct U64 full-firmware identity. `firmware/` holds the generic `.cfw` mark used for an unknown design. `tools/gen_cfw_icons.py` embeds those with the TRX64 logo into the host app; C64U remains a separate platform identity.
 

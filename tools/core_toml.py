@@ -9,11 +9,11 @@ what ci/lib.sh hashes into that core's keys.
   tools/core_toml.py list                 core names, in build order
   tools/core_toml.py list [cor|cfw]       (with cor or cfw: only the cores of that delivery; cfw also names the large cores that
                                           have only cores/<name>/mono/core.toml)
-  tools/core_toml.py list-cor             the cores a user starts as a partial .cor: those whose delivery is not cfw
+  tools/core_toml.py list-cor             the cores whose delivery is not cfw (a descriptor at cores/<name>/core.toml)
   (a core with `pipeline = false` is left out of all three lists: T92 D-17e)
   tools/core_toml.py sources <name>       the core's pathspecs, one per line
   tools/core_toml.py env <name>           the core's mono_env, one NAME=value per line (a value may hold spaces)
-  tools/core_toml.py list-own-app         the DFX cores whose TOML B names a descriptor symbol ([app] desc): their app is linked from the SDK package (T239.3 V-5);
+  tools/core_toml.py list-own-app         the cores in the pipeline whose TOML B names a descriptor symbol ([app] desc): their app is linked from the SDK package (T239.3 V-5);
                                           the stages of the old pipeline read this list (ci/trxapps.sh, ci/package.sh), so a large core is not in it (T213.3 P6)
   tools/core_toml.py lanes                every core whose TOML B names a descriptor symbol, "<name> dfx" or "<name> large" (a large core has only
                                           cores/<name>/mono/core.toml): the core lanes of the matrix (ci/dispatch.py, ci/lane.sh; T239.5, T213.3 P5)

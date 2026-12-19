@@ -30,7 +30,7 @@ extern "C" void ResetHdmiPll(void);
 extern "C" uint16_t app_trx_rpc_port(void) { return 0; }
 
 // Video timing: the host's scaler, overlay, pixel layer and HDMI encoder need a scan mode before the
-// pixel layer shows anything (the null core delivers no picture, T79.1 decision 2a). Which mode is
+// pixel layer shows anything (the host has no core running at boot, so no picture of its own, T79.1 decision 2a). Which mode is
 // videomode.cc's answer - a choice out of boot.cfg, else what the screen says it can do. It used to be
 // PAL 50 Hz on 1920 x 1080 with no way out, and a screen that does not take that leaves a board that
 // looks dead (T105).

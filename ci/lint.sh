@@ -184,7 +184,7 @@ check "xdc without Tcl" bash -c '
 check "layers_check selftest" ci/layers_check.sh --selftest
 check "layers.txt" ci/layers_check.sh
 # T164 3a Q1 (Alex, 2026-11-01, "Copies instead."): a large core builds from its own copy of the host files (cores/<id>/mono/host, FROM names the commit); the copies need not equal host/, so
-# host_pin stays about host/ only. Here: the copy is documented, the build names no live host/ file, the descriptor's sources cover the copy. The selftest plants each fault.
+# the host is checked about host/ only. Here: the copy is documented, the build names no live host/ file, the descriptor's sources cover the copy. The selftest plants each fault.
 check "large-core host copies (T164)" bash -c 'python3 tools/check_large_copies.py selftest && python3 tools/check_large_copies.py'
 check "layer keys" ci/test_layers.sh
 check "bundle path (T172: version stamp, .txu kept)" ci/test_bundle.sh

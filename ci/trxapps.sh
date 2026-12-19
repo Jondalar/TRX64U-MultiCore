@@ -3,7 +3,7 @@
 #   host/app/  -> hostapp.app / hostapp.elf   the boot menu that loads a core from a .cor (T101), linked from the SDK package like a core app (T239.6: host/app/sdk.toml, tools/sdk_core_app.sh), with
 #                 hostapp_emu.elf (-DHOSTAPP_EMU_FLASH, for the emulator); host-app/target/u64ii/riscv/hostrecovery -> the recovery program and its slot image, which the host app carries (T265)
 #   coreapp/   -> coreapp.bin / coreapp.elf   the blueprint a core runs (T93), one image for every blueprint core,
-#                 and a copy per blueprint core under coreapps/<core>.app, the name pack_cores_mc.sh wants; a core with a TOML B of its own
+#                 and a copy per blueprint core under coreapps/<core>.app, the name ci/trxapps.sh keeps for the core's lane (tools/pack_large_cor.sh takes the image with --app-bin); a core with a TOML B of its own
 #                 (cores/<id>/app/sdk.toml, SDK_OWN_APPS) gets no copy but its app linked from the SDK package (tools/sdk_core_app.sh), under the same name
 #   apps/miniz      no file of its own (T239.3 D60): the zip code is compiled into unzip.u2a (apps/unzip/Makefile); no core app and not the host app links it
 #   apps/unzip      -> unzip.u2a      Unzip to folder / Unzip here / Extract one file on .zip (T104.3, T180 D9): shipped in the package and the release, the

@@ -9,7 +9,7 @@
 #                                              # since T239.3 D61, every core has an app of its own, built by tools/sdk_core_app.sh)
 #
 # One image serves every core (T93 D14): the descriptor is chosen at run time from the core's ID block, so the
-# files in dist/coreapps/ are the same bytes under the names ci/package.sh and tools/pack_cores_mc.sh look for.
+# files in dist/coreapps/ are the same bytes under the names ci/trxapps.sh gives its copies (coreapps/<core>.app).
 # Those files hold coreapp.bin (the raw image), not coreapp.app - see the copy below.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -42,8 +42,8 @@ if [ -f "$R/coreapp.app" ]; then
       # The .bin, never the .app: a .app is the image behind a 12-byte header (load, length, entry), which the host
       # update file wants and a bundle does not - cor_pack puts record 3 at app_load as it is and jumps to app_entry,
       # so the header would sit on the entry point. That is what shipped on 2026-10-15 and left the Atari and the NES
-      # executing their own load address (T93 5.12). The name stays <core>.app because that is what ci/package.sh and
-      # tools/pack_cores_mc.sh look for; cor_pack.py refuses a header here now, so the mistake cannot come back quietly.
+      # executing their own load address (T93 5.12). The name stays <core>.app because that is the name ci/trxapps.sh
+      # gives its copies; cor_pack.py refuses a header here now, so the mistake cannot come back quietly.
       cp "$R/coreapp.bin" "$ROOT/dist/coreapps/$c.app"
       echo "dist/coreapps/$c.app"
     done

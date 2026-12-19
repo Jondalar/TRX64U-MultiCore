@@ -3,7 +3,7 @@
 # (the commit before)..(the commit) read back. Every scenario has a NEGATIVE CONTROL: the same check, run on a plan that is wrong in the
 # way the scenario forbids (a core added to a host change, a core added to a core-only change, ...), must FAIL - a check that
 # cannot fail proves nothing. D9-7 (cache fallback), D9-8 (time limit) and D9.6 (red targets) need the stage and live in
-# ci/test_layers_flow.sh with the fake Vivado.
+# ci/test_host_flow.sh with the fake Vivado.
 set -euo pipefail
 unset GITHUB_REF_TYPE GITHUB_REF_NAME GITHUB_EVENT_NAME CI_BRANCH CI_REF_TYPE   # a tag run's environment must not reach the scenarios this test builds itself (run 2449)
 # T215: this test moves keys by appending a comment line to a source; it tests the plumbing (stage flow, plan, layer keys), not the normaliser, so keys are

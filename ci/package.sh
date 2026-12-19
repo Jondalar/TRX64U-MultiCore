@@ -92,7 +92,7 @@ cp "$c64u/wns.txt" "$out/wns.c64u.txt"
 [ -f "$c64u/plan_result.txt" ] && cat "$c64u/plan_result.txt"
 
 # Our own applications (T94 P6): the host boot app goes into the package so an update file can be made
-# from exactly this run, and the blueprint images are what the .cor bundles below are packed with. Until
+# from exactly this run, and coreapp.bin is the image the large cores' .cor files are packed with (tools/pack_large_cor.sh --app-bin). Until
 # this stage existed they came from the generic package trx64-coreapps, uploaded by hand from a Mac -
 # which is how trx64mc-main-51e89821 ended up carrying an application nobody had built from its commit.
 trxapps="$(need_stage trxapps)"
