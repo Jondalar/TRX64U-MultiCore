@@ -252,7 +252,7 @@ core_toml_of() { local t="$1"; shift; CI_DATA_ROOT="$t" python3 -I "$CI_CODE/too
 # "core:<name>" per core descriptor (T94 D1: cores/<name>/core.toml replaced the core: sections).
 layer_sections() {
   sed -n -E 's/^(host|shared|ignore):[[:space:]]*$/\1/p' "$1"
-  core_toml_of "$(layer_root "$1")" list | sed 's/^/core:/'
+  core_toml_of "$(layer_root "$1")" list | sed -e '/^$/d' -e 's/^/core:/'
 }
 # layer_specs <layers file> <section>: the pathspecs of one section, one per line. A core's are
 # the sources of its descriptor.
