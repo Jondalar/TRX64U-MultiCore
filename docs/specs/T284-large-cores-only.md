@@ -80,6 +80,11 @@ Parts:
   ddt_novic (T329 S9, `t284-app`), then the documents (P7). The host is built flat, like a large core; the null core's menu duties move
   into the host as its own module (D5). Merged into `integration` only after T329 S8 (the three cores from the registry pass on the board).
 
+- **D7 (Alex, 2026-12-19, "1").** The large cores' own copies of the old host (`cores/<id>/mono/host/`, 14 cores) keep their decoupler
+  signals: dead inheritance in a full bitstream, not a partition. S6's check (`tools/check_no_partition.py`) covers the host, CI, tools and
+  the applications and leaves the cores' own trees out. The T284 branch changes nothing that goes into a large core's key, so no large core
+  is built again and none needs a new board test.
+
 Open, one at a time:
 - **Q1** Which of the seven DFX cores move to large for 0.4.x, which leave the set (ddt_novic never routed, atari800 never on a
   board)?
