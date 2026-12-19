@@ -69,7 +69,7 @@ file says which. The host compares each part with the flash and writes only the 
 
 1. Copy the `.txu` file to a medium (SD, USB).
 2. Open the File Browser (**F3**). Select the file. The panel shows the size, `MultiCore update <version>: host, host app, or host and host app`
-   and `Press U to install it.` For an update with a host, the panel shows the host key.
+   and `Press U to install it.`
 3. Press **U**.
 4. Wait for the check page (step 1 of 9.2.1).
 5. Read question 1. Press **Y**.
@@ -99,7 +99,7 @@ file says which. The host compares each part with the flash and writes only the 
 
 ![Question 1 of an update of the host and the host app: red frame, version, the effect on the cores, the flash chip](img/host-update-ask1.png)
 
-*Figure 9-3. Question 1 of an update of the host and the host app. The page names the effect on the cores (`The host key changes; no partial core on the media is affected.`, `4 large cores are not affected.`). The footer holds the keys of the page.* The pictures of the update were made in the emulator; the picture of Figure 9-6a is from an earlier build. The flash chip line shows the chip of the emulated board, `Winbond W25Q128`.
+*Figure 9-3. Question 1 of an update of the host and the host app. The page names the effect on the cores (`No core on the media is affected.`, `4 large cores are not affected.`). The footer holds the keys of the page.* The pictures of the update were made in the emulator; the picture of Figure 9-6a is from an earlier build. The flash chip line shows the chip of the emulated board, `Winbond W25Q128`.
 
 ![Question 2 of the update: Last question, the erase sentence, no key stops the write, the footer says Y starts the write](img/host-update-ask2.png)
 
@@ -125,10 +125,9 @@ file says which. The host compares each part with the flash and writes only the 
 | Line | Meaning |
 |---|---|
 | `Only the app changes: no core is affected.` | The update writes the host application only |
-| `The host key stays the same: no core is affected.` | The update writes the host, and the host key does not change |
-| `The host key changes: <n> partial core(s) need(s) a rebuild for the new host.` | The new host has another host key. A partial `.cor` (4.3.4) of the old host does not start. Replace it with the `.cor` of the new release |
-| `The host key changes; no partial core on the media is affected.` | No partial `.cor` on the media is routed against the old host |
-| `<n> large core(s) is/are not affected.` | Large cores do not depend on the host key. The line adds `Some cores that are off now start again.` when a `.cor` fits the new host |
+| `<n> partial core(s) of 0.3.x on the media: this host starts large cores only.` | The update writes the host. A partial `.cor` (4.3.4) of version 0.3.x on the media is not started by this host, whatever the update does. Replace it with the large `.cor` of the core (F5 Download) |
+| `No core on the media is affected.` | The update writes the host, and no partial `.cor` is on the media |
+| `<n> large core(s) is/are not affected.` | The update leaves large cores as they are |
 
 9.3.6 The write page shows the phases (`Check the file`, `Write the host app`, `Write the host`, `Read back and compare`) with `done` for those that are over (`...` for the one that runs), the step as a line below (`Erasing sector <n> of <m>`, `Programming sector <n> of <m>`) and one
 bar with its percent. The title is `Updating <what>`. The footer reads `No key stops this    do not switch the power off`.
@@ -137,7 +136,7 @@ bar with its percent. The title is `Updating <what>`. The footer reads `No key s
 
 *Figure 9-5a. The write page. The host app is written (`done`); the host is being written (sector 250 of 409, 40 %).*
 
-9.3.7 The result page `Update written` shows `Written and verified: <part>.`, then, when it applies, `Not written again, already in the flash: <part>.` and (only when the host key changes) the effect on the cores: `<n> partial core(s) need(s) a rebuild for the new host.` with `Large cores are not affected.` below it, or `No core on the media needs a rebuild.` Then it shows the countdown `Restarting in <n> s to start the new version.` (9.2.6) and
+9.3.7 The result page `Update written` shows `Written and verified: <part>.`, then, when it applies, `Not written again, already in the flash: <part>.` and, when the update wrote the host and a partial `.cor` of 0.3.x is on the media, the effect on the cores: `<n> partial core(s) of 0.3.x on the media: this host starts large cores only.` with `Large cores are not affected.` below it. Then it shows the countdown `Restarting in <n> s to start the new version.` (9.2.6) and
 `Took <n> s. Boot menu, cores and settings untouched.` and `The next start shows what is new.` Every line fits a 480p screen; the hint of the page is in the footer only. Before the page shows, the host writes `Wizard=update` into `/Flash/trx/host.cfg`
 (3.2.4): the new version plays the update flow once at its first start (3.2.8). A host that finds another `[Setup]` `Version` in `host.cfg` at its start marks it by itself (3.2.4), so a `.txu` installed by a host that did not write the mark shows it too. When that write fails, the console says
 `[host] update: host.cfg not marked, the next start shows no update tour`; the update itself is complete.
