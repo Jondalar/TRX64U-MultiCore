@@ -112,7 +112,6 @@ SRCS_CC	 =  u64ii_init.cc \
 			handover.cc \
 			configlist.cc \
 			cor.cc \
-			partial.cc \
 			start.cc \
 			mediumwait.cc \
 			board.cc \
@@ -384,7 +383,7 @@ sdkbase: all
 
 .PHONY: sdkbase
 
-# the hash loop of Reload core (partial.cc) reads the whole partial bitstream: as in the host app
+# the hash of a .cor part (cor.cc cor_read_part, hash_part) reads the whole bitstream: as in the host app
 sha256.o: sha256.c
 	@echo Compiling $(<F) optimized for speed
 	@$(CC) $(COPTIONS) -O3 $(PATH_INC) -B. -c -o $(OUTPUT)/$(@F) $<
