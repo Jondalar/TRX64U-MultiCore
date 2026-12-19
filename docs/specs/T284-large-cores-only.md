@@ -85,6 +85,10 @@ Parts:
   the applications and leaves the cores' own trees out. The T284 branch changes nothing that goes into a large core's key, so no large core
   is built again and none needs a new board test.
 
+- **D8 (Alex, 2026-12-19, translated: "The icon for large/partial core can go too. Right?").** The core-type badge of the host's core
+  rows (T223 D7: "L" large, "P" partial, `host_core_rows.cc` `ctype`, drawn in `hostui.cc`) is removed, slot included: every core the
+  host starts is large, and a 0.3.x partial already says so in its row (`partial core (0.3.x)`, refused).
+
 Open, one at a time:
 - **Q1** Which of the seven DFX cores move to large for 0.4.x, which leave the set (ddt_novic never routed, atari800 never on a
   board)?
