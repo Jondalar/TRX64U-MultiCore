@@ -161,25 +161,26 @@ The package's example has no descriptor in C++: its record and the library that 
    the start. When they are not the record's, the core stays held (`api.md` 6.14.13).
 
 4.3 A cartridge console, with ROMs, media and pads. The `ddt_novic` files of 4.2 carry no ROM, no media slot and no pad. A console with a cartridge slot adds three kinds of declaration; the
-ColecoVision (`cores/coleco/app`) is the smallest complete one, in two forms that say the same thing: `desc.toml` (the record) and
-`lib/coleco.cc` (`const CoreDesc coleco_desc`, named by `[app] desc = "coleco_desc"` in `sdk.toml`, with `desc_record = true`).
+Neo Geo (`cores/neogeo/app`) has all three, in two forms that say the same thing: `desc.toml` (the record) and
+`lib/neogeo.cc` (`const CoreDesc neogeo_desc`, named by `[app] desc = "neogeo_desc"` in `sdk.toml`, with `desc_record = true`).
 
 | What | In `desc.toml` | In the library (`CoreDesc` field) | Code behind it |
 |---|---|---|---|
-| ROMs the user brings | `[[rom]]`: `role`, `names` (every file name accepted; a Commodore core adds VICE's names), `sizes`, `required`, `put_op` | `RomSpec roms[]` | `put_op` is an operation that takes the file as `ARG_BLOB` and writes it to the core (`op_put_bios`) |
-| The media slot and its file types | `[[media]]` (`name`, `state`, `exts`, `mount`, `mounted_tasks`), one `[[filetype]]` with `[[filetype.action]]` per extension, `run_op` in `[core]` | `MediaSlot media[]`, `FileType filetypes[]`, `run_op` | the operations `*.cart_load` and `*.cart_eject`, and the state function `*.cartridge` that names the mounted file, all added in the `register` hook |
-| Pads | `[pad]`: `output = "registers"`, `regs` (one register of the TOML A per player), `buttons`, `default`; `caps` has `"pad"` and `service_op = "pad.poll"` | `PadSpec` and the `pad.poll` service op | `needs = ["pad"]` on the core's `[[library]]` and a `[[library]] name = "pad"` with the SDK's pad sources (`pad.cc`, `hidpad.cc`, `pad_ops.cc`, `padwiz.cc`, `xinput.cc`, `usb_xinput.cc`, `pad_exports.cc`, `pad_board.cc`) |
+| ROMs the user brings | `[[rom]]`: `role`, `names` (every file name accepted; a Commodore core adds VICE's names), `sizes`, `required`, `put_op` (the Neo Geo adds `set`, the BIOS it is) | `RomSpec roms[]` | `put_op` is an operation that takes the file as a blob and writes it to the core: `op_put_bios_mvs` checks the size (131,072 bytes) and writes it to the DDR2 with `ddr_write` |
+| The media slot and its file types | `[[media]]` (`name`, `state`, `exts`, `mount`, `empty_tasks`, `mounted_tasks`), one `[[filetype]]` with `[[filetype.action]]` per extension, `[mount]` `names` | `MediaSlot media[]`, `FileType filetypes[]`, `MountSlots` (`slot_spec`, `slot_mount`, `slot_eject`) | the operations `neogeo.run` (a `.neo` file) and `neogeo.run_dir` (a set from a folder), and the state `neogeo.cartridge.image` that names the loaded cartridge, all added in the `register` hook (`neo_register`) |
+| Pads | `[pad]`: `output = "registers"`, `regs` (one register of the machine per player), `buttons`, `default`; `caps` has `"pad"` | `PadSpec` | `needs = ["pad"]` on the core's `[[library]]` and a `[[library]] name = "pad"` with the SDK's pad sources (`pad.cc`, `hidpad.cc`, `pad_ops.cc`, `padwiz.cc`, `xinput.cc`, `usb_xinput.cc`, `pad_exports.cc`, `pad_board.cc`); the core's service operation (`neogeo.service`, every 16 ms) calls `pad_pace` |
 
-Also in `cores/coleco/app/lib`: `hk_defaults.h`, the core's own copy of the default hotkey map (`[hotkeys]`, `&hk_console`), and the hooks
-`init` and `release`.
+Also in `cores/neogeo/app/lib`: `hk_defaults.h`, the core's own copy of the default hotkey map (`[hotkeys]`, `&hk_console`), the hooks
+`init` and `release` (`neo_init`, `neo_release`), and `neoset.cc`, the reader of `.neo` files and ROM sets.
 
-How a cartridge reaches the core is the core's choice. The ColecoVision writes the image through a 16 KB aperture of its register block (`put_bank`
-and `cart_put` in `coleco.cc`: the whole array is written, the image and then `0xFF`, so a smaller image never sees the one before). The app writes
-only what the TOML A names; the register addresses come from the TOML A, never from the C++.
+How a cartridge reaches the core is the core's choice. The Neo Geo reads the files in steps (`neo_load_begin`, `neo_load_step` in `neoset.cc`) and writes
+the converted data to the DDR2, where the core reads its ROM space (`NEO_W_ROM` and the offsets next to it in `neogeo_regs.h`). It tells the core where each
+area is with base registers (`NEO_ROM_BASE`, `NEO_V1_BASE`, `NEO_IMG_BASE` and others, written in `neo_init`). The app writes only what the TOML A names; the register addresses come from the TOML A, never from the C++.
 
 The BIOS and every cartridge image are the user's: no ROM or image goes into a repository, a `.cor` or a package.
-Build and check this the way sections 5 to 8 do; `tests/units.sh` of `cores/coleco/app` shows the units a core of this kind has (the BIOS and
-cartridge loads against a model of the register block, the mount slot kept in the `.cfg`, every menu key against its golden).
+Build and check this the way sections 5 to 8 do; the `tests` line of `cores/neogeo/app/sdk.toml` names the units a core of this kind has (the descriptor and the
+loader against a model of the register block, the record compiled from `desc.toml`, the mount slot kept in the `.cfg`, the pad word written from a USB pad,
+every menu key against its golden), and `cores/neogeo/app/tests/units.sh` runs them.
 
 ## 5. Build the app
 
