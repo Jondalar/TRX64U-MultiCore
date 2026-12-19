@@ -2,9 +2,9 @@
 """T239.1 D19, S5, S8: restore cache entries of $CI_BIT_CACHE from the bit-<entry> releases of the builds repository, so ci/collect.sh, ci/pack_one.sh and
 ci/bitstream*.sh read them as they read the builder's cache.
 
-  ci/fetch_bits.sh [host | core:<id> | large:<id>]    no argument: every entry of ci/keys.sh and of ci/imports.py (imp-<id>-<key>: trx64u.cor, trx64uk.cor, D43);
-                                               host: the host, aux, the reference core and the flash filler (T265 P5); core:<id>: the host, the reference core and that core; large:<id>: its flat entry
-  ci/fetch_bits.sh --names [core:<id> | large:<id>]   print the entry names only (the collect job keys GitHub's cache with them, D40)
+  ci/fetch_bits.sh [host | large:<id>]    no argument: every entry of ci/keys.sh and of ci/imports.py (imp-<id>-<key>: trx64u.cor, trx64uk.cor, D43);
+                                               host: the host and aux (T284: the host is one flat full build); large:<id>: its flat entry
+  ci/fetch_bits.sh --names [host | large:<id>]   print the entry names only (the collect job keys GitHub's cache with them, D40)
     env  CI_BIT_CACHE   the directory the entries are restored into (default $RUNNER_TEMP/bit)
          CI_HANDOFF     gets bit-releases.json: per entry the release tag and id and the SHA-256 of SHA256SUMS and of every asset (ci/package.sh puts it into manifest.json)
          MC_BUILDS_REPO default from ci/pkg.env; BUILDS_API default https://api.github.com; GH_TOKEN optional (rate limit only; the assets are public)
@@ -12,9 +12,7 @@ ci/bitstream*.sh read them as they read the builder's cache.
 
 Per entry, nothing is trusted before it has passed these checks: the release is published (not a draft); it has SHA256SUMS; every asset has the SHA-256 that GitHub lists
 for it (`digest`) and the one SHA256SUMS lists, and SHA256SUMS lists no asset that is missing; reports.tar.gz holds plain files with plain names only; manifest.json (when
-the entry has one) lists files whose SHA-256 are the ones restored - a *.dcp is the one kind that may be absent (bit-host-<H> leaves the host's static_routed.dcp out: it is the
-release dcp-host-<H> of its own, T279 D6, which a run never fetches; ci/host_dcp.py takes it for a release); host.bit, when present, has the SHA-256 the manifest names as host_sha; every core entry names the host_sha of the host entry fetched with
-it. The directory is made beside the cache and renamed into place with DONE as its last file, so a failed fetch leaves no entry.
+the entry has one) lists files whose SHA-256 are the ones restored; the host entry's c64_basic.bit has the SHA-256 the manifest names as host_sha. The directory is made beside the cache and renamed into place with DONE as its last file, so a failed fetch leaves no entry.
 
 D40: the collect job restores $CI_BIT_CACHE from GitHub's cache. An entry found there is used again when it has DONE, its record in .releases/<entry>.json
 (written after its fetch) and every asset file the record lists with that SHA-256 (reports.tar.gz is unpacked at the fetch, so it is not on disk); any other entry
@@ -37,7 +35,7 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-ENTRY = re.compile(r"^(host|aux|core-[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*|mono-[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*|imp-[A-Za-z0-9_]+)-([0-9a-f]{16})$")
+ENTRY = re.compile(r"^(host|aux|mono-[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*|imp-[A-Za-z0-9_]+)-([0-9a-f]{16})$")
 NAME_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}$")
 MAX_FILE = 1900 * 1024 * 1024
 MAX_MEMBERS = 200
@@ -58,14 +56,6 @@ def env_file(path):
         if m:
             d[m.group(1)] = m.group(2)
     return d
-
-
-def reference_core():
-    for line in open(os.path.join(ROOT, "host", "layers.txt")):
-        m = re.match(r"^reference:\s*(\S+)", line)
-        if m:
-            return m.group(1)
-    raise FetchError("host/layers.txt names no reference core")
 
 
 def entry_names():
@@ -89,27 +79,15 @@ def entry_names():
     return names
 
 
-def flash_fillers():
-    override = os.environ.get("FETCH_FILLERS")
-    if override is not None:
-        return override.split()
-    r = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(HERE), "tools", "core_toml.py"), "flash-fillers"], capture_output=True, text=True)
-    if r.returncode != 0:
-        raise FetchError("tools/core_toml.py flash-fillers failed: " + r.stderr.strip()[-300:])
-    return r.stdout.split()
-
-
-def select(names, target, ref):
+def select(names, target):
     if not target:
         return list(names)
-    if target == "host":        # T265 P5: the host gateware, aux, the reference core and the flash filler (what ci/order.py orders for the target host)
-        want = {"host", "aux", "core-" + ref} | {"core-" + c for c in flash_fillers()}
-    elif target.startswith("core:"):
-        want = {"host", "core-" + ref, "core-" + target[5:]}
+    if target == "host":        # the host gateware and aux (what ci/order.py orders for the target host)
+        want = {"host", "aux"}
     elif target.startswith("large:"):
         want = {"mono-" + target[6:]}
     else:
-        raise FetchError("target is host, core:<id> or large:<id>, not %r" % target[:40])
+        raise FetchError("target is host or large:<id>, not %r" % target[:40])
     out = [n for n in names if ENTRY.match(n).group(1) in want]
     if len(out) != len(want):
         raise FetchError("ci/keys.sh has no entry for %s (found %s)" % (target, " ".join(out) or "none"))
@@ -283,14 +261,12 @@ def fetch_entry(api, entry, cache):
             for n, want in files.items():
                 p = os.path.join(tmp, n)
                 if not os.path.isfile(p):
-                    if n.endswith(".dcp"):
-                        continue
                     raise FetchError("%s: manifest.json lists %s, the release lacks it" % (tag, n))
                 if sha256_file(p) != want:
                     raise FetchError("%s: %s differs from manifest.json" % (tag, n))
-            hb = os.path.join(tmp, "host.bit")
+            hb = os.path.join(tmp, "c64_basic.bit")
             if entry.startswith("host-") and os.path.isfile(hb) and manifest.get("host_sha") and sha256_file(hb) != manifest["host_sha"]:
-                raise FetchError("%s: host.bit is not the host_sha of its manifest" % tag)
+                raise FetchError("%s: c64_basic.bit is not the host_sha of its manifest" % tag)
         open(os.path.join(tmp, "DONE"), "w").close()
         shutil.rmtree(final, ignore_errors=True)
         os.chmod(tmp, 0o755)
@@ -348,7 +324,7 @@ def main():
     if len(args) > 1:
         raise FetchError("usage: ci/fetch_bits.sh [--names] [core:<id>|large:<id>]")
     if names_only:
-        print("\n".join(select(entry_names(), target, reference_core())))
+        print("\n".join(select(entry_names(), target)))
         return 0
     cache = os.environ.get("CI_BIT_CACHE") or (os.path.join(os.environ["RUNNER_TEMP"], "bit") if os.environ.get("RUNNER_TEMP") else "")
     if not cache:
@@ -358,7 +334,7 @@ def main():
     pkg = env_file(os.path.join(HERE, "pkg.env"))
     repo = os.environ.get("MC_BUILDS_REPO") or pkg["MC_BUILDS_REPO"]
     api = Api(os.environ.get("BUILDS_API", "https://api.github.com"), repo, os.environ.get("GH_TOKEN", ""))
-    names = select(entry_names(), target, reference_core())
+    names = select(entry_names(), target)
     if not target:
         prune(cache, set(names))
     records, manifests = {}, {}
@@ -373,16 +349,6 @@ def main():
         rec, man = fetch_entry(api, n, cache)
         records[n], manifests[n] = rec, man
         print("fetched %s (%d assets)" % (rec["tag"], len(rec["assets"])))
-    hosts = [n for n in names if n.startswith("host-")]
-    if hosts:
-        hsha = (manifests[hosts[0]] or {}).get("host_sha")
-        if not hsha:
-            raise FetchError("%s: manifest.json names no host_sha" % hosts[0])
-        for n in names:
-            if n.startswith("core-") and (manifests[n] or {}).get("host_sha") != hsha:
-                for e in names:
-                    shutil.rmtree(os.path.join(cache, e), ignore_errors=True)       # a set that does not belong together is not left for collect
-                raise FetchError("%s was routed against another host than %s (host_sha differs)" % (n, hosts[0]))
     if os.environ.get("CI_HANDOFF"):
         os.makedirs(os.environ["CI_HANDOFF"], exist_ok=True)
         json.dump({"repository": repo, "entries": records}, open(os.path.join(os.environ["CI_HANDOFF"], "bit-releases.json"), "w"), indent=2, sort_keys=True)

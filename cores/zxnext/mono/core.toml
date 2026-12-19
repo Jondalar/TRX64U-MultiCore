@@ -5,7 +5,6 @@
 id           = "zxnext"
 name         = "ZX Spectrum Next"
 version      = "0.1.0"
-contract     = 2
 app          = "blueprint"     # the generic core application; the Next's record is zxnext_desc: its own app cores/zxnext/app (T239.5 D15), not the shared one (cores/zxnext/app/lib/zxnext.cc)
 delivery     = "cfw"           # a LARGE core since 2026-10-28 (run 1013: it did not route in layer 2, "4 signals failed to route due to routing congestion", 10,130 LUT;
                                # Alex 2026-10-27: "VC20 usw - was nicht mehr DFX sein kann wird large Core. Einfach bauen.", translated: "VC20 etc. - whatever can no longer
@@ -17,5 +16,4 @@ sources      = ["cores/zxnext", ":(exclude)cores/zxnext/sim", ":(exclude)cores/z
                                # rtl/ is the pristine upstream copy; what is built is gen/ (tracked), which tools/zxnext_gen.py makes from it and
                                # ci/lint.sh checks. The C64 -> ZX Spectrum key table is the Spectrum core's (zx_keys.v and its engine): read, not copied.
                                # cores/amiga1200/sd: the SD interface with IOB flops (T149 D5), read in place; the flat builds of amiga1200 and zxnext only.
-layer2_extra = ["av_v60"]   # T259 D30: the machine's 50 / 60 Hz rate, the standard of the A/V scan-out of the frame buffer (hdmi_out.v)
 roms         = []              # the Next has none of its own: its boot ROM is in the source, its OS and ROMs are on the user's SD image

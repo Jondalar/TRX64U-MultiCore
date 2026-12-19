@@ -4,12 +4,12 @@
   tools/check_release_flash.py --txu <trx64host_update_*.txu> [--reject <file.bit> ...] <installer.cfw|.ue2> [...]
 
 The .txu is what the board test ran (host app U on the board, T152); the .cfw/.ue2 is what testers install from a stock
-firmware. Release t164-c83a83c2 shipped a .cfw/.ue2 whose bitstream was c64_basic.bit (host + the build-only c64ref, T115)
-instead of null_full.bit: the host menu had no picture on every tester's board while the .txu was fine. So:
+firmware. Release t164-c83a83c2 shipped a .cfw/.ue2 whose bitstream was another one than the .txu's (the host with the build-only
+reference core instead of the host with the null core): the host menu had no picture on every tester's board while the .txu was fine. So:
 
   * the installer's bitstream blob is byte-equal to the .txu's host part, and its app blob to the .txu's app part;
   * --recovery: the bundle's hostrecovery.bin (T265 S10) is byte-equal to the .txu's app part;
-  * the installer's bitstream is none of the --reject files (c64_basic.bit of the package);
+  * the installer's bitstream is none of the --reject files (a bitstream the installer must not carry);
   * probe, every run: the same comparison is made to fail on purpose - once with a --reject file (or one flipped byte when
     none is given) in place of the installer's bitstream, once with one byte of the app flipped. A comparison that does not
     fail there proves nothing, and the run fails.

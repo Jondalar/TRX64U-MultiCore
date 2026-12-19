@@ -4,7 +4,6 @@
 id           = "atari800"
 name         = "Atari 800 XL"
 version      = "0.1.0"
-contract     = 2
 app          = "blueprint"     # T84 D12 / T93: the blueprint, not Gideon's application
 order        = 4               # core order of docs/todo/T79.md
 experimental = true            # routes (run 26: 7020 LUT, 29.5 BRAM), application built (T93), never on a board

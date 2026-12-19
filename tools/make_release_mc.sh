@@ -16,9 +16,8 @@
 #                                                       which needs the RISC-V toolchain image
 #
 # The update file carries two blobs, as every TRX64 update does (docs/specs/T49-update-packages.md):
-#   * the full bitstream to flash 0x000000 - the host AND the null core (cores/null, T123): the host is
-#     routed together with its reference core (T87 D8), but the image in the flash carries the null core
-#     in the partition (ci/update.sh packs null_full.bit), so no machine is in the flash;
+#   * the full bitstream to flash 0x000000 - the host (c64_basic.bit, T284: one flat full build, no core in it), so no
+#     machine is in the flash;
 #   * the app to flash 0x220000 - here the T84 host boot app, not the Ultimate app, so the machine
 #     comes up in the boot menu and starts a core from a .cor.
 # The other cores are not in the flash (Alex, 2026-10-03: no cores in flash); they ride along in the

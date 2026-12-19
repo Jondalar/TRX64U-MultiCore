@@ -55,7 +55,7 @@ class PromoteTest(unittest.TestCase):
         man = json.load(open(os.path.join(pkg, "manifest.json")))
         man["trxapps_commit"] = "c" * 40
         app = open(os.path.join(pkg, "hostapp.app"), "rb").read()
-        null = open(os.path.join(pkg, "null_full.bit"), "rb").read()
+        null = open(os.path.join(pkg, "c64_basic.bit"), "rb").read()
         elf = b"ELF" + blank(b"TRXVSTAMP") + blank(b"TRXHSTAMP") + blank(b"TRXBSTAMP") + b"\x11" * 300
         for m in (b"TRXVSTAMP:", b"TRXHSTAMP:", b"TRXBSTAMP:"):
             elf, _ = S.stamp(elf, dv("0.3.0"), m)
@@ -138,13 +138,13 @@ class PromoteTest(unittest.TestCase):
         # the files made again from the stamped parts: made again from the source's parts they equal the source's
         sm = json.load(open(os.path.join(self.src, "manifest.json")))
         sha8 = SHA_A[:8]
-        res["trx64host_update_%s.txu" % sha8] = X.pack(op("null_full.bit"), res["hostapp.app"], sm["version"], SHA_A[:15], member=("registry.u2a", op("registry.u2a")))
+        res["trx64host_update_%s.txu" % sha8] = X.pack(op("c64_basic.bit"), res["hostapp.app"], sm["version"], SHA_A[:15], member=("registry.u2a", op("registry.u2a")))
         for ext in ("cfw", "ue2"):
             new = [f for f in os.listdir(outu) if f.endswith("." + ext)][0]
             d = open(os.path.join(outu, new), "rb").read()
             pre = d[:36] if d[:4] == P.PRE_FINGERPRINT else b""
             load, _l, start = struct.unpack_from("<III", d, len(pre))
-            img = K.code_of(os.path.join(outu, new)) + P.build_blobs(op("null_full.bit"), res["hostapp.app"], "integration-" + sha8, sha8, "c" * 8, rec=op("recovery_slot.app"))
+            img = K.code_of(os.path.join(outu, new)) + P.build_blobs(op("c64_basic.bit"), res["hostapp.app"], "integration-" + sha8, sha8, "c" * 8, rec=op("recovery_slot.app"))
             res["upd." + ext] = pre + struct.pack("<III", load, len(img), start) + img
         return res
 
