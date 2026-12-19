@@ -2,7 +2,7 @@
 # Stage `sims`: the benches listed in ci/sims.txt, in trx64-sim-env.
 #
 #   ci/sims.sh [-t TIER] [-f] [-j CORES] [name ...]  TIER 1 (default) or 2; 2 runs both. Tier 3 is never
-#                                            chosen by the pipeline: those run by hand (sims-long.yml)
+#                                            chosen by the pipeline (none is left, the workflow sims-long.yml is gone)
 #   ci/sims.sh --check-deps name ...         run the benches in a copy that holds only
 #                                            the files ci/sims.deps declares for them
 #   ci/sims.sh [-t TIER] [-j CORES] [name ...] --limit   print the minutes the benches that would run may take altogether (T174 D5.3), run nothing
