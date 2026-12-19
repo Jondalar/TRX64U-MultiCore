@@ -59,8 +59,10 @@ Parts:
   20 times a second during a handshake and a core download, and maps the samples to function groups by the host app's symbols; no
   change to the emulator. The sampler is committed as a tool, not kept as scratch.
 
-Open:
-- **Q1** Which block, after S1/S2 (candidates: ECC for the handshake, AES-GCM for the transfer, SHA-256 for the check after it).
+- **D4 (Alex, 2026-12-19, after S1).** "Yes, but since we now have so much room, why not ECC too?" (translated): the CoPro gets all three
+  blocks: AES-GCM (the transfer, 61 % of its samples), SHA-256 (13 % of the transfer, 84 % from the last byte to installed) and ECC
+  (the handshake, about 73 % with the big numbers' memcpy; every F5 list load and every download starts with one). Built in that order;
+  each block's LUT/DSP/BRAM cost is measured in its host run (S4). Q1 is answered by this.
 
 ## §4 Out
 
