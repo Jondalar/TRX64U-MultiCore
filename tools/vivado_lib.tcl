@@ -50,6 +50,34 @@ proc trx_ip_cache_dir {} {
 }
 set ::trx_ip_cache [trx_ip_cache_dir]
 
+# --- the DFX boundary (T87 D7) -------------------------------------------------
+# Host-side infrastructure, not a core's: build.tcl (host stage) and core.tcl (every core's
+# stage) both call these, so they live here and not in one core's recipe - the VC-20's stage of
+# run 805 died with "invalid command name trx_keep_boundary" because it sourced the VC-20's
+# recipe, which has no reason to know about them.
+# T87 (runs 396 to 399): the boundary nets of layer 2 must stay real nets. A layer-2 output that the core
+# ties to a constant is merged into GNDNet in the linked design; its load pins in the static are routed
+# and locked as GNDNet, and a core carved out of that static fails with [Route 35-341] "Fixed routing
+# constraint on net GNDNet conflicts with pin ..." (GND_HD_Inserted_Net). layer2_<core>.v puts a DONT_TOUCH LUT1
+# behind every output seen constant (l2_keep); trx_check_boundary lists any that is still constant.
+# DONT_TOUCH on every boundary net (runs 397, 398) is gone (run 399: it did not help against the
+# constants, the l2_keep buffers in layer2_<core>.v do, and the extra constraints are not worth the placer risk);
+# the proc stays as a no-op name for the callers in build.tcl and core.tcl.
+proc trx_keep_boundary {} {
+  puts "=== T87: boundary nets are kept real by the l2_keep buffers in layer2_<core>.v (no DONT_TOUCH on the nets)"
+}
+# Diagnostic (run 398 listed 53 such pins before layer2_<core>.v had the l2_keep buffers for them): layer-2
+# output pins that are still on a constant net, all of them, at the given point of the flow. A constant
+# pin that has loads in the static is the failure of runs 396 to 398; one without loads is harmless.
+proc trx_check_boundary {when} {
+  set const {}
+  foreach p [get_pins -quiet -of_objects [get_cells l2] -filter {DIRECTION == OUT}] {
+    set n [get_nets -quiet -of_objects $p]
+    if {$n ne "" && [get_property TYPE $n] in {GROUND POWER}} { lappend const $p }
+  }
+  puts "=== T87 ($when): [llength $const] layer-2 output pins on a constant net: $const"
+}
+
 # T259 D31: the HDMI mode generator's static registers get two clocks, once for every build that has the generator (hout/mtim of
 # host/hdmi_out.v). In every copy of hdmi_timing.v (host, the large cores', the Amigas' FOLLOW copy, c64scpu, c128, neogeo) these registers
 # are assigned only from `m` (which changes only while rst is high: `if (rst) m <= mode`) or from `row` / xact0 / yact0, a register of
@@ -155,7 +183,7 @@ proc trx_tree {dir} {
 }
 
 # T84 D5b (Alex, 2026-10-14): the host's identity in the bitstream's AXSS register. It is the host
-# KEY (first 8 hex of ci/lib.sh host_key), exported as TRX_HOST_KEY8 by ci/lib.sh build_host, so
+# KEY (first 8 hex of ci/lib.sh host_key), exported as TRX_HOST_KEY8 by ci/bitstream_layers.sh, so
 # the number follows the host's sources and a cache hit keeps it; a hand build without the variable
 # keeps the TIMESTAMP host/pins.xdc sets. This cannot live in the XDC: an XDC is restricted Tcl and
 # an "if" there is a CRITICAL WARNING, the whole block is skipped and the bitstream comes out with
