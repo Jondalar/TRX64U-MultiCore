@@ -7,7 +7,7 @@
                                     that changed (D2.6-8), any other branch only the cores it touches plus the host (D2 addendum))
   ci/plan.py has <plan.json> <target>      exit 0 when the plan names the target ("host", "large:amiga1200", "aux", "app:core", ...), the lane runs
                                            ("lane:host", "lane:large:amiga1200") or "fundamental" (full benches); a missing plan file names everything
-  ci/plan.py limit <kind> [plan.json]      minutes one Vivado run of kind host|large may take (plan, else ci/targets.txt)
+  ci/plan.py limit <kind> [plan.json]      minutes one Vivado run of kind host|aux|large may take (plan, else ci/targets.txt)
   ci/plan.py show <plan.json>              the human summary
   ci/plan.py lanes                         the lanes of this tree, one per line: host, large:<id>
 
@@ -28,7 +28,7 @@ plan.json (version 1):
   host, aux (bool), large[] (named cores), apps{host, core, ultimate, sdk} (sdk, T303: the inputs of the SDK package changed),
   lanes{host, large[]} (T100 D10: the lanes whose triggers fired, see lanes_of),
   package{cfw[] (everything the package carries; it is published whole), fresh[] (those whose content moves)},
-  sims[] (bench names), universe{large[], own[]}, limits{host, large}, notes[]
+  sims[] (bench names), universe{large[], own[]}, limits{host, aux, large}, notes[]
   universe.own (T239.5 D13): the cores with an app of their own (tools/core_toml.py lanes); their .cor comes from their matrix lane, not from the child cor
 """
 import json, os, re, subprocess, sys
@@ -86,7 +86,7 @@ def changed_names(base, head, specs):
     return set(p for p in git("diff", "--name-only", "--no-renames", "-z", base, head, "--", *specs).split("\0") if p)
 
 
-VERSION_FILES = ("bundle.toml", "host-app/version.toml", "coreapp/version.toml", "contract/version.toml")
+VERSION_FILES = ("bundle.toml", "host-app/version.toml", "coreapp/version.toml", "host/version.toml")
 
 
 def without_version_line(text):
@@ -167,7 +167,7 @@ def read_targets(text=None):
             rows.append((f[:i], f[i + 1:]))
         else:
             raise SystemExit("ci/targets.txt: cannot read %r" % line)
-    for k in ("host", "large"):
+    for k in ("host", "aux", "large"):
         if k not in limits:
             raise SystemExit("ci/targets.txt: no limit for %s" % k)
     return limits, rows, expand
@@ -531,7 +531,7 @@ def summary(p):
     out.append("  apps:             %s" % (" ".join(k for k, v in p["apps"].items() if v) or "none"))
     out.append("  package, fresh:   %s" % (" ".join(p["package"]["fresh"]) or "none"))
     out.append("  sims:             %d%s" % (len(p["sims"]), (": " + " ".join(p["sims"])) if p["sims"] else ""))
-    out.append("  limits (min):     host %(host)d, large %(large)d" % p["limits"])
+    out.append("  limits (min):     host %(host)d, aux %(aux)d, large %(large)d" % p["limits"])
     for n in p["notes"]:
         out.append("  note: " + n)
     return "\n".join(out)

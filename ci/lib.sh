@@ -44,7 +44,7 @@ need_stage() {
 # plan_has <target>: 0 when the plan of this run names the target (host, aux, dfx:<core>, large:<core>, app:<kind>). Without a
 # plan (a stage run alone, the release, a local run) everything is named: the stage builds as it did before D9.
 plan_has() { CI_DATA_ROOT="$ROOT" python3 -I "$CI_CODE/ci/plan.py" has "$HANDOFF/plan.json" "$1"; }
-# plan_limit <host|core|large>: the minutes one Vivado run of that kind may take (CI_LIMIT_SECONDS replaces it, for the benches).
+# plan_limit <host|aux|large>: the minutes one Vivado run of that kind may take (CI_LIMIT_SECONDS replaces it, for the benches).
 plan_limit() { CI_DATA_ROOT="$ROOT" python3 -I "$CI_CODE/ci/plan.py" limit "$1" "$HANDOFF/plan.json"; }
 
 # vivado_limited <kind> <rc file> <command...>: the command with the time limit of its kind; its exit code goes to the rc file
@@ -252,7 +252,7 @@ core_toml_of() { local t="$1"; shift; CI_DATA_ROOT="$t" python3 -I "$CI_CODE/too
 # "core:<name>" per core descriptor (T94 D1: cores/<name>/core.toml replaced the core: sections).
 layer_sections() {
   sed -n -E 's/^(host|shared|ignore):[[:space:]]*$/\1/p' "$1"
-  core_toml_of "$(layer_root "$1")" list | sed 's/^/core:/'
+  core_toml_of "$(layer_root "$1")" list | sed -e '/^$/d' -e 's/^/core:/'
 }
 # layer_specs <layers file> <section>: the pathspecs of one section, one per line. A core's are
 # the sources of its descriptor.

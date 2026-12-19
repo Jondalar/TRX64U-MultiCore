@@ -12,7 +12,7 @@ ci/apptests.sh              # the host-test harness
 
 [benches]
 cores/common                # IEC bus and 1541, read by several cores
-host                        # the host gateware floorplan, boot ROM, core.tcl
+host                        # the host gateware floorplan, boot ROM, build.tcl
 ci/render.sh                # the render/file bench harness itself
 tests/coreapp/render        # the render bench source
 tests/coreapp/menu_rig.h    # the render bench's rig (T236: shared with the menu simulator)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """T239.1 D19, S5, S8: ci/fetch_bits.sh on a fake builds repository (ci/fakegh.py). Happy path: the entries are restored the way the builder's cache holds them
-(DONE last, reports unpacked, no static_routed.dcp) and bit-releases.json records the releases. The refusals: a draft, a missing release, an asset whose digest GitHub lists
-differently, SHA256SUMS that disagrees with the assets, a reports.tar.gz that leaves its directory, a manifest that does not match, a host.bit that is not the host_sha.
+(DONE last, reports unpacked) and bit-releases.json records the releases. The refusals: a draft, a missing release, an asset whose digest GitHub lists
+differently, SHA256SUMS that disagrees with the assets, a reports.tar.gz that leaves its directory, a manifest that does not match, a c64_basic.bit that is not the host_sha.
 A refused entry leaves nothing in the cache. D40: a second fetch takes every entry from the cache without a request, an entry
 whose file changed is fetched again, a shorter list removes the other entries, and --names prints the list. Unit and happy path."""
 import hashlib
@@ -66,8 +66,8 @@ class FetchTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def publish_all(self):
-        host = release_files({"host.bit": self.host_bit, "key": b"k", "from": b"built abc"}, {"host.steps.txt": b"steps", "host.timing.rpt": b"timing"},
-                             {"host_sha": self.hsha, "extra_files": {"static_routed.dcp": "f" * 64}})
+        host = release_files({"c64_basic.bit": self.host_bit, "key": b"k", "from": b"built abc"}, {"host.steps.txt": b"steps", "host.timing.rpt": b"timing"},
+                             {"host_sha": self.hsha})
         self.gh.add_release("bit-" + H, host)
         self.gh.add_release("bit-" + A, release_files({"ddr2_test.bit": b"aux"}, {}, {"wns_ns": "0.1"}))
         for n, c in ((V, "vc20"), (Z, "zx_next")):
@@ -141,13 +141,13 @@ class FetchTest(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(self.cache, ".fetched")))      # ci/lib.sh cache_gc_if_free reads it
         self.assertEqual(self.entries(), sorted(self.names))
         d = os.path.join(self.cache, H)
-        self.assertEqual(sorted(os.listdir(d)), ["DONE", "from", "host.bit", "host.steps.txt", "host.timing.rpt", "key", "manifest.json"])
-        self.assertEqual(open(os.path.join(d, "host.bit"), "rb").read(), self.host_bit)
+        self.assertEqual(sorted(os.listdir(d)), ["DONE", "c64_basic.bit", "from", "host.steps.txt", "host.timing.rpt", "key", "manifest.json"])
+        self.assertEqual(open(os.path.join(d, "c64_basic.bit"), "rb").read(), self.host_bit)
         self.assertEqual(json.load(open(os.path.join(d, "manifest.json")))["host_sha"], self.hsha)
         rec = json.load(open(os.path.join(self.hand, "bit-releases.json")))
         self.assertEqual(sorted(rec["entries"]), sorted(self.names))
         self.assertEqual(rec["entries"][H]["tag"], "bit-" + H)
-        self.assertEqual(rec["entries"][H]["assets"]["host.bit"], self.hsha)
+        self.assertEqual(rec["entries"][H]["assets"]["c64_basic.bit"], self.hsha)
         self.assertEqual(rec["entries"][H]["sha256sums"], sha(self.gh.releases["bit-" + H]["files"]["SHA256SUMS"]))
         self.assertFalse([n for n in os.listdir(self.cache) if ".tmp." in n])
 
@@ -214,7 +214,7 @@ class FetchTest(unittest.TestCase):
 
     def test_host_bit_is_not_host_sha(self):
         self.gh.releases.pop("bit-" + H)
-        self.gh.add_release("bit-" + H, release_files({"host.bit": self.host_bit}, {}, {"host_sha": "3" * 64}))
+        self.gh.add_release("bit-" + H, release_files({"c64_basic.bit": self.host_bit}, {}, {"host_sha": "3" * 64}))
         self.refused(H)
 
 
