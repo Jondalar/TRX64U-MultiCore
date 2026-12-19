@@ -6,7 +6,7 @@ one of the things that were the partition:
   core_swap, partial_load, icap_load           an ICAP partial load of a core (the IPROG start of a large core is no hit: it has none of these names)
   cor_pack.py pack <space>, --partial, --host-key   the DFX pack of tools/cor_pack.py (`pack-large` is no hit: the space after `pack` is part of the pattern)
 
-Not looked at: docs/ (specs, ADRs and archived notes keep the history as it was written), *.md files, and this file. A hit that is allowed for a stated reason
+Not looked at: docs/ (specs, ADRs and archived notes keep the history as it was written), *.md files, this file, and cores/ (T284 D7, Alex 2026-12-19: the large cores' own copies of the old host keep their decoupler signals, they are no partition; a change there would move a core's bitstream key). A hit that is allowed for a stated reason
 has a line in tools/check_no_partition_ledger.txt (a path or a folder prefix, then `|` and the spec reference with the decision); the ledger is read as data and
 a line that matches no hit is itself an error, so it cannot outlive what it excuses.
 
@@ -19,7 +19,7 @@ import os, re, subprocess, sys, tempfile
 PATTERNS = (r"pb_l2", r"\bcore_decouple\b", r"HD\.RECONFIGURABLE", r"\bcore_swap\b", r"\bpartial_load\b", r"\bicap_load\b",
             r"cor_pack\.py\s+pack\s", r"--partial(?![-\w])", r"--host-key\b")
 PAT = re.compile("|".join(PATTERNS))
-EXEMPT_PREFIX = ("docs/", ".claude/")
+EXEMPT_PREFIX = ("docs/", ".claude/", "cores/")
 EXEMPT_FILES = ("tools/check_no_partition.py", "tools/check_no_partition_ledger.txt")
 LEDGER = "tools/check_no_partition_ledger.txt"
 
@@ -103,19 +103,23 @@ def selftest():
                 return "%r in %s and the check is green" % (text.strip(), rel)
             os.remove(os.path.join(t, rel))
         put("cores/a/mono/top.v", "wire core_decouple;\n")
+        if check(t):
+            return "a hit under cores/ is red"
+        os.remove(os.path.join(t, "cores/a/mono/top.v"))
+        put("tools/a/top.v", "wire core_decouple;\n")
         if not check(t):
             return "a hit with no ledger line is green"
-        put(LEDGER, "cores/a/mono/\n")
+        put(LEDGER, "tools/a/\n")
         if not check(t):
             return "a ledger line without a reason excused a hit"
-        put(LEDGER, "cores/a/mono/ | T284 D9 (Alex): the large cores' own copies\n")
+        put(LEDGER, "tools/a/ | T284 D9 (Alex): the large cores' own copies\n")
         if check(t):
             return "a ledger line did not excuse its folder: %s" % check(t)
-        put("cores/b/mono/top.v", "wire core_decouple;\n")
+        put("tools/b/top.v", "wire core_decouple;\n")
         if not check(t):
-            return "a ledger line for cores/a/mono/ excused cores/b/mono/"
-        os.remove(os.path.join(t, "cores/b/mono/top.v"))
-        os.remove(os.path.join(t, "cores/a/mono/top.v"))
+            return "a ledger line for tools/a/ excused tools/b/"
+        os.remove(os.path.join(t, "tools/b/top.v"))
+        os.remove(os.path.join(t, "tools/a/top.v"))
         if not check(t):
             return "a ledger line that excuses nothing is green"
     return None
@@ -124,7 +128,7 @@ def selftest():
 if __name__ == "__main__":
     if "--selftest" in sys.argv:
         err = selftest()
-        print("check_no_partition selftest: " + (err and "FAIL " + err or "ok (clean tree green; nine patterns each red; docs and .md exempt; the ledger excuses its own path only, a stale or reasonless line is red)"))
+        print("check_no_partition selftest: " + (err and "FAIL " + err or "ok (clean tree green; nine patterns each red; docs, cores/ and .md exempt; the ledger excuses its own path only, a stale or reasonless line is red)"))
         sys.exit(1 if err else 0)
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     bad = check(root)
