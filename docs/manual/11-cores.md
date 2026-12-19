@@ -413,4 +413,6 @@ it writes `cores/diag/tests/` (#373).
 
 11.21.2 You load them through the registry: F5 Download (chapter 6) lists them, and the host downloads the release of the author and installs it.
 
-11.21.3 A copy of one of these cores that you already have in `cores/` (a `.cor` and its `roms/` folder) keeps starting. Their documentation, their ROM needs and their issues are in the repositories above, not here.
+11.21.3 A copy of one of these cores from release `0.3.4` or earlier is a partial core of the old host. With the host of `0.3.5` it shows `other host` and does not start. Install the author's version: F5 Download lists the core as `no source`; **RETURN** replaces the `.cor` and binds it to the registry (6.5.7). The folder of the core (`roms/`, saves, settings) stays. The author's cores are large cores: they carry no host key, so a new host does not stop them.
+
+11.21.4 Their documentation, their ROM needs and their issues are in the repositories above, not here.
