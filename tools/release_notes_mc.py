@@ -358,11 +358,10 @@ def render(a, cors, bit_len, alen, dest):
     w("")
     w("The installer writes two things, nothing else in the flash changes:")
     w("")
-    w("- flash `0x000000`: the full bitstream, %s bytes as its own header declares. It holds **layer 1"
+    w("- flash `0x000000`: the full bitstream, %s bytes as its own header declares. It holds **the host as one"
       % format(bit_len, ","))
-    w("  (the host) and an empty core, the null core, in one image**: the null core is no machine, it only")
-    w("  answers what the boot menu asks of the core partition (identity, host key, the picture layer, the")
-    w("  menu's interrupt). Every machine, the TRX64 C64 included, starts from its own `.cor`.")
+    w("  flat bitstream**: the boot menu and the platform, no machine. Every machine, the TRX64 C64 included,")
+    w("  starts from its own `.cor`, which carries the core's own full bitstream.")
     w("- flash `0x220000`: the **host boot app**, %s bytes, loaded to and started at `0x%05X`. It is not the"
       % (format(alen, ","), dest))
     w("  Ultimate app: it is the boot menu that reads a `.cor` and starts that core.")

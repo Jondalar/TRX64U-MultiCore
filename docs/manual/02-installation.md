@@ -19,7 +19,7 @@
 
 2.1.2 The installer writes two things to the flash. Nothing else in the flash changes.
 
-- Flash `0x000000`: the bitstream. It holds the host (layer 1) and an empty core (the null core, no machine).
+- Flash `0x000000`: the bitstream. It holds the host as one flat bitstream (no machine).
 - Flash `0x220000`: the host application. It is the program that shows the boot menu and starts the cores (chapter 4).
 
 2.1.3 The cores are not written to the flash. The installer copies them to a stick or a card (2.4.4).

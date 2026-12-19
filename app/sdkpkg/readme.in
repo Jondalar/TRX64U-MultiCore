@@ -306,7 +306,7 @@ The base API stays 4.3; no public header changes.
 - **A core without the mouse library drops USB mouse reports (T321 S11, T104.1 5.6).** An app linked without the library `mouse` registered no
   mouse sink, so the USB driver handled each report itself (port 1 buttons and pots, cursor keys in the default mode). The base now
   registers a sink that drops every report when no table `mouse` is linked. A USB mouse does nothing in such a core from its first package
-  built against 0.6.7 on; in this repository: apple2, atari800, c264, coleco, cpc, ddt_novic, defender, diag, neogeo, nes, pet, snes, ti99,
+  built against 0.6.7 on; in this repository (as of 0.6.7): apple2, atari800, c264, coleco, cpc, ddt_novic, defender, diag, neogeo, nes, pet, snes, ti99,
   vc20, zx. A core that wants the mouse links the library `mouse`.
 
 ## What is new in 0.6.3 (base API 4.1)

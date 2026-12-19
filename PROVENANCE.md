@@ -238,8 +238,7 @@ Kickstarts, character ROMs and Disk II ROMs are written by the application from 
 
 ## 11. Tools, tests, CI
 
-Ours, GPL-3.0-or-later, SPDX in few files: `tools/` (including `legacy_boot/`, which starts Gideon's firmware from a
-vanilla `.cfw` and contains none of it), `ci/`, `tests/`, `host/sim`, `cores/*/sim`, `vivado/` and `tools/ghdl6/`
+Ours, GPL-3.0-or-later, SPDX in few files: `tools/`, `ci/`, `tests/`, `host/sim`, `cores/*/sim`, `vivado/` and `tools/ghdl6/`
 (Dockerfiles; the Vivado image holds AMD's tree and is not published). `tools/vendor_*.sh`, `tools/*_gen.*` and
 `tools/fetch_libresidfp.sh` fetch or convert third-party trees and are not part of a release. Third-party test programs
 and media (VICE test programs, Lorenz, scene releases) are fetched by the scripts; no such media directory was found in

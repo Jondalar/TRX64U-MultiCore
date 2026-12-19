@@ -128,7 +128,8 @@ the stick and are added to the boot menu by hand.
 ### Restore points
 - RC1 (drop-in, integ-m1): Gitea release `trx64-integ-m1-692f643d` in `TREX/TRX64-Ultimate` (`.cfw`/`.ue2` update
   files, zip, apps).
-- Current flash (2026-10-26): run-406 host at 0x0 + host app bad8bb42 at 0x220000 (main-9417f353 package); before that (run 406, Amiga host + lean host app): generic package `trx64-ultimate/t85-amiga-787d8efc` (pre-T171, still in the old package)
+- Historic restore point (2026-10-26; the DFX files named here, `c64_basic_pb_l2_partial.bit`, no longer exist since T284):
+  current flash then: run-406 host at 0x0 + host app bad8bb42 at 0x220000 (main-9417f353 package); before that (run 406, Amiga host + lean host app): generic package `trx64-ultimate/t85-amiga-787d8efc` (pre-T171, still in the old package)
   (`c64_basic.bit`, `c64_basic_pb_l2_partial.bit`, `ultimate.app`).
 
 ### Debug reference
