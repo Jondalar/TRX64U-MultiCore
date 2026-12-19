@@ -142,7 +142,7 @@ planfile() { # planfile <host yes|no>: $HANDOFF/plan.json naming the host or not
   python3 - "$W/handoff/plan.json" "$1" <<'PYP'
 import json, sys
 dst, h = sys.argv[1:]
-json.dump({"version": 1, "host": h == "yes", "aux": False, "dfx": [], "large": [], "apps": {}, "limits": {"host": 150, "core": 45, "large": 120},
+json.dump({"version": 1, "host": h == "yes", "aux": False, "dfx": [], "large": [], "apps": {}, "limits": {"host": 150, "aux": 45, "large": 120},
            "lanes": {"host": h == "yes", "dfx": [], "large": []}}, open(dst, "w"))
 PYP
 }

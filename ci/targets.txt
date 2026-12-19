@@ -9,8 +9,9 @@
 #
 # limit <kind> <minutes>: one Vivado run of that kind may take at most this long; on expiry it is stopped, that target
 # is red and the stage goes on with the next (Alex, 2026-10-25: "Ich denk zu lange. Aber lass mal so starten.").
-# host = the flat host build, large = one flat core build (every core is large since T284).
+# host = the flat host build, aux = one aux design (ddr2_test, hdmi_test), large = one flat core build (every core is large since T284).
 limit host  150
+limit aux   45
 limit large 120
 
 # <pathspec> -> <target>...      (git pathspec from the repository root; a path matches every row it fits)

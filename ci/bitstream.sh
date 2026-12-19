@@ -57,10 +57,10 @@ build_design() {
   # (without it: "CRITICAL WARNING [Common 17-183] Failed to open handle build/vivado.log")
   mkdir -p "$b"
   rm -f "$b/vivado.rc" "$b/$bitn.bit"
-  (cd "$d" && vivado_limited core "$b/vivado.rc" vivado -mode batch -nojournal -log "${TRX_BUILD:-build}/vivado.log" -source build.tcl) | vivado_filtered
+  (cd "$d" && vivado_limited aux "$b/vivado.rc" vivado -mode batch -nojournal -log "${TRX_BUILD:-build}/vivado.log" -source build.tcl) | vivado_filtered
   if [ "$(cat "$b/vivado.rc" 2>/dev/null)" = 124 ]; then
     echo "$n: stopped at the time limit"
-    mark_red "$stage" "aux-$n" "timeout (stopped at the limit of a core run)"; return 1
+    mark_red "$stage" "aux-$n" "timeout (stopped at the limit of an aux run)"; return 1
   fi
   if ! test -f "$b/$bitn.bit"; then
     echo "no bitstream for $n; post-synthesis utilization:"
