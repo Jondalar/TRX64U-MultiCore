@@ -1326,6 +1326,7 @@ bool rc_source_url(const char *typed, char *out, int cap, char *name, int ncap) 
 // this rig's. g_rig_fh: 0 a tidy drive (the three slots, files in one run, no lost cluster), 1 a fragmented one (the application slot split, lost clusters, a
 // core larger than the setting), 2 the same without the lost clusters; freeing the lost clusters turns 1 into 2, a compaction (its progress in steps) makes it tidy.
 int g_rig_fh;
+bool g_rig_fh_copy = true;                          // T327 Q10: a core copy (/legacy/fullcore.*) is on the rig's drive; fh_delete_core_copy removes it and says so only when it was there
 static uint32_t g_rig_app_slot = 512;
 uint32_t hs_app_slot(void) { return g_rig_app_slot; }
 bool hs_app_slot_set(uint32_t c) { if (c < 256 || c > 1024) return false; g_rig_app_slot = c; return true; }
@@ -1429,6 +1430,7 @@ bool fh_check(const FhIo &, const FhConfig &cfg, const FhCoreApp *cores, int nco
         h->over[h->over_n++] = big;
         h->over_max = 600;
     }
+    h->core_copy = g_rig_fh_copy;
     h->map = m;
     return true;
 }
@@ -1462,7 +1464,7 @@ bool fh_compact(const FhIo &, FhSink &, fh_progress_t prog, void *pctx, FhResult
     r->compacted = true;
     return true;
 }
-bool fh_delete_core_copy(const FhIo &) { return true; }
+bool fh_delete_core_copy(const FhIo &) { const bool had = g_rig_fh_copy; g_rig_fh_copy = false; return had; }
 bool fh_restore_due(const FhIo &, FhSink &) { return false; }
 bool fh_restore(const FhIo &, FhSink &, fh_progress_t, void *, FhResult *r) { memset(r, 0, sizeof(*r)); r->why = "no backup"; return false; }
 // the drive's lock (guardnote.h, flashhealth_board.h): the rig has one task and no FTP server

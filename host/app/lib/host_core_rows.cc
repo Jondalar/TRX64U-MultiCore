@@ -1005,7 +1005,9 @@ int hc_set_kinds_of_tab(int tab, int *k)
         k[n++] = SK_FHBACKUP;                    // T327 D7
         k[n++] = SK_FREELOST;
         k[n++] = SK_COMPACT;
-        k[n++] = SK_DELCOPY;
+        if (hc_nav().stab != 2 || hc_fh_has_copy()) {   // T327 Q10: only with a core copy on the drive (the shown tab reads it; another tab is not drawn)
+            k[n++] = SK_DELCOPY;
+        }
         k[n++] = SK_FORMAT;                      // T327 D10
         break;
     case 3:                                      // T328 D14: Show test entries, then the registries (the official one first), then the row that adds one
@@ -1045,6 +1047,8 @@ int hc_set_divider(int tab)
     return -1;
 }
 
+bool hc_set_is_action(int kind) { return kind == SK_FREELOST || kind == SK_COMPACT || kind == SK_DELCOPY || kind == SK_FORMAT; }
+
 int hc_set_foot(void)
 {
     if (hc_nav().pw_ask) {
@@ -1062,7 +1066,7 @@ int hc_set_foot(void)
         }
         int k[HC_SET_KINDS_CAP];
         const int n = hc_set_kinds(k), i = hc_nav().ssel;
-        if (i >= 0 && i < n && (k[i] == SK_FREELOST || k[i] == SK_COMPACT || k[i] == SK_DELCOPY || k[i] == SK_FORMAT)) {
+        if (i >= 0 && i < n && hc_set_is_action(k[i])) {
             return HCF_SET_ACT;
         }
     }
@@ -1189,14 +1193,22 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         snprintf(v, sizeof(v), "%s", hc_fh_backup_text());
         help = "LEFT/RIGHT: DDR2 (fast) or the SD card / USB stick (survives a power cut).";
         break;
-    case SK_FREELOST:
+    case SK_FREELOST: {
         name = hc_set_name(SK_FREELOST);
-        help = "RETURN gives the clusters back that the FAT marks used and no file holds. No file changes.";
+        const char *why = hc_nav().stab == 2 ? hc_fh_free_why(0) : 0;     // Q8: while there is nothing to free (or the drive cannot be), the help says it
+        help = why ? why : "RETURN gives the clusters back that the FAT marks used and no file holds. No file changes.";
         break;
-    case SK_COMPACT:
+    }
+    case SK_COMPACT: {
         name = hc_set_name(SK_COMPACT);
+        const char *why = hc_nav().stab == 2 ? hc_fh_compact_why(0) : 0;
+        if (why) {
+            help = why;
+            break;
+        }
         help = "RETURN asks first, then every file of /Flash is copied to the backup place and written back in one run each: the free space becomes one run. <- stops it before it deletes.";
         break;
+    }
     case SK_DELCOPY:
         name = hc_set_name(SK_DELCOPY);
         help = "RETURN asks first, then the copy of the last large core in /Flash/legacy is deleted. It is a cache: the next start of a large core writes it again.";

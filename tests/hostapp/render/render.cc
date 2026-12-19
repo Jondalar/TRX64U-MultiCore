@@ -4963,6 +4963,8 @@ static void picnote(const char *out)
 bool hc_fh_busy(void);                                            // host_core_fh.h
 extern int hostui_test_job_state(void);
 extern bool hostui_test_fh_widths(int *val_w, int *note_w, int *help_w);
+extern bool hostui_test_fh_bar(int *col_x1, int *col_x2, int *bar_x1, int *bar_y1, int *bar_x2, int *bar_y2, int *leg_x1, int *leg_y1, int *leg_x2, int *leg_y2);   // T327 Q9
+extern bool g_rig_fh_copy;                                         // T327 Q10: the rig drive holds a core copy
 #include "flashhealth_whys.h"                                   // the reasons the Flash page prints, measured at 480p (UX review 2026-12-18)
 #include "host_core_fh.h"
 #include "guardnote.h"                                           // FDRIVE_BOOT_WHO: the holder the boot check names
@@ -5617,6 +5619,7 @@ static void scenarios_ui2(const char *out)
         // as trx_lbl_set measures it: the text's width in the label's font against the width the page gives the label (a wider text is cut with "...")
         auto tw = [&](const char *t) { lv_point_t sz; lv_text_get_size(&sz, t, f14, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE); return (int)sz.x + 4; };
         int nbad = 0, nchk = 0, widest = 0;
+        bool q8_ok = false;
         auto fit = [&](const char *what, const char *t, int maxw) {
             nchk++;
             const int w = tw(t);
@@ -5701,6 +5704,54 @@ static void scenarios_ui2(const char *out)
           hc_fh_note_compact(r, false, true, q, sizeof(q)); fit("files in the backup", q, nw);
           r.backup_left = false; r.restored = true;
           hc_fh_note_compact(r, false, false, q, sizeof(q)); fit("files back", q, nw); }
+        // T327 Q8: what Free lost clusters and Compact say before any question, in every state the page can hold: each is one line at 480p (as a note) and at most two lines (as the help of the row)
+        int q8n = 0;
+        {
+            char t[160];
+            int tn;
+            auto q8 = [&](const char *what, bool ft, bool pend = false) {
+                const bool a = ft ? hc_fh_free_reason(h, t, sizeof(t), &tn) : hc_fh_compact_reason(h, pend, t, sizeof(t), &tn);
+                if (!a) return false;
+                q8n++;
+                fit(what, t, nw);
+                lv_point_t sz; lv_text_get_size(&sz, t, f14, 0, 0, hw, LV_TEXT_FLAG_NONE);
+                if (sz.y > 2 * lv_font_get_line_height(f14)) { nbad++; printf("  help wraps to more than two lines at 480p: %s\n", t); }
+                return true;
+            };
+            h = FhHealth(); fresh(); h.walk_exact = true; h.compactable = true;
+            const bool tidy_f = q8("free: none lost", true) && !strcmp(t, "No lost clusters: nothing to free.");
+            const bool tidy_c = q8("compact: tidy", false) && !strcmp(t, "Nothing to compact: the free space is one run.");
+            h.largest_free = 88888; h.packed = true;
+            const bool pack_c = q8("compact: packed", false) && !strcmp(t, "Packed already: bad or unfreeable clusters split the free space.");
+            h.packed = false;
+            const bool open_c = !hc_fh_compact_reason(h, false, t, sizeof(t), &tn);                      // split free space, not packed: Compact has work
+            h.packed = true; h.cut_rewrite = true;
+            const bool cut_c = !hc_fh_compact_reason(h, false, t, sizeof(t), &tn);                       // a cut rewrite: Compact writes it back
+            h.cut_rewrite = false;
+            const bool pend_c = !hc_fh_compact_reason(h, true, t, sizeof(t), &tn);                       // a backup waits on the backup place: the same
+            h.lost_freeable = 7; h.lost = 7;
+            const bool lost_ok = !hc_fh_free_reason(h, t, sizeof(t), &tn) && !hc_fh_compact_reason(h, false, t, sizeof(t), &tn);   // lost clusters: Free lost has work, Compact frees them first
+            h.lost_freeable = 0; h.lost = 0;
+            h.slot[FH_SLOT_APP].one_run = false;
+            const bool slot_c = !hc_fh_compact_reason(h, false, t, sizeof(t), &tn);                      // the application slot in pieces: a rewrite makes it one run
+            h.slot[FH_SLOT_APP].one_run = true;
+            bool dmg = true;
+            for (int torn = 0; torn < 2; torn++) {
+                h.damaged = 99999; h.torn = torn; h.walk_exact = false; h.compactable = false; h.not_compactable = torn ? DIR_DAMAGED_TEXT : DAMAGED_TEXT;
+                dmg = dmg && q8(torn ? "free: directory damaged" : "free: FAT damaged", true) && !strcmp(t, torn ? DIR_DAMAGED_TEXT : DAMAGED_TEXT) && tn == HCT_BAD;
+                dmg = dmg && q8(torn ? "compact: directory damaged" : "compact: FAT damaged", false) && !strcmp(t, torn ? DIR_DAMAGED_TEXT : DAMAGED_TEXT) && tn == HCT_BAD;
+                dmg = dmg && !hc_fh_compact_reason(h, true, t, sizeof(t), &tn);                          // damaged, but a cut rewrite's restore may run
+            }
+            h.damaged = 0; h.torn = 0; h.walk_exact = false; h.incomplete = true;
+            q8("free: a folder too deep", true);
+            h.incomplete = false;
+            q8("free: file system errors", true);
+            h.walk_exact = true;
+            const char *const *wl = 0;
+            const int nwl = fh_page_whys(&wl);
+            for (int i = 0; i < nwl; i++) { h.compactable = false; h.not_compactable = wl[i]; q8(wl[i], false); }
+            q8_ok = tidy_f && tidy_c && pack_c && open_c && cut_c && pend_c && lost_ok && slot_c && dmg;
+        }
         // the steps of the settings and the slot's note, at the largest values
         { char m[200]; hs_app_slot_set(960); hc_fh_app_slot_step(1, m, sizeof(m)); fit("slot step", m, nw); hs_app_slot_set(512); fh_board_set_app_clusters(512);
           hc_fh_backup_step(m, sizeof(m)); fit("backup step", m, nw); hc_fh_backup_step(m, sizeof(m)); fit("backup step", m, nw); hc_fh_backup_step(m, sizeof(m)); }
@@ -5731,6 +5782,7 @@ static void scenarios_ui2(const char *out)
         set_pick("Backup while compacting"); foot = foot && foot_is(chg);
         set_pick("Protect Flash from updates"); foot = foot && foot_is(chg);
         for (const char *row : { "Free lost clusters", "Compact", "Delete the core copy", "Format flash drive" }) { set_pick(row); foot = foot && foot_is(run); }
+        g_rig_fh = 2; hc_fh_invalidate();                       // Q8: a tidy drive refuses Compact before the question: the job runs on a split one
         static std::string job_foot, write_foot;
         g_rig_fh_tick = [](int pct) { if (pct == 10) job_foot = hostui_test_foot(); if (pct == 60) write_foot = hostui_test_foot(); };
         set_pick("Compact"); hostui_test_key(KEY_RETURN); hostui_test_key(KEY_RETURN);
@@ -5743,6 +5795,94 @@ static void scenarios_ui2(const char *out)
         hostui_test_key('3');
         printf("ux flash foot: change \"%s\", run \"%s\", job \"%s\", write-back \"%s\"\n", chg.c_str(), run.c_str(), job_foot.c_str(), write_foot.c_str());
         ui2("T327", "S7", foot, "UX review 2026-12-18: the foot of tab 3: a settings row \"LEFT/RIGHT or RETURN change\", an action row (Free lost clusters, Compact, Delete the core copy, Format flash drive) \"RETURN run\", a running Compact \"<- stops\" only while the files are backed up and \"Writing the drive: do not power off\" from the write-back on; tabs 1, 2 and 4 unchanged");
+        ui2("T327", "Q8", q8_ok && q8n > 30, "the reasons Free lost clusters and Compact give before any question, from the check: none lost, tidy, packed already, damaged FAT or directory, every reason the flash code gives; "
+            "a cut rewrite, a waiting backup, lost clusters or a split application slot are never refused; every text one line at 480p (as the note) and two at most (as the help)");
+// ---- T327 Q7, Q8 (on the page), Q9, Q10 (Alex 2026-12-19)
+        {
+            auto question = [&]() { return strstr(hostui_test_set_text(-2), "RETURN = yes") != 0; };
+            auto note_is = [&](const char *t) { return strcmp(hostui_test_set_text(-2), t) == 0; };
+            // Q7: RIGHT and LEFT run no action row; RETURN does. A settings row keeps LEFT/RIGHT
+            g_rig_fh_copy = true; g_rig_fh = 1; hc_fh_invalidate();
+            bool q7 = true;
+            set_pick("Free lost clusters"); hostui_test_key(KEY_RIGHT); hostui_test_key(KEY_LEFT); hostui_test_key(KEY_SPACE);
+            q7 = q7 && g_rig_fh == 1 && !question() && !has("Freed");
+            set_pick("Compact"); hostui_test_key(KEY_RIGHT); q7 = q7 && !question() && !hc_fh_busy(); hostui_test_key(KEY_LEFT); q7 = q7 && !question();
+            set_pick("Delete the core copy"); hostui_test_key(KEY_RIGHT); q7 = q7 && !question() && g_rig_fh_copy;
+            set_pick("Format flash drive"); hostui_test_key(KEY_RIGHT); q7 = q7 && !question();
+            set_pick("Compact"); hostui_test_key(KEY_RETURN); q7 = q7 && question(); hostui_test_key(KEY_ESCAPE);
+            set_pick("Application slot"); hostui_test_key(KEY_RIGHT); const bool slot_moves = hs_app_slot() == 576; hostui_test_key(KEY_LEFT);
+            set_pick("Free lost clusters"); hostui_test_key(KEY_RETURN); q7 = q7 && g_rig_fh == 2;                  // RETURN runs it
+            q7 = q7 && slot_moves && hs_app_slot() == 512;
+            ui2("T327", "Q7", q7, "on Free lost clusters, Compact, Delete the core copy and Format flash drive RIGHT, LEFT and SPACE do nothing (no question, nothing runs); RETURN runs Free lost and asks for Compact; "
+                "Application slot keeps LEFT/RIGHT");
+            // Q8 on the page: a tidy drive says it at once, no question, no backup; Compact on a split drive asks; the help line names the reason
+            g_rig_fh = 0; hc_fh_invalidate();
+            set_pick("Free lost clusters");
+            bool q8p = strstr(hostui_test_set_text(-1), "No lost clusters: nothing to free.") != 0;
+            hostui_test_key(KEY_RETURN);
+            q8p = q8p && note_is("No lost clusters: nothing to free.") && !question() && g_rig_fh == 0 && !hc_fh_busy();
+            set_pick("Compact");
+            q8p = q8p && strstr(hostui_test_set_text(-1), "Nothing to compact: the free space is one run.") != 0;
+            const int tk0 = g_bench_ticks;
+            hostui_test_key(KEY_RETURN);
+            q8p = q8p && note_is("Nothing to compact: the free space is one run.") && !question() && !hc_fh_busy() && g_bench_ticks == tk0;   // no backup ran (the rig's compaction counts ticks)
+            g_rig_fh = 2; hc_fh_invalidate();
+            set_pick("Free lost clusters");
+            q8p = q8p && strstr(hostui_test_set_text(-1), "No lost clusters") != 0;                      // no lost cluster there either
+            set_pick("Compact");
+            q8p = q8p && strstr(hostui_test_set_text(-1), "RETURN asks first") != 0;
+            hostui_test_key(KEY_RETURN);
+            q8p = q8p && question(); hostui_test_key(KEY_ESCAPE);
+            g_rig_fh = 1; hc_fh_invalidate();
+            set_pick("Free lost clusters");
+            q8p = q8p && strstr(hostui_test_set_text(-1), "RETURN gives the clusters back") != 0;
+            ui2("T327", "Q8", q8p, "on the page: a tidy drive answers Free lost clusters and Compact with the reason in the note and in the row's help, no question, no job, no backup; with lost clusters or a split drive the row runs / asks as before");
+            // Q9: one bar over the whole value column; the legend under it, not over it; the page does not grow
+            bool q9 = true;
+            auto bar_ok = [&](const char *when) {
+                int c1, c2, b1, by1, b2, by2, l1, ly1, l2, ly2;
+                g_rig_fh = 1; hc_fh_invalidate();
+                hostui_test_key('2'); hostui_test_key('3');
+                if (!hostui_test_fh_bar(&c1, &c2, &b1, &by1, &b2, &by2, &l1, &ly1, &l2, &ly2)) { printf("  Q9 %s: no bar\n", when); return false; }
+                int px1, py1, px2, py2, rx1, ry1, rx2, ry2, nx1, ny1, nx2, ny2;
+                const bool geo = hostui_test_set_geo(-3, &px1, &py1, &px2, &py2) && hostui_test_set_geo(0, &rx1, &ry1, &rx2, &ry2) && hostui_test_set_geo(-2, &nx1, &ny1, &nx2, &ny2);
+                int last = 0;
+                for (int i = 0; i < 12 && hostui_test_set_geo(i, &rx1, &ry1, &rx2, &ry2); i++) last = i;
+                hostui_test_set_geo(last, &rx1, &ry1, &rx2, &ry2);
+                const bool span = b1 == c1 && b2 == c2;                                  // the segments tile the value column from its left edge to its right
+                const bool one_band = (by2 - by1 + 1) <= 12 && by2 >= by1;                // a single bar, not two stacked rows
+                const bool legend_under = ly1 > by2 && l1 >= c1 && l2 <= c2;               // under the bar, inside the column: no overlap
+                const bool inside = geo && ry2 <= py2 && ny2 <= py2 && last >= 5;          // the action rows and the note stay on the page
+                printf("  Q9 %s: column %d..%d, bar %d..%d y %d..%d, legend %d..%d y %d..%d, last row bottom %d, note bottom %d, page bottom %d\n", when, c1, c2, b1, b2, by1, by2, l1, l2, ly1, ly2, ry2, ny2, py2);
+                return span && one_band && legend_under && inside;
+            };
+            hostui_test_mode(VID_SYS_NTSC60, VID_HDMI_480_576); q9 = bar_ok("480p") && q9;
+            hostui_test_mode(VID_SYS_PAL50, VID_HDMI_1080P); q9 = bar_ok("1080p") && q9;
+            hostui_test_mode(VID_SYS_NTSC60, VID_HDMI_480_576);
+            ui2("T327", "Q9", q9, "the drive map is one bar from the left to the right edge of the value column (480p and 1080p), its legend in a line under it inside the column, the last action row and the note inside the page");
+            // Q10: the row only with a copy
+            hostui_test_key('3');
+            bool q10 = true;
+            g_rig_fh = 0; g_rig_fh_copy = false; hc_fh_invalidate();
+            std::string nocopy = tab_rows(3);
+            q10 = q10 && nocopy.find("settings.delcopy|") == std::string::npos && nocopy.find("settings.compact|") != std::string::npos && nocopy.find("settings.format|") != std::string::npos;
+            set_pick("Format flash drive");
+            q10 = q10 && foot_is(run);
+            for (int i = 0; i < 3; i++) hostui_test_key(KEY_DOWN);
+            { char b[1024]; int sel = -1; hostui_test_settings(b, sizeof(b)); sscanf(b, "sel=%d|", &sel); int kk[HC_SET_KINDS_CAP]; q10 = q10 && sel >= 0 && sel < hc_set_kinds(kk); }
+            { char m[160]; q10 = q10 && !hc_fh_delete_copy(m, sizeof(m)) && !strcmp(m, "There is no core copy on the drive"); }              // nothing removed: no success
+            g_rig_fh_copy = true; hc_fh_invalidate();
+            std::string withcopy = tab_rows(3);
+            q10 = q10 && withcopy.find("settings.delcopy|") != std::string::npos;
+            set_pick("Delete the core copy"); hostui_test_key(KEY_RETURN); q10 = q10 && question(); hostui_test_key(KEY_RETURN);
+            q10 = q10 && note_is("Core copy deleted; the next large core start writes it again") && !g_rig_fh_copy;
+            std::string gone = tab_rows(3);
+            { char b[1024]; int sel = -1; hostui_test_settings(b, sizeof(b)); sscanf(b, "sel=%d|", &sel); int kk[HC_SET_KINDS_CAP]; q10 = q10 && sel >= 0 && sel < hc_set_kinds(kk) && kk[sel] == SK_FORMAT; }   // the selection stays on a row: the one that took its place
+            q10 = q10 && gone.find("settings.delcopy|") == std::string::npos && foot_is(run);
+            g_rig_fh_copy = true; hc_fh_invalidate();
+            ui2("T327", "Q10", q10, "no core copy on the drive: no row Delete the core copy, the selection and the foot stay right, a delete reports \"There is no core copy\" and no success; with a copy the row is there, "
+                "deleting it says \"Core copy deleted\" and the row goes, the selection on the row after it");
+        }
         hostui_test_mode(VID_SYS_PAL50, VID_HDMI_1080P);
     }
 

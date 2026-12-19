@@ -5,6 +5,7 @@
 #include "host_core_flow.h"
 #include "hostsetup.h"
 #include "flashhealth_board.h"
+#include "flashhealth_whys.h"
 #include "guardnote.h"
 #include <stdio.h>
 #include <string.h>
@@ -23,6 +24,9 @@ bool g_busy;
 bool g_stop_ok;                                                    // a stop request (<-) is honoured at this point of the job: only while the files are backed up, before anything is deleted
 bool g_cut;                          // the drive's marker: a rewrite was cut, its files are in its backup (Compact writes them back)
 char g_note[200];                    // D6: the note of a core larger than the setting (the page's line is short, the note says it whole)
+bool g_copy;                         // T327 Q10: a core copy is on the drive (the row "Delete the core copy" is shown only then)
+char g_free_why[120], g_compact_why[120];   // T327 Q8: why Free lost / Compact have nothing to do or cannot run, said before any question ("" when they can run)
+int g_free_tone, g_compact_tone;
 
 void copy(char *d, int n, const char *s) { snprintf(d, (size_t)n, "%s", s ? s : ""); }
 
@@ -65,6 +69,8 @@ void check(void)
     memset(&g_v, 0, sizeof(g_v));
     g_total = 0;
     g_note[0] = 0;
+    g_copy = false;
+    g_free_why[0] = g_compact_why[0] = 0;
     const char *lab[HC_FH_LINES] = { "Largest free run", "Lost / bad", "Slots", "Check" };
     for (int i = 0; i < HC_FH_LINES; i++) {
         copy(g_v.lab[i], sizeof(g_v.lab[i]), lab[i]);
@@ -100,6 +106,14 @@ void check(void)
     }
     g_v.ok = true;
     g_cut = h.cut_rewrite;
+    g_copy = h.core_copy;
+    {                                                              // Q8: the backup of a cut rewrite on the backup place too (Compact writes it back): read with the page, never at a key
+        FhSink *pend = fh_board_find_backup(io);
+        const bool pending = pend != 0;
+        delete pend;
+        hc_fh_free_reason(h, g_free_why, (int)sizeof(g_free_why), &g_free_tone);
+        hc_fh_compact_reason(h, pending, g_compact_why, (int)sizeof(g_compact_why), &g_compact_tone);
+    }
     g_total = h.map ? (h.total > FH_MAP_MAX ? FH_MAP_MAX : h.total) : 0;
     if (g_total) {
         memcpy(g_map, h.map, g_total);
@@ -221,6 +235,95 @@ void hc_fh_texts(const FhHealth &h, HcFhView *v, char *note, int ncap)
     }
 }
 
+
+// T327 Q8: what Free lost clusters and Compact say BEFORE any question, from the check the page holds (never by running the action). The text is the one line the note shows;
+// the same line is the help of the row while it applies. `tone`: HCT_MUTED nothing to do, HCT_WARN cannot run, HCT_BAD damaged.
+bool hc_fh_free_reason(const FhHealth &h, char *out, int n, int *tone)
+{
+    *tone = HCT_MUTED;
+    out[0] = 0;
+    if (!h.walk_exact) {                                           // as fh_free_lost refuses
+        if (h.damaged) {
+            copy(out, n, h.torn ? DIR_DAMAGED_TEXT : DAMAGED_TEXT);
+            *tone = HCT_BAD;
+        } else {
+            snprintf(out, (size_t)n, "Nothing freed: %s", h.incomplete ? FHW_A_FOLDER_IS_TOO_DEEP_NO_CLUS : FHW_THE_FILE_SYSTEM_HAS_ERRORS_B);
+            *tone = HCT_WARN;
+        }
+        return true;
+    }
+    if (!h.lost_freeable) {
+        FhResult r;
+        memset(&r, 0, sizeof(r));
+        hc_fh_note_free(r, true, out, n);                          // "No lost clusters: nothing to free."
+        return true;
+    }
+    return false;
+}
+
+bool hc_fh_compact_reason(const FhHealth &h, bool backup_pending, char *out, int n, int *tone)
+{
+    *tone = HCT_MUTED;
+    out[0] = 0;
+    if (h.cut_rewrite || backup_pending) {                         // the files of a cut rewrite are in its backup: Compact writes them back, whatever the drive looks like
+        return false;
+    }
+    if (h.damaged) {
+        copy(out, n, h.torn ? DIR_DAMAGED_TEXT : DAMAGED_TEXT);
+        *tone = HCT_BAD;
+        return true;
+    }
+    if (!h.compactable) {                                          // as fh_compact refuses
+        snprintf(out, (size_t)n, "Not compacted: %s", h.not_compactable ? h.not_compactable : "?");
+        *tone = HCT_WARN;
+        return true;
+    }
+    if (h.lost_freeable) {                                         // Compact frees them first
+        return false;
+    }
+    bool tidy = h.largest_free == h.free_sum || h.packed;          // as fh_compact decides that no rewrite is needed
+    for (int q = 0; q < FH_SLOTS; q++) {
+        tidy = tidy && (!h.slot[q].exists || h.slot[q].one_run || q == FH_SLOT_REC);
+    }
+    if (!tidy) {
+        return false;
+    }
+    FhResult r;
+    memset(&r, 0, sizeof(r));
+    r.split = h.largest_free < h.free_sum;
+    hc_fh_note_compact(r, true, false, out, n);                    // "Packed already: ..." or "Nothing to compact: the free space is one run."
+    return true;
+}
+
+const char *hc_fh_free_why(int *tone)
+{
+    if (!g_valid) {
+        check();
+    }
+    if (tone) {
+        *tone = g_free_tone;
+    }
+    return g_free_why[0] ? g_free_why : 0;
+}
+
+const char *hc_fh_compact_why(int *tone)
+{
+    if (!g_valid) {
+        check();
+    }
+    if (tone) {
+        *tone = g_compact_tone;
+    }
+    return g_compact_why[0] ? g_compact_why : 0;
+}
+
+bool hc_fh_has_copy(void)
+{
+    if (!g_valid) {
+        check();
+    }
+    return g_copy;
+}
 
 void hc_fh_init(const HcFhEnv *e)
 {
@@ -484,8 +587,10 @@ bool hc_fh_delete_copy(char *note, int n)
         return false;
     }
     g_stop_ok = false;
-    const bool ok = fh_delete_core_copy(io);
+    const bool had = g_copy;                                       // what the page showed when it offered the row
+    const bool ok = fh_delete_core_copy(io);                       // Q10: true only when a file was removed
     end_action();
-    copy(note, n, ok ? "Core copy deleted; the next large core start writes it again" : "The core copy could not be deleted");
+    copy(note, n, ok ? "Core copy deleted; the next large core start writes it again"
+                     : had ? "The core copy could not be deleted" : "There is no core copy on the drive");
     return ok;
 }
