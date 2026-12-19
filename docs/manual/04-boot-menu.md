@@ -28,7 +28,7 @@ asks for it, or when the core to start cannot start.
 | Chip | Meaning |
 |---|---|
 | `app <version>` | Version of the host application: `0.2.0+<commit>` for a build of `main` (SemVer from the file `VERSION`), `<branch>@<commit>` for a test build, `0.2.0` for a release (T172) |
-| `host <version>` | Version of the running host bitstream (a release: `0.3.0`). A test build adds the host key: `host <version> / <8 digits>`. The host contract is the major number of this version (a `.cor` for another contract does not start, 4.3.4); there is no separate `contract` chip |
+| `host <version>` | Version of the running host bitstream (a release: `0.3.0`). A test build adds the host key: `host <version> / <8 digits>`. There is no separate `contract` chip |
 | `SD` | Green when an SD card is present |
 | `USB` | Green when a USB medium is present |
 | `LAN <address>`, `WiFi <address>` or `no network` | The address of the cable (first) or of the WiFi. Green with an address |
@@ -51,7 +51,7 @@ the window.
 | `C` | The core has configs (the **RIGHT** key opens them, 4.11). The count shows in the config list, not in the row |
 | `auto` | The entry that starts at power-on with the boot behaviour `Auto`. Only that row shows it |
 | Pictogram | The state of the file (4.3): a green circle with a check mark, a yellow circle with a question mark, or a red circle with a cross |
-| Version | The version of a `.cor` (`0.9.0`, without a leading `v`) or `full firmware`. Right of it a small purple square names the type of the core: `L` for a large core, `P` for a partial one. The pictogram stands directly beside it |
+| Version | The version of a `.cor` (`0.9.0`, without a leading `v`) or `full firmware`. Right of it a small purple square names the type of the core: `L` for a large `.cor`; a `.cfw` has none. The pictogram stands directly beside it |
 
 4.2.2a The word of the state of the selected entry (4.3) shows in the status line under the list. When the selected entry has an auto config (a config marked auto, or a patch that fits), the line goes on
 with ` - RETURN starts with: <config>`; an entry without one shows the word alone. The path of an entry shows in
@@ -72,15 +72,13 @@ background. A badge shows `?` until the host has looked at the entry.
 
 | Badge | Colour | Meaning | Starts |
 |---|---|---|---|
-| `hash ok` | green | A `.cor` bundle. The file is the one that was checked when it was added | Yes |
-| `ready` | green | A full firmware (`.cfw`, `.ue2`, or a large `.cor` made by this project) that the host can start | Yes |
+| `ready` | green | A large `.cor` or a full firmware (`.cfw`, `.ue2`) that the host can start; for a `.cor` the file is the one that was checked when it was added | Yes |
 | `backup` | green | A large `.cor` that is a backup of this board's flash | Yes |
 | `foreign` | amber | A large `.cor` made on this board from a vendor firmware (13.5) | Yes |
 | `changed` | amber | The file differs from the file that was added (size, date or header). The host checks the file during the start | Yes |
 | `missing` | amber | The medium or the file is not there | No |
 | `unusable` | amber | The host refused the `.cfw` or `.ue2`. The File Browser says why (5.4) | No |
-| `contract <n> != <m>` | amber | The `.cor` is for host contract `<n>`. This host has `<m>` | No |
-| `other host` | amber | The `.cor` was routed against another host bitstream | No |
+| `partial core (0.3.x)` | amber | The `.cor` holds a partial bitstream of 0.3.x. This host starts large cores only | No |
 | `damaged` | red | The file is not a usable bundle | No |
 | `?` | grey | Not looked at yet | Yes |
 
@@ -89,8 +87,7 @@ background. A badge shows `?` until the host has looked at the entry.
 4.3.3 An entry that does not start shows the note `this entry cannot be started (see its badge)` when you press
 **RETURN**.
 
-4.3.4 A `.cor` of one release fits only the host of that release. Replace such a `.cor` with the file of the matching
-release. Remove the old entry (7.2).
+4.3.4 A partial `.cor` from 0.3.x does not start on a host of 0.4.x. Install its large version (F5 Download, chapter 6) and remove the old entry (7.2).
 
 4.3.5 The host looks at a `missing` entry again when a medium appears.
 
@@ -184,7 +181,7 @@ flash could not be protected (...); nothing was started`.
 | 7 | `Auto`: no auto entry. `Last`: no core recorded, or the recorded core is not in the menu any more | Menu with a note |
 | 8 | The file of the core to start is missing | Menu with a note |
 | 9 | The file changed | Menu with a note |
-| 10 | The entry is refused (contract, host, no bundle) | Menu with a note |
+| 10 | The entry is refused (partial core, no bundle) | Menu with a note |
 | 11 | The config to start with is a patch (`.txp`) and its ESP32 question is due (4.7.6) | Menu; the core starts at once with the question |
 | 12 | None of the above | The core starts at once, with its patch if its config is one |
 
@@ -234,8 +231,7 @@ The picture is the 960 x 540 canvas: in the compact modes (4.10) it is not saved
 
 ## 4.9 What the host does when it starts a core
 
-4.9.1 For a `.cor` the host checks the bundle (SHA-256, contract), switches the old core off, sends the partial bitstream
-of the core through the ICAP, hands over and jumps to the application of the core.
+4.9.1 For a `.cor` the host checks the bundle (SHA-256), writes the core's bitstream into the flash drive's scratch file when the file differs, stages the application, writes the hand-over page and starts the core with IPROG. The core application then runs.
 
 4.9.2 For a full firmware the host copies the image into the flash drive area, checks it, hands over and reloads the FPGA.
 
