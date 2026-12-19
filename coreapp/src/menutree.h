@@ -20,7 +20,7 @@ enum EntryKind {
     EK_SETTING,         // a descriptor setting
     EK_INFO,            // a read-only line of the system information
     EK_RESET_HOST,      // fixed: Reset to host defaults (D10)
-    EK_RESTART_CORE,    // fixed: Restart core / Reload core - the start path again without the host (T104 Alex 2026-10-23, 5.14)
+    EK_RESTART_CORE,    // fixed: Restart core - the start path again without the host (T104 Alex 2026-10-23, 5.14)
     EK_RETURN_HOST,     // fixed: Return to host menu (D13)
     EK_BUG_REPORT,      // fixed: Bug report - the state dump to /sd/report (T162 P1)
     EK_WIFI,            // fixed, in the system tab (F8) of every core: WiFi On / Off, switched live and not stored; the line under it shows state, network, address (T184 D3)
@@ -59,7 +59,7 @@ enum TabWidget {
 // What a fixed entry is, as data: the operation RETURN runs, the states its row shows, the words that tell how it went. The controller reads this and knows no operation by name.
 struct FixedDef {
     int kind;                       // EntryKind
-    int variant;                    // MenuEntry::index (a build variant: "Reload core" and "Restart core" differ in the words)
+    int variant;                    // MenuEntry::index
     const char *op;                 // RETURN runs it (null: a flow of the controller's own: the sets, the way back to the host)
     const char *pre_op;             // runs before it and stops the entry when it fails (the media are written back before the core is left)
     const char *value_state;        // the row's value: this state's text
@@ -141,21 +141,18 @@ extern const char *const menu_info_labels[];     // null-terminated
 // return_host: the fixed "Return to host menu" entry exists only where an ICAP loader can take the FPGA back to the host (T104.2 D2): not on
 // the monolith, which has no host to return to.
 //
-// reload_core: the F8 entry of a core that came from a .cor on a host with an ICAP loader is "Reload core" (its partial bitstream is loaded again,
-// T104 5.14); a flat build keeps "Restart core". Same entry kind either way.
-//
 // mm: what libraries, applications and the description contribute and how the description lays out the route (contrib.h); null: the default
 // route with nothing added - every core of today, and its golden dump.
 struct MenuMerge;
 // vis: does the condition of a setting's show_state or a node's hide hold now (true: yes). With it a page, and the row that opens it, is left out while none of its
 // rows is listed (a page of a chip that is not there); without it every page that has a row is built.
 typedef bool (*MenuVisFn)(void *user, const char *cond);
-void menu_build(const CoreDesc *d, MenuTree *t, bool return_host = true, bool reload_core = false, const MenuMerge *mm = 0, MenuVisFn vis = 0, void *vis_user = 0);
+void menu_build(const CoreDesc *d, MenuTree *t, bool return_host = true, const MenuMerge *mm = 0, MenuVisFn vis = 0, void *vis_user = 0);
 // T305 review: the System tab's fixed row of `kind` (EK_POWER_CYCLE, EK_POWER_OFF) stands in the menu of this merge: false where the core's own tree has an op node
 // of its label in that tab with no `when_state` and no `hide` (menutree.cc core_has_row). One rule for both places: menu_build leaves the fixed row and the action's
 // hotkey row out by it, hk_map_of gives the action no key.
 bool menu_fixed_stands(const MenuMerge *mm, int kind);
-// The tree of a running core application: return_host, reload_core and the merge are the context's (the board, the .cor, the libraries).
+// The tree of a running core application: return_host and the merge are the context's (the board, the .cor, the libraries).
 struct CoreCtx;
 void menu_build_for(const CoreCtx *c, MenuTree *t, MenuVisFn vis = 0, void *vis_user = 0);
 // Takes entry `i` of a tab out of the tree; the tabs behind it keep their entries (T228 DC1: MenuCtl drops a flat list's row whose `hide` holds).

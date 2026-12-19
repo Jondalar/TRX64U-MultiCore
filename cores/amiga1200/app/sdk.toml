@@ -12,12 +12,11 @@ desc = "amiga1200_desc"
 render = true
 # TOML A: the core's own (gateware.toml, checked against the RTL by tools/rtl_check.py) and the blocks of the host's TOML A (gateware/host.toml: the A1200's flat design carries a copy of the host,
 # cores/amiga1200/mono/host) that the shared drivers (hw.cc) name: the host's mode register (cart_regs: am_init and am_release hold and release the machine through it), the ICAP blocks of the
-# loader and the partition control (the way back to the host is the IPROG of hw_return_to_host, and the release of the expansion port is hw_release_expansion_port, as in the shared app, which links
-# the block icap and partition for this core today), and audio_master (the host's master volume and tone: the rows Volume and Tone). No block iec_status, drive_a, c64cart, c64_debug, dma or cmd_if is
+# loader (the way back to the host is the IPROG of hw_return_to_host, as in the shared app), and audio_master (the host's master volume and tone: the rows Volume and Tone). No block iec_status, drive_a, c64cart, c64_debug, dma or cmd_if is
 # named: the A1200 has no IEC bus, no 1541, no cartridge, no ring, no DMA window and no command interface, so board.cc runs none of their probes in this app.
 toml_a = "gateware.toml"
 base_toml_a = "host.toml"
-base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "partition", "audio_master"]
+base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "audio_master"]
 
 # The core's own code: its descriptor and hooks (init, release, the poll and the pad operations, the register map). Its files are in cores/amiga1200/app/lib: amiga1200.cc is the A1200's record, as
 # cores/amiga/app/lib/amiga.cc is the A500's (the Amiga 500's own app, T239.5 D15).

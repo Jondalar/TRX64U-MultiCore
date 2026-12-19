@@ -92,14 +92,6 @@ size = 0x1C
 map = "icap"
 
 [[block]]
-name = "partition"
-module = "icap"
-owner = "base"
-address = 0x10060620
-size = 2
-map = "partition"
-
-[[block]]
 name = "audio_master"
 module = "audio_mixer"
 owner = "base"

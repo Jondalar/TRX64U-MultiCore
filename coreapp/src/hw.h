@@ -42,11 +42,6 @@ void hw_rocker_quiesce(void);
 // interrupts off as the last step before a jump into other firmware that this one has copied over its own heap: a frame received after it would land there.
 void hw_net_rx_stop(void);
 
-// T135 D6: releases the host's expansion port lock (icap region +0x21, bit 0). The lock is set at power-on and by every IPROG back to the host; a large
-// core's flat build carries the same lock, so its core application releases it before the machine runs. For a layer-2 core the host did it already
-// (it is one bit). No ICAP loader in the bitstream: nothing to release, nothing written.
-void hw_release_expansion_port(void);
-
 // "Joystick Input" (baseset.h): the host keyboard driver's joystick port (0: port 2, 1: port 1) and WASD mapping, in its registers and in the two globals the driver writes back
 // into them when the menu closes (keyboard_c64.cc).
 void hw_keyboard_joystick(uint8_t port, uint8_t wasd);

@@ -30,7 +30,7 @@ static void golden(const CoreDesc *d0, const char *name)
 {
     const CoreDesc *d = d0;
     MenuTree t;
-    menu_build(d, &t, true, false, 0);
+    menu_build(d, &t, true, 0);
     static char buf[262144];                             // a tree is a few hundred entries (the largest held 368; 32 KiB no longer held it)
     int n = menu_dump(d, &t, buf, sizeof(buf));
     CHECK(n > 0);
@@ -52,7 +52,7 @@ static void golden(const CoreDesc *d0, const char *name)
 static std::string task_place(const CoreDesc *d, const char *label)
 {
     MenuTree t;
-    menu_build(d, &t, true, false, 0);
+    menu_build(d, &t, true, 0);
     for (int a = 0; a < t.nareas; a++) {
         for (int b = 0; b < t.a[a].ntabs; b++) {
             const MenuTab &tb = t.a[a].tabs[b];
@@ -87,7 +87,7 @@ static void every_item_once(const CoreDesc *d0)
 {
     const CoreDesc *d = d0;
     MenuTree t;
-    menu_build(d, &t, true, false, 0);
+    menu_build(d, &t, true, 0);
     int seen_task = 0, seen_media = 0, seen_set = 0, seen_info = 0, seen_browser = 0, seen_fixed = 0, seen_mset = 0;
     int in_tabs = 0;
     for (int a = 0; a < t.nareas; a++) {
@@ -235,7 +235,7 @@ int main(int, char **argv)
             CHECK(strncasecmp(k, "WiFi", 4) && strncasecmp(k, "Wi-Fi", 5));
         }
         MenuTree t;
-        menu_build(d, &t, true, false, 0);
+        menu_build(d, &t, true, 0);
         int rows = 0;
         for (int i = 0; i < t.n; i++) {
             const MenuEntry &e = t.e[i];
@@ -261,7 +261,7 @@ int main(int, char **argv)
             const MenuMerge *mm = 0;
             const CoreDesc *d = *p;
             MenuTree t;
-            menu_build(d, &t, true, false, mm);
+            menu_build(d, &t, true, mm);
             n205++;
             int f5 = -1, f8 = -1, f1 = -1;
             for (int a = 0; a < t.nareas; a++) {
@@ -375,7 +375,7 @@ int main(int, char **argv)
         const CoreDesc *d1 = *p0;
         const CoreDesc *const *p = &d1;
         MenuTree t;
-        menu_build(*p, &t, true, false, 0);
+        menu_build(*p, &t, true, 0);
         for (int i = 0; i < t.n; i++) {
             const MenuEntry &e = t.e[i];
             bool own = false;

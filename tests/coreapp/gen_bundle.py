@@ -23,13 +23,18 @@ import cor_pack as C  # noqa: E402
 import descrec  # noqa: E402
 
 
-def bit_file():
-    hdr = C.BIT_MAGIC
-    for key in b"abcd":
-        txt = b"x" * 5 + b"\0"
-        hdr += bytes([key]) + struct.pack(">H", len(txt)) + txt
-    data = b"\xFF" * 8 + C.SYNC + bytes(range(256)) * 4
-    return hdr + b"e" + struct.pack(">I", len(data)) + data
+def large_bit():
+    """a full bitstream as scan_config accepts it (an IDCODE write and a sync word)"""
+    sync = struct.pack(">I", C.AXSS_SYNC)
+    idcode = struct.pack(">II", (1 << 29) | (2 << 27) | (C.REG_IDCODE << 13) | 1, C.IDCODE_XC7A50T)
+    data = b"\xFF" * 8 + sync + idcode + struct.pack(">I", 0x20000000) * 20
+    return data + bytes(-len(data) % 4)
+
+
+def pack(name, desc=None, libs=None, **kw):
+    """T284: every core is a large core; the id is the name's first word, lower case (the old kw of the partial packer are not used)"""
+    cid = "test" if name == "Test Machine" else name.split()[0].lower()
+    return C.pack_large(cid, name, "0.1", large_bit(), bytes(0x60 for _ in range(64)), desc=desc, libs=libs)
 
 
 def u2a(name, needs=(), kind=1, version=(1, 0), menu=b""):
@@ -89,7 +94,7 @@ def main(out):
     h60 = "".join(l for l in fam60.splitlines(True) if l.split("=")[0].strip() not in ("w60", "aspect_x60", "aspect_y60"))
     open(os.path.join(out, "desc_h60.bin"), "wb").write(descrec.compile_text(h60))
     app = bytes(0x60 for _ in range(64))
-    kw = dict(version="0.1", partial=bit_file(), app=app, load=0x30000, entry=0x30000, host_key="820eded2")
+    kw = {}
     menu_alpha = descrec.compile_text(open(os.path.join(gold, "menu_alpha.toml")).read())
     # Base 4.0 (T239.3 D58): no library file. The libraries a core links are the [[library]] of the TOML B of its app (--sizes of cor_pack): alpha (a menu with a poll, kept for the run
     # time: record 7), beta (no menu record: nothing in record 7) and gamma (a menu without a poll: the packer merges it into the description, record 7 stays out).
@@ -99,18 +104,15 @@ def main(out):
     menu_gamma = descrec.compile_text(open(os.path.join(gold, "menu_gamma.toml")).read())
     open(os.path.join(out, "menu_alpha.bin"), "wb").write(menu_alpha)
     open(os.path.join(out, "menu_gamma.bin"), "wb").write(menu_gamma)              # gamma's record on its own: the test links gamma with it where the bundle does not carry it
-    open(os.path.join(out, "new.cor"), "wb").write(C.pack(name="Test Machine", desc=desc, libs=alpha_libs, **kw))
+    open(os.path.join(out, "new.cor"), "wb").write(pack(name="Test Machine", desc=desc, libs=alpha_libs, **kw))
     # T104.2 D10: gamma has a menu without a poll, so the packer merges it into the description; the record names it
-    open(os.path.join(out, "merged.cor"), "wb").write(C.pack(name="Test Machine", desc=desc, libs=gamma_libs, **kw))
-    open(os.path.join(out, "old.cor"), "wb").write(C.pack(name="Test Machine", **kw))
-    open(os.path.join(out, "other.cor"), "wb").write(C.pack(name="Another Machine", desc=desc, libs=alpha_libs, **kw))
+    open(os.path.join(out, "merged.cor"), "wb").write(pack(name="Test Machine", desc=desc, libs=gamma_libs, **kw))
+    open(os.path.join(out, "old.cor"), "wb").write(pack(name="Test Machine", **kw))
+    open(os.path.join(out, "other.cor"), "wb").write(pack(name="Another Machine", desc=desc, libs=alpha_libs, **kw))
     # record 7 as the version 1 packers wrote it ("TRXL", 1, count, [len, library file]...): base 4.0 refuses it (tests/coreapp/test_libscan.cc, test_bundle.cc read its bytes)
     open(os.path.join(out, "libs_v1.bin"), "wb").write(b"TRXL" + struct.pack("<II", 1, 1) + struct.pack("<I", 8) + bytes(8))
     # a large core: the full bitstream is whatever scan_config accepts (an IDCODE write and a sync word)
-    sync = struct.pack(">I", C.AXSS_SYNC)
-    idcode = struct.pack(">II", (1 << 29) | (2 << 27) | (C.REG_IDCODE << 13) | 1, C.IDCODE_XC7A50T)
-    data = b"\xFF" * 8 + sync + idcode + struct.pack(">I", 0x20000000) * 20
-    bit = data + bytes(-len(data) % 4)
+    bit = large_bit()
     open(os.path.join(out, "large.cor"), "wb").write(C.pack_large("test", "Test Machine", "0.1", bit, bytes(0x60 for _ in range(64)), desc=desc, libs=alpha_libs))
     # T175, T260 D6: record 8 (the files a core installs on the card, coreapp/src/instfiles.cc) on a fixture core "instfiles": tests/coreapp/instfiles/sd (the files) and old (earlier shipped texts). No core
     # of the table carries record 8 (T260 D6: a real core's shipped files are a folder of its lane's delivery)
@@ -134,8 +136,8 @@ def main(out):
         blob = descrec.compile_text(open(toml).read(), toml)
         name = descrec.parse_desc(blob)["core"]["name"]
         open(os.path.join(app, cid + ".bin"), "wb").write(blob)
-        open(os.path.join(app, cid + ".cor"), "wb").write(C.pack(name=name, desc=blob, **kw))
-        open(os.path.join(app, cid + "_old.cor"), "wb").write(C.pack(name=name, **kw))
+        open(os.path.join(app, cid + ".cor"), "wb").write(pack(name=name, desc=blob, **kw))
+        open(os.path.join(app, cid + "_old.cor"), "wb").write(pack(name=name, **kw))
         # a core with an app of its own (cores/<core>/app/sdk.toml, linked with its own table) is compared in that app's unit (index_app_<core>.txt, one file per app: an app's table holds its own core only), the others in the shared app's (index.txt)
         own = os.path.exists(os.path.join(os.path.dirname(toml), "sdk.toml"))
         if own:
