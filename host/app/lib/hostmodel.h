@@ -60,7 +60,7 @@ public:
     virtual void field_focus(const char *key) = 0;
     // A value of the field set by name ("on", "off", "5", "720p", an address). 0 taken, else the reason in `why`.
     virtual int field_set(const char *key, const char *value, char *why, int n) = 0;
-    // The same as the key the row takes: dir -1 LEFT, +1 RIGHT or RETURN. Runs settings_change for the settings page, the WiFi page's own handler for its rows.
+    // The same as the key the row takes: dir -1 LEFT, +1 RIGHT or RETURN, 2 RETURN (an action row of F8 tab 3 takes only this: T327 Q7). Runs settings_change for the settings page, the WiFi page's own handler for its rows.
     virtual int field_step(const char *key, int dir, char *why, int n) = 0;
     // Named texts: "path" (browser), "title", "crumb", "footer", "note" (the line at the bottom), "detail" (the right panel of the browser).
     virtual bool text(const char *what, char *out, int n) = 0;

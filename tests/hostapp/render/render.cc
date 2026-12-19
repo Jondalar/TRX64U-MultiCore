@@ -1737,12 +1737,12 @@ static void scenarios_t139(const char *out)
             CHECK(g_flashfmt_calls == 0 && has("Not done. Nothing was changed.") && g_esp_calls == ec && g_esp_off_calls == eo);
         }
         power_row("Format flash drive");
-        hostui_test_key(KEY_RETURN); hostui_test_key(KEY_RETURN);
+        hostui_test_key(KEY_RETURN); g_bench_ticks += 100; hostui_test_key(KEY_RETURN);
         CHECK((g_flashfmt_calls == 1 && has("/Flash formatted. Copy your files back by FTP.") && g_esp_calls == ec && g_esp_off_calls == eo) ||
               (printf("format: calls %d\n", g_flashfmt_calls), false));
         g_flashfmt_ok = false;
         power_row("Format flash drive");
-        hostui_test_key(KEY_RETURN); hostui_test_key(KEY_RETURN);
+        hostui_test_key(KEY_RETURN); g_bench_ticks += 100; hostui_test_key(KEY_RETURN);
         CHECK(g_flashfmt_calls == 2 && has("Format failed: there is no flash drive"));
         g_flashfmt_ok = true;
         printf("T327 host: format row checked, fails so far %d\n", fails);
@@ -4964,6 +4964,8 @@ bool hc_fh_busy(void);                                            // host_core_f
 extern int hostui_test_job_state(void);
 extern bool hostui_test_fh_widths(int *val_w, int *note_w, int *help_w);
 extern bool hostui_test_fh_bar(int *col_x1, int *col_x2, int *bar_x1, int *bar_y1, int *bar_x2, int *bar_y2, int *leg_x1, int *leg_y1, int *leg_x2, int *leg_y2);   // T327 Q9
+extern bool g_rig_fh_torn, g_rig_fh_backup, g_rig_fh_refuse;         // the rig drive: a torn directory, a backup waiting, a core copy the drive refuses to remove
+extern int g_rig_fh_restores, g_rig_fh_probes;
 extern bool g_rig_fh_copy;                                         // T327 Q10: the rig drive holds a core copy
 #include "flashhealth_whys.h"                                   // the reasons the Flash page prints, measured at 480p (UX review 2026-12-18)
 #include "host_core_fh.h"
@@ -5595,6 +5597,7 @@ static void scenarios_ui2(const char *out)
         set_pick("Compact");
         hostui_test_key(KEY_RETURN);
         bool cq2 = strstr(hostui_test_set_text(-2), "Compact /Flash, backup in DDR2? RETURN = yes, <- = no") != 0;
+        g_bench_ticks += 100;
         hostui_test_key(KEY_RETURN);
         std::string t3 = tab_rows(3);
         bool compacted = strstr(hostui_test_set_text(-2), "Compacted 23 files: largest free run 1615 clusters (was 90)") != 0 && g_rig_fh == 0
@@ -5785,7 +5788,7 @@ static void scenarios_ui2(const char *out)
         g_rig_fh = 2; hc_fh_invalidate();                       // Q8: a tidy drive refuses Compact before the question: the job runs on a split one
         static std::string job_foot, write_foot;
         g_rig_fh_tick = [](int pct) { if (pct == 10) job_foot = hostui_test_foot(); if (pct == 60) write_foot = hostui_test_foot(); };
-        set_pick("Compact"); hostui_test_key(KEY_RETURN); hostui_test_key(KEY_RETURN);
+        set_pick("Compact"); hostui_test_key(KEY_RETURN); g_bench_ticks += 100; hostui_test_key(KEY_RETURN);
         g_rig_fh_tick = 0;
         foot = foot && job_foot == "<- stops" && write_foot == hc_foot(HCF_SET_WRITE) && write_foot.find("do not power off") != std::string::npos && write_foot.find("<-") == std::string::npos;   // the stop is honoured while the files are backed up; the write-back ignores it
         set_pick("Compact"); foot = foot && foot_is(run);         // the job is over: the row's own foot again
@@ -5874,14 +5877,96 @@ static void scenarios_ui2(const char *out)
             g_rig_fh_copy = true; hc_fh_invalidate();
             std::string withcopy = tab_rows(3);
             q10 = q10 && withcopy.find("settings.delcopy|") != std::string::npos;
-            set_pick("Delete the core copy"); hostui_test_key(KEY_RETURN); q10 = q10 && question(); hostui_test_key(KEY_RETURN);
+            set_pick("Delete the core copy"); hostui_test_key(KEY_RETURN); q10 = q10 && question();
+            hostui_test_key(KEY_RETURN); hostui_test_key(KEY_RETURN);               // M2 review: the key repeat of the RETURN that opened the question answers nothing
+            q10 = q10 && question() && g_rig_fh_copy;
+            g_bench_ticks += 100; hostui_test_key(KEY_RETURN);                      // a press of a person
             q10 = q10 && note_is("Core copy deleted; the next large core start writes it again") && !g_rig_fh_copy;
             std::string gone = tab_rows(3);
-            { char b[1024]; int sel = -1; hostui_test_settings(b, sizeof(b)); sscanf(b, "sel=%d|", &sel); int kk[HC_SET_KINDS_CAP]; q10 = q10 && sel >= 0 && sel < hc_set_kinds(kk) && kk[sel] == SK_FORMAT; }   // the selection stays on a row: the one that took its place
+            { char b[1024]; int sel = -1; hostui_test_settings(b, sizeof(b)); sscanf(b, "sel=%d|", &sel); int kk[HC_SET_KINDS_CAP]; q10 = q10 && sel >= 0 && sel < hc_set_kinds(kk) && kk[sel] == SK_COMPACT; }   // M2 review: the selection goes to the row before it, never to Format
             q10 = q10 && gone.find("settings.delcopy|") == std::string::npos && foot_is(run);
             g_rig_fh_copy = true; hc_fh_invalidate();
             ui2("T327", "Q10", q10, "no core copy on the drive: no row Delete the core copy, the selection and the foot stay right, a delete reports \"There is no core copy\" and no success; with a copy the row is there, "
                 "deleting it says \"Core copy deleted\" and the row goes, the selection on the row after it");
+            // ---- the review of Q7-Q10 (2026-12-19)
+            // M1: the reason is taken from the drive at the key, not from the page's last read
+            {
+                g_rig_fh_copy = true; g_rig_fh_backup = false; g_rig_fh_torn = false; g_rig_fh = 0; hc_fh_invalidate();
+                set_pick("Compact");
+                bool m1 = strstr(hostui_test_set_text(-1), "Nothing to compact") != 0;         // the page read a tidy drive
+                g_rig_fh = 2;                                                                  // ... FTP uploads then split the free space
+                hostui_test_key(KEY_RETURN);
+                m1 = m1 && question();                                                         // RETURN asks, it does not say "Nothing to compact" from the old read
+                hostui_test_key(KEY_ESCAPE);
+                g_rig_fh = 0; g_rig_fh_torn = true; hc_fh_invalidate();
+                set_pick("Compact");
+                m1 = m1 && strstr(hostui_test_set_text(-1), "Directory damaged") != 0;          // the page read a torn drive, no backup
+                g_rig_fh_backup = true;                                                        // a stick with the backup is put in after the read
+                const int r0 = g_rig_fh_restores;
+                hostui_test_key(KEY_RETURN);
+                m1 = m1 && question() && strstr(hostui_test_set_text(-2), "Write the rewrite back") != 0;   // Compact is the restore, not a refusal
+                g_bench_ticks += 100; hostui_test_key(KEY_RETURN);
+                m1 = m1 && g_rig_fh_restores == r0 + 1;
+                g_rig_fh_backup = false; g_rig_fh_torn = false; g_rig_fh = 0; hc_fh_invalidate();
+                // L7: the backup place is read when the tab opens and at the key, not at an Application slot step
+                hostui_test_key('2'); hostui_test_key('3');
+                const int pr0 = g_rig_fh_probes;
+                set_pick("Application slot"); hostui_test_key(KEY_RIGHT); hostui_test_key(KEY_LEFT); hostui_test_key(KEY_RIGHT); hostui_test_key(KEY_LEFT);
+                (void)hostui_test_set_text(-1);
+                const bool l7 = g_rig_fh_probes == pr0 && hs_app_slot() == 512;
+                set_pick("Compact"); hostui_test_key(KEY_RETURN);                            // the key probes once
+                const bool l7k = g_rig_fh_probes == pr0 + 1;
+                if (question()) hostui_test_key(KEY_ESCAPE);
+                ui2("T327", "L7", l7 && l7k, "review 2026-12-19: Application slot steps read the drive but not the backup place; the key on Compact reads it");
+                ui2("T327", "M1", m1, "review 2026-12-19: Compact asks on a drive that was split after the page read it; a backup that appears after the read makes Compact on a torn drive ask and take the restore path, not refuse");
+                g_rig_fh = 0; hc_fh_invalidate();
+            }
+            // M2: a key repeat does not answer the question of Compact or Format
+            {
+                bool m2 = true;
+                g_rig_fh = 2; g_rig_fh_copy = true; hc_fh_invalidate();
+                const int tk = g_bench_ticks;
+                set_pick("Compact"); hostui_test_key(KEY_RETURN); hostui_test_key(KEY_RETURN); hostui_test_key(KEY_RETURN);
+                m2 = m2 && question() && g_rig_fh == 2 && g_bench_ticks == tk;
+                hostui_test_key(KEY_ESCAPE);
+                g_flashfmt_calls = 0;
+                set_pick("Format flash drive"); hostui_test_key(KEY_RETURN); hostui_test_key(KEY_RETURN);
+                m2 = m2 && question() && g_flashfmt_calls == 0;
+                g_bench_ticks += 100; hostui_test_key(KEY_RETURN);
+                m2 = m2 && g_flashfmt_calls == 1;
+                g_rig_fh = 0; g_rig_fh_copy = true; hc_fh_invalidate();
+                ui2("T327", "M2", m2, "review 2026-12-19: a RETURN that comes with the question (the key repeat of the one that opened it) answers neither Compact nor Format; the first RETURN 500 ms later does");
+            }
+            // M3 on the page: a drive that refuses the removal says so, and the row stays
+            {
+                g_rig_fh_copy = true; g_rig_fh_refuse = true; hc_fh_invalidate();
+                char m[160];
+                bool m3 = !hc_fh_delete_copy(m, sizeof(m)) && !strcmp(m, "The core copy could not be deleted") && g_rig_fh_copy && hc_fh_has_copy();
+                g_rig_fh_refuse = false;
+                ui2("T327", "M3", m3, "review 2026-12-19: a copy the drive refuses to remove: \"could not be deleted\" and the row stays");
+            }
+            // L1: every help text of tab 3 fits the help area at 480p with every row shown (Protect and a core copy)
+            {
+                hostui_test_mode(VID_SYS_NTSC60, VID_HDMI_480_576);
+                g_rig_fh = 1; g_rig_fh_copy = true; hc_fh_invalidate();
+                hostui_test_key('2'); hostui_test_key('3');
+                int px1, py1, px2, py2, hx1, hy1, hx2, hy2, vw, nw, hw;
+                bool l1 = hostui_test_set_geo(-3, &px1, &py1, &px2, &py2) && hostui_test_set_geo(-1, &hx1, &hy1, &hx2, &hy2) && hostui_test_fh_widths(&vw, &nw, &hw);
+                int kk[HC_SET_KINDS_CAP];
+                const int nk = hc_set_kinds(kk);
+                const int avail = l1 ? py2 - 4 - hy1 + 1 : 0, lh = lv_font_get_line_height(f14);
+                int worst = 0;
+                for (int i = 0; l1 && i < nk; i++) {
+                    char vv[64]; const char *name, *hp;
+                    hc_set_row_text(kk[i], name, vv, hp, true);
+                    lv_point_t sz; lv_text_get_size(&sz, hp, f14, 0, 0, hw, LV_TEXT_FLAG_NONE);
+                    worst = sz.y > worst ? sz.y : worst;
+                    if (sz.y > avail) { l1 = false; printf("  L1 help of %s needs %d px, the help area holds %d\n", name, (int)sz.y, avail); }
+                }
+                printf("  L1: %d rows, help area %d px (%d lines), the tallest help %d px\n", nk, avail, lh ? avail / lh : 0, worst);
+                ui2("T327", "L1", l1 && nk >= 7, "review 2026-12-19: at 480p with every row of tab 3 shown (Protect, a core copy) each help text fits the help area under the list");
+                g_rig_fh = 0; hc_fh_invalidate();
+            }
         }
         hostui_test_mode(VID_SYS_PAL50, VID_HDMI_1080P);
     }
@@ -5961,7 +6046,7 @@ static void review_rel035(const char *out)
             set_pick("Format flash drive");
             hostui_test_key(KEY_RETURN);                              // the question
             const int f0 = g_rig_fh_checks;
-            hostui_test_key(KEY_RETURN);                              // yes
+            g_bench_ticks += 100; hostui_test_key(KEY_RETURN);                              // yes
             ok = ok && g_rig_fh_checks > f0 && has(r == 0 ? "/Flash formatted." : "Format failed:");
         }
         g_flashfmt_ok = true;

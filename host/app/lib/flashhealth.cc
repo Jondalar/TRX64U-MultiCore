@@ -1346,13 +1346,24 @@ bool fh_compact(const FhIo &io, FhSink &sink, fh_progress_t prog, void *pctx, Fh
     return true;
 }
 
-bool fh_delete_core_copy(const FhIo &io)
+static bool file_there(const FhIo &io, const char *path)
 {
-    // T327 Q10: true only when a file was removed (remove() is false for a path that is not there): a drive without a core copy says so, not "deleted"
-    const bool stamp = io.fs->remove(FH_PATH_STAMP);          // the stamp first: a stamp without its files is not believed, files without a stamp are written again
-    const bool app = io.fs->remove(FH_PATH_APP);
-    const bool bit = io.fs->remove(FH_PATH_BIT);
-    return stamp || app || bit;
+    void *h = io.fs->open_read(path);
+    if (h) {
+        io.fs->close(h);
+    }
+    return h != 0;
+}
+
+int fh_delete_core_copy(const FhIo &io)
+{
+    // T327 Q10 review: decided here, from the drive before and after; the stamp alone going is no success (remove() is false for a path that is not there, and a read-only file refuses it)
+    const bool had = file_there(io, FH_PATH_APP) || file_there(io, FH_PATH_BIT);
+    io.fs->remove(FH_PATH_STAMP);                              // the stamp first: a stamp without its files is not believed, files without a stamp are written again
+    io.fs->remove(FH_PATH_APP);
+    io.fs->remove(FH_PATH_BIT);
+    const bool kept = file_there(io, FH_PATH_APP) || file_there(io, FH_PATH_BIT);
+    return !had ? FH_DEL_NONE : kept ? FH_DEL_REFUSED : FH_DEL_REMOVED;
 }
 
 // A slot is made new: its stamp goes first (a stamp must never name what a new slot holds), the old file goes, the new one is reserved (FhFs::create never overwrites).

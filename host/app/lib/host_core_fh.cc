@@ -24,6 +24,8 @@ bool g_busy;
 bool g_stop_ok;                                                    // a stop request (<-) is honoured at this point of the job: only while the files are backed up, before anything is deleted
 bool g_cut;                          // the drive's marker: a rewrite was cut, its files are in its backup (Compact writes them back)
 char g_note[200];                    // D6: the note of a core larger than the setting (the page's line is short, the note says it whole)
+bool g_probe = true;                 // L7: the backup place is probed only when set: the tab opens, an action ended, a key asks (an Application slot step reads the drive, not the media)
+bool g_pending;                      // the last probe: a backup of a cut rewrite waits on the backup place
 bool g_copy;                         // T327 Q10: a core copy is on the drive (the row "Delete the core copy" is shown only then)
 char g_free_why[120], g_compact_why[120];   // T327 Q8: why Free lost / Compact have nothing to do or cannot run, said before any question ("" when they can run)
 int g_free_tone, g_compact_tone;
@@ -108,11 +110,14 @@ void check(void)
     g_cut = h.cut_rewrite;
     g_copy = h.core_copy;
     {                                                              // Q8: the backup of a cut rewrite on the backup place too (Compact writes it back): read with the page, never at a key
-        FhSink *pend = fh_board_find_backup(io);
-        const bool pending = pend != 0;
-        delete pend;
+        if (g_probe) {
+            FhSink *pend = fh_board_find_backup(io);
+            g_pending = pend != 0;
+            delete pend;
+            g_probe = false;
+        }
         hc_fh_free_reason(h, g_free_why, (int)sizeof(g_free_why), &g_free_tone);
-        hc_fh_compact_reason(h, pending, g_compact_why, (int)sizeof(g_compact_why), &g_compact_tone);
+        hc_fh_compact_reason(h, g_pending, g_compact_why, (int)sizeof(g_compact_why), &g_compact_tone);
     }
     g_total = h.map ? (h.total > FH_MAP_MAX ? FH_MAP_MAX : h.total) : 0;
     if (g_total) {
@@ -223,7 +228,7 @@ void hc_fh_texts(const FhHealth &h, HcFhView *v, char *note, int ncap)
             snprintf(c, (size_t)cn, "Make room: a slot needs %u clusters", (unsigned)h.need_run);
             v->tone[3] = HCT_BAD;
         } else {
-            snprintf(c, (size_t)cn, "Compact: a slot needs %u in one run", (unsigned)h.need_run);
+            snprintf(c, (size_t)cn, "Next start makes a slot: %u clusters", (unsigned)h.need_run);   // Q8 review: a free run holds it, fh_ensure makes it at the start; Compact has nothing to add (it says so)
         }
     } else if (h.lost) {
         snprintf(c, (size_t)cn, "Free lost: %u clusters unused", (unsigned)h.lost);
@@ -332,7 +337,7 @@ void hc_fh_init(const HcFhEnv *e)
     }
 }
 
-void hc_fh_invalidate(void) { g_valid = false; }
+void hc_fh_invalidate(void) { g_valid = false; g_probe = true; }
 
 const char *hc_fh_note(void)
 {
@@ -449,7 +454,7 @@ void hc_fh_compact_ask(char *q, int n)
     if (!g_valid) {
         check();
     }
-    hc_fh_compact_question(g_cut, hc_fh_backup_medium() ? g_mname : "", q, n);
+    hc_fh_compact_question(g_cut || g_pending, hc_fh_backup_medium() ? g_mname : "", q, n);
 }
 
 // The one-line notes after an action (UX review 2026-12-18): the action first, the cause in the log; each fits one line at 480p (the bench measures them with every reason).
@@ -527,6 +532,7 @@ static void end_action(void)
 {
     g_busy = false;
     g_valid = false;
+    g_probe = true;
     fh_board_release();
 }
 
@@ -587,10 +593,10 @@ bool hc_fh_delete_copy(char *note, int n)
         return false;
     }
     g_stop_ok = false;
-    const bool had = g_copy;                                       // what the page showed when it offered the row
-    const bool ok = fh_delete_core_copy(io);                       // Q10: true only when a file was removed
+    const int res = fh_delete_core_copy(io);                       // Q10 review: the result of the drive, never the page's old value
     end_action();
-    copy(note, n, ok ? "Core copy deleted; the next large core start writes it again"
-                     : had ? "The core copy could not be deleted" : "There is no core copy on the drive");
+    copy(note, n, res == FH_DEL_REMOVED ? "Core copy deleted; the next large core start writes it again"
+                : res == FH_DEL_REFUSED ? "The core copy could not be deleted" : "There is no core copy on the drive");
+    const bool ok = res == FH_DEL_REMOVED;
     return ok;
 }
