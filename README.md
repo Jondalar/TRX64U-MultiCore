@@ -15,10 +15,11 @@ A core is a complete machine in the FPGA. The host loads the core from a `.cor` 
 card.
 
 The release contains these cores: C64 (`trx64u`, `trx64uk` with the VIC-II Kawari), VIC-20, Commodore PET, Commodore 16/Plus/4,
-Commodore 128, C64 with SuperCPU, Amiga 500, Amiga 1200, Atari 800 XL, NES, Super Nintendo, Neo Geo, Apple IIe, ZX Spectrum 48K/128K,
-ZX Spectrum Next, Amstrad CPC and two demo cores from DDT. The port diagnostics core is in the
+Commodore 128, C64 with SuperCPU, Amiga 500, Amiga 1200, NES, Super Nintendo, Neo Geo, ZX Spectrum 48K/128K,
+ZX Spectrum Next, Amstrad CPC and one demo core from DDT. The port diagnostics core is in the
 pre-release builds only. TI-99/4A, ColecoVision and Defender are no longer part of it: their author builds and releases them in their own
-repositories, and from 0.3.5 they come through the registry (see section 11.21 of the manual).
+repositories, and from 0.3.5 they come through the registry (see section 11.21 of the manual). Atari 800 XL, Apple IIe and DDT Look Ma, No VIC
+leave the package with 0.4.0 in the same way (`trx64-mc/atari800`, `trx64-mc/apple2`, `trx64-mc/ddt_novic`, section 11.21.5).
 
 ColecoVision, TI-99/4A and Defender are not in the package from release 0.3.5 on. Their author, OldMan2525, keeps them in
 the repositories (`OldMan2525/coleco-trx64u`, `ti99-trx64u`, `defender-trx64u`). You install them from the registry with F5 Download.

@@ -11,14 +11,14 @@ them from the flash into its own folder `cores/trx64u/roms/` at its first start 
 
 ## 12.2 Where the files go
 
-12.2.1 Every core has **one folder of its own** beside its `.cor`, named like it: for `/SD/cores/apple2.cor` it is `/SD/cores/apple2/`. The core makes it at its
-first start, with `roms/`, `saves/` and `configs/` inside, and keeps its settings there as `apple2.cfg`. The ROMs of a core go into `roms/` of this folder
+12.2.1 Every core has **one folder of its own** beside its `.cor`, named like it: for `/SD/cores/vc20.cor` it is `/SD/cores/vc20/`. The core makes it at its
+first start, with `roms/`, `saves/` and `configs/` inside, and keeps its settings there as `vc20.cfg`. The ROMs of a core go into `roms/` of this folder
 and nowhere else:
 
 ```
-/SD/cores/apple2.cor          the core (shipped; copy a new release over it)
-/SD/cores/apple2/
-    apple2.cfg                its settings
+/SD/cores/vc20.cor           the core (shipped; copy a new release over it)
+/SD/cores/vc20/
+    vc20.cfg                  its settings
     roms/                     its ROM files (this chapter)
     saves/                    what it saves (battery RAM, memory card)
     configs/                  its saved configs (11.1.13)
@@ -28,13 +28,13 @@ and nowhere else:
 the Amiga 1200) each have their own copy. A core that knows the path of its `.cor` reads its ROMs from its own folder only: never from another core's folder or from a shared `roms/` folder.
 
 12.2.3 **Files you already have in the old places are copied once.** When a core finds a ROM missing in its folder, it looks in the places where
-earlier versions read from: `roms/<folder>/` on `/flash`, `/usb0` to `/usb3` and `/sd` (for the Apple IIe on the SD card: `/SD/roms/apple2/`), a `roms/` folder beside the `.cor` (`/SD/cores/roms/`), and, for the drive ROMs (the 1541 ROM of the C64-family cores), the shared `roms/` folder of the flash, the sticks and the card; a file counts only when
+earlier versions read from: `roms/<folder>/` on `/flash`, `/usb0` to `/usb3` and `/sd` (for the VIC-20 on the SD card: `/SD/roms/vc20/`), a `roms/` folder beside the `.cor` (`/SD/cores/roms/`), and, for the drive ROMs (the 1541 ROM of the C64-family cores), the shared `roms/` folder of the flash, the sticks and the card; a file counts only when
 its name is one the core knows and its size is right. A ROM whose name is already in the core's folder is not copied over, whatever its size. It **copies** the first file it finds into its folder, reads the copy back and compares it
 (size and SHA-256) with the original, and writes a line to the log. The original is not touched; from then on the core uses its own copy only.
 `/flash/roms` belongs to the firmware of the board: it is read as a source of this copy and never written.
 
 12.2.4 A core that misses a required file stays held. After about 10 seconds the screen says which file is missing and the one folder it belongs
-in, for example `apple2e-video.rom is missing in /SD/cores/apple2/roms/`. Put the file there. The core looks again by itself.
+in, for example `char.bin is missing in /SD/cores/vc20/roms/`. Put the file there. The core looks again by itself.
 
 12.2.5 **Update.** Copy the `.cor` files of a new release over the old ones. The folders (settings, ROMs, saves) are not part of a release and
 stay as they are.
@@ -52,9 +52,7 @@ deletes the files that belong to no core. It never deletes a `.cor`, saves or an
 | Commodore 264 | `cores/c264/roms/` | `kernal.bin`, `basic.bin` 16,384 each (also `kernal-318004-05.bin`, `basic-318006-01.bin`); for System Mode NTSC: `kernal-ntsc.bin` 16,384 (also `kernal_ntsc.bin`, `kernal-318005-05.bin`, `kernal.318005-05.bin`, `318005-05.bin`); Plus/4: `3plus1lo.bin`, `3plus1hi.bin` 16,384 each (also `3plus1-317053-01.bin`, `3plus1-317054-01.bin`); the drive: `1541.rom` as for the VIC-20 | Kernal and Basic; the function ROMs for the Plus/4; the NTSC Kernal and the drive ROM are optional |
 | Commodore PET | `cores/pet/roms/` | BASIC, editor, KERNAL and characters of the model (11.19.1); the drives: `dos4040.bin`, `ctl4040.bin`, `dos8250.bin`, `ctl8250.bin`; SuperPET: `waterloo-*.bin` (11.19.3) | One file of each of the four roles; the drive and 6809 files are optional |
 | Amiga, Amiga 1200 | `cores/amiga/roms/`, `cores/amiga1200/roms/` | any `.rom` of 262,144 or 524,288 bytes (Kickstart) | One Kickstart |
-| Atari 800 XL | `cores/atari800/roms/` | `ATARIXL.ROM` 16,384; `BASIC.ROM` or `ATARIBAS.ROM` 8,192 | Both |
 | NES | - | none | Nothing |
-| Apple IIe | `cores/apple2/roms/` | `apple2e.rom` 16,384; `apple2e-video.rom` 8,192; `diskii.rom` 256 | The first two; the third for any floppy |
 | ZX Spectrum | `cores/zx/roms/` | `48.rom` 16,384; `128.rom` 32,768 | One of the two |
 | ZX Spectrum Next | `cores/zxnext/roms/` (else `roms/zxnext/` of a medium) | `next.img`: a whole SD card image (FAT, MBR). The image is used where it lies, it is not copied | The image |
 | SNK Neo Geo | `cores/neogeo/roms/` | `sp-s2.sp1` (or `sp-s1.sp1`) or `neo-epo.sp1` (or `neo-po.sp1`) or `uni-bios.rom` (131,072 each); `000-lo.lo` 65,536 (or 131,072); `sfix.sfix` 131,072; `romsets.xml` (the file list of the game sets); the games as `.neo` files or folders | A BIOS, the zoom table and the fix ROM |
@@ -82,12 +80,10 @@ The community cores TI-99/4A, ColecoVision and Defender are not in this table: t
 12.3.2 **Amiga Forever** (https://www.amigaforever.com/). Cloanto's licensed package with Kickstart 1.3 and 3.1.
 **C64 Forever** (https://www.c64forever.com/) is their C64 package. Use plain images (12.4.2).
 
-12.3.3 **Altirra** (https://www.virtualdub.org/altirra.html). The free AltirraOS and AltirraBASIC. Use the 16 KB XL image of
-AltirraOS as `ATARIXL.ROM` and the 8 KB AltirraBASIC as `BASIC.ROM`. Check the sizes. The file names in the Altirra
-package are not ours.
+12.3.3 *(Altirra: the Atari 800 XL core is not in the package from release 0.4.0 on, 11.21.5.)*
 
-12.3.4 **Apple IIe, ZX Spectrum, Amstrad CPC, ZX Spectrum Next.** There is no legal download that we can point to. Dump the
-ROMs from your own machine (and your own Disk II card). For the ZX Spectrum Next, make the SD card image from your own
+12.3.4 **ZX Spectrum, Amstrad CPC, ZX Spectrum Next.** There is no legal download that we can point to. Dump the
+ROMs from your own machine. For the ZX Spectrum Next, make the SD card image from your own
 system files.
 
 12.3.5 **How others source them.** The MiSTer project has core repositories at https://github.com/MiSTer-devel/ for
@@ -96,14 +92,13 @@ read, not as a source of files.
 
 ## 12.4 Notes per core
 
-12.4.1 **Atari.** The core checks the size only, not the content. A file of the wrong size is reported at once with
-its size.
+12.4.1 *(Atari: the core is not in the package from release 0.4.0 on, 11.21.5.)*
 
 12.4.2 **Amiga.** The core needs a plain image. A file that does not begin with `1111` or `1114` is not recognised as a
 Kickstart. A file that needs Cloanto's `rom.key` must be converted by you first. Every `.rom` of the right size in the core's `roms/` folder is
 offered; a `.rom` of the wrong size is refused with a message.
 
-12.4.3 **Apple IIe.** `apple2e.rom` is refused if its reset vector is not `$FA62`.
+12.4.3 *(Apple IIe: the core is not in the package from release 0.4.0 on, 11.21.5.)*
 
 12.4.4 **VIC-20.** Other names that the core accepts: for the character ROM `chargen.bin`, `chargen`, `characters.bin`, `chargen-901460-03.bin`, `chargen-901460-02.bin`; for BASIC `basic` and `basic-901486-01.bin`; for the KERNAL `kernal` and `kernal.901486-07.bin` (VICE's NTSC file is no PAL KERNAL: a folder without a PAL KERNAL does not start, and the message names the KERNAL); for the NTSC KERNAL `kernal-ntsc.bin`, `kernal_ntsc.bin`, `kernal.901486-06.bin` and `kernal-901486-06.bin`; for the NTSC JiffyDOS KERNAL `jiffydos-vc20-ntsc.bin`, `jiffydos_vc20_ntsc.bin`, `jiffydos-vic20-ntsc.bin`, `jiffydos_vic20_ntsc.bin` and `jiffydos-kernal-vc20-ntsc.bin`. With System Mode NTSC the core loads the NTSC KERNAL at the reset; without that file it loads the PAL KERNAL and the screen says so (the picture then sits right of and below the centre). JiffyDOS in NTSC takes the NTSC JiffyDOS KERNAL; without that file (the JiffyDOS VC-20 KERNAL and the JiffyDOS 1541 ROM there) it runs the NTSC KERNAL without JiffyDOS and the screen says so (the picture stays centred), and only with neither NTSC file the PAL JiffyDOS KERNAL with the notice.
 
