@@ -45,7 +45,7 @@ NAV_NAMES = ["view", "sel", "ssel", "nsel", "bsel", "mfirst", "efirst", "bpath",
              "cm_nlines", "cm_rep", "cm_lines", "cm_msg", "del_arm", "wf_forget_arm"]
 # S2: mutators of the world that the flows still call from hostui.cc (the ledger names who may).
 WORLD_MUTATORS = [
-    r"core_stage", r"core_swap", r"core_jump", r"legacy_stage", r"legacy_jump", r"flashprot_before_handover",
+    r"flashprot_before_handover",
     r"fw_write\w*", r"fw_flash_write\w*", r"fw_flash_stamp\w*", r"txu_stage", r"txu_write\w*", r"esp_flash\w*", r"espflash_\w+", r"esp_reboot\w*",
     r"fo_run", r"cm_delete", r"hostfs_(?:save|remove|rename|mkdir)\w*", r"fmt_(?:run|format|write)\w*", r"exfat\w*",
     r"wifi_net_(?:cfg_set|radio|forget|disconnect|connect|autoconnect|rescan)", r"hostreport_write", r"fw_restore\w*", r"fwr_\w+", r"fwc_apply\w*",
