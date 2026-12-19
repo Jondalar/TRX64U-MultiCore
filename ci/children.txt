@@ -5,7 +5,7 @@
 #   child     workflow       when
 #     when:  apps     an app, the app tests or (scope full) a fundamental file changed (plan apps / tests / fundamental)
 #            owners   one leg per bench owner (ci/sims.lane) the plan names a bench of, in the run's tier
-#            cor      feature branch (scope branch): one leg per named .cor core or large core, not a core with an app of its own (T239.5 D13: its .cor
+#            cor      feature branch (scope branch): one leg per named large core, not a core with an app of its own (T239.5 D13: its .cor
 #                     comes from its matrix lane; the work order still names its bitstream, ci/orchestrate.py order_cors)
 #            update   ci/select.sh update = yes
 apptests   apptests.yml   apps
