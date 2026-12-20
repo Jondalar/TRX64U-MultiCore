@@ -154,3 +154,5 @@ list follows T284. D3 itself is unchanged.
 Fixed the same day: core-example #25 (eb51963) syncs no `blocks/host` and no `blocks/contract` any more (both kept as of 2fa7d7f0 until T334 gives them a source;
 `gideon`'s file list is read from the example's own `blocks/host/gideon_vhdl.tcl`), pins `sdk-0.6.8` and drops `partition` from the example app's `base_blocks`
 (SDK 0.6.8's host TOML has none); its run 50659948228 was green (lint, bitstream by key, app, .cor, emulator). The next `sdk-pin-push` finds a sync that runs.
+
+T334 D3 (2026-12-21) supersedes D2, D3 and D10: the SDK is released by trx64-mc/sdk-foundation; this repository publishes no SDK release and pushes no pin to the example (jobs `sdk-release`, `sdk-pin-push` removed); the pin and `--resolve` stay.

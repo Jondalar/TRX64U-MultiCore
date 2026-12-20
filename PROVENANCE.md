@@ -15,6 +15,7 @@ more detailed than this page are linked, not repeated:
 | `cores/<name>/rtl/NOTICE` | one per vendored core (amiga, amiga1200, c264, cpc, neogeo, nes, snes, vc20, zx, zxnext): upstream, commit, header terms, what was left out, what was changed |
 | `cores/<name>/rtl/COPYING`, `LICENSE` | the licence texts the upstream trees ship (cpc, nes, snes, zx, zxnext: GPL; c264: GPL-3; amiga `src/fx68k`: GPL-3) |
 | `vendor/mbedtls/README.md` | Mbed TLS: the release, the tarball's sha256, what was taken, our configuration, how to renew |
+| `FOUNDATION`, `tools/foundation_sync.py` | the SDK source directories (`coreapp/`, `uicore/`, `app/`, `apps/unzip`, `apps/miniz`, `host-app/`, `host/app/lib`, `vendor/gideon/software`, `tests/coreapp`, `tests/loader`, `host/hdmi_modes.vh`) are copies from trx64-mc/sdk-foundation at the commit in `FOUNDATION` (T334 D3); a fix goes to the foundation first |
 | `LICENSING.md`, `LICENSE` | the licence of our own code |
 
 ## 1. What is built, and where licences meet

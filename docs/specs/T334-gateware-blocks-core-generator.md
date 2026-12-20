@@ -102,3 +102,23 @@ Alex, translated: "Don't forget provenance." The foundation's main (766946b) has
 MultiCore's per-subtree records are in this repository, what changed here, what was left out, and MultiCore's whole-tree record as it stood),
 `LICENSING.md` (the CERN-OHL-S parts by Dag Lem: the reDIP-SID and reDIP CIA/VIA blocks) and `THANKYOU.md`. Later code that follows another source
 names it at the code in MultiCore's `PROVENANCE:` form and gets a row there.
+
+### §5.3 MultiCore takes the SDK from the foundation (2026-12-21)
+
+Branch `t334-foundation-sdk`. D3 done for MultiCore: the foundation (`e626fd4`, release `sdk-0.7.0`: T335's screen service, volume mute, base API 4.5) is the
+master of the SDK; this repository holds a copy and a pin.
+- `tools/foundation_sync.py <commit> --foundation <checkout>` copies the SDK directories (`coreapp`, `uicore`, `app`, `apps/unzip`, `apps/miniz`, `host-app`,
+  `host/app/lib`, `vendor/gideon/software`, `tests/coreapp`, `tests/loader`, `host/hdmi_modes.vh`) from a foundation commit, deletes what the foundation does not
+  hold, keeps symlinks (`host-app/software/FreeRTOS`), writes the commit into `FOUNDATION`; `--check` writes nothing. First run at e626fd47: 40 files changed
+  (T335's `screensvc.*`, `svc_screen.h`, `test_screen.cc` and the files they touch); no MultiCore commit had touched these directories since the import (79e33b8e2).
+- Outside those directories only `tools/check_api_doc.py` was taken (it lists `svc_screen.h`; the foundation's provenance line left out). Not taken: `tests/ui`
+  (T335's emulator steps, `screenapp`, `screen_vc20.feature`: the foundation's own suite), `tools/test_cor_pack.py` (only a provenance line differs), the
+  foundation's `blocks/`, `tools/blocks.py`, workflow and top-level files. `ci/emu_kit.sh`, `ci/ue2emu.sh`, `cores/vc20/app/ue2emu.toml`, `tests/readlog.c` and the
+  `tests/hostapp` stubs were identical already.
+- `sdk.pin` names `sdk-0.7.0` of `trx64-mc/sdk-foundation` (`tools/sdk_pin.py <release> --repository R`; its default is now the foundation).
+- Removed: the matrix jobs `sdk-release` and `sdk-pin-push`, `ci/sdk_release.py`, `ci/publish_sdk.py`, `ci/sdk_pin_push.py`, `ci/test_publish_sdk.py`, the
+  dispatcher's `sdk_release` decision and output (the SDK lane runs when the plan or the host needs it), the `sdk-release` exception of `tools/check_workflows.py`
+  and `ci/orchestrate.py` (environment `builds` belongs to `prerelease` alone). The pin's key and the package record `sdk_release` stay.
+- Evidence: `ci/test_sdk_pipeline.py` (14 tests), `ci/test_orchestrate.py`, `ci/test_dispatch_green.py`, `ci/test_publish_release.py`, `tools/check_workflows.py` (and
+  `--selftest`), `tools/check_api_doc.py` (499 symbols), `tools/test_check_api_doc.py`, `tools/test_sdk_api.py`, `tools/sdk_api.py check` pass.
+
