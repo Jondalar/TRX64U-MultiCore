@@ -68,6 +68,13 @@ bytes and 25 s and more at "100 %". The 0.3.5 board test (2026-12-19) left four 
 - **P4 / S6 (#434).** Cause: the redraw of a key is decided by `g_changed` and a fingerprint that does not hold the page flags `wm_mode` / `em_mode`
   (`host_core_ui.cc:199`). The WiFi page's close runs inside `settings_key`, which sets `g_changed` after it (`:627-629`); the Ethernet page's close
   ran from its own case of the key switch (`:1512`), where nothing set it, so the closed page stayed on the screen until the next key. Fix:
-  `hc_ui_eth_key` sets `g_changed` when it closes the page (`host_core_ui.cc:748`). The key table is unchanged: in both pages ESC and BREAK (the C64's
+  `hc_ui_eth_key` sets `g_changed` when it closes the page (`host_core_ui.cc:755`). The key table is unchanged: in both pages ESC and BREAK (the C64's
   left-arrow key, "<-" in the key line) are BACK, LEFT / RIGHT change the row's value (`host_core.cc:110-115`). The headless simulator draws a frame at the
   end of every key, so it cannot show the missing redraw; the evidence is the code path above. ue2emu check: coordinator.
+- **P5 / S7 (#436).** F8 tab 2 has the row "NTP" (on / off) after "FTP service": kind `SK_NTP` (`host_core_rows.h:161`, row on the tab `host_core_rows.cc:947`,
+  value and help `:1099-1105`, toggle state `:1202`), LEFT / RIGHT / RETURN flip it (`host_core_ui.cc:392`), a REST `set` takes on / off (`host_core_model.cc:392`;
+  declared as `set.ntp` / `settings.ntp`, `hostdecl.cc`). It is bound to Gideon's `CFG_NETWORK_NTP_EN` ("SNTP Enable") in the Network Settings store, the store
+  the FTP switch writes: `ntp_state_set` sets the item, writes the store (host.cfg) and effectuates it, so the SNTP client follows at once
+  (`host/app/lib/ntpstate.h`, `ntpstate_board.cc`, both in the library `flash` of `host/app/sdk.toml` as `ftpstate_board.cc`). The bench's stand-ins:
+  `tests/hostapp/host_rig.h`, `hostcore_stubs.cc`; the golden `render/golden/hostrows.txt` has the new row. Run once: `test_hostapi` (2446 checks) and
+  `test_hostcore` (1896) pass. Pictures: `ntp_tab2_on.png`, `ntp_tab2_off.png`, `ntp_tab2_480p.png`. Board: T239.4.2 S5.

@@ -10,6 +10,7 @@
 #include "hostvideo.h"
 #include "flashlock.h"
 #include "ftpstate.h"
+#include "ntpstate.h"
 #include "mediaui.h"
 #include "mediaglue.h"
 #include "discover.h"
@@ -912,7 +913,7 @@ void hc_wifi_texts(HcWifiTexts *t)
 const char *hc_set_id(int kind)
 {
     static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu", "format", "eth",
-                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "source", "source", "source", "source", "source", "source", "source", "source" };
+                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "source", "source", "source", "source", "source", "source", "source", "source" };
     static_assert(sizeof(id) / sizeof(id[0]) == SK_COUNT && SK_COUNT - SK_SRC0 == HC_REG_SRC_MAX, "one id per kind; a row per source");
     return kind >= 0 && kind < SK_COUNT ? id[kind] : "";
 }
@@ -943,6 +944,7 @@ int hc_set_kinds_of_tab(int tab, int *k)
         k[n++] = SK_ETH;                         // D13
         k[n++] = SK_WIFI;
         k[n++] = SK_FTP;
+        k[n++] = SK_NTP;                         // T331 P5 (#436)
         k[n++] = SK_ESP;
         break;
     case 2:                                      // T327 D4: "Flash Health & Maintenance": the options, then the actions after the divider (T328 D11)
@@ -1094,6 +1096,12 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         help = "Switches the FTP file service. Stored in host.cfg; the listener follows at once, a connection that is already open ends with its session.";
         break;
     }
+    case SK_NTP:                                                         // T331 P5 (#436): the same words as the FTP service's on / off
+        name = hc_set_name(SK_NTP);
+        snprintf(v, sizeof(v), "%s", ntp_state_now() ? "on" : "off");
+        help = ntp_state_now() ? "On: the clock is set from the time servers when a network is up. LEFT/RIGHT: off. Stored in host.cfg."
+                               : "Off: no time servers; the clock is set once when a download needs it. LEFT/RIGHT: on. Stored in host.cfg.";
+        break;
     case SK_ETH:
         name = hc_set_name(SK_ETH);
         snprintf(v, sizeof(v), "open");
@@ -1191,6 +1199,7 @@ bool hc_set_toggle_state(int kind)
     switch (kind) {
     case SK_PROTECT: return flashprot_enabled();
     case SK_FTP: return ftp_state_now().on;
+    case SK_NTP: return ntp_state_now();
     }
     return false;
 }
@@ -1199,7 +1208,7 @@ const char *hc_set_key_name(int kind)
 {
     static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
                                      "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu", "settings.format", "settings.eth",
-                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd",
+                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp",
                                      "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source" };
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";
 }
