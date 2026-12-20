@@ -146,6 +146,11 @@ Open, one at a time:
   version in F5 Download.` (one line at 480p, emulator picture); the render bench checks F1 and F3. Open for Alex: A/S in the F3
   foot on a partial row, the update page's partial line. Not pictured: the core app's F8 (every core has its own app; the
   "Reload core" row is gone from the code).
+- Builder (2026-12-20): the first branch run was red in lint (the boot ROM stamp after a comment in `faststart_rec.h`; the
+  emulator-kit test's DFX fixture), both fixed. The second run's key run passed with the branch's key code (D9), then the poll
+  stopped on every pass (`StopIteration`): `pull/poll.py` of the builder repository took the first `core-` name as the reference
+  core, and the flat host has none. Fixed in the builder repository (138ee24, Alex: "Yes ... Do it."): no `core-` name = no
+  reference core, the host lane builds host and aux.
 
 ## §5 Where we have to touch (the list)
 
