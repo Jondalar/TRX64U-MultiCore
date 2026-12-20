@@ -115,3 +115,22 @@ Nothing yet.
 
   Byte 0 of every block is the first byte as mbedTLS holds it in memory. The driver writes KEY and GH only when they differ from what
   it last wrote (TLS switches between the two directions' keys). SHA-256 and ECC get pages and CAPS2 bits of their own later (D4).
+- **AES-GCM block built (2026-12-20, branch `t330-aesgcm` over `t284-large-host`; not pushed).**
+  - Gateware `host/crypto_aesgcm.v`: AES-128 in 11 clocks (one clock expands round 1's key, then one round per clock with the round key
+    one round ahead in a register, so the state's path holds no key S-box); GHASH 8 bits of X per clock (16 clocks); 20 S-boxes as LUT
+    case tables, no block RAM. yosys `synth_xilinx` estimate: 2,556 LUT, 376 MUXF7, 168 MUXF8, 1,049 FF; longest path 7 nodes
+    (`abc -lut 6`, the state's round). Vivado's numbers and the timing of `cpu_clk` come from the branch's run.
+  - Bench `host/sim/crypto/run.sh` (reference `ref_aesgcm.py`, every published value asserted there): `PASS tb_aesgcm errors=0 checks=31`
+    (FIPS-197 C.1 and B, SP 800-38A F.1.1, the GCM spec's test cases 2 and 4: E(K,0) and every GHASH step, busy timing, key switch,
+    start while busy), `PASS tb_menu_crypto errors=0` (through `host_menu.v`: CAPS2 = 0x06, page 6 and the EEPROM window untouched).
+  - Driver `apps/registry/src/trx_crypto.c`; hooks under `TRX_CRYPTO_HW` in `vendor/mbedtls/library/aes.c` (+15 lines, the key from
+    the first four words of the schedule) and `gcm.c` (+38 lines, a fifth acceleration beside AESNI); the Mac build of the TLS client
+    sets `TRX_NO_CRYPTO_HW`. The probe takes CAPS2 bit 2 and one FIPS-197 C.1 block: in the `trx_io` of a large core bit 2 is the CPU
+    write path, and `registry.u2a` is loaded only by the host app (`host/app/lib/regload.cc`), so the host's CAPS2 is the one read.
+  - S5, unit `crypto` (`tests/hostapp/run_crypto.sh`, a C model of the block behind the driver's I/O seam): 39 PASS, 0 FAIL,
+    `run_crypto: ok` - the vectors above and GCM test cases 3 and 14 with the block present and absent, a key switch between two
+    contexts, an AES-256 context on the software path, a stuck and a wrong block falling back to software.
+  - Size: +1,196 bytes of text (aes +96, gcm +284, driver 816), +4 data, +40 bss: `registry.u2a` from 49 to 50 clusters of 4 KiB on
+    `/Flash` expected (a plain file, no run of clusters needed). The free clusters of `/Flash` are a sum (T297 §5.2): the largest free
+    run is not known.
+  - Open: the branch's Vivado run (timing, LUT), the RISC-V build, S2 and S6 on the board.
