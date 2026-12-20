@@ -104,3 +104,7 @@ Mac micro benchmark of the same mbedTLS sources with both settings (64-bit limbs
 (G) 0.31 -> 0.10 ms and 0.63 -> 0.19 ms, shared secret 0.31 -> 0.30 ms and 0.62 -> 0.56 ms; the github.com handshake's ECC work (3 verifies, key pair, shared secret) 3.37 -> 2.23 ms, -34 %. If the ~10.2 s of ECC work
 of the 10.7 s handshake in ue2emu scales so, it becomes about 6.7 s: expected handshake about 7 to 8 s (the model alone says -18 %, 8.7 s). The coordinator measures it (S1). `tests/hostapp/run_https.sh` builds
 with the new configuration and stays green. The software path stays the fallback when the ECC block (#446) is absent.
+
+### §5.4 P7 - the restore box
+
+`ui_message` (`coreapp/src/ui.cc:1991`) takes a call for the box that stands (same title, same bad flag, same foot, no picture question) as a text change: `lv_label_set_text` on the label, the panel height recomputed, `lv_refr_now`; shell and box are built only when none stands or it is another box (`g_msg_built_foot` remembers the foot). The restore path (`mediamounts.cc` mount_restore -> `BoardUi::message`) is generic and unchanged. Test line: none - no Mac-side unit or render test counts the builds of `ui_message` (menusim only raises one message, `--message`); S9 is checked by the coordinator in ue2emu. Not built or run here (no `tools/dev.sh`).
