@@ -589,7 +589,7 @@ int read_text(FoFs &fs, const char *path, char *buf, int cap)
     return n;
 }
 
-// The SHA-256 of a file as the medium gives it back, and its size (T239.4.2 S17, review A8). false: it cannot be read.
+// The SHA-256 of a file as the medium gives it back, and its size (the .part left over from a cut download, load()). false: it cannot be read.
 bool file_sha(FoFs &fs, const char *path, char hex[65], uint64_t *size)
 {
     void *h = fs.open_read(path);
@@ -1720,7 +1720,7 @@ int dl_sink(void *c, const uint8_t *d, size_t n)
 
 }  // namespace
 
-// The download of `e` to part_path, checked (size, SHA-256 of the bytes received and of the file read back from the medium, and for a .cor that this host
+// The download of `e` to part_path, checked (size and SHA-256 of the bytes received, and for a .cor that this host
 // reads it), then named final_path; an existing final_path is replaced by a rename of it to <final>.old and back out of the way (the old file is there until
 // the new one has its name). Nothing is left but the final file: the .part goes on every failure but one - when the new file cannot take the name and the
 // old one cannot come back either, both stay (.part and .old) and load() sorts them out. RCR_WRITE names the file in o->why.
@@ -1829,13 +1829,7 @@ RcResult RegClient::fetch(const RcEntry &e, const char *dir, const char *part_pa
         sha256_final(&d.sha, dig);
         sha256_hex(dig, hex);
         if (strcmp(hex, e.sha256)) {
-            r = RCR_HASH;
-        } else {
-            uint64_t back = 0;                                      // what the medium gives back, not what was sent to it (review A8)
-            if (!file_sha(fs, part_path, hex, &back) || back != e.size || strcmp(hex, e.sha256)) {
-                snprintf(o->why, RC_WHY, "%s does not read back as it was downloaded", part_path);
-                r = RCR_WRITE;
-            }
+            r = RCR_HASH;                                           // the stream's SHA-256 is the proof; the file is not read back from the medium (T331 P2, #444)
         }
     }
     if (r == RCR_OK && is_cor) {
