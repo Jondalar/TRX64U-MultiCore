@@ -16,15 +16,15 @@ Legend: **in** = built and reachable today · **off** = the code is there, a bui
 **no port** = the port list of the machine module (`layer2_<id>.v`) has no such pin; before T284 it was the partition contract, now it is a change of the core's own `top.v` copy · **host** = the host's files
 own it by the board, a core could not have it.
 
-**Read this before the columns.** `L1` and `trx64` describe **the bitstream CI builds today**, and that
-is still the T79 debug build. Three settings in `ci/vivado.env` (the one place of the build options, T239.1 D13) decide it for the host
-and every core, because nothing reads `core.toml`'s `features`:
+**Read this before the columns.** `L1` and `trx64` describe **the bitstream CI built on 2026-10-16**, and that
+was the T79 debug build (history; since T284 `ci/vivado.env` holds only `TRX_FEATURES`, the other settings of the table are gone). Three settings in `ci/vivado.env` then decided it for the host
+and every core, because nothing read `core.toml`'s `features`:
 
 | setting | value | what it does |
 |---|---|---|
 | `TRX_SID` | `redip2` | builds reDIP's **two** SIDs (`SID_REDIP`), so `sid_resid8 = 0` (`trx64/c64_core.v:885-889`) and the application shows no reSID8. **Against the decision of 2026-10-14** (T25.4 §3.3, T25.5 §1), but it was taken out for a reason: reSID8 costs **more LUTs**. T25.4 §166-169 states it: "+127 LUT incl. SRL/RAM, +8 %; scaled to Vivado about **+110 LUT**", with **2.5 BRAM tiles freed** and FF +1,130. |
 | `TRX_FEATURES` | `jtag` | JTAG debug master on; `uci`, `streams` off in the host and `reu`, `sampler`, `turbo` off in every core |
-| `T79_GREYBOX`, `T79_FLOOR` | `1`, `B` | the trial's grey-box partial and compact floorplan |
+| `T79_GREYBOX`, `T79_FLOOR` | `1`, `B` | the trial's grey-box partial and compact floorplan (gone with the partition, T284) |
 
 Measured, not inferred: the run that built the host image now on the board (`0e8fb06e58872c33`, run
 828 job 4839, 2026-10-14 21:11) printed `=== SID: reDIP` and `=== features off: reu sampler uci turbo
