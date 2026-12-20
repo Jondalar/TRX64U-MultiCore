@@ -23,6 +23,7 @@ bling: host
 bling_io: host
 bling_lamp: host
 crypto_aesgcm: host
+crypto_ecc: host
 esp_ctl: host
 trng: host
 case_leds: host

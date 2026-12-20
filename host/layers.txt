@@ -29,6 +29,7 @@ host/case_leds.v
 host/cdce_mode.v
 host/con_ring.v
 host/crypto_aesgcm.v
+host/crypto_ecc.v
 host/ddr2_ctrl.v
 host/ddr2_lean.v
 host/ddr2_pins.xdc

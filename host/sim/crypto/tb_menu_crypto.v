@@ -19,7 +19,7 @@ module tb_menu_crypto;
     reg [127:0] pt = 128'h00112233445566778899aabbccddeeff, ky = 128'h000102030405060708090a0b0c0d0e0f, got;
     initial begin
         repeat (3) @(posedge clk);
-        r(17'h0005, d); if (d === 8'h06) $display("PASS CAPS2 = 06"); else begin errors = errors + 1; $display("FAIL CAPS2 %h", d); end
+        r(17'h0005, d); if (d === 8'h0E) $display("PASS CAPS2 = 0E"); else begin errors = errors + 1; $display("FAIL CAPS2 %h", d); end
         r(17'h0004, d); if (d === 8'hC0) $display("PASS CAPS = C0"); else begin errors = errors + 1; $display("FAIL CAPS %h", d); end
         r(17'h6000, d); if (d === 8'hA5) $display("PASS page 6 still forwards"); else begin errors = errors + 1; $display("FAIL page 6 %h", d); end
         for (k = 0; k < 16; k = k + 1) begin w(17'hC000 + k, ky[127 - 8*k -: 8]); w(17'hC010 + k, pt[127 - 8*k -: 8]); end
