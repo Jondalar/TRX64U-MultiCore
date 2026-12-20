@@ -40,6 +40,10 @@ Open: agreed with Alex before the design.
 - **D4 (Alex, 2026-12-20).** The SDK fix the TRX64-Ultimate firmware session waits for includes D1: the application takes the picture itself and lays out
   its still where its own scaler shows the live picture (Alex chose, of "1: black and the freeze volume only, 2: and the app takes the picture", the second).
   It ships as an SDK release of `trx64-mc/sdk-foundation` (T334 D3). Design of D1: open, with Alex one question at a time.
+- **D5 (Alex, 2026-12-20: "Dann so, 1").** The application draws into pixel buffers of its own, with the base's helpers for text and images, and the
+  base flips the pixel layer to the finished buffer at the next frame start (`PX_BACK`); no LVGL in the application's picture. This is what trx64g did:
+  the freeze takes the layer from the LVGL menu (TRX64-Ultimate `software/ultimate-app/software/io/c64/trx_video.cc:1078`, `trx_lv_yield_layer`),
+  Timewarp draws the still and the bar into the back buffer and flips (`trx_video_tw_bar`, 806-825), laid out by the scaler's row and scale.
 
 ## §4 Out
 
