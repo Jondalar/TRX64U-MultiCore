@@ -66,6 +66,12 @@ Parts:
 - **D5 (Alex, 2026-12-20, "Yes please").** The AES-GCM block is built now, on a branch over `t284-large-host` (the flat host: 12,090 of
   32,600 LUT and 24 of 75 block-RAM tiles in use), before S2 is measured on the board; S2 stays open and measures before and after (S6).
 
+- **D6 (Alex, 2026-12-20, "Ok, do all 3 please", the three handshake levers of #437; T331 P1).** The ECC block comes now, before
+  SHA-256 (#446): a modular arithmetic unit for P-256 and P-384 on an operand RAM (Montgomery multiplication, modular add and subtract),
+  page 0xD, CAPS2 bit 3. The point arithmetic (Jacobian double and add, the scalar ladder, the inversion) stays in C in the registry app
+  and replaces mbedTLS's point multiplication for both curves when the probe passes; any other curve and a failed probe keep the software
+  path. The AES-GCM block goes to integration as it is (#445); the board passed its install on 2026-12-20.
+
 ## §4 Out
 
 Nothing yet.
@@ -115,10 +121,10 @@ Nothing yet.
 
   Byte 0 of every block is the first byte as mbedTLS holds it in memory. The driver writes KEY and GH only when they differ from what
   it last wrote (TLS switches between the two directions' keys). SHA-256 and ECC get pages and CAPS2 bits of their own later (D4).
-- **AES-GCM block built (2026-12-20, branch `t330-aesgcm` over `t284-large-host`; not pushed).**
+- **AES-GCM block built (2026-12-20, branch `t330-aesgcm` over `t284-large-host`, pushed; #445).**
   - Gateware `host/crypto_aesgcm.v`: AES-128 in 11 clocks (one clock expands round 1's key, then one round per clock with the round key
-    one round ahead in a register, so the state's path holds no key S-box); GHASH 8 bits of X per clock (16 clocks); 20 S-boxes as LUT
-    case tables, no block RAM. yosys `synth_xilinx` estimate: 2,556 LUT, 376 MUXF7, 168 MUXF8, 1,049 FF; longest path 7 nodes
+    one round ahead in a register, so the state's path holds no key S-box); GHASH 8 bits of X per clock (16 clocks); 20 S-boxes as case
+    tables (Vivado maps most of them to block ROM, below). yosys `synth_xilinx` estimate: 2,556 LUT, 376 MUXF7, 168 MUXF8, 1,049 FF; longest path 7 nodes
     (`abc -lut 6`, the state's round). Vivado's numbers and the timing of `cpu_clk` come from the branch's run.
   - Bench `host/sim/crypto/run.sh` (reference `ref_aesgcm.py`, every published value asserted there): `PASS tb_aesgcm errors=0 checks=31`
     (FIPS-197 C.1 and B, SP 800-38A F.1.1, the GCM spec's test cases 2 and 4: E(K,0) and every GHASH step, busy timing, key switch,
@@ -133,4 +139,26 @@ Nothing yet.
   - Size: +1,196 bytes of text (aes +96, gcm +284, driver 816), +4 data, +40 bss: `registry.u2a` from 49 to 50 clusters of 4 KiB on
     `/Flash` expected (a plain file, no run of clusters needed). The free clusters of `/Flash` are a sum (T297 §5.2): the largest free
     run is not known.
-  - Open: the branch's Vivado run (timing, LUT), the RISC-V build, S2 and S6 on the board.
+  - Vivado, run 50612818911 (`8abc2c1ec`, green, every job): host `host-8707055adf7ce861`, WNS +0.375 ns, 13,336 LUT (40.9 %; +1,246
+    against T284's 12,090), 15,893 FF, 28.5 of 75 block-RAM tiles (+4.5); the block itself 1,213 LUT, 1,058 FF, 9 RAMB18 (Vivado put the
+    S-box tables into block ROM, which is why it is half of yosys' LUT estimate). The unit `crypto` ran in the apptests (`test_crypto: ok`);
+    registry.u2a was built in the host lane.
+  - Board, 2026-12-20 (branch run 50618390571, host `49d76c58`, the `.txu` through F3/U): Defender 0.3.3 (3,120,481 bytes) installed
+    from F5 through the block and starts; from Alex's video, 5 s a frame: about 15 s to connect to github.com, about 35 s of bytes
+    (about 90 KB/s), then 25 s and more at 100 % (the read-back, T331 P2). S2 is not measured: `tools/trxdbg.sh` has no program-counter
+    sampler.
+- **The ECC block's interface (coordinator, 2026-12-20, D6).** Page 0xD of the host's register window (0x101AD000 +), `cpu_clk`, byte
+  registers like page 0xC; CAPS2 bit 3 says the page is there.
+
+  | Offset (0x101AD000 +) | Access | Meaning |
+  |---|---|---|
+  | 0x000-0x2FF | R/W | The operand RAM: 16 slots of 48 bytes, slot k at k * 0x30, little-endian (byte 0 the lowest). A 256-bit operand uses the slot's first 32 bytes. Slot 15 holds the modulus p. Read and written only while STATUS bit 0 is 0 |
+  | 0x300-0x303 | W | N0: -p^-1 mod 2^32, little-endian |
+  | 0x304 | W | DST: the result's slot (bits 3:0) |
+  | 0x305 | W | A: the first operand's slot (bits 3:0) |
+  | 0x306 | W | B: the second operand's slot (bits 3:0) |
+  | 0x307 | W | CTRL: bits 1:0 the operation (0 Montgomery product A * B * 2^-32n mod p, 1 A + B mod p, 2 A - B mod p), bit 2 the size (0: n = 8 words, 256 bits; 1: n = 12 words, 384 bits); writing it starts the operation |
+  | 0x308 | R | STATUS: bit 0 busy |
+
+  The operands are below p; the result is below p. DST may be A or B. The driver writes p and N0 when the curve changes and keeps
+  values in the Montgomery domain (R = 2^32n; R^2 mod p from mbedTLS's big numbers).
