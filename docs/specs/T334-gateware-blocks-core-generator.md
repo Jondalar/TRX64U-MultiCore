@@ -79,7 +79,7 @@ integration than the 0.6.8 commit). Not wired in: lint, the uicore and hostapp s
 
 ### §5.1 The gateware sorted in (2026-12-20)
 
-`trx64-mc/sdk-foundation` (public, GPL-3.0, created 2026-12-20), main since d62b889 (merged from `blocks-import`, de002e5): 87 blocks from MultiCore dc8a1e7a6 in
+`trx64-mc/sdk-foundation` (public, GPL-3.0, created 2026-12-20), main since d62b889 (merged from `blocks-import`, de002e5): 87 blocks from MultiCore ddeb30a9c (every `block.toml` names it; the gateware is the same at dc8a1e7a6, which the agent's report named) in
 `blocks/<group>/<block>/`, each with a `block.toml` (summary, licence, provides, needs, used_by, files with sha256, origin); `blocks/INDEX.md`;
 `tools/blocks.py check|index` (passes). Groups: host-platform 14, trx-services 4, cpus 12, video-chips 10, sound-chips 8, io-chips 11, drives-and-buses 5,
 memory-and-mappers 5, chipsets 2, reference-machines 16 (one per MultiCore core with gateware). Copies only, no file edited.
@@ -92,3 +92,10 @@ memory-and-mappers 5, chipsets 2, reference-machines 16 (one per MultiCore core 
 - Checked: `check_public_tree.py --messages --trailers` on a clone of the branch, clean; no IP address or internal path in the files.
 - Open (for the design talk): testbenches; the ZX Next boot ROM VHDL; the reference host's file versions (SNES or the newest of each file); the
   `provides`/`needs` words are a first pass, to be reviewed before a tool relies on them.
+
+### §5.2 Provenance (2026-12-20)
+
+Alex, translated: "Don't forget provenance." The foundation's main (766946b) has `PROVENANCE.md` (which MultiCore commit each part comes from, where
+MultiCore's per-subtree records are in this repository, what changed here, what was left out, and MultiCore's whole-tree record as it stood),
+`LICENSING.md` (the CERN-OHL-S parts by Dag Lem: the reDIP-SID and reDIP CIA/VIA blocks) and `THANKYOU.md`. Later code that follows another source
+names it at the code in MultiCore's `PROVENANCE:` form and gets a row there.
