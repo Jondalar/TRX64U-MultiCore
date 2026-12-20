@@ -5,7 +5,6 @@ id           = "ddt_mandel"
 name         = "DDT Mandelbrot (mandelbrUlt)"
 short        = "DDTM"
 version      = "0.2.0"
-contract     = 2
 app          = "none"          # T255 D6: no application runs; the .cor carries a 128 byte placeholder record (ci/package.sh)
 order        = 20
 delivery     = "cfw"

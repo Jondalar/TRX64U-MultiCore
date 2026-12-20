@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The content check of a MultiCore installer bundle before hand-over (T172 S5).
 
-  tools/check_bundle.py DIR [DIR...]      DIR holds the package files: manifest.json, c64_basic.bit, null_full.bit, hostapp.app, recovery_slot.app, registry.u2a,
+  tools/check_bundle.py DIR [DIR...]      DIR holds the package files: manifest.json, c64_basic.bit, hostapp.app, recovery_slot.app, registry.u2a,
                                           trx64host_update_<sha8>.txu and trx64host_update_<sha8>_<date>.cfw/.ue2, of a release build (tag,
                                           manifest version x.y.z) trx64host_update_<x.y.z>.txu/.cfw/.ue2 (several DIRs are one set,
                                           ci/update.sh passes the downloaded inputs and the freshly built update files)
@@ -9,9 +9,9 @@
 
 What it asserts, from the files and not from their names:
   - manifest.json: the SHA-256 and size of each of the four inputs it lists; commit, branch and version are present
-  - the two host bitstreams (c64_basic.bit, null_full.bit): the same design (header: design name, part XC7A50T) and the same host key (AXSS),
+  - the host bitstream (c64_basic.bit, the one full bitstream of the host, T284): a design with a name, part XC7A50T and a host key (AXSS),
     and that key is the one the manifest names (layers.host.host_key)
-  - the .txu: parses and verifies (txu_pack), host part == null_full.bit, app part == hostapp.app, host key == AXSS of null_full.bit,
+  - the .txu: parses and verifies (txu_pack), host part == c64_basic.bit, app part == hostapp.app, host key == AXSS of c64_basic.bit,
     version field == the bundle version of manifest.json (T221 D17), commit == the manifest's trx64_commit, and its member is registry.u2a byte for byte
     (T239.4.2 D9: the host writes it to /Flash/trx; a .txu without it leaves the registry client off the board)
   - the .cfw and the .ue2 (both must exist): tools/trx_pkg_check.py with the bitstream and app (byte-equal, CRC, CHK, AXSS, app record), the
@@ -37,7 +37,7 @@ import trx_pkg_check as K      # noqa: E402
 import txu_pack as X           # noqa: E402
 import stamp_version as S      # noqa: E402
 
-INPUTS = ("c64_basic.bit", "null_full.bit", "hostapp.app", "recovery_slot.app", "registry.u2a")
+INPUTS = ("c64_basic.bit", "hostapp.app", "recovery_slot.app", "registry.u2a")
 
 
 def bit_header(bit):
@@ -92,21 +92,20 @@ def check(dirs):
             err("%s differs from manifest.json (sha256/size)" % n)
     if errs:
         return errs
-    bit, base, app, rec = data["null_full.bit"], data["c64_basic.bit"], data["hostapp.app"], data["recovery_slot.app"]
+    bit, app, rec = data["c64_basic.bit"], data["hostapp.app"], data["recovery_slot.app"]
     # T265 D14: the recovery program the installer writes is the one the host application carries and writes itself (guard_provision compares them byte for byte)
     if rec not in app:
         err("recovery_slot.app is not the image hostapp.app carries: the installer and the host would disagree about the recovery slot")
 
-    # the host: one design, one part, one key
+    # the host: a design with a name, the XC7A50T, a host key
     dn, dp = bit_header(bit)
-    bn, bp = bit_header(base)
-    if not dn or (dn, dp) != (bn, bp):
-        err("null_full.bit design '%s' part '%s', c64_basic.bit '%s' '%s': not one host" % (dn, dp, bn, bp))
+    if not dn:
+        err("c64_basic.bit has no design name in its header")
     if not dp.startswith("7a50t"):
-        err("null_full.bit part '%s' is not the XC7A50T" % dp)
-    ax, bax = P.axss(bit), P.axss(base)
-    if ax is None or ax != bax:
-        err("host key (AXSS) of null_full.bit %s, of c64_basic.bit %s" % (ax, bax))
+        err("c64_basic.bit part '%s' is not the XC7A50T" % dp)
+    ax = P.axss(bit)
+    if ax is None:
+        err("c64_basic.bit carries no host key (AXSS)")
     hk = (man.get("layers", {}).get("host", {}) or {}).get("host_key", "")
     if ax is not None and hk and not hk.lower().startswith("%08x" % ax):
         err("host key %08x is not the manifest's layers.host.host_key %s" % (ax, hk))
@@ -150,11 +149,11 @@ def check(dirs):
             err("%s: the file name does not carry the commit %s" % (os.path.basename(t), sha8))
         parts = {q["kind"]: blob[q["off"]:q["off"] + q["size"]] for q in m["parts"]}
         if parts.get(X.KIND_HOST) != bit:
-            err(".txu: host part is not null_full.bit")
+            err(".txu: host part is not c64_basic.bit")
         if parts.get(X.KIND_APP) != app:
             err(".txu: app part is not hostapp.app")
         if ax is not None and m["host_key"] != ax:
-            err(".txu: host key %08x, null_full.bit %08x" % (m["host_key"], ax))
+            err(".txu: host key %08x, c64_basic.bit %08x" % (m["host_key"], ax))
         want = man["version"]                      # T221 D17: the .txu carries the bundle version
         if m["version"] != want:
             err(".txu: version '%s', expected '%s'" % (m["version"], want))
@@ -195,7 +194,6 @@ def _fixture(root, branch="t172", sha="0123456789abcdef0123456789abcdef01234567"
     sha8 = sha[:8]
     ver = ver or "0.2.0-dev+%s" % sha8
     bit = TC.full_bit(frames=3000)
-    base = TC.full_bit(frames=3200)          # another image of the same host: same design, part and key
     app = struct.pack("<III", 0x30000, 70000, 0x30000) + (b"TRXVSTAMP:" + b"\0" * 54 + b"TRXHSTAMP:" + b"\0" * 54 + b"TRXBSTAMP:" + b"\0" * 54).ljust(70000, b"\x5a")
     app, _ = S.stamp(app, ver)
     app, _ = S.stamp(app, ver, b"TRXHSTAMP:")
@@ -205,7 +203,7 @@ def _fixture(root, branch="t172", sha="0123456789abcdef0123456789abcdef01234567"
     app = app[:30000] + recovery + app[30000 + len(recovery):]        # the host application carries its recovery image as a blob
     os.makedirs(root, exist_ok=True)
     reg = b"U2AP" + bytes((i * 5) & 0xFF for i in range(3001))          # registry.u2a (T239.4.2 D9): the .txu carries it as its member
-    files = {"null_full.bit": bit, "c64_basic.bit": base, "hostapp.app": app, "recovery_slot.app": recovery, "registry.u2a": reg}
+    files = {"c64_basic.bit": bit, "hostapp.app": app, "recovery_slot.app": recovery, "registry.u2a": reg}
     for n, b in files.items():
         open(os.path.join(root, n), "wb").write(b)
     man = {"trx64_commit": sha, "branch": branch, "version": ver, "parts": {"host_gateware": ver, "host_menu": ver, "core_app": ver, "cores": {}},
@@ -277,7 +275,7 @@ def selftest():
             f(m)
             json.dump(m, open(p, "w"))
 
-        def cfw_other_bitstream(d):   # a package whose .cfw carries a different bitstream (not null_full.bit), well formed otherwise
+        def cfw_other_bitstream(d):   # a package whose .cfw carries a different bitstream (not c64_basic.bit), well formed otherwise
             n = glob.glob(os.path.join(d, "*.cfw"))[0]
             u = glob.glob(os.path.join(d, "*.ue2"))[0]
             app = open(os.path.join(d, "hostapp.app"), "rb").read()
@@ -289,7 +287,7 @@ def selftest():
 
         def txu_other_app(d):
             n = glob.glob(os.path.join(d, "*.txu"))[0]
-            bit = open(os.path.join(d, "null_full.bit"), "rb").read()
+            bit = open(os.path.join(d, "c64_basic.bit"), "rb").read()
             app = open(os.path.join(d, "hostapp.app"), "rb").read()
             app2, _ = S.stamp(app, "other@deadbeef")
             open(n, "wb").write(X.pack(bit, app2, "t172-" + sha8, "0123456789abcde"))
@@ -310,7 +308,7 @@ def selftest():
         def cfw_no_recovery(d):   # an installer that writes no recovery program and no record: the gap of issue #196
             n = glob.glob(os.path.join(d, "*.cfw"))[0]
             u = glob.glob(os.path.join(d, "*.ue2"))[0]
-            bit = open(os.path.join(d, "null_full.bit"), "rb").read()
+            bit = open(os.path.join(d, "c64_basic.bit"), "rb").read()
             app = open(os.path.join(d, "hostapp.app"), "rb").read()
             img = bytes(range(256)) * 4 + P.build_blobs(bit, app, "t172-" + sha8, "x", "x")
             rec = struct.pack("<III", P.RECORD_LOAD, len(img), P.RECORD_LOAD) + img
@@ -325,7 +323,7 @@ def selftest():
 
         mutant("recovery_not_in_app", recovery_other, "is not the image hostapp.app carries")
         mutant("txu_wrong_app", txu_other_app, ".txu: app part is not hostapp.app")
-        mutant("txu_wrong_bitstream", txu_other_bit, ".txu: host part is not null_full.bit")
+        mutant("txu_wrong_bitstream", txu_other_bit, ".txu: host part is not c64_basic.bit")
         mutant("txu_no_member", lambda d: txu_member(d, None), ".txu: carries no member")
         def old_version(d):   # the cache hit of 2026-11-01: an app image stamped by an earlier commit, listed in the manifest as it is
             rw(d, "hostapp.app", lambda b: S.stamp(b, "old@1234abcd")[0])
@@ -339,11 +337,11 @@ def selftest():
         mutant("other_host_key", lambda d: (rw(d, "c64_basic.bit", lambda b: TC.full_bit(frames=3200, axss=0x11111111)),
                                             update_manifest(d, lambda m: m["files"].update({"c64_basic.bit": {
                                                 "sha256": hashlib.sha256(TC.full_bit(frames=3200, axss=0x11111111)).hexdigest(),
-                                                "size": len(TC.full_bit(frames=3200, axss=0x11111111))}}))), "host key (AXSS)")
+                                                "size": len(TC.full_bit(frames=3200, axss=0x11111111))}}))), "is not the manifest's layers.host.host_key")
         mutant("other_design", lambda d: (rw(d, "c64_basic.bit", lambda b: TC.full_bit(frames=3200, name=b"c64_monolith;UserID=0XFFFFFFFF")),
                                           update_manifest(d, lambda m: m["files"].update({"c64_basic.bit": {
                                               "sha256": hashlib.sha256(TC.full_bit(frames=3200, name=b"c64_monolith;UserID=0XFFFFFFFF")).hexdigest(),
-                                              "size": len(TC.full_bit(frames=3200, name=b"c64_monolith;UserID=0XFFFFFFFF"))}}))), "not one host")
+                                              "size": len(TC.full_bit(frames=3200, name=b"c64_monolith;UserID=0XFFFFFFFF"))}}))), ".txu: host part is not c64_basic.bit")
     finally:
         shutil.rmtree(W, ignore_errors=True)
     for f in fails:

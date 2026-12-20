@@ -6,17 +6,13 @@
 #   tools/dev.sh test      [--branch B]             the host tests of the applications: `ci/apptests.sh --tier fast` (the unit tests of what changed)
 #   tools/dev.sh riscv     [--branch B] [--clean]   the build stage of the pipeline (ci/trxapps.sh): the RISC-V images, size check, unzip;
 #                                                   the images come back to .ci/dev/<branch>/
-#   tools/dev.sh emu       [--branch B] [--clean]   the emulator script of the host app when this branch touches it (T174 D2.2/D2.8), ON THE BUILDER: the images are built
-#                                                   first (ue2emu runs the RISC-V image itself), then ue2emu runs in the Linux image UE2EMU_IMAGE (ci/lib.sh) through
-#                                                   ci/ue2emu.sh, with the kit of the CI cache (ROMs, flash image, profile, a vc20.cor; tools/ue2emu_kit.sh): the
-#                                                   host app's flow tests/hostapp/emu_host.sh (host > vc20.cor > core menu > back; PNGs come back to
-#                                                   .ci/dev/<branch>/emu/), then tests/hostapp/emu_t328.sh (F8 System's tabs, the Ethernet page, F5 Download
-#                                                   with this build's registry.u2a, its heap lines and F5's self-repair from a .txu; PNGs, logs and summary.txt
-#                                                   come back to .ci/dev/<branch>/emu/t328/). The Mac's own tests/ui (the profile cores) runs for the core app when a
-#                                                   local ue2emu exists (UE2EMU). No kit or no image on the builder: said out loud, not run.
-#   tools/dev.sh cor CORE  [--branch B]             ONE .cor (T174 D2.7): the images of this tree, then ci/pack_one.sh with the bitstream the pipeline's cache
-#                                                   holds for this tree's gateware; kept in ~/scratch/cor/<branch>/ on the builder and copied to
-#                                                   .ci/dev/<branch>/CORE.cor. No bitstream for the tree's gateware yet: it says which key is missing.
+#   tools/dev.sh emu       [--branch B] [--clean]   the emulator scripts of the host app when this branch touches it (T174 D2.2/D2.8): the images are built on the
+#                                                   builder first, then ue2emu runs ON THE MAC (ci/ue2emu.sh finds the local build) with the kit of the matrix's host-emu
+#                                                   job (ci/emu_kit.sh: the pinned ROM folder, a flash image, the vc20 profile, and the vc20.cor and vc20.elf of the newest
+#                                                   deliver-vc20 artifact of integration): tests/hostapp/emu_host.sh (host > vc20.cor > core menu > back and the host
+#                                                   menu's flows), then tests/hostapp/emu_t328.sh (F8 System's tabs, the Ethernet page, F5 Download with this build's
+#                                                   registry.u2a, its heap lines and F5's self-repair from a .txu); PNGs, logs and summary.txt in .ci/dev/<branch>/emu/.
+#                                                   The Mac's own tests/ui (the profile cores) runs for the core app when a local ue2emu exists (UE2EMU).
 #   tools/dev.sh integrate [--branch B] [--clean]   everything before a merge, in the order of the principles (D2.2/D2.5): the native tests first (ci/render.sh -f
 #                                                   with every negative control: CONTROLS_ALL=1, host tests, render benches, file benches), then the RISC-V
 #                                                   images, then the emulator scripts on the Mac (as `emu`)
@@ -31,17 +27,16 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 mode="${1:-}"; [ $# -eq 0 ] || shift
-branch="" clean="" core=""
+branch="" clean=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --branch) branch="${2:?--branch needs a name}"; shift 2 ;;
     --clean) clean=1; shift ;;
     -*) echo "tools/dev.sh: unknown argument $1" >&2; exit 2 ;;
-    *) if [ "$mode" = cor ] && [ -z "$core" ]; then core="$1"; shift; else echo "tools/dev.sh: unknown argument $1" >&2; exit 2; fi ;;
+    *) echo "tools/dev.sh: unknown argument $1" >&2; exit 2 ;;
   esac
 done
-case "$mode" in build|test|riscv|emu|cor|integrate) ;; *) sed -n 2,30p "$0" | sed 's/^# \{0,1\}//'; exit 2 ;; esac
-[ "$mode" != cor ] || [ -n "$core" ] || { echo "tools/dev.sh cor: which core? (tools/core_toml.py list-cor)" >&2; exit 2; }
+case "$mode" in build|test|riscv|emu|integrate) ;; *) sed -n 2,30p "$0" | sed 's/^# \{0,1\}//'; exit 2 ;; esac
 [ -n "$branch" ] || branch="$(git rev-parse --abbrev-ref HEAD)"
 slug="$(printf '%s' "$branch" | tr '/ ' '__')"
 host="${DEV_HOST:-builder}"       # DEV_HOST=admin@192.0.2.2 DEV_CPUS=3 DEV_TREES=/srv/dev-trees: the NAS (at most 3 cores) while Vivado holds the builder (Alex, 2026-11-08)
@@ -75,7 +70,6 @@ case "$mode" in
   build)  inner='ci/trxapps.sh --compile-only'"${clean:+ --clean}" ;;
   test)   inner='b=""; [ ! -s .dev-base ] || b="--base $(cat .dev-base)"; ci/apptests.sh --tier fast $b' ;;
   riscv|emu) inner='ci/trxapps.sh' ;;
-  cor)    inner="ci/trxapps.sh && ci/pack_one.sh $core" ;;
   integrate) inner='CONTROLS_ALL=1 CI_RENDER_OK=/work/.dev-out/render-ok ci/render.sh -f && ci/trxapps.sh' ;;
 esac
 # --clean of the tree was done by the sync; ci/trxapps.sh has nothing of its own to clean in place
@@ -102,7 +96,7 @@ fi
 lap "$mode on $host (rc=$rc)"
 [ "$rc" -eq 0 ] || { echo "=== dev.sh $mode: FAILED (rc=$rc)" >&2; exit "$rc"; }
 
-case "$mode" in riscv|emu|cor|integrate)
+case "$mode" in riscv|emu|integrate)
   out=".ci/dev/$slug"; mkdir -p "$out"
   for f in hostapp.app hostapp.elf coreapp.app coreapp.bin coreapp.elf unzip.u2a registry.u2a; do
     scp -q "$host:$tree/.dev-out/trxapps/$f" "$out/" 2>/dev/null || echo "(no $f in the result)"
@@ -113,12 +107,6 @@ case "$mode" in riscv|emu|cor|integrate)
   lap "images to $out" ;;
 esac
 
-if [ "$mode" = cor ]; then
-  ssh "$host" "mkdir -p ~/scratch/cor/$slug && cp $tree/.dev-out/cor/$core.cor ~/scratch/cor/$slug/" && echo "(on $host: ~/scratch/cor/$slug/$core.cor)"
-  scp -q "$host:$tree/.dev-out/cor/$core.cor" "$out/" && ls -l "$out/$core.cor" && shasum -a 256 "$out/$core.cor"
-  lap "$core.cor to $out"
-fi
-
 if [ "$mode" = emu ] || [ "$mode" = integrate ]; then
   # which app(s) this branch touches: the diff against integration plus untracked files (the working tree is what counts)
   mbase="$(git merge-base HEAD origin/integration 2>/dev/null || git merge-base HEAD integration 2>/dev/null || true)"
@@ -127,27 +115,27 @@ if [ "$mode" = emu ] || [ "$mode" = integrate ]; then
   printf '%s\n' "$files" | grep -qE '^(coreapp/|app/|apps/|vendor/gideon/(software|tools|target)/|tests/(ui|coreapp)/)' && core_touched=1
   printf '%s\n' "$files" | grep -qE '^(host-app/|host/app/|app/|coreapp/|vendor/gideon/(software|tools|target)/|tests/hostapp/)' && host_touched=1
   [ -n "$mbase" ] || { echo "=== dev.sh $mode: no merge-base with integration found: both apps count as touched" >&2; core_touched=1 host_touched=1; }
-  # the emulator scripts run on the builder, outside the build container (the emulator is a container of its own: ci/ue2emu.sh)
+  # the host's emulator scripts run on the Mac (ci/ue2emu.sh finds the local ue2emu build), with the kit the matrix's host-emu job makes (ci/emu_kit.sh): since T284 the
+  # build stage links no core app of its own (tools/core_toml.py list-own-app is empty) and the builder has no ue2emu image of UE2EMU_TAG. The core of the round is the
+  # newest vc20 lane's deliver pair of integration (vc20.cor and vc20.elf, one link: the round runs the .cor's app with the ELF's symbols), the host app this build's.
   if [ -z "$host_touched" ]; then
     echo "=== dev.sh $mode: the host app is not touched by this branch: no emulator script was run"
   else
-    {
-      printf '#!/bin/bash\ncd "%s" || exit 1\nrc=0\nexport EMU_OUT="%s/.dev-out/emu"\n' "$abs" "$abs"
-      # the VIC-20 has an app of its own since T239.3 (the shared app holds no core): its ELF is the core's symbols, the kit's vc20.cor carries its app (as the host-emu job does, EMU_OWN_APP)
-      printf 'rm -rf "%s/.dev-out/emu-img"; mkdir -p "%s/.dev-out/emu-img"; cp "%s/.dev-out/trxapps/coreapps/vc20.elf" "%s/.dev-out/trxapps/coreapps/vc20.app" "%s/.dev-out/trxapps/hostapp_emu.elf" "%s/.dev-out/emu-img/"\n' "$abs" "$abs" "$abs" "$abs" "$abs" "$abs"
-      printf '[ ! -f "%s/.dev-out/trxapps/registry.u2a" ] || cp "%s/.dev-out/trxapps/registry.u2a" "%s/.dev-out/emu-img/"\n' "$abs" "$abs" "$abs"   # T239.4.2 D9: emu_t328.sh puts it into /Flash/trx
-      printf 'export EMU_OWN_APP=vc20\n'
-      printf 'tests/hostapp/emu_host.sh "%s/.dev-out/emu-img" "%s/.dev-out/emu/host" || { [ $? = 77 ] || rc=1; }\n' "$abs" "$abs"
-      printf 'tests/hostapp/emu_t328.sh "%s/.dev-out/emu-img" "%s/.dev-out/emu/t328" || { [ $? = 77 ] || rc=1; }\n' "$abs" "$abs"
-      printf 'exit $rc\n'
-    } | ssh "$host" "cat > $tree/.dev-emu.sh"
-    echo "=== dev.sh $mode: emulator scripts on $host (ue2emu in the container image $(grep -o 'UE2EMU_IMAGE:-[^}]*' ci/lib.sh | head -1 | cut -d- -f2))"
-    if ssh "$host" "[ -x $slot ]"; then ssh "$host" "$slot bash $tree/.dev-emu.sh" && erc=0 || erc=$?
-    else ssh "$host" "bash $tree/.dev-emu.sh" && erc=0 || erc=$?; fi
-    mkdir -p "$out/emu"; scp -q "$host:$abs/.dev-out/emu/host/*.png" "$out/emu/" 2>/dev/null && ls "$out/emu"
-    rm -rf "$out/emu/t328"; mkdir -p "$out/emu/t328"
-    scp -q "$host:$abs/.dev-out/emu/t328/*.png" "$host:$abs/.dev-out/emu/t328/*.log" "$host:$abs/.dev-out/emu/t328/summary.txt" "$out/emu/t328/" 2>/dev/null || echo "(not every file of emu/t328 came back)"; ls "$out/emu/t328"
-    lap "emulator scripts on $host (rc=$erc)"
+    img="$out/emu-img" repo="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
+    kit="$(mktemp -d "${TMPDIR:-/tmp}/dev-emu-kit.XXXXXX")/kit"   # outside the checkout: ci/emu_kit.sh makes the ROM folder's tree id in a git repository of its own
+    rm -rf "$img" "$out/emu"; mkdir -p "$img" "$out/emu"
+    scp -q "$host:$tree/.dev-out/trxapps/hostapp_emu.elf" "$img/"
+    scp -q "$host:$tree/.dev-out/trxapps/registry.u2a" "$img/" 2>/dev/null || true   # T239.4.2 D9: emu_t328.sh puts it into /Flash/trx
+    aid="$(gh api "repos/$repo/actions/artifacts?name=deliver-vc20&per_page=50" -q '[.artifacts[] | select(.workflow_run.head_branch == "integration" and (.expired | not))][0].id')"
+    [ -n "$aid" ] && gh api "repos/$repo/actions/artifacts/$aid/zip" > "$img/deliver-vc20.zip" && unzip -q -o "$img/deliver-vc20.zip" vc20.cor vc20.elf -d "$img" && rm -f "$img/deliver-vc20.zip" ||
+      { echo "=== dev.sh $mode: no deliver-vc20 artifact of integration to be had (artifact '$aid')" >&2; exit 1; }
+    nice -n 15 ci/emu_kit.sh "$kit" --firmware "$img/hostapp_emu.elf" --cor "$img/vc20.cor" --core vc20 | tail -1 ||
+      { echo "=== dev.sh $mode: ci/emu_kit.sh failed" >&2; exit 1; }
+    erc=0
+    EMU_OWN_APP=vc20 UE2EMU_KIT="$kit" nice -n 15 tests/hostapp/emu_host.sh "$PWD/$img" "$PWD/$out/emu/host" || { [ $? = 77 ] || erc=1; }
+    EMU_OWN_APP=vc20 UE2EMU_KIT="$kit" nice -n 15 tests/hostapp/emu_t328.sh "$PWD/$img" "$PWD/$out/emu/t328" || { [ $? = 77 ] || erc=1; }
+    rm -rf "${kit%/kit}"
+    lap "emulator scripts on the Mac (rc=$erc, artifact $aid, pictures in $out/emu)"
     [ "$erc" -eq 0 ] || { echo "=== dev.sh $mode: emulator scripts FAILED (rc=$erc)" >&2; exit "$erc"; }
   fi
   emu="${UE2EMU:-$HOME/Development/u64-emulator/target/release/ue2emu}"

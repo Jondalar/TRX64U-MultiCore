@@ -161,8 +161,8 @@ typedef struct SvcNet {
 // bound each entry once, when it loaded the file, to the export of that name at exactly that major of the libraries the app is linked with (libslot.h; base 4.0 loads
 // no library file, D58). No name is looked up when the file runs, and nothing finds a table by name (lib->find is gone). A file whose entry no export answers is not
 // loaded (the refusal names the file, the export and its major). Null (and *table_size 0) for a number past the list and for the entries "base", PRG_APP_NEED and
-// CART_APP_NEED (libfmt.h). *table_size is the export's size (the first word of its table). The caller is the image
-// whose code makes the call, as for api->mem: a table found here is used only by that image.
+// CART_APP_NEED (libfmt.h). *table_size is the export's size (the first word of its table). The caller is named as for
+// api->mem (api.md 4.2.2.1: a loaded image's code is that image; a linked library's is the calling task's scope): a table found here is used only by that image.
 typedef struct SvcLib {
     uint32_t size;
     const void *(*need)(uint32_t n, uint32_t *table_size);

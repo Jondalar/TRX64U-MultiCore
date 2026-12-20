@@ -18,7 +18,7 @@ Board: C64U (= U64 Elite II mainboard), XC7A50T, USB-Blaster on the dock. Same b
 - Never power-cycle the board; Alex does. Never touch pins.
 - Flash writes are released (Alex, 2026-10-13): run them, name the file, the address and the result afterwards. The
   auto-mode classifier blocks them. No flash dump before writing (test board, decided).
-- SRAM loads, JTAG debug and partial loads are not flash writes and may be run.
+- SRAM loads and JTAG debug are not flash writes and may be run.
 - Deploy freeze (2026-10-13): nothing new onto the board until T94 delivers one host with all cores.
 - **The FPGA loads from flash, Blaster or no Blaster** (Alex, 2026-10-13: "the FPGA does load from flash, that
   information is *wrong*"). An older note claimed the opposite - that a plugged Blaster keeps the C64U from
@@ -52,16 +52,6 @@ tools/trxdbg.sh riscv app.bin 0x30000 follow          # raw image (no 12-byte he
 ```
 After an app crash, reload the bitstream before loading the next app, otherwise every app crashes in its init.
 
-### Partial bitstream (DFX core swap) on a running host
-```
-tools/trxdbg.sh decouple on                           # T79.1 section 7: cut the core off
-~/.cache/1541ultimate-tools/jtag-venv/bin/python tools/t79/partial_load.py core_partial.bit
-tools/trxdbg.sh decouple off
-```
-or through the host's ICAP (the RISC-V loads it from DDR2): `tools/t79/icap_load.py PARTIAL.bit` (strips the `.bit`
-header, not bit-reversed). `partial_load.py` bit-reverses each byte because the Blaster shifts LSB first; about
-2.6 s for 1.45 MB, DONE stays high.
-
 ### Flash (released to Claude; Alex power-cycles)
 Layout: bitstream at 0x0, app at 0x220000 (`docs/c64u-flash-layout.md`). The app file of TRX64-Ultimate's package `trx64-ultimate` (`ultimate.app`)
 already carries the 12-byte flash header, little-endian {dest 0x30000, length, run 0x30000}; write it as is.
@@ -81,7 +71,7 @@ from the parts of one commit's package) writes one update file per run, as `.cfw
 
 | File | Holds | For |
 |---|---|---|
-| `trx64host_update_<commit8>_<date>` | `null_full.bit` (the same host + the null core, T123) + the MultiCore boot application | this line: host only, no machine in the flash |
+| `trx64host_update_<commit8>_<date>` | `c64_basic.bit` (the host, no core in it, T284) + the MultiCore boot application | this line: host only, no machine in the flash |
 
 It lands in the package `trx64u-multicore/<branch>-<commit8>`; `tools/release_mc.sh` attaches the
 `trx64host_update_*` pair to a release. On a machine that runs Commodore 1.1.0, start the `.ue2`:
@@ -102,7 +92,7 @@ from the parts of one commit's package) writes one update file per run, as `.cfw
 
 | File | Holds | For |
 |---|---|---|
-| `trx64host_update_<commit8>_<date>` | `null_full.bit` (the same host + the null core, T123) + the MultiCore boot application | this line: host only, no machine in the flash |
+| `trx64host_update_<commit8>_<date>` | `c64_basic.bit` (the host, no core in it, T284) + the MultiCore boot application | this line: host only, no machine in the flash |
 
 It lands in the package `trx64u-multicore/<branch>-<commit8>`; `tools/release_mc.sh` attaches the
 `trx64host_update_*` pair to a release. On a machine that runs Commodore 1.1.0, start the `.ue2`:
@@ -113,10 +103,9 @@ It lands in the package `trx64u-multicore/<branch>-<commit8>`; `tools/release_mc
    from the flash afterwards (way back: its own `.ue2`, run from a firmware whose file browser offers Run Update).
 
 Updating from the MultiCore host application itself is built since T152: the package also holds `trx64host_update_<commit8>.txu` (a tag's package: `trx64host_update_<x.y.z>.txu`)
-(`tools/txu_pack.py`: the host `null_full.bit` and the host app of the run, SHA-256 per part, the host key and the host-app interface
+(`tools/txu_pack.py`: the host `c64_basic.bit` and the host app of the run, SHA-256 per part, the host key and the host-app interface
 in its header). On the stick, File Browser (F3), select it, **U**; two questions (Y, then RETURN after a second); only the parts that
-differ are written, read back, then switch the power off and on. It never carries cores (a changed host key makes the partial cores
-need a rebuild; the question counts them), and the vendors' firmware is T137's (R, P). `tests/hostapp/emu_txu.sh` runs it in ue2emu
+differ are written, read back, then switch the power off and on. It never carries cores (no core is bound to the host key; a partial core of 0.3.x on the media is refused by the host and the question counts them), and the vendors' firmware is T137's (R, P). `tests/hostapp/emu_txu.sh` runs it in ue2emu
 (HOSTAPP_EXTRA=-DHOSTAPP_EMU_FLASH build) and leaves the flash image behind. F8 "Protect Flash from updates" (default off, T152 D9) locks flash
 0x000000-0x3FFFFF before a large core gets the machine (T152 D4/D6/D7). Cores (`.cor`, large `.cor`) and the C64
 firmwares (`.cfw` of Gideon 3.15, Commodore 1.1.0, TRX64-Ultimate) are not part of the update file: they come from
@@ -139,10 +128,11 @@ the stick and are added to the boot menu by hand.
 ### Restore points
 - RC1 (drop-in, integ-m1): Gitea release `trx64-integ-m1-692f643d` in `TREX/TRX64-Ultimate` (`.cfw`/`.ue2` update
   files, zip, apps).
-- Current flash (2026-10-26): run-406 host at 0x0 + host app bad8bb42 at 0x220000 (main-9417f353 package); before that (run 406, Amiga host + lean host app): generic package `trx64-ultimate/t85-amiga-787d8efc` (pre-T171, still in the old package)
+- Historic restore point (2026-10-26; the DFX files named here, `c64_basic_pb_l2_partial.bit`, no longer exist since T284):
+  current flash then: run-406 host at 0x0 + host app bad8bb42 at 0x220000 (main-9417f353 package); before that (run 406, Amiga host + lean host app): generic package `trx64-ultimate/t85-amiga-787d8efc` (pre-T171, still in the old package)
   (`c64_basic.bit`, `c64_basic_pb_l2_partial.bit`, `ultimate.app`).
 
 ### Debug reference
 `tools/trxdbg.sh` (docstring at the top of `tools/trxdbg.py` lists every command): RAM/DDR2 peek/poke, RISC-V console
-and PC (`rvpc` with the ELF for names), boot ROM state, DDR2 calibration, pause/freeze, state bus, decouple.
+and PC (`rvpc` with the ELF for names), boot ROM state, DDR2 calibration, pause/freeze, state bus.
 ESP32 note: its GPIO8-11 are the FPGA JTAG lines; with the Blaster attached they are blocked for the ESP.

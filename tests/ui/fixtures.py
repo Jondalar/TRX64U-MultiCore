@@ -50,7 +50,6 @@ HELLO_PRG = bytes([0x01, 0x08, 0x0B, 0x08, 0x0A, 0x00, 0x99, 0x22, 0x48, 0x49, 0
 SCPU_ROM = bytes([0xEA]) * 0xFFFC + bytes([0x00, 0x80, 0x00, 0x00])        # T217 pictures: 64 KiB, reset vector $8000, not empty (what scpu_rom_fault asks); no real SuperCPU ROM is in the repository
 
 ROMFILES = {"c64scpu": (("scpu64.rom", SCPU_ROM), ("basic.bin", 8192), ("kernal.bin", 8192), ("chars.bin", 4096)), "vc20": (("basic.bin", 8192), ("kernal.bin", 8192), ("char.bin", 4096)), "c128": (("c128.rom", 73728), ("1541.rom", 16384)),
-            "atari800": (("ATARIXL.ROM", 16384), ("BASIC.ROM", 8192)),
             "cpc": tuple((n, 16384) for n in ("os464.rom", "basic464.rom", "os664.rom", "basic664.rom", "os6128.rom", "basic6128.rom", "amsdos.rom")),
             "pet": (("basic.bin", 12288), ("edit.bin", 2048), ("kernal.bin", 4096), ("chargen.bin", 4096), ("dos4040.bin", 12288), ("ctl4040.bin", 2048))}
 
@@ -71,7 +70,7 @@ def make_stick(stick, roms_dir, core="amiga1200", ovtest=False):
     """The USB stick of the test machine of a core (the cores of emu.CORES): games/ with the media the core's features use, its core folder."""
     shutil.rmtree(stick, ignore_errors=True)
     os.makedirs(os.path.join(stick, "games"))
-    if core in ("amiga1200", "amiga", "vc20", "c128", "atari800", "pet", "c64scpu", "cpc"):
+    if core in ("amiga1200", "amiga", "vc20", "c128", "pet", "c64scpu", "cpc"):
         # the core folder (a blank Kickstart image stands in: no ROM is in the repository), two floppies and a program
         os.makedirs(os.path.join(stick, "cores", core, "roms"))
         with open(os.path.join(stick, "cores", core, "roms", "kick31.rom"), "wb") as f:
@@ -126,12 +125,6 @@ def make_stick(stick, roms_dir, core="amiga1200", ovtest=False):
         with open(os.path.join(stick, "games", "test.sfc"), "wb") as f:
             f.write(rom)
         return
-    if core == "ti99":
-        os.makedirs(os.path.join(stick, "cores", "ti99", "roms"))
-        for n, b in (("994a_rom_hb.u610", 4096), ("994a_rom_lb.u611", 4096), ("994a_grom0.u500", 6144), ("994a_grom1.u501", 6144), ("994a_grom2.u502", 6144)):     # blank images stand in: no ROM is in the repository
-            with open(os.path.join(stick, "cores", "ti99", "roms", n), "wb") as f:
-                f.write(bytes(b))
-        return
     if core == "neogeo":
         os.makedirs(os.path.join(stick, "cores", "neogeo", "roms"))
         for n, b in (("sp-s2.sp1", 0x20000), ("000-lo.lo", 0x10000), ("sfix.sfix", 0x20000)):     # blank images stand in: no ROM is in the repository
@@ -140,18 +133,6 @@ def make_stick(stick, roms_dir, core="amiga1200", ovtest=False):
         return
     if core == "diag":                               # T260 D6: the diag core's tests, panels and presets are the folder cores/diag/sd of the repository, copied to the card as a tester does by FTP
         shutil.copytree(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "cores", "diag", "sd"), os.path.join(stick, "cores", "diag"))
-        return
-    if core == "coleco":
-        # T281: the BIOS is a stand-in (8 KiB of a pattern, no ColecoVision code); UI_COLECO_NOROM=1 leaves it out (the missing-ROM picture). The games folder holds one synthetic 32 KiB cartridge image
-        # (the title screen header AA 55, then a pattern), a Sega SG-1000 image and a file the core takes too (.rom), nothing third-party
-        os.makedirs(os.path.join(stick, "cores", "coleco", "roms"))
-        if not os.environ.get("UI_COLECO_NOROM"):
-            with open(os.path.join(stick, "cores", "coleco", "roms", "coleco.rom"), "wb") as f:
-                f.write(bytes((i * 5 + 1) & 0xFF for i in range(8192)))
-        for n, size in (("test.col", 32768), ("sample.sg", 16384), ("Alpha_Blaster_Remix_(1984)(Demo_Software)_Cartridge.rom", 24576)):
-            with open(os.path.join(stick, "games", n), "wb") as f:
-                f.write(bytes([0xAA, 0x55]) + bytes((i * 3 + 7) & 0xFF for i in range(size - 2)))
-        _big(stick, "rom")
         return
     if core == "nes":
         # a core with no drives and no ROM set: the core folder holds nothing, the games folder one cartridge image (iNES header, 16 KiB PRG, 8 KiB CHR of zeros)
@@ -164,7 +145,7 @@ def make_stick(stick, roms_dir, core="amiga1200", ovtest=False):
 
 # T256: the overlay features (S3, S5, S10) run the SDK's example app linked with the test library (T239.5 D19: the SDK lane only; base 4.0 loads no library file, T239.3 D58: tests/ui/ovtest/build.sh links it
 # through the example's TOML B; emu.py runs that image, ovtest_app) on the machine of the emulator profile named by the feature (vc20) and a .cor that carries the UI TOML of the test element (tests/ui/ovtest/ovtest.toml). The .cor is made by the real
-# packer on a stand-in bitstream (the tests of the packer's readers do the same: tests/coreapp/gen_bundle.py); the application reads the description from it at the hand-over path of
+# packer (pack_large) on a stand-in bitstream (the tests of the packer's readers do the same: tests/coreapp/gen_bundle.py); the application reads the description from it at the hand-over path of
 # the core's profile. The names are the core names the profiles hand over (cores/<core>/app/ue2emu.toml, `core`).
 OVTEST_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ovtest")
 OVTEST_NAMES = {"vc20": "VIC-20", "c64scpu": "C64 with SuperCPU"}
@@ -176,14 +157,9 @@ def ovtest_app(core=None):
 
 
 def _stand_in_bit():
-    import struct
-    import cor_pack
-    hdr = cor_pack.BIT_MAGIC
-    for key in b"abcd":
-        txt = b"x" * 5 + b"\0"
-        hdr += bytes([key]) + struct.pack(">H", len(txt)) + txt
-    data = b"\xFF" * 8 + cor_pack.SYNC + bytes(range(256)) * 4
-    return hdr + b"e" + struct.pack(">I", len(data)) + data
+    """A full bitstream of the packer's own test (T284: every core is a large core; the bits are synthetic: header, IDCODE, AXSS, frames, DESYNC)."""
+    import test_cor_pack
+    return test_cor_pack.full_bit(frames=40)
 
 
 def make_ovtest_cor(stick, core):
@@ -193,8 +169,7 @@ def make_ovtest_cor(stick, core):
     import cor_pack
     import descrec
     desc = descrec.compile_text(open(os.path.join(OVTEST_DIR, "ovtest.toml")).read())
-    blob = cor_pack.pack(name=OVTEST_NAMES[core], desc=desc, version="0.1", partial=_stand_in_bit(), app=bytes(0x60 for _ in range(64)),
-                         load=0x30000, entry=0x30000, host_key="820eded2")
+    blob = cor_pack.pack_large(core, OVTEST_NAMES[core], "0.1", _stand_in_bit(), bytes(0x60 for _ in range(64)), desc=desc)
     os.makedirs(os.path.join(stick, "cores"), exist_ok=True)
     with open(os.path.join(stick, "cores", core + ".cor"), "wb") as f:
         f.write(blob)

@@ -6,7 +6,7 @@
 //    0  "TXU1"
 //    4  u32 hdr_len            80 + 48 * nparts (the CRC-32 below included)
 //    8  u32 flags              0
-//   12  u32 host_key           the AXSS stamp of the host part (what cor_host_key is when it runs); 0 without a host part
+//   12  u32 host_key           the AXSS stamp of the host part (txu_stage checks the part against it); 0 without a host part
 //   16  u32 iface_provided     the host-app interface version the host part provides; 0 without a host part
 //   20  u32 iface_needed       the host-app interface version the app part needs; 0 without an app part
 //   24  u32 nparts            1 or 2
@@ -94,7 +94,6 @@ txu_result_t txu_probe(CorSource &src, TxuInfo *ci);
 
 // What the running system is, for the checks that come before the first erase.
 struct TxuRunning {
-    uint32_t host_key;           // cor_host_key, 0 = the running bitstream names none
     uint32_t iface_provided;     // TXU_IFACE_PROVIDED of the running app
     uint32_t iface_needed;       // TXU_IFACE_NEEDED of the running app
 };
@@ -102,7 +101,6 @@ struct TxuRunning {
 struct TxuCheck {
     bool ok;
     char why[160];               // the reason in words when !ok
-    bool host_key_changes;       // a host part whose key differs from the running one
     bool has_host, has_app;
 };
 
@@ -136,15 +134,12 @@ int txu_member_write(FoFs &fs, CorSource &src, const TxuMember &m, const char *d
 // not take, no file layer (fs null: a bench without the board's glue), or the file is there already). One log line ("[host] update: ...") either way.
 int txu_member_apply(FoFs *fs, CorSource &src, const TxuInfo &ci, char *line, int n, void (*log)(void *ctx, const char *line), void *ctx);
 
-// The cores on the media, as far as a host update concerns them (D1): partial cores are bound to the host key, large cores to nothing of ours.
+// The cores on the media, as far as a host update concerns them (D1, T284): no core is bound to the host's key any more; a partial core of 0.3.x is not started by any host of 0.4.x, a large core is never affected.
 struct TxuSurvey {
-    int partial;                 // layer-2 cores found
-    int broken;                  // work with the running host, stop with the new key
-    int already_off;             // do not work with the running host (routed for another key)
-    int revived;                 // do not work now, work with the new key
+    int partial;                 // partial cores of 0.3.x found (COR_ERR_PARTIAL)
     int large;                   // large cores: never affected
 };
-// One .cor, as cor_probe described it. new_key = the key after the update (the package's, else the running one).
-void txu_survey_add(TxuSurvey *s, cor_result_t r, const CorInfo &ci, uint32_t running_key, uint32_t new_key);
+// One .cor, as cor_probe described it.
+void txu_survey_add(TxuSurvey *s, cor_result_t r);
 
 #endif

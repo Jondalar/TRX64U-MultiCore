@@ -161,11 +161,10 @@ set_property BITSTREAM.GENERAL.COMPRESS TRUE [current_design]
 #
 # T84 D5b (Alex, 2026-10-14): that identity is the HOST KEY, the first 8 hex digits of the key the
 # build cache uses to decide "same host" (ci/lib.sh host_key, exported as TRX_HOST_KEY8 by
-# ci/bitstream_layers.sh). It is derived from the host's own sources, so the same sources always
+# ci/lib.sh build_host). It is derived from the host's own sources, so the same sources always
 # give the same number - a cache hit that copies an older image keeps it, which a TIMESTAMP would
 # not. USR_ACCESSE2 (top.v) hands it to the design and flash_axss() (bootrom.c) reads it out of the
-# flash image, so a .cor can name the host it was routed against and the boot app can refuse a
-# partial that belongs to another one. The key is applied by trx_axss (tools/vivado_lib.tcl) right
+# flash image, so the boot ROM can tell the host in the flash from the running one. The key is applied by trx_axss (tools/vivado_lib.tcl) right
 # before every full write_bitstream, NOT here: an XDC is restricted Tcl, an "if" in it is a CRITICAL
 # WARNING ([Designutils 20-1307]) and the skipped block left run 26 with no AXSS word at all. The
 # TIMESTAMP below is what a hand build without TRX_HOST_KEY8 keeps.
@@ -175,13 +174,12 @@ set_property BITSTREAM.CONFIG.CONFIGRATE 33 [current_design]
 set_property BITSTREAM.CONFIG.USR_ACCESS TIMESTAMP [current_design]
 
 # The clock domains only meet in synchronizers and in the scaler's dual-clock
-# line ring, so time none of the paths between them. mmcm_sys's two outputs
-# (dot4x and the SID engine's 2 x dot4x) are one domain, timed together.
+# line ring, so time none of the paths between them.
 create_clock -name jtag_tck -period 50 [get_pins -hier -filter {NAME =~ dbg/bscan/TCK}]
 set_clock_groups -asynchronous \
   -group [get_clocks jtag_tck] \
   -group [get_clocks rmii_clock] \
-  -group [get_clocks -of_objects [get_pins {mmcm_sys/CLKOUT0 mmcm_sys/CLKOUT1}]] \
+  -group [get_clocks -of_objects [get_pins mmcm_sys/CLKOUT0]] \
   -group [get_clocks -of_objects [get_pins mmcm_ref/CLKOUT0]] \
   -group [get_clocks -include_generated_clocks -of_objects [get_pins mmcm_ddr/CLKOUT1]] \
   -group [get_clocks -of_objects [get_pins mmcm_ddr/CLKOUT0]] \
@@ -191,13 +189,9 @@ set_clock_groups -asynchronous \
 
 # T40: mmcm_sys runs at up to 32.765 MHz (PAL-60, through its DRP) while its
 # static setting, which is all Vivado sees, is PAL's 31.528 MHz: time the
-# sys domain for the fastest mode (30.52 ns, sid2x 15.26 ns).
+# sys domain for the fastest mode (30.52 ns).
 set sysclk [get_clocks -of_objects [get_pins mmcm_sys/CLKOUT0]]
-set sid2xclk [get_clocks -of_objects [get_pins mmcm_sys/CLKOUT1]]
 set_clock_uncertainty -setup 1.2 -from $sysclk -to $sysclk
-set_clock_uncertainty -setup 0.6 -from $sid2xclk -to $sid2xclk
-set_clock_uncertainty -setup 0.6 -from $sysclk -to $sid2xclk
-set_clock_uncertainty -setup 0.6 -from $sid2xclk -to $sysclk
 
 # Ethernet PHY (KSZ8081, bank 16, 1.8 V). RMII timing as in Gideon's XDC
 # (host/c64u.xdc): the PHY's clock-to-out 7..13 ns, its setup 4 ns.

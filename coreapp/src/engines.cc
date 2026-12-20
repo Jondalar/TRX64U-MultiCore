@@ -77,27 +77,6 @@ void engines_after_hold(CoreCtx *c)
     rawkeys_reset();                              // the machine starts with no key down
 }
 
-// The core was loaded again (Reload core, T104 5.14): its registers are at the configuration values. The announcement of the images is the
-// core's hold (engines_after_hold, called by its init); what is left is the state that remembers what was written into the core: the picture
-// window is at the gateware's default again, so the look at the display window starts from there.
-void engines_after_reload(CoreCtx *c)
-{
-    if (const PadApi *p = pad_lib()) {
-        p->reset();                               // the pad registers are at zero again: the next pace writes the words
-    }
-    if (!c->eng) {
-        return;
-    }
-    memset(&c->eng->fw, 0, sizeof(c->eng->fw));
-    if (c->video) {
-        c->video->set_view(0, 0);                 // the layer shows the whole picture again
-    }
-    if (const MouseApi *m = mouse_lib()) {
-        m->reset();
-    }
-    rawkeys_reset();
-}
-
 // ---- the operations ----
 static int op_win_mount(CoreCtx *c, const OpArgs &a, OpOut &o) { return win_mount(c, a.i(1), a.s(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }
 static int op_win_eject(CoreCtx *c, const OpArgs &a, OpOut &o) { return win_eject(c, a.i(0), o.msg, o.msglen) ? OPE_FAILED : OPE_OK; }

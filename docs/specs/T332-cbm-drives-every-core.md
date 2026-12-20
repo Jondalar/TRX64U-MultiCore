@@ -1,0 +1,97 @@
+# T332 — Every Commodore core has the 1541, the 1571 and the 1581, from one drive in the gateware and one drive library in the app
+
+**Status:** PROPOSED (2026-12-20, Alex).
+**Repo:** TRX64U-MultiCore. The gateware drive is shared in `cores/common/`. The app side lives in the drive library `app/lib/cbm1541/`. Each core
+gets a few lines in its `desc.toml` and its `layer2_<id>.v`.
+**Number:** T332.
+**Origin:** Alex, 2026-12-20, on #449 ("C264: add 1571", a Lemon64 report: "I noticed that I could not mount D71 images"), translated: "didn't we want
+to do the same for the floppy in every Commodore 8-bit core? So Gideon's drive logic + app library with 1541/71/81?" He asked for the spec, with #449
+as the first case and the build after 0.3.6: "Yes, and if issues are missing -> create them, one per core". The goal was decided on 2026-11-19 in
+T239 D10: "Things like 1541/71/81 benefit the other Commodore cores ... as a library with source. The VIC-20 then uses it to build its app."
+**Depends on:** T284 (every core is a large core). The build starts after 0.3.6 (T331).
+**Milestone:** M3.
+
+---
+
+## §1 The problem
+
+Testers want a .d71 or a .d81 on every Commodore core, and they want to choose the drive model the way a real machine owner chooses a drive. What a
+core offers today depends on which drive its gateware was given, not on what the machine could use. Read from the tree on 2026-12-20:
+
+| Core | Gateware drive | Media | Drive model in the app |
+|---|---|---|---|
+| C128 | Gideon's `mm_drive` (1541/1571/1581), own copy `cores/c128/drive/` (`c128_drive_l2.vhd`, `mm_drive.vhd`, `drive_registers.vhd`) | d64 g64 d71 g71 d81 | 1571 when its ROM is there, else 1541 (`want_1541`, `c128.cc:1019`); cannot be chosen (#424) |
+| C64 SCPU | Gideon's `mm_drive`, the copy in `cores/c64u/gideon/` (`c64u_drive_l2`) | d64 g64 d81 | 1541 and 1581 ROM rows (`c64scpu.put_drive_rom`, `c64scpu.put_drive_rom1581`); no 1571 |
+| C264 | `cores/common/drive_l2.vhd` -> `drive_unit.vhd` -> Gideon's `c1541_drive`: a 1541 only | d64 g64 | 1541 only (#449) |
+| VC-20 | the same `drive_l2` / `c1541_drive` | d64 g64 | 1541 only |
+
+On the app side the drive library `app/lib/cbm1541/` already knows the three drives: `CbmDrive::type_name()`, `set_prefer_1541`, the WD177x of the
+1581 (`d1541_wd.cc`), the .d71 geometry (`d64_geom.h`) and the 1541/1581 file system (`d1541_fs.cc`). The choice of ROM and model is per core:
+`drive_rom_pick.h` exists three times (c128 119 lines, c64scpu 120, vc20 119), and the ROM rows and their operations carry the core's name
+(`c128.put_drive_rom1571`, `c128.use_jiffy_1571`, `c64scpu.put_drive_rom1581`).
+
+Parts:
+- **P1 Gateware:** one shared drive wrapper around Gideon's `mm_drive` in `cores/common/`, used by C128, C64 SCPU, C264 and VC-20. The two private
+  copies and the 1541-only `drive_l2`/`drive_unit` go.
+- **P2 Area:** the 1581 adds a WD177x and a CIA, and the 1571 adds the drive's own RAM and ROM size. Measure what C264 and VC-20 gain in LUT, FF and
+  BRAM, and check that they still route and meet timing.
+- **P3 ROMs:** the 1541, 1571 and 1581 ROM rows (stock and JiffyDOS, VICE's names as T289 says) come from the library. Each core names in its
+  `desc.toml` only which models it offers. The three `drive_rom_pick.h` copies go.
+- **P4 Model choice:** one "Drive model" row from the library: Auto, 1541, 1571, 1581, so the user can choose (#424). What Auto picks is open (Q1).
+  A model without its ROM says what is missing.
+- **P5 Media:** every core in scope mounts and creates d64, g64, d71, g71 and d81 for the models it offers (T122 creates blank images), and the
+  library refuses an image the chosen model cannot read with a message that names the model to choose.
+- **P6 Per core:** one issue per core (#424 C128, #449 C264, #451 VC-20, #452 C64 SCPU). A core is done when its own scenario passes on
+  the board.
+
+## §2 Scenarios
+
+```gherkin
+Scenario S1: C264 loads from a .d71 (#449)
+  Given the C264 core with 1571.rom (a VICE name) in its folder, drive model Auto or 1571
+  When  a .d71 is mounted on drive 8 and LOAD"$",8 runs
+  Then  the directory of side 1 and side 2 lists, and a program from side 2 loads and runs
+  # board step, Alex or a tester; first the emulator round of the core (tests/coreapp/emu/core_round.sh)
+
+Scenario S2: VC-20 loads from a .d81
+  Given the VC-20 core with 1581.rom in its folder, drive model 1581
+  When  a .d81 is mounted and LOAD"$",8 runs
+  Then  the 1581 directory lists and a program loads
+
+Scenario S3: C128 lets the user choose the drive (#424)
+  Given the C128 core with 1541, 1571 and 1581 ROMs in its folder
+  When  the drive model is set to 1541 and the machine starts in C64 mode
+  Then  the drive reports as a 1541 (the status line names it) and a C64 game that fails on the 1571 loads
+  And   Auto in C128 mode gives the 1571
+
+Scenario S4: C64 SCPU loads from a .d71
+  Given the C64 SCPU core with 1571.rom, drive model 1571
+  When  a .d71 is mounted
+  Then  both sides list and a program from side 2 loads
+
+Scenario S5: a model without its ROM
+  Given a core with no 1581 ROM in its folder
+  When  the drive model is set to 1581
+  Then  the row says which file is missing (with its VICE name) and the drive stays on the last model that has a ROM
+
+Scenario S6: area (P2)
+  Given the Vivado runs of C264 and VC-20 with the shared drive
+  Then  both route with WNS >= 0, and the report lines (Slice LUTs, Block RAM Tile) against the last green run are in §5
+```
+
+## §3 Decisions
+
+- D1 (Alex, 2026-12-20): one gateware drive (Gideon's `mm_drive`) and one app library for 1541/1571/1581 in every Commodore 8-bit core, as T239 D10
+  said. One issue per core.
+- D2 (Alex, 2026-12-20): the build waits until 0.3.6 is out.
+- Q1 (open, for Alex): what Auto picks per core and mode (today the C128 takes the 1571 when its ROM is there).
+
+## §4 Out
+
+- The PET: its drives are IEEE-488 (2031, 4040, 8050), a different drive. It keeps its d64.
+- `c64u` (Gideon's C64 core, his application) and `trx64u` / `trx64uk` (TRX64-Ultimate's): not built here.
+- Real drives on the IEC port: T170.
+
+## §5 Built
+
+(empty)

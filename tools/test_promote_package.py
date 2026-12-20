@@ -55,7 +55,7 @@ class PromoteTest(unittest.TestCase):
         man = json.load(open(os.path.join(pkg, "manifest.json")))
         man["trxapps_commit"] = "c" * 40
         app = open(os.path.join(pkg, "hostapp.app"), "rb").read()
-        null = open(os.path.join(pkg, "null_full.bit"), "rb").read()
+        null = open(os.path.join(pkg, "c64_basic.bit"), "rb").read()
         elf = b"ELF" + blank(b"TRXVSTAMP") + blank(b"TRXHSTAMP") + blank(b"TRXBSTAMP") + b"\x11" * 300
         for m in (b"TRXVSTAMP:", b"TRXHSTAMP:", b"TRXBSTAMP:"):
             elf, _ = S.stamp(elf, dv("0.3.0"), m)
@@ -65,11 +65,10 @@ class PromoteTest(unittest.TestCase):
         open(os.path.join(pkg, "coreapp.bin"), "wb").write(capp)
         open(os.path.join(pkg, "coreapp.elf"), "wb").write(S.stamp(b"E" + blank(b"TRXVSTAMP") + b"\x22" * 50, dv("0.3.0"))[0])
         # cores: one of this build, one of the base's package (an older commit), the two imports
-        hk = "%08x" % P.axss(null)
         part = TC.full_bit(frames=40)
 
         def cor(name, version, app_img):
-            return C.pack(name, version, part, app_img, 0x30000, 0x30000, hk)
+            return C.pack_large(name.lower(), name, version, part, app_img)
         open(os.path.join(pkg, "vc20.cor"), "wb").write(cor("VC20", dv("0.9.0"), capp))
         old_app = S.stamp(blank(b"TRXVSTAMP") + b"\x44" * 700, dv("0.3.0", SHA_OLD))[0]
         open(os.path.join(pkg, "zx_next.cor"), "wb").write(cor("ZX", dv("0.4.0", SHA_OLD), old_app))
@@ -138,13 +137,13 @@ class PromoteTest(unittest.TestCase):
         # the files made again from the stamped parts: made again from the source's parts they equal the source's
         sm = json.load(open(os.path.join(self.src, "manifest.json")))
         sha8 = SHA_A[:8]
-        res["trx64host_update_%s.txu" % sha8] = X.pack(op("null_full.bit"), res["hostapp.app"], sm["version"], SHA_A[:15], member=("registry.u2a", op("registry.u2a")))
+        res["trx64host_update_%s.txu" % sha8] = X.pack(op("c64_basic.bit"), res["hostapp.app"], sm["version"], SHA_A[:15], member=("registry.u2a", op("registry.u2a")))
         for ext in ("cfw", "ue2"):
             new = [f for f in os.listdir(outu) if f.endswith("." + ext)][0]
             d = open(os.path.join(outu, new), "rb").read()
             pre = d[:36] if d[:4] == P.PRE_FINGERPRINT else b""
             load, _l, start = struct.unpack_from("<III", d, len(pre))
-            img = K.code_of(os.path.join(outu, new)) + P.build_blobs(op("null_full.bit"), res["hostapp.app"], "integration-" + sha8, sha8, "c" * 8, rec=op("recovery_slot.app"))
+            img = K.code_of(os.path.join(outu, new)) + P.build_blobs(op("c64_basic.bit"), res["hostapp.app"], "integration-" + sha8, sha8, "c" * 8, rec=op("recovery_slot.app"))
             res["upd." + ext] = pre + struct.pack("<III", load, len(img), start) + img
         return res
 

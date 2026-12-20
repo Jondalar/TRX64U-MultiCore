@@ -257,7 +257,7 @@ try:
     ctl('key f8'); ctl('type 2'); ctl('wait 600'); s = state(); check(s['screen'] == 'settings', 'the key script reaches F8 (tab 2, network) too: the host reports the page of F8 as settings'); png('13-network-rest-row')
     st, b = rest('POST', '/v1/countdown', b'seconds=7', token=False); print('  form /v1/countdown:', st)
     check(st == 404, 'the countdown form is gone with the setting (T290 D8)')
-    # ---- start the DFX core by intent: the partial is found, as with the key script -----------------------------------------------------------------------------
+    # ---- start the large core by intent, as with the key script -----------------------------------------------------------------------------
     st, a = intent(do='open', target='browse:/USB0/cores'); s = wait_for(lambda s: s.get('screen') == 'browse' and s.get('path', '').lower().endswith('cores'), 'cores again')
     fid = ids_by_title(s).get('vc20.cor'); st, a = intent(do='op', item='browse.add', target=fid)
     wait_for(lambda s: any(jb.get('kind') == 'check' and jb.get('phase') == 'done' for jb in s.get('jobs', [])) and 'boot menu' in s.get('status', {}).get('text', ''), 'the entry added again', 120)
@@ -287,7 +287,7 @@ try:
         st, a = intent(do='op', item='entry.start', target=ent[0]['id']); check(a.get('r') == 'taken', 'op entry.start taken')
         ctl('wait 20000')
         txt = open(os.path.join(out, 'emu.log'), errors='replace').read()
-        check('icap: the partial of' in txt, 'the start ran the same sequence as the key script (icap partial found)')
+        check('[host] staging:' in txt, 'the start ran the same sequence as the key script (the large core is staged: host_core.cc, T297 S7)')
     else:
         print('  (no entry in the boot menu to start)')
 finally:

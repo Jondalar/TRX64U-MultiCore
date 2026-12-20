@@ -1,6 +1,7 @@
 # T281 — The ColecoVision core lives in this repository with its own SDK app: a game runs with joystick, keypad and sound
 
 **Status:** DONE (2026-12-03, merged on Alex's go after the board start).
+Superseded (2026-12-19, T315): the core left this tree; it is maintained in OldMan2525/coleco-trx64u.
 **Repo:** TRX64U-MultiCore: `cores/coleco` (gateware from PR #209, app in `cores/coleco/app`), tools, CI lists, docs.
 **Number:** T281.
 **Origin:** Alex, 2026-12-03, translated: "PRs 102, 209 and 210 must come from Rick to us. Look at them, make a plan, a short review, then implement. The

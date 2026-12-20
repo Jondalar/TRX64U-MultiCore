@@ -38,6 +38,9 @@
 #include "aesce.h"
 #endif
 #include "constant_time_internal.h"
+#if defined(TRX_CRYPTO_HW)
+#include "trx_crypto.h" /* T330: local change, vendor/mbedtls/README.md */
+#endif
 
 #if !defined(MBEDTLS_GCM_ALT)
 
@@ -46,6 +49,7 @@
 #define MBEDTLS_GCM_ACC_LARGETABLE  1
 #define MBEDTLS_GCM_ACC_AESNI       2
 #define MBEDTLS_GCM_ACC_AESCE       3
+#define MBEDTLS_GCM_ACC_TRX         4 /* T330: the host's GHASH block */
 
 /* 1 if hardware support is present at runtime, 0 otherwise.
  * Undefined macro if no hardware support code is enabled.
@@ -103,6 +107,12 @@ static inline void gcm_set_acceleration(mbedtls_gcm_context *ctx)
         ctx->acceleration = MBEDTLS_GCM_ACC_AESCE;
     }
 #endif
+
+#if defined(TRX_CRYPTO_HW)
+    if (trx_crypto_present()) {
+        ctx->acceleration = MBEDTLS_GCM_ACC_TRX;
+    }
+#endif
 }
 
 static inline void gcm_gen_table_rightshift(uint64_t dst[2], const uint64_t src[2])
@@ -154,6 +164,11 @@ static int gcm_gen_table(mbedtls_gcm_context *ctx)
 
 #if defined(MBEDTLS_AESCE_HAVE_CODE)
         case MBEDTLS_GCM_ACC_AESCE:
+            return 0;
+#endif
+
+#if defined(TRX_CRYPTO_HW)
+        case MBEDTLS_GCM_ACC_TRX: /* only h is needed, kept raw in H[8] as for AESNI */
             return 0;
 #endif
 
@@ -387,6 +402,29 @@ static void gcm_mult(mbedtls_gcm_context *ctx, const unsigned char x[16],
 #if defined(MBEDTLS_AESCE_HAVE_CODE)
         case MBEDTLS_GCM_ACC_AESCE:
             mbedtls_aesce_gcm_mult(output, x, (uint8_t *) ctx->H[MBEDTLS_GCM_HTABLE_SIZE/2]);
+            break;
+#endif
+
+#if defined(TRX_CRYPTO_HW)
+        case MBEDTLS_GCM_ACC_TRX:
+            if (trx_ghash_mult((const uint8_t *) ctx->H[MBEDTLS_GCM_HTABLE_SIZE/2], x, output) != 0) {
+                /* the block did not answer: there is no table, so the product is computed bitwise ([MGV] algorithm 1) */
+                uint8_t z[16] = { 0 }, v[16];
+                int i, j, k;
+                memcpy(v, ctx->H[MBEDTLS_GCM_HTABLE_SIZE/2], 16);
+                for (i = 0; i < 16; i++) {
+                    for (j = 0; j < 8; j++) {
+                        int lsb = v[15] & 1;
+                        if ((x[i] >> (7 - j)) & 1) {
+                            for (k = 0; k < 16; k++) z[k] ^= v[k];
+                        }
+                        for (k = 15; k > 0; k--) v[k] = (uint8_t) ((v[k] >> 1) | (v[k-1] << 7));
+                        v[0] >>= 1;
+                        if (lsb) v[0] ^= 0xe1;
+                    }
+                }
+                memcpy(output, z, 16);
+            }
             break;
 #endif
 

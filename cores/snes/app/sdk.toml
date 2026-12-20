@@ -14,7 +14,7 @@ render = true
 # and no IEC bus, so no block of the drive window or of iec_status is named.
 toml_a = "gateware.toml"
 base_toml_a = "host.toml"
-base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "partition", "audio_master"]
+base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "audio_master"]
 
 # The core's own code: its descriptor and hooks (init with the S-SMP boot ROM and the DSP-n firmware, the operations of the cartridge, the battery RAM's write-back, the sound check and the settings) and the
 # cartridge image's header and mapper reader (snes_rom.cc). Its files are in cores/snes/app/lib; hk_defaults.h is a copy of coreapp/cores/hk_defaults.h (every core holds its own copy, T239 D17).

@@ -15,7 +15,7 @@ TABLE="0:2:3 6:1:2 1:3:3 7:3:3 2:4:4 8:4:4 9:2:3 10:3:4 11:3:4"
 
 build() { # name mode cpl nl sx sy
   iverilog -g2012 -I "$D" -P tb.MODE=$2 -P tb.CPL=$3 -P tb.NL=$4 -P tb.EXP_SX=$5 -P tb.EXP_SY=$6 -s tb -o "$out/$1.vvp" \
-    "$here/tb_ovl_hold.v" "$D/overlay.v" "$D/c64_text.v" "$D/pal_ram.v" || exit 2
+    "$here/tb_ovl_hold.v" "$D/overlay.v" "$D/pal_ram.v" || exit 2
 }
 for e in $TABLE; do
   m=${e%%:*}; r=${e#*:}; build "real$m" "$m" 41 21 "${r%%:*}" "${r#*:}"

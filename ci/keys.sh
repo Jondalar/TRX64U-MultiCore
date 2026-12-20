@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The cache entry names of every gateware target of this tree, one per line, in a fixed order (D13, D19):
-#   host-<H>   aux-<A>   core-<id>-<C> (the reference core first, it comes out of the host run)   mono-<id>-<K>
+#   host-<H>   aux-<A>   mono-<id>-<K>   (every core is a large core since T284: no core-<id>-<C> entry, no reference core)
 # The names are the directory names of /cache/multicore/bit and, with a "bit-" in front, the tags of the bitstream releases. Build options come
 # from ci/vivado.env, the part from the c64u branch of ci/bitstream.sh: nothing is read from the caller's environment, so every caller gets the same names.
 #   ci/keys.sh [--env FILE] [--data DIR]
@@ -48,13 +48,6 @@ part="$(sed -n 's/^  c64u) part=\([^;]*\);.*/\1/p' "$ROOT/ci/bitstream.sh")"
 
 H="$(host_key "$part")"; echo "host-$H"
 echo "aux-$(aux_key "$part")"
-ref="$(layer_reference "$ROOT/host/layers.txt")"
-echo "core-$ref-$(core_key "$H" "$(ooc_key "$part" "$ref")")"
-while IFS= read -r core; do
-  CP="$(core_toml_of "$ROOT" get "$core" place)"; CP="${CP:-${T79_PLACE:-}}"
-  CR="$(core_toml_of "$ROOT" get "$core" route)"; CR="${CR:-${T79_ROUTE:-}}"
-  echo "core-$core-$(T79_PLACE="$CP" T79_ROUTE="$CR" core_key "$H" "$(ooc_key "$part" "$core")")"
-done < <(CI_DATA_ROOT="$ROOT" python3 -I "$CI_CODE/ci/plan.py" lanes | sed -n 's/^core://p')
 # a large core's key is made without build options; its flat build still reads TRX_FEATURES when the builder exports ci/vivado.env (12 build_mono.tcl,
 # default {jtag} = vivado.env's value today). A change of TRX_FEATURES in vivado.env would not move these keys (T302 section 5).
 for k in $(compgen -e); do case "$k" in TRX_*|T79_*|T16_*) unset "$k" ;; esac; done

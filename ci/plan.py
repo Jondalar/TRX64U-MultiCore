@@ -4,31 +4,31 @@
   ci/plan.py make --base <commit>|none [--head HEAD] [--branch B] [--source <text>] [--out plan.json] [--files-out f] [--pretty]
                                     the plan of the diff base..head (base none = no base known: everything is named; --branch B or
                                     GITHUB_REF_NAME / the checkout decides the scope: main, integration, integ-*, release/* and tags build everything
-                                    that changed (D2.6-8), any other branch only the cores it touches plus host, reference core and null (D2 addendum))
-  ci/plan.py has <plan.json> <target>      exit 0 when the plan names the target ("host", "dfx:vc20", "large:amiga1200", "aux",
-                                           "app:core", ...), the lane runs ("lane:host", "lane:dfx:vc20", "lane:large:amiga1200") or "fundamental" (full benches);
-                                           a missing plan file names everything
-  ci/plan.py limit <kind> [plan.json]      minutes one Vivado run of kind host|core|large may take (plan, else ci/targets.txt)
+                                    that changed (D2.6-8), any other branch only the cores it touches plus the host (D2 addendum))
+  ci/plan.py has <plan.json> <target>      exit 0 when the plan names the target ("host", "large:amiga1200", "aux", "app:core", ...), the lane runs
+                                           ("lane:host", "lane:large:amiga1200") or "fundamental" (full benches); a missing plan file names everything
+  ci/plan.py limit <kind> [plan.json]      minutes one Vivado run of kind host|aux|large may take (plan, else ci/targets.txt)
   ci/plan.py show <plan.json>              the human summary
-  ci/plan.py lanes                         the lanes of this tree, one per line: host, core:<id> (DFX), large:<id>
+  ci/plan.py lanes                         the lanes of this tree, one per line: host, large:<id>
 
 The diff is evaluated by git itself (pathspecs with :(exclude), exactly as ci/lib.sh hashes them), in the repository this file
 sits in, or in the checkout CI_DATA_ROOT names (ci/keys.sh --data): that tree is only read; code_hash.py, simreads.py and
 tools/core_toml.py always come from this file's own tree (core_toml.py runs with python3 -I).
-Paths -> targets: host and the descriptors' sources as ci/lib.sh keys them, the static rows of ci/targets.txt,
-consumers by the `expand` rows. Sims: a bench of ci/sims.txt with a line in ci/sims.deps runs when its declared inputs
-changed (or its own lines in sims.txt / sims.deps / the owner row) AND the lane that owns it (ci/sims.lane, T100 D10) fires - the host lane,
-a DFX core's lane, a large core's lane - or its own bench source (simscope) changed. Benches owned by `none` (source trees that are never
+Paths -> targets: host and the large cores' sources as ci/lib.sh keys them, the static rows of ci/targets.txt,
+consumers by the `expand` rows. Every core is a large core and the host is one flat build (T284): a host change plans the host and no core.
+Sims: a bench of ci/sims.txt with a line in ci/sims.deps runs when its declared inputs
+changed (or its own lines in sims.txt / sims.deps / the owner row) AND the lane that owns it (ci/sims.lane, T100 D10) fires - the host lane or
+a large core's lane - or its own bench source (simscope) changed. Benches owned by `none` (source trees that are never
 built: cores/c64u) are never planned.
 
 plan.json (version 1):
   head, base{commit, source}, all (no base: everything), changed (number of code files), branch, scope ("full" | "branch"),
   fundamental (bool: the full benches run, D2.6), tests (bool: the application tests changed, D4), docs_only (bool: only documentation changed, D2.1),
   version_only (bool: T293, only version files changed - no test job runs),
-  host, aux (bool), dfx[], large[] (named cores), apps{host, core, ultimate, sdk} (sdk, T303: the inputs of the SDK package changed),
-  lanes{host, dfx[], large[]} (T100 D10: the lanes whose triggers fired, see lanes_of),
-  package{cor[], cfw[] (everything the package carries; it is published whole), fresh[] (those whose content moves)},
-  sims[] (bench names), universe{dfx[], large[], cor[], reference, own[]}, limits{host, core, large}, notes[]
+  host, aux (bool), large[] (named cores), apps{host, core, ultimate, sdk} (sdk, T303: the inputs of the SDK package changed),
+  lanes{host, large[]} (T100 D10: the lanes whose triggers fired, see lanes_of),
+  package{cfw[] (everything the package carries; it is published whole), fresh[] (those whose content moves)},
+  sims[] (bench names), universe{large[], own[]}, limits{host, aux, large}, notes[]
   universe.own (T239.5 D13): the cores with an app of their own (tools/core_toml.py lanes); their .cor comes from their matrix lane, not from the child cor
 """
 import json, os, re, subprocess, sys
@@ -86,7 +86,7 @@ def changed_names(base, head, specs):
     return set(p for p in git("diff", "--name-only", "--no-renames", "-z", base, head, "--", *specs).split("\0") if p)
 
 
-VERSION_FILES = ("bundle.toml", "host-app/version.toml", "coreapp/version.toml", "contract/version.toml")
+VERSION_FILES = ("bundle.toml", "host-app/version.toml", "coreapp/version.toml", "host/version.toml")
 
 
 def without_version_line(text):
@@ -167,7 +167,7 @@ def read_targets(text=None):
             rows.append((f[:i], f[i + 1:]))
         else:
             raise SystemExit("ci/targets.txt: cannot read %r" % line)
-    for k in ("host", "core", "large"):
+    for k in ("host", "aux", "large"):
         if k not in limits:
             raise SystemExit("ci/targets.txt: no limit for %s" % k)
     return limits, rows, expand
@@ -185,19 +185,9 @@ def layer_specs(section):
         if m:
             sec = m.group(1)
             continue
-        if line.startswith("reference:"):
-            sec = "reference"
-            continue
         if sec == section:
             out.append(line.rstrip())
     return out
-
-
-def reference_core():
-    for line in open(os.path.join(ROOT, "host", "layers.txt"), encoding="utf-8"):
-        if line.startswith("reference:"):
-            return line.split(":", 1)[1].strip()
-    return ""
 
 
 # ---- ci/sims.deps / ci/sims.txt ------------------------------------------------------------------------------------
@@ -256,7 +246,7 @@ def read_reads(root=None):
 
 
 def parse_owners(text):
-    """bench -> owner lane (host | core:<id> | large:<id> | none) from ci/sims.lane (T100 D10); the last row of a bench wins here,
+    """bench -> owner lane (host | large:<id> | none) from ci/sims.lane (T100 D10); the last row of a bench wins here,
     ci/orchestrate.py check refuses a bench with two."""
     out = {}
     for line in text.split("\n"):
@@ -277,18 +267,16 @@ def parse_sims(text):
     return out
 
 
-def lanes_of(everything, host, aux, apps, named_dfx, named_large, dfx_all, large_all, scoped=False):
+def lanes_of(everything, host, aux, apps, named_large, large_all, scoped=False):
     """T100 D10, Alex 2026-10-25: 'jeder Core 1 Bahn. Aber NUR laufen, wenn sich eines von diesen aendert'.
-    host lane   <- host sources (incl. shared and the reference core), the aux designs' files, the host app
-    DFX lane    <- the host, any app, the core's own sources (shared ones it reads included: they are in core.toml sources)
+    host lane   <- host sources (incl. shared), the aux designs' files, the host app
     large lane  <- any app, the core's own sources (its copy of the host files included) and the shared files it reads in place; NOT the host (T164 3a Q1: copies)
-    scoped (a feature branch, D2 addendum): a core's lane runs only when the core itself is named (null comes with the host), whatever else changed.
-    A lane that is not in this list is still a job (this Gitea cannot drop one) and hands over from the cache."""
+    scoped (a feature branch, D2 addendum): a core's lane runs only when the core itself is named, whatever else changed.
+    A lane that is not in this list is still a job and hands over from the cache."""
     app_any = any(v for k, v in apps.items() if k != "sdk")        # T303: a change of the SDK alone starts the SDK lane, no core lane (they build against sdk.pin)
     if scoped and not everything:
-        return {"host": host or aux or apps["host"], "dfx": sorted(named_dfx), "large": sorted(named_large)}
+        return {"host": host or aux or apps["host"], "large": sorted(named_large)}
     return {"host": everything or host or aux or apps["host"],
-            "dfx": sorted(dfx_all if everything or host or app_any else named_dfx),
             "large": sorted(large_all if everything or app_any else named_large)}
 
 
@@ -304,14 +292,8 @@ def bench_cores(specs):
 # ---- the plan -------------------------------------------------------------------------------------------------------
 
 def universe(root=None):
-    """(reference core, DFX cores, large cores) of the tree: the lanes of the pipeline (T100 D10) - the host lane, one lane per DFX core
-    (a descriptor with a core_sources.tcl, not the reference core, not a large core), one per large core (mono/core.toml)."""
-    ref = reference_core()
-    allcores = core_toml("list").split()
-    large_all = [c for c in core_toml("list", "cfw").split() if c]
-    dfx_all = [c for c in allcores if c not in large_all and c != ref
-               and os.path.exists(os.path.join(ROOT, "cores", c, "core_sources.tcl"))]
-    return ref, dfx_all, large_all
+    """the large cores of the tree: the lanes of the pipeline (T100 D10) are the host lane and one lane per large core (mono/core.toml)."""
+    return [c for c in core_toml("list", "cfw").split() if c]
 
 
 def committed_sdk_release():
@@ -354,8 +336,7 @@ def sdk_state(base, record=None):
 
 def make(base, head, source, files_out=None, branch=None, sdk_record=None):
     limits, rows, expand = read_targets()
-    ref, dfx_all, large_all = universe()
-    cor_all = [c for c in core_toml("list-cor").split() if c]
+    large_all = universe()
     everything = base == "none"
     changed = set()
     notes = []
@@ -384,8 +365,6 @@ def make(base, head, source, files_out=None, branch=None, sdk_record=None):
     if everything:
         add("host", "no diff base")
         add("aux", "no diff base")
-        for c in dfx_all:
-            add("dfx:" + c, "no diff base")
         for c in large_all:
             add("large:" + c, "no diff base")
         for t in ("app:host", "app:core", "app:ultimate", "app:sdk"):
@@ -393,12 +372,8 @@ def make(base, head, source, files_out=None, branch=None, sdk_record=None):
     else:
         hostspecs = layer_specs("host")
         shared = layer_specs("shared")
-        refsrc = core_toml("sources", ref).split("\n") if ref else []
-        for f in sorted(changed_code(base, head, hostspecs) | changed_code(base, head, shared) | changed_code(base, head, refsrc)):
+        for f in sorted(changed_code(base, head, hostspecs) | changed_code(base, head, shared)):
             add("host", f)
-        for c in dfx_all:
-            for f in sorted(changed_code(base, head, core_toml("sources", c).split("\n"))):
-                add("dfx:" + c, f)
         # T164 3a Q1 ("Copies instead."): a large core builds from its own copy of the host files (cores/<id>/mono/host, in its sources), so host/ is no
         # input of it; the shared files it reads in place (vendor/icepi/hdmi, cores/common, cores/common/trx_*, tools/vivado_lib.tcl, ...) are (ci/lib.sh mono_key)
         shared_large = [x for x in shared if not re.match(r"^(%s)?host/" % re.escape(EXC), x)]
@@ -420,7 +395,7 @@ def make(base, head, source, files_out=None, branch=None, sdk_record=None):
             for f in files:
                 for t in tg:
                     add(t, f)
-        for c in dfx_all + large_all:        # a core's own bench source: its bench runs, nothing is built for it
+        for c in large_all:        # a core's own bench source: its bench runs, nothing is built for it
             for f in sorted(changed_code(base, head, ["cores/%s/sim" % c])):
                 add("simscope:" + c, f)
 
@@ -428,9 +403,8 @@ def make(base, head, source, files_out=None, branch=None, sdk_record=None):
 
     # consumers
     def instances(pattern):
-        kind = pattern[:-1]            # "dfx:" of "dfx:*"
-        return {"dfx:": dfx_all, "large:": large_all, "package:cor:": cor_all,
-                "package:cfw:": large_all}.get(kind, [])
+        kind = pattern[:-1]            # "large:" of "large:*"
+        return {"large:": large_all, "package:cfw:": large_all}.get(kind, [])
     grown = True
     while grown:
         grown = False
@@ -455,22 +429,18 @@ def make(base, head, source, files_out=None, branch=None, sdk_record=None):
                         add(r, "consumer of " + left)
                         grown = True
 
-    # D2 addendum (Alex, 2026-11-07: "on a feature branch ... only for the one core and the one app; host + ref core + null core"): a branch that is
-    # not main builds the cores it touches itself. A host or app change does not drag every other core in; they come from the cache / the main package.
-    # The host lane (host + reference core) is the host's own; null comes along with the host (the host update file is built from its image).
+    # D2 addendum (Alex, 2026-11-07: "on a feature branch ... only for the one core and the one app"): a branch that is not main builds the cores it
+    # touches itself. A host or app change does not drag every other core in; they come from the cache / the main package. The host lane is the host's own.
     if scoped and not everything:
-        keep = set(t for t in direct if t.startswith(("dfx:", "large:"))) | set("large:" + c for c in packed)
-        if "host" in targets and "null" in dfx_all:
-            keep.add("dfx:null")
-        for t in [t for t in targets if t.startswith(("dfx:", "large:")) and t not in keep]:
+        keep = set(t for t in direct if t.startswith("large:")) | set("large:" + c for c in packed)
+        for t in [t for t in targets if t.startswith("large:") and t not in keep]:
             targets.discard(t)
         for t in [t for t in targets if t.startswith("package:")]:
             c = t.split(":")[-1]
-            if ("dfx:" + c) not in keep and ("large:" + c) not in keep:
+            if ("large:" + c) not in keep:
                 targets.discard(t)
-        notes.append("feature branch %s: only the cores it touches are built (%s), plus host, reference core and null; every other core comes from the cache (D2 addendum)"
+        notes.append("feature branch %s: only the cores it touches are built (%s), plus the host; every other core comes from the cache (D2 addendum)"
                      % (branch, " ".join(sorted(t.split(":", 1)[1] for t in keep)) or "none"))
-    named_dfx = sorted(t[4:] for t in targets if t.startswith("dfx:"))
     named_large = sorted(t[6:] for t in targets if t.startswith("large:"))
     host = "host" in targets
     fresh = sorted(t for t in targets if t.startswith("package:"))
@@ -486,7 +456,7 @@ def make(base, head, source, files_out=None, branch=None, sdk_record=None):
     sims_then = parse_sims(show(base, "ci/sims.txt")) if not everything else {}
     owners = parse_owners(open(os.path.join(ROOT, "ci", "sims.lane"), encoding="utf-8").read())
     lanes = lanes_of(everything, host, "aux" in targets, {"host": "app:host" in targets, "core": "app:core" in targets,
-                                                          "ultimate": "app:ultimate" in targets, "sdk": "app:sdk" in targets}, named_dfx, named_large, dfx_all, large_all, scoped)
+                                                          "ultimate": "app:ultimate" in targets, "sdk": "app:sdk" in targets}, named_large, large_all, scoped)
     # a bench runs when its inputs changed AND the lane that owns it fires (D10: host lane, a core's lane) or only its own bench source
     # changed (simscope: the bench of a core runs when its bench changed, no build needed)
     simscope = set(t[len("simscope:"):] for t in targets if t.startswith("simscope:"))
@@ -502,8 +472,6 @@ def make(base, head, source, files_out=None, branch=None, sdk_record=None):
         o = owners.get(name, "none")
         if o == "host":
             belongs = lanes["host"] or "host" in simscope
-        elif o.startswith("core:"):
-            belongs = o[5:] in lanes["dfx"] or o[5:] in simscope
         elif o.startswith("large:"):
             belongs = o[6:] in lanes["large"] or o[6:] in simscope
         else:
@@ -529,13 +497,13 @@ def make(base, head, source, files_out=None, branch=None, sdk_record=None):
     plan = {
         "version": 1, "sdk": sdk, "branch": branch, "scope": "branch" if scoped else "full", "fundamental": fundamental, "tests": tests, "rtlchk": rtlchk, "docs_only": docs_only, "version_only": version_only, "head": head if re.match(r"^[0-9a-f]{40}$", head) else git("rev-parse", head).strip(),
         "base": {"commit": base, "source": source}, "all": everything, "changed": len(changed),
-        "host": host, "aux": "aux" in targets, "dfx": named_dfx, "large": named_large,
+        "host": host, "aux": "aux" in targets, "large": named_large,
         "apps": {"host": "app:host" in targets, "core": "app:core" in targets, "ultimate": "app:ultimate" in targets, "sdk": "app:sdk" in targets},
-        "package": {"cor": cor_all, "cfw": large_all, "fresh": [t[len("package:"):] for t in fresh]},
+        "package": {"cfw": large_all, "fresh": [t[len("package:"):] for t in fresh]},
         "lanes": lanes_of(everything, host, "aux" in targets, {"host": "app:host" in targets, "core": "app:core" in targets,
-                                                               "ultimate": "app:ultimate" in targets, "sdk": "app:sdk" in targets}, named_dfx, sorted(set(named_large) | packed), dfx_all, large_all, scoped),
+                                                               "ultimate": "app:ultimate" in targets, "sdk": "app:sdk" in targets}, sorted(set(named_large) | packed), large_all, scoped),
         "sims": sorted(sims),
-        "universe": {"dfx": dfx_all, "large": large_all, "cor": cor_all, "reference": ref,
+        "universe": {"large": large_all,
                      "own": [row.split()[0] for row in core_toml("lanes").splitlines() if row.strip()]},
         "limits": limits, "notes": notes,
     }
@@ -554,17 +522,16 @@ def summary(p):
                                                                   b["source"], " - NOTHING KNOWN, everything is named" if p["all"] else "", p["changed"])]
     out.append("  scope:            %s (%s), full benches: %s%s" % (p.get("scope", "full"), p.get("branch", "?"), "yes" if p.get("fundamental", True) else "no (nothing fundamental touched)",
                                                                 ", DOCS ONLY: nothing runs" if p.get("docs_only") else ""))
-    out.append("  host + reference: %s" % ("BUILD" if p["host"] else "from the cache"))
-    out.append("  DFX cores:        %s (of %d)" % (" ".join(p["dfx"]) or "none", len(p["universe"]["dfx"])))
+    out.append("  host:             %s" % ("BUILD" if p["host"] else "from the cache"))
     out.append("  large cores:      %s (of %d)" % (" ".join(p["large"]) or "none", len(p["universe"]["large"])))
     out.append("  aux designs:      %s" % ("BUILD" if p["aux"] else "from the cache"))
     if "lanes" in p:
         L = p["lanes"]
-        out.append("  lanes that run:   host %s; DFX %s; large %s" % ("yes" if L["host"] else "no", " ".join(L["dfx"]) or "none", " ".join(L["large"]) or "none"))
+        out.append("  lanes that run:   host %s; large %s" % ("yes" if L["host"] else "no", " ".join(L["large"]) or "none"))
     out.append("  apps:             %s" % (" ".join(k for k, v in p["apps"].items() if v) or "none"))
     out.append("  package, fresh:   %s" % (" ".join(p["package"]["fresh"]) or "none"))
     out.append("  sims:             %d%s" % (len(p["sims"]), (": " + " ".join(p["sims"])) if p["sims"] else ""))
-    out.append("  limits (min):     host %(host)d, core %(core)d, large %(large)d" % p["limits"])
+    out.append("  limits (min):     host %(host)d, aux %(aux)d, large %(large)d" % p["limits"])
     for n in p["notes"]:
         out.append("  note: " + n)
     return "\n".join(out)
@@ -578,11 +545,9 @@ def named(plan, target):
     if target == "fundamental":
         return plan.get("fundamental", True)
     if target.startswith("lane:"):
-        L = plan.get("lanes") or {"host": plan["host"], "dfx": plan["dfx"], "large": plan["large"]}   # a plan without lanes: the named targets
+        L = plan.get("lanes") or {"host": plan["host"], "large": plan["large"]}   # a plan without lanes: the named targets
         k = target[5:]
-        return L["host"] if k == "host" else (k[4:] in L["dfx"] if k.startswith("dfx:") else k[6:] in L["large"])
-    if target.startswith("dfx:"):
-        return target[4:] in plan["dfx"]
+        return L["host"] if k == "host" else (k[6:] in L["large"] if k.startswith("large:") else False)
     if target.startswith("large:"):
         return target[6:] in plan["large"]
     if target.startswith("app:"):
@@ -613,8 +578,7 @@ def main():
             lim = json.load(open(a[2])).get("limits", lim)
         print(lim[a[1]])
     elif a[:1] == ["lanes"] and len(a) == 1:
-        ref, dfx, large = universe()
-        print("\n".join(["host"] + ["core:" + c for c in dfx] + ["large:" + c for c in large]))
+        print("\n".join(["host"] + ["large:" + c for c in universe()]))
     elif a[:1] == ["fundamental"] and len(a) == 2 and a[1] in ("benches", "apptests"):
         print("\n".join(fundamental_specs(a[1])))
     elif a[:1] == ["show"] and len(a) == 2:

@@ -7,12 +7,11 @@
 #     sdk        unit | build | test | package
 #     host       unit | build
 #     core:<id>  unit | changed | compare | needs | build | fits | service | ui | api | package | deliver
-#     bits:<id>  key | fetch | report  (a partial core: the host's and the core's bitstreams; a large core: its flat bitstream, T213.3 P5; the builder
-#                                     builds a missing key, ci/fetch_bits.sh restores it)
+#     bits:<id>  key | fetch | report  (the core's flat bitstream, T213.3 P5; the builder builds a missing key, ci/fetch_bits.sh restores it)
 #     cor        trxapps   (the hand-over of the cor jobs: the shared image and its copies for the cores that run it)
 #     package    names | collect | package   (D14: the whole package - every lane's bitstream entries; then ci/package.sh over
 #                                     what the lanes delivered: the SDK lane's shared image, sub-apps and SDK package, the host menu, each core lane's .cor)
-#   A core lane is a partial core (dfx) or a large core (large: cores/<id>/mono/core.toml, its own flat bitstream), tools/core_toml.py lanes.
+#   A core lane is a large core (cores/<id>/mono/core.toml, its own flat bitstream), tools/core_toml.py lanes; every core is large since T284.
 #
 # The steps (D8): 1 lint (ci/lint.sh <lane>, its own job), 2 unit, 3 changed, 4 compare, 5 needs, 6 build, 7 fits (the SDK: test), 8 service, 9 ui, 10 api,
 # 11 package, 12 emulator tests (the emulator jobs: a core lane's app alone, tests/coreapp/emu/core_round.sh; the host menu lane's round with vc20.cor,
@@ -33,10 +32,10 @@ core_tests() {   # core_tests <id> <kind>
   say "the units of cores/$id/app/sdk.toml: $units"
   CA_GROUP="$id" CA_UNITS="$units" TEST_TIER=fast nice -n 15 "$ROOT/tests/coreapp/run.sh"
 }
-kind_of() {   # kind_of <id>: dfx or large (tools/core_toml.py lanes, T213.3 P5)
+require_lane() {   # require_lane <id>: the core is a lane of the matrix (tools/core_toml.py lanes, T213.3 P5), and a large one (T284: no partial core is left)
   local k; k="$(python3 -I "$ROOT/tools/core_toml.py" lanes | awk -v c="$1" '$1 == c { print $2 }')"
   [ -n "$k" ] || die "$1 is no core lane (tools/core_toml.py lanes: no TOML B of its own that names its descriptor)"
-  echo "$k"
+  [ "$k" = large ] || die "$1 is a $k core: since T284 every core is a large core"
 }
 sdk_tarball() { ls "$HANDOFF"/sdk/trx64-sdk-*.tar.gz 2>/dev/null | head -1 || true; }
 differs() {   # differs <base> <pathspec>... : yes or no; a failing git diff (exit > 1) is red, not "yes"
@@ -105,19 +104,17 @@ core:?*)
   case "$step" in
     # 2: the unit tests of its own libraries (the units its TOML B names as unit)
     unit) core_tests "$id" unit ;;
-    # 3: what this push changed for the core, against the plan's base: its gateware (the files of its bitstream key without app/ and logo/: a partial core's
-    # ci/lib.sh ooc_key, the sources of its core.toml; a large core's mono_key, ci/lib.sh mono_specs: the shared files without host/ and the sources of its
-    # mono/core.toml; by git, so a change to comments alone counts here and not in the key, and so does any line of the core.toml, whose file is no part of the
+    # 3: what this push changed for the core, against the plan's base: its gateware (the files of its bitstream key without app/ and logo/: mono_key,
+    # ci/lib.sh mono_specs: the shared files without host/ and the sources of its mono/core.toml; by git, so a change to comments alone counts here and not in the key, and so does any line of the core.toml, whose file is no part of the
     # key since T302 D2), its TOML A, its app (cores/<id>/app). Not the plan's lane:
     # that one counts the app's files too (an app-only push plans it, and keeps the bitstream key)
     changed)
       [ -f "$HANDOFF/plan.json" ] || die "no plan.json from the dispatcher"
       base="$(python3 -c 'import json,sys; print((json.load(open(sys.argv[1])).get("base") or {}).get("commit") or "")' "$HANDOFF/plan.json")"
       specs=()
-      kind="$(kind_of "$id")"   # an assignment: a die in kind_of ends the step (inside a test it would be swallowed)
-      if [ "$kind" = large ]; then while IFS= read -r l; do specs+=("$l"); done < <(mono_specs "$id")
-      else while IFS= read -r l; do specs+=("$l"); done < <(layer_specs "$ROOT/host/layers.txt" "core:$id"); fi
-      [ "${#specs[@]}" -gt 0 ] || die "core:$id has no sources in its core.toml"
+      require_lane "$id"
+      while IFS= read -r l; do specs+=("$l"); done < <(mono_specs "$id")
+      [ "${#specs[@]}" -gt 0 ] || die "core:$id has no sources in its mono/core.toml"
       gw=unknown ta=unknown ap=unknown
       if [ -n "$base" ] && git -C "$ROOT" cat-file -e "$base^{commit}" 2>/dev/null; then
         gw="$(differs "$base" "${specs[@]}" ':(exclude,glob)cores/*/app/**' ':(exclude,glob)cores/*/logo/**')"
@@ -180,31 +177,26 @@ print(" ".join(n for n in both if key(a[n]) == key(b[n]))); print(" ".join(n for
         TRX_LVGL_CACHE="${TRX_LVGL_CACHE:-${CI_TRXAPPS_CACHE:-/cache/trxapps}/lvgl}" RENDER_CORE="$id" nice -n 15 "$ROOT/tests/coreapp/render/run.sh" "${TMPDIR:-/tmp}/lane-render-$id"
       fi ;;
     api)     core_tests "$id" api ;;
-    # 11: the .cor - a partial core: its partial bound to the host it was routed against and its own app (ci/pack_one.sh); a large core: its flat bitstream
-    # (the entry mono-<id>-<key> the lane bits:<id> restored) and its own app (tools/pack_large_cor.sh with its TOML B, T213.3 P4); the heap figures again, from
-    # the packer. The app is packed as the old package stage packs every core app (ci/package.sh): a copy stamped with this run's version (tools/stamp_version.py,
+    # 11: the .cor - the flat bitstream (the entry mono-<id>-<key> the lane bits:<id> restored) and its own app (tools/pack_large_cor.sh with its TOML B,
+    # T213.3 P4); the heap figures again, from the packer. The app is packed as the old package stage packs every core app (ci/package.sh): a copy stamped with this run's version (tools/stamp_version.py,
     # ci/version.sh coreapp), since the SDK lane's base may come from its cache, built by an earlier commit (T172); its ELF is stamped alike (step 13 delivers it)
     package)
       [ -s "$out/app/$id.app" ] || die "no $id.app (step build)"
-      kind="$(kind_of "$id")"   # an assignment: a die in kind_of ends the step (inside a test it would be swallowed)
+      require_lane "$id"
       st="$out/stamped"; rm -rf "$st"; mkdir -p "$st"
       cp "$out/app/$id.app" "$out/app/$id.elf" "$st/"
       av="$("$ROOT/ci/version.sh" coreapp)"
       python3 -I "$ROOT/tools/stamp_version.py" stamp "$st/$id.app" "$st/$id.elf" --version "$av" || die "tools/stamp_version.py could not stamp $av into $id.app"
       say "the app stamped $av (it was built as $(python3 -I "$ROOT/tools/stamp_version.py" read "$out/app/$id.app"))"
-      if [ "$kind" = large ]; then
-        ent="$("$ROOT/ci/fetch_bits.sh" --names "large:$id")"
-        bit="${CI_BIT_CACHE:?CI_BIT_CACHE}/$ent/${id}_mono.bit"
-        [ -s "$bit" ] || die "no $ent/${id}_mono.bit among the restored bitstreams (the lane bits:$id)"
-        mget() { TRX_CORE_DESC="$ROOT/cores/$id/mono/core.toml" python3 "$ROOT/tools/core_toml.py" get "$id" "$1"; }
-        h="$(mget heap)"; ver="$("$ROOT/ci/version.sh" with "$(mget version)")"; name="$(mget name)"; short="$(mget short)"
-        c="$(git -C "$ROOT" rev-parse --short=8 HEAD)"; mkdir -p "$out/cor"
-        say "$ent and cores/$id/app (heap ${h:-0}: 0 = the region behind the image)"
-        "$ROOT/tools/pack_large_cor.sh" --id "$id" --name "$name" --version "$ver" --short "$short" --bit "$bit" --app-bin "$st/$id.app" \
-          --heap "${h:-0}" --sizes "$tomlb" --bit-commit "$c" --app-commit "$c" --out "$out/cor"
-      else
-        "$ROOT/ci/pack_one.sh" "$id" --app-dir "$st" --out "$out/cor"
-      fi ;;
+      ent="$("$ROOT/ci/fetch_bits.sh" --names "large:$id")"
+      bit="${CI_BIT_CACHE:?CI_BIT_CACHE}/$ent/${id}_mono.bit"
+      [ -s "$bit" ] || die "no $ent/${id}_mono.bit among the restored bitstreams (the lane bits:$id)"
+      mget() { TRX_CORE_DESC="$ROOT/cores/$id/mono/core.toml" python3 "$ROOT/tools/core_toml.py" get "$id" "$1"; }
+      h="$(mget heap)"; ver="$("$ROOT/ci/version.sh" with "$(mget version)")"; name="$(mget name)"; short="$(mget short)"
+      c="$(git -C "$ROOT" rev-parse --short=8 HEAD)"; mkdir -p "$out/cor"
+      say "$ent and cores/$id/app (heap ${h:-0}: 0 = the region behind the image)"
+      "$ROOT/tools/pack_large_cor.sh" --id "$id" --name "$name" --version "$ver" --short "$short" --bit "$bit" --app-bin "$st/$id.app" \
+        --heap "${h:-0}" --sizes "$tomlb" --bit-commit "$c" --app-commit "$c" --out "$out/cor" ;;
     # 13: the .cor, the app's ELF (the emulator's symbols; stamped as the app in the .cor, step 11) and the core's documents: its licence notice and the manual's
     # chapters on cores and ROMs
     deliver)
@@ -224,18 +216,17 @@ print(" ".join(n for n in both if key(a[n]) == key(b[n]))); print(" ".join(n for
     *) die "a core lane has no step $step" ;;
   esac ;;
 
-# T265 P5: the host gateware (host, aux designs, the reference core, the flash filler): the builder builds what the work order names (the target host of
-# ci/order.py), this lane keys, fetches and reports it. The DFX lanes' bits jobs wait for it.
+# T265 P5: the host gateware (the host and the aux designs): the builder builds what the work order names (the target host of ci/order.py), this lane keys,
+# fetches and reports it.
 bits:host)
   case "$step" in
     key)
-      say "the host gateware: the host, the aux designs, the reference core $(layer_reference "$ROOT/host/layers.txt") and the flash filler ($(python3 -I "$ROOT/tools/core_toml.py" flash-fillers | tr '\n' ' '))"
+      say "the host gateware: the host and the aux designs"
       "$ROOT/ci/fetch_bits.sh" --names host | sed 's/^/    /' ;;
     fetch) "$ROOT/ci/fetch_bits.sh" host ;;
     report)
       cache="${CI_BIT_CACHE:?CI_BIT_CACHE}"
-      entries=("$cache"/host-* "$cache"/aux-* "$cache"/core-"$(layer_reference "$ROOT/host/layers.txt")"-*)
-      for f in $(python3 -I "$ROOT/tools/core_toml.py" flash-fillers); do entries+=("$cache"/core-"$f"-*); done
+      entries=("$cache"/host-* "$cache"/aux-*)
       for e in "${entries[@]}"; do
         [ -f "$e/DONE" ] || continue
         say "${e##*/}: from $(cat "$e/from" 2>/dev/null || echo ?)"
@@ -254,19 +245,18 @@ bits:host)
 
 bits:?*)
   id="${lane#bits:}"
-  kind="$(kind_of "$id")"; target="core:$id"; [ "$kind" = dfx ] || target="large:$id"
+  require_lane "$id"; target="large:$id"
   case "$step" in
-    # 3: the content keys of the host and of the core, or of the large core's flat design (ci/keys.sh: the names of the cache entries and of the bit-<entry> releases)
+    # 3: the content key of the core's flat design (ci/keys.sh: the names of the cache entries and of the bit-<entry> releases)
     key)
-      if [ "$kind" = large ]; then say "$id, a large core: its flat design with its own copy of the host"
-      else say "the host (with the reference core $(layer_reference "$ROOT/host/layers.txt")) and $id:"; fi
+      say "$id: its flat design with its own copy of the host"
       "$ROOT/ci/fetch_bits.sh" --names "$target" | sed 's/^/    /' ;;
     # 6, 11: the entries from the builds repository (the builder built the missing ones on the work order of the dispatcher)
     fetch) "$ROOT/ci/fetch_bits.sh" "$target" ;;
     # 7, 11: the entries restored from the builds repository (ci/fetch_bits.sh) and what the builder reported for them
     report)
       cache="${CI_BIT_CACHE:?CI_BIT_CACHE}"
-      if [ "$kind" = large ]; then entries=("$cache"/mono-"$id"-*); else entries=("$cache"/host-* "$cache"/core-"$id"-*); fi
+      entries=("$cache"/mono-"$id"-*)
       for e in "${entries[@]}"; do
         [ -f "$e/DONE" ] || continue
         say "${e##*/}: from $(cat "$e/from" 2>/dev/null || echo ?)"
@@ -301,7 +291,7 @@ package)
       fi
       [ -s "$HANDOFF/entry-names.txt" ] || die "ci/fetch_bits.sh --names named no entry"
       say "$(wc -l < "$HANDOFF/entry-names.txt" | tr -d ' ') entries" ;;
-    # 11: the bitstream entries of every lane (host, each partial core, each large core) and the imports (trx64u.cor, trx64uk.cor), from the
+    # 11: the bitstream entries of every lane (the host, each large core) and the imports (trx64u.cor, trx64uk.cor), from the
     # restored cache (ci/collect.sh)
     collect) "$ROOT/ci/child.sh" collect ;;
     # 11: the stage trxapps put together from the lanes (13 of each: the artifacts sdk, host, shared-app), then ci/package.sh with the core
@@ -325,24 +315,18 @@ package)
   esac ;;
 
 # The cor jobs of a feature branch (.github/workflows/cor.yml): the .cor of a core that has no lane of its own is packed by ci/cor.sh from the stage trxapps; this step
-# makes that hand-over from the SDK lane's artifact shared-app (the blueprint image) - the image of every .cor core that runs it, as the whole package copies it.
+# makes that hand-over from the SDK lane's artifact shared-app (the blueprint image).
 cor)
   case "$step" in
     trxapps)
-      t="$HANDOFF/trxapps"; rm -rf "$t"; mkdir -p "$t/coreapps"
+      t="$HANDOFF/trxapps"; rm -rf "$t"; mkdir -p "$t"
       for f in coreapp.bin coreapp.elf; do
         [ -s "$HANDOFF/shared-app/$f" ] || die "no shared-app/$f (the SDK lane's artifact shared-app)"
         cp "$HANDOFF/shared-app/$f" "$t/"
       done
-      own_lanes="$(python3 -I "$ROOT/tools/core_toml.py" lanes)" || die "tools/core_toml.py lanes failed"
-      for c in $(python3 -I "$ROOT/tools/core_toml.py" list-cor); do
-        if awk -v c="$c" '$1 == c { f = 1 } END { exit !f }' <<< "$own_lanes"; then continue; fi
-        app="$(python3 -I "$ROOT/tools/core_toml.py" get "$c" app)"
-        [ "$app" != blueprint ] || cp "$t/coreapp.bin" "$t/coreapps/$c.app"
-      done
       git -C "$ROOT" rev-parse HEAD > "$t/trxapps_commit"
       : > "$t/DONE"
-      say "the trxapps hand-over from the shared app: $(cd "$t/coreapps" && ls | tr '\n' ' ')" ;;
+      say "the trxapps hand-over from the shared app: $(cd "$t" && ls | tr '\n' ' ')" ;;
     *) die "the cor hand-over has no step $step" ;;
   esac ;;
 

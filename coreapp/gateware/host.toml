@@ -665,35 +665,6 @@ size = 0x4
   dir = "r"
 
 [[block]]
-name = "partition"
-module = "ultimate_sys"
-owner = "base"
-address = 0x10060620
-size = 0x2
-  [[block.property]]
-  name = "decouple"
-  offset = 0x0
-  width = 8
-  dir = "rw"
-    [[block.property.field]]
-    name = "request"
-    shift = 0
-    bits = 1
-    [[block.property.field]]
-    name = "effective"
-    shift = 1
-    bits = 1
-  [[block.property]]
-  name = "release"
-  offset = 0x1
-  width = 8
-  dir = "rw"
-    [[block.property.field]]
-    name = "port"
-    shift = 0
-    bits = 1
-
-[[block]]
 name = "core_eeprom"
 module = "trx_io"
 owner = "core"

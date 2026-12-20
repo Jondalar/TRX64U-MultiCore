@@ -7,6 +7,7 @@
 #include "hostvideo.h"
 #include "flashlock.h"
 #include "ftpstate.h"
+#include "ntpstate.h"
 #include "mediaui.h"
 #include "host_core_rows.h"
 #include <stdio.h>
@@ -388,7 +389,7 @@ public:
             touched();
             return 0;
         }
-        if (kind == SK_PROTECT || kind == SK_FTP) {
+        if (kind == SK_PROTECT || kind == SK_FTP || kind == SK_NTP) {
             bool want;
             if (!parse_bool(value, &want)) {
                 snprintf(why, n, "on or off");
@@ -542,12 +543,7 @@ public:
             if (nv.bl[nv.bsel].dir) {
                 snprintf(out, n, "%s (folder)", nv.bl[nv.bsel].name);
             } else {
-                const CorInfo *ci = 0;
-                if (hc_browse_probed_cor(&ci)) {
-                    snprintf(out, n, "%s v%s, %s", ci->name, ci->version, sz);
-                } else {
-                    snprintf(out, n, "%s, %s", nv.bl[nv.bsel].name, sz);
-                }
+                snprintf(out, n, "%s, %s", nv.bl[nv.bsel].name, sz);
             }
             return true;
         }

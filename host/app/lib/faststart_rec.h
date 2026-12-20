@@ -40,7 +40,7 @@
 #define FSR_OFF_CRC     60u
 #define FSR_CRC_HDR     56u             /* header bytes under the CRC */
 #define FSR_APP_MAX     0x00400000u     /* the largest staged application (coreboot.h STAGE_APP_MAX) */
-#define FSR_APP_DEST_MIN 0x00030000u    /* APP_LOAD_MIN: above the boot ROM's scratch */
+#define FSR_APP_DEST_MIN 0x00030000u    /* an application lands above the boot ROM's scratch */
 #define FSR_DDR_APP_END 0x03000000u     /* the application must end below the staging areas */
 #define FSR_FLASH_MIN   0x00400000u     /* the flash drive starts here */
 #define FSR_FLASH_END   0x00FE8000u     /* ... and ends here (the config sectors follow) */

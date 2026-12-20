@@ -184,7 +184,7 @@ int hc_entry_remove(int i);
 int hc_entry_rename(int i, const char *name);            // HCR_REFUSED: the name cannot be used (nothing changed)
 int hc_entry_add(const char *name, const char *path, const char *hash, unsigned size, unsigned mtime, unsigned hdr,
                  const char *old_name = nullptr);    // HCR_REFUSED: full, or a bad name. T254 D7: the entry of `path`, if it is named `old_name`, takes `name`
-int hc_entry_migrate(int i, StartFs &fs, bool fw);       // the full check of an old entry stored once (HCR_REFUSED: nothing stored); the host's own rewrite, not an edit by the person
+int hc_entry_migrate(int i, StartFs &fs);                // size, mtime (and for a .cfw/.ue2 the bitstream's SHA-256) of an old entry stored once (HCR_REFUSED: nothing stored); the host's own rewrite, not an edit by the person
 int hc_boot_set(int boot);                               // T290 D8: boot behaviour BOOT_AUTO / BOOT_LAST / BOOT_MENU, written to boot.cfg (HCR_REFUSED for another value)
 int hc_boot_cycle(int dir);                              // the next (+1) or the previous (-1) behaviour
 
@@ -207,11 +207,10 @@ void hc_av_set(int mode);                                // T265 P4, T259 P5: th
 
 
 // ---- the start sequence (T192.2 P3, D13) ---------------------------------------------------------------------------------------------------------
-// ONE sequence starts a core or a firmware, for the menu (RETURN, S, the old web page) and for the direct boot. The order is what the screen's
-// start and the direct start did, kept:
-//   core      stage -> the check after the stage -> swap (the ICAP) -> [menu: the last steps, a pause, the last key check] -> jump
-//   firmware  stage -> [menu: the last steps] -> the check -> [menu: a pause, the last key check] -> lock the flash -> jump
-// The flash is locked for a firmware (a .cfw or a large .cor) and never for a partial core (D13): `full` says which. A start while one runs is refused.
+// ONE sequence starts a firmware (a .cfw or a large .cor), for the menu (RETURN, S, the old web page) and for the direct boot. The order is what the
+// screen's start and the direct start did, kept:
+//   stage -> [menu: the last steps] -> the check -> [menu: a pause, the last key check] -> lock the flash -> jump
+// T284: every core is large; a partial core of 0.3.x is refused with the S3 message. A start while one runs is refused.
 enum HcStartMode { HC_START_MENU = 0, HC_START_DIRECT };
 struct HcStartEntry {
     const char *path;
@@ -233,7 +232,7 @@ struct HcStartOutcome {
     bool staged;                    // the file was read and accepted (a failure after it is not the entry's fault)
 };
 #define HC_START_BUSY "another start is under way"
-// Returns only when nothing was started: the reason (CORE_ABORTED, CORE_LOADED_NOT_STARTED, the module's words), or null with no word. A start jumps and does not return.
+// Returns only when nothing was started: the reason (CORE_ABORTED, the module's words), or null with no word. A start jumps and does not return.
 const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHooks &h, HcStartOutcome *out);
 bool hc_start_running(void);
 // T152 D4/D6: before the handover to a firmware the flash is protected, read back, and the start is refused when it did not take (off sets nothing).
@@ -243,10 +242,10 @@ bool hc_lock_flash(const char **why);
 // ---- the state of the boot menu's entries ----------------------------------------------------------------------------------------------------------
 // What is read per entry, and when (T101 S10). Not at the start: the menu comes up from boot.cfg alone and an entry is read afterwards, one unit per pass of
 // the loop (hc_lazy_step). The state is the core's; the icon (a picture) is the screen's cache: the core says when the icon of an entry is due.
-enum EState { ES_UNKNOWN, ES_OK, ES_CHANGED, ES_MISSING, ES_BAD, ES_CONTRACT, ES_HOST, ES_FWBAD };
+enum EState { ES_UNKNOWN, ES_OK, ES_CHANGED, ES_MISSING, ES_BAD, ES_PARTIAL, ES_FWBAD };
 EState hc_est(int i);
 const CorInfo &hc_einfo(int i);
-bool hc_efull(int i);                                    // T115: the entry is a .cfw full firmware or a large .cor, not a partial bundle
+bool hc_efull(int i);                                    // T115: the entry is a .cfw full firmware or a large .cor (T284: a 0.3.x partial is ES_PARTIAL)
 bool hc_ecfg_ok(int i);                                  // T223 D4: the entry takes configs and the rescue start (all but a .cfw/.ue2); T271: a .cfw/.ue2 that a registered patch fits takes the overlay too
 // T271 D7: the SHA-256 (64 lower-case hex) of the whole .bit file the host picks for this FPGA, which a .txp's `bits` names. hc_ebitsha: the entry's, from what it stored when
 // it was added (a large .cor: its manifest), "" while the entry is not read, changed or has none yet. hc_bitsha_file reads it from the file (a .cfw/.ue2 is hashed: seconds);

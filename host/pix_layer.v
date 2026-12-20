@@ -5,7 +5,7 @@
 // 1 = RGB565 (LVGL LV_COLOR_FORMAT_RGB565: one little-endian 16-bit word per pixel, R in bits 15:11, G 10:5, B 4:0),
 // 2 = one 32-bit word per pixel (B 7:0, G 15:8, R 23:16, 31:24 ignored, no colour key; T136). It is shown as OW x OH output
 // pixels (PX_OSIZE) with its top left at output pixel (X0, Y0) of the HDMI mode's active area (hact x vact at xact0 / yact0,
-// hdmi_timing.v), over the C64 and overlay.v, under the freeze menu's text (C64 -> overlay.v -> this -> c64_text.v). The
+// hdmi_timing.v), over the C64 and overlay.v (C64 -> overlay.v -> this). The
 // application chooses the size (Integer, Fit, Fill); there is no divider for it here. Every register on the pixel side changes
 // only when ce is high (pixel repetition of the mode).
 // Nearest sampling: a phase accumulator per axis gives output pixel x source pixel floor(x * W / OW) of source line

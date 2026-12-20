@@ -73,7 +73,7 @@ architecture arch of rv_dcache is
     signal tag_ram  : t_tagram := (others => (others => '0'));
     signal data_ram : t_dataram := (others => (others => '0'));
     attribute ram_style : string;
-    attribute ram_style of tag_ram  : signal is "distributed";   -- T133: saves a block RAM tile for pb_l1 (the tag RAM is 512 x 13)
+    attribute ram_style of tag_ram  : signal is "distributed";   -- T133: saves a block RAM tile (made for the former pb_l1; the tag RAM is 512 x 13)
     attribute ram_style of data_ram : signal is "block";
 
     signal rd_adr     : std_logic_vector(c_depth - 1 downto 0);

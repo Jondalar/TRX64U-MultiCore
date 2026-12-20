@@ -21,8 +21,7 @@
 #   1. downloads every asset of the pre-release, each file checked against the SHA-256 GitHub and SHA256SUMS list (tools/builds.sh), then all of them
 #      against SHA256SUMS (the zip's line included);
 #   2. tools/check_public_tree.py --allow-trx --files on every file: no ROM byte of the private list outside the two TRX64 .cor (the fourth exception);
-#   3. reads the host key out of the .txu (tools/txu_pack.py inspect) and checks every .cor against it and the contract version (tools/cor_pack.py check, whose
-#      default contract is the one of this tree; a large core carries no host key and passes on its own checks) - a bundle for another host stops the release;
+#   3. reads the host key out of the .txu (tools/txu_pack.py inspect) and checks every .cor (tools/cor_pack.py check: a large core is a full bitstream and carries no host key);
 #   4. the version x.y.z is the version of the .txu without its -dev+<sha8> (ci/version.sh: the build of a tag is x.y.z, any other build x.y.z-dev+<sha8>,
 #      bundle.toml names x.y.z) and has to equal the bundle.toml of the commit. With --publish the .txu has to carry the plain x.y.z: a release is made from the
 #      pre-release of its tag build (S12), a dev build is only checked. The commit is the one in the notes of the pre-release, which has to start with the
@@ -92,11 +91,11 @@ TXU_COMMIT="$(printf '%s\n' "$INSPECT" | sed -n '1s/.*  commit \([0-9a-f]*\).*/\
 n=0
 for c in "${assets[@]}"; do
     case "$c" in *.cor) ;; *) continue;; esac
-    python3 "$ROOT/tools/cor_pack.py" check "$c" --host-key "$HOST_KEY" > /dev/null || die "FAIL $(basename "$c") does not belong to host $HOST_KEY (or to contract $(cat "$ROOT/contract/VERSION"))"
+    python3 "$ROOT/tools/cor_pack.py" check "$c" > /dev/null || die "FAIL $(basename "$c") fails tools/cor_pack.py check"
     n=$((n + 1))
 done
 [ "$n" -gt 0 ] || die "pre-release $VER holds no .cor"
-echo "    $n .cor checked against host $HOST_KEY and contract $(cat "$ROOT/contract/VERSION")"
+echo "    $n .cor checked (host of the .txu: $HOST_KEY)"
 
 # version and commit: the .txu names x.y.z-dev+<sha8> (a build of main) or x.y.z (a build of a tag); the notes of the pre-release name the full commit
 REL="${TXU_VER%%-dev+*}"

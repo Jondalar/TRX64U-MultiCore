@@ -1,7 +1,7 @@
 # T164 fail-fast: a constraint whose objects resolve to nothing is dropped as a whole, and Vivado goes on
 # ("CRITICAL WARNING: [Vivado 12-4739] set_clock_groups:No valid object(s) found"). Run 1119 routed the host for 91 min at
 # WNS -6 ns with every asynchronous crossing timed because pins.xdc's set_clock_groups matched nothing. Sourced by host/build.tcl
-# and host/core.tcl, called after the constraints are read and before opt_design: the message counter of this session must be
+# (and by no other flow since T284), called after the constraints are read and before opt_design: the message counter of this session must be
 # zero, else the build stops here, not at the end of the router.
 proc trx_check_constraints {when} {
   set id {Vivado 12-4739}

@@ -1,5 +1,5 @@
-// The logo row (T239.6 D19): the entry list of the boot menu (a 32 x 32 logo or a text tile, the name, the version column, the core-type
-// badge, the "auto" badge, the configs marker, the state pictogram) and the same row without the logo (the editor's entry row: name and
+// The logo row (T239.6 D19): the entry list of the boot menu (a 32 x 32 logo or a text tile, the name, the version column,
+// the "auto" badge, the configs marker, the state pictogram) and the same row without the logo (the editor's entry row: name and
 // path in two lines, pictogram + version, the "auto" and "N configs" badges). Nothing here knows what a core is: a caller gives the
 // geometry (TrxLogoCfg) once and each row's texts (TrxLogoData) when it fills the row. Header only (like find.h): no build list changes.
 //
@@ -60,7 +60,7 @@ inline int trx_state_pic_group(lv_obj_t *im)             // the group that is dr
 }
 
 // ---- the row ------------------------------------------------------------------------------------------------------------------------------
-// logo: the menu variant, a table: [logo] name | auto | config marker | version | type badge | pictogram (the columns keep their place whether
+// logo: the menu variant, a table: [logo] name | auto | config marker | version | pictogram (the columns keep their place whether
 //   a row has a mark or not). No logo: the entry variant, a flow: name over sub line | "N configs" | auto | pictogram | version (far right).
 struct TrxLogoCfg {
     bool logo;
@@ -69,8 +69,7 @@ struct TrxLogoCfg {
     int name_x;              // where the name starts
     const lv_font_t *f_name, *f_small;
     int ver_max, ver_gap;    // the version label's widest width; the gap left of the version (logo: to the marker column, else to the pictogram)
-    int type_w, type_gap;    // the core-type square and the gap left of the pictogram (logo variant)
-    uint32_t type_bg, type_ink;
+    int pic_gap;             // the gap between the version and the pictogram (logo variant)
     int auto_w, cfg_w;       // the "auto" badge and the configs marker / badge widths
     int mark_t, mark_bar;    // the selection: its frame's thickness and the bar on the left
     int cfg_room;            // the configs label's room (0: cfg_w - 12); the host's menu row keeps the badge's room under its narrower marker
@@ -81,7 +80,7 @@ struct TrxLogoCfg {
 };
 
 struct TrxLogoRow {
-    lv_obj_t *box, *name, *sub, *ver, *pic, *type_box, *type_l, *auto_box, *auto_l, *cfg_box, *cfg_l;
+    lv_obj_t *box, *name, *sub, *ver, *pic, *auto_box, *auto_l, *cfg_box, *cfg_l;
     lv_obj_t *ic, *icl, *img;        // the logo tile, its text, its picture (logo variant)
     int w;
     lv_draw_buf_t dsc;               // the picture's source
@@ -94,7 +93,6 @@ struct TrxLogoData {
     const char *name, *sub, *ver, *tile, *badge;    // badge: the marker ("C") or the badge ("3 configs"), "" for none
     int pic;                                        // 0 / 1 / 2: the state pictogram's group
     bool is_auto;
-    char type;                                      // the core-type letter, 0 none (logo variant)
     const uint16_t *icon;                           // 32 x 32 RGB565, 0 for the text tile
     int icon_gen;                                   // changes when the picture's bytes were rewritten
     int ver_w;                                      // the version column's width, one for the whole list
@@ -114,7 +112,7 @@ inline void trx_logo_row_build(TrxLogoRow &r, lv_obj_t *par, int x, int y, int w
     const int h = c.h;
     r.box = trx_box(par, x, y, w, h, c.panel, 1, c.line);
     trx_logo_row_marks(r.box, w, h, c.mark_t, c.mark_bar, c.accent);
-    r.ic = r.icl = r.img = r.type_box = r.type_l = r.sub = 0;
+    r.ic = r.icl = r.img = r.sub = 0;
     r.ip = 0;
     r.gen = 0;
     const int lh = lv_font_get_line_height(c.f_small);
@@ -137,9 +135,6 @@ inline void trx_logo_row_build(TrxLogoRow &r, lv_obj_t *par, int x, int y, int w
     lv_obj_set_style_text_align(r.ver, LV_TEXT_ALIGN_RIGHT, 0);
     r.pic = trx_state_pic(r.box, w - 10 - TRX_PIC_D, (h - 2 - TRX_PIC_D) / 2);
     if (c.logo) {
-        r.type_box = trx_box(r.box, w - 10 - c.type_w, (h - 2 - c.type_w) / 2, c.type_w, c.type_w, c.type_bg, 0);
-        r.type_l = trx_txt(r.type_box, 0, (c.type_w - lh) / 2, "", c.f_small, c.type_ink, c.type_w);
-        lv_obj_set_style_text_align(r.type_l, LV_TEXT_ALIGN_CENTER, 0);
         r.auto_box = trx_box(r.box, w - 10 - 150 - c.auto_w - 6, c.badge_y, c.auto_w, c.badge_h, c.accent, 0);       // x is set by the fill
         r.cfg_box = trx_box(r.box, w - 10 - 150 - c.cfg_w - 6, c.badge_y, c.cfg_w, c.badge_h, c.panel2, 1, c.accent);
     } else {
@@ -197,10 +192,9 @@ inline bool trx_logo_row_fill(TrxLogoRow &r, const TrxLogoData *d)
         if (lv_obj_get_style_width(r.ic, LV_PART_MAIN) != iw) {
             lv_obj_set_width(r.ic, iw);
         }
-        // from the right: the pictogram, the type badge left of it, the version left of that (as wide as its text); then the config marker, "auto"
+        // from the right: the pictogram, the version left of it (as wide as its text); then the config marker, "auto"
         const int px = r.w - 10 - TRX_PIC_D;
-        const int tx = px - c.type_gap - c.type_w;
-        const int vx = tx - c.type_gap - vw;
+        const int vx = px - c.pic_gap - vw;
         const int lx = vx - (vw ? c.ver_gap : 0);
         if (lv_obj_get_x(r.ver) != vx) {
             lv_obj_set_x(r.ver, vx);
@@ -208,12 +202,6 @@ inline bool trx_logo_row_fill(TrxLogoRow &r, const TrxLogoData *d)
         if (lv_obj_get_x(r.pic) != px) {
             lv_obj_set_x(r.pic, px);
         }
-        if (lv_obj_get_x(r.type_box) != tx) {
-            lv_obj_set_x(r.type_box, tx);
-        }
-        const char lt[2] = { d->type, 0 };
-        trx_lbl_set(r.type_l, lt);                  // the label is the square's width at x 0 and centred: the letter sits in the middle
-        trx_lbl_hide(r.type_box, !d->type);
         const int cx = lx - 6 - c.cfg_w;
         const int dx = cx - 6 - c.auto_w;
         nleft = dx - 8;

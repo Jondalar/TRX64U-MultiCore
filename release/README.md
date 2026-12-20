@@ -9,7 +9,7 @@ not in somebody's shell history.
 | `sets/rel-<n>.toml` | the set: a published host version and one `[[core]]` per core, hand-edited, checked by the lint stage |
 | `boards/<board>.toml` | which set a board is supposed to run, where it is and how it is reached |
 
-`sets/` is empty: the first bundle `rel-1` (TRX64 reference core plus the VC-20, T94 Q4) is
+`sets/` is empty: the first bundle `rel-1` (historic: the TRX64 reference core plus the VC-20, T94 Q4; no reference core since T284) is
 written when the pipeline publishes its first host (T94 D2/D3) - a set may only name versions
 that exist as packages.
 

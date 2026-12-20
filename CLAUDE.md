@@ -1,6 +1,6 @@
 # TRX64U MultiCore — rules for Claude sessions
 
-The multi-core line of TRX64 Ultimate: one host (layer 1), n swappable cores (layer 2) on the C64U / U64 Elite II
+The multi-core line of TRX64 Ultimate: one host and n cores, each a whole bitstream of its own, on the C64U / U64 Elite II
 (from 0.4.x every core is a large core and the host has no partition: ADR-0065, T284, Alex #233)
 (same board, XC7A50T). Spec of this repository: `docs/specs/done/T94-trx64host-gitops.md` (D1-D11 and Q1-Q10 decided), its plan
 and state: `docs/todo/T94.md`. The 1:1 drop-in line (a full C64; RC1 stays as the tag `trx64-integ-m1-692f643d`) lives in the
@@ -15,18 +15,17 @@ The direct documentation push, coordinator and builder instructions below descri
 Contributor changes go through a topic branch and pull request.
 
 ## The tree (T94 D1, layout since 2026-10-13)
-`host/` = layer 1 with the floorplan, the boot ROM and the generic `core.tcl`; `cores/<name>/` = one core with
-`layer2_<name>.v`, its `core_sources.tcl` (it must set `l2_dcp`) and `core.toml` (id, version, contract, app, order,
-`experimental`, sources, optional `pipeline = false` = code stays, no pipeline stage builds its gateware, packs it or benches it; lint,
+`host/` = the host: one flat full bitstream (`host/build.tcl`, the boot ROM, the menu's identity block `host_menu.v`, the pins `host_pins.v`), no core in it;
+`cores/<name>/` = one core with `layer2_<name>.v`, its own copy of the host files (`mono/host/`), `mono/build_mono.tcl` and `mono/core.toml` (id, version, app,
+order, `delivery`, `experimental`, sources, optional `pipeline = false` = code stays, no pipeline stage builds its gateware, packs it or benches it; lint,
 the core app (its code is in the app image) and its unit tests still read it (T92 D-17e) - `ci/lib.sh` reads the cores from these
 descriptors, `host/layers.txt` has no `core:` sections any more); `cores/common/` = IEC bus, 1541 drive and the five TRX modules
 (`trx_io`, `trx_sys`, `dma_win`, `trx_engine`, `drv_dbg`) the host and the large cores read in place, read by several cores; the old
-DFX trx64 core is deleted (Alex, 2026-11-08, T115 D12; `tools/check_no_old_core.py` in lint keeps it so); `contract/` = the 247 ports
-of the partition plus its version, checked per core in the lint stage; `host-app/`, `coreapp/`, `vendor/{icepi,gideon}` = third-party
+DFX trx64 core is deleted (Alex, 2026-11-08, T115 D12; `tools/check_no_old_core.py` in lint keeps it so); there is no `contract/`, no partition and no null core (T284); `host-app/`, `coreapp/`, `vendor/{icepi,gideon}` = third-party
 trees the host reads too (`vendor/gideon`: our own copy of 1541ultimate, VHDL plus the software our apps compile, renewed with
 `tools/gideon_sources.sh <checkout>`, T120); `release/` = sets and board manifests.
-The host is routed together with the reference core `c64ref` (a slim C64U copy, `build_only`: never shipped, T115), every other core
-against the cached result; an `experimental = true` core is built and reported like any other; since T100 D9.6 its failure makes the
+The host is built alone, and every core builds in a run of its own (T284: from 0.4.x every core is a large core, the host has no partition; a partial `.cor` of 0.3.x is refused);
+an `experimental = true` core is built and reported like any other; since T100 D9.6 its failure makes the
 run red too (T94 D8's exemption is gone). The bitstreams are built on the private builder by content key (T239.1); at most two Vivado
 runs at a time there, one of them maybe TRX64-Ultimate's (`ci/lib.sh` heavy_lock, T100 D11, T239.1 D27).
 Vivado runs with `host/` as its working directory, so paths in the Tcl files are relative to it.
@@ -116,10 +115,9 @@ No code for a change that has no spec section to point at; a one-line fix points
   ue2emu with the `ux-review` skill (PASS, the coordinator opens the pictures) before it goes to a person. No new spec is built while
   the finish plan (waves 1-3, 2026-11-07) is open, unless Alex says so (he did for the T192 MVP, 2026-11-08, epic D20: agents again,
   emulator tests only, features merged into `integ-1`, test builds from there).
-- **Dev loop (T174 D1):** `tools/dev.sh build|test|riscv|emu|cor CORE|integrate [--branch B] [--clean]` on the Mac runs on the builder
+- **Dev loop (T174 D1):** `tools/dev.sh build|test|riscv|emu|integrate [--branch B] [--clean]` on the Mac runs on the builder
   (app slot, persistent tree per branch, incremental, CI's cache); `riscv` is the pipeline's build stage (`ci/trxapps.sh`, images only),
-  tests/benches are the separate stage `ci/render.sh`. `emu` = the Mac-side emulator scripts of the touched app, `cor CORE` = one .cor
-  from this tree and the cached bitstream (`ci/pack_one.sh`). Warm `riscv` about 13 s, one changed source about 13 s (D2: `gitinfo.h`
+  tests/benches are the separate stage `ci/render.sh`. `emu` = the Mac-side emulator scripts of the touched app. Warm `riscv` about 13 s, one changed source about 13 s (D2: `gitinfo.h`
   derives from the commit, so an unchanged tree recompiles nothing). A feature-branch push builds only the cores it touches (plan
   scope), sims run before Vivado, benches only for fundamental files (`ci/fundamental.txt`).
 - **Clean up right after a merge** (Alex, 2026-10-30: "all branches that are in main and not pinned or linked elsewhere -> gone,

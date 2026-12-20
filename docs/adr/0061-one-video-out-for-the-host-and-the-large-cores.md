@@ -24,6 +24,10 @@ is the host's source, not a second copy.
   ones to watch.
 - `tools/host_pin.sh --check` and the wrapper-fork check keep a core from editing a host file.
 
+## Addendum (T284, 2026-12-19, [ADR-0065](0065-large-cores-only-from-0-4.md))
+
+From 0.4.x every core is large, so "the host and every large core" is "the host and every core". Each core builds with its own copy of the host sources (`cores/<id>/mono/host/`) beside `host/hdmi_out.v`; there is no partial core that gets the picture from the host's running bitstream. `tools/host_pin.sh` and the wrapper-fork check named in Consequences belong to 0.3.x.
+
 ## Links
 
 [T164](../specs/done/T164-host-package-2.md) S13, §3b G9, [ADR-0058](0058-full-bitstream-cores-by-iprog-from-a-flash-file.md), [T107](../specs/done/T107-application-owns-the-picture.md) §5.8

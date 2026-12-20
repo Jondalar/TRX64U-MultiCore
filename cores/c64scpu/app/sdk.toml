@@ -15,7 +15,7 @@ render = true
 # The drive window is the core's own block drive_a (gateware.toml: the registers of its mm_drive, a 1541 or a 1581).
 toml_a = "gateware.toml"
 base_toml_a = "host.toml"
-base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "partition", "audio_master", "iec_status", "u64_sys"]
+base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "audio_master", "iec_status", "u64_sys"]
 
 # The core's own code: its descriptor and hooks (init, release, the ROM image and the character store, the operations of the PRG start and of the drive's ROM choice, the register map),
 # with its own copies of hk_defaults.h and drive_rom_pick.h (T239.3 D61; the original of hk_defaults.h stays in coreapp/cores, drive_rom_pick.h's went to the VIC-20, its last user, T239 D17). Its files are in cores/c64scpu/app/lib.

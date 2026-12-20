@@ -6,7 +6,7 @@
 # The package is unpacked into a fresh temporary directory outside the repository. The core's menu record (cores/<id>/app/desc.toml) is compiled against the [sizes] of its TOML B
 # (cores/<id>/app/sdk.toml), then tools/app_build.py of the package makes the driver table and the I/O fragment of the core's TOML A (with the base blocks its TOML B names), the library table
 # of the libraries its TOML B names, and links the app: the package's base archives, the sources that depend on the core, those libraries (their sources are the package's, the core's own
-# are cores/<id>/app/lib) and the core's descriptor. Results: <out dir>/<id>.app (the image, the name tools/pack_cores_mc.sh looks for), <id>.map, <id>.elf (the symbols for the emulator), <id>.desc.bin.
+# are cores/<id>/app/lib) and the core's descriptor. Results: <out dir>/<id>.app (the image, the name ci/trxapps.sh keeps; tools/pack_large_cor.sh takes it with --app-bin), <id>.map, <id>.elf (the symbols for the emulator), <id>.desc.bin.
 # Then the proof of V-4: tools/libtab.py mapcheck on the link map - it holds the sources of the libraries the TOML B names, the core's own library and the base, and no source of a
 # library the TOML B does not name and no code of another core. --no-link makes everything but the link (no compiler needed).
 set -euo pipefail

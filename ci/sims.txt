@@ -1,8 +1,7 @@
 # tier|name|timeout in seconds|command (bash, from the repository root)
 # Tier 1 (minutes) and tier 2 run nightly on main (nightly.yml, T100 D7 replaced) and by hand (tools/benches.sh before a merge); the push pipeline runs no bench.
-# NOT here: turbo, reu, reu_map, uci, udp_audio: their benches live in TRX64-Ultimate. The old trx64 core is deleted (T115 section 5); cores/c64ref has
-# TRX_FEATURES = jtag only; cores/c64u builds turbo (its own copy c64_turbo_c64u.v) and the others, without a bench here. Run 32 died on
-# turbo's timeout (the reason they left). Alex, 2026-10-30: turbo is in the large core and works on the board.
+# NOT here: turbo, reu, reu_map, uci, udp_audio: their benches live in TRX64-Ultimate. The old trx64 core is deleted (T115 section 5); cores/c64u is a source tree
+# that nothing builds. Run 32 died on turbo's timeout (the reason they left). Alex, 2026-10-30: turbo is in the large core and works on the board.
 # A bench counts when its exit status or a PASS line decides (ci/sims.sh).
 #
 # Not listed, and why:
@@ -12,7 +11,6 @@
 #  redip (equiv)     run_equiv2.sh / run_equiv8.sh / run_trx.sh of host/sim/redip compare
 #                    with the original reDIP, taken with `git show` from a pinned commit (no shallow clone)
 1|trx_io|120|sh host/sim/trx_io/run.sh
-1|cart_unit|300|sh host/sim/cart_unit/run.sh
 1|host_hdmi_timing|1800|sh host/sim/hdmi_timing/run.sh
 1|host_modepath|3000|sh host/sim/modepath/run.sh
 1|ring_f4|300|sh host/sim/ring/run_f4.sh
@@ -25,6 +23,10 @@
 2|app_i2c|600|ci/sim_iv.sh tb_app_i2c.v
 1|bling|600|ci/sim_iv.sh tb_bling.v
 1|bling_io|600|ci/sim_iv.sh tb_bling_io.v
+# T330 D5: host/crypto_aesgcm.v (AES-128 block + GHASH product) and its page 0xC / CAPS2 in host_menu.v against FIPS-197, SP 800-38A and GCM spec known answers
+1|crypto_aesgcm|600|sh host/sim/crypto/run.sh
+# T330 D6: host/crypto_ecc.v (modular add / subtract / Montgomery product for P-256 and P-384 on an operand RAM) and its page 0xD / CAPS2 in host_menu.v against a big-int reference
+1|crypto_ecc|900|sh host/sim/crypto_ecc/run.sh
 # T164 WP12 / T159 D5: the power lamp (LED 71) of host/bling_io.v for every core: WS2812 decode, floppy / HD flicker, priorities
 1|bling_lamp|900|sh host/sim/bling/run.sh
 # T164 WP13 / T152 S8: host/esp_ctl.v (ESP32 BOOT / DIS pins): high-Z until armed, modes OFF/BOOT/RUN, ROM-loader sequence, polarity, reset; wiring in top.v, ultimate_sys.vhd, pins.xdc
@@ -32,7 +34,6 @@
 # T239.4.2 S6: host/trng.v (true random generator): SP 800-90B health tests on model sources (good, biased, stuck), the cut-offs at their exact boundaries (RCT 80/81, APT 823/824), words of fresh samples, GAP (+2 b5), the flag until reset; wiring in top.v, ultimate_sys.vhd, build.tcl, trng.xdc
 1|trng|900|sh host/sim/trng/run.sh
 1|case_leds|600|ci/sim_iv.sh tb_case_leds.v
-1|portlock|120|sh host/sim/portlock/run.sh
 # T164 WP11 / T160 S1: the host's master volume for every core (host/trx_gain.v): unity exact, 0 silent, half, saturation
 1|host_gain|300|sh host/sim/gain/run.sh
 # T189 S1-S5: the tone preset (host/trx_tone.v, host/sim/tone): Flat exact, shelf gains against a double-precision reference, no wrap, silent when idle, one pair for HDMI and I2S; controls STUCK and SWAP
@@ -41,13 +42,10 @@
 1|drive_mem|600|sh host/sim/drive_mem/run.sh
 2|flash_gate|900|sh host/sim/flash_gate/run.sh
 2|flash_boot|3600|sh host/sim/flash_boot/run.sh
-1|dma_bus|600|sh host/sim/dma_bus/run.sh
 1|vc20|900|sh cores/vc20/sim/run.sh
 1|vc20_pixw|1200|sh cores/vc20/sim/run_pixw.sh
 1|vc20_pixw_ntsc|1200|NTSC=1 sh cores/vc20/sim/run_pixw.sh
 2|hdmigeom|1500|sh cores/vc20/sim/run_hdmigeom.sh
-1|ti99|300|sh cores/ti99/sim/run.sh
-1|ti99_core|300|sh cores/ti99/sim/run_core.sh
 1|c264_glue|600|sh cores/c264/sim/run_glue.sh
 1|c264_pixw|900|sh cores/c264/sim/run_pixw.sh
 1|c264_std|450|sh cores/c264/sim/run_std.sh
@@ -59,11 +57,6 @@
 1|pet_wl|3300|sh cores/pet/sim/run_wl.sh
 1|pet_tape|900|sh cores/pet/sim/run_tape.sh
 1|eth|900|sh host/sim/eth/run.sh
-# T103 pktport (iverilog, about 1 min on the Mac): video, audio and MAC frames through the generic packet port against the senders wired
-# straight to the arbiter, byte for byte, and a core swap in the middle of a frame (host/pktport_host.v, the real host file).
-1|pktport|600|sh host/sim/pktport/run.sh
-2|input|1200|JOBS=3 sh host/sim/input/run.sh
-1|hotkey|300|sh host/sim/hotkey/run.sh
 1|scaler|900|ci/sim_iv.sh tb_scaler.v
 1|ui_buttons|300|sh host/sim/ui_buttons/run.sh
 2|still60|2400|sh host/sim/pixlayer/run_still.sh
@@ -127,32 +120,11 @@
 # T109 D1: the audio FIFO with rate adaption. It existed since 2026-10-13 and nothing ever ran it, which
 # is why two cores could go silent on the board without a single red line anywhere.
 1|amiga_audio|900|sh cores/amiga/sim/run_audio.sh
-# T88 (Atari 800 XL core): GHDL benches of cores/atari800/sim
-1|atari_gate|600|sh cores/atari800/sim/gate/run.sh
-# T109 D1: the whole machine under GHDL - picture, keys, joystick and the zero crossings of audio_l
-# while a tone plays (tb_a8_machine.vhd audio_mon). The one measurement that can say whether the Atari
-# is silent before the partition or after it. Tier 2 and an hour of rope: measured on the builder on
-# 2026-10-16 it had burned 21 min 41 s of CPU after 1,302 s of wall clock and was still going, so the
-# 1,800 s it first got were not enough and every push is the wrong place for it.
 # T95 (NES core, GPL v3 NES_MiSTer, cores/nes): Verilator benches of cores/nes/sim (a cartridge of our own, no ROM image). A build of the
 # whole core is ~25 s, a bench 3-40 s on the Mac; every mutant is a build of its own. Machine, window, instruction set and Freeze in `nes`
 # (about 2 min on the Mac), the eleven mapper families through the cache in `nes_maps` (about 2 min);
 2|nes|1800|sh cores/nes/sim/run.sh frame pal norender nonmi tone win cpu inv pause
 2|nes_maps|1800|sh cores/nes/sim/run.sh banks2 banks3 mmc1 mmc2 mmc3 mmc4 vrc24 mmc66 mmc34 mmc71 mmc79
-2|atari_machine|5400|sh cores/atari800/sim/machine/run.sh boot
-# T108 S3: the real XL OS at 64 KB, a cold start without (osbasic: RAMTOP $A0, display list $9C20) and with F5 held (osoption: RAMTOP $C0, $BC20)
-3|atari_osbasic|5400|sh cores/atari800/sim/machine/run.sh osbasic
-3|atari_osoption|5400|sh cores/atari800/sim/machine/run.sh osoption
-# T108 D1: the real XL OS boots a disk through the application's own SIO responder (cores/atari800/app/lib/atari_sio.cc compiled into the
-# simulator). Measured on the Mac in a container of 2 cores, two benches at a time: the boot 64 min (2.3 s of simulated time). The empty D1: that has to end at READY needs
-# 6.6 s of simulated time and is not here: it is the one mode run by hand (T108 5.3).
-# Tier 3 = never in the pipeline (Alex, 2026-10-17: "Raus ... Nur auf Knopfdruck"): four of these at 46-65 min
-# each would push the sims stage past its 120 min and stop every release. They run on the NAS when somebody
-# starts the workflow Sims (long) by hand (.gitea/workflows/sims-long.yml).
-3|atari_disk|7200|sh cores/atari800/sim/disk/run.sh disk
-3|atari_disk_ghost|5400|sh cores/atari800/sim/disk/run.sh ghost
-3|atari_disk_nobaud|7200|sh cores/atari800/sim/disk/run.sh nobaud
-3|atari_disk_slow|7200|sh cores/atari800/sim/disk/run.sh slow
 2|nes_l2|900|sh cores/nes/sim/run_l2.sh
 1|nes_padswap|300|sh cores/nes/sim/run_padswap.sh
 # T259 D30 S15 (iverilog, per core): the A/V scan-out of each large core's av_rgb copy with the core's frame buffer values, host/sim/avrgb/run_rq.sh CORE=<core>
@@ -175,43 +147,11 @@
 1|amiga_fbntsc|600|sh cores/amiga/sim/run_fbntsc.sh
 # T270 D6-D8, D11 S10-S12, S17: motion-adaptive weave (motion = the sprite flag) against a model, both copies, long and short line (A500 about 8 minutes a run, measured on the builder 2026-12-06: 455 s long, A1200 50 s)
 1|amiga_madi|2400|sh cores/amiga/sim/run_madi.sh
-# T123 S1 (iverilog, seconds): the null core answers what the host boot app reads
-1|null_regs|300|sh cores/null/sim/run.sh
 # T103 c64u (iverilog, seconds): the core's cw_* window (c64u_io + c64u_sys, the cartridge descriptor included); its mutation controls must end in FAIL.
 1|c64u_cw|300|sh cores/c64u/sim/run_cw.sh
-# T103 c64u_pktport (iverilog, about 1 min): the core's copies of the UDP senders against the host's originals, frame by frame; control NEG_CORRUPT must fail.
-1|c64u_pktport|600|sh cores/c64u/sim/run_pktport.sh
 # T103/T37 c64u_sock (iverilog, about 2 min): the SID sockets on the port's bus (select window, routed read, SID_ADDR) and their
 # audio from the codec's ADC (host/i2s_out.v as the codec model); its six mutation controls must end in FAIL.
 1|c64u_sock|600|sh cores/c64u/sim/run_sock.sh
-# T281 (ColecoVision core, cores/coleco): the pad words and the keypad through coleco_regs and coleco_ctrl (iverilog), and the boot of the console (GHDL netlist of cv_console + iverilog) on a test BIOS written here: the aperture loads
-# BIOS and cartridge bank, three frames reach the DDR2 model with a correct picture, the raster under 288 lines (T259 D38), the SN76489 tone is there
-1|coleco_pad|300|sh cores/coleco/sim/run_pad.sh
-2|coleco_boot|2400|sh cores/coleco/sim/run_boot.sh 1
-# T89 (Apple //e core, NanoApple2 as changed, cores/apple2): GHDL benches on a synthetic system ROM (our own 6502 programs, cores/apple2/sim/asm)
-# and a synthetic character ROM - no Apple ROM, no Apple code. Minutes each on the Mac; the real-ROM boot bench (run_boot.sh) is local, see ci/sims_excluded.txt.
-2|apple2_clk|900|sh cores/apple2/sim/run_clk.sh
-# apple2_video measured 2129 s alone (2026-10-23): split in four, each 400-800 s alone (run_video.sh PROGS / EXTRA)
-2|apple2_video|2400|PROGS="text80 dhgr" sh cores/apple2/sim/run_video.sh
-2|apple2_video_text|1800|PROGS="text hgr lores" sh cores/apple2/sim/run_video.sh
-2|apple2_video_flip|1800|PROGS=flip EXTRA=scan sh cores/apple2/sim/run_video.sh
-2|apple2_video_pal|1800|PROGS=- EXTRA=pal sh cores/apple2/sim/run_video.sh
-2|apple2_auxlc|2400|sh cores/apple2/sim/run_auxlc.sh
-2|apple2_keys|2400|sh cores/apple2/sim/run_keys.sh
-2|apple2_pdl|1800|sh cores/apple2/sim/run_pdl.sh
-2|apple2_spk|1800|sh cores/apple2/sim/run_spk.sh
-2|apple2_win|900|sh cores/apple2/sim/run_win.sh
-2|apple2_pause|2400|sh cores/apple2/sim/run_pause.sh
-# T89.1: the Disk II as a bit engine (bits, wrap, weak bits, quarter tracks, writes, the counters) and the ProDOS card of slot 7 (ROM assembled from the donor's source);
-# our 6502 programs and synthetic tracks, no disk image. T89 (continued): the AppleMouse card on its own (GHDL netlist of the card + the
-# Verilog 6805 in iverilog, a stand-in MCU program of ours)
-2|apple2_woz|5400|sh cores/apple2/sim/run_woz.sh
-2|apple2_hdd|5400|sh cores/apple2/sim/run_hdd.sh
-2|apple2_mouse|900|sh cores/apple2/sim/run_mouse.sh
-# T89 S13: the wrapper drives nothing on the slot and the IEC bus (reads host/top.v's decoupler list and layer2_apple2.v; no simulator)
-1|apple2_pins|120|sh cores/apple2/sim/run_pins.sh
-# T89 Q4: what the aux RAM in the DDR2 costs in machine time (a measurement with a limit; six runs of 40 ms)
-2|apple2_stall|3600|sh cores/apple2/sim/run_stall.sh
 
 
 # T91 (ZX Spectrum core, ULA/Z80/AY of ZX-Spectrum_MiSTer, cores/zx): Verilator benches of cores/zx/sim, programs of our own (tools/zx_progs.py,
@@ -342,11 +282,6 @@
 1|amiga1200_motorwire|300|sh cores/amiga1200/sim/motorwire/run.sh
 # T159 D-all: the same motor path through the A500 core (fx68k, shared minimig.v / amiga_core.v, test ROM: motor on + select DF0 -> drv_led)
 2|amiga_motorpath|2400|sh cores/amiga/sim/run_motorpath.sh
-# T159 D-all: the Atari core's case LED 1 (trx_sio_led in layer2_atari800.v): lit by the SIO command frame and the bytes of the answer, held ~95 ms, off after reset with the command line low
-1|atari_led|300|sh cores/atari800/sim/led/run.sh
-# T168 (DDT's look_ma_no_vic as a partial core, cores/ddt_novic): three pictures of the buffer in the DDR2 against novic_model.py (written from his code)
-2|ddt_novic_pix|1800|sh cores/ddt_novic/sim/run.sh pix
-1|ddt_novic_pins|120|sh cores/ddt_mandel/sim/run_pins.sh ddt_novic
 # T164 WP8 (G1): host/hdmi_out.v end to end, the GTP words decoded back to pixels and InfoFrames in 1080p50 (VIC path) and 576p50 (gear 5, pixel layer)
 2|hdmi_out|9000|sh host/sim/hdmi_out/run.sh
 # T265 P4: host/av_rgb.v (RGB out of the host) with the real pix_layer second requester, mig_arb and the MIG model: raster per standard, csync, FB, 11/16 levels, two-line average, 1:1 and crop, 4:3 squeeze, flip, std follows the core, off; the HDMI side reads the same buffer
@@ -424,6 +359,3 @@
 1|c64scpu_scaler|2400|JOBS=3 sh cores/c64scpu/sim/hdmi/run_scaler.sh
 1|c64scpu_text_geom|1800|JOBS=3 sh cores/c64scpu/sim/hdmi/run_text.sh
 2|c64scpu_hdmi_out|9000|sh cores/c64scpu/sim/hdmi/run_hdmi_out.sh
-# T282 (Defender, Dar's machine as changed, cores/defender): the bench of the app's path with a 6809 test program (no ROM), the pad inputs, the pin check
-1|defender|900|sh cores/defender/sim/run.sh
-1|defender_pins|120|sh cores/defender/sim/run_pins.sh

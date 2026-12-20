@@ -346,7 +346,7 @@ int main()
         struct Counts { int cycle_label, cycle_fixed, off_fixed, restart, hk_cycle, hk_off; };
         auto count = [&](const CoreDesc &md, const MenuMerge *mm) {
             MenuTree *t = new MenuTree;
-            menu_build(&md, t, true, false, mm);
+            menu_build(&md, t, true, mm);
             Counts n = { 0, 0, 0, 0, 0, 0 };
             for (int a = 0; a < t->nareas; a++) {
                 for (int b = 0; b < t->a[a].ntabs; b++) {
@@ -447,7 +447,7 @@ int main()
             CHECK_EQ(mc->nnodes, 5);
             CHECK(menu_fixed_stands(mc, EK_POWER_CYCLE) && menu_fixed_stands(mc, EK_POWER_OFF));
             MenuTree *t = new MenuTree;
-            menu_build(&cmerged, t, true, false, mc);
+            menu_build(&cmerged, t, true, mc);
             int fixed[EK_POWER_OFF + 1] = { 0 }, build_info = 0, roms_info = 0;
             for (int a = 0; a < t->nareas; a++) {
                 if (strcmp(t->a[a].key, "F8")) continue;

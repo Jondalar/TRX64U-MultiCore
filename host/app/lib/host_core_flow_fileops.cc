@@ -190,7 +190,7 @@ void fo_run(const HcFoEnv &e, const FoPlan &plan, bool move, bool replace)
     }
 }
 
-// The entry goes into the menu (the part the bundle and the firmware share after their checks).
+// The entry goes into the menu (after the checks of the firmware).
 bool add_entry(const HcFoEnv &e, const char *name, const char *path, const char *hash, uint32_t size, uint32_t hdr, const char *what,
                const char *old_name)
 {
@@ -433,11 +433,8 @@ void hc_fo_delete_run(const HcFoEnv &e, const HcFoRow &row, const char *path)
 
 void hc_fo_refuse(cor_result_t r, const CorInfo &ci, char *out, int cap, int *tone)
 {
-    if (r == COR_ERR_CONTRACT) {
-        snprintf(out, cap, "refused: built for another host contract");
-        *tone = HCT_WARN;
-    } else if (r == COR_ERR_HOST) {
-        snprintf(out, cap, "refused: routed against host %08x, this host is %08x", (unsigned)ci.host_key, (unsigned)cor_host_key);
+    if (r == COR_ERR_PARTIAL) {
+        snprintf(out, cap, "%s", cor_result_str(r));     // T284 S3: the F1 words; the sentence says it is refused and what to do, and fits 480p
         *tone = HCT_WARN;
     } else {
         snprintf(out, cap, "refused: not a usable bundle");
@@ -449,22 +446,6 @@ void hc_fo_refuse_full(cfw_result_t r, char *out, int cap, int *tone)
 {
     snprintf(out, cap, "refused: %s", cfw_result_str(r));
     *tone = HCT_WARN;
-}
-
-// The full SHA-256 check of every part happens here once, then the bundle goes into the menu with its size, mtime and header digest;
-// a later start trusts the stored hash while those still match (T84 decision, T101 S10). The caller has refused contract / host mismatches already.
-bool hc_fo_add_bundle(const HcFoEnv &e, const char *path, const CorInfo &ci)
-{
-    Scope flow_(e, "check", ci.name);
-    e.busy(e.ctx, "checking the bundle (SHA-256)...");
-    FileSource fs(path);
-    // cor_abort is set by a core start the person cancelled and cleared only by the next core start; cor_full_check clears it: this read is a run of its own.
-    cor_result_t r = fs.ok() ? cor_full_check(fs, ci) : COR_ERR_IO;
-    if (r != COR_OK) {
-        note(e, cor_result_str(r), HCT_BAD);
-        return false;
-    }
-    return add_entry(e, ci.name, path, ci.sha[COR_PART_PARTIAL], ci.file_size, ci.hdr_digest, "bundle", nullptr);
 }
 
 // A firmware image goes into the menu after the same read that starts it; it has no part hashes to check (D2: the
@@ -509,12 +490,8 @@ void hc_fo_browse_add(const HcFoEnv &e, const char *path, bool full, cfw_result_
         }
         return;
     }
-    if (bci_res != COR_OK) {
-        hc_fo_refuse(bci_res, bci, t, sizeof(t), &tone);
-        note(e, t, tone);
-        return;
-    }
-    hc_fo_add_bundle(e, path, bci);
+    hc_fo_refuse(bci_res, bci, t, sizeof(t), &tone);              // T284: a .cor that is no large core is a partial core of 0.3.x (COR_ERR_PARTIAL) or no bundle at all
+    note(e, t, tone);
 }
 
 // R in the menu: the full check of the selected entry again (what F3 does for a file), storing size, mtime and header digest anew.
@@ -544,12 +521,8 @@ void hc_fo_recheck(const HcFoEnv &e, int sel)
     FileSource s(path);
     CorInfo ci;
     cor_result_t r = s.ok() ? cor_probe(s, ci) : COR_ERR_IO;
-    if (r != COR_OK) {
-        hc_fo_refuse(r, ci, t, sizeof(t), &tone);
-        note(e, t, tone);
-        return;
-    }
-    hc_fo_add_bundle(e, path, ci);
+    hc_fo_refuse(r, ci, t, sizeof(t), &tone);                     // T284: no row of this kind is added or checked again
+    note(e, t, tone);
 }
 
 // ---- Cores and ROMs -----------------------------------------------------------------------------------------------------------

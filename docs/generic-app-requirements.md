@@ -66,7 +66,7 @@ replaces 2026-10-13 (T93 D8): the menu is a whitelist from three sources.
 **R19** Third-party apps later: describe the API and ship an SDK; first a documented generic UI SDK/API/ABI, then a test-suite SDK.
 2026-10-26, 2026-10-29 — "Generic UI SDK API und ABI klar beschrieben, dann Test suite SDK"
 
-**R20** Scope: the generic app with service runs on every core of our line, incl. trx64u and c64scpu; Gideon's and Commodore's C64 cores and cores on their bitstream (c64u, c64ref, and trx64g.cor, which is no longer in the package) are never touched.
+**R20** Scope: the generic app with service runs on every core of our line, incl. trx64u and c64scpu; Gideon's and Commodore's C64 cores and cores on their bitstream (c64u, and trx64g.cor, which is no longer in the package) are never touched.
 2026-10-18, 2026-10-21, 2026-10-28, 2026-11-09, 2026-11-10 — "Nur trx64 U wird dieses Ui bekommen. Gideon und Commodore fassen wir nicht an"
 replaces 2026-10-15: TRX64 core keeps the Gideon-based app; 2026-10-22: "bis auf trx64 und c64u" switch to generic.
 
@@ -315,7 +315,7 @@ replaces 2026-10-09: BDD/Gherkin migration as M2 acceptance criterion.
 **R96** App, benches and board test are built in this repository; only the published bitstream is taken from TRX64-Ultimate.
 2026-10-26 — "dann können wir doch auch hier den Boardtest einplanen ... und von da nur den Bitstream holen"
 
-**R97** Document the generic app framework: own tab in the architecture page (boot and core menu as examples), wiki on building a host app/own cores, DFX vs large core, what the host provides, return to host.
+**R97** Document the generic app framework: own tab in the architecture page (boot and core menu as examples), wiki on building a host app/own cores, what a large core is, what the host provides, return to host.
 2026-10-12, 2026-10-26, 2026-11-02 — "'generic App framework' auch eine Tab sein, und da dann das Boot Menu als Beispiel"
 
 ## Contradictions / unclear
@@ -331,7 +331,7 @@ Resolved with Alex 2026-11-12 (all 13):
 - 7: ROMs as built (T148 D2, coreapp/src/romfind.h:42-57): read only from <core>/roms; a missing file is copied in once from the old places (verified). ("so bleiben")
 - 9: hotkeys act always (unless an app context does not fit because of its key bindings or state), incl. volume in the running core; volume also in the menu up to 200 %; NO overlays over the running core. ("Hotkeys greifen im Grunde immer ... es gibt KEINE overlays über dem laufenden Core")
 - 10: subline (path + version) only in the boot-menu editor; boot menu one line (logo, name, status, version); core menu no sublines. ("Ja")
-- 11: three rows stay: Home "Reset", Home "Reload <ROM>, reset", F8 System "Reload core" (bitstream + app). ("Ja")
+- 11: three rows stay: Home "Reset", Home "Reload <ROM>, reset", F8 System "Reload core" (bitstream + app). ("Ja") Since T284 there is no partial core: the row "Reload core" is gone.
 - 12: "host immutable" = the host bitstream only. The host app becomes the same generic app as the core app, built with it; host-specific are only the boot menu and its editor, the rest is identical. ("Ja genau. Das Boot Menu ist Host spezifisch und der Editor ... der Rest ist deckungsgleich")
 - 8: test release cancelled, D15 holds without exception.
 - 13: "C" = the language; matches T213 D1 option B (C modules in the service).
@@ -347,6 +347,6 @@ Resolved with Alex 2026-11-12 (all 13):
 8. T212 D15 says the info line comes from .toml, T213 D3 ships T212 as built with per-core C data - acceptable for the test release only, or a lint-gate exception?
 9. Volume: 10-29 "im Menu, nicht im laufenden Core" vs 11-04 hotkey volume in the running core (CTRL+) - is the 10-29 rule fully replaced?
 10. Subline: 11-11 "Die ganze subzeile ist doch unnütz" (core menu) vs 11-12 boot menu "smaller line under the name as before" - which screens keep a subline?
-11. Restart naming: 10-23 "Restart core" / "reload core" (DFX) vs 11-12 T212 D17 "Reset" / "Reload <ROM name>, reset" - is "Restart core" still a separate row?
+11. Restart naming: 10-23 "Restart core" / "reload core" (DFX) vs 11-12 T212 D17 "Reset" / "Reload <ROM name>, reset" - is "Restart core" still a separate row? (T284: there are no DFX cores any more, so "reload core" is gone.)
 12. One app for everything (T192 D20, 11-08) vs T104 D4 "the host must not move when a core app changes" and the host pin - does the host binary get rebuilt from the shared app?
 13. 11-12 "2 bleibt weiter C" - recorded as "service modules stay in C (option C?)" while T213 D1 records option "B"; the letter mapping is unclear without the weekend question text.

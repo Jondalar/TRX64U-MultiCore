@@ -672,23 +672,33 @@ static void dec(char *out, int64_t v)        // v >= 0, into at least 21 bytes
 
 // ---- one exchange: connect, handshake, request, answer ------------------------------------------------------------------------------------------------
 
+// T331 P1 (#447): what one https_get shares over its hops - the URL chain, the answer's Location and the line buffer (one set per request, not per connection).
+struct Req {
+    char line[HTTPS_LINE_MAX];           // one header line
+    char loc[HTTPS_URL_MAX];             // the Location of the answer
+    char url[HTTPS_URL_MAX];             // the URL of this exchange
+    char next[HTTPS_URL_MAX];            // the URL a redirect leads to (here, not on the caller's stack)
+    int64_t from;                        // D13: every request asks "Range: bytes=<from>-" (0: no range)
+    int64_t *start;                      // D13: where the body of the 2xx answer begins in the file (https_get_from), or null
+};
+
+// One TLS connection. T331 P1: it outlives the request (the pool below) while the server keeps it open.
 struct Conn {
     int h;                               // the port's connection
-    const char *host;                    // the host of this exchange (D11: the session a NewSessionTicket gives is kept under it)
+    char host[256];                      // the host and port it is open to (D11: the session a NewSessionTicket gives is kept under the host)
+    int port;
+    Req *rq;                             // the request that uses it now
     mbedtls_ssl_context ssl;
     uint8_t rx[HTTPS_RX];
     int rpos, rlen;
     bool eof, clean;                     // the peer closed; clean: with a close_notify
     int err;                             // the mbedTLS error that ended the reading, 0 for none
-    char line[HTTPS_LINE_MAX];
-    char loc[HTTPS_URL_MAX];             // the Location of the answer
-    char url[HTTPS_URL_MAX];             // the URL of this exchange
-    char next[HTTPS_URL_MAX];            // the URL a redirect leads to (here, not on the caller's stack)
     bool head;                           // review D3: the handshake and the answer's head, due by head_due
     int64_t head_due;                    // ms_now() by which the head must be in
     int64_t mark_ms, mark_bytes, bytes;  // the window of HTTPS_PROGRESS: since mark_ms, bytes - mark_bytes have come
-    int64_t from;                        // D13: every request asks "Range: bytes=<from>-" (0: no range)
-    int64_t *start;                      // D13: where the body of the 2xx answer begins in the file (https_get_from), or null
+    int uses;                            // exchanges done on it (0: new)
+    bool keep;                           // the last exchange ended with its body read to the end and the server keeps the connection: it may be used again
+    bool stale;                          // the last exchange got no answer at all from a connection that had been used before: the server had closed it
 };
 
 // Review D3: the time limits of one exchange, from the port's ms_now(): the head within HTTPS_HEAD_MS of the connection, and in every phase at least
@@ -780,14 +790,14 @@ static bool read_line(Conn *c, bool *cut)
         }
         char ch = (char)c->rx[c->rpos++];
         if (ch == '\n') {
-            if (n > 0 && c->line[n - 1] == '\r') {
+            if (n > 0 && c->rq->line[n - 1] == '\r') {
                 n--;
             }
-            c->line[n] = 0;
+            c->rq->line[n] = 0;
             return true;
         }
-        if (n < (int)sizeof(c->line) - 1) {
-            c->line[n++] = ch;
+        if (n < (int)sizeof(c->rq->line) - 1) {
+            c->rq->line[n++] = ch;
         } else {
             *cut = true;
         }
@@ -888,41 +898,88 @@ static int64_t parse_hex(const char *s, bool *ok)
     return v;
 }
 
-// One GET on an open TLS connection. The status, or -1 with why; a redirect leaves its Location in c->loc.
+// The body of an answer, n bytes (clen) or chunked, to the sink (null: read away). 0 = all of it, -1 = the connection ended early or an error, -2 = the sink stopped.
+static int read_body(Conn *c, int64_t clen, bool chunked, https_sink sink, void *ctx, int64_t *moved)
+{
+    bool cut;
+    if (!chunked) {
+        return body_bytes(c, clen, sink, ctx, moved);
+    }
+    for (;;) {
+        bool okh;
+        if (!read_line(c, &cut) || cut) {
+            return -1;
+        }
+        int64_t k = parse_hex(c->rq->line, &okh);
+        if (!okh) {
+            return -1;
+        }
+        if (k == 0) {
+            while (read_line(c, &cut) && c->rq->line[0]) {        // the trailer
+            }
+            return 0;
+        }
+        int r = body_bytes(c, k, sink, ctx, moved);
+        if (r != 0) {
+            return r;
+        }
+        if (!read_line(c, &cut) || c->rq->line[0]) {
+            return -1;
+        }
+    }
+}
+
+// T331 P1: a header value holds the token (a comma-separated list, case ignored): "Connection: close"
+static bool has_token(const char *list, const char *tok)
+{
+    const size_t k = strlen(tok);
+    for (const char *v = list; *v; v++) {
+        const bool starts = v == list || v[-1] == ' ' || v[-1] == ',' || v[-1] == '\t';
+        if (starts && !strncasecmp(v, tok, k) && (v[k] == 0 || v[k] == ',' || v[k] == ' ' || v[k] == ';' || v[k] == '\t')) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// One GET on an open TLS connection. The status, or -1 with why; a redirect leaves its Location in c->rq->loc.
 static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why, int whylen)
 {
     char port[8] = "";
     if (u.port != 443) {
         snprintf(port, sizeof(port), ":%d", u.port);
     }
-    static const char tail[] = "\r\nUser-Agent: TRX64-host\r\nAccept: */*\r\nConnection: close\r\n\r\n";
+    static const char tail[] = "\r\nUser-Agent: TRX64-host\r\nAccept: */*\r\nConnection: keep-alive\r\n\r\n";
     const char *slash = u.path_len && u.path[0] == '/' ? "" : "/";
     char range[48] = "";                                          // D13: "\r\nRange: bytes=<from>-" on every request of the chain
-    if (c->from > 0) {
+    if (c->rq->from > 0) {
         char f[24];
-        dec(f, c->from);
+        dec(f, c->rq->from);
         snprintf(range, sizeof(range), "\r\nRange: bytes=%s-", f);
     }
     size_t need = 4 + strlen(slash) + u.path_len + 17 + strlen(u.host) + strlen(port) + strlen(range) + sizeof(tail) - 1;   // "GET " ... " HTTP/1.1\r\nHost: " ...
-    if (need >= sizeof(c->line)) {
+    if (need >= sizeof(c->rq->line)) {
         say(why, whylen, "The request for %s is too long", u.host);
         return -1;
     }
-    char *w = c->line;
+    char *w = c->rq->line;
     memcpy(w, "GET ", 4);
     w += 4;
     memcpy(w, slash, strlen(slash));
     w += strlen(slash);
     memcpy(w, u.path, u.path_len);
     w += u.path_len;
-    snprintf(w, sizeof(c->line) - (w - c->line), " HTTP/1.1\r\nHost: %s%s%s%s", u.host, port, range, tail);
-    int n = (int)strlen(c->line);
+    snprintf(w, sizeof(c->rq->line) - (w - c->rq->line), " HTTP/1.1\r\nHost: %s%s%s%s", u.host, port, range, tail);
+    int n = (int)strlen(c->rq->line);
+    c->rpos = c->rlen = 0;                                        // a kept connection has nothing left over (keep says so)
+    c->stale = false;
     for (int off = 0; off < n;) {
-        int r = mbedtls_ssl_write(&c->ssl, (const unsigned char *)c->line + off, n - off);
+        int r = mbedtls_ssl_write(&c->ssl, (const unsigned char *)c->rq->line + off, n - off);
         if (r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE) {
             continue;
         }
         if (r <= 0) {
+            c->stale = c->uses > 0;                               // T331 P1: a kept connection the server has closed since: the caller connects anew
             say(why, whylen, "The request to %s was not sent", u.host);
             return -1;
         }
@@ -930,58 +987,81 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
     }
     bool cut;
     int status;
+    c->keep = false;
     do {                                                          // a 1xx answer is followed by the real one
-        if (!read_line(c, &cut) || cut || strncmp(c->line, "HTTP/1.", 7) != 0 || strlen(c->line) < 12) {
+        if (!read_line(c, &cut) || cut || strncmp(c->rq->line, "HTTP/1.", 7) != 0 || strlen(c->rq->line) < 12) {
+            c->stale = c->uses > 0 && !c->rlen && !g_stopped;   // T331 P1: nothing came on a kept connection: the server closed it (FIN, RST) or a box between dropped it silently (the time limit); a GET is asked again once
             say(why, whylen, c->err == MBEDTLS_ERR_SSL_TIMEOUT ? "%s did not answer in time" : "%s gave no HTTP answer", u.host);
             return -1;
         }
-        status = atoi(c->line + 9);
+        status = atoi(c->rq->line + 9);
         int64_t clen = -1, first = -1;                            // first: D13, the Content-Range's first byte
-        bool chunked = false;
-        c->loc[0] = 0;
+        bool chunked = false, badlen = false;
+        const bool http11 = !strncmp(c->rq->line, "HTTP/1.1", 8);
+        bool closes = false;                                      // T331 P1: "Connection: close"
+        c->rq->loc[0] = 0;
         for (;;) {
             if (!read_line(c, &cut)) {
                 say(why, whylen, c->err == MBEDTLS_ERR_SSL_TIMEOUT ? "%s did not send its answer in time" : "The answer of %s ended in its header", u.host);
                 return -1;
             }
-            if (!c->line[0]) {
+            if (!c->rq->line[0]) {
                 break;
             }
             const char *v;
-            if (header_is(c->line, "Location", &v)) {
-                if (cut || strlen(v) >= sizeof(c->loc)) {
+            if (header_is(c->rq->line, "Location", &v)) {
+                if (cut || strlen(v) >= sizeof(c->rq->loc)) {
                     say(why, whylen, "The redirect URL of %s is too long", u.host);
                     return -1;
                 }
-                snprintf(c->loc, sizeof(c->loc), "%s", v);
-            } else if (!cut && header_is(c->line, "Content-Length", &v)) {
-                clen = strtoll(v, 0, 10);
-            } else if (!cut && header_is(c->line, "Transfer-Encoding", &v)) {
+                snprintf(c->rq->loc, sizeof(c->rq->loc), "%s", v);
+            } else if (!cut && header_is(c->rq->line, "Content-Length", &v)) {
+                int64_t l = 0;                                    // T331 review: digits only; a bad or a second, different length leaves the answer unframed (the connection is not kept)
+                const char *d = v;
+                while (*d >= '0' && *d <= '9' && l < ((int64_t)1 << 40)) {
+                    l = l * 10 + (*d++ - '0');
+                }
+                const bool ok = d != v && (!*d || *d == ' ' || *d == '\t') && (clen < 0 || clen == l);
+                clen = ok && !badlen ? l : -1;
+                badlen = badlen || !ok;
+            } else if (!cut && header_is(c->rq->line, "Transfer-Encoding", &v)) {
                 chunked = strstr(v, "chunked") != 0;
-            } else if (!cut && header_is(c->line, "Content-Range", &v)) {
+            } else if (!cut && header_is(c->rq->line, "Content-Range", &v)) {
                 first = range_first(v);
+            } else if (header_is(c->rq->line, "Connection", &v)) {
+                closes = closes || has_token(v, "close");
             }
         }
         if (status >= 100 && status < 200) {
             continue;
         }
+        if (status == 204 || status == 205 || status == 304) {     // T331 review: these answers have no body whatever their header says
+            clen = 0;
+            chunked = false;
+        }
+        // T331 P1: the connection serves the next request only when this answer's body is read to its end (its length or its chunks) and the server did not close it
+        const bool framed = http11 && !closes && !badlen && (chunked || clen >= 0);
         if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
-            if (!c->loc[0]) {
+            if (!c->rq->loc[0]) {
                 say(why, whylen, "%s redirects without a Location", u.host);
                 return -1;
             }
+            int64_t dropped = 0;
+            c->keep = framed && read_body(c, clen, chunked, 0, 0, &dropped) == 0 && c->rpos == c->rlen && !c->eof && !c->err;
             return status;
         }
         if (status < 200 || status > 299) {
             char code[8];
             snprintf(code, sizeof(code), "%d", status);
             say(why, whylen, "%s answered HTTP %s", u.host, code);
+            int64_t dropped = 0;
+            c->keep = framed && read_body(c, clen, chunked, 0, 0, &dropped) == 0 && c->rpos == c->rlen && !c->eof && !c->err;
             return status;                                        // the body of an error is not the file: it does not reach the sink
         }
         c->head = false;                                          // the body: only the window of HTTPS_PROGRESS from here
         const int64_t base = status == 206 ? first : 0;           // D13: where these bytes begin in the file; the caller takes them or not
-        if (c->start) {
-            *c->start = base;
+        if (c->rq->start) {
+            *c->rq->start = base;
         }
         if (status == 206) {
             char b[24];
@@ -993,32 +1073,7 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
             return -1;
         }
         int64_t moved = 0;
-        int r = 0;
-        if (chunked) {
-            for (;;) {
-                bool okh;
-                if (!read_line(c, &cut) || cut) {
-                    r = -1;
-                    break;
-                }
-                int64_t k = parse_hex(c->line, &okh);
-                if (!okh) {
-                    r = -1;
-                    break;
-                }
-                if (k == 0) {
-                    while (read_line(c, &cut) && c->line[0]) {        // the trailer
-                    }
-                    break;
-                }
-                if ((r = body_bytes(c, k, sink, ctx, &moved)) != 0 || !read_line(c, &cut) || c->line[0]) {
-                    r = r ? r : -1;
-                    break;
-                }
-            }
-        } else {
-            r = body_bytes(c, clen, sink, ctx, &moved);
-        }
+        int r = read_body(c, clen, chunked, sink, ctx, &moved);
         char got[24], all[24];
         const int64_t off = base > 0 ? base : 0;                  // D13: a 206 counts the bytes of the file
         dec(got, off + moved);
@@ -1045,43 +1100,105 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
         }
         dec(got, moved);
         logf_("https: %s bytes from %s", got, u.host);
+        c->keep = framed && c->rpos == c->rlen && !c->eof && !c->err;
         return status;
     } while (true);
 }
 
-// offer: the kept session of the host may be offered (D11). *again: the handshake failed with a session offered (a server that does not speak TLS 1.3 refuses
-// a TLS 1.3 session's hello): the session is dropped and the caller connects once more without it.
-static int fetch_try(Conn *c, https_sink sink, void *ctx, char *why, int whylen, bool offer, bool *again)
+// ---- T331 P1 (#447): the connections kept open between requests ----------------------------------------------------------------------------------------
+// HTTP/1.1 keep-alive: the index, the github.com request of each download and its redirect target of one F5 visit share the TLS connection of their host, so
+// the handshake (about 10.7 s to github.com in ue2emu) is paid once. At most HTTPS_KEEP connections, keyed by host and port; a third host takes the place of
+// the one used longest ago. Only under the transfer lock of the port. https_close_all() closes them (F5 closes: ~RegClient).
+
+#define HTTPS_KEEP 2
+#define HTTPS_IDLE_MS 30000            // T331 review: a kept connection idle longer than this is not used again (a box between may have dropped it silently): a new one is opened
+static Conn *g_pool[HTTPS_KEEP];
+static uint32_t g_pool_tick;                     // the use count the order of use comes from
+static uint32_t g_pool_used[HTTPS_KEEP];
+static int g_handshakes;                         // TLS handshakes made (a test counts them)
+
+// The connection leaves the pool and ends: close_notify (best effort), the TLS state, the socket, the memory.
+static void conn_drop(int i)
+{
+    Conn *c = g_pool[i];
+    if (!c) {
+        return;
+    }
+    g_pool[i] = 0;
+    if (c->h >= 0) {
+        mbedtls_ssl_close_notify(&c->ssl);
+        mbedtls_ssl_free(&c->ssl);
+        https_port()->close(c->h);
+    }
+    free(c);
+}
+
+void https_close_all(void)
 {
     const HttpsPort *p = https_port();
-    *again = false;
-    Url u;
-    if (!parse_url(c->url, &u, why, whylen)) {
-        return -1;
+    if (!p->try_lock()) {
+        return;
     }
-    if (!host_allowed(u.host)) {
-        say(why, whylen, "Not fetched: %s is not one of the GitHub hosts the registry downloads from", u.host);
-        return -1;
+    for (int i = 0; i < HTTPS_KEEP; i++) {
+        conn_drop(i);
     }
-    if (watch(HTTPS_W_CONNECT, u.host, 0)) {
-        say(why, whylen, "Cancelled");
-        return -1;
+    p->unlock();
+}
+
+int https_handshakes(void) { return g_handshakes; }
+
+static int pool_find(const char *host, int port)
+{
+    for (int i = 0; i < HTTPS_KEEP; i++) {
+        if (g_pool[i] && g_pool[i]->port == port && !strcmp(g_pool[i]->host, host)) {
+            return i;
+        }
     }
+    return -1;
+}
+
+// A pool place for a new connection: an empty one, else the one used longest ago (dropped).
+static int pool_place(void)
+{
+    int best = 0;
+    for (int i = 0; i < HTTPS_KEEP; i++) {
+        if (!g_pool[i]) {
+            return i;
+        }
+        if ((int32_t)(g_pool_used[i] - g_pool_used[best]) < 0) {
+            best = i;
+        }
+    }
+    conn_drop(best);
+    return best;
+}
+
+// A new connection to u in pool place `at`: the TCP connection and the TLS handshake. offer: the kept session of the host may be offered (D11).
+// *again: the handshake failed with a session offered (a server that does not speak TLS 1.3 refuses a TLS 1.3 session's hello): the session is dropped and
+// the caller connects once more without it. False: no connection (why says it; the place stays empty).
+static bool conn_open(int at, const Url &u, bool offer, bool *again, char *why, int whylen)
+{
+    const HttpsPort *p = https_port();
     char cwhy[80] = "";
-    c->h = p->connect(u.host, u.port, cwhy, sizeof(cwhy));
-    if (c->h < 0) {
+    const int h = p->connect(u.host, u.port, cwhy, sizeof(cwhy));
+    if (h < 0) {
         say(why, whylen, "No connection to %s: %s", u.host, cwhy[0] ? cwhy : "refused");
-        return -1;
+        return false;
     }
-    c->rpos = c->rlen = 0;
-    c->eof = c->clean = false;
-    c->err = 0;
+    Conn *c = (Conn *)calloc(1, sizeof(Conn));
+    if (!c) {
+        p->close(h);
+        say(why, whylen, "No memory for the HTTPS connection");
+        return false;
+    }
+    c->h = h;
+    snprintf(c->host, sizeof(c->host), "%s", u.host);
+    c->port = u.port;
     c->head = true;
     c->mark_ms = p->ms_now();
     c->head_due = c->mark_ms + HTTPS_HEAD_MS;
-    c->mark_bytes = c->bytes = 0;
     mbedtls_ssl_init(&c->ssl);
-    int status = -1, r = mbedtls_ssl_setup(&c->ssl, &g_conf);
+    int r = mbedtls_ssl_setup(&c->ssl, &g_conf);
     if (r == 0) {
         r = mbedtls_ssl_set_hostname(&c->ssl, u.host);
     }
@@ -1091,11 +1208,11 @@ static int fetch_try(Conn *c, https_sink sink, void *ctx, char *why, int whylen,
         say(why, whylen, "No TLS session for %s (%s)", u.host, code);
     } else {
         mbedtls_ssl_set_bio(&c->ssl, c, bio_send, 0, bio_recv);
-        c->host = u.host;
         const bool offered = offer && kept_offer(&c->ssl, u.host);   // D11
         const int64_t t0 = p->ms_now();
         bool chain = false;                                         // mbedTLS's handshake entered the server's certificate: a full handshake
         g_resumed = false;
+        g_handshakes++;
         r = 0;
         while (!mbedtls_ssl_is_handshake_over(&c->ssl)) {           // mbedtls_ssl_handshake() step by step, to see the states it passes
             const int st = c->ssl.state;
@@ -1140,27 +1257,91 @@ static int fetch_try(Conn *c, https_sink sink, void *ctx, char *why, int whylen,
                 }
             }
             logf_("https: %s: handshake %s ms (%s)", u.host, ms, g_resumed ? "resumed" : "full");
-            status = exchange(c, u, sink, ctx, why, whylen);
-            mbedtls_ssl_close_notify(&c->ssl);
+            g_pool[at] = c;
+            return true;
         }
     }
     mbedtls_ssl_free(&c->ssl);
     p->close(c->h);
-    c->h = -1;
-    c->host = 0;
-    if (g_stopped) {
+    free(c);
+    return false;
+}
+
+// One exchange for rq->url: on the kept connection to its host when there is one (reuse), else on a new one. *stale: the kept connection was closed by the
+// server since the last request and nothing was exchanged: the caller asks once more with reuse false. After the exchange the connection stays in the pool when
+// the answer says so (Conn::keep), else it ends.
+static int fetch_try(Req *rq, https_sink sink, void *ctx, char *why, int whylen, bool offer, bool reuse, bool *again, bool *stale)
+{
+    *again = false;
+    *stale = false;
+    Url u;
+    if (!parse_url(rq->url, &u, why, whylen)) {
+        return -1;
+    }
+    if (!host_allowed(u.host)) {
+        say(why, whylen, "Not fetched: %s is not one of the GitHub hosts the registry downloads from", u.host);
+        return -1;
+    }
+    if (watch(HTTPS_W_CONNECT, u.host, 0)) {
         say(why, whylen, "Cancelled");
         return -1;
+    }
+    const HttpsPort *p = https_port();
+    int at = reuse ? pool_find(u.host, u.port) : -1;
+    if (at >= 0 && p->ms_now() - g_pool[at]->mark_ms > HTTPS_IDLE_MS) {
+        logf_("https: %s: the kept connection was idle too long: a new one", u.host);
+        at = -1;
+    }
+    if (at >= 0) {
+        Conn *c = g_pool[at];
+        c->head = true;                                             // review D3: the answer's head within HTTPS_HEAD_MS of this request
+        c->mark_ms = p->ms_now();
+        c->head_due = c->mark_ms + HTTPS_HEAD_MS;
+        c->mark_bytes = c->bytes;
+        logf_("https: %s: the connection is kept open, no new handshake", u.host);
+    } else {
+        at = pool_find(u.host, u.port);                             // a place the host has (a stale one, or reuse is off) is given up first
+        if (at >= 0) {
+            conn_drop(at);
+        } else {
+            at = pool_place();
+        }
+        if (!conn_open(at, u, offer, again, why, whylen)) {
+            return -1;
+        }
+    }
+    Conn *c = g_pool[at];
+    g_pool_used[at] = ++g_pool_tick;
+    c->rq = rq;
+    const int status = exchange(c, u, sink, ctx, why, whylen);
+    c->uses++;
+    c->rq = 0;
+    if (g_stopped) {
+        conn_drop(at);
+        say(why, whylen, "Cancelled");
+        return -1;
+    }
+    if (status == -1 && c->stale) {
+        logf_("https: %s: the kept connection was closed by the server", u.host);
+        *stale = true;
+        conn_drop(at);
+        return -1;
+    }
+    if (!c->keep) {
+        conn_drop(at);
     }
     return status;
 }
 
-// Connect, handshake (the certificate checked against the roots and the host name), exchange, close. D11: a refused resumption is never an error the person sees.
-static int fetch_one(Conn *c, https_sink sink, void *ctx, char *why, int whylen)
+// Connect or reuse, handshake, exchange. D11: a refused resumption is never an error the person sees; T331: nor is a kept connection the server closed.
+static int fetch_one(Req *rq, https_sink sink, void *ctx, char *why, int whylen)
 {
-    bool again;
-    const int st = fetch_try(c, sink, ctx, why, whylen, true, &again);
-    return again ? fetch_try(c, sink, ctx, why, whylen, false, &again) : st;
+    bool again, stale;
+    int st = fetch_try(rq, sink, ctx, why, whylen, true, true, &again, &stale);
+    if (stale) {
+        st = fetch_try(rq, sink, ctx, why, whylen, true, false, &again, &stale);
+    }
+    return again ? fetch_try(rq, sink, ctx, why, whylen, false, false, &again, &stale) : st;
 }
 
 static int get_locked(const char *url, int64_t from, int64_t *start, https_sink sink, void *ctx, char *why, int whylen)
@@ -1181,12 +1362,11 @@ static int get_locked(const char *url, int64_t from, int64_t *start, https_sink 
         say(why, whylen, "The URL is too long");
         return -1;
     }
-    Conn *c = (Conn *)calloc(1, sizeof(Conn));
+    Req *c = (Req *)calloc(1, sizeof(Req));
     if (!c) {
         say(why, whylen, "No memory for the HTTPS connection");
         return -1;
     }
-    c->h = -1;
     c->from = from;
     c->start = start;
     snprintf(c->url, sizeof(c->url), "%s", url);

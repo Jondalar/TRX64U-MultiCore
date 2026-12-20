@@ -60,7 +60,6 @@ struct HcEntryRow {
     uint8_t pic;                                  // T209 D10: the boot menu pictogram: HCP_OK (usable), HCP_CHECK (check with R), HCP_BAD (not usable)
     bool def;
     bool full;
-    char ctype;                                   // T223 D7: the core-type badge letter: 'L' large, 'P' partial, 0 none (a .cfw, an entry not read)
     bool ok_state;                                // the entry's state is OK or CHANGED (an icon may be read)
     int configs;                                  // T198: the core's configs (menu rows of a .cor; 0 = no badge, D9)
     char cfgmark[8];                              // T223 D6: the boot menu's config column: "C" (or "config" with HC_CFG_MARKER_LONG) on a row that has configs, "" for none
@@ -124,7 +123,6 @@ struct HcBrowseProbe {
     bool probed;                                  // the panel has probed this row
 };
 void hc_browse_probe(HcBrowseProbe *p);           // probes now when it has not
-bool hc_browse_probed_cor(const CorInfo **ci);    // the panel probed the selected row and it is a good .cor
 const CorInfo &hc_browse_ci(void);
 int hc_browse_ci_res(void);
 const CfwInfo &hc_browse_cw(void);
@@ -160,7 +158,7 @@ void hc_wifi_op_poll(void);                       // the action that was under w
 
 // ---- the settings page ---------------------------------------------------------------------------------------------------------------------------
 enum { SK_BOOT, SK_HDMI, SK_PROTECT, SK_WIFI, SK_FTP, SK_ESP, SK_CORES, SK_REPORT, SK_AV, SK_AVCOL, SK_SETUP, SK_COREAPP, SK_POWER_CYCLE, SK_POWER_OFF, SK_JOYMENU, SK_FORMAT, SK_ETH,
-       SK_APPSLOT, SK_FHBACKUP, SK_FREELOST, SK_COMPACT, SK_DELCOPY, SK_SHOWTEST, SK_REGADD, SK_SRC0, SK_COUNT = SK_SRC0 + 8 };   // T327 D4, D6, D7 (tab 3); T328 D14 (tab 4: SK_SRC0 + i is source i, HC_REG_SRC_MAX of them)   // SK_JOYMENU: T287 D1 (its place on the page is hc_set_kinds, its slot here the last, as the id arrays go by this order); SK_COREAPP: T297 D16; SK_POWER_CYCLE / SK_POWER_OFF: T305 D1, the last two rows of the page; SK_FORMAT: T327 D10   // SK_BOOT (T290 D8) is the one row that replaced Direct boot, Autostart from the menu and its delay; the order on the page is hc_set_kinds
+       SK_APPSLOT, SK_FHBACKUP, SK_FREELOST, SK_COMPACT, SK_DELCOPY, SK_SHOWTEST, SK_REGADD, SK_NTP, SK_SRC0, SK_COUNT = SK_SRC0 + 8 };   // SK_NTP: T331 P5 (#436, tab 2, after the FTP service); T327 D4, D6, D7 (tab 3); T328 D14 (tab 4: SK_SRC0 + i is source i, HC_REG_SRC_MAX of them)   // SK_JOYMENU: T287 D1 (its place on the page is hc_set_kinds, its slot here the last, as the id arrays go by this order); SK_COREAPP: T297 D16; SK_POWER_CYCLE / SK_POWER_OFF: T305 D1, the last two rows of the page; SK_FORMAT: T327 D10   // SK_BOOT (T290 D8) is the one row that replaced Direct boot, Autostart from the menu and its delay; the order on the page is hc_set_kinds
 #define HC_SET_KINDS_CAP SK_COUNT                    // the room a list of setting kinds needs: every kind there is (a tab holds some of them)
 #define HC_SET_TAB_ROWS_MAX 11                                // T328: the most rows of any F8 tab (tab 1 Host menu), what the screen lays out
 int hc_set_kinds(int *k);                         // the kinds on the tab that is up (hc_nav().stab), in order

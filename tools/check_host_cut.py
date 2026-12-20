@@ -45,7 +45,7 @@ NAV_NAMES = ["view", "sel", "ssel", "nsel", "bsel", "mfirst", "efirst", "bpath",
              "cm_nlines", "cm_rep", "cm_lines", "cm_msg", "del_arm", "wf_forget_arm"]
 # S2: mutators of the world that the flows still call from hostui.cc (the ledger names who may).
 WORLD_MUTATORS = [
-    r"core_stage", r"core_swap", r"core_jump", r"legacy_stage", r"legacy_jump", r"flashprot_before_handover",
+    r"legacy_stage", r"legacy_jump", r"flashprot_before_handover",
     r"fw_write\w*", r"fw_flash_write\w*", r"fw_flash_stamp\w*", r"txu_stage", r"txu_write\w*", r"esp_flash\w*", r"espflash_\w+", r"esp_reboot\w*",
     r"fo_run", r"cm_delete", r"hostfs_(?:save|remove|rename|mkdir)\w*", r"fmt_(?:run|format|write)\w*", r"exfat\w*",
     r"wifi_net_(?:cfg_set|radio|forget|disconnect|connect|autoconnect|rescan)", r"hostreport_write", r"fw_restore\w*", r"fwr_\w+", r"fwc_apply\w*",
@@ -281,7 +281,7 @@ def selftest():
         ("N1 writable header", lambda s: s.replace('#include "host_core_nav.h"', '#include "host_core_nav.h"\n#include "host_core_nav_rw.h"', 1), "N1:"),
         ("N1 nv redefined", lambda s: s.replace("#define nv (hc_nav())", "#define nv (zz_nav)", 1), "N1:"),
         ("R2 copied refusal text", lambda s: s + '\nstatic const char *zz_refuse = "SHA-256 mismatch: the file is damaged";\n', "R2:"),
-        ("S2 new mutator path", lambda s: s.replace("static void on_key(int k)\n{", "static void on_key(int k)\n{\n    core_jump(0);", 1), "S2:"),
+        ("S2 new mutator path", lambda s: s.replace("static void on_key(int k)\n{", "static void on_key(int k)\n{\n    legacy_jump(0);", 1), "S2:"),
     ]
     for name, fn, tag in plants:
         t = tempfile.mkdtemp()

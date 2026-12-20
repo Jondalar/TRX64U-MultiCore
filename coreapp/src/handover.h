@@ -1,5 +1,5 @@
-// The hand-over from the host app to a core application (T93 D11): one 4 KiB page in the DDR2 that the host app fills just
-// before it jumps (core_jump) and the application reads first. Pure code: the host app's coreboot.cc and the blueprint
+// The hand-over from the host app to a core application (T93 D11): one 4 KiB page in the DDR2 that the host app fills before
+// the start (legacy_stage; the fast start's record carries it, the boot ROM copies it) and the application reads first. Pure code: the host app and the blueprint
 // (coreapp/) both include it, and tests/coreapp/ runs it natively. Nothing here knows a machine.
 #ifndef HOST_HANDOVER_H
 #define HOST_HANDOVER_H

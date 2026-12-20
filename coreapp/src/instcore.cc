@@ -40,7 +40,6 @@ int core_files_install(CoreCtx *c)
     FileSrc src(f);
     CorInfo ci;
     int w = 0;
-    cor_host_key = c->host_key;
     cor_result_t r = cor_probe(src, ci);
     if (((r == COR_OK || r == COR_ERR_LARGE) && strcasecmp(ci.name, c->desc->cor_name) == 0) && ci.size[COR_PART_FILES]) {
         char folder[200];
@@ -82,7 +81,6 @@ int core_file_from_cor(CoreCtx *c, const char *rel, uint8_t *buf, uint32_t cap)
     FileSrc src(f);
     CorInfo ci;
     int got = -1;
-    cor_host_key = c->host_key;
     cor_result_t r = cor_probe(src, ci);
     if ((r == COR_OK || r == COR_ERR_LARGE) && (!c->desc || !c->desc->cor_name || strcasecmp(ci.name, c->desc->cor_name) == 0) && ci.size[COR_PART_FILES]) {
         const uint32_t rn = ci.size[COR_PART_FILES];

@@ -121,28 +121,16 @@ The menu of a library is a TOML file. `descrec.py` lists every key.
 
 ## Build a `.cor`
 
-A `.cor` is one container: the core's bitstream, the application image, the menu record and the menu records of the linked libraries (record 7, version 2). `cor_pack.py` writes two kinds.
-
-A core that does not fit the host's partition is one full bitstream (a large or monolithic core):
+A `.cor` is one container: the core's bitstream, the application image, the menu record and the menu records of the linked libraries (record 7, version 2). Every core is a large core: one full bitstream that the host starts by IPROG. `cor_pack.py` writes it with `pack-large`:
 
 ```
 python3 tools/cor_pack.py pack-large -o mycore.cor --id mycore --name "My Core" --version 1.0.0 \
     --bit core.bit --app app.bin --desc menu.toml --sizes toml_b.toml
 ```
 
-A core that runs in the host's partition is a partial bitstream routed against one host:
+From host 0.4.x a partial core of 0.3.x is refused: `cor_pack.py` has no `pack` and no `hostkey` any more. This package does not make the full bitstream; it comes from your own Vivado build of the core.
 
-```
-python3 tools/cor_pack.py pack -o mycore.cor --name "My Core" --version 1.0.0 \
-    --partial core.bit --app app.bin --host-key <host key> --sizes toml_b.toml \
-    --desc menu.toml
-```
-
-This package does not make that partial bitstream or the host key: both come from routing the core against the host's checkpoint and floorplan, which
-are in the TRX64U-MultiCore repository and not in this package. `python3 tools/cor_pack.py hostkey host.bit` prints the key of a host bitstream.
-Until the host's routing inputs are published, a partial core cannot be built from the package alone; `pack` is here for the cores built in that repository.
-
-The menu record of each `[[library]]` with `menu` is read from the TOML B of `--sizes`; `--lib` is gone. Both commands take `--heap <bytes>` (the heap of the core application for this core), `--icon`, `--short` and `--files`.
+The menu record of each `[[library]]` with `menu` is read from the TOML B of `--sizes`; `--lib` is gone. `pack-large` takes `--heap <bytes>` (the heap of the core application for this core), `--icon`, `--short` and `--files`.
 `--ops <list>` checks every operation name and binding of `--desc` against a list of what the application exports; the tool that writes that list
 is not in this package yet (see below). `python3 tools/cor_pack.py check mycore.cor` checks the bundle. For the other options read the head of
 `tools/cor_pack.py`.
@@ -161,9 +149,9 @@ python3 tools/app_build.py build --sdk . --toml-a mycore/toml_a.toml --maps myco
 
 The TOML B has `[app]` (`desc`: the symbol of the descriptor of a core that is compiled into the app, none for a core described by its record, `base_sources`: files of the package's `coreapp/cores` that hold it, `sources`: the core's own files, found in the
 `--src` directories), the libraries (`[[library]]`, as `libs/shared.toml`: sources found in the package's `base/src` or in `--src`) and `[sizes]`. The record is compiled against the same
-`[sizes]` (`descrec.py compile ... --sizes toml_b.toml`, `cor_pack.py pack ... --sizes toml_b.toml`), so the compiler and the app refuse the same record.
+`[sizes]` (`descrec.py compile ... --sizes toml_b.toml`, `cor_pack.py pack-large ... --sizes toml_b.toml`), so the compiler and the app refuse the same record.
 
-A core whose TOML A holds only its own blocks (the gateware window the host hands to layer 2) names, in `[app]`, `toml_a` (its TOML A, a file beside the TOML B: `--toml-a` may then be left out) and
+A core whose TOML A holds only its own blocks (the core window of the I/O space) names, in `[app]`, `toml_a` (its TOML A, a file beside the TOML B: `--toml-a` may then be left out) and
 `base_blocks` (the blocks of the package's `gateware/shared.toml`, or of `--base-toml-a`, that the shared drivers of the base name: the host's mode register, the drive window, the ICAP
 loader). The app is linked against the core's blocks and those, and no other (`tools/descrec.py` `merge_toml_a`): the driver table, the linker fragment and `out/blocks.txt` hold them. A core of
 this repository's tree builds its app so with `tools/sdk_core_app.sh <package> <core id> <out dir>`, which also checks the link map (`tools/libtab.py mapcheck`): the sources of the libraries
@@ -198,7 +186,6 @@ The library (`example.cc`, `greet.cc`) is no file: the `[[library]]` block of `a
 
 ## Not in this package yet
 
-- The host's routing inputs (checkpoint, floorplan), which a partial core needs to get its bitstream and host key.
 - The tool that writes the list of a core's operations, the input of `--ops` of `cor_pack.py`.
 - A test rig for descriptor hooks and operations against a model of a core.
 
@@ -319,8 +306,18 @@ The base API stays 4.3; no public header changes.
 - **A core without the mouse library drops USB mouse reports (T321 S11, T104.1 5.6).** An app linked without the library `mouse` registered no
   mouse sink, so the USB driver handled each report itself (port 1 buttons and pots, cursor keys in the default mode). The base now
   registers a sink that drops every report when no table `mouse` is linked. A USB mouse does nothing in such a core from its first package
-  built against 0.6.7 on; in this repository: apple2, atari800, c264, coleco, cpc, ddt_novic, defender, diag, neogeo, nes, pet, snes, ti99,
+  built against 0.6.7 on; in this repository (as of 0.6.7): apple2, atari800, c264, coleco, cpc, ddt_novic, defender, diag, neogeo, nes, pet, snes, ti99,
   vc20, zx. A core that wants the mouse links the library `mouse`.
+
+## What is new in 0.6.8 (base API 4.4, T333)
+
+The base API is 4.4 (4.3 is released with SDK 0.6.6 and 0.6.7 and stays as it was). A library built against 4.0 to 4.3 loads and runs on 4.4 unchanged.
+
+- **The machine's keys and joystick lines from a library (T333, `api.md` 4.15.20 to 4.15.25).** Seven members at the end of `api->io`: `keys_tap` (a tap with
+  its own hold and gap in ticks of the 20 ms REST timer, RESTORE as a tap), `keys_press`, `keys_release`, `keys_release_all` (the keys without the joysticks),
+  `joy_set` (a port's five lines), `joy_release_all` and `input_held`. They go to the sources that REST's `POST /v1/machine:input` drives, under its lock: REST and
+  libraries share them, and a successful REST reset lets go of both. A key matrix has the layout of `keys_read`. A library that must also run on 4.3 tests
+  `SVC_HAS(api->io, keys_tap)` before it calls one.
 
 ## What is new in 0.6.3 (base API 4.1)
 

@@ -10,6 +10,7 @@
 #include "hostvideo.h"
 #include "flashlock.h"
 #include "ftpstate.h"
+#include "ntpstate.h"
 #include "mediaui.h"
 #include "mediaglue.h"
 #include "discover.h"
@@ -101,9 +102,9 @@ const char *hc_nav_title(int i)
 }
 
 // ---- the entries ---------------------------------------------------------------------------------------------------------------------------------
-// The words of the badges (T101 D7; the mock says "hash ok", "contract N != host M"). "hash ok" is the full check done when the entry was added, with the file unchanged since
-// (size, mtime, header: T101 S10).
-static void badge_text(EState st, bool full, int origin, unsigned contract, char *t, int n, uint8_t *tone)
+// The words of the badges (T101 D7; the mock says "hash ok"). "hash ok" is the full check done when the entry was added, with the file unchanged since
+// (size, mtime, header: T101 S10). "ready" is a large core's (and a firmware's) state; a partial core of 0.3.x says so (T284 S3).
+static void badge_text(EState st, bool full, int origin, char *t, int n, uint8_t *tone)
 {
     *tone = HCT_WARN;
     switch (st) {
@@ -120,8 +121,7 @@ static void badge_text(EState st, bool full, int origin, unsigned contract, char
     case ES_FWBAD: snprintf(t, n, "unusable"); break;
     case ES_CHANGED: snprintf(t, n, "changed"); break;
     case ES_MISSING: snprintf(t, n, "missing"); break;
-    case ES_CONTRACT: snprintf(t, n, "contract %u != %d", contract, COR_HOST_CONTRACT); break;
-    case ES_HOST: snprintf(t, n, "other host"); break;
+    case ES_PARTIAL: snprintf(t, n, "partial core (0.3.x)"); *tone = HCT_WARN; break;
     case ES_BAD: snprintf(t, n, "damaged"); *tone = HCT_BAD; break;
     default: snprintf(t, n, "?"); *tone = HCT_MUTED; break;
     }
@@ -198,11 +198,10 @@ bool hc_row_entry(int i, bool menu_style, HcEntryRow *r)
     hc_entry_ver(i, r->ver, sizeof(r->ver));
     (void)menu_style;
     snprintf(r->sub, sizeof(r->sub), "%s", cfg.e[i].path);
-    badge_text(st, full, hc_einfo(i).origin, (unsigned)hc_einfo(i).contract, r->badge, sizeof(r->badge), &r->badge_tone);
+    badge_text(st, full, hc_einfo(i).origin, r->badge, sizeof(r->badge), &r->badge_tone);
     r->pic = st == ES_OK ? HCP_OK : (st == ES_CHANGED || st == ES_UNKNOWN) ? HCP_CHECK : HCP_BAD;      // T209 D10: hash ok, ready, backup, foreign / changed, not read yet / the rest
     r->def = i == cfg.def;
     r->full = full;
-    r->ctype = !ok ? 0 : !full ? 'P' : cfw_is_name(cfg.e[i].path) ? 0 : 'L';     // T223 D7 (T221 D16): L = a large .cor (flat bitstream), P = a partial (DFX) .cor; a .cfw names no type
     r->ok_state = ok;
     r->configs = hc_ecfg_ok(i) && st != ES_UNKNOWN ? hc_cfgov_count(cfg.e[i].path) : 0;      // one directory read per generation and core (S15); none before the entry has been read (T101 S10: the first frame lists no folder)
     int nbadge = r->configs;                                                       // what the badge and the marker count
@@ -461,17 +460,6 @@ int hc_browse_ci_res(void) { return g_bci_res; }
 const CfwInfo &hc_browse_cw(void) { return g_bcw; }
 int hc_browse_cw_res(void) { return g_bcw_res; }
 
-bool hc_browse_probed_cor(const CorInfo **ci)
-{
-    if (bci_valid() && g_bci_res == COR_OK) {
-        if (ci) {
-            *ci = &g_bci;
-        }
-        return true;
-    }
-    return false;
-}
-
 // T115: the manifest of a .cfw: what the parser found
 static void probe_full(const char *path)
 {
@@ -543,9 +531,9 @@ void hc_browse_probe(HcBrowseProbe *p)
 
 const char *hc_panel_key(int mode, int i)
 {
-    static const char *const manifest[7] = { "Version", "Contract", "FPGA", "Core", "Application", "SHA-256", "Status" };
+    static const char *const manifest[7] = { "Version", "FPGA", "Core", "Application", "SHA-256", "Status", "" };
     static const char *const media[7] = { "Size", "Contents", "Boot menu", "Access", "Format", "", "" };
-    static const char *const full[7] = { "Version", "Contract", "FPGA", "Core", "Application", "Map", "Status" };     // a full firmware has no SHA-256 row: what it shows there is the address map
+    static const char *const full[7] = { "Version", "FPGA", "Core", "Application", "Map", "Status", "" };     // a full firmware has no SHA-256 row: what it shows there is the address map
     return mode == 2 ? full[i] : (mode ? media[i] : manifest[i]);
 }
 
@@ -576,18 +564,8 @@ static void txu_panel(const char *name, const char *size_text, char *out, int n)
         snprintf(out, n, "%s\nNot a usable update: %s.", size_text, txu_result_str(r));
         return;
     }
-    char key[12] = "";
-    static const char hx[] = "0123456789abcdef";
-    for (int i = 0; i < 8; i++) {
-        key[i] = hx[(ti.host_key >> (28 - 4 * i)) & 15];
-    }
-    key[8] = 0;
     const char *what = ti.host() && ti.app() ? "host and host app" : (ti.host() ? "host" : "host app");
-    if (ti.host()) {
-        snprintf(out, n, "%s\nMultiCore update %s: %s, host key %s.\nPress U to install it.", size_text, ti.version, what, key);
-    } else {
-        snprintf(out, n, "%s\nMultiCore update %s: %s.\nPress U to install it.", size_text, ti.version, what);
-    }
+    snprintf(out, n, "%s\nMultiCore update %s: %s.\nPress U to install it.", size_text, ti.version, what);
 }
 
 // The media level (T111 Q1): what the medium under the selection is, and what the format would do to it.
@@ -660,7 +638,7 @@ static void panel_full(HcPanel *p, const char *path)
     }
     bool usable = g_bcw_res == CFW_OK;
     for (int i = 0; i < 7; i++) {
-        p->kv_vis[i] = usable;
+        p->kv_vis[i] = usable && i < 6;                          // T284: six rows (there is no contract row any more)
     }
     p->msg_vis = usable;
     p->err_vis = !usable;
@@ -688,15 +666,14 @@ static void panel_full(HcPanel *p, const char *path)
     } else {
         cell(&p->val[0], "not stated");
     }
-    cell(&p->val[1], "none, it replaces the host");
-    cell(&p->val[2], g_bcw.part);
+    cell(&p->val[1], g_bcw.part);
     snprintf(t, sizeof(t), "%u B bitstream", (unsigned)g_bcw.bit_len);
-    cell(&p->val[3], t);
+    cell(&p->val[2], t);
     snprintf(t, sizeof(t), "%u B at 0x%X", (unsigned)g_bcw.app_len, (unsigned)g_bcw.app_load);
-    cell(&p->val[4], t);
-    cell(&p->val[5], g_bcw.map == CFW_MAP_IDENTITY ? "identity" : "gideon_bl4");
+    cell(&p->val[3], t);
+    cell(&p->val[4], g_bcw.map == CFW_MAP_IDENTITY ? "identity" : "gideon_bl4");
     int m = hc_in_menu(path);
-    cell(&p->val[6], m >= 0 ? "in the boot menu" : "not in the menu");
+    cell(&p->val[5], m >= 0 ? "in the boot menu" : "not in the menu");
     if (cfw_is_name(path)) {                                      // T137: a .cfw/.ue2 can be made into a .cor
         cell(&p->msg, m >= 0 ? "A refreshes the entry\nS starts once    back: power cycle\nP packages it as a .cor in the cores folder" : ADD_HINT("S starts once    back: power cycle\nP packages it as a .cor in the cores folder"), HCT_OK);
     } else {
@@ -725,7 +702,6 @@ void hc_browse_panel(HcPanel *p)
         return;
     }
     bool sel_cor = hc_browse_sel_bundle(path, sizeof(path));
-    bool usable = false, contract_bad = false, host_bad = false;
     if (!sel_cor) {                                   // a folder, a file the boot menu does not take, or nothing
         p->msg_vis = false;
         p->err_vis = true;
@@ -754,46 +730,19 @@ void hc_browse_panel(HcPanel *p)
         return;
     }
     probe_cor(path);
-    // a bundle for another contract or another host still shows its manifest, so the reason is on the screen; adding and starting refuse it (T84 D5a, D5b)
-    usable = g_bci_res == COR_OK || g_bci_res == COR_ERR_CONTRACT || g_bci_res == COR_ERR_HOST;
-    contract_bad = g_bci_res == COR_ERR_CONTRACT;
-    host_bad = g_bci_res == COR_ERR_HOST;
+    // T284 S3: a partial core of 0.3.x names itself and says why it is refused; adding and starting refuse it
     for (int i = 0; i < 7; i++) {
-        p->kv_vis[i] = usable;
+        p->kv_vis[i] = false;
     }
-    p->msg_vis = usable;
-    p->err_vis = !usable;
-    if (!usable) {
-        cell(&p->title, "Not a usable bundle", HCT_BAD);
-        cell(&p->err, cor_result_str((cor_result_t)g_bci_res), HCT_MUTED);
+    p->msg_vis = false;
+    p->err_vis = true;
+    if (g_bci_res == COR_ERR_PARTIAL) {
+        cell(&p->title, g_bci.name, HCT_INK);
+        cell(&p->err, cor_result_str(COR_ERR_PARTIAL), HCT_WARN);
         return;
     }
-    char t[96];
-    cell(&p->title, g_bci.name, HCT_INK);
-    cell(&p->val[0], g_bci.version);
-    if (cor_host_key) {
-        snprintf(t, sizeof(t), "%u (host %d), host %08x", (unsigned)g_bci.contract, COR_HOST_CONTRACT, (unsigned)g_bci.host_key);
-    } else {
-        snprintf(t, sizeof(t), "%u (host %d)", (unsigned)g_bci.contract, COR_HOST_CONTRACT);
-    }
-    cell(&p->val[1], t);
-    cell(&p->val[2], g_bci.fpga);
-    snprintf(t, sizeof(t), "%u B", (unsigned)g_bci.size[COR_PART_PARTIAL]);
-    cell(&p->val[3], t);
-    snprintf(t, sizeof(t), "%u B at 0x%X", (unsigned)g_bci.size[COR_PART_APP], (unsigned)g_bci.app_load);
-    cell(&p->val[4], t);
-    cell(&p->val[5], "checked once, when added");
-    int m = hc_in_menu(path);
-    cell(&p->val[6], m >= 0 ? "in the boot menu" : "not in the menu");
-    if (contract_bad) {
-        snprintf(t, sizeof(t), "Built for host contract %u; this host has %d. Cannot be added.", (unsigned)g_bci.contract, COR_HOST_CONTRACT);
-        cell(&p->msg, t, HCT_WARN);
-    } else if (host_bad) {
-        snprintf(t, sizeof(t), "Routed against host %08x; this host is %08x. Cannot be added.", (unsigned)g_bci.host_key, (unsigned)cor_host_key);
-        cell(&p->msg, t, HCT_WARN);
-    } else {
-        cell(&p->msg, m >= 0 ? "A refreshes the entry\nS starts once" : ADD_HINT("S starts once"), HCT_OK);
-    }
+    cell(&p->title, "Not a usable bundle", HCT_BAD);
+    cell(&p->err, cor_result_str((cor_result_t)g_bci_res), HCT_MUTED);
 }
 
 // ---- the network page and the WiFi page ------------------------------------------------------------------------------------------------------------
@@ -964,7 +913,7 @@ void hc_wifi_texts(HcWifiTexts *t)
 const char *hc_set_id(int kind)
 {
     static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu", "format", "eth",
-                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "source", "source", "source", "source", "source", "source", "source", "source" };
+                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "source", "source", "source", "source", "source", "source", "source", "source" };
     static_assert(sizeof(id) / sizeof(id[0]) == SK_COUNT && SK_COUNT - SK_SRC0 == HC_REG_SRC_MAX, "one id per kind; a row per source");
     return kind >= 0 && kind < SK_COUNT ? id[kind] : "";
 }
@@ -995,6 +944,7 @@ int hc_set_kinds_of_tab(int tab, int *k)
         k[n++] = SK_ETH;                         // D13
         k[n++] = SK_WIFI;
         k[n++] = SK_FTP;
+        k[n++] = SK_NTP;                         // T331 P5 (#436)
         k[n++] = SK_ESP;
         break;
     case 2:                                      // T327 D4: "Flash Health & Maintenance": the options, then the actions after the divider (T328 D11)
@@ -1146,6 +1096,12 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         help = "Switches the FTP file service. Stored in host.cfg; the listener follows at once, a connection that is already open ends with its session.";
         break;
     }
+    case SK_NTP:                                                         // T331 P5 (#436): the same words as the FTP service's on / off
+        name = hc_set_name(SK_NTP);
+        snprintf(v, sizeof(v), "%s", ntp_state_now() ? "on" : "off");
+        help = ntp_state_now() ? "On: the clock is set from the time servers when a network is up. LEFT/RIGHT: off. Stored in host.cfg."
+                               : "Off: no time servers; the clock is set once when a download needs it. LEFT/RIGHT: on. Stored in host.cfg.";
+        break;
     case SK_ETH:
         name = hc_set_name(SK_ETH);
         snprintf(v, sizeof(v), "open");
@@ -1243,6 +1199,7 @@ bool hc_set_toggle_state(int kind)
     switch (kind) {
     case SK_PROTECT: return flashprot_enabled();
     case SK_FTP: return ftp_state_now().on;
+    case SK_NTP: return ntp_state_now();
     }
     return false;
 }
@@ -1251,7 +1208,7 @@ const char *hc_set_key_name(int kind)
 {
     static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
                                      "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu", "settings.format", "settings.eth",
-                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd",
+                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp",
                                      "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source" };
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";
 }
@@ -1306,15 +1263,10 @@ int hc_chips(HcChip *out, int cap)
         snprintf(out[n].text, sizeof(out[n].text), "SD");
         out[n++].ok = g_st.sd;
     }
-    // T221 D12/D14: the host gateware's SemVer (its MAJOR is the contract, so the "contract N" chip is gone); a release shows the SemVer alone, a test
-    // build ("-dev+<sha8>") the host key of the running bitstream (T84 D5b) after it
+    // T221 D12/D14: the host gateware's SemVer (T284: no contract and no host key any more)
     if (n < cap) {
         const char *hv = g_pl.host_version ? g_pl.host_version : "";
-        if (cor_host_key && strstr(hv, "-dev+")) {
-            snprintf(out[n].text, sizeof(out[n].text), "host %s / %08x", hv, (unsigned)cor_host_key);
-        } else {
-            snprintf(out[n].text, sizeof(out[n].text), "host %s", hv);
-        }
+        snprintf(out[n].text, sizeof(out[n].text), "host %s", hv);
         out[n++].ok = false;
     }
     if (n < cap) {

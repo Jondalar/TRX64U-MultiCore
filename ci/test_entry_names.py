@@ -13,12 +13,8 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 from fakegh import FakeGH  # noqa: E402
 
-REF = None
-for line in open(os.path.join(ROOT, "host", "layers.txt")):
-    if line.startswith("reference:"):
-        REF = line.split()[1]
 K = lambda c: "%016x" % c
-NAMES = ["host-" + K(1), "aux-" + K(2), "core-%s-%s" % (REF, K(3)), "core-vc20-" + K(4), "core-zx_next-" + K(5), "mono-amiga1200-" + K(6)]
+NAMES = ["host-" + K(1), "aux-" + K(2), "mono-amiga1200-" + K(3), "mono-vc20-" + K(4)]
 IMPORTS = ["imp-trx64u-" + K(7), "imp-trx64uk-" + K(8)]
 
 
@@ -37,7 +33,7 @@ class EntryNamesTest(unittest.TestCase):
             plan = os.path.join(self.tmp, "plan.json")
             open(plan, "w").write('{"version": 1}')
             env = {"PATH": os.environ["PATH"], "PLAN_JSON_FILE": plan, "WORK_ORDER_OUT": os.path.join(self.tmp, "wo.json"), "ORDER_KEYS": self.keys, "ORDER_IMPORTS": self.imports,
-                   "MC_BUILDS_REPO": gh.repo, "BUILDS_API": gh.base, "ORDER_SHA": "a" * 40, "ORDER_FILLERS": "", "ENTRY_NAMES_OUT": self.out}
+                   "MC_BUILDS_REPO": gh.repo, "BUILDS_API": gh.base, "ORDER_SHA": "a" * 40, "ENTRY_NAMES_OUT": self.out}
             r = subprocess.run([sys.executable, os.path.join(HERE, "order.py")], env=env, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         finally:
@@ -45,7 +41,7 @@ class EntryNamesTest(unittest.TestCase):
         self.assertEqual(open(self.out).read().split(), NAMES + IMPORTS)
 
     def fetch_names(self, target=None):
-        env = {"PATH": os.environ["PATH"], "FETCH_KEYS": self.out, "FETCH_FILLERS": "zx_next", "CI_BIT_CACHE": os.path.join(self.tmp, "bit"), "CI_HANDOFF": self.tmp}
+        env = {"PATH": os.environ["PATH"], "FETCH_KEYS": self.out, "CI_BIT_CACHE": os.path.join(self.tmp, "bit"), "CI_HANDOFF": self.tmp}
         r = subprocess.run([os.path.join(HERE, "fetch_bits.sh"), "--names"] + ([target] if target else []), env=env, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         return r.stdout.split()
@@ -53,9 +49,9 @@ class EntryNamesTest(unittest.TestCase):
     def test_fetch_takes_its_subsets_from_the_file(self):
         open(self.out, "w").write("\n".join(NAMES + IMPORTS) + "\n")
         self.assertEqual(self.fetch_names(), NAMES + IMPORTS)
-        self.assertEqual(self.fetch_names("core:vc20"), [NAMES[0], NAMES[2], NAMES[3]])
-        self.assertEqual(self.fetch_names("large:amiga1200"), [NAMES[5]])
-        self.assertEqual(self.fetch_names("host"), [NAMES[0], NAMES[1], NAMES[2], NAMES[4]])
+        self.assertEqual(self.fetch_names("large:vc20"), [NAMES[3]])
+        self.assertEqual(self.fetch_names("large:amiga1200"), [NAMES[2]])
+        self.assertEqual(self.fetch_names("host"), [NAMES[0], NAMES[1]])
 
     def named(self, *args, names=True):
         env = {"PATH": os.environ["PATH"], "HOME": os.environ.get("HOME", "/")}
@@ -65,10 +61,10 @@ class EntryNamesTest(unittest.TestCase):
 
     def test_named_key(self):
         open(self.out, "w").write("\n".join(NAMES + IMPORTS) + "\n")
-        for args, want in (("host", K(1)), ("aux", K(2)), ("core vc20", K(4)), ("core " + REF, K(3)), ("mono amiga1200", K(6))):
+        for args, want in (("host", K(1)), ("aux", K(2)), ("mono vc20", K(4)), ("mono amiga1200", K(3))):
             r = self.named(*args.split())
             self.assertEqual((r.returncode, r.stdout.strip()), (0, want), r.stderr)
-        for args in (("core", "nope"), ("mono", "vc20"), ("bogus",)):          # set but not in the file: red, never a silent compute
+        for args in (("mono", "nope"), ("core", "vc20"), ("bogus",)):          # set but not in the file: red, never a silent compute
             self.assertNotEqual(self.named(*args).returncode, 0)
         self.assertNotEqual(self.named("host", names=False).returncode, 0)     # CI_ENTRY_NAMES unset: the callers compute (named_keys_on is false)
 

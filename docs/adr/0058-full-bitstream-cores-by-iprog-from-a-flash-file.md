@@ -18,3 +18,7 @@ A `.cfw` lies beside the `.cor` bundles and is picked like a core (Alex, Q1: "Th
 - The host shares the flash drive with a foreign firmware for one session; T115 S6 measures with a flash dump before and after that nothing of ours is lost (R2).
 - A new DDR2 layout in a later Gideon version needs a new measured map (R3).
 - No way back from the foreign firmware other than a power cycle.
+
+## Addendum (T284, 2026-12-19, [ADR-0065](0065-large-cores-only-from-0-4.md))
+
+From 0.4.x this is the only way a core starts. The host has no partition and loads no partial `.cor`; every `.cor` and `.cfw` is a full bitstream that the host writes into the flash drive scratch file and starts with `WBSTAR` + `IPROG`. The first Consequence ("Cores larger than `pb_l2` have a route") no longer applies: there is no `pb_l2`.

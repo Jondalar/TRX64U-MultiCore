@@ -114,7 +114,7 @@ jobs:
           compression-level: 0
           if-no-files-found: warn
       - name: The first red job ends the run (T239.5 D25)
-        if: ${{ failure() && github.workflow == 'Pipeline' }}     # the nightly and sims-long runs go on to the end
+        if: ${{ failure() && github.workflow == 'Pipeline' }}     # the nightly runs go on to the end
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.api_url }}/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/cancel

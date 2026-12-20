@@ -217,12 +217,12 @@ bool open_vol()
     return true;
 }
 
-// D7: a backup place in DDR2: the staging area of the application and of the partial bitstream, 12 MiB.
+// D7: a backup place in DDR2: the staging area of the application and of the bitstream, 12 MiB.
 #ifndef FH_DDR2_BASE
 #define FH_DDR2_BASE ((uint8_t *)STAGE_APP_ADDR)          // tests/hostapp/test_flashhealth.cc compiles this file with a region of its own
 #endif
 uint8_t *const ddr2_base = FH_DDR2_BASE;
-const uint64_t ddr2_cap = (uint64_t)STAGE_APP_MAX + STAGE_PART_MAX;
+const uint64_t ddr2_cap = (uint64_t)STAGE_APP_MAX + STAGE_BIT_MAX;
 }
 
 bool fh_board_io(FhIo *io)

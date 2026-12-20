@@ -2,6 +2,8 @@
 // virtual mouse of the bench. A batch is checked whole before anything is applied; press and release hold until released, a tap is queued and timed by the
 // keyboard's 20 ms tick; with the menu open the keys go to the menu's key queue; release_all and restinput_release_all (a reset) let everything go; the mouse
 // queue refuses a batch it has no room for (429).
+// T333: a library's calls (restinput_keys_*, restinput_joy_*, restinput_held) on the same sources: taps with their own hold and gap in one queue with REST's,
+// press and release, the keys let go without the joysticks and the other way round, a port set and let go, and the reset's release of what a library holds.
 #include <string>
 #include <vector>                                                  // the std headers first: keyboard_usb.h brings Gideon's integer.h, whose max() macro breaks them
 #include "check.h"
@@ -41,6 +43,21 @@ static R get(bool menu = false)
     return r;
 }
 static bool has(const std::string &s, const char *p) { return s.find(p) != std::string::npos; }
+// T333: one key of the matrix (input_api.h's row = byte, col = bit), and the key the REST matrix holds now as one letter for the tap timeline
+static void key(uint8_t m[8], int row, int col) { memset(m, 0, 8); m[row] = (uint8_t)(1 << col); }
+static char down_char(void)
+{
+    static const struct { int row, col; char ch; } k[] = { { 2, 1, 'R' }, { 3, 6, 'U' }, { 4, 7, 'N' }, { 0, 1, 'E' }, { 1, 2, 'A' }, { 3, 4, 'B' } };
+    uint8_t m[8];
+    bool rs;
+    system_usb_keyboard.restSnapshot(m, rs);
+    int bits = 0, n = 0;
+    char got = '.';
+    for (int r = 0; r < 8; r++) for (int c = 0; c < 8; c++) bits += (m[r] >> c) & 1;
+    for (auto &x : k) if ((m[x.row] >> x.col) & 1) { got = x.ch; n++; }
+    if (rs) { got = '*'; n++; }
+    return n > 1 || bits > n - (rs ? 1 : 0) ? '?' : got;
+}
 static bool key_down(int row, int col)
 {
     uint8_t m[8];
@@ -57,6 +74,16 @@ int main()
                                "\"mouse\":{\"attached\":false,\"inputs\":[],\"pending\":0},\"errors\":[]}";
     R g = get();
     CHECK_EQ(g.status, 200); CHECK_STR(g.body.c_str(), idle);
+
+    // T333 S5, before any request: what a library holds is let go by the reset's restinput_release_all (the library's call marked the path used)
+    uint8_t km[8], jl[2];
+    bool krs;
+    key(km, 1, 2);
+    restinput_keys_press(km);
+    restinput_joy_set(2, 0x10);
+    CHECK(key_down(1, 2)); CHECK(has(get().body, "{\"port\":2,\"inputs\":[\"fire\"]}"));
+    restinput_release_all();
+    CHECK(!key_down(1, 2)); CHECK_STR(get().body.c_str(), idle);
 
     // refused before anything is applied: the type, an empty body, JSON that is not, one bad event of a batch (the first two are not applied either)
     CHECK_EQ(post("{}", false, "text/plain").status, 400);
@@ -124,5 +151,67 @@ int main()
     CHECK(has(gm.body, "\"pending\":1024"));
     post("{\"events\":[{\"kind\":\"release_all\"}]}");
     CHECK_EQ(restinput_mouse_pending(), 0); CHECK(!g_att);
+
+    // ---- T333: a library's calls
+    // S1: taps in one queue, in the order of the calls: R U N RETURN with REST's hold and gap (0 0: 2 and 1 ticks), A with hold 3 and gap 4, B, RESTORE alone,
+    // then a REST tap of RETURN, which keeps its 2 + 1. One letter per tick of the 20 ms timer: the key the REST matrix holds after it ('*' RESTORE, '.' none)
+    static const int seq[][2] = { { 2, 1 }, { 3, 6 }, { 4, 7 }, { 0, 1 } };
+    for (auto &q : seq) { key(km, q[0], q[1]); CHECK(restinput_keys_tap(km, false, 0, 0)); }
+    key(km, 1, 2); CHECK(restinput_keys_tap(km, false, 3, 4));
+    key(km, 3, 4); CHECK(restinput_keys_tap(km, false, 0, 0));
+    CHECK(restinput_keys_tap(0, true, 0, 0));
+    CHECK_EQ(post("{\"events\":[{\"kind\":\"keyboard\",\"inputs\":[\"return\"],\"transition\":\"tap\"}]}").status, 200);
+    CHECK_EQ(down_char(), '.');                                       // queued: nothing is down before the timer's next tick
+    std::string tl;
+    for (int i = 0; i < 29; i++) { system_usb_keyboard.tickRestOverlays(); tl += down_char(); }
+    CHECK_STR(tl.c_str(), "RR.UU.NN.EE.AAA....BB.**.EE..");
+    // the queue holds 127 taps (one slot of the ring stays empty); the next is refused, nothing queued; the keys' release-all empties it
+    key(km, 1, 2);
+    int queued = 0;
+    while (queued < 200 && restinput_keys_tap(km, false, 0, 0)) queued++;
+    CHECK_EQ(queued, REST_TAP_QUEUE_SIZE - 1);
+    restinput_keys_release_all();
+    for (int i = 0; i < 8; i++) { system_usb_keyboard.tickRestOverlays(); CHECK_EQ(down_char(), '.'); }
+
+    // S2: a held key stays over the ticks, the library's input_held and REST's GET name it, the release lets go
+    key(km, 1, 7);                                                    // left_shift
+    restinput_keys_press(km);
+    for (int i = 0; i < 10; i++) system_usb_keyboard.tickRestOverlays();
+    CHECK(key_down(1, 7));
+    uint8_t hm[8];
+    CHECK(restinput_held(hm, &krs, jl)); CHECK_EQ(hm[1], 0x80); CHECK(!krs); CHECK_EQ(jl[0], 0); CHECK_EQ(jl[1], 0);
+    CHECK(has(get().body, "\"keyboard\":{\"inputs\":[\"left_shift\"]}"));
+    restinput_keys_release(km);
+    CHECK(!key_down(1, 7));
+
+    // S3: the keys let go, the joystick lines stay
+    key(km, 1, 2);
+    restinput_keys_press(km);
+    restinput_joy_set(2, 0x11);                                       // up + fire
+    restinput_keys_release_all();
+    CHECK(!key_down(1, 2));
+    JoystickOutput::instance().snapshot(j1, j2);
+    CHECK_EQ(j2 & 0x1F, 0x1F & ~0x11); CHECK_EQ(j1 & 0x1F, 0x1F);
+    R s3 = get();
+    CHECK(has(s3.body, "\"keyboard\":{\"inputs\":[]}") && has(s3.body, "{\"port\":2,\"inputs\":[\"up\",\"fire\"]}"));
+    CHECK(restinput_held(hm, &krs, jl)); CHECK_EQ(jl[1], 0x11); CHECK_EQ(jl[0], 0);
+
+    // S4: port 2 set to nothing lets go of it; port 1 untouched; a port that is not 1 or 2 changes nothing; fire2 of REST stays; the joysticks' release-all keeps the keys
+    restinput_joy_set(2, 0);
+    JoystickOutput::instance().snapshot(j1, j2);
+    CHECK_EQ(j2 & 0x7F, 0x7F); CHECK_EQ(j1 & 0x7F, 0x7F);
+    restinput_joy_set(3, 0x1F); restinput_joy_set(0, 0x1F);
+    JoystickOutput::instance().snapshot(j1, j2);
+    CHECK_EQ(j1 & 0x7F, 0x7F); CHECK_EQ(j2 & 0x7F, 0x7F);
+    post("{\"events\":[{\"kind\":\"joystick\",\"port\":2,\"inputs\":[\"fire2\"],\"transition\":\"press\"}]}");
+    restinput_joy_set(2, 0x01);                                       // up; fire2 stays REST's
+    CHECK(restinput_held(0, 0, jl)); CHECK_EQ(jl[1], 0x21);
+    restinput_joy_set(1, 0x04);
+    restinput_keys_press(km);
+    restinput_joy_release_all();
+    CHECK(restinput_held(hm, &krs, jl)); CHECK_EQ(jl[0], 0); CHECK_EQ(jl[1], 0); CHECK_EQ(hm[1], 0x04);
+    CHECK(key_down(1, 2));
+    restinput_keys_release_all();
+    CHECK_STR(get().body.c_str(), idle);
     DONE("test_restinput");
 }

@@ -14,7 +14,8 @@
 // Contracts of the whole group:
 //   - No call takes a CoreCtx. register_medium, unregister_medium, write_now and pending are for a task that may block (the file is written); mark and mark_aux may also be
 //     called from an interrupt. The writer is called by the base on whatever task writes (the executor, the poll, the menu), with the medium held when `hold` is given.
-//   - The medium belongs to the image whose code registered it. When that image is released the base writes what is pending (setting Auto) and drops the medium.
+//   - The medium belongs to the caller the base names as for api->mem (api.md 4.2.2.1): a loaded image's code registers it for that image, a linked library's code for the
+//     library whose operation, core hook or job runs. When that image is released the base writes what is pending (setting Auto) and drops the medium.
 #ifndef COREAPP_SVC_WB_H
 #define COREAPP_SVC_WB_H
 

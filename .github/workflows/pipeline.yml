@@ -9,11 +9,11 @@ name: Pipeline
 # Pushes of this repository's branches run on `push`; a pull request from a fork runs on `pull_request` (a pull request from a branch of this repository is the push's
 # run; the fork's run has no secrets and its own approval). A documentation-only push starts no run here; the public-tree check (public-tree.yml) has no paths-ignore and
 # runs for it.
-# D9: schedule and workflow_dispatch work only for workflows on the default branch, so the nightly and sims-long run from a push to a scratch branch
-# (scratch/nightly/**, scratch/sims-long/**) whose head commit carries a marker; this pipeline ignores those branches.
+# D9: schedule and workflow_dispatch work only for workflows on the default branch, so the nightly runs from a push to a scratch branch
+# (scratch/nightly/**) whose head commit carries a marker; this pipeline ignores those branches (the tier-3 workflow sims-long is gone: no bench is left in tier 3, T284).
 on:
   push:
-    branches: ['**', '!scratch/nightly/**', '!scratch/sims-long/**']
+    branches: ['**', '!scratch/nightly/**']
     tags: ['v*']
     paths-ignore:
       - '**.md'

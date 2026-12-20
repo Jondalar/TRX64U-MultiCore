@@ -70,7 +70,7 @@ obj/apprec.o: rec/apprec.c | obj
 # is described by its record (D17) has no descriptor in the app: its table is empty and the start makes the descriptor from the bundle's record
 obj/table.o: CPPOPT += $(if $(CORE_DESC),-DCORE_ONLY=$(CORE_DESC),-DCORE_NONE)
 
-# sha256 is optimised for speed in the tree's build as well (the hash loop of Reload core)
+# sha256 is optimised for speed in the tree's build as well (the hash of a .cor part reads the whole bitstream)
 obj/sha256.o: COPTIONS += -O3
 
 # The base's drivers register themselves through global constructors in objects that nothing references (usb_hub, usb_scsi, usb_hid, usb_xinput, filesystem_fat, wifi):

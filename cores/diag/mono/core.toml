@@ -6,7 +6,6 @@ id           = "diag"
 name         = "Port Diagnostics"
 short        = "DIAG"                 # T209 D15: no logo, the boot menu's text tile says this
 version      = "0.1.0"
-contract     = 2
 app          = "blueprint"     # the core's application is its own since T260 P7: cores/diag/app (TOML B sdk.toml), linked from the SDK; the shared image has no diag code
 order        = 17              # after the Neo Geo (16)
 delivery     = "cfw"

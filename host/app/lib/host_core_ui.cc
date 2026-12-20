@@ -7,6 +7,7 @@
 #include "hostvideo.h"
 #include "flashlock.h"
 #include "ftpstate.h"
+#include "ntpstate.h"
 #include "discover.h"
 #include "cfw.h"
 #include "txu.h"
@@ -388,6 +389,12 @@ void hc_ui_settings_change(int kind, int dir)
         hc_ui_note(on ? "FTP service on" : "FTP service off", HCT_HOST);
         break;
     }
+    case SK_NTP: {                                      // T331 P5 (#436): stored in host.cfg and effectuated (the SNTP client follows its setting)
+        bool on = !ntp_state_now();
+        ntp_state_set(on);
+        hc_ui_note(on ? "NTP on" : "NTP off", HCT_HOST);
+        break;
+    }
     case SK_ESP:
         if (dir > 0) {
             hc_ui_inspect_pick_start();
@@ -745,6 +752,7 @@ void hc_ui_eth_key(int act, int rawk)
     hc_nnote_clear();
     if (act == HCA_BACK) {
         hc_nav_eth_close();
+        g_changed = true;                                    // #434: the screen redraws without waiting for the next key (the WiFi page's caller sets it, this one is called bare from the key switch)
         return;
     }
     if (!hc_nav_wifi_act(act, EN_N)) {
@@ -950,7 +958,7 @@ bool cfgov_input(int act, HcUiResult *res)
         if (entry >= 0 && entry < cfg().n && hc_startable(entry)) {
             g_env.start_any(g_env.ctx, cfg().e[entry].path, cfg().e[entry].name, &cfg().e[entry], true);
         } else if (entry < 0) {
-            g_env.start_core(g_env.ctx, path, title);
+            g_env.start_any(g_env.ctx, path, title, 0, true);       // a file of the File Browser that is no menu entry: a firmware or a large core
         }
         hc_start_config_set("");                      // a start that came back (refused, aborted) leaves nothing armed
         hc_start_safe_set(false);
@@ -1344,6 +1352,8 @@ void hc_ui_input(int k, HcUiResult *res)
                 hc_start_config_set(dc);                       // T290 D8 (replaces T198 D1/D8): RETURN on a row starts the entry with its auto config; RIGHT's list has "No config"
                 g_env.start_any(g_env.ctx, cfg().e[v.sel].path, cfg().e[v.sel].name, &cfg().e[v.sel], true);
                 hc_start_config_set("");                       // a start that came back (refused, answered no) leaves nothing armed
+            } else if (hc_est(v.sel) == ES_PARTIAL) {
+                hc_ui_note(cor_result_str(COR_ERR_PARTIAL), HCT_WARN);   // T284 S3: the reason and the way out, the File Browser's words
             } else {
                 hc_ui_note("this entry cannot be started (see its badge)", HCT_WARN);
             }
@@ -1434,10 +1444,8 @@ void hc_ui_input(int k, HcUiResult *res)
                     } else {
                         g_env.start_any(g_env.ctx, path, cfw_title(*pr.cw), 0, true);     // T254: the name the firmware gives itself
                     }
-                } else if (pr.res != COR_OK) {
-                    hc_ui_refuse(pr.res, *pr.ci);
                 } else {
-                    g_env.start_core(g_env.ctx, path, pr.ci->name);
+                    hc_ui_refuse(pr.res, *pr.ci);                  // T284: a .cor that is no large core is a partial core of 0.3.x: refused with the message that says why
                 }
             }
         }

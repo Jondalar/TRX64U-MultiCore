@@ -88,7 +88,7 @@ class Emu:
         os.makedirs(os.path.join(work, 'cors'))
         os.makedirs(os.path.join(work, 'profiles'))
         shutil.copy(os.path.join(kit, 'cors', 'vc20.cor'), os.path.join(work, 'cors', 'vc20.cor'))
-        for t in glob.glob(os.path.join(kit, 'profiles', '*.toml')):   # the kit names a profile as ue2emu looks it up (ci/emu_kit.sh): vc20.toml for a large core, VIC-20.toml for a DFX one
+        for t in glob.glob(os.path.join(kit, 'profiles', '*.toml')):   # the kit names a profile as ue2emu looks it up (ci/emu_kit.sh): the large core's id, vc20.toml
             shutil.copy(t, os.path.join(work, 'profiles', os.path.basename(t)))
         shutil.copy(os.path.join(kit, 'flash.bin'), os.path.join(work, 'flash.bin'))
         self.ctlport, self.http = free_port(), free_port()

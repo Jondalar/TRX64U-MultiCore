@@ -1,6 +1,6 @@
 # Which lane owns which bench (T100 D10, Alex 2026-10-25: every bench belongs to exactly one lane). One line per bench of ci/sims.txt:
-#   <bench>: host | core:<id> (a DFX core) | large:<id> (a large core) | none
-# host = the host lane (host/, the reference core, the host app, cores/common, the TRX modules of cores/common); core:/large: = the core whose build the
+#   <bench>: host | large:<id> (a large core) | none
+# host = the host lane (host/, the host app); large: = the core whose build the
 # bench proves; none = a source tree that is never built (cores/c64u, T115), its benches are never planned. A bench is read from the code it runs,
 # not from its name: amiga_cfg, amiga_cpu020, amiga_fastpat, amiga_fbwin and amiga_z3 run the A1200 build (TG68K, AGA) and belong to amiga1200; the controls
 # that run the other core's file as a negative control do not make the bench theirs. ci/orchestrate.py check: a row for every bench, a lane of this
@@ -8,7 +8,6 @@
 # an experimental core; ci/plan.py runs a bench when its owner lane fires (or its own bench source changed).
 
 trx_io: host
-cart_unit: host
 host_hdmi_timing: host
 host_tone: host
 host_modepath: host
@@ -23,11 +22,12 @@ app_i2c: host
 bling: host
 bling_io: host
 bling_lamp: host
+crypto_aesgcm: host
+crypto_ecc: host
 esp_ctl: host
 trng: host
 case_leds: host
 ui_buttons: host
-portlock: host
 host_gain: host
 mig_arb: host
 drive_mem: host
@@ -38,13 +38,10 @@ avrgb_rq: host
 avrgb_rate: large:nes
 avport: host
 avguard: host
-dma_bus: host
 vc20: large:vc20
 vc20_pixw: large:vc20
 vc20_pixw_ntsc: large:vc20
 hdmigeom: large:vc20
-ti99: core:ti99
-ti99_core: core:ti99
 c264_glue: large:c264
 c264_pixw: large:c264
 c264_std: large:c264
@@ -56,9 +53,6 @@ pet_keys: large:pet
 pet_wl: large:pet
 pet_tape: large:pet
 eth: host
-pktport: host
-input: host
-hotkey: host
 scaler: host
 still60: host
 pixlayer: host
@@ -104,16 +98,8 @@ amiga_fuzz: large:amiga
 amiga_wide: large:amiga
 amiga1200_wide: large:amiga1200
 amiga_audio: large:amiga
-atari_gate: core:atari800
 nes: large:nes
 nes_maps: large:nes
-atari_machine: core:atari800
-atari_osbasic: core:atari800
-atari_osoption: core:atari800
-atari_disk: core:atari800
-atari_disk_ghost: core:atari800
-atari_disk_nobaud: core:atari800
-atari_disk_slow: core:atari800
 nes_l2: large:nes
 nes_padswap: large:nes
 snes_avscan: large:snes
@@ -132,28 +118,8 @@ amiga_fbsel: large:amiga
 amiga_fbstall: large:amiga
 amiga_fbntsc: large:amiga
 amiga_madi: large:amiga
-null_regs: core:null
 c64u_cw: none
-c64u_pktport: none
 c64u_sock: none
-coleco_pad: core:coleco
-coleco_boot: core:coleco
-apple2_clk: core:apple2
-apple2_video: core:apple2
-apple2_video_text: core:apple2
-apple2_video_flip: core:apple2
-apple2_video_pal: core:apple2
-apple2_auxlc: core:apple2
-apple2_keys: core:apple2
-apple2_pdl: core:apple2
-apple2_spk: core:apple2
-apple2_win: core:apple2
-apple2_pause: core:apple2
-apple2_woz: core:apple2
-apple2_hdd: core:apple2
-apple2_mouse: core:apple2
-apple2_pins: core:apple2
-apple2_stall: core:apple2
 zx_cpu: large:zx
 zx_machine: large:zx
 zx_video: large:zx
@@ -244,10 +210,6 @@ amiga1200_bling: large:amiga1200
 amiga1200_motorpath: large:amiga1200
 amiga1200_motorwire: large:amiga1200
 amiga_motorpath: large:amiga
-atari_led: core:atari800
-# T168 (DDT demo ddt_novic, a partial core; the ddt_mandel benches stay in cores/ddt_mandel/sim for use by hand, T255 D-notests)
-ddt_novic_pix: core:ddt_novic
-ddt_novic_pins: core:ddt_novic
 hdmi_out: host
 vicscale: host
 diag_probe: large:diag
@@ -285,5 +247,3 @@ c64scpu_tmds_rep: large:c64scpu
 c64scpu_scaler: large:c64scpu
 c64scpu_text_geom: large:c64scpu
 c64scpu_hdmi_out: large:c64scpu
-defender: core:defender
-defender_pins: core:defender
