@@ -161,4 +161,7 @@ unkept; `test_ecc.c`'s software case compares with the count before; T239.4.2 sa
   has no ue2emu image v0.8.2, so the host's emulator scripts run on the Mac with that kit.
 - `tests/hostapp/render/run.sh` (Mac): `PASS T328 S4: rows per tab 11, 5, 7 (6 without the lock) and 3`, MODES 0 pages cut in six modes
   (the first push's integration tier was red here: the bench still counted four rows on tab 2).
-- trx64u pin: `fw-v0.4.3-70db4608` (Alex 2026-12-20: "Boy ja ... einfach annehmen.").
+- trx64u pin `fw-v0.4.3-70db4608` (Alex 2026-12-20: "Boy ja ... einfach annehmen."): in a pull request of its own into integration; on this branch the
+  collect job was red (`no release bit-imp-trx64u-e000248096d09877`): the builder makes an import entry only for the pins of its trusted ref.
+- Host run of 3f3df7b71: WNS -0.169 ns in the ECC block (read address, RAM read, 33-bit add, RAM write data in one clock); 828937208 registers
+  the result word: the host built (`bit-host-ad4239d9f6e45ff7`), clocks unchanged.
