@@ -137,6 +137,12 @@ Open, one at a time:
   key run of this branch fails (`ooc_key: host/layers.txt has no section core:`), and the branch's host name differs from
   integration's anyway. Either the builder takes the branch's key code for this build, or the key code reaches integration first.
   Alex decides.
+- Apps (2026-12-20): `tools/dev.sh riscv` ok; `tools/dev.sh test` "apptests ok (tier fast) in 463s". The UX review in ue2emu
+  (branch image, 480p/720p/1080p) found two medium points, both fixed: F1 RETURN on a partial row said only "this entry cannot
+  be started (see its badge)", and the S3 sentence was cut at 480p. Both places now say `Partial core from 0.3.x: get its large
+  version in F5 Download.` (one line at 480p, emulator picture); the render bench checks F1 and F3. Open for Alex: A/S in the F3
+  foot on a partial row, the update page's partial line. Not pictured: the core app's F8 (every core has its own app; the
+  "Reload core" row is gone from the code).
 
 ## §5 Where we have to touch (the list)
 
