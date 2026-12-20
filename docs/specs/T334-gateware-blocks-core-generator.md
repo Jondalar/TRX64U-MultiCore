@@ -122,3 +122,14 @@ master of the SDK; this repository holds a copy and a pin.
 - Evidence: `ci/test_sdk_pipeline.py` (14 tests), `ci/test_orchestrate.py`, `ci/test_dispatch_green.py`, `ci/test_publish_release.py`, `tools/check_workflows.py` (and
   `--selftest`), `tools/check_api_doc.py` (499 symbols), `tools/test_check_api_doc.py`, `tools/test_sdk_api.py`, `tools/sdk_api.py check` pass.
 
+
+### §5.4 The first foundation release and the switch of the example and the forks (2026-12-21)
+
+- The foundation's main `e626fd4` (T335 merged) is the release `sdk-0.7.0` (run 50691372900: build, unit, emulator, release; files
+  `trx64-sdk-0.7.0.tar.gz`, `unzip.u2a`, `SHA256SUMS`).
+- A release of the foundation moves the pin of trx64-mc/core-example by itself: job `pin-push`, `ci/sdk_pin_push.py` there (after MultiCore's,
+  the pin alone, no sync). It needs the organization's App key (`REGISTRY_APP_KEY` granted to the foundation, variable `REGISTRY_APP_ID`); that grant is
+  not made (left to Alex), so for 0.7.0 the job warned and the pin was moved by hand.
+- trx64-mc/core-example #26 (merge `4314df0`): `tools/sdk_pin.py`'s default repository and the pin documents name the foundation, `sdk.pin` is
+  `sdk-0.7.0`; its pipeline was green (lint, the example's bitstream, app, .cor, emulator).
+- The forks atari800, apple2 and ddt_novic took it by an upstream merge (#2 each: `081909cc`, `242014fa`, `97245d2a`), their pipelines green.
