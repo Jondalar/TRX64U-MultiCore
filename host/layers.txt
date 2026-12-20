@@ -23,6 +23,7 @@ host/bling_keyboard.v
 host/bootrom_pkg.vhd
 host/build.tcl
 host/c64u_keyboard.v
+host/crypto_aesgcm.v
 host/cache_cfg_pkg.vhd
 host/cal_seq.v
 host/case_leds.v
