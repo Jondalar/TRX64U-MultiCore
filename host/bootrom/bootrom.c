@@ -92,7 +92,6 @@
 #define I2C(n)              IO8(0x10100700 + (n))   /* app_i2c.v: +0 data, +1 status (b7 busy), +3 stop, +6 channel, +8 scan / CDCE open */
 #define ICAP_DATA           IO8(0x10060610)
 #define ICAP_EN             IO8(0x10060614)
-#define ICAP_DC             IO8(0x10060620)
 #define HANDOVER_PAGE       0x03EFF000
 #define FS_MARK_VALUE       0x54535446          /* "FTST": a fast start was tried; DDR2 keeps it over the IPROG and a fall-back to this bitstream */
 #define FS_MARK0            DDR32(0x0000FF40)
@@ -662,7 +661,6 @@ static void fast_iprog(uint32_t faddr)
     static const uint8_t seq[36] = {
         0xFF, 0xFF, 0xFF, 0xFF, 0xAA, 0x99, 0x55, 0x66, 0x20, 0x00, 0x00, 0x00, 0x30, 0x02, 0x00, 0x01, 0, 0, 0, 0,
         0x30, 0x00, 0x80, 0x01, 0x00, 0x00, 0x00, 0x0F, 0x20, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00 };
-    ICAP_DC = 0;
     ICAP_EN = 1;
     for (int i = 0; i < 36; i++)
         ICAP_DATA = (i >= 16 && i < 20) ? (uint8_t)(faddr >> (8 * (19 - i))) : seq[i];

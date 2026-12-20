@@ -14,9 +14,6 @@
 #                                                   with this build's registry.u2a, its heap lines and F5's self-repair from a .txu; PNGs, logs and summary.txt
 #                                                   come back to .ci/dev/<branch>/emu/t328/). The Mac's own tests/ui (the profile cores) runs for the core app when a
 #                                                   local ue2emu exists (UE2EMU). No kit or no image on the builder: said out loud, not run.
-#   tools/dev.sh cor CORE  [--branch B]             ONE .cor (T174 D2.7): the images of this tree, then ci/pack_one.sh with the bitstream the pipeline's cache
-#                                                   holds for this tree's gateware; kept in ~/scratch/cor/<branch>/ on the builder and copied to
-#                                                   .ci/dev/<branch>/CORE.cor. No bitstream for the tree's gateware yet: it says which key is missing.
 #   tools/dev.sh integrate [--branch B] [--clean]   everything before a merge, in the order of the principles (D2.2/D2.5): the native tests first (ci/render.sh -f
 #                                                   with every negative control: CONTROLS_ALL=1, host tests, render benches, file benches), then the RISC-V
 #                                                   images, then the emulator scripts on the Mac (as `emu`)
@@ -31,17 +28,16 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 mode="${1:-}"; [ $# -eq 0 ] || shift
-branch="" clean="" core=""
+branch="" clean=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --branch) branch="${2:?--branch needs a name}"; shift 2 ;;
     --clean) clean=1; shift ;;
     -*) echo "tools/dev.sh: unknown argument $1" >&2; exit 2 ;;
-    *) if [ "$mode" = cor ] && [ -z "$core" ]; then core="$1"; shift; else echo "tools/dev.sh: unknown argument $1" >&2; exit 2; fi ;;
+    *) echo "tools/dev.sh: unknown argument $1" >&2; exit 2 ;;
   esac
 done
-case "$mode" in build|test|riscv|emu|cor|integrate) ;; *) sed -n 2,30p "$0" | sed 's/^# \{0,1\}//'; exit 2 ;; esac
-[ "$mode" != cor ] || [ -n "$core" ] || { echo "tools/dev.sh cor: which core? (tools/core_toml.py list-cor)" >&2; exit 2; }
+case "$mode" in build|test|riscv|emu|integrate) ;; *) sed -n 2,30p "$0" | sed 's/^# \{0,1\}//'; exit 2 ;; esac
 [ -n "$branch" ] || branch="$(git rev-parse --abbrev-ref HEAD)"
 slug="$(printf '%s' "$branch" | tr '/ ' '__')"
 host="${DEV_HOST:-builder}"       # DEV_HOST=admin@192.0.2.2 DEV_CPUS=3 DEV_TREES=/srv/dev-trees: the NAS (at most 3 cores) while Vivado holds the builder (Alex, 2026-11-08)
@@ -75,7 +71,6 @@ case "$mode" in
   build)  inner='ci/trxapps.sh --compile-only'"${clean:+ --clean}" ;;
   test)   inner='b=""; [ ! -s .dev-base ] || b="--base $(cat .dev-base)"; ci/apptests.sh --tier fast $b' ;;
   riscv|emu) inner='ci/trxapps.sh' ;;
-  cor)    inner="ci/trxapps.sh && ci/pack_one.sh $core" ;;
   integrate) inner='CONTROLS_ALL=1 CI_RENDER_OK=/work/.dev-out/render-ok ci/render.sh -f && ci/trxapps.sh' ;;
 esac
 # --clean of the tree was done by the sync; ci/trxapps.sh has nothing of its own to clean in place
@@ -102,7 +97,7 @@ fi
 lap "$mode on $host (rc=$rc)"
 [ "$rc" -eq 0 ] || { echo "=== dev.sh $mode: FAILED (rc=$rc)" >&2; exit "$rc"; }
 
-case "$mode" in riscv|emu|cor|integrate)
+case "$mode" in riscv|emu|integrate)
   out=".ci/dev/$slug"; mkdir -p "$out"
   for f in hostapp.app hostapp.elf coreapp.app coreapp.bin coreapp.elf unzip.u2a registry.u2a; do
     scp -q "$host:$tree/.dev-out/trxapps/$f" "$out/" 2>/dev/null || echo "(no $f in the result)"
@@ -112,12 +107,6 @@ case "$mode" in riscv|emu|cor|integrate)
   ls -l "$out"; shasum -a 256 "$out"/hostapp.app "$out"/coreapp.bin 2>/dev/null || sha256sum "$out"/hostapp.app "$out"/coreapp.bin
   lap "images to $out" ;;
 esac
-
-if [ "$mode" = cor ]; then
-  ssh "$host" "mkdir -p ~/scratch/cor/$slug && cp $tree/.dev-out/cor/$core.cor ~/scratch/cor/$slug/" && echo "(on $host: ~/scratch/cor/$slug/$core.cor)"
-  scp -q "$host:$tree/.dev-out/cor/$core.cor" "$out/" && ls -l "$out/$core.cor" && shasum -a 256 "$out/$core.cor"
-  lap "$core.cor to $out"
-fi
 
 if [ "$mode" = emu ] || [ "$mode" = integrate ]; then
   # which app(s) this branch touches: the diff against integration plus untracked files (the working tree is what counts)

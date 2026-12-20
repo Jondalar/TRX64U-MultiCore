@@ -209,6 +209,7 @@ static const BootEntry *g_stage_trusted;
 static int g_list_deep;              // directory listings below "/" (a search of the media would show here)
 static unsigned long g_bytes_read;   // bytes the host app read from files through FileSource
 static int g_stage_calls;
+std::string g_started_cfg = "?";               // T198: the config of the last start file a core start wrote (T284: read back from the file)
 static int g_opens, g_stats, g_loads;   // files opened / stat'ed / loaded through the stub FS (T101 S10: the start opens none of an entry)
 static char g_load_path[256];
 static int kbq[64], kbn;
@@ -364,6 +365,15 @@ bool hostfs_save(const char *dir, const char *name, const void *buf, int len)
         g_state_saves++;
         return true;
     }
+    if (!strcmp(name, "trx64-start.txt") && len > 0) {           // T284: a large core's start hands its config over in the start file
+        const char *c = strstr((const char *)buf, "\nconfig=");
+        g_started_cfg = "";
+        if (c) {
+            c += 8;
+            g_started_cfg.assign(c, strcspn(c, "\n"));
+        }
+        return true;
+    }
     if (!strcmp(name, "txp.cfg")) {
         g_txp_ack.assign((const char *)buf, len);
         g_txp_ack_set = true;
@@ -465,7 +475,7 @@ static uint8_t *rig_record(const char *path, uint32_t *n)
     CorInfo ci;
     if (!src.f) return 0;
     cor_result_t r = cor_probe(src, ci);
-    if ((r != COR_OK && r != COR_ERR_LARGE && r != COR_ERR_CONTRACT && r != COR_ERR_HOST) || ci.size[COR_PART_DESC] == 0) return 0;
+    if ((r != COR_OK && r != COR_ERR_LARGE) || ci.size[COR_PART_DESC] == 0) return 0;
     uint8_t *rec = (uint8_t *)malloc(ci.size[COR_PART_DESC]);
     if (rec && !src.read(ci.off[COR_PART_DESC], rec, ci.size[COR_PART_DESC])) { free(rec); rec = 0; }
     *n = ci.size[COR_PART_DESC];
@@ -518,8 +528,8 @@ struct BenchCm : CmFs {
     {
         const char *b = strrchr(path, '/');
         b = b ? b + 1 : path;
-        if (!strcasecmp(b, "apple2.cor")) { snprintf(name, n, "Apple IIe"); return true; }
-        if (!strcasecmp(b, "atari800.cor")) { snprintf(name, n, "Atari 800 XL"); return true; }
+        if (!strcasecmp(b, "c16.cor")) { snprintf(name, n, "Commodore 264 (C16, Plus/4)"); return true; }
+        if (!strcasecmp(b, "zx.cor")) { snprintf(name, n, "ZX Spectrum 48K / 128K"); return true; }
         RigCor src(path);                                // T294: a real bundle of the tree (the _wiz tree) names itself, as on the board
         CorInfo ci;
         if (src.f && cor_probe(src, ci) != COR_ERR_IO && ci.name[0]) { snprintf(name, n, "%s", ci.name); return true; }
@@ -610,16 +620,28 @@ static void ovp_note(int bad, int st, int vi) { g_ovp_n++; g_ovp_bad += bad; g_o
 static int g_page_areas = -1;            // T167 5.9: areas LVGL held when the start page changed to its next step (-1: not seen)
 extern int hostui_test_fm_demo(int which, int *areas_unused);
 extern int hostui_test_start_bar(int *track_w);
-static bool g_stage_all;                 // T164: core_stage reports every step of a start (verify .. jump) and records the start bar's fill after each report
+static bool g_stage_all;                 // T164: the staging reports every step of a start (verify .. jump) and records the start bar's fill after each report
 static int g_bar_fill[64], g_bar_step[64], g_bar_pct[64], g_bar_n, g_bar_track;
 static const char *g_bar_out;            // the bench output directory: pictures of the bar in the middle of the flash write and at the jump
-static bool g_stage_progress;            // T167: core_stage reports 0..100 % of two steps to the start page, as the real staging does
-bool core_stage(const char *path, CorInfo *, const char **why, core_progress_t cb, void *ctx, const BootEntry *trusted, bool)
+static bool g_stage_progress;            // T167: the staging reports 0..100 % of two steps to the start page, as the real staging does
+// T115: the firmware start is recorded, not run
+static char g_legacy_path[256];
+static int g_legacy_calls;
+static bool g_legacy_verify;
+static char g_legacy_patch[256];                  // T271: the patch path the last firmware start brought ("" = none)
+// T152: with g_legacy_ok the stage succeeds and the jump is recorded - it returns to the bench by an exception (the real one never returns)
+static bool g_legacy_ok;
+struct JumpReached { };
+static int g_jump_calls, g_lock_calls_at_jump;
+bool legacy_stage(const char *path, LegacyPlan *, const char **why, core_progress_t cb, void *ctx, bool verify, const char *patch, bool)
 {
+    snprintf(g_legacy_path, sizeof(g_legacy_path), "%s", path);
     snprintf(g_stage_path, sizeof(g_stage_path), "%s", path);
-    g_stage_trusted = trusted;
+    snprintf(g_legacy_patch, sizeof(g_legacy_patch), "%s", patch ? patch : "");
+    g_legacy_calls++;
     g_stage_calls++;
-    if (g_stage_all) {
+    g_legacy_verify = verify;
+    if (g_stage_all) {                                // T164: every step of a start, the bar's fill after each report (T284: a large core's staging reports through this call)
         g_bar_n = 0;
         for (int step = 0; step < STEPS; step++) {
             for (int pct = 0; pct <= 100; pct += (step < 3 ? 25 : 100)) {
@@ -637,7 +659,7 @@ bool core_stage(const char *path, CorInfo *, const char **why, core_progress_t c
             }
         }
     }
-    if (g_stage_progress) {
+    if (g_stage_progress) {                           // T167: 0..100 % of two steps to the start page
         for (int step = 0; step < 2; step++) {
             for (int pct = 0; pct <= 100; pct += 9) {
                 g_bench_ticks += START_UPDATE_MS / portTICK_PERIOD_MS;   // T297 D7: reports START_UPDATE_MS apart, so the page redraws on each
@@ -652,37 +674,12 @@ bool core_stage(const char *path, CorInfo *, const char **why, core_progress_t c
                 }
             }
         }
-        if (g_ovp_out) {                                  // the worst moment of the run, as the person saw it: the PNG that goes with the number
+        if (g_ovp_out) {                              // the worst moment of the run, as the person saw it: the PNG that goes with the number
             ovp::Pic saved = ovp::paste_worst(fb);
             char pp[600]; snprintf(pp, sizeof(pp), "%s/overlay_start_worst.png", g_ovp_out); png(pp, 2);
             ovp::paste_back(fb, saved);
         }
     }
-    *why = "bench: no hardware";
-    kb_push('x');                                     // "any key returns to the menu"
-    return false;
-}
-bool core_swap(const CorInfo *, const char **, core_progress_t, void *) { return false; }
-std::string g_started_cfg = "?";               // T198: what the last core start asked the jump to hand over
-void core_set_start_config(const char *n) { g_started_cfg = n ? n : ""; }
-void core_set_start_joymenu(bool) {}                                // T287 D3: the same for the joystick setting
-void core_set_start_safe(bool) {}                                   // T224 D2: the render bench starts no core; the safe flag has nothing to reach
-void core_jump(const CorInfo *) { exit(1); }
-// T115: the firmware start is recorded, not run
-static char g_legacy_path[256];
-static int g_legacy_calls;
-static bool g_legacy_verify;
-static char g_legacy_patch[256];                  // T271: the patch path the last firmware start brought ("" = none)
-// T152: with g_legacy_ok the stage succeeds and the jump is recorded - it returns to the bench by an exception (the real one never returns)
-static bool g_legacy_ok;
-struct JumpReached { };
-static int g_jump_calls, g_lock_calls_at_jump;
-bool legacy_stage(const char *path, LegacyPlan *, const char **why, core_progress_t, void *, bool verify, const char *patch, bool)
-{
-    snprintf(g_legacy_path, sizeof(g_legacy_path), "%s", path);
-    snprintf(g_legacy_patch, sizeof(g_legacy_patch), "%s", patch ? patch : "");
-    g_legacy_calls++;
-    g_legacy_verify = verify;
     if (g_legacy_ok) {
         *why = NULL;
         return true;

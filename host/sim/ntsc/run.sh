@@ -1,7 +1,7 @@
 #!/bin/sh
 # T40 benches (Icarus, e.g. from the OSS CAD Suite, on PATH): mode_ctl with
-# cdce_i2c against an MMCM DRP model; vic_scaler (sim/tb_scaler.v) and
-# udp_stream in both frame families. The KERNAL in each mode and the live
+# cdce_i2c against an MMCM DRP model; vic_scaler (sim/tb_scaler.v) in both
+# frame families. The KERNAL in each mode and the live
 # switch: sim/lorenz (VMODE=n tb_lorenz boot, tb_lorenz modes). Output under build/.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -13,6 +13,4 @@ nice -n 15 vvp -n "$out/mode_ctl.vvp" | grep -v finish
 for v in "" -DV60; do
   iverilog -g2012 $v -o "$out/scaler.vvp" "$D/sim/tb_scaler.v" "$D/vic_scaler.v"
   nice -n 15 vvp -n "$out/scaler.vvp" | grep -v "finish\|mismatch"
-  iverilog -g2012 $v -o "$out/udp.vvp" "$here/tb_udp_stream.v" "$D/udp_stream.v"
-  nice -n 15 vvp -n "$out/udp.vvp" | grep -v finish
 done

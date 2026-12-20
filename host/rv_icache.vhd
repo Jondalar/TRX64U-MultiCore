@@ -127,7 +127,7 @@ architecture arch of rv_icache is
 begin
     i_tag_ram: entity work.dsram
     generic map (
-        g_ram_style => "distributed",      -- T133: saves a block RAM tile for pb_l1
+        g_ram_style => "distributed",      -- T133: saves a block RAM tile (made for the former pb_l1)
         g_width => c_tag_width,
         g_depth => c_tag_size_bits
     )

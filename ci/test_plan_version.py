@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory() as td:
     put("bundle.toml", 'version = "0.3.0"\n')
     put("host-app/version.toml", 'version = "0.3.0"\n')
     put("coreapp/version.toml", 'version = "0.3.0"\nbase_api = "4.1"\n')
-    put("contract/version.toml", 'version = "0.3.0"\n')
+    put("host/version.toml", 'version = "0.3.0"\n')
     put("cores/vc20/mono/core.toml", 'version = "0.2.0"\nid = "vc20"\n')
     put("cores/x/core.toml", 'id = "x"\nversion      = "0.1.0"   # note\n[sources]\nversion = "keep"\nfiles = ["a.v"]\n')
     put("host-app/app.cc", "int a;\n")
@@ -51,12 +51,12 @@ with tempfile.TemporaryDirectory() as td:
         return P.is_version_only(base, head, names)
 
     def bump():
-        for f in ("bundle.toml", "host-app/version.toml", "contract/version.toml"):
+        for f in ("bundle.toml", "host-app/version.toml", "host/version.toml"):
             put(f, 'version = "0.3.1"\n')
         put("coreapp/version.toml", 'version = "0.3.1"\nbase_api = "4.1"\n')
 
     want("the four version files only", after(bump))
-    want("the literal list is the four paths", P.VERSION_FILES == ("bundle.toml", "host-app/version.toml", "coreapp/version.toml", "contract/version.toml"))
+    want("the literal list is the four paths", P.VERSION_FILES == ("bundle.toml", "host-app/version.toml", "coreapp/version.toml", "host/version.toml"))
     want("one of them", after(lambda: put("bundle.toml", 'version = "0.3.1"\n')))
     want("core.toml, version line only", after(lambda: put("cores/x/core.toml", 'id = "x"\nversion      = "0.1.1"   # new\n[sources]\nversion = "keep"\nfiles = ["a.v"]\n')))
     want("version files with documentation beside them", after(lambda: (bump(), put("TODO.md", "y\n"), put("docs/specs/a.md", "z\n"))))

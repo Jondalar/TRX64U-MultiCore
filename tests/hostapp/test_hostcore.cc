@@ -18,10 +18,10 @@
 extern int stub_pic_calls, stub_pic_last, stub_keep_calls, stub_protect, stub_ftp, stub_load_default_calls, stub_video_sys, stub_video_hdmi;
 extern bool stub_pic_ok, stub_pending, stub_video_moves;
 extern std::vector<std::string> stub_calls;
-extern bool stub_stage_ok, stub_swap_ok, stub_lock_ok;
+extern bool stub_stage_ok, stub_lock_ok;
+extern int stub_stage_cb_abort;
 extern bool stub_fast_arm_ok, stub_fast_cycle;
 extern int stub_fast_clear_calls, stub_bling_calls, stub_cor_origin;
-extern int stub_stage_cb_abort;
 extern int stub_av_applied, stub_avcol_applied, stub_av_core_calls;
 struct StubJump { };
 
@@ -429,19 +429,15 @@ static bool has(const std::string &hay, const char *needle) { return hay.find(ne
 
 static void start_sequence()
 {
-    stub_stage_ok = stub_swap_ok = stub_lock_ok = true;
-    stub_stage_cb_abort = 0;
+    stub_lock_ok = true;
     g_nested = false;
-    // the menu, a core: stage, the check, swap, the last steps, the pause, the last key check, jump
+    // T284 S3: a .cor that is no large core (a partial core of 0.3.x) starts nothing, menu and direct start alike: the sequence refuses it with the partial message, calls no stage, no lock, no jump
     SeqRun r = run_seq(false, true, false, HC_START_MENU);
-    CHECK_S(r.calls, "lap start|core_stage trusted|progress 0 50|lap bundle ready|progress 0 100|lap start|core_swap cb|lap core loaded|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|av_core|before_jump core|core_jump");
-    CHECK(r.jumped && r.staged && !hc_start_running());
-    CHECK(stub_bling_calls == 1);                                      // T290 D4: the keyboard LED chain is on before a core starts
-    CHECK(stub_av_core_calls == 1);                                   // T259 D33: the A/V standard goes back to the core's raster before the jump
-    // ... a direct start: the held keys are the check, the swap reports nothing, no pause
+    CHECK_S(r.why, cor_result_str(COR_ERR_PARTIAL));
+    CHECK(!r.jumped && !r.staged && !has(r.calls, "legacy_stage") && !has(r.calls, "lock_flash") && !hc_start_running());
     r = run_seq(false, true, false, HC_START_DIRECT);
-    CHECK_S(r.calls, "lap start|core_stage skip trusted|progress 0 50|progress 0 0|lap bundle ready|lap start|core_swap nocb|lap core loaded|av_core|before_jump core|core_jump");
-    CHECK(r.jumped);
+    CHECK_S(r.why, cor_result_str(COR_ERR_PARTIAL));
+    CHECK(!r.jumped && !r.staged && r.calls == "lap start");
     // a firmware (a .cfw, a large .cor): the menu: stage, the last steps, the key check, the lock, jump; the direct start: stage, the check, the lock, jump
     r = run_seq(true, false, false, HC_START_MENU);
     CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|lap firmware ready|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");   // T297 D8: every large core is armed
@@ -451,7 +447,7 @@ static void start_sequence()
     CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|progress 0 0|lap firmware ready|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");
 
     // T290 D9: a stock firmware (.cfw): menu start and direct start alike write a one-shot record and ask for the power cycle (nothing after it when it goes out), and start from
-    // here when it cannot; the host writes no persistent record; a large .cor and a partial core leave no record
+    // here when it cannot; the host writes no persistent record; a large .cor leaves no record
     stub_fast_arm_ok = true;
     stub_fast_cycle = true;
     stub_fast_clear_calls = 0;
@@ -469,7 +465,7 @@ static void start_sequence()
     r = run_seq(true, false, false, HC_START_MENU, 0, false, "/SD/stock.cfw");
     CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|lap firmware ready|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");
     stub_fast_clear_calls = 0;
-    // T297 S3 (D8): a large .cor of ours arms the one-shot like a stock firmware, and the power cycle (nothing after it when it goes out); the DFX start (S8) below arms nothing
+    // T297 S3 (D8): a large .cor of ours arms the one-shot like a stock firmware, and the power cycle (nothing after it when it goes out)
     stub_fast_cycle = true;
     r = run_seq(true, false, false, HC_START_DIRECT);
     CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|progress 0 0|lap firmware ready|fast_oneshot");
@@ -486,10 +482,8 @@ static void start_sequence()
     stub_fast_cycle = false;
     stub_cor_origin = 0;
 
-    // D13: the lock for a firmware, never for a partial core (menu and direct)
+    // the lock for a firmware (menu and direct)
     for (int mode = 0; mode < 2; mode++) {
-        r = run_seq(false, true, false, mode);
-        CHECK(!has(r.calls, "lock_flash") && r.jumped);
         r = run_seq(true, false, false, mode);
         CHECK(has(r.calls, "lock_flash") && r.jumped);
     }
@@ -502,19 +496,7 @@ static void start_sequence()
     }
     stub_lock_ok = true;
 
-    // the last checks: a key before the swap stops with nothing loaded; after the swap the core is loaded but not started; the firmware stops before the lock
-    r = run_seq(false, true, false, HC_START_MENU, 2);                       // progress call 2 is (VERIFY, 100) after the stage
-    CHECK_S(r.why, CORE_ABORTED);
-    CHECK(!r.jumped && !has(r.calls, "core_swap") && !has(r.calls, "core_jump"));
-    r = run_seq(false, true, false, HC_START_DIRECT, 2);                     // the direct start's check
-    CHECK_S(r.why, CORE_ABORTED);
-    CHECK(!r.jumped && !has(r.calls, "core_swap"));
-    r = run_seq(false, true, false, HC_START_MENU, 3);                       // call 3 is the last steps after the swap
-    CHECK_S(r.why, CORE_LOADED_NOT_STARTED);
-    CHECK(!r.jumped && has(r.calls, "core_swap") && !has(r.calls, "pause") && !has(r.calls, "core_jump"));
-    r = run_seq(false, true, false, HC_START_MENU, 0, true);                 // the key after the pause
-    CHECK_S(r.why, CORE_LOADED_NOT_STARTED);
-    CHECK(!r.jumped && has(r.calls, "abort_key") && !has(r.calls, "before_jump"));
+    // the last checks: the firmware stops before the lock
     r = run_seq(true, false, false, HC_START_MENU, 2);
     CHECK_S(r.why, CORE_ABORTED);
     CHECK(!r.jumped && !has(r.calls, "lock_flash") && !has(r.calls, "legacy_jump"));
@@ -524,24 +506,8 @@ static void start_sequence()
     r = run_seq(true, false, false, HC_START_DIRECT, 2);
     CHECK_S(r.why, CORE_ABORTED);
     CHECK(!r.jumped && !has(r.calls, "lock_flash"));
-    // a key while the stage reads (the real stage honours the callback's answer)
-    stub_stage_cb_abort = 1;
-    r = run_seq(false, true, false, HC_START_MENU, 1);
-    CHECK_S(r.why, CORE_ABORTED);
-    CHECK(!r.staged && !r.jumped && !has(r.calls, "core_swap"));
-    stub_stage_cb_abort = 0;
-    // a stage that fails is not the entry's fault of a later step; a swap that fails leaves the staged flag set
-    stub_stage_ok = false;
-    r = run_seq(false, true, false, HC_START_MENU);
-    CHECK(!r.staged && r.why == "cannot read the bundle" && !r.jumped);
-    stub_stage_ok = true;
-    stub_swap_ok = false;
-    r = run_seq(false, true, false, HC_START_MENU);
-    CHECK(r.staged && r.why == "the ICAP did not answer" && !r.jumped && !has(r.calls, "core_jump"));
-    stub_swap_ok = true;
-
     // T297: the staging outcome (S2 in the flash, S1 copied) and the start log line (S7, also for the direct boot); the in-flash start stages no application, so a start that
-    // cannot cycle the power reads it for the hand-over from here (D5); a DFX start (S8) never arms
+    // cannot cycle the power reads it for the hand-over from here (D5)
     {
         static std::vector<std::string> lines;
         static std::vector<std::string> rec;                               // T297 M2: what reaches startlog.txt (through the platform's record hook)
@@ -607,60 +573,20 @@ static void start_sequence()
             stub_in_flash = false;
             stub_app_flash = true;
         }
-        // S8: a core that loads through the ICAP arms nothing, writes nothing to the flash drive, power cycles nothing
-        stub_fast_cycle = true;
-        lines.clear();
-        r = run_seq(false, true, false, HC_START_DIRECT);
-        CHECK(r.jumped && !has(r.calls, "fast_") && !has(r.calls, "restage") && !has(r.calls, "legacy_") && line_with("staging:") == "(none)");
-        stub_fast_cycle = false;
     }
 
     // S13: one start at a time. A second one from inside the first is refused and changes nothing; the slot is free again afterwards, also after an abort
     g_nested = true;
     g_nested_why.clear();
-    r = run_seq(false, true, false, HC_START_MENU);
+    r = run_seq(true, false, false, HC_START_MENU);
     CHECK_S(g_nested_why, HC_START_BUSY);
     CHECK(r.jumped && !hc_start_running());
-    CHECK(!has(r.calls, "lap start|core_stage trusted|progress 0 50|lap start"));                     // the refused start called no module
+    CHECK(!has(r.calls, "lap start|legacy_stage|progress 0 50|lap start"));                           // the refused start called no module
     g_nested = false;
-    r = run_seq(false, true, false, HC_START_MENU, 2);
+    r = run_seq(true, false, false, HC_START_MENU, 2);
     CHECK(!r.jumped && !hc_start_running());
-    r = run_seq(false, true, false, HC_START_MENU);
+    r = run_seq(true, false, false, HC_START_MENU);
     CHECK(r.jumped);
-    // T198 S6/S5 (D7): a start with a config hands its name over, a plain start hands over "" (never the previous one)
-    {
-        extern std::string stub_start_config;
-        g_h = { h_progress, h_abort_key, h_pause, h_settle, h_lap, h_before, 0 };
-        static BootEntry be2;
-        HcStartEntry e = { "/SD/a.cor", false, &be2, false, "Demo collection" };
-        HcStartOutcome oc;
-        try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
-        CHECK(stub_start_config == "Demo collection");
-        e.config = "";
-        try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
-        CHECK(stub_start_config.empty());
-        hc_start_config_set("Games");                      // D8: the overlay arms it, the start takes it once
-        try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
-        CHECK(stub_start_config == "Games");
-        try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
-        CHECK(stub_start_config.empty());
-    }
-    // T287 S3: every start hands the F8 setting "Joystick in menus" over (the page's flag; the start file's line is the same value); Off is the default
-    {
-        extern bool stub_start_joymenu, stub_joymenu;
-        g_h = { h_progress, h_abort_key, h_pause, h_settle, h_lap, h_before, 0 };
-        static BootEntry be3;
-        HcStartEntry e = { "/SD/a.cor", false, &be3, false, "" };
-        HcStartOutcome oc;
-        stub_joymenu = false;
-        try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
-        CHECK(!stub_start_joymenu);
-        stub_joymenu = true;
-        try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
-        CHECK(stub_start_joymenu);
-        stub_joymenu = false;
-        printf("T287 S3: the start hands the F8 joystick setting to the jump: Off, then On\n");
-    }
 }
 
 // ---- the entries' state and the lazy reader (T101 S10): in the order the loop meant it. The files are not there (a fake file system); the render bench
@@ -727,8 +653,8 @@ static void boot_behaviour()
     fresh(TXT);
     CHECK(hc_boot_set(BOOT_LAST) == HCR_OK);
     g_saves = 0; g_state_saves = 0;
-    HcStartEntry e = { "/SD/c.cor", false, 0, false, "Games" };
-    stub_stage_ok = stub_swap_ok = stub_lock_ok = true;
+    HcStartEntry e = { "/SD/c.cor", true, 0, false, "Games" };
+    stub_lock_ok = true;
     g_h = { h_progress, h_abort_key, h_pause, h_settle, h_lap, h_before, 0 };
     HcStartOutcome oc;
     g_abort_at = 0; g_pn = 0; g_key_abort = false; g_nested = false;
@@ -809,7 +735,7 @@ static void seesaw_wiring()
     static NoFs fs;
     static const HcPlatform plat = { p_load, p_save, p_changed, &fs, 0, 0, 0, p_sload, p_ssave, 0, 0, p_seesaw };
     hc_init(&plat);
-    stub_stage_ok = stub_swap_ok = stub_lock_ok = true;
+    stub_lock_ok = true;
     stub_fast_cycle = false;
     // a stock firmware (a .cor of origin backup): before the one-shot record; D3's flag goes with this start only
     stub_cor_origin = 2;
@@ -818,7 +744,7 @@ static void seesaw_wiring()
     CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|lap firmware ready|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|seesaw stock defaults|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");
     r = run_seq(true, false, false, HC_START_DIRECT, 0, false, "/SD/commodore-121.cor");
     CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|progress 0 0|lap firmware ready|seesaw stock|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");
-    // a large core of ours is no stock firmware (origin trx); a .cfw is one (D4: every start that writes the store takes part); a DFX core is none
+    // a large core of ours is no stock firmware (origin trx); a .cfw is one (D4: every start that writes the store takes part); a partial core is refused before it
     stub_cor_origin = 0;
     r = run_seq(true, false, false, HC_START_MENU);
     CHECK(has(r.calls, "|abort_key|seesaw|fast_oneshot|"));
@@ -827,8 +753,8 @@ static void seesaw_wiring()
     hc_start_defaults_set(true);
     r = run_seq(true, false, false, HC_START_MENU, 0, false, "/SD/stock.ue2");
     CHECK(has(r.calls, "|abort_key|seesaw stock defaults|fast_oneshot|"));
-    r = run_seq(false, true, false, HC_START_MENU);
-    CHECK_S(r.calls, "lap start|core_stage trusted|progress 0 50|lap bundle ready|progress 0 100|lap start|core_swap cb|lap core loaded|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|seesaw|av_core|before_jump core|core_jump");
+    r = run_seq(false, true, false, HC_START_MENU);                    // a partial core of 0.3.x: no seesaw, nothing
+    CHECK(has(r.why.c_str(), "Partial core") && !has(r.calls, "seesaw") && !r.jumped);
     // a stop before the jump calls no seesaw; a seesaw that refuses starts nothing and says why
     r = run_seq(true, false, false, HC_START_MENU, 0, true);
     CHECK(!has(r.calls, "seesaw") && r.why == CORE_ABORTED);

@@ -40,7 +40,7 @@ fail() { echo "FAIL: $*"; tail -25 "$W/out.txt" 2>/dev/null; exit 1; }
 planfile() { # planfile <named large cores>
   python3 - "$W/handoff/plan.json" "$1" <<'PYP'
 import json, sys
-json.dump({"version": 1, "host": False, "aux": False, "dfx": [], "large": sys.argv[2].split(), "apps": {}, "limits": {"host": 150, "core": 45, "large": 120}}, open(sys.argv[1], "w"))
+json.dump({"version": 1, "host": False, "aux": False, "large": sys.argv[2].split(), "apps": {}, "limits": {"host": 150, "large": 120}}, open(sys.argv[1], "w"))
 PYP
 }
 mkdir -p "$W/handoff"
@@ -85,8 +85,8 @@ lanerun() { : > "$FAKE_LOG"; "$R/ci/bitstream_mono.sh" --lane amiga1200 > "$W/ou
 lplan() { # lplan <triggered large lanes>: plan.json with only those lanes fired (nothing named as a target)
   python3 - "$W/handoff/plan.json" "$1" <<'PYP'
 import json, sys
-json.dump({"version": 1, "host": False, "aux": False, "dfx": [], "large": [], "apps": {}, "limits": {"host": 150, "core": 45, "large": 120},
-           "lanes": {"host": False, "dfx": [], "large": sys.argv[2].split()}}, open(sys.argv[1], "w"))
+json.dump({"version": 1, "host": False, "aux": False, "large": [], "apps": {}, "limits": {"host": 150, "large": 120},
+           "lanes": {"host": False, "large": sys.argv[2].split()}}, open(sys.argv[1], "w"))
 PYP
 }
 echo "// lane core change" >> "$R/cores/amiga1200/rtl/amiga_regs.v"; G commit -q -am "lane core change"

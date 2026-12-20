@@ -67,38 +67,16 @@ Every footer starts with `UP/DOWN select` and ends with `V picture`. A list long
 
 ## 5.3 Right panel
 
-5.3.1 For a `.cor` bundle the panel shows the manifest of the bundle:
+5.3.1 For a large `.cor` the panel is the one of 5.3.3. For a partial `.cor` of 0.3.x it shows the name of the core and the text `Partial core from 0.3.x: get its large version in F5 Download.`. **A** and **S** refuse it.
 
-| Item | Content |
-|---|---|
-| Title | Name of the core |
-| Version | Version of the core |
-| Contract | Host contract of the bundle, then `(host <n>)` for the host contract. With a host key: the host key of the bundle |
-| FPGA | FPGA part of the bundle (`xc7a50t`) |
-| Core | Size of the partial bitstream |
-| Application | Size of the core application and the load address |
-| SHA-256 | `checked once, when added` |
-| Status | `in the boot menu` or `not in the menu` |
+5.3.2 A file that is not a usable bundle shows `Not a usable bundle` and the reason.
 
-The panel then shows `A adds it to the boot menu` (or `A refreshes the entry`) and `S starts once`.
-
-![A .cor selected in the File Browser: the panel shows its manifest, A refreshes the entry, S starts it once](img/host-browser-partial.png)
-
-*Figure 5-2. F3 File Browser with a `.cor` selected.*
-
-5.3.2 A bundle for another host contract or another host bitstream shows its manifest. The panel then replaces the last
-lines with the reason, for example `Built for host contract 1; this host has 2. Cannot be added.` or `Routed against host <key>;
-this host is <key>. Cannot be added.`. **A** and **S** refuse it.
-
-5.3.3 A file that is not a usable bundle shows `Not a usable bundle` and the reason.
-
-5.3.4 For a `.cfw`, `.ue2` or a large `.cor` the panel shows:
+5.3.3 For a `.cfw`, `.ue2` or a large `.cor` the panel shows:
 
 | Item | Content |
 |---|---|
 | Title | Name inside the firmware image |
 | Version | `full firmware`, `packaged firmware` or `backup of this board` |
-| Contract | `none, it replaces the host` |
 | FPGA | Part of the firmware image |
 | Core | Size of the bitstream |
 | Application | Size and load address of the application |
@@ -110,19 +88,19 @@ The panel then shows `A adds it to the boot menu`, `S starts once    back: power
 
 ![A .cfw selected in the File Browser: the panel shows the firmware image, the footer offers A, S, P and R](img/host-browser-cfw.png)
 
-*Figure 5-3. F3 File Browser with a `.cfw` selected. The footer shows A, S, P and R.*
+*Figure 5-2. F3 File Browser with a `.cfw` selected. The footer shows A, S, P and R.*
 
-5.3.5 For other files the panel shows the size and a text:
+5.3.4 For other files the panel shows the size and a text:
 
 | File | Text |
 |---|---|
-| `.txu` | `MultiCore update <version>: host, host app, or host and host app` and `Press U to install it.` For an update with a host: the host key. A file that is not usable: `Not a usable update: <reason>.` |
+| `.txu` | `MultiCore update <version>: host, host app, or host and host app` and `Press U to install it.` A file that is not usable: `Not a usable update: <reason>.` |
 | Another file | `Not a boot menu file: the boot menu takes .cor bundles and .cfw firmware.` |
 | A folder, or no file | `Select a .cor bundle or a .cfw firmware to see its manifest.` |
 
 ![A .txu in the File Browser: the panel says what the update installs and that U installs it](img/host-browser-txu.png)
 
-*Figure 5-3a. F3 File Browser with a `.txu` selected. The footer shows `U update`. The other files in the folder are test files.*
+*Figure 5-3. F3 File Browser with a `.txu` selected. The footer shows `U update`. The other files in the folder are test files.*
 
 5.3.6 For a medium the panel shows:
 
@@ -155,8 +133,7 @@ date. The host compares the bitstream with the flash file at every start.
 
 | Note | Cause |
 |---|---|
-| `refused: built for another host contract` | The contract of the `.cor` differs from the contract of the host |
-| `refused: routed against host <key>, this host is <key>` | The `.cor` was built for another host bitstream |
+| `Partial core from 0.3.x: get its large version in F5 Download.` | The `.cor` holds a partial bitstream of 0.3.x |
 | `refused: not a usable bundle` | The file is damaged or not a bundle |
 | `refused: <reason>` | The firmware image is not usable, or a large `.cor` failed the check |
 | `cannot add: the menu is full or the name has a '|'` | The menu holds 32 entries, or the name has the character `\|` |

@@ -146,7 +146,6 @@ void txu_check(const TxuInfo &ci, const TxuRunning &run, TxuCheck *o)
     memset(o, 0, sizeof(*o));
     o->has_host = ci.host() != 0;
     o->has_app = ci.app() != 0;
-    o->host_key_changes = o->has_host && ci.host_key != run.host_key;
     uint32_t provided = o->has_host ? ci.iface_provided : run.iface_provided;
     uint32_t needed = o->has_app ? ci.iface_needed : run.iface_needed;
     if (provided != needed) {
@@ -426,23 +425,14 @@ int txu_member_apply(FoFs *fs, CorSource &src, const TxuInfo &ci, char *line, in
     return 0;
 }
 
-void txu_survey_add(TxuSurvey *s, cor_result_t r, const CorInfo &ci, uint32_t running_key, uint32_t new_key)
+void txu_survey_add(TxuSurvey *s, cor_result_t r)
 {
     if (r == COR_ERR_LARGE) {
         s->large++;
         return;
     }
-    if (r != COR_OK && r != COR_ERR_HOST) {
-        return;                                               // not a layer-2 core this host could ever have run
+    if (r != COR_ERR_PARTIAL) {
+        return;
     }
-    s->partial++;
-    bool works_now = r == COR_OK && (running_key == 0 || ci.host_key == running_key);
-    bool works_after = new_key == 0 || ci.host_key == new_key;
-    if (works_now && !works_after) {
-        s->broken++;
-    } else if (!works_now && works_after) {
-        s->revived++;
-    } else if (!works_now) {
-        s->already_off++;
-    }
+    s->partial++;                                             // T284: a partial core of 0.3.x: no host of 0.4.x starts it
 }

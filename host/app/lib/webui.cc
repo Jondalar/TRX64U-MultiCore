@@ -182,7 +182,7 @@ int web_page(const WebSnapshot *s, const char *note, char *out, int max)
          "</style></head><body>");
     EMIT("<h1>TRX64 <span class=\"g\">host</span></h1>");
     EMIT("<div class=\"g\">app %s &middot; host %s &middot; %s</div>",
-         esc(s->app), s->host_key, s->net ? s->ip : "no network");
+         esc(s->app), esc(s->host_ver), s->net ? s->ip : "no network");
     if (note && *note) {
         EMIT("<div class=\"p\"><b>%s</b></div>", esc(note));
     }
@@ -255,8 +255,8 @@ static const char *jesc(const char *s)
 int web_json(const WebSnapshot *s, const char *note, char *out, int max)
 {
     int n = 0;
-    EMIT("{\"app\":\"%s\",\"host_key\":\"%s\",\"network\":%s,\"ip\":\"%s\",",
-         jesc(s->app), s->host_key, s->net ? "true" : "false", s->ip);
+    EMIT("{\"app\":\"%s\",\"network\":%s,\"ip\":\"%s\",",
+         jesc(s->app), s->net ? "true" : "false", s->ip);
     EMIT("\"video\":{\"system\":%d,\"hdmi\":%d,\"system_name\":\"%s\",\"hdmi_name\":\"%s\",\"default\":%d,\"offered\":[",
          s->vid_sys, s->vid_hdmi, video_sys_name(s->vid_sys), video_hdmi_name(s->vid_hdmi), s->vid_def);
     {

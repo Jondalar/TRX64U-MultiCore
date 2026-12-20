@@ -26,29 +26,11 @@
 #include "hostvideo.h"
 extern "C" void ResetHdmiPll(void);
 
-// T84 D5b: which host is running. The host build writes the first 8 hex of ci/lib.sh's host_key
-// into the bitstream's AXSS register (host/pins.xdc); USR_ACCESSE2 hands it to the design and the
-// TRX IO block shows it as BUILD, four bytes from offset 0x008, present when CAPS2 bit 1 is set
-// (trx64/trx_io.v). Everything the boot menu reads is checked against it, so a partial routed
-// against another host is named instead of hanging in the ICAP. These two are not in the vendored
-// trx_io.h, which is Gideon's tree with our block bolted on; they belong to this application.
-#define TRX_BUILD_REG     (TRX_IO_BASE + 0x008)
-#define TRX_CAPS2_BUILD   0x02
-
-static uint32_t running_host_key(void)
-{
-    if (!trx_io_caps() || !(ioRead8(TRX_CAPS2) & TRX_CAPS2_BUILD)) {
-        return 0;                       // no BUILD register: this host names no key
-    }
-    return (uint32_t)ioRead8(TRX_BUILD_REG) | ((uint32_t)ioRead8(TRX_BUILD_REG + 1) << 8) |
-           ((uint32_t)ioRead8(TRX_BUILD_REG + 2) << 16) | ((uint32_t)ioRead8(TRX_BUILD_REG + 3) << 24);
-}
-
 // trx_io.cc asks which TCP port the monitor app serves; the host app has none.
 extern "C" uint16_t app_trx_rpc_port(void) { return 0; }
 
 // Video timing: the host's scaler, overlay, pixel layer and HDMI encoder need a scan mode before the
-// pixel layer shows anything (the null core delivers no picture, T79.1 decision 2a). Which mode is
+// pixel layer shows anything (the host has no core running at boot, so no picture of its own, T79.1 decision 2a). Which mode is
 // videomode.cc's answer - a choice out of boot.cfg, else what the screen says it can do. It used to be
 // PAL 50 Hz on 1920 x 1080 with no way out, and a screen that does not take that leaves a board that
 // looks dead (T105).
@@ -109,12 +91,6 @@ extern "C" void ultimate_main(void *a)
     STARTLOG("phase video mode up (EDID read when boot.cfg names none; the first call)");
     menukeys_sample();
     printf("TRX IO block caps %02x\n", trx_io_caps());
-    cor_host_key = running_host_key();
-    if (cor_host_key) {
-        printf("host key %08x (bundles for another host are refused)\n", (unsigned)cor_host_key);
-    } else {
-        puts("this bitstream names no host key: no bundle is refused for it");
-    }
     printf("All linked modules have been initialized and are now running.\n");
     STARTLOG("phase handing over to the UI task");
 

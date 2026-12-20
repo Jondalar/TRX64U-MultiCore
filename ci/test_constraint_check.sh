@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# T164 fail-fast: the two host build scripts source host/check/trx_constraints.tcl and call trx_check_constraints before their first opt_design,
+# T164 fail-fast: the host build script sources host/check/trx_constraints.tcl and call trx_check_constraints before their first opt_design,
 # and the proc warns (no stop since 2026-11-01) on a non-zero message counter. Grep level for the scripts; the proc itself runs under tclsh (when the
 # machine has one) against a fake get_msg_config. Negative controls: a script without the call, a counter above zero.
 set -u
@@ -7,9 +7,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 fail() { echo "test_constraint_check: FAIL: $*" >&2; exit 1; }
 
-# the DFX host and the partial core build. Not the large cores: tools/vivado_lib.tcl and cores/*/mono/build_mono.tcl are inputs of their keys
+# the host build (one flat full build, T284). Not the large cores: tools/vivado_lib.tcl and cores/*/mono/build_mono.tcl are inputs of their keys
 # (Alex 2026-11-01: they must not rebuild for host/infra changes); they get the check when their copy of the host files is refreshed on purpose.
-scripts=(host/build.tcl host/core.tcl)
+scripts=(host/build.tcl)
 
 # call_before_opt <file>: 0 when a trx_check_constraints line comes before the first bare opt_design line
 call_before_opt() {
@@ -23,8 +23,8 @@ grep -q '^proc trx_check_constraints ' host/check/trx_constraints.tcl || fail "h
 
 # control: a script with the call removed must be caught
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/t164-cc.XXXXXX")"; trap 'rm -rf "$tmp"' EXIT
-grep -v '^trx_check_constraints' host/core.tcl > "$tmp/core.tcl"
-call_before_opt "$tmp/core.tcl" && fail "control: a script without the call passed"
+grep -v '^trx_check_constraints' host/build.tcl > "$tmp/build.tcl"
+call_before_opt "$tmp/build.tcl" && fail "control: a script without the call passed"
 
 # the proc under tclsh
 if command -v tclsh >/dev/null 2>&1; then

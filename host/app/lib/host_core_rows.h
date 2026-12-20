@@ -60,7 +60,6 @@ struct HcEntryRow {
     uint8_t pic;                                  // T209 D10: the boot menu pictogram: HCP_OK (usable), HCP_CHECK (check with R), HCP_BAD (not usable)
     bool def;
     bool full;
-    char ctype;                                   // T223 D7: the core-type badge letter: 'L' large, 'P' partial, 0 none (a .cfw, an entry not read)
     bool ok_state;                                // the entry's state is OK or CHANGED (an icon may be read)
     int configs;                                  // T198: the core's configs (menu rows of a .cor; 0 = no badge, D9)
     char cfgmark[8];                              // T223 D6: the boot menu's config column: "C" (or "config" with HC_CFG_MARKER_LONG) on a row that has configs, "" for none
@@ -124,7 +123,6 @@ struct HcBrowseProbe {
     bool probed;                                  // the panel has probed this row
 };
 void hc_browse_probe(HcBrowseProbe *p);           // probes now when it has not
-bool hc_browse_probed_cor(const CorInfo **ci);    // the panel probed the selected row and it is a good .cor
 const CorInfo &hc_browse_ci(void);
 int hc_browse_ci_res(void);
 const CfwInfo &hc_browse_cw(void);

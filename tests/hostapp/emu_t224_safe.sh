@@ -12,7 +12,7 @@ kit="$(ue2emu_kit)" || { echo "no kit"; exit 77; }
 mkdir -p "$out"; out="$(cd "$out" && pwd -P)"; img="$(cd "$img" && pwd -P)"
 w="$out/work-safe-$scr"; rm -rf "$w"; mkdir -p "$w/cors" "$w/profiles" "$w/stick/cores/vc20/roms"
 python3 "$ROOT/tools/cor_pack.py" replace-app "$kit/cors/vc20.cor" --app "$img/coreapp.app" -o "$w/cors/vc20.cor" > /dev/null || exit 1
-cp "$w/cors/vc20.cor" "$w/stick/cores/"; cp "$kit/profiles/VIC-20.toml" "$w/profiles/"; cp "$img/coreapp.elf" "$w/profiles/"
+cp "$w/cors/vc20.cor" "$w/stick/cores/"; cp "$kit/profiles/vc20.toml" "$w/profiles/"; cp "$img/coreapp.elf" "$w/profiles/"
 head -c 8192 /dev/zero > "$w/stick/cores/vc20/roms/basic.bin"; head -c 8192 /dev/zero > "$w/stick/cores/vc20/roms/kernal.bin"; head -c 4096 /dev/zero > "$w/stick/cores/vc20/roms/char.bin"
 # an earlier stored Picture that must survive the safe start byte for byte (S3)
 printf '[VIC-20 Settings]\nPicture=1280 x 720\nScale=Fill\nSmoothing=On\n\n' > "$w/stick/cores/vc20/vc20.cfg"

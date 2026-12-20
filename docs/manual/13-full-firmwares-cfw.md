@@ -26,7 +26,7 @@ Any other file is read once and copied into `fullcore.bit` and `fullcore.app`; t
 
 13.2.7 To return to the host, switch the power off and on.
 
-> **WARNING** With `Protect Flash from updates` on (8.5), the host locks the first 4 MiB of the flash before its own handover. A start by the power cycle (4.5.6) does not get the lock, because the boot ROM does not set it. A partial core does not get it either. The updater of
+> **WARNING** With `Protect Flash from updates` on (8.5), the host locks the first 4 MiB of the flash before its own handover. A start by the power cycle (4.5.6) does not get the lock, because the boot ROM does not set it. The updater of
 > the firmware cannot then overwrite the host. With the setting off, the updater of the firmware can replace the host. If the lock cannot be set, nothing starts: `the flash could not be protected (...); nothing was started`. The way back is in
 > chapter 14.
 

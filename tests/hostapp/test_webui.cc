@@ -20,7 +20,6 @@ static WebSnapshot snap(void)
     WebSnapshot s;
     memset(&s, 0, sizeof(s));
     snprintf(s.app, sizeof(s.app), "6a20094");
-    snprintf(s.host_key, sizeof(s.host_key), "0e8fb06e");
     snprintf(s.ip, sizeof(s.ip), "192.168.2.44");
     s.net = true; s.usb = true; s.sd = true;
     snprintf(s.media, sizeof(s.media), "Usb1, Sd");
@@ -119,7 +118,7 @@ int main(int argc, char **argv)
     n = web_json(&s, "hello", buf, sizeof(buf));
     CHECK(n > 0);
     CHECK(buf[0] == '{' && buf[n - 1] == '}');
-    CHECK(strstr(buf, "\"host_key\":\"0e8fb06e\"") != 0);
+    CHECK(strstr(buf, "host_key") == 0);                                // T284: the page names no host key
     CHECK(strstr(buf, "\"network\":true") != 0);
     CHECK(strstr(buf, "\"hdmi\":2") != 0);
     CHECK(strstr(buf, "\"offered\":[0,1,2]") != 0 && strstr(buf, "\"default\":-1") != 0);

@@ -20,28 +20,55 @@ def put(path, data):
     os.makedirs(os.path.dirname(p), exist_ok=True)
     open(p, "wb").write(data)
 
-def core(name, ver="1.0", icon=None, contract=C.CONTRACT, host=HOST, short=None):
-    return C.pack(name, ver, bit, app, 0x30000, 0x30010, host, contract=contract, icon=icon, short=short)
+def bit_file(a, b, c, d, idcode, axss):
+    def f(k, s):
+        s = s.encode() + b"\0"
+        return bytes([k]) + struct.pack(">H", len(s)) + s
+    w = [0xFFFFFFFF, 0xFFFFFFFF, 0xBB, 0x11220044, 0xFFFFFFFF, 0xFFFFFFFF, 0xAA995566, 0x20000000,
+         0x30008001, 0, 0x30018001, idcode]
+    if axss:
+        w += [0x3001A001, 0x553525D3]
+    n = 64
+    w += [0x30004000, 0x50000000 | n] + [0x12345678] * n + [0x30008001, 0xD] + [0x20000000] * 6
+    data = b"".join(struct.pack(">I", x) for x in w)
+    return C.BIT_MAGIC + f(b"a"[0], a) + f(b"b"[0], b) + f(b"c"[0], c) + f(b"d"[0], d) + b"e" + struct.pack(">I", len(data)) + data
+
+def fbit(idcode, axss=True, frames=64):
+    return bit_file("top;UserID=0XFFFFFFFF;Version=2024.1", "7a50tfgg484", "2026/10/25", "12:00:00", idcode, axss)
+
+
+app2 = bytes((i * 5) & 0xFF for i in range(9000))
+
+def core(name, ver="1.0", icon=None, host=None, short=None, desc=None):
+    """A large core (T284: every core is one); the id is the name's letters."""
+    cid = "".join(ch for ch in name.lower() if ch.isalnum())[:24] or "core"
+    return C.pack_large(cid, name, ver, fbit(0x0362C093), app2, icon=icon, short=short, desc=desc)
+
+def legacy(name, ver="0.9", **kw):
+    """A partial core of 0.3.x (T284 S3): the host refuses to start it, its row says so."""
+    import test_cor_pack as TCP
+    return TCP.legacy_partial(name, ver, **kw)
 
 put("Flash/cores/tiny.cor", core("Tiny", "0.2"))
 put("SD/cores/trx64.cor", core("TRX64 Ultimate (C64)", "1.0-rc1"))
 put("SD/readme.txt", b"not a bundle\n")
 put("Usb0/cores/vc20.cor", core("VC-20 (PAL)", "0.1", icon=icon))
 # T209 D15: logo-less cores for the text tile: a short name from the manifest, the widest one the format allows, none (the first letters of the name)
-put("Usb0/tiles/pet.cor", core("Commodore PET", "0.1", short="PET"))
-put("Usb0/tiles/wide.cor", core("Wide tile", "0.1", short="MMMM"))
-put("Usb0/tiles/plain.cor", core("VIC-20 (PAL)", "0.1"))
-put("Usb0/cores/c2.cor", core("Future", "9.0", contract=3))
+# T284: a large core always shows its own or the built-in icon, so the text tile is left to rows that have no icon: the partial cores of 0.3.x
+put("Usb0/tiles/pet.cor", legacy("Commodore PET", "0.1", short="PET"))
+put("Usb0/tiles/wide.cor", legacy("Wide tile", "0.1", short="MMMM"))
+put("Usb0/tiles/plain.cor", legacy("VIC-20 (PAL)", "0.1"))
+put("Usb0/cores/c2.cor", legacy("Future", "9.0"))             # T284 S3: a partial core of 0.3.x, refused
 bad = bytearray(core("Bad icon", "0.3", icon=icon))
-bad[-100] ^= 0xFF                      # a byte inside the icon record: its SHA-256 no longer matches
+bad[bytes(bad).find(icon) + 100] ^= 0xFF                     # a byte inside the icon record: its SHA-256 no longer matches
 put("Usb0/cores/badicon.cor", bytes(bad))
 # T111: the File Browser lists every file. A sparse file of 9,008,283,648 bytes (the A1200's image): its size column has to say 8.3 GiB, not the 4.0 GiB
 # of a size saturated at 32 bit; and a note beside it that is no bundle.
 put("Usb0/images/notes.txt", b"hello\n")
 with open(os.path.join(root, "Usb0/images/MegaAGS.hdf"), "wb") as f:
     f.truncate(9008283648)
-put("Usb0/old/trx64-0.9.cor", core("TRX64 Ultimate (old host)", "0.9", contract=3))
-put("Usb0/old/h2.cor", core("Other host", "1", host="9ae17385"))
+put("Usb0/old/trx64-0.9.cor", legacy("TRX64 Ultimate (old host)", "0.9"))
+put("Usb0/old/h2.cor", core("Other host", "1"))
 put("Usb0/old/garbage.cor", b"this is not a bundle at all, just text\n" * 4)
 for i in range(1, 10):
     put("Usb0/many/m%d.cor" % i, core("Core number %d" % i, "1.%d" % i, icon=icon if i % 3 == 0 else None))
@@ -53,7 +80,7 @@ put("Usb0/scroll/trx64_update_692f643d_20261010.cfw", b"not a firmware\n")
 # T101 areas: a folder of 20 bundles whose sizes all differ and whose manifests differ: a scrolling key changes the 13 names, the 13
 # sizes and the manifest panel, more than the 32 invalid areas LVGL keeps by default
 for i in range(1, 21):
-    put("Usb0/sized/z%02d.cor" % i, C.pack("Sized %d" % i, "3.%d" % i, bit, app[:1000 + i * 97], 0x30000, 0x30010, HOST, contract=C.CONTRACT))
+    put("Usb0/sized/z%02d.cor" % i, C.pack_large("sized%d" % i, "Sized %d" % i, "3.%d" % i, fbit(0x0362C093), app[:1000 + i * 97]))
 # T180 D7 S6: a folder of 3 pages in the File Browser (".." and 26 files = 27 rows, 13 + 13 + 1); the files are no bundles
 for i in range(1, 27):
     put("Usb0/pages/p%02d.txt" % i, b"page test\n")
@@ -78,19 +105,6 @@ for cid in sorted(logos):
 # T115: a second tree for the full-firmware scenario (<root>_fw): .cfw images of the two measured layouts, in miniature
 # (the packets are the real ones, the frame data and the application are short), one for a 100T only, and a core for contrast.
 PRE = bytes([0xDE, 0xAD, 0x15, 0x41]) + b"U64MK2"
-
-def bit_file(a, b, c, d, idcode, axss):
-    def f(k, s):
-        s = s.encode() + b"\0"
-        return bytes([k]) + struct.pack(">H", len(s)) + s
-    w = [0xFFFFFFFF, 0xFFFFFFFF, 0xBB, 0x11220044, 0xFFFFFFFF, 0xFFFFFFFF, 0xAA995566, 0x20000000,
-         0x30008001, 0, 0x30018001, idcode]
-    if axss:
-        w += [0x3001A001, 0x553525D3]
-    n = 64
-    w += [0x30004000, 0x50000000 | n] + [0x12345678] * n + [0x30008001, 0xD] + [0x20000000] * 6
-    data = b"".join(struct.pack(">I", x) for x in w)
-    return C.BIT_MAGIC + f(b"a"[0], a) + f(b"b"[0], b) + f(b"c"[0], c) + f(b"d"[0], d) + b"e" + struct.pack(">I", len(data)) + data
 
 def cfw(bits, load=0x30000):
     body = PRE + b"A" * (0x2000 - len(PRE))
@@ -132,15 +146,12 @@ puti("Usb0/cores/wrong.cfw", cfw([T50]))
 puti("Usb0/cores/wrong.icon", bytes((i * 29 + 7) & 0xFF for i in range(2049)))
 
 # T115 §7: a fourth tree (<root>_lc) for the LARGE .cor: a package with its own icon, one with a damaged bitstream record (the hash fails on
-# adding, the probe does not hash), one for the 100T, and a layer-2 core beside them.
+# adding, the probe does not hash), one for the 100T, and vc20.cor beside them.
 lc_root = root + "_lc"
 def putl(path, data):
     p = os.path.join(lc_root, path)
     os.makedirs(os.path.dirname(p), exist_ok=True)
     open(p, "wb").write(data)
-
-def fbit(idcode, axss=True, frames=64):
-    return bit_file("top;UserID=0XFFFFFFFF;Version=2024.1", "7a50tfgg484", "2026/10/25", "12:00:00", idcode, axss)
 
 lapp = bytes((i * 11 + 3) & 0xFF for i in range(0x10100))
 good = C.pack_large("amiga1200", "Amiga 1200 (AGA)", "0.3.0", fbit(0x0362C093), lapp, icon=icon)
@@ -160,7 +171,7 @@ put("Flash/boot.cfg", ("default=0\n" + "".join("core=%s|%s||0\n" % (p, n) for p,
 
 # T137: a fifth tree (<root>_cv) for the conversion of a .cfw/.ue2 to a .cor (T in the File Browser): a Gideon-style .cfw, a .ue2 as the vendors ship them
 # (the updater's record first, loading at 0x03000000; the bench builds with the hash of this file in its table), a file that only has the name, a firmware on
-# the internal drive, and a layer-2 core. There is no cores folder on the stick: the conversion makes it.
+# the internal drive, and a large core. There is no cores folder on the stick: the conversion makes it.
 cv_root = root + "_cv"
 def putc(path, data):
     p = os.path.join(cv_root, path)
@@ -218,7 +229,7 @@ def put_t(path, data):
     open(p, "wb").write(data)
 
 for i in (1, 2, 3):
-    put_t("SD/cores/partial%d.cor" % i, core("Partial core %d" % i, "1.%d" % i))
+    put_t("SD/cores/partial%d.cor" % i, legacy("Partial core %d" % i, "1.%d" % i))
 for i in (1, 2):
     put_t("SD/cores/large%d.cor" % i, C.pack_large(cid="large%d" % i, name="Large core %d" % i, version="2.%d" % i, bit=TC.full_bit(frames=2000),
                                                    app=bytes((j * 3) & 0xFF for j in range(3000)), icon=icon))
@@ -327,7 +338,7 @@ for cid in sorted(os.listdir(cores)):
     except Exception:
         continue                                                   # a description the compiler refuses outside its lane: not in this tree
     m = re.search(r'^name = "([^"]+)"', text, re.M)
-    put_x(wiz, "SD/cores/%s.cor" % cid, C.pack(m.group(1) if m else cid, "1.0", bit, app, 0x30000, 0x30010, HOST, contract=C.CONTRACT, desc=rec))
+    put_x(wiz, "SD/cores/%s.cor" % cid, C.pack_large(cid, m.group(1) if m else cid, "1.0", fbit(0x0362C093), app, desc=rec))
     if cid in ("coleco", "ti99"):
         continue                                                   # no folder yet: added by hand after the install
     for sub in ("roms", "saves", "configs"):
@@ -369,7 +380,7 @@ for cid in os.listdir(os.path.join(wizvc, "SD/cores")):
 # T318: <root>_wizunk, the wizard's tree and one core the host knows nothing about (no description record, no row in the table): its ROM state is "?", not OK
 wizunk = root + "_wizunk"
 shutil.copytree(wiz, wizunk)
-put_x(wizunk, "SD/cores/mystery.cor", C.pack("Mystery Core", "1.0", bit, app, 0x30000, 0x30010, HOST, contract=C.CONTRACT))
+put_x(wizunk, "SD/cores/mystery.cor", C.pack_large("mystery", "Mystery Core", "1.0", fbit(0x0362C093), app))
 for sub in ("roms", "saves", "configs"):
     os.makedirs(os.path.join(wizunk, "SD/cores/mystery", sub), exist_ok=True)
 # T328 UI-2, T239.4.2: <root>_dl, F5 Download and F8 tab 4 over two registries; <root>_dl_reg is their network (the file of an address "https://<host>/<path>" is
@@ -395,7 +406,7 @@ def reg_tree(base, net, entries_by_repo, user_urls):
         put_x(base, "Flash/trx/registries.txt", "".join(u + "\n" for u in user_urls).encode())
 dl = root + "_dl"
 OFF, USR = "github.com/trx64-mc/registry", "github.com/vecfan/registry"
-big = C.pack("Amiga 1200", "0.4.1", bit, bytes((i * 7) & 0xFF for i in range(2 * 1024 * 1024)), 0x30000, 0x30010, HOST, contract=C.CONTRACT)
+big = C.pack_large("amiga1200", "Amiga 1200", "0.4.1", fbit(0x0362C093), bytes((i * 7) & 0xFF for i in range(2 * 1024 * 1024 + 3621)))   # the whole file is 2,101,627 bytes: the sizes the download scenarios quote
 reg_tree(dl, root + "_dl_reg", {
     OFF: [("host-multicore", "TRX64U MultiCore host", "0.3.5", "host", "stable", b"TXU not a real update\n" * 64),
           ("amiga1200", "Amiga 1200", "0.4.1", "core", "stable", big),

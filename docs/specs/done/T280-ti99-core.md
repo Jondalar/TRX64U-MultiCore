@@ -1,6 +1,7 @@
 # T280 — The TI-99/4A core lives in this repository: Rick's PR #102 is imported with his authorship and migrated to the 0.3 SDK app
 
 **Status:** DONE (2026-12-03, merged on Alex's go after the board start).
+Superseded (2026-12-19, T315): the core left this tree; it is maintained in OldMan2525/ti99-trx64u.
 **Repo:** TRX64U-MultiCore — `cores/ti99/` (gateware, own SDK app in `cores/ti99/app/`), docs rows (manual, licence, provenance, release notes).
 **Number:** T280 (TODO.md table).
 **Origin:** Alex, 2026-12-03 (translated): "PRs 102, 209 and 210 must come from Rick to us. Look at them, make a plan, a short review, then

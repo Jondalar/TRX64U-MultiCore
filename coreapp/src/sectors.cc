@@ -306,7 +306,7 @@ void sec_reannounce(CoreCtx *c)
     }
     for (int u = 0; u < s->nunits; u++) {
         if (c->eng->sec.unit[u].mounted) {
-            announce(c, u, (uint32_t)size_value(c, c->eng->sec.unit[u].size));   // the size too: after a Reload core the register is empty
+            announce(c, u, (uint32_t)size_value(c, c->eng->sec.unit[u].size));   // the size too: the register can be empty
         }
     }
 }

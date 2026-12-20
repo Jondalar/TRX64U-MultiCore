@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # T239.1 D23, step 17: ci/emu_kit.sh makes the kit with a fake ue2emu (local ROM folder, no network); a ROM folder that is not the pinned one and a missing input are refused.
-# T239.5 D13: the profile is the core's own (cores/vc20/app/ue2emu.toml) with the symbols line in front, named after the .cor's manifest (a DFX core: its name).
+# T239.5 D13: the profile is the core's own (cores/vc20/app/ue2emu.toml) with the symbols line in front, named after the large core's id (T284).
 # T239.5 D18: without --firmware, --cor and --core the kit is the checked ROM folder alone (a core lane's round), and the emulator does not run; half of them is refused.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -20,15 +20,15 @@ printf 'flash for %s\n' "$(basename "$fw")" > "$fl"
 EOS
 chmod +x "$W/bin/ue2emu"
 printf 'rom\n' > "$W/roms/kernal.bin"; mkdir -p "$W/roms/sub"; printf '*.tmp\n' > "$W/roms/sub/.gitignore"; printf 'elf\n' > "$W/hostapp_emu.elf"
-# a .cor as far as the kit reads it: the magic, the length and record 1, the manifest of the DFX core VIC-20
-python3 -I -c 'import json,struct,sys; m = json.dumps({"name": "VIC-20"}).encode(); b = struct.pack("<II", 1, len(m)) + m; open(sys.argv[1], "wb").write(b"TRXCOR01" + struct.pack("<I", len(b)) + b)' "$W/vc20.cor"
+# a .cor as far as the kit reads it: the magic, the length and record 1, the manifest of the large core vc20 (T284: every core is a large core)
+python3 -I -c 'import json,struct,sys; m = json.dumps({"name": "VIC-20", "kind": "large", "id": "vc20"}).encode(); b = struct.pack("<II", 1, len(m)) + m; open(sys.argv[1], "wb").write(b"TRXCOR01" + struct.pack("<I", len(b)) + b)' "$W/vc20.cor"
 tree="$(g=$(mktemp -d); git -C "$g" init -q; git -C "$g" -c core.autocrlf=false -c core.excludesFile=/dev/null --work-tree="$W/roms" add -A -f; git -C "$g" write-tree; rm -rf "$g")"
 run() { PATH="$W/bin:$PATH" UE2EMU_BIN="$W/bin/ue2emu" ci/emu_kit.sh "$W/kit" --firmware "$W/hostapp_emu.elf" --cor "$W/vc20.cor" --core vc20 --roms "$W/roms" --roms-tree "$tree" > "$W/out" 2>&1; }
 run || { cat "$W/out"; fail "the kit was not made"; }
 [ "$(cat "$W/kit/flash.bin")" = "flash for hostapp_emu.elf" ] || fail "flash.bin is not made by a run of this run's host image"
-[ -f "$W/kit/roms/kernal.bin" ] && [ -f "$W/kit/profiles/VIC-20.toml" ] && [ -f "$W/kit/cors/vc20.cor" ] || fail "the kit lacks a part"
-[ "$(head -1 "$W/kit/profiles/VIC-20.toml")" = 'symbols = "coreapp.elf"' ] && tail -n +2 "$W/kit/profiles/VIC-20.toml" | cmp -s - cores/vc20/app/ue2emu.toml \
-  || fail "profiles/VIC-20.toml is not cores/vc20/app/ue2emu.toml with the symbols line in front"
+[ -f "$W/kit/roms/kernal.bin" ] && [ -f "$W/kit/profiles/vc20.toml" ] && [ -f "$W/kit/cors/vc20.cor" ] || fail "the kit lacks a part"
+[ "$(head -1 "$W/kit/profiles/vc20.toml")" = 'symbols = "coreapp.elf"' ] && tail -n +2 "$W/kit/profiles/vc20.toml" | cmp -s - cores/vc20/app/ue2emu.toml \
+  || fail "profiles/vc20.toml is not cores/vc20/app/ue2emu.toml with the symbols line in front"
 # a restored cache entry that is not the pinned folder (a planted file, the exploit) is refused; the pinned tree id is what the kit demands without the test option
 printf 'planted\n' > "$W/roms/extra.bin"
 if run; then fail "a ROM folder that is not the pinned one was accepted"; fi

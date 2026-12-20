@@ -12,27 +12,25 @@ more detailed than this page are linked, not repeated:
 | `vendor/icepi/ORIGIN.md` | the C64 gateware tree: commits it was taken at, the former patches, later edits |
 | `host-app/PROVENANCE.md` | every file of `host-app/software` that is a copy of the Ultimate application, with sha256 and changes |
 | `cores/c64u/gideon/PROVENANCE.md` | Gideon's VHDL as copied into the c64u core, file by file |
-| `cores/defender/PROVENANCE.md`, `cores/defender/DAR-NOTICE` | the Defender core: upstream commit, sha256 of every taken file, our changes; Dar's terms word for word. Used with respect for Dar's work; Dar was asked by e-mail and has not answered; if he or the rights holder wants it taken offline, contact us (issue tracker of Jondalar/TRX64U-MultiCore) and we remove it as soon as possible |
-| `cores/coleco/PROVENANCE.md`, `cores/coleco/CREDITS.md` | the ColecoVision core: upstream commit, what was taken, files adapted from the host's cores |
-| `cores/<name>/rtl/NOTICE` | one per vendored core (amiga, amiga1200, apple2, atari800, c264, cpc, neogeo, nes, snes, ti99, vc20, zx, zxnext): upstream, commit, header terms, what was left out, what was changed |
+| `cores/<name>/rtl/NOTICE` | one per vendored core (amiga, amiga1200, c264, cpc, neogeo, nes, snes, vc20, zx, zxnext): upstream, commit, header terms, what was left out, what was changed |
 | `cores/<name>/rtl/COPYING`, `LICENSE` | the licence texts the upstream trees ship (cpc, nes, snes, zx, zxnext: GPL; c264: GPL-3; amiga `src/fx68k`: GPL-3) |
 | `vendor/mbedtls/README.md` | Mbed TLS: the release, the tarball's sha256, what was taken, our configuration, how to renew |
 | `LICENSING.md`, `LICENSE` | the licence of our own code |
 
 ## 1. What is built, and where licences meet
 
-The design is one host (layer 1) and swappable cores (layer 2) on the same board (XC7A50T). The licences that meet are
+The design is one host and the cores on the same board (XC7A50T); each core is a whole bitstream of its own (T284). The licences that meet are
 those of one bitstream, so they are listed per bitstream, not for the whole tree (section 12):
 
-- **Host image (`.cfw`)**: a full bitstream with the host and the null core (`cores/null`, ours, no machine in it), plus
+- **Host image (`.cfw`)**: a full bitstream with the host (`host/`, `host/build.tcl`; no machine in it), plus
   the host application. The flash holds the host and no machine.
-- **Core (`.cor`)**: the partial bitstream of one core (`cores/<name>/`), the core application, an icon.
+- **Core (`.cor`)**: the full bitstream of one core (`cores/<name>/`, built flat with its own copy of the host files in `mono/host/`), the core application, an icon.
 - **Applications**: the host application (`host-app/`), the core application (`coreapp/`, `app/`), and Gideon
   Zweijtzer's Ultimate application that the `trx64` and `c64u` cores run. The last is not built from this repository
   (T100 D15); what it shares with ours (the software that `host-app/` and `coreapp/` compile) is our own copy in `vendor/gideon`.
 
-Vivado builds run from `host/` as the working directory. `host/build.tcl` builds the host (it is routed together with
-the reference core `trx64`), `host/core.tcl` builds every other core against the cached host result.
+Vivado builds run from `host/` as the working directory. `host/build.tcl` builds the host alone, as one flat full bitstream. Every core builds in its own run
+with its own copy of the host files (`cores/<name>/mono/build_mono.tcl`).
 
 ## 2. Rights holders
 
@@ -54,14 +52,14 @@ an SPDX header.
 
 | Block | Path | Origin / what it follows | Licence |
 |---|---|---|---|
-| Top level and board glue | `host/top.v`, `vic_scaler.v`, `pal_ram.v`, `cdce_i2c.v`, `mode_ctl.v`, `c64u_keyboard.v`, `bling_keyboard.v`, `bling_io.v`, `case_leds.v`, `jtag_dbg.v`, `rv_dbg.v`, `i2s_out.v`, `con_ring.v`, `udp_stream.v`, `udp_audio.v`, `stream_mux.v`, `pktport_host.v`, `reu_ddr_map.v`, `app_i2c.v`, `app_input.v`, `usb_phy.v`, `hdmi_gtp.v`, `tmds.v`, `dfx_decouple.v`, `overlay.v`, `pix_layer.v`, `c64_text.v`, `cart_fill.v`, `icap_test/`, `cores/common/iec_bus.v` | Ours. Several follow the behaviour of Gideon's software or VHDL and say so in their headers (`i2s_out.v`, `usb_phy.v`, `app_i2c.v`, `c64u_keyboard.v`, `bling_keyboard.v`, `reu_ddr_map.v`; `overlay.v` follows the register map and drawing of his char_generator); no Gideon source is copied into them as far as the headers say | GPL-3.0-or-later |
+| Top level and board glue | `host/top.v`, `vic_scaler.v`, `pal_ram.v`, `cdce_i2c.v`, `mode_ctl.v`, `c64u_keyboard.v`, `bling_keyboard.v`, `bling_io.v`, `case_leds.v`, `jtag_dbg.v`, `rv_dbg.v`, `i2s_out.v`, `con_ring.v`, `udp_stream.v`, `udp_audio.v`, `stream_mux.v`, `pktport_host.v`, `reu_ddr_map.v`, `app_i2c.v`, `app_input.v`, `usb_phy.v`, `hdmi_gtp.v`, `tmds.v`, `overlay.v`, `pix_layer.v`, `c64_text.v`, `cart_fill.v`, `cores/common/iec_bus.v` | Ours. Several follow the behaviour of Gideon's software or VHDL and say so in their headers (`i2s_out.v`, `usb_phy.v`, `app_i2c.v`, `c64u_keyboard.v`, `bling_keyboard.v`, `reu_ddr_map.v`; `overlay.v` follows the register map and drawing of his char_generator); no Gideon source is copied into them as far as the headers say | GPL-3.0-or-later |
 | DDR2 controller and PHY | `host/ddr2_lean.v`, `ddr2_ctrl.v`, `ddr2_port.v` (incl. `mig_arb`, `cpu_mem_bridge`), `cal_seq.v`, `ddr2_pins.xdc`; `designs/ddr2_test/` | Ours. `cal_seq.v` and `ddr2_lean.v` follow the approach of Gideon's `ddr2_calibrator_u64ii.c` and his HSTL pin standards (headers), with different rules and none of his code | GPL-3.0-or-later |
 | Glue around Gideon's entities | `host/ultimate_sys.vhd`, `uci_unit.vhd`, `flash_gate.vhd`, `usb_dpram.vhd`, `pseudo_dpram_8x32_x7.vhd`; `cores/common/drive_unit.vhd`, `drive_mem.vhd`, `drive_l2.vhd`, `drive_l2_empty.v` | Ours, around Gideon's entities (section 5); `usb_dpram.vhd` and `pseudo_dpram_8x32_x7.vhd` are architectures for his entities | GPL-3.0-or-later |
 | Boot ROM | `host/bootrom/bootrom.c`, `crt0.S`, `linker.ld`, `mkpkg.py` -> `host/bootrom_pkg.vhd` (the host's) and `host/bootrom_core_pkg.vhd` (a large core's, T320), both generated | `bootrom.c` says in its header that it is made from Gideon's U64-II boot loader (`bootloader_u64ii.c`, vendored, GPL-3): a derivative of GPL-3 code | GPL-3 (derivative) |
 | Overlay fonts | `host/mem/ovl_font8.mem`, `ovl_font12.mem`, made by `tools/font2mem.py` | Gideon's `char_generator_rom_pkg.vhd` and `font_pkg.vhd` (header of `font2mem.py`) | GPL-3 (`vendor/gideon/LICENSE.txt`) |
 | Pin constraints | `host/c64u.xdc` | Posted by Gideon Zweijtzer in the 1541ultimate issue 615 (https://github.com/GideonZ/1541ultimate/issues/615#issuecomment-3853426291, header of the file), copied verbatim. No licence stated for it. `host/pins.xdc`, `ddr2_pins.xdc`, `usb_pins.xdc`, `gtp_pins.xdc` take balls and standards from it | none stated for `c64u.xdc`; the others are ours |
-| Null core | `cores/null/` (`layer2_null.v`, `null_regs.v`) | Ours | GPL-3.0-or-later |
-| Layer-1 / layer-2 contract | `contract/`, `host/layers.txt` | Ours | GPL-3.0-or-later |
+| Host menu and identity block | `host/host_menu.v`, `host/host_pins.v` | Ours | GPL-3.0-or-later |
+| Layer check | `host/layers.txt` | Ours | GPL-3.0-or-later |
 | MIG pin list | `host/mig_ddr2.prj` | Configuration of AMD's MIG 7 Series IP. The MIG controller is not built; the file is read only by `tools/pincheck.tcl` for pad names | AMD/Xilinx terms (section 9) |
 
 ## 4. The C64 gateware: `vendor/icepi`
@@ -70,7 +68,7 @@ Started as the C64 gateware of icepi-zero-c64 (Mateusz Nalewajski, "m1nl", https
 fork of it, branch `easyflash-writable`). Since 2026-10-01 it is our own code, edited in place (`vendor/icepi/ORIGIN.md`:
 commits, former patches, later edits). The whole tree carries the icepi repository's licence file `vendor/icepi/LICENSE`
 (GNU GPL version 3); the parts below name their own licence where they have one. Read by `cores/c64u`
-(the C64 inside their layer 2), `cores/atari800` (`6502n` only) and, for `hdmi/`, by the host.
+(the C64 inside their layer 2) and, for `hdmi/`, by the host.
 
 "Read, pruned" means a build reads the files but the block is not instantiated with the parameters we use.
 
@@ -82,7 +80,7 @@ commits, former patches, later edits). The whole tree carries the icepi reposito
 | Our additions | `c64_pla.v`, `c64_turbo.v`, `c64_redip_sid/sid_multi.sv` | Ours (T29 turbo engine, T25.4 eight SIDs) | - | `SPDX-License-Identifier` in each file (GPL-3.0-or-later) | New files, not from icepi |
 | Action Replay PLA | `c64_action_replay/c64_action_replay_pla.v` (+ `.txt`) | icepi-zero-c64; "autogenerated by espresso from c64_action_replay_pla.txt" (header) | a50750d | No header; `vendor/icepi/LICENSE` by location only | Unmodified |
 | CDC helpers | `cdc/cdc_sync.v`, `cdc_pulse.v`, `cdc_handshake.v` | Mateusz Nalewajski | a50750d | GPL-3.0-or-later (headers) | Unmodified |
-| 6502N (C64 CPU, also the Atari's) | `6502n/*.vhd` | Gideon Zweijtzer, 1541ultimate; `6502n/README.md`: "Source: https://github.com/GideonZ/1541ultimate/tree/master/fpga/6502n/vhdl_source" | Upstream commit not recorded (came with icepi a50750d) | No licence header in the VHDL files; upstream 1541ultimate is GPL-3 (`vendor/gideon/LICENSE.txt`), here `vendor/icepi/LICENSE` by location | Modified by us (`proc_core`, `proc_control`, `proc_interrupt`, `proc_registers`: state bus and load ports) |
+| 6502N (C64 CPU) | `6502n/*.vhd` | Gideon Zweijtzer, 1541ultimate; `6502n/README.md`: "Source: https://github.com/GideonZ/1541ultimate/tree/master/fpga/6502n/vhdl_source" | Upstream commit not recorded (came with icepi a50750d) | No licence header in the VHDL files; upstream 1541ultimate is GPL-3 (`vendor/gideon/LICENSE.txt`), here `vendor/icepi/LICENSE` by location | Modified by us (`proc_core`, `proc_control`, `proc_interrupt`, `proc_registers`: state bus and load ports) |
 | T65 | `T65/*.vhd` | Daniel Wallner, Mike Johnson, Wolfgang Scherr, Morten Leikvoll (FPGAARCADE) | Ver 315 (header of `T65.vhd`); upstream URL not recorded | BSD-style, 3 clauses incl. "Redistributions in synthesized form must reproduce the above copyright notice" (headers) | Unmodified; read, pruned (`cpu6510` selects the 6502N through `CPU_MODEL(1)`) |
 | VIC-II: vicii-kawari | `vicii-kawari/hdl/*`, colour/luma `*.bin` | Randy Rossi, https://github.com/randyrossi/vicii-kawari | ca8c43dc69358173e5f0cb632a8c3b91f309cb5a | GPL-3 (`vicii-kawari/LICENSE`; headers "Copyright (c) 2022 Randy Rossi") | Modified by us: `vicii.v`, `sprites.v`, `registers_scaled.v`. Kawari's own DVI output is left open |
 | SID: reDIP-SID | `c64_redip_sid/reDIP-SID/gateware/*.sv`, `*.svh`, `*.mem`; `c64_redip_sid/sid_api.sv` | Dag Lem, https://github.com/daglem/reDIP-SID | f89f53e3108bcb03e8f23505bc3a70d0c206e0e6 | CERN-OHL-S v2 (`reDIP-SID/LICENSE`; headers "Copyright (C) 2022 - 2023 Dag Lem ... CERN-OHL-S v2") | Modified by us (T25.4): the pipelines take the number of SIDs as a parameter; `sid_core.sv` is new (CERN-OHL-S header); `sid_api.sv` is the icepi wrapper on it. `sid_multi.sv` (8 SIDs) is ours, GPL-3.0-or-later. Meant to go back to Dag Lem as separate commits |
@@ -139,9 +137,6 @@ path under `vendor/gideon`, whether it is the generated `vendor` form or the unc
 1571 removed from `mm_drive_cpu.vhd`, `mm_drive.vhd`, `drive_registers.vhd`). It records that none of them carries the
 clause "not supposed to be used in other projects without written permission". Licence GPL-3.
 
-**Atari 800 XL core**: `cores/atari800/proc_core_a8.vhd` is a copy of `vendor/icepi/6502n/proc_core.vhd` (Gideon, GPL-3)
-that differs in one line (header); `proc_interrupt_a8.vhd` is the matching interrupt unit.
-
 ## 6. Cores: `cores/*`
 
 Every core is a directory with a `core.toml` (id, version, sources). Each core's layer 2 (`layer2_<id>.v`) and glue are
@@ -156,19 +151,20 @@ them, mechanically.
 | `trx_sid` (in `trx64`; a copy in `c64u`) | Digital voice follows libresidfp/reSIDfp (Antti Lankila, Dag Lem, Leandro Nini), filter follows reSID 1.0's linear 8580 path (headers of `rtl/trx_sid_engine.v`, `model/sidref.h`); combined-waveform tables computed with libresidfp (`tools/fetch_libresidfp.sh`, pinned commit, https://github.com/libsidplayfp/libresidfp); filter curve tables generated from the application's `software/io/audio/sid_coeff.c` and `u64_config.cc` (GPL-3, header of `model/gen_curves.py`) | libresidfp, reSID | GPL-2.0-or-later (libresidfp/reSID) for the algorithms and the generated `mem/*.mem` data; our files carry `SPDX-License-Identifier: GPL-3.0-or-later` and "Written without UltiSID, reDIP or other HDL sources" (`rtl/trx_sid_engine.v`) | The engine, `rtl/trx_sampler.v` (written from the application's side of the interface) and the audio path are ours | file headers |
 | `c64u` | `cores/c64u/gideon/` (section 5); `vendor/icepi`; 8-SID reDIP | see sections 4, 5 | GPL-3 and as section 4 | own copies of the layer-2 files (`*_c64u.v`), `gideon/c64u_l2.vhd` and the other wrappers named in `gideon/PROVENANCE.md` | `cores/c64u/gideon/PROVENANCE.md` |
 | `vc20` | VIC20Nano (MiSTle-Dev) `src/`: `m6561.vhd`, `vic20.vhd`, `vic20_clocks.vhd` (MikeJ / FPGAARCADE, Wolfgang Scherr), `vc20_via6522.vhd` (Gideon, renamed `via6522`), `vic20_keyboard.vhd`, `t65/` | https://github.com/MiSTle-Dev/VIC20Nano, 9089828d8a21ea3075c0df9c87418b42766ab289 | `m6561.vhd`, `vic20.vhd`, `vic20_clocks.vhd`: "(c) 2003-2009 MikeJ (FPGAArcade), (c) 2011-2015 WoS ... any commercial use is forbidden as well. This code must be run on Replay hardware only." (headers, kept); `vc20_via6522.vhd` GPL 3.0; T65 BSD-style; `vic20_keyboard.vhd` no header | `m6561`: colour output; `vic20`: memories, ports, PS/2 and Gowin parts removed; `vic20_clocks`: initial value; `vc20_via6522`: renamed. `trx/` is ours | `cores/vc20/rtl/NOTICE` |
-| `ti99` | Mega99 (zeldin) `src/`: `mainboard.v`, `tms9900/`, `tms9918/`, `tms9919/`, `tms5200/`, `fdc1771/`, `groms.v`, `grom_storage_*.v`, `console_rom.v`, `peb*.v`, `address_decoder.v`, `multiplexer.v`, `keymatrix.v`, `scratchpad_ram.v` | https://github.com/zeldin/Mega99, 82ce2157f62688eb0cd58332b52eba0eeed77538 | LGPL-3.0 (`LICENSE-Mega99.txt` kept); the per-file licence lines are listed in the NOTICE | `mainboard.v`: parameters INCLUDE_VSP / INCLUDE_TIPI / NUM_GROMS, clock ports; `peb.v`: parameter INCLUDE_TIPI; `grom_storage_bram.v`: per-page arrays (equivalent, simulated); `clkgen.v` replaced by `trx/clkgen_nco.v`; board-level files left out. `trx/` is ours | `cores/ti99/rtl/NOTICE` |
 | `c264` (C16, Plus/4) | FPGATED `ted.v`, `colors_to_rgb.v` (Istvan Hegedus; colour values Jozsef Laszlo), `t65/` | https://github.com/MiSTle-Dev/C16Nano, 82fed408f899509c4b569c02c1bc4bcf23017276, copied by `tools/vendor_c16nano.sh` | GPL v3 or later (headers of `ted.v`, `colors_to_rgb.v`; `rtl/LICENSE`); T65 BSD-style | `trx/` is written again in our text from `c16.v`, `mos8501.v`, `mos6529.v`, `c16_keymatrix.v` (behaviour theirs); `ted.v` takes a clock enable | `cores/c264/rtl/NOTICE` |
 | `amiga` (OCS/ECS, 68000) | Minimig-AGA chipset (Dennis van Weeren, Jakub Bednarski, Rok Krajnc, Alexey Melnikov, Tobias Gubener and others), FX68K (Jorge Cwik), NanoMig wrapper (Till Harbaum et al.) | https://github.com/MiSTle-Dev/NanoMig, a19604a19a6100033a29281d2be3287b65bc9c0e | No LICENSE file upstream. Minimig-AGA: mostly GPL v3 or later in the headers, about 40 files without licence text, `ide.v` BSD-3-clause; `fx68k`: directory `LICENSE` GPL v3; `nanomig.v`: no licence text | Changes marked "TRX" in the files; `rtl/trx/` and the rest of the glue are ours | `cores/amiga/rtl/NOTICE`, `rtl/src/fx68k/LICENSE` |
 | `amiga1200` (AGA, 68020) | TG68K kernel (Tobias Gubener; patches by MikeJ, Till Harbaum, Rok Krajnc and others) from NanoMig; forks of Minimig-AGA files kept as file plus `.diff` | NanoMig as above | TG68K: Lesser GPL version 3 or later (headers of the three VHDL files); the forks inherit the `amiga` terms | `tg68k_020.v` ours; kernel entity renamed (`tools/vendor_tg68k.sh`); `cpu_wrapper.v` one change (`cpu_wrapper.diff`); `trx_afifo_rr.v` ours | `cores/amiga1200/rtl/NOTICE` |
-| `apple2` (Apple //e) | NanoApple2: `apple2.vhd`, `timing_generator.vhd`, `video_generator.vhd`, `disk_ii.vhd`, `drive_ii.vhd` (Szombathelyi Gyorgy on Stephen A. Edwards' Apple ][+), `R65Cx2.vhd` (A. Daly on Peter Wendrich's FPGA64), `mouse/applemouse.vhd`, `mouse/pia6821.vhd` (John E. Kent), `mouse/jt6805/` (Jose Tejada) | https://github.com/MiSTle-Dev/NanoApple2, 4977e0494235cb2f812d71ce78f5ab2cf675747a | The repository declares GPL v3 as a whole; the five machine files, `R65Cx2.vhd` and `applemouse.vhd` carry credit lines only, no licence text; `pia6821.vhd` "adheres to the GNU public license"; `jt6805`: GPL v3 in every file | Clock enables, ROM contents as ports (no ROM in the tree), one CPU, extra outputs; the sha256 of every pristine file is in the NOTICE; `rtl/trx/a2_palette_pkg.vhd` derived from `vga_controller.vhd`; the other `rtl/trx` files ours | `cores/apple2/rtl/NOTICE` |
-| `atari800` (Atari 800 XL) | Mark Watson's Atari800 core, the files listed in `tools/vendor_atari800.sh`; `cpu_65xx.vhd` ("All Rights Reserved" by Peter Wendrich) is not used | https://github.com/MiSTer-devel/Atari800_MiSTer, 1440e41 | Watson's files: "happy for anyone to use this for non-commercial use ... contact me for explicit permission" (headers); `cart_logic`, `pbi_rom`, `freezer_logic` LGPL | Four patches `tools/patches/atari800/0001-0004` (conversion fixes); our `cpu.vhd`, `proc_core_a8.vhd`, `proc_interrupt_a8.vhd`, `trx/*.vhd` (incl. `pokeymax.vhd`, a one-POKEY replacement of the same name; GPL-3.0-or-later) | `cores/atari800/rtl/NOTICE` |
 | `cpc` (Amstrad CPC) | Gate Array (`GA40010`), CRTC `UM6845R.v`, PPI `i8255.v`, `Amstrad_MMU.v`, `color_mix.sv`, FDC `u765/u765.sv` (Gyorgy Szombathelyi, Sorgelig); Z80 and AY from the `zx` core | https://github.com/MiSTer-devel/Amstrad_MiSTer, 6c2c39b | GPL v2 or later in the headers of the Gate Array files, `UM6845R.v`, `i8255.v`, `color_mix.sv`, `u765.sv`; `GA40010/rslatch.v` no licence text; `Amstrad_MMU.v` "(C) 2018 Sorgelig", no terms | `gen/u765.sv` is `tools/cpc_gen.py` applied to `u765.sv`; `trx/cpc_board.v` written from `Amstrad_motherboard.v` | `cores/cpc/rtl/NOTICE`, `rtl/COPYING` |
 | `nes` | NES_MiSTer machine (`nes.v`, `ppu.sv`, `apu.sv`, `cart.sv`), 13 mapper files, `t65/` (Daniel Wallner and others) | https://github.com/MiSTer-devel/NES_MiSTer, 49a0a66 (Ludvig Strigeus' copyright and "This program is GPL Licensed" in the files) | GPL v3 (`rtl/COPYING`); several upstream files (`apu.sv`, `regs_savestates.sv`, the mappers) carry no licence text of their own | `gen/` made by `tools/nes_gen.py` (clock enables, savestate registers, mapper selection, T65 to Verilog); `trx/nes_regs.v` derives its iNES header decode from upstream `NES.sv` | `cores/nes/rtl/NOTICE` |
 | `zx` (Spectrum 48K/128K) | `ula.sv` (Sorgelig), `ym2149.sv` (MikeJ, Sorgelig), `T80/` (Daniel Wallner, MikeJ, Sorgelig) | https://github.com/MiSTer-devel/ZX-Spectrum_MiSTer, 33774ad | `ula.sv` GPL v3 or later; `ym2149.sv`, T80 BSD wording; `rtl/COPYING` | `gen/t80pa.v` made by `tools/zx_gen.sh` (GHDL, two renames); `keyboard.sv` (non-commercial clause) is not taken | `cores/zx/rtl/NOTICE` |
 | `zxnext` (ZX Spectrum Next) | ZX Spectrum Next FPGA source (Alvin Albrecht, Victor Trucco, Fabio Belavenuto, Garry Lancaster, Charlie Ingley and others): `zxnext.vhd`, `audio`, `cpu` (Z80N), `device`, `rom`, `serial`, `misc`, `video`. `rom/bootrom.vhd` and `rom/bootrom_ab.vhd` are the FPGA core's own boot ROM as machine-generated VHDL ("generated with romgen v3.0 by MikeJ"), source of the upstream tree; not NextZXOS, not a Spectrum ROM | https://gitlab.com/SpectrumNext/ZX_Spectrum_Next_FPGA, b047011 (core version 3.02.03) | GPL v3 or later in the headers; `rtl/COPYING`; BSD-style in `t80n.vhd`, `ym2149.vhd`, `spi_master.vhd`; the boot ROM files carry no licence header (the NOTICE names `bootrom.vhd`, not `bootrom_ab.vhd`) | `gen/` made by `tools/zxnext_gen.py`; `ip/zxn_ip.vhd` ours | `cores/zxnext/rtl/NOTICE` |
 | `snes` (Super Nintendo) | SNES_MiSTer machine by srg320: S-CPU (`CPU.vhd`, `65C816/`), S-PPU (`PPU.vhd`), S-SMP (`SMP.vhd`, `SPC700/`), S-DSP (`DSP.vhd`), `SWRAM.vhd`, `CEGen.vhd`, `SNES.vhd`, the plain cartridge mapper `chip/DSP/DSP_LHRomMap.vhd` with `OBC1.vhd`, `chip/SRTC.vhd`, `chip/RTC4513.vhd`; the DSP-n core `DSPn.vhd` is vendored but not built | https://github.com/MiSTer-devel/SNES_MiSTer, bdcd33c5 (2026-10-23) | no licence header in the files; GPL-3.0 by the repository's `LICENSE` (`rtl/COPYING`) | `SMP.vhd` is the upstream file but for the 64 byte boot ROM (a chip ROM dump), which `tools/vendor_snes.sh` cuts out (the user's `spc700.rom` replaces it); `gen/` made by `tools/snes_gen.py` (GHDL, edits counted, clock enables); the memories (Altera wrappers `bram.vhd`, `mlab.vhd` are not taken) and the machine's top `ip/snes_ip.vhd`, `ip/snes_sys.vhd` are ours; the MiSTer shell (`SNES.sv`, `main.v`, SDRAM, HPS) is not taken, the glue in `trx/` is written for this project from its behaviour | `cores/snes/rtl/NOTICE` |
 | `neogeo` (SNK Neo Geo MVS/AES) | NeoGeo_MiSTer: furrtek's chip models (`cells`, `io`, `video`, `mem/memcard.v`, `mem/backup.v`; Sean Gonsalves), the CPU wrappers, FX68K (Jorge Cwik), T80 (Daniel Wallner, MikeJ, Sorgelig), jt10 / jt49 (Jose Tejada); `neogeo.sv` is kept as the reference of our top and is not built | https://github.com/MiSTer-devel/NeoGeo_MiSTer, ffaab14 | GPL v2 or later (io, mem, part of video), GPL v3 or later (cells, most of video, cpu wrappers), FX68K GPL v3 or later by `fx68k.txt` (the .sv files name the copyright only), jt10 / jt49 GPL v3 (own `LICENSE`), T80 BSD-style; `register.v` and `jt12_pcm.v` carry no header | `trx/neo_core.v` is `neogeo.sv` with the MiSTer framework, the Neo Geo CD, the SDRAM / DDR3 controllers and the altsyncram memories replaced (marked "TRX"); the memories, DDR2 service, register block, picture writer and audio hand-over are ours; no ROM, BIOS or game anywhere | `cores/neogeo/rtl/NOTICE` |
-| `null` | none | ours | GPL-3.0-or-later | the flash filler (section 1) | `cores/null/core.toml` |
+
+TI-99/4A, ColecoVision and Defender are not in this tree (T315, 2026-12-19): their author, OldMan2525, maintains them in his own
+repositories (`ti99-trx64u`, `coleco-trx64u`, `defender-trx64u`), and their provenance records are there.
+The same holds for the Atari 800 XL (`trx64-mc/atari800`), the Apple //e (`trx64-mc/apple2`) and DDT Look Ma, No VIC (`trx64-mc/ddt_novic`), which left this tree
+with 0.4.0 (T329 S9): their upstream records and licence notes moved with them.
 
 The `NOTICE` file of each core is the record of its upstream, commit, header terms, what was left out and what was changed.
 
@@ -204,7 +200,7 @@ which is now `vendor/gideon` (the VHDL files are the same).
 
 | Content | Path | Origin | Licence |
 |---|---|---|---|
-| Core logos | `cores/*/logo/` (`logo-32.png`, `icon.rgb565`), `tools/core_logos/` | Drawn by `tools/core_logos/build.py`: "TRX64 UI adaptations, not vendor-supplied originals" (`tools/core_logos/README.md`); they take historic machine cues (Commodore `C=` badge with five colour stripes, Apple six-colour apple, and the other machines' marks) | Ours, GPL-3.0-or-later. The marks they refer to belong to their owners: a trademark question, not a copyright licence |
+| Core logos | `cores/*/logo/` (`logo-32.png`, `icon.rgb565`), `tools/core_logos/` | Drawn by `tools/core_logos/build.py`: "TRX64 UI adaptations, not vendor-supplied originals" (`tools/core_logos/README.md`); they take historic machine cues (Commodore `C=` badge with five colour stripes, and the other machines' marks) | Ours, GPL-3.0-or-later. The marks they refer to belong to their owners: a trademark question, not a copyright licence |
 | Firmware marks | `host/app/lib/cfw_icons.h` (made by `tools/gen_cfw_icons.py`) | From the c64u, trx64 and generic logos above | as above |
 | Documentation font | `docs/lvgl_ui_terminal/fonts/IBMPlexMono-Regular.ttf` + `OFL.txt` | IBM Plex Mono, Copyright 2017 IBM Corp. | SIL Open Font License 1.1 (`OFL.txt`) |
 | Documentation font | `docs/lvgl_ui_terminal/fonts/LiberationSans-Regular.ttf`, `docs/lvgl_ui_project/fonts/LiberationSans-Regular.ttf` | Symbolic links into an LVGL checkout path that is not in this tree: no font file and no Liberation licence text here | not determined |
@@ -225,9 +221,8 @@ Kickstarts, character ROMs and Disk II ROMs are written by the application from 
 `core.toml`, field `roms`); `tools/check_no_roms.sh` and `tools/check_no_rom.py` check the tree and the packages.
 
 - **Simulation inputs**: the C64 and 1541 simulations read four Commodore images from `roms/` (Kernal 901227-03, BASIC
-  901226-01, character ROM 901225-01, 1541-II; Commodore, Cloanto), the Atari bench the Atari XL OS, Atari BASIC and the
-  upstream core's PBI BIOS from `cores/atari800/roms/`. The images are not part of the published source: one README per
-  folder (`roms/README.md`, `cores/atari800/roms/README.md`) names the files the benches expect, their size and hash, and
+  901226-01, character ROM 901225-01, 1541-II; Commodore, Cloanto). The images are not part of the published source: one README
+  (`roms/README.md`) names the files the benches expect, their size and hash, and
   links to legal sources. `tools/check_public_tree.py` (T239.1 D24) checks the tree and every commit: no file with a ROM or image
   extension, no private host name or address.
 - **Not a ROM**: `cores/zxnext/rtl/rom/bootrom.vhd` and `bootrom_ab.vhd` are the VHDL source of the Spectrum Next FPGA
@@ -243,8 +238,7 @@ Kickstarts, character ROMs and Disk II ROMs are written by the application from 
 
 ## 11. Tools, tests, CI
 
-Ours, GPL-3.0-or-later, SPDX in few files: `tools/` (including `legacy_boot/`, which starts Gideon's firmware from a
-vanilla `.cfw` and contains none of it), `ci/`, `tests/`, `host/sim`, `cores/*/sim`, `vivado/` and `tools/ghdl6/`
+Ours, GPL-3.0-or-later, SPDX in few files: `tools/`, `ci/`, `tests/`, `host/sim`, `cores/*/sim`, `vivado/` and `tools/ghdl6/`
 (Dockerfiles; the Vivado image holds AMD's tree and is not published). `tools/vendor_*.sh`, `tools/*_gen.*` and
 `tools/fetch_libresidfp.sh` fetch or convert third-party trees and are not part of a release. Third-party test programs
 and media (VICE test programs, Lorenz, scene releases) are fetched by the scripts; no such media directory was found in
@@ -252,7 +246,7 @@ the tree; this was not audited file by file.
 
 ## 12. Licence summary
 
-**Distribution.** The host update file (`.cfw`: the host with the null core) and the cores (`.cor`) are published as
+**Distribution.** The host update file (`.cfw`: the host) and the cores (`.cor`) are published as
 built bitstreams together with the source (GitHub releases), never with a ROM. The AMD/Xilinx parts in them are
 primitives instantiated in our sources and IP generated at build time from the configuration in `host/build.tcl` (the
 GT wizard); no generated AMD/Xilinx source is in the repository. Rights holders who see a problem: please contact us,
@@ -260,7 +254,7 @@ and the part concerned is removed (section 2).
 
 **Licences that meet, per bitstream**
 
-- **Host image (`.cfw`)**: host and null core. GPL-3.0-or-later (ours, `cores/null`); GPL-3 (Gideon's rvlite, buses, UART,
+- **Host image (`.cfw`)**: the host. GPL-3.0-or-later (ours); GPL-3 (Gideon's rvlite, buses, UART,
   SPI, Ethernet MAC, USB host, UCI, 1541 drive and our patches; the boot ROM derived from his loader; the overlay
   fonts); MIT OR Apache-2.0 (HDMI encoder, `vendor/icepi/hdmi`); AMD/Xilinx IP terms (GT wizard, primitives). The host
   application in the same file: GPL-3 (copies of the Ultimate application, MIT for `jsmn.h`); FreeRTOS, FatFS, lwIP,
@@ -273,15 +267,11 @@ and the part concerned is removed (section 2).
   (Lesser GPL 3+), the rest of icepi's internal 1541 and the reDIP VIA. `c64u` also carries `cores/c64u/gideon` (GPL-3).
 - **`vc20`**: the "Replay hardware only" headers of three files (MikeJ, Wolfgang Scherr); Gideon's VIA (GPL-3); T65
   (BSD-style).
-- **`ti99`**: community port (not by the maintainers) of zeldin's Mega99, LGPL-3.0 (licence text kept in `rtl/src`). No console ROM or GROM is in the
-  repository: the person's own set (MAME `ti99_4a`) is read from the stick. Marked `experimental`.
-- **`atari800`**: Watson's non-commercial terms in the upstream files, three LGPL files, our GPL-3.0-or-later code.
 - **`c264`, `nes`, `snes`, `zx`, `zxnext`, `cpc`**: GPL v3 / v2-or-later upstream, BSD-style T65/T80/YM2149; `cpc`: two files
   without terms (`rslatch.v`, `Amstrad_MMU.v`); `nes`, `snes`: several upstream files without a header (the SNES files have none).
-- **`amiga`, `amiga1200`, `apple2`**: files without licence text (Minimig-AGA, `nanomig.v`, the Apple //e machine files,
-  `R65Cx2.vhd`); FX68K GPL-3; TG68K Lesser GPL 3+; the NanoApple2 repository declares GPL v3, NanoMig declares none.
+- **`amiga`, `amiga1200`**: files without licence text (Minimig-AGA, `nanomig.v`); FX68K GPL-3; TG68K Lesser GPL 3+; NanoMig declares none.
 - **`null`**: ours only.
 - Our own code: GPL-3.0-or-later (`LICENSE`, ADR-0029); SPDX headers only in some files (T68).
-- ROMs of Commodore, Atari, Apple, Amiga, Amstrad and Sinclair machines: not in a bitstream (section 10).
+- ROMs of Commodore, Amiga, Amstrad and Sinclair machines: not in a bitstream (section 10).
 
 `designs/ddr2_test` and `designs/hdmi_test` (bring-up designs) contain only our own code and AMD/Xilinx IP.

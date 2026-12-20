@@ -6,7 +6,7 @@ patching the metadata"): x.y.z-dev+<sha8> becomes x.y.z, and nothing else change
   release_promote.py selftest
 
 What is rewritten: the stamp fields of hostapp.app / hostapp.elf (TRXVSTAMP host menu, TRXHSTAMP host gateware, TRXBSTAMP bundle) and of coreapp.bin /
-coreapp.elf; every *.cor (manifest `version`, and the application image inside it, its size and SHA-256 following); the .txu (repacked from null_full.bit
+coreapp.elf; every *.cor (manifest `version`, and the application image inside it, its size and SHA-256 following); the .txu (repacked from c64_basic.bit
 and the promoted hostapp.app with the bundle version, its member as it was); manifest.json (version, parts, file hashes); SHA256SUMS when there is one. The .cfw / .ue2 files
 are made by stage update from the package and carry their own branch-sha identity: they are not touched, they are made again from the promoted package.
 """
@@ -74,7 +74,7 @@ def promote(d):
     for f in txus:
         ob = open(os.path.join(d, f), "rb").read()
         old = X.parse(ob)
-        bit = open(os.path.join(d, "null_full.bit"), "rb").read()
+        bit = open(os.path.join(d, "c64_basic.bit"), "rb").read()
         app = open(os.path.join(d, "hostapp.app"), "rb").read()
         blob = X.pack(bit, app, bundle, old["commit"], member=X.member_of(ob, old))     # T239.4.2 D9: the member (registry.u2a) as it was
         X.verify(blob, X.parse(blob))
@@ -114,13 +114,13 @@ def selftest():
         for m, v in ((b"TRXVSTAMP:", dv("0.3.0")), (b"TRXHSTAMP:", dv("0.2.0")), (b"TRXBSTAMP:", dv("1.4.0"))):
             app, _ = S.stamp(app, v, m)
         capp = S.stamp(blank(b"TRXVSTAMP") + b"\x33" * 700, dv("0.2.0"))[0]
-        open(os.path.join(W, "null_full.bit"), "wb").write(bit)
+        open(os.path.join(W, "c64_basic.bit"), "wb").write(bit)
         open(os.path.join(W, "hostapp.app"), "wb").write(app)
         open(os.path.join(W, "coreapp.bin"), "wb").write(capp)
         reg = b"U2AP" + bytes(range(200))
         open(os.path.join(W, "trx64host_update_%s.txu" % sha8), "wb").write(X.pack(bit, app, dv("1.4.0"), "0123abcd0123abc", member=("registry.u2a", reg)))
         part = TC.full_bit(frames=40)
-        cor = C.pack("Core", dv("0.9.0"), part, capp, 0x30000, 0x30000, "%08x" % 0x1234abcd)
+        cor = C.pack_large("core", "Core", dv("0.9.0"), part, capp)
         open(os.path.join(W, "c.cor"), "wb").write(cor)
         man = {"version": dv("1.4.0"), "parts": {"host_gateware": dv("0.2.0"), "host_menu": dv("0.3.0"), "core_app": dv("0.2.0"), "cores": {"c": dv("0.9.0")}},
                "files": {n: {"sha256": "", "size": 0} for n in ("hostapp.app", "coreapp.bin", "c.cor")}}

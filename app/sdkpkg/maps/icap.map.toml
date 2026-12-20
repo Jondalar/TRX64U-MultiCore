@@ -1,6 +1,6 @@
 # The ICAP loader block of the host (host/ultimate_sys.vhd, region r_icap: 0x060600 .. 0x0606FF; the block is the bytes +0x00 .. +0x1B of it). Offsets are bytes from the block's address.
 # id reads 0x7A. data takes the bitstream bytes while enable is 1 (four bytes make one word); count0 .. count3 are the word counter, little endian,
-# cleared when enable rises. The partition's decouple and the expansion port's release are the block "partition" (partition.map.toml), not this one.
+# cleared when enable rises.
 map = "icap"
 
 [[property]]

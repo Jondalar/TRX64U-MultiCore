@@ -53,25 +53,16 @@ begin
         flash_csn => open, flash_sck => open, flash_mosi => open, flash_miso => '1',
         keys => (others => '0'),
         joys => (others => '0'),
-        c64_reset_req => open, c64_pause_req => open, c64_ultimax_req => open,
-        cart_type => open, cart_kill_tgl => open, cart_force_tgl => open, cart_active => '0',
-        dma_req_tgl => open, dma_addr => open, dma_we => open, dma_wdata => open, dma_bus => open,
-        dma_done_tgl => '0', dma_rdata => X"00",
+        hdmi_hpd => '0',
+        cw_we => open, cw_re => open, cw_addr => open, cw_wdata => open, cw_rdata => X"00", cw_ack => '0', cw_irq => '0',
         i2c_we => open, i2c_re => open, i2c_addr => open, i2c_wdata => open, i2c_rdata => X"00",
         ovl_we => open, ovl_addr => open, ovl_wdata => open, ovl_rdata => X"00",
-        pal_we => open, pal_addr => open, pal_wdata => open,
         bl_we => open, bl_addr => open, bl_wdata => open, bl_rdata => X"00", bl_irq => '0',
         caseled_sel => open, caseled_set => open, busy_any => open, busy_usb => open,
         ulpi_clock => ulpi_clock, ulpi_nxt => ulpi_nxt, ulpi_dir => ulpi_dir, ulpi_stp => ulpi_stp,
         ulpi_data_i => ulpi_data_i, ulpi_data_o => ulpi_data_o, ulpi_data_t => ulpi_data_t,
         ulpi_reset_req => ulpi_reset_req, hub_reset_n => hub_reset_n,
-        tick_16MHz_o => open, tick_4MHz_o => open, tick_1kHz_o => open, c64_stop_o => open, c64_reset_n_o => open,
-        drv_io_read => open, drv_io_write => open, drv_io_addr => open, drv_io_wdata => open,
-        drv_io_rdata => X"00", drv_io_ack => '0', drv_io_nc => '0',
-        gcr_io_read => open, gcr_io_write => open, gcr_io_addr => open, gcr_io_wdata => open,
-        gcr_io_rdata => X"00", gcr_io_ack => '0', gcr_io_nc => '0',
-        snoop_tag => open, snoop_request => open, snoop_rwn => open, snoop_addr => open, snoop_be => open,
-        snoop_wdata => open, snoop_rdata => open, snoop_rack => open, snoop_rack_tag => open, snoop_dack_tag => open );
+        tick_1kHz_o => open );
 
     -- memory: every request taken at once, reads answered the next clock
     process(clock)

@@ -31,7 +31,6 @@ struct HcUiEnv {
     void (*pq_hide)(void *ctx);                                              // the picture question's box goes
     bool (*picture_set)(void *ctx, int hdmi, const char *how);               // a picture mode is put up and stored; false: the note says why not
     void (*start_any)(void *ctx, const char *path, const char *title, const BootEntry *trusted, bool ask);
-    void (*start_core)(void *ctx, const char *path, const char *title);
     void (*flow)(void *ctx, int kind, const char *arg, int index);          // HUF_*: the screen runs the flow's pages
     void (*colors)(void *ctx, int what);                                     // HUC_*
     bool (*busy)(void *ctx);                                                 // a format page is open or a format runs: nothing else starts

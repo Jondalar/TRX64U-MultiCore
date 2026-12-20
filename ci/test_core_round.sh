@@ -47,13 +47,12 @@ eh = b"\x7fELF\x01\x01\x01" + bytes(9) + struct.pack("<HHIIIIIHHHHHH", 2, 0xF3, 
 open(out + ".elf", "wb").write(eh + ph + bytes(0x1000 - len(eh) - len(ph)) + link)
 PY
 }
-mk vc20 '{"name": "VIC-20"}'
-mk ddt '{"name": "DDT Look Ma, No VIC"}'
+mk vc20 '{"kind": "large", "id": "vc20", "name": "VIC-20"}'
 mk nes '{"kind": "large", "id": "nes", "name": "Nintendo Entertainment System"}'
-mk pet '{"name": "Commodore PET"}'
-mk diag '{"name": "Port Diagnostics"}'
-mk other '{"name": "VIC-20"}' other
-mk size '{"name": "VIC-20"}' size
+mk pet '{"kind": "large", "id": "pet", "name": "Commodore PET"}'
+mk diag '{"kind": "large", "id": "diag", "name": "Port Diagnostics"}'
+mk other '{"kind": "large", "id": "other", "name": "VIC-20"}' other
+mk size '{"kind": "large", "id": "size", "name": "VIC-20"}' size
 
 # tools/ue2emu_core.py firmware: the ELF with the .cor's app; another byte or another size is not the link of this app
 python3 -I tools/ue2emu_core.py firmware "$W/vc20.cor" "$W/vc20.elf" "$W/fw.elf" > /dev/null || fail "firmware refused the link of the .cor's app"
@@ -141,10 +140,8 @@ if round vc20 vc20; then fail "a close before the open passed"; fi
 # the emulator's exit counts
 say "$id" "$up" "[core] menu open 709 ms after the request" "[core] menu closed, machine running 12 ms after the close key"
 if FAKE_RC=1 round vc20 vc20; then fail "a run whose emulator exited 1 passed"; fi
-# a core without a hotkey: the menu button; a core that waits for a program: its menu opens by itself and stays open (no key: its hotkeys are off until it runs)
-say "[core] phase core identified: [core] DDTN DDT Look Ma, No VIC, cor x" "$up" "[core] menu open 1 ms" "[core] menu closed, 1 ms"
-round ddt_novic ddt || { cat "$W/out"; fail "the DDT core's round did not pass"; }
-[ "$(grep -c '^rocker up$' "$W/fake/ctl")" = 2 ] && ! grep -q '^hold' "$W/fake/ctl" || { cat "$W/fake/ctl"; fail "a core without a hotkey does not use the menu button"; }
+# a core that waits for a program: its menu opens by itself and stays open (no key: its hotkeys are off until it runs). The menu button of a core without [hotkeys] has no case here:
+# the last core of the tree without [hotkeys] that runs (ddt_novic) left with T284; only diag has none, and it is menu_first.
 say "phase core identified: [core] NES_ Nintendo Entertainment System, cor x" "phase boot_start returned (waiting for a program)" "[core] menu open 1 ms"
 round nes nes || { cat "$W/out"; fail "the NES's round did not pass"; }
 grep -q '^PASS nes alone: NES_ identified (Nintendo Entertainment System), waits for a program with its menu open' "$W/out" \
@@ -154,6 +151,6 @@ say "phase core identified: [core] NES_ Nintendo Entertainment System, cor x" "p
 if round nes nes; then fail "a core that waits for a program passed without its menu"; fi
 grep -q '^FAIL nes alone: the menu did not open' "$W/out" || { cat "$W/out"; fail "the missing menu is not named"; }
 # a .cor that is not the core's is refused before the emulator runs
-if round ddt_novic vc20; then fail "the VIC-20's .cor passed as the DDT core's"; fi
+if round nes vc20; then fail "the VIC-20's .cor passed as the NES's"; fi
 [ ! -e "$W/fake/ctl" ] || fail "the emulator ran for a .cor that is not the core's"
 echo "core round: ok"

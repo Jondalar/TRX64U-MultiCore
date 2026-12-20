@@ -2,7 +2,7 @@
 """Cache janitor (T87 D14/D15): what stays in the Vivado cache, by pin and by history.
 
 An entry of $CI_BIT_CACHE (default /cache/multicore/bit) is a directory <group>-<16 hex>: host-<H>,
-core-<core>-<C>, aux-<A>, c64u-<K>, ue2-<K>. It stays if
+mono-<id>-<K>, aux-<A>, c64u-<K>, ue2-<K>. It stays if
   1. a pin of a branch that still exists says so, or a permanent pin (main, integ-m1, integration, v* tags),
   2. its DONE is younger than --days, or
   3. it is among the --history newest unpinned entries of its group.

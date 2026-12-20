@@ -37,7 +37,7 @@ struct LegacyPlan {
 // Brings the flash drive up to date for a start (T297 D14, every start alike): when the stamp names this core and both files have the stamp's lengths and each lie in one run
 // of clusters, nothing is read from the SD card but the file's header and manifest, and nothing is compared or written (in_flash). Otherwise the core is copied once: each part
 // is read from the SD card once and written, with no compare before and no read-back after, and the stamp is written last. The steps, as for core_progress_t: STEP_VERIFY the read
-// from the SD card, STEP_DECOUPLE the copy to the flash (its own label through the progress message), STEP_ICAP the end of the staging. On failure *why says what is wrong and
+// from the SD card, STEP_STAGE the copy to the flash (its own label through the progress message), STEP_READY the end of the staging. On failure *why says what is wrong and
 // nothing has been handed over.
 // path is a .cfw or a large .cor (T115 section 7; cfw_probe reads both, the start is the same). verify: the file was never hashed (started from the browser, not added to the
 // menu): a .cor is then checked against the SHA-256 of its manifest while it is read (before the header patch). Otherwise nothing is hashed; a .cfw has no hash and is never checked.

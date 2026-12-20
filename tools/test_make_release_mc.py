@@ -25,7 +25,7 @@ KEY = 0x820EDED2
 
 
 def bitstream(key=KEY):
-    """A .bit the AXSS walk of cor_pack.host_key_from_bit accepts: header, sync, one type-1 write of
+    """A .bit of the host (no cor_pack function reads it): header, sync, one type-1 write of
     USR_ACCESS, then DESYNC."""
     hdr = C.BIT_MAGIC
     for k in b"abcd":
@@ -37,14 +37,15 @@ def bitstream(key=KEY):
     return hdr + b"e" + struct.pack(">I", len(body)) + body
 
 
-def partial_bit():
-    data = b"\xFF" * 8 + C.SYNC + bytes(range(256)) * 5
-    return data[: len(data) // 4 * 4]
+def full_bit():
+    """A full 7-series .bit (the one of test_cor_pack), what cor_pack.pack_large takes."""
+    from test_cor_pack import full_bit as fb
+    return fb()
 
 
 def core(path, name):
     app = bytes((i * 7) & 0xFF for i in range(4096))
-    blob = C.pack(name, "0.1", partial_bit(), app, 0x30000, 0x30000, "%08x" % KEY)
+    blob = C.pack_large(cid=re.sub(r"[^a-z0-9]", "", name.lower()), name=name, version="0.1", bit=full_bit(), app=app)
     open(path, "wb").write(blob)
 
 
@@ -218,12 +219,8 @@ def core_toml(path):
         m = re.match(r'^(id|name)\s*=\s*"([^"]*)"', line)
         if m:
             out[m.group(1)] = m.group(2)
-        if re.match(r'^flash_filler\s*=\s*true\b', line):
-            out["flash_filler"] = True      # T123: the null core is no core a user starts: no .cor, no notes line
         if re.match(r'^pipeline\s*=\s*false\b', line):
             out["off"] = True               # T92 D-17e: out of the pipeline, shipped nowhere
-        if re.match(r'^build_only\s*=\s*true\b', line):
-            out["build_only"] = True        # T115: the reference core (c64ref) is built to route against, never shipped
     return out
 
 
@@ -241,7 +238,7 @@ class InstallNotesTest(unittest.TestCase):
                 f = os.path.join(ROOT, "cores", t, "mono", "core.toml")
             if os.path.exists(f) and core_toml(f).get("off"):
                 cls.off.add(core_toml(f)["id"])
-            elif os.path.exists(f) and not core_toml(f).get("flash_filler") and not core_toml(f).get("build_only"):
+            elif os.path.exists(f):
                 cls.cores.append(core_toml(f))
         cls.cord = os.path.join(cls.d, "bundle")
         os.makedirs(cls.cord)

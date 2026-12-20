@@ -1,4 +1,5 @@
 #include "hw.h"
+#include "ctx.h"          // first: ops.h (through ctx.h) declares a member bind(); wifi_cmd.h pulls in lwIP's socket macros, bind among them
 #include "FreeRTOS.h"
 #include "task.h"
 #include "itu.h"
@@ -284,8 +285,8 @@ CoreIo *hw_io(void)
 }
 
 // The host's ICAP loader is in the driver table (drvtab.h) in one of two forms: the block icap (the shared app's TOML A, coreapp/gateware/shared.toml) or the blocks icap_id,
-// icap_data, icap_enable, icap_count (the host's TOML A, coreapp/gateware/host.toml, which the VIC-20's app takes its base blocks from, T239.3 V-4b); the partition control (decouple, release) is the block partition in both (T239.3 D37). HW_ICAP_*
-// name the registers in either form. Without partition the app cannot decouple a partition: no partial port, no release of the expansion port, no decouple before the IPROG of the way back, and the board probe tells board_detect() so (partition_linked). An app linked against a TOML A with neither form has no ICAP access at all: no partial port (hw_partial is null), no way back to the host, and the
+// icap_data, icap_enable, icap_count (the host's TOML A, coreapp/gateware/host.toml, which the VIC-20's app takes its base blocks from, T239.3 V-4b). HW_ICAP_*
+// name the registers in either form. An app linked against a TOML A with neither form has no ICAP access at all: no way back to the host, and the
 // board probe's ICAP byte is not read (BB_ICAP absent), which board_detect() takes for a standalone installation (board.cc).
 #if defined(DRV_HAS_icap_id) && defined(DRV_HAS_icap_data) && defined(DRV_HAS_icap_enable) && defined(DRV_HAS_icap_count)
 #define HW_HAS_ICAP 1
@@ -317,54 +318,6 @@ CoreIo *hw_io(void)
 
 #ifdef HW_HAS_ICAP
 static bool icap_loader(void) { return HW_ICAP_ID_RD() == HW_ICAP_ID_LOADER; }
-#endif
-
-#if defined(HW_HAS_ICAP) && defined(DRV_HAS_partition)
-
-namespace {
-
-// The loader of layer 1 (host-app coreboot.cc core_swap, the same registers in the same order): decouple request of the block partition (status bit 1 is the
-// effective decouple), enable at +14 of the block icap (a rising edge clears the word counter at +18), data bytes at +10 - four make one word, the loader
-// reverses the bits itself (top.v icap_swap), so the bytes go out as the file has them.
-class HwPartialPort : public PartialPort {
-public:
-    bool present() { return icap_loader(); }
-    bool decouple(bool on)
-    {
-        DRV_partition_decouple_WR(on ? DRV_partition_decouple_request_MASK : 0);
-        if (!on) {
-            return true;
-        }
-        vTaskDelay(pdMS_TO_TICKS(10) + 1);              // the core's DDR2 request is served (T79.1: about 1 ms)
-        if (!(DRV_partition_decouple_RD() & DRV_partition_decouple_effective_MASK)) {
-            DRV_partition_decouple_WR(0);
-            return false;
-        }
-        return true;
-    }
-    void begin() { HW_ICAP_ENABLE_WR(HW_ICAP_ENABLE_ON); }
-    void write(const uint8_t *p, uint32_t n)
-    {
-        volatile uint8_t *dp = DRV_PTR(uint8_t, HW_ICAP_DATA_ADDR);
-        const uint32_t *w = (const uint32_t *)p;        // the buffer is word aligned (partial.cc)
-        for (uint32_t words = n >> 2; words; words--, w++) {
-            uint32_t a = *w;
-            *dp = (uint8_t)a; *dp = (uint8_t)(a >> 8); *dp = (uint8_t)(a >> 16); *dp = (uint8_t)(a >> 24);
-        }
-    }
-    void end() { HW_ICAP_ENABLE_WR(HW_ICAP_ENABLE_OFF); }
-    uint32_t words() { return HW_ICAP_COUNT0() | (HW_ICAP_COUNT1() << 8) | (HW_ICAP_COUNT2() << 16) | ((uint32_t)HW_ICAP_COUNT3() << 24); }
-};
-
-}
-
-PartialPort *hw_partial(void)
-{
-    static HwPartialPort port;
-    return &port;
-}
-#else
-PartialPort *hw_partial(void) { return 0; }                // no icap or no partition block in the linked TOML A: nothing to reload a partial with (ctx.h)
 #endif
 
 namespace {
@@ -407,14 +360,6 @@ public:
         return HW_ICAP_ID_RD();
 #else
         return 0;
-#endif
-    }
-    bool partition_linked()
-    {
-#ifdef DRV_HAS_partition
-        return true;
-#else
-        return false;                                // T239.3 D37: a loader without a partition control is no host to return to unless the page says so (board_detect)
 #endif
     }
     uint32_t fpga_caps() { return getFpgaCapabilities(); }
@@ -596,21 +541,6 @@ bool hw_menu_button_pressed(void)
     return hit;
 }
 
-#ifdef DRV_HAS_partition
-void hw_release_expansion_port(void)
-{
-#ifdef HW_HAS_ICAP
-    if (!icap_loader()) {
-        return;
-    }
-#endif
-    DRV_partition_release_WR(DRV_partition_release_port_MASK);
-    printf("[core] expansion port released\n");
-}
-#else
-void hw_release_expansion_port(void) { }               // no partition block in the linked TOML A: no release of the expansion port (T239.3 D37)
-#endif
-
 #ifdef HW_HAS_ICAP
 bool hw_return_to_host(char *msg, int n)
 {
@@ -630,9 +560,6 @@ bool hw_return_to_host(char *msg, int n)
     trx_lv_yield_layer();
     ioWrite8(ITU_IRQ_GLOBAL, 0);
     portDISABLE_INTERRUPTS();
-#ifdef DRV_HAS_partition
-    DRV_partition_decouple_WR(0);
-#endif
     HW_ICAP_ENABLE_WR(HW_ICAP_ENABLE_ON);
     for (unsigned i = 0; i < sizeof(seq); i++) {
         HW_ICAP_DATA_WR(seq[i]);

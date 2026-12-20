@@ -136,19 +136,19 @@ static bool slurp(const char *path, Bytes *b)
 static Ram *world()
 {
     Ram *r = new Ram;
-    // Apple IIe: folder, system ROM there, video ROM missing, two saves
-    r->put("/SD/cores/apple2.cor", 100, 1);
-    r->names["/SD/cores/apple2.cor"] = "Apple IIe";
-    r->put("/SD/cores/apple2/apple2.cfg", 40, 2);
-    r->put("/SD/cores/apple2/roms/apple2e.rom", 16384, 3);
-    r->put("/SD/cores/apple2/saves/a.sav", 10, 4);
-    r->put("/SD/cores/apple2/saves/b.sav", 10, 5);
-    // Atari: complete, and the old .cfg still beside the .cor
-    r->put("/SD/cores/atari800.cor", 100, 6);
-    r->names["/SD/cores/atari800.cor"] = "Atari 800 XL";
-    r->put("/SD/cores/atari800.cfg", 30, 7);
-    r->put("/SD/cores/atari800/roms/ATARIXL.ROM", 16384, 8);
-    r->put("/SD/cores/atari800/roms/basic.rom", 8192, 9);
+    // Neo Geo: folder, zoom table ROM there, board fix ROM missing, two saves
+    r->put("/SD/cores/neogeo.cor", 100, 1);
+    r->names["/SD/cores/neogeo.cor"] = "SNK Neo Geo";
+    r->put("/SD/cores/neogeo/neogeo.cfg", 40, 2);
+    r->put("/SD/cores/neogeo/roms/000-lo.lo", 65536, 3);
+    r->put("/SD/cores/neogeo/saves/a.sav", 10, 4);
+    r->put("/SD/cores/neogeo/saves/b.sav", 10, 5);
+    // Commodore 264: complete, and the old .cfg still beside the .cor
+    r->put("/SD/cores/c16.cor", 100, 6);
+    r->names["/SD/cores/c16.cor"] = "Commodore 264 (C16, Plus/4)";
+    r->put("/SD/cores/c16.cfg", 30, 7);
+    r->put("/SD/cores/c16/roms/KERNAL.BIN", 16384, 8);
+    r->put("/SD/cores/c16/roms/basic.bin", 16384, 9);
     // ZX: a ROM set - one complete set (48K) is enough
     r->put("/SD/cores/zx.cor", 100, 10);
     r->names["/SD/cores/zx.cor"] = "ZX Spectrum 48K / 128K";
@@ -175,9 +175,9 @@ static Ram *world()
     r->put("/SD/cores/fw121.ue2.settings.bin", 98304, 28);          // T304 D4: the settings seesaw's files of a firmware file lie beside it
     r->put("/SD/cores/FW130.CFW.settings.tmp", 98304, 29);
     // the old places
-    r->put("/SD/cores/roms/apple2e-video.rom", 8192, 22);           // no copy anywhere else
-    r->put("/SD/roms/atari800/atarixl.rom", 16384, 8);              // the same bytes as the core folder's: a copy exists
-    r->put("/SD/roms/atari800/basic.rom", 8192, 99);                // the same size as the core folder's, other bytes: not a copy
+    r->put("/SD/cores/roms/sfix.sfix", 131072, 22);           // no copy anywhere else
+    r->put("/SD/roms/c16/kernal.bin", 16384, 8);              // the same bytes as the core folder's: a copy exists
+    r->put("/SD/roms/c16/basic.bin", 16384, 99);                // the same size as the core folder's, other bytes: not a copy
     // the flash is Gideon's: never looked at
     r->put("/Flash/cores/junk.txt", 5, 23);
     r->put("/Flash/roms/kernal.bin", 8192, 24);
@@ -205,16 +205,16 @@ int main(int argc, char **argv)
         memset(e, 0, sizeof(e));
         int need, have;
         char miss[120];
-        cm_rom_status("Atari 800 XL", e, 0, &need, &have, miss, sizeof(miss));
+        cm_rom_status("Commodore 264 (C16, Plus/4)", e, 0, &need, &have, miss, sizeof(miss));
         CHECK(need == 2 && have == 0);
-        CHECK_STR(miss, "ATARIXL.ROM, BASIC.ROM");
-        strcpy(e[0].name, "atarixl.ROM"); e[0].size = 16384;               // case-blind
-        strcpy(e[1].name, "ataribas.rom"); e[1].size = 100;                // the second name, a wrong size
-        cm_rom_status("Atari 800 XL", e, 2, &need, &have, miss, sizeof(miss));
+        CHECK_STR(miss, "kernal.bin, basic.bin");
+        strcpy(e[0].name, "kernal.BIN"); e[0].size = 16384;               // case-blind
+        strcpy(e[1].name, "basic-318006-01.bin"); e[1].size = 100;                // the second name, a wrong size
+        cm_rom_status("Commodore 264 (C16, Plus/4)", e, 2, &need, &have, miss, sizeof(miss));
         CHECK(need == 2 && have == 1);
-        CHECK_STR(miss, "BASIC.ROM");
-        e[1].size = 8192;
-        cm_rom_status("Atari 800 XL", e, 2, &need, &have, miss, sizeof(miss));
+        CHECK_STR(miss, "basic.bin");
+        e[1].size = 16384;
+        cm_rom_status("Commodore 264 (C16, Plus/4)", e, 2, &need, &have, miss, sizeof(miss));
         CHECK(need == 2 && have == 2 && !miss[0]);
         cm_rom_status("Nintendo Entertainment System", e, 2, &need, &have, miss, sizeof(miss));
         CHECK(need == 0 && have == 0 && !miss[0]);
@@ -291,7 +291,7 @@ int main(int argc, char **argv)
         CHECK(cm_scan(*u, *u, ur));
         const CmCore *ap = 0, *my = 0, *nl = 0;
         for (int i = 0; i < ur->ncores; i++) {
-            if (!strcmp(ur->core[i].file, "apple2.cor")) ap = &ur->core[i];
+            if (!strcmp(ur->core[i].file, "neogeo.cor")) ap = &ur->core[i];
             if (!strcmp(ur->core[i].file, "mystery.cor")) my = &ur->core[i];
             if (!strcmp(ur->core[i].file, "nameless.cor")) nl = &ur->core[i];
         }
@@ -303,11 +303,11 @@ int main(int argc, char **argv)
         int nk = 0, nu = 0;
         for (int i = 0; i < ul.n; i++) {
             if (!strcmp(ul.core[i].file, "mystery.cor")) { CHECK(!ul.core[i].known); nu++; }
-            if (!strcmp(ul.core[i].file, "apple2.cor")) { CHECK(ul.core[i].known); nk++; }
+            if (!strcmp(ul.core[i].file, "neogeo.cor")) { CHECK(ul.core[i].known); nk++; }
             if (!strcmp(ul.core[i].file, "nes.cor")) { CHECK(!ul.core[i].known && ul.core[i].need == 0); nu++; }   // the table has no row for it either
         }
         CHECK(nu == 2 && nk == 1);
-        printf("T318 S1: mystery.cor and nes.cor (no record, no table row) unknown, apple2.cor known\n");
+        printf("T318 S1: mystery.cor and nes.cor (no record, no table row) unknown, neogeo.cor known\n");
         delete ur; delete u;
     }
 
@@ -337,11 +337,11 @@ int main(int argc, char **argv)
 
     // ---- S6: each core shows present / folder / ROMs / saves
     CHECK(rep->ncores == 4);
-    const CmCore *a2 = core_of(*rep, "apple2.cor");
-    CHECK(a2 && a2->folder && a2->need == 2 && a2->have == 1 && a2->saves == 2);
-    CHECK(a2 && strstr(a2->missing, "apple2e-video.rom") && !strstr(a2->missing, "apple2e.rom"));
-    CHECK(a2 && !strcmp(a2->medium, "SD") && !strcmp(a2->name, "Apple IIe"));
-    const CmCore *at = core_of(*rep, "atari800.cor");
+    const CmCore *a2 = core_of(*rep, "neogeo.cor");
+    CHECK(a2 && a2->folder && a2->need == 3 && a2->have == 1 && a2->saves == 2);
+    CHECK(a2 && strstr(a2->missing, "sfix.sfix") && !strstr(a2->missing, "000-lo.lo"));
+    CHECK(a2 && !strcmp(a2->medium, "SD") && !strcmp(a2->name, "SNK Neo Geo"));
+    const CmCore *at = core_of(*rep, "c16.cor");
     CHECK(at && at->folder && at->need == 2 && at->have == 2 && !at->missing[0] && at->saves == 0);
     const CmCore *zx = core_of(*rep, "zx.cor");
     CHECK(zx && zx->folder && zx->need == 1 && zx->have == 1 && !zx->missing[0]);            // one complete set is enough
@@ -354,10 +354,10 @@ int main(int argc, char **argv)
     CHECK(orph_of(*rep, "/SD/cores/old.cfg") && orph_of(*rep, "/SD/cores/old.cfg")->deletable);
     CHECK(!orph_of(*rep, "/SD/cores/fw121.ue2") && !orph_of(*rep, "/SD/cores/FW130.CFW") && !core_of(*rep, "fw121.ue2"));   // T292 D4: a .ue2 or .cfw is no orphan and is never offered for deletion
     CHECK(!orph_of(*rep, "/SD/cores/fw121.ue2.settings.bin") && !orph_of(*rep, "/SD/cores/FW130.CFW.settings.tmp"));     // T304 D4: the settings of a firmware file belong to it
-    CHECK(!orph_of(*rep, "/SD/cores/atari800.cfg"));                                         // the .cfg of a present core
+    CHECK(!orph_of(*rep, "/SD/cores/c16.cfg"));                                         // the .cfg of a present core
     CHECK(!orph_of(*rep, "/SD/cores/apps") && !orph_of(*rep, "/SD/cores/apps/unzip.u2a") && !orph_of(*rep, "/SD/cores/apps/notes.txt"));   // #43
     CHECK(!orph_of(*rep, "/SD/cores/amiga") && !orph_of(*rep, "/SD/cores/amiga/amiga.cfg"));  // a folder with its own .cor
-    CHECK(!orph_of(*rep, "/SD/cores/apple2") && !orph_of(*rep, "/SD/cores/apple2/saves/a.sav"));
+    CHECK(!orph_of(*rep, "/SD/cores/neogeo") && !orph_of(*rep, "/SD/cores/neogeo/saves/a.sav"));
     const CmOrphan *g = orph_of(*rep, "/SD/cores/ghost");
     CHECK(g && g->dir && !g->deletable);                                                     // it holds a save
     CHECK(orph_of(*rep, "/SD/cores/ghost/ghost.cfg") && orph_of(*rep, "/SD/cores/ghost/ghost.cfg")->deletable);
@@ -366,19 +366,19 @@ int main(int argc, char **argv)
     CHECK(orph_of(*rep, "/SD/cores/gone") && orph_of(*rep, "/SD/cores/gone")->deletable);
     CHECK(orph_of(*rep, "/SD/cores/gone/roms") && orph_of(*rep, "/SD/cores/gone/roms")->deletable);
     // the old places: a copy in a core folder makes a file deletable, a file with no copy is listed and stays
-    CHECK(orph_of(*rep, "/SD/roms/atari800/atarixl.rom") && orph_of(*rep, "/SD/roms/atari800/atarixl.rom")->deletable);
-    CHECK(orph_of(*rep, "/SD/roms/atari800/basic.rom") && !orph_of(*rep, "/SD/roms/atari800/basic.rom")->deletable);
-    CHECK(orph_of(*rep, "/SD/cores/roms/apple2e-video.rom") && !orph_of(*rep, "/SD/cores/roms/apple2e-video.rom")->deletable);
+    CHECK(orph_of(*rep, "/SD/roms/c16/kernal.bin") && orph_of(*rep, "/SD/roms/c16/kernal.bin")->deletable);
+    CHECK(orph_of(*rep, "/SD/roms/c16/basic.bin") && !orph_of(*rep, "/SD/roms/c16/basic.bin")->deletable);
+    CHECK(orph_of(*rep, "/SD/cores/roms/sfix.sfix") && !orph_of(*rep, "/SD/cores/roms/sfix.sfix")->deletable);
     // the flash and a medium without cores/ are not looked at
     CHECK(!orph_of(*rep, "/Flash/cores/junk.txt") && !orph_of(*rep, "/Flash/roms/kernal.bin"));
-    // 7 files go (junk, old.cfg, ghost.cfg, ghost x.rom, gone.cfg, gone y.rom, the Atari copy) and 3 folders (gone, gone/roms, ghost/roms)
+    // 7 files go (junk, old.cfg, ghost.cfg, ghost x.rom, gone.cfg, gone y.rom, the Commodore 264 copy) and 3 folders (gone, gone/roms, ghost/roms)
     CHECK(rep->ndelete == 10);
     CHECK(orph_of(*rep, "/SD/cores/ghost/roms") && orph_of(*rep, "/SD/cores/ghost/roms")->deletable);
     CHECK(rep->delete_bytes == 77 + 12 + 20 + 4096 + 20 + 2048 + 16384);
 
     // ---- duplicates: the same ROM content in several places (size and SHA-256), not the same size with other bytes
     CHECK(rep->ndups == 1);
-    CHECK(rep->ndups >= 1 && rep->dup[0].n == 2 && rep->dup[0].size == 16384 && !strcasecmp(rep->dup[0].name, "ATARIXL.ROM"));
+    CHECK(rep->ndups >= 1 && rep->dup[0].n == 2 && rep->dup[0].size == 16384 && !strcasecmp(rep->dup[0].name, "KERNAL.BIN"));
 
     // ---- the removal: only what is listed, never a .cor, never inside a present core's folder
     Ram before = *w;
@@ -386,12 +386,12 @@ int main(int argc, char **argv)
     cm_delete(*w, *rep, &dl);
     CHECK(dl.deleted == 10 && dl.failed == 0 && dl.refused == 0);
     CHECK(!w->has("/SD/cores/junk.txt") && !w->has("/SD/cores/old.cfg") && !w->has("/SD/cores/gone") && !w->has("/SD/cores/gone/gone.cfg"));
-    CHECK(!w->has("/SD/cores/ghost/ghost.cfg") && !w->has("/SD/cores/ghost/roms/x.rom") && !w->has("/SD/roms/atari800/atarixl.rom"));
+    CHECK(!w->has("/SD/cores/ghost/ghost.cfg") && !w->has("/SD/cores/ghost/roms/x.rom") && !w->has("/SD/roms/c16/kernal.bin"));
     CHECK(w->has("/SD/cores/ghost/saves/s.sav") && w->has("/SD/cores/ghost"));                  // the save stays, so does its folder
-    CHECK(w->has("/SD/roms/atari800/basic.rom") && w->has("/SD/cores/roms/apple2e-video.rom"));  // no copy: stays
-    for (const char *keep : { "/SD/cores/apple2.cor", "/SD/cores/atari800.cor", "/SD/cores/zx.cor", "/SD/cores/nes.cor", "/SD/cores/amiga/amiga.cor",
-                              "/SD/cores/apple2/apple2.cfg", "/SD/cores/apple2/roms/apple2e.rom", "/SD/cores/apple2/saves/a.sav",
-                              "/SD/cores/atari800.cfg", "/SD/cores/atari800/roms/ATARIXL.ROM", "/SD/cores/zx/roms/48.rom", "/Flash/cores/junk.txt",
+    CHECK(w->has("/SD/roms/c16/basic.bin") && w->has("/SD/cores/roms/sfix.sfix"));  // no copy: stays
+    for (const char *keep : { "/SD/cores/neogeo.cor", "/SD/cores/c16.cor", "/SD/cores/zx.cor", "/SD/cores/nes.cor", "/SD/cores/amiga/amiga.cor",
+                              "/SD/cores/neogeo/neogeo.cfg", "/SD/cores/neogeo/roms/000-lo.lo", "/SD/cores/neogeo/saves/a.sav",
+                              "/SD/cores/c16.cfg", "/SD/cores/c16/roms/KERNAL.BIN", "/SD/cores/zx/roms/48.rom", "/Flash/cores/junk.txt",
                               "/Flash/roms/kernal.bin", "/USB1/stuff/file.bin", "/SD/cores/apps/unzip.u2a", "/SD/cores/apps/notes.txt",
                               "/SD/cores/fw121.ue2.settings.bin", "/SD/cores/FW130.CFW.settings.tmp" }) {
         CHECK(w->has(keep));
@@ -405,18 +405,18 @@ int main(int argc, char **argv)
     Ram *w2 = world();
     CmReport *bad = new CmReport;
     memset(bad, 0, sizeof(*bad));
-    const char *tamper[] = { "/SD/cores/apple2.cor", "/SD/cores/apple2/roms/apple2e.rom", "/SD/cores/apple2/saves/a.sav", "/SD/cores/apple2", "/SD/cores/nes.cor",
+    const char *tamper[] = { "/SD/cores/neogeo.cor", "/SD/cores/neogeo/roms/000-lo.lo", "/SD/cores/neogeo/saves/a.sav", "/SD/cores/neogeo", "/SD/cores/nes.cor",
                              "/Flash/cores/junk.txt", "/Flash/roms/kernal.bin", "/SD/cores/apps/unzip.u2a", "/SD/cores/apps" };
     for (const char *t : tamper) {
         CmOrphan &o = bad->orph[bad->norph++];
         snprintf(o.path, sizeof(o.path), "%s", t);
         o.deletable = true;
-        o.dir = !strcmp(t, "/SD/cores/apple2") || !strcmp(t, "/SD/cores/apps");
+        o.dir = !strcmp(t, "/SD/cores/neogeo") || !strcmp(t, "/SD/cores/apps");
     }
     cm_delete(*w2, *bad, &dl);
     CHECK(dl.deleted == 0 && dl.refused == 9);
     for (const char *t : tamper) CHECK(w2->has(t));
-    CHECK(cm_may_delete(*w2, "/SD/cores/ghost/ghost.cfg") && cm_may_delete(*w2, "/SD/cores/junk.txt") && cm_may_delete(*w2, "/SD/roms/atari800/basic.rom"));
+    CHECK(cm_may_delete(*w2, "/SD/cores/ghost/ghost.cfg") && cm_may_delete(*w2, "/SD/cores/junk.txt") && cm_may_delete(*w2, "/SD/roms/c16/basic.bin"));
     CHECK(!cm_may_delete(*w2, "/SD/cores/amiga/amiga.cfg"));                                  // the one-folder layout: the .cor is in the folder
 
     // ---- T239.3 P1-6: a record core states its ROM needs in record 6 of its .cor; the host reads them there, not from the table

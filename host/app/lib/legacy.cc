@@ -42,8 +42,8 @@ extern "C" void get_current_time(int &wd, int &year, int &month, int &day, int &
 #define TRAMP_SEQ_OFFSET 0x200u         // the ICAP bytes wait in DDR2 this far behind the trampoline code
 
 static_assert(CFW_APP_MAX == STAGE_APP_MAX, "the parser and the staging area agree on the largest application");
-static_assert(CFW_BIT_MAX <= STAGE_PART_MAX, "a .bit fits where the partial bitstreams are staged");
-static_assert(CFW_APP_ADDR >= APP_LOAD_MIN, "the firmware's application lands above the boot ROM's scratch");
+static_assert(CFW_BIT_MAX <= STAGE_BIT_MAX, "a .bit fits where the bitstream is staged");
+static_assert(CFW_APP_ADDR >= FSR_APP_DEST_MIN, "the firmware's application lands above the boot ROM's scratch");
 
 extern "C" void tb_legacy_start(void);
 extern "C" void tb_legacy_end(void);
@@ -119,7 +119,7 @@ struct WriteProg {
 static int write_prog(void *c, uint32_t done, uint32_t total)
 {
     WriteProg *w = (WriteProg *)c;
-    report(w->cb, w->ctx, STEP_DECOUPLE, (int)((uint64_t)done * 100 / total), w->msg);   // T297 D6: the write names itself; a stop request is honoured after the write
+    report(w->cb, w->ctx, STEP_STAGE, (int)((uint64_t)done * 100 / total), w->msg);   // T297 D6: the write names itself; a stop request is honoured after the write
     return 0;
 }
 
@@ -450,8 +450,8 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
             printf(p->app_sd ? "[host] legacy: bitstream in flash (stamp, one run, checked in %u ms), no flash write; the application comes from the SD card\n"
                              : "[host] legacy: core in flash (stamp, both files in one run, checked in %u ms), no SD read, no flash write\n", (unsigned)p->ms_check);
             report(cb, ctx, STEP_VERIFY, 100, "Checking the flash...");
-            report(cb, ctx, STEP_DECOUPLE, 100);
-            report(cb, ctx, STEP_ICAP, 100);
+            report(cb, ctx, STEP_STAGE, 100);
+            report(cb, ctx, STEP_READY, 100);
             stage_finish(p, path, t0, fv, geo);
             return true;
         }
@@ -463,7 +463,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
     // `verify` says it was never hashed (a file started from the browser, not added to the menu): against its manifest's SHA-256, BEFORE the header patch (the patch changes the
     // bytes). A .cfw has no hash and is read once. The bitstream: 0-40 %, the application: 40-100 % of the VERIFY bar.
     uint32_t t1 = core_cycles();
-    uint8_t *bit = (uint8_t *)STAGE_PART_ADDR;
+    uint8_t *bit = (uint8_t *)STAGE_BIT_ADDR;
     {
         StageCtx sc_bit = { cb, ctx, 0, 40, ci.bit_len, NULL, STEP_VERIFY, "Reading the core from the SD card..." };
         SvJob jb = { ci.bit_off, ci.bit_len, bit, chunk, sizeof(chunk), verify && ci.from_cor ? ci.bit_sha : NULL, false, stage_sink, &sc_bit, 3, 1, "bitstream", path };
@@ -489,7 +489,7 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
     printf("[host] legacy: read from the SD card once in %u ms\n", (unsigned)p->ms_read);
     report(cb, ctx, STEP_VERIFY, 100);
 
-    if (report(cb, ctx, STEP_DECOUPLE, 0)) {
+    if (report(cb, ctx, STEP_STAGE, 0)) {
         *why = CORE_ABORTED;
         return false;
     }
@@ -531,8 +531,8 @@ bool legacy_stage(const char *path, LegacyPlan *p, const char **why, core_progre
         }
     }
     p->app_in_ram = true;
-    report(cb, ctx, STEP_DECOUPLE, 100);
-    report(cb, ctx, STEP_ICAP, 100);
+    report(cb, ctx, STEP_STAGE, 100);
+    report(cb, ctx, STEP_READY, 100);
     stage_finish(p, path, t0, fv, geo);
     return true;
 }
@@ -630,7 +630,7 @@ void legacy_jump(const LegacyPlan *p)
 
     legacy_clocks();
 
-    // what core_jump does: pixel layer off, nothing writing into the old memory, no interrupts
+    // before the jump: pixel layer off, nothing writing into the old memory, no interrupts
     trx_lv_yield_layer();
     HOST_RMII_RX_ENABLE = 0;                         // received frames would land in the heap
     ioWrite8(ITU_IRQ_GLOBAL, 0);

@@ -15,9 +15,9 @@ still while the menu is open (the top bar says `FROZEN`).
 |---|---|---|
 | **F1** | Home | The session: the reset rows of the core (`Reset`, `Reload ROMs, reset`, ...), the media slots (**RETURN** opens the page of the slot: mount from the Library, eject, and the tasks of that medium, 11.1.16), the tasks that no slot owns, `Save as config...` and `Load config...` (11.1.13). The button `F3 Library` is drawn where the rows leave room; **F3** works either way |
 | **F3** | Library | The file browser. **RETURN** on a file opens the sheet of what to do with it (11.1.5) |
-| **F5** | The machine (the area carries the short name of the core: `ATARI`, `A1200`, `C64`) | Tab 1: the settings of the machine (named after the core), then the tabs `Video`, `Audio`, `Input` (11.1.10) |
+| **F5** | The machine (the area carries the short name of the core: `NES`, `A1200`, `C64`) | Tab 1: the settings of the machine (named after the core), then the tabs `Video`, `Audio`, `Input` (11.1.10) |
 | **F7** | App | One page, `Settings`: the headings `Storage` and `Menu` with the generic rows (11.1.10), `Hotkeys` (a row that opens the page of 11.1.14), and, where the core has apps, the heading `Apps` |
-| **F8** | System | One tab with the headings `Actions` (`Restart core`, in a partial core `Reload core`; `Return to host menu`, 11.1.4; `Power cycle` and `Power off`, 11.1.4a), `Network` (`WiFi`), `Support` (`Bug report`, `Keys and help`, and `Menu tour` in a core that has a tour, 11.1.18), `Reset` (`Reset to host defaults`) and `Status` (`Build`, `ROMs`, `Libraries`) |
+| **F8** | System | One tab with the headings `Actions` (`Restart core`; `Return to host menu`, 11.1.4; `Power cycle` and `Power off`, 11.1.4a), `Network` (`WiFi`), `Support` (`Bug report`, `Keys and help`, and `Menu tour` in a core that has a tour, 11.1.18), `Reset` (`Reset to host defaults`) and `Status` (`Build`, `ROMs`, `Libraries`) |
 
 TRX64 (`trx64u.cor`) uses the same five areas with more rows and tabs (11.2.1). A tab is picked with the number keys **1** to **8**, or with the cursor keys and **RETURN**. There are no areas F2, F4 and F6. Where a core declares tasks (reset, eject, create a blank disk, map buttons), they stand where they belong: the resets and the tasks of no slot on Home, the tasks of a medium on the page of its slot, and the tasks that are settings of the machine (`Map buttons`, 11.1.12) in the tabs of F5.
 
@@ -31,11 +31,11 @@ TRX64 (`trx64u.cor`) uses the same five areas with more rows and tabs (11.2.1). 
 
 ![The App page of a core: Storage, Menu and Hotkeys](img/core-app.png)
 
-*Figure 11-3. F7 App of the Atari 800 XL core: the page `Settings` with the generic rows and the row `Hotkeys`.*
+*Figure 11-3. F7 App of a core: the page `Settings` with the generic rows and the row `Hotkeys`.*
 
-![The System page of a core: Reload core, Return to host menu, WiFi, Bug report, Keys and help, Reset to host defaults, status lines](img/core-system.png)
+![The System page of a core: Return to host menu, WiFi, Bug report, Keys and help, Reset to host defaults, status lines](img/core-system.png)
 
-*Figure 11-4. F8 System of the Atari 800 XL core. `Return to host menu` is there when the core can give the FPGA back to the host (11.1.4).*
+*Figure 11-4. F8 System of a core. `Return to host menu` is there when the core can give the FPGA back to the host (11.1.4).*
 
 11.1.4 **Return to the host.** `Return to host menu` exists where the board answers as a MultiCore host with its loader (`board.cc`: the ID byte `0x7A`); every core on the common application has it except TRX64 (`trx64u.cor`, 11.2.4).
 
@@ -47,7 +47,7 @@ TRX64 (`trx64u.cor`) uses the same five areas with more rows and tabs (11.2.1). 
 
 11.1.7 **ROMs.** A core that misses a required ROM stays held and says so on the screen after about 10 seconds. The
 core looks again twice a second, so you can plug the stick in late. A file of the wrong size is reported at once with
-its size. Every core has its own folder beside its `.cor`, named like it (for `/SD/cores/apple2.cor`: `/SD/cores/apple2/roms/`); a file that lies in an
+its size. Every core has its own folder beside its `.cor`, named like it (for `/SD/cores/nes.cor`: `/SD/cores/nes/roms/`); a file that lies in an
 old place (`/SD/roms/<id>/`, `cores/roms/`) is copied there once (12.2.3). The ROM folders are in chapter 12. Every ROM with a file of its own
 is a row of the machine settings (F5): `Auto` or a file of your choice (12.2.8).
 
@@ -251,13 +251,7 @@ any 3.0 or later, else any Kickstart (`Auto (3.1 first)`).
 
 ## 11.8 Atari 800 XL
 
-11.8.1 ROMs in `cores/atari800/roms/`, both required: `ATARIXL.ROM` (exactly 16,384 bytes) and `BASIC.ROM` or `ATARIBAS.ROM`
-(exactly 8,192 bytes). Upper or lower case does not matter. The core checks the size, not the content.
-
-11.8.2 Media: `.atr` and `.xfd` (`Mount D1: and cold start`, `Mount D1:`, `Mount D2:` to `Mount D4:`), `.xex` `.obx` `.com` (`Run (boot disk in D1:, cold start)`), `.car`
-`.rom` `.bin` (`Insert cartridge, cold start`). Home slots: `D1:` to `D4:` and `Cartridge`.
-
-11.8.3 Settings (F5): `RAM size` (`64 KB`, `128 KB`, `320 KB Compy Shop`, `320 KB Rambo`, `576 KB Compy Shop`, `576 KB Rambo`, `1088 KB Rambo`; default `64 KB`, at next reset), `Video standard` (`PAL`, `NTSC`; default `PAL`, at next reset), `BASIC` (`Off`, `On`; default `Off`, at next reset), `Joystick ports`, `CPU speed` (`1x`, `2x`, `4x`, `8x`; default `1x`), `LED Load Indicator`. With `BASIC` `Off` the core holds OPTION for the first 25 frames of each cold start, so the XL OS does not switch on BASIC. A `Reset` after a change of `BASIC` is a cold start; otherwise `Reset` keeps what the last cold start chose. Many disks and `.xex` files need `Off`. Set `On` to get the `READY` prompt. F7: `Reset`, `Cold start`, `Reload ROMs, cold start`, `Remove cartridge, cold start`, `Eject D1:` to `Eject D4:`, `Create blank ATR`.
+11.8.1 The Atari 800 XL core is not part of the package from release `0.4.0` on. It is a large core in its own repository (11.21).
 
 ## 11.9 Nintendo Entertainment System
 
@@ -277,14 +271,7 @@ any 3.0 or later, else any Kickstart (`Auto (3.1 first)`).
 
 ## 11.10 Apple IIe
 
-11.10.1 ROMs in `cores/apple2/roms/`: `apple2e.rom` (16,384 bytes; a file whose reset vector is not `$FA62` is refused),
-`apple2e-video.rom` (8,192), and `diskii.rom` (256 bytes). The first two start the machine. **Mounting any disk image needs
-`diskii.rom`.** Without it the mount is refused with a message. The ROM is picked up at the next ROM reload.
-
-11.10.2 Media: `.dsk` `.do` `.nib` `.woz` (floppy: `Mount D1: and cold start` starts the machine from the disk, `Mount D1:`
-swaps the disk without a reset, `Mount D2:` only mounts). `.po` and `.2mg` take the floppy actions and the hard disk actions, `.hdv` the hard disk actions only: the ProDOS hard disk of slot 7 (`Mount S7 unit 1 and cold start`, `Mount S7 unit 1`, `Mount S7 unit 2`). Home slots: `D1:`, `D2:`, `S7.1`, `S7.2`.
-
-11.10.3 Settings (F5), all live: `Display` (`Colour`, `Black and white`, `Green`, `Amber`; default `Colour`), `Palette` (`Original`, `IIgs`, `AppleWin`; default `Original`), `Scanlines` (`Off`, `On`), `Character ROM set` (`First 4 KB`, `Second 4 KB`), `System Mode` (`PAL`, `NTSC`; default `NTSC`, or the host's System when `apple2.cfg` has no value; takes effect at the next reset), `Joystick ports`, `CAPS LOCK` (`On`, `Off`, `Follow SHIFT LOCK`; default `Follow SHIFT LOCK`), `LED Load Indicator`. F7: `Reset (Ctrl-Reset)`, `Cold start`, `Reload ROMs, cold start`, `Eject D1:`, `Eject D2:`, `Eject S7 unit 1`, `Eject S7 unit 2`, `Create blank DSK`.
+11.10.1 The Apple IIe core is not part of the package from release `0.4.0` on. It is a large core in its own repository (11.21).
 
 ## 11.11 ZX Spectrum 48K / 128K
 
@@ -360,9 +347,9 @@ made.
 
 11.16.5 **No A/V output.** The Neo Geo has no picture on the A/V port (RGB, S-Video, composite). Use HDMI.
 
-## 11.17 Showcase: mandelbrUlt and Look Ma, No VIC
+## 11.17 Showcase: mandelbrUlt
 
-11.17.1 Two C64U demos by DDT as cores that show their picture over the HDMI of the host: `DDT Mandelbrot (mandelbrUlt)` and `DDT Look Ma, No VIC`. No ROM and no media. The menu has the areas of 11.1.3; its task is `Reset`. Both are experimental.
+11.17.1 A C64U demo by DDT as a core that shows its picture over the HDMI of the host: `DDT Mandelbrot (mandelbrUlt)`. No ROM and no media. The menu has the areas of 11.1.3; its task is `Reset`. It is experimental. `DDT Look Ma, No VIC` is a large core in its own repository (11.21).
 
 ## 11.18 Port Diagnostics
 
@@ -416,3 +403,11 @@ it writes `cores/diag/tests/` (#373).
 11.21.3 A copy of one of these cores from release `0.3.4` or earlier is a partial core of the old host. With the host of `0.3.5` it shows `other host` and does not start. Install the author's version: F5 Download lists the core as `no source`; **RETURN** replaces the `.cor` and binds it to the registry (6.5.7). The folder of the core (`roms/`, saves, settings) stays. The author's cores are large cores: they carry no host key, so a new host does not stop them.
 
 11.21.4 Their documentation, their ROM needs and their issues are in the repositories above, not here.
+
+11.21.5 Atari 800 XL, Apple IIe and DDT Look Ma, No VIC were partial cores in the package up to release `0.3.x`. They are not part of the package from release `0.4.0` on (T329). Each one is a large core in its own repository, made from `core-example`, and comes through the registry:
+
+- Atari 800 XL: https://github.com/trx64-mc/atari800
+- Apple IIe: https://github.com/trx64-mc/apple2
+- DDT Look Ma, No VIC: https://github.com/trx64-mc/ddt_novic
+
+Load them with F5 Download. A partial copy from `0.3.x` is refused by the host of `0.4.0`: it says it is a partial core from 0.3.x and does not start it. Install the large version. Their ROM needs, media, settings and issues are in the repositories above, not here.

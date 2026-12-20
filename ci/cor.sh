@@ -3,17 +3,14 @@
 # $HANDOFF/cor-<target>/; the workflow (.github/workflows/cor.yml) uploads it as the artifact cor-<target> (T239.1 D1: only main gets a pre-release).
 # On main the package packs every .cor.
 #
-#   ci/cor.sh core:<id>     a DFX core: ci/pack_one.sh (the partial of the cache under this tree's keys, bound to the host it was routed against)
-#   ci/cor.sh large:<id>    a large core: tools/pack_large_cor.sh on the flat bitstream the child `vivado large:<id>` of this parent handed over,
+#   ci/cor.sh large:<id>    a core (every core is large since T284): tools/pack_large_cor.sh on the flat bitstream the child `vivado large:<id>` of this parent handed over,
 #                           else the one ci/fetch_bits.sh restored into the cache (T239.1 D19)
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-target="${1:?usage: ci/cor.sh core:<id>|large:<id>}"
+target="${1:?usage: ci/cor.sh large:<id>}"
 trxapps="$(need_stage trxapps)"
 out="$(stage_dir "cor-${target//:/-}")"
 case "$target" in
-  core:?*)
-    "$ROOT/ci/pack_one.sh" "${target#core:}" --app-dir "$trxapps/coreapps" --out "$out" ;;
   large:?*)
     core="${target#large:}"
     if [ -n "$(python3 -I "$ROOT/tools/core_toml.py" sdk "$core" desc 2>/dev/null)" ]; then   # T239.5 D13: not with the shared image
@@ -33,7 +30,7 @@ case "$target" in
       --short "$(TRX_CORE_DESC="$desc" python3 "$ROOT/tools/core_toml.py" get "$core" short)" --bit "$mono/${core}_mono.bit" \
       --app-bin "$trxapps/coreapp.bin" --bit-commit "$(git -C "$ROOT" rev-parse --short=8 HEAD)" \
       --app-commit "$(cut -c1-8 "$trxapps/trxapps_commit")" --out "$out" ;;
-  *) echo "ci/cor.sh: target core:<id> or large:<id>, not $target" >&2; exit 2 ;;
+  *) echo "ci/cor.sh: target large:<id>, not $target" >&2; exit 2 ;;
 esac
 rm -f "$out/DONE"
 ls -l "$out"

@@ -127,7 +127,7 @@ class Promoter:
             cores[cid] = C.parse(new)[0]["version"]
         # the update files of the package
         fid = bundle if self.mode == "tag" else self.sha8
-        null_bit, app = rd("null_full.bit"), rd("hostapp.app")
+        null_bit, app = rd("c64_basic.bit"), rd("hostapp.app")
         member = None                                              # T239.4.2 D9: the member (registry.u2a) rides along unchanged
         for f in [f for f in os.listdir(W) if re.match(r"^trx64host_update_.*\.txu$", f)]:
             old = rd(f)

@@ -8,7 +8,7 @@ fail() { echo "FAIL: $*"; exit 1; }
 sha8="$(git rev-parse --short=8 HEAD)"
 want() { [ "$1" = "$2" ] || fail "$3: got '$1', want '$2'"; }
 b="$(python3 -I tools/semver.py get bundle.toml)"; h="$(python3 -I tools/semver.py get host-app/version.toml)"
-c="$(python3 -I tools/semver.py get coreapp/version.toml)"; g="$(python3 -I tools/semver.py get contract/version.toml)"
+c="$(python3 -I tools/semver.py get coreapp/version.toml)"; g="$(python3 -I tools/semver.py get host/version.toml)"
 for ref in t221-x integ-m1 main; do
   want "$(GITHUB_REF_NAME=$ref ci/version.sh)" "$b-dev+$sha8" "bundle on $ref"
   want "$(GITHUB_REF_NAME=$ref ci/version.sh hostapp)" "$h-dev+$sha8" "hostapp on $ref"

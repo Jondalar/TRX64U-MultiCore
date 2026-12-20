@@ -39,7 +39,7 @@ WINDOW = "0x101A0000:0x10000"
 BUS = "layer2_%s:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata"
 BUS_DRV = "layer2_%s:write=drv_io_wr,read=drv_io_rd,address=drv_io_addr,data=drv_io_wdata,response=drv_io_rdata"      # the drive window (0x10020000, the whole address on the port) of a core that has its own block drive_a
 WINDOW_DRV = "0x10020000:0x4000:full"
-BASE_BLOCKS = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "partition", "audio_master"]    # the A1200's and the VIC-20's common set (sdk.toml)
+BASE_BLOCKS = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "audio_master"]    # the A1200's and the VIC-20's common set (sdk.toml)
 MIN_A = """[io]
 iobase = 0x10000000
 u2p_io_base = 0x10100000
@@ -167,7 +167,7 @@ def info(core):
     sh_with = {c: sorted(set(own) & fs) for c, fs in owners().items() if c != core and set(own) & fs}
     shared = sorted({f for fl in sh_with.values() for f in fl})
     cdir = os.path.join(ROOT, "cores", core)
-    kind = "dfx" if os.path.exists(os.path.join(cdir, "core.toml")) else "large"
+    kind = "large"                                              # T284: every core is a large core
     rts = os.path.join(cdir, "app", "rtl_check_sources.tcl")
     lists = []
     if os.path.exists(rts):
@@ -176,8 +176,6 @@ def info(core):
         cs = os.path.join(cdir, "core_sources.tcl")
         if os.path.exists(cs):
             lists = [os.path.relpath(cs, os.path.join(ROOT, "host"))]
-            if "cores/c1541" in rd(os.path.join(cdir, "core.toml")) if kind == "dfx" else False:
-                lists.append("gideon_vhdl.tcl")
     regs_h = [os.path.join(CORES_SRC, f) for f in own if f.endswith("_regs.h")] or [os.path.join(CORES_SRC, core + ".cc")]
     return dict(core=core, kind=kind, own=[f for f in own if f not in shared], shared=shared, shared_with=sh_with, libs=libs, notes=notes, lists=lists,
                 headers=regs_h, layer2=os.path.exists(os.path.join(cdir, "layer2_%s.v" % core)), has_rts=os.path.exists(rts))

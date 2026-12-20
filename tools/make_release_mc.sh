@@ -16,9 +16,8 @@
 #                                                       which needs the RISC-V toolchain image
 #
 # The update file carries two blobs, as every TRX64 update does (docs/specs/T49-update-packages.md):
-#   * the full bitstream to flash 0x000000 - the host AND the null core (cores/null, T123): the host is
-#     routed together with its reference core (T87 D8), but the image in the flash carries the null core
-#     in the partition (ci/update.sh packs null_full.bit), so no machine is in the flash;
+#   * the full bitstream to flash 0x000000 - the host (c64_basic.bit, T284: one flat full build, no core in it), so no
+#     machine is in the flash;
 #   * the app to flash 0x220000 - here the T84 host boot app, not the Ultimate app, so the machine
 #     comes up in the boot menu and starts a core from a .cor.
 # The other cores are not in the flash (Alex, 2026-10-03: no cores in flash); they ride along in the
@@ -81,15 +80,9 @@ if [[ "$ID" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then NAME="${NAME:-trx64host_update_
 D="$OUT/trx64mc-$ID"
 rm -rf "$D"; mkdir -p "$D"
 
-echo ">>> every .cor against the contract and the host in this bundle"
-CV="$(cat "$ROOT/contract/VERSION")"
-# T84 D5b: the host key is the AXSS word of the very bitstream this bundle installs, so a .cor that
-# belongs to another host cannot ride along. A bitstream from before D5b has a TIMESTAMP there and
-# its .cor files carry that number instead; either way the two have to agree.
-HK="$(python3 "$HERE/cor_pack.py" hostkey "$BIT")"
-echo "    host key of $BIT: $HK"
+echo ">>> every .cor checked (every core is a large core: a full bitstream)"
 for c in "${CORS[@]}"; do
-    python3 "$HERE/cor_pack.py" check --contract "$CV" --host-key "$HK" "$c" > "$D/.$(basename "$c").json"
+    python3 "$HERE/cor_pack.py" check "$c" > "$D/.$(basename "$c").json"
     cp "$c" "$D/$(basename "$c")"
 done
 

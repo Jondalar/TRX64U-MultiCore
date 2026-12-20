@@ -11,7 +11,7 @@ enum DbDefault {          // what the cheap look at the default entry found (hos
     DD_OK,                // the file is there and is what boot.cfg stored (or boot.cfg stored no check: an installer-written entry)
     DD_MISSING,           // no such file (the medium may not be mounted yet: the caller waits before it asks the last time)
     DD_CHANGED,           // size, mtime or header differ from what boot.cfg stored
-    DD_REFUSED            // not a package, another contract, another host
+    DD_REFUSED            // not a package, a partial core of 0.3.x
 };
 
 struct DirectIn {

@@ -17,7 +17,7 @@ render = true
 # cartridge, ring, REU or command interface probe in this app.
 toml_a = "gateware.toml"
 base_toml_a = "host.toml"
-base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "partition", "iec_status", "audio_master"]
+base_blocks = ["cart_regs", "icap_id", "icap_data", "icap_enable", "icap_count", "iec_status", "audio_master"]
 
 # The core's own code: its descriptor and hooks (init, release, the operations of the ROM and PRG handling, the register map). Its files are in cores/vc20/app/lib, with its
 # own copies of hk_defaults.h and drive_rom_pick.h (T239 D17: every core holds its own copy).

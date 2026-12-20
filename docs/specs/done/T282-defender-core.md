@@ -1,6 +1,7 @@
 # T282 — The Defender arcade core lives in this repository, with its own SDK app and lane
 
 **Status:** DONE (2026-12-03, board pass by Alex; merge on his click).
+Superseded (2026-12-19, T315): the core left this tree; it is maintained in OldMan2525/defender-trx64u.
 **Repo:** TRX64U-MultiCore — `cores/defender` (gateware, app), `ci/`, `tests/`, docs.
 **Number:** T282 (TODO.md table).
 **Origin:** Alex, 2026-12-03 (translated): "PRs 102, 209 and 210 must come from Rick to us. Look at them, make a plan, a short review, then implement. The code shall live FIRMLY with us, no longer at Rick's." Issue #207, PR #210 (OldMan2525 = Rick, branch `defender-core`).

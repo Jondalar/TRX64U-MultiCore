@@ -102,11 +102,10 @@ module tb;
     initial begin #50000000 snd_hold = {24'd1, ~24'd1}; snd_tgl = 1'b1; snd_n = 24'd1; end
 
     wire gt_ready, vl_s; wire [31:0] meas; wire [9:0] x_text;
-    wire [7:0] pxl_rdata, tx_rdata; wire pxe_v, pxe_f, ovl_own;
+    wire [7:0] pxl_rdata; wire pxe_v, pxe_f, ovl_own;
     wire [2:0] dp, dn; wire cp, cn; wire scl, sda;
     hdmi_out dut (
         .clk50(clk50), .cpu_clk(cpu_clk), .sys_clk(sys_clk), .vmode_sys(2'd0), .cdce_rst(cdce_rst), .gt_rst(gt_rst), .c64_type(1'b0), .fam_v60(1'b0),
-        .core_decouple(1'b0),
         .refclk_p(refclk), .refclk_n(~refclk), .data_p(dp), .data_n(dn), .clk_p(cp), .clk_n(cn),
         .scl_low(scl), .sda_low(sda), .i2c_done(i2c_done),
         .ovl_we(ovl_we), .ovl_addr(ovl_addr), .ovl_wdata(ovl_wdata), .ovl_rdata(ovl_rdata), .ovl_own(ovl_own),
@@ -114,10 +113,7 @@ module tb;
         .ui_clk(ui_clk), .ui_rst(ui_rst_m | ~calib), .v_addr(v_addr), .v_cmd(v_cmd), .v_en(v_en), .v_rdy(v_rdy),
         .v_wdf_data(v_wdf_data), .v_wdf_mask(v_wdf_mask), .v_wdf_wren(v_wdf_wren),
         .v_rd_data(v_rd_data), .v_rd_data_valid(v_valid), .v_urgent(v_urgent),
-        .tx_rdata(tx_rdata), .c64_halted(1'b0), .tx_view(16'd0), .tx_req(), .tx_paddr(), .tx_rom(), .tx_go(1'b0), .ram_rdata(8'd0),
-        .tx_cram_addr(), .cram_grant(1'b0), .cram_rdata(4'd0),
-        .pix_color(vpix), .pix_x(vpx), .pix_y(vpy), .v60(1'b0), .scanlines(1'b0),
-        .pal_we(1'b0), .pal_addr(6'd0), .pal_wdata(8'd0), .x_text(x_text),
+        .pix_color(vpix), .pix_x(vpx), .pix_y(vpy), .v60(1'b0), .x_text(x_text),
         .snd_hold(snd_hold), .snd_tgl(snd_tgl),
         .gt_ready(gt_ready), .video_locked_s(vl_s), .hdmi_meas(meas)
     );

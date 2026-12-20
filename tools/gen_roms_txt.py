@@ -41,19 +41,18 @@ def cores():
     """(id, manifest name) of every core a user starts from a .cor, in the order of the descriptors."""
     out = []
     for name, _, t in core_toml.descriptors() + core_toml.large_descriptors():
-        if not core_toml.in_pipeline(t) or t.get("flash_filler") or t.get("build_only") or name in [o[0] for o in out]:
+        if not core_toml.in_pipeline(t) or name in [o[0] for o in out]:
             continue
         out.append((name, t.get("name", name)))
     return out
 
 
 def left_out():
-    """Lower-case names of what ROMS.txt does not list: a core with `pipeline = false` (T92 D-17e, by id and manifest name), a `build_only` core
-    (never in a release; its RomSpec rows came out under a made-up folder, 2026-11-18; ci/package.sh still packs it for the board, whose ROMS.txt
-    then has no section for it) and an imported core whose pin in release/imports/ says PIPELINE=false (ci/package.sh packs neither of the other two)."""
+    """Lower-case names of what ROMS.txt does not list: a core with `pipeline = false` (T92 D-17e, by id and manifest name)
+    and an imported core whose pin in release/imports/ says PIPELINE=false (ci/package.sh packs neither)."""
     out = set()
     for name, _, t in core_toml.descriptors() + core_toml.large_descriptors():
-        if not core_toml.in_pipeline(t) or t.get("build_only"):
+        if not core_toml.in_pipeline(t):
             out |= {name.lower(), str(t.get("name", name)).lower()}
     d = os.path.join(ROOT, "release", "imports")
     for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:

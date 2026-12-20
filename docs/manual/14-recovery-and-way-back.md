@@ -91,7 +91,7 @@ writes. It is not the bitstream.
 
 14.6.1 You need a USB-Blaster. The cable is the way back when the board does not start.
 
-14.6.2 The flash holds the bitstream at `0x000000` (the host with the null core) and the host application at `0x220000`. The release has no separate files for them: they are the two parts of the installer, `trx64host_update_<version>.ue2`. Write them with `openFPGALoader`:
+14.6.2 The flash holds the bitstream at `0x000000` (the host, one flat bitstream) and the host application at `0x220000`. The release has no separate files for them: they are the two parts of the installer, `trx64host_update_<version>.ue2`. Write them with `openFPGALoader`:
 
 ```
 openFPGALoader -c usb-blaster --fpga-part xc7a50tfgg484 -f <bitstream>

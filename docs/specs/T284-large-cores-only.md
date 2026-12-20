@@ -88,6 +88,9 @@ Parts:
 - **D8 (Alex, 2026-12-19, translated: "The icon for large/partial core can go too. Right?").** The core-type badge of the host's core
   rows (T223 D7: "L" large, "P" partial, `host_core_rows.cc` `ctype`, drawn in `hostui.cc`) is removed, slot included: every core the
   host starts is large, and a 0.3.x partial already says so in its row (`partial core (0.3.x)`, refused).
+- **D9 (Alex, 2026-12-20, "Then 1").** For the branch's host run the builder takes the branch's key code: the builder repository's
+  variable `KEYCODE_REF` names `t284-large-host` while that run builds (no other run of this repository in that time), and goes back
+  to `integration` right after it. The same for the branch's last run before the pull request (2026-12-20).
 
 Open, one at a time:
 - **Q1** Which of the seven DFX cores move to large for 0.4.x, which leave the set (ddt_novic never routed, atari800 never on a
@@ -136,7 +139,23 @@ Open, one at a time:
   T239.1). Integration's `host_key` needs a `reference:` line in `host/layers.txt`, which the branch no longer has, so the builder's
   key run of this branch fails (`ooc_key: host/layers.txt has no section core:`), and the branch's host name differs from
   integration's anyway. Either the builder takes the branch's key code for this build, or the key code reaches integration first.
-  Alex decides.
+  Alex decided: D9.
+- Apps (2026-12-20): `tools/dev.sh riscv` ok; `tools/dev.sh test` "apptests ok (tier fast) in 463s". The UX review in ue2emu
+  (branch image, 480p/720p/1080p) found two medium points, both fixed: F1 RETURN on a partial row said only "this entry cannot
+  be started (see its badge)", and the S3 sentence was cut at 480p. Both places now say `Partial core from 0.3.x: get its large
+  version in F5 Download.` (one line at 480p, emulator picture); the render bench checks F1 and F3. Open for Alex: A/S in the F3
+  foot on a partial row, the update page's partial line. Not pictured: the core app's F8 (every core has its own app; the
+  "Reload core" row is gone from the code).
+- Builder (2026-12-20): the first branch run was red in lint (the boot ROM stamp after a comment in `faststart_rec.h`; the
+  emulator-kit test's DFX fixture), both fixed. The second run's key run passed with the branch's key code (D9), then the poll
+  stopped on every pass (`StopIteration`): `pull/poll.py` of the builder repository took the first `core-` name as the reference
+  core, and the flat host has none. Fixed in the builder repository (138ee24, Alex: "Yes ... Do it."): no `core-` name = no
+  reference core, the host lane builds host and aux.
+- Runs (2026-12-20): 50571363738 (`bd9d5b44a`) built the host `host-8821409e4e96bfff`: WNS +0.118 ns, 12,090 LUT (37 %), 14,834 FF,
+  24 of 75 block-RAM tiles; aux and every large core from the cache with unchanged keys (D7). 50597522478 (`0988ba8d6`, the S7 fixes) green,
+  every job; `KEYCODE_REF` back to `integration` after each run (D9).
+
+- S7 (2026-12-20): the §5 list is ticked, 48 of 53 rows have a dated commit or a checked "kept"; T4 fixed (9bb2bc019: `tools/core_toml.py` has no "dfx" lane kind); open: C5 (T278's own spec), D9 (needs TRX64-Ultimate, both sides), D12 (private overlay, after the merge), R3 (with the 0.4.0 release); D11's user copy of the skill is TRX64-Ultimate's and stays. Grep of the doc set: four sentences that still said partition or reference core as current are fixed (api.md 6.14.21 and 6.17.8, manual 13, PROVENANCE, layering-map); what remains is marked as history or as the refusal of 0.3.x partial cores.
 
 ## §5 Where we have to touch (the list)
 
@@ -147,55 +166,55 @@ Each row is ticked with the commit that does it.
 
 | # | Place | What changes | Done |
 |---|---|---|---|
-| G1 | `host/build.tcl` | floorplans A/B, pblocks, `SNAPPING_MODE`, `RESET_AFTER_RECONFIG`, T79 trial switches, `read_checkpoint -cell l2`, the grey-box partial (`write_bitstream -cell l2`, line 490) go; one full build | |
-| G2 | `host/top.v`, `host/dfx_decouple.v` | the `l2` instance, the decoupler, the edge registers (T283 D4 a) go; what Q3 keeps moves into the host | |
-| G3 | `host/core.tcl`, `host/layers.txt` | the reference core and the `core:`/`shared:` sections | |
-| G4 | `host/ultimate_sys.vhd` | the buses to layer 2 (drv_io, gcr_io, cw, dma, snoop) per Q3 | |
-| G5 | `contract/` (`layer2_ports.txt`, version, `host_pin.txt`) | the partition contract goes; the host pin (T94 D13) stays or goes with it | |
-| G6 | `cores/c64ref/`, `cores/null/` | reference core and null core go (`null` builds the host update file today) | |
-| G7 | `cores/{vc20,atari800,apple2,coleco,defender,ti99,ddt_novic}/` | each gets a `mono/` tree or leaves (Q1, Q2); `layer2_<id>.v` and `core_sources.tcl` go | vc20 done 2026-12-04 (D3): `cores/vc20/mono/` (core.toml, build_mono.tcl, build.sh, host/ copy of host/ with T283), `core.toml` and `core_sources.tcl` gone (the checker's list is `app/rtl_check_sources.tcl`), `layer2_vc20.v` stays (it is the core); open: the host menu lane's emulator test still uses vc20 (`HOST_EMU_CORE`), now a large lane |
-| G8 | `cores/common/`, `cores/c64u/`, `cores/c1541/` | check who still reads them once no DFX core does | |
-| G9 | `host/icap_test/`, host sims of the DFX edge (`host/sim/dma_bus` ...) | go | |
+| G1 | `host/build.tcl` | floorplans A/B, pblocks, `SNAPPING_MODE`, `RESET_AFTER_RECONFIG`, T79 trial switches, `read_checkpoint -cell l2`, the grey-box partial (`write_bitstream -cell l2`, line 490) go; one full build | 2026-12-20: b21b5ca1b (host/build.tcl: one flat full build, no pblock, no partial) |
+| G2 | `host/top.v`, `host/dfx_decouple.v` | the `l2` instance, the decoupler, the edge registers (T283 D4 a) go; what Q3 keeps moves into the host | 2026-12-20: b21b5ca1b, 057af7096 (no l2 instance, no decoupler file) |
+| G3 | `host/core.tcl`, `host/layers.txt` | the reference core and the `core:`/`shared:` sections | 2026-12-20: 28c337518 (host/core.tcl gone, layers.txt has host:/shared:/ignore: only) |
+| G4 | `host/ultimate_sys.vhd` | the buses to layer 2 (drv_io, gcr_io, cw, dma, snoop) per Q3 | 2026-12-20: b21b5ca1b, 057af7096 (layer-2 buses gone from ultimate_sys.vhd) |
+| G5 | `contract/` (`layer2_ports.txt`, version, `host_pin.txt`) | the partition contract goes; the host pin (T94 D13) stays or goes with it | 2026-12-20: 28c337518 (contract/ and host pin gone) |
+| G6 | `cores/c64ref/`, `cores/null/` | reference core and null core go (`null` builds the host update file today) | 2026-12-20: 28c337518 (cores/c64ref and cores/null gone) |
+| G7 | `cores/{vc20,atari800,apple2,coleco,defender,ti99,ddt_novic}/` | each gets a `mono/` tree or leaves (Q1, Q2); `layer2_<id>.v` and `core_sources.tcl` go | vc20 done 2026-12-04 (D3): `cores/vc20/mono/` (core.toml, build_mono.tcl, build.sh, host/ copy of host/ with T283), `core.toml` and `core_sources.tcl` gone (the checker's list is `app/rtl_check_sources.tcl`), `layer2_vc20.v` stays (it is the core); 2026-12-20: c8b1e9fb9, 39313158f (coleco, defender, ti99 gone T315; atari800, apple2, ddt_novic gone T329 to own repositories; `cores/vc20/mono` is the one core left of the seven; its host emulator lane runs as a large lane, bd9d5b44a) |
+| G8 | `cores/common/`, `cores/c64u/`, `cores/c1541/` | check who still reads them once no DFX core does | 2026-12-20: 28c337518 (checked: cores/common, c64u, c1541 are read by the host and the large cores via layers.txt; kept) |
+| G9 | `host/icap_test/`, host sims of the DFX edge (`host/sim/dma_bus` ...) | go | 2026-12-20: 39ea3e1b3 (host/icap_test and the host-edge benches gone) |
 
 ### Host application (P3)
 
 | # | Place | What changes | Done |
 |---|---|---|---|
-| H1 | `host/app/lib/coreboot.cc/.h` | ICAP load, decouple, contract and host-key checks go; start = IPROG (`cfw.cc`, `legacy.cc`) | |
-| H2 | `host/app/lib/hostui.cc:448` (the large/full test), `coremaint.cc`, `cfw.cc` | a manifest without `kind = "large"` is refused with the S3 message | |
-| H3 | `host/app/lib/hostui.cc`, `startcheck.cc`, `legacy.cc` | DFX-only rows, checks and wording | |
-| H4 | `host-app/software/io/icap/` | Gideon's ICAP driver: still needed? | |
-| H5 | `tests/hostapp/` (`test_corlarge.cc`, `test_cor.cc`, `test_correc.cc`, `emu_host.sh`, render) | DFX cases go, S3 case added | |
+| H1 | `host/app/lib/coreboot.cc/.h` | ICAP load, decouple, contract and host-key checks go; start = IPROG (`cfw.cc`, `legacy.cc`) | 2026-12-20: 2b0fbb856 (coreboot keeps clock and IPROG check) |
+| H2 | `host/app/lib/hostui.cc:448` (the large/full test), `coremaint.cc`, `cfw.cc` | a manifest without `kind = "large"` is refused with the S3 message | 2026-12-20: 2b0fbb856, e5ebce81a (COR_ERR_PARTIAL, refused with the S3 text) |
+| H3 | `host/app/lib/hostui.cc`, `startcheck.cc`, `legacy.cc` | DFX-only rows, checks and wording | 2026-12-20: bf60a011f, e5ebce81a, dee8ab37f (no host key, contract row or L/P badge) |
+| H4 | `host-app/software/io/icap/` | Gideon's ICAP driver: still needed? | 2026-12-20: kept: `io/icap/icap.h` is Gideon's register map for the IPROG loader, no partial-load driver; in `environment.mk` |
+| H5 | `tests/hostapp/` (`test_corlarge.cc`, `test_cor.cc`, `test_correc.cc`, `emu_host.sh`, render) | DFX cases go, S3 case added | 2026-12-20: e5ebce81a, 5e4e2480b (DFX cases gone, S3 refusal cases added) |
 
 ### Core application and SDK (P4)
 
 | # | Place | What changes | Done |
 |---|---|---|---|
-| A1 | `coreapp/src/partial.cc/.h` | "Reload core" goes | |
-| A2 | `coreapp/src/hw.cc/.h`, `boot.cc`, `cor.cc`, `board.cc`, `ctx.h`, `start.h`, `menutree.h` | ICAP/decoupler access and the partial branch | |
-| A3 | `coreapp/gateware/host.toml`, `shared.toml` | host-side registers of the partition | |
-| A4 | `tests/coreapp/` (`test_hostkey.cc`, `cor_build.h`, render) | DFX cases | |
-| A5 | `docs/dev/sdk-guide.md`, SDK templates | large cores only | |
+| A1 | `coreapp/src/partial.cc/.h` | "Reload core" goes | 2026-12-20: 6031a8853 (partial.cc/.h gone) |
+| A2 | `coreapp/src/hw.cc/.h`, `boot.cc`, `cor.cc`, `board.cc`, `ctx.h`, `start.h`, `menutree.h` | ICAP/decoupler access and the partial branch | 2026-12-20: 6031a8853, 2bc52477a (partial branches in boot, hw, ctx, menutree gone) |
+| A3 | `coreapp/gateware/host.toml`, `shared.toml` | host-side registers of the partition | 2026-12-20: 2bc52477a (no partition or decoupler block; `icap_*` stays: IPROG) |
+| A4 | `tests/coreapp/` (`test_hostkey.cc`, `cor_build.h`, render) | DFX cases | 2026-12-20: 6031a8853, 2bc52477a (DFX cases gone) |
+| A5 | `docs/dev/sdk-guide.md`, SDK templates | large cores only | 2026-12-20: 32f0a761e, 7fb5f13e3 (sdk-guide: large cores, nes example) |
 
 ### Tools and packaging (P5)
 
 | # | Place | What changes | Done |
 |---|---|---|---|
-| T1 | `tools/cor_pack.py` (+ `test_cor_pack.py`, `test_descrec.py`) | `pack` (DFX), `contract`, `host_key`, partial record go; `pack-large` stays | |
-| T2 | `tools/t79/` (`icap_load.py`, `partial_load.py`), `tools/legacy_boot/` | go or move to history | |
-| T3 | `tools/host_pin.sh`, `tools/check_no_old_core.py`, `tools/rtl_check.py` | per G5; S6 check added | |
-| T4 | `tools/core_toml.py`, `tools/core_move.py`, `tools/pack_cores_mc.sh`, `tools/sdk_check.sh`, `tools/ue2emu_core.py`, `tools/test_app_build.py`, `tools/test_make_release_mc.py` | DFX branches | |
-| T5 | `docs/board-tooling.md` | swap and partial-load steps | |
+| T1 | `tools/cor_pack.py` (+ `test_cor_pack.py`, `test_descrec.py`) | `pack` (DFX), `contract`, `host_key`, partial record go; `pack-large` stays | 2026-12-20: 7436d5f43 (pack-large only; partial refused by check) |
+| T2 | `tools/t79/` (`icap_load.py`, `partial_load.py`), `tools/legacy_boot/` | go or move to history | 2026-12-20: 6031a8853, 28c337518 (tools/t79, tools/legacy_boot gone) |
+| T3 | `tools/host_pin.sh`, `tools/check_no_old_core.py`, `tools/rtl_check.py` | per G5; S6 check added | 2026-12-20: 28c337518, 45f318d5e (host_pin.sh gone; check_no_partition.py is the S6 check) |
+| T4 | `tools/core_toml.py`, `tools/core_move.py`, `tools/pack_cores_mc.sh`, `tools/sdk_check.sh`, `tools/ue2emu_core.py`, `tools/test_app_build.py`, `tools/test_make_release_mc.py` | DFX branches | open: tools/core_toml.py keeps a dead "dfx" lane kind (lines 18, 28, 131-136); done 2026-12-20: a2f20f45c, 6af363a84 (core_move, ue2emu_core, sdk_check, pack_cores_mc.sh, tests) |
+| T5 | `docs/board-tooling.md` | swap and partial-load steps | 2026-12-20: 1093e59a6 (board-tooling without swap and partial load) |
 
 ### CI (P6)
 
 | # | Place | What changes | Done |
 |---|---|---|---|
-| C1 | `ci/plan.py`, `ci/test_plan.sh`, `ci/dispatch.py`, `ci/orchestrate.py` (+ tests) | DFX lanes, "host change = every DFX core", reference core | |
-| C2 | `ci/bitstream_layers.sh`, `ci/test_layers_flow.sh`, `ci/bitstream.sh`, `ci/lib.sh` (host key, `T79_*`) | layer flow goes | |
-| C3 | `ci/package.sh`, `ci/pack_one.sh`, `ci/base_cor.py`, `ci/targets.txt`, `ci/lane.sh` | DFX packing | |
-| C4 | `.github/workflows/matrix.yml`, `ci/fetch_bits` tests | DFX jobs | |
-| C5 | T278 (Hetzner runners: "large cores only") | now the whole build | |
+| C1 | `ci/plan.py`, `ci/test_plan.sh`, `ci/dispatch.py`, `ci/orchestrate.py` (+ tests) | DFX lanes, "host change = every DFX core", reference core | 2026-12-20: ef7e02d6f, 0ff3e27c3 (no DFX lane, no reference core; host change plans the host only) |
+| C2 | `ci/bitstream_layers.sh`, `ci/test_layers_flow.sh`, `ci/bitstream.sh`, `ci/lib.sh` (host key, `T79_*`) | layer flow goes | 2026-12-20: 28c337518, 0ff3e27c3 (layer flow gone, host key of the flat host stays) |
+| C3 | `ci/package.sh`, `ci/pack_one.sh`, `ci/base_cor.py`, `ci/targets.txt`, `ci/lane.sh` | DFX packing | 2026-12-20: 5872f3020, 6af363a84 (lane.sh/package.sh pack large cores only; pack_one.sh gone) |
+| C4 | `.github/workflows/matrix.yml`, `ci/fetch_bits` tests | DFX jobs | 2026-12-20: caa2b9a71, 971ed9608 (matrix: host, aux, mono-<id>) |
+| C5 | T278 (Hetzner runners: "large cores only") | now the whole build | open: T278's own spec (still describes DFX and reference-core lanes; the builder repository was fixed for the flat host, 138ee24) |
 
 ### Documentation and architecture (P7)
 
@@ -203,22 +222,22 @@ Each row is ticked with the commit that does it.
 |---|---|---|---|
 | D1 | `docs/adr/0065-large-cores-only-from-0-4.md` + `README.md` | the decision | 2026-12-04 |
 | D2 | ADR-0055 (ICAP load), ADR-0063 (pb_l1 grows) | marked superseded for 0.4.x | 2026-12-04 |
-| D3 | ADR-0058, ADR-0059, ADR-0061 | IPROG for every core; picture path and video out without the partition | |
+| D3 | ADR-0058, ADR-0059, ADR-0061 | IPROG for every core; picture path and video out without the partition | 2026-12-20: 765cf2754 (addenda: IPROG for every core, picture path without partition) |
 | D4 | `docs/dev/core-guide.md` | the DFX/large choice becomes "large"; note of #233 at the top | 2026-12-04 (note); 2026-12-15 (guide: large cores only, DFX sections removed, core-example as the start) |
-| D5 | `docs/dev/core-app-guide.md`, `docs/dev/boundary-trx64u.md` | partial paths | |
-| D6 | `docs/layering-map.md` | layer 2 as a partition goes | |
-| D7 | `docs/manual/` 03, 04, 05, 08, 09, 11, 13, 16 | partial cores, "Reload core", swap; with the 0.4.x release | |
-| D8 | `docs/boot-chain-concept.md`, `docs/c64u-flash-layout.md`, `docs/generic-app-requirements.md`, `docs/other-cores.md`, `docs/ultimate-app-hw-spec.md` | partition, null core in flash | |
-| D9 | `docs/contracts/trx64u-firmware-handover.md` | both sides (TRX64U-FW session) | |
-| D10 | `docs/ui/` (row audit, checklist) | DFX rows | |
-| D11 | `CLAUDE.md`, `.claude/skills/fpga-gateware/SKILL.md`, the user's copy of that skill | tree, floorplan, DFX sections | 2026-12-04 (CLAUDE.md note) |
-| D12 | private overlay: `.claude/context.md`, the site (arc42, floorplan), the T239.3 page | architecture pictures | |
-| D13 | `PROVENANCE.md:28` | "the partial bitstream of one core" | |
+| D5 | `docs/dev/core-app-guide.md`, `docs/dev/boundary-trx64u.md` | partial paths | 2026-12-20: 5462955ec, d82f98582 (core-app-guide without partial cores; boundary-trx64u has none) |
+| D6 | `docs/layering-map.md` | layer 2 as a partition goes | 2026-12-20: b8f9b88ed (no partition; the 2026-10-16 columns marked history) |
+| D7 | `docs/manual/` 03, 04, 05, 08, 09, 11, 13, 16 | partial cores, "Reload core", swap; with the 0.4.x release | 2026-12-20: 3a7d3186a, d6f6637ed, 62a9c82d6 (manual 03, 04, 05, 09, 11, 13, 16: partial cores refused, no Reload core) |
+| D8 | `docs/boot-chain-concept.md`, `docs/c64u-flash-layout.md`, `docs/generic-app-requirements.md`, `docs/other-cores.md`, `docs/ultimate-app-hw-spec.md` | partition, null core in flash | 2026-12-20: 98c972177, e3e6afbd6 (no partition, no null core in flash) |
+| D9 | `docs/contracts/trx64u-firmware-handover.md` | both sides (TRX64U-FW session) | open: needs TRX64-Ultimate (both sides); still describes the partition: lines 161 (partial bitstream remains), 201-202 (no `partition` block), 229 (no decouple at +0x20) |
+| D10 | `docs/ui/` (row audit, checklist) | DFX rows | 2026-12-20: checked: no DFX or Reload core rows in docs/ui; unchanged |
+| D11 | `CLAUDE.md`, `.claude/skills/fpga-gateware/SKILL.md`, the user's copy of that skill | tree, floorplan, DFX sections | 2026-12-04 (CLAUDE.md note); 2026-12-20: 49fb0d0b5, 5698e60bf, ea173c97f (CLAUDE.md tree; repo skill rewritten); not changed: the user copy of the skill is TRX64-Ultimate's |
+| D12 | private overlay: `.claude/context.md`, the site (arc42, floorplan), the T239.3 page | architecture pictures | open: private overlay, after the merge |
+| D13 | `PROVENANCE.md:28` | "the partial bitstream of one core" | 2026-12-20: 2e244e294 (PROVENANCE: no partial bitstream, null core or decoupler file) |
 
 ### Release (P8)
 
 | # | Place | What changes | Done |
 |---|---|---|---|
 | R1 | discussion #233 | announced (Alex) | 2026-12-04 |
-| R2 | `release/boards/u64e2.toml`, `release/imports/release.txt` | DFX entries | |
-| R3 | the 0.4.0 release notes | partial `.cor` files are refused; which cores moved | |
+| R2 | `release/boards/u64e2.toml`, `release/imports/release.txt` | DFX entries | 2026-12-20: 73eda2af6 (DFX entries gone) |
+| R3 | the 0.4.0 release notes | partial `.cor` files are refused; which cores moved | open: with the 0.4.0 release |

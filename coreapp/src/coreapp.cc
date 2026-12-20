@@ -131,7 +131,6 @@ extern "C" void ultimate_main(void *a)
     fs_flash_rw() = board.kind == BOARD_MONOLITH;       // T228 R21: /flash writable as in TRX64-Ultimate's firmware, the MultiCore host keeps its protection (T93 S14)
     video_init(board.has_handover ? (const Handover *)HANDOVER_ADDR : 0);
     STARTLOG("phase video mode up (the host's, from the hand-over)");
-    hw_release_expansion_port();                  // T135 D6: before the machine runs
     hw_rocker_init();                             // before anything polls the menu button (T93 5.13)
     printf("All linked modules have been initialized and are now running.\n");
     STARTLOG("phase handing over to the core app task");

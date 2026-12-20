@@ -1514,12 +1514,12 @@ class TomlA(unittest.TestCase):
 
     def test_a_map_comes_from_a_file(self):
         maps = D.load_maps([self.MAPS])
-        self.assertEqual(sorted(maps), ["audio_master", "c64cart", "c64cart_regs", "cbm1541", "dma", "gcr_coder", "icap", "partition", "sid", "uci", "wd177x"])
+        self.assertEqual(sorted(maps), ["audio_master", "c64cart", "c64cart_regs", "cbm1541", "dma", "gcr_coder", "icap", "sid", "uci", "wd177x"])
         b = '[[block]]\nname = "u"\nmodule = "uci"\nowner = "base"\naddress = 0x04044000\nsize = 0x10\nmap = "%s"\n'
         self.assertTrue(D.compile_checked(self.BASE + b % "uci", maps=maps))
 
     def test_the_package_reads_the_maps_beside_its_tools(self):
-        # the SDK package (tools/sdk_pack.sh) holds descrec.py in <sdk>/tools and the maps in <sdk>/maps: toml_a_names with no maps given (cor_pack.py pack --desc) reads them there
+        # the SDK package (tools/sdk_pack.sh) holds descrec.py in <sdk>/tools and the maps in <sdk>/maps: toml_a_names with no maps given (cor_pack.py pack-large --desc) reads them there
         import shutil
         import tempfile
         b = self.BASE + '[[block]]\nname = "u"\nmodule = "uci"\nowner = "base"\naddress = 0x04044000\nsize = 0x10\nmap = "uci"\n'
@@ -1546,9 +1546,7 @@ class TomlA(unittest.TestCase):
         self.assertEqual((syms["__iobase"], syms["__u2p_io_base"]), (0x10000000, 0x10100000))
         for n, a in (("id_id", 0x10060600), ("data_data", 0x10060610), ("enable_enable", 0x10060614), ("count_count0", 0x10060618), ("count_count3", 0x1006061B)):
             self.assertEqual(syms["__reg_icap_" + n], a, n)
-        self.assertEqual(syms["__blk_partition"], 0x10060620)
-        for n, a in (("decouple", 0x10060620), ("release", 0x10060621)):
-            self.assertEqual(syms["__reg_partition_" + n], a, n)
+        self.assertNotIn("__blk_partition", syms)            # T284: the partition registers are gone
         # the shared app's own TOML A (its driver table) names the same two bases and the same ICAP registers
         with open(os.path.join(os.path.dirname(self.HOST_TOMLA), "shared.toml")) as f:
             doc = D.toml_loads(f.read())
@@ -1843,7 +1841,7 @@ class DriverTable(unittest.TestCase):
         maps = D.load_maps([self.MAPS])
         blob = D.compile_checked(self.shared(), maps=maps)
         r = D.parse_desc(blob)
-        self.assertEqual([b["name"] for b in r["block"]], ["ident", "resid8", "cart_regs", "drive_a", "drive_wd", "cmd_if", "gcr_coder", "icap", "partition", "audio_master", "c64_debug", "iec_status", "c64cart", "dma"])
+        self.assertEqual([b["name"] for b in r["block"]], ["ident", "resid8", "cart_regs", "drive_a", "drive_wd", "cmd_if", "gcr_coder", "icap", "audio_master", "c64_debug", "iec_status", "c64cart", "dma"])
         self.assertEqual([b["name"] for b in r["block"] if b["owner"] != "base"], ["cmd_if", "gcr_coder"])   # the command interface and its GCR coder are core blocks (D48, D49): no base code drives them
 
     def test_every_register_a_shared_driver_names_is_in_the_table(self):
@@ -1854,7 +1852,7 @@ class DriverTable(unittest.TestCase):
         host = D.toml_loads(open(os.path.join(self.ROOT, "coreapp", "gateware", "host.toml")).read())
         shared = D.toml_loads(self.shared())
         merged = D.resolve_maps(D.merge_toml_a({"io": shared["io"], "identity": shared["identity"], "block": [shared["block"][0]]}, host,
-                                               ["icap_id", "icap_data", "icap_enable", "icap_count", "partition"], "t"), D.load_maps([self.MAPS]))
+                                               ["icap_id", "icap_data", "icap_enable", "icap_count"], "t"), D.load_maps([self.MAPS]))
         defined |= {ln.split()[1].split("(")[0] for ln in D.drivers_files(merged, "t")[0].splitlines() if ln.startswith("#define ")}
         for f in ("hw.cc", "dmasvc.cc", "resid8.cc", os.path.join("..", "..", "app", "lib", "cbm1541", "d1541_drive.cc")):
             with open(os.path.join(self.ROOT, "coreapp", "src", f)) as fh:
@@ -1865,10 +1863,10 @@ class DriverTable(unittest.TestCase):
                         self.assertIn(tok, defined, "%s:%d names %s, which the shared TOML A does not define" % (f, n, tok))
 
     def test_an_app_linked_for_a_toml_a_without_a_block_has_no_access_to_it_in_its_sources(self):
-        # the registers of icap, partition and audio_master are named only inside an #if / #ifdef that names the block's DRV_HAS_ macro (hw.cc; D37, D36), and no other source of
+        # the registers of icap and audio_master are named only inside an #if / #ifdef that names the block's DRV_HAS_ macro (hw.cc; D37, D36), and no other source of
         # coreapp/src names one of them (volume.cc and tone.cc ask DRV_HAS_audio_master only)
         import re
-        blocks = ("icap", "partition", "audio_master")
+        blocks = ("icap", "audio_master")
         for f in sorted(os.listdir(os.path.join(self.ROOT, "coreapp", "src"))):
             if not f.endswith((".cc", ".h")) or f == "hw.cc":
                 continue
@@ -1990,7 +1988,7 @@ class ExampleCore(unittest.TestCase):
         hblocks = {b["name"]: b for b in host["block"]}
         by_name = {b["name"]: b for b in shared["block"]}
         owner_core_in_host = ["drive_a", "dma", "ident"]                                       # host.toml: owner core (layer 2 has the drive); shared.toml: base (the shared app drives them); gcr_coder is core in both (D48, D49)
-        absent_in_host = ["cmd_if", "icap", "resid8", "c64cart", "drive_wd"]      # drive_wd: inside host.toml's drive_a extent; cmd_if: no decode; c64cart: host.toml's ident window; icap: four blocks icap_* of host.toml (the loader) and the block partition of both; resid8: a core block of the shared app, not in host.toml
+        absent_in_host = ["cmd_if", "icap", "resid8", "c64cart", "drive_wd"]      # drive_wd: inside host.toml's drive_a extent; cmd_if: no decode; c64cart: host.toml's ident window; icap: four blocks icap_* of host.toml (the loader); resid8: a core block of the shared app, not in host.toml
         self.assertEqual(sorted(n for n in by_name if n not in hblocks), sorted(absent_in_host))
         for n, b in by_name.items():
             if n in absent_in_host:

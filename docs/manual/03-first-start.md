@@ -116,10 +116,10 @@ does not know is left out, the step runs without it and the console names the li
 3. Select the `.cor` or `.cfw`. The right panel shows the manifest of the file (5.3).
 4. Press **A**.
 
-3.3.2 The host checks the bundle (SHA-256 and host contract). The note line reads `<name> is in the boot menu`. The menu holds up to 32
+3.3.2 The host checks the bundle (SHA-256). The note line reads `<name> is in the boot menu`. The menu holds up to 32
 entries.
 
-3.3.3 The host refuses a bundle that is built for another host contract or routed against another host. The note line says why (5.4.5).
+3.3.3 The host refuses a partial core of 0.3.x: this host starts large cores only. The note line says why (5.4.5).
 The file cannot be added. Use the `.cor` files of the release that you installed.
 
 3.3.4 To get a core from the registry in place of a medium, press **F5** and use the page Download (chapter 6). An installed core is in the boot menu at once.
