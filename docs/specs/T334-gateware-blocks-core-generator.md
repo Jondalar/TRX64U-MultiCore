@@ -56,6 +56,9 @@ Open: agreed with Alex before the design.
   the fix for the SDK, and the FW session should get the SDK from there. And after that we switch over step by step. CoreExample then also gets the SDK
   from there, and with that the forks get it at the update to upstream main." The fix is T335's.
 - Idea (Alex, 2026-12-20, translated): "maybe we can find out from the registry or the forks what other gateware building blocks are there".
+- Generator language (Alex asked "in which language, Python?"): Python, as the tools around it (`tools/blocks.py`, `core_toml.py`, `sdk_pin.py`).
+- Idea (Alex, 2026-12-20, translated), after the generator: a `projectstarter.py`, "only a script, download, start, and it asks, puts the repo locally,
+  connects with GitHub, sorts out CI/CD, forks, makes the first build".
 
 Open questions, asked one at a time:
 - Where the building blocks live: decided, D2.
