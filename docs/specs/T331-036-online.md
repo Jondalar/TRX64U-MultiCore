@@ -1,6 +1,6 @@
 # T331 — 0.3.6: the host gets every core from the registry quickly, and the 0.3.5 board findings are fixed
 
-**Status:** IN PROGRESS (2026-12-20): on main as 0.3.6 (PR #456 into integration, release PR #457, pre-release `main-5f0fa5ca`; Alex: "Durch bis Main"); open: the board stopwatch after a6e8d24c9 (S4), ux-review of S5 and S8, S7 on the board, S10 (T329 S7). No tag yet.
+**Status:** IN PROGRESS (2026-12-20): on main as 0.3.6 (PR #456 into integration, release PR #457, pre-release `main-5f0fa5ca`; Alex: "Durch bis Main"); board test 2026-12-20 evening all PASS (S3, S4, S5, S6, S7, S8, S10 = T329 S7; §5.7); open: ux-review of S5 and S8 (emulator pictures). No tag yet.
 **Repo:** TRX64U-MultiCore — the host app (`host/app/`), the registry app (`apps/registry/`, `vendor/mbedtls/`), the host's gateware
 (T330), the core app's base (`coreapp/src/`).
 **Number:** T331.
@@ -177,3 +177,12 @@ unkept; `test_ecc.c`'s software case compares with the count before; T239.4.2 sa
   collect job was red (`no release bit-imp-trx64u-e000248096d09877`): the builder makes an import entry only for the pins of its trusted ref.
 - Host run of 3f3df7b71: WNS -0.169 ns in the ECC block (read address, RAM read, 33-bit add, RAM write data in one clock); 828937208 registers
   the result word: the host built (`bit-host-ad4239d9f6e45ff7`), clocks unchanged.
+
+### §5.7 Board test (2026-12-20 evening, Alex, the board test page)
+
+Host `trx64host_update_98ad7d53.txu` (the integration package that went to main as 0.3.6), installed by F3 and U. Ten cards, all PASS, no notes:
+update to 0.3.6 and the splash at the start (S8); F5 install of Vectrex twice with no wait at 100 % (S3, S4: the list loads and the core installs
+through the ECC and AES blocks; the pause of about 11 s after a6e8d24c9 is gone; times by stopwatch were not written down); the progress box on the
+plain background with the list hidden (S5); LEFT closes the Ethernet panel (S6); NTP off survives a restart and a download still works (S7); Atari
+800 XL 0.2.0, Apple IIe 0.4.0 and DDT Look Ma, No VIC 0.2.0 install from F5, start, and return to the host menu (S10, T329 S7). S5 and S8 still
+need their ux-review with emulator pictures.
