@@ -69,6 +69,15 @@ the medium's `part_flips` switch of `test_regclient.cc` and the control `rc_read
 Evidence: `tests/hostapp/run_regclient.sh` - `S17 PASS: a wrong SHA-256 leaves the old .cor and no .part; size, status, room, cut and cancel the same; a file that is no .cor is refused; stale .part / .old are cleaned`, `test_regclient: 312 checks, 0 failed`.
 Board stopwatch (S4's second half: no wait at 100 %) is the coordinator's.
 
+Board, 2026-12-20 (bundle run 50636047303, host `97527276`, the `.txu` through F3/U; Alex's video, a frame every 2 s): Amiga 0.5.0 (3,329,616 bytes)
+from F5: about 2-4 s at "Connecting to github.com" (before: about 15 s), about 35 s of bytes (about 95 KB/s), then about 11 s at 100 % (before: 25 s and more).
+The 11 s are a second read-back: `RegClient::act()` hands the new file to `RcEnv::boot_add()`, whose board side (`host/app/lib/regclient_board.cc`) ran
+`cor_large_verify()` - the whole `.cor` read from the SD card again and every part hashed in software (`coreapp/src/cor.cc:345`); S1 of T330 gave 84 % of
+"last byte to installed" to SHA-256. Both callers of `boot_add()` hand over a file whose whole SHA-256 matched the registry's entry (`fetch()`: the stream;
+`load()`: `file_sha()` of a cut `.part`), so the board side keeps only the header checks (`cor_probe()`, `cfw_probe()`: manifest and IDCODEs) and no longer
+hashes the parts. A file the File Browser adds keeps the full check (`hc_fo_add_full()`); the stamp `REGAPP_ABI` does not move (a comment of `regclient.h`).
+Board stopwatch after the change: open.
+
 ### §5.2 P1 lever 2 - one connection per host while F5 is open (#447, S2)
 
 `apps/registry/src/https.cc`: the TLS connection to a host stays open after its answer (HTTP/1.1 keep-alive, `Connection: keep-alive` in the request). A pool of at most

@@ -38,7 +38,9 @@ public:
         return k;
     }
     const BootCfg &boot() { return hc_cfg(); }
-    // The one full check (what the File Browser's add does, host_core_flow_fileops.cc hc_fo_add_full), then the line.
+    // The header checks (the manifest, the IDCODEs), then the line. The parts are not hashed again here (T331 P2, #444): both callers
+    // hand over a file whose whole SHA-256 matched the registry's entry (fetch(): the stream; load(): file_sha() of a cut .part).
+    // A file the File Browser adds has no such proof and keeps the full check (host_core_flow_fileops.cc hc_fo_add_full).
     int boot_add(const char *path, char *why, int whylen)
     {
         FileSource src(path);
@@ -50,9 +52,8 @@ public:
         if (r == COR_ERR_LARGE) {
             static CfwInfo cw;
             cfw_result_t cr = cfw_probe(src, cfw_host_idcode(), cw);
-            const char *w = "cannot read the package";
-            if (cr != CFW_OK || !cor_large_verify(src, ci, &w)) {
-                snprintf(why, whylen, "%s", cr != CFW_OK ? cfw_result_str(cr) : w);
+            if (cr != CFW_OK) {
+                snprintf(why, whylen, "%s", cfw_result_str(cr));
                 return 1;
             }
             snprintf(name, sizeof(name), "%s", cfw_title(cw));
