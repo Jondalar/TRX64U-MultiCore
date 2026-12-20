@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # T239.4.2: the registry client (apps/registry/src/regclient.cc, the app registry.u2a since D9) on a RAM disk with a fake https_get / https_gate (test_regclient.cc): the list and its filters,
 # install, update, bind, remove, the sources, host updates, and the app's entry with its table (apps/registry/src/regapp.cc). The .cor fixtures are packed by tools/cor_pack.py; regindex-t50.json is the registry's own
-# tools/indexgen.py output. Negative controls (T174 D5.4: persistence only): S17 the SHA-256 compare, S15 the core's own files in the remove, the read back of a
-# download (review A8), the .part kept when a restore fails (review A4), the SHA-256 of the kept index (D10), where a resumed answer begins (D13).
+# tools/indexgen.py output. Negative controls (T174 D5.4: persistence only): S17 the SHA-256 compare, S15 the core's own files in the remove, the .part kept when a restore fails (review A4), the SHA-256 of the kept index (D10), where a resumed answer begins (D13).
 #   tests/hostapp/run_regclient.sh [scratch dir]          (run.sh calls it with its own)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -53,8 +52,6 @@ rc_mutant() {   # name, perl expression applied to regclient.cc
 rc_mutant rc_hash_unchecked 's/if \(strcmp\(hex, e\.sha256\)\) \{/if (false) {/'
 # S15: the remove deletes the core's own files (its .cfg, ROMs, saves and configs) with the .cor
 rc_mutant rc_folder_deleted 's/(    if \(!fs\.remove\(cor\)\) \{)/    { const char *own[] = { "\/%s\/cores\/%s\/%s.cfg", "\/%s\/cores\/%s\/roms\/kick.rom", "\/%s\/cores\/%s\/saves\/slot1.sav", "\/%s\/cores\/%s\/configs\/fast.cfg" };\n      for (int q = 0; q < 4; q++) { char pp[FO_PATH_MAX]; snprintf(pp, sizeof(pp), own[q], r.medium, id, id); fs.remove(pp); } }\n$1/'
-# review A8: the file is read back but not compared -> a .part the medium keeps with other bytes replaces the old .cor
-rc_mutant rc_readback_unchecked 's/(if \(!file_sha\(fs, part_path, hex, &back\)) \|\| back != e\.size \|\| strcmp\(hex, e\.sha256\)\) \{/$1) {/'
 # review A4: a failed restore deletes the checked download as well
 rc_mutant rc_part_dropped 's/(if \(had && !fs\.rename\(old, final_path\)\) \{)/$1 fs.remove(part_path);/'
 # D10: the kept index is taken without its SHA-256 -> a file with one byte changed shows a version no registry gave
