@@ -133,3 +133,6 @@ master of the SDK; this repository holds a copy and a pin.
 - trx64-mc/core-example #26 (merge `4314df0`): `tools/sdk_pin.py`'s default repository and the pin documents name the foundation, `sdk.pin` is
   `sdk-0.7.0`; its pipeline was green (lint, the example's bitstream, app, .cor, emulator).
 - The forks atari800, apple2 and ddt_novic took it by an upstream merge (#2 each: `081909cc`, `242014fa`, `97245d2a`), their pipelines green.
+- The branch's first pipeline went red in apptests (loader): the loader tests link `libsvc.cc` without `screensvc.cc` (T335); the foundation's SDK lane
+  had not run them. Fixed in the foundation first (`31e3f48`: the loader builds link the service, the SDK lane's unit step runs `loader` too; api.md 4.19.5
+  says an own-volume core mutes in its hooks, the TRX64U firmware's finding; base 4.5 marked released), then synced here at `31e3f48`.
