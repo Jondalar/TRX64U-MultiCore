@@ -61,8 +61,8 @@ bytes and 25 s and more at "100 %". The 0.3.5 board test (2026-12-19) left four 
 ## §5 Built
 
 - **P3 / S5 (#435).** F5's progress is the SDK's flow page now, the one the format page draws: `update_download` fills a `TrxFlowData` (title, the step of
-  the download, bytes and percent, the step count, bar) and draws it on `fm` (`host/app/lib/hostui.cc:1685-1710`); the hand-made `trx_box` and its
-  five labels are gone. `fm` moved up to the F5 declarations (`hostui.cc:1576`). The bench's box hooks read the `box` member of `fm` (`hostui.cc:5480`, `:6347`).
+  the download, bytes and percent, the step count, bar) and draws it on `fm` (`host/app/lib/hostui.cc:1697-1721`); the hand-made `trx_box` and its
+  five labels are gone. `fm` moved up to the F5 declarations (`hostui.cc:1576`). The bench's box hooks read the `box` member of `fm` (`hostui.cc:5533`, `:6401`).
   Pictures (menu simulator, 1080p and 480p): `f5_busy_1080.png`, `f5_busy_480.png` in the coordinator's scratchpad `t331ui/`: the list is hidden,
   the box centred on the solid page. ue2emu picture and ux-review: coordinator.
 - **P4 / S6 (#434).** Cause: the redraw of a key is decided by `g_changed` and a fingerprint that does not hold the page flags `wm_mode` / `em_mode`
@@ -79,7 +79,7 @@ bytes and 25 s and more at "100 %". The 0.3.5 board test (2026-12-19) left four 
   `tests/hostapp/host_rig.h`, `hostcore_stubs.cc`; the golden `render/golden/hostrows.txt` has the new row. Run once: `test_hostapi` (2446 checks) and
   `test_hostcore` (1896) pass. Pictures: `ntp_tab2_on.png`, `ntp_tab2_off.png`, `ntp_tab2_480p.png`. Board: T239.4.2 S5.
 - **P6 / S8 (#441, D2).** The splash is the picture of issue #441 (960x540, `host/app/splash/splash.png`), shown first at the host app's start and held until
-  the menu is built and at least `SPLASH_MS` = 2000 ms since it came up; a key ends the wait and is not passed on (`host/app/lib/hostui.cc:215-228` state,
+  the menu is built and at least `SPLASH_MS` = 2000 ms since it came up; a key ends the wait and is not passed on (`host/app/lib/hostui.cc:216-224` state,
   `:4905-4941` `snap_poll_keys` / `splash_show` / `splash_hold`, `:5110-5118` shown in `startup()`, `:5166-5168` held before the first menu frame). It is in the
   format the host already has for pictures, the saved menu's (menusnap.cc: RGB565, RLE, header with length and CRC, key 0), put on the layer as that one is
   (`ms_load` into layer buffer 1, `trx_lv_show_picture`), so no PNG decoder is added. `host/app/splash/make_splash.py` makes `host/app/lib/hostsplash.h` from the
