@@ -68,7 +68,19 @@ def main(argv=None):
     for path, mode in sorted(theirs.items()):
         data = git(a.foundation, "show", "%s:%s" % (full, path), text=False)
         dest = os.path.join(ROOT, path)
-        old = open(dest, "rb").read() if os.path.isfile(dest) else None
+        if mode == "120000":                   # a symlink: the blob is its target
+            target = data.decode()
+            if os.path.islink(dest) and os.readlink(dest) == target:
+                same += 1
+                continue
+            changed.append(("new" if not os.path.lexists(dest) else "changed", path))
+            if not a.check:
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                if os.path.lexists(dest):
+                    os.unlink(dest)
+                os.symlink(target, dest)
+            continue
+        old = open(dest, "rb").read() if os.path.isfile(dest) and not os.path.islink(dest) else None
         want_x = mode == "100755"
         if old == data and (old is None or bool(os.stat(dest).st_mode & 0o100) == want_x):
             same += 1
