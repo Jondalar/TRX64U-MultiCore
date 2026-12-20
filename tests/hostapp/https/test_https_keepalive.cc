@@ -7,6 +7,7 @@
 //   K5: a cancel in the body ends the connection (the next request is a clean one); https_close_all ends them all
 //   K6: D13: a range request on a kept connection
 //   test_https_keepalive PORT_A PORT_B
+#include <signal.h>
 #include "https.h"
 #include "https_port.h"
 #include "stub_ctl.h"
@@ -45,6 +46,7 @@ int main(int argc, char **argv)
 {
     if (argc != 3) { fprintf(stderr, "usage: test_https_keepalive PORT_A PORT_B\n"); return 2; }
     PA = atoi(argv[1]); PB = atoi(argv[2]);
+    signal(SIGPIPE, SIG_IGN);   // a write to a connection the server has reset (the close_notify after K2's close) is an error here, as on the board's lwIP, not a signal that ends the test (Linux)
     stub_net = true; stub_real_clock = true; trng_fake_health = true;
     stub_dns["github.com"] = "127.0.0.1";
     stub_dns["release-assets.githubusercontent.com"] = "127.0.0.1";
