@@ -1182,6 +1182,7 @@ int https_get_from(const char *url, int64_t from, int64_t *start, https_sink sin
     return at ? 206 : 200;
 }
 int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen) { return https_get_from(url, 0, 0, sink, ctx, why, whylen); }
+void https_close_all(void) {}                                           // T331 P1: the client's destructor ends the kept connections
 // The board's RcEnv (regclient_board.cc BoardEnv) over the bench's tree: the media of its root, the boot menu of the core, the .cor checks of cor.cc.
 // g_rig_src_save_fail: the list of sources cannot be stored; g_rig_boot_remove_fail: the boot menu refuses to drop a line.
 int g_rig_src_save_fail, g_rig_boot_remove_fail;

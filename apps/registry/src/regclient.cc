@@ -986,6 +986,7 @@ static void read_free(RcRead *rd)
 
 RegClient::~RegClient()
 {
+    https_close_all();                                              // T331 P1 (#447): F5 closes: the kept TLS connections end
     read_free(read_);
 }
 
