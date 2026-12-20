@@ -76,6 +76,9 @@ The 11 s are a second read-back: `RegClient::act()` hands the new file to `RcEnv
 "last byte to installed" to SHA-256. Both callers of `boot_add()` hand over a file whose whole SHA-256 matched the registry's entry (`fetch()`: the stream;
 `load()`: `file_sha()` of a cut `.part`), so the board side keeps only the header checks (`cor_probe()`, `cfw_probe()`: manifest and IDCODEs) and no longer
 hashes the parts. A file the File Browser adds keeps the full check (`hc_fo_add_full()`); the stamp `REGAPP_ABI` does not move (a comment of `regclient.h`).
+What is given up, deliberately (Alex, 2026-12-20, translated: "you proposed that earlier, no longer doing the SHA256 because the registry does it
+for us"): the install no longer finds a `.cor` whose parts disagree with its own manifest (its publisher's `cor_pack` writes both) nor bytes the SD card
+did not keep as written; a menu start trusts the entry (`host_core.cc:813`, `verify = false`), so neither is caught before the start reads the file.
 Board stopwatch after the change: open.
 
 ### §5.2 P1 lever 2 - one connection per host while F5 is open (#447, S2)
