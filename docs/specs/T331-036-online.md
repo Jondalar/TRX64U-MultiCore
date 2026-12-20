@@ -59,3 +59,5 @@ bytes and 25 s and more at "100 %". The 0.3.5 board test (2026-12-19) left four 
 - The SHA-256 block (T330 D4, the second block) is not one of the three levers; it stays in D4's list after ECC.
 
 ## §5 Built
+
+- **P7 / S9 (2026-12-20).** `ui_message` (`coreapp/src/ui.cc:1991`) takes a call for the box that stands (same title, same bad flag, same foot, no picture question) as a text change: `lv_label_set_text` on the label, the panel height recomputed, `lv_refr_now`; shell and box are built only when none stands or it is another box (`g_msg_built_foot` remembers the foot). The restore path (`mediamounts.cc` mount_restore -> `BoardUi::message`) is generic and unchanged. Test line: none - no Mac-side unit or render test counts the builds of `ui_message` (menusim only raises one message, `--message`); S9 is checked by the coordinator in ue2emu. Not built or run here (no `tools/dev.sh`).
