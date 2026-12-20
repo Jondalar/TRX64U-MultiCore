@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""T330: reference AES-128 block encrypt and GHASH product (NIST SP 800-38D Algorithm 1), self-written.
+  ref_aesgcm.py          check the reference against the published known answers
+  ref_aesgcm.py sbox     print the S-box as the Verilog case body (used to generate host/crypto_aesgcm.v)
+  ref_aesgcm.py vectors  write host/sim/crypto/vectors.vh (the bench's expected values)
+Every published value below is asserted against this code before anything is written, so a wrong reference stops here."""
+import sys, os
+
+def xt(a):
+    a <<= 1
+    return (a ^ 0x11b) & 0xff if a & 0x100 else a
+
+def gmul8(a, b):
+    r = 0
+    while b:
+        if b & 1: r ^= a
+        a = xt(a); b >>= 1
+    return r
+
+def make_sbox():
+    sb = []
+    for x in range(256):
+        inv = 0 if x == 0 else next(y for y in range(1, 256) if gmul8(x, y) == 1)
+        r = inv
+        for k in range(1, 5):
+            r ^= ((inv << k) | (inv >> (8 - k))) & 0xff
+        sb.append(r ^ 0x63)
+    return sb
+SB = make_sbox()
+
+def expand(key):
+    w = [list(key[4*i:4*i+4]) for i in range(4)]
+    rc = 1
+    for i in range(4, 44):
+        t = list(w[i-1])
+        if i % 4 == 0:
+            t = [SB[t[1]] ^ rc, SB[t[2]], SB[t[3]], SB[t[0]]]
+            rc = xt(rc)
+        w.append([a ^ b for a, b in zip(w[i-4], t)])
+    return [sum(w[4*r:4*r+4], []) for r in range(11)]
+
+def aes128(key, pt):
+    rk = expand(key)
+    s = [a ^ b for a, b in zip(pt, rk[0])]
+    for r in range(1, 11):
+        s = [SB[b] for b in s]
+        s = [s[4*((c + rr) % 4) + rr] for c in range(4) for rr in range(4)]
+        if r != 10:
+            o = []
+            for c in range(4):
+                a = s[4*c:4*c+4]
+                o += [xt(a[0]) ^ xt(a[1]) ^ a[1] ^ a[2] ^ a[3], a[0] ^ xt(a[1]) ^ xt(a[2]) ^ a[2] ^ a[3],
+                      a[0] ^ a[1] ^ xt(a[2]) ^ xt(a[3]) ^ a[3], xt(a[0]) ^ a[0] ^ a[1] ^ a[2] ^ xt(a[3])]
+            s = o
+        s = [a ^ b for a, b in zip(s, rk[r])]
+    return bytes(s)
+
+def gmul(x, y):
+    """SP 800-38D Algorithm 1 on 16-byte strings; bit 0 is the top bit of byte 0"""
+    X = int.from_bytes(x, 'big'); V = int.from_bytes(y, 'big'); Z = 0
+    for i in range(128):
+        if (X >> (127 - i)) & 1: Z ^= V
+        V = (V >> 1) ^ (0xE1 << 120 if V & 1 else 0)
+    return Z.to_bytes(16, 'big')
+
+def xor(a, b): return bytes(p ^ q for p, q in zip(a, b))
+h = bytes.fromhex
+# FIPS-197 C.1 and Appendix B
+assert aes128(h('000102030405060708090a0b0c0d0e0f'), h('00112233445566778899aabbccddeeff')) == h('69c4e0d86a7b0430d8cdb78070b4c55a')
+assert aes128(h('2b7e151628aed2a6abf7158809cf4f3c'), h('3243f6a8885a308d313198a2e0370734')) == h('3925841d02dc09fbdc118597196a0b32')
+# SP 800-38A F.1.1
+K = h('2b7e151628aed2a6abf7158809cf4f3c')
+ECB = [('6bc1bee22e409f96e93d7e117393172a', '3ad77bb40d7a3660a89ecaf32466ef97'),
+       ('ae2d8a571e03ac9c9eb76fac45af8e51', 'f5d3d58503b9699de785895a96fdbaaf'),
+       ('30c81c46a35ce411e5fbc1191a0a52ef', '43b1cd7f598ece23881b00e3ed030688'),
+       ('f69f2445df4f9b17ad2b417be66c3710', '7b0c785e27e8ad3f8223207104725dd4')]
+for p, c in ECB: assert aes128(K, h(p)) == h(c)
+
+def ghash(H, A, C):
+    pad = lambda b: b + bytes((-len(b)) % 16)
+    data = pad(A) + pad(C) + (len(A)*8).to_bytes(8, 'big') + (len(C)*8).to_bytes(8, 'big')
+    y = bytes(16); steps = []
+    for i in range(0, len(data), 16):
+        xx = xor(y, data[i:i+16]); y = gmul(xx, H); steps.append((xx, H, y))
+    return y, steps
+# McGrew/Viega test case 2: K = 0, IV = 0, P = 0^128
+K2 = bytes(16); H2 = aes128(K2, bytes(16)); assert H2 == h('66e94bd4ef8a2c3b884cfa59ca342b2e')
+C2 = h('0388dace60b6a392f328c2b971b2fe78')
+assert aes128(K2, bytes(12) + h('00000002')) == C2
+S2, steps2 = ghash(H2, b'', C2)
+assert xor(S2, aes128(K2, bytes(12) + h('00000001'))) == h('ab6e47d42cec13bdf53a67b21257bddf')
+# test case 4
+K4 = h('feffe9928665731c6d6a8f9467308308'); H4 = aes128(K4, bytes(16)); assert H4 == h('b83b533708bf535d0aa6e52980d53b78')
+C4 = h('42831ec2217774244b7221b784d0d49ce3aa212f2c02a4e035c17e2329aca12e21d514b25466931c7d8f6a5aac84aa051ba30b396a0aac973d58e091')
+A4 = h('feedfacedeadbeeffeedfacedeadbeefabaddad2')
+S4, steps4 = ghash(H4, A4, C4)
+assert xor(S4, aes128(K4, h('cafebabefacedbaddecaf88800000001'))) == h('5bc94fbc3221a5db94fae95ae7121a47')
+
+AES = [('000102030405060708090a0b0c0d0e0f', '00112233445566778899aabbccddeeff')] + \
+      [('2b7e151628aed2a6abf7158809cf4f3c', p) for p, _ in ECB] + [('2b7e151628aed2a6abf7158809cf4f3c', '3243f6a8885a308d313198a2e0370734')] + \
+      [('00000000000000000000000000000000', '00000000000000000000000000000000'),
+       ('feffe9928665731c6d6a8f9467308308', '00000000000000000000000000000000')]
+if sys.argv[1:] == ['sbox']:
+    for i, v in enumerate(SB): print("            8'h%02x: sb = 8'h%02x;" % (i, v))
+elif sys.argv[1:] == ['vectors']:
+    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'vectors.vh')
+    with open(out, 'w') as f:
+        f.write('// generated by ref_aesgcm.py vectors (the values asserted there against the published documents); do not edit\n')
+        for k, p in AES:
+            f.write("`AES(128'h%s, 128'h%s, 128'h%s)\n" % (k, p, aes128(h(k), h(p)).hex()))
+        for x, hh, y in steps2 + steps4:
+            f.write("`GHM(128'h%s, 128'h%s, 128'h%s)\n" % (x.hex(), hh.hex(), y.hex()))
+    print('wrote', out, len(AES), 'aes,', len(steps2) + len(steps4), 'ghash')
+else:
+    print('ok: all published known answers hold')
