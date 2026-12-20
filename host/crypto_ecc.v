@@ -12,7 +12,8 @@
 // (the same multiplier), one pass p*m shifted down a word; n+2 steps a pass, one step a clock through a 6-stage pipeline (four 16x16
 // products in DSP48, their sum, + t, + carry); the carry is the only loop. Then t (n+1 words) is reduced once: a compare pass t-p, a copy
 // pass writing t or t-p to DST. Add: t = A+B (carry in t[n]), the same reduce. Sub: t = A-B, DST = t+p when it borrowed, else t. The word
-// passes of add, sub and the reduce take two clocks a word. Cycles from the CTRL write to busy = 0 are in the bench report (tb_ecc).
+// passes of add, sub and the reduce take two clocks a word. Clocks from the CTRL write to busy = 0 (tb_ecc, the same for every operand):
+//   n = 8 (256 bit): Montgomery 355, add 54, sub 35.   n = 12 (384 bit): Montgomery 627, add 78, sub 51.
 `timescale 1ns / 1ps
 module crypto_ecc (
     input  wire        clk,
