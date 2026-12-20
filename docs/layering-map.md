@@ -101,7 +101,7 @@ Both are a **build state of the host, not a property of a core.** `ci/lib.sh:196
 None of these six files has a single `ifdef`, so leaving them out is not a switch: it needs a new
 `layer2_c64u.v` with the port list of the core's `top.v` copy (247 ports on 2026-10-16).
 
-## So what can "vanilla" be
+## So what can "vanilla" be (state of 2026-10-16, the partitioned host; history since T284)
 
 - **Free today, no change to the host files:** REU, sampler, turbo, the 8-SID reDIP, the
   cartridge port, the 1541 drive A, the IEC bus. That is the P1 set of T103, estimated at

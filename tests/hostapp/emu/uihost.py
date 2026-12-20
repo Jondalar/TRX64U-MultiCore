@@ -287,7 +287,7 @@ try:
         st, a = intent(do='op', item='entry.start', target=ent[0]['id']); check(a.get('r') == 'taken', 'op entry.start taken')
         ctl('wait 20000')
         txt = open(os.path.join(out, 'emu.log'), errors='replace').read()
-        check('icap: the partial of' in txt, 'the start ran the same sequence as the key script (icap partial found)')
+        check('[host] staging:' in txt, 'the start ran the same sequence as the key script (the large core is staged: host_core.cc, T297 S7)')
     else:
         print('  (no entry in the boot menu to start)')
 finally:
