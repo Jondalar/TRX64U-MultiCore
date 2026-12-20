@@ -80,10 +80,21 @@ module crypto_ecc (
 
 
     wire        alu_wr   = (state == S_ALU) && ph;
-    wire        e_wen    = alu_wr && wr_d;
-    wire [7:0]  waddr    = busy ? (dbase + {4'd0, aj}) : addr[9:2];
-    wire [31:0] wd       = busy ? ares[31:0] : {4{wdata}};
-    wire [3:0]  lane     = busy ? {4{e_wen}} : (wr_ram ? (4'b0001 << addr[1:0]) : 4'b0000);
+    // T330 D6 timing (host run of 3f3df7b71, WNS -0.169 ns: the read address, the RAM read, the 33-bit add and the RAM's write data in one
+    // clock): the result word is registered and written one clock later, beside the next word's first read (an address of another slot or word,
+    // slots are 12 words apart); the last word of a pass is written in S_ADN, before the next pass reads. The clock counts stay.
+    reg         aw_d = 1'b0, aw_t = 1'b0;                    // a result word waits for the RAM (DST) or for t
+    reg  [3:0]  aw_a = 4'd0;
+    reg  [31:0] aw_wd = 32'd0;
+    always @(posedge clk) begin
+        aw_d  <= alu_wr && wr_d;
+        aw_t  <= alu_wr && wr_t;
+        aw_a  <= aj;
+        aw_wd <= ares[31:0];
+    end
+    wire [7:0]  waddr    = busy ? (dbase + {4'd0, aw_a}) : addr[9:2];
+    wire [31:0] wd       = busy ? aw_wd : {4{wdata}};
+    wire [3:0]  lane     = busy ? {4{aw_d}} : (wr_ram ? (4'b0001 << addr[1:0]) : 4'b0000);
     always @(posedge clk) if (lane[0]) m0[waddr] <= wd[7:0];
     always @(posedge clk) if (lane[1]) m1[waddr] <= wd[15:8];
     always @(posedge clk) if (lane[2]) m2[waddr] <= wd[23:16];
@@ -108,9 +119,9 @@ module crypto_ecc (
     wire [63:0] s6 = pt + {32'd0, cc};
     wire        mac_we = v[4] && (pk != K_M) && !((pk == K_P3) && (jt4 == 4'd0));
     wire [3:0]  mac_wa = (pk == K_P3) ? jt4 - 4'd1 : jt4;
-    wire        t_we = (state == S_ALU) ? (alu_wr && wr_t) : mac_we;
-    wire [3:0]  t_wa = (state == S_ALU) ? aj : mac_wa;
-    wire [31:0] t_wd = (state == S_ALU) ? ares[31:0] : s6[31:0];
+    wire        t_we = aw_t || mac_we;                     // never both: the MAC writes only while v runs, which S_ALU and S_ADN wait for
+    wire [3:0]  t_wa = aw_t ? aw_a : mac_wa;
+    wire [31:0] t_wd = aw_t ? aw_wd : s6[31:0];
     always @(posedge clk) if (t_we) tm[t_wa] <= t_wd;
 
     task start_alu(input [2:0] j);
