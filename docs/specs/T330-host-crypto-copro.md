@@ -117,8 +117,8 @@ Nothing yet.
   it last wrote (TLS switches between the two directions' keys). SHA-256 and ECC get pages and CAPS2 bits of their own later (D4).
 - **AES-GCM block built (2026-12-20, branch `t330-aesgcm` over `t284-large-host`; not pushed).**
   - Gateware `host/crypto_aesgcm.v`: AES-128 in 11 clocks (one clock expands round 1's key, then one round per clock with the round key
-    one round ahead in a register, so the state's path holds no key S-box); GHASH 8 bits of X per clock (16 clocks); 20 S-boxes as LUT
-    case tables, no block RAM. yosys `synth_xilinx` estimate: 2,556 LUT, 376 MUXF7, 168 MUXF8, 1,049 FF; longest path 7 nodes
+    one round ahead in a register, so the state's path holds no key S-box); GHASH 8 bits of X per clock (16 clocks); 20 S-boxes as case
+    tables (Vivado maps most of them to block ROM, below). yosys `synth_xilinx` estimate: 2,556 LUT, 376 MUXF7, 168 MUXF8, 1,049 FF; longest path 7 nodes
     (`abc -lut 6`, the state's round). Vivado's numbers and the timing of `cpu_clk` come from the branch's run.
   - Bench `host/sim/crypto/run.sh` (reference `ref_aesgcm.py`, every published value asserted there): `PASS tb_aesgcm errors=0 checks=31`
     (FIPS-197 C.1 and B, SP 800-38A F.1.1, the GCM spec's test cases 2 and 4: E(K,0) and every GHASH step, busy timing, key switch,
@@ -133,4 +133,8 @@ Nothing yet.
   - Size: +1,196 bytes of text (aes +96, gcm +284, driver 816), +4 data, +40 bss: `registry.u2a` from 49 to 50 clusters of 4 KiB on
     `/Flash` expected (a plain file, no run of clusters needed). The free clusters of `/Flash` are a sum (T297 §5.2): the largest free
     run is not known.
-  - Open: the branch's Vivado run (timing, LUT), the RISC-V build, S2 and S6 on the board.
+  - Vivado, run 50612818911 (`8abc2c1ec`, green, every job): host `host-8707055adf7ce861`, WNS +0.375 ns, 13,336 LUT (40.9 %; +1,246
+    against T284's 12,090), 15,893 FF, 28.5 of 75 block-RAM tiles (+4.5); the block itself 1,213 LUT, 1,058 FF, 9 RAMB18 (Vivado put the
+    S-box tables into block ROM, which is why it is half of yosys' LUT estimate). The unit `crypto` ran in the apptests (`test_crypto: ok`);
+    registry.u2a was built in the host lane.
+  - Open: S2 and S6 on the board.
