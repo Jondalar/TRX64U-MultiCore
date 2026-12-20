@@ -155,6 +155,10 @@ unkept; `test_ecc.c`'s software case compares with the count before; T239.4.2 sa
 - `tests/hostapp/emu_t328.sh` (Mac, ue2emu v0.8.2, images of this branch): `PASS T328 walk 480p60/720p60/1080p60: F8 tabs 1-4,
   Ethernet page, tab 3, tab 4, F5, <-, F1; registry.u2a loaded and given back`, `PASS T239.4.2 D9 repair`, heap `5016 KB before load,
   4683 KB after open (min ever 4677 KB)`. Tab 2 at 480p shows its five rows and the help text.
-- Not run: `emu_host.sh` (host -> vc20 -> menu): the emulator kit's `vc20.cor` is a 0.3.x partial core, refused since T284; on the
-  builder `tools/dev.sh emu` links no `vc20.app` since T284 (`list-own-app` is empty) and has no ue2emu image v0.8.2.
+- `tests/hostapp/emu_host.sh` (Mac, the kit made as the matrix's host-emu job makes it: `ci/emu_kit.sh` with the vc20.cor and vc20.elf of the
+  integration run's `deliver-vc20` artifact, version `0.5.0-dev+27f8d817`): `PASS host->vc20->menu->host`, the picture, T221, T198, T223, T211 and
+  T294 flows. `tools/dev.sh emu` takes this path now: since T284 the build stage links no `vc20.app` (`list-own-app` is empty) and the builder
+  has no ue2emu image v0.8.2, so the host's emulator scripts run on the Mac with that kit.
+- `tests/hostapp/render/run.sh` (Mac): `PASS T328 S4: rows per tab 11, 5, 7 (6 without the lock) and 3`, MODES 0 pages cut in six modes
+  (the first push's integration tier was red here: the bench still counted four rows on tab 2).
 - trx64u pin: `fw-v0.4.3-70db4608` (Alex 2026-12-20: "Boy ja ... einfach annehmen.").

@@ -3619,7 +3619,7 @@ static void scenarios_t328(const char *out)
     // S4, S5, S8, S9, S10: the tabs
     {
         hostui_test_key(KEY_F8);
-        static const int want_n[4] = { 11, 4, 7, 3 };
+        static const int want_n[4] = { 11, 5, 7, 3 };   // T331 P5: tab 2 has the NTP row
         bool strip = true, rows = true, sel = true, nogap = true, info = true;
         for (int tab = 1; tab <= 4; tab++) {
             hostui_test_key('0' + tab);
@@ -3645,7 +3645,7 @@ static void scenarios_t328(const char *out)
         t328("S4", strip, "the four tabs 1 Host menu, 2 Network, 3 Flash, 4 Registries; the digit marks its tab");
         t328("S5", nogap, "the first row or data box starts under the strip with no title or line between (gap <= 24 px)");
         t328("S8", info, "the info line has the selected row's help on every tab that has rows");
-        t328("S4", rows && sel, "rows per tab 11, 4, 7 (6 without the lock) and 3; the selection index stays inside the shown rows");
+        t328("S4", rows && sel, "rows per tab 11, 5, 7 (6 without the lock) and 3; the selection index stays inside the shown rows");
     }
     // S6: tab 1 rows and the divider
     {
@@ -4336,9 +4336,9 @@ static void modes_pages(const char *out)
             page(tn);
             int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0, first_y1 = 0;
 #if HOSTAPP_FLASH_LOCK
-            const int want_rows[] = { 11, 4, 7, 3 };
+            const int want_rows[] = { 11, 5, 7, 3 };   // T331 P5: tab 2 has the NTP row
 #else
-            const int want_rows[] = { 11, 4, 6, 3 };
+            const int want_rows[] = { 11, 5, 6, 3 };
 #endif
             MCHECK(hostui_test_set_geo(-3, &px1, &py1, &px2, &py2));
             if (tab == 1) {                                               // the Boot behaviour note is up: it stands in place of the info text, not over it
