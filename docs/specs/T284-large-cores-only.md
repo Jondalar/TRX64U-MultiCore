@@ -1,7 +1,7 @@
 # T284 — From 0.4.x every core is a large core: the host has no partition, and it refuses a partial .cor
 
-**Status:** PROPOSED (2026-12-04, Alex): D1 is Alex's decision, announced in discussion #233; §5 is the list of every place
-that changes. Q1-Q4 open, asked one at a time.
+**Status:** IN PROGRESS (2026-12-19, Alex: "Dann los", D6): built as one bundle on `t284-large-host`. PROPOSED 2026-12-04 (Alex):
+D1 is Alex's decision, announced in discussion #233; §5 is the list of every place that changes.
 **Repo:** TRX64U-MultiCore — the host's gateware (floorplan, partition, decoupler), the host application, the core application
 and SDK, the cores that are DFX today, tools, CI, documentation. TRX64-Ultimate (`trx64u.cor`) is large already and not
 touched from here.
@@ -124,6 +124,19 @@ Open, one at a time:
 
 - TRX64-Ultimate (`trx64u.cor`) and `trx64g.cor`: imported by pin (`release/imports/`), large already.
 - Rewriting the history in done specs and archived notes: they stay as they were written.
+
+## Build state (2026-12-20, night)
+
+- All part branches are merged into `t284-large-host` (gateware, CI, core app, host app, docs, the final pass, D7, D8). Four review
+  agents read the whole diff against integration; their findings are fixed on the branch.
+- Large-core keys: all 15 mono keys computed with integration's tree and with the branch, in the pinned CI image on the builder:
+  equal ("KEYS_EQUAL"). `tools/vivado_lib.tcl` keeps a stale comment (line 186, `ci/bitstream_layers.sh`): the file is hashed raw
+  into every large key (D7).
+- Open, blocks the host's Vivado run: the builder computes entry names with integration's key code (`KEYCODE_REF=integration`,
+  T239.1). Integration's `host_key` needs a `reference:` line in `host/layers.txt`, which the branch no longer has, so the builder's
+  key run of this branch fails (`ooc_key: host/layers.txt has no section core:`), and the branch's host name differs from
+  integration's anyway. Either the builder takes the branch's key code for this build, or the key code reaches integration first.
+  Alex decides.
 
 ## §5 Where we have to touch (the list)
 
