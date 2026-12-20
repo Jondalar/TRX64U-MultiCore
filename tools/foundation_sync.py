@@ -11,6 +11,11 @@ deleted; then the count of the files that stayed the same.
 --check writes nothing and exits 1 when any file would change.
 
 A fix of these files goes to the foundation first, then comes here with this sync.
+
+Run it at each SDK release of the foundation, with the release's commit (its sdk.pin source_commit), and move sdk.pin to that release in the
+same change (tools/sdk_pin.py <release> --repository trx64-mc/sdk-foundation). The core lanes take a newer foundation release by themselves
+(T303 D10, the dispatcher's tools/sdk_pin.py --resolve); the host app and the generic core app are built from these sources, so without the
+sync they stay on the older SDK until it runs.
 """
 import argparse
 import os

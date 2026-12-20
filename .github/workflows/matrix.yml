@@ -86,7 +86,7 @@ jobs:
         run: |
           echo "CI_HANDOFF=$RUNNER_TEMP/handoff" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/handoff"
-      # T303 D10 (Alex: "When we make an SDK release, it shall apply automatically at the next build."): the newest published sdk-X.Y.Z of the builds repository, when it is newer
+      # T303 D10 (Alex: "When we make an SDK release, it shall apply automatically at the next build."): the newest published sdk-X.Y.Z of trx64-mc/sdk-foundation (T334 D3), when it is newer
       # than the committed sdk.pin (the floor, and the answer when the repository cannot be read). Resolved once, here; the plan reads SDK_PIN and compares it with the release the base's
       # package was built against (its artifact sdk-record): only a different one counts as a changed sdk.pin (the core and host apps are built). The job sdk-pin takes the release and its SHA-256 from this job's outputs, so a release published during the run cannot split it.
       - name: SDK release of this run (T303 D10)

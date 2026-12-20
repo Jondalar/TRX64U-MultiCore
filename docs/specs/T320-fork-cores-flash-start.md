@@ -69,7 +69,7 @@ No negative control beyond S1's: the core's ROM writes no flash and persists not
 - **D3 (coordinator): MultiCore's own large cores keep their copies.** They work; moving them is not part of this.
 - **D4: core-example takes the core's ROM under the host's name.** A block file of the manifest may be `"<source>=<name>"`; `[block.host]` names
   `"bootrom_core_pkg.vhd=bootrom_pkg.vhd"`, so `host/gideon_vhdl.tcl` (`bootrom_pkg.vhd`) reads it unchanged. The automatic sync
-  (`ci/sdk_pin_push.py`, T303 D10) runs core-example's own script and manifest from its `main`; MultiCore has no copy of either. So the change lives
+  (`ci/sdk_pin_push.py`, T303 D10; removed by T334 D3: the foundation's release job moves the pin alone, the sync runs by hand) runs core-example's own script and manifest from its `main`; MultiCore has no copy of either. So the change lives
   in core-example and holds for every later sync.
 - **D5: the freshness check compares content, not history.** `tools/check_bootrom_fresh.sh` was red when the last commit of `host/bootrom/` came
   after the last commit of `host/bootrom_pkg.vhd`. D1 changes the source and leaves the host's package byte-identical, so git has no package commit
@@ -116,7 +116,7 @@ No negative control beyond S1's: the core's ROM writes no flash and persists not
   0. `ci/lint.sh tree`: "lint tree: green" (FROM files, ownership, new_core, build scripts, syntax). `ci/lint.sh core:example`: "lint core:example:
   green"; its stage `build/example/stage/host/bootrom_pkg.vhd` has sha256 `6fbb8b0b...`. A sync against `ed70e2096` (no core package) stops:
   "path 'host/bootrom_core_pkg.vhd' ... not in 'ed70e2096...'". So core-example's branch merges only after this repository's `main` has T320,
-  and its sync is redone against that `main` commit (by hand, or by the next `sdk-pin-push`, which runs only when an SDK release is published).
+  and its sync is redone against that `main` commit (by hand; the `sdk-pin-push` named here was removed by T334 D3).
 - **S5 (done):** `docs/dev/core-guide.md` section 5 "The boot ROM" (title of section 5 extended), `PROVENANCE.md` (Boot ROM row), the header of
   `host/bootrom/bootrom.c`; core-example `docs/upstream/layout.md` (Blocks: the host row and the paragraph "The boot ROM"), the manifest's comment.
   core-example's copy of the core guide (`docs/upstream/multicore/core-guide.md`) gets the new section with the next sync after the merge.
