@@ -13,7 +13,7 @@ itself, the way you want it".
 **Depends on:** T268 (the REST input path in the base: `restinput.cc`), T239.3 (the SDK, the io group of base 3.3), T323 (the last minor, 4.3).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): Built 12-20 on fw/t333-lib-input, units restinput and corelib pass; open: review, PR, SDK 0.6.8, U46 board (S8)
+Open (one line, as in the TODO table): On main in 0.3.6 (#454); sdk-0.6.8 published by hand 12-20 (T303); open: U46 board (S8)
 
 ---
 

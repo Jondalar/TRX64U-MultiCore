@@ -1,6 +1,6 @@
 # T331 — 0.3.6: the host gets every core from the registry quickly, and the 0.3.5 board findings are fixed
 
-**Status:** IN PROGRESS (2026-12-20).
+**Status:** IN PROGRESS (2026-12-20): on main as 0.3.6 (PR #456 into integration, release PR #457, pre-release `main-5f0fa5ca`; Alex: "Durch bis Main"); open: the board stopwatch after a6e8d24c9 (S4), ux-review of S5 and S8, S7 on the board, S10 (T329 S7). No tag yet.
 **Repo:** TRX64U-MultiCore — the host app (`host/app/`), the registry app (`apps/registry/`, `vendor/mbedtls/`), the host's gateware
 (T330), the core app's base (`coreapp/src/`).
 **Number:** T331.
