@@ -53,7 +53,6 @@ jobs:
       fundamental: ${{ steps.dispatch.outputs.fundamental }}
       sdk: ${{ steps.dispatch.outputs.sdk }}
       sdk_tests: ${{ steps.dispatch.outputs.sdk_tests }}     # T239.6 D20: the SDK lane's tests; false when it runs only for the host lane's link
-      sdk_release: ${{ steps.dispatch.outputs.sdk_release }}
       sdk_pin: ${{ steps.sdkpin.outputs.sdk_pin }}               # T303 D10: the SDK release every job of this run builds against, resolved once here
       sdk_pin_sha256: ${{ steps.sdkpin.outputs.sdk_pin_sha256 }}
       sdk_pin_note: ${{ steps.sdkpin.outputs.sdk_pin_note }}
@@ -327,7 +326,7 @@ jobs:
   # No marker (an upload that fails) = the next run of the tree tests again; never red.
   green:
     name: Green tree (T300 D6, T325)
-    permissions:     # the caller grants more (job sdk-pin-push); this job writes nothing
+    permissions:     # this job writes nothing
       contents: read
     needs: [dispatch, lint, keys, apptests, sims, sdk, host, host-bits, bits, core, emu, host-emu, ovtest-emu, cor, collect, package, update]
     if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.dispatch.outputs.tree != '' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && (needs.dispatch.outputs.package != 'true' || needs.package.result == 'success') && ((needs.dispatch.outputs.tested_by == '' && needs.lint.result == 'success' && needs.keys.result == 'success' && (needs.apptests.result == 'success' || (needs.apptests.result == 'skipped' && needs.dispatch.outputs.apptests != 'true'))) || (needs.dispatch.outputs.tested_by != '' && needs.lint.result == 'skipped' && needs.keys.result == 'skipped' && needs.apptests.result == 'skipped')) }}
@@ -448,82 +447,8 @@ jobs:
           python3 -c "import os, urllib.request as u; r = u.Request(os.environ['RUN_URL'], method='POST', headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'});
           print('cancel the run:', u.urlopen(r).status)" || echo "cancel the run: refused (a fork's token cannot)"
 
-  # T303 D2, D3 (T261 P2, D4): the package of the SDK lane as the release sdk-<sdk_version> of the builds repository, when the push is one to main and the version has no release
-  # yet (ci/sdk_release.py, the same decision the dispatcher took: its output sdk_release; ci/publish_sdk.py). One release per version, no per-commit pre-release. The environment
-  # `builds` lets only main in; the job runs the commit's own scripts with that environment's token.
-  sdk-release:
-    permissions:     # T239.5 D25: the stop step cancels the run
-      contents: read
-      actions: write
-    name: SDK release (T303)
-    needs: [dispatch, sdk]
-    if: ${{ !cancelled() && needs.sdk.result == 'success' && needs.dispatch.outputs.sdk_release == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    outputs:
-      published: ${{ steps.release.outputs.published }}     # true when this run made the release (written by ci/publish_sdk.py)
-      release: ${{ steps.release.outputs.release }}
-    runs-on: ubuntu-latest
-    environment: builds
-    container:
-      image: ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08
-    timeout-minutes: 30
-    env:
-      CI_BRANCH: ${{ github.ref_name }}
-      CI_REF_TYPE: ${{ github.ref_type }}
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Container paths
-        run: echo "CI_TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
-        with:
-          name: sdk
-          path: ${{ env.CI_TEMP }}/sdk-in
-      - name: SDK release
-        id: release
-        env:
-          MC_BUILDS_REPO: Jondalar/trx64mc-builds
-          BUILDS_TOKEN: ${{ secrets.BUILDS_TOKEN }}
-        run: python3 -I ci/publish_sdk.py --dir "$CI_TEMP/sdk-in" --sha "$GITHUB_SHA"
-      - name: The first red job ends the run (T239.5 D25)
-        if: ${{ failure() && github.workflow == 'Pipeline' }}     # the nightly runs go on to the end
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN_URL: ${{ github.api_url }}/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/cancel
-          RED_JOB: ${{ github.job }} ${{ join(matrix.*, ' ') }}
-        run: >-
-          echo "### ❌ red: $RED_JOB - it cancelled the rest of the run (T239.5 D25)" >> "$GITHUB_STEP_SUMMARY";
-          python3 -c "import os, urllib.request as u; r = u.Request(os.environ['RUN_URL'], method='POST', headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'});
-          print('cancel the run:', u.urlopen(r).status)" || echo "cancel the run: refused (a fork's token cannot)"
-
-  # T303 D10: the run that published sdk-<version> commits the sync with the new sdk.pin straight onto the main of trx64-mc/core-example (ci/sdk_pin_push.py), pushed with the App
-  # trx64-mc-publisher (T303 D9; REGISTRY_APP_ID, REGISTRY_APP_KEY; the App bypasses that repository's ruleset), which starts the example's own workflows. This repository has no
-  # such job: its builds take the newest published release themselves (job dispatch, step "SDK release of this run"). No credential = skipped with a warning (the release stays);
-  # no stop step: a push that failed is red here and in the summary, the published release and the run's package stay. No environment.
-  sdk-pin-push:
-    name: SDK pin push to core-example (T303)
-    needs: [dispatch, sdk-release]
-    if: ${{ !cancelled() && needs.sdk-release.result == 'success' && needs.sdk-release.outputs.published == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:     # the App's token does the push; the run's own token only reads this repository
-      contents: read
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Pin commits
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          REGISTRY_APP_ID: ${{ vars.REGISTRY_APP_ID }}
-          REGISTRY_APP_KEY: ${{ secrets.REGISTRY_APP_KEY }}
-          RELEASE: ${{ needs.sdk-release.outputs.release }}
-        run: |
-          set -o pipefail
-          python3 -I ci/sdk_pin_push.py --release "$RELEASE" --sha "$GITHUB_SHA" --checkout "$GITHUB_WORKSPACE" | tee pins.txt
-          { echo "### SDK pin push to core-example (T303)"; echo; sed 's/^/- /' pins.txt; } >> "$GITHUB_STEP_SUMMARY"
+  # T334 D3: the SDK is released by trx64-mc/sdk-foundation (tag sdk-<version>, which also moves the pin of trx64-mc/core-example); this repository
+  # takes the SDK sources from there (tools/foundation_sync.py) and publishes no SDK release of its own: the jobs sdk-release and sdk-pin-push are gone.
 
   # T303 D4, D5: the SDK our core lanes build against (the host lane: this run's SDK, T239.6 D20) - the release of this run (the newest published one, or sdk.pin's: T303 D10), fetched and checked (SHA-256 of the tarball, its VERSION against the pin) by
   # tools/sdk_pin.py; the artifact `sdk-pinned` is what ci/lane.sh reads as $CI_HANDOFF/sdk (the tarball and archives.sha256). No container: python and the network are all it needs.
@@ -1629,7 +1554,7 @@ jobs:
 
   summary:
     name: Result (the matrix)
-    needs: [dispatch, approve, lint, keys, apptests, green, sdk, sdk-pin, sdk-release, sdk-pin-push, host, sims, host-bits, bits, cor, core, emu, host-emu, ovtest-emu, collect, package, update, promote, prerelease]
+    needs: [dispatch, approve, lint, keys, apptests, green, sdk, sdk-pin, host, sims, host-bits, bits, cor, core, emu, host-emu, ovtest-emu, collect, package, update, promote, prerelease]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions:     # the step "The red job" lists the run's jobs and reads the red job's log (the logs endpoint needs actions: read)
@@ -1714,7 +1639,7 @@ jobs:
           needs = json.loads(os.environ["NEEDS"])
           # T239.5 D23: table 3, what was done (tables 1 and 2 are the dispatcher's, above)
           name = {"dispatch": "dispatcher", "approve": "approval of the builder's work", "lint": "lint", "keys": "key tests", "apptests": "application tests", "green": "green tree marker (T300 D6)",
-                  "sdk": "SDK lane", "sdk-release": "SDK release", "host": "host menu lane", "sims": "benches", "host-bits": "host gateware (builder)",
+                  "sdk": "SDK lane", "host": "host menu lane", "sims": "benches", "host-bits": "host gateware (builder)",
                   "bits": "core bitstreams (builder)", "cor": ".cor without a lane", "core": "core lanes", "emu": "emulator tests of the cores",
                   "host-emu": "emulator test of the host menu", "ovtest-emu": "emulator test of the overlay service", "collect": "package: collect the bitstreams",
                   "package": "package", "update": "update files", "promote": "package taken over and stamped (T276)", "prerelease": "pre-release"}
