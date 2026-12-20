@@ -98,6 +98,15 @@ public:
     virtual int sid_i2c_open() { return 0; }
     virtual void sid_i2c_write(uint8_t reg, uint8_t v) { (void)reg; (void)v; }
     virtual void sid_i2c_close() { }
+    // ---- base 4.4 (T333, svc_io.h): the keys and joystick lines of a library, on the sources of REST's machine:input (the board: restinput.h). The default is a host
+    // without those sources: the calls change nothing, keys_tap and input_held answer false.
+    virtual bool keys_tap(const uint8_t m[8], bool restore, uint8_t hold, uint8_t gap) { (void)m; (void)restore; (void)hold; (void)gap; return false; }
+    virtual void keys_press(const uint8_t m[8]) { (void)m; }
+    virtual void keys_release(const uint8_t m[8]) { (void)m; }
+    virtual void keys_release_all() { }
+    virtual void joy_set(int port, uint8_t pressed) { (void)port; (void)pressed; }
+    virtual void joy_release_all() { }
+    virtual bool input_held(uint8_t m[8], bool *restore, uint8_t joy[2]) { (void)m; (void)restore; (void)joy; return false; }
     enum { LIB_HOST_CANNOT_RUN = -0x7FFF };
 
 protected:

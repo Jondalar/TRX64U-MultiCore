@@ -14,6 +14,7 @@
 #include "gitinfo.h"
 #include "regset.h"
 #include "rest.h"
+#include "restinput.h"
 #include "hw.h"
 #include "itu.h"
 #include "product.h"
@@ -105,6 +106,14 @@ public:
     }
     void sid_i2c_write(uint8_t reg, uint8_t v) { i2c->i2c_write_byte(0x40, reg, v); }
     void sid_i2c_close() { i2c->i2c_unlock(); }
+    // T333 (base 4.4): a library's keys and joystick lines go to the sources of REST's machine:input, under its mutex (restinput.h)
+    bool keys_tap(const uint8_t m[8], bool restore, uint8_t hold, uint8_t gap) { return restinput_keys_tap(m, restore, hold, gap); }
+    void keys_press(const uint8_t m[8]) { restinput_keys_press(m); }
+    void keys_release(const uint8_t m[8]) { restinput_keys_release(m); }
+    void keys_release_all() { restinput_keys_release_all(); }
+    void joy_set(int port, uint8_t pressed) { restinput_joy_set(port, pressed); }
+    void joy_release_all() { restinput_joy_release_all(); }
+    bool input_held(uint8_t m[8], bool *restore, uint8_t joy[2]) { return restinput_held(m, restore, joy); }
     // The owner of the handler a task runs (libload.h): kept by task, as the build has no thread-local storage. A task that is in no handler has no entry.
     // A table that is full drops the new entry: the task's allocations then go to the application that is open, as before the scope existed.
     int task_scope()

@@ -1,6 +1,6 @@
 # T333 — A library presses the C64's keys and sets its joystick lines through the sources REST's machine:input drives, and owner_at's comment says what the code does
 
-**Status:** PROPOSED (2026-12-20, Alex).
+**Status:** IN PROGRESS (2026-12-20): §3 built on `fw/t333-lib-input`, S1-S7 pass (§7); open: review, pull request, SDK 0.6.8, S8. Before: PROPOSED (2026-12-20, Alex).
 **Repo:** TRX64U-MultiCore — the SDK's io group (`coreapp/src/svc_io.h`) and the base that fills it (`coreapp/src/libsvc.cc`, `libload.h`, `libboard.cc`),
 the REST input path it reuses (`coreapp/src/restinput.cc`, `host-app/software/io/usb/keyboard_usb.cc`), the contract (`app/sdkpkg/api.md` 4.15), the units
 `restinput` and `corelib`; a comment fix in `coreapp/src/libload.cc` and `libsvc.cc`. The user is TRX64-Ultimate's trx64u core: its monitor library (spec U46
@@ -13,7 +13,7 @@ itself, the way you want it".
 **Depends on:** T268 (the REST input path in the base: `restinput.cc`), T239.3 (the SDK, the io group of base 3.3), T323 (the last minor, 4.3).
 **Milestone:** M2.
 
-Open (one line, as in the TODO table): PROPOSED 12-20 (Alex): spec first; code on fw/t333-lib-input next
+Open (one line, as in the TODO table): Built 12-20 on fw/t333-lib-input, units restinput and corelib pass; open: review, PR, SDK 0.6.8, U46 board (S8)
 
 ---
 
@@ -149,4 +149,38 @@ application's image and for a linked library. Comment and document only; no code
 
 ## §7 Built
 
-(empty)
+Built 2026-12-20 on `fw/t333-lib-input` (from `integration` `00f0e4cdc`).
+
+- **B1 The members.** Seven members at the end of `SvcIo` after `window` (`coreapp/src/svc_io.h`), with the group's header (32 members, the task rule) brought
+  along. `libsvc.cc` fills them (`add_services`) with calls of `LibHost` virtuals (`libload.h`; the default: no sources, `false`); the board's `BoardLibHost`
+  (`libboard.cc`) calls `restinput_keys_tap`, `restinput_keys_press`, `restinput_keys_release`, `restinput_keys_release_all`, `restinput_joy_set`,
+  `restinput_joy_release_all` and `restinput_held` (`restinput.h`).
+- **B2 The REST side.** `restinput.cc`: `lib_begin` (the batch's mutex, `ensure_matrix`, `s_used`), the halves `release_keys` and `release_joysticks`, which REST's
+  `release_all` and `restinput_release_all` now call in place of the two lines they had (no change of behaviour), and the seven functions.
+- **B3 The gap per tap.** `Keyboard_USB::RestTapEntry::gap_ticks`, `rest_tap_cur_gap` (taken when a hold ends, in place of the constant at the two places of
+  `tickRestOverlays`), and `restQueueTap(matrix, setup, restore, hold, gap)`; the two overloads REST calls pass `REST_TAP_GAP_TICKS`. `keyboard_usb.cc` and `.h`
+  are listed as MODIFIED in `tools/hostapp_vendor.py` with T181's, T192.4's and this change; `host-app/patches/io_usb_keyboard_usb.cc.patch` and `.h.patch`
+  turn Gideon's copy into ours (checked: the patched copy equals the tree's file); `host-app/PROVENANCE.md` and `PROVENANCE.md` name them.
+- **B4 The version.** `U2A_BASE_MINOR` 4 (`libfmt.h`), lock 4.4 unreleased (`coreapp/api_lock.toml`), `base_api = "4.4"` (`coreapp/version.toml`),
+  `app/sdkpkg/SDK_VERSION` 0.6.8 with its "What is new" in `readme.in` (0.6.7 is published with base 4.3). `api.md`: 4.15.20 to 4.15.25, 4.15.3, 4.15.5,
+  1.2.7, 1.2.9, and 1.2.2 with the symbol table, which still said minor 2.
+- **B5 Tests** (2026-12-20, `CA_UNITS="restinput corelib" tests/coreapp/run.sh`): `test_restinput: 105 checks, 0 failed`, `test_corelib: 1112 checks`, PASS.
+  A control by hand, not kept (T174 D5.4 asks none here): with `restinput_keys_release_all` calling `release_joysticks` too, the three checks of S3 fail.
+
+| # | Result |
+|---|---|
+| S1 | PASS, unit `restinput`: the timeline `RR.UU.NN.EE.AAA....BB.**.EE..` (one letter per 20 ms tick); 127 taps queued, the 128th refused |
+| S2 | PASS, unit `restinput` |
+| S3 | PASS, unit `restinput` |
+| S4 | PASS, unit `restinput` (fire2 of a REST press stays through `joy_set`) |
+| S5 | PASS, unit `restinput`, run before the first REST request of the unit |
+| S6 | PASS, unit `corelib` section 7 (also: a table of 4.3's size has no member for `SVC_HAS`) |
+| S7 | `check_api_doc: ok: 457 symbols documented`; `sdk api ok: base API 4.4 (not released, its lock follows the headers)` |
+| S8 | open: TRX64-Ultimate's U46 on the board |
+
+Not run by this branch: the RISC-V build (`tools/dev.sh` is the coordinator's, once, CLAUDE.md) and the board.
+
+Decisions taken while building:
+- `Keyboard_USB` counts a gap of 0 as 1 itself (two taps of one key stay two); `keys_tap` maps 0 to REST's values before that.
+- `joy_set` cancels a REST tap in flight on every line it does not press, not only on lines it held: the five lines are exactly `pressed` after the call.
+- `input_held` reads the two sources under the batch's mutex, so it never sees half a batch.

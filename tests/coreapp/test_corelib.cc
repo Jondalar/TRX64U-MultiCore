@@ -224,6 +224,8 @@ const LibSlot g_libslot[] = {
 const unsigned g_libslot_n = 2;
 const void *g_libslot_bound[2];
 
+static std::string g_in;                            // T333: the key and joystick calls of api->io as the host saw them (section 7)
+
 struct Host : LibHost {
     void *alloc(uint32_t n) override { return malloc(n); }
     void release(void *p) override { free(p); }
@@ -232,6 +234,27 @@ struct Host : LibHost {
     bool has_capability(const char *) override { return false; }
     const char *core_name() override { return "Model Core"; }
     int call_register(const Entry &, const LibApi *, LibRecord *) override { return 0; }     // nothing is loaded from a file: the libraries are linked
+    // T333 (base 4.4): what the base forwards from api->io (the board: restinput.cc's REST sources)
+    bool keys_tap(const uint8_t m[8], bool restore, uint8_t hold, uint8_t gap) override
+    {
+        g_in += "tap " + std::to_string(m ? m[1] : 0) + " " + std::to_string(restore ? 1 : 0) + " " + std::to_string(hold) + " " + std::to_string(gap) + ";";
+        return true;
+    }
+    void keys_press(const uint8_t m[8]) override { g_in += "press " + std::to_string(m[1]) + ";"; }
+    void keys_release(const uint8_t m[8]) override { g_in += "release " + std::to_string(m[1]) + ";"; }
+    void keys_release_all() override { g_in += "release_all;"; }
+    void joy_set(int port, uint8_t pressed) override { g_in += "joy " + std::to_string(port) + " " + std::to_string(pressed) + ";"; }
+    void joy_release_all() override { g_in += "joy_release_all;"; }
+    bool input_held(uint8_t m[8], bool *restore, uint8_t joy[2]) override
+    {
+        g_in += "held;";
+        memset(m, 0, 8);
+        m[1] = 0x04;
+        *restore = true;
+        joy[0] = 0;
+        joy[1] = 0x11;
+        return true;
+    }
 };
 
 // the register functions of the model libraries, as the TOML B names them (LibLoader::link calls them)
@@ -1248,6 +1271,35 @@ int main(int argc, char **argv)
         CHECK_STR(again.text(ix_rom), "/usb0/roms/model.rom");
         CHECK_STR(again.text(ix_name), "Model");
         CHECK_EQ(again.value(ix_mode), 1);
+        hooks_detach();
+    }
+    // ---- (7) T333: the key and joystick members of base 4.4 at the end of api->io, found with SVC_HAS, reach the host the loader runs on (S6)
+    {
+        make_table();
+        Run r(0);
+        const SvcIo *io = g_api->io;
+        CHECK(io != 0);
+        CHECK(SVC_HAS(io, keys_tap) && SVC_HAS(io, keys_press) && SVC_HAS(io, keys_release) && SVC_HAS(io, keys_release_all) && SVC_HAS(io, joy_set) &&
+              SVC_HAS(io, joy_release_all) && SVC_HAS(io, input_held));
+        CHECK_EQ(io->size, (uint32_t)sizeof(SvcIo));
+        CHECK_EQ(offsetof(SvcIo, keys_tap), offsetof(SvcIo, window) + sizeof(io->window));    // appended after window: every member of 4.3 keeps its place
+        SvcIo older = *io;
+        older.size = (uint32_t)offsetof(SvcIo, keys_tap);                    // the table of a base before 4.4 ends at window: a library sees no member and calls none
+        CHECK(!SVC_HAS(&older, keys_tap) && !SVC_HAS(&older, input_held) && SVC_HAS(&older, window));
+        g_in.clear();
+        uint8_t m[8] = { 0, 0x04, 0, 0, 0, 0, 0, 0 };                        // a: input_api.h's row 1, col 2
+        CHECK(io->keys_tap(m, true, 3, 4));
+        io->keys_press(m);
+        io->keys_release(m);
+        io->keys_release_all();
+        io->joy_set(2, 0x11);
+        io->joy_release_all();
+        uint8_t hm[8];
+        bool rs = false;
+        uint8_t joy[2] = { 0, 0 };
+        CHECK(io->input_held(hm, &rs, joy));
+        CHECK_STR(g_in.c_str(), "tap 4 1 3 4;press 4;release 4;release_all;joy 2 17;joy_release_all;held;");
+        CHECK_EQ(hm[1], 0x04); CHECK(rs); CHECK_EQ(joy[1], 0x11);
         hooks_detach();
     }
     if (!g_fails) {

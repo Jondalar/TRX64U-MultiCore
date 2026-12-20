@@ -1,6 +1,7 @@
 // T268 B3: POST and GET /v1/machine:input (restinput.h). Derived from TRX64-Ultimate's fork of the Ultimate firmware, software/api/route_input.cc (GPL-3.0,
 // PROVENANCE.md): the apply of a checked batch, the menu path, the mouse queue's pacing and the state answer; the HTTP side is rest.cc's. On the board the
 // work runs under one mutex, the menu's key repeat and the mouse reports on 20 ms and 1 tick timers; a bench (no U64) calls restinput_tick instead.
+// T333: a library's keys and joystick lines (restinput_keys_*, restinput_joy_*, restinput_held) go to the same sources under the same mutex.
 #include "restinput.h"
 #include "input_api.h"
 #include "rest_mouse_queue.h"
@@ -156,6 +157,17 @@ void mouse_timer_cb(TimerHandle_t t)
     xSemaphoreGive(s_mutex);
 }
 #endif
+
+// T333 D7: the two halves of release_all: REST's release_all and a reset call both, a library one at a time (restinput_keys_release_all, restinput_joy_release_all)
+void release_keys(void)
+{
+    system_usb_keyboard.restReleaseAll();
+}
+
+void release_joysticks(void)
+{
+    JoystickOutput::instance().releaseAllRest();
+}
 
 void release_mouse(void)
 {
@@ -321,8 +333,8 @@ void apply_batch(const InputParsedEvent *ev, int n, bool menu, TapKeys *taps)
         case INPUT_PARSED_RELEASE_ALL:
             s_menu.clear();
             memset(taps, 0, sizeof(*taps));
-            system_usb_keyboard.restReleaseAll();
-            JoystickOutput::instance().releaseAllRest();
+            release_keys();
+            release_joysticks();
             release_mouse();
             break;
         }
@@ -431,6 +443,18 @@ int refuse(char *out, int cap, int *status, int st, const char *fmt, ...)
     return o.ok ? o.p : -1;
 }
 
+// T333 D5: a library's call takes the batch's mutex, points the keyboard at the matrix as the first request does, and marks the path used, so that a reset's
+// restinput_release_all lets go of what the library holds as well
+bool lib_begin(void)
+{
+    if (!lock()) {
+        return false;
+    }
+    ensure_matrix();
+    s_used = true;
+    return true;
+}
+
 }   // namespace
 
 void restinput_set_mouse(const RestInputMouse *m)
@@ -527,10 +551,103 @@ void restinput_release_all(void)
         return;
     }
     s_menu.clear();
-    system_usb_keyboard.restReleaseAll();
-    JoystickOutput::instance().releaseAllRest();
+    release_keys();
+    release_joysticks();
     release_mouse();
     unlock();
+}
+
+// ---- T333: a library's keys and joystick lines (SvcIo, base 4.4; libboard.cc forwards the members here) ------------------------------------------------------
+bool restinput_keys_tap(const uint8_t m[8], bool restore, uint8_t hold, uint8_t gap)
+{
+    static const uint8_t none[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+    if (!lib_begin()) {
+        return false;
+    }
+    bool ok = system_usb_keyboard.restQueueTap(m ? m : none, none, restore, hold ? hold : KEY_TAP_HOLD_TICKS, gap ? gap : REST_TAP_GAP_TICKS);
+    unlock();
+    return ok;
+}
+
+void restinput_keys_press(const uint8_t m[8])
+{
+    if (!m || !lib_begin()) {
+        return;
+    }
+    system_usb_keyboard.restPressMatrix(m);
+    unlock();
+}
+
+void restinput_keys_release(const uint8_t m[8])
+{
+    if (!m || !lib_begin()) {
+        return;
+    }
+    system_usb_keyboard.restReleaseMatrix(m);
+    unlock();
+}
+
+void restinput_keys_release_all(void)
+{
+    if (!lib_begin()) {
+        return;
+    }
+    release_keys();
+    unlock();
+}
+
+void restinput_joy_set(int port, uint8_t pressed)
+{
+    if ((port != 1 && port != 2) || !lib_begin()) {
+        return;
+    }
+    const uint8_t five = 0x1F;                                            // up, down, left, right, fire; fire2 and fire3 stay as they are
+    JoystickOutput &j = JoystickOutput::instance();
+    uint8_t p1, p2;
+    j.restPersistentSnapshot(p1, p2);
+    uint8_t letgo = (uint8_t)(~pressed & five);
+    uint8_t lines = (uint8_t)(((port == 1 ? p1 : p2) & ~five) | letgo);  // the sources are active low
+    if (port == 1) {
+        j.setRestPort1Persistent(lines);
+        j.cancelRestPort1Overlay(letgo);                                  // as REST's release: a tap in flight cannot hold a line let go
+    } else {
+        j.setRestPort2Persistent(lines);
+        j.cancelRestPort2Overlay(letgo);
+    }
+    unlock();
+}
+
+void restinput_joy_release_all(void)
+{
+    if (!lib_begin()) {
+        return;
+    }
+    release_joysticks();
+    unlock();
+}
+
+bool restinput_held(uint8_t m[8], bool *restore, uint8_t joy[2])
+{
+    if (!lock()) {
+        return false;
+    }
+    uint8_t mm[8], j1, j2;
+    bool rs;
+    system_usb_keyboard.restSnapshot(mm, rs);
+    JoystickOutput::instance().snapshot(j1, j2);
+    unlock();
+    const uint8_t lines = (uint8_t)((1 << INPUT_API_MAX_JOYSTICK_INPUTS) - 1);
+    if (m) {
+        memcpy(m, mm, sizeof(mm));
+    }
+    if (restore) {
+        *restore = rs;
+    }
+    if (joy) {
+        joy[0] = (uint8_t)(~j1 & lines);
+        joy[1] = (uint8_t)(~j2 & lines);
+    }
+    return true;
 }
 
 void restinput_tick(int elapsed)

@@ -134,8 +134,8 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/io/uart/dma_uart.cc` | `software/io/uart/dma_uart.cc` | 7dd2029391ea |
 | `software/io/uart/dma_uart.h` | `software/io/uart/dma_uart.h` | a7c287f12223 |
 | `software/io/usb/hid_decoder.h` | `software/io/usb/hid_decoder.h` | 6f172ab5acef |
-| `software/io/usb/keyboard_usb.cc` | `software/io/usb/keyboard_usb.cc` | ca7c4a3f7f0e |
-| `software/io/usb/keyboard_usb.h` | `software/io/usb/keyboard_usb.h` | a8adcc3bff3e |
+| `software/io/usb/keyboard_usb.cc` | `software/io/usb/keyboard_usb.cc` | ca7c4a3f7f0e (MODIFIED: T181: keyboard_usb_matrix_filter (the hotkey combination is the application's) and usb_usage_matrix_index(); T192.4: C= SPACE as KEY_CBM_SPACE; T333: a queued REST tap carries its own gap (restQueueTap with gap_ticks), REST's taps keep REST_TAP_GAP_TICKS) |
+| `software/io/usb/keyboard_usb.h` | `software/io/usb/keyboard_usb.h` | a8adcc3bff3e (MODIFIED: T181: declares keyboard_usb_matrix_filter and usb_usage_matrix_index(); T333: RestTapEntry::gap_ticks, rest_tap_cur_gap and the restQueueTap overload with gap_ticks) |
 | `software/io/usb/nano_minimal.nan` | `software/io/usb/nano_minimal.nan` | 9f65c1377422 |
 | `software/io/usb/usb_ax88772.cc` | `software/io/usb/usb_ax88772.cc` | e3de7fc166a5 |
 | `software/io/usb/usb_ax88772.h` | `software/io/usb/usb_ax88772.h` | 7030abdd262a |

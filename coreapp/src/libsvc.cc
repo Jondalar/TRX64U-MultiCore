@@ -378,6 +378,15 @@ struct LibSvc {
         }
         return w ? (volatile uint8_t *)(uintptr_t)w->address : 0;
     }
+    // base 4.4 (T333): the keys and joystick lines go to the host the loader runs on (LibHost; the board: the sources of REST's machine:input, restinput.h). Nothing of them goes
+    // on an account: they allocate nothing and are let go by the caller, by REST or by a reset of REST.
+    static bool keys_tap(const uint8_t m[8], bool restore, uint8_t hold, uint8_t gap) { return L()->host_->keys_tap(m, restore, hold, gap); }
+    static void keys_press(const uint8_t m[8]) { L()->host_->keys_press(m); }
+    static void keys_release(const uint8_t m[8]) { L()->host_->keys_release(m); }
+    static void keys_release_all() { L()->host_->keys_release_all(); }
+    static void joy_set(int port, uint8_t pressed) { L()->host_->joy_set(port, pressed); }
+    static void joy_release_all() { L()->host_->joy_release_all(); }
+    static bool input_held(uint8_t m[8], bool *restore, uint8_t joy[2]) { return L()->host_->input_held(m, restore, joy); }
 
     // ---- wb (svc_wb.h, D51): the medium belongs to the image whose code makes the call (owner_at); the service is the base's (writeback.cc)
     static int wbs_add(const SvcWbMedium *m)
@@ -861,6 +870,13 @@ void LibLoader::add_services()
     io_.video_format = LibSvc::video_format;
     io_.delay_us = LibLoader::svc_delay_us;           // the same call as sys.delay_us
     io_.window = LibSvc::window;
+    io_.keys_tap = LibSvc::keys_tap;                  // base 4.4 (T333)
+    io_.keys_press = LibSvc::keys_press;
+    io_.keys_release = LibSvc::keys_release;
+    io_.keys_release_all = LibSvc::keys_release_all;
+    io_.joy_set = LibSvc::joy_set;
+    io_.joy_release_all = LibSvc::joy_release_all;
+    io_.input_held = LibSvc::input_held;
 
     memset(&board_, 0, sizeof(board_));
     board_.size = sizeof(board_);
