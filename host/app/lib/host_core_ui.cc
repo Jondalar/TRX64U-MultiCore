@@ -752,6 +752,7 @@ void hc_ui_eth_key(int act, int rawk)
         if (g_env.eth && hc_wifi_key(*g_env.eth, act, hc_nav().nsel + NS_DHCP, rawk, false, &job) == HCW_JOB && job) {
             g_env.job(g_env.ctx, job);                       // a typed address: the entry field is a modal page the screen steps
         }
+        g_changed = true;                                    // #434: the screen redraws without waiting for the next key (the WiFi page's caller sets it, this one is called bare from the key switch)
     }
     g_changed = true;
 }

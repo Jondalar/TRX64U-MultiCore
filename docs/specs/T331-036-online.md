@@ -65,3 +65,9 @@ bytes and 25 s and more at "100 %". The 0.3.5 board test (2026-12-19) left four 
   five labels are gone. `fm` moved up to the F5 declarations (`hostui.cc:1576`). The bench's box hooks read the `box` member of `fm` (`hostui.cc:5480`, `:6347`).
   Pictures (menu simulator, 1080p and 480p): `f5_busy_1080.png`, `f5_busy_480.png` in the coordinator's scratchpad `t331ui/`: the list is hidden,
   the box centred on the solid page. ue2emu picture and ux-review: coordinator.
+- **P4 / S6 (#434).** Cause: the redraw of a key is decided by `g_changed` and a fingerprint that does not hold the page flags `wm_mode` / `em_mode`
+  (`host_core_ui.cc:199`). The WiFi page's close runs inside `settings_key`, which sets `g_changed` after it (`:627-629`); the Ethernet page's close
+  ran from its own case of the key switch (`:1512`), where nothing set it, so the closed page stayed on the screen until the next key. Fix:
+  `hc_ui_eth_key` sets `g_changed` when it closes the page (`host_core_ui.cc:748`). The key table is unchanged: in both pages ESC and BREAK (the C64's
+  left-arrow key, "<-" in the key line) are BACK, LEFT / RIGHT change the row's value (`host_core.cc:110-115`). The headless simulator draws a frame at the
+  end of every key, so it cannot show the missing redraw; the evidence is the code path above. ue2emu check: coordinator.
