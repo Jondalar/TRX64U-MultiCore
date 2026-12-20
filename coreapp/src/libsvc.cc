@@ -388,7 +388,8 @@ struct LibSvc {
     static void joy_release_all() { L()->host_->joy_release_all(); }
     static bool input_held(uint8_t m[8], bool *restore, uint8_t joy[2]) { return L()->host_->input_held(m, restore, joy); }
 
-    // ---- wb (svc_wb.h, D51): the medium belongs to the image whose code makes the call (owner_at); the service is the base's (writeback.cc)
+    // ---- wb (svc_wb.h, D51): the medium belongs to the caller as owner_at names it (a loaded image's code: that image; a linked library's: the task's scope, libload.cc);
+    // the service is the base's (writeback.cc)
     static int wbs_add(const SvcWbMedium *m)
     {
         LibLoader *l = L();
@@ -456,8 +457,8 @@ struct LibSvc {
         return "unknown code";
     }
 
-    // ---- overlay (svc_overlay.h): the calls are validated by the service at once; their effect is the UI task's next frame. The caller is the image whose code makes the call (owner_at),
-    // so the elements of a library are its own and go with it.
+    // ---- overlay (svc_overlay.h): the calls are validated by the service at once; their effect is the UI task's next frame. The caller is the slot owner_at names (a loaded image's
+    // code: that image; a linked library's: the task's scope, libload.cc), so the elements of a library are its own and go with it.
     static int ovl_show(const char *name, const SvcSurface *sf)
     {
         LibLoader *l = L();
@@ -581,8 +582,9 @@ struct LibSvc {
 
     static bool has_window(const CoreCtx *c) { return c && c->io && !(c->desc && c->desc->menu_first); }
 
-    // ---- net and job (svctab.h, S14): the loader's own tables over the ones the base gives (set_net, set_job). Every socket and every job is on the account of the image whose code asked
-    // (owner_at), so that freeing the image closes its sockets and stops its jobs, and the end of one application touches nothing of another image.
+    // ---- net and job (svctab.h, S14): the loader's own tables over the ones the base gives (set_net, set_job). Every socket and every job is on the account owner_at names (a loaded
+    // image's code: that image; a linked library's: the task's scope, libload.cc), so that freeing an image closes its sockets and stops its jobs, and the end of one application
+    // touches nothing of another image.
     static int net_new_rec(LibLoader *l, int owner)
     {
         int k = -1;
@@ -651,8 +653,8 @@ struct LibSvc {
         return net_adopt(l, k, l->base_net_->connect(host, port, timeout_ms));
     }
     static int net_resolve(const char *name, char *buf, int len) { const SvcNet *n = L()->base_net_; return n && n->size >= sizeof(SvcNet) && n->resolve ? n->resolve(name, buf, len) : -1; }
-    // Base 4.0: the port is on the account of the image whose code announces it (owner_at): discard() takes it back when that image goes. A linked library is never
-    // released, so its port stays; an application's goes with its image.
+    // Base 4.0: the port is on the account owner_at names (a loaded image's code: that image; a linked library's: the task's scope, libload.cc): discard() takes it back when
+    // that slot goes. A linked library is never released, so a port on its account stays; an application's goes with its image.
     static void net_announce(uint16_t port)
     {
         LibLoader *l = L();

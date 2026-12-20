@@ -139,13 +139,15 @@ P7 is a comment: review only (§6).
 
 ## §6 The comment on whose account a call goes
 
-`LibLoader::owner_at` (`coreapp/src/libload.cc:156-165`) answers the slot whose image range holds the return address, else `owner()`. A linked library's slot has
+Lines of `00f0e4cdc`. `LibLoader::owner_at` (`coreapp/src/libload.cc:156-165`) answers the slot whose image range holds the return address, else `owner()`. A linked library's slot has
 image address and size 0 (`libload.cc:1531-1533`), so for a linked library's code `owner_at` always answers `owner()`: the scope of the calling task
-(`libload.cc:144-149`), which is the library while the registry runs one of its operations (`ops.cc:419-423`) and while the base calls one of its core hooks (the
+(`libload.cc:144-149`), which is the library while the registry runs one of its operations or state getters (`ops.cc:419-423`, `466-470`), in a job it started (`job_tramp`, `libsvc.cc:685-688`) and while the base calls one of its core hooks (the
 hook guard, `hookhost.cc:22`, `hooklib.cc:14-17`), and otherwise the open application. The comment above `owner_at` (`libload.cc:151-155`) and the comments of
 `libsvc.cc` (`:382`, `:450-451`, `:575-576`, `:645`) say the image whose code makes the call; `api.md` 8.5.9 says a call through an export table, a job function
 and a callback are on the account of the library behind them, and that the hooks of a core are not yet on it. The fix: they say what the code does for an
-application's image and for a linked library. Comment and document only; no code changes.
+application's image and for a linked library. Comment and document only; no code changes. The same claim stood in `libload.h` (the blocks of `api->mem`, `Scope`,
+`set_job`), `writeback.h` (`WbLibSvc`), `svc_wb.h` (the medium's owner), `svctab.h` (`lib->need`) and `api.md` 4.2.2.1 (no hooks, no jobs) and 4.18.4; they go
+along.
 
 ## §7 Built
 
@@ -184,3 +186,8 @@ Decisions taken while building:
 - `Keyboard_USB` counts a gap of 0 as 1 itself (two taps of one key stay two); `keys_tap` maps 0 to REST's values before that.
 - `joy_set` cancels a REST tap in flight on every line it does not press, not only on lines it held: the five lines are exactly `pressed` after the call.
 - `input_held` reads the two sources under the batch's mutex, so it never sees half a batch.
+
+- **B6 The comment (§6),** its own commit: the comment above `owner_at` (`libload.cc`) says what a loaded image's code and a linked library's code get (the task's
+  scope: operation, state getter, core hook, job; another library's scope; the open application or nobody); `libsvc.cc` (wb, overlay, net and job, `announce`),
+  `libload.h`, `writeback.h`, `svc_wb.h`, `svctab.h` and `api.md` 4.2.2.1, 4.18.4 and 8.5.9 say the same (8.5.9 no longer says the hooks are not on the account:
+  every hook runs under the guard, `hookhost.cc`). Comments and document only; `sdk_api.py check` keeps the hash.

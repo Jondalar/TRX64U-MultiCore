@@ -210,7 +210,7 @@ public:
     // The groups the base fills in itself (appsvc.cc): dialogs, jobs, the debug block, the network. Null: the application finds a null pointer.
     void set_dlg(const SvcDlg *t) { api_.dlg = t; }
     // job and net (base 3.3, S14): in a loader that has the services (add_services) a library and an application get the loader's own tables, which put every socket and every job on
-    // the account of the image whose code asked and call the table given here; one of them given before or after add_services is the same, and with none given the calls fail (a socket
+    // the account owner_at names (the image whose code asked; for a linked library's code the task's scope) and call the table given here; one of them given before or after add_services is the same, and with none given the calls fail (a socket
     // -7, a job null). A loader without the services hands the table on as it is.
     void set_job(const SvcJob *t) { base_job_ = t; api_.job = services_ ? &job_ : t; }
     void set_net(const SvcNet *t) { base_net_ = t; api_.net = services_ ? &net_ : t; }
@@ -246,8 +246,9 @@ public:
     void set_current(int handle) { cur_ = handle; }
     int current() const { return owner(); }
 
-    // Blocks handed out by api->mem: to the image whose code runs now (it registers, one of its handlers runs, or it is the application that is open), else
-    // to nobody (never given back by the loader).
+    // Blocks handed out by api->mem: to the slot owner_at names: a loaded image's code takes them for that image; a linked library's code and the base's for owner(),
+    // the task's scope (the image whose handler, core hook or job runs; else the one whose lib_register or app_main runs or the application that is open), else
+    // for nobody (never given back by the loader).
     int account_blocks(int handle) const;     // handle -1: the blocks of nobody
     uint32_t account_bytes(int handle) const;
     int account_files(int handle) const;      // files opened through api->fs and not closed yet
@@ -259,8 +260,9 @@ public:
     bool jobs_running(int handle) const;      // does one of them run
     void reap_jobs(int handle);               // joins the jobs of the account that have ended, so their slots are free
     bool stop_jobs(int handle);               // cancel, wait up to 5 s, reap; false: one still runs
-    // Runs the code of an image as its owner: for the calls whose code lies in no loaded image (the base, a core hook it makes), the calling task takes everything api->mem, fs, sync, net and
-    // job give from here to the end of the object on the account of `handle`; a call made by code inside a loaded image is always on that image's account (owner_at). The base puts one around a call into a core hook or an export table that it makes itself; no-op for a handle that is not loaded.
+    // Runs the code of an image as its owner: for the calls whose code lies in no loaded image (the base, a library linked into the app), the calling task takes everything api->mem, fs,
+    // sync, net and job give from here to the end of the object on the account of `handle`; a call made by code inside a loaded image is always on that image's account (owner_at). The base
+    // puts one around a call into a core hook (hooklib.cc) and around a job function (job_tramp, libsvc.cc); no-op for a handle that is not loaded.
     class Scope {
     public:
         Scope(LibLoader *l, int handle);
