@@ -18,6 +18,9 @@
 #include <string.h>
 
 #include "mbedtls/aes.h"
+#if defined(TRX_CRYPTO_HW)
+#include "trx_crypto.h" /* T330 */
+#endif
 #include "mbedtls/platform.h"
 #include "mbedtls/platform_util.h"
 #include "mbedtls/error.h"
@@ -951,6 +954,18 @@ int mbedtls_internal_aes_encrypt(mbedtls_aes_context *ctx,
         uint32_t X[4];
         uint32_t Y[4];
     } t;
+
+#if defined(TRX_CRYPTO_HW) /* T330: local change, vendor/mbedtls/README.md */
+    if (ctx->nr == 10 && trx_crypto_present()) {
+        unsigned char key[16];
+        for (i = 0; i < 4; i++) {
+            MBEDTLS_PUT_UINT32_LE(RK[i], key, 4 * i); /* the first four words of the schedule are the key */
+        }
+        if (trx_aes128_encrypt(key, input, output) == 0) {
+            return 0;
+        }
+    }
+#endif
 
     t.X[0] = MBEDTLS_GET_UINT32_LE(input,  0); t.X[0] ^= *RK++;
     t.X[1] = MBEDTLS_GET_UINT32_LE(input,  4); t.X[1] ^= *RK++;
