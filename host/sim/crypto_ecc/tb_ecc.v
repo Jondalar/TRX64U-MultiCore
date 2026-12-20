@@ -56,7 +56,7 @@ module tb_ecc;
         bad = 0; for (k = 12'h300; k <= 12'h307; k = k + 1) begin r(k, d); if (d !== 8'h00) bad = bad + 1; end
         chk(bad == 0, "N0, DST, A, B, CTRL read 0");
         r(12'h308, d); chk(d === 8'h00, "STATUS idle 0");
-        r(12'h309, d); chk(d === 8'h00 && 1, "above STATUS reads 0");
+        r(12'h309, d); chk(d === 8'h00, "above STATUS reads 0");
         r(12'hFFF, d); chk(d === 8'h00, "end of page reads 0");
 
         // the vectors

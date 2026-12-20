@@ -32,7 +32,6 @@ module crypto_ecc (
     reg        busy = 1'b0;
     reg [31:0] n0 = 32'd0;
     reg [3:0]  dst_r = 4'd0, a_r = 4'd0, b_r = 4'd0;
-    reg [1:0]  op = 2'd0;
     reg [3:0]  n = 4'd8;
     reg [7:0]  abase = 8'd0, bbase = 8'd0, dbase = 8'd0;
     reg [3:0]  state = S_IDLE;
@@ -148,7 +147,6 @@ module crypto_ecc (
                 12'h306: b_r   <= wdata[3:0];
                 12'h307: if (wdata[1:0] != 2'd3) begin
                     busy  <= 1'b1;
-                    op    <= wdata[1:0];
                     n     <= wdata[2] ? 4'd12 : 4'd8;
                     abase <= {a_r, 3'b000} + {1'b0, a_r, 2'b00};
                     bbase <= {b_r, 3'b000} + {1'b0, b_r, 2'b00};

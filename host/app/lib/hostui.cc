@@ -2165,15 +2165,15 @@ static void build_settings(void)
     const int y0 = set_y0(), gap = COMPACT ? 8 : 12, dh = set_data_h();
     int nw = 290, vx = 330;
     {                                               // S9 (R1, R2): the longest tab (eleven rows and the divider's gap, T328 D4) and the info area (four lines, the longest text at 480p; the note takes its place) fit the page;
-                                                    // tab 2 (the data boxes and four rows) too; the rows give, the page does not scroll
+                                                    // tab 2 (the data boxes and five rows, T331 P5) too; the rows give, the page does not scroll
         int help_h = 4 * lv_font_get_line_height(F_SMALL) + 4, avail = CH - 4 - y0 - help_h;
         const int lh = lv_font_get_line_height(F_TEXT);
         int fit = pitch;
         if (HC_SET_TAB_ROWS_MAX * pitch + gap > avail) {
             fit = (avail - gap) / HC_SET_TAB_ROWS_MAX;
         }
-        if (dh + 4 * pitch > avail && (avail - dh) / 4 < fit) {
-            fit = (avail - dh) / 4;
+        if (dh + 5 * pitch > avail && (avail - dh) / 5 < fit) {
+            fit = (avail - dh) / 5;
         }
         if (fit < pitch) {
             pitch = fit < lh + 1 ? lh + 1 : fit;        // a box of the row text's whole line and a gap of 1; a canvas this small is not a mode the host has

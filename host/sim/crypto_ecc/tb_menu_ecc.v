@@ -30,6 +30,7 @@ module tb_menu_ecc;
     localparam [255:0] A  = 256'h0000000000000100000000000000000000000000000000000000000000003039;
     localparam [255:0] B  = 256'h00000000000000000000000000400000000000000000000000000000000003e7;
     reg [255:0] got;
+    initial begin #50000000; $display("FAIL tb_menu_ecc timeout"); $finish; end   // a block that never ends its operation fails here, not at the CI's limit
     initial begin
         repeat (3) @(posedge clk);
         r(17'h0005, d); chk(d === 8'h0E, "CAPS2 = 0E");

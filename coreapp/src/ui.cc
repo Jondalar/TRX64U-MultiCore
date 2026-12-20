@@ -100,6 +100,7 @@ void ui_set_canvas(int w, int h)
     if (have_ui) {
         single_buffer();
         g_look_dirty = true;                       // the frame is built again at the next render (as for a new colour scheme)
+        g_msg_label = g_msg_panel = 0;             // T331 P7: a message box standing now was laid out for the old canvas: the next ui_message builds it again
         scr = lv_screen_active();
         if (trx_splash_up()) {
             trx_splash_relayout(trx_overlay());    // the start-up splash is up while the mode is set: drawn again for the canvas
