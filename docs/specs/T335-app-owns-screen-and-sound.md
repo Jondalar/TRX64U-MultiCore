@@ -26,7 +26,21 @@ or whatever, they should be able to define themselves what they want to do with 
 
 ## §2 Scenarios — what proves it is solved
 
-Open: agreed with Alex before the design.
+Built in `trx64-mc/sdk-foundation` (T334 D3); the emulator proofs run the overlay test application (`tests/ui/ovtest`) in ue2emu, the board proofs are
+Alex's on the C64U with trx64u built against the new SDK release by the TRX64-Ultimate firmware session.
+
+| # | Scenario | Proof |
+|---|---|---|
+| S1 | An application takes the picture while the machine is frozen: the menu goes, the application's buffer shows at the place and size it set; it gives the picture back and the menu is as before. (D1, D5) | ue2emu pictures before, during, after |
+| S2 | The application draws into the back buffer and flips several times: no shown frame has a white pixel or a half-drawn picture. (D2, D5) | ue2emu, every frame during the flips captured and checked |
+| S3 | The menu key while an application holds the picture: the picture is the base's again and the application is told. (D6) | ue2emu, the test application's record of the call |
+| S4 | An application ends or crashes while it holds the picture: the base takes the picture back. (D1) | ue2emu, the test application returns without giving it back |
+| S5 | The base is black: the still of a C64-type core smaller than the canvas has black, never white, beside it; a mode change shows no white. (D2) | ue2emu picture; board: trx64u and trx64uk mode change (Alex) |
+| S6 | A freeze sets the core's Volume register to 0 and the unfreeze writes the stored value back; the stored setting is unchanged, also after a crash during the freeze. (D3) | unit test on the base with the board's functions; board: the CRT app flashes silently (Alex) |
+| S7 | The freeze-start hook runs at every start of a freeze (the menu key, a library's request), `menu_closed` at every close. (D7) | unit test; ue2emu with the test application |
+| S8 | A library starts a freeze: the machine stops, the hook runs, the volume goes to 0, the menu or the application's picture shows. (D7) | ue2emu with the test application |
+| S9 | trx64u's Timewarp on the new SDK: no white, the still where the live picture is at 50 Hz and at 60 Hz, silent while frozen. (D1-D5) | board (Alex), the firmware session's build |
+| S10 | The SDK release of the foundation carries the new group; the core-example builds against it. (D4) | the foundation's release run; core-example run |
 
 ## §3 Decision
 
