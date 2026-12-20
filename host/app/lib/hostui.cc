@@ -104,6 +104,7 @@
 #include <time.h>
 #include "gitinfo.h"
 #include "menusnap.h"
+#include "hostsplash.h"
 #include "startlog.h"
 
 // ---- palette and fonts: the shared view layer's, so there is one of them (T104 D8) -------------------------------
@@ -209,7 +210,18 @@ static bool need_full = true;             // the render flag
 // hc_arm_*, HcKeyArm); the core says what the first key shows (the note) and runs what the second one confirms.
 static void arm_drop(int how) { hc_arm_drop(how); }
 static bool have_ui;
-static bool snap_shown;       // T146: the saved menu picture is on the layer (no splash; LVGL's one buffer is the second)
+static bool snap_shown;       // T146: the saved menu picture (T331 D2: or the splash picture) is on the layer (no text splash; LVGL's one buffer is the second)
+// T331 P6 (#441, D2): the MultiCore picture from the host app's start until its menu is ready, at least SPLASH_MS; a key ends the wait. It is a picture in the
+// format of the saved menu (hostsplash.h), put on the layer as that one is. The bench and the menu simulator start without it (hostui_test_splash).
+#define SPLASH_MS 2000
+#ifdef HOSTUI_RENDER_TEST
+static bool splash_on = false;
+#else
+static bool splash_on = true;
+#endif
+static bool splash_shown;     // the splash is up and has not been ended by a key
+static bool splash_key;       // a key ended it
+static uint32_t splash_t0;
 
 // browser
 static bool fmt_active;          // T111: a format page is open or a format runs: no start from anywhere
@@ -4850,7 +4862,7 @@ static uint32_t snap_key_now(void)
 }
 
 // At the start, with the layer's buffers allocated and nothing on the layer. True when the picture is up.
-static bool snap_try_show(void)
+static bool snap_try_show(bool show = true)      // show = false: only the saved picture's header is read (the splash is on the layer)
 {
     ms_settle_init(&snap_st);
     ms_keyq_init(&snap_keys);
@@ -4873,6 +4885,9 @@ static bool snap_try_show(void)
         snap_file_key = hk;
         snap_file_crc = hc;
     }
+    if (!show) {
+        return false;
+    }
     MsResult r = ms_load((const uint8_t *)b, n, MS_W, MS_H, snap_key_now(), a);
     if (r != MS_OK) {
         STARTLOG("menu picture: refused (%s), splash", ms_result_text(r));
@@ -4891,8 +4906,38 @@ static void snap_poll_keys(void)
 {
     int k;
     while ((k = host_getch_nowait()) > 0) {
+        if (splash_shown && !splash_key) {
+            splash_key = true;                       // the key that ends the splash is its own: the menu does not see it
+            continue;
+        }
         ms_keyq_push(&snap_keys, k);
     }
+}
+
+// T331 D2: the splash on the layer (buffer 1, as the saved picture); false: not now (no layer buffers, the compact canvas has no 960 x 540 picture).
+static bool splash_show(void)
+{
+    uint16_t *a, *b;
+    trx_lv_buffers(&a, &b);
+    if (!splash_on || !a || !b || trx_canvas_w() != MS_W || trx_canvas_h() != MS_H) {
+        return false;
+    }
+    if (ms_load(hostsplash_data, sizeof(hostsplash_data), MS_W, MS_H, 0, a) != MS_OK || !trx_lv_show_picture(a)) {
+        return false;
+    }
+    splash_t0 = now_ms();
+    splash_shown = true;
+    return true;
+}
+
+// The menu is built: the splash stays until SPLASH_MS since it came up, or until a key.
+static void splash_hold(void)
+{
+    while (!splash_key && (uint32_t)(now_ms() - splash_t0) < SPLASH_MS) {
+        snap_poll_keys();
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    splash_shown = false;
 }
 
 static int menu_getch(void)
@@ -5062,9 +5107,14 @@ static void startup(void)
         lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
         lv_obj_set_flag(scr, LV_OBJ_FLAG_SCROLLABLE, false);
         mt_mark("layer open, colours");
-        snap_shown = snap_try_show();   // T146: the last settled menu on the layer at once, instead of the splash
+        if (splash_show()) {            // T331 D2: the splash first; the saved menu's header is still read, so the picture is not saved again unchanged
+            snap_shown = true;
+            snap_try_show(false);
+        } else {
+            snap_shown = snap_try_show();   // T146: the last settled menu on the layer at once, instead of the splash
+        }
         g_mt.t_pic = snap_shown ? mt_now() : 0;
-        mt_mark(snap_shown ? "picture shown (boot.cfg + picture file read, decoded)" : "no picture");
+        mt_mark(splash_shown ? "splash shown" : snap_shown ? "picture shown (boot.cfg + picture file read, decoded)" : "no picture");
         buffers_mode(true);   // one buffer: no sync copy of the previous frame (that copy reads DDR2, the CPU has no data cache)
         if (!snap_shown) {
             char ver[64];
@@ -5113,6 +5163,9 @@ static void startup(void)
     hc_nav_sel_default();
     g_mt.t_built = mt_now();
     STARTLOG("phase menu built, drawing the first frame");
+    if (splash_shown) {
+        splash_hold();
+    }
     if (snap_shown) {
         snap_poll_keys();
         lv_obj_invalidate(scr);                      // LVGL renders into the buffer the picture is not in: all of it
@@ -5533,6 +5586,7 @@ void hostui_test_rows_rect(int *y0, int *y1)           // the screen rows the me
 uint32_t hostui_test_snap_key(void) { return snap_key_now(); }
 int hostui_test_next_key(void) { return menu_getch(); }
 bool hostui_test_snap_shown(void) { return snap_shown; }
+void hostui_test_splash(bool on) { splash_on = on; }      // T331 D2: the bench and the simulator start without the splash unless they ask for it
 void hostui_test_set_note(const char *s)
 {
     if (s[0]) set_note(s, HCT_BAD); else hc_note_clear();

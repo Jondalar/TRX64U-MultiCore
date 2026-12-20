@@ -78,3 +78,14 @@ bytes and 25 s and more at "100 %". The 0.3.5 board test (2026-12-19) left four 
   (`host/app/lib/ntpstate.h`, `ntpstate_board.cc`, both in the library `flash` of `host/app/sdk.toml` as `ftpstate_board.cc`). The bench's stand-ins:
   `tests/hostapp/host_rig.h`, `hostcore_stubs.cc`; the golden `render/golden/hostrows.txt` has the new row. Run once: `test_hostapi` (2446 checks) and
   `test_hostcore` (1896) pass. Pictures: `ntp_tab2_on.png`, `ntp_tab2_off.png`, `ntp_tab2_480p.png`. Board: T239.4.2 S5.
+- **P6 / S8 (#441, D2).** The splash is the picture of issue #441 (960x540, `host/app/splash/splash.png`), shown first at the host app's start and held until
+  the menu is built and at least `SPLASH_MS` = 2000 ms since it came up; a key ends the wait and is not passed on (`host/app/lib/hostui.cc:215-228` state,
+  `:4905-4941` `snap_poll_keys` / `splash_show` / `splash_hold`, `:5110-5118` shown in `startup()`, `:5166-5168` held before the first menu frame). It is in the
+  format the host already has for pictures, the saved menu's (menusnap.cc: RGB565, RLE, header with length and CRC, key 0), put on the layer as that one is
+  (`ms_load` into layer buffer 1, `trx_lv_show_picture`), so no PNG decoder is added. `host/app/splash/make_splash.py` makes `host/app/lib/hostsplash.h` from the
+  PNG with the app's own `ms_encode` and checks the round trip (`--check` is the staleness test). Size: 5995 bytes of picture in the app image (read-only data) plus
+  the code of the three functions (not measured: no RISC-V build here). The saved menu is not shown at start while the splash is (its header is still read, so an
+  unchanged menu is not saved again); the compact canvases (not 960x540 at the start) and a start without layer buffers keep the old text splash. The bench and the
+  simulator start without the splash (`hostui_test_splash(true)` turns it on). Checked with a local, not committed driver in the menu simulator (`startup()` with the
+  splash on): the layer holds the picture through the three start steps (max channel difference to the PNG 7 of 255, the RGB565 quantisation), a key
+  pushed before the start is consumed and the next one comes out. Picture: `splash/step0.png`. The 2 s wait follows the code (`splash_hold`); not timed on a board or in ue2emu.
