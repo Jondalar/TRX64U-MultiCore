@@ -44,6 +44,9 @@ Open: agreed with Alex before the design.
   base flips the pixel layer to the finished buffer at the next frame start (`PX_BACK`); no LVGL in the application's picture. This is what trx64g did:
   the freeze takes the layer from the LVGL menu (TRX64-Ultimate `software/ultimate-app/software/io/c64/trx_video.cc:1078`, `trx_lv_yield_layer`),
   Timewarp draws the still and the bar into the back buffer and flips (`trx_video_tw_bar`, 806-825), laid out by the scaler's row and scale.
+- **D6 (Alex, 2026-12-20: "1").** The menu key always belongs to the base: while an application holds the picture, one press takes the picture back to
+  the base and tells the application, so that it cleans up; a hung application never locks the person out. (The other choice was: every key to the
+  application, the picture back only when it gives it back, ends or crashes.)
 
 ## §4 Out
 
