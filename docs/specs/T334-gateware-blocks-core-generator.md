@@ -7,6 +7,13 @@
 for 0.3.7: Gateware Building Blocks and Core Generator" (translated). Before that, the same evening (translated): the core-example is the
 template and at the same time the distribution channel, so that a core gets the basic gateware building blocks and the SDK by an update;
 "What we did not do is set up a gateware kit from which all large cores draw. But that would be the second step, we only deferred it."
+**The picture (Alex, 2026-12-20, issue #458, translated):** "What I imagine under the gateware kit is relatively simple. Everything we have built so far in
+gateware, sorted by classes or groups, and then a Python script, or we make another proposal, whatever is better, I have no idea, whatever helps, so that one can
+say, as a human and also as an LLM: I want to port a core here, it needs the following things and it brings the following things. And then, in a kind of
+onboarding, I would suggest as heuristic and deterministic as possible, the gateware building blocks are put together. And with that a first Vivado can be
+tested, to see whether it works. The rest from then on is the business of the person or the LLM who builds in the fork repository. And with that I ask myself
+whether that should not be the master repository, or the master for everything, and our host also draws its building blocks from there. That would be, I think,
+the cleanest solution for everything."
 **Depends on:** T284 (large cores only, flat host), T279.1 (core-example: P-4 host copy and blocks, P-8 upkeep, D3, D6), T164 3a Q1
 (copies instead of links), T303 (the SDK pin push into the example).
 **Milestone:** 0.3.7.
@@ -43,8 +50,13 @@ Open: agreed with Alex before the design.
 - **D1 (Alex, 2026-12-20).** The first item of 0.3.7. Until it is built the example keeps its host block as of 2fa7d7f0 ("ok, then it
   stays like that", translated).
 
-Open questions, asked one at a time: where the building blocks live (a folder in MultiCore, the SDK, a repository of their own); what the
-generator produces; whether MultiCore's 14 `mono/host/` copies move onto the blocks.
+Open questions, asked one at a time:
+- Where the building blocks live. Alex's leaning: one master for everything, the core-example repository, and the host takes its blocks from there too.
+  Measured 2026-12-20: the SDK is built in MultiCore from `coreapp/`, `host-app/` and `vendor/gideon/software` (`tools/sdk_pack.sh`) and flows to the
+  example (T303); with the blocks in the example and the SDK in MultiCore each repository would wait for the other. The SDK already carries a description of
+  blocks (`coreapp/gateware/shared.toml`, TOML A: module, owner, address and registers per block, T239.3).
+- What the onboarding asks and what it produces (the script or another tool).
+- Whether MultiCore's 14 `mono/host/` copies move onto the blocks.
 
 ## §4 Out
 
