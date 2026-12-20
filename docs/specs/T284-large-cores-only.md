@@ -151,8 +151,11 @@ Open, one at a time:
   stopped on every pass (`StopIteration`): `pull/poll.py` of the builder repository took the first `core-` name as the reference
   core, and the flat host has none. Fixed in the builder repository (138ee24, Alex: "Yes ... Do it."): no `core-` name = no
   reference core, the host lane builds host and aux.
+- Runs (2026-12-20): 50571363738 (`bd9d5b44a`) built the host `host-8821409e4e96bfff`: WNS +0.118 ns, 12,090 LUT (37 %), 14,834 FF,
+  24 of 75 block-RAM tiles; aux and every large core from the cache with unchanged keys (D7). 50597522478 (`0988ba8d6`, the S7 fixes) green,
+  every job; `KEYCODE_REF` back to `integration` after each run (D9).
 
-- S7 (2026-12-20): the §5 list is ticked, 48 of 53 rows have a dated commit or a checked "kept"; open: T4 (`tools/core_toml.py` keeps a dead "dfx" lane kind), C5 (T278's own spec), D9 (needs TRX64-Ultimate, both sides), D12 (private overlay, after the merge), R3 (with the 0.4.0 release); D11's user copy of the skill is TRX64-Ultimate's and stays. Grep of the doc set: four sentences that still said partition or reference core as current are fixed (api.md 6.14.21 and 6.17.8, manual 13, PROVENANCE, layering-map); what remains is marked as history or as the refusal of 0.3.x partial cores.
+- S7 (2026-12-20): the §5 list is ticked, 48 of 53 rows have a dated commit or a checked "kept"; T4 fixed (9bb2bc019: `tools/core_toml.py` has no "dfx" lane kind); open: C5 (T278's own spec), D9 (needs TRX64-Ultimate, both sides), D12 (private overlay, after the merge), R3 (with the 0.4.0 release); D11's user copy of the skill is TRX64-Ultimate's and stays. Grep of the doc set: four sentences that still said partition or reference core as current are fixed (api.md 6.14.21 and 6.17.8, manual 13, PROVENANCE, layering-map); what remains is marked as history or as the refusal of 0.3.x partial cores.
 
 ## §5 Where we have to touch (the list)
 
