@@ -110,7 +110,7 @@ Nothing yet.
   | 0x030 | W | CTRL: bit 0 starts the AES block, bit 1 starts the GHASH product |
   | 0x031 | R | STATUS: bit 0 AES busy, bit 1 GHASH busy (DOUT and GY are valid when their bit is 0) |
   | 0x040-0x04F | W | GH: the hash subkey H |
-  | 0x050-0x05F | W | GX: the GHASH operand X |
+  | 0x050-0x05F | W | GX: the GHASH operand X (read during the product: written again only when STATUS bit 1 is 0) |
   | 0x060-0x06F | R | GY: X times H in GF(2^128), bit order of SP 800-38D (bit 0 is the top bit of byte 0) |
 
   Byte 0 of every block is the first byte as mbedTLS holds it in memory. The driver writes KEY and GH only when they differ from what
