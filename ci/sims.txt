@@ -23,6 +23,8 @@
 2|app_i2c|600|ci/sim_iv.sh tb_app_i2c.v
 1|bling|600|ci/sim_iv.sh tb_bling.v
 1|bling_io|600|ci/sim_iv.sh tb_bling_io.v
+# T330 D5: host/crypto_aesgcm.v (AES-128 block + GHASH product) and its page 0xC / CAPS2 in host_menu.v against FIPS-197, SP 800-38A and GCM spec known answers
+1|crypto_aesgcm|600|sh host/sim/crypto/run.sh
 # T164 WP12 / T159 D5: the power lamp (LED 71) of host/bling_io.v for every core: WS2812 decode, floppy / HD flicker, priorities
 1|bling_lamp|900|sh host/sim/bling/run.sh
 # T164 WP13 / T152 S8: host/esp_ctl.v (ESP32 BOOT / DIS pins): high-Z until armed, modes OFF/BOOT/RUN, ROM-loader sequence, polarity, reset; wiring in top.v, ultimate_sys.vhd, pins.xdc
