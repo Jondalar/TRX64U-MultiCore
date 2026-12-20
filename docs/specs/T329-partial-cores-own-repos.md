@@ -113,3 +113,4 @@ Nothing. S7 (board) and S10's App installation need Alex; they stay scenarios of
 - 2026-12-20 evening (Alex, translated: "do the releases - who else should do them?!"): the three repositories on SDK 0.6.8 (core-example's main
   merged, `partition` dropped from `base_blocks`; pull requests #1, runs green), tags atari800 v0.2.1, apple2 v0.4.1, ddt_novic v0.2.1, their runs green,
   the publisher's registry #49, #51, #50 merged. These .cor need host 0.3.6 (base 4.4). The board cards above ran the 0.6.7 builds.
+- S7 counts as passed (Alex, 2026-12-20, translated: "both are done, why test again!").
