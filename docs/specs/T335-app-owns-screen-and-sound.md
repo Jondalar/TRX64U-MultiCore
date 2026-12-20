@@ -34,6 +34,9 @@ Open: agreed with Alex before the design.
   (Origin, quoted).
 - **D2 (Alex, 2026-12-20, translated).** "The base should always be black. That would also prevent us having these white flashing things when the sync on
   the analogue TV or here on HDMI does not work as fast as we would like. One sees that with the Kawari core too."
+- **D3 (Alex, 2026-12-20, translated).** The sound of a freeze: "Freeze: save the audio volume value (AudioVol), Volume = 0. Unfreeze: Volume = AudioVol,
+  let the machine run. Just like that." The volume is the core's Volume (the host's `audio_master`, `coreapp/src/hw.cc:154`, or the core's own bound
+  register, `own_volume`); the base mutes nothing on a freeze today.
 
 ## §4 Out
 
