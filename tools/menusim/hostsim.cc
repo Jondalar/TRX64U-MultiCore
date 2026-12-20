@@ -31,8 +31,7 @@ extern void hostui_test_job_async(bool on);
 extern void hostui_test_ui_task(bool on);
 extern int hostui_test_api_pass(void);
 
-// hostui.cc reads the guard word block the boot ROM left (guard_board.cc); the simulator has none: a start by something else
-const GuardInfo &guard_info(void) { static GuardInfo g; return g; }
+// guard_info (the guard word block the boot ROM left, guard_board.cc on the board) comes from host_rig.h: the simulator has none
 
 struct Opts {
     const char *tree = 0, *mode = "1080p", *keys = 0, *shot = 0;      // 1080p: the mode stored as the user's choice, as the core simulator's default
