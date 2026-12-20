@@ -86,12 +86,12 @@ module tb_aesgcm;
         wr(12'h030, 8'h01); wait_idle(8'h01, cl); rblk(12'h020, got);
         check("key A again", got, 128'h69c4e0d86a7b0430d8cdb78070b4c55a);
 
-        // STATUS busy: set at once after the start, clear after 10 clocks of work, GHASH bit independent
+        // STATUS busy: set at once after the start, clear after 11 clocks of work, GHASH bit independent
         wr(12'h030, 8'h01);
         rdb(12'h031, s);
         checks = checks + 1; if (s === 8'h01) $display("PASS status aes busy"); else begin errors = errors + 1; $display("FAIL status aes busy %h", s); end
         wait_idle(8'h01, cl);
-        checks = checks + 1; if (cl >= 3 && cl <= 6) $display("PASS aes busy for %0d status polls of 2 clocks (10 clocks of work)", cl + 1); else begin errors = errors + 1; $display("FAIL aes busy polls %0d", cl); end
+        checks = checks + 1; if (cl >= 3 && cl <= 6) $display("PASS aes busy for %0d status polls of 2 clocks (11 clocks of work)", cl + 1); else begin errors = errors + 1; $display("FAIL aes busy polls %0d", cl); end
         rdb(12'h031, s);
         checks = checks + 1; if (s === 8'h00) $display("PASS status idle"); else begin errors = errors + 1; $display("FAIL status idle %h", s); end
 

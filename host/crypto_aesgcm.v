@@ -4,8 +4,9 @@
 //   020-02F R DOUT  AES-128(KEY, DIN), valid while STATUS b0 = 0                040-04F W GH  the hash subkey H
 //   060-06F R GY    GX times GH in GF(2^128), valid while STATUS b1 = 0         050-05F W GX  the GHASH operand X
 // Byte 0 of a block is the first byte in memory (bits [127:120] of the vectors here). Everything else reads 0.
-// AES: one round per clock (10 clocks after the start). The round key is computed on the fly from a copy of KEY, so a key written between two
-// blocks costs nothing, and KEY/DIN stay as written. DOUT is the state register itself. GHASH: SP 800-38D Algorithm 1, 8 bits of X per clock
+// AES: one clock that expands round 1's key, then one round per clock (11 clocks after the start). The round keys are computed on the fly
+// from a copy of KEY, one round ahead in the register rk, so the state's path holds no key S-box; a key written between two blocks costs
+// nothing, and KEY/DIN stay as written. DOUT is the state register itself. GHASH: SP 800-38D Algorithm 1, 8 bits of X per clock
 // (16 clocks): V is advanced by 8 shift/reduce steps in one clock, Z collects the eight conditional terms. GH and GX stay as written.
 // A start while its own function is busy is ignored; the two functions run independently. Read data is registered one clock after the
 // address, like host_menu's own registers, so it is valid with the ack. No block RAM: the S-boxes are case tables in LUTs.
@@ -299,9 +300,9 @@ module crypto_aesgcm (
         begin
             t  = {sb(k[23:16]) ^ rc, sb(k[15:8]), sb(k[7:0]), sb(k[31:24])};
             w0 = k[127:96] ^ t;
-            w1 = k[95:64]  ^ w0;
-            w2 = k[63:32]  ^ w1;
-            w3 = k[31:0]   ^ w2;
+            w1 = k[95:64] ^ k[127:96] ^ t;                          // the chain written flat: one xor per bit after the S-box
+            w2 = k[63:32] ^ k[95:64] ^ k[127:96] ^ t;
+            w3 = k[31:0]  ^ k[63:32] ^ k[95:64] ^ k[127:96] ^ t;
             expand = {w0, w1, w2, w3};
         end
     endfunction
@@ -343,7 +344,7 @@ module crypto_aesgcm (
 
     wire [127:0] nk   = expand(rk, rcon);
     wire [127:0] ss   = subshift(st);
-    wire [127:0] nst  = ((rnd == 4'd10) ? ss : mixcol(ss)) ^ nk;
+    wire [127:0] nst  = ((rnd == 4'd10) ? ss : mixcol(ss)) ^ rk;   // rk holds this round's key (a register, expanded the clock before)
 
     wire [127:0] v1 = gstep(v),  v2 = gstep(v1), v3 = gstep(v2), v4 = gstep(v3);
     wire [127:0] v5 = gstep(v4), v6 = gstep(v5), v7 = gstep(v6), v8 = gstep(v7);
@@ -358,16 +359,9 @@ module crypto_aesgcm (
     wire [3:0] bi = addr[3:0];
     integer k;
 
-    // read data: an OR of masked terms (no priority chain)
-    reg [7:0] rd_dout, rd_gy;
-    integer j;
-    always @* begin
-        rd_dout = 8'h00; rd_gy = 8'h00;
-        for (j = 0; j < 16; j = j + 1) begin
-            rd_dout = rd_dout | ({8{addr[11:4] == 8'h02 && bi == j}} & st[127 - 8*j -: 8]);
-            rd_gy   = rd_gy   | ({8{addr[11:4] == 8'h06 && bi == j}} & z[127 - 8*j -: 8]);
-        end
-    end
+    // read data: one indexed byte of DOUT or GY (a 16:1 byte mux each), STATUS, else 0
+    wire [7:0] rd_dout = {8{addr[11:4] == 8'h02}} & st[127 - 8*bi -: 8];
+    wire [7:0] rd_gy   = {8{addr[11:4] == 8'h06}} & z[127 - 8*bi -: 8];
     wire [7:0] rd_stat = {8{addr == 12'h031}} & {6'd0, gbusy, abusy};
 
     always @(posedge clk) begin
@@ -381,7 +375,7 @@ module crypto_aesgcm (
                 end
             if (addr == 12'h030) begin
                 if (wdata[0] && !abusy) begin
-                    st <= din ^ key; rk <= key; rcon <= 8'h01; rnd <= 4'd1; abusy <= 1'b1;
+                    st <= din ^ key; rk <= key; rcon <= 8'h01; rnd <= 4'd0; abusy <= 1'b1;
                 end
                 if (wdata[1] && !gbusy) begin
                     z <= 128'd0; v <= gh; gcnt <= 4'd0; gbusy <= 1'b1;
@@ -389,7 +383,8 @@ module crypto_aesgcm (
             end
         end
         if (abusy) begin
-            st <= nst; rk <= nk; rcon <= xt(rcon); rnd <= rnd + 4'd1;
+            if (rnd != 4'd0) st <= nst;           // clock 0 only expands round 1's key
+            rk <= nk; rcon <= xt(rcon); rnd <= rnd + 4'd1;
             if (rnd == 4'd10) abusy <= 1'b0;
         end
         if (gbusy) begin
