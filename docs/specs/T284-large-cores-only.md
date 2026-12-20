@@ -90,7 +90,7 @@ Parts:
   host starts is large, and a 0.3.x partial already says so in its row (`partial core (0.3.x)`, refused).
 - **D9 (Alex, 2026-12-20, "Then 1").** For the branch's host run the builder takes the branch's key code: the builder repository's
   variable `KEYCODE_REF` names `t284-large-host` while that run builds (no other run of this repository in that time), and goes back
-  to `integration` right after it.
+  to `integration` right after it. The same for the branch's last run before the pull request (2026-12-20).
 
 Open, one at a time:
 - **Q1** Which of the seven DFX cores move to large for 0.4.x, which leave the set (ddt_novic never routed, atari800 never on a
