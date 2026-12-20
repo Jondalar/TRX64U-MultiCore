@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 """T303 (S1-S5, the decisions that need no GitHub): unit and happy path, no network.
-S1/S2 the publish decision (ci/sdk_release.py): a push to main whose SDK version has no release publishes, once; a release that is there, any other branch, a tag, a pull
-      request publish nothing; a failed lookup on main publishes (the job asks again); the dispatcher starts the SDK lane for such a push whatever the plan says.
+(S1, S2, S5, the publish decision and the pin push to the example, went with the jobs sdk-release and sdk-pin-push: the SDK is released by trx64-mc/sdk-foundation, T334 D3.)
 S2/S3 the lane rule (ci/dispatch.py): the SDK lane runs when the plan's apps.sdk is set (the SDK's inputs changed) or the host lane runs (T239.6 D20: the host app links
       this run's SDK package; its tests then only when its inputs changed: sdk_tests), not for a core-only change.
 S3    tools/sdk_pin.py: the pin file, the fetch with its SHA-256 and VERSION checks, the staged archives list.
-S5    ci/sdk_pin_push.py (D10): the App credential, no credential is skipped with a warning, and the commit it pushes to the example's main (the sync and the pin; retry when
-      main moved; no commit when current) on local repositories.
 S4    tools/sdk_pin.py --resolve/--use (D10): the build takes the newest published release when it is newer than sdk.pin, one release for the whole run, the plan reads a newer
       release as a changed sdk.pin; the committed pin is the floor and the offline answer.
 
@@ -29,40 +26,11 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import dispatch as D  # noqa: E402
-import sdk_pin_push as PR  # noqa: E402
-import sdk_release as SR  # noqa: E402
 import sdk_pin as SP  # noqa: E402
 
-MAIN = {"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main"}
 
 
-class Publish(unittest.TestCase):
-    def test_due(self):
-        self.assertTrue(SR.due("push", "refs/heads/main", False))
-        self.assertTrue(SR.due("push", "refs/heads/main", None))          # GitHub could not say: the job that publishes asks again
-        self.assertFalse(SR.due("push", "refs/heads/main", True))         # the next push to main with the same version publishes nothing
-        for event, ref in (("push", "refs/heads/integration"), ("push", "refs/heads/t303-sdk-pipeline"), ("push", "refs/tags/v0.3.3"),
-                           ("pull_request", "refs/heads/main"), ("workflow_dispatch", "refs/heads/main")):
-            self.assertFalse(SR.due(event, ref, False), (event, ref))
-        print("PASS T303 S1, S2: main without a release publishes; a release there, integration, a feature branch, a tag, a pull request and a dispatch do not")
-
-    def test_due_here(self):
-        with tempfile.NamedTemporaryFile("w", suffix="SDK_VERSION") as vf:
-            vf.write("0.6.4\n")
-            vf.flush()
-            seen = []
-            look = lambda repo, v, token="": seen.append((repo, v)) or False   # noqa: E731
-            self.assertTrue(SR.due_here(dict(MAIN, MC_BUILDS_REPO="o/b"), vf.name, look))
-            self.assertEqual(seen, [("o/b", "0.6.4")])
-            seen.clear()
-            self.assertFalse(SR.due_here({"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/integration"}, vf.name, look))
-            self.assertEqual(seen, [], "another ref asks GitHub nothing")
-            self.assertFalse(SR.due_here(dict(MAIN), vf.name, lambda *a, **k: True))
-        self.assertEqual(SR.tag_of("0.6.4"), "sdk-0.6.4")
-        self.assertRegex(SR.read_version(), r"^[0-9]+\.[0-9]+\.[0-9]+$")
-
-
-def dispatch(apps, env=None, lookup=lambda *a, **k: True, **plan_over):
+def dispatch(apps, env=None, **plan_over):
     """ci/dispatch.py main over a feature-branch plan with these apps, as a run of env: its key=value lines"""
     plan = {"version": 1, "branch": "t303", "scope": "branch", "fundamental": False, "changed": 1, "docs_only": False, "host": False, "aux": False,
             "tests": False, "all": False, "large": [], "sims": [], "apps": apps, "lanes": {"host": False, "large": []},
@@ -76,7 +44,7 @@ def dispatch(apps, env=None, lookup=lambda *a, **k: True, **plan_over):
         out = io.StringIO()
         try:
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
-                rc = D.main([p, "--tier", "0"], get=lambda p: None, sdk_lookup=lookup)
+                rc = D.main([p, "--tier", "0"], get=lambda p: None)
         finally:
             for k in list(env or {}) + ["CI_TESTS"]:
                 os.environ.pop(k, None)
@@ -88,25 +56,14 @@ def dispatch(apps, env=None, lookup=lambda *a, **k: True, **plan_over):
 class Lanes(unittest.TestCase):
     def test_sdk_lane_by_inputs(self):
         kv = dispatch({"host": True, "core": False, "ultimate": False, "sdk": False})
-        self.assertEqual((kv["sdk"], kv["sdk_tests"], kv["host"], kv["sdk_release"]), ("true", "false", "true", "false"))   # T239.6 D20: built for the host's link, not tested
+        self.assertEqual((kv["sdk"], kv["sdk_tests"], kv["host"]), ("true", "false", "true"))   # T239.6 D20: built for the host's link, not tested
         kv = dispatch({"host": False, "core": True, "ultimate": False, "sdk": False})
         self.assertEqual(kv["sdk"], "false")                                                         # the core app alone is not the SDK's input here
         kv = dispatch({"host": False, "core": True, "ultimate": False, "sdk": True})
-        self.assertEqual((kv["sdk"], kv["sdk_tests"], kv["sdk_release"]), ("true", "true", "false"))   # the SDK changed: the lane runs and tests, unpublished
+        self.assertEqual((kv["sdk"], kv["sdk_tests"]), ("true", "true"))   # the SDK changed: the lane runs and tests
         kv = dispatch({"host": False, "core": True})                                                  # a plan from before the key: read as the core app's
         self.assertEqual(kv["sdk"], "true")
-        print("PASS T303 S3: a core-only change runs no SDK lane; apps.sdk or the host lane (T239.6 D20) starts it, on a branch without a release")
-
-    def test_main_publishes(self):
-        kv = dispatch({"host": True, "core": False, "sdk": False}, MAIN, lookup=lambda *a, **k: False, docs_only=True)
-        self.assertEqual((kv["sdk"], kv["sdk_release"]), ("true", "true"))                          # even a run that takes a package over builds the SDK it must publish
-        kv = dispatch({"host": False, "core": True, "sdk": False}, MAIN, lookup=lambda *a, **k: True)
-        self.assertEqual((kv["sdk"], kv["sdk_release"]), ("false", "false"))
-        kv = dispatch({"host": True, "core": False, "sdk": False}, MAIN, lookup=lambda *a, **k: True)
-        self.assertEqual((kv["sdk"], kv["sdk_release"]), ("true", "false"))                          # the host's link builds the SDK; a release that is there is not published
-        kv = dispatch({"host": False, "core": False, "sdk": True}, {"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/integration"}, lookup=lambda *a, **k: False)
-        self.assertEqual((kv["sdk"], kv["sdk_release"]), ("true", "false"))                         # integration builds the SDK when it changed, publishes nothing
-        print("PASS T303 S1, S2: the push to main without a release starts the SDK lane and names the release; integration builds and publishes nothing")
+        print("PASS T303 S3: a core-only change runs no SDK lane; apps.sdk or the host lane (T239.6 D20) starts it")
 
     def test_matrix_wiring(self):
         import yaml
@@ -122,9 +79,8 @@ class Lanes(unittest.TestCase):
         self.assertTrue(dl and dl[0]["with"]["path"].endswith("/handoff/sdk-run") and "needs.sdk.result == 'success'" in dl[0]["if"])
         self.assertIn("sdk_tests != 'false'", jobs["ovtest-emu"]["if"])
         self.assertNotIn("sdk-pinned", [s.get("with", {}).get("name") for s in jobs["package"]["steps"] if "download-artifact" in s.get("uses", "")])
-        self.assertIn("refs/heads/main", jobs["sdk-release"]["if"])
-        self.assertNotIn("refs/heads/integration", jobs["sdk-release"]["if"])
-        self.assertEqual(jobs["sdk-pin-push"]["needs"], ["dispatch", "sdk-release"])
+        self.assertNotIn("sdk-release", jobs)       # T334 D3: the foundation releases the SDK, this repository only pins it
+        self.assertNotIn("sdk-pin-push", jobs)
 
 
 def make_sdk(version="0.6.4", archives=("libtrxbase.a", "liblvgl.a")):
@@ -208,123 +164,6 @@ def rev_count(bare, branch):
 
 STUB = 'import sys\nopen("sdk.pin", "w").write("pinned " + sys.argv[1] + "\\n")\n'
 SHA = "c" * 40
-
-
-class Prs(unittest.TestCase):
-    def test_credentials(self):
-        self.assertIsNone(PR.credential({"GITHUB_TOKEN": "g"})[0])          # the run's token is not the App's
-        tok, why = PR.credential({"REGISTRY_APP_ID": "1", "REGISTRY_APP_KEY": "k", "GITHUB_TOKEN": "g"}, mint=lambda i, k, repo: "app-token-for-" + repo)
-        self.assertEqual(tok, "app-token-for-trx64-mc/core-example")
-        self.assertIn("trx64-mc-publisher", why)
-
-        def refuse(*a):
-            raise PR.PrError("Not Found")
-        tok, why = PR.credential({"REGISTRY_APP_ID": "1", "REGISTRY_APP_KEY": "k"}, mint=refuse)
-        self.assertIsNone(tok)
-        self.assertIn("Not Found", why)
-
-    def test_app_token_request(self):
-        calls = []
-
-        def fake(method, url, token, body=None):
-            calls.append((method, url, body))
-            return {"id": 9} if method == "GET" else {"token": "inst"}
-        with mock.patch.object(PR, "call", fake), mock.patch.object(PR, "app_jwt", lambda i, k: "jwt"):
-            self.assertEqual(PR.app_token("1", "pem", "trx64-mc/core-example", api="https://x"), "inst")
-        self.assertEqual(calls[0][:2], ("GET", "https://x/repos/trx64-mc/core-example/installation"))
-        self.assertEqual(calls[1], ("POST", "https://x/app/installations/9/access_tokens",
-                                    {"repositories": ["core-example"], "permissions": {"contents": "write"}}))
-
-    def test_jwt(self):
-        key = tempfile.NamedTemporaryFile(suffix=".pem", delete=False)
-        key.close()
-        subprocess.run(["openssl", "genrsa", "-out", key.name, "2048"], check=True, capture_output=True)
-        jwt = PR.app_jwt(7, open(key.name).read(), now=1000)
-        h, b, s = jwt.split(".")
-        pad = lambda x: x + "=" * (-len(x) % 4)   # noqa: E731
-        import base64
-        self.assertEqual(json.loads(base64.urlsafe_b64decode(pad(h))), {"alg": "RS256", "typ": "JWT"})
-        self.assertEqual(json.loads(base64.urlsafe_b64decode(pad(b))), {"iat": 940, "exp": 1540, "iss": "7"})
-        pub = subprocess.run(["openssl", "rsa", "-in", key.name, "-pubout"], check=True, capture_output=True).stdout
-        pf = tempfile.NamedTemporaryFile(suffix=".pub", delete=False)
-        pf.write(pub)
-        pf.close()
-        sf = tempfile.NamedTemporaryFile(suffix=".sig", delete=False)
-        sf.write(base64.urlsafe_b64decode(pad(s)))
-        sf.close()
-        r = subprocess.run(["openssl", "dgst", "-sha256", "-verify", pf.name, "-signature", sf.name], input=(h + "." + b).encode(), capture_output=True)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        for f in (key.name, pf.name, sf.name):
-            os.unlink(f)
-
-    def test_skip_without_credential(self):
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            rc = PR.main(["--release", "sdk-0.6.4", "--sha", SHA], env={})
-        self.assertEqual(rc, 0)
-        self.assertEqual(out.getvalue().count("::warning::"), 1)
-        self.assertIn("The release sdk-0.6.4 is published", out.getvalue())
-
-    def push(self, bare, env=None, wrap=None):
-        env = {"REGISTRY_APP_ID": "1", "REGISTRY_APP_KEY": "k"} if env is None else env
-        out = io.StringIO()
-        with mock.patch.object(PR, "git", wrap or PR.git), contextlib.redirect_stdout(out):
-            rc = PR.main(["--release", "sdk-0.6.4", "--sha", SHA, "--checkout", "/mc"], env=env, url=bare, mint=lambda i, k, r: "t")
-        return rc, out.getvalue()
-
-    def test_example_commit_syncs_and_pins(self):
-        stub_sync = 'import sys\nopen("synced.txt", "w").write(" ".join(sys.argv[1:]))\n'
-        bare = local_repo({"sdk.pin": "old\n", "tools/sdk_pin.py": STUB, "tools/sync_from_multicore.py": stub_sync}, "main")
-        rc, _ = self.push(bare)
-        self.assertEqual(rc, 0)
-        files = sorted(subprocess.run(["git", "diff", "--name-only", "main~1", "main"], cwd=bare, capture_output=True, text=True, check=True).stdout.split())
-        self.assertEqual(files, ["sdk.pin", "synced.txt"])         # the sync and the pin in one commit
-        shown = subprocess.run(["git", "show", "main:synced.txt"], cwd=bare, capture_output=True, text=True, check=True).stdout
-        self.assertEqual(shown, "%s --multicore /mc" % SHA)
-        self.assertEqual(rev_count(bare, "main"), 2)
-        print("PASS T303 S5: the example's main gets one commit: its sync from this commit and its sdk.pin, no pull request")
-
-    def test_example_retries_when_main_moved(self):
-        bare = local_repo({"sdk.pin": "old\n", "tools/sdk_pin.py": STUB, "tools/sync_from_multicore.py": 'open("synced.txt", "w").write("s")\n'}, "main")
-        real, state = PR.git, {"n": 0}
-
-        def racing(*a, cwd, token=None):
-            if a[0] == "push" and state["n"] == 0:      # a commit lands on main between the clone and the push
-                state["n"] = 1
-                w = tempfile.mkdtemp()
-                subprocess.run(["git", "clone", "-q", "--branch", "main", bare, w], check=True, capture_output=True)
-                open(os.path.join(w, "other.txt"), "w").write("x\n")
-                subprocess.run(["git", "add", "other.txt"], cwd=w, check=True)
-                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "concurrent"], cwd=w, check=True)
-                subprocess.run(["git", "push", "-q", "origin", "main"], cwd=w, check=True, capture_output=True)
-            return real(*a, cwd=cwd, token=token)
-        rc, out = self.push(bare, wrap=racing)
-        self.assertEqual(rc, 0, out)
-        self.assertEqual(rev_count(bare, "main"), 3)       # base, the concurrent commit, the sync and pin on top of it
-        shown = subprocess.run(["git", "show", "main:other.txt"], cwd=bare, capture_output=True, text=True, check=True).stdout
-        self.assertEqual(shown, "x\n")
-        print("PASS T303 S5: a commit that landed on main meanwhile is kept; the sync and the pin are redone on top of it and pushed")
-
-    def test_current_pin_makes_no_commit(self):
-        bare = local_repo({"sdk.pin": "pinned sdk-0.6.4\n", "tools/sdk_pin.py": STUB, "tools/sync_from_multicore.py": "pass\n"}, "main")
-        rc, out = self.push(bare)
-        self.assertEqual(rc, 0)
-        self.assertEqual(rev_count(bare, "main"), 1)
-        self.assertIn("nothing to commit, the pin is already sdk-0.6.4", out)
-        print("PASS T303 S5: a pin that already names the release makes no commit")
-
-    def test_rejected_push_that_is_not_a_race_is_red(self):
-        bare = local_repo({"sdk.pin": "old\n", "tools/sdk_pin.py": STUB, "tools/sync_from_multicore.py": "pass\n"}, "main")
-        real = PR.git
-
-        def refused(*a, cwd, token=None):
-            if a[0] == "push":
-                raise PR.PrError("git push: ! [remote rejected] HEAD -> main (protected branch hook declined)", "remote rejected")
-            return real(*a, cwd=cwd, token=token)
-        rc, out = self.push(bare, wrap=refused)
-        self.assertEqual(rc, 1)
-        self.assertIn("::error::sdk pin push to %s failed" % PR.EXAMPLE, out)
-        print("PASS T303 S5: a refused push is an error of the job (red), not a retry")
 
 
 def release(tag, assets=("SHA256SUMS", "trx64-sdk-X.tar.gz"), draft=False, prerelease=False):
@@ -416,9 +255,10 @@ class Resolve(unittest.TestCase):
         with mock.patch.object(SP, "download", download), contextlib.redirect_stdout(io.StringIO()):
             open(pin, "w").write(open(os.path.join(ROOT, "sdk.pin")).read())
             before = SP.read_pin(pin)["sdk_release"]
+            self.assertEqual(before, SP.read_pin()["sdk_release"])
             SP.use("sdk-0.6.5", sha, pin_path=pin)
             got = SP.read_pin(pin)
-            self.assertEqual((before, got["sdk_release"], got["sdk_tarball_sha256"]), ("sdk-0.6.4", "sdk-0.6.5", sha))
+            self.assertEqual((before, got["sdk_release"], got["sdk_tarball_sha256"]), (before, "sdk-0.6.5", sha))
             SP.use("sdk-0.6.5", sha, pin_path=pin)                   # the pin names it already: no change
             open(pin, "w").write(open(os.path.join(ROOT, "sdk.pin")).read())
             with self.assertRaises(SystemExit):
@@ -491,7 +331,6 @@ class Resolve(unittest.TestCase):
         self.assertIn("sdk_pin", jobs["dispatch"]["outputs"])
         use = [s for s in jobs["sdk-pin"]["steps"] if "--use" in s.get("run", "")]
         self.assertTrue(use and "needs.dispatch.outputs.sdk_pin" in use[0]["env"]["SDK_PIN"])
-        self.assertNotIn("pull-requests", json.dumps(jobs["sdk-pin-push"]))
         self.assertIn("sdk_pin", jobs["package"]["env"]["SDK_PIN"])          # the package records the release its core apps were built against
         self.assertTrue([st for st in jobs["package"]["steps"] if "sdk-record" in json.dumps(st.get("with", {}))])
         self.assertIn('"sdk_release": os.environ.get("SDK_PIN"', open(os.path.join(ROOT, "ci", "package.sh")).read())

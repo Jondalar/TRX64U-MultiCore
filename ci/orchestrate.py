@@ -260,14 +260,14 @@ def check():
             elif "uses" in j and not j["uses"].startswith("./") and not REMOTE_WF.fullmatch(j["uses"]):
                 # another repository's workflow (the registry's publish-entry.yml, T239.4.5 D13) runs with our secrets: pinned to a commit, never a branch or tag
                 errs.append("matrix.yml: job %s uses %s: another repository's workflow must be pinned to a 40-hex commit" % (jn, j["uses"]))
-        # the environments (D1, D14): vivado only in `approve`, builds only in `prerelease` and `sdk-release`
+        # the environments (D1, D14): vivado only in `approve`, builds only in `prerelease`
         for jn, j in jobs.items():
             env = j.get("environment")
             env = env.get("name") if isinstance(env, dict) else env
             if env == "vivado" and jn != "approve":
                 errs.append("matrix.yml: environment vivado outside job approve (job %s)" % jn)
-            if env == "builds" and jn not in ("prerelease", "sdk-release"):
-                errs.append("matrix.yml: environment builds outside the jobs prerelease and sdk-release (job %s)" % jn)
+            if env == "builds" and jn != "prerelease":
+                errs.append("matrix.yml: environment builds outside the job prerelease (job %s)" % jn)
         for j in ("dispatch", "approve", "lint", "summary", "prerelease"):
             if j not in jobs:
                 errs.append("matrix.yml: no job %s" % j)
