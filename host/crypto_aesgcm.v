@@ -7,7 +7,8 @@
 // AES: one clock that expands round 1's key, then one round per clock (11 clocks after the start). The round keys are computed on the fly
 // from a copy of KEY, one round ahead in the register rk, so the state's path holds no key S-box; a key written between two blocks costs
 // nothing, and KEY/DIN stay as written. DOUT is the state register itself. GHASH: SP 800-38D Algorithm 1, 8 bits of X per clock
-// (16 clocks): V is advanced by 8 shift/reduce steps in one clock, Z collects the eight conditional terms. GH and GX stay as written.
+// (16 clocks): V is advanced by 8 shift/reduce steps in one clock, Z collects the eight conditional terms. GH and GX stay as written;
+// GX is read during the 16 clocks, so it must not be written before STATUS b1 is 0 (the driver waits for idle).
 // A start while its own function is busy is ignored; the two functions run independently. Read data is registered one clock after the
 // address, like host_menu's own registers, so it is valid with the ack. No block RAM: the S-boxes are case tables in LUTs.
 `timescale 1ns / 1ps
