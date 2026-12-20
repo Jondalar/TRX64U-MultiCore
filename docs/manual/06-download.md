@@ -112,10 +112,6 @@
 | `Starting again, try <k> of 4` | A download broke off and the host asks for the whole file again |
 | `Stopping ...` | **<-** was pressed. The host stops at its next read or write |
 
-> **NOTE** Known defect in 0.3.5 (#435): the box is drawn over the list, and the list stays visible around it.
-
-> **NOTE** Known limit in 0.3.5 (#437): a first read or a first download is slow: the TLS handshake with each host takes the most time. A later connection to the same host resumes its session (6.9.3) and is faster. In the emulator the first read took 17 s and **R** took 15 s. Faster connections are planned for release 0.3.6.
-
 6.4.3 **<-** or **RUN/STOP** cancels the download. A cancelled download leaves no file behind. The note reads `<name>: cancelled, nothing was kept`.
 
 6.4.4 A download that breaks off keeps its file `<core>.cor.part`. The host asks GitHub again and requests only the bytes that are missing. It tries up to 4 times: the first try and 3 more. If GitHub answers with the whole file, the host starts the file again. At the end the host checks the size and the SHA-256 of the whole file. A file that does not match is deleted, and the installed core is as it was.
@@ -185,7 +181,7 @@
 | `TLS` | `ready` | `the root certificates did not load` |
 | `Random generator` | `ok` | `not in this gateware`, `did not start` or `failed its health test` |
 
-6.7.2 The clock must be set, so that the host can check the certificates. When the clock is not set and the network is up, the host asks the NTP server once, also when NTP is off in the settings. Without an answer the check fails. The host menu has no row for the NTP setting in 0.3.5 (#436).
+6.7.2 The clock must be set, so that the host can check the certificates. When the clock is not set and the network is up, the host asks the NTP server once, also when NTP is off in the settings. Without an answer the check fails. The row `NTP` of F8 tab 2 switches the setting (8.1).
 
 6.7.3 The random generator of the host gateware gives the TLS connection its random bytes. The host tests it before each use. A generator that fails its health test gives no connection.
 

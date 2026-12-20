@@ -404,10 +404,10 @@ it writes `cores/diag/tests/` (#373).
 
 11.21.4 Their documentation, their ROM needs and their issues are in the repositories above, not here.
 
-11.21.5 Atari 800 XL, Apple IIe and DDT Look Ma, No VIC were partial cores in the package up to release `0.3.x`. They are not part of the package from release `0.4.0` on (T329). Each one is a large core in its own repository, made from `core-example`, and comes through the registry:
+11.21.5 Atari 800 XL, Apple IIe and DDT Look Ma, No VIC were partial cores in the package up to release `0.3.5`. From release `0.3.6` on each one is a large core in its own repository (T329), made from `core-example`, and comes through the registry. Release `0.3.6` carries their `.cor` files once; later releases do not. The repositories:
 
 - Atari 800 XL: https://github.com/trx64-mc/atari800
 - Apple IIe: https://github.com/trx64-mc/apple2
 - DDT Look Ma, No VIC: https://github.com/trx64-mc/ddt_novic
 
-Load them with F5 Download. A partial copy from `0.3.x` is refused by the host of `0.4.0`: it says it is a partial core from 0.3.x and does not start it. Install the large version. Their ROM needs, media, settings and issues are in the repositories above, not here.
+Load them with F5 Download, or copy the files of release `0.3.6` and bind them with **RETURN** on their `no source` row. A partial copy from `0.3.5` or earlier is refused by the host of `0.3.6`: it says it is a partial core from 0.3.x and does not start it. Install the large version. Their ROM needs, media, settings and issues are in the repositories above, not here.

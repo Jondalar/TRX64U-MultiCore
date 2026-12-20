@@ -48,6 +48,7 @@ An option changes in its row. Only the rows `Ethernet`, `WiFi`, `Picture`, `Setu
 | 2 | `Ethernet` | `open` | none | 8.14 |
 | 2 | `WiFi` | `open` | none | 8.10 |
 | 2 | `FTP service` | the state of the FTP line of the data box (`on, port 21, no password`, `waiting for the network`, `off`); every change key toggles it. The note reads `FTP service on` or `FTP service off` | on | 8.13, 16.1 |
+| 2 | `NTP` | `on`, `off`; **LEFT** and **RIGHT** toggle it. On: the host sets its clock from the time servers when a network is up. Off: no time servers; the host sets the clock once when a download needs it (6.7.2). The note reads `NTP on` or `NTP off` | on | 6.7.2 |
 | 2 | `Inspect .cfw/.ue2 for ESP32` | `open` | none | 8.6 |
 | 3 | `Application slot` | `<n> clusters (<n x 4> KiB)`; LEFT and RIGHT step by 64 clusters, from 256 to 1024 | 512 clusters | 8.16.5 |
 | 3 | `Protect Flash from updates` | `on`, `off`. The row exists only in a build with the flash lock | `off` | 8.5 |
@@ -323,7 +324,7 @@ start does not read or write `Wizard` in `host.cfg` (3.2.4).
 
 *Figure 8-1a. F8 System, tab 2 `Network`, with the link up. The WiFi box shows a module without a link.*
 
-8.13.2 The rows under the boxes set the network: `Ethernet` opens the Ethernet page (8.14), `WiFi` the WiFi page (8.10), `FTP service` switches FTP and `Inspect .cfw/.ue2 for ESP32` looks into a firmware file (8.6).
+8.13.2 The rows under the boxes set the network: `Ethernet` opens the Ethernet page (8.14), `WiFi` the WiFi page (8.10), `FTP service` switches FTP, `NTP` switches the time servers and `Inspect .cfw/.ue2 for ESP32` looks into a firmware file (8.6).
 
 8.13.3 The address shows on this tab and in the header chip.
 
@@ -350,8 +351,6 @@ Without the store the rows read `(no Ethernet store)`.
 8.14.3 Keys: **UP**, **DOWN** select a row. **LEFT**, **RIGHT**, **RETURN** and **SPACE** change `Use DHCP`. **RETURN** on an address opens an entry field, as on the WiFi page (8.10); **RETURN** in the field saves the address. **<-** goes back to tab 2. The footer reads `UP/DOWN select    LEFT/RIGHT or RETURN change    <- back`.
 
 8.14.4 The host stores each change at once and applies it to the running interface: DHCP starts, or DHCP stops and the static address is set. No restart is needed (board test of 0.3.5).
-
-> **NOTE** Known defect in 0.3.5 (#434): **<-** on the Ethernet page needs a second press before it goes back to tab 2. The WiFi page goes back at the first press. The setting is not affected.
 
 ## 8.15 Colour test
 
