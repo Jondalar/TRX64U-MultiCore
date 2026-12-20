@@ -153,6 +153,7 @@ Keyboard_USB :: Keyboard_USB()
 	rest_tap_head = 0;
 	rest_tap_tail = 0;
 	rest_tap_gap_ticks = 0;
+	rest_tap_cur_gap = REST_TAP_GAP_TICKS;
 	memset(rest_pending_tap_matrix, 0, sizeof(rest_pending_tap_matrix));
 	rest_pending_tap_hold = 0;
 	rest_pending_tap_delay = 0;
@@ -349,6 +350,7 @@ void Keyboard_USB :: startRestTap(const RestTapEntry& entry)
 		rest_restore_overlay = 1;
 		rest_restore_hold = entry.hold_ticks;
 	}
+	rest_tap_cur_gap = entry.gap_ticks;
 }
 
 void Keyboard_USB :: setInjectedMatrixKey(int key)
@@ -831,6 +833,11 @@ bool Keyboard_USB :: restQueueTap(const uint8_t matrix[8], bool restore, uint8_t
 
 bool Keyboard_USB :: restQueueTap(const uint8_t matrix[8], const uint8_t setup_matrix[8], bool restore, uint8_t hold_ticks)
 {
+	return restQueueTap(matrix, setup_matrix, restore, hold_ticks, REST_TAP_GAP_TICKS);
+}
+
+bool Keyboard_USB :: restQueueTap(const uint8_t matrix[8], const uint8_t setup_matrix[8], bool restore, uint8_t hold_ticks, uint8_t gap_ticks)
+{
 	if (hold_ticks == 0) {
 		return true;
 	}
@@ -860,6 +867,7 @@ bool Keyboard_USB :: restQueueTap(const uint8_t matrix[8], const uint8_t setup_m
 	memcpy(rest_tap_queue[rest_tap_head].matrix, matrix, sizeof(rest_tap_queue[rest_tap_head].matrix));
 	memcpy(rest_tap_queue[rest_tap_head].setup_matrix, setup_matrix, sizeof(rest_tap_queue[rest_tap_head].setup_matrix));
 	rest_tap_queue[rest_tap_head].hold_ticks = hold_ticks;
+	rest_tap_queue[rest_tap_head].gap_ticks = gap_ticks ? gap_ticks : 1;
 	rest_tap_queue[rest_tap_head].restore = restore;
 	rest_tap_head = next_head;
 	portEXIT_CRITICAL();
@@ -903,6 +911,7 @@ void Keyboard_USB :: restReleaseAll(void)
 	rest_tap_head = 0;
 	rest_tap_tail = 0;
 	rest_tap_gap_ticks = 0;
+	rest_tap_cur_gap = REST_TAP_GAP_TICKS;
 	memset(rest_pending_tap_matrix, 0, sizeof(rest_pending_tap_matrix));
 	rest_pending_tap_hold = 0;
 	rest_pending_tap_delay = 0;
@@ -936,6 +945,9 @@ void Keyboard_USB :: restPersistentSnapshot(uint8_t out_matrix[8], bool &out_res
 
 void Keyboard_USB :: tickRestOverlays(void)
 {
+	// T333: an ended hold starts the gap of the tap that started last (rest_tap_cur_gap). In this tree only queued taps set a hold
+	// (restQueueTap and the pending tap below); restTap and restTapRestore have no caller. A caller added for them would end its
+	// overlay with the last queued tap's gap.
 	portENTER_CRITICAL();
 	bool changed = false;
 	for (int row = 0; row < 8; row++) {
@@ -949,7 +961,7 @@ void Keyboard_USB :: tickRestOverlays(void)
 				if (rest_matrix_overlay[row] & bit) {
 					rest_matrix_overlay[row] &= ~bit;
 				}
-				rest_tap_gap_ticks = REST_TAP_GAP_TICKS;
+				rest_tap_gap_ticks = rest_tap_cur_gap;
 				changed = true;
 			}
 		}
@@ -958,7 +970,7 @@ void Keyboard_USB :: tickRestOverlays(void)
 		rest_restore_hold--;
 		if (rest_restore_hold == 0) {
 			rest_restore_overlay = 0;
-			rest_tap_gap_ticks = REST_TAP_GAP_TICKS;
+			rest_tap_gap_ticks = rest_tap_cur_gap;
 			changed = true;
 		}
 	}

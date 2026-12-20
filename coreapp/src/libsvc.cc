@@ -378,8 +378,18 @@ struct LibSvc {
         }
         return w ? (volatile uint8_t *)(uintptr_t)w->address : 0;
     }
+    // base 4.4 (T333): the keys and joystick lines go to the host the loader runs on (LibHost; the board: the sources of REST's machine:input, restinput.h). Nothing of them goes
+    // on an account: they allocate nothing and are let go by the caller, by REST or by a reset of REST.
+    static bool keys_tap(const uint8_t m[8], bool restore, uint8_t hold, uint8_t gap) { return L()->host_->keys_tap(m, restore, hold, gap); }
+    static void keys_press(const uint8_t m[8]) { L()->host_->keys_press(m); }
+    static void keys_release(const uint8_t m[8]) { L()->host_->keys_release(m); }
+    static void keys_release_all() { L()->host_->keys_release_all(); }
+    static void joy_set(int port, uint8_t pressed) { L()->host_->joy_set(port, pressed); }
+    static void joy_release_all() { L()->host_->joy_release_all(); }
+    static bool input_held(uint8_t m[8], bool *restore, uint8_t joy[2]) { return L()->host_->input_held(m, restore, joy); }
 
-    // ---- wb (svc_wb.h, D51): the medium belongs to the image whose code makes the call (owner_at); the service is the base's (writeback.cc)
+    // ---- wb (svc_wb.h, D51): the medium belongs to the caller as owner_at names it (a loaded image's code: that image; a linked library's: the task's scope, libload.cc);
+    // the service is the base's (writeback.cc)
     static int wbs_add(const SvcWbMedium *m)
     {
         LibLoader *l = L();
@@ -447,8 +457,8 @@ struct LibSvc {
         return "unknown code";
     }
 
-    // ---- overlay (svc_overlay.h): the calls are validated by the service at once; their effect is the UI task's next frame. The caller is the image whose code makes the call (owner_at),
-    // so the elements of a library are its own and go with it.
+    // ---- overlay (svc_overlay.h): the calls are validated by the service at once; their effect is the UI task's next frame. The caller is the slot owner_at names (a loaded image's
+    // code: that image; a linked library's: the task's scope, libload.cc), so the elements of a library are its own and go with it.
     static int ovl_show(const char *name, const SvcSurface *sf)
     {
         LibLoader *l = L();
@@ -572,8 +582,9 @@ struct LibSvc {
 
     static bool has_window(const CoreCtx *c) { return c && c->io && !(c->desc && c->desc->menu_first); }
 
-    // ---- net and job (svctab.h, S14): the loader's own tables over the ones the base gives (set_net, set_job). Every socket and every job is on the account of the image whose code asked
-    // (owner_at), so that freeing the image closes its sockets and stops its jobs, and the end of one application touches nothing of another image.
+    // ---- net and job (svctab.h, S14): the loader's own tables over the ones the base gives (set_net, set_job). Every socket and every job is on the account owner_at names (a loaded
+    // image's code: that image; a linked library's: the task's scope, libload.cc), so that freeing an image closes its sockets and stops its jobs, and the end of one application
+    // touches nothing of another image.
     static int net_new_rec(LibLoader *l, int owner)
     {
         int k = -1;
@@ -642,8 +653,8 @@ struct LibSvc {
         return net_adopt(l, k, l->base_net_->connect(host, port, timeout_ms));
     }
     static int net_resolve(const char *name, char *buf, int len) { const SvcNet *n = L()->base_net_; return n && n->size >= sizeof(SvcNet) && n->resolve ? n->resolve(name, buf, len) : -1; }
-    // Base 4.0: the port is on the account of the image whose code announces it (owner_at): discard() takes it back when that image goes. A linked library is never
-    // released, so its port stays; an application's goes with its image.
+    // Base 4.0: the port is on the account owner_at names (a loaded image's code: that image; a linked library's: the task's scope, libload.cc): discard() takes it back when
+    // that slot goes. A linked library is never released, so a port on its account stays; an application's goes with its image.
     static void net_announce(uint16_t port)
     {
         LibLoader *l = L();
@@ -861,6 +872,13 @@ void LibLoader::add_services()
     io_.video_format = LibSvc::video_format;
     io_.delay_us = LibLoader::svc_delay_us;           // the same call as sys.delay_us
     io_.window = LibSvc::window;
+    io_.keys_tap = LibSvc::keys_tap;                  // base 4.4 (T333)
+    io_.keys_press = LibSvc::keys_press;
+    io_.keys_release = LibSvc::keys_release;
+    io_.keys_release_all = LibSvc::keys_release_all;
+    io_.joy_set = LibSvc::joy_set;
+    io_.joy_release_all = LibSvc::joy_release_all;
+    io_.input_held = LibSvc::input_held;
 
     memset(&board_, 0, sizeof(board_));
     board_.size = sizeof(board_);

@@ -122,7 +122,8 @@ struct SvcWbFile {
     CoreFile *f;
 };
 
-// ---- the service for libraries (T239.3 D51, svc_wb.h): the group api->wb answers through it. The owner is the image whose code makes the call (LibLoader::owner_at);
+// ---- the service for libraries (T239.3 D51, svc_wb.h): the group api->wb answers through it. The owner is the slot LibLoader::owner_at names (a loaded image's code:
+// that image; a linked library's: the calling task's scope);
 // the medium a library registers is the service's one medium, so the base's own drivers and the libraries exclude each other.
 class WbLibSvc {
 public:

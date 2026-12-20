@@ -10,10 +10,13 @@
 //   - Task: the register calls (rd, wr, cart_*, bus_*, drv_*, ram_memonly, video_format, stop, mode_reset) and ram_read / ram_write (what they see depends on the
 //     ram_memonly mode and on the machine being stopped, which other lock holders change) belong to a task that holds the core lock (handler, hook, poll, or each step
 //     of an operation the menu steps: the UI node attribute `job`, ctx.job_step). The bulk calls that depend on no mode (ddr_*, ddr_abs_*, rom_*, eeprom_*) and
-//     `window` may run on a job task as well. keys_read and delay_us are any task. Work that needs the machine held for a long time (a dump) is a stepped operation:
+//     `window` may run on a job task as well. keys_read and delay_us are any task; so are the key and joystick members of base 4.4 (below), but not an interrupt and not the
+//     timer service task. Work that needs the machine held for a long time (a dump) is a stepped operation:
 //     the menu calls it again while it answers `more`, each call holds the lock for one step, the menu stays open (the machine frozen) until the last step.
-//   - Errors: none are reported. A core or host without a window ignores a write and reads 0 (the defaults of CoreIo); ddr_abs_* ignores what lies outside its range.
-//   - `io` has 25 members, the 23 of CoreIo named below, bus_rd and window (the core's own register blocks, declared in its API TOML), bus_rd being new in CoreIo (the read side of bus_wr; the default of the interface returns 0). The others of
+//   - Errors: no register call reports one (of the members of base 4.4, keys_tap and input_held answer false). A core or host without a window ignores a write and reads 0
+//     (the defaults of CoreIo); ddr_abs_* ignores what lies outside its range.
+//   - `io` has 32 members: the 23 of CoreIo named below, bus_rd and window (the core's own register blocks, declared in its API TOML), bus_rd being new in CoreIo (the read side of bus_wr; the default of the interface returns 0),
+//     and since base 4.4 (T333) the seven key and joystick members at the end, which go to the sources of REST's machine:input, not to CoreIo. The others of
 //     io.h (palette, drv_present, drv_buffer, case LEDs, mixer, tone, hotkey registers, matrix keys, joystick lines, bling, now_ms, delay_ms, wall_time) are the
 //     base's own and no library of a core needs them: a library that does names the one it needs and it is appended (append-only).
 #ifndef COREAPP_SVC_IO_H
@@ -80,6 +83,31 @@ typedef struct SvcIo {
     // *size 0) for a name the TOML does not declare, for a null name, for a core with no description record (descrec_window over the running core's record) and for a
     // window outside the I/O span [iobase, iobase + 16 MiB) (descrec_in_io_span, T239.3 V-3c; api.md 4.15.19.2). Task: any; the registers' own rules are the core's.
     volatile uint8_t *(*window)(const char *name, uint32_t *size);
+    // Base 4.4 (T333): the machine's keys and joystick lines from a library, on the sources REST's POST /v1/machine:input drives (restinput.h) and under its lock: REST and
+    // libraries share them (what one presses, the other's release lets go of; the taps of both run in one queue, in the order of the calls; a successful REST machine:reset
+    // or :reboot lets go of all). A library tests SVC_HAS(api->io, keys_tap) before it calls one. A host without the sources ignores them (keys_tap, input_held: false).
+    // m is the key matrix in the layout of keys_read: m[col] bit row, col the line the scan drives, row the line it reads (input_api.h's `row` is the byte, `col` the bit).
+    // The keys go to the machine also while the menu is open. Task: any but an interrupt and the timer service task. Every call takes REST's batch mutex,
+    // so it waits while REST applies a batch: with REST's taps into a full queue until the timer has freed room (127 taps of 2 + 1 ticks: about 7.6 s at most).
+    // A tap: the keys of m (null: none) and, with restore, the RESTORE line go down for `hold` ticks of the 20 ms REST timer, then up for `gap` ticks before the next
+    // queued tap starts; 0 takes REST's (hold 2, gap 1). False: the queue (127 taps) is full and nothing is queued; the call does not wait for room
+    // in it (it may wait for the batch mutex, above).
+    bool (*keys_tap)(const uint8_t m[8], bool restore, uint8_t hold, uint8_t gap);
+    // As REST's press and release: a press holds the keys until a release lets go (and ends a tap in flight of the same key with the key down); a release lets a tap in
+    // flight of the same key run out.
+    void (*keys_press)(const uint8_t m[8]);
+    void (*keys_release)(const uint8_t m[8]);
+    // Every key held, every queued tap and RESTORE let go; the joystick lines stay.
+    void (*keys_release_all)(void);
+    // Port 1 or 2 (any other: nothing); pressed bits 0-4 = up, down, left, right, fire, 1 = pressed: the port's five lines become exactly these, and a REST tap in flight on a line
+    // let go ends with it; fire2 and fire3 stay as REST left them. 0 lets go of the port.
+    void (*joy_set)(int port, uint8_t pressed);
+    // Both ports' lines let go, all seven; the keys stay.
+    void (*joy_release_all)(void);
+    // What the sources hold now, taps in flight included, as REST's GET reads them (without the menu's keys): the matrix, RESTORE, and per port the pressed lines
+    // (joy[0] port 1, joy[1] port 2; bits 0-6 = up, down, left, right, fire, fire2, fire3). A null pointer is skipped. False: this host cannot say, nothing written.
+    // It takes the batch mutex for the read only: unlike the other members it neither points the keyboard at the REST matrix nor marks the path used.
+    bool (*input_held)(uint8_t m[8], bool *restore, uint8_t joy[2]);
 } SvcIo;
 
 #ifdef __cplusplus
