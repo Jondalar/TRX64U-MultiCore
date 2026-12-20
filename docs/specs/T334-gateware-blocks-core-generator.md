@@ -68,4 +68,18 @@ Nothing decided yet.
 
 ## §5 While building
 
-Nothing yet.
+### §5.1 The gateware sorted in (2026-12-20)
+
+`trx64-mc/sdk-foundation` (public, GPL-3.0, created 2026-12-20), branch `blocks-import` (de002e5, not on main): 87 blocks from MultiCore dc8a1e7a6 in
+`blocks/<group>/<block>/`, each with a `block.toml` (summary, licence, provides, needs, used_by, files with sha256, origin); `blocks/INDEX.md`;
+`tools/blocks.py check|index` (passes). Groups: host-platform 14, trx-services 4, cpus 12, video-chips 10, sound-chips 8, io-chips 11, drives-and-buses 5,
+memory-and-mappers 5, chipsets 2, reference-machines 16 (one per MultiCore core with gateware). Copies only, no file edited.
+- The large-core host is one block with the SNES copy as reference (it matches the most common version in 21 of the 25 files that differ anywhere);
+  the 14 copies have 70 file names, 48 identical wherever they exist, 22 differing; 103 deviating files under `variants/<core>/`, one line each in
+  `DEVIATIONS.md`; all 898 files of the 14 copies rebuild from the block by hash. The reference is not the newest of everything (vc20 and the example
+  are newer in `pix_layer`, `hdmi_out`, `hdmi_enc/hdmi.v`).
+- Left out as ROM-like: the ZX Next boot ROM VHDL (`cores/zxnext/rtl/rom/bootrom*.vhd`), `char_generator_rom_pkg.vhd`, `vendor/gideon/roms/chars.bin`;
+  not imported: testbenches, `app/`, Vivado reports. No Gideon UltiSID, Copper, lp_filter or sampler VHDL exists under `vendor/gideon/fpga`.
+- Checked: `check_public_tree.py --messages --trailers` on a clone of the branch, clean; no IP address or internal path in the files.
+- Open (for the design talk): testbenches; the ZX Next boot ROM VHDL; the reference host's file versions (SNES or the newest of each file); the
+  `provides`/`needs` words are a first pass, to be reviewed before a tool relies on them.
