@@ -37,6 +37,9 @@ Open: agreed with Alex before the design.
 - **D3 (Alex, 2026-12-20, translated).** The sound of a freeze: "Freeze: save the audio volume value (AudioVol), Volume = 0. Unfreeze: Volume = AudioVol,
   let the machine run. Just like that." The volume is the core's Volume (the host's `audio_master`, `coreapp/src/hw.cc:154`, or the core's own bound
   register, `own_volume`); the base mutes nothing on a freeze today.
+- **D4 (Alex, 2026-12-20).** The SDK fix the TRX64-Ultimate firmware session waits for includes D1: the application takes the picture itself and lays out
+  its still where its own scaler shows the live picture (Alex chose, of "1: black and the freeze volume only, 2: and the app takes the picture", the second).
+  It ships as an SDK release of `trx64-mc/sdk-foundation` (T334 D3). Design of D1: open, with Alex one question at a time.
 
 ## §4 Out
 
