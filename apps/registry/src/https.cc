@@ -990,13 +990,13 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
     c->keep = false;
     do {                                                          // a 1xx answer is followed by the real one
         if (!read_line(c, &cut) || cut || strncmp(c->rq->line, "HTTP/1.", 7) != 0 || strlen(c->rq->line) < 12) {
-            c->stale = c->uses > 0 && !c->rlen && c->err != MBEDTLS_ERR_SSL_TIMEOUT && !g_stopped;   // T331 P1: nothing came: the server had closed it
+            c->stale = c->uses > 0 && !c->rlen && !g_stopped;   // T331 P1: nothing came on a kept connection: the server closed it (FIN, RST) or a box between dropped it silently (the time limit); a GET is asked again once
             say(why, whylen, c->err == MBEDTLS_ERR_SSL_TIMEOUT ? "%s did not answer in time" : "%s gave no HTTP answer", u.host);
             return -1;
         }
         status = atoi(c->rq->line + 9);
         int64_t clen = -1, first = -1;                            // first: D13, the Content-Range's first byte
-        bool chunked = false;
+        bool chunked = false, badlen = false;
         const bool http11 = !strncmp(c->rq->line, "HTTP/1.1", 8);
         bool closes = false;                                      // T331 P1: "Connection: close"
         c->rq->loc[0] = 0;
@@ -1016,7 +1016,14 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
                 }
                 snprintf(c->rq->loc, sizeof(c->rq->loc), "%s", v);
             } else if (!cut && header_is(c->rq->line, "Content-Length", &v)) {
-                clen = strtoll(v, 0, 10);
+                int64_t l = 0;                                    // T331 review: digits only; a bad or a second, different length leaves the answer unframed (the connection is not kept)
+                const char *d = v;
+                while (*d >= '0' && *d <= '9' && l < ((int64_t)1 << 40)) {
+                    l = l * 10 + (*d++ - '0');
+                }
+                const bool ok = d != v && (!*d || *d == ' ' || *d == '\t') && (clen < 0 || clen == l);
+                clen = ok && !badlen ? l : -1;
+                badlen = badlen || !ok;
             } else if (!cut && header_is(c->rq->line, "Transfer-Encoding", &v)) {
                 chunked = strstr(v, "chunked") != 0;
             } else if (!cut && header_is(c->rq->line, "Content-Range", &v)) {
@@ -1028,8 +1035,12 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
         if (status >= 100 && status < 200) {
             continue;
         }
+        if (status == 204 || status == 205 || status == 304) {     // T331 review: these answers have no body whatever their header says
+            clen = 0;
+            chunked = false;
+        }
         // T331 P1: the connection serves the next request only when this answer's body is read to its end (its length or its chunks) and the server did not close it
-        const bool framed = http11 && !closes && (chunked || clen >= 0);
+        const bool framed = http11 && !closes && !badlen && (chunked || clen >= 0);
         if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
             if (!c->rq->loc[0]) {
                 say(why, whylen, "%s redirects without a Location", u.host);
@@ -1100,6 +1111,7 @@ static int exchange(Conn *c, const Url &u, https_sink sink, void *ctx, char *why
 // the one used longest ago. Only under the transfer lock of the port. https_close_all() closes them (F5 closes: ~RegClient).
 
 #define HTTPS_KEEP 2
+#define HTTPS_IDLE_MS 30000            // T331 review: a kept connection idle longer than this is not used again (a box between may have dropped it silently): a new one is opened
 static Conn *g_pool[HTTPS_KEEP];
 static uint32_t g_pool_tick;                     // the use count the order of use comes from
 static uint32_t g_pool_used[HTTPS_KEEP];
@@ -1276,6 +1288,10 @@ static int fetch_try(Req *rq, https_sink sink, void *ctx, char *why, int whylen,
     }
     const HttpsPort *p = https_port();
     int at = reuse ? pool_find(u.host, u.port) : -1;
+    if (at >= 0 && p->ms_now() - g_pool[at]->mark_ms > HTTPS_IDLE_MS) {
+        logf_("https: %s: the kept connection was idle too long: a new one", u.host);
+        at = -1;
+    }
     if (at >= 0) {
         Conn *c = g_pool[at];
         c->head = true;                                             // review D3: the answer's head within HTTPS_HEAD_MS of this request

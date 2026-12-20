@@ -15,7 +15,7 @@ extern "C" {
 int trx_ecc_present(void);
 // (rx, ry) = k * (px, py) on a curve y^2 = x^3 - 3x + b over p. nwords = 8 (P-256) or 12 (P-384); p the modulus,
 // r2 = 2^(64 * nwords) mod p (R = 2^(32 * nwords)), k of 4 * nwords + 1 bytes with bit 32 * nwords set (the caller adds n or 2n to the scalar so that the ladder
-// runs a fixed number of steps). The operation sequence does not depend on k. 0 = done, -1 = no block, a block that did not finish, or a scalar or result
+// runs a fixed number of steps). The order of the operations does not depend on k (the slot numbers they name do, and a repeated one is not written again). 0 = done, -1 = no block, a block that did not finish, or a scalar or result
 // that is not usable: the caller computes it in software.
 int trx_ecc_mul(unsigned nwords, const uint8_t *p, const uint8_t *r2, const uint8_t *k,
                 const uint8_t *px, const uint8_t *py, uint8_t *rx, uint8_t *ry);

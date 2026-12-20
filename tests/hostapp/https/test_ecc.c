@@ -142,7 +142,8 @@ static void verify_vectors(void)
         block(0);
         h[0] ^= 1;
         snprintf(what, sizeof what, "ECDSA verify, %s, without the block (software)", v->name);
-        check(mbedtls_ecdsa_verify(&g, h, (size_t) hl, &Q, &r, &s) == 0 && total_ops() == 0 + total_ops(), what);
+        const long sw0 = total_ops();
+        check(mbedtls_ecdsa_verify(&g, h, (size_t) hl, &Q, &r, &s) == 0 && total_ops() == sw0, what);
         mbedtls_ecp_group_free(&g); mbedtls_ecp_point_free(&Q); mbedtls_mpi_free(&r); mbedtls_mpi_free(&s); mbedtls_mpi_free(&r2);
     }
 }
