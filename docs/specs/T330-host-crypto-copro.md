@@ -63,6 +63,8 @@ Parts:
   blocks: AES-GCM (the transfer, 61 % of its samples), SHA-256 (13 % of the transfer, 84 % from the last byte to installed) and ECC
   (the handshake, about 73 % with the big numbers' memcpy; every F5 list load and every download starts with one). Built in that order;
   each block's LUT/DSP/BRAM cost is measured in its host run (S4). Q1 is answered by this.
+- **D5 (Alex, 2026-12-20, "Yes please").** The AES-GCM block is built now, on a branch over `t284-large-host` (the flat host: 12,090 of
+  32,600 LUT and 24 of 75 block-RAM tiles in use), before S2 is measured on the board; S2 stays open and measures before and after (S6).
 
 ## §4 Out
 
