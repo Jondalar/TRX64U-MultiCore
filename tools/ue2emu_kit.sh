@@ -5,8 +5,8 @@
 #   tools/ue2emu_kit.sh KITDIR --emu-repo <u64-emulator checkout> --cor <vc20.cor>
 #
 # KITDIR/roms (the emulator's firmware/1541ultimate/roms: C64 and drive ROMs), KITDIR/flash.bin (run/flash.bin: the SPI flash every run starts from),
-# KITDIR/profiles/VIC-20.toml (cores/vc20/app/ue2emu.toml with the symbols line, named after the manifest name of the DFX core: tools/ue2emu_core.py profile),
-# KITDIR/cors/vc20.cor (a DFX core of this repository; the host finds its partial by the SHA-256, so any .cor of the same core serves).
+# KITDIR/profiles/vc20.toml (cores/vc20/app/ue2emu.toml with the symbols line, named after the large core's id: tools/ue2emu_core.py profile),
+# KITDIR/cors/vc20.cor (a large core of this repository; the host finds it by its bitstream's SHA-256, so any .cor of the same core serves).
 set -euo pipefail
 kit="${1:?usage: tools/ue2emu_kit.sh KITDIR --emu-repo DIR --cor FILE}"; shift
 emu="" cor=""

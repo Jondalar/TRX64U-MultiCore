@@ -24,7 +24,7 @@ class Emu:
         subprocess.check_call([sys.executable, os.path.join(ROOT, 'tools', 'cor_pack.py'), 'replace-app', os.path.join(kit, 'cors', 'vc20.cor'),
                                '--app', os.path.join(img, 'coreapp.app'), '-o', os.path.join(work, 'cors', 'vc20.cor')], stdout=subprocess.DEVNULL)
         shutil.copy(os.path.join(work, 'cors', 'vc20.cor'), os.path.join(work, 'stick', 'cores'))
-        shutil.copy(os.path.join(kit, 'profiles', 'VIC-20.toml'), os.path.join(work, 'profiles'))
+        shutil.copy(os.path.join(kit, 'profiles', 'vc20.toml'), os.path.join(work, 'profiles'))
         shutil.copy(os.path.join(img, 'coreapp.elf'), os.path.join(work, 'profiles'))
         for n, sz in (('basic', 8192), ('kernal', 8192), ('char', 4096)):
             open(os.path.join(work, 'stick/cores/vc20/roms', n + '.bin'), 'wb').write(b'\0' * sz)
