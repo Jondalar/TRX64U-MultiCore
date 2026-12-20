@@ -88,6 +88,9 @@ Parts:
 - **D8 (Alex, 2026-12-19, translated: "The icon for large/partial core can go too. Right?").** The core-type badge of the host's core
   rows (T223 D7: "L" large, "P" partial, `host_core_rows.cc` `ctype`, drawn in `hostui.cc`) is removed, slot included: every core the
   host starts is large, and a 0.3.x partial already says so in its row (`partial core (0.3.x)`, refused).
+- **D9 (Alex, 2026-12-20, "Then 1").** For the branch's host run the builder takes the branch's key code: the builder repository's
+  variable `KEYCODE_REF` names `t284-large-host` while that run builds (no other run of this repository in that time), and goes back
+  to `integration` right after it.
 
 Open, one at a time:
 - **Q1** Which of the seven DFX cores move to large for 0.4.x, which leave the set (ddt_novic never routed, atari800 never on a
@@ -136,7 +139,7 @@ Open, one at a time:
   T239.1). Integration's `host_key` needs a `reference:` line in `host/layers.txt`, which the branch no longer has, so the builder's
   key run of this branch fails (`ooc_key: host/layers.txt has no section core:`), and the branch's host name differs from
   integration's anyway. Either the builder takes the branch's key code for this build, or the key code reaches integration first.
-  Alex decides.
+  Alex decided: D9.
 - Apps (2026-12-20): `tools/dev.sh riscv` ok; `tools/dev.sh test` "apptests ok (tier fast) in 463s". The UX review in ue2emu
   (branch image, 480p/720p/1080p) found two medium points, both fixed: F1 RETURN on a partial row said only "this entry cannot
   be started (see its badge)", and the S3 sentence was cut at 480p. Both places now say `Partial core from 0.3.x: get its large
