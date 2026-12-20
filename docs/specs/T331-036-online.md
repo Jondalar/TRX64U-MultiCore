@@ -140,3 +140,21 @@ with the new configuration and stays green. The software path stays the fallback
   simulator start without the splash (`hostui_test_splash(true)` turns it on). Checked with a local, not committed driver in the menu simulator (`startup()` with the
   splash on): the layer holds the picture through the three start steps (max channel difference to the PNG 7 of 255, the RGB565 quantisation), a key
   pushed before the start is consumed and the next one comes out. Picture: `splash/step0.png`. The 2 s wait follows the code (`splash_hold`); not timed on a board or in ue2emu.
+
+### §5.6 Review and checks of the bundle (branch `t331-036`, 2026-12-20)
+
+Three review agents (gateware, host and core app, registry and mbedTLS): no blocker. Fixed from their findings: F8 tab 2 sizes its rows for
+five (the NTP row), a canvas change drops a standing message box so the next `ui_message` builds it for the new canvas (P7), the ECC
+block's unused `op` register, a watchdog in `tb_menu_ecc.v`; a kept connection idle over 30 s (`HTTPS_IDLE_MS`) or silent at the time
+limit is opened anew (one try, a GET), a bad or a second, different Content-Length and the status 204/205/304 leave a connection
+unkept; `test_ecc.c`'s software case compares with the count before; T239.4.2 says the stream hash proves a download (A8 gone);
+`REGAPP_ABI` 0x9f5987ac (https.h); the keep-alive test ignores SIGPIPE (Linux).
+- `host/sim/crypto_ecc/run.sh`: `PASS tb_ecc errors=0 checks=7713`, `PASS tb_menu_ecc errors=0 checks=10`; `host/sim/crypto/run.sh`:
+  `PASS tb_aesgcm errors=0 checks=31`, `PASS tb_menu_crypto errors=0`.
+- `tools/dev.sh test --branch t331-036` (builder, fast tier): rc 0 (`run_https: ok` with K1-K6).
+- `tests/hostapp/emu_t328.sh` (Mac, ue2emu v0.8.2, images of this branch): `PASS T328 walk 480p60/720p60/1080p60: F8 tabs 1-4,
+  Ethernet page, tab 3, tab 4, F5, <-, F1; registry.u2a loaded and given back`, `PASS T239.4.2 D9 repair`, heap `5016 KB before load,
+  4683 KB after open (min ever 4677 KB)`. Tab 2 at 480p shows its five rows and the help text.
+- Not run: `emu_host.sh` (host -> vc20 -> menu): the emulator kit's `vc20.cor` is a 0.3.x partial core, refused since T284; on the
+  builder `tools/dev.sh emu` links no `vc20.app` since T284 (`list-own-app` is empty) and has no ue2emu image v0.8.2.
+- trx64u pin: `fw-v0.4.3-70db4608` (Alex 2026-12-20: "Boy ja ... einfach annehmen.").
