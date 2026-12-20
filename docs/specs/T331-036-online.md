@@ -59,3 +59,48 @@ bytes and 25 s and more at "100 %". The 0.3.5 board test (2026-12-19) left four 
 - The SHA-256 block (T330 D4, the second block) is not one of the three levers; it stays in D4's list after ECC.
 
 ## §5 Built
+
+### §5.1 P2 - the read-back is gone (#444, S4)
+
+`RegClient::fetch()` (`apps/registry/src/regclient.cc`, the checks after the stream hash, line 1832) compares only the SHA-256 of the received stream with the
+entry; the `file_sha()` pass over the finished `.part` and its `RCR_WRITE` ("does not read back as it was downloaded") are removed, with review A8's sentence in the
+comment above `fetch()`. `file_sha()` stays: `load()` still hashes a `.part` left by a cut download with it (line 593, 1389). In `tests/hostapp/`: the A8 checks and
+the medium's `part_flips` switch of `test_regclient.cc` and the control `rc_readback_unchecked` of `run_regclient.sh` are removed; S17 is untouched.
+Evidence: `tests/hostapp/run_regclient.sh` - `S17 PASS: a wrong SHA-256 leaves the old .cor and no .part; size, status, room, cut and cancel the same; a file that is no .cor is refused; stale .part / .old are cleaned`, `test_regclient: 312 checks, 0 failed`.
+Board stopwatch (S4's second half: no wait at 100 %) is the coordinator's.
+
+### §5.2 P1 lever 2 - one connection per host while F5 is open (#447, S2)
+
+`apps/registry/src/https.cc`: the TLS connection to a host stays open after its answer (HTTP/1.1 keep-alive, `Connection: keep-alive` in the request). A pool of at most
+`HTTPS_KEEP` = 2 connections keyed by host and port (`g_pool`, `pool_find`, `pool_place`: a third host takes the place of the one used longest ago); `struct Conn` (line 686)
+is now the connection and outlives the request, `struct Req` holds what one `https_get` shares over its hops (URL chain, Location, line buffer). `exchange()` reads
+the body to its end before the connection may be reused (`read_body()`, line 902: Content-Length or chunked; the body of a redirect or an error answer is read away too);
+`Conn::keep` is set only for HTTP/1.1, no `Connection: close`, a framed body read whole, nothing left over, no error. `fetch_try()` (line 1261) reuses the host's connection
+or opens one (`conn_open()`, line 1167); a request on a kept connection that gets no answer at all (the server closed it: a failed write, or the first line not read, not a
+timeout) sets `stale`, `fetch_one()` (line 1321) connects anew once, transparently. A cancel, an error, a broken body or a failed hop ends the connection (`conn_drop()`),
+so the D13 resume asks on a new one (its `Range` header is sent on any connection). `https_close_all()` (line 1124, declared in `host/app/lib/https.h` with `https_handshakes()`,
+a counter the test reads) ends all. Hook for F5 closing: `RegClient::~RegClient()` calls it (`regclient.cc:989`); the host's `app_->close(rc_)` in `regload.cc` reaches it through the
+app's `t_close`, so no change to `host/app/lib/regload.cc` or `regapp.cc`. The test fakes of `https_get_from` (`test_regclient.cc`, `host_rig.h`) got an empty `https_close_all()`.
+Memory: a kept connection holds its mbedTLS context and the 16 KiB + 4 KiB record buffers (`MBEDTLS_SSL_IN/OUT_CONTENT_LEN`) plus 2 KiB of `Conn`: about 24 KiB of registry-app heap per
+connection, 48 KiB for two (not measured on the board: the coordinator reads the heap peak in ue2emu); `Req` (13 KiB) is per request as the old `Conn` was.
+Evidence: `tests/hostapp/run_https.sh` builds `https.cc` against the self-signed root of `tests/hostapp/https/keepalive_server.py` (a local TLS 1.3 server, one port for github.com, one for the
+asset host) and runs `tests/hostapp/https/test_https_keepalive.cc`:
+- `PASS K1: index, download 1, download 2 of one visit: 2 handshakes (one per host), the server accepted A=1 B=1`
+- `PASS K2: the server closed the kept connection: the download went through on a new one (1 handshake), A=2 B=1`
+- `PASS K3: Connection: close ended the connection: the next request made 1 handshake`
+- `PASS K4: a chunked body and a 404 with a body were read to their end: 0 handshakes for four requests`
+- `PASS K5: a cancel in the body ended the connection and the next download was whole; https_close_all closed them (next request: 1 handshake)`
+- `PASS K6: D13 range requests (from byte 5000 and 12000) through the redirect on kept connections: 1 handshake(s)`
+- `test_https_keepalive: all passed`; the earlier `test_https` checks (S5, S7, S25, D2, D3, D9, D11) stay green.
+Not checked: github.com's own behaviour (a real server may close an idle connection after some time; then K2's path runs), the board's lwIP, the heap on the board.
+
+### §5.3 P1 lever 1 - ECC window and fixed-point tables (#437, S1)
+
+`vendor/mbedtls/include/mbedtls/mbedtls_config.h` (lines 54, 63, 68; the comment of each line has its numbers): `MBEDTLS_ECP_WINDOW_SIZE` 2 -> 4, `MBEDTLS_ECP_FIXED_POINT_OPTIM` 0 -> 1,
+`MBEDTLS_MPI_WINDOW_SIZE` stays 2 (exp_mod takes a window only for exponents over 79 bits; the RSA checks are public ones with e = 65537: no gain). Expected cost: heap only during
+one multiplication, 1.4 KiB (P-256) / 1.8 KiB (P-384) against 0.3 KiB; image +5.8 KiB of read-only data (the P-256 and P-384 generator tables; the other curves are not enabled).
+Expected time (ecp.c cost model, field multiplications): a random-point multiplication -14 % (P-256 4018 -> 3436), G multiplication -20 % (P-256) and -24 % (P-384); a
+Mac micro benchmark of the same mbedTLS sources with both settings (64-bit limbs, not the board; the machine was busy, so a quiet pair is quoted): ECDSA verify P-256 0.67 -> 0.44 ms, P-384 1.41 -> 0.88 ms, key pair
+(G) 0.31 -> 0.10 ms and 0.63 -> 0.19 ms, shared secret 0.31 -> 0.30 ms and 0.62 -> 0.56 ms; the github.com handshake's ECC work (3 verifies, key pair, shared secret) 3.37 -> 2.23 ms, -34 %. If the ~10.2 s of ECC work
+of the 10.7 s handshake in ue2emu scales so, it becomes about 6.7 s: expected handshake about 7 to 8 s (the model alone says -18 %, 8.7 s). The coordinator measures it (S1). `tests/hostapp/run_https.sh` builds
+with the new configuration and stays green. The software path stays the fallback when the ECC block (#446) is absent.
