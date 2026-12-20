@@ -108,3 +108,35 @@ with the new configuration and stays green. The software path stays the fallback
 ### §5.4 P7 - the restore box
 
 `ui_message` (`coreapp/src/ui.cc:1991`) takes a call for the box that stands (same title, same bad flag, same foot, no picture question) as a text change: `lv_label_set_text` on the label, the panel height recomputed, `lv_refr_now`; shell and box are built only when none stands or it is another box (`g_msg_built_foot` remembers the foot). The restore path (`mediamounts.cc` mount_restore -> `BoardUi::message`) is generic and unchanged. Test line: none - no Mac-side unit or render test counts the builds of `ui_message` (menusim only raises one message, `--message`); S9 is checked by the coordinator in ue2emu. Not built or run here (no `tools/dev.sh`).
+
+### §5.5 P3-P6 - the host app
+
+- **P3 / S5 (#435).** F5's progress is the SDK's flow page now, the one the format page draws: `update_download` fills a `TrxFlowData` (title, the step of
+  the download, bytes and percent, the step count, bar) and draws it on `fm` (`host/app/lib/hostui.cc:1697-1721`); the hand-made `trx_box` and its
+  five labels are gone. `fm` moved up to the F5 declarations (`hostui.cc:1576`). The bench's box hooks read the `box` member of `fm` (`hostui.cc:5533`, `:6401`).
+  Pictures (menu simulator, 1080p and 480p): `f5_busy_1080.png`, `f5_busy_480.png` in the coordinator's scratchpad `t331ui/`: the list is hidden,
+  the box centred on the solid page. ue2emu picture and ux-review: coordinator.
+- **P4 / S6 (#434).** Cause: the redraw of a key is decided by `g_changed` and a fingerprint that does not hold the page flags `wm_mode` / `em_mode`
+  (`host_core_ui.cc:199`). The WiFi page's close runs inside `settings_key`, which sets `g_changed` after it (`:627-629`); the Ethernet page's close
+  ran from its own case of the key switch (`:1512`), where nothing set it, so the closed page stayed on the screen until the next key. Fix:
+  `hc_ui_eth_key` sets `g_changed` when it closes the page (`host_core_ui.cc:755`). The key table is unchanged: in both pages ESC and BREAK (the C64's
+  left-arrow key, "<-" in the key line) are BACK, LEFT / RIGHT change the row's value (`host_core.cc:110-115`). The headless simulator draws a frame at the
+  end of every key, so it cannot show the missing redraw; the evidence is the code path above. ue2emu check: coordinator.
+- **P5 / S7 (#436).** F8 tab 2 has the row "NTP" (on / off) after "FTP service": kind `SK_NTP` (`host_core_rows.h:161`, row on the tab `host_core_rows.cc:947`,
+  value and help `:1099-1105`, toggle state `:1202`), LEFT / RIGHT / RETURN flip it (`host_core_ui.cc:392`), a REST `set` takes on / off (`host_core_model.cc:392`;
+  declared as `set.ntp` / `settings.ntp`, `hostdecl.cc`). It is bound to Gideon's `CFG_NETWORK_NTP_EN` ("SNTP Enable") in the Network Settings store, the store
+  the FTP switch writes: `ntp_state_set` sets the item, writes the store (host.cfg) and effectuates it, so the SNTP client follows at once
+  (`host/app/lib/ntpstate.h`, `ntpstate_board.cc`, both in the library `flash` of `host/app/sdk.toml` as `ftpstate_board.cc`). The bench's stand-ins:
+  `tests/hostapp/host_rig.h`, `hostcore_stubs.cc`; the golden `render/golden/hostrows.txt` has the new row. Run once: `test_hostapi` (2446 checks) and
+  `test_hostcore` (1896) pass. Pictures: `ntp_tab2_on.png`, `ntp_tab2_off.png`, `ntp_tab2_480p.png`. Board: T239.4.2 S5.
+- **P6 / S8 (#441, D2).** The splash is the picture of issue #441 (960x540, `host/app/splash/splash.png`), shown first at the host app's start and held until
+  the menu is built and at least `SPLASH_MS` = 2000 ms since it came up; a key ends the wait and is not passed on (`host/app/lib/hostui.cc:216-224` state,
+  `:4905-4941` `snap_poll_keys` / `splash_show` / `splash_hold`, `:5110-5118` shown in `startup()`, `:5166-5168` held before the first menu frame). It is in the
+  format the host already has for pictures, the saved menu's (menusnap.cc: RGB565, RLE, header with length and CRC, key 0), put on the layer as that one is
+  (`ms_load` into layer buffer 1, `trx_lv_show_picture`), so no PNG decoder is added. `host/app/splash/make_splash.py` makes `host/app/lib/hostsplash.h` from the
+  PNG with the app's own `ms_encode` and checks the round trip (`--check` is the staleness test). Size: 5995 bytes of picture in the app image (read-only data) plus
+  the code of the three functions (not measured: no RISC-V build here). The saved menu is not shown at start while the splash is (its header is still read, so an
+  unchanged menu is not saved again); the compact canvases (not 960x540 at the start) and a start without layer buffers keep the old text splash. The bench and the
+  simulator start without the splash (`hostui_test_splash(true)` turns it on). Checked with a local, not committed driver in the menu simulator (`startup()` with the
+  splash on): the layer holds the picture through the three start steps (max channel difference to the PNG 7 of 255, the RGB565 quantisation), a key
+  pushed before the start is consumed and the next one comes out. Picture: `splash/step0.png`. The 2 s wait follows the code (`splash_hold`); not timed on a board or in ue2emu.

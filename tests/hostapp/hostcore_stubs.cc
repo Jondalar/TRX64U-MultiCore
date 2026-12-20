@@ -34,6 +34,9 @@ bool hv_load_default(int boot_sys, int boot_hdmi)
 
 void flashprot_set(bool on) { stub_protect = on; }
 void ftp_state_set(bool on) { stub_ftp = on; }
+static bool stub_ntp = true;
+bool ntp_state_now(void) { return stub_ntp; }
+void ntp_state_set(bool on) { stub_ntp = on; }
 
 // hostvideo.h
 #include "hostvideo.h"

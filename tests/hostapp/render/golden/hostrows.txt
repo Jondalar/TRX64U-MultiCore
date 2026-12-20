@@ -52,6 +52,7 @@ page settings|System|UP/DOWN select    LEFT/RIGHT or RETURN change    1-4 tab   
     settings.eth|Ethernet|open|Use DHCP or static addresses for the Ethernet port, and the state of the link and the address in use. Saved at once and applied to the running interface.|
     settings.wifi|WiFi|open|Use DHCP or static addresses, the access point list, enter an access point, connect to the last one, disconnect, forget. The cores show the WiFi and switch it on and off.|
     settings.ftp|FTP service|on, port 21, no password|Switches the FTP file service. Stored in host.cfg; the listener follows at once, a connection that is already open ends with its session.|
+    settings.ntp|NTP|on|On: the clock is set from the time servers when a network is up. LEFT/RIGHT: off. Stored in host.cfg.|
     settings.esp|Inspect .cfw/.ue2 for ESP32|open|Looks into a firmware file for its ESP32 image set and version. RETURN opens the File Browser; pick the file there. Reads the file only, writes nothing.|
   tab 3|Flash|
     settings.appslot|Application slot|512 clusters (2048 KiB)|The room of the application slot in /Flash/trx: a large core's program must fit. LEFT/RIGHT change it by 64 clusters (256 KiB); stored at once, the slot follows at the next start.|
