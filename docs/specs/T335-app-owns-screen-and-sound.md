@@ -1,7 +1,7 @@
 # T335 — An application takes full control of the screen and the sound and gives it back; the base is always black
 
-**Status:** PROPOSED (2026-12-20, Alex). Design not started: §2 and §3 are agreed with Alex one question at a time before any code.
-**Repo:** TRX64U-MultiCore (the base of the core app and the SDK).
+**Status:** BUILT (2026-12-20) in trx64-mc/sdk-foundation (T334 D2), SDK 0.7.0, base API 4.5; open: the board scenarios S6 (CRT app silent) and S9 (Timewarp on trx64u), §5.
+**Repo:** trx64-mc/sdk-foundation (the SDK's home since T334; built there, D4); TRX64U-MultiCore takes the sources with `tools/foundation_sync.py`.
 **Number:** T335 (registry: the table in `TODO.md`).
 **Origin:** The TRX64-Ultimate firmware session, 2026-12-20, from the board (trx64u-u47, video) and ue2emu: the Timewarp page of trx64u shows a still of
 the C64 picture through the overlay service (T256), and every scrub step flashes white, sometimes with white bars beside the still, and the still does not
@@ -72,4 +72,28 @@ Nothing decided yet.
 
 ## §5 While building
 
-Nothing yet.
+### §5.1 Built (2026-12-20, trx64-mc/sdk-foundation, merge `e626fd4` on main)
+
+- The group `api->screen` (`coreapp/src/svc_screen.h`, after `wb` in `LibApi`; service `screensvc.{h,cc}`): take / give_back / info / show / wait_flip /
+  key / alpha / text / grab / freeze / error; the library draws into its own buffers and the base flips them through PX_BACK (D1, D5). A take whose
+  hand-over LVGL does not finish within 200 ms returns `SCR_E_LAYER` and holds nothing (review finding).
+- D2: the display's bottom layer is black (`ui.cc`); the whole screen is invalidated only when the holder or the scene changes.
+- D3: `volume_freeze()` writes only the register; while frozen every write of the Volume register (the menu, the hotkey, a bound register) stays muted, the
+  stored setting is never written by the mute, the unfreeze writes the (possibly changed) stored value (review finding).
+- D6: the menu key takes the picture back and calls `lost`; D7: `CoreHooks::freeze_start`, one path for every freeze start, also from a library
+  (`screen->freeze(SCR_FREEZE_TAKE, ...)`).
+- Base API 4.5 (4.4 was released with SDK 0.6.8, T333), `api_lock.toml`, `api.md` 4.19 and 9.7.15, SDK 0.7.0. Provenance: `screensvc.cc` names
+  TRX64-Ultimate `trx_video.cc` (GPL-3.0, commit `f2df567fc`), no code copied.
+
+| Scenario | Evidence |
+|---|---|
+| S1, S2, S3, S4, S7, S8 | `tests/ui/features_cores/screen_vc20.feature` in ue2emu v0.8.2, foundation run 50690039652: 8 passed, 0 failed; units `test_screen` 162 checks PASS. S4 with the test application `tests/ui/ovtest/screenapp/` (takes the picture, returns without giving it back). |
+| S5 | the same feature: the canvas beside the still is black. A/B: the same picture with the product code before T335 (run 50689241126) is white there; the step fails on that picture and passes on T335's. The mode-change half is the board's. |
+| S6 | unit `test_screen`: the register stays muted while frozen also when Volume changes (generic item, bound register), the setting is never written by the mute. Not proven: the register after a library crash (the test reloads the setting only); the board part (the CRT app's flash silent) is open. |
+| S7 | the unit calls the hooks by hand; the order in `run.cc` is proven only by the feature's counted hook runs. |
+| S9 | open: Timewarp on trx64u on the board (TRX64-Ultimate firmware session, Alex). |
+| S10 | the release run of the tag `sdk-0.7.0` and the core-example build on the new pin (§5.2). |
+
+Found on the way (issue #459): the still of a standing layer core is black in the emulator, before T335 too (baseline run 50689241126); MultiCore's job
+`ovtest-emu` has skipped `overlay_vc20.feature` ("the core has an app of its own") and reported it green with 0 tests. The foundation runs that feature as a
+known-red step until #459 is fixed.
