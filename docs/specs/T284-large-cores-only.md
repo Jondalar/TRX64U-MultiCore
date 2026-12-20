@@ -51,7 +51,7 @@ Parts:
 | # | Solves | Scenario | Test | Where it runs |
 |---|---|---|---|---|
 | S1 | P1 | the host builds as one full bitstream: no pblock, no partial, no `l2` instance in the netlist | Vivado log of the host job (no `=== T79` pblock lines, no `write_bitstream -cell l2`) | CI bitstream |
-| S2 | P2 | every core of the 0.4.x release set starts from the host menu and shows its machine | board, Alex, one photo per core | board session |
+| S2 | P2 | a large core starts from the host menu and shows its machine (D10: one stands for all) | board, Alex, a photo | board session |
 | S3 | P3 | a 0.3.x partial `.cor` on the card is not started; the host says it is a partial core from 0.3.x and that 0.4.x needs a large one | host app test unit with a DFX manifest + emulator picture (ux-review) | apptests, ue2emu |
 | S4 | P4 | the core app has no ICAP or decoupler call; F8 offers no "Reload core" | grep check in lint (S6) + emulator picture | lint, ue2emu |
 | S5 | P6 | a host change plans no core job | `ci/test_plan.sh` case: change in `host/` -> host only | CI lint (plan tests) |
@@ -93,6 +93,8 @@ Parts:
   to `integration` right after it. The same for the branch's last run before the pull request (2026-12-20).
 
 Open, one at a time:
+- **D10 (Alex, 2026-12-20, translated: "and why S2 = every core starts? They are not different at all - if 1 large core starts, they all
+  start").** S2 is one large core: every large core starts through the same path of the host, and no large-core key moved (D7).
 - **Q1** Which of the seven DFX cores move to large for 0.4.x, which leave the set (ddt_novic never routed, atari800 never on a
   board)?
   Answered (Alex, 2026-12-11, translated): "They stay ICAP but have to move; open issues for 0.3.5, one per core": all six
