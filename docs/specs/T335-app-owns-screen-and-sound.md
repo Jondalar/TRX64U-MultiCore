@@ -1,0 +1,44 @@
+# T335 — An application takes full control of the screen and the sound and gives it back; the base is always black
+
+**Status:** PROPOSED (2026-12-20, Alex). Design not started: §2 and §3 are agreed with Alex one question at a time before any code.
+**Repo:** TRX64U-MultiCore (the base of the core app and the SDK).
+**Number:** T335 (registry: the table in `TODO.md`).
+**Origin:** The TRX64-Ultimate firmware session, 2026-12-20, from the board (trx64u-u47, video) and ue2emu: the Timewarp page of trx64u shows a still of
+the C64 picture through the overlay service (T256), and every scrub step flashes white, sometimes with white bars beside the still, and the still does not
+lie where the live picture lies. Alex, the same evening (translated): "An app should be able to take full control over screen and sound. Without it
+constantly running against some limits. And it should be able to give control back to the core app. That is, the ring or the cartridge writer and dumper
+or whatever, they should be able to define themselves what they want to do with the screen. And the SDK has to allow that."
+**Depends on:** T256 (overlay service), T239.3 (SDK groups).
+**Milestone:** none named.
+
+---
+
+## §1 The problem
+
+- **P1 White under the still.** The still lies on LVGL's bottom layer, which is opaque white (`vendor/gideon/software/lvgl/src/display/lv_display.c:156-170`);
+  over the still the screen is transparent (`coreapp/src/ui.cc:2174`), so the canvas the still does not cover shows white. Every change of the scene
+  invalidates the whole screen (`coreapp/src/ui.cc:2203`); with one buffer rendered directly (`coreapp/src/ui.cc:50-62`) the white fill is drawn on
+  the shown buffer before the image.
+- **P2 The still's place is the base's model.** For a C64-type core the base lays out the still from the Scale value it wrote (`coreapp/src/video.cc:457`,
+  `video_layout_scaled`); trx64u's own scaler lays the picture out otherwise (ue2emu: the still 1920 wide, the live picture 1600).
+- **P3 No full control.** The SDK groups (`coreapp/src/svc_*.h`: board, ctx, fs, io, overlay, settings, sync, sys, wb) let a library paint rectangles
+  the core's UI TOML places, under the base's control; no group hands an application the screen or the sound.
+
+## §2 Scenarios — what proves it is solved
+
+Open: agreed with Alex before the design.
+
+## §3 Decision
+
+- **D1 (Alex, 2026-12-20).** An application can take full control of the screen and the sound and give it back to the core app; the SDK allows it
+  (Origin, quoted).
+- **D2 (Alex, 2026-12-20, translated).** "The base should always be black. That would also prevent us having these white flashing things when the sync on
+  the analogue TV or here on HDMI does not work as fast as we would like. One sees that with the Kawari core too."
+
+## §4 Out
+
+Nothing decided yet.
+
+## §5 While building
+
+Nothing yet.
