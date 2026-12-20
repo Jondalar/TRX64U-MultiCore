@@ -47,6 +47,10 @@ Open: agreed with Alex before the design.
 - **D6 (Alex, 2026-12-20: "1").** The menu key always belongs to the base: while an application holds the picture, one press takes the picture back to
   the base and tells the application, so that it cleans up; a hung application never locks the person out. (The other choice was: every key to the
   application, the picture back only when it gives it back, ends or crashes.)
+- **D7 (Alex, 2026-12-20, translated).** The SDK gets a hook for the start of a freeze, the counterpart of `menu_closed` (`coreapp/src/core_hooks.h:60`;
+  today the base calls no hook when the menu opens). "The monitor needs that for the observers ... when they hit, the core has to stop." So a freeze
+  can also start from a library (an observer of the monitor hits), not only from the menu key, and every start takes the same path: the hook, D3's
+  volume, the picture.
 
 ## §4 Out
 
