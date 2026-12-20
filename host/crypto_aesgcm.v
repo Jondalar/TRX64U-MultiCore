@@ -10,7 +10,7 @@
 // (16 clocks): V is advanced by 8 shift/reduce steps in one clock, Z collects the eight conditional terms. GH and GX stay as written;
 // GX is read during the 16 clocks, so it must not be written before STATUS b1 is 0 (the driver waits for idle).
 // A start while its own function is busy is ignored; the two functions run independently. Read data is registered one clock after the
-// address, like host_menu's own registers, so it is valid with the ack. No block RAM: the S-boxes are case tables in LUTs.
+// address, like host_menu's own registers, so it is valid with the ack. The S-boxes are case tables; Vivado maps most of them to block ROM (RAMB18).
 `timescale 1ns / 1ps
 module crypto_aesgcm (
     input  wire        clk,
