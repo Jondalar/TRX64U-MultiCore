@@ -68,9 +68,18 @@ Nothing decided yet.
 
 ## §5 While building
 
+### §5.0 The SDK sources moved in (2026-12-20)
+
+The foundation's main (2cecb20) holds the SDK sources copied from MultiCore 79e33b8e2 with MultiCore's relative paths (`coreapp/`, `uicore/`, `app/`,
+`host-app/`, `vendor/gideon/software/`, the `ci/` and `tools/` the SDK lane reads, `tests/coreapp`, `tests/ui/ovtest`); one copied file changed
+(`ci/apptests.sh`: the cache-key paths that do not exist there). `.github/workflows/sdk.yml` runs unit, build, test, package in MultiCore's CI image
+and publishes a release `sdk-X.Y.Z` on a tag of that name (same asset names as the builds repository's `sdk-0.6.8`; not yet exercised). Run
+50676322361 green. The package has 3 entries more than `sdk-0.6.8` (`menusim/host/app/lib`: hostsplash.h, ntpstate.h, ntpstate_board.cc, newer on
+integration than the 0.6.8 commit). Not wired in: lint, the uicore and hostapp suites. Consumers still pin the builds repository (`tools/sdk_pin.py`).
+
 ### §5.1 The gateware sorted in (2026-12-20)
 
-`trx64-mc/sdk-foundation` (public, GPL-3.0, created 2026-12-20), branch `blocks-import` (de002e5, not on main): 87 blocks from MultiCore dc8a1e7a6 in
+`trx64-mc/sdk-foundation` (public, GPL-3.0, created 2026-12-20), main since d62b889 (merged from `blocks-import`, de002e5): 87 blocks from MultiCore dc8a1e7a6 in
 `blocks/<group>/<block>/`, each with a `block.toml` (summary, licence, provides, needs, used_by, files with sha256, origin); `blocks/INDEX.md`;
 `tools/blocks.py check|index` (passes). Groups: host-platform 14, trx-services 4, cpus 12, video-chips 10, sound-chips 8, io-chips 11, drives-and-buses 5,
 memory-and-mappers 5, chipsets 2, reference-machines 16 (one per MultiCore core with gateware). Copies only, no file edited.
