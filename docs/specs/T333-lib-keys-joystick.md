@@ -97,7 +97,9 @@ P7 is a comment: review only (§6).
 - **D4 The members** (base 4.4, appended after `window`):
   - `bool keys_tap(const uint8_t m[8], bool restore, uint8_t hold, uint8_t gap)`: queues a tap: the keys of `m` (null: none) and, with `restore`, the RESTORE
     line go down for `hold` ticks, then up for `gap` ticks before the next queued tap starts; 0 takes REST's (hold 2, gap 1). `false`: the queue is full and
-    nothing is queued; it does not wait (REST's batch waits).
+    nothing is queued; it does not wait for room (REST's batch does). Like every member it takes REST's batch mutex, so it waits while REST applies a
+    batch, at most until that batch has queued its taps (127 taps of 2 + 1 ticks, about 7.6 s; MultiCore's review of PR #454: documented, not bounded,
+    because a void member that gave up on the lock would drop a release and leave a key down).
   - `void keys_press(const uint8_t m[8])`, `void keys_release(const uint8_t m[8])`: persistent, as REST's press and release.
   - `void keys_release_all(void)`: every key, queued tap and RESTORE of the REST matrix; the joystick lines stay.
   - `void joy_set(int port, uint8_t pressed)`: port 1 or 2; bits 0-4 = up, down, left, right, fire, 1 = pressed (input_api.h's bits). The port's five REST

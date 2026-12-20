@@ -1047,7 +1047,7 @@ The io group: the hardware of the running core, as the base's own `CoreIo` has i
 
 4.15.1 The group is null on a core without a register window: a core with no machine (the diag core), and a context with no `CoreIo`. A library tests `api->io` before the first call. It is also null while `lib_register` of a library registered at core start runs (section 3.2).
 4.15.2 No call takes a context. Every access is one byte wide per register: the windows take one byte per access. A register of 32 bit is four calls. The caller holds `api->sync->enter` and `leave` around the four when the bitstream needs them back to back.
-4.15.3 The register calls (`rd`, `wr`, `cart_rd`, `cart_wr`, `bus_rd`, `bus_wr`, `drv_rd`, `drv_wr`, `ram_memonly`, `video_format`, `stop`, `mode_reset`), `ram_read` and `ram_write` belong to a task that holds the core lock. What the last two see depends on `ram_memonly` and on whether the machine is stopped. The bulk calls that depend on no mode (`ddr_read`, `ddr_write`, `ddr_abs_read`, `ddr_abs_write`, `rom_read`, `rom_write`, `eeprom_read`, `eeprom_write`) and `window` may also run on a job task. `keys_read` and `delay_us` are for any task. The key and joystick members of base 4.4 (4.15.20 to 4.15.25) are for any task too, but not for an interrupt and not for the timer service task, and need no core lock.
+4.15.3 The register calls (`rd`, `wr`, `cart_rd`, `cart_wr`, `bus_rd`, `bus_wr`, `drv_rd`, `drv_wr`, `ram_memonly`, `video_format`, `stop`, `mode_reset`), `ram_read` and `ram_write` belong to a task that holds the core lock. What the last two see depends on `ram_memonly` and on whether the machine is stopped. The bulk calls that depend on no mode (`ddr_read`, `ddr_write`, `ddr_abs_read`, `ddr_abs_write`, `rom_read`, `rom_write`, `eeprom_read`, `eeprom_write`) and `window` may also run on a job task. `keys_read` and `delay_us` are for any task. The key and joystick members of base 4.4 (4.15.20 to 4.15.25) are for any task too, but not for an interrupt and not for the timer service task, and need no core lock. Each takes the lock of REST's input batches, so it waits while REST applies a batch; a batch whose taps meet a full queue holds that lock until the REST timer has freed room (at most 127 taps of 2 + 1 ticks, about 7.6 s).
 4.15.4 Work that holds the machine for a long time, a dump for example, is a stepped operation (4.14.9): the menu calls it again while it answers `more`, and each call holds the lock for one step.
 4.15.5 No register call reports an error. A core or host without a window ignores a write and reads 0. A bulk read of a window the core does not have gives zeros. Of the members of base 4.4, `keys_tap` and `input_held` answer `false` (4.15.20, 4.15.25).
 
@@ -1123,7 +1123,7 @@ Since base 4.4 (T333).
 4.15.20.2 A key matrix `m` has the layout of `keys_read` (4.15.15): `m[col]` bit `row`, where `col` is the line the scan drives and `row` the line it reads. In the names of REST's key table (`input_api.h`, `INPUT_API_KEYBOARD_MAP`) the entry's `row` is the byte and its `col` the bit: RETURN is `m[0]` bit 1, A `m[1]` bit 2, left SHIFT `m[1]` bit 7, RUN/STOP `m[7]` bit 7. Several bits are pressed together (SHIFT and a key in one tap).
 4.15.20.3 The keys go to the machine also while the menu is open (REST sends its keyboard events to the menu then). A tap whose ticks run out while the machine stands is not seen by it.
 4.15.20.4 `bool keys_tap(const uint8_t m[8], bool restore, uint8_t hold, uint8_t gap)` queues a tap: the keys of `m` (null: none) and, with `restore`, the RESTORE line go down for `hold` ticks of the 20 ms REST timer, then up for `gap` ticks before the next queued tap starts. `hold` 0 is 2 ticks and `gap` 0 is 1 tick, as REST's taps. A tap with no key and no RESTORE does nothing and answers `true`.
-4.15.20.5 It returns `false` when the queue is full (127 taps, REST's and the libraries' together): nothing is queued, and the call does not wait. Each tap frees its place when it starts.
+4.15.20.5 It returns `false` when the queue is full (127 taps, REST's and the libraries' together): nothing is queued, and the call does not wait for room. It may still wait for the lock of REST's batches (4.15.3). Each tap frees its place when it starts.
 
 #### 4.15.21 `api->io->keys_press`, `api->io->keys_release`
 
@@ -1156,6 +1156,7 @@ Since base 4.4 (T333).
 
 4.15.25.1 `bool input_held(uint8_t m[8], bool *restore, uint8_t joy[2])` reads what the sources hold now, taps in flight included, as REST's `GET /v1/machine:input` reads them (without the keys REST gives the menu): the key matrix in `m` (layout 4.15.20.2), the RESTORE line in `*restore`, and the pressed lines of port 1 in `joy[0]` and of port 2 in `joy[1]` (bits 0 to 6: up, down, left, right, fire, fire2, fire3; 1 = pressed). A null pointer is skipped.
 4.15.25.2 It returns `false` when this host cannot say; nothing is written then.
+4.15.25.3 It takes the batch lock only for the read. Unlike 4.15.20 to 4.15.24 it does not point the keyboard at the REST matrix and does not mark the path as used, so a reset's release (4.15.20.1) is not changed by a read.
 
 ### 4.16 `api->board` (`SvcBoard`)
 

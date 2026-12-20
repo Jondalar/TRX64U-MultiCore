@@ -945,6 +945,9 @@ void Keyboard_USB :: restPersistentSnapshot(uint8_t out_matrix[8], bool &out_res
 
 void Keyboard_USB :: tickRestOverlays(void)
 {
+	// T333: an ended hold starts the gap of the tap that started last (rest_tap_cur_gap). In this tree only queued taps set a hold
+	// (restQueueTap and the pending tap below); restTap and restTapRestore have no caller. A caller added for them would end its
+	// overlay with the last queued tap's gap.
 	portENTER_CRITICAL();
 	bool changed = false;
 	for (int row = 0; row < 8; row++) {

@@ -87,9 +87,11 @@ typedef struct SvcIo {
     // libraries share them (what one presses, the other's release lets go of; the taps of both run in one queue, in the order of the calls; a successful REST machine:reset
     // or :reboot lets go of all). A library tests SVC_HAS(api->io, keys_tap) before it calls one. A host without the sources ignores them (keys_tap, input_held: false).
     // m is the key matrix in the layout of keys_read: m[col] bit row, col the line the scan drives, row the line it reads (input_api.h's `row` is the byte, `col` the bit).
-    // The keys go to the machine also while the menu is open. Task: any but an interrupt and the timer service task; a call may wait while REST applies a batch.
+    // The keys go to the machine also while the menu is open. Task: any but an interrupt and the timer service task. Every call takes REST's batch mutex,
+    // so it waits while REST applies a batch: with REST's taps into a full queue until the timer has freed room (127 taps of 2 + 1 ticks: about 7.6 s at most).
     // A tap: the keys of m (null: none) and, with restore, the RESTORE line go down for `hold` ticks of the 20 ms REST timer, then up for `gap` ticks before the next
-    // queued tap starts; 0 takes REST's (hold 2, gap 1). False: the queue (127 taps) is full and nothing is queued; the call does not wait.
+    // queued tap starts; 0 takes REST's (hold 2, gap 1). False: the queue (127 taps) is full and nothing is queued; the call does not wait for room
+    // in it (it may wait for the batch mutex, above).
     bool (*keys_tap)(const uint8_t m[8], bool restore, uint8_t hold, uint8_t gap);
     // As REST's press and release: a press holds the keys until a release lets go (and ends a tap in flight of the same key with the key down); a release lets a tap in
     // flight of the same key run out.
@@ -104,6 +106,7 @@ typedef struct SvcIo {
     void (*joy_release_all)(void);
     // What the sources hold now, taps in flight included, as REST's GET reads them (without the menu's keys): the matrix, RESTORE, and per port the pressed lines
     // (joy[0] port 1, joy[1] port 2; bits 0-6 = up, down, left, right, fire, fire2, fire3). A null pointer is skipped. False: this host cannot say, nothing written.
+    // It takes the batch mutex for the read only: unlike the other members it neither points the keyboard at the REST matrix nor marks the path used.
     bool (*input_held)(uint8_t m[8], bool *restore, uint8_t joy[2]);
 } SvcIo;
 
