@@ -1573,9 +1573,9 @@ static void build_net_data(lv_obj_t *p)
 #define DL_COLS 3
 static lv_obj_t *dl_sub, *dl_pos, *dl_empty, *dl_gate, *dl_gate_v[4], *dl_why;
 static TrxCells dl_head;
+static TrxFlowPage fm;                // the SDK's flow page (trx_flow_*): fm.root is the scrim, fm.box the page
 static TrxBoxRow dl_row[HC_DL_ROWS];
 static lv_obj_t *dl_reg[HC_DL_ROWS], *dl_badge[HC_DL_ROWS], *dl_badge_l[HC_DL_ROWS];
-static lv_obj_t *dl_bar_box, *dl_bar_title, *dl_bar_what, *dl_bar_bytes, *dl_bar_step, *dl_bar;
 static TrxHelp dl_help;
 static int dl_y0, dl_pitch, dl_sh, dl_hgap, dl_nrows;
 static int dl_col_x(int k) { return k == 1 ? CW * (COMPACT ? 45 : 46) / 100 : CW * (COMPACT ? 58 : 62) / 100; }     // 480p: the registry's name has the room the badge leaves (the help names it whole)
@@ -1634,18 +1634,6 @@ static void build_download(void)
         lv_label_set_long_mode(dl_why, LV_LABEL_LONG_WRAP);
         lv_obj_set_width(dl_why, CW);
     }
-    BSTEP {                                                      // D22: the bar over the list; D10: in the middle of the page, with the step under the title
-        const int lt = lv_font_get_line_height(F_TEXT), ls = lv_font_get_line_height(F_SMALL), ph = COMPACT ? 12 : 14, gap = COMPACT ? 6 : 8;
-        const int y_what = 10 + lt + 2, y_bar = y_what + ls + gap, y_bytes = y_bar + ph + gap, bhh = y_bytes + ls + 10;
-        const int bw = CW - 2 * (COMPACT ? 16 : 40), bx = CX0 + (CW - bw) / 2, by = (CH - bhh) / 2;
-        dl_bar_box = trx_box(p, bx, by, bw, bhh, C_PANEL2, 1, C_HOST);
-        dl_bar_title = trx_line1(trx_lbl_fit(trx_txt(dl_bar_box, 14, 10, "", F_TEXT, C_INK, bw - 28), bw - 28));
-        dl_bar_what = trx_line1(trx_lbl_fit(trx_txt(dl_bar_box, 14, y_what, "", F_SMALL, C_MUTED, bw - 28), bw - 28));
-        dl_bar = trx_pbar(dl_bar_box, 14, y_bar, bw - 30, ph, C_PANEL, C_HOST);
-        dl_bar_bytes = trx_line1(trx_lbl_fit(trx_txt(dl_bar_box, 14, y_bytes, "", F_SMALL, C_MUTED, bw - 28 - 150), bw - 28 - 150));
-        dl_bar_step = trx_line1(trx_lbl_fit(trx_txt(dl_bar_box, 14, y_bytes, "", F_SMALL, C_INK, 140), 140));
-        trx_lbl_hide(dl_bar_box, true);
-    }
 }
 
 static void update_download(void)
@@ -1694,17 +1682,30 @@ static void update_download(void)
         }
         trx_brow_select(&dl_row[k], v.first + k == v.sel);
     }
-    trx_lbl_hide(dl_bar_box, !v.busy);
+    // #435 (T331 P3): the progress is the SDK's flow page, as the format page is: the scrim covers the content area in the page's solid background, the box
+    // is sized to its lines and centred
+    static bool dl_flow_up;
     if (v.busy) {
-        trx_lbl_set(dl_bar_title, v.ptitle);
-        trx_lbl_set(dl_bar_what, v.pwhat);
-        char b[96];
-        snprintf(b, sizeof(b), "%s%s%s", v.pbytes, v.pbytes[0] && v.ppct[0] ? ", " : "", v.ppct);
-        trx_lbl_set(dl_bar_bytes, b);
-        trx_lbl_set(dl_bar_step, v.pstep);
-        const int sw = trx_text_w(v.pstep, F_SMALL);
-        lv_obj_set_x(dl_bar_step, lv_obj_get_width(dl_bar_box) - 16 - sw);
-        trx_pbar_set(dl_bar, v.pval, v.prange);
+        EN(A_START);                                             // the flow page is built with the start's parts
+        TrxFlowData d;
+        memset(&d, 0, sizeof(d));
+        snprintf(d.title, sizeof(d.title), "%s", v.ptitle);
+        d.border = C_HOST;
+        snprintf(d.line[0], sizeof(d.line[0]), "%s", v.pwhat);
+        snprintf(d.line[1], sizeof(d.line[1]), "%s%s%s", v.pbytes, v.pbytes[0] && v.ppct[0] ? ", " : "", v.ppct);
+        snprintf(d.line[2], sizeof(d.line[2]), "%s", v.pstep);
+        for (int i = 0; i < 3; i++) {
+            d.lcol[i] = C_MUTED;
+        }
+        d.mcol = C_WARN;
+        d.bar = v.prange > 0 ? (int)((int64_t)v.pval * 100 / v.prange) : 0;
+        d.bar = d.bar < 0 ? 0 : d.bar > 100 ? 100 : d.bar;
+        d.hint_foot = true;
+        trx_flow_apply(&fm, d);
+        dl_flow_up = true;
+    } else if (dl_flow_up) {
+        dl_flow_up = false;
+        trx_flow_hide(&fm);
     }
     trx_lbl_set(dl_help.help, v.note[0] || nolist ? "" : v.help);
     trx_question_line(dl_help.note, v.note, tone_col(v.note_tone));
@@ -2859,7 +2860,6 @@ static TrxConfirm cf;     // T115: the confirm panel of a full firmware
 #define FM_LINES 8
 // fm.root is the scrim: the whole content area in the page's solid background (the view behind and its note do not show, D11); fm.box is the page,
 // sized to its lines and centred in it. A page change is one TrxPage on fm.root. The page's keys are the footer's text while it is up (fm_draw).
-static TrxFlowPage fm;                // the SDK's flow page (trx_flow_*): fm.root is the scrim, fm.box the page
 static char fm_foot_saved[200];       // the footer the page covers (its key line takes the place: one place for keys)
 #define FM_W (COMPACT ? SW - NAV_W - 20 : 740)          // the page is as wide as the content column less 10 a side on the compact canvas
 #define FM_P (COMPACT ? 24 : 28)                          // the pitch of its lines
@@ -3337,7 +3337,7 @@ static void areas_forget(void)
     memset(&s_tabs, 0, sizeof(s_tabs));
     memset(s_key, 0, sizeof(s_key));
     s_div = n_box1 = n_box2 = 0;
-    dl_sub = dl_pos = dl_empty = dl_gate = dl_why = dl_bar_box = dl_bar_title = dl_bar_bytes = dl_bar_step = dl_bar = 0;   // T328 UI-2: F5
+    dl_sub = dl_pos = dl_empty = dl_gate = dl_why = 0;   // T328 UI-2: F5
     memset(dl_gate_v, 0, sizeof(dl_gate_v));
     memset(&dl_head, 0, sizeof(dl_head));
     memset(dl_row, 0, sizeof(dl_row));
@@ -5477,7 +5477,7 @@ int hostui_test_build_steps(void)                // one main-loop pass of the bu
 }
 bool hostui_test_job_active(void) { return sj_active(); }
 void hostui_test_dl_defer(bool on) { dl_defer = on; }      // T239.4.2 D10: F5's read waits for hostui_test_dl_run
-lv_obj_t *hostui_test_dl_box(void) { return dl_bar_box; }  // its overlay, for the bench's geometry (R1, R2)
+lv_obj_t *hostui_test_dl_box(void) { return fm.box; }  // its box, for the bench's geometry (R1, R2)
 bool hostui_test_dl_run(void)                               // the held read runs, then one pass of the loop's tick; false: none was held
 {
     void (*fn)(void *) = dl_task_fn;
@@ -6344,7 +6344,7 @@ bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2)
     } else if (which == -21 || which == -22) {                          // the two data boxes of tab 2; on tab 3 -21 is its data box (T327 S7)
         o = which == -21 ? (nv.stab == 2 ? f_box : n_box1) : n_box2;
     } else if (which == -23) {                                          // T328 D22: the bar of a download on F5
-        o = dl_bar_box;
+        o = fm.box;
     } else if (which <= -30 && which > -30 - HC_DL_ROWS) {              // T328 D18: F5's row k (-30 - k)
         o = dl_row[-30 - which].box;
     }

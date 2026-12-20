@@ -59,3 +59,9 @@ bytes and 25 s and more at "100 %". The 0.3.5 board test (2026-12-19) left four 
 - The SHA-256 block (T330 D4, the second block) is not one of the three levers; it stays in D4's list after ECC.
 
 ## §5 Built
+
+- **P3 / S5 (#435).** F5's progress is the SDK's flow page now, the one the format page draws: `update_download` fills a `TrxFlowData` (title, the step of
+  the download, bytes and percent, the step count, bar) and draws it on `fm` (`host/app/lib/hostui.cc:1685-1710`); the hand-made `trx_box` and its
+  five labels are gone. `fm` moved up to the F5 declarations (`hostui.cc:1576`). The bench's box hooks read the `box` member of `fm` (`hostui.cc:5480`, `:6347`).
+  Pictures (menu simulator, 1080p and 480p): `f5_busy_1080.png`, `f5_busy_480.png` in the coordinator's scratchpad `t331ui/`: the list is hidden,
+  the box centred on the solid page. ue2emu picture and ux-review: coordinator.
