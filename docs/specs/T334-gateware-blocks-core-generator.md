@@ -49,14 +49,16 @@ Open: agreed with Alex before the design.
 
 - **D1 (Alex, 2026-12-20).** The first item of 0.3.7. Until it is built the example keeps its host block as of 2fa7d7f0 ("ok, then it
   stays like that", translated).
+- **D2 (Alex, 2026-12-20, translated).** The SDK and the gateware building blocks go into an SDK foundation repository from which all others draw
+  (the MultiCore host, the core-example, the forks), "so that we do not always have all the gateware building blocks in the forks". The cost of working in
+  two repositories falls on us: "basically only we do that".
+- **D3 (Alex, 2026-12-20, translated), the order.** "Will you create the repo? Then sort the SDK and the gateware building blocks from MC in there, then build
+  the fix for the SDK, and the FW session should get the SDK from there. And after that we switch over step by step. CoreExample then also gets the SDK
+  from there, and with that the forks get it at the update to upstream main." The fix is T335's.
+- Idea (Alex, 2026-12-20, translated): "maybe we can find out from the registry or the forks what other gateware building blocks are there".
 
 Open questions, asked one at a time:
-- Where the building blocks live. Alex's leaning first: one master for everything, the core-example repository, and the host takes its blocks from there too.
-  Later the same evening (Alex, translated): "The thought I have is not to put the SDK into the core-example, but into an SDK foundation repository from
-  which all others draw, so that we do not always have all the gateware building blocks in the forks."
-  Measured 2026-12-20: the SDK is built in MultiCore from `coreapp/`, `host-app/` and `vendor/gideon/software` (`tools/sdk_pack.sh`) and flows to the
-  example (T303); with the blocks in the example and the SDK in MultiCore each repository would wait for the other. The SDK already carries a description of
-  blocks (`coreapp/gateware/shared.toml`, TOML A: module, owner, address and registers per block, T239.3).
+- Where the building blocks live: decided, D2.
 - What the onboarding asks and what it produces (the script or another tool).
 - Whether MultiCore's 14 `mono/host/` copies move onto the blocks.
 
