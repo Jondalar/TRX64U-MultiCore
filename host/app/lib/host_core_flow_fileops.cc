@@ -434,7 +434,7 @@ void hc_fo_delete_run(const HcFoEnv &e, const HcFoRow &row, const char *path)
 void hc_fo_refuse(cor_result_t r, const CorInfo &ci, char *out, int cap, int *tone)
 {
     if (r == COR_ERR_PARTIAL) {
-        snprintf(out, cap, "refused: %s", cor_result_str(r));
+        snprintf(out, cap, "%s", cor_result_str(r));     // T284 S3: the F1 words; the sentence says it is refused and what to do, and fits 480p
         *tone = HCT_WARN;
     } else {
         snprintf(out, cap, "refused: not a usable bundle");

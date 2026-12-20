@@ -88,7 +88,7 @@ static void scenarios(const char *out)
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);                   // row 0 "..", 1 badicon, 2 c2.cor
     g_saves = 0;
     hostui_test_key('a');
-    CHECK(hostui_test_cfg_n() == 0 && g_saves == 0 && has("note='refused: Partial core from 0.3.x"));   // the negative
+    CHECK(hostui_test_cfg_n() == 0 && g_saves == 0 && has("note='Partial core from 0.3.x: get its large version in F5 Download."));   // the negative
     hostui_test_key(KEY_DOWN);                                              // 3 vc20.cor
     g_bytes_read = 0;
     hostui_test_key('a');
