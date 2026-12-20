@@ -110,3 +110,6 @@ Nothing. S7 (board) and S10's App installation need Alex; they stay scenarios of
 - 2026-12-20 evening, S7 on the board (Alex, the board test page, host 0.3.6 `98ad7d53`): Atari 800 XL 0.2.0, Apple IIe 0.4.0 and DDT Look Ma,
   No VIC 0.2.0 install from F5, start from the boot menu (the Atari to its READY or self test, the Apple's boot screen, the demo with its scroller;
   F1 Home names the core) and return to the host menu: all PASS. Not on the cards: a medium (`.atr`, `.dsk`) and sound, so S7 is not complete.
+- 2026-12-20 evening (Alex, translated: "do the releases - who else should do them?!"): the three repositories on SDK 0.6.8 (core-example's main
+  merged, `partition` dropped from `base_blocks`; pull requests #1, runs green), tags atari800 v0.2.1, apple2 v0.4.1, ddt_novic v0.2.1, their runs green,
+  the publisher's registry #49, #51, #50 merged. These .cor need host 0.3.6 (base 4.4). The board cards above ran the 0.6.7 builds.
