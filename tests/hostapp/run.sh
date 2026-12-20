@@ -703,6 +703,14 @@ cc_block espflash t_espflash
 t_https() { bash "$ROOT/tests/hostapp/run_https.sh" "$T"; }
 cc_block https t_https
 
+# T330 S5: the driver of the host's AES-GCM block and its hooks in mbedTLS against a C model of the block (run_crypto.sh)
+t_crypto() { bash "$ROOT/tests/hostapp/run_crypto.sh" "$T"; }
+cc_block crypto t_crypto
+
+# T330 D6: the driver of the host's ECC block and its hook in mbedTLS's point multiplication against a C model of the block (run_ecc.sh)
+t_ecc() { bash "$ROOT/tests/hostapp/run_ecc.sh" "$T"; }
+cc_block ecc t_ecc
+
 # T164 WP17 S10-S12, Q7: the host's picture (hostvideo.cc) against a fake screen and a fake mode-request gateware (run_hostvideo.sh)
 t_hostvideo() { bash "$ROOT/tests/hostapp/run_hostvideo.sh" "$T"; }
 cc_block hostvideo t_hostvideo

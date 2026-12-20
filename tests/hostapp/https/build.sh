@@ -23,8 +23,8 @@ print(" ".join(["app:https.cc"] + ["app:" + f for f in tls] + next(l for l in d[
     objs+=("$o")
     case "$src" in
       # review D5: psa_crypto_init is the stub's (stub.cc), which can fail before it calls mbedTLS's
-      https_tls_psa_crypto.c) nice -n 15 cc -c -Os -w -Dpsa_crypto_init=psa_crypto_init_real "${inc[@]}" -o "$o" "$from/$src" & ;;
-      *.c) nice -n 15 cc -c -Os -w "${inc[@]}" -o "$o" "$from/$src" & ;;
+      https_tls_psa_crypto.c) nice -n 15 cc -c -Os -w -DTRX_NO_CRYPTO_HW -Dpsa_crypto_init=psa_crypto_init_real "${inc[@]}" -o "$o" "$from/$src" & ;;
+      *.c) nice -n 15 cc -c -Os -w -DTRX_NO_CRYPTO_HW "${inc[@]}" -o "$o" "$from/$src" & ;;
       *.cc) nice -n 15 c++ -c -O1 -std=gnu++11 -Wall -Wextra -I"$S/stub" "${inc[@]}" -o "$o" "$from/$src" & ;;
     esac
     pids+=($!)

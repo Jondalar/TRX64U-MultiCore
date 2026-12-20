@@ -51,11 +51,10 @@ struct RamFs : FoFs {
     int64_t room;                                         // bytes left on every volume, -1 = plenty
     int renames;
     std::set<std::string> rename_refused;                 // a rename to one of these fails (review A4)
-    bool part_flips;                                      // the medium keeps a .part with one byte changed (review A8)
     bool write_fails;                                     // every write fails
     const char *busy;                                     // the flash drive's lock is held by another job: every open for writing is refused and busy_why says who (fix check B2-a)
     std::set<std::string> remove_refused;                 // a remove of one of these fails
-    RamFs() : room(-1), renames(0), part_flips(false), write_fails(false), busy(0) { dirs.insert("/SD"); dirs.insert("/Usb0"); dirs.insert("/Flash"); }
+    RamFs() : room(-1), renames(0), write_fails(false), busy(0) { dirs.insert("/SD"); dirs.insert("/Usb0"); dirs.insert("/Flash"); }
     static std::string parent(const std::string &p) { return p.substr(0, p.rfind('/')); }
     bool stat(const char *path, FoStat *st)
     {
@@ -88,7 +87,6 @@ struct RamFs : FoFs {
         if (write_fails) return false;
         H *h = (H *)hh; Bytes &b = files[h->path];
         b.insert(b.end(), (const uint8_t *)buf, (const uint8_t *)buf + n);
-        if (part_flips && n && h->path.size() > 5 && !h->path.compare(h->path.size() - 5, 5, ".part")) b[b.size() - 1] ^= 0x10;
         return true;
     }
     bool close(void *hh) { delete (H *)hh; return true; }
@@ -215,6 +213,8 @@ int https_get_from(const char *url, int64_t from, int64_t *start, https_sink sin
     return st;
 }
 int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen) { return https_get_from(url, 0, 0, sink, ctx, why, whylen); }
+static int g_close_all = 0;
+void https_close_all(void) { g_close_all++; }                          // T331 P1: the client's destructor ends the kept connections
 
 // ---- the board, faked -----------------------------------------------------------------------------------------------------------------------
 
@@ -1019,11 +1019,6 @@ int main(int argc, char **argv)
         RegClient rc(e);
         CHECK(rc.load() == RCR_OK && rc.row(row_of(rc, "one")).mark == RCM_UPDATE);
         RcOutcome o;
-        // A8: the medium keeps other bytes than it was sent: the read back refuses the file, the old .cor stays, no .part (control rc_readback_unchecked)
-        e.ram.part_flips = true;
-        CHECK(rc.install(row_of(rc, "one"), &o) == RCR_WRITE && !strcmp(o.why, "/SD/cores/one.cor.part does not read back as it was downloaded"));
-        CHECK(e.ram.files[cor_path("SD", "one")] == A1 && e.ram.count_suffix(".part") == 0 && e.ram.count_suffix(".old") == 0);
-        e.ram.part_flips = false;
         // RCR_WRITE names the file: a medium that takes no bytes; a .cor that cannot be deleted
         e.ram.write_fails = true;
         CHECK(rc.install(row_of(rc, "one"), &o) == RCR_WRITE && !strcmp(o.why, "/SD/cores/one.cor.part could not be written") && e.ram.files[cor_path("SD", "one")] == A1);
@@ -1075,7 +1070,7 @@ int main(int argc, char **argv)
         RcAllOutcome ao;
         CHECK(mine > row_of(rg, "one", 0) && rg.update_all(&ao) == RCR_OK && ao.updated == 1 && seen_row == mine && g.ram.files[cor_path("SD", "one")] == A2);
         rg.set_all_progress(0, 0);
-        PASS("review A4-A8 PASS: a .part the medium does not give back as downloaded is refused (old .cor kept); RCR_WRITE names the file; a failed restore keeps the .part "
+        PASS("review A4-A7 PASS: RCR_WRITE names the file; a failed restore keeps the .part "
              "and the .old, the next load brings the old file back, or names the .part when it is the entry's file; cut .txu.part files go; hidden and test entries "
              "leave an installed core a row; U names the row of its own source\n");
     }

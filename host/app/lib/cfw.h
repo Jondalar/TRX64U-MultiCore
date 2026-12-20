@@ -98,7 +98,7 @@ const char *cfw_title(const CfwInfo &ci);
 // Reads and checks the image. running_idcode: the IDCODE of the FPGA the host runs on. A file that starts with the .cor magic is read
 // as a large core: the manifest, its IDCODE against running_idcode AND against the IDCODE inside the bitstream, the map against the AXSS
 // write inside it; the bitstream is the record as it lies in the file (bit_off, bit_len), the application its raw image. A layer-2 .cor
-// is CFW_ERR_FORMAT here. No hashes are computed (cor_large_verify does that when the entry is added).
+// is CFW_ERR_FORMAT here. No hashes are computed (the File Browser's add runs cor_large_verify; a registry install has the whole file's SHA-256, T331 P2).
 cfw_result_t cfw_probe(CorSource &src, uint32_t running_idcode, CfwInfo &ci);
 
 // T292 P2 (#292): a .cfw/.ue2 with no bitstream at all (cfw_probe says CFW_ERR_NO_BIT) holds an application only: a patch for a vendor bitstream. Finds its application

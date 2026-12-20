@@ -104,6 +104,7 @@
 #include <time.h>
 #include "gitinfo.h"
 #include "menusnap.h"
+#include "hostsplash.h"
 #include "startlog.h"
 
 // ---- palette and fonts: the shared view layer's, so there is one of them (T104 D8) -------------------------------
@@ -209,7 +210,18 @@ static bool need_full = true;             // the render flag
 // hc_arm_*, HcKeyArm); the core says what the first key shows (the note) and runs what the second one confirms.
 static void arm_drop(int how) { hc_arm_drop(how); }
 static bool have_ui;
-static bool snap_shown;       // T146: the saved menu picture is on the layer (no splash; LVGL's one buffer is the second)
+static bool snap_shown;       // T146: the saved menu picture (T331 D2: or the splash picture) is on the layer (no text splash; LVGL's one buffer is the second)
+// T331 P6 (#441, D2): the MultiCore picture from the host app's start until its menu is ready, at least SPLASH_MS; a key ends the wait. It is a picture in the
+// format of the saved menu (hostsplash.h), put on the layer as that one is. The bench and the menu simulator start without it (hostui_test_splash).
+#define SPLASH_MS 2000
+#ifdef HOSTUI_RENDER_TEST
+static bool splash_on = false;
+#else
+static bool splash_on = true;
+#endif
+static bool splash_shown;     // the splash is up and has not been ended by a key
+static bool splash_key;       // a key ended it
+static uint32_t splash_t0;
 
 // browser
 static bool fmt_active;          // T111: a format page is open or a format runs: no start from anywhere
@@ -1573,9 +1585,9 @@ static void build_net_data(lv_obj_t *p)
 #define DL_COLS 3
 static lv_obj_t *dl_sub, *dl_pos, *dl_empty, *dl_gate, *dl_gate_v[4], *dl_why;
 static TrxCells dl_head;
+static TrxFlowPage fm;                // the SDK's flow page (trx_flow_*): fm.root is the scrim, fm.box the page
 static TrxBoxRow dl_row[HC_DL_ROWS];
 static lv_obj_t *dl_reg[HC_DL_ROWS], *dl_badge[HC_DL_ROWS], *dl_badge_l[HC_DL_ROWS];
-static lv_obj_t *dl_bar_box, *dl_bar_title, *dl_bar_what, *dl_bar_bytes, *dl_bar_step, *dl_bar;
 static TrxHelp dl_help;
 static int dl_y0, dl_pitch, dl_sh, dl_hgap, dl_nrows;
 static int dl_col_x(int k) { return k == 1 ? CW * (COMPACT ? 45 : 46) / 100 : CW * (COMPACT ? 58 : 62) / 100; }     // 480p: the registry's name has the room the badge leaves (the help names it whole)
@@ -1634,18 +1646,6 @@ static void build_download(void)
         lv_label_set_long_mode(dl_why, LV_LABEL_LONG_WRAP);
         lv_obj_set_width(dl_why, CW);
     }
-    BSTEP {                                                      // D22: the bar over the list; D10: in the middle of the page, with the step under the title
-        const int lt = lv_font_get_line_height(F_TEXT), ls = lv_font_get_line_height(F_SMALL), ph = COMPACT ? 12 : 14, gap = COMPACT ? 6 : 8;
-        const int y_what = 10 + lt + 2, y_bar = y_what + ls + gap, y_bytes = y_bar + ph + gap, bhh = y_bytes + ls + 10;
-        const int bw = CW - 2 * (COMPACT ? 16 : 40), bx = CX0 + (CW - bw) / 2, by = (CH - bhh) / 2;
-        dl_bar_box = trx_box(p, bx, by, bw, bhh, C_PANEL2, 1, C_HOST);
-        dl_bar_title = trx_line1(trx_lbl_fit(trx_txt(dl_bar_box, 14, 10, "", F_TEXT, C_INK, bw - 28), bw - 28));
-        dl_bar_what = trx_line1(trx_lbl_fit(trx_txt(dl_bar_box, 14, y_what, "", F_SMALL, C_MUTED, bw - 28), bw - 28));
-        dl_bar = trx_pbar(dl_bar_box, 14, y_bar, bw - 30, ph, C_PANEL, C_HOST);
-        dl_bar_bytes = trx_line1(trx_lbl_fit(trx_txt(dl_bar_box, 14, y_bytes, "", F_SMALL, C_MUTED, bw - 28 - 150), bw - 28 - 150));
-        dl_bar_step = trx_line1(trx_lbl_fit(trx_txt(dl_bar_box, 14, y_bytes, "", F_SMALL, C_INK, 140), 140));
-        trx_lbl_hide(dl_bar_box, true);
-    }
 }
 
 static void update_download(void)
@@ -1694,17 +1694,30 @@ static void update_download(void)
         }
         trx_brow_select(&dl_row[k], v.first + k == v.sel);
     }
-    trx_lbl_hide(dl_bar_box, !v.busy);
+    // #435 (T331 P3): the progress is the SDK's flow page, as the format page is: the scrim covers the content area in the page's solid background, the box
+    // is sized to its lines and centred
+    static bool dl_flow_up;
     if (v.busy) {
-        trx_lbl_set(dl_bar_title, v.ptitle);
-        trx_lbl_set(dl_bar_what, v.pwhat);
-        char b[96];
-        snprintf(b, sizeof(b), "%s%s%s", v.pbytes, v.pbytes[0] && v.ppct[0] ? ", " : "", v.ppct);
-        trx_lbl_set(dl_bar_bytes, b);
-        trx_lbl_set(dl_bar_step, v.pstep);
-        const int sw = trx_text_w(v.pstep, F_SMALL);
-        lv_obj_set_x(dl_bar_step, lv_obj_get_width(dl_bar_box) - 16 - sw);
-        trx_pbar_set(dl_bar, v.pval, v.prange);
+        EN(A_START);                                             // the flow page is built with the start's parts
+        TrxFlowData d;
+        memset(&d, 0, sizeof(d));
+        snprintf(d.title, sizeof(d.title), "%s", v.ptitle);
+        d.border = C_HOST;
+        snprintf(d.line[0], sizeof(d.line[0]), "%s", v.pwhat);
+        snprintf(d.line[1], sizeof(d.line[1]), "%s%s%s", v.pbytes, v.pbytes[0] && v.ppct[0] ? ", " : "", v.ppct);
+        snprintf(d.line[2], sizeof(d.line[2]), "%s", v.pstep);
+        for (int i = 0; i < 3; i++) {
+            d.lcol[i] = C_MUTED;
+        }
+        d.mcol = C_WARN;
+        d.bar = v.prange > 0 ? (int)((int64_t)v.pval * 100 / v.prange) : 0;
+        d.bar = d.bar < 0 ? 0 : d.bar > 100 ? 100 : d.bar;
+        d.hint_foot = true;
+        trx_flow_apply(&fm, d);
+        dl_flow_up = true;
+    } else if (dl_flow_up) {
+        dl_flow_up = false;
+        trx_flow_hide(&fm);
     }
     trx_lbl_set(dl_help.help, v.note[0] || nolist ? "" : v.help);
     trx_question_line(dl_help.note, v.note, tone_col(v.note_tone));
@@ -2152,15 +2165,15 @@ static void build_settings(void)
     const int y0 = set_y0(), gap = COMPACT ? 8 : 12, dh = set_data_h();
     int nw = 290, vx = 330;
     {                                               // S9 (R1, R2): the longest tab (eleven rows and the divider's gap, T328 D4) and the info area (four lines, the longest text at 480p; the note takes its place) fit the page;
-                                                    // tab 2 (the data boxes and four rows) too; the rows give, the page does not scroll
+                                                    // tab 2 (the data boxes and five rows, T331 P5) too; the rows give, the page does not scroll
         int help_h = 4 * lv_font_get_line_height(F_SMALL) + 4, avail = CH - 4 - y0 - help_h;
         const int lh = lv_font_get_line_height(F_TEXT);
         int fit = pitch;
         if (HC_SET_TAB_ROWS_MAX * pitch + gap > avail) {
             fit = (avail - gap) / HC_SET_TAB_ROWS_MAX;
         }
-        if (dh + 4 * pitch > avail && (avail - dh) / 4 < fit) {
-            fit = (avail - dh) / 4;
+        if (dh + 5 * pitch > avail && (avail - dh) / 5 < fit) {
+            fit = (avail - dh) / 5;
         }
         if (fit < pitch) {
             pitch = fit < lh + 1 ? lh + 1 : fit;        // a box of the row text's whole line and a gap of 1; a canvas this small is not a mode the host has
@@ -2859,7 +2872,6 @@ static TrxConfirm cf;     // T115: the confirm panel of a full firmware
 #define FM_LINES 8
 // fm.root is the scrim: the whole content area in the page's solid background (the view behind and its note do not show, D11); fm.box is the page,
 // sized to its lines and centred in it. A page change is one TrxPage on fm.root. The page's keys are the footer's text while it is up (fm_draw).
-static TrxFlowPage fm;                // the SDK's flow page (trx_flow_*): fm.root is the scrim, fm.box the page
 static char fm_foot_saved[200];       // the footer the page covers (its key line takes the place: one place for keys)
 #define FM_W (COMPACT ? SW - NAV_W - 20 : 740)          // the page is as wide as the content column less 10 a side on the compact canvas
 #define FM_P (COMPACT ? 24 : 28)                          // the pitch of its lines
@@ -3337,7 +3349,7 @@ static void areas_forget(void)
     memset(&s_tabs, 0, sizeof(s_tabs));
     memset(s_key, 0, sizeof(s_key));
     s_div = n_box1 = n_box2 = 0;
-    dl_sub = dl_pos = dl_empty = dl_gate = dl_why = dl_bar_box = dl_bar_title = dl_bar_bytes = dl_bar_step = dl_bar = 0;   // T328 UI-2: F5
+    dl_sub = dl_pos = dl_empty = dl_gate = dl_why = 0;   // T328 UI-2: F5
     memset(dl_gate_v, 0, sizeof(dl_gate_v));
     memset(&dl_head, 0, sizeof(dl_head));
     memset(dl_row, 0, sizeof(dl_row));
@@ -4850,7 +4862,7 @@ static uint32_t snap_key_now(void)
 }
 
 // At the start, with the layer's buffers allocated and nothing on the layer. True when the picture is up.
-static bool snap_try_show(void)
+static bool snap_try_show(bool show = true)      // show = false: only the saved picture's header is read (the splash is on the layer)
 {
     ms_settle_init(&snap_st);
     ms_keyq_init(&snap_keys);
@@ -4873,6 +4885,9 @@ static bool snap_try_show(void)
         snap_file_key = hk;
         snap_file_crc = hc;
     }
+    if (!show) {
+        return false;
+    }
     MsResult r = ms_load((const uint8_t *)b, n, MS_W, MS_H, snap_key_now(), a);
     if (r != MS_OK) {
         STARTLOG("menu picture: refused (%s), splash", ms_result_text(r));
@@ -4891,8 +4906,38 @@ static void snap_poll_keys(void)
 {
     int k;
     while ((k = host_getch_nowait()) > 0) {
+        if (splash_shown && !splash_key) {
+            splash_key = true;                       // the key that ends the splash is its own: the menu does not see it
+            continue;
+        }
         ms_keyq_push(&snap_keys, k);
     }
+}
+
+// T331 D2: the splash on the layer (buffer 1, as the saved picture); false: not now (no layer buffers, the compact canvas has no 960 x 540 picture).
+static bool splash_show(void)
+{
+    uint16_t *a, *b;
+    trx_lv_buffers(&a, &b);
+    if (!splash_on || !a || !b || trx_canvas_w() != MS_W || trx_canvas_h() != MS_H) {
+        return false;
+    }
+    if (ms_load(hostsplash_data, sizeof(hostsplash_data), MS_W, MS_H, 0, a) != MS_OK || !trx_lv_show_picture(a)) {
+        return false;
+    }
+    splash_t0 = now_ms();
+    splash_shown = true;
+    return true;
+}
+
+// The menu is built: the splash stays until SPLASH_MS since it came up, or until a key.
+static void splash_hold(void)
+{
+    while (!splash_key && (uint32_t)(now_ms() - splash_t0) < SPLASH_MS) {
+        snap_poll_keys();
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    splash_shown = false;
 }
 
 static int menu_getch(void)
@@ -5062,9 +5107,14 @@ static void startup(void)
         lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
         lv_obj_set_flag(scr, LV_OBJ_FLAG_SCROLLABLE, false);
         mt_mark("layer open, colours");
-        snap_shown = snap_try_show();   // T146: the last settled menu on the layer at once, instead of the splash
+        if (splash_show()) {            // T331 D2: the splash first; the saved menu's header is still read, so the picture is not saved again unchanged
+            snap_shown = true;
+            snap_try_show(false);
+        } else {
+            snap_shown = snap_try_show();   // T146: the last settled menu on the layer at once, instead of the splash
+        }
         g_mt.t_pic = snap_shown ? mt_now() : 0;
-        mt_mark(snap_shown ? "picture shown (boot.cfg + picture file read, decoded)" : "no picture");
+        mt_mark(splash_shown ? "splash shown" : snap_shown ? "picture shown (boot.cfg + picture file read, decoded)" : "no picture");
         buffers_mode(true);   // one buffer: no sync copy of the previous frame (that copy reads DDR2, the CPU has no data cache)
         if (!snap_shown) {
             char ver[64];
@@ -5113,6 +5163,9 @@ static void startup(void)
     hc_nav_sel_default();
     g_mt.t_built = mt_now();
     STARTLOG("phase menu built, drawing the first frame");
+    if (splash_shown) {
+        splash_hold();
+    }
     if (snap_shown) {
         snap_poll_keys();
         lv_obj_invalidate(scr);                      // LVGL renders into the buffer the picture is not in: all of it
@@ -5477,7 +5530,7 @@ int hostui_test_build_steps(void)                // one main-loop pass of the bu
 }
 bool hostui_test_job_active(void) { return sj_active(); }
 void hostui_test_dl_defer(bool on) { dl_defer = on; }      // T239.4.2 D10: F5's read waits for hostui_test_dl_run
-lv_obj_t *hostui_test_dl_box(void) { return dl_bar_box; }  // its overlay, for the bench's geometry (R1, R2)
+lv_obj_t *hostui_test_dl_box(void) { return fm.box; }  // its box, for the bench's geometry (R1, R2)
 bool hostui_test_dl_run(void)                               // the held read runs, then one pass of the loop's tick; false: none was held
 {
     void (*fn)(void *) = dl_task_fn;
@@ -5533,6 +5586,7 @@ void hostui_test_rows_rect(int *y0, int *y1)           // the screen rows the me
 uint32_t hostui_test_snap_key(void) { return snap_key_now(); }
 int hostui_test_next_key(void) { return menu_getch(); }
 bool hostui_test_snap_shown(void) { return snap_shown; }
+void hostui_test_splash(bool on) { splash_on = on; }      // T331 D2: the bench and the simulator start without the splash unless they ask for it
 void hostui_test_set_note(const char *s)
 {
     if (s[0]) set_note(s, HCT_BAD); else hc_note_clear();
@@ -6344,7 +6398,7 @@ bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2)
     } else if (which == -21 || which == -22) {                          // the two data boxes of tab 2; on tab 3 -21 is its data box (T327 S7)
         o = which == -21 ? (nv.stab == 2 ? f_box : n_box1) : n_box2;
     } else if (which == -23) {                                          // T328 D22: the bar of a download on F5
-        o = dl_bar_box;
+        o = fm.box;
     } else if (which <= -30 && which > -30 - HC_DL_ROWS) {              // T328 D18: F5's row k (-30 - k)
         o = dl_row[-30 - which].box;
     }

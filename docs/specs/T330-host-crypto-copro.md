@@ -1,6 +1,6 @@
 # T330 — The host's TLS work runs on a crypto co-processor next to the RISC-V where the measurement shows it pays
 
-**Status:** PROPOSED (2026-12-19).
+**Status:** IN PROGRESS (2026-12-20): AES-GCM and ECC blocks built and on the board (0.3.6); open: S2 (board profile), the SHA-256 block (D4). Before: PROPOSED (2026-12-19).
 **Repo:** TRX64U-MultiCore — host gateware (`host/`), host application (the TLS client of T239.4.2), tools for the profile.
 **Number:** T330 (registry: the table in `TODO.md`).
 **Origin:** Alex, 2026-12-19 (translated): "Idea: we have an FPGA after all ... why not put a CoPro into the host (it becomes a large
@@ -162,3 +162,15 @@ Nothing yet.
 
   The operands are below p; the result is below p. DST may be A or B. The driver writes p and N0 when the curve changes and keeps
   values in the Montgomery domain (R = 2^32n; R^2 mod p from mbedTLS's big numbers).
+- **ECC block built (2026-12-20, bundle `t331-036`, #446; S4, S5).** `host/crypto_ecc.v` on page 0xD, the driver in the registry app's mbedTLS
+  (`apps/registry/src/trx_ecc.h`). The first host run of the bundle (3f3df7b7) missed timing, WNS -0.169 ns on `cpu_mmcm`: `ecc/state_reg` -> RAMD64E
+  read -> CARRY4 chain -> the operand RAM's write data, 16 levels; the result word is now registered and written one clock later (828937208), the
+  clocks per operation unchanged (Montgomery product 355 for n = 8, 627 for n = 12). Host run 50633893671 (82893720): "All user specified timing
+  constraints are met", WNS 0.270 ns, WHS 0.051 ns; Slice LUTs 14,159 (43.43 %), registers 16,384, BRAM tiles 28.5, DSPs 37; `ecc` 766 LUT (596 logic,
+  166 LUTRAM), 486 FF, 4 DSP; `crypto` (AES-GCM) 1,209 LUT, 1,058 FF, 9 RAMB18. Benches: `PASS tb_ecc errors=0 checks=7713`, `PASS tb_menu_ecc
+  errors=0 checks=10`; the unit `run_ecc.sh` compares the driver with the software path.
+- **S6, board (2026-12-20, bundle run 50636047303, host `97527276`, Alex's video, a frame every 2 s).** Amiga 0.5.0 (3,329,616 bytes) from F5:
+  "Connecting to github.com" about 2-4 s (host `49d76c58` with AES-GCM only: about 15 s), about 35 s of bytes (about 95 KB/s; AES-GCM only: about
+  90 KB/s), then about 11 s at 100 % (a second read-back, T331 §5.1, removed). The log: `github.com: handshake 1405 ms (full)`,
+  `release-assets.githubusercontent.com: handshake 385 ms (resumed)`. The transfer did not get faster with the AES-GCM block: not measured where it
+  goes (S2 is still open: `tools/trxdbg.sh` has no program-counter sampler). SHA-256 (D4) is not built.

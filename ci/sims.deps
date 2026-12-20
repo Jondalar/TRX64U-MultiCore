@@ -51,6 +51,8 @@ app_i2c: ci/sim_iv.sh host/sim/tb_app_i2c.v host/app_i2c.v host/c64u_keyboard.v
 bling: ci/sim_iv.sh host/sim/tb_bling.v host/bling_keyboard.v
 bling_io: ci/sim_iv.sh host/sim/tb_bling_io.v host/bling_io.v host/bling_keyboard.v
 bling_lamp: host/sim/bling host/bling_io.v host/top.v
+crypto_aesgcm: host/sim/crypto host/crypto_aesgcm.v host/crypto_ecc.v host/host_menu.v
+crypto_ecc: host/sim/crypto_ecc host/crypto_ecc.v host/crypto_aesgcm.v host/host_menu.v
 esp_ctl: host/sim/esp_ctl host/esp_ctl.v host/top.v host/ultimate_sys.vhd host/pins.xdc
 trng: host/sim/trng host/trng.v host/trng.xdc host/top.v host/ultimate_sys.vhd host/build.tcl
 case_leds: ci/sim_iv.sh host/sim/tb_case_leds.v host/case_leds.v

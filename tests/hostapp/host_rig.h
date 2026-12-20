@@ -57,6 +57,7 @@
 #include "hosteth.h"
 #include "network_interface.h"
 #include "ftpstate.h"
+#include "ntpstate.h"
 
 // T184: the WiFi driver (wifinet.cc, Gideon's wifi.cc) runs on the board only; the bench has a scripted module. g_ws is what the status reads, g_aps the
 // scan, g_wc the "WiFi settings" store; the counters tell which calls the page made.
@@ -970,6 +971,10 @@ static FtpState g_ftp = { true, FTPSTATE_PORT, false };
 FtpState ftp_state_now(void) { return g_ftp; }
 static int g_ftp_sets;
 void ftp_state_set(bool on) { g_ftp.on = on; g_ftp_sets++; }
+// T331 P5 (#436): the bench's NTP switch (on the board: CFG_NETWORK_NTP_EN of the same store, ntpstate_board.cc)
+static bool g_ntp = true;
+bool ntp_state_now(void) { return g_ntp; }
+void ntp_state_set(bool on) { g_ntp = on; }
 
 // ---- T197 P3: Unzip in the File Browser. The job is the board's (host_core_flow_zip.cc over the loader of coreapp/src); what stands in for the machine is a CoreFs over the bench's
 // tree and a LibHost whose "application" asks what unzip asks (the bar, one page). The real unzip + miniz run in tests/hostapp/test_hostzip.cc (S3); this part judges the screens.
@@ -1182,6 +1187,7 @@ int https_get_from(const char *url, int64_t from, int64_t *start, https_sink sin
     return at ? 206 : 200;
 }
 int https_get(const char *url, https_sink sink, void *ctx, char *why, int whylen) { return https_get_from(url, 0, 0, sink, ctx, why, whylen); }
+void https_close_all(void) {}                                           // T331 P1: the client's destructor ends the kept connections
 // The board's RcEnv (regclient_board.cc BoardEnv) over the bench's tree: the media of its root, the boot menu of the core, the .cor checks of cor.cc.
 // g_rig_src_save_fail: the list of sources cannot be stored; g_rig_boot_remove_fail: the boot menu refuses to drop a line.
 int g_rig_src_save_fail, g_rig_boot_remove_fail;

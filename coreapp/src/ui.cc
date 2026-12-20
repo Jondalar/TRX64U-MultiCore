@@ -100,6 +100,7 @@ void ui_set_canvas(int w, int h)
     if (have_ui) {
         single_buffer();
         g_look_dirty = true;                       // the frame is built again at the next render (as for a new colour scheme)
+        g_msg_label = g_msg_panel = 0;             // T331 P7: a message box standing now was laid out for the old canvas: the next ui_message builds it again
         scr = lv_screen_active();
         if (trx_splash_up()) {
             trx_splash_relayout(trx_overlay());    // the start-up splash is up while the mode is set: drawn again for the canvas
@@ -1978,6 +1979,7 @@ void ui_splash_close(void)
     trx_splash_close();
 }
 
+static const char *g_msg_built_foot;               // the foot the standing pane was built with (a call with another foot is another box)
 static const char *g_msg_foot;                     // the foot of the message pane: the keys of a question (T228: the picture question names its keys at the foot, as every context does)
 
 void ui_message(const char *title, const char *text, bool bad)
@@ -1987,6 +1989,18 @@ void ui_message(const char *title, const char *text, bool bad)
         return;
     }
     trx_splash_close();                            // a message is on the pane; the splash would cover it
+    if (msg_up && !pq_up && g_msg_label && g_msg_panel && g_msg_foot == g_msg_built_foot && msg_bad == bad &&
+        strcmp(msg_title_s, title ? title : "") == 0) {   // T331 P7: the same box again (a restore's progress steps): the text changes in place, shell and box stay; a rebuild per step flickered
+        snprintf(msg_text_s, sizeof(msg_text_s), "%s", text ? text : "");
+        lv_label_set_text(g_msg_label, msg_text_s);
+        lv_obj_update_layout(g_msg_label);
+        const TrxTheme &t = trx_theme();
+        int ph = t.space_lg + 34 + lv_obj_get_height(g_msg_label) + t.space_lg;
+        int cap = trx_content_h() - 60 - t.space_lg;
+        lv_obj_set_height(g_msg_panel, ph < cap ? ph : cap);
+        lv_refr_now(NULL);
+        return;
+    }
     snprintf(msg_title_s, sizeof(msg_title_s), "%s", title ? title : "");
     snprintf(msg_text_s, sizeof(msg_text_s), "%s", text ? text : "");
     msg_bad = bad;
@@ -2015,6 +2029,7 @@ void ui_message(const char *title, const char *text, bool bad)
     lv_obj_set_height(panel, ph < cap ? ph : cap);
     g_msg_label = l;
     g_msg_panel = panel;
+    g_msg_built_foot = g_msg_foot;
 }
 
 void ui_picture_question(int left_s, const char *now, const char *prev, int hint_hz, bool keeps_family)

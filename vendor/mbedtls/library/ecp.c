@@ -30,6 +30,9 @@
  */
 
 #include "common.h"
+#if defined(TRX_CRYPTO_HW)
+#include "trx_ecc.h" /* T330 D6 */
+#endif
 
 /**
  * \brief Function level alternative implementation.
@@ -2588,6 +2591,66 @@ cleanup:
 
 #endif /* MBEDTLS_ECP_MONTGOMERY_ENABLED */
 
+#if defined(TRX_CRYPTO_HW) && defined(MBEDTLS_ECP_SHORT_WEIERSTRASS_ENABLED) /* T330 D6: local change, vendor/mbedtls/README.md */
+/*
+ * R = m * P on secp256r1 and secp384r1 by the host's ECC block (src/trx_ecc.c), 0 < m < N, P checked by the caller.
+ * Returns 0 when R is set, anything else (no block, another curve, a block that did not finish) leaves R alone for the software path.
+ * The ladder needs a scalar of a fixed length: k = m + N or m + 2N, whichever has bit nbits set (m < N < 2^nbits, so one of them has),
+ * the same point since N * P = 0.
+ */
+static int ecp_mul_trx(const mbedtls_ecp_group *grp, mbedtls_ecp_point *R,
+                       const mbedtls_mpi *m, const mbedtls_ecp_point *P)
+{
+    static uint8_t r2[2][48];   /* 2^(64 w) mod p, little-endian, per curve, computed once */
+    static unsigned char r2_ok[2];
+    uint8_t pb[48], kb[49], px[48], py[48], rx[48], ry[48];
+    mbedtls_mpi k, k2, tx, ty;
+    unsigned w, c;
+    int ret = -1;
+
+    if (grp->id == MBEDTLS_ECP_DP_SECP256R1) {
+        w = 8; c = 0;
+    } else if (grp->id == MBEDTLS_ECP_DP_SECP384R1) {
+        w = 12; c = 1;
+    } else {
+        return -1;
+    }
+    if (!trx_ecc_present() || grp->pbits != 32 * w || mbedtls_mpi_cmp_int(m, 0) <= 0 ||
+        mbedtls_mpi_cmp_mpi(m, &grp->N) >= 0) {
+        return -1;
+    }
+
+    mbedtls_mpi_init(&k); mbedtls_mpi_init(&k2); mbedtls_mpi_init(&tx); mbedtls_mpi_init(&ty);
+    memset(kb, 0, sizeof(kb));
+    if (!r2_ok[c]) {
+        MBEDTLS_MPI_CHK(mbedtls_mpi_lset(&k, 1));
+        MBEDTLS_MPI_CHK(mbedtls_mpi_shift_l(&k, 64 * w));
+        MBEDTLS_MPI_CHK(mbedtls_mpi_mod_mpi(&k, &k, &grp->P));
+        MBEDTLS_MPI_CHK(mbedtls_mpi_write_binary_le(&k, r2[c], 4 * w));
+        r2_ok[c] = 1;
+    }
+    MBEDTLS_MPI_CHK(mbedtls_mpi_add_mpi(&k, m, &grp->N));
+    MBEDTLS_MPI_CHK(mbedtls_mpi_add_mpi(&k2, &k, &grp->N));
+    MBEDTLS_MPI_CHK(mbedtls_mpi_safe_cond_assign(&k, &k2, !mbedtls_mpi_get_bit(&k, 32 * w)));
+    MBEDTLS_MPI_CHK(mbedtls_mpi_write_binary_le(&k, kb, 4 * w + 1));
+    MBEDTLS_MPI_CHK(mbedtls_mpi_write_binary_le(&grp->P, pb, 4 * w));
+    MBEDTLS_MPI_CHK(mbedtls_mpi_write_binary_le(&P->X, px, 4 * w));
+    MBEDTLS_MPI_CHK(mbedtls_mpi_write_binary_le(&P->Y, py, 4 * w));
+    MBEDTLS_MPI_CHK(trx_ecc_mul(w, pb, r2[c], kb, px, py, rx, ry));
+    MBEDTLS_MPI_CHK(mbedtls_mpi_read_binary_le(&tx, rx, 4 * w));
+    MBEDTLS_MPI_CHK(mbedtls_mpi_read_binary_le(&ty, ry, 4 * w));
+    MBEDTLS_MPI_CHK(mbedtls_mpi_lset(&k, 1));
+    mbedtls_mpi_swap(&R->X, &tx);   /* R is written only when everything before succeeded: P may be R */
+    mbedtls_mpi_swap(&R->Y, &ty);
+    mbedtls_mpi_swap(&R->Z, &k);
+
+cleanup:
+    mbedtls_mpi_free(&k); mbedtls_mpi_free(&k2); mbedtls_mpi_free(&tx); mbedtls_mpi_free(&ty);
+    mbedtls_platform_zeroize(kb, sizeof(kb));
+    return ret;
+}
+#endif /* TRX_CRYPTO_HW */
+
 /*
  * Restartable multiplication R = m * P
  *
@@ -2641,6 +2704,12 @@ static int ecp_mul_restartable_internal(mbedtls_ecp_group *grp, mbedtls_ecp_poin
 #endif
 #if defined(MBEDTLS_ECP_SHORT_WEIERSTRASS_ENABLED)
     if (mbedtls_ecp_get_type(grp) == MBEDTLS_ECP_TYPE_SHORT_WEIERSTRASS) {
+#if defined(TRX_CRYPTO_HW)
+        if (!restarting && rs_ctx == NULL && ecp_mul_trx(grp, R, m, P) == 0) {
+            ret = 0;
+            goto cleanup;
+        }
+#endif
         MBEDTLS_MPI_CHK(ecp_mul_comb(grp, R, m, P, f_rng, p_rng, rs_ctx));
     }
 #endif

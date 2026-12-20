@@ -51,13 +51,21 @@
 /* ---- public key ---- */
 #define MBEDTLS_BIGNUM_C
 #define MBEDTLS_MPI_MAX_SIZE 512              /* RSA 4096 (ISRG Root X1) */
-#define MBEDTLS_MPI_WINDOW_SIZE 2
+#define MBEDTLS_MPI_WINDOW_SIZE 2             /* stays 2 (T331 P1, #437): mbedtls_mpi_exp_mod uses a window only for an exponent of more than 79 bits (bignum_core.c); the RSA checks here are public ones (e = 65537, 17 bits): no effect, only the private-key operations would gain */
 #define MBEDTLS_ECP_C
 #define MBEDTLS_ECP_DP_SECP256R1_ENABLED      /* the key exchange; ECDSA of the github.com leaf and of Sectigo DV E36 */
 #define MBEDTLS_ECP_DP_SECP384R1_ENABLED      /* ECDSA of Sectigo Root E46 and USERTrust ECC */
 #define MBEDTLS_ECP_NIST_OPTIM                /* the NIST reduction: no software division per multiplication (rv32im -mno-div) */
-#define MBEDTLS_ECP_WINDOW_SIZE 2
-#define MBEDTLS_ECP_FIXED_POINT_OPTIM 0       /* no precomputed generator tables in the image */
+/* T331 P1 (#437): the window of the comb method for a point that is not G (ecp.c ecp_pick_window_size: w = 4 for P-256, 5 for P-384, never above this).
+   Cost model of ecp.c (10*d*w + 18*2^(w-1) + 11*d + 7*w field multiplications, d = bits/w): P-256 w=2 4018, w=4 3436 (-14 %); P-384 w=2 6002, w=4 5068, w=5 5020.
+   4 is P-256's optimum and 1 % off P-384's, with half the table of 5. Heap, only during one multiplication: 2^(w-1) points of three MPIs, about 1.4 KiB (P-256)
+   and 1.8 KiB (P-384) with the allocation headers at w=4, against 0.3 KiB at w=2; freed again at its end. */
+#define MBEDTLS_ECP_WINDOW_SIZE 4
+/* T331 P1 (#437): the multiplication of G (the key exchange's key pair, u1*G of every ECDSA check) uses the precomputed tables of ecp_curves.c, and ignores the
+   window above: w = 5 for P-256 (secp256r1_T, 16 points, 52 steps of the comb) and w = 6 for P-384 (secp384r1_T, 32 points), no table to build, no heap for it.
+   Image: about 1.6 KiB (P-256) + 4.2 KiB (P-384) = 5.8 KiB of read-only data (a point is 3 MPIs of 12 bytes plus its X and Y), nothing else is enabled. Cost model: P-256
+   4018 -> 3207 field multiplications for a G multiplication (-20 %), P-384 6002 -> 4586 (-24 %). */
+#define MBEDTLS_ECP_FIXED_POINT_OPTIM 1
 #define MBEDTLS_ECDH_C
 #define MBEDTLS_ECDSA_C
 #define MBEDTLS_RSA_C

@@ -25,6 +25,12 @@ enum { HTTPS_W_CONNECT = 1, HTTPS_W_BODY, HTTPS_W_POLL };
 typedef int (*https_watch_fn)(void *ctx, int what, const char *host, int64_t n);
 void https_watch(https_watch_fn fn, void *ctx);
 
+// T331 P1 (#447): the TLS connection to a host stays open after its answer (HTTP/1.1 keep-alive, at most two hosts) for the next request of the same visit; a server
+// that closed it meanwhile is reconnected without an error. https_close_all() ends them all (F5 closes: the registry client's destructor); https_handshakes() counts the
+// TLS handshakes made since the start (a test reads it).
+void https_close_all(void);
+int https_handshakes(void);
+
 // T239.4.2 D11: the TLS sessions the client keeps, one per host name: the server's ticket with its resumption secret, from the handshake that gave it. The next
 // connection to that host offers it and resumes when the server takes it (a refusal is a full handshake, no error). A session is used for at most
 // HTTPS_SESSION_DAYS and never past the lifetime the server gave it; an older one is dropped unused. The registry client keeps them in a file on the flash

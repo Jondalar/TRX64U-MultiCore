@@ -7,6 +7,7 @@
 #include "hostvideo.h"
 #include "flashlock.h"
 #include "ftpstate.h"
+#include "ntpstate.h"
 #include "discover.h"
 #include "cfw.h"
 #include "txu.h"
@@ -388,6 +389,12 @@ void hc_ui_settings_change(int kind, int dir)
         hc_ui_note(on ? "FTP service on" : "FTP service off", HCT_HOST);
         break;
     }
+    case SK_NTP: {                                      // T331 P5 (#436): stored in host.cfg and effectuated (the SNTP client follows its setting)
+        bool on = !ntp_state_now();
+        ntp_state_set(on);
+        hc_ui_note(on ? "NTP on" : "NTP off", HCT_HOST);
+        break;
+    }
     case SK_ESP:
         if (dir > 0) {
             hc_ui_inspect_pick_start();
@@ -745,6 +752,7 @@ void hc_ui_eth_key(int act, int rawk)
     hc_nnote_clear();
     if (act == HCA_BACK) {
         hc_nav_eth_close();
+        g_changed = true;                                    // #434: the screen redraws without waiting for the next key (the WiFi page's caller sets it, this one is called bare from the key switch)
         return;
     }
     if (!hc_nav_wifi_act(act, EN_N)) {

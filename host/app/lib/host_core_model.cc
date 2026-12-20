@@ -7,6 +7,7 @@
 #include "hostvideo.h"
 #include "flashlock.h"
 #include "ftpstate.h"
+#include "ntpstate.h"
 #include "mediaui.h"
 #include "host_core_rows.h"
 #include <stdio.h>
@@ -388,7 +389,7 @@ public:
             touched();
             return 0;
         }
-        if (kind == SK_PROTECT || kind == SK_FTP) {
+        if (kind == SK_PROTECT || kind == SK_FTP || kind == SK_NTP) {
             bool want;
             if (!parse_bool(value, &want)) {
                 snprintf(why, n, "on or off");
