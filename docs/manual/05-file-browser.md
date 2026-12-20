@@ -67,7 +67,7 @@ Every footer starts with `UP/DOWN select` and ends with `V picture`. A list long
 
 ## 5.3 Right panel
 
-5.3.1 For a large `.cor` the panel is the one of 5.3.3. For a partial `.cor` of 0.3.x it shows the name of the core and the text `Partial core from 0.3.x - this host starts large cores only. Install its large version (F5 Download).`. **A** and **S** refuse it.
+5.3.1 For a large `.cor` the panel is the one of 5.3.3. For a partial `.cor` of 0.3.x it shows the name of the core and the text `Partial core from 0.3.x: get its large version in F5 Download.`. **A** and **S** refuse it.
 
 5.3.2 A file that is not a usable bundle shows `Not a usable bundle` and the reason.
 
@@ -133,7 +133,7 @@ date. The host compares the bitstream with the flash file at every start.
 
 | Note | Cause |
 |---|---|
-| `refused: Partial core from 0.3.x - this host starts large cores only. Install its large version (F5 Download).` | The `.cor` holds a partial bitstream of 0.3.x |
+| `refused: Partial core from 0.3.x: get its large version in F5 Download.` | The `.cor` holds a partial bitstream of 0.3.x |
 | `refused: not a usable bundle` | The file is damaged or not a bundle |
 | `refused: <reason>` | The firmware image is not usable, or a large `.cor` failed the check |
 | `cannot add: the menu is full or the name has a '|'` | The menu holds 32 entries, or the name has the character `\|` |

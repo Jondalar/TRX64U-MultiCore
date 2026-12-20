@@ -339,7 +339,7 @@ static void scenarios(const char *out)
     hostui_test_key(KEY_DOWN);
     g_started_cfg = "?";
     hostui_test_key(KEY_RETURN);                                            // T284 S3: RETURN on the partial row says why and what to do; nothing starts
-    CHECK(g_started_cfg == "?" && has("note='Partial core from 0.3.x - this host starts large cores only. Install its large version (F5 Download).'"));
+    CHECK(g_started_cfg == "?" && has("note='Partial core from 0.3.x: get its large version in F5 Download.'"));
     hostui_test_key(KEY_UP);
     hostui_test_key(KEY_UP);
     CHECK(has("D|1|ready"));

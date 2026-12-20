@@ -421,5 +421,5 @@ in the package. **[Mac]** (2026-12-19): `toml_a_list: nes: PASS (75 TOML A bytes
 | `fatal error: '../../host-app/software/components/u64_str.h' file not found` | 6 | SDK 0.6.0: the simulator lacks `u64_str.h` | 6.2 |
 | `menusim: SDL2 not found - brew install sdl2` | 6 | No SDL2 (from the code, not seen) | Install SDL2 |
 | `rtl_check: block ..., property ... (dir r): byte +0x1 (...) has no read in the RTL` | 8 | The RTL does not read that byte, or answers a constant 0 there | Change the property or the RTL until the check passes |
-| `Partial core from 0.3.x - this host starts large cores only. Install its large version (F5 Download).` | 10 | The `.cor` holds a partial bitstream (a 0.3.x core). The host refuses it and stages nothing (`coreapp/src/cor.cc`) | Build the core as a large core (section 9) |
+| `Partial core from 0.3.x: get its large version in F5 Download.` | 10 | The `.cor` holds a partial bitstream (a 0.3.x core). The host refuses it and stages nothing (`coreapp/src/cor.cc`) | Build the core as a large core (section 9) |
 | `The bitstream says it is the core <id>, this core's description is for <id>. They do not belong together. The core stays held.` | 10 | `[core] id` and the identity block of the bitstream differ (from the code) | Make them equal (4.1, step 3) |

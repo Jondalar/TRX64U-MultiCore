@@ -15,7 +15,7 @@ const char *cor_result_str(cor_result_t r)
     case COR_ERR_FORMAT: return "not a valid core bundle";
     case COR_ERR_HASH: return "SHA-256 mismatch: the file is damaged";
     case COR_ERR_RANGE: return "application outside the allowed memory";
-    case COR_ERR_PARTIAL: return "Partial core from 0.3.x - this host starts large cores only. Install its large version (F5 Download).";
+    case COR_ERR_PARTIAL: return "Partial core from 0.3.x: get its large version in F5 Download.";
     case COR_ERR_LARGE: return "a large core: it replaces the host and starts as full firmware";
     }
     return "?";
