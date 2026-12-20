@@ -96,3 +96,22 @@ Nothing yet.
   CPU-bound (idle 5 %), not network-bound. The configuration chooses size over speed: `vendor/mbedtls/include/mbedtls/mbedtls_config.h`
   sets `MBEDTLS_AES_FEWER_TABLES`, `MBEDTLS_SHA256_SMALLER`, `MBEDTLS_ECP_WINDOW_SIZE 2`, `MBEDTLS_ECP_FIXED_POINT_OPTIM 0`, and offers
   only AES-128-GCM cipher suites. The emulator's instruction timing is not the board's: S2 measures the same on the board.
+- **The AES-GCM block's interface (coordinator, 2026-12-20, D5).** The block is page 0xC of the host's register window at 0x101A0000
+  (`host/host_menu.v`, byte registers on the 8-bit `cw_*` bus in `cpu_clk`, 100 MHz), so it lives in the host only, and a large core,
+  whose copy of the host has no such page, costs nothing. CAPS2 (0x101A0005) bit 2 says the page is there; without it the driver keeps
+  the software path (ue2emu, older hosts, the large cores). The block does two primitives; the GCM mode (counter, lengths, tag) stays
+  in mbedTLS:
+
+  | Offset (0x101AC000 +) | Access | Meaning |
+  |---|---|---|
+  | 0x000-0x00F | W | KEY: the AES-128 key, byte i = key byte i (FIPS-197 order) |
+  | 0x010-0x01F | W | DIN: the input block |
+  | 0x020-0x02F | R | DOUT: AES-128 of DIN under KEY |
+  | 0x030 | W | CTRL: bit 0 starts the AES block, bit 1 starts the GHASH product |
+  | 0x031 | R | STATUS: bit 0 AES busy, bit 1 GHASH busy (DOUT and GY are valid when their bit is 0) |
+  | 0x040-0x04F | W | GH: the hash subkey H |
+  | 0x050-0x05F | W | GX: the GHASH operand X |
+  | 0x060-0x06F | R | GY: X times H in GF(2^128), bit order of SP 800-38D (bit 0 is the top bit of byte 0) |
+
+  Byte 0 of every block is the first byte as mbedTLS holds it in memory. The driver writes KEY and GH only when they differ from what
+  it last wrote (TLS switches between the two directions' keys). SHA-256 and ECC get pages and CAPS2 bits of their own later (D4).
