@@ -7,7 +7,7 @@ APP_VERSION = 1.0
 APP_RES = transient
 APP_NEEDS = base>=4.0 reghost>=1.0
 include tls.mk
-APP_CSRCS = $(addprefix src/,$(TLS_CSRCS)) src/trx_crypto.c sha256.c
+APP_CSRCS = $(addprefix src/,$(TLS_CSRCS)) src/trx_crypto.c src/trx_ecc.c sha256.c
 APP_CCSRCS = src/regapp.cc src/regapp_libc.cc src/regclient.cc src/https.cc fileops.cc
 APP_INC = -Isrc -I../../host/app/lib -I../../vendor/mbedtls/include
 vpath %.c ../../coreapp/src
