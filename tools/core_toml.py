@@ -15,8 +15,8 @@ what ci/lib.sh hashes into that core's keys.
   tools/core_toml.py env <name>           the core's mono_env, one NAME=value per line (a value may hold spaces)
   tools/core_toml.py list-own-app         the cores in the pipeline whose TOML B names a descriptor symbol ([app] desc): their app is linked from the SDK package (T239.3 V-5);
                                           the stages of the old pipeline read this list (ci/trxapps.sh, ci/package.sh), so a large core is not in it (T213.3 P6)
-  tools/core_toml.py lanes                every core whose TOML B names a descriptor symbol, "<name> dfx" or "<name> large" (a large core has only
-                                          cores/<name>/mono/core.toml): the core lanes of the matrix (ci/dispatch.py, ci/lane.sh; T239.5, T213.3 P5)
+  tools/core_toml.py lanes                every core whose TOML B names a descriptor symbol, "<name> large" (a large core, cores/<name>/mono/core.toml;
+                                          every core is large since T284): the core lanes of the matrix (ci/dispatch.py, ci/lane.sh; T239.5, T213.3 P5)
   tools/core_toml.py render              the cores whose TOML B says [app] render = true: a render build of their own (tests/coreapp/render/run.sh RENDER_CORE=<id>,
                                           step 9 of the core's lane), T239 D17
   tools/core_toml.py pre-release-only     the cores whose TOML B says [app] release = false (T239.5 D21): in every package and pre-release, left out of the release bundle
@@ -47,7 +47,7 @@ SCHEMA = {
     "short":        ("str",  False),
     "version":      ("str",  True),
     "app":          ("str",  True),     # "blueprint" | "ultimate" | "none"
-    "order":        ("int",  True),     # build order; the reference core is 0
+    "order":        ("int",  True),     # build order
     "experimental": ("bool", True),
     "sources":      ("list", True),
     "roms":         ("list", False),    # names only, never files (clean room)
@@ -74,7 +74,7 @@ SCHEMA = {
 }
 # T239.3 D25, V-4: cores/<id>/app/sdk.toml, the TOML B of a core's app (tools/libtab.py, tools/app_build.py read the tables [[library]] and [sizes]) and, in its [app] table, the switches of
 # a core on its way onto the SDK. It lies in the core's app part (cores/*/app/** is no part of a bitstream key), not in
-# core.toml (the gateware's descriptor: the fields its build reads are in the bitstream key, T302 D2, and the reference core's whole file is). In [app]: desc_record = true: the packers put cores/<id>/app/desc.toml into the .cor as record 6 and the application takes the core's data from it
+# core.toml (the gateware's descriptor: the fields its build reads are in the bitstream key, T302 D2). In [app]: desc_record = true: the packers put cores/<id>/app/desc.toml into the .cor as record 6 and the application takes the core's data from it
 # (coreapp/src/bundle.cc). Absent file, absent key or false: the file rests in the tree (test_descgen keeps it equal to the C tables), the .cor carries no record and the core runs on
 # its compiled-in descriptor. True needs the file.
 SDK_SCHEMA = {"release": "bool", "sd": "str", "desc_record": "bool", "name": "str", "desc": "str", "toml_a": "str", "base_toml_a": "str", "base_blocks": "list", "base_sources": "list", "sources": "list", "render": "bool"}   # [app] of a TOML B (tools/app_build.py)
@@ -128,12 +128,9 @@ def own_app_cores():
 
 
 def own_app_lanes():
-    """T239.5, T213.3 P5: (name, kind) of every core in the pipeline whose TOML B names a descriptor: kind "dfx" for a core.toml, "large" for a core
-    that has only cores/<name>/mono/core.toml (the flat build)."""
-    dfx = [(n, "dfx") for n, _, t in descriptors() if in_pipeline(t) and sdk_table(n).get("desc")]
-    have = set(n for n, _ in dfx)
-    large = [(n, "large") for n, _, t in large_descriptors() if n not in have and in_pipeline(t) and sdk_table(n).get("desc")]
-    return dfx + large
+    """T239.5, T213.3 P5: (name, "large") of every core in the pipeline whose TOML B names a descriptor (cores/<name>/mono/core.toml, the flat build;
+    T284: every core is large, there is no DFX lane)."""
+    return [(n, "large") for n, _, t in large_descriptors() if in_pipeline(t) and sdk_table(n).get("desc")]
 
 
 def delivery_of(table):
@@ -162,8 +159,8 @@ def large_descriptors():
 
 
 def table_of(name):
-    """The table `get` and `env` read: the file TRX_CORE_DESC names (the flat build of a core whose pipeline descriptor is a partial one,
-    cores/amiga1200/mono/build.sh), else cores/<name>/core.toml."""
+    """The table `get` and `env` read: the file TRX_CORE_DESC names (cores/amiga1200/mono/build.sh names its descriptor so), else
+    cores/<name>/core.toml."""
     f = os.environ.get("TRX_CORE_DESC", "")
     if f:
         t = parse(f if os.path.isabs(f) else os.path.join(ROOT, f))

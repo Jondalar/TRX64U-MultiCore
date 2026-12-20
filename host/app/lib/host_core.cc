@@ -876,7 +876,7 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
             return why;
         }
         hc_last_record(e.path, reccfg);
-        // T297 D8: every large core (a stock firmware, ours too) starts by the one-shot record and the power cycle; the DFX cores never get here (they load through the ICAP).
+        // T297 D8: every large core (a stock firmware, ours too) starts by the one-shot record and the power cycle.
         // T297 D16: not an own core whose application comes from the SD card (plan.app_sd): it hands over from here as in 0.3.1, no record, no power cycle.
         if (!plan.app_sd) {
             const char *fw = "";

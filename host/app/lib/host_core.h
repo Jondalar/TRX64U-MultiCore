@@ -207,11 +207,10 @@ void hc_av_set(int mode);                                // T265 P4, T259 P5: th
 
 
 // ---- the start sequence (T192.2 P3, D13) ---------------------------------------------------------------------------------------------------------
-// ONE sequence starts a core or a firmware, for the menu (RETURN, S, the old web page) and for the direct boot. The order is what the screen's
-// start and the direct start did, kept:
-//   core      stage -> the check after the stage -> swap (the ICAP) -> [menu: the last steps, a pause, the last key check] -> jump
-//   firmware  stage -> [menu: the last steps] -> the check -> [menu: a pause, the last key check] -> lock the flash -> jump
-// The flash is locked for a firmware (a .cfw or a large .cor) and never for a partial core (D13): `full` says which. A start while one runs is refused.
+// ONE sequence starts a firmware (a .cfw or a large .cor), for the menu (RETURN, S, the old web page) and for the direct boot. The order is what the
+// screen's start and the direct start did, kept:
+//   stage -> [menu: the last steps] -> the check -> [menu: a pause, the last key check] -> lock the flash -> jump
+// T284: every core is large; a partial core of 0.3.x is refused with the S3 message. A start while one runs is refused.
 enum HcStartMode { HC_START_MENU = 0, HC_START_DIRECT };
 struct HcStartEntry {
     const char *path;
@@ -246,7 +245,7 @@ bool hc_lock_flash(const char **why);
 enum EState { ES_UNKNOWN, ES_OK, ES_CHANGED, ES_MISSING, ES_BAD, ES_PARTIAL, ES_FWBAD };
 EState hc_est(int i);
 const CorInfo &hc_einfo(int i);
-bool hc_efull(int i);                                    // T115: the entry is a .cfw full firmware or a large .cor, not a partial bundle
+bool hc_efull(int i);                                    // T115: the entry is a .cfw full firmware or a large .cor (T284: a 0.3.x partial is ES_PARTIAL)
 bool hc_ecfg_ok(int i);                                  // T223 D4: the entry takes configs and the rescue start (all but a .cfw/.ue2); T271: a .cfw/.ue2 that a registered patch fits takes the overlay too
 // T271 D7: the SHA-256 (64 lower-case hex) of the whole .bit file the host picks for this FPGA, which a .txp's `bits` names. hc_ebitsha: the entry's, from what it stored when
 // it was added (a large .cor: its manifest), "" while the entry is not read, changed or has none yet. hc_bitsha_file reads it from the file (a .cfw/.ue2 is hashed: seconds);
