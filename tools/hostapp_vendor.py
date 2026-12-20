@@ -31,6 +31,8 @@ MODIFIED = {
     "io/c64/trx_io.h": "T93: declares trx_io_alt_id",
     "io/usb/usb_hid.cc": "T104.1 5.6: usb_hid_set_mouse_sink(), one hook per mouse report for the mouse library; T141: usb_hid_set_keyboard_sink(), the combined boot report per keyboard report; T156: usb_hid_set_pad_sink(), an interface that is neither keyboard nor mouse is offered to the gamepad library; no sink (host app): unchanged",
     "io/usb/usb_hid.h": "T104.1 5.6: declares the hook, usb_hid_set_mouse1_position(), usb_hid_set_joy1_output(); T141: the keyboard hook; T156: UsbPadSink, usb_hid_set_pad_sink()",
+    "io/usb/keyboard_usb.cc": "T181: keyboard_usb_matrix_filter (the hotkey combination is the application's) and usb_usage_matrix_index(); T192.4: C= SPACE as KEY_CBM_SPACE; T333: a queued REST tap carries its own gap (restQueueTap with gap_ticks), REST's taps keep REST_TAP_GAP_TICKS",
+    "io/usb/keyboard_usb.h": "T181: declares keyboard_usb_matrix_filter and usb_usage_matrix_index(); T333: RestTapEntry::gap_ticks, rest_tap_cur_gap and the restQueueTap overload with gap_ticks",
     "io/sd_card/sd_card.cc": "T139: the data CRC16 of every block / CID / CSD is checked and a damaged read is repeated (SD_READ_RETRIES); T149 D5: RW_SPEED 3 (12.5 MHz), RW_SPEED_IOB 1 (25 MHz) only where sdio_set_rw_speed sees SDIO_CAP_IOB",
     "io/sd_card/sd_card.h": "T139: declares read_once(), read_register(), SD_READ_RETRIES",
     "io/sd_card/sdio.cc": "T139: sdio_read_block checks the CRC16 (sdio_crc16, SDIO_ERR_CRC), counters; uintptr_t for the alignment test; T149 D5: sdio_set_rw_speed (25 MHz only if the control register's bit 7 reads 1)",

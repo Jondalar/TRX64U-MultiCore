@@ -309,6 +309,16 @@ The base API stays 4.3; no public header changes.
   built against 0.6.7 on; in this repository (as of 0.6.7): apple2, atari800, c264, coleco, cpc, ddt_novic, defender, diag, neogeo, nes, pet, snes, ti99,
   vc20, zx. A core that wants the mouse links the library `mouse`.
 
+## What is new in 0.6.8 (base API 4.4, T333)
+
+The base API is 4.4 (4.3 is released with SDK 0.6.6 and 0.6.7 and stays as it was). A library built against 4.0 to 4.3 loads and runs on 4.4 unchanged.
+
+- **The machine's keys and joystick lines from a library (T333, `api.md` 4.15.20 to 4.15.25).** Seven members at the end of `api->io`: `keys_tap` (a tap with
+  its own hold and gap in ticks of the 20 ms REST timer, RESTORE as a tap), `keys_press`, `keys_release`, `keys_release_all` (the keys without the joysticks),
+  `joy_set` (a port's five lines), `joy_release_all` and `input_held`. They go to the sources that REST's `POST /v1/machine:input` drives, under its lock: REST and
+  libraries share them, and a successful REST reset lets go of both. A key matrix has the layout of `keys_read`. A library that must also run on 4.3 tests
+  `SVC_HAS(api->io, keys_tap)` before it calls one.
+
 ## What is new in 0.6.3 (base API 4.1)
 
 A fix and the power rows of T305; the base API stays 4.1.

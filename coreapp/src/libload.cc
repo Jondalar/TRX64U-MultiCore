@@ -148,11 +148,15 @@ int LibLoader::owner() const
     return t >= 0 && t < LIB_MAX && slot_[t].used ? t : cur_;
 }
 
-// Whose account a service call goes on, by the code that made it (base 3.3, S14): the image that holds the return address `ra`, else owner(). A library's export table
-// (api->lib->need, libslot.h) is called by whoever took it, straight through the function pointers of the library, so no bracket of the base is around that call; the allocation
-// that the exported function makes is still the library's, because its code is what asks. The same holds for a core hook, a job function, a callback. Only the code
-// of a loaded image counts (a call from the base, or from an image that is not in a slot, goes on the account owner() names). A tail call hides the library's address
-// (the return address is the one of its caller), so lib.mk builds libraries with -fno-optimize-sibling-calls.
+// Whose account a service call goes on (base 3.3, S14): the slot whose image range holds the return address `ra`, else owner().
+// - An image loaded from a file (an application, a loaded library) has a range, so a call its code makes is on its account wherever it runs: also through an export
+//   table (api->lib->need, libslot.h) that another image calls straight through the function pointers, and in a core hook, a job function or a callback. A tail call
+//   hides the image's address (the return address is its caller's), so lib.mk builds libraries with -fno-optimize-sibling-calls.
+// - A library linked into the app (base 4.0, link()) has no range (its slot's image address and size are 0), so its calls go on owner(), the calling task's scope: the
+//   library while the registry runs one of its operations or state getters (its poll is an operation, ops.cc) and while the base calls one of its core hooks
+//   (hookhost.cc's guard, hooklib.cc) or a job function it started (job_tramp, libsvc.cc). In another library's operation or hook the call is on that library's account (an export called from there
+//   included); on a task in no scope it is on the application that is open, else on the base's (-1).
+// - A call from the base, or from code in no slot, goes on owner() as well.
 int LibLoader::owner_at(const void *ra) const
 {
     uint32_t a = host_->addr_of(ra);

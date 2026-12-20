@@ -99,7 +99,7 @@ int main()
         ld.add_services();
         ld.set_ctx(&c);
         MemSource old;
-        old.d = image("oldapp", 3, 4);                               // built against 3.4: base 4.3 is newer
+        old.d = image("oldapp", 3, 4);                               // built against 3.4: base 4.4 is newer
         int h = -1;
         char err[LIB_ERR_MAX] = "";
         CHECK_EQ(ld.load(&old, &h, err, LIB_ERR_MAX), 0);
@@ -122,15 +122,19 @@ int main()
         int h8 = -1;
         CHECK_EQ(ld.load(&b42, &h8, err, LIB_ERR_MAX), 0);
         MemSource b43;
-        b43.d = image("base43app", 4, 3);                            // built against 4.3 (T323): this base is that
+        b43.d = image("base43app", 4, 3);                            // built against 4.3 (T323, SDK 0.6.6 and 0.6.7): this base is newer
         int h9 = -1;
         CHECK_EQ(ld.load(&b43, &h9, err, LIB_ERR_MAX), 0);
+        MemSource b44;
+        b44.d = image("base44app", 4, 4);                            // built against 4.4 (T333): this base is that
+        int h10 = -1;
+        CHECK_EQ(ld.load(&b44, &h10, err, LIB_ERR_MAX), 0);
         MemSource future;
-        future.d = image("base44app", 4, 4);                         // needs 4.4: this base is 4.3 and says so
+        future.d = image("base45app", 4, 5);                         // needs 4.5: this base is 4.4 and says so
         int h3 = -1;
         err[0] = 0;
         CHECK_EQ(ld.load(&future, &h3, err, LIB_ERR_MAX), LIB_NEEDS);
-        CHECK(strstr(err, "needs base 4.4, this base is 4.3") != 0);
+        CHECK(strstr(err, "needs base 4.5, this base is 4.4") != 0);
         MemSource major3;
         major3.d = image("major3app", 3, 4, 3);                      // built for base API 3: refused, nothing of major 3 runs (D57)
         err[0] = 0;
@@ -141,7 +145,7 @@ int main()
         err[0] = 0;
         CHECK_EQ(ld.load(&libfile, &h3, err, LIB_ERR_MAX), LIB_BAD_FILE);
         CHECK(strstr(err, "\"libfile\" is a library file: base 4.0 loads no library file; a library is linked into the core's app through its TOML B.") != 0);
-        CHECK_EQ(ld.count(), 6);                                     // the six that load (3.4, 3.6, 4.0, 4.1, 4.2, 4.3): the refusals left nothing behind
+        CHECK_EQ(ld.count(), 7);                                     // the seven that load (3.4, 3.6, 4.0, 4.1, 4.2, 4.3, 4.4): the refusals left nothing behind
     }
     // S2, S3: the library's view of the table
     {

@@ -49,6 +49,7 @@ class Keyboard_USB : public Keyboard
 		uint8_t matrix[8];
 		uint8_t setup_matrix[8];
 		uint8_t hold_ticks;
+		uint8_t gap_ticks;      // T333: the ticks the keys stay up after this tap (REST: REST_TAP_GAP_TICKS)
 		bool restore;
 	};
 
@@ -64,6 +65,7 @@ class Keyboard_USB : public Keyboard
 	uint8_t rest_tap_head;
 	uint8_t rest_tap_tail;
 	uint8_t rest_tap_gap_ticks;
+	uint8_t rest_tap_cur_gap;   // T333: the gap of the tap that started last, taken when its hold ends
 	uint8_t rest_pending_tap_matrix[8];
 	uint8_t rest_pending_tap_hold;
 	uint8_t rest_pending_tap_delay;
@@ -141,6 +143,8 @@ public:
 		void restTap(uint8_t row, uint8_t col_bit, uint8_t hold_ticks);
 	bool restQueueTap(const uint8_t matrix[8], bool restore, uint8_t hold_ticks);
 	bool restQueueTap(const uint8_t matrix[8], const uint8_t setup_matrix[8], bool restore, uint8_t hold_ticks);
+	// T333: a tap with its own gap (gap_ticks 0 counts as 1, so two taps of one key stay two); the two above pass REST_TAP_GAP_TICKS
+	bool restQueueTap(const uint8_t matrix[8], const uint8_t setup_matrix[8], bool restore, uint8_t hold_ticks, uint8_t gap_ticks);
 	void restPressRestore(void);
 	void restReleaseRestore(void);
     void restTapRestore(uint8_t hold_ticks);
