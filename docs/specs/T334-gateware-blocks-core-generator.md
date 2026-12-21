@@ -104,6 +104,13 @@ The blocks pin (D5, D6; Alex 2026-12-21 "then do it", translated: the machinery 
   core-example plus the foundation material around it, so that I can pick and choose from it the things I want to put my actual core together
   with. And I can bring in other gateware parts from the side too, because it may be a MiSTer core I want to port." Open (asked one at a time):
   how a whole-tree merge and pick-and-choose fit together; who assembles the branch; what of today's pins, locks and lint stays.
+- **D10 (Alex, 2026-12-21, translated), the starter's flow.** Confirmed ("Yes"): the starter script in core-example asks once (name, CPU,
+  drives, ...), creates the repository with the template, copies of only the chosen blocks and the SDK, as the branch `upstream-default` and
+  the start of `main`, and keeps the answers in the repository; the build fetches nothing; `update` rebuilds `upstream-default` (new template,
+  new versions of the chosen blocks, new SDK) and the repository merges it, resolving its own conflicts; the pipeline only hints, never red;
+  other sources (a MiSTer core) get a vendor branch of their own. The selection changes on the way: "when on the way to the finished core I
+  notice, oh, I am missing 13 different cartridge variants, 2 drives, and I do not want this tape stuff, then it simply changes." Pins at build
+  time, the override folders and `tools/check_no_copies.py` go.
 - Generator language (Alex asked "in which language, Python?"): Python, as the tools around it (`tools/blocks.py`, `core_toml.py`, `sdk_pin.py`).
 - Idea (Alex, 2026-12-20, translated), after the generator: a `projectstarter.py`, "only a script, download, start, and it asks, puts the repo locally,
   connects with GitHub, sorts out CI/CD, forks, makes the first build".
