@@ -94,6 +94,16 @@ The blocks pin (D5, D6; Alex 2026-12-21 "then do it", translated: the machinery 
   of one core repository is that repository's change, T336 D12.)
 - **D8 (Alex, 2026-12-21, translated), the reference machines.** "Leave the reference machines in, but we do not maintain them any further for
   now." `blocks/reference-machines/` stays as it was imported (T334 §5.1); no tool or core stages from it and no change is carried into it.
+- **D9 (Alex, 2026-12-21, translated), a vendor branch in every core repository.** After describing the platform of his day job (a pipeline
+  template copied into each repository at creation and refreshed by one command, a tool released normally and pulled by one update command,
+  each team resolving its own merge conflicts, "and yes, they keep working without us"): "The core must build *without* needing me/you/core-example."
+  Then: "Maybe it makes sense to turn git on its head ... a branch called upstream default. And I have my main ... whenever one wants to,
+  one refreshes one's upstream default and then resolves the merge conflicts by hand oneself. Maybe simpler than downloading files with a
+  Python script and diffing by hand." And: "If it makes sense that everything lies together on this vendor branch, yes, I find that totally
+  sensible. Let us do that. Simply put everything there, the building blocks too, the SDK, the template, everything one needs to build
+  core-example plus the foundation material around it, so that I can pick and choose from it the things I want to put my actual core together
+  with. And I can bring in other gateware parts from the side too, because it may be a MiSTer core I want to port." Open (asked one at a time):
+  how a whole-tree merge and pick-and-choose fit together; who assembles the branch; what of today's pins, locks and lint stays.
 - Generator language (Alex asked "in which language, Python?"): Python, as the tools around it (`tools/blocks.py`, `core_toml.py`, `sdk_pin.py`).
 - Idea (Alex, 2026-12-20, translated), after the generator: a `projectstarter.py`, "only a script, download, start, and it asks, puts the repo locally,
   connects with GitHub, sorts out CI/CD, forks, makes the first build".
