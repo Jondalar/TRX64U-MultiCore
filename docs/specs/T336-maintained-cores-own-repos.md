@@ -90,6 +90,12 @@ The parts:
   lives in `trx64-mc/vc20` that copy is a duplicate, and the foundation needs a machine of its own for these tests.
 - **D9 (Alex, 2026-12-21), Vivado on Hetzner.** T278 D10: the new repositories build their bitstreams on Hetzner (`[vivado] host = "ephemeral"`), not
   on the builder, once the organisation holds the Hetzner App and secrets.
+- **D12 (Alex, 2026-12-21, translated), a fork owns its tree.** "The idea is to have the SDK and the foundation, and core-example. Then I come
+  along and think, I feel like building a core. Look, there is a core example, I'll fork it. Once I've done that, I can build. And when I
+  see that core-example has 3 new things, I can make a pull request. How I resolve it on my side is my job, not core-example's. We are
+  creating odd, tangled dependencies that make no sense." So a need of one core repository (here: reading the Amiga's Verilog with `-sv`, a
+  layer2 module with a parameter list) is that repository's own change of its build files, not a change of core-example (core-example #32
+  closed). `tools/check_ownership.py` already only warns in a fork.
 - **D4 (coordinator).** Versions: the next minor of each core as its first release from its own repository; `[registry] state = "maintained"`.
 - **D10 (Alex, 2026-12-21, translated), the state.** "OK, along with this all C= cores and the Amiga become 'maintained' cores please." The seven
   cores of this spec get `[registry] state = "maintained"` and `experimental = false` in their `core.toml` (all seven are `experimental = true`
