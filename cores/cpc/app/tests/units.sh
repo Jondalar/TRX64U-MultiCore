@@ -20,7 +20,7 @@ cpcapp run cpc_menu test_cpc_menu.cc menuctl.cc picklist.cc filemgr.cc menukeyta
 cpcapp run tape_cpc test_tape.cc tape_pulses.cc
 cpcapp run cpc_memops test_memops.cc $SVC $CPCD
 RARGS="$T/bundles/desc_own.bin" cpcapp run cpc_desc test_desc.cc $CPCD
-RARGS="$BUN/app" cpcapp run cpc_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc $CPCD
+RARGS="$BUN/app" cpcapp run cpc_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc screensvc.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc $CPCD
 cpcapp run cpc_hotkeys test_hotkeys.cc $CPCD
 cpcapp run cpc_ledcores test_ledcores.cc $CPCD
 cpcapp run cpc_joyswap test_joyswap.cc $CPCD

@@ -139,3 +139,6 @@ master of the SDK; this repository holds a copy and a pin.
 - The second pipeline went red in apptests (hostapp): `tests/hostapp` (this repository's own, not synced) links `libload.cc` without `screensvc.cc`.
   `run_regload.sh`, `run_hostzip.sh` and `srclist.sh` link it now (regload also gets `app/video` for `trxcanvas.h`); `tests/hostapp/run.sh`
   locally: 86 units (71 tests, 15 controls), rc 0.
+- The third went red in the core lanes' unit step: each core's `cores/<id>/app/tests/units.sh` links `libload.cc` (c64scpu also `libsvc.cc`)
+  without `screensvc.cc`. All 14 link it now (the harness links a source named twice once). Every build list of the tree that names `libload.cc`,
+  `libsvc.cc` or `run.cc` was read in one pass; `tests/coreapp/run.sh` with every group (fast tier) locally: 288 test programs, rc 0.

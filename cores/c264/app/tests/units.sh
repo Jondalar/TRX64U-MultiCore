@@ -37,7 +37,7 @@ c264app run c264_hotkeys test_hotkeys.cc $C264D
 c264app run c264_joyswap test_joyswap.cc $C264D
 RARGS="$BUN/desc_cut.bin" c264app run c264_keywalk test_keywalk.cc libfiles.cc instfiles.cc instcore.cc $C264D
 c264app run c264_uicover test_uicover.cc uiapp.cc libfiles.cc $SVC $C264D
-RARGS="$BUN/app" c264app run c264_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc $C264D
+RARGS="$BUN/app" c264app run c264_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc screensvc.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc $C264D
 # the Commodore 264's rows of the host's ROM table: gen_romreq built as the 264's app, its rows in the host's table
 t_romreq_c264() {
   local INC=("${INC_C264[@]}") CORE_TESTS="$TESTS_C264" APPLIB="$C264LIB"
