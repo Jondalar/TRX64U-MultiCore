@@ -16,7 +16,7 @@ need the trial registration, oldman has already done that. And I test on the boa
 | [02 Gateware Kit](T342-02-gateware.md) | Codex | `gateware.py`; the kit release producer (assets of §3) | `test_gateware.py` | `t342-02-gateware` |
 | [03 App SDK](T342-03-sdk.md) | Codex | `sdk.py`; the release download and cache behind `store.py` | `test_sdk.py` | `t342-03-sdk` |
 | [04 Updates](T342-04-updates.md) | Claude | `updates.py` | `test_updates.py` | `t342-04-updates` |
-| [05 Build and CI](T342-05-cicd.md) | Codex | `delivery.py`, `templates/scripts/`, `templates/ci/` | `test_delivery.py` | `t342-05-delivery` |
+| [05 Build and CI](T342-05-cicd.md) | Codex | `delivery.py`, `templates/tools/`, `templates/ci/` | `test_delivery.py` | `t342-05-delivery` |
 | [06 Registry](T342-06-registry.md) | Claude | `registry.py` | `test_registration.py` | `t342-06-registry` |
 | Integration | Claude | merges into the foundation's `main`; CLI and kit releases; the pilot adoption (epic step 5) | | |
 
@@ -36,7 +36,7 @@ platform/                      trx64mc-cli, pipx install ./platform (Python >= 3
     cli.py command.py report.py tomlio.py paths.py          framework
     answers.py sources.py kitindex.py plans.py store.py      framework: the formats and hand-overs of §3
     bootstrap.py gateware.py sdk.py updates.py delivery.py registry.py    one module per package (stubs until delivered)
-    templates/<group>/         project (01), scripts and ci (05)
+    templates/<group>/         project (01), tools and ci (05)
 tests/platform/
   support.py                   shared helpers (framework)
   test_framework.py            F0
@@ -55,11 +55,11 @@ or run its emulator tests (foundation #6).
 | The result: JSON `{schema: 1, command, status, checks, next_steps, data}`; ok/notice exit 0, failed 1, invalid 2; prompts on stderr (`report.say`) | `report.py` | every command | people, agents, CI |
 | `answers.toml` schema 1 (01 §3) | `answers.py` | 01 | 01 replay |
 | `trx64.sources.toml` schema 1 (04 §3): pristine hashes only; root scope and `cores/<id>/`; one owner per destination | `sources.py` | 04 (`apply_import`, `update`) | 02 `detach`/`remove`, 04 |
-| `kit-index.json` schema 1: a kit release = `trx64-kit-<x.y.z>.tar.gz` (files under `blocks/<group>/<name>/`) + its index, naming the archive by sha256 | `kitindex.py` | 02 (producer, release assets) | 01, 02, 04 |
+| `<release>.kit-index.json` schema 1: a kit release = `trx64-kit-<x.y.z>.tar.gz` (files under `blocks/<group>/<name>/`) + its index, naming the archive by sha256 | `kitindex.py` | 02 (producer, release assets) | 01, 02, 04 |
 | `ImportPlan`: components, files from/to/sha256/mode, transitive additions marked, ambiguities and integration notes listed before any write | `plans.py` | 02 `gateware.resolve(index, ids, bindings, scope)` | 04 `updates.apply_import(root, plan, store)`, 01 |
 | `Store.fetch(name, sha256)` → a verified local file or `StoreError` naming the artifact; `LocalStore(folder)` | `store.py` | 03 (release download, cache) | 01, 02, 04 |
 | `sdk.requirements(release)`, `sdk.check(required, provided)` | `sdk.py` | 03 | 04 plan, 01 doctor |
-| Template groups `templates/<group>/`; tokens `@CORE_ID@`, `@CORE_NAME@`, `@TARGET@` rendered by 01; a rendered group is tracked as `template:<group>` in the root's `trx64.sources.toml` | `templates/` | 01 (project), 05 (scripts, ci) | 01 init, 04 update |
+| Template groups `templates/<group>/`; tokens `@CORE_ID@`, `@CORE_NAME@`, `@TARGET@` rendered by 01; a rendered group is tracked as `template:<group>` in the root's `trx64.sources.toml` | `templates/` | 01 (project), 05 (tools, ci) | 01 init, 04 update |
 
 Rules: an owner edits only its own module, templates and test file. A change to a framework file is a pull request of its own, read by
 both agents, entered in §6 before it is merged. A stub function of another package (`gateware.resolve`, `updates.apply_import`,
@@ -98,6 +98,17 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
   command; malformed shapes, TOML and JSON are `InputError` (exit 2); `git = true` is git init only. Agreed: 03's store is a `Store` subclass in
   `sdk.py`; `gateware.resolve(index, ids, bindings=None, scope="")` stays.
 - 2026-12-21, foundation #6: the CLI tests in their own workflow `platform.yml`; `sdk.yml` ignores `platform/**`, `tests/platform/**`.
+
+- 2026-12-21, 03 → 04 (Codex, Foundation #8). Before restore, read `<release>.requirements.toml` directly from the store root, e.g.
+  `sdk-0.7.3.requirements.toml`. Pass that path to `sdk.requirements`. A missing sidecar means legacy coverage unknown (NOTICE and review),
+  whereas malformed published data is an input error. An explicit empty `requires = []` in schema 1 declares no requirements.
+- 2026-12-21, 03 → 04 discovery. Enumerate `<release>.sdk.pin` files in the same store, e.g. `sdk-0.7.3.sdk.pin`. The payload is the
+  existing sdk.pin format. Match sdk_release to the filename and compare stable sdk-X.Y.Z versions numerically. Discovery does not download
+  SDK archives or change the project's pin. Publishing these sidecars remains a separate release task.
+- 2026-12-21, 02/05 → 01/04 (Foundation #7 and pending #9). Store `<release>.kit-index.json` beside `trx64-<release>.tar.gz`.
+  Use `delivery.TEMPLATES` for destination prefixes. Copy `templates/tools/tools/*.sh` to `tools/` and
+  `templates/ci/checks.yml` to `.github/workflows/checks.yml`. Source groups are template:tools and template:ci.
+  Both CLI and CI run `bash tools/<stage>.sh`. The project owns those entry points.
 
 ## 7 Working rules (both agents)
 
