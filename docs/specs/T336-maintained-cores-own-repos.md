@@ -91,6 +91,14 @@ The parts:
 - **D9 (Alex, 2026-12-21), Vivado on Hetzner.** T278 D10: the new repositories build their bitstreams on Hetzner (`[vivado] host = "ephemeral"`), not
   on the builder, once the organisation holds the Hetzner App and secrets.
 - **D4 (coordinator).** Versions: the next minor of each core as its first release from its own repository; `[registry] state = "maintained"`.
+- **D10 (Alex, 2026-12-21, translated), the state.** "OK, along with this all C= cores and the Amiga become 'maintained' cores please." The seven
+  cores of this spec get `[registry] state = "maintained"` and `experimental = false` in their `core.toml` (all seven are `experimental = true`
+  in MultiCore today).
+- **D11 (Alex, 2026-12-21, translated), two cores that share files.** "Again! The GameBub code is in 2 cores. So what is different now?" As
+  `TRX64U-MC-GameBoy` does it (each core its own `rtl/`; `ddt_regs.v`, `ddt_clk_load.v`, `trx_jrd.v` are in both): a file two cores of one
+  repository read is in each core's folder; no key for reading another core's folder. A file of a foundation block comes by the lock, not as a
+  copy (D3). The core's own files (what the foundation's `reference-machines/<machine>` holds of it) belong to the repository; that block leaves
+  the foundation when the repository is made, so the gateware is in one place.
 
 Open questions, asked one at a time:
 - **Q1** Decided: D5.
