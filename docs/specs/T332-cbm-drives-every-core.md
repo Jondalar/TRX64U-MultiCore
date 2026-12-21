@@ -37,7 +37,7 @@ Parts:
   BRAM, and check that they still route and meet timing.
 - **P3 ROMs:** the 1541, 1571 and 1581 ROM rows (stock and JiffyDOS, VICE's names as T289 says) come from the library. Each core names in its
   `desc.toml` only which models it offers. The three `drive_rom_pick.h` copies go.
-- **P4 Model choice:** one "Drive model" row from the library: Auto, 1541, 1571, 1581, so the user can choose (#424). What Auto picks is open (Q1).
+- **P4 Model choice:** one "Drive model" row from the library: Auto, 1541, 1571, 1581, so the user can choose (#424). What Auto picks: D3.
   A model without its ROM says what is missing.
 - **P5 Media:** every core in scope mounts and creates d64, g64, d71, g71 and d81 for the models it offers (T122 creates blank images), and the
   library refuses an image the chosen model cannot read with a message that names the model to choose.
@@ -62,7 +62,7 @@ Scenario S3: C128 lets the user choose the drive (#424)
   Given the C128 core with 1541, 1571 and 1581 ROMs in its folder
   When  the drive model is set to 1541 and the machine starts in C64 mode
   Then  the drive reports as a 1541 (the status line names it) and a C64 game that fails on the 1571 loads
-  And   Auto in C128 mode gives the 1571
+  And   Auto in C128 mode gives the 1571, in C64 mode the 1541
 
 Scenario S4: C64 SCPU loads from a .d71
   Given the C64 SCPU core with 1571.rom, drive model 1571
@@ -84,7 +84,9 @@ Scenario S6: area (P2)
 - D1 (Alex, 2026-12-20): one gateware drive (Gideon's `mm_drive`) and one app library for 1541/1571/1581 in every Commodore 8-bit core, as T239 D10
   said. One issue per core.
 - D2 (Alex, 2026-12-20): the build waits until 0.3.6 is out.
-- Q1 (open, for Alex): what Auto picks per core and mode (today the C128 takes the 1571 when its ROM is there).
+- D3 (Alex, 2026-12-21, on Q1; translated): "Exactly. 1. The machine sets it at first, and otherwise the medium." Auto starts with the drive that belongs
+  to the machine: the C128 in 128 mode the 1571, in C64 mode the 1541; C264, VC-20 and C64 SCPU the 1541. A mounted `.d71`/`.g71` moves Auto to the 1571, a
+  `.d81` to the 1581, when its ROM is there; a missing ROM is named (S5). A fixed choice (1541, 1571, 1581) stays.
 
 ## §4 Out
 
@@ -94,4 +96,6 @@ Scenario S6: area (P2)
 
 ## §5 Built
 
-(empty)
+- 2026-12-21, trx64-mc/c128 `ad73c3e`: a first part of P4 (#424), the setting `Drive A model` = `Auto` | `1541` (app only; Auto is still the old rule).
+  Open: Auto as D3, 1571 and 1581 as fixed choices, the shared gateware drive (P1) in C264 and VC-20. The cores are now in repositories of their own (T336),
+  so the build goes there.
