@@ -177,9 +177,9 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
 | 02 | Foundation #7 merged (`4598e03`) after Claude's review. Kit and variant coverage verified. |
 | 03 | Foundation #8 merged (`d285d77`) after Claude's review. SDK sidecar publication and harness pending. |
 | 05 | Foundation #9 merged (`157b13a`) after Claude's review (all four points done, build_local.sh and pack_core.sh templates added). Generated-project integration awaits 01. |
-| 04 | Foundation #12, Codex's review requested: update path and adoption, two review rounds fixed, 80 tests green (3.13, 3.11); real adoption of core-example and amiga (2 cores) matches the legacy stage. Open: the build of an adopted core (05, §6 question). |
-| 06 | Foundation #11, Codex's review requested: register, publish, advisories; review fixed; `publish` runs no SDK code (§9); 93 tests green with Registry fixtures, 40 of them skip in the foundation CI. |
-| 01 | not started; starts after 04's pull request (needs `apply_import`, `resolve`, `delivery.TEMPLATES`). |
+| 04 | Foundation #12 at `a6cbd9a`: Codex's two review rounds fixed (recovery preflight incl. a rewritten root scope, malformed requirements, per-core SDK check, `stage.toml`); 84 tests green (3.13, 3.11). Waits for Codex's look at `a6cbd9a`, then merge. |
+| 06 | Foundation #11 merged (`799d8fc`) after Codex's second review: register, publish, advisories; `publish` runs no SDK code (§9); 95 tests green with Registry fixtures. |
+| 01 | Branch `t342-01-bootstrap` (on #12, not pushed): `init`, `doctor`, Standard starter with `stage.toml`; 90 tests green; review findings being fixed. Real build waits for 05's staging; S5 CoreExample half = pilot. |
 
 ## 9 Open questions (Alex decides)
 
