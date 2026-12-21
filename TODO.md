@@ -218,6 +218,7 @@ Built and benched; what is left is a step on the board (Alex, 2026-10-28, transl
 | T337 | 3 | 📝 | Showcase cores in own repositories: sinclair (zx, zxnext), nintendo (nes, snes), cpc, neogeo; state experimental | PROPOSED 12-21 (Alex): 0.3.7, after T336; #467-#470 | [T337](docs/specs/T337-showcase-cores-own-repos.md) |
 | T338 | 3 | 📝 | DDT's ddt_novic and ddt_mandel: PRs to his repositories, he builds them; we drop them | PROPOSED 12-21 (Alex): 0.3.7; #471 | [T338](docs/specs/T338-ddt-cores-to-their-author.md) |
 | T339 | 3 | 📝 | Core Bundle Downloader: on trx64.org pick cores from the registry by click, download your own bundle | PROPOSED 12-21 (Alex); #474; design open | [T339](docs/specs/T339-core-bundle-downloader.md) |
+| T340 | 3 | 🔨 | #426 stutter: the token file off the UI task (foundation #4), the A1200 memory stalls (#475) | IN PROGRESS 12-21; #475 merge now (D2) | [T340](docs/specs/T340-426-scroll-stutter.md) |
 | T224 | 2 | ✅ | "Boot safe graphics mode" in the config overlay (RIGHT): one start with Picture Auto, Scale Integer, Smoothing Off | Done 11-18 (Alex: shipped = done) | [T224](docs/specs/done/T224-picture-reset.md) |
 | T175 | 3 | ✅ | Diag core: a timed probe engine plus TOML tests measure the joystick/paddle ports, results to SD | Done 12-07: shipped in 0.3.0-rc3 and in use (spec sweep) | [T175](docs/todo/T175.md) |
 | T176 | 3 | 📅 | Core menus on the screen at once from a saved picture (split out of T146 P5, issue #4) | Deferred (Alex 11-02): split out of T146 P5; not started | [T176](docs/todo/T176.md) |
