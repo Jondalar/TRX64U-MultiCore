@@ -176,3 +176,22 @@ master of the SDK; this repository holds a copy and a pin.
   `jal`/`j` targets next to the start-up code, so an app of about 1 MiB links). Synced here at `78648da` with `sdk.pin` in the same change, as
   `tools/foundation_sync.py` asks; core-example #27 moves its pin by hand (the foundation's pin push still has no App key). The foundation also took
   the blocks of GameBoy (#1, after two duplicates were dropped) and MSX (#2, after three were dropped): 102 blocks (T334 D4).
+- 2026-12-21, the blocks pin (D6) built: trx64-mc/core-example #28 (merge `8aa33654`): `blocks.pin` (foundation `78648da9`), `cores/example/blocks.lock`
+  (201 lines), `tools/blocks_pin.py` (fetch, lock, move, stage), `tools/check_no_copies.py` in lint, `ci/keys.py` hashes the lock, `blocks/` (207 files)
+  deleted; the seeds and `docs/upstream/` say so, `docs/upstream/updates.md` has the fork migration (lock before the merge). Evidence:
+  - **S1** `diff -r` of the example's stage from `blocks/` (main) and from the pin: `Only in B: contract`; every block file byte-identical; the core's own
+    files differ in comments only.
+  - **S2** atari800 #3, apple2 #3, ddt_novic #3 (merged): the same diff per fork: `Only in B: contract`. Own byte copies became lock lines (atari800: four
+    files of `rtl/6502n/`, the foundation's `cpu-6502n-gideon` variant `icepi`; ddt_novic: `ddt_dots.v`, `ddt_pixw.v` of `ddt-mandelbrot`); lint
+    (`tree`, `core:<id>`) green; `check_no_copies` green.
+  - **S3** the forks' push runs 50794250388 (atari800), 50794261308 (apple2), 50794271209 (ddt_novic): green, each made its `.cor`. The bitstream came
+    by key, not from Vivado: the key changed with its formula while the stage stayed byte-identical, so the existing entry was published again under
+    the new key (Alex, 2026-12-21, "1": no Vivado run for the same inputs); releases `bit-example-ef9620a949e59457`, `bit-atari800-7680879e35819000`,
+    `bit-apple2-08e0401b8a5aaca4`, `bit-ddt_novic-2d7040d03c2dbb22`, each naming the entry it came from. The new keys were computed locally with the
+    pinned code-hash libraries (the example's matched the pipeline's) before any push, since a fork's branch push orders the builder for a missing key.
+  - **S4, S5, S6** `tests/tools/test_blocks_pin.py` PASS (made-up foundation trees: a moved pin rewrites only the changed line and moves only that
+    core's key; a planted copy is red, a licence text is not; one changed byte stops the stage).
+  - Review (one agent, the whole diff): a commit folder without `blocks/` never healed (fixed), stale fetch folders, the override aliases not in the
+    key, the contract read from `cores/example` only (all fixed). Added on the way: `core.toml` `rtl` may name a file the lock stages (for the forks'
+    moved copies).
+  - Other forks of core-example (GameBoy, MSX) were told how to migrate; they do it with their next merge of upstream.
