@@ -43,7 +43,9 @@ tests/platform/
   test_<package>.py            one per package, named in its spec
 ```
 
-`.github/workflows/sdk.yml` job `platform` runs `python3 -m unittest discover -s tests/platform -p 'test_*.py'` on every push and pull request.
+`.github/workflows/platform.yml` runs `python3 -m unittest discover -s tests/platform -p 'test_*.py'` when `platform/`, `tests/platform/` or the
+workflow changes (pull requests, pushes to `main`); the SDK lane (`sdk.yml`) ignores these paths, so a CLI pull request does not build the SDK
+or run its emulator tests (foundation #6).
 
 ## 3 Shared interfaces (F0)
 
@@ -75,13 +77,13 @@ evidence stays "pending" until it is real; a mock never closes a board or a Hetz
 
 | Package | Needs | Ready |
 |---|---|---|
-| F0 | nothing | built; ready when its pull request is merged |
-| 02 | F0 | READY after F0 |
-| 03 | F0 | READY after F0 |
-| 06 | F0 | READY after F0 |
-| 04 | F0 (formats, plan, LocalStore); 03's store and requirements come in by interface | READY after F0 |
-| 01 | F0; `init` end to end also needs 02 `resolve`, 04 `apply_import`, 05's templates | PARTLY after F0: answers, prompts, `doctor`, the plan; `init` after 02, 04, 05 templates |
-| 05 | F0; S1-S4 need a generated project (01 `init`) | PARTLY after F0: templates, wrappers, the `.cor` checker, `setup vivado --dry-run`; S1-S4 after 01 |
+| F0 | nothing | DONE: foundation #5 merged (`0e9df57`), #6 (own workflow) merged |
+| 02 | F0 | READY |
+| 03 | F0 | READY |
+| 06 | F0 | READY |
+| 04 | F0 (formats, plan, LocalStore); 03's store and requirements come in by interface | READY |
+| 01 | F0; `init` end to end also needs 02 `resolve`, 04 `apply_import`, 05's templates | PARTLY: answers, prompts, `doctor`, the plan; `init` after 02, 04, 05 templates |
+| 05 | F0; S1-S4 need a generated project (01 `init`) | PARTLY: templates, wrappers, the `.cor` checker, `setup vivado --dry-run`; S1-S4 after 01 |
 | Pilot adoption | 04 `adopt`, 05 | after 04 and 05 |
 
 Order of merges into the foundation's `main`: (1) F0. (2) 02, 03, 04, 06 as each is done; 01 and 05 merge their independent parts.
@@ -91,7 +93,11 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
 
 ## 6 Changes of the shared interfaces
 
-- 2026-12-21, F0: first version (branch `t342-f0-framework`, foundation #5).
+- 2026-12-21, F0: first version (branch `t342-f0-framework`, foundation #5, merged `0e9df57`). Codex's review, fixed in `e2609c9`: a notice is a
+  file in `files` with its digest and `licence_files` is the subset that are notices (02 checks the invariant); the stub test uses a made-up
+  command; malformed shapes, TOML and JSON are `InputError` (exit 2); `git = true` is git init only. Agreed: 03's store is a `Store` subclass in
+  `sdk.py`; `gateware.resolve(index, ids, bindings=None, scope="")` stays.
+- 2026-12-21, foundation #6: the CLI tests in their own workflow `platform.yml`; `sdk.yml` ignores `platform/**`, `tests/platform/**`.
 
 ## 7 Working rules (both agents)
 
@@ -110,5 +116,5 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
 
 | Package | State |
 |---|---|
-| F0 | foundation #5 (`8520eef`), waiting for Codex's review; built 2026-12-21: 18 tests green on Linux (Python 3.13); `pip install ./platform` on Python 3.11 gives `trx64mc-cli 0.1.0.dev0`, every command answers "not implemented" |
+| F0 | DONE: foundation #5 merged after Codex's review (23 tests green on Python 3.13 and 3.11), #6 merged; first built 2026-12-21: 18 tests green on Linux (Python 3.13); `pip install ./platform` on Python 3.11 gives `trx64mc-cli 0.1.0.dev0`, every command answers "not implemented" |
 | 01-06 | not started |
