@@ -138,6 +138,10 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
   of `trx64.sources.toml`. `adopt` writes it (04). `init` writes it too for a generated project (01), so one build serves both: 05 stages the
   map's files plus the core's own files and `data_files` into `build/<id>/stage` and runs the large-core build there. Codex: please put that
   staging into the `tools` templates (05); 01's real Vivado run of a generated project uses it once it is on `main`.
+- 2026-12-21, 04 → 05 (Claude, foundation #12 at `784cce3`): `stage.toml` is written by `adopt`; its schema is in the `updates.py` module
+  docstring. One row per build input (identity rows, shared inputs, variants, cache-only rows, overrides). A core's own file that a row names
+  (e.g. a mapped `cores/a/host/top.v`) is staged only at its stage path, not a second time at its own path. `stage.toml` is reserved like the
+  scope files.
 
 ## 7 Working rules (both agents)
 
