@@ -1,5 +1,7 @@
 # T334 — Every large core is built from one maintained set of gateware building blocks, and a generator makes a new core from them
 
+> **2026-12-21 — Scope correction.** [T342](T342-developer-platform.md) replaces D9 and D10 and owns bootstrap, distribution and updates. Earlier starter and mandatory base assumptions are historical. T334 owns the Foundation block inventory and interfaces.
+
 **Status:** PROPOSED (2026-12-20, Alex). Design not started: §2 and §3 are agreed with Alex one question at a time before any code.
 **Repo:** TRX64U-MultiCore (where the building blocks are kept) and `trx64-mc/core-example` (how they reach a core in its own repository).
 **Number:** T334 (registry: the table in `TODO.md`).
@@ -86,6 +88,31 @@ The blocks pin (D5, D6; Alex 2026-12-21 "then do it", translated: the machinery 
   The first lock is made from the files the repository holds today (matched by sha256), so the stage stays byte for byte as it was (S1, S2).
   A core's key hashes its lock lines instead of `blocks/<b>`. Overrides keep their paths. The tools live in core-example (forks and new core
   repositories take them from there); the foundation is unchanged by this step. The generator (later) writes locks from block names.
+- **D7 (Alex, 2026-12-21, translated), the foundation is the intersection.** "The foundation is not the union of all the specialities and parts
+  of all cores, it is the intersection that all cores need. All cores need base building blocks of the RTL, all cores need the SDK, all cores
+  need CI/CD, all cores need tests. And everything core-specific lies only in the fork repository, please. Only when 2 or 3 repositories do or
+  need something alike can we consider taking it into the foundation. As far as I am concerned the gateware building blocks are still the
+  exception, because there we can put out a Lego kit and one does not always have to take all the bricks." (Same day, on core-example: a need
+  of one core repository is that repository's change, T336 D12.)
+- **D8 (Alex, 2026-12-21, translated), the reference machines.** "Leave the reference machines in, but we do not maintain them any further for
+  now." `blocks/reference-machines/` stays as it was imported (T334 §5.1); no tool or core stages from it and no change is carried into it.
+- **D9 (Alex, 2026-12-21, translated), a vendor branch in every core repository.** After describing the platform of his day job (a pipeline
+  template copied into each repository at creation and refreshed by one command, a tool released normally and pulled by one update command,
+  each team resolving its own merge conflicts, "and yes, they keep working without us"): "The core must build *without* needing me/you/core-example."
+  Then: "Maybe it makes sense to turn git on its head ... a branch called upstream default. And I have my main ... whenever one wants to,
+  one refreshes one's upstream default and then resolves the merge conflicts by hand oneself. Maybe simpler than downloading files with a
+  Python script and diffing by hand." And: "If it makes sense that everything lies together on this vendor branch, yes, I find that totally
+  sensible. Let us do that. Simply put everything there, the building blocks too, the SDK, the template, everything one needs to build
+  core-example plus the foundation material around it, so that I can pick and choose from it the things I want to put my actual core together
+  with. And I can bring in other gateware parts from the side too, because it may be a MiSTer core I want to port." Open (asked one at a time):
+  how a whole-tree merge and pick-and-choose fit together; who assembles the branch; what of today's pins, locks and lint stays.
+- **D10 (Alex, 2026-12-21, translated), the starter's flow.** Confirmed ("Yes"): the starter script in core-example asks once (name, CPU,
+  drives, ...), creates the repository with the template, copies of only the chosen blocks and the SDK, as the branch `upstream-default` and
+  the start of `main`, and keeps the answers in the repository; the build fetches nothing; `update` rebuilds `upstream-default` (new template,
+  new versions of the chosen blocks, new SDK) and the repository merges it, resolving its own conflicts; the pipeline only hints, never red;
+  other sources (a MiSTer core) get a vendor branch of their own. The selection changes on the way: "when on the way to the finished core I
+  notice, oh, I am missing 13 different cartridge variants, 2 drives, and I do not want this tape stuff, then it simply changes." Pins at build
+  time, the override folders and `tools/check_no_copies.py` go.
 - Generator language (Alex asked "in which language, Python?"): Python, as the tools around it (`tools/blocks.py`, `core_toml.py`, `sdk_pin.py`).
 - Idea (Alex, 2026-12-20, translated), after the generator: a `projectstarter.py`, "only a script, download, start, and it asks, puts the repo locally,
   connects with GitHub, sorts out CI/CD, forks, makes the first build".

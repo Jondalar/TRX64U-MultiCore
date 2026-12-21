@@ -1,6 +1,6 @@
 # T341 — A core's own repository runs every app test of the core with the foundation's harness, as MultiCore runs them, without a copy of it
 
-**Status:** PROPOSED (2026-12-21).
+**Status:** IN PROGRESS (2026-12-21: Q1 decided, built in core-example).
 **Repo:** trx64-mc/core-example (`ci/lint.sh`, `tools/`, the seeds and `docs/upstream/`), so every repository made from it; trx64-mc/sdk-foundation
 (the harness, unchanged unless a question below says otherwise); TRX64U-MultiCore only for the count it is compared with.
 **Number:** T341 (registry: `TODO.md`).
@@ -47,9 +47,16 @@ Proposed by the coordinator, to be refined with Alex (open questions below, one 
 - **D3 The cache.** The harness's unit cache (`tests/ctlcache.sh`) lives in the repository's Actions cache, keyed by the source commit: an
   unchanged unit is "cached PASS".
 
+- **D4 (Alex, 2026-12-21, translated), where (Q1).** On "(1) in lint, every push, before the bitstream; (2) a step of the core job after the app
+  build, by the TOML B's steps": "1 is on the GitHub hosts though? Because I don't want that locally on the Mac" (yes: the lint job runs on
+  `ubuntu-latest` in the image `trx64u-build`), then "Then 1". The core's tests run in `ci/lint.sh core:<id>`, one run of its group, on
+  GitHub's runners; nothing of it on the Mac or the builder. The lint job's time limit (20 min) is set from the first measured run.
+
+- **D5 (coordinator), the tier.** On a branch or pull request `TEST_TIER=fast` (the flash and persistence controls are left out), on `main` and
+  tags every control runs, as MultiCore runs them on integration only.
+
 Open questions:
-- **Q1** Where the tests run: in lint (every push, before the bitstream; a red test stops the run early) or as a step of the core job after the
-  app build, as MultiCore's lane runs them step by step (TOML B `tests = { unit, service, ... }`).
+- **Q1** Decided: D4.
 
 ## §4 Out
 
@@ -57,4 +64,27 @@ Open questions:
 
 ## §5 Decisions taken while building
 
-(empty)
+- 2026-12-21, core-example branch `harness`: `tools/harness.py` (fetch, has, run), `ci/lint.sh core:<id>` (a core with `units.sh` through the
+  harness; the board-flags check of `app/lib` for every core), the lint job caches `build/foundation` and `build/harness-cache`,
+  `tools/check_no_copies.py` also over the harness and base files, `tests/tools/test_harness.py` (S1-S4 and the archive path, made-up data),
+  `docs/upstream/core-guide.md` "App tests", `updates.md`.
+- 2026-12-21, a preview of S5 on the builder (the CI image `trx64u-build`, 4 CPUs): a copy of core-example with MultiCore's `cores/amiga` and
+  `cores/amiga1200` (integration of that day): the harness ran 43 and 26 test programs, the same as `CA_GROUP=amiga` / `amiga1200
+  tests/coreapp/run.sh` in MultiCore (43, 26, fast tier), and both render builds PASS; cold 251 s and 169 s. Two faults found on the way:
+  - Python 3.10.12 (the image's) refuses the foundation's relative links `host-app/software/<x> -> ../../vendor/gideon/software/<x>` under the
+    tarfile "data" filter (it resolves them from the wrong folder): `harness.py` makes the links itself, checked the same way.
+  - The foundation's `tests/coreapp/gen_bundle.py` packed every `cores/*/app/desc.toml` without the TOML B's libraries, so a core that names
+    its hooks library (`cores/example`, in every repository made from core-example) stopped the harness. Fixed in the foundation: SDK 0.7.3
+    (`768606e`).
+- 2026-12-21, review (one agent, the whole diff): the archive's links were checked by name only, so a link under an earlier link could
+  point out of the cache. Now each link is checked on the disk (no folder on its way is a link, its resolved target is inside the tree), the
+  archive must have one folder at its top, the leave filter reads normalised names, and the cache keeps only the trees of the current pins.
+  `test_harness.py` 24 checks, green on the Mac and in the CI image (Python 3.10.12).
+- 2026-12-21, core-example PR #31 merged (`ab7db40`): every check green; lint `tree` ran `test_harness: green` and `check_no_copies: green`,
+  lint `core:example` took today's path (`test_example` ok, S4). sdk.pin is sdk-0.7.3 there (`4ba3d06`, the first pin push of the release
+  workflow since the organisation's `REGISTRY_APP_ID` is set).
+- Evidence by scenario: S1, S2, S3 `tests/tools/test_harness.py` (made-up foundation and repository) in lint `tree`; S4 the lint run of PR #31;
+  S5 the preview above (43 and 26 units, render PASS) - its proof of record is the first lint run of the amiga repository (T336 move).
+- Seen, not part of this spec: core-example tracks `tests/coreapp/emu/core_round.sh`, a byte copy of the foundation's (kept by
+  `tools/sync_from_multicore.py`, run with core-example's own `ci/lib.sh`); `check_no_copies` leaves `tests/coreapp/emu/` out. To be decided
+  with Alex.
