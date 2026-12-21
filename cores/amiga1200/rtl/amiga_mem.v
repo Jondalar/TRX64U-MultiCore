@@ -154,11 +154,9 @@ module amiga_mem #(
     reg        ins1 = 1'b0, ins2 = 1'b0;
     reg [21:0] ins_line = 22'd0;
     reg        fill_pf = 1'b0;
+    reg [2:0]  fill_w = 3'd0;                     // the word the fill under way delivers as its critical one
     reg  [15:0] crit = 16'd0;                    // ui_clk: the wanted word of the line that is coming in (stable when fill_tgl toggles)
-    reg        crit_valid = 1'b0;                 // the demand miss can be answered with the critical word of the fill
-    reg [15:0] crit_q = 16'd0;
     reg [47:0] crit48 = 48'd0;                    // ui_clk: [47:32] = word at +2 of the wanted word; at 0 mod 8 bytes {+2,+4,+6} (stable with crit)
-    reg [47:0] crit48_q = 48'd0;
     wire       fill_done_tgl;                     // from the ui side
     (* ASYNC_REG = "TRUE" *) reg [2:0] fd_s = 3'b000;
     wire       fill_done = fd_s[2] ^ fd_s[1];
@@ -179,7 +177,8 @@ module amiga_mem #(
         .wclk(sys_clk), .wrst(sys_rst), .wr(cf_wr), .wdata(cf_wdata), .full(cf_full),
         .rclk(ui_clk), .rrst(ui_rst), .rd(cf_rd), .rdata(cf_rdata), .empty(cf_empty));
 
-    assign quiet = (st == S_IDLE) & ~chip_pend & ~q_valid & ~p2_active & ~fill_inflight & ~take_d & ~cf_wr & ui_idle_s[1];
+    reg [2:0]  pq_n = 3'd0;                       // prefetches in the queue (below)
+    assign quiet = (st == S_IDLE) & ~chip_pend & ~q_valid & ~p2_active & ~fill_inflight & ~take_d & ~cf_wr & (pq_n == 3'd0) & ui_idle_s[1];
 
     // lookup results (valid in LOOK)
     wire [TW-2:0] want_tag = r_a[24:3+IW];
@@ -188,7 +187,17 @@ module amiga_mem #(
     wire [15:0] hit_word = bank_q[r_w];
     // [47:32] = the word after the requested one (banks read with the same index in the same clock); [31:0] = words 2,3 of the group
     wire [47:0] hit48 = {bank_q[{r_w[2:1], 1'b1}], bank_q[{r_w[2], 2'b10}], bank_q[{r_w[2], 2'b11}]};
-    assign answer_now = (st == S_LOOK) & ~r_src & (r_we ? ~cf_full : hit);
+    // The critical word is stable in ui_clk registers since before fill_tgl moved, so the miss is answered in the clock fill_done shows (two clocks sooner).
+    wire crit_valid = (st == S_RELOOK) & fill_done & fill_inflight & ~fill_pf & ~fill_dirty;
+    wire [15:0] crit_q = crit;                     // the shared shadow monitor (cores/amiga/sim/tb_shadow_mon.svh) checks an answer by these two names
+    assign answer_now = ((st == S_LOOK) & ~r_src & (r_we ? ~cf_full : hit)) | (crit_valid & ~r_src);
+    // A read of the CPU's fast RAM port that waits for the DDR2 (its own miss, or a prefetch under way) steps back when the chip bus asks: the chipset's word is
+    // mostly in the cache, and without this the whole machine stood still for the CPU's miss. Nothing is lost: the port keeps its request (p2_sel and the
+    // address stay until p2_ready toggles), p2_new takes it again when the chip request is answered, and the fill goes on and installs its line, so the retry is
+    // mostly a hit. Not always: the chip's line can have the same cache index and throw it out again. So a read steps back once, then it stays.
+    reg         p2_stepped = 1'b0;
+    wire        p2_wait = r_src & ~r_we & (((st == S_RELOOK) & ~crit_valid) | ((st == S_LOOK) & ~hit & fill_inflight));
+    wire        p2_back = p2_wait & (take_chip | q_valid) & ~p2_stepped;
     wire [21:0] nxt_line = r_a[24:3] + 22'd1;
     wire [IW-1:0] nxt_idx = hidx(nxt_line);
     wire [TW-2:0] nxt_tag = nxt_line[21:IW];
@@ -244,8 +253,26 @@ module amiga_mem #(
         end
     end endgenerate
 
+    // prefetches that were due while a fill was under way: the planes of a bitplane burst pass the middle of their lines right after each other.
+    // pq_dead: an entry's line was fetched by a miss or a direct prefetch meanwhile; fetching it again would only throw its valid tag away.
+    wire       nxt_here = nxt_cached | ((ins1 | ins2) & (ins_line == nxt_line));      // in the cache, or its new tag is not read back yet
+    reg [21:0] pq [0:3];
+    reg [3:0]  pq_dead = 4'd0;
+    wire       pq_full = (pq_n == 3'd4);
+    wire [21:0] pq_out = pq[pq_n[1:0] - 2'd1];
+    wire       pq_out_dead = pq_dead[pq_n[1:0] - 2'd1];
+    wire       pq_have = (pq_n > 3'd0 && pq[0] == nxt_line) || (pq_n > 3'd1 && pq[1] == nxt_line) || (pq_n > 3'd2 && pq[2] == nxt_line);
+    wire       pq_push = (st == S_LOOK) && !flush && !sys_rst && !r_we && hit && r_w[2] && !nxt_here && nxt_valid_addr && (fill_inflight || cf_full)
+                         && !(fill_inflight && fill_line == nxt_line) && !pq_full && !pq_have;
+    wire [3:0] pq_gone = pq_dead | {pq[3] == fill_line, pq[2] == fill_line, pq[1] == fill_line, pq[0] == fill_line};
+    always @(posedge sys_clk) begin
+        pq_dead <= pq_push ? {pq_gone[2:0], 1'b0} : pq_gone;
+        if (pq_push) begin pq[3] <= pq[2]; pq[2] <= pq[1]; pq[1] <= pq[0]; pq[0] <= nxt_line; end
+    end
+
     // ---- the request machine
     always @(posedge sys_clk) begin
+        if (flush || sys_rst) begin pq_n <= 3'd0; p2_stepped <= 1'b0; end
         fd_s <= {fd_s[1:0], fill_done_tgl};
         ins1 <= 1'b0; ins2 <= ins1;
         tw_en <= 1'b0;
@@ -260,7 +287,6 @@ module amiga_mem #(
             tw_en <= 1'b1; tw_idx <= hidx(fill_line);
             ins1 <= 1'b1; ins_line <= fill_line;
             tw_val <= dirty_now ? {TW{1'b0}} : {1'b1, fill_line[21:IW]};
-            crit_q <= crit; crit48_q <= crit48; crit_valid <= ~fill_pf & ~dirty_now;
         end
 
         if (flush || sys_rst) begin
@@ -316,21 +342,27 @@ module amiga_mem #(
                         st <= S_DONE;
                         st_reads <= st_reads + 32'd1;
                         // prefetch the next line when a stream passes the middle of this one
-                        if (r_w[2] && !fill_inflight && !nxt_cached && nxt_valid_addr && !cf_full) begin
+                        if (r_w[2] && !fill_inflight && !nxt_here && nxt_valid_addr && !cf_full) begin
                             cf_wr <= 1'b1;
                             cf_wdata <= {2'b01, nxt_line, 3'd0, 16'd0, 2'b00};
-                            fill_inflight <= 1'b1; fill_line <= nxt_line; fill_dirty <= 1'b0; fill_pf <= 1'b1;
+                            fill_inflight <= 1'b1; fill_line <= nxt_line; fill_w <= 3'd0; fill_dirty <= 1'b0; fill_pf <= 1'b1;
                             tw_en <= 1'b1; tw_idx <= nxt_idx; tw_val <= 0;
                             st_pf <= st_pf + 32'd1;
                         end
+                    end else if (!fill_inflight && (ins1 || ins2) && ins_line == r_a[24:3]) begin
+                        // the line came in one or two clocks ago and its new tag is not read back yet: look again next clock (before, this fetched it once more)
                     end else if (!fill_inflight && !cf_full) begin
                         // miss: fetch the line, wait for it
                         cf_wr <= 1'b1;
                         cf_wdata <= {2'b01, r_a[24:3], r_a[2:0], 16'd0, 2'b00};
-                        fill_inflight <= 1'b1; fill_line <= r_a[24:3]; fill_dirty <= 1'b0; fill_pf <= 1'b0; crit_valid <= 1'b0;
+                        fill_inflight <= 1'b1; fill_line <= r_a[24:3]; fill_w <= r_w; fill_dirty <= 1'b0; fill_pf <= 1'b0;
                         tw_en <= 1'b1; tw_idx <= hidx(r_a[24:3]); tw_val <= 0;
                         st_miss <= st_miss + 32'd1;
                         st <= S_RELOOK;
+                    end
+                    // the fill under way (a prefetch, or one whose reader stepped back) brings this very line with this very word: take it over
+                    else if (fill_inflight && fill_pf && !fill_done && fill_line == r_a[24:3] && fill_w == r_w && !p2_back) begin
+                        fill_pf <= 1'b0; st <= S_RELOOK;
                     end
                     // else a fill (a prefetch) is in flight: look again next clock
                 end
@@ -339,19 +371,35 @@ module amiga_mem #(
                 // the fill came in: answer with its wanted word at once; or, if a write hit the line meanwhile
                 // or a prefetch was what came, look again (the read of the cache is running)
                 if (crit_valid) begin
-                    crit_valid <= 1'b0;
-                    if (!r_src) begin chip_dout <= crit_q; chip_dout48 <= crit48_q; chip_pend <= 1'b0; end
-                    else begin p2_dout <= crit_q; p2_dout48 <= crit48_q; end
+                    if (!r_src) begin chip_dout <= crit; chip_dout48 <= crit48; chip_pend <= 1'b0; end
+                    else begin p2_dout <= crit; p2_dout48 <= crit48; end
                     st_reads <= st_reads + 32'd1;
                     st <= S_DONE;
                 end else if (!fill_inflight && !tw_en) st <= S_LOOK;
             end
             S_DONE: begin
                 st <= S_IDLE;
-                if (r_src) begin p2_ready <= ~p2_ready; p2_active <= 1'b0; end
+                if (r_src) begin p2_ready <= ~p2_ready; p2_active <= 1'b0; p2_stepped <= 1'b0; end
             end
             default: st <= S_IDLE;
             endcase
+            // a queued prefetch goes out when the request machine does not use the command FIFO or the tag port in this clock. cf_full shows a write two clocks
+            // later (cf_wr is a register): no command may follow another in the next clock, so not behind a cf_wr and not right before a S_LOOK.
+            if (((st == S_DONE) || ((st == S_IDLE) && !take_chip && !q_valid && !p2_new)) && !cf_wr && !fill_inflight && !cf_full && !tw_en && pq_n != 0) begin
+                if (!pq_out_dead) begin
+                    cf_wr <= 1'b1;
+                    cf_wdata <= {2'b01, pq_out, 3'd0, 16'd0, 2'b00};
+                    fill_inflight <= 1'b1; fill_line <= pq_out; fill_w <= 3'd0; fill_dirty <= 1'b0; fill_pf <= 1'b1;
+                    tw_en <= 1'b1; tw_idx <= hidx(pq_out); tw_val <= 0;
+                    st_pf <= st_pf + 32'd1;
+                end
+                pq_n <= pq_n - 3'd1;
+            end
+            if (pq_push) pq_n <= pq_n + 3'd1;   // only in S_LOOK, so never together with the pop above
+            if (p2_back) begin
+                st <= S_IDLE; p2_active <= 1'b0; p2_stepped <= 1'b1;
+                fill_pf <= 1'b1;                                   // nobody waits for the critical word any more
+            end
         end
     end
 

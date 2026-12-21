@@ -97,6 +97,8 @@ amiga1200_motorled: large:amiga1200
 amiga_fuzz: large:amiga
 amiga_wide: large:amiga
 amiga1200_wide: large:amiga1200
+amiga1200_memfuzz: large:amiga1200
+amiga1200_memstall: large:amiga1200
 amiga_audio: large:amiga
 nes: large:nes
 nes_maps: large:nes

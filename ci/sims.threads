@@ -11,3 +11,4 @@ diag_co: 4
 c64scpu_hdmi_out: 2
 c64scpu_scaler: 3
 c64scpu_text_geom: 3
+amiga1200_memfuzz: 4
