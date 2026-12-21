@@ -76,6 +76,15 @@ Open questions:
   - The foundation's `tests/coreapp/gen_bundle.py` packed every `cores/*/app/desc.toml` without the TOML B's libraries, so a core that names
     its hooks library (`cores/example`, in every repository made from core-example) stopped the harness. Fixed in the foundation: SDK 0.7.3
     (`768606e`).
+- 2026-12-21, review (one agent, the whole diff): the archive's links were checked by name only, so a link under an earlier link could
+  point out of the cache. Now each link is checked on the disk (no folder on its way is a link, its resolved target is inside the tree), the
+  archive must have one folder at its top, the leave filter reads normalised names, and the cache keeps only the trees of the current pins.
+  `test_harness.py` 24 checks, green on the Mac and in the CI image (Python 3.10.12).
+- 2026-12-21, core-example PR #31 merged (`ab7db40`): every check green; lint `tree` ran `test_harness: green` and `check_no_copies: green`,
+  lint `core:example` took today's path (`test_example` ok, S4). sdk.pin is sdk-0.7.3 there (`4ba3d06`, the first pin push of the release
+  workflow since the organisation's `REGISTRY_APP_ID` is set).
+- Evidence by scenario: S1, S2, S3 `tests/tools/test_harness.py` (made-up foundation and repository) in lint `tree`; S4 the lint run of PR #31;
+  S5 the preview above (43 and 26 units, render PASS) - its proof of record is the first lint run of the amiga repository (T336 move).
 - Seen, not part of this spec: core-example tracks `tests/coreapp/emu/core_round.sh`, a byte copy of the foundation's (kept by
   `tools/sync_from_multicore.py`, run with core-example's own `ci/lib.sh`); `check_no_copies` leaves `tests/coreapp/emu/` out. To be decided
   with Alex.
