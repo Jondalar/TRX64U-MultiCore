@@ -177,7 +177,7 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
 | 02 | Foundation #7 merged (`4598e03`) after Claude's review. Kit and variant coverage verified. |
 | 03 | Foundation #8 merged (`d285d77`) after Claude's review. SDK sidecar publication and harness pending. |
 | 05 | Foundation #9 merged (`157b13a`) after Claude's review (all four points done, build_local.sh and pack_core.sh templates added). Generated-project integration awaits 01. |
-| 04 | Foundation #12 at `a6cbd9a`: Codex's two review rounds fixed (recovery preflight incl. a rewritten root scope, malformed requirements, per-core SDK check, `stage.toml`); 84 tests green (3.13, 3.11). Waits for Codex's look at `a6cbd9a`, then merge. |
+| 04 | Foundation #12 merged (`23bd6da`) after Codex's third review: update path and adoption, `stage.toml`; 84 tests green (3.13, 3.11). |
 | 06 | Foundation #11 merged (`799d8fc`) after Codex's second review: register, publish, advisories; `publish` runs no SDK code (§9); 95 tests green with Registry fixtures. |
 | 01 | Branch `t342-01-bootstrap` (on #12, not pushed): `init`, `doctor`, Standard starter with `stage.toml`; 90 tests green; review findings being fixed. Real build waits for 05's staging; S5 CoreExample half = pilot. |
 
