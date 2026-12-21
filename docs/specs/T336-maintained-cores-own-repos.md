@@ -77,12 +77,15 @@ The parts:
 - **D5 (Alex, 2026-12-21, translated), the order (Q1).** On "(1) wait for a blocks pin and move after it; (2) move now with copies": "Yes,
   definitely so" (1). T334 builds the blocks pin first (a repository names the foundation commit of its blocks, as `sdk.pin` does for the SDK);
   the repositories of this spec are made only after it, and carry no copy of a foundation block from the start.
+- **D6 (Alex, 2026-12-21), the app tests (Q2).** "Then 1": one harness for all, from the foundation with the SDK pin; each core's repository
+  carries only its own test list (`cores/<id>/app/tests/units.sh`, its test files and goldens). The list names the core's own sources; the
+  base's sources come from the harness (one list there), so a new base file (as `screensvc.cc`, T335) reaches every core with one change in
+  the foundation instead of one per core. The gateware benches (`sim/`) stay per core.
 - **D4 (coordinator).** Versions: the next minor of each core as its first release from its own repository; `[registry] state = "maintained"`.
 
 Open questions, asked one at a time:
 - **Q1** Decided: D5.
-- **Q2** How the app tests run outside MultiCore: the harness `tests/coreapp/run.sh` is in the foundation; the repositories take it with the SDK
-  pin, or core-example carries it. Recommendation: from the foundation with the SDK pin, one harness for all.
+- **Q2** Decided: D6.
 - **Q3** The history: a plain copy (as T329) or the core's git history (`git filter-repo` on its paths). Recommendation: copy, with the MultiCore
   commit in `PROVENANCE.md`.
 - **Q4** The core of MultiCore's own emulator tests once vc20 has left: diag (stays here) or vc20's `.cor` and app from the registry.
