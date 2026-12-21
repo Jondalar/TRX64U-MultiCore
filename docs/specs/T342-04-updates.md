@@ -73,3 +73,13 @@ Automatic rename detection, concurrent editing during apply, transaction journal
 ## §5 Decisions while building
 
 Pending implementation review. Record evidence against the scenario IDs above.
+
+2026-12-21, Claude. Pilot adoption on a disposable copy of core-example `ab7db40` (CLI at foundation `4fea916`, kit made from the pinned commit
+`78648da9`, SDK pin 0.7.3), on Linux:
+
+- S7: `adopt --core example`, exit 0: 201 files under source history, 0 unmanaged. With the build scripts copied by hand,
+  `bash tools/build.sh --stage-only` stages 212 files, byte-identical (`diff -r`) with the legacy `build_core.sh --stage-only`.
+- S8, rollback: after `git revert` of the adoption commit the legacy stage is byte-identical again.
+- Update after adoption: a made-up kit-0.2.0 with one changed line in `dma_win.v` and a local line in the same file: merged, exit 0, only
+  that file differs in the stage.
+- Full build of the adopted copy: Vivado 2024.1, exit 0, WNS 0.458 ns, `example.cor` 3163561 bytes. No board run.

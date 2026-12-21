@@ -193,7 +193,7 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
 | 04 | Foundation #12 merged (`23bd6da`) after Codex's third review: update path and adoption, `stage.toml`; 84 tests green (3.13, 3.11). Foundation #14 (`outdated --advisories`, 06 S7) merged (`5d64e62`); foundation #16 merged (`4fea916`): no template updates, `outdated` reports the tools version, `adopt` names the scripts to copy. |
 | 06 | Foundation #11 merged (`799d8fc`) after Codex's second review: register, publish, advisories; `publish` runs no SDK code (§9); 95 tests green with Registry fixtures. |
 | 01 | Foundation #13 merged (`c25c948`) after Codex's third review: `init`, `doctor`, Standard starter with `stage.toml`, CI job `standard-from-checkout`; 153 tests green. The first real Vivado build of a generated Standard project passed (2026-12-21: WNS 0.225 ns, `.cor` checked; 01 §5). Open: the board run (Alex), S5 CoreExample half (pilot). |
-| Pilot | RUNNING 2026-12-21 (Claude): `adopt` on a disposable copy of core-example, its stage compared with the legacy build's; with it Codex's two follow-ups from #15 and #16 (`doctor` on a partly adopted project, the full list of files in `adopt`'s hint). |
+| Pilot | PASSED 2026-12-21 (Claude) on a disposable copy of core-example `ab7db40`; evidence in 04 §5. Its findings are fixed in foundation #17, which waits for Codex's review. Open: the board run (Alex), other repositories. |
 
 ## 9 Open questions (Alex decides)
 
