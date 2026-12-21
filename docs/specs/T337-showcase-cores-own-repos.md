@@ -7,7 +7,7 @@ builder repository; the registry.
 **Number:** T337.
 **Origin:** Alex, 2026-12-21 (translated): "The rest grouped as makes sense?"; on the proposal (sinclair: zx, zxnext; nintendo: nes, snes; cpc;
 neogeo): "Yes". "OK, write the specs, all of it 0.3.7 too."
-**Depends on:** T336 (the same way; its answers to Q1-Q3 apply here), T329, T334 D2.
+**Depends on:** T334 (the blocks pin, T336 D5), T336 (the same way; its answers to Q1-Q3 apply here), T329, T334 D2.
 **Milestone:** M3. Release label 0.3.7.
 
 ---

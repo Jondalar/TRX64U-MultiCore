@@ -9,7 +9,7 @@ the package and then the tree); the builder repository (one row per new reposito
 amiga1200, C128, C264, scpu, pet, VC20 as 'maintained' in the status. The rest grouped as makes sense? Diag stays here in the repository in my
 opinion." On the grouping: "Yes". On two cores in one repository: "GB has 2 cores already!!!" (`TRX64U-MC-GameBoy`: `cores/gameboy`, `cores/gba`).
 "OK, write the specs, all of it 0.3.7 too." On contributions: "In the PRs of the other repositories build NO redundancy please. Always check first."
-**Depends on:** T329 (the way: `tools/new_core.py`, start without a fork, builder rows, registry publish), T334 D2 (the building blocks live in
+**Depends on:** T334 (the blocks pin, D5), T329 (the way: `tools/new_core.py`, start without a fork, builder rows, registry publish), T334 D2 (the building blocks live in
 the foundation), core-example `main`, SDK 0.7.0 (T335).
 **Milestone:** M3. Release label 0.3.7.
 
@@ -74,11 +74,13 @@ The parts:
   repository as `TRX64U-MC-GameBoy` does.
 - **D3 (Alex, "no redundancy").** Shared gateware comes from the foundation's building blocks, not as copies per repository. How a repository's build
   reads them is Q1.
+- **D5 (Alex, 2026-12-21, translated), the order (Q1).** On "(1) wait for a blocks pin and move after it; (2) move now with copies": "Yes,
+  definitely so" (1). T334 builds the blocks pin first (a repository names the foundation commit of its blocks, as `sdk.pin` does for the SDK);
+  the repositories of this spec are made only after it, and carry no copy of a foundation block from the start.
 - **D4 (coordinator).** Versions: the next minor of each core as its first release from its own repository; `[registry] state = "maintained"`.
 
 Open questions, asked one at a time:
-- **Q1** How a repository reads the foundation's blocks before T334's kit exists: (1) wait for a blocks pin (as `sdk.pin`, part of T334) and move
-  after it; (2) move now with copies and switch to the pin later. Recommendation: 1 (2 builds the redundancy D3 forbids, six times).
+- **Q1** Decided: D5.
 - **Q2** How the app tests run outside MultiCore: the harness `tests/coreapp/run.sh` is in the foundation; the repositories take it with the SDK
   pin, or core-example carries it. Recommendation: from the foundation with the SDK pin, one harness for all.
 - **Q3** The history: a plain copy (as T329) or the core's git history (`git filter-repo` on its paths). Recommendation: copy, with the MultiCore
