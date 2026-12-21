@@ -47,4 +47,11 @@ of 2026-12-21).
 
 ## §5 Decisions taken while building
 
-(empty)
+- 2026-12-21, #475: its pull-request run built the A1200 but the builder did not publish it ("ci/ or tools/ differs from integration": the PR
+  changes `ci/sims.*`), so its job "Bitstream: amiga1200" was red; merged with that red (Alex, "do 1"). The integration run 50802258406 built
+  and published it with Vivado 2024.1: WNS 0.250 ns; lint, the A1200 lane and its emulator tests green. Open: S2's board test of that package.
+- 2026-12-21, sdk-foundation #4: its run hung in the unit tests (46 min, then 12 min). Cause: `test_tokenfile` ended, then hung at exit, because
+  glibc's `pthread_cond_destroy` of its static condition variable waits for the token task, which waits for good (macOS returns at once, so it
+  passed on the Mac). Reproduced in the CI image on the builder with 2 CPUs (the old test to the timeout, the new one PASS, 44 checks); fixed in
+  the PR (`9ba6668`): the test's mutexes and condition variable are never destroyed. A first fix on a wrong reading (`f3276fa`, old token tasks
+  parked) was dropped: the test starts one task only.
