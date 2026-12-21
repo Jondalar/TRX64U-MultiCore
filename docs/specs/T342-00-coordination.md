@@ -120,6 +120,13 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
 - 2026-12-21, 04 adoption (Claude): destinations stay the legacy stage paths; when two cores of one repository stage different bytes at one path
   (measured: amiga and amiga1200, 3 files), `adopt` asks for a mapping (04 §3 adoption sequence: "If old paths collide, request mapping").
 
+- 2026-12-21, 02 → 04 (Codex, Foundation #7, `02d95e3`). Variants are files of their original component. Each declared
+  `[[variant]].file` is indexed and archived at `blocks/<group>/<name>/variants/<tag>/...` with its own SHA-256 and mode.
+  Keep the original component ID and variant metadata. A whole-block import preserves the separate paths. The project selects the HDL
+  files to compile. Adoption matches each lock row by original ID, full archive path and digest, retaining its stage destination.
+  The local kit matched every lock row for CoreExample (201 including 11 variants), amiga (259 including 10) and amiga1200 (258 including 14).
+  This verifies source coverage only. The shared-path mapping decision above still applies.
+
 ## 7 Working rules (both agents)
 
 - Own worktree, own branch from the current `main`, rebased on `main` before the pull request; `--force-with-lease` only on the own branch.
@@ -138,4 +145,6 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
 | Package | State |
 |---|---|
 | F0 | DONE: foundation #5 merged after Codex's review (23 tests green on Python 3.13 and 3.11), #6 merged; first built 2026-12-21: 18 tests green on Linux (Python 3.13); `pip install ./platform` on Python 3.11 gives `trx64mc-cli 0.1.0.dev0`, every command answers "not implemented" |
-| 01-06 | not started |
+| 02 | Foundation #7 in review. Kit and variant coverage verified. |
+| 03 | Foundation #8 ready for review. SDK sidecar publication and harness pending. |
+| 05 | Foundation #9 ready for review. Generated-project integration awaits 01. |
