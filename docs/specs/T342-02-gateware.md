@@ -44,4 +44,12 @@ Universal HDL wiring, timing guarantees for arbitrary compositions and generic t
 
 ## §5 Decisions while building
 
-Pending implementation review. Record evidence against the scenario IDs above.
+2026-12-21, Codex. Partial implementation in [Foundation #7](https://github.com/trx64-mc/sdk-foundation/pull/7), commit `5434d41` on F0 base `42a9bbb`. Ran `python3.12 -m unittest discover -s tests/platform` in the package worktree, exit 0 (30 tests including framework). GitHub platform job passed. The same command on the combined diffs of 5434d41, 3ae7e9c and e9cfcee passed 40 tests, exit 0. Local wheel build included all seven delivery templates. No acceptance claim for pending scenarios.
+
+- S1. Generated kit-0.1.0 locally from the 100 Foundation block manifests and read the Skibo declaration. The CLI fixture verifies provider lookup and notice inclusion. Target-specific interface documentation remains open.
+- S2. Dry-run verified mapped destinations and no writes. Real import and build-list integration await 04 apply_import and 01.
+- S3. Removed tracking of an edited synthetic module and compiled it locally with iverilog. Repeating outdated awaits 04.
+- S4. Refused edited files and a root provider with a consumer in another scope. Removed a pristine file after explicit confirmation. Unknown versions require manual reference review.
+- S5. Tested ambiguous, bound and local providers. Physical interface bench pending.
+- S6. Tested duplicate files, cycles and missing notices. F0 covers path containment.
+- Independent review of 7d54671 found a missed shared consumer. Fixed in 5434d41 with a multi-scope regression.
