@@ -56,6 +56,10 @@ Open: agreed with Alex before the design.
   the fix for the SDK, and the FW session should get the SDK from there. And after that we switch over step by step. CoreExample then also gets the SDK
   from there, and with that the forks get it at the update to upstream main." The fix is T335's.
 - Idea (Alex, 2026-12-20, translated): "maybe we can find out from the registry or the forks what other gateware building blocks are there".
+- **D4 (Alex, 2026-12-21, translated), the forks deliver blocks.** "They should A) take the SDK from the org repo too, B) check whether they still have
+  gateware building blocks to deliver there" (to GBDev, Kawari, TRX64U-FW, MSX). On the Game Boy and GBA blocks (Game Bub, CERN-OHL-S-2.0): "No, Game Boy
+  is released just like reDIP-SID, and Game Bub is welcome to ask us to take it offline because of the CERN licence." A delivery is a pull request to
+  the foundation in the format of `blocks/INDEX.md`; the maintainer reviews and merges.
 - Generator language (Alex asked "in which language, Python?"): Python, as the tools around it (`tools/blocks.py`, `core_toml.py`, `sdk_pin.py`).
 - Idea (Alex, 2026-12-20, translated), after the generator: a `projectstarter.py`, "only a script, download, start, and it asks, puts the repo locally,
   connects with GitHub, sorts out CI/CD, forks, makes the first build".
