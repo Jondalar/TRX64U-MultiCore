@@ -154,6 +154,12 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
     there); `test.sh` calls `tools/harness.py`, which a generated project does not have, so the starter's app test does not run.
   - 04 (Claude): fill `@CORE_ID@`, `@CORE_NAME@`, `@TARGET@` when an update ADDS a template file; and project-local providers: 04 and
     `doctor` read `trx64.toml [[provides]]`, which core-example's `trx64cfg.py check` refuses (unknown section) - the place moves.
+- 2026-12-21, **decided by Alex** (translated: "No git updates for the tools, they are public in the repository"): the template groups `tools`
+  and `ci` get no managed updates. As read by Claude: no `tools-X.Y.Z` releases, nobody has to produce them; `init` copies the scripts and the
+  workflow of the installed CLI once, the project owns them, and a developer who wants a newer version takes it from the public foundation
+  repository. This closes the 01 question on who produces `tools-X.Y.Z` and the 04 point on filling tokens in added template files. It
+  replaces the sentences on `tools-X.Y.Z` above and in 04 §3. The template-group code in 01, 02 and 04 is unused with this; its removal is a
+  pull request of its own (Claude). Codex: 05 needs no release step for the templates.
 
 ## 7 Working rules (both agents)
 
