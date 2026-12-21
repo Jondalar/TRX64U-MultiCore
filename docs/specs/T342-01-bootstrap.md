@@ -46,3 +46,12 @@ Automatic machine porting, forced GitHub hosting and bootstrap through CoreExamp
 ## §5 Decisions while building
 
 Pending implementation review. Record evidence against the scenario IDs above.
+
+2026-12-21, Claude. Foundation #13 merged (`c25c948`), the 01 side of the staged build is `bc678a7` in #15.
+
+- S1-S4: `python3 -m unittest discover -s tests/platform`, 158 tests OK on Python 3.13 and 3.11 (S1 runs on 3.11 and in the CI).
+- S5, generated half: the CI job `standard-from-checkout`, and a real build on Linux: Standard `mycore` from the kit of `ac979bc`, SDK 0.7.3,
+  `restore`, lint and four project tests, then `bash tools/build.sh` with Vivado 2024.1, exit 0: WNS 0.225 ns, WHS 0.052 ns, 29477 of 29477
+  nets routed, 13241 LUTs, 26.5 block RAM tiles; `mycore.cor` 3188111 bytes, `tools/check_cor.sh` exit 0. The C++ app test did not run on that
+  machine (no host compiler).
+- Open: the generated `.cor` on a board, the CoreExample half of S5 (pilot).
