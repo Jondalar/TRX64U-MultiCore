@@ -60,6 +60,11 @@ Open: agreed with Alex before the design.
   gateware building blocks to deliver there" (to GBDev, Kawari, TRX64U-FW, MSX). On the Game Boy and GBA blocks (Game Bub, CERN-OHL-S-2.0): "No, Game Boy
   is released just like reDIP-SID, and Game Bub is welcome to ask us to take it offline because of the CERN licence." A delivery is a pull request to
   the foundation in the format of `blocks/INDEX.md`; the maintainer reviews and merges.
+- **D5 (Alex, 2026-12-21, translated), the blocks pin first.** T336 D5: the cores leave MultiCore for repositories of their own (T336, T337) only
+  after a repository can read the foundation's blocks by a pin ("Yes, definitely so"). So the first piece of this spec is the blocks pin: a file
+  that names the foundation commit, a fetch that puts the named blocks into the build, a lint that refuses a copy of a foundation block. Then
+  the consolidation the contributions showed: one shared block where the foundation holds near copies (the 11 pixel writers inside the machine
+  blocks, two YM2149 blocks), then the generator.
 - Generator language (Alex asked "in which language, Python?"): Python, as the tools around it (`tools/blocks.py`, `core_toml.py`, `sdk_pin.py`).
 - Idea (Alex, 2026-12-20, translated), after the generator: a `projectstarter.py`, "only a script, download, start, and it asks, puts the repo locally,
   connects with GitHub, sorts out CI/CD, forks, makes the first build".
