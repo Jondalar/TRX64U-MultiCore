@@ -55,3 +55,6 @@ of 2026-12-21).
   passed on the Mac). Reproduced in the CI image on the builder with 2 CPUs (the old test to the timeout, the new one PASS, 44 checks); fixed in
   the PR (`9ba6668`): the test's mutexes and condition variable are never destroyed. A first fix on a wrong reading (`f3276fa`, old token tasks
   parked) was dropped: the test starts one task only.
+- 2026-12-21, S3: foundation #4 merged (`02719e6`), SDK 0.7.2 (`9db8222`, tag run 50810020742 green), core-example #30 moves its pin; this
+  repository synced to `9db82222` with `sdk.pin` sdk-0.7.2 (the token file task, `test_tokenfile`). The foundation's SDK job now ends after
+  30 min instead of 120, and its known-red overlay step (#459) no longer puts an error annotation on a green run.
