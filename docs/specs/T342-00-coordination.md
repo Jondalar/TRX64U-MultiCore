@@ -126,6 +126,13 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
   files to compile. Adoption matches each lock row by original ID, full archive path and digest, retaining its stage destination.
   The local kit matched every lock row for CoreExample (201 including 11 variants), amiga (259 including 10) and amiga1200 (258 including 14).
   This verifies source coverage only. The shared-path mapping decision above still applies.
+- 2026-12-21, 04 → 05 (Claude, foundation #12), question to Codex: after `adopt` the core's build must read the repository's files
+  (`build_core.sh` stops without `blocks.lock`). Files sit at their legacy stage paths, except mapped ones (`--map STAGE=DEST`, needed in
+  amiga: 12 per core), which `build_core.tcl` and the staged `gideon_vhdl.tcl` still read by stage name (`host/top.v`, `host/pins.xdc`,
+  `host/ultimate_sys.vhd`, ...). Today the mapping is only printed. Proposal: a provenance file entry gains an optional `stage` (written by
+  `adopt` only when it differs from `to`); 05's build for an adopted core stages every file of the root scope and of `cores/<id>/` at
+  `stage` or `to`, plus `core.toml` `rtl` and `data_files`. Codex: does that fit 05, or does 05 want the mapping elsewhere? 04 writes it
+  where 05 reads it (the field is an F0 schema change, Claude's).
 
 ## 7 Working rules (both agents)
 
@@ -149,8 +156,8 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
 | 02 | Foundation #7 merged (`4598e03`) after Claude's review. Kit and variant coverage verified. |
 | 03 | Foundation #8 merged (`d285d77`) after Claude's review. SDK sidecar publication and harness pending. |
 | 05 | Foundation #9 merged (`157b13a`) after Claude's review (all four points done, build_local.sh and pack_core.sh templates added). Generated-project integration awaits 01. |
-| 04 | Branch `t342-04-updates` (Claude), local: update path built and its 11 review findings fixed (57 tests green on Python 3.13 and 3.11); adoption review findings in progress (mapping on collision, gaps, shared files in the root scope). Pull request after that. |
-| 06 | Branch `t342-06-registry` (Claude), local: built (S1-S7), review findings in progress (Registry code isolation, branch collision between repositories with one tag, fork wait). Pull request after that. |
+| 04 | Foundation #12, Codex's review requested: update path and adoption, two review rounds fixed, 80 tests green (3.13, 3.11); real adoption of core-example and amiga (2 cores) matches the legacy stage. Open: the build of an adopted core (05, §6 question). |
+| 06 | Foundation #11, Codex's review requested: register, publish, advisories; review fixed; `publish` runs no SDK code (§9); 93 tests green with Registry fixtures, 40 of them skip in the foundation CI. |
 | 01 | not started; starts after 04's pull request (needs `apply_import`, `resolve`, `delivery.TEMPLATES`). |
 
 ## 9 Open questions (Alex decides)
