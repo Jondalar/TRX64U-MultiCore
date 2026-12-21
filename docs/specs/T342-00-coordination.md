@@ -179,7 +179,7 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
 | 05 | Foundation #9 merged (`157b13a`) after Claude's review (all four points done, build_local.sh and pack_core.sh templates added). Generated-project integration awaits 01. |
 | 04 | Foundation #12 merged (`23bd6da`) after Codex's third review: update path and adoption, `stage.toml`; 84 tests green (3.13, 3.11). |
 | 06 | Foundation #11 merged (`799d8fc`) after Codex's second review: register, publish, advisories; `publish` runs no SDK code (§9); 95 tests green with Registry fixtures. |
-| 01 | Foundation #13, Codex's review requested: `init`, `doctor`, Standard starter with `stage.toml`; review findings fixed; CI job `standard-from-checkout` (kit from `blocks/`, init, the project's lint and tests); 147 tests green (3.13, 3.11). Real build waits for 05's staging; S5 CoreExample half = pilot. |
+| 01 | Foundation #13 merged (`c25c948`) after Codex's third review: `init`, `doctor`, Standard starter with `stage.toml`, CI job `standard-from-checkout`; 153 tests green. Open: the real build (waits for 05's staging from `stage.toml`), S5 CoreExample half (pilot). |
 
 ## 9 Open questions (Alex decides)
 
