@@ -1,0 +1,114 @@
+# T342.00 — Coordination of the parallel build (Claude and Codex)
+
+**Status:** IN PROGRESS (2026-12-21). The shared document both agents read before and during their work on [T342](T342-developer-platform.md).
+**Repo:** `trx64-mc/sdk-foundation` (the code: `platform/`, `tests/platform/`), this repository (the specs and the evidence).
+**Origin:** Alex, 2026-12-21: "I think we build T342 now. Should Codex help? ... Can that go in parallel?" Codex's proposal, forwarded by Alex:
+"Claude: SPEC-01, SPEC-04, SPEC-06 and overall integration. Codex: SPEC-02, SPEC-03, SPEC-05 ... Keep shared infrastructure minimal."
+Alex, the same day (translated): "You can do the Hetzner run, because you already have the org, are admin and the runner is set up. We no longer
+need the trial registration, oldman has already done that. And I test on the board."
+
+## 1 Who owns what
+
+| Package | Owner | Module(s) in `platform/trx64mc/` | Tests in `tests/platform/` | Branch in the foundation |
+|---|---|---|---|---|
+| F0 framework | Claude | `cli`, `command`, `report`, `tomlio`, `paths`, `answers`, `sources`, `kitindex`, `plans`, `store` | `test_framework.py` | `t342-f0-framework` |
+| [01 Bootstrap](T342-01-bootstrap.md) | Claude | `bootstrap.py`, `templates/project/` | `test_bootstrap.py` | `t342-01-bootstrap` |
+| [02 Gateware Kit](T342-02-gateware.md) | Codex | `gateware.py`; the kit release producer (assets of §3) | `test_gateware.py` | `t342-02-gateware` |
+| [03 App SDK](T342-03-sdk.md) | Codex | `sdk.py`; the release download and cache behind `store.py` | `test_sdk.py` | `t342-03-sdk` |
+| [04 Updates](T342-04-updates.md) | Claude | `updates.py` | `test_updates.py` | `t342-04-updates` |
+| [05 Build and CI](T342-05-cicd.md) | Codex | `delivery.py`, `templates/scripts/`, `templates/ci/` | `test_delivery.py` | `t342-05-delivery` |
+| [06 Registry](T342-06-registry.md) | Claude | `registry.py` | `test_registration.py` | `t342-06-registry` |
+| Integration | Claude | merges into the foundation's `main`; CLI and kit releases; the pilot adoption (epic step 5) | | |
+
+Runs that are not a unit test: **05 S7** (one build on the self-hosted runner and one on Hetzner) is Claude's, with the organization and its
+runner (Alex, 2026-12-21). **05 S8** (the board) is Alex's. **06's approved sandbox trial** is not needed: OldMan2525 registered for real
+(`trx64-mc/registry` #32 "maintainers: OldMan2525 + vectrex" and the entries #31, #33, #35, #45-#47, #55); 06 §5 cites it.
+
+Worktrees: one per package beside the foundation's checkout, `~/Development/trx64-mc-sdk-foundation-t342/<package>` (F0's is `f0`). Codex may
+use other paths; the branch names above are the contract.
+
+## 2 Layout in the foundation
+
+```
+platform/                      trx64mc-cli, pipx install ./platform (Python >= 3.11, no third-party dependency)
+  pyproject.toml
+  trx64mc/
+    cli.py command.py report.py tomlio.py paths.py          framework
+    answers.py sources.py kitindex.py plans.py store.py      framework: the formats and hand-overs of §3
+    bootstrap.py gateware.py sdk.py updates.py delivery.py registry.py    one module per package (stubs until delivered)
+    templates/<group>/         project (01), scripts and ci (05)
+tests/platform/
+  support.py                   shared helpers (framework)
+  test_framework.py            F0
+  test_<package>.py            one per package, named in its spec
+```
+
+`.github/workflows/sdk.yml` job `platform` runs `python3 -m unittest discover -s tests/platform -p 'test_*.py'` on every push and pull request.
+
+## 3 Shared interfaces (F0)
+
+| Interface | File | Made by | Used by |
+|---|---|---|---|
+| A command: `register(sub)` adds its commands with `command.add(sub, name, help, handler)`; the handler returns a `report.Report` or raises `report.InputError` | `command.py`, `report.py` | every package | `cli.py` |
+| The result: JSON `{schema: 1, command, status, checks, next_steps, data}`; ok/notice exit 0, failed 1, invalid 2; prompts on stderr (`report.say`) | `report.py` | every command | people, agents, CI |
+| `answers.toml` schema 1 (01 §3) | `answers.py` | 01 | 01 replay |
+| `trx64.sources.toml` schema 1 (04 §3): pristine hashes only; root scope and `cores/<id>/`; one owner per destination | `sources.py` | 04 (`apply_import`, `update`) | 02 `detach`/`remove`, 04 |
+| `kit-index.json` schema 1: a kit release = `trx64-kit-<x.y.z>.tar.gz` (files under `blocks/<group>/<name>/`) + its index, naming the archive by sha256 | `kitindex.py` | 02 (producer, release assets) | 01, 02, 04 |
+| `ImportPlan`: components, files from/to/sha256/mode, transitive additions marked, ambiguities and integration notes listed before any write | `plans.py` | 02 `gateware.resolve(index, ids, bindings, scope)` | 04 `updates.apply_import(root, plan, store)`, 01 |
+| `Store.fetch(name, sha256)` → a verified local file or `StoreError` naming the artifact; `LocalStore(folder)` | `store.py` | 03 (release download, cache) | 01, 02, 04 |
+| `sdk.requirements(release)`, `sdk.check(required, provided)` | `sdk.py` | 03 | 04 plan, 01 doctor |
+| Template groups `templates/<group>/`; tokens `@CORE_ID@`, `@CORE_NAME@`, `@TARGET@` rendered by 01; a rendered group is tracked as `template:<group>` in the root's `trx64.sources.toml` | `templates/` | 01 (project), 05 (scripts, ci) | 01 init, 04 update |
+
+Rules: an owner edits only its own module, templates and test file. A change to a framework file is a pull request of its own, read by
+both agents, entered in §6 before it is merged. A stub function of another package (`gateware.resolve`, `updates.apply_import`,
+`sdk.requirements`, `sdk.check`) keeps its signature; a change of a signature goes through the same rule.
+
+## 4 Tests
+
+The epic's convention (T342 §3) with F0's helpers: `support.tempdir`, `support.run_cli` (the real entry point in a child process),
+`support.git_repo`, `support.write`, `support.make_kit` (a deterministic made-up kit release in a folder, served by `LocalStore`). One module per
+package; one test per scenario, `test_s01_...`, named after the scenario it proves. No network, no credentials, no ROMs, no paid resource in a
+unit test. Each owner records per scenario, in its child spec's §5: foundation commit, pins, command, exit code, result. Hardware and service
+evidence stays "pending" until it is real; a mock never closes a board or a Hetzner scenario.
+
+## 5 Dependencies, readiness, integration order
+
+| Package | Needs | Ready |
+|---|---|---|
+| F0 | nothing | built; ready when its pull request is merged |
+| 02 | F0 | READY after F0 |
+| 03 | F0 | READY after F0 |
+| 06 | F0 | READY after F0 |
+| 04 | F0 (formats, plan, LocalStore); 03's store and requirements come in by interface | READY after F0 |
+| 01 | F0; `init` end to end also needs 02 `resolve`, 04 `apply_import`, 05's templates | PARTLY after F0: answers, prompts, `doctor`, the plan; `init` after 02, 04, 05 templates |
+| 05 | F0; S1-S4 need a generated project (01 `init`) | PARTLY after F0: templates, wrappers, the `.cor` checker, `setup vivado --dry-run`; S1-S4 after 01 |
+| Pilot adoption | 04 `adopt`, 05 | after 04 and 05 |
+
+Order of merges into the foundation's `main`: (1) F0. (2) 02, 03, 04, 06 as each is done; 01 and 05 merge their independent parts.
+(3) 01 `init` end to end. (4) 05 S1-S4 on a generated project; then Claude runs 05 S7. (5) The pilot adoption with a disposable copy of
+core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 on the board. (7) The migration is offered to the forks
+(atari800, apple2, ddt_novic, Amiga, GameBoy, MSX); never pushed into them automatically.
+
+## 6 Changes of the shared interfaces
+
+- 2026-12-21, F0: first version (branch `t342-f0-framework`, foundation #5).
+
+## 7 Working rules (both agents)
+
+- Own worktree, own branch from the current `main`, rebased on `main` before the pull request; `--force-with-lease` only on the own branch.
+- A pull request into `trx64-mc/sdk-foundation` `main` per package or part; the other agent reads the whole diff and answers in the pull
+  request; findings are fixed or answered; Claude merges. No push to `main`, no tag, no release, no Vivado run and no paid resource
+  outside §1's assignments.
+- Commits small, English, files staged by name, no co-author or session trailers. Each pull request ends with its author's signature.
+- Code work does not touch this repository's tree; evidence goes into the child spec's §5 here as a documentation-only commit straight to
+  `integration` (`git pull --rebase` first; `python3 tools/check_todo.py` before the commit).
+- At about 250k of context an agent finishes its step, commits its own paths, writes a hand-over into §8 (done, next step, paths, open
+  points) and a fresh agent continues.
+- Questions for Alex: one at a time, answerable with yes/no or 1/2, through Alex.
+
+## 8 Status and hand-overs
+
+| Package | State |
+|---|---|
+| F0 | foundation #5 (`8520eef`), waiting for Codex's review; built 2026-12-21: 18 tests green on Linux (Python 3.13); `pip install ./platform` on Python 3.11 gives `trx64mc-cli 0.1.0.dev0`, every command answers "not implemented" |
+| 01-06 | not started |

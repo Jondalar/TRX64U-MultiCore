@@ -1,5 +1,7 @@
 # T334 — Every large core is built from one maintained set of gateware building blocks, and a generator makes a new core from them
 
+> **2026-12-21 — Scope correction.** [T342](T342-developer-platform.md) replaces D9 and D10 and owns bootstrap, distribution and updates. Earlier starter and mandatory base assumptions are historical. T334 owns the Foundation block inventory and interfaces.
+
 **Status:** PROPOSED (2026-12-20, Alex). Design not started: §2 and §3 are agreed with Alex one question at a time before any code.
 **Repo:** TRX64U-MultiCore (where the building blocks are kept) and `trx64-mc/core-example` (how they reach a core in its own repository).
 **Number:** T334 (registry: the table in `TODO.md`).
