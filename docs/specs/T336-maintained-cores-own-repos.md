@@ -1,0 +1,97 @@
+# T336 — The Commodore and Amiga cores live in repositories of their own, made from core-example, with the registry state "maintained"
+
+**Status:** PROPOSED (2026-12-21).
+**Repo:** six new repositories in `trx64-mc`: `amiga` (the cores `amiga` and `amiga1200`), `c128`, `c264`, `c64scpu`, `pet`, `vc20` (each core, its
+app, its tests, its pipeline); `trx64-mc/sdk-foundation` (the shared gateware as building blocks); TRX64U-MultiCore (the cores leave the matrix,
+the package and then the tree); the builder repository (one row per new repository); the registry.
+**Number:** T336.
+**Origin:** Alex, 2026-12-21 (translated): "Wouldn't it make sense now to move the remaining cores into repositories of their own too? Amiga +
+amiga1200, C128, C264, scpu, pet, VC20 as 'maintained' in the status. The rest grouped as makes sense? Diag stays here in the repository in my
+opinion." On the grouping: "Yes". On two cores in one repository: "GB has 2 cores already!!!" (`TRX64U-MC-GameBoy`: `cores/gameboy`, `cores/gba`).
+"OK, write the specs, all of it 0.3.7 too." On contributions: "In the PRs of the other repositories build NO redundancy please. Always check first."
+**Depends on:** T329 (the way: `tools/new_core.py`, start without a fork, builder rows, registry publish), T334 D2 (the building blocks live in
+the foundation), core-example `main`, SDK 0.7.0 (T335).
+**Milestone:** M3. Release label 0.3.7.
+
+---
+
+## §1 The problem
+
+MultiCore builds 14 cores in its own matrix (`tools/core_toml.py lanes`: amiga, amiga1200, c128, c264, c64scpu, cpc, diag, neogeo, nes, pet,
+snes, vc20, zx, zxnext). The platform goal is that MultiCore holds the host, the registry and the platform, and cores live on their own. The
+three cores of T329 and GameBoy/MSX already do. The six Commodore and Amiga cores are the ones Alex maintains; in the registry they are to say so.
+
+What each core consists of today (read from the tree, 2026-12-21):
+
+| Core | App tests (`cores/<id>/app/tests`) | Emulator features (`tests/ui/features_cores`) | Gateware read from outside its folder |
+|---|---|---|---|
+| amiga | 44 files | 0 | `cores/common/drive_*` |
+| amiga1200 | 29 files | 2 | `cores/amiga` (Minimig), `cores/common/drive_*` |
+| c128 | 19 files | 5 | `cores/c1541`, `cores/c64u`, `vendor/icepi`, `cores/common/drive_*` |
+| c264 | 16 files | 0 | `cores/c1541`, `cores/common/drive_*` |
+| c64scpu | 18 files | 1 | `cores/c1541`, `cores/c64u`, `vendor/icepi`, `cores/common/drive_*` |
+| pet | 14 files | 4 | `cores/common/drive_*` |
+| vc20 | 15 files | 5 | `cores/c1541`, `cores/common/drive_*` |
+
+Each also has `mono/` (its copy of the host files, `build_mono.tcl`, `core.toml`), an emulator profile (`tests/coreapp/emu/profiles/`), its
+app (`cores/<id>/app`) and, for several, benches under `sim/`. Every gateware file read from outside the core's folder is already a building block in
+the foundation (`chipsets/chipset-c64`, `drives-and-buses/bus-iec`, `drives-and-buses/drive-1541-gideon`, `drives-and-buses/drive-leds-map`,
+`chipsets/chipset-amiga-minimig`, `cpus/cpu-6502n-gideon`, `trx-services/*` and others).
+
+MultiCore itself uses vc20 beyond its lane: the host menu's emulator test runs with the `.cor` of vc20, and the overlay test (`ovtest-emu`) uses
+vc20's app (`COREAPP_vc20`, `overlay_vc20.feature`, `screen_vc20.feature`).
+
+The parts:
+- **P1** Each group needs a repository made from core-example, so that the pipeline, the releases and the registry publish come with it.
+- **P2** Each core's gateware must build flat there and meet timing, with the shared gateware taken from the foundation, not copied (no redundancy).
+- **P3** Each core's app and its tests move with it and run in that repository's pipeline: every unit it runs in MultiCore today, and its
+  emulator features.
+- **P4** The cores must be installable from the registry with the state `maintained`.
+- **P5** Each core must run on the board from its new repository as it runs from the 0.3.6 package.
+- **P6** MultiCore must stop building and packing them once the registry has them, then drop their code; its own emulator tests must keep a core.
+- **P7** Each new repository needs its Vivado (builder rows) and its registry credentials.
+
+## §2 Scenarios — what proves it is solved
+
+| # | Solves | Scenario | Test | Where it runs |
+|---|---|---|---|---|
+| S1 | P1 | `trx64-mc/<repo>` exists for each of the six, made with `tools/new_core.py` from core-example `main` (start without a fork), `upstream` = core-example; `trx64.toml` names its cores (`amiga`: amiga and amiga1200); lint green. | the repository's lint | GitHub |
+| S2 | P2 | Each core's flat bitstream builds in `vivado-env:2024.1`, WNS >= 0; the entry holds `<id>.bit`, `wns.txt` and the reports. | `wns.txt` of the entry | builder |
+| S3 | P2 | No gateware file of a block the foundation holds is a copy in the repository: the build reads it from the foundation (by the mechanism of Q1). | a check of the repository's lint (file hashes against the foundation's `[sha256]`) | GitHub |
+| S4 | P3 | The repository's pipeline runs every unit of the core's `units.sh` and the core's emulator features; the unit count equals MultiCore's for that core on the day of the move. | the run's unit lines | GitHub |
+| S5 | P3 | The emulator round shows the core's F1 Home in ue2emu. | the round's pictures | GitHub |
+| S6 | P4 | A tag publishes the registry entry; the registry index lists each core with `state = "maintained"`. | the index after the merge | registry CI |
+| S7 | P5 | On the board, F5 Download installs each core; it starts from the boot menu; keys, picture, sound and one medium work as in 0.3.6 (C64 family and VC-20: a `.d64` through the 1541; C264: a `.d64` or `.prg`; PET: a `.prg`; Amiga: an `.adf`; A1200: an `.hdf`). | board card | board (Alex) |
+| S8 | P6 | MultiCore: `pipeline = false` for the seven cores, then the next package carries none of their `.cor`; the release carries them from the registry snapshot. | package listing | MultiCore CI |
+| S9 | P6 | MultiCore: `cores/<id>` of the seven, their profiles and features leave the tree (one branch), with `cores/c64u` and `cores/c1541` (only these cores read them: `host/layers.txt` lists both under `ignore:`); lint, plan, apptests and package green; the host menu's and the overlay's emulator tests still run (with the core of Q4). | the branch's run | MultiCore CI |
+| S10 | P7 | A push to `main` of each repository with a missing key builds it on the builder; a tag publishes to the registry without a hand step. | statuses on a commit, the publisher's PR | builder, registry |
+
+## §3 Decision
+
+- **D1 (Alex, 2026-12-21).** Quotes above: own repositories, the grouping, state `maintained`, release 0.3.7, diag stays in MultiCore.
+- **D2 (coordinator).** Names: `trx64-mc/amiga` (cores `amiga`, `amiga1200`: amiga1200 reads amiga's Minimig), `trx64-mc/c128`, `trx64-mc/c264`,
+  `trx64-mc/c64scpu`, `trx64-mc/pet`, `trx64-mc/vc20`. Public. Made as T329 D2 (`tools/new_core.py`, start without a fork). Two cores in one
+  repository as `TRX64U-MC-GameBoy` does.
+- **D3 (Alex, "no redundancy").** Shared gateware comes from the foundation's building blocks, not as copies per repository. How a repository's build
+  reads them is Q1.
+- **D4 (coordinator).** Versions: the next minor of each core as its first release from its own repository; `[registry] state = "maintained"`.
+
+Open questions, asked one at a time:
+- **Q1** How a repository reads the foundation's blocks before T334's kit exists: (1) wait for a blocks pin (as `sdk.pin`, part of T334) and move
+  after it; (2) move now with copies and switch to the pin later. Recommendation: 1 (2 builds the redundancy D3 forbids, six times).
+- **Q2** How the app tests run outside MultiCore: the harness `tests/coreapp/run.sh` is in the foundation; the repositories take it with the SDK
+  pin, or core-example carries it. Recommendation: from the foundation with the SDK pin, one harness for all.
+- **Q3** The history: a plain copy (as T329) or the core's git history (`git filter-repo` on its paths). Recommendation: copy, with the MultiCore
+  commit in `PROVENANCE.md`.
+- **Q4** The core of MultiCore's own emulator tests once vc20 has left: diag (stays here) or vc20's `.cor` and app from the registry.
+  Recommendation: vc20 from the registry, the tests stay as they are.
+
+## §4 Out
+
+- diag stays in MultiCore (D1).
+- The showcase cores: T337. The two DDT cores: T338.
+- `cores/common` stays in MultiCore: `host/build.tcl`, diag and the showcase cores read it.
+
+## §5 Decisions taken while building
+
+(empty)
