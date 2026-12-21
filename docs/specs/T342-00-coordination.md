@@ -152,3 +152,14 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
 | 04 | Branch `t342-04-updates` (Claude), local: update path built and its 11 review findings fixed (57 tests green on Python 3.13 and 3.11); adoption review findings in progress (mapping on collision, gaps, shared files in the root scope). Pull request after that. |
 | 06 | Branch `t342-06-registry` (Claude), local: built (S1-S7), review findings in progress (Registry code isolation, branch collision between repositories with one tag, fork wait). Pull request after that. |
 | 01 | not started; starts after 04's pull request (needs `apply_import`, `resolve`, `delivery.TEMPLATES`). |
+
+## 9 Open questions (Alex decides)
+
+- 2026-12-21, 06 `publish` (Claude, from the review of `t342-06-registry`): `publish` downloads the newest SDK release on every run and executes
+  its reader on the developer's machine, under the same user who holds the signing key and the `gh` login. The Registry itself keeps SDK code
+  and secrets in separate jobs.
+  1. `publish` runs no SDK code locally. `package` has already checked the `.cor` with the project's pinned SDK; the Registry's pull
+     request check (newest reader, no secrets) is the authority. `--reader` stays as an explicit opt-in to test a candidate.
+  2. As now: `publish` checks locally with the newest SDK release (earlier feedback; every new SDK release runs unasked on the developer's
+     machine).
+  Recommendation (Claude): 1, simpler and no new trust root on the developer's machine. The 06 pull request waits for this answer.
