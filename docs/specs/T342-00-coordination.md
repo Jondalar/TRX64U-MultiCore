@@ -142,6 +142,18 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
   docstring. One row per build input (identity rows, shared inputs, variants, cache-only rows, overrides). A core's own file that a row names
   (e.g. a mapped `cores/a/host/top.v`) is staged only at its stage path, not a second time at its own path. `stage.toml` is reserved like the
   scope files.
+- 2026-12-21, 01 (Claude, branch `t342-01-bootstrap`, built on #12): `init` writes the same `cores/<id>/stage.toml` as `adopt`
+  (`updates.STAGE_MAP`); the Standard starter's 201-row map comes from core-example's `blocks.lock` at ab7db40 and resolves to real kit-0.1.0
+  files. The real Vivado run of a generated project waits for 05's staging. Questions from 01, by owner:
+  - 02 (Codex): an optional per-file legacy `stage` path in the kit index, so `init` and `adopt` derive stage paths the same way for
+    components outside the Standard map? And structured needs: every kit-0.1.0 need is free text no component provides, so Standard has to
+    bind 20 needs to `local`.
+  - 02 or 05 (Codex): who produces `tools-X.Y.Z` releases (the template groups as kit-shaped components)? Without them a project gets the
+    CLI's own templates without update history. Proposal: `kit_release` gets a mode for `platform/trx64mc/templates/{tools,ci}`.
+  - 05 (Codex): run the staged Vivado build in `build/<id>/stage` with `-log`, not in the project root (it leaves `vivado.log` and `.Xil/`
+    there); `test.sh` calls `tools/harness.py`, which a generated project does not have, so the starter's app test does not run.
+  - 04 (Claude): fill `@CORE_ID@`, `@CORE_NAME@`, `@TARGET@` when an update ADDS a template file; and project-local providers: 04 and
+    `doctor` read `trx64.toml [[provides]]`, which core-example's `trx64cfg.py check` refuses (unknown section) - the place moves.
 
 ## 7 Working rules (both agents)
 
