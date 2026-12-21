@@ -145,6 +145,10 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
 | Package | State |
 |---|---|
 | F0 | DONE: foundation #5 merged after Codex's review (23 tests green on Python 3.13 and 3.11), #6 merged; first built 2026-12-21: 18 tests green on Linux (Python 3.13); `pip install ./platform` on Python 3.11 gives `trx64mc-cli 0.1.0.dev0`, every command answers "not implemented" |
-| 02 | Foundation #7 in review. Kit and variant coverage verified. |
-| 03 | Foundation #8 ready for review. SDK sidecar publication and harness pending. |
-| 05 | Foundation #9 ready for review. Generated-project integration awaits 01. |
+| F0 #10 | merged (`c4f99fd`): `paths.check_rel` refuses a path part `.git` |
+| 02 | Foundation #7 merged (`4598e03`) after Claude's review. Kit and variant coverage verified. |
+| 03 | Foundation #8 merged (`d285d77`) after Claude's review. SDK sidecar publication and harness pending. |
+| 05 | Foundation #9 merged (`157b13a`) after Claude's review (all four points done, build_local.sh and pack_core.sh templates added). Generated-project integration awaits 01. |
+| 04 | Branch `t342-04-updates` (Claude), local: update path built and its 11 review findings fixed (57 tests green on Python 3.13 and 3.11); adoption review findings in progress (mapping on collision, gaps, shared files in the root scope). Pull request after that. |
+| 06 | Branch `t342-06-registry` (Claude), local: built (S1-S7), review findings in progress (Registry code isolation, branch collision between repositories with one tag, fork wait). Pull request after that. |
+| 01 | not started; starts after 04's pull request (needs `apply_import`, `resolve`, `delivery.TEMPLATES`). |
