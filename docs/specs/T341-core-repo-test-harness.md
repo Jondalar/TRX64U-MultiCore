@@ -1,6 +1,6 @@
 # T341 — A core's own repository runs every app test of the core with the foundation's harness, as MultiCore runs them, without a copy of it
 
-**Status:** PROPOSED (2026-12-21).
+**Status:** IN PROGRESS (2026-12-21: Q1 decided, built in core-example).
 **Repo:** trx64-mc/core-example (`ci/lint.sh`, `tools/`, the seeds and `docs/upstream/`), so every repository made from it; trx64-mc/sdk-foundation
 (the harness, unchanged unless a question below says otherwise); TRX64U-MultiCore only for the count it is compared with.
 **Number:** T341 (registry: `TODO.md`).
@@ -47,9 +47,13 @@ Proposed by the coordinator, to be refined with Alex (open questions below, one 
 - **D3 The cache.** The harness's unit cache (`tests/ctlcache.sh`) lives in the repository's Actions cache, keyed by the source commit: an
   unchanged unit is "cached PASS".
 
+- **D4 (Alex, 2026-12-21, translated), where (Q1).** On "(1) in lint, every push, before the bitstream; (2) a step of the core job after the app
+  build, by the TOML B's steps": "1 is on the GitHub hosts though? Because I don't want that locally on the Mac" (yes: the lint job runs on
+  `ubuntu-latest` in the image `trx64u-build`), then "Then 1". The core's tests run in `ci/lint.sh core:<id>`, one run of its group, on
+  GitHub's runners; nothing of it on the Mac or the builder. The lint job's time limit (20 min) is set from the first measured run.
+
 Open questions:
-- **Q1** Where the tests run: in lint (every push, before the bitstream; a red test stops the run early) or as a step of the core job after the
-  app build, as MultiCore's lane runs them step by step (TOML B `tests = { unit, service, ... }`).
+- **Q1** Decided: D4.
 
 ## §4 Out
 
