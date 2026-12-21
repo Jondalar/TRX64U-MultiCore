@@ -43,7 +43,19 @@ network, buttons, pins) and the core's machine, which the top-level file `top.v`
 
 ## §2 Scenarios — what proves it is solved
 
-Open: agreed with Alex before the design.
+The blocks pin (D5, D6; Alex 2026-12-21 "then do it", translated: the machinery is ours, so the scenarios are written here, not asked):
+
+- **S1** trx64-mc/core-example: the stage of the example built from the pin (`tools/build_core.sh example --stage-only`) holds the same
+  files with the same bytes as the stage built from its copied `blocks/` before (`diff -r` of the two stages, the `FROM` files aside); then
+  `blocks/` is deleted. Proof: the diff output (empty) in §5.
+- **S2** each fork (atari800, apple2, ddt_novic): the same diff of its stage before and after its merge of upstream main; a file of its own
+  that is a byte copy of a foundation file becomes a lock line. Proof: the diff output per fork in §5.
+- **S3** a fork's pipeline builds its bitstream from the pin and makes its `.cor` (a green run of the push after S2). Proof: the run number.
+- **S4** moving the pin (`tools/blocks_pin.py <commit>`) rewrites the lock's sha256 values from the new foundation commit and names every
+  changed line; the content key of a core moves only when one of its locked files changed. Proof: the unit test (made-up foundation trees).
+- **S5** lint is red for a tracked file that is a byte copy of a file of the pinned foundation's blocks (licence texts excepted). Proof: the unit
+  test (a made-up tree).
+- **S6** a fetched file whose sha256 differs from its lock line stops the stage. Proof: the unit test of S4 (one changed byte).
 
 ## §3 Decision
 
@@ -65,6 +77,15 @@ Open: agreed with Alex before the design.
   that names the foundation commit, a fetch that puts the named blocks into the build, a lint that refuses a copy of a foundation block. Then
   the consolidation the contributions showed: one shared block where the foundation holds near copies (the 11 pixel writers inside the machine
   blocks, two YM2149 blocks), then the generator.
+- **D6 (coordinator, 2026-12-21), the shape of the pin.** The foundation keeps a block's files flat; the same file is read from different
+  places by different cores (T80 at `cores/zx/rtl/T80/` for zx, at `cores/c128/z80/` for c128; 95 of 1,286 files have more than one place
+  in MultiCore at the origin commit). So the place is the consumer's, not the block's: each core of a repository has a lock,
+  `cores/<id>/blocks.lock`, one line per staged file: the path in the stage, the foundation file (`<group>/<block>/<file>`, a variant by its
+  `variants/<tag>/` path) and its sha256. The repository's `blocks.pin` names the foundation repository and commit, where the files are fetched
+  from (`codeload` tarball of the commit, cached by commit); the lock's sha256 values, in the consumer's git, are what the stage must hold.
+  The first lock is made from the files the repository holds today (matched by sha256), so the stage stays byte for byte as it was (S1, S2).
+  A core's key hashes its lock lines instead of `blocks/<b>`. Overrides keep their paths. The tools live in core-example (forks and new core
+  repositories take them from there); the foundation is unchanged by this step. The generator (later) writes locks from block names.
 - Generator language (Alex asked "in which language, Python?"): Python, as the tools around it (`tools/blocks.py`, `core_toml.py`, `sdk_pin.py`).
 - Idea (Alex, 2026-12-20, translated), after the generator: a `projectstarter.py`, "only a script, download, start, and it asks, puts the repo locally,
   connects with GitHub, sorts out CI/CD, forks, makes the first build".
