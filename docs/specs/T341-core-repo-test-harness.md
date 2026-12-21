@@ -52,6 +52,9 @@ Proposed by the coordinator, to be refined with Alex (open questions below, one 
   `ubuntu-latest` in the image `trx64u-build`), then "Then 1". The core's tests run in `ci/lint.sh core:<id>`, one run of its group, on
   GitHub's runners; nothing of it on the Mac or the builder. The lint job's time limit (20 min) is set from the first measured run.
 
+- **D5 (coordinator), the tier.** On a branch or pull request `TEST_TIER=fast` (the flash and persistence controls are left out), on `main` and
+  tags every control runs, as MultiCore runs them on integration only.
+
 Open questions:
 - **Q1** Decided: D4.
 
@@ -61,4 +64,18 @@ Open questions:
 
 ## §5 Decisions taken while building
 
-(empty)
+- 2026-12-21, core-example branch `harness`: `tools/harness.py` (fetch, has, run), `ci/lint.sh core:<id>` (a core with `units.sh` through the
+  harness; the board-flags check of `app/lib` for every core), the lint job caches `build/foundation` and `build/harness-cache`,
+  `tools/check_no_copies.py` also over the harness and base files, `tests/tools/test_harness.py` (S1-S4 and the archive path, made-up data),
+  `docs/upstream/core-guide.md` "App tests", `updates.md`.
+- 2026-12-21, a preview of S5 on the builder (the CI image `trx64u-build`, 4 CPUs): a copy of core-example with MultiCore's `cores/amiga` and
+  `cores/amiga1200` (integration of that day): the harness ran 43 and 26 test programs, the same as `CA_GROUP=amiga` / `amiga1200
+  tests/coreapp/run.sh` in MultiCore (43, 26, fast tier), and both render builds PASS; cold 251 s and 169 s. Two faults found on the way:
+  - Python 3.10.12 (the image's) refuses the foundation's relative links `host-app/software/<x> -> ../../vendor/gideon/software/<x>` under the
+    tarfile "data" filter (it resolves them from the wrong folder): `harness.py` makes the links itself, checked the same way.
+  - The foundation's `tests/coreapp/gen_bundle.py` packed every `cores/*/app/desc.toml` without the TOML B's libraries, so a core that names
+    its hooks library (`cores/example`, in every repository made from core-example) stopped the harness. Fixed in the foundation: SDK 0.7.3
+    (`768606e`).
+- Seen, not part of this spec: core-example tracks `tests/coreapp/emu/core_round.sh`, a byte copy of the foundation's (kept by
+  `tools/sync_from_multicore.py`, run with core-example's own `ci/lib.sh`); `check_no_copies` leaves `tests/coreapp/emu/` out. To be decided
+  with Alex.
