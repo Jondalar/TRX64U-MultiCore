@@ -83,14 +83,18 @@ The parts:
   the foundation instead of one per core. The gateware benches (`sim/`) stay per core.
 - **D7 (Alex, 2026-12-21), the history (Q3).** "1.": a plain copy, as T329; the repository starts with one commit and names the MultiCore
   commit it was copied from in its `PROVENANCE.md`; the history stays readable in MultiCore.
+- **D8 (Alex, 2026-12-21), MultiCore's own emulator tests (Q4).** "Yes please, with diag. I had thought about that too." The host menu's
+  emulator test boots with `diag.cor` (`HOST_EMU_CORE` in `ci/orchestrate.py`), the overlay test runs the SDK example's app on diag's profile
+  (`cores/diag/app/ue2emu.toml`, already in `tests/ui/emu.py` CORES); the vc20 features move with vc20. Done in MultiCore before vc20 leaves.
+  Follow-up: the foundation runs its own screen and overlay tests on a copy of vc20's profile (`cores/vc20/app/ue2emu.toml` there); once vc20
+  lives in `trx64-mc/vc20` that copy is a duplicate, and the foundation needs a machine of its own for these tests.
 - **D4 (coordinator).** Versions: the next minor of each core as its first release from its own repository; `[registry] state = "maintained"`.
 
 Open questions, asked one at a time:
 - **Q1** Decided: D5.
 - **Q2** Decided: D6.
 - **Q3** Decided: D7.
-- **Q4** The core of MultiCore's own emulator tests once vc20 has left: diag (stays here) or vc20's `.cor` and app from the registry.
-  Recommendation: vc20 from the registry, the tests stay as they are.
+- **Q4** Decided: D8.
 
 ## §4 Out
 
