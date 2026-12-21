@@ -88,6 +88,11 @@ Scenario S6: area (P2)
   to the machine: the C128 in 128 mode the 1571, in C64 mode the 1541; C264, VC-20 and C64 SCPU the 1541. A mounted `.d71`/`.g71` moves Auto to the 1571, a
   `.d81` to the 1581, when its ROM is there; a missing ROM is named (S5). A fixed choice (1541, 1571, 1581) stays.
 
+- D4 (Alex, 2026-12-21, translated: "Then just do that along with it, as proposed"): the RESET line of the IEC port. Read from the code: C128, C264, VC-20 and
+  C64 SCPU pass ATN, CLK and DATA through to the port (the C128 SRQ too) and read RESET, but `top.v` ties `IEC_RESET_O` to 0, so a real drive never sees a reset
+  of the machine. Each of the four cores drives it during a reset of the machine, as the original does.
+  Scenario S7: with a real 1541 on the port, Reset in the menu makes the drive reset (its motor and LED start as at power-on). Board step.
+
 ## §4 Out
 
 - The PET: its drives are IEEE-488 (2031, 4040, 8050), a different drive. It keeps its d64.
