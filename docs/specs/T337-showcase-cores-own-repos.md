@@ -1,6 +1,6 @@
 # T337 — The showcase cores live in repositories of their own, grouped by family, made from core-example
 
-**Status:** PROPOSED (2026-12-21).
+**Status:** IN PROGRESS (2026-12-21).
 **Repo:** four new repositories in `trx64-mc`: `sinclair` (cores `zx`, `zxnext`), `nintendo` (cores `nes`, `snes`), `cpc`, `neogeo`;
 `trx64-mc/sdk-foundation` (shared gateware as building blocks); TRX64U-MultiCore (the cores leave the matrix, the package and the tree); the
 builder repository; the registry.
@@ -67,4 +67,6 @@ The parts:
 
 ## §5 Decisions taken while building
 
-(empty)
+- D4 (coordinator, 2026-12-21): the same way as T336 D13, D14; so no blocks are cut out of the machine blocks first (D3, S3): `zxnext`'s SD module and `cpc`'s key engine and Z80 are
+  files of their repository, at the paths MultiCore has them.
+- `sinclair`, `nintendo`, `cpc`, `neogeo` are being generated and linted.

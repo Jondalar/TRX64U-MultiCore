@@ -1,6 +1,6 @@
 # T336 — The Commodore and Amiga cores live in repositories of their own, made from core-example, with the registry state "maintained"
 
-**Status:** PROPOSED (2026-12-21).
+**Status:** IN PROGRESS (2026-12-21).
 **Repo:** six new repositories in `trx64-mc`: `amiga` (the cores `amiga` and `amiga1200`), `c128`, `c264`, `c64scpu`, `pet`, `vc20` (each core, its
 app, its tests, its pipeline); `trx64-mc/sdk-foundation` (the shared gateware as building blocks); TRX64U-MultiCore (the cores leave the matrix,
 the package and then the tree); the builder repository (one row per new repository); the registry.
@@ -120,4 +120,15 @@ Open questions, asked one at a time:
 
 ## §5 Decisions taken while building
 
-(empty)
+- D13 (Alex, 2026-12-21, translated): "All repositories into the organisation trx64-mc, as atari800 and Apple2." The order is the Todo lane of the board. "When you touch a
+  core, scan the issues for something you can clearly do on your own."
+- D14 (coordinator, 2026-12-21; replaces D3 and D5): the repositories take the form of T342, every file of the bitstream in the repository (`cores/<id>/stage.toml`), no blocks pin.
+  Files that equal a kit file have their source history (`trx64.sources.toml`, kit-0.1.0). The Amiga cores were moved to the pin form first and then adopted with
+  `trx64mc-cli adopt`; the other cores keep MultiCore's tree shape and their own `mono/build_mono.tcl`, run by a small `build.tcl`.
+- Check of a move, per core: a recorder runs the build script up to `synth_design` in MultiCore (`c086d4d7a`) and in the new repository's stage; the list of the files read, their
+  SHA-256 and the arguments of `synth_design` are the same. Then `ci/lint.sh` (tree, core with every app test) in the CI image.
+- S1, S2, S4 (units), S5 on 2026-12-21: `amiga` (both cores) and `c128`: pipeline green, bitstreams on Hetzner, pre-release, the registry's dry run green. `c264`, `c64scpu`,
+  `pet`, `vc20`: lint green; the bitstreams queue, because the Hetzner account allows about two of these servers at a time ("dedicated core limit exceeded").
+- Not moved: the UI feature files `tests/ui/features_cores/*` (they need MultiCore's `tests/ui` runner). The repositories run the emulator round of the core lane.
+- With the move: #425 (Amiga: the reset keys are held for half a second), #424 (C128: `Drive A model`).
+- Open: S6 (a tag, the registry entry) and S7 (board, Alex) per core; S8, S9 (MultiCore stops building and drops the cores), after S6.
