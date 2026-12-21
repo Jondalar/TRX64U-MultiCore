@@ -86,6 +86,12 @@ The blocks pin (D5, D6; Alex 2026-12-21 "then do it", translated: the machinery 
   The first lock is made from the files the repository holds today (matched by sha256), so the stage stays byte for byte as it was (S1, S2).
   A core's key hashes its lock lines instead of `blocks/<b>`. Overrides keep their paths. The tools live in core-example (forks and new core
   repositories take them from there); the foundation is unchanged by this step. The generator (later) writes locks from block names.
+- **D7 (Alex, 2026-12-21, translated), the foundation is the intersection.** "The foundation is not the union of all the specialities and parts
+  of all cores, it is the intersection that all cores need. All cores need base building blocks of the RTL, all cores need the SDK, all cores
+  need CI/CD, all cores need tests. And everything core-specific lies only in the fork repository, please. Only when 2 or 3 repositories do or
+  need something alike can we consider taking it into the foundation. As far as I am concerned the gateware building blocks are still the
+  exception, because there we can put out a Lego kit and one does not always have to take all the bricks." (Same day, on core-example: a need
+  of one core repository is that repository's change, T336 D12.)
 - Generator language (Alex asked "in which language, Python?"): Python, as the tools around it (`tools/blocks.py`, `core_toml.py`, `sdk_pin.py`).
 - Idea (Alex, 2026-12-20, translated), after the generator: a `projectstarter.py`, "only a script, download, start, and it asks, puts the repo locally,
   connects with GitHub, sorts out CI/CD, forks, makes the first build".
