@@ -88,6 +88,8 @@ The parts:
   (`cores/diag/app/ue2emu.toml`, already in `tests/ui/emu.py` CORES); the vc20 features move with vc20. Done in MultiCore before vc20 leaves.
   Follow-up: the foundation runs its own screen and overlay tests on a copy of vc20's profile (`cores/vc20/app/ue2emu.toml` there); once vc20
   lives in `trx64-mc/vc20` that copy is a duplicate, and the foundation needs a machine of its own for these tests.
+- **D9 (Alex, 2026-12-21), Vivado on Hetzner.** T278 D10: the new repositories build their bitstreams on Hetzner (`[vivado] host = "ephemeral"`), not
+  on the builder, once the organisation holds the Hetzner App and secrets.
 - **D4 (coordinator).** Versions: the next minor of each core as its first release from its own repository; `[registry] state = "maintained"`.
 
 Open questions, asked one at a time:
