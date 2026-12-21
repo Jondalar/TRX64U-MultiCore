@@ -154,10 +154,19 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
     there); `test.sh` calls `tools/harness.py`, which a generated project does not have, so the starter's app test does not run.
   - 04 (Claude): fill `@CORE_ID@`, `@CORE_NAME@`, `@TARGET@` when an update ADDS a template file; and project-local providers: 04 and
     `doctor` read `trx64.toml [[provides]]`, which core-example's `trx64cfg.py check` refuses (unknown section) - the place moves.
-- 2026-12-21, tools and ci templates, **OPEN, not decided**: Alex wrote (translated) "No git updates for the tools, they are public in the
-  repository". Claude first recorded this as a decision against managed template updates; Codex reports on foundation #14 that Alex meant the
-  commit history of the tools, which is in git already. Withdrawn until Alex says which. The template-update code stays in `main`; its
-  removal exists only as a local branch and is on hold.
+- 2026-12-21, **Alex confirmed the simplified tools model** after clarification. Git holds commit history. The developer owns the
+  copied scripts and workflow. No managed tools/ci updates, no tools release archives, no template provenance. This supersedes the
+  template group release and update rules above. Keep the starter copy at init. The developer selects any changes manually.
+  - 05 (Codex, Foundation #15): `tools/tools.toml`, `[tools] version = "X.Y.Z"`. Each local command answers standalone
+    `--version` without building. The tools version is independent of the CLI, SDK and core version.
+  - 01/04 (Claude): resume removing managed template updates. For `outdated`, call `delivery.check_tools(root, report)` once
+    for an informational comparison with the public templates bundled in the installed CLI. Label the reference explicitly.
+    A fresh public version can be passed as the optional third argument when an explicit online check is requested.
+    Keep plain `outdated` offline. Never replace local files. Older projects without this metadata remain usable.
+  - 01 (Claude): #15 needs build_flow to check that the map exists before reporting a staged flow. Update the old no-flow assertions
+    in test_bootstrap S2/S5 and the no-flow and app-test prose in the starter. See the PR for details.
+  - 02 (Codex): retain stage paths in the project map. The same file can legitimately serve two destinations (Standard HDMI licences).
+    Do not infer structured providers from free text. Add versioned capabilities to each block only when verified.
 
 ## 7 Working rules (both agents)
 
