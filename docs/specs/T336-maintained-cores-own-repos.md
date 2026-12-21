@@ -129,6 +129,8 @@ Open questions, asked one at a time:
   SHA-256 and the arguments of `synth_design` are the same. Then `ci/lint.sh` (tree, core with every app test) in the CI image.
 - S1, S2, S4 (units), S5 on 2026-12-21: `amiga` (both cores) and `c128`: pipeline green, bitstreams on Hetzner, pre-release, the registry's dry run green. `c264`, `c64scpu`,
   `pet`, `vc20`: lint green; the bitstreams queue, because the Hetzner account allows about two of these servers at a time ("dedicated core limit exceeded").
+- 2026-12-21, later: all six repositories and the four of T337 are public, lint and app tests green for all; every one on SDK 0.7.4 (#427, a pad plugged in before the start).
+  The scripts are in [T336-move](T336-move/README.md).
 - Not moved: the UI feature files `tests/ui/features_cores/*` (they need MultiCore's `tests/ui` runner). The repositories run the emulator round of the core lane.
 - With the move: #425 (Amiga: the reset keys are held for half a second), #424 (C128: `Drive A model`).
 - Open: S6 (a tag, the registry entry) and S7 (board, Alex) per core; S8, S9 (MultiCore stops building and drops the cores), after S6.

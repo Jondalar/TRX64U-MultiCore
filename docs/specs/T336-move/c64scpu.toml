@@ -1,0 +1,16 @@
+repo = "c64scpu"
+title = "C64 with SuperCPU"
+what = "A Commodore 64 with a SuperCPU"
+state = "maintained"
+tools = ["tools/c64scpu_rom_image.py", "tools/scpu_cfgtab.py", "tools/scpu_vendor816.py", "tools/gen_c64scpu_crt.py", "tools/gen_c64scpu_emu.py", "tools/gen_c64scpu_irq.py", "tools/gen_c64scpu_irqmir.py", "tools/gen_c64scpu_map.py", "tools/gen_c64scpu_mdust.py", "tools/gen_c64scpu_mirror.py", "tools/gen_c64scpu_speed.py", "tools/gen_c64scpu_test.py"]
+about = """
+A C64 with a 65C816 accelerator in the way of CMD's SuperCPU, two SIDs, drive A as a 1541 or 1581 and a REU. The picture goes to HDMI and to the A/V port.
+
+## ROMs
+
+Not in this repository and not in a `.cor`. The core needs `scpu64.rom`, the C64 ROMs and a drive ROM in its ROM folder; VICE's file names are accepted and the
+menu names a missing one.
+"""
+[[core]]
+id = "c64scpu"
+drop = ["trial/"]

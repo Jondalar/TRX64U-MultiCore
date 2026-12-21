@@ -1,0 +1,14 @@
+repo = "cpc"
+title = "Amstrad CPC"
+what = "The Amstrad CPC 464, 664 and 6128"
+state = "experimental"
+tools = ["tools/cpc_gen.py", "tools/cpc_progs.py", "tools/cpc_slots.py", "tools/vendor_amstrad_mister.sh", "tools/zxcpc_keys.py", "tools/check_zxcpc_shared.py", "tools/zx_asm.py"]
+about = """
+The three CPC models with floppy images (`.dsk`).
+
+## ROMs
+
+Not in this repository and not in a `.cor`. Put the OS, BASIC and AMSDOS ROM files into the core's ROM folder; the menu names a missing one.
+"""
+[[core]]
+id = "cpc"

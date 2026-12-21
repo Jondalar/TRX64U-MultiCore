@@ -1,0 +1,15 @@
+repo = "c264"
+title = "Commodore C16, C116 and Plus/4"
+what = "The Commodore 264 series (C16, C116, Plus/4)"
+state = "maintained"
+tools = ["tools/vendor_c16nano.sh"]
+about = """
+The 264 series with its TED, drive A as a 1541 and the datasette port. The picture goes to HDMI and to the A/V port.
+
+## ROMs
+
+Not in this repository and not in a `.cor`. Put the KERNAL, the BASIC and, for the Plus/4, the 3-plus-1 ROMs into the core's ROM folder; VICE's file names are
+accepted and the menu names a missing one.
+"""
+[[core]]
+id = "c264"

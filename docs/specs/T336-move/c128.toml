@@ -1,0 +1,18 @@
+repo = "c128"
+title = "Commodore 128"
+what = "The Commodore 128 and 128D"
+state = "maintained"
+tools = ["tools/c128_mem_from_bin.py", "tools/c128_rom_image.py", "tools/c128asm.py", "tools/check_c128_tree.py", "tools/gen_c128_test.py"]
+about = """
+C128 and C128D: the 8502 with the Z80, the MMU, the VIC-II and the 80-column VDC with 64 KiB, two SIDs, both CIAs, drive A, a REU and the datasette port.
+The picture goes to HDMI and to the A/V port.
+
+## ROMs
+
+Not in this repository and not in a `.cor`. The core reads the 72 KiB image `boot0.rom` or the ROM files under VICE's names from its ROM folder; the menu
+names a missing one.
+"""
+[[core]]
+id = "c128"
+[edit]
+"cores/c128/app/tests/test_c128.cc" = [["\"/../host/mode_ctl.v\"", "\"/../cores/c128/mono/host/mode_ctl.v\""]]

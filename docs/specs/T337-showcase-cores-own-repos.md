@@ -69,4 +69,4 @@ The parts:
 
 - D4 (coordinator, 2026-12-21): the same way as T336 D13, D14; so no blocks are cut out of the machine blocks first (D3, S3): `zxnext`'s SD module and `cpc`'s key engine and Z80 are
   files of their repository, at the paths MultiCore has them.
-- `sinclair`, `nintendo`, `cpc`, `neogeo` are being generated and linted.
+- `sinclair`, `nintendo`, `cpc`, `neogeo`: public, the check of the move as T336, lint and app tests green (2026-12-21); the bitstreams queue.

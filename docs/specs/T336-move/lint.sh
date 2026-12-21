@@ -1,0 +1,3 @@
+set -u; R=$1; shift; mkdir -p ~/mv; docker run --rm -v ~/mv:/mv trx64u-build rm -rf /mv/$R; cd ~/mv && git clone -q /tmp/$R.bundle $R -b main && cd $R && chmod -R a+rwX .
+img=$(docker images -q --filter reference='ghcr.io/jondalar/trx64u-build*' | head -1); [ -n "$img" ] || img=trx64u-build
+docker run --rm --init -v $PWD:/w -v ~/mv/.cache:/hc -w /w $img bash -c "git config --system --add safe.directory '*'; ci/install_codehash.sh >/dev/null 2>&1; for g in $*; do echo \"##### \$g\"; TEST_TIER=fast ci/lint.sh \$g > /tmp/o 2>&1; echo rc=\$?; grep -E 'RED|FAIL|WARNING|green|Error' /tmp/o | tail -25; done; python3 -I ci/keys.py names"

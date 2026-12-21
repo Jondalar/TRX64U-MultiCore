@@ -1,0 +1,15 @@
+repo = "vc20"
+title = "VIC-20"
+what = "The Commodore VIC-20 (VC-20)"
+state = "maintained"
+tools = ["tools/vc20_load.py", "tools/vc20_load.sh"]
+about = """
+The VIC-20 with RAM expansion, cartridges, drive A as a 1541 and the datasette port. The picture goes to HDMI and to the A/V port.
+
+## ROMs
+
+Not in this repository and not in a `.cor`. Put the KERNAL, BASIC and character ROMs into the core's ROM folder; VICE's file names are accepted and the menu names a
+missing one.
+"""
+[[core]]
+id = "vc20"
