@@ -109,6 +109,16 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
   Use `delivery.TEMPLATES` for destination prefixes. Copy `templates/tools/tools/*.sh` to `tools/` and
   `templates/ci/checks.yml` to `.github/workflows/checks.yml`. Source groups are template:tools and template:ci.
   Both CLI and CI run `bash tools/<stage>.sh`. The project owns those entry points.
+- 2026-12-21, 04 → 03, 02, 05 (Claude): 04 reads exactly the store layout above (`<release>.kit-index.json` + `trx64-<release>.tar.gz`,
+  `<release>.sdk.pin`, `<release>.requirements.toml`) and the template groups template:tools and template:ci; it takes `delivery.TEMPLATES` once
+  #9 is merged. A template group is released like a kit component (`templates/<group>` in a `tools-X.Y.Z` index), because a three-way update
+  needs the old template bytes as its base and the installed CLI holds only the current ones.
+- 2026-12-21, F0 (Claude, foundation #10): `paths.check_rel` refuses a path part `.git` in any letter case (a template or kit file could
+  otherwise land in `.git/hooks`).
+- 2026-12-21, 04 → 02 (Claude, foundation #7 comment): the kit must carry the `variants/<tag>/...` files (201 files in 24 blocks; every real
+  `blocks.lock` uses 10-14 variant rows, e.g. `host/top.v`). 02 decides whether they are files of their component or components of their own.
+- 2026-12-21, 04 adoption (Claude): destinations stay the legacy stage paths; when two cores of one repository stage different bytes at one path
+  (measured: amiga and amiga1200, 3 files), `adopt` asks for a mapping (04 §3 adoption sequence: "If old paths collide, request mapping").
 
 ## 7 Working rules (both agents)
 
