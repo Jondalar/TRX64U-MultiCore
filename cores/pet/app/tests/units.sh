@@ -16,7 +16,7 @@ PETD="desc_check.cc overlay.cc descrec.cc $PETA"
 petapp run pet_models test_pet_models.cc cbm_prg.cc
 petapp run tape_pet test_tape.cc tape_pulses.cc
 RARGS="$T/bundles/desc_own.bin" petapp run pet_desc test_desc.cc $PETD
-RARGS="$BUN/app" petapp run pet_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc $PETD
+RARGS="$BUN/app" petapp run pet_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc screensvc.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc $PETD
 petapp run pet_hotkeys test_hotkeys.cc $PETD
 petapp run pet_cut test_pet_cut.cc $PETD
 # T239.5 D13: every key of its menu against its golden (pet_keywalk: golden/keywalk_pet.txt, ids_pet.txt) and its declaration over the API (pet_uicover), TEST_APP_PET

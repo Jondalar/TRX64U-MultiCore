@@ -26,33 +26,33 @@ A starter core in a repository of its own, which only shows its menu, is planned
 
 ## 1. Get the SDK
 
-1.1 This repository's pipeline publishes the SDK. A push to `integration` or `main` that changes the package publishes a pre-release
-`sdk-<version>-<commit>` on [trx64mc-builds](https://github.com/Jondalar/trx64mc-builds/releases). It holds `trx64-sdk-<version>.tar.gz`,
-the sub-app `unzip.u2a` and `SHA256SUMS`.
+1.1 The SDK is released by [trx64-mc/sdk-foundation](https://github.com/trx64-mc/sdk-foundation/releases) (T334 D3), the master of the SDK sources
+and of the gateware blocks; this repository takes its copy from there (`tools/foundation_sync.py`, the commit is in `FOUNDATION`) and pins the release
+(`sdk.pin`, `tools/sdk_pin.py`). A release `sdk-<version>` holds `trx64-sdk-<version>.tar.gz`, the sub-app `unzip.u2a` and `SHA256SUMS`.
 
-1.2 Take the newest. This guide uses `sdk-0.6.0-3624ec20`: SDK 0.6.0, base API 4.0, built from the same commit as the package `main-3624ec20`.
+1.2 Take the newest. This guide uses `sdk-0.7.0`: SDK 0.7.0, base API 4.5.
 
 1. Make a working folder. Download the package and its checksums. **[Mac]**
 
    ```sh
    mkdir trx64 && cd trx64
-   R=https://github.com/Jondalar/trx64mc-builds/releases/download/sdk-0.6.0-3624ec20
-   curl -LO $R/trx64-sdk-0.6.0.tar.gz
+   R=https://github.com/trx64-mc/sdk-foundation/releases/download/sdk-0.7.0
+   curl -LO $R/trx64-sdk-0.7.0.tar.gz
    curl -LO $R/SHA256SUMS
    shasum -a 256 -c SHA256SUMS --ignore-missing
    ```
 
-   Result: `trx64-sdk-0.6.0.tar.gz: OK`.
+   Result: `trx64-sdk-0.7.0.tar.gz: OK`.
 
 2. Unpack it. Set `SDK` to its folder. **[Mac]**
 
    ```sh
-   tar -xzf trx64-sdk-0.6.0.tar.gz
-   export SDK=$PWD/trx64-sdk-0.6.0
+   tar -xzf trx64-sdk-0.7.0.tar.gz
+   export SDK=$PWD/trx64-sdk-0.7.0
    head -2 $SDK/VERSION
    ```
 
-   Result: `sdk 0.6.0` and `base_api 4.0`. The line `commit` names the source commit.
+   Result: `sdk 0.7.0` and `base_api 4.5`. The line `commit` names the source commit.
 
 ## 2. Install the tools
 

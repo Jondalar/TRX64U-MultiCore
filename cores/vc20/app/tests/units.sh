@@ -47,7 +47,7 @@ vc20app run vc20_ledcores test_ledcores.cc $VC20D
 vc20app run vc20_hotkeys test_hotkeys.cc $VC20D
 vc20app run vc20_createflow test_createflow.cc $VC20D
 vc20app run vc20_mounts test_media_mounts_engines.cc $VC20D start.cc handover.cc
-RARGS="$BUN/app" vc20app run vc20_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc $VC20D
+RARGS="$BUN/app" vc20app run vc20_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc screensvc.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc $VC20D
 vc20app run vc20_memops test_memops.cc $SVC $VC20D
 # the VIC-20's rows of the host's ROM table (t_romreq above checks the shared app's rows only): gen_romreq built as the VIC-20's app, each of its rows in the host's table
 t_romreq_vc20() {

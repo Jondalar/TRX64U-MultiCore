@@ -24,7 +24,7 @@ snesapp control snes_dir snes.cc 's|snprintf(dir, len, "%s/saves", parent);|snpr
 snesapp control snes_replace_flush snes.cc '/T180 D1, D4: the old game/s/if (snes_media_flush(c, msg, msglen))/if (false)/' test_snes.cc $SNESS
 snesapp control snes_flush_fails snes.cc '/^static int snes_media_flush/,/^}/s/if (flush_save(c, false, msg, msglen)) {/if (flush_save(c, false, msg, msglen) \&\& false) {/' test_snes.cc $SNESS
 RARGS="$T/bundles/desc_own.bin" snesapp run snes_desc test_desc.cc $SNESD
-RARGS="$BUN/app" snesapp run snes_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc $SNESD
+RARGS="$BUN/app" snesapp run snes_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc screensvc.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc $SNESD
 snesapp run snes_hotkeys test_hotkeys.cc $SNESD
 # T156, T196: the pad service, the XInput pads and the mapping wizard on the SNES's descriptor and a model of its register block (the NES's: nes_pad, nes_xinput, nes_padmenu); a control is one defect, the same test built against it must fail
 snesapp run snes_pad test_pad.cc $SNESS overlay.cc descrec.cc

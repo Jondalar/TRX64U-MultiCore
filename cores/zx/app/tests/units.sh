@@ -21,7 +21,7 @@ zxapp run boot_zx test_boot_zx.cc $ZXS
 zxapp run tape_zx test_tape.cc tape_pulses.cc
 zxapp run zx_memops test_memops.cc $SVC $ZXD
 RARGS="$T/bundles/desc_own.bin" zxapp run zx_desc test_desc.cc $ZXD
-RARGS="$BUN/app" zxapp run zx_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc $ZXD
+RARGS="$BUN/app" zxapp run zx_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc screensvc.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc $ZXD
 zxapp run zx_hotkeys test_hotkeys.cc $ZXD
 # T239.5 D13: every key of its menu against its golden (zx_keywalk: golden/keywalk_zx.txt, ids_zx.txt) and its declaration over the API (zx_uicover), TEST_APP_ZX
 zxapp run zx_keywalk test_keywalk.cc libfiles.cc instfiles.cc instcore.cc $ZXD

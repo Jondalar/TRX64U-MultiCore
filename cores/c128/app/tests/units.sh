@@ -20,7 +20,7 @@ c128app run c128 test_c128.cc $C128X
 # T194 S3: the C128's two pictures on the one layer (the VDC, and the VIC-IIe's capture in format 3): Integer / Fit / Fill, 1080p and 720p, 50 and 60 Hz family, Smoothing, the switch both ways
 c128app run c128pic test_c128pic.cc $C128X
 RARGS="$T/bundles/desc_own.bin" c128app run c128_desc test_desc.cc $C128D
-RARGS="$BUN/app" c128app run c128_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc $C128D
+RARGS="$BUN/app" c128app run c128_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc screensvc.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc $C128D
 # T257 D6: the register list of the C128's record (section 9) is the list the bug report reads
 RARGS="$BUN/app" c128app run c128_report test_c128_report.cc corereport.cc iectrace.cc bugreport.cc board.cc $C128D
 c128app run c128_hotkeys test_hotkeys.cc $C128D

@@ -102,3 +102,43 @@ Alex, translated: "Don't forget provenance." The foundation's main (766946b) has
 MultiCore's per-subtree records are in this repository, what changed here, what was left out, and MultiCore's whole-tree record as it stood),
 `LICENSING.md` (the CERN-OHL-S parts by Dag Lem: the reDIP-SID and reDIP CIA/VIA blocks) and `THANKYOU.md`. Later code that follows another source
 names it at the code in MultiCore's `PROVENANCE:` form and gets a row there.
+
+### §5.3 MultiCore takes the SDK from the foundation (2026-12-21)
+
+Branch `t334-foundation-sdk`. D3 done for MultiCore: the foundation (`e626fd4`, release `sdk-0.7.0`: T335's screen service, volume mute, base API 4.5) is the
+master of the SDK; this repository holds a copy and a pin.
+- `tools/foundation_sync.py <commit> --foundation <checkout>` copies the SDK directories (`coreapp`, `uicore`, `app`, `apps/unzip`, `apps/miniz`, `host-app`,
+  `host/app/lib`, `vendor/gideon/software`, `tests/coreapp`, `tests/loader`, `host/hdmi_modes.vh`) from a foundation commit, deletes what the foundation does not
+  hold, keeps symlinks (`host-app/software/FreeRTOS`), writes the commit into `FOUNDATION`; `--check` writes nothing. First run at e626fd47: 40 files changed
+  (T335's `screensvc.*`, `svc_screen.h`, `test_screen.cc` and the files they touch); no MultiCore commit had touched these directories since the import (79e33b8e2).
+- Outside those directories only `tools/check_api_doc.py` was taken (it lists `svc_screen.h`; the foundation's provenance line left out). Not taken: `tests/ui`
+  (T335's emulator steps, `screenapp`, `screen_vc20.feature`: the foundation's own suite), `tools/test_cor_pack.py` (only a provenance line differs), the
+  foundation's `blocks/`, `tools/blocks.py`, workflow and top-level files. `ci/emu_kit.sh`, `ci/ue2emu.sh`, `cores/vc20/app/ue2emu.toml`, `tests/readlog.c` and the
+  `tests/hostapp` stubs were identical already.
+- `sdk.pin` names `sdk-0.7.0` of `trx64-mc/sdk-foundation` (`tools/sdk_pin.py <release> --repository R`; its default is now the foundation).
+- Removed: the matrix jobs `sdk-release` and `sdk-pin-push`, `ci/sdk_release.py`, `ci/publish_sdk.py`, `ci/sdk_pin_push.py`, `ci/test_publish_sdk.py`, the
+  dispatcher's `sdk_release` decision and output (the SDK lane runs when the plan or the host needs it), the `sdk-release` exception of `tools/check_workflows.py`
+  and `ci/orchestrate.py` (environment `builds` belongs to `prerelease` alone). The pin's key and the package record `sdk_release` stay.
+- Evidence: `ci/test_sdk_pipeline.py` (14 tests), `ci/test_orchestrate.py`, `ci/test_dispatch_green.py`, `ci/test_publish_release.py`, `tools/check_workflows.py` (and
+  `--selftest`), `tools/check_api_doc.py` (499 symbols), `tools/test_check_api_doc.py`, `tools/test_sdk_api.py`, `tools/sdk_api.py check` pass.
+
+
+### §5.4 The first foundation release and the switch of the example and the forks (2026-12-21)
+
+- The foundation's main `e626fd4` (T335 merged) is the release `sdk-0.7.0` (run 50691372900: build, unit, emulator, release; files
+  `trx64-sdk-0.7.0.tar.gz`, `unzip.u2a`, `SHA256SUMS`).
+- A release of the foundation moves the pin of trx64-mc/core-example by itself: job `pin-push`, `ci/sdk_pin_push.py` there (after MultiCore's,
+  the pin alone, no sync). It needs the organization's App key (`REGISTRY_APP_KEY` granted to the foundation, variable `REGISTRY_APP_ID`); that grant is
+  not made (left to Alex), so for 0.7.0 the job warned and the pin was moved by hand.
+- trx64-mc/core-example #26 (merge `4314df0`): `tools/sdk_pin.py`'s default repository and the pin documents name the foundation, `sdk.pin` is
+  `sdk-0.7.0`; its pipeline was green (lint, the example's bitstream, app, .cor, emulator).
+- The forks atari800, apple2 and ddt_novic took it by an upstream merge (#2 each: `081909cc`, `242014fa`, `97245d2a`), their pipelines green.
+- The branch's first pipeline went red in apptests (loader): the loader tests link `libsvc.cc` without `screensvc.cc` (T335); the foundation's SDK lane
+  had not run them. Fixed in the foundation first (`31e3f48`: the loader builds link the service, the SDK lane's unit step runs `loader` too; api.md 4.19.5
+  says an own-volume core mutes in its hooks, the TRX64U firmware's finding; base 4.5 marked released), then synced here at `31e3f48`.
+- The second pipeline went red in apptests (hostapp): `tests/hostapp` (this repository's own, not synced) links `libload.cc` without `screensvc.cc`.
+  `run_regload.sh`, `run_hostzip.sh` and `srclist.sh` link it now (regload also gets `app/video` for `trxcanvas.h`); `tests/hostapp/run.sh`
+  locally: 86 units (71 tests, 15 controls), rc 0.
+- The third went red in the core lanes' unit step: each core's `cores/<id>/app/tests/units.sh` links `libload.cc` (c64scpu also `libsvc.cc`)
+  without `screensvc.cc`. All 14 link it now (the harness links a source named twice once). Every build list of the tree that names `libload.cc`,
+  `libsvc.cc` or `run.cc` was read in one pass; `tests/coreapp/run.sh` with every group (fast tier) locally: 288 test programs, rc 0.

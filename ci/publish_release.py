@@ -9,9 +9,6 @@ must never be public; any failure after the draft exists deletes the draft.
          PUBLISH_API      default https://api.github.com (tests)
          CI_BRANCH, CI_REF_TYPE (else GITHUB_REF_NAME, GITHUB_REF_TYPE): the ref of the run
 
-ci/publish_sdk.py (T261, T303) publishes the SDK package through publish() and guard() of this file, on its own branch (SDK_BRANCHES), with its own body text, as a
-release (prerelease=False; never latest).
-
 DIR must hold SHA256SUMS naming every other file with its SHA-256 and nothing else (ci/prerelease.sh makes it). On main, t239.1 and a v* tag a missing token is an error; on
 any other ref nothing is published and the script ends green. Inside GitHub Actions it publishes only for a push of MC_SRC_REPO itself, to one of those refs, for the commit
 the run is for (D1: a pre-release is made only by the job that runs on the repository's own main, never for a fork or a dispatch).
@@ -131,7 +128,6 @@ def check_dir(d):
 
 
 PRERELEASE_BRANCHES = ("main", "t239.1")
-SDK_BRANCHES = ("main",)        # T303 D3: ci/publish_sdk.py publishes from main only, no tag may publish an SDK
 
 
 def guard(args, env, branches=PRERELEASE_BRANCHES, tags=True):
