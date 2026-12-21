@@ -151,3 +151,7 @@ master of the SDK; this repository holds a copy and a pin.
 - The third went red in the core lanes' unit step: each core's `cores/<id>/app/tests/units.sh` links `libload.cc` (c64scpu also `libsvc.cc`)
   without `screensvc.cc`. All 14 link it now (the harness links a source named twice once). Every build list of the tree that names `libload.cc`,
   `libsvc.cc` or `run.cc` was read in one pass; `tests/coreapp/run.sh` with every group (fast tier) locally: 288 test programs, rc 0.
+- 2026-12-21, sdk-0.7.1 (foundation `78648da`, tag run 50758930900): the TRX64U firmware's linker fix (foundation #3: the trap entry's four
+  `jal`/`j` targets next to the start-up code, so an app of about 1 MiB links). Synced here at `78648da` with `sdk.pin` in the same change, as
+  `tools/foundation_sync.py` asks; core-example #27 moves its pin by hand (the foundation's pin push still has no App key). The foundation also took
+  the blocks of GameBoy (#1, after two duplicates were dropped) and MSX (#2, after three were dropped): 102 blocks (T334 D4).
