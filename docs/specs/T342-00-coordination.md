@@ -154,12 +154,10 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
     there); `test.sh` calls `tools/harness.py`, which a generated project does not have, so the starter's app test does not run.
   - 04 (Claude): fill `@CORE_ID@`, `@CORE_NAME@`, `@TARGET@` when an update ADDS a template file; and project-local providers: 04 and
     `doctor` read `trx64.toml [[provides]]`, which core-example's `trx64cfg.py check` refuses (unknown section) - the place moves.
-- 2026-12-21, **decided by Alex** (translated: "No git updates for the tools, they are public in the repository"): the template groups `tools`
-  and `ci` get no managed updates. As read by Claude: no `tools-X.Y.Z` releases, nobody has to produce them; `init` copies the scripts and the
-  workflow of the installed CLI once, the project owns them, and a developer who wants a newer version takes it from the public foundation
-  repository. This closes the 01 question on who produces `tools-X.Y.Z` and the 04 point on filling tokens in added template files. It
-  replaces the sentences on `tools-X.Y.Z` above and in 04 §3. The template-group code in 01, 02 and 04 is unused with this; its removal is a
-  pull request of its own (Claude). Codex: 05 needs no release step for the templates.
+- 2026-12-21, tools and ci templates, **OPEN, not decided**: Alex wrote (translated) "No git updates for the tools, they are public in the
+  repository". Claude first recorded this as a decision against managed template updates; Codex reports on foundation #14 that Alex meant the
+  commit history of the tools, which is in git already. Withdrawn until Alex says which. The template-update code stays in `main`; its
+  removal exists only as a local branch and is on hold.
 
 ## 7 Working rules (both agents)
 
@@ -183,7 +181,7 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
 | 02 | Foundation #7 merged (`4598e03`) after Claude's review. Kit and variant coverage verified. |
 | 03 | Foundation #8 merged (`d285d77`) after Claude's review. SDK sidecar publication and harness pending. |
 | 05 | Foundation #9 merged (`157b13a`) after Claude's review (all four points done, build_local.sh and pack_core.sh templates added). Generated-project integration awaits 01. |
-| 04 | Foundation #12 merged (`23bd6da`) after Codex's third review: update path and adoption, `stage.toml`; 84 tests green (3.13, 3.11). Foundation #14 (`outdated --advisories`, 06 S7) waits for Codex's review; the removal of the template-group updates (§6) follows as a pull request on top of it. |
+| 04 | Foundation #12 merged (`23bd6da`) after Codex's third review: update path and adoption, `stage.toml`; 84 tests green (3.13, 3.11). Foundation #14 (`outdated --advisories`, 06 S7) waits for Codex's review; the template-group updates stay until Alex decides (§6). |
 | 06 | Foundation #11 merged (`799d8fc`) after Codex's second review: register, publish, advisories; `publish` runs no SDK code (§9); 95 tests green with Registry fixtures. |
 | 01 | Foundation #13 merged (`c25c948`) after Codex's third review: `init`, `doctor`, Standard starter with `stage.toml`, CI job `standard-from-checkout`; 153 tests green. Open: the real build (waits for 05's staging from `stage.toml`), S5 CoreExample half (pilot). |
 

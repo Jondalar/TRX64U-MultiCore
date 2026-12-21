@@ -44,7 +44,7 @@ to = "rtl/cpu/cpu6502.v"
 sha256 = "<hash of pristine upstream bytes>"
 ~~~
 
-Include notice files. Each selection retains its own snapshot. No project-wide kit upgrade. Template groups (tools, ci) get no managed updates (Alex, 2026-12-21; T342.00 §6). Project paths are repository-relative. Missing history disables managed updates only. Preserve attribution separately. Reject overlapping writes, traversal and links escaping the root.
+Include notice files. Each selection retains its own snapshot. No project-wide kit upgrade. Pin template groups independently even when shipped in one tools release. Project paths are repository-relative. Missing history disables managed updates only. Preserve attribution separately. Reject overlapping writes, traversal and links escaping the root.
 
 ### Git precondition
 
