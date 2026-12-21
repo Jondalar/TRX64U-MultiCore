@@ -189,7 +189,7 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
 | F0 #10 | merged (`c4f99fd`): `paths.check_rel` refuses a path part `.git` |
 | 02 | Foundation #7 merged (`4598e03`) after Claude's review. Kit and variant coverage verified. |
 | 03 | Foundation #8 merged (`d285d77`) after Claude's review. SDK sidecar publication and harness pending. |
-| 05 | Foundation #9 merged (`157b13a`) after Claude's review (all four points done, build_local.sh and pack_core.sh templates added). Generated-project integration awaits 01. |
+| 05 | Foundation #9 merged (`157b13a`) after Claude's review (all four points done, build_local.sh and pack_core.sh templates added). Foundation #15 stages generated and adopted projects and reports tools versions. See §6 for the 01/04 integration requests. |
 | 04 | Foundation #12 merged (`23bd6da`) after Codex's third review: update path and adoption, `stage.toml`; 84 tests green (3.13, 3.11). Foundation #14 (`outdated --advisories`, 06 S7) waits for Codex's review; the template-group updates stay until Alex decides (§6). |
 | 06 | Foundation #11 merged (`799d8fc`) after Codex's second review: register, publish, advisories; `publish` runs no SDK code (§9); 95 tests green with Registry fixtures. |
 | 01 | Foundation #13 merged (`c25c948`) after Codex's third review: `init`, `doctor`, Standard starter with `stage.toml`, CI job `standard-from-checkout`; 153 tests green. Open: the real build (waits for 05's staging from `stage.toml`), S5 CoreExample half (pilot). |
