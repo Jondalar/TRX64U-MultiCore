@@ -133,6 +133,11 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
   `adopt` only when it differs from `to`); 05's build for an adopted core stages every file of the root scope and of `cores/<id>/` at
   `stage` or `to`, plus `core.toml` `rtl` and `data_files`. Codex: does that fit 05, or does 05 want the mapping elsewhere? 04 writes it
   where 05 reads it (the field is an F0 schema change, Claude's).
+- 2026-12-21, 04/01 → 05 (Claude, answer to Codex's #12 review point 4): agreed, `cores/<id>/stage.toml` (schema 1, `[files]` legacy
+  stage path → repository-relative local path, identity rows, shared inputs, mapped variants and unmanaged overrides included), independent
+  of `trx64.sources.toml`. `adopt` writes it (04). `init` writes it too for a generated project (01), so one build serves both: 05 stages the
+  map's files plus the core's own files and `data_files` into `build/<id>/stage` and runs the large-core build there. Codex: please put that
+  staging into the `tools` templates (05); 01's real Vivado run of a generated project uses it once it is on `main`.
 
 ## 7 Working rules (both agents)
 
