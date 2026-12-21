@@ -81,13 +81,14 @@ The parts:
   carries only its own test list (`cores/<id>/app/tests/units.sh`, its test files and goldens). The list names the core's own sources; the
   base's sources come from the harness (one list there), so a new base file (as `screensvc.cc`, T335) reaches every core with one change in
   the foundation instead of one per core. The gateware benches (`sim/`) stay per core.
+- **D7 (Alex, 2026-12-21), the history (Q3).** "1.": a plain copy, as T329; the repository starts with one commit and names the MultiCore
+  commit it was copied from in its `PROVENANCE.md`; the history stays readable in MultiCore.
 - **D4 (coordinator).** Versions: the next minor of each core as its first release from its own repository; `[registry] state = "maintained"`.
 
 Open questions, asked one at a time:
 - **Q1** Decided: D5.
 - **Q2** Decided: D6.
-- **Q3** The history: a plain copy (as T329) or the core's git history (`git filter-repo` on its paths). Recommendation: copy, with the MultiCore
-  commit in `PROVENANCE.md`.
+- **Q3** Decided: D7.
 - **Q4** The core of MultiCore's own emulator tests once vc20 has left: diag (stays here) or vc20's `.cor` and app from the registry.
   Recommendation: vc20 from the registry, the tests stay as they are.
 
