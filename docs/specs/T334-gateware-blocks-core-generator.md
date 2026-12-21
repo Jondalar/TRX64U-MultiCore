@@ -92,6 +92,8 @@ The blocks pin (D5, D6; Alex 2026-12-21 "then do it", translated: the machinery 
   need something alike can we consider taking it into the foundation. As far as I am concerned the gateware building blocks are still the
   exception, because there we can put out a Lego kit and one does not always have to take all the bricks." (Same day, on core-example: a need
   of one core repository is that repository's change, T336 D12.)
+- **D8 (Alex, 2026-12-21, translated), the reference machines.** "Leave the reference machines in, but we do not maintain them any further for
+  now." `blocks/reference-machines/` stays as it was imported (T334 §5.1); no tool or core stages from it and no change is carried into it.
 - Generator language (Alex asked "in which language, Python?"): Python, as the tools around it (`tools/blocks.py`, `core_toml.py`, `sdk_pin.py`).
 - Idea (Alex, 2026-12-20, translated), after the generator: a `projectstarter.py`, "only a script, download, start, and it asks, puts the repo locally,
   connects with GitHub, sorts out CI/CD, forks, makes the first build".
