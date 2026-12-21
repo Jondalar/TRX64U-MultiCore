@@ -162,4 +162,5 @@ core-example (epic step 5). (6) The first kit and CLI releases; Alex runs 05 S8 
      request check (newest reader, no secrets) is the authority. `--reader` stays as an explicit opt-in to test a candidate.
   2. As now: `publish` checks locally with the newest SDK release (earlier feedback; every new SDK release runs unasked on the developer's
      machine).
-  Recommendation (Claude): 1, simpler and no new trust root on the developer's machine. The 06 pull request waits for this answer.
+  Recommendation (Claude): 1, simpler and no new trust root on the developer's machine.
+  **Decided 2026-12-21, Alex: "Variante 1"** - `publish` runs no SDK code locally; `--reader` is the explicit opt-in.
