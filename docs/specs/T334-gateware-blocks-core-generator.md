@@ -136,3 +136,6 @@ master of the SDK; this repository holds a copy and a pin.
 - The branch's first pipeline went red in apptests (loader): the loader tests link `libsvc.cc` without `screensvc.cc` (T335); the foundation's SDK lane
   had not run them. Fixed in the foundation first (`31e3f48`: the loader builds link the service, the SDK lane's unit step runs `loader` too; api.md 4.19.5
   says an own-volume core mutes in its hooks, the TRX64U firmware's finding; base 4.5 marked released), then synced here at `31e3f48`.
+- The second pipeline went red in apptests (hostapp): `tests/hostapp` (this repository's own, not synced) links `libload.cc` without `screensvc.cc`.
+  `run_regload.sh`, `run_hostzip.sh` and `srclist.sh` link it now (regload also gets `app/video` for `trxcanvas.h`); `tests/hostapp/run.sh`
+  locally: 86 units (71 tests, 15 controls), rc 0.
