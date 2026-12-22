@@ -278,6 +278,15 @@ t_test_listpage() {
 }
 cc_block test_listpage t_test_listpage
 
+# T348 (S6, S7): the File Browser reads nothing for a move; the panel, the backup state and the config count are read one step at a time when the keys rest, kept per file. Counted fakes.
+# No negative control (T174 D5.4).
+t_test_browse_read() {
+  c++ -std=gnu++11 -Wall -Wextra -I"$H" -I"$HB" -I"$ROOT/host-app/software/io/c64" -o "$T/test_browse_read" "$ROOT/tests/hostapp/test_browse_read.cc" "$H/host_core_brread.cc" 2>&1
+  "$T/test_browse_read"
+  return 0
+}
+cc_block test_browse_read t_test_browse_read
+
 # T198 (S2, S3, S9, S12, S15): the config overlay's state over a fake file system. No negative control (T174 D5.4: not a flash operation).
 t_test_cfgov() {
   c++ -std=gnu++11 -Wall -Wextra -I"$H" -I"$HB" -I"$LE" -I"$KBD" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64" -o "$T/test_cfgov" "$ROOT/tests/hostapp/test_cfgov.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" \

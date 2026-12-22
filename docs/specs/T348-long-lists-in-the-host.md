@@ -1,6 +1,6 @@
 # T348 — Long lists in the host: SHIFT jumps, and the selection never waits for a file
 
-Status: PROPOSED 2026-12-22 (Alex). Issue #480. Part of 0.3.7. Built after T347 (the same files).
+Status: BUILT 2026-12-22 on branch t348-long-lists (S1-S7 by unit, no ue2emu run, S8 on the board: open). Proposed 2026-12-22 (Alex). Issue #480. Part of 0.3.7. Built after T347 (the same files).
 
 ## §1 Problem
 
@@ -36,3 +36,17 @@ Alex, 2026-12-22, translated: "We can put 'jumps 4 pages', or whatever makes sen
 - The core menu's lists: SHIFT and `+` / `-` is the volume there.
 
 ## §5 Built
+
+2026-12-22, branch `t348-long-lists` (from `t347-menu-256`). Units: `tests/hostapp/test_listpage.cc` (164 checks) and the new `tests/hostapp/test_browse_read.cc` (119 checks), run once with `tools/dev.sh test` (rc 0).
+
+| | Built | Proof |
+|---|---|---|
+| S1 | `hc_jump_key` / `hc_logical_key` (`host_core.cc`) make the codes `HC_KEY_JUMP_DOWN` / `HC_KEY_JUMP_UP` (`host_core.h`), the key map binds them in `HCX_LIST` (every list context), `hc_list_pages` pages `hc_page_n` = 4 times (`HC_JUMP_PAGES`); `hostui.cc` `on_key` hands every key through `hc_logical_key` | `test_listpage`: F1 with 256 entries, F3 with 300 files |
+| S2 | the same intent in every page handler: F1/F7/F3 (`host_core_nav.cc`), F5 (`host_core_dl.cc`), F8 rows and WiFi (`flat_page`), Cores and ROMs lines (`host_core_cm.cc`), the config overlay and the picture modes (`host_core_ui.cc`), the wizard's ROM list (`host_core_wiz.cc`); a list shorter than 4 pages goes to its end | `test_listpage`: F1 with 20 entries, F8, WiFi, F3 pick; F5, Cores and ROMs, the overlay, the picture modes and the wizard go through the same `hc_list_pages` and are not run by a unit of their own |
+| S3 | in F7 the jump is a page intent: no `ENTRY_MOVE_*`, so no `hc_entry_move`; the bare + / - still move an entry | `test_listpage`: the order and `hc_order_pending` unchanged after jumps |
+| S4 | the USB keyboard: `usb_hid_set_keyboard_sink` (`hostui.cc` `host_usb_report`) keeps the modifier and the SHIFT of the latest press as the core menu does (`menuctl.cc` `sample_shift`); `hc_jump_key` is `menu_volume_key`'s table for these five characters | `test_listpage`: C64 `{` `}`, USB `+` `-` `_` with SHIFT, the bare keys, `[` `]` with the USB SHIFT; the sink itself is board code (S8) |
+| S5 | nothing changed in `coreapp/` or `uicore/`: the core menu keeps `menu_volume_key` | `tests/coreapp/test_listpage.cc` unchanged |
+| S6 | `host_core_brread.{h,cc}`: a move reads nothing (the panel and the foot ask `hc_brread_manifest` / `hc_brread_backup` / `hc_brread_configs`, which never read); `hostui.cc` `browse_pass` calls `hc_browse_settle` when no key is near (`LAZY_QUIET_MS`), one step per pass: the entry (path, size, date), the head, the backup state, the config count; `host_core_rows.cc` panel, foot and `.txu` text | `test_browse_read`: 80 rows moved over with 0 reads, then one read per step |
+| S7 | results are kept per file (6 slots, key path + size + date) and handed out only for the path asked; an action reads for itself (`hc_browse_probe` -> `hc_brread_need`, `hc_is_backup_cor`, `hc_is_full`) | `test_browse_read`: back and forth between two files, a new date, `need`, the data is the file's own name |
+
+The legend (`hc_foot_page`): `SHIFT +/- 4 pages` follows `+/- page` when `hc_foot_set_fit` (`hostui.cc` `foot_fits_line`, measured in the canvas that is up) says it fits the line the foot has; in 480p's two-line foot it must stay in the two lines. The F7 foot names no paging keys (T296 D3) and gets none.

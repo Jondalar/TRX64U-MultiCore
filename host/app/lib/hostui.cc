@@ -4575,6 +4575,18 @@ static bool need_sel;
 static bool bling_on;                     // T290 D4/D9: the keyboard LED chain was enabled (once: by the direct phase, else with the menu up)
 static int sel_old, bsel_old;
 
+// T348 D2: the File Browser reads the selected file when the keys have rested, one step per pass (host_core_brread.h): never before the row is drawn, never while a key is near.
+static bool browse_pass(int nkeys, uint32_t now, uint32_t last_key)
+{
+    if (nkeys || now - last_key < LAZY_QUIET_MS || nv.view != V_BROWSE || !have_ui || !hc_browse_settle()) {
+        return false;
+    }
+    sel_old = nv.sel;
+    bsel_old = nv.bsel;
+    need_sel = true;                                        // the panel and the foot are drawn again, the rows stay
+    return true;
+}
+
 static int g_redraws;                   // T229: full refills of the current view (the bench counts what a cache hit costs)
 static void apply_updates(void)
 {
@@ -4653,11 +4665,70 @@ static void apply_updates(void)
     }
 }
 
+// T348 D1: the USB keyboard's SHIFT for the key being handled, as the core application's menu reads it (menuctl.cc sample_shift): the modifier byte of the report, and the SHIFT of the
+// latest key press for a tap that is gone from the report before the main loop reads the key. The USB driver hands every report to the sink (usb_hid_set_keyboard_sink).
+static volatile uint8_t g_usb_mods;
+static volatile uint32_t g_usb_press;                 // (press count << 1) | SHIFT at the latest press: one word, so a reader never pairs a count with the SHIFT of another press
+static uint8_t g_usb_prev[6];
+static uint32_t g_usb_seen;
+static bool g_usb_press_shift;
+static uint32_t g_usb_press_ms;
+#define USB_SHIFT_MASK 0x22
+#define USB_SHIFT_LATCH_MS 400
+
+#ifndef HOSTUI_RENDER_TEST
+void usb_hid_set_keyboard_sink(void (*sink)(const uint8_t report[8]));      // usb_hid.h (the driver's hook: one call per keyboard report)
+static void host_usb_report(const uint8_t r[8])
+{
+    bool fresh = false;
+    for (int i = 0; i < 6 && !fresh; i++) {
+        bool was = false;
+        for (int j = 0; j < 6; j++) {
+            was = was || (r[2 + i] && r[2 + i] == g_usb_prev[j]);
+        }
+        fresh = r[2 + i] && !was;
+    }
+    for (int i = 0; i < 6; i++) {
+        g_usb_prev[i] = r[2 + i];
+    }
+    g_usb_mods = r[0];
+    if (fresh) {
+        g_usb_press = (((g_usb_press >> 1) + 1) << 1) | ((r[0] & USB_SHIFT_MASK) ? 1u : 0u);
+    }
+}
+#endif
+
+static bool usb_shift_now(void)
+{
+    const uint32_t p = g_usb_press;
+    if ((p >> 1) != g_usb_seen) {
+        g_usb_seen = p >> 1;
+        g_usb_press_shift = (p & 1) != 0;
+        g_usb_press_ms = now_ms();
+    }
+    const bool shift = (g_usb_mods & USB_SHIFT_MASK) != 0 || (g_usb_press_shift && now_ms() - g_usb_press_ms < USB_SHIFT_LATCH_MS);
+    g_usb_press_shift = false;                             // the latch serves the first key after the press only
+    return shift;
+}
+
+// The legend names the jump only where the text still fits the line the foot has: one line, and in the compact layout (480p) the two lines the foot already takes (never a line more).
+static bool foot_fits_line(const char *base, const char *with)
+{
+    lv_point_t a, b;
+    lv_text_get_size(&a, base, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_text_get_size(&b, with, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    const int one = SW - 28;
+    return COMPACT && a.x > one ? b.x <= 2 * (SW - 20) - 40 : b.x <= one;
+}
+
 // One input of the screen: a key (the board's, or a `key` intent's) or an intent (HC_ACT_KEY, from a declared action). The core resolves it by the key map and acts on the
 // intent (host_core_ui.cc); this is what is left to do on the screen afterwards.
 static void on_key(int k)
 {
     HcUiResult r;
+    if (!hc_find_open()) {                                  // the search field types them; a jump is no input of it
+        k = hc_logical_key(k, usb_shift_now);
+    }
     hc_ui_input(k, &r);
     if (r.selmove && !need_full) {
         if (!need_sel) {
@@ -5182,6 +5253,10 @@ static void startup(void)
         direct_phase();                              // T135: a direct start never returns; otherwise the menu below, with the reason in its note (and wiz_first, T294 D6)
     }                                                // T265: started by the recovery program, no autostart and no wizard: the repair comes first (below, once the screen is up);
                                                      // T294 D20: host.cfg keeps Wizard=new, so the next normal boot shows the wizard
+#ifndef HOSTUI_RENDER_TEST
+    usb_hid_set_keyboard_sink(host_usb_report);      // T348 D1: the modifier and the SHIFT of each press, for SHIFT with + / - (the driver's own handling of the report goes on)
+#endif
+    hc_foot_set_fit(foot_fits_line);
     matrix_kb = new Keyboard_C64(&matrix_host, &U64II_KEYB_ROW, &U64II_KEYB_COL, &U64II_KEYB_JOY);
     matrix_kb->set_keyboard_only(!hs_joystick_menu());  // T135 Q9, T287 D1: the joystick drives the host menu only when F8 says so (default Off); port-1 fire is the power-on key either way (menukeys.cc)
 
@@ -5538,7 +5613,7 @@ void hostui_run(void)
             built_now = true;
         }
         uint32_t tb1 = now_ms();
-        if (!built_now) {
+        if (!built_now && !browse_pass(nk, t, last_key_ms)) {
             lazy_pass(nk, t, last_key_ms);   // after the keys of this pass: one phase of one entry, when no key is near
         }
         uint32_t tb2 = now_ms();
