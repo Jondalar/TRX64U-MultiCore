@@ -1,6 +1,6 @@
 # T348 — Long lists in the host: SHIFT jumps, and the selection never waits for a file
 
-Status: BUILT 2026-12-22 on branch t348-long-lists (S1-S7 by unit, no ue2emu run, S8 on the board: open). Proposed 2026-12-22 (Alex). Issue #480. Part of 0.3.7. Built after T347 (the same files).
+Status: DONE (2026-12-22).
 
 ## §1 Problem
 
