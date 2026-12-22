@@ -1001,7 +1001,7 @@ static void read_free(RcRead *rd)
 RegClient::~RegClient()
 {
     link_stop();
-    delete link_;
+    free(link_);
     https_close_all();                                              // T331 P1 (#447): F5 closes: the kept TLS connections end
     read_free(read_);
 }
@@ -1645,8 +1645,10 @@ int RegClient::link_step()
         return RCLK_IDLE;
     }
     if (!link_) {
-        link_ = new RcLink;
-        memset(link_, 0, sizeof(*link_));
+        link_ = (RcLink *)calloc(1, sizeof(RcLink));                    // malloc, as the rest of the app: it links no operator new
+        if (!link_) {
+            return RCLK_IDLE;
+        }
     }
     RcLink &L = *link_;
     FoFs &fs = env_.fs();
