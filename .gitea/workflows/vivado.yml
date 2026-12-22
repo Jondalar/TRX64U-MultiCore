@@ -64,7 +64,6 @@ jobs:
           TRX_FEATURES: jtag   # T79 debug build: JTAG debug on, UDP streams and the rest off (find the stop after the splash)
           T79_GREYBOX: "1"   # T79 PoC: also write the grey-box partial (swap core -> empty -> core)
           T79_FLOOR: B   # T79: compact core region instead of the L (run 719: conflicts in the L's waist)
-          TRX_CORE: vc20,amiga,c264   # T83/T85/T90 (layout branch): also build the VC-20, Amiga and C264 modules and their partial bitstreams
         run: src/ci/child.sh vivado "${{ inputs.target }}"
       - name: Flat build
         if: ${{ startsWith(inputs.target, 'large:') }}

@@ -606,12 +606,10 @@ root, out = sys.argv[1:3]
 sys.path.insert(0, root + "/tools")
 import descrec
 open(out + "/roms4.bin", "wb").write(descrec.compile_text(open(root + "/tests/hostapp/golden/roms_record.toml").read()))
-am = root + "/cores/amiga/app/desc.toml"   # T239.5: the Amiga's description names its TOML A (toml_a), found beside it
-open(out + "/romset.bin", "wb").write(descrec.compile_text(open(am).read(), am))
-c1 = root + "/cores/c128/app/desc.toml"   # T258: the C128's system image and the six files of VICE that make it (ROM parts: into)
-open(out + "/c128.bin", "wb").write(descrec.compile_text(open(c1).read(), c1))
-pt = root + "/cores/pet/app/desc.toml"   # T294 review S4: four ROMs with many names each
-open(out + "/pet.bin", "wb").write(descrec.compile_text(open(pt).read(), pt))
+# T336 S9: the descriptions of the Amiga, the C128 and the PET left with their cores; the fixtures are their [core] and ROM sections (tests/hostapp/golden/roms_<core>.toml, frozen)
+for n, b in (("amiga", "romset"), ("c128", "c128"), ("pet", "pet")):   # the Amiga's ROM set; the C128's system image and the six files of VICE that make it (ROM parts: into, T258); the PET's four ROMs with many names each (T294 review S4)
+    f = root + "/tests/hostapp/golden/roms_" + n + ".toml"
+    open(out + "/" + b + ".bin", "wb").write(descrec.compile_text(open(f).read()))
 PY
 t_test_coremaint() {
   c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$T/test_coremaint" "$CMT" "$H/coremaint.cc" "${CMX[@]}" 2>&1

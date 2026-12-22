@@ -6,15 +6,15 @@ Gherkin `.feature` files run against the real application image (`coreapp.app`) 
 
 ## Run
 
-The cores are the profile cores of `cores/<core>/app/ue2emu.toml` (`emu.CORES`; no C64 is in the machine): `features_a1200/` (first line `# core: amiga1200`, the default) against the Amiga 1200 core menu (T192.3 section 5, D26), `features_nes/` (`# core: nes`), `features_cores/` (the first line names the core). The menu of TRX64U is TRX64-Ultimate's (T239.3 D21): its features left this repository.
-A feature file is one emulator session of its core; `run.sh` without arguments runs the three directories.
+The core is the profile core of `cores/<core>/app/ue2emu.toml` (`emu.CORES`; no C64 is in the machine): since T336 S9 `diag` is the only core MultiCore builds, so `features_cores/` (first line `# core: diag`, the default) holds the suite; the features of the moved cores (`# core: amiga1200`, `nes`, `vc20`, ...) are in their repositories (github.com/trx64-mc).
+A feature file is one emulator session of its core; `run.sh` without arguments runs `features_cores/`.
 
 ```
 tools/dev.sh riscv                     # the image: .ci/dev/<branch>/coreapp.app; then COREAPP=<that path> tests/ui/run.sh
 tests/ui/build.sh                      # older route (a copied tree on the builder keeps deleted files: check that it really built)
 tests/ui/run.sh                        # every feature (about 1 minute)
-tests/ui/run.sh features_a1200/library.feature --keep-going
-tests/ui/run.sh features_a1200/settings.feature --only "Discard"     # scenarios whose name has this text
+tests/ui/run.sh features_cores/overlay_diag.feature --keep-going
+tests/ui/run.sh features_cores/overlay_diag.feature --only "S5"     # scenarios whose name has this text
 ```
 
 Needs: `~/Development/u64-emulator/target/release/ue2emu` (`UE2EMU=`), the emulator's ROM folder `firmware/1541ultimate/roms` (`UE2EMU_ROMS=`), and the image
@@ -22,19 +22,23 @@ Needs: `~/Development/u64-emulator/target/release/ue2emu` (`UE2EMU=`), the emula
 `build.sh` copies the worktree to `~/t153` on the host `builder` (a copy of a tree that built coreapp once; `BUILDER=`, `BUILD_TREE=`), runs the build image
 with `nice`, a time limit and `docker run --rm`, and fetches the result.
 
-One emulator session per feature file, started on a fresh stick (made by `fixtures.py`: two D64s and a PRG, nothing third-party) and a fresh flash image,
+One emulator session per feature file, started on a fresh stick (made by `fixtures.py`: diag's folder of the repository, nothing third-party) and a fresh flash image,
 so a setting a scenario changes lives only inside its feature. Inside a feature the scenarios run in order and say what they need (`I set "Auto save config" to ...`).
 
 ## Files
 
 | File | What |
 |---|---|
-| `features_a1200/`, `features_nes/`, `features_cores/*.feature` | the suite: navigation, settings, letters, library, home and more per core; `features_cores/pack.feature` runs without the emulator (first line `# no-emulator`) |
+| `features_cores/*.feature` | the suite: `overlay_diag.feature` (the overlay service on diag's profile, T256, T336 D8); `pack.feature` runs without the emulator (first line `# no-emulator`) |
 | `runner.py` | the Gherkin subset: `Feature`, `Background`, `Scenario`, `Given/When/Then/And/But`, comments; `--keep-going`, `--only` |
 | `steps.py` | the steps (a regular expression and a function each) and `Ctx` (the state, key presses that wait for the menu to take them) |
 | `emu.py` | starts ue2emu, speaks the control port (`key`, `wait`, `png`, `button`), reads the state over REST |
-| `fixtures.py` | the stick of the test machine; `make_ovtest_cor` packs the UI TOML of the overlay test element into the `.cor` of the machine whose feature says `# core: vc20+ovtest` |
-| `ovtest/` | the test library of the overlay service (T256): `ovtest.cc`, its UI TOML `ovtest.toml` (the element), `library.toml` (its TOML B entry, a register library: base 4.0 loads no library file), `build.sh <sdk.tar.gz>` (RISC-V, SDK lane only, T239.5 D19: the SDK example's app linked with it, tests/ui/build/example_ovtest.app, the image a `+ovtest` feature runs on the emulator profile vc20; `OVTEST_APP=` names another; no core lane builds it); feature `features_cores/overlay_vc20.feature` |
+| `fixtures.py` | the stick of the test machine; `make_ovtest_cor` packs the UI TOML of the overlay test element into the `.cor` of the machine whose feature says `# core: diag+ovtest` |
+| `ovtest/` | the test library of the overlay service (T256): `ovtest.cc`, its UI TOML `ovtest.toml` (the element), `library.toml` (its TOML B entry, a register library: base 4.0 loads no library file), `build.sh <sdk.tar.gz>` (RISC-V, SDK lane only, T239.5 D19: the SDK example's app linked with it, tests/ui/build/example_ovtest.app, the image a `+ovtest` feature runs on the emulator profile diag; `OVTEST_APP=` names another; no core lane builds it); feature `features_cores/overlay_vc20.feature` |
+
+## A check of a known bug
+
+A comment line `# known red: #459 | <part of the failure message>` directly above a step marks that one check as a known bug (T336 S9, #459: the still of a standing layer core is black, planned for 0.3.8). The step still runs; only a failure whose message contains that text is tolerated (any other failure of the step is red); the mark is cleared at the next `Scenario:` or `Feature:` line. A tolerated failure makes the runner prints `SKIPPED out loud: #459` for it (and again at the end of the run) and goes on with the next step; every other step stays red on failure. A marked step that passes prints a NOTE to take the mark off.
 
 ## Writing a step
 

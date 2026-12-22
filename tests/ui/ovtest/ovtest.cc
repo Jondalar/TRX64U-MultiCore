@@ -78,8 +78,8 @@ static int op_remove(CoreCtx *, const OpArgs &, OpOut &o)
 
 #define VC_W 376
 #define VC_H 283
-#define VC_OFF    0x00D00000u                   // VC20_FB_ADDR (0x01D00000) less the start of the core's DDR2 window (0x01000000)
-#define VC_STRIDE 0x00100000u                   // VC20_FB_STRIDE_BYTES
+#define VC_OFF    0x00D00000u                   // the test machine's frame buffer (0x01D00000, video_regs.toml) less the start of the core's DDR2 window (0x01000000)
+#define VC_STRIDE 0x00100000u                   // its buffer stride (video_regs.toml)
 #define VC_NBUF   4
 
 static int op_paint(CoreCtx *, const OpArgs &, OpOut &o)

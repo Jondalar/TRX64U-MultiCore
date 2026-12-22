@@ -35,6 +35,10 @@ The video output is HDMI, and the A/V port (RGB, S-Video, composite) for every c
 The original firmware stays available. You start its `.cfw` file from the boot menu
 ([manual chapter 13](docs/manual/13-full-firmwares-cfw.md)).
 
+The cores Amiga 500 and 1200, Commodore 128, 16/Plus/4, PET, VIC-20, C64 with SuperCPU, Amstrad CPC, Neo Geo, NES, Super Nintendo, ZX Spectrum and ZX Spectrum Next have a repository of their own in
+the organisation [trx64-mc](https://github.com/trx64-mc) (`amiga`, `c128`, `c264`, `c64scpu`, `cpc`, `neogeo`, `nintendo`, `pet`, `sinclair`, `vc20`), with their own releases and their entry in the registry
+(T336). This repository builds the host, the core application's base and the Port Diagnostics core `diag`; the release carries the other cores from the registry's snapshot.
+
 The source code of the TRX64 bitstream is in the [TRX64 Ultimate project](https://github.com/Jondalar/TRX64-Ultimate).
 This repository packs the bitstream into `trx64u.cor` and `trx64uk.cor`. It also builds the core menu of `trx64u`.
 

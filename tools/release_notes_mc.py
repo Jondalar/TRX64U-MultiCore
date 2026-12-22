@@ -4,8 +4,8 @@
 Everything about the bundle in the text is read from the files it describes: the update file's manifest,
 the app record, the .bit header and every .cor's metadata. The per-core ROM and media facts are the CORES
 and PARAS tables below, each CORES line names the source (file:line) it was read from;
-tools/test_make_release_mc.py checks that every cores/*/core.toml has a line and that no link in the
-text leaves LINK_HOSTS.
+tools/test_make_release_mc.py checks that every core of this tree and of release/external_cores.txt has a line and that no link in the
+text leaves LINK_HOSTS. A source in another repository is written <repository>:<path>.
 
   tools/release_notes_mc.py --id <id> --name <base> --bit <bit> --app <app>
       --bit-commit <sha> --app-commit <sha> --cor-dir <dir> -o INSTALL.md
@@ -20,6 +20,8 @@ import trx_pkg                                            # noqa: E402  (the lay
 # Never a download or archive site for ROM images. ultimate64.com: Gideon's firmware, linked, never shipped (T120 M1,
 # Alex 2026-10-23: "His .cfw we never ship, it lies with him. Just a link to it").
 LINK_HOSTS = ("vice-emu.sourceforge.io", "www.amigaforever.com", "www.c64forever.com", "www.virtualdub.org", "ultimate64.com")
+# Our own pages: the project and the cores' repositories, not GitHub as a whole.
+OWN = re.compile(r"https://github\.com/(Jondalar/TRX64U-MultiCore|trx64-mc)(/|$)")
 
 VICE = "https://vice-emu.sourceforge.io/"
 AMIGA_FOREVER = "https://www.amigaforever.com/"
@@ -30,7 +32,7 @@ def bad_links(text):
     """Every URL in text whose host is not in LINK_HOSTS."""
     bad = []
     for m in re.finditer(r"https?://([^/\s)>`\]\"']+)[^\s)>`\]\"']*", text):
-        if m.group(1).lower() not in LINK_HOSTS:
+        if m.group(1).lower() not in LINK_HOSTS and not OWN.match(m.group(0)):
             bad.append(m.group(0))
     return bad
 
@@ -43,14 +45,14 @@ CORES = [
          sources="cores/ddt_mandel/mono/core.toml (a large core without an application: no ROM list)"),
     dict(id="vc20", match=("vic-20", "vc20"), title="VIC-20", folder="vc20",
          files="`kernal.bin` 8,192, `basic.bin` 8,192, `char.bin` 4,096 bytes; NTSC: `kernal-ntsc.bin` 8,192", needed="all three; the NTSC Kernal for System Mode NTSC",
-         sources="cores/vc20/app/lib/vc20.cc (roms[], names and sizes); cores/vc20/app/lib/vc20_regs.h"),
+         sources="trx64-mc/vc20:cores/vc20/app/lib/vc20.cc (roms[], names and sizes); trx64-mc/vc20:cores/vc20/app/lib/vc20_regs.h"),
     dict(id="c264", match=("commodore 264", "c264", "c16"), title="Commodore 264 (C16, Plus/4)", folder="c16",
          files="`kernal.bin` and `basic.bin` 16,384 each; Plus/4: `3plus1lo.bin`, `3plus1hi.bin` 16,384 each; NTSC: `kernal-ntsc.bin` 16,384",
          needed="Kernal and Basic; the two function ROMs for the Plus/4; the NTSC Kernal for System Mode NTSC",
-         sources="cores/c264/app/lib/c264.cc (roms[], names and sizes); cores/c264/app/lib/c264_regs.h"),
+         sources="trx64-mc/c264:cores/c264/app/lib/c264.cc (roms[], names and sizes); trx64-mc/c264:cores/c264/app/lib/c264_regs.h"),
     dict(id="amiga1200", match=("amiga 1200",), title="Amiga 1200 (AGA, 68020)", folder="amiga",
          files="any `.rom` of 262,144 or 524,288 bytes (Kickstart); Auto takes 3.1", needed="one Kickstart (3.x for the hard disk)",
-         sources="cores/amiga1200/app/lib/amiga1200.cc (KS_VER_31, folder amiga); coreapp/src/romset.cc"),
+         sources="trx64-mc/amiga:cores/amiga1200/app/lib/amiga1200.cc (KS_VER_31, folder amiga); coreapp/src/romset.cc"),
     dict(id="c64scpu", match=("supercpu",), title="C64 with SuperCPU", folder="c64scpu",
          files="the SuperCPU ROM of 131,072, 65,536 or 262,144 bytes (`scpu64.rom`, `scpu.rom`, `supercpu.rom` or `scpu64-v2.04.rom`); "
                "`basic-901226-01.bin` (8,192), `kernal-901227-03.bin` (8,192), `chargen-901225-01.bin` (4,096); optional: the 1541 ROM "
@@ -60,39 +62,39 @@ CORES = [
     dict(id="c128", match=("commodore 128",), title="Commodore 128", folder="c128",
          files="one system ROM image of 73,728 bytes: `boot0.rom`, `c128.rom`, `c128-system.rom` or `c128_system.rom`; or VICE's six files `basic64-901226-01.bin`, `kernal64-901227-03.bin`, `kernal-318020-05.bin`, `basiclo-318018-04.bin`, `basichi-318019-04.bin`, `chargen-315079-01.bin`",
          needed="the system ROM image",
-         sources="cores/c128/app/lib/c128.cc (roms[]); cores/c128/app/lib/c128_regs.h (C128_ROM_BYTES)"),
+         sources="trx64-mc/c128:cores/c128/app/lib/c128.cc (roms[]); trx64-mc/c128:cores/c128/app/lib/c128_regs.h (C128_ROM_BYTES)"),
     dict(id="pet", match=("commodore pet",), title="Commodore PET", folder="pet",
          files="per model: BASIC (8,192 or 12,288), Editor (2,048), KERNAL (4,096), Characters (2,048 or 4,096) bytes, VICE's file names (`basic-4.901465-23-20-21.bin`, `edit-4-40-n-60Hz.901499-01.bin`, `kernal-4.901465-22.bin`, `characters.901640-01.bin` and the 2 / 1 / 8032 variants) or `basic.bin`, `edit.bin`, `kernal.bin`, `chargen.bin`; optional: disk drive DOS and controller ROMs, SuperPET Waterloo ROMs",
          needed="BASIC, Editor, KERNAL and Characters of the chosen model; the drive and Waterloo ROMs only for those features",
-         sources="cores/pet/app/lib/pet.cc (roms[], names and sizes)"),
+         sources="trx64-mc/pet:cores/pet/app/lib/pet.cc (roms[], names and sizes)"),
     dict(id="amiga", match=("amiga (ocs", "amiga 500"), title="Amiga (OCS/ECS, 68000)", folder="amiga",
          files="any `.rom` of 262,144 or 524,288 bytes (Kickstart); Auto takes 1.3", needed="one Kickstart",
-         sources="cores/amiga/app/lib/amiga.cc (variant table, Kickstart, folder); coreapp/src/romset.cc:39-126; app/loaders/kickstart.cc:11-58"),
+         sources="trx64-mc/amiga:cores/amiga/app/lib/amiga.cc (variant table, Kickstart, folder); coreapp/src/romset.cc:39-126; app/loaders/kickstart.cc:11-58"),
     dict(id="snes", match=("super nintendo",), title="Super Nintendo", folder="snes",
          files="none: the S-SMP's 64 byte boot ROM is embedded in the application",
          needed="nothing",
-         sources="cores/snes/app/lib/snes.cc (spc_ipl); cores/snes/rtl/NOTICE"),
+         sources="trx64-mc/nintendo:cores/snes/app/lib/snes.cc (spc_ipl); trx64-mc/nintendo:cores/snes/rtl/NOTICE"),
     dict(id="nes", match=("nintendo",), title="Nintendo Entertainment System", folder="nes",
          files="none", needed="nothing",
-         sources="cores/nes/app/lib/nes.cc:139-160 (no ROM list in the descriptor)"),
+         sources="trx64-mc/nintendo:cores/nes/app/lib/nes.cc:139-160 (no ROM list in the descriptor)"),
     dict(id="diag", match=("port diagnostics",), title="Port Diagnostics", folder="diag",
          files="none", needed="nothing",
          sources="cores/diag/app/lib/portdiag.cc (the folders `tests/`, `panels/`, `presets/` and `results/` under the core folder); T260 D6, P6; T239.5 D21 (the tests, panels and presets are the repository folder cores/diag/sd; a package and a pre-release carry them as SD/cores/diag/ (SD.zip), diag.cor does not, and a release bundle carries neither the core nor them); cores/diag/mono/core.toml (no ROM, no media)"),
     dict(id="zxnext", match=("spectrum next",), title="ZX Spectrum Next", folder="zxnext",
          files="`next.img`: a whole SD card image (FAT, MBR) with the Next's system files on it (any size the machine reads; it is written back)",
          needed="the image; without it the machine's boot ROM shows its own error",
-         sources="cores/zxnext/app/lib/zxnext.cc (mount_default, sd_card); cores/zxnext/app/lib/zxnext_regs.h"),
+         sources="trx64-mc/sinclair:cores/zxnext/app/lib/zxnext.cc (mount_default, sd_card); trx64-mc/sinclair:cores/zxnext/app/lib/zxnext_regs.h"),
     dict(id="neogeo", match=("neo geo",), title="SNK Neo Geo (MVS / AES)", folder="neogeo",
          files="`sp-s2.sp1` (MVS) or `neo-epo.sp1` (AES) or `uni-bios.rom`, 131,072 bytes each; `000-lo.lo` 65,536 bytes (zoom table); `sfix.sfix` 131,072 bytes; `romsets.xml`",
          needed="one BIOS, the zoom table and the fix ROM; a game set for anything to run",
-         sources="cores/neogeo/app/lib/neogeo.cc (roms); cores/neogeo/app/lib/neoset.cc"),
+         sources="trx64-mc/neogeo:cores/neogeo/app/lib/neogeo.cc (roms); trx64-mc/neogeo:cores/neogeo/app/lib/neoset.cc"),
     dict(id="zx", match=("spectrum",), title="ZX Spectrum 48K / 128K", folder="zx",
          files="`48.rom` 16,384 bytes (48K); `128.rom` 32,768 bytes (128K)", needed="one of the two (each gives its model)",
-         sources="cores/zx/app/lib/zx.cc (roms[]); cores/zx/app/lib/zx_regs.h (the sizes); coreapp/src/romfind.cc (sets)"),
+         sources="trx64-mc/sinclair:cores/zx/app/lib/zx.cc (roms[]); trx64-mc/sinclair:cores/zx/app/lib/zx_regs.h (the sizes); coreapp/src/romfind.cc (sets)"),
     dict(id="cpc", match=("amstrad",), title="Amstrad CPC 464 / 664 / 6128", folder="cpc",
          files="464: `os464.rom`, `basic464.rom`; 664: `os664.rom`, `basic664.rom`, `amsdos.rom`; 6128: `os6128.rom`, `basic6128.rom`, `amsdos.rom` (16,384 bytes each)",
          needed="the files of one model (a disk drive needs `amsdos.rom`)",
-         sources="cores/cpc/app/lib/cpc.cc (roms[]); cores/cpc/app/lib/cpc_regs.h (the sizes); coreapp/src/romfind.cc (sets)"),
+         sources="trx64-mc/cpc:cores/cpc/app/lib/cpc.cc (roms[]); trx64-mc/cpc:cores/cpc/app/lib/cpc_regs.h (the sizes); coreapp/src/romfind.cc (sets)"),
 ]
 
 
@@ -267,21 +269,6 @@ MEDIA = {
     "zxnext": "`.img` (Mount SD image and reset, Mount SD image; the whole card, written back into the file).",
 }
 
-KNOWN = {
-    "c64scpu": "**C64 with SuperCPU (large core, experimental):** *Run Disk* types `LOAD\"*\",8,1` and `RUN` through the keyboard matrix at READY (no board pass yet); *Load + run* of a `.prg` on the stick and *Mount & Run* of one inside a disk image place it into the 65816's own RAM and type RUN or SYS (Load + run: board pass 2026-11-15). *Metal Dust* scrolls without picture faults (board 2026-11-15). A large core replaces the whole FPGA: power off and on to come back.",
-    "pet": "**Commodore PET (large core, experimental):** starts on the board and runs demos (2026-11-11); the models and the cassette are not checked yet. Needs your own PET ROMs. A large core replaces the whole FPGA: power off and on to come back.",
-    "c264": "**Commodore 264:** runs on the board with sound (Plus/4). Cartridges are not tested. The 1541 disk drive is not there yet.",
-    "nes": "**NES:** the picture does not fill as much of the screen as it could.",
-    "zx": "**ZX Spectrum:** 128K shows a picture on the board; **48K stays black** (the fix is being built). Tapes with pulses shorter than 16 T-states (turbo loaders) are refused; there is no tape SAVE.",
-    "amiga1200": "**Amiga 1200 (large core):** AmigaVision runs on the board with sound. A large core replaces the whole FPGA: to come back to the boot menu, switch the power off and on.",
-    "c128": "**Commodore 128 (large core):** C128 and C64 mode with picture and sound on the board. A large core replaces the whole FPGA: power off and on to come back. *Busted Boulders* stops after the title screen (the left column is missing).",
-    "cpc": "**Amstrad CPC:** on the board 2026-11-18: the 464, 664 and 6128 boot, disks mount with and without a reset, CAT, programs load and run, SAVE writes back to the .dsk. There is no tape SAVE and no snapshot.",
-    "neogeo": "**SNK Neo Geo (large core):** never on the board. The machine is held while a sprite or fix word is late from the DDR2 (about 210,000 words in a 320 ms bench run); whether that is visible is open. A large core replaces the whole FPGA: power off and on to come back.",
-    "zxnext": "**ZX Spectrum Next:** never on the board; the CPU runs from the DDR2 behind a cache and waits on a miss, so the speed of a program that does not fit the cache is below the real machine's. 128K, +3 and Pentagon timing run 1.5 to 2.7 % fast (frame lock); no Sega 6-button pad, no SD pass-through.",
-    "snes": "**Super Nintendo (large core):** The ROM and RAM are in the DDR2 behind caches and the machine waits on a miss (about 1 % in the benches); no SA-1, Super FX, Cx4, SPC7110, S-DD1 or ST010/ST011 cartridges (a DSP-n game needs its firmware, section 5; Super Mario Kart with DSP-1 runs on the board); the keys for the buttons are a proposal.",
-    "vc20": "**VIC-20:** the common application is never on the board for it; the board retest of the current version is still open.",
-}
-
 
 def sha256(path):
     h = hashlib.sha256()
@@ -322,8 +309,7 @@ def render(a, cors, bit_len, alen, dest):
     w("- A C64 Ultimate (C64U). It is the only board on which the firmware is known to work. A C64C Ultimate can contain")
     w("  the XC7A100T FPGA. The firmware does not work with the XC7A100T.")
     w("- A USB stick formatted **FAT32 or exFAT**. An SD card works for cores and ROMs too.")
-    w("- An HDMI screen. The picture is HDMI only: this bitstream has no analog video pins, so composite")
-    w("  and S-video stay black with every core.")
+    w("- An HDMI screen, or one on the A/V port (RGB, S-Video, composite). The Neo Geo core has a picture on HDMI only.")
     w("- A PC to prepare the stick. Optional: a network cable, for the web page and FTP.")
     w("- A USB-Blaster, only for the way back if something goes wrong. You do not need it to install.")
     w("")
@@ -560,9 +546,8 @@ def render(a, cors, bit_len, alen, dest):
         w("- The board stays dark after an updater of another firmware (for example a firmware's own flash patch run inside a started firmware): the host recovery starts by itself at the next")
         w("  power-on, from its copy on the board's drive, the SD card or a USB stick. Put `hostrecovery.bin` in the root of a stick or the SD card, switch the power off and on, and wait")
         w("  about a minute. The host menu then says that it repaired the flash.")
-    for c in present:
-        if c["id"] in KNOWN:
-            w("- " + KNOWN[c["id"]])
+    w("- What is open in a core is in the [core overview](https://github.com/Jondalar/TRX64U-MultiCore/discussions/66) and in the README of the")
+    w("  core's repository (`https://github.com/trx64-mc`). The known issues of a release are in its release notes.")
     if any(c["id"] == "nes" for c in present):
         w("- The NES reads the C64's own hardware: joystick 1 and 2 give the directions and A, **space** is B")
         w("  (right shift on port 2), **F3** is Select (F7), **F1** is Start (F5). No USB pad yet.")

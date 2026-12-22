@@ -112,11 +112,11 @@ The example's own guides are in `docs/upstream/`: `layout.md`, `build-local.md`,
 The machine is the module in `cores/<id>/layer2_<id>.v`. Its port list is the list of the `layer2 l2` instance in the core's own copy of the host's `top.v`
 (`cores/<id>/mono/host/top.v`). `build_mono.tcl` renames the module to `layer2` (section 5), so that `top.v` instantiates it unchanged. There is no
 `contract/` and no port checker any more (T284): the host's `top.v` has no layer 2, and a core's copy is the only place that says which ports exist.
-Vivado is the check: a missing or extra port stops the flat build. `amiga1200`, `diag` and `ddt_mandel` have no `cores/<id>/layer2_<id>.v`. A core that
+Vivado is the check: a missing or extra port stops the flat build. `diag` and `ddt_mandel` have no `cores/<id>/layer2_<id>.v` (`diag`'s is `cores/diag/mono/layer2_diag.v`). A core that
 does not use a port leaves it unused and ties its outputs to the idle value.
 
 **Extra ports.** A port beyond that list is named in `layer2_extra` of `mono/core.toml` and needs a top that connects it. The CPC edits the `top.v` of its copy
-(`av_v60`, named in `cores/cpc/mono/host/FROM`, T259 D30). The C128 has a top of its own (`IEC_SRQ_I`, `IEC_SRQ_O`).
+(`av_v60`, named in `trx64-mc/cpc:cores/cpc/mono/host/FROM`, T259 D30). The C128 has a top of its own (`IEC_SRQ_I`, `IEC_SRQ_O`).
 
 The port groups that matter to a new core:
 
@@ -136,7 +136,7 @@ The port groups that matter to a new core:
 | LEDs, caps | `c64_leds`, `drive_leds_n[2:0]`, `host_caps` | `drive_leds_n`: bit 0 floppy, bit 1 hard disk  |
 
 `tools/check_layer2_pins.py` checks the pins of a non-C64 core: every `SLOT_*`, `slot_*` and `IEC_*` output tied to a constant, none of the slot or IEC
-inputs used, no C64 part instantiated. A large core runs it against its copy (`cores/cpc/sim/run_pins.sh` with `HOSTDIR=cores/cpc/mono/host`).
+inputs used, no C64 part instantiated. A large core runs it against its copy (`trx64-mc/cpc:cores/cpc/sim/run_pins.sh` with `HOSTDIR=cores/cpc/mono/host`, in that repository).
 
 ## 4. What the host files bring
 
@@ -187,7 +187,7 @@ A core does not see the board. It sees the ports. The host files of the core's c
 - Options: `--build-dir`, `--stop synth|place|route`, `--pack-cor --bit <bit> --app-bin <bin> [--out <cor>]` (calls `tools/pack_large_cor.sh`), `--pack`
   (the old `.cfw` through `tools/pack_cfw_mc.sh`). The C128's script also takes `--jtag`.
 
-`cores/cpc/mono/build_mono.tcl` is the pattern of `build_mono.tcl`:
+`trx64-mc/cpc:cores/cpc/mono/build_mono.tcl` is the pattern of `build_mono.tcl`:
 
 - Part `xc7a50tfgg484-1`. `set hd ../cores/cpc/mono/host`.
 - Environment: `TRX_BUILD`, `TRX_STOP`, `TRX_FEATURES` (`uci`, `jtag`, `streams`; they decide `NO_UCI`, `NO_JTAG_DBG`, `NO_STREAMS`), `TRX_DEFS`. It sets
@@ -195,13 +195,13 @@ A core does not see the board. It sees the ports. The host files of the core's c
 - It reads `gideon_vhdl.tcl` from `$hd`, the host's Verilog from `$hd` and the `cores/common` files.
 - It reads `layer2_cpc.v`, replaces `module layer2_cpc ` by `module layer2 ` (an error unless it occurs exactly once) and writes the result to
   `$bdir/layer2_mono.v`. It reads `cores/common/av_port.v`.
-- Constraints: `ddr2_pins`, `pins`, `gtp_pins` and `usb_pins` from `$hd`, and `cores/cpc/mono/avid_pins.xdc`.
+- Constraints: `ddr2_pins`, `pins`, `gtp_pins` and `usb_pins` from `$hd`, and `trx64-mc/cpc:cores/cpc/mono/avid_pins.xdc`.
 - `synth_design -top top`. The implementation pass uses `ExtraTimingOpt` and retries with `AltSpreadLogic_high` when WNS < 0. `trx_mtim_static`
   (`tools/vivado_lib.tcl`) runs the timing check. `write_bitstream $bdir/cpc_mono.bit` writes the result.
 
 Four cores have a top of their own (`cores/<id>/mono/top.v`): `c128`, `c64scpu`, `diag` and `ddt_mandel`. `diag` also has `mono/layer2_diag.v`;
-`ddt_mandel` has no layer-2 module. The C128's build (`cores/c128/mono/build_mono.tcl`) has its own top with `top.v.diff`, its source list in
-`cores/c128/core_sources.tcl`, its own `cache_cfg_pkg.vhd`, `uart_dma` pinned to block RAM, host modules replaced by stubs (`TRX_STUB`, `mono/stubs`),
+`ddt_mandel` has no layer-2 module. The C128's build (`trx64-mc/c128:cores/c128/mono/build_mono.tcl`) has its own top with `top.v.diff`, its source list in
+`trx64-mc/c128:cores/c128/core_sources.tcl`, its own `cache_cfg_pkg.vhd`, `uart_dma` pinned to block RAM, host modules replaced by stubs (`TRX_STUB`, `mono/stubs`),
 the switches `TRX_Z80`, `TRX_VDC`, `TRX_REU`, `TRX_TOP_OFF`, the files `c128_avout.v`, `av_port.v`, `av_guard.v`, and the extra constraints `avid_pins`
 and `iec_srq_pins`. The VIC-20 is the newest conversion (T284 G7). Its host copy is `host/` as is, with the file set of the C264's copy.
 
@@ -261,7 +261,7 @@ A large core must have the core's ROM as its `bootrom_pkg.vhd`. With the host's 
 boot magic and waits for JTAG. The core then starts with `Core program` = `SD card` and stays black with `Flash` (#392). The example's sync copies
 `host/bootrom_core_pkg.vhd` as `blocks/host/bootrom_pkg.vhd`. A fork made before that sync has the host's ROM: it merges the example's tag that has
 the sync, or it puts `host/bootrom_core_pkg.vhd` in `cores/<id>/override/host/bootrom_pkg.vhd` until that merge. The large cores of this tree keep
-their copies (`cores/<id>/mono/host/bootrom_pkg.vhd`). These are ROMs from before T290, without the fast start. The copy of `cores/vc20` is
+their copies (`cores/<id>/mono/host/bootrom_pkg.vhd`). These are ROMs from before T290, without the fast start. The copy of `trx64-mc/vc20:cores/vc20` is
 byte-identical to `host/bootrom_core_pkg.vhd`.
 
 ## 6. What can be taken over
@@ -277,10 +277,9 @@ byte-identical to `host/bootrom_core_pkg.vhd`.
 | The core application | the TRX64 SDK | [The TRX64 SDK, step by step](sdk-guide.md) |
 
 **Vendored third-party machines.** The MiSTer-derived and other third-party machines are copied unchanged by a script in `tools/`
-(`vendor_amstrad_mister.sh`, `vendor_atari800.sh`, `vendor_c16nano.sh`, `vendor_neogeo.sh`, `vendor_nes_mister.sh`, `vendor_snes.sh`,
-`vendor_zx_mister.sh`, `vendor_zxnext.sh`; `vendor_gideon.sh` for Gideon's tree) into `cores/<id>/rtl/`, with a `SHA256SUMS` (for example
-`cores/nes/rtl/SHA256SUMS`). `cores/<id>/rtl/NOTICE` describes the copy: upstream, commit, header terms, what was left out, what was changed. Anything the
-build needs in another form is **generated** from the pristine copy (`tools/nes_gen.py` makes `cores/nes/gen/`). Lint checks that `gen/` is what the
+(`vendor_gideon.sh` for Gideon's tree here; the scripts of the cores that left, T336 S9, are in their repositories: `vendor_amstrad_mister.sh`, `vendor_c16nano.sh`, `vendor_neogeo.sh`, `vendor_nes_mister.sh`, `vendor_snes.sh`, `vendor_zx_mister.sh`, `vendor_zxnext.sh`) into `cores/<id>/rtl/`, with a `SHA256SUMS` (for example
+`trx64-mc/nintendo:cores/nes/rtl/SHA256SUMS`). `cores/<id>/rtl/NOTICE` describes the copy: upstream, commit, header terms, what was left out, what was changed. Anything the
+build needs in another form is **generated** from the pristine copy (`tools/nes_gen.py` makes `trx64-mc/nintendo:cores/nes/gen/`). Lint checks that `gen/` is what the
 generator makes. The licence stays the upstream's: the NES, SNES and several others are GPL; our own code is GPL-3.0-or-later. Every origin and licence
 is a row of `PROVENANCE.md` and of the core's `NOTICE`. A core that adds a vendored part adds the row in the same commit. The licences meet per
 bitstream, so check what your core combines. No ROM, Kickstart or disk image goes into a core, a `.cor` or a release; `roms` in `core.toml` lists names
@@ -371,7 +370,28 @@ A new core does not go into this tree (see the top of this guide); it starts fro
 
 - `tools/core_toml.py` (`SCHEMA`, `delivery`) says a `"cfw"` core starts as a `.cfw` (`tools/pack_cfw_mc.sh`) and has no `.cor`. The pipeline packs a
   large `.cor` (`ci/package.sh`; `ci/lane.sh` step `package`, `tools/pack_large_cor.sh`) and ships no `.cfw`.
-- `cores/c128/mono/core.toml` (header and `delivery`) says the host starts the core as a `.cfw` and that it has no `.cor`. The pipeline packs a large
+- `trx64-mc/c128:cores/c128/mono/core.toml` (header and `delivery`) says the host starts the core as a `.cfw` and that it has no `.cor`. The pipeline packs a large
   `.cor` for it, as for every large core.
 - `ci/lint.sh`, before "large-core host copies (T164)", says the descriptor's `sources` cover the copy. `tools/check_large_copies.py` does not check
   that.
+
+## 12. After a change of shared code: the cores that left this tree
+
+The thirteen cores in `release/external_cores.txt` (T336 S9) build in repositories of their own under `github.com/trx64-mc`. They take the shared parts
+(the base app, `coreapp/`, `uicore/`, the host-platform blocks such as `hdmi_timing.v`, `cdce_mode.v`, the large-core host copy, the SDK) through
+`trx64-mc/sdk-foundation` and its blocks, pinned by `sdk.pin` / `blocks.pin` in each repository, not from this tree. A change here therefore gives those
+cores **no signal**: no run of theirs starts and nothing here turns red. It reaches a core only when the change is carried into sdk-foundation and the core
+moves its pin.
+
+- `hdmi_modes_amiga.vh` is generated by `tools/hdmi_modes.py amiga-gen`, but its two output paths (`AMIGA_VH`) name `cores/amiga` and `cores/amiga1200` of this
+  tree, which are gone, and `amiga-check` skips. The copies are `host/hdmi_modes_amiga.vh` in `trx64-mc/amiga` and the one in the sdk-foundation block
+  `blocks/host-platform/large-core-host/`. Nothing regenerates them by itself: whoever changes the mode table or the generator here writes both copies by hand
+  and says so in the commit.
+- `coreapp/gateware/host.toml` is the base TOML A of the large cores. Its blocks `hotkey_mask` and `overlay_mode_status` are no longer checked against RTL in
+  this tree (diag's host copy does not write them; `tests/rtl_check/test_rtl_check.py` pins that as seven known findings). The VIC-20 repositories
+  (`trx64-mc/vc20`, `trx64-mc/vc20-mega`) hold the RTL of a large core's host copy (`cores/vc20/mono/host/`) and the source list of `tools/rtl_check.py`
+  (`cores/vc20/app/rtl_check_sources.tcl`), but no step of theirs runs the check on these two blocks; a person who changes them runs `tools/rtl_check.py check`
+  against that copy by hand.
+- When the ROM rows or the name of a moved core change in its repository, three things here follow in the same change: `release/external_cores.txt`
+  (id, name, repository), `host/app/lib/romreq_table.inc` (the ROM rows the host asks for), and `CORES` / `PARAS` of `tools/release_notes_mc.py` (the media notes
+  of INSTALL.md). `tools/gen_roms_txt.py` (ROMS.txt) reads the first two.

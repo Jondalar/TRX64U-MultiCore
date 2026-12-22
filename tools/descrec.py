@@ -3435,7 +3435,7 @@ def merge_lib_menus(desc_blob, libs):
 
 
 # ---- the check against what the application exports (T104.2 D10) -------------------------------------------------------------------
-# The application exports its registry: one line per operation, one per state value, tab separated (tests/ui/export.py writes it from a ue2emu run, GET /v1/ops and GET /v1/state):
+# The application exports its registry: one line per operation, one per state value, tab separated (the list tests/coreapp/golden/ops_amiga1200.txt was written from a ue2emu run of the A1200's application, GET /v1/ops and GET /v1/state, and is frozen since the core left, T336 S9):
 #   op <TAB> name <TAB> arg:type:lo:hi:maxlen:label|label ...        type: int bool enum string path slot blob
 #   state <TAB> name
 # The checks are those of desc_check.cc / bindcheck.cc on the merged descriptor, made on the record, so a menu that names an operation the application

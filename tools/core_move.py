@@ -394,7 +394,7 @@ def baseline_envlimited(src, work):
     if src not in _BASELINE:
         d = os.path.join(work, "vc20drv")
         if not os.path.exists(os.path.join(d, "drv", "drvtab.h")):
-            merge_drv(os.path.join(ROOT, "cores", "vc20", "app", "gateware.toml"), os.path.join(ROOT, "cores", "vc20", "app", "sdk.toml"), d)
+            merge_drv(os.path.join(ROOT, "cores", "diag", "app", "gateware.toml"), os.path.join(ROOT, "cores", "diag", "app", "sdk.toml"), d)
         _BASELINE[src] = bool(syntax(src, os.path.join(d, "drv"), os.path.join(work, "b"), False))
     return _BASELINE[src]
 
@@ -641,7 +641,10 @@ def main(argv):
     if cmd == "gates" and cores:
         return 0 if gates(cores[0]) else 1
     if cmd == "sdkgaps":
-        rows = sdk_variants(os.path.join(ROOT, rest[0]) if rest else os.path.join(ROOT, "cores", "vc20", "app", "gateware.toml"), out or tempfile.mkdtemp(prefix="coremove_gaps."))
+        if not cores:
+            print("sdkgaps needs the path of a gateware.toml (relative to the tree)", file=sys.stderr)
+            return 2
+        rows = sdk_variants(os.path.join(ROOT, cores[0]), out or tempfile.mkdtemp(prefix="coremove_gaps."))
         for r in rows:
             print("%s: %s: %s" % r)
         print("sdkgaps: %d break(s)" % len(rows))

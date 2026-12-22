@@ -89,11 +89,13 @@ check("g verilog: /* synthesis */ block", not same("t.v", "wire a /* synthesis k
 check("g verilog: case-insensitive", not same("t.v", "// SYNTHESIS translate_off\nwire a;\n", "wire a;\n"))
 check("g verilog: plain comment still cut", same("t.v", "wire a; // fanout\n", "wire a;\n"))
 check("g c: #pragma stays code, // pragma-comment kept", not same("m.c", "int x; // pragma foo\n", "int x;\n"))
-if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cores/c264/rtl/src/t65/T65_ALU.vhd")):
-    alu = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cores/c264/rtl/src/t65/T65_ALU.vhd"), "rb").read().decode("latin-1")
-    check("g T65_ALU.vhd: a translate_off line removed moves the hash", not same("T65_ALU.vhd", alu, re.sub(r"--synthesis translate_off\r?\n", "", alu, count=1)))
-    check("g T65_ALU.vhd: a translate_on line removed moves the hash", not same("T65_ALU.vhd", alu, re.sub(r"--synthesis translate_on\r?\n", "", alu, count=1)))
-    check("g T65_ALU.vhd: a plain comment line added is the same", same("T65_ALU.vhd", alu, "-- a new remark\n" + alu))
+# a VHDL file with the synthesis pragmas as a vendor core writes them (the T65 ALU of the C264 core was the real file of this check until T336 S9 took the core out of the tree)
+alu = ("library ieee;\r\nuse ieee.std_logic_1164.all;\r\nentity alu is port (a : in std_logic; q : out std_logic); end alu;\r\narchitecture rtl of alu is\r\nbegin\r\n"
+       "--synthesis translate_off\r\n  assert a = '0' or a = '1' report \"x\" severity note;\r\n--synthesis translate_on\r\n  q <= a;  -- the output\r\n"
+       "--synthesis translate_off\r\n  assert false report \"y\" severity note;\r\n--synthesis translate_on\r\nend rtl;\r\n")
+check("g T65_ALU.vhd: a translate_off line removed moves the hash", not same("T65_ALU.vhd", alu, re.sub(r"--synthesis translate_off\r?\n", "", alu, count=1)))
+check("g T65_ALU.vhd: a translate_on line removed moves the hash", not same("T65_ALU.vhd", alu, re.sub(r"--synthesis translate_on\r?\n", "", alu, count=1)))
+check("g T65_ALU.vhd: a plain comment line added is the same", same("T65_ALU.vhd", alu, "-- a new remark\n" + alu))
 # (h) whitespace inside multi-line literals is data
 check("h sh: blank line in a heredoc", not same("r.sh", "cat <<E\na\n\nb\nE\n", "cat <<E\na\nb\nE\n"))
 check("h sh: trailing blank in a heredoc", not same("r.sh", "cat <<E\na  \nE\n", "cat <<E\na\nE\n"))
@@ -129,7 +131,7 @@ with tempfile.TemporaryDirectory() as _t:
         check("j a plain directory is an error", True)
     os.chdir(_cwd)
 # k documentation never enters a key (2026-11-15)
-for pth in ("cores/c64scpu/mono/host/FROM", "a/README", "a/README.txt", "x/PROVENANCE.md", "vendor/LICENSE-APACHE", "v/LICENCE", "v/COPYING", "docs/x.md"):
+for pth in ("cores/diag/mono/host/FROM", "a/README", "a/README.txt", "x/PROVENANCE.md", "vendor/LICENSE-APACHE", "v/LICENCE", "v/COPYING", "docs/x.md"):
     check("k is_doc " + pth, ch.is_doc(pth))
 for pth in ("a/top.v", "a/FROMAGE.v", "a/readme.v", "a/build.tcl", "a/x.mem", "a/README.v", "a/LICENSE.sv", "a/PROVENANCE.vhd", "a/COPYING.c"):
     check("k not is_doc " + pth, not ch.is_doc(pth))

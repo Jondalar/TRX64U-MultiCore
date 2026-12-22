@@ -1,0 +1,112 @@
+# Fixture of the host's ROM tests (tests/hostapp/run.sh: test_coremaint, test_wizard, test_coretable): the PET's four ROMs with many names each, T294 review S4.
+# T336 S9: the core's own description left this tree (github.com/trx64-mc); this is its [core] and ROM sections as they were on 2026-12-22 (the record's `core` and `rom`
+# parts compile to the same values as the full description), without the TOML A, the settings and the menu the host's tests do not read. Frozen: change it only with the test that reads it.
+
+[core]
+id = "PET1"
+name = "Commodore PET"
+title = "Commodore PET"
+short_title = "PET"
+folder = "pet"
+store = "PET Settings"
+min_contract = 1
+reset_ms = 20
+service_op = "pet.service"
+service_period_ms = 20
+type_op = "pet.type_script"
+run_op = "pet.run_prg"
+caps = ["tape", "pad"]                 # the cassette 1 slot and the USB pads: the capabilities only let the word through the menu check
+
+# 640 x 400 shown 2 x 2 (1280 x 800), centred on 1920 x 1080; the buffers are the core's reset values of FB_BASE / FB_STRIDE
+[[rom]]
+role = "BASIC"
+names = ["basic-4.901465-23-20-21.bin", "basic-2.901465-01-02.bin", "basic-1.901439-09-05-02-06.bin", "basic4.bin", "basic2.bin", "basic.bin", "basic"]
+sizes = [8192, 12288]
+required = true
+put_op = "pet.put_basic"
+
+[[rom]]
+role = "Editor"
+names = ["edit-4-40-n-60Hz.901499-01.bin", "edit-4-40-n-50Hz.901498-01.bin", "edit-4-40-b-60Hz.ts.bin", "edit-4-80-b-60Hz.901474-03.bin", "edit-4-80-b-50Hz.901474-04.bin", "edit-2-n.901447-24.bin", "edit-2-b.901474-01.bin", "edit-1-n.901439-03.bin", "edit.bin"]
+sizes = [2048]
+required = true
+put_op = "pet.put_editor"
+
+[[rom]]
+role = "KERNAL"
+names = ["kernal-4.901465-22.bin", "kernal-2.901465-03.bin", "kernal-1.901439-04-07.bin", "kernal.bin", "kernal"]
+sizes = [4096]
+required = true
+put_op = "pet.put_kernal"
+
+[[rom]]
+role = "Characters"
+names = ["characters.901640-01.bin", "characters-2.901447-10.bin", "characters-1.901447-08.bin", "chargen.bin", "chargen", "characters.bin"]
+sizes = [2048, 4096]
+required = true
+put_op = "pet.put_char"
+
+# the disk drive's (optional: the drive setting names the pair that is put)
+[[rom]]
+role = "4040 DOS"
+names = ["dos4040-901468-14-16.bin", "dos4040.bin"]
+sizes = [12288]
+put_op = "pet.put_dos4040"
+
+[[rom]]
+role = "4040 controller"
+names = ["ctl4040.bin", "4040-controller.bin"]
+sizes = [2048]
+put_op = "pet.put_ctl4040"
+
+[[rom]]
+role = "8250 DOS"
+names = ["dos1001-901887+8-01.bin", "dos8250.bin", "dos1001", "dos1001.bin"]
+sizes = [16384]
+put_op = "pet.put_dos8250"
+
+[[rom]]
+role = "8250 controller"
+names = ["ctl8250.bin", "8250-controller.bin"]
+sizes = [2048]
+put_op = "pet.put_ctl8250"
+
+# the SuperPET's 6809 side (optional: the 6502 runs without them), VICE's names
+[[rom]]
+role = "Waterloo A000"
+names = ["waterloo-a000.901898-01.bin"]
+sizes = [4096]
+put_op = "pet.put_wl_a"
+
+[[rom]]
+role = "Waterloo B000"
+names = ["waterloo-b000.901898-02.bin"]
+sizes = [4096]
+put_op = "pet.put_wl_b"
+
+[[rom]]
+role = "Waterloo C000"
+names = ["waterloo-c000.901898-03.bin"]
+sizes = [4096]
+put_op = "pet.put_wl_c"
+
+[[rom]]
+role = "Waterloo D000"
+names = ["waterloo-d000.901898-04.bin"]
+sizes = [4096]
+put_op = "pet.put_wl_d"
+
+[[rom]]
+role = "Waterloo E000"
+names = ["waterloo-e000.901897-01.bin"]
+sizes = [4096, 2048]
+put_op = "pet.put_wl_e"
+
+[[rom]]
+role = "Waterloo F000"
+names = ["waterloo-f000.901898-05.bin"]
+sizes = [4096]
+put_op = "pet.put_wl_f"
+
+# ---- settings: bits of the core's registers. The SuperPET (model 5) is an 8032 plus its board; "2001 + BASIC 2" is the 2001 board with the 3032's ROM set and comes last so that
+# the stored settings of the other models keep their index. PET_MODEL's byte is the board (pet_hw_model)

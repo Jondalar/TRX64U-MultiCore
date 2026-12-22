@@ -8,6 +8,7 @@ version      = "0.2.0"
 app          = "none"          # T255 D6: no application runs; the .cor carries a 128 byte placeholder record (ci/package.sh)
 order        = 20
 delivery     = "cfw"
+pipeline     = false           # T338 (Alex, 2026-12-22): it never changes; the registry keeps the released file until its author builds it himself
 experimental = true            # every core is experimental (Alex 2026-11-18); built (run 45063655824), on the board 2026-11-23 (T255 D11)
 mono_env     = ["TRX_ENGINES=20"]
 sources      = ["cores/ddt_mandel", ":(exclude)cores/ddt_mandel/sim", ":(exclude)cores/ddt_mandel/mono/reports"]

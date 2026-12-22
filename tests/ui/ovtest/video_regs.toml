@@ -1,0 +1,7 @@
+# The registers of the overlay test's machine (T256 S5, T336 D8), appended by tests/ui/emu.py to a copy of the emulator profile of the core the feature runs on: the values the VIC-20 profile
+# carried while the overlay features ran on it. The offsets are those of the blocks machine and video in video_gateware.toml (0x101A00A0 and 0x101A00C0 of the core page).
+[regs]
+0x0A0 = 0x01                 # machine.ctrl: b0 reset_hold
+0x0C6 = 0xD0                 # video.fb_base 0x01D00000 (its reset value)
+0x0C7 = 0x01
+0x0CA = 0x10                 # video.fb_stride 0x00100000

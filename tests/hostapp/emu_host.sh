@@ -5,13 +5,13 @@
 #
 #   tests/hostapp/emu_host.sh <images dir> <out dir>
 #
-# T239.5 (step 12 of the host menu lane, S6, D18: EMU_OWN_APP=vc20): EMU_OWN_APP=<core> runs the kit's .cor with the app it was packed with (a core lane packed it
+# T239.5 (step 12 of the host menu lane, S6, D18; the core is diag since T336 D8): EMU_OWN_APP=<core> runs the kit's .cor with the app it was packed with (a core lane packed it
 # from the core's own app, linked from the SDK); its symbols are <images dir>/<core>.elf and nothing is swapped in. Unset: the shared app (coreapp.app) is swapped
-# into the kit's vc20.cor (the old pipeline). A core lane's own step 12 runs the core's app alone, without the host (tests/coreapp/emu/core_round.sh).
+# into the kit's diag.cor (the old pipeline). A core lane's own step 12 runs the core's app alone, without the host (tests/coreapp/emu/core_round.sh).
 # The round host -> core -> menu -> host is the same for every core of the kit (ci/emu_kit.sh --core <core>); what differs is the core's own data, read by
 # tools/ue2emu_core.py: a large core's IPROG and boot magic, the ID word and name the core app identifies, the modifier of its menu hotkey
-# (with RESTORE; the menu button when the core has no hotkey) and the stand-ins of the ROM files it needs. The host menu's own flows walk vc20.cor and run only
-# when the round's core is the VIC-20.
+# (with RESTORE; the menu button when the core has no hotkey) and the stand-ins of the ROM files it needs. The host menu's own flows walk the round's .cor
+# too (diag.cor in the matrix: they need a large .cor, its configs, a way into its menu and back, no machine) and run for every core of the round.
 # <images dir>: hostapp_emu.elf (ci/trxapps.sh: the host app built with HOSTAPP_EMU_FLASH) and coreapp.elf. <out dir>: the run's log, flash image and PNGs
 # (host-start.png, core-menu.png, host-back.png; the T187 picture flow: host-home, host-f8-list, host-picture-page, host-picture-applied; the T294 first start:
 # t294-first, t294-first-esc, t294-second; the T294 walk: t294-walk-1 .. t294-walk-7). The kit (ROMs, flash.bin, the cores' .cor files) is found as ci/lib.sh ue2emu_kit says (ci/emu_kit.sh, tools/ue2emu_kit.sh);
@@ -26,7 +26,7 @@ img="${1:?usage: emu_host.sh <images dir> <out dir>}"; out="${2:?usage: emu_host
 UE2EMU="${UE2EMU:-$ROOT/ci/ue2emu.sh}"
 skip() { echo "hostapp_emu SKIPPED out loud: $*" >&2; exit 77; }
 own="${EMU_OWN_APP:-}"
-core="${own:-vc20}"   # the core of the round
+core="${own:-diag}"   # the core of the round (diag: T336 D8, the host menu's tests need a large .cor with configs and a way back, not a machine)
 if [ -n "$own" ]; then
     [ -f "$img/hostapp_emu.elf" ] && [ -f "$img/$own.elf" ] || skip "no hostapp_emu.elf / $own.elf in $img (the host menu lane and the $own lane build them)"
 else
@@ -36,10 +36,7 @@ kit="$(ue2emu_kit)" || skip "no emulator kit (UE2EMU_KIT, tools/ue2emu_kit.sh)"
 [ -f "$kit/cors/$core.cor" ] || skip "kit $kit has no cors/$core.cor"
 # the profiles come from this tree (cores/<core>/app/ue2emu.toml through tools/ue2emu_core.py), never from the kit: a kit made earlier may hold an older one
 kprof="$(mktemp -d)"; trap 'rm -rf "$kprof"' EXIT
-for c in "$core" vc20; do
-    [ -f "$kit/cors/$c.cor" ] || continue
-    python3 -I "$ROOT/tools/ue2emu_core.py" profile "$c" "$kit/cors/$c.cor" "$kprof" > /dev/null || { echo "FAIL host->$core->menu->host: no profile of $c"; exit 1; }
-done
+python3 -I "$ROOT/tools/ue2emu_core.py" profile "$core" "$kit/cors/$core.cor" "$kprof" > /dev/null || { echo "FAIL host->$core->menu->host: no profile of $core"; exit 1; }
 # cname, prof, ident, hold, magic, start_ms (tools/ue2emu_core.py facts)
 facts="$(python3 -I "$ROOT/tools/ue2emu_core.py" facts "$core" "$kit/cors/$core.cor" "$kprof")" || { echo "FAIL host->$core->menu->host: no facts of the round"; exit 1; }
 eval "$facts"
@@ -56,7 +53,7 @@ img="$out/img"
 # the core file under test and the ELF the emulator reads its symbols from (EMU_OWN_APP above)
 cor_under_test() {   # cor_under_test OUT.cor
     if [ -n "$own" ] && [ -f "$img/$own.app" ]; then python3 "$ROOT/tools/cor_pack.py" replace-app "$kit/cors/$core.cor" --app "$img/$own.app" -o "$1" > /dev/null   # the core's app of this tree in the kit's .cor (tools/dev.sh emu: a cached kit .cor holds an older base)
-    elif [ -n "$own" ]; then cp "$kit/cors/$core.cor" "$1"; else python3 "$ROOT/tools/cor_pack.py" replace-app "$kit/cors/vc20.cor" --app "$img/coreapp.app" -o "$1" > /dev/null; fi
+    elif [ -n "$own" ]; then cp "$kit/cors/$core.cor" "$1"; else python3 "$ROOT/tools/cor_pack.py" replace-app "$kit/cors/$core.cor" --app "$img/coreapp.app" -o "$1" > /dev/null; fi
 }
 elf_under_test() {   # elf_under_test PROFILE_DIR: the app's ELF under the name the profile reads
     if [ -n "$own" ]; then cp "$img/$own.elf" "$1/coreapp.elf"; else cp "$img/coreapp.elf" "$1/"; fi
@@ -120,12 +117,6 @@ elif why="$(check_flow flow)"; then echo "PASS host->$core->menu->host: $how, ${
 else echo "FAIL host->$core->menu->host: $why (see $out/flow.log)"; FAIL=1; fi
 # the CI container and its /tmp go away with the job: a failed flow shows the end of its log here (runs 2119/2150 failed without it)
 [ "${FAIL:-0}" = 1 ] && [ -f "$out/flow.log" ] && { echo "--- last 60 lines of $out/flow.log"; tail -n 60 "$out/flow.log" | cut -c1-200; echo "---"; }
-if [ "$core" != vc20 ]; then
-    echo "SKIPPED out loud: the host menu's flows (T187 picture, T221 versions, T198 configs, T347 256 entries, T211 page keys, T294 first start, T294 walk) walk vc20.cor or need no core; the host menu lane runs them"
-    [ $FAIL = 0 ] && echo "tests/hostapp/emu_host: the round of $core passed" || { echo "tests/hostapp/emu_host: FAILED"; exit 1; }
-    exit 0
-fi
-
 # T187: the Picture flow of the host (own run, no core): boot menu (two-line rows of 36 px, one entry added from the stick with A), F8 settings list with the Picture row, the V key opens the Picture page,
 # RETURN on a mode applies it. The emulator has no mode request register (hv_gateware() is false: "the old firmware path"), so the 8 s question and the
 # revert do not exist here: the render bench (tests/hostapp/render, picnote_*.png) is their proof.
@@ -135,7 +126,7 @@ pic_flow() { printf 'wait 15000\nkey space\nwait 800\nkey f3\nwait 1500\nkey dow
 run_pic() {
     local w="$out/work-pic"
     rm -rf "$w"; mkdir -p "$w/cors" "$w/profiles" "$w/stick/cores"
-    cp "$kit/cors/vc20.cor" "$w/stick/cores/"   # the entry the home screen shows: A on the .cor in the browser adds it to the boot menu
+    cp "$kit/cors/$core.cor" "$w/stick/cores/"   # the entry the home screen shows: A on the .cor in the browser adds it to the boot menu
     pic_flow > "$w/flow.ctl"
     installed_flash "$out/pic-flash.bin" || return 1
     ( cd "$w" && nice -n 15 timeout 300 "$UE2EMU" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
@@ -158,9 +149,9 @@ else
 fi
 
 # ---- T198 S2/S3/S4/S6/D15: the config overlay through the real host application ------------------------------------------------------------------
-# The stick has two copies of the VIC-20 bundle: vc20.cor with 3 configs (Alpha, Bravo, Charlie) in cores/vc20/configs/ and vc20x.cor with 10 (Config 01..10).
-# The walk: F3 on vc20.cor RIGHT (overlay, PNG), A adds both cores to the boot menu, F1 (the "N configs" badges, PNG), RIGHT (3 configs, PNG), D on Bravo
-# (default), F5 (the badges and the Default config row, PNG), the 10-config overlay scrolled to its last row (PNG), then RETURN on Charlie in the vc20
+# The stick has two copies of the core's bundle: <core>.cor with 3 configs (Alpha, Bravo, Charlie) in cores/<core>/configs/ and <core>x.cor with 10 (Config 01..10).
+# The walk: F3 on <core>.cor RIGHT (overlay, PNG), A adds both cores to the boot menu, F1 (the "N configs" badges, PNG), RIGHT (3 configs, PNG), D on Bravo
+# (default), F5 (the badges and the Default config row, PNG), the 10-config overlay scrolled to its last row (PNG), then RETURN on Charlie in the <core>
 # overlay starts the core with that config: the core application's console line "[core] config Charlie: <path>" is the proof the hand-over page carried the name.
 cfg_nav() {
     local P="$out/cfg"
@@ -179,16 +170,16 @@ cfg_nav() {
 run_cfg_flow() {
     local w="$out/work-cfg"
     rm -rf "$w"; mkdir -p "$w/cors" "$w/profiles" "$w/stick/cores"
-    cor_under_test "$w/cors/vc20.cor" || return 1
-    cp "$w/cors/vc20.cor" "$w/stick/cores/"; cp "$w/cors/vc20.cor" "$w/stick/cores/vc20x.cor"
-    cp "$kprof/vc20.toml" "$w/profiles/"; elf_under_test "$w/profiles"
+    cor_under_test "$w/cors/$core.cor" || return 1
+    cp "$w/cors/$core.cor" "$w/stick/cores/"; cp "$w/cors/$core.cor" "$w/stick/cores/${core}x.cor"
+    cp "$kprof/$prof" "$w/profiles/"; elf_under_test "$w/profiles"
     local d n
-    for d in vc20 vc20x; do
+    for d in "$core" "${core}x"; do
         mkdir -p "$w/stick/cores/$d/roms" "$w/stick/cores/$d/configs"
-        head -c 8192 /dev/zero > "$w/stick/cores/$d/roms/basic.bin"; head -c 8192 /dev/zero > "$w/stick/cores/$d/roms/kernal.bin"; head -c 4096 /dev/zero > "$w/stick/cores/$d/roms/char.bin"
+        python3 -I "$ROOT/tools/ue2emu_core.py" roms "$core" "$w/stick/cores/$d/roms" > /dev/null || return 1
     done
-    for n in Alpha Bravo Charlie; do printf '# T198 emulator flow\n' > "$w/stick/cores/vc20/configs/$n.cfg"; done
-    for n in 01 02 03 04 05 06 07 08 09 10; do printf '# T198 emulator flow\n' > "$w/stick/cores/vc20x/configs/Config $n.cfg"; done
+    for n in Alpha Bravo Charlie; do printf '# T198 emulator flow\n' > "$w/stick/cores/$core/configs/$n.cfg"; done
+    for n in 01 02 03 04 05 06 07 08 09 10; do printf '# T198 emulator flow\n' > "$w/stick/cores/${core}x/configs/Config $n.cfg"; done
     cfg_nav > "$w/flow.ctl"
     installed_flash "$out/cfg-flash.bin" || return 1
     ( cd "$w" && nice -n 15 timeout 420 "$UE2EMU" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
@@ -199,7 +190,7 @@ run_cfg_flow() {
     return $rc
 }
 # T221: where a version is shown on the host: the boot menu list (a small and a large core, both with their SemVer), the chips (host, app), and the update ask of a
-# .txu (its bundle version, and the warning when it is older than the running bundle). The stick carries vc20.cor, a large amiga1200.cor and an app-only .txu of
+# .txu (its bundle version, and the warning when it is older than the running bundle). The stick carries the round's .cor, a large amiga1200.cor and an app-only .txu of
 # an older bundle (0.1.0); A on each .cor adds it, F1 shows the list, the .txu opens the ask (nothing is written: the flow quits at the question).
 semver_flow() { printf 'wait 2000\npng %s/semver-splash1.png\nwait 3000\npng %s/semver-splash2.png\nwait 10000\n' "$out" "$out"; printf 'key space\nwait 800\nkey f3\nwait 1500\nkey down\nwait 500\nkey down\nwait 500\nkey return\nwait 2000\n'
                 printf 'key down\nwait 500\nkey return\nwait 2000\nkey down\nwait 500\nkey a\nwait 12000\nkey down\nwait 500\nkey down\nwait 500\nkey a\nwait 3000\npng %s/semver-dbg.png\nwait 12000\n' "$out"   # the bundle check (SHA-256) takes its time
@@ -208,7 +199,7 @@ semver_flow() { printf 'wait 2000\npng %s/semver-splash1.png\nwait 3000\npng %s/
 run_semver() {
     local w="$out/work-semver"
     rm -rf "$w"; mkdir -p "$w/cors" "$w/profiles" "$w/stick/cores"
-    cp "$kit/cors/vc20.cor" "$w/stick/cores/"
+    cp "$kit/cors/$core.cor" "$w/stick/cores/"
     python3 -I - "$ROOT/tools" "$w/stick/cores" <<'PY' || return 1
 import struct, sys
 sys.path.insert(0, sys.argv[1])
@@ -216,7 +207,7 @@ import cor_pack as C, test_cor_pack as TC, txu_pack as X
 d = sys.argv[2]
 open(d + "/amiga1200.cor", "wb").write(C.pack_large("amiga1200", "Amiga 1200 (AGA)", "0.3.0-dev+85acf2b0", TC.full_bit(frames=2000), b"\x13" * 4096))
 app = b"\x5a" * 4096
-open(d + "/update_old.txu", "wb").write(X.pack(app=struct.pack("<III", 0x30000, len(app), 0x30000) + app, version="0.1.0-dev+0123abcd", commit="0123abcd0123abc"))
+open(d + "/b_update_old.txu", "wb").write(X.pack(app=struct.pack("<III", 0x30000, len(app), 0x30000) + app, version="0.1.0-dev+0123abcd", commit="0123abcd0123abc"))
 PY
     semver_flow > "$w/flow.ctl"
     installed_flash "$out/semver-flash.bin" || return 1
@@ -235,7 +226,7 @@ else echo "PASS T221 version flow: list with small and large core versions, upda
 
 run_cfg_flow; rc=$?
 if [ $rc -ne 0 ]; then echo "FAIL T198 config overlay flow: the emulator exited $rc (see $out/cfg.log)"; FAIL=1
-elif ! grep -aq '^\[core\] config Charlie: /USB0/cores/vc20/configs/Charlie.cfg' "$out/cfg.log"; then
+elif ! grep -aq '^\[core\] config Charlie: /USB0/cores/'"$core"'/configs/Charlie.cfg' "$out/cfg.log"; then
     echo "FAIL T198 config overlay flow: the core did not start with the config Charlie (no '[core] config Charlie:' line, see $out/cfg.log)"; FAIL=1
 else echo "PASS T198 config overlay flow: overlay, badges, default, 10-config scroll, start with Charlie (PNGs $out/cfg-*.png)"; fi
 
@@ -262,7 +253,7 @@ m256_nav() {
 run_menu_flow() {   # run_menu_flow NAME FILE-ON-FLASH SEED: the flow NAME_nav from a flash that holds SEED
     local w="$out/work-$1" i
     rm -rf "$w"; mkdir -p "$w/cors" "$w/profiles" "$w/stick/cores"
-    for i in 01 02 03; do cp "$kit/cors/vc20.cor" "$w/stick/cores/c$i.cor"; done
+    for i in 01 02 03; do cp "$kit/cors/$core.cor" "$w/stick/cores/c$i.cor"; done
     "$1_nav" > "$w/flow.ctl"
     installed_flash "$out/$1-flash.bin" && python3 -I "$ROOT/tests/updater/fatwrite.py" put "$out/$1-flash.bin" "$2" "$3" > /dev/null || return 1
     ( cd "$w" && nice -n 15 timeout 600 "$UE2EMU" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
@@ -327,10 +318,10 @@ core_page_nav() { nav
     printf 'usbkey pagedown\nwait 800\nusbkey pagedown\nwait 1500\npng %s/core-browse-pagedown2.png\nusbkey f1\nwait 1500\npng %s/core-browse-f1.png\nquit\n' "$out" "$out"; }
 run_core_page() {
     local w="$out/work-cpage" n
-    rm -rf "$w"; mkdir -p "$w/cors" "$w/profiles" "$w/stick/cores/vc20/roms" "$w/stick/many"
-    cor_under_test "$w/cors/vc20.cor" || return 1
-    cp "$w/cors/vc20.cor" "$w/stick/cores/"; cp "$kprof/vc20.toml" "$w/profiles/"; elf_under_test "$w/profiles"
-    head -c 8192 /dev/zero > "$w/stick/cores/vc20/roms/basic.bin"; head -c 8192 /dev/zero > "$w/stick/cores/vc20/roms/kernal.bin"; head -c 4096 /dev/zero > "$w/stick/cores/vc20/roms/char.bin"
+    rm -rf "$w"; mkdir -p "$w/cors" "$w/profiles" "$w/stick/cores/$core/roms" "$w/stick/many"
+    cor_under_test "$w/cors/$core.cor" || return 1
+    cp "$w/cors/$core.cor" "$w/stick/cores/"; cp "$kprof/$prof" "$w/profiles/"; elf_under_test "$w/profiles"
+    python3 -I "$ROOT/tools/ue2emu_core.py" roms "$core" "$w/stick/cores/$core/roms" > /dev/null || return 1
     for n in $(seq -w 1 80); do printf 'x\n' > "$w/stick/many/file$n.txt"; done
     core_page_nav > "$w/flow.ctl"
     installed_flash "$out/cpage-flash.bin" || return 1

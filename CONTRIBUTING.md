@@ -24,7 +24,7 @@ For these, issues, enhancement requests and pull requests are welcome.
 The other cores are experimental: Amiga (OCS/ECS), Amiga 1200, C128, C16/Plus4,
 C64 with SuperCPU, CPC, Neo Geo, NES, PET, SNES, VIC-20, ZX Spectrum and ZX Spectrum Next. They show how a core
 is built on the host and the generic core application. They are also an invitation to the community to make
-something of them, in a repository of their own (see [New cores](#new-cores)).
+something of them, in a repository of their own (see [New cores](#new-cores)). Their source is in repositories of the organisation [trx64-mc](https://github.com/trx64-mc) since T336 (`amiga`, `c128`, `c264`, `c64scpu`, `cpc`, `neogeo`, `nintendo`, `pet`, `sinclair`, `vc20`); a pull request for the code of one of them goes there, not here. Faults are still reported here, with the form.
 
 **Experimental cores come without any guarantee.** No fix, no answer and no release date is promised.
 

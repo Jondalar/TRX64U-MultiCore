@@ -62,7 +62,7 @@ def plain(label):
 
 
 class Ctx:
-    def __init__(self, with_emulator=True, core="amiga1200"):
+    def __init__(self, with_emulator=True, core="diag"):
         self.with_emulator = with_emulator
         self.core = core
         self.noted = None
@@ -118,8 +118,6 @@ class Ctx:
         if s['menu_open']:
             self.press("RUN/STOP")
             s = self.refresh()
-            if s['menu_open'] and self.emu.core in ("nes", "snes", "neogeo"):     # the NES with no cartridge loaded keeps its menu (the top bar says WAITING): that is the state the scenario starts from
-                return self.settle()
             if s['menu_open']:
                 raise AssertionFailed("RUN/STOP did not close the menu")
         for _ in range(12):
@@ -769,18 +767,6 @@ def then_packs(c):
         raise AssertionFailed("packing was refused: %s" % out)
 
 
-# ---- the ABI list: what the image exports to a menu description -----------------------------------------------------------------------
-@step(r'the build exports the operations and states of "([^"]+)"')
-def then_exports(c, path):
-    import difflib
-    import export
-    want = open(os.path.join(ROOT, path)).read().splitlines()
-    got = export.export_text(c.emu).splitlines()
-    if want != got:
-        diff = [l for l in difflib.unified_diff(want, got, "golden", "build", lineterm="", n=0) if not l.startswith(("---", "+++", "@@"))]
-        raise AssertionFailed("%s is not what the build exports (%d lines against %d); first differences: %s" % (path, len(want), len(got), " | ".join(diff[:6])))
-
-
 # ---- T256: the overlay service: the PAUSED tag, the still behind it, the open menu over the still, an element of a library (tests/ui/features*/overlay*.feature) -------------------
 @step(r'the machine is paused with the menu closed')
 def machine_paused(c):
@@ -845,7 +831,7 @@ def picture_not_tag_of(c, name, tagpic):
         raise AssertionFailed("%d of the %d pixels of the tag's text are bright in %s too: the tag is drawn over the open menu" % (same, len(text), name))
 
 
-# ---- T256 S3, S5, S10: a library of our own (tests/ui/ovtest) calls the service through the SDK group; the emulator runs the SDK example's app it is linked into, on the profile vc20 (`# core: vc20+ovtest`) ------------------
+# ---- T256 S3, S5, S10: a library of our own (tests/ui/ovtest) calls the service through the SDK group; the emulator runs the SDK example's app it is linked into, on the profile diag (`# core: diag+ovtest`) ------------------
 def _lib_op(c, name):
     """The test library's operation over REST. A 404 is an app that did not link the library: the log of the emulator says why."""
     import urllib.error

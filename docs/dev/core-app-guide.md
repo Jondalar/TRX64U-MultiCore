@@ -16,8 +16,8 @@ worked example of an outside core owner (sections 13 to 26).
 
 - **In-tree core** (sections 1 to 11). The descriptor is C++ in `coreapp/cores/<name>.cc` and is compiled into the shared app: one image,
   `coreapp.bin`, linked with `coreapp/libs/shared.toml` and `coreapp/gateware/shared.toml`; `ci/trxapps.sh` copies it to
-  `dist/coreapps/<core>.app` for every name in `BLUEPRINT_CORES`. The VIC-20 is in-tree with an app of its own (T239.3 V-4, V-5): its code is the
-  library `cores/vc20/app/lib/vc20.cc`, and its app is linked from the SDK package by its TOML B `cores/vc20/app/sdk.toml` (`tools/sdk_core_app.sh`).
+  `dist/coreapps/<core>.app` for every name in `BLUEPRINT_CORES`. The VIC-20 was in-tree with an app of its own (T239.3 V-4, V-5; since T336 S9 it is in `trx64-mc/vc20`): its code is the
+  library `trx64-mc/vc20:cores/vc20/app/lib/vc20.cc`, and its app is linked from the SDK package by its TOML B `trx64-mc/vc20:cores/vc20/app/sdk.toml` (`tools/sdk_core_app.sh`).
 - **SDK core** (sections 13 to 26). Nothing of the core is compiled into a shared image. The core is its description record (record 6 of its `.cor`:
   a UI TOML and an API TOML); its code is a library that exports the core hooks; its app is linked from the SDK's base archive with the core's own
   TOML A (the gateware) and TOML B (the linked libraries); the owner packs, tests and delivers the `.cor`. The SDK ships no app image (SDK:
@@ -160,7 +160,7 @@ The base registers itself, so a descriptor can name them without registering any
 `machine.restart` (`boot.cc`), `board.power_cycle`, `board.power_off` (`power.cc`, T305), `settings.*`, `menu.browse`, `app.open`, `picture.apply`, `scale.apply`, `smooth.apply`, `follow.apply`, `volume.apply`,
 `tone.apply`, `pad.*` and `led.load` (`engines.cc`). Not the base's: `disk.create` is registered by the library `newdisk` for a core whose caps name
 `floppy` or `sio` (SDK: `api.md` 9.5.13), so an app whose TOML B does not link `newdisk` has no such operation; the memory operations
-`machine.read_mem` and `machine.write_mem` are the macro `MEM_OPS` (`memops.h`) that a core's own contributor calls (`cores/amiga/app/lib/amiga.cc`; trx64u
+`machine.read_mem` and `machine.write_mem` are the macro `MEM_OPS` (`memops.h`) that a core's own contributor calls (`trx64-mc/amiga:cores/amiga/app/lib/amiga.cc`; trx64u
 registers them in its library).
 
 ## 4. Settings
@@ -182,7 +182,7 @@ struct Setting { key, values, nvalues, def, when, apply, bind, base, group, kind
      not when a live change commits a register.
   3. neither: the item that chooses the member of the core's `romset` (`choice_key`); the reload applies it.
 
-The VIC-20 (`cores/vc20/app/lib/vc20.cc`, excerpt) binds three settings to register bits and one to an operation; the 1541 rows come from a shared macro:
+The VIC-20 (`trx64-mc/vc20:cores/vc20/app/lib/vc20.cc`, excerpt) binds three settings to register bits and one to an operation; the 1541 rows come from a shared macro:
 
 ```cpp
 static const RegBind b_exp  = { VC20_RAM_EXT, 0, 0x1F, exp_bytes };     // value -> byte through a table
@@ -205,7 +205,7 @@ gateware has the Frame follow register (`PictureEnv::follow`, 0x4F02) and the co
 `Off`/`On`, default `Off`, live, group `video`, operation `follow.apply`). `volume_extend` adds *Volume* (`VOLUME_KEY`, 0 to 200 % in steps of 5, the
 host's master gain) and `tone_extend` adds *Tone* (`TONE_KEY`: Flat / Bass boost / Treble boost, the host's shelf filter) right after it, **only when the
 app is linked against a TOML A with the base block `audio_master`** (T239.3 D36: `volume.cc` and `tone.cc` return at once under `#ifndef
-DRV_HAS_audio_master`; SDK: `api.md` 6.17.5.7). The VIC-20's app names the block in its `base_blocks` (`cores/vc20/app/sdk.toml`) and has both rows.
+DRV_HAS_audio_master`; SDK: `api.md` 6.17.5.7). The VIC-20's app names the block in its `base_blocks` (`trx64-mc/vc20:cores/vc20/app/sdk.toml`) and has both rows.
 trx64u's TOML A has no such block, because `c64_basic` decodes no master volume or tone, so trx64u has neither row (a decided gap). Where the block is
 linked, nothing is refused: a descriptor that declares `Volume` or sets `own_volume` gets no generic Volume row, one that declares `Tone` or sets
 `no_tone` no Tone row; `own_volume` does not remove *Tone*. SHIFT+ and SHIFT- on the menu run the operation `volume.change` (`volume.cc`; the key rows
@@ -300,7 +300,7 @@ static const FileType filetypes[2 + CBM1541_NFILETYPES] = {
 - A core can describe its menu as data instead of C++ tables: a UI TOML (`menu.toml`), compiled by `tools/descrec.py` into the `.cor`'s record 6
   (`descrec.h`).
 - A core can also describe the rest of its descriptor as data (T239.3 D17, record version 6): identity, ROMs, video and freeze, hotkeys, mount slots,
-  the register bits of a setting (`reg_bind`) and the name of the library that is its code (`hooks`). `cores/vc20/app/desc.toml` and TRX64-Ultimate:
+  the register bits of a setting (`reg_bind`) and the name of the library that is its code (`hooks`). `trx64-mc/vc20:cores/vc20/app/desc.toml` and TRX64-Ultimate:
   `software/trx64u/base/desc.toml` are examples; `descrec_core` (`descrec.cc`) makes the `CoreDesc` of the record and `BundleDescSource` (`bundle.h`) finds
   it in the bundle when no descriptor is compiled in (`start_identify`). Function hooks (`init`, `release`, `register_ops`, the media write-back, the
   mount slot's three functions) are code: from `DescCode` (`descrec.h`) for an in-tree core, from the library `hooks` names (`CoreHooks`, `core_hooks.h`)
@@ -357,7 +357,7 @@ stays the resolutions the screen names, at the machine's rate (`video_modes_hdmi
 
 **Freeze.** `FreezeDesc { reg_status, mask, timeout_ms, word }`. Opening the menu stops the machine (`CoreIo::stop`, the host's `C64_STOP`), waits until the
 core reports PAUSED in its status register (200 ms), switches the pixel layer to the menu, and on leaving gives the machine back exactly (`freeze.h`). The
-core must honour the stop: the NES (`cores/nes/trx/nes_core.v`) pauses on `halt_req` and CTRL b1 and reports it in STATUS b1 (`corepaused`).
+core must honour the stop: the NES (`trx64-mc/nintendo:cores/nes/trx/nes_core.v`) pauses on `halt_req` and CTRL b1 and reports it in STATUS b1 (`corepaused`).
 `reg_status` is a register number of the core window, read with `io->rd` (`freeze.cc`); it is not a name of the TOML A.
 
 **Overlay.** A library or app draws over the running picture through `api->overlay` (`SvcOverlay`, T256): elements, `frame` (the frame the machine drew last,
@@ -431,8 +431,8 @@ share a gateware ID and are told apart by the bundle's name).
 
 ## 9. A worked example: nes
 
-A small console: a cartridge slot, USB pads, three settings, three tasks. The core has an app of its own (`cores/nes/app`: `sdk.toml`, `gateware.toml`, `desc.toml`, the library in `lib/`);
-the registers are named through the driver table of its TOML A, not by number. `cores/nes/app/lib/nes_regs.h` (an excerpt):
+A small console: a cartridge slot, USB pads, three settings, three tasks. The core has an app of its own (`trx64-mc/nintendo:cores/nes/app`: `sdk.toml`, `gateware.toml`, `desc.toml`, the library in `lib/`);
+the registers are named through the driver table of its TOML A, not by number. `trx64-mc/nintendo:cores/nes/app/lib/nes_regs.h` (an excerpt):
 
 ```c
 #define NES_OFS(addr)   ((addr) - DRV_ident_ADDR)
@@ -446,7 +446,7 @@ the registers are named through the driver table of its TOML A, not by number. `
 #define NES_FB_STRIDE   NES_OFS(DRV_nes_video_fb_stride_ADDR)
 ```
 
-`cores/nes/app/lib/nes.cc` (the hooks, then the descriptor with its first fields):
+`trx64-mc/nintendo:cores/nes/app/lib/nes.cc` (the hooks, then the descriptor with its first fields):
 
 ```cpp
 static int nes_init(CoreCtx *c, char *, int)    { c->io->wr(NES_CTRL, NES_CTRL_HOLD); c->io->mode_reset(true);  return 0; }
@@ -467,7 +467,7 @@ const CoreDesc nes_desc = {
 The positional initialiser follows the order of `CoreDesc` in `desc.h`; fields added later (the end of the struct) stay zero. The picture is 256 x 224 at scale 3 =
 768 x 672, centred on 1920 x 1080 (x0 = 576, y0 = 204).
 
-The gateware half is `cores/nes/layer2_nes.v`: the register block `cores/nes/trx/nes_regs.v` answers the ID bytes `N E S _` at 000-003, its STATUS holds
+The gateware half is `trx64-mc/nintendo:cores/nes/layer2_nes.v`: the register block `trx64-mc/nintendo:cores/nes/trx/nes_regs.v` answers the ID bytes `N E S _` at 000-003, its STATUS holds
 the reset and the pause bits, and the picture goes as RGB565 into the DDR2 through the `e_*` port.
 
 ### Registering an in-tree core: the checklist
@@ -647,7 +647,7 @@ An SDK core has two kinds of library (section 6), and decides per function which
 compiled into the app (an SDK core has none, so the core table is empty and the start makes the descriptor from record 6); `base_sources`, files of the
 package's `coreapp/cores` the base needs (trx64u: `portdiag.cc`, because `run.cc` calls `portdiag_attach`); `sources`, the core's own. A core whose
 TOML A holds only its own blocks also names `toml_a`, and in `base_blocks` the blocks of the package's `gateware/<base_toml_a>` (default `shared.toml`)
-that its link takes in (the VIC-20: `cores/vc20/app/sdk.toml`, with `host.toml`). `[[library]]` entries are copied from the catalog `libs/shared.toml`
+that its link takes in (the VIC-20: `trx64-mc/vc20:cores/vc20/app/sdk.toml`, with `host.toml`). `[[library]]` entries are copied from the catalog `libs/shared.toml`
 for the shared libraries the core uses, or name the core's own sources found in `--src` directories. `[sizes]` sets the registry and record maxima
 (`python3 tools/app_build.py table` lists the keys and defaults). An app has none of the code of a library its TOML B does not name: `api->lib->find`
 finds no table for it and its operations are not registered. trx64u links `c64cart`, `cbm1541` (`capability = "drive_a"`: keep `drive_a` in the caps or
