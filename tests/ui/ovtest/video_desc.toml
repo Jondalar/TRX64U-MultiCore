@@ -1,5 +1,5 @@
 # The picture and freeze sections of the overlay test's description (T256 S5, T239.5 D19), appended by build.sh to a copy of the SDK example's app/desc.toml (which has none: the example draws no
-# picture). The VIC-20's values (cores/vc20/app/desc.toml); the registers are the blocks of video_gateware.toml.
+# picture). The VIC-20's picture values (the test machine's geometry; the VIC-20's own description lives in trx64-mc/vc20 since T336 S9); the registers are the blocks of video_gateware.toml.
 [video]
 w = 376
 h = 283

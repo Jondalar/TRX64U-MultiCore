@@ -51,7 +51,7 @@ class EmuError(Exception):
 
 class Emu:
     def __init__(self, log=None, core="amiga1200"):
-        core, _, flags = core.partition("+")  # T256, T239.5 D19: "vc20+ovtest" is the vc20 profile with the SDK example's app linked with the overlay test library and the .cor of its element (tests/ui/ovtest, fixtures.make_ovtest_cor)
+        core, _, flags = core.partition("+")  # T256, T239.5 D19: "diag+ovtest" is the diag profile with the SDK example's app linked with the overlay test library and the .cor of its element (tests/ui/ovtest, fixtures.make_ovtest_cor)
         self.ovtest = "ovtest" in flags.split("+")
         self.core = core                     # "amiga1200" or "nes" ... (the profiles cores/<core>/app/ue2emu.toml)
         self.token = None
@@ -96,7 +96,16 @@ class Emu:
                "--hostfwd", "tcp:127.0.0.1:%d:80" % REST_PORT]
         # no C64 in the machine; the core folder is on the stick (fixtures.make_stick), the profile answers the gateware's registers
         cmd[cmd.index("--c64-roms"):cmd.index("--c64-roms") + 2] = ["--c64", "none"]
-        cmd += ["--core", os.path.join(ROOT, "cores", self.core, "app", "ue2emu.toml"), "--handover", "video=" + os.environ.get("UI_VIDEO", "720p")]
+        profile = os.path.join(ROOT, "cores", self.core, "app", "ue2emu.toml")
+        if self.ovtest:
+            # T336 D8: the overlay test's machine is the profile of the core it runs on plus the registers of the test machine's picture and hold (tests/ui/ovtest/video_regs.toml: the offsets of
+            # video_gateware.toml); the core's own profile does not describe a machine, so a copy gets them
+            profile = os.path.join(WORK, "ovtest_profile.toml")
+            with open(os.path.join(ROOT, "cores", self.core, "app", "ue2emu.toml")) as f, open(os.path.join(fixtures.OVTEST_DIR, "video_regs.toml")) as g:
+                text = f.read() + "\n" + g.read()
+            with open(profile, "w") as f:
+                f.write(text)
+        cmd += ["--core", profile, "--handover", "video=" + os.environ.get("UI_VIDEO", "1080p" if self.ovtest else "720p")]     # the overlay test machine's picture (video_desc.toml: x0 396, y0 115, scale 3) and the element's place are the 1080p canvas's
         cmd += os.environ.get("UI_EMU_ARGS", "").split()      # e.g. UI_EMU_ARGS="--log io" (T210: the register writes of the first frames)
         self.log = open(self.logpath, "w")
         self.proc = subprocess.Popen(cmd, stdout=self.log, stderr=subprocess.STDOUT, cwd=WORK)

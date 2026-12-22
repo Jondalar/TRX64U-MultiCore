@@ -13,6 +13,7 @@ import time
 import traceback
 
 import emu
+import fixtures
 import steps
 from steps import AssertionFailed
 
@@ -128,7 +129,12 @@ def main(argv):
     for p in files:
         f = parse(p)
         core = f.core.partition("+")[0]
-        if f.needs_emulator and not os.environ.get("COREAPP_" + core) and emu.own_app(core):
+        ovtest = "ovtest" in f.core.split("+")[1:]       # an overlay feature runs the SDK example's app (OVTEST_APP), not the core's own image
+        if f.needs_emulator and ovtest and not os.path.exists(fixtures.ovtest_app(core)):
+            print("Feature: %s   (%s, %s)\n  SKIPPED out loud: no image of the overlay test app - OVTEST_APP=<file>, or tests/ui/ovtest/build.sh <SDK package> (the matrix job ovtest-emu has it)" % (f.name, os.path.basename(f.path), f.core))
+            skipped.append(os.path.basename(f.path))
+            continue
+        if f.needs_emulator and not ovtest and not os.environ.get("COREAPP_" + core) and emu.own_app(core):
             # T239.5 D13: the core has left the shared image; its features need its own image (tools/dev.sh builds only the shared one)
             print("Feature: %s   (%s, %s)\n  SKIPPED out loud: the core has an app of its own - give its image as COREAPP_%s" % (f.name, os.path.basename(f.path), f.core, core))
             skipped.append(os.path.basename(f.path))

@@ -1,4 +1,4 @@
-# core: vc20+ovtest
+# core: diag+ovtest
 Feature: A library's element on a core that draws its picture on the pixel layer (T256 S5, D1): none while the machine runs, shown over the kept picture while it stands (the test library of tests/ui/ovtest)
 
   Scenario: S5 - a running layer core shows no element

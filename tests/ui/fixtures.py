@@ -133,6 +133,8 @@ def make_stick(stick, roms_dir, core="amiga1200", ovtest=False):
         return
     if core == "diag":                               # T260 D6: the diag core's tests, panels and presets are the folder cores/diag/sd of the repository, copied to the card as a tester does by FTP
         shutil.copytree(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "cores", "diag", "sd"), os.path.join(stick, "cores", "diag"))
+        if ovtest:                                   # T336 D8: the overlay features run on diag's profile (the .cor of the test element is the only core file they need)
+            make_ovtest_cor(stick, core)
         return
     if core == "nes":
         # a core with no drives and no ROM set: the core folder holds nothing, the games folder one cartridge image (iNES header, 16 KiB PRG, 8 KiB CHR of zeros)
@@ -144,16 +146,16 @@ def make_stick(stick, roms_dir, core="amiga1200", ovtest=False):
 
 
 # T256: the overlay features (S3, S5, S10) run the SDK's example app linked with the test library (T239.5 D19: the SDK lane only; base 4.0 loads no library file, T239.3 D58: tests/ui/ovtest/build.sh links it
-# through the example's TOML B; emu.py runs that image, ovtest_app) on the machine of the emulator profile named by the feature (vc20) and a .cor that carries the UI TOML of the test element (tests/ui/ovtest/ovtest.toml). The .cor is made by the real
+# through the example's TOML B; emu.py runs that image, ovtest_app) on the machine of the emulator profile named by the feature (diag) and a .cor that carries the UI TOML of the test element (tests/ui/ovtest/ovtest.toml). The .cor is made by the real
 # packer (pack_large) on a stand-in bitstream (the tests of the packer's readers do the same: tests/coreapp/gen_bundle.py); the application reads the description from it at the hand-over path of
 # the core's profile. The names are the core names the profiles hand over (cores/<core>/app/ue2emu.toml, `core`).
 OVTEST_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ovtest")
-OVTEST_NAMES = {"vc20": "VIC-20", "c64scpu": "C64 with SuperCPU"}
+OVTEST_NAMES = {"diag": "Port Diagnostics"}
 
 
 def ovtest_app(core=None):
     """The image of the test app: the SDK example's app with the test library linked (tests/ui/ovtest/build.sh), or OVTEST_APP. `core` is the profile's name and does not change the image."""
-    return os.environ.get("OVTEST_APP", os.path.join(os.path.dirname(os.path.abspath(__file__)), "build", "example_ovtest.app"))
+    return os.environ.get("OVTEST_APP", os.path.join(os.path.dirname(os.path.abspath(__file__)), "build", "example_ovtest.elf"))
 
 
 def _stand_in_bit():
@@ -163,13 +165,16 @@ def _stand_in_bit():
 
 
 def make_ovtest_cor(stick, core):
-    """stick/cores/<core>.cor: the description of tests/ui/ovtest/ovtest.toml (the library is in the app the emulator runs, not in the .cor)."""
+    """stick/cores/<core>.cor: the description record that tests/ui/ovtest/build.sh compiled beside the image (<image>.desc: the [core] section of the profile, the picture and
+    freeze sections, the example's menu and the element of ovtest.toml; the library is in the app the emulator runs, not in the .cor). Without that file only the element's TOML is compiled."""
     import sys
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools"))
     import cor_pack
     import descrec
-    desc = descrec.compile_text(open(os.path.join(OVTEST_DIR, "ovtest.toml")).read())
-    blob = cor_pack.pack_large(core, OVTEST_NAMES[core], "0.1", _stand_in_bit(), bytes(0x60 for _ in range(64)), desc=desc)
+    side = os.path.splitext(ovtest_app(core))[0] + ".desc"
+    desc = open(side, "rb").read() if os.path.exists(side) else descrec.compile_text(open(os.path.join(OVTEST_DIR, "ovtest.toml")).read())
+    blob = cor_pack.pack_large(core, OVTEST_NAMES[core], "0.1", _stand_in_bit(), bytes(0x60 for _ in range(64)), desc=desc,
+                               libs=[("example", [("corehooks", 1)], None)] if os.path.exists(side) else None)     # the record names the example's hooks library, which the app is linked with (TOML B of the example)
     os.makedirs(os.path.join(stick, "cores"), exist_ok=True)
     with open(os.path.join(stick, "cores", core + ".cor"), "wb") as f:
         f.write(blob)
