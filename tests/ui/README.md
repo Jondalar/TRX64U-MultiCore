@@ -36,6 +36,11 @@ so a setting a scenario changes lives only inside its feature. Inside a feature 
 | `fixtures.py` | the stick of the test machine; `make_ovtest_cor` packs the UI TOML of the overlay test element into the `.cor` of the machine whose feature says `# core: diag+ovtest` |
 | `ovtest/` | the test library of the overlay service (T256): `ovtest.cc`, its UI TOML `ovtest.toml` (the element), `library.toml` (its TOML B entry, a register library: base 4.0 loads no library file), `build.sh <sdk.tar.gz>` (RISC-V, SDK lane only, T239.5 D19: the SDK example's app linked with it, tests/ui/build/example_ovtest.app, the image a `+ovtest` feature runs on the emulator profile diag; `OVTEST_APP=` names another; no core lane builds it); feature `features_cores/overlay_vc20.feature` |
 
+## A check of a known bug
+
+A comment line `# known red: #459 <why>` directly above a step marks that one check as a known bug (T336 S9, #459: the still of a standing layer core is black, planned for 0.3.8). The step still runs; while it fails
+the runner prints `SKIPPED out loud: #459` for it (and again at the end of the run) and goes on with the next step; every other step stays red on failure. A marked step that passes prints a NOTE to take the mark off.
+
 ## Writing a step
 
 ```python

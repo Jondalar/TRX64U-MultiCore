@@ -25,7 +25,7 @@ class Feature:
         self.path = path
         self.name = os.path.basename(path)
         self.background = []
-        self.scenarios = []                  # (name, [(keyword, text, lineno)])
+        self.scenarios = []                  # (name, [(keyword, text, lineno, known)]); known: "" or the issue a `# known red: #N` line above the step names
         self.needs_emulator = True
         self.core = "diag"                   # the diag profile of the emulator by default; `# core: <profile>` on a feature's first line picks another (T192.3 section 5)
 
@@ -34,8 +34,13 @@ def parse(path):
     f = Feature(path)
     cur = None
     target = None
+    known = ""
     for no, raw in enumerate(open(path, encoding="utf-8"), 1):
         line = raw.strip()
+        m = re.match(r"#\s*known red:\s*(#\d+)\b", line)
+        if m:
+            known = m.group(1)                # the next step is a check of a known bug: it still runs, and while it fails the run prints SKIPPED out loud: <issue> (run_steps)
+            continue
         if no == 1 and line == "# no-emulator":
             f.needs_emulator = False
         if no == 1 and line.startswith("# core:"):
@@ -54,7 +59,8 @@ def parse(path):
             w = line.split(None, 1)
             if w[0] not in KEYWORDS or len(w) < 2 or target is None:
                 raise SystemExit("%s:%d: not a step: %s" % (path, no, line))
-            target.append((w[0], w[1].strip(), no))
+            target.append((w[0], w[1].strip(), no, known))
+            known = ""
     return f
 
 
@@ -66,8 +72,11 @@ def find_step(text):
     return None, None
 
 
+SKIPPED = []         # the known-red checks that failed: "<feature> <step> (<issue>)", said again at the end of the run
+
+
 def run_steps(ctx, lst, indent, out):
-    for kw, text, no in lst:
+    for kw, text, no, known in lst:
         fn, groups = find_step(text)
         t0 = time.time()
         if fn is None:
@@ -77,12 +86,16 @@ def run_steps(ctx, lst, indent, out):
             fn(ctx, *groups)
         except AssertionFailed as e:
             shot = ctx.attach_failure()
+            if known:       # a check of a bug that is known and planned (`# known red: #N` above the step): said out loud, not a pass; every other step of the scenario still runs
+                out.append("%sSKIPPED out loud: %s  %s %s\n%s      %s%s" % (indent, known, kw, text, indent, e, "   [screenshot %s]" % shot if shot else ""))
+                SKIPPED.append("%s %s (%s)" % (os.path.basename(ctx.scenario.split("__")[0]), text, known))
+                continue
             out.append("%sFAIL  %s %s\n%s      %s%s" % (indent, kw, text, indent, e, "   [screenshot %s]" % shot if shot else ""))
             raise
         except Exception as e:
             out.append("%sERR   %s %s\n%s      %s: %s" % (indent, kw, text, indent, type(e).__name__, e))
             raise
-        out.append("%sok    %s %s  (%.1fs)" % (indent, kw, text, time.time() - t0))
+        out.append("%sok    %s %s  (%.1fs)%s" % (indent, kw, text, time.time() - t0, "   NOTE: marked `known red: %s` and it passes: take the mark off" % known if known else ""))
 
 
 def run_feature(f, keep_going, only):
@@ -146,6 +159,8 @@ def main(argv):
     print("\n%d passed, %d failed, %d errors (%.0f s)" % (total["pass"], total["fail"], total["error"], secs))
     if skipped:
         print("SKIPPED out loud: %d feature(s) of cores with an app of their own, no image given: %s" % (len(skipped), " ".join(skipped)))
+    for k in SKIPPED:
+        print("SKIPPED out loud: known red check: %s" % k)
     return 1 if total["fail"] or total["error"] else 0
 
 

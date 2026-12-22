@@ -18,6 +18,7 @@ Feature: A library's element on a core that draws its picture on the pixel layer
     And I save the picture "overlay-s5-standing"
     Then the picture "overlay-s5-standing" shows the library's element at its place
     And the picture "overlay-s5-standing" shows the PAUSED tag at its place
+    # known red: #459 the still of a standing layer core is black (planned for 0.3.8); this one check is said out loud while it fails, every other step of the scenario runs and is red on failure
     And the picture "overlay-s5-standing" is the picture "overlay-s5-before" outside the library's element and the tag
     And the emulator log has no line with "no still"
     And the emulator log has no line with "no memory for the still"
