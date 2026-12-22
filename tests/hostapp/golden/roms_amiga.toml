@@ -1,6 +1,6 @@
 # Fixture of the host's ROM tests (tests/hostapp/run.sh: test_coremaint, test_wizard, test_coretable): the Amiga's ROM set (Kickstart names, sizes).
-# T336 S9: the core's own description left this tree (github.com/trx64-mc); this is its [core] and ROM sections as they were on 2026-12-22 (the record's `core` and `rom` parts compile
-# to the same values as the full description), without the TOML A and the menu the host's tests do not read. Frozen: change it only with the test that reads it.
+# T336 S9: the core's own description left this tree (github.com/trx64-mc); this is its [core] and ROM sections as they were on 2026-12-22 (the record's `core` and `rom`
+# parts compile to the same values as the full description), without the TOML A, the settings and the menu the host's tests do not read. Frozen: change it only with the test that reads it.
 
 [core]
 id = "AMIG"                            # the gateware's one ID word, shared by both machines

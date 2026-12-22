@@ -1,6 +1,6 @@
-# Fixture of the host's ROM tests (tests/hostapp/run.sh: test_coremaint, test_wizard, test_coretable): the C128's system image and the six files of VICE that make it (ROM parts: into), T258.
-# T336 S9: the core's own description left this tree (github.com/trx64-mc); this is its [core] and ROM sections as they were on 2026-12-22 (the record's `core` and `rom` parts compile
-# to the same values as the full description), without the TOML A and the menu the host's tests do not read. Frozen: change it only with the test that reads it.
+# Fixture of the host's ROM tests (tests/hostapp/run.sh: test_coremaint, test_wizard, test_coretable): the C128's system image and the six files of VICE that make it (ROM parts: into), T258; its settings System Mode and ROM set (T319).
+# T336 S9: the core's own description left this tree (github.com/trx64-mc); this is its [core], ROM and setting sections as they were on 2026-12-22 (the record's `core`, `rom` and `cset`
+# parts compile to the same values as the full description), without the TOML A and the menu the host's tests do not read. Frozen: change it only with the test that reads it.
 
 [core]
 id = "C128"
@@ -96,3 +96,222 @@ into = 1
 at = 0x10000
 
 # ---- settings
+[[core_setting]]
+key = "40/80 DISPLAY (at next reset)"
+label = "40/80 DISPLAY"
+values = ["40 columns", "80 columns"]
+when = "reset"
+apply = "c128.set_d4080"
+
+# the picture shown at the start and after a Reset: 0 = 40 columns (VIC-IIe), 1 = 80 columns (VDC) = MON_SEL b0
+[[core_setting]]
+key = "Picture shown"
+values = ["40 columns (VIC-IIe)", "80 columns (VDC)"]
+apply = "c128.set_monitor"
+
+[[core_setting]]
+key = "Auto switch"
+values = ["Off", "On"]
+default = 1
+apply = "c128.set_auto"
+
+[[core_setting]]
+key = "Auto switch time"
+values = ["0.5 s", "1 s", "2 s", "3 s"]
+default = 1
+apply = "c128.set_auto_time"
+
+[[core_setting]]
+key = "Joystick ports"
+group = "input"
+values = ["Normal", "Swapped"]
+apply = "c128.set_joy"
+
+# T269 D8, D10 (Alex, 2026-12-03): the USB mouse as a 1351, selectable, with a port of its own (independent of "Joystick ports"): Port 1, Port 2 or Off. The gateware masks every joystick
+# source on that port and the mouse's buttons drive it (POT_MODE b2 / b3, the core's top). The key is not "Mouse Mode": the application owns that key (baseset.h).
+[[core_setting]]
+key = "USB Mouse"
+label = "USB mouse as"
+group = "input"
+values = ["1351 Port 1", "1351 Port 2", "Off"]
+default = 0
+apply = "mouse.mode"
+
+# T269 D11 (Alex via the #146 tester, 2026-12-05): the core's own "Mouse Sensitivity" (the Amiga's row, operation mouse.sens, the value is the sensitivity itself: base 1), default 1 (the base row's default is 8)
+[[core_setting]]
+key = "Mouse Sensitivity"
+label = "Mouse sensitivity"
+group = "input"
+values = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"]
+default = 0
+base = 1
+apply = "mouse.sens"
+
+[[core_setting]]
+key = "Datasette port"
+values = ["Off", "External datasette"]
+apply = "c128.set_dset"
+
+[[core_setting]]
+key = "System Mode"
+values = ["PAL", "NTSC", "PAL-60", "NTSC-50"]
+apply = "c128.set_sysmode"
+
+[[core_setting]]
+key = "ROM set"
+values = ["Standard", "JiffyDOS"]
+when = "reset"
+apply = "c128.set_romset"
+
+# T185 D4: the four JiffyDOS kit files, each chosen in a file selector (kind 3: the text is the file's path, none selected by default; `apply` checks and keeps it,
+# a reset never applies it)
+[[core_setting]]
+key = "JiffyDOS C128 ROM"
+file = true
+when = "reset"
+apply = "c128.use_jiffy_c128"
+
+[[core_setting]]
+key = "JiffyDOS C64 ROM"
+file = true
+when = "reset"
+apply = "c128.use_jiffy_c64"
+
+[[core_setting]]
+key = "JiffyDOS 1541 ROM"
+file = true
+when = "reset"
+apply = "c128.use_jiffy_1541"
+note_state = "c128.jf1541_note"      # T258 D10: the foot note says what the 8 KiB half needs (the stock 1541 ROM), in place of the path
+
+[[core_setting]]
+key = "JiffyDOS 1571 ROM"
+file = true
+when = "reset"
+apply = "c128.use_jiffy_1571"
+
+[[core_setting]]
+key = "JiffyDOS 1581 ROM"
+file = true
+when = "reset"
+apply = "c128.use_jiffy_1581"
+
+# T308 (D2, D4, D5, D8): the reDIP block's SID and CIA rows, the order and the names of the table in c128.cc (trx64u's audio menu); every row acts at once. "SID model" is SID 1's model,
+# "SID 2 model" SID 2's (D8). The filter curve acts on a 6581 only;
+# base and offset are the two values of "6581 Custom" (the presets' pairs are in c128.cc).
+[[core_setting]]
+key = "SID model"
+label = "reDIP:SID model"
+group = "audio"
+values = ["6581", "8580"]
+default = 0
+when = "live"
+apply = "c128.set_sid_model"
+
+[[core_setting]]
+key = "SID 2"
+label = "reDIP:SID 2"
+group = "audio"
+values = ["Off", "Stereo", "Stereo (mono until used)", "Stereo (hard)"]
+default = 2
+when = "live"
+apply = "c128.set_sid2"
+
+[[core_setting]]
+key = "SID 2 model"
+label = "reDIP:SID 2 model"
+group = "audio"
+values = ["6581", "8580"]
+default = 0
+when = "live"
+apply = "c128.set_sid2_model"
+
+[[core_setting]]
+key = "SID 1 Filter Curve"
+label = "reDIP:SID 1 filter curve"
+group = "audio"
+values = ["Chip model", "6581 Follin", "6581 Galway", "6581 Average", "6581 Strong", "6581 Extreme", "6581 Custom"]
+default = 0
+when = "live"
+apply = "c128.set_curve1"
+
+[[core_setting]]
+key = "SID 1 6581 Base"
+label = "reDIP:SID 1 6581 base"
+group = "audio"
+range = [0, 511]
+default = 245
+when = "live"
+apply = "c128.set_base1"
+
+[[core_setting]]
+key = "SID 1 6581 Offset"
+label = "reDIP:SID 1 6581 offset"
+group = "audio"
+range = [-1024, 1023]
+default = -780
+when = "live"
+apply = "c128.set_offset1"
+
+[[core_setting]]
+key = "SID 2 Filter Curve"
+label = "reDIP:SID 2 filter curve"
+group = "audio"
+values = ["Chip model", "6581 Follin", "6581 Galway", "6581 Average", "6581 Strong", "6581 Extreme", "6581 Custom"]
+default = 0
+when = "live"
+apply = "c128.set_curve2"
+
+[[core_setting]]
+key = "SID 2 6581 Base"
+label = "reDIP:SID 2 6581 base"
+group = "audio"
+range = [0, 511]
+default = 245
+when = "live"
+apply = "c128.set_base2"
+
+[[core_setting]]
+key = "SID 2 6581 Offset"
+label = "reDIP:SID 2 6581 offset"
+group = "audio"
+range = [-1024, 1023]
+default = -780
+when = "live"
+apply = "c128.set_offset2"
+
+[[core_setting]]
+key = "CIA model"
+values = ["6526", "8521"]
+default = 1
+when = "live"
+apply = "c128.set_cia"
+
+# drive A (cbm1541_desc.h CBM1541_SETTINGS): the names and the defaults are Gideon's (c1541.cc:46-62): drive on, bus ID 8, no extra RAM, 100 ms swap delay
+[[core_setting]]
+key = "Drive"
+values = ["Disabled", "Enabled"]
+default = 1
+apply = "drive.set_power"
+
+[[core_setting]]
+key = "Drive Bus ID"
+values = ["8", "9", "10", "11"]
+apply = "drive.set_bus_id"
+
+[[core_setting]]
+key = "Extra RAM"
+values = ["Disabled", "Enabled"]
+apply = "drive.set_ram"
+
+[[core_setting]]
+key = "Disk swap delay"
+values = ["100 ms", "200 ms", "300 ms", "400 ms", "500 ms", "600 ms", "700 ms", "800 ms", "900 ms", "1000 ms"]
+apply = "drive.set_swap_delay"
+
+[[core_setting]]
+key = "LED Load Indicator"
+values = ["On", "Off"]
+apply = "led.load"
+
+# ---- tasks
