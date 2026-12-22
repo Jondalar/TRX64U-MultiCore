@@ -555,7 +555,7 @@ def render(a, cors, bit_len, alen, dest):
     w("")
     w("## 9. Known problems")
     w("")
-    w("- Every core except TRX64 is experimental: expect rough edges.")
+    w("- The C64, VIC-20, PET, C16/Plus/4, C128, SuperCPU and Amiga cores are maintained; every other core is experimental: expect rough edges.")
     if os.path.exists(os.path.join(a.cor_dir, "hostrecovery.bin")):    # T265 S10
         w("- The board stays dark after an updater of another firmware (for example a firmware's own flash patch run inside a started firmware): the host recovery starts by itself at the next")
         w("  power-on, from its copy on the board's drive, the SD card or a USB stick. Put `hostrecovery.bin` in the root of a stick or the SD card, switch the power off and on, and wait")
