@@ -1,4 +1,4 @@
-# T351 — The installer leads a person through clear pages: what happens, a few questions, a summary, one progress bar
+# T351 — The installer talks to a person like a BBS: what happens, a few questions, a summary, one progress bar
 
 **Status:** PROPOSED (2026-12-22).
 **Repo:** TRX64U-MultiCore — the first installer (`trx64host_update_<version>.ue2` / `.cfw`), `vendor/gideon/software/application/update_u2p/update_trx.cc`, its character set, `tests/updater`. No gateware, no `coreapp/` or `uicore/` code.
@@ -26,6 +26,7 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
 | # | Solves | Scenario | Test |
 |---|---|---|---|
 | S1 | P1 | Welcome and "What happens" show logo, firmware now, package, the steps and the sentence about the settings; every page fits 40 x 25, nothing touches the edge or is cut with the longest names | emulator pictures, `ux-review` |
+| S14 | P1 | The text types itself; a key shows the rest at once, and that key answers no question. The next question scrolls the older text away below the logo, never the question itself | emulator pictures and `tests/updater` |
 | S2 | P2 | RETURN on every question: medium with the update file, old firmware at power-on, all cores copied. The result on flash and card is that of today's installer | `tests/updater` (`emu_check.py`) |
 | S3 | P2 | Each other answer has its effect: the other medium; the boot menu at power-on; no cores copied. A question with one possible answer is not asked | `tests/updater` |
 | S4 | P3 | The summary names place, backup, number of cores, power-on choice and what is written, and the warranty sentence. Cancel is selected; Cancel or the menu button writes nothing, neither flash nor card | `tests/updater`, flash and card images compared |
@@ -41,14 +42,20 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
 
 ## §3 Decision
 
-- **D1 Pages** as drafted in §6, on the C64's own text screen (40 x 25, a colour per character). No LVGL: the installer runs under the stock bitstream.
+- **D1 A dialogue like a BBS** (Alex, 2026-12-22: "UX like a BBS dialogue?" - "Yes"), on the C64's own text screen (40 x 25, a colour per character). No LVGL: the installer runs under the stock bitstream.
+  - The logo stands on top as on a login screen; below it the text types itself line by line, and the answers given stay on the screen above the next question. A key shows the rest of the text at once.
+  - A question shows its answers with their letter, the default selected. Three ways to answer: the letter, the cursor keys and RETURN, the joystick and fire.
+  - The summary with the warranty sentence and Install / Cancel, the progress bar and the error pages are still screens of their own, without effects.
+  - `CONNECT` at the start and `NO CARRIER` when the board switches off; no more of the modem than that.
+  - The contents are those of the drafts in section 6 (steps, questions, defaults, texts); its welcome, "What happens" and question pages become the dialogue of section 6.1.
 - **D2 Three questions at most**, each with a default that is safe: medium; what starts at power-on (default: the old firmware); copy the cores found (default: all).
 - **D3 The settings are not asked.** The installer does not touch the pages of the stock firmware's settings and they are in the backup; a sentence says so. The question "Restore your settings from the backup?" of a restore bundle stays.
 - **D4 The warranty is one sentence on the summary**, above the buttons, and replaces both popups of T135 D9 (Alex, 2026-12-22: "I mean it exactly like that"). Cancel is the selected button.
 - **D5 What writes and checks the flash does not change**: order, retries, the recovery program and its record. `install_cores` is split into plan and execution, so that the summary comes before the first write to flash or card.
 - **D6 Our own character set.** The installer links its character set (`roms/chars.bin`, 2 KB) and copies it to $0800; it gets one of its own with the graphics characters the logo, the frames, the choice marks and a bar that grows by the pixel need.
   Every added character is drawn by us: the C64's character ROM is not shipped. The stock file stays as it is for the other applications that link it.
-- **D7 The logo** is PETSCII, made with the standard characters, at most 40 x 10. Alex asks at TREX for one; else we draw it. A plain block logo stands in until then. The credit goes where the artist wants it.
+- **D7 The logo** is PETSCII and is made by Logiker (Alex, 2026-12-22). Agreed form: the uppercase/graphics set only, screen codes and colours one byte each, at most 40 x 10 (about 36 x 8 is best), one background colour
+  for the screen. We redraw the characters it uses for our own set (D6). A plain block logo stands in until it is there; the credit line is worded as Logiker wants it.
 - **D8 Readable colours:** no red text on blue; warnings are light and stand apart. All text keeps a margin of one character.
 - **D9 The list** is written as `menu.cfg` in T347's format with up to 256 entries when the package's host knows it.
 - **D11 A flash step that failed three times: the old firmware is started without the flash** (Alex, 2026-12-22, translated: "then the installer should start the original firmware by a soft boot and tell the user before: I start it now, and YOU
@@ -80,6 +87,35 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
 Nothing yet. Estimate from the study of 2026-12-22: 600 to 800 lines, and the texts the emulator runs wait for (about 16 in `emu_t135.sh`, four in `emu_t265_record.sh`).
 
 ## §6 Drafts (2026-12-22; numbers made up; D8 not applied yet)
+
+### 6.1 The dialogue (D1)
+
+```text
+        [ PETSCII LOGO TRX64 ]
+          MULTICORE  0.4.0
+
+ CONNECT 64000
+
+ Hello! You are running
+ Commodore 1.1.0.
+
+ I will save it first. Your settings
+ stay as they are.
+
+ Where do backup and cores go?
+ [S]D card  3.2 GB   [U]SB  7.9 GB
+ > SD card
+
+ What starts at power-on?
+ [O]ld firmware   [B]oot menu
+ > Old firmware
+
+ Found 22 cores. Copy them?
+ [Y]es   [N]o
+ > _
+```
+
+### 6.2 The pages of the first draft
 
 ```text
 --- 1_welcome ---
