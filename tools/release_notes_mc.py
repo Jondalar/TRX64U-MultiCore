@@ -20,6 +20,8 @@ import trx_pkg                                            # noqa: E402  (the lay
 # Never a download or archive site for ROM images. ultimate64.com: Gideon's firmware, linked, never shipped (T120 M1,
 # Alex 2026-10-23: "His .cfw we never ship, it lies with him. Just a link to it").
 LINK_HOSTS = ("vice-emu.sourceforge.io", "www.amigaforever.com", "www.c64forever.com", "www.virtualdub.org", "ultimate64.com")
+# Our own pages: the project and the cores' repositories, not GitHub as a whole.
+OWN = re.compile(r"https://github\.com/(Jondalar/TRX64U-MultiCore|trx64-mc)(/|$)")
 
 VICE = "https://vice-emu.sourceforge.io/"
 AMIGA_FOREVER = "https://www.amigaforever.com/"
@@ -30,7 +32,7 @@ def bad_links(text):
     """Every URL in text whose host is not in LINK_HOSTS."""
     bad = []
     for m in re.finditer(r"https?://([^/\s)>`\]\"']+)[^\s)>`\]\"']*", text):
-        if m.group(1).lower() not in LINK_HOSTS:
+        if m.group(1).lower() not in LINK_HOSTS and not OWN.match(m.group(0)):
             bad.append(m.group(0))
     return bad
 
@@ -267,21 +269,6 @@ MEDIA = {
     "zxnext": "`.img` (Mount SD image and reset, Mount SD image; the whole card, written back into the file).",
 }
 
-KNOWN = {
-    "c64scpu": "**C64 with SuperCPU (large core, experimental):** *Run Disk* types `LOAD\"*\",8,1` and `RUN` through the keyboard matrix at READY (no board pass yet); *Load + run* of a `.prg` on the stick and *Mount & Run* of one inside a disk image place it into the 65816's own RAM and type RUN or SYS (Load + run: board pass 2026-11-15). *Metal Dust* scrolls without picture faults (board 2026-11-15). A large core replaces the whole FPGA: power off and on to come back.",
-    "pet": "**Commodore PET (large core, experimental):** starts on the board and runs demos (2026-11-11); the models and the cassette are not checked yet. Needs your own PET ROMs. A large core replaces the whole FPGA: power off and on to come back.",
-    "c264": "**Commodore 264:** runs on the board with sound (Plus/4). Cartridges are not tested. The 1541 disk drive is not there yet.",
-    "nes": "**NES:** the picture does not fill as much of the screen as it could.",
-    "zx": "**ZX Spectrum:** 128K shows a picture on the board; **48K stays black** (the fix is being built). Tapes with pulses shorter than 16 T-states (turbo loaders) are refused; there is no tape SAVE.",
-    "amiga1200": "**Amiga 1200 (large core):** AmigaVision runs on the board with sound. A large core replaces the whole FPGA: to come back to the boot menu, switch the power off and on.",
-    "c128": "**Commodore 128 (large core):** C128 and C64 mode with picture and sound on the board. A large core replaces the whole FPGA: power off and on to come back. *Busted Boulders* stops after the title screen (the left column is missing).",
-    "cpc": "**Amstrad CPC:** on the board 2026-11-18: the 464, 664 and 6128 boot, disks mount with and without a reset, CAT, programs load and run, SAVE writes back to the .dsk. There is no tape SAVE and no snapshot.",
-    "neogeo": "**SNK Neo Geo (large core):** never on the board. The machine is held while a sprite or fix word is late from the DDR2 (about 210,000 words in a 320 ms bench run); whether that is visible is open. A large core replaces the whole FPGA: power off and on to come back.",
-    "zxnext": "**ZX Spectrum Next:** never on the board; the CPU runs from the DDR2 behind a cache and waits on a miss, so the speed of a program that does not fit the cache is below the real machine's. 128K, +3 and Pentagon timing run 1.5 to 2.7 % fast (frame lock); no Sega 6-button pad, no SD pass-through.",
-    "snes": "**Super Nintendo (large core):** The ROM and RAM are in the DDR2 behind caches and the machine waits on a miss (about 1 % in the benches); no SA-1, Super FX, Cx4, SPC7110, S-DD1 or ST010/ST011 cartridges (a DSP-n game needs its firmware, section 5; Super Mario Kart with DSP-1 runs on the board); the keys for the buttons are a proposal.",
-    "vc20": "**VIC-20:** the common application is never on the board for it; the board retest of the current version is still open.",
-}
-
 
 def sha256(path):
     h = hashlib.sha256()
@@ -322,8 +309,7 @@ def render(a, cors, bit_len, alen, dest):
     w("- A C64 Ultimate (C64U). It is the only board on which the firmware is known to work. A C64C Ultimate can contain")
     w("  the XC7A100T FPGA. The firmware does not work with the XC7A100T.")
     w("- A USB stick formatted **FAT32 or exFAT**. An SD card works for cores and ROMs too.")
-    w("- An HDMI screen. The picture is HDMI only: this bitstream has no analog video pins, so composite")
-    w("  and S-video stay black with every core.")
+    w("- An HDMI screen, or one on the A/V port (RGB, S-Video, composite). The Neo Geo core has a picture on HDMI only.")
     w("- A PC to prepare the stick. Optional: a network cable, for the web page and FTP.")
     w("- A USB-Blaster, only for the way back if something goes wrong. You do not need it to install.")
     w("")
@@ -560,9 +546,8 @@ def render(a, cors, bit_len, alen, dest):
         w("- The board stays dark after an updater of another firmware (for example a firmware's own flash patch run inside a started firmware): the host recovery starts by itself at the next")
         w("  power-on, from its copy on the board's drive, the SD card or a USB stick. Put `hostrecovery.bin` in the root of a stick or the SD card, switch the power off and on, and wait")
         w("  about a minute. The host menu then says that it repaired the flash.")
-    for c in present:
-        if c["id"] in KNOWN:
-            w("- " + KNOWN[c["id"]])
+    w("- What is open in a core is in the [core overview](https://github.com/Jondalar/TRX64U-MultiCore/discussions/66) and in the README of the")
+    w("  core's repository (`https://github.com/trx64-mc`). The known issues of a release are in its release notes.")
     if any(c["id"] == "nes" for c in present):
         w("- The NES reads the C64's own hardware: joystick 1 and 2 give the directions and A, **space** is B")
         w("  (right shift on port 2), **F3** is Select (F7), **F1** is Start (F5). No USB pad yet.")

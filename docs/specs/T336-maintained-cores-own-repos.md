@@ -175,3 +175,6 @@ Open questions, asked one at a time:
     `tools/hdmi_modes.py` still has the Amiga edition and says `SKIP ... not in this tree` out loud.
   - INSTALL.md and ROMS.txt of `tools/release_notes_mc.py` and `tools/gen_roms_txt.py`, rendered over one `.cor` per user core, are byte for byte the same before (origin/integration) and after (sha256 of INSTALL.md
     `55e751ef3fbb109aefd19659aeb26ec84a0e7f274e3870b7978608a50fa22b32`, of ROMS.txt `d2d60bc11162f0bf2d8d77e6119fc6ae88efa49e676dde88a20ae0922c5da9d7`).
+- 2026-12-22, S8, release 0.3.7: `tools/release_add_cores.py` puts the cores of the registry's catalog into the files of the tag's pre-release (16 cores, each against the catalog's SHA-256), with their NOTICE files, INSTALL.md
+  for all of them, the zip and SHA256SUMS. The release was made with its first form; the committed one builds the same 39 files from the same input (one word of INSTALL.md differs). INSTALL.md no longer lists open points per core:
+  most were a month old and wrong ("never on the board", "HDMI only"); it points to the overview and the cores' repositories.

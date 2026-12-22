@@ -276,6 +276,9 @@ class InstallNotesTest(unittest.TestCase):
         self.assertEqual(N.bad_links("(https://vice-emu.sourceforge.io/)"), [])
         self.assertEqual(N.bad_links("http://vice-emu.sourceforge.io.evil.example/x"),
                          ["http://vice-emu.sourceforge.io.evil.example/x"])
+        self.assertEqual(N.bad_links("https://github.com/trx64-mc and https://github.com/Jondalar/TRX64U-MultiCore/discussions/66"), [])
+        self.assertEqual(N.bad_links("https://github.com/trx64-mcx/roms https://github.com/other/roms"),
+                         ["https://github.com/trx64-mcx/roms", "https://github.com/other/roms"])
         # and the generator refuses to write such a text
         N.PARAS["nes"].append("see https://roms.example/x")
         try:
