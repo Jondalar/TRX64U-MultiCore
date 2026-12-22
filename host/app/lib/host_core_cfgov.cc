@@ -5,6 +5,7 @@
 #include "listwin.h"
 #include "cfw.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
@@ -20,7 +21,23 @@ struct Cached {
     uint32_t gen;
     bool seeded;                   // T229 Q3: the count came out of the row cache and was not listed in this generation: the background pass counts it again
 };
-Cached g_cache[BOOT_MAX + 4];
+// T347 D6: BOOT_MAX + 4 records of 200 bytes and more: from the heap at the first use; a failed allocation leaves a small table that recounts more often
+Cached g_cache_fb[8];
+Cached *g_cache_p;
+int g_cache_n;
+Cached *cache_tab()
+{
+    if (!g_cache_p) {
+        g_cache_p = (Cached *)calloc(BOOT_MAX + 4, sizeof(Cached));
+        g_cache_n = g_cache_p ? BOOT_MAX + 4 : 0;
+        if (!g_cache_p) {
+            g_cache_p = g_cache_fb;
+            g_cache_n = (int)(sizeof(g_cache_fb) / sizeof(g_cache_fb[0]));
+        }
+    }
+    return g_cache_p;
+}
+#define g_cache (cache_tab())
 int g_ncache;
 uint32_t g_gen = 1;
 
@@ -169,7 +186,7 @@ int hc_cfgov_count(const char *cor_path)
         }
     }
     if (at < 0) {
-        if (g_ncache >= (int)(sizeof(g_cache) / sizeof(g_cache[0]))) {
+        if (g_ncache >= (cache_tab(), g_cache_n)) {
             g_ncache = 0;
         }
         at = g_ncache++;
@@ -210,7 +227,7 @@ void hc_cfgov_seed(const char *cor_path, int n)
         }
     }
     if (at < 0) {
-        if (g_ncache >= (int)(sizeof(g_cache) / sizeof(g_cache[0]))) {
+        if (g_ncache >= (cache_tab(), g_cache_n)) {
             return;
         }
         at = g_ncache++;

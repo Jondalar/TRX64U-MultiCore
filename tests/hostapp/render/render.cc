@@ -2,6 +2,8 @@
 // nearest like the pixel layer's scale 2:  tests/hostapp/render/run.sh <outdir>
 #include <functional>
 #include "../host_rig.h"                    // T236 D12: the stubbed firmware, the native layer, PNG and CHECK, shared with tools/menusim
+#define BM_STR_(x) #x
+#define BM_STR(x) BM_STR_(x)                  // T347: BOOT_MAX as text, for the "Menu full (n/n)" lines
 static char D[16384];
 static const char *dump(void) { hostui_test_dump(D, sizeof(D)); return D; }
 static bool has(const char *needle) { return strstr(dump(), needle) != 0; }
@@ -5148,8 +5150,8 @@ static void scenarios_ui2(const char *out)
         dl_pick("Commodore 128");
         const int g0 = g_rig_get_calls;
         hostui_test_key(KEY_RETURN);
-        ui2("T239.4.2", "S13", dl_has("Menu full (32/32): remove one in F7 first.|bad") && g_rig_get_calls == g0 && fsize("/SD/cores/c128.cor") < 0 && hc_cfg().n == BOOT_MAX,
-            "RETURN with 32 entries: Menu full (32/32) in the error colour, nothing fetched, nothing written, no line added");
+        ui2("T239.4.2", "S13", dl_has("Menu full (" BM_STR(BOOT_MAX) "/" BM_STR(BOOT_MAX) "): remove one in F7 first.|bad") && g_rig_get_calls == g0 && fsize("/SD/cores/c128.cor") < 0 && hc_cfg().n == BOOT_MAX,
+            "RETURN with a full menu: Menu full (BOOT_MAX/BOOT_MAX) in the error colour, nothing fetched, nothing written, no line added");
     }
 
     // ---- S20: install, download, remove; S33: the bar and the cancel
@@ -5993,8 +5995,8 @@ static void review_rel035(const char *out)
             if (!hint) hostui_test_key(KEY_DOWN);
         }
         hostui_test_key('a');
-        bool note = has("Menu full (32/32): remove one in F7 first.") && hc_cfg().n == BOOT_MAX;
-        t328("D1", hint && note, "a full menu: the browser's hint says \"Menu full: remove one in F7 first.\", A's note \"Menu full (32/32): remove one in F7 first.\", nothing added");
+        bool note = has("Menu full (" BM_STR(BOOT_MAX) "/" BM_STR(BOOT_MAX) "): remove one in F7 first.") && hc_cfg().n == BOOT_MAX;
+        t328("D1", hint && note, "a full menu: the browser's hint says \"Menu full: remove one in F7 first.\", A's note \"Menu full (BOOT_MAX/BOOT_MAX): remove one in F7 first.\", nothing added");
         hostui_test_key(KEY_F1);
         static const char *const anc[5] = { "nav:nav.menu", "nav:nav.browse", "nav:nav.download", "nav:nav.edit", "nav:nav.settings" };
         bool rail = true;

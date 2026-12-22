@@ -21,7 +21,7 @@
 #define WEB_UNLOCK() do { } while (0)
 #endif
 
-static WebSnapshot g_snap;
+static WebSnapshot *g_snap;                // T347 D6: ~60 KB with 256 entries: from the heap at the first publish
 static volatile bool g_snap_valid;
 static WebCmd g_cmd;
 static volatile bool g_cmd_waiting;
@@ -29,8 +29,14 @@ static char g_note[96];
 
 void web_publish(const WebSnapshot *s)
 {
+    if (!g_snap) {
+        g_snap = (WebSnapshot *)malloc(sizeof(WebSnapshot));         // outside the lock: the one writer is the UI task
+    }
+    if (!g_snap) {
+        return;
+    }
     WEB_LOCK();
-    g_snap = *s;
+    *g_snap = *s;
     g_snap_valid = true;
     WEB_UNLOCK();
 }
@@ -76,7 +82,11 @@ bool web_post(const WebCmd *c)
 void web_copy(WebSnapshot *s, char *note, int notelen)
 {
     WEB_LOCK();
-    *s = g_snap;
+    if (g_snap) {
+        *s = *g_snap;
+    } else {
+        memset(s, 0, sizeof(*s));
+    }
     snprintf(note, notelen, "%s", g_note);
     WEB_UNLOCK();
 }
@@ -84,9 +94,9 @@ void web_copy(WebSnapshot *s, char *note, int notelen)
 bool web_has_net(char *ip, int len)
 {
     WEB_LOCK();
-    bool up = g_snap_valid && g_snap.net;
+    bool up = g_snap_valid && g_snap && g_snap->net;
     if (up) {
-        snprintf(ip, len, "%s", g_snap.ip);
+        snprintf(ip, len, "%s", g_snap->ip);
     }
     WEB_UNLOCK();
     return up;
@@ -484,7 +494,7 @@ void web_start(void)
     cfg.port = WEB_PORT;
     cfg.clients_max = 4;                     // a browser opens several connections at once
     cfg.ws_max = 2;                          // the other two slots stay for plain requests
-    cfg.out_max = HOST_REPORT_OUT_MAX;                   // the bug report (HOST_REPORT_MAX) goes out in one piece with its headers
+    cfg.out_max = HOST_REPORT_OUT_MAX > WEB_PAGE_MAX ? HOST_REPORT_OUT_MAX : WEB_PAGE_MAX;   // the bug report (HOST_REPORT_MAX) goes out in one piece with its headers, and the page lists every entry (T347)
     cfg.share_out = true;                    // ... in one buffer for all clients
     cfg.stack_words = 2 * configMINIMAL_STACK_SIZE;
     cfg.ws_msg_max = 12288;                  // the UI service's snapshot goes out in one message
