@@ -241,9 +241,9 @@ else echo "PASS T198 config overlay flow: overlay, badges, default, 10-config sc
 
 # ---- T347 (was T223, 32 entries): the menu of host 0.3.6 moves, more than 32 entries, and a full list of 256 -------------------------------------------
 # Run 1 starts from a boot.cfg of 0.3.6 with 32 entries; A in the browser adds two more cores. Then menu.cfg holds 34 entries and its end line, boot.cfg none.
-# Run 2 starts with a menu.cfg of 256 entries: the boot menu at its top and paged to its end, the editor on the last row, which + / - moves up by one; the moved order is on the drive after a
+# Run 2 starts with a menu.cfg of 256 entries: the boot menu at its top and paged to its end, the editor on the last row, which + moves up by one; the moved order is on the drive after a
 # second without a key. The next A is refused ("Menu full (256/256)").
-m256_open() { printf 'wait 15000\nkey space\nwait 800\nkey f3\nwait 1500\nkey down\nwait 500\nkey down\nwait 500\nkey return\nwait 2000\nkey down\nwait 500\nkey return\nwait 2000\nkey down\nwait 500\n'; }
+m256_open() { printf 'wait 15000\nkey space\nwait 800\nkey f3\nwait 1500\nkey down\nwait 500\nkey down\nwait 500\nkey return\nwait 2000\nkey down\nwait 500\nkey return\nwait 2000\nkey down\nwait 500\nkey down\nwait 500\n'; }   # on c02.cor: c01.cor is the file of the seeded entries, A would refresh one
 m34_nav() {
     local P="$out/t347"
     printf 'wait 15000\nkey space\nwait 1500\npng %s-moved.png\n' "$P"
@@ -256,7 +256,7 @@ m256_nav() {
     printf 'key a\nwait 8000\npng %s-full-message.png\nkey f1\nwait 4000\npng %s-256-top.png\n' "$P" "$P"
     for ((i = 0; i < 90; i++)); do printf 'key +\nwait 250\n'; done
     printf 'wait 6000\npng %s-256-last.png\nkey f7\nwait 2500\npng %s-256-editor.png\n' "$P" "$P"
-    printf 'key up\nwait 400\nkey down\nwait 400\nkey -\nwait 3000\npng %s-256-editor-moved.png\nkey f8\nwait 2500\npng %s-256-system.png\nquit\n' "$P" "$P"
+    printf 'key up\nwait 400\nkey down\nwait 400\nkey +\nwait 3000\npng %s-256-editor-moved.png\nkey f8\nwait 2500\npng %s-256-system.png\nquit\n' "$P" "$P"
 }
 run_menu_flow() {   # run_menu_flow NAME FILE-ON-FLASH SEED: the flow NAME_nav from a flash that holds SEED
     local w="$out/work-$1" i
