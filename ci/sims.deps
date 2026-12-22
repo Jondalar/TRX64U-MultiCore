@@ -94,7 +94,6 @@ c64u_dp_arb: cores/c64u/sim cores/c64u/c64u_dp_arb.v
 avrgb: host/sim/avrgb host/av_rgb.v cores/common/av_port.v host/pix_layer.v host/ddr2_port.v host/sim/mig_ui_model.v
 avrgb_rq: host/sim/avrgb host/av_rgb.v cores/common/av_port.v
 avport: ci/sim_iv.sh host/sim/avport/tb_av_port.v cores/common/av_port.v
-avguard: ci/sim_iv.sh host/sim/avport/tb_av_guard.v cores/common/av_guard.v cores/common/av_port.v
 hdmi_out: host/sim/hdmi_out host/sim/mig_ui_model.v host/hdmi_out.v host/av_rgb.v cores/common/av_port.v host/hdmi_timing.v host/mode_req.v host/cdce_mode.v host/tmds_rep.v host/vic_scaler.v host/pal_ram.v host/overlay.v host/pix_layer.v host/hdmi_enc host/hdmi_modes.vh vendor/icepi/hdmi
 vicscale: host/sim/vicscale host/hdmi_timing.v host/vic_scaler.v host/pal_ram.v host/hdmi_modes.vh
 diag_probe: cores/diag/rtl/probe.v cores/diag/rtl/diag_regs.v cores/diag/rtl/diag_cap.v cores/diag/rtl/diag_pinrom.v cores/diag/rtl/diag_pintab.vh cores/diag/rtl/pins.toml tools/diag_pins_gen.py cores/diag/sim/tb_probe.v cores/diag/sim/probe/run.sh

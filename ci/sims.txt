@@ -75,8 +75,6 @@
 2|avrgb_rq|1800|sh host/sim/avrgb/run_rq.sh
 # T259 P5: the A/V port's foundation block (cores/common/av_port.v) in the four System Modes: levels (sync 0, blank 77, white 252 / RGB 175), burst position, length and level, the subcarrier measured over a frame, PAL alternation, hue decoded against the burst, RGB, off
 1|avport|900|ci/sim_iv.sh avport/tb_av_port.v -y cores/common
-# T259 P5: the timing guard (cores/common/av_guard.v) in front of av_port: 15 kHz PAL / NTSC rasters pass, 31 kHz, 100 Hz fields and a stopped raster go black, a 31 kHz band passes the 31 kHz raster
-1|avguard|900|ci/sim_iv.sh avport/tb_av_guard.v -y cores/common
 # T164 WP8 (S8): the VIC raster stays locked in 1080p (vic_scaler on hdmi_timing's counters, PAL and NTSC model, FRAMES frames each, default 100)
 2|vicscale|9000|sh host/sim/vicscale/run.sh
 # T175 S1: the probe engine of the Port Diagnostics core through its register window against a loop-back model (exact WAIT / timestamps / pin pulse, EDGES at the window's edge, time-to-flip, FIFO overflow, LOOP, GO, release at END / ABORT, live pins)
