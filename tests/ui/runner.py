@@ -25,7 +25,7 @@ class Feature:
         self.path = path
         self.name = os.path.basename(path)
         self.background = []
-        self.scenarios = []                  # (name, [(keyword, text, lineno, known)]); known: "" or the issue a `# known red: #N` line above the step names
+        self.scenarios = []                  # (name, [(keyword, text, lineno, known)]); known: None or (issue, text) of a `# known red: #N | text` line above the step
         self.needs_emulator = True
         self.core = "diag"                   # the diag profile of the emulator by default; `# core: <profile>` on a feature's first line picks another (T192.3 section 5)
 
@@ -34,13 +34,19 @@ def parse(path):
     f = Feature(path)
     cur = None
     target = None
-    known = ""
-    for no, raw in enumerate(open(path, encoding="utf-8"), 1):
+    known = None
+    with open(path, encoding="utf-8") as h:
+        lines = h.readlines()
+    for no, raw in enumerate(lines, 1):
         line = raw.strip()
-        m = re.match(r"#\s*known red:\s*(#\d+)\b", line)
-        if m:
-            known = m.group(1)                # the next step is a check of a known bug: it still runs, and while it fails the run prints SKIPPED out loud: <issue> (run_steps)
+        if re.match(r"#\s*known red:", line):
+            m = re.match(r"#\s*known red:\s*(#\d+)\s*\|\s*(\S.*)$", line)
+            if not m:
+                raise SystemExit("%s:%d: a `known red` mark reads `# known red: #N | <part of the failure message>`: %s" % (path, no, line))
+            known = (m.group(1), m.group(2).strip())     # the next step is a check of a known bug: it still runs; only a failure whose message holds the text is tolerated (run_steps)
             continue
+        if line.startswith(("Scenario:", "Feature:")):
+            known = None                      # a mark belongs to the step after it, never across a scenario
         if no == 1 and line == "# no-emulator":
             f.needs_emulator = False
         if no == 1 and line.startswith("# core:"):
@@ -60,7 +66,7 @@ def parse(path):
             if w[0] not in KEYWORDS or len(w) < 2 or target is None:
                 raise SystemExit("%s:%d: not a step: %s" % (path, no, line))
             target.append((w[0], w[1].strip(), no, known))
-            known = ""
+            known = None
     return f
 
 
@@ -86,16 +92,16 @@ def run_steps(ctx, lst, indent, out):
             fn(ctx, *groups)
         except AssertionFailed as e:
             shot = ctx.attach_failure()
-            if known:       # a check of a bug that is known and planned (`# known red: #N` above the step): said out loud, not a pass; every other step of the scenario still runs
-                out.append("%sSKIPPED out loud: %s  %s %s\n%s      %s%s" % (indent, known, kw, text, indent, e, "   [screenshot %s]" % shot if shot else ""))
-                SKIPPED.append("%s %s (%s)" % (os.path.basename(ctx.scenario.split("__")[0]), text, known))
+            if known and known[1] in str(e):       # a check of a bug that is known and planned (`# known red: #N | text` above the step): said out loud, not a pass; every other step of the scenario still runs. Another failure message is red.
+                out.append("%sSKIPPED out loud: %s  %s %s\n%s      %s%s" % (indent, known[0], kw, text, indent, e, "   [screenshot %s]" % shot if shot else ""))
+                SKIPPED.append("%s %s (%s)" % (os.path.basename(ctx.scenario.split("__")[0]), text, known[0]))
                 continue
             out.append("%sFAIL  %s %s\n%s      %s%s" % (indent, kw, text, indent, e, "   [screenshot %s]" % shot if shot else ""))
             raise
         except Exception as e:
             out.append("%sERR   %s %s\n%s      %s: %s" % (indent, kw, text, indent, type(e).__name__, e))
             raise
-        out.append("%sok    %s %s  (%.1fs)%s" % (indent, kw, text, time.time() - t0, "   NOTE: marked `known red: %s` and it passes: take the mark off" % known if known else ""))
+        out.append("%sok    %s %s  (%.1fs)%s" % (indent, kw, text, time.time() - t0, "   NOTE: marked `known red: %s` and it passes: take the mark off" % known[0] if known else ""))
 
 
 def run_feature(f, keep_going, only):

@@ -38,8 +38,7 @@ so a setting a scenario changes lives only inside its feature. Inside a feature 
 
 ## A check of a known bug
 
-A comment line `# known red: #459 <why>` directly above a step marks that one check as a known bug (T336 S9, #459: the still of a standing layer core is black, planned for 0.3.8). The step still runs; while it fails
-the runner prints `SKIPPED out loud: #459` for it (and again at the end of the run) and goes on with the next step; every other step stays red on failure. A marked step that passes prints a NOTE to take the mark off.
+A comment line `# known red: #459 | <part of the failure message>` directly above a step marks that one check as a known bug (T336 S9, #459: the still of a standing layer core is black, planned for 0.3.8). The step still runs; only a failure whose message contains that text is tolerated (any other failure of the step is red); the mark is cleared at the next `Scenario:` or `Feature:` line. A tolerated failure makes the runner prints `SKIPPED out loud: #459` for it (and again at the end of the run) and goes on with the next step; every other step stays red on failure. A marked step that passes prints a NOTE to take the mark off.
 
 ## Writing a step
 

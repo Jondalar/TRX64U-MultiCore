@@ -90,6 +90,7 @@ gcheck sdk "descrec test" python3 tools/test_descrec.py
 gcheck sdk "libtab test" python3 tools/test_libtab.py
 gcheck sdk "app_build test (T239.3 D31: the maxima per core, the split of the base)" python3 tools/test_app_build.py
 gcheck sdk "the SDK links with the options of the core app Makefile (T239.3 D31)" python3 -I tools/app_build.py flags host-app/target/u64ii/riscv/coreapp/Makefile app/lib/appflags.mk
+# the golden ops list is a snapshot of the A1200 app's export (T336 S9), not regenerated here: it does not notice an operation added to or removed from coreapp
 check "base UI table" python3 tools/gen_base_ui.py --check --ops tests/coreapp/golden/ops_amiga1200.txt
 # T192 D23 (Alex, 2026-11-09: "Until the UI, including the UX, works completely as an API client, it is a botch"): the host's screen changes no state outside host_core, acts on
 # no key itself (the key map is one table), carries no hand-written legend; what is not cut yet is the ledger (tools/host_cut_ledger.txt) and only shrinks.
@@ -116,6 +117,7 @@ gcheck sdk "API document of the SDK (T239.3 S1)" python3 -I tools/check_api_doc.
 gcheck sdk "API document: unit test (T239.3 S1)" python3 -I tools/test_check_api_doc.py
 check "release checks test" python3 tools/test_release_check.py
 check "release bundle test" python3 tools/test_make_release_mc.py
+check "UI runner: the known red mark (T336 S9)" python3 -W ignore tools/test_ui_runner.py
 check "builds repository reader (T239.1 S8)" python3 -W ignore tools/test_builds.py
 # T148 D8, S5: a package holds .cor files, never a core folder; ROMS.txt comes from the descriptors' ROM table and the manual
 check "package layout: no core folder (selftest)" python3 tools/check_package_layout.py selftest
