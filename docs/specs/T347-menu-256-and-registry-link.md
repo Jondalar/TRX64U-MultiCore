@@ -87,3 +87,6 @@ Built 2026-12-22 on branch `t347-menu-256` (S14 and the pictures of S9 are the c
 - Interfaces: `HcPlatform::cfg_load` answers -1 (there or unknown) / -2 (certainly absent) like `list_load`; `HcPlatform::list_keep` (new, last member); `HcStartHooks::cfg_failed` (new, last member); `hc_ent_alloc_set` (test seam of the entry table);
   `bootcfg_list_complete`, `MENUNEW_PATH`, `MENUBAK_PATH`; `BOOT_LINE_MAX` 278 (the longest `core=` line), `BOOT_TEXT_MAX` unchanged (8448). The web snapshot has a mutex of its own (`webui.cc`; both sides are tasks, a holder only copies memory) and a copy takes the header and the rows in use.
 - Not done: nothing of the review is left out. The RISC-V size check and the board are still the coordinator's.
+
+**Emulator (2026-12-22, `tools/dev.sh emu`, rc 0, commit aedea1c90).** S3, S9: `PASS T347 the menu of 0.3.6: 32 entries moved to menu.cfg, 2 more added`, `PASS T347 256 entries: all kept, the moved order written`
+(`tests/hostapp/emu_host.sh`, the files read back from the flash image; pictures of F1, F3, F7 and F8 opened). Not in the emulator: F5's comparison (S11-S13 are units only) and the web page with 256 rows. Open: S14 (board).
