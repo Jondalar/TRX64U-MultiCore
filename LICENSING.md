@@ -10,6 +10,7 @@ Origin, licence as the files state it and our changes, per block: [PROVENANCE.md
 | Part | Where | Licence | Note |
 |---|---|---|---|
 | TRX64 Ultimate gateware, tools, CI, docs (ours) | everything not listed below | GPL-3.0-or-later | Available Components for the CERN-OHL-S parts |
+| Frozen test copies of files of the cores that left, since T336 S9 | `tests/hostapp/render/logos/*.rgb565`, `tests/coreapp/golden/vc20/*`, `tests/coreapp/golden/c128_iectrace.toml`, `tests/hostapp/golden/roms_*.toml` | GPL-3.0-or-later (ours) | copied or cut down from the cores' repositories; no ROM content; origin of each: PROVENANCE.md section 11 |
 | reDIP-SID, reDIP-CIA (incl. VIA) by Dag Lem | `vendor/icepi/c64_redip_sid/reDIP-SID`, `vendor/icepi/c64_redip_cia/reDIP-CIA` | CERN-OHL-S-2.0 | modifications stay open under CERN-OHL-S-2.0 |
 | icepi-zero C64 core (Mateusz Nalewajski) | `vendor/icepi` (except the subfolders below) | GPL-3.0-or-later | |
 | VIC-II Kawari | `vendor/icepi/vicii-kawari` | GPL-3.0 | |

@@ -223,7 +223,7 @@ which is now `vendor/gideon` (the VHDL files are the same).
 
 The repository ships no ROM image in a release, a `.cor`, a `.cfw`, a package or a bitstream. The cores' Kernals, BASICs,
 Kickstarts, character ROMs and Disk II ROMs are written by the application from the user's files (the names are in each
-`core.toml`, field `roms`); `tools/check_no_roms.sh` and `tools/check_no_rom.py` check the tree and the packages.
+`core.toml`, field `roms`); `tools/check_no_roms.sh` checks the tree and the packages.
 
 - **Simulation inputs**: the C64 and 1541 simulations read four Commodore images from `roms/` (Kernal 901227-03, BASIC
   901226-01, character ROM 901225-01, 1541-II; Commodore, Cloanto). The images are not part of the published source: one README
@@ -248,6 +248,17 @@ Ours, GPL-3.0-or-later, SPDX in few files: `tools/`, `ci/`, `tests/`, `host/sim`
 `tools/fetch_libresidfp.sh` fetch or convert third-party trees and are not part of a release. Third-party test programs
 and media (VICE test programs, Lorenz, scene releases) are fetched by the scripts; no such media directory was found in
 the tree; this was not audited file by file.
+
+**Frozen copies of files of the cores that left (T336 S9).** The tests of this tree read these copies instead of the files of the cores' repositories
+(`github.com/trx64-mc/<core>`); each is ours (GPL-3.0-or-later), copied unchanged or cut down on 2026-12-22 from the core's own repository, carries no ROM, and
+is changed only together with the test that reads it:
+
+| Path | Origin | What it is |
+|---|---|---|
+| `tests/hostapp/render/logos/*.rgb565` | `cores/<id>/logo/icon.rgb565` of amiga, amiga1200, c128, c264, cpc, nes, vc20, zx, zxnext | The 32 x 32 RGB565 icons our `tools/core_logos/build.py` drew (section 8); read by the host render bench |
+| `tests/coreapp/golden/vc20/desc.toml`, `gateware.toml` | `cores/vc20/app/` of `trx64-mc/vc20` | The VIC-20's description and TOML A, the fixture of `tools/test_descrec.py` and `tools/test_cor_pack.py` |
+| `tests/coreapp/golden/c128_iectrace.toml` | block `iectrace` of `cores/c128/app/gateware.toml` of `trx64-mc/c128` | The offsets `coreapp/src/iectrace.cc` is held equal to |
+| `tests/hostapp/golden/roms_{amiga,c128,pet}.toml` | `[core]`, ROM and setting sections of the descriptions of `trx64-mc/amiga`, `trx64-mc/c128`, `trx64-mc/pet` | ROM names and settings only (file names, sizes, hashes of the files a user supplies), no ROM content; the fixture of the host's ROM tests |
 
 ## 12. Licence summary
 
