@@ -16,3 +16,4 @@ tests/hostapp/run_regclient\.sh : rc_(hash_unchecked|folder_deleted|readback_unc
 tests/hostapp/run_https\.sh : https_sessions_unchecked   # persistence - T239.4.2 D11: the kept TLS sessions /Flash/trx/tls.sessions are taken only with their SHA-256
 tests/hostapp/run_flashhealth\.sh : fh_[a-z_]+   # flash+persistence - T327: the slot write in place, the recovery copy, the compaction and its write-back, freeing lost clusters, the restore after a power cut (review findings 1, 2, 4, 5, 6, 8, 10; review 2 finding 1)
 tests/hostapp/run\.sh : hc_menu_boot_first   # persistence - T347 S4: the list moves from boot.cfg to menu.cfg with menu.cfg written (and read back) first; a cut after any single write leaves a whole list
+tests/hostapp/run\.sh : ml_(unsafe_order|no_readback|new_ignored)   # flash+persistence - T347 review: menu.cfg is replaced only after menu.new is written and read back whole; a whole menu.new is the list when a cut left no menu.cfg

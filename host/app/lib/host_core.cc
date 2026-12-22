@@ -458,6 +458,7 @@ char *text_buf()
 bool g_list_known;                              // T347 S6: menu.cfg was written by this host: what the drive holds is known (a first start has no boot.cfg to load, and no menu.cfg)
 bool g_menu_ok;                                 // T347 D3: the list is in menu.cfg (read from it, or written and read back): boot.cfg then holds no core= line
 bool g_boot_lines;                              // boot.cfg as the drive holds it has core= lines (read so, or written so)
+bool g_list_partial;                            // the list in memory was read from a file that is not whole (no `end=` line, or lines that do not parse): the first write keeps it as menu.bak
 bool g_order_dirty;                             // T347 D5: a move that is not written yet
 uint32_t g_order_t;
 bool g_order_noted;
@@ -519,7 +520,7 @@ void hc_cfg_clear(void)
     bootcfg_init(&g_cfg);
     g_loaded = false;
     g_edited = false;
-    g_menu_ok = g_boot_lines = g_order_dirty = g_order_noted = g_list_known = false;
+    g_menu_ok = g_boot_lines = g_order_dirty = g_order_noted = g_list_known = g_list_partial = false;
     g_state[0] = 0;
 }
 
@@ -531,7 +532,7 @@ void hc_cfg_reset(const char *text)
     }
     g_menu_ok = false;
     g_boot_lines = g_cfg.n > 0;
-    g_order_dirty = g_order_noted = false;
+    g_order_dirty = g_order_noted = g_list_partial = false;
     state_read();
     g_loaded = true;
 }
@@ -545,10 +546,17 @@ bool list_write()
 {
     char *t = text_buf();
     int n = t ? bootcfg_format_list(&g_cfg, t, BOOT_LIST_TEXT_MAX) : -1;
-    if (n < 0 || !g_plat.list_save || !g_plat.list_save(t, n)) {
+    if (n < 0 || !g_plat.list_save) {
+        return false;
+    }
+    if (g_list_partial && g_plat.list_keep) {
+        g_plat.list_keep();                                     // a file that was cut short is replaced: what could be read of it stays as menu.bak (a failed copy does not stop the write)
+    }
+    if (!g_plat.list_save(t, n)) {
         return false;
     }
     g_list_known = true;
+    g_list_partial = false;
     return true;
 }
 
@@ -591,8 +599,8 @@ bool list_may_be_written()
     if (g_loaded || g_list_known || !g_plat.list_load) {
         return true;
     }
-    char probe[1];
-    return g_plat.list_load(probe, 1) == -2;
+    char *t = text_buf();
+    return t && g_plat.list_load(t, BOOT_LIST_TEXT_MAX - 1) == -2;
 }
 
 // What changed is written: the list (menu.cfg) when it changed or is not yet the place of the list, boot.cfg when a setting changed or core= lines are still in it.
@@ -670,6 +678,23 @@ bool hc_cfg_readback_ok(int i)
     return ok;
 }
 
+// T347 review: the list that is on the drive differs from `now` (the text the installer's lines make): the old one is kept as menu.bak, once. A copy that cannot be made does not stop the move.
+static void keep_replaced_list(const char *now)
+{
+    if (!g_plat.list_load || !g_plat.list_keep) {
+        return;
+    }
+    char *old = (char *)malloc(BOOT_LIST_TEXT_MAX);
+    int ln = old ? g_plat.list_load(old, BOOT_LIST_TEXT_MAX - 1) : -1;
+    if (ln >= 0) {
+        old[ln] = 0;
+    }
+    if (ln == -1 || (ln >= 0 && strcmp(old, now))) {
+        g_plat.list_keep();
+    }
+    free(old);
+}
+
 bool hc_cfg_try_load(int *save)
 {
     if (save) {
@@ -679,43 +704,34 @@ bool hc_cfg_try_load(int *save)
     if (!t) {
         return false;
     }
-    char probe[1];
     int n = g_plat.cfg_load ? g_plat.cfg_load(t, BOOT_LIST_TEXT_MAX - 1) : -1;
-    if (n < 0) {
-        // boot.cfg is not readable: only a menu.cfg that reads says that the drive is there and boot.cfg is not (a boot.cfg gone with a list on the drive keeps the list)
-        if (!g_plat.list_load || g_plat.list_load(probe, 1) < 0) {
-            return false;
-        }
-        n = 0;
+    if (n == -1 || !g_plat.cfg_load) {
+        return false;                                           // boot.cfg is there or may be and cannot be read: wait; defaults are never taken (and written) in its place
     }
-    t[n] = 0;
-    bool has_lines = false;
-    for (const char *p = t; p && *p; p = strchr(p, '\n'), p = p ? p + 1 : p) {
-        if (!strncmp(p, "core=", 5)) {
-            has_lines = true;
-            break;
-        }
-    }
-    int ln = -2;
-    if (!has_lines && g_plat.list_load) {
-        ln = g_plat.list_load(probe, 1);
-        if (ln == -1) {
-            return false;                                       // menu.cfg is there or may be: the host waits, shows no empty menu and writes nothing (S6)
-        }
-    }
+    const bool boot_absent = n < 0;                             // -2: certainly not there
+    t[boot_absent ? 0 : n] = 0;
     bootcfg_parse(&g_cfg, t);
-    g_boot_lines = g_cfg.n > 0;
+    g_boot_lines = g_cfg.n > 0;                                 // the parse decides, not a scan of the text: a cut or broken core= line gives no entry
     g_menu_ok = false;
+    g_list_partial = false;
     g_order_dirty = g_order_noted = false;
-    if (!g_boot_lines && ln >= 0) {                             // D3: no lines in boot.cfg: the list is menu.cfg's
-        ln = g_plat.list_load(t, BOOT_LIST_TEXT_MAX - 1);
-        if (ln < 0) {
+    if (!g_boot_lines && g_plat.list_load) {                    // D3: no entry in boot.cfg: the list is menu.cfg's
+        int ln = g_plat.list_load(t, BOOT_LIST_TEXT_MAX - 1);
+        if (ln == -1 || (ln == -2 && boot_absent)) {            // menu.cfg is there or may be: the host waits, shows no empty menu and writes nothing (S6); neither file: a first start
             bootcfg_init(&g_cfg);
+            g_boot_lines = false;
             return false;
         }
-        t[ln] = 0;
-        bootcfg_parse_list(&g_cfg, t);
-        g_menu_ok = true;
+        if (ln >= 0) {
+            t[ln] = 0;
+            bootcfg_parse_list(&g_cfg, t);
+            int proven = -1;
+            g_list_partial = !bootcfg_list_complete(t, &proven) || proven != g_cfg.n;
+            g_menu_ok = true;
+        }
+    } else if (!g_boot_lines && boot_absent) {
+        bootcfg_init(&g_cfg);
+        return false;
     }
     state_read();
     g_loaded = true;
@@ -723,6 +739,11 @@ bool hc_cfg_try_load(int *save)
     hv_av_apply(g_cfg.vid_av, g_cfg.vid_avcol);       // T265 P4: the stored A/V port setting goes to the host (its power-on value is RGB, Auto)
     int r = HCR_REFUSED;
     if (g_boot_lines && g_plat.list_save) {             // D3: the lines of boot.cfg move to menu.cfg: written and read back, and only then boot.cfg without them
+        char *now = (char *)malloc(BOOT_LIST_TEXT_MAX);
+        if (now && bootcfg_format_list(&g_cfg, now, BOOT_LIST_TEXT_MAX) >= 0) {
+            keep_replaced_list(now);
+        }
+        free(now);
         r = migrate_write() ? HCR_OK : HCR_SAVE_FAILED;
     }
     // T164 WP17: boot.cfg's `video=` is read once. The first start that finds a choice there and none in host.cfg moves it over and clears the line.
@@ -964,7 +985,9 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
         out = &local;
     }
     out->staged = false;
-    hc_order_flush();                                           // T347 D5: a moved order is written before any core starts (a failure is noted again by the loop's retry once the menu is back)
+    if (hc_order_flush() == HCR_SAVE_FAILED && h.cfg_failed) {  // T347 D5: a moved order is written before any core starts; when it cannot be, the screen says so and the core starts all the same
+        h.cfg_failed(h.ctx);
+    }
     char cfgname[CONFIG_NAME_MAX + 1];
     snprintf(cfgname, sizeof(cfgname), "%s", e.config && e.config[0] ? e.config : g_start_cfg);
     g_start_cfg[0] = 0;                                         // one-shot: a start that fails leaves nothing behind for the next one
@@ -1124,15 +1147,21 @@ struct Ent {
     char bitsha[65], bitpath[96];                       // T271: the SHA-256 of a large .cor's bitstream (the manifest's), read when a patch asks; bitpath: the entry it was read for
     uint32_t dsize, dmtime;                             // T229: the directory entry as the state was read (what the background stat compares)
 };
-// T347 D6: BOOT_MAX entries of ~0.8 KB are too much for an array of the library: the table comes from the heap (hc_init), and an entry that is not there reads as unknown
+// T347 D6: BOOT_MAX entries of ~1 KB are too much for an array of the library: the table comes from the heap at the first use. Without the table the state of every entry is
+// unknown: E() hands out one scratch object, cleared at every call, so what a caller writes to it is gone at the next call and no entry reads as anything but unknown.
+void *(*g_ent_alloc)(size_t, size_t) = calloc;
 Ent *g_entv;
 Ent g_ent_none;
 Ent &E(int i)
 {
     if (!g_entv) {
-        g_entv = (Ent *)calloc(BOOT_MAX, sizeof(Ent));
+        g_entv = (Ent *)g_ent_alloc(BOOT_MAX, sizeof(Ent));
     }
-    return g_entv && i >= 0 && i < BOOT_MAX ? g_entv[i] : g_ent_none;
+    if (g_entv && i >= 0 && i < BOOT_MAX) {
+        return g_entv[i];
+    }
+    memset(&g_ent_none, 0, sizeof(g_ent_none));
+    return g_ent_none;
 }
 uint8_t g_pend[BOOT_MAX];                               // 0 done, 1 = state and icon wait, 2 = the icon waits, 3 = a cached row waits for its stat (T229)
 bool g_mig_tried[BOOT_MAX];
@@ -1179,6 +1208,13 @@ EState probe_full(CorSource &s, CorInfo &ci, cfw_result_t *res = 0)
     return ES_OK;
 }
 }  // namespace
+
+void hc_ent_alloc_set(void *(*alloc)(size_t n, size_t each))
+{
+    free(g_entv);
+    g_entv = 0;
+    g_ent_alloc = alloc ? alloc : calloc;
+}
 
 EState hc_est(int i) { return i >= 0 && i < BOOT_MAX ? E(i).st : ES_UNKNOWN; }
 const CorInfo &hc_einfo(int i) { return E(i < 0 || i >= BOOT_MAX ? 0 : i).info; }

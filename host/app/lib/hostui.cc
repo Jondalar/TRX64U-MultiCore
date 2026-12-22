@@ -42,6 +42,7 @@
 #include "sha256.h"
 #include "coreboot.h"
 #include "hostfs.h"
+#include "menulist.h"
 #include "cor.h"
 #include "startcheck.h"
 #include "cfw.h"
@@ -930,29 +931,23 @@ static void set_note(const char *s, int tone) { hc_ui_note(s, tone); }
 static void cfg_after(int r) { hc_ui_cfg_after(r); }
 
 // The core's side of the board: where boot.cfg is, and what a change of the entries ends on the screen.
-static int core_cfg_load(char *buf, int cap) { return hostfs_load(BOOTCFG_PATH, buf, cap); }
+// -1: there or unknown (the flash disk is late, a read failed), -2: certainly absent (the flash disk lists and has no such file): the same answers as the list's (T347 review)
+#ifndef HOSTUI_RENDER_TEST
+static int core_absent_or_unknown(const char *path) { HostDirEntry r[1]; return hostfs_exists(path) || hostfs_list("/Flash", r, 1, false) < 0 ? -1 : -2; }
+#else
+static int core_absent_or_unknown(const char *) { return -1; }        // the render bench's listings are counted: its boot.cfg that is not there stays "not read yet", as before
+#endif
+static int core_cfg_load(char *buf, int cap)
+{
+    int n = hostfs_load(BOOTCFG_PATH, buf, cap);
+    return n >= 0 ? n : core_absent_or_unknown(BOOTCFG_PATH);
+}
 static bool core_cfg_save(const char *text, int n) { return hostfs_save(BOOTCFG_DIR, BOOTCFG_FILE, text, n); }
 #ifndef HOSTUI_RENDER_TEST
-// T347 D1, D3: menu.cfg. Absent is certain only when the flash disk is mounted: hc_cfg_try_load asks after boot.cfg was read, and a folder /Flash/trx that is not there while /Flash lists is absent too.
-static int core_list_load(char *buf, int cap)
-{
-    int n = hostfs_load(MENUCFG_PATH, buf, cap);
-    if (n >= 0) {
-        return n;
-    }
-    HostDirEntry r[1];
-    return hostfs_exists(MENUCFG_PATH) || hostfs_list("/Flash", r, 1, false) < 0 ? -1 : -2;
-}
-static bool core_list_save(const char *text, int n)                // hostfs_save reads the file back; the folder may not be there on the first start after an install
-{
-    if (!hostfs_exists(MENUCFG_DIR)) {
-        FoFs *fo = hostfs_fo();
-        if (!fo || !fo->make_dir(MENUCFG_DIR)) {
-            return false;
-        }
-    }
-    return hostfs_save(MENUCFG_DIR, MENUCFG_FILE, text, n);
-}
+// T347 D1, D3: menu.cfg and its safe write (menulist.cc: menu.new written and read back, then it takes the name). Absent is certain only when the flash disk is mounted.
+static int core_list_load(char *buf, int cap) { return menulist_load(hostfs_fo(), buf, cap); }
+static bool core_list_save(const char *text, int n) { return menulist_save(hostfs_fo(), text, n); }
+static bool core_list_keep(void) { return menulist_keep(hostfs_fo()); }
 #endif
 static int core_state_load(char *buf, int cap) { return hostfs_load(BOOTSTATE_PATH, buf, cap); }
 static bool core_state_save(const char *text, int n) { return hostfs_save(BOOTSTATE_DIR, BOOTSTATE_FILE, text, n); }
@@ -975,14 +970,16 @@ static void core_record_flush(void);
 #define CORE_SEESAW 0                                                 // the render bench and the menu simulator have no flash store to swap
 #define CORE_LIST_LOAD 0                                              // T347: ... and keep the whole menu in their one boot.cfg (hostfs of the bench: one file for it)
 #define CORE_LIST_SAVE 0
+#define CORE_LIST_KEEP 0
 #else
 #include "cfgseesaw.h"
 #define CORE_SEESAW cs_board_switch                                   // T304 D1-D4: the settings seesaw of the stock firmwares
 #define CORE_LIST_LOAD core_list_load
 #define CORE_LIST_SAVE core_list_save
+#define CORE_LIST_KEEP core_list_keep
 #endif
 static const HcPlatform core_plat = { core_cfg_load, core_cfg_save, core_cfg_changed, &board_fs, core_log, core_now, core_start_file, core_state_load, core_state_save,
-                                      core_record, core_record_flush, CORE_SEESAW, CORE_LIST_LOAD, CORE_LIST_SAVE };
+                                      core_record, core_record_flush, CORE_SEESAW, CORE_LIST_LOAD, CORE_LIST_SAVE, CORE_LIST_KEEP };
 
 // ... and of the navigation: the folder listing, and what the screen drops when the list is read anew.
 static int nav_list(const char *path, HostDirEntry *out, int max, int *total) { return hostfs_list_n(path, out, max, false, total); }
@@ -1356,7 +1353,7 @@ static void build_edit(void)
     lv_obj_t *p = bview(V_EDIT);
     BSTEP {
         trx_page_title(p, CX0, COMPACT ? 8 : 14, page_title("edit"));
-        sub1(p, "Order, auto entry and names (boot.cfg on the flash disk). Boot behaviour: F8.", "Order, auto entry and names (boot.cfg). Boot behaviour: F8.");
+        sub1(p, "Order, auto entry and names (on the flash disk). Boot behaviour: F8.", "Order, auto entry and names. Boot behaviour: F8.");
         e_pos = trx_page_pos(p, CX0 + CW - 200, COMPACT ? 14 : 22, 200);
         // T209 D19 (Alex 2026-11-13): two lines, the auto core with its auto config and the file of the menu; the boot behaviour is an F8 setting
         lv_obj_t *ed_lines[2];
@@ -3682,7 +3679,8 @@ static void st_lap(void *, const char *what)
     printf("[host] %s in %u ms\n", what, (unsigned)((core_cycles() - lap_t0) / CORE_CYC_PER_MS));
 }
 static void st_before_jump(void *, bool) { }
-static const HcStartHooks menu_start_hooks = { progress, st_abort_key, st_pause, st_settle, st_lap, st_before_jump, NULL };
+static void st_cfg_failed(void *) { cfg_after(HCR_SAVE_FAILED); }          // the moved order could not be written before the start: the same note as any failed save
+static const HcStartHooks menu_start_hooks = { progress, st_abort_key, st_pause, st_settle, st_lap, st_before_jump, NULL, st_cfg_failed };
 
 // T115: a full firmware (.cfw). Same screen, its own steps; nothing is handed over unless every check passed.
 static void start_full(const char *path, const char *title, bool verify)
@@ -4784,7 +4782,7 @@ static void dr_before_jump(void *, bool full)
     STARTLOG(full ? "direct boot: jump (full firmware)" : "direct boot: jump");
 }
 static int dr_progress(int step, int percent, const char *msg, void *ctx) { return direct_keys_cb(step, percent, msg, ctx); }
-static const HcStartHooks direct_start_hooks = { dr_progress, dr_no_key, dr_no_pause, dr_no_settle, st_lap, dr_before_jump, NULL };
+static const HcStartHooks direct_start_hooks = { dr_progress, dr_no_key, dr_no_pause, dr_no_settle, st_lap, dr_before_jump, NULL, NULL };
 
 static const char *direct_run(void)
 {
@@ -4812,7 +4810,7 @@ static void direct_phase(void)
         vTaskDelay(pdMS_TO_TICKS(20));
     }
     in.cfg_loaded = hc_cfg_loaded();
-    in.cfg_absent = directboot_cfg_absent(in.cfg_loaded, hostfs_exists(BOOTCFG_PATH), hostfs_exists(MENUCFG_PATH));      // a first start has neither file: the menu's hint says what to do, no note
+    in.cfg_absent = directboot_cfg_absent(in.cfg_loaded, hostfs_exists(BOOTCFG_PATH), hostfs_exists(MENUCFG_PATH) || hostfs_exists(MENUNEW_PATH));      // a first start has neither file: the menu's hint says what to do, no note
     in.boot = cfg.boot;
     in.n = cfg.n;
     direct_target = in.cfg_loaded ? hc_boot_target(direct_cfg, sizeof(direct_cfg)) : -1;     // T290 D8: Auto the default entry, Last the one started last

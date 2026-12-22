@@ -2,6 +2,7 @@
 #include "bootcfg.h"
 #include <stdio.h>
 #include <string.h>
+#include <string>
 #include <stdlib.h>
 
 static int fails;
@@ -227,6 +228,16 @@ int main()
         CHECK(ln > 0 && !strstr(li, "direct=") && !strstr(li, "video=") && strstr(li, "default=7\n"));
         bootcfg_parse(&f, st);
         CHECK(f.n == 0 && f.def == -1 && f.vid_av == 2 && f.boot == BOOT_MENU && f.lib_attempt == 1 && bootcfg_text_av(st) == 2);
+        {   // review: the list's last line proves it whole; a text cut anywhere is not whole
+            int proven = -1;
+            CHECK(bootcfg_list_complete(li, &proven) && proven == 40 && strstr(li, "end=40\n") == li + ln - 7 && !bootcfg_list_complete(st));
+            bool any_whole = false;
+            for (int cutat = 0; cutat < ln - 1; cutat++) {
+                std::string part(li, cutat);
+                any_whole = any_whole || bootcfg_list_complete(part.c_str());
+            }
+            CHECK(!any_whole);
+        }
         bootcfg_parse_list(&f, li);
         CHECK(f.n == 40 && f.def == 7 && f.vid_av == 2 && f.boot == BOOT_MENU && !strcmp(f.e[39].name, "N39") && f.e[39].mtime == 2 && f.e[39].hdr == 3);
         char all[BOOT_LIST_TEXT_MAX];

@@ -29,8 +29,8 @@
 #include <string.h>
 #define BOOT_MAX 256                      // T347 D1 (Alex, 2026-12-22): 256 entries in the host's menu (T223 D1 had 32); the boot ROM does not read boot.cfg
 #define BOOT_CORE_MAX 32                  // T347 D2: what the core application's reader takes of a boot.cfg an installer or an older host wrote (libguard.cc)
-#define BOOT_LINE_MAX 260                 // a core= line is under this
-#define BOOT_TEXT_MAX (BOOT_CORE_MAX * BOOT_LINE_MAX + 128)   // the core application's buffer for boot.cfg (picture.cc, libguard.cc; FsIf::load fails for a file that does not fit its buffer); never grows with BOOT_MAX
+#define BOOT_LINE_MAX 278                 // the longest core= line the entry's fields can make: "core=" 5 + path 95 + name 47 + hash 64 + size 10 + mtime 10 + hdr 8 + config 32 + 6 bars and the line end (T347 review)
+#define BOOT_TEXT_MAX (BOOT_CORE_MAX * 260 + 128)   // (a value of its own, the same 8448 as before: BOOT_LINE_MAX grew, the core application's buffer must not) the core application's buffer for boot.cfg (picture.cc, libguard.cc; FsIf::load fails for a file that does not fit its buffer); never grows with BOOT_MAX
 #define BOOT_LIST_TEXT_MAX (BOOT_MAX * BOOT_LINE_MAX + 128)   // T347 D2: the host's buffer for the whole list (menu.cfg), or for a boot.cfg with every line (the whole text of the menu)
 #define BOOT_AUTO 0                       // T290 D8: boot behaviour: the default entry starts at power-on
 #define BOOT_LAST 1                       //   the core started last starts
@@ -114,7 +114,13 @@ int  bootcfg_format(const BootCfg *c, char *out, int max);   // length, -1 if it
 // T347 D1: boot.cfg of this host: the settings, `default=-1` and no core= line (under 200 bytes).
 int  bootcfg_format_settings(const BootCfg *c, char *out, int max);
 // T347 D1: menu.cfg: `default=` and the core= lines.
-int  bootcfg_format_list(const BootCfg *c, char *out, int max);
+int  bootcfg_format_list(const BootCfg *c, char *out, int max);   // ... and as its last line `end=<n>`, n = the number of core= lines: the proof that the whole list was written
+// The text is a whole list: its last line is `end=<n>` and the text has n core= lines. A file a power cut or a full drive cut short has no such line.
+bool bootcfg_list_complete(const char *text, int *n = 0);   // *n: the number of core= lines it proves
+#define MENUNEW_FILE "menu.new"            // T347 review: the list is written here first, read back, and then takes the name menu.cfg
+#define MENUNEW_PATH MENUCFG_DIR "/" MENUNEW_FILE
+#define MENUBAK_FILE "menu.bak"            // the list as it was before an installer's lines (or a damaged file) replaced it; one copy
+#define MENUBAK_PATH MENUCFG_DIR "/" MENUBAK_FILE
 // T290 D8: Flash:/trx/boot.state, written only by the host, only when its text changes: `boot=auto|last|menu` and `last=<path>|<config>` (the line only when a core was recorded).
 //   with_last false: without the `last=` line (the menu picture's key does not change when a core starts).
 #define BOOTSTATE_DIR  "/Flash/trx"

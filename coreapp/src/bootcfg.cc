@@ -183,7 +183,42 @@ int bootcfg_format_settings(const BootCfg *c, char *out, int max)
 int bootcfg_format_list(const BootCfg *c, char *out, int max)
 {
     int n = snprintf(out, max, "# TRX64 boot menu list\ndefault=%d\n", c->def);
-    return format_cores(c, out, max, n);
+    n = format_cores(c, out, max, n);
+    if (n < 0) {
+        return -1;
+    }
+    n += snprintf(out + n, max - n, "end=%d\n", c->n);
+    return n >= max ? -1 : n;
+}
+
+bool bootcfg_list_complete(const char *text, int *n)
+{
+    int cores = 0, end = -1;
+    bool last_is_end = false;
+    const char *p = text;
+    while (*p) {
+        const char *e = strchr(p, '\n');
+        int l = e ? (int)(e - p) : (int)strlen(p);
+        while (l > 0 && (p[l - 1] == '\r' || p[l - 1] == ' ')) {
+            l--;
+        }
+        if (l > 0 && p[0] != '#') {
+            last_is_end = !strncmp(p, "end=", 4);
+            if (last_is_end) {
+                end = atoi(p + 4);
+            } else if (!strncmp(p, "core=", 5)) {
+                cores++;
+            }
+        }
+        if (!e) {
+            break;
+        }
+        p = e + 1;
+    }
+    if (n) {
+        *n = cores;
+    }
+    return last_is_end && end == cores;
 }
 
 int bootstate_format(const BootCfg *c, char *out, int max, bool with_last)
