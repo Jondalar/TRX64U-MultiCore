@@ -131,6 +131,13 @@ Open questions, asked one at a time:
   `pet`, `vc20`: lint green; the bitstreams queue, because the Hetzner account allows about two of these servers at a time ("dedicated core limit exceeded").
 - 2026-12-21, later: all six repositories and the four of T337 are public, lint and app tests green for all; every one on SDK 0.7.4 (#427, a pad plugged in before the start).
   The scripts are in [T336-move](T336-move/README.md).
+- 2026-12-22, 03:20: S1, S2, S5 for all: the newest `main` run of `amiga`, `c128`, `c264`, `c64scpu`, `pet`, `vc20` and of T337's `sinclair`, `nintendo`, `cpc`, `neogeo` is
+  green, bitstreams on Hetzner included, each with its pre-release; so is core-example #33.
+- Why the runs were red before: a repository rents one server and its keeper job deletes it at minute 55 of the paid hour. `gh run rerun --failed` does not run the keeper
+  again, so the servers of reruns stayed idle and held the account's limit (8 dedicated vCPU, two CCX23). After a rerun: dispatch `vivado-sweep.yml` in that repository.
+- Open, for Alex: servers shared by all repositories (his proposal, 2026-12-22, translated: "reachable for all, and then two of them ... 2 times 8 vCPUs"). It needs runners
+  registered at the organisation (its runner group does not admit public repositories today), one more permission of the App and a higher limit at Hetzner (16 vCPU). Kawari and
+  TRX64-Ultimate do not share: they rent one server per repository, with the same script. Nothing built.
 - Not moved: the UI feature files `tests/ui/features_cores/*` (they need MultiCore's `tests/ui` runner). The repositories run the emulator round of the core lane.
 - With the move: #425 (Amiga: the reset keys are held for half a second), #424 (C128: `Drive A model`).
 - Open: S6 (a tag, the registry entry) and S7 (board, Alex) per core; S8, S9 (MultiCore stops building and drops the cores), after S6.
