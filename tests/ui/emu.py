@@ -42,7 +42,7 @@ WORK = os.path.join(HERE, "work")
 OUT = os.path.join(HERE, "out")
 
 
-CORES = ("amiga1200", "amiga", "nes", "snes", "neogeo", "vc20", "c128", "pet", "c64scpu", "diag", "cpc")      # the cores with a test stick (fixtures.make_stick) and a profile cores/<core>/app/ue2emu.toml (no C64 in the machine)
+CORES = ("diag",)      # the cores with a test stick (the only core MultiCore builds since T336 S9) (fixtures.make_stick) and a profile cores/<core>/app/ue2emu.toml (no C64 in the machine)
 
 
 class EmuError(Exception):
@@ -50,10 +50,10 @@ class EmuError(Exception):
 
 
 class Emu:
-    def __init__(self, log=None, core="amiga1200"):
+    def __init__(self, log=None, core="diag"):
         core, _, flags = core.partition("+")  # T256, T239.5 D19: "diag+ovtest" is the diag profile with the SDK example's app linked with the overlay test library and the .cor of its element (tests/ui/ovtest, fixtures.make_ovtest_cor)
         self.ovtest = "ovtest" in flags.split("+")
-        self.core = core                     # "amiga1200" or "nes" ... (the profiles cores/<core>/app/ue2emu.toml)
+        self.core = core                     # "diag" (the profile cores/<core>/app/ue2emu.toml)
         self.token = None
         self.proc = None
         self.sock = None
