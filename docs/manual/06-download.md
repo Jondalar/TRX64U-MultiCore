@@ -74,6 +74,7 @@
 | **U** | Update every row that is marked `update`, after one question (6.5.6). The footer names **U** only while such a row is there |
 | **R** | Read the registries again (6.6) |
 | **+**, **-** | One page down, one page up. The footer names them when the list is longer than the window. **PAGE DOWN** and **PAGE UP** do the same |
+| **SHIFT** + **+**, **SHIFT** + **-** | Four pages down, four pages up (to the last or the first row at the end). On a USB keyboard **SHIFT** with the key of **+** or **-**; the bare keys page as before |
 | **V** | Open the Picture page (4.4.3) |
 | **F1**, **F3**, **F7**, **F8** | Other view. The page closes the registry client |
 

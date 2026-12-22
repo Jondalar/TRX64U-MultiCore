@@ -275,20 +275,25 @@ static void matrix_follow_setting(void)
 
 // T192 D21: every key reaches the handlers through the service's key path (hostdomain.h): the board's own key enters as a `key` intent, a remote one is
 // queued by its intent, and what comes out of the queue is what on_key and the modal waits read. Nothing here changes what a key does.
+static bool g_key_usb;                                // the key the last host_getch* returned came from the USB keyboard's queue (T348 D1)
 static int host_getch_nowait(void)
 {
+    g_key_usb = false;
     int q = hostapi_pop_key();
     if (q >= 0) {
         return q;
     }
     int k = system_usb_keyboard.getch();
+    const bool usb = k >= 0;
     matrix_follow_setting();
     if (k < 0 && matrix_kb) {
         k = matrix_key(matrix_kb->getch_nowait());
     }
     if (k >= 0) {
         hostapi_local_key(k);
-        return hostapi_pop_key();
+        const int r = hostapi_pop_key();
+        g_key_usb = usb && r == k;                      // the key that went in is the key that came out
+        return r;
     }
     return -1;
 }
@@ -296,18 +301,22 @@ static int host_getch_nowait(void)
 static int host_getch(void)
 {
     hostapi_waiting();                  // a modal wait: the service runs, so a remote answer or key arrives
+    g_key_usb = false;
     int q = hostapi_pop_key();
     if (q >= 0) {
         return q;
     }
     int k = system_usb_keyboard.getch();
+    const bool usb = k >= 0;
     matrix_follow_setting();
     if (k < 0 && matrix_kb) {
         k = matrix_key(matrix_kb->getch());
     }
     if (k >= 0) {
         hostapi_local_key(k);
-        return hostapi_pop_key();
+        const int r = hostapi_pop_key();
+        g_key_usb = usb && r == k;
+        return r;
     }
     return -1;
 }
@@ -4575,6 +4584,18 @@ static bool need_sel;
 static bool bling_on;                     // T290 D4/D9: the keyboard LED chain was enabled (once: by the direct phase, else with the menu up)
 static int sel_old, bsel_old;
 
+// T348 D2: the File Browser reads the selected file when the keys have rested, one step per pass (host_core_brread.h): never before the row is drawn, never while a key is near.
+static bool browse_pass(int nkeys, uint32_t now, uint32_t last_key)
+{
+    if (nkeys || now - last_key < LAZY_QUIET_MS || nv.view != V_BROWSE || !have_ui || !hc_browse_settle()) {
+        return false;
+    }
+    sel_old = nv.sel;
+    bsel_old = nv.bsel;
+    need_sel = true;                                        // the panel and the foot are drawn again, the rows stay
+    return true;
+}
+
 static int g_redraws;                   // T229: full refills of the current view (the bench counts what a cache hit costs)
 static void apply_updates(void)
 {
@@ -4653,11 +4674,32 @@ static void apply_updates(void)
     }
 }
 
+// T348 D1: the USB keyboard's SHIFT (host_core.cc hc_usb_*). The sink gets every report of the USB driver (usb_hid_set_keyboard_sink) and stamps the press with its own time.
+#ifndef HOSTUI_RENDER_TEST
+void usb_hid_set_keyboard_sink(void (*sink)(const uint8_t report[8]));      // usb_hid.h (the driver's hook: one call per keyboard report)
+static void host_usb_report(const uint8_t r[8]) { hc_usb_report(r, now_ms()); }
+#endif
+
+// The legend names the jump only where the text still fits the line the foot has: one line, and in the compact layout (480p) the two lines the foot already takes (never a line more).
+static bool foot_fits_line(const char *base, const char *with)
+{
+    lv_point_t a, b;
+    lv_text_get_size(&a, base, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_text_get_size(&b, with, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    const int one = SW - 28;
+    return COMPACT && a.x > one ? b.x <= 2 * (SW - 20) - 40 : b.x <= one;
+}
+
 // One input of the screen: a key (the board's, or a `key` intent's) or an intent (HC_ACT_KEY, from a declared action). The core resolves it by the key map and acts on the
 // intent (host_core_ui.cc); this is what is left to do on the screen afterwards.
 static void on_key(int k)
 {
     HcUiResult r;
+    const bool from_usb = g_key_usb;                       // set by the getch that returned this key, only for a key of the USB keyboard (web and REST keys, the matrix: false)
+    g_key_usb = false;
+    if (!hc_find_open()) {                                  // the search field types them; a jump is no input of it
+        k = hc_input_key(k, from_usb, now_ms());
+    }
     hc_ui_input(k, &r);
     if (r.selmove && !need_full) {
         if (!need_sel) {
@@ -5030,7 +5072,11 @@ static void splash_hold(void)
 static int menu_getch(void)
 {
     int k = ms_keyq_pop(&snap_keys);
-    return k > 0 ? k : host_getch_nowait();
+    if (k > 0) {
+        g_key_usb = false;
+        return k;
+    }
+    return host_getch_nowait();
 }
 
 // T229 B: the picture is encoded in slices (the whole frame is about 200 ms of CPU, one pass may take 100). The pixels must not change between the
@@ -5182,6 +5228,10 @@ static void startup(void)
         direct_phase();                              // T135: a direct start never returns; otherwise the menu below, with the reason in its note (and wiz_first, T294 D6)
     }                                                // T265: started by the recovery program, no autostart and no wizard: the repair comes first (below, once the screen is up);
                                                      // T294 D20: host.cfg keeps Wizard=new, so the next normal boot shows the wizard
+#ifndef HOSTUI_RENDER_TEST
+    usb_hid_set_keyboard_sink(host_usb_report);      // T348 D1: the modifier and the SHIFT of each press, for SHIFT with + / - (the driver's own handling of the report goes on)
+#endif
+    hc_foot_set_fit(foot_fits_line);
     matrix_kb = new Keyboard_C64(&matrix_host, &U64II_KEYB_ROW, &U64II_KEYB_COL, &U64II_KEYB_JOY);
     matrix_kb->set_keyboard_only(!hs_joystick_menu());  // T135 Q9, T287 D1: the joystick drives the host menu only when F8 says so (default Off); port-1 fire is the power-on key either way (menukeys.cc)
 
@@ -5538,7 +5588,7 @@ void hostui_run(void)
             built_now = true;
         }
         uint32_t tb1 = now_ms();
-        if (!built_now) {
+        if (!built_now && !browse_pass(nk, t, last_key_ms)) {
             lazy_pass(nk, t, last_key_ms);   // after the keys of this pass: one phase of one entry, when no key is near
         }
         uint32_t tb2 = now_ms();
@@ -5912,6 +5962,7 @@ int hostui_test_hint_overflow(void)
 // One key as the loop handles it: on_key, one update, one render. Returns the invalidated pixels.
 uint32_t hostui_test_key(int k)
 {
+    g_key_usb = false;
     on_key(k);
     if (hc_order_flush() == HCR_SAVE_FAILED) {                // T347 D5: the bench has no clock that rests: a moved order is written after each key, as before
         cfg_after(HCR_SAVE_FAILED);
@@ -6019,6 +6070,7 @@ void hostui_test_web(int kind, int a, int b, const char *path)
     {
         int k;                                               // the intents the service queued are taken as the loop takes keys
         while ((k = hostapi_pop_key()) >= 0) {
+            g_key_usb = false;
             on_key(k);
         }
     }
@@ -6137,6 +6189,15 @@ int hostui_test_cm(char *out, int max)
 const char *hostui_test_cm_head(void) { return lv_label_get_text(cm_head); }
 const char *hostui_test_cm_note(void) { return lv_label_get_text(cm_note); }
 const char *hostui_test_foot(void) { return lv_label_get_text(foot_label); }
+// T348 D2: the keys have rested. The File Browser's own pass (browse_pass: the board's loop calls it) runs until the selected file has nothing left to read, each step
+// drawn as the loop draws it; no test-only way to fill the panel or the foot.
+void hostui_test_rest(void)
+{
+    for (int i = 0; i < 16 && browse_pass(0, 1000000u, 0); i++) {
+        apply_updates();
+    }
+    lv_refr_now(NULL);
+}
 // T198: the overlay's geometry in panel coordinates (render bench): g[0..1] panel y/h, g[2..3] the selected row's top/bottom (-1 none), g[4..5] the message's
 // top/bottom (-1 empty), g[6] last drawn row's bottom, g[7] the dimmer's height. Read from the objects, not from the layout variables.
 void hostui_test_oc_geom(int *g)

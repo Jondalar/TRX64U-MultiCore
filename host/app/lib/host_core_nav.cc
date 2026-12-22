@@ -390,13 +390,13 @@ int browse_cursor(int act)
 }
 
 // T296: a page of a list whose selection and window are `*sel` and `*first`: HCN_NONE for an empty list
-int sel_page(int *sel, int *first, int n, int rows, int dir)
+int sel_page(int *sel, int *first, int n, int rows, int act)
 {
     if (n <= 0) {
         return HCN_NONE;
     }
     int t = *sel;
-    listwin_page(&t, first, n, rows, dir);
+    hc_list_pages(&t, first, n, rows, act);
     if (t == *sel) {
         return HCN_DONE;
     }
@@ -404,11 +404,8 @@ int sel_page(int *sel, int *first, int n, int rows, int dir)
     return HCN_DONE | HCN_SELMOVE;
 }
 
-// T296: the direction of a page intent, 0 for any other intent
-int page_dir(int act)
-{
-    return act == HCA_LIST_PAGE_DOWN ? 1 : (act == HCA_LIST_PAGE_UP ? -1 : 0);
-}
+// T296: the direction of a page intent, 0 for any other intent (T348: the jump intents are page intents of HC_JUMP_PAGES pages)
+int page_dir(int act) { return hc_page_dir(act); }
 
 // T180 D7, T296: a page moves the selection one page (the rows the list shows), stopping at the ends.
 int browse_page(int act)
@@ -418,7 +415,7 @@ int browse_page(int act)
         return HCN_NONE;
     }
     int t = n.bsel;
-    listwin_page(&t, &n.bfirst, hc_browse_nrows(), g_brows, page_dir(act));
+    hc_list_pages(&t, &n.bfirst, hc_browse_nrows(), g_brows, act);
     if (t >= n.bn) {                                  // the last line of a cut list is information, the cursor stops on the last entry
         t = n.bn ? n.bn - 1 : 0;
     }
@@ -442,7 +439,7 @@ int hc_nav_act(int ctx, int act)
     case HCX_MENU: {
         int r = HCN_NONE;
         if (page_dir(act)) {                                              // T209 D7: a page moves the selection one page (the rows the menu shows), stopping at the ends
-            r = sel_page(&n.sel, &n.mfirst, hc_cfg().n, g_mrows, page_dir(act));
+            r = sel_page(&n.sel, &n.mfirst, hc_cfg().n, g_mrows, act);
         } else if (act == HCA_CURSOR_UP && n.sel > 0) {
             n.sel--;
             r = HCN_DONE | HCN_SELMOVE;
@@ -458,7 +455,7 @@ int hc_nav_act(int ctx, int act)
     }
     case HCX_EDIT:
         if (page_dir(act)) {                                              // T296: Page Down / Page Up (+ and - move an entry here: the view's own keys)
-            return sel_page(&n.sel, &n.efirst, hc_cfg().n, g_erows, page_dir(act));
+            return sel_page(&n.sel, &n.efirst, hc_cfg().n, g_erows, act);
         }
         if (act == HCA_CURSOR_UP && n.sel > 0) {
             n.sel--;
@@ -512,8 +509,8 @@ void hc_nav_clamp_ssel(int cnt)
 static bool flat_page(int *sel, int cnt, int act)
 {
     int first = 0;
-    if (cnt > 0 && (act == HCA_LIST_PAGE_DOWN || act == HCA_LIST_PAGE_UP)) {
-        listwin_page(sel, &first, cnt, cnt, act == HCA_LIST_PAGE_DOWN ? 1 : -1);
+    if (cnt > 0 && hc_page_dir(act)) {
+        hc_list_pages(sel, &first, cnt, cnt, act);
         return true;
     }
     return false;

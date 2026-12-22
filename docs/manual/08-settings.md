@@ -229,6 +229,7 @@ them only when a core folder holds a copy with the same bytes (12.2.3).
 |---|---|
 | **UP**, **DOWN** | Scroll |
 | **+**, **-**, **PAGE DOWN**, **PAGE UP** | One page down, one page up (the lines the page shows); the footer names `+/- page` when the list is longer than the page |
+| **SHIFT** + **+**, **SHIFT** + **-** | Four pages down, four pages up (to the last or the first row at the end). On a USB keyboard **SHIFT** with the key of **+** or **-**; the bare keys page as before |
 | **DEL** | Delete the files that belong to no core (8.7.6). Without such files the note reads `Nothing belongs to no core: nothing to delete.` |
 | **<-**, **RUN/STOP**, **LEFT** | Close the page |
 

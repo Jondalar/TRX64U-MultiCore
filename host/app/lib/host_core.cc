@@ -40,6 +40,112 @@ int hc_act_by_name(const char *name)
     return HCA_NONE;
 }
 
+int hc_jump_key(int k, bool usb_shift)
+{
+    switch (k) {
+    case '+': return usb_shift ? HC_KEY_JUMP_DOWN : k;
+    case '-': return usb_shift ? HC_KEY_JUMP_UP : k;
+    case '_': return usb_shift ? HC_KEY_JUMP_UP : k;
+    case '{': return usb_shift ? k : HC_KEY_JUMP_DOWN;
+    case '}': return usb_shift ? k : HC_KEY_JUMP_UP;
+    default: return k;
+    }
+}
+
+int hc_page_dir(int act)
+{
+    return act == HCA_LIST_PAGE_DOWN || act == HCA_LIST_JUMP_DOWN ? 1 : (act == HCA_LIST_PAGE_UP || act == HCA_LIST_JUMP_UP ? -1 : 0);
+}
+
+int hc_page_n(int act)
+{
+    return act == HCA_LIST_JUMP_DOWN || act == HCA_LIST_JUMP_UP ? HC_JUMP_PAGES : (hc_page_dir(act) ? 1 : 0);
+}
+
+bool hc_list_pages(int *sel, int *first, int count, int rows, int act)
+{
+    bool moved = false;
+    for (int i = 0; i < hc_page_n(act); i++) {
+        moved = listwin_page(sel, first, count, rows, hc_page_dir(act)) || moved;
+    }
+    return moved;
+}
+
+int hc_logical_key(int k, bool (*usb_shift)(void))
+{
+    if (k != '+' && k != '-' && k != '_' && k != '{' && k != '}') {
+        return k;
+    }
+    return hc_jump_key(k, usb_shift ? usb_shift() : false);
+}
+
+// The USB keyboard's SHIFT for a key that came from it, as the core application's menu reads it (menuctl.cc sample_shift): the modifier byte of the report, and the SHIFT of the latest
+// press for a tap that is gone from the report before the main loop reads the key (the latch: the press's own time, 400 ms, the first key after the press only).
+namespace {
+const uint8_t USB_SHIFT_MASK = 0x22;
+const uint32_t USB_SHIFT_LATCH_MS = 400;
+volatile uint8_t g_u_mods;
+volatile uint32_t g_u_press_ms;                         // the time of the latest press, taken when the report came (not when the UI task asks)
+volatile bool g_u_press_shift;                          // its SHIFT
+volatile uint32_t g_u_count;                            // the presses so far (written last: a reader that sees a new count finds the press's SHIFT and time)
+uint8_t g_u_prev[6];
+uint32_t g_u_seen;
+bool g_u_latch;
+uint32_t g_u_latch_ms;
+}  // namespace
+
+void hc_usb_report(const uint8_t r[8], uint32_t now)
+{
+    bool fresh = false;
+    for (int i = 0; i < 6 && !fresh; i++) {
+        bool was = false;
+        for (int j = 0; j < 6; j++) {
+            was = was || (r[2 + i] && r[2 + i] == g_u_prev[j]);
+        }
+        fresh = r[2 + i] && !was;
+    }
+    for (int i = 0; i < 6; i++) {
+        g_u_prev[i] = r[2 + i];
+    }
+    g_u_mods = r[0];                                    // a keyboard that goes away reports nothing held: the modifiers are cleared with it
+    if (fresh) {
+        g_u_press_ms = now;
+        g_u_press_shift = (r[0] & USB_SHIFT_MASK) != 0;
+        g_u_count = g_u_count + 1;
+    }
+}
+
+bool hc_usb_shift(uint32_t now)
+{
+    const uint32_t c = g_u_count;
+    if (c != g_u_seen) {
+        g_u_seen = c;
+        g_u_latch = g_u_press_shift;
+        g_u_latch_ms = g_u_press_ms;
+    }
+    const bool shift = (g_u_mods & USB_SHIFT_MASK) != 0 || (g_u_latch && now - g_u_latch_ms < USB_SHIFT_LATCH_MS);
+    g_u_latch = false;                                  // the latch serves the first key after the press only
+    return shift;
+}
+
+void hc_usb_reset(void)
+{
+    g_u_mods = 0;
+    g_u_press_ms = 0;
+    g_u_press_shift = false;
+    g_u_count = 0;
+    memset(g_u_prev, 0, sizeof(g_u_prev));
+    g_u_seen = 0;
+    g_u_latch = false;
+    g_u_latch_ms = 0;
+}
+
+int hc_input_key(int k, bool from_usb, uint32_t now)
+{
+    const bool usb_shift = from_usb && hc_usb_shift(now);      // every key of the USB keyboard takes the latch; a key of another source never sees the USB SHIFT
+    return hc_jump_key(k, usb_shift);
+}
+
 // ---- the key map: the ONE table ----------------------------------------------------------------------------------------------------------
 // A letter is two entries (the screen takes both cases); the first entry of an intent names its key in the legends. In a context the first matching entry
 // wins, so HC_KEY_ANY goes last. The global entries are consulted before the context's own (not in HCX_PICTURE).
@@ -57,6 +163,8 @@ static const HcKey KEYMAP[] = {
     K(HCX_PICTURE, KEY_LEFT, PICTURE_REVERT), K(HCX_PICTURE, KEY_ESCAPE, PICTURE_REVERT), K(HCX_PICTURE, KEY_BREAK, PICTURE_REVERT), K(HCX_PICTURE, HC_KEY_ANY, PICTURE_KEEP),
     // T296: the default of every list context (hc_ctx_is_list), consulted after the context's own entries: + and - page (the first entry of an intent names it in the legends), Page Down / Page Up too
     K(HCX_LIST, LISTWIN_KEY_DOWN, LIST_PAGE_DOWN), K(HCX_LIST, LISTWIN_KEY_UP, LIST_PAGE_UP), K(HCX_LIST, KEY_PAGEDOWN, LIST_PAGE_DOWN), K(HCX_LIST, KEY_PAGEUP, LIST_PAGE_UP),
+    // T348 D1: SHIFT with + / - (hc_jump_key makes the two codes) jumps HC_JUMP_PAGES pages; in F7 too, where the bare + / - move an entry: the jump moves the selection only
+    K(HCX_LIST, HC_KEY_JUMP_DOWN, LIST_JUMP_DOWN), K(HCX_LIST, HC_KEY_JUMP_UP, LIST_JUMP_UP),
     // T192.4: C= SPACE opens the search overlay from the pages that are lists or F8 (every tab); not from a picture question, the config overlay, a replace / delete question, the pick modes or the colour test.
     // While it is open every key is its own (the global keys are not consulted in HCX_FIND).
     K(HCX_MENU, KEY_CBM_SPACE, FIND_OPEN), K(HCX_BROWSE, KEY_CBM_SPACE, FIND_OPEN), K(HCX_EDIT, KEY_CBM_SPACE, FIND_OPEN), K(HCX_SET, KEY_CBM_SPACE, FIND_OPEN),
@@ -200,6 +308,8 @@ static void name_of(int key, char *out, int cap)
     case KEY_SPACE: snprintf(out, cap, "SPACE"); return;
     case KEY_PAGEUP: snprintf(out, cap, "PGUP"); return;           // T296: the default list keys name themselves in a legend where + and - are the view's own
     case KEY_PAGEDOWN: snprintf(out, cap, "PGDN"); return;
+    case HC_KEY_JUMP_DOWN: snprintf(out, cap, "SHIFT +"); return;            // T348 D1
+    case HC_KEY_JUMP_UP: snprintf(out, cap, "SHIFT -"); return;
     case KEY_F1: snprintf(out, cap, "F1"); return;
     case KEY_F3: snprintf(out, cap, "F3"); return;
     case KEY_F5: snprintf(out, cap, "F5"); return;
@@ -400,12 +510,26 @@ bool hc_seg_text(int ctx, int act, char *out, int cap)
     return false;
 }
 
+static bool (*g_fit)(const char *base, const char *with);
+void hc_foot_set_fit(bool (*fit)(const char *base, const char *with)) { g_fit = fit; }
+
 const char *hc_foot_page(char *buf, int cap, const char *base, int ctx)
 {
     char dn[16], up[16];
     hc_key_name(ctx, HCA_LIST_PAGE_DOWN, dn, sizeof(dn));
     hc_key_name(ctx, HCA_LIST_PAGE_UP, up, sizeof(up));
     snprintf(buf, cap, "%s    %s/%s page", base, dn, up);
+    // T348 D1: the jump is named only where it fits the line the foot already has (the screen measures: hc_foot_set_fit); no line is added for it
+    char jd[16], ju[16];
+    hc_key_name(ctx, HCA_LIST_JUMP_DOWN, jd, sizeof(jd));
+    hc_key_name(ctx, HCA_LIST_JUMP_UP, ju, sizeof(ju));
+    if (g_fit && !strncmp(jd, "SHIFT ", 6) && !strncmp(ju, "SHIFT ", 6)) {
+        char with[320];
+        snprintf(with, sizeof(with), "%s    SHIFT %s/%s %d pages", buf, jd + 6, ju + 6, HC_JUMP_PAGES);
+        if (g_fit(base, with)) {
+            snprintf(buf, cap, "%s", with);
+        }
+    }
     return buf;
 }
 

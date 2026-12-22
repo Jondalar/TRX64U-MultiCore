@@ -813,9 +813,9 @@ void hc_ui_pm_open(void)
 
 void hc_ui_pm_key(int act)
 {
-    if (act == HCA_LIST_PAGE_DOWN || act == HCA_LIST_PAGE_UP) {          // T296: the modes are all in view: a page goes to the last or the first
+    if (hc_page_dir(act)) {                                              // T296: the modes are all in view: a page goes to the last or the first
         int first = 0;
-        listwin_page(&g_pp.sel, &first, g_pp.pm.n, g_pp.pm.n, act == HCA_LIST_PAGE_DOWN ? 1 : -1);
+        hc_list_pages(&g_pp.sel, &first, g_pp.pm.n, g_pp.pm.n, act);
         return;
     }
     int pk = act == HCA_CURSOR_UP ? PMK_UP : act == HCA_CURSOR_DOWN ? PMK_DOWN : act == HCA_PM_APPLY ? PMK_OK : act == HCA_BACK ? PMK_BACK : PMK_OTHER;
@@ -912,8 +912,12 @@ bool cfgov_input(int act, HcUiResult *res)
     switch (act) {
     case HCA_CURSOR_UP: hc_cfgov_move(-1); break;
     case HCA_CURSOR_DOWN: hc_cfgov_move(+1); break;
-    case HCA_LIST_PAGE_DOWN: hc_cfgov_page(+1); break;
-    case HCA_LIST_PAGE_UP: hc_cfgov_page(-1); break;
+    case HCA_LIST_PAGE_DOWN:
+    case HCA_LIST_PAGE_UP:
+    case HCA_LIST_JUMP_DOWN:                                               // T348 D1: SHIFT with + / -
+    case HCA_LIST_JUMP_UP:
+        hc_cfgov_page(hc_page_dir(act) * hc_page_n(act));
+        break;
     case HCA_BACK:
         cfgov_close();
         res->redraw = true;

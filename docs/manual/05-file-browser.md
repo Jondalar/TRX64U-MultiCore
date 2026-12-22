@@ -29,6 +29,7 @@ with **RETURN**.
 | **RETURN** | Open the selected folder or medium |
 | **LEFT** | One folder up. No action at `/` |
 | **+**, **-** | One page down, one page up |
+| **SHIFT** + **+**, **SHIFT** + **-** | Four pages down, four pages up (to the last or the first row at the end). On a USB keyboard **SHIFT** with the key of **+** or **-**; the bare keys page as before |
 | **RIGHT** | Open the configs of the selected `.cor` (4.11). Only when it has configs |
 | **V** | Open the Picture page (4.4.3) |
 
@@ -51,7 +52,7 @@ with **RETURN**.
 
 | Selection | Footer |
 |---|---|
-Every footer starts with `UP/DOWN select` and ends with `V picture`. A list longer than its window adds `+/- PAGE`.
+Every footer starts with `UP/DOWN select` and ends with `V picture`. A list longer than its window adds `+/- PAGE`, and `SHIFT +/- 4 pages` where the line has room for it (it adds no line). The panel on the right, the file's foot and its config count are read when the keys have rested for a moment: while you hold a key down the panel shows the name and the size, and no file is opened. A letter key pressed right after a move acts on the selected file at once.
 
 | Selection | Footer between the two |
 |---|---|
