@@ -49,6 +49,8 @@ Parts (MECE):
 | S15 | P8 | The `.cor`, the release and the repository hold no ROM, no image, no `.k7`; a missing ROM is named by file name in the menu, a ROM with a wrong size or SHA-1 is refused with the expected SHA-1. | `tools/check_public_tree.py`, host test of the ROM list | lint |
 | S16 | P9 | The core appears in the host menu with its logo, its settings (machine, keyboard, joystick ports, tape, disk, Exelmemoire, speech, tape sound), starts from F5-installed `.cor`, returns to the host menu. | `ue2emu` pictures with the `ux-review` skill; board | emulator; board |
 | S17 | P7 | The Exeltel goes online over the board's network (D14): the person enters a server in the menu, chooses TELETEL in the machine, the page of the server appears and the keyboard answers it. No network, no such server or a dropped line: the machine loses the carrier and the menu says why, nothing hangs. | test server of our own on the bench network (a Videotex page, echo of keys), emulator with network; board with a public service | emulator; board |
+| S18 | P5 | A USB mouse moves the pointer in a program made for the Exelmouse, both buttons work | bench against the source core's mouse test; board | bench; board |
+| S19 | P6 | Exeltel with the 64 KB Exelmemoire: the machine recognises 64 KB, files in every part survive a power cycle, the 16 KB card works as before; **negative control** as S11 | bench; board | bench; board |
 
 Rules as in the template: negative control only for S11 and S10's write-back of the image.
 
@@ -72,13 +74,15 @@ Rules as in the template: negative control only for S11 and S10's write-back of 
 - **D14 The modem reaches the network** (Alex, 2026-12-22: "2, over the board as well, so the Exeltel gets out"). The machine's serial side of the modem (TACH06, ACIA) is bridged by the core application to a TCP connection of the
   board. Address and port are set in the menu, with a short list of services to choose from. Before it is built: which Videotex and Minitel services answer today, over plain TCP, telnet or WebSocket, and what the SDK's network
   service offers an application (an outgoing connection that stays open while the machine runs).
+- **D15 Exelmouse and the 64 KB Exelmemoire are in** (Alex, 2026-12-22: "Mouse in, memory card in, printer out"). The source core has the mouse; it is fed from a USB mouse. The 64 KB card exists in no emulator and no core:
+  first its mapping and bank switching have to be found (documents of the maker, photos of the board, the Exeltel's own system ROM, which addresses it). When the facts are not to be had, that is reported and decided, not guessed.
 
 ## §4 Out
 
 Nothing is out silently. Items the source core does not have and this spec leaves out only after the owner's answer:
 
-- Exelmemoire 64 KB (Exeltel's second unit): not in the source, not in MAME (open question 1).
-- The analogue V.23 side of the Exeltel modem, dialling, and the serial printer, Exelmouse, Exeldrums: not built (open question 1).
+- The serial printer and the Exeldrums (Alex, 2026-12-22: "printer out").
+- The analogue side of the modem and real dialling: the network takes their place (D14).
 - 60 Hz output: the machine is 50 Hz.
 - A Spanish speech ROM for the Amper (never dumped): it speaks French from `cm62312.bin`.
 
@@ -97,7 +101,7 @@ Nothing is out silently. Items the source core does not have and this spec leave
 
 ## Open (Alex, one at a time)
 
-1. Exelmouse, serial printer and the 64 KB Exelmemoire (emulated by nobody): out?
+Nothing at the moment.
 
 Settled by the rules we have: tape save is built (a feature is complete); the state stays experimental until a person with real software has tested; ROM files are accepted under MAME's names and the names the source core lists;
 writing back a disk image counts as persistence and gets its negative control.
