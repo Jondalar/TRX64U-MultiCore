@@ -8,5 +8,6 @@ delivery     = "cfw"           # a LARGE core since 2026-11-01 (T164 Q1: pb_l2 i
                                # large core"): this file is the only descriptor, no DFX lane; cores/c264/mono/build_mono.tcl, lane large-c264
 mono_env     = ["TRX_FEATURES=jtag"]   # the host features are the DFX build's (jtag on, UCI and UDP streams off)
 experimental = true            # routes and boots on the board; until it is in a release set (D8)
+pipeline     = false           # T336 S8 (2026-12-22): built and released by its own repository, trx64-mc/c264; this copy leaves the tree in S9
 sources      = ["cores/c264", ":(exclude)cores/c264/sim", "cores/c1541", ":(exclude)cores/c1541/sim"]
 roms         = ["c16 kernal", "c16 basic", "plus4 3plus1"]
