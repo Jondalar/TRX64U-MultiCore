@@ -6,7 +6,9 @@
 
 namespace {
 // The host's boot.cfg is at most BOOT_TEXT_MAX bytes (bootcfg.h; FsIf::load fails for a file that does not fit); too large for a task stack, so static.
-BootCfg g_cfg;
+// T347 D2: a BootCfg of BOOT_CORE_MAX entries, as before the host's list grew: boot.cfg holds no list any more, only what an older host or an installer wrote (32 lines at most).
+alignas(BootCfg) char g_cfg_mem[offsetof(BootCfg, e) + BOOT_CORE_MAX * sizeof(BootEntry)];
+#define g_cfg (*(BootCfg *)g_cfg_mem)
 char g_text[BOOT_TEXT_MAX];
 }
 
@@ -63,7 +65,7 @@ bool LibGuard::read(int *v, bool *exists)
         return false;
     }
     g_text[n < 0 ? 0 : n] = 0;
-    bootcfg_parse(&g_cfg, g_text);
+    bootcfg_parse(&g_cfg, g_text, BOOT_CORE_MAX);
     *v = g_cfg.lib_attempt;
     return true;
 }

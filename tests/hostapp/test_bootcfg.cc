@@ -2,6 +2,7 @@
 #include "bootcfg.h"
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -212,6 +213,37 @@ int main()
         BootCfg d;
         bootcfg_parse(&d, txt);                                                      // "read back": the file holds the new name
         CHECK(d.n == 3 && !strcmp(d.e[1].name, "Two renamed") && d.def == 1 && !strcmp(d.e[0].name, n47) && d.e[1].mtime == 55);
+    }
+
+    // T347 D1, D2: settings and list in two texts; a reader of 32 entries (the core application's) takes no more than 32 and has the settings
+    {
+        static BootCfg e, f, g;
+        bootcfg_init(&e);
+        for (int i = 0; i < 40; i++) { char nm[16], pa[32]; snprintf(nm, sizeof(nm), "N%d", i); snprintf(pa, sizeof(pa), "/SD/c%d.cor", i); bootcfg_add(&e, nm, pa, "", 1, 2, 3); }
+        e.def = 7; e.vid_av = 2; e.boot = BOOT_MENU; e.lib_attempt = 1;
+        static char st[512], li[BOOT_LIST_TEXT_MAX];
+        int sn = bootcfg_format_settings(&e, st, sizeof(st)), ln = bootcfg_format_list(&e, li, sizeof(li));
+        CHECK(sn > 0 && sn < 200 && !strstr(st, "core=") && strstr(st, "default=-1\n") && strstr(st, "direct=0\n") && strstr(st, "lib_attempt=1\n"));
+        CHECK(ln > 0 && !strstr(li, "direct=") && !strstr(li, "video=") && strstr(li, "default=7\n"));
+        bootcfg_parse(&f, st);
+        CHECK(f.n == 0 && f.def == -1 && f.vid_av == 2 && f.boot == BOOT_MENU && f.lib_attempt == 1 && bootcfg_text_av(st) == 2);
+        bootcfg_parse_list(&f, li);
+        CHECK(f.n == 40 && f.def == 7 && f.vid_av == 2 && f.boot == BOOT_MENU && !strcmp(f.e[39].name, "N39") && f.e[39].mtime == 2 && f.e[39].hdr == 3);
+        char all[BOOT_LIST_TEXT_MAX];
+        CHECK(bootcfg_format(&e, all, sizeof(all)) > 0 && strstr(all, "core=/SD/c39.cor") && strstr(all, "default=7\n"));
+        BootCfg *s32 = (BootCfg *)calloc(1, offsetof(BootCfg, e) + BOOT_CORE_MAX * sizeof(BootEntry));      // a BootCfg of 32 entries is that long (libguard.cc)
+        bootcfg_parse(s32, all, BOOT_CORE_MAX);
+        CHECK(s32->n == BOOT_CORE_MAX && s32->cap == BOOT_CORE_MAX && s32->def == 7 && s32->vid_av == 2 && !strcmp(s32->e[31].name, "N31"));
+        CHECK(!bootcfg_add(s32, "x", "/SD/x.cor", "") && s32->n == BOOT_CORE_MAX);                           // the 33rd of a small object is refused
+        bootcfg_parse(s32, st, BOOT_CORE_MAX);
+        CHECK(s32->n == 0 && s32->vid_av == 2);
+        free(s32);
+        for (int i = 40; i < BOOT_MAX; i++) { char nm[16], pa[32]; snprintf(nm, sizeof(nm), "N%d", i); snprintf(pa, sizeof(pa), "/SD/c%d.cor", i); CHECK(bootcfg_add(&e, nm, pa, "", 1, 2, 3)); }
+        CHECK(!bootcfg_add(&e, "more", "/SD/more.cor", "") && e.n == BOOT_MAX && BOOT_MAX == 256);
+        CHECK(bootcfg_format_list(&e, li, sizeof(li)) > 0);
+        bootcfg_init(&g);
+        bootcfg_parse_list(&g, li);
+        CHECK(g.n == 256 && !strcmp(g.e[255].name, "N255"));
     }
 
     printf(fails ? "FAILED %d\n" : "test_bootcfg: all ok\n", fails);
