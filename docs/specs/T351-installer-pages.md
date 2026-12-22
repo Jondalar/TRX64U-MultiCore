@@ -31,7 +31,7 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
 | S4 | P3 | The summary names place, backup, number of cores, power-on choice and what is written, and the warranty sentence. Cancel is selected; Cancel or the menu button writes nothing, neither flash nor card | `tests/updater`, flash and card images compared |
 | S5 | P4 | One bar runs from the first backup byte to the last flash sector without going back; "Do not switch off" stands while the flash is written | emulator pictures |
 | S6 | P4 | No room, a card that fails, a file that does not copy: the page says that nothing was written to the flash, why, and what to do | `tests/updater` |
-| S7 | P4 | A flash step fails three times: the page names the step, where the backup is and the way back | `tests/updater` (the existing fault points) |
+| S7 | P4 | A flash step fails three times: the page says what comes next, RETURN starts the old firmware out of the RAM with the flash broken, and from there its own update file installs it again, the flash drive formatted. Control: the copy in the RAM is damaged - it is not started, the page says so | `tests/updater` (the existing fault points); board (Alex) |
 | S8 | P4 | A power cut at the existing cut points leaves what it leaves today; control: the existing controls of `emu_t265_record.sh` still bite | `tests/updater/emu_t265_record.sh` |
 | S9 | P5 | 40 cores beside the update file: all 40 are copied and are in the host's menu | `tests/updater`, then the host's start |
 | S10 | P1-P4 | An update over MultiCore and the restore of a backup use the same pages with their own texts; the question about the settings of a restore stays | `tests/updater` |
@@ -51,6 +51,14 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
 - **D7 The logo** is PETSCII, made with the standard characters, at most 40 x 10. Alex asks at TREX for one; else we draw it. A plain block logo stands in until then. The credit goes where the artist wants it.
 - **D8 Readable colours:** no red text on blue; warnings are light and stand apart. All text keeps a margin of one character.
 - **D9 The list** is written as `menu.cfg` in T347's format with up to 256 entries when the package's host knows it.
+- **D11 A flash step that failed three times: the old firmware is started without the flash** (Alex, 2026-12-22, translated: "then the installer should start the original firmware by a soft boot and tell the user before: I start it now, and YOU
+  do an original install after that, please, with the flash formatted!"). It replaces "Do NOT switch off" for ever (`stop_failed`).
+  - Before the first flash write the installer reads the old application from the flash into the RAM and keeps its checksum. The old bitstream is still in the FPGA, so the application is all that is missing. On failure the
+    copy is checked, moved to its load address by a small routine outside of it, and entered, as the boot ROM does it (`bootloader_u64ii.c`: load, length, entry). No restart of the FPGA: that would read the broken flash.
+  - The page before it: what failed; "Your old firmware starts now from memory. The flash is NOT complete: do not switch off. Install the original update file of Commodore or Gideon now and answer Yes when it asks to format the
+    Flash Disk." RETURN starts it. The original updater asks "Reformat Flash Disk?" itself.
+  - Over an installed MultiCore the same way starts the old host; its page names the update or the backup.
+  - When the copy does not check, the page says so, names the backup and the manual's chapter 14, and offers "Try again".
 - **D10 Built in one piece** for 0.4.0, no stages.
 
 ## §4 Out
@@ -61,7 +69,8 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
 
 ## Open
 
-- After a flash step that failed three times the installer says "Do not switch off" and waits for ever. What the person should do then has to be on the page (Alex).
+- D11: whether the stock firmware starts cleanly when it is entered a second time without a restart of the FPGA (ESP32, USB, network). First in the emulator, then on the board, before the page is built around it.
+- D11: the person needs the original update file at that moment. The page "What happens" may name it as something to have at hand (Alex).
 - Whether a stock firmware that runs as a core reads its settings from the same flash pages: to be measured before the sentence of D3 promises more than "they are not touched".
 
 ## §5 As built
