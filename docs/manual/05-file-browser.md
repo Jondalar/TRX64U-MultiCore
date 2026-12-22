@@ -136,7 +136,7 @@ date. The host compares the bitstream with the flash file at every start.
 | `Partial core from 0.3.x: get its large version in F5 Download.` | The `.cor` holds a partial bitstream of 0.3.x |
 | `refused: not a usable bundle` | The file is damaged or not a bundle |
 | `refused: <reason>` | The firmware image is not usable, or a large `.cor` failed the check |
-| `cannot add: the menu is full or the name has a '|'` | The menu holds 32 entries, or the name has the character `\|` |
+| `cannot add: the menu is full or the name has a '|'` | The menu holds 256 entries, or the name has the character `\|` |
 
 ## 5.5 Start once
 

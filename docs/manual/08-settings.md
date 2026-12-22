@@ -263,12 +263,12 @@ them only when a core folder holds a copy with the same bytes (12.2.3).
 | `# TRX64 boot menu` | Comment. The host writes it | |
 | `countdown=0` | Written as 0 for a host of an earlier version, never read. The old `countdown=` and `autostart_s=` values are ignored | |
 | `direct=<0\|1>` | The boot behaviour as far as boot.cfg tells it: 1 for `auto` and `last`, 0 for `menu`. No `direct=` line is `auto`. The host writes the line for a core application and a host of an earlier version, and reads it when there is no `boot.state` (8.9.6) | `1` |
-| `default=<n>` | Index of the default entry, from 0. -1 is none. An index above the last entry counts as -1 | -1 |
+| `default=<n>` | Index of the default entry, from 0. -1 is none. An index above the last entry counts as -1. The host writes -1 in `boot.cfg` and the index in `menu.cfg` (8.9.7) | -1 |
 | `video=<system>,<hdmi>[,<av>[,<colour>]]` | System and HDMI are read once (8.9.5): system 0 PAL 50 Hz, 1 NTSC 60 Hz (0 to 5 are read), HDMI 0 to 5 as in 8.4.2, -1 is not chosen, a value out of range counts as -1. A/V (8.1.7): 0 off, 1 RGB, 2 S-Video, missing is RGB. A/V colour: 1 NTSC, 2 PAL, missing is Auto. The host writes the A/V field only when it is not RGB or a colour follows, the colour only when it is not Auto | `-1,-1` |
 | `lib_attempt=<n>` | A counter of the host. The host writes the line only when n is above 0. Do not edit | 0 |
 | `core=<path>\|<name>\|<sha256>\|<size>\|<date>\|<header>\|<config>` | One entry. The last four fields are optional. The file stores the SHA-256 of the first part for a `.cor` and nothing for a firmware. `<header>` is 8 hex digits. `<config>` is the auto config of the entry (4.11, 7.1.3); it is read only when it is a valid config name (4.11.1) | |
 
-8.9.3 The menu holds up to 32 `core=` lines. A name holds up to 47 characters and no `|`.
+8.9.3 The menu holds up to 256 `core=` lines, in `menu.cfg` (8.9.7). A name holds up to 47 characters and no `|`. A `boot.cfg` of an installer or of an earlier host holds up to 32 of them; they win over `menu.cfg` and move to it (8.9.7).
 
 8.9.6 `Flash:/trx/boot.state` holds the two values that a core application must not lose: a core application rewrites `boot.cfg` from what it knows, and a core application of an earlier version drops every line it does not know. Only the host writes `boot.state`, and only when its text changes. Lines:
 
@@ -278,6 +278,8 @@ them only when a core folder holds a copy with the same bytes (12.2.3).
 | `last=<path>\|<config>` | The core started last and its config (empty = none). The path must be an entry of the menu. The line is missing until a core was started |
 
 Without `boot.state` (the first start after an update, or after a downgrade and an upgrade) the host takes the behaviour from `direct=` in `boot.cfg` (1 is `Auto`, 0 is `Menu`) and writes `boot.state` at the next change. If `boot.state` says `Menu` and `direct=` is 1, or the other way round (a host of an earlier version changed the row), `direct=` wins and `last=` is kept.
+
+8.9.7 `Flash:/trx/menu.cfg` holds the list of the boot menu: the line `default=<n>` and one `core=` line for each entry, in the format of 8.9.2. `boot.cfg` holds the settings, `default=-1` and no `core=` line, so it stays under 200 bytes: the core applications read it for the analogue output (`video=`) with a buffer for 32 entries. When `boot.cfg` has `core=` lines (the updater of 2.4 or an earlier host wrote them), they win: the host writes them to `menu.cfg`, reads the file back and only then writes `boot.cfg` without them. A power cut in between loses nothing. A host of an earlier version shows an empty menu: going back is not supported. If `menu.cfg` is there and cannot be read, the host waits and writes nothing.
 
 8.9.4 The host reads the file once at the start. You can edit it over FTP (16.1) when the host application does not run.
 

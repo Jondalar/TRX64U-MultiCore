@@ -3,7 +3,7 @@
 ## 7.1 General
 
 7.1.1 The Edit menu changes the order, the auto entry and the names of the boot menu entries, and removes entries. The
-host writes every change to `Flash:/boot.cfg` at once.
+host writes the list to `Flash:/trx/menu.cfg` (8.9.7). It writes a change of the order when the keys have rested for one second, when you leave the page and before a core starts; the auto entry, a rename and a remove are written at once.
 
 7.1.2 The page does not change the boot behaviour. It is on F8, tab 1 `Host menu` (8.2).
 
@@ -15,7 +15,7 @@ state of the selected entry shows in the status line.
 | Info line | Content |
 |---|---|
 | `Auto: <core> (<config>)` | The auto entry and its auto config. Without a config: `Auto: <core>`. Without an auto entry: `Auto: (none)` |
-| `Menu: /Flash/boot.cfg` | The file of the menu |
+| `Menu: /Flash/trx/menu.cfg` | The file of the menu |
 
 ![The Edit menu: the info panel on top, the entries below, the selected one marked](img/host-edit-menu.png)
 
@@ -69,7 +69,7 @@ state of the selected entry shows in the status line.
 7.3.3 The name holds up to 47 characters. A blank name is refused (`A name cannot be empty.`). The name cannot hold the character `|`
 (`That name cannot be used`).
 
-7.3.4 After the save the host reads `boot.cfg` back. The note reads `Renamed to <name> (boot.cfg read back)`. If the
+7.3.4 After the save the host reads the list back. The note reads `Renamed to <name> (boot.cfg read back)`. If the
 file does not hold the name, the note reads `Renamed to <name>, but boot.cfg does not hold it`.
 
 7.3.5 The rename changes the name in the menu only. The file and the name inside the bundle stay as they are.
@@ -84,14 +84,14 @@ file does not hold the name, the note reads `Renamed to <name>, but boot.cfg doe
 
 7.4.2 Any other key cancels the question.
 
-7.4.3 The remove changes `boot.cfg` only. The file stays on the medium. Add it again in the File Browser (5.4).
+7.4.3 The remove changes the list in `menu.cfg` only. The file stays on the medium. Add it again in the File Browser (5.4).
 
 7.4.4 If the removed entry was the auto entry, the first entry of the menu becomes the auto entry. If the menu is then
 empty, no auto entry is set.
 
 ## 7.5 Notes
 
-7.5.1 The menu holds up to 32 entries.
+7.5.1 The menu holds up to 256 entries.
 
-7.5.2 `Flash:/boot.cfg` can be edited over FTP (16.1). The host reads the file once at the start. A change over FTP while the
+7.5.2 `Flash:/trx/menu.cfg` can be edited over FTP (16.1). The host reads the file once at the start. A change over FTP while the
 host application runs shows after the next start.
