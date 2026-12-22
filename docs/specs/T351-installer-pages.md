@@ -54,7 +54,8 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
 - **D11 A flash step that failed three times: the old firmware is started without the flash** (Alex, 2026-12-22, translated: "then the installer should start the original firmware by a soft boot and tell the user before: I start it now, and YOU
   do an original install after that, please, with the flash formatted!"). It replaces "Do NOT switch off" for ever (`stop_failed`).
   - Before the first flash write the installer reads the old application from the flash into the RAM and keeps its checksum. The old bitstream is still in the FPGA, so the application is all that is missing. On failure the
-    copy is checked, moved to its load address by a small routine outside of it, and entered, as the boot ROM does it (`bootloader_u64ii.c`: load, length, entry). No restart of the FPGA: that would read the broken flash.
+    copy is checked, moved to its load address and entered. No restart of the FPGA: that would read the broken flash. The code exists (Alex: "our softboot.u2a did that too, the code for it is there already"):
+    `vendor/gideon/apps/softboot/src/softboot.c`, `copy_and_jump` (no stack, refills the instruction cache) after `machine_handover`; its emulator test is `tests/e2e/firmware/softboot_app_test.py` in the 1541ultimate repository.
   - The page before it: what failed; "Your old firmware starts now from memory. The flash is NOT complete: do not switch off. Install the original update file of Commodore or Gideon now and answer Yes when it asks to format the
     Flash Disk." RETURN starts it. The original updater asks "Reformat Flash Disk?" itself.
   - Over an installed MultiCore the same way starts the old host; its page names the update or the backup.
@@ -69,7 +70,7 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
 
 ## Open
 
-- D11: whether the stock firmware starts cleanly when it is entered a second time without a restart of the FPGA (ESP32, USB, network). First in the emulator, then on the board, before the page is built around it.
+- D11: softboot started a firmware from a running firmware; here it starts from the installer, which has quit the ESP32 and brought up USB by itself. That start is run once in the emulator and once on the board before the page is built around it.
 - D11: the person needs the original update file at that moment. The page "What happens" may name it as something to have at hand (Alex).
 - Whether a stock firmware that runs as a core reads its settings from the same flash pages: to be measured before the sentence of D3 promises more than "they are not touched".
 
