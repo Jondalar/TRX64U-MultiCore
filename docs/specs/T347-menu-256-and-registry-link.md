@@ -65,6 +65,7 @@ The host keeps two things in `/Flash/boot.cfg`: settings (`direct=`, `default=`,
 - A core of an older version than the index's cannot be compared (the index names one version): it stays "no source"; I links it, as today.
 - The pause while moving through a folder (#480): a spec of its own.
 - Groups, folders or a search in the boot menu: Alex's wishes for the menu come separately.
+- **No navigation by letters** (Alex, 2026-12-22, translated: "No letter-based navigation please. The letters have a function in our UI, depending on the context"): no jump to a first letter in any list, however long it is.
 
 ## §5 Built
 

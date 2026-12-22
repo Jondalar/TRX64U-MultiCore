@@ -11,6 +11,7 @@ app          = "blueprint"     # the generic core application; the A1200's recor
 delivery     = "cfw"
 order        = 5
 experimental = true
+pipeline     = false           # T336 S8 (2026-12-22): built by its own repository, trx64-mc/amiga; this copy leaves the tree in S9
 # The variant of build_mono.tcl: the host features are the DFX build's (jtag on, UCI and UDP streams off).
 mono_env     = ["TRX_FEATURES=jtag", "TRX_DEFS=NO_C64VIDEO"]   # T164 WP18: no VIC path, no C64 text (hdmi_out); Ethernet stays
 # T259 D30: the A/V port shows the frame buffer's scan-out (mono/host/hdmi_out.v av_rgb); of what leaves layer 2 only av_hs / av_vs are used (the chipset's raw

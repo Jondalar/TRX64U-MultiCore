@@ -145,3 +145,6 @@ Open questions, asked one at a time:
   `nes` (the pad without plugging it in again) and `zx`. Not tried: `pet`, `snes`, `zxnext`, `cpc`, `neogeo`. Still open per core: S6 (tag, registry entry), then S8 and S9.
 - S6, 2026-12-22 (Alex: "then do those already", translated): `c128` 0.4.0, `c264` 0.4.0, `c64scpu` 0.4.0 and `vc20` 0.6.0 tagged, released and signed into the registry by the pipeline. Four entries at
   the same moment: the last merge met a changed base and was started again.
+- S8, 2026-12-22 (Alex: "Why are you still building those?!", translated): the twelve cores with a repository of their own are `pipeline = false` here, those of T337 too, without waiting for their first
+  release: the registry names the files of release 0.3.6 until then. The trigger was a red run of `integration`: MultiCore builds against the newest SDK (T303 D10), and the C128 copy does not compile
+  with 0.7.5. `vc20` stays in until the host menu's emulator test walks `diag.cor` (D8); that follows T347, which changes the same test. Then S9.
