@@ -455,6 +455,7 @@ char *text_buf()
     }
     return g_text;
 }
+bool g_list_known;                              // T347 S6: menu.cfg was written by this host: what the drive holds is known (a first start has no boot.cfg to load, and no menu.cfg)
 bool g_menu_ok;                                 // T347 D3: the list is in menu.cfg (read from it, or written and read back): boot.cfg then holds no core= line
 bool g_boot_lines;                              // boot.cfg as the drive holds it has core= lines (read so, or written so)
 bool g_order_dirty;                             // T347 D5: a move that is not written yet
@@ -518,7 +519,7 @@ void hc_cfg_clear(void)
     bootcfg_init(&g_cfg);
     g_loaded = false;
     g_edited = false;
-    g_menu_ok = g_boot_lines = g_order_dirty = g_order_noted = false;
+    g_menu_ok = g_boot_lines = g_order_dirty = g_order_noted = g_list_known = false;
     g_state[0] = 0;
 }
 
@@ -544,7 +545,11 @@ bool list_write()
 {
     char *t = text_buf();
     int n = t ? bootcfg_format_list(&g_cfg, t, BOOT_LIST_TEXT_MAX) : -1;
-    return n >= 0 && g_plat.list_save && g_plat.list_save(t, n);
+    if (n < 0 || !g_plat.list_save || !g_plat.list_save(t, n)) {
+        return false;
+    }
+    g_list_known = true;
+    return true;
 }
 
 // boot.cfg: the settings, and the list's lines until the list is in menu.cfg (an older reader of boot.cfg, the core application's, then still finds them)
@@ -583,7 +588,7 @@ bool migrate_write()
 // A menu.cfg that exists and was not read must not be overwritten (S6): a save before the first load writes only where the list is certainly not there.
 bool list_may_be_written()
 {
-    if (g_loaded || !g_plat.list_load) {
+    if (g_loaded || g_list_known || !g_plat.list_load) {
         return true;
     }
     char probe[1];

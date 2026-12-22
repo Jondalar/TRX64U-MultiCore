@@ -885,6 +885,9 @@ static void menu256()
     g_disk_ok = false;
     CHECK(!hc_cfg_try_load() && !hc_cfg_loaded() && g_writes == 0);                                                    // nothing there at all (a first start): not loaded, as before
 
+    world(g_disk, 0);
+    g_disk_ok = false;                                                                                                 // a first start: nothing there, the person adds two cores: both are written
+    CHECK(!hc_cfg_try_load() && hc_entry_add("a", "/SD/a.cor", "", 1, 1, 1) == HCR_OK && hc_entry_add("b", "/SD/b.cor", "", 1, 1, 1) == HCR_OK && count_of(g_list, "core=") == 2);
     // S1, S2: 256 entries are added, stored and read back; the 257th is refused; boot.cfg holds no core= line, is under 200 bytes and tells the core application S-Video
     world("", 0);
     hc_cfg_reset("direct=1\n");
