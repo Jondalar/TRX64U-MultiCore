@@ -957,7 +957,7 @@ jobs:
     if: ${{ !cancelled() && (inputs.tests && needs.dispatch.outputs.run_tests != 'false') && needs.dispatch.outputs.sdk_tests != 'false' && needs.dispatch.result == 'success' && needs.sdk.result == 'success' }}
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/jondalar/trx64u-emu@sha256:250f08bb1a00e66fccec6c136e3e132ad542b430ab668cd98ccf87b541382281
+      image: ghcr.io/jondalar/trx64u-emu@sha256:6aaed534366784fcff5e75b2e519c1a3f079ed438ed6bb4813617bf4c0533352   # v0.8.2: the suite needs --net user (libslirp), the image of the other emulator jobs has none
     timeout-minutes: 30
     env:
       CI_BRANCH: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}

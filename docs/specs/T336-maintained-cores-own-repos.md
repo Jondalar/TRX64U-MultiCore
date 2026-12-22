@@ -178,3 +178,5 @@ Open questions, asked one at a time:
 - 2026-12-22, S8, release 0.3.7: `tools/release_add_cores.py` puts the cores of the registry's catalog into the files of the tag's pre-release (16 cores, each against the catalog's SHA-256), with their NOTICE files, INSTALL.md
   for all of them, the zip and SHA256SUMS. The release was made with its first form; the committed one builds the same 39 files from the same input (one word of INSTALL.md differs). INSTALL.md no longer lists open points per core:
   most were a month old and wrong ("never on the board", "HDMI only"); it points to the overview and the cores' repositories.
+- 2026-12-22, the first real run of the overlay test in the pipeline (run 51156428388) was red: "--net user: this ue2emu was built without libslirp". The emulator jobs run in the image of 2026-11-20; this job takes the
+  published image v0.8.2 (`trx64u-emu@sha256:6aaed534`), in which the feature passes on the builder (4 scenarios, the check of #459 said out loud). The two other emulator jobs keep their image.
