@@ -1,0 +1,60 @@
+# The LED lines, one by one (T345, issue #430): which line of the FPGA lights which LED, and at which level. LEFT / RIGHT on a row: Normal = what the core does with the line, Low / High = the
+# line is held at that level. The other rows stay as they are, so two lines can be on together (a two-colour LED). Leaving the panel puts every line back to Normal.
+# How to measure the P6 header: one LED at P6, every row on Normal; go down the list and set each row to High, then to Low. Write down the row and the level that light it.
+# LED_DATA and LED_CLOCK are the lines of the addressable strip: they carry a level here, no data. LED_BOARD is the LED on the FPGA module: with it you see that the panel works.
+kind = "panel"
+
+[panel]
+name = "LED lines"
+
+[[row]]
+key = "LED_CASE1 (pin H19)"
+reg = "pin.LED_CASE1n"
+names = ["Normal", "Low", "High"]
+min = 0
+max = 2
+default = "Normal"
+
+[[row]]
+key = "LED_CASE2 (pin H17)"
+reg = "pin.LED_CASE2n"
+names = ["Normal", "Low", "High"]
+min = 0
+max = 2
+default = "Normal"
+
+[[row]]
+key = "LED_CASE3 (pin G17)"
+reg = "pin.LED_CASE3n"
+names = ["Normal", "Low", "High"]
+min = 0
+max = 2
+default = "Normal"
+
+[[row]]
+key = "LED_DATA (pin M15)"
+reg = "pin.LED_DATA"
+names = ["Normal", "Low", "High"]
+min = 0
+max = 2
+default = "Normal"
+
+[[row]]
+key = "LED_CLOCK (pin R14)"
+reg = "pin.LED_CLOCK"
+names = ["Normal", "Low", "High"]
+min = 0
+max = 2
+default = "Normal"
+
+[[row]]
+key = "LED_BOARD (pin P16)"
+reg = "pin.LED_BOARDn"
+names = ["Normal", "Low", "High"]
+min = 0
+max = 2
+default = "Normal"
+
+[[row]]
+key = "All to Normal"
+action = "defaults"

@@ -29,7 +29,7 @@ The bitstream can do it already: the lines are pins 85 to 90 of the bank. Panel 
 
 ## §3 Decision
 
-- **D1** A panel row may name a bank pin: `pin = "LED_CASE1n"` in place of `reg`. Its values are Normal (released), Low, High.
+- **D1** A panel row may name an LED line of the pin bank as its register: `reg = "pin.LED_CASE1n"`. Its values are 0 Normal (released), 1 Low, 2 High. Only the six LED lines have such a name.
 - **D2** A change stops the engine, loads one DRIVE per line that is not Normal and a WAIT_USER, and runs it. The lines are released for some microseconds in between. Leaving the panel stops the engine.
 - **D3** `panels/leds.toml` lists the six lines with their FPGA pin.
 
@@ -39,3 +39,6 @@ The bitstream can do it already: the lines are pins 85 to 90 of the bank. Panel 
 - Data for addressable strips: the panel sets levels only.
 
 ## §5 Built
+
+- 2026-12-22: `panel.cc` (pin rows on the probe engine), `pdnames.cc` (the six names), `panels/leds.toml`. S1 and S2: unit `panel`, 137 checks on the engine model, the names compared with the
+  generated pin table; the diag lane's unit, service and API steps green. The bitstream is unchanged. Open: S3 on the board.
