@@ -1,0 +1,390 @@
+# T351 — The installer talks to a person like a BBS: what happens, a few questions, a summary, one progress bar
+
+**Status:** PROPOSED (2026-12-22).
+**Repo:** TRX64U-MultiCore — the first installer (`trx64host_update_<version>.ue2` / `.cfw`), `vendor/gideon/software/application/update_u2p/update_trx.cc`, its character set, `tests/updater`. No gateware, no `coreapp/` or `uicore/` code.
+**Number:** T351.
+**Origin:** Alex, 2026-12-22 (translated): "How much would we have to bend to open up the installer (ue2/cfw) too for 0.4.0? ... we could make a PETSCII TRX64 logo, ask a few parameters, something like: do you want to take your settings along? shall the running firmware be the default at boot? onto which device do you want to install? And that in 'nice' ... one should be able to play it through with the emulator." After the drafts: "Yes of course 0.4.0 ... and that even looks good already!" Issue #488.
+**Depends on:** T135 (the installer), T240 (all cores, folders), T265 (the recovery program and its record), T347 (`menu.cfg`).
+**Milestone:** release 0.4.0; built after 0.3.7.
+
+---
+
+## §1 The problem
+
+A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 2026-12-22:
+
+- **P1 Orientation:** the installer is a scrolling log with popups. Nothing says beforehand what will happen, what is backed up and how to get back.
+- **P2 Choices:** the medium is asked in a popup (SD or USB, only when both have room). What starts at power-on is fixed: the old firmware (`default=0`, `direct=1` in `write_boot_cfg`).
+  The cores beside the update file are always copied. The settings of the stock firmware stay in their flash pages and are in the backup, but nothing says so.
+- **P3 Consent:** two warranty popups come first, before the person has seen what is going to be done; there is no summary before the first write.
+- **P4 Progress and end:** each step prints its own counter; an error stands somewhere in the log; the end says only that the machine switches off.
+- **P5 More than 32 cores:** the installer's list ends at 32 (`BOOT_ENTRIES`), the host's menu holds 256 since T347.
+- **P6 Trying it out:** the emulator runs exist only as headless scripts; nobody can play the installer through by hand.
+
+## §2 Scenarios
+
+| # | Solves | Scenario | Test |
+|---|---|---|---|
+| S1 | P1 | Welcome and "What happens" show logo, firmware now, package, the steps and the sentence about the settings; every page fits 40 x 25, nothing touches the edge or is cut with the longest names | emulator pictures, `ux-review` |
+| S14 | P1 | The text types itself; a key shows the rest at once, and that key answers no question. The next question scrolls the older text away below the logo, never the question itself | emulator pictures and `tests/updater` |
+| S2 | P2 | RETURN on every question: medium with the update file, old firmware at power-on, all cores copied. The result on flash and card is that of today's installer | `tests/updater` (`emu_check.py`) |
+| S3 | P2 | Each other answer has its effect: the other medium; the boot menu at power-on; no cores copied. A question with one possible answer is not asked | `tests/updater` |
+| S4 | P3 | The summary names place, backup, number of cores, power-on choice and what is written, and the warranty sentence. Cancel is selected; Cancel or the menu button writes nothing, neither flash nor card | `tests/updater`, flash and card images compared |
+| S5 | P4 | One bar runs from the first backup byte to the last flash sector without going back; "Do not switch off" stands while the flash is written | emulator pictures |
+| S6 | P4 | No room, a card that fails, a file that does not copy: the page says that nothing was written to the flash, why, and what to do | `tests/updater` |
+| S7 | P4 | A flash step fails three times: the page says what comes next, RETURN starts the old firmware out of the RAM with the flash broken, and from there its own update file installs it again, the flash drive formatted. Control: the copy in the RAM is damaged - it is not started, the page says so | `tests/updater` (the existing fault points); board (Alex) |
+| S8 | P4 | A power cut at the existing cut points leaves what it leaves today; control: the existing controls of `emu_t265_record.sh` still bite | `tests/updater/emu_t265_record.sh` |
+| S9 | P5 | 40 cores beside the update file: all 40 are copied and are in the host's menu | `tests/updater`, then the host's start |
+| S10 | P1-P4 | An update over MultiCore and the restore of a backup use the same pages with their own texts; the question about the settings of a restore stays | `tests/updater` |
+| S11 | P6 | One documented command opens the emulator's window at the welcome page; the installer can be played through with the keyboard, for .ue2 and .cfw | by hand (Alex) |
+| S12 | P1-P4 | Every page works with the C64 keyboard, a USB keyboard and a joystick alone | emulator; board (Alex) |
+| S13 | all | Fresh install over a stock firmware on the board, and the way back | board (Alex) |
+
+## §3 Decision
+
+- **D1 A dialogue like a BBS** (Alex, 2026-12-22: "UX like a BBS dialogue?" - "Yes"), on the C64's own text screen (40 x 25, a colour per character). No LVGL: the installer runs under the stock bitstream.
+  - The logo stands on top as on a login screen; below it the text types itself line by line, and the answers given stay on the screen above the next question. A key shows the rest of the text at once.
+  - A question shows its answers with their letter, the default selected. Three ways to answer: the letter, the cursor keys and RETURN, the joystick and fire.
+  - The summary with the warranty sentence and Install / Cancel, the progress bar and the error pages are still screens of their own, without effects.
+  - `CONNECT` at the start and `NO CARRIER` when the board switches off; no more of the modem than that.
+  - The contents are those of the drafts in section 6 (steps, questions, defaults, texts); its welcome, "What happens" and question pages become the dialogue of section 6.1.
+- **D2 Three questions at most**, each with a default that is safe: medium; what starts at power-on (default: the old firmware); copy the cores found (default: all).
+- **D3 The settings are not asked.** The installer does not touch the pages of the stock firmware's settings and they are in the backup; a sentence says so. The question "Restore your settings from the backup?" of a restore bundle stays.
+- **D4 The warranty is one sentence on the summary**, above the buttons, and replaces both popups of T135 D9 (Alex, 2026-12-22: "I mean it exactly like that"). Cancel is the selected button.
+- **D5 What writes and checks the flash does not change**: order, retries, the recovery program and its record. `install_cores` is split into plan and execution, so that the summary comes before the first write to flash or card.
+- **D6 Our own character set.** The installer links its character set (`roms/chars.bin`, 2 KB) and copies it to $0800; it gets one of its own with the graphics characters the logo, the frames, the choice marks and a bar that grows by the pixel need.
+  Every added character is drawn by us: the C64's character ROM is not shipped. The stock file stays as it is for the other applications that link it.
+- **D7 The logo** is PETSCII and is made by Logiker (Alex, 2026-12-22). Agreed form: the uppercase/graphics set only, screen codes and colours one byte each, at most 40 x 10 (about 36 x 8 is best), one background colour
+  for the screen. We redraw the characters it uses for our own set (D6). A plain block logo stands in until it is there; the credit line is worded as Logiker wants it.
+- **D8 Readable colours:** no red text on blue; warnings are light and stand apart. All text keeps a margin of one character.
+- **D9 The list** is written as `menu.cfg` in T347's format with up to 256 entries when the package's host knows it.
+- **D11 A flash step that failed three times: the old firmware is started without the flash** (Alex, 2026-12-22, translated: "then the installer should start the original firmware by a soft boot and tell the user before: I start it now, and YOU
+  do an original install after that, please, with the flash formatted!"). It replaces "Do NOT switch off" for ever (`stop_failed`).
+  - Before the first flash write the installer reads the old application from the flash into the RAM and keeps its checksum. The old bitstream is still in the FPGA, so the application is all that is missing. On failure the
+    copy is checked, moved to its load address and entered. No restart of the FPGA: that would read the broken flash. The code exists (Alex: "our softboot.u2a did that too, the code for it is there already"):
+    `vendor/gideon/apps/softboot/src/softboot.c`, `copy_and_jump` (no stack, refills the instruction cache) after `machine_handover`; its emulator test is `tests/e2e/firmware/softboot_app_test.py` in the 1541ultimate repository.
+  - The page before it: what failed; "Your old firmware starts now from memory. The flash is NOT complete: do not switch off. Install the original update file of Commodore or Gideon now and answer Yes when it asks to format the
+    Flash Disk." RETURN starts it. The original updater asks "Reformat Flash Disk?" itself.
+  - Over an installed MultiCore the same way starts the old host; its page names the update or the backup.
+  - When the copy does not check, the page says so, names the backup and the manual's chapter 14, and offers "Try again".
+- **D12 The original update file at hand** (Alex, 2026-12-22: yes): the page "What happens" advises to have the update file of Commodore or Gideon on the SD card or a USB stick before the installation. It is advice, no
+  condition: the installer does not look for the file.
+- **D10 Built in one piece** for 0.4.0, no stages.
+
+## §4 Out
+
+- The update inside MultiCore (`.txu`): it runs in the host with its own pages.
+- Choosing single cores in the installer: the menu and F5 do that.
+- The choice of the board: the installer recognises it and refuses a foreign one.
+
+## Open
+
+- D11: softboot started a firmware from a running firmware; here it starts from the installer, which has quit the ESP32 and brought up USB by itself. That start is run once in the emulator and once on the board before the page is built around it.
+- Whether a stock firmware that runs as a core reads its settings from the same flash pages: to be measured before the sentence of D3 promises more than "they are not touched".
+
+## §5 As built
+
+Nothing yet. Estimate from the study of 2026-12-22: 600 to 800 lines, and the texts the emulator runs wait for (about 16 in `emu_t135.sh`, four in `emu_t265_record.sh`).
+
+## §6 Drafts (2026-12-22; numbers made up; D8 not applied yet)
+
+### 6.1 The dialogue (D1)
+
+```text
+        [ PETSCII LOGO TRX64 ]
+          MULTICORE  0.4.0
+
+ CONNECT 64000
+
+ Hello! You are running
+ Commodore 1.1.0.
+
+ I will save it first. Your settings
+ stay as they are.
+
+ Where do backup and cores go?
+ [S]D card  3.2 GB   [U]SB  7.9 GB
+ > SD card
+
+ What starts at power-on?
+ [O]ld firmware   [B]oot menu
+ > Old firmware
+
+ Found 22 cores. Copy them?
+ [Y]es   [N]o
+ > _
+```
+
+### 6.2 The pages of the first draft
+
+```text
+--- 1_welcome ---
+|      ** TRX64 Ultimate Updater **      |
+|========================================|
+|                                        |
+|                                        |
+|     #####  ####  #   #  ####  #  #     |
+|       #    #   # #   # #      #  #     |
+|       #    ####   # #  #####  ####     |
+|       #    #  #  #   # #   #    #      |
+|       #    #   # #   #  ###     #      |
+|                                        |
+|       M U L T I C O R E   0.4.0        |
+|                                        |
+|  Installs the TRX64 MultiCore host on  |
+|  this Ultimate. Your own firmware is   |
+|  saved first and stays one key away.   |
+|                                        |
+|Firmware now  Commodore 1.1.0           |
+|This package  MultiCore 0.4.0           |
+|                                        |
+|Takes a few minutes. Do not switch      |
+|off while it runs.                      |
+|                                        |
+|                                        |
+|                                        |
+|   RETURN next    Menu button: cancel   |
+
+--- 2_plan ---
+|      ** TRX64 Ultimate Updater **      |
+|========================================|
+|                                        |
+|              What happens              |
+|                                        |
+| 1  Your firmware is saved (SD or USB)  |
+| 2  The cores found are copied there too|
+| 3  MultiCore is written to the flash   |
+| 4  Your firmware becomes a core: the   |
+|    boot menu lists it as 'backup'      |
+| 5  The board switches itself off       |
+|                                        |
+|Your firmware's own settings are not    |
+|touched. They are saved with the backup |
+|and stay where they are.                |
+|                                        |
+|Three questions follow.                 |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|   RETURN next    Menu button: cancel   |
+
+--- 3_q1 ---
+|      ** TRX64 Ultimate Updater **      |
+|========================================|
+|                                        |
+|   1/3  Where do backup and cores go?   |
+|                                        |
+|The backup is 4.2 MB, the cores 118 MB. |
+|                                        |
+| (*) SD card       3.2 GB free  [update |
+|                              file here]|
+| ( ) USB stick      7.9 GB free         |
+|                                        |
+|Asked only when both have room.         |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|       Up/Down choose   RETURN ok       |
+
+--- 4_q2 ---
+|      ** TRX64 Ultimate Updater **      |
+|========================================|
+|                                        |
+|     2/3  What starts at power-on?      |
+|                                        |
+| (*) Your Commodore 1.1.0, as before    |
+|      Hold C= or fire for the menu.     |
+|                                        |
+| ( ) The MultiCore boot menu            |
+|      Pick a core every time.           |
+|                                        |
+|You can change this later in the host   |
+|(F8, Boot behaviour).                   |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|       Up/Down choose   RETURN ok       |
+
+--- 5_q3 ---
+|      ** TRX64 Ultimate Updater **      |
+|========================================|
+|                                        |
+|   3/3  Cores beside the update file    |
+|                                        |
+|Found next to this file, on SD:         |
+|  22 cores, 4 apps (118 MB)             |
+|                                        |
+| (*) Copy all of them to the card       |
+| ( ) Copy none; I add them later        |
+|                                        |
+|Asked only when files were found.       |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|       Up/Down choose   RETURN ok       |
+
+--- 6_summary ---
+|      ** TRX64 Ultimate Updater **      |
+|========================================|
+|                                        |
+|            Ready to install            |
+|                                        |
+|Saved to        SD:/cores               |
+|Backup          TRXBK_20261222_000      |
+|Cores copied    22 + 4 apps             |
+|Power-on start  Commodore 1.1.0         |
+|Writes          bitstream, application, |
+|                recovery program        |
+|                                        |
+|  You leave the warranty of Gideon and  |
+|Commodore. The way back: backup, R key. |
+|                                        |
+|           [ Cancel ]    [ Install ]    |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|     Left/Right choose   RETURN ok      |
+
+--- 7_progress ---
+|      ** TRX64 Ultimate Updater **      |
+|========================================|
+|                                        |
+|                                        |
+|               Installing               |
+|                                        |
+|  [ ################................ ]  |
+|          50 %    step 3 of 5           |
+|                                        |
+|  Writing the application to the flash  |
+|           sector 212 of 410            |
+|                                        |
+|                                        |
+|           DO NOT SWITCH OFF            |
+|                                        |
+|last message:                           |
+|Copying 14/26 c64-basic.cor             |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|========================================|
+
+--- 8_done ---
+|      ** TRX64 Ultimate Updater **      |
+|========================================|
+|                                        |
+|               Installed                |
+|         TRX64 MultiCore 0.4.0          |
+|                                        |
+|The board switches off in 5 seconds.    |
+|                                        |
+|Next                                    |
+| 1  Switch the board on again.          |
+|    Your Commodore 1.1.0 starts again.  |
+| 2  Hold C= (or fire) at power-on:      |
+|    the MultiCore menu. The first start |
+|    offers a short setup.               |
+|                                        |
+|Your backup: SD:/cores/TRXBK_..._000.CFW|
+|Way back: manual chapter 14.            |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|========================================|
+
+--- 9_fail_early ---
+|      ** TRX64 Ultimate Updater **      |
+|========================================|
+|                                        |
+|    Nothing was written to the flash    |
+|                                        |
+|The card has no room for the backup.    |
+|(needs 122 MB, 40 MB free)              |
+|                                        |
+|Free some space or use another card,    |
+|then run the installer again.           |
+|                                        |
+|Your firmware is as it was.             |
+|                                        |
+|RETURN: back to the firmware menu.      |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|               RETURN ok                |
+
+--- 10_fail_late ---
+|      ** TRX64 Ultimate Updater **      |
+|========================================|
+|                                        |
+|    The installation did not finish     |
+|                                        |
+|Step: bitstream (3 tries, not verified) |
+|                                        |
+|Do not switch off.                      |
+|                                        |
+|The board still has its backup on SD:   |
+|  /cores/TRXBK_20261222_000.CFW         |
+|                                        |
+|If the screen stays dark after a power  |
+|cycle: manual chapter 14 (recovery,     |
+|restore bundle, cable).                 |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|                                        |
+|========================================|
+```
