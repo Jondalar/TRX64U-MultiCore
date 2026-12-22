@@ -417,11 +417,11 @@ static const char *browse_foot_base(void)
     if (hc_browse_sel_bundle(path, sizeof(path))) {
         // T348 D2: the foot knows what has been read (hc_brread_*); until the keys have rested it is the plain one, and no file is opened to choose it
         if (cfw_is_name(path)) {
-            const HcBrManifest *m = hc_brread_manifest(path);
+            const HcBrManifest *m = hc_brread_manifest(path, v.gen);
             return hc_foot(m && m->apponly ? HCF_BR_PATCH : HCF_BR_CFW);
         }
         int nc = 0;
-        if (hc_brread_backup(path) == 1) {
+        if (hc_brread_backup(path, v.gen) == 1) {
             return hc_foot(HCF_BR_BACKUP);
         }
         return hc_foot(hc_brread_configs(path, &nc) && nc > 0 ? HCF_BROWSE : HCF_BROWSE_PLAIN);
@@ -465,7 +465,7 @@ const CfwInfo &hc_browse_cw(void) { return g_last_m->cw; }
 int hc_browse_cw_res(void) { return g_last_m->cw_res; }
 
 // T115: the manifest of a .cfw: what the parser found
-static void probe_full(const char *path, HcBrManifest *m)
+static bool probe_full(const char *path, HcBrManifest *m)
 {
     CorSource *s = open_src(path);
     m->ci_res = COR_ERR_IO;                                            // this file is no .cor
@@ -486,19 +486,21 @@ static void probe_full(const char *path, HcBrManifest *m)
         cfw_read_self(*s, m->cw);
     }
     delete s;
+    return m->cw_res != CFW_ERR_IO;                                    // no file, or an I/O error: not a result
 }
 
-static void probe_cor(const char *path, HcBrManifest *m)
+static bool probe_cor(const char *path, HcBrManifest *m)
 {
     CorSource *s = open_src(path);
     m->cw_res = CFW_ERR_IO;
     m->apponly = false;
     m->ci_res = s ? cor_probe(*s, m->ci) : COR_ERR_IO;
     delete s;
+    return m->ci_res != COR_ERR_IO;
 }
 
 // T152: a .txu's panel text after its size line: the header read (a few bytes), no part is read. Lower-case hex by hand (the firmware's printf prints the padded forms in capitals).
-static void txu_text(const char *path, char *out, int n)
+static bool txu_text(const char *path, char *out, int n)
 {
     CorSource *fs = open_src(path);
     static TxuInfo ti;
@@ -506,10 +508,11 @@ static void txu_text(const char *path, char *out, int n)
     delete fs;
     if (r != TXU_OK) {
         snprintf(out, n, "Not a usable update: %s.", txu_result_str(r));
-        return;
+        return r != TXU_ERR_IO;                                       // an I/O error is no result (the text stays for an action's own read)
     }
     const char *what = ti.host() && ti.app() ? "host and host app" : (ti.host() ? "host" : "host app");
     snprintf(out, n, "MultiCore update %s: %s.\nPress U to install it.", ti.version, what);
+    return true;
 }
 
 // The reads of host_core_brread.h, on the board's file layer.
@@ -525,23 +528,35 @@ static bool br_stat(const char *path, uint32_t *size, uint32_t *mtime)
     return true;
 }
 
-static void br_probe(const char *path, HcBrManifest *m)
+static bool br_probe(const char *path, HcBrManifest *m)
 {
     if (txu_is_name(path)) {
-        txu_text(path, m->text, sizeof(m->text));
-        return;
+        return txu_text(path, m->text, sizeof(m->text));
     }
     m->full = hc_is_full(path);
-    if (m->full) {
-        probe_full(path, m);
-    } else {
-        probe_cor(path, m);
+    return m->full ? probe_full(path, m) : probe_cor(path, m);
+}
+
+// 1 a backup of this board, 0 not, -1 the file could not be read.
+static int br_backup(const char *path)
+{
+    size_t l = strlen(path);
+    if (l < 4 || strcasecmp(path + l - 4, ".cor")) {
+        return 0;
     }
+    static CorInfo ci;
+    CorSource *s = open_src(path);
+    if (!s) {
+        return -1;
+    }
+    const cor_result_t r = cor_probe(*s, ci);
+    delete s;
+    return r == COR_ERR_IO ? -1 : (r == COR_ERR_LARGE && ci.origin == COR_ORIGIN_BACKUP ? 1 : 0);
 }
 
 static void br_ops_init(void)
 {
-    static const HcBrReadOps ops = { br_stat, br_probe, hc_is_backup_cor, hc_cfgov_count, hc_cfgov_peek };
+    static const HcBrReadOps ops = { br_stat, br_probe, br_backup, hc_cfgov_count, hc_cfgov_peek };
     hc_brread_init(&ops);
 }
 
@@ -747,7 +762,7 @@ void hc_browse_panel(HcPanel *p)
             if (txu_is_name(v.bl[v.bsel].name)) {                   // T152: a MultiCore update says what it is and how it is installed (read when the keys have rested, T348 D2: the size till then)
                 char tp[200];
                 join(tp, sizeof(tp), v.bpath, v.bl[v.bsel].name);
-                const HcBrManifest *m = hc_brread_manifest(tp);
+                const HcBrManifest *m = hc_brread_manifest(tp, v.gen);
                 if (m) {
                     snprintf(t, sizeof(t), "%s\n%s", sz, m->text);
                 } else {
@@ -768,7 +783,7 @@ void hc_browse_panel(HcPanel *p)
         }
         return;
     }
-    const HcBrManifest *bm = hc_brread_manifest(path);
+    const HcBrManifest *bm = hc_brread_manifest(path, v.gen);
     if (!bm) {                                          // T348 D2: not read yet (a move reads nothing): the name and the size from the folder
         char sz[24];
         p->msg_vis = false;

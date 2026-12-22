@@ -4,7 +4,7 @@
 
 namespace {
 
-enum { SLOTS = 6, H_MAN = 1, H_BK = 2 };
+enum { SLOTS = 6, H_MAN = 1, H_BK = 2, H_CF = 4 };
 
 struct Slot {
     bool used;
@@ -21,11 +21,13 @@ int g_next;                                         // the slot the next new fil
 int g_cur = -1;                                     // the slot of the selection, -1 when its entry was not looked at yet
 char g_cur_path[200];
 uint32_t g_cur_gen;
+int g_tried;                                        // the H_* reads tried for the selection and failed: not tried again until the selection is looked at again
 HcBrCounts g_n;
 
-bool cur_is(const char *path)
+// The selection's slot answers only for the list generation it was looked at in: a file replaced at the same path is then read as not read until the next look.
+bool cur_is(const char *path, uint32_t gen)
 {
-    return g_cur >= 0 && !strcmp(g_cur_path, path);
+    return g_cur >= 0 && g_cur_gen == gen && !strcmp(g_cur_path, path);
 }
 
 // The file's entry: the slot of this path, size and date (kept), or a free one.
@@ -53,6 +55,7 @@ void look(const char *path, uint32_t gen)
     }
     g_cur = at;
     g_cur_gen = gen;
+    g_tried = 0;
     strncpy(g_cur_path, path, sizeof(g_cur_path) - 1);
     g_cur_path[sizeof(g_cur_path) - 1] = 0;
 }
@@ -61,10 +64,11 @@ void read_manifest(Slot &s)
 {
     g_n.probes++;
     memset(&s.m, 0, sizeof(s.m));
-    if (g_ops.probe) {
-        g_ops.probe(s.path, &s.m);
+    if (!g_ops.probe || g_ops.probe(s.path, &s.m)) {
+        s.have |= H_MAN;
+    } else {
+        g_tried |= H_MAN;                           // a failed read is no result: the getters say not read; the next look tries again
     }
-    s.have |= H_MAN;
 }
 
 }  // namespace
@@ -78,6 +82,7 @@ void hc_brread_init(const HcBrReadOps *ops)
     memset(g_slot, 0, sizeof(g_slot));
     g_next = 0;
     g_cur = -1;
+    g_tried = 0;
     g_cur_path[0] = 0;
     memset(&g_n, 0, sizeof(g_n));
 }
@@ -87,14 +92,14 @@ void hc_brread_forget(void)
     g_cur = -1;
 }
 
-const HcBrManifest *hc_brread_manifest(const char *path)
+const HcBrManifest *hc_brread_manifest(const char *path, uint32_t gen)
 {
-    return cur_is(path) && (g_slot[g_cur].have & H_MAN) ? &g_slot[g_cur].m : 0;
+    return cur_is(path, gen) && (g_slot[g_cur].have & H_MAN) ? &g_slot[g_cur].m : 0;
 }
 
-int hc_brread_backup(const char *path)
+int hc_brread_backup(const char *path, uint32_t gen)
 {
-    return cur_is(path) && (g_slot[g_cur].have & H_BK) ? (g_slot[g_cur].backup ? 1 : 0) : -1;
+    return cur_is(path, gen) && (g_slot[g_cur].have & H_BK) ? (g_slot[g_cur].backup ? 1 : 0) : -1;
 }
 
 bool hc_brread_configs(const char *path, int *n)
@@ -104,23 +109,29 @@ bool hc_brread_configs(const char *path, int *n)
 
 bool hc_brread_step(const char *path, uint32_t gen, int want)
 {
-    if (!cur_is(path) || g_cur_gen != gen) {
+    if (!cur_is(path, gen)) {
         look(path, gen);
         return true;                                // a kept result of this file appears with the step: the screen draws it
     }
     Slot &s = g_slot[g_cur];
-    if ((want & HCBR_MANIFEST) && !(s.have & H_MAN)) {
+    if ((want & HCBR_MANIFEST) && !(s.have & H_MAN) && !(g_tried & H_MAN)) {
         read_manifest(s);
         return true;
     }
-    if ((want & HCBR_BACKUP) && !(s.have & H_BK)) {
+    if ((want & HCBR_BACKUP) && !(s.have & H_BK) && !(g_tried & H_BK)) {
         g_n.backups++;
-        s.backup = g_ops.backup && g_ops.backup(path);
-        s.have |= H_BK;
+        const int b = g_ops.backup ? g_ops.backup(path) : 0;
+        if (b >= 0) {
+            s.backup = b > 0;
+            s.have |= H_BK;
+        } else {
+            g_tried |= H_BK;
+        }
         return true;
     }
     int n;
-    if ((want & HCBR_CONFIGS) && g_ops.configs && !hc_brread_configs(path, &n)) {
+    if ((want & HCBR_CONFIGS) && g_ops.configs && !(g_tried & H_CF) && !hc_brread_configs(path, &n)) {
+        g_tried |= H_CF;                            // the folder is listed once per selection; the platform keeps the count for its own generation
         g_n.configs++;
         g_ops.configs(path);
         return true;
@@ -130,7 +141,7 @@ bool hc_brread_step(const char *path, uint32_t gen, int want)
 
 const HcBrManifest *hc_brread_need(const char *path, uint32_t gen)
 {
-    if (!cur_is(path) || g_cur_gen != gen) {
+    if (!cur_is(path, gen)) {
         look(path, gen);
     }
     if (!(g_slot[g_cur].have & H_MAN)) {

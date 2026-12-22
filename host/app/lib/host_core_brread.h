@@ -23,8 +23,8 @@ struct HcBrManifest {
 
 struct HcBrReadOps {
     bool (*stat)(const char *path, uint32_t *size, uint32_t *mtime);   // the directory entry of the file
-    void (*probe)(const char *path, HcBrManifest *m);                  // the package's head (or, for a .txu, its panel text)
-    bool (*backup)(const char *path);                                  // a large .cor that is a backup of this board
+    bool (*probe)(const char *path, HcBrManifest *m);                  // the package's head (or, for a .txu, its panel text); false when the file could not be read (not kept)
+    int (*backup)(const char *path);                                   // 1 a large .cor that is a backup of this board, 0 not, -1 the file could not be read (not kept)
     int (*configs)(const char *path);                                  // lists the core's configs (the platform keeps the count: peek)
     bool (*peek)(const char *path, int *n);                            // the count when it is known now, no read
 };
@@ -35,9 +35,10 @@ enum { HCBR_MANIFEST = 1, HCBR_BACKUP = 2, HCBR_CONFIGS = 4 };
 void hc_brread_init(const HcBrReadOps *ops);
 // Nothing of the selection is read any more (the list was read anew, the folder changed): the kept results stay, the next step looks at the file's entry again.
 void hc_brread_forget(void);
-// The kept results for the file the path names, as far as they are read; no read. NULL / -1 / false: not read yet (or the selection is another file).
-const HcBrManifest *hc_brread_manifest(const char *path);
-int hc_brread_backup(const char *path);             // -1 not read, 0 no, 1 yes
+// The kept results for the file the path names, as far as they are read; no read. NULL / -1 / false: not read yet, the selection is another file, the list was loaded again
+// (`gen` differs from the generation the file was looked at in), or the read failed. A failed read is tried again at the next look (list loaded again, row selected again), not on every step.
+const HcBrManifest *hc_brread_manifest(const char *path, uint32_t gen);
+int hc_brread_backup(const char *path, uint32_t gen);          // -1 not read, 0 no, 1 yes
 bool hc_brread_configs(const char *path, int *n);   // true when the count is known
 // One step for the file the selection stands on, when the keys have rested. True when it read something (the screen draws the panel and the foot again), false when
 // everything `want` names is read. `gen` is the browser's list generation.
