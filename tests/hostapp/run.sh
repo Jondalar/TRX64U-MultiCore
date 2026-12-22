@@ -237,6 +237,27 @@ t_test_hostcore() {
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_hostcore t_test_hostcore
+# T347 S4: the move of the list from boot.cfg to menu.cfg writes menu.cfg first; a cut after any single write leaves a whole list. The control writes boot.cfg without the lines first: the test finds the lost list.
+HCC_SRC=("$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o")
+HCC_FLAGS=(-std=gnu++11 -Wall -Wextra -I"$H" -I"$HB" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64")
+hc_control() { cc_no_controls && return 0;   # name, file to mutate (host_core.cc), sed expression
+  local name="$1" file="$2" expr="$3" key srcs=() s
+  for s in "${HCC_SRC[@]}"; do srcs+=("$s"); done
+  key="$(cc_key hostapp "hc $name $file $expr" -- "${HCC_FLAGS[@]}" -- "$ROOT/tests/hostapp/test_hostcore.cc" "${srcs[@]}")"
+  cc_cached "$name" "$key" && return 0
+  sed -e "$expr" "$H/$file" > "$T/hc_$name.cc"
+  cmp -s "$T/hc_$name.cc" "$H/$file" && { echo "CONTROL $name: the sed changed nothing" >&2; exit 1; }
+  local args=()
+  for s in "${srcs[@]}"; do if [ "$s" = "$H/$file" ]; then args+=("$T/hc_$name.cc"); else args+=("$s"); fi; done
+  c++ "${HCC_FLAGS[@]}" -w -o "$T/test_hc_$name" "$ROOT/tests/hostapp/test_hostcore.cc" "${args[@]}" 2>&1
+  if cc_exec "$T/rl_hc_$name" "$T/test_hc_$name" > "$T/hc_$name.log" 2>&1; then
+    echo "CONTROL $name: the test PASSED against the mutant" >&2; exit 1
+  fi
+  grep -q 'FAIL' "$T/hc_$name.log" || { echo "CONTROL $name: no red check" >&2; exit 1; }
+  echo "control $name: fails as it must ($(grep -c 'FAIL' "$T/hc_$name.log") check(s) red)"
+  cc_store "$name" "$key" "$T/rl_hc_$name"
+}
+hc_control hc_menu_boot_first host_core.cc 's|^    if (!list_write()) {|    g_menu_ok = true; if (!boot_write() \|\| !list_write()) {|'
 
 # GitHub #93 (T209 spec section "File Browser, n entries"): the File Browser lists a folder of 784 / 3000 entries and pages to its end; what the heap budget cuts is said on a last row.
 # No negative control: not a flash or persistence operation (T174 D5.4).

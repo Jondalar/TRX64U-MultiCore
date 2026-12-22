@@ -547,6 +547,7 @@ static void messy()
     CHECK(put("/cores/deep/another long name.txt", 5000, 33, false));
     CHECK(put("/readme.txt", 1, 34, false));
     CHECK(put(FH_PATH_SECRET, 600, 37, false));                // T239.4.2 D11: the TLS sessions (keys): a compaction never copies them off the drive
+    CHECK(put("/trx/menu.cfg", 3000, 38, false));              // T347 D1: the list of the boot menu is a file of the person's: the compaction carries it (same() compares it byte for byte)
     fill_blockers(60, 3);                                       // the rest of the drive: pieces
     CHECK(put("/after.bin", 70 * CL + 1, 35, false));
     CHECK(put("/hostrecovery.dat", 0, 36, false));
