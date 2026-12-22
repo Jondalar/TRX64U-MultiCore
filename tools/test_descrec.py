@@ -556,11 +556,11 @@ class LibraryMenus(unittest.TestCase):
         self.assertEqual(D.merge_lib_menus(base, [])[0], base)
 
 
-VC20 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cores", "vc20", "app", "desc.toml")
+VC20 = os.path.join(GOLD, "vc20", "desc.toml")      # T336 S9: the VIC-20 left the tree; the file is a frozen copy of its description (and its TOML A beside it)
 
 
 def vc20_numbers():
-    """cores/vc20/app/desc.toml with every name of its TOML A written out as the number it stands for (T239.3 V-2): the text the other tests of this file change."""
+    """tests/coreapp/golden/vc20/desc.toml (the VIC-20's, frozen) with every name of its TOML A written out as the number it stands for (T239.3 V-2): the text the other tests of this file change."""
     import re
     names = D.toml_a_names(D.toml_loads(open(os.path.join(os.path.dirname(VC20), "gateware.toml")).read()))
     text = open(VC20).read().replace('toml_a = "gateware.toml"\n', "")
@@ -1917,14 +1917,14 @@ class TomlANames(unittest.TestCase):
 
 
 class IecTracePage(unittest.TestCase):
-    """T170 D5: the serial port's bus trace page. The TOML A block `iectrace` of cores/c128/app/gateware.toml is the source of its offsets; the app's reader (coreapp/src/iectrace.cc)
+    """T170 D5: the serial port's bus trace page. The TOML A block `iectrace` (the C128's, frozen in tests/coreapp/golden/c128_iectrace.toml when the core left, T336 S9) is the source of its offsets; the app's reader (coreapp/src/iectrace.cc)
     holds them as P_* numbers and the page's base as IECTRACE_PAGE: they are the block's."""
     ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
     NAMES = {"id": "P_ID", "version": "P_VERSION", "depth_log2": "P_DEPTH", "tick_hz": "P_TICK_HZ", "ctrl": "P_CTRL", "ev_total": "P_TOTAL", "live": "P_LIVE", "cnt_atn": "P_CNT_ATN",
              "cnt_clk": "P_CNT_CLK", "cnt_data": "P_CNT_DATA", "cnt_srq": "P_CNT_SRQ", "rd_idx": "P_IDX", "rd_data": "P_DATA"}
 
     def test_the_offsets_of_the_reader_are_the_blocks(self):
-        with open(os.path.join(self.ROOT, "cores", "c128", "app", "gateware.toml")) as f:
+        with open(os.path.join(self.ROOT, "tests", "coreapp", "golden", "c128_iectrace.toml")) as f:
             doc = D.toml_loads(f.read())
         blk = [b for b in doc["block"] if b["name"] == "iectrace"]
         self.assertEqual(len(blk), 1)
