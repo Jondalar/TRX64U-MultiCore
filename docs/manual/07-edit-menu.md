@@ -15,7 +15,7 @@ state of the selected entry shows in the status line.
 | Info line | Content |
 |---|---|
 | `Auto: <core> (<config>)` | The auto entry and its auto config. Without a config: `Auto: <core>`. Without an auto entry: `Auto: (none)` |
-| `Menu: /Flash/trx/menu.cfg` | The file of the menu |
+| `Menu: on the flash disk` | Where the menu is stored (the list is `Flash:/trx/menu.cfg`, 8.9.7) |
 
 ![The Edit menu: the info panel on top, the entries below, the selected one marked](img/host-edit-menu.png)
 
@@ -69,8 +69,8 @@ state of the selected entry shows in the status line.
 7.3.3 The name holds up to 47 characters. A blank name is refused (`A name cannot be empty.`). The name cannot hold the character `|`
 (`That name cannot be used`).
 
-7.3.4 After the save the host reads the list back. The note reads `Renamed to <name> (boot.cfg read back)`. If the
-file does not hold the name, the note reads `Renamed to <name>, but boot.cfg does not hold it`.
+7.3.4 After the save the host reads the list back. The note reads `Renamed to <name> (read back)`. If the
+file does not hold the name, the note reads `Renamed to <name>, but the boot menu does not hold it`.
 
 7.3.5 The rename changes the name in the menu only. The file and the name inside the bundle stay as they are.
 
@@ -94,4 +94,4 @@ empty, no auto entry is set.
 7.5.1 The menu holds up to 256 entries.
 
 7.5.2 `Flash:/trx/menu.cfg` can be edited over FTP (16.1). The host reads the file once at the start. A change over FTP while the
-host application runs shows after the next start.
+host application runs shows after the next start. A hand-edited list needs its last line `end=<n>` (n = the number of `core=` lines); without it the host reads the entries but takes the file as cut short and keeps it as `menu.bak` when it next writes the list (8.9.7).

@@ -38,14 +38,19 @@ The host keeps two things in `/Flash/boot.cfg`: settings (`direct=`, `default=`,
 | S11 | P5 | A core without a record whose size, version and SHA-256 are those of the index: F5 writes the record and shows "installed" | unit `regclient` |
 | S12 | P5 | Same version, other bytes: it stays "no source", and the file is hashed once, not at every F5 | unit `regclient` with counted reads |
 | S13 | P5 | The person moves, leaves or installs while a file is being compared: nothing is lost, no wrong record | unit `regclient` |
+| S15 | P2 | A list write is cut after every single file operation, or the drive is full: the restart has the old or the new whole list, menu.cfg is never half; control: menu.cfg removed first / no read-back / menu.new ignored | unit `hostcore` (`menu_safe`), controls `ml_*` |
+| S16 | P2 | A `core=` line of boot.cfg that gives no entry beside a 100-entry menu.cfg: menu.cfg is the menu, nothing is written; a boot.cfg that exists and cannot be read is waited for, no defaults | unit `hostcore` |
 | S14 | P1, P5 | Board: the menu of the test board is taken over; more than 32 entries; a ZIP of trx64.org/mc unpacked onto the card shows its cores as installed in F5 | board (Alex) |
 
 ## §3 Decision
 
-- **D1 `menu.cfg`.** `/Flash/trx/menu.cfg` (the folder of the files only the host uses, beside `boot.state`; Alex, 2026-12-22) holds `default=` and the `core=` lines, in the format they have today. `boot.cfg` keeps `direct=`, `video=` and `lib_attempt=`, and `default=-1`. `BOOT_MAX` is 256.
+- **D1 `menu.cfg`.** `/Flash/trx/menu.cfg` (the folder of the files only the host uses, beside `boot.state`; Alex, 2026-12-22) holds `default=` and the `core=` lines, in the format they have today, and as its last line `end=<n>` (n = the number of `core=` lines): a file without it, or with another n, is cut short. It is replaced safely (D3). `boot.cfg` keeps `direct=`, `video=` and `lib_attempt=`, and `default=-1`. `BOOT_MAX` is 256.
 - **D2 The buffer of the cores stays 32 entries long.** `BOOT_TEXT_MAX` (read by the core app) becomes a constant of its own; the host's list buffer gets its own name. The SDK does not change.
-- **D3 Which list counts:** `core=` lines in `boot.cfg` win over `menu.cfg`. They are there only when an installer, or an older host, wrote them. The host then writes `menu.cfg`, reads it back, and only then
-  writes `boot.cfg` without them. So the installer stays as it is, and a cut leaves at least one complete list.
+- **D3 Which list counts:** `core=` lines in `boot.cfg` that give at least one entry win over `menu.cfg` (the parse decides, not a text scan: a cut or broken line gives none). They are there only when an installer, or an older
+  host, wrote them. The host keeps a `menu.cfg` that holds another list as `menu.bak` (one copy, a failed copy does not stop it), writes `menu.cfg`, reads it back, and only then writes `boot.cfg` without the lines.
+  A `boot.cfg` that exists and cannot be read is waited for (never defaults), only a certainly absent one is gone. **Writing the list:** `menu.new` is written whole (with `end=`) and read back, `menu.cfg` is removed,
+  `menu.new` is renamed to `menu.cfg`; a leftover `menu.new` is settled first (a whole one becomes the list when `menu.cfg` is missing or not whole). Loading takes `menu.cfg` when whole, else `menu.new` when whole,
+  else the file with more entries (read, never written over; the first later write keeps it as `menu.bak`); a file that is there and cannot be read means wait.
 - **D4 No way back:** an older host shows an empty menu (Alex, see Origin). The release notes say it.
 - **D5 Writing:** a change of the order is written when the keys have rested for a second, when F7 is left, and before a core starts. Adding, removing, renaming and the default are written at once.
 - **D6 Memory:** the arrays per entry grow with `BOOT_MAX`; big ones (icons, texts) go to the heap or to the visible window where the host's memory needs it. The size check of the build is the limit.
@@ -72,3 +77,13 @@ Built 2026-12-22 on branch `t347-menu-256` (S14 and the pictures of S9 are the c
 - **ABI.** `REGAPP_ABI` 0x9f5987ac -> 0x369de6e9 (`BootCfg`, `RcEnv`, `RegClient`, `RegApp` changed); an older `registry.u2a` is refused by the stamp (regload.cc).
 - **Memory (from the source, `sizeof` measured on the Mac: BootEntry 260, BootCfg 66,728, Ent about 1,050, WebSnapshot 60,816).** Static: `g_cfg` 8.5 -> 66.7 KB; gone from static (now heap): icons 64 KB, `g_ent` 34 KB, texts 8 KB x 6, `g_snap` and the web snapshot 8 KB x 2, report text 32 KB, count cache 8 KB. Heap, worst case with 256 entries: `Ent` 269 KB, icons 512 KB (2 KB each, kept once made), web output buffer 150 KB (was 33 KB), report 110 KB, web snapshot 61 KB (+ 61 KB per web request, 4 clients), text buffer 67 KB, transient 67 KB for the read-back and the picture key. The RISC-V size check was not run.
 - **Proof.** S1, S2, S3, S4 (control `hc_menu_boot_first`), S5, S6, S7, S8: `tests/hostapp/test_hostcore.cc` (`menu256`, `lazy256`), `test_listpage.cc` (F7 left), `test_directboot.cc`, `test_bootcfg.cc`; S10 to S13: `test_regclient.cc`. `tools/dev.sh test` green.
+
+### Review fixes (2026-12-22)
+
+- **The files of one list write, in order** (`menulist.cc`; each a call of the drive, a cut can fall after any): 1 make `/Flash/trx` if it is not there; 2 settle a leftover `menu.new`; 3 open `menu.new` for writing (empties it);
+  4..n write it in chunks of 4 KiB; read it back; 5 remove `menu.cfg`; 6 rename `menu.new` to `menu.cfg`. A restart finds: cut before 5 - `menu.cfg` as it was (old list; `menu.new` cut or whole, ignored and replaced at the next write); cut after 5, before
+  6 - no `menu.cfg`, whole `menu.new`: the new list; after 6 - the new list. Full drive or a drive that keeps less (read-back differs): `menu.new` is removed, `menu.cfg` untouched, the save answers failed and the change stays in memory.
+  Test: `menu_safe` in `tests/hostapp/test_hostcore.cc` cuts after every operation (a chunk being written is stored half), controls `ml_unsafe_order`, `ml_no_readback`, `ml_new_ignored` (allow list entry in `ci/controls.allow.d/hostapp.allow`).
+- Interfaces: `HcPlatform::cfg_load` answers -1 (there or unknown) / -2 (certainly absent) like `list_load`; `HcPlatform::list_keep` (new, last member); `HcStartHooks::cfg_failed` (new, last member); `hc_ent_alloc_set` (test seam of the entry table);
+  `bootcfg_list_complete`, `MENUNEW_PATH`, `MENUBAK_PATH`; `BOOT_LINE_MAX` 278 (the longest `core=` line), `BOOT_TEXT_MAX` unchanged (8448). The web snapshot has a mutex of its own (`webui.cc`; both sides are tasks, a holder only copies memory) and a copy takes the header and the rows in use.
+- Not done: nothing of the review is left out. The RISC-V size check and the board are still the coordinator's.
