@@ -6189,6 +6189,15 @@ int hostui_test_cm(char *out, int max)
 const char *hostui_test_cm_head(void) { return lv_label_get_text(cm_head); }
 const char *hostui_test_cm_note(void) { return lv_label_get_text(cm_note); }
 const char *hostui_test_foot(void) { return lv_label_get_text(foot_label); }
+// T348 D2: the keys have rested. The File Browser's own pass (browse_pass: the board's loop calls it) runs until the selected file has nothing left to read, each step
+// drawn as the loop draws it; no test-only way to fill the panel or the foot.
+void hostui_test_rest(void)
+{
+    for (int i = 0; i < 16 && browse_pass(0, 1000000u, 0); i++) {
+        apply_updates();
+    }
+    lv_refr_now(NULL);
+}
 // T198: the overlay's geometry in panel coordinates (render bench): g[0..1] panel y/h, g[2..3] the selected row's top/bottom (-1 none), g[4..5] the message's
 // top/bottom (-1 empty), g[6] last drawn row's bottom, g[7] the dimmer's height. Read from the objects, not from the layout variables.
 void hostui_test_oc_geom(int *g)
