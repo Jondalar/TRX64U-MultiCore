@@ -49,3 +49,8 @@ and geometry are the user's choice. Today's way is an empty folder mounted as HD
 - Mounting the new image at once: the person mounts it from the Library, as an ADF.
 
 ## §5 Built
+
+- 2026-12-22: `newhdf.cc` in both apps, the task and the drive list. S1 to S4: unit `newhdf` (about 8,800 checks) and both cores' app tests. S5: amitools `rdbtool` and `xdftool` list the disk and
+  the empty volume, make a folder and a file on it (20 MB, 500 MB, 4095 MB). `xdfscan` reports the last bitmap long: it expects free bits for blocks behind the end of the partition;
+  the folder disk (T128) writes the same layout.
+- Review: the free space was asked for the file that does not exist yet, so the check never ran; it asks the folder now, and a file that did not reach its size is an error.

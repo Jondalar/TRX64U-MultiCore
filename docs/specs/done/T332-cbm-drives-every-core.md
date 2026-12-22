@@ -1,6 +1,6 @@
 # T332 — Every Commodore core has the 1541, the 1571 and the 1581, from one drive in the gateware and one drive library in the app
 
-**Status:** IN PROGRESS (2026-12-22): built in all four cores, board steps open (S1-S5, S7).
+**Status:** DONE (2026-12-22): built in all four cores, board passed for S3 and the start of each; S1, S2, S5 on the model only, S7 with the testers (Alex's decision, §5).
 **Repo:** `trx64-mc/c128`, `c264`, `vc20`, `c64scpu` (T336) and `trx64-mc/sdk-foundation`. The gateware drive is the same files in each core's `cores/common/`. The app side lives in the drive library `app/lib/cbm1541/`. Each core
 gets a few lines in its `desc.toml` and its `layer2_<id>.v`.
 **Number:** T332.
@@ -127,3 +127,5 @@ Scenario S6: area (P2)
   The C64 SCPU and the VC-20 have no JiffyDOS 1571 row, the VC-20 no JiffyDOS 1581 row either.
 - Proof so far: the library's test `d1541_model` (81 checks) and the app tests of the four cores, S1, S3, S4, S5 against the model of the drive hardware. No board run, no ue2emu pictures
   of the new row.
+- Board, 2026-12-22 (Alex): S3 passed on the C128 (Auto: 1571 in 128 mode, 1541 in C64 mode; the fixed choice stays). The C264, the VC-20 and the C64 SCPU run. S1, S2 and S5 were not
+  tried with an image: "no disk, we leave it like that" (translated); S7 has no hardware here, testers are asked in #424. #424, #449, #451, #452 closed.

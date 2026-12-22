@@ -1,6 +1,6 @@
 # T340 — The picture of a frame-buffer core does not stall every two seconds, and the A1200 runs 50 frames per second under a busy AGA screen
 
-**Status:** IN PROGRESS (2026-12-21).
+**Status:** DONE (2026-12-22): board passed on the A1200 and the NES; C264 and ZX carry the fix and were not tried (Alex: "we close it, and new faults are new issues", translated).
 **Repo:** trx64-mc/sdk-foundation (the core app's token file, #4); TRX64U-MultiCore (the A1200's `amiga_mem`, #475; the SDK sync).
 **Number:** T340.
 **Origin:** issue #426 (a tester on the Lemon64 thread, 0.3.4): scrolling stutters now and then on the Amiga, C264, NES and ZX cores even with

@@ -141,3 +141,5 @@ Open questions, asked one at a time:
 - Not moved: the UI feature files `tests/ui/features_cores/*` (they need MultiCore's `tests/ui` runner). The repositories run the emulator round of the core lane.
 - With the move: #425 (Amiga: the reset keys are held for half a second), #424 (C128: `Drive A model`).
 - Open: S6 (a tag, the registry entry) and S7 (board, Alex) per core; S8, S9 (MultiCore stops building and drops the cores), after S6.
+- S7, board, 2026-12-22 (Alex): `amiga`, `amiga1200`, `c128`, `c264`, `c64scpu`, `vc20` start and work from their repositories' builds ("everything works that I can test", translated); of T337
+  `nes` (the pad without plugging it in again) and `zx`. Not tried: `pet`, `snes`, `zxnext`, `cpc`, `neogeo`. Still open per core: S6 (tag, registry entry), then S8 and S9.

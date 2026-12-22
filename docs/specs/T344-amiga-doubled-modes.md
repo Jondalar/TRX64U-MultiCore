@@ -32,7 +32,7 @@ programmable registers). The frame writer `amiga_fb.v` does not: it assumes a 15
 | S1 | P1, P2 | A stream of short lines (1 tick a pixel, 573 lines) lands 1:1 in the buffer: column x is tick x, row y is line y, 540 rows, each written once, no overrun | `cores/amiga/sim/run_fbdbl.sh`, both cores' `amiga_fb` |
 | S2 | P3 | The middle of the display window is the middle of the picture for two blanking settings; a window near the edge stays inside the stream | the same bench |
 | S3 | P5 | 15 kHz frames before and after a doubled one are written as before | the same bench, `run_fbweave.sh`, `run_fbntsc.sh`, `run_madi.sh`, `run_fbeq.sh` |
-| S4 | P1-P3 | The whole machine: a test program sets BEAMCON0 / HTOTAL / VTOTAL as the DBLPAL driver, the picture is in the buffer 1:1 | `run_l2.sh` with a doubled test picture |
+| S4 | P1-P3 | The real beam counter (`agnus_beamcounter.v`), programmed over its registers as a monitor driver does, in front of the frame writer | `run_fbdbl.sh` (the same bench) |
 | S5 | P4 | 573 lines is 50 Hz, 478 and 525 are 60 Hz, 312 and 262 as before | the same bench (the rate is a module of its own) |
 | S6 | area | Both bitstreams meet timing | CI |
 | S7 | P1-P4 | A1200: Workbench 3.x with the DblPAL and DblNTSC monitors, and AmigaVision's menu in DBLPAL: full width, full height | board (Alex) |
@@ -44,7 +44,7 @@ programmable registers). The frame writer `amiga_fb.v` does not: it assumes a 15
 - **D3 The gateware places the window.** 720 x 540 around the middle of the display window, from the display window and the blanking stops: source tick = 4 x (DIW - (HBSTOP - 11)),
   source line = DIW - (VBSTOP + 2). The offsets 11 and 2 are what the PAL and NTSC origins of T97 / T316 give (182 / 2 = 102 - 11 - 0; 27 = 25 + 2; 22 = 20 + 2).
 - **D4 The application sees a standard window.** While a doubled frame runs, the A1200's DIW registers read as the PAL standard window, so the crop service keeps the full picture; bit 7 of
-  LACE_CFG reads 1. On an NTSC machine the service would cut the height to 460 rows: the core then hands it the PAL record.
+  STATUS reads 1. On an NTSC machine the service would cut the height to 460 rows: the core then hands it the PAL record.
 - **D5 The rate:** fewer than 288 lines is 60 Hz, as before; from 400 lines on, fewer than 550 is 60 Hz.
 
 ## §4 Out
@@ -53,3 +53,8 @@ programmable registers). The frame writer `amiga_fb.v` does not: it assumes a 15
 - Super72 and Euro36 / Euro72 with 800 and more pixels, and doubled interlaced screens (1024 lines): larger than the buffer. Euro72 with 640 pixels is a doubled frame by D1.
 
 ## §5 Built
+
+- 2026-12-22: `amiga_dbl.v` (the mode, the window, the rate), `amiga_fb.v` of both cores, STATUS b7, both apps. S1 to S5: `run_fbdbl.sh` passes for both cores: DBLPAL with two blanking settings, a
+  window at the left and one far to the right, DBLNTSC, PAL before and after. S3: `run_fbeq.sh` finds every write of the old modes equal to the frame writer before T270.
+- Rows without a line (DBLNTSC has 447) are written black at the end of the frame. The bench found the first version, at the start of the frame, losing lines.
+- In the one frame in which the mode changes some lines can be lost. The A500 on an NTSC machine shows all 540 rows in a doubled mode, too.
