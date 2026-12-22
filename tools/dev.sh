@@ -112,8 +112,9 @@ if [ "$mode" = emu ] || [ "$mode" = integrate ]; then
   mbase="$(git merge-base HEAD origin/integration 2>/dev/null || git merge-base HEAD integration 2>/dev/null || true)"
   files="$( { [ -z "$mbase" ] || git diff --name-only "$mbase"; git ls-files -o --exclude-standard; } | sort -u)"
   core_touched="" host_touched=""
-  printf '%s\n' "$files" | grep -qE '^(coreapp/|app/|apps/|vendor/gideon/(software|tools|target)/|tests/(ui|coreapp)/)' && core_touched=1
-  printf '%s\n' "$files" | grep -qE '^(host-app/|host/app/|app/|coreapp/|vendor/gideon/(software|tools|target)/|tests/hostapp/)' && host_touched=1
+  # a here-string, not a pipe: `grep -q` leaves at the first hit, a long list then breaks the pipe and pipefail called a touched app untouched (T336 S9: "the host app is not touched" on a branch that changed host/app/lib)
+  grep -qE '^(coreapp/|app/|apps/|vendor/gideon/(software|tools|target)/|tests/(ui|coreapp)/)' <<<"$files" && core_touched=1
+  grep -qE '^(host-app/|host/app/|app/|coreapp/|vendor/gideon/(software|tools|target)/|tests/hostapp/)' <<<"$files" && host_touched=1
   [ -n "$mbase" ] || { echo "=== dev.sh $mode: no merge-base with integration found: both apps count as touched" >&2; core_touched=1 host_touched=1; }
   # the host's emulator scripts run on the Mac (ci/ue2emu.sh finds the local ue2emu build), with the kit the matrix's host-emu job makes (ci/emu_kit.sh): since T284 the
   # build stage links no core app of its own (tools/core_toml.py list-own-app is empty) and the builder has no ue2emu image of UE2EMU_TAG. The core of the round is the
