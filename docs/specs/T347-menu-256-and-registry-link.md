@@ -42,7 +42,7 @@ The host keeps two things in `/Flash/boot.cfg`: settings (`direct=`, `default=`,
 
 ## §3 Decision
 
-- **D1 `menu.cfg`.** `/Flash/menu.cfg` holds `default=` and the `core=` lines, in the format they have today. `boot.cfg` keeps `direct=`, `video=` and `lib_attempt=`, and `default=-1`. `BOOT_MAX` is 256.
+- **D1 `menu.cfg`.** `/Flash/trx/menu.cfg` (Alex, 2026-12-22: "Shouldn't that rather be Flash/trx/menu.cfg?", translated: the folder of the files that only the host uses, beside `boot.state`) holds `default=` and the `core=` lines, in the format they have today. `boot.cfg` keeps `direct=`, `video=` and `lib_attempt=`, and `default=-1`. `BOOT_MAX` is 256.
 - **D2 The buffer of the cores stays 32 entries long.** `BOOT_TEXT_MAX` (read by the core app) becomes a constant of its own; the host's list buffer gets its own name. The SDK does not change.
 - **D3 Which list counts:** `core=` lines in `boot.cfg` win over `menu.cfg`. They are there only when an installer, or an older host, wrote them. The host then writes `menu.cfg`, reads it back, and only then
   writes `boot.cfg` without them. So the installer stays as it is, and a cut leaves at least one complete list.
