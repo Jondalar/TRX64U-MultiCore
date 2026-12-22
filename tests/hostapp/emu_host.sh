@@ -121,7 +121,7 @@ else echo "FAIL host->$core->menu->host: $why (see $out/flow.log)"; FAIL=1; fi
 # the CI container and its /tmp go away with the job: a failed flow shows the end of its log here (runs 2119/2150 failed without it)
 [ "${FAIL:-0}" = 1 ] && [ -f "$out/flow.log" ] && { echo "--- last 60 lines of $out/flow.log"; tail -n 60 "$out/flow.log" | cut -c1-200; echo "---"; }
 if [ "$core" != vc20 ]; then
-    echo "SKIPPED out loud: the host menu's flows (T187 picture, T221 versions, T198 configs, T223 32 entries, T211 page keys, T294 first start, T294 walk) walk vc20.cor or need no core; the host menu lane runs them"
+    echo "SKIPPED out loud: the host menu's flows (T187 picture, T221 versions, T198 configs, T347 256 entries, T211 page keys, T294 first start, T294 walk) walk vc20.cor or need no core; the host menu lane runs them"
     [ $FAIL = 0 ] && echo "tests/hostapp/emu_host: the round of $core passed" || { echo "tests/hostapp/emu_host: FAILED"; exit 1; }
     exit 0
 fi
@@ -239,47 +239,51 @@ elif ! grep -aq '^\[core\] config Charlie: /USB0/cores/vc20/configs/Charlie.cfg'
     echo "FAIL T198 config overlay flow: the core did not start with the config Charlie (no '[core] config Charlie:' line, see $out/cfg.log)"; FAIL=1
 else echo "PASS T198 config overlay flow: overlay, badges, default, 10-config scroll, start with Charlie (PNGs $out/cfg-*.png)"; fi
 
-# ---- T223: 32 boot entries, the visible rows read, the full menu's message -----------------------------------------------------------------------
-# The stick has 33 copies of the VIC-20 bundle (cores/c01.cor .. c33.cor). The walk adds them one by one with A (the browser's own add, no seeded boot.cfg): the 33rd is
-# refused with the message "Menu full (32/32): remove one in F7 first." (PNG), then the boot menu at its top, scrolled, on its last page, and the editor on the last page.
-m32_nav() {
-    local P="$out/t223" i
-    printf 'wait 15000\nkey space\nwait 800\nkey f3\nwait 1500\nkey down\nwait 500\nkey down\nwait 500\nkey return\nwait 2000\n'
-    printf 'key down\nwait 500\nkey return\nwait 2000\nkey down\nwait 500\n'
-    for ((i = 1; i <= 33; i++)); do printf 'key a\nwait 14000\n'; [ $i = 32 ] && printf 'png %s-added-32.png\n' "$P"; printf 'key down\nwait 300\n'; done
-    printf 'wait 4000\npng %s-full-message.png\nkey f1\nwait 4000\npng %s-menu-top.png\n' "$P" "$P"
-    for ((i = 0; i < 14; i++)); do printf 'key down\nwait 300\n'; done
-    printf 'wait 3000\npng %s-menu-scrolled.png\n' "$P"
-    for ((i = 0; i < 17; i++)); do printf 'key down\nwait 300\n'; done
-    printf 'wait 6000\npng %s-menu-last.png\nkey f7\nwait 2500\npng %s-editor-last.png\nquit\n' "$P" "$P"
+# ---- T347 (was T223, 32 entries): the menu of host 0.3.6 moves, more than 32 entries, and a full list of 256 -------------------------------------------
+# Run 1 starts from a boot.cfg of 0.3.6 with 32 entries; A in the browser adds two more cores. Then menu.cfg holds 34 entries and its end line, boot.cfg none.
+# Run 2 starts with a menu.cfg of 256 entries: the boot menu at its top and paged to its end, the editor on the last row, which + / - moves up by one; the moved order is on the drive after a
+# second without a key. The next A is refused ("Menu full (256/256)").
+m256_open() { printf 'wait 15000\nkey space\nwait 800\nkey f3\nwait 1500\nkey down\nwait 500\nkey down\nwait 500\nkey return\nwait 2000\nkey down\nwait 500\nkey return\nwait 2000\nkey down\nwait 500\n'; }
+m34_nav() {
+    local P="$out/t347"
+    printf 'wait 15000\nkey space\nwait 1500\npng %s-moved.png\n' "$P"
+    m256_open | sed '1,2d'
+    printf 'key a\nwait 14000\nkey down\nwait 300\nkey a\nwait 14000\npng %s-added-34.png\nkey f1\nwait 4000\npng %s-menu-34.png\nquit\n' "$P" "$P"
 }
-run_m32_flow() {
-    local w="$out/work-m32" i
+m256_nav() {
+    local P="$out/t347" i
+    m256_open
+    printf 'key a\nwait 8000\npng %s-full-message.png\nkey f1\nwait 4000\npng %s-256-top.png\n' "$P" "$P"
+    for ((i = 0; i < 90; i++)); do printf 'key +\nwait 250\n'; done
+    printf 'wait 6000\npng %s-256-last.png\nkey f7\nwait 2500\npng %s-256-editor.png\n' "$P" "$P"
+    printf 'key up\nwait 400\nkey down\nwait 400\nkey -\nwait 3000\npng %s-256-editor-moved.png\nkey f8\nwait 2500\npng %s-256-system.png\nquit\n' "$P" "$P"
+}
+run_menu_flow() {   # run_menu_flow NAME FILE-ON-FLASH SEED: the flow NAME_nav from a flash that holds SEED
+    local w="$out/work-$1" i
     rm -rf "$w"; mkdir -p "$w/cors" "$w/profiles" "$w/stick/cores"
-    for ((i = 1; i <= 33; i++)); do cp "$kit/cors/vc20.cor" "$w/stick/cores/$(printf 'c%02d' $i).cor"; done
-    m32_nav > "$w/flow.ctl"
-    installed_flash "$out/m32-flash.bin" || return 1
-    ( cd "$w" && nice -n 15 timeout 1700 "$UE2EMU" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
-        --roms "$kit/roms" --flash "$out/m32-flash.bin" --usb-dir "$w/stick" --usb-dir-work "$w/usbwork" --headless --speed max --script "$w/flow.ctl" \
-        --max-seconds 1600 > "$out/m32.log" 2>&1 )
+    for i in 01 02 03; do cp "$kit/cors/vc20.cor" "$w/stick/cores/c$i.cor"; done
+    "$1_nav" > "$w/flow.ctl"
+    installed_flash "$out/$1-flash.bin" && python3 -I "$ROOT/tests/updater/fatwrite.py" put "$out/$1-flash.bin" "$2" "$3" > /dev/null || return 1
+    ( cd "$w" && nice -n 15 timeout 600 "$UE2EMU" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
+        --roms "$kit/roms" --flash "$out/$1-flash.bin" --usb-dir "$w/stick" --usb-dir-work "$w/usbwork" --headless --speed max --script "$w/flow.ctl" \
+        --max-seconds 560 > "$out/$1.log" 2>&1 )
     local rc=$?
-    python3 -I - "$out/m32-flash.bin" "$ROOT/tests/updater" > "$out/m32-boot.cfg" <<'PY'
-import sys
-sys.path.insert(0, sys.argv[2])
-from fatread import Fat
-from fatread import flash_volume
-_, f = flash_volume(open(sys.argv[1], "rb").read())
-e = f.find("boot.cfg")
-sys.stdout.write(f.read(e).decode() if e else "NO BOOT.CFG\n")
-PY
-    rm -rf "$w" "$out/m32-flash.bin"
+    python3 -I "$HERE/bootmenu.py" show "$out/$1-flash.bin" boot > "$out/$1-boot.cfg"; python3 -I "$HERE/bootmenu.py" show "$out/$1-flash.bin" list > "$out/$1-menu.cfg"
+    rm -rf "$w" "$out/$1-flash.bin"
     return $rc
 }
-run_m32_flow; rc=$?
-n32=$(grep -c '^core=' "$out/m32-boot.cfg" 2>/dev/null || echo 0)
-if [ $rc -ne 0 ]; then echo "FAIL T223 32 entries: the emulator exited $rc (see $out/m32.log)"; FAIL=1
-elif [ "$n32" != 32 ]; then echo "FAIL T223 32 entries: boot.cfg holds $n32 core= lines, not 32 (the 33rd must be refused, see $out/m32.log)"; FAIL=1
-else echo "PASS T223 32 entries: 32 added, the 33rd refused (boot.cfg 32 lines; PNGs $out/t223-*.png)"; fi
+python3 -I "$HERE/bootmenu.py" old 32 /USB0/cores/c01.cor > "$out/m34-seed.cfg"
+run_menu_flow m34 boot.cfg "$out/m34-seed.cfg"; rc=$?
+if [ $rc -ne 0 ]; then echo "FAIL T347 the menu of 0.3.6: the emulator exited $rc (see $out/m34.log)"; FAIL=1
+elif [ "$(grep -c '^core=' "$out/m34-menu.cfg")" != 34 ] || ! grep -q '^end=34$' "$out/m34-menu.cfg" || grep -q '^core=' "$out/m34-boot.cfg"; then
+    echo "FAIL T347 the menu of 0.3.6: menu.cfg does not hold the 32 taken over and 2 added, or boot.cfg still holds some (see $out/m34-menu.cfg, $out/m34-boot.cfg)"; FAIL=1
+else echo "PASS T347 the menu of 0.3.6: 32 entries moved to menu.cfg, 2 more added (PNGs $out/t347-*.png)"; fi
+python3 -I "$HERE/bootmenu.py" list 256 /USB0/cores/c01.cor > "$out/m256-seed.cfg"
+run_menu_flow m256 trx/menu.cfg "$out/m256-seed.cfg"; rc=$?
+if [ $rc -ne 0 ]; then echo "FAIL T347 256 entries: the emulator exited $rc (see $out/m256.log)"; FAIL=1
+elif [ "$(grep -c '^core=' "$out/m256-menu.cfg")" != 256 ] || ! grep -q '^end=256$' "$out/m256-menu.cfg"; then echo "FAIL T347 256 entries: menu.cfg does not hold 256 (see $out/m256-menu.cfg)"; FAIL=1
+elif cmp -s "$out/m256-seed.cfg" "$out/m256-menu.cfg"; then echo "FAIL T347 256 entries: the moved entry is not in menu.cfg (see $out/m256-menu.cfg)"; FAIL=1
+else echo "PASS T347 256 entries: all kept, the moved order written (PNGs $out/t347-256-*.png)"; fi
 
 # ---- T211 D2 (Alex 11-15, S3 = a): the real Page Up / Page Down page a host list like + / -. The stick has a folder of 80 files: the browser shows its top, Page Down (T223 D7 paging keeps the selection on its window row, so Page Up lands on the top window with the selection two rows down; two UP bring it to the first row, then the panel equals the top)
 # moves a page (a different panel), Page Up brings the top back (same panel; only the host panel is compared, the emulated machine behind it blinks).
