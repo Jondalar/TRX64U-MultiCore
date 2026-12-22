@@ -11,6 +11,7 @@ order        = 15
 # build_only (Alex 2026-11-05: in the Gitea package for the board, never in a release, "until the 65816 runs") is gone since 2026-11-18:
 # the core runs and ships in release 0.2.0 (Alex, translated: "Where did the SuperCPU core go???!" - "yes please")
 experimental = true            # since T100 D9.6 a failed flat build turns the run red too (T94 D8's exemption is gone); the flag keeps the bench rows soft
+pipeline     = false           # T336 S8 (2026-12-22): built and released by its own repository, trx64-mc/c64scpu; this copy leaves the tree in S9
 # All of cores/c64scpu (the area trial in cores/c64scpu/trial left out: it is no input of the build) plus what the core's sources read in place:
 # the c64u source tree (no descriptor, never built), icepi, the 1541's drive LEDs.
 # The flat build's own key (ci/lib.sh mono_key) leaves sim/ and mono/reports/ out again.
