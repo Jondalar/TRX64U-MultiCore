@@ -24,6 +24,7 @@ def pk(version, **kw):
 open(t + "/a1.cor", "wb").write(pk("0.1.0"))
 open(t + "/a2.cor", "wb").write(pk("0.2.0", ))
 open(t + "/hooks.cor", "wb").write(pk("0.3.0", pre=b'[[step]]\nop = "mkdir"\npath = "data"\n', post=b'[[step]]\nop = "rm"\npath = "tmp"\n'))
+open(t + "/big.cor", "wb").write(C.pack_large("regbig", "Registry big core", "0.1.0", bit, bytes((i * 5 + 3) & 0xFF for i in range(300001)), icon=icon))   # T347 D9: several slices of RC_LINK_SLICE
 open(t + "/host.bin", "wb").write(bytes((i * 11) & 0xFF for i in range(7777)))
 PY
 cp "$ROOT/tests/hostapp/regindex-t50.json" "$T/"

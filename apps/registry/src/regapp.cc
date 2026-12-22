@@ -46,11 +46,12 @@ bool t_source_url(const char *typed, char *out, int cap, char *name, int ncap) {
 bool t_index_kept(RegClient *c) { return c->index_kept(); }
 RcResult t_index_read(RegClient *c, HttpsGate *g) { return c->index_read(g); }
 RcResult t_index_take(RegClient *c) { return c->index_take(); }
+int t_link_step(RegClient *c) { return c->link_step(); }
 
 const RegApp g_app = {
     sizeof(RegApp), REGAPP_MAJOR, sizeof(RegClient), REGAPP_ABI, t_open, t_close, t_source_add, t_source_remove, t_set_show_test, t_gate, t_load, t_refresh, t_home,
     t_set_home, t_install, t_download, t_remove, t_install_host, t_update_count, t_update_all, t_result_str, t_home_medium, t_source_url, t_index_kept, t_index_read,
-    t_index_take,
+    t_index_take, t_link_step,
 };
 
 void reply(AppCtx *ctx, const char *text)

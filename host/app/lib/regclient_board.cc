@@ -21,6 +21,15 @@
 
 namespace {
 
+#define LINK_SEEN 16
+struct Seen {
+    char path[FO_PATH_MAX];
+    uint64_t size;
+    uint32_t mtime;
+};
+Seen g_seen[LINK_SEEN];
+unsigned g_seen_at;
+
 class BoardEnv : public RcEnv {
 public:
     FoFs &fs() { return *hostfs_fo(); }
@@ -126,6 +135,32 @@ public:
         }
         free(e);
         return n < 0 ? -1 : k;
+    }
+    // T347 D9: the results of the comparison live in the host's RAM while it runs (the client is made again at every F5): 16 files, the oldest is forgotten first
+    bool file_date(const char *path, uint64_t *size, uint32_t *mtime)
+    {
+        uint32_t sz = 0;
+        if (!hostfs_stat(path, &sz, mtime)) {
+            return false;
+        }
+        *size = sz;
+        return true;
+    }
+    bool link_seen(const char *path, uint64_t size, uint32_t mtime)
+    {
+        for (int i = 0; i < LINK_SEEN; i++) {
+            if (g_seen[i].size == size && g_seen[i].mtime == mtime && !strcasecmp(g_seen[i].path, path)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    void link_remember(const char *path, uint64_t size, uint32_t mtime)
+    {
+        Seen &s = g_seen[g_seen_at++ % LINK_SEEN];
+        snprintf(s.path, sizeof(s.path), "%s", path);
+        s.size = size;
+        s.mtime = mtime;
     }
     bool cor_name(const char *path, char *name, int ncap)
     {

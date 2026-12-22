@@ -54,6 +54,7 @@ struct RamFs : FoFs {
     bool write_fails;                                     // every write fails
     const char *busy;                                     // the flash drive's lock is held by another job: every open for writing is refused and busy_why says who (fix check B2-a)
     std::set<std::string> remove_refused;                 // a remove of one of these fails
+    std::map<std::string, int> reads;                     // T347 S12: read() calls per file
     RamFs() : room(-1), renames(0), write_fails(false), busy(0) { dirs.insert("/SD"); dirs.insert("/Usb0"); dirs.insert("/Flash"); }
     static std::string parent(const std::string &p) { return p.substr(0, p.rfind('/')); }
     bool stat(const char *path, FoStat *st)
@@ -78,6 +79,7 @@ struct RamFs : FoFs {
     int read(void *hh, void *buf, uint32_t n)
     {
         H *h = (H *)hh; Bytes &b = files[h->path];
+        reads[h->path]++;
         size_t k = b.size() - h->pos < n ? b.size() - h->pos : n;
         if (k) memcpy(buf, &b[0] + h->pos, k);
         h->pos += k; return (int)k;
@@ -315,6 +317,19 @@ struct TEnv : RcEnv {
         }
         return n;
     }
+    // T347 D9: the size and date of a file, and what the host keeps of a comparison that said "not the entry's"
+    std::map<std::string, uint32_t> mt;
+    std::set<std::string> seen;
+    static std::string seen_key(const char *p, uint64_t sz, uint32_t m) { char b[40]; snprintf(b, sizeof(b), "|%u|%u", (unsigned)sz, (unsigned)m); return std::string(p) + b; }
+    bool file_date(const char *p, uint64_t *sz, uint32_t *m)
+    {
+        FoStat st;
+        if (!ram.stat(p, &st) || st.dir) return false;
+        *sz = st.size; *m = mt.count(p) ? mt[p] : 100;
+        return true;
+    }
+    bool link_seen(const char *p, uint64_t sz, uint32_t m) { return seen.count(seen_key(p, sz, m)) > 0; }
+    void link_remember(const char *p, uint64_t sz, uint32_t m) { seen.insert(seen_key(p, sz, m)); }
     bool cor_name(const char *path, char *name, int ncap)
     {
         if (!ram.has(path)) return false;
@@ -622,7 +637,7 @@ int main(int argc, char **argv)
         CHECK(rf.load() == RCR_OK && f.cfg.n == BOOT_MAX);
         size_t webn = web_log.size();
         std::string fb((char *)&f.cfg, sizeof(f.cfg));
-        CHECK(rf.install(row_of(rf, "one"), &o) == RCR_MENU_FULL && !strcmp(o.why, "Menu full (32/32): remove one in F7 first."));
+        CHECK(rf.install(row_of(rf, "one"), &o) == RCR_MENU_FULL && !strcmp(o.why, "Menu full (256/256): remove one in F7 first."));
         CHECK(web_log.size() == webn && f.ram.count_suffix(".cor") == 0 && f.ram.count_suffix(".part") == 0 && std::string((char *)&f.cfg, sizeof(f.cfg)) == fb);
         CHECK(rf.download(row_of(rf, "one"), &o) == RCR_OK && f.ram.has(cor_path("SD", "one")));   // D has no menu line to refuse
         // the menu refuses the line after the download: the file stays, the result says the line failed
@@ -630,7 +645,7 @@ int main(int argc, char **argv)
         g.menu_line("/SD/cores/z.cor"); g.cfg.def = 0;
         RegClient rg(g);
         CHECK(rg.load() == RCR_OK && rg.install(row_of(rg, "one"), &o) == RCR_MENU && g.ram.has(cor_path("SD", "one")) && strstr(o.why, "refused"));
-        PASS("S11 S12 S13 PASS: D writes the .cor and the source record, boot.cfg byte for byte; I adds the line; 32 lines = menu full, nothing fetched, nothing written\n");
+        PASS("S11 S12 S13 PASS: D writes the .cor and the source record, boot.cfg byte for byte; I adds the line; 256 lines = menu full, nothing fetched, nothing written\n");
     }
 
     // ======== S17: size and SHA-256 before the name; the negative control is a download with one byte changed ========
@@ -1428,6 +1443,139 @@ int main(int argc, char **argv)
         PASS("D11 PASS: the sessions go to " RC_SESSIONS_FILE " after a read, a download, I, a host update and once after U; the next client takes the file once; a file "
              "that does not decode is ignored (logged) and written over; a failed gate writes nothing; no session left: the file goes; neither file is ever on SD or USB; "
              "the log holds no image\n");
+    }
+
+
+    // ======== T347 S10: F5 with 40 entries adds the 41st line, and a removal takes the right one ========
+    {
+        g_mark = fails;
+        reset_web();
+        std::vector<Ent> v; v.push_back(Ent("one", "One", "core", "stable", "0.1.0", A1)); v.push_back(Ent("two", "Two", "core", "stable", "0.1.0", B1));
+        serve(OFFICIAL_INDEX, index_json(v)); serve_ent(v[0], A1); serve_ent(v[1], B1);
+        static TEnv e;
+        char hh[65] = "00";
+        for (int i = 0; i < 40; i++) { char p[40]; snprintf(p, sizeof(p), "/SD/cores/e%d.cor", i); bootcfg_add(&e.cfg, "e", p, hh, 1, 1, 1); }
+        e.cfg.def = 0;
+        RegClient rc(e);
+        RcOutcome o;
+        CHECK(rc.load() == RCR_OK && e.cfg.n == 40);
+        CHECK(rc.install(row_of(rc, "one"), &o) == RCR_OK && o.added && e.cfg.n == 41 && !strcmp(e.cfg.e[40].path, cor_path("SD", "one").c_str()));
+        CHECK(rc.install(row_of(rc, "two"), &o) == RCR_OK && e.cfg.n == 42 && !strcmp(e.cfg.e[41].path, cor_path("SD", "two").c_str()));
+        CHECK(rc.remove(row_of(rc, "one"), &o) == RCR_OK && e.cfg.n == 41 && !strcmp(e.cfg.e[39].path, "/SD/cores/e39.cor") && !strcmp(e.cfg.e[40].path, cor_path("SD", "two").c_str()));
+        bool none = true;
+        for (int i = 0; i < e.cfg.n; i++) none = none && strcmp(e.cfg.e[i].path, cor_path("SD", "one").c_str());
+        CHECK(none && !e.ram.has(cor_path("SD", "one")) && e.ram.has(cor_path("SD", "two")));
+        PASS("T347 S10 PASS: 40 menu lines, I adds the 41st and the 42nd, DEL of the first takes its line and no other\n");
+    }
+
+    // ======== T347 S11 - S13 (D9): a core that came by ZIP, package or FTP is compared with the index's entry and linked ========
+    {
+        g_mark = fails;
+        reset_web();
+        Bytes BIG = slurp(fix + "/big.cor");
+        Bytes BIGX = BIG; BIGX[BIGX.size() / 2] ^= 0x55;                              // the same size, version and name, other bytes
+        CHECK(BIG.size() > 4 * RC_LINK_SLICE && BIGX.size() == BIG.size());
+        std::vector<Ent> v;
+        v.push_back(Ent("big", "Big", "core", "stable", "0.1.0", BIG));
+        v.push_back(Ent("other", "Other", "core", "stable", "0.1.0", BIG));
+        v.push_back(Ent("older", "Older", "core", "stable", "0.2.0", A2));             // the index names 0.2.0, the card has 0.1.0
+        serve(OFFICIAL_INDEX, index_json(v));
+        auto steps = [](RegClient &c, int *linked) { int n = 0; *linked = 0; for (int r = c.link_step(); r != RCLK_IDLE && n < 100000; r = c.link_step()) { n++; if (r == RCLK_LINKED) (*linked)++; } return n; };
+        char want[300];
+        snprintf(want, sizeof(want), "url=%s\nname=trx64-mc/registry\n", OFFICIAL);
+        // S11: size, version and SHA-256 are the index's: the record is written and the row says installed
+        {
+            TEnv e;
+            e.ram.dirs.insert("/SD/cores");
+            e.ram.put(cor_path("SD", "big"), BIG);
+            RegClient rc(e);
+            CHECK(rc.load() == RCR_OK && rc.row(row_of(rc, "big")).mark == RCM_NOSOURCE && !e.ram.has(rec_path("SD", "big")));
+            int linked, n = steps(rc, &linked);
+            CHECK(n >= 5 && linked == 1 && e.ram.has(rec_path("SD", "big")));                                  // several slices, then the record
+            CHECK(std::string(e.ram.files[rec_path("SD", "big")].begin(), e.ram.files[rec_path("SD", "big")].end()) == want);
+            CHECK(rc.row(row_of(rc, "big")).mark == RCM_INSTALLED && !strcmp(rc.row(row_of(rc, "big")).origin, "trx64-mc/registry") && e.logged("source record written"));
+            CHECK(e.ram.files[cor_path("SD", "big")] == BIG && rc.link_step() == RCLK_IDLE);                  // the file is as it was; nothing more to do
+            PASS("T347 S11 PASS: a core without a record with the size, version and SHA-256 of the index entry: the record is written as install writes it, the row is installed\n");
+        }
+        // S12: the same version and size, other bytes: no record, and the file is read once, not at every F5
+        {
+            g_mark = fails;
+            TEnv e;
+            e.ram.dirs.insert("/SD/cores");
+            e.ram.put(cor_path("SD", "big"), BIGX);
+            e.ram.put(cor_path("SD", "older"), A1);                                                            // another version: not compared at all
+            int linked;
+            {
+                RegClient rc(e);
+                CHECK(rc.load() == RCR_OK);
+                steps(rc, &linked);
+                CHECK(linked == 0 && !e.ram.has(rec_path("SD", "big")) && rc.row(row_of(rc, "big")).mark == RCM_NOSOURCE);
+            }
+            const int first = e.ram.reads[cor_path("SD", "big")];
+            CHECK(first >= 4 * RC_LINK_SLICE / 4096 && e.ram.reads[cor_path("SD", "older")] == 0);
+            {
+                RegClient rc(e);                                                                               // the next F5
+                CHECK(rc.load() == RCR_OK);
+                steps(rc, &linked);
+                CHECK(linked == 0 && e.ram.reads[cor_path("SD", "big")] == first && rc.row(row_of(rc, "big")).mark == RCM_NOSOURCE);
+            }
+            e.mt[cor_path("SD", "big")] = 555;                                                                 // the person replaced the file (another date): it is compared again
+            {
+                RegClient rc(e);
+                CHECK(rc.load() == RCR_OK);
+                steps(rc, &linked);
+                CHECK(e.ram.reads[cor_path("SD", "big")] == 2 * first);
+            }
+            PASS("T347 S12 PASS: same version and size, other bytes: no record; the file is read once (reads counted), not again by the next F5, again when its date changes; another version is not read\n");
+        }
+        // S13: the person leaves, installs, or the rows are made again while a file is compared; the file changes under it: nothing is lost, no wrong record
+        {
+            g_mark = fails;
+            TEnv e;
+            e.ram.dirs.insert("/SD/cores");
+            e.ram.put(cor_path("SD", "big"), BIG);
+            serve_ent(v[1], BIG);
+            int linked;
+            {                                                                                                  // leaves: the client goes in the middle
+                RegClient rc(e);
+                CHECK(rc.load() == RCR_OK && rc.link_step() == RCLK_WORK && rc.link_step() == RCLK_WORK);
+            }
+            CHECK(!e.ram.has(rec_path("SD", "big")) && e.ram.files[cor_path("SD", "big")] == BIG);
+            RegClient rc(e);
+            CHECK(rc.load() == RCR_OK);
+            CHECK(rc.link_step() == RCLK_WORK && rc.link_step() == RCLK_WORK);
+            RcOutcome o;                                                                                       // installs another core in the middle
+            serve_ent(v[0], BIG);
+            rc.set_home("SD");
+            CHECK(rc.install(row_of(rc, "other"), &o) == RCR_OK && e.ram.files[cor_path("SD", "other")] == BIG && !e.ram.has(rec_path("SD", "big")));
+            CHECK(rc.link_step() != RCLK_IDLE && !e.ram.has(rec_path("SD", "big")));                           // it begins again from the first byte
+            rc.refresh();                                                                                      // the media changed in the middle
+            CHECK(!e.ram.has(rec_path("SD", "big")));
+            steps(rc, &linked);
+            CHECK(linked == 1 && e.ram.has(rec_path("SD", "big")) && std::string(e.ram.files[rec_path("SD", "big")].begin(), e.ram.files[rec_path("SD", "big")].end()) == want);
+            CHECK(!e.ram.has(rec_path("SD", "older")) && e.ram.has(rec_path("SD", "other")) && rc.row(row_of(rc, "big")).mark == RCM_INSTALLED);
+            // the file changes (a new date) after its bytes were read: no record for it; the next pass compares it again
+            TEnv f;
+            f.ram.dirs.insert("/SD/cores");
+            f.ram.put(cor_path("SD", "big"), BIG);
+            RegClient rf(f);
+            CHECK(rf.load() == RCR_OK && rf.link_step() == RCLK_WORK);
+            f.mt[cor_path("SD", "big")] = 777;
+            for (int k = 0; k < 100 && f.seen.empty(); k++) rf.link_step();                                    // the comparison in flight ends: the file is not the one that was read
+            CHECK(f.seen.size() == 1 && !f.ram.has(rec_path("SD", "big")));
+            steps(rf, &linked);
+            CHECK(linked == 1 && f.ram.has(rec_path("SD", "big")));
+            // a record that is there is never overwritten: a core of another registry (a source this list does not hold) stays as it is
+            TEnv g;
+            g.ram.dirs.insert("/SD/cores"); g.ram.dirs.insert("/SD/cores/big");
+            g.ram.put(cor_path("SD", "big"), BIG);
+            g.ram.put(rec_path("SD", "big"), "url=https://github.com/gone/registry\nname=gone/registry\n");
+            RegClient rg(g);
+            CHECK(rg.load() == RCR_OK);
+            steps(rg, &linked);
+            CHECK(linked == 0 && g.ram.reads[cor_path("SD", "big")] == 0 && std::string(g.ram.files[rec_path("SD", "big")].begin(), g.ram.files[rec_path("SD", "big")].end()).find("gone/registry") != std::string::npos);
+            PASS("T347 S13 PASS: leaving, an install and a refresh in the middle end the comparison and write nothing; a file whose date changed under it gets no record and is compared again; a record that is there stays\n");
+        }
     }
 
     printf("test_regclient: %d checks, %d failed\n", checks, fails);

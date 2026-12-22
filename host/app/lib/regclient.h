@@ -35,6 +35,7 @@
 #define RC_DIRS        96          // T328 D19: the folders of a medium's cores folder looked at for them
 #define RC_FILE_MAX    56          // a file name RcEnv::files hands over (hostfs.h HostDirEntry::name)
 #define RC_PARTS       16          // the .txu.part files of one medium's txu folder load() cleans in one go
+#define RC_LINK_SLICE  16384       // T347 D9: bytes of a file one link_step reads
 #define RC_TRIES       4           // T239.4.2 D13: a download that breaks off is resumed at most 3 times after the first try
 
 #define RC_KEEP_FILE     "/Flash/trx/registry.idx"   // T239.4.2 D10: "keep the index on /Flash/trx, as the row cache of T229 is"
@@ -83,6 +84,10 @@ struct RcEnv {
     virtual int dirs(const char *path, char out[][RC_ID_MAX], int max) { (void)path; (void)out; (void)max; return -1; }   // the folders in `path` whose names fit, at most max; -1: not readable
     virtual bool cor_name(const char *path, char *name, int ncap) { (void)path; (void)name; (void)ncap; return false; }   // the name in a .cor's manifest (cor_probe); false: not a usable .cor
     virtual int files(const char *dir, const char *suffix, char out[][RC_FILE_MAX], int max) { (void)dir; (void)suffix; (void)out; (void)max; return -1; }   // the files (no folders) in `dir` whose names end in `suffix` (case ignored) and fit, at most max; -1: not readable
+    // T347 D9: what the link of a core that came another way needs. An env without file_date links nothing.
+    virtual bool file_date(const char *path, uint64_t *size, uint32_t *mtime) { (void)path; (void)size; (void)mtime; return false; }   // a file's size and its directory date (FAT date<<16 | time): what a result of the comparison is kept for
+    virtual bool link_seen(const char *path, uint64_t size, uint32_t mtime) { (void)path; (void)size; (void)mtime; return false; }     // this file (this size and date) was compared before and is not the entry's: it is not read again
+    virtual void link_remember(const char *path, uint64_t size, uint32_t mtime) { (void)path; (void)size; (void)mtime; }              // ... kept by the host while it runs: the client lives only while F5 is up
 };
 
 struct RcEntry {
@@ -189,6 +194,9 @@ struct RcWatch {
     volatile bool over;            // the read is over (index_read returned): the screen calls index_take on its own task
 };
 
+// T347 D9: what link_step did.
+enum { RCLK_IDLE = 0, RCLK_WORK, RCLK_LINKED };
+
 // What an action did, for the note UI-2 shows.
 struct RcOutcome {
     char path[160];                // the .cor written, or the .txu of a host entry (hand it to the .txu update with its confirmation, S24)
@@ -259,6 +267,12 @@ public:
     RcResult install_host(int row, RcOutcome *o);                           // a host entry: downloaded to <home>/txu/, checked, o->path is the .txu for the existing update flow (S24)
     void set_progress(int (*cb)(void *ctx, uint32_t done, uint32_t total), void *ctx) { prog_ = cb; prog_ctx_ = ctx; }   // called per chunk with the bytes so far and the entry's size (S33); non-zero cancels the download and leaves no .part
 
+    // ---- T347 D9: a core that came by ZIP, package or FTP has no source record; one whose id is in an index with that entry's size and version is compared with it ------------------
+    // One slice (RC_LINK_SLICE bytes) of the SHA-256 of the next such core per call, the screen calls it when no key is near. When the file is the entry's the record is written (as install writes
+    // it) and the rows are made again: RCLK_LINKED. A file that is not the entry's is remembered by its size and date (RcEnv::link_seen) and not read again. RCLK_WORK: more to do, RCLK_IDLE: nothing.
+    // Any action, refresh() and the destructor end the comparison in flight; nothing is written for a file that changed meanwhile.
+    int link_step();
+
     // ---- update all (D8, S32) ----------------------------------------------------------------------------------------------------------------------
     int update_count() const;                                               // the rows U would update: mark update, a core, the host never
     RcResult update_all(RcAllOutcome *o);                                   // install() on each of them in list order; a failure is recorded and the next runs; a cancel stops; refresh() once at the end
@@ -290,6 +304,8 @@ private:
     void keep_save(const struct RcRead *rd);
     void clean_cut();
     static int watch_cb(void *ctx, int what, const char *host, int64_t n);
+    struct RcLink *link_;          // T347 D9: the comparison in flight (heap, made at the first step)
+    void link_stop();
     void load_sources();
     bool save_sources();
     int parse_index(int src, const char *text, int n, const char *part);

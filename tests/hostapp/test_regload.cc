@@ -70,9 +70,10 @@ static int g_calls_kept, g_calls_read, g_calls_take;
 static bool t_kept(RegClient *) { g_calls_kept++; return true; }                       // T239.4.2 D10
 static RcResult t_read(RegClient *, HttpsGate *) { g_calls_read++; return RCR_OK; }
 static RcResult t_take(RegClient *) { g_calls_take++; return RCR_OK; }
+static int t_link(RegClient *) { return RCLK_IDLE; }                                    // T347 D9
 
 static RegApp g_table = { sizeof(RegApp), REGAPP_MAJOR, sizeof(RegClient), REGAPP_ABI, t_open, t_close, t_add, t_rm, t_show, t_gate, t_load, t_refresh, t_home, t_set_home,
-                          t_row, t_row, t_row, t_row, t_update_count, t_all, t_str, t_home_medium, t_url, t_kept, t_read, t_take };
+                          t_row, t_row, t_row, t_row, t_update_count, t_all, t_str, t_home_medium, t_url, t_kept, t_read, t_take, t_link };
 
 static void *g_keep;              // a block the app takes in app_main: the account of the image holds it until the close
 

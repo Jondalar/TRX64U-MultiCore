@@ -510,6 +510,18 @@ bool hc_dl_poll(void)
     return false;
 }
 
+bool hc_dl_link(void)
+{
+    if (!g_rc || g_state != HDL_LIST || g_rd || g_busy || g_ask != HDQ_NONE) {
+        return false;                                             // only on a settled list: not while a read, a download or a question is under way
+    }
+    if (g_rc->link_step() != RCLK_LINKED) {
+        return false;
+    }
+    clamp();
+    return true;
+}
+
 void hc_dl_leave(void)
 {
     g_ask = HDQ_NONE;
