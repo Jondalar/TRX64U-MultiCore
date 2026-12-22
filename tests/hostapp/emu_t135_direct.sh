@@ -72,7 +72,7 @@ check() {   # check NAME  cond...   (a command; PASS when it succeeds)
 }
 
 # --- prep: the browser sets the core as default (boot.cfg is written by the host itself), direct=1
-printf 'wait 15000\nkey space\nwait 800\nkey f3\nwait 1500\nkey down\nwait 500\nkey down\nwait 500\nkey return\nwait 2000\nkey down\nwait 500\nkey return\nwait 2000\n' > prep.ctl
+printf 'wait 15000\nkey runstop\nwait 1500\nkey space\nwait 800\nkey f3\nwait 1500\nkey down\nwait 500\nkey down\nwait 500\nkey return\nwait 2000\nkey down\nwait 500\nkey return\nwait 2000\n' > prep.ctl
 printf 'key down\nkey down\nkey down\nkey down\nwait 500\nkey a\nwait 8000\nkey down\nwait 500\nkey a\nwait 8000\nquit\n' >> prep.ctl
 emu prep "$NEW" "$FLASH0" stick
 cfg prep-flash.bin > prep.cfg
