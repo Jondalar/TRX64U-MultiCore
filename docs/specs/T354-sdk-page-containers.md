@@ -43,13 +43,14 @@ Read in the code of `integration` on 2026-12-23 (counts by a script over `.cc`/`
 ## §3 Decision
 
 - **D1 Inside the SDK, not beside it** (Alex). The containers replace code; nothing is added next to it.
-- **D2 The old code goes in the same release.** Not finished while one screen still scrolls by itself: a fourth mechanism beside the three would be worse than today.
+- **D2 The old code goes** (D4 says when). Not finished while one screen still scrolls by itself: a fourth mechanism beside the three would be worse than today.
 - **D3 Four containers** (Alex, 2026-12-23: "I think that is enough"): *List* (rows from a source, sections, a detail panel for the selected row, keys and foot, find), *Form* (settings: label and value, choices, text entry), *Dialog* (question,
   message, pick one), *Progress* (one bar or steps, cancel). A page is a container with a title, a data source and actions.
+- **D4 The host first, then our cores** (Alex, 2026-12-23: "1. first the host. Then our cores."). In the host the list comes first (boot menu, browser and F5 are little else). The cores follow with their next builds; TRX64 Ultimate and the
+  cores of other people when they take the new SDK. D2 holds for each application: the host is finished when no screen of the host scrolls by itself, and the old code leaves the SDK when the last of our cores has moved.
 
-To be discussed, one at a time:
+To be discussed:
 
-- **The order of the move,** screen by screen, so that every step can be shipped: the host first or a core first.
 - **How the main loop is split** into the part everybody needs and the part of a core (P5).
 
 ## §4 Out
