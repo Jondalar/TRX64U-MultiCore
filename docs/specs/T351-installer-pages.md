@@ -55,7 +55,7 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
 - **D6 Our own character set.** The installer links its character set (`roms/chars.bin`, 2 KB) and copies it to $0800; it gets one of its own with the graphics characters the logo, the frames, the choice marks and a bar that grows by the pixel need.
   Every added character is drawn by us: the C64's character ROM is not shipped. The stock file stays as it is for the other applications that link it.
 - **D7 The logo** is PETSCII and is made by Logiker (Alex, 2026-12-22). Agreed form: the uppercase/graphics set only, screen codes and colours one byte each, at most 40 x 10 (about 36 x 8 is best), one background colour
-  for the screen. We redraw the characters it uses for our own set (D6). A plain block logo stands in until it is there; the credit line is worded as Logiker wants it.
+  for the screen. We redraw the characters it uses for our own set (D6). A plain block logo stands in until it is there; the credit line below it and in the release notes: "Logo by Logiker" (Alex, 2026-12-22).
 - **D8 Readable colours:** no red text on blue; warnings are light and stand apart. All text keeps a margin of one character.
 - **D9 The list** is written as `menu.cfg` in T347's format with up to 256 entries when the package's host knows it.
 - **D11 A flash step that failed three times: the old firmware is started without the flash** (Alex, 2026-12-22, translated: "then the installer should start the original firmware by a soft boot and tell the user before: I start it now, and YOU
