@@ -151,4 +151,27 @@ Open questions, asked one at a time:
 - S9, 2026-12-22 (branch `t336-s9-clean`, not finished): the host menu's emulator tests run with `diag.cor` (D8; `emu_host.sh` and `emu_t328.sh` PASS every flow, none skipped); the overlay feature runs on diag's profile
   (`overlay_diag.feature`, `tests/ui/ovtest/video_regs.toml`) and fails its S5 step "the still is the picture that stopped" exactly as it does on the vc20 profile (the job had run nothing since T239.5 D19:
   skipped out loud, no ELF, no core section). The thirteen core trees, `cores/c1541`, their sims, tools and lint entries are removed; what ROMS.txt, the issue form and INSTALL.md need of them is
-  `release/external_cores.txt`, `host/app/lib/romreq_table.inc` and `tools/release_notes_mc.py`. The bitstream keys of host, aux and diag are unchanged. Open: the `ci/test_*` that use these cores as fixtures, docs, `cores/c64u`.
+  `release/external_cores.txt`, `host/app/lib/romreq_table.inc` and `tools/release_notes_mc.py`. The bitstream keys of host, aux and diag are unchanged.
+- S9, 2026-12-22 (same branch, second step): the readers of the removed trees are done.
+  - ci tests: where a test needs a second core it makes a stand-in from `cores/diag` in its scratch tree (`ci/standin.py`: `corea` ... `cored` with benches in `test_plan.sh`, `second` and `plaincore` in
+    `test_orchestrate.py`, `runner`, `pager`, `waiter` with the three start kinds in `test_core_round.sh`); `diag` itself where one core is enough (`test_host_flow`, `test_large_flow`, `test_layers`, `test_emu_kit`);
+    the names in the data-only tests (`test_order`, `test_fetch_bits`, `test_entry_names`, `test_publish_release`, `test_prerelease`) are `diag`, `second`, `third`. The `AttributeError: 'NoneType' ... .get` of a lint run is
+    `ci/test_order.py` breaking the fake of GitHub on purpose (`gh.releases = None`, "the API answers 500"): the thread of the fake printed its traceback; the fake answers 500 now.
+  - tests: the UI features of the moved cores, `export.py`, `c128_f1_board.py`, the A/B walk of T239.6 (`ab_emu*`), the parity walk of T192.2 and the VIC-20 config flow (`cfg_web.py`) are removed. The overlay
+    feature runs on diag: its one check of #459 carries `# known red: #459` (`tests/ui/runner.py`): while it fails the run prints `SKIPPED out loud: #459`, every other step stays red on failure.
+    `emu_t135_direct.sh` runs with diag (a new installation's wizard is ended with RUN/STOP first): S1 to S7 PASS; its one FAIL is the S3 control, which needs `--old-elf`, a host build from before T135 Q9. `emu_t224_safe.sh`:
+    no unit covers the host's side of the safe graphics start (`hc_start_safe_set`, the overlay row `Boot safe graphics mode`, the start file's `safe 1`; `test_handover.cc` covers the flag's field, the core
+    app's side), so the script runs with diag too (PASS; the stale grep for the console line is now `fallback start: the host's defaults, no medium, N video settings overridden`); it is in no list of the tree.
+    `tests/hostapp/emu/uihost.py` is converted to diag and fails from its settings page on (the page changed since T192; it is in no list either).
+  - frozen copies (the VIC-20's description and TOML A, the C128's iectrace block, the ROM and setting sections of the Amiga, C128 and PET descriptions, nine logos): `tests/coreapp/golden/vc20/`, `golden/c128_iectrace.toml`,
+    `tests/hostapp/golden/roms_*.toml`, `tests/hostapp/render/logos/`. Weaker than before: `tests/rtl_check/test_rtl_check.py` checks `coreapp/gateware/host.toml` against diag's host copy and names seven findings
+    where the VIC-20's copy gave one; the checks of the other cores' TOML A are in their repositories.
+  - the D24 gate keeps the ids of the cores that left as core names (`release/external_cores.txt`), so generic code still may not name them.
+  - `cores/common/av_guard.v` and `drive_l2_empty.v` are read only by the cores that left (and the bench `avguard`), and their repositories have copies; they stay, because every file of `cores/common` is in the key of the
+    host and of every large core: taking them out moves `host-ad4239d9f6e45ff7` and `mono-diag-6e8b80fb3763f769`.
+  - `cores/c64u` stays; readers: `host/layers.txt` (`ignore:`), the benches `c64u_cw` and `c64u_sock` (lane `none`), `ci/apptests.sh` and `ci/render.sh` (its logo), `tools/core_logos/build.py`, `PROVENANCE.md`, `LICENSING.md`,
+    `ci/test_layers.sh` and `ci/test_plan.sh` (a file of it moves no key and plans no bench). `coreapp/cores/` files for the foundation's sync, not removed: `c64_cart.*`, `c64_go.*`, `c64_regs.h`, `cbm1541.*`,
+    `cbm_run.*` and their `*_desc.h`; this tree still reads `c64_cart` and `c64_regs.h` (tests, `c64cart_exports.cc`) and `cbm1541` (`cbm1541_exports.cc`); `c64_go.*` and `cbm_run.*` have no reader here.
+    `tools/hdmi_modes.py` still has the Amiga edition and says `SKIP ... not in this tree` out loud.
+  - INSTALL.md and ROMS.txt of `tools/release_notes_mc.py` and `tools/gen_roms_txt.py`, rendered over one `.cor` per user core, are byte for byte the same before (origin/integration) and after (sha256 of INSTALL.md
+    `55e751ef3fbb109aefd19659aeb26ec84a0e7f274e3870b7978608a50fa22b32`, of ROMS.txt `d2d60bc11162f0bf2d8d77e6119fc6ae88efa49e676dde88a20ae0922c5da9d7`).
