@@ -254,7 +254,7 @@ m256_nav() {
     local P="$out/t347" i
     m256_open
     printf 'key a\nwait 8000\npng %s-full-message.png\nkey f1\nwait 4000\npng %s-256-top.png\n' "$P" "$P"
-    printf 'hold shift\nwait 100\nkey +\nwait 300\nrelease shift\nwait 3000\npng %s-256-jump.png\n' "$P"   # T348 S1: SHIFT and + = 4 pages: entry 037 with 9 rows a page
+    printf 'hold lshift\nwait 100\nkey +\nwait 300\nrelease lshift\nwait 3000\npng %s-256-jump.png\n' "$P"   # T348 S1: SHIFT and + = 4 pages: entry 037 with 9 rows a page
     for ((i = 0; i < 90; i++)); do printf 'key +\nwait 250\n'; done
     printf 'wait 6000\npng %s-256-last.png\nkey f7\nwait 2500\npng %s-256-editor.png\n' "$P" "$P"
     printf 'key up\nwait 400\nkey down\nwait 400\nkey +\nwait 3000\npng %s-256-editor-moved.png\nkey f8\nwait 2500\npng %s-256-system.png\nquit\n' "$P" "$P"
