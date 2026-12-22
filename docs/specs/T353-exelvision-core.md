@@ -65,7 +65,7 @@ Rules as in the template: negative control only for S11 and S10's write-back of 
 - **D9 Picture.** TMS3556 `r,g,b` (1 bit each, 8 colours) and its blanking into a frame writer after `example_pixw.v`/`cpc_pixw.v`: 384 x 288 RGB565, rows 768 bytes (a multiple of 16), buffers below 0x02000000, `latest`/`seq` after the last line; fixed raster on `pix_color`/`pix_x`/`pix_y` with 312 lines. 50 Hz only (the TMS3556 module has no 525-line mode, `tms3556.v` header "no implementado").
 - **D10 Sound.** `voz` (TMS5220, 14 bit, 8 kHz speech) and the 1-bit cassette line summed as the source core does (`audio_mix`), taken on `audio_sample_en` into `audio_l/r`.
 - **D11 App.** Settings by TOML (`desc.toml`, `gateware.toml`, `sdk.toml`); no per-core C beyond the core's own library in its own repository; logo `icon.rgb565`; ROM folder and file names as D8; documentation in engineering-manual style.
-- **D12 Vendoring and the author.** The files are a copy with provenance (fork owns its tree). Findings that we fix in the machine (the open pull request shaeon/exl100 #1, TMS3556 read pointer, "Musical A hangs") go to him as pull requests from our side, with the owner's go (open question 1).
+- **D12 Vendoring and the author.** The files are a copy with provenance (fork owns its tree). Findings that we fix in the machine (the open pull request shaeon/exl100 #1, TMS3556 read pointer, "Musical A hangs") go to him as pull requests from our side, and he hears about the port when it starts (Alex, 2026-12-22: "yes, of course").
 
 - **D13 EXL 100 and Exeltel together** (Alex, 2026-12-22: "1."), with the 7042 ROM rebuilt from the person's own 7041 ROM as the source core does it (`tools/hacer_7042.py`). The app makes it when the Exeltel is chosen; the menu says
   that this ROM is a reconstruction. Nobody has to run a tool.
@@ -77,8 +77,8 @@ Rules as in the template: negative control only for S11 and S10's write-back of 
 
 Nothing is out silently. Items the source core does not have and this spec leaves out only after the owner's answer:
 
-- Exelmemoire 64 KB (Exeltel's second unit): not in the source, not in MAME (open question 2).
-- The analogue V.23 side of the Exeltel modem, dialling, and the serial printer, Exelmouse, Exeldrums: not built (open question 2).
+- Exelmemoire 64 KB (Exeltel's second unit): not in the source, not in MAME (open question 1).
+- The analogue V.23 side of the Exeltel modem, dialling, and the serial printer, Exelmouse, Exeldrums: not built (open question 1).
 - 60 Hz output: the machine is 50 Hz.
 - A Spanish speech ROM for the Amper (never dumped): it speaks French from `cm62312.bin`.
 
@@ -97,8 +97,7 @@ Nothing is out silently. Items the source core does not have and this spec leave
 
 ## Open (Alex, one at a time)
 
-1. May we send the author our fixes and tell him about the port?
-2. Exelmouse, serial printer and the 64 KB Exelmemoire (emulated by nobody): out?
+1. Exelmouse, serial printer and the 64 KB Exelmemoire (emulated by nobody): out?
 
 Settled by the rules we have: tape save is built (a feature is complete); the state stays experimental until a person with real software has tested; ROM files are accepted under MAME's names and the names the source core lists;
 writing back a disk image counts as persistence and gets its negative control.
