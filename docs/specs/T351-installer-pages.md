@@ -60,6 +60,8 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
     Flash Disk." RETURN starts it. The original updater asks "Reformat Flash Disk?" itself.
   - Over an installed MultiCore the same way starts the old host; its page names the update or the backup.
   - When the copy does not check, the page says so, names the backup and the manual's chapter 14, and offers "Try again".
+- **D12 The original update file at hand** (Alex, 2026-12-22: yes): the page "What happens" advises to have the update file of Commodore or Gideon on the SD card or a USB stick before the installation. It is advice, no
+  condition: the installer does not look for the file.
 - **D10 Built in one piece** for 0.4.0, no stages.
 
 ## §4 Out
@@ -71,7 +73,6 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
 ## Open
 
 - D11: softboot started a firmware from a running firmware; here it starts from the installer, which has quit the ESP32 and brought up USB by itself. That start is run once in the emulator and once on the board before the page is built around it.
-- D11: the person needs the original update file at that moment. The page "What happens" may name it as something to have at hand (Alex).
 - Whether a stock firmware that runs as a core reads its settings from the same flash pages: to be measured before the sentence of D3 promises more than "they are not touched".
 
 ## §5 As built
