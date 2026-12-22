@@ -143,3 +143,5 @@ Open questions, asked one at a time:
 - Open: S6 (a tag, the registry entry) and S7 (board, Alex) per core; S8, S9 (MultiCore stops building and drops the cores), after S6.
 - S7, board, 2026-12-22 (Alex): `amiga`, `amiga1200`, `c128`, `c264`, `c64scpu`, `vc20` start and work from their repositories' builds ("everything works that I can test", translated); of T337
   `nes` (the pad without plugging it in again) and `zx`. Not tried: `pet`, `snes`, `zxnext`, `cpc`, `neogeo`. Still open per core: S6 (tag, registry entry), then S8 and S9.
+- S6, 2026-12-22 (Alex: "then do those already", translated): `c128` 0.4.0, `c264` 0.4.0, `c64scpu` 0.4.0 and `vc20` 0.6.0 tagged, released and signed into the registry by the pipeline. Four entries at
+  the same moment: the last merge met a changed base and was started again.
