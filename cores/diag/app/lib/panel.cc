@@ -22,7 +22,8 @@ static void (*g_system)(CoreCtx *, int);
 void panel_set_system_hook(void (*fn)(CoreCtx *, int)) { g_system = fn; }
 
 // ---- the pins (T345) ---------------------------------------------------------------------------------------------------------------------------------
-// The engine holds what a pin does: DRVEN says which pins it drives, the snapshot at which level. A change is a new program: a DRIVE for every pin that stays driven, then a wait for the
+// The engine holds what an LED line does: DRVEN says which lines it drives, the snapshot at which level (what the FPGA puts out). A change is a new program: a DRIVE for every LED line that stays driven
+// (no other pin of the bank: what the POT block or a test drives is not taken over), then a wait for the
 // user that never ends, so the lines stand until the next change or the ABORT that releases them all. The lines are released for some microseconds in between.
 static int pin_state(CoreIo *io, int pin)
 {
@@ -42,14 +43,14 @@ static void put_step(CoreIo *io, uint32_t w)
 
 static void pin_put(CoreIo *io, int pin, int v)
 {
-    uint8_t st[128];
-    for (int i = 0; i < 128; i++) {
+    uint8_t st[PD_LED_LAST + 1];
+    for (int i = PD_LED_FIRST; i <= PD_LED_LAST; i++) {
         st[i] = (uint8_t)(i == pin ? v : pin_state(io, i));
     }
     io->wr(PD_CTRL, PD_CTRL_ABORT);
     io->wr(PD_STEP_ADDR, 0);
     int n = 0;
-    for (int i = 0; i < 128; i++) {
+    for (int i = PD_LED_FIRST; i <= PD_LED_LAST; i++) {
         if (st[i]) {
             put_step(io, 0x10000000u | (uint32_t)st[i] << 26 | (uint32_t)i);     // DRIVE: mode 1 low, 2 high
             n++;
