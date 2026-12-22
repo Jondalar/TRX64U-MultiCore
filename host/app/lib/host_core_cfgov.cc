@@ -378,7 +378,7 @@ bool hc_cfgov_default(void)
     }
     snprintf(g_ov.def, sizeof(g_ov.def), "%s", to);
     if (r == HCR_SAVE_FAILED) {
-        setmsg("Could not write boot.cfg.", HCT_BAD);
+        setmsg("Could not write the boot menu.", HCT_BAD);
     } else if (!to[0]) {
         setmsg(nm[0] ? "No auto config any more." : "No auto config: the core starts without one.", HCT_OK);
     } else {

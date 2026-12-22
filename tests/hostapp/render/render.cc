@@ -1544,7 +1544,7 @@ static void scenarios_t139(const char *out)
     CHECK(kbn == 0 && g_saves == 1);
     CHECK(has("row 1|New Amiga 1200|") && has("row 0|Alpha|") && has("row 2|Gamma|") && has("def=1"));    // order and default as they were
     CHECK(strstr(g_last_save, "core=/SD/cores/b.cor|New Amiga 1200||") && strstr(g_last_save, "default=1\n"));
-    CHECK(has("note='Renamed to New Amiga 1200 (boot.cfg read back)'"));
+    CHECK(has("note='Renamed to New Amiga 1200 (read back)'"));
     hostui_test_key(KEY_DOWN);                                           // the next key: the note is gone, it does not stay under the list
     CHECK(!has("note='Renamed") && !strstr(dump(), "Renamed to"));
     hostui_test_key(KEY_UP);
@@ -2333,7 +2333,7 @@ static void snap_save_scenario(const char *out)
     CHECK(g_snap_saves == before + 1);
     CHECK(ms_header_info(g_snap.data(), g_snap.size(), &k1, &c1) && k1 != k0 && c1 != c0);
     // a note on the screen: not a picture; it going away again is the state that was saved, so no second save
-    hostui_test_set_note("cannot save Flash:/boot.cfg");
+    hostui_test_set_note("cannot save the boot menu");
     for (int i = 0; i < 20; i++) snap_pass(t += 250, 0);
     CHECK(g_snap_saves == before + 1);
     hostui_test_set_note("");

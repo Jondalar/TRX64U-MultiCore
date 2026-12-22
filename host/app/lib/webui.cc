@@ -7,18 +7,42 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <stddef.h>
 
 // ---- the mailbox (T106 D2) ---------------------------------------------------------------------
-// The UI task writes the snapshot and takes commands; the web tasks read the snapshot and post commands. Every access to the shared state below is in a
-// critical section (the longest is the copy of the snapshot, about 4.5 KB).
+// The UI task writes the snapshot and takes commands; the web tasks read the snapshot and post commands. The small fields (the command, the note) are in a critical section
+// (a few bytes). The snapshot is ~60 KB with 256 entries: it is guarded by a mutex of its own, never by a critical section (interrupts stay on while it is copied). Both
+// sides are tasks (the UI task publishes; web_copy and web_has_net run in the web tasks); a holder only copies memory and waits for nothing, so neither can hold the mutex
+// while waiting for the other. A copy takes the header and the rows in use, not the whole array of 256.
 #ifndef WEBUI_NO_BOARD
 #include "FreeRTOS.h"
 #include "task.h"
+#include "semphr.h"
 #define WEB_LOCK() portENTER_CRITICAL()
 #define WEB_UNLOCK() portEXIT_CRITICAL()
+static SemaphoreHandle_t g_snap_mx;
+static bool snap_take(void)
+{
+    if (!g_snap_mx) {
+        SemaphoreHandle_t m = xSemaphoreCreateMutex();
+        WEB_LOCK();
+        if (!g_snap_mx) {
+            g_snap_mx = m;
+            m = 0;
+        }
+        WEB_UNLOCK();
+        if (m) {
+            vSemaphoreDelete(m);
+        }
+    }
+    return g_snap_mx && xSemaphoreTake(g_snap_mx, portMAX_DELAY) == pdTRUE;
+}
+static void snap_give(void) { xSemaphoreGive(g_snap_mx); }
 #else
 #define WEB_LOCK() do { } while (0)
 #define WEB_UNLOCK() do { } while (0)
+static bool snap_take(void) { return true; }
+static void snap_give(void) { }
 #endif
 
 static WebSnapshot *g_snap;                // T347 D6: ~60 KB with 256 entries: from the heap at the first publish
@@ -27,18 +51,33 @@ static WebCmd g_cmd;
 static volatile bool g_cmd_waiting;
 static char g_note[96];
 
+// The header, the rows 0..n-1 of each per-entry array and the tail: what a reader of the snapshot looks at (every loop of it runs to s->n).
+static void snap_copy(WebSnapshot *d, const WebSnapshot *s)
+{
+    int n = s->n < 0 ? 0 : s->n > BOOT_MAX ? BOOT_MAX : s->n;
+    memcpy(d, s, offsetof(WebSnapshot, name));
+    memcpy(d->name, s->name, (size_t)n * sizeof(s->name[0]));
+    memcpy(d->path, s->path, (size_t)n * sizeof(s->path[0]));
+    memcpy(d->state, s->state, (size_t)n * sizeof(s->state[0]));
+    memcpy(d->configs, s->configs, (size_t)n * sizeof(s->configs[0]));
+    memcpy(d->startable, s->startable, (size_t)n * sizeof(s->startable[0]));
+    memcpy(&d->app_date, &s->app_date, offsetof(WebSnapshot, size) - offsetof(WebSnapshot, app_date));
+    memcpy(d->size, s->size, (size_t)n * sizeof(s->size[0]));
+    memcpy(d->hash, s->hash, (size_t)n * sizeof(s->hash[0]));
+    memcpy(&d->cfgtext, &s->cfgtext, sizeof(WebSnapshot) - offsetof(WebSnapshot, cfgtext));
+}
+
 void web_publish(const WebSnapshot *s)
 {
     if (!g_snap) {
-        g_snap = (WebSnapshot *)malloc(sizeof(WebSnapshot));         // outside the lock: the one writer is the UI task
+        g_snap = (WebSnapshot *)malloc(sizeof(WebSnapshot));         // the one writer is the UI task
     }
-    if (!g_snap) {
+    if (!g_snap || !snap_take()) {
         return;
     }
-    WEB_LOCK();
-    *g_snap = *s;
+    snap_copy(g_snap, s);
     g_snap_valid = true;
-    WEB_UNLOCK();
+    snap_give();
 }
 
 bool web_take(WebCmd *out)
@@ -81,24 +120,27 @@ bool web_post(const WebCmd *c)
 
 void web_copy(WebSnapshot *s, char *note, int notelen)
 {
-    WEB_LOCK();
-    if (g_snap) {
-        *s = *g_snap;
+    if (g_snap_valid && g_snap && snap_take()) {
+        snap_copy(s, g_snap);
+        snap_give();
     } else {
         memset(s, 0, sizeof(*s));
     }
+    WEB_LOCK();
     snprintf(note, notelen, "%s", g_note);
     WEB_UNLOCK();
 }
 
 bool web_has_net(char *ip, int len)
 {
-    WEB_LOCK();
-    bool up = g_snap_valid && g_snap && g_snap->net;
-    if (up) {
-        snprintf(ip, len, "%s", g_snap->ip);
+    bool up = false;
+    if (g_snap_valid && g_snap && snap_take()) {
+        up = g_snap->net;
+        if (up) {
+            snprintf(ip, len, "%s", g_snap->ip);
+        }
+        snap_give();
     }
-    WEB_UNLOCK();
     return up;
 }
 

@@ -142,7 +142,7 @@ enum RcResult {
     RCR_NO_INDEX,                  // no source gave an index (S9)
     RCR_BAD_ROW,                   // no such row, or the action does not apply to it
     RCR_HOME_ASK,                  // the home medium is not known: ask the user, set_home(), repeat (D6)
-    RCR_MENU_FULL,                 // BOOT_MAX lines in boot.cfg: nothing was written (S13)
+    RCR_MENU_FULL,                 // BOOT_MAX entries in the boot menu: nothing was written (S13)
     RCR_NO_ROOM,                   // the medium cannot hold the file
     RCR_DOWNLOAD,                  // the transfer failed or was cancelled
     RCR_SIZE,                      // the file is not the size of the entry

@@ -78,7 +78,7 @@ public:
         }
         int ar = hc_entry_add(name, path, hash, size, mtime, hdr);
         if (ar != HCR_OK) {
-            snprintf(why, whylen, ar == HCR_REFUSED ? "the menu cannot take the name" : "boot.cfg could not be written");
+            snprintf(why, whylen, ar == HCR_REFUSED ? "the menu cannot take the name" : "the boot menu could not be written");
             return 1;
         }
         return 0;

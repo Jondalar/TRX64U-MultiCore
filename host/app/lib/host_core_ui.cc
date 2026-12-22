@@ -87,7 +87,7 @@ void hc_ui_cfg_after(int r)
     g_changed = true;
     if (r == HCR_SAVE_FAILED) {
         char b[96];
-        hc_ui_note(hc_save_failed_text(b, sizeof(b), "cannot save Flash:/boot.cfg"), HCT_BAD);
+        hc_ui_note(hc_save_failed_text(b, sizeof(b), "cannot save the boot menu"), HCT_BAD);
     }
 }
 
@@ -1657,7 +1657,7 @@ bool hc_ui_wiz_go(void *, const char *name)
 }
 
 // ---- rename an entry as a job ---------------------------------------------------------------------------------------------------------------------------
-// The code of hostui.cc's rename_flow: modal, it returns when the person has saved or cancelled. The name goes into boot.cfg and is read back.
+// The code of hostui.cc's rename_flow: modal, it returns when the person has saved or cancelled. The name goes into the boot menu's list and is read back.
 namespace {
 
 class RenameJob : public HcJob {
@@ -1752,7 +1752,7 @@ bool RenameJob::run()
     }
     hc_ui_cfg_after(rr);
     ok_rb = hc_cfg_readback_ok(idx);
-    snprintf(m, sizeof(m), ok_rb ? "Renamed to %s (boot.cfg read back)" : "Renamed to %s, but boot.cfg does not hold it", hc_cfg().e[idx].name);
+    snprintf(m, sizeof(m), ok_rb ? "Renamed to %s (read back)" : "Renamed to %s, but the boot menu does not hold it", hc_cfg().e[idx].name);
     hc_ui_note(m, ok_rb ? HCT_OK : HCT_BAD);
     return finish(true);
     HJ_END();
