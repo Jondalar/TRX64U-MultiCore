@@ -12,6 +12,7 @@ ROOT = os.path.dirname(HERE)
 ORCH = os.path.join(HERE, "orchestrate.py")
 sys.path.insert(0, HERE)
 import orchestrate as O  # noqa: E402
+import standin  # noqa: E402
 fails = []
 os.environ.pop("GH_TOKEN", None)     # T300 D6: the dispatcher asks GitHub for a green run of the tree only with a token; these tests never do (ci/test_dispatch_green.py)
 
@@ -42,6 +43,16 @@ def want(name, ok, detail=""):
 
 
 with tempfile.TemporaryDirectory() as td:
+    # T336 S9: diag is the only core with an app of its own in this tree; the tests that need a second lane and a core without an app (a cor leg) run in a scratch
+    # copy of the tree with two stand-ins made from cores/diag (ci/standin.py), nothing of them is in the repository
+    scratch = standin.tree(os.path.join(td, "tree"))
+    standin.core(scratch, "second", commit=False)
+    standin.core(scratch, "plaincore", plain=True, commit=False)
+    subprocess.run(["git", "-C", scratch, "add", "-A"], check=True)
+    subprocess.run(standin.GIT + ["-C", scratch, "commit", "-q", "-m", "two stand-in cores"], check=True)
+    ROOT = scratch
+    HERE = os.path.join(scratch, "ci")
+    ORCH = os.path.join(HERE, "orchestrate.py")
     base = os.path.join(td, "base.json")
     r = subprocess.run([sys.executable, os.path.join(HERE, "plan.py"), "make", "--base", "HEAD", "--head", "HEAD", "--branch", "main", "--source", "test"],
                        capture_output=True, text=True, cwd=ROOT)
@@ -73,12 +84,11 @@ with tempfile.TemporaryDirectory() as td:
 
     # a feature branch: one cor leg per touched core, no package; T239.5 D13: a core with an app of its own (universe.own) has no cor leg (its .cor comes from
     # its matrix lane), and the work order's targets (order_targets) still name it
-    # a large core with no app of its own gets a cor leg; since T336 S9 the tree has none (diag has an app, the DDT demo is out of the pipeline), so the plan names a stand-in
-    plain = next((c for c in plan["universe"]["large"] if c not in plan["universe"]["own"]), "plaincore")
+    plain = next((c for c in plan["universe"]["large"] if c not in plan["universe"]["own"]), None)     # a large core with no app of its own: it gets a cor leg (the stand-in)
+    want("the tree has a large core without an app of its own", plain is not None, plan["universe"])
     def feat(p):
         p.update(docs_only=False, scope="branch", sims=[], large=["diag", plain], host=False, aux=False)
         p["apps"] = {"host": False, "core": True}
-        p["universe"]["large"] = sorted(set(p["universe"]["large"]) | {plain})
         p["universe"]["own"] = ["diag"]
     bp = mk("branch.json", feat)
     rc, out, _ = run("outputs", bp, "--tier", "0", "--update", "no")
@@ -232,7 +242,7 @@ with tempfile.TemporaryDirectory() as td:
     r = subprocess.run([sys.executable, os.path.join(HERE, "dispatch.py"), sp, "--tier", "2"], capture_output=True, text=True, cwd=ROOT,
                        env={k: v for k, v in os.environ.items() if k != "GITHUB_STEP_SUMMARY"})
     owners_run = json.loads(kv_of(r.stdout)["sim_owners"])
-    want("sims tier 2: every owner the plan names a bench of, host and cores", r.returncode == 0 and "host" in owners_run and len(owners_run) > 3, r.stdout + r.stderr)
+    want("sims tier 2: every owner the plan names a bench of, host and cores", r.returncode == 0 and "host" in owners_run and "large:diag" in owners_run, r.stdout + r.stderr)
 
     # the sims tier travels in the plan
     run("stamp", fp, "--tier", "2")
@@ -244,7 +254,7 @@ with tempfile.TemporaryDirectory() as td:
     # the nightly's matrix: every owner with a bench; benches of the host owner without a plan
     rc, out, _ = run("owners", "--tier", "2")
     owners = json.loads(out)
-    want("owners: host and a core, sorted, no duplicates", "host" in owners and owners == sorted(set(owners)) and len(owners) > 3, out)
+    want("owners: host and a core, sorted, no duplicates", "host" in owners and "large:diag" in owners and owners == sorted(set(owners)), out)
     rc, out, _ = run("benches", os.path.join(td, "none.json"), "host", env={**os.environ, "SIMS_TIER": "2"})
     want("benches of the host owner without a plan", rc == 0 and len(out.split()) > 0, out)
 

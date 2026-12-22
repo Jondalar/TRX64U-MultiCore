@@ -20,7 +20,7 @@ sys.path.insert(0, HERE)
 from fakegh import FakeGH  # noqa: E402
 
 K = lambda c: "%016x" % c
-H, A, V, Z, M = "host-" + K(1), "aux-" + K(2), "mono-vc20-" + K(4), "mono-zx_next-" + K(5), "mono-amiga1200-" + K(6)
+H, A, V, Z, M = "host-" + K(1), "aux-" + K(2), "mono-diag-" + K(4), "mono-second-" + K(5), "mono-third-" + K(6)
 sha = lambda b: hashlib.sha256(b).hexdigest()
 
 
@@ -70,9 +70,9 @@ class FetchTest(unittest.TestCase):
                              {"host_sha": self.hsha})
         self.gh.add_release("bit-" + H, host)
         self.gh.add_release("bit-" + A, release_files({"ddr2_test.bit": b"aux"}, {}, {"wns_ns": "0.1"}))
-        for n, c in ((V, "vc20"), (Z, "zx_next")):
+        for n, c in ((V, "diag"), (Z, "second")):
             self.gh.add_release("bit-" + n, release_files({c + "_mono.bit": b"p " + c.encode(), c + "_full.bit": b"f " + c.encode()}, {c + ".steps.txt": b"s"}, {"wns_ns": "0.1"}))
-        self.gh.add_release("bit-" + M, release_files({"amiga1200_mono.bit": b"mono"}, {}, {"wns_ns": "0.1"}))
+        self.gh.add_release("bit-" + M, release_files({"third_mono.bit": b"mono"}, {}, {"wns_ns": "0.1"}))
 
     def fetch(self, target=None, ok=True, names_only=False):
         env = {"PATH": os.environ["PATH"], "CI_BIT_CACHE": self.cache, "CI_HANDOFF": self.hand, "FETCH_KEYS": os.path.join(self.tmp, "keys"), "MC_BUILDS_REPO": self.gh.repo, "BUILDS_API": self.gh.base,
@@ -98,7 +98,7 @@ class FetchTest(unittest.TestCase):
         r = self.fetch()
         self.assertIn("bytes; try 2 of 6", r.stderr)
         self.assertEqual(self.gh.short_downloads, 0)
-        self.assertEqual(open(os.path.join(self.cache, V, "vc20_mono.bit"), "rb").read(), b"p vc20")
+        self.assertEqual(open(os.path.join(self.cache, V, "diag_mono.bit"), "rb").read(), b"p diag")
 
     def test_download_5xx_gives_up(self):
         self.gh.fail_downloads = 100
@@ -116,12 +116,12 @@ class FetchTest(unittest.TestCase):
 
     def test_cache_changed_file_fetched_again(self):
         self.fetch()
-        open(os.path.join(self.cache, V, "vc20_mono.bit"), "wb").write(b"changed")
+        open(os.path.join(self.cache, V, "diag_mono.bit"), "wb").write(b"changed")
         self.gh.log.clear()
         r = self.fetch()
         self.assertIn("fetched bit-" + V, r.stdout)
         self.assertEqual({p for _, p in self.gh.log if "/releases/tags/" in p}, {"/repos/%s/releases/tags/bit-%s" % (self.gh.repo, V)})
-        self.assertEqual(open(os.path.join(self.cache, V, "vc20_mono.bit"), "rb").read(), b"p vc20")
+        self.assertEqual(open(os.path.join(self.cache, V, "diag_mono.bit"), "rb").read(), b"p diag")
 
     def test_cache_pruned_to_the_list(self):
         self.fetch()
@@ -132,7 +132,7 @@ class FetchTest(unittest.TestCase):
 
     def test_names(self):
         self.assertEqual(self.fetch(names_only=True).stdout.split(), self.names)
-        self.assertEqual(self.fetch("large:vc20", names_only=True).stdout.split(), [V])
+        self.assertEqual(self.fetch("large:diag", names_only=True).stdout.split(), [V])
         self.assertEqual(self.gh.log, [])
         self.assertEqual(self.entries(), [])
 
@@ -152,13 +152,13 @@ class FetchTest(unittest.TestCase):
         self.assertFalse([n for n in os.listdir(self.cache) if ".tmp." in n])
 
     def test_targets(self):
-        self.fetch("large:vc20")
+        self.fetch("large:diag")
         self.assertEqual(self.entries(), [V])
         shutil.rmtree(self.cache)
-        self.fetch("large:amiga1200")
+        self.fetch("large:third")
         self.assertEqual(self.entries(), [M])
         self.fetch("large:nosuch", ok=False)
-        self.fetch("core:vc20", ok=False)                                                # no partial core any more (T284)
+        self.fetch("core:diag", ok=False)                                                # no partial core any more (T284)
         shutil.rmtree(self.cache)
         self.fetch("host")                                                               # T265 P5: host and aux, no core with it
         self.assertEqual(self.entries(), sorted([H, A]))
@@ -178,16 +178,16 @@ class FetchTest(unittest.TestCase):
         self.refused(Z)
 
     def test_digest_differs(self):
-        self.gh.releases["bit-" + V]["digests"]["vc20_mono.bit"] = "0" * 64
+        self.gh.releases["bit-" + V]["digests"]["diag_mono.bit"] = "0" * 64
         self.refused(V)
 
     def test_no_digest_listed(self):
-        self.gh.releases["bit-" + V]["digests"]["vc20_mono.bit"] = ""
+        self.gh.releases["bit-" + V]["digests"]["diag_mono.bit"] = ""
         self.refused(V)
 
     def test_sums_disagree(self):
         r = self.gh.releases["bit-" + V]
-        r["files"]["SHA256SUMS"] = r["files"]["SHA256SUMS"].replace(b"vc20_full.bit", b"other.bit")
+        r["files"]["SHA256SUMS"] = r["files"]["SHA256SUMS"].replace(b"diag_full.bit", b"other.bit")
         r["digests"]["SHA256SUMS"] = sha(r["files"]["SHA256SUMS"])
         self.refused(V)
 
@@ -199,17 +199,17 @@ class FetchTest(unittest.TestCase):
         for bad in ((("../escape", b"x", "file"),), (("sub/x.rpt", b"x", "file"),), (("link.rpt", b"", "symlink"),)):
             self.gh.releases["bit-" + V] = {}
             self.gh.releases.pop("bit-" + V)
-            self.gh.add_release("bit-" + V, release_files({"vc20_mono.bit": b"p"}, {}, {"host_sha": self.hsha}, tar=tar_gz(list(bad))))
+            self.gh.add_release("bit-" + V, release_files({"diag_mono.bit": b"p"}, {}, {"host_sha": self.hsha}, tar=tar_gz(list(bad))))
             self.refused(V)
             self.assertFalse(os.path.exists(os.path.join(self.tmp, "escape")))
 
     def test_manifest_mismatch(self):
-        plain = {"vc20_mono.bit": b"p"}
+        plain = {"diag_mono.bit": b"p"}
         self.gh.releases.pop("bit-" + V)
-        self.gh.add_release("bit-" + V, release_files(plain, {}, {"host_sha": self.hsha, "extra_files": {"vc20_mono.bit": "2" * 64}}))
+        self.gh.add_release("bit-" + V, release_files(plain, {}, {"host_sha": self.hsha, "extra_files": {"diag_mono.bit": "2" * 64}}))
         self.refused(V)
         self.gh.releases.pop("bit-" + V)
-        self.gh.add_release("bit-" + V, release_files(plain, {}, {"host_sha": self.hsha, "extra_files": {"vc20_full.bit": "2" * 64}}))   # listed, not published, not a .dcp
+        self.gh.add_release("bit-" + V, release_files(plain, {}, {"host_sha": self.hsha, "extra_files": {"diag_full.bit": "2" * 64}}))   # listed, not published, not a .dcp
         self.refused(V)
 
     def test_host_bit_is_not_host_sha(self):

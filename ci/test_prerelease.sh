@@ -9,7 +9,7 @@ fail() { echo "FAIL: $*"; exit 1; }
 fill() {
   local f
   rm -rf "$W/pkg" "$W/upd"; mkdir -p "$W/pkg" "$W/upd"
-  for f in c64_basic.bit hostapp.app hostrecovery.bin vc20.cor registry.u2a trx64host_update_x.txu; do printf 'stand-in\n' > "$W/pkg/$f"; done
+  for f in c64_basic.bit hostapp.app hostrecovery.bin diag.cor registry.u2a trx64host_update_x.txu; do printf 'stand-in\n' > "$W/pkg/$f"; done
   printf '{"trx64_commit": "0123456789abcdef", "version": "0.0.0-dev+01234567"}\n' > "$W/pkg/manifest.json"
   printf 'stand-in\n' > "$W/upd/trx64host_update_x.cfw"; printf 'stand-in\n' > "$W/upd/trx64host_update_x.ue2"
 }
@@ -24,6 +24,6 @@ grep -q "CI_UPDATE_IN" "$W/out" || fail "the refusal does not name CI_UPDATE_IN"
 fill; rm "$W/pkg/trx64host_update_x.txu"; expect "exactly one .txu" "a package without its .txu"
 fill; printf 'x\n' > "$W/upd/trx64host_update_y.cfw"; expect "exactly one .cfw" "two .cfw"
 for f in c64_basic.bit hostapp.app hostrecovery.bin manifest.json; do fill; rm "$W/pkg/$f"; expect "has no $f" "a package without $f"; done
-fill; rm "$W/pkg/vc20.cor"; expect "no .cor" "a package without a .cor"
+fill; rm "$W/pkg/diag.cor"; expect "no .cor" "a package without a .cor"
 fill; rm "$W/pkg/registry.u2a"; expect "no registry.u2a" "a package without registry.u2a"
 echo "prerelease refusals: ok"

@@ -14,7 +14,7 @@ sys.path.insert(0, HERE)
 from fakegh import FakeGH  # noqa: E402
 
 K = lambda c: "%016x" % c
-NAMES = ["host-" + K(1), "aux-" + K(2), "mono-amiga1200-" + K(3), "mono-vc20-" + K(4)]
+NAMES = ["host-" + K(1), "aux-" + K(2), "mono-third-" + K(3), "mono-diag-" + K(4)]
 IMPORTS = ["imp-trx64u-" + K(7), "imp-trx64uk-" + K(8)]
 
 
@@ -49,8 +49,8 @@ class EntryNamesTest(unittest.TestCase):
     def test_fetch_takes_its_subsets_from_the_file(self):
         open(self.out, "w").write("\n".join(NAMES + IMPORTS) + "\n")
         self.assertEqual(self.fetch_names(), NAMES + IMPORTS)
-        self.assertEqual(self.fetch_names("large:vc20"), [NAMES[3]])
-        self.assertEqual(self.fetch_names("large:amiga1200"), [NAMES[2]])
+        self.assertEqual(self.fetch_names("large:diag"), [NAMES[3]])
+        self.assertEqual(self.fetch_names("large:third"), [NAMES[2]])
         self.assertEqual(self.fetch_names("host"), [NAMES[0], NAMES[1]])
 
     def named(self, *args, names=True):
@@ -61,10 +61,10 @@ class EntryNamesTest(unittest.TestCase):
 
     def test_named_key(self):
         open(self.out, "w").write("\n".join(NAMES + IMPORTS) + "\n")
-        for args, want in (("host", K(1)), ("aux", K(2)), ("mono vc20", K(4)), ("mono amiga1200", K(3))):
+        for args, want in (("host", K(1)), ("aux", K(2)), ("mono diag", K(4)), ("mono third", K(3))):
             r = self.named(*args.split())
             self.assertEqual((r.returncode, r.stdout.strip()), (0, want), r.stderr)
-        for args in (("mono", "nope"), ("core", "vc20"), ("bogus",)):          # set but not in the file: red, never a silent compute
+        for args in (("mono", "nope"), ("core", "diag"), ("bogus",)):          # set but not in the file: red, never a silent compute
             self.assertNotEqual(self.named(*args).returncode, 0)
         self.assertNotEqual(self.named("host", names=False).returncode, 0)     # CI_ENTRY_NAMES unset: the callers compute (named_keys_on is false)
 

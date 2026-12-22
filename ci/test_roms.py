@@ -75,8 +75,9 @@ with tempfile.TemporaryDirectory() as t:
     rc, out = run("fetch", "--list", good, "--root", root2, "--bench", "benchZ")
     expect("fetch --bench: other bench, nothing done", rc == 0 and out.strip() == "", out)
 
-# the real list: 6 pins, well formed
+# the real list parses, one path per pin line (T336 S9: the PET's six pins left with the core, the list holds none at the moment)
 rc, out = run("paths")
-expect("ci/roms.txt: 6 pins that parse", rc == 0 and len(out.split()) == 6, out)
+pins = [l for l in open(os.path.join(HERE, "roms.txt")).read().splitlines() if l.strip() and not l.startswith("#")]
+expect("ci/roms.txt: every pin parses (%d pins)" % len(pins), rc == 0 and len(out.split()) == len(pins), out)
 
 sys.exit(1 if errs else 0)
