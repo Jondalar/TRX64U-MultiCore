@@ -4,8 +4,8 @@
 Everything about the bundle in the text is read from the files it describes: the update file's manifest,
 the app record, the .bit header and every .cor's metadata. The per-core ROM and media facts are the CORES
 and PARAS tables below, each CORES line names the source (file:line) it was read from;
-tools/test_make_release_mc.py checks that every cores/*/core.toml has a line and that no link in the
-text leaves LINK_HOSTS.
+tools/test_make_release_mc.py checks that every core of this tree and of release/external_cores.txt has a line and that no link in the
+text leaves LINK_HOSTS. A source in another repository is written <repository>:<path>.
 
   tools/release_notes_mc.py --id <id> --name <base> --bit <bit> --app <app>
       --bit-commit <sha> --app-commit <sha> --cor-dir <dir> -o INSTALL.md
@@ -43,14 +43,14 @@ CORES = [
          sources="cores/ddt_mandel/mono/core.toml (a large core without an application: no ROM list)"),
     dict(id="vc20", match=("vic-20", "vc20"), title="VIC-20", folder="vc20",
          files="`kernal.bin` 8,192, `basic.bin` 8,192, `char.bin` 4,096 bytes; NTSC: `kernal-ntsc.bin` 8,192", needed="all three; the NTSC Kernal for System Mode NTSC",
-         sources="cores/vc20/app/lib/vc20.cc (roms[], names and sizes); cores/vc20/app/lib/vc20_regs.h"),
+         sources="trx64-mc/vc20:cores/vc20/app/lib/vc20.cc (roms[], names and sizes); trx64-mc/vc20:cores/vc20/app/lib/vc20_regs.h"),
     dict(id="c264", match=("commodore 264", "c264", "c16"), title="Commodore 264 (C16, Plus/4)", folder="c16",
          files="`kernal.bin` and `basic.bin` 16,384 each; Plus/4: `3plus1lo.bin`, `3plus1hi.bin` 16,384 each; NTSC: `kernal-ntsc.bin` 16,384",
          needed="Kernal and Basic; the two function ROMs for the Plus/4; the NTSC Kernal for System Mode NTSC",
-         sources="cores/c264/app/lib/c264.cc (roms[], names and sizes); cores/c264/app/lib/c264_regs.h"),
+         sources="trx64-mc/c264:cores/c264/app/lib/c264.cc (roms[], names and sizes); trx64-mc/c264:cores/c264/app/lib/c264_regs.h"),
     dict(id="amiga1200", match=("amiga 1200",), title="Amiga 1200 (AGA, 68020)", folder="amiga",
          files="any `.rom` of 262,144 or 524,288 bytes (Kickstart); Auto takes 3.1", needed="one Kickstart (3.x for the hard disk)",
-         sources="cores/amiga1200/app/lib/amiga1200.cc (KS_VER_31, folder amiga); coreapp/src/romset.cc"),
+         sources="trx64-mc/amiga:cores/amiga1200/app/lib/amiga1200.cc (KS_VER_31, folder amiga); coreapp/src/romset.cc"),
     dict(id="c64scpu", match=("supercpu",), title="C64 with SuperCPU", folder="c64scpu",
          files="the SuperCPU ROM of 131,072, 65,536 or 262,144 bytes (`scpu64.rom`, `scpu.rom`, `supercpu.rom` or `scpu64-v2.04.rom`); "
                "`basic-901226-01.bin` (8,192), `kernal-901227-03.bin` (8,192), `chargen-901225-01.bin` (4,096); optional: the 1541 ROM "
@@ -60,39 +60,39 @@ CORES = [
     dict(id="c128", match=("commodore 128",), title="Commodore 128", folder="c128",
          files="one system ROM image of 73,728 bytes: `boot0.rom`, `c128.rom`, `c128-system.rom` or `c128_system.rom`; or VICE's six files `basic64-901226-01.bin`, `kernal64-901227-03.bin`, `kernal-318020-05.bin`, `basiclo-318018-04.bin`, `basichi-318019-04.bin`, `chargen-315079-01.bin`",
          needed="the system ROM image",
-         sources="cores/c128/app/lib/c128.cc (roms[]); cores/c128/app/lib/c128_regs.h (C128_ROM_BYTES)"),
+         sources="trx64-mc/c128:cores/c128/app/lib/c128.cc (roms[]); trx64-mc/c128:cores/c128/app/lib/c128_regs.h (C128_ROM_BYTES)"),
     dict(id="pet", match=("commodore pet",), title="Commodore PET", folder="pet",
          files="per model: BASIC (8,192 or 12,288), Editor (2,048), KERNAL (4,096), Characters (2,048 or 4,096) bytes, VICE's file names (`basic-4.901465-23-20-21.bin`, `edit-4-40-n-60Hz.901499-01.bin`, `kernal-4.901465-22.bin`, `characters.901640-01.bin` and the 2 / 1 / 8032 variants) or `basic.bin`, `edit.bin`, `kernal.bin`, `chargen.bin`; optional: disk drive DOS and controller ROMs, SuperPET Waterloo ROMs",
          needed="BASIC, Editor, KERNAL and Characters of the chosen model; the drive and Waterloo ROMs only for those features",
-         sources="cores/pet/app/lib/pet.cc (roms[], names and sizes)"),
+         sources="trx64-mc/pet:cores/pet/app/lib/pet.cc (roms[], names and sizes)"),
     dict(id="amiga", match=("amiga (ocs", "amiga 500"), title="Amiga (OCS/ECS, 68000)", folder="amiga",
          files="any `.rom` of 262,144 or 524,288 bytes (Kickstart); Auto takes 1.3", needed="one Kickstart",
-         sources="cores/amiga/app/lib/amiga.cc (variant table, Kickstart, folder); coreapp/src/romset.cc:39-126; app/loaders/kickstart.cc:11-58"),
+         sources="trx64-mc/amiga:cores/amiga/app/lib/amiga.cc (variant table, Kickstart, folder); coreapp/src/romset.cc:39-126; app/loaders/kickstart.cc:11-58"),
     dict(id="snes", match=("super nintendo",), title="Super Nintendo", folder="snes",
          files="none: the S-SMP's 64 byte boot ROM is embedded in the application",
          needed="nothing",
-         sources="cores/snes/app/lib/snes.cc (spc_ipl); cores/snes/rtl/NOTICE"),
+         sources="trx64-mc/nintendo:cores/snes/app/lib/snes.cc (spc_ipl); trx64-mc/nintendo:cores/snes/rtl/NOTICE"),
     dict(id="nes", match=("nintendo",), title="Nintendo Entertainment System", folder="nes",
          files="none", needed="nothing",
-         sources="cores/nes/app/lib/nes.cc:139-160 (no ROM list in the descriptor)"),
+         sources="trx64-mc/nintendo:cores/nes/app/lib/nes.cc:139-160 (no ROM list in the descriptor)"),
     dict(id="diag", match=("port diagnostics",), title="Port Diagnostics", folder="diag",
          files="none", needed="nothing",
          sources="cores/diag/app/lib/portdiag.cc (the folders `tests/`, `panels/`, `presets/` and `results/` under the core folder); T260 D6, P6; T239.5 D21 (the tests, panels and presets are the repository folder cores/diag/sd; a package and a pre-release carry them as SD/cores/diag/ (SD.zip), diag.cor does not, and a release bundle carries neither the core nor them); cores/diag/mono/core.toml (no ROM, no media)"),
     dict(id="zxnext", match=("spectrum next",), title="ZX Spectrum Next", folder="zxnext",
          files="`next.img`: a whole SD card image (FAT, MBR) with the Next's system files on it (any size the machine reads; it is written back)",
          needed="the image; without it the machine's boot ROM shows its own error",
-         sources="cores/zxnext/app/lib/zxnext.cc (mount_default, sd_card); cores/zxnext/app/lib/zxnext_regs.h"),
+         sources="trx64-mc/sinclair:cores/zxnext/app/lib/zxnext.cc (mount_default, sd_card); trx64-mc/sinclair:cores/zxnext/app/lib/zxnext_regs.h"),
     dict(id="neogeo", match=("neo geo",), title="SNK Neo Geo (MVS / AES)", folder="neogeo",
          files="`sp-s2.sp1` (MVS) or `neo-epo.sp1` (AES) or `uni-bios.rom`, 131,072 bytes each; `000-lo.lo` 65,536 bytes (zoom table); `sfix.sfix` 131,072 bytes; `romsets.xml`",
          needed="one BIOS, the zoom table and the fix ROM; a game set for anything to run",
-         sources="cores/neogeo/app/lib/neogeo.cc (roms); cores/neogeo/app/lib/neoset.cc"),
+         sources="trx64-mc/neogeo:cores/neogeo/app/lib/neogeo.cc (roms); trx64-mc/neogeo:cores/neogeo/app/lib/neoset.cc"),
     dict(id="zx", match=("spectrum",), title="ZX Spectrum 48K / 128K", folder="zx",
          files="`48.rom` 16,384 bytes (48K); `128.rom` 32,768 bytes (128K)", needed="one of the two (each gives its model)",
-         sources="cores/zx/app/lib/zx.cc (roms[]); cores/zx/app/lib/zx_regs.h (the sizes); coreapp/src/romfind.cc (sets)"),
+         sources="trx64-mc/sinclair:cores/zx/app/lib/zx.cc (roms[]); trx64-mc/sinclair:cores/zx/app/lib/zx_regs.h (the sizes); coreapp/src/romfind.cc (sets)"),
     dict(id="cpc", match=("amstrad",), title="Amstrad CPC 464 / 664 / 6128", folder="cpc",
          files="464: `os464.rom`, `basic464.rom`; 664: `os664.rom`, `basic664.rom`, `amsdos.rom`; 6128: `os6128.rom`, `basic6128.rom`, `amsdos.rom` (16,384 bytes each)",
          needed="the files of one model (a disk drive needs `amsdos.rom`)",
-         sources="cores/cpc/app/lib/cpc.cc (roms[]); cores/cpc/app/lib/cpc_regs.h (the sizes); coreapp/src/romfind.cc (sets)"),
+         sources="trx64-mc/cpc:cores/cpc/app/lib/cpc.cc (roms[]); trx64-mc/cpc:cores/cpc/app/lib/cpc_regs.h (the sizes); coreapp/src/romfind.cc (sets)"),
 ]
 
 

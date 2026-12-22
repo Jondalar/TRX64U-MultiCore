@@ -181,12 +181,11 @@ class ReleaseBundleTest(unittest.TestCase):
         self.assertNotIn("diag.cor", open(os.path.join(d, "INSTALL.md"), encoding="utf-8").read())
 
     def test_only_a_core_with_the_sd_key_delivers_a_folder(self):
-        # the lane delivers cores/<id>/<[app] sd> only when the key is set: the A1200's sd/ holds the SD controller's RTL
+        # the lane delivers cores/<id>/<[app] sd> only when the key is set
         def sdk(c):
             return subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "core_toml.py"), "sdk", c, "sd"], capture_output=True, text=True).stdout.strip()
         self.assertEqual(sdk("diag"), "sd")
-        self.assertTrue(os.path.isdir(os.path.join(ROOT, "cores", "amiga1200", "sd")))
-        self.assertEqual(sdk("amiga1200"), "")
+        self.assertEqual(sdk("ddt_mandel"), "")
 
     def test_release_bundle_without_any_sd_file_has_no_sd_zip(self):
         diag, sd = self._diag_inputs()
@@ -212,34 +211,16 @@ class ReleaseBundleTest(unittest.TestCase):
         self.assertEqual(r.returncode, 2, r.stdout[-500:])
 
 
-def core_toml(path):
-    """id and name of a cores/<id>/core.toml (the two keys the notes are matched on)."""
-    out = {}
-    for line in open(path, encoding="utf-8"):
-        m = re.match(r'^(id|name)\s*=\s*"([^"]*)"', line)
-        if m:
-            out[m.group(1)] = m.group(2)
-        if re.match(r'^pipeline\s*=\s*false\b', line):
-            out["off"] = True               # T92 D-17e: out of the pipeline, shipped nowhere
-    return out
-
-
 class InstallNotesTest(unittest.TestCase):
     """INSTALL.md of the bundle: every core has its ROM paragraph and no link leaves the legal domains."""
 
     @classmethod
     def setUpClass(cls):
         cls.d = tempfile.mkdtemp()
-        cls.cores = []
-        cls.off = set()                              # T92 D-17e: pipeline = false, no .cor in a bundle; its table line in the notes stays (code stays)
-        for t in sorted(os.listdir(os.path.join(ROOT, "cores"))):
-            f = os.path.join(ROOT, "cores", t, "core.toml")
-            if not os.path.exists(f):                # a large core (T115 7) has its descriptor under mono/
-                f = os.path.join(ROOT, "cores", t, "mono", "core.toml")
-            if os.path.exists(f) and core_toml(f).get("off"):
-                cls.off.add(core_toml(f)["id"])
-            elif os.path.exists(f):
-                cls.cores.append(core_toml(f))
+        # every core a user starts from a .cor: those of this tree and those that left it (release/external_cores.txt, T336 S9); the notes' table has a line for each
+        import core_toml as CT
+        cls.cores = [{"id": i, "name": n} for i, n in CT.user_cores()]
+        cls.off = set()
         cls.cord = os.path.join(cls.d, "bundle")
         os.makedirs(cls.cord)
         for c in cls.cores:
