@@ -286,7 +286,7 @@ void hc_edit_texts(int first, HcEditTexts *t)
     } else {
         snprintf(t->autol, sizeof(t->autol), "Auto: (none)");
     }
-    snprintf(t->menu, sizeof(t->menu), "Menu: %s", BOOTCFG_PATH);
+    snprintf(t->menu, sizeof(t->menu), "Menu: on the flash disk");
     hc_pos_text(t->pos, sizeof(t->pos), first, cfg.n, hc_nav_edit_rows());
 }
 

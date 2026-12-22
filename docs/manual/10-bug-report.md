@@ -55,7 +55,7 @@ report reads `clock not set`. The host never replaces an older report.
 | Start log | The text of `startlog.txt` on the SD card (the last starts and what the host saw), or `(no startlog.txt on the SD card)` |
 | Log | The last lines that the host application printed: up to 200 lines or 16 KB, whichever is smaller |
 
-10.5.2 The report holds up to 32 KB. A report that does not fit ends with `[report cut: it did not fit]`.
+10.5.2 The report holds up to 107 KB (the log, the start log and one entry for each of up to 256 cores of the menu). A report that does not fit ends with `[report cut: it did not fit]`.
 
 ## 10.6 Withheld data
 

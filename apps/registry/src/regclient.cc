@@ -13,6 +13,18 @@ static void copy(char *d, int cap, const char *s)
     snprintf(d, cap, "%s", s ? s : "");
 }
 
+// T347 D9: the one comparison in flight: the file open, the SHA-256 so far, and what it was opened for (rows can be made again under it: it checks them at every slice).
+struct RcLink {
+    int scan;                      // the next row to look at
+    int ent, row;                  // the entry and the row being compared
+    char cor[FO_PATH_MAX];
+    void *h;
+    uint8_t *buf;
+    sha256_t sha;
+    uint64_t done, size;
+    uint32_t mtime;
+};
+
 const char *rc_result_str(int r)
 {
     switch (r) {
@@ -665,7 +677,7 @@ int cmp_path(const char *a, const char *b) { return strcasecmp(a, b); }
 
 RegClient::RegClient(RcEnv &env)
     : env_(env), nsrc_(0), nent_(0), nrows_(0), nskip_(0), nloose_(0), prog_(0), prog_ctx_(0), aprog_(0), aprog_ctx_(0), batch_(false), watch_(0), read_(0),
-      read_utc_(0), wstep_(0), sess_in_(false)
+      read_utc_(0), wstep_(0), sess_in_(false), link_(0)
 {
     iwhy_[0] = 0;
     memset(src_, 0, sizeof(src_));
@@ -757,6 +769,7 @@ RcResult RegClient::source_add(const char *typed)
 
 RcResult RegClient::source_remove(int i)
 {
+    link_stop();                                                        // T347 D9: a comparison in flight ends with anything that changes rows or files
     if (i < 0 || i >= nsrc_) {
         return RCR_BAD_ROW;
     }
@@ -796,6 +809,7 @@ RcResult RegClient::source_remove(int i)
 
 RcResult RegClient::set_show_test(bool on)
 {
+    link_stop();                                                        // T347 D9: a comparison in flight ends with anything that changes rows or files
     if (!env_.set_show_test(on)) {
         return RCR_SAVE;
     }
@@ -986,6 +1000,8 @@ static void read_free(RcRead *rd)
 
 RegClient::~RegClient()
 {
+    link_stop();
+    free(link_);
     https_close_all();                                              // T331 P1 (#447): F5 closes: the kept TLS connections end
     read_free(read_);
 }
@@ -1028,6 +1044,7 @@ void RegClient::sessions_out()
 
 RcResult RegClient::load()
 {
+    link_stop();                                                        // T347 D9: a comparison in flight ends with anything that changes rows or files
     HttpsGate g;
     sessions_in();
     index_read(&g);
@@ -1240,6 +1257,7 @@ RcResult RegClient::index_read(HttpsGate *g)
 // written; one that got none (the checks, no source, cancelled) changes no row and says why in index_why()
 RcResult RegClient::index_take()
 {
+    link_stop();                                                        // T347 D9: a comparison in flight ends with anything that changes rows or files
     RcRead *rd = read_;
     read_ = 0;
     iwhy_[0] = 0;
@@ -1515,6 +1533,7 @@ void RegClient::list_loose()
 
 void RegClient::refresh()
 {
+    link_stop();                                                        // T347 D9: a comparison in flight ends with anything that changes rows or files
     nrows_ = 0;
     bool test = env_.show_test();
     const char *hostv = env_.host_version();
@@ -1602,6 +1621,129 @@ void RegClient::refresh()
         }
         rows_[b + 1] = t;
     }
+}
+
+// ---- T347 D9: the link of a core that came another way ----------------------------------------------------------------------------------------------
+
+void RegClient::link_stop()
+{
+    if (!link_) {
+        return;
+    }
+    if (link_->h) {
+        env_.fs().close(link_->h);
+        link_->h = 0;
+    }
+    free(link_->buf);
+    link_->buf = 0;
+    link_->scan = 0;
+}
+
+int RegClient::link_step()
+{
+    if (batch_ || read_) {
+        return RCLK_IDLE;
+    }
+    if (!link_) {
+        link_ = (RcLink *)calloc(1, sizeof(RcLink));                    // malloc, as the rest of the app: it links no operator new
+        if (!link_) {
+            return RCLK_IDLE;
+        }
+    }
+    RcLink &L = *link_;
+    FoFs &fs = env_.fs();
+    if (!L.h) {
+        for (; L.scan < nrows_; L.scan++) {
+            const RcRow &r = rows_[L.scan];
+            if (r.entry < 0 || ent_[r.entry].kind != RCK_CORE || !(r.flags & RCF_INSTALLED) || r.mark != RCM_NOSOURCE || !r.installed[0]) {
+                continue;
+            }
+            const RcEntry &e = ent_[r.entry];
+            if (strcmp(e.version, r.installed) && semver_cmp(e.version, r.installed) != 0) {
+                continue;                                              // another version: the index names one, an older core cannot be compared (T347 section 4)
+            }
+            char cor[FO_PATH_MAX], rec[FO_PATH_MAX], text[RC_URL_MAX + 96];
+            snprintf(cor, sizeof(cor), "/%s/cores/%s.cor", r.medium, e.id);
+            snprintf(rec, sizeof(rec), "/%s/cores/%s/%s.source", r.medium, e.id, e.id);
+            uint64_t size = 0;
+            uint32_t mtime = 0;
+            if (!env_.file_date(cor, &size, &mtime) || size != e.size || env_.link_seen(cor, size, mtime) || read_text(fs, rec, text, sizeof(text)) > 0) {
+                continue;                                              // another size, compared before, or a record that names a source this list does not hold: the person's, left alone
+            }
+            void *h = fs.open_read(cor);
+            uint8_t *buf = h ? (uint8_t *)malloc(4096) : 0;
+            if (!buf) {
+                if (h) {
+                    fs.close(h);
+                }
+                continue;
+            }
+            L.h = h;
+            L.buf = buf;
+            L.ent = r.entry;
+            L.row = L.scan++;
+            copy(L.cor, sizeof(L.cor), cor);
+            L.size = size;
+            L.mtime = mtime;
+            L.done = 0;
+            sha256_init(&L.sha);
+            return RCLK_WORK;
+        }
+        return RCLK_IDLE;
+    }
+    if (L.row >= nrows_ || rows_[L.row].entry != L.ent || rows_[L.row].mark != RCM_NOSOURCE) {
+        link_stop();                                                    // the rows were made again under it
+        return RCLK_WORK;
+    }
+    const RcEntry &e = ent_[L.ent];
+    int r = 1;
+    for (uint32_t got = 0; got < RC_LINK_SLICE && r > 0; got += (uint32_t)r) {
+        r = fs.read(L.h, L.buf, 4096);
+        if (r > 0) {
+            sha256_update(&L.sha, L.buf, (uint32_t)r);
+            L.done += (uint32_t)r;
+        }
+    }
+    if (r > 0) {
+        return RCLK_WORK;
+    }
+    uint8_t dig[32];
+    char hex[65] = "";
+    if (r == 0) {
+        sha256_final(&L.sha, dig);
+        sha256_hex(dig, hex);
+    }
+    char cor[FO_PATH_MAX];
+    copy(cor, sizeof(cor), L.cor);
+    const uint64_t size = L.size;
+    const uint32_t mtime = L.mtime;
+    const int ent = L.ent;
+    const bool whole = r == 0 && L.done == e.size && !strcmp(hex, e.sha256);
+    link_stop();
+    uint64_t size2 = 0;
+    uint32_t mtime2 = 0;
+    char folder[FO_PATH_MAX], rec[FO_PATH_MAX], text[RC_URL_MAX + 96];
+    const RcEntry &en = ent_[ent];
+    copy(folder, sizeof(folder), cor);
+    folder[strlen(folder) - 4] = 0;                                     // "<medium>/cores/<id>.cor" -> "<medium>/cores/<id>": the folder of the core, as act() names it
+    snprintf(rec, sizeof(rec), "%s/%s.source", folder, en.id);
+    // the file is the one that was read, and no record came meanwhile: only then is anything written
+    if (!whole || !env_.file_date(cor, &size2, &mtime2) || size2 != size || mtime2 != mtime || read_text(fs, rec, text, sizeof(text)) > 0) {
+        env_.link_remember(cor, size, mtime);
+        return RCLK_WORK;
+    }
+    FoStat st;
+    snprintf(text, sizeof(text), "url=%s\nname=%s\n", src_[en.src].url, src_[en.src].name);
+    if ((!fs.stat(folder, &st) && !fs.make_dir(folder)) || !write_text(fs, rec, text)) {
+        env_.link_remember(cor, size, mtime);                           // not written: not tried again for this file
+        env_.log("registry: a core was the entry's, its source record could not be written");
+        return RCLK_WORK;
+    }
+    char l[200];
+    snprintf(l, sizeof(l), "registry: %s %s is the file of %s: source record written (bound)", en.id, en.version, src_[en.src].name);
+    env_.log(l);
+    refresh();
+    return RCLK_LINKED;
 }
 
 // ---- the actions ------------------------------------------------------------------------------------------------------------------------------
@@ -1877,6 +2019,7 @@ RcResult RegClient::fetch(const RcEntry &e, const char *dir, const char *part_pa
 
 RcResult RegClient::act(int row, bool menu, RcOutcome *o)
 {
+    link_stop();                                                        // T347 D9: a comparison in flight ends with anything that changes rows or files
     memset(o, 0, sizeof(*o));
     if (row < 0 || row >= nrows_ || rows_[row].entry < 0 || ent_[rows_[row].entry].kind != RCK_CORE) {
         return RCR_BAD_ROW;
@@ -1980,6 +2123,7 @@ int RegClient::update_count() const
 // The rows keep their order over act(): refresh() runs once at the end, so the marks of the cores not yet reached are those of the start.
 RcResult RegClient::update_all(RcAllOutcome *o)
 {
+    link_stop();                                                        // T347 D9: a comparison in flight ends with anything that changes rows or files
     memset(o, 0, sizeof(*o));
     o->total = update_count();
     int k = 0;
@@ -2027,6 +2171,7 @@ RcResult RegClient::download(int row, RcOutcome *o) { return act(row, false, o);
 
 RcResult RegClient::remove(int row, RcOutcome *o)
 {
+    link_stop();                                                        // T347 D9: a comparison in flight ends with anything that changes rows or files
     memset(o, 0, sizeof(*o));
     if (row < 0 || row >= nrows_ || (rows_[row].entry >= 0 && ent_[rows_[row].entry].kind != RCK_CORE)) {
         return RCR_BAD_ROW;
@@ -2074,6 +2219,7 @@ RcResult RegClient::remove(int row, RcOutcome *o)
 
 RcResult RegClient::install_host(int row, RcOutcome *o)
 {
+    link_stop();                                                        // T347 D9: a comparison in flight ends with anything that changes rows or files
     memset(o, 0, sizeof(*o));
     if (row < 0 || row >= nrows_ || rows_[row].entry < 0 || ent_[rows_[row].entry].kind != RCK_HOST) {
         return RCR_BAD_ROW;

@@ -140,7 +140,7 @@ const char *hc_nav_key(int view);
 // The state of the boot menu lives here and nowhere else (T192.2 P1). The screen reads it through hc_cfg() (const) and changes it only through the commands
 // below; each command is the old call path of hostui.cc (bootcfg_*, then the save), with the same result. Pure C++11: the file comes through HcPlatform.
 struct HcPlatform {
-    int (*cfg_load)(char *buf, int cap);                 // Flash:/boot.cfg: its length, -1 when it cannot be read (the flash disk may not be mounted yet)
+    int (*cfg_load)(char *buf, int cap);                 // Flash:/boot.cfg: its length; -1 when it is there or may be and cannot be read (the flash disk may not be mounted yet, a read failed); -2 when it is certainly not there (the flash disk is mounted and has no such file). Only -2 lets the host go on without it; defaults are never written over a boot.cfg that exists
     bool (*cfg_save)(const char *text, int n);
     void (*cfg_changed)(void);                           // the entries or the default are about to be saved: whatever the screen armed on a row does not hold any more
     StartFs *fs;                                         // the file system the entries are checked on (stat, open); the core never touches a file but through it
@@ -155,24 +155,39 @@ struct HcPlatform {
     // handed over: gideon = the core is a stock firmware (a start that writes the store: a large .cor of origin foreign or backup, a .cfw/.ue2), defaults = D3; say/ctx:
     // the start's progress, for the one line the panel shows while the store is saved or written. false: *why, nothing is started. null: none
     bool (*seesaw)(const char *cor_path, bool gideon, bool defaults, int (*say)(int step, int pct, const char *msg, void *ctx), void *ctx, const char **why);
+    // T347 D1: Flash:/trx/menu.cfg, the list of the menu (boot.cfg holds the settings only). list_load: its length, -1 when it cannot be read (it may be there: the flash disk is late, a read
+    // failed), -2 when it is certainly not there (the flash disk is mounted and has no such file). list_save: makes the folder, writes the file and reads it back; true only when it holds the
+    // text. Both null: the platform has no list file and boot.cfg holds the whole menu (the old format; benches that test the settings).
+    int (*list_load)(char *buf, int cap);
+    bool (*list_save)(const char *text, int n);
+    // list_load returns the list that counts (menulist.h: menu.cfg when whole, else menu.new when whole, else what can be read); list_save replaces it safely (the new list is written and read
+    // back before the old one goes). list_keep: the list as it is now is copied to menu.bak (true: done, or nothing there). Null: none.
+    bool (*list_keep)(void);
 };
 void hc_init(const HcPlatform *p);
+void hc_ent_alloc_set(void *(*alloc)(size_t n, size_t each));   // the allocator of the entry table (calloc); for a test that makes it fail. The table made so far is freed.
 StartFs *hc_fs(void);                                  // the file system the entries are checked on (null: none given)
 uint32_t hc_now_ms(void);                              // the platform clock (0 when none is given)
 
-enum HcResult { HCR_OK = 0, HCR_REFUSED, HCR_SAVE_FAILED };     // HCR_SAVE_FAILED: the change is made in memory, boot.cfg could not be written
+enum HcResult { HCR_OK = 0, HCR_REFUSED, HCR_SAVE_FAILED };     // HCR_SAVE_FAILED: the change is made in memory, the boot menu could not be written
 
 const BootCfg &hc_cfg(void);
-bool hc_cfg_loaded(void);                                // boot.cfg was read
+bool hc_cfg_loaded(void);                                // boot.cfg (and the list, menu.cfg) was read
 bool hc_cfg_edited(void);                                // the person changed the menu: a late boot.cfg must not overwrite it
 void hc_cfg_clear(void);                                 // the start state: empty, not loaded
 void hc_cfg_reset(const char *text);                     // the start state of a bench: empty, then `text` (null: nothing), loaded
-bool hc_cfg_try_load(int *save = 0);                     // reads boot.cfg; true when it was read. The old `video=` moves to host.cfg once (then boot.cfg is written: *save = HCR_OK / HCR_SAVE_FAILED, else HCR_REFUSED).
-unsigned hc_cfg_saves(void);                              // how often boot.cfg was written since the start: a caller that ran something compares before and after
-int hc_cfg_save(void);                                   // writes boot.cfg (HCR_OK / HCR_SAVE_FAILED); marks the menu as edited by the person
-bool hc_cfg_readback_ok(int i);                          // boot.cfg as the board holds it now has as many entries as the menu and the same name at i
+bool hc_cfg_try_load(int *save = 0);                     // reads boot.cfg and menu.cfg; true when they were read (false, nothing changed, nothing written: a list that cannot be read yet, T347 D3, S6). `core=` lines of boot.cfg win over menu.cfg and move to it (written and read back first, then boot.cfg without them).
+                                                         // The old `video=` moves to host.cfg once (then boot.cfg is written). *save = the result of those writes: HCR_OK / HCR_SAVE_FAILED, else HCR_REFUSED.
+unsigned hc_cfg_saves(void);                              // how often the menu was written since the start: a caller that ran something compares before and after
+int hc_cfg_save(void);                                   // writes menu.cfg, then boot.cfg when it needs it (HCR_OK / HCR_SAVE_FAILED); marks the menu as edited by the person
+bool hc_cfg_readback_ok(int i);                          // the list as the board holds it now (menu.cfg, or boot.cfg while the list is there) has as many entries as the menu and the same name at i
 
-int hc_entry_move(int i, int dir);                       // dir -1 up, +1 down; the default follows
+// T347 D5: a change of the ORDER is written when the keys have rested for HC_ORDER_REST_MS, when F7 is left, and before a core starts; add, remove, rename and the default are written at once (and take the order with them).
+#define HC_ORDER_REST_MS 1000
+int hc_entry_move(int i, int dir);                       // dir -1 up, +1 down; the default follows; in memory at once, written later (HCR_OK)
+bool hc_order_pending(void);                             // a move that is not written yet
+int hc_order_flush(void);                                // writes it now: HCR_OK / HCR_SAVE_FAILED (it stays pending); HCR_REFUSED when nothing was pending
+int hc_order_tick(void);                                 // the loop's call: writes when the last move is HC_ORDER_REST_MS old; HCR_SAVE_FAILED once per failure (it is tried again every HC_ORDER_REST_MS), else HCR_REFUSED
 int hc_entry_default(int i);
 int hc_entry_defcfg(int i, const char *name);           // T198 D8: the entry's default config ("" = none); HCR_REFUSED for a name config_name_ok refuses
 void hc_last_follow(const char *from, const char *to);  // T290 D8: the config recorded for the core started last follows a rename (to = the new name) or a delete (""); written only when it was `from`
@@ -227,6 +242,7 @@ struct HcStartHooks {
     void (*lap)(void *ctx, const char *what);   // null `what`: start the stopwatch; else log "<what> in N ms"
     void (*before_jump)(void *ctx, bool full);  // a direct start puts its overlay text away
     void *ctx;
+    void (*cfg_failed)(void *ctx);              // the moved order could not be written before the start: the screen says so, the start goes on (null: none)
 };
 struct HcStartOutcome {
     bool staged;                    // the file was read and accepted (a failure after it is not the entry's fault)

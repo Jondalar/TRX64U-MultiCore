@@ -54,6 +54,7 @@ struct HcDlView {
 };
 void hc_dl_geometry(int rows);                                              // the rows the screen's window holds
 void hc_dl_enter(void);                                                     // F5 opens: reg_open, the kept list (D10), and the read behind it at the first F5 of a start
+bool hc_dl_link(void);                                                      // T347 D9, when no key is near: one slice of the comparison of a core that came by ZIP, package or FTP with the registry's entry; true: a row changed (the page is drawn again)
 bool hc_dl_poll(void);                                                      // D10, each pass of the screen's loop: true when the page is to be drawn again
 void hc_dl_leave(void);                                                     // F5 is left: the question ends, reg_close
 void hc_dl_view(HcDlView *v);

@@ -341,6 +341,9 @@ void hc_nav_set_br_mode(int mode) { g_nav.br_mode = mode; }
 void hc_nav_go(int v)
 {
     HcNav &n = g_nav;
+    if (n.view == HCV_EDIT && v != HCV_EDIT) {
+        hc_order_flush();                     // T347 D5: F7 is left: a moved order is written now (a failure is noted by the loop's retry)
+    }
     n.view = v;
     plat_arm_drop();
     hc_note_clear();

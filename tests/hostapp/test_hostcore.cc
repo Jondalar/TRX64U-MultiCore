@@ -13,6 +13,8 @@
 #include <utility>
 #include <vector>
 #include "bootcfg.h"
+#include "menulist.h"
+#include <map>
 
 // the stubs of hostcore_stubs.cc
 extern int stub_pic_calls, stub_pic_last, stub_keep_calls, stub_protect, stub_ftp, stub_load_default_calls, stub_video_sys, stub_video_hdmi;
@@ -154,10 +156,11 @@ static void resolve()
 
 // ---- the boot menu commands (T192.2-S2): each one equals the old call path of hostui.cc on the same boot.cfg ----------------------------------------------
 static std::string g_disk;                 // what the board's boot.cfg holds
-static bool g_disk_ok = true, g_disk_save_ok = true;
+static bool g_disk_ok = true, g_disk_save_ok = true, g_disk_absent;   // g_disk_ok false: boot.cfg is there or may be and cannot be read (-1); g_disk_absent: certainly not there (-2)
 static int g_saves, g_changed;
 static int p_load(char *buf, int cap)
 {
+    if (g_disk_absent) return -2;
     if (!g_disk_ok) return -1;
     int n = (int)g_disk.size() < cap ? (int)g_disk.size() : cap;
     memcpy(buf, g_disk.data(), n);
@@ -197,7 +200,7 @@ static const char *FIXTURE =
 
 static std::string fmt(const BootCfg &c)
 {
-    char b[BOOT_MAX * 260 + 128];
+    static char b[BOOT_LIST_TEXT_MAX];
     int n = bootcfg_format(&c, b, sizeof(b));
     return n < 0 ? std::string() : std::string(b, n);
 }
@@ -207,7 +210,7 @@ static void commands()
     static const HcPlatform plat = { p_load, p_save, p_changed, 0, 0, 0, 0, p_sload, p_ssave };
     hc_init(&plat);
     BootCfg ref;
-    auto fresh = [&]() { bootcfg_init(&ref); bootcfg_parse(&ref, FIXTURE); state_reset(); hc_cfg_reset(FIXTURE); g_saves = g_changed = 0; g_disk.clear(); g_disk_ok = g_disk_save_ok = true; };
+    auto fresh = [&]() { bootcfg_init(&ref); bootcfg_parse(&ref, FIXTURE); state_reset(); hc_cfg_reset(FIXTURE); g_saves = g_changed = 0; g_disk.clear(); g_disk_ok = g_disk_save_ok = true; g_disk_absent = false; };
 
     // the start state: empty, not loaded, not edited; a reset loads
     hc_cfg_clear();
@@ -218,8 +221,9 @@ static void commands()
     // move: the old path was bootcfg_move then the save
     fresh();
     bootcfg_move(&ref, 1, -1);
-    CHECK(hc_entry_move(1, -1) == HCR_OK && fmt(hc_cfg()) == fmt(ref) && g_disk == fmt(ref) && g_saves == 1 && g_changed == 1 && hc_cfg_edited());
+    CHECK(hc_entry_move(1, -1) == HCR_OK && fmt(hc_cfg()) == fmt(ref) && g_disk.empty() && g_saves == 0 && g_changed == 1 && hc_cfg_edited() && hc_order_pending());   // T347 D5: in memory, written later
     CHECK(hc_cfg().def == 0);                                                 // the default follows
+    CHECK(hc_order_flush() == HCR_OK && g_disk == fmt(ref) && g_saves == 1 && !hc_order_pending() && hc_order_flush() == HCR_REFUSED);
     // default
     fresh();
     ref.def = 2;
@@ -287,7 +291,7 @@ static void commands()
     {
         BootCfg app;                                                          // the core application's round trip
         bootcfg_parse(&app, g_disk.c_str());
-        char t[BOOT_MAX * 260 + 128];
+        static char t[BOOT_LIST_TEXT_MAX];
         int tn = bootcfg_format(&app, t, sizeof(t));
         CHECK(tn > 0);
         g_disk.assign(t, tn);
@@ -309,7 +313,7 @@ static void commands()
     fresh();
     g_disk_save_ok = false;
     bootcfg_move(&ref, 2, -1);
-    CHECK(hc_entry_move(2, -1) == HCR_SAVE_FAILED && fmt(hc_cfg()) == fmt(ref) && g_disk.empty() && hc_cfg_edited());
+    CHECK(hc_entry_move(2, -1) == HCR_OK && hc_order_flush() == HCR_SAVE_FAILED && fmt(hc_cfg()) == fmt(ref) && g_disk.empty() && hc_cfg_edited() && hc_order_pending());   // the move stays in memory and pending
 
     // try_load: nothing readable yet = false and nothing changed; then the file is read, a late boot.cfg is not "edited"
     hc_cfg_clear();
@@ -371,6 +375,7 @@ static int g_abort_at, g_pn;                        // progress() answers "abort
 static bool g_key_abort, g_nested;                  // the last key check says abort; the first progress call tries a second start
 static std::string g_nested_why;
 static HcStartHooks g_h;
+static int g_cfg_failed;
 
 static void ev(const std::string &s) { stub_calls.push_back(s); }
 static int h_progress(int step, int pct, const char *, void *)
@@ -389,6 +394,7 @@ static void h_pause(void *, int ms) { ev("pause " + std::to_string(ms)); }
 static void h_settle(void *) { ev("settle"); }
 static void h_lap(void *, const char *w) { ev(w ? std::string("lap ") + w : std::string("lap start")); }
 static void h_before(void *, bool full) { ev(full ? "before_jump full" : "before_jump core"); }
+static void h_cfg_failed(void *) { g_cfg_failed++; ev("cfg_failed"); }
 
 struct SeqRun {
     std::string calls, why;
@@ -405,7 +411,7 @@ static std::string join(const std::vector<std::string> &v)
 static SeqRun run_seq(bool full, bool trusted, bool verify, int mode, int abort_at = 0, bool key_abort = false, const char *path = "/SD/a.cor")
 {
     static BootEntry be;
-    g_h = { h_progress, h_abort_key, h_pause, h_settle, h_lap, h_before, 0 };
+    g_h = { h_progress, h_abort_key, h_pause, h_settle, h_lap, h_before, 0, h_cfg_failed };
     stub_calls.clear();
     g_pn = 0;
     g_abort_at = abort_at;
@@ -639,7 +645,7 @@ static void boot_behaviour()
     hc_init(&plat);
     char cfgn[CONFIG_NAME_MAX + 1];
     static const char *TXT = "direct=1\ndefault=1\ncore=/SD/a.cor|Alpha|aa|100|7|1\ncore=/SD/b.cor|Beta|bb|200|8|2|nice\ncore=/SD/c.cor|Gamma|cc|300|9|3\n";
-    auto fresh = [&](const char *t) { state_reset(); hc_cfg_reset(t); g_saves = g_changed = 0; g_disk.clear(); g_disk_ok = g_disk_save_ok = true; };
+    auto fresh = [&](const char *t) { state_reset(); hc_cfg_reset(t); g_saves = g_changed = 0; g_disk.clear(); g_disk_ok = g_disk_save_ok = true; g_disk_absent = false; };
     // S8, S9: Auto starts the default entry with its auto config; an entry with none starts plain; no default, no core
     fresh(TXT);
     CHECK(hc_boot_target(cfgn, sizeof(cfgn)) == 1 && !strcmp(cfgn, "nice"));
@@ -655,7 +661,7 @@ static void boot_behaviour()
     g_saves = 0; g_state_saves = 0;
     HcStartEntry e = { "/SD/c.cor", true, 0, false, "Games" };
     stub_lock_ok = true;
-    g_h = { h_progress, h_abort_key, h_pause, h_settle, h_lap, h_before, 0 };
+    g_h = { h_progress, h_abort_key, h_pause, h_settle, h_lap, h_before, 0, h_cfg_failed };
     HcStartOutcome oc;
     g_abort_at = 0; g_pn = 0; g_key_abort = false; g_nested = false;
     try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
@@ -766,6 +772,503 @@ static void seesaw_wiring()
     stub_cor_origin = 0;
 }
 
+
+// ---- T347: the list in Flash:/trx/menu.cfg (S1 - S7) -----------------------------------------------------------------------------------------------------
+// The board's two files and the writes in the order they happen. A cut: after g_budget writes (boot.cfg or menu.cfg) every write fails and changes nothing.
+// The flash drive as a RAM disk with power cuts (menulist.cc runs on it, as on the board over the FoFs): `budget` mutating operations (open for writing, each chunk written, remove,
+// rename, make folder) succeed, every later one fails and the chunk being written when the power goes is stored half. `cap`: the bytes the drive holds (a full drive).
+// `lie`: a write the drive says it kept and did not (the last byte of every chunk is dropped). `unreadable`: the files are there and cannot be read.
+struct MemFs : FoFs {
+    struct H { std::string path; size_t pos; bool w; };
+    std::map<std::string, std::string> files;
+    std::map<std::string, bool> dirs;
+    int budget = -1, ops = 0;
+    size_t cap = (size_t)-1;
+    bool lie = false, unreadable = false;
+    std::string deny;                                       // a file of this name cannot be opened for writing
+    bool tick() { ops++; return budget < 0 || ops <= budget; }
+    size_t used() const { size_t k = 0; for (auto &f : files) k += f.second.size(); return k; }
+    bool stat(const char *path, FoStat *st)
+    {
+        auto f = files.find(path);
+        if (f != files.end()) { st->dir = false; st->size = f->second.size(); return true; }
+        if (dirs.count(path)) { st->dir = true; st->size = 0; return true; }
+        return false;
+    }
+    int dir_entries(const char *) { return 0; }
+    bool free_bytes(const char *, uint64_t *b) { *b = 1u << 30; return true; }
+    bool same_volume(const char *, const char *) { return true; }
+    void *open_read(const char *path)
+    {
+        if (!files.count(path) || unreadable) return 0;
+        return new H{ path, 0, false };
+    }
+    void *open_write(const char *path)
+    {
+        if (!tick() || deny == path) return 0;
+        files[path] = "";
+        return new H{ path, 0, true };
+    }
+    int read(void *hh, void *buf, uint32_t n)
+    {
+        H *h = (H *)hh;
+        std::string &b = files[h->path];
+        size_t k = b.size() - h->pos < n ? b.size() - h->pos : n;
+        memcpy(buf, b.data() + h->pos, k);
+        h->pos += k;
+        return (int)k;
+    }
+    bool write(void *hh, const void *buf, uint32_t n)
+    {
+        std::string &b = files[((H *)hh)->path];
+        size_t keep = n;
+        bool ok = tick();
+        if (!ok) keep = n / 2;                               // the power goes in the middle of the chunk
+        if (lie && ok && keep > 0) keep--;
+        if (used() + keep > cap) { keep = cap > used() ? cap - used() : 0; ok = false; }
+        b.append((const char *)buf, keep);
+        return ok;
+    }
+    bool close(void *hh) { delete (H *)hh; return true; }
+    bool remove(const char *path) { if (!tick()) return false; return files.erase(path) > 0; }
+    bool rename(const char *from, const char *to)
+    {
+        if (!tick() || !files.count(from) || files.count(to)) return false;
+        files[to] = files[from];
+        files.erase(from);
+        return true;
+    }
+    bool make_dir(const char *p) { if (!tick()) return false; dirs[p] = true; return true; }
+    std::string get(const char *path) { return files.count(path) ? files[path] : std::string(); }
+    bool has(const char *path) { return files.count(path) != 0; }
+};
+static MemFs g_fs;
+static int g_budget = -1, g_writes, g_keeps;           // g_budget: after this many writes of the host (boot.cfg or the list, whole) every write fails and changes nothing
+static std::string g_wlog;                           // 'L' menu.cfg, 'B' boot.cfg, in order
+static uint32_t g_clock;
+static uint32_t q_now() { return g_clock; }
+static bool q_cut(char kind) { g_wlog += kind; g_writes++; return g_budget >= 0 && g_writes > g_budget; }
+static bool q_bsave(const char *t, int n) { if (q_cut('B')) return false; g_disk.assign(t, n); return true; }
+static bool q_lsave(const char *t, int n) { if (q_cut('L')) return false; return menulist_save(&g_fs, t, n); }
+static int q_lload(char *buf, int cap) { return menulist_load(&g_fs, buf, cap); }
+static bool q_lkeep() { g_keeps++; return menulist_keep(&g_fs); }
+static std::string lfile() { return g_fs.get(MENUCFG_PATH); }
+static int count_of(const std::string &s, const char *w) { int k = 0; for (size_t p = s.find(w); p != std::string::npos; p = s.find(w, p + 1)) k++; return k; }
+
+// The boot.cfg of 0.3.6: n entries, default d, a default config on entry 3, behaviour Menu, S-Video.
+static BootCfg g_old;
+static std::string old_boot(int n, int d)
+{
+    bootcfg_init(&g_old);
+    for (int i = 0; i < n; i++) {
+        char nm[48], pa[96], hs[65];
+        snprintf(nm, sizeof(nm), "Entry %d", i);
+        snprintf(pa, sizeof(pa), "/SD/cores/e%d.cor", i);
+        snprintf(hs, sizeof(hs), "%064x", i + 1);
+        bootcfg_add(&g_old, nm, pa, hs, 1000 + i, 77 + i, 5 + i);
+    }
+    g_old.def = d;
+    if (n > 3) bootcfg_set_defcfg(&g_old, 3, "Games");
+    g_old.boot = BOOT_MENU;
+    g_old.vid_av = 2;
+    static char t[BOOT_LIST_TEXT_MAX];
+    int tn = bootcfg_format(&g_old, t, sizeof(t));
+    return tn < 0 ? std::string() : std::string(t, tn);
+}
+static std::string list_text(const BootCfg &c)
+{
+    static char t[BOOT_LIST_TEXT_MAX];
+    int n = bootcfg_format_list(&c, t, sizeof(t));
+    return n < 0 ? std::string() : std::string(t, n);
+}
+static void world(const std::string &boot, const char *list)
+{
+    g_disk = boot;
+    g_disk_ok = true;
+    g_disk_save_ok = true;
+    g_fs = MemFs();
+    g_fs.dirs["/Flash/trx"] = true;
+    if (list) g_fs.files[MENUCFG_PATH] = list;
+    g_budget = -1;
+    g_keeps = 0;
+    g_disk_absent = false;
+    g_writes = 0;
+    g_wlog.clear();
+    g_clock = 0;
+    state_reset();
+    hc_cfg_clear();
+}
+
+static void menu256()
+{
+    static const HcPlatform plat = { p_load, q_bsave, p_changed, 0, 0, q_now, 0, p_sload, p_ssave, 0, 0, 0, q_lload, q_lsave, q_lkeep };
+    hc_init(&plat);
+
+    // S3: a boot.cfg of 0.3.6 (32 entries, a default, a default config): the same menu; menu.cfg holds the list, boot.cfg none; the list is written before boot.cfg loses its lines
+    std::string b32 = old_boot(32, 5);
+    std::string ref32 = list_text(g_old);
+    static BootCfg ref;
+    world(b32, 0);
+    CHECK(hc_cfg_try_load() && hc_cfg().n == 32 && hc_cfg().def == 5 && hc_cfg().boot == BOOT_MENU && hc_cfg().vid_av == 2 && !strcmp(hc_cfg().e[3].defcfg, "Games"));
+    CHECK(list_text(hc_cfg()) == ref32 && lfile() == ref32 && count_of(lfile(), "core=") == 32);
+    CHECK(g_disk.find("core=") == std::string::npos && g_disk.find("default=-1\n") != std::string::npos && g_disk.find("direct=0\n") != std::string::npos && g_wlog == "LB" && !hc_cfg_edited());
+    hc_cfg_clear();
+    CHECK(hc_cfg_try_load() && list_text(hc_cfg()) == ref32 && hc_cfg().boot == BOOT_MENU && g_wlog == "LB");     // the next start reads menu.cfg and writes nothing
+
+    // S4: a cut after each single write of the move: the next start has the whole list
+    for (int k = 0; k <= 3; k++) {
+        world(b32, 0);
+        g_budget = k;
+        hc_cfg_clear();
+        hc_cfg_try_load();
+        g_budget = -1;
+        if (k == 1) CHECK(lfile() == ref32 && g_disk.find("core=") != std::string::npos);                          // menu.cfg written, boot.cfg still has the lines: the lines win, the same list
+        if (k == 0) CHECK(!g_fs.has(MENUCFG_PATH) && g_disk == b32);                                                         // nothing written: the lines are the list
+        hc_cfg_clear();
+        CHECK(hc_cfg_try_load() && hc_cfg().n == 32 && list_text(hc_cfg()) == ref32);
+    }
+
+    // S5: an installer writes a boot.cfg with core= lines beside an old menu.cfg: the installer's list is the menu
+    std::string b3 = old_boot(3, 0);
+    std::string ref3 = list_text(g_old);
+    world(b3, "# TRX64 boot menu list\ndefault=1\ncore=/SD/old1.cor|Old one|||0\ncore=/SD/old2.cor|Old two|||0\n");
+    CHECK(hc_cfg_try_load() && hc_cfg().n == 3 && !strcmp(hc_cfg().e[0].name, "Entry 0") && list_text(hc_cfg()) == ref3 && lfile() == ref3 && g_disk.find("core=") == std::string::npos);
+
+    // S6: menu.cfg cannot be read (the flash disk is late): no empty menu, nothing written, nothing taken as edited; a certainly absent menu.cfg is an empty list
+    world(b32, 0);
+    g_disk = "# TRX64 boot menu\ncountdown=0\ndirect=1\ndefault=-1\nvideo=-1,-1\n";
+    g_fs.files[MENUCFG_PATH] = ref32;
+    g_fs.unreadable = true;
+    CHECK(!hc_cfg_try_load() && !hc_cfg_loaded() && hc_cfg().n == 0 && g_writes == 0);
+    CHECK(hc_entry_add("x", "/SD/x.cor", "", 1, 1, 1) == HCR_SAVE_FAILED && g_writes == 0 && !hc_cfg_edited() && lfile() == ref32);     // an add before the list was read overwrites nothing
+    g_fs.unreadable = false;
+    CHECK(hc_cfg_try_load() && hc_cfg().n == 32 && list_text(hc_cfg()) == ref32 && g_writes == 0);
+    world(g_disk, 0);
+    CHECK(hc_cfg_try_load() && hc_cfg_loaded() && hc_cfg().n == 0 && g_writes == 0);                                  // absent for sure: empty, and nothing written to say so
+    world(g_disk, ref32.c_str());
+    g_disk_absent = true;                                                                                              // boot.cfg gone, the list on the drive: the list is kept
+    CHECK(hc_cfg_try_load() && hc_cfg().n == 32 && g_writes == 0);
+    world(g_disk, 0);
+    g_disk_absent = true;
+    CHECK(!hc_cfg_try_load() && !hc_cfg_loaded() && g_writes == 0);                                                    // nothing there at all (a first start): not loaded, as before
+
+    world(g_disk, 0);
+    g_disk_absent = true;                                                                                              // a first start: nothing there, the person adds two cores: both are written
+    CHECK(!hc_cfg_try_load() && hc_entry_add("a", "/SD/a.cor", "", 1, 1, 1) == HCR_OK && hc_entry_add("b", "/SD/b.cor", "", 1, 1, 1) == HCR_OK && count_of(lfile(), "core=") == 2);
+    // S1, S2: 256 entries are added, stored and read back; the 257th is refused; boot.cfg holds no core= line, is under 200 bytes and tells the core application S-Video
+    world("", 0);
+    hc_cfg_reset("direct=1\n");
+    hc_av_set(2);
+    for (int i = 0; i < BOOT_MAX; i++) {
+        char nm[48], pa[96];
+        snprintf(nm, sizeof(nm), "Core %d", i);
+        snprintf(pa, sizeof(pa), "/SD/cores/c%d.cor", i);
+        CHECK(hc_entry_add(nm, pa, "", 10 + i, 1, 1) == HCR_OK);
+    }
+    CHECK(hc_cfg().n == 256 && BOOT_MAX == 256 && hc_entry_add("one too many", "/SD/y.cor", "", 1, 1, 1) == HCR_REFUSED && hc_cfg().n == 256);
+    CHECK(g_disk.size() < 200 && g_disk.find("core=") == std::string::npos && bootcfg_text_av(g_disk.c_str()) == 2 && count_of(lfile(), "core=") == 256 && count_of(g_wlog, "B") == 1);
+    CHECK(hc_cfg_readback_ok(255) && hc_cfg_readback_ok(0));
+    hc_cfg_clear();
+    CHECK(hc_cfg_try_load() && hc_cfg().n == 256 && hc_cfg().def == 0 && !strcmp(hc_cfg().e[255].name, "Core 255") && hc_cfg().vid_av == 2);
+    {
+        BootCfg *c32 = (BootCfg *)calloc(1, offsetof(BootCfg, e) + BOOT_CORE_MAX * sizeof(BootEntry));      // the core application's reader: 32 entries of a BootCfg, a boot.cfg of this host has none
+        bootcfg_parse(c32, g_disk.c_str(), BOOT_CORE_MAX);
+        CHECK(c32->n == 0 && c32->cap == BOOT_CORE_MAX && c32->vid_av == 2 && c32->def == -1);
+        free(c32);
+    }
+
+    // S7: a move over 100 rows writes the file once: when the keys rest for a second; an F7 left or a start in between writes at once and takes the order
+    world(old_boot(120, 7), 0);
+    hc_cfg_try_load();
+    g_wlog.clear();
+    for (int i = 0; i < 100; i++) {
+        g_clock += 10;
+        CHECK(hc_entry_move(i, +1) == HCR_OK);
+    }
+    CHECK(g_wlog.empty() && hc_order_pending() && !strcmp(hc_cfg().e[100].name, "Entry 0") && hc_cfg().def == 6);                       // the default (Entry 7) follows its entry up by one
+    g_clock += 999;
+    CHECK(hc_order_tick() == HCR_REFUSED && g_wlog.empty());                                                           // not yet a second
+    g_clock += 1;
+    CHECK(hc_order_tick() == HCR_OK && g_wlog == "L" && !hc_order_pending() && hc_order_tick() == HCR_REFUSED);        // one write, the list only
+    bootcfg_init(&ref);
+    { std::string lf_ = lfile(); bootcfg_parse_list(&ref, lf_.c_str()); }
+    CHECK(ref.n == 120 && !strcmp(ref.e[100].name, "Entry 0") && !strcmp(ref.e[0].name, "Entry 1") && ref.def == hc_cfg().def);
+    // a failed write is tried again every second, and noted once
+    g_wlog.clear();
+    hc_entry_move(5, -1);
+    g_clock += 1000;
+    g_budget = 0;
+    g_writes = 0;
+    CHECK(hc_order_tick() == HCR_SAVE_FAILED && hc_order_pending());
+    g_clock += 1000;
+    CHECK(hc_order_tick() == HCR_REFUSED && hc_order_pending());
+    g_budget = -1;
+    g_clock += 1000;
+    CHECK(hc_order_tick() == HCR_OK && !hc_order_pending());
+    // a start right after a move: the order is written before anything is staged
+    g_wlog.clear();
+    hc_entry_move(0, +1);
+    SeqRun r = run_seq(true, false, false, HC_START_MENU);
+    CHECK(g_wlog == "L" && !hc_order_pending() && r.jumped);
+    { std::string lf_ = lfile(); bootcfg_parse_list(&ref, lf_.c_str()); }
+    CHECK(!strcmp(ref.e[1].name, "Entry 1") && !strcmp(ref.e[0].name, hc_cfg().e[0].name));
+    // an add or a remove takes a pending order with it (one write)
+    g_wlog.clear();
+    hc_entry_move(2, +1);
+    CHECK(hc_entry_remove(10) == HCR_OK && g_wlog == "L" && !hc_order_pending());
+}
+
+// ---- T347 review: the list survives a power cut at every single file operation, a full drive, a broken core= line, a boot.cfg that cannot be read --------------------------
+static const HcPlatform &safe_plat()
+{
+    static const HcPlatform plat = { p_load, q_bsave, p_changed, 0, 0, q_now, 0, p_sload, p_ssave, 0, 0, 0, q_lload, q_lsave, q_lkeep };
+    return plat;
+}
+static void menu_safe()
+{
+    hc_init(&safe_plat());
+    char one[BOOT_LIST_TEXT_MAX + 1];
+
+    // 3: the file operations of one list write, in order (the log of MemFs's mutating calls is its ops counter); a cut after every single one: the restart has a whole list, the old or the new
+    world(old_boot(100, 7), 0);
+    CHECK(hc_cfg_try_load() && hc_cfg().n == 100);
+    const std::string A = list_text(hc_cfg());
+    CHECK(lfile() == A && bootcfg_list_complete(A.c_str()) && !g_fs.has(MENUNEW_PATH) && !g_fs.has(MENUBAK_PATH));
+    const MemFs S0 = g_fs;                                   // menu.cfg = A
+    const std::string disk0 = g_disk;
+    g_fs = S0;
+    hc_cfg_clear();
+    CHECK(hc_cfg_try_load());
+    g_fs.ops = 0;
+    CHECK(hc_entry_rename(50, "Renamed fifty") == HCR_OK);
+    const int K = g_fs.ops;
+    const std::string B = list_text(hc_cfg());
+    CHECK(B != A && lfile() == B && !g_fs.has(MENUNEW_PATH) && K >= 6);       // open, chunks, remove, rename: 100 lines are more than one chunk
+    int saw_old = 0, saw_new = 0;
+    for (int k = 0; k <= K; k++) {
+        g_fs = S0;
+        g_disk = disk0;
+        hc_cfg_clear();
+        g_fs.ops = 0;
+        CHECK(hc_cfg_try_load());
+        g_fs.ops = 0;
+        g_fs.budget = k;
+        int r = hc_entry_rename(50, "Renamed fifty");
+        g_fs.budget = -1;                                     // the power is back
+        hc_cfg_clear();
+        const bool ok = hc_cfg_try_load();
+        const std::string now = list_text(hc_cfg());
+        CHECK(ok && hc_cfg().n == 100 && (now == A || now == B));
+        CHECK(r != HCR_OK || now == B);                       // a save that answered "done" is on the drive
+        saw_old += now == A;
+        saw_new += now == B;
+        // the next change after the restart settles what the cut left and writes on: a whole menu.cfg, no menu.new
+        CHECK(hc_entry_rename(3, "After the cut") == HCR_OK && !g_fs.has(MENUNEW_PATH) && bootcfg_list_complete(lfile().c_str()));
+        hc_cfg_clear();
+        CHECK(hc_cfg_try_load() && !strcmp(hc_cfg().e[3].name, "After the cut") && hc_cfg().n == 100);
+    }
+    CHECK(saw_old >= 3 && saw_new >= 2);                      // cuts before the removal give the old list, after the removal the new one (from menu.new or menu.cfg)
+
+    // what a restart finds with the files in each state (menu.cfg missing, empty or cut short beside a whole menu.new)
+    std::string cut = B.substr(0, B.size() / 2);
+    old_boot(5, 0);
+    const std::string W5 = list_text(g_old);                 // a whole list of 5 beside a menu.cfg with all its 100 lines and no end= line (the last line is what a cut takes)
+    const std::string noend = A.substr(0, A.rfind("end="));
+    struct { const char *what; bool cfg; std::string cfgtext; bool nw; std::string newtext; const std::string *want; } st[] = {
+        { "menu.cfg missing, menu.new whole", false, "", true, B, &B },
+        { "menu.cfg empty, menu.new whole", true, "", true, B, &B },
+        { "menu.cfg cut short, menu.new whole", true, cut, true, B, &B },
+        { "menu.cfg without end= (more lines), menu.new whole", true, noend, true, W5, &W5 },
+        { "both whole: menu.cfg counts", true, A, true, B, &A },
+        { "menu.cfg whole, menu.new cut short", true, A, true, cut, &A },
+    };
+    for (auto &c : st) {
+        world(old_boot(100, 7), 0);
+        g_disk = "# TRX64 boot menu\ncountdown=0\ndirect=0\ndefault=-1\nvideo=-1,-1\n";
+        g_fs.files.clear();
+        if (c.cfg) g_fs.files[MENUCFG_PATH] = c.cfgtext;
+        if (c.nw) g_fs.files[MENUNEW_PATH] = c.newtext;
+        CHECK(hc_cfg_try_load() && list_text(hc_cfg()) == *c.want && g_writes == 0);
+        if (list_text(hc_cfg()) != *c.want) printf("  (state: %s)\n", c.what);
+    }
+    // no whole file: the entries that can be read are taken, nothing is written on load, and the first write keeps the cut file as menu.bak
+    world(old_boot(100, 7), 0);
+    g_disk = "# TRX64 boot menu\ncountdown=0\ndirect=0\ndefault=-1\nvideo=-1,-1\n";
+    g_fs.files[MENUCFG_PATH] = cut;
+    g_fs.ops = 0;
+    CHECK(hc_cfg_try_load() && hc_cfg().n > 10 && hc_cfg().n < 100 && g_writes == 0 && g_fs.ops == 0 && g_fs.get(MENUCFG_PATH) == cut && g_keeps == 0);
+    const int nread = hc_cfg().n;
+    CHECK(hc_entry_rename(0, "First write") == HCR_OK && g_keeps == 1 && g_fs.get(MENUBAK_PATH) == cut && bootcfg_list_complete(lfile().c_str()) && !g_fs.has(MENUNEW_PATH));
+    hc_cfg_clear();
+    CHECK(hc_cfg_try_load() && hc_cfg().n == nread);
+    // an empty menu.cfg and a missing menu.new: no entry, nothing written
+    world(old_boot(100, 7), 0);
+    g_disk = "direct=1\ndefault=-1\nvideo=-1,-1\n";
+    g_fs.files[MENUCFG_PATH] = "";
+    CHECK(hc_cfg_try_load() && hc_cfg().n == 0 && g_writes == 0 && g_fs.get(MENUCFG_PATH).empty());
+
+    // a full drive and a drive that keeps less than it says: the write fails, menu.cfg is untouched, no menu.new stays
+    world(old_boot(100, 7), 0);
+    hc_cfg_try_load();
+    g_fs.cap = g_fs.used() + 500;                             // room for a part of the new list only
+    CHECK(hc_entry_rename(50, "Renamed fifty") == HCR_SAVE_FAILED && lfile() == A && !g_fs.has(MENUNEW_PATH) && hc_cfg_edited());
+    g_fs.cap = (size_t)-1;
+    g_fs.lie = true;
+    CHECK(hc_entry_rename(51, "Renamed fifty-one") == HCR_SAVE_FAILED && lfile() == A && !g_fs.has(MENUNEW_PATH));
+    g_fs.lie = false;
+    CHECK(hc_entry_rename(52, "Renamed fifty-two") == HCR_OK && bootcfg_list_complete(lfile().c_str()) && list_text(hc_cfg()) == lfile());   // the memory holds all three changes; the retry writes them
+    // the old menu.cfg that cannot be removed stays whole
+    world(old_boot(100, 7), 0);
+    hc_cfg_try_load();
+    g_fs.ops = 0;
+    g_fs.budget = 0;
+    CHECK(menulist_save(&g_fs, "x", 1) == false && lfile() == A && !g_fs.has(MENUNEW_PATH));
+    g_fs.budget = -1;
+
+    // 1: a core= line of boot.cfg that gives no entry (cut, broken) beside a 100-entry menu.cfg: the menu is menu.cfg's, nothing is written
+    world(old_boot(100, 7), 0);
+    hc_cfg_try_load();
+    const std::string L100 = lfile();
+    const char *bad[] = { "core=/SD/a.cor|Alp", "core=/SD/broken", "core=" };
+    for (const char *b : bad) {
+        world(std::string("direct=1\ndefault=-1\nvideo=-1,-1\n") + b + "\n", L100.c_str());
+        CHECK(hc_cfg_try_load() && hc_cfg().n == 100 && lfile() == L100 && g_writes == 0 && list_text(hc_cfg()) == L100);
+        CHECK(hc_entry_rename(1, "Next") == HCR_OK && hc_cfg().n == 100);
+    }
+    world(std::string("direct=1\ndefault=-1\nvideo=-1,-1\ncore=/SD/broken\n"), L100.c_str());
+    g_fs.unreadable = true;                                   // ... and when menu.cfg cannot be read: wait, write nothing
+    CHECK(!hc_cfg_try_load() && !hc_cfg_loaded() && g_writes == 0 && hc_cfg().n == 0);
+    CHECK(hc_entry_add("x", "/SD/x.cor", "", 1, 1, 1) == HCR_SAVE_FAILED && g_fs.files[MENUCFG_PATH] == L100);
+    g_fs.unreadable = false;
+    CHECK(hc_cfg_try_load() && hc_cfg().n == 100);
+
+    // 2: the installer's lines replace a menu.cfg that differs: the old one is kept once as menu.bak; the same list keeps nothing; a copy that cannot be made does not stop the move
+    std::string b3 = old_boot(3, 0);
+    std::string ref3 = list_text(g_old);
+    world(b3, L100.c_str());
+    CHECK(hc_cfg_try_load() && hc_cfg().n == 3 && lfile() == ref3 && g_fs.get(MENUBAK_PATH) == L100 && g_keeps == 1 && g_disk.find("core=") == std::string::npos);
+    hc_cfg_clear();
+    CHECK(hc_cfg_try_load() && hc_cfg().n == 3 && g_fs.get(MENUBAK_PATH) == L100);      // the next start: no lines, no second copy
+    world(b3, ref3.c_str());
+    CHECK(hc_cfg_try_load() && g_keeps == 0 && !g_fs.has(MENUBAK_PATH));                // a menu.cfg equal to the installer's list: nothing to keep
+    world(b3, L100.c_str());
+    g_fs.files[MENUBAK_PATH] = "an earlier copy";
+    g_fs.deny = MENUBAK_PATH;
+    CHECK(hc_cfg_try_load() && hc_cfg().n == 3 && lfile() == ref3 && g_fs.get(MENUBAK_PATH) == "an earlier copy" && g_disk.find("core=") == std::string::npos);
+    world(b3, 0);
+    CHECK(hc_cfg_try_load() && g_keeps == 0 && !g_fs.has(MENUBAK_PATH));                 // no menu.cfg: nothing to keep
+
+    // 4: a boot.cfg that exists and cannot be read is no absent one: the host waits, takes no defaults and writes nothing; only "certainly absent" goes on without it
+    world(old_boot(40, 3), 0);
+    hc_cfg_try_load();
+    const std::string L40 = lfile();
+    const std::string D40 = g_disk;
+    world(D40, L40.c_str());
+    g_disk_ok = false;
+    stub_load_default_calls = 0;
+    CHECK(!hc_cfg_try_load() && !hc_cfg_loaded() && hc_cfg().n == 0 && g_writes == 0 && stub_load_default_calls == 0);
+    CHECK(hc_entry_add("x", "/SD/x.cor", "", 1, 1, 1) == HCR_SAVE_FAILED && g_writes == 0 && g_disk == D40 && lfile() == L40);
+    g_disk_ok = true;
+    CHECK(hc_cfg_try_load() && hc_cfg().n == 40 && hc_cfg().boot == BOOT_MENU && g_writes == 0);   // the drive answers: its boot.cfg is read, not replaced by defaults
+    world(D40, L40.c_str());
+    g_disk_absent = true;
+    CHECK(hc_cfg_try_load() && hc_cfg().n == 40);             // certainly absent, the list is there: the list is the menu
+
+    // 9: the longest core= line the fields can make fits: 256 of them are written, read back and proven whole; the core application's buffer keeps its size
+    CHECK(BOOT_LINE_MAX == 278 && BOOT_TEXT_MAX == 32 * 260 + 128 && BOOT_LIST_TEXT_MAX == 256 * 278 + 128);
+    world("direct=1\n", 0);
+    hc_cfg_reset("direct=1\n");
+    const std::string nm47(47, 'N'), pa95(95, 'P'), hs64(64, 'a'), cf32(32, 'C');
+    for (int i = 0; i < BOOT_MAX; i++) {
+        std::string p = pa95;
+        snprintf(&p[0], 8, "/SD/%03d", i);
+        p[7] = 'P';
+        CHECK(hc_entry_add(nm47.c_str(), p.c_str(), hs64.c_str(), 4294967295u, 4294967295u, 0xffffffffu, 0) == HCR_OK && hc_entry_defcfg(i, cf32.c_str()) == HCR_OK);
+    }
+    {
+        static char t[BOOT_LIST_TEXT_MAX];
+        int n = bootcfg_format_list(&hc_cfg(), t, sizeof(t));
+        const char *line = strstr(t, "core=");
+        CHECK(n > 0 && line && (int)(strchr(line, '\n') - line) + 1 == BOOT_LINE_MAX && n <= BOOT_LIST_TEXT_MAX - 1);
+    }
+    CHECK(hc_cfg().n == 256 && bootcfg_list_complete(lfile().c_str()));
+    hc_cfg_clear();
+    CHECK(hc_cfg_try_load() && hc_cfg().n == 256 && strlen(hc_cfg().e[255].path) == 95 && !strcmp(hc_cfg().e[255].defcfg, cf32.c_str()) && hc_cfg().e[255].size == 4294967295u && hc_cfg().e[255].hdr == 0xffffffffu);
+    (void)one;
+
+    // 8: the moved order cannot be written before a start: the screen is told, the core starts all the same
+    world(old_boot(120, 7), 0);
+    hc_cfg_try_load();
+    hc_entry_move(0, +1);
+    g_budget = 0;
+    g_writes = 0;
+    g_cfg_failed = 0;
+    SeqRun r = run_seq(true, false, false, HC_START_MENU);
+    CHECK(g_cfg_failed == 1 && has(r.calls, "cfg_failed") && r.jumped && hc_order_pending());
+    g_budget = -1;
+    hc_entry_move(1, +1);
+    g_cfg_failed = 0;
+    r = run_seq(true, false, false, HC_START_MENU);
+    CHECK(g_cfg_failed == 0 && r.jumped && !hc_order_pending());
+}
+
+// ---- T347 review 7: without the entry table every entry is unknown and nothing is kept --------------------------------------------------------------------------------
+static void *no_memory(size_t, size_t) { return 0; }
+static void ent_alloc()
+{
+    static NoFs fs;
+    static const HcPlatform plat = { p_load, p_save, p_changed, &fs, 0, 0 };
+    hc_init(&plat);
+    hc_ent_alloc_set(no_memory);
+    hc_cfg_reset("direct=1\ndefault=0\ncore=/SD/cores/a.cor|A||0|0|00000000\ncore=/SD/cores/b.cor|B||0|0|00000000\n");
+    hc_entry_origin(0, 7);
+    CHECK(hc_einfo(0).origin == 0 && hc_est(0) == ES_UNKNOWN && hc_est(1) == ES_UNKNOWN && !hc_efull(0));
+    hc_entry_origin(1, 9);
+    CHECK(hc_einfo(0).origin == 0 && hc_einfo(1).origin == 0 && hc_einfo(200).origin == 0);       // the shared object is never kept: one entry's write is not another's state
+    hc_lazy_reset();
+    hc_lazy_window(0, 1);
+    HcLazy z;
+    int guard = 0;
+    while (hc_lazy_step(false, 0, &z) && guard++ < 20) {
+    }
+    CHECK(guard < 20 && hc_est(0) == ES_UNKNOWN && hc_est(1) == ES_UNKNOWN);
+    hc_ent_alloc_set(0);                                       // memory again: the table is made at the next use
+    hc_entry_origin(0, 7);
+    CHECK(hc_einfo(0).origin == 7 && hc_einfo(1).origin == 0);
+    hc_ent_alloc_set(0);
+}
+
+// ---- T347 S8: a start with 256 entries reads the same rows as one with 32: the default, the cursor and the rows on the screen --------------------------------------------
+static void lazy256()
+{
+    static NoFs fs;
+    static const HcPlatform plat = { p_load, p_save, p_changed, &fs, 0, 0 };
+    hc_init(&plat);
+    auto run = [&](int n, int *units) {
+        std::string t = "direct=1\ndefault=0\n";
+        for (int i = 0; i < n; i++) {
+            char l[96];
+            snprintf(l, sizeof(l), "core=/SD/cores/e%d.cor|E%d||0|0|00000000\n", i, i);
+            t += l;
+        }
+        hc_cfg_reset(t.c_str());
+        hc_lazy_reset();
+        hc_lazy_window(0, 9);
+        fs.opens = fs.stats = 0;
+        HcLazy z;
+        *units = 0;
+        while (hc_lazy_step(false, 0, &z)) {
+            (*units)++;
+        }
+    };
+    int u32, u256;
+    run(32, &u32);
+    const int o32 = fs.opens, s32 = fs.stats;
+    run(256, &u256);
+    CHECK(hc_cfg().n == 256 && o32 > 0 && fs.opens == o32 && fs.stats == s32 && u256 == u32);
+    CHECK(hc_est(9) == ES_UNKNOWN && hc_est(255) == ES_UNKNOWN && hc_est(8) == ES_MISSING);       // the rows beyond the window are not read
+}
+
 int main()
 {
     find_keys();
@@ -777,6 +1280,10 @@ int main()
     entries();
     boot_behaviour();
     seesaw_wiring();
+    menu256();
+    menu_safe();
+    lazy256();
+    ent_alloc();
     printf("test_hostcore: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

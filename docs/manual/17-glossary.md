@@ -15,7 +15,8 @@
 | `.u2a` | An application file that a core or the File Browser starts: `unzip.u2a`. They lie in `cores/apps` (2.7.1). The registry client `registry.u2a` lies in `/Flash/trx` (6.1.5) |
 | Config | A named copy of the settings of one core and of its mounted media, a file in `cores/<name>/configs/` (2.7.1) |
 | Common application | The one application that runs most cores: file browser, settings, menu |
-| `boot.cfg` | The boot menu, stored in `/Flash` |
+| `boot.cfg` | The settings of the boot menu, stored in `/Flash` |
+| `menu.cfg` | The list of the boot menu (up to 256 cores), stored in `/Flash/trx` |
 | Backup `.cor` | The old firmware as a large `.cor`, written by the installer. The boot menu shows the badge `backup`. **R** restores it (9.4) |
 | Backup (`TRXBK_<date>_nnn.BIN`) | The raw copy of the flash that the installer writes before it writes the flash (2.4.4) |
 | Restore bundle (`TRXBK_<date>_nnn.CFW`) | The installable package of the state before the install (14.3) |

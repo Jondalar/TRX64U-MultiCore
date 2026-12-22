@@ -136,7 +136,7 @@ date. The host compares the bitstream with the flash file at every start.
 | `Partial core from 0.3.x: get its large version in F5 Download.` | The `.cor` holds a partial bitstream of 0.3.x |
 | `refused: not a usable bundle` | The file is damaged or not a bundle |
 | `refused: <reason>` | The firmware image is not usable, or a large `.cor` failed the check |
-| `cannot add: the menu is full or the name has a '|'` | The menu holds 32 entries, or the name has the character `\|` |
+| `cannot add: the menu is full or the name has a '|'` | The menu holds 256 entries, or the name has the character `\|` |
 
 ## 5.5 Start once
 
@@ -193,7 +193,7 @@ another medium copies the file as above, then deletes the original.
 files exist), `the file system refused`.
 
 5.6.7 `Flash:/boot.cfg` is the boot menu. The host does not copy, move or delete it here. The note reads
-`Flash:/boot.cfg is the boot menu itself and is not copied or moved here`.
+`Flash:/boot.cfg is the boot menu itself and is not copied or moved here`. The same holds for its list, `Flash:/trx/menu.cfg`, and for `Flash:/trx/menu.new`, the copy the list is written to first (8.9.7).
 
 ## 5.7 Delete
 

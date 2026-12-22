@@ -116,7 +116,7 @@ does not know is left out, the step runs without it and the console names the li
 3. Select the `.cor` or `.cfw`. The right panel shows the manifest of the file (5.3).
 4. Press **A**.
 
-3.3.2 The host checks the bundle (SHA-256). The note line reads `<name> is in the boot menu`. The menu holds up to 32
+3.3.2 The host checks the bundle (SHA-256). The note line reads `<name> is in the boot menu`. The menu holds up to 256
 entries.
 
 3.3.3 The host refuses a partial core of 0.3.x: this host starts large cores only. The note line says why (5.4.5).

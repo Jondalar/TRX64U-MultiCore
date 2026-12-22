@@ -19,6 +19,9 @@ static const char *name(int ctx, int act)
     return b[i];
 }
 
+static int g_saves;
+static bool lp_save(const char *, int) { g_saves++; return true; }
+
 int main()
 {
     // ---- the default: every list context takes + - Page Down Page Up as a page
@@ -109,6 +112,22 @@ int main()
     CHECK(hc_nav_settings_act(HCA_LIST_PAGE_UP, 8) && hc_nav().ssel == 0, "settings: a page back goes to the first row (%d)", hc_nav().ssel);
     hc_nav_set_nsel(0);
     CHECK(hc_nav_wifi_act(HCA_LIST_PAGE_DOWN, 6) && hc_nav().nsel == 5, "wifi page: a page goes to the last row (%d)", hc_nav().nsel);
+    // T347 D5: a move in the editor is in memory; F7 left writes it, another view change does not
+    {
+        static const HcPlatform plat = { 0, lp_save };
+        hc_init(&plat);
+        g_saves = 0;
+        hc_nav_test_view(HCV_EDIT, 0, 0);
+        hc_entry_move(0, +1);
+        CHECK(hc_order_pending() && g_saves == 0, "the move is not written yet (%d writes)", g_saves);
+        hc_nav_go(HCV_EDIT);
+        CHECK(hc_order_pending() && g_saves == 0, "F7 again leaves nothing");
+        hc_nav_go(HCV_MENU);
+        CHECK(!hc_order_pending() && g_saves == 1, "F7 left: written once (%d writes)", g_saves);
+        hc_entry_move(0, +1);
+        hc_nav_go(HCV_BROWSE);
+        CHECK(hc_order_pending() && g_saves == 1, "a move made outside F7 waits for the rest or a start");
+    }
     printf("test_listpage: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }
