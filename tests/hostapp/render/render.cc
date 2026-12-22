@@ -27,6 +27,15 @@ static void page_pick(int row)
     hostui_test_key(KEY_RETURN);
 }
 
+// The real logo of a core id: cores/<id>/logo/icon.rgb565 of this tree, and for a core that left the tree (T336 S9) the frozen copy tests/hostapp/render/logos/<id>.rgb565
+static void logo_path(char *dst, size_t n, const char *logo_dir, const char *id)
+{
+    snprintf(dst, n, "%s/%s/logo/icon.rgb565", logo_dir ? logo_dir : ".", id);
+    FILE *f = fopen(dst, "rb");
+    if (f) { fclose(f); return; }
+    snprintf(dst, n, "%s/../tests/hostapp/render/logos/%s.rgb565", logo_dir ? logo_dir : ".", id);
+}
+
 static void scenarios(const char *out)
 {
     char p[512];
@@ -279,7 +288,7 @@ static void scenarios(const char *out)
             if (!strcmp(id, "trx64"))        // no core directory since T115 D12, the logo is an extra of tools/core_logos
                 snprintf(lp, sizeof(lp), "%s/../tools/core_logos/trx64/icon.rgb565", ld ? ld : ".");
             else
-                snprintf(lp, sizeof(lp), "%s/%s/logo/icon.rgb565", ld ? ld : ".", id);
+                logo_path(lp, sizeof(lp), ld, id);
             FILE *lf = fopen(lp, "rb");
             bool got = lf && fread(logo, 2, 1024, lf) == 1024;
             if (lf) fclose(lf);
@@ -294,7 +303,7 @@ static void scenarios(const char *out)
         // the control: the same bundle with a damaged icon record shows the text tile and not the picture
         uint16_t amiga[1024];
         char lp[600];
-        snprintf(lp, sizeof(lp), "%s/amiga/logo/icon.rgb565", ld ? ld : ".");
+        logo_path(lp, sizeof(lp), ld, "amiga");
         FILE *lf = fopen(lp, "rb");
         CHECK(lf && fread(amiga, 2, 1024, lf) == 1024);
         if (lf) fclose(lf);
