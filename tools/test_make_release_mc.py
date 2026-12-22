@@ -220,7 +220,6 @@ class InstallNotesTest(unittest.TestCase):
         # every core a user starts from a .cor: those of this tree and those that left it (release/external_cores.txt, T336 S9); the notes' table has a line for each
         import core_toml as CT
         cls.cores = [{"id": i, "name": n} for i, n in CT.user_cores()]
-        cls.off = set()
         cls.cord = os.path.join(cls.d, "bundle")
         os.makedirs(cls.cord)
         for c in cls.cores:
@@ -245,7 +244,7 @@ class InstallNotesTest(unittest.TestCase):
         self.assertEqual(self.err, "", "a core without ROM notes warns on stderr")
 
     def test_every_repo_core_has_its_own_table_line(self):
-        self.assertEqual({x["id"] for x in N.CORES}, {c["id"] for c in self.cores} | self.off)
+        self.assertEqual({x["id"] for x in N.CORES}, {c["id"] for c in self.cores})
         for c in self.cores:
             self.assertIs(N.core_of(c["name"]), self.table_line(c), "core.toml name %r" % c["name"])
 

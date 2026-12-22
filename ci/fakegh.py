@@ -118,6 +118,10 @@ class FakeGH:
                 try:
                     self._handle(method)
                 except Exception:
+                    if gh.releases is not None:           # a failure the test did not ask for: say where, so it is not read as the API's 500
+                        import sys
+                        import traceback
+                        traceback.print_exc(file=sys.stderr)
                     self._send(500, {"message": "the fake failed"})
 
             def do_GET(self):
