@@ -615,7 +615,7 @@ control cf_copy_keepbad corefolder.cc 's/        fs->remove(dst);//' test_corefo
 control cf_overwrite romfind.cc 's/        lack\[i\] = !have;/        lack[i] = true;/' test_corefolder.cc $CF
 control cf_start_cfg start.cc 's/if (!corefolder_cfg(c->cor_path, c->cfg_path, sizeof(c->cfg_path))) {/if (!handover_cfg_path(c->cor_path, c->cfg_path, sizeof(c->cfg_path))) {/' test_corefolder.cc $CF
 
-# T148 D7: the ROM table the host application's maintenance page reads is the descriptors' RomSpecs; a stale copy is a red run
+# T148 D7: the ROM table the host application's maintenance page reads (T336 S9: plain data for the cores that left the tree) holds the rows this tree's descriptors generate; a stale copy is a red run
 t_romreq() {
   build "$T/gen_romreq" "$TST/gen_romreq.cc" $DESCS
   "$T/gen_romreq" > "$T/romreq_shared.inc"
