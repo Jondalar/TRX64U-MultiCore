@@ -44,11 +44,11 @@ Read in the code of `integration` on 2026-12-23 (counts by a script over `.cc`/`
 
 - **D1 Inside the SDK, not beside it** (Alex). The containers replace code; nothing is added next to it.
 - **D2 The old code goes in the same release.** Not finished while one screen still scrolls by itself: a fourth mechanism beside the three would be worse than today.
+- **D3 Four containers** (Alex, 2026-12-23: "I think that is enough"): *List* (rows from a source, sections, a detail panel for the selected row, keys and foot, find), *Form* (settings: label and value, choices, text entry), *Dialog* (question,
+  message, pick one), *Progress* (one bar or steps, cancel). A page is a container with a title, a data source and actions.
 
 To be discussed, one at a time:
 
-- **The containers.** Proposed: *List* (rows from a source, sections, a detail panel for the selected row, keys and foot, find), *Form* (settings: label and value, choices, text entry), *Dialog* (question, message, pick one), *Progress* (one bar or
-  steps, cancel). A page is a container with a title, a data source and actions.
 - **The order of the move,** screen by screen, so that every step can be shipped: the host first or a core first.
 - **How the main loop is split** into the part everybody needs and the part of a core (P5).
 
