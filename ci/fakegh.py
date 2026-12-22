@@ -113,17 +113,24 @@ class FakeGH:
                     return self._send(201, {"name": name, "digest": "sha256:" + dig, "size": len(data)})
                 return self._send(404, {"message": "no route %s %s" % (method, path)})
 
+            def _guarded(self, method):
+                # a test that breaks the fake on purpose (gh.releases = None: "the API answers 500") gets the 500 it asks for, not a traceback of the server thread on stderr
+                try:
+                    self._handle(method)
+                except Exception:
+                    self._send(500, {"message": "the fake failed"})
+
             def do_GET(self):
-                self._handle("GET")
+                self._guarded("GET")
 
             def do_POST(self):
-                self._handle("POST")
+                self._guarded("POST")
 
             def do_PATCH(self):
-                self._handle("PATCH")
+                self._guarded("PATCH")
 
             def do_DELETE(self):
-                self._handle("DELETE")
+                self._guarded("DELETE")
 
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
         self.base = "http://127.0.0.1:%d" % self.server.server_address[1]
