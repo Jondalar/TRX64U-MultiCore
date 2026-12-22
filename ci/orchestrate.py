@@ -16,7 +16,7 @@
   ci/orchestrate.py check
         ci/children.txt against the workflow files, pipeline.yml and matrix.yml; every bench of ci/sims.txt has exactly one owner in ci/sims.lane
 
-The table: ci/children.txt (child, workflow, when). A child id is "<child>" or "<child>/<target>" (sim/host, cor/large:amiga1200).
+The table: ci/children.txt (child, workflow, when). A child id is "<child>" or "<child>/<target>" (sim/host, cor/large:diag).
 """
 import json, os, re, sys
 

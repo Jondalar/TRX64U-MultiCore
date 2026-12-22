@@ -5,8 +5,8 @@
                                     the plan of the diff base..head (base none = no base known: everything is named; --branch B or
                                     GITHUB_REF_NAME / the checkout decides the scope: main, integration, integ-*, release/* and tags build everything
                                     that changed (D2.6-8), any other branch only the cores it touches plus the host (D2 addendum))
-  ci/plan.py has <plan.json> <target>      exit 0 when the plan names the target ("host", "large:amiga1200", "aux", "app:core", ...), the lane runs
-                                           ("lane:host", "lane:large:amiga1200") or "fundamental" (full benches); a missing plan file names everything
+  ci/plan.py has <plan.json> <target>      exit 0 when the plan names the target ("host", "large:diag", "aux", "app:core", ...), the lane runs
+                                           ("lane:host", "lane:large:diag") or "fundamental" (full benches); a missing plan file names everything
   ci/plan.py limit <kind> [plan.json]      minutes one Vivado run of kind host|aux|large may take (plan, else ci/targets.txt)
   ci/plan.py show <plan.json>              the human summary
   ci/plan.py lanes                         the lanes of this tree, one per line: host, large:<id>
