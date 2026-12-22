@@ -208,3 +208,9 @@ about the throughput of a large read; T322 does not analyse it.
 - No board measurement (outside this task): the NAC per CMD17, the USB throughput, the real GBA load time.
 - The RISC-V cycle numbers of the CRC loop and the copy are estimates; no RISC-V compiler is installed on the Mac.
 - `tests/sd_meas/` is not part of the pipeline; `tests/sd_meas/run.sh` runs it on the Mac in seconds.
+
+### 5.7 Writing (2026-12-22)
+
+Alex asked whether a copy by FTP and one from USB to SD are equally slow. The research above looked at reading only. Read in the code: `SdCard::write` (`sd_card.cc:336`) sends one CMD24 per 512-byte sector and
+waits after each until the card is done (`sdio_write_block`, `sdio.cc:148`, up to 600000 polls). There is no CMD25 (multi-block write). Both ways end there, so the SD card limits both. Not measured on the board.
+Option 2 of 5.4 therefore covers both directions: CMD18 for reading and CMD25 for writing. It matters more than a card reader's speed suggests: the SD card sits inside the case and nobody takes it out for a copy.
