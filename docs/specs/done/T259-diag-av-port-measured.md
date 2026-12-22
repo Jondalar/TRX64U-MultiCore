@@ -331,6 +331,9 @@ No negative controls in the benches (T174 D5.4, T239.3 D30: negative tests only 
   b0 = 1), the port takes the pixel layer's scan-out (`x_*`, the path of D21's menu) instead of the VIC's raster; while HDMI shows the
   VIC, the VIC's raster as before. Every other large core has one picture, so D21 already gives it the rule. Built in P7, before the merge of
   #186 (Alex, 2026-11-29: "gerne mit rein", to: in P7 before the merge, or a step of its own after it).
+  **Withdrawn 2026-12-20** (Alex, after #453, translated: "Then we take D25 back again, please ... and we leave it in the backlog like that"):
+  the A/V port may again show the chip HDMI does not show, so the C128 gives two pictures on two monitors as the real machine does.
+  In the backlog (#453, label c128), no release named; until it is built the port follows HDMI as above.
 - **D26 (Alex, 2026-11-30, after the 4096 ring did not fit, translated: "Ok, then the NeoGeo core gets a note that NO A/V is
   possible, and that's it").** The Neo Geo has no A/V output: a note in the manual (11.16.5) and on the wiki's Cores page; S13 for
   the Neo Geo is closed by this decision, not by a board pass. The gateware stays as built (the 2048 ring).

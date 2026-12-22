@@ -1,7 +1,7 @@
 # T332 — Every Commodore core has the 1541, the 1571 and the 1581, from one drive in the gateware and one drive library in the app
 
-**Status:** PROPOSED (2026-12-20, Alex).
-**Repo:** TRX64U-MultiCore. The gateware drive is shared in `cores/common/`. The app side lives in the drive library `app/lib/cbm1541/`. Each core
+**Status:** DONE (2026-12-22): built in all four cores, board passed for S3 and the start of each; S1, S2, S5 on the model only, S7 with the testers (Alex's decision, §5).
+**Repo:** `trx64-mc/c128`, `c264`, `vc20`, `c64scpu` (T336) and `trx64-mc/sdk-foundation`. The gateware drive is the same files in each core's `cores/common/`. The app side lives in the drive library `app/lib/cbm1541/`. Each core
 gets a few lines in its `desc.toml` and its `layer2_<id>.v`.
 **Number:** T332.
 **Origin:** Alex, 2026-12-20, on #449 ("C264: add 1571", a Lemon64 report: "I noticed that I could not mount D71 images"), translated: "didn't we want
@@ -37,7 +37,7 @@ Parts:
   BRAM, and check that they still route and meet timing.
 - **P3 ROMs:** the 1541, 1571 and 1581 ROM rows (stock and JiffyDOS, VICE's names as T289 says) come from the library. Each core names in its
   `desc.toml` only which models it offers. The three `drive_rom_pick.h` copies go.
-- **P4 Model choice:** one "Drive model" row from the library: Auto, 1541, 1571, 1581, so the user can choose (#424). What Auto picks is open (Q1).
+- **P4 Model choice:** one "Drive model" row from the library: Auto, 1541, 1571, 1581, so the user can choose (#424). What Auto picks: D3.
   A model without its ROM says what is missing.
 - **P5 Media:** every core in scope mounts and creates d64, g64, d71, g71 and d81 for the models it offers (T122 creates blank images), and the
   library refuses an image the chosen model cannot read with a message that names the model to choose.
@@ -62,7 +62,7 @@ Scenario S3: C128 lets the user choose the drive (#424)
   Given the C128 core with 1541, 1571 and 1581 ROMs in its folder
   When  the drive model is set to 1541 and the machine starts in C64 mode
   Then  the drive reports as a 1541 (the status line names it) and a C64 game that fails on the 1571 loads
-  And   Auto in C128 mode gives the 1571
+  And   Auto in C128 mode gives the 1571, in C64 mode the 1541
 
 Scenario S4: C64 SCPU loads from a .d71
   Given the C64 SCPU core with 1571.rom, drive model 1571
@@ -84,7 +84,14 @@ Scenario S6: area (P2)
 - D1 (Alex, 2026-12-20): one gateware drive (Gideon's `mm_drive`) and one app library for 1541/1571/1581 in every Commodore 8-bit core, as T239 D10
   said. One issue per core.
 - D2 (Alex, 2026-12-20): the build waits until 0.3.6 is out.
-- Q1 (open, for Alex): what Auto picks per core and mode (today the C128 takes the 1571 when its ROM is there).
+- D3 (Alex, 2026-12-21, on Q1; translated): "Exactly. 1. The machine sets it at first, and otherwise the medium." Auto starts with the drive that belongs
+  to the machine: the C128 in 128 mode the 1571, in C64 mode the 1541; C264, VC-20 and C64 SCPU the 1541. A mounted `.d71`/`.g71` moves Auto to the 1571, a
+  `.d81` to the 1581, when its ROM is there; a missing ROM is named (S5). A fixed choice (1541, 1571, 1581) stays.
+
+- D4 (Alex, 2026-12-21, translated: "Then just do that along with it, as proposed"): the RESET line of the IEC port. Read from the code: C128, C264, VC-20 and
+  C64 SCPU pass ATN, CLK and DATA through to the port (the C128 SRQ too) and read RESET, but `top.v` ties `IEC_RESET_O` to 0, so a real drive never sees a reset
+  of the machine. Each of the four cores drives it during a reset of the machine, as the original does.
+  Scenario S7: with a real 1541 on the port, Reset in the menu makes the drive reset (its motor and LED start as at power-on). Board step.
 
 ## §4 Out
 
@@ -94,4 +101,31 @@ Scenario S6: area (P2)
 
 ## §5 Built
 
-(empty)
+- 2026-12-21, trx64-mc/c128 `ad73c3e`: a first part of P4 (#424), the setting `Drive A model` = `Auto` | `1541` (app only; Auto is still the old rule).
+  Open: Auto as D3, 1571 and 1581 as fixed choices, the shared gateware drive (P1) in C264 and VC-20. The cores are now in repositories of their own (T336),
+  so the build goes there.
+- 2026-12-22, P1: `cores/common/cbm_drive/` (Gideon's `mm_drive` with all three models, the C128's state; `cbm_drive_l2.vhd` with flat ports) replaces `drive_l2`/`drive_unit`
+  in C264 and VC-20 and the private copies of C128 and C64 SCPU. The same bytes in all four repositories, with `PROVENANCE.md`. Bench `cores/c128/sim/run_drive1571.sh`: PASS (type
+  register, side, 2 MHz, burst in and out).
+- D4: `cores/common/iec_reset.v`. A reset of the machine pulls the port's RESET low for at least 10.5 ms. The built-in drive does not hear our own pull, so
+  `Reset drive with C64` stays its own setting.
+- P2, S6 (Vivado 2024.1 on the builder, 2026-12-22; before = the last green run of the same core):
+
+  | Core | WNS before | WNS | Slice LUTs before | Slice LUTs | Block RAM Tile (unchanged) |
+  |---|---|---|---|---|---|
+  | C264 | 0.091 ns | 0.172 ns | 17,494 | 17,945 | 68.5 of 75 |
+  | VC-20 | 0.275 ns | 0.079 ns | 17,358 | 17,821 | 44 of 75 |
+  | C64 SCPU | 0.009 ns | 0.178 ns | 24,450 | 24,487 | 70 of 75 |
+  | C128 | 0.361 ns | 0.197 ns | 26,843 | 26,860 | 73 of 75 |
+
+- P3-P5, SDK 0.7.5 (foundation #21): `drive.set_model` and `CbmDrive::set_home` (D3), the row `Drive model` (Auto, 1541, 1571, 1581; it replaces the C128's `Drive A model`), the ROM
+  rows of the 1571 and the 1581, `.d71`, `.g71` and `.d81` to mount, create and (GCR) save. A model changes only after the head has written its track.
+- The C128 starts in 128 mode, so Auto is the 1571; the service sees C64 mode in the status register and makes it the 1541, a reset makes it the 1571 again. A `.d71` or `.d81` in the
+  drive keeps its model over the change.
+- Changed with D3: under the ROM set JiffyDOS with a JiffyDOS 1541 ROM only, a `.d71` was refused; now it brings the 1571 with its stock ROM.
+- Not built, P3: `drive_rom_pick.h` stays three times (C128, C64 SCPU, VC-20: the pair of stock and JiffyDOS ROM); only the models without a JiffyDOS row use the library's rows.
+  The C64 SCPU and the VC-20 have no JiffyDOS 1571 row, the VC-20 no JiffyDOS 1581 row either.
+- Proof so far: the library's test `d1541_model` (81 checks) and the app tests of the four cores, S1, S3, S4, S5 against the model of the drive hardware. No board run, no ue2emu pictures
+  of the new row.
+- Board, 2026-12-22 (Alex): S3 passed on the C128 (Auto: 1571 in 128 mode, 1541 in C64 mode; the fixed choice stays). The C264, the VC-20 and the C64 SCPU run. S1, S2 and S5 were not
+  tried with an image: "no disk, we leave it like that" (translated); S7 has no hardware here, testers are asked in #424. #424, #449, #451, #452 closed.

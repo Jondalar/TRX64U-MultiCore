@@ -9,6 +9,7 @@ delivery     = "cfw"           # a LARGE core since 2026-11-01 (T164 Q1: pb_l2 i
                                # large core"): this file is the only descriptor, no DFX lane; cores/zx/mono/build_mono.tcl, lane large-zx
 mono_env     = ["TRX_FEATURES=jtag"]   # the host features are the DFX build's (jtag on, UCI and UDP streams off)
 experimental = true            # built, benched, application written; not routed, no board test; the flat build has not run yet
+pipeline     = false           # T336 S8 (2026-12-22): built by its own repository, trx64-mc/sinclair; this copy leaves the tree in S9
 sources      = ["cores/zx"]
                                # rtl/ula.sv and rtl/ym2149.sv are built as they are; the VHDL of the Z80 (rtl/T80) is the source of gen/t80pa.v
                                # (tools/zx_gen.sh; the lint stage checks the Verilog against it), so it stays in the key. sim/ is in the key too:

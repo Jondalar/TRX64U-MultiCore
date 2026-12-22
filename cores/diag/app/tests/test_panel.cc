@@ -5,6 +5,7 @@
 #include "portdiag.h"
 #include "panel.h"
 #include "portdiag_regs.h"
+#include "diag_engine.h"
 #include <fstream>
 #include <sstream>
 #include <functional>
@@ -199,5 +200,44 @@ int main()
     CHECK(len > 0);
     back[len > 0 ? len : 0] = 0;
     CHECK(strstr(back, "Nib = \"b\"") != 0);                             // the file was written after RIGHT, before Defaults
+    // T345: the LED panel on the model of the engine: a row drives its line alone, the other rows keep theirs, Defaults and leaving the panel release every line
+    {
+        std::ifstream f(std::string(COREAPP_DIR) + "/../cores/diag/sd/panels/leds.toml");
+        std::stringstream ss;
+        ss << f.rdbuf();
+        std::string t = ss.str();
+        CHECK(panel_parse(t.data(), (uint32_t)t.size(), &g_p, portdiag_reg_by_name, err, sizeof(err)) == 0);
+        CHECK_EQ(g_p.nrows, 7);
+        Engine e;
+        CoreIo *keep = c.io;
+        c.io = &e;
+        auto pin = [&](const char *n) { for (size_t k = 0; k < e.tab.size(); k++) if (e.tab[k].name == n) return (int)k; return -1; };
+        const char *const lines[6] = { "LED_CASE1n", "LED_CASE2n", "LED_CASE3n", "LED_DATA", "LED_CLOCK", "LED_BOARDn" };
+        for (int k = 0; k < 6; k++) { CHECK(pin(lines[k]) >= 0); CHECK_EQ(g_p.row[k].reg.pin, pin(lines[k]) + 1); }       // the names of pdnames.cc against the generated pin table
+        auto driven = [&] { int n = 0; for (size_t k = 0; k < e.tab.size(); k++) n += e.mode[k] != DV2_REL; return n; };
+        for (int k = 0; k < 6; k++) {
+            panel_put(&c, g_p.row[k], 2);
+            CHECK_EQ(driven(), 1); CHECK_EQ(e.mode[pin(lines[k])], DV2_HIGH); CHECK_EQ(panel_get(&c, g_p.row[k]), 2);
+            panel_put(&c, g_p.row[k], 1);
+            CHECK_EQ(driven(), 1); CHECK_EQ(e.mode[pin(lines[k])], DV2_LOW); CHECK_EQ(panel_get(&c, g_p.row[k]), 1);
+            panel_put(&c, g_p.row[k], 0);
+            CHECK_EQ(driven(), 0); CHECK_EQ(panel_get(&c, g_p.row[k]), 0);
+        }
+        panel_put(&c, g_p.row[0], 2); panel_put(&c, g_p.row[1], 1);                    // two lines together: a two-colour LED
+        CHECK_EQ(driven(), 2); CHECK_EQ(e.mode[pin("LED_CASE1n")], DV2_HIGH); CHECK_EQ(e.mode[pin("LED_CASE2n")], DV2_LOW);
+        panel_defaults(&c, g_p);
+        CHECK_EQ(driven(), 0);
+        Dlg d;
+        d.script = [&](int call, DlgRow *rows, int, void (*cb)(void *, int, int), void *ud) {
+            CHECK_EQ(call, 0); CHECK_STR(rows[2].value, "Normal");
+            cb(ud, 2, DLG_EDIT_RIGHT); CHECK_STR(rows[2].value, "Low");
+            cb(ud, 2, DLG_EDIT_RIGHT); CHECK_STR(rows[2].value, "High"); CHECK_STR(rows[1].value, "Normal"); CHECK_EQ(driven(), 1);
+            return -1;
+        };
+        panel_run(&c, &d, g_p, "/SD/cores/diag");
+        CHECK_EQ(driven(), 0);
+        CHECK(parse("kind = \"panel\"\n[[row]]\nkey = \"X\"\nreg = \"pin.SLOT_PHI2\"\n", err) != 0);        // only the LED lines have a name here
+        c.io = keep;
+    }
     DONE("test_panel");
 }

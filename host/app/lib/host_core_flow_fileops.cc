@@ -48,6 +48,7 @@ char fo_label[56];                              // the file the progress line sp
 const HcFoEnv *fo_env;                          // the operation that runs (the progress callback has no other way to its environment)
 
 bool is_boot_cfg(const char *path) { return !strcasecmp(path, BOOTCFG_PATH); }
+bool is_menu_cfg(const char *path) { return !strcasecmp(path, MENUCFG_PATH) || !strcasecmp(path, MENUNEW_PATH); }          // T347 D1: the list of the boot menu, and the copy it is written to first (a whole menu.new is the list when a cut left no menu.cfg)
 void note(const HcFoEnv &e, const char *text, int tone) { e.base->note(e.base->ctx, text, tone); }
 const char *base_of(const char *p) { return hcf::base_of(p); }
 void join_path(char *out, int n, const char *dir, const char *name) { snprintf(out, n, "%s%s%s", dir, strcmp(dir, "/") ? "/" : "", name); }
@@ -234,6 +235,10 @@ bool hc_fo_pick_start(const HcFoEnv &e, bool move, bool at_media, const char *se
         note(e, "Flash:/boot.cfg is the boot menu itself and is not copied or moved here", HCT_WARN);
         return false;
     }
+    if (is_menu_cfg(sel_path)) {
+        note(e, "Flash:/trx/menu.cfg is the boot menu's list and is not copied or moved here", HCT_WARN);
+        return false;
+    }
     snprintf(pk.src, sizeof(pk.src), "%s", sel_path);
     snprintf(pk.back, sizeof(pk.back), "%s", bpath);
     pk.bsel = bsel;
@@ -370,6 +375,10 @@ int hc_fo_delete_check(const HcFoRow &row, char *path, int cap, const char **war
     join_path(path, cap, row.dir, row.name);
     if (is_boot_cfg(path)) {
         *warn = "Flash:/boot.cfg is the boot menu itself and is not deleted here";
+        return 2;
+    }
+    if (is_menu_cfg(path)) {
+        *warn = "Flash:/trx/menu.cfg is the boot menu's list and is not deleted here";
         return 2;
     }
     if (row.is_dir && hostfs_fo()->dir_entries(path) > 0) {

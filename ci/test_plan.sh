@@ -17,6 +17,8 @@ git -C "$SRC" ls-files -z -m -o --exclude-standard -- ci host cores vendor tools
   [ -f "$f" ] && { mkdir -p "$W/repo/$(dirname "$f")"; cp "$f" "$W/repo/$f"; }
 done
 R="$W/repo"
+# T336 S8: the moved cores are out of the pipeline of the tree (pipeline = false) until S9 removes them; the scenarios need more than one large core, so the scratch tree has them in
+sed -i '/^pipeline  *= false/d' "$R"/cores/{zx,nes,amiga,amiga1200,c128,c264,c64scpu,cpc,neogeo,pet,snes,zxnext}/mono/core.toml
 G() { git -C "$R" -c user.name=t -c user.email=t@t "$@"; }
 G add -A; G commit -q --allow-empty -m scratch
 G checkout -q -b scratch

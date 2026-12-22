@@ -42,8 +42,8 @@ for f, ns in (("registry.u2a", needs), ("reghost2.u2a", ["base>=4.0", "%s>=%d.0"
                            "--residence", "transient", "--name", "registry", "--version", "1.0"] + [a for n in ns for a in ("--needs", n)], stdout=subprocess.DEVNULL)
 PY
 python3 -I "$ROOT/tests/hostapp/regabi.py" --check   # review A2: REGAPP_ABI (regabi.h) is the stamp of the boundary headers as they are now
-INC=(-I"$H" -I"$SRC" -I"$ROOT/tests/coreapp" -I"$ROOT/app/sdk")
-srcs=("$H/regload.cc" "$SRC/libload.cc" "$SRC/libscan.cc" "$SRC/libmenu.cc" "$SRC/descrec.cc" "$SRC/overlay.cc" "$SRC/ops.cc")
+INC=(-I"$H" -I"$SRC" -I"$ROOT/app/video" -I"$ROOT/tests/coreapp" -I"$ROOT/app/sdk")
+srcs=("$H/regload.cc" "$SRC/libload.cc" "$SRC/libscan.cc" "$SRC/libmenu.cc" "$SRC/descrec.cc" "$SRC/overlay.cc" "$SRC/screensvc.cc" "$SRC/ops.cc")
 c++ -std=gnu++14 -Wall -Wno-unused-function -Wno-sign-compare -Wno-inconsistent-missing-override -fno-exceptions "${INC[@]}" -o "$T/test_regload" \
     "$ROOT/tests/hostapp/test_regload.cc" "${srcs[@]}" 2>&1
 "$T/test_regload" "$T/fx" | tee "$T/regload.log" | grep -v '^  log:'

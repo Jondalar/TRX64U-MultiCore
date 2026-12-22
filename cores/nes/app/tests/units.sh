@@ -17,7 +17,7 @@ nesapp run nes_menuctl test_nes_menuctl.cc menuctl.cc picklist.cc filemgr.cc men
 # (cores/nes/app/sdk.toml) names for the steps 2 and 8 to 10 of its lane. The sources are the app's own: nes.cc with ines.cc and the base's (no other core). The NES has no ROM: no romreq unit.
 NESD="desc_check.cc overlay.cc descrec.cc nes.cc ines.cc $BASEL"
 nesapp run nes_memops test_memops.cc $SVC $NESD
-RARGS="$BUN/app" nesapp run nes_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc freeze.cc $NESD
+RARGS="$BUN/app" nesapp run nes_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc screensvc.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc freeze.cc $NESD
 # T239.5 D13: the NES's cases of the shared tests, built as its app (the shared builds no longer name it): its descriptor and menu, the hotkeys, the joystick swap, the cartridge slot,
 # the pads, the picture and the generic items on its record, the record menus over its descriptor (desc_places, desc_cut)
 NESA="menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $NESD"
@@ -39,8 +39,8 @@ nesapp run nes_volume test_volume.cc $NESA
 nesapp run nes_tone test_tone.cc $NESA
 nesapp run nes_baseset test_baseset.cc $NESD
 nesapp run nes_baserows test_baserows.cc $NESA
-RARGS="$T/bundles" nesapp run nes_libscan test_libscan.cc libload.cc libmenu.cc libscan.cc board.cc $NESA
+RARGS="$T/bundles" nesapp run nes_libscan test_libscan.cc libload.cc screensvc.cc libmenu.cc libscan.cc board.cc $NESA
 CARGS="$BUN/desc_places.bin" RARGS="$BUN/desc_places.bin" nesapp run nes_uiplace test_uiplace.cc $NESA
 RARGS="$BUN/desc_cut.bin" nesapp run nes_keywalk test_keywalk.cc libfiles.cc instfiles.cc instcore.cc $NESA     # the NES's menu and the record menu over it: golden/keywalk_nes.txt, ids_nes.txt
 nesapp run nes_uicover test_uicover.cc uiapp.cc libfiles.cc $SVC $NESA                                                  # every row, setting value and operation of its declaration over the API
-RARGS="$BUN/desc_cut.bin" nesapp run nes_cut test_cut.cc libload.cc libmenu.cc libfiles.cc $NESA
+RARGS="$BUN/desc_cut.bin" nesapp run nes_cut test_cut.cc libload.cc screensvc.cc libmenu.cc libfiles.cc $NESA

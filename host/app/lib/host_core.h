@@ -54,7 +54,7 @@ enum HcCtx {
     X(NONE, "") \
     X(NAV_MENU, "nav.menu") X(NAV_BROWSE, "nav.browse") X(NAV_DOWNLOAD, "nav.download") X(NAV_EDIT, "nav.edit") X(NAV_NET, "nav.net") X(NAV_SETTINGS, "nav.settings") \
     X(PICTURE_STEP, "picture.step") X(PICTURE_KEEP, "picture.keep") X(PICTURE_REVERT, "picture.revert") X(PM_APPLY, "picture.apply") \
-    X(CURSOR_UP, "cursor.up") X(CURSOR_DOWN, "cursor.down") X(LIST_PAGE_DOWN, "list.page_down") X(LIST_PAGE_UP, "list.page_up") X(BACK, "back") \
+    X(CURSOR_UP, "cursor.up") X(CURSOR_DOWN, "cursor.down") X(LIST_PAGE_DOWN, "list.page_down") X(LIST_PAGE_UP, "list.page_up") X(LIST_JUMP_DOWN, "list.jump_down") X(LIST_JUMP_UP, "list.jump_up") X(BACK, "back") \
     X(ENTRY_START, "entry.start") X(ENTRY_RECHECK, "entry.recheck") X(ENTRY_MOVE_UP, "entry.move_up") X(ENTRY_MOVE_DOWN, "entry.move_down") \
     X(ENTRY_DEFAULT, "entry.default") X(ENTRY_REMOVE, "entry.remove") X(ENTRY_RENAME, "entry.rename") X(ENTRY_DEFCFG_PREV, "entry.config_prev") X(ENTRY_DEFCFG_NEXT, "entry.config_next") \
     X(BROWSE_OPEN, "browse.open") X(BROWSE_ENTER, "browse.enter") X(BROWSE_UP, "browse.up") \
@@ -92,6 +92,28 @@ int hc_act_by_name(const char *name);          // HCA_NONE when there is none
 // ---- the key map -------------------------------------------------------------------------------------------------------------------------
 #define HC_KEY_ANY (-2)                         // any key that no entry before it in the context names
 #define HC_KEY_NONE (-3)                        // no key (-3 and below, one each): an intent only the service queues (the old web page's commands, web.*)
+// T348 D1: SHIFT with + / - jumps HC_JUMP_PAGES pages in every list. The screen turns the key and the SHIFT into one of these two codes (hc_jump_key), as the core menu's volume keys
+// are made (menu_volume_key): the key map then has no SHIFT in it, and no character is used twice.
+#define HC_KEY_JUMP_DOWN 0x10001
+#define HC_KEY_JUMP_UP 0x10002
+#define HC_JUMP_PAGES 4
+// The logical key of a key and the SHIFT: HC_KEY_JUMP_DOWN / HC_KEY_JUMP_UP, else `k`. C64 keyboard: SHIFT and + / - are '{' and '}' (keyboard_c64.cc), `usb_shift` false. USB keyboard
+// (keyboard_usb.cc, one US usage map): SHIFT with the + / - key of the main row is '+' / '_', with the keypad's key the same '+' / '-' as without SHIFT, so the report's modifier tells
+// (`usb_shift`); the bare '+' and '-' stay the page keys. The same characters from the other keyboard's SHIFT ('{' '}' with the USB SHIFT: the keys [ and ]) are no jump keys.
+int hc_jump_key(int k, bool usb_shift);
+// The key the screen hands to hc_ui_input: hc_jump_key for the five characters it decides on (`usb_shift` is asked only then, and only once), every other key as it is.
+int hc_logical_key(int k, bool (*usb_shift)(void));
+// The USB keyboard's SHIFT (host_core.cc): the sink hands every keyboard report to hc_usb_report with the time it came; hc_usb_shift is asked for a key that came from the USB keyboard.
+void hc_usb_report(const uint8_t report[8], uint32_t now);
+bool hc_usb_shift(uint32_t now);
+void hc_usb_reset(void);
+// The key the screen hands to hc_ui_input: `from_usb` says the key came from the USB keyboard's queue (then the report's SHIFT counts); a key of the C64 keyboard, the web page or REST never sees it.
+int hc_input_key(int k, bool from_usb, uint32_t now);
+// The page intents (the page keys and the jump keys): the direction (+1 down, -1 up, 0 for any other intent) and the number of pages (1 for a page, HC_JUMP_PAGES for a jump).
+int hc_page_dir(int act);
+int hc_page_n(int act);
+// `n` pages of a list: listwin_page `hc_page_n(act)` times, in the direction of `act`. True when the selection or the window moved.
+bool hc_list_pages(int *sel, int *first, int count, int rows, int act);
 // An intent travels in the key queue as a value no key has (the service queues intents and keys alike; on_key takes both).
 #define HC_ACT_KEY_BASE 0x20000
 #define HC_ACT_KEY(a) (HC_ACT_KEY_BASE + (a))
@@ -128,6 +150,8 @@ enum HcFoot {
 const char *hc_foot(int foot);                 // generated once, kept
 // T296: `base` and the page keys of the context's list ("+/- page", or "PGDN/PGUP page" where the view takes + and - for itself), for a list longer than its window; `buf` holds it.
 const char *hc_foot_page(char *buf, int cap, const char *base, int ctx);
+// T348 D1: the screen's measure. hc_foot_page adds "SHIFT +/- 4 pages" when fit(base, with) says the longer text still fits the line(s) the base has; none set: the jump is not named.
+void hc_foot_set_fit(bool (*fit)(const char *base, const char *with));
 // T299 S19: the segment of the bar of context `ctx` that names `act` ("A auto", "UP/DOWN select"); false when no footer of that context names it.
 bool hc_seg_text(int ctx, int act, char *out, int cap);
 // The footer of a view of the navigation (the rail's order: V_MENU, V_BROWSE, V_DOWNLOAD, V_EDIT, V_SET as 0..4).
@@ -140,7 +164,7 @@ const char *hc_nav_key(int view);
 // The state of the boot menu lives here and nowhere else (T192.2 P1). The screen reads it through hc_cfg() (const) and changes it only through the commands
 // below; each command is the old call path of hostui.cc (bootcfg_*, then the save), with the same result. Pure C++11: the file comes through HcPlatform.
 struct HcPlatform {
-    int (*cfg_load)(char *buf, int cap);                 // Flash:/boot.cfg: its length, -1 when it cannot be read (the flash disk may not be mounted yet)
+    int (*cfg_load)(char *buf, int cap);                 // Flash:/boot.cfg: its length; -1 when it is there or may be and cannot be read (the flash disk may not be mounted yet, a read failed); -2 when it is certainly not there (the flash disk is mounted and has no such file). Only -2 lets the host go on without it; defaults are never written over a boot.cfg that exists
     bool (*cfg_save)(const char *text, int n);
     void (*cfg_changed)(void);                           // the entries or the default are about to be saved: whatever the screen armed on a row does not hold any more
     StartFs *fs;                                         // the file system the entries are checked on (stat, open); the core never touches a file but through it
@@ -155,24 +179,39 @@ struct HcPlatform {
     // handed over: gideon = the core is a stock firmware (a start that writes the store: a large .cor of origin foreign or backup, a .cfw/.ue2), defaults = D3; say/ctx:
     // the start's progress, for the one line the panel shows while the store is saved or written. false: *why, nothing is started. null: none
     bool (*seesaw)(const char *cor_path, bool gideon, bool defaults, int (*say)(int step, int pct, const char *msg, void *ctx), void *ctx, const char **why);
+    // T347 D1: Flash:/trx/menu.cfg, the list of the menu (boot.cfg holds the settings only). list_load: its length, -1 when it cannot be read (it may be there: the flash disk is late, a read
+    // failed), -2 when it is certainly not there (the flash disk is mounted and has no such file). list_save: makes the folder, writes the file and reads it back; true only when it holds the
+    // text. Both null: the platform has no list file and boot.cfg holds the whole menu (the old format; benches that test the settings).
+    int (*list_load)(char *buf, int cap);
+    bool (*list_save)(const char *text, int n);
+    // list_load returns the list that counts (menulist.h: menu.cfg when whole, else menu.new when whole, else what can be read); list_save replaces it safely (the new list is written and read
+    // back before the old one goes). list_keep: the list as it is now is copied to menu.bak (true: done, or nothing there). Null: none.
+    bool (*list_keep)(void);
 };
 void hc_init(const HcPlatform *p);
+void hc_ent_alloc_set(void *(*alloc)(size_t n, size_t each));   // the allocator of the entry table (calloc); for a test that makes it fail. The table made so far is freed.
 StartFs *hc_fs(void);                                  // the file system the entries are checked on (null: none given)
 uint32_t hc_now_ms(void);                              // the platform clock (0 when none is given)
 
-enum HcResult { HCR_OK = 0, HCR_REFUSED, HCR_SAVE_FAILED };     // HCR_SAVE_FAILED: the change is made in memory, boot.cfg could not be written
+enum HcResult { HCR_OK = 0, HCR_REFUSED, HCR_SAVE_FAILED };     // HCR_SAVE_FAILED: the change is made in memory, the boot menu could not be written
 
 const BootCfg &hc_cfg(void);
-bool hc_cfg_loaded(void);                                // boot.cfg was read
+bool hc_cfg_loaded(void);                                // boot.cfg (and the list, menu.cfg) was read
 bool hc_cfg_edited(void);                                // the person changed the menu: a late boot.cfg must not overwrite it
 void hc_cfg_clear(void);                                 // the start state: empty, not loaded
 void hc_cfg_reset(const char *text);                     // the start state of a bench: empty, then `text` (null: nothing), loaded
-bool hc_cfg_try_load(int *save = 0);                     // reads boot.cfg; true when it was read. The old `video=` moves to host.cfg once (then boot.cfg is written: *save = HCR_OK / HCR_SAVE_FAILED, else HCR_REFUSED).
-unsigned hc_cfg_saves(void);                              // how often boot.cfg was written since the start: a caller that ran something compares before and after
-int hc_cfg_save(void);                                   // writes boot.cfg (HCR_OK / HCR_SAVE_FAILED); marks the menu as edited by the person
-bool hc_cfg_readback_ok(int i);                          // boot.cfg as the board holds it now has as many entries as the menu and the same name at i
+bool hc_cfg_try_load(int *save = 0);                     // reads boot.cfg and menu.cfg; true when they were read (false, nothing changed, nothing written: a list that cannot be read yet, T347 D3, S6). `core=` lines of boot.cfg win over menu.cfg and move to it (written and read back first, then boot.cfg without them).
+                                                         // The old `video=` moves to host.cfg once (then boot.cfg is written). *save = the result of those writes: HCR_OK / HCR_SAVE_FAILED, else HCR_REFUSED.
+unsigned hc_cfg_saves(void);                              // how often the menu was written since the start: a caller that ran something compares before and after
+int hc_cfg_save(void);                                   // writes menu.cfg, then boot.cfg when it needs it (HCR_OK / HCR_SAVE_FAILED); marks the menu as edited by the person
+bool hc_cfg_readback_ok(int i);                          // the list as the board holds it now (menu.cfg, or boot.cfg while the list is there) has as many entries as the menu and the same name at i
 
-int hc_entry_move(int i, int dir);                       // dir -1 up, +1 down; the default follows
+// T347 D5: a change of the ORDER is written when the keys have rested for HC_ORDER_REST_MS, when F7 is left, and before a core starts; add, remove, rename and the default are written at once (and take the order with them).
+#define HC_ORDER_REST_MS 1000
+int hc_entry_move(int i, int dir);                       // dir -1 up, +1 down; the default follows; in memory at once, written later (HCR_OK)
+bool hc_order_pending(void);                             // a move that is not written yet
+int hc_order_flush(void);                                // writes it now: HCR_OK / HCR_SAVE_FAILED (it stays pending); HCR_REFUSED when nothing was pending
+int hc_order_tick(void);                                 // the loop's call: writes when the last move is HC_ORDER_REST_MS old; HCR_SAVE_FAILED once per failure (it is tried again every HC_ORDER_REST_MS), else HCR_REFUSED
 int hc_entry_default(int i);
 int hc_entry_defcfg(int i, const char *name);           // T198 D8: the entry's default config ("" = none); HCR_REFUSED for a name config_name_ok refuses
 void hc_last_follow(const char *from, const char *to);  // T290 D8: the config recorded for the core started last follows a rename (to = the new name) or a delete (""); written only when it was `from`
@@ -227,6 +266,7 @@ struct HcStartHooks {
     void (*lap)(void *ctx, const char *what);   // null `what`: start the stopwatch; else log "<what> in N ms"
     void (*before_jump)(void *ctx, bool full);  // a direct start puts its overlay text away
     void *ctx;
+    void (*cfg_failed)(void *ctx);              // the moved order could not be written before the start: the screen says so, the start goes on (null: none)
 };
 struct HcStartOutcome {
     bool staged;                    // the file was read and accepted (a failure after it is not the entry's fault)

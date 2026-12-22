@@ -1,0 +1,23 @@
+repo = "sinclair"
+title = "ZX Spectrum and ZX Spectrum Next"
+what = "The Sinclair ZX Spectrum 48K / 128K and the ZX Spectrum Next"
+state = "experimental"
+tools = ["tools/zx_asm.py", "tools/zx_contend.py", "tools/zx_gen.sh", "tools/zx_progs.py", "tools/zx_ula.patch", "tools/zxcpc_keys.py", "tools/check_zxcpc_shared.py", "tools/vendor_zx_mister.sh", "tools/check_zxnext_tree.py", "tools/vendor_zxnext.sh", "tools/zxnext_asm.py", "tools/zxnext_dis.py", "tools/zxnext_fwmap.py", "tools/zxnext_gen.py", "tools/zxnext_img.py", "tools/zxnext_progs.py"]
+about = """
+- ZX Spectrum: 48K and 128K, tapes and snapshots.
+- ZX Spectrum Next: runs from the user's SD image.
+
+## ROMs
+
+No Spectrum ROM is in this repository or in a `.cor`. Put the 48K and 128K ROM files into the core's ROM folder; the menu names a missing one. The Next takes its
+ROMs from the SD image.
+"""
+[[core]]
+id = "zx"
+[[core]]
+id = "zxnext"
+[copy]
+"tools/zx_snap.py" = "cores/zx/app/tests/zx_snap.py"
+"tools/zx_asm.py" = "cores/zx/app/tests/zx_asm.py"
+[edit]
+"cores/zx/app/tests/units.sh" = [["$ROOT/tools/zx_snap.py", "$ROOT/cores/zx/app/tests/zx_snap.py"]]

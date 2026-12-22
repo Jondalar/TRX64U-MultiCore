@@ -11,6 +11,7 @@ delivery     = "cfw"           # a LARGE core (Alex, 2026-10-28, translated: "le
                                # for real, so that they go onto the large-core list")
 order        = 14              # after the ZX Spectrum Next (13)
 experimental = true            # built, benched, application written; no board test; the flag keeps the bench rows soft
+pipeline     = false           # T336 S8 (2026-12-22): built by its own repository, trx64-mc/nintendo; this copy leaves the tree in S9
 mono_env     = ["TRX_FEATURES=jtag", "TRX_DEFS=NO_NET NO_C64VIDEO"]   # host features as the DFX build's (jtag on, UCI and UDP streams off); T164: no Ethernet, no VIC path, no C64 text
 # T259 D30: the machine's 60 Hz setting leaves layer 2 for the A/V port's scan-out of the frame buffer (mono/host/hdmi_out.v); the flat build has no partition,
 # the contract's 247 ports stay as they are (T170's field)

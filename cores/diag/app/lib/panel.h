@@ -6,6 +6,7 @@
 //   [panel]    name = "...", presets = "presets" (a folder of the core's folder), preset_kind = "avpreset" (the line `kind = ` of a preset file)
 //   [[row]]    key = "Burst end"            the label of the row and its key in a preset file
 //              reg = "av.bend" | 0x56       a register of the core's TOML A as "block.property" or "block.property.field" (it fixes the bytes, shift and mask), or an offset
+//              reg = "pin.LED_CASE1n"       an LED line of the pin bank (T345): 0 = the core's own function, 1 = driven LOW, 2 = driven HIGH; leaving the panel releases every line
 //              bytes = 1 | 2, shift, mask   for an offset (or to widen a property): the width in bytes (little endian), the first bit and the mask of the bits
 //              signed = true                the value is signed within its bits
 //              min, max, step               the range LEFT / RIGHT and a free value stay in (defaults: the bits' range), the step of a row without names
@@ -31,6 +32,7 @@ struct PanelReg {
     uint8_t bytes, shift;
     uint32_t mask;                     // of the value after the shift is applied to the register's bits: the bits in place, so 0xFF for a whole byte
     bool sgn;
+    uint8_t pin;                       // T345: 0 a register; else the row is the bank's pin of the index pin - 1 (0 Normal: released, 1 LOW, 2 HIGH), driven by the probe engine
 };
 // A register of the core's TOML A by "block.property[.field]"; false when it is none. The application gives it (portdiag.cc).
 typedef bool (*PanelResolve)(const char *name, PanelReg *out);

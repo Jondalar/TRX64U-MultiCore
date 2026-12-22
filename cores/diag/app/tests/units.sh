@@ -24,7 +24,7 @@ DIAG="portdiag.cc panel.cc pdnames.cc xinput.cc diagtest.cc edidaudio.cc dtv2.cc
 DIAGD="desc_check.cc overlay.cc descrec.cc $DIAG"
 diagapp run diag_memops test_memops.cc $SVC $DIAGD
 RARGS="$T/bundles/desc_own.bin" diagapp run diag_desc test_desc.cc $DIAGD
-RARGS="$BUN/app" diagapp run diag_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc $DIAGD
+RARGS="$BUN/app" diagapp run diag_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc screensvc.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc $DIAGD
 diagapp run diag_hotkeys test_hotkeys.cc $DIAGD
 # every key of its menu against its golden (golden/keywalk_diag.txt, ids_diag.txt) and its declaration over the API (diag_uicover), TEST_APP_DIAG
 diagapp run diag_keywalk test_keywalk.cc libfiles.cc instfiles.cc instcore.cc $DIAGD

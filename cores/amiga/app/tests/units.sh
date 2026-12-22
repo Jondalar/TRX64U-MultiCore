@@ -33,7 +33,7 @@ amigaapp run amiga_fbwin test_fbwin.cc $AM
 AMD="desc_check.cc overlay.cc descrec.cc amiga.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL"
 amigaapp run amiga_joyswap test_joyswap.cc $AMD
 amigaapp run amiga_memops test_memops.cc $SVC $AMD
-RARGS="$BUN/app" amigaapp run amiga_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc freeze.cc $AMD
+RARGS="$BUN/app" amigaapp run amiga_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc screensvc.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc freeze.cc $AMD
 amigaapp run amiga_ledcores test_ledcores.cc $AMD
 # the Amiga 500's rows of the host's ROM table: gen_romreq built as the Amiga 500's app, its rows in the host's table
 t_romreq_amiga() {

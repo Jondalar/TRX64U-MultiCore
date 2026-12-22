@@ -8,6 +8,7 @@ delivery     = "cfw"           # a LARGE core since 2026-11-01 (T164 Q1 "Second 
                                # "VC20 usw - was nicht mehr DFX sein kann wird large Core. Einfach bauen.", translated: "VC20 etc. - whatever can no longer be DFX becomes a
                                # large core. Just build."): this file is the only descriptor, no DFX lane; cores/amiga/mono/build_mono.tcl, lane large-amiga
 experimental = true
+pipeline     = false           # T336 S8 (2026-12-22): built by its own repository, trx64-mc/amiga; this copy leaves the tree in S9
 mono_env     = ["TRX_FEATURES=jtag"]   # the host features are the DFX build's (jtag on, UCI and UDP streams off)
 # the chipset's raw line and vertical sync leave layer 2 for mono/host/top.v (it counts the lines for the A/V port's 50 / 60 Hz standard); the flat build has no
 # partition, the contract's 247 ports stay as they are (T170's field)

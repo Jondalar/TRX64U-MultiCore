@@ -1,0 +1,15 @@
+repo = "nintendo"
+title = "NES and Super NES"
+what = "The Nintendo Entertainment System and the Super Nintendo"
+state = "experimental"
+tools = ["tools/nes_area.sh", "tools/nes_gen.py", "tools/vendor_nes_mister.sh", "tools/check_snes_tree.py", "tools/snes_asm.py", "tools/snes_audio_q.py", "tools/snes_brr.py", "tools/snes_dsp_fw.py", "tools/snes_expect.py", "tools/snes_gen.py", "tools/vendor_snes.sh"]
+about = """
+- NES: cartridges as `.nes`, game pads over USB or the joystick ports.
+- Super NES: cartridges as `.sfc` or `.smc`.
+
+No cartridge image is in this repository or in a `.cor`.
+"""
+[[core]]
+id = "nes"
+[[core]]
+id = "snes"

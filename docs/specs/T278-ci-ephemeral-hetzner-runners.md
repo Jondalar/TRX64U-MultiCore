@@ -142,6 +142,17 @@ here is a flash or persistence operation (T174 D5.4).
 - **D8 Tokens** (U27 D7, from the build). `ci/ephemeral/apptoken.sh` mints the GitHub App's installation tokens (JWT signed by openssl, the key in a mode-600
   temporary file); `vivado_server.py` mints again after 45 min (`:61`). The server never sees a Hetzner or App token.
 - **D9 Vivado's progress live in the step log** (U27 D8, Alex 2026-12-01): `ci/ephemeral/vivado_follow.py`.
+- **D10 (Alex, 2026-12-21, translated), more Hetzner.** "We should also use the Hetzner runners more then. Because then it is quieter here at my
+  place." The core repositories of the organisation trx64-mc (the forks, the repositories of T336 and T337) build their Vivado entries on Hetzner
+  (`trx64.toml [vivado] host = "ephemeral"`, core-example's path); MultiCore's own lanes stay on the builder until this spec is built (Q7).
+  The organisation needs, once, from Alex: the App `trx64-hetzner-vivado` installed on trx64-mc (all repositories), the secrets `HCLOUD_TOKEN`
+  and `EPH_APP_KEY` and the variable `EPH_APP_ID` at the organisation, for all repositories.
+- **D11 (Alex, 2026-12-21, translated: "2 yes"), the organisation has an App of its own.** Not TRX64-Ultimate's `trx64-hetzner-vivado` made public, but a
+  new private App owned by trx64-mc, `trx64-mc-hetzner-vivado` (ID 6326929): no webhook, repository permissions Administration: write (runner
+  registrations) and Metadata: read, installed on trx64-mc for all repositories. TRX64-Ultimate keeps its App. Set the same day: the organisation's
+  variable `EPH_APP_ID` and secrets `EPH_APP_KEY` (the App's key) and `HCLOUD_TOKEN` (a token `trx64-mc` of the Hetzner project that holds the Vivado
+  snapshot), all for every public repository (the free plan gives organisation secrets to public repositories only); the publisher App and the secrets
+  `REGISTRY_APP_KEY`/`REGISTRY_SSH_KEY` from three selected repositories to all. atari800, apple2 and ddt_novic switched to `host = "ephemeral"`.
 
 **What a repository needs to join** (from U27's files; MultiCore's form of each is part of the build).
 1. The GitHub App `trx64-hetzner-vivado` installed on `Jondalar/TRX64U-MultiCore`: Administration: write (runner registrations), Variables: read and write

@@ -61,7 +61,7 @@ No code for a change that has no spec section to point at; a one-line fix points
   lanes (SDK, host menu, one per core with an app of its own), sims, the bitstream jobs, cor (the .cor of a core without a lane), collect and package, update,
   the emulator jobs, the pre-release. The bitstreams are not a job of GitHub's: the builder builds the keys the dispatcher's work order names as missing (D11, D13)
   and releases the environment `bitstreams`, where the jobs that need them wait without a runner (D21). Environment `vivado` (job approve) is Alex's click for a
-  commit the builder does not trust by itself (D14); environment `builds` (jobs prerelease, sdk-release) is the publish. Only a push to `main` or a `v*` tag publishes a pre-release
+  commit the builder does not trust by itself (D14); environment `builds` (job prerelease) is the publish; the SDK is released by trx64-mc/sdk-foundation (T334 D3), here it is a copy (`tools/foundation_sync.py`, record `FOUNDATION`) and a pin (`sdk.pin`). Only a push to `main` or a `v*` tag publishes a pre-release
   `<branch>-<sha8>` in the builds repository (the release bundle, T239.1 D1, D42). A push to `main` or a `v*` tag runs no test job (T239.1 D51: lint, keys,
   apptests, sims, emulator tests are left out; integration has tested that content): it takes over a package where it can - a push to `main` the integration package of
   the same tree, a tag the main package of the same commit, the version stamped (job `promote`, `ci/promote.py`, T276) - and builds, packs and publishes where it cannot (it says why). A pull request from a fork runs the matrix as a

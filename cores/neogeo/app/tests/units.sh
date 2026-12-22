@@ -26,7 +26,7 @@ NEOD="desc_check.cc overlay.cc descrec.cc neogeo.cc neoset.cc $BASEL"
 neogeoapp run neogeo_joyswap test_joyswap.cc $NEOD
 neogeoapp run neogeo_menuctl test_neogeo_menuctl.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc libfiles.cc $NEOD
 neogeoapp run neogeo_memops test_memops.cc $SVC $NEOD
-RARGS="$BUN/app" neogeoapp run neogeo_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc freeze.cc $NEOD
+RARGS="$BUN/app" neogeoapp run neogeo_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc screensvc.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc freeze.cc $NEOD
 # T239.5 D13: the Neo Geo's cases of the shared tests (TEST_APP_NEOGEO), built as its app: the checks every descriptor passes and its menu's golden (neogeo_desc), the default hotkeys of S5
 # (neogeo_hotkeys), the cartridge slot kept in the .cfg and restored before the release, a ROM set folder, a set with no game (neogeo_mounts, with the controls of its engine: T180 D2/D5),
 # the joystick word its service writes from a USB pad and the capability "pad" (neogeo_pad), every key of its menu against its golden (neogeo_keywalk: golden/keywalk_neogeo.txt, ids_neogeo.txt) and every

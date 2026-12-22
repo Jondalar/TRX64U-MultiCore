@@ -17,7 +17,7 @@ A12D="desc_check.cc overlay.cc descrec.cc $A12"
 a12app run a12 test_amiga500.cc $A12
 a12app run a12_memops test_memops.cc $SVC $A12D
 RARGS="$T/bundles/desc_own.bin" a12app run a12_desc test_desc.cc $A12D
-RARGS="$BUN/app" a12app run a12_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc $A12D
+RARGS="$BUN/app" a12app run a12_descgen test_descgen.cc compiled_table.cc libfiles.cc libmenu.cc bundle.cc mediumwait.cc libload.cc screensvc.cc libscan.cc instfiles.cc instcore.cc start.cc handover.cc $A12D
 a12app run a12_ledcores test_ledcores.cc $A12D
 a12app run a12_hotkeys test_hotkeys.cc $A12D
 a12app run a12_createflow test_createflow.cc $A12D

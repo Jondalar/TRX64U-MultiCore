@@ -1,6 +1,6 @@
 # T331 — 0.3.6: the host gets every core from the registry quickly, and the 0.3.5 board findings are fixed
 
-**Status:** IN PROGRESS (2026-12-20).
+**Status:** DONE (2026-12-20): released as v0.3.6 (tag on 5f0fa5ca3, pre-release `v0.3.6-5f0fa5ca`, GitHub release with 43 files; Alex: "ok, dann mach den 0.3.6 release bitte"); board test 2026-12-20 all PASS (§5.7); S5 and S8 stand on it (Alex, 2026-12-20, translated: "both are done, why test again!").
 **Repo:** TRX64U-MultiCore — the host app (`host/app/`), the registry app (`apps/registry/`, `vendor/mbedtls/`), the host's gateware
 (T330), the core app's base (`coreapp/src/`).
 **Number:** T331.
@@ -177,3 +177,24 @@ unkept; `test_ecc.c`'s software case compares with the count before; T239.4.2 sa
   collect job was red (`no release bit-imp-trx64u-e000248096d09877`): the builder makes an import entry only for the pins of its trusted ref.
 - Host run of 3f3df7b71: WNS -0.169 ns in the ECC block (read address, RAM read, 33-bit add, RAM write data in one clock); 828937208 registers
   the result word: the host built (`bit-host-ad4239d9f6e45ff7`), clocks unchanged.
+
+### §5.7 Board test (2026-12-20 evening, Alex, the board test page)
+
+Host `trx64host_update_98ad7d53.txu` (the integration package that went to main as 0.3.6), installed by F3 and U. Ten cards, all PASS, no notes:
+update to 0.3.6 and the splash at the start (S8); F5 install of Vectrex twice with no wait at 100 % (S3, S4: the list loads and the core installs
+through the ECC and AES blocks; the pause of about 11 s after a6e8d24c9 is gone; times by stopwatch were not written down); the progress box on the
+plain background with the list hidden (S5); LEFT closes the Ethernet panel (S6); NTP off survives a restart and a download still works (S7); Atari
+800 XL 0.2.0, Apple IIe 0.4.0 and DDT Look Ma, No VIC 0.2.0 install from F5, start, and return to the host menu (S10, T329 S7). S5 and S8 stand on
+this board test; no ux-review with emulator pictures is run (Alex, 2026-12-20, translated: "both are done, why test again!").
+
+### §5.8 Release (2026-12-20)
+
+Tag `v0.3.6` on main `5f0fa5ca3`; the tag run 50670681662 took over the main package (pre-release `v0.3.6-5f0fa5ca`, without `diag.cor` and `SD.zip` as every
+release build). `tools/release_mc.sh v0.3.6-5f0fa5ca` (dry run): every file against SHA256SUMS, the public tree check, the host key, the .cor checks, the tag. Alex,
+2026-12-20, translated: "the outsourced cores still have to go into the release, for this time": the release adds `atari800.cor` 0.2.1, `apple2.cor` 0.4.1 and
+`ddt_novic.cor` 0.2.1, the bytes of their own releases (SHA-256 checked against their SHA256SUMS, `tools/cor_pack.py check`: large, the public tree check clean),
+with `NOTICE-atari800` and `NOTICE-apple2` from the repositories at their tags; they are in the zip too, and both SHA256SUMS were written again (42 lines;
+the zip's own check passes). Published by hand (`gh release create --verify-tag`, draft, then Latest): 43 files.
+The registry workflow of the release would have written entries for the three cores from this repository's release (maintainer Jondalar, so the bot merges it):
+cancelled (run 50671454556), dispatched again from the one-off branch `rel036-registry` (cac7963f3, `skip` with the three; `[skip ci]`) as run 50671646943.
+Closed with commit and evidence: #434, #435, #436, #437, #441, #444, #445, #446, #447, #395, #317, #318, #319.

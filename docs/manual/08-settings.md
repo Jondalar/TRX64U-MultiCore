@@ -48,6 +48,7 @@ An option changes in its row. Only the rows `Ethernet`, `WiFi`, `Picture`, `Setu
 | 2 | `Ethernet` | `open` | none | 8.14 |
 | 2 | `WiFi` | `open` | none | 8.10 |
 | 2 | `FTP service` | the state of the FTP line of the data box (`on, port 21, no password`, `waiting for the network`, `off`); every change key toggles it. The note reads `FTP service on` or `FTP service off` | on | 8.13, 16.1 |
+| 2 | `NTP` | `on`, `off`; **LEFT** and **RIGHT** toggle it. On: the host sets its clock from the time servers when a network is up. Off: no time servers; the host sets the clock once when a download needs it (6.7.2). The note reads `NTP on` or `NTP off` | on | 6.7.2 |
 | 2 | `Inspect .cfw/.ue2 for ESP32` | `open` | none | 8.6 |
 | 3 | `Application slot` | `<n> clusters (<n x 4> KiB)`; LEFT and RIGHT step by 64 clusters, from 256 to 1024 | 512 clusters | 8.16.5 |
 | 3 | `Protect Flash from updates` | `on`, `off`. The row exists only in a build with the flash lock | `off` | 8.5 |
@@ -228,6 +229,7 @@ them only when a core folder holds a copy with the same bytes (12.2.3).
 |---|---|
 | **UP**, **DOWN** | Scroll |
 | **+**, **-**, **PAGE DOWN**, **PAGE UP** | One page down, one page up (the lines the page shows); the footer names `+/- page` when the list is longer than the page |
+| **SHIFT** + **+**, **SHIFT** + **-** | Four pages down, four pages up (to the last or the first row at the end). On a USB keyboard **SHIFT** with the key of **+** or **-**; the bare keys page as before |
 | **DEL** | Delete the files that belong to no core (8.7.6). Without such files the note reads `Nothing belongs to no core: nothing to delete.` |
 | **<-**, **RUN/STOP**, **LEFT** | Close the page |
 
@@ -262,12 +264,12 @@ them only when a core folder holds a copy with the same bytes (12.2.3).
 | `# TRX64 boot menu` | Comment. The host writes it | |
 | `countdown=0` | Written as 0 for a host of an earlier version, never read. The old `countdown=` and `autostart_s=` values are ignored | |
 | `direct=<0\|1>` | The boot behaviour as far as boot.cfg tells it: 1 for `auto` and `last`, 0 for `menu`. No `direct=` line is `auto`. The host writes the line for a core application and a host of an earlier version, and reads it when there is no `boot.state` (8.9.6) | `1` |
-| `default=<n>` | Index of the default entry, from 0. -1 is none. An index above the last entry counts as -1 | -1 |
+| `default=<n>` | Index of the default entry, from 0. -1 is none. An index above the last entry counts as -1. The host writes -1 in `boot.cfg` and the index in `menu.cfg` (8.9.7) | -1 |
 | `video=<system>,<hdmi>[,<av>[,<colour>]]` | System and HDMI are read once (8.9.5): system 0 PAL 50 Hz, 1 NTSC 60 Hz (0 to 5 are read), HDMI 0 to 5 as in 8.4.2, -1 is not chosen, a value out of range counts as -1. A/V (8.1.7): 0 off, 1 RGB, 2 S-Video, missing is RGB. A/V colour: 1 NTSC, 2 PAL, missing is Auto. The host writes the A/V field only when it is not RGB or a colour follows, the colour only when it is not Auto | `-1,-1` |
 | `lib_attempt=<n>` | A counter of the host. The host writes the line only when n is above 0. Do not edit | 0 |
 | `core=<path>\|<name>\|<sha256>\|<size>\|<date>\|<header>\|<config>` | One entry. The last four fields are optional. The file stores the SHA-256 of the first part for a `.cor` and nothing for a firmware. `<header>` is 8 hex digits. `<config>` is the auto config of the entry (4.11, 7.1.3); it is read only when it is a valid config name (4.11.1) | |
 
-8.9.3 The menu holds up to 32 `core=` lines. A name holds up to 47 characters and no `|`.
+8.9.3 The menu holds up to 256 `core=` lines, in `menu.cfg` (8.9.7). A name holds up to 47 characters and no `|`. A `boot.cfg` of an installer or of an earlier host holds up to 32 of them; they win over `menu.cfg` and move to it (8.9.7).
 
 8.9.6 `Flash:/trx/boot.state` holds the two values that a core application must not lose: a core application rewrites `boot.cfg` from what it knows, and a core application of an earlier version drops every line it does not know. Only the host writes `boot.state`, and only when its text changes. Lines:
 
@@ -277,6 +279,9 @@ them only when a core folder holds a copy with the same bytes (12.2.3).
 | `last=<path>\|<config>` | The core started last and its config (empty = none). The path must be an entry of the menu. The line is missing until a core was started |
 
 Without `boot.state` (the first start after an update, or after a downgrade and an upgrade) the host takes the behaviour from `direct=` in `boot.cfg` (1 is `Auto`, 0 is `Menu`) and writes `boot.state` at the next change. If `boot.state` says `Menu` and `direct=` is 1, or the other way round (a host of an earlier version changed the row), `direct=` wins and `last=` is kept.
+
+8.9.7 `Flash:/trx/menu.cfg` holds the list of the boot menu: the line `default=<n>` and one `core=` line for each entry, in the format of 8.9.2. `boot.cfg` holds the settings, `default=-1` and no `core=` line, so it stays under 200 bytes: the core applications read it for the analogue output (`video=`) with a buffer for 32 entries. When `boot.cfg` has `core=` lines (the updater of 2.4 or an earlier host wrote them), they win: the host writes them to `menu.cfg`, reads the file back and only then writes `boot.cfg` without them. Before the installer's lines replace a `menu.cfg` that holds another list, the host keeps the old one as `Flash:/trx/menu.bak` (one copy, replaced next time). A `core=` line that gives no entry (cut, broken) does not count: then `menu.cfg` is the list.
+A list is whole when its last line is `end=<n>` and it has n `core=` lines. The host never writes it in place: it writes the whole list to `Flash:/trx/menu.new`, reads it back, removes `menu.cfg` and renames `menu.new` to `menu.cfg`. A power cut or a full drive at any point leaves a whole list: `menu.cfg` as it was, or the new one (when `menu.cfg` is missing, empty or cut short and `menu.new` is whole, the host takes `menu.new`). When no whole file exists, the host shows the entries it can read, writes nothing at the start, and keeps the damaged file as `menu.bak` when the next change replaces it. A power cut in between loses nothing. A host of an earlier version shows an empty menu: going back is not supported. If `boot.cfg` or `menu.cfg` is there and cannot be read (the flash disk answers late), the host waits, takes no default settings and writes nothing.
 
 8.9.4 The host reads the file once at the start. You can edit it over FTP (16.1) when the host application does not run.
 
@@ -323,7 +328,7 @@ start does not read or write `Wizard` in `host.cfg` (3.2.4).
 
 *Figure 8-1a. F8 System, tab 2 `Network`, with the link up. The WiFi box shows a module without a link.*
 
-8.13.2 The rows under the boxes set the network: `Ethernet` opens the Ethernet page (8.14), `WiFi` the WiFi page (8.10), `FTP service` switches FTP and `Inspect .cfw/.ue2 for ESP32` looks into a firmware file (8.6).
+8.13.2 The rows under the boxes set the network: `Ethernet` opens the Ethernet page (8.14), `WiFi` the WiFi page (8.10), `FTP service` switches FTP, `NTP` switches the time servers and `Inspect .cfw/.ue2 for ESP32` looks into a firmware file (8.6).
 
 8.13.3 The address shows on this tab and in the header chip.
 
@@ -350,8 +355,6 @@ Without the store the rows read `(no Ethernet store)`.
 8.14.3 Keys: **UP**, **DOWN** select a row. **LEFT**, **RIGHT**, **RETURN** and **SPACE** change `Use DHCP`. **RETURN** on an address opens an entry field, as on the WiFi page (8.10); **RETURN** in the field saves the address. **<-** goes back to tab 2. The footer reads `UP/DOWN select    LEFT/RIGHT or RETURN change    <- back`.
 
 8.14.4 The host stores each change at once and applies it to the running interface: DHCP starts, or DHCP stops and the static address is set. No restart is needed (board test of 0.3.5).
-
-> **NOTE** Known defect in 0.3.5 (#434): **<-** on the Ethernet page needs a second press before it goes back to tab 2. The WiFi page goes back at the first press. The setting is not affected.
 
 ## 8.15 Colour test
 

@@ -17,13 +17,11 @@ runs (ci/orchestrate.py HOST_EMU_CORE) runs. The cores that have no lane of thei
 Nothing touched: no lane, no matrix work. A documentation-only plan (D2.1): no lane, no lint leg, no package.
 
   ci/dispatch.py <plan.json> --tier N [--update yes|no] [--promote yes|no]
-      --promote yes (T276 P1, P1a: ci/promote.py found a package to take over): the run builds nothing - no lane (the SDK lane of a push to main that must publish the SDK release
-      excepted), no lint, no test, no bitstream, no package, no update;
+      --promote yes (T276 P1, P1a: ci/promote.py found a package to take over): the run builds nothing - no lane, no lint, no test, no bitstream, no package, no update;
       the job promote of the matrix stamps the package it takes over, and the pre-release job publishes it
       prints `key=value` lines for $GITHUB_OUTPUT: cores, lint_groups, lane_targets (host or large:<id>: the bitstream targets of this run's lanes), cor_legs (the
       targets of the cor jobs), order_targets (the work order's targets: ci/orchestrate.py order_cors), sim_owners (JSON lists), sims_tier, run_tests (false: T293, a push of version files only - no test job), host_emu_core (the core the host
-      menu lane's emulator test runs), and sdk, sdk_release (T303 D2, D3: a push to main whose SDK version has no release yet: the SDK lane runs whatever the plan says, the job
-      sdk-release publishes it; ci/sdk_release.py), host, package, host_bits, update, apptests (true or false; host_bits: the matrix job host-bits builds and keeps the host
+      menu lane's emulator test runs), and sdk (the SDK lane runs when the plan or the host needs it; this repository publishes no SDK release, T334 D3), host, package, host_bits, update, apptests (true or false; host_bits: the matrix job host-bits builds and keeps the host
       gateware, T265 P5; update: the update files are built; apptests: the job apptests runs); and appends tables 1 and 2 of the run's summary (T239.5 D23: what changed,
       where this run goes; env CI_TESTS false = a run without tests) to $GITHUB_STEP_SUMMARY when set
       T300 D6, T325: tree (git rev-parse HEAD^{tree}), tested_by (run ids, space separated, or empty) and fundamental (the plan's). A run that would test asks GitHub
@@ -46,7 +44,6 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import base_cor as BC  # noqa: E402
 import orchestrate as O  # noqa: E402
-import sdk_release as SR  # noqa: E402
 from plan import VERSION_FILES  # noqa: E402
 
 def moved_cores():
@@ -269,9 +266,8 @@ def sdk_inputs(plan):
     return bool(apps["sdk"] if "sdk" in apps else apps.get("core"))
 
 
-def main(argv, get=None, sdk_lookup=SR.release_exists):
-    """get: GitHub's API below /repos/<repo>/ (T300 D6; default gh_get(): GH_TOKEN, GITHUB_REPOSITORY)
-    sdk_lookup: whether the builds repository has the release sdk-<version> (ci/sdk_release.py release_exists)"""
+def main(argv, get=None):
+    """get: GitHub's API below /repos/<repo>/ (T300 D6; default gh_get(): GH_TOKEN, GITHUB_REPOSITORY)"""
     o = {"--tier": None, "--update": "no", "--promote": "no"}
     rest = list(argv[1:])
     while rest:
@@ -308,10 +304,6 @@ def main(argv, get=None, sdk_lookup=SR.release_exists):
     else:
         run, sdk, host = touched(plan, lanes)
         sdk = sdk or bool(cor_legs)           # the cor jobs take the shared image of the SDK lane
-    # T303 D2, D3: the push to main that has to publish sdk-<version> builds the package, whatever else it takes over (the promoted package of the same tree has none of the
-    # SDK lane's files), and says so to the job sdk-release
-    sdk_release = SR.due_here(lookup=sdk_lookup)
-    sdk = sdk or sdk_release
     # T239.6 D20: the host lane links this run's SDK package, so the SDK lane builds it whenever the host lane runs; its tests (steps 2 and 7, the job ovtest-emu) run only
     # where the SDK lane would have run without the host (Alex: no more emulator, sims and benches than needed)
     sdk_tests = sdk
@@ -349,7 +341,7 @@ def main(argv, get=None, sdk_lookup=SR.release_exists):
     print("run_tests=%s" % ("false" if vonly or tested else "true"))
     print("tree=%s" % tree)
     print("tested_by=%s" % " ".join(str(g["id"]) for _, g in green))
-    for k, v in (("sdk", sdk), ("sdk_tests", sdk_tests), ("sdk_release", sdk_release), ("host", host), ("package", package), ("host_bits", host_bits), ("update", not docs and update),
+    for k, v in (("sdk", sdk), ("sdk_tests", sdk_tests), ("host", host), ("package", package), ("host_bits", host_bits), ("update", not docs and update),
                  ("apptests", not docs and not vonly and not tested and O.wants_apptests(plan)),
                  ("fundamental", plan.get("fundamental", True))):      # the marker of the job green records it as a line (ci/render.sh runs the benches on it)
         print("%s=%s" % (k, "true" if v else "false"))

@@ -70,17 +70,7 @@ rc=$?
 FAIL=0
 [ $rc -eq 0 ] || { echo "FAIL T254: the emulator exited $rc (see $out/t254.log)"; FAIL=1; }
 # S3: the entry A added, as boot.cfg on the emulated flash holds it
-boot_cfg() {     # boot.cfg as the emulated flash holds it
-python3 -I - "$out/flash.bin" "$ROOT/tests/updater" <<'PY'
-import sys
-sys.path.insert(0, sys.argv[2])
-from fatread import Fat
-from fatread import flash_volume
-_, f = flash_volume(open(sys.argv[1], "rb").read())
-e = f.find("boot.cfg")
-sys.stdout.write(f.read(e).decode() if e else "NO BOOT.CFG\n")
-PY
-}
+boot_cfg() { python3 -I "$ROOT/tests/hostapp/bootmenu.py" show "$out/flash.bin"; }   # boot.cfg and menu.cfg (T347) of a flash image, printed
 boot_cfg > "$out/t254-boot.cfg"
 if grep -q '^core=/USB0/cores/a_gideon.cfw|Gideon 3.15|' "$out/t254-boot.cfg" && grep -q '^core=/USB0/cores/b_trx.ue2|TRX64 Ultimate 0.3.1|' "$out/t254-boot.cfg" \
     && grep -q '^core=/USB0/cores/e_c121.cfw|Commodore 1.2.1|' "$out/t254-boot.cfg"; then echo "PASS T254 S3: A added the entries as 'Gideon 3.15', 'TRX64 Ultimate 0.3.1', 'Commodore 1.2.1'"

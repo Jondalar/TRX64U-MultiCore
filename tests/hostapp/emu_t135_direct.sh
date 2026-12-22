@@ -42,16 +42,7 @@ emu() {
   nice -n 15 timeout 400 "$BIN" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir cors --core-dir profiles --firmware "$2" --roms "$U/firmware/1541ultimate/roms" \
     --flash "$1-flash.bin" --usb-dir "$4" --usb-dir-work "usbwork-$1" --headless --speed max --script "$1.ctl" --max-seconds 380 > "$1.log" 2>&1
 }
-cfg() { python3 -I - "$1" "$ROOT/tests/updater" <<'PY'     # boot.cfg of a flash image, printed
-import sys
-sys.path.insert(0, sys.argv[2])
-from fatread import Fat
-from fatread import flash_volume
-_, f = flash_volume(open(sys.argv[1], "rb").read())
-e = f.find("boot.cfg")
-sys.stdout.write(f.read(e).decode() if e else "NO BOOT.CFG\n")
-PY
-}
+cfg() { python3 -I "$ROOT/tests/hostapp/bootmenu.py" show "$1"; }   # boot.cfg and menu.cfg (T347) of a flash image, printed
 setdirect() { python3 -I - "$1" "$2" "$ROOT/tests/updater" <<'PY'     # boot.cfg direct=1 (Auto) or direct=0 (Menu) in place (T290 D8: one character, the file's own cluster; no boot.state on the image: direct= decides)
 import sys
 sys.path.insert(0, sys.argv[3])
