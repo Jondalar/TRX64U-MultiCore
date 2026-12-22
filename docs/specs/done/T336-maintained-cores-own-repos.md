@@ -1,6 +1,6 @@
 # T336 — The Commodore and Amiga cores live in repositories of their own, made from core-example, with the registry state "maintained"
 
-**Status:** IN PROGRESS (2026-12-21).
+**Status:** DONE (2026-12-22).
 **Repo:** six new repositories in `trx64-mc`: `amiga` (the cores `amiga` and `amiga1200`), `c128`, `c264`, `c64scpu`, `pet`, `vc20` (each core, its
 app, its tests, its pipeline); `trx64-mc/sdk-foundation` (the shared gateware as building blocks); TRX64U-MultiCore (the cores leave the matrix,
 the package and then the tree); the builder repository (one row per new repository); the registry.
