@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""T91/T92: the identity word a core's register window answers (bytes 000-003, byte 0 first) must be the id its application
+"""T91/T92 (diag is the only core of this tree since T336 S9; the others check their own identity in their repositories): the identity word a core's register window answers (bytes 000-003, byte 0 first) must be the id its application
 descriptor names, or the generic application refuses the core ("no description for the core with the ID ..."; the ZX core
 answered "XZSP" on the board, 2026-10-22, because its 32-bit constant had the first two bytes swapped).
 
@@ -10,17 +10,7 @@ import re
 import sys
 
 # (register file with `wire [31:0] id = ... : 32'h........;`, application descriptor with `{ 'A', 'B', 'C', 'D' },`)
-PAIRS = (("cores/zx/trx/zx_regs.v", "cores/zx/app/lib/zx.cc"),
-         ("cores/cpc/trx/cpc_regs.v", "cores/cpc/app/lib/cpc.cc"),
-         ("cores/vc20/rtl/trx/vc20_regs.vhd", "cores/vc20/app/lib/vc20.cc"),
-         ("cores/c264/rtl/trx/c264_regs.v", "cores/c264/app/lib/c264.cc"),
-         ("cores/pet/rtl/trx/pet_regs.v", "cores/pet/app/lib/pet.cc"),
-         ("cores/zxnext/trx/zxn_regs.v", "cores/zxnext/app/lib/zxnext.cc"),
-         ("cores/snes/trx/snes_regs.v", "cores/snes/app/lib/snes.cc"),
-         ("cores/c128/c128_regs.v", "cores/c128/app/lib/c128.cc"),
-         ("cores/c64scpu/c64scpu_regs.v", "cores/c64scpu/app/lib/c64scpu.cc"),
-         ("cores/neogeo/trx/neo_regs.v", "cores/neogeo/app/lib/neogeo.cc"),
-         ("cores/diag/rtl/diag_regs.v", "cores/diag/app/lib/portdiag.cc"))
+PAIRS = (("cores/diag/rtl/diag_regs.v", "cores/diag/app/lib/portdiag.cc"),)
 
 
 def literal(text):

@@ -26,7 +26,7 @@ CBM_MARK_BLUE = "#4E6B88"
 CBM_MARK_RED = "#EF4B45"
 
 
-# A build_only core whose .cor still goes to the board in the Gitea package needs an icon for the packer: list it here. c64scpu was one (T182 step 8,
+# (T336 S9: the logos of the cores that left are in their repositories; the sheet shows what is in this tree.) A build_only core whose .cor still goes to the board in the Gitea package needs an icon for the packer: list it here. c64scpu was one (T182 step 8,
 # 2026-11-05) until it left build_only on 2026-11-18; none is now.
 LOGO_WHILE_BUILD_ONLY: set[str] = set()
 
@@ -34,10 +34,7 @@ LOGO_WHILE_BUILD_ONLY: set[str] = set()
 def definitions() -> dict[str, str]:
     """Core id -> label of the contact sheet."""
     return {
-        "amiga": "Amiga", "amiga1200": "Amiga 1200",
-        "c128": "Commodore 128", "c64scpu": "C64 SuperCPU", "c264": "Commodore 264", "c64u": "C64U", "cpc": "Amstrad CPC",
-        "ddt_mandel": "DDT Mandelbrot",
-        "neogeo": "Neo Geo", "nes": "NES", "pet": "Commodore PET", "snes": "SNES", "vc20": "VIC-20", "zx": "ZX Spectrum", "zxnext": "ZX Spectrum Next",
+        "c64u": "C64U", "ddt_mandel": "DDT Mandelbrot",
     }
 
 
@@ -61,6 +58,8 @@ def core_ids() -> set[str]:
         core_id = match.group(1)
         if re.search(r'^build_only\s*=\s*true\b', source, re.MULTILINE) and core_id not in LOGO_WHILE_BUILD_ONLY:
             continue    # T115: a build-only core (c64ref) has no menu entry, so no logo
+        if core_id == "diag":
+            continue    # no logo: the boot menu's text tile says DIAG (its core.toml: short)
         if core_id == "null":
             continue    # flash filler, never a selectable core
         result.add(core_id)
@@ -155,22 +154,8 @@ def icon_master(identity: str) -> Image.Image:
     """One large monochrome platform cue, intentionally free of model numbers and decoration."""
     image = Image.new("RGB", (ICON_MASTER, ICON_MASTER), BG)
     draw = ImageDraw.Draw(image)
-    if identity in {"c64u", "c264", "c128", "vc20", "pet", "c64scpu"}:
+    if identity == "c64u":
         commodore_symbol(draw)
-    elif identity in {"amiga", "amiga1200"}:
-        centred_text(draw, "A", 206, y_adjust=-4)
-    elif identity == "nes":
-        centred_text(draw, "NES", 93, y_adjust=-2)
-    elif identity == "neogeo":
-        centred_text(draw, "NEO", 93, y_adjust=-2)
-    elif identity == "cpc":
-        centred_text(draw, "CPC", 83, y_adjust=-2)
-    elif identity == "snes":
-        centred_text(draw, "SNES", 70, y_adjust=-2)
-    elif identity == "zx":
-        centred_text(draw, "ZX", 123, y_adjust=-3)
-    elif identity == "zxnext":
-        centred_text(draw, "N", 198, y_adjust=-4)
     elif identity == "trx64":
         centred_text(draw, "TRX", 91, y_adjust=-2)
     elif identity == "u64":
@@ -244,8 +229,7 @@ def make_pixel_contact_sheet(items: dict[str, str]) -> None:
 
 
 def display_items(items: dict[str, str], extras: dict[str, str]) -> dict[str, str]:
-    order = ["trx64", "u64", "c64u", "c128", "c64scpu", "c264", "vc20", "pet", "amiga", "amiga1200",
-             "cpc", "neogeo", "ddt_mandel", "nes", "snes", "zx", "zxnext"]
+    order = ["trx64", "u64", "c64u", "ddt_mandel"]
     all_items = {**items, "u64": extras["u64"], "trx64": extras["trx64"]}
     if set(order) != set(all_items):
         raise RuntimeError(f"contact-sheet identities differ: {sorted(set(order) ^ set(all_items))}")

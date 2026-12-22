@@ -213,7 +213,7 @@ class Reader(unittest.TestCase):
 
 
 MENU = os.path.join(GOLD, "desc_test.toml")          # T239.3 P1-8: trx64u's menu is TRX64-Ultimate's; the fixture of the made-up core stands in for "a core's own menu"
-OPS = os.path.join(GOLD, "..", "..", "..", "cores", "amiga1200", "app", "tests", "golden", "ops_amiga1200.txt")   # what the A1200's application exports
+OPS = os.path.join(GOLD, "ops_amiga1200.txt")   # what the A1200's application exported (frozen when the core left, T336 S9)
 
 
 def menu_text():

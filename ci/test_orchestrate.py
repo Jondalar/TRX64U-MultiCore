@@ -73,17 +73,18 @@ with tempfile.TemporaryDirectory() as td:
 
     # a feature branch: one cor leg per touched core, no package; T239.5 D13: a core with an app of its own (universe.own) has no cor leg (its .cor comes from
     # its matrix lane), and the work order's targets (order_targets) still name it
-    plain = next((c for c in plan["universe"]["large"] if c not in plan["universe"]["own"]), None)     # a large core with no app of its own: it gets a cor leg
-    want("the tree has a large core without an app of its own", plain is not None, plan["universe"])
+    # a large core with no app of its own gets a cor leg; since T336 S9 the tree has none (diag has an app, the DDT demo is out of the pipeline), so the plan names a stand-in
+    plain = next((c for c in plan["universe"]["large"] if c not in plan["universe"]["own"]), "plaincore")
     def feat(p):
-        p.update(docs_only=False, scope="branch", sims=[], large=["amiga1200", plain], host=False, aux=False)
+        p.update(docs_only=False, scope="branch", sims=[], large=["diag", plain], host=False, aux=False)
         p["apps"] = {"host": False, "core": True}
-        p["universe"]["own"] = ["amiga1200"]
+        p["universe"]["large"] = sorted(set(p["universe"]["large"]) | {plain})
+        p["universe"]["own"] = ["diag"]
     bp = mk("branch.json", feat)
     rc, out, _ = run("outputs", bp, "--tier", "0", "--update", "no")
     kv = dict(l.split("=", 1) for l in out.strip().splitlines())
     want("branch: cor leg large:%s only" % plain, json.loads(kv["cor_targets"]) == ["large:" + plain] and "cor" in json.loads(kv["children"]), out)
-    want("branch: order_targets name every touched core", sorted(json.loads(kv["order_targets"])) == sorted(["large:amiga1200", "large:" + plain]), out)
+    want("branch: order_targets name every touched core", sorted(json.loads(kv["order_targets"])) == sorted(["large:diag", "large:" + plain]), out)
     rc, out, _ = run("outputs", fp, "--tier", "0", "--update", "yes")
     kv = dict(l.split("=", 1) for l in out.strip().splitlines())
     want("full: no order_targets (the package names every entry)", json.loads(kv["order_targets"]) == [], out)

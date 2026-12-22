@@ -148,3 +148,7 @@ Open questions, asked one at a time:
 - S8, 2026-12-22 (Alex: "Why are you still building those?!", translated): the twelve cores with a repository of their own are `pipeline = false` here, those of T337 too, without waiting for their first
   release: the registry names the files of release 0.3.6 until then. The trigger was a red run of `integration`: MultiCore builds against the newest SDK (T303 D10), and the C128 copy does not compile
   with 0.7.5. `vc20` stays in until the host menu's emulator test walks `diag.cor` (D8); that follows T347, which changes the same test. Then S9.
+- S9, 2026-12-22 (branch `t336-s9-clean`, not finished): the host menu's emulator tests run with `diag.cor` (D8; `emu_host.sh` and `emu_t328.sh` PASS every flow, none skipped); the overlay feature runs on diag's profile
+  (`overlay_diag.feature`, `tests/ui/ovtest/video_regs.toml`) and fails its S5 step "the still is the picture that stopped" exactly as it does on the vc20 profile (the job had run nothing since T239.5 D19:
+  skipped out loud, no ELF, no core section). The thirteen core trees, `cores/c1541`, their sims, tools and lint entries are removed; what ROMS.txt, the issue form and INSTALL.md need of them is
+  `release/external_cores.txt`, `host/app/lib/romreq_table.inc` and `tools/release_notes_mc.py`. The bitstream keys of host, aux and diag are unchanged. Open: the `ci/test_*` that use these cores as fixtures, docs, `cores/c64u`.

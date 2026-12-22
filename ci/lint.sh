@@ -50,27 +50,8 @@ check "ruff" bash -c 'git ls-files -- "*.py" | xargs ruff check --no-cache --sel
 
 gcheck core "core descriptors" python3 tools/core_toml.py --check
 gcheck core "diag pin table (T260)" python3 tools/diag_pins_gen.py --check
+gcheck core "diag: core id = descriptor id" bash -c 'python3 tools/check_core_id.py selftest && python3 tools/check_core_id.py'
 check "issue forms (T161)" python3 tools/check_issue_forms.py --selftest
-check "nes gen" python3 tools/nes_gen.py --check
-check "zx gen" sh tools/zx_gen.sh --check
-check "zxnext gen" python3 tools/zxnext_gen.py --check
-check "zxnext tree: pinned upstream, no ROM" bash -c 'python3 tools/check_zxnext_tree.py selftest && python3 tools/check_zxnext_tree.py'
-check "zxnext programs" python3 tools/zxnext_progs.py check
-check "snes gen" python3 tools/snes_gen.py --check
-check "c64scpu cpu copy (T182)" python3 tools/scpu_vendor816.py --check
-check "c64scpu memory configuration table (T182 3c)" python3 tools/scpu_cfgtab.py --check
-check "snes tree: pinned upstream, no ROM, no Altera wrapper" bash -c 'python3 tools/check_snes_tree.py selftest && python3 tools/check_snes_tree.py'
-check "neogeo tree: pinned upstream, no ROM" bash -c 'python3 tools/check_neogeo_tree.py selftest && python3 tools/check_neogeo_tree.py'
-check "neogeo fix: the Vivado copies are what the edits make of rtl/" python3 tools/neogeo_fix.py --check
-check "zx keys" python3 tools/zxcpc_keys.py --check
-check "zx programs" python3 tools/zx_progs.py --check
-check "zx snapshots" python3 tools/zx_snap.py selftest
-gcheck tree "zx/cpc: no ROM, media or snapshot" bash -c 'python3 tools/check_no_rom.py selftest && python3 tools/check_no_rom.py'
-gcheck core "zx/cpc/vc20/c264: core id = descriptor id" bash -c 'python3 tools/check_core_id.py selftest && python3 tools/check_core_id.py'
-check "cpc gen" python3 tools/cpc_gen.py --check
-check "cpc programs" python3 tools/cpc_progs.py --check
-check "cpc slot model" python3 tools/cpc_slots.py selftest
-check "zx/cpc shared modules once" bash -c 'python3 tools/check_zxcpc_shared.py selftest && python3 tools/check_zxcpc_shared.py'
 # Alex, 2026-11-08 (T115 section 5): the old DFX trx64 core stays deleted; the selftest plants each fault
 check "no old core (trx64 directory and paths)" python3 tools/check_no_old_core.py
 check "no old core: selftest" python3 tools/check_no_old_core.py --selftest
@@ -109,7 +90,7 @@ gcheck sdk "descrec test" python3 tools/test_descrec.py
 gcheck sdk "libtab test" python3 tools/test_libtab.py
 gcheck sdk "app_build test (T239.3 D31: the maxima per core, the split of the base)" python3 tools/test_app_build.py
 gcheck sdk "the SDK links with the options of the core app Makefile (T239.3 D31)" python3 -I tools/app_build.py flags host-app/target/u64ii/riscv/coreapp/Makefile app/lib/appflags.mk
-check "base UI table" python3 tools/gen_base_ui.py --check --ops cores/amiga1200/app/tests/golden/ops_amiga1200.txt
+check "base UI table" python3 tools/gen_base_ui.py --check --ops tests/coreapp/golden/ops_amiga1200.txt
 # T192 D23 (Alex, 2026-11-09: "Until the UI, including the UX, works completely as an API client, it is a botch"): the host's screen changes no state outside host_core, acts on
 # no key itself (the key map is one table), carries no hand-written legend; what is not cut yet is the ledger (tools/host_cut_ledger.txt) and only shrinks.
 gcheck host "host screen is a client of host_core (T192 D23)" bash -c 'python3 -I tools/check_host_cut.py --selftest >/dev/null && python3 -I tools/check_host_cut.py'
@@ -172,7 +153,7 @@ check "verilog syntax" bash -c '
 
 # T95 5.15: Vivado's XDC parser silently drops every Tcl control command ("Command 'if' is not supported in the xdc
 # constraint file" is a CRITICAL WARNING, not an error), so an .xdc that decides anything applies nothing and the run looks
-# normal. Constraints that need Tcl belong in a .tcl sourced after synth_design (cores/nes/nes_timing.tcl). The control: the
+# normal. Constraints that need Tcl belong in a .tcl sourced after synth_design (a .tcl of the core, sourced after synth_design). The control: the
 # same scanner over a file that holds an `if` has to say so.
 check "xdc without Tcl" bash -c '
   scan() { grep -lE "^[[:space:]]*(if|foreach|while|for|proc|puts|catch)[[:space:]{]|\[concat " "$@" 2>/dev/null; }
