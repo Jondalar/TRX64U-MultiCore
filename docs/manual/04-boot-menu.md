@@ -102,6 +102,7 @@ background. A badge shows `?` until the host has looked at the entry.
 | **R** | Check the selected entry again (4.4.2) |
 | **RIGHT** | Open the configs of the core (4.11). Only when the core has configs |
 | **+**, **-** | One page down, one page up |
+| **SHIFT** + **+**, **SHIFT** + **-** | Four pages down, four pages up (to the last or the first row at the end). On a USB keyboard **SHIFT** with the key of **+** or **-**; the bare keys page as before |
 | **V** | Open the Picture page (4.4.3) |
 | **C=** + **SPACE** | Open the search (4.4.4) |
 | **F3**, **F5**, **F7**, **F8** | Other view |

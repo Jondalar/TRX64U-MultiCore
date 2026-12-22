@@ -54,7 +54,7 @@ enum HcCtx {
     X(NONE, "") \
     X(NAV_MENU, "nav.menu") X(NAV_BROWSE, "nav.browse") X(NAV_DOWNLOAD, "nav.download") X(NAV_EDIT, "nav.edit") X(NAV_NET, "nav.net") X(NAV_SETTINGS, "nav.settings") \
     X(PICTURE_STEP, "picture.step") X(PICTURE_KEEP, "picture.keep") X(PICTURE_REVERT, "picture.revert") X(PM_APPLY, "picture.apply") \
-    X(CURSOR_UP, "cursor.up") X(CURSOR_DOWN, "cursor.down") X(LIST_PAGE_DOWN, "list.page_down") X(LIST_PAGE_UP, "list.page_up") X(BACK, "back") \
+    X(CURSOR_UP, "cursor.up") X(CURSOR_DOWN, "cursor.down") X(LIST_PAGE_DOWN, "list.page_down") X(LIST_PAGE_UP, "list.page_up") X(LIST_JUMP_DOWN, "list.jump_down") X(LIST_JUMP_UP, "list.jump_up") X(BACK, "back") \
     X(ENTRY_START, "entry.start") X(ENTRY_RECHECK, "entry.recheck") X(ENTRY_MOVE_UP, "entry.move_up") X(ENTRY_MOVE_DOWN, "entry.move_down") \
     X(ENTRY_DEFAULT, "entry.default") X(ENTRY_REMOVE, "entry.remove") X(ENTRY_RENAME, "entry.rename") X(ENTRY_DEFCFG_PREV, "entry.config_prev") X(ENTRY_DEFCFG_NEXT, "entry.config_next") \
     X(BROWSE_OPEN, "browse.open") X(BROWSE_ENTER, "browse.enter") X(BROWSE_UP, "browse.up") \
@@ -92,6 +92,22 @@ int hc_act_by_name(const char *name);          // HCA_NONE when there is none
 // ---- the key map -------------------------------------------------------------------------------------------------------------------------
 #define HC_KEY_ANY (-2)                         // any key that no entry before it in the context names
 #define HC_KEY_NONE (-3)                        // no key (-3 and below, one each): an intent only the service queues (the old web page's commands, web.*)
+// T348 D1: SHIFT with + / - jumps HC_JUMP_PAGES pages in every list. The screen turns the key and the SHIFT into one of these two codes (hc_jump_key), as the core menu's volume keys
+// are made (menu_volume_key): the key map then has no SHIFT in it, and no character is used twice.
+#define HC_KEY_JUMP_DOWN 0x10001
+#define HC_KEY_JUMP_UP 0x10002
+#define HC_JUMP_PAGES 4
+// The logical key of a key and the SHIFT: HC_KEY_JUMP_DOWN / HC_KEY_JUMP_UP, else `k`. C64 keyboard: SHIFT and + / - are '{' and '}' (keyboard_c64.cc), `usb_shift` false. USB keyboard
+// (keyboard_usb.cc, one US usage map): SHIFT with the + / - key of the main row is '+' / '_', with the keypad's key the same '+' / '-' as without SHIFT, so the report's modifier tells
+// (`usb_shift`); the bare '+' and '-' stay the page keys. The same characters from the other keyboard's SHIFT ('{' '}' with the USB SHIFT: the keys [ and ]) are no jump keys.
+int hc_jump_key(int k, bool usb_shift);
+// The key the screen hands to hc_ui_input: hc_jump_key for the five characters it decides on (`usb_shift` is asked only then, and only once), every other key as it is.
+int hc_logical_key(int k, bool (*usb_shift)(void));
+// The page intents (the page keys and the jump keys): the direction (+1 down, -1 up, 0 for any other intent) and the number of pages (1 for a page, HC_JUMP_PAGES for a jump).
+int hc_page_dir(int act);
+int hc_page_n(int act);
+// `n` pages of a list: listwin_page `hc_page_n(act)` times, in the direction of `act`. True when the selection or the window moved.
+bool hc_list_pages(int *sel, int *first, int count, int rows, int act);
 // An intent travels in the key queue as a value no key has (the service queues intents and keys alike; on_key takes both).
 #define HC_ACT_KEY_BASE 0x20000
 #define HC_ACT_KEY(a) (HC_ACT_KEY_BASE + (a))
@@ -128,6 +144,8 @@ enum HcFoot {
 const char *hc_foot(int foot);                 // generated once, kept
 // T296: `base` and the page keys of the context's list ("+/- page", or "PGDN/PGUP page" where the view takes + and - for itself), for a list longer than its window; `buf` holds it.
 const char *hc_foot_page(char *buf, int cap, const char *base, int ctx);
+// T348 D1: the screen's measure. hc_foot_page adds "SHIFT +/- 4 pages" when fit(base, with) says the longer text still fits the line(s) the base has; none set: the jump is not named.
+void hc_foot_set_fit(bool (*fit)(const char *base, const char *with));
 // T299 S19: the segment of the bar of context `ctx` that names `act` ("A auto", "UP/DOWN select"); false when no footer of that context names it.
 bool hc_seg_text(int ctx, int act, char *out, int cap);
 // The footer of a view of the navigation (the rail's order: V_MENU, V_BROWSE, V_DOWNLOAD, V_EDIT, V_SET as 0..4).

@@ -29,6 +29,7 @@ state of the selected entry shows in the status line.
 | **+** (or **=**) | Move the entry up one place |
 | **-** | Move the entry down one place |
 | **PAGE DOWN**, **PAGE UP** | One page down, one page up through a longer list (here **+** and **-** move an entry) |
+| **SHIFT** + **+**, **SHIFT** + **-** | Four pages down, four pages up. The selection moves; no entry does (the order on the drive does not change) |
 | **A** | Make the selected entry the auto entry |
 | **LEFT**, **RIGHT** | Auto config of the entry: none, then the configs of its core, backwards or forwards. `This core has no configs.` when it has none |
 | **C** | Rename the entry (7.3) |

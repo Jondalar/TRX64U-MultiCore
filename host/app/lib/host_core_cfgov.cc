@@ -329,11 +329,14 @@ void hc_cfgov_move(int dir)
 bool hc_cfgov_paged(void) { return rows_total() > HC_CFGOV_ROWS; }
 
 // T296: a page of the overlay's rows
-void hc_cfgov_page(int dir)
+// T348 D1: `pages` pages (negative: up) one after the other
+void hc_cfgov_page(int pages)
 {
     hc_cfgov_disarm();
     g_ov.msg[0] = 0;
-    listwin_page(&g_ov.cur, &g_ov.top, rows_total(), HC_CFGOV_ROWS, dir);
+    for (int i = 0; i < (pages < 0 ? -pages : pages); i++) {
+        listwin_page(&g_ov.cur, &g_ov.top, rows_total(), HC_CFGOV_ROWS, pages < 0 ? -1 : 1);
+    }
     row_note();
     window();
 }

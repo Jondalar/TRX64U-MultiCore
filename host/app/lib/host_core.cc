@@ -40,6 +40,45 @@ int hc_act_by_name(const char *name)
     return HCA_NONE;
 }
 
+int hc_jump_key(int k, bool usb_shift)
+{
+    switch (k) {
+    case '+': return usb_shift ? HC_KEY_JUMP_DOWN : k;
+    case '-': return usb_shift ? HC_KEY_JUMP_UP : k;
+    case '_': return usb_shift ? HC_KEY_JUMP_UP : k;
+    case '{': return usb_shift ? k : HC_KEY_JUMP_DOWN;
+    case '}': return usb_shift ? k : HC_KEY_JUMP_UP;
+    default: return k;
+    }
+}
+
+int hc_page_dir(int act)
+{
+    return act == HCA_LIST_PAGE_DOWN || act == HCA_LIST_JUMP_DOWN ? 1 : (act == HCA_LIST_PAGE_UP || act == HCA_LIST_JUMP_UP ? -1 : 0);
+}
+
+int hc_page_n(int act)
+{
+    return act == HCA_LIST_JUMP_DOWN || act == HCA_LIST_JUMP_UP ? HC_JUMP_PAGES : (hc_page_dir(act) ? 1 : 0);
+}
+
+bool hc_list_pages(int *sel, int *first, int count, int rows, int act)
+{
+    bool moved = false;
+    for (int i = 0; i < hc_page_n(act); i++) {
+        moved = listwin_page(sel, first, count, rows, hc_page_dir(act)) || moved;
+    }
+    return moved;
+}
+
+int hc_logical_key(int k, bool (*usb_shift)(void))
+{
+    if (k != '+' && k != '-' && k != '_' && k != '{' && k != '}') {
+        return k;
+    }
+    return hc_jump_key(k, usb_shift ? usb_shift() : false);
+}
+
 // ---- the key map: the ONE table ----------------------------------------------------------------------------------------------------------
 // A letter is two entries (the screen takes both cases); the first entry of an intent names its key in the legends. In a context the first matching entry
 // wins, so HC_KEY_ANY goes last. The global entries are consulted before the context's own (not in HCX_PICTURE).
@@ -57,6 +96,8 @@ static const HcKey KEYMAP[] = {
     K(HCX_PICTURE, KEY_LEFT, PICTURE_REVERT), K(HCX_PICTURE, KEY_ESCAPE, PICTURE_REVERT), K(HCX_PICTURE, KEY_BREAK, PICTURE_REVERT), K(HCX_PICTURE, HC_KEY_ANY, PICTURE_KEEP),
     // T296: the default of every list context (hc_ctx_is_list), consulted after the context's own entries: + and - page (the first entry of an intent names it in the legends), Page Down / Page Up too
     K(HCX_LIST, LISTWIN_KEY_DOWN, LIST_PAGE_DOWN), K(HCX_LIST, LISTWIN_KEY_UP, LIST_PAGE_UP), K(HCX_LIST, KEY_PAGEDOWN, LIST_PAGE_DOWN), K(HCX_LIST, KEY_PAGEUP, LIST_PAGE_UP),
+    // T348 D1: SHIFT with + / - (hc_jump_key makes the two codes) jumps HC_JUMP_PAGES pages; in F7 too, where the bare + / - move an entry: the jump moves the selection only
+    K(HCX_LIST, HC_KEY_JUMP_DOWN, LIST_JUMP_DOWN), K(HCX_LIST, HC_KEY_JUMP_UP, LIST_JUMP_UP),
     // T192.4: C= SPACE opens the search overlay from the pages that are lists or F8 (every tab); not from a picture question, the config overlay, a replace / delete question, the pick modes or the colour test.
     // While it is open every key is its own (the global keys are not consulted in HCX_FIND).
     K(HCX_MENU, KEY_CBM_SPACE, FIND_OPEN), K(HCX_BROWSE, KEY_CBM_SPACE, FIND_OPEN), K(HCX_EDIT, KEY_CBM_SPACE, FIND_OPEN), K(HCX_SET, KEY_CBM_SPACE, FIND_OPEN),
@@ -200,6 +241,8 @@ static void name_of(int key, char *out, int cap)
     case KEY_SPACE: snprintf(out, cap, "SPACE"); return;
     case KEY_PAGEUP: snprintf(out, cap, "PGUP"); return;           // T296: the default list keys name themselves in a legend where + and - are the view's own
     case KEY_PAGEDOWN: snprintf(out, cap, "PGDN"); return;
+    case HC_KEY_JUMP_DOWN: snprintf(out, cap, "SHIFT +"); return;            // T348 D1
+    case HC_KEY_JUMP_UP: snprintf(out, cap, "SHIFT -"); return;
     case KEY_F1: snprintf(out, cap, "F1"); return;
     case KEY_F3: snprintf(out, cap, "F3"); return;
     case KEY_F5: snprintf(out, cap, "F5"); return;
@@ -400,12 +443,26 @@ bool hc_seg_text(int ctx, int act, char *out, int cap)
     return false;
 }
 
+static bool (*g_fit)(const char *base, const char *with);
+void hc_foot_set_fit(bool (*fit)(const char *base, const char *with)) { g_fit = fit; }
+
 const char *hc_foot_page(char *buf, int cap, const char *base, int ctx)
 {
     char dn[16], up[16];
     hc_key_name(ctx, HCA_LIST_PAGE_DOWN, dn, sizeof(dn));
     hc_key_name(ctx, HCA_LIST_PAGE_UP, up, sizeof(up));
     snprintf(buf, cap, "%s    %s/%s page", base, dn, up);
+    // T348 D1: the jump is named only where it fits the line the foot already has (the screen measures: hc_foot_set_fit); no line is added for it
+    char jd[16], ju[16];
+    hc_key_name(ctx, HCA_LIST_JUMP_DOWN, jd, sizeof(jd));
+    hc_key_name(ctx, HCA_LIST_JUMP_UP, ju, sizeof(ju));
+    if (g_fit && !strncmp(jd, "SHIFT ", 6) && !strncmp(ju, "SHIFT ", 6)) {
+        char with[320];
+        snprintf(with, sizeof(with), "%s    SHIFT %s/%s %d pages", buf, jd + 6, ju + 6, HC_JUMP_PAGES);
+        if (g_fit(base, with)) {
+            snprintf(buf, cap, "%s", with);
+        }
+    }
     return buf;
 }
 
