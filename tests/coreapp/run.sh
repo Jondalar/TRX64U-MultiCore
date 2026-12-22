@@ -371,7 +371,7 @@ DESCL="test_desc.cc desc_check.cc menutree.cc $BASEL xinput.cc cbm_run.cc $C64 o
 # T180 D2/D5 for every core (S2, S3, S8): the engines with a mount state of their own (Apple II, Atari, CPC, ZX tape, the drive library of the VC-20 / C128 / C264 / C64, the cartridge ports,
 # the SNES / Neo Geo game) keep their mounts in the .cfg, restore them BEFORE the release, leave a missing medium empty with a note, and take a media set in and out with one reset.
 # The descriptors are the real ones on models of their register blocks. Every engine tells the application (mount_notify) from its own mount and eject.
-# The drive library's cases and the controls of its mount state run in the units of the apps with a drive (vc20_mounts, c128_mounts, c264_mounts): the shared app has no drive core left.
+# The drive library's cases and the controls of its mount state run in the units of the apps with a drive (vc20_mounts, c128_mounts, c264_mounts), which are in the repositories trx64-mc/vc20 (and vc20-mega), trx64-mc/c128 and trx64-mc/c264 (cores/<id>/app/tests/units.sh): the shared app has no drive core left.
 MMEL="${DESCL#test_desc.cc }"
 MME="test_media_mounts_engines.cc $MMEL start.cc handover.cc"
 run media_mounts_engines $MME
