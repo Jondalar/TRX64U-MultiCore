@@ -995,6 +995,7 @@ jobs:
         shell: bash
         run: |
           set -eu
+          [ -s "$RUNNER_TEMP/handoff/ovtest/example_ovtest.elf" ] && [ -s "$RUNNER_TEMP/handoff/ovtest/example_ovtest.desc" ] || { echo "LANE RED: no ovtest image (example_ovtest.elf and .desc of the artifact ovtest-app)"; exit 1; }
           rc=0; OVTEST_APP="$RUNNER_TEMP/handoff/ovtest/example_ovtest.elf" UE2EMU="$PWD/ci/ue2emu.sh" UE2EMU_ROMS="$RUNNER_TEMP/kit/roms" tests/ui/run.sh features_cores/overlay_diag.feature || rc=$?
           [ "$rc" -eq 0 ] || { echo "LANE RED: ovtest emu: tests/ui/run.sh exit $rc"; exit 1; }
       - name: Emulator output
