@@ -35,6 +35,7 @@ flash_boot: host
 avrgb: host
 avrgb_rq: host
 avport: host
+avguard: host
 eth: host
 scaler: host
 still60: host
