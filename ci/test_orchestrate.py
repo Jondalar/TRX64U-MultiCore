@@ -114,29 +114,29 @@ with tempfile.TemporaryDirectory() as td:
     rc, out, _ = run("outputs", hp, "--tier", "0", "--update", "no", "--matrix", "no")
     want("--matrix no, host gateware change: no host target", "host" not in json.loads(kv_of(out)["order_targets"]), out)
 
-    # T239.5 S6, D15: a push that changes only the host app starts the host menu lane and, with it, the vc20 lane (the host lane's emulator test runs the
-    # host with vc20's .cor); the work order names vc20's bitstream, no other core lane starts
+    # T239.5 S6, D15: a push that changes only the host app starts the host menu lane and, with it, the diag lane (the host lane's emulator test runs the
+    # host with diag's .cor); the work order names diag's bitstream, no other core lane starts
     def host_app(p):
         p.update(docs_only=False, scope="branch", sims=[], large=[], host=False, aux=False, tests=False, all=False)
         p["apps"] = {"host": True, "core": False, "ultimate": False}
         p["lanes"] = {"host": False, "large": []}
     ap = mk("host_app.json", host_app)
     rc2, d, dout = dispatch(ap)
-    want("host app only: the dispatcher starts the vc20 lane and nothing else of the cores", rc2 == 0 and d["cores"] == ["vc20"] and d["host"] == "true", dout)
+    want("host app only: the dispatcher starts the diag lane and nothing else of the cores", rc2 == 0 and d["cores"] == ["diag"] and d["host"] == "true", dout)
     want("host app only: no host gateware job, no host target", d["host_bits"] == "false" and "host" not in d["lane_targets"] and "host" not in d["order_targets"], dout)
     rc, out, _ = run("outputs", ap, "--tier", "0", "--update", "no")
-    want("host app only: the work order names vc20's bitstream", rc == 0 and "large:vc20" in json.loads(kv_of(out)["order_targets"]), out)
+    want("host app only: the work order names diag's bitstream", rc == 0 and "large:diag" in json.loads(kv_of(out)["order_targets"]), out)
 
-    want("host app only: the dispatcher prints the core of the host lane", d.get("host_emu_core") == "vc20", dout)
+    want("host app only: the dispatcher prints the core of the host lane", d.get("host_emu_core") == "diag", dout)
     # a push that starts a core lane other than the host lane's core (its own source) does not start the host menu lane
-    other = next(c for c in own if c != "vc20")
+    other = next(c for c in own if c != "diag")
     def core_only(p):
         p.update(docs_only=False, scope="branch", sims=[], large=[other], host=False, aux=False, tests=False, all=False)
         p["apps"] = {"host": False, "core": False, "ultimate": False}
         p["lanes"] = {"host": False, "large": [other]}
     cp = mk("core_only.json", core_only)
     rc2, d, dout = dispatch(cp)
-    want("a core lane of another core: no host menu lane", rc2 == 0 and other in d["cores"] and "vc20" not in d["cores"] and d["host"] == "false", dout)
+    want("a core lane of another core: no host menu lane", rc2 == 0 and other in d["cores"] and "diag" not in d["cores"] and d["host"] == "false", dout)
     # T239.5 D24: a package run (scope full) starts the lane the plan touches and a lane whose .cor the base's package lacks; the others come from that package
     def full_core(p):
         core_only(p)
