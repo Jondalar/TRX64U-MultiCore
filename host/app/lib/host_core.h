@@ -103,6 +103,12 @@ int hc_act_by_name(const char *name);          // HCA_NONE when there is none
 int hc_jump_key(int k, bool usb_shift);
 // The key the screen hands to hc_ui_input: hc_jump_key for the five characters it decides on (`usb_shift` is asked only then, and only once), every other key as it is.
 int hc_logical_key(int k, bool (*usb_shift)(void));
+// The USB keyboard's SHIFT (host_core.cc): the sink hands every keyboard report to hc_usb_report with the time it came; hc_usb_shift is asked for a key that came from the USB keyboard.
+void hc_usb_report(const uint8_t report[8], uint32_t now);
+bool hc_usb_shift(uint32_t now);
+void hc_usb_reset(void);
+// The key the screen hands to hc_ui_input: `from_usb` says the key came from the USB keyboard's queue (then the report's SHIFT counts); a key of the C64 keyboard, the web page or REST never sees it.
+int hc_input_key(int k, bool from_usb, uint32_t now);
 // The page intents (the page keys and the jump keys): the direction (+1 down, -1 up, 0 for any other intent) and the number of pages (1 for a page, HC_JUMP_PAGES for a jump).
 int hc_page_dir(int act);
 int hc_page_n(int act);

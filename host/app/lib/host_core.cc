@@ -79,6 +79,73 @@ int hc_logical_key(int k, bool (*usb_shift)(void))
     return hc_jump_key(k, usb_shift ? usb_shift() : false);
 }
 
+// The USB keyboard's SHIFT for a key that came from it, as the core application's menu reads it (menuctl.cc sample_shift): the modifier byte of the report, and the SHIFT of the latest
+// press for a tap that is gone from the report before the main loop reads the key (the latch: the press's own time, 400 ms, the first key after the press only).
+namespace {
+const uint8_t USB_SHIFT_MASK = 0x22;
+const uint32_t USB_SHIFT_LATCH_MS = 400;
+volatile uint8_t g_u_mods;
+volatile uint32_t g_u_press_ms;                         // the time of the latest press, taken when the report came (not when the UI task asks)
+volatile bool g_u_press_shift;                          // its SHIFT
+volatile uint32_t g_u_count;                            // the presses so far (written last: a reader that sees a new count finds the press's SHIFT and time)
+uint8_t g_u_prev[6];
+uint32_t g_u_seen;
+bool g_u_latch;
+uint32_t g_u_latch_ms;
+}  // namespace
+
+void hc_usb_report(const uint8_t r[8], uint32_t now)
+{
+    bool fresh = false;
+    for (int i = 0; i < 6 && !fresh; i++) {
+        bool was = false;
+        for (int j = 0; j < 6; j++) {
+            was = was || (r[2 + i] && r[2 + i] == g_u_prev[j]);
+        }
+        fresh = r[2 + i] && !was;
+    }
+    for (int i = 0; i < 6; i++) {
+        g_u_prev[i] = r[2 + i];
+    }
+    g_u_mods = r[0];                                    // a keyboard that goes away reports nothing held: the modifiers are cleared with it
+    if (fresh) {
+        g_u_press_ms = now;
+        g_u_press_shift = (r[0] & USB_SHIFT_MASK) != 0;
+        g_u_count = g_u_count + 1;
+    }
+}
+
+bool hc_usb_shift(uint32_t now)
+{
+    const uint32_t c = g_u_count;
+    if (c != g_u_seen) {
+        g_u_seen = c;
+        g_u_latch = g_u_press_shift;
+        g_u_latch_ms = g_u_press_ms;
+    }
+    const bool shift = (g_u_mods & USB_SHIFT_MASK) != 0 || (g_u_latch && now - g_u_latch_ms < USB_SHIFT_LATCH_MS);
+    g_u_latch = false;                                  // the latch serves the first key after the press only
+    return shift;
+}
+
+void hc_usb_reset(void)
+{
+    g_u_mods = 0;
+    g_u_press_ms = 0;
+    g_u_press_shift = false;
+    g_u_count = 0;
+    memset(g_u_prev, 0, sizeof(g_u_prev));
+    g_u_seen = 0;
+    g_u_latch = false;
+    g_u_latch_ms = 0;
+}
+
+int hc_input_key(int k, bool from_usb, uint32_t now)
+{
+    const bool usb_shift = from_usb && hc_usb_shift(now);      // every key of the USB keyboard takes the latch; a key of another source never sees the USB SHIFT
+    return hc_jump_key(k, usb_shift);
+}
+
 // ---- the key map: the ONE table ----------------------------------------------------------------------------------------------------------
 // A letter is two entries (the screen takes both cases); the first entry of an intent names its key in the legends. In a context the first matching entry
 // wins, so HC_KEY_ANY goes last. The global entries are consulted before the context's own (not in HCX_PICTURE).

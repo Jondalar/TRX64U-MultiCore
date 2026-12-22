@@ -171,6 +171,38 @@ int main()
     g_shift_asked = 0;
     CHECK(hc_logical_key('a', shift_on) == 'a' && hc_logical_key(KEY_UP, shift_on) == KEY_UP && g_shift_asked == 0, "an ordinary key does not ask for the SHIFT");
     CHECK(hc_logical_key('+', shift_on) == HC_KEY_JUMP_DOWN && g_shift_asked == 1 && hc_logical_key('-', 0) == '-', "the five characters ask once");
+    // the USB SHIFT through the functions the board uses (hc_usb_report = the sink, hc_input_key = on_key's key); the times are the report's and the key's own
+    {
+        const uint8_t cap_A[8] = { 0x02, 0, 0x04, 0, 0, 0, 0, 0 }, rel[8] = { 0 }, plus[8] = { 0, 0, 0x2e, 0, 0, 0, 0, 0 }, splus[8] = { 0x02, 0, 0x2e, 0, 0, 0, 0, 0 };
+        hc_usb_reset();
+        hc_usb_report(cap_A, 1000);                      // a capital letter, SHIFT held
+        hc_usb_report(rel, 1050);
+        CHECK(hc_input_key('A', true, 1100) == 'A', "USB: the capital letter itself is no jump");
+        CHECK(hc_input_key('+', false, 400000) == '+' && hc_input_key('-', false, 400001) == '-', "minutes later: + / - of the C64 keyboard, the web page or REST page as before (no USB key)");
+        hc_usb_report(cap_A, 500000);                    // a press the UI task reads late: the window starts at the press, not at the ask
+        hc_usb_report(rel, 500020);
+        CHECK(hc_input_key('+', true, 500900) == '+', "a latched SHIFT of a press 900 ms ago is gone (the window is the press's)");
+        hc_usb_report(splus, 600000);
+        hc_usb_report(rel, 600010);
+        CHECK(hc_input_key('+', true, 600300) == HC_KEY_JUMP_DOWN, "USB: the SHIFT of the press 300 ms ago, the key tapped: a jump");
+        hc_usb_report(cap_A, 700000);                    // SHIFT+A, then a + that was not sent through the USB queue
+        hc_usb_report(rel, 700010);
+        CHECK(hc_input_key('+', false, 700100) == '+' && hc_input_key('}', false, 700101) == HC_KEY_JUMP_UP, "a key of another source sees no USB SHIFT; the C64's own SHIFT ('}') still jumps while a USB SHIFT is latched");
+        CHECK(hc_input_key('A', true, 700102) == 'A' && hc_input_key('+', true, 700103) == '+', "the latch is served to the press's own USB key only (the capital letter's): a USB key with no press of its own sees no SHIFT");
+        hc_usb_report(plus, 800000);                     // a bare + press after a SHIFT press: the latest press is this key
+        hc_usb_report(rel, 800010);
+        CHECK(hc_input_key('+', true, 800100) == '+', "USB: the bare + after a SHIFT press pages");
+        hc_usb_report(splus, 900000);                    // SHIFT held, the keyboard goes away (a report with nothing held)
+        hc_usb_report(rel, 900005);
+        hc_usb_reset();
+        hc_usb_report(rel, 900006);
+        CHECK(hc_input_key('+', true, 900100) == '+', "the keyboard gone: no SHIFT is kept");
+        hc_usb_report(splus, 1000000);                   // SHIFT still held when the key is read: the modifier counts
+        CHECK(hc_input_key('+', true, 1005000) == HC_KEY_JUMP_DOWN, "SHIFT held: a jump");
+        hc_usb_report(rel, 1005010);
+        CHECK(hc_input_key('+', true, 1005100) == '+', "SHIFT released: bare");
+        hc_usb_reset();
+    }
     for (unsigned i = 0; i < sizeof(lists) / sizeof(lists[0]); i++) {
         const int c = lists[i];
         CHECK(hc_resolve(c, HC_KEY_JUMP_DOWN) == HCA_LIST_JUMP_DOWN && hc_resolve(c, HC_KEY_JUMP_UP) == HCA_LIST_JUMP_UP, "ctx %d: the jump keys are the jump intents", c);

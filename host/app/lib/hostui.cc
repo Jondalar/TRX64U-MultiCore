@@ -275,20 +275,25 @@ static void matrix_follow_setting(void)
 
 // T192 D21: every key reaches the handlers through the service's key path (hostdomain.h): the board's own key enters as a `key` intent, a remote one is
 // queued by its intent, and what comes out of the queue is what on_key and the modal waits read. Nothing here changes what a key does.
+static bool g_key_usb;                                // the key the last host_getch* returned came from the USB keyboard's queue (T348 D1)
 static int host_getch_nowait(void)
 {
+    g_key_usb = false;
     int q = hostapi_pop_key();
     if (q >= 0) {
         return q;
     }
     int k = system_usb_keyboard.getch();
+    const bool usb = k >= 0;
     matrix_follow_setting();
     if (k < 0 && matrix_kb) {
         k = matrix_key(matrix_kb->getch_nowait());
     }
     if (k >= 0) {
         hostapi_local_key(k);
-        return hostapi_pop_key();
+        const int r = hostapi_pop_key();
+        g_key_usb = usb && r == k;                      // the key that went in is the key that came out
+        return r;
     }
     return -1;
 }
@@ -296,18 +301,22 @@ static int host_getch_nowait(void)
 static int host_getch(void)
 {
     hostapi_waiting();                  // a modal wait: the service runs, so a remote answer or key arrives
+    g_key_usb = false;
     int q = hostapi_pop_key();
     if (q >= 0) {
         return q;
     }
     int k = system_usb_keyboard.getch();
+    const bool usb = k >= 0;
     matrix_follow_setting();
     if (k < 0 && matrix_kb) {
         k = matrix_key(matrix_kb->getch());
     }
     if (k >= 0) {
         hostapi_local_key(k);
-        return hostapi_pop_key();
+        const int r = hostapi_pop_key();
+        g_key_usb = usb && r == k;
+        return r;
     }
     return -1;
 }
@@ -4665,51 +4674,11 @@ static void apply_updates(void)
     }
 }
 
-// T348 D1: the USB keyboard's SHIFT for the key being handled, as the core application's menu reads it (menuctl.cc sample_shift): the modifier byte of the report, and the SHIFT of the
-// latest key press for a tap that is gone from the report before the main loop reads the key. The USB driver hands every report to the sink (usb_hid_set_keyboard_sink).
-static volatile uint8_t g_usb_mods;
-static volatile uint32_t g_usb_press;                 // (press count << 1) | SHIFT at the latest press: one word, so a reader never pairs a count with the SHIFT of another press
-static uint8_t g_usb_prev[6];
-static uint32_t g_usb_seen;
-static bool g_usb_press_shift;
-static uint32_t g_usb_press_ms;
-#define USB_SHIFT_MASK 0x22
-#define USB_SHIFT_LATCH_MS 400
-
+// T348 D1: the USB keyboard's SHIFT (host_core.cc hc_usb_*). The sink gets every report of the USB driver (usb_hid_set_keyboard_sink) and stamps the press with its own time.
 #ifndef HOSTUI_RENDER_TEST
 void usb_hid_set_keyboard_sink(void (*sink)(const uint8_t report[8]));      // usb_hid.h (the driver's hook: one call per keyboard report)
-static void host_usb_report(const uint8_t r[8])
-{
-    bool fresh = false;
-    for (int i = 0; i < 6 && !fresh; i++) {
-        bool was = false;
-        for (int j = 0; j < 6; j++) {
-            was = was || (r[2 + i] && r[2 + i] == g_usb_prev[j]);
-        }
-        fresh = r[2 + i] && !was;
-    }
-    for (int i = 0; i < 6; i++) {
-        g_usb_prev[i] = r[2 + i];
-    }
-    g_usb_mods = r[0];
-    if (fresh) {
-        g_usb_press = (((g_usb_press >> 1) + 1) << 1) | ((r[0] & USB_SHIFT_MASK) ? 1u : 0u);
-    }
-}
+static void host_usb_report(const uint8_t r[8]) { hc_usb_report(r, now_ms()); }
 #endif
-
-static bool usb_shift_now(void)
-{
-    const uint32_t p = g_usb_press;
-    if ((p >> 1) != g_usb_seen) {
-        g_usb_seen = p >> 1;
-        g_usb_press_shift = (p & 1) != 0;
-        g_usb_press_ms = now_ms();
-    }
-    const bool shift = (g_usb_mods & USB_SHIFT_MASK) != 0 || (g_usb_press_shift && now_ms() - g_usb_press_ms < USB_SHIFT_LATCH_MS);
-    g_usb_press_shift = false;                             // the latch serves the first key after the press only
-    return shift;
-}
 
 // The legend names the jump only where the text still fits the line the foot has: one line, and in the compact layout (480p) the two lines the foot already takes (never a line more).
 static bool foot_fits_line(const char *base, const char *with)
@@ -4726,8 +4695,10 @@ static bool foot_fits_line(const char *base, const char *with)
 static void on_key(int k)
 {
     HcUiResult r;
+    const bool from_usb = g_key_usb;                       // set by the getch that returned this key, only for a key of the USB keyboard (web and REST keys, the matrix: false)
+    g_key_usb = false;
     if (!hc_find_open()) {                                  // the search field types them; a jump is no input of it
-        k = hc_logical_key(k, usb_shift_now);
+        k = hc_input_key(k, from_usb, now_ms());
     }
     hc_ui_input(k, &r);
     if (r.selmove && !need_full) {
@@ -5101,7 +5072,11 @@ static void splash_hold(void)
 static int menu_getch(void)
 {
     int k = ms_keyq_pop(&snap_keys);
-    return k > 0 ? k : host_getch_nowait();
+    if (k > 0) {
+        g_key_usb = false;
+        return k;
+    }
+    return host_getch_nowait();
 }
 
 // T229 B: the picture is encoded in slices (the whole frame is about 200 ms of CPU, one pass may take 100). The pixels must not change between the
@@ -5987,6 +5962,7 @@ int hostui_test_hint_overflow(void)
 // One key as the loop handles it: on_key, one update, one render. Returns the invalidated pixels.
 uint32_t hostui_test_key(int k)
 {
+    g_key_usb = false;
     on_key(k);
     if (hc_order_flush() == HCR_SAVE_FAILED) {                // T347 D5: the bench has no clock that rests: a moved order is written after each key, as before
         cfg_after(HCR_SAVE_FAILED);
@@ -6094,6 +6070,7 @@ void hostui_test_web(int kind, int a, int b, const char *path)
     {
         int k;                                               // the intents the service queued are taken as the loop takes keys
         while ((k = hostapi_pop_key()) >= 0) {
+            g_key_usb = false;
             on_key(k);
         }
     }
