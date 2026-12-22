@@ -44,10 +44,11 @@ Parts (MECE):
 | S10 | P6 | EXL135 on: the disk unit boots from a `.fd` of 655,360 bytes (80 tracks x 2 sides x 16 sectors x 256); a file is written and read back after reset; the changed image is written back. | bench with a `.fd` (private); board | bench; board |
 | S11 | P6 | Exelmemoire 16 KB: a program is saved in it, the person leaves the core and returns, power-cycles the board by hand; the program is still there. The file is the one the menu names. | board by hand; **negative control**: a build that does not write the file fails the step (persistence rule, T174 D5.4) | board; bench with control |
 | S12 | P7 | Machine Exeltel/Amper with the Exelmemoire connected: the system ROM boots to the menu (CONEXION, IBERTEX, TELETEL, PRESTEL, ASCII, CONTESTADOR, FUNCIONES), keys work, speech from the speech ROM works. Without the Exelmemoire the Amper stops with its own message (a fact of the machine). | bench `+EXELTEL=1` pattern; board | bench; board |
-| S13 | P7 | The modem link: bytes sent by the machine appear on the link and bytes put on the link reach the machine's ACIA; carrier follows the menu choice. (What a person connects to it: open question 1.) | bench `tb_modem.v` pattern; board with a loop-back | bench; board |
+| S13 | P7 | The modem link: bytes sent by the machine appear on the link and bytes put on the link reach the machine's ACIA; carrier follows the menu choice. (What it reaches: D14, S17.) | bench `tb_modem.v` pattern; board with a loop-back | bench; board |
 | S14 | P2 | Area: the core stage report names LUT, BRAM tiles, DSP and WNS; the budget is the device minus the host (12,090 LUT, 24 of 75 tiles, T284 run 50571363738) and the core must route with WNS >= 0 in its own bitstream run. | Vivado report line of the core's bitstream job | CI `bitstream` |
 | S15 | P8 | The `.cor`, the release and the repository hold no ROM, no image, no `.k7`; a missing ROM is named by file name in the menu, a ROM with a wrong size or SHA-1 is refused with the expected SHA-1. | `tools/check_public_tree.py`, host test of the ROM list | lint |
 | S16 | P9 | The core appears in the host menu with its logo, its settings (machine, keyboard, joystick ports, tape, disk, Exelmemoire, speech, tape sound), starts from F5-installed `.cor`, returns to the host menu. | `ue2emu` pictures with the `ux-review` skill; board | emulator; board |
+| S17 | P7 | The Exeltel goes online over the board's network (D14): the person enters a server in the menu, chooses TELETEL in the machine, the page of the server appears and the keyboard answers it. No network, no such server or a dropped line: the machine loses the carrier and the menu says why, nothing hangs. | test server of our own on the bench network (a Videotex page, echo of keys), emulator with network; board with a public service | | emulator; board |
 
 Rules as in the template: negative control only for S11 and S10's write-back of the image.
 
@@ -64,17 +65,20 @@ Rules as in the template: negative control only for S11 and S10's write-back of 
 - **D9 Picture.** TMS3556 `r,g,b` (1 bit each, 8 colours) and its blanking into a frame writer after `example_pixw.v`/`cpc_pixw.v`: 384 x 288 RGB565, rows 768 bytes (a multiple of 16), buffers below 0x02000000, `latest`/`seq` after the last line; fixed raster on `pix_color`/`pix_x`/`pix_y` with 312 lines. 50 Hz only (the TMS3556 module has no 525-line mode, `tms3556.v` header "no implementado").
 - **D10 Sound.** `voz` (TMS5220, 14 bit, 8 kHz speech) and the 1-bit cassette line summed as the source core does (`audio_mix`), taken on `audio_sample_en` into `audio_l/r`.
 - **D11 App.** Settings by TOML (`desc.toml`, `gateware.toml`, `sdk.toml`); no per-core C beyond the core's own library in its own repository; logo `icon.rgb565`; ROM folder and file names as D8; documentation in engineering-manual style.
-- **D12 Vendoring and the author.** The files are a copy with provenance (fork owns its tree). Findings that we fix in the machine (the open pull request shaeon/exl100 #1, TMS3556 read pointer, "Musical A hangs") go to him as pull requests from our side, with the owner's go (open question 2).
+- **D12 Vendoring and the author.** The files are a copy with provenance (fork owns its tree). Findings that we fix in the machine (the open pull request shaeon/exl100 #1, TMS3556 read pointer, "Musical A hangs") go to him as pull requests from our side, with the owner's go (open question 1).
 
 - **D13 EXL 100 and Exeltel together** (Alex, 2026-12-22: "1."), with the 7042 ROM rebuilt from the person's own 7041 ROM as the source core does it (`tools/hacer_7042.py`). The app makes it when the Exeltel is chosen; the menu says
   that this ROM is a reconstruction. Nobody has to run a tool.
+- **D14 The modem reaches the network** (Alex, 2026-12-22: "2, over the board as well, so the Exeltel gets out"). The machine's serial side of the modem (TACH06, ACIA) is bridged by the core application to a TCP connection of the
+  board. Address and port are set in the menu, with a short list of services to choose from. Before it is built: which Videotex and Minitel services answer today, over plain TCP, telnet or WebSocket, and what the SDK's network
+  service offers an application (an outgoing connection that stays open while the machine runs).
 
 ## §4 Out
 
 Nothing is out silently. Items the source core does not have and this spec leaves out only after the owner's answer:
 
-- Exelmemoire 64 KB (Exeltel's second unit): not in the source, not in MAME (open question 3).
-- The analogue V.23 side of the Exeltel modem, dialling, and the serial printer, Exelmouse, Exeldrums: not built (open question 3).
+- Exelmemoire 64 KB (Exeltel's second unit): not in the source, not in MAME (open question 2).
+- The analogue V.23 side of the Exeltel modem, dialling, and the serial printer, Exelmouse, Exeldrums: not built (open question 2).
 - 60 Hz output: the machine is 50 Hz.
 - A Spanish speech ROM for the Amper (never dumped): it speaks French from `cm62312.bin`.
 
@@ -93,9 +97,8 @@ Nothing is out silently. Items the source core does not have and this spec leave
 
 ## Open (Alex, one at a time)
 
-1. The Exeltel's modem: a serial link only (1), or also over the board's network to a Minitel gateway (2)?
-2. May we send the author our fixes and tell him about the port?
-3. Exelmouse, serial printer and the 64 KB Exelmemoire (emulated by nobody): out?
+1. May we send the author our fixes and tell him about the port?
+2. Exelmouse, serial printer and the 64 KB Exelmemoire (emulated by nobody): out?
 
 Settled by the rules we have: tape save is built (a feature is complete); the state stays experimental until a person with real software has tested; ROM files are accepted under MAME's names and the names the source core lists;
 writing back a disk image counts as persistence and gets its negative control.
