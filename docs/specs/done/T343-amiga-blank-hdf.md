@@ -1,6 +1,6 @@
 # T343 — Both Amiga cores create a formatted hard disk image (.hdf) from the menu
 
-**Status:** IN PROGRESS (2026-12-22).
+**Status:** DONE (2026-12-22).
 **Repo:** trx64-mc/amiga (`cores/amiga/app`, `cores/amiga1200/app`); no gateware, no SDK change. The spec stays here with T122 and T128.
 **Number:** T343.
 **Origin:** @cberthe067 in #232, issue #432. Alex, 2026-12-22 (translated): "432 and 433 specs. Go. Write them, then implement in the Amiga repository. I test the cores on the board once afterwards."

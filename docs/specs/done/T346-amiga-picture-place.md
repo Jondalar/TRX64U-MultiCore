@@ -1,6 +1,6 @@
 # T346 — The Amiga picture stands in the middle for full and for low screens, and a demo does not make it jump
 
-**Status:** IN PROGRESS (2026-12-22).
+**Status:** DONE (2026-12-22).
 **Repo:** trx64-mc/amiga, both cores.
 **Number:** T346.
 **Origin:** Alex at the board with Hardwired, 2026-12-22 (translated): "the picture is centred anew often ... that does not look good. We should go at it in general, so that the picture always
@@ -43,3 +43,9 @@ both, and he agreed to the A500's gateware change.
 ## §5 Built
 
 - 2026-12-22: both apps and the A500's register block; units green, both machines run in simulation (`run_l2.sh`).
+
+**The rule as released (2026-12-22, amiga 0.7.0), replaces D1-D3.** The two places with 540 and 428 rows left black bars above and below a low screen, and the picture still moved in demos whose parts stand
+longer than three seconds. Now all 540 rows are always shown. The frame begins at line 12 or at line 37 of the PAL frame (LACE_CFG b2: only the picture's blanking ends earlier, taken once a frame), so what is
+around a screen is the Amiga's own border. The place is chosen for the screen that is there after a reset and when the menu closes, as WinUAE's smart centring; after that it changes only when a screen would be cut
+off, and never back by itself. Board (Alex): Kickstart screen, Heliobane (#482), Hardwired from start to end without a move. After the Workbench AmigaVision's launcher stands too high until the menu was opened and
+closed; MiSTer gets the crop from AmigaVision itself (#485, research).

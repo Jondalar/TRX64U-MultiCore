@@ -1,6 +1,6 @@
 # T339 — On trx64.org a person picks cores from the registry by click and downloads a bundle of their own
 
-**Status:** PROPOSED (2026-12-21).
+**Status:** DONE (2026-12-22).
 **Repo:** the site trx64.org (served by GitHub Pages); the registry `trx64-mc/registry` (its index, read only); TRX64U-MultiCore (the host
 files a bundle starts from).
 **Number:** T339.

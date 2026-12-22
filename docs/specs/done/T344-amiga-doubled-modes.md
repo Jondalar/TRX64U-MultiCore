@@ -1,6 +1,6 @@
 # T344 — DBLPAL, DBLNTSC and Multiscan screens fill the picture on both Amiga cores
 
-**Status:** IN PROGRESS (2026-12-22).
+**Status:** DONE (2026-12-22).
 **Repo:** trx64-mc/amiga (frame writer, register block, `top.v` of both cores, the A1200's descriptor). No SDK change, no host change.
 **Number:** T344.
 **Origin:** issue #433 (@cberthe067, 0.3.4, A1200, AmigaVision). Alex, 2026-12-22: as T343.

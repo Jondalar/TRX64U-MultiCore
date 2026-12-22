@@ -1,6 +1,6 @@
 # T347 — The boot menu holds 256 cores in a file of its own, and F5 knows a registry core that came another way
 
-**Status:** IN PROGRESS (2026-12-22).
+**Status:** DONE (2026-12-22).
 **Repo:** TRX64U-MultiCore: the host app (`host/app/lib`, `coreapp/src/bootcfg.*`) and the registry app (`apps/registry`). No gateware, no core. The website part is done (D8).
 **Number:** T347.
 **Origin:** discussion 439 (quadflyer8, OldMan2525: the menu is full at 32), Alex there, 2026-12-22: "the length of the list should be 256 as a limit"; issue #479. Alex, 2026-12-22 (translated),
