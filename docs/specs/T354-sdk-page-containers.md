@@ -82,6 +82,10 @@ Read in the code of `integration` on 2026-12-23 (counts by a script over `.cc`/`
   enough today. `desc.toml` and `menu.toml` have a table per ability (`[freeze]`, `[[rom]]`, `[mount]`, `[[media]]`, `[hotkeys]`, `[video]`, `[pad]`, `[mouse]`), name their operations with the block in front (`drive.`, `video.`), and TOML B names the libraries and what
   they need. What a core's C++ code calls directly, the linker finds. TRX64U is on SDK 0.7.1 (its `integration`, b5bf18ad).
 
+- **D12 The cut must leave room for keys a person defines, valid at run time** (Alex, 2026-12-23, translated: "the goal still stands that people can define their own keys ... which then have to be valid at RUNTIME"). The feature itself is
+  [T192.6](T192.6-bundles-safe-mode.md) (bundles, protected keys, safe mode), not this spec. `desc.toml` is compiled at build time into record 6 of the `.cor`, so it can only bring the defaults. What this spec owes T192.6: one key table for host and cores in the kernel (today two:
+  `menukeytab.cc` and `KEYMAP` in `host_core.cc`), pages that know actions and never a key, and a foot made from the table that is in force.
+
 ## §4 Out
 
 - Moving abilities into libraries and packing text, fonts and pictures. That is the next step, looked at when this one is done and the size is known (Alex). What was measured on 2026-12-23 for it: the host image is 1,914,020 bytes; packed as a whole
