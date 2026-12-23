@@ -57,9 +57,15 @@ Parts:
 
 - D1 (Alex, 2026-12-17): research first; what is built is decided after the analysis.
 
+- D2 (Alex, 2026-12-22 and 23): options 2, 3 and the write side are built (branch `t322-sd-multiblock`). Board, 2026-12-23: 0.8 MB/s for a large read (bug report; before 0.24 to 0.38), 16 MiB written and read back over FTP byte for byte the same,
+  a copy to a USB stick and back, no error counted.
+- D3 (Alex, 2026-12-23, translated: "But we wanted to build that for SD cards" and "Then go, this is important!"): option 7 is built, a streaming SD block at 25 MHz that moves whole blocks between the card and the DDR2 by itself, with the CRC16 in hardware; it contains
+  options 5 and 6. The host first, tested alone on the board; the cores get it together with SDK 0.8.0 (T354 D14), each with its own timing and area check. Conditions: the old register interface stays, so that the boot ROM, the recovery, the installers and applications
+  without the new driver work on the new bitstream, and the new driver works on an old bitstream (it asks the hardware what it has).
+- D4: option 8 (50 MHz) is not built: it depends on the card and on the lines of the board.
+
 ## §4 Out
 
-- Any code change before Alex picks from S4.
 - Opening Gideon's UltiSID, Copper, lp_filter or sampler VHDL (clean room). The SD and USB code is not among them.
 
 ## §5 Decisions taken while building
