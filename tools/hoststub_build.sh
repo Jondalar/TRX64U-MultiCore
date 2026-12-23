@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # T355: builds the unpacking stub of the packed host application (host/hoststub) with the RISC-V compiler of the build image.
 #   tools/hoststub_build.sh <out.bin> [base address, default tools/hostpack.py HOST_PACK_BASE]     RV_PREFIX names the compiler (default riscv32-unknown-elf-)
-# The same sources and compiler give the same bytes. The descriptor in the binary is empty: tools/hostpack.py pack fills it.
+# HOSTSTUB_CFLAGS: more flags (tools/packbench.py builds the Deflate comparison variant with -DHPK_DEFLATE -Wno-unused-function). The same sources and compiler give the same bytes. The descriptor in the binary is empty: tools/hostpack.py pack fills it.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 out="${1:?usage: tools/hoststub_build.sh <out.bin> [base]}"
@@ -10,7 +10,7 @@ RV="${RV_PREFIX:-riscv32-unknown-elf-}"
 W="$(mktemp -d "${TMPDIR:-/tmp}/hoststub.XXXXXX")"
 trap 'rm -rf "$W"' EXIT
 "${RV}gcc" -march=rv32i -mabi=ilp32 -mcmodel=medany -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-jump-tables -fno-tree-loop-distribute-patterns \
-    -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -Wall -Werror -Wl,--gc-sections -Wl,--build-id=none \
+    -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -Wall -Werror ${HOSTSTUB_CFLAGS:-} -Wl,--gc-sections -Wl,--build-id=none \
     -Wl,--defsym=HPK_BASE="$base" -T "$ROOT/host/hoststub/hoststub.ld" -o "$W/stub.elf" "$ROOT/host/hoststub/hoststub.c"
 "${RV}objcopy" -O binary "$W/stub.elf" "$W/stub.bin"
 # a word-aligned image whose text holds the word installers look for (ourfw.h)

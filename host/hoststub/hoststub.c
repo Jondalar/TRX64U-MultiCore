@@ -62,6 +62,11 @@ enum { T_MAGIC, T_ENTRY, T_UNPACKED, T_CHECKED, T_JUMP, T_IN, T_OUT, T_FLAGS };
 
 #define HPK_MAGIC           0x314B5048u         /* "HPK1" */
 #define HPK_SKIPS           8
+#ifdef HPK_DEFLATE
+#define HPK_ALGO            2
+#else
+#define HPK_ALGO            1
+#endif
 #define STACK_RESERVE       0x400u              /* tools/hostpack.py STUB_STACK: the stack grows down from the stub's first word */
 
 struct desc {
@@ -246,6 +251,189 @@ static int lz4_decode(const uint8_t *ip, uint32_t in_len, uint8_t *obase, uint32
     return op == oend ? E_OK : E_SIZE;
 }
 
+#ifdef HPK_DEFLATE
+/* ---- the comparison variant (T355 S2): a raw Deflate block stream (RFC 1951) after tinf's design, bit by bit; measurement only, not built by the pipeline ------------------- */
+struct tree { uint16_t counts[16]; uint16_t symbols[288]; };
+struct inf { const uint8_t *src, *end; uint32_t tag; int bitcount; uint8_t *dst, *dend, *dbase; int err; struct tree lt, dt; };
+
+static int getbit(struct inf *d)
+{
+    uint32_t bit;
+    if (!d->bitcount--) {
+        if (d->src >= d->end) {
+            d->err = E_IN;
+            return 0;
+        }
+        d->tag = *d->src++;
+        d->bitcount = 7;
+    }
+    bit = d->tag & 1;
+    d->tag >>= 1;
+    return (int)bit;
+}
+
+static uint32_t read_bits(struct inf *d, int num, uint32_t base)
+{
+    uint32_t val = 0;
+    for (int i = 0; i < num; i++)
+        val |= (uint32_t)getbit(d) << i;
+    return val + base;
+}
+
+static void build_tree(struct tree *t, const uint8_t *lengths, uint32_t num)
+{
+    uint16_t offs[16];
+    for (int i = 0; i < 16; i++)
+        t->counts[i] = 0;
+    for (uint32_t i = 0; i < num; i++)
+        t->counts[lengths[i]]++;
+    t->counts[0] = 0;
+    uint32_t sum = 0;
+    for (int i = 0; i < 16; i++) {
+        offs[i] = sum;
+        sum += t->counts[i];
+    }
+    for (uint32_t i = 0; i < num; i++)
+        if (lengths[i])
+            t->symbols[offs[lengths[i]]++] = i;
+}
+
+static int decode_symbol(struct inf *d, const struct tree *t)
+{
+    int sum = 0, cur = 0, len = 0;
+    do {
+        cur = 2 * cur + getbit(d);
+        if (++len > 15) {
+            d->err = E_LIT;
+            return 0;
+        }
+        sum += t->counts[len];
+        cur -= t->counts[len];
+    } while (cur >= 0 && !d->err);
+    return t->symbols[sum + cur];
+}
+
+static const uint8_t len_bits[29] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0 };
+static const uint16_t len_base[29] = { 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258 };
+static const uint8_t dist_bits[30] = { 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13 };
+static const uint16_t dist_base[30] = { 1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577 };
+static const uint8_t clcidx[19] = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 };
+
+static int inflate_block(struct inf *d, const struct tree *lt, const struct tree *dt)
+{
+    for (;;) {
+        int sym = decode_symbol(d, lt);
+        if (d->err)
+            return d->err;
+        if (sym < 256) {
+            if (d->dst >= d->dend)
+                return E_SIZE;
+            *d->dst++ = (uint8_t)sym;
+        } else if (sym == 256) {
+            return E_OK;
+        } else {
+            sym -= 257;
+            if (sym >= 29)
+                return E_LIT;
+            uint32_t length = read_bits(d, len_bits[sym], len_base[sym]);
+            int ds = decode_symbol(d, dt);
+            if (d->err || ds >= 30)
+                return d->err ? d->err : E_OFF;
+            uint32_t off = read_bits(d, dist_bits[ds], dist_base[ds]);
+            if (off > (uint32_t)(d->dst - d->dbase))
+                return E_OFF;
+            if (length > (uint32_t)(d->dend - d->dst))
+                return E_MATCH;
+            const uint8_t *m = d->dst - off;
+            for (uint32_t k = 0; k < length; k++)
+                d->dst[k] = m[k];
+            d->dst += length;
+        }
+    }
+}
+
+static int inflate_all(const uint8_t *ip, uint32_t in_len, uint8_t *obase, uint32_t out_len)
+{
+    struct inf d;
+    int final, e;
+    d.src = ip; d.end = ip + in_len; d.bitcount = 0; d.err = 0; d.dst = obase; d.dbase = obase; d.dend = obase + out_len;
+    do {
+        final = getbit(&d);
+        uint32_t type = read_bits(&d, 2, 0);
+        if (d.err)
+            return d.err;
+        if (type == 0) {
+            d.bitcount = 0;
+            if (d.end - d.src < 4)
+                return E_IN;
+            uint32_t len = d.src[0] | (d.src[1] << 8);
+            d.src += 4;
+            if (len > (uint32_t)(d.end - d.src) || len > (uint32_t)(d.dend - d.dst))
+                return E_LIT;
+            while (len--)
+                *d.dst++ = *d.src++;
+            e = E_OK;
+        } else if (type == 1) {
+            uint8_t l[288];
+            int i;
+            for (i = 0; i < 144; i++) l[i] = 8;
+            for (; i < 256; i++) l[i] = 9;
+            for (; i < 280; i++) l[i] = 7;
+            for (; i < 288; i++) l[i] = 8;
+            build_tree(&d.lt, l, 288);
+            for (i = 0; i < 30; i++) l[i] = 5;
+            build_tree(&d.dt, l, 30);
+            e = inflate_block(&d, &d.lt, &d.dt);
+        } else if (type == 2) {
+            uint8_t lengths[320];
+            uint32_t hlit = read_bits(&d, 5, 257), hdist = read_bits(&d, 5, 1), hclen = read_bits(&d, 4, 4);
+            struct tree code;
+            if (hlit > 288 || hdist > 30)
+                return E_LIT;
+            for (int i = 0; i < 19; i++)
+                lengths[i] = 0;
+            for (uint32_t i = 0; i < hclen; i++)
+                lengths[clcidx[i]] = (uint8_t)read_bits(&d, 3, 0);
+            build_tree(&code, lengths, 19);
+            for (uint32_t num = 0; num < hlit + hdist;) {
+                int sym = decode_symbol(&d, &code);
+                uint32_t rep, prev;
+                if (d.err)
+                    return d.err;
+                if (sym < 16) {
+                    lengths[num++] = (uint8_t)sym;
+                    continue;
+                }
+                if (sym == 16) {
+                    if (!num)
+                        return E_LIT;
+                    prev = lengths[num - 1];
+                    rep = read_bits(&d, 2, 3);
+                } else if (sym == 17) {
+                    prev = 0;
+                    rep = read_bits(&d, 3, 3);
+                } else {
+                    prev = 0;
+                    rep = read_bits(&d, 7, 11);
+                }
+                if (rep > hlit + hdist - num)
+                    return E_LIT;
+                while (rep--)
+                    lengths[num++] = (uint8_t)prev;
+            }
+            build_tree(&d.lt, lengths, hlit);
+            build_tree(&d.dt, lengths + hlit, hdist);
+            e = inflate_block(&d, &d.lt, &d.dt);
+        } else {
+            return E_LIT;
+        }
+        if (e != E_OK)
+            return e;
+    } while (!final);
+    return d.dst == d.dend ? E_OK : E_SIZE;
+}
+#endif
+
 /* ---- the check pair ----------------------------------------------------------------------------------------------------------------------------------- */
 
 static void fletcher(const uint32_t *p, uint32_t n, uint32_t *s1, uint32_t *s2)
@@ -405,11 +593,15 @@ void stub_main(void)
     t[T_MAGIC] = 0;
     t[T_ENTRY] = t_entry;
     uint32_t stub_hi = (uint32_t)(uintptr_t)_start + d->in_off + d->in_len;
-    if (d->magic != HPK_MAGIC || d->algo != 1 || d->nskip > HPK_SKIPS || (d->out_addr & 3) || d->out_addr < 0x30000u || d->out_len == 0 || d->in_len == 0 ||
+    if (d->magic != HPK_MAGIC || d->algo != HPK_ALGO || d->nskip > HPK_SKIPS || (d->out_addr & 3) || d->out_addr < 0x30000u || d->out_len == 0 || d->in_len == 0 ||
         d->out_addr + d->out_len + OVERSHOOT > stub_lo || stub_hi < stub_lo || (d->run < d->out_addr) || d->run - d->out_addr >= d->out_len) {
         fail(E_DESC, stub_lo, stub_hi);
     }
+#ifdef HPK_DEFLATE
+    e = inflate_all((const uint8_t *)_start + d->in_off, d->in_len, (uint8_t *)d->out_addr, d->out_len);
+#else
     e = lz4_decode((const uint8_t *)_start + d->in_off, d->in_len, (uint8_t *)d->out_addr, d->out_len);
+#endif
     t1 = ms_now();
     if (e == E_OK)
         e = check_out(d, (const uint8_t *)d->out_addr);

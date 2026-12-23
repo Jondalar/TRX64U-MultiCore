@@ -584,6 +584,27 @@ static void repair_refusals()
     printf("PASS repair check: another interface, a damaged stage and a start that was not the recovery's are refused before a write\n");
 }
 
+// T355 S3: a packed host application is an image like any other for every rule of the released hosts: its record loads at 0x800000 and starts there (the stub), the seal and the guardimg
+// rule accept it, the guard's length and CRC are those of the flash image as written, and the recovery copy is written from it unchanged
+static void packed_image()
+{
+    Bytes p = make_app(2, 1000);
+    put32(p, 0, 0x800000);
+    put32(p, 8, 0x800000);
+    uint32_t t, len = 0, crc = 0;
+    CHECK(guardimg_ok(p.data(), p.size(), &t) && t == p.size());
+    FwImage img;
+    const char *why = "";
+    CHECK(fw_image_seal_parts(&img, true, nullptr, 0, p.data(), (uint32_t)p.size(), 0, &why) && img.sealed == FW_SEALED);
+    Bytes bad = p;
+    put32(bad, 8, 0x800000 + 4000);                                           // a start behind the image: still refused
+    CHECK(!fw_image_seal_parts(&img, true, nullptr, 0, bad.data(), (uint32_t)bad.size(), 0, &why));
+    FakeFlash f;
+    flash_app(f, p);
+    CHECK(fw_flash_app_crc(&f, &len, &crc) && len == p.size() && crc == crc_of(p));
+    printf("PASS packed image: the seal, the guard's rule, length and CRC take a record at 0x800000 as they take one at 0x30000\n");
+}
+
 // T355: the stub's timing block is read once; a start without the stub (an unpacked image) leaves the block alone
 static void boot_time_block()
 {
@@ -603,6 +624,7 @@ static void boot_time_block()
 int main()
 {
     boot_time_block();
+    packed_image();
     v1 = make_app(1, 40000);
     v2 = make_app(9, 52000);
     foreign = make_app(77, 61000);

@@ -329,7 +329,7 @@ def is_packed(img):
         return False
 
 
-def pack(app, stub, base=HOST_PACK_BASE, lz4=lz4_encode):
+def pack(app, stub, base=HOST_PACK_BASE, codec=None):
     """app: an application image {dest, length, run} + data (hex2bin's); stub: the stub's binary (descriptor zeroed). Returns the packed image."""
     adest, alen, arun = parse_record(app)
     data = app[HEADER:]
@@ -343,18 +343,20 @@ def pack(app, stub, base=HOST_PACK_BASE, lz4=lz4_encode):
         raise PackError("the stub's descriptor is not empty")
     skips = stamp_ranges(data)
     forb = [(o, o + l) for o, l in skips]
-    blk = lz4(data, forb)
-    if lz4_decode(blk, len(data)) != data:
+    algo, enc, dec = codec or (ALGO_LZ4, lz4_encode, lz4_decode)      # another codec only in the measuring program (tools/packbench.py); the pipeline packs LZ4
+    blk = enc(data, forb)
+    if dec(blk, len(data)) != data:
         raise PackError("the packed block does not unpack to the application (encoder bug)")
     in_off = len(stub)
     pad = -len(blk) % 4
     s, x = check_words(data, skips)
-    desc = struct.pack("<%dI" % HPK_WORDS, MAGIC, ALGO_LZ4, adest, alen, arun, in_off, len(blk), s, x, len(skips))
+    desc = struct.pack("<%dI" % HPK_WORDS, MAGIC, algo, adest, alen, arun, in_off, len(blk), s, x, len(skips))
     for k in range(HPK_SKIPS):
         desc += struct.pack("<II", *(skips[k] if k < len(skips) else (0, 0)))
     body = stub[:HPK_DESC_OFF] + desc + stub[HPK_DESC_OFF + HPK_DESC_LEN:] + blk + b"\0" * pad
     img = struct.pack("<III", base, len(body), base) + body
-    check_image(img)
+    if algo == ALGO_LZ4:
+        check_image(img)
     return img
 
 
