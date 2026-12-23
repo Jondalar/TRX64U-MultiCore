@@ -64,6 +64,11 @@ Parts:
   without the new driver work on the new bitstream, and the new driver works on an old bitstream (it asks the hardware what it has).
 - D4: option 8 (50 MHz) is not built: it depends on the card and on the lines of the board.
 
+- D5 (Alex, 2026-12-23): the gateware kit offers both, **SD Fast** (the streaming block, about 600 LUT more, no block RAM) and **SD Slow** (the byte block of today). A core picks one; the application is the same, because the driver asks the hardware
+  what it has. SD Fast is the default (proposal); SD Slow is for a core that has no room or misses its timing.
+- First run on the board (2026-12-23, bitstream and application loaded over JTAG, nothing in the flash): 25 MHz, all four sample points work with the owner's card; over FTP 1.28 MB/s read (0.43 with the byte block the same day) and 0.35 written (0.26);
+  16 MiB to a USB stick and back the same byte for byte; 285,047 blocks, no fault of any kind.
+
 ## §4 Out
 
 - Opening Gideon's UltiSID, Copper, lp_filter or sampler VHDL (clean room). The SD and USB code is not among them.
