@@ -104,6 +104,10 @@ Agreed by Alex on 2026-12-23 ("I think it can work like that", translated), afte
   - Today every row names its letter by hand: TRX64U does, no other core has one (counted in the `desc.toml` of the repositories of trx64-mc on 2026-12-23), so "Run PRG" of the VIC-20 has no R. The picker and the text field have key handlers of their own beside the table
     (`menuintent.h`: KS_PICK, KS_ENTRY).
 
+- **D14 All our cores move at once** (Alex, 2026-12-23, translated: "all of ours and those under the org we do directly then, and there you will find the bugs, all of them with me as tester at the board"). When the SDK with the cut is released, every core of ours and of the
+  organisation trx64-mc is built on it and tested on the board, instead of waiting for its next build. Cores of other people and TRX64 Ultimate follow when they take the new SDK. Nothing of a core's files has to change for it; the tests of the Amiga repository that read
+  moved internals are adapted.
+
 ## §4 Out
 
 - Moving abilities into libraries and packing text, fonts and pictures. That is the next step, looked at when this one is done and the size is known (Alex). What was measured on 2026-12-23 for it: the host image is 1,914,020 bytes; packed as a whole
