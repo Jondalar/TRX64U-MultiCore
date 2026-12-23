@@ -5,8 +5,8 @@ the app part of a .txu in ue2emu and reads the timing the host application print
   tools/packbench.py run --app hostapp.app --stub-lz4 STUB.bin [--stub-deflate STUB_DEFLATE.bin] --out DIR [--seconds 60]
   tools/packbench.py model [--bytes N --lz4 N --deflate N --instr N ...]   the board estimate alone
 
-The stubs: tools/hoststub_build.sh OUT.bin (LZ4) and HOSTSTUB_CFLAGS="-DHPK_DEFLATE -Wno-unused-function" tools/hoststub_build.sh OUT.bin (Deflate; the stub's Deflate decoder is a
-measuring variant, bit by bit after tinf, and is not built by the pipeline). The emulator takes 4 clocks per instruction of its 100 MHz and has no flash time, no DDR2
+The stubs: tools/hoststub_build.sh OUT.bin (LZ4). The Deflate stub is the comparison variant of commit c9f63280d (host/hoststub/hoststub.c there, built with
+HOSTSTUB_CFLAGS="-DHPK_DEFLATE -Wno-unused-function"; a Deflate decoder bit by bit after tinf, 4560 bytes of stub); it was measured and left out of the tree (docs/specs/T355 5.3). The emulator takes 4 clocks per instruction of its 100 MHz and has no flash time, no DDR2
 wait and no caches (the stub's "unpack +N ms" is instructions x 4 / 100 MHz); the board estimate adds what the emulator leaves out (docs/specs/T355 5.3).
 
 The Deflate image is made by Python's zlib (level 9, raw stream): zlib versions differ in their bytes, so it is a measurement and never a build step.
