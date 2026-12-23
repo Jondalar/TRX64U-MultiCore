@@ -1,7 +1,7 @@
 # T350 — The VC-20 runs every cartridge image that VICE knows
 
-**Status:** IN PROGRESS (2026-12-22).
-**Repo:** trx64-mc/vc20. A version of the core (0.7.0), independent of the MultiCore releases.
+**Status:** DONE (2026-12-23): VC-20 0.7.0 (Mega-Cart) and 0.8.0 (every other type) are released. Board, 2026-12-22: a 2 MB Mega-Cart runs; 2026-12-23, version 0.8.0: Alex, translated: "VIC-20 is ok" (no notes per cartridge type).
+**Repo:** trx64-mc/vc20. Versions of the core (0.7.0, 0.8.0), independent of the MultiCore releases.
 **Origin:** Alex, 2026-12-22, with a 2 MB image: "Can our VIC20 do that?", then "Yes, and build it in right away" (translated). Issue #487.
 The same day, after a look at what VICE has: "rather build everything in at once" (translated). So all ten cartridge types of VICE, the plain images and the `.crt` container.
 **Depends on:** T336 (the core's own repository).
