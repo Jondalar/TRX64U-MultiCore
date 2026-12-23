@@ -17,7 +17,8 @@ sys.path.insert(0, HERE)
 import check_bundle as B   # noqa: E402
 import cor_pack as C   # noqa: E402
 import promote_package as PP   # noqa: E402
-import stamp_version as S   # noqa: E402
+import stamp_version as S
+import hostpack as HP   # noqa: E402
 import test_cor_pack as TC   # noqa: E402
 import trx_pkg as P   # noqa: E402
 import trx_pkg_check as K   # noqa: E402
@@ -175,6 +176,12 @@ class PromoteTest(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(outu)), ["trx64host_update_0.3.0.cfw", "trx64host_update_0.3.0.ue2"])
         self.assertTrue(os.path.exists(os.path.join(out, "trx64host_update_0.3.0.txu")))
         self.assertEqual(open(os.path.join(out, "hostrecovery.bin"), "rb").read(), open(os.path.join(out, "hostapp.app"), "rb").read())
+        # T355 S5: the host app of the package is the packed image; the promotion's stamp (a byte patch) left it whole and the unpacked application shows the release's text
+        pk = open(os.path.join(out, "hostapp.app"), "rb").read()
+        self.assertTrue(HP.is_packed(pk))
+        HP.check_image(pk)
+        for mk in (b"TRXVSTAMP:", b"TRXHSTAMP:", b"TRXBSTAMP:"):
+            self.assertEqual(S.read(HP.unpack(pk), mk), ["0.3.0"], mk)
         # P3: the pinned trx64u.cor is the file of its pin; trx64uk.cor shows its own X.Y.Z
         self.assertEqual(open(os.path.join(out, "trx64u.cor"), "rb").read(), open(os.path.join(self.src, "trx64u.cor"), "rb").read())
         self.assertEqual(C.parse(open(os.path.join(out, "trx64uk.cor"), "rb").read())[0]["version"], "0.3.1")

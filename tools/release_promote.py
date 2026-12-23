@@ -19,6 +19,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cor_pack as C   # noqa: E402
+import hostpack as HP   # noqa: E402
 import stamp_version as S   # noqa: E402
 import txu_pack as X   # noqa: E402
 
@@ -56,6 +57,10 @@ def promote(d):
 
     for n in ("hostapp.app", "hostapp.elf"):
         rw(n, stamp_host)
+    # T355: the stamp is a byte patch of the packed image; it must still be whole (the unpacked application shows the new text, the check words hold)
+    app_now = open(os.path.join(d, "hostapp.app"), "rb").read()
+    if HP.is_packed(app_now):
+        HP.check_image(app_now)
     for n in ("coreapp.bin", "coreapp.elf", "coreapp.app"):
         rw(n, stamp_core)
     cores = {}

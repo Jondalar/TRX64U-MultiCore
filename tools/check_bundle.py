@@ -36,6 +36,7 @@ import trx_pkg as P            # noqa: E402
 import trx_pkg_check as K      # noqa: E402
 import txu_pack as X           # noqa: E402
 import stamp_version as S      # noqa: E402
+import hostpack as HP          # noqa: E402
 
 INPUTS = ("c64_basic.bit", "hostapp.app", "recovery_slot.app", "registry.u2a")
 
@@ -94,7 +95,17 @@ def check(dirs):
         return errs
     bit, app, rec = data["c64_basic.bit"], data["hostapp.app"], data["recovery_slot.app"]
     # T265 D14: the recovery program the installer writes is the one the host application carries and writes itself (guard_provision compares them byte for byte)
-    if rec not in app:
+    # T355: the application in the package is the packed image the boot ROM starts; it must be whole, and what lies inside the application is looked at unpacked
+    appu = app
+    try:
+        if not HP.is_packed(app):
+            err("hostapp.app is not a packed host application (T355: the image the boot ROM starts holds the stub and the packed application)")
+        else:
+            HP.check_image(app)
+            appu = HP.unpack(app)
+    except HP.PackError as e:
+        err("hostapp.app: %s" % e)
+    if rec not in appu:
         err("recovery_slot.app is not the image hostapp.app carries: the installer and the host would disagree about the recovery slot")
 
     # the host: a design with a name, the XC7A50T, a host key
@@ -201,6 +212,7 @@ def _fixture(root, branch="t172", sha="0123456789abcdef0123456789abcdef01234567"
     body = struct.pack("<III", 0x01800000, 4000, 0x01800000) + bytes((i * 3) & 0xFF for i in range(4000))
     recovery = body + struct.pack("<I", P.crc32(body))
     app = app[:30000] + recovery + app[30000 + len(recovery):]        # the host application carries its recovery image as a blob
+    app = HP.pack(app, HP.test_stub())                                  # T355: what the package holds is the packed image
     os.makedirs(root, exist_ok=True)
     reg = b"U2AP" + bytes((i * 5) & 0xFF for i in range(3001))          # registry.u2a (T239.4.2 D9): the .txu carries it as its member
     files = {"c64_basic.bit": bit, "hostapp.app": app, "recovery_slot.app": recovery, "registry.u2a": reg}
@@ -331,6 +343,18 @@ def selftest():
             update_manifest(d, lambda m: m["files"].update({"hostapp.app": {"sha256": hashlib.sha256(b).hexdigest(), "size": len(b)}}))
 
         mutant("app_old_version", old_version, "hostapp.app shows version")
+        def set_app(d, fn):
+            rw(d, "hostapp.app", fn)
+            b = open(os.path.join(d, "hostapp.app"), "rb").read()
+            update_manifest(d, lambda m: m["files"].update({"hostapp.app": {"sha256": hashlib.sha256(b).hexdigest(), "size": len(b)}}))
+
+        mutant("app_not_packed", lambda d: set_app(d, HP.unpack), "is not a packed host application")     # T355: the image the boot ROM starts holds the stub
+        def damaged(b):
+            dd = HP.parse_desc(b)
+            k = 12 + dd["in_off"] + dd["in_len"] // 2
+            return b[:k] + bytes([b[k] ^ 0x10]) + b[k + 1:]
+
+        mutant("app_packed_damaged", lambda d: set_app(d, damaged), "hostapp.app: ")
         mutant("txu_missing", lambda d: os.remove(glob.glob(os.path.join(d, "*.txu"))[0]), ".txu: 0 found")
         mutant("ue2_missing", lambda d: os.remove(glob.glob(os.path.join(d, "*.ue2"))[0]), ".ue2: 0 found")
         mutant("input_changed", lambda d: rw(d, "c64_basic.bit", lambda b: b + b"\0"), "differs from manifest.json")
