@@ -5,7 +5,7 @@
  * stub is the host application as one LZ4 block. The stub
  *   1. unpacks it to its own address, with every length and offset checked (a damaged block ends in an error, never in a write outside the output),
  *   2. checks the Fletcher pair of the unpacked words (sum, sum of sums) against the descriptor (the stamp fields are left out, tools/hostpack.py),
- *   3. fills the instruction cache with other lines (the core has no fence.i; the unpacked code was never fetched, but an earlier run's lines may be there),
+ *   3. fills the instruction cache with lines of the stub (the core has no fence.i; the unpacked code was never fetched, but an earlier run's lines may be there),
  *   4. jumps to the application's own start address.
  * A failure never starts the application. The way back is the one the boot ROM takes when the application is not the host's own (bootrom.c guard_recover):
  * the recovery program from its slot below the application (flash 0x1E0000, or 0x3A0000 on a 100T board), with the same record, size limit and CRC-32 trailer.
@@ -288,24 +288,19 @@ static int check_out(const struct desc *d, const uint8_t *out)
 
 /* ---- the instruction cache ---------------------------------------------------------------------------------------------------------------------------- */
 
-/* The core has no fence.i, and the cache (8 KB, direct mapped, lines of 16 bytes) is not told about stores. 512 lines of `jal x0, +16` and a `ret` in the last, written
-   into the packed block's area (consumed by now: its tag differs from every tag of the application's link range), are run once: every line of the cache holds then a line
-   of this scratch and none of an earlier run's code at the application's addresses. */
-#define SWEEP_LINES 512
-static void icache_sweep(uint8_t *scratch)
-{
-    volatile uint32_t *p = (volatile uint32_t *)scratch;
-    for (int i = 0; i < SWEEP_LINES; i++) {
-        p[i * 4] = 0x0100006Fu;                 /* jal x0, 16 */
-        p[i * 4 + 1] = 0;
-        p[i * 4 + 2] = 0;
-        p[i * 4 + 3] = 0;
-    }
-    p[(SWEEP_LINES - 1) * 4] = 0x00008067u;     /* ret */
-    __asm__ volatile ("fence" ::: "memory");
-    (void)p[(SWEEP_LINES - 1) * 4];             /* posted stores are done */
-    ((void (*)(void))scratch)();
-}
+/* The core has no fence.i, and the cache (8 KB, direct mapped, lines of 16 bytes, host/cache_cfg_pkg.vhd) is not told about stores. 2048 nops of the stub's own text, run once,
+   put a line of the stub (tags of the stub's address, never those of the application's link range) into every line of the cache: no line of an earlier run's code stays at the
+   application's addresses. The way the repository does it elsewhere (hostzip_board.cc host_icache_sweep): code that is in the image already, no instruction written first. */
+extern void hpk_sweep(void);
+__asm__(".section .text.sweep,\"ax\",@progbits\n"
+        ".balign 16\n"
+        ".globl hpk_sweep\n"
+        "hpk_sweep:\n"
+        ".rept 2048\n"
+        "nop\n"
+        ".endr\n"
+        "ret\n"
+        ".text\n");
 
 /* ---- the way back: the recovery program (bootrom.c guard_recover) ------------------------------------------------------------------------------------- */
 
@@ -422,8 +417,7 @@ void stub_main(void)
         fail(e, stub_lo, stub_hi);
     __asm__ volatile ("fence" ::: "memory");
     (void)*(volatile uint32_t *)(d->out_addr + ((d->out_len + 3) & ~3u) - 4);       /* the stores are done in DDR2 before the first fetch */
-    if (d->in_len >= SWEEP_LINES * 16 + 16)
-        icache_sweep((uint8_t *)(((uintptr_t)_start + d->in_off + 15) & ~15u));
+    hpk_sweep();
     t3 = ms_now();
     t[T_UNPACKED] = t1;
     t[T_CHECKED] = t2;

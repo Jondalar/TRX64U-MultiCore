@@ -3,7 +3,7 @@
    Layout, tools/hostpack.py: +0 the jump to the start, +4 the descriptor (104 bytes, filled in by the packer), then the code and the text. */
 OUTPUT_ARCH(riscv)
 ENTRY(_start)
-MEMORY { image : ORIGIN = HPK_BASE, LENGTH = 0x2000 }
+MEMORY { image : ORIGIN = HPK_BASE, LENGTH = 0x4000 }
 SECTIONS
 {
     .text : {
