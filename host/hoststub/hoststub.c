@@ -40,7 +40,9 @@
 #define BOOT_MAGIC_VALUE    0x1571BABEu
 #define RES(n)              DDR32(0x0000FFC0 + 4 * (n))
 #define GUARD(n)            DDR32(0x0000FF80 + 4 * (n))
-enum { R_MAGIC, R_STATUS };
+enum { R_MAGIC, R_STATUS, R_SOURCE };
+#define RES_VALID           0x54313552u
+#define SRC_FLASH           1
 enum { ST_GUARD = 9, ST_GUARD_STOP = 10 };
 enum { G_MAGIC, G_VERDICT, G_REC_LEN, G_REC_CRC, G_LEN, G_CRC, G_IFACE, G_RECOVERY };
 enum { V_CRC = 4 };
@@ -376,8 +378,9 @@ static void fail(int code, uint32_t stub_lo, uint32_t stub_hi)
     my_puts("TRX64 host: the packed application does not unpack, code ");
     hexword(code);
     outbyte('\n');
-    if (GUARD(G_MAGIC) != GUARD_VALID)
-        GUARD(G_MAGIC) = GUARD_VALID;
+    GUARD(G_MAGIC) = GUARD_VALID;               /* the boot ROM has written all of this; the same values, so the host application reads them whole after a repair */
+    RES(R_MAGIC) = RES_VALID;
+    RES(R_SOURCE) = SRC_FLASH;
     GUARD(G_VERDICT) = V_CRC;
     RES(R_STATUS) = ST_GUARD;
     GUARD(G_RECOVERY) = RV_STARTED;
