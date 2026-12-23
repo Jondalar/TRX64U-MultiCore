@@ -73,6 +73,7 @@ flash_gate: host/sim/flash_gate host/flash_gate.vhd host/bootrom_pkg.vhd host/si
   tools/flashgate_test.py tools/flashgate @gideon
 flash_boot: host/sim/flash_boot host/bootrom_pkg.vhd host/bootrom_core_pkg.vhd host/sim/usb/tl_string_util_pkg.vhd @gideon
 eth: host/sim/eth @bt_vhdl @gideon
+slip: host/sim/slip @gideon
 
 # T83: the VC-20 core boots a hand-written test program under GHDL
 vc20: cores/vc20/sim cores/vc20/rtl

@@ -53,6 +53,7 @@ pet_keys: large:pet
 pet_wl: large:pet
 pet_tape: large:pet
 eth: host
+slip: host
 scaler: host
 still60: host
 pixlayer: host

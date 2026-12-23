@@ -57,6 +57,8 @@
 1|pet_wl|3300|sh cores/pet/sim/run_wl.sh
 1|pet_tape|900|sh cores/pet/sim/run_tape.sh
 1|eth|900|sh host/sim/eth/run.sh
+# patch 0008: the WiFi UART's slip_encoder with a source that runs dry (late DDR2): no byte may go out twice
+1|slip|300|sh host/sim/slip/run.sh
 1|scaler|900|ci/sim_iv.sh tb_scaler.v
 1|ui_buttons|300|sh host/sim/ui_buttons/run.sh
 2|still60|2400|sh host/sim/pixlayer/run_still.sh
