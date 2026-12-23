@@ -6,9 +6,16 @@ endian, 12 bytes, then `length` bytes of data - and refuses a length above 0x1E0
 record and its data, so the file is 12 + length bytes. Checked here: the header and the file agree, and the length fits.
 
     tools/check_app_size.py coreapp.app [limit]      exit 0 and a line "... N bytes of data, M left in the slot" / exit 1
+
+T355: a packed host application (tools/hostpack.py) is checked for both numbers: the packed image against the slot (as above) and the unpacked application against the RAM
+below the stub and the application's RAM region; the whole of it unpacked and compared with its check words.
 """
+import os
 import struct
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hostpack  # noqa: E402
 
 SLOT = 0x1E0000
 HEADER = 12
@@ -17,6 +24,14 @@ LIMIT = SLOT - HEADER
 
 def check(data, limit=LIMIT):
     """(ok, message)."""
+    if hostpack.is_packed(data):
+        try:
+            d = hostpack.check_image(data, limit + HEADER)
+        except hostpack.PackError as e:
+            return False, "packed host application: %s" % e
+        room = d["dest"] - hostpack.STUB_STACK - hostpack.OVERSHOOT - d["out_addr"] - d["out_len"]
+        return True, ("packed host application: %d bytes of data in the slot's %d, %d left; unpacks to %d bytes at 0x%X (%d bytes below the stub, RAM ends 0x%X)" % (
+            d["length"], limit, limit - d["length"], d["out_len"], d["out_addr"], room, hostpack.APP_RAM_END))
     if len(data) < HEADER:
         return False, "%d bytes: not even the %d byte record" % (len(data), HEADER)
     dest, length, run = struct.unpack("<III", data[:HEADER])
