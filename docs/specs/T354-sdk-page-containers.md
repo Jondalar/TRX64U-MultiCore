@@ -86,6 +86,15 @@ Read in the code of `integration` on 2026-12-23 (counts by a script over `.cc`/`
   [T192.6](T192.6-bundles-safe-mode.md) (bundles, protected keys, safe mode), not this spec. `desc.toml` is compiled at build time into record 6 of the `.cor`, so it can only bring the defaults. What this spec owes T192.6: one key table for host and cores in the kernel (today two:
   `menukeytab.cc` and `KEYMAP` in `host_core.cc`), pages that know actions and never a key, and a foot made from the table that is in force.
 
+- **D13 A key belongs to the action, not to the menu** (Alex, 2026-12-23, translated: "'Load and Run' is a block of the SDK in the middleware, and it brings its letter to the table, 'R'. But I can say 'no, in this case I want L'"; "I only want it to be encapsulated"). The rules below are
+  the proposal made from it; T192.6 brings the person's file and, as an idea of Alex's, an editor on the website that makes it.
+  - *Where a letter comes from* (the later one wins): the block that owns the action, the core's TOML, the person's file.
+  - *Where it holds* (the inner one wins): the open dialog, the selected row, the page, the tab, the area. A dialog is what RETURN on a row opens (Alex: "either the file browser or a menu to read, load, start and so on"): the menu of a file's actions, or the picker.
+  - Fixed keys are never taken: F keys, cursor, RETURN, `<-`, RUN/STOP, `+`, `-`.
+  - The same letter twice in one context: the build refuses it. If it only shows at run time (a sub-app), the later action has no letter and is reached with RETURN. A letter is never guessed from the wording of a row.
+  - Today every row names its letter by hand: TRX64U does, no other core has one (counted in the `desc.toml` of the repositories of trx64-mc on 2026-12-23), so "Run PRG" of the VIC-20 has no R. The picker and the text field have key handlers of their own beside the table
+    (`menuintent.h`: KS_PICK, KS_ENTRY).
+
 ## §4 Out
 
 - Moving abilities into libraries and packing text, fonts and pictures. That is the next step, looked at when this one is done and the size is known (Alex). What was measured on 2026-12-23 for it: the host image is 1,914,020 bytes; packed as a whole
