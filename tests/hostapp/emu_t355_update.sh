@@ -17,9 +17,11 @@ python3 -I - "$out/flash.bin" <<'PY'
 import sys
 f = open(sys.argv[1], "r+b"); f.write(bytes(((i * 7 + 0x21) & 0xFF) | 1 for i in range(0x240000))); f.close()
 PY
-python3 -I "$ROOT/tests/updater/fatwrite.py" section "$out/flash.bin" trx/host.cfg Setup Wizard=none "Version=$(python3 -I "$ROOT/tools/stamp_version.py" read "$elf" | head -1)" > /dev/null || exit 2
+hostcfg() { python3 -I "$ROOT/tests/updater/fatwrite.py" section "$out/flash.bin" trx/host.cfg Setup Wizard=none "Version=$(python3 -I "$ROOT/tools/stamp_version.py" read "$elf" | head -1)" > /dev/null || exit 2; }
+hostcfg
 step() {   # name txu: F3, USB0, the file, U, Y, then the write
   local n="$1" t="$2"
+  hostcfg                                     # the host the emulator runs is the same ELF every time: the version it keeps in host.cfg is its own, not the update's (no update flow of its own at the start)
   rm -rf "$out/$n"; mkdir -p "$out/$n/stick" "$out/$n/usbwork"; cp "$t" "$out/$n/stick/"
   cat > "$out/$n/run.ctl" <<EOF
 wait 15000
@@ -37,6 +39,8 @@ key down
 wait 800
 key u
 wait 50000
+key y
+wait 3000
 key y
 wait 150000
 png $out/$n/done.png
