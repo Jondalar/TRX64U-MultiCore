@@ -1,11 +1,11 @@
-# T354 — A screen is data and actions: list, form, dialog and progress are containers of the SDK, and every screen of the host and the cores uses them
+# T354 — The SDK is a small kernel and a kit of blocks: an application gets only the blocks it uses, and the host is built from them like every core
 
 **Status:** PROPOSED (2026-12-23). The design of section 3 is discussed with Alex before anything is built.
 **Repo:** trx64-mc/sdk-foundation (`app/view`, `coreapp/src`); the host's screens in TRX64U-MultiCore (`host/app/lib`) move with it.
 **Number:** T354.
 **Origin:** Alex, 2026-12-23 (translated), after the host's 52 KB of free room: "not something beside the SDK again. ... The point is, is this really an abstracted SDK with good classes and containers? Or lots of screens in different variants and
 much redundancy." After the answer of section 1: "Yes. That is the spec. And then in the next step we look again whether it pays to work more with libs and so on. Text and so on we can also encode with RLE." Issue #495.
-**Depends on:** nothing. T352 (its page in F8) and the applications of #404 are better built on it.
+**Depends on:** nothing. T352 needs the room that step 2 of D9 makes (3,840 bytes are free with it). The applications of #404 are better built on it.
 **Milestone:** release 0.4.0.
 
 ---
@@ -24,8 +24,14 @@ Read in the code of `integration` on 2026-12-23 (counts by a script over `.cc`/`
   - **P3 The drawing library is called past the blocks:** 273 direct calls in `hostui.cc`, 174 in `ui.cc`, 55 in `screens.cc`, 82 in `coach.cc` and `wizpanel.cc`.
   - **P4 What it costs.** A key for every list (SHIFT with + and -, T348) goes into every list by hand. The browser waited at every file while the boot menu did not (T348). A hidden selection, a cut row and a stale panel come back on another screen
     (`ux-review` section 6 to 8).
-  - **P5 The host carries the core's menu.** It runs the core application's main loop (`run.cc`), which pulls in the core's menu, media, start, picture and hotkeys: an estimated 120 to 150 KB of 1.9 MB the host never uses (by function names,
-    not by a map file). The host's slot in the flash is 1,966,068 bytes, 52,084 are free (T352 section 5).
+  - **P5 The SDK is not slim.** Alex, 2026-12-23 (translated): "I want the SDK to deliver as 'slim' as possible, so really only what one needs, and at the same time make sure that one has all the blocks one needs: UI,
+    media mount, settings, peripherals and so on." Counted on `integration` (32dea7f9e) by the includes of `coreapp/src`: 17 blocks (8,191 lines) are libraries an application names in its TOML B: pads, mouse, FTP, tempdisk, folder disk and others. The rest,
+    115 sources in 21 groups (about 53,500 lines), is linked into every application. There is no way to leave out media, ROMs, saves, hotkeys, freeze or settings.
+  - **P6 The rest cannot be left out because it is tied together.** The start (`run.cc`: `coreapp_run`, 770 lines) uses 20 of the groups, the service (`ops_glue.cc`) 16, the loader 14, the menu engine 12: the middle names every block, where a library
+    registers itself. Eight sources also hold global objects with constructors, which the linker never drops.
+  - **P7 The host does not use the kit.** T239.6 D17 asked for the host from the SDK's blocks, the menu engine included. Built were the small blocks (rows, questions, flow pages, pick lists). The host still has its own main loop (`hostui_run`), its own pages and its own
+    list code, and the ten files of `host/app/menu/*.toml` that were to describe its menu are empty ("Empty until step S4 writes it"). Yet it carries 292,356 bytes of a core's code it never runs (menu engine, media, start, settings, REST,
+    hotkeys): 1,914,020 bytes with it, 1,621,664 without, measured by a real link (branch `t354-host-dead-code`; the emulator tests pass). An earlier text here said the host runs `run.cc`: it does not.
 
 ## §2 Scenarios
 
@@ -37,7 +43,11 @@ Read in the code of `integration` on 2026-12-23 (counts by a script over `.cc`/`
 | S4 | P4 | For every list: the selection is never hidden or cut, the longest names, 0, 1 and 256 entries, 480p to 1080p | one bench of the container, run with the data of every page |
 | S5 | P1 | Every screen of today is still there and looks and behaves as before, or better by a decision written here | emulator pictures before and after, `ux-review` |
 | S6 | P4 | A key answers as fast as today or faster in the longest list | the benches' times; board |
-| S7 | P5 | The host links no menu, media, start or hotkey code of a core | symbol check in lint; size before and after |
+| S7 | P5, P7 | The host links no block it does not use: no media, ROM, save, hotkey or freeze code | symbol check in lint; size before and after |
+| S9 | P5 | A core without drives, saves and hotkeys builds without these blocks and starts; the same core with one more menu row gets the block that row needs | build of the example core, link map; emulator |
+| S10 | P5 | A menu that needs a block the application does not have is refused by the build, with the name of the row and of the block | unit test of `tools/app_build.py` |
+| S11 | P6 | The kernel includes no header of a block, a block only those it names under `needs`, and no block holds a global object with a constructor | lint |
+| S12 | P7 | Host and cores run the same loop: a key, a job and a redraw take the same path | unit; emulator |
 | S8 | all | Every core of trx64-mc and TRX64 Ultimate builds on the new SDK without a change of its own code, or the change is named in the SDK's notes | their pipelines |
 
 ## §3 Decision
@@ -49,9 +59,26 @@ Read in the code of `integration` on 2026-12-23 (counts by a script over `.cc`/`
 - **D4 The host first, then our cores** (Alex, 2026-12-23: "1. first the host. Then our cores."). In the host the list comes first (boot menu, browser and F5 are little else). The cores follow with their next builds; TRX64 Ultimate and the
   cores of other people when they take the new SDK. D2 holds for each application: the host is finished when no screen of the host scrolls by itself, and the old code leaves the SDK when the last of our cores has moved.
 
-To be discussed:
+- **D5 Kernel and blocks** (Alex's principle, P5; the cut is a proposal). The placements of the discussion page of 2026-11-22 are the starting point and not binding (Alex, 2026-12-23: they need not be right). They ask only "SDK or library"; what counts now is
+  "always there or only when used". It is also point 3 of Alex's target picture of 2026-11-23: TOML B names the SDK parts, the libraries and the sub-apps, "CI builds exactly this app".
 
-- **How the main loop is split** into the part everybody needs and the part of a core (P5).
+| | What |
+|---|---|
+| **Kernel**, in every application | main loop, service (operations, states, events), keys, view blocks and the four containers, file access, log |
+| **Blocks for host and cores** | settings, file browser, picture, network, remote (REST, RPC), sub-app loader, menu from TOML |
+| **Blocks only a core uses** | start of a core, F1 Home and media, ROMs, saves, hotkeys and USB keyboard, freeze, sound, installing files, and the 17 libraries of today |
+| **The host's own** | boot menu, install, flash, ESP32, web page: libraries of the host, as today |
+
+- **D6 A block registers itself** (proposal), as the libraries do today: its operations, states, settings and pages. The kernel names no block. A block says what it `needs`; the build adds that. `ops_glue.cc` is taken apart along the blocks.
+- **D7 One loop** (proposal). `run.cc` is split: the loop goes to the kernel, the start of a core becomes a block. The host's own loop goes.
+- **D8 Two sources for one page container** (proposal). What is fixed (settings, menus) is TOML, as in every core; that is how the host gets its F8. What is live (boot menu, files, registry list, a running job) is a function that describes the page from the state,
+  the useful part of SwiftUI. Left out: stored closures, tree comparison, two-way bindings, automatic layout.
+- **D9 Order** (proposal; D4 holds for the screens): 1. the trees of sdk-foundation and MultiCore are brought together, and the sync no longer copies over newer host code (today it would undo T347 and T348). 2. Kernel and blocks are cut (D5 to D7). The host loses the code it does not use here.
+  3. The containers. 4. The host, page by page. 5. Our cores.
+
+Open:
+
+- How an application gets its blocks: the build derives them from the TOML files, or the author lists them.
 
 ## §4 Out
 
