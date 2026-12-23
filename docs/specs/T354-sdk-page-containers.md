@@ -1,6 +1,6 @@
 # T354 — The SDK is a small kernel and a kit of blocks: an application gets only the blocks it uses, and the host is built from them like every core
 
-**Status:** PROPOSED (2026-12-23). The design of section 3 is discussed with Alex before anything is built.
+**Status:** IN PROGRESS (2026-12-23): the cut into kernel and blocks (D5) is agreed and built apart (branch `t354-sdk-kit`); the containers (D8) follow after the measurement.
 **Repo:** trx64-mc/sdk-foundation (`app/view`, `coreapp/src`); the host's screens in TRX64U-MultiCore (`host/app/lib`) move with it.
 **Number:** T354.
 **Origin:** Alex, 2026-12-23 (translated), after the host's 52 KB of free room: "not something beside the SDK again. ... The point is, is this really an abstracted SDK with good classes and containers? Or lots of screens in different variants and
@@ -59,15 +59,22 @@ Read in the code of `integration` on 2026-12-23 (counts by a script over `.cc`/`
 - **D4 The host first, then our cores** (Alex, 2026-12-23: "1. first the host. Then our cores."). In the host the list comes first (boot menu, browser and F5 are little else). The cores follow with their next builds; TRX64 Ultimate and the
   cores of other people when they take the new SDK. D2 holds for each application: the host is finished when no screen of the host scrolls by itself, and the old code leaves the SDK when the last of our cores has moved.
 
-- **D5 Kernel and blocks** (Alex's principle, P5; the cut is a proposal). The placements of the discussion page of 2026-11-22 are the starting point and not binding (Alex, 2026-12-23: they need not be right). They ask only "SDK or library"; what counts now is
+- **D5 Kernel and blocks** (Alex's principle, P5). The placements of the discussion page of 2026-11-22 are the starting point and not binding (Alex, 2026-12-23: they need not be right). They ask only "SDK or library"; what counts now is
   "always there or only when used". It is also point 3 of Alex's target picture of 2026-11-23: TOML B names the SDK parts, the libraries and the sub-apps, "CI builds exactly this app".
+
+Agreed by Alex on 2026-12-23 ("I think it can work like that", translated), after the baseline. Sizes: flash bytes in the VIC-20's application.
 
 | | What |
 |---|---|
-| **Kernel**, in every application | main loop, service (operations, states, events), keys, view blocks and the four containers, file access, log |
-| **Blocks for host and cores** | settings, file browser, picture, network, remote (REST, RPC), sub-app loader, menu from TOML |
-| **Blocks only a core uses** | start of a core, F1 Home and media, ROMs, saves, hotkeys and USB keyboard, freeze, sound, installing files, and the 17 libraries of today |
-| **The host's own** | boot menu, install, flash, ESP32, web page: libraries of the host, as today |
+| **Kernel**, in every application | main loop, service (operations, states, events), pages and drawing, the key table, file access, access path to the core, log |
+| **Blocks for host and cores** | menu from TOML (124 KB), loader for sub-apps (68), menu record (68), REST and RPC (64), picture (32), file browser (31), network (30), settings (23) |
+| **Blocks only a core uses** | media with F1 Home (37), ROMs (27), hotkeys and USB keyboard (18), saves (7), installing files (6), sound (2), freeze (1), the start of a core |
+| **As today** | the 17 libraries; the host's boot menu, install, flash, ESP32 and web page |
+
+  Baseline on one SDK state (0.7.5): host 1,914,168 bytes, VIC-20 1,544,444, TRX64U 2,019,400 (it moved from SDK 0.7.1 without a change). By the symbol graph of the linked images the host carries 334,015 bytes of the SDK it does not reach; the two cores use nearly every
+  block, so they hardly shrink (estimate: under 1 %). A core without media, ROMs, saves, hotkeys, sound and freeze would save about 100 KB. When the host gets its menu from TOML it needs the menu engine for real; the lasting gain there is estimated at 200 KB.
+  The graph does not see an operation looked up by its name at run time: the build has to check every name of the TOML against the blocks (S10).
+  Work goes by the GitNexus graph (who is affected, before a change) beside the symbol graph (what lands in the image).
 
 - **D6 A block registers itself** (proposal), as the libraries do today: its operations, states, settings and pages. The kernel names no block. A block says what it `needs`; the build adds that. `ops_glue.cc` is taken apart along the blocks.
 - **D7 One loop** (proposal). `run.cc` is split: the loop goes to the kernel, the start of a core becomes a block. The host's own loop goes.
