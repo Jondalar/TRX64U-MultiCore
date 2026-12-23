@@ -90,7 +90,9 @@ Read in the code of `integration` on 2026-12-23 (counts by a script over `.cc`/`
   the proposal made from it; T192.6 brings the person's file and, as an idea of Alex's, an editor on the website that makes it.
   - *Where a letter comes from* (the later one wins): the block that owns the action, the core's TOML, the person's file.
   - *Where it holds* (the inner one wins): the open dialog, the selected row, the page, the tab, the area. A dialog is what RETURN on a row opens (Alex: "either the file browser or a menu to read, load, start and so on"): the menu of a file's actions, or the picker.
-  - Fixed keys are never taken: F keys, cursor, RETURN, `<-`, RUN/STOP, `+`, `-`.
+  - Every key can be overridden (Alex, 2026-12-23, translated: "but the keys must be overridable"), the ones inside the dialogs too. A block or a core does not put an action on a navigation key (F keys, cursor, RETURN, `<-`, `+`, `-`); the person may.
+    Only what T192.6 protects stays: RUN/STOP, Freeze, the reset chord, and C= with S as the way out.
+  - The dialogs are the SDK's (`menuctl.cc`), what stands in them comes from the core's TOML. So their keys go into the same table: today the picker's and the text field's do not.
   - The same letter twice in one context: the build refuses it. If it only shows at run time (a sub-app), the later action has no letter and is reached with RETURN. A letter is never guessed from the wording of a row.
   - Today every row names its letter by hand: TRX64U does, no other core has one (counted in the `desc.toml` of the repositories of trx64-mc on 2026-12-23), so "Run PRG" of the VIC-20 has no R. The picker and the text field have key handlers of their own beside the table
     (`menuintent.h`: KS_PICK, KS_ENTRY).
