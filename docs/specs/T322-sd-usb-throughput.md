@@ -65,7 +65,8 @@ Parts:
 - D4: option 8 (50 MHz) is not built: it depends on the card and on the lines of the board.
 
 - D5 (Alex, 2026-12-23): the gateware kit offers both, **SD Fast** (the streaming block, about 600 LUT more, no block RAM) and **SD Slow** (the byte block of today). A core picks one; the application is the same, because the driver asks the hardware
-  what it has. SD Fast is the default (proposal); SD Slow is for a core that has no room or misses its timing.
+  what it has. The host has SD Fast. **In the cores it is the second choice** (Alex, 2026-12-23): a core gets SD Slow, SD Fast only
+  where it is worth it. The Amiga 1200 and ZX Next have a byte block at 25 MHz of their own (T149); they take SD Fast or keep theirs, so that they do not get slower.
 - First run on the board (2026-12-23, bitstream and application loaded over JTAG, nothing in the flash): 25 MHz, all four sample points work with the owner's card; over FTP 1.28 MB/s read (0.43 with the byte block the same day) and 0.35 written (0.26);
   16 MiB to a USB stick and back the same byte for byte; 285,047 blocks, no fault of any kind.
 
