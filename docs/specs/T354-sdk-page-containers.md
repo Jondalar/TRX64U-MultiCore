@@ -108,6 +108,9 @@ Agreed by Alex on 2026-12-23 ("I think it can work like that", translated), afte
   organisation trx64-mc is built on it and tested on the board, instead of waiting for its next build. Cores of other people and TRX64 Ultimate follow when they take the new SDK. Nothing of a core's files has to change for it; the tests of the Amiga repository that read
   moved internals are adapted.
 
+- **D15 The cut is SDK 0.8.0** (Alex, 2026-12-23), not 1.0.0: the loop, the containers and the key table still move internals. Before a 1.0.0 the public part is written down (the TOML formats, the API for libraries and sub-apps, the headers a core may use);
+  the ZX Next core used a member of `Engines` that was never named as internal.
+
 ## §4 Out
 
 - Moving abilities into libraries and packing text, fonts and pictures. That is the next step, looked at when this one is done and the size is known (Alex). What was measured on 2026-12-23 for it: the host image is 1,914,020 bytes; packed as a whole
