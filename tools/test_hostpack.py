@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import hostpack as H       # noqa: E402
 import stamp_version as S  # noqa: E402
+import check_app_size as Z  # noqa: E402
 
 
 def app_image(n=40000, seed=5, base=0x30000):
@@ -255,6 +256,34 @@ class Image(unittest.TestCase):
         k = next(i for i in range(200, len(data) - 8, 4) if data[i:i + 4] != data[i + 4:i + 8] and not any(i <= o + l and o <= i + 8 for o, l in d["skips"]))
         c[k:k + 4], c[k + 4:k + 8] = data[k + 4:k + 8], data[k:k + 4]
         self.assertNotEqual(H.check_words(bytes(c), d["skips"]), H.check_words(data, d["skips"]))
+
+
+class SizeCheck(unittest.TestCase):
+    """tools/check_app_size.py (the gate of ci/lib.sh link_host_app) counts both numbers of a packed image."""
+    def test_packed_and_plain(self):
+        app = app_image()
+        ok, msg = Z.check(H.pack(app, H.test_stub()))
+        self.assertTrue(ok, msg)
+        self.assertIn("packed host application", msg)
+        self.assertIn("unpacks to 40000 bytes", msg)
+        ok, msg = Z.check(app)                                            # an unpacked image is judged as before
+        self.assertTrue(ok, msg)
+        self.assertNotIn("packed", msg)
+
+    def test_refusals(self):
+        pk = H.pack(app_image(), H.test_stub())
+        ok, msg = Z.check(pk, 1000)                                       # the packed size against the slot
+        self.assertFalse(ok)
+        self.assertIn("slot", msg)
+        bad = bytearray(pk)
+        d = H.parse_desc(pk)
+        bad[12 + d["in_off"] + 100] ^= 1                                  # a damaged block
+        ok, msg = Z.check(bytes(bad))
+        self.assertFalse(ok)
+        self.assertIn("packed host application", msg)
+        big = struct.pack("<III", 0x30000, 0xE80000, 0x30000) + bytes(0xE80000)   # unpacked past the RAM below the stub
+        with self.assertRaises(H.PackError):
+            H.pack(big, H.test_stub())
 
 
 class Real(unittest.TestCase):
