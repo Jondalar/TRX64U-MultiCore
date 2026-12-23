@@ -76,9 +76,11 @@ Read in the code of `integration` on 2026-12-23 (counts by a script over `.cc`/`
 - **D9 Order** (proposal; D4 holds for the screens): 1. the trees of sdk-foundation and MultiCore are brought together, and the sync no longer copies over newer host code (today it would undo T347 and T348). 2. Kernel and blocks are cut (D5 to D7). The host loses the code it does not use here.
   3. The containers. 4. The host, page by page. 5. Our cores.
 
-Open:
-
-- How an application gets its blocks: the build derives them from the TOML files, or the author lists them.
+- **D10 Three applications prove the cut** (Alex, 2026-12-23, translated: "That hits it .. that is also what I mean by a 'declarative app' that then comes into being at build time. Let us test this with TRX64U, VIC-20 and the host."): TRX64U is the most complicated core
+  application, the VIC-20 a normal and less complex one, the host has use cases of its own. The cut of the SDK and the three applications are built in isolation and measured before and after; nothing of it is merged or released before that.
+- **D11 TOML B stays as it is** (Alex, 2026-12-23, translated: "changes of the TOML B are not a good idea, so ONLY when it is absolutely necessary, because otherwise it becomes a breaking release of the SDK"). So the build derives the blocks. Read on 2026-12-23: the files say
+  enough today. `desc.toml` and `menu.toml` have a table per ability (`[freeze]`, `[[rom]]`, `[mount]`, `[[media]]`, `[hotkeys]`, `[video]`, `[pad]`, `[mouse]`), name their operations with the block in front (`drive.`, `video.`), and TOML B names the libraries and what
+  they need. What a core's C++ code calls directly, the linker finds. TRX64U is on SDK 0.7.1 (its `integration`, b5bf18ad).
 
 ## §4 Out
 
