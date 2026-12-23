@@ -14,7 +14,7 @@
 #   A core lane is a large core (cores/<id>/mono/core.toml, its own flat bitstream), tools/core_toml.py lanes; every core is large since T284.
 #
 # The steps (D8): 1 lint (ci/lint.sh <lane>, its own job), 2 unit, 3 changed, 4 compare, 5 needs, 6 build, 7 fits (the SDK: test), 8 service, 9 ui, 10 api,
-# 11 package, 12 emulator tests (the emulator jobs: a core lane's app alone, tests/coreapp/emu/core_round.sh; the host menu lane's round with vc20.cor,
+# 11 package, 12 emulator tests (the emulator jobs: a core lane's app alone, tests/coreapp/emu/core_round.sh; the host menu lane's round with diag.cor,
 # tests/hostapp/emu_host.sh), 13 deliver (the artifact of the job).
 # env: CI_HANDOFF (the hand-over directory: the dispatcher's plan.json, the artifacts of the lanes this one needs: sdk/ (the pinned SDK, the job sdk-pin, T303 D4), sdk-run/ (this run's SDK lane, when it ran), bits/), CI_BIT_CACHE (the restored
 # bitstreams), CI_APPTESTS_OK and CI_TRXAPPS_CACHE (the caches of the jobs).
@@ -56,7 +56,7 @@ sdk)
       RV_PREFIX=riscv32-unknown-elf- bash "$ROOT/tools/sdk_check.sh" "$t"
       # T239.5 D19: the overlay test library linked into the SDK example's app from this package (tests/ui/ovtest/build.sh); the artifact `ovtest-app` takes it to the emulator job `ovtest-emu`
       rm -rf "$HANDOFF/ovtest"; mkdir -p "$HANDOFF/ovtest"
-      RV_PREFIX=riscv32-unknown-elf- bash "$ROOT/tests/ui/ovtest/build.sh" "$t" "$HANDOFF/ovtest/example_ovtest.app" ;;
+      RV_PREFIX=riscv32-unknown-elf- bash "$ROOT/tests/ui/ovtest/build.sh" "$t" "$HANDOFF/ovtest/example_ovtest.elf" ;;
     # 11: what the lane deploys (13: the job's artifact `sdk`, which the package job takes, the SDK release publishes and the core lanes take the link map of): the package, the sub-apps, the shared app's link map (S12); and the
     # shared image with its ELF (13: the artifact `shared-app`), which the whole package packs the cores that still run it with (D14)
     package)

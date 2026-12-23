@@ -784,8 +784,10 @@ void hc_wiz_key(int act)
         return;
     case HCA_LIST_PAGE_DOWN:
     case HCA_LIST_PAGE_UP:
+    case HCA_LIST_JUMP_DOWN:                                 // T348 D1: SHIFT with + / -
+    case HCA_LIST_JUMP_UP:
         if (s.type == WZT_ROMS && g_m->roms.n) {
-            listwin_page(&g_rom_sel, &g_rom_first, g_m->roms.n, g_rom_rows, act == HCA_LIST_PAGE_DOWN ? 1 : -1);
+            hc_list_pages(&g_rom_sel, &g_rom_first, g_m->roms.n, g_rom_rows, act);
             changed();
         }
         return;

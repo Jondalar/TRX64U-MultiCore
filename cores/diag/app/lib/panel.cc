@@ -1,5 +1,6 @@
 // The diag core's panels: parser, register access, presets, the list the person edits (panel.h).
 #include "panel.h"
+#include "portdiag_regs.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,8 +21,52 @@ static uint32_t reg_read(CoreIo *io, const PanelReg &g)
 static void (*g_system)(CoreCtx *, int);
 void panel_set_system_hook(void (*fn)(CoreCtx *, int)) { g_system = fn; }
 
+// ---- the pins (T345) ---------------------------------------------------------------------------------------------------------------------------------
+// The engine holds what an LED line does: DRVEN says which lines it drives, the snapshot at which level (what the FPGA puts out). A change is a new program: a DRIVE for every LED line that stays driven
+// (no other pin of the bank: what the POT block or a test drives is not taken over), then a wait for the
+// user that never ends, so the lines stand until the next change or the ABORT that releases them all. The lines are released for some microseconds in between.
+static int pin_state(CoreIo *io, int pin)
+{
+    const int by = pin / 8, bit = pin % 8;
+    if (!(io->rd(PD_DRVEN + by) >> bit & 1)) {
+        return 0;
+    }
+    return io->rd(PD_SNAP + by) >> bit & 1 ? 2 : 1;
+}
+
+static void put_step(CoreIo *io, uint32_t w)
+{
+    for (int i = 0; i < 4; i++) {
+        io->wr(PD_STEP + i, (uint8_t)(w >> (8 * i)));
+    }
+}
+
+static void pin_put(CoreIo *io, int pin, int v)
+{
+    uint8_t st[PD_LED_LAST + 1];
+    for (int i = PD_LED_FIRST; i <= PD_LED_LAST; i++) {
+        st[i] = (uint8_t)(i == pin ? v : pin_state(io, i));
+    }
+    io->wr(PD_CTRL, PD_CTRL_ABORT);
+    io->wr(PD_STEP_ADDR, 0);
+    int n = 0;
+    for (int i = PD_LED_FIRST; i <= PD_LED_LAST; i++) {
+        if (st[i]) {
+            put_step(io, 0x10000000u | (uint32_t)st[i] << 26 | (uint32_t)i);     // DRIVE: mode 1 low, 2 high
+            n++;
+        }
+    }
+    put_step(io, 0x80000000u);                            // WAIT_USER
+    if (n) {
+        io->wr(PD_CTRL, PD_CTRL_RUN);
+    }
+}
+
 int32_t panel_get(CoreCtx *c, const PanelRow &r)
 {
+    if (r.reg.pin) {
+        return pin_state(c->io, r.reg.pin - 1);
+    }
     uint32_t v = (reg_read(c->io, r.reg) >> r.reg.shift) & r.reg.mask;
     if (r.reg.sgn) {
         uint32_t top = (r.reg.mask >> 1) + 1;            // the sign bit of the field
@@ -37,6 +82,10 @@ void panel_put(CoreCtx *c, const PanelRow &r, int32_t v)
     v = v < r.lo ? r.lo : v > r.hi ? r.hi : v;
     CoreIo *io = c->io;
     const PanelReg &g = r.reg;
+    if (g.pin) {
+        pin_put(io, g.pin - 1, (int)v);
+        return;
+    }
     uint32_t put = ((uint32_t)v & g.mask) << g.shift;
     if (g.shift == 0 && g.mask == full_mask(g)) {         // the whole register: a plain write
         for (int i = 0; i < g.bytes; i++) {
@@ -689,6 +738,12 @@ void panel_run(CoreCtx *c, CoreDialogs *dlg, const Panel &p, const char *folder)
     for (;;) {
         int a = dlg->edit_list(p.name, "LEFT / RIGHT change a row", run.rows, p.nrows, sel, on_key, &run);
         if (a < 0) {
+            for (int k = 0; k < p.nrows; k++) {
+                if (p.row[k].reg.pin) {
+                    c->io->wr(PD_CTRL, PD_CTRL_ABORT);    // T345: every line back to the core's own function
+                    break;
+                }
+            }
             return;
         }
         sel = a;

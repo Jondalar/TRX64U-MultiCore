@@ -16,16 +16,15 @@ card. A `.cor` of 0.3.x that holds a partial bitstream is refused: install its l
 
 The release contains these cores: C64 (`trx64u`, `trx64uk` with the VIC-II Kawari), VIC-20, Commodore PET, Commodore 16/Plus/4,
 Commodore 128, C64 with SuperCPU, Amiga 500, Amiga 1200, NES, Super Nintendo, Neo Geo, ZX Spectrum 48K/128K,
-ZX Spectrum Next, Amstrad CPC and one demo core from DDT; release 0.3.6 also carries Atari 800 XL, Apple IIe and DDT Look Ma, No VIC once
-(see below). The port diagnostics core is in the pre-release builds only. TI-99/4A, ColecoVision and Defender are no longer part of it: their author builds and releases them in their own
-repositories, and from 0.3.5 they come through the registry (see section 11.21 of the manual). Atari 800 XL, Apple IIe and DDT Look Ma, No VIC
-are large cores in their own repositories from 0.3.6 on and come through the registry too (`trx64-mc/atari800`, `trx64-mc/apple2`,
-`trx64-mc/ddt_novic`, section 11.21.5); release 0.3.6 carries their files once.
+ZX Spectrum Next, Amstrad CPC and one demo core from DDT. From 0.3.7 on they live in repositories of their own (most in the
+organisation [trx64-mc](https://github.com/trx64-mc), the C64 in [TRX64 Ultimate](https://github.com/Jondalar/TRX64-Ultimate)) and get their updates through the registry (F5 Download); the release carries the versions of its day.
+Many more cores come through the registry only, among them Atari 800 XL, Apple IIe, Game Boy, Game Boy Advance, TI-99/4A, ColecoVision and Vectrex.
+[trx64.org/mc](https://trx64.org/mc) lists them all and packs the ones you pick into one ZIP. The port diagnostics core is in the pre-release builds only.
 
 ColecoVision, TI-99/4A and Defender are not in the package from release 0.3.5 on. Their author, OldMan2525, keeps them in
 the repositories (`OldMan2525/coleco-trx64u`, `ti99-trx64u`, `defender-trx64u`). You install them from the registry with F5 Download.
 
-All cores are experimental. The state of each core is in the
+The C64, VIC-20, PET, C16/Plus/4, C128, SuperCPU and Amiga cores are maintained, the others are experimental. The state of each core is in the
 [core table on GitHub Discussions](https://github.com/Jondalar/TRX64U-MultiCore/discussions/66) and in
 [manual chapter 11](docs/manual/11-cores.md). The host, the core application and each core have their own version
 number (SemVer). All version numbers are below 1.0. The boot menu shows the version of each core.
@@ -35,6 +34,10 @@ The video output is HDMI, and the A/V port (RGB, S-Video, composite) for every c
 
 The original firmware stays available. You start its `.cfw` file from the boot menu
 ([manual chapter 13](docs/manual/13-full-firmwares-cfw.md)).
+
+The cores Amiga 500 and 1200, Commodore 128, 16/Plus/4, PET, VIC-20, C64 with SuperCPU, Amstrad CPC, Neo Geo, NES, Super Nintendo, ZX Spectrum and ZX Spectrum Next have a repository of their own in
+the organisation [trx64-mc](https://github.com/trx64-mc) (`amiga`, `c128`, `c264`, `c64scpu`, `cpc`, `neogeo`, `nintendo`, `pet`, `sinclair`, `vc20`), with their own releases and their entry in the registry
+(T336). This repository builds the host, the core application's base and the Port Diagnostics core `diag`; the release carries the other cores from the registry's snapshot.
 
 The source code of the TRX64 bitstream is in the [TRX64 Ultimate project](https://github.com/Jondalar/TRX64-Ultimate).
 This repository packs the bitstream into `trx64u.cor` and `trx64uk.cor`. It also builds the core menu of `trx64u`.

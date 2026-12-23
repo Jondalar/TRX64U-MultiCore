@@ -330,9 +330,9 @@ static void key_inner(const HcCmEnv &e, int act)
         n.cm_top = n.cm_top < maxtop ? n.cm_top + 1 : maxtop;
         return;
     }
-    if (act == HCA_LIST_PAGE_DOWN || act == HCA_LIST_PAGE_UP) {              // T296: a page of the lines (the page has a window and no cursor: the window moves by the rows it shows)
-        int rows = hc_nav_cores_rows() > 0 ? hc_nav_cores_rows() : 1;
-        n.cm_top = act == HCA_LIST_PAGE_DOWN ? (n.cm_top + rows < maxtop ? n.cm_top + rows : maxtop) : (n.cm_top > rows ? n.cm_top - rows : 0);
+    if (hc_page_dir(act)) {                                                  // T296: a page of the lines (the page has a window and no cursor: the window moves by the rows it shows); T348: a jump is HC_JUMP_PAGES of them
+        const int rows = (hc_nav_cores_rows() > 0 ? hc_nav_cores_rows() : 1) * hc_page_n(act);
+        n.cm_top = hc_page_dir(act) > 0 ? (n.cm_top + rows < maxtop ? n.cm_top + rows : maxtop) : (n.cm_top > rows ? n.cm_top - rows : 0);
         return;
     }
     if (n.cm_mode == HCM_LIST) {

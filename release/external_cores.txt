@@ -1,0 +1,18 @@
+# The cores that have a repository of their own under github.com/trx64-mc and left this tree (T336 S9, T337): the data MultiCore's generators still need.
+# One line per core: <id> | <name the .cor carries (its manifest `name`)> | <repository>. The id is the core's folder (<medium>/cores/<id>/), the name is what
+# ROMS.txt, the issue form and INSTALL.md call it. Read by tools/core_toml.py (external(), user_cores()): tools/gen_roms_txt.py (ROMS.txt), tools/check_issue_forms.py
+# (the core list of the experimental form), tools/test_make_release_mc.py. The ROM rows of these cores are host/app/lib/romreq_table.inc, the media notes of
+# INSTALL.md are CORES and PARAS of tools/release_notes_mc.py: both are plain data of this repository (the cores' own repositories carry their code).
+amiga | Amiga (OCS/ECS, 68000) | trx64-mc/amiga
+amiga1200 | Amiga 1200 (AGA, 68020) | trx64-mc/amiga
+c128 | Commodore 128 | trx64-mc/c128
+c264 | Commodore 264 (C16, Plus/4) | trx64-mc/c264
+c64scpu | C64 with SuperCPU | trx64-mc/c64scpu
+cpc | Amstrad CPC 464 / 664 / 6128 | trx64-mc/cpc
+neogeo | SNK Neo Geo | trx64-mc/neogeo
+nes | Nintendo Entertainment System | trx64-mc/nintendo
+pet | Commodore PET | trx64-mc/pet
+snes | Super Nintendo | trx64-mc/nintendo
+vc20 | VIC-20 | trx64-mc/vc20
+zx | ZX Spectrum 48K / 128K | trx64-mc/sinclair
+zxnext | ZX Spectrum Next | trx64-mc/sinclair

@@ -18,6 +18,8 @@
 #define WEB_NAME_MAX  48
 #define WEB_PATH_MAX  96
 
+#define WEB_PAGE_MAX (6144 + BOOT_MAX * 560)   // T347: the page with every entry of the menu (two forms and the line of a row: under 560 bytes); the web server's output buffer is at least this
+
 // What the UI task knows, written by it and read by the web task. One struct, copied whole.
 struct WebSnapshot {
     char app[24], host_ver[24];   // T221: app = the host menu SemVer, host_ver = the host gateware SemVer

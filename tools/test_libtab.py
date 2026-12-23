@@ -55,8 +55,8 @@ class Tests(unittest.TestCase):
                 L.load(p)
             self.assertIn(why, str(e.exception))
 
-    def test_the_vc20_names_a_test_for_each_step(self):
-        libs = L.load(os.path.join(ROOT, "cores", "vc20", "app", "sdk.toml"))
+    def test_diag_names_a_test_for_each_step(self):       # T336 S9: the VIC-20's TOML B left the tree; diag's names a test for every step too
+        libs = L.load(os.path.join(ROOT, "cores", "diag", "app", "sdk.toml"))
         kinds = {k for lib in libs for k in lib.get("tests", {})}
         self.assertEqual(kinds, set(L.TEST_KINDS))
 
@@ -264,48 +264,48 @@ class Planted(unittest.TestCase):
         self.assertEqual(L.symcheck(libs, o, d), ([], []))
 
 
-VC20_B = os.path.join(ROOT, "cores", "vc20", "app", "sdk.toml")
+DIAG_B = os.path.join(ROOT, "cores", "diag", "app", "sdk.toml")
 
 
-class Vic20App(unittest.TestCase):
-    """T239.3 V-4 (S11, S12): the TOML B of the VIC-20's own app."""
+class DiagApp(unittest.TestCase):
+    """T239.3 V-4 (S11, S12): the TOML B of a core's own app. T336 S9: diag's, the only one of this tree (the VIC-20's was)."""
 
     def test_the_toml_b_loads_and_its_files_exist(self):
-        libs = L.load(VC20_B)
-        self.assertEqual([lib["name"] for lib in libs], ["vc20", "cbm1541", "cbmrun", "cbmprg", "newfile"])   # newfile: cbm1541 needs it (L-2, S12)
-        own = os.path.join(ROOT, "cores", "vc20", "app", "lib")
+        libs = L.load(DIAG_B)
+        self.assertEqual([lib["name"] for lib in libs], ["diag", "pad"])
+        own = os.path.join(ROOT, "cores", "diag", "app", "lib")
         for lib in libs:
             for f in lib["sources"] + lib.get("headers", []):
                 self.assertTrue(os.path.isfile(os.path.join(own, f)) or L.find_file(ROOT, f), "%s of library %s is in none of the source directories" % (f, lib["name"]))
-        app = D.toml_loads(open(VC20_B).read())["app"]
-        self.assertEqual(app["desc"], "vc20_desc")
-        self.assertIn("const CoreDesc vc20_desc", open(os.path.join(own, "vc20.cc")).read())
-        self.assertTrue(os.path.isfile(os.path.join(ROOT, "cores", "vc20", "app", app["toml_a"])))
+        app = D.toml_loads(open(DIAG_B).read())["app"]
+        self.assertEqual(app["desc"], "portdiag_desc")
+        self.assertIn("const CoreDesc portdiag_desc", open(os.path.join(own, "portdiag.cc")).read())
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, "cores", "diag", "app", app["toml_a"])))
         for f in app.get("base_sources", []):
             self.assertTrue(os.path.isfile(os.path.join(ROOT, "coreapp", "cores", f)))
 
     def test_it_names_no_library_the_core_does_not_use(self):
-        # S11: the shared app links every library; the VIC-20 has the drive, the PRG run and its own code, nothing of the cartridge, UCI, SID, DMA, the temp disk, T64 or online search
-        names = {lib["name"] for lib in L.load(VC20_B)}
-        self.assertEqual(names & {"c64cart", "uci", "sid", "dma", "tempdisk", "t64", "online"}, set())
+        # S11: the shared app links every library; diag has its own code and the gamepads, nothing of the drive, the cartridge, UCI, SID, DMA, the temp disk, T64 or online search
+        names = {lib["name"] for lib in L.load(DIAG_B)}
+        self.assertEqual(names & {"cbm1541", "c64cart", "uci", "sid", "dma", "tempdisk", "t64", "online"}, set())
 
-    def test_the_drive_library_is_the_shared_one(self):
-        # S12: the same sources and entries as the shared app's, which trx64u's own image links
-        self.assertEqual(L.samelib(L.load(SHARED), L.load(VC20_B), "cbm1541"), [])
+    def test_the_gamepad_library_is_the_shared_one(self):
+        # S12: the same sources and entries as the shared app's gamepad library
+        self.assertEqual(L.samelib(L.load(SHARED), L.load(DIAG_B), "pad"), [])
 
     def test_no_own_app_links_the_zip_library(self):
         # T239.3 D60: Unzip is a sub-app that carries miniz; no TOML B (shared or a core's own) lists a library "miniz"
         own = sorted(d for d in os.listdir(os.path.join(ROOT, "cores")) if os.path.isfile(os.path.join(ROOT, "cores", d, "app", "sdk.toml")))
-        self.assertGreater(len(own), 1)
+        self.assertIn("diag", own)         # T336 S9: diag is the only core of this tree with an app of its own (twelve were)
         for toml in [SHARED] + [os.path.join(ROOT, "cores", core, "app", "sdk.toml") for core in own]:
             self.assertNotIn("miniz", [lib["name"] for lib in L.load(toml)], toml)
 
     def test_a_link_map_with_what_the_toml_b_names_passes(self):
-        libs = L.load(VC20_B)
+        libs = L.load(DIAG_B)
         objs = ["obj/%s.o" % os.path.splitext(f)[0] for lib in libs for f in lib["sources"]] + ["obj/table.o", "lib/libtrxbase.a(ops.o)", "lib/libtrxbase.a(settings.o)"]
         text = "Linker script and memory map\n" + "".join(" .text 0x1000 0x20 %s\n" % o for o in objs)
         self.assertEqual(L.mapcheck(libs, L.load(SHARED), text, ROOT, []), [])
-        self.assertEqual(L.samelib(L.load(SHARED), libs, "cbm1541", [], text=lambda p: text), [])
+        self.assertEqual(L.samelib(L.load(SHARED), libs, "pad", [], text=lambda p: text), [])
 
 
 class PrivilegeTests(unittest.TestCase):
@@ -320,8 +320,8 @@ class PrivilegeTests(unittest.TestCase):
     def test_a_core_link_with_a_raw_flash_source_is_refused_and_the_hosts_needs_them(self):
         libs = self.host_libs()
         flash = next(l for l in libs if l["name"] == "flash")["sources"][0][:-3]
-        self.assertEqual(L.privcheck(libs, "obj/vc20.o obj/hw.o"), [])
-        self.assertIn("is in this app's link", L.privcheck(libs, "obj/vc20.o obj/%s.o" % flash)[0])
+        self.assertEqual(L.privcheck(libs, "obj/diag.o obj/hw.o"), [])
+        self.assertIn("is in this app's link", L.privcheck(libs, "obj/diag.o obj/%s.o" % flash)[0])
         self.assertIn("is no input of the host's link", L.privcheck(libs, "obj/hostui.o", host=True)[0])
 
 

@@ -60,16 +60,16 @@ def wrap(blobs):
     return P.PRE_FINGERPRINT + b"U64MK2" + b"\0" * 26 + rec
 
 
-def prepared(core="amiga1200", **kw):
+def prepared(core="diag", **kw):
     return F.rename_design(bit_file(**kw), core), F.app_record(RAW)
 
 
 class RenameAndRecord(unittest.TestCase):
     def test_rename_keeps_the_configuration_data(self):
         bit = bit_file()
-        out = F.rename_design(bit, "amiga1200")
+        out = F.rename_design(bit, "diag")
         f0, f1 = F.bit_fields(bit), F.bit_fields(out)
-        self.assertEqual(f1[0][0], "amiga1200;UserID=0XFFFFFFFF;Version=2024.1")
+        self.assertEqual(f1[0][0], "diag;UserID=0XFFFFFFFF;Version=2024.1")
         self.assertEqual(f1[0][1:], f0[0][1:])
         self.assertEqual(out[f1[1]:], bit[f0[1]:])
         self.assertEqual(f1[2], f0[2])
@@ -79,9 +79,9 @@ class RenameAndRecord(unittest.TestCase):
         # Vivado's field a with `top` is "top;COMPRESS=TRUE;UserID=0XFFFFFFFF;Version=2024.1" (50 characters): with a longer name it passes the 47 the host
         # copies (strncpy); the name before the first ';' and the configuration data are what count
         bit = bit_file(design="top;COMPRESS=TRUE;UserID=0XFFFFFFFF;Version=2024.1")
-        out = F.rename_design(bit, "amiga1200")
+        out = F.rename_design(bit, "diag")
         f0, f1 = F.bit_fields(bit), F.bit_fields(out)
-        self.assertTrue(f1[0][0].startswith("amiga1200;COMPRESS=TRUE;"))
+        self.assertTrue(f1[0][0].startswith("diag;COMPRESS=TRUE;"))
         self.assertLess(len(f1[0][0]), F.FIELD_MAX)
         self.assertEqual(out[f1[1]:], bit[f0[1]:])
         self.assertEqual(P.bit_length_from_header(out), len(out))
@@ -93,7 +93,7 @@ class RenameAndRecord(unittest.TestCase):
 
     def test_control_rename_refuses_a_non_bit(self):
         with self.assertRaises(F.CfwError):
-            F.rename_design(b"\0" * 400, "amiga1200")
+            F.rename_design(b"\0" * 400, "diag")
 
     def test_app_record(self):
         app = F.app_record(RAW)
@@ -107,24 +107,24 @@ class Check(unittest.TestCase):
     def test_a_core_cfw_passes(self):
         bit, app = prepared()
         cfw = cfw_file(bit, app)
-        info, notes = F.check(cfw, "amiga1200")
-        self.assertEqual((info["map"], info["design"], info["app_len"]), ("identity", "amiga1200", len(app) - 12))
+        info, notes = F.check(cfw, "diag")
+        self.assertEqual((info["map"], info["design"], info["app_len"]), ("identity", "diag", len(app) - 12))
         self.assertEqual(cfw[info["bit_off"]:info["bit_off"] + info["bit_len"]], bit)
         self.assertEqual(struct.unpack_from("<III", cfw, info["app_off"]), (0x30000, len(app) - 12, 0x30000))
-        self.assertEqual(info["name"], "amiga1200 2026/10/23 12:00:00")
+        self.assertEqual(info["name"], "diag 2026/10/23 12:00:00")
         self.assertTrue(any("identity" in n for n in notes))
 
     def test_the_packer_checker_agrees(self):
         bit, app = prepared()
         with tempfile.TemporaryDirectory() as d:
-            p = os.path.join(d, "amiga1200.cfw")
+            p = os.path.join(d, "diag.cfw")
             open(p, "wb").write(cfw_file(bit, app))
             errs, _ = K.check_file(p, bit, app, None)
             self.assertEqual(errs, [])
 
     def test_the_gap_of_alignment_is_taken(self):
         bit, app = prepared()
-        F.check(cfw_file(bit, app, gap=12), "amiga1200")
+        F.check(cfw_file(bit, app, gap=12), "diag")
 
     def test_version_nibble_is_ignored(self):
         bit, app = prepared(idcode=0x1362C093)                          # the same part, another silicon version
@@ -181,9 +181,9 @@ class Check(unittest.TestCase):
     def test_control_rename_off_fails_the_same_file(self):
         """The check can fail on the file that passes: the same core without the rename is refused."""
         bit, app = prepared()
-        F.check(cfw_file(bit, app), "amiga1200")
+        F.check(cfw_file(bit, app), "diag")
         with self.assertRaises(F.CfwError):
-            F.check(cfw_file(bit_file(), app), "amiga1200")
+            F.check(cfw_file(bit_file(), app), "diag")
 
 
 STUB = '''#!%(py)s
@@ -206,7 +206,7 @@ class Pack(unittest.TestCase):
 
     def setUp(self):
         self.d = tempfile.TemporaryDirectory()
-        self.bit = os.path.join(self.d.name, "amiga1200_mono.bit")
+        self.bit = os.path.join(self.d.name, "diag_mono.bit")
         open(self.bit, "wb").write(bit_file())
         self.bin = os.path.join(self.d.name, "coreapp.bin")
         open(self.bin, "wb").write(RAW)
@@ -215,11 +215,11 @@ class Pack(unittest.TestCase):
     def tearDown(self):
         self.d.cleanup()
 
-    def run_it(self, mode="ok", core="amiga1200", bit=None):
+    def run_it(self, mode="ok", core="diag", bit=None):
         stub = os.path.join(self.d.name, "stub_%s.py" % mode)
         open(stub, "w").write(STUB % dict(py=sys.executable, here=HERE, mode=mode))
         os.chmod(stub, 0o755)
-        env = dict(os.environ, MAKE_UPDATE=stub, TRX_CORE_DESC="cores/amiga1200/mono/core.toml")
+        env = dict(os.environ, MAKE_UPDATE=stub, TRX_CORE_DESC="cores/diag/mono/core.toml")
         import subprocess
         return subprocess.run(["bash", os.path.join(HERE, "pack_cfw_mc.sh"), "--core", core, "--bit", bit or self.bit,
                                "--app-bin", self.bin, "--id", "main-deadbeef", "--bit-commit", "deadbeef",
@@ -228,15 +228,15 @@ class Pack(unittest.TestCase):
     def test_packs_a_cfw_the_host_takes(self):
         r = self.run_it()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        info, _ = F.check(open(os.path.join(self.out, "amiga1200.cfw"), "rb").read(), "amiga1200")
-        self.assertEqual((info["design"], info["map"]), ("amiga1200", "identity"))
-        self.assertFalse(os.path.exists(os.path.join(self.out, "amiga1200.ue2")))     # the .ue2 would install over the host
+        info, _ = F.check(open(os.path.join(self.out, "diag.cfw"), "rb").read(), "diag")
+        self.assertEqual((info["design"], info["map"]), ("diag", "identity"))
+        self.assertFalse(os.path.exists(os.path.join(self.out, "diag.ue2")))     # the .ue2 would install over the host
 
     def test_control_unrenamed_design_stops_the_packer(self):
         r = self.run_it("unrenamed")
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("FAIL", r.stderr)
-        self.assertFalse(os.path.exists(os.path.join(self.out, "amiga1200.cfw")))
+        self.assertFalse(os.path.exists(os.path.join(self.out, "diag.cfw")))
 
     def test_control_core_without_cfw_delivery(self):
         r = self.run_it(core="trx64")
@@ -248,7 +248,7 @@ class Pack(unittest.TestCase):
         open(bad, "wb").write(b"\0" * 5000)
         r = self.run_it(bit=bad)
         self.assertNotEqual(r.returncode, 0)
-        self.assertFalse(os.path.exists(os.path.join(self.out, "amiga1200.cfw")))
+        self.assertFalse(os.path.exists(os.path.join(self.out, "diag.cfw")))
 
 
 class Limits(unittest.TestCase):
@@ -259,11 +259,11 @@ class Limits(unittest.TestCase):
             self.assertIsNotNone(m, name)
             self.assertEqual(int(m.group(1), 16), getattr(F, name), name)
 
-    def test_real_amiga1200_cfw_if_given(self):
+    def test_real_diag_cfw_if_given(self):
         p = os.environ.get("TRX_REAL_C128_CFW")
         if not p:
             self.skipTest("TRX_REAL_C128_CFW not set")
-        info, _ = F.check(open(p, "rb").read(), "amiga1200")
+        info, _ = F.check(open(p, "rb").read(), "diag")
         self.assertEqual(info["map"], "identity")
 
 
@@ -342,8 +342,8 @@ class Descriptor(unittest.TestCase):
         self.toml('delivery = "cfw"\nmono_env = ["trx z80"]\n')
         self.assertIn("NAME=value", self.check()[1])
 
-    def test_the_real_amiga1200(self):
-        t = T.parse(os.path.join(ROOT, "cores", "amiga1200", "mono", "core.toml"))
+    def test_the_real_diag(self):
+        t = T.parse(os.path.join(ROOT, "cores", "diag", "mono", "core.toml"))
         self.assertEqual((t["delivery"], t["app"], t["experimental"]), ("cfw", "blueprint", True))
 
 

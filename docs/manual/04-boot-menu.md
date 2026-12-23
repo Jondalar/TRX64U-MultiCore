@@ -47,7 +47,7 @@ the window.
 | Part | Content |
 |---|---|
 | Picture | The 32 x 32 logo of the core. Without a logo: the core's short name (`short` in its `core.toml`, at most 4 characters), else the first four letters and digits of the name, or `FW` for a full firmware |
-| Name | The name stored in `boot.cfg` (7.3). A name that does not fit is cut in the middle with `...` |
+| Name | The name stored in `menu.cfg` (7.3). A name that does not fit is cut in the middle with `...` |
 | `C` | The core has configs (the **RIGHT** key opens them, 4.11). The count shows in the config list, not in the row |
 | `auto` | The entry that starts at power-on with the boot behaviour `Auto`. Only that row shows it |
 | Pictogram | The state of the file (4.3): a green circle with a check mark, a yellow circle with a question mark, or a red circle with a cross |
@@ -102,6 +102,7 @@ background. A badge shows `?` until the host has looked at the entry.
 | **R** | Check the selected entry again (4.4.2) |
 | **RIGHT** | Open the configs of the core (4.11). Only when the core has configs |
 | **+**, **-** | One page down, one page up |
+| **SHIFT** + **+**, **SHIFT** + **-** | Four pages down, four pages up (to the last or the first row at the end). On a USB keyboard **SHIFT** with the key of **+** or **-**; the bare keys page as before |
 | **V** | Open the Picture page (4.4.3) |
 | **C=** + **SPACE** | Open the search (4.4.4) |
 | **F3**, **F5**, **F7**, **F8** | Other view |
@@ -171,8 +172,8 @@ flash could not be protected (...); nothing was started`.
 
 | Order | Condition | Result |
 |---|---|---|
-| 1 | `boot.cfg` exists and cannot be read | Menu with the note `boot.cfg could not be read - menu` (a held key shows no note) |
-| 1a | There is no `boot.cfg` (a first start) | Menu without a note: the empty menu's hint `No cores yet. ...` stands alone, the sub line is empty and the footer names `F5 download    F3 add` |
+| 1 | `boot.cfg` or `menu.cfg` exists and cannot be read | Menu with the note `boot.cfg could not be read - menu` (a held key shows no note) |
+| 1a | There is neither `boot.cfg` nor `menu.cfg` (a first start) | Menu without a note: the empty menu's hint `No cores yet. ...` stands alone, the sub line is empty and the footer names `F5 download    F3 add` |
 | 2 | A core asked for the menu (`Return to host menu`) | Menu |
 | 3 | **C=** held | Menu |
 | 4 | Fire on joystick port 1 held | Menu |
@@ -223,7 +224,7 @@ saved picture at once, while the menu is built. Keys pressed meanwhile are kept 
 - the note line is empty and no entry is being checked,
 - the first entry is at the top and the auto (or the first) entry is selected.
 
-4.8.3 The host shows the saved picture only if it matches the current state: the text of `boot.cfg` and the boot behaviour of `boot.state` (not its `last=` line), the picture mode and
+4.8.3 The host shows the saved picture only if it matches the current state: the text of `boot.cfg` and `menu.cfg` and the boot behaviour of `boot.state` (not its `last=` line), the picture mode and
 the build of the host application. Otherwise the host ignores the file. A picture of more than 1 MiB is not saved.
 The picture is the 960 x 540 canvas: in the compact modes (4.10) it is not saved, and the first picture at the start is the splash.
 

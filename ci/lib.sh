@@ -543,7 +543,7 @@ build_update_host() {
 # workflows (by hand, T239.1 D45) in u64-build-env:emu-$UE2EMU_TAG (ci/emu/build.sh); both have ue2emu on PATH.
 UE2EMU_TAG="v0.8.2"
 UE2EMU_IMAGE="${UE2EMU_IMAGE:-ue2emu:$UE2EMU_TAG}"
-# The kit the emulator needs and the repository must not hold (ROMs, the flash image, the VIC-20 profile, a DFX .cor): a directory, never in git.
+# The kit the emulator needs and the repository must not hold (ROMs, the flash image, the diag profile, a core .cor): a directory, never in git.
 # tools/ue2emu_kit.sh makes one. The builder's is in the CI cache.
 ue2emu_kit() {
   local k

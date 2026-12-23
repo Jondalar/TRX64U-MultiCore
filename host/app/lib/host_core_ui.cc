@@ -87,7 +87,7 @@ void hc_ui_cfg_after(int r)
     g_changed = true;
     if (r == HCR_SAVE_FAILED) {
         char b[96];
-        hc_ui_note(hc_save_failed_text(b, sizeof(b), "cannot save Flash:/boot.cfg"), HCT_BAD);
+        hc_ui_note(hc_save_failed_text(b, sizeof(b), "cannot save the boot menu"), HCT_BAD);
     }
 }
 
@@ -813,9 +813,9 @@ void hc_ui_pm_open(void)
 
 void hc_ui_pm_key(int act)
 {
-    if (act == HCA_LIST_PAGE_DOWN || act == HCA_LIST_PAGE_UP) {          // T296: the modes are all in view: a page goes to the last or the first
+    if (hc_page_dir(act)) {                                              // T296: the modes are all in view: a page goes to the last or the first
         int first = 0;
-        listwin_page(&g_pp.sel, &first, g_pp.pm.n, g_pp.pm.n, act == HCA_LIST_PAGE_DOWN ? 1 : -1);
+        hc_list_pages(&g_pp.sel, &first, g_pp.pm.n, g_pp.pm.n, act);
         return;
     }
     int pk = act == HCA_CURSOR_UP ? PMK_UP : act == HCA_CURSOR_DOWN ? PMK_DOWN : act == HCA_PM_APPLY ? PMK_OK : act == HCA_BACK ? PMK_BACK : PMK_OTHER;
@@ -912,8 +912,12 @@ bool cfgov_input(int act, HcUiResult *res)
     switch (act) {
     case HCA_CURSOR_UP: hc_cfgov_move(-1); break;
     case HCA_CURSOR_DOWN: hc_cfgov_move(+1); break;
-    case HCA_LIST_PAGE_DOWN: hc_cfgov_page(+1); break;
-    case HCA_LIST_PAGE_UP: hc_cfgov_page(-1); break;
+    case HCA_LIST_PAGE_DOWN:
+    case HCA_LIST_PAGE_UP:
+    case HCA_LIST_JUMP_DOWN:                                               // T348 D1: SHIFT with + / -
+    case HCA_LIST_JUMP_UP:
+        hc_cfgov_page(hc_page_dir(act) * hc_page_n(act));
+        break;
     case HCA_BACK:
         cfgov_close();
         res->redraw = true;
@@ -1657,7 +1661,7 @@ bool hc_ui_wiz_go(void *, const char *name)
 }
 
 // ---- rename an entry as a job ---------------------------------------------------------------------------------------------------------------------------
-// The code of hostui.cc's rename_flow: modal, it returns when the person has saved or cancelled. The name goes into boot.cfg and is read back.
+// The code of hostui.cc's rename_flow: modal, it returns when the person has saved or cancelled. The name goes into the boot menu's list and is read back.
 namespace {
 
 class RenameJob : public HcJob {
@@ -1752,7 +1756,7 @@ bool RenameJob::run()
     }
     hc_ui_cfg_after(rr);
     ok_rb = hc_cfg_readback_ok(idx);
-    snprintf(m, sizeof(m), ok_rb ? "Renamed to %s (boot.cfg read back)" : "Renamed to %s, but boot.cfg does not hold it", hc_cfg().e[idx].name);
+    snprintf(m, sizeof(m), ok_rb ? "Renamed to %s (read back)" : "Renamed to %s, but the boot menu does not hold it", hc_cfg().e[idx].name);
     hc_ui_note(m, ok_rb ? HCT_OK : HCT_BAD);
     return finish(true);
     HJ_END();

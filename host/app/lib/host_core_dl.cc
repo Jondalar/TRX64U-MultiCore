@@ -510,6 +510,18 @@ bool hc_dl_poll(void)
     return false;
 }
 
+bool hc_dl_link(void)
+{
+    if (!g_rc || g_state != HDL_LIST || g_rd || g_busy || g_ask != HDQ_NONE) {
+        return false;                                             // only on a settled list: not while a read, a download or a question is under way
+    }
+    if (g_rc->link_step() != RCLK_LINKED) {
+        return false;
+    }
+    clamp();
+    return true;
+}
+
 void hc_dl_leave(void)
 {
     g_ask = HDQ_NONE;
@@ -831,7 +843,9 @@ void hc_dl_key(int a)
         break;
     case HCA_LIST_PAGE_DOWN:
     case HCA_LIST_PAGE_UP:                                         // + / - and PGDN / PGUP: a page, as every host list (T296)
-        listwin_page(&g_sel, &g_first, g_rc->count(), g_rows, a == HCA_LIST_PAGE_DOWN ? 1 : -1);
+    case HCA_LIST_JUMP_DOWN:                                       // T348 D1: SHIFT with + / -
+    case HCA_LIST_JUMP_UP:
+        hc_list_pages(&g_sel, &g_first, g_rc->count(), g_rows, a);
         clamp();
         g_note[0] = 0;
         break;

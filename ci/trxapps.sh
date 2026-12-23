@@ -56,12 +56,12 @@ if [ -z "$inplace" ]; then
 fi
 
 # The blueprint cores: a descriptor in coreapp/src/table.cc, so the one image serves them (T93 D14). There is none left (T239.3 D61, Alex, 2026-11-27: "ALL cores switch to the SDK and leave the app"): every core
-# whose core.toml says blueprint has an app of its own, linked from the SDK package (SDK_OWN_APPS, tools/core_toml.py list-own-app; cores/<id>/app/sdk.toml); apple2, c64scpu and snes were the last three.
+# whose core.toml says blueprint has an app of its own, linked from the SDK package (SDK_OWN_APPS, tools/core_toml.py list-own-app; cores/<id>/app/sdk.toml).
 # `trx64` is not in this list: its core.toml says app = "ultimate", the host runs Gideon's application for it. trx64u is TRX64-Ultimate's (T239.3 D21): its application is built there, and this stage builds none for it.
 # The shared image (an empty core table) stays the stage's base build: its link, the size and symbol checks, the SDK base archive and the package are made from it. It is copied to no core.
 BLUEPRINT_CORES="${BLUEPRINT_CORES:-}"
 # T239.3 V-4 (D28 point 3, D31): the cores whose app is linked from the SDK package alone, with the libraries and the TOML A its cores/<id>/app/sdk.toml names (tools/sdk_core_app.sh), not copied from the
-# shared image. The VIC-20 is the first (S11); the shared image holds none of its code (no core table entry, no source in the Makefile), the packages' coreapps/vc20.app is the linked app.
+# shared image. The shared image holds none of such a core's code (no core table entry, no source in the Makefile), the packages' coreapps/<id>.app is the linked app (diag is the only one MultiCore builds since T336 S9).
 # T239.3 V-5 (D25): the stage key holds every cores/*/app tree and the output of list-own-app (it follows the `pipeline` flag of the core.toml files), so a new TOML B or a changed flag is a new key. The list is the cores whose TOML B names a descriptor ([app] desc, tools/core_toml.py list-own-app), not a name written here; a core of it that is also in BLUEPRINT_CORES would get the shared image
 # first and the linked app after it, so the stage refuses that, and a core of the list gets exactly one app (checked after the loop below).
 SDK_OWN_APPS="${SDK_OWN_APPS:-$(python3 -I "$ROOT/tools/core_toml.py" list-own-app | tr '\n' ' ')}"
@@ -238,11 +238,7 @@ else
     [ -s "$out/coreapps/$c.app" ] || { echo "trxapps: $c has no linked app in coreapps/" >&2; exit 1; }
     ! cmp -s "$out/coreapps/$c.app" "$H/u64ii/riscv/coreapp/result/coreapp.bin" || { echo "trxapps: coreapps/$c.app is the shared image (D25)" >&2; exit 1; }
   done
-  # S12: the cbm1541 library of the VIC-20's TOML B is the one of the shared app's, and both link maps (coreapp.map, vc20.map) have its sources as inputs.
   # trx64u's own image is TRX64-Ultimate's since P1-8 (6696d1028): no build here makes coreapp_trx64u.map any more.
-  case " $SDK_OWN_APPS " in *" vc20 "*)
-    python3 -I "$B/tools/libtab.py" samelib "$B/coreapp/libs/shared.toml" "$B/cores/vc20/app/sdk.toml" cbm1541 "$H/u64ii/riscv/coreapp/output/coreapp.map" "$out/coreapps/vc20.map";;
-  esac
   fi
 
   if [ -n "$cache" ]; then

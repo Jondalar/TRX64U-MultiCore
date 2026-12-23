@@ -9,8 +9,8 @@ Checks (no YAML library, the forms are written in the narrow shape GitHub docume
   - config.yml switches blank issues off;
   - the bug form's area dropdown names exactly the supported areas (Alex 2026-11-14, CONTRIBUTING.md, discussion #66): host,
     official firmware, generic core application, trx64u and trx64uk;
-  - the experimental core form (T238 D1, D4) exists and its core dropdown names exactly the shipped cores (core.toml read by
-    tools/core_toml.py: in the pipeline) without the supported areas and without the cores
+  - the experimental core form (T238 D1, D4) exists and its core dropdown names exactly the cores of the tree (core.toml read by
+    tools/core_toml.py, also those that left it: release/external_cores.txt, T336 S9) without the supported areas and without the cores
     in EXCLUDED (the Port Diagnostics core and the two DDT demos: Discussions only).
 --selftest runs the checks against broken copies (a field without id, a core missing from either form, an excluded core in the
 experimental form, blank issues on) and fails if they pass.
@@ -45,12 +45,8 @@ def shipped():
 
 
 def experimental():
-    """The cores a user starts from a .cor that are neither supported nor excluded (the same filter as tools/gen_roms_txt.py)."""
-    out = set()
-    for name, _, t in core_toml.descriptors() + core_toml.large_descriptors():
-        if core_toml.in_pipeline(t):
-            out.add(name)
-    return out - SUPPORTED - EXCLUDED
+    """The cores a user starts from a .cor that are neither supported nor excluded, built here or by a repository of their own."""
+    return {cid for cid, _ in core_toml.user_cores()} - SUPPORTED - EXCLUDED
 
 
 def compare(form, what, want, opts):

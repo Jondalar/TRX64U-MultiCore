@@ -4,13 +4,14 @@
 #include "hostfs.h"
 #include "startfile.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 extern "C" uint32_t get_fattime(void);
 extern "C" bool rtc_time_valid(void);
 
 // ---- the one work area (the text and the log's tail); the menu and REST run in two tasks, so a second user is told "busy" ------------------
-static char g_text[HOST_REPORT_MAX];
+static char *g_text;                    // T347 D6: HOST_REPORT_MAX holds 256 entries of the menu (~110 KB): from the heap at the first report
 static char g_tail[BR_LOG_BYTES];
 static char g_slog[HOST_STARTLOG_MAX + 1];
 static volatile bool g_busy;
@@ -26,13 +27,19 @@ const char *hostreport_make(const WebSnapshot *s, int *len)
     if (g_busy) {
         return 0;
     }
+    if (!g_text) {
+        g_text = (char *)malloc(HOST_REPORT_MAX);
+    }
+    if (!g_text) {
+        return 0;
+    }
     g_busy = true;
     bool valid;
     uint32_t ft = hostreport_fattime(&valid);
     int tn = hostlog_tail(g_tail, sizeof(g_tail));
     int sn = hostfs_load(HOST_REPORT_DIR "/startlog.txt", g_slog, HOST_STARTLOG_MAX);      // T203: the SD card's start log
     g_slog[sn > 0 ? sn : 0] = 0;
-    *len = host_report_build(s, ft, valid, g_tail, tn, g_text, sizeof(g_text), g_slog);
+    *len = host_report_build(s, ft, valid, g_tail, tn, g_text, HOST_REPORT_MAX, g_slog);
     return g_text;
 }
 

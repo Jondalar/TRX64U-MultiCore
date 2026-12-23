@@ -947,7 +947,7 @@ jobs:
           print('cancel the run:', u.urlopen(r).status)" || echo "cancel the run: refused (a fork's token cannot)"
 
   # 12 Emulator tests of the SDK lane (T239.5 D19): the overlay features (T256 S3, S5, S10) on the SDK example's app linked with the overlay test library (tests/ui/ovtest/build.sh, step 7 of the
-  # SDK lane), on the machine of the emulator profile vc20 and a .cor that carries the test element: tests/ui/run.sh features_cores/overlay_vc20.feature. No core lane builds or runs ovtest.
+  # SDK lane), on the machine of the emulator profile diag and a .cor that carries the test element: tests/ui/run.sh features_cores/overlay_diag.feature. No core lane builds or runs ovtest.
   ovtest-emu:
     permissions:     # T239.5 D25: the stop step cancels the run
       contents: read
@@ -957,7 +957,7 @@ jobs:
     if: ${{ !cancelled() && (inputs.tests && needs.dispatch.outputs.run_tests != 'false') && needs.dispatch.outputs.sdk_tests != 'false' && needs.dispatch.result == 'success' && needs.sdk.result == 'success' }}
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/jondalar/trx64u-emu@sha256:250f08bb1a00e66fccec6c136e3e132ad542b430ab668cd98ccf87b541382281
+      image: ghcr.io/jondalar/trx64u-emu@sha256:6aaed534366784fcff5e75b2e519c1a3f079ed438ed6bb4813617bf4c0533352   # v0.8.2: the suite needs --net user (libslirp), the image of the other emulator jobs has none
     timeout-minutes: 30
     env:
       CI_BRANCH: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}
@@ -991,11 +991,12 @@ jobs:
           [ ! -d "$RUNNER_TEMP/gideon-roms" ] || roms=(--roms "$RUNNER_TEMP/gideon-roms")
           ci/emu_kit.sh "$RUNNER_TEMP/kit" ${roms[@]+"${roms[@]}"}
           [ -d "$RUNNER_TEMP/gideon-roms" ] || cp -R "$RUNNER_TEMP/kit/roms" "$RUNNER_TEMP/gideon-roms"
-      - name: 12 Emulator tests (tests/ui/run.sh features_cores/overlay_vc20.feature - the overlay service on the SDK example's app)
+      - name: 12 Emulator tests (tests/ui/run.sh features_cores/overlay_diag.feature - the overlay service on the SDK example's app)
         shell: bash
         run: |
           set -eu
-          rc=0; OVTEST_APP="$RUNNER_TEMP/handoff/ovtest/example_ovtest.app" UE2EMU="$PWD/ci/ue2emu.sh" UE2EMU_ROMS="$RUNNER_TEMP/kit/roms" tests/ui/run.sh features_cores/overlay_vc20.feature || rc=$?
+          [ -s "$RUNNER_TEMP/handoff/ovtest/example_ovtest.elf" ] && [ -s "$RUNNER_TEMP/handoff/ovtest/example_ovtest.desc" ] || { echo "LANE RED: no ovtest image (example_ovtest.elf and .desc of the artifact ovtest-app)"; exit 1; }
+          rc=0; OVTEST_APP="$RUNNER_TEMP/handoff/ovtest/example_ovtest.elf" UE2EMU="$PWD/ci/ue2emu.sh" UE2EMU_ROMS="$RUNNER_TEMP/kit/roms" tests/ui/run.sh features_cores/overlay_diag.feature || rc=$?
           [ "$rc" -eq 0 ] || { echo "LANE RED: ovtest emu: tests/ui/run.sh exit $rc"; exit 1; }
       - name: Emulator output
         if: always()

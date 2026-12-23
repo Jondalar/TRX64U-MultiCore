@@ -1,0 +1,14 @@
+repo = "pet"
+title = "Commodore PET"
+what = "The Commodore PET / CBM series"
+state = "maintained"
+about = """
+The PET with 40 and 80 columns, its IEEE-488 drive and the datasette port. The picture goes to HDMI and to the A/V port.
+
+## ROMs
+
+Not in this repository and not in a `.cor`. Put the BASIC, editor, KERNAL and character ROMs into the core's ROM folder; VICE's file names are accepted and the
+menu names a missing one.
+"""
+[[core]]
+id = "pet"

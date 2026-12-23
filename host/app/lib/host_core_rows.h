@@ -81,7 +81,7 @@ void hc_menu_texts(int first, int total, HcMenuTexts *t);
 // The editor page's info box (T209 D19: two lines) and the position. The boot behaviour is an F8 setting, not here.
 struct HcEditTexts {
     char autol[200];                              // "Auto: <auto core> (<its auto config>)"; "Auto: (none)" with no auto core; no parenthesis without a config
-    char menu[40];                                // "Menu: /Flash/boot.cfg"
+    char menu[40];                                // "Menu: on the flash disk"
     char pos[24];
 };
 void hc_edit_texts(int first, HcEditTexts *t);
@@ -122,7 +122,8 @@ struct HcBrowseProbe {
     const CfwInfo *cw;
     bool probed;                                  // the panel has probed this row
 };
-void hc_browse_probe(HcBrowseProbe *p);           // probes now when it has not
+void hc_browse_probe(HcBrowseProbe *p);           // probes now when it has not (an action's own read)
+bool hc_browse_settle(void);                      // T348 D2: the next read of the selected file, called when the keys have rested; true when it read something (the panel and the foot change)
 const CorInfo &hc_browse_ci(void);
 int hc_browse_ci_res(void);
 const CfwInfo &hc_browse_cw(void);

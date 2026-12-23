@@ -12,6 +12,7 @@ ROOT = os.path.dirname(HERE)
 ORCH = os.path.join(HERE, "orchestrate.py")
 sys.path.insert(0, HERE)
 import orchestrate as O  # noqa: E402
+import standin  # noqa: E402
 fails = []
 os.environ.pop("GH_TOKEN", None)     # T300 D6: the dispatcher asks GitHub for a green run of the tree only with a token; these tests never do (ci/test_dispatch_green.py)
 
@@ -42,6 +43,16 @@ def want(name, ok, detail=""):
 
 
 with tempfile.TemporaryDirectory() as td:
+    # T336 S9: diag is the only core with an app of its own in this tree; the tests that need a second lane and a core without an app (a cor leg) run in a scratch
+    # copy of the tree with two stand-ins made from cores/diag (ci/standin.py), nothing of them is in the repository
+    scratch = standin.tree(os.path.join(td, "tree"))
+    standin.core(scratch, "second", commit=False)
+    standin.core(scratch, "plaincore", plain=True, commit=False)
+    subprocess.run(["git", "-C", scratch, "add", "-A"], check=True)
+    subprocess.run(standin.GIT + ["-C", scratch, "commit", "-q", "-m", "two stand-in cores"], check=True)
+    ROOT = scratch
+    HERE = os.path.join(scratch, "ci")
+    ORCH = os.path.join(HERE, "orchestrate.py")
     base = os.path.join(td, "base.json")
     r = subprocess.run([sys.executable, os.path.join(HERE, "plan.py"), "make", "--base", "HEAD", "--head", "HEAD", "--branch", "main", "--source", "test"],
                        capture_output=True, text=True, cwd=ROOT)
@@ -73,17 +84,17 @@ with tempfile.TemporaryDirectory() as td:
 
     # a feature branch: one cor leg per touched core, no package; T239.5 D13: a core with an app of its own (universe.own) has no cor leg (its .cor comes from
     # its matrix lane), and the work order's targets (order_targets) still name it
-    plain = next((c for c in plan["universe"]["large"] if c not in plan["universe"]["own"]), None)     # a large core with no app of its own: it gets a cor leg
+    plain = next((c for c in plan["universe"]["large"] if c not in plan["universe"]["own"]), None)     # a large core with no app of its own: it gets a cor leg (the stand-in)
     want("the tree has a large core without an app of its own", plain is not None, plan["universe"])
     def feat(p):
-        p.update(docs_only=False, scope="branch", sims=[], large=["amiga1200", plain], host=False, aux=False)
+        p.update(docs_only=False, scope="branch", sims=[], large=["diag", plain], host=False, aux=False)
         p["apps"] = {"host": False, "core": True}
-        p["universe"]["own"] = ["amiga1200"]
+        p["universe"]["own"] = ["diag"]
     bp = mk("branch.json", feat)
     rc, out, _ = run("outputs", bp, "--tier", "0", "--update", "no")
     kv = dict(l.split("=", 1) for l in out.strip().splitlines())
     want("branch: cor leg large:%s only" % plain, json.loads(kv["cor_targets"]) == ["large:" + plain] and "cor" in json.loads(kv["children"]), out)
-    want("branch: order_targets name every touched core", sorted(json.loads(kv["order_targets"])) == sorted(["large:amiga1200", "large:" + plain]), out)
+    want("branch: order_targets name every touched core", sorted(json.loads(kv["order_targets"])) == sorted(["large:diag", "large:" + plain]), out)
     rc, out, _ = run("outputs", fp, "--tier", "0", "--update", "yes")
     kv = dict(l.split("=", 1) for l in out.strip().splitlines())
     want("full: no order_targets (the package names every entry)", json.loads(kv["order_targets"]) == [], out)
@@ -114,29 +125,29 @@ with tempfile.TemporaryDirectory() as td:
     rc, out, _ = run("outputs", hp, "--tier", "0", "--update", "no", "--matrix", "no")
     want("--matrix no, host gateware change: no host target", "host" not in json.loads(kv_of(out)["order_targets"]), out)
 
-    # T239.5 S6, D15: a push that changes only the host app starts the host menu lane and, with it, the vc20 lane (the host lane's emulator test runs the
-    # host with vc20's .cor); the work order names vc20's bitstream, no other core lane starts
+    # T239.5 S6, D15: a push that changes only the host app starts the host menu lane and, with it, the diag lane (the host lane's emulator test runs the
+    # host with diag's .cor); the work order names diag's bitstream, no other core lane starts
     def host_app(p):
         p.update(docs_only=False, scope="branch", sims=[], large=[], host=False, aux=False, tests=False, all=False)
         p["apps"] = {"host": True, "core": False, "ultimate": False}
         p["lanes"] = {"host": False, "large": []}
     ap = mk("host_app.json", host_app)
     rc2, d, dout = dispatch(ap)
-    want("host app only: the dispatcher starts the vc20 lane and nothing else of the cores", rc2 == 0 and d["cores"] == ["vc20"] and d["host"] == "true", dout)
+    want("host app only: the dispatcher starts the diag lane and nothing else of the cores", rc2 == 0 and d["cores"] == ["diag"] and d["host"] == "true", dout)
     want("host app only: no host gateware job, no host target", d["host_bits"] == "false" and "host" not in d["lane_targets"] and "host" not in d["order_targets"], dout)
     rc, out, _ = run("outputs", ap, "--tier", "0", "--update", "no")
-    want("host app only: the work order names vc20's bitstream", rc == 0 and "large:vc20" in json.loads(kv_of(out)["order_targets"]), out)
+    want("host app only: the work order names diag's bitstream", rc == 0 and "large:diag" in json.loads(kv_of(out)["order_targets"]), out)
 
-    want("host app only: the dispatcher prints the core of the host lane", d.get("host_emu_core") == "vc20", dout)
+    want("host app only: the dispatcher prints the core of the host lane", d.get("host_emu_core") == "diag", dout)
     # a push that starts a core lane other than the host lane's core (its own source) does not start the host menu lane
-    other = next(c for c in own if c != "vc20")
+    other = next(c for c in own if c != "diag")
     def core_only(p):
         p.update(docs_only=False, scope="branch", sims=[], large=[other], host=False, aux=False, tests=False, all=False)
         p["apps"] = {"host": False, "core": False, "ultimate": False}
         p["lanes"] = {"host": False, "large": [other]}
     cp = mk("core_only.json", core_only)
     rc2, d, dout = dispatch(cp)
-    want("a core lane of another core: no host menu lane", rc2 == 0 and other in d["cores"] and "vc20" not in d["cores"] and d["host"] == "false", dout)
+    want("a core lane of another core: no host menu lane", rc2 == 0 and other in d["cores"] and "diag" not in d["cores"] and d["host"] == "false", dout)
     # T239.5 D24: a package run (scope full) starts the lane the plan touches and a lane whose .cor the base's package lacks; the others come from that package
     def full_core(p):
         core_only(p)
@@ -231,7 +242,7 @@ with tempfile.TemporaryDirectory() as td:
     r = subprocess.run([sys.executable, os.path.join(HERE, "dispatch.py"), sp, "--tier", "2"], capture_output=True, text=True, cwd=ROOT,
                        env={k: v for k, v in os.environ.items() if k != "GITHUB_STEP_SUMMARY"})
     owners_run = json.loads(kv_of(r.stdout)["sim_owners"])
-    want("sims tier 2: every owner the plan names a bench of, host and cores", r.returncode == 0 and "host" in owners_run and len(owners_run) > 3, r.stdout + r.stderr)
+    want("sims tier 2: every owner the plan names a bench of, host and cores", r.returncode == 0 and "host" in owners_run and "large:diag" in owners_run, r.stdout + r.stderr)
 
     # the sims tier travels in the plan
     run("stamp", fp, "--tier", "2")
@@ -243,7 +254,7 @@ with tempfile.TemporaryDirectory() as td:
     # the nightly's matrix: every owner with a bench; benches of the host owner without a plan
     rc, out, _ = run("owners", "--tier", "2")
     owners = json.loads(out)
-    want("owners: host and a core, sorted, no duplicates", "host" in owners and owners == sorted(set(owners)) and len(owners) > 3, out)
+    want("owners: host and a core, sorted, no duplicates", "host" in owners and "large:diag" in owners and owners == sorted(set(owners)), out)
     rc, out, _ = run("benches", os.path.join(td, "none.json"), "host", env={**os.environ, "SIMS_TIER": "2"})
     want("benches of the host owner without a plan", rc == 0 and len(out.split()) > 0, out)
 

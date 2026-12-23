@@ -42,6 +42,7 @@
 #include "sha256.h"
 #include "coreboot.h"
 #include "hostfs.h"
+#include "menulist.h"
 #include "cor.h"
 #include "startcheck.h"
 #include "cfw.h"
@@ -196,8 +197,21 @@ static uint32_t tone_col(int t);
 static inline uint32_t note_color(void) { return tone_col(hc_nav().note_tone); }
 
 // T101 D5: icons stay in per-entry buffers, drawn as RGB565 images
-static uint16_t icon_c[BOOT_MAX][ICON_PX] __attribute__((aligned(64)));
+// T347 D6: 256 entries of 2 KB are too much for an array of the library: an icon buffer comes from the heap when the entry first has an icon, and stays (at most BOOT_MAX of them)
+static uint16_t *icon_p[BOOT_MAX];
+static void *icon_raw[BOOT_MAX];
 static bool icon_c_ok[BOOT_MAX];
+static uint16_t *icon_buf(int i)
+{
+    if (i < 0 || i >= BOOT_MAX) {
+        return 0;
+    }
+    if (!icon_p[i]) {
+        icon_raw[i] = malloc(ICON_PX * 2 + 64);
+        icon_p[i] = icon_raw[i] ? (uint16_t *)(((uintptr_t)icon_raw[i] + 63) & ~(uintptr_t)63) : 0;   // LVGL draws it as an image: 64 byte aligned as the array was
+    }
+    return icon_p[i];
+}
 static int icons_gen;                     // bumped when icon buffers are rewritten, so a row redraws its image
 #define MROWS_MAX 12
 #define MENU_ROW0 (COMPACT ? 66 : 76)
@@ -261,20 +275,25 @@ static void matrix_follow_setting(void)
 
 // T192 D21: every key reaches the handlers through the service's key path (hostdomain.h): the board's own key enters as a `key` intent, a remote one is
 // queued by its intent, and what comes out of the queue is what on_key and the modal waits read. Nothing here changes what a key does.
+static bool g_key_usb;                                // the key the last host_getch* returned came from the USB keyboard's queue (T348 D1)
 static int host_getch_nowait(void)
 {
+    g_key_usb = false;
     int q = hostapi_pop_key();
     if (q >= 0) {
         return q;
     }
     int k = system_usb_keyboard.getch();
+    const bool usb = k >= 0;
     matrix_follow_setting();
     if (k < 0 && matrix_kb) {
         k = matrix_key(matrix_kb->getch_nowait());
     }
     if (k >= 0) {
         hostapi_local_key(k);
-        return hostapi_pop_key();
+        const int r = hostapi_pop_key();
+        g_key_usb = usb && r == k;                      // the key that went in is the key that came out
+        return r;
     }
     return -1;
 }
@@ -282,18 +301,22 @@ static int host_getch_nowait(void)
 static int host_getch(void)
 {
     hostapi_waiting();                  // a modal wait: the service runs, so a remote answer or key arrives
+    g_key_usb = false;
     int q = hostapi_pop_key();
     if (q >= 0) {
         return q;
     }
     int k = system_usb_keyboard.getch();
+    const bool usb = k >= 0;
     matrix_follow_setting();
     if (k < 0 && matrix_kb) {
         k = matrix_key(matrix_kb->getch());
     }
     if (k >= 0) {
         hostapi_local_key(k);
-        return hostapi_pop_key();
+        const int r = hostapi_pop_key();
+        g_key_usb = usb && r == k;
+        return r;
     }
     return -1;
 }
@@ -556,13 +579,17 @@ static void probe_icon(int i)
     if (hc_efull(i)) {
         if (hc_est(i) == ES_OK || hc_est(i) == ES_CHANGED) {
             int origin = hc_einfo(i).origin;
-            load_full_icon(cfg.e[i].path, cfg.e[i].name, icon_c[i], &origin);
+            uint16_t *ib = icon_buf(i);
+            if (ib) {
+                load_full_icon(cfg.e[i].path, cfg.e[i].name, ib, &origin);
+            }
             hc_entry_origin(i, origin);
-            icon_c_ok[i] = true;
+            icon_c_ok[i] = ib != 0;
         }
     } else if (hc_est(i) == ES_OK || hc_est(i) == ES_CHANGED || hc_est(i) == ES_PARTIAL) {
         FileSource s(cfg.e[i].path);
-        icon_c_ok[i] = s.ok() && load_icon(s, hc_einfo(i), icon_c[i]);
+        uint16_t *ib = s.ok() ? icon_buf(i) : 0;
+        icon_c_ok[i] = ib && load_icon(s, hc_einfo(i), ib);
     }
     icons_gen++;
 }
@@ -738,8 +765,9 @@ static void rows_load(void)
                         if (strcmp(rec[j].path, cfg.e[i].path) || !hc_row_import(i, rec[j])) {
                             continue;
                         }
-                        if (rec[j].has_icon && rec[j].icon) {
-                            memcpy(icon_c[i], rec[j].icon, MR_ICON_BYTES);
+                        uint16_t *ib = rec[j].has_icon && rec[j].icon ? icon_buf(i) : 0;
+                        if (ib) {
+                            memcpy(ib, rec[j].icon, MR_ICON_BYTES);
                             icon_c_ok[i] = true;
                         }
                         if (rec[j].cfgn >= 0 && hc_ecfg_ok(i)) {
@@ -778,7 +806,7 @@ static void rows_save(void)
                 r.cfgn = (int16_t)cn;
             }
             r.has_icon = icon_c_ok[i];
-            r.icon = (const uint8_t *)icon_c[i];                 // little endian in memory, as the file holds it
+            r.icon = (const uint8_t *)icon_p[i];                 // little endian in memory, as the file holds it
             n++;
         }
         int len = mr_encode(rec, n, rows_key(), buf, cap);
@@ -912,8 +940,24 @@ static void set_note(const char *s, int tone) { hc_ui_note(s, tone); }
 static void cfg_after(int r) { hc_ui_cfg_after(r); }
 
 // The core's side of the board: where boot.cfg is, and what a change of the entries ends on the screen.
-static int core_cfg_load(char *buf, int cap) { return hostfs_load(BOOTCFG_PATH, buf, cap); }
+// -1: there or unknown (the flash disk is late, a read failed), -2: certainly absent (the flash disk lists and has no such file): the same answers as the list's (T347 review)
+#ifndef HOSTUI_RENDER_TEST
+static int core_absent_or_unknown(const char *path) { HostDirEntry r[1]; return hostfs_exists(path) || hostfs_list("/Flash", r, 1, false) < 0 ? -1 : -2; }
+#else
+static int core_absent_or_unknown(const char *) { return -1; }        // the render bench's listings are counted: its boot.cfg that is not there stays "not read yet", as before
+#endif
+static int core_cfg_load(char *buf, int cap)
+{
+    int n = hostfs_load(BOOTCFG_PATH, buf, cap);
+    return n >= 0 ? n : core_absent_or_unknown(BOOTCFG_PATH);
+}
 static bool core_cfg_save(const char *text, int n) { return hostfs_save(BOOTCFG_DIR, BOOTCFG_FILE, text, n); }
+#ifndef HOSTUI_RENDER_TEST
+// T347 D1, D3: menu.cfg and its safe write (menulist.cc: menu.new written and read back, then it takes the name). Absent is certain only when the flash disk is mounted.
+static int core_list_load(char *buf, int cap) { return menulist_load(hostfs_fo(), buf, cap); }
+static bool core_list_save(const char *text, int n) { return menulist_save(hostfs_fo(), text, n); }
+static bool core_list_keep(void) { return menulist_keep(hostfs_fo()); }
+#endif
 static int core_state_load(char *buf, int cap) { return hostfs_load(BOOTSTATE_PATH, buf, cap); }
 static bool core_state_save(const char *text, int n) { return hostfs_save(BOOTSTATE_DIR, BOOTSTATE_FILE, text, n); }
 static void core_cfg_changed(void) { arm_drop(HARM_END_GONE); }       // the entries changed: an arm on one of them does not hold
@@ -933,12 +977,18 @@ static void core_record(const char *line) { startrec_event("%s", line); }
 static void core_record_flush(void);
 #ifdef HOSTUI_RENDER_TEST
 #define CORE_SEESAW 0                                                 // the render bench and the menu simulator have no flash store to swap
+#define CORE_LIST_LOAD 0                                              // T347: ... and keep the whole menu in their one boot.cfg (hostfs of the bench: one file for it)
+#define CORE_LIST_SAVE 0
+#define CORE_LIST_KEEP 0
 #else
 #include "cfgseesaw.h"
 #define CORE_SEESAW cs_board_switch                                   // T304 D1-D4: the settings seesaw of the stock firmwares
+#define CORE_LIST_LOAD core_list_load
+#define CORE_LIST_SAVE core_list_save
+#define CORE_LIST_KEEP core_list_keep
 #endif
 static const HcPlatform core_plat = { core_cfg_load, core_cfg_save, core_cfg_changed, &board_fs, core_log, core_now, core_start_file, core_state_load, core_state_save,
-                                      core_record, core_record_flush, CORE_SEESAW };
+                                      core_record, core_record_flush, CORE_SEESAW, CORE_LIST_LOAD, CORE_LIST_SAVE, CORE_LIST_KEEP };
 
 // ... and of the navigation: the folder listing, and what the screen drops when the list is read anew.
 static int nav_list(const char *path, HostDirEntry *out, int max, int *total) { return hostfs_list_n(path, out, max, false, total); }
@@ -1116,7 +1166,7 @@ static void fill_logo_row(Row &r, int i, bool menu)
     d.badge = menu ? v.cfgmark : v.cfgbadge;
     d.pic = v.pic;
     d.is_auto = v.def;
-    d.icon = menu && icon_c_ok[i] ? icon_c[i] : 0;
+    d.icon = menu && icon_c_ok[i] ? icon_p[i] : 0;
     d.icon_gen = icons_gen;
     d.ver_w = vcol_w;
     trx_logo_row_fill(r, &d);
@@ -1312,7 +1362,7 @@ static void build_edit(void)
     lv_obj_t *p = bview(V_EDIT);
     BSTEP {
         trx_page_title(p, CX0, COMPACT ? 8 : 14, page_title("edit"));
-        sub1(p, "Order, auto entry and names (boot.cfg on the flash disk). Boot behaviour: F8.", "Order, auto entry and names (boot.cfg). Boot behaviour: F8.");
+        sub1(p, "Order, auto entry and names (on the flash disk). Boot behaviour: F8.", "Order, auto entry and names. Boot behaviour: F8.");
         e_pos = trx_page_pos(p, CX0 + CW - 200, COMPACT ? 14 : 22, 200);
         // T209 D19 (Alex 2026-11-13): two lines, the auto core with its auto config and the file of the menu; the boot behaviour is an F8 setting
         lv_obj_t *ed_lines[2];
@@ -1796,6 +1846,17 @@ static void dl_when(void *, uint32_t utc, char *out, int n)
 static void dl_tick(void)
 {
     if (hc_dl_poll() && have_ui && nv.view == V_DOWNLOAD) {
+        update_download();
+    }
+}
+
+// T347 D9: F5's idle work, as the lazy reader's: one slice per pass, none while a key is near
+static void dl_link_pass(int nkeys, uint32_t now, uint32_t last_key)
+{
+    if (nkeys || now - last_key < LAZY_QUIET_MS || nv.view != V_DOWNLOAD) {
+        return;
+    }
+    if (hc_dl_link() && have_ui) {
         update_download();
     }
 }
@@ -3627,7 +3688,8 @@ static void st_lap(void *, const char *what)
     printf("[host] %s in %u ms\n", what, (unsigned)((core_cycles() - lap_t0) / CORE_CYC_PER_MS));
 }
 static void st_before_jump(void *, bool) { }
-static const HcStartHooks menu_start_hooks = { progress, st_abort_key, st_pause, st_settle, st_lap, st_before_jump, NULL };
+static void st_cfg_failed(void *) { cfg_after(HCR_SAVE_FAILED); }          // the moved order could not be written before the start: the same note as any failed save
+static const HcStartHooks menu_start_hooks = { progress, st_abort_key, st_pause, st_settle, st_lap, st_before_jump, NULL, st_cfg_failed };
 
 // T115: a full firmware (.cfw). Same screen, its own steps; nothing is handed over unless every check passed.
 static void start_full(const char *path, const char *title, bool verify)
@@ -3927,9 +3989,9 @@ static uint8_t *fe_bit_buf(void *) { return FW_BIT_BUF; }
 static uint8_t *fe_app_buf(void *) { return FW_APP_BUF; }
 static CorSource *fe_open(void *, const char *path) { return board_fs.open(path); }
 static int fe_list(void *, const char *dir, HostDirEntry *out, int max, bool only_bundles) { return hostfs_list(dir, out, max, only_bundles); }
-static bool fe_power_cycle(void *, const char **why) { return esp_power_cycle(why); }
+static bool fe_power_cycle(void *, const char **why) { hc_order_flush(); return esp_power_cycle(why); }
 static bool fe_updated(void *) { return hs_wizard_mark_update(); }        // T299 D15: the next start plays the update flow once
-static bool ue_power(void *, bool off, const char **why) { return off ? esp_power_off(why) : esp_power_cycle(why); }     // T305
+static bool ue_power(void *, bool off, const char **why) { hc_order_flush(); return off ? esp_power_off(why) : esp_power_cycle(why); }     // T305
 // T327 D10: F8 > Format flash drive. The drive's lock is held throughout (it waits for the boot check and the recovery copy's writer); the fast-start record names files
 // on the drive, so it is cleared first; then mediaglue lets go of the drive and formats it. Nothing is kept: the person copies the files back by FTP.
 static bool ue_format_flash(void *, const char **why)
@@ -4345,18 +4407,27 @@ static void fill_snapshot(WebSnapshot *wp)
     w.boot = cfg.boot;
     w.lib_attempt = cfg.lib_attempt;
     {
-        // T162: the settings as the store writes them, minus the core= lines (the report lists those with their size and hash)
-        static char txt[BOOT_MAX * 260 + 128];
-        int tn = bootcfg_format(&cfg, txt, sizeof(txt));
+        // T162: the settings as the store writes them (boot.cfg of T347 has no core= line; the report lists the entries with their size and hash); the default line shows the real default, menu.cfg's
+        char txt[400];
+        int tn = bootcfg_format_settings(&cfg, txt, sizeof(txt));
         int o = 0;
         for (int i = 0; i < tn && txt[i];) {
             int e = i;
             while (e < tn && txt[e] && txt[e] != '\n') {
                 e++;
             }
-            if (strncmp(txt + i, "core=", 5) && o + (e - i) + 1 < (int)sizeof(w.cfgtext)) {
-                memcpy(w.cfgtext + o, txt + i, e - i);
-                o += e - i;
+            char ln[80];
+            if (!strncmp(txt + i, "default=", 8)) {
+                snprintf(ln, sizeof(ln), "default=%d", cfg.def);
+            } else {
+                int cl = e - i < (int)sizeof(ln) - 1 ? e - i : (int)sizeof(ln) - 1;
+                memcpy(ln, txt + i, cl);
+                ln[cl] = 0;
+            }
+            int ll = (int)strlen(ln);
+            if (o + ll + 1 < (int)sizeof(w.cfgtext)) {
+                memcpy(w.cfgtext + o, ln, ll);
+                o += ll;
                 w.cfgtext[o++] = '\n';
             }
             i = e + 1;
@@ -4399,9 +4470,12 @@ static void fill_snapshot(WebSnapshot *wp)
 
 static void web_snapshot(void)
 {
-    static WebSnapshot w;
-    fill_snapshot(&w);
-    web_publish(&w);
+    WebSnapshot *w = (WebSnapshot *)malloc(sizeof(WebSnapshot));         // T347 D6: ~60 KB with 256 entries: from the heap, not a static
+    if (w) {
+        fill_snapshot(w);
+        web_publish(w);
+        free(w);
+    }
 }
 
 // The old web page's commands (T106) go in as intents of the service (hostdomain.h: hostapi_apply), the same dispatcher a remote client's `entry.default` takes: the row is
@@ -4461,6 +4535,7 @@ static void web_pump(void)
             break;
         case WEB_POWERCYCLE: {
             const char *pw = "";
+            hc_order_flush();
             web_result(esp_power_cycle(&pw) ? "power cycle requested" : pw);
             break;
         }
@@ -4508,6 +4583,18 @@ static uint32_t inv_pixels(void)
 static bool need_sel;
 static bool bling_on;                     // T290 D4/D9: the keyboard LED chain was enabled (once: by the direct phase, else with the menu up)
 static int sel_old, bsel_old;
+
+// T348 D2: the File Browser reads the selected file when the keys have rested, one step per pass (host_core_brread.h): never before the row is drawn, never while a key is near.
+static bool browse_pass(int nkeys, uint32_t now, uint32_t last_key)
+{
+    if (nkeys || now - last_key < LAZY_QUIET_MS || nv.view != V_BROWSE || !have_ui || !hc_browse_settle()) {
+        return false;
+    }
+    sel_old = nv.sel;
+    bsel_old = nv.bsel;
+    need_sel = true;                                        // the panel and the foot are drawn again, the rows stay
+    return true;
+}
 
 static int g_redraws;                   // T229: full refills of the current view (the bench counts what a cache hit costs)
 static void apply_updates(void)
@@ -4587,11 +4674,32 @@ static void apply_updates(void)
     }
 }
 
+// T348 D1: the USB keyboard's SHIFT (host_core.cc hc_usb_*). The sink gets every report of the USB driver (usb_hid_set_keyboard_sink) and stamps the press with its own time.
+#ifndef HOSTUI_RENDER_TEST
+void usb_hid_set_keyboard_sink(void (*sink)(const uint8_t report[8]));      // usb_hid.h (the driver's hook: one call per keyboard report)
+static void host_usb_report(const uint8_t r[8]) { hc_usb_report(r, now_ms()); }
+#endif
+
+// The legend names the jump only where the text still fits the line the foot has: one line, and in the compact layout (480p) the two lines the foot already takes (never a line more).
+static bool foot_fits_line(const char *base, const char *with)
+{
+    lv_point_t a, b;
+    lv_text_get_size(&a, base, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_text_get_size(&b, with, F_SMALL, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    const int one = SW - 28;
+    return COMPACT && a.x > one ? b.x <= 2 * (SW - 20) - 40 : b.x <= one;
+}
+
 // One input of the screen: a key (the board's, or a `key` intent's) or an intent (HC_ACT_KEY, from a declared action). The core resolves it by the key map and acts on the
 // intent (host_core_ui.cc); this is what is left to do on the screen afterwards.
 static void on_key(int k)
 {
     HcUiResult r;
+    const bool from_usb = g_key_usb;                       // set by the getch that returned this key, only for a key of the USB keyboard (web and REST keys, the matrix: false)
+    g_key_usb = false;
+    if (!hc_find_open()) {                                  // the search field types them; a jump is no input of it
+        k = hc_input_key(k, from_usb, now_ms());
+    }
     hc_ui_input(k, &r);
     if (r.selmove && !need_full) {
         if (!need_sel) {
@@ -4716,7 +4824,7 @@ static void dr_before_jump(void *, bool full)
     STARTLOG(full ? "direct boot: jump (full firmware)" : "direct boot: jump");
 }
 static int dr_progress(int step, int percent, const char *msg, void *ctx) { return direct_keys_cb(step, percent, msg, ctx); }
-static const HcStartHooks direct_start_hooks = { dr_progress, dr_no_key, dr_no_pause, dr_no_settle, st_lap, dr_before_jump, NULL };
+static const HcStartHooks direct_start_hooks = { dr_progress, dr_no_key, dr_no_pause, dr_no_settle, st_lap, dr_before_jump, NULL, NULL };
 
 static const char *direct_run(void)
 {
@@ -4744,7 +4852,7 @@ static void direct_phase(void)
         vTaskDelay(pdMS_TO_TICKS(20));
     }
     in.cfg_loaded = hc_cfg_loaded();
-    in.cfg_absent = !in.cfg_loaded && !hostfs_exists(BOOTCFG_PATH);      // a first start has no boot.cfg: the menu's hint says what to do, no note
+    in.cfg_absent = directboot_cfg_absent(in.cfg_loaded, hostfs_exists(BOOTCFG_PATH), hostfs_exists(MENUCFG_PATH) || hostfs_exists(MENUNEW_PATH));      // a first start has neither file: the menu's hint says what to do, no note
     in.boot = cfg.boot;
     in.n = cfg.n;
     direct_target = in.cfg_loaded ? hc_boot_target(direct_cfg, sizeof(direct_cfg)) : -1;     // T290 D8: Auto the default entry, Last the one started last
@@ -4844,7 +4952,7 @@ static MsKeyQ snap_keys;                    // D4: keys read while the picture i
 static bool snap_file_known;                // the file's key and data CRC at the last load / save
 static uint32_t snap_file_key, snap_file_crc;
 
-static int snap_text(char *out, int max)      // boot.cfg and the behaviour of boot.state; not the core started last (the key does not change when a core starts)
+static int snap_text(char *out, int max)      // boot.cfg and menu.cfg as one text (the list is part of what the picture shows) and the behaviour of boot.state; not the core started last (the key does not change when a core starts)
 {
     int n = bootcfg_format(&cfg, out, max);
     if (n < 0) {
@@ -4854,11 +4962,32 @@ static int snap_text(char *out, int max)      // boot.cfg and the behaviour of b
     return m < 0 ? -1 : n + m;
 }
 
+// The menu's text boiled down to a CRC without making the text: every field snap_text writes.
+static uint32_t menu_digest(void)
+{
+    uint32_t c = ms_crc32(0, &cfg.boot, sizeof(cfg.boot));
+    int32_t v[6] = { cfg.def, cfg.vid_sys, cfg.vid_hdmi, cfg.vid_av, cfg.vid_avcol, cfg.lib_attempt };
+    c = ms_crc32(c, v, sizeof(v));
+    c = ms_crc32(c, &cfg.n, sizeof(cfg.n));
+    for (int i = 0; i < cfg.n; i++) {
+        const BootEntry &b = cfg.e[i];
+        c = ms_crc32(c, b.path, (uint32_t)strlen(b.path));
+        c = ms_crc32(c, b.name, (uint32_t)strlen(b.name));
+        c = ms_crc32(c, b.hash, (uint32_t)strlen(b.hash));
+        c = ms_crc32(c, b.defcfg, (uint32_t)strlen(b.defcfg));
+        uint32_t f[3] = { b.size, b.mtime, b.hdr };
+        c = ms_crc32(c, f, sizeof(f));
+    }
+    return c;
+}
+
 static uint32_t snap_key_now(void)
 {
-    static char text[BOOT_MAX * 260 + 128];
-    int n = snap_text(text, sizeof(text));
-    return ms_key(text, n, hv_state()->def_sys, hv_state()->def_hdmi, APP_VERSION_HASH);
+    char *text = (char *)malloc(BOOT_LIST_TEXT_MAX + BOOTSTATE_MAX);        // T347 D6: the text of the whole menu: boot.cfg's settings, menu.cfg's list and boot.state's lines
+    int n = text ? snap_text(text, BOOT_LIST_TEXT_MAX + BOOTSTATE_MAX) : -1;
+    uint32_t k = ms_key(text, n, hv_state()->def_sys, hv_state()->def_hdmi, APP_VERSION_HASH);
+    free(text);
+    return k;
 }
 
 // At the start, with the layer's buffers allocated and nothing on the layer. True when the picture is up.
@@ -4943,7 +5072,11 @@ static void splash_hold(void)
 static int menu_getch(void)
 {
     int k = ms_keyq_pop(&snap_keys);
-    return k > 0 ? k : host_getch_nowait();
+    if (k > 0) {
+        g_key_usb = false;
+        return k;
+    }
+    return host_getch_nowait();
 }
 
 // T229 B: the picture is encoded in slices (the whole frame is about 200 ms of CPU, one pass may take 100). The pixels must not change between the
@@ -5032,8 +5165,7 @@ static void snap_tick(uint32_t t, int nkeys)
         return;
     }
     last = t;
-    static char text[BOOT_MAX * 260 + 128];
-    uint32_t sig = ms_crc32(0, text, snap_text(text, sizeof(text)) > 0 ? strlen(text) : 0);
+    uint32_t sig = menu_digest();                    // T347: the settings and the list's fields, summed in place: 256 entries are not formatted every 250 ms
     int32_t st[6] = { hv_state()->def_sys, hv_state()->def_hdmi, nv.sel, nv.mfirst, (int32_t)nv.view, nv.note[0] };
     sig = ms_crc32(sig, st, sizeof(st));
     int32_t es[BOOT_MAX];
@@ -5096,6 +5228,10 @@ static void startup(void)
         direct_phase();                              // T135: a direct start never returns; otherwise the menu below, with the reason in its note (and wiz_first, T294 D6)
     }                                                // T265: started by the recovery program, no autostart and no wizard: the repair comes first (below, once the screen is up);
                                                      // T294 D20: host.cfg keeps Wizard=new, so the next normal boot shows the wizard
+#ifndef HOSTUI_RENDER_TEST
+    usb_hid_set_keyboard_sink(host_usb_report);      // T348 D1: the modifier and the SHIFT of each press, for SHIFT with + / - (the driver's own handling of the report goes on)
+#endif
+    hc_foot_set_fit(foot_fits_line);
     matrix_kb = new Keyboard_C64(&matrix_host, &U64II_KEYB_ROW, &U64II_KEYB_COL, &U64II_KEYB_JOY);
     matrix_kb->set_keyboard_only(!hs_joystick_menu());  // T135 Q9, T287 D1: the joystick drives the host menu only when F8 says so (default Off); port-1 fire is the power-on key either way (menukeys.cc)
 
@@ -5436,6 +5572,12 @@ void hostui_run(void)
             direct_ask_pending = false;                           // T271 D20: the question is due; the menu is up, the core starts as RETURN on its row would: Y starts, N stays here
             start_boot_target("direct boot (ESP32 question)");
         }
+        {
+            int or_ = hc_order_tick();                  // T347 D5: a moved order is written once the keys have rested
+            if (or_ == HCR_SAVE_FAILED) {
+                cfg_after(or_);
+            }
+        }
         snap_tick(t, nk);
         rows_tick(t, nk);                    // T229 D6: the file of the rows, when they have settled
         // T229: what the first frame did not need is built in steps within the pass budget, when no key came in this pass; with rows to read, in turn with them
@@ -5446,7 +5588,7 @@ void hostui_run(void)
             built_now = true;
         }
         uint32_t tb1 = now_ms();
-        if (!built_now) {
+        if (!built_now && !browse_pass(nk, t, last_key_ms)) {
             lazy_pass(nk, t, last_key_ms);   // after the keys of this pass: one phase of one entry, when no key is near
         }
         uint32_t tb2 = now_ms();
@@ -5457,6 +5599,7 @@ void hostui_run(void)
         }
         picture_tick();                      // T164: the hot-plug follow and the question's timer
         dl_tick();                           // T239.4.2 D10: F5's read on its task
+        dl_link_pass(nk, t, last_key_ms);    // T347 D9
         if (!nk && (need_full || need_sel)) {
             apply_updates();
         }
@@ -5819,7 +5962,11 @@ int hostui_test_hint_overflow(void)
 // One key as the loop handles it: on_key, one update, one render. Returns the invalidated pixels.
 uint32_t hostui_test_key(int k)
 {
+    g_key_usb = false;
     on_key(k);
+    if (hc_order_flush() == HCR_SAVE_FAILED) {                // T347 D5: the bench has no clock that rests: a moved order is written after each key, as before
+        cfg_after(HCR_SAVE_FAILED);
+    }
     apply_updates();
     uint32_t px = inv_pixels();
     lv_refr_now(NULL);
@@ -5923,6 +6070,7 @@ void hostui_test_web(int kind, int a, int b, const char *path)
     {
         int k;                                               // the intents the service queued are taken as the loop takes keys
         while ((k = hostapi_pop_key()) >= 0) {
+            g_key_usb = false;
             on_key(k);
         }
     }
@@ -6041,6 +6189,15 @@ int hostui_test_cm(char *out, int max)
 const char *hostui_test_cm_head(void) { return lv_label_get_text(cm_head); }
 const char *hostui_test_cm_note(void) { return lv_label_get_text(cm_note); }
 const char *hostui_test_foot(void) { return lv_label_get_text(foot_label); }
+// T348 D2: the keys have rested. The File Browser's own pass (browse_pass: the board's loop calls it) runs until the selected file has nothing left to read, each step
+// drawn as the loop draws it; no test-only way to fill the panel or the foot.
+void hostui_test_rest(void)
+{
+    for (int i = 0; i < 16 && browse_pass(0, 1000000u, 0); i++) {
+        apply_updates();
+    }
+    lv_refr_now(NULL);
+}
 // T198: the overlay's geometry in panel coordinates (render bench): g[0..1] panel y/h, g[2..3] the selected row's top/bottom (-1 none), g[4..5] the message's
 // top/bottom (-1 empty), g[6] last drawn row's bottom, g[7] the dimmer's height. Read from the objects, not from the layout variables.
 void hostui_test_oc_geom(int *g)

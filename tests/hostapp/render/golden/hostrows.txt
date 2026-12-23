@@ -21,7 +21,7 @@ page browse|File Browser|UP/DOWN select    RETURN open    F format as exFAT    V
 page download|Download|
 page edit|Edit menu|UP/DOWN select    +/- move    A auto    C rename    DEL twice removes
   auto|Auto: TRX64 Ultimate (C64)
-  menu|Menu: /Flash/boot.cfg
+  menu|Menu: on the flash disk
   pos|
   row 0|TRX64 Ultimate (C64)|/SD/cores/trx64.cor|1.0-rc1|ready|ok|auto|SEL
   row 1|VC-20 (PAL)|/Usb0/cores/vc20.cor|0.1|ready|ok||

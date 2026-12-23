@@ -3,9 +3,13 @@
 #include <stdlib.h>
 #include <stdio.h>
 
-void bootcfg_init(BootCfg *c)
+void bootcfg_init(BootCfg *c, int cap)
 {
-    memset(c, 0, sizeof(*c));
+    if (cap < 1 || cap > BOOT_MAX) {
+        cap = BOOT_MAX;
+    }
+    memset(c, 0, offsetof(BootCfg, e) + (size_t)cap * sizeof(BootEntry));      // a BootCfg of `cap` entries is that long: the rest of the array is not touched
+    c->cap = cap;
     c->boot = BOOT_AUTO;
     c->vid_sys = -1;
     c->vid_hdmi = -1;
@@ -23,9 +27,41 @@ static void copy(char *dst, int dl, const char *src, int n)
     dst[n] = 0;
 }
 
-void bootcfg_parse(BootCfg *c, const char *text)
+// One `core=` line (p points at it, l bytes without the line end) into the list; a line that does not fit or is not whole is dropped.
+static void core_line(BootCfg *c, const char *p, int l)
 {
-    bootcfg_init(c);
+    if (c->n >= bootcfg_cap(c)) {
+        return;
+    }
+    const char *a = p + 5, *end = p + l;
+    const char *b1 = (const char *)memchr(a, '|', end - a);
+    const char *b2 = b1 ? (const char *)memchr(b1 + 1, '|', end - b1 - 1) : 0;
+    const char *b3 = b2 ? (const char *)memchr(b2 + 1, '|', end - b2 - 1) : 0;
+    const char *b4 = b3 ? (const char *)memchr(b3 + 1, '|', end - b3 - 1) : 0;
+    const char *b5 = b4 ? (const char *)memchr(b4 + 1, '|', end - b4 - 1) : 0;
+    const char *b6 = b5 ? (const char *)memchr(b5 + 1, '|', end - b5 - 1) : 0;
+    if (b1 && b2) {
+        BootEntry *be = &c->e[c->n++];
+        copy(be->path, sizeof(be->path), a, b1 - a);
+        copy(be->name, sizeof(be->name), b1 + 1, b2 - b1 - 1);
+        copy(be->hash, sizeof(be->hash), b2 + 1, (b3 ? b3 : end) - b2 - 1);
+        be->size = b3 ? (unsigned)strtoul(b3 + 1, 0, 10) : 0;
+        be->mtime = b4 ? (unsigned)strtoul(b4 + 1, 0, 10) : 0;      // absent = an entry from before the start check (T101 S10)
+        be->hdr = b5 ? (unsigned)strtoul(b5 + 1, 0, 16) : 0;
+        be->defcfg[0] = 0;
+        if (b6) {
+            char nm[CONFIG_NAME_MAX + 2];
+            copy(nm, sizeof(nm), b6 + 1, end - b6 - 1);
+            if (config_name_ok(nm)) {
+                strcpy(be->defcfg, nm);
+            }
+        }
+    }
+}
+
+void bootcfg_parse(BootCfg *c, const char *text, int cap)
+{
+    bootcfg_init(c, cap);
     int direct = 1;                                  // the old default of a file with no direct= line
     const char *p = text;
     while (*p) {
@@ -54,31 +90,8 @@ void bootcfg_parse(BootCfg *c, const char *text)
                 c->lib_attempt = (v < 0) ? 0 : (v > 99 ? 99 : v);
             } else if (!strncmp(p, "default=", 8)) {
                 c->def = atoi(p + 8);
-            } else if (!strncmp(p, "core=", 5) && c->n < BOOT_MAX) {
-                const char *a = p + 5, *end = p + l;
-                const char *b1 = (const char *)memchr(a, '|', end - a);
-                const char *b2 = b1 ? (const char *)memchr(b1 + 1, '|', end - b1 - 1) : 0;
-                const char *b3 = b2 ? (const char *)memchr(b2 + 1, '|', end - b2 - 1) : 0;
-                const char *b4 = b3 ? (const char *)memchr(b3 + 1, '|', end - b3 - 1) : 0;
-                const char *b5 = b4 ? (const char *)memchr(b4 + 1, '|', end - b4 - 1) : 0;
-                const char *b6 = b5 ? (const char *)memchr(b5 + 1, '|', end - b5 - 1) : 0;
-                if (b1 && b2) {
-                    BootEntry *be = &c->e[c->n++];
-                    copy(be->path, sizeof(be->path), a, b1 - a);
-                    copy(be->name, sizeof(be->name), b1 + 1, b2 - b1 - 1);
-                    copy(be->hash, sizeof(be->hash), b2 + 1, (b3 ? b3 : end) - b2 - 1);
-                    be->size = b3 ? (unsigned)strtoul(b3 + 1, 0, 10) : 0;
-                    be->mtime = b4 ? (unsigned)strtoul(b4 + 1, 0, 10) : 0;      // absent = an entry from before the start check (T101 S10)
-                    be->hdr = b5 ? (unsigned)strtoul(b5 + 1, 0, 16) : 0;
-                    be->defcfg[0] = 0;
-                    if (b6) {
-                        char nm[CONFIG_NAME_MAX + 2];
-                        copy(nm, sizeof(nm), b6 + 1, end - b6 - 1);
-                        if (config_name_ok(nm)) {
-                            strcpy(be->defcfg, nm);
-                        }
-                    }
-                }
+            } else if (!strncmp(p, "core=", 5)) {
+                core_line(c, p, l);
             }
         }
         if (!e) {
@@ -92,7 +105,36 @@ void bootcfg_parse(BootCfg *c, const char *text)
     c->boot = direct ? BOOT_AUTO : BOOT_MENU;        // T290 D8: boot.cfg knows only this; bootstate_apply adds Last and the record. countdown= and autostart_s= are not read any more
 }
 
-int bootcfg_format(const BootCfg *c, char *out, int max)
+void bootcfg_parse_list(BootCfg *c, const char *text)
+{
+    c->n = 0;
+    c->def = -1;
+    const char *p = text;
+    while (*p) {
+        const char *e = strchr(p, '\n');
+        int l = e ? (int)(e - p) : (int)strlen(p);
+        while (l > 0 && (p[l - 1] == '\r' || p[l - 1] == ' ')) {
+            l--;
+        }
+        if (l > 0 && p[0] != '#') {
+            if (!strncmp(p, "default=", 8)) {
+                c->def = atoi(p + 8);
+            } else if (!strncmp(p, "core=", 5)) {
+                core_line(c, p, l);
+            }
+        }
+        if (!e) {
+            break;
+        }
+        p = e + 1;
+    }
+    if (c->def >= c->n) {
+        c->def = -1;
+    }
+}
+
+// boot.cfg's settings; `def` is the default= line's value
+static int format_settings(const BootCfg *c, int def, char *out, int max)
 {
     // T265 D9: the A/V field is written only when it is not RGB (`,0` off, `,2` S-Video, T259 P5); RGB on is the default, so a file without it stays byte for byte the old one
     // T259 D32: the colour system is the field after it, written only when it is not Auto (and then the A/V field is written too, RGB as `,1`)
@@ -105,10 +147,15 @@ int bootcfg_format(const BootCfg *c, char *out, int max)
         }
     }
     int n = snprintf(out, max, "# TRX64 boot menu\ncountdown=0\ndirect=%d\ndefault=%d\nvideo=%d,%d%s\n",
-                     c->boot == BOOT_MENU ? 0 : 1, c->def, c->vid_sys, c->vid_hdmi, av);
+                     c->boot == BOOT_MENU ? 0 : 1, def, c->vid_sys, c->vid_hdmi, av);
     if (c->lib_attempt > 0 && n >= 0 && n < max) {
         n += snprintf(out + n, max - n, "lib_attempt=%d\n", c->lib_attempt);
     }
+    return n;
+}
+
+static int format_cores(const BootCfg *c, char *out, int max, int n)
+{
     for (int i = 0; i < c->n && n >= 0 && n < max; i++) {
         n += snprintf(out + n, max - n, "core=%s|%s|%s|%u|%u|%08x", c->e[i].path, c->e[i].name, c->e[i].hash, c->e[i].size,
                        c->e[i].mtime, c->e[i].hdr);
@@ -120,6 +167,58 @@ int bootcfg_format(const BootCfg *c, char *out, int max)
         }
     }
     return (n < 0 || n >= max) ? -1 : n;
+}
+
+int bootcfg_format(const BootCfg *c, char *out, int max)
+{
+    return format_cores(c, out, max, format_settings(c, c->def, out, max));
+}
+
+int bootcfg_format_settings(const BootCfg *c, char *out, int max)
+{
+    int n = format_settings(c, -1, out, max);
+    return (n < 0 || n >= max) ? -1 : n;
+}
+
+int bootcfg_format_list(const BootCfg *c, char *out, int max)
+{
+    int n = snprintf(out, max, "# TRX64 boot menu list\ndefault=%d\n", c->def);
+    n = format_cores(c, out, max, n);
+    if (n < 0) {
+        return -1;
+    }
+    n += snprintf(out + n, max - n, "end=%d\n", c->n);
+    return n >= max ? -1 : n;
+}
+
+bool bootcfg_list_complete(const char *text, int *n)
+{
+    int cores = 0, end = -1;
+    bool last_is_end = false;
+    const char *p = text;
+    while (*p) {
+        const char *e = strchr(p, '\n');
+        int l = e ? (int)(e - p) : (int)strlen(p);
+        while (l > 0 && (p[l - 1] == '\r' || p[l - 1] == ' ')) {
+            l--;
+        }
+        if (l > 0 && p[0] != '#') {
+            last_is_end = !strncmp(p, "end=", 4);
+            if (last_is_end) {
+                end = atoi(p + 4);
+            } else if (!strncmp(p, "core=", 5)) {
+                cores++;
+            }
+        }
+        if (!e) {
+            break;
+        }
+        p = e + 1;
+    }
+    if (n) {
+        *n = cores;
+    }
+    return last_is_end && end == cores;
 }
 
 int bootstate_format(const BootCfg *c, char *out, int max, bool with_last)
@@ -178,7 +277,7 @@ bool bootcfg_add(BootCfg *c, const char *name, const char *path, const char *has
             return true;
         }
     }
-    if (c->n >= BOOT_MAX || strchr(path, '|') || strchr(name, '|') || strchr(name, '\n')) {
+    if (c->n >= bootcfg_cap(c) || strchr(path, '|') || strchr(name, '|') || strchr(name, '\n')) {
         return false;
     }
     BootEntry *b = &c->e[c->n++];

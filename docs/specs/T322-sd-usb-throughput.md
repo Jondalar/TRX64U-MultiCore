@@ -57,9 +57,21 @@ Parts:
 
 - D1 (Alex, 2026-12-17): research first; what is built is decided after the analysis.
 
+- D2 (Alex, 2026-12-22 and 23): options 2, 3 and the write side are built (branch `t322-sd-multiblock`). Board, 2026-12-23: 0.8 MB/s for a large read (bug report; before 0.24 to 0.38), 16 MiB written and read back over FTP byte for byte the same,
+  a copy to a USB stick and back, no error counted.
+- D3 (Alex, 2026-12-23, translated: "But we wanted to build that for SD cards" and "Then go, this is important!"): option 7 is built, a streaming SD block at 25 MHz that moves whole blocks between the card and the DDR2 by itself, with the CRC16 in hardware; it contains
+  options 5 and 6. The host first, tested alone on the board; the cores get it together with SDK 0.8.0 (T354 D14), each with its own timing and area check. Conditions: the old register interface stays, so that the boot ROM, the recovery, the installers and applications
+  without the new driver work on the new bitstream, and the new driver works on an old bitstream (it asks the hardware what it has).
+- D4: option 8 (50 MHz) is not built: it depends on the card and on the lines of the board.
+
+- D5 (Alex, 2026-12-23): the gateware kit offers both, **SD Fast** (the streaming block, about 600 LUT more, no block RAM) and **SD Slow** (the byte block of today). A core picks one; the application is the same, because the driver asks the hardware
+  what it has. The host has SD Fast. **In the cores it is the second choice** (Alex, 2026-12-23): a core gets SD Slow, SD Fast only
+  where it is worth it. The Amiga 1200 and ZX Next have a byte block at 25 MHz of their own (T149); they take SD Fast or keep theirs, so that they do not get slower.
+- First run on the board (2026-12-23, bitstream and application loaded over JTAG, nothing in the flash): 25 MHz, all four sample points work with the owner's card; over FTP 1.28 MB/s read (0.43 with the byte block the same day) and 0.35 written (0.26);
+  16 MiB to a USB stick and back the same byte for byte; 285,047 blocks, no fault of any kind.
+
 ## §4 Out
 
-- Any code change before Alex picks from S4.
 - Opening Gideon's UltiSID, Copper, lp_filter or sampler VHDL (clean room). The SD and USB code is not among them.
 
 ## §5 Decisions taken while building
@@ -208,3 +220,9 @@ about the throughput of a large read; T322 does not analyse it.
 - No board measurement (outside this task): the NAC per CMD17, the USB throughput, the real GBA load time.
 - The RISC-V cycle numbers of the CRC loop and the copy are estimates; no RISC-V compiler is installed on the Mac.
 - `tests/sd_meas/` is not part of the pipeline; `tests/sd_meas/run.sh` runs it on the Mac in seconds.
+
+### 5.7 Writing (2026-12-22)
+
+Alex asked whether a copy by FTP and one from USB to SD are equally slow. The research above looked at reading only. Read in the code: `SdCard::write` (`sd_card.cc:336`) sends one CMD24 per 512-byte sector and
+waits after each until the card is done (`sdio_write_block`, `sdio.cc:148`, up to 600000 polls). There is no CMD25 (multi-block write). Both ways end there, so the SD card limits both. Not measured on the board.
+Option 2 of 5.4 therefore covers both directions: CMD18 for reading and CMD25 for writing. It matters more than a card reader's speed suggests: the SD card sits inside the case and nobody takes it out for a copy.

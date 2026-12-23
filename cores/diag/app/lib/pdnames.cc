@@ -6,7 +6,9 @@
 
 // The offsets are the driver table's (drvtab.h, made from gateware.toml), so a name
 // cannot drift from the register it stands for; tests/coreapp/test_panel.cc resolves every name the shipped panels use.
-#define PR(n, reg, bytes, shift, mask) { n, { (uint16_t)PD_OFS(reg), bytes, shift, mask, false } }
+#define PR(n, reg, bytes, shift, mask) { n, { (uint16_t)PD_OFS(reg), bytes, shift, mask, false, 0 } }
+// T345: an LED line of the pin bank; the index is the one of cores/diag/rtl/pins.toml (fixed numbers, never reused; test_panel.cc compares them with the generated table)
+#define PN(n, ix) { "pin." n, { 0, 1, 0, 0x03, false, (ix) + 1 } }
 static const struct { const char *name; PanelReg r; } reg_names[] = {
     PR("av.std", DRV_av_std_ADDR, 1, 0, 0xFF), PR("av.perm", DRV_av_perm_ADDR, 1, 0, 0xFF), PR("av.rev", DRV_av_rev_ADDR, 1, 0, 0xFF),
     PR("av.vinv", DRV_av_vinv_ADDR, 1, 0, 0xFF), PR("av.vinv.vinv", DRV_av_vinv_ADDR, 1, 0, 0x01), PR("av.vinv.freeze", DRV_av_vinv_ADDR, 1, 1, 0x01),
@@ -22,6 +24,7 @@ static const struct { const char *name; PanelReg r; } reg_names[] = {
     PR("pot.ctrl.pol", DRV_pot_ctrl_ADDR, 1, 6, 0x01),
     PR("aud.cfg", DRV_aud_cfg_ADDR, 1, 0, 0xFF), PR("aud.cfg.rate", DRV_aud_cfg_ADDR, 1, 0, 0x03), PR("aud.cfg.cts_fix", DRV_aud_cfg_ADDR, 1, 2, 0x01),
     PR("aud.cfg.ainfo_off", DRV_aud_cfg_ADDR, 1, 3, 0x01), PR("aud.cfg.cts_nom", DRV_aud_cfg_ADDR, 1, 4, 0x01), PR("aud.noise", DRV_aud_noise_ADDR, 1, 0, 0x03),
+    PN("LED_BOARDn", 85), PN("LED_CASE1n", 86), PN("LED_CASE2n", 87), PN("LED_CASE3n", 88), PN("LED_DATA", 89), PN("LED_CLOCK", 90),
 };
 bool portdiag_reg_by_name(const char *name, PanelReg *out)
 {

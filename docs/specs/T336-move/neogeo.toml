@@ -1,0 +1,14 @@
+repo = "neogeo"
+title = "SNK Neo Geo"
+what = "The SNK Neo Geo"
+state = "experimental"
+tools = ["tools/check_neogeo_tree.py", "tools/neogeo_ddrcheck.py", "tools/neogeo_fix.py", "tools/neogeo_layout.py", "tools/neogeo_sprites.py", "tools/vendor_neogeo.sh"]
+about = """
+Games as `.neo` files.
+
+## ROMs
+
+No BIOS and no game is in this repository or in a `.cor`. The core reads the BIOS files from its ROM folder; the menu names a missing one.
+"""
+[[core]]
+id = "neogeo"

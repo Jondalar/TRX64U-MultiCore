@@ -2,6 +2,8 @@
 // nearest like the pixel layer's scale 2:  tests/hostapp/render/run.sh <outdir>
 #include <functional>
 #include "../host_rig.h"                    // T236 D12: the stubbed firmware, the native layer, PNG and CHECK, shared with tools/menusim
+#define BM_STR_(x) #x
+#define BM_STR(x) BM_STR_(x)                  // T347: BOOT_MAX as text, for the "Menu full (n/n)" lines
 static char D[16384];
 static const char *dump(void) { hostui_test_dump(D, sizeof(D)); return D; }
 static bool has(const char *needle) { return strstr(dump(), needle) != 0; }
@@ -23,6 +25,15 @@ static void page_pick(int row)
     for (int i = 0; i < 8; i++) hostui_test_key(KEY_UP);
     for (int i = 0; i < row; i++) hostui_test_key(KEY_DOWN);
     hostui_test_key(KEY_RETURN);
+}
+
+// The real logo of a core id: cores/<id>/logo/icon.rgb565 of this tree, and for a core that left the tree (T336 S9) the frozen copy tests/hostapp/render/logos/<id>.rgb565
+static void logo_path(char *dst, size_t n, const char *logo_dir, const char *id)
+{
+    snprintf(dst, n, "%s/%s/logo/icon.rgb565", logo_dir ? logo_dir : ".", id);
+    FILE *f = fopen(dst, "rb");
+    if (f) { fclose(f); return; }
+    snprintf(dst, n, "%s/../tests/hostapp/render/logos/%s.rgb565", logo_dir ? logo_dir : ".", id);
 }
 
 static void scenarios(const char *out)
@@ -277,7 +288,7 @@ static void scenarios(const char *out)
             if (!strcmp(id, "trx64"))        // no core directory since T115 D12, the logo is an extra of tools/core_logos
                 snprintf(lp, sizeof(lp), "%s/../tools/core_logos/trx64/icon.rgb565", ld ? ld : ".");
             else
-                snprintf(lp, sizeof(lp), "%s/%s/logo/icon.rgb565", ld ? ld : ".", id);
+                logo_path(lp, sizeof(lp), ld, id);
             FILE *lf = fopen(lp, "rb");
             bool got = lf && fread(logo, 2, 1024, lf) == 1024;
             if (lf) fclose(lf);
@@ -292,7 +303,7 @@ static void scenarios(const char *out)
         // the control: the same bundle with a damaged icon record shows the text tile and not the picture
         uint16_t amiga[1024];
         char lp[600];
-        snprintf(lp, sizeof(lp), "%s/amiga/logo/icon.rgb565", ld ? ld : ".");
+        logo_path(lp, sizeof(lp), ld, "amiga");
         FILE *lf = fopen(lp, "rb");
         CHECK(lf && fread(amiga, 2, 1024, lf) == 1024);
         if (lf) fclose(lf);
@@ -366,6 +377,13 @@ extern int hostui_test_confirms(void);
 extern void hostui_test_confirm_panel(bool show);
 extern void hostui_test_start_panel_full(void);
 extern int hostui_test_browse_right(char *out, int max);
+extern void hostui_test_rest(void);                              // T348 D2: the keys have rested: the File Browser's own pass reads the selected file, as the board's loop does
+// The panel as the person reads it once the keys have rested (T348 D2: a move reads nothing, the panel, the backup state and the config count follow 200 ms after the last key).
+static int browse_right_rested(char *out, int max)
+{
+    hostui_test_rest();
+    return hostui_test_browse_right(out, max);
+}
 static void scenarios_fw(const char *out)
 {
     char p[512], main_root[400], R[1024];
@@ -442,17 +460,17 @@ static void scenarios_fw(const char *out)
     // the browser: what the parser found, in the manifest panel; a refused file says why
     char rp[1024];
     hostui_test(1, 0, 1, false);                                                           // /Usb0/cores, row 1 = gideon.cfw
-    hostui_test_browse_right(rp, sizeof(rp));
+    browse_right_rested(rp, sizeof(rp));
     CHECK(strstr(rp, "title=u64_mk2_artix 2026/09/10 11:00:57|Version=not stated|FPGA=7a50tfgg484|"));
     CHECK(strstr(rp, "Core=2192121 B bitstream|") == 0);                                   // the miniature is smaller; the label is what counts
     CHECK(strstr(rp, " B bitstream|") && strstr(rp, "B at 0x30000|") && strstr(rp, "Map=gideon_bl4|"));
     CHECK(strstr(rp, "shown=1"));
     snprintf(p, sizeof(p), "%s/browse_firmware.png", out); png(p, 2);
     hostui_test(1, 0, 3, false);                                                           // trx64_large.cfw
-    hostui_test_browse_right(rp, sizeof(rp));
+    browse_right_rested(rp, sizeof(rp));
     CHECK(strstr(rp, "title=top 2026/10/10 18:23:21|") && strstr(rp, "Map=identity|"));
     hostui_test(1, 0, 2, false);                                                           // only100.cfw
-    hostui_test_browse_right(rp, sizeof(rp));
+    browse_right_rested(rp, sizeof(rp));
     CHECK(strstr(rp, "title=Not a usable firmware image|") && strstr(rp, "err=no bitstream for this FPGA in the firmware image|") && strstr(rp, "shown=0"));
     (void)R;
     hostui_test_start_panel_full();
@@ -546,7 +564,7 @@ static void scenarios_lc(const char *out)
     char rp[1024];
     hostui_test_browse_keep("/Usb0/cores");
     hostui_test_key(KEY_DOWN);
-    hostui_test_browse_right(rp, sizeof(rp));
+    browse_right_rested(rp, sizeof(rp));
     CHECK(strstr(rp, "title=Amiga 1200 (AGA)|Version=0.3.0|") && strstr(rp, "Map=identity|") && !strstr(rp, "SHA-256") && strstr(rp, "shown=1"));
     printf("PASS UX review 0.3.5 finding 2: a large .cor's panel shows its manifest version (0.3.0), and its map under the label Map, no SHA-256 row\n");
     snprintf(g_root, sizeof(g_root), "%s", main_root);
@@ -577,21 +595,21 @@ static void scenarios_media(const char *out)
     hostui_test_browse_rows(rows, sizeof(rows));
     CHECK(strstr(rows, ">Flash|") && strstr(rows, ">SD|") && strstr(rows, ">Usb0|"));
     CHECK(has("foot='UP/DOWN select    RETURN open    F format as exFAT    V picture'"));
-    hostui_test_browse_right(rp, sizeof(rp));                                        // row 0: Flash
+    browse_right_rested(rp, sizeof(rp));                                        // row 0: Flash
     CHECK(strstr(rp, "title=Flash|Size=14.0 MiB|Contents=FAT12|Boot menu=no boot menu row lives here|") && strstr(rp, "Format=never (internal drive)|"));
     g_fmt_calls = 0;
     hostui_test_key('F');                                                            // the internal drive is never formatted from here
     CHECK(g_fmt_calls == 0 && !hostui_test_fmt_active() && has("note='Flash is the internal drive and is never formatted from here'"));
     hostui_test_key(KEY_DOWN);                                                       // SD
-    hostui_test_browse_right(rp, sizeof(rp));
+    browse_right_rested(rp, sizeof(rp));
     CHECK(strstr(rp, "title=SD|Size=29.7 GiB|Contents=FAT32  'SDCARD'|Boot menu=1 boot menu row lives here|") && strstr(rp, "Format=one exFAT partition|"));
     CHECK(strstr(rp, "msg=F formats this medium as exFAT\nRETURN opens it|"));
     hostui_test_key(KEY_DOWN);                                                       // Usb0
-    hostui_test_browse_right(rp, sizeof(rp));
+    browse_right_rested(rp, sizeof(rp));
     CHECK(strstr(rp, "title=Usb0|Size=14.4 GiB|Contents=FAT32  'STICK'|Boot menu=2 boot menu rows live here|"));
     CHECK(!strstr(rp, "..."));                                                       // every value fits the column: nothing is cut to dots
-    hostui_test_key(KEY_UP); hostui_test_browse_right(rp, sizeof(rp)); CHECK(!strstr(rp, "..."));    // SD
-    hostui_test_key(KEY_UP); hostui_test_browse_right(rp, sizeof(rp)); CHECK(!strstr(rp, "..."));    // Flash
+    hostui_test_key(KEY_UP); browse_right_rested(rp, sizeof(rp)); CHECK(!strstr(rp, "..."));    // SD
+    hostui_test_key(KEY_UP); browse_right_rested(rp, sizeof(rp)); CHECK(!strstr(rp, "..."));    // Flash
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);                                              // Usb0 again
     snprintf(p, sizeof(p), "%s/browse_media.png", out); png(p, 2);
     // ---- S2 at the UI: every way out of the act before the second RETURN writes nothing --------------------------------------------------------
@@ -630,7 +648,7 @@ static void scenarios_media(const char *out)
     // a refused medium: no page at all
     g_med[1].refuse = "write protected";
     hostui_test_key(KEY_UP);                                                         // SD
-    hostui_test_browse_right(rp, sizeof(rp));
+    browse_right_rested(rp, sizeof(rp));
     printf("media panel (SD, write protected): %s\n", rp);
     CHECK(strstr(rp, "Format=write protected|") && strstr(rp, "msg=RETURN opens it|"));
     kb_push(KEY_ESCAPE);
@@ -677,7 +695,7 @@ static void scenarios_media(const char *out)
     CHECK(has("note='Usb0 formatted as exFAT'"));
     lv_refr_now(NULL);
     snprintf(p, sizeof(p), "%s/format_done.png", out); png(p, 2);
-    hostui_test_browse_right(rp, sizeof(rp));
+    browse_right_rested(rp, sizeof(rp));
     CHECK(strstr(rp, "Contents=exFAT|"));                                            // the browser shows what is on the medium now
     // ---- a cancel while writing: the key is honoured, the view says the medium is blank, and it can be formatted again ----------------------------------
     g_key_gap_ms = 1100;
@@ -692,7 +710,7 @@ static void scenarios_media(const char *out)
     CHECK(strstr(pg, "l2=Press F in the File Browser to format it again.|") && has("note='format of Usb0: cancelled'"));
     lv_refr_now(NULL);
     snprintf(p, sizeof(p), "%s/format_cancelled.png", out); png(p, 2);
-    hostui_test_browse_right(rp, sizeof(rp));
+    browse_right_rested(rp, sizeof(rp));
     printf("media panel (Usb0 after the cancel): %s\n", rp);
     CHECK(strstr(rp, "Contents=blank|"));
     CHECK(!strstr(rp, "..."));
@@ -709,7 +727,7 @@ static void scenarios_media(const char *out)
     hostui_test_browse_rows(rows, sizeof(rows));
     CHECK(strstr(rows, ">cores|") && strstr(rows, "*readme.txt|1 KiB\n"));
     CHECK(has("foot='UP/DOWN select    RETURN open folder    C copy    M move    DEL twice deletes    LEFT up a folder    V picture'"));
-    hostui_test_browse_right(rp, sizeof(rp));
+    browse_right_rested(rp, sizeof(rp));
     CHECK(strstr(rp, "title=readme.txt|") && strstr(rp, "Not a boot menu file") && strstr(rp, "shown=0"));
     g_saves = 0;
     hostui_test_key('a'); hostui_test_key('A'); hostui_test_key(KEY_RETURN); hostui_test_key('s');
@@ -726,7 +744,7 @@ static void scenarios_media(const char *out)
     hostui_test_browse_rows(rows, sizeof(rows));
     CHECK(strstr(rows, "*MegaAGS.hdf|8.3 GiB\n") && strstr(rows, "*notes.txt|1 KiB\n"));
     hostui_test_key(KEY_DOWN);
-    hostui_test_browse_right(rp, sizeof(rp));
+    browse_right_rested(rp, sizeof(rp));
     CHECK(strstr(rp, "title=MegaAGS.hdf|") && strstr(rp, "err=8.3 GiB\nNot a boot menu file"));
     snprintf(p, sizeof(p), "%s/browse_files.png", out); png(p, 2);
     // the footers fit
@@ -1542,7 +1560,7 @@ static void scenarios_t139(const char *out)
     CHECK(kbn == 0 && g_saves == 1);
     CHECK(has("row 1|New Amiga 1200|") && has("row 0|Alpha|") && has("row 2|Gamma|") && has("def=1"));    // order and default as they were
     CHECK(strstr(g_last_save, "core=/SD/cores/b.cor|New Amiga 1200||") && strstr(g_last_save, "default=1\n"));
-    CHECK(has("note='Renamed to New Amiga 1200 (boot.cfg read back)'"));
+    CHECK(has("note='Renamed to New Amiga 1200 (read back)'"));
     hostui_test_key(KEY_DOWN);                                           // the next key: the note is gone, it does not stay under the list
     CHECK(!has("note='Renamed") && !strstr(dump(), "Renamed to"));
     hostui_test_key(KEY_UP);
@@ -2331,7 +2349,7 @@ static void snap_save_scenario(const char *out)
     CHECK(g_snap_saves == before + 1);
     CHECK(ms_header_info(g_snap.data(), g_snap.size(), &k1, &c1) && k1 != k0 && c1 != c0);
     // a note on the screen: not a picture; it going away again is the state that was saved, so no second save
-    hostui_test_set_note("cannot save Flash:/boot.cfg");
+    hostui_test_set_note("cannot save the boot menu");
     for (int i = 0; i < 20; i++) snap_pass(t += 250, 0);
     CHECK(g_snap_saves == before + 1);
     hostui_test_set_note("");
@@ -2697,7 +2715,7 @@ static void scenarios_t137(const char *out)
     CHECK(strstr(rows, "gideon.cfw|") && strstr(rows, "vendor.ue2|") && strstr(rows, "ours.cor|"));
     hostui_test_key(KEY_DOWN);                                               // gideon.cfw
     CHECK(has("foot='UP/DOWN select    A add    S start    P package    R restore    C copy    M move    DEL twice deletes    LEFT up    V picture'"));
-    hostui_test_browse_right(rp, sizeof(rp));
+    browse_right_rested(rp, sizeof(rp));
     CHECK(strstr(rp, "P packages it as a .cor in the cores folder"));
     hostui_test_key('t');                                                    // T was the key of an earlier version: it does nothing now
     hostui_test_key('T');
@@ -2761,7 +2779,7 @@ static void scenarios_t137(const char *out)
     // ... the browser shows it as converted, and the boot menu row says "foreign"
     hostui_test_browse_keep("/Usb0/cores");                                  // rows: .. / gideon.cor / vendor.cor
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
-    hostui_test_browse_right(rp, sizeof(rp));
+    browse_right_rested(rp, sizeof(rp));
     CHECK(strstr(rp, "title=Test Vendor image|Version=9.9, packaged firmware|"));    // T254 D2: the version of the table's row, which the manifest holds
     CHECK(!has("P package"));                                              // not for a .cor
     g_saves = 0;
@@ -2872,7 +2890,7 @@ static void scenarios_t197(const char *out)
     hostui_test_key(KEY_DOWN);                                               // set.zip
     {
         char rp[900];
-        hostui_test_browse_right(rp, sizeof(rp));
+        browse_right_rested(rp, sizeof(rp));
         CHECK(strstr(rp, "title=set.zip|") && strstr(rp, "Zip archive. Z unpacks it into this folder or into a folder named after it.") && !strstr(rp, "Not a boot menu"));
         CHECK((printf("t197 sub: %s\n", hostui_test_browse_sub()), strstr(hostui_test_browse_sub(), "F format, Z unzip.")));
     }
@@ -3049,6 +3067,7 @@ static void fw_pick(const char *dir, const char *name)
     }
     if (!found) { printf("FAIL fw_pick: %s not in %s\n", name, rows); return; }
     for (int i = 0; i < idx; i++) hostui_test_key(KEY_DOWN);
+    hostui_test_rest();                                                  // T348 D2: the keys rest: the panel and the foot of the file are read
 }
 static void scenarios_t137r(const char *out)
 {
@@ -3857,10 +3876,10 @@ static void scenarios_t152(const char *out)
     CHECK(strstr(hostui_test_foot(), "U update") && !strstr(hostui_test_foot(), "R restore") && !strstr(hostui_test_foot(), "P package") && !strstr(hostui_test_foot(), "S start"));
     {
         char rp[1024];
-        hostui_test_browse_right(rp, sizeof(rp));                                                    // the side panel of a .txu: what it is, how it is installed
+        browse_right_rested(rp, sizeof(rp));                                                    // the side panel of a .txu: what it is, how it is installed
         CHECK(strstr(rp, "title=both.txu|") && strstr(rp, "MultiCore update main-1a2b3c4d: host and host app.") && strstr(rp, "Press U to install it."));
         fw_pick("/Usb0/upd", "crc.txu");
-        hostui_test_browse_right(rp, sizeof(rp));
+        browse_right_rested(rp, sizeof(rp));
         CHECK(strstr(rp, "Not a usable update: the header of the update file does not match its checksum."));
     }
     fw_pick("/Usb0/upd", "gideon.cfw");
@@ -4092,7 +4111,7 @@ static void scenarios_t152(const char *out)
         CHECK(select_row(e.file) && hostui_test_inspect());
         {
             char rp[1024];
-            hostui_test_browse_right(rp, sizeof(rp));                                                // the pick says what RETURN does
+            browse_right_rested(rp, sizeof(rp));                                                // the pick says what RETURN does
             CHECK(strstr(rp, "RETURN looks into this file for an ESP32 image set and its version.") && strstr(rp, "nothing is written."));
         }
         g_fw_png_end = e.png;
@@ -4412,15 +4431,16 @@ static void modes_pages(const char *out)
             snprintf(keep, sizeof(keep), "%s", g_root);
             snprintf(g_root, sizeof(g_root), "%s_dl", keep);
             hostui_test_key(KEY_F5); page("download");
-            {   // T328 D15: + and - page F5's list; its foot names them as its last words exactly when the list is longer than its window (T209 D4)
+            {   // T328 D15: + and - page F5's list; its foot names them as its last words (the SHIFT jump may follow, T348 D1) exactly when the list is longer than its window (T209 D4)
                 const std::string d = rows_of("download");
                 int n = 0, shown = 0;
                 const size_t sb = d.find("  sub|");
                 if (sb != std::string::npos) sscanf(d.c_str() + sb + 6, "%d", &n);
                 for (size_t q = d.find("  row|"); q != std::string::npos; q = d.find("  row|", q + 1)) shown++;
                 const char *ft = hostui_test_foot();
-                const size_t fl = strlen(ft), pl = strlen("    +/- page");
-                const bool pg = fl > pl && !strcmp(ft + fl - pl, "    +/- page");
+                // T348 D1: where the line has room the foot goes on with "SHIFT +/- 4 pages" after "+/- page" (hc_foot_page); "+/- page" is its last words otherwise
+                const char *pgw = strstr(ft, "    +/- page");
+                const bool pg = pgw && (!strcmp(pgw, "    +/- page") || !strcmp(pgw, "    +/- page    SHIFT +/- 4 pages"));
                 MCHECK(n > 0 && shown > 0 && pg == (n > shown) && strstr(ft, "R read again"));
                 dl_foot_paged += n > shown && pg;
                 dl_foot_plain += n <= shown && !pg;
@@ -4495,7 +4515,7 @@ static void modes_pages(const char *out)
         const bool ok = dl_foot_paged > 0 && dl_foot_plain > 0 && dl_foot_paged + dl_foot_plain == (int)(sizeof(modes) / sizeof(modes[0])) && hostui_test_foot_overflow() == 0;
         checks++;
         fails += !ok;
-        printf("%s T328 D15: F5's foot ends with \"+/- page\" at the %d modes whose window is shorter than the list (10 entries), not at the %d where it fits; R read again "
+        printf("%s T328 D15: F5's foot ends with \"+/- page\" (or \"+/- page    SHIFT +/- 4 pages\", T348 D1) at the %d modes whose window is shorter than the list (10 entries), not at the %d where it fits; R read again "
                "in it; every foot of the host, F5's paged ones too, is one line (two in the compact modes)\n", ok ? "PASS" : "FAIL", dl_foot_paged, dl_foot_plain);
     }
 }
@@ -5148,8 +5168,8 @@ static void scenarios_ui2(const char *out)
         dl_pick("Commodore 128");
         const int g0 = g_rig_get_calls;
         hostui_test_key(KEY_RETURN);
-        ui2("T239.4.2", "S13", dl_has("Menu full (32/32): remove one in F7 first.|bad") && g_rig_get_calls == g0 && fsize("/SD/cores/c128.cor") < 0 && hc_cfg().n == BOOT_MAX,
-            "RETURN with 32 entries: Menu full (32/32) in the error colour, nothing fetched, nothing written, no line added");
+        ui2("T239.4.2", "S13", dl_has("Menu full (" BM_STR(BOOT_MAX) "/" BM_STR(BOOT_MAX) "): remove one in F7 first.|bad") && g_rig_get_calls == g0 && fsize("/SD/cores/c128.cor") < 0 && hc_cfg().n == BOOT_MAX,
+            "RETURN with a full menu: Menu full (BOOT_MAX/BOOT_MAX) in the error colour, nothing fetched, nothing written, no line added");
     }
 
     // ---- S20: install, download, remove; S33: the bar and the cancel
@@ -5988,13 +6008,13 @@ static void review_rel035(const char *out)
         char rp[600];
         bool hint = false;
         for (int k = 0; k < 8 && !hint; k++) {                     // vc20.cor: a sound bundle (badicon.cor and c2.cor stop at their own checks)
-            hostui_test_browse_right(rp, sizeof(rp));
+            browse_right_rested(rp, sizeof(rp));
             hint = strstr(rp, "VC-20") && strstr(rp, "Menu full: remove one in F7 first.");
             if (!hint) hostui_test_key(KEY_DOWN);
         }
         hostui_test_key('a');
-        bool note = has("Menu full (32/32): remove one in F7 first.") && hc_cfg().n == BOOT_MAX;
-        t328("D1", hint && note, "a full menu: the browser's hint says \"Menu full: remove one in F7 first.\", A's note \"Menu full (32/32): remove one in F7 first.\", nothing added");
+        bool note = has("Menu full (" BM_STR(BOOT_MAX) "/" BM_STR(BOOT_MAX) "): remove one in F7 first.") && hc_cfg().n == BOOT_MAX;
+        t328("D1", hint && note, "a full menu: the browser's hint says \"Menu full: remove one in F7 first.\", A's note \"Menu full (BOOT_MAX/BOOT_MAX): remove one in F7 first.\", nothing added");
         hostui_test_key(KEY_F1);
         static const char *const anc[5] = { "nav:nav.menu", "nav:nav.browse", "nav:nav.download", "nav:nav.edit", "nav:nav.settings" };
         bool rail = true;
@@ -6251,7 +6271,7 @@ int main(int argc, char **argv)
         hostui_test_browse_at("/Usb0/cores");
         char rp[600];
         for (int k = 0; k < 6; k++) {
-            hostui_test_browse_right(rp, sizeof(rp));
+            browse_right_rested(rp, sizeof(rp));
             if (strstr(rp, "shown=1") && strstr(rp, "adds it")) break;
             hostui_test_key(KEY_DOWN);
         }

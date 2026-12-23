@@ -8,26 +8,3 @@ keyboard:
   ci/sim_iv.sh
   host/c64u_keyboard.v
   host/sim/tb_keyboard.v
-neogeo_pad:
-  @cores/neogeo/fix
-  @cores/neogeo/rtl/cells
-  @cores/neogeo/rtl/cpu/FX68K
-  @cores/neogeo/rtl/io
-  @cores/neogeo/rtl/jt12/hdl
-  @cores/neogeo/rtl/jt12/hdl/adpcm
-  @cores/neogeo/rtl/jt12/hdl/mixer
-  @cores/neogeo/rtl/jt49/hdl
-  @cores/neogeo/rtl/video
-  @cores/neogeo/trx
-  cores/neogeo/rtl/cpu/FX68K/microrom.mem
-  cores/neogeo/rtl/cpu/FX68K/nanorom.mem
-  cores/neogeo/rtl/cpu/T80/T80.vhd
-  cores/neogeo/rtl/cpu/T80/T80_ALU.vhd
-  cores/neogeo/rtl/cpu/T80/T80_MCode.vhd
-  cores/neogeo/rtl/cpu/T80/T80_Pack.vhd
-  cores/neogeo/rtl/cpu/T80/T80_Reg.vhd
-  cores/neogeo/rtl/cpu/T80/T80pa.vhd
-  cores/neogeo/sim/run.sh
-  cores/neogeo/sim/tb_pad.v
-  cores/neogeo/trx/neo_pad.v
-  cores/neogeo/trx/neo_regs.v

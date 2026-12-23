@@ -33,8 +33,7 @@ check_layers() { # check_layers <repo root> <layers file> ; prints problems, ret
       "") echo "$f is in no section"; rc=1 ;;
       *" "?*)
         # Several sections are an error - except when they are all core: sections and the file lives
-        # in exactly one of those cores: that core owns it, the others only read it (amiga1200 was
-        # the amiga core's gateware with other generics; since T97 it has no descriptor). A file in a
+        # in exactly one of those cores: that core owns it, the others only read it. A file in a
         # core: AND the host: section stays an error, which is the case this check is here for.
         owners=0; readers=0
         for sec in $n; do

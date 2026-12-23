@@ -42,6 +42,8 @@
 #define PD_SNAP         PD_OFS(DRV_live_snap_ADDR)   // 040-04F: the snapshot of every pin of the bank, 128 bit, byte k = pins 8k+7..8k (bit = the pin's index in the table)
 #define PD_SNAP_BYTES   16
 #define PD_DRVEN        PD_OFS(DRV_drven_drven_ADDR)   // 070-07F: a bit per pin index, the engine drives or overrides this pin now
+#define PD_LED_FIRST    85             // T345: the LED lines of the bank, LED_BOARDn .. LED_CLOCK (cores/diag/rtl/pins.toml; pdnames.cc names them)
+#define PD_LED_LAST     90
 #define PD_PIN_COUNT    PD_OFS(DRV_pinbank_count_ADDR)   // 080: the pins of the bank
 #define PD_GUARD        PD_OFS(DRV_pinbank_guard_ADDR)   // 081: b0 GAME or EXROM is low now
 #define PD_PIN_IDX      PD_OFS(DRV_pinsel_idx_ADDR)   // 0A0: the pin whose table entry PD_PIN_ROM shows

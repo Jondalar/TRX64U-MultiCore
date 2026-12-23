@@ -29,6 +29,7 @@ with **RETURN**.
 | **RETURN** | Open the selected folder or medium |
 | **LEFT** | One folder up. No action at `/` |
 | **+**, **-** | One page down, one page up |
+| **SHIFT** + **+**, **SHIFT** + **-** | Four pages down, four pages up (to the last or the first row at the end). On a USB keyboard **SHIFT** with the key of **+** or **-**; the bare keys page as before |
 | **RIGHT** | Open the configs of the selected `.cor` (4.11). Only when it has configs |
 | **V** | Open the Picture page (4.4.3) |
 
@@ -51,7 +52,7 @@ with **RETURN**.
 
 | Selection | Footer |
 |---|---|
-Every footer starts with `UP/DOWN select` and ends with `V picture`. A list longer than its window adds `+/- PAGE`.
+Every footer starts with `UP/DOWN select` and ends with `V picture`. A list longer than its window adds `+/- PAGE`, and `SHIFT +/- 4 pages` where the line has room for it (it adds no line). The panel on the right, the file's foot and its config count are read when the keys have rested for a moment: while you hold a key down the panel shows the name and the size, and no file is opened. A letter key pressed right after a move acts on the selected file at once.
 
 | Selection | Footer between the two |
 |---|---|
@@ -136,7 +137,7 @@ date. The host compares the bitstream with the flash file at every start.
 | `Partial core from 0.3.x: get its large version in F5 Download.` | The `.cor` holds a partial bitstream of 0.3.x |
 | `refused: not a usable bundle` | The file is damaged or not a bundle |
 | `refused: <reason>` | The firmware image is not usable, or a large `.cor` failed the check |
-| `cannot add: the menu is full or the name has a '|'` | The menu holds 32 entries, or the name has the character `\|` |
+| `cannot add: the menu is full or the name has a '|'` | The menu holds 256 entries, or the name has the character `\|` |
 
 ## 5.5 Start once
 
@@ -193,7 +194,7 @@ another medium copies the file as above, then deletes the original.
 files exist), `the file system refused`.
 
 5.6.7 `Flash:/boot.cfg` is the boot menu. The host does not copy, move or delete it here. The note reads
-`Flash:/boot.cfg is the boot menu itself and is not copied or moved here`.
+`Flash:/boot.cfg is the boot menu itself and is not copied or moved here`. The same holds for its list, `Flash:/trx/menu.cfg`, and for `Flash:/trx/menu.new`, the copy the list is written to first (8.9.7).
 
 ## 5.7 Delete
 

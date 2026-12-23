@@ -4,7 +4,7 @@
 
 16.1.1 The FTP server runs on port 21 when the network is up. It gives access to the media that the host has mounted: `/SD`, `/Flash` and `/Usb0`, as far as they are present. The address is on F8, tab 2 (8.13).
 
-16.1.2 Use FTP to copy `.cor` bundles, `.cfw` and `.ue2` files and `.txu` update files to a medium, and to read or write `Flash:/boot.cfg`.
+16.1.2 Use FTP to copy `.cor` bundles, `.cfw` and `.ue2` files and `.txu` update files to a medium, and to read or write `Flash:/boot.cfg` and `Flash:/trx/menu.cfg`.
 Then add the file to the boot menu in the File Browser (5.4) or start it from the web page (16.2).
 
 16.1.3 The host application reads `boot.cfg` once at the start. A change over FTP while the host application runs shows after the next

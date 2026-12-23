@@ -105,7 +105,7 @@ stage scratch2 || fail "version bump"
 [ -z "$(cat "$FAKE_LOG")" ] || fail "a version bump built something: $(cat "$FAKE_LOG")"
 
 # 4c. a large core's file moves no host key: nothing is built
-echo "// core" >> "$R/cores/vc20/layer2_vc20.v"; commit "vc20 change"
+echo "// core" >> "$R/cores/diag/mono/layer2_diag.v"; commit "diag change"
 stage scratch2 || fail "a large core's change"
 [ -z "$(cat "$FAKE_LOG")" ] || fail "a large core's change built the host: $(cat "$FAKE_LOG")"
 

@@ -17,6 +17,16 @@ git -C "$SRC" ls-files -z -m -o --exclude-standard -- ci host cores vendor tools
   [ -f "$f" ] && { mkdir -p "$W/repo/$(dirname "$f")"; cp "$f" "$W/repo/$f"; }
 done
 R="$W/repo"
+# T336 S9: the thirteen cores of the scenarios (zx, nes, amiga, amiga1200 ...) left the tree; diag is the only core. The scenarios need more than one large core and a bench of
+# a core's own, so the scratch tree gets four stand-ins made from cores/diag (ci/standin.py): corea (a bench corea_pins), coreb (no bench, a copy of host/top.v of its own),
+# corec (benches corec_cfg and corec_sdc, a copy of its own sdc, its sources also cover the folder cores/cored/rtl/trx) and cored (benches cored_sdc and cored_l2, the folder
+# corec reads). Where a scenario named zx, nes, amiga1200 and amiga it names corea, coreb, corec and cored now.
+python3 -I ci/standin.py core "$R" corea --bench pins
+python3 -I ci/standin.py core "$R" coreb
+python3 -I ci/standin.py core "$R" corec --bench cfg --bench sdc --source cores/cored/rtl/trx
+python3 -I ci/standin.py core "$R" cored --bench sdc --bench l2
+mkdir -p "$R/cores/coreb/mono/host" "$R/cores/corec/rtl" "$R/cores/cored/rtl/trx"
+for f in corea/layer2_corea.v coreb/layer2_coreb.v coreb/mono/host/top.v corec/rtl/corec_regs.v corec/rtl/corec_sdc.v cored/rtl/trx/cored_sdc.v; do echo "// stand-in" > "$R/cores/$f"; done
 G() { git -C "$R" -c user.name=t -c user.email=t@t "$@"; }
 G add -A; G commit -q --allow-empty -m scratch
 G checkout -q -b scratch
@@ -51,7 +61,7 @@ python3 - "$R" <<'PY' || fail "the tree has no large core / host bench the scena
 import json, subprocess, sys
 r = sys.argv[1]
 def ct(*a): return subprocess.run(["python3", r + "/tools/core_toml.py"] + list(a), capture_output=True, text=True, check=True).stdout.split()
-assert {"vc20", "zx", "nes", "amiga1200", "diag"} <= set(ct("list", "cfw")) and ct("list") == [], "cores"
+assert {"corea", "coreb", "corec", "cored", "diag"} <= set(ct("list", "cfw")) and ct("list") == [], "cores"
 PY
 BASE="$(G rev-parse HEAD)"
 
@@ -61,51 +71,51 @@ mkplan "$BASE"
 D91='p["host"] and p["large"] == [] and p["package"]["fresh"] == [] and p["lanes"]["large"] == [] and "dfx" not in p and "ddr2_cal" in p["sims"] and "ddr2_ctrl" in p["sims"]'
 chk "$D91" || fail "D9-1: $(cat "$W/p.json" | head -c 600)"
 control 'p["large"] = list(p["universe"]["large"])' "$D91" || fail "D9-1 control: a plan that builds the large cores on a host change passed the check"
-control 'p["package"]["fresh"] = ["cfw:zx"]' "$D91" || fail "D9-1 control: a plan that repacks a core on a host change passed the check"
+control 'p["package"]["fresh"] = ["cfw:corea"]' "$D91" || fail "D9-1 control: a plan that repacks a core on a host change passed the check"
 control 'p["host"] = False' "$D91" || fail "D9-1 control: a plan without the host passed the check"
 echo "D9-1 / S5 ok (host change: the host only, no core job, no package; 3 controls fail as required)"
 
 # ---- D9-2 a large core's change builds only that core -------------------------------------------------------------------------------------------
-C2="$(chg cores/zx/layer2_zx.v cores/zx/sim/run_pins.sh)"
+C2="$(chg cores/corea/layer2_corea.v cores/corea/sim/run_pins.sh)"
 mkplan "$H1"
-D92='not p["host"] and p["large"] == ["zx"] and p["package"]["fresh"] == ["cfw:zx"] and "zx_pins" in p["sims"]'
+D92='not p["host"] and p["large"] == ["corea"] and p["package"]["fresh"] == ["cfw:corea"] and "corea_pins" in p["sims"]'
 chk "$D92" || fail "D9-2: $(cat "$W/p.json" | head -c 600)"
-control 'p["large"].append("nes")' "$D92" || fail "D9-2 control: a second core passed"
+control 'p["large"].append("coreb")' "$D92" || fail "D9-2 control: a second core passed"
 control 'p["host"] = True' "$D92" || fail "D9-2 control: a host build passed"
-echo "D9-2 ok (only zx, host not built, only its package is fresh; 2 controls fail as required)"
+echo "D9-2 ok (only corea, host not built, only its package is fresh; 2 controls fail as required)"
 
 # ---- D9-3 a second large core: only that one, no host ---------------------------------------------------------------------------------------
-L3="$(chg cores/amiga1200/rtl/amiga_regs.v)"
+L3="$(chg cores/corec/rtl/corec_regs.v)"
 mkplan "$C2"
-D93='not p["host"] and p["large"] == ["amiga1200"] and p["package"]["fresh"] == ["cfw:amiga1200"] and "amiga_cfg" in p["sims"]'
+D93='not p["host"] and p["large"] == ["corec"] and p["package"]["fresh"] == ["cfw:corec"] and "corec_cfg" in p["sims"]'
 chk "$D93" || fail "D9-3: $(cat "$W/p.json" | head -c 600)"
 control 'p["host"] = True' "$D93" || fail "D9-3 control: the host passed"
 control 'p["large"] = []' "$D93" || fail "D9-3 control: a plan without the large core passed"
-echo "D9-3 ok (only amiga1200 flat, no host, its .cfw fresh; 2 controls fail as required)"
+echo "D9-3 ok (only corec flat, no host, its .cfw fresh; 2 controls fail as required)"
 
 # ---- D9-4 an app change rebuilds every consumer -------------------------------------------------------------------------------------------
 A4="$(chg coreapp/src/menuctl.cc coreapp/src/fsif.h)"
 mkplan "$L3"
 D94='p["apps"]["core"] and not p["host"] and p["large"] == [] and sorted(p["package"]["fresh"]) == sorted(["cfw:"+x for x in U["large"]]) and "diag_co" in p["sims"]'
 chk "$D94" || fail "D9-4: $(cat "$W/p.json" | head -c 600)"
-control 'p["package"]["fresh"].remove("cfw:amiga1200")' "$D94" || fail "D9-4 control: a plan that leaves a large package out passed"
+control 'p["package"]["fresh"].remove("cfw:corec")' "$D94" || fail "D9-4 control: a plan that leaves a large package out passed"
 control 'p["sims"].remove("diag_co")' "$D94" || fail "D9-4 control: a plan without the app bench passed"
 echo "D9-4 ok (core app: every large package fresh, bitstreams not rebuilt, app bench planned; 2 controls fail as required)"
 
 # ---- D9-5 sims only for what is built, and of that only what changed ---------------------------------------------------------------------
-# one commit: a zx file (built) and cores/c64u/sim/run_cw.sh (no descriptor: c64u benches never run)
-S5="$(chg cores/zx/layer2_zx.v cores/zx/sim/run_pins.sh cores/c64u/sim/run_cw.sh)"
+# one commit: a corea file (built) and cores/c64u/sim/run_cw.sh (no descriptor: c64u benches never run)
+S5="$(chg cores/corea/layer2_corea.v cores/corea/sim/run_pins.sh cores/c64u/sim/run_cw.sh)"
 mkplan "$A4"
 python3 - "$R" "$W/p.json" > "$W/oracle.txt" <<'PY'
-# the oracle, written independently of plan.py's code path: benches whose declared inputs name cores/zx (directly or through a @macro that does), from the raw file
+# the oracle, written independently of plan.py's code path: benches whose declared inputs name cores/corea (directly or through a @macro that does), from the raw file
 import re, sys, json
 root, plan = sys.argv[1:]
 txt = open(root + "/ci/sims.deps").read()
 vc = set()
-macros = [m.group(1) for m in (re.match(r"^(@[a-z0-9_]+)\s*=\s*(.*)$", l) for l in txt.split("\n")) if m and "cores/zx" in m.group(2)]
+macros = [m.group(1) for m in (re.match(r"^(@[a-z0-9_]+)\s*=\s*(.*)$", l) for l in txt.split("\n")) if m and "cores/corea" in m.group(2)]
 for line in txt.split("\n"):
     m = re.match(r"^([a-z0-9_]+):\s*(.*)$", line)
-    if m and ("cores/zx" in m.group(2) or any(x in m.group(2).split() for x in macros)):
+    if m and ("cores/corea" in m.group(2) or any(x in m.group(2).split() for x in macros)):
         vc.add(m.group(1))
 import os
 if os.path.exists(root + "/ci/sims.reads"):      # T174 D5: a recorded bench names its files in ci/sims.reads
@@ -113,15 +123,15 @@ if os.path.exists(root + "/ci/sims.reads"):      # T174 D5: a recorded bench nam
     for line in open(root + "/ci/sims.reads").read().split("\n"):
         if line and line[0] not in " \t#":
             cur = line.rstrip(":")
-        elif cur and "cores/zx" in line:
+        elif cur and "cores/corea" in line:
             vc.add(cur)
 print(" ".join(sorted(vc)))
 PY
-D95='set(p["sims"]) <= set(open("'"$W"'/oracle.txt").read().split()) and "zx_pins" in p["sims"] and "c64u_cw" not in p["sims"] and "reu" not in p["sims"] and p["large"] == ["zx"] and not p["host"]'
+D95='set(p["sims"]) <= set(open("'"$W"'/oracle.txt").read().split()) and "corea_pins" in p["sims"] and "c64u_cw" not in p["sims"] and "reu" not in p["sims"] and p["large"] == ["corea"] and not p["host"]'
 chk "$D95" || fail "D9-5: $(cat "$W/p.json" | head -c 800)"
 control 'p["sims"].append("c64u_cw")' "$D95" || fail "D9-5 control: a c64u bench in the plan passed"
 control 'p["sims"].append("eth")' "$D95" || fail "D9-5 control: a bench of nothing that is built passed"
-echo "D9-5 ok (zx only: benches $(python3 -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["sims"]))' "$W/p.json"); c64u/host benches not planned; 2 controls fail as required)"
+echo "D9-5 ok (corea only: benches $(python3 -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["sims"]))' "$W/p.json"); c64u/host benches not planned; 2 controls fail as required)"
 
 # ---- D10 a lane runs only on its triggers (Alex 2026-10-25) ---------------------------------------------------------------------------
 # host lane <- host sources, the host app; large lane <- an app, the core itself (its copy of the host files included), the shared files it reads. Every core is large since T284.
@@ -135,16 +145,16 @@ chk "$D101" || fail "D10-1: $(lanes)"
 control 'p["lanes"]["large"] = list(p["universe"]["large"])' "$D101" || fail "D10-1 control: every large lane on a host change passed"
 control 'p["lanes"]["host"] = False' "$D101" || fail "D10-1 control: no host lane on a host change passed"
 # D10-3 a large core's own file fires that lane only
-C10="$(chg cores/zx/layer2_zx.v)"; mkplan "$H10"
-D103='not p["lanes"]["host"] and p["lanes"]["large"] == ["zx"]'
+C10="$(chg cores/corea/layer2_corea.v)"; mkplan "$H10"
+D103='not p["lanes"]["host"] and p["lanes"]["large"] == ["corea"]'
 chk "$D103" || fail "D10-3: $(lanes)"
-control 'p["lanes"]["large"].append("nes")' "$D103" || fail "D10-3 control: a second large lane passed"
+control 'p["lanes"]["large"].append("coreb")' "$D103" || fail "D10-3 control: a second large lane passed"
 control 'p["lanes"]["host"] = True' "$D103" || fail "D10-3 control: the host lane on a core-only change passed"
 # D10-4 a large core's own file fires that large lane only
-L10="$(chg cores/amiga1200/rtl/amiga_regs.v)"; mkplan "$C10"
-D104='not p["lanes"]["host"] and p["lanes"]["large"] == ["amiga1200"]'
+L10="$(chg cores/corec/rtl/corec_regs.v)"; mkplan "$C10"
+D104='not p["lanes"]["host"] and p["lanes"]["large"] == ["corec"]'
 chk "$D104" || fail "D10-4: $(lanes)"
-control 'p["lanes"]["large"].append("amiga")' "$D104" || fail "D10-4 control: a second lane on a large-core change passed"
+control 'p["lanes"]["large"].append("cored")' "$D104" || fail "D10-4 control: a second lane on a large-core change passed"
 # D10-5 the core app fires every large lane, not the host lane
 A10="$(chg coreapp/src/menuctl.cc)"; mkplan "$L10"
 D105='not p["lanes"]["host"] and p["lanes"]["large"] == U["large"]'
@@ -161,20 +171,20 @@ Z10="$(chg ci/lib.sh)"; mkplan "$HA10"
 D107='not p["lanes"]["host"] and p["lanes"]["large"] == []'
 chk "$D107" || fail "D10-7: $(lanes)"
 python3 "$R/ci/plan.py" has "$W/p.json" lane:host && fail "D10-7: has lane:host on an idle plan"
-python3 "$R/ci/plan.py" has "$W/p.json" lane:large:zx && fail "D10-7: has lane:large:zx on an idle plan"
-mkplan "$C10"; python3 "$R/ci/plan.py" has "$W/p.json" lane:large:zx || fail "D10-7 control: has lane:large:zx false on a plan that fires it"
-python3 "$R/ci/plan.py" has "$W/p.json" lane:dfx:zx 2>/dev/null && fail "D10-7: has answered for a DFX lane (none exists since T284)"
-# D10-8 benches follow their owner: a change in the A1200's own sdc plans the A1200's bench, not the Amiga's (amiga_sdc was one bench for both)
-S10="$(chg cores/amiga1200/rtl/amiga_sdc.v)"; mkplan "$Z10"
-D108='p["lanes"]["large"] == ["amiga1200"] and "amiga1200_sdc" in p["sims"] and "amiga_sdc" not in p["sims"] and "amiga_l2" not in p["sims"]'
+python3 "$R/ci/plan.py" has "$W/p.json" lane:large:corea && fail "D10-7: has lane:large:corea on an idle plan"
+mkplan "$C10"; python3 "$R/ci/plan.py" has "$W/p.json" lane:large:corea || fail "D10-7 control: has lane:large:corea false on a plan that fires it"
+python3 "$R/ci/plan.py" has "$W/p.json" lane:dfx:corea 2>/dev/null && fail "D10-7: has answered for a DFX lane (none exists since T284)"
+# D10-8 benches follow their owner: a change in corec's own sdc plans corec's bench, not cored's (one bench for both cores before T317 H2)
+S10="$(chg cores/corec/rtl/corec_sdc.v)"; mkplan "$Z10"
+D108='p["lanes"]["large"] == ["corec"] and "corec_sdc" in p["sims"] and "cored_sdc" not in p["sims"] and "cored_l2" not in p["sims"]'
 chk "$D108" || fail "D10-8: $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sims"])' "$W/p.json")"
-control 'p["sims"].append("amiga_sdc")' "$D108" || fail "D10-8 control: the Amiga bench planned for an A1200-only change passed"
-control 'p["sims"].remove("amiga1200_sdc")' "$D108" || fail "D10-8 control: a plan without the A1200 bench passed"
-# ... and the Amiga's sdc in the folder both cores read fires both (large) lanes (T164 WP19b: the A500 is a large core), but only the Amiga's bench:
-# since T317 H2 the A1200's bench builds its own copies (cores/amiga1200/sim/sdc, cores/amiga1200/rtl/amiga_sdc.v), so benches follow their owner as in D10-8
-S10b="$(chg cores/amiga/rtl/trx/amiga_sdc.v)"; mkplan "$S10"
-D108b='"amiga_sdc" in p["sims"] and "amiga1200_sdc" not in p["sims"] and p["lanes"]["large"] == ["amiga", "amiga1200"]'
-chk "$D108b" || fail "D10-8b: the Amiga's sdc did not fire both lanes and the Amiga's bench alone: $(lanes) sims $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sims"])' "$W/p.json")"
+control 'p["sims"].append("cored_sdc")' "$D108" || fail "D10-8 control: the bench of cored planned for a corec-only change passed"
+control 'p["sims"].remove("corec_sdc")' "$D108" || fail "D10-8 control: a plan without the bench of corec passed"
+# ... and cored's sdc in the folder both cores read (corec's sources name it) fires both (large) lanes, but only cored's bench:
+# corec's bench builds its own copy (cores/corec/rtl/corec_sdc.v), so benches follow their owner as in D10-8
+S10b="$(chg cores/cored/rtl/trx/cored_sdc.v)"; mkplan "$S10"
+D108b='"cored_sdc" in p["sims"] and "corec_sdc" not in p["sims"] and p["lanes"]["large"] == ["corec", "cored"]'
+chk "$D108b" || fail "D10-8b: cored's sdc did not fire both lanes and cored's bench alone: $(lanes) sims $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sims"])' "$W/p.json")"
 echo "D10 ok (lanes fire on host / app / own sources only, as decided; idle plan fires none, benches follow their owner; controls fail as required)"
 
 # ---- D11 (T164 3a Q1, Alex 2026-11-01: "Copies instead.") large cores build from their own copy of the host files ------------------------
@@ -183,26 +193,26 @@ D11B="$(G rev-parse HEAD)"
 H11="$(chg host/top.v)"; mkplan "$D11B"
 D111='p["host"] and p["large"] == [] and p["lanes"]["large"] == [] and p["lanes"]["host"]'
 chk "$D111" || fail "D11-1: a host/top.v change planned a large core: $(lanes)"
-control 'p["large"] = ["nes"]; p["lanes"]["large"] = ["nes"]' "$D111" || fail "D11-1 control: a plan with a large lane on a host/top.v change passed"
+control 'p["large"] = ["coreb"]; p["lanes"]["large"] = ["coreb"]' "$D111" || fail "D11-1 control: a plan with a large lane on a host/top.v change passed"
 # the copy of that file in one large core: that core's lane (and only it) fires, the host does not
-N11="$(chg cores/nes/mono/host/top.v)"; mkplan "$H11"
-D112='p["large"] == ["nes"] and p["lanes"]["large"] == ["nes"] and not p["host"] and not p["lanes"]["host"]'
-chk "$D112" || fail "D11-2: a change in cores/nes/mono/host/top.v did not plan exactly large-nes: $(lanes)"
-control 'p["large"] = []; p["lanes"]["large"] = []' "$D112" || fail "D11-2 control: a plan without large-nes passed"
+N11="$(chg cores/coreb/mono/host/top.v)"; mkplan "$H11"
+D112='p["large"] == ["coreb"] and p["lanes"]["large"] == ["coreb"] and not p["host"] and not p["lanes"]["host"]'
+chk "$D112" || fail "D11-2: a change in cores/coreb/mono/host/top.v did not plan exactly large-coreb: $(lanes)"
+control 'p["large"] = []; p["lanes"]["large"] = []' "$D112" || fail "D11-2 control: a plan without large-coreb passed"
 control 'p["large"] = list(p["universe"]["large"]); p["lanes"]["large"] = list(p["universe"]["large"])' "$D112" || fail "D11-2 control: every large core on one core's copy passed"
 control 'p["host"] = True' "$D112" || fail "D11-2 control: the host on a large core's copy passed"
 # a shared file a large core reads in place (cores/common is read by every flat build) still plans every large core
 C11="$(chg cores/common/iec_bus.v)"; mkplan "$N11"
 D113='sorted(p["large"]) == sorted(U["large"]) and sorted(p["lanes"]["large"]) == sorted(U["large"])'
 chk "$D113" || fail "D11-3: a shared file planned only $(lanes)"
-control 'p["large"].remove("nes"); p["lanes"]["large"].remove("nes")' "$D113" || fail "D11-3 control: a plan without large-nes on a shared change passed"
-echo "D11 ok (host/top.v: no large lane; cores/nes/mono/host/top.v: large-nes only; a shared file: every large core; 6 controls fail as required)"
+control 'p["large"].remove("coreb"); p["lanes"]["large"].remove("coreb")' "$D113" || fail "D11-3 control: a plan without large-coreb on a shared change passed"
+echo "D11 ok (host/top.v: no large lane; cores/coreb/mono/host/top.v: large-coreb only; a shared file: every large core; 6 controls fail as required)"
 
 # ---- D9-6 the diff base is the last green run of the branch --------------------------------------------------------------------------
 # G0 green, A (red run), B pushed: the plan of the run for B diffs G0..B, so A's change is built too. The API answer is canned.
 G0="$(G rev-parse HEAD)"
-A6="$(chg cores/zx/layer2_zx.v)"
-B6="$(chg cores/nes/layer2_nes.v)"
+A6="$(chg cores/corea/layer2_corea.v)"
+B6="$(chg cores/coreb/layer2_coreb.v)"
 mkdir -p "$W/bin"
 cat > "$W/bin/curl" <<CURL
 #!/usr/bin/env bash
@@ -221,7 +231,7 @@ planrun() { # planrun <extra env...>: the plan job's script, in the clone
     "$R/ci/plan.sh" --out "$W/p.json" > "$W/plan.log" 2>&1 || { cat "$W/plan.log"; fail "plan.sh"; }
 }
 planrun X=1
-D96='p["base"]["commit"] == "'"$G0"'" and "last green run 10" in p["base"]["source"] and p["large"] == ["nes", "zx"]'
+D96='p["base"]["commit"] == "'"$G0"'" and "last green run 10" in p["base"]["source"] and p["large"] == ["corea", "coreb"]'
 chk "$D96" || fail "D9-6: $(head -c 600 "$W/p.json")"
 # control: the previous COMMIT as the base (what a plan without the green-run rule would do) misses A's change and must fail the check
 planrun PLAN_BASE="$A6"
@@ -266,7 +276,7 @@ if bad: print("\n".join(bad))
 sys.exit(1 if bad else 0)
 PY
 python3 "$W/largehost.py" "$R" || fail "D9-7: a large-core bench reads the live host/ (lines above)"
-if python3 "$W/largehost.py" "$R" zx_pins > /dev/null; then fail "D9-7 control: a large-core bench with host/top.v passed the check"; fi
+if python3 "$W/largehost.py" "$R" corea_pins > /dev/null; then fail "D9-7 control: a large-core bench with host/top.v passed the check"; fi
 echo "D9-7 ok (no large-core bench declares a file of host/ besides the sim models; the control with host/top.v fails)"
 
 # ---- D2 (T174, Alex 2026-11-07) ------------------------------------------------------------------------------------------------------
@@ -278,7 +288,7 @@ mkplan "$D2B"
 D21='p["docs_only"] and not p["host"] and p["large"] == [] and not any(p["apps"].values()) and p["sims"] == [] and p["package"]["fresh"] == [] and p["changed"] == 0 and not p["lanes"]["host"] and p["lanes"]["large"] == []'
 chk "$D21" || fail "D2.1: a documentation-only push named something: $(cat "$W/p.json" | head -c 700)"
 control 'p["host"] = True' "$D21" || fail "D2.1 control: a plan that builds the host on a docs-only push passed"
-control 'p["lanes"]["large"] = ["zx"]' "$D21" || fail "D2.1 control: a lane on a docs-only push passed"
+control 'p["lanes"]["large"] = ["corea"]' "$D21" || fail "D2.1 control: a lane on a docs-only push passed"
 # ... and a code file next to the documentation is not hidden by it
 D2C="$(chg host/ddr2_lean.v)"; mkplan "$(G rev-parse HEAD~1)"
 chk 'p["host"] and not p["docs_only"]' || fail "D2.1: a code change was taken for documentation"
@@ -293,13 +303,13 @@ control 'p["large"] = list(p["universe"]["large"])' "$D22" || fail "D2 addendum 
 control 'p["lanes"]["large"] = list(p["universe"]["large"])' "$D22" || fail "D2 addendum control: every large lane on a feature branch passed"
 mkplan "$D2B"
 chk 'p["host"] and p["large"] == [] and p["scope"] == "full"' || fail "D2 addendum control: the same push on main must plan the host and no core"
-# the branch touches zx and the core app: zx only, the other lanes stay idle
-C23="$(chg cores/zx/layer2_zx.v coreapp/src/menuctl.cc)"
+# the branch touches corea and the core app: corea only, the other lanes stay idle
+C23="$(chg cores/corea/layer2_corea.v coreapp/src/menuctl.cc)"
 PLAN_BRANCH=feature/x mkplan "$D2H"
-D23='p["large"] == ["zx"] and p["lanes"]["large"] == ["zx"] and not p["host"] and p["apps"]["core"] and p["package"]["fresh"] == ["cfw:zx"]'
+D23='p["large"] == ["corea"] and p["lanes"]["large"] == ["corea"] and not p["host"] and p["apps"]["core"] and p["package"]["fresh"] == ["cfw:corea"]'
 chk "$D23" || fail "D2 addendum: core + app on a feature branch: $(cat "$W/p.json" | head -c 900)"
 control 'p["lanes"]["large"] = list(p["universe"]["large"])' "$D23" || fail "D2 addendum control: every large lane on a one-core branch passed"
-control 'p["large"].append("nes")' "$D23" || fail "D2 addendum control: a second core passed"
+control 'p["large"].append("coreb")' "$D23" || fail "D2 addendum control: a second core passed"
 # D2 7/8 the package scope: this feature branch is "branch", main is "full" (ci/orchestrate.py starts the package on full only)
 chk 'p["scope"] == "branch"' || fail "D2 7/8: a feature branch plan has no scope branch"
 control 'p["scope"] = "full"' 'p["scope"] == "branch"' || fail "D2 7/8 control: a plan edited to full passed as branch"

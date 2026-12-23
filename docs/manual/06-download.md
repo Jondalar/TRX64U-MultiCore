@@ -74,6 +74,7 @@
 | **U** | Update every row that is marked `update`, after one question (6.5.6). The footer names **U** only while such a row is there |
 | **R** | Read the registries again (6.6) |
 | **+**, **-** | One page down, one page up. The footer names them when the list is longer than the window. **PAGE DOWN** and **PAGE UP** do the same |
+| **SHIFT** + **+**, **SHIFT** + **-** | Four pages down, four pages up (to the last or the first row at the end). On a USB keyboard **SHIFT** with the key of **+** or **-**; the bare keys page as before |
 | **V** | Open the Picture page (4.4.3) |
 | **F1**, **F3**, **F7**, **F8** | Other view. The page closes the registry client |
 
@@ -151,7 +152,9 @@
 
 6.5.8 A core whose registry is removed (8.17) stays installed and starts as before. The page lists it with its own name and version, the registry of its record and the mark `no source`. **RETURN** and **I** say `No registry lists this core - add its registry in F8, tab 4`. **D** and **U** do nothing on it. **DEL** removes it.
 
-6.5.9 The boot menu holds up to 32 entries. With a full menu the install writes nothing. The note reads `Menu full (32/32): remove one in F7 first.`
+6.5.9 The boot menu holds up to 256 entries. With a full menu the install writes nothing. The note reads `Menu full (256/256): remove one in F7 first.`
+
+6.5.10 A core that came another way (a ZIP of the website, a package, FTP) has no source record and shows `no source`. When its id is in a registry's list with the same size and version, the host compares the file with the entry in the background while the page is open: one file at a time, in small steps, and not while a key is pressed. When the file is the entry's (the same SHA-256), the host writes the record and the row shows `installed`. A file that is not the entry's stays `no source`; the host does not read it again until its size or date changes (until the next start of the host). An older or newer version is not compared: **I** binds it (6.5.7).
 
 ## 6.6 Read the registries
 

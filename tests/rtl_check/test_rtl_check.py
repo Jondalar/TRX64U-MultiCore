@@ -8,13 +8,8 @@
      (environment TRX64_ULTIMATE, or ~/Development/TRX64-Ultimate); it is read, never written.
   2b. the miniature design tests/rtl_check/mini2 (V-1c): a request splitter, a process alias and procedure, a VHDL block, a RAM write sink.
   2e. the miniature design tests/rtl_check/mini5 (V-1e): ascending vectors, a for-generate, an if-generate, a stride, a core block the design decodes itself.
-  3b. the NES (T239.5 D15): cores/nes/app/gateware.toml against the files of cores/nes/app/rtl_check_sources.tcl, the request being the five cw_* ports of layer2_nes.
-  3c. the Commodore 264 (T239.5 D15): cores/c264/app/gateware.toml against the files of cores/c264/core_sources.tcl, the requests being the five cw_* ports of layer2_c264 and, for its own drive_a, its drv_io_* ports.
-  3d. the ZX Spectrum Next (T239.5 D15): cores/zxnext/app/gateware.toml against the files of cores/zxnext/app/rtl_check_sources.tcl, the request being the five cw_* ports of layer2_zxnext.
-  3e. the Neo Geo (T239.5 D15): cores/neogeo/app/gateware.toml against the files of cores/neogeo/app/rtl_check_sources.tcl, the request being the five cw_* ports of layer2_neogeo.
-  3f. the Amiga 500 (T239.5 D15): cores/amiga/app/gateware.toml against the files of cores/amiga/core_sources.tcl, the request being the five cw_* ports of layer2_amiga (the A500's own amiga_regs.v).
-  3. the VIC-20 partial (T239.3 V-2): cores/vc20/app/gateware.toml against the files of cores/vc20/app/rtl_check_sources.tcl, the request being the five ports of
-     the core window (cw_*) of the instance vc of layer2_vc20; it needs this repository only.
+  3a. diag (T239.5 D15, T264): cores/diag/app/gateware.toml against the files of cores/diag/app/rtl_check_sources.tcl, the request being the five cw_* ports of layer2_diag.
+     T336 S9: the checks of the other cores' TOML A (VIC-20, NES, C264, ZX Spectrum Next, Neo Geo, Amiga 500 and 1200, ZX, CPC, PET, C128, SuperCPU) are in their repositories.
   2c. the miniature design tests/rtl_check/mini3 (V-1d): a handshake into a module with a register pipeline (c_addr, op_a), another master loading the same register, a Verilog
       generate-for with a named block, a function, and a module behind continuous assignments of the pipeline (m3dev), checked by default (D43), and with the two options of 0.4.5, which change nothing.
   2c2. the miniature design tests/rtl_check/mini4 (V-1d): a pattern the check does not know stops the one block that reaches it; the other block has its verdict.
@@ -38,11 +33,11 @@
       `when others` is no write of the byte; a value that merges the address with another value (a conditional signal, `sel <= addr when mode = '1' else x"00"`) is
       refused where a decision on it is open; an always @* reg of a blocking assignment and a VHDL variable are read on their path; a plain case item with ? bits and
       a casez are refused. Each block fails on ghost alone (r agrees) or is refused.
-  3. check of coreapp/gateware/host.toml (T239.3 V-1, V-1b) against a large core's base, the VIC-20's host copy (T284 D7: the flat host keeps only its menu's
+  3. check of coreapp/gateware/host.toml (T239.3 V-1, V-1b) against a large core's base, diag's host copy (T284 D7, T336 S9: the flat host keeps only its menu's
      blocks), no checkout of another repository needed. One finding: sd_spi.crc,
      a strobe of the SPI's state writing a clock after the request, which the check does not follow (no write proved, no pass).
-  5. emit (D55, tools/toml_a_emit.py): the TOML A of the VIC-20's core window written from the RTL decode (the first 0x200 bytes), named from a C header by offset, checked by `check` against the
-     same RTL (by construction) and compared with cores/vc20/app/gateware.toml; the header reader skips the mask of a register.
+  5. emit (D55, tools/toml_a_emit.py): the TOML A of diag's core window written from the RTL decode (the first 0x200 bytes), named from a C header by offset, checked by `check` against the
+     same RTL (by construction) and compared with cores/diag/app/gateware.toml; the header reader skips the mask of a register.
   4. lint-src: a clean source passes, the literals of hit.cc are listed with file and line.
 """
 import os
@@ -97,8 +92,6 @@ rc, out = run("check", "--design", os.path.join(HERE, "mini2"), "--toml-a", os.p
 must(rc == 0 and "2 block(s), 3 properties agree" in out,
      "mini2 design, block regs of 4 bytes with a gap at +2, +3 (D40): only the bytes of the properties must be decoded; the gap is no finding", out)
 
-# the VIC-20's TOML A: the core window (the five cw_* ports of the instance vc) and its own drive block (drive_l2 behind the register stage of layer2_vc20, the ports of the top module as the bus,
-# the whole address on the port; the 2 KB parameter RAM as two runs of 256 words with the stride 8, the dirty RAM as a run of 128); no WD177x, no side, no drivetype
 rc, out = run("check", "--design", os.path.join(HERE, "mini3"), "--toml-a", os.path.join(HERE, "mini3.toml"), "--top", "top", "--bus", "msys.io_req")
 must(rc == 0 and "3 block(s), 5 properties agree" in out,
      "mini3 design: a handshake into a module with a register pipeline (c_addr, then op_a; the registers JTAG loads are not the request), a generate-for cell[i].v with a named block, a function (swz) "
@@ -254,76 +247,6 @@ if tomla is not None and tomla.returncode == 0:
 else:
     print("SKIP: no TRX64-Ultimate checkout with commit %s at %s; its TOML A not checked" % (ult_commit, ult))
 
-rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/app/rtl_check_sources.tcl", "--list", "../cores/vc20/mono/host/gideon_vhdl.tcl", "--top", "layer2_vc20",
-              "--bus", "vc20_core:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
-              "--bus", "layer2_vc20:write=drv_io_wr,read=drv_io_rd,address=drv_io_addr,data=drv_io_wdata,response=drv_io_rdata", "--window", "0x10020000:0x4000:full",
-              "--toml-a", os.path.join(ROOT, "cores", "vc20", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
-must(rc == 0 and "8 block(s), 34 properties agree" in out, "vc20: 8 blocks, 34 properties of gateware.toml agree with the RTL of the partial (the core window with the POT block of T269, and the drive_a block behind drive_l2: no WD177x, no side, no drivetype)", out)
-
-rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/amiga1200/app/rtl_check_sources.tcl",
-              "--top", "layer2_amiga",
-              "--bus", "layer2_amiga:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
-              "--toml-a", os.path.join(ROOT, "cores", "amiga1200", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
-must(rc == 0 and "17 block(s), 55 properties agree" in out, "amiga1200: 17 blocks, 55 properties of gateware.toml agree with the RTL of the core window (the A1200's own amiga_regs.v: with the display window and the crop window, which the Amiga 500's copy lacks; page 6 is the hand-over to the host's pixel layer)", out)
-
-rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/nes/app/rtl_check_sources.tcl",
-              "--top", "layer2_nes",
-              "--bus", "layer2_nes:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
-              "--toml-a", os.path.join(ROOT, "cores", "nes", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
-must(rc == 0 and "9 block(s), 27 properties agree" in out, "nes: 9 blocks, 27 properties of gateware.toml agree with the RTL of the core window (nes_regs.v: the IRQ pair, the DDR2 calibration, the machine, the cache counters, the frame buffers, the cartridge base and window page, the 16 bytes of the iNES header as a run, the two pads; page 6 is the hand-over to the host's pixel layer)", out)
-
-rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/c264/core_sources.tcl", "--list", "../cores/c264/mono/host/gideon_vhdl.tcl",
-              "--top", "layer2_c264",
-              "--bus", "layer2_c264:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
-              "--bus", "layer2_c264:write=drv_io_wr,read=drv_io_rd,address=drv_io_addr,data=drv_io_wdata,response=drv_io_rdata", "--window", "0x10020000:0x4000:full",
-              "--toml-a", os.path.join(ROOT, "cores", "c264", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
-must(rc == 0 and "7 block(s), 36 properties agree" in out, "c264: 7 blocks, 36 properties of gateware.toml agree with the RTL of the core window (c264_regs.v: the IRQ pair, the DDR2 calibration, the machine, the ROM aperture's selector with the cartridge and tape pins, the frame buffers; page 6 is the hand-over to the host's pixel layer) and of its own drive_a block behind drive_l2 (no WD177x, no side, no drivetype)", out)
-
-rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/zxnext/app/rtl_check_sources.tcl",
-              "--top", "layer2_zxnext",
-              "--bus", "layer2_zxnext:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
-              "--toml-a", os.path.join(ROOT, "cores", "zxnext", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
-must(rc == 0 and "14 block(s), 42 properties agree" in out, "zxnext: 14 blocks, 42 properties of gateware.toml agree with the RTL of the core window (zxn_regs.v: the identity and the features byte, the IRQ pair, the DDR2 calibration, the machine, the cache counters, the frame buffers, the DDR2 bases, the clock, the keys, the SD image, the sector mailbox, the card's counters, the mouse; page 6 is the hand-over to the host's pixel layer)", out)
-
-rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/neogeo/app/rtl_check_sources.tcl",
-              "--top", "layer2_neogeo",
-              "--bus", "layer2_neogeo:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
-              "--toml-a", os.path.join(ROOT, "cores", "neogeo", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
-must(rc == 1 and all(f in out for f in ['block neo_video, property seen_cols (dir r): byte +0xC (0x101A00CC) has no read', 'block neo_video, property seen_lines (dir r): byte +0xE (0x101A00CE) has no read']) and "2 finding(s)" in out, "neogeo: T264 named every byte the RTL decodes, the interpreter is frozen (T264 P3) and counts a byte that answers the constant 0 as no read: seen_cols and seen_lines: neo_top.v drives bits 9:0 over a port into a slice, which the frozen interpreter does not follow, and bits 15:10 by `assign seen_cols[15:10] = 6'd0`, the only driver it sees. Before T264: 14 blocks, 56 properties of gateware.toml agree with the RTL of the core window (neo_regs.v: the identity, the IRQ pair, the DDR2 calibration, the machine, the hold counters, the frame buffers, the DDR2 bases, the mover, the clock, the pads, the ROM masks, the memory side's counters, the copy engine, the line cache counters; page 6 is the hand-over to the host's pixel layer)", out)
-
-rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/amiga/core_sources.tcl",
-              "--top", "layer2_amiga",
-              "--bus", "layer2_amiga:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
-              "--toml-a", os.path.join(ROOT, "cores", "amiga", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
-must(rc == 0 and "16 block(s), 49 properties agree" in out, "amiga: 16 blocks, 49 properties of gateware.toml agree with the RTL of the core window (the A500's own amiga_regs.v: the identity and its FEATURES word, the IRQ pair, the DDR2 calibration, the machine, the frame buffers, the statistics selector, the clock, the four floppy drives, the three hard disks, the sector mailbox, the mouse, the raw keys, the second game port's pad, the floppy write log; no display window and no crop window, which only the A1200's copy has; page 6 is the hand-over to the host's pixel layer)", out)
-
-rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/zx/app/rtl_check_sources.tcl", "--top", "layer2_zx",
-              "--bus", "layer2_zx:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
-              "--toml-a", os.path.join(ROOT, "cores", "zx", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
-must(rc == 1 and all(f in out for f in ['block geom, property frame_clks (dir r): byte +0x0 (0x101A0030) has no read', 'block geom, property rsvd34 (dir r): byte +0x4 (0x101A0034) has no read']) and "2 finding(s)" in out, "zx: T264 named every byte the RTL decodes, the interpreter is frozen (T264 P3) and counts a byte that answers the constant 0 as no read: frame_clks is 32 bit since T264 (byte 030 answers the constant 0 of 0x99900), rsvd34 is a constant 0 byte T264 names. Before T264: 10 blocks, 38 properties of gateware.toml agree with the RTL of the core window (zx_regs.v's ident, irq, ddr_cal, geometry, machine, video, window page, snapshot, tape and key-injection registers; page 6, the host's pixel layer, is not described)", out)
-
-rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/cpc/app/rtl_check_sources.tcl", "--top", "layer2_cpc",
-              "--bus", "layer2_cpc:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
-              "--toml-a", os.path.join(ROOT, "cores", "cpc", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
-must(rc == 1 and all(f in out for f in ['block geom, property frame_clks (dir r): byte +0x3 (0x101A0033) has no read']) and "1 finding(s)" in out, "cpc: T264 named every byte the RTL decodes, the interpreter is frozen (T264 P3) and counts a byte that answers the constant 0 as no read: frame_clks is 32 bit since T264; since T316 it is 0x99900 or 0x80F40 by standard, so byte 030 decodes and byte 033 answers the constant 0. Before T264: 12 blocks, 41 properties of gateware.toml agree with the RTL of the core window (cpc_regs.v's ident, irq, ddr_cal, geometry, machine, video, window page, tape, key-injection, disk and the two dirty maps; page 6, the host's pixel layer, is not described)", out)
-
-rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/pet/app/rtl_check_sources.tcl", "--top", "layer2_pet",
-              "--bus", "layer2_pet:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
-              "--toml-a", os.path.join(ROOT, "cores", "pet", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
-must(rc == 0 and "10 block(s), 55 properties agree" in out, "pet: 10 blocks, 55 properties of gateware.toml agree with the RTL of the core window (pet_regs.v's ident, irq, ddr_cal, machine, ROM aperture select, video, the dual drive unit, its write log, the cassette and the pads; page 6, the host's pixel layer, is not described)", out)
-
-rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/c128/app/rtl_check_sources.tcl", "--top", "layer2_c128",
-              "--bus", "layer2_c128:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
-              "--bus", "layer2_c128:write=drv_io_wr,read=drv_io_rd,address=drv_io_addr,data=drv_io_wdata,response=drv_io_rdata", "--window", "0x10020000:0x4000:full",
-              "--toml-a", os.path.join(ROOT, "cores", "c128", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"), "--define", "VDC64", "--define", "ROM_CACHE", "--define", "RAM_DDR2", "--define", "SID2", "--define", "SOCK_AUDIO", "--define", "TAPE", "--define", "NO_NET", "--define", "NO_VIC_SCALER")
-must(rc == 0 and "21 block(s), 114 properties agree" in out, "c128: 21 blocks, 114 properties (T308 added the reDIP:SID/CIA block; T269 the POT and SID blocks; before: 17 blocks, 86) of gateware.toml agree with the RTL of the core window (the C64U window's ident, irq, ddr_cal, caps and tape pins, the host's pixel layer capture, the C128's page E: id, irq, machine, ROM line cache, video, cold start, character store, counters, activity) and of the drive window behind c64u_drive_l2 (mm_drive: the 1541 block and the WD177x block of the 1581)", out)
-
-rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/c64scpu/app/rtl_check_sources.tcl", "--top", "layer2_c64scpu",
-              "--bus", "layer2_c64scpu:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
-              "--bus", "layer2_c64scpu:write=drv_io_wr,read=drv_io_rd,address=drv_io_addr,data=drv_io_wdata,response=drv_io_rdata", "--window", "0x10020000:0x4000:full",
-              "--toml-a", os.path.join(ROOT, "cores", "c64scpu", "app", "gateware.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"), "--define", "SOCK_AUDIO")
-must(rc == 0 and "19 block(s), 91 properties agree" in out, "c64scpu: 19 blocks, 91 properties (T310 D5, D7 added the cartridge page c64cart and SLOT_CTRL of page 7; before: 17 blocks, 76) of gateware.toml agree with the RTL of the core window (ident, irq, ddr_cal, machine, status, ROM control and base, SuperCPU ROM window, character store, cold start, counters, SID and CIA settings, the cartridge page, the expansion port's ROM_WR_EN) and of the drive window behind its mm_drive (the 1541 block and the WD177x block of the 1581)", out)
-
 rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/diag/app/rtl_check_sources.tcl",
               "--top", "layer2_diag",
               "--bus", "layer2_diag:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000",
@@ -331,16 +254,24 @@ rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cor
 must(rc == 1 and all(f in out for f in ['block ident, property ticks_us_x256 (dir r): byte +0xC (0x101A000C) has no read', 'block capcnt, property lines (dir r): byte +0xB (0x101A012F) has no read']) and "2 finding(s)" in out, "diag: T264 named every byte the RTL decodes, the interpreter is frozen (T264 P3) and counts a byte that answers the constant 0 as no read: ticks_us_x256 comes from the module parameter TICKS_US, which the interpreter does not read; capcnt.lines is 32 bit since T264, byte 12F answers the top's constant 0. Before T264: 14 blocks, 51 properties of gateware.toml agree with the RTL of the core window (diag_regs.v v2: ident, engine, live snapshot, A/V, DRVEN, pin bank, pin ROM, capture; TICKS_US is a module parameter the checker does not read)", out)
 
 # T284 D7: coreapp/gateware/host.toml is the base TOML A of every large core's app (cores/<id>/app/sdk.toml base_toml_a); the flat host keeps
-# only what its menu needs (T284 D5), so the base blocks (drive, IEC, DMA, mixer, palette, ...) live in the large cores' own host copies. The
-# check reads the VIC-20's, built by cores/vc20/mono/build_mono.tcl from host/ as Vivado runs it.
-rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/mono/build_mono.tcl", "--list", "../cores/vc20/mono/host/gideon_vhdl.tcl",
+# only what its menu needs (T284 D5), so the base blocks (drive, IEC, DMA, mixer, palette, ...) live in the large cores' own host copies. T336 S9: the core of this check was
+# the VIC-20 (one finding: sd_spi.crc); diag is the only large core of this tree now and its host copy (cores/diag/mono/host, built by cores/diag/mono/build_mono.tcl from host/)
+# holds fewer base blocks: the check reads it and names seven findings, the six more being the hotkey mask and the overlay's mode status, which diag's copy does not write.
+rc, out = run("check", "--design", os.path.join(ROOT, "host"), "--list", "../cores/diag/mono/build_mono.tcl", "--list", "../cores/diag/mono/host/gideon_vhdl.tcl",
               "--toml-a", os.path.join(ROOT, "coreapp", "gateware", "host.toml"), "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"))
-crc = "rtl_check: block sd_spi, property crc (dir rw): byte +0xC (0x1006000C) has no write in the RTL"
-must(rc == 1 and [l for l in out.splitlines() if l.startswith("rtl_check: ")] == [crc, "rtl_check: 1 finding(s)"] and "clean room" not in out,
-     "host: coreapp/gateware/host.toml against the RTL of a large core's base (cores/vc20/mono/host, T284 D7): one finding, sd_spi.crc has no write (spi_peripheral_io.vhd clears the CRC in its state writing, a "
-     "clock after the request, by the address alone: `when \"11\" => clear_crc <= '1'`; the request's own clock only moves the state, `state <= writing` for every byte "
-     "of the window, which selects no byte by name; the check proves no write there and says so). The rest agrees (base blocks by property, core blocks by hand-over; the overlay, the palette, "
-     "IEC, SD and WiFi windows (wifi_uart.tx_push and rx_get: strobes in arms of io_req.address, which wifi_req <= io_req copies field by field), the overlay palette as three runs of 16 elements with the stride 4, behind io_bus_splitter the ITU with its console UART, USB and Ethernet, and the flash window whose flash_gate holds each request one clock (a held request); no Gideon file of the deny list is in the source list, the Minimig agnus_copper.v is Verilog and is no Gideon file)", out)
+found = [l for l in out.splitlines() if l.startswith("rtl_check: ")]
+want = ["rtl_check: block hotkey_mask, property mod_a (dir w): byte +0x0 (0x10100560) has no write in the RTL",
+        "rtl_check: block hotkey_mask, property mod_b (dir w): byte +0x1 (0x10100561) has no write in the RTL",
+        "rtl_check: block hotkey_mask, property mask_lo (dir w): byte +0x2 (0x10100562) has no write in the RTL",
+        "rtl_check: block hotkey_mask, property mask_mid (dir w): byte +0x6 (0x10100566) has no write in the RTL",
+        "rtl_check: block hotkey_mask, property mask_ext (dir w): byte +0xA (0x1010056A) has no write in the RTL",
+        "rtl_check: block overlay_mode_status, property av_mode (dir rw): byte +0x6 (0x10144F0A) has no write in the RTL",
+        "rtl_check: block sd_spi, property crc (dir rw): byte +0xC (0x1006000C) has no write in the RTL",
+        "rtl_check: 7 finding(s)"]
+must(rc == 1 and found == want and "clean room" not in out,
+     "host: coreapp/gateware/host.toml against the RTL of a large core's base (cores/diag/mono/host, T284 D7, T336 S9): exactly seven findings: the hotkey mask's five bytes and the overlay's av_mode (diag's copy of the host files "
+     "does not write them) and sd_spi.crc (spi_peripheral_io.vhd clears the CRC in its state writing, a clock after the request, by the address alone: `when \"11\" => clear_crc <= '1'`; the request's own clock only moves the state, "
+     "`state <= writing` for every byte of the window, which selects no byte by name; the check proves no write there and says so). The rest agrees (base blocks by property, core blocks by hand-over); no Gideon file of the deny list is in the source", out)
 
 # D55: emit. The header reader: names by offset, a bit mask after a register with a larger offset is no register, a function-like macro is evaluated.
 import tempfile
@@ -353,16 +284,16 @@ with tempfile.TemporaryDirectory() as td:
     open(hp, "w").write("#define X_PAGE 0x100\n#define X_REG(o) (X_PAGE + (o))\n#define X_CTRL 0x0A0 // b0 hold\n#define X_HOLD 0x01\n#define X_FLAGS X_REG(0x24)\n#define X_FLAGS_SWAP 0x40\n#define X_BIG 0x20000\n")
     got = toml_a_emit.header_offsets([hp], 0x10000)
     must(got == {0xA0: "X_CTRL", 0x124: "X_FLAGS", 0x100: "X_PAGE"}, "emit: the header reader names X_CTRL (0xA0) and X_FLAGS (a macro: 0x124) and leaves out the bit X_HOLD, the field X_FLAGS_SWAP and the value outside the window", str(got))
-    out_toml = os.path.join(td, "vc20_core.toml")
-    rc, out = run("emit", "--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/app/rtl_check_sources.tcl", "--list", "../cores/vc20/mono/host/gideon_vhdl.tcl", "--top", "layer2_vc20",
-                  "--bus", "vc20_core:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000", "--core", "vc20",
+    out_toml = os.path.join(td, "diag_core.toml")
+    rc, out = run("emit", "--design", os.path.join(ROOT, "host"), "--list", "../cores/diag/app/rtl_check_sources.tcl", "--top", "layer2_diag",
+                  "--bus", "layer2_diag:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000", "--core", "diag",
                   "--scan", "0:0x200", "-j", "1", "--toml-a-out", out_toml, "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"),
-                  "--compare", os.path.join(ROOT, "cores", "vc20", "app", "gateware.toml"))
+                  "--compare", os.path.join(ROOT, "cores", "diag", "app", "gateware.toml"))
     text = open(out_toml).read() if os.path.exists(out_toml) else ""
-    must(rc == 0 and "emit: " in out and "5 block(s), 17 properties agree with the RTL" in out and '[identity]' in text and 'name = "ident"' in text and 'name = "caps"' in text,
-         "emit: the VIC-20's core window (bytes 0..0x1FF) is written from the decode as 5 blocks, 17 properties with the standard block (id, caps, caps2, build), and `check` agrees with the same RTL", out)
-    must("identical (address, width, count, dir): 15" in out and "bytes the RTL decodes that the hand-written file does not describe: 0 bytes" in out,
-         "emit --compare: 15 of the hand-written properties of cores/vc20/app/gateware.toml in that range are the same register (address, width, dir); the RTL has no byte the hand-written file leaves out", out)
+    must(rc == 0 and "emit: " in out and "11 block(s), 39 properties agree with the RTL" in out and '[identity]' in text and 'name = "ident"' in text and 'name = "caps"' in text,
+         "emit: diag's core window (bytes 0..0x1FF) is written from the decode as 11 blocks, 39 properties with the standard block (id, caps), and `check` agrees with the same RTL", out)
+    must("identical (address, width, count, dir): 23" in out and "bytes the RTL decodes that the hand-written file does not describe: 0 bytes" in out,
+         "emit --compare: 23 of the hand-written properties of cores/diag/app/gateware.toml in that range are the same register (address, width, dir); the RTL has no byte the hand-written file leaves out", out)
 
 # D55 review 1a/4a: a stray `endif / `else is Unsupported (not an IndexError); a rejected emit leaves no file
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -381,8 +312,8 @@ with tempfile.TemporaryDirectory() as td:
     try:
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            rc = toml_a_emit.cmd_emit(["--design", os.path.join(ROOT, "host"), "--list", "../cores/vc20/app/rtl_check_sources.tcl", "--list", "../cores/vc20/mono/host/gideon_vhdl.tcl", "--top", "layer2_vc20",
-                                       "--bus", "vc20_core:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000", "--core", "vc20",
+            rc = toml_a_emit.cmd_emit(["--design", os.path.join(ROOT, "host"), "--list", "../cores/diag/app/rtl_check_sources.tcl", "--top", "layer2_diag",
+                                       "--bus", "layer2_diag:write=cw_we,read=cw_re,address=cw_addr,data=cw_wdata,response=cw_rdata", "--window", "0x101A0000:0x10000", "--core", "diag",
                                        "--scan", "0:0x100", "-j", "1", "--toml-a-out", out_toml, "--maps", os.path.join(ROOT, "app", "sdkpkg", "maps"), "--cache", os.path.join(td, "c.json")])
     finally:
         toml_a_emit._verify = real

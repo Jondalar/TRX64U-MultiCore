@@ -371,7 +371,7 @@ DESCL="test_desc.cc desc_check.cc menutree.cc $BASEL xinput.cc cbm_run.cc $C64 o
 # T180 D2/D5 for every core (S2, S3, S8): the engines with a mount state of their own (Apple II, Atari, CPC, ZX tape, the drive library of the VC-20 / C128 / C264 / C64, the cartridge ports,
 # the SNES / Neo Geo game) keep their mounts in the .cfg, restore them BEFORE the release, leave a missing medium empty with a note, and take a media set in and out with one reset.
 # The descriptors are the real ones on models of their register blocks. Every engine tells the application (mount_notify) from its own mount and eject.
-# The drive library's cases and the controls of its mount state run in the units of the apps with a drive (vc20_mounts, c128_mounts, c264_mounts): the shared app has no drive core left.
+# The drive library's cases and the controls of its mount state run in the units of the apps with a drive (vc20_mounts, c128_mounts, c264_mounts), which are in the repositories trx64-mc/vc20 (and vc20-mega), trx64-mc/c128 and trx64-mc/c264 (cores/<id>/app/tests/units.sh): the shared app has no drive core left.
 MMEL="${DESCL#test_desc.cc }"
 MME="test_media_mounts_engines.cc $MMEL start.cc handover.cc"
 run media_mounts_engines $MME
@@ -532,6 +532,8 @@ unset CARGS RARGS
 run rest test_rest.cc $RESTSRC
 # T305: Power cycle and Power off of F8 System (S1), their hotkeys (S3), the question that runs nothing but on RETURN (S5), POST /v1/ops asks (the UI service's list)
 run power test_power.cc uiapp.cc libfiles.cc $SVC desc_check.cc overlay.cc descrec.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
+# TRX64U-MultiCore #426: the UI task's look at the token file waits for no medium: a task of its own reads it; a file put there, a deleted one, one miss, a grant and a read under way
+run tokenfile test_tokenfile.cc uiapp.cc libfiles.cc $SVC desc_check.cc overlay.cc descrec.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
 # T312: a file action with `job = true` runs as the menu's job (S1: Loading <file>, the percentage, the bar, <- cancels, closes when the load is in; S2 the slot's mount; S4 cancel; S5 without job)
 run loadjob test_loadjob.cc libfiles.cc desc_check.cc overlay.cc descrec.cc menuctl.cc picklist.cc filemgr.cc menukeytab.cc menuflows.cc menuvlist.cc lineedit.cc menutree.cc $BASEL
 # T268 B1: the body path of the request reader - raw, chunked and multipart bodies split at every byte, the caps, a failed write, no plan as before
@@ -613,7 +615,7 @@ control cf_copy_keepbad corefolder.cc 's/        fs->remove(dst);//' test_corefo
 control cf_overwrite romfind.cc 's/        lack\[i\] = !have;/        lack[i] = true;/' test_corefolder.cc $CF
 control cf_start_cfg start.cc 's/if (!corefolder_cfg(c->cor_path, c->cfg_path, sizeof(c->cfg_path))) {/if (!handover_cfg_path(c->cor_path, c->cfg_path, sizeof(c->cfg_path))) {/' test_corefolder.cc $CF
 
-# T148 D7: the ROM table the host application's maintenance page reads is the descriptors' RomSpecs; a stale copy is a red run
+# T148 D7: the ROM table the host application's maintenance page reads (T336 S9: plain data for the cores that left the tree) holds the rows this tree's descriptors generate; a stale copy is a red run
 t_romreq() {
   build "$T/gen_romreq" "$TST/gen_romreq.cc" $DESCS
   "$T/gen_romreq" > "$T/romreq_shared.inc"

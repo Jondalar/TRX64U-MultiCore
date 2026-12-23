@@ -1,5 +1,7 @@
 # T334 — Every large core is built from one maintained set of gateware building blocks, and a generator makes a new core from them
 
+> **2026-12-21 — Scope correction.** [T342](T342-developer-platform.md) replaces D9 and D10 and owns bootstrap, distribution and updates. Earlier starter and mandatory base assumptions are historical. T334 owns the Foundation block inventory and interfaces.
+
 **Status:** PROPOSED (2026-12-20, Alex). Design not started: §2 and §3 are agreed with Alex one question at a time before any code.
 **Repo:** TRX64U-MultiCore (where the building blocks are kept) and `trx64-mc/core-example` (how they reach a core in its own repository).
 **Number:** T334 (registry: the table in `TODO.md`).
@@ -43,7 +45,19 @@ network, buttons, pins) and the core's machine, which the top-level file `top.v`
 
 ## §2 Scenarios — what proves it is solved
 
-Open: agreed with Alex before the design.
+The blocks pin (D5, D6; Alex 2026-12-21 "then do it", translated: the machinery is ours, so the scenarios are written here, not asked):
+
+- **S1** trx64-mc/core-example: the stage of the example built from the pin (`tools/build_core.sh example --stage-only`) holds the same
+  files with the same bytes as the stage built from its copied `blocks/` before (`diff -r` of the two stages, the `FROM` files aside); then
+  `blocks/` is deleted. Proof: the diff output (empty) in §5.
+- **S2** each fork (atari800, apple2, ddt_novic): the same diff of its stage before and after its merge of upstream main; a file of its own
+  that is a byte copy of a foundation file becomes a lock line. Proof: the diff output per fork in §5.
+- **S3** a fork's pipeline builds its bitstream from the pin and makes its `.cor` (a green run of the push after S2). Proof: the run number.
+- **S4** moving the pin (`tools/blocks_pin.py <commit>`) rewrites the lock's sha256 values from the new foundation commit and names every
+  changed line; the content key of a core moves only when one of its locked files changed. Proof: the unit test (made-up foundation trees).
+- **S5** lint is red for a tracked file that is a byte copy of a file of the pinned foundation's blocks (licence texts excepted). Proof: the unit
+  test (a made-up tree).
+- **S6** a fetched file whose sha256 differs from its lock line stops the stage. Proof: the unit test of S4 (one changed byte).
 
 ## §3 Decision
 
@@ -65,6 +79,40 @@ Open: agreed with Alex before the design.
   that names the foundation commit, a fetch that puts the named blocks into the build, a lint that refuses a copy of a foundation block. Then
   the consolidation the contributions showed: one shared block where the foundation holds near copies (the 11 pixel writers inside the machine
   blocks, two YM2149 blocks), then the generator.
+- **D6 (coordinator, 2026-12-21), the shape of the pin.** The foundation keeps a block's files flat; the same file is read from different
+  places by different cores (T80 at `cores/zx/rtl/T80/` for zx, at `cores/c128/z80/` for c128; 95 of 1,286 files have more than one place
+  in MultiCore at the origin commit). So the place is the consumer's, not the block's: each core of a repository has a lock,
+  `cores/<id>/blocks.lock`, one line per staged file: the path in the stage, the foundation file (`<group>/<block>/<file>`, a variant by its
+  `variants/<tag>/` path) and its sha256. The repository's `blocks.pin` names the foundation repository and commit, where the files are fetched
+  from (`codeload` tarball of the commit, cached by commit); the lock's sha256 values, in the consumer's git, are what the stage must hold.
+  The first lock is made from the files the repository holds today (matched by sha256), so the stage stays byte for byte as it was (S1, S2).
+  A core's key hashes its lock lines instead of `blocks/<b>`. Overrides keep their paths. The tools live in core-example (forks and new core
+  repositories take them from there); the foundation is unchanged by this step. The generator (later) writes locks from block names.
+- **D7 (Alex, 2026-12-21, translated), the foundation is the intersection.** "The foundation is not the union of all the specialities and parts
+  of all cores, it is the intersection that all cores need. All cores need base building blocks of the RTL, all cores need the SDK, all cores
+  need CI/CD, all cores need tests. And everything core-specific lies only in the fork repository, please. Only when 2 or 3 repositories do or
+  need something alike can we consider taking it into the foundation. As far as I am concerned the gateware building blocks are still the
+  exception, because there we can put out a Lego kit and one does not always have to take all the bricks." (Same day, on core-example: a need
+  of one core repository is that repository's change, T336 D12.)
+- **D8 (Alex, 2026-12-21, translated), the reference machines.** "Leave the reference machines in, but we do not maintain them any further for
+  now." `blocks/reference-machines/` stays as it was imported (T334 §5.1); no tool or core stages from it and no change is carried into it.
+- **D9 (Alex, 2026-12-21, translated), a vendor branch in every core repository.** After describing the platform of his day job (a pipeline
+  template copied into each repository at creation and refreshed by one command, a tool released normally and pulled by one update command,
+  each team resolving its own merge conflicts, "and yes, they keep working without us"): "The core must build *without* needing me/you/core-example."
+  Then: "Maybe it makes sense to turn git on its head ... a branch called upstream default. And I have my main ... whenever one wants to,
+  one refreshes one's upstream default and then resolves the merge conflicts by hand oneself. Maybe simpler than downloading files with a
+  Python script and diffing by hand." And: "If it makes sense that everything lies together on this vendor branch, yes, I find that totally
+  sensible. Let us do that. Simply put everything there, the building blocks too, the SDK, the template, everything one needs to build
+  core-example plus the foundation material around it, so that I can pick and choose from it the things I want to put my actual core together
+  with. And I can bring in other gateware parts from the side too, because it may be a MiSTer core I want to port." Open (asked one at a time):
+  how a whole-tree merge and pick-and-choose fit together; who assembles the branch; what of today's pins, locks and lint stays.
+- **D10 (Alex, 2026-12-21, translated), the starter's flow.** Confirmed ("Yes"): the starter script in core-example asks once (name, CPU,
+  drives, ...), creates the repository with the template, copies of only the chosen blocks and the SDK, as the branch `upstream-default` and
+  the start of `main`, and keeps the answers in the repository; the build fetches nothing; `update` rebuilds `upstream-default` (new template,
+  new versions of the chosen blocks, new SDK) and the repository merges it, resolving its own conflicts; the pipeline only hints, never red;
+  other sources (a MiSTer core) get a vendor branch of their own. The selection changes on the way: "when on the way to the finished core I
+  notice, oh, I am missing 13 different cartridge variants, 2 drives, and I do not want this tape stuff, then it simply changes." Pins at build
+  time, the override folders and `tools/check_no_copies.py` go.
 - Generator language (Alex asked "in which language, Python?"): Python, as the tools around it (`tools/blocks.py`, `core_toml.py`, `sdk_pin.py`).
 - Idea (Alex, 2026-12-20, translated), after the generator: a `projectstarter.py`, "only a script, download, start, and it asks, puts the repo locally,
   connects with GitHub, sorts out CI/CD, forks, makes the first build".
@@ -155,3 +203,22 @@ master of the SDK; this repository holds a copy and a pin.
   `jal`/`j` targets next to the start-up code, so an app of about 1 MiB links). Synced here at `78648da` with `sdk.pin` in the same change, as
   `tools/foundation_sync.py` asks; core-example #27 moves its pin by hand (the foundation's pin push still has no App key). The foundation also took
   the blocks of GameBoy (#1, after two duplicates were dropped) and MSX (#2, after three were dropped): 102 blocks (T334 D4).
+- 2026-12-21, the blocks pin (D6) built: trx64-mc/core-example #28 (merge `8aa33654`): `blocks.pin` (foundation `78648da9`), `cores/example/blocks.lock`
+  (201 lines), `tools/blocks_pin.py` (fetch, lock, move, stage), `tools/check_no_copies.py` in lint, `ci/keys.py` hashes the lock, `blocks/` (207 files)
+  deleted; the seeds and `docs/upstream/` say so, `docs/upstream/updates.md` has the fork migration (lock before the merge). Evidence:
+  - **S1** `diff -r` of the example's stage from `blocks/` (main) and from the pin: `Only in B: contract`; every block file byte-identical; the core's own
+    files differ in comments only.
+  - **S2** atari800 #3, apple2 #3, ddt_novic #3 (merged): the same diff per fork: `Only in B: contract`. Own byte copies became lock lines (atari800: four
+    files of `rtl/6502n/`, the foundation's `cpu-6502n-gideon` variant `icepi`; ddt_novic: `ddt_dots.v`, `ddt_pixw.v` of `ddt-mandelbrot`); lint
+    (`tree`, `core:<id>`) green; `check_no_copies` green.
+  - **S3** the forks' push runs 50794250388 (atari800), 50794261308 (apple2), 50794271209 (ddt_novic): green, each made its `.cor`. The bitstream came
+    by key, not from Vivado: the key changed with its formula while the stage stayed byte-identical, so the existing entry was published again under
+    the new key (Alex, 2026-12-21, "1": no Vivado run for the same inputs); releases `bit-example-ef9620a949e59457`, `bit-atari800-7680879e35819000`,
+    `bit-apple2-08e0401b8a5aaca4`, `bit-ddt_novic-2d7040d03c2dbb22`, each naming the entry it came from. The new keys were computed locally with the
+    pinned code-hash libraries (the example's matched the pipeline's) before any push, since a fork's branch push orders the builder for a missing key.
+  - **S4, S5, S6** `tests/tools/test_blocks_pin.py` PASS (made-up foundation trees: a moved pin rewrites only the changed line and moves only that
+    core's key; a planted copy is red, a licence text is not; one changed byte stops the stage).
+  - Review (one agent, the whole diff): a commit folder without `blocks/` never healed (fixed), stale fetch folders, the override aliases not in the
+    key, the contract read from `cores/example` only (all fixed). Added on the way: `core.toml` `rtl` may name a file the lock stages (for the forks'
+    moved copies).
+  - Other forks of core-example (GameBoy, MSX) were told how to migrate; they do it with their next merge of upstream.

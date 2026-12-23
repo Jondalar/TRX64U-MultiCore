@@ -13,6 +13,7 @@ import time
 import traceback
 
 import emu
+import fixtures
 import steps
 from steps import AssertionFailed
 
@@ -24,17 +25,28 @@ class Feature:
         self.path = path
         self.name = os.path.basename(path)
         self.background = []
-        self.scenarios = []                  # (name, [(keyword, text, lineno)])
+        self.scenarios = []                  # (name, [(keyword, text, lineno, known)]); known: None or (issue, text) of a `# known red: #N | text` line above the step
         self.needs_emulator = True
-        self.core = "amiga1200"              # the Amiga 1200 profile of the emulator by default; `# core: <profile>` on a feature's first line picks another (T192.3 section 5)
+        self.core = "diag"                   # the diag profile of the emulator by default; `# core: <profile>` on a feature's first line picks another (T192.3 section 5)
 
 
 def parse(path):
     f = Feature(path)
     cur = None
     target = None
-    for no, raw in enumerate(open(path, encoding="utf-8"), 1):
+    known = None
+    with open(path, encoding="utf-8") as h:
+        lines = h.readlines()
+    for no, raw in enumerate(lines, 1):
         line = raw.strip()
+        if re.match(r"#\s*known red:", line):
+            m = re.match(r"#\s*known red:\s*(#\d+)\s*\|\s*(\S.*)$", line)
+            if not m:
+                raise SystemExit("%s:%d: a `known red` mark reads `# known red: #N | <part of the failure message>`: %s" % (path, no, line))
+            known = (m.group(1), m.group(2).strip())     # the next step is a check of a known bug: it still runs; only a failure whose message holds the text is tolerated (run_steps)
+            continue
+        if line.startswith(("Scenario:", "Feature:")):
+            known = None                      # a mark belongs to the step after it, never across a scenario
         if no == 1 and line == "# no-emulator":
             f.needs_emulator = False
         if no == 1 and line.startswith("# core:"):
@@ -53,7 +65,8 @@ def parse(path):
             w = line.split(None, 1)
             if w[0] not in KEYWORDS or len(w) < 2 or target is None:
                 raise SystemExit("%s:%d: not a step: %s" % (path, no, line))
-            target.append((w[0], w[1].strip(), no))
+            target.append((w[0], w[1].strip(), no, known))
+            known = None
     return f
 
 
@@ -65,8 +78,11 @@ def find_step(text):
     return None, None
 
 
+SKIPPED = []         # the known-red checks that failed: "<feature> <step> (<issue>)", said again at the end of the run
+
+
 def run_steps(ctx, lst, indent, out):
-    for kw, text, no in lst:
+    for kw, text, no, known in lst:
         fn, groups = find_step(text)
         t0 = time.time()
         if fn is None:
@@ -76,12 +92,16 @@ def run_steps(ctx, lst, indent, out):
             fn(ctx, *groups)
         except AssertionFailed as e:
             shot = ctx.attach_failure()
+            if known and known[1] in str(e):       # a check of a bug that is known and planned (`# known red: #N | text` above the step): said out loud, not a pass; every other step of the scenario still runs. Another failure message is red.
+                out.append("%sSKIPPED out loud: %s  %s %s\n%s      %s%s" % (indent, known[0], kw, text, indent, e, "   [screenshot %s]" % shot if shot else ""))
+                SKIPPED.append("%s %s (%s)" % (os.path.basename(ctx.scenario.split("__")[0]), text, known[0]))
+                continue
             out.append("%sFAIL  %s %s\n%s      %s%s" % (indent, kw, text, indent, e, "   [screenshot %s]" % shot if shot else ""))
             raise
         except Exception as e:
             out.append("%sERR   %s %s\n%s      %s: %s" % (indent, kw, text, indent, type(e).__name__, e))
             raise
-        out.append("%sok    %s %s  (%.1fs)" % (indent, kw, text, time.time() - t0))
+        out.append("%sok    %s %s  (%.1fs)%s" % (indent, kw, text, time.time() - t0, "   NOTE: marked `known red: %s` and it passes: take the mark off" % known[0] if known else ""))
 
 
 def run_feature(f, keep_going, only):
@@ -128,7 +148,12 @@ def main(argv):
     for p in files:
         f = parse(p)
         core = f.core.partition("+")[0]
-        if f.needs_emulator and not os.environ.get("COREAPP_" + core) and emu.own_app(core):
+        ovtest = "ovtest" in f.core.split("+")[1:]       # an overlay feature runs the SDK example's app (OVTEST_APP), not the core's own image
+        if f.needs_emulator and ovtest and not os.path.exists(fixtures.ovtest_app(core)):
+            print("Feature: %s   (%s, %s)\n  SKIPPED out loud: no image of the overlay test app - OVTEST_APP=<file>, or tests/ui/ovtest/build.sh <SDK package> (the matrix job ovtest-emu has it)" % (f.name, os.path.basename(f.path), f.core))
+            skipped.append(os.path.basename(f.path))
+            continue
+        if f.needs_emulator and not ovtest and not os.environ.get("COREAPP_" + core) and emu.own_app(core):
             # T239.5 D13: the core has left the shared image; its features need its own image (tools/dev.sh builds only the shared one)
             print("Feature: %s   (%s, %s)\n  SKIPPED out loud: the core has an app of its own - give its image as COREAPP_%s" % (f.name, os.path.basename(f.path), f.core, core))
             skipped.append(os.path.basename(f.path))
@@ -140,6 +165,8 @@ def main(argv):
     print("\n%d passed, %d failed, %d errors (%.0f s)" % (total["pass"], total["fail"], total["error"], secs))
     if skipped:
         print("SKIPPED out loud: %d feature(s) of cores with an app of their own, no image given: %s" % (len(skipped), " ".join(skipped)))
+    for k in SKIPPED:
+        print("SKIPPED out loud: known red check: %s" % k)
     return 1 if total["fail"] or total["error"] else 0
 
 

@@ -51,6 +51,8 @@ const HAction ACTIONS[] = {
     KEYS("browse.up", "Parent folder", HVW_BROWSE, 0, 0, 0, -1, "not at the media level"),
     KEYS("list.page_down", "Page down", -1, 0, 0, 0, -1, "one page of rows of the list on the page"),
     KEYS("list.page_up", "Page up", -1, 0, 0, 0, -1, "one page of rows of the list on the page"),
+    KEYS("list.jump_down", "Jump down", -1, 0, 0, 0, -1, "four pages of rows of the list on the page (SHIFT with + on the keyboard)"),
+    KEYS("list.jump_up", "Jump up", -1, 0, 0, 0, -1, "four pages of rows of the list on the page (SHIFT with - on the keyboard)"),
     // T296: the published names of the old per-view page actions stay; hc_act_by_name resolves them to list.page_down / list.page_up
     KEYS("menu.page_down", "Page down", HVW_MENU, 0, 0, 0, -1, "one page of rows (alias of list.page_down)"),
     KEYS("menu.page_up", "Page up", HVW_MENU, 0, 0, 0, -1, "one page of rows (alias of list.page_up)"),
