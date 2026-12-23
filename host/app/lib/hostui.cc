@@ -690,6 +690,17 @@ static void mt_report(void)
     static char b[4096];
     int n = snprintf(b, sizeof(b), "T229 menu timing, ms since the host began\npicture shown t+%u, menu built t+%u, first frame t+%u, reader idle t+%u\n",
                      g_mt.t_pic, g_mt.t_built, g_mt.t_frame, g_mt.t_idle);
+    // T355: the start in milliseconds of the ITU timer (since the bitstream was configured; 16 bit): where the application began and where the menu was, whatever the image was
+    const BootTime &bt = boottime_info();
+    const uint32_t sb = bt.sched - bt.sched_tick;       // the ITU ms of startlog_ms() == 0
+    if (bt.stub) {
+        n += snprintf(b + n, sizeof(b) - n, "boot (ITU ms): packed image %u -> %u bytes; stub entry %u, unpacked +%u, checked +%u, cache +%u, application first line %u\n", (unsigned)bt.in_len,
+                      (unsigned)bt.out_len, (unsigned)bt.entry, (unsigned)(bt.unpacked - bt.entry), (unsigned)(bt.checked - bt.unpacked), (unsigned)(bt.jump - bt.checked), (unsigned)bt.app_first);
+    } else {
+        n += snprintf(b + n, sizeof(b) - n, "boot (ITU ms): unpacked image; application first line %u\n", (unsigned)bt.app_first);
+    }
+    n += snprintf(b + n, sizeof(b) - n, "boot (ITU ms): scheduler %u, picture %u, menu built %u, first frame %u, reader idle %u\n", (unsigned)bt.sched, (unsigned)(sb + g_mt.t_pic),
+                  (unsigned)(sb + g_mt.t_built), (unsigned)(sb + g_mt.t_frame), (unsigned)(sb + g_mt.t_idle));
     n += snprintf(b + n, sizeof(b) - n, "row cache: %s\n", g_mt.rows_total < 0 ? g_mt.rows_why : "");
     if (g_mt.rows_total >= 0) {
         n += snprintf(b + n - 1, sizeof(b) - n, "%d of %d entries from the cache file\n", g_mt.rows_loaded, g_mt.rows_total) - 1;
@@ -714,6 +725,13 @@ static void mt_report(void)
     bool ok = hostfs_save(HOST_REPORT_DIR, "menutime.txt", b, n);
     if (ok) {
         g_mt.reported = true;
+        if (bt.stub) {
+            startrec_event("boot timing (ITU ms): packed %u -> %u bytes, stub entry %u, unpacked +%u, checked +%u, cache +%u, application first line %u, first frame %u", (unsigned)bt.in_len,
+                           (unsigned)bt.out_len, (unsigned)bt.entry, (unsigned)(bt.unpacked - bt.entry), (unsigned)(bt.checked - bt.unpacked), (unsigned)(bt.jump - bt.checked),
+                           (unsigned)bt.app_first, (unsigned)(sb + g_mt.t_frame));
+        } else {
+            startrec_event("boot timing (ITU ms): unpacked image, application first line %u, first frame %u", (unsigned)bt.app_first, (unsigned)(sb + g_mt.t_frame));
+        }
         startrec_event("menu timing: picture t+%u, built t+%u, frame t+%u, idle t+%u, longest pass %u ms (menutime.txt)", g_mt.t_pic, g_mt.t_built, g_mt.t_frame, g_mt.t_idle, g_mt.pass_max);
         slog_flush();
     } else if (++g_mt.tries >= 5) {

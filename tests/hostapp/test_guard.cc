@@ -584,8 +584,25 @@ static void repair_refusals()
     printf("PASS repair check: another interface, a damaged stage and a start that was not the recovery's are refused before a write\n");
 }
 
+// T355: the stub's timing block is read once; a start without the stub (an unpacked image) leaves the block alone
+static void boot_time_block()
+{
+    volatile uint32_t blk[8] = { BOOTTIME_MAGIC, 100, 700, 800, 801, 1143796, 1913984, 1 };
+    boottime_capture(950, blk);
+    const BootTime &b = boottime_info();
+    CHECK(b.stub && b.entry == 100 && b.unpacked == 700 && b.checked == 800 && b.jump == 801 && b.in_len == 1143796 && b.out_len == 1913984 && b.app_first == 950);
+    CHECK(blk[0] == 0);                       // read once: the next start must not read this one's
+    boottime_mark_sched(1200, 40);
+    CHECK(boottime_info().sched == 1200 && boottime_info().sched_tick == 40);
+    volatile uint32_t none[8] = { 0, 5, 6, 7, 8, 9, 10, 11 };
+    boottime_capture(333, none);
+    CHECK(!boottime_info().stub && boottime_info().app_first == 333);
+    printf("PASS boot time: the stub's block is read once, an unpacked start has none\n");
+}
+
 int main()
 {
+    boot_time_block();
     v1 = make_app(1, 40000);
     v2 = make_app(9, 52000);
     foreign = make_app(77, 61000);
