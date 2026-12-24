@@ -125,3 +125,7 @@ Agreed by Alex on 2026-12-23 ("I think it can work like that", translated), afte
 ## §5 As built
 
 Nothing yet.
+- 2026-12-24, D16 (#505) built: 3be3295b9, 7a96c4cd9, 610115190, merged into `bundle-040`. `no_ultimate_rest = true` in `[core]` of a core's `desc.toml` leaves out the block
+  `ultimate_rest`: 25 routes answer 404, the smallest application is 31,400 bytes smaller, `/v1/info` then says `"ultimate_rest":false`. TOML B and the base API did not change.
+  New for every core: a reset from the menu, the hotkey or the RPC lets go of the keys and joystick lines REST or a library holds; until now only the REST reset did. Unit tests;
+  not run in the emulator or on a board.
