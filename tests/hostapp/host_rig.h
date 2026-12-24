@@ -228,6 +228,8 @@ void hostfs_why(const char *path, char *out, int n)
 }
 int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_cor, int *total);
 int hostfs_list(const char *path, HostDirEntry *out, int max, bool only_cor) { return hostfs_list_n(path, out, max, only_cor, 0); }
+int hostfs_media(HostDirEntry *out, int max) { return hostfs_list("/", out, max, false); }      // no partitions in the bench: every medium is one volume
+bool fm_setloc_poll(void) { return false; }                                                       // the settings medium does not come or go here (emu_t358.sh does that)
 int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_cor, int *total)
 {
     size_t pl = strlen(path);

@@ -3645,9 +3645,9 @@ static void scenarios_t328(const char *out)
     // S4, S5, S8, S9, S10: the tabs
     {
         hostui_test_key(KEY_F8);
-        static const int want_n[4] = { 11, 5, 7, 3 };   // T331 P5: tab 2 has the NTP row
+        static const int want_n[HC_SET_TABS] = { 11, 5, 7, 3, 1 };   // T331 P5: tab 2 has the NTP row
         bool strip = true, rows = true, sel = true, nogap = true, info = true;
-        for (int tab = 1; tab <= 4; tab++) {
+        for (int tab = 1; tab <= HC_SET_TABS; tab++) {
             hostui_test_key('0' + tab);
             std::string d = rows_of("settings");
             char mk[40];
@@ -4357,16 +4357,16 @@ static void modes_pages(const char *out)
         MCHECK(!strcmp(hostui_test_net_text(98), "on, port 21, password set"));
         g_ftp = { true, FTPSTATE_PORT, false }; hostui_test_chips(true);
         hostui_test_view(4);
-        for (int tab = 1; tab <= 4; tab++) {   // S9 (R1, R2), T328 D4: every tab of F8 in turn (the digit first: the last tab persists, as the core app's areas); every row selected in turn: the rows, the info text and the note lie inside the page, none over another
+        for (int tab = 1; tab <= HC_SET_TABS; tab++) {   // S9 (R1, R2), T328 D4: every tab of F8 in turn (the digit first: the last tab persists, as the core app's areas); every row selected in turn: the rows, the info text and the note lie inside the page, none over another
             char tn[24];
             hostui_test_key('0' + tab);
             snprintf(tn, sizeof(tn), "settings-tab%d", tab);
             page(tn);
             int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0, first_y1 = 0;
 #if HOSTAPP_FLASH_LOCK
-            const int want_rows[] = { 11, 5, 7, 3 };   // T331 P5: tab 2 has the NTP row
+            const int want_rows[HC_SET_TABS] = { 11, 5, 7, 3, 1 };   // T331 P5: tab 2 has the NTP row
 #else
-            const int want_rows[] = { 11, 5, 6, 3 };
+            const int want_rows[HC_SET_TABS] = { 11, 5, 6, 3, 1 };
 #endif
             MCHECK(hostui_test_set_geo(-3, &px1, &py1, &px2, &py2));
             if (tab == 1) {                                               // the Boot behaviour note is up: it stands in place of the info text, not over it
@@ -4376,8 +4376,8 @@ static void modes_pages(const char *out)
             }
             for (int i = 0; hostui_test_set_geo(i, &x1, &y1, &x2, &y2); i++) { if (!nrows) first_y1 = y1; nrows++; last_y2 = y2; MCHECK(y2 <= py2); }
             MCHECK(nrows == want_rows[tab - 1]);
-            {   // the tab strip: all four tabs inside the page, side by side, above the data boxes and the rows; the divider between the options and the actions; the data boxes of tab 2 between strip and rows
-                int tx1[4], ty1[4], tx2[4], ty2[4], strip_y2 = 0;
+            {   // the tab strip: all tabs inside the page, side by side, above the data boxes and the rows; the divider between the options and the actions; the data boxes of tab 2 between strip and rows
+                int tx1[HC_SET_TABS], ty1[HC_SET_TABS], tx2[HC_SET_TABS], ty2[HC_SET_TABS], strip_y2 = 0;
                 for (int k = 0; k < HC_SET_TABS; k++) {
                     MCHECK(hostui_test_set_geo(-10 - k, &tx1[k], &ty1[k], &tx2[k], &ty2[k]));
                     MCHECK(tx1[k] >= px1 && tx2[k] <= px2 && ty1[k] >= py1 && (k == 0 || tx1[k] > tx2[k - 1]));
@@ -6209,7 +6209,7 @@ static void review_rel035(const char *out)
             return drawn[0] && norm(drawn) == norm(model);
         };
         bool ok = true;
-        for (int tab = 1; tab <= 4; tab++) {
+        for (int tab = 1; tab <= HC_SET_TABS; tab++) {
             hostui_test_key('0' + tab);
             ok = ok && same();
         }
@@ -6217,7 +6217,7 @@ static void review_rel035(const char *out)
         hostui_test_key('O');                                          // Power off asks
         ok = ok && has("Power off? RETURN = yes, <- = no") && same();
         hostui_test_key(KEY_ESCAPE);
-        t328("D4", ok, "the model's footer without a screen is the screen's: tab 1, 2, 3, 4 and the question of Power off");
+        t328("D4", ok, "the model's footer without a screen is the screen's: every tab and the question of Power off");
     }
     // D14 (finding 10): RETURN on "Add registry by URL" opens the field and its own auto-repeat is not taken as the answer (as A and the WiFi page)
     {
