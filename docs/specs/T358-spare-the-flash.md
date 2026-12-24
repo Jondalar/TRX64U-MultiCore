@@ -134,3 +134,10 @@ With part A the wear is no longer a reason for either; what they would still giv
   Proof: units and `tests/hostapp/emu_t358.sh`. Being built: the cores folder everywhere, auto start, the pick between equal media; the library mark (D10) and the updater.
 - 2026-12-24, board test of part A by Alex with the update 5f6704c0: passed (switch between cores, large files, F5, bars, WiFi, SMB, the VIC-20 with the new SDK). "Core in flash (checked 34 ms)" at the second
   start of the same core. Failed: "Protect Flash" (#499), see T152 and the ticket.
+- 2026-12-24, D17 built (2b5cec0ad, `host/app/lib/flasherase.h`), in `bundle-040`, not on a board yet. A switch between two of our cores takes about 33 erase commands in place of some 413 (emulator); every sector
+  is still erased once. The wait holds the scheduler and no longer the interrupts, so the clock no longer loses time. The host update and the recovery copy use it too. Times from the data sheet of the W25Q128JV
+  (64 KiB: 150 ms typical, 2 s at most): about 7 to 9 s for the bitstream, expected, to be measured.
+- 2026-12-24, #499 (6311ea9cf): the question also comes when only the setting is on: "Sorry, the flash is protected. Deactivate once and update?", without a restart. The lock itself is not set when a core starts by
+  the power cycle: the host's boot ROM would have to do it. Possible in a new bitstream after making room in the boot ROM (about 130 bytes are left, 200 to 300 needed). Open, for Alex.
+- 2026-12-24, part B: an independent review found five weaknesses (volume list made anew at every listing and without protection, a stranger's card taken for the missing one, the registry app's own copy of the
+  pointer, long paths cut, no check value in the pointer); being fixed on `t358-settings`.
