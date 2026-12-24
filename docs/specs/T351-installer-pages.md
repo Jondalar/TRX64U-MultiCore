@@ -74,6 +74,7 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
   reside?" with two answers: "Flash (/Flash/trx)" and "MultiCore folder (KINGSTON)", the medium just chosen (Alex: "better would be", translated). The first replaces the question for the medium of backup and cores; with the second there are four questions at most (changes
   D2). The settings are MultiCore's own; those of the stock firmware stay untouched (D3). Only media that are there are offered, each by its name with its free space ("SANDISK  USB stick  7.9 GB free";
   Alex: "of course the installer must show the USB stick, with its free space", translated). The pointer: T358 D6, D8.
+  A new installation makes the folder `/MultiCore` with `cores` and `trx` in it; when MultiCore is there already in the root of the chosen medium, that layout stays (T358 D12).
 
 ## §4 Out
 

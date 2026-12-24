@@ -72,8 +72,9 @@ Measured in the emulator, every erase command counted per 4 KiB sector, host 0.3
 - **D11 (part B, Alex, 2026-12-24).** No extra work for cores built with an older SDK: there are fewer than five authors outside, and Alex tells them in the
   discussions. Our own cores are built again with SDK 0.8.0 anyway. With the settings in the flash an older core works as before; after a move it sees the last
   state in the flash.
-- **D12 (part B, Alex, 2026-12-24: "2, no problem", translated).** On a card or stick everything stays in the root as today: `/cores` and beside it `/trx`. No common folder. "The
-  MultiCore folder" in this spec means these two folders on the medium the pointer names.
+- **D12 (part B, Alex, 2026-12-24: "Can't we do both? New systems 1 and old ones 2", translated).** A new installation puts everything into one folder of the medium,
+  `/MultiCore/cores` and `/MultiCore/trx`. An existing installation keeps `/cores` and `/trx` in the root. The pointer names the folder too; without a pointer the
+  cores are searched in both places. One block answers both folders, no other code chooses. "Move all" (D9) makes the new layout on the other medium.
 - **D13 (part B, details; told to Alex 2026-12-24, he can change them).** Auto start waits up to 15 s for a stick, with a countdown, then the menu with a notice. Two media with the
   same serial number: the host asks once. `registry.u2a` and `netdrives.u2a` stay in the flash: they belong to the host's version and are written only by an update (adds to
   D7). The updater follows the pointer when it marks the first start in `host.cfg`. "Move all" is there also when the settings stay in the flash. The exceptions a core
