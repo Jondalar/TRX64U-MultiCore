@@ -109,3 +109,6 @@ The bitstream cannot leave the flash: the FPGA loads itself only from there.
 - 2026-12-24, part B step 1 built on `t358-settings` (f92f07fa2, 7e69cf78d, 80ad5f9c2), not merged: the block `coreapp/src/setloc.h` (24 files, the pointer's format, the states of
   the medium, load and safe save), the host, the core application and the registry app go through it, lint (`tools/check_settings_paths.py`) is red for a path beside it. No
   change of behaviour: nothing reads the pointer yet. Host application +2,232 bytes, core application +2,480; base API 4.5 unchanged.
+- 2026-12-24, part B step 2, first half on `t358-settings` (2ec4151ca, 5c77446d8, 857600bb3, 68ab725b0), not merged: the serial number of FAT12/16, FAT32 and exFAT media, the medium found
+  by it on any port, the pointer read once at the start of host and core, the missing medium with its notice and nothing written (S8), both folder layouts for the settings.
+  Proof: units and `tests/hostapp/emu_t358.sh`. Being built: the cores folder everywhere, auto start, the pick between equal media; the library mark (D10) and the updater.
