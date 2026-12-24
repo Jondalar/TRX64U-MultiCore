@@ -59,7 +59,8 @@ Measured in the emulator, every erase command counted per 4 KiB sector, host 0.3
 - **D7 (part B).** The flash drive holds, in the smallest case: the pointer, the bitstream slot with the note of its core at the end (D1), and
   `hostrecovery.app` with its stamp; plus the program slot when a vendor core needs it. Outside the drive, as today: the host's bitstream and application,
   the recovery program, the start record.
-- **Proposed, not decided:** the pointer names a medium by its identity (volume serial number), not by USB0/1/2, because the number can change with the port.
+- **D8 (part B, Alex, 2026-12-24: "USB 0, 1, 2" was his short form; the stick itself is shown).** The pointer names a medium by its identity (volume serial number),
+  not by USB0/1/2, because the number can change with the port. A person always sees the medium by its name, size and free space (installer and F8).
 
 ## §4 Not in it
 
