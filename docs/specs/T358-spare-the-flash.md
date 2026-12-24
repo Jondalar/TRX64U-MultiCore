@@ -104,6 +104,8 @@ The bitstream cannot leave the flash: the FPGA loads itself only from there.
 
   S1-S6: units and mutants of `tests/hostapp/run_flashhealth.sh` (a cut after every flash operation). S1 does not hold for a vendor core: `seesaw.state` (T304, which
   stock firmware ran last) is still a file that is made again; about 14 years at 10 such switches a day. It leaves the flash with part B when the settings do.
+- 2026-12-24, part A after the independent review (8cea87b65, 2bd1920f6): every page is read back and tried again, the in-place write only inside whole sectors of its slot, a restore
+  of the flash drive drops the record. In `bundle-040` with `tools/dev.sh riscv`, `test` and `emu` green; test update 2bd1920f on the board, the board pass (S11) is open.
 - 2026-12-24, part B step 1 built on `t358-settings` (f92f07fa2, 7e69cf78d, 80ad5f9c2), not merged: the block `coreapp/src/setloc.h` (24 files, the pointer's format, the states of
   the medium, load and safe save), the host, the core application and the registry app go through it, lint (`tools/check_settings_paths.py`) is red for a path beside it. No
   change of behaviour: nothing reads the pointer yet. Host application +2,232 bytes, core application +2,480; base API 4.5 unchanged.
