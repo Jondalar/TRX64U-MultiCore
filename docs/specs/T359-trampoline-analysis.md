@@ -31,6 +31,20 @@ After the analysis, with Alex.
 
 No change of host, cores or SDK. SDK 0.8.0 and the releases do not wait for this.
 
-## §5 Findings
+## §5 Findings (2026-12-24, on paper; details in `docs/specs/T359/`)
 
-Nothing yet.
+**Feasible with limits.** No rule of the device forbids it; whether the fullest cores still route is open and only a Vivado run answers it.
+
+- **Q1 clocks: yes.** Host and 20 cores use the same four MMCM and two PLL with the same settings. A fifth MMCM, set again at each switch, serves gameboy, gba, msx, msx2 and neogeo. The limit is the number of
+  clocks per region: 11 of 12 used (estimated). One is spare, a core with a third clock of its own does not fit. TRX64U was not looked at (no reports).
+- **Q2 pins: yes.** The differences are one input of the C128 and four flip-flops at the SD pins of A1200 and ZX Next.
+- **Q3 fixed part:** about 1,700 to 2,000 LUT, no block RAM.
+- **Q4 room:** 13 of 21 designs fill at most 80 % of the rest. Open are msx2 (89.8 %), amiga1200 (89.2 %), c128 (86.6 %) and gba (85.7 %); snes has 0.016 ns of slack today.
+- **Q5 trial:** msx2 with fences only, no change of the gateware, 10 to 14 minutes of Vivado (estimated).
+- **Q6 time:** another core in about 2.6 s, without the start of its application. Today, measured on the board: the copy into the flash takes 17 to 22 s for the bitstream and 13 to 20 s more for the program when
+  that goes to the flash too. The same core again gains nothing.
+- **Q7:** no licence is needed. Authors need our routed checkpoint. A new pin, a third clock or a fix of the DDR2 controller means a new fixed part and every core again; new pins came three times in ten weeks.
+  The Commodore core stays on the way through the flash, so that code stays.
+
+**Found on the way:** the copy is slow because the driver erases 4 KiB at a time (about 40 ms per sector, measured: 16.3 s for some 410 sectors). The chip also erases 64 KiB blocks in one command. The bitstream
+might then take 7 s in place of 17 (estimated, to be measured), with the same wear and no new structure. That takes away much of what this idea would gain.
