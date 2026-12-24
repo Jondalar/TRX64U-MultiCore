@@ -38,6 +38,7 @@ Measured in the emulator, every erase command counted per 4 KiB sector, host 0.3
 | S5 | A | An older host ran in between and copied another core: the note is not believed | unit test |
 | S6 | A | The flash drive's check, compaction and "delete core copy" keep the note and the slot in step | unit tests of flashhealth |
 | S7 | B | F8 has "Settings: Flash / MultiCore folder (name of the medium)". A change moves the files, reads them back, and only then writes the pointer | emulator |
+| S12 | B | "Move all to": the other medium holds everything, the next start uses it; stopped, cut or full at any point: the old place still counts | unit test with cuts, emulator |
 | S8 | B | The card or stick is missing: the host says so, starts, and writes nothing that would make a second truth | emulator |
 | S9 | B | Auto start works with the settings on SD without delay, on USB after the stick is there, with a limit | emulator, board |
 | S10 | B | Every core, built with the new SDK, finds the picture, WiFi and menu settings wherever they lie; lint is red for a path of its own | emulator, lint |
@@ -61,6 +62,10 @@ Measured in the emulator, every erase command counted per 4 KiB sector, host 0.3
   the recovery program, the start record.
 - **D8 (part B, Alex, 2026-12-24: "USB 0, 1, 2" was his short form; the stick itself is shown).** The pointer names a medium by its identity (volume serial number),
   not by USB0/1/2, because the number can change with the port. A person always sees the medium by its name, size and free space (installer and F8).
+- **D9 (part B, Alex, 2026-12-24).** F8 offers the move as an overlay of its own with two rows, "Move all to:" (the MultiCore folder to another medium, the settings
+  with it when they live there) and "Move settings to:" (flash or MultiCore folder), with a progress bar that counts real bytes (T356). Order: check the free space,
+  copy, read back, write the pointer, and only then the old place. A cut or a stop before the pointer leaves everything as it was.
+  Proposed: at the end the overlay asks whether the old copy is deleted; the answer selected is "keep".
 
 ## §4 Not in it
 
