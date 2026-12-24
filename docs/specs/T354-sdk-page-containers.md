@@ -110,6 +110,10 @@ Agreed by Alex on 2026-12-23 ("I think it can work like that", translated), afte
 
 - **D15 The cut is SDK 0.8.0** (Alex, 2026-12-23), not 1.0.0: the loop, the containers and the key table still move internals. Before a 1.0.0 the public part is written down (the TOML formats, the API for libraries and sub-apps, the headers a core may use);
   the ZX Next core used a member of `Engines` that was never named as internal.
+- **D16 PROPOSED (TRX64U session, 2026-12-24, on Alex's request there: "Then it should be possible to deselect it per core", translated; schedule open with Alex):** a flag in the
+  core's record leaves out the Ultimate's REST routes (T268) as a block of the SDK: all of `rest_aliases`, `/v1/version`, `/v1/machine:input`, `/v1/drives`, `/v1/apps...:run`. Default: as
+  today. What is off answers 404. `/v1/ui`, `ops`, `state`, `events`, `report`, `info`, `ws` stay, and so do all operations (they are registered elsewhere). Watch: a reset from the
+  menu or the RPC must still release a library's keys and joystick lines (T333 D7) when the block is not linked. Tell the TRX64U session the flag's name and the SDK version.
 
 ## §4 Out
 
