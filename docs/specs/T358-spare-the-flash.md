@@ -144,3 +144,5 @@ With part A the wear is no longer a reason for either; what they would still giv
 - 2026-12-24, part B: the five findings are fixed (c021f1097, 62584832e, 7b08cde2d, 0a6760ace, bee3a6fb9, 31642eb9e) and in `bundle-040` with D17 and #499. On the whole bundle green: `tools/dev.sh riscv`, `test`, `emu`,
   `tests/hostapp/emu_t358.sh` (23 passes, among them a core started from `/SD/Part2`) and the updater's 16 scenarios. The updater did not build after the fixes (90c3a18ec); no regular run builds it, so before a
   release `tools/make_update.sh` belongs to the checks. Test update daf51ca3 on the board. Not built: the F8 overlay (D9, D14, S15) and the installer's questions (T351), both 0.4.0.
+- 2026-12-24, second board test by Alex with daf51ca3: all passed (update, faster copy, protection question, cards and sticks, and the VIC-20 built with the whole SDK 0.8.0, which shows the SMB drive set up in the
+  host). Copy into the flash, bitstream and program: 22 to 26 s in place of 35 to 41 s; the bitstream alone 10 to 13 s in place of 17 to 22 s (start log, starts 787 to 789).
