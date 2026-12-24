@@ -37,7 +37,7 @@ Measured in the emulator, every erase command counted per 4 KiB sector, host 0.3
 | S4 | A | First start after an update: the old `fullcore.stm` is taken over or the core is copied once; nothing else changes | unit test |
 | S5 | A | An older host ran in between and copied another core: the note is not believed | unit test |
 | S6 | A | The flash drive's check, compaction and "delete core copy" keep the note and the slot in step | unit tests of flashhealth |
-| S7 | B | F8 has "Settings on: Flash, SD card, USB". A change moves the files, reads them back, and only then writes the pointer | emulator |
+| S7 | B | F8 has "Settings: Flash / MultiCore folder (name of the medium)". A change moves the files, reads them back, and only then writes the pointer | emulator |
 | S8 | B | The card or stick is missing: the host says so, starts, and writes nothing that would make a second truth | emulator |
 | S9 | B | Auto start works with the settings on SD without delay, on USB after the stick is there, with a limit | emulator, board |
 | S10 | B | Every core, built with the new SDK, finds the picture, WiFi and menu settings wherever they lie; lint is red for a path of its own | emulator, lint |
@@ -54,8 +54,8 @@ Measured in the emulator, every erase command counted per 4 KiB sector, host 0.3
 - **D4 (part B, Alex: "All cores. Settings into the SDK, please!!!", translated).** One block of the SDK knows where the settings lie, reads and writes them.
   The host and every core use it; no other code names a path below `/Flash/trx`. All our cores move with SDK 0.8.0 (T354 D14).
 - **D5 (part B, Alex, 2026-12-24: "No, 2.").** Keys and passwords (`tls.sessions`, the API token, `netdrives.pw`) move with the settings: everything in one place.
-- **D6 (part B, Alex, 2026-12-24).** The first installer asks two things (T351 D13): where MultiCore is installed (SD or a USB medium) and where the settings
-  reside (SD, a USB medium or the flash). The pointer in the flash therefore names two places: the MultiCore folder and the settings folder.
+- **D6 (part B, Alex, 2026-12-24).** The first installer asks two things (T351 D13): where MultiCore is installed (SD or a USB medium), and whether the settings
+  live in the flash (`/Flash/trx`) or in the MultiCore folder. So the pointer in the flash names one medium and one choice; settings on a third medium do not exist.
 - **D7 (part B).** The flash drive holds, in the smallest case: the pointer, the bitstream slot with the note of its core at the end (D1), and
   `hostrecovery.app` with its stamp; plus the program slot when a vendor core needs it. Outside the drive, as today: the host's bitstream and application,
   the recovery program, the start record.

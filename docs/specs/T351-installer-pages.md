@@ -70,8 +70,8 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
 - **D12 The original update file at hand** (Alex, 2026-12-22: yes): the page "What happens" advises to have the update file of Commodore or Gideon on the SD card or a USB stick before the installation. It is advice, no
   condition: the installer does not look for the file.
 - **D10 Built in one piece** for 0.4.0, no stages.
-- **D13 Where things live** (Alex, 2026-12-24): the installer asks "Where do you want MultiCore to be installed?" (USB 0, 1, 2 or SD) and "Where shall the settings
-  reside?" (USB 0, 1, 2, SD or flash). The first replaces the question for the medium of backup and cores; with the second there are four questions at most (changes
+- **D13 Where things live** (Alex, 2026-12-24): the installer asks "Where do you want MultiCore to be installed?" (SD or a USB medium) and "Where shall the settings
+  reside?" with two answers: "Flash (/Flash/trx)" and "MultiCore folder (KINGSTON)", the medium just chosen (Alex: "better would be", translated). The first replaces the question for the medium of backup and cores; with the second there are four questions at most (changes
   D2). The settings are MultiCore's own; those of the stock firmware stay untouched (D3). Only media that are there are offered, each by its name with its free space ("SANDISK  USB stick  7.9 GB free";
   Alex: "of course the installer must show the USB stick, with its free space", translated). The pointer: T358 D6, D8.
 
