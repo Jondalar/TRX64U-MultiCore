@@ -73,6 +73,7 @@ flash_gate: host/sim/flash_gate host/flash_gate.vhd host/bootrom_pkg.vhd host/si
   tools/flashgate_test.py tools/flashgate @gideon
 flash_boot: host/sim/flash_boot host/bootrom_pkg.vhd host/bootrom_core_pkg.vhd host/sim/usb/tl_string_util_pkg.vhd @gideon
 eth: host/sim/eth @bt_vhdl @gideon
+slip: host/sim/slip @gideon
 
 # trx_engine.v's trace former under iverilog
 ring_trace: host/sim/ring/run_trace.sh host/sim/ring/tb_eng_trace.v cores/common/trx_engine.v

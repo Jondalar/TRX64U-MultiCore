@@ -117,7 +117,7 @@ All rows: author Gideon Zweijtzer, licence GPL-3 (`vendor/gideon/LICENSE.txt`). 
 | rvlite RISC-V CPU | `cpu_unit/rvlite/vhdl_source/*.vhd` incl. `bootrom_8k.vhd`, `rvlite_wrapper.vhd` | Patched: 0005 (debug PC tap in `core.vhd`, `rvlite_wrapper.vhd`), 0006 (own multiply pipeline in `execute.vhd`, `multiply.vhd`). Boot ROM content is ours (`bootrom_pkg.vhd`, section 3) |
 | IO and memory busses | `ip/busses/vhdl_source/io_bus_pkg.vhd`, `mem_bus_pkg.vhd`, `io_bus_splitter.vhd`, `io_bus_bridge2.vhd`, `slot_bus_pkg.vhd`, `mem_bus_arbiter_pri_32.vhd`, `mem_bus_arbiter_pri.vhd`, `mem_to_mem32.vhd`, `endianness_pkg.vhd` | Unmodified. The DDR2 arbiter `mig_arb` is ours (`host/ddr2_port.v`) |
 | ITU, u2p_io | `io/itu/vhdl_source/itu.vhd`, `itu_pkg.vhd`; `altera/u2p_io.vhd` | Unmodified |
-| UART with DMA and SLIP | `io/uart_lite/vhdl_source/*.vhd` (8 files) | Unmodified |
+| UART with DMA and SLIP | `io/uart_lite/vhdl_source/*.vhd` (8 files) | Patched: 0008 (`slip_encoder.vhd`) |
 | SPI (flash) | `io/spi/vhdl_source/spi.vhd`, `spi_peripheral_io.vhd` | Unmodified; our write gate is `host/flash_gate.vhd`. The SD card of the flat builds of `amiga1200` and `zxnext` only uses `trx64-mc/amiga:cores/amiga1200/sd/sd_spi.vhd`, a copy of both files with IOB flops on the pins, a later MISO sample and a capability bit (T149 D5); the host and the DFX cores keep Gideon's block |
 | Ethernet RMII MAC | `io/rmii/vhdl_source/crc32.vhd`, `rmii_transceiver.vhd`, `eth_filter.vhd`, `eth_transmit.vhd`, `ethernet_interface.vhd`; `ip/free_queue/vhdl_source/*.vhd` | `eth_transmit.vhd` patched (0003). `ethernet_rmii.vhd` is vendored but not read by the build |
 | USB 2 host with nano CPU | `io/usb2/vhdl_source/*.vhd` (20 files), `ip/nano_cpu/vhdl_source/*.vhd`, `altera/distributed_stack.vhd`, `altera/align_read_to_bram.vhd`, `ip/memory/vhdl_source/dpram_8x16.vhd`, `dpram_8x32.vhd` (entities) | Unmodified; the RAM architectures are ours (`usb_dpram.vhd`) |
@@ -130,7 +130,8 @@ All rows: author Gideon Zweijtzer, licence GPL-3 (`vendor/gideon/LICENSE.txt`). 
 `0001-c1541-drive-debug-status` (`c1541_drive.vhd`: `dbg_status` output), `0002-floppy-head-on-track-18`
 (`floppy_stream.vhd`), `0003-eth-transmit-store-and-forward` (`eth_transmit.vhd`: 2048-byte FIFO, start at 1536 bytes),
 `0004-drive-cpu-sync` (`cpu_part_1541.vhd`, `cpu6502.vhd`), `0005-rvlite-dbg-pc` (`core.vhd`, `rvlite_wrapper.vhd`),
-`0006-rvlite-mul-pipeline` (`execute.vhd`, `multiply.vhd`).
+`0006-rvlite-mul-pipeline` (`execute.vhd`, `multiply.vhd`), `0007-rvlite-mul-hold-only-for-a-multiply` (`execute.vhd`),
+`0008-slip-encoder-wait-for-data` (`slip_encoder.vhd`).
 
 **Copy inside the c64u core** (`cores/c64u/gideon/`): a self-contained set of the same blocks plus the 1581 controller
 (`wd177x.vhd`), tape (`c2n_*.vhd`) and further 1541 files. `cores/c64u/gideon/PROVENANCE.md` lists every file with its

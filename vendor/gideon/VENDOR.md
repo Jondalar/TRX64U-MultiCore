@@ -22,6 +22,7 @@ Patches applied from tools/patches/gideon:
 - 0005-rvlite-dbg-pc.patch
 - 0006-rvlite-mul-pipeline.patch
 - 0007-rvlite-mul-hold-only-for-a-multiply.patch
+- 0008-slip-encoder-wait-for-data.patch
 
 Software (tools/vendor_gideon_app.sh; the list is tools/gideon_app.list, the third-party trees come whole):
 

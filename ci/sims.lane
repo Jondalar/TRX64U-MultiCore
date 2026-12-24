@@ -37,6 +37,7 @@ avrgb_rq: host
 avport: host
 avguard: host
 eth: host
+slip: host
 scaler: host
 still60: host
 pixlayer: host
