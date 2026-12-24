@@ -48,3 +48,6 @@ Nothing decided.
 ## §5 As built
 
 Nothing yet.
+- 2026-12-24, found by Alex at the board: every released host refused the test update as "damaged or incomplete". The `.txu` carried `netdrives.u2a` as a second member before the first
+  part, where the hosts 0.3.5 to 0.3.7 take exactly one. It lies between the two parts now, which they pass over (5f6704c0f in `bundle-040`). Checked with the code of the tag
+  v0.3.7: the old file is refused, the new one is taken. Such a host writes only `registry.u2a`; the new host fetches `netdrives.u2a` from the `.txu` on the card at the first connection.
