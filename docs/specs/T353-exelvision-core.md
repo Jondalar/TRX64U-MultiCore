@@ -1,6 +1,6 @@
 # T353 — The Exelvision EXL 100 and the Exeltel run as a core on the C64 Ultimate, from the person's own ROMs, with keyboard, joysticks, cartridge, tape, disk and Exelmemoire
 
-**Status:** PROPOSED (2026-12-22).
+**Status:** IN PROGRESS (2026-12-24, Alex: "You can have an agent start Exelvision in a repo already, then Elrondo can test it", translated). Own releases, not tied to one of MultiCore.
 **Repo:** its own repository `trx64-mc/exelvision` (core `exelvision`, made with `trx64mc-cli init`); this repository only holds the registry row and, for 0.3.8, the release entry.
 **Number:** T353.
 **Origin:** issue #376 (Elrondo46, "Someone can add this? (Exelvision)", links https://github.com/shaeon/EXL100_MiSTer); Alex, 2026-12-22 (translated): "Send an agent for the research. If it is feasible - spec, and plan it for 0.3.8."
