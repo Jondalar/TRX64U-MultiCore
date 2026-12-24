@@ -96,7 +96,16 @@ Measured in the emulator, every erase command counted per 4 KiB sector, host 0.3
 
 ## §4 Not in it
 
-The bitstream cannot leave the flash: the FPGA loads itself only from there.
+The bitstream cannot leave the flash: a full reconfiguration (IPROG) removes the CPU, the boot ROM and the DDR2 controller, and the FPGA then loads itself only from the flash.
+Considered with Alex on 2026-12-24 and dropped:
+
+- **A small fixed part ("trampoline") that loads host and cores as partial bitstreams from DDR2.** The fixed part would be far smaller than the host of 0.3.x (our DDR2 controller has 739 LUT;
+  in all about 1,000 to 1,500, estimated), so the routing trouble of that time would not simply repeat. But on the 7 series all pins and clock generators must lie in the
+  fixed part, the same for every core, the densest cores would have to close timing around it, and any change of it means building every core again. Not tried. Alex:
+  "We can give that up", translated.
+- **The ESP32 loads the bitstream over the FPGA's JTAG lines.** It needs a firmware of our own for the ESP32 and 3 to 4 seconds over the serial line (estimated); ADR-0055.
+
+With part A the wear is no longer a reason for either; what they would still give is a faster core switch.
 
 ## §5 Built
 
