@@ -2,7 +2,7 @@
 """The MultiCore update package, .txu (T152 D3/D5): the writer. The reader and the checks on the board are host/app/lib/txu.cc; this table
 is the same as the comment in txu.h (the selftest compares the constants).
 
-  txu_pack.py pack  [--host X.bit] [--app Y.app] [--member registry.u2a] --version V --commit C -o out.txu [--iface-provided N] [--iface-needed N]
+  txu_pack.py pack  [--host X.bit] [--app Y.app] [--member registry.u2a [--member2 netdrives.u2a]] --version V --commit C -o out.txu [--iface-provided N] [--iface-needed N]
   txu_pack.py inspect FILE.txu          prints the header and checks every part against its SHA-256
   txu_pack.py selftest                  the writer against its own reader, every refusal with a control
 
@@ -16,6 +16,8 @@ T239.4.2 D9: one member may lie between the header and the first part, a file fo
 (0.3.4 and older) pass over those bytes: they check only that the first part starts at or behind the header. The member:
    0 "TXM1" | 4 u32 mhdr_len (80) | 8 u32 size | 12 char name[32] | 44 u8 sha256[32] | 76 u32 CRC-32 of the 76 bytes before it
   then the bytes, then zeros up to the first part (the next multiple of 4).
+T352 D1: a second member (netdrives.u2a) in the same form lies between the two parts, never before the first one: hosts up to 0.3.7 refuse a package with two
+members there and pass over the bytes between the parts. So a package with a second member has both parts.
 """
 import argparse
 import hashlib
@@ -67,7 +69,7 @@ def member_block(name, data):
     return b + data + b"\0" * (-len(data) % 4)
 
 
-def pack(host=None, app=None, version="", commit="", iface_provided=IFACE_PROVIDED, iface_needed=IFACE_NEEDED, member=None):
+def pack(host=None, app=None, version="", commit="", iface_provided=IFACE_PROVIDED, iface_needed=IFACE_NEEDED, member=None, member2=None):
     """A .txu from a host bitstream (.bit) and/or a host app (.app: record + data), and a member (name, bytes) or None. Raises TxuError for an input the host
     would refuse."""
     parts = []        # (kind, bytes)
@@ -110,6 +112,10 @@ def pack(host=None, app=None, version="", commit="", iface_provided=IFACE_PROVID
     hdr = bytearray()
     hdr += MAGIC + struct.pack("<IIIIII", hdr_len, 0, host_key, iface_provided, iface_needed, n)
     hdr += _str("trx", 8, "origin") + _str(version, 24, "version") + _str(commit, 16, "commit")
+    if member2 and not member:
+        raise TxuError("a second member needs a first one")
+    if member2 and n != 2:
+        raise TxuError("a second member needs both parts, the host and the app: it lies between them")
     body = member_block(*member) if member else b""
     off = hdr_len + len(body)
     for i, (kind, data) in enumerate(parts):
@@ -119,6 +125,10 @@ def pack(host=None, app=None, version="", commit="", iface_provided=IFACE_PROVID
         if i + 1 < n:                                                      # 4-aligned offsets; the file ends with the last part
             body += b"\0" * (-len(data) % 4)
             off += -len(data) % 4
+            if member2:                                                    # T352 D1: the network drive library, where released hosts pass over it
+                m2 = member_block(*member2)
+                body += m2
+                off += len(m2)
     hdr += struct.pack("<I", zlib.crc32(bytes(hdr)) & 0xFFFFFFFF)
     assert len(hdr) == hdr_len
     return bytes(hdr) + body
@@ -139,7 +149,7 @@ def parse(blob):
     if origin != "trx":
         raise TxuError("origin '%s' is not trx" % origin)
     m = {"origin": origin, "version": blob[36:60].split(b"\0")[0].decode(), "commit": blob[60:76].split(b"\0")[0].decode(),
-         "host_key": host_key, "iface_provided": ip, "iface_needed": inn, "parts": [], "member": None}
+         "host_key": host_key, "iface_provided": ip, "iface_needed": inn, "parts": [], "member": None, "member2": None}
     end = hdr_len
     for i in range(n):
         p = 76 + PART * i
@@ -158,25 +168,34 @@ def parse(blob):
         raise TxuError("host part and host key / interface disagree")
     if (KIND_APP in kinds) != bool(inn):
         raise TxuError("app part and interface disagree")
-    first = m["parts"][0]["off"]
-    if first > hdr_len:                                                    # T239.4.2 D9: the bytes before the first part are the member
-        b = blob[hdr_len:hdr_len + MEMBER_HDR]
-        if first - hdr_len < MEMBER_HDR or b[:4] != MEMBER_MAGIC or struct.unpack_from("<I", b, 4)[0] != MEMBER_HDR:
+    end0 = m["parts"][0]["off"] + m["parts"][0]["size"]
+    gaps = [("member", hdr_len, m["parts"][0]["off"])]                     # T239.4.2 D9: the bytes before the first part are the member
+    if n == 2:
+        gaps.append(("member2", end0 + -end0 % 4, m["parts"][1]["off"]))   # T352 D1: those between the parts the second one
+    for slot, at, first in gaps:
+        if at >= first:
+            continue
+        b = blob[at:at + MEMBER_HDR]
+        if first - at < MEMBER_HDR or b[:4] != MEMBER_MAGIC or struct.unpack_from("<I", b, 4)[0] != MEMBER_HDR:
             raise TxuError("bytes before the first part that are no member")
         if zlib.crc32(b[:MEMBER_HDR - 4]) & 0xFFFFFFFF != struct.unpack_from("<I", b, MEMBER_HDR - 4)[0]:
             raise TxuError("member CRC")
         size = struct.unpack_from("<I", b, 8)[0]
-        off = hdr_len + MEMBER_HDR
+        off = at + MEMBER_HDR
         nm = b[12:12 + MEMBER_NAME]
-        if not 0 < size <= MEMBER_MAX or first - off - size != -size % 4 or b"\0" not in nm or nm[:1] in (b"\0", b".") or any(c in nm.split(b"\0")[0] for c in b"/\\:"):
+        if not 0 < size <= MEMBER_MAX or first - off - size < -size % 4 or b"\0" not in nm or nm[:1] in (b"\0", b".") or any(c in nm.split(b"\0")[0] for c in b"/\\:"):
             raise TxuError("member out of range")
-        m["member"] = {"name": nm.split(b"\0")[0].decode("ascii"), "off": off, "size": size, "sha": b[44:76]}
+        m[slot] = {"name": nm.split(b"\0")[0].decode("ascii"), "off": off, "size": size, "sha": b[44:76]}
+        if off + size + (-size % 4) != first:
+            raise TxuError("bytes before the first part that are no member")
+    if m["member2"] and not m["member"]:
+        raise TxuError("a second member without a first one")
     return m
 
 
-def member_of(blob, m):
-    """(name, bytes) of the member, None without one: what a repack carries over."""
-    q = m.get("member")
+def member_of(blob, m, slot="member"):
+    """(name, bytes) of the member (slot "member2": the second), None without one: what a repack carries over."""
+    q = m.get(slot)
     return (q["name"], blob[q["off"]:q["off"] + q["size"]]) if q else None
 
 
@@ -185,19 +204,21 @@ def verify(blob, m):
     for q in m["parts"]:
         if hashlib.sha256(blob[q["off"]:q["off"] + q["size"]]).digest() != q["sha"]:
             raise TxuError("part kind %d does not match its SHA-256" % q["kind"])
-    q = m.get("member")
-    if q and hashlib.sha256(blob[q["off"]:q["off"] + q["size"]]).digest() != q["sha"]:
-        raise TxuError("member %s does not match its SHA-256" % q["name"])
+    for slot in ("member", "member2"):
+        q = m.get(slot)
+        if q and hashlib.sha256(blob[q["off"]:q["off"] + q["size"]]).digest() != q["sha"]:
+            raise TxuError("member %s does not match its SHA-256" % q["name"])
 
 
 def cmd_pack(a):
     host = open(a.host, "rb").read() if a.host else None
     app = open(a.app, "rb").read() if a.app else None
     member = (os.path.basename(a.member), open(a.member, "rb").read()) if a.member else None
-    blob = pack(host, app, a.version, a.commit, a.iface_provided, a.iface_needed, member)
+    member2 = (os.path.basename(a.member2), open(a.member2, "rb").read()) if a.member2 else None
+    blob = pack(host, app, a.version, a.commit, a.iface_provided, a.iface_needed, member, member2)
     with open(a.out, "wb") as f:
         f.write(blob)
-    print("%s: %d bytes, %s" % (a.out, len(blob), " + ".join(n for n, x in (("host", host), ("app", app), (member and member[0], member)) if x is not None)))
+    print("%s: %d bytes, %s" % (a.out, len(blob), " + ".join(n for n, x in (("host", host), ("app", app), (member and member[0], member), (member2 and member2[0], member2)) if x is not None)))
 
 
 def cmd_inspect(a):
@@ -208,9 +229,10 @@ def cmd_inspect(a):
     print("  host key %08x  interface provided %d  needed %d" % (m["host_key"], m["iface_provided"], m["iface_needed"]))
     for q in m["parts"]:
         print("  %-4s %8d bytes at flash 0x%06X  sha256 %s" % ("host" if q["kind"] == KIND_HOST else "app", q["size"], q["addr"], q["sha"].hex()))
-    if m["member"]:
-        q = m["member"]
-        print("  member %s %d bytes for /Flash/trx  sha256 %s" % (q["name"], q["size"], q["sha"].hex()))
+    for slot in ("member", "member2"):
+        q = m[slot]
+        if q:
+            print("  member %s %d bytes for /Flash/trx  sha256 %s" % (q["name"], q["size"], q["sha"].hex()))
 
 
 def _selftest():
@@ -309,6 +331,19 @@ def _selftest():
     refuses(lambda: pack(bit, app, member=("../registry.u2a", reg)), "a member name with a folder")
     refuses(lambda: pack(bit, app, member=("x" * MEMBER_NAME, reg)), "a member name that does not fit")
     refuses(lambda: pack(bit, app, member=("registry.u2a", b"")), "an empty member")
+    nd = b"U2AP" + bytes((i * 7) & 0xFF for i in range(2001))              # T352 D1: a second member, the network drive library
+    m2 = pack(bit, app, "v", "c", member=("registry.u2a", reg), member2=("netdrives.u2a", nd))
+    p2 = parse(m2)
+    verify(m2, p2)
+    check(member_of(m2, p2) == ("registry.u2a", reg) and member_of(m2, p2, "member2") == ("netdrives.u2a", nd), "two members read back")
+    check(p2["parts"][0]["off"] == parse(mb)["parts"][0]["off"], "the first part where it is with one member: a host up to 0.3.7 reads it")
+    check(p2["member2"]["off"] > p2["parts"][0]["off"] + p2["parts"][0]["size"] and p2["member2"]["off"] < p2["parts"][1]["off"], "the second member between the parts")
+    refuses(lambda: pack(None, app, member=("registry.u2a", reg), member2=("netdrives.u2a", nd)), "a second member with one part")
+    refuses(lambda: pack(bit, app, member2=("netdrives.u2a", nd)), "a second member without a first")
+    o2 = p2["member2"]["off"] + 9
+    bad2 = m2[:o2] + bytes([m2[o2] ^ 1]) + m2[o2 + 1:]
+    refuses(lambda: verify(bad2, parse(bad2)), "a flipped bit of the second member (SHA-256)")
+    check(parse(mb)["member2"] is None, "no second member beside one")
     check(int(re.search(r"#define TXU_MEMBER_HDR +(\d+)u", hh).group(1)) == MEMBER_HDR, "TXU_MEMBER_HDR = MEMBER_HDR")
     check(int(re.search(r"#define TXU_MEMBER_NAME +(\d+)", hh).group(1)) == MEMBER_NAME, "TXU_MEMBER_NAME = MEMBER_NAME")
     check(int(re.search(r"#define TXU_MEMBER_MAX +0x([0-9A-Fa-f]+)u", hh).group(1), 16) == MEMBER_MAX, "TXU_MEMBER_MAX = MEMBER_MAX")
@@ -319,8 +354,10 @@ def _selftest():
     check(re.search(r"^APP_VERSION = (\d+)\.", mk, re.M).group(1) == re.search(r"#define REGAPP_MAJOR +(\d+)", ra).group(1), "APP_VERSION major = REGAPP_MAJOR")
     check(re.search(r"^APP_NAME = (\w+)", mk, re.M).group(1) == re.search(r'#define REGAPP_NAME +"(\w+)"', ra).group(1), "APP_NAME = REGAPP_NAME")
     check(re.search(r"^APP_NEEDS = .*reghost>=(\d+)\.", mk, re.M).group(1) == re.search(r"#define REGHOST_MAJOR +(\d+)", ra).group(1), "reghost need = REGHOST_MAJOR")
-    check(re.search(r'#define REGAPP_FILE +"([^"]+)"', ra).group(1) == "%s/%s" % (re.search(r'#define TXU_MEMBER_DIR +"([^"]+)"', hh).group(1),
-                                                                                re.search(r'#define TXU_MEMBER_REGISTRY +"([^"]+)"', hh).group(1)), "REGAPP_FILE = the member's path")
+    # T358: the paths are the settings block's (coreapp/src/setloc_paths.h); the member's path there is the member's folder and name
+    sl = open(os.path.join(HERE, "..", "coreapp", "src", "setloc_paths.h")).read()
+    check(re.search(r"#define REGAPP_FILE +(\w+)", ra).group(1) == "SETLOC_REGISTRY_APP" and re.search(r"#define TXU_MEMBER_DIR +(\w+)", hh).group(1) == "SETLOC_FLASH_TRX", "REGAPP_FILE and TXU_MEMBER_DIR come from setloc.h")
+    check(re.search(r'#define SETLOC_REGISTRY_APP +SETLOC_FLASH_TRX "/([^"]+)"', sl).group(1) == re.search(r'#define TXU_MEMBER_REGISTRY +"([^"]+)"', hh).group(1), "REGAPP_FILE = the member's path")
     if fails:
         print("txu_pack selftest: %d failed" % len(fails))
         return 1
@@ -335,6 +372,7 @@ def main():
     p.add_argument("--host")
     p.add_argument("--app")
     p.add_argument("--member", help="a file for /Flash/trx (registry.u2a), carried between the header and the first part")
+    p.add_argument("--member2", help="a second file for /Flash/trx (netdrives.u2a, T352 D1), carried between the two parts")
     p.add_argument("--version", required=True)
     p.add_argument("--commit", required=True)
     p.add_argument("--iface-provided", type=int, default=IFACE_PROVIDED)

@@ -6,14 +6,14 @@
   FAT32 or exFAT, writes a 16 MiB file, mounts again and reads the file as `FileSource::read` (`host/app/lib/hostfs.cc`) and
   `FmFile::read` (`coreapp/src/fm_fs.cc`) do: `f_lseek` and `f_read` of at most 32 KiB. It prints the `disk_read` calls and the
   sectors per call.
-- `drv_bench.cc`: `host-app/software/io/sd_card/sd_card.cc` and `sdio.cc`, unchanged, against `tests/hostapp/sdio_fake.h`
-  (one SPI byte per `SDIO_DATA` access, four per 32-bit access). A fake card answers CMD17 with R1 after one byte and the
-  data token after NAC polls. It prints the SPI bytes per sector for one `read` of 64 sectors.
+- `drv_bench.cc`: `host-app/software/io/sd_card/sd_card.cc` and `sdio.cc` against `tests/hostapp/sdio_fake.h` and the fake card of `tests/hostapp/sdcard_fake.h`
+  (one SPI byte per `SDIO_DATA` access, four per 32-bit access). For 1, 8, 64 and 256 sectors and several access / busy times it prints the SPI bytes and
+  commands of one `read` / `write` with one CMD17 / CMD24 per sector (`set_multi_block(false)`) and with CMD18 / CMD25 (T322 5.8).
 
 The time per SPI byte comes from the gateware, not from these programs: `spi.vhd` and `spi_peripheral_io.vhd`
 (see `docs/specs/T322-sd-usb-throughput.md` §5).
 
-Output of 2026-12-17 (`e25d459eb`): all five `fat_bench` rows, and 3 of the 10 lines `drv_bench` prints (an excerpt; `run.sh` shows all):
+Output of 2026-12-17 (`e25d459eb`), `fat_bench` rows, and the `drv_bench` of that day (one CMD17 per sector only; `run.sh` shows today's, with CMD18 and the writes: 33472 bytes and 64 commands for 64 sectors before, 32980 bytes and 2 commands after, 5.8):
 
 ```
 FAT32, 32 KiB reads from 0         cluster  32768 B: 518 disk_read calls, 32774 sectors (file part 32768 sectors, +6), data ok

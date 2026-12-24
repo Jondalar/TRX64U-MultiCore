@@ -38,6 +38,19 @@ fwr_mutant() {   # name, source file name (in $H), sed expression
   grep -q '^FAIL' "$T/fwr/mut_$name.log" || { echo "CONTROL $name: it failed without a red check" >&2; exit 1; }
   echo "control $name: fails as it must ($(grep -c '^FAIL' "$T/fwr/mut_$name.log") check(s) red)"
 }
+fwr_mutant_h() {   # name, header name (in $H), sed expression: the header comes first on the include path; optional: a source name and a sed expression for it too (two layers of one defence)
+  local name="$1" src="$2" expr="$3" d="$T/fwr/mutinc_$1" list=()
+  mkdir -p "$d"
+  sed -e "$expr" "$H/$src" > "$d/$src"
+  cmp -s "$d/$src" "$H/$src" && { echo "CONTROL $name: the sed changed nothing" >&2; exit 1; }
+  for f in "${srcs[@]}"; do
+    if [ -n "${4:-}" ] && [ "$(basename "$f")" = "$4" ]; then sed -e "$5" "$f" > "$d/$4"; cmp -s "$d/$4" "$f" && { echo "CONTROL $name: the second sed changed nothing" >&2; exit 1; }; list+=("$d/$4"); else list+=("$f"); fi
+  done
+  c++ -std=gnu++14 -w -I"$d" "${INC[@]}" -o "$T/fwr/mut_$name" "$TST" "${list[@]}" "$T/sha256.o" 2>&1
+  if "$T/fwr/mut_$name" "$T/fwr" > "$T/fwr/mut_$name.log" 2>&1; then echo "CONTROL $name: the bench PASSED against the mutant" >&2; exit 1; fi
+  grep -q '^FAIL' "$T/fwr/mut_$name.log" || { echo "CONTROL $name: it failed without a red check" >&2; exit 1; }
+  echo "control $name: fails as it must ($(grep -c '^FAIL' "$T/fwr/mut_$name.log") check(s) red)"
+}
 # who may be restored (P2)
 fwr_mutant fwr_any_firmware fwrestore.cc 's/case FWK_FIRMWARE: return known != 0;/case FWK_FIRMWARE: return true;/'
 fwr_mutant fwr_backup_other_chip fwrestore.cc 's/case FWK_BACKUP_COR: return chip \&\& !strcmp(p.flash_id, chip);/case FWK_BACKUP_COR: return true;/'
@@ -58,7 +71,12 @@ fwr_mutant fwr_write_chip_unchecked flashfw.cc 's/if (!fw_flash_check(fl, \&type
 fwr_mutant fw_header_first flashfw.cc 's/write_range(w, FW_APP_ADDR, img.app, img.app_len, true, FWP_APP)/write_range(w, FW_APP_ADDR, img.app, img.app_len, false, FWP_APP)/'
 fwr_mutant fw_bit_before_app flashfw.cc 's/if (do_app \&\& !write_range(w, FW_APP_ADDR, img.app, img.app_len, true, FWP_APP)) {/if (!write_range(w, FW_BIT_ADDR, img.bit, img.bit_len, false, FWP_BIT) || !write_range(w, FW_APP_ADDR, img.app, img.app_len, true, FWP_APP)) {/'
 fwr_mutant fw_no_retry flashfw.cc 's/for (int tries = 0; tries < 3; tries++) {/for (int tries = 0; tries < 1; tries++) {/'
-fwr_mutant fw_no_blank_check flashfw.cc 's/    for (uint32_t off = 0; off < FW_SECTOR; off += FW_PAGE) {$/    for (uint32_t off = 0; off < 0; off += FW_PAGE) {/'
+fwr_mutant fw_no_blank_check flashfw.cc 's/    for (uint32_t off = 0; off < bytes; off += FW_PAGE) {$/    for (uint32_t off = 0; off < 0; off += FW_PAGE) {/'
+# T358 D17: the block erases of the restore write: the blank check covers the whole block, the block stays inside the image's sectors, the header is the last page (the alignment control is in run_flashhealth.sh: the restore's slots start on a 64 KiB boundary, so the greedy order never meets another one)
+fwr_mutant fw_block_blank_first_sector flashfw.cc 's/    for (uint32_t off = 0; off < bytes; off += FW_PAGE) {$/    for (uint32_t off = 0; off < FW_SECTOR; off += FW_PAGE) {/'
+fwr_mutant_h fw_block_unbounded flasherase.h 's/remaining >= FE_BLOCK64/true/;s/remaining >= FE_BLOCK32/true/' flashfw.cc 's/if (unit < 1 || unit > sectors - s || (header_last \&\& s == 0)) {/if (false) {/'
+fwr_mutant_h fw_block_other_chip flasherase.h 's/!strcmp(fl->get_type_string(), "Winbond W25Q128")/true/'
+fwr_mutant fw_block_header_early flashfw.cc 's/            if (header_last \&\& k == 0) {/            if (false) {/'
 fwr_mutant fw_locked_is_started flashfw.cc 's/if (have_before \&\& sector_sum(w.fl, addr, \&after) \&\& after == before) {/if (false) {/'
 fwr_mutant fw_no_readback flashfw.cc 's/if (!region_equals(fl, reg\[k\].addr + off, reg\[k\].p + off, n, \&bad)) {/if (false) {/'
 fwr_mutant fw_tail_kept flashfw.cc 's/if (!clear_tail(w, FW_BIT_ADDR + img.bit_len, bslot, FWP_BIT)) {/if (false) {/'

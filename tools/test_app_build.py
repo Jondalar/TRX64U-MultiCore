@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import app_build as A  # noqa: E402
 import descrec as D  # noqa: E402
+import libtab as L  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, ".."))
 INC = [os.path.join(ROOT, "coreapp", "src")]
@@ -232,6 +233,116 @@ class CoreAppToml(unittest.TestCase):
             if macro != "HW_HAS_ICAP":
                 self.assertIn("#define %s 1" % macro, shared, bb)
         self.assertIn("#define DRV_HAS_icap 1", shared)
+
+
+class Blocks(unittest.TestCase):
+    """T354 D5, D6, S9, S10: the build takes the blocks the record and the sources use, writes the choice with its reasons, and refuses a name that only a block the application
+    does not have provides. Built over a copy of the sources as an SDK package holds them (dry run: nothing is compiled)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import shutil
+        d = cls.sdk = tempfile.mkdtemp()
+        for top in ("src", "inc"):
+            shutil.copytree(os.path.join(ROOT, "coreapp", "src"), os.path.join(d, "base", top, "coreapp", "src"))
+            shutil.copytree(os.path.join(ROOT, "app", "loaders"), os.path.join(d, "base", top, "app", "loaders"))
+        for sub, src in (("libs", "coreapp/libs"), ("gateware", "coreapp/gateware"), ("maps", "app/sdkpkg/maps"), ("tools", "tools")):
+            shutil.copytree(os.path.join(ROOT, src), os.path.join(d, sub), ignore=shutil.ignore_patterns("__pycache__", "*.bin", "test_*", "menusim", "golden"))
+        write(os.path.join(d, "base", "SIZED.txt"), "")
+        write(os.path.join(d, "base", "incdirs.txt"), "coreapp/src\n")
+        # a block of the test: it registers tb.go, owns the prefix tb. and is taken by the table [freeze] only
+        write(os.path.join(d, "base", "src", "coreapp", "src", "tb.cc"), 'void tb_register(OpRegistry &r) { r.add_op("tb.go", 0, 0, 0); r.add_state("tb.state", 0); }\n')
+        write(os.path.join(d, "base", "inc", "coreapp", "src", "tb.h"), "void tb_register(OpRegistry &);\n")
+        write(os.path.join(d, "libs", "blocks.toml"), open(os.path.join(ROOT, "coreapp", "libs", "blocks.toml")).read() +
+              '\n[[block]]\nname = "tb"\nsources = ["tb.cc"]\nheaders = ["tb.h"]\nregister_ops = "tb_register"\nowns = ["tb."]\ntake = { kinds = ["core"], tables = ["rom"] }\n')
+
+    def build(self, desc, extra=""):
+        out = tempfile.mkdtemp()
+        b = tempfile.mkdtemp()
+        text = open(os.path.join(EXAMPLE, "toml_b.toml")).read() + extra
+        write(os.path.join(b, "toml_b.toml"), text)
+        write(os.path.join(b, "desc.toml"), desc)
+        recbin = os.path.join(out, "desc.bin")
+        ex = os.path.dirname(EXAMPLE)
+        for f in ("example.cc", "greet.cc", "greet.h"):
+            write(os.path.join(b, f), open(os.path.join(ex, f)).read())
+        D.apply_sizes(D.toml_loads(text).get("sizes", {}))
+        open(recbin, "wb").write(D.compile_files([("desc.toml", desc)], maps=D.load_maps([os.path.join(self.sdk, "maps"), os.path.join(ex, "gateware")])))
+        a = {"sdk": self.sdk, "toml-a": os.path.join(ex, "gateware", "example.toml"), "toml-b": os.path.join(b, "toml_b.toml"), "out": out, "src": [b],
+             "maps": [os.path.join(ex, "gateware")], "record": recbin, "dry-run": True}
+        A.cmd_build(a)
+        return out
+
+    def test_an_application_without_the_abilities_takes_no_block(self):                  # S9
+        desc = open(os.path.join(EXAMPLE, "desc.toml")).read()
+        out = self.build(desc)
+        self.assertEqual([l.split(":")[0] for l in open(os.path.join(out, "sdkblocks.txt")) if not l.startswith("#")], ["start", "coreloop", "ultimate_rest", "saves", "install", "sound"])   # a core's own life, the Ultimate's REST routes (T354 D16), saves and install by every core; media, hotkeys and roms only when the record uses them; sound: the example's TOML A has audio_master
+        self.assertNotIn("freeze", open(os.path.join(out, "build.mk")).read())
+        self.assertNotIn("freeze_hold", open(os.path.join(out, "lib", "libtab_table.cc")).read())
+
+    def test_the_ultimate_rest_block_is_left_out_by_the_flag(self):                      # T354 D16, issue #505
+        desc = open(os.path.join(EXAMPLE, "desc.toml")).read()
+        self.assertIn("[core]\n", desc)
+        out = self.build(desc.replace("[core]\n", "[core]\nno_ultimate_rest = true\n", 1))
+        names = [l.split(":")[0] for l in open(os.path.join(out, "sdkblocks.txt")) if not l.startswith("#")]
+        self.assertNotIn("ultimate_rest", names)
+        self.assertEqual(names, ["start", "coreloop", "saves", "install", "sound"])      # nothing else changes
+        table = open(os.path.join(out, "lib", "libtab_table.cc")).read()
+        self.assertNotIn("restx", table)                                               # no export slot, no table function: rest.cc finds no table and answers 404
+        self.assertNotIn("restx", open(os.path.join(out, "build.mk")).read() + open(os.path.join(out, "lib", "libtab.mk")).read())
+        on = self.build(desc)                                                          # the default: linked, with its table
+        self.assertIn("restx_table", open(os.path.join(on, "lib", "libtab_table.cc")).read())
+        self.assertIn("restinput_http", open(os.path.join(on, "lib", "libtab.mk")).read())
+
+    def test_the_flag_and_a_source_that_includes_the_block_disagree(self):
+        blocks = L.load(os.path.join(ROOT, "coreapp", "libs", "blocks.toml"), "block")
+        got, why = L.choose(blocks, "core", {"core": {}}, [], {"restx.h": "mylib.cc"})
+        self.assertIn("ultimate_rest", [b["name"] for b in got])
+        self.assertEqual(sum(1 for r in why["ultimate_rest"] if r == "always"), 1)
+        with self.assertRaises(L.LibTabError):
+            L.choose(blocks, "core", {"core": {"no_ultimate_rest": True}}, [], {"restx.h": "mylib.cc"})
+        got, why = L.choose(blocks, "core", {"core": {"no_ultimate_rest": True}}, [], None)
+        self.assertNotIn("ultimate_rest", [b["name"] for b in got])
+        self.assertEqual([b["name"] for b in got], ["start", "coreloop", "saves", "install"])
+
+    def test_sound_follows_the_gateware_the_record_or_a_setting(self):                  # T354 step 2
+        blocks = L.load(os.path.join(ROOT, "coreapp", "libs", "blocks.toml"), "block")
+        names = lambda **k: [b["name"] for b in L.choose(blocks, "core", k.pop("rec", {}), k.pop("names", []), None, **k)[0]]
+        self.assertNotIn("sound", names())                                              # no audio_master in the TOML A, nothing in the record: no Volume, no Tone
+        self.assertIn("sound", names(drivers={"audio_master"}))
+        self.assertIn("sound", names(names=["volume.change"]))
+        self.assertIn("sound", names(rec={"cset": [{"key": "Volume"}]}))
+        self.assertIn("sound", names(rec={"core": {"own_volume": True}}))               # TRX64U: no audio_master, own_volume + no_tone: the base registered volume.apply, volume.change and tone.apply for it
+        self.assertIn("sound", names(rec={"core": {"no_tone": True}}))
+
+    def test_a_core_with_its_own_start_does_not_take_the_base_start(self):
+        got, why = L.choose(L.load(os.path.join(ROOT, "coreapp", "libs", "blocks.toml"), "block"), "core", {}, [], None, start="own")
+        self.assertEqual([b["name"] for b in got], ["coreloop", "ultimate_rest", "saves", "install"])
+
+    def test_a_host_takes_no_block_of_a_core(self):                                    # T354 step 1: the host's link has none of the core's own life
+        got, why = L.choose(L.load(os.path.join(ROOT, "coreapp", "libs", "blocks.toml"), "block"), "host", None, [], None, start="own")
+        self.assertEqual(got, [])
+        with self.assertRaises(L.LibTabError):                                         # a host source that includes a core's header is refused with the file
+            L.choose(L.load(os.path.join(ROOT, "coreapp", "libs", "blocks.toml"), "block"), "host", None, [], {"run.h": "hostui.cc"}, start="own")
+
+    def test_a_table_of_the_record_takes_its_block_and_says_why(self):
+        desc = open(os.path.join(EXAMPLE, "desc.toml")).read().replace("[[area]]", "[video]\n\n[freeze]\nreg_status = 0\nmask = 0\ntimeout_ms = 200\n\n[[area]]", 1)
+        out = self.build(desc)
+        self.assertIn("freeze: the record has [freeze]", open(os.path.join(out, "sdkblocks.txt")).read())
+        self.assertIn("freeze.cc freeze_block.cc", open(os.path.join(out, "build.mk")).read())
+        self.assertIn("freeze_hold, freeze_frozen, freeze_release", open(os.path.join(out, "lib", "libtab_table.cc")).read())
+
+    def test_a_name_that_only_an_absent_block_provides_is_refused_with_the_row_and_the_block(self):     # S10
+        desc = open(os.path.join(EXAMPLE, "desc.toml")).read() + '\n[[task]]\nlabel = "Go there"\nop = "tb.go"\n'
+        with self.assertRaises(A.BuildError) as e:
+            self.build(desc)
+        self.assertIn('task "Go there": the operation "tb.go" needs the block "tb"', str(e.exception))
+        # with the table the block is taken for, the same record builds
+
+    def test_a_name_nobody_here_knows_is_the_cores_own_and_is_let_through(self):
+        desc = open(os.path.join(EXAMPLE, "desc.toml")).read() + '\n[[task]]\nlabel = "Mine"\nop = "mine.go"\n'
+        out = self.build(desc)
+        self.assertTrue(os.path.isfile(os.path.join(out, "build.mk")))
 
 
 class Flags(unittest.TestCase):

@@ -32,11 +32,15 @@ TST="$ROOT/tests/hostapp/test_flashhealth.cc"
 FFO=("$D/ffc/ff.o" "$D/ffc/ffunicode.o" "$D/ffc/ffsystem.o")
 build() {   # out, then the sources (the code under test)
   local out="$1"; shift
-  c++ -std=gnu++14 -O2 -w -DFH_DDR2_BASE=fh_bench_ddr2 "${INC[@]}" -o "$out" "$TST" "$@" "${FFO[@]}" "$T/sha256.o" 2>&1
+  c++ -std=gnu++14 -O2 -w -DFH_DDR2_BASE=fh_bench_ddr2 ${MUTINC:+-I"$MUTINC"} "${INC[@]}" -o "$out" "$TST" "$@" "${FFO[@]}" "$T/sha256.o" 2>&1
 }
-srcs=("$H/flashhealth.cc" "$H/fatwalk.cc" "$H/guard.cc" "$H/flashfw.cc" "$H/flashhealth_board.cc" "$H/guard_board.cc" "$H/flashgate.cc")
+srcs=("$H/flashhealth.cc" "$H/fatwalk.cc" "$H/guard.cc" "$H/flashfw.cc" "$H/flashhealth_board.cc" "$H/guard_board.cc" "$H/flashgate.cc" "$H/corecopy.cc" "$H/corerec.cc")
 build "$D/test_flashhealth" "${srcs[@]}"
 "$D/test_flashhealth"
+# T358 D17: the volume's place on the chip. The bench's default (0xF000) puts the first slot on a 64 KiB boundary; these two runs put the drive where it is not (a block of the chip then
+# starts inside a slot), and at a block boundary: the audits (inside the sectors the copy rewrites, none twice, aligned at the CHIP's address) hold for every one
+FH_CHIP_BASE=0x0 "$D/test_flashhealth" t358b t358h t358bl t358bc t358c t358w
+FH_CHIP_BASE=0x7000 "$D/test_flashhealth" t358b t358h t358bl t358bc t358c t358w
 [ -z "${FH_NO_CONTROLS:-}" ] || { echo "run_flashhealth: the bench only (FH_NO_CONTROLS), the controls were not run"; exit 0; }
 fh_control() {   # name, source file name (in $H), sed expression, the tests that cover it (test_flashhealth's names)
   local name="$1" src="$2" expr="$3" bad="$D/mut_$1.cc" list=()
@@ -130,4 +134,50 @@ fh_control fh_wait_ignores_medium flashhealth_board.cc 's/        if (any_medium
 fh_control fh_torn_never_settled flashhealth_board.cc 's/^        fh_torn_settle(io, h.torn_seen); .*$/        ;/' f18b6w
 # review 2026-12-19 M3 (a delete): a file that stays on the drive is no success (the old `return stamp || app || bit`)
 fh_control fh_delcopy_stamp_only flashhealth.cc 's/    const bool kept = file_there(io, FH_PATH_APP) || file_there(io, FH_PATH_BIT);/    const bool kept = false;/' q10
+# T358 part A (the core record, one erase per sector at a core switch): the order of a copy, the trust rule, the writes that must not happen
+# the record is destroyed before anything of a slot changes (the cores of the cut sweeps start alike, so only the order keeps a half copy from being believed)
+fh_control fh_t358_no_destroy corecopy.cc 's/^    memset(pg, 0, 4);.*$/    ;/' t358c t358bc
+# the record comes before the application slot is written
+fh_control fh_t358_record_early corecopy.cc 's/^    for (int part = 0; part < (c.app_len ? 2 : 1); part++) {/    if (c.ident \&\& c.app_len) cc_finish(io, c.ident, c.app_len, c.bit, c.bit_len, c.app, why); for (int part = 0; part < (c.app_len ? 2 : 1); part++) {/' t358c
+# the begin does not destroy the record (the copy writes its slots over a record that still names the old core)
+fh_control fh_t358_begin_keeps corecopy.cc 's/^    if (!drop_p(io, p, why)) {/    if (false) {/' t358c t358bc
+# a slot made again keeps the record: the file removed by a person, the slot made new at the same sectors, a copy that makes the slot (the create path of fh_write_slot) and the check's make
+fh_control fh_t358_create_keeps_record flashhealth.cc 's/^        if (!cc_drop(io, why)) {  .*$/        if (false) {/;s/^        if (f \&\& !cc_drop(io, why)) {/        if (false) {/' t358c
+fh_control fh_t358_makeslot_keeps_record flashhealth.cc 's/^    if (q != FH_SLOT_REC \&\& !cc_drop(io, \&dw)) {  .*$/    if (false) {/;s/^    return made \&\& (q == FH_SLOT_REC || cc_drop(io, \&dw));.*$/    return made;/;s/^    if (!cc_drop(io, \&dw)) {  .*$/    if (false) {/' t358s
+# the trust rule: an older host's stamp file makes the record unbelieved, and goes with the first copy of this host
+fh_control fh_t358_stm_believed corerec.cc 's/^    if (io.old_stamp \&\& io.old_stamp(io.ctx)) {/    if (false) {/' t358o
+fh_control fh_t358_stm_stays corecopy.cc 's/^        io.fs->remove(FH_PATH_STAMP);.*$/        ;/' t358o
+fh_control fh_t358_sample_ignored corerec.cc 's/^    if (c != bc) {/    if (false) {/;s/^        if (c != ac) {/        if (false) {/' t358o
+# one erase per sector: the data is written by sector (not through FatFS), the record is programmed into the blank rest of the sector (no second erase)
+fh_control fh_t358_fatfs_write flashhealth.cc 's/^        if (attempted) {/        if (false) {/' t358w
+fh_control fh_t358_finish_erases corecopy.cc 's/^    if (all_ff(cur, sizeof(cur))) {/    if (false) {/' t358w
+# Protect Flash: a refused erase is seen (a start that went on over silently dropped programs would end with a record that claims success, or none and no word)
+fh_control fh_t358_erase_unchecked flashhealth_board.cc 's/^                    if (b\[i\] != 0xFF) {/                    if (false) {/;s/if (fl->read_page(page, now) \&\& !memcmp(now, want, 256)) {/if (true) {/' t358l   # the page read-back alone would catch a refused erase too: both go
+# the in-place write stays inside whole sectors of its slot; a page that did not take fails the copy; a restore does not bring the record back before the application slot is there
+fh_control fh_t358_slot_bounds corecopy.cc 's/ || (slot_bytes % SEC) || (len + SEC - 1) \/ SEC \* SEC > slot_bytes//' t358g
+fh_control fh_t358_no_page_verify flashhealth_board.cc 's/if (fl->read_page(page, now) \&\& !memcmp(now, want, 256)) {/if (true) {/' t358g
+fh_control fh_t358_restore_keeps_record flashhealth.cc 's/^            if (ok \&\& !strcmp(path, FH_PATH_BIT)) {/            if (false) {/' t358s
+# T358 D17 (block erases of the copy into the flash): the unit never reaches past the sectors the copy rewrites, the alignment is the chip's, the chip is the one whose commands are known,
+# the whole block is read back, the blocks are used at all, and the order that protects against a cut (the record destroyed first) holds with block erases too
+fh_control_h() {   # name, header (in $H), sed expression on it, a source's name or - , a sed expression on it or - , then the tests that cover it (the header comes first on the include path)
+  local name="$1" hdr="$2" expr="$3" src="$4" sexpr="$5" d="$D/mutinc_$1" list=()
+  shift 5
+  [[ -z "${FH_CONTROLS:-}" || "$name" =~ $FH_CONTROLS ]] || return 0
+  mkdir -p "$d"
+  sed -e "$expr" "$H/$hdr" > "$d/$hdr"
+  cmp -s "$d/$hdr" "$H/$hdr" && { echo "CONTROL $name: the sed changed nothing" >&2; exit 1; }
+  for f in "${srcs[@]}"; do
+    if [ "$src" != "-" ] && [ "$(basename "$f")" = "$src" ]; then sed -e "$sexpr" "$f" > "$d/$src"; cmp -s "$d/$src" "$f" && { echo "CONTROL $name: the second sed changed nothing" >&2; exit 1; }; list+=("$d/$src"); else list+=("$f"); fi
+  done
+  MUTINC="$d" build "$D/mut_$name" "${list[@]}" || { echo "CONTROL $name: the mutant does not build" >&2; exit 1; }
+  if "$D/mut_$name" "$@" > "$D/mut_$name.log" 2>&1; then echo "CONTROL $name: the bench PASSED against the mutant" >&2; exit 1; fi
+  grep -q '^FAIL' "$D/mut_$name.log" || { echo "CONTROL $name: it failed without a red check" >&2; exit 1; }
+  echo "control $name: fails as it must ($(grep -c '^FAIL' "$D/mut_$name.log") check(s) red)"
+}
+fh_control_h fh_t358_blk_unbounded flasherase.h 's/remaining >= FE_BLOCK64/true/;s/remaining >= FE_BLOCK32/true/' corecopy.cc 's/ || unit > total - a || ((off + a) % SEC)) {/ || ((off + a) % SEC)) {/' t358b
+fh_control_h fh_t358_blk_other_chip flasherase.h 's/!strcmp(fl->get_type_string(), "Winbond W25Q128")/true/' - - t358b
+fh_control fh_t358_blk_volume_aligned flashhealth_board.cc 's/return fe_unit(g_vol.fl, g_vol.start + off, remaining);/return fe_unit(g_vol.fl, off, remaining);/' t358b t358bc
+fh_control fh_t358_blk_verify_first flashhealth_board.cc 's/        for (uint32_t s = 0; s < bytes; s += 4096) {/        for (uint32_t s = 0; s < 4096; s += 4096) {/' t358h
+fh_control fh_t358_blk_not_used corecopy.cc 's/        uint32_t unit = io.raw->erase_unit(off + a, total - a);/        uint32_t unit = SEC;/' t358b
+fh_control fh_t358_blk_misaligned_unit flashhealth_board.cc 's/return fe_unit(g_vol.fl, g_vol.start + off, remaining);/return fe_unit(g_vol.fl, g_vol.start + off, remaining) == 4096 ? 4096 : fe_unit(g_vol.fl, (g_vol.start + off) \& ~65535u, remaining);/' t358b
 echo "run_flashhealth: ok"

@@ -5,6 +5,7 @@
 #include "fwrestore.h"
 #include "fwconfirm.h"
 #include "flash.h"
+#include "flasherase.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -64,8 +65,11 @@ public:
     int protect_sector;           // an erase of this sector changes nothing
     int page_size_v, sector_size_v;
     bool needs_erase;
+    int64_t ops_left;             // T358 D17: operations (erase, block erase, program) still taking effect; -1: all. The next one is the cut
+    bool tear, dead;              // the cut leaves garbage (a block erase: its first half blank, the rest garbage); dead: the power is gone
+    std::vector<uint8_t> wear;    // erases per 4 KiB sector (sector and block erases)
     int disturb_after, disturb_addr;   // after this many programs one bit at disturb_addr changes (a program disturb): only a read of the whole region finds it
-    FakeFlash() : type("Winbond W25Q128"), mem(16 << 20, 0xFF), erases(0), programs(0), reads(0), drop_once_page(-1), bad_page(-1), protect_sector(-1), page_size_v(256), sector_size_v(4096), needs_erase(true), disturb_after(-1), disturb_addr(0) { }
+    FakeFlash() : type("Winbond W25Q128"), mem(16 << 20, 0xFF), erases(0), programs(0), reads(0), drop_once_page(-1), bad_page(-1), protect_sector(-1), page_size_v(256), sector_size_v(4096), needs_erase(true), ops_left(-1), tear(false), dead(false), wear(4096, 0), disturb_after(-1), disturb_addr(0) { }
     const char *get_type_string(void) { return type.c_str(); }
     int get_page_size(void) { return page_size_v; }
     int get_sector_size(int) { return sector_size_v; }
@@ -74,9 +78,13 @@ public:
     bool erase_sector(int s)
     {
         Op o = { 'E', s };
+        if (dead) return true;
         log.push_back(o);
         if (s < 0 || s >= (int)(mem.size() / 4096)) return false;
+        if (ops_left == 0) { dead = true; if (tear) memset(&mem[(size_t)s * 4096], 0x5A, 4096); return true; }
+        if (ops_left > 0) ops_left--;
         erases++;
+        wear[s]++;
         if (s == protect_sector) return true;                 // it says yes, and nothing changes
         memset(&mem[(size_t)s * 4096], 0xFF, 4096);
         return true;
@@ -85,7 +93,10 @@ public:
     bool write_page(int p, const void *b)
     {
         Op o = { 'P', p };
+        if (dead) return true;
         log.push_back(o);
+        if (ops_left == 0) { dead = true; if (tear) for (int i = 0; i < 32; i++) mem[(size_t)p * 256 + i] &= ((const uint8_t *)b)[i]; return true; }
+        if (ops_left > 0) ops_left--;
         programs++;
         if (p == bad_page) return true;                       // accepted, never stored
         if (p == drop_once_page) { drop_once_page = -1; return true; }
@@ -94,6 +105,25 @@ public:
         if (programs == disturb_after) mem[disturb_addr] ^= 1;
         return true;
     }
+    // the chip's block erase (flasherase.h): the commands of the port, one operation of the log ('B', the sector it starts at) and of the cut
+    bool block(uint32_t addr, uint32_t bytes)
+    {
+        if (dead) return true;
+        if (addr % bytes || (bytes != 32768 && bytes != 65536) || (size_t)addr + bytes > mem.size()) return false;
+        Op o = { 'B', (int)(addr / 4096) };
+        log.push_back(o);
+        blocks.push_back(addr);
+        blocks.push_back(bytes);
+        if (ops_left == 0) { dead = true; if (tear) { memset(&mem[addr], 0xFF, bytes / 2); memset(&mem[addr + bytes / 2], 0x5A, bytes / 2); } return true; }
+        if (ops_left > 0) ops_left--;
+        erases += (int)(bytes / 4096);
+        for (uint32_t k = 0; k < bytes; k += 4096) wear[(addr + k) / 4096]++;
+        if (protect_sector >= 0 && (uint32_t)protect_sector * 4096 >= addr && (uint32_t)protect_sector * 4096 < addr + bytes) return true;     // a locked chip refuses the whole block: nothing changes
+        memset(&mem[addr], 0xFF, block_half ? bytes / 2 : bytes);
+        return true;
+    }
+    bool block_half = false;         // a block erase that takes only its first half
+    std::vector<uint32_t> blocks;    // (address, bytes) of every block erase
     void fill(uint32_t addr, const Bytes &v) { memcpy(&mem[addr], v.data(), v.size()); }
 };
 
@@ -385,6 +415,117 @@ static void t_write_faults()
     { Staged v = stage(load("vendor.cfw")); FakeFlash f; CHECK(v.ok && v.img.axss == 0 && fw_write(&f, v.img, 0, 0, &r) && fw_flash_equals(&f, v.img)); }
 }
 
+static FakeFlash *g_blk;
+static bool blk_hook(uint32_t a, uint32_t b) { return g_blk && g_blk->block(a, b); }
+
+// T358 D17: the same write with block erases (the port of the board is the hook). The checks of t_write (what the flash holds, what stays, the order of the application's header), every
+// sector erased once, the lock refusing a block, and the power cut at every Nth operation: the application's first page is the last thing written, so no cut before it leaves a header
+// the boot ROM would take.
+static void t_write_blocks()
+{
+    printf("-- T358 D17 the restore write in blocks\n");
+    Staged s = stage(load("vendor.cfw"));
+    CHECK(s.ok);
+    if (!s.ok) return;
+    Bytes old_bit = pattern(s.img.bit_len + 20000, 0x21), old_app = pattern(s.img.app_len + 30000, 0x44), drive = pattern(0x20000, 0x77);
+    fe_block_hook() = blk_hook;
+    {
+        FakeFlash f;
+        g_blk = &f;
+        f.fill(FW_BIT_ADDR, old_bit); f.fill(FW_APP_ADDR, old_app); f.fill(0x400000, drive); f.fill(0xFE8000, pattern(0x18000, 0x31));
+        FwWriteResult r;
+        CHECK(fw_write(&f, s.img, 0, 0, &r) && r.ok && fw_flash_equals(&f, s.img));
+        CHECK(!memcmp(&f.mem[FW_APP_ADDR], s.img.app, s.img.app_len) && !memcmp(&f.mem[FW_BIT_ADDR], s.img.bit, s.img.bit_len));
+        bool blank = true;
+        for (uint32_t a = (s.img.bit_len + 255) & ~255u; a < FW_BIT_SLOT_FULL; a++) blank &= f.mem[a] == 0xFF;
+        CHECK(blank);
+        CHECK(!memcmp(&f.mem[0x400000], drive.data(), drive.size()) && !memcmp(&f.mem[0xFE8000], pattern(0x18000, 0x31).data(), 0x18000));
+        uint32_t app_sectors = (s.img.app_len + 4095) / 4096, bit_sectors = (s.img.bit_len + 4095) / 4096;
+        // every sector of the two images erased once, the tail of the old bitstream (not blank) once, nothing else
+        int twice = 0, in_app = 0, in_bit = 0, other = 0;
+        for (uint32_t k = 0; k < 4096; k++) {
+            twice += f.wear[k] > 1;
+            if (f.wear[k] && k * 4096 >= FW_APP_ADDR && k * 4096 < FW_APP_ADDR + FW_APP_SLOT) in_app++;
+            else if (f.wear[k] && k * 4096 < FW_BIT_SLOT_FULL) in_bit++;
+            else if (f.wear[k]) other++;
+        }
+        const int want_tail = (int)((s.img.bit_len + 20000 - 1) / 4096) - (int)bit_sectors + 1;
+        CHECK(twice == 0 && other == 0 && in_app == (int)app_sectors && in_bit == (int)bit_sectors + want_tail);
+        size_t nblk = f.blocks.size() / 2, cmds = 0;
+        for (size_t i = 0; i < f.log.size(); i++) cmds += f.log[i].kind == 'E' || f.log[i].kind == 'B';
+        for (size_t i = 0; i < f.blocks.size(); i += 2) CHECK(f.blocks[i] % f.blocks[i + 1] == 0);
+        CHECK(nblk > 0 && cmds + 10 < (size_t)(app_sectors + bit_sectors + want_tail));      // this image is small (30 + 3 sectors): the board's are 500 and more
+        printf("  %u + %u sectors (+ %d of the old tail) in %zu erase commands (%zu of them blocks)\n", app_sectors, bit_sectors, want_tail, cmds, nblk);
+        // the header: the first erase of the application region covers its first sector, and its first page is the last one programmed of the application; the bitstream comes after
+        int first_app_erase = -1, last_app_prog = -1, hdr_prog = -1, first_bit_op = -1;
+        for (size_t i = 0; i < f.log.size(); i++) {
+            const FakeFlash::Op &o = f.log[i];
+            uint32_t a = o.kind == 'P' ? (uint32_t)o.arg * 256 : (uint32_t)o.arg * 4096;
+            bool app = a >= FW_APP_ADDR && a < FW_APP_ADDR + FW_APP_SLOT;
+            if (o.kind != 'P' && app && first_app_erase < 0) first_app_erase = (int)i;
+            if (o.kind == 'P' && app) { last_app_prog = (int)i; if (a == FW_APP_ADDR) hdr_prog = (int)i; }
+            if (!app && first_bit_op < 0) first_bit_op = (int)i;
+        }
+        CHECK(f.log[first_app_erase].arg * 4096 == (int)FW_APP_ADDR && hdr_prog == last_app_prog && first_bit_op > last_app_prog);
+        // the cut sweep: before the header page is written the first page of the application is not the new one
+        const int total = (int)f.log.size();
+        int bad = 0, cuts = 0;
+        for (int tear = 0; tear < 2; tear++) {
+            for (int k = 0; k < total; k += 53) {
+                FakeFlash g;
+                g_blk = &g;
+                g.fill(FW_BIT_ADDR, old_bit); g.fill(FW_APP_ADDR, old_app);
+                g.ops_left = k; g.tear = tear;
+                FwWriteResult rr;
+                fw_write(&g, s.img, 0, 0, &rr);
+                cuts++;
+                if (k <= last_app_prog && !memcmp(&g.mem[FW_APP_ADDR], s.img.app, 256)) bad++;     // a valid new header before the application is whole
+                if (k > last_app_prog + 1 && memcmp(&g.mem[FW_APP_ADDR], s.img.app, s.img.app_len)) bad++;   // after it, the application is whole
+            }
+        }
+        CHECK(bad == 0);
+        printf("  %d cuts (both models, every 53rd operation of %d): the header is the last thing written\n", cuts, total);
+    }
+    // a locked chip refuses the first block erase and keeps its data: nothing was written (started false), the text names the lock; the same refusal a block later is a half-written flash
+    {
+        FakeFlash f;
+        g_blk = &f;
+        f.fill(FW_APP_ADDR, pattern(s.img.app_len, 0x66));
+        f.protect_sector = (int)(FW_APP_ADDR / 4096);
+        FwWriteResult r;
+        CHECK(!fw_write(&f, s.img, 0, 0, &r) && !r.ok && !r.started && r.phase == FWP_APP && strstr(r.why, "locked") && strstr(r.why, "power") && f.programs == 0);
+        CHECK(!memcmp(&f.mem[FW_APP_ADDR], pattern(s.img.app_len, 0x66).data(), s.img.app_len));
+        FakeFlash h;
+        g_blk = &h;
+        h.fill(FW_APP_ADDR, pattern(s.img.app_len, 0x66));
+        h.protect_sector = (int)(FW_APP_ADDR / 4096) + 20;          // inside the second block (a 32 KiB one)
+        CHECK(!fw_write(&h, s.img, 0, 0, &r) && r.started && strstr(r.why, "erase did not take"));
+    }
+    // a block erase that takes only its first half: the blank check covers the whole block
+    {
+        FakeFlash f;
+        g_blk = &f;
+        f.fill(FW_APP_ADDR, pattern(s.img.app_len, 0x66));
+        f.block_half = true;
+        FwWriteResult r;
+        CHECK(!fw_write(&f, s.img, 0, 0, &r) && r.started && strstr(r.why, "erase did not take"));
+    }
+    // another chip: no block erase at all (the type string is the gate)
+    {
+        FakeFlash f;
+        f.type = "Winbond W25Q64";
+        g_blk = &f;
+        FwWriteResult r;
+        CHECK(!fw_write(&f, s.img, 0, 0, &r) && f.blocks.empty());
+        FakeFlash e;
+        e.type = "Infineon S25FL128L";
+        g_blk = &e;
+        CHECK(!fe_fast(&e));
+    }
+    fe_block_hook() = 0;
+    g_blk = 0;
+}
+
 static void t_chip()
 {
     FakeFlash f;
@@ -449,6 +590,7 @@ int main(int argc, char **argv)
     t_gate();
     t_write();
     t_write_faults();
+    t_write_blocks();
     t_chip();
     t_confirm();
     printf("test_fwrestore: %d failed\n", fails);

@@ -219,6 +219,8 @@ When a `.txu` of the matching update is on an SD card or a USB stick, the host w
 
 6.8.2 **D** downloads and checks the `.txu` and does not start the update. The note reads `Downloaded and checked: <path>`. Install it later with **U** in the File Browser (9.3).
 
+6.8.3 If the flash is still protected from the last core, the host asks before the download: `Sorry, the flash is protected. Deactivate and reboot?` **RETURN** restarts the board, then start the update again. If `Protect Flash from updates` is `on` and the flash is not locked, it asks `Sorry, the flash is protected.` and `Deactivate once and update?` **RETURN** starts the download and the update, nothing is restarted; **<-** leaves (8.5.8).
+
 > **WARNING** The update of the host writes the flash of the board and restarts the board. Read 9.1 before you answer the questions.
 
 ## 6.9 What the host keeps

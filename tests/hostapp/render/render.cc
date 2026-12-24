@@ -2,6 +2,7 @@
 // nearest like the pixel layer's scale 2:  tests/hostapp/render/run.sh <outdir>
 #include <functional>
 #include "../host_rig.h"                    // T236 D12: the stubbed firmware, the native layer, PNG and CHECK, shared with tools/menusim
+#include "host_core_dl.h"                      // T356 S4: HcDlView
 #define BM_STR_(x) #x
 #define BM_STR(x) BM_STR_(x)                  // T347: BOOT_MAX as text, for the "Menu full (n/n)" lines
 static char D[16384];
@@ -141,26 +142,30 @@ static void scenarios(const char *out)
         hostui_test_fm_demo(3, 0);
     }
     CHECK(strstr(hostui_test_start_err(), "bench: no hardware") && !strstr(hostui_test_start_err(), "Press R"));   // a file started once is no entry
-    {   // T164 (board 2026-11-01): the start's bar covers the whole start and never goes back, so it stands above 0 while a large core reloads the FPGA
+    {   // T164, T356 D1-D3: the start's bar is one running sum over the copy's bytes and never goes back; the steps that count no bytes show their text and no bar
         hostui_test_browse_keep("/Usb0/cores");
         for (int i = 0; i < 3; i++) hostui_test_key(KEY_DOWN);
         g_stage_all = true; g_bar_out = out;
         hostui_test_key('s');
         g_stage_all = false;
-        int back = 0, grew = 0, last = -1;
+        int back = 0, grew = 0, last = 0, none_shown = 0, bar_missing = 0;
         for (int i = 0; i < g_bar_n; i++) {
             printf("start bar: step %d %3d%%  fill %d of %d px\n", g_bar_step[i], g_bar_pct[i], g_bar_fill[i], g_bar_track);
+            if (g_bar_pct[i] < 0) {
+                none_shown += g_bar_fill[i] != 0;                                // no bytes counted: no bar
+                continue;
+            }
+            bar_missing += g_bar_pct[i] > 0 && g_bar_fill[i] == 0;
             if (g_bar_fill[i] < last) back++;
-            if (g_bar_fill[i] > last && last >= 0) grew++;
+            if (g_bar_fill[i] > last) grew++;
             last = g_bar_fill[i];
         }
-        CHECK(g_bar_n >= 15 && g_bar_track > 100);
-        CHECK(back == 0);                                                       // no step takes the bar back
-        CHECK(g_bar_fill[g_bar_n - 1] >= g_bar_track * 3 / 4);                  // "Jump; the application starts its core": the bar is not at 0
-        CHECK(grew >= g_bar_n - 6);                                             // it moves with the reports (a new step's first report stands where the last one ended)
-        int jump0 = 0;
-        for (int i = 0; i < g_bar_n; i++) if (g_bar_step[i] == STEPS - 1 && g_bar_pct[i] == 0) jump0 = g_bar_fill[i];
-        CHECK(jump0 > 0);                                                       // the very report of the jump (percent 0) already shows the bar above 0
+        CHECK(g_bar_n >= 10 && g_bar_track > 100);
+        CHECK(back == 0 && bar_missing == 0);                                    // no report takes the bar back, none that counts leaves it out
+        CHECK(none_shown == 0);                                                  // the check, the hand-over and the restart: text only
+        CHECK(last >= g_bar_track * 9 / 10);                                     // the last value of the copy fills the bar
+        CHECK(grew >= 5);
+        CHECK(g_bar_pct[g_bar_n - 1] < 0 && g_bar_fill[g_bar_n - 1] == 0);       // the restart: no bar
     }
     // T101 S10 (a)+(b): the next start trusts it (no byte of a part), and a different size / mtime / header marks it, never drops it
     {
@@ -575,6 +580,8 @@ static void scenarios_lc(const char *out)
 // The format itself is faked here (media_format above); what is under test is the UI around it: what is asked, in what order, and that nothing starts
 // without the whole act. The real format runs in tests/hostapp/test_exfatfmt.cc.
 extern int hostui_test_fm_page(char *out, int max);
+extern void hostui_test_keys(const int *keys, int n);
+extern int hostui_test_fm_bar(void);
 extern int hostui_test_fmt_runs(void);
 extern bool hostui_test_fmt_active(void);
 extern void hostui_test_browse_media(void);
@@ -1601,7 +1608,7 @@ static void scenarios_t139(const char *out)
     g_state_set = false;
     hostui_test_init("default=0\ncore=/SD/cores/trx64.cor|C64||0\n");
     hostui_test_key(KEY_F8);
-    CHECK(has("view=4 ") && has("foot='UP/DOWN select    LEFT/RIGHT or RETURN change    1-4 tab    V picture    C colour test'"));
+    CHECK(has("view=4 ") && has("foot='UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab    V picture    C colour test'"));
     char se[1024];
     hostui_test_settings(se, sizeof(se));
     CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
@@ -3638,9 +3645,9 @@ static void scenarios_t328(const char *out)
     // S4, S5, S8, S9, S10: the tabs
     {
         hostui_test_key(KEY_F8);
-        static const int want_n[4] = { 11, 5, 7, 3 };   // T331 P5: tab 2 has the NTP row
+        static const int want_n[HC_SET_TABS] = { 11, 5, 7, 3, 1 };   // T331 P5: tab 2 has the NTP row
         bool strip = true, rows = true, sel = true, nogap = true, info = true;
-        for (int tab = 1; tab <= 4; tab++) {
+        for (int tab = 1; tab <= HC_SET_TABS; tab++) {
             hostui_test_key('0' + tab);
             std::string d = rows_of("settings");
             char mk[40];
@@ -3826,6 +3833,7 @@ static void scenarios_t152(const char *out)
     };
     fresh();
     // ---- F8: the two rows (D7, D8)
+    g_prot_on = true;                                              // the setting on: the rig's default is off (#499: an update asks first when it is on)
     hostui_test_view(4);
     CHECK(set_pick("Protect Flash from updates"));                 // tab 3
     hostui_test_settings(buf, sizeof(buf));
@@ -3871,6 +3879,7 @@ static void scenarios_t152(const char *out)
     CHECK(g_jump_calls == jumps && strstr(hostui_test_start_err(), "the flash could not be protected") && strstr(hostui_test_start_err(), "nothing was started"));
     g_lock_fail = false;
     g_legacy_ok = false;
+    g_prot_on = false;                                                                               // #499: the updates of the scenarios below run with the setting off (their question is the update's own)
     // ---- S4: who is offered which key
     fw_pick("/Usb0/upd", "both.txu");
     CHECK(strstr(hostui_test_foot(), "U update") && !strstr(hostui_test_foot(), "R restore") && !strstr(hostui_test_foot(), "P package") && !strstr(hostui_test_foot(), "S start"));
@@ -4348,16 +4357,16 @@ static void modes_pages(const char *out)
         MCHECK(!strcmp(hostui_test_net_text(98), "on, port 21, password set"));
         g_ftp = { true, FTPSTATE_PORT, false }; hostui_test_chips(true);
         hostui_test_view(4);
-        for (int tab = 1; tab <= 4; tab++) {   // S9 (R1, R2), T328 D4: every tab of F8 in turn (the digit first: the last tab persists, as the core app's areas); every row selected in turn: the rows, the info text and the note lie inside the page, none over another
+        for (int tab = 1; tab <= HC_SET_TABS; tab++) {   // S9 (R1, R2), T328 D4: every tab of F8 in turn (the digit first: the last tab persists, as the core app's areas); every row selected in turn: the rows, the info text and the note lie inside the page, none over another
             char tn[24];
             hostui_test_key('0' + tab);
             snprintf(tn, sizeof(tn), "settings-tab%d", tab);
             page(tn);
             int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0, first_y1 = 0;
 #if HOSTAPP_FLASH_LOCK
-            const int want_rows[] = { 11, 5, 7, 3 };   // T331 P5: tab 2 has the NTP row
+            const int want_rows[HC_SET_TABS] = { 11, 5, 7, 3, 1 };   // T331 P5: tab 2 has the NTP row
 #else
-            const int want_rows[] = { 11, 5, 6, 3 };
+            const int want_rows[HC_SET_TABS] = { 11, 5, 6, 3, 1 };
 #endif
             MCHECK(hostui_test_set_geo(-3, &px1, &py1, &px2, &py2));
             if (tab == 1) {                                               // the Boot behaviour note is up: it stands in place of the info text, not over it
@@ -4367,8 +4376,8 @@ static void modes_pages(const char *out)
             }
             for (int i = 0; hostui_test_set_geo(i, &x1, &y1, &x2, &y2); i++) { if (!nrows) first_y1 = y1; nrows++; last_y2 = y2; MCHECK(y2 <= py2); }
             MCHECK(nrows == want_rows[tab - 1]);
-            {   // the tab strip: all four tabs inside the page, side by side, above the data boxes and the rows; the divider between the options and the actions; the data boxes of tab 2 between strip and rows
-                int tx1[4], ty1[4], tx2[4], ty2[4], strip_y2 = 0;
+            {   // the tab strip: all tabs inside the page, side by side, above the data boxes and the rows; the divider between the options and the actions; the data boxes of tab 2 between strip and rows
+                int tx1[HC_SET_TABS], ty1[HC_SET_TABS], tx2[HC_SET_TABS], ty2[HC_SET_TABS], strip_y2 = 0;
                 for (int k = 0; k < HC_SET_TABS; k++) {
                     MCHECK(hostui_test_set_geo(-10 - k, &tx1[k], &ty1[k], &tx2[k], &ty2[k]));
                     MCHECK(tx1[k] >= px1 && tx2[k] <= px2 && ty1[k] >= py1 && (k == 0 || tx1[k] > tx2[k - 1]));
@@ -4463,7 +4472,122 @@ static void modes_pages(const char *out)
             hostui_test_dl_defer(true); hostui_test_key('r');                              // T239.4.2 D10: the overlay of the read over the list, at every mode
             page("download-read");
             MCHECK(dl_box_ok(what, want.w, want.h));
+            {   // T356 S3: the read of the registries is a page without a bar; S4: a download has its bar by bytes only while it receives
+                MCHECK(hostui_test_fm_bar() == -1);                                           // the page that is on the screen: no bar
+                RcWatch w;
+                HcDlView hv;
+                memset(&w, 0, sizeof(w));
+                w.step = RCS_INDEX; w.src = 1; w.nsrc = 2; w.done = 300; w.total = 4000;      // the second of two registries, 300 of 4,000 bytes of its index
+                snprintf(w.name, sizeof(w.name), "owner/second");
+                hc_dl_test_overlay(&hv, w, false, 0, 0);
+                MCHECK(hv.busy && !hv.pbar && !hv.pbytes[0] && !hv.ppct[0]);                  // no bytes, no percentage
+                MCHECK(!strcmp(hv.pstep, "registry 2 of 2") && strstr(hv.pwhat, "Reading the index of owner/second"));
+                w.step = RCS_CONNECT; w.src = 0; w.done = w.total = 0; snprintf(w.host, sizeof(w.host), "github.com");
+                hc_dl_test_overlay(&hv, w, false, 0, 0);
+                MCHECK(!hv.pbar && !hv.pbytes[0] && !strcmp(hv.pstep, "registry 1 of 2: owner/second") && strstr(hv.pwhat, "Connecting to github.com"));
+                memset(&w, 0, sizeof(w));                                                     // a download: it connects (text only), then it receives (the bar by bytes)
+                w.step = RCS_FILE; w.attempt = 1; w.attempts = 4;
+                hc_dl_test_overlay(&hv, w, true, 0, 3000000);
+                MCHECK(hv.busy && !hv.pbar && !hv.pbytes[0] && !hv.ppct[0] && strstr(hv.pwhat, "Starting the download"));
+                w.step = RCS_CONNECT; snprintf(w.host, sizeof(w.host), "github.com");
+                hc_dl_test_overlay(&hv, w, true, 0, 3000000);
+                MCHECK(!hv.pbar && !hv.pbytes[0] && !hv.ppct[0] && strstr(hv.pwhat, "Connecting to github.com"));
+                w.step = RCS_FILE; snprintf(w.host, sizeof(w.host), "objects.example");
+                hc_dl_test_overlay(&hv, w, true, 1536000, 3072000);
+                MCHECK(hv.pbar && !strcmp(hv.pbytes, "1,536,000 of 3,072,000 bytes") && !strcmp(hv.ppct, "50 %") && hv.pval * 100 / hv.prange == 50);
+                w.attempt = 2; w.from = 1500000; w.step = RCS_CONNECT;                         // a try that resumes connects: its bytes are in its text, no bar
+                hc_dl_test_overlay(&hv, w, true, 1500000, 3000000);
+                MCHECK(!hv.pbar && !hv.pbytes[0] && strstr(hv.pwhat, "Resuming from 1,500,000 bytes, try 2 of 4"));
+                w.step = RCS_FILE;                                                             // connected: the bar goes on from the bytes it has, not from 0
+                hc_dl_test_overlay(&hv, w, true, 1536000, 3072000);
+                MCHECK(hv.pbar && !strcmp(hv.ppct, "50 %") && hv.pval * 100 / hv.prange == 50);
+            }
             hostui_test_dl_run(); hostui_test_dl_defer(false);
+            {   // #496: F5, F1 (the client goes), then F5 and F7 pressed while the registry app loads: the main loop handles both before it draws, the view is another one and F5's page is gone
+                char fp[1400];
+                hostui_test_key(KEY_F1);
+                hostui_test_key(KEY_F5);
+                hostui_test_fm_page(fp, sizeof(fp));
+                hostui_test_key(KEY_F1);
+                const int q[2] = { KEY_F5, KEY_F7 };
+                hostui_test_keys(q, 2);
+                hostui_test_fm_page(fp, sizeof(fp));
+                MCHECK(strstr(fp, "|open=0|"));
+                hostui_test_key(KEY_F1);
+            }
+            {   // #499: I on the host row with the flash locked: the question comes first, nothing is downloaded, <- leaves (the unit test_hostjobs has RETURN and the other row of the table)
+                extern bool hostui_test_job_step(void);
+                extern bool hostui_test_job_active(void);
+                extern int hostui_test_job_state(void);
+                extern void hostui_test_job_async(bool on);
+                static int dl_chunks;
+                char fb[1400];
+                auto fmtext = [&]() { hostui_test_fm_page(fb, sizeof(fb)); return (const char *)fb; };
+                hostui_test_key(KEY_F5);
+                for (int u = 0; u < 12; u++) hostui_test_key(KEY_UP);                        // the host row is the first
+                dl_chunks = 0;
+                g_rig_chunk = []() { dl_chunks++; };                                         // a transfer reads at least one chunk
+                g_rig_locked = true;
+                hostui_test_job_async(true);
+                auto saved_hook = hostui_cv_hook;
+                hostui_cv_hook = 0;                                                           // the bench's hook of the firmware flows presses no key for this page
+                hostui_test_key(KEY_RETURN);
+                int guard = 0;
+                for (int i = 0; i < 5 && hostui_test_job_active(); i++) hostui_test_job_step();      // the page is drawn by the first step, the job then waits for a key
+                MCHECK(hostui_test_job_active() && strstr(fmtext(), "Sorry, the flash is protected. Deactivate and reboot?") && !hc_dl_busy());
+                page("download-locked");
+                kb_push(KEY_ESCAPE);
+                guard = 0;
+                hostui_test_ui_task(true);                                                   // <- reaches the job as the board's key does: on the UI task
+                while (hostui_test_job_active() && guard++ < 400) hostui_test_job_step();
+                hostui_test_ui_task(false);
+                MCHECK(!hostui_test_job_active());
+                MCHECK(dl_chunks == 0);
+                hostui_cv_hook = saved_hook;
+                g_rig_chunk = 0;
+                hostui_test_job_async(false);
+                g_rig_locked = false;
+                hostui_test_key(KEY_F1);
+            }
+            {   // #499: the setting on, the chip open: I on the host row asks "Deactivate once and update?" before anything is downloaded; <- leaves; RETURN goes on with the download (no restart)
+                extern bool hostui_test_job_step(void);
+                extern bool hostui_test_job_active(void);
+                extern void hostui_test_job_async(bool on);
+                static int dl_chunks2;
+                char fb[1400];
+                auto fmtext = [&]() { hostui_test_fm_page(fb, sizeof(fb)); return (const char *)fb; };
+                for (int pass = 0; pass < 2; pass++) {
+                    printf("  #499 once, pass %d\n", pass);
+                    hostui_test_key(KEY_F5);
+                    for (int u = 0; u < 12; u++) hostui_test_key(KEY_UP);
+                    dl_chunks2 = 0;
+                    g_rig_chunk = []() { dl_chunks2++; };
+                    g_rig_locked = false;
+                    g_prot_on = true;
+                    hostui_test_job_async(true);
+                    auto saved_hook = hostui_cv_hook;
+                    hostui_cv_hook = 0;
+                    hostui_test_key(KEY_RETURN);
+                    for (int i = 0; i < 5 && hostui_test_job_active(); i++) hostui_test_job_step();
+                    MCHECK(hostui_test_job_active() && strstr(fmtext(), "Sorry, the flash is protected.") && strstr(fmtext(), "Deactivate once and update?") && !hc_dl_busy() && dl_chunks2 == 0);
+                    if (pass == 0) page("download-once-ask");
+                    kb_push(pass == 0 ? KEY_ESCAPE : KEY_RETURN);
+                    int guard = 0;
+                    hostui_test_ui_task(true);
+                    while (hostui_test_job_active() && guard++ < 400) hostui_test_job_step();
+                    hostui_test_ui_task(false);
+                    MCHECK(!hostui_test_job_active() || pass == 1);
+                    if (pass == 0) MCHECK(dl_chunks2 == 0 && g_prot_on);                    // <- : nothing downloaded, the setting stays on
+                    else MCHECK(dl_chunks2 > 0 && g_prot_on);                               // RETURN: the download of this one update started, the setting stays on
+                    for (int g = 0; g < 20 && hostui_test_job_active(); g++) { kb_push(KEY_ESCAPE); hostui_test_ui_task(true); for (int i = 0; i < 400 && hostui_test_job_active(); i++) hostui_test_job_step(); hostui_test_ui_task(false); }
+                    MCHECK(!hostui_test_job_active());
+                    hostui_cv_hook = saved_hook;
+                    g_rig_chunk = 0;
+                    hostui_test_job_async(false);
+                    g_prot_on = false;
+                    hostui_test_key(KEY_F1);
+                }
+            }
             g_rig_gate_fail = 2; dl_forget(); hostui_test_key(KEY_F1); hostui_test_key(KEY_F5); page("download-refusal");
             g_rig_gate_fail = 0;
             snprintf(g_root, sizeof(g_root), "%s_dlempty", keep);
@@ -4577,7 +4701,9 @@ static void rows_scenario(const char *out)
     }
     hostui_test_key(KEY_RETURN);                                   // the Cores and ROMs page opens: its lines are in the dump
     static char dump[60000];
+    g_prot_on = true;                                              // the golden lists the row with the setting on (the rig's default is off since #499)
     int len = hc_rows_dump(dump, sizeof(dump));
+    g_prot_on = false;
     CHECK(len > 0 && len < (int)sizeof(dump) - 1);
     char path[600];
     snprintf(path, sizeof(path), "%s_rows.txt", out);
@@ -5789,7 +5915,7 @@ static void scenarios_ui2(const char *out)
         // the foot: a settings row keeps its change keys, an action row says RETURN run, a running job <- stops
         const std::string chg = hc_foot(HCF_SET_TAB), run = hc_foot(HCF_SET_ACT), stop = hc_foot(HCF_SET_JOB);
         bool foot = chg.find("LEFT/RIGHT or RETURN change") != std::string::npos && run.find("RETURN run") != std::string::npos && run.find("LEFT/RIGHT") == std::string::npos
-                    && run.find("UP/DOWN select") != std::string::npos && run.find("1-4 tab") != std::string::npos && stop == "<- stops";
+                    && run.find("UP/DOWN select") != std::string::npos && run.find("1-5 tab") != std::string::npos && stop == "<- stops";
         auto foot_is = [&](const std::string &want) { const bool ok = want == hostui_test_foot(); if (!ok) printf("  foot is \"%s\", wanted \"%s\"\n", hostui_test_foot(), want.c_str()); return ok; };
         set_pick("Application slot"); foot = foot && foot_is(chg);
         set_pick("Backup while compacting"); foot = foot && foot_is(chg);
@@ -5804,7 +5930,7 @@ static void scenarios_ui2(const char *out)
         set_pick("Compact"); foot = foot && foot_is(run);         // the job is over: the row's own foot again
         hostui_test_key('2'); set_pick("Ethernet"); foot = foot && foot_is(chg);   // tab 2 still has its change keys
         hostui_test_key('4'); foot = foot && foot_is(hc_foot(HCF_SET_REG));                 // tab 4 keeps A and DEL
-        hostui_test_key('1'); foot = foot && std::string(hostui_test_foot()).find("LEFT/RIGHT or RETURN change    1-4 tab") != std::string::npos;      // tab 1 keeps its picture and colour test
+        hostui_test_key('1'); foot = foot && std::string(hostui_test_foot()).find("LEFT/RIGHT or RETURN change    1-5 tab") != std::string::npos;      // tab 1 keeps its picture and colour test
         hostui_test_key('3');
         printf("ux flash foot: change \"%s\", run \"%s\", job \"%s\", write-back \"%s\"\n", chg.c_str(), run.c_str(), job_foot.c_str(), write_foot.c_str());
         ui2("T327", "S7", foot, "UX review 2026-12-18: the foot of tab 3: a settings row \"LEFT/RIGHT or RETURN change\", an action row (Free lost clusters, Compact, Delete the core copy, Format flash drive) \"RETURN run\", a running Compact \"<- stops\" only while the files are backed up and \"Writing the drive: do not power off\" from the write-back on; tabs 1, 2 and 4 unchanged");
@@ -6083,7 +6209,7 @@ static void review_rel035(const char *out)
             return drawn[0] && norm(drawn) == norm(model);
         };
         bool ok = true;
-        for (int tab = 1; tab <= 4; tab++) {
+        for (int tab = 1; tab <= HC_SET_TABS; tab++) {
             hostui_test_key('0' + tab);
             ok = ok && same();
         }
@@ -6091,7 +6217,7 @@ static void review_rel035(const char *out)
         hostui_test_key('O');                                          // Power off asks
         ok = ok && has("Power off? RETURN = yes, <- = no") && same();
         hostui_test_key(KEY_ESCAPE);
-        t328("D4", ok, "the model's footer without a screen is the screen's: tab 1, 2, 3, 4 and the question of Power off");
+        t328("D4", ok, "the model's footer without a screen is the screen's: every tab and the question of Power off");
     }
     // D14 (finding 10): RETURN on "Add registry by URL" opens the field and its own auto-repeat is not taken as the answer (as A and the WiFi page)
     {

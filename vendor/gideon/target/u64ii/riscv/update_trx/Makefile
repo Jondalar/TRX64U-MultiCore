@@ -102,7 +102,10 @@ SRCS_CC	 =  u64ii_init.cc \
 			usb_hid.cc \
 			\
 			update_trx.cc \
-			cfgfile.cc
+			cfgfile.cc \
+			fm_setio.cc \
+			mediasniff.cc \
+			trx_medium_serial.cc
 
 VPATH +=	.
 VPATH +=	$(PATH_SW)/FreeRTOS/Source/portable/risc-v
@@ -117,6 +120,12 @@ VPATH +=	$(PATH_SW)/u64ctrl/main
 VPATH +=	$(PATH_SW)/u64ctrl/build/bootloader
 VPATH +=	$(PATH_SW)/u64ctrl/build/partition_table
 VPATH +=	$(PATH_SW)/u64ctrl/build
+# T358: the settings pointer is the base's own block (coreapp/src setloc.h, fm_setio.cc, mediasniff.cc), not a copy. Last, so a vendor file of the same name wins.
+# tools/make_update.sh sets COREAPP_SRC where the container sees the folder.
+COREAPP_SRC ?= $(PATH_SW)/../../../coreapp/src
+VPATH +=	$(COREAPP_SRC)
+# trx_medium_serial.cc reads a private member of FileDevice and of FileManager (its header says why)
+trx_medium_serial.o: CPPOPT += -fno-access-control
 
 SRCS_ASM = update_binaries_trx.s
 

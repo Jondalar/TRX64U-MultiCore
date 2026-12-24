@@ -128,12 +128,13 @@ class Promoter:
         # the update files of the package
         fid = bundle if self.mode == "tag" else self.sha8
         null_bit, app = rd("c64_basic.bit"), rd("hostapp.app")
-        member = None                                              # T239.4.2 D9: the member (registry.u2a) rides along unchanged
+        member = member2 = None                                              # T239.4.2 D9: the member (registry.u2a) rides along unchanged
         for f in [f for f in os.listdir(W) if re.match(r"^trx64host_update_.*\.txu$", f)]:
             old = rd(f)
             member = X.member_of(old, X.parse(old))
+            member2 = X.member_of(old, X.parse(old), "member2")        # T352 D1: the network drive library
             os.remove(os.path.join(W, f))
-        txu = X.pack(null_bit, app, bundle, self.sha[:15], member=member)
+        txu = X.pack(null_bit, app, bundle, self.sha[:15], member=member, member2=member2)
         X.verify(txu, X.parse(txu))
         wr("trx64host_update_%s.txu" % fid, txu)
         # .cfw/.ue2: the updater code of the source file, the blobs of the new bitstream and app

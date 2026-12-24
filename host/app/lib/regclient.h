@@ -10,12 +10,15 @@
 //   <medium>/cores/<id>.cor.part                 the download, until its size and SHA-256 equal the entry; a body that breaks off keeps it for the next try (D13)
 //   <medium>/cores/<id>.cor.old                  the old .cor, for the instant of a replace only
 //   <medium>/txu/<id>-<version>.txu              a host entry (kind host), handed to the existing .txu update
-//   RC_KEEP_FILE                                 D10: the index of every source as last read, with the time it was read (flash drive only)
-//   RC_SESSIONS_FILE                             D11: the kept TLS sessions (https.h); it holds keys: flash drive only, never on SD or USB, in no report or backup
+//   RcEnv::keep_file()                           D10: the index of every source as last read, with the time it was read
+//   RcEnv::sessions_file()                       D11: the kept TLS sessions (https.h); it holds keys: the settings block's class SECRET, in no report or backup
+//   Both paths are the host's answer (the settings block, setloc.h): the app is an image of its own with a settings state of its own that nothing sets, so it never asks the block (T358 review F1). Null: no medium for
+//   the settings is there: the client keeps the index and the sessions in memory only.
 #ifndef HOST_REGCLIENT_H
 #define HOST_REGCLIENT_H
 
 #include <stdint.h>
+#include <stdio.h>
 #include "bootcfg.h"
 #include "fileops.h"
 #include "https.h"
@@ -27,6 +30,7 @@
 #define RC_ENTRIES     96          // entries kept over all sources (the rest of an index is skipped with a named reason)
 #define RC_SOURCES     8           // the official registry and seven the user added
 #define RC_MEDIUM_MAX  12
+#define RC_CDIR_MAX    128         // a cores folder's path: "/Usb0/MultiCore/cores"
 #define RC_MEDIA       6
 #define RC_SKIPS       12          // skipped entries kept with their reason
 #define RC_WHY         96
@@ -38,8 +42,6 @@
 #define RC_LINK_SLICE  16384       // T347 D9: bytes of a file one link_step reads
 #define RC_TRIES       4           // T239.4.2 D13: a download that breaks off is resumed at most 3 times after the first try
 
-#define RC_KEEP_FILE     "/Flash/trx/registry.idx"   // T239.4.2 D10: "keep the index on /Flash/trx, as the row cache of T229 is"
-#define RC_SESSIONS_FILE "/Flash/trx/tls.sessions"   // T239.4.2 D11: "The host should store that for 7 days"; the flash drive's compaction must leave it out of its backup
 #define RC_KEEP_MAX      (128 * 1024)                // the biggest kept file read back
 #define RC_OFFICIAL_URL "https://github.com/trx64-mc/registry"   // T239.4 D17, D19: the one source the package ships; the default; not removable (T239.4.2 D1)
 
@@ -78,8 +80,14 @@ struct RcEnv {
     virtual bool set_show_test(bool on) = 0;                       // stores it; false when it did not land
     virtual int sources_load(char *buf, int cap) = 0;              // the sources the user added: one URL a line; its length, -1 when there is none
     virtual bool sources_save(const char *text, int n) = 0;
+    // T358 review F1, D5: where the kept index (T239.4.2 D10) and the kept TLS sessions (D11, "stored for 7 days") lie, as the host's settings block resolves them now; null: the settings medium is not there (nothing is
+    // read or written). The default is the flash drive's own place, which a bench without a block uses.
+    virtual const char *keep_file() { return SETLOC_FLASH_TRX "/registry.idx"; }
+    virtual const char *sessions_file() { return SETLOC_FLASH_TRX "/tls.sessions"; }
     virtual void touched(const char *path) { (void)path; }         // a .cor was written or deleted: the core table hears it (core_touched)
     virtual void log(const char *line) { (void)line; }             // "[host] ..." without the prefix
+    // T358 D12, D14: the cores folder(s) of a medium (the settings block's answer): 1 or 2 paths, the first is where a new .cor goes. The default is the root layout's /<medium>/cores.
+    virtual int cores_dirs(const char *medium, char out[2][RC_CDIR_MAX]) { snprintf(out[0], RC_CDIR_MAX, "/%s/cores", medium); return 1; }
     // T328 D19: what the rows of the cores no index lists need; an env without them shows no such row
     virtual int dirs(const char *path, char out[][RC_ID_MAX], int max) { (void)path; (void)out; (void)max; return -1; }   // the folders in `path` whose names fit, at most max; -1: not readable
     virtual bool cor_name(const char *path, char *name, int ncap) { (void)path; (void)name; (void)ncap; return false; }   // the name in a .cor's manifest (cor_probe); false: not a usable .cor
@@ -237,7 +245,7 @@ public:
     RcResult load();                                                        // reads the index of every source; RCR_GATE (nothing fetched), RCR_NO_INDEX (no source answered), else RCR_OK
                                                                             // (index_read and index_take in one, on one task)
     // T239.4.2 D10: F5 shows the kept list at once and reads anew behind it
-    bool index_kept();                                                      // RC_KEEP_FILE (and D11's sessions): true when it is there, decodes, and is of this build, this part and
+    bool index_kept();                                                      // the kept file (and D11's sessions): true when it is there, decodes, and is of this build, this part and
                                                                             // this list of sources; the list and its rows are then the kept one, read_time() says when it was read
     RcResult index_read(HttpsGate *g);                                      // the network half of load(): the gate (g), then every source's index into memory. It writes no file and
                                                                             // nothing count(), row(), entry() or source() show, so it may run on a task of its own while the screen
@@ -313,6 +321,7 @@ private:
     RcResult act(int row, bool menu, RcOutcome *o);
     RcResult fetch(const RcEntry &e, const char *dir, const char *part_path, const char *final_path, RcOutcome *o, bool is_cor);
     int find_cor(const char *id, char *medium);
+    void cores_dir(const char *medium, const char *id, char *dir, int cap);   // T358: the cores folder of `medium` that holds <id>.cor, else the one a new file goes to
     void list_loose();
     friend struct RcTestPeek;
 };

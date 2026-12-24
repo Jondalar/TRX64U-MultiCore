@@ -18,6 +18,8 @@
 
 static int fails, checks;
 static int g_mark;
+#define RC_KEEP_FILE     "/Flash/trx/registry.idx"      // the places TEnv answers with (RcEnv's defaults); the app takes them from the host, it names none itself (T358 review F1)
+#define RC_SESSIONS_FILE "/Flash/trx/tls.sessions"
 #define PASS(msg) do { if (fails == g_mark) printf("%s", msg); } while (0)
 #define CHECK(c) do { checks++; if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
 
@@ -239,7 +241,11 @@ struct TEnv : RcEnv {
     std::vector<std::string> logs;
     std::vector<std::string> touched_paths;
     int menu_add_fails;
-    TEnv() : type(2), hostv("0.3.4"), test_on(false), test_store_ok(true), src_store_ok(true), menu_add_fails(0)
+    std::string keep_at, sess_at;      // T358 review F1: where the host's settings block says the two files lie; both empty: the flash drive's own places (RcEnv's defaults)
+    bool settings_gone;                // the settings medium is not there: null
+    const char *keep_file() { return settings_gone ? 0 : keep_at.empty() ? RcEnv::keep_file() : keep_at.c_str(); }
+    const char *sessions_file() { return settings_gone ? 0 : sess_at.empty() ? RcEnv::sessions_file() : sess_at.c_str(); }
+    TEnv() : type(2), hostv("0.3.4"), test_on(false), test_store_ok(true), src_store_ok(true), menu_add_fails(0), settings_gone(false)
     {
         bootcfg_init(&cfg);
         mediav.push_back("SD");
@@ -441,6 +447,66 @@ static int run_app_main(char *reply, int cap)
     g_attached = 0;
     return app_main(&api, &ctx);
 }
+
+// T358 D15 (#504): a card of several partitions: the medium is the volume "SD/Part2"; the install lands in its cores folder, the installed list names the volume, a remove finds the file there
+// (its own function: main's frame is large enough already)
+__attribute__((noinline)) static void part2_volume_case()
+{
+    struct PEnv : TEnv {
+        int cores_dirs(const char *medium, char out[2][RC_CDIR_MAX]) { snprintf(out[0], RC_CDIR_MAX, "/%s/TRX64/MultiCore/cores", medium); return 1; }
+    };
+    std::vector<Ent> v; v.push_back(Ent("one", "One", "core", "stable", "0.2.0", A2));
+    static PEnv e;                                               // static: main's frame leaves no room on the stack for a client
+    e.mediav.clear(); e.mediav.push_back("SD/Part2");
+    reset_web(); serve(OFFICIAL_INDEX, index_json(v)); serve_ent(v[0], A2);
+    e.ram.dirs.insert("/SD/Part2"); e.ram.dirs.insert("/SD/Part2/TRX64"); e.ram.dirs.insert("/SD/Part2/TRX64/MultiCore");
+    static RegClient rc(e);
+    RcOutcome o;
+    rc.set_home("SD/Part2");
+    RcResult lr = rc.load(), ir = lr == RCR_OK ? rc.install(row_of(rc, "one"), &o) : lr;
+    CHECK(lr == RCR_OK && ir == RCR_OK && e.ram.files["/SD/Part2/TRX64/MultiCore/cores/one.cor"] == A2);
+    CHECK((rc.row(row_of(rc, "one")).flags & RCF_INSTALLED) && !strcmp(rc.row(row_of(rc, "one")).medium, "SD/Part2"));
+    CHECK(rc.load() == RCR_OK && (rc.row(row_of(rc, "one")).flags & RCF_INSTALLED) && !strcmp(rc.row(row_of(rc, "one")).medium, "SD/Part2"));    // the installed list read anew
+    CHECK(rc.remove(row_of(rc, "one"), &o) == RCR_OK && !e.ram.files.count("/SD/Part2/TRX64/MultiCore/cores/one.cor"));
+}
+
+// ======== T358 review F1: the app writes the kept index and the TLS sessions where the HOST says (its settings block), not where an image of its own would put them ========
+static __attribute__((noinline)) void test_f1_settings_place()
+{
+        g_mark = fails;
+        reset_web();
+        g_sess.clear(); g_sess_changed = false; g_sess_takes = 0;
+        std::vector<Ent> v;
+        v.push_back(Ent("one", "One", "core", "stable", "0.1.0", A1));
+        serve(OFFICIAL_INDEX, index_json(v)); serve_ent(v[0], A1);
+        {   // settings in the MultiCore folder of the card: both files there, nothing in the flash
+            static TEnv e;
+            e.ram.make_dir("/SD/TRX64"); e.ram.make_dir("/SD/TRX64/trx");
+            e.keep_at = "/SD/TRX64/trx/registry.idx"; e.sess_at = "/SD/TRX64/trx/tls.sessions";
+            RegClient a(e);
+            CHECK(a.load() == RCR_OK);
+            CHECK(e.ram.has("/SD/TRX64/trx/registry.idx") && e.ram.has("/SD/TRX64/trx/tls.sessions"));
+            CHECK(!e.ram.has(RC_KEEP_FILE) && !e.ram.has(RC_SESSIONS_FILE));
+            RegClient b(e);
+            CHECK(b.index_kept());                                  // and read back from there
+        }
+        reset_web(); g_sess.clear(); g_sess_changed = false;
+        serve(OFFICIAL_INDEX, index_json(v)); serve_ent(v[0], A1);
+        {   // the medium is not there: both kept in memory only, nothing written anywhere
+            static TEnv e2;
+            TEnv &e = e2;
+            e.settings_gone = true;
+            RegClient a(e);
+            CHECK(a.load() == RCR_OK && a.count() == 1);
+            bool any = false;
+            for (std::map<std::string, Bytes>::iterator i = e.ram.files.begin(); i != e.ram.files.end(); ++i)
+                if (i->first.find("tls.sessions") != std::string::npos || i->first.find("registry.idx") != std::string::npos) any = true;
+            CHECK(!any);
+            RegClient b(e);
+            CHECK(!b.index_kept());
+        }
+        PASS("F1 PASS: the kept index and the TLS sessions lie where the host's settings block says (the card's MultiCore folder), none in the flash; with no medium for the settings neither is written and neither is read\n");
+    }
 
 int main(int argc, char **argv)
 {
@@ -1024,6 +1090,47 @@ int main(int argc, char **argv)
         PASS("S33 PASS: the callback sees the bytes rise to the entry's size; a cancel at the half leaves no .part and the old .cor\n");
     }
 
+    // ======== T358 D12, D14: the cores folder of either layout; a new core goes into the first folder the env names, an installed one is found and replaced where it lies ========
+    {
+        struct LEnv : TEnv {
+            std::vector<std::string> dirs_v;                         // what the settings block answers for the medium: the first is where a new .cor goes
+            int cores_dirs(const char *medium, char out[2][RC_CDIR_MAX])
+            {
+                int n = 0;
+                for (size_t i = 0; i < dirs_v.size() && n < 2; i++) snprintf(out[n++], RC_CDIR_MAX, "/%s%s", medium, dirs_v[i].c_str());
+                return n;
+            }
+        };
+        g_mark = fails;
+        char rec[300]; snprintf(rec, sizeof(rec), "url=%s\nname=trx64-mc/registry\n", OFFICIAL);
+        std::vector<Ent> v; v.push_back(Ent("one", "One", "core", "stable", "0.2.0", A2));
+        {   // a fresh install on a medium that holds the new layout only
+            LEnv e; e.mediav.clear(); e.mediav.push_back("SD"); e.dirs_v.push_back("/MultiCore/cores");
+            reset_web(); serve(OFFICIAL_INDEX, index_json(v)); serve_ent(v[0], A2);
+            e.ram.dirs.insert("/SD"); e.ram.dirs.insert("/SD/MultiCore");
+            RegClient rc(e);
+            RcOutcome o;
+            rc.set_home("SD");
+            RcResult lr = rc.load(), ir = lr == RCR_OK ? rc.install(row_of(rc, "one"), &o) : lr;
+            CHECK(lr == RCR_OK && ir == RCR_OK);
+            CHECK(e.ram.files["/SD/MultiCore/cores/one.cor"] == A2 && !e.ram.files.count("/SD/cores/one.cor") && e.ram.files.count("/SD/MultiCore/cores/one/one.source"));
+            CHECK(rc.row(row_of(rc, "one")).flags & RCF_INSTALLED);
+        }
+        part2_volume_case();
+        {   // the .cor lies in the second folder (both layouts on the medium): an update replaces it there, and no copy appears in the first
+            LEnv e; e.mediav.clear(); e.mediav.push_back("SD"); e.dirs_v.push_back("/cores"); e.dirs_v.push_back("/MultiCore/cores");
+            reset_web(); serve(OFFICIAL_INDEX, index_json(v)); serve_ent(v[0], A2);
+            e.ram.dirs.insert("/SD/cores"); e.ram.dirs.insert("/SD/MultiCore/cores"); e.ram.dirs.insert("/SD/MultiCore/cores/one");
+            e.ram.put("/SD/MultiCore/cores/one.cor", A1); e.ram.put("/SD/MultiCore/cores/one/one.source", rec);
+            RegClient rc(e);
+            RcOutcome o;
+            CHECK(rc.load() == RCR_OK && (rc.row(row_of(rc, "one")).flags & RCF_INSTALLED) && rc.row(row_of(rc, "one")).mark == RCM_UPDATE);
+            CHECK(rc.install(row_of(rc, "one"), &o) == RCR_OK && e.ram.files["/SD/MultiCore/cores/one.cor"] == A2 && !e.ram.files.count("/SD/cores/one.cor"));
+            CHECK(rc.remove(row_of(rc, "one"), &o) == RCR_OK && !e.ram.files.count("/SD/MultiCore/cores/one.cor"));
+        }
+        printf("T358 D12 %s: a new core goes into the first folder of the block, an installed one is found, updated and removed in either layout\n", fails == g_mark ? "PASS" : "FAIL");
+    }
+
     // ======== review fixes A4 to A8: what lands on the medium, a failed restore, cut host downloads, hidden installed cores, the row U names ========
     {
         g_mark = fails;
@@ -1346,7 +1453,7 @@ int main(int argc, char **argv)
         flip[at + 5] = '9';                                                            // "0.3.9"
         e.ram.files[RC_KEEP_FILE] = flip;
         { RegClient c(e); CHECK(!c.index_kept() && c.count() == 0 && c.read_time() == 0); }
-        CHECK(e.logged(RC_KEEP_FILE " is not taken (it does not decode)"));
+        CHECK(e.logged((std::string(RC_KEEP_FILE) + " is not taken (it does not decode)").c_str()));
         Bytes other = kept2;
         other[8] ^= 0x01;                                                             // REGAPP_ABI, after the magic
         { sha256_t c; sha256_init(&c); sha256_update(&c, &other[0], (uint32_t)other.size() - 32); sha256_final(&c, &other[other.size() - 32]); }
@@ -1371,10 +1478,10 @@ int main(int argc, char **argv)
         serve(OFFICIAL_INDEX, index_json(v));
         { RegClient c(e); CHECK(!c.index_kept() && c.load() == RCR_OK); }
         { RegClient c(e); CHECK(c.index_kept() && !strcmp(c.entry_of(row_of(c, "two")).version, "0.4.0")); }
-        PASS("D10 PASS: the list is kept in " RC_KEEP_FILE " with the second it was read; after a restart a new client shows it at once with that time, without the network; "
+        PASS((std::string("D10 PASS: the list is kept in ") + RC_KEEP_FILE + " with the second it was read; after a restart a new client shows it at once with that time, without the network; "
              "a read behind it changes no row and writes no file until index_take, the watch names the step, the source and the bytes; R reads again; <- in the index, "
              "no network and no index keep the list and the kept file; a changed byte, another app build, host, FPGA part or list of registries is refused (logged) and "
-             "the next read writes the file over\n");
+             "the next read writes the file over\n").c_str());
         (void)back;
     }
 
@@ -1412,7 +1519,7 @@ int main(int argc, char **argv)
         g_sess.clear();
         {
             RegClient c(e);
-            CHECK(c.index_kept() && e.logged(RC_SESSIONS_FILE " does not decode"));
+            CHECK(c.index_kept() && e.logged((std::string(RC_SESSIONS_FILE) + " does not decode").c_str()));
             HttpsGate g;
             CHECK(c.index_read(&g) == RCR_OK && c.index_take() == RCR_OK && e.ram.files[RC_SESSIONS_FILE].size() > 12
                   && !memcmp(&e.ram.files[RC_SESSIONS_FILE][0], "TRXTLSS1", 8));
@@ -1440,11 +1547,13 @@ int main(int argc, char **argv)
         bool quiet = true;                                                              // the log never holds the image's bytes
         for (size_t i = 0; i < e.logs.size(); i++) if (e.logs[i].find("TRXTLSS1") != std::string::npos) quiet = false;
         CHECK(quiet);
-        PASS("D11 PASS: the sessions go to " RC_SESSIONS_FILE " after a read, a download, I, a host update and once after U; the next client takes the file once; a file "
-             "that does not decode is ignored (logged) and written over; a failed gate writes nothing; no session left: the file goes; neither file is ever on SD or USB; "
-             "the log holds no image\n");
+        PASS((std::string("D11 PASS: the sessions go to ") + RC_SESSIONS_FILE + " after a read, a download, I, a host update and once after U; the next client takes the file once; a file "
+             "that does not decode is ignored (logged) and written over; a failed gate writes nothing; no session left: the file goes; neither file is on SD or USB while no pointer says so; "
+             "the log holds no image\n").c_str());
     }
 
+
+    test_f1_settings_place();
 
     // ======== T347 S10: F5 with 40 entries adds the 41st line, and a removal takes the right one ========
     {

@@ -356,5 +356,236 @@ class LinkOrderTests(unittest.TestCase):
         self.assertIn("'b'", str(e.exception))
 
 
+BLOCKS = os.path.join(ROOT, "coreapp", "libs", "blocks.toml")
+
+
+def blocks_file(body):
+    d = tempfile.mkdtemp()
+    p = os.path.join(d, "blocks.toml")
+    write(p, body)
+    return p
+
+
+TWO = """
+[[block]]
+name = "alpha"
+sources = ["alpha.cc"]
+headers = ["alpha.h"]
+hold = "alpha_hold"
+owns = ["alpha."]
+take = { kinds = ["core"], tables = ["freeze"] }
+
+[[block]]
+name = "beta"
+sources = ["beta.cc"]
+headers = ["beta.h"]
+needs = ["gamma"]
+take = { kinds = ["core"], ops = ["beta."], caps = ["drive_a"] }
+
+[[block]]
+name = "gamma"
+sources = ["gamma.cc"]
+headers = ["gamma.h"]
+take = { kinds = ["core"] }
+
+[[block]]
+name = "kern"
+sources = ["kern.cc"]
+take = { always = true }
+"""
+
+
+class Blocks(unittest.TestCase):
+    """T354 D5, D6: the blocks of coreapp/libs/blocks.toml, what makes the build take one, and the check of the record's names (S10)."""
+
+    def blocks(self):
+        return L.load(blocks_file(TWO), "block")
+
+    def test_the_blocks_file_of_the_sdk_loads_and_its_files_exist(self):
+        blocks = L.load(BLOCKS, "block")
+        L.check_files(blocks, ROOT)
+        self.assertIn("freeze", [b["name"] for b in blocks])
+
+    def test_a_block_needs_a_take_and_only_known_keys(self):
+        for body, word in (('[[block]]\nname = "a"\nsources = ["a.cc"]\n', "no `take`"),
+                           ('[[block]]\nname = "a"\nsources = ["a.cc"]\ntake = { tables = ["x"], when = ["y"] }\n', "no key 'when'"),
+                           ('[[block]]\nname = "a"\nsources = ["a.cc"]\ntake = { kinds = ["moon"] }\n', "moon"),
+                           ('[[block]]\nname = "a"\nsources = ["a.cc"]\nowns = ["a"]\ntake = { always = true }\n', "ending in a dot")):
+            with self.assertRaises(L.LibTabError) as e:
+                L.load(blocks_file(body), "block")
+            self.assertIn(word, str(e.exception))
+
+    def test_every_trigger_takes_its_block_and_names_the_reason(self):
+        b = self.blocks()
+        got, why = L.choose(b, "core", {"freeze": {"mask": 2}}, [])
+        self.assertEqual([x["name"] for x in got], ["alpha", "kern"])
+        self.assertEqual(why["alpha"], ["the record has [freeze]"])
+        got, why = L.choose(b, "core", {}, ["beta.run"])                      # an operation of the record: beta, and gamma because beta needs it
+        self.assertEqual([x["name"] for x in got], ["beta", "gamma", "kern"])
+        self.assertEqual(why["beta"], ['the record names "beta.run"'])
+        self.assertEqual(why["gamma"], ["needed by beta"])
+        got, why = L.choose(b, "core", {"core": {"caps": ["drive_a"]}}, [])
+        self.assertIn("the core has the capability drive_a", why["beta"])
+        got, why = L.choose(b, "core", {}, [], {"gamma.h": "lib.cc"})         # a source includes the header
+        self.assertEqual(why["gamma"], ["lib.cc includes gamma.h"])
+        got, why = L.choose(b, "core", {}, [])                                # nothing used: only what is always there
+        self.assertEqual([x["name"] for x in got], ["kern"])
+
+    def test_a_literal_of_the_cores_own_code_that_names_a_blocks_operation_takes_the_block(self):
+        d = tempfile.mkdtemp()
+        write(os.path.join(d, "core.cc"), 'static const char *OP = "beta.run";   // "alpha.go" in a comment\n/* "alpha.go" */\n#include "alpha.go"\nconst char *x = "not a name";\nconst char *y = "File.Name";\n')
+        lits = L.scan_names([os.path.join(d, "core.cc")])
+        self.assertEqual(lits, {"beta.run": "core.cc"})                       # found; not the comments, not the include line, not what is no name
+        got, why = L.choose(self.blocks(), "core", {}, [], None, literals=lits)
+        self.assertEqual(why["beta"], ['core.cc names "beta.run"'])
+        self.assertEqual(why["gamma"], ["needed by beta"])
+        got, why = L.choose(self.blocks(), "core", {}, [], None, literals=L.scan_names([]))
+        self.assertEqual([x["name"] for x in got], ["kern"])                  # nothing named: no block
+        got, why = L.choose(self.blocks(), "host", None, [], None, literals=lits)
+        self.assertEqual([x["name"] for x in got], ["kern"])                  # a host has none of them
+
+    def test_the_names_a_literal_may_have_and_the_scan_of_strings(self):
+        self.assertEqual(L.string_literals('a("x.y"); // "c.d"\n/* "e.f" */ b("g\\"h.i", \'"\');\n#include "j.k"\n  # include "l.m"\nc("n.o");'), ['x.y', 'g\\"h.i', 'n.o'])
+        self.assertEqual(L.load(blocks_file('[[block]]\nname = "a"\nsources = ["a.cc"]\nowns = ["a.b_c", "d."]\ntake = { always = true }\n'), "block")[0]["owns"], ["a.b_c", "d."])
+
+    def test_the_link_map_holds_the_sources_of_the_blocks_taken_and_none_of_the_others(self):
+        b = self.blocks()
+        libs = L.load(DIAG_B)
+        base = ["obj/%s.o" % os.path.splitext(f)[0] for lib in libs for f in lib["sources"]]
+        text = lambda objs: "Linker script and memory map\n" + "".join(" .text 0x1000 0x20 %s\n" % o for o in objs)
+        kern, alpha = ["obj/kern.o"], ["obj/alpha.o"]
+        self.assertEqual(L.mapcheck(libs, [], text(base + kern + alpha), ROOT, [], b, ["kern", "alpha"]), [])
+        got = L.mapcheck(libs, [], text(base + kern), ROOT, [], b, ["kern", "alpha"])               # a source of a block taken is missing
+        self.assertEqual(got, ["the source alpha of block alpha (taken) is no input of the link"])
+        got = L.mapcheck(libs, [], text(base + kern + alpha), ROOT, [], b, ["kern"])                # a source of a block not taken is in (the host above all)
+        self.assertEqual(got, ["alpha.o (block alpha, not taken) is in the link"])
+        got = L.mapcheck(libs, [], text(base + kern), ROOT, [], b, None)                           # no record of the choice: not checked silently
+        self.assertEqual(len(got), 1)
+        self.assertIn("sdkblocks.txt", got[0])
+        self.assertEqual(L.blocks_taken("# T354 D5: the blocks. Not taken: alpha\nkern: always\nbeta: the record names \"beta.run\"\n"), ["kern", "beta"])
+
+    def test_a_source_with_the_stem_of_a_block_source_is_refused(self):
+        b = self.blocks()
+        lib = [{"name": "mine", "sources": ["beta.cc", "own.cc"]}]
+        got = L.block_clashes(b, lib, ["sub/kern.c"])
+        self.assertEqual(len(got), 2)
+        self.assertIn("the source beta.cc of library mine has the file stem of the source of block beta", got[0])
+        self.assertIn("the source sub/kern.c of the application has the file stem of the source of block kern", got[1])
+        self.assertIn("shadow", got[0])
+        self.assertEqual(L.block_clashes(b, [{"name": "mine", "sources": ["other.cc"]}], []), [])
+        got = L.mapcheck(lib, [], "obj/beta.o obj/own.o", ROOT, [], b, [])
+        self.assertTrue(any("shadow" in x for x in got))                                          # mapcheck says it as well
+
+    def test_the_host_takes_none_of_the_core_blocks_and_refuses_one_a_source_includes(self):
+        b = self.blocks()
+        got, why = L.choose(b, "host", None, [])
+        self.assertEqual([x["name"] for x in got], ["kern"])
+        with self.assertRaises(L.LibTabError) as e:
+            L.choose(b, "host", None, [], {"alpha.h": "hostui.cc"})
+        self.assertIn("hostui.cc includes alpha.h", str(e.exception))
+        self.assertIn('kind "host"', str(e.exception))
+
+    def test_the_include_scan_goes_through_the_applications_headers_and_stops_at_a_block(self):
+        d = tempfile.mkdtemp()
+        write(os.path.join(d, "lib.cc"), '#include "mine.h"\n')
+        write(os.path.join(d, "mine.h"), '#include "gamma.h"\n')
+        write(os.path.join(d, "gamma.h"), '#include "deep.h"\n')
+        write(os.path.join(d, "deep.h"), "\n")
+        got = L.scan_includes([os.path.join(d, "lib.cc")], [d], {"gamma.h"})
+        self.assertIn("gamma.h", got)
+        self.assertNotIn("deep.h", got)                                      # a block's own includes are not the application's
+
+    def test_the_table_has_the_blocks_in_front_and_their_entries(self):
+        b = self.blocks()
+        t = L.table_text([x for x in b if x["name"] == "alpha"] + [self.lib("a")])
+        self.assertNotIn('"alpha"', t.split("g_libtab[]")[1].split("g_libblk")[0])                       # a block with only block entries is no row of the library table ...
+        self.assertIn("const LibBlock *const g_libblk[] = { &blk_alpha };", t)                             # ... its entries are a LibBlock of their own in g_libblk
+        self.assertIn("const unsigned g_libblk_n = 1;", t)
+        self.assertIn('static const LibBlock blk_alpha = { alpha_hold, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };', t)
+        self.assertIn("void alpha_hold(CoreCtx *);", t)
+        d = tempfile.mkdtemp()
+        libs, rest = L.with_blocks(L.load(SHARED), ["table", SHARED, d, "--blocks", BLOCKS, "--take", "freeze"])
+        self.assertEqual(libs[0]["name"], "freeze")
+        self.assertEqual(rest, ["table", SHARED, d])
+        with self.assertRaises(L.LibTabError):
+            L.with_blocks([], ["--blocks", BLOCKS, "--take", "nothing"])
+
+    def lib(self, n):
+        return {"name": n, "sources": [n + ".cc"]}
+
+    def test_a_block_includes_only_the_blocks_it_needs(self):
+        root = tempfile.mkdtemp()
+        for f, text in (("alpha.cc", '#include "alpha.h"\n#include "gamma.h"\n'), ("alpha.h", ""), ("beta.cc", '#include "alpha.h"\n#include "gamma.h"\n'), ("beta.h", ""),
+                        ("gamma.cc", ""), ("gamma.h", ""), ("kern.cc", "")):
+            write(os.path.join(root, "coreapp", "src", f), text)
+        found = L.blocklint(self.blocks(), root)
+        self.assertEqual(len(found), 2)                                       # alpha.cc takes gamma.h without needing gamma; beta.cc takes alpha.h without needing alpha (gamma it needs)
+        self.assertIn("alpha.cc:2 (block alpha) includes gamma.h of block gamma", found[0])
+        self.assertIn("beta.cc:1 (block beta) includes alpha.h of block alpha", found[1])
+        self.assertEqual(L.blocklint(L.load(BLOCKS, "block"), ROOT), [])         # the blocks of the SDK hold it
+
+    @unittest.skipUnless(HAVE_CC, "needs cc and nm")
+    def test_a_block_with_a_global_constructor_is_a_finding(self):
+        d = tempfile.mkdtemp()
+        write(os.path.join(d, "a.cc"), "struct S { S(); int x; }; S::S() : x(1) {}\nS g;\n")
+        write(os.path.join(d, "b.cc"), "int f(void) { return 1; }\n")
+        for n in ("a", "b"):
+            subprocess.run(["cc", "-x", "c++", "-c", os.path.join(d, n + ".cc"), "-o", os.path.join(d, n + ".o")], check=True)
+        blocks = [{"name": "p", "sources": ["a.cc"]}, {"name": "q", "sources": ["b.cc"]}]
+        self.assertEqual(L.ctorcheck(blocks, d), ["block p: a.cc has a global constructor"])
+
+    def test_the_ledger_lets_a_known_finding_through_and_refuses_a_stale_line(self):
+        import tempfile
+        d = tempfile.mkdtemp()
+        led = os.path.join(d, "blocks.ledger")
+        open(led, "w").write("# comment\ninclude menuctl.h run.h\nsymbol menuctl _Z3foov\nctor run.cc\ninclude gone.cc ui.h\n")
+        ledger = L.ledger_load(led)
+        found = ["coreapp/src/menuctl.h:14 includes run.h (library coreloop)", "coreapp/src/other.cc:3 includes run.h (library coreloop)"]
+        rest, stale = L.ledger_filter(found, ledger, ("include",))
+        self.assertEqual(rest, [found[1]])                                          # the ledger names menuctl.h, not other.cc
+        self.assertEqual(len(stale), 1)
+        self.assertIn("blocks.ledger:5", stale[0])                                  # gone.cc no longer includes ui.h: the line goes
+        rest, stale = L.ledger_filter(["menuctl.o uses _Z3foov (library hotkeys)", "block coreloop: run.cc has a global constructor"], ledger, ("symbol", "ctor"))
+        self.assertEqual((rest, stale), ([], []))
+        open(led, "w").write("include a b c\n")
+        with self.assertRaises(L.LibTabError):
+            L.ledger_load(led)
+
+    def test_the_include_scan_matches_the_file_the_include_resolves_to(self):
+        d, own = tempfile.mkdtemp(), tempfile.mkdtemp()
+        sdk = os.path.join(d, "sdk")
+        os.mkdir(sdk)
+        for h in ("ui.h", "run.h", "volume.h", "tone.h"):
+            write(os.path.join(sdk, h), "\n")                                  # the blocks' headers
+            write(os.path.join(own, h), "\n")                                  # the core's own, of the same name
+        write(os.path.join(own, "core.cc"), '#include "ui.h"\n#include <run.h>\n#include "volume.h"\n#include "tone.h"\n')
+        stop = {"ui.h", "run.h", "volume.h", "tone.h"}
+        self.assertEqual(L.scan_includes([os.path.join(own, "core.cc")], [own, sdk], stop, [own]), {})        # all four are the core's own
+        write(os.path.join(own, "core.cc"), '#include "ui.h"\n#include <run.h>\n')
+        os.remove(os.path.join(own, "run.h"))
+        self.assertEqual(L.scan_includes([os.path.join(own, "core.cc")], [own, sdk], stop, [own]), {"run.h": "core.cc"})   # angle brackets count like quotes; run.h is the block's
+        self.assertEqual(sorted(L.scan_includes([os.path.join(own, "core.cc")], [own, sdk], stop)), ["run.h", "ui.h"])     # without own directories: by name, as before
+        write(os.path.join(own, "mine.h"), '#include "ui.h"\n')
+        write(os.path.join(own, "core.cc"), '#include "mine.h"\n')
+        self.assertEqual(L.scan_includes([os.path.join(own, "core.cc")], [own, sdk], stop, [own]), {})        # through the core's own header: still its own ui.h
+
+    def test_the_name_check_refuses_what_only_an_absent_block_provides(self):
+        absent = {"alpha": ('r.add_op("alpha.go", a, 0, f); r.add_state("alpha.state", g);', ["alpha."])}
+        names = [("operation", "alpha.go", 'task "Go"'), ("state", "alpha.state", 'media "X"'), ("operation", "mine.run", 'task "Run"'), ("operation", "alpha.dyn", 'task "Dyn"')]
+        bad = L.name_check(names, absent, ['r.add_op("mine.run", a, 0, f);'])
+        self.assertEqual(len(bad), 3)                                          # alpha.go, alpha.state and alpha.dyn (the prefix it owns: nobody here has it)
+        self.assertIn('task "Go": the operation "alpha.go" needs the block "alpha"', bad[0])
+        self.assertTrue(all("mine.run" not in x for x in bad))                 # the core's own name: let through
+        self.assertEqual(L.name_check(names, absent, ['r.add_op("alpha.go", a, 0, f); r.add_state("alpha.state", g); r.add_op("alpha.dyn", a, 0, f);']), [])   # the core registers them itself
+        self.assertEqual(L.name_check([("operation", "other.thing", "row")], absent, []), [])     # an unknown name is the core's C++: no alarm
+
+    def test_record_names_reads_the_fields_the_check_of_ops_reads(self):
+        fake = {"task": [{"label": "Go", "op": "t.go", "ask_state": "", "show_state": "t.s !x"}], "media": [{"name": "D", "state": "t.m", "eject_op": "t.eject"}],
+                "ftype": [{"ext": "d64", "actions": [{"label": "Mount", "op": "t.mount", "repeat_op": ""}], "inner": []}], "cset": [{"key": "K", "apply": "t.apply"}],
+                "node": [], "key": [{"do": "op", "op": "t.key", "when": "!t.when"}], "place": [], "action": [], "setting": [], "poll": None}
+        got = {(k, n) for k, n, _ in L.record_names(fake)}
+        self.assertEqual(got, {("operation", "t.go"), ("state", "t.s"), ("state", "t.m"), ("operation", "t.eject"), ("operation", "t.mount"), ("operation", "t.apply"), ("operation", "t.key"), ("state", "t.when")})
+
+
 if __name__ == "__main__":
     unittest.main()

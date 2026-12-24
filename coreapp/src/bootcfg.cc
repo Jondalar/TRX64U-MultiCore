@@ -14,7 +14,6 @@ void bootcfg_init(BootCfg *c, int cap)
     c->vid_sys = -1;
     c->vid_hdmi = -1;
     c->vid_av = 1;
-    c->lib_attempt = 0;
     c->def = -1;
 }
 
@@ -26,6 +25,10 @@ static void copy(char *dst, int dl, const char *src, int n)
     memcpy(dst, src, n);
     dst[n] = 0;
 }
+
+// T358 review F4 (D16): a path that does not fit is refused or dropped whole, never cut: a path cut short names another file (or none) and the entry would start the wrong core
+static bool fits(int n, int dl) { return n < dl; }
+bool bootcfg_path_fits(const char *path) { return path && fits((int)strlen(path), (int)sizeof(((BootEntry *)0)->path)); }
 
 // One `core=` line (p points at it, l bytes without the line end) into the list; a line that does not fit or is not whole is dropped.
 static void core_line(BootCfg *c, const char *p, int l)
@@ -40,7 +43,7 @@ static void core_line(BootCfg *c, const char *p, int l)
     const char *b4 = b3 ? (const char *)memchr(b3 + 1, '|', end - b3 - 1) : 0;
     const char *b5 = b4 ? (const char *)memchr(b4 + 1, '|', end - b4 - 1) : 0;
     const char *b6 = b5 ? (const char *)memchr(b5 + 1, '|', end - b5 - 1) : 0;
-    if (b1 && b2) {
+    if (b1 && b2 && fits((int)(b1 - a), (int)sizeof(c->e[0].path))) {
         BootEntry *be = &c->e[c->n++];
         copy(be->path, sizeof(be->path), a, b1 - a);
         copy(be->name, sizeof(be->name), b1 + 1, b2 - b1 - 1);
@@ -86,8 +89,7 @@ void bootcfg_parse(BootCfg *c, const char *text, int cap)
                 const char *comma3 = comma2 ? strchr(comma2 + 1, ',') : 0;
                 c->vid_avcol = bootcfg_avcol_field(comma3);
             } else if (!strncmp(p, "lib_attempt=", 12)) {
-                int v = atoi(p + 12);
-                c->lib_attempt = (v < 0) ? 0 : (v > 99 ? 99 : v);
+                // T358 D10: an older core application wrote the crash guard's mark here; it lives in the core's folder now. The line is read and dropped, so the host's next save leaves it out.
             } else if (!strncmp(p, "default=", 8)) {
                 c->def = atoi(p + 8);
             } else if (!strncmp(p, "core=", 5)) {
@@ -148,9 +150,6 @@ static int format_settings(const BootCfg *c, int def, char *out, int max)
     }
     int n = snprintf(out, max, "# TRX64 boot menu\ncountdown=0\ndirect=%d\ndefault=%d\nvideo=%d,%d%s\n",
                      c->boot == BOOT_MENU ? 0 : 1, def, c->vid_sys, c->vid_hdmi, av);
-    if (c->lib_attempt > 0 && n >= 0 && n < max) {
-        n += snprintf(out + n, max - n, "lib_attempt=%d\n", c->lib_attempt);
-    }
     return n;
 }
 
@@ -246,7 +245,7 @@ void bootstate_apply(BootCfg *c, const char *text)
         } else if (!strncmp(p, "last=", 5)) {
             const char *a = p + 5, *end = p + l;
             const char *bar = (const char *)memchr(a, '|', end - a);
-            if (bar) {
+            if (bar && fits((int)(bar - a), (int)sizeof(c->last_path))) {
                 copy(c->last_path, sizeof(c->last_path), a, bar - a);
                 char nm[CONFIG_NAME_MAX + 2];
                 copy(nm, sizeof(nm), bar + 1, end - bar - 1);
@@ -277,7 +276,7 @@ bool bootcfg_add(BootCfg *c, const char *name, const char *path, const char *has
             return true;
         }
     }
-    if (c->n >= bootcfg_cap(c) || strchr(path, '|') || strchr(name, '|') || strchr(name, '\n')) {
+    if (c->n >= bootcfg_cap(c) || strchr(path, '|') || strchr(name, '|') || strchr(name, '\n') || !bootcfg_path_fits(path)) {
         return false;
     }
     BootEntry *b = &c->e[c->n++];

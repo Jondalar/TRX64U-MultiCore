@@ -330,12 +330,15 @@ def render(a, cors, bit_len, alen, dest):
         else:
             w("| `%s` | %s %s, partial %s bytes + its application %s bytes |"
               % (f, m["name"], m["version"], format(m["partial_size"], ","), format(m["app_size"], ",")))
-    u2as = sorted(f for f in os.listdir(a.cor_dir) if f.endswith(".u2a") and f != "registry.u2a")   # T180 D9: applications every core reads
+    u2as = sorted(f for f in os.listdir(a.cor_dir) if f.endswith(".u2a") and f not in ("registry.u2a", "netdrives.u2a"))   # T180 D9: applications every core reads
     reg = os.path.exists(os.path.join(a.cor_dir, "registry.u2a"))   # T239.4.2 D9: the host's own app, for the flash drive
+    ndl = os.path.exists(os.path.join(a.cor_dir, "netdrives.u2a"))  # T352 D1: the library of the network drives, the same way
     for f in u2as:
         w("| `%s` | an application for every core: **Unzip here** on a `.zip` in the F3 browser (section 4) |" % f)
     if reg:
         w("| `registry.u2a` | the host's registry client (F5 Download): the installer writes it to `/Flash/trx`; the `.txu` carries it too |")
+    if ndl:
+        w("| `netdrives.u2a` | the library of the network drives (NFS and SMB, F8 Network drives): the installer writes it to `/Flash/trx`; the `.txu` carries it too |")
     if os.path.exists(os.path.join(a.cor_dir, "SD.zip")):   # T239.5 D21: the files the core lanes deliver for the card (diag's tests, presets, panels)
         import zipfile
         sdc = sorted({e.split("/")[1] for e in zipfile.ZipFile(os.path.join(a.cor_dir, "SD.zip")).namelist() if e.startswith("cores/") and e.count("/") >= 2})
@@ -361,7 +364,7 @@ def render(a, cors, bit_len, alen, dest):
     w("")
     w("1. Unzip the whole bundle into **one folder** on a USB stick or the SD card, e.g. `/TRX64-MC/`: the update file and")
     w("   the `.cor` files side by side. The installer copies every `.cor` and `.cfw` that lies beside it into `/cores`, and every `.u2a` (Unzip) into `/cores/apps`%s."
-      % (", but `registry.u2a` into `/Flash/trx`, the board's own drive" if reg else ""))
+      % (", but `registry.u2a`%s into `/Flash/trx`, the board's own drive" % (" and `netdrives.u2a`" if ndl else "") if reg else ""))
     w("2. In the file browser of the firmware the machine runs now, open `%s.ue2` (stock firmware: Gideon's, or" % a.name)
     w("   Commodore's 1.1.0, which takes no `.cfw`) or `%s.cfw` (our firmware) and pick **Run Update**." % a.name)
     w("3. Two questions: you leave the warranty of Gideon and Commodore. Answer both with **Yes**; any **No** goes back to")

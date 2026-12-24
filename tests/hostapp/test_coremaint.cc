@@ -1,6 +1,7 @@
 // T148 S6: the "Cores and ROMs" maintenance - the scan (per core: folder, ROMs present or missing, saves; orphans; duplicates) and the removal of
 // what belongs to no core (host/app/lib/coremaint.cc) over a RAM disk.
 #include "coremaint.h"
+#include "setloc.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -535,6 +536,59 @@ int main(int argc, char **argv)
         CHECK(!rr->incomplete && rr->ndelete > 0);                                  // control: the same tree read whole offers the junk
         delete rr;
         delete r;
+    }
+    // ---- T358 D12, D14: the cores folder of either layout. A medium holds /cores, /MultiCore/cores or both (the state between the two renames): every core is found, nothing is hidden
+    {
+        Ram *x = new Ram;
+        x->put("/SD/cores/old.cor", 100, 1);
+        x->put("/SD/cores/old/roms/a.rom", 64, 2);
+        x->put("/SD/MultiCore/cores/new.cor", 100, 3);
+        x->put("/SD/MultiCore/cores/new/saves/s.sav", 64, 4);
+        x->put("/USB0/MultiCore/cores/usb.cor", 100, 5);
+        x->put("/Flash/cores/skip.cor", 100, 6);
+        x->names["/SD/cores/old.cor"] = "Old";
+        x->names["/SD/MultiCore/cores/new.cor"] = "New";
+        x->names["/USB0/MultiCore/cores/usb.cor"] = "Usb";
+        setloc_set_pointer(SETM_FLASH, false, 0, "");                                         // no pointer: both layouts of every medium
+        char d[2][CM_PATH];
+        CHECK(cm_cores_dirs(*x, "SD", d) == 2 && !strcmp(d[0], "/SD/cores") && !strcmp(d[1], "/SD/MultiCore/cores"));
+        CHECK(cm_cores_dirs(*x, "USB0", d) == 1 && !strcmp(d[0], "/USB0/MultiCore/cores"));    // only the new layout there: a new file goes there
+        CHECK(cm_cores_dirs(*x, "USB1", d) == 1 && !strcmp(d[0], "/USB1/cores"));              // none: the root layout, which a start makes
+        CmReport *xr = new CmReport;
+        CHECK(cm_scan(*x, *x, xr));
+        CHECK(xr->ncores == 3);
+        int old_ok = 0, new_ok = 0, usb_ok = 0;
+        for (int i = 0; i < xr->ncores; i++) {
+            const CmCore &c = xr->core[i];
+            old_ok += !strcmp(c.file, "old.cor") && !strcmp(c.pre, "") && c.folder;
+            new_ok += !strcmp(c.file, "new.cor") && !strcmp(c.pre, "/MultiCore") && c.folder && c.saves == 1;
+            usb_ok += !strcmp(c.file, "usb.cor") && !strcmp(c.medium, "USB0") && !strcmp(c.pre, "/MultiCore") && !c.folder;
+        }
+        CHECK(old_ok == 1 && new_ok == 1 && usb_ok == 1);
+        CmRomList *rl = new CmRomList;
+        CHECK(cm_rom_list(*x, rl) && rl->n == 3 && rl->found == 3);
+        int pre_new = 0;
+        for (int i = 0; i < rl->n; i++) {
+            pre_new += !strcmp(rl->core[i].pre, "/MultiCore");
+        }
+        CHECK(pre_new == 2);
+        char cp[CM_PATH];
+        cm_cores_path("SD", "/MultiCore", cp, sizeof(cp));
+        CHECK_STR(cp, "/SD/MultiCore/cores");
+        // the pointer names a folder on the card: that folder only (the pointer decides); another medium keeps both layouts
+        setloc_set_pointer(SETM_SD, true, 0x1234, "/MultiCore");
+        setloc_global().state = SETS_THERE;
+        snprintf(setloc_global().root, sizeof(setloc_global().root), "/SD");
+        CHECK(cm_cores_dirs(*x, "SD", d) == 1 && !strcmp(d[0], "/SD/MultiCore/cores"));
+        CHECK(cm_cores_dirs(*x, "USB0", d) == 1 && !strcmp(d[0], "/USB0/MultiCore/cores"));
+        CHECK(cm_scan(*x, *x, xr) && xr->ncores == 2);                                         // old.cor in the root layout is not the pointer's
+        // the same text rule the core table keys by
+        CHECK(setloc_cores_prefix("/MultiCore/cores/x.cor") == 10 && setloc_cores_prefix("/cores/x.cor") == 0 && setloc_cores_prefix("/cores") == 0);
+        CHECK(setloc_cores_prefix("/coresx/x.cor") < 0 && setloc_cores_prefix("/Games/cores/x.cor") < 0 && setloc_cores_prefix("/MultiCore/cores2") < 0);
+        setloc_set_pointer(SETM_FLASH, false, 0, "");
+        delete rl;
+        delete xr;
+        delete x;
     }
     printf("test_coremaint: %d failed\n", fails);
     return fails ? 1 : 0;

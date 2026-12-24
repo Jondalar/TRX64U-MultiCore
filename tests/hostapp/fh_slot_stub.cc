@@ -9,3 +9,5 @@ void fdrive_give(void) { }
 const char *fdrive_holder(void) { return 0; }
 // hostfs.cc's gate round host.cfg's write (hostfs_install_flash_gate): the media benches have no host.cfg
 void hostcfg_set_write_gate(bool (*)(void), void (*)(void)) { }
+// hostfs.cc (T352) asks the network drives why a copy or a write failed: the media benches have none
+bool netdrive_why(const char *, bool, char *out, int) { out[0] = 0; return false; }

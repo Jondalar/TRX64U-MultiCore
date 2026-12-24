@@ -147,6 +147,18 @@ int main()
         CHECK(!strcmp(st, "nodate"));
         br_stamp(st, fat(2026, 10, 30, 14, 5, 10), true);
         CHECK(!strcmp(st, "20261030-140510"));
+        // T322: the SD driver's counters are one line of "Network and storage"; without them the line is not there
+        CHECK(!has(t, "SD counters"));
+        {
+            static char out2[HOST_REPORT_MAX];
+            int m = host_report_build(&s, fat(2026, 10, 30, 14, 5, 10), true, "x\n", 2, out2, sizeof(out2), 0, "64 sectors read, 1 multi-block reads");
+            CHECK(has(std::string(out2, m), "SD counters: 64 sectors read, 1 multi-block reads"));
+            // T322 D3: the text of the driver is the counters and then "; streaming block: ...": two lines of the report, each whole (br_kv keeps 399 characters of a value), the tail included
+            std::string c1 = "64 sectors read, 1 multi-block reads"; while (c1.size() < 380) c1 += ", x"; c1 += " END1";
+            std::string c2 = "engine 25 MHz, smp 2 (map 25 MHz 0110, 12.5 MHz -), 5 runs"; while (c2.size() < 380) c2 += ", y"; c2 += " END2";
+            m = host_report_build(&s, fat(2026, 10, 30, 14, 5, 10), true, "x\n", 2, out2, sizeof(out2), 0, (c1 + "; streaming block: " + c2).c_str());
+            CHECK(has(std::string(out2, m), ("SD counters: " + c1 + "\nSD streaming block: " + c2 + "\n").c_str()));
+        }
         // a report that does not fit ends with the marker instead of running over
         char small[600];
         int n = host_report_build(&s, fat(2026, 10, 30, 14, 5, 10), true, "x\n", 2, small, sizeof(small));

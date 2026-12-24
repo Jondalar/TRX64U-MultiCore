@@ -695,6 +695,21 @@ class CoreSections(unittest.TestCase):
         with self.assertRaisesRegex(D.DescError, "section video"):
             D.parse_desc(bytes(b))
 
+    def test_no_ultimate_rest_is_the_seventh_flag(self):                               # T354 D16: record flag b6; the record keeps its size, the reader refuses a bit above it
+        import struct
+        self.assertFalse(D.parse_desc(self.blob)["core"]["no_ultimate_rest"])
+        b = D.compile_text(self.text.replace("[core]\n", "[core]\nno_ultimate_rest = true\n", 1))
+        r = D.parse_desc(b)
+        self.assertTrue(r["core"]["no_ultimate_rest"])
+        self.assertEqual(D.compile_desc(D.decoded_to_doc(r)), b)
+        self.assertEqual(len(b), len(D.compile_text(self.text)))
+        at = struct.unpack_from("<I", b, D.HEADER_V5)[0] + 8                          # the first section's words: the flags are the 11th
+        self.assertEqual(struct.unpack_from("<I", b, at + 4 * 10)[0], 64)
+        bad = bytearray(b)
+        struct.pack_into("<I", bad, at + 4 * 10, 128)
+        with self.assertRaises(D.DescError):
+            D.parse_desc(bytes(bad))
+
     def test_the_hooks_library_of_a_core_is_a_19th_word_and_the_reader_holds_the_same_limits(self):
         # T239.3 base 3.3 (core_hooks.h): [core] hooks = "<library name>" says the core's code is the export corehooks of that library of the bundle
         import struct

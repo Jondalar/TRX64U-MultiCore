@@ -198,6 +198,10 @@ if {[catch {report_cdc -details -file $bdir/cdc.rpt} e]} {
 if {[catch {report_qor_suggestions -max_paths 20 -file $bdir/qor_suggestions.rpt} e]} {
   puts "report_qor_suggestions: $e"
 }
+# T322 D3: the SD pins: timing of the card's data into the IOB flop, the pins' placement and what the block uses
+catch {report_timing -from [get_ports SD_MISO] -delay_type min_max -max_paths 2 -file $bdir/sd_timing.rpt} e
+catch {report_timing -to [get_ports {SD_MOSI SD_SSn SD_CLK}] -delay_type min_max -max_paths 4 -append -file $bdir/sd_timing.rpt} e
+catch {report_io -file $bdir/sd_io.rpt} e
 # every endpoint that fails, worst first, one path each
 report_timing -delay_type max -max_paths 60 -nworst 1 -slack_lesser_than 0 -sort_by slack -file $bdir/timing_neg.rpt
 puts "=== done"

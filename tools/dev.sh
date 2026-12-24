@@ -3,7 +3,7 @@
 # (ssh builder), in the CI's build image, in a persistent build tree per branch, so `make` rebuilds only what changed and the test caches are CI's.
 #
 #   tools/dev.sh build     [--branch B] [--clean]   compile and link both applications (hostapp, coreapp), incremental; no images
-#   tools/dev.sh test      [--branch B]             the host tests of the applications: `ci/apptests.sh --tier fast` (the unit tests of what changed)
+#   tools/dev.sh test      [--branch B]             the host tests of the applications: `ci/apptests.sh --tier fast` (the unit tests of what changed); DEV_TIER=integration runs what the pipeline of a release branch runs, the controls too
 #   tools/dev.sh riscv     [--branch B] [--clean]   the build stage of the pipeline (ci/trxapps.sh): the RISC-V images, size check, unzip;
 #                                                   the images come back to .ci/dev/<branch>/
 #   tools/dev.sh emu       [--branch B] [--clean]   the emulator scripts of the host app when this branch touches it (T174 D2.2/D2.8): the images are built on the
@@ -68,7 +68,7 @@ export CI_HANDOFF=/work/.dev-out TRX_BUILD_INPLACE=1 CI_BUILD_JOBS="${CI_BUILD_J
 '
 case "$mode" in
   build)  inner='ci/trxapps.sh --compile-only'"${clean:+ --clean}" ;;
-  test)   inner='b=""; [ ! -s .dev-base ] || b="--base $(cat .dev-base)"; ci/apptests.sh --tier fast $b' ;;
+  test)   inner='b=""; [ ! -s .dev-base ] || b="--base $(cat .dev-base)"; ci/apptests.sh --tier '"${DEV_TIER:-fast}"' $b' ;;
   riscv|emu) inner='ci/trxapps.sh' ;;
   integrate) inner='CONTROLS_ALL=1 CI_RENDER_OK=/work/.dev-out/render-ok ci/render.sh -f && ci/trxapps.sh' ;;
 esac
@@ -98,7 +98,7 @@ lap "$mode on $host (rc=$rc)"
 
 case "$mode" in riscv|emu|integrate)
   out=".ci/dev/$slug"; mkdir -p "$out"
-  for f in hostapp.app hostapp.elf coreapp.app coreapp.bin coreapp.elf unzip.u2a registry.u2a; do
+  for f in hostapp.app hostapp.elf coreapp.app coreapp.bin coreapp.elf unzip.u2a registry.u2a netdrives.u2a; do
     scp -q "$host:$tree/.dev-out/trxapps/$f" "$out/" 2>/dev/null || echo "(no $f in the result)"
   done
   rm -rf "$out"/trx64-sdk-*   # the SDK package of the build (tools/sdk_pack.sh): the tarball, unpacked beside it
@@ -135,6 +135,7 @@ if [ "$mode" = emu ] || [ "$mode" = integrate ]; then
     erc=0
     EMU_OWN_APP=diag UE2EMU_KIT="$kit" nice -n 15 tests/hostapp/emu_host.sh "$PWD/$img" "$PWD/$out/emu/host" || { [ $? = 77 ] || erc=1; }
     EMU_OWN_APP=diag UE2EMU_KIT="$kit" nice -n 15 tests/hostapp/emu_t328.sh "$PWD/$img" "$PWD/$out/emu/t328" || { [ $? = 77 ] || erc=1; }
+    for sdk_tgz in "$out"/trx64-sdk-*.tar.gz; do [ ! -f "$sdk_tgz" ] || UE2EMU_KIT="$kit" nice -n 15 tests/sdk_minimal/run.sh "$sdk_tgz" "$PWD/$out/emu/minimal" || { [ $? = 77 ] || erc=1; }; done   # T354 S9: the smallest application of the package riscv left
     rm -rf "${kit%/kit}"
     lap "emulator scripts on the Mac (rc=$erc, artifact $aid, pictures in $out/emu)"
     [ "$erc" -eq 0 ] || { echo "=== dev.sh $mode: emulator scripts FAILED (rc=$erc)" >&2; exit "$erc"; }

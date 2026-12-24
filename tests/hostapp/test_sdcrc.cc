@@ -11,6 +11,7 @@
 #include <string>
 
 FakeData8 f_data; FakeData32 f_data32; FakeReg8 f_speed, f_ctrl, f_crc, f_switch;
+extern "C" uint16_t sd_fake_timer_ms(void) { static uint16_t t; return t += 3; }   // the ITU millisecond counter of this test: a clock that runs a little with every look
 
 static int fails, checks;
 #define CHECK(c) do { checks++; if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)

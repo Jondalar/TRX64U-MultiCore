@@ -144,6 +144,7 @@ struct Steps : CmFs {
     std::vector<std::string> seen;                      // "Reading cores:done/total:file"
     explicit Steps(CmFs &i) : in(i) { }
     int list(const char *d, CmEntry *o, int m) { return in.list(d, o, m); }
+    bool dir_exists(const char *d) { return in.dir_exists(d); }
     bool core_name(const char *p, char *n, int c) { return in.core_name(p, n, c); }
     bool core_roms(const char *p, CmRows *o) { return in.core_roms(p, o); }
     bool core_setting(const char *p, const char *k, const char *v, char *s, int sc, char *d, int dc) { return in.core_setting(p, k, v, s, sc, d, dc); }
@@ -563,6 +564,47 @@ int main(int argc, char **argv)
         int nrow;
         hostshare_table(&nrow);
         CHECK(nrow <= CM_SHARE);                                          // a new shared setting needs CM_SHARE raised, or it is read from the .cor at every ask
+    }
+
+    {   // T358 D12, D14: the same file name in both layouts of one medium is two entries; a listing of one folder does not drop the other's; a change in one is read again, the other kept
+        Card c;
+        c.cor("/SD/cores/same.cor", "Old layout", 0);
+        c.cor("/SD/MultiCore/cores/same.cor", "New layout", 0);
+        g_card = &c;
+        CoreTable t(c);
+        char nm[48];
+        CHECK(t.core_name("/SD/cores/same.cor", nm, sizeof(nm)) && !strcmp(nm, "Old layout"));
+        CHECK(t.core_name("/SD/MultiCore/cores/same.cor", nm, sizeof(nm)) && !strcmp(nm, "New layout"));
+        CHECK(t.entries() == 2 && c.reads["/SD/cores/same.cor"] == 1 && c.reads["/SD/MultiCore/cores/same.cor"] == 1);
+        CmEntry le[8];
+        CHECK(t.list("/SD/cores", le, 8) >= 1 && t.entries() == 2);        // the listing of the root layout's folder drops nothing of the other
+        CHECK(t.list("/SD/MultiCore/cores", le, 8) >= 1 && t.entries() == 2);
+        CHECK(t.core_known("/SD/cores/same.cor") && t.core_known("/SD/MultiCore/cores/same.cor") && !t.core_known("/SD/Games/cores/same.cor"));
+        c.cor("/SD/MultiCore/cores/same.cor", "New layout 2", 0, 3100);   // a change there
+        CHECK(t.list("/SD/MultiCore/cores", le, 8) >= 1 && !t.core_known("/SD/MultiCore/cores/same.cor") && t.core_known("/SD/cores/same.cor"));
+        core_touched("/SD/MultiCore");                                    // a folder above it (the rename of D14): every entry below it goes, the other layout's stays
+        CHECK(t.entries() == 1 && t.core_known("/SD/cores/same.cor"));
+        printf("T358 D12: both layouts of one medium keyed apart in the core table\n");
+    }
+
+    {   // T358 D15, D16: a medium that is a partition ("SD/Part2") and a folder two levels deep: keyed by medium + folder + file, the cores folder of the volume is the pointer's
+        setloc_set_pointer(SETM_SD, true, 0x11u, "/TRX64/My Cores");
+        Card c;
+        c.cor("/SD/Part2/TRX64/My Cores/cores/deep.cor", "Deep", 0);
+        c.cor("/SD/Part2/cores/root.cor", "Root", 0);
+        g_card = &c;
+        CoreTable t(c);
+        char nm[48];
+        CHECK(t.core_name("/SD/Part2/TRX64/My Cores/cores/deep.cor", nm, sizeof(nm)) && !strcmp(nm, "Deep"));
+        CHECK(t.core_name("/SD/Part2/cores/root.cor", nm, sizeof(nm)) && !strcmp(nm, "Root"));
+        CHECK(t.entries() == 2 && t.core_known("/SD/Part2/TRX64/My Cores/cores/deep.cor") && t.core_known("/SD/Part2/cores/root.cor"));
+        char d[2][CM_PATH];
+        CHECK(cm_cores_dirs(c, "SD/Part2", d) >= 1);
+        char pre[SETLOC_FOLDER_MAX];
+        cm_cores_pre("SD/Part2", "/SD/Part2/TRX64/My Cores/cores", pre, sizeof(pre));
+        CHECK(!strcmp(pre, "/TRX64/My Cores"));
+        setloc_set_pointer(SETM_FLASH, false, 0);
+        printf("T358 D15/D16: a partition as medium and a folder two levels deep keyed apart in the core table\n");
     }
 
     printf("%s: %d failed\n", fails ? "FAIL" : "PASS", fails);

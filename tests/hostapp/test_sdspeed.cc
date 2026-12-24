@@ -7,6 +7,7 @@
 #include <stdio.h>
 
 FakeData8 f_data; FakeData32 f_data32; FakeReg8 f_speed, f_ctrl, f_crc, f_switch;
+extern "C" uint16_t sd_fake_timer_ms(void) { static uint16_t t; return t += 3; }   // the ITU millisecond counter of this test: a clock that runs a little with every look
 uint8_t fake_spi_xfer(uint8_t) { return 0xFF; }
 
 static int fails, checks;

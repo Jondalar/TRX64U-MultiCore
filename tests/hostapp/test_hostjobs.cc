@@ -430,6 +430,80 @@ static void on_alarm(int)
     _exit(1);
 }
 
+// #499: a locked chip (Protect Flash) is asked about before a host update reads anything: one question, RETURN restarts the board, <- leaves, nothing is opened or written
+static int g_u_opens, g_u_cycles;
+static bool g_u_cycle_ok, g_u_locked, g_u_setting;       // g_u_setting: Protect Flash is on while the chip is open (a core started by a power cycle)
+static CorSource *u_open(void *c, const char *path) { g_u_opens++; return r_open(c, path); }
+static bool u_cycle(void *, const char **why) { g_u_cycles++; *why = "no control module"; return g_u_cycle_ok; }
+static bool u_locked(void *) { return g_u_locked; }
+static bool u_ask_once(void *) { return g_u_setting; }
+// steps the update job; `keys`: the keys the person presses, one per wait of the question; returns the last page's text
+static std::string unlock_run(bool locked, bool cycle_ok, const std::vector<int> &keys, bool *ok, int *writes)
+{
+    std::vector<Case> cs = cases();
+    FakeFlash f;
+    Rig r;
+    start_rig(r, f, cs[0]);
+    r.blocking = true;
+    r.respond = 0;
+    HcFlowEnv e = make_env(&r);
+    e.open = u_open;
+    e.power_cycle = u_cycle;
+    e.flash_locked = u_locked;
+    e.flash_ask_once = u_ask_once;
+    g_u_opens = g_u_cycles = 0;
+    g_u_locked = locked;
+    g_u_cycle_ok = cycle_ok;
+    const int w0 = hc_update_writes();
+    HcJob *j = hc_update_job(e, "/USB0/update.txu");
+    HcJobIn in;
+    in.key = -1;
+    size_t ki = 0;
+    int steps = 0;
+    uint32_t pushed_at = 0;
+    while (!j->step(in) && steps++ < 100000) {
+        if (ki < keys.size() && j->pages != pushed_at && r.keys.empty()) {          // the person presses a key on each new page
+            r.keys.push_back(keys[ki++]);
+            pushed_at = j->pages;
+        }
+        r.now += 50;
+    }
+    CHECK(j->done());
+    *ok = j->ok;
+    *writes = hc_update_writes() - w0;
+    std::string t = page_text(j->page);
+    delete j;
+    return t;
+}
+static void unlock_tests()
+{
+    bool ok;
+    int w;
+    std::string t = unlock_run(true, true, { KEY_ESCAPE }, &ok, &w);                       // locked, <-: back, nothing read
+    CHECK(!ok && g_u_opens == 0 && g_u_cycles == 0 && w == 0);
+    CHECK(t.find("Sorry, the flash is protected. Deactivate and reboot?") != std::string::npos && t.find("RETURN yes    <- no") != std::string::npos);
+    t = unlock_run(true, true, { KEY_RETURN, 'x' }, &ok, &w);                              // locked, RETURN: the power cycle is sent, nothing read
+    CHECK(!ok && g_u_opens == 0 && g_u_cycles == 1 && w == 0);
+    t = unlock_run(true, false, { KEY_RETURN, 'x' }, &ok, &w);                             // locked, RETURN, the control module does not answer: say what to do
+    CHECK(!ok && g_u_opens == 0 && g_u_cycles == 1 && t.find("Switch the power off and on.") != std::string::npos);
+    t = unlock_run(false, true, { }, &ok, &w);                                             // not locked: the update goes on as before (the file is opened)
+    CHECK(g_u_opens == 1 && g_u_cycles == 0);
+    // #499, the setting on and the chip open: no update without asking; the question names what yes does, nothing is restarted, the setting stays on
+    g_u_setting = true;
+    t = unlock_run(false, true, { KEY_ESCAPE }, &ok, &w);                                  // <-: back, nothing read or written
+    CHECK(!ok && g_u_opens == 0 && g_u_cycles == 0 && w == 0);
+    CHECK(t.find("Sorry, the flash is protected.") != std::string::npos && t.find("Deactivate once and update?") != std::string::npos && t.find("RETURN yes    <- no") != std::string::npos);
+    CHECK(t.find("reboot") == std::string::npos && t.find("Restarting") == std::string::npos);
+    t = unlock_run(false, true, { KEY_RETURN }, &ok, &w);                                  // RETURN: this update goes on (the file is opened), no restart
+    CHECK(g_u_opens == 1 && g_u_cycles == 0 && g_u_setting);
+    CHECK(t.find("Restarting the board") == std::string::npos);
+    t = unlock_run(true, true, { KEY_ESCAPE }, &ok, &w);                                   // the chip locked as well: the question of the lock (a power cycle), not the one-time one
+    CHECK(!ok && g_u_opens == 0 && t.find("Deactivate and reboot?") != std::string::npos && t.find("once") == std::string::npos);
+    g_u_setting = false;
+    t = unlock_run(false, true, { }, &ok, &w);                                             // the setting off and the chip open: no question
+    CHECK(g_u_opens == 1 && t.find("Deactivate") == std::string::npos);
+}
+
 int main(int argc, char **argv)
 {
     signal(SIGALRM, on_alarm);
@@ -446,6 +520,7 @@ int main(int argc, char **argv)
         if (f) fclose(f);
         KEY = (uint32_t)strtoul(facts["key"].c_str(), 0, 16);
     }
+    unlock_tests();
     want_bit = load("bit.bin");
     want_app = load("app.bin");
     std::string golden_all;

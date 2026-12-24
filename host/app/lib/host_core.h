@@ -55,14 +55,14 @@ enum HcCtx {
     X(NAV_MENU, "nav.menu") X(NAV_BROWSE, "nav.browse") X(NAV_DOWNLOAD, "nav.download") X(NAV_EDIT, "nav.edit") X(NAV_NET, "nav.net") X(NAV_SETTINGS, "nav.settings") \
     X(PICTURE_STEP, "picture.step") X(PICTURE_KEEP, "picture.keep") X(PICTURE_REVERT, "picture.revert") X(PM_APPLY, "picture.apply") \
     X(CURSOR_UP, "cursor.up") X(CURSOR_DOWN, "cursor.down") X(LIST_PAGE_DOWN, "list.page_down") X(LIST_PAGE_UP, "list.page_up") X(LIST_JUMP_DOWN, "list.jump_down") X(LIST_JUMP_UP, "list.jump_up") X(BACK, "back") \
-    X(ENTRY_START, "entry.start") X(ENTRY_RECHECK, "entry.recheck") X(ENTRY_MOVE_UP, "entry.move_up") X(ENTRY_MOVE_DOWN, "entry.move_down") \
+    X(ENTRY_START, "entry.start") X(ENTRY_RECHECK, "entry.recheck") X(SETLOC_PICK1, "setloc.pick1") X(SETLOC_PICK2, "setloc.pick2") X(ENTRY_MOVE_UP, "entry.move_up") X(ENTRY_MOVE_DOWN, "entry.move_down") \
     X(ENTRY_DEFAULT, "entry.default") X(ENTRY_REMOVE, "entry.remove") X(ENTRY_RENAME, "entry.rename") X(ENTRY_DEFCFG_PREV, "entry.config_prev") X(ENTRY_DEFCFG_NEXT, "entry.config_next") \
     X(BROWSE_OPEN, "browse.open") X(BROWSE_ENTER, "browse.enter") X(BROWSE_UP, "browse.up") \
     X(BROWSE_ADD, "browse.add") X(BROWSE_START, "browse.start") X(BROWSE_COPY, "browse.copy") X(BROWSE_MOVE, "browse.move") X(BROWSE_DELETE, "browse.delete") \
     X(BROWSE_CONVERT, "browse.convert") X(BROWSE_RESTORE, "browse.restore") X(BROWSE_UPDATE, "browse.update") X(BROWSE_FORMAT, "browse.format") X(BROWSE_UNZIP, "browse.unzip") \
     X(BROWSE_PICK_CANCEL, "browse.pick_cancel") X(BROWSE_REPLACE, "browse.replace") X(BROWSE_REPLACE_CANCEL, "browse.replace_cancel") \
     X(SET_DEC, "set.dec") X(SET_INC, "set.inc") X(SET_ACTIVATE, "set.activate") \
-    X(SET_TAB1, "set.tab1") X(SET_TAB2, "set.tab2") X(SET_TAB3, "set.tab3") X(SET_TAB4, "set.tab4") \
+    X(SET_TAB1, "set.tab1") X(SET_TAB2, "set.tab2") X(SET_TAB3, "set.tab3") X(SET_TAB4, "set.tab4") X(SET_TAB5, "set.tab5") \
     X(SET_KEY_REPORT, "set.key_report") X(SET_KEY_CYCLE, "set.key_cycle") X(SET_KEY_OFF, "set.key_off") \
     X(WIFI_DEC, "wifi.dec") X(WIFI_INC, "wifi.inc") X(WIFI_ACTIVATE, "wifi.activate") X(WIFI_SCAN, "wifi.scan") X(WIFI_MANUAL, "wifi.manual") \
     X(WIFI_LAST, "wifi.last") X(WIFI_DISCONNECT, "wifi.disconnect") X(WIFI_FORGET, "wifi.forget") \
@@ -76,7 +76,7 @@ enum HcCtx {
     X(SET_POWER_YES, "set.power_yes") X(SET_POWER_NO, "set.power_no") \
     X(DL_INSTALL, "download.install") X(DL_KEY_INSTALL, "download.install_key") X(DL_DOWNLOAD, "download.download") X(DL_REMOVE, "download.remove") \
     X(DL_ALL, "download.update_all") X(DL_RETRY, "download.retry") X(DL_YES, "download.yes") X(DL_NO, "download.no") \
-    X(DL_HOME_PREV, "download.home_prev") X(DL_HOME_NEXT, "download.home_next") X(REG_ADD, "registry.add") X(REG_REMOVE, "registry.remove") \
+    X(DL_HOME_PREV, "download.home_prev") X(DL_HOME_NEXT, "download.home_next") X(REG_ADD, "registry.add") X(REG_REMOVE, "registry.remove") X(ND_TEST, "netdrive.test") \
     X(DL_READ, "download.read")
 
 enum HcAct {
@@ -144,7 +144,7 @@ enum HcFoot {
     HCF_BR_MEDIA, HCF_BR_PLAIN, HCF_BR_FILE, HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_ASK, HCF_BR_BACKUP, HCF_BR_TXU, HCF_BR_INSPECT, HCF_BR_CFW,
     HCF_EDIT, HCF_DOWNLOAD, HCF_SET, HCF_CM_LIST, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_CM_EMPTY, HCF_PM, HCF_CFG, HCF_BR_ZIP,
     HCF_MENU_PLAIN, HCF_BROWSE_PLAIN, HCF_CFG_PLAIN, HCF_EDIT_PLAIN, HCF_BR_TXP, HCF_CFG_PATCH, HCF_BR_ASK_REG, HCF_BR_PATCH, HCF_SET_ASK, HCF_SET_TAB, HCF_ET,          // T198 D9: the same without "configs", for a selected row that has none
-    HCF_DL_NOU, HCF_DL_ASK, HCF_DL_HOME, HCF_DL_GATE, HCF_DL_BUSY, HCF_SET_REG, HCF_MENU_EMPTY, HCF_SET_ACT, HCF_SET_JOB, HCF_SET_WRITE,   // UX review 0.3.5 (T327 S7): F8 tab 3 on an action row (RETURN run) and while a flash job runs (<- stops); T328 D15, D16, D20-D22: F5 (HCF_DOWNLOAD names U, HCF_DL_NOU does not: D21), F8 tab 4 (D14, D16)
+    HCF_DL_NOU, HCF_DL_ASK, HCF_DL_HOME, HCF_DL_GATE, HCF_DL_BUSY, HCF_SET_REG, HCF_MENU_EMPTY, HCF_SET_ACT, HCF_SET_JOB, HCF_SET_WRITE, HCF_SET_ND, HCF_BR_NOMED,   // HCF_BR_NOMED: a root entry that is no medium to format (a network drive): the media foot without F; HCF_SET_ND: T352, F8 tab 5 (network drives); UX review 0.3.5 (T327 S7): F8 tab 3 on an action row (RETURN run) and while a flash job runs (<- stops); T328 D15, D16, D20-D22: F5 (HCF_DOWNLOAD names U, HCF_DL_NOU does not: D21), F8 tab 4 (D14, D16)
     HCF_N
 };
 const char *hc_foot(int foot);                 // generated once, kept
@@ -187,7 +187,12 @@ struct HcPlatform {
     // list_load returns the list that counts (menulist.h: menu.cfg when whole, else menu.new when whole, else what can be read); list_save replaces it safely (the new list is written and read
     // back before the old one goes). list_keep: the list as it is now is copied to menu.bak (true: done, or nothing there). Null: none.
     bool (*list_keep)(void);
+    // T358 D13: writes the settings pointer (setloc.h SETLOC_POINTER) into the flash, read back by the platform: the answer to "two media have your serial number" (hc_pick_medium). Null: none.
+    bool (*pointer_save)(const char *text, int n);
 };
+// The person answered the question "two media have the serial number of the settings" with answer idx (0 or 1): the pointer names the picked medium, written through the platform, taken at the next
+// start. 1: done; 0: nothing to answer (no such question, answered already); -1: the pointer could not be saved.
+int hc_pick_medium(int idx);
 void hc_init(const HcPlatform *p);
 void hc_ent_alloc_set(void *(*alloc)(size_t n, size_t each));   // the allocator of the entry table (calloc); for a test that makes it fail. The table made so far is freed.
 StartFs *hc_fs(void);                                  // the file system the entries are checked on (null: none given)

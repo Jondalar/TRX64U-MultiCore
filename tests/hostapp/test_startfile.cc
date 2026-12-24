@@ -35,7 +35,7 @@ static bool m_save(void *, const char *d, const char *n, const void *b, int len)
     return true;
 }
 static const StartLogFs FS = { m_mkdir, m_load, m_save, 0 };
-static std::string file() { return g_files[STARTFILE_DIR "/" STARTFILE_NAME]; }
+static std::string file() { return g_files[std::string(STARTFILE_DIR) + "/" STARTFILE_NAME]; }
 static bool has(const std::string &t, const char *s) { return t.find(s) != std::string::npos; }
 static int blocks(const std::string &t) { int n = 0; size_t p = 0; while ((p = t.find("=== start #", p)) != std::string::npos) { n++; p++; } return n; }
 
@@ -184,7 +184,7 @@ int main()
     // review fixes: a headerless 8 KB file, a full body keeps "started by", startrec_cfg tells whether it added a line
     {
         fresh();
-        g_files[STARTFILE_DIR "/" STARTFILE_NAME] = std::string(STARTFILE_MAX, 'x');
+        g_files[std::string(STARTFILE_DIR) + "/" STARTFILE_NAME] = std::string(STARTFILE_MAX, 'x');
         run_start({ 0xFFFFFFFF, 0xFFFFFFFF, 0, 1 });
         CHECK(store());
         CHECK(blocks(file()) == 1 && file().compare(0, 11, "=== start #") == 0 && (int)file().size() <= STARTFILE_MAX && !has(file(), "xxxx"));

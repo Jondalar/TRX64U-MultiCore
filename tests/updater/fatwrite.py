@@ -3,7 +3,7 @@
 as an installed host, whose /Flash/trx/host.cfg says [Setup] Wizard=none).
 
   fatwrite.py put FLASH PATH SRC [--caps HEX]
-      the file SRC as /flash/PATH: its folders are made, a file of that name is replaced
+      the file SRC as /flash/PATH: its folders are made, a file of that name is replaced; a name that is no 8.3 name gets a long-name entry and a ~1 alias
   fatwrite.py section FLASH PATH SECTION ITEM=VALUE... [--caps HEX]
       the section [SECTION] of the text file /flash/PATH with these items, as the host's hostcfg_save writes a store (coreapp/src/hostcfg.cc with
       cfgfile_begin / cfgfile_item / cfgfile_end of coreapp/src/cfgfile.cc): the section is replaced where it stands, else appended; the file is made when
@@ -76,6 +76,38 @@ def short_name(name):
         if part != part.upper():
             nt |= flag
     return (body.upper().ljust(8) + ext.upper().ljust(3)).encode("ascii"), nt
+
+
+def lfn_alias(name, taken):
+    """FatFs create_name for a long name: the short alias BODY~N.EXT (capitals, ~1 first) that no entry of the folder has, and the long-name entries (last piece first)."""
+    body, _, ext = name.rpartition(".") if "." in name.strip(".") else (name, "", "")
+    clean = lambda s: "".join(c if c in SFN_CHARS else "_" for c in s.upper().replace(" ", "").replace(".", ""))
+    for n in range(1, 10):
+        sfn = (clean(body)[:8 - len(str(n)) - 1] + "~%d" % n).ljust(8) + clean(ext)[:3].ljust(3)
+        if sfn.encode("ascii") not in taken:
+            break
+    else:
+        raise ValueError("no free short alias for %r" % name)
+    sfn = sfn.encode("ascii")
+    ck = 0
+    for b in sfn:
+        ck = (((ck & 1) << 7) + (ck >> 1) + b) & 0xFF
+    u = name.encode("utf-16le")
+    units = [struct.unpack_from("<H", u, i)[0] for i in range(0, len(u), 2)] + [0]
+    units += [0xFFFF] * (-len(units) % 13)
+    out = []
+    n = len(units) // 13
+    for k in range(n):
+        seq = (k + 1) | (0x40 if k == n - 1 else 0)
+        c = units[k * 13:(k + 1) * 13]
+        e = bytearray(32)
+        e[0] = seq
+        for (o, i, m) in ((1, 0, 5), (14, 5, 6), (28, 11, 2)):
+            struct.pack_into("<%dH" % m, e, o, *c[i:i + m])
+        e[11] = 0x0F
+        e[13] = ck
+        out.append(bytes(e))
+    return sfn, out[::-1]
 
 
 def find_section(t, name):
@@ -269,13 +301,29 @@ class Volume:
                 self.set(c, 0)
             sfn, nt = bytes(self.raw[o:o + 11]), self.raw[o + 12]     # the name stays as it is (a long name in front of it too)
         else:
-            sfn, nt = short_name(parts[-1])
+            try:
+                sfn, nt = short_name(parts[-1])
+                lfn = []
+            except ValueError:
+                taken = {bytes(self.raw[s:s + 11]) for s in self.slots(cl) if self.raw[s] not in (0x00, 0xE5)}
+                sfn, lfn = lfn_alias(parts[-1], taken)
+                nt = 0
         chain = self.alloc(-(-len(data) // self.csize)) if data else []
         for i, c in enumerate(chain):
             piece = data[i * self.csize:(i + 1) * self.csize]
             self.raw[self.clus(c):self.clus(c) + self.csize] = piece + bytes(self.csize - len(piece))
         if o is None:
-            o = self.free_slot(cl)
+            if lfn:
+                # the long-name entries and the short one are consecutive: they go to the erased end of the folder (never into a deleted gap)
+                sl = self.slots(cl)
+                first = next((i for i, s in enumerate(sl) if self.raw[s] == 0x00), None)
+                if first is None or first + len(lfn) >= len(sl):
+                    raise ValueError("no room in the folder for a long name")
+                for i, e in enumerate(lfn):
+                    self.raw[sl[first + i]:sl[first + i] + 32] = e
+                o = sl[first + len(lfn)]
+            else:
+                o = self.free_slot(cl)
         self.entry(o, sfn, AM_ARC, nt, chain[0] if chain else 0, len(data), stamp, True)
 
     def read(self, path):

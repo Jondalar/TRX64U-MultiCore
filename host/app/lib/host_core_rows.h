@@ -10,6 +10,7 @@
 #include "host_core_nav.h"
 #include "host_core_flow.h"
 #include "host_core_flow_wifi.h"
+#include "host_core_nd.h"
 #include "wifinet.h"
 
 // ---- what the board reads (the header chips, the network page, the WiFi page) ---------------------------------------------------------------------
@@ -159,12 +160,13 @@ void hc_wifi_op_poll(void);                       // the action that was under w
 
 // ---- the settings page ---------------------------------------------------------------------------------------------------------------------------
 enum { SK_BOOT, SK_HDMI, SK_PROTECT, SK_WIFI, SK_FTP, SK_ESP, SK_CORES, SK_REPORT, SK_AV, SK_AVCOL, SK_SETUP, SK_COREAPP, SK_POWER_CYCLE, SK_POWER_OFF, SK_JOYMENU, SK_FORMAT, SK_ETH,
-       SK_APPSLOT, SK_FHBACKUP, SK_FREELOST, SK_COMPACT, SK_DELCOPY, SK_SHOWTEST, SK_REGADD, SK_NTP, SK_SRC0, SK_COUNT = SK_SRC0 + 8 };   // SK_NTP: T331 P5 (#436, tab 2, after the FTP service); T327 D4, D6, D7 (tab 3); T328 D14 (tab 4: SK_SRC0 + i is source i, HC_REG_SRC_MAX of them)   // SK_JOYMENU: T287 D1 (its place on the page is hc_set_kinds, its slot here the last, as the id arrays go by this order); SK_COREAPP: T297 D16; SK_POWER_CYCLE / SK_POWER_OFF: T305 D1, the last two rows of the page; SK_FORMAT: T327 D10   // SK_BOOT (T290 D8) is the one row that replaced Direct boot, Autostart from the menu and its delay; the order on the page is hc_set_kinds
+       SK_APPSLOT, SK_FHBACKUP, SK_FREELOST, SK_COMPACT, SK_DELCOPY, SK_SHOWTEST, SK_REGADD, SK_NTP, SK_SRC0, SK_SRCEND = SK_SRC0 + 8, SK_NDADD = SK_SRCEND, SK_ND0, SK_COUNT = SK_ND0 + 8 };   // T352 (tab 5: SK_NDADD adds a network drive, SK_ND0 + i is drive i, HC_ND_MAX of them)
+//   // SK_NTP: T331 P5 (#436, tab 2, after the FTP service); T327 D4, D6, D7 (tab 3); T328 D14 (tab 4: SK_SRC0 + i is source i, HC_REG_SRC_MAX of them)   // SK_JOYMENU: T287 D1 (its place on the page is hc_set_kinds, its slot here the last, as the id arrays go by this order); SK_COREAPP: T297 D16; SK_POWER_CYCLE / SK_POWER_OFF: T305 D1, the last two rows of the page; SK_FORMAT: T327 D10   // SK_BOOT (T290 D8) is the one row that replaced Direct boot, Autostart from the menu and its delay; the order on the page is hc_set_kinds
 #define HC_SET_KINDS_CAP SK_COUNT                    // the room a list of setting kinds needs: every kind there is (a tab holds some of them)
 #define HC_SET_TAB_ROWS_MAX 11                                // T328: the most rows of any F8 tab (tab 1 Host menu), what the screen lays out
 int hc_set_kinds(int *k);                         // the kinds on the tab that is up (hc_nav().stab), in order
 bool hc_set_is_action(int kind);                  // T327 Q7: an action row of tab 3 (Free lost clusters, Compact, Delete the core copy, Format flash drive): only RETURN runs it
-int hc_set_kinds_of_tab(int tab, int *k);         // T328 D4: the kinds of tab 0..HC_SET_TABS-1: 1 Host menu, 2 Network, 3 Flash, 4 Registries (empty until UI-2)
+int hc_set_kinds_of_tab(int tab, int *k);         // T328 D4: the kinds of tab 0..HC_SET_TABS-1: 1 Host menu, 2 Network, 3 Flash, 4 Registries, 5 Network drives
 int hc_set_tab_of(int kind);                      // the tab a row is on (-1: not on the page in this build, e.g. Protect without the flash lock)
 int hc_set_divider(int tab);                      // D11: the index of the first row after the divider on `tab` (-1: no divider)
 char hc_set_letter(int kind);                     // D5: the letter of an action row ('B', 'P', 'O'), 0 for every other row

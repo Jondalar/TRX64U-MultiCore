@@ -79,21 +79,22 @@ if ! python3 "$HERE/trx_pkg.py" header | cmp -s - "$APP_REPO/software/applicatio
 fi
 
 if [ "$NATIVE" = 1 ]; then echo ">>> updater (in place)"; else echo ">>> updater (container $IMAGE)"; fi
-# 2. the host tools (hex2bin, checksum) are built for the container once, in vendor/gideon/tools/
+# 2. the host tools (hex2bin, checksum) are built for the container once, in vendor/gideon/tools/. The updater also compiles three files of coreapp/src (T358: the settings
+#    pointer's block, setloc.h with fm_setio.cc and mediasniff.cc), so that folder is given to make (COREAPP_SRC) and mounted read-only into the container.
 TEST_OPTS=""
 [ "$EMUTEST" = 1 ] && TEST_OPTS="-DTRX_EMU_TEST=1 ${TRX_GUARD_MUTANT:+-DTRX_GUARD_MUTANT=$TRX_GUARD_MUTANT} ${TRX_GUARD_CUT:+-DTRX_GUARD_CUT=$TRX_GUARD_CUT}"
 UPD_SCRIPT='set -eo pipefail
         [ -x "$PROJ/tools/hex2bin" ] && [ -x "$PROJ/tools/checksum" ] && head -c4 "$PROJ/tools/hex2bin" | grep -q ELF || make -C "$PROJ/tools" hex2bin checksum swap >/dev/null
         cd "$PROJ/target/u64ii/riscv/update_trx"
         make clean >/dev/null 2>&1 || true
-        make TRX_TEST_OPTS="$TEST_OPTS" BLOBS_FILE="$IN/trx_blobs.bin" output result gitinfo result/update.cfw result/update.app result/update.elf 2>&1 | grep -vE "^(Assembling|Compiling|Converting|Creating|Extended address)" | tail -25
+        make COREAPP_SRC="$COREAPP_SRC" TRX_TEST_OPTS="$TEST_OPTS" BLOBS_FILE="$IN/trx_blobs.bin" output result gitinfo result/update.cfw result/update.app result/update.elf 2>&1 | grep -vE "^(Assembling|Compiling|Converting|Creating|Extended address)" | tail -25
         test -s result/update.cfw && test -s result/update.app'
 if [ "$NATIVE" = 1 ]; then
-    PROJ="$APP_REPO" IN="$WORK" TEST_OPTS="$TEST_OPTS" bash -c "$UPD_SCRIPT"
+    PROJ="$APP_REPO" IN="$WORK" TEST_OPTS="$TEST_OPTS" COREAPP_SRC="$ROOT/coreapp/src" bash -c "$UPD_SCRIPT"
 else
     nice -n 15 container run --rm --rosetta --arch amd64 --cpus 2 --memory 4g \
-        -e TEST_OPTS="$TEST_OPTS" -e PROJ=/project -e IN=/in \
-        -v "$APP_REPO:/project" -v "$WORK:/in:ro" "$IMAGE" \
+        -e TEST_OPTS="$TEST_OPTS" -e PROJ=/project -e IN=/in -e COREAPP_SRC=/coreapp-src \
+        -v "$APP_REPO:/project" -v "$ROOT/coreapp/src:/coreapp-src:ro" -v "$WORK:/in:ro" "$IMAGE" \
         bash -c "$UPD_SCRIPT"
 fi
 

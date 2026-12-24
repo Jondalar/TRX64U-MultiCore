@@ -23,10 +23,12 @@ struct RamFs : FoFs {
     int64_t fail_write_after;                            // -1 = never; else the write that would pass this many bytes fails
     bool corrupt_part;                                   // flips a bit in everything written to a ".part" file
     std::string fail_remove;                             // a path remove() refuses
+    bool remove_runs;                                    // ... but it has run all the same (a timeout on a network drive: the server did it)
     int renames;
+    bool fail_rename = false;
     std::vector<H *> open;
 
-    RamFs() : bytes_written(0), fail_write_after(-1), corrupt_part(false), renames(0) { }
+    RamFs() : bytes_written(0), fail_write_after(-1), corrupt_part(false), remove_runs(false), renames(0) { }
     static std::string vol(const std::string &p)
     {
         size_t e = p.find('/', 1);
@@ -99,14 +101,14 @@ struct RamFs : FoFs {
     bool close(void *hh) { delete (H *)hh; return true; }
     bool remove(const char *path)
     {
-        if (fail_remove == path) return false;
+        if (fail_remove == path) { if (remove_runs) files.erase(path); return false; }
         std::string p = path;
         if (files.erase(p)) return true;
         return dirs.erase(p) > 0;
     }
     bool rename(const char *from, const char *to)
     {
-        if (!files.count(from) || files.count(to) || vol(from) != vol(to)) return false;
+        if (fail_rename || !files.count(from) || files.count(to) || vol(from) != vol(to)) return false;
         files[to] = files[from];
         files.erase(from);
         renames++;
@@ -316,6 +318,43 @@ int main()
         CHECK(fo_plan(*f, "/SD/cores/big", "/Usb0/in", true, &p) == FO_OK);
         cancel_at = 5;
         CHECK(fo_move(*f, p, false, buf, sizeof(buf), prog_cancel, 0) == FO_CANCELLED && f->files.count("/SD/cores/big"));
+        delete f;
+    }
+    // ---- T352 review F12, F13, F18
+    {
+        RamFs *f = fresh();
+        Bytes a = pattern(20000, 1), b = pattern(30000, 2);
+        f->files["/SD/cores/a.bin"] = b;
+        FoPlan p;
+        CHECK(fo_plan(*f, "/SD/cores/a.bin", "/Usb0/in", false, &p) == FO_OK && !p.exists);
+        f->files["/Usb0/in/a.bin"] = a;                                           // the file came after the plan (a listing of a network drive may be seconds old)
+        CHECK(fo_copy(*f, p, false, buf, sizeof(buf), 0, 0) == FO_EXISTS && sha(f->files["/Usb0/in/a.bin"]) == sha(a) && f->bytes_written == 0);   // F12: asked again, nothing written
+        // F13: the remove of the old file timed out but ran: the new file takes the name, the verified copy is not deleted
+        CHECK(fo_plan(*f, "/SD/cores/a.bin", "/Usb0/in", false, &p) == FO_EXISTS);
+        f->fail_remove = "/Usb0/in/a.bin"; f->remove_runs = true;
+        CHECK(fo_copy(*f, p, true, buf, sizeof(buf), 0, 0) == FO_OK && sha(f->files["/Usb0/in/a.bin"]) == sha(b) && f->parts() == 0);
+        // F13: the remove failed and did not run: the old file is whole, the copy goes
+        f->files["/Usb0/in/a.bin"] = a; f->remove_runs = false;
+        CHECK(fo_copy(*f, p, true, buf, sizeof(buf), 0, 0) == FO_ERR_FS && sha(f->files["/Usb0/in/a.bin"]) == sha(a) && f->parts() == 0);
+        // F13: the remove failed, the old file cannot be seen and the rename fails too (the server is gone): the copy stays; never both gone
+        f->fail_remove = "/Usb0/in/a.bin"; f->remove_runs = true; f->files["/Usb0/in/a.bin"] = a;
+        f->fail_rename = true;
+        FoResult r = fo_copy(*f, p, true, buf, sizeof(buf), 0, 0);
+        CHECK(r == FO_ERR_WRITE && f->files.count("/Usb0/in/a.bin.part") == 1 && f->files.count("/Usb0/in/a.bin") == 0);
+        f->fail_rename = false; f->fail_remove = ""; f->remove_runs = false;
+        CHECK(fo_left_part() != 0 && !strcmp(fo_left_part(), "/Usb0/in/a.bin.part"));                // F18: the screen says it is there
+        FoPlan q;
+        CHECK(fo_plan(*f, "/SD/cores/a.bin", "/Usb0/in", false, &q) == FO_OK);
+        CHECK(fo_copy(*f, q, false, buf, sizeof(buf), 0, 0) == FO_OK && f->parts() == 0 && fo_left_part() == 0 && sha(f->files["/Usb0/in/a.bin"]) == sha(b));   // F18: this copy took its own .part away and made the next
+        // F18: a .part file of someone else is never touched: the copy takes another name
+        f->files.erase("/Usb0/in/a.bin");
+        f->files["/Usb0/in/a.bin.part"] = Bytes(5, 7);
+        CHECK(fo_plan(*f, "/SD/cores/a.bin", "/Usb0/in", false, &q) == FO_OK);
+        CHECK(fo_copy(*f, q, false, buf, sizeof(buf), 0, 0) == FO_OK && f->files["/Usb0/in/a.bin.part"] == Bytes(5, 7) && sha(f->files["/Usb0/in/a.bin"]) == sha(b));
+        // F18: a failed copy whose .part cannot be removed (server gone) leaves it recorded; foreign ones stay out of the record
+        f->files.erase("/Usb0/in/a.bin");
+        f->fail_write_after = 10000; f->fail_remove = "/Usb0/in/a.bin.part2";
+        CHECK(fo_copy(*f, q, false, buf, sizeof(buf), 0, 0) == FO_ERR_WRITE && fo_left_part() && !strcmp(fo_left_part(), "/Usb0/in/a.bin.part2") && f->files.count("/Usb0/in/a.bin.part") == 1);
         delete f;
     }
     printf(fails ? "FAILED %d\n" : "test_fileops: all ok\n", fails);

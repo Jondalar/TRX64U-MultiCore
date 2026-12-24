@@ -14,7 +14,12 @@ W25Q128, 16 MB; ranges from `w25q_flash.cc` (U64-II 50T), use from the dump:
 - **MultiCore line (state 2026-12-19):** 0x000000 holds the host bitstream (`c64_basic.bit` of `host/build.tcl`, a flat full bitstream with no machine in it, T284), 0x220000 the host application (`hostapp.app`); both come from
   `trx64host_update_*` (`docs/board-tooling.md`, "Installing from Commodore firmware 1.1.0"). Cores are not in the
   flash: every `.cor` (all are large cores from 0.4.x) and every `.cfw` start by IPROG from
-  one scratch file `/Flash/legacy/fullcore.bit` on the flash drive (0x400000-0xFE8000), where `/Flash/boot.cfg` lives too.
+  one scratch file `/Flash/legacy/fullcore.bit` on the flash drive (0x400000-0xFE8000), where `/Flash/boot.cfg` lives too. Which core lies in it is a record in the last
+  512 bytes of that file's last 4 KiB sector (T358 D1, `host/app/lib/corerec.h`): magic, the identity text, the places and a CRC of the first sector of each slot, a CRC-32 over it all. The largest
+  bitstream of the XC7A50T (2,192,012 bytes) leaves 3,444 bytes there (XC7A100T: 3,972). The record is destroyed first in every copy and programmed last; there is no `fullcore.stm` file
+  (an older host's is not believed and is removed by the first copy). The copy erases in 64 KiB blocks (0xD8) and 32 KiB blocks (0x52) where a whole block lies inside the sectors it rewrites and on the
+  chip's own block boundary, in 4 KiB sectors (0x20) at the edges, on the Winbond W25Q128 (JEDEC EF 40 18) only; every sector is still erased once (T358 D17, `host/app/lib/flasherase.h`). The host's own
+  update and the restore of a firmware write their regions the same way (`flashfw.cc`).
   The paragraphs "No other cores in flash" and "Gideon's updaters" below describe the TRX64-Ultimate monolith line.
 - Boot: the boot ROM in the bitstream loads the app image at 0x220000 (Gideon's format,
   `{dest, length, run}` then the data); ours only when the bitstream at 0x000000 carries

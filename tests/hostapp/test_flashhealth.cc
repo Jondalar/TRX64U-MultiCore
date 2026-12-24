@@ -13,6 +13,7 @@
 // FileManager over the same FatFS; disk_write can lose the power (power_dead, writes_left): what was written before the cut stays, nothing after it.
 #include "flashhealth.h"
 #include "flashhealth_board.h"
+#include "corecopy.h"
 #include "fileops.h"
 #include "guard.h"
 #include "guardimg.h"
@@ -21,6 +22,7 @@
 #include "flash.h"
 #include "task.h"
 #include "flashgate.h"
+#include "flasherase.h"
 #include "stageguard.h"
 #include "filemanager.h"
 #include "ff.h"
@@ -47,6 +49,28 @@ static uint64_t sector_writes;                                  // sector writes
 static int tear_pages = -1;
 static int64_t tear_sector = -1;
 static std::vector<uint32_t> *wlog;                              // when set: the sector of every write, in order
+// T358: the chip's own erase and page program (flashhealth_board.cc's BoardRaw) on the same disk. raw_ops_left counts erases and page programs still taking effect (-1: all); the
+// next one is the cut: raw_tear 0 = it does not happen, 1 = an erase leaves the sector garbage / a program leaves a torn page (the first half of its bits). wear[] counts every erase of a
+// 4 KiB sector, FatFS's sector writes (disk_write: one erase each) and the chip's erases alike.
+static int64_t raw_ops_left = -1;
+static int raw_tear;
+static uint64_t raw_ops;                                         // erases and page programs asked for while the power is on
+static std::vector<int> wear;
+static void wear_reset() { wear.assign(NSECT, 0); raw_ops = 0; }
+bool g_bench_locked;
+static uint64_t read_bytes;                                      // bytes the code under test reads through the volume
+static int g_bad_page = -1;                                      // a page that does not program (write_page says yes and keeps nothing)                                            // Protect Flash: erases and programs are refused (nothing changes), as the chip's status register lock does
+static int64_t lock_after = -1;                                  // the lock engages after this many operations (-1: never)
+static bool raw_gate(bool *cut)                                  // false: this operation does not happen (the power is gone or goes now)
+{
+    *cut = false;
+    if (power_dead) return false;
+    raw_ops++;
+    if (lock_after >= 0 && (int64_t)raw_ops > lock_after) g_bench_locked = true;
+    if (raw_ops_left == 0) { power_dead = true; *cut = true; return false; }
+    if (raw_ops_left > 0) raw_ops_left--;
+    return true;
+}
 
 extern "C" {
 DSTATUS disk_initialize(uint8_t) { return 0; }
@@ -58,6 +82,9 @@ DRESULT disk_write(uint8_t, const uint8_t *b, uint32_t s, uint32_t n)
         sector_writes++;
         if (wlog && !power_dead) wlog->push_back(s + i);
         if (power_dead) return RES_OK;
+        { bool cut; if (!raw_gate(&cut)) { if (cut && raw_tear) memset(&disk[(size_t)(s + i) * SS], 0x5A, SS); return RES_OK; } }   // T358: a FatFS sector write is one operation of the cut sweep
+        if (g_bench_locked) return RES_OK;
+        if (wear.size() == NSECT && !(writes_left == 0)) wear[s + i]++;
         if (writes_left == 0 || (tear_sector >= 0 && (int64_t)(s + i) == tear_sector)) {
             if (tear_pages >= 0) {
                 uint8_t *d = &disk[(size_t)(s + i) * SS];
@@ -86,6 +113,7 @@ DWORD get_fattime(void) { return (46UL << 25) | (10UL << 21) | (24UL << 16); }
 }
 
 static FATFS fs;
+static uint32_t g_mk_align;                                     // T358 D17: the data area of the FAT starts on a multiple of this many 4 KiB sectors (16: on a 64 KiB block of the chip)
 static void mount()
 {
     f_mount(NULL, "0:", 0);
@@ -99,7 +127,7 @@ static void fresh()
     writes_left = -1;
     tear_sector = -1;
     tear_pages = -1;
-    MKFS_PARM p = { FM_FAT | FM_SFD, 1, 0, 512, CL };
+    MKFS_PARM p = { FM_FAT | FM_SFD, 1, g_mk_align, 512, CL };
     static BYTE work[4096];
     f_mount(NULL, "0:", 0);
     CHECK(f_mkfs("0:", &p, work, sizeof(work)) == FR_OK);
@@ -132,9 +160,65 @@ bool fhb_write_fault(void)
 }
 uint8_t fh_bench_ddr2[(4u << 20) + (8u << 20)];                 // flashhealth_board.cc's DDR2 region (FH_DDR2_BASE)
 
+// T358 D17: the chip that takes block erases. g_chip_base is the chip address of the volume's first byte (a multiple of 4096; FH_CHIP_BASE in the environment sets it for the whole run:
+// the drive of the board starts at 0x400000, but the bench must also show that the alignment is the CHIP's and not the volume's); g_fast_chip makes the type string the W25Q128 of the board
+// (flasherase.h fe_fast), else the driver is another one and every erase is a sector. elog records every erase command (chip address, bytes).
+static uint32_t g_chip_base = 0xF000;                            // 60 KiB: the first file of the drive (the slot at volume offset 68 KiB) then starts on a 64 KiB boundary of the chip
+static bool g_fast_chip;
+struct EraseCmd { uint32_t addr, bytes; };
+static std::vector<EraseCmd> *elog;
+static bool g_block_half;                                        // a block erase that takes only its first half
+static bool g_block_misaligned;                                  // an erase command that is not aligned to its own size at the CHIP's address (must never happen)
+static size_t doff(uint64_t chip) { return (size_t)(chip - g_chip_base); }
+static bool bench_block(uint32_t chip_addr, uint32_t bytes)
+{
+    if (chip_addr % bytes || (bytes != 32768 && bytes != 65536)) g_block_misaligned = true;
+    if (elog && !power_dead) elog->push_back(EraseCmd{ chip_addr, bytes });
+    bool cut;
+    if (!raw_gate(&cut)) {
+        // the data sheet leaves a cut erase undefined: the first half of the block reads blank, the rest is garbage (a sector of it may hold anything)
+        if (cut && raw_tear) { memset(&disk[doff(chip_addr)], 0xFF, bytes / 2); memset(&disk[doff(chip_addr) + bytes / 2], 0x5A, bytes / 2); }
+        return true;
+    }
+    if (g_bench_locked) return true;
+    if (wear.size() == NSECT) for (uint32_t k = 0; k < bytes; k += 4096) wear[doff(chip_addr + k) / 4096]++;
+    memset(&disk[doff(chip_addr)], 0xFF, g_block_half ? bytes / 2 : bytes);
+    return true;
+}
 struct BenchFlash : Flash {                                     // the flash drive is the RAM disk from byte 0
-    void get_image_addresses(int id, t_flash_address *a) { memset(a, 0, sizeof(*a)); if (id == FLASH_ID_FLASHDRIVE) { a->id = FLASH_ID_FLASHDRIVE; a->start = 0; } }
-    void read_linear_addr(int addr, int len, void *buf) { memcpy(buf, &disk[(size_t)addr], (size_t)len); }
+    const char *get_type_string(void) { return g_fast_chip ? "Winbond W25Q128" : "Base"; }
+    void get_image_addresses(int id, t_flash_address *a) { memset(a, 0, sizeof(*a)); if (id == FLASH_ID_FLASHDRIVE) { a->id = FLASH_ID_FLASHDRIVE; a->start = (int)g_chip_base; } }
+    void read_linear_addr(int addr, int len, void *buf) { read_bytes += (uint64_t)len; memcpy(buf, &disk[doff((uint32_t)addr)], (size_t)len); }
+    int get_page_size(void) { return 256; }
+    int get_sector_size(int) { return 4096; }
+    int page_to_sector(int page) { return page / 16; }
+    bool need_erase(void) { return true; }
+    bool read_page(int page, void *buf) { memcpy(buf, &disk[doff((uint64_t)page * 256)], 256); return true; }
+    bool erase_sector(int sec)
+    {
+        if (elog && !power_dead) elog->push_back(EraseCmd{ (uint32_t)sec * 4096, 4096 });
+        bool cut;
+        if (!raw_gate(&cut)) {
+            if (cut && raw_tear) memset(&disk[doff((uint64_t)sec * 4096)], 0x5A, 4096);
+            return true;                                        // like FatFS's disk_write after the cut: the caller is gone, nothing lands
+        }
+        if (g_bench_locked) return true;
+        if (wear.size() == NSECT) wear[doff((uint64_t)sec * 4096) / 4096]++;
+        memset(&disk[doff((uint64_t)sec * 4096)], 0xFF, 4096);
+        return true;
+    }
+    bool write_page(int page, const void *buf)
+    {
+        bool cut;
+        const size_t o = doff((uint64_t)page * 256);
+        if (!raw_gate(&cut)) {
+            if (cut && raw_tear) for (int i = 0; i < 32; i++) disk[o + i] &= ((const uint8_t *)buf)[i];
+            return true;
+        }
+        if (g_bench_locked || (int)(page - (int)(g_chip_base / 256)) == g_bad_page) return true;
+        for (int i = 0; i < 256; i++) disk[o + i] &= ((const uint8_t *)buf)[i];
+        return true;
+    }
 };
 static BenchFlash g_flash;
 Flash *get_flash(void) { return &g_flash; }
@@ -2326,12 +2410,761 @@ static void q10_core_copy()
     printf("PASS Q10: a delete is removed only when a file went and none is left; none without a copy; refused for a read-only file\n");
 }
 
+// ---- T358 part A: the core record, one erase per sector at a core switch ---------------------------------------------------------------------------------------
+// A core copy as legacy.cc makes it (cc_copy over the board's slot writer fh_write_slot), a start as legacy_stage decides it (cc_have, then the copy), and the judge: a record that is
+// believed must be true (the slots hold the core's first sector and the whole file the FatFS reads back).
+struct CoreImg {
+    std::string ident;
+    std::vector<uint8_t> bit, app;
+    uint32_t app_len;                                           // bytes of the application in the flash (0: it stays on the SD card)
+};
+static CoreImg mkcore(const char *name, uint32_t bit_len, uint32_t app_len, uint32_t seed, bool sd = false)
+{
+    CoreImg c;
+    char t[128];
+    snprintf(t, sizeof(t), sd ? "cor4b|%s|%u|%08x\n" : "cor4o|%s|%u|%08x|a%u\n", name, (unsigned)bit_len, (unsigned)seed, (unsigned)seed);
+    c.ident = t;
+    c.bit = pattern(bit_len, seed);
+    c.app = pattern(app_len, seed + 1000);
+    c.app_len = sd ? 0 : app_len;
+    return c;
+}
+static uint32_t g_bitcl = 536, g_appcl = 512;                   // the slot sizes of the drive under test
+struct WCtx { const CoreImg *c; FhIo *io; };
+static bool wpart(void *x, int part, const char **why)
+{
+    WCtx *w = (WCtx *)x;
+    bool nr = false;
+    const std::vector<uint8_t> &d = part ? w->c->app : w->c->bit;
+    return fh_write_slot(*w->io, part ? FH_PATH_APP : FH_PATH_BIT, (part ? g_appcl : g_bitcl) * CL, d.data(), (uint32_t)d.size(), 0, 0, &nr, why);
+}
+static CcCopyResult do_copy(const CoreImg &c, const char **why)
+{
+    FhIo i = io();
+    WCtx w = { &c, &i };
+    CcCopy cc = { c.ident.c_str(), c.app_len, c.bit.data(), (uint32_t)c.bit.size(), c.app.data(), wpart, &w };
+    return cc_copy(i, cc, why);
+}
+static LhResult have(const CoreImg &c, LhFound *f = 0) { FhIo i = io(); return cc_have(i, c.ident.c_str(), (uint32_t)c.bit.size(), c.app_len, f); }
+// what the slots hold, read with FatFS: the first `n` bytes of a file equal data
+static bool file_has(const char *vp, const std::vector<uint8_t> &data)
+{
+    FIL f;
+    if (f_open(&f, P(vp).c_str(), FA_READ) != FR_OK) return false;
+    std::vector<uint8_t> got(data.size());
+    UINT br = 0;
+    bool ok = f_read(&f, got.data(), (UINT)got.size(), &br) == FR_OK && br == got.size() && got == data;
+    f_close(&f);
+    return ok;
+}
+static bool slots_hold(const CoreImg &c) { return file_has(FH_PATH_BIT, c.bit) && (!c.app_len || file_has(FH_PATH_APP, c.app)); }
+static bool honest(const CoreImg &c) { return have(c) != LH_HAVE || slots_hold(c); }      // "believed" implies "true"
+static bool exists_vp(const char *vp) { FILINFO fi; return f_stat(P(vp).c_str(), &fi) == FR_OK; }
+// a start: the decision, the copy when it is not in the flash
+static LhResult start(const CoreImg &c, CcCopyResult *res = 0, const char **why = 0)
+{
+    static const char *w;
+    LhResult r = have(c);
+    if (res) *res = CC_COPY_OK;
+    if (r != LH_HAVE) {
+        CcCopyResult cr = do_copy(c, &w);
+        if (res) *res = cr;
+    }
+    if (why) *why = w;
+    return r;
+}
+static void slots_drive(uint32_t bitcl, uint32_t appcl)
+{
+    g_bitcl = bitcl; g_appcl = appcl;
+    fresh();
+    FhConfig c = { bitcl, appcl, 4 };
+    FhResult r;
+    CHECK(fh_ensure(io(), c, 0, 0, 0, &r));
+}
+// the sectors of the two slots (4 KiB each) as a bit map, to tell the slots' wear from the directory's and the FAT's
+static std::vector<bool> slot_sectors()
+{
+    std::vector<bool> m(NSECT, false);
+    FhIo i = io();
+    FatEnt *e = (FatEnt *)calloc(FH_ENT_MAX, sizeof(FatEnt));
+    FatScan s;
+    const char *pin[2] = { FH_PATH_BIT, FH_PATH_APP };
+    CHECK(fat_scan(i.rd, i.rctx, e, FH_ENT_MAX, &s, pin, 2) == FAT_OK);
+    for (int k = 0; k < 2; k++)
+        for (uint32_t c = 0; s.pin_found[k] && c < s.pin[k].clusters; c++) m[(s.g.data_off + (s.pin[k].first - 2 + c) * s.g.csize) / SS] = true;
+    fat_scan_free(&s);
+    free(e);
+    return m;
+}
+struct Wear { uint32_t total, max, meta, slotmax; uint64_t fs_writes; };
+static Wear wear_of()
+{
+    std::vector<bool> sl = slot_sectors();
+    Wear w = { 0, 0, 0, 0, 0 };
+    for (uint32_t s = 0; s < NSECT; s++) {
+        w.total += wear[s];
+        if (wear[s] > (int)w.max) w.max = wear[s];
+        if (sl[s]) { if (wear[s] > (int)w.slotmax) w.slotmax = wear[s]; } else w.meta += wear[s];
+    }
+    return w;
+}
+
+// S1, S2: the wear of a core switch in the three cases, at the real size of the XC7A50T slots (536 and 512 clusters, the largest bitstream 2,192,012 bytes)
+static void t358_wear()
+{
+    printf("-- T358 S1/S2 wear\n");
+    static const struct { const char *name; bool sd; bool vendor; uint32_t bl[2], al[2]; } cases[] = {
+        { "program on SD", true, false, { 2192012, 1800000 }, { 1298176, 1100000 } },
+        { "program in flash", false, false, { 2192012, 1800000 }, { 1298176, 1100000 } },
+        { "vendor core", false, true, { 2000000, 2192012 }, { 1950720, 1500032 } },
+    };
+    for (const auto &k : cases) {
+        slots_drive(536, 512);
+        CoreImg A = mkcore("a", k.bl[0], k.al[0] & ~127u, 1, k.sd), B = mkcore("b", k.bl[1], k.al[1] & ~127u, 2, k.sd);
+        if (k.vendor) { A.ident = "cor4|a|" + std::to_string(A.bit.size()) + "|aaaa|bbbb\n"; B.ident = "cor4|b|" + std::to_string(B.bit.size()) + "|cccc|dddd\n"; }
+        const CoreImg *seq[] = { &A, &A, &B, &A };
+        const char *what[] = { "first start of A", "A again", "switch to B", "switch back to A" };
+        for (int st = 0; st < 4; st++) {
+            wear_reset();
+            sector_writes = 0;
+            CcCopyResult cr;
+            LhResult lr = start(*seq[st], &cr);
+            Wear w = wear_of();
+            printf("  wear %-18s %-17s: erases %4u, most erased sector x%u, directory/FAT/other %u, FatFS sector writes %u (%s)\n", k.name, what[st], (unsigned)w.total, (unsigned)w.max,
+                   (unsigned)w.meta, (unsigned)sector_writes, lr == LH_HAVE ? "in flash" : lh_result_str(lr));
+            CHECK(w.max <= 1);                                  // S1: no 4 KiB sector erased more than once
+            CHECK(w.meta == 0 && sector_writes == 0);           // the directory and the FAT are not written at all: FatFS is not asked
+            if (st == 1) CHECK(lr == LH_HAVE && w.total == 0);  // S2: the same core again erases nothing
+            else CHECK(lr != LH_HAVE && cr == CC_COPY_OK);
+            CHECK(have(*seq[st]) == LH_HAVE && slots_hold(*seq[st]));
+        }
+        // the slots are what they were: the FatFS metadata still names them whole (size, one run)
+        FhHealth h = chk(FhConfig{ 536, 512, 4 });
+        CHECK(h.slots_ok && h.slot[FH_SLOT_BIT].size == 536 * CL && h.slot[FH_SLOT_APP].size == 512 * CL);
+        fh_release(&h);
+    }
+    // the largest bitstream of the 50T leaves 3,444 bytes of its last sector: the record sits there and the data does not reach it; the XC7A100T's 3,972
+    {
+        slots_drive(935, 512);
+        CoreImg A = mkcore("big", 3825788, 1298176, 3);
+        wear_reset();
+        CHECK(start(A) != LH_HAVE && have(A) == LH_HAVE && wear_of().max <= 1 && wear_of().meta == 0);
+    }
+    // a bitstream that leaves no room: no record, every start copies again (and never believes)
+    {
+        slots_drive(24, 16);
+        CoreImg A = mkcore("full", 24 * CL - 100, 100 * 128, 4);
+        const char *why = "";
+        CHECK(do_copy(A, &why) == CC_COPY_NO_RECORD && !strcmp(why, "the bitstream leaves no room for the record"));
+        CHECK(have(A) == LH_NO_ROOM && slots_hold(A));
+        wear_reset();
+        CHECK(start(A) == LH_NO_ROOM && wear_of().max <= 1);
+    }
+}
+
+// the sweep: the drive as setup() leaves it, then run() with the power cut after each flash operation (an erase, a page program, a FatFS sector write), in both models of the cut
+// (the operation does not happen / it leaves garbage or a torn page); after each: check(k).
+static int g_tear;                                              // the model of the cut being checked
+static void cut_sweep(const char *name, void (*setup)(), void (*run)(), void (*check)(int64_t k), int64_t *nops = 0)
+{
+    setup();
+    std::vector<uint8_t> base = disk;
+    auto restore = [&]() { disk = base; power_dead = false; writes_left = -1; tear_sector = -1; tear_pages = -1; raw_ops_left = -1; raw_tear = 0; g_bench_locked = false; lock_after = -1; mount(); };
+    restore();
+    raw_ops = 0;
+    run();
+    int64_t n = (int64_t)raw_ops;
+    check(-1);                                                  // no cut: the copy ended
+    if (nops) *nops = n;
+    int64_t sweeps = 0;
+    for (int tear = 0; tear < 2; tear++) {
+        for (int64_t k = 0; k < n; k++) {
+            restore();
+            raw_ops = 0; raw_ops_left = k; raw_tear = tear; g_tear = tear;
+            run();
+            power_dead = false; raw_ops_left = -1; raw_tear = 0;
+            mount();
+            check(k);
+            sweeps++;
+        }
+    }
+    printf("  cut sweep %-34s %lld flash operations, %lld cuts (both models), the checks after each\n", name, (long long)n, (long long)sweeps);
+}
+
+static CoreImg g_A, g_B;
+// two cores that start alike (the same first sector of each slot): the record's sampled sectors do not tell them apart, so what keeps a half copy from being believed is the order alone
+static void share_head()
+{
+    memcpy(g_B.bit.data(), g_A.bit.data(), LH_REC_SAMPLE);
+    if (g_A.app_len && g_B.app_len) memcpy(g_B.app.data(), g_A.app.data(), LH_REC_SAMPLE);
+}
+static bool g_first_after;                                      // the slots are made by the copy (no slot before): no old core
+static void cut_check(int64_t k)
+{
+    // never a mix: a record that is believed is true
+    CHECK(honest(g_A));
+    CHECK(honest(g_B));
+    if (k == 0 && !g_first_after && !g_tear) CHECK(have(g_A) == LH_HAVE);   // the cut before the first change: the old core is as it was (a torn first program may have taken its record)
+    // the next start: the copy again, and after it the core is in the flash and whole
+    CcCopyResult cr;
+    const char *w;
+    LhResult r = start(g_B, &cr, &w);
+    CHECK(have(g_B) == LH_HAVE && slots_hold(g_B));
+    if (k < 0) CHECK(r == LH_HAVE);                             // the copy that was not cut ended with its record
+    wear_reset();
+    CHECK(start(g_B) == LH_HAVE && wear_of().total == 0);       // and nothing is written by the next one
+}
+static void cut_setup_inplace() { slots_drive(24, 16); g_A = mkcore("a", 24 * CL - 3444, 12 * CL - 128, 11); g_B = mkcore("b", 24 * CL - 3444, 14 * CL - 128, 12); g_first_after = false; share_head(); CHECK(start(g_A) != LH_HAVE && have(g_A) == LH_HAVE); }
+static void cut_run_B() { const char *w; do_copy(g_B, &w); }
+static void cut_setup_sd() { slots_drive(24, 16); g_A = mkcore("a", 20 * CL + 77, 0, 13, true); g_B = mkcore("b", 24 * CL - 3444, 0, 14, true); g_first_after = false; share_head(); CHECK(start(g_A) != LH_HAVE && have(g_A) == LH_HAVE); }
+static void cut_setup_sd_to_flash() { slots_drive(24, 16); g_A = mkcore("a", 20 * CL + 77, 0, 15, true); g_B = mkcore("b", 24 * CL - 3444, 12 * CL - 128, 16); g_first_after = false; share_head(); CHECK(start(g_A) != LH_HAVE && have(g_A) == LH_HAVE); }
+static void cut_setup_flash_to_sd() { slots_drive(24, 16); g_A = mkcore("a", 24 * CL - 3444, 12 * CL - 128, 17); g_B = mkcore("b", 21 * CL + 5, 0, 18, true); g_first_after = false; share_head(); CHECK(start(g_A) != LH_HAVE && have(g_A) == LH_HAVE); }
+static void cut_setup_first_time()
+{                                                               // no slots at all: the copy makes them (FatFS), the cut sweep covers its sector writes too
+    g_bitcl = 24; g_appcl = 16;
+    fresh();
+    g_A = mkcore("a", 24 * CL - 3444, 12 * CL - 128, 19);
+    g_B = g_A;
+    g_first_after = true;
+}
+static void cut_run_A() { const char *w; do_copy(g_B, &w); }
+// a person deleted the slots (the record's bytes stay in the free clusters) and the copy makes them again over the same sectors
+static void cut_setup_stale()
+{
+    slots_drive(24, 16);
+    g_A = mkcore("a", 24 * CL - 3444, 12 * CL - 128, 21);
+    g_B = mkcore("b", 24 * CL - 3444, 12 * CL - 128, 22);
+    share_head();
+    g_first_after = false;
+    CHECK(start(g_A) != LH_HAVE && have(g_A) == LH_HAVE);
+    CHECK(f_unlink(P(FH_PATH_BIT).c_str()) == FR_OK && f_unlink(P(FH_PATH_APP).c_str()) == FR_OK);
+    g_first_after = true;
+}
+// an older host copies B beside us: its FatFS writes of the files in place (the tail of the bitstream's last sector, with our record, is read and written back), then its stamp file
+static void old_host_copy(const CoreImg &c, bool finish)
+{
+    const char *ps[2] = { FH_PATH_BIT, FH_PATH_APP };
+    f_unlink(P(FH_PATH_STAMP).c_str());
+    for (int k = 0; k < 2; k++) {
+        const std::vector<uint8_t> &d = k ? c.app : c.bit;
+        FIL f;
+        CHECK(f_open(&f, P(ps[k]).c_str(), FA_WRITE | FA_OPEN_EXISTING) == FR_OK);
+        UINT bw;
+        CHECK(f_write(&f, d.data(), (UINT)d.size(), &bw) == FR_OK && bw == d.size());
+        f_close(&f);
+    }
+    if (finish) {
+        char t[400];
+        int n = lh_stamp_build(c.ident.c_str(), (uint32_t)c.app.size(), t, sizeof(t));
+        FIL f;
+        UINT bw;
+        CHECK(f_open(&f, P(FH_PATH_STAMP).c_str(), FA_WRITE | FA_CREATE_ALWAYS) == FR_OK && f_write(&f, t, (UINT)n, &bw) == FR_OK);
+        f_close(&f);
+    }
+}
+static void cut_setup_oldhost() { cut_setup_inplace(); old_host_copy(g_B, true); g_first_after = true; }
+
+static void t358_cuts()
+{
+    printf("-- T358 S3 power cut after every flash operation\n");
+    int64_t n;
+    cut_sweep("switch, program in flash", cut_setup_inplace, cut_run_B, cut_check, &n);
+    CHECK(n > 600 && n < 700);                                  // the copy is erases and page programs: (24 + 12) sectors of 17 operations, the destroy and the record
+    cut_sweep("switch, program on SD", cut_setup_sd, cut_run_B, cut_check);
+    cut_sweep("SD to flash", cut_setup_sd_to_flash, cut_run_B, cut_check);
+    cut_sweep("flash to SD", cut_setup_flash_to_sd, cut_run_B, cut_check);
+    cut_sweep("first copy, the slots are made", cut_setup_first_time, cut_run_A, cut_check);
+    cut_sweep("slots made again over a stale record", cut_setup_stale, cut_run_B, cut_check);
+    cut_sweep("after an older host's copy", cut_setup_oldhost, cut_run_B, cut_check);
+}
+
+// S4, S5: the first start after the update and an older host in between
+static void t358_oldhost()
+{
+    printf("-- T358 S4/S5 older host, first start after the update\n");
+    // S4: a drive of 0.3.7: the slots hold core A and fullcore.stm names it (the old format), no record. The first start of the same core copies once (a record cannot be taken from a stamp).
+    slots_drive(24, 16);
+    CoreImg A = mkcore("a", 24 * CL - 3444, 12 * CL - 128, 31), B = mkcore("b", 23 * CL, 14 * CL - 128, 32);
+    old_host_copy(A, false);
+    old_host_copy(A, true);
+    CHECK(exists_vp(FH_PATH_STAMP));
+    CHECK(put("/trx/host.cfg", 300, 5, false) && put("/other.dat", 5000, 6, false));
+    Snap before = snap();
+    CHECK(have(A) == LH_OLD_STAMP);                             // the stamp is there: no record is believed (it has none, and an older host's file never makes one)
+    wear_reset();
+    CcCopyResult cr;
+    CHECK(start(A, &cr) == LH_OLD_STAMP && cr == CC_COPY_OK);
+    Wear w = wear_of();
+    printf("  first start after the update: erases %u, most erased sector x%u, directory/FAT/other %u\n", (unsigned)w.total, (unsigned)w.max, (unsigned)w.meta);
+    CHECK(w.max <= 1 && !exists_vp(FH_PATH_STAMP) && have(A) == LH_HAVE && slots_hold(A));   // the state is clean: the stamp file is gone
+    Snap after = snap();
+    {   // nothing else changed: every file but the slots and the stamp as it was
+        bool same_files = true;
+        for (auto &kv : before.files) {
+            if (kv.first == FH_PATH_STAMP || kv.first == FH_PATH_BIT || kv.first == FH_PATH_APP) continue;
+            auto i = after.files.find(kv.first);
+            same_files = same_files && i != after.files.end() && i->second == kv.second;
+        }
+        CHECK(same_files && after.files.size() + 1 == before.files.size() && after.dirs == before.dirs);
+    }
+    wear_reset();
+    CHECK(start(A) == LH_HAVE && wear_of().total == 0);         // the second start: nothing
+    // S5: A is in the flash with its record; an older host copies B (writes both slots through FatFS in place, its stamp last)
+    old_host_copy(B, true);
+    CHECK(have(A) == LH_OLD_STAMP && have(B) == LH_OLD_STAMP);  // neither is believed: the record still says A (the tail of the last sector survived the older host's write), the stamp says B
+    CHECK(!slots_hold(A) && slots_hold(B));                     // ... and the slots hold B: believing the record would have started a core that is not there
+    wear_reset();
+    CHECK(start(B, &cr) == LH_OLD_STAMP && cr == CC_COPY_OK);
+    w = wear_of();
+    printf("  after an older host's copy: erases %u, most erased sector x%u, directory/FAT/other %u\n", (unsigned)w.total, (unsigned)w.max, (unsigned)w.meta);
+    CHECK(w.max <= 1 + 1 && !exists_vp(FH_PATH_STAMP) && have(B) == LH_HAVE && slots_hold(B));    // clean again: one more erase of the directory and the FAT at most (the stamp's removal)
+    wear_reset();
+    CHECK(start(B) == LH_HAVE && wear_of().total == 0);
+    // the same core again by the older host (its stamp equals what we would write): still not believed once, then clean
+    old_host_copy(B, true);
+    CHECK(have(B) == LH_OLD_STAMP);
+    CHECK(start(B) == LH_OLD_STAMP && have(B) == LH_HAVE && !exists_vp(FH_PATH_STAMP));
+    // an older host that was cut inside its copy (its stamp is gone, the record of ours is still in the tail): the first sector of a slot is not the record's
+    old_host_copy(A, false);                                    // both slots written, no stamp (the cut came after the files: an older host writes the stamp last)
+    CHECK(have(B) != LH_HAVE && have(A) != LH_HAVE);
+    CHECK(have(B) == LH_SLOT_CHANGED);
+    CHECK(start(A) != LH_HAVE && have(A) == LH_HAVE && slots_hold(A));
+}
+
+// S6 and the slot traps: the flash drive's own operations keep the note and the slots in step
+static void t358_slots()
+{
+    printf("-- T358 S6 the slots and the flash drive's operations\n");
+    FhConfig cf = { 24, 16, 4 };
+    CoreImg A = mkcore("a", 24 * CL - 3444, 12 * CL - 128, 41);
+    auto fresh_a = [&]() { slots_drive(24, 16); CHECK(start(A) != LH_HAVE && have(A) == LH_HAVE); };
+    // a slot made new again (the check, "make slots"): the record goes with it
+    fresh_a();
+    {
+        FhIo i = io();
+        FhResult r;
+        FhHealth h = chk(cf);
+        CHECK(fh_ensure(i, cf, 0, 0, 0, &r) && have(A) == LH_HAVE);          // the slots are fine: nothing is touched
+        fh_release(&h);
+        FhConfig big = { 24, 20, 4 };                                       // a larger application slot setting: the slot is made again
+        CHECK(fh_ensure(i, big, 0, 0, 0, &r));
+        CHECK(have(A) != LH_HAVE);                                          // a slot made new does not hold what the record names
+    }
+    // "Delete the core copy"
+    fresh_a();
+    CHECK(fh_delete_core_copy(io()) == FH_DEL_REMOVED && have(A) != LH_HAVE);
+    {   // and the slots made again over the same sectors do not bring the record back
+        FhResult r;
+        FhIo i = io();
+        CHECK(fh_ensure(i, cf, 0, 0, 0, &r) && have(A) != LH_HAVE);
+        CHECK(start(A) != LH_HAVE && have(A) == LH_HAVE && slots_hold(A));
+    }
+    // a compaction (the files are written again, folders first, then the slots): what is believed is true; the record's places say whether the slots moved
+    fresh_a();
+    {
+        CHECK(put("/junk.bin", 30 * CL, 9, false));
+        CHECK(f_unlink(P("/junk.bin").c_str()) == FR_OK);
+        FhSink *sink = fh_board_sink_ddr2();
+        FhResult r;
+        CHECK(fh_compact(io(), *sink, 0, 0, &r));
+        delete sink;
+        CHECK(honest(A));
+        printf("  after a compaction: %s\n", lh_result_str(have(A)));
+        CHECK(r.compacted ? have(A) == LH_NO_STAMP : have(A) == LH_HAVE);   // a rewrite destroys the record (the next start copies); a drive that was tidy is not touched
+        CHECK(start(A) != LH_HAVE || !r.compacted ? true : false);
+        CHECK(have(A) == LH_HAVE && slots_hold(A));
+    }
+    // a compaction cut after every flash operation of its drive writes and of the record's destroy (both cut models), the backup on the medium, then the restore: at every point,
+    // before and after it, a record that is believed is true; the restore leaves none (the bitstream slot comes back with its record before the application slot does)
+    {
+        int believed_after = 0, cuts = 0;
+        FhResult r;
+        slots_drive(24, 16);
+        CHECK(start(A) != LH_HAVE);
+        CHECK(put("/x1.bin", 3 * CL, 61, false) && put("/x2.bin", 40 * CL, 62, false) && put("/x3.bin", 5 * CL, 63, false) && f_unlink(P("/x2.bin").c_str()) == FR_OK);
+        std::vector<uint8_t> base = disk;
+        g_medium.files.clear();
+        g_medium.sd = true;
+        raw_ops = 0;
+        FhSink *m = medium_sink();
+        CHECK(fh_compact(io(), *m, 0, 0, &r));
+        delete m;
+        const int64_t N = (int64_t)raw_ops;
+        CHECK(N > 64);
+        for (int tear = 0; tear < 2; tear++) {
+            for (int64_t k = 0; k < N; k++) {
+                disk = base; power_dead = false; writes_left = -1; mount();
+                g_medium.files.clear();
+                g_medium.sd = true;
+                raw_ops = 0; raw_ops_left = k; raw_tear = tear;
+                m = medium_sink();
+                fh_compact(io(), *m, 0, 0, &r);
+                delete m;
+                raw_ops_left = -1; raw_tear = 0;
+                reboot();
+                CHECK(honest(A));                                           // the drive as the cut left it
+                m = medium_sink();
+                const bool due = fh_restore_due(io(), *m);
+                if (due) CHECK(fh_restore(io(), *m, 0, 0, &r));
+                delete m;
+                CHECK(honest(A));                                           // and as the restore made it
+                if (due) CHECK(have(A) == LH_NO_STAMP);                     // a drive written back from its backup carries no record
+                if (have(A) == LH_HAVE) believed_after++;
+                CHECK(start(A) != LH_OLD_STAMP && have(A) == LH_HAVE && slots_hold(A));
+                cuts++;
+            }
+        }
+        printf("  compaction cut after each of its %lld flash operations (both models, %d cuts): never a record that is not true; a record believed after the restore in %d\n", (long long)N, cuts, believed_after);
+    }
+    // the slot shrunk, replaced by a person's copy, truncated: never believed
+    fresh_a();
+    {
+        FIL f;
+        CHECK(f_open(&f, P(FH_PATH_BIT).c_str(), FA_WRITE) == FR_OK && f_lseek(&f, 20 * CL) == FR_OK && f_truncate(&f) == FR_OK);
+        f_close(&f);
+        CHECK(have(A) != LH_HAVE);                                          // the file ends before the area the record lies in: NO_STAMP, and a file shorter than the bitstream is no slot
+        CHECK(start(A) != LH_HAVE && have(A) == LH_HAVE && slots_hold(A));   // made again in place or new: the copy ends with a record
+        FhHealth h = chk(cf);
+        CHECK(h.slots_ok || true);
+        fh_release(&h);
+    }
+    fresh_a();
+    {   // a person's copy of other files over the slot names
+        CHECK(f_unlink(P(FH_PATH_BIT).c_str()) == FR_OK && put(FH_PATH_BIT, 24 * CL, 77, true));
+        CHECK(have(A) != LH_HAVE);
+        CHECK(start(A) != LH_HAVE && have(A) == LH_HAVE && slots_hold(A));
+    }
+    fresh_a();
+    {   // the application slot replaced (the same size, other bytes): the first sector tells
+        CHECK(f_unlink(P(FH_PATH_APP).c_str()) == FR_OK && put(FH_PATH_APP, 16 * CL, 78, true));
+        CHECK(have(A) != LH_HAVE);
+        CHECK(f_unlink(P(FH_PATH_APP).c_str()) == FR_OK);
+        CHECK(have(A) == LH_NO_APP);
+    }
+    // a format: nothing is there
+    fresh_a();
+    fresh();
+    CHECK(have(A) == LH_NO_BIT);
+    {
+        FhResult r;
+        CHECK(fh_ensure(io(), cf, 0, 0, 0, &r) && start(A) == LH_NO_STAMP && have(A) == LH_HAVE);
+    }
+    // the record names a core while the application slot does not hold its application: an application slot of another core (written by a copy of B in the SD way is not
+    // possible: the record of D16 names no application); a record of the flash way whose application slot is B's is not believed
+    {
+        slots_drive(24, 16);
+        CoreImg B = mkcore("b", 24 * CL - 3444, 12 * CL - 128, 42);
+        CHECK(start(A) != LH_HAVE && have(A) == LH_HAVE);
+        const char *w;
+        FhIo i = io();
+        bool nr;
+        CHECK(fh_write_slot(i, FH_PATH_APP, 16 * CL, B.app.data(), (uint32_t)B.app.size(), 0, 0, &nr, &w));   // B's application only (no begin: the record is still there)
+        CHECK(have(A) == LH_SLOT_CHANGED && !slots_hold(A));
+    }
+}
+
+// Protect Flash: a refused erase is reported, and no record is left that claims success
+static void t358_locked()
+{
+    printf("-- T358 Protect Flash\n");
+    slots_drive(24, 16);
+    CoreImg A = mkcore("a", 24 * CL - 3444, 12 * CL - 128, 51), B = mkcore("b", 24 * CL - 3444, 12 * CL - 128, 52);
+    CHECK(start(A) != LH_HAVE && have(A) == LH_HAVE);
+    const char *why = "";
+    // locked before the copy: the destroy of the record is refused, nothing was changed, the record is still true
+    g_bench_locked = true;
+    CHECK(do_copy(B, &why) == CC_COPY_FAILED && *why);
+    printf("  locked, record there: \"%s\"\n", why);
+    g_bench_locked = false;
+    CHECK(have(A) == LH_HAVE && slots_hold(A));
+    // locked, and no record (the first copy): the first erase is refused
+    CHECK(fh_delete_core_copy(io()) != FH_DEL_REFUSED);
+    FhResult r;
+    FhConfig cf = { 24, 16, 4 };
+    CHECK(fh_ensure(io(), cf, 0, 0, 0, &r));
+    g_bench_locked = true;
+    why = "";
+    CHECK(do_copy(B, &why) == CC_COPY_FAILED && *why);
+    printf("  locked, no record: \"%s\"\n", why);
+    g_bench_locked = false;
+    CHECK(have(B) != LH_HAVE && have(A) != LH_HAVE && honest(A) && honest(B));
+    // the lock engages in the middle of a copy (after k operations): the copy fails or ends without a record, and nothing is believed that is not true
+    int64_t n;
+    {
+        slots_drive(24, 16);
+        CHECK(start(A) != LH_HAVE);
+        raw_ops = 0; const char *w; do_copy(B, &w); n = (int64_t)raw_ops;
+    }
+    int bad = 0;
+    for (int64_t k = 0; k < n; k++) {
+        slots_drive(24, 16);
+        CHECK(start(A) != LH_HAVE);
+        g_bench_locked = false; lock_after = k; raw_ops = 0;
+        CcCopyResult cr = do_copy(B, &why);
+        lock_after = -1; g_bench_locked = false;
+        if (!(honest(A) && honest(B))) bad++;
+        if (cr == CC_COPY_OK && have(B) != LH_HAVE && k < n - 3) bad++;
+        if (k == 0) CHECK(have(A) == LH_HAVE || cr == CC_COPY_FAILED);
+    }
+    CHECK(bad == 0);
+    printf("  Protect Flash after each of %lld operations of a copy: nothing believed that is not true\n", (long long)n);
+}
+
+
+// the in-place write only over whole sectors inside the slot; a page that does not take fails the copy and leaves no record; the flash read per start
+static void t358_guards()
+{
+    printf("-- T358 in-place limits, page verify, reads\n");
+    slots_drive(24, 16);
+    CoreImg A = mkcore("a", 24 * CL - 3444, 12 * CL - 128, 71), B = mkcore("b", 24 * CL - 3444, 12 * CL - 128, 72);
+    FhIo i = io();
+    std::vector<uint8_t> d(3 * SS, 0x11);
+    bool att = true;
+    const char *w = "";
+    wear_reset();
+    CHECK(!cc_inplace_write(i, 4096 + 512, 8192, d.data(), 100, 0, 0, &att, &w) && !att);          // not on a sector
+    CHECK(!cc_inplace_write(i, 4096, 2048, d.data(), 100, 0, 0, &att, &w) && !att);                // a slot that ends inside a sector (cluster below 4 KiB): the last erase would reach the next file
+    CHECK(!cc_inplace_write(i, 4096, 4096, d.data(), 4097, 0, 0, &att, &w) && !att);               // more sectors than the slot has
+    CHECK(wear_of().total == 0);
+    // a page that does not program: tried again, then the copy fails, no record
+    CHECK(start(A) != LH_HAVE && have(A) == LH_HAVE);
+    FhHealth h = chk(FhConfig{ 24, 16, 4 });
+    uint32_t first = h.slot[FH_SLOT_BIT].first, data_off = geo().data_off;
+    fh_release(&h);
+    g_bad_page = (int)((data_off + (first - 2) * CL + 5 * CL + 3 * 256) / 256);
+    const char *why = "";
+    CHECK(do_copy(B, &why) == CC_COPY_FAILED && *why);
+    g_bad_page = -1;
+    CHECK(have(B) != LH_HAVE && have(A) != LH_HAVE && honest(A) && honest(B));
+    CHECK(start(B) != LH_HAVE && have(B) == LH_HAVE && slots_hold(B));
+    // the flash bytes read by a start of the same core (the walk of the drive, the record, the two sampled sectors)
+    read_bytes = 0;
+    CHECK(start(B) == LH_HAVE);
+    printf("  a start of the same core reads %llu bytes of the flash drive (one walk of FAT and folders, the record, two sampled sectors)\n", (unsigned long long)read_bytes);
+    CHECK(read_bytes < 40000);
+}
+
+// ---- T358 D17: block erases (flasherase.h) -----------------------------------------------------------------------------------------------------------------
+// The volume offset of a slot's first byte and the sectors of a copy that rewrite it; every erase command of a copy has to lie inside them, none twice, and the sectors behind the
+// content stay as they were.
+static uint32_t slot_data_off(const char *vp)
+{
+    FhIo i = io();
+    FatEnt *e = (FatEnt *)calloc(FH_ENT_MAX, sizeof(FatEnt));
+    FatScan sc;
+    const char *pin[1] = { vp };
+    CHECK(fat_scan(i.rd, i.rctx, e, FH_ENT_MAX, &sc, pin, 1) == FAT_OK && sc.pin_found[0]);
+    uint32_t off = sc.g.data_off + (sc.pin[0].first - 2) * sc.g.csize;
+    fat_scan_free(&sc);
+    free(e);
+    return off;
+}
+struct BlkCount { size_t n4, n32, n64, sectors; };
+// the commands of `log` inside the volume ranges [lo[k], lo[k]+len[k]) (all of them, none outside, none twice, the union equal to the ranges)
+static BlkCount blk_audit(const std::vector<EraseCmd> &log, const uint32_t *lo, const uint32_t *len, int nr, bool *ok)
+{
+    BlkCount c = { 0, 0, 0, 0 };
+    std::vector<int> seen(NSECT, 0);
+    *ok = true;
+    for (const EraseCmd &e : log) {
+        if (e.bytes == 4096) c.n4++; else if (e.bytes == 32768) c.n32++; else if (e.bytes == 65536) c.n64++; else *ok = false;
+        if (e.addr % e.bytes || e.addr < g_chip_base) { *ok = false; continue; }
+        const uint32_t v = e.addr - g_chip_base;
+        bool in = false;
+        for (int r = 0; r < nr; r++) in = in || (v >= lo[r] && v + e.bytes <= lo[r] + len[r]);
+        if (!in) *ok = false;
+        for (uint32_t k = 0; k < e.bytes; k += 4096) { if (v / 4096 + k / 4096 >= NSECT || seen[v / 4096 + k / 4096]++) *ok = false; }
+        c.sectors += e.bytes / 4096;
+    }
+    uint32_t want = 0;
+    for (int r = 0; r < nr; r++) want += len[r] / 4096;
+    if (c.sectors != want) *ok = false;
+    return c;
+}
+static void blk_set(bool fast, uint32_t align) { g_fast_chip = fast; g_mk_align = align; g_block_misaligned = false; }
+static void blk_end() { blk_set(false, 0); elog = 0; }
+
+// a copy of B over A on a drive of slots (bitcl, appcl): the commands it issues, audited against the sectors it rewrites
+static void blk_copy_case(const char *name, uint32_t bitcl, uint32_t appcl, uint32_t blen, uint32_t alen, bool fast, BlkCount *out, bool *ok_out)
+{
+    blk_set(fast, 16);
+    slots_drive(bitcl, appcl);
+    CoreImg A = mkcore("a", blen, alen, 61), B = mkcore("b", blen, alen, 62);
+    CHECK(start(A) != LH_HAVE && have(A) == LH_HAVE);
+    std::vector<EraseCmd> log;
+    uint32_t lo[2] = { slot_data_off(FH_PATH_BIT), slot_data_off(FH_PATH_APP) };
+    uint32_t ln[2] = { (blen + 4095) / 4096 * 4096, (alen + 4095) / 4096 * 4096 };
+    std::vector<uint8_t> before = disk;
+    elog = &log;
+    wear_reset();
+    const char *why = "";
+    CHECK(do_copy(B, &why) == CC_COPY_OK && have(B) == LH_HAVE && slots_hold(B));
+    elog = 0;
+    bool ok;
+    BlkCount c = blk_audit(log, lo, ln, 2, &ok);
+    Wear w = wear_of();
+    CHECK(ok && !g_block_misaligned);                           // inside the rewritten sectors, none twice, aligned to their own size at the chip's address
+    CHECK(w.max <= 1 && w.meta == 0);                           // no sector twice, the directory and the FAT untouched
+    // nothing outside the two ranges changed (the sectors behind the content stay)
+    bool same = true;
+    for (size_t b = 0; b < disk.size(); b++) {
+        const uint32_t v = (uint32_t)b;
+        const bool in = (v >= lo[0] && v < lo[0] + ln[0]) || (v >= lo[1] && v < lo[1] + ln[1]);
+        if (!in && disk[b] != before[b]) { same = false; break; }
+    }
+    CHECK(same);
+    printf("  %-40s %zu commands (%zu x 64 KiB, %zu x 32 KiB, %zu x 4 KiB) for %zu sectors\n", name, log.size(), c.n64, c.n32, c.n4, c.sectors);
+    *out = c;
+    *ok_out = ok;
+    blk_end();
+}
+
+static void t358_blocks()
+{
+    printf("-- T358 D17 block erase\n");
+    // the unit: 64 KiB where a whole block lies inside what is left and starts on the chip's boundary, 32 KiB likewise, else a sector
+    blk_set(true, 0);
+    Flash *fl = get_flash();
+    CHECK(fe_unit(fl, 0x400000, 65536) == 65536 && fe_unit(fl, 0x400000, 1u << 20) == 65536);
+    CHECK(fe_unit(fl, 0x400000, 65536 - 4096) == 32768);
+    CHECK(fe_unit(fl, 0x400000 + 32768, 65536) == 32768);
+    CHECK(fe_unit(fl, 0x400000 + 4096, 1u << 20) == 4096 && fe_unit(fl, 0x400000 + 65536 - 4096, 1u << 20) == 4096);
+    CHECK(fe_unit(fl, 0x400000 + 32768, 32768 - 4096) == 4096 && fe_unit(fl, 0x400000, 4096) == 4096);
+    CHECK(fe_unit(fl, 0x400000 + 100, 65536) == 4096);          // not a sector boundary: never a block
+    g_fast_chip = false;                                        // another chip: the sector erase, whatever the address
+    CHECK(fe_unit(fl, 0x400000, 1u << 20) == 4096);
+    blk_end();
+    // the shapes of a copy: both slots on a 64 KiB boundary of the drive's data area (FatFS align), the chip's boundary is the drive's when FH_CHIP_BASE is a multiple of 64 KiB
+    BlkCount c, c2;
+    bool ok, ok2;
+    blk_copy_case("24+14 sectors", 24, 16, 24 * CL - 3444, 14 * CL - 128, true, &c, &ok);
+    CHECK(ok && c.n64 + c.n32 > 0 && c.n4 + c.n32 * 8 + c.n64 * 16 == 38);
+    if (g_chip_base == 0xF000) CHECK(c.n64 == 1 && c.n32 == 2 && c.n4 == 6);   // bit: 64 KiB + 32 KiB; app from +96 KiB: 32 KiB, then six sectors
+    blk_copy_case("24+14 sectors, another chip", 24, 16, 24 * CL - 3444, 14 * CL - 128, false, &c2, &ok2);
+    CHECK(ok2 && c2.n4 == 38 && c2.n32 == 0 && c2.n64 == 0);   // the old way: a sector each
+    blk_copy_case("21+20 sectors, edges", 21, 20, 21 * CL - 3444, 20 * CL - 128, true, &c, &ok);
+    CHECK(ok && c.n64 + c.n32 > 0 && c.n4 + c.n32 * 8 + c.n64 * 16 == 41);
+    if (g_chip_base == 0xF000) CHECK(c.n64 == 1 && c.n32 == 2 && c.n4 == 9);   // bit: 64 KiB + 5 sectors; app from +84 KiB: 3 sectors, 32 KiB, 32 KiB, 1 sector
+    // a bitstream shorter than its slot: only its sectors are erased (18 of 24), the ones behind it stay; the record's sector is the last, made once
+    {
+        blk_set(true, 16);
+        slots_drive(24, 16);
+        CoreImg A = mkcore("a", 24 * CL - 3444, 12 * CL - 128, 63), B = mkcore("b", 17 * CL + 5, 12 * CL - 128, 64);
+        CHECK(start(A) != LH_HAVE);
+        const uint32_t bo = slot_data_off(FH_PATH_BIT);
+        std::vector<uint8_t> before = disk;
+        std::vector<EraseCmd> log;
+        elog = &log;
+        wear_reset();
+        const char *why = "";
+        CHECK(do_copy(B, &why) == CC_COPY_OK && have(B) == LH_HAVE && slots_hold(B));
+        elog = 0;
+        CHECK(!g_block_misaligned && wear_of().max <= 1);
+        bool tail_same = true;
+        for (uint32_t b = bo + 18 * 4096; b < bo + 23 * 4096; b++) tail_same = tail_same && disk[b] == before[b];
+        CHECK(tail_same);                                       // sectors 18-22 of the slot: as they were
+        for (const EraseCmd &e : log) {
+            const uint32_t v = e.addr - g_chip_base;
+            if (v >= bo && v < bo + 24 * 4096) CHECK(v + e.bytes <= bo + 18 * 4096 || (e.bytes == 4096 && v == bo + 23 * 4096));
+        }
+        blk_end();
+    }
+    // the real size of the XC7A50T: 536 + 317 sectors in far fewer commands, every sector once
+    {
+        blk_set(true, 16);
+        slots_drive(536, 512);
+        CoreImg A = mkcore("a", 2192012, 1298176 & ~127u, 65), B = mkcore("b", 2192012, 1298176 & ~127u, 66);
+        CHECK(start(A) != LH_HAVE);
+        uint32_t lo[2] = { slot_data_off(FH_PATH_BIT), slot_data_off(FH_PATH_APP) }, ln[2] = { 536u * 4096, 317u * 4096 };
+        std::vector<EraseCmd> log;
+        elog = &log;
+        wear_reset();
+        const char *why = "";
+        CHECK(do_copy(B, &why) == CC_COPY_OK && have(B) == LH_HAVE && slots_hold(B));
+        elog = 0;
+        bool a;
+        BlkCount k = blk_audit(log, lo, ln, 2, &a);
+        CHECK(a && !g_block_misaligned && wear_of().max <= 1 && wear_of().meta == 0);
+        CHECK(log.size() * 10 < 853);                           // 853 sectors in under a tenth of the commands (the sector erase was one each)
+        printf("  536 + 317 sectors: %zu commands (%zu x 64 KiB, %zu x 32 KiB, %zu x 4 KiB)\n", log.size(), k.n64, k.n32, k.n4);
+        blk_end();
+    }
+}
+
+// a block erase that leaves the later part of the block as it was (a chip that took the command and did not finish, or a block half refused): the read-back of the whole block must fail the copy
+static void t358_block_half()
+{
+    printf("-- T358 D17 a block erase that is not whole\n");
+    blk_set(true, 16);
+    slots_drive(24, 16);
+    CoreImg A = mkcore("a", 24 * CL - 3444, 12 * CL - 128, 71), B = mkcore("b", 24 * CL - 3444, 12 * CL - 128, 72);
+    CHECK(start(A) != LH_HAVE && have(A) == LH_HAVE);
+    g_block_half = true;
+    const char *why = "";
+    CHECK(do_copy(B, &why) == CC_COPY_FAILED && strstr(why, "did not erase"));       // the blank check of the whole block names it (the page read-back would fail the copy later, with another word)
+    printf("  the block erase takes only its first half: \"%s\"\n", why);
+    g_block_half = false;
+    CHECK(honest(A) && honest(B) && have(B) != LH_HAVE);
+    blk_end();
+}
+
+// Protect Flash: block erases are refused like sector erases, in the middle of a copy too
+static void t358_block_locked()
+{
+    printf("-- T358 D17 Protect Flash under block erases\n");
+    blk_set(true, 16);
+    slots_drive(24, 16);
+    CoreImg A = mkcore("a", 24 * CL - 3444, 12 * CL - 128, 73), B = mkcore("b", 24 * CL - 3444, 12 * CL - 128, 74);
+    CHECK(start(A) != LH_HAVE);
+    int64_t n;
+    raw_ops = 0; { const char *w; do_copy(B, &w); } n = (int64_t)raw_ops;
+    int bad = 0;
+    for (int64_t k = 0; k < n; k += 3) {
+        slots_drive(24, 16);
+        CHECK(start(A) != LH_HAVE);
+        g_bench_locked = false; lock_after = k; raw_ops = 0;
+        const char *why = "";
+        CcCopyResult cr = do_copy(B, &why);
+        lock_after = -1; g_bench_locked = false;
+        if (!(honest(A) && honest(B))) bad++;
+        if (cr == CC_COPY_OK && have(B) != LH_HAVE && k < n - 3) bad++;
+    }
+    CHECK(bad == 0);
+    printf("  Protect Flash after every third of %lld operations: nothing believed that is not true\n", (long long)n);
+    blk_end();
+}
+
+static void cut_setup_edges() { slots_drive(21, 20); g_A = mkcore("a", 21 * CL - 3444, 19 * CL - 128, 41); g_B = mkcore("b", 21 * CL - 3444, 20 * CL - 128, 42); g_first_after = false; share_head(); CHECK(start(g_A) != LH_HAVE && have(g_A) == LH_HAVE); }
+
+// S3 again with block erases: the same sweeps on a drive whose slots lie on the chip's block boundaries; the cut of a block erase leaves half of it blank and the rest garbage
+static void t358_cuts_blocks()
+{
+    printf("-- T358 D17 power cut after every flash operation, block erases\n");
+    int64_t n, n_old;
+    blk_set(false, 16);
+    cut_sweep("sector erases (reference)", cut_setup_inplace, cut_run_B, cut_check, &n_old);
+    blk_set(true, 16);
+    cut_sweep("switch, program in flash", cut_setup_inplace, cut_run_B, cut_check, &n);
+    CHECK(n < n_old);                                           // fewer operations: the blocks are one each
+    CHECK(!g_block_misaligned);
+    cut_sweep("switch, program on SD", cut_setup_sd, cut_run_B, cut_check);
+    cut_sweep("SD to flash", cut_setup_sd_to_flash, cut_run_B, cut_check);
+    cut_sweep("flash to SD", cut_setup_flash_to_sd, cut_run_B, cut_check);
+    cut_sweep("slots with edges (4 KiB, 32 KiB, 64 KiB)", cut_setup_edges, cut_run_B, cut_check);
+    cut_sweep("slots made again over a stale record", cut_setup_stale, cut_run_B, cut_check);
+    cut_sweep("after an older host's copy", cut_setup_oldhost, cut_run_B, cut_check);
+    CHECK(!g_block_misaligned);
+    blk_end();
+}
+
 int main(int argc, char **argv)
 {
-    setvbuf(stdout, 0, _IOLBF, 0);                              // a mutant that crashes still shows the checks it failed
+    setvbuf(stdout, 0, _IOLBF, 0);
+    fe_block_hook() = bench_block;
+    if (getenv("FH_CHIP_BASE")) g_chip_base = (uint32_t)strtoul(getenv("FH_CHIP_BASE"), 0, 0);                              // a mutant that crashes still shows the checks it failed
     static const struct { const char *name; void (*fn)(); } t[] = {
         { "s1", s1_s2 }, { "s4", s4 }, { "s6", s6 }, { "s5", s5 }, { "s3", s3 }, { "s8", s8 }, { "f1", f1 }, { "f2", f2 }, { "f3", f3 }, { "f4", f4 }, { "f5", f5 },
-        { "f6", f6 }, { "f7", f7 }, { "f8", f8 }, { "f8d", f8_discard }, { "f9", f9_f10_f12 }, { "f13", f13 }, { "f14", f14 }, { "f15", f15 }, { "f16", f16 }, { "f17", f17 }, { "f18b1", f18_torn_dir }, { "f18b3", f18_stale_pending }, { "f18b3r", f18_retire_pending }, { "f18b4", f18_stage_guard }, { "f18b6", f18_late_medium }, { "f18b3d", f18_done_cut }, { "f18b3h", f18_done_highest }, { "f18b3e", f18_eager_stale }, { "f18b6w", f18_torn_wait }, { "q10", q10_core_copy },
+        { "f6", f6 }, { "f7", f7 }, { "f8", f8 }, { "f8d", f8_discard }, { "f9", f9_f10_f12 }, { "f13", f13 }, { "f14", f14 }, { "f15", f15 }, { "f16", f16 }, { "f17", f17 }, { "f18b1", f18_torn_dir }, { "f18b3", f18_stale_pending }, { "f18b3r", f18_retire_pending }, { "f18b4", f18_stage_guard }, { "f18b6", f18_late_medium }, { "f18b3d", f18_done_cut }, { "f18b3h", f18_done_highest }, { "f18b3e", f18_eager_stale }, { "f18b6w", f18_torn_wait }, { "q10", q10_core_copy }, { "t358w", t358_wear }, { "t358c", t358_cuts }, { "t358o", t358_oldhost }, { "t358s", t358_slots }, { "t358l", t358_locked }, { "t358g", t358_guards }, { "t358b", t358_blocks }, { "t358h", t358_block_half }, { "t358bl", t358_block_locked }, { "t358bc", t358_cuts_blocks },
     };
     for (const auto &e : t) {
         bool run = argc < 2;

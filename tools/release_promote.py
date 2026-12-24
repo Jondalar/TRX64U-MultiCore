@@ -76,7 +76,7 @@ def promote(d):
         old = X.parse(ob)
         bit = open(os.path.join(d, "c64_basic.bit"), "rb").read()
         app = open(os.path.join(d, "hostapp.app"), "rb").read()
-        blob = X.pack(bit, app, bundle, old["commit"], member=X.member_of(ob, old))     # T239.4.2 D9: the member (registry.u2a) as it was
+        blob = X.pack(bit, app, bundle, old["commit"], member=X.member_of(ob, old), member2=X.member_of(ob, old, "member2"))     # T239.4.2 D9, T352 D1: the members (registry.u2a, netdrives.u2a) as they were
         X.verify(blob, X.parse(blob))
         open(os.path.join(d, f), "wb").write(blob)
     man["version"] = bundle
@@ -118,7 +118,8 @@ def selftest():
         open(os.path.join(W, "hostapp.app"), "wb").write(app)
         open(os.path.join(W, "coreapp.bin"), "wb").write(capp)
         reg = b"U2AP" + bytes(range(200))
-        open(os.path.join(W, "trx64host_update_%s.txu" % sha8), "wb").write(X.pack(bit, app, dv("1.4.0"), "0123abcd0123abc", member=("registry.u2a", reg)))
+        ndl = b"U2AP" + bytes(range(100, 250))
+        open(os.path.join(W, "trx64host_update_%s.txu" % sha8), "wb").write(X.pack(bit, app, dv("1.4.0"), "0123abcd0123abc", member=("registry.u2a", reg), member2=("netdrives.u2a", ndl)))
         part = TC.full_bit(frames=40)
         cor = C.pack_large("core", "Core", dv("0.9.0"), part, capp)
         open(os.path.join(W, "c.cor"), "wb").write(cor)
@@ -135,6 +136,7 @@ def selftest():
         t = X.parse(tb)
         assert t["version"] == "1.4.0", "txu"
         assert X.member_of(tb, t) == ("registry.u2a", reg), "the .txu's member rides along"
+        assert X.member_of(tb, t, "member2") == ("netdrives.u2a", ndl), "the .txu's second member rides along"
         m3 = json.load(open(os.path.join(W, "manifest.json")))
         assert m3["version"] == "1.4.0" and m3["parts"]["cores"] == {"c": "0.9.0"}
         assert m3["files"]["hostapp.app"]["sha256"] == hashlib.sha256(a2).hexdigest()

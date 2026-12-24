@@ -10,8 +10,8 @@
 //                          3 800x600, 4 1024x768, 5 1280x1024. Missing or -1 = ask the screen (T105). av (T265 P4, D9; T259 P5): the A/V port,
 //                          0 off, 1 RGB, 2 S-Video; absent or anything else = 1 (RGB on at power-on). An older host reads the first two and drops the third;
 //                          one that knows only 0 and 1 reads 2 as RGB.
-//   lib_attempt=1          written by a core application (coreapp/src/libguard.h): a start that loads libraries is under way and has not
-//                          finished; absent when 0. The host keeps it across its own saves.
+//   lib_attempt=1          T358 D10: no longer written by anybody (the crash guard's mark is the file lib_attempt in the core's folder, coreapp/src/libguard.h); an
+//                          older core application may have left it: it is read and dropped, the host's next save leaves it out.
 //   core=<path>|<name>|<sha256 of the partial>[|<file size>[|<mtime>[|<header digest hex>]]]
 //   T347 D1, D3: the list lives in Flash:/trx/menu.cfg (`default=` and the `core=` lines, the format below), and boot.cfg has `default=-1` and no `core=` line: the cores read boot.cfg
 //   for one field (video=, picture.cc) with a buffer of BOOT_CORE_MAX entries and must not see the list. `core=` lines in boot.cfg always win over menu.cfg: an installer or an older host
@@ -25,6 +25,7 @@
 #define HOST_BOOTCFG_H
 
 #include "configlist.h"
+#include "setloc.h"
 #include <stddef.h>
 #include <string.h>
 #define BOOT_MAX 256                      // T347 D1 (Alex, 2026-12-22): 256 entries in the host's menu (T223 D1 had 32); the boot ROM does not read boot.cfg
@@ -57,22 +58,21 @@ struct BootCfg {
     int vid_hdmi;             // -1 = not chosen: the screen is asked
     int vid_av;               // T265 P4, T259 P5: the A/V port, 1 = RGB (default), 0 = off, 2 = S-Video
     int vid_avcol;            // T259 D32: the A/V colour system, 0 = Auto (default), 1 = NTSC, 2 = PAL: the fourth field of `video=`
-    int lib_attempt;          // 0 = none under way
     int n;
     int cap;                  // T347: entries e[] holds (0 = BOOT_MAX): the core application's reader makes a BootCfg of BOOT_CORE_MAX entries (bootcfg_init)
     BootEntry e[BOOT_MAX];
 };
 
-#define BOOTCFG_DIR  "/Flash"
-#define BOOTCFG_FILE "boot.cfg"
-#define BOOTCFG_PATH BOOTCFG_DIR "/" BOOTCFG_FILE
-#define MENUCFG_DIR  "/Flash/trx"         // T347 D1: the list of the boot menu, in the folder of the files only the host uses (beside boot.state)
-#define MENUCFG_FILE "menu.cfg"
-#define MENUCFG_PATH MENUCFG_DIR "/" MENUCFG_FILE
+// T358 D4: where the files lie is the settings block's (setloc.h): the paths below are its answers, no literal.
+#define BOOTCFG_PATH setloc_cpath(SETF_BOOT_CFG)
+#define MENUCFG_PATH setloc_cpath(SETF_MENU_CFG)   // T347 D1: the list of the boot menu, in the folder of the files only the host uses (beside boot.state)
 
 // cap: how many entries the object holds (a BootCfg the size of offsetof(BootCfg, e) + cap * sizeof(BootEntry) is enough).
 void bootcfg_init(BootCfg *c, int cap = BOOT_MAX);
 static inline int bootcfg_cap(const BootCfg *c) { return c->cap > 0 && c->cap <= BOOT_MAX ? c->cap : BOOT_MAX; }
+// T358 review F4: does a path fit an entry (BootEntry::path, 95 characters): bootcfg_add refuses one that does not, a core= or last= line with one is dropped, nothing is cut. The callers say it in words (BOOT_PATH_MAX).
+#define BOOT_PATH_MAX 95
+bool bootcfg_path_fits(const char *path);
 void bootcfg_parse(BootCfg *c, const char *text, int cap = BOOT_MAX);
 // T347: the text of menu.cfg into c (the settings of c stay): `default=` and the `core=` lines replace the list.
 void bootcfg_parse_list(BootCfg *c, const char *text);
@@ -117,15 +117,12 @@ int  bootcfg_format_settings(const BootCfg *c, char *out, int max);
 int  bootcfg_format_list(const BootCfg *c, char *out, int max);   // ... and as its last line `end=<n>`, n = the number of core= lines: the proof that the whole list was written
 // The text is a whole list: its last line is `end=<n>` and the text has n core= lines. A file a power cut or a full drive cut short has no such line.
 bool bootcfg_list_complete(const char *text, int *n = 0);   // *n: the number of core= lines it proves
-#define MENUNEW_FILE "menu.new"            // T347 review: the list is written here first, read back, and then takes the name menu.cfg
-#define MENUNEW_PATH MENUCFG_DIR "/" MENUNEW_FILE
-#define MENUBAK_FILE "menu.bak"            // the list as it was before an installer's lines (or a damaged file) replaced it; one copy
-#define MENUBAK_PATH MENUCFG_DIR "/" MENUBAK_FILE
+#define MENUNEW_PATH setloc_cpath(SETF_MENU_NEW)   // T347 review: the list is written here first, read back, and then takes the name menu.cfg
+#define MENUBAK_PATH setloc_cpath(SETF_MENU_BAK)   // the list as it was before an installer's lines (or a damaged file) replaced it; one copy
 // T290 D8: Flash:/trx/boot.state, written only by the host, only when its text changes: `boot=auto|last|menu` and `last=<path>|<config>` (the line only when a core was recorded).
 //   with_last false: without the `last=` line (the menu picture's key does not change when a core starts).
-#define BOOTSTATE_DIR  "/Flash/trx"
-#define BOOTSTATE_FILE "boot.state"
-#define BOOTSTATE_PATH BOOTSTATE_DIR "/" BOOTSTATE_FILE
+#define BOOTSTATE_FILE setloc_name(SETF_BOOT_STATE)
+#define BOOTSTATE_PATH setloc_cpath(SETF_BOOT_STATE)
 #define BOOTSTATE_MAX  256
 int  bootstate_format(const BootCfg *c, char *out, int max, bool with_last);
 // Applies the text of boot.state to a BootCfg parsed from boot.cfg: the behaviour when it agrees with direct= (menu against not menu), the last record whenever it parses.

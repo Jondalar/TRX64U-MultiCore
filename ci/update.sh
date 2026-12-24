@@ -34,7 +34,7 @@ m = json.load(open(sys.argv[1]))
 if m["trx64_commit"] != sys.argv[2]:
     sys.exit("package commit %s is not the commit of this run %s" % (m["trx64_commit"], sys.argv[2]))
 # the .txu (T152) is made by stage package from this run's c64_basic.bit + hostapp.app and sits in the package: it must be listed; registry.u2a is its member (T239.4.2 D9)
-for f in ("c64_basic.bit", "hostapp.app", "recovery_slot.app", "registry.u2a", "trx64host_update_%s.txu" % sys.argv[3]):
+for f in ("c64_basic.bit", "hostapp.app", "recovery_slot.app", "registry.u2a", "netdrives.u2a", "trx64host_update_%s.txu" % sys.argv[3]):
     if f not in m["files"]:
         sys.exit("package manifest lists no %s" % f)
     print(f, m["files"][f]["sha256"])

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # T322 P3: the two Mac-side measurements of the SD read path (no board, not part of the pipeline).
 #   fat_bench  what FatFs (ff.c with the board's ffconf.h) asks of the block device for one 16 MiB read in 32 KiB pieces
-#   drv_bench  the SPI bytes sd_card.cc / sdio.cc clock per sector, built unchanged against tests/hostapp/sdio_fake.h
+#   drv_bench  the SPI bytes and commands sd_card.cc / sdio.cc clock per sector, one CMD17 / CMD24 each and CMD18 / CMD25, built unchanged against tests/hostapp/sdio_fake.h and sdcard_fake.h
 # Usage: tests/sd_meas/run.sh [SCRATCH]   (default: a new directory under ${TMPDIR:-/tmp})
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

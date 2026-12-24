@@ -228,6 +228,33 @@ the full run is step 6 (`build`).
 - The full run **[CI]**: `sdk_core_app: ok: <core>: <n> bytes from trx64-sdk-<version>, blocks: ..., link map checked`. The byte count and the block list
   of the 2026-11-28 run (`ddt_novic`) are dropped: that core left the tree and the figure was not re-measured.
 
+### Blocks
+
+The base of an application is a kernel and blocks (T354, SDK 0.8.0). A block is a part of the base that an application gets only when it uses it: `freeze` (the menu over a running machine), `media` (the
+window drives, the sector units, the mounts kept across a restart, the configs), `saves` (what a game writes goes back to the user's file), `hotkeys`, `roms` (the ROM scan, the choice per role, a ROM set), `sound` (Volume and Tone), `ultimate_rest` (the Ultimate's REST routes, below),
+and for every core `start`, `coreloop` and `install`. A host takes none of the core's blocks. `libs/blocks.toml` lists them, with what makes the build take each.
+
+- The build chooses them, you name none. `tools/app_build.py build` reads the record, the TOML A and the sources of the core and its libraries and writes `sdkblocks.txt` into the output directory: one line per block taken
+  with its reasons (`media: the record has [mount]; the record has [media]`, `hotkeys: vc20.cc includes hotkeys.h`, `media: amiga.cc names "window.mount"`), and the blocks it did not take. A block is taken by a table of the
+  record, by an operation or state name that starts with a prefix the block owns (in the record, or as a string literal in the C++ of the core or its libraries: not in a comment, not in an `#include` line), by a driver of the TOML A
+  (`sound`: `audio_master`) or by a source that includes one of its headers (the file the include resolves to counts, a core's own `ui.h` is not the block's).
+- A refusal says what and where: `<where>: the operation "window.eject" needs the block "media", which this application does not have` (a row of the record names what only an absent block registers);
+  `block 'hotkeys' is not for an application of kind "host" ...: hostui.cc includes hotkeys.h`; `the source volume.cc of library mine has the file stem of the source of block sound: the objects are named by stem and would shadow each other (rename it)`
+  (the objects are named by stem: rename the file). `tools/libtab.py mapcheck` checks the link map against the choice: every source of a block taken is in the link, no source of a block not taken is.
+- A core without a block has none of its rows and operations: a remote call of an operation of an absent block answers "no such operation". A core without `[freeze]` in its record has no machine to hold: its menu opens
+  over a machine that keeps running, the status chip and the session box say RUNNING, and the sound is not muted.
+- The Ultimate's REST routes are the block `ultimate_rest` (SDK 0.8.0, issue 505): the alias rows (`machine:`, `runners:`, `drives/`, `streams/`, `configs/`), `GET /v1/version`, `GET /v1/drives`, `GET` and `POST /v1/machine:input` and the
+  `apps` rows (`api.md` 5.7). Every core has them by default, as before. A core that does not want them sets `no_ultimate_rest = true` in `[core]` of its `desc.toml`: the block is not linked (no `ultimate_rest` line in
+  `sdkblocks.txt`), each of these paths answers 404 `No such route` like any path nobody knows, and `GET /v1/info` says `"ultimate_rest":false` (the member is missing when the routes are there). `/v1/ui`, `ops`, `state`,
+  `events`, `report`, `info` and the WebSocket stay, and so do the operations the rows call (`machine.warm_reset`, `drive.mount`, `prg.run`, ...): the menu, the RPC and the command interface reach them by name. The keys and
+  joystick calls of a library (`api->io->keys_*`, `joy_*`, 4.15.20) work with and without the block. A reset by any way (the menu, a hotkey, the RPC, the command interface, REST) lets go of what REST and a library hold on keys,
+  joystick lines and the mouse, at the operation `machine.warm_reset` or `machine.cold_reset` itself.
+- What moved out of the kernel with the cut, and what to use: `Engines::win` and `Engines::sec` (the window drives, the sector units) are `win_all()` and `sec_all()` (`winslot.h`, `sectors.h`); `Engines::rs` (the ROM set) is `romset_state()`
+  (`romset.h`); `rom_scan_chosen`, `rom_choice_note`, `rom_choice_list`, `rom_choice_warning`, `boot_rom_generation`, `boot_rom_choice_changed`, `boot_put_roms` and `boot_put_builtin_rom` are declared in `bootroms.h` under the same names
+  (`boot.h` no longer includes `romfind.h`). `engines.h` no longer includes `winslot.h`, `sectors.h`, `romset.h`, `rawkeys.h` and `writeback.h` (it gives `hkapi.h`, `wbwhy.h`, `kickstart.h` and `romsetspec.h`) and `descrec.h` no
+  longer includes `hotkeys.h`, `winslot.h`, `sectors.h` and `rawkeys.h` (it includes the record types `hkrec.h`, `winrec.h`, `secrec.h`): a source that used a function of one of them includes its header itself, which also
+  tells the build that the core uses the block.
+
 ## 6. Check the menu in the menu simulator
 
 6.1 The menu simulator shows the menu of your core on your computer, from `desc.toml`. A hook does nothing in it, and an operation
@@ -404,8 +431,8 @@ in the package. **[Mac]** (2026-12-19, with `nes` in this tree then): `toml_a_li
 
 10.1 Every core starts by IPROG from the flash drive's scratch file; the host writes the bitstream there on each start of a core that differs from the file ([ADR-0058](../adr/0058-full-bitstream-cores-by-iprog-from-a-flash-file.md)). Any host of 0.4.x starts your `.cor`. Install the host first ([Manual](../manual/02-installation.md), chapter 2). The header chip `host` shows the host's version. Not run for this guide.
 
-1. Copy `mycore.cor` into the folder `cores` of a USB stick or an SD card. **[Board]**
-2. Open the host menu. Press **F3**. Open the medium and the folder `cores`. Select `mycore.cor`. **[Board]**
+1. Copy `mycore.cor` into the cores folder of a USB stick or an SD card (`cores` in the root, or `MultiCore/cores` on a medium with the new layout). **[Board]**
+2. Open the host menu. Press **F3**. Open the medium and its cores folder. Select `mycore.cor`. **[Board]**
 3. Press **A**. The note line says `<name> is in the boot menu` (`host_core_flow_fileops.cc`). (**S** starts the file once without adding it.) **[Board]**
 4. Press **F1**. Select the entry. Press **RETURN**. The core starts. **[Board]**
 
