@@ -1,6 +1,6 @@
 # T359: is a small fixed part that loads host and cores from DDR2 possible? (analysis)
 
-**Status:** IN PROGRESS (2026-12-24, Alex: "then an analysis of whether such a circuit can work makes sense after all", translated). Analysis only, nothing is built.
+**Status:** DONE (2026-12-24): analysis finished, not built. Alex: "Yes, do that [the faster erase]. Then we do not do the trampoline", translated.
 **Repo:** TRX64U-MultiCore, all core repositories (read only).
 **Origin:** Alex's idea of 2026-12-24: the flash holds one bitstream, a very small fixed part ("trampoline") with the host above it as a partial; a core is copied from the card to DDR2 and the
 trampoline puts it in the host's place, and the host back again.
@@ -25,13 +25,13 @@ but on the 7 series all pins and clock generators belong to it.
 
 ## §3 Decision
 
-After the analysis, with Alex.
+- **D1 (Alex, 2026-12-24).** The trampoline is not built. The copy into the flash gets faster instead: erase in blocks of 64 KiB (T358 D17).
 
 ## §4 Not in it
 
 No change of host, cores or SDK. SDK 0.8.0 and the releases do not wait for this.
 
-## §5 Findings (2026-12-24, on paper; details in `docs/specs/T359/`)
+## §5 Findings (2026-12-24, on paper; details in `docs/specs/done/T359/`)
 
 **Feasible with limits.** No rule of the device forbids it; whether the fullest cores still route is open and only a Vivado run answers it.
 

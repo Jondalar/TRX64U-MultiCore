@@ -93,6 +93,8 @@ Measured in the emulator, every erase command counted per 4 KiB sector, host 0.3
   same serial number: the host asks once. `registry.u2a` and `netdrives.u2a` stay in the flash: they belong to the host's version and are written only by an update (adds to
   D7). The updater follows the pointer when it marks the first start in `host.cfg`. "Move all" is there also when the settings stay in the flash. The exceptions a core
   has for writes to the flash change with base API 4.6, released with SDK 0.8.0. The host's three places that show the library mark drop it.
+- **D17 (part A, Alex, 2026-12-24: "Yes, do that", translated).** The copy into the flash erases 64 KiB at a time where a whole block belongs to the slot, 4 KiB at its edges. Every sector is still erased once.
+  Measured before, at the board: 17 to 22 s for the bitstream, 13 to 20 s for the program.
 
 ## §4 Not in it
 
@@ -102,7 +104,7 @@ Considered with Alex on 2026-12-24, not part of this spec:
 - **A small fixed part ("trampoline") that loads host and cores as partial bitstreams from DDR2.** The fixed part would be far smaller than the host of 0.3.x (our DDR2 controller has 739 LUT;
   in all about 1,000 to 1,500, estimated), so the routing trouble of that time would not simply repeat. But on the 7 series all pins and clock generators must lie in the
   fixed part, the same for every core, the densest cores would have to close timing around it, and any change of it means building every core again. Not tried. Alex
-  first gave it up and then asked for an analysis: T359.
+  had it analysed (T359): feasible with limits, not built.
 - **The ESP32 loads the bitstream over the FPGA's JTAG lines.** It needs a firmware of our own for the ESP32 and 3 to 4 seconds over the serial line (estimated); ADR-0055.
 
 With part A the wear is no longer a reason for either; what they would still give is a faster core switch.
@@ -130,3 +132,5 @@ With part A the wear is no longer a reason for either; what they would still giv
 - 2026-12-24, part B step 2, first half on `t358-settings` (2ec4151ca, 5c77446d8, 857600bb3, 68ab725b0), not merged: the serial number of FAT12/16, FAT32 and exFAT media, the medium found
   by it on any port, the pointer read once at the start of host and core, the missing medium with its notice and nothing written (S8), both folder layouts for the settings.
   Proof: units and `tests/hostapp/emu_t358.sh`. Being built: the cores folder everywhere, auto start, the pick between equal media; the library mark (D10) and the updater.
+- 2026-12-24, board test of part A by Alex with the update 5f6704c0: passed (switch between cores, large files, F5, bars, WiFi, SMB, the VIC-20 with the new SDK). "Core in flash (checked 34 ms)" at the second
+  start of the same core. Failed: "Protect Flash" (#499), see T152 and the ticket.
