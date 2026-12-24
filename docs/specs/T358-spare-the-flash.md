@@ -72,6 +72,12 @@ Measured in the emulator, every erase command counted per 4 KiB sector, host 0.3
 - **D11 (part B, Alex, 2026-12-24).** No extra work for cores built with an older SDK: there are fewer than five authors outside, and Alex tells them in the
   discussions. Our own cores are built again with SDK 0.8.0 anyway. With the settings in the flash an older core works as before; after a move it sees the last
   state in the flash.
+- **D12 (part B, Alex, 2026-12-24: "2, no problem", translated).** On a card or stick everything stays in the root as today: `/cores` and beside it `/trx`. No common folder. "The
+  MultiCore folder" in this spec means these two folders on the medium the pointer names.
+- **D13 (part B, details; told to Alex 2026-12-24, he can change them).** Auto start waits up to 15 s for a stick, with a countdown, then the menu with a notice. Two media with the
+  same serial number: the host asks once. `registry.u2a` and `netdrives.u2a` stay in the flash: they belong to the host's version and are written only by an update (adds to
+  D7). The updater follows the pointer when it marks the first start in `host.cfg`. "Move all" is there also when the settings stay in the flash. The exceptions a core
+  has for writes to the flash change with base API 4.6, released with SDK 0.8.0. The host's three places that show the library mark drop it.
 
 ## §4 Not in it
 
@@ -92,3 +98,6 @@ The bitstream cannot leave the flash: the FPGA loads itself only from there.
 
   S1-S6: units and mutants of `tests/hostapp/run_flashhealth.sh` (a cut after every flash operation). S1 does not hold for a vendor core: `seesaw.state` (T304, which
   stock firmware ran last) is still a file that is made again; about 14 years at 10 such switches a day. It leaves the flash with part B when the settings do.
+- 2026-12-24, part B step 1 built on `t358-settings` (f92f07fa2, 7e69cf78d, 80ad5f9c2), not merged: the block `coreapp/src/setloc.h` (24 files, the pointer's format, the states of
+  the medium, load and safe save), the host, the core application and the registry app go through it, lint (`tools/check_settings_paths.py`) is red for a path beside it. No
+  change of behaviour: nothing reads the pointer yet. Host application +2,232 bytes, core application +2,480; base API 4.5 unchanged.
