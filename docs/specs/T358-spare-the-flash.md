@@ -79,4 +79,16 @@ The bitstream cannot leave the flash: the FPGA loads itself only from there.
 
 ## §5 Built
 
-- 2026-12-24: the measurement. Part A started.
+- 2026-12-24: the measurement.
+- 2026-12-24, part A built on `t358-flash` (8fe2d4cf6, 6405cb242, e6e0028f4, 68be597c7), not merged, not on a board. The note is a record in the last 512 bytes of
+  the bitstream slot (`host/app/lib/corerec`, `corecopy`); a slot that exists is written by sector, past FatFs. Same measurement as in section 1:
+
+  | Start | Erases in all | Most erased sector |
+  |---|---|---|
+  | the same core again | 0 (program on SD) or 1 | - |
+  | another core, program on SD | 412-415 | 1 time |
+  | another core, program in the flash | 784-795 | 1 time |
+  | a vendor core (synthetic) after one of ours | 991 | directory `/trx`, 2 times |
+
+  S1-S6: units and mutants of `tests/hostapp/run_flashhealth.sh` (a cut after every flash operation). S1 does not hold for a vendor core: `seesaw.state` (T304, which
+  stock firmware ran last) is still a file that is made again; about 14 years at 10 such switches a day. It leaves the flash with part B when the settings do.
