@@ -40,7 +40,7 @@ Measured in the emulator, every erase command counted per 4 KiB sector, host 0.3
 | S7 | B | F8 has "Settings on: Flash, SD card, USB". A change moves the files, reads them back, and only then writes the pointer | emulator |
 | S8 | B | The card or stick is missing: the host says so, starts, and writes nothing that would make a second truth | emulator |
 | S9 | B | Auto start works with the settings on SD without delay, on USB after the stick is there, with a limit | emulator, board |
-| S10 | B | A core released before this change still finds the picture, WiFi and menu settings | emulator with a released core |
+| S10 | B | Every core, built with the new SDK, finds the picture, WiFi and menu settings wherever they lie; lint is red for a path of its own | emulator, lint |
 | S11 | A, B | A person at the board: switch cores, restart, pull the card, put it back | board, Alex |
 
 ## §3 Decision
@@ -51,8 +51,9 @@ Measured in the emulator, every erase command counted per 4 KiB sector, host 0.3
 - **D2 (part B, Alex: "only store where the rest is, so just a pointer, and our /trx folder with everything there", translated).** The flash holds a pointer to the
   medium; the host's settings, menu and state live in `/trx` there. Flash stays the default, so a board without a card works.
 - **D3.** In the flash stay in any case: the bitstream with its note, `hostrecovery.app`, a vendor core's program.
-- **Open, one by one with Alex:** what a released core reads when the settings have moved (P3); where keys and passwords stay (`tls.sessions`, the API token,
-  `netdrives.pw`).
+- **D4 (part B, Alex: "All cores. Settings into the SDK, please!!!", translated).** One block of the SDK knows where the settings lie, reads and writes them.
+  The host and every core use it; no other code names a path below `/Flash/trx`. All our cores move with SDK 0.8.0 (T354 D14).
+- **Open, with Alex:** where keys and passwords stay (`tls.sessions`, the API token, `netdrives.pw`).
 
 ## §4 Not in it
 
