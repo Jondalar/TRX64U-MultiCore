@@ -141,3 +141,6 @@ With part A the wear is no longer a reason for either; what they would still giv
   the power cycle: the host's boot ROM would have to do it. Possible in a new bitstream after making room in the boot ROM (about 130 bytes are left, 200 to 300 needed). Open, for Alex.
 - 2026-12-24, part B: an independent review found five weaknesses (volume list made anew at every listing and without protection, a stranger's card taken for the missing one, the registry app's own copy of the
   pointer, long paths cut, no check value in the pointer); being fixed on `t358-settings`.
+- 2026-12-24, part B: the five findings are fixed (c021f1097, 62584832e, 7b08cde2d, 0a6760ace, bee3a6fb9, 31642eb9e) and in `bundle-040` with D17 and #499. On the whole bundle green: `tools/dev.sh riscv`, `test`, `emu`,
+  `tests/hostapp/emu_t358.sh` (23 passes, among them a core started from `/SD/Part2`) and the updater's 16 scenarios. The updater did not build after the fixes (90c3a18ec); no regular run builds it, so before a
+  release `tools/make_update.sh` belongs to the checks. Test update daf51ca3 on the board. Not built: the F8 overlay (D9, D14, S15) and the installer's questions (T351), both 0.4.0.
