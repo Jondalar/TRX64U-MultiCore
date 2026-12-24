@@ -1,0 +1,63 @@
+# T358: the flash is spared: one erase per sector at a core switch, and our folder /trx can live on SD or USB
+
+**Status:** IN PROGRESS (2026-12-24, Alex: "Good. Spec/todo. Start with it.", translated).
+**Repo:** TRX64U-MultiCore: host application (part A, B), SDK and core application (part B).
+**Origin:** tester PARALAX (Lemon64), #422 (wear at a core switch) and #423 (settings on the stick); the pointer is Alex's idea (2026-12-24).
+**Depends on:** part A: nothing (built on `bundle-040`, whose `legacy.cc` differs from `integration`). Part B: the SDK the cores are built with (T354, 0.8.0).
+
+## §1 The problem
+
+Measured in the emulator, every erase command counted per 4 KiB sector, host 0.3.7 (`tests/hostapp/emu_t422_wear.sh`, #422):
+
+| Start | Erases in all | Most erased sector |
+|---|---|---|
+| host restart, nothing changed | 0 | - |
+| the same large core again | 0 (program on SD) or 1 | - |
+| another core, program on SD | 418-421 | directory `/legacy`, 4 times |
+| another core, program in the flash | 791-801 | directory `/legacy`, 4-5 times |
+| a vendor core (synthetic) after another core | about 1000 | directory `/legacy`, 4-5 times |
+
+- **P1.** The core's own sectors are erased once per switch, but the stamp `fullcore.stm` ("which core lies in the flash") is deleted before the copy and
+  created after it, and each step rewrites the directory sector. At the rated 100,000 erases and 10 switches a day the core's sectors last about 27 years,
+  the directory 5 to 7.
+- **P2.** All settings of the host lie in `/Flash/trx`. A person cannot take them along or save them by copying a folder, and a format of the flash drive
+  deletes them.
+- **P3.** `host.cfg` and `boot.cfg` are read by the core applications too, with the path compiled in (`coreapp/src/hostcfg_io.cc`, `picture.cc`,
+  `hostshare.h`, `hostwifi.h`). A released core finds them only in the flash.
+
+`hostrecovery.app` is not written at a core switch (measured, 0.3.4 and 0.3.7), only after the host itself changed.
+
+## §2 Scenarios
+
+| # | Part | Scenario | Proof |
+|---|---|---|---|
+| S1 | A | A switch to another core erases no sector more than once, with the program on SD, in the flash, and for a vendor core | the wear measurement of §1 |
+| S2 | A | The same core again erases nothing (program on SD) | the wear measurement |
+| S3 | A | The power goes at any point of a copy: the next start copies again and never starts a half core | unit test that cuts after every flash operation; mutants |
+| S4 | A | First start after an update: the old `fullcore.stm` is taken over or the core is copied once; nothing else changes | unit test |
+| S5 | A | An older host ran in between and copied another core: the note is not believed | unit test |
+| S6 | A | The flash drive's check, compaction and "delete core copy" keep the note and the slot in step | unit tests of flashhealth |
+| S7 | B | F8 has "Settings on: Flash, SD card, USB". A change moves the files, reads them back, and only then writes the pointer | emulator |
+| S8 | B | The card or stick is missing: the host says so, starts, and writes nothing that would make a second truth | emulator |
+| S9 | B | Auto start works with the settings on SD without delay, on USB after the stick is there, with a limit | emulator, board |
+| S10 | B | A core released before this change still finds the picture, WiFi and menu settings | emulator with a released core |
+| S11 | A, B | A person at the board: switch cores, restart, pull the card, put it back | board, Alex |
+
+## §3 Decision
+
+- **D1 (part A).** The note which core lies in the flash moves to the end of the bitstream slot. The slot is 536 sectors; the largest bitstream of the XC7A50T
+  (2,192,012 bytes) leaves 3,444 bytes free in the last one (XC7A100T: 935 sectors, 3,972 bytes). Order of a copy: erase the last sector (the core is
+  invalid now), write the rest, write the last sector with the note. `fullcore.stm` goes.
+- **D2 (part B, Alex: "only store where the rest is, so just a pointer, and our /trx folder with everything there", translated).** The flash holds a pointer to the
+  medium; the host's settings, menu and state live in `/trx` there. Flash stays the default, so a board without a card works.
+- **D3.** In the flash stay in any case: the bitstream with its note, `hostrecovery.app`, a vendor core's program.
+- **Open, one by one with Alex:** what a released core reads when the settings have moved (P3); where keys and passwords stay (`tls.sessions`, the API token,
+  `netdrives.pw`).
+
+## §4 Not in it
+
+The bitstream cannot leave the flash: the FPGA loads itself only from there.
+
+## §5 Built
+
+- 2026-12-24: the measurement. Part A started.
