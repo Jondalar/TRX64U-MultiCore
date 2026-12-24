@@ -38,6 +38,7 @@ Measured in the emulator, every erase command counted per 4 KiB sector, host 0.3
 | S5 | A | An older host ran in between and copied another core: the note is not believed | unit test |
 | S6 | A | The flash drive's check, compaction and "delete core copy" keep the note and the slot in step | unit tests of flashhealth |
 | S7 | B | F8 has "Settings: Flash / MultiCore folder (name of the medium)". A change moves the files, reads them back, and only then writes the pointer | emulator |
+| S13 | B | The old layout becomes the new one on the same medium; cut after every rename: every core and setting is still found, menu entries start | unit test with cuts, emulator |
 | S12 | B | "Move all to": the other medium holds everything, the next start uses it; stopped, cut or full at any point: the old place still counts | unit test with cuts, emulator |
 | S8 | B | The card or stick is missing: the host says so, starts, and writes nothing that would make a second truth | emulator |
 | S9 | B | Auto start works with the settings on SD without delay, on USB after the stick is there, with a limit | emulator, board |
@@ -75,6 +76,10 @@ Measured in the emulator, every erase command counted per 4 KiB sector, host 0.3
 - **D12 (part B, Alex, 2026-12-24: "Can't we do both? New systems 1 and old ones 2", translated).** A new installation puts everything into one folder of the medium,
   `/MultiCore/cores` and `/MultiCore/trx`. An existing installation keeps `/cores` and `/trx` in the root. The pointer names the folder too; without a pointer the
   cores are searched in both places. One block answers both folders, no other code chooses. "Move all" (D9) makes the new layout on the other medium.
+- **D14 (part B, Alex, 2026-12-24: "Then we offer a migration from 2 to 1", translated).** An existing installation can change to the one folder on the same medium: a third row in the
+  F8 overlay of D9, "Put everything into one folder (/MultiCore)", there only while the old layout is in use. Nothing is copied, the folders are renamed on the same
+  volume. Order: make `/MultiCore`, rename `cores`, rename `trx`, write the pointer. A cut in between loses nothing: both places are searched (D12), and the next start
+  finishes or offers it again. Entries of the boot menu and of the cores' settings must still be found afterwards (paths relative to the folder, D9).
 - **D13 (part B, details; told to Alex 2026-12-24, he can change them).** Auto start waits up to 15 s for a stick, with a countdown, then the menu with a notice. Two media with the
   same serial number: the host asks once. `registry.u2a` and `netdrives.u2a` stay in the flash: they belong to the host's version and are written only by an update (adds to
   D7). The updater follows the pointer when it marks the first start in `host.cfg`. "Move all" is there also when the settings stay in the flash. The exceptions a core
