@@ -6,6 +6,7 @@
 #       --bit-commit <sha> --app-commit <sha> --cor <file> [--cor <file> ...] [--out <dir>] [--name <base>]
 #       [--update <file.cfw> --update-ue2 <file.ue2>]   the update file the pipeline already built
 #       [--u2a <file.u2a> ...]                          applications every core reads from /cores/apps/ (T180 D9: unzip.u2a)
+#       [--netdrives <netdrives.u2a>]                   the library of the network drives (T352 D1): beside registry.u2a, written by the installer to /Flash/trx
 #       [--registry <registry.u2a>]                     the registry app (T239.4.2 D9): beside the installer, which writes it to /Flash/trx (never to /cores/apps)
 #       [--notice <docs/NOTICE-<id>> ...]               the licence notice of a core, copied flat into the bundle as NOTICE-<id> (T282)
 #       [--sd <dir>]                                    the package's SD/ tree (files the core lanes deliver for the card, SD/cores/<id>/...): packed as SD.zip (entries cores/<id>/..., without the SD/ level)
@@ -29,7 +30,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 OUT="$ROOT/dist"
 SD="" RELEASE=0 NOTICES=()
-ID="" BIT="" APP="" BITC="" APPC="" NAME="" UPD_CFW="" UPD_UE2="" TXU="" REG=""
+ID="" BIT="" APP="" BITC="" APPC="" NAME="" UPD_CFW="" UPD_UE2="" TXU="" REG="" NDL=""
 CORS=()
 U2AS=()
 
@@ -44,6 +45,7 @@ while [ $# -gt 0 ]; do
         --cor) CORS+=("$2"); shift 2;;
         --u2a) U2AS+=("$2"); shift 2;;
         --registry) REG="$2"; shift 2;;
+        --netdrives) NDL="$2"; shift 2;;
         --out) OUT="$2"; shift 2;;
         --name) NAME="$2"; shift 2;;
         --update) UPD_CFW="$2"; shift 2;;
@@ -71,9 +73,10 @@ fi
 if [ -n "$UPD_CFW" ] || [ -n "$UPD_UE2" ]; then
     [ -s "$UPD_CFW" ] && [ -s "$UPD_UE2" ] || { echo "--update needs both the .cfw and the .ue2" >&2; exit 2; }
 fi
-for f in "$BIT" "$APP" "${CORS[@]}" ${U2AS[@]+"${U2AS[@]}"} ${REG:+"$REG"}; do [ -s "$f" ] || { echo "$f: missing or empty" >&2; exit 1; }; done
+for f in "$BIT" "$APP" "${CORS[@]}" ${U2AS[@]+"${U2AS[@]}"} ${REG:+"$REG"} ${NDL:+"$NDL"}; do [ -s "$f" ] || { echo "$f: missing or empty" >&2; exit 1; }; done
 [ -z "$REG" ] || [ "$(basename "$REG")" = registry.u2a ] || { echo "--registry $REG: the installer takes it by the name registry.u2a" >&2; exit 2; }
-for u in ${U2AS[@]+"${U2AS[@]}"}; do [ "$(basename "$u")" != registry.u2a ] || { echo "--u2a $u: registry.u2a goes with --registry (/Flash/trx, not /cores/apps)" >&2; exit 2; }; done
+[ -z "$NDL" ] || [ "$(basename "$NDL")" = netdrives.u2a ] || { echo "--netdrives $NDL: the installer takes it by the name netdrives.u2a" >&2; exit 2; }
+for u in ${U2AS[@]+"${U2AS[@]}"}; do [ "$(basename "$u")" != registry.u2a ] && [ "$(basename "$u")" != netdrives.u2a ] || { echo "--u2a $u: registry.u2a and netdrives.u2a go with --registry and --netdrives (/Flash/trx, not /cores/apps)" >&2; exit 2; }; done
 
 # a release id x.y.z names the update file alone, as ci/update.sh does on a tag (ci/lib.sh file_id); any other id its commit and the date
 if [[ "$ID" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then NAME="${NAME:-trx64host_update_$ID}"; else NAME="${NAME:-trx64host_update_${ID##*-}_$(date +%Y%m%d)}"; fi
@@ -119,6 +122,8 @@ fi
 for u in ${U2AS[@]+"${U2AS[@]}"}; do cp "$u" "$D/$(basename "$u")"; done
 # T239.4.2 D9: the installer (update_trx.cc) writes registry.u2a to /Flash/trx; the .txu carries the same file as its member
 [ -z "$REG" ] || cp "$REG" "$D/registry.u2a"
+# T352 D1: the same for the library of the network drives
+[ -z "$NDL" ] || cp "$NDL" "$D/netdrives.u2a"
 
 # T265 P2 (S10): the recovery program starts this file from the root of a stick or the SD card when another firmware replaced the host application in the flash; it is the host app of the
 # bundle byte for byte (ci/package.sh makes it from the stamped app, and --app is that file)

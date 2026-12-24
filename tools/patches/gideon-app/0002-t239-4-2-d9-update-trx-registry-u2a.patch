@@ -1,5 +1,4 @@
 diff --git a/software/application/update_u2p/update_trx.cc b/software/application/update_u2p/update_trx.cc
-index cf52e4808..d6c11c565 100644
 --- a/software/application/update_u2p/update_trx.cc
 +++ b/software/application/update_u2p/update_trx.cc
 @@ -2,9 +2,10 @@
@@ -16,28 +15,29 @@ index cf52e4808..d6c11c565 100644
   * 50T only (FPGA type 2): the C64 Ultimate and the Ultimate 64 Elite II.
   * The config pages 0xFE8000-0xFFFFFF are written only when a restore bundle runs and the tester says yes.
   *
-@@ -1486,8 +1487,12 @@ struct bundle_file {
+@@ -1486,8 +1487,13 @@
      uint32_t size;
      bool is_cor;
      bool is_app;                  // a .u2a: an application every core reads, goes to <cores>/apps (#43, appindex.h APP_SHARED_FOLDER), is no boot entry
-+    bool is_reg;                  // T239.4.2 D9: registry.u2a, the host's registry app: goes to REG_DIR on the flash drive, not to <cores>/apps
++    bool is_reg;                  // T239.4.2 D9: registry.u2a, the host's registry app, and netdrives.u2a (T352 D1): go to REG_DIR on the flash drive, not to <cores>/apps
  };
  
 +#define REG_DIR  "/Flash/trx"     // host/app/lib/regapp.h REGAPP_FILE
 +#define REG_FILE "registry.u2a"
++#define NDL_FILE "netdrives.u2a"  // T352 D1: the library of the network drives, the same way (host-app/software/netshare/netlib.h NDAPP_FILE)
 +
  static bundle_file bundle[BUNDLE_MAX];
  static int bundle_n;
  static int bundle_left_out;          // T240 P2: files of the folder that matched but did not fit into bundle[]
-@@ -1577,6 +1582,7 @@ static bool find_bundle(const char *dir, int depth, bool *found)
+@@ -1577,6 +1583,7 @@
              bundle[bundle_n].size = (uint32_t)fi->size;
              bundle[bundle_n].is_cor = ext_is(fi, "COR");
              bundle[bundle_n].is_app = ext_is(fi, "U2A");
-+            bundle[bundle_n].is_reg = ext_is(fi, "U2A") && !strcasecmp(fi->lfname, REG_FILE);
++            bundle[bundle_n].is_reg = ext_is(fi, "U2A") && (!strcasecmp(fi->lfname, REG_FILE) || !strcasecmp(fi->lfname, NDL_FILE));
              bundle_n++;
          }
          *found = true;
-@@ -1989,6 +1995,9 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
+@@ -1989,6 +1996,9 @@
      }
      int copied = 0, same = 0, failed = 0;
      for (int i = 0; i < bundle_n; i++) {
@@ -47,22 +47,24 @@ index cf52e4808..d6c11c565 100644
          char shown[21], label[48];                           // the one line the copy runs on: the name cut to 20 characters
          strncpy(shown, bundle[i].name, 20);
          shown[20] = 0;
-@@ -2051,6 +2060,18 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
+@@ -2049,6 +2059,20 @@
+         console_print(screen, C_OK "boot.cfg written, %d entr%s.\nDefault: %s\n" C_NORM, cfg_n, cfg_n == 1 ? "y" : "ies", have_cor ? cplan.name : "(none)");
+         if (cfg_dropped) {                                   // T240 P1: more cores than the boot menu holds
              console_print(screen, C_BAD "%d core(s) not added: the menu holds %d.\n" C_NORM, cfg_dropped, BOOT_ENTRIES);
-         }
-     }
++        }
++    }
 +    for (int i = 0; i < bundle_n; i++) {                     // T239.4.2 D9: the registry app onto the flash drive (copy_one: compared, written, read back)
 +        if (!bundle[i].is_reg) {
 +            continue;
 +        }
 +        FRESULT dr = mount_flash_disk() ? fm->create_dir(REG_DIR) : FR_NOT_READY;
-+        int r = (dr == FR_OK || dr == FR_EXIST) ? copy_one(bundle_dir, REG_DIR, bundle[i].name, bundle[i].size, "Copying " REG_FILE) : -1;
++        char label[48];
++        snprintf(label, sizeof(label), "Copying %s", bundle[i].name);
++        int r = (dr == FR_OK || dr == FR_EXIST) ? copy_one(bundle_dir, REG_DIR, bundle[i].name, bundle[i].size, label) : -1;
 +        if (r >= 0) {
-+            console_print(screen, C_OK REG_DIR "/" REG_FILE " %s\n" C_NORM, r ? "written" : "is there already");
++            console_print(screen, C_OK REG_DIR "/%s %s\n" C_NORM, bundle[i].name, r ? "written" : "is there already");
 +        } else {
-+            console_print(screen, C_BAD REG_DIR "/" REG_FILE " not written: F5 takes it from the .txu later.\n" C_NORM);
-+        }
-+    }
++            console_print(screen, C_BAD REG_DIR "/%s not written: the host takes it from the .txu later.\n" C_NORM, bundle[i].name);
+         }
+     }
      return true;
- }
- 

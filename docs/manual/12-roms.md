@@ -11,7 +11,7 @@ them from the flash into its own folder `cores/trx64u/roms/` at its first start 
 
 ## 12.2 Where the files go
 
-12.2.1 Every core has **one folder of its own** beside its `.cor`, named like it: for `/SD/cores/vc20.cor` it is `/SD/cores/vc20/`. The core makes it at its
+12.2.1 Every core has **one folder of its own** beside its `.cor`, named like it: for `/SD/cores/vc20.cor` it is `/SD/cores/vc20/`; for `/SD/MultiCore/cores/vc20.cor` it is `/SD/MultiCore/cores/vc20/`. The core makes it at its
 first start, with `roms/`, `saves/` and `configs/` inside, and keeps its settings there as `vc20.cfg`. The ROMs of a core go into `roms/` of this folder
 and nowhere else:
 

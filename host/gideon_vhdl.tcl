@@ -49,4 +49,4 @@ set gvhdl [list \
   $g/io/usb2/vhdl_source/mem_remain_counter.vhd $g/io/usb2/vhdl_source/usb_memory_ctrl.vhd \
   $g/io/usb2/vhdl_source/nano_minimal_io.vhd $g/io/usb2/vhdl_source/usb_cmd_nano.vhd \
   $g/io/usb2/vhdl_source/usb_debug.vhd $g/io/usb2/vhdl_source/usb_host_nano.vhd \
-  flash_gate.vhd ultimate_sys.vhd ]
+  flash_gate.vhd sd_phy.vhd sd_stream.vhd ultimate_sys.vhd ]

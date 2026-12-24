@@ -131,10 +131,10 @@ firmware that is running.` A backup of the host cannot bring the running firmwar
 it still fails, it stops with `Update FAILED:` and the name of the part, and `Do NOT switch off.` Do not switch off. Report the screen (15.4).
 
 2.5.3 At the end the updater shows `Update OK, installed <id>` and `First start: <name>` and `C= at power-on shows the menu.` Then it
-switches the board off. When the flash drive holds `/Flash/trx/host.cfg` (the host has started on this board before), the updater writes
+switches the board off. When the host's `host.cfg` exists (the host has started on this board before), the updater writes
 `Wizard=update` into its section `[Setup]` and shows `The next start shows what is new (host.cfg).`: the next start of the host plays the update
 flow once (3.2.4). When that file cannot be read or written, it shows `host.cfg not read: no update tour at the next start.` or `host.cfg not written:
-no update tour at the next start.`; the update itself is complete. A new installation has no `host.cfg` yet: the host makes it at its first start
+no update tour at the next start.`; the update itself is complete. The updater looks for `host.cfg` where the settings pointer `/Flash/trx/settings.ptr` says the settings lie: in the flash drive's `/Flash/trx` (no pointer, or the pointer says `settings=flash`), or in the `trx` folder of the SD card or USB stick that the pointer names by its volume serial number (with the pointer's `folder=`, if any). When the pointer names a card or stick that is not in the machine (or two media have its serial number), the updater writes nothing at all and shows `The SD card with the host's settings is not there:` (`USB stick`; `ambiguous` for two) and `no update tour at the next start (nothing is written).` The update itself is complete; what is lost is the update tour, the host starts as after any update. A new installation has no `host.cfg` yet: the host makes it at its first start
 and shows the setup wizard.
 
 ## 2.6 Power cycle
@@ -168,7 +168,11 @@ anywhere                 your media: .adf .hdf .atr .xex .d64 .prg .nes .dsk ...
 ```
 
 2.7.2 **Cores.** The host lists the cores that are in `boot.cfg` (chapter 4). You add a `.cor` or `.cfw` with **A** in the File Browser (5.4).
-The File Browser shows every folder of a medium, so a core can lie anywhere. Keep them in `cores` for a clear layout.
+The File Browser shows every folder of a medium, so a core can lie anywhere. Keep them in the cores folder for a clear layout.
+The cores folder of a medium is `/cores` (the layout of 2.7.1, an existing installation) or `/MultiCore/cores` (a new installation, which keeps everything of MultiCore in the folder `/MultiCore`).
+The host finds the cores in both on every medium, and hides none of them; when both are there (a medium in the middle of a change of layout), it lists both. A core in either layout can be added to
+the menu, started, updated and removed with F5, repaired and made from a firmware (9.5); it has its ROM files, saves, configs and applications in the folders beside its `.cor`. A new file goes into
+the cores folder that the medium has; a medium with none gets `/cores`. Where this manual says `cores/`, read the cores folder of the medium in question.
 
 2.7.3 **ROMs.** A core reads its ROM files from `roms/` in its own folder and nowhere else (12.2). The C64 cores use the ROMs that are in the
 board's flash. The updater does not write them.

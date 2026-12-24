@@ -7,9 +7,10 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define MR_PATH "/Flash/menu.rows"
-#define MR_DIR "/Flash"
-#define MR_FILE "menu.rows"
+#include "setloc.h"
+#define MR_PATH setloc_cpath(SETF_MENU_ROWS)          // T358: where it lies is the settings block's (setloc.h)
+#define MR_DIR  SetPath(SETF_MENU_ROWS).dir
+#define MR_FILE setloc_name(SETF_MENU_ROWS)
 #define MR_ICON_PX 1024                 // the icon a row draws: 32 x 32 RGB565
 #define MR_ICON_BYTES (MR_ICON_PX * 2)
 #define MR_MAX 32                       // T347 D6: the file holds the first 32 settled rows, not BOOT_MAX (bootcfg.h): at 256 entries it would be 600 KB written to the flash drive; the other rows are read as they come into view

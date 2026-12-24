@@ -6,6 +6,8 @@
   emu_check.py <rundir> written --bit B --app A   only the bitstream and application are checked (a package that sets nothing up)
   emu_check.py <rundir> t240 --medium IMG .. --src DIR --n-cor N [--n-app N] [--n-cfw N] --expect-lines L --folders yes|no [--keep REL=TEXT]
                          [--log-has TEXT] [--menu-only]   T240: the boot menu holds L core lines, every .cor has its folder with roms/saves/configs
+  emu_check.py <rundir> t358 [--flash-wizard none|update|absent] [--medium IMG ..] [--medium-wizard none|update|absent] [--medium-cfg REL] [--log-has TEXT]
+                         T358 D13: where the updater put [Setup] Wizard=update: /trx/host.cfg of the flash drive and of the first medium, each as asked
   emu_check.py <rundir> noboot                    no boot.cfg on the flash drive and no cores folder on the media (--medium)
 
 <rundir> holds flash_before.bin and flash_after.bin. The backup .cor is compared with what tools/cor_pack.py (the T137 packer, `--cor-pack`)
@@ -21,7 +23,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from fatread import Fat  # noqa: E402
+from fatread import Fat, mounted_volume  # noqa: E402
 
 fails = 0
 
@@ -52,6 +54,7 @@ class Medium:
         if not vol:
             sys.exit("cannot attach %s: %s" % (img, r.stdout + r.stderr))
         self.root, self.dev = vol[0].strip(), dev[0]
+        self.roots = [v.strip() for v in vol]                      # a card of several partitions mounts one volume each
 
     def close(self):
         subprocess.run(["hdiutil", "detach", "/dev/" + self.dev, "-quiet"])
@@ -66,7 +69,7 @@ def flash_boot_cfg(after):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("run")
-    ap.add_argument("mode", choices=("installed", "unchanged", "written", "noboot", "nobackup", "hasbackup", "t240"))
+    ap.add_argument("mode", choices=("installed", "unchanged", "written", "noboot", "nobackup", "hasbackup", "t240", "t358"))
     ap.add_argument("--bit")
     ap.add_argument("--app")
     ap.add_argument("--medium", action="append", default=[])
@@ -83,6 +86,9 @@ def main():
     ap.add_argument("--folders", choices=("yes", "no"), default="yes")
     ap.add_argument("--keep", action="append", default=[], help="t240: <path below cores>=<text>: a file that was on the medium before and must be as it was")
     ap.add_argument("--log-has", action="append", default=[], help="t240: text the run's screen dump (emu.log) must hold")
+    ap.add_argument("--flash-wizard", choices=("none", "update", "absent"), help="t358: the flash drive's /trx/host.cfg: Wizard= none (as it was), update (marked), absent (no such file)")
+    ap.add_argument("--medium-cfg", default="trx/host.cfg", help="t358: where host.cfg lies on the first --medium (a folder of the pointer: TRX64/MultiCore/trx/host.cfg), looked for in every volume of it")
+    ap.add_argument("--medium-wizard", choices=("none", "update", "absent"), help="t358: the same for /trx/host.cfg of the first --medium")
     ap.add_argument("--menu-only", action="store_true", help="t240: check only boot.cfg and the folders, not the copied files (the control updater copies fewer)")
     a = ap.parse_args()
     before = open(os.path.join(a.run, "flash_before.bin"), "rb").read()
@@ -105,6 +111,27 @@ def main():
         for m in mediums:
             trees.append(m.root)
             print("medium", m.root, sorted(os.listdir(m.root)))
+        if a.mode == "t358":
+            def wizard(txt):
+                if txt is None:
+                    return "absent"
+                m = re.search(r"^\s*Wizard\s*=\s*(\S+)", txt, re.M)
+                return m.group(1) if m else "none-line"
+            if a.flash_wizard:
+                try:
+                    fv = mounted_volume(after)[1]
+                    e = fv.find("trx/host.cfg")
+                    got = wizard(fv.read(e).decode() if e else None)
+                except ValueError:
+                    got = "absent"
+                ok(got == a.flash_wizard, "the flash drive's /trx/host.cfg: Wizard is %s (wanted %s)" % (got, a.flash_wizard))
+            if a.medium_wizard:
+                p = next((q for q in (os.path.join(r, a.medium_cfg) for r in mediums[0].roots) if os.path.isfile(q)), os.path.join(trees[0], a.medium_cfg))
+                got = wizard(open(p, errors="replace").read() if os.path.isfile(p) else None)
+                ok(got == a.medium_wizard, "%s: Wizard is %s (wanted %s)" % (p, got, a.medium_wizard))
+            log = open(os.path.join(a.run, "emu.log"), errors="replace").read()
+            for t in a.log_has:
+                ok(t in log, "the screen dump says %r" % t)
         if a.mode == "noboot":
             ok(flash_boot_cfg(after) is None, "no boot.cfg on the flash drive")
             for t in trees:

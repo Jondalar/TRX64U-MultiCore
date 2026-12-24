@@ -220,6 +220,12 @@ int UsbKb::getch() { if (!kbn) return -1; int k = kbq[0]; memmove(kbq, kbq + 1, 
 
 static void fpath(char *out, size_t n, const char *p) { snprintf(out, n, "%s%s", g_root, p); }
 
+static char g_rig_why[120];                       // T352: the sentence hostfs_why gives for a folder that cannot be read (a test sets it; "" = hostfs.cc's general one)
+void hostfs_why(const char *path, char *out, int n)
+{
+    (void)path;
+    snprintf(out, (size_t)n, "%s", g_rig_why[0] ? g_rig_why : "This folder cannot be read: check the card, stick or cable");
+}
 int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_cor, int *total);
 int hostfs_list(const char *path, HostDirEntry *out, int max, bool only_cor) { return hostfs_list_n(path, out, max, only_cor, 0); }
 int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_cor, int *total)
@@ -352,6 +358,8 @@ int hostlog_tail(char *out, int max)
     memcpy(out, t, n);
     return n;
 }
+std::string g_pointer_txt;
+bool hostfs_pointer_save(const char *text, int n) { g_pointer_txt.assign(text, n); return true; }   // T358 D13: the settings pointer
 bool hostfs_save(const char *dir, const char *name, const void *buf, int len)
 {
     if (!strcmp(dir, "/SD/report")) {
@@ -642,21 +650,21 @@ bool legacy_stage(const char *path, LegacyPlan *, const char **why, core_progres
     g_legacy_calls++;
     g_stage_calls++;
     g_legacy_verify = verify;
-    if (g_stage_all) {                                // T164: every step of a start, the bar's fill after each report (T284: a large core's staging reports through this call)
+    if (g_stage_all) {                                // T164, T356: every step of a start as a copy reports it (legacy.cc, host_core.cc): the bar's fill after each report
+        static const int seq[][2] = { { 0, PROGRESS_NONE }, { 0, 0 }, { 0, 20 }, { 0, 40 }, { 1, 50 }, { 1, 75 }, { 1, 100 }, { 2, 100 }, { 3, PROGRESS_NONE }, { 4, PROGRESS_NONE } };
         g_bar_n = 0;
-        for (int step = 0; step < STEPS; step++) {
-            for (int pct = 0; pct <= 100; pct += (step < 3 ? 25 : 100)) {
-                g_bench_ticks += START_UPDATE_MS / portTICK_PERIOD_MS;   // T297 D7: the panel draws at most every START_UPDATE_MS; one report per due draw
-                cb(step, pct, NULL, ctx);
-                if (g_bar_n < 64) {
-                    g_bar_fill[g_bar_n] = hostui_test_start_bar(&g_bar_track);
-                    g_bar_step[g_bar_n] = step;
-                    g_bar_pct[g_bar_n++] = pct;
-                }
-                char pp[600];
-                if (g_bar_out && ((step == 1 && pct == 50) || (step == STEPS - 1))) {
-                    snprintf(pp, sizeof(pp), "%s/start_bar_s%d_p%d.png", g_bar_out, step, pct); png(pp, 2);
-                }
+        for (unsigned i = 0; i < sizeof(seq) / sizeof(seq[0]); i++) {
+            const int step = seq[i][0], pct = seq[i][1];
+            g_bench_ticks += START_UPDATE_MS / portTICK_PERIOD_MS;   // T297 D7: the panel draws at most every START_UPDATE_MS; one report per due draw
+            cb(step, pct, NULL, ctx);
+            if (g_bar_n < 64) {
+                g_bar_fill[g_bar_n] = hostui_test_start_bar(&g_bar_track);
+                g_bar_step[g_bar_n] = step;
+                g_bar_pct[g_bar_n++] = pct;
+            }
+            char pp[600];
+            if (g_bar_out && ((step == 1 && pct == 50) || (step == 2) || (step == STEPS - 1))) {
+                snprintf(pp, sizeof(pp), "%s/start_bar_s%d_p%d.png", g_bar_out, step, pct); png(pp, 2);
             }
         }
     }
@@ -666,7 +674,7 @@ bool legacy_stage(const char *path, LegacyPlan *, const char **why, core_progres
                 g_bench_ticks += START_UPDATE_MS / portTICK_PERIOD_MS;   // T297 D7: reports START_UPDATE_MS apart, so the page redraws on each
                 bool first = step == 0 && pct == 0;
                 if (!first) ovp::begin(fb, 180, 130, 600, 270);
-                cb(step, pct, NULL, ctx);
+                cb(step, step * 50 + pct / 2, NULL, ctx);     // T356: one bar over both steps
                 if (!first) {
                     int st, vi, ar;
                     int bad = ovp::end(&st, &vi, 8, &ar);
@@ -690,8 +698,11 @@ bool legacy_stage(const char *path, LegacyPlan *, const char **why, core_progres
     return false;
 }
 // T152 D4/D6: the flash protection before the handover, as the host app sees it (the logic is flashlock.cc's, benched in test_flashlock.cc)
-static bool g_prot_on = true, g_lock_fail;
+static bool g_prot_on = false, g_lock_fail;      // #499: off: with the setting on every update and restore asks first ("Deactivate once and update?"), the scenarios of the flashes turn it on where it is the topic
 static int g_lock_calls, g_lock_off_calls;
+bool g_rig_locked;                                  // #499: the chip is locked now (a power cycle of the rig clears it)
+int g_rig_unlock_asks;
+bool flashprot_is_locked(void) { return g_rig_locked; }
 bool flashprot_enabled(void) { return g_prot_on; }
 void flashprot_set(bool on) { g_prot_on = on; }
 void flashprot_register(void) { }

@@ -11,6 +11,9 @@
 | After the install the old firmware starts, not the host menu | The boot behaviour is `Auto` and the auto entry is the backup of the old firmware (2.6.2) | Hold **C=** from the power-on (4.7.3) |
 | No picture at all | The screen cannot take the mode | Press **V** (the Picture page opens), **DOWN**, **RETURN**. Press a key within 8 s when a picture shows. The host saves the mode that you keep (3.6) |
 | No picture on composite or S-video | The host's `Analogue out` is `Off` (host menu), or the core's `Analog` row is `Off`, or the core is the Neo Geo (HDMI only, 11.16.5). The menu of `trx64u` has the row `Analog video mode` (3.6.5) | Set `Analogue out` (8.1.7) or the core's `Analog` (11.1.8). Use HDMI for the Neo Geo |
+| `Sorry, the flash is protected. Deactivate and reboot?` when you start an update | `Protect Flash from updates` is on, and the board had no power cut since the last core | **RETURN**. The board restarts. Then start the update again. The setting stays on (8.5.8) |
+| `SD card with your settings is missing: defaults, nothing saved. Put it in and restart.` (or `USB stick ...`) | `settings.ptr` names a medium that is not in the board (8.19) | Put the card or stick back, restart. Nothing was saved in the meantime |
+| `Sorry, the flash is protected.` and `Deactivate once and update?` when you start an update | `Protect Flash from updates` is on; the flash is not locked (a core started by the power cycle) | **RETURN** lets this one update go on, **<-** leaves. The setting stays on (8.5.8) |
 | Updater: `No bitstream for this board. Nothing written.` | The FPGA is not an XC7A50T | This firmware does not fit the board |
 | Updater: `Not the expected flash (W25Q128). Nothing written.` | Another flash chip | Do not install |
 | Updater: `Package damaged. Nothing written.` | The file is damaged | Copy the file again. Compare it with `SHA256SUMS` |

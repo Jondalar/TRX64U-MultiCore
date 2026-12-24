@@ -76,7 +76,7 @@ void lines_build(void)
     } else if (g_rep.incomplete) {
         cm_add(HCT_BAD, "A folder was too large to read: delete is off.");
     }
-    cm_add(HCT_HOST, "Cores (%s)", g_rep.ncores ? "folder beside the .cor, its ROM files, its saves" : "none found in cores/ of any medium");
+    cm_add(HCT_HOST, "Cores (%s)", g_rep.ncores ? "folder beside the .cor, its ROM files, its saves" : "none found in the cores folder of any medium");
     for (int i = 0; i < g_rep.ncores; i++) {
         const CmCore &c = g_rep.core[i];
         char rom[100], f[24];
@@ -269,6 +269,7 @@ struct ProgressFs : CmFs {
     CmFs &in;
     const HcCmEnv &env;
     ProgressFs(CmFs &i, const HcCmEnv &e) : in(i), env(e) { }
+    bool dir_exists(const char *d) { return in.dir_exists(d); }
     int list(const char *dir, CmEntry *out, int max) { return in.list(dir, out, max); }
     bool core_name(const char *p, char *name, int n) { return in.core_name(p, name, n); }
     bool core_roms(const char *p, CmRows *out) { return in.core_roms(p, out); }

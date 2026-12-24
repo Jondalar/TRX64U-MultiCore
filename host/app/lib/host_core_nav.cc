@@ -229,6 +229,10 @@ void hc_browse_load(void)
     n.bup = strcmp(n.bpath, "/") != 0;
     n.bn = 0;
     n.bmore = 0;
+    if (n.bwhy) {                                // the sentence of the folder before is not this folder's
+        hc_note_clear();
+        n.bwhy = false;
+    }
     int c = -1, total = -1;
     if (n.bl && n.bcap > HC_BR_START) {          // a long folder's buffer goes back to the heap before the next one is sized against what is free
         free(n.bl);
@@ -264,6 +268,15 @@ void hc_browse_load(void)
         }
         if (c < 0) {
             c = -1;
+        }
+    }
+    if (c < 0 && g_plat.why && strcmp(n.bpath, "/") != 0) {      // a folder that cannot be read is no empty folder: say what is wrong and what to do (T352)
+        char w[HC_NOTE_MAX];
+        w[0] = 0;
+        g_plat.why(n.bpath, w, sizeof(w));
+        if (w[0]) {
+            hc_note_set(w, HCT_BAD);
+            n.bwhy = true;
         }
     }
     if (c > 0) {
@@ -313,7 +326,7 @@ void hc_browse_enter(void)
 bool hc_browse_goto(const char *path, char *why, int cap)
 {
     if (path[0] != '/') {
-        snprintf(why, cap, "an absolute path, like /SD/cores");
+        snprintf(why, cap, "an absolute path, like /SD/games");
         return false;
     }
     if (strcmp(path, "/") && !(g_plat.exists && g_plat.exists(path))) {

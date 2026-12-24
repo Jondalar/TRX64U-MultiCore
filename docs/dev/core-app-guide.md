@@ -124,7 +124,7 @@ apply are null or zero. The ones every core fills:
 Optional records (each is a pointer to a spec struct): `romset`, `window_media`, `sector_media`, `mouse`, `fbwin` (and `fbwin60`), `rawkeys`, `pad`, `report_regs`,
 `menu_rec`. Their headers (`romset.h`, `winslot.h`, `sectors.h`, `mousesink.h`, `fbwin.h`, `rawkeys.h`, `pad.h`, `corereport.h`, `descrec.h`) say what each
 one does. `own_volume` removes the generic Volume item for a core with a mixer of its own; `live_ms` and `menu_first` are for a core with no picture (the
-diag core).
+diag core). `no_ultimate_rest` leaves the Ultimate's REST routes out of the image (T354 D16: the block `ultimate_rest`; the routes answer 404 and `GET /v1/info` has `"ultimate_rest":false`).
 
 **The id also selects base services.** `appsvc_c64()` gives `api->c64` and the base's `c64` table only when the descriptor's id is `TRX2`. The
 cartridge-port service of the `c64cart` library needs that and the capability `cartridge` in the caps (`cart_port`, `c64cart_exports.cc`); apps that need
@@ -239,6 +239,13 @@ it). With a `.cor` path, `rom_scan` reads `roms/` of that folder **alone** (`own
 `roms/<folder>`. `set` groups ROMs of machine variants (Spectrum 48K/128K, CPC 464/664/6128): the core starts when one set is complete. `shared` is for a
 ROM of a shared device (the 1541) that is searched in the core folder and then in the shared folder.
 
+The core folder lies beside the `.cor`, and the `.cor` lies in the **cores folder** of its medium. A medium has the cores folder in one of two places (T358 D12, D14): `/<medium>/cores` (an existing
+installation) or `/<medium>/MultiCore/cores` (a new one); both can be there at once while one is being renamed into the other, and every core in either is found, started, updated and repaired.
+Code that has the `.cor` path takes everything from it (`corefolder_dir`, `AppIndex::folders`): it names no layout. Code that has only a medium asks the settings block: `setloc_cores_dirs`
+(`coreapp/src/setloc.h`, the cores folder or folders of a drive root; the pointer's own folder when the pointer names one) and `setloc_cores_prefix` (the folder part of a path). The host's
+`cm_cores_dirs` and `cm_cores_path` (`coremaint.h`) are the same for a `CmFs`. A new file goes into the first folder the block names. `tools/check_settings_paths.py` is red for a string with
+`/cores` in it, except in the files `tools/settings_paths_allow.txt` names with a reason.
+
 **The host reads the ROM requirements too.** The host's page *Cores and ROMs* (F8, `coremaint.cc`, the table's only user) shows what a core misses from a
 generated table, `host/app/lib/romreq_table.inc`, made by `tests/coreapp/gen_romreq.cc` from the core table. A changed `RomSpec` without a
 regenerated table is a red test run. A core described by its record names its ROMs in record 6, and the host reads them there (T239.3 P1-6;
@@ -308,7 +315,7 @@ static const FileType filetypes[2 + CBM1541_NFILETYPES] = {
 
   | section | TOML | `CoreDesc` field |
   |---|---|---|
-  | 1 core | `[core]` | id, cor_name, title, short_title, folder, store, min_contract, reset_ms, service_op/period, flags (poll_when_frozen, board_caps, id_shared, own_volume, no_tone, menu_first), needs_program, program_ext, type_op, run_op, core_id, live_ms, caps, hooks |
+  | 1 core | `[core]` | id, cor_name, title, short_title, folder, store, min_contract, reset_ms, service_op/period, flags (poll_when_frozen, board_caps, id_shared, own_volume, no_tone, menu_first, no_ultimate_rest), needs_program, program_ext, type_op, run_op, core_id, live_ms, caps, hooks |
   | 2 video | `[video]`, `[freeze]` | video, freeze |
   | 3 roms | `[[rom]]` | roms (`check = true`: the content check is a hook) |
   | 4 setting register bits | `reg_bind` in a `[[core_setting]]` | Setting::bind |
@@ -684,7 +691,7 @@ old `uci*.o` after UCI became its own library): `pack_cor.sh` deletes every `obj
   only on a core with a register window; `overlay` after the start; `wb` after the start (base 3.4, D51).
 - **Selection by the description:** the id (`TRX2` gives `c64` and the `c64` table, and with the capability `cartridge` the cartridge-port service,
   section 3); the caps (`drive_a` registers `cbm1541`'s operations; `board_caps = true` lets the board strike what its probes deny); `own_volume`,
-  `no_tone`, `hide`; `hooks`.
+  `no_tone`, `no_ultimate_rest` (the image has not the Ultimate's REST routes: 404, `/v1/info` says `"ultimate_rest":false`; the block `ultimate_rest`, T354 D16), `hide`; `hooks`.
 - **The core hooks** (`core_hooks.h`, export `corehooks` major 1): `init`, `release`, `warm_reset`, `cold_start`, `media_flush`, `media_pending`, `start`,
   `menu_closed`, `base_setting_changed`, `slot_spec`, `slot_mount`, `slot_eject`, `menu_video`. A null member is a call the base makes itself. trx64u:
   `base/c64core.cc`.
@@ -711,7 +718,7 @@ old `uci*.o` after UCI became its own library): `pack_cor.sh` deletes every `obj
 Record 6 of an SDK core is compiled from its UI TOML and its API TOML (D7) against the `[sizes]` of its TOML B: `cor_pack.py pack-large --desc menu.toml
 --desc desc.toml --sizes toml_b.toml`, and before the link the same files through `descrec.apply_sizes` and `descrec.compile_files`, handed to
 `app_build.py build --record`, so the compiler and the app refuse the same record. trx64u's `menu.toml` (UI) has the areas, tabs, nodes, settings, tasks,
-media, file types, the key table and `hide`; `desc.toml` (API) the data sections (`[core]` with `hooks`, `caps`, `own_volume`, `no_tone`; `[video]`,
+media, file types, the key table and `hide`; `desc.toml` (API) the data sections (`[core]` with `hooks`, `caps`, `own_volume`, `no_tone`, `no_ultimate_rest`; `[video]`,
 `[freeze]`, `[hotkeys]`, `[mount]`, `[[report_reg]]`, `[mouse]`, `[[rom]]`). It has no `[[window]]`: since the owner split every register the core writes
 is a block of its TOML A. The base's own rows land by the SDK's base UI TOML (`[[group_route]]`, `[[place]]`, SDK: `api.md` 6.15). `bin/menusim --desc`
 shows the menu on a Mac.

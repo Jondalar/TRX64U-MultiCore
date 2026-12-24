@@ -375,5 +375,78 @@ EOF
   else echo "  ok   the T240 checks fail on the old updater, as they must"; fi
 fi
 
+# T358 D13: the updater marks the update occasion where the settings pointer says host.cfg lies. The flash is our own firmware with a host.cfg (Wizard=none) and, where
+# the scenario says so, /trx/settings.ptr written with tests/updater/fatwrite.py; the card or stick carries /trx/host.cfg. Each scenario names the file that must
+# say Wizard=update afterwards and the ones that must stay as they were. The native unit is tests/coreapp/test_setloc_mark.cc.
+t358_flash() {   # name wizard(none|skip) [pointer text] -> $W/flash_<name>.bin
+  local f="$W/flash_$1.bin"; cp "$W/flash_ours.bin" "$f"
+  [[ "$2" == none ]] && python3 -I "$HERE/fatwrite.py" section "$f" trx/host.cfg Setup Wizard=none > /dev/null
+  if [[ -n "${3:-}" ]]; then printf '%s\n' "$3" | python3 -I "$HERE/t358_ptr.py" seal > "$W/ptr_$1.txt"; python3 -I "$HERE/fatwrite.py" put "$f" trx/settings.ptr "$W/ptr_$1.txt" > /dev/null; fi
+}
+t358_dir() {   # name wizard(none|skip) files... -> $W/d_<name> with the files and, for none, /trx/host.cfg
+  local n="$1" w="$2"; shift 2; dir_with "$n" "$@"
+  [[ "$w" == none ]] && { mkdir -p "$W/d_$n/trx"; printf '[Setup]\nWizard=none\n\n' > "$W/d_$n/trx/host.cfg"; }
+  return 0
+}
+t358_run() {   # name flash-file medium [extra emulator args...]; medium = a stick directory name (a copy is shared as the stick) or img:<raw image> (the stick itself, its serial number is the one in the pointer);
+               # the script comes on stdin after the navigation. The updater waits for a settings medium that is not there (setloc's limit), so the end text is waited for: T358_END
+  local name="$1" flash="$2" st="$3"; shift 3
+  local usbarg
+  if [[ "$st" == img:* ]]; then usbarg=(--usb "${st#img:}"); else usbarg=(--usb-dir "$(stick "$st" "$name")" --usb-dir-work "$out/$name/usbwork"); fi
+  run "$name" "$flash" "${usbarg[@]}" "$@" < <(nav 3 2; cat <<EOT
+expect-c64 "leaving the warranty" 150000
+key y
+expect-c64 "really want" 20000
+key y
+expect-c64 "Update OK" 150000
+wait 20000
+png @OUT@/00_after_ok.png
+c64screen
+expect-c64 "${T358_END:-The next start shows what is new}" 120000
+wait 600
+c64screen
+png @OUT@/01_result.png
+quit
+EOT
+)
+}
+# 1: no pointer: the flash drive's host.cfg, as before T358
+t358_flash t358_noptr none
+t358_dir t358_noptr skip "$upd"
+t358_run t358_noptr "$W/flash_t358_noptr.bin" t358_noptr
+check t358_noptr t358 --flash-wizard update --medium "$(usbimg t358_noptr)" --medium-wizard absent --log-has "The next start shows what is new"
+# 2: settings on the SD card, found by its serial number: the card's host.cfg is marked, the flash drive's own (older) copy is not. Both media are raw images with serial numbers of
+# their own (media made from directories get theirs from the clock, two of them in one moment share one and the updater rightly calls the card ambiguous).
+t358_dir t358_sd skip "$upd"
+mkimg t358_sd_stick "$W/d_t358_sd"; python3 -I "$HERE/t358_ptr.py" setserial "$W/t358_sd_stick.img" 5C5C0001
+mkdir -p "$W/d_t358_sd_card/trx"; printf '[Setup]\nWizard=none\n\n' > "$W/d_t358_sd_card/trx/host.cfg"
+mkimg t358_sd_card "$W/d_t358_sd_card"; cp "$W/t358_sd_card.img" "$W/t358_sd.img"; python3 -I "$HERE/t358_ptr.py" setserial "$W/t358_sd.img" 5C5C0002
+t358_flash t358_sd none "$(python3 -I "$HERE/t358_ptr.py" pointer sd multicore 5C5C0002)"
+t358_run t358_sd "$W/flash_t358_sd.bin" "img:$W/t358_sd_stick.img" --sd "$W/t358_sd.img"
+check t358_sd t358 --flash-wizard none --medium "$W/t358_sd.img" --medium-wizard update --log-has "The next start shows what is new"
+# 3: settings on the stick (the one the update file is on), the flash drive holds only the pointer: the stick's host.cfg is marked, the flash drive gets none.
+# The stick is a raw image (the emulator gives a stick built from a directory a new serial number at every start, the pointer must name the one in the run).
+t358_dir t358_usb none "$upd"
+mkimg t358_usb_probe "$W/d_t358_usb"; cp "$W/t358_usb_probe.img" "$W/t358_usb_stick.img"
+usbser="$(python3 -I "$HERE/t358_ptr.py" serial "$W/t358_usb_stick.img")"
+t358_flash t358_usb skip "$(python3 -I "$HERE/t358_ptr.py" pointer usb multicore "$usbser")"
+t358_run t358_usb "$W/flash_t358_usb.bin" "img:$W/t358_usb_stick.img"
+check t358_usb t358 --flash-wizard absent --medium "$W/t358_usb_stick.img" --medium-wizard update --log-has "The next start shows what is new"
+# 4: the medium is missing (a pointer to a card that is not in the machine): nothing is written anywhere, the update tour is lost and the screen says so
+t358_flash t358_missing none "$(python3 -I "$HERE/t358_ptr.py" pointer sd multicore 5A5A5A5A)"
+t358_dir t358_missing skip "$upd"
+T358_END="is not there" t358_run t358_missing "$W/flash_t358_missing.bin" t358_missing
+check t358_missing t358 --flash-wizard none --medium "$(usbimg t358_missing)" --medium-wizard absent --log-has "is not there"
+# 5: (#504, D15, D16) the settings on a card of three partitions, in the last one, two folders deep (TRX64/MultiCore): the pointer holds that partition's serial number and the folder; the
+# updater finds the volume "SD/Part2" and marks the host.cfg there. The stick with the update file is another medium (a raw image of its own).
+t358_dir t358_part skip "$upd"
+mkimg t358_part_stick "$W/d_t358_part"; python3 -I "$HERE/t358_ptr.py" setserial "$W/t358_part_stick.img" 5C5C0011
+mkdir -p "$W/d_t358_part_card/TRX64/MultiCore/trx"; printf '[Setup]\nWizard=none\n\n' > "$W/d_t358_part_card/TRX64/MultiCore/trx/host.cfg"
+mkimg t358_part_card1 "$W/d_t358_part_card"
+python3 -I "$HERE/../hostapp/t358_media.py" multipart "$W/t358_part_card1.img" "$W/t358_part_card.img" junk linux "fat:5C5C0012"
+t358_flash t358_part none "$(python3 -I "$HERE/t358_ptr.py" pointer sd multicore 5C5C0012 /TRX64/MultiCore)"
+t358_run t358_part "$W/flash_t358_part.bin" "img:$W/t358_part_stick.img" --sd "$W/t358_part_card.img"
+check t358_part t358 --flash-wizard none --medium "$W/t358_part_card.img" --medium-cfg TRX64/MultiCore/trx/host.cfg --medium-wizard update --log-has "The next start shows what is new"
+
 echo "emu_t135: $fails scenario(s) failed"
 exit $((fails ? 1 : 0))

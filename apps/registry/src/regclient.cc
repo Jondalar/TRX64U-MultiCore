@@ -1,5 +1,6 @@
 // The host's registry client (T239.4.2), logic only: regclient.h says what it is and what it needs. No core is named here (T192 D24).
 #include "regclient.h"
+#include "setloc.h"
 #include "regabi.h"
 #include "sha256.h"
 #include "semver.h"
@@ -62,8 +63,7 @@ static bool medium_of(const char *path, char *out, int cap)
     if (path[0] != '/') {
         return false;
     }
-    const char *e = strchr(path + 1, '/');
-    int n = e ? (int)(e - path - 1) : (int)strlen(path + 1);
+    int n = setloc_volume_len(path + 1);                // "SD" or "SD/Part2" (T358 D15)
     if (n <= 0 || n >= cap) {
         return false;
     }
@@ -954,7 +954,7 @@ uint8_t *read_all(FoFs &fs, const char *path, uint32_t cap, uint32_t *n)
     return b;
 }
 
-// The flash drive's folder of the host (RC_KEEP_FILE, RC_SESSIONS_FILE): made when it is not there
+// The settings folder of the host (RcEnv::keep_file, sessions_file): made when it is not there
 bool write_flash(FoFs &fs, const char *path, const uint8_t *d, uint32_t n)
 {
     char dir[FO_PATH_MAX];
@@ -1014,19 +1014,26 @@ void RegClient::sessions_in()
         return;
     }
     sess_in_ = true;
+    const char *sf = env_.sessions_file();
+    if (!sf) {
+        return;                                                     // T358 review F1: the medium of the settings is not there: the sessions are kept in memory only
+    }
     uint32_t n = 0;
-    uint8_t *b = read_all(env_.fs(), RC_SESSIONS_FILE, HTTPS_SESSIONS_IMAGE, &n);
+    uint8_t *b = read_all(env_.fs(), sf, HTTPS_SESSIONS_IMAGE, &n);
     const int k = https_sessions_take(b ? b : (const uint8_t *)"", b ? n : 0);
     free(b);
     if (b && k < 0) {
-        env_.log("registry: " RC_SESSIONS_FILE " does not decode: ignored, the next one is written over it");
+        char l[96];
+        snprintf(l, sizeof(l), "registry: %s does not decode: ignored, the next one is written over it", sf);
+        env_.log(l);
     }
 }
 
 // D11: the sessions to the file when one came or went; none left: the file goes. Only on the flash drive; the bytes never reach the log.
 void RegClient::sessions_out()
 {
-    if (!https_sessions_changed()) {
+    const char *sf = env_.sessions_file();
+    if (!sf || !https_sessions_changed()) {
         return;
     }
     uint8_t *b = (uint8_t *)malloc(HTTPS_SESSIONS_IMAGE);
@@ -1034,10 +1041,15 @@ void RegClient::sessions_out()
     FoFs &fs = env_.fs();
     char l[120];
     if (n > 0 && b[8] == 0) {                                       // the count: no session left
-        fs.remove(RC_SESSIONS_FILE);
+        fs.remove(sf);
     } else if (n > 0) {
-        snprintf(l, sizeof(l), "registry: %d TLS session%s kept in " RC_SESSIONS_FILE, b[8], b[8] == 1 ? "" : "s");
-        env_.log(write_flash(fs, RC_SESSIONS_FILE, b, (uint32_t)n) ? l : "registry: " RC_SESSIONS_FILE " could not be written");
+        snprintf(l, sizeof(l), "registry: %d TLS session%s kept in %s", b[8], b[8] == 1 ? "" : "s", sf);
+        if (write_flash(fs, sf, b, (uint32_t)n)) {
+            env_.log(l);
+        } else {
+            snprintf(l, sizeof(l), "registry: %s could not be written", sf);
+            env_.log(l);
+        }
     }
     free(b);
 }
@@ -1056,9 +1068,13 @@ RcResult RegClient::load()
 bool RegClient::index_kept()
 {
     sessions_in();
+    const char *kf = env_.keep_file();
+    if (!kf) {
+        return false;                                               // T358 review F1: no medium for the settings: nothing is kept, nothing is read
+    }
     FoFs &fs = env_.fs();
     uint32_t n = 0;
-    uint8_t *b = read_all(fs, RC_KEEP_FILE, RC_KEEP_MAX, &n);
+    uint8_t *b = read_all(fs, kf, RC_KEEP_MAX, &n);
     if (!b) {
         return false;
     }
@@ -1152,7 +1168,7 @@ bool RegClient::index_kept()
     free(b);
     if (why) {
         char l[160];
-        snprintf(l, sizeof(l), "registry: " RC_KEEP_FILE " is not taken (%s): the list is read anew", why);
+        snprintf(l, sizeof(l), "registry: %s is not taken (%s): the list is read anew", kf, why);
         env_.log(l);
         return false;
     }
@@ -1332,9 +1348,13 @@ RcResult RegClient::index_take()
     return r;
 }
 
-// D10: the indexes of the list as they came (rd: the read that made the list), to RC_KEEP_FILE
+// D10: the indexes of the list as they came (rd: the read that made the list), to the file RcEnv::keep_file names
 void RegClient::keep_save(const RcRead *rd)
 {
+    const char *kf = env_.keep_file();
+    if (!kf) {
+        return;                                                     // T358 review F1: kept in memory only
+    }
     Out o = { 0, 0, 0 };
     for (int pass = 0; pass < 2; pass++) {                          // the size, then the bytes
         o.put(KEEP_MAGIC, sizeof(KEEP_MAGIC));
@@ -1366,8 +1386,10 @@ void RegClient::keep_save(const RcRead *rd)
     sha256_init(&c);
     sha256_update(&c, o.p, o.n);
     sha256_final(&c, o.p + o.n);
-    if (!write_flash(env_.fs(), RC_KEEP_FILE, o.p, o.n + 32)) {
-        env_.log("registry: " RC_KEEP_FILE " could not be written");
+    if (!write_flash(env_.fs(), kf, o.p, o.n + 32)) {
+        char l[96];
+        snprintf(l, sizeof(l), "registry: %s could not be written", kf);
+        env_.log(l);
     }
     free(o.p);
 }
@@ -1385,8 +1407,9 @@ void RegClient::clean_cut()
             continue;
         }
         for (int m = 0; m < nm; m++) {
-            char cor[FO_PATH_MAX], part_p[FO_PATH_MAX], old[FO_PATH_MAX], l[200];
-            snprintf(cor, sizeof(cor), "/%s/cores/%s.cor", media[m], ent_[k].id);
+            char cor[FO_PATH_MAX], part_p[FO_PATH_MAX], old[FO_PATH_MAX], l[200], cd[RC_CDIR_MAX];
+            cores_dir(media[m], ent_[k].id, cd, sizeof(cd));
+            snprintf(cor, sizeof(cor), "%s/%s.cor", cd, ent_[k].id);
             snprintf(part_p, sizeof(part_p), "%s.part", cor);
             snprintf(old, sizeof(old), "%s.old", cor);
             bool has_cor = is_file(fs, cor);
@@ -1436,14 +1459,36 @@ void RegClient::clean_cut()
 }
 
 // The medium that holds <id>.cor (the first of the media), 1 and `medium` filled; 0 when none.
+// T358 D12: the cores folder of `medium` that holds <id>.cor (either layout); none holds it: the first folder of the medium, where a new file goes.
+void RegClient::cores_dir(const char *medium, const char *id, char *dir, int cap)
+{
+    char d[2][RC_CDIR_MAX];
+    const int n = env_.cores_dirs(medium, d);
+    for (int i = 0; i < n; i++) {
+        char p[FO_PATH_MAX];
+        snprintf(p, sizeof(p), "%s/%s.cor", d[i], id);
+        if (is_file(env_.fs(), p)) {
+            copy(dir, cap, d[i]);
+            return;
+        }
+    }
+    copy(dir, cap, d[0]);
+}
+
 int RegClient::find_cor(const char *id, char *medium)
 {
     char media[RC_MEDIA][RC_MEDIUM_MAX];
     int nm = env_.media(media, RC_MEDIA);
     for (int m = 0; m < nm; m++) {
-        char p[FO_PATH_MAX];
-        snprintf(p, sizeof(p), "/%s/cores/%s.cor", media[m], id);
-        if (is_file(env_.fs(), p)) {
+        char d[2][RC_CDIR_MAX];
+        const int nd = env_.cores_dirs(media[m], d);
+        bool there = false;
+        for (int i = 0; i < nd && !there; i++) {
+            char p[FO_PATH_MAX];
+            snprintf(p, sizeof(p), "%s/%s.cor", d[i], id);
+            there = is_file(env_.fs(), p);
+        }
+        if (there) {
             copy(medium, RC_MEDIUM_MAX, media[m]);
             return 1;
         }
@@ -1464,12 +1509,16 @@ void RegClient::list_loose()
     static char dirs[RC_DIRS][RC_ID_MAX];
     bool over = false;
     for (int m = 0; m < nm; m++) {
-        char dir[FO_PATH_MAX];
-        snprintf(dir, sizeof(dir), "/%s/cores", media[m]);
-        const int nd = env_.dirs(dir, dirs, RC_DIRS);
+      char cd[2][RC_CDIR_MAX];
+      const int ncd = env_.cores_dirs(media[m], cd);
+      for (int dd = 0; dd < ncd; dd++) {
+        const int nd = env_.dirs(cd[dd], dirs, RC_DIRS);
         for (int k = 0; k < nd; k++) {
             const char *id = dirs[k];
             bool listed = !id_ok(id);
+            for (int j = 0; j < nloose_ && !listed; j++) {              // the same id in both folders of one medium: one row
+                listed = !strcmp(loose_[j].id, id);
+            }
             for (int i = 0; i < nent_ && !listed; i++) {                // an entry whose row is not shown (hidden, or test with the option off) lists nothing (review A6)
                 listed = ent_[i].kind == RCK_CORE && !strcmp(ent_[i].id, id) && ent_[i].listed != RCL_HIDDEN && (ent_[i].listed != RCL_TEST || test);
             }
@@ -1478,8 +1527,10 @@ void RegClient::list_loose()
                 continue;
             }
             char rec[FO_PATH_MAX], cor[FO_PATH_MAX], text[RC_URL_MAX + 96], url[RC_URL_MAX], name[48];
-            snprintf(rec, sizeof(rec), "/%s/cores/%s/%s.source", medium, id, id);
-            snprintf(cor, sizeof(cor), "/%s/cores/%s.cor", medium, id);
+            char cdir[RC_CDIR_MAX];
+            cores_dir(medium, id, cdir, sizeof(cdir));
+            snprintf(rec, sizeof(rec), "%s/%s/%s.source", cdir, id, id);
+            snprintf(cor, sizeof(cor), "%s/%s.cor", cdir, id);
             if (read_text(env_.fs(), rec, text, sizeof(text)) <= 0) {
                 continue;
             }
@@ -1523,6 +1574,7 @@ void RegClient::list_loose()
             }
             nrows_++;
         }
+      }
     }
     if (over) {
         char l[120];
@@ -1559,8 +1611,10 @@ void RegClient::refresh()
             }
         } else if (find_cor(e.id, r.medium)) {
             char cor[FO_PATH_MAX], rec[FO_PATH_MAX], text[RC_URL_MAX + 96];
-            snprintf(cor, sizeof(cor), "/%s/cores/%s.cor", r.medium, e.id);
-            snprintf(rec, sizeof(rec), "/%s/cores/%s/%s.source", r.medium, e.id, e.id);
+            char cdir[RC_CDIR_MAX];
+            cores_dir(r.medium, e.id, cdir, sizeof(cdir));
+            snprintf(cor, sizeof(cor), "%s/%s.cor", cdir, e.id);
+            snprintf(rec, sizeof(rec), "%s/%s/%s.source", cdir, e.id, e.id);
             r.flags |= RCF_INSTALLED;
             int hooks = 0;
             if (!env_.cor_info(cor, r.installed, sizeof(r.installed), &hooks)) {
@@ -1663,8 +1717,10 @@ int RegClient::link_step()
                 continue;                                              // another version: the index names one, an older core cannot be compared (T347 section 4)
             }
             char cor[FO_PATH_MAX], rec[FO_PATH_MAX], text[RC_URL_MAX + 96];
-            snprintf(cor, sizeof(cor), "/%s/cores/%s.cor", r.medium, e.id);
-            snprintf(rec, sizeof(rec), "/%s/cores/%s/%s.source", r.medium, e.id, e.id);
+            char cdir[RC_CDIR_MAX];
+            cores_dir(r.medium, e.id, cdir, sizeof(cdir));
+            snprintf(cor, sizeof(cor), "%s/%s.cor", cdir, e.id);
+            snprintf(rec, sizeof(rec), "%s/%s/%s.source", cdir, e.id, e.id);
             uint64_t size = 0;
             uint32_t mtime = 0;
             if (!env_.file_date(cor, &size, &mtime) || size != e.size || env_.link_seen(cor, size, mtime) || read_text(fs, rec, text, sizeof(text)) > 0) {
@@ -1725,7 +1781,7 @@ int RegClient::link_step()
     char folder[FO_PATH_MAX], rec[FO_PATH_MAX], text[RC_URL_MAX + 96];
     const RcEntry &en = ent_[ent];
     copy(folder, sizeof(folder), cor);
-    folder[strlen(folder) - 4] = 0;                                     // "<medium>/cores/<id>.cor" -> "<medium>/cores/<id>": the folder of the core, as act() names it
+    folder[strlen(folder) - 4] = 0;                                     // "<cores folder>/<id>.cor" -> "<cores folder>/<id>": the folder of the core, as act() names it
     snprintf(rec, sizeof(rec), "%s/%s.source", folder, en.id);
     // the file is the one that was read, and no record came meanwhile: only then is anything written
     if (!whole || !env_.file_date(cor, &size2, &mtime2) || size2 != size || mtime2 != mtime || read_text(fs, rec, text, sizeof(text)) > 0) {
@@ -2042,7 +2098,7 @@ RcResult RegClient::act(int row, bool menu, RcOutcome *o)
         }
     }
     char dir[FO_PATH_MAX], cor[FO_PATH_MAX], part[FO_PATH_MAX], folder[FO_PATH_MAX], rec[FO_PATH_MAX];
-    snprintf(dir, sizeof(dir), "/%s/cores", medium);
+    cores_dir(medium, e.id, dir, sizeof(dir));                     // T358: the folder that holds it (an update replaces where it is), else the first of the medium
     snprintf(cor, sizeof(cor), "%s/%s.cor", dir, e.id);
     snprintf(part, sizeof(part), "%s.part", cor);
     snprintf(folder, sizeof(folder), "%s/%s", dir, e.id);
@@ -2060,6 +2116,17 @@ RcResult RegClient::act(int row, bool menu, RcOutcome *o)
     }
     FoFs &fs = env_.fs();
     FoStat st;
+    if (!fs.stat(dir, &st)) {
+        char up[FO_PATH_MAX];                                          // T358 D12: "/<medium>/MultiCore/cores": the folder above it first (a person may have removed it)
+        copy(up, sizeof(up), dir);
+        char *s = strrchr(up, '/');
+        if (s && s > up + 1 + setloc_volume_len(up + 1)) {
+            *s = 0;
+            if (!fs.stat(up, &st)) {
+                fs.make_dir(up);
+            }
+        }
+    }
     if (!fs.stat(dir, &st) && !fs.make_dir(dir)) {
         snprintf(o->why, RC_WHY, "the folder %s could not be made", dir);
         return RCR_WRITE;
@@ -2186,8 +2253,10 @@ RcResult RegClient::remove(int row, RcOutcome *o)
     }
     FoFs &fs = env_.fs();
     char cor[FO_PATH_MAX], rec[FO_PATH_MAX];
-    snprintf(cor, sizeof(cor), "/%s/cores/%s.cor", r.medium, id);
-    snprintf(rec, sizeof(rec), "/%s/cores/%s/%s.source", r.medium, id, id);
+    char cdir[RC_CDIR_MAX];
+    cores_dir(r.medium, id, cdir, sizeof(cdir));
+    snprintf(cor, sizeof(cor), "%s/%s.cor", cdir, id);
+    snprintf(rec, sizeof(rec), "%s/%s/%s.source", cdir, id, id);
     copy(o->path, sizeof(o->path), cor);
     for (int guard = 0; guard < BOOT_MAX; guard++) {                   // the boot menu line first: a failed save stops here with every file still there
         int idx[BOOT_MAX];

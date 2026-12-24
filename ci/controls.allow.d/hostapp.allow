@@ -1,5 +1,4 @@
 # tests/hostapp: negative controls kept under T174 D5.4 (Alex 2026-11-08: flash operations and persistence operations only)
-tests/hostapp/run\.sh : bootcfg_dropattempt   # persistence - boot.cfg save must keep the core application's lib_attempt crash marker
 tests/hostapp/run\.sh : sv_unchecked   # flash - a part read for a flash write is checked (srcverify) before it is written
 tests/hostapp/run\.sh : fat_(gap_allowed|odd_entry|long_chain)   # flash - FAT chain walker that finds the contiguous run of the flash file
 tests/hostapp/run\.sh : cm_(saves_deleted|folder_with_saves)   # persistence - the Cores and ROMs clean-up must never delete saves
@@ -14,6 +13,9 @@ tests/hostapp/run\.sh : txp_(hash_not_stored|delete_keeps_default)   # persisten
 tests/hostapp/run_cfgseesaw\.sh : cs_(record_kept|record_stays|old_file_first)   # flash+persistence - T304 S6: the seesaw record goes before the config sectors are written and before another core is recorded; a settings file is replaced only when the new one is whole
 tests/hostapp/run_regclient\.sh : rc_(hash_unchecked|folder_deleted|readback_unchecked|part_dropped|keep_unchecked|range_unchecked)   # persistence - T239.4.2 S17: a download is named only after its SHA-256 equals the entry and the medium gives it back so (review A8); S15: a remove keeps the core's own .cfg, ROMs, saves and configs; review A4: a failed restore keeps the checked download; D10: the kept index /Flash/trx/registry.idx is taken only with its SHA-256; D13: a resumed answer is appended to the .part only when it begins where the .part ends
 tests/hostapp/run_https\.sh : https_sessions_unchecked   # persistence - T239.4.2 D11: the kept TLS sessions /Flash/trx/tls.sessions are taken only with their SHA-256
-tests/hostapp/run_flashhealth\.sh : fh_[a-z_]+   # flash+persistence - T327: the slot write in place, the recovery copy, the compaction and its write-back, freeing lost clusters, the restore after a power cut (review findings 1, 2, 4, 5, 6, 8, 10; review 2 finding 1)
+tests/hostapp/run_flashhealth\.sh : fh_[a-z0-9_]+   # flash+persistence - T327: the slot write in place, the recovery copy, the compaction and its write-back, freeing lost clusters, the restore after a power cut (review findings 1, 2, 4, 5, 6, 8, 10; review 2 finding 1)
 tests/hostapp/run\.sh : hc_menu_boot_first   # persistence - T347 S4: the list moves from boot.cfg to menu.cfg with menu.cfg written (and read back) first; a cut after any single write leaves a whole list
 tests/hostapp/run\.sh : ml_(unsafe_order|no_readback|new_ignored)   # flash+persistence - T347 review: menu.cfg is replaced only after menu.new is written and read back whole; a whole menu.new is the list when a cut left no menu.cfg
+tests/hostapp/run\.sh : sdm_[a-z_]+   # persistence - T322: the multi-block SD write and read: a data response, a lost block, the busy time, the stop and SSn held; what is written to the card is the user's data
+tests/hostapp/run\.sh : lh_(crc|places|room|sample|stm)_ignored   # flash - T358 D1: the record of the core in the flash is believed only with its check value, its places, its first sectors and no older stamp
+tests/hostapp/run\.sh : sdme_single_read_no_retry   # persistence - T322: a sector read that failed is read again before the file system hears of it

@@ -60,6 +60,9 @@ check "no partition (T284 S6)" python3 tools/check_no_partition.py
 check "no partition: selftest" python3 tools/check_no_partition.py --selftest
 check "no trx64g (T285: pin, policy, import and package code)" python3 tools/check_no_trx64g.py
 check "no trx64g: selftest" python3 tools/check_no_trx64g.py --selftest
+# T358 D4: where the settings lie is the block's (coreapp/src/setloc.h); no other code names a path below /Flash/trx
+check "settings paths (T358 D4)" python3 tools/check_settings_paths.py
+check "settings paths: selftest" python3 tools/check_settings_paths.py --selftest
 gcheck tree "TODO rows and specs (Open lines, DONE specs in docs/specs/done/)" python3 -I tools/check_todo.py
 # T107 D7 / T164 WP1: the HDMI mode tables (A1200 and host editions) against every limit, the committed .vh files, and one negative control per rule
 check "hdmi modes (A1200 + host)" bash -c 'python3 tools/hdmi_modes.py check && python3 tools/hdmi_modes.py selftest >/dev/null'
@@ -100,6 +103,10 @@ gcheck host "host part: the 50T IDCODE is named only in cfw.h and in cfw.cc's pa
 # T192.2 P5 (S11, S12): the parity compare of two render outputs reports a pixel, a word of a dump, a missing and an extra file, and passes on two equal copies
 check "render compare (T192.2 parity)" python3 -I tools/render_compare.py --selftest
 # T192.3 S1, S6 (D23): the core menu controller holds navigation, dialogs and rows and nothing of the domain; no raw key outside its three input handlers. The selftest plants every fault.
+# The board's printf (small_printf.cc) has no "%.*s" and no length modifier: the native printf hides it, so the strings of the board code are read
+# T322 D3: no place that reconfigures the FPGA, cuts the power or replaces the application leaves the SD engine running
+check "SD engine quiesced before a change of owner" bash -c 'python3 -I tools/check_sd_quiesce.py --selftest && python3 -I tools/check_sd_quiesce.py'
+check "board printf formats" bash -c 'python3 -I tools/check_board_printf.py --selftest && python3 -I tools/check_board_printf.py'
 check "menu controller gate (T192.3 S1, S6)" python3 tools/check_menuctl_gate.py
 check "menu controller gate: selftest" python3 tools/check_menuctl_gate.py --selftest
 # T192.3 (Alex, 2026-11-09): one state and one reader of it, the UI service's; red if the v1 state (uistate, `?v=1`, `seq`) or a second reader of the screen returns
@@ -145,7 +152,7 @@ gcheck sdk "D24 per-core code gate" python3 -I tools/check_d24.py
 # T239 D17 (Alex 2026-11-27): a core's tests live in its folder (tools/tests_to_core.py); the shared test harness names no core but the ones of the ledger
 # tools/core_names_ledger.txt (the cores whose tests have not moved), which only shrinks
 gcheck sdk "T239 D17: no core in the shared test harness" python3 -I tools/check_core_names.py
-gcheck sdk "library table: TOML B and the generic sources (T239.3 D31)" python3 -I tools/libtab.py lint coreapp/libs/shared.toml .
+gcheck sdk "library table: TOML B and the generic sources (T239.3 D31)" python3 -I tools/libtab.py lint coreapp/libs/shared.toml . --blocks coreapp/libs/blocks.toml
 
 check "verilog syntax" bash -c '
   rc=0
@@ -203,6 +210,7 @@ check "work order (T239.1 D13, S15)" python3 -W ignore ci/test_order.py
 check "bitstream fetch (T239.1 D19)" python3 -W ignore ci/test_fetch_bits.py
 check "entry names once (T276 P2, S4)" python3 -W ignore ci/test_entry_names.py
 check "package taken over: the choice (T276 S2, S3)" python3 -W ignore ci/test_promote.py
+check "host marker the updater keys on (T358 D13)" python3 -I tools/check_host_marker.py --selftest
 check "package taken over and stamped (T276 S1)" python3 -W ignore tools/test_promote_package.py
 check "pre-release publication (T239.1 D1)" python3 -W ignore ci/test_publish_release.py
 check "SDK pipeline: publish decision, lanes, pin, pin push (T303)" python3 -W ignore ci/test_sdk_pipeline.py

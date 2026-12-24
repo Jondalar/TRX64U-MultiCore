@@ -8,9 +8,9 @@ package (P) functions (chapter 9).
 
 5.1.2 The page has two panels. The left panel shows the path and the list: folders first, then files, each sorted as the
 file system returns them. A folder has the mark `>`. A file has the mark `*` and its size. The first entry of a folder is
-`..` (one folder up). The list holds up to 200 entries. The right panel shows facts about the selected entry (5.3).
+`..` (one folder up). The list holds the whole folder as far as the heap allows (a folder of 1,000 entries on a network drive lists whole). The right panel shows facts about the selected entry (5.3).
 
-5.1.3 The first level (path `/`) lists the media that the host has mounted, for example `SD`, `Flash`, `USB0`. Open a medium
+5.1.3 The first level (path `/`) lists the media that the host has mounted, for example `SD`, `Flash`, `USB0`, and the network drives of F8 tab 5 (8.18) under their own names. Open a medium
 with **RETURN**.
 
 5.1.4 The File Browser lists every file. Only `.cor`, `.cfw` and `.ue2` files can be added to the boot menu or started.
@@ -56,7 +56,7 @@ Every footer starts with `UP/DOWN select` and ends with `V picture`. A list long
 
 | Selection | Footer between the two |
 |---|---|
-| A medium | `RETURN open    F format as exFAT` |
+| A medium | `RETURN open    F format as exFAT` (a network drive: `RETURN open`, it has no format) |
 | A folder | `RETURN open folder    DEL twice deletes an empty folder    LEFT up a folder` |
 | `..` | `RETURN open folder    LEFT up a folder` |
 | A `.cor` | `RETURN open    A add    S start    C copy    M move    DEL twice deletes    LEFT up`. With configs: `RIGHT configs` after `S start` |
@@ -112,6 +112,8 @@ The panel then shows `A adds it to the boot menu`, `S starts once    back: power
 | Boot menu | The number of boot menu rows with a file on this medium |
 | Access | `readable and writable` |
 | Format | `one exFAT partition` (the medium can be formatted), `never (internal drive)` for `Flash`, or the reason why the medium cannot be formatted |
+
+For a network drive the panel reads `network drive`, the kind and the server, `read only` or `readable and writable`, and `never (network drive)`.
 
 ## 5.4 Add to the boot menu
 

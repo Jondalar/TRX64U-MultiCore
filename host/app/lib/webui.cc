@@ -271,7 +271,7 @@ int web_page(const WebSnapshot *s, const char *note, char *out, int max)
     }
     EMIT("</select><button>apply</button></form>"
          "<div class=\"g\">HDMI only &mdash; only the modes the screen names are listed. Now: %s. The choice is kept in "
-         "Flash:/trx/host.cfg; a change goes back after 8 s unless a key is pressed on the host.</div></div>",
+         "host.cfg; a change goes back after 8 s unless a key is pressed on the host.</div></div>",
          s->vid_hdmi < 0 ? "?" : video_hdmi_name(s->vid_hdmi));
 
     EMIT("<h2>Media</h2><div class=\"p\"><div class=\"r\"><span class=\"k\">%s</span><span class=\"k\">%s</span>"

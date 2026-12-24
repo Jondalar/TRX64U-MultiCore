@@ -154,7 +154,8 @@ int menulist_load(FoFs *fs, char *buf, int cap)
 bool menulist_save(FoFs *fs, const char *text, int n)
 {
     FoStat st;
-    if (!fs->stat(MENUCFG_DIR, &st) && !fs->make_dir(MENUCFG_DIR)) {
+    const SetPath where(SETF_MENU_CFG);
+    if (!fs->stat(where.dir, &st) && !fs->make_dir(where.dir)) {
         return false;
     }
     if (!settle_leftover(fs)) {

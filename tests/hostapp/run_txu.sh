@@ -31,7 +31,7 @@ if "$ROOT/tools/pack_txu_mc.sh" --host "$T/txu/app.bin" --app "$T/txu/app.bin" -
 fi
 [ ! -e "$T/pk/trx64host_update_deadbeef.txu" ] || { echo "CONTROL pack_txu_mc: a failed pack left its file" >&2; exit 1; }
 echo "control pack_txu_mc: a host part that is no bitstream is refused and leaves no file"
-INC=(-I"$H" -I"$HB" -I"$HS/io/flash" -I"$HS/components" -I"$HS/infra" -I"$HS/system" -I"$HS/api" -I"$HS/filesystem")
+INC=(-I"$HS/netshare" -I"$H" -I"$HB" -I"$HS/io/flash" -I"$HS/components" -I"$HS/infra" -I"$HS/system" -I"$HS/api" -I"$HS/filesystem")
 TST="$ROOT/tests/hostapp/test_txu.cc"
 srcs=("$H/txu.cc" "$H/regfix.cc" "$H/flashfw.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc")
 c++ -std=gnu++14 -Wall -Wno-unused-function "${INC[@]}" -o "$T/test_txu" "$TST" "${srcs[@]}" "$T/sha256.o" 2>&1
@@ -65,7 +65,7 @@ tx_mutant tx_bit_header_unchecked txu.cc 's/        if (bit_length_from_header(b
 tx_mutant tx_idcode_unchecked txu.cc 's/        if (!cfw_bit_idcode(ms, data_off, hp->size - data_off, \&id) || ((id ^ host_id) \& CFW_IDCODE_MASK)) {/        if (false) {/'
 tx_mutant tx_key_unchecked txu.cc 's/        if (!fw_axss(bit_dst, hp->size, \&ax) || ax != ci.host_key) {/        if (false) {/'
 # T239.4.2 D9: the member's SHA-256 before the first erase and after its write (the flash drive): each check has its control
-tx_mutant tx_member_sha_unchecked txu.cc 's/        if (!sha_equal(hex, ci.member.sha)) {/        if (false) {/'
+tx_mutant tx_member_sha_unchecked txu.cc 's/        if (!sha_equal(hex, mem.sha)) {/        if (false) {/'
 tx_mutant tx_member_readback_unchecked txu.cc 's/    if (!file_sha(fs, tmp, \&size, sha) || size != m.size || memcmp(sha, m.sha, 32)) {/    if (false) {/'
 tx_mutant tx_abort_ignored txu.cc 's/return fail(o, abort \&\& abort(ctx) ? "cancelled" : "the file cannot be read");/return fail(o, "the file cannot be read");/'
 # the flash layer: a part that is not named is not touched, and an unsealed image is not written

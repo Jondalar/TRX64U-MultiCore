@@ -238,7 +238,7 @@ The example packs with `tools/pack_core.sh`: the application from the pinned SDK
 ### Start
 
 The host application (`host/app/lib/legacy.h`, `host/app/lib/host_core.cc`) stages a large core on the flash drive: the bitstream as
-`/Flash/legacy/fullcore.bit`, the application as `fullcore.app`, the stamp `fullcore.stm`. A core whose stamp names it is used as it is; nothing is read
+`/Flash/legacy/fullcore.bit`, the application as `fullcore.app`, and the record of what they hold in the last 512 bytes of the bitstream slot's last sector (`corerec.h`, T358 D1; a `fullcore.stm` of an older host is not believed and removed). A core whose record names it is used as it is; nothing is read
 from the SD card (T297 D14). The setting `[Start] Core program` decides the rest:
 
 - `SD card` (the default, `hostsetup_board.cc`): only the bitstream goes to the flash. The application is staged from the SD card. The ICAP starts the

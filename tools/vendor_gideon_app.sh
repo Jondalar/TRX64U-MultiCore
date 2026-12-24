@@ -80,5 +80,7 @@ grep -q "Our own copy" "$dst/VENDOR.md" || { echo "VENDOR.md: the generated sent
   echo "https://github.com/omnicron-c64/ultimate-community-edition at f7f665ab (GPL-3.0, like this tree); each changed file says so in its first line."
   echo "Ours, also in tools/patches/gideon-app: software/application/update_u2p/update_trx.cc (T239.4.2 D9, the first installer writes registry.u2a to /Flash/trx)"
   echo "and software/io/network/network_interface.{cc,h} (T328 S13, dhcp_start_if_stopped: turning DHCP back on starts the stopped client again)."
+  echo "Also: update_trx.cc, the new software/application/update_u2p/trx_medium_serial.cc and target/u64ii/riscv/update_trx/Makefile (T358 D13, the updater follows the settings pointer when it marks the update occasion; the Makefile compiles"
+  echo "coreapp/src/fm_setio.cc and mediasniff.cc from the repository, COREAPP_SRC)."
 } >> "$dst/VENDOR.md"
 echo "software added to $dst"
