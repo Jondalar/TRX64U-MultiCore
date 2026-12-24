@@ -66,6 +66,12 @@ Measured in the emulator, every erase command counted per 4 KiB sector, host 0.3
   with it when they live there) and "Move settings to:" (flash or MultiCore folder), with a progress bar that counts real bytes (T356). Order: check the free space,
   copy, read back, write the pointer, and only then the old place. A cut or a stop before the pointer leaves everything as it was.
   Proposed: at the end the overlay asks whether the old copy is deleted; the answer selected is "keep".
+- **D10 (part B, Alex, 2026-12-24: "Good").** A core that loads libraries writes `/Flash/boot.cfg` twice at every start (`coreapp/src/libguard.cc`: the mark "a library is
+  loading"), also when it is the same core; the measurement of section 1 does not hold it, its test core loads none. The mark moves into the core's own folder on
+  the card or stick. Until then S2 holds only for cores without libraries.
+- **D11 (part B, Alex, 2026-12-24).** No extra work for cores built with an older SDK: there are fewer than five authors outside, and Alex tells them in the
+  discussions. Our own cores are built again with SDK 0.8.0 anyway. With the settings in the flash an older core works as before; after a move it sees the last
+  state in the flash.
 
 ## §4 Not in it
 
