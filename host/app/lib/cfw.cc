@@ -24,7 +24,7 @@ const char *cfw_result_str(cfw_result_t r)
     case CFW_ERR_TRUNCATED: return "the firmware image is truncated";
     case CFW_ERR_HAS_BIT: return "the firmware image carries a bitstream";
     case CFW_ERR_NO_BIT: return "no bitstream in the firmware image";
-    case CFW_ERR_NO_50T: return "no bitstream for this FPGA in the firmware image";
+    case CFW_ERR_NO_50T: return "built for the other FPGA part: the file has no bitstream for this board's FPGA";
     case CFW_ERR_NO_APP: return "no application after the bitstreams in the firmware image";
     case CFW_ERR_LOAD: return "the application does not load and start at 0x30000";
     case CFW_ERR_RANGE: return "the firmware image is too large for the staging areas";
