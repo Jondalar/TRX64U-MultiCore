@@ -1,0 +1,23 @@
+# Presentation and demo state only. The package supplies controls and choices.
+[pages]
+F1 = "Home"
+F3 = "Library"
+F5 = "Machine"
+F7 = "App"
+F8 = "System"
+
+[home]
+summary = ["Chipset", "System Mode", "Chip RAM", "Fast RAM"]
+actions = ["machine.cold_reset"]
+count_setting = "Floppy drives"
+count_slots = ["DF0","DF1","DF2","DF3"]
+
+[groups]
+Machine = ["Kickstart file", "Chipset", "System Mode", "Chip RAM", "Slow RAM", "Fast RAM", "Real-time clock"]
+Drives = ["Floppy drives", "Floppy write protect"]
+Video = ["Interlace", "LED Load Indicator"]
+Input = ["Joystick ports", "Mouse sensitivity", "Mouse acceleration", "Map port 2 to USB controller", "Port 2 acts as"]
+
+[demo]
+library = ["Workbench.adf", "Extras.adf", "Fonts.adf", "Projects.hdf", "System.hdf"]
+mounted = { DF0 = "Workbench.adf", HD0 = "System.hdf" }

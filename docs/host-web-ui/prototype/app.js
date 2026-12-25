@@ -1,3 +1,6 @@
+import {startSession} from './core.js'
+const example=await fetch('data/core.json').then(r=>r.json())
+let session
 const $=s=>document.querySelector(s)
 const data=await fetch('data/registry.json').then(r=>r.json())
 const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
@@ -332,11 +335,17 @@ function action(a,n,once){
  case 'base':case 'newcfg':case 'editcfg':case 'auto':case 'once':case 'delcfg':case 'backcfg':return configAction(a,n)
  case 'tab': go(n);break
  case 'close':dialog.close();break
- case 'reset':modal('Reset local demo?','<p>Restore the original menu and discard all changes.</p>','Reset',()=>{state=initial();blobs.clear();drive='SD';save();go('F1')});break
+ case 'reset':modal('Reset local demo?','<p>Restore the original menu and discard all changes.</p>','Reset',()=>{session=null;state=initial();blobs.clear();drive='SD';save();go('F1')});break
  case 'show':go('F1',n);$('tr.selected')?.scrollIntoView({block:'nearest'});break
  case 'start':
   const launch=()=>{
    state.last=n;state.lastConfig=once??profiles(n).auto;save()
+   if(n===example.filename){
+    session=startSession(example,profiles(n),state.lastConfig,{$,esc,row,select,icon,toast,
+     exit:()=>{session=null;go('F1',n)}})
+    window.scrollTo(0,0)
+    return
+   }
    dialog.innerHTML=`<div class="pic">${icon(n)}</div><section><p class="ready">Running · Simulation</p><h2>${esc(title(n))}</h2><p>Config · ${esc(state.lastConfig||'No config')}</p><p>${btn('return','F8 · Return to host menu',n,'primary')}</p></section>`
    dialog.showModal()
   }
@@ -374,6 +383,8 @@ function action(a,n,once){
  }
 }
 document.onclick=e=>{
+ const control=e.target.closest('button[data-core]')
+ if(control){session.command(control.dataset.core,control.dataset.arg);return}
  const b=e.target.closest('button[data-a]'),r=e.target.closest('tr[data-id]')
  if(b&&b.dataset.a)action(b.dataset.a,b.dataset.n)
  else if(r){selected=r.dataset.id;expanded=true;render();if(innerWidth<=980)$('aside').scrollIntoView({block:'nearest'})}
@@ -383,6 +394,7 @@ document.oninput=e=>{
  search=e.target.value;const pos=e.target.selectionStart;render();$('#search').focus();$('#search').setSelectionRange(pos,pos)
 }
 document.onchange=e=>{
+ if(session)return session.change(e.target)
  const {id,value}=e.target
  if(id==='upload')return upload(e.target.files)
  if(id==='drive')drive=value
@@ -396,7 +408,7 @@ document.onkeydown=e=>{
   if(e.key==='F8'&&dialog.querySelector('[data-a=return]')){e.preventDefault();dialog.querySelector('button').click()}
   return
  }
- if(e.key in pages){e.preventDefault();go(e.key);return}
+ if(e.key in pages){e.preventDefault();if(session)session.command('page',e.key);else go(e.key);return}
  if(e.target.closest('input,select,button'))return
  const rows=[...document.querySelectorAll('tr[data-id]')]
  if(!rows.length)return

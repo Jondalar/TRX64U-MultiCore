@@ -1,0 +1,251 @@
+{
+  "pages": {
+    "F1": "Home",
+    "F3": "Library",
+    "F5": "Machine",
+    "F7": "App",
+    "F8": "System"
+  },
+  "home": {
+    "summary": [
+      "Chipset",
+      "System Mode",
+      "Chip RAM",
+      "Fast RAM"
+    ],
+    "actions": [
+      "machine.cold_reset"
+    ],
+    "count_setting": "Floppy drives",
+    "count_slots": [
+      "DF0",
+      "DF1",
+      "DF2",
+      "DF3"
+    ]
+  },
+  "groups": {
+    "Machine": [
+      "Kickstart file",
+      "Chipset",
+      "System Mode",
+      "Chip RAM",
+      "Slow RAM",
+      "Fast RAM",
+      "Real-time clock"
+    ],
+    "Drives": [
+      "Floppy drives",
+      "Floppy write protect"
+    ],
+    "Video": [
+      "Interlace",
+      "LED Load Indicator"
+    ],
+    "Input": [
+      "Joystick ports",
+      "Mouse sensitivity",
+      "Mouse acceleration",
+      "Map port 2 to USB controller",
+      "Port 2 acts as"
+    ]
+  },
+  "demo": {
+    "library": [
+      "Workbench.adf",
+      "Extras.adf",
+      "Fonts.adf",
+      "Projects.hdf",
+      "System.hdf"
+    ],
+    "mounted": {
+      "DF0": "Workbench.adf",
+      "HD0": "System.hdf"
+    }
+  },
+  "title": "Amiga 1200",
+  "filename": "amiga1200.cor",
+  "slots": {
+    "DF0": ".adf",
+    "DF1": ".adf",
+    "DF2": ".adf",
+    "DF3": ".adf",
+    "HD0": ".hdf",
+    "HD1": ".hdf",
+    "HD2": ".hdf"
+  },
+  "actions": [
+    "Reset Amiga"
+  ],
+  "fields": {
+    "Kickstart file": {
+      "key": "Kickstart file (at reload)",
+      "choices": [
+        "Auto (3.1 first)"
+      ],
+      "default": "Auto (3.1 first)",
+      "reset": true
+    },
+    "Chip RAM": {
+      "key": "Chip RAM (at next reset)",
+      "choices": [
+        "512K",
+        "1M",
+        "1.5M",
+        "2M"
+      ],
+      "default": "2M",
+      "reset": true
+    },
+    "Slow RAM": {
+      "key": "Slow RAM (at next reset)",
+      "choices": [
+        "None",
+        "512K",
+        "1M",
+        "1.5M"
+      ],
+      "default": "None",
+      "reset": true
+    },
+    "Fast RAM": {
+      "key": "Fast RAM (at next reset)",
+      "choices": [
+        "None",
+        "2M",
+        "4M",
+        "5.5M",
+        "32M (Zorro III)"
+      ],
+      "default": "None",
+      "reset": true
+    },
+    "Chipset": {
+      "key": "Chipset (at next reset)",
+      "choices": [
+        "OCS",
+        "ECS",
+        "AGA"
+      ],
+      "default": "AGA",
+      "reset": true
+    },
+    "System Mode": {
+      "key": "System Mode",
+      "choices": [
+        "PAL",
+        "NTSC"
+      ],
+      "default": "PAL",
+      "reset": true
+    },
+    "Floppy drives": {
+      "key": "Floppy drives (at next reset)",
+      "choices": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "default": "2",
+      "reset": true
+    },
+    "Floppy write protect": {
+      "key": "Floppy write protect (next reset)",
+      "choices": [
+        "No",
+        "Yes"
+      ],
+      "default": "No",
+      "reset": true
+    },
+    "Real-time clock": {
+      "key": "Real-time clock (at next reset)",
+      "choices": [
+        "Off",
+        "On"
+      ],
+      "default": "Off",
+      "reset": true
+    },
+    "Joystick ports": {
+      "key": "Joystick ports",
+      "choices": [
+        "Normal",
+        "Swapped"
+      ],
+      "default": "Normal",
+      "reset": false
+    },
+    "Interlace": {
+      "key": "Interlace",
+      "choices": [
+        "Off",
+        "Weave",
+        "Weave + motion fix"
+      ],
+      "default": "Weave + motion fix",
+      "reset": false
+    },
+    "LED Load Indicator": {
+      "key": "LED Load Indicator",
+      "choices": [
+        "On",
+        "Off"
+      ],
+      "default": "On",
+      "reset": false
+    },
+    "Mouse sensitivity": {
+      "key": "Mouse Sensitivity",
+      "choices": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "default": "8",
+      "reset": false
+    },
+    "Mouse acceleration": {
+      "key": "Mouse Acceleration",
+      "choices": [
+        "Off",
+        "Adaptive"
+      ],
+      "default": "Off",
+      "reset": false
+    },
+    "Map port 2 to USB controller": {
+      "key": "Map port 2 to USB controller",
+      "choices": [
+        "Off",
+        "On"
+      ],
+      "default": "Off",
+      "reset": false
+    },
+    "Port 2 acts as": {
+      "key": "Port 2 acts as",
+      "choices": [
+        "Joystick 1 button",
+        "Joystick 2 buttons",
+        "CD32 gamepad"
+      ],
+      "default": "Joystick 1 button",
+      "reset": false
+    }
+  }
+}
