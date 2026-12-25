@@ -165,10 +165,6 @@ const char *hc_save_failed_text(char *, int, const char *fallback) { return fall
 __attribute__((weak)) bool hc_cfgov_exists(const char *, const char *name) { return name && !strcmp(name, "Demo"); }
 char g_stub_wc_path[200], g_stub_wc_name[40];
 int g_stub_wc_mode;                                      // what the last web start armed: 0 the auto config, 1 no config at all, 2 a named config
-bool hc_cfgov_is_open(void) { return false; }
-int g_stub_name_kind = -1;
-char g_stub_name_path[220];
-void hc_ui_web_name(int kind, const char *path) { g_stub_name_kind = kind; snprintf(g_stub_name_path, sizeof(g_stub_name_path), "%s", path); }
 void hc_ui_web_config_none(const char *path) { snprintf(g_stub_wc_path, sizeof(g_stub_wc_path), "%s", path); g_stub_wc_name[0] = 0; g_stub_wc_mode = 1; }
 char g_stub_add_path[220];
 bool hc_ui_web_add(const char *path, char *msg, int cap)

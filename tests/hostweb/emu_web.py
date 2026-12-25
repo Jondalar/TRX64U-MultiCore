@@ -115,11 +115,41 @@ class Emu:
         except ValueError:
             return st, {"raw": b[:200].decode("latin1")}
 
+    # The ops of the first build that D13 replaced with the board's own actions: a scenario that still calls one FAILS with this text (it is not ported yet, see HANDOVER.md)
+    REMOVED = ("web.reg.", "web.menu.move", "web.menu.rename", "web.menu.default", "web.menu.boot", "web.menu.remove", "web.menu.start", "web.cfg.create", "web.cfg.rename",
+               "web.cfg.delete", "web.cfg.auto", "web.sys.power", "web.sys.revoke", "web.fs.copy", "web.fs.move", "web.fs.delete")
+
     def op(self, item, args=None):
+        if item.startswith(self.REMOVED):
+            return 404, {"r": "gone", "why": "NOT PORTED: %s was removed by D13 (the board's own action replaces it)" % item}
         return self.js("POST", "/v1/ui/intent", {"do": "op", "item": item, "args": args or {}})
 
     def opr(self, item, args=None):
         return self.op(item, args)[1]
+
+    # ---- T360 D13: the page does what the board does: its intents are the board's own actions ----
+    def intent(self, obj):
+        return self.js("POST", "/v1/ui/intent", obj)[1]
+
+    def snap(self):
+        """The board's state as the page gets it (the WebSocket's first message is the same snapshot): one short read of the WS is not scripted here, so the intent `state` is used."""
+        return self.js("GET", "/v1/ui/state")[1]
+
+    def goto_folder(self, path):
+        """F3 on the board at `path`: the tab, then each segment entered with the board's own open."""
+        self.intent({"do": "open", "target": "browse"})
+        time.sleep(1.5)
+        for name in [x for x in path.split("/") if x]:
+            self.intent({"do": "activate", "item": "=", "value": name})
+            time.sleep(1.5)
+
+    def mkdir_at_board(self, parent, name):
+        r = self.op("web.fs.mkdir", {"path": parent})
+        time.sleep(1.5)
+        self.png("board-newfolder-entry-" + name)
+        self.intent({"do": "text", "value": name, "submit": True})
+        time.sleep(2.5)
+        return r
 
     def answer(self, q, choice):
         return self.js("POST", "/v1/ui/intent", {"do": "answer", "q": q, "choice": choice})
@@ -244,7 +274,8 @@ def main():
 
     # ---- F3: upload, download, compare ----
     base = usb + "/up"
-    e.op("web.fs.mkdir", {"path": base})
+    r_mk = e.mkdir_at_board(usb, "up")
+    row("(l) new folder: the board's text entry, typed on the page, made", r_mk[1].get("r") == "taken", "web.fs.mkdir answered %s; the board showed its entry (board-newfolder-entry-up.png) and made the folder" % r_mk[1].get("r"))
     rnd = random.Random(7)
     big, mid = rnd.randbytes(3500000), rnd.randbytes(800 * 1024)
     for name, data in (("big.bin", big), ("mid.bin", mid)):
@@ -270,20 +301,34 @@ def main():
     st, j = e.js("GET", "/v1/web/fs/check?path=%s/big.bin&size=10" % base)
     row("an existing name is refused at the pre-check", st == 409, "check of an existing file: %d %s" % (st, j.get("why", "")))
 
-    # ---- delete: the question at the board ----
-    st, r = e.op("web.fs.delete", {"path": base + "/mid.bin"})
+    # ---- delete: the board's own browse.delete asks; answered once at the board, once on the page ----
+    e.goto_folder(base)
+    e.png("board-f3-in-up")
+    e.intent({"do": "select", "item": "=", "value": "mid.bin"})
+    time.sleep(1)
+    r = e.op("browse.delete", {"ident": "mid.bin"})[1]
     time.sleep(2)
     e.png("board-delete-question")
     e.ctl("key return")
     time.sleep(3)
     names = [x["n"] for x in e.js("GET", "/v1/web/fs/list?path=%s&n=100" % base)[1].get("items", [])]
-    row("delete asked, yes at the board", r.get("r") == "asked" and "mid.bin" not in names, "intent %s, board answered yes (board-delete-question.png), folder holds %s" % (r.get("r"), names))
-    st, r = e.op("web.fs.delete", {"path": base + "/big.bin"})
+    row("(f) delete asked, yes at the board", r.get("r") == "asked" and "mid.bin" not in names, "intent %s, board answered yes (board-delete-question.png), folder holds %s" % (r.get("r"), names))
+    e.intent({"do": "select", "item": "=", "value": "big.bin"})
+    time.sleep(1)
+    r = e.op("browse.delete", {"ident": "big.bin"})[1]
     if r.get("q"):
         e.answer(r["q"], "no")
     time.sleep(2)
     names = [x["n"] for x in e.js("GET", "/v1/web/fs/list?path=%s&n=100" % base)[1].get("items", [])]
-    row("delete answered no on the page", "big.bin" in names, "folder holds %s" % names)
+    row("(f) delete answered no on the page", "big.bin" in names, "folder holds %s" % names)
+    # (l) rename a file: the board's entry opens, the page types, the board commits
+    e.op("web.fs.rename", {"path": base + "/big.bin"})
+    time.sleep(1.5)
+    e.png("board-rename-entry")
+    e.intent({"do": "text", "value": "big2.bin", "submit": True})
+    time.sleep(2.5)
+    names = [x["n"] for x in e.js("GET", "/v1/web/fs/list?path=%s&n=100" % base)[1].get("items", [])]
+    row("(l) file rename: the board's text entry", "big2.bin" in names and "big.bin" not in names, "folder holds %s (board-rename-entry.png)" % names)
 
     # ---- F5 ----
     if not opt.get("--no-registry"):
@@ -331,7 +376,10 @@ def main():
     row("the installed cores are in the boot menu", len(ents) >= 1, "entries %s" % [(x["file"], x["path"]) for x in ents])
     if ents:
         victim = ents[-1]
-        st, r = e.op("web.menu.remove", {"id": victim["id"], "rev": m["rev"]})
+        e.intent({"do": "open", "target": "menu"})
+        time.sleep(1.5)
+        idx = [x["id"] for x in m["entries"]].index(victim["id"])
+        st, r = e.js("POST", "/v1/ui/intent", {"do": "op", "item": "entry.remove", "args": {"ident": victim["name"], "row": str(idx)}})
         if r.get("q"):
             e.answer(r["q"], "yes")
         time.sleep(2)
@@ -463,7 +511,9 @@ def main():
         m = (until(lambda: (lambda mm: mm if any(x["startable"] for x in mm.get("entries", [])) else None)(e.js("GET", "/v1/web/menu")[1]), 60) or e.js("GET", "/v1/web/menu")[1]) if e.tok else {}
         tgt = next((x for x in m.get("entries", []) if x["startable"]), None)
         if tgt:
-            st, r = e.op("web.menu.start", {"id": tgt["id"], "rev": m["rev"]})
+            e.intent({"do": "open", "target": "menu"})
+            time.sleep(1.5)
+            st, r = e.js("POST", "/v1/ui/intent", {"do": "op", "item": "entry.start", "args": {"ident": tgt["name"], "row": str([x["id"] for x in m["entries"]].index(tgt["id"]))}})
             e.png("board-start-requested")
             for _ in range(90):
                 time.sleep(2)

@@ -1046,6 +1046,10 @@ extern int g_stub_wc_mode;
 static RamFs *g_wfs;
 FoFs *hostfs_fo(void) { return g_wfs; }
 void hc_cfgov_forget(void) { }
+bool hc_cfgov_is_open(void) { return false; }
+int g_stub_name_kind = -1;
+char g_stub_name_path[220];
+void hc_ui_web_name(int kind, const char *path) { g_stub_name_kind = kind; snprintf(g_stub_name_path, sizeof(g_stub_name_path), "%s", path); }
 // T360: the page's file operations that the board has no row action for (new folder, rename) and the add to the menu, as intents
 extern char g_stub_add_path[220];
 static void web_fs_ops()
@@ -1060,7 +1064,6 @@ static void web_fs_ops()
     auto op = [](const std::string &item, const std::string &args) { return submit(("{\"do\":\"op\",\"item\":\"" + item + "\",\"args\":" + args + "}").c_str()); };
     hostapi_fs_changed();
     // T360 D13: new folder and rename open the board's own text entry (hc_ui_web_name); the name typed there is committed by hostapi_name_commit with the page's rules
-    extern int g_stub_name_kind; extern char g_stub_name_path[220];
     g_stub_name_kind = -1;
     UicReply r = op("web.fs.mkdir", "{\"path\":\"/SD\"}");
     CHECK(r.r == UR_TAKEN && g_stub_name_kind == 1 && !strcmp(g_stub_name_path, "/SD") && !g_wfs->dirs.count("/SD/new"));      // nothing is made before the name is typed

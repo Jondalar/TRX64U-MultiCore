@@ -103,22 +103,26 @@ class H(BaseHTTPRequestHandler):
             return
         if u.path == "/v1/ui/intent":
             a, e = body.get("args", {}), st["entries"]
-            ids = [x["id"] for x in e]
+            names = [x["name"] for x in e]
+            item = body.get("item", "")
             with lock:
-                if body.get("item") == "web.menu.move":
-                    if a.get("rev") != st["rev"] or a["id"] not in ids:
-                        return self.send(200, {"r": "gone", "why": "The list changed at the board."})
-                    m = e.pop(ids.index(a["id"]))
-                    t = a.get("before") or a.get("after")
-                    i = [x["id"] for x in e].index(t) + (1 if "after" in a else 0)
-                    e.insert(i, m)
-                    st["rev"] += 1
-                elif body.get("item") == "web.menu.default":
-                    st["def"] = a["id"]
-                    st["rev"] += 1
-                elif body.get("item") == "web.menu.rename":
-                    next(x for x in e if x["id"] == a["id"])["name"] = a["name"]
-                    st["rev"] += 1
+                # T360 D13: what the page sends is the board's own intent: a row by its place and name (`ident`, `row`), never an id of the page's own list
+                if body.get("do") == "op" and item.startswith("entry."):
+                    i = int(a["row"]) if a.get("row", "").isdigit() else (names.index(a["ident"]) if a.get("ident") in names else -1)
+                    if i < 0 or i >= len(e) or e[i]["name"] != a.get("ident"):
+                        return self.send(200, {"r": "gone", "why": "no row or item with that id on this screen"})
+                    if item in ("entry.move_up", "entry.move_down"):
+                        t = i + (-1 if item == "entry.move_up" else 1)
+                        if 0 <= t < len(e):
+                            e[i], e[t] = e[t], e[i]
+                            st["rev"] += 1
+                    elif item == "entry.default":
+                        st["def"] = e[i]["id"]
+                        st["rev"] += 1
+                elif body.get("do") in ("select", "open", "activate", "key", "back", "text"):
+                    pass                                              # the mock has no board screen: the page's own state stands
+                else:
+                    return self.send(200, {"r": "gone", "why": "no such action: " + item})
             return self.send(200, {"rev": st["rev"], "r": "taken"})
         self.send(404, {"error": 404})
 
