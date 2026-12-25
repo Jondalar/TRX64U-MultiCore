@@ -106,6 +106,8 @@ struct HostWebModel {
     bool (*set_tab)(const char *field, int *tab);                                   // F8's tab of a settings field (the board's five tabs), false: on none
     const char *(*tab_title)(int tab);
     void (*add_progress)(void (*cb)(uint32_t done, uint32_t total, void *ctx), void *ctx);   // the hash of an added core runs in slices: the page's job and the board's screen go on between them
+    bool (*reg_select)(const char *rid);                                            // T360 D13: the board's own F5 cursor goes to the row (the page's click)
+    int (*reg_live)(char *out, int cap);                                            // T360 D13: what the board's F5 shows now (its row, question, note, bar) as a JSON object
 };
 void hostapi_set_web_model(const HostWebModel *m);
 enum { HWR_REGISTRY = 1, HWR_ROMS = 2, HWR_SETTINGS = 3, HWR_CONFIGS = 4, HWR_CSET = 5 };

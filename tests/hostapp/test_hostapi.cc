@@ -1046,7 +1046,7 @@ extern int g_stub_wc_mode;
 static RamFs *g_wfs;
 FoFs *hostfs_fo(void) { return g_wfs; }
 void hc_cfgov_forget(void) { }
-// T360 B/2: the page's file operations as intents: the same refusals as the menu ops, delete asks, copy and move are a job the UI loop runs after the reply
+// T360: the page's file operations that the board has no row action for (new folder, rename) and the add to the menu, as intents
 extern char g_stub_add_path[220];
 static void web_fs_ops()
 {
@@ -1069,15 +1069,7 @@ static void web_fs_ops()
     g_wfs->files["/SD/g/a.cor"] = Bytes(5000, 7);
     r = op("web.fs.rename", "{\"path\":\"/SD/g/a.cor\",\"name\":\"b.cor\"}");
     CHECK(r.r == UR_TAKEN && g_wfs->files.count("/SD/g/b.cor") && !g_wfs->files.count("/SD/g/a.cor"));
-    // delete asks first, on the service; no wins, yes deletes
-    r = op("web.fs.delete", "{\"path\":\"/SD/g/b.cor\"}");
-    CHECK(r.r == UR_ASKED && r.q[0] && g_wfs->files.count("/SD/g/b.cor"));
-    UicReply no = submit((std::string("{\"do\":\"answer\",\"q\":\"") + r.q + "\",\"choice\":\"no\"}").c_str());
-    CHECK(no.r == UR_TAKEN && g_wfs->files.count("/SD/g/b.cor"));
-    r = op("web.fs.delete", "{\"path\":\"/SD/g/b.cor\"}");
-    UicReply yes = submit((std::string("{\"do\":\"answer\",\"q\":\"") + r.q + "\",\"choice\":\"yes\"}").c_str());
-    CHECK(yes.r == UR_TAKEN && !g_wfs->files.count("/SD/g/b.cor"));
-    CHECK(op("web.fs.delete", "{\"path\":\"/SD/g/b.cor\"}").r == UR_GONE);
+    CHECK(op("web.fs.delete", "{\"path\":\"/SD/g/b.cor\"}").r == UR_GONE);                     // delete, copy and move are the board's own now (browse.delete, browse.copy, browse.move)
     // add to the boot menu: a job after the reply (the probe and the SHA take seconds)
     g_wfs->files["/SD/g/new.cor"] = Bytes(100, 3);
     g_wfs->files["/SD/g/bad.cor"] = Bytes(100, 4);
@@ -1092,43 +1084,6 @@ static void web_fs_ops()
     r = op("web.menu.add", "{\"path\":\"/SD/g/bad.cor\"}");
     hostapi_pass(false);
     CHECK(r.r == UR_TAKEN && hc_in_menu("/SD/g/bad.cor") < 0);                      // the probe refused it: nothing added
-    g_wfs->files["/Flash/boot.cfg"] = Bytes(10, 1);
-    CHECK(op("web.fs.delete", "{\"path\":\"/Flash/boot.cfg\"}").r == UR_REFUSED && g_wfs->files.count("/Flash/boot.cfg"));
-    // a menu entry that points at the file is named in the question
-    g_wfs->files["/SD/g/a.cor"] = Bytes(100, 1);
-    r = op("web.fs.delete", "{\"path\":\"/SD/g/a.cor\"}");
-    CHECK(r.r == UR_ASKED);
-    {   // the board's screen shows it once; a no at the board closes it, and the page's answer is then gone; a yes at the board deletes
-        char t[160];
-        CHECK(hostapi_webq_open() && hostapi_webq_pending(t, sizeof(t)) && has(t, "1 menu entry") && !hostapi_webq_pending(t, sizeof(t)));
-        hostapi_webq_answer(false);
-        CHECK(!hostapi_webq_open() && g_wfs->files.count("/SD/g/a.cor"));
-        UicReply late = submit((std::string("{\"do\":\"answer\",\"q\":\"") + r.q + "\",\"choice\":\"yes\"}").c_str());
-        CHECK(late.r == UR_GONE && g_wfs->files.count("/SD/g/a.cor"));
-        r = op("web.fs.delete", "{\"path\":\"/SD/g/a.cor\"}");
-        CHECK(r.r == UR_ASKED && hostapi_webq_pending(t, sizeof(t)));
-        hostapi_webq_answer(true);
-        CHECK(!hostapi_webq_open() && !g_wfs->files.count("/SD/g/a.cor"));
-    }
-    // copy: replied at once, run by the loop; the job is gone afterwards; the file is whole
-    Bytes big(200000, 9);
-    g_wfs->files["/SD/g/big.bin"] = big;
-    r = op("web.fs.copy", "{\"path\":\"/SD/g/big.bin\",\"to\":\"/USB1\"}");
-    CHECK(r.r == UR_TAKEN);
-    for (int i = 0; i < 4; i++) pump();
-    CHECK(g_wfs->files["/USB1/big.bin"] == big && !hostapi_flow_running() && g_wfs->parts() == 0);
-    r = op("web.fs.copy", "{\"path\":\"/SD/g/big.bin\",\"to\":\"/USB1\"}");                  // exists: refused, with the word the page reads
-    CHECK(r.r == UR_REFUSED && has(r.why, "exists"));
-    r = op("web.fs.copy", "{\"path\":\"/SD/g/big.bin\",\"to\":\"/USB1\",\"replace\":true}");
-    CHECK(r.r == UR_TAKEN);
-    for (int i = 0; i < 4; i++) pump();
-    CHECK(g_wfs->files["/USB1/big.bin"] == big);
-    r = op("web.fs.move", "{\"path\":\"/SD/g/big.bin\",\"to\":\"/SD/new\"}");
-    CHECK(r.r == UR_TAKEN);
-    for (int i = 0; i < 4; i++) pump();
-    CHECK(!g_wfs->files.count("/SD/g/big.bin") && g_wfs->files["/SD/new/big.bin"] == big);
-    CHECK(op("web.fs.move", "{\"path\":\"/SD/none\",\"to\":\"/SD/new\"}").r == UR_GONE);
-    CHECK(op("web.fs.explode", "{\"path\":\"/SD/new\"}").r == UR_GONE);
     // not while a flow runs
     CHECK(hostapi_flow_begin("update", "x", false));
     CHECK(op("web.fs.mkdir", "{\"path\":\"/SD/blocked\"}").r == UR_BLOCKED && !g_wfs->dirs.count("/SD/blocked"));
@@ -1143,39 +1098,24 @@ static void web_ops()
     auto id = [](int i) { char b[16]; webapi_entry_id(&hc_cfg(), i, b); return std::string(b); };
     auto names = [] { std::string o; for (int i = 0; i < hc_cfg().n; i++) o += std::string(i ? "," : "") + hc_cfg().e[i].name; return o; };
     auto op = [](const std::string &item, const std::string &args) { return submit(("{\"do\":\"op\",\"item\":\"" + item + "\",\"args\":" + args + "}").c_str()); };
-    std::string a = id(0), b = id(1), c = id(2), rv = rev();
-    UicReply r = op("web.menu.move", "{\"id\":\"" + a + "\",\"after\":\"" + c + "\",\"rev\":" + rv + "}");        // Alpha after Gamma: one move, the default (Beta) follows its entry
-    CHECK(r.r == UR_TAKEN && names() == "Beta,Gamma,Alpha" && hc_cfg().def == 0);
-    r = op("web.menu.move", "{\"id\":\"" + a + "\",\"before\":\"" + b + "\",\"rev\":" + rv + "}");              // the list as the page read it is stale now: nothing moves
-    CHECK(r.r == UR_REFUSED && has(r.why, "changed") && names() == "Beta,Gamma,Alpha");
-    rv = rev();
-    r = op("web.menu.move", "{\"id\":\"" + id(1) + "\",\"before\":\"" + id(0) + "\",\"rev\":" + rv + "}");       // Gamma before Beta (a move up)
-    CHECK(r.r == UR_TAKEN && names() == "Gamma,Beta,Alpha" && hc_cfg().def == 1);
-    r = op("web.menu.move", "{\"id\":\"e7-0000\",\"before\":\"" + id(0) + "\",\"rev\":" + rev() + "}");           // an entry that is not there
-    CHECK(r.r == UR_GONE);
-    r = op("web.menu.move", "{\"id\":\"" + id(0) + "\",\"before\":\"" + id(0) + "\"}");                           // onto itself
-    CHECK(r.r == UR_GONE && names() == "Gamma,Beta,Alpha");
-    r = op("web.menu.rename", "{\"id\":\"" + id(1) + "\",\"name\":\"Beta 2\",\"rev\":" + rev() + "}");
-    CHECK(r.r == UR_TAKEN && names() == "Gamma,Beta 2,Alpha");
-    r = op("web.menu.default", "{\"id\":\"\",\"rev\":" + rev() + "}");
-    CHECK(r.r == UR_TAKEN && hc_cfg().def == -1);
-    r = op("web.menu.default", "{\"id\":\"" + id(2) + "\",\"rev\":" + rev() + "}");
-    CHECK(r.r == UR_TAKEN && hc_cfg().def == 2);
-    r = op("web.menu.boot", "{\"mode\":\"last\"}");
-    CHECK(r.r == UR_TAKEN && hc_cfg().boot == BOOT_LAST);
-    CHECK(op("web.menu.boot", "{\"mode\":\"sometimes\"}").r == UR_BAD && hc_cfg().boot == BOOT_LAST);
-    r = op("web.menu.remove", "{\"id\":\"" + id(0) + "\",\"rev\":" + rev() + "}");                                 // asks; nothing goes before the yes
-    CHECK(r.r == UR_ASKED && r.q[0] && hc_cfg().n == 3);
-    UicReply no = submit((std::string("{\"do\":\"answer\",\"q\":\"") + r.q + "\",\"choice\":\"no\"}").c_str());
-    CHECK(no.r == UR_TAKEN && hc_cfg().n == 3);
-    r = op("web.menu.remove", "{\"id\":\"" + id(0) + "\",\"rev\":" + rev() + "}");
-    UicReply yes = submit((std::string("{\"do\":\"answer\",\"q\":\"") + r.q + "\",\"choice\":\"yes\"}").c_str());
-    CHECK(yes.r == UR_TAKEN && hc_cfg().n == 2 && names() == "Beta 2,Alpha");
+    // T360 D13: the board's own row actions reach any row by its place and name, not only the window of the snapshot: select by position with a check, by name, an op with `ident`/`row`
+    M.entries = { "Alpha", "Beta", "Gamma" };
+    M.v = HVW_MENU;
+    UicReply r = submit("{\"do\":\"select\",\"item\":\"#2\",\"value\":\"Gamma\"}");
+    CHECK(r.r == UR_TAKEN);
+    CHECK(submit("{\"do\":\"select\",\"item\":\"#2\",\"value\":\"Beta\"}").r == UR_GONE);        // the list is not what the page read: refused
+    CHECK(submit("{\"do\":\"select\",\"item\":\"=\",\"value\":\"Beta\"}").r == UR_TAKEN);
+    CHECK(submit("{\"do\":\"select\",\"item\":\"=\",\"value\":\"Nobody\"}").r == UR_GONE);
+    CHECK(submit("{\"do\":\"select\",\"item\":\"#9\"}").r == UR_GONE);
+    r = op("entry.default", "{\"ident\":\"Gamma\",\"row\":\"2\"}");
+    CHECK(r.r == UR_TAKEN);
+    CHECK(op("entry.default", "{\"ident\":\"Gamma\",\"row\":\"1\"}").r == UR_GONE);            // a different place: not Gamma
+    CHECK(op("entry.default", "{\"ident\":\"Nobody\"}").r == UR_GONE);
     // a start arms its config for that entry only: absent = the auto config, null or "" = none at all (the auto config is not touched), a name only when the core has it
     drain_keys();
     r = op("web.menu.start", "{\"id\":\"" + id(0) + "\"}");
     CHECK(r.r == UR_TAKEN && g_stub_wc_mode == 0 && !g_stub_wc_path[0]);
-    r = op("web.menu.start", "{\"id\":\"" + id(1) + "\",\"config\":null}");
+    r = op("web.menu.start", "{\"id\":\"" + id(0) + "\",\"config\":null}");
     CHECK(r.r == UR_TAKEN && g_stub_wc_mode == 1 && !strcmp(g_stub_wc_path, "/SD/a.cor"));
     r = op("web.menu.start", "{\"id\":\"" + id(1) + "\",\"config\":\"Demo\"}");
     CHECK(r.r == UR_TAKEN && g_stub_wc_mode == 2 && !strcmp(g_stub_wc_name, "Demo"));
@@ -1223,48 +1163,9 @@ static void web_reg_sys()
     auto op = [](const std::string &item, const std::string &args) { return submit(("{\"do\":\"op\",\"item\":\"" + item + "\",\"args\":" + args + "}").c_str()); };
     auto answer = [](const UicReply &r, const char *c) { return submit((std::string("{\"do\":\"answer\",\"q\":\"") + r.q + "\",\"choice\":\"" + c + "\"}").c_str()); };
     W = {};
-    UicReply r = op("web.reg.install", "{\"id\":\"atari@0\"}");
-    CHECK(r.r == UR_TAKEN && W.act_what == 0);                                     // a job after the reply
-    hostapi_pass(false);
-    CHECK(W.act_what == 1 && W.act_id == "atari@0");
-    CHECK(op("web.reg.install", "{\"id\":\"nobody@0\"}").r == UR_GONE);
-    W.home_needed = true;                                                           // the home medium is not known: the page is told which media there are, nothing runs
-    W.act_what = 0;
-    r = op("web.reg.install", "{\"id\":\"atari@0\"}");
-    CHECK(r.r == UR_REFUSED && !strcmp(r.why, "home:SD,Usb0"));
-    hostapi_pass(false);
-    CHECK(W.act_what == 0);
-    r = op("web.reg.download", "{\"id\":\"atari@0\",\"medium\":\"SD\"}");
-    hostapi_pass(false);
-    CHECK(r.r == UR_TAKEN && W.act_what == 2 && W.act_med == "SD");
-    W.home_needed = false;
-    r = op("web.reg.remove", "{\"id\":\"atari@0\"}");                           // asks; no changes nothing, yes removes
-    CHECK(r.r == UR_ASKED);
-    W.act_what = 0;
-    answer(r, "no");
-    hostapi_pass(false);
-    CHECK(W.act_what == 0);
-    r = op("web.reg.remove", "{\"id\":\"atari@0\"}");
-    answer(r, "yes");
-    hostapi_pass(false);
-    CHECK(W.act_what == 3 && W.act_id == "atari@0");
-    CHECK(op("web.reg.all", "{}").r == UR_REFUSED);                                 // nothing to update
-    W.updates = 3;
-    r = op("web.reg.all", "{}");
-    CHECK(r.r == UR_ASKED);
-    answer(r, "yes");
-    hostapi_pass(false);
-    CHECK(W.act_what == 4);
-    W.closed = false;
-    CHECK(op("web.reg.close", "{}").r == UR_TAKEN && W.closed);
-    // F8: power asks, a no does nothing; the update file must be a .txu that is there; revoke asks
-    r = op("web.sys.power", "{}");
-    CHECK(r.r == UR_ASKED);
-    answer(r, "no");
-    CHECK(!W.powered);
-    r = op("web.sys.power", "{\"off\":\"true\"}");
-    answer(r, "yes");
-    CHECK(W.powered && W.power_off);
+    UicReply r;
+    CHECK(op("web.reg.install", "{\"id\":\"atari@0\"}").r == UR_GONE);                 // F5 is the board's own now: its keys, its questions
+    CHECK(op("web.sys.power", "{}").r == UR_GONE && op("web.sys.revoke", "{}").r == UR_GONE);
     g_wfs->files["/SD/up/host.txu"] = Bytes(100, 1);
     g_wfs->files["/SD/up/host.bin"] = Bytes(100, 1);
     g_wfs->dirs.insert("/SD/up");
@@ -1274,9 +1175,6 @@ static void web_reg_sys()
     CHECK(r.r == UR_TAKEN && !W.updated);
     hostapi_pass(false);
     CHECK(W.updated && W.upd_path == "/SD/up/host.txu");
-    r = op("web.sys.revoke", "{}");
-    CHECK(r.r == UR_ASKED);
-    answer(r, "no");
     // the named configs and the core settings (T360 E): every change reaches the model with the entry's core path and the page's names; a delete asks first
     {
         hc_cfg_reset("default=1\ncore=/SD/a.cor|Alpha|aa|100|7|1\ncore=/SD/b.cor|Beta|bb|200|8|2\n");

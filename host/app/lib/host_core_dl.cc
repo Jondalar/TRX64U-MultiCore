@@ -1174,6 +1174,51 @@ int hc_dl_web_json(char *out, int cap)
     return ok ? p : -1;
 }
 
+// T360 D13: the page shows the board's own F5: the row the board's cursor is on (as an id of the list above), what the board asks and what it does. The page selects a row through
+// hc_dl_web_select: the same g_sel the board's keys move.
+static bool web_rid_of(int i, char *rid, int n)
+{
+    if (!g_rc || i < 0 || i >= g_rc->count()) {
+        return false;
+    }
+    if (g_rc->has_entry(i)) {
+        snprintf(rid, (size_t)n, "%s@%d", g_rc->entry_of(i).id, g_rc->entry_of(i).src);
+    } else {
+        snprintf(rid, (size_t)n, "%s@-", g_rc->loose_of(i).id);
+    }
+    return true;
+}
+
+bool hc_dl_web_select(const char *rid)
+{
+    const int row = web_find_row(rid);
+    if (row < 0 || g_state != HDL_LIST || hc_dl_ctx() != HCX_DOWNLOAD) {
+        return false;
+    }
+    g_sel = row;
+    clamp();
+    g_note[0] = 0;
+    return true;
+}
+
+int hc_dl_web_live(char *out, int cap)
+{
+    const int ctx = hc_dl_ctx();
+    char rid[RC_ID_MAX + 8];
+    if (!web_rid_of(g_sel, rid, sizeof(rid))) {
+        rid[0] = 0;
+    }
+    int p = 0;
+    bool ok = json_put(out, cap, &p, "{\"sel\":") && json_put_string(out, cap, &p, rid) &&
+              json_put(out, cap, &p, ",\"ask\":\"%s\",\"busy\":%s,\"reading\":%s,\"note\":", ctx == HCX_DL_ASK ? "ask" : ctx == HCX_DL_HOME ? "home" : "", g_busy ? "true" : "false", g_rd ? "true" : "false");
+    HcDlView v;
+    hc_dl_view(&v);
+    ok = ok && json_put_string(out, cap, &p, v.note) && json_put(out, cap, &p, ",\"title\":") && json_put_string(out, cap, &p, v.ptitle) && json_put(out, cap, &p, ",\"step\":") &&
+         json_put_string(out, cap, &p, v.pstep) && json_put(out, cap, &p, ",\"bytes\":") && json_put_string(out, cap, &p, v.pbytes) && json_put(out, cap, &p, ",\"pct\":") &&
+         json_put_string(out, cap, &p, v.ppct) && json_put(out, cap, &p, "}");
+    return ok ? p : -1;
+}
+
 // What the page may ask of a row: 1 install (an installed core with a newer entry is updated), 2 download only, 3 remove (after the page's question), 4 update all (id ignored).
 // Runs the client's action on this task, with the progress through the hook above. Returns an HcDl result: 0 done, 1 refused (msg says why), 2 the home medium is needed (msg lists them).
 int hc_dl_web_act(const char *rid, int what, const char *medium, char *msg, int n)

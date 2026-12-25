@@ -95,6 +95,8 @@ bool hc_dl_web_open_now(void);
 int hc_dl_web_json(char *out, int cap);                  // state, the read's step, the gate, the sources and every row; the length, -1 when it does not fit
 int hc_dl_web_act(const char *rid, int what, const char *medium, char *msg, int n);   // what: 1 install or update, 2 download only, 3 remove, 4 update all; 0 done, 1 not done (msg), 2 the home medium is needed (msg lists the media)
 bool hc_dl_web_can_remove(const char *rid);
+bool hc_dl_web_select(const char *rid);                  // T360 D13: the board's own cursor of F5 goes to the row; false: not in the list now, or the board is in a question or a download
+int hc_dl_web_live(char *out, int cap);                  // what the board's F5 shows now: its row, its question, its note and its bar (JSON object; -1 when it does not fit)
 const char *hc_dl_web_name(const char *rid);
 int hc_dl_web_update_count(void);
 void hc_dl_web_set_progress(bool (*cb)(uint32_t done, uint32_t total, const char *title));   // a non-zero return from cb cancels the download

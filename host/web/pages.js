@@ -63,26 +63,22 @@ export function regView(h) {
 const net_jobs = h => (h.net.snap?.jobs || []).filter(j => ['queued', 'running', 'asking'].includes(j.phase))
 export const regTools = h => `<select aria-label="Filter" id="regfilter">${[['', 'All'], ['new', 'New'], ['update', 'Updates'], ['installed', 'Installed']].map(([v, t]) => `<option value="${v}" ${v === (h.S.regFilter || '') ? 'selected' : ''}>${t}</option>`).join('')}</select>`
 
+// F5 is the board's own: the page moves the board's cursor to the row and presses the board's key (RETURN installs or updates, D downloads only, DEL removes, U updates all). Its questions
+// (the drive for new cores, remove, update all) and its progress come back in the board's state and show on both sides.
 export async function regAct(h, a, id) {
-  const { act, modal, toast } = h
-  const op = a === 'regremove' ? 'web.reg.remove' : a === 'regall' ? 'web.reg.all' : a === 'regdown' ? 'web.reg.download' : 'web.reg.install'
-  const args = id ? { id } : {}, call = medium => act(op, medium ? { ...args, medium } : args, a === 'regremove' || a === 'regall' ? '' : 'Started')
-  try {
-    const r = await h.op(op, args)
-    if (r.r === 'refused' && /^home:/.test(r.why || '')) {
-      const media = r.why.slice(5).split(',').filter(Boolean)
-      return modal('Where do cores go?', `<p>Choose the drive for new cores. It is kept for this session.</p><select aria-label="Drive">${media.map(m => `<option>${h.esc(m)}</option>`).join('')}</select>`, 'Install', v => call(v))
-    }
-    if (r.r === 'taken' || r.r === 'asked') { if (a !== 'regremove' && a !== 'regall') toast('Started'); return h.after() }
-    toast(r.why || ('Not done: ' + r.r))
-  } catch (e) { h.fail(e) }
+  const sel = id ? await h.board({ do: 'select', item: 'reg:' + id }) : true
+  if (!sel) return
+  if (a === 'reginstall') return h.board({ do: 'key', key: 'ret' })
+  if (a === 'regdown') return h.board({ do: 'key', key: 'd' })
+  if (a === 'regremove') return h.board({ do: 'key', key: 'del' })
+  if (a === 'regall') return h.board({ do: 'key', key: 'u' })
 }
 
 // ---- F8 ------------------------------------------------------------------------------------------------------------
 // The rows are the board's own, on the board's five tabs (X.tabs, and `tab` of each row from hc_set_kinds_of_tab). A toggle flips; a choice has a left and a right arrow when the board steps it
 // to the left too (`prev`), else one button that steps on; a button runs the board's action (the ones with a question ask on the board and here).
 const subTitle = { 'settings/wifi': 'WiFi', 'settings/eth': 'Ethernet', net: 'Network state' }
-const direct = { 'settings.power_cycle': 'powercycle', 'settings.power_off': 'poweroff', 'settings.webrevoke': 'revoke', 'settings.report': 'report' }   // the page's own ops (asked on both sides) and the download
+const direct = { 'settings.report': 'report' }                       // the page's own download of the board's report; every other row is the board's own action
 export function sysView(h) {
   const { S, esc, btn, row } = h, X = S.set
   if (!X) return '<section class="panel"><h2>Loading…</h2></section>'
@@ -115,10 +111,7 @@ export async function sysAct(h, a, id) {
   const { S, act, modal, toast, esc } = h
   const it = S.set?.items.find(x => x.id === id)
   switch (a) {
-    case 'systab': S.sysTab = +id; return h.render()
-    case 'powercycle': return act('web.sys.power', {}, '')
-    case 'poweroff': return act('web.sys.power', { off: 'true' }, '')
-    case 'revoke': return act('web.sys.revoke', {}, '')
+    case 'systab': h.S.sysTab = +id; h.render(); return h.board({ do: 'key', key: String(+id + 1) })
     case 'report': return h.download('/v1/report', 'trx64-report.txt')
     case 'hostupdate': return document.querySelector('#txu').click()
     case 'setprev': { const r = await h.op(id).catch(h.fail); if (r) { toast(r.r === 'taken' ? '' : (r.why || '')); await h.after() } return }
