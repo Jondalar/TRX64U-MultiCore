@@ -222,14 +222,14 @@ function action(a, n, el) {
     case 'once': { dialog.close(); const [id, c] = n.split('\n'); return start(entry(id), c === 'auto' ? undefined : '') }
     case 'up': case 'down': { const i = index(n), t = S.menu.entries[i + (a === 'up' ? -1 : 1)]; if (t) { S.sel = n; return move(n, t.id, a === 'down') } return }
     case 'rename': if (e) return modal('Rename machine', `<input aria-label="Machine name" required maxlength="47" pattern="[^|]+" value="${esc(e.name)}">`, 'Save', v => v.trim() && act('web.menu.rename', { id: n, name: v.trim(), rev: S.menu.rev }, 'Name saved'))
-      return modal('Rename ' + base(n), `<input aria-label="New name" required maxlength="255" value="${esc(base(n))}">`, 'Rename', v => v.trim() && act('web.fs.rename', { path: n, to: dir(n) + '/' + v.trim() }, 'Renamed'))
+      return modal('Rename ' + base(n), `<input aria-label="New name" required maxlength="255" value="${esc(base(n))}">`, 'Rename', v => v.trim() && act('web.fs.rename', { path: n, name: v.trim() }, 'Renamed'))
     case 'remove': return modal('Remove from menu?', `<p>${esc(e.name)}</p><p>The file stays on the drive.</p>`, 'Remove', () => act('web.menu.remove', { id: n, rev: S.menu.rev }))
     case 'default': return act('web.menu.default', { id: S.menu.def === n ? '' : n, rev: S.menu.rev }, S.menu.def === n ? 'Default cleared' : 'Default set')
     case 'cd': S.path = n; S.list = null; return refresh()
     case 'more': return more()
     case 'mkdir': return modal('New folder', '<input aria-label="Folder name" required maxlength="255">', 'Create', v => v.trim() && act('web.fs.mkdir', { path: S.path.replace(/\/$/, '') + '/' + v.trim() }, 'Folder created'))
-    case 'copy': case 'move': return modal((a === 'copy' ? 'Copy ' : 'Move ') + base(n), '<input aria-label="Target path" required value="' + esc(S.path.replace(/\/$/, '') + '/' + base(n)) + '"><p class="meta">The full target path, a drive and folders as in the list.</p>', a === 'copy' ? 'Copy' : 'Move', v => v.trim() && act('web.fs.' + a, { path: n, to: v.trim() }, a === 'copy' ? 'Copied' : 'Moved'))
-    case 'delete': return modal('Delete ' + base(n) + '?', '<p>The board asks once more.</p>', 'Delete', () => act('web.fs.delete', { path: n }))
+    case 'copy': case 'move': return modal((a === 'copy' ? 'Copy ' : 'Move ') + base(n), '<input aria-label="Target folder" required value="' + esc(S.path) + '"><p class="meta">The folder to put it in: a drive and folders as in the list.</p>', a === 'copy' ? 'Copy' : 'Move', v => v.trim() && transfer(a, n, v.trim()))
+    case 'delete': return modal('Delete ' + base(n) + '?', '<p>The question also shows on the board; either answer closes it.</p>', 'Delete', () => act('web.fs.delete', { path: n }, 'Waiting for your answer'))
     case 'get': return download(n)
     case 'upload': return $('#upload').click()
   }
@@ -238,6 +238,13 @@ function go(t, n) {
   if (t === 'F7' && S.tab === 'F1') { /* keep the selection */ }
   S.tab = t; S.search = ''; S.error = null; if (!(t === 'F1' || t === 'F7')) S.expanded = false
   render(); refresh(); window.scrollTo(0, 0)
+}
+async function transfer(a, path, to, replace) {
+  const r = await op('web.fs.' + a, replace ? { path, to, replace: true } : { path, to }).catch(fail)
+  if (!r) return
+  if (r.r === 'taken') { toast(a === 'copy' ? 'Copying…' : 'Moving…'); return refresh() }
+  if (r.r === 'refused' && /^exists/.test(r.why || '')) return modal('Replace ' + base(path) + '?', '<p>A file of this name is in the target folder. It is replaced only after the new one is complete.</p>', 'Replace', () => transfer(a, path, to, true))
+  toast(r.why || ('Not done: ' + r.r))
 }
 async function more() {
   const L = S.list

@@ -9,6 +9,8 @@
 #include "hostdecl.h"
 #include "host_core.h"
 #include "keyboard.h"
+#include "web_ramfs.h"
+#include "webfile.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1034,6 +1036,80 @@ static void token()
 // T360 B: the web page's ops (hostdomain.cc web_op): screen-free, by entry id and list revision, with the real menu model underneath
 extern char g_stub_wc_path[200], g_stub_wc_name[40];
 extern int g_stub_wc_mode;
+static RamFs *g_wfs;
+FoFs *hostfs_fo(void) { return g_wfs; }
+void hc_cfgov_forget(void) { }
+// T360 B/2: the page's file operations as intents: the same refusals as the menu ops, delete asks, copy and move are a job the UI loop runs after the reply
+static void web_fs_ops()
+{
+    delete g_wfs;
+    g_wfs = new RamFs;
+    g_wfs->dirs = { "/SD", "/SD/g", "/USB1", "/Flash" };
+    static WebFileEnv env;
+    env = { g_wfs, 0, 0, 0 };
+    webfile_set_env(&env);
+    hc_cfg_reset("default=-1\ncore=/SD/g/a.cor|Alpha|aa|100|7|1\n");
+    auto op = [](const std::string &item, const std::string &args) { return submit(("{\"do\":\"op\",\"item\":\"" + item + "\",\"args\":" + args + "}").c_str()); };
+    UicReply r = op("web.fs.mkdir", "{\"path\":\"/SD/new\"}");
+    CHECK(r.r == UR_TAKEN && g_wfs->dirs.count("/SD/new"));
+    CHECK(op("web.fs.mkdir", "{\"path\":\"/SD/new\"}").r == UR_REFUSED);
+    CHECK(op("web.fs.mkdir", "{\"path\":\"/SD/a:b\"}").r == UR_BAD);
+    CHECK(op("web.fs.mkdir", "{}").r == UR_BAD);
+    g_wfs->files["/SD/g/a.cor"] = Bytes(5000, 7);
+    r = op("web.fs.rename", "{\"path\":\"/SD/g/a.cor\",\"name\":\"b.cor\"}");
+    CHECK(r.r == UR_TAKEN && g_wfs->files.count("/SD/g/b.cor") && !g_wfs->files.count("/SD/g/a.cor"));
+    // delete asks first, on the service; no wins, yes deletes
+    r = op("web.fs.delete", "{\"path\":\"/SD/g/b.cor\"}");
+    CHECK(r.r == UR_ASKED && r.q[0] && g_wfs->files.count("/SD/g/b.cor"));
+    UicReply no = submit((std::string("{\"do\":\"answer\",\"q\":\"") + r.q + "\",\"choice\":\"no\"}").c_str());
+    CHECK(no.r == UR_TAKEN && g_wfs->files.count("/SD/g/b.cor"));
+    r = op("web.fs.delete", "{\"path\":\"/SD/g/b.cor\"}");
+    UicReply yes = submit((std::string("{\"do\":\"answer\",\"q\":\"") + r.q + "\",\"choice\":\"yes\"}").c_str());
+    CHECK(yes.r == UR_TAKEN && !g_wfs->files.count("/SD/g/b.cor"));
+    CHECK(op("web.fs.delete", "{\"path\":\"/SD/g/b.cor\"}").r == UR_GONE);
+    g_wfs->files["/Flash/boot.cfg"] = Bytes(10, 1);
+    CHECK(op("web.fs.delete", "{\"path\":\"/Flash/boot.cfg\"}").r == UR_REFUSED && g_wfs->files.count("/Flash/boot.cfg"));
+    // a menu entry that points at the file is named in the question
+    g_wfs->files["/SD/g/a.cor"] = Bytes(100, 1);
+    r = op("web.fs.delete", "{\"path\":\"/SD/g/a.cor\"}");
+    CHECK(r.r == UR_ASKED);
+    {   // the board's screen shows it once; a no at the board closes it, and the page's answer is then gone; a yes at the board deletes
+        char t[160];
+        CHECK(hostapi_webq_open() && hostapi_webq_pending(t, sizeof(t)) && has(t, "1 menu entry") && !hostapi_webq_pending(t, sizeof(t)));
+        hostapi_webq_answer(false);
+        CHECK(!hostapi_webq_open() && g_wfs->files.count("/SD/g/a.cor"));
+        UicReply late = submit((std::string("{\"do\":\"answer\",\"q\":\"") + r.q + "\",\"choice\":\"yes\"}").c_str());
+        CHECK(late.r == UR_GONE && g_wfs->files.count("/SD/g/a.cor"));
+        r = op("web.fs.delete", "{\"path\":\"/SD/g/a.cor\"}");
+        CHECK(r.r == UR_ASKED && hostapi_webq_pending(t, sizeof(t)));
+        hostapi_webq_answer(true);
+        CHECK(!hostapi_webq_open() && !g_wfs->files.count("/SD/g/a.cor"));
+    }
+    // copy: replied at once, run by the loop; the job is gone afterwards; the file is whole
+    Bytes big(200000, 9);
+    g_wfs->files["/SD/g/big.bin"] = big;
+    r = op("web.fs.copy", "{\"path\":\"/SD/g/big.bin\",\"to\":\"/USB1\"}");
+    CHECK(r.r == UR_TAKEN);
+    for (int i = 0; i < 4; i++) pump();
+    CHECK(g_wfs->files["/USB1/big.bin"] == big && !hostapi_flow_running() && g_wfs->parts() == 0);
+    r = op("web.fs.copy", "{\"path\":\"/SD/g/big.bin\",\"to\":\"/USB1\"}");                  // exists: refused, with the word the page reads
+    CHECK(r.r == UR_REFUSED && has(r.why, "exists"));
+    r = op("web.fs.copy", "{\"path\":\"/SD/g/big.bin\",\"to\":\"/USB1\",\"replace\":true}");
+    CHECK(r.r == UR_TAKEN);
+    for (int i = 0; i < 4; i++) pump();
+    CHECK(g_wfs->files["/USB1/big.bin"] == big);
+    r = op("web.fs.move", "{\"path\":\"/SD/g/big.bin\",\"to\":\"/SD/new\"}");
+    CHECK(r.r == UR_TAKEN);
+    for (int i = 0; i < 4; i++) pump();
+    CHECK(!g_wfs->files.count("/SD/g/big.bin") && g_wfs->files["/SD/new/big.bin"] == big);
+    CHECK(op("web.fs.move", "{\"path\":\"/SD/none\",\"to\":\"/SD/new\"}").r == UR_GONE);
+    CHECK(op("web.fs.explode", "{\"path\":\"/SD/new\"}").r == UR_GONE);
+    // not while a flow runs
+    CHECK(hostapi_flow_begin("update", "x", false));
+    CHECK(op("web.fs.mkdir", "{\"path\":\"/SD/blocked\"}").r == UR_BLOCKED && !g_wfs->dirs.count("/SD/blocked"));
+    hostapi_flow_end(true, "");
+}
+
 static void web_ops()
 {
     static const char *MENU = "default=1\ncore=/SD/a.cor|Alpha|aa|100|7|1\ncore=/SD/b.cor|Beta|bb|200|8|2\ncore=/SD/c.cor|Gamma|cc|300|9|3\n";
@@ -1101,6 +1177,8 @@ int main()
     behaviour();
     printf("web ops\n");
     web_ops();
+    printf("web file ops\n");
+    web_fs_ops();
     printf("token\n");
     token();
     printf("%d checks passed, %d failed\n", g_pass, g_fail);

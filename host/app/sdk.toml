@@ -45,8 +45,8 @@ headers = ["coretable.h", "coretouch.h", "host_core_flow_fileops.h", "host_core_
 
 [[library]]
 name = "webui"
-sources = ["webapi.cc", "webfile.cc", "webnet.cc", "webpkg.cc", "webui.cc"]
-headers = ["webapi.h", "webfile.h", "webnet.h", "webpkg.h", "webui.h", "webui_pkg.inc"]
+sources = ["webapi.cc", "webfile.cc", "webfsops.cc", "webnet.cc", "webpkg.cc", "webui.cc"]
+headers = ["webapi.h", "webfile.h", "webfsops.h", "webnet.h", "webpkg.h", "webui.h", "webui_pkg.inc"]
 
 # T239.4.2 P1-P3, D9: the host's half of HTTPS. https_board.cc is the port of the registry app's TLS client (apps/registry/src/https.cc, mbedTLS 3.6.8) to lwIP,
 # the RTC and lwIP's SNTP client (https_port.h); the client and the gate (https.h) are the app's, which the host reaches through regapp.h

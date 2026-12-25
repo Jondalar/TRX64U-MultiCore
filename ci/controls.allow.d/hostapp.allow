@@ -20,3 +20,4 @@ tests/hostapp/run\.sh : sdm_[a-z_]+   # persistence - T322: the multi-block SD w
 tests/hostapp/run\.sh : lh_(crc|places|room|sample|stm)_ignored   # flash - T358 D1: the record of the core in the flash is believed only with its check value, its places, its first sectors and no older stamp
 tests/hostapp/run\.sh : sdme_single_read_no_retry   # persistence - T322: a sector read that failed is read again before the file system hears of it
 tests/hostapp/run\.sh : webfile_(part_skipped|room_unchecked|secret_open|flash_unlimited)   # persistence and flash - T360: an upload is a .part until complete, the room is checked first, secrets are not written, /Flash takes small files only
+tests/hostapp/run\.sh : webfsops_host_file_deletable   # persistence - T360: the boot menu's own files are never deleted, renamed or overwritten by the page

@@ -81,6 +81,10 @@ bool hostapi_grant_pending(char code[5]);
 void hostapi_grant_answer(bool yes);
 // T360 A: "remove all web access": the token file and the token in memory go; every browser must ask again. False when there was no token or no service.
 bool hostapi_revoke_web_access();
+// T360 B/2 (S3): a question the page raised shows on the screen as well: pending once (its text), open while it waits, answered from the board.
+bool hostapi_webq_pending(char *text, int cap);
+bool hostapi_webq_open();
+void hostapi_webq_answer(bool yes);
 void hostapi_set_version(const char *v);                 // T360: what `hello` names as the host's version (the page shows it); set once at start
 void hostapi_ask(const char *text, int yes_key, int no_key, bool remote = false);
 // A flow of the app as a job (progress, cancel). begin returns false when a flow runs already (the app starts nothing second).

@@ -250,7 +250,11 @@ sources `host/web/` and the generator `host/web/build.py` -> `host/app/lib/webui
 `webpkg.cc`), the T106 page gone; the page's client `client.js` and view `app.js` (F1, F3, F7, token, offline, away, empty and media states); `GET /v1/web/menu`, `/v1/web/fs/volumes`,
 `/v1/web/fs/list` (`webapi.cc`); the screen-free ops `web.menu.move|rename|default|boot|remove|start` (`hostdomain.cc`), with the list revision and the entry id; `hello` names the version.
 
-**Not built (each a decision with Alex before it is dropped, none is dropped yet):** file operations (rename, copy, move, delete, new folder; the page calls `web.fs.*`), upload and download
-(`PUT/GET /v1/web/fs/file`, the transport's body plan and streamed answer), paged folders beyond the first 800 entries (the walk is capped), add to the boot menu (`web.menu.add`), named configs
+**Built since (coordinating session's answers, 2026-12-25; unit-tested, not yet run in the emulator):** upload (`PUT /v1/web/fs/file`: body plan and sink of the shared transport, `.part` then rename, room checked first,
+one at a time, /Flash up to 64 KB, secrets and odd names refused) and download (`GET`, a streamed answer, `NetStream` in `nettransport.h`, default off, the core application is unchanged); the F3 operations as intents
+`web.fs.mkdir|rename|delete|copy|move` (`webfsops.cc`; delete asks, copy and move are a job of the service run by the UI loop after the reply); a question the page raised shows on the board's screen too (S3, `confirm_webq`
+in `hostui.cc`). Size of `hostapp.app` after these: 1783256 bytes, 51740 left of the slot limit.
+
+**Not built (each a decision with Alex before it is dropped, none is dropped yet):** paged folders beyond the first 800 entries (the walk is capped), add to the boot menu (`web.menu.add`), named configs
 and the core settings (E), registry data and ROM scans (F5/F1 details), F5 and F8 in the page, the F8 row `Remove all web access` on the board, icons (`GET /v1/web/icon`), the board's own
 screen showing a question raised by the page's remove (the page and the service show it), the proof S1-S10 in the emulator.

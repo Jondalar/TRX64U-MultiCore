@@ -29,6 +29,9 @@ bool webfile_name_ok(const char *name);
 // Why a path of the page is no file to read or write ("" when it is fine): the path rules above, a volume and a folder, the secrets.
 const char *webfile_path_why(const char *path);
 
+// The checks of a file or folder path the page names (the rules above, no drive-level path): 0, or 400 / 403 with *why. `out` is the normalised path.
+int webfile_check(const char *raw, char *out, int cap, const char **why);
+
 // HttpReq::plan for the page's routes: -1 not ours (the body goes inline as before), 0 an upload is planned (q->sink is set), a status refuses it (q->bad_why says why).
 // The token is checked by the caller first (webnet_authorized) and its code returned here.
 int webfile_plan(HttpReq *q, int guard_code);

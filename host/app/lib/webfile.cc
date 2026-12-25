@@ -249,6 +249,16 @@ static int plan_core(const char *query, bool chunked, long long len, int guard_c
     return 0;
 }
 
+int webfile_check(const char *raw, char *out, int cap, const char **why)
+{
+    Target t;
+    int st = check_target(raw, &t, why);
+    if (!st) {
+        snprintf(out, (size_t)cap, "%s", t.path);
+    }
+    return st;
+}
+
 int webfile_plan(HttpReq *q, int guard_code)
 {
     if (strcmp(q->method, "PUT") || strcmp(q->path, "/v1/web/fs/file")) {

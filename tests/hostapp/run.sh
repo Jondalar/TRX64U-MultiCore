@@ -359,8 +359,8 @@ cc_block test_webnet t_test_webnet
 # intent that reaches the model, the destructive ones ask first, flows are questions and jobs, text entry, the token. No negative control: not a flash or
 # persistence operation (T174 D5.4).
 t_test_hostapi() {
-  c++ -std=gnu++11 -Wall -Wextra -Wno-unused-parameter -g -I"$H" -I"$HB" -I"$ROOT/app/video" -I"$ROOT/uicore" -I"$ROOT/host-app/software/io/c64" -o "$T/test_hostapi" \
-    "$ROOT/tests/hostapp/test_hostapi.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/host_core_nd.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" "$H/hostdecl.cc" "$H/hostdomain.cc" "$H/webapi.cc" "$HB/svcjson.cc" "$ROOT/uicore/uic_json.cc" "$ROOT/uicore/uic_sha.cc" "$ROOT/uicore/uic_svc.cc" "$ROOT/uicore/uic_net.cc" 2>&1
+  c++ -std=gnu++11 -Wall -Wextra -Wno-unused-parameter -g -I"$H" -I"$HB" -I"$ROOT/app/edit" -I"$ROOT/app/video" -I"$ROOT/uicore" -I"$ROOT/host-app/software/io/c64" -o "$T/test_hostapi" \
+    "$ROOT/tests/hostapp/test_hostapi.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/host_core_nd.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" "$H/hostdecl.cc" "$H/hostdomain.cc" "$H/webapi.cc" "$H/webfsops.cc" "$H/webfile.cc" "$HB/fileops.cc" "$HB/httpreq.cc" "$HB/svcjson.cc" "$ROOT/uicore/uic_json.cc" "$ROOT/uicore/uic_sha.cc" "$ROOT/uicore/uic_svc.cc" "$ROOT/uicore/uic_net.cc" 2>&1
   "$T/test_hostapi"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
@@ -383,6 +383,14 @@ t_test_webfile() {
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_webfile t_test_webfile
+
+# T360 B/2: the page's file operations (webfsops.cc) over a RAM disk
+t_test_webfsops() {
+  c++ -std=gnu++11 -Wall -Wno-unused-function -I"$ROOT/tests/hostapp" -I"$H" -I"$HB" -o "$T/test_webfsops" "$ROOT/tests/hostapp/test_webfsops.cc" "$H/webfsops.cc" "$H/webfile.cc" "$H/webapi.cc" "$HB/fileops.cc" "$T/sha256.o" "$HB/httpreq.cc" "$HB/svcjson.cc" 2>&1
+  "$T/test_webfsops"
+  return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
+}
+cc_block test_webfsops t_test_webfsops
 
 # T101 S3: the list window and the browser's file-name test (S1, the scan, is gone: T101 S10)
 t_test_discover() {
@@ -740,6 +748,8 @@ mutant webfile_part_skipped "$H/webfile.cc" 's|"%s.part", t.path|"%s", t.path|' 
 mutant webfile_room_unchecked "$H/webfile.cc" 's|room < (uint64_t)len + WEBFILE_SLACK|false|' "$WFT" "$H/webapi.cc" "$HB/httpreq.cc" "$HB/svcjson.cc"
 mutant webfile_secret_open "$H/webfile.cc" 's|if (setloc_secret_name(t->path, strlen(t->path)) \|\| (g_env.is_private \&\& g_env.is_private(t->path))) {|if (false) {|' "$WFT" "$H/webapi.cc" "$HB/httpreq.cc" "$HB/svcjson.cc"
 mutant webfile_flash_unlimited "$H/webfile.cc" 's|in_flash(t.path) \&\& (uint64_t)len > WEBFILE_FLASH_MAX|false|' "$WFT" "$H/webapi.cc" "$HB/httpreq.cc" "$HB/svcjson.cc"
+WFO="$ROOT/tests/hostapp/test_webfsops.cc"
+mutant webfsops_host_file_deletable "$H/webfsops.cc" 's|static bool host_own(const char \*p) { return .*|static bool host_own(const char *p) { return false; }|' "$WFO" "$H/webfile.cc" "$H/webapi.cc" "$HB/fileops.cc" "$T/sha256.o" "$HB/httpreq.cc" "$HB/svcjson.cc"
 # T358 D1: the record's decision (corerec.cc over the fake drive of test_legacyhave): the places, the sampled sectors, the room, the record's CRC, an older host's stamp file
 LHT="$ROOT/tests/hostapp/test_legacyhave.cc"
 LHO=("$H/legacyhave.cc" "$H/fatwalk.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc" "$T/sha256.o")

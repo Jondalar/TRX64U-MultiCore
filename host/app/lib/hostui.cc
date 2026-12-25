@@ -3844,6 +3844,34 @@ static void confirm_grant(const char *code)
     hc_ui_changed();
 }
 
+// T360 B/2 (S3): a question the page raised (remove an entry, delete a file) is on the screen as well. RETURN yes, any other key no; an answer on the page closes it here.
+static void confirm_webq(const char *ask)
+{
+    char txt[200];
+    snprintf(txt, sizeof(txt), "%s RETURN allows it, any other key cancels.", ask);
+    if (cf_root) {
+        {
+            TrxPage page(cf_root);
+            trx_lbl_set(cf_title, "A browser asks");
+            trx_lbl_set(cf_text, txt);
+        }
+        trx_lv_handler();
+    }
+    int k = -1;
+    for (int i = 0; i < 3100 && hostapi_webq_open() && (k = host_getch()) < 0; i++) {        // 60 s: the service ends the question itself
+        vTaskDelay(20);
+        hostapi_pump();
+    }
+    if (cf_root) {
+        trx_page_hide(cf_root);
+        trx_lv_handler();
+    }
+    if (k >= 0 && hostapi_webq_open()) {
+        hostapi_webq_answer(k == KEY_RETURN);
+    }
+    hc_ui_changed();
+}
+
 // ---- T203: the start log (startfile.h) ---------------------------------------------------------------------------------------
 // The record is kept in RAM during the start and written once, when the decision is made; a later event (a key or the network
 // starting a core) adds its line and writes the block again. No SD card or a read-only one: nothing is written, the next call tries again.
@@ -5651,6 +5679,13 @@ void hostui_run(void)
             char gcode[5];
             if (hostapi_grant_pending(gcode)) {
                 confirm_grant(gcode);
+                redraw_pending = true;
+            }
+        }
+        {
+            char wq[160];
+            if (hostapi_webq_pending(wq, sizeof(wq))) {
+                confirm_webq(wq);
                 redraw_pending = true;
             }
         }

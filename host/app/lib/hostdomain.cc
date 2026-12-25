@@ -6,6 +6,11 @@
 #include "host_core_ui.h"
 #include "host_core_cfgov.h"
 #include "keyboard.h"
+#include "webfsops.h"
+#include "coretouch.h"
+#include "host_core_txp.h"
+
+FoFs *hostfs_fo(void);          // hostfs.h (not included: it pulls the file layer); tests/hostapp/hostcore_stubs.cc stands in
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -82,11 +87,19 @@ Pend g_pend;
 char g_version[24];
 // T360: a question of the web page's remove (the page's ops are not screen rows, so there is no arm to hold it): the entry as the page named it, asked once
 struct WebPend {
-    bool used;
+    bool used, shown;                      // shown: the board's screen has been told (hostapi_webq_pending)
+    int kind;                              // 0 remove an entry of the menu (id), 1 delete a file or folder (path)
     char id[16];
+    char path[220];
     char ask[120];
 };
 WebPend g_webq;
+// T360 B/2: a copy or a move the page asked for: planned (and answered) in the intent, run by the UI loop after the reply (hostapi_pass), as a job of the service
+struct WebJob {
+    bool pending, move, replace;
+    FoPlan plan;
+};
+WebJob g_wjob;
 bool g_key_local = true;                   // the key the screen handles now came from the board
 
 const HostDecl &D() { return host_decl(); }
@@ -979,8 +992,116 @@ public:
     // (`refused`, why "The list changed ..."), never applied to another entry.
     static bool jget(const UicIntent &in, const char *key, char *out, int cap) { return uic_json_get(in.args, (int)strlen(in.args), key, out, cap) != 0; }
 
+    // The file operations of the page: web.fs.mkdir {path}, rename {path, name}, delete {path} (asks), copy and move {path, to, replace}. The same refusals as the menu ops.
+    bool web_fs_op(const UicIntent &in, UicReply *r)
+    {
+        const char *op = in.item + 7;
+        if (busy_reading(r)) {
+            return true;
+        }
+        if (strcmp(owner(), "menu") || g_dlg.kind != DK_NONE || g_flow_on || g_wjob.pending) {
+            r->r = UR_BLOCKED;
+            snprintf(r->why, sizeof(r->why), "The board is busy with something else: finish it there first.");
+            return true;
+        }
+        char path[220], to[220], name[260], np[260], what[100], rep[8];
+        const char *why = "";
+        int st;
+        if (!jget(in, "path", path, sizeof(path))) {
+            r->r = UR_BAD;
+            snprintf(r->why, sizeof(r->why), "A path is needed.");
+            return true;
+        }
+        FoFs &fs = *hostfs_fo();
+        if (!strcmp(op, "mkdir")) {
+            st = webfs_mkdir(fs, path, &why);
+        } else if (!strcmp(op, "rename")) {
+            if (!jget(in, "name", name, sizeof(name))) {
+                r->r = UR_BAD;
+                snprintf(r->why, sizeof(r->why), "A name is needed.");
+                return true;
+            }
+            int idx[BOOT_MAX];
+            const int nref = fo_boot_refs(hc_cfg(), path, idx, BOOT_MAX);
+            st = webfs_rename(fs, path, name, np, sizeof(np), &why);
+            if (!st) {
+                core_touched(path);
+                core_touched(np);
+                for (int k = 0; k < nref; k++) {
+                    hc_lazy_mark(idx[k]);
+                }
+            }
+        } else if (!strcmp(op, "delete")) {
+            st = webfs_delete_check(fs, path, what, sizeof(what), &why);
+            if (!st) {
+                if (g_pend.used || g_webq.used || g_svc.q_open) {
+                    r->r = UR_BUSY;
+                    snprintf(r->why, sizeof(r->why), "a confirmation is open already");
+                    return true;
+                }
+                int idx[BOOT_MAX];
+                const int nref = fo_boot_refs(hc_cfg(), path, idx, BOOT_MAX);
+                UicQuestion q;
+                memset(&q, 0, sizeof(q));
+                if (nref) {
+                    snprintf(q.text, sizeof(q.text), "Delete %s? %d menu entr%s point%s at it.", what, nref, nref == 1 ? "y" : "ies", nref == 1 ? "s" : "");
+                } else {
+                    snprintf(q.text, sizeof(q.text), "Delete %s?", what);
+                }
+                snprintf(g_webq.ask, sizeof(g_webq.ask), "%s", q.text);
+                snprintf(g_webq.path, sizeof(g_webq.path), "%s", path);
+                g_webq.kind = 1;
+                g_webq.shown = false;
+                g_webq.used = true;
+                q.destructive = true;
+                snprintf(q.def, sizeof(q.def), "no");
+                q.timeout_ms = 60000;
+                if (!uic_ask(&g_svc, q, r->q)) {
+                    g_webq.used = false;
+                    r->r = UR_BUSY;
+                    snprintf(r->why, sizeof(r->why), "a question is open already");
+                    return true;
+                }
+                r->r = UR_ASKED;
+                return true;
+            }
+        } else if (!strcmp(op, "copy") || !strcmp(op, "move")) {
+            const bool move = op[0] == 'm';
+            if (!jget(in, "to", to, sizeof(to))) {
+                r->r = UR_BAD;
+                snprintf(r->why, sizeof(r->why), "A target folder is needed.");
+                return true;
+            }
+            st = webfs_plan(fs, move, path, to, &g_wjob.plan, &why);
+            const bool replace = jget(in, "replace", rep, sizeof(rep)) && !strcmp(rep, "true");
+            if (st == 409 && replace) {
+                st = 0;
+            }
+            if (!st) {
+                g_wjob.move = move;
+                g_wjob.replace = replace;
+                g_wjob.pending = true;                        // runs after this reply, in hostapi_pass
+                r->r = UR_TAKEN;
+                return true;
+            }
+        } else {
+            r->r = UR_GONE;
+            snprintf(r->why, sizeof(r->why), "no such action: %s", in.item);
+            return true;
+        }
+        r->r = !st ? UR_TAKEN : st == 400 ? UR_BAD : st == 404 ? UR_GONE : st == 423 ? UR_BUSY : UR_REFUSED;
+        snprintf(r->why, sizeof(r->why), "%s", why);
+        if (st == 409 && !strcmp(op, "copy") + !strcmp(op, "move") && why[0]) {
+            snprintf(r->why, sizeof(r->why), "exists: %s", why);          // the page asks "Replace?" and repeats with replace
+        }
+        return true;
+    }
+
     bool web_op(const UicIntent &in, UicReply *r)
     {
+        if (!strncmp(in.item, "web.fs.", 7)) {
+            return web_fs_op(in, r);
+        }
         if (strncmp(in.item, "web.menu.", 9)) {
             return false;
         }
@@ -1061,6 +1182,8 @@ public:
             snprintf(q.def, sizeof(q.def), "no");
             q.timeout_ms = 60000;
             g_webq.used = true;
+            g_webq.shown = false;
+            g_webq.kind = 0;
             snprintf(g_webq.id, sizeof(g_webq.id), "%s", id);
             if (!uic_ask(&g_svc, q, r->q)) {
                 g_webq.used = false;
@@ -1310,6 +1433,30 @@ public:
     void answer(const char *choice) override
     {
         bool yes = !strcmp(choice, "yes");
+        if (g_webq.used && g_webq.kind == 1) {                  // T360 B/2: the page's delete
+            g_webq.used = false;
+            if (!yes) {
+                hostapi_note("Cancelled. Nothing was changed.", false);
+                return;
+            }
+            int idx[BOOT_MAX];
+            const int nref = fo_boot_refs(hc_cfg(), g_webq.path, idx, BOOT_MAX);
+            const char *why = "";
+            const int st = webfs_delete(*hostfs_fo(), g_webq.path, &why);
+            if (st) {
+                hostapi_note(why[0] ? why : "Not deleted.", true);
+                return;
+            }
+            core_touched(g_webq.path);
+            for (int k = 0; k < nref; k++) {
+                hc_lazy_mark(idx[k]);
+            }
+            if (hc_txp_under(g_webq.path)) {
+                hc_cfgov_forget();
+            }
+            hostapi_note("Deleted.", false);
+            return;
+        }
         if (g_webq.used) {
             g_webq.used = false;
             const int i = yes ? webapi_find(&hc_cfg(), g_webq.id) : -1;
@@ -1438,10 +1585,58 @@ void hostapi_bind_model(HostModel *model)
     }
 }
 
+// T360 B/2: the copy or move the page asked for runs here, after the intent was answered: a job of the service with its progress, cancelable; the result is its end note.
+static int web_job_cb(void *, int, uint64_t done, uint64_t total)
+{
+    hostapi_flow_progress(total ? (int)(done * 100 / total) : 0, 100, g_wjob.move ? "Moving" : "Copying");
+    return uic_job_cancel_requested(&g_svc, g_flow_id) ? 1 : 0;
+}
+
+static void web_job_run()
+{
+    WebJob j = g_wjob;
+    g_wjob.pending = false;
+    char title[120];
+    const char *nm = strrchr(j.plan.src, '/');
+    snprintf(title, sizeof(title), "%s %s", j.move ? "Moving" : "Copying", nm ? nm + 1 : j.plan.src);
+    if (!hostapi_flow_begin(j.move ? "move" : "copy", title, true)) {
+        hostapi_note("Not started: another job is running.", true);
+        return;
+    }
+    uint32_t blen = 32768;
+    uint8_t *buf = (uint8_t *)malloc(blen);
+    if (!buf) {
+        blen = 8192;
+        buf = (uint8_t *)malloc(blen);
+    }
+    const char *why = "";
+    int st = buf ? webfs_run(*hostfs_fo(), j.move, j.plan, j.replace, buf, blen, web_job_cb, 0, &why) : 500;
+    free(buf);
+    if (!buf) {
+        why = "No memory.";
+    }
+    core_touched(j.plan.src);
+    core_touched(j.plan.dst);
+    if (j.move && st == 0) {
+        int idx[BOOT_MAX];
+        const int nref = fo_boot_refs(hc_cfg(), j.plan.src, idx, BOOT_MAX);
+        for (int k = 0; k < nref; k++) {
+            hc_lazy_mark(idx[k]);
+        }
+    }
+    char t[160];
+    snprintf(t, sizeof(t), "%s", st == 0 ? (j.move ? "Moved." : "Copied.") : st == 423 ? "Cancelled. Nothing was changed." : why);
+    hostapi_flow_end(st == 0, t);
+    hostapi_note(t, st != 0 && st != 423);
+}
+
 bool hostapi_pass(bool changed)
 {
     if (!g_up) {
         return false;
+    }
+    if (g_wjob.pending && !g_flow_on && !g_in_pump) {
+        web_job_run();
     }
     g_waiting = false;
     if (g_arm_text_set && g_qn == 0 && g_dlg.kind != DK_ENTRY && !g_flow_on) {
@@ -1640,6 +1835,36 @@ void hostapi_grant_answer(bool yes)
         uic_grant_result(&g_svc, yes);
         uic_note(&g_svc);
     }
+}
+
+// T360 B/2 (S3): a question the page raised (remove an entry, delete a file) shows on the board's screen too; an answer at either place closes it at the other.
+bool hostapi_webq_pending(char *text, int cap)
+{
+    if (!g_up || !g_webq.used || g_webq.shown) {
+        return false;
+    }
+    g_webq.shown = true;
+    snprintf(text, (size_t)cap, "%s", g_webq.ask);
+    return true;
+}
+
+bool hostapi_webq_open() { return g_up && g_webq.used; }
+
+void hostapi_webq_answer(bool yes)
+{
+    if (!g_up || !g_webq.used) {
+        return;
+    }
+    UicIntent in;
+    memset(&in, 0, sizeof(in));
+    in.kind = UD_ANSWER;
+    in.local = true;
+    uic_hold(&g_svc);
+    snprintf(in.q, sizeof(in.q), "%s", g_svc.q_id);
+    uic_release(&g_svc);
+    snprintf(in.choice, sizeof(in.choice), "%s", yes ? "yes" : "no");
+    UicReply r;
+    uic_local(&g_svc, in, &r);
 }
 
 bool hostapi_revoke_web_access()

@@ -6,54 +6,11 @@
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
-#include <map>
-#include <set>
-#include <string>
-#include <vector>
 
 static int checks, fails;
 #define CHECK(c) do { checks++; if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
 
-typedef std::vector<uint8_t> Bytes;
-
-struct RamFs : FoFs {
-    struct H { std::string path; size_t pos; };
-    std::map<std::string, Bytes> files;
-    std::set<std::string> dirs;
-    uint64_t cap = 1u << 24;
-    int64_t fail_write_after = -1;
-    bool fail_rename = false, fail_close = false;
-    int renames = 0, open_handles = 0, opens = 0;
-    uint64_t used() { uint64_t u = 0; for (auto &f : files) u += f.second.size(); return u; }
-    bool stat(const char *p, FoStat *st)
-    {
-        if (files.count(p)) { st->dir = false; st->size = files[p].size(); return true; }
-        if (dirs.count(p)) { st->dir = true; st->size = 0; return true; }
-        return false;
-    }
-    int dir_entries(const char *p) { return dirs.count(p) ? 0 : -1; }
-    bool free_bytes(const char *, uint64_t *b) { *b = cap - used(); return true; }
-    bool same_volume(const char *, const char *) { return true; }
-    void *open_read(const char *p) { if (!files.count(p)) return 0; open_handles++; return new H{ p, 0 }; }
-    void *open_write(const char *p) { opens++; files[p] = Bytes(); open_handles++; return new H{ p, 0 }; }
-    int read(void *hh, void *buf, uint32_t n)
-    {
-        H *h = (H *)hh; Bytes &b = files[h->path];
-        size_t k = b.size() - h->pos < n ? b.size() - h->pos : n;
-        memcpy(buf, b.data() + h->pos, k); h->pos += k; return (int)k;
-    }
-    bool write(void *hh, const void *buf, uint32_t n)
-    {
-        H *h = (H *)hh;
-        if (fail_write_after >= 0 && (int64_t)(files[h->path].size() + n) > fail_write_after) return false;
-        if (used() + n > cap) return false;
-        Bytes &b = files[h->path]; b.insert(b.end(), (const uint8_t *)buf, (const uint8_t *)buf + n); return true;
-    }
-    bool close(void *hh) { delete (H *)hh; open_handles--; return !fail_close; }
-    bool remove(const char *p) { return files.erase(p) > 0; }
-    bool rename(const char *a, const char *b) { if (fail_rename || !files.count(a) || files.count(b)) return false; files[b] = files[a]; files.erase(a); renames++; return true; }
-    int parts() { int n = 0; for (auto &f : files) if (f.first.size() > 5 && !f.first.compare(f.first.size() - 5, 5, ".part")) n++; return n; }
-};
+#include "web_ramfs.h"
 
 static RamFs *g_fs;
 static bool is_priv(const char *p) { return strcasestr(p, "/priv/") != 0; }
