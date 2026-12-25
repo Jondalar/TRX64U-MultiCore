@@ -37,6 +37,8 @@ Proof: S2 to S6 host test with the driver's own requests, the window in simulati
 - **Decided (Alex, 2026-12-25, translated):** "It should work like a Linux guest system in QEMU. So I would expect that there is some kind of disk shown, which then appears in my system. I
   double-click it, install something, and after that this shared folder is there." So: the core brings a driver disk, one action in the menu inserts it, a double-click on Install does the
   rest, Remove takes it away again. Proven in an emulator with a real Kickstart and a copy of a real Workbench before he tests it.
+- **Decided (Alex, 2026-12-25, translated):** "Does it have to be called MiSTer? Can it not be called Shared?" The volume is `Shared`. `MiSTer:` stays as an alias without an icon, because
+  AmigaVision looks for that name and writes its crop file there.
 - HD2 did not show up. It is on the second IDE channel (`gayle.v`, `port_num = addr[12]`); MiSTer's README: 2 IDE devices by default, the secondary ones need IDEFix97 or AtapiMagic.
 - HD1 did not show up either with a boot disk from a real A600: its RDB has the flags 0x7 (last disk, last LUN, last target), so the Amiga stops looking. AmigaVision's has 0x2. To build:
   the core clears the "last" flags when the Amiga reads the block and corrects the checksum; the file is not changed.
