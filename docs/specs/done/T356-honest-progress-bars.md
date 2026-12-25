@@ -1,6 +1,6 @@
 # T356 — A progress bar counts real bytes, never runs backwards, and is not there when nothing can be counted
 
-**Status:** PROPOSED (2026-12-23).
+**Status:** DONE (2026-12-25): released in [MultiCore 0.3.8](https://github.com/Jondalar/TRX64U-MultiCore/releases/tag/v0.3.8) (2026-12-25), board test passed. Before: PROPOSED (2026-12-23).
 **Repo:** TRX64U-MultiCore, host application (`host/app/lib`): the start panel and F5. The flow page itself is the SDK's (`app/view/trxview.cc`) and
 changes in trx64-mc/sdk-foundation if it cannot leave its bar out yet.
 **Number:** T356.

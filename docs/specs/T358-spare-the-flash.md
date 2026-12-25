@@ -1,6 +1,6 @@
 # T358: the flash is spared: one erase per sector at a core switch, and our folder /trx can live on SD or USB
 
-**Status:** IN PROGRESS (2026-12-24, Alex: "Good. Spec/todo. Start with it.", translated).
+**Status:** IN PROGRESS: part A, D15, D17 and the settings block are released in [MultiCore 0.3.8](https://github.com/Jondalar/TRX64U-MultiCore/releases/tag/v0.3.8) (2026-12-25), board test passed; the installer's questions and the F8 move (D9, D14) are 0.4.0. Before: IN PROGRESS (2026-12-24, Alex: "Good. Spec/todo. Start with it.", translated).
 **Repo:** TRX64U-MultiCore: host application (part A, B), SDK and core application (part B).
 **Origin:** tester PARALAX (Lemon64), #422 (wear at a core switch) and #423 (settings on the stick); the pointer is Alex's idea (2026-12-24).
 **Depends on:** part A: nothing (built on `bundle-040`, whose `legacy.cc` differs from `integration`). Part B: the SDK the cores are built with (T354, 0.8.0).
