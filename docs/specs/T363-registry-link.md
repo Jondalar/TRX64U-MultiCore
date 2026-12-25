@@ -1,6 +1,6 @@
 # T363 — A core that came with the bundle, the installer or a copy by hand is linked to the registry: F5 knows it and offers its updates
 
-**Status:** BUILT on branch `t512-registry-link` (2026-12-25); not merged; board and the installer's run are Alex's (§5).
+**Status:** BUILT on branch `t512-registry-link` (2026-12-25); not merged, not on a board; the installer's run is Alex's (§5).
 **Repo:** TRX64U-MultiCore (the release tools, the installer patch, `apps/registry`, `host/app/lib/regclient.h`) and the registry repository `trx64-mc/registry` (index, branch `older-versions`).
 **Number:** T363 (registry: `TODO.md`). Issue #512.
 **Origin:** Alex, 2026-12-25, on #512 (translated from the issue's decisions): (a) cores that come with the bundle are connected to the registry from the start; (b) F5 recognises the cores that are on a card
@@ -62,4 +62,25 @@ repository, the installer and a copy by hand did not. Such a core shows `no sour
 
 ## §5 Built
 
-(see below, filled when built)
+Built 2026-12-25 on `t512-registry-link` (from `t53-100t-pkg`) and, for the registry, `older-versions` of `trx64-mc/registry`; neither is pushed. One test round at the end.
+
+- **Where the earlier files come from:** the registry has no list of its own; its release history is the git history of `cores/<id>.toml` (one commit per release; on 2026-12-25 42 cores, 78 earlier files; a core has at most 6 today, the most is 8 by D2).
+- **Index size (t50, live file as downloaded 2026-12-25 against the file `tools/buildindex.py` makes from the same history):** 18,392 bytes before, 27,977 bytes after (+9,585, 78 rows of 116 bytes). Bound: at most 8 rows a core and part, about 116 bytes a row, and the hard stop at 64 KiB (`MAX_BYTES`). With the 96 entries a host keeps
+  and 8 rows each the untrimmed file would be 131,126 bytes by calculation; the trim (tested with a made-up limit, `test_history.py`) holds it at 65,536. The released hosts take 96 KiB (`RC_INDEX_MAX`), their kept file 128 KiB (`RC_KEEP_MAX`).
+- **S7, the released hosts (the proof):** `v0.3.5` `v0.3.6` `v0.3.7` `v0.3.8` read the same way, line numbers of `apps/registry/src/regclient.cc` at v0.3.5 / v0.3.8: an entry's key that is none of `id name kind listed version url sha256 idcode size` goes to `js_skip` (459, 462 / 471, 474), which skips strings, objects and lists to a depth of 8
+  (241, 244 / 253, 256; `older` is depth 3); the key buffer is 16 bytes (422 / 434) and `older` has 5; the entry count limit `RC_ENTRIES` 96 (512 / 524) counts entries, not their keys; the file limit `RC_INDEX_MAX` 96 KiB (`regclient.h` 33 / 37) is checked while the file comes (`b.over`, 1213 / 1247) and gives "the index file is too big". Run, not only read: each tag's own
+  `tests/hostapp/test_regclient.cc` and `run_regclient.sh` (made in a scratch tree from `git archive <tag>`) with `older` (two rows, one with a nested key) in every entry of every index the test serves and in its `regindex-t50.json`: v0.3.5 314 checks, v0.3.6 312, v0.3.7 344, v0.3.8 361, 0 failed
+  (the script is `old_hosts.sh` of the session's scratch folder; the test unit of a tag needs `ulimit -s 65520` on the Mac, the frame of its `main` is over the 8 MB default with or without this change). The SDK's `registry.py` (the published client) reads `id`, `version`, `sha256` of a row only. The website's
+  `tools/prepare-mc-downloads.py` builds `{**entry, ...}` from a row: the new key goes into its catalog (+9.6 KB), no failure; Alex decides whether it drops it (§open).
+  So no second file is needed.
+- **F5** (`regclient.cc`): `js_older` reads the list in `parse_index` (whole rows only, 8 kept, anything odd skipped), `size_known` and `known_file` decide, `link_step` is otherwise T347 D9's (the version equality test is removed). `old_` is a heap table of 8 x 36 bytes per entry made at the first list that names one.
+  Tests: `tests/hostapp/test_regclient.cc` T512 S1 to S4, 379 checks, 0 failed (T347 S12's "another version is not read" now says "another size": the card's 0.1.0 and the entry's 0.2.0 have the same size in that fixture and are compared; the check uses a file of another size). Before and after, `RcEntry` and `RegClient` changed:
+  `REGAPP_ABI` 0x5ceb956a to 0xe01d5686 (`tests/hostapp/regabi.py --check` passes).
+- **Release bundle:** `tools/release_add_cores.py` (`source_record`, `check_records`); `tools/test_release_add_cores.py` 3 tests and `tools/test_make_release_mc.py` (24 tests) pass. INSTALL.md (`release_notes_mc.py`) lists the records and says what F5 does for a core without one.
+- **Installer:** patch `0006` applies to the file as it stands; `update_trx.cc` compiled and linked in the build image on the builder (`make result/update.elf` with an empty blobs file; the warnings are the ones of before). It was NOT run in ue2emu: S8 is Alex's or the next installer emulator round (`tests/updater/emu_t135.sh`).
+- **tools/board_put.sh** is in the side repository: changed there and in the overlay, not committed (the maintainer's repository).
+- **S9, the emulator pass** (`tests/hostapp/emu_t512.sh`, kit of `ci/emu_kit.sh`, this build's `hostapp_emu.elf` and `registry.u2a` from `tools/dev.sh riscv`, the made-up index as the kept index `/Flash/trx/registry.idx`, no network): PASS. Log: `registry: beta is a file of trx64-mc/registry: source record written (bound)`; the card read back:
+  `cores/beta/beta.source` is the record, `cores/gamma/` has none, `cores/alpha/alpha.source` is as it was. Pictures: Alpha `update`, Beta `update`, Gamma `no source` (the pictures are taken 30 s and 50 s after F5, so both show the end state).
+  A first run with `--net user` reached the real registry (the emulator's NAT): its list replaced the made-up one (a read only); the script now runs without a network.
+- **Not checked:** the installer's run; a board; F5's picture before the comparison; the T360 web UI (it reads `regclient.h` too; its `RcEntry` use is by field).
+

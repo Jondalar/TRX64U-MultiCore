@@ -8,6 +8,7 @@
 # cores/beta/beta.source holds the registry's record, cores/gamma/ none, cores/alpha/alpha.source is as it was.
 #
 #   tests/hostapp/emu_t512.sh <images dir> <out dir>        (<images dir>: hostapp_emu.elf and registry.u2a of the same build, as tools/dev.sh emu copies them)
+# The emulator gets no network (no --net user): the list is the kept one, the registry of the real world is never asked.
 # Exit 0 = PASS, 1 = FAIL, 77 = nothing to run with (said out loud).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -41,7 +42,7 @@ P="$out/t512"
 printf 'wait 15000\nkey space\nwait 800\nkey f5\nwait 30000\npng %s-01-f5-start.png\nwait 20000\npng %s-02-f5-linked.png\nkey f1\nwait 2500\npng %s-03-f1-after-f5.png\nquit\n' "$P" "$P" "$P" > "$out/run.ctl"
 w="$out/work-run"; mkdir -p "$w/cors" "$w/profiles" "$w/stick"
 ( cd "$w" && nice -n 15 timeout 660 "$UE2EMU" run --board c64u --caps "$caps" --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
-    --roms "$kit/roms" --flash "$out/flash.bin" --sd "$out/fx/sd.img" --usb-dir "$w/stick" --usb-dir-work "$w/usbwork" --headless --speed max --net user --script "$out/run.ctl" \
+    --roms "$kit/roms" --flash "$out/flash.bin" --sd "$out/fx/sd.img" --usb-dir "$w/stick" --usb-dir-work "$w/usbwork" --headless --speed max --script "$out/run.ctl" \
     --max-seconds 600 > "$out/run.log" 2>&1 )
 rc=$?
 rm -rf "$w"
