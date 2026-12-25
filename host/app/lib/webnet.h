@@ -4,6 +4,7 @@
 #ifndef HOST_WEBNET_H
 #define HOST_WEBNET_H
 
+#include <stdint.h>
 #include "httpreq.h"
 
 // The whole response (status line, headers, body) for a ready request into out[0..cap); -1 when it does not fit. *ws is set when the 101 of an
@@ -29,6 +30,18 @@ void webnet_ui_close(UicClient *c);
 int webnet_ui_handle(UicClient *c, const char *msg, int n, char *out, int cap);
 int webnet_ui_next(UicClient *c, char *out, int cap);
 bool webnet_ui_done(UicClient *c);
+
+// T360 D14: ONE web page at a time. Every /v1/ui/ws session claims the page when it opens (the newest wins: a sleeping phone or a forgotten tab never locks anybody out); a session
+// that is not the newest any more is told once ({"t":"taken"}) and then closed (1001) by the transport; it takes nothing back by itself, the page offers "Use it here".
+// Scripts and other clients of the HTTP routes are not sessions of this socket and keep the slots they have.
+struct WebnetPage {
+    uint32_t epoch;
+    bool told;
+};
+void webnet_page_claim(WebnetPage *p);                    // this session is now the page
+int webnet_page_next(WebnetPage *p, char *out, int cap);  // the one message of a session that was taken over; 0 otherwise (and after it)
+bool webnet_page_gone(const WebnetPage *p);               // taken over and told: the transport closes the connection
+void webnet_set_crit(void (*enter)(), void (*leave)());   // the claim is one counter touched by several client tasks: the image's critical section; a bench has none
 
 // One WebSocket connection. `hello` is queued for the client as the first notification; a method call `hello` answers the same facts.
 struct WebnetWs {

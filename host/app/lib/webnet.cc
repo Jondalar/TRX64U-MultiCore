@@ -232,6 +232,28 @@ static int serve_ui(const HttpReq &q, char *out, int cap, bool *ws)
     return finish(out, cap, st, "application/json", n, "");
 }
 
+static volatile uint32_t g_page_epoch;
+static void (*g_crit_enter)();
+static void (*g_crit_leave)();
+void webnet_set_crit(void (*enter)(), void (*leave)()) { g_crit_enter = enter; g_crit_leave = leave; }
+void webnet_page_claim(WebnetPage *p)
+{
+    if (g_crit_enter) g_crit_enter();
+    p->epoch = ++g_page_epoch;
+    if (g_crit_leave) g_crit_leave();
+    p->told = false;
+}
+int webnet_page_next(WebnetPage *p, char *out, int cap)
+{
+    if (p->told || p->epoch == g_page_epoch) return 0;
+    static const char m[] = "{\"t\":\"taken\"}";
+    if (cap < (int)sizeof(m)) return 0;
+    memcpy(out, m, sizeof(m) - 1);
+    p->told = true;
+    return (int)sizeof(m) - 1;
+}
+bool webnet_page_gone(const WebnetPage *p) { return p->told; }
+
 UicClient *webnet_ui_open()
 {
     if (!g_uic) return 0;

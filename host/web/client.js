@@ -10,7 +10,7 @@ const store = {
 const subs = {}
 export const on = (t, f) => (subs[t] ??= []).push(f)
 const emit = (t, d) => (subs[t] || []).forEach(f => f(d))
-export const net = { conn: 'connecting', token: store.get(KEY), hello: null, starting: '', snap: null, grant: null }
+export const net = { taken: false, conn: 'connecting', token: store.get(KEY), hello: null, starting: '', snap: null, grant: null }
 window.__snap = () => net.snap                                       // the proof script (tests/hostweb) reads the board's state from the page's own WebSocket, not from a request of its own
 
 function setConn(c) {
@@ -20,7 +20,7 @@ function setConn(c) {
   emit('conn', { was, now: c })
 }
 
-// The page never has more than ONE request on the way beside its WebSocket (the board serves four connections, two of them WebSockets: two pages fit, a third request does not): data, icons, downloads and uploads share this one queue. A connection the board
+// The page never has more than ONE request on the way beside its WebSocket (the board has few connections, and one page is the rule): data, icons, downloads and uploads share this one queue. A connection the board
 // refuses (its slots are taken for a moment) is tried again: one repeat after a short wait (a change that was read by the board is refused as stale the second time, never done twice).
 let running = 0
 const waiting = []
@@ -32,6 +32,7 @@ export async function queued(fn) {
 const sleep = ms => new Promise(f => setTimeout(f, ms))
 
 export async function call(method, path, body) {
+  if (net.taken) throw { status: -2, why: 'The page is open on another device.' }
   const h = {}
   if (net.token) h['X-Trx-Token'] = net.token
   if (body !== undefined && typeof body !== 'string' && !(body instanceof Blob)) { h['Content-Type'] = 'application/json'; body = JSON.stringify(body) }
@@ -57,6 +58,27 @@ export const get = p => call('GET', p)
 export const op = (item, args) => call('POST', '/v1/ui/intent', { do: 'op', item, args: args || {} })
 export const answer = (q, choice) => call('POST', '/v1/ui/intent', { do: 'answer', q, choice })
 
+const uploading = new Set()
+
+// ONE page at a time (T360 D14, enforced by the host's WebSocket): when another browser opens the page the host says {"t":"taken"} and closes this socket. This page then stops: no
+// reconnect, no probe, no request, a running upload is cancelled (the board removes its .part as for any cancel) and the view shows "The page is open on another device" with
+// one button, "Use it here", which claims the page again (the other one is then told the same). A page that only lost its network is not told anything and reconnects as before.
+function takenOver() {
+  if (net.taken) return
+  net.taken = true
+  clearTimeout(probeTimer); clearTimeout(wsTimer)
+  closeWs()
+  uploading.forEach(x => x.abort())
+  waiting.length = 0
+  emit('taken')
+}
+export function useHere() {
+  if (!net.taken) return
+  net.taken = false
+  wsDelay = 1000
+  probe().then(() => { openWs(); emit('taken') })
+}
+
 // A file to the board, with progress (fetch has none). Rejects with {status, why}.
 // The host is asked first (GET /v1/web/fs/check: the same rules as the PUT), so a refusal comes as an answer and not as a cut connection while the body is still sent.
 export async function upload(path, file, progress, abort, overwrite) {
@@ -66,6 +88,8 @@ export async function upload(path, file, progress, abort, overwrite) {
     x.open('PUT', '/v1/web/fs/file?path=' + encodeURIComponent(path) + (overwrite ? '&overwrite=1' : ''))
     x.setRequestHeader('X-Trx-Token', net.token)
     x.upload.onprogress = e => progress && progress(e.loaded, e.total)
+    uploading.add(x)
+    x.onloadend = () => uploading.delete(x)
     x.onerror = () => fail({ status: 0, why: 'The connection was cut. The part of the file on the board is removed.' })
     x.onabort = () => fail({ status: -1, why: 'Cancelled.' })
     x.onload = () => {
@@ -94,6 +118,7 @@ export function probeSoon(ms = 1500) {
   probeTimer = setTimeout(probe, ms)
 }
 export async function probe() {
+  if (net.taken) return net.conn
   let h = null
   try { h = await hello() } catch (e) {}
   const was = net.conn
@@ -145,13 +170,14 @@ export async function requestAccess() {
 let ws, wsTimer, wsDelay = 1000
 function closeWs() { clearTimeout(wsTimer); if (ws) { const w = ws; ws = null; w.onclose = null; w.close() } }
 export function openWs() {
-  if (ws || !net.token) return
+  if (ws || !net.token || net.taken) return
   const w = ws = new WebSocket('ws://' + location.host + '/v1/ui/ws?t=' + encodeURIComponent(net.token))
   w.onopen = () => { wsDelay = 1000 }
   w.onmessage = e => {
     let m
     try { m = JSON.parse(e.data) } catch (x) { return }
     if (m.t === 'snap') { net.snap = m; emit('snap', m) }
+    else if (m.t === 'taken') takenOver()
     else if (m.t === 'ask' || m.t === 'closed' || m.t === 'job' || m.t === 'toast') emit(m.t, m)
     else if (m.t === 'resync') { w.close() }
   }

@@ -350,6 +350,22 @@ static void ui_routes(void)
     CHECK(n > 0 && std::string(m, n).find("\"r\":\"taken\"") != std::string::npos);
     CHECK(!webnet_ui_done(c));
     webnet_ui_close(c);
+    // T360 D14: one page at a time: the newest claim wins, the page before is told once and gone; a claim by the same page again is its own (a reconnect) and takes the page back
+    {
+        WebnetPage a, b;
+        char m[64];
+        webnet_page_claim(&a);
+        CHECK(webnet_page_next(&a, m, sizeof(m)) == 0 && !webnet_page_gone(&a));
+        webnet_page_claim(&b);
+        CHECK(webnet_page_next(&b, m, sizeof(m)) == 0 && !webnet_page_gone(&b));          // the newest is not told
+        int n = webnet_page_next(&a, m, sizeof(m));
+        CHECK(n > 0 && std::string(m, n) == "{\"t\":\"taken\"}" && webnet_page_gone(&a));
+        CHECK(webnet_page_next(&a, m, sizeof(m)) == 0);                                  // once
+        webnet_page_claim(&a);                                                           // "Use it here": a new session of the first page
+        CHECK(webnet_page_next(&a, m, sizeof(m)) == 0 && !webnet_page_gone(&a));
+        n = webnet_page_next(&b, m, sizeof(m));
+        CHECK(n > 0 && webnet_page_gone(&b));
+    }
     // D19a on the T106 page: the remove form asks, nothing runs before Yes; the page shows the question with Yes / No that answer it
     {
         WebCmd none;

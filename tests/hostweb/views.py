@@ -175,6 +175,17 @@ try:
             check("the inspect pick shows the board's note and its keys (%d)" % width, waitfor(pw, lambda: "Pick a .cfw or .ue2" in T() and pw.eval("A", "!![...document.querySelectorAll('section.q button')].find(b => b.textContent.includes('Inspect'))")))
             open(os.path.join(OUT, "ov-inspect-%d.png" % width), "wb").write(pw.shot("A"))
             intent({"do": "op", "item": "mock.open", "args": {"ov": "reset"}})
+            # ONE page at a time (D14): a second browser takes over, the first says so and stops, "Use it here" takes it back
+            pw.open("B", width)
+            check("a second page takes over: the first says it is open on another device (%d)" % width, waitfor(pw, lambda: "open on another device" in pw.text("A")) and "open on another device" not in pw.text("B"))
+            check("the taken page offers one button and keeps no board dialog (%d)" % width, pw.eval("A", "document.querySelectorAll('main button').length") == 1 and not pw.eval("A", "!!document.querySelector('#bd[open]')"))
+            open(os.path.join(OUT, "taken-%d.png" % width), "wb").write(pw.shot("A"))
+            time.sleep(4)                                                                  # no tug of war: the taken page does not reconnect by itself
+            check("the taken page stays taken (%d)" % width, "open on another device" in pw.text("A") and "open on another device" not in pw.text("B"))
+            pw.click("A", "main button[data-a=usehere]")
+            check("Use it here takes the page back, the other one is told (%d)" % width, waitfor(pw, lambda: "open on another device" in pw.text("B") and "open on another device" not in pw.text("A") and "TRX64U" in pw.text("A")))
+            open(os.path.join(OUT, "taken-back-%d.png" % width), "wb").write(pw.shot("B"))
+            pw.close("B")
             log = pw.log()
             check("no error of the page's console (%d)" % width, not log, "; ".join(log)[:600])
             pw.close("A")

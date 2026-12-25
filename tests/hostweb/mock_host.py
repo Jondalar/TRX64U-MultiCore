@@ -507,6 +507,9 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Sec-WebSocket-Accept", acc)
         self.end_headers()
         q = []
+        for old in SOCKS:                                           # T360 D14: ONE page at a time: the newest session wins; the one before is told once and closed
+            old.append('{"t":"taken"}')
+            old.append(None)
         SOCKS.append(q)
         self.connection.settimeout(0.1)
         try:
@@ -514,7 +517,10 @@ class H(BaseHTTPRequestHandler):
                 q.append(json.dumps(snap()))
             while True:
                 while q:
-                    self.connection.sendall(ws_frame(q.pop(0)))
+                    m = q.pop(0)
+                    if m is None:
+                        return
+                    self.connection.sendall(ws_frame(m))
                 try:
                     d = self.connection.recv(1024)
                     if not d or d[0] & 15 == 8:

@@ -1,6 +1,6 @@
 // The view of the host's web page (T360 C). What the board knows comes from client.js: /v1/web/* for lists, intents of the UI service for every change. The page keeps no
 // copy of the menu that it treats as the truth: after every change and every revision the board announces it reads the list again.
-import { net, on, call, get, op, answer, upload, requestAccess, revoke, probe, starting, openWs, queued } from './client.js'
+import { net, on, useHere, call, get, op, answer, upload, requestAccess, revoke, probe, starting, openWs, queued } from './client.js'
 import * as P from './pages.js'
 
 const $ = s => document.querySelector(s)
@@ -152,7 +152,7 @@ function boardDialog() {
   const m = b?.modal || (sj ? { kind: 'progress', title: sj.title || 'Starting', lines: [sj.step || ''], bar: sj.total ? Math.floor(100 * sj.done / sj.total) : 0, pct: sj.total ? Math.floor(100 * sj.done / sj.total) + ' %' : '', hint: 'RUN/STOP or ← stops the start' } : null)
   if (sj && !net.starting) starting((sj.title || '').replace(/^Starting\s*/i, ''))            // a core started from either side (the list's Start, a key at the board): the page expects the host to leave
   if (!bd) { bd = document.createElement('dialog'); bd.className = 'manager'; bd.id = 'bd'; document.body.append(bd); bd.addEventListener('cancel', e => { e.preventDefault(); const k = net.snap?.modal; board(!k || k.kind === 'overlay' ? { do: 'key', key: 'esc' } : { do: 'back' }) }) }        // an overlay owns the keys: its ESC, not the global back
-  if (!m || b.hold || net.conn !== 'online') { if (bd.open) bd.close(); bdSig = ''; sentTexts.clear(); ownVal = undefined; return }                 // b.hold: the board's page says the browser works on it (the editor, an upload): the page shows that itself
+  if (!m || b.hold || net.conn !== 'online' || net.taken) { if (bd.open) bd.close(); bdSig = ''; sentTexts.clear(); ownVal = undefined; return }                 // b.hold: the board's page says the browser works on it (the editor, an upload): the page shows that itself
   const sig = JSON.stringify([m.kind, m.title, m.lines, m.hint, m.msg, m.bar, m.pct, m.sub, m.typed === undefined ? null : 1, m.kind === 'overlay' ? [m.ov, m.rows, m.first, m.total, m.footer, m.masked, m.tone] : m.kind === 'pick' ? [m.armed, (b.items || []).map(i => i.title + i.focused + (i.badge || ''))] : ''])
   const typedNow = m.typed ?? ''
   if (sig === bdSig) { takeBoardText(bd.querySelector('input'), typedNow); return }
@@ -330,6 +330,7 @@ function banner() {
 
 function stateView() {
   const g = net.grant
+  if (net.taken) return `<section class="panel"><h2>The page is open on another device.</h2><p>The board takes one page at a time. Nothing is lost; the other page keeps working.</p><p>${btn('usehere', 'Use it here', '', 'primary')}</p></section>`
   if (net.conn === 'offline') return `<section class="panel"><h2>Host unreachable. Check power and the network, then retry.</h2><p>${btn('retry', 'Retry', '', 'start')}</p></section>`
   if (net.conn === 'away') {
     return `<section class="panel"><h2>${net.startName ? esc(net.startName) + ' runs.' : 'A core runs.'} The host is away.</h2><p>The core has its own page at this address. This page comes back by itself when the host is back (power cycle, or F8 on the board).</p><p><a href="/">Open the core's page →</a></p></section>`
@@ -347,8 +348,8 @@ function stateView() {
 function render() {
   if (dialog.open) return
   $('#host').textContent = net.hello ? ['C64 Ultimate', net.hello.version].filter(Boolean).join(' · ') : ''
-  $('#conn').textContent = { online: net.token ? 'Connected' : 'No access', offline: 'Offline', away: 'Host away', connecting: 'Connecting' }[net.conn]
-  $('nav').innerHTML = Object.entries(pages).map(([k, v]) => btn('tab', `<kbd>${k}</kbd>${v}`, k, S.tab === k ? 'active' : '')).join('')
+  $('#conn').textContent = net.taken ? 'Other device' : { online: net.token ? 'Connected' : 'No access', offline: 'Offline', away: 'Host away', connecting: 'Connecting' }[net.conn]
+  $('nav').innerHTML = net.taken ? '' : Object.entries(pages).map(([k, v]) => btn('tab', `<kbd>${k}</kbd>${v}`, k, S.tab === k ? 'active' : '')).join('')
   const st = stateView()
   if (st) { $('main').innerHTML = st; return }
   let body
@@ -398,6 +399,7 @@ async function action(a, n, el) {
     case 'tab': return go(n)
     case 'close': dialog.close(); return
     case 'retry': probe().then(refresh); return
+    case 'usehere': useHere(); return
     case 'grant': return requestAccess()
     case 'expand': S.expanded = !S.expanded; return render()
     case 'yes': case 'no': return answer(n, a).catch(fail)
@@ -617,6 +619,7 @@ for (const type of ['dragover', 'dragleave', 'drop']) document.addEventListener(
 let lastRev = 0
 on('conn', ({ was, now }) => { if (now === 'online') { if (was === 'away') toast('The host is back.'); refresh() } else boardDialog(); render() })
 on('hello', () => render())
+on('taken', () => { if (dialog.open) dialog.close(); boardDialog(); render(); if (!net.taken) refresh() })        // T360 D14: another device took the page (the view says so) or this one took it back
 on('auth', () => { S.menu = S.vols = S.list = null; if (net.token) refresh(); render() })
 on('grant', () => render())
 on('snap', m => { syncBoard(); if (m.rev !== lastRev) { lastRev = m.rev; if (waitFor && waitFor.menu === null) { waitFor = null; refresh() } else if (!dialog.open && (S.tabChanged || !S.menu)) later(); S.tabChanged = false }; boardDialog(); render(); poll() })

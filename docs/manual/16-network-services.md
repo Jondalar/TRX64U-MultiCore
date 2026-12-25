@@ -19,6 +19,8 @@ works on a phone, a tablet and a PC. A browser without JavaScript gets a short t
 or 60 seconds without a key, refuses. The browser keeps the token it is then given (plain HTTP in your own network: use the board only where you trust the network, 1.4). `F8`, tab 2 has the row
 `Remove all web access`: it deletes the token, and every browser has to ask again.
 
+16.2.2a The board serves one page at a time. When you open the page in a second browser, tab or device (with its access), that page takes over and the page before shows `The page is open on another device` with one button, **Use it here**, which takes the page back (the other one is then told the same). The page that was taken over stops: it does not reconnect, sends no request and cancels a running upload (the board removes the unfinished `.part` file as for any cancel). The newest page wins, so a phone that went to sleep or a forgotten tab never locks you out. A page that only lost its network and comes back while nobody else took over goes on by itself. Scripts and other programs that use the JSON routes (16.3) are not pages and are not affected.
+
 16.2.3 The page has the screens of the board and the keys F1, F3, F5, F7 and F8 switch between them:
 
 | Screen | Content |

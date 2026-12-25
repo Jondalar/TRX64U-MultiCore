@@ -386,10 +386,16 @@ public:
 class UiWsConn : public HostWs {
 public:
     UicClient *c;
-    UiWsConn() : HostWs(true), c(0) { }
-    int handle(const char *msg, int n, char *out, int cap) { return webnet_ui_handle(c, msg, n, out, cap); }
-    int next(char *out, int cap) { return webnet_ui_next(c, out, cap); }
-    bool done() { return webnet_ui_done(c); }
+    WebnetPage page;                     // T360 D14: one page at a time
+    UiWsConn() : HostWs(true), c(0) { page.epoch = 0; page.told = false; }
+    int handle(const char *msg, int n, char *out, int cap) { return webnet_page_gone(&page) ? 0 : webnet_ui_handle(c, msg, n, out, cap); }
+    int next(char *out, int cap)
+    {
+        int t = webnet_page_next(&page, out, cap);
+        if (t > 0 || webnet_page_gone(&page)) return t;                // the taken-over page gets its one message and nothing after it
+        return webnet_ui_next(c, out, cap);
+    }
+    bool done() { return webnet_page_gone(&page) || webnet_ui_done(c); }
 };
 
 class HostNet : public NetApp {
@@ -410,6 +416,7 @@ public:
                 net_delete(w);
                 return 0;
             }
+            webnet_page_claim(&w->page);            // the newest page wins; the one before is told on its next turn (<= 100 ms)
             return w;
         }
         return ws_open();
@@ -484,6 +491,7 @@ void web_start(void)
     cfg.name = "web";
     static const WebFs fs = { hostfs_media, hostfs_page, hostfs_why, hostapi_web_read, web_icon };      // the page reads the media with the network task's own calls (as FTP does)
     webapi_set_fs(&fs);
+    webnet_set_crit(web_crit_enter, web_crit_exit);
     static const WebFileEnv fenv = { hostfs_fo(), web_fm_private, web_crit_enter, web_crit_exit, hostapi_fs_touched };
     webfile_set_env(&fenv);
     nettransport_start(&g_net, cfg, net_up);
