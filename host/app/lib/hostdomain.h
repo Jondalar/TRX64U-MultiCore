@@ -71,7 +71,16 @@ void hostapi_entry(const char *title, const char *sub, const char *typed, const 
 void hostapi_entry_end();
 // A pick list modal (the access points, the authentication): the rows and the cursor. Choosing a row moves the cursor there and presses RETURN.
 void hostapi_pick(const char *title, const char *const *labels, int n, int sel, const char *hint);
+// T360 D13: what the page also draws of a pick list that is the config overlay: a badge per row ("auto", "Patch" or the reason a patch is greyed), the message line, whether the
+// overlay is armed for its second DEL. Call it after hostapi_pick; null badges: none.
+void hostapi_pick_cfg(const char *const *badges, const char *msg, bool armed);
 void hostapi_pick_end();
+// T360 D13: the settings editor open in a browser (a page of the board, BACK closes it), an upload that runs (hostui.cc draws its page), and the name typed at the board's text entry.
+bool hostapi_edit_hold(char *title, int cap, bool *fresh);          // true while the editor is held; *fresh: it was not drawn yet
+void hostapi_edit_hold_end();
+void hostapi_hold(const char *kind);                                // "edit", "upload" or null: what the board's page holds, for the snapshot
+int hostapi_name_commit(int kind, const char *path, const char *name, const char **why);   // 0 rename the file at path, 1 make the folder `name` in path; 0 done, else the status
+
 // The modal wait itself: host_getch calls it so the service knows the screen waits for an answer now.
 void hostapi_waiting();
 // The page of the settings that asks (Cores and ROMs, delete): its text and the keys, or an empty text when it does not ask.
@@ -93,13 +102,7 @@ struct HostWebModel {
     void (*reg_close)(void);
     bool (*reg_is_open)(void);
     int (*reg_json)(char *out, int cap);
-    int (*reg_act)(const char *rid, int what, const char *medium, char *msg, int n);   // 0 probe (is the home medium needed), 1 install/update, 2 download, 3 remove, 4 update all; 0 done, 1 not done, 2 medium needed
-    bool (*reg_can_remove)(const char *rid);
-    const char *(*reg_name)(const char *rid);
-    int (*reg_updates)(void);
-    void (*reg_progress)(bool (*cb)(uint32_t done, uint32_t total, const char *title));
     int (*roms_json)(const char *cor_path, char *out, int cap, int *status);
-    bool (*power)(bool off, const char **why);
     bool (*update_run)(const char *txu_path);                                       // the checked .txu goes to the host update's own flow (it asks at the board)
     int (*cfg_read)(int kind, const char *cor_path, const char *arg, int from, char *out, int cap, int *status);   // host_core_webcfg.h: the named configs and the settings editor of a core
     int (*cfg_op)(int op, const char *cor_path, int entry, const char *a, const char *b, const char *c, const char **why);
@@ -115,9 +118,6 @@ enum { HWR_REGISTRY = 1, HWR_ROMS = 2, HWR_SETTINGS = 3, HWR_CONFIGS = 4, HWR_CS
 bool hostapi_web_read(int kind, const char *query, char *out, int cap, int *status, int *n);
 bool hostapi_fs_changed();
 // T360 B/2 (S3): a question the page raised shows on the screen as well: pending once (its text), open while it waits, answered from the board.
-bool hostapi_webq_pending(char *text, int cap);
-bool hostapi_webq_open();
-void hostapi_webq_answer(bool yes);
 void hostapi_set_version(const char *v);                 // T360: what `hello` names as the host's version (the page shows it); set once at start
 void hostapi_ask(const char *text, int yes_key, int no_key, bool remote = false);
 // A flow of the app as a job (progress, cancel). begin returns false when a flow runs already (the app starts nothing second).

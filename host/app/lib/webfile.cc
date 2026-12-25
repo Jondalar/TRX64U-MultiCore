@@ -53,6 +53,32 @@ const char *webfile_path_why(const char *raw)
     return raw ? (webapi_path_ok(raw, norm, sizeof(norm)) ? "" : "That is not a path of a drive.") : "No path.";
 }
 
+static struct {
+    volatile bool active, cancel, done;
+    char name[96], last[220];
+    volatile uint64_t got, total;
+} g_up;
+bool webfile_up_state(WebUpState *s)
+{
+    if (!g_up.active) {
+        return false;
+    }
+    snprintf(s->name, sizeof(s->name), "%s", g_up.name);
+    s->got = g_up.got;
+    s->total = g_up.total;
+    return true;
+}
+void webfile_up_cancel(void) { g_up.cancel = true; }
+bool webfile_up_finished(char *path, int cap)
+{
+    if (!g_up.done) {
+        return false;
+    }
+    g_up.done = false;
+    snprintf(path, (size_t)cap, "%s", g_up.last);
+    return true;
+}
+
 namespace {
 
 struct Target {
@@ -131,10 +157,18 @@ public:
             return 507;
         }
         made = true;
+        snprintf(g_up.name, sizeof(g_up.name), "%s", t.name);
+        g_up.got = 0;
+        g_up.total = expect;
+        g_up.cancel = false;
+        g_up.active = true;
         return 0;
     }
     int write(const char *d, int n) override
     {
+        if (g_up.cancel) {
+            return 423;                                      // BACK at the board: the request ends, abort() removes the part
+        }
         if (!h || got + (uint64_t)n > expect) {
             return 413;
         }
@@ -142,6 +176,7 @@ public:
             return 507;
         }
         got += (uint64_t)n;
+        g_up.got = got;
         return 0;
     }
     int close() override
@@ -163,6 +198,8 @@ public:
             return 507;
         }
         made = false;
+        snprintf(g_up.last, sizeof(g_up.last), "%s", t.path);
+        g_up.done = true;
         if (g_env.changed) {
             g_env.changed();
         }
@@ -183,6 +220,7 @@ public:
     void free_self() override
     {
         abort();                                             // a request that ended with the part still there (released unfinished)
+        g_up.active = false;
         give(&g_uploading);
         net_delete(this);
     }

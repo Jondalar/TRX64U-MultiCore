@@ -38,6 +38,9 @@ struct Dlg {
     char entry_title[96], entry_sub[140], entry_typed[96], entry_hint[124];
     char pick_title[96], pick_hint[124];
     char pick_label[PICK_MAX][60];
+    char pick_badge[PICK_MAX][40];
+    char pick_msg[96];
+    bool pick_cfg, pick_armed;
     int pick_n, pick_sel;
 };
 
@@ -88,15 +91,6 @@ struct Pend {
 };
 Pend g_pend;
 char g_version[24];
-// T360: a question of the web page's remove (the page's ops are not screen rows, so there is no arm to hold it): the entry as the page named it, asked once
-struct WebPend {
-    bool used, shown;                      // shown: the board's screen has been told (hostapi_webq_pending)
-    int kind;                              // 0 remove an entry of the menu (id), 1 delete a file or folder (path)
-    char id[16];
-    char path[220];
-    char ask[120];
-};
-WebPend g_webq;
 // T360: a job the page asked for that outlives its intent, run by the UI loop after the reply (hostapi_pass) as a job of the service: the add of a core file to the menu (the SHA-256 of
 // a large one takes seconds), or the host update of an uploaded .txu (reg 5, addpath)
 struct WebJob {
@@ -106,6 +100,15 @@ struct WebJob {
     char addpath[220];
 };
 WebJob g_wjob;
+// T360 D13: the settings editor is open in a browser: the board shows a page for it (hostui.cc), BACK there closes it; `beat` is the browser's last "still open"
+struct EditHold {
+    bool on, shown;
+    uint32_t beat;
+    char title[96], path[200];
+};
+EditHold g_eh;
+#define EDIT_HOLD_MS 20000
+char g_hold[8];                            // what the board holds for the browser now: "edit", "upload" or ""; the snapshot names it so the page does not draw the board's page too
 const HostWebModel *g_wm;                  // T360: the page's reads and actions on the host's models (hostdomain.h), set by the app
 uint32_t g_reg_last;                       // when the page last asked for the registry (hostapi_pass lets the client go after a quiet time)
 bool (*g_job_tick)(const char *);          // the screen's line between the chunks of a job (hostapi_set_job_tick)
@@ -600,6 +603,7 @@ public:
                 w.ks("id", id);
                 w.ks("kind", "choice");
                 w.ks("title", g_dlg.pick_label[i]);
+                if (g_dlg.pick_badge[i][0]) w.ks("badge", g_dlg.pick_badge[i]);
                 w.kb("enabled", true);
                 if (i == g_dlg.pick_sel) {
                     w.kb("focused", true);
@@ -742,12 +746,18 @@ public:
             w.ks("kind", "pick");
             w.ks("title", g_dlg.pick_title);
             if (g_dlg.pick_hint[0]) w.ks("hint", g_dlg.pick_hint);
+            if (g_dlg.pick_msg[0]) w.ks("msg", g_dlg.pick_msg);
+            if (g_dlg.pick_cfg) w.kb("cfg", true);
+            if (g_dlg.pick_armed) w.kb("armed", true);
             w.close('}');
         } else if (g_ask_text[0]) {
             w.kopen("modal", '{');
             w.ks("kind", "page");
             w.ks("title", g_ask_text);
             w.close('}');
+        }
+        if (g_hold[0]) {
+            w.ks("hold", g_hold);
         }
         ops_json(w, *g_m);
     }
@@ -1051,84 +1061,49 @@ public:
     // (`refused`, why "The list changed ..."), never applied to another entry.
     static bool jget(const UicIntent &in, const char *key, char *out, int cap) { return uic_json_get(in.args, (int)strlen(in.args), key, out, cap) != 0; }
 
-    // The file operations that the board's screen has no row action for: web.fs.mkdir {path} and rename {path, name}. Copy, move and delete are the board's own (browse.copy, browse.move, browse.delete).
+    // The two file operations that the board's file browser has no row for: web.fs.rename {path} and web.fs.mkdir {path = the folder it goes into}. The board opens its own text
+    // entry (the one F7's rename uses, hostui.cc); what is typed shows on the board and in the page, either side answers, and the name is committed by hostapi_name_commit.
+    // Copy, move and delete are the board's own (browse.copy, browse.move, browse.delete).
     bool web_fs_op(const UicIntent &in, UicReply *r)
     {
         const char *op = in.item + 7;
         if (busy_reading(r)) {
             return true;
         }
-        if (strcmp(owner(), "menu") || g_dlg.kind != DK_NONE || g_flow_on || g_wjob.pending) {
+        if (strcmp(owner(), "menu") || g_dlg.kind != DK_NONE || g_flow_on || g_wjob.pending || g_eh.on || hc_cfgov_is_open()) {
             r->r = UR_BLOCKED;
             snprintf(r->why, sizeof(r->why), "The board is busy with something else: finish it there first.");
             return true;
         }
-        char path[220], name[260], np[260];
+        char path[220], np[220];
         const char *why = "";
-        int st;
-        if (!jget(in, "path", path, sizeof(path))) {
-            r->r = UR_BAD;
-            snprintf(r->why, sizeof(r->why), "A path is needed.");
-            return true;
-        }
-        FoFs &fs = *hostfs_fo();
-        if (!strcmp(op, "mkdir")) {
-            st = webfs_mkdir(fs, path, &why);
-        } else if (!strcmp(op, "rename")) {
-            if (!jget(in, "name", name, sizeof(name))) {
-                r->r = UR_BAD;
-                snprintf(r->why, sizeof(r->why), "A name is needed.");
-                return true;
-            }
-            int idx[BOOT_MAX];
-            const int nref = fo_boot_refs(hc_cfg(), path, idx, BOOT_MAX);
-            st = webfs_rename(fs, path, name, np, sizeof(np), &why);
-            if (!st) {
-                core_touched(path);
-                core_touched(np);
-                for (int k = 0; k < nref; k++) {
-                    hc_lazy_mark(idx[k]);
-                }
-            }
-        } else {
+        const int kind = !strcmp(op, "rename") ? 0 : !strcmp(op, "mkdir") ? 1 : -1;
+        if (kind < 0) {
             r->r = UR_GONE;
             snprintf(r->why, sizeof(r->why), "no such action: %s", in.item);
             return true;
         }
-        if (!st) {
-            hostapi_fs_touched();
+        char probe[240];
+        probe[0] = 0;
+        if (jget(in, "path", path, sizeof(path))) {
+            snprintf(probe, sizeof(probe), kind == 0 ? "%s" : "%s/x", path);
         }
-        r->r = !st ? UR_TAKEN : st == 400 ? UR_BAD : st == 404 ? UR_GONE : st == 423 ? UR_BUSY : UR_REFUSED;
-        snprintf(r->why, sizeof(r->why), "%s", why);
-        return true;
-    }
-
-    // The page's questions of the registry and of F8: asked once on the service (the page and the board show it), the yes runs it (a job, or at once).
-    bool web_ask(UicReply *r, int kind, const char *text, const char *arg)
-    {
-        if (g_pend.used || g_webq.used || g_svc.q_open) {
-            r->r = UR_BUSY;
-            snprintf(r->why, sizeof(r->why), "a confirmation is open already");
-            return false;
+        int st = probe[0] ? webfile_check(probe, np, sizeof(np), &why) : 400;
+        if (kind == 1 && !st) {
+            *strrchr(np, '/') = 0;                                  // the folder the new one goes into
         }
-        UicQuestion q;
-        memset(&q, 0, sizeof(q));
-        snprintf(q.text, sizeof(q.text), "%s", text);
-        snprintf(g_webq.ask, sizeof(g_webq.ask), "%s", text);
-        snprintf(g_webq.path, sizeof(g_webq.path), "%s", arg ? arg : "");
-        g_webq.kind = kind;
-        g_webq.shown = false;
-        g_webq.used = true;
-        q.destructive = true;
-        snprintf(q.def, sizeof(q.def), "no");
-        q.timeout_ms = 60000;
-        if (!uic_ask(&g_svc, q, r->q)) {
-            g_webq.used = false;
-            r->r = UR_BUSY;
-            snprintf(r->why, sizeof(r->why), "a question is open already");
-            return false;
+        FoStat fst;
+        if (!st && kind == 0 && !hostfs_fo()->stat(np, &fst)) {
+            st = 404;
+            why = "That is not there any more.";
         }
-        r->r = UR_ASKED;
+        if (st) {
+            r->r = st == 404 ? UR_GONE : UR_BAD;
+            snprintf(r->why, sizeof(r->why), "%s", why[0] ? why : "A path is needed.");
+            return true;
+        }
+        hc_ui_web_name(kind, np);
+        r->r = UR_TAKEN;
         return true;
     }
 
@@ -1171,70 +1146,66 @@ public:
         return true;
     }
 
-    // The named configs and the core settings of the page: web.cfg.create {id, name, from}, rename {id, name, to}, delete {id, name} (asks), auto {id, name}, set {id, config, key, value}.
-    // The entry is the page's id; the files are the core folder's (host_core_webcfg.cc); the host checks every name and value.
+    // The settings editor of a core (the page's own: the board has no screen for it). web.cfg.set {id, config, key, value} writes one setting; web.cfg.edit {id, open: "1"|"0"} says the
+    // editor is open in the browser: the board shows a page for as long as it is, BACK there closes it, and a browser that stops sending "1" releases the board (EDIT_HOLD_MS).
+    // The entry is the page's id; the files are the core folder's (host_core_webcfg.cc); the host checks every name and value. The configs themselves are the board's overlay.
     bool web_cfg_op(const UicIntent &in, UicReply *r)
     {
         const char *op = in.item + 8;
         if (busy_reading(r)) {
             return true;
         }
-        if (strcmp(owner(), "menu") || g_dlg.kind != DK_NONE || g_flow_on || g_wjob.pending) {
-            r->r = UR_BLOCKED;
-            snprintf(r->why, sizeof(r->why), "The board is busy with something else: finish it there first.");
-            return true;
-        }
-        char id[16], a[CONFIG_NAME_MAX + 8], b[130], c[CONFIG_NAME_MAX + 8], key[64];
-        a[0] = b[0] = c[0] = key[0] = 0;
+        char id[16], b[130], c[CONFIG_NAME_MAX + 8], key[64], open[8];
+        b[0] = c[0] = key[0] = open[0] = 0;
         const int i = jget(in, "id", id, sizeof(id)) ? webapi_find(&hc_cfg(), id) : -1;
         if (i < 0 || !g_wm || !g_wm->cfg_op) {
             r->r = i < 0 ? UR_GONE : UR_BLOCKED;
             snprintf(r->why, sizeof(r->why), i < 0 ? "That entry is not in the list any more. It is read again." : "This host does not offer that.");
             return true;
         }
-        int wop = 0;
-        if (!strcmp(op, "create")) {
-            wop = HWC_CREATE;
-            jget(in, "name", a, sizeof(a));
-            jget(in, "from", b, sizeof(b));
-        } else if (!strcmp(op, "rename")) {
-            wop = HWC_RENAME;
-            jget(in, "name", a, sizeof(a));
-            jget(in, "to", b, sizeof(b));
-        } else if (!strcmp(op, "delete")) {
-            wop = HWC_DELETE;
-            jget(in, "name", a, sizeof(a));
-        } else if (!strcmp(op, "auto")) {
-            wop = HWC_AUTO;
-            jget(in, "name", a, sizeof(a));
-        } else if (!strcmp(op, "set")) {
-            wop = HWC_SET;
-            jget(in, "key", key, sizeof(key));
-            jget(in, "value", b, sizeof(b));
-            jget(in, "config", c, sizeof(c));
-        } else {
+        if (!strcmp(op, "edit")) {
+            jget(in, "open", open, sizeof(open));
+            if (open[0] == '1') {
+                if (!g_eh.on) {
+                    if (strcmp(owner(), "menu") || g_dlg.kind != DK_NONE || g_flow_on || g_wjob.pending || hc_cfgov_is_open()) {
+                        r->r = UR_BLOCKED;
+                        snprintf(r->why, sizeof(r->why), "The board is busy with something else: finish it there first.");
+                        return true;
+                    }
+                    snprintf(g_eh.title, sizeof(g_eh.title), "%s", hc_cfg().e[i].name);
+                    snprintf(g_eh.path, sizeof(g_eh.path), "%s", hc_cfg().e[i].path);
+                    g_eh.on = true;
+                    g_eh.shown = false;
+                    snprintf(g_hold, sizeof(g_hold), "edit");
+                    uic_note(&g_svc);
+                }
+                if (strcmp(g_eh.path, hc_cfg().e[i].path)) {          // another browser has another core's editor open: one person at the board, one editor
+                    r->r = UR_BLOCKED;
+                    snprintf(r->why, sizeof(r->why), "The settings of %s are open in a browser already.", g_eh.title);
+                    return true;
+                }
+                g_eh.beat = g_plat.now_ms ? g_plat.now_ms() : 0;
+            } else if (g_eh.on) {
+                hostapi_edit_hold_end();
+            }
+            r->r = UR_TAKEN;
+            return true;
+        }
+        if (strcmp(op, "set")) {
             r->r = UR_GONE;
             snprintf(r->why, sizeof(r->why), "no such action: %s", in.item);
             return true;
         }
-        if (wop == HWC_DELETE) {                                  // asked on the page and on the board; the yes deletes (hostapi_webq_answer)
-            if (!a[0]) {
-                r->r = UR_BAD;
-                snprintf(r->why, sizeof(r->why), "A config name is needed.");
-                return true;
-            }
-            char t[120];
-            snprintf(t, sizeof(t), "Delete the config %s? The file goes.", a);
-            if (web_ask(r, 7, t, a)) {
-                snprintf(g_webq.id, sizeof(g_webq.id), "%s", id);
-            }
+        if (!g_eh.on && (strcmp(owner(), "menu") || g_dlg.kind != DK_NONE || g_flow_on || g_wjob.pending)) {     // the editor's own hold page is no reason to refuse its saves
+            r->r = UR_BLOCKED;
+            snprintf(r->why, sizeof(r->why), "The board is busy with something else: finish it there first.");
             return true;
         }
+        jget(in, "key", key, sizeof(key));
+        jget(in, "value", b, sizeof(b));
+        jget(in, "config", c, sizeof(c));
         const char *why = "";
-        const int st = g_wm->cfg_op(wop, hc_cfg().e[i].path, i, wop == HWC_SET ? key : a, b, c, &why);
-        if (!st) {
-            hc_ui_list_changed();                               // the number of configs is part of the page's list
-        }
+        const int st = g_wm->cfg_op(HWC_SET, hc_cfg().e[i].path, i, key, b, c, &why);
         r->r = !st ? UR_TAKEN : st == 400 ? UR_BAD : st == 404 ? UR_GONE : UR_REFUSED;
         snprintf(r->why, sizeof(r->why), "%s", why);
         return true;
@@ -1264,12 +1235,6 @@ public:
             return true;
         }
         const BootCfg &c = hc_cfg();
-        char v[96], id[16], rv[16];
-        if (jget(in, "rev", rv, sizeof(rv)) && strtoul(rv, 0, 10) != webapi_menu_rev(&c)) {
-            r->r = UR_REFUSED;
-            snprintf(r->why, sizeof(r->why), "The list changed at the board. It is read again.");
-            return true;
-        }
         if (!strcmp(op, "add")) {                                 // T360: add a core file to the boot menu (F3's A for a path of the page)
             char p[220], np[220];
             const char *why = "";
@@ -1301,51 +1266,8 @@ public:
             r->r = UR_TAKEN;
             return true;
         }
-        int i = -1;
-        i = jget(in, "id", id, sizeof(id)) ? webapi_find(&c, id) : -1;
-        if (i < 0) {
-            r->r = UR_GONE;
-            snprintf(r->why, sizeof(r->why), "That entry is not in the list any more. It is read again.");
-            return true;
-        }
-        r->r = UR_TAKEN;
-        int res = HCR_OK;
-        if (!strcmp(op, "start")) {
-            const int cr = jget(in, "config", v, sizeof(v)) ? 1 : 0;    // absent: the entry's auto config
-            char kind[8];
-            const int k = uic_json_get(in.args, (int)strlen(in.args), "config", kind, sizeof(kind));   // 1 a name, 3 null: no config at all
-            if (cr && k == 3) {
-                hc_ui_web_config_none(c.e[i].path);
-            } else if (cr && v[0]) {
-                if (!hc_cfgov_exists(c.e[i].path, v)) {
-                    r->r = UR_GONE;
-                    snprintf(r->why, sizeof(r->why), "That entry has no config of that name.");
-                    return true;
-                }
-                hc_ui_web_config(c.e[i].path, v);
-            } else if (cr) {
-                hc_ui_web_config_none(c.e[i].path);
-            } else {
-                hc_ui_web_config("", "");
-            }
-            UicIntent sub;
-            memset(&sub, 0, sizeof(sub));
-            sub.kind = UD_OP;
-            snprintf(sub.item, sizeof(sub.item), "web.start");
-            snprintf(sub.target, sizeof(sub.target), "#%d", i);
-            do_op(sub, r);
-            if (r->r != UR_TAKEN && r->r != UR_ASKED) {
-                hc_ui_web_config("", "");                           // refused: nothing stays armed
-            }
-            return true;
-        } else {
-            r->r = UR_GONE;
-            snprintf(r->why, sizeof(r->why), "no such action: %s", in.item);
-            return true;
-        }
-        if (res == HCR_SAVE_FAILED) {
-            snprintf(r->why, sizeof(r->why), "Done in memory, but the menu file could not be written.");
-        }
+        r->r = UR_GONE;
+        snprintf(r->why, sizeof(r->why), "no such action: %s", in.item);
         return true;
     }
 
@@ -1515,13 +1437,6 @@ public:
     // ---- questions ------------------------------------------------------------------------------------------------------------------
     bool question(UicQuestion *q) override
     {
-        if (g_webq.used) {                                      // T360: the page's remove: the service shows it on the page and on the screen until it is answered
-            snprintf(q->text, sizeof(q->text), "%s", g_webq.ask);
-            q->destructive = true;
-            snprintf(q->def, sizeof(q->def), "no");
-            q->timeout_ms = 60000;
-            return true;
-        }
         if (g_pend.used) {
             snprintf(q->text, sizeof(q->text), "%s", g_pend.ask);
             q->destructive = true;
@@ -1561,21 +1476,6 @@ public:
     void answer(const char *choice) override
     {
         bool yes = !strcmp(choice, "yes");
-        if (g_webq.used) {                                      // T360: the page's delete of a named config (the board's config overlay has no row for the page's files yet): the entry (id) and the name (path) the question held
-            g_webq.used = false;
-            if (!yes) {
-                hostapi_note("Cancelled. Nothing was changed.", false);
-                return;
-            }
-            const int ei = webapi_find(&hc_cfg(), g_webq.id);
-            const char *why = "";
-            const int st = ei >= 0 && g_wm && g_wm->cfg_op ? g_wm->cfg_op(HWC_DELETE, hc_cfg().e[ei].path, ei, g_webq.path, "", "", &why) : 404;
-            if (!st) {
-                hc_ui_list_changed();
-            }
-            hostapi_note(st == 0 ? "Config deleted." : (why && why[0] ? why : "Not deleted: the list changed at the board."), st != 0);
-            return;
-        }
         if (g_pend.used) {
             Pend p = g_pend;
             g_pend.used = false;
@@ -2122,6 +2022,24 @@ void hostapi_pick(const char *title, const char *const *labels, int n, int sel, 
         snprintf(g_dlg.pick_label[i], sizeof(g_dlg.pick_label[i]), "%s", labels[i]);
     }
     g_dlg.pick_sel = sel;
+    g_dlg.pick_cfg = false;
+    g_dlg.pick_armed = false;
+    g_dlg.pick_msg[0] = 0;
+    memset(g_dlg.pick_badge, 0, sizeof(g_dlg.pick_badge));
+    if (g_up) uic_note(&g_svc);
+}
+
+void hostapi_pick_cfg(const char *const *badges, const char *msg, bool armed)
+{
+    if (g_dlg.kind != DK_PICK) {
+        return;
+    }
+    g_dlg.pick_cfg = true;
+    g_dlg.pick_armed = armed;
+    snprintf(g_dlg.pick_msg, sizeof(g_dlg.pick_msg), "%s", msg ? msg : "");
+    for (int i = 0; i < g_dlg.pick_n; i++) {
+        snprintf(g_dlg.pick_badge[i], sizeof(g_dlg.pick_badge[i]), "%s", badges && badges[i] ? badges[i] : "");
+    }
     if (g_up) uic_note(&g_svc);
 }
 
@@ -2153,17 +2071,6 @@ void hostapi_grant_answer(bool yes)
     }
 }
 
-// T360 B/2 (S3): a question the page raised (remove an entry, delete a file) shows on the board's screen too; an answer at either place closes it at the other.
-bool hostapi_webq_pending(char *text, int cap)
-{
-    if (!g_up || !g_webq.used || g_webq.shown) {
-        return false;
-    }
-    g_webq.shown = true;
-    snprintf(text, (size_t)cap, "%s", g_webq.ask);
-    return true;
-}
-
 static volatile uint32_t g_fs_gen;
 void hostapi_fs_touched() { g_fs_gen = g_fs_gen + 1; }
 bool hostapi_fs_changed()
@@ -2175,28 +2082,80 @@ bool hostapi_fs_changed()
     return c;
 }
 
-bool hostapi_webq_open() { return g_up && g_webq.used; }
-
-void hostapi_webq_answer(bool yes)
-{
-    if (!g_up || !g_webq.used) {
-        return;
-    }
-    UicIntent in;
-    memset(&in, 0, sizeof(in));
-    in.kind = UD_ANSWER;
-    in.local = true;
-    uic_hold(&g_svc);
-    snprintf(in.q, sizeof(in.q), "%s", g_svc.q_id);
-    uic_release(&g_svc);
-    snprintf(in.choice, sizeof(in.choice), "%s", yes ? "yes" : "no");
-    UicReply r;
-    uic_local(&g_svc, in, &r);
-}
-
 bool hostapi_revoke_web_access()
 {
     return g_up && uic_revoke(&g_svc);
+}
+
+// T360 D13: the settings editor that is open in a browser. The UI loop asks each pass; a new hold is drawn once (true), the page's heartbeat keeps it, and it ends when the browser stops
+// (EDIT_HOLD_MS), when the page closes it (web.cfg.edit open 0) or when BACK is pressed at the board (hostapi_edit_hold_end by the screen).
+bool hostapi_edit_hold(char *title, int cap, bool *fresh)
+{
+    if (!g_up || !g_eh.on) {
+        return false;
+    }
+    if (g_plat.now_ms && g_plat.now_ms() - g_eh.beat > EDIT_HOLD_MS) {
+        hostapi_edit_hold_end();
+        return false;
+    }
+    snprintf(title, (size_t)cap, "%s", g_eh.title);
+    *fresh = !g_eh.shown;
+    g_eh.shown = true;
+    return true;
+}
+
+void hostapi_edit_hold_end()
+{
+    if (!g_eh.on) {
+        return;
+    }
+    g_eh.on = false;
+    g_eh.shown = false;
+    if (!strcmp(g_hold, "edit")) {
+        g_hold[0] = 0;
+    }
+    if (g_up) {
+        uic_note(&g_svc);
+    }
+}
+
+void hostapi_hold(const char *kind)
+{
+    const char *k = kind ? kind : "";
+    if (strcmp(g_hold, k) && (!g_eh.on || !*k)) {
+        snprintf(g_hold, sizeof(g_hold), "%s", k);
+        if (g_up) {
+            uic_note(&g_svc);
+        }
+    }
+}
+
+// The name the person typed in the board's text entry for a rename or a new folder of the page (hostui.cc): done here, with the page's rules. 0, or the status with a sentence.
+int hostapi_name_commit(int kind, const char *path, const char *name, const char **why)
+{
+    FoFs &fs = *hostfs_fo();
+    int st;
+    if (kind == 0) {
+        char np[260];
+        int idx[BOOT_MAX];
+        const int nref = fo_boot_refs(hc_cfg(), path, idx, BOOT_MAX);
+        st = webfs_rename(fs, path, name, np, sizeof(np), why);
+        if (!st) {
+            core_touched(path);
+            core_touched(np);
+            for (int k = 0; k < nref; k++) {
+                hc_lazy_mark(idx[k]);
+            }
+        }
+    } else {
+        char p[260];
+        snprintf(p, sizeof(p), "%s%s%s", path, !strcmp(path, "/") || !path[0] || path[strlen(path) - 1] == '/' ? "" : "/", name);
+        st = webfs_mkdir(fs, p, why);
+    }
+    if (!st) {
+        hostapi_fs_touched();
+    }
+    return st;
 }
 
 void hostapi_ask(const char *text, int yes_key, int no_key, bool remote)

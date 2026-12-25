@@ -77,15 +77,10 @@ void group(char *out, int n, uint32_t v)
     out[o] = 0;
 }
 
-bool (*g_web_prog)(uint32_t done, uint32_t total, const char *title);       // T360: the page's job sees the bytes of a download and may cancel it
 int prog_cb(void *, uint32_t done, uint32_t total)
 {
     g_pdone = done;
     g_ptotal = total;
-    if (g_web_prog && g_web_prog(done, total, g_ptitle)) {
-        g_cancelled = true;
-        return 1;
-    }
     const uint32_t t = now();
     if (done == 0 || done >= total || t - g_pdrawn >= 150) {      // a frame costs more than a chunk: at most every 150 ms, the first and the last always
         paint();
@@ -1069,8 +1064,6 @@ void hc_dl_resume(void)
 // ---- T360: the page's F5 --------------------------------------------------------------------------------------------------------------------------
 // The page uses the same client and the same rows as the board's F5 (this file's state), on the UI task, whatever view the board shows. Not while the board is on F5 itself (the
 // caller checks): one list, one reader. The client is held while the page needs it and let go by hc_dl_web_close (the page leaves F5/F1, or hostapi_pass after a quiet time).
-void hc_dl_web_set_progress(bool (*cb)(uint32_t, uint32_t, const char *)) { g_web_prog = cb; }
-
 bool hc_dl_web_open(bool read)
 {
     if (g_rd) {
@@ -1219,76 +1212,3 @@ int hc_dl_web_live(char *out, int cap)
     return ok ? p : -1;
 }
 
-// What the page may ask of a row: 1 install (an installed core with a newer entry is updated), 2 download only, 3 remove (after the page's question), 4 update all (id ignored).
-// Runs the client's action on this task, with the progress through the hook above. Returns an HcDl result: 0 done, 1 refused (msg says why), 2 the home medium is needed (msg lists them).
-int hc_dl_web_act(const char *rid, int what, const char *medium, char *msg, int n)
-{
-    msg[0] = 0;
-    if (!g_rc || g_rd || g_state != HDL_LIST) {
-        snprintf(msg, (size_t)n, "The registry list is not ready.");
-        return 1;
-    }
-    if (what == 4) {
-        update_all();
-        snprintf(msg, (size_t)n, "%s", g_note);
-        return g_note_tone == HCT_OK ? 0 : 1;
-    }
-    const int row = web_find_row(rid);
-    if (row < 0) {
-        snprintf(msg, (size_t)n, "That row is not in the list any more.");
-        return 1;
-    }
-    if (what == 3) {
-        char name[RC_NAME_MAX];
-        copy(name, sizeof(name), name_of(row));
-        RcOutcome o;
-        memset(&o, 0, sizeof(o));
-        g_cancelled = false;
-        const RcResult r = g_rc->remove(row, &o);
-        menu_changed();
-        if (r != RCR_OK) {
-            fail_note(name, r, o);
-        } else {
-            snprintf(g_note, sizeof(g_note), "%s removed; its folder stays", name);
-            g_note_tone = HCT_OK;
-        }
-        snprintf(msg, (size_t)n, "%s", g_note);
-        return r == RCR_OK ? 0 : 1;
-    }
-    char home[RC_MEDIUM_MAX];
-    if (g_rc->home(home, sizeof(home)) == RCR_HOME_ASK) {
-        if (medium && medium[0]) {
-            g_rc->set_home(medium);
-        } else {
-            char list[96];
-            list[0] = 0;
-            char m[6][12];
-            const int k = g_e.media ? g_e.media(g_e.ctx, m, 6) : 0;
-            for (int i = 0; i < k; i++) {
-                snprintf(list + strlen(list), sizeof(list) - strlen(list), "%s%s", i ? "," : "", m[i]);
-            }
-            snprintf(msg, (size_t)n, "%s", list);
-            return 2;
-        }
-    }
-    g_note[0] = 0;
-    act(row, what == 2 ? 2 : 1);
-    snprintf(msg, (size_t)n, "%s", g_note);
-    return g_note_tone == HCT_OK ? 0 : 1;                           // a cancelled download is not done
-}
-
-bool hc_dl_web_can_remove(const char *rid)
-{
-    const int row = web_find_row(rid);
-    return row >= 0 && (g_rc->row(row).flags & RCF_INSTALLED) && (!g_rc->has_entry(row) || g_rc->entry_of(row).kind != RCK_HOST);
-}
-
-const char *hc_dl_web_name(const char *rid)
-{
-    static char nm[RC_NAME_MAX];
-    const int row = web_find_row(rid);
-    copy(nm, sizeof(nm), row >= 0 ? name_of(row) : "");
-    return nm;
-}
-
-int hc_dl_web_update_count(void) { return g_rc && g_state == HDL_LIST ? g_rc->update_count() : 0; }

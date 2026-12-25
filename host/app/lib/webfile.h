@@ -30,6 +30,17 @@ bool webfile_name_ok(const char *name);
 // Why a path of the page is no file to read or write ("" when it is fine): the path rules above, a volume and a folder, the secrets.
 const char *webfile_path_why(const char *path);
 
+// T360 D13: the upload that runs now, for the board's screen (it shows the name and a bar, and BACK there cancels it). Written by the network task, read by the UI task: single words,
+// a stale read only shows an old number for one pass. A cancel makes the next write fail (423); the page's request ends with that status.
+struct WebUpState {
+    char name[96];
+    uint64_t got, total;
+};
+bool webfile_up_state(WebUpState *s);                    // an upload is running (its first byte is announced): the file's name and the bytes so far
+void webfile_up_cancel(void);
+// A finished upload under its real name, once: the final path (the board's browser reads its rows again and selects it). False when none finished since the last call.
+bool webfile_up_finished(char *path, int cap);
+
 // The checks of a file or folder path the page names (the rules above, no drive-level path): 0, or 400 / 403 with *why. `out` is the normalised path.
 int webfile_check(const char *raw, char *out, int cap, const char **why);
 

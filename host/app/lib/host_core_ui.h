@@ -73,6 +73,10 @@ HcJob *hc_rename_job(const HcFlowEnv &flow, const HcRenameEnv &re, int entry);
 // The argument of the old web page's picture command (web.video): set just before the intent is queued.
 void hc_ui_web_arg(int a);
 void hc_ui_web_config_none(const char *path);               // T360: the web start of the entry at `path` takes no config at all, not even its auto config (once; nothing is written)
+// T360 D13: the page's rename of a file (kind 0, path = the file) and new folder (kind 1, path = the folder it goes into) open the board's own text entry, the one F7's rename uses. `commit`
+// takes what was typed (0 done, else a status and a sentence for the entry's message line); the entry stays open on a refusal.
+void hc_ui_set_web_name(int (*commit)(int kind, const char *path, const char *name, const char **why));
+void hc_ui_web_name(int kind, const char *path);
 void hc_ui_set_revoke(bool (*fn)(void));                 // T360: what F8 > Remove all web access calls after its question (null: no service)
 void hc_ui_web_add_progress(void (*cb)(uint32_t done, uint32_t total, void *ctx), void *ctx);   // T360: the hash of the added core in slices
 bool hc_ui_web_add(const char *path, char *msg, int cap);   // T360: the page adds the file at `path` to the boot menu as F3's A does; false with the sentence in msg

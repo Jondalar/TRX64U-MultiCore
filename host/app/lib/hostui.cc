@@ -2,6 +2,7 @@
 #include "boardinfo.h"
 #include "drawgate.h"
 #include "hostdomain.h"
+#include "webfile.h"
 #include "hostdecl.h"
 #include "host_core.h"
 #include "host_core_cfgov.h"
@@ -2926,6 +2927,11 @@ static void wifi_pick_show(const HcWifiPick &p, bool fresh)
     }
     hostapi_pick(p.title, labels, p.n < HCW_PICK_MAX ? p.n : HCW_PICK_MAX, p.sel, p.sub);
     if (p.cfgov) {
+        const char *badges[HCW_PICK_MAX];
+        for (int i = 0; i < p.n && i < HCW_PICK_MAX; i++) {
+            badges[i] = p.item[i].c[0] ? p.item[i].c : p.item[i].b;       // "auto", or what a patch row says ("Patch", why it is greyed)
+        }
+        hostapi_pick_cfg(badges, p.msg, hc_cfgov().ask != 0);
         if (fresh) {
             TrxPage page(oc_root);
             oc_fill(p);
@@ -3960,33 +3966,98 @@ static void confirm_grant(const char *code)
     hc_ui_changed();
 }
 
-// T360 B/2 (S3): a question the page raised (remove an entry, delete a file) is on the screen as well. RETURN yes, any other key no; an answer on the page closes it here.
-static void confirm_webq(const char *ask)
+// ---- T360 D13: what the board holds while the browser works ------------------------------------------------------------------------------------------------
+// The settings editor open in a browser, and an upload that runs: the board shows a page with it (the page of F5's reads, fm_draw) and BACK there ends it. Not a modal loop: each pass of the
+// main loop looks (web_hold_poll), the keys come through on_key (web_hold_key), the service and every other task go on. 1 the editor, 2 an upload.
+static struct { int kind; uint32_t drawn; } wh;
+static bool sj_active(void);
+#ifndef HOSTUI_RENDER_TEST
+static void web_hold_page(const char *title, const char *l0, const char *l1, const char *hint, int bar, const char *pct, bool force)
 {
-    char txt[200];
-    snprintf(txt, sizeof(txt), "%s RETURN allows it, any other key cancels.", ask);
-    if (cf_root) {
-        {
-            TrxPage page(cf_root);
-            trx_lbl_set(cf_title, "A browser asks");
-            trx_lbl_set(cf_text, txt);
-        }
-        trx_lv_handler();
-    }
-    int k = -1;
-    for (int i = 0; i < 3100 && hostapi_webq_open() && (k = host_getch()) < 0; i++) {        // 60 s: the service ends the question itself
-        vTaskDelay(20);
-        hostapi_pump();
-    }
-    if (cf_root) {
-        trx_page_hide(cf_root);
-        trx_lv_handler();
-    }
-    if (k >= 0 && hostapi_webq_open()) {
-        hostapi_webq_answer(k == KEY_RETURN);
-    }
-    hc_ui_changed();
+    FmPage pg;
+    memset(&pg, 0, sizeof(pg));
+    snprintf(pg.title, sizeof(pg.title), "%s", title);
+    pg.border = C_HOST;
+    snprintf(pg.line[0], sizeof(pg.line[0]), "%s", l0);
+    pg.lcol[0] = C_INK;
+    snprintf(pg.line[1], sizeof(pg.line[1]), "%s", l1);
+    pg.lcol[1] = C_MUTED;
+    pg.bar = bar;
+    snprintf(pg.pct, sizeof(pg.pct), "%s", pct);
+    snprintf(pg.hint, sizeof(pg.hint), "%s", hint);
+    fm_draw(pg, force);
+    trx_lv_handler();
 }
+static void web_hold_poll(void)
+{
+    if (sj_active() || fmt_active || hostapi_flow_running()) {
+        return;                                                 // another page of the board is up: nothing is drawn over it (an upload goes on without it)
+    }
+    char title[96], sel[220];
+    bool fresh = false;
+    WebUpState us;
+    const bool ed = hostapi_edit_hold(title, sizeof(title), &fresh);
+    const bool up = !ed && webfile_up_state(&us);
+    const int want = ed ? 1 : up ? 2 : 0;
+    if (want != wh.kind) {
+        if (wh.kind) {
+            fm_close();
+            need_full = true;
+        }
+        wh.kind = want;
+        wh.drawn = 0;
+        hostapi_hold(want == 1 ? "edit" : want == 2 ? "upload" : 0);
+    }
+    if (!want && webfile_up_finished(sel, sizeof(sel))) {         // an upload ended (seen or not: a small one is over within a pass): the rows are read again and the new file is the cursor's, here as in the page
+        const char *bn = strrchr(sel, '/');
+        if (hc_nav().view == HCV_BROWSE && hc_nav().br_mode == HCB_NORMAL) {
+            browse_load();
+            for (int i = 0; bn && i < hc_nav().bn; i++) {
+                if (!strcmp(hc_nav().bl[i].name, bn + 1)) {
+                    hc_nav_set_bsel(i);
+                    break;
+                }
+            }
+            need_full = true;
+        }
+    }
+    if (!want) {
+        return;
+    }
+    const uint32_t t = now_ms();
+    if (want == 1 && !wh.drawn) {
+        char l0[140];
+        snprintf(l0, sizeof(l0), "Settings of %s are open in the browser.", title);
+        web_hold_page("Settings in the browser", l0, "Close them there, or go back here.", "<- or ESC closes them", -1, "", true);
+        wh.drawn = t | 1;
+    } else if (want == 2 && (!wh.drawn || t - wh.drawn >= 200)) {
+        char l0[140], pct[16];
+        snprintf(l0, sizeof(l0), "%s", us.name);
+        const int bar = us.total ? (int)(us.got * 100 / us.total) : 0;
+        snprintf(pct, sizeof(pct), "%d %%", bar);
+        web_hold_page("Upload from the browser", l0, "The browser sends this file to the folder open here.", "<- or ESC cancels", bar, pct, !wh.drawn);
+        wh.drawn = t | 1;
+    }
+}
+// A key while the board holds a page: BACK ends the editor's hold or cancels the upload; every other key is spent on the page.
+static bool web_hold_key(int k)
+{
+    if (!wh.kind) {
+        return false;
+    }
+    if (k == KEY_ESCAPE || k == KEY_LEFT || k == KEY_BREAK) {
+        if (wh.kind == 1) {
+            hostapi_edit_hold_end();
+        } else {
+            webfile_up_cancel();
+        }
+    }
+    return true;
+}
+#else
+static void web_hold_poll(void) { }
+static bool web_hold_key(int) { return false; }
+#endif
 
 // ---- T203: the start log (startfile.h) ---------------------------------------------------------------------------------------
 // The record is kept in RAM during the start and written once, when the decision is made; a later event (a key or the network
@@ -4992,6 +5063,9 @@ static bool foot_fits_line(const char *base, const char *with)
 // intent (host_core_ui.cc); this is what is left to do on the screen afterwards.
 static void on_key(int k)
 {
+    if (web_hold_key(k)) {
+        return;
+    }
     HcUiResult r;
     const bool from_usb = g_key_usb;                       // set by the getch that returned this key, only for a key of the USB keyboard (web and REST keys, the matrix: false)
     g_key_usb = false;
@@ -5683,12 +5757,11 @@ static void ue_flow(void *, int kind, const char *arg, int index)
 }
 // T239.4.2 S24: the host update F5 downloaded and checked goes to the update flow of a .txu (it asks before it writes)
 static void dl_update_txu(void *, const char *path) { sj_start(SJ_UPDATE, path); }
-// T360: the page's models (hostdomain.h HostWebModel): F5's client and rows, a core's ROM needs, power and the host update, on this task
+// T360: the page's models (hostdomain.h HostWebModel): F5's client and rows, a core's ROM needs and the host update, on this task
 static bool wm_view_busy(void) { return have_ui && nv.view == V_DOWNLOAD; }
-static bool wm_power(bool off, const char **why) { return ue_power(0, off, why); }
 static bool wm_update(const char *path) { sj_start(SJ_UPDATE, path); return true; }
-static const HostWebModel web_model = { wm_view_busy, hc_dl_web_open, hc_dl_web_close, hc_dl_web_open_now, hc_dl_web_json, hc_dl_web_act, hc_dl_web_can_remove, hc_dl_web_name,
-                                        hc_dl_web_update_count, hc_dl_web_set_progress, hc_web_roms_json, wm_power, wm_update, hc_web_cfg_read, hc_web_cfg_op, hc_web_set_tab, hc_web_tab_title, hc_ui_web_add_progress, hc_dl_web_select, hc_dl_web_live };
+static const HostWebModel web_model = { wm_view_busy, hc_dl_web_open, hc_dl_web_close, hc_dl_web_open_now, hc_dl_web_json,
+                                        hc_web_roms_json, wm_update, hc_web_cfg_read, hc_web_cfg_op, hc_web_set_tab, hc_web_tab_title, hc_ui_web_add_progress, hc_dl_web_select, hc_dl_web_live };
 static bool dl_locked(void *)                                  // #499: asked before the host update is downloaded
 {
     const FlashAsk a = flashprot_ask(flashprot_is_locked(), flashprot_enabled(), g_once_arm);
@@ -5800,6 +5873,7 @@ void hostui_run(void)
 #ifndef HOSTUI_RENDER_TEST
     hostapi_set_version(APP_VERSION_STRING);
     hostapi_set_job_tick(web_job_tick);
+    hc_ui_set_web_name(hostapi_name_commit);
     hc_ui_set_revoke(hostapi_revoke_web_access);
     hostapi_set_web_model(&web_model);
     hostapi_init(hc_model(), hostapi_board_platform());      // T192 D21: the service of the host; its routes are served once the network is up (web_pump)
@@ -5830,13 +5904,7 @@ void hostui_run(void)
                 redraw_pending = true;
             }
         }
-        {
-            char wq[160];
-            if (hostapi_webq_pending(wq, sizeof(wq))) {
-                confirm_webq(wq);
-                redraw_pending = true;
-            }
-        }
+        web_hold_poll();
         if (hostapi_fs_changed() && hc_nav().view == HCV_BROWSE && hc_nav().br_mode == HCB_NORMAL) {      // T360: the page changed a file: the rows on the screen are read anew (the cursor stays)
             browse_load();
             need_full = true;

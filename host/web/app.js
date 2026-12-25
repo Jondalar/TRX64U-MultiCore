@@ -131,12 +131,13 @@ function selectRow(kind, id, extra) {                               // a click o
   board(extra)
 }
 // The dialogs of the board in the page's look: its pages (with progress), its text entry, its pick list. Either side answers; the first answer closes both (the board's state is what is drawn).
+const SPECIAL_ROW = /^(No config|Boot safe graphics mode|Start with default settings|Start with its settings)$/
 let bd, bdSig = ''
 function boardDialog() {
   const b = net.snap, m = b?.modal
   if (!bd) { bd = document.createElement('dialog'); bd.className = 'manager'; bd.id = 'bd'; document.body.append(bd); bd.addEventListener('cancel', e => { e.preventDefault(); board({ do: 'back' }) }) }
-  if (!m || net.conn !== 'online') { if (bd.open) bd.close(); bdSig = ''; return }
-  const sig = JSON.stringify([m.kind, m.title, m.lines, m.hint, m.msg, m.bar, m.pct, m.sub, m.typed === undefined ? null : 1, m.kind === 'pick' ? (b.items || []).map(i => i.title + i.focused) : ''])
+  if (!m || b.hold || net.conn !== 'online') { if (bd.open) bd.close(); bdSig = ''; return }                 // b.hold: the board's page says the browser works on it (the editor, an upload): the page shows that itself
+  const sig = JSON.stringify([m.kind, m.title, m.lines, m.hint, m.msg, m.bar, m.pct, m.sub, m.typed === undefined ? null : 1, m.kind === 'pick' ? [m.armed, (b.items || []).map(i => i.title + i.focused + (i.badge || ''))] : ''])
   const typedNow = m.typed ?? ''
   if (sig === bdSig) { const f = bd.querySelector('input'); if (f && f !== document.activeElement && f.value !== typedNow) f.value = typedNow; return }
   bdSig = sig
@@ -146,7 +147,12 @@ function boardDialog() {
   if (m.msg) h += `<p class="warn">${esc(m.msg)}</p>`
   if (m.bar >= 0 && m.kind === 'progress') h += `<progress value="${m.bar}" max="100"></progress> <span class="meta">${esc(m.pct || '')}</span>`
   if (m.typed !== undefined) h += `<input id="bdtext" aria-label="${esc(m.title || 'Text')}" autocomplete="off" value="${esc(typedNow)}">`
-  if (m.kind === 'pick') h += (b.items || []).map(i => `<div class="row pad"><span>${esc(i.title)}</span>${btn('bpick', i.focused ? 'Chosen' : 'Choose', i.id, i.focused ? 'primary' : 'start')}</div>`).join('')
+  if (m.kind === 'pick') h += (b.items || []).map(i => {
+    const special = SPECIAL_ROW.test(i.title) || /patch/i.test(i.badge || '') || (i.badge && i.badge !== 'auto'), cfgRow = m.cfg && !special && !/^(No config)$/.test(i.title)
+    const tools = !m.cfg ? btn('bpick', i.focused ? 'Chosen' : 'Choose', i.id, i.focused ? 'primary' : 'start')
+      : btn('bpick', '▶ Start', i.id, 'start') + (cfgRow ? btn('bcfg', i.badge === 'auto' ? 'Clear auto' : 'Make auto', i.id + '\na', 'start') + btn('bcfg', 'Rename', i.id + '\nr', 'start') + btn('bcfg', i.focused && m.armed ? 'Delete: press again' : 'Delete', i.id + '\ndel', 'start warn') + btn('bcfgset', 'Settings', i.title, 'start') : '')
+    return `<div class="row pad ${i.focused ? 'selected' : ''}"><span>${esc(i.title)}${i.badge ? `<span class="tag">${esc(i.badge)}</span>` : ''}</span><div class="tools">${tools}</div></div>`
+  }).join('') + (m.cfg ? `<div class="row pad"><span>Saved settings of the core</span><div class="tools">${btn('bcfgset', 'Settings', '', 'start')}</div></div>` : '')
   if (m.hint) h += `<p class="meta">${esc(m.hint)}</p>`
   h += `<div class="tools">${m.kind === 'progress' ? btn('bkey', 'Cancel (ESC)', 'esc', 'start') : btn('bkey', m.typed !== undefined || m.kind === 'pick' ? 'OK (RETURN)' : 'Yes (RETURN)', 'ret', 'primary') + btn('bback', m.kind === 'pick' || m.typed !== undefined || !b.dialog ? 'Cancel (ESC)' : 'No', '', 'start')}</div>`
   bd.innerHTML = h
@@ -234,7 +240,7 @@ function wantRoms(n) {
 }
 function editor(n) {
   const i = index(n.id)
-  return `<div class="tools">${btn('cfgmanage', 'Configs and settings', n.id)}</div>
+  return `<div class="tools">${btn('configs', 'Configs and settings', n.id)}</div>
  <div class="tools">${btn('rename', 'Rename', n.id)}${btn('up', '↑ Up', n.id, '', i <= 0)}${btn('down', '↓ Down', n.id, '', i === S.menu.entries.length - 1)}</div>
  <div class="tools">${btn('default', S.menu.def === n.id ? 'Clear default' : 'Set as default', n.id)}${btn('remove', 'Remove', n.id, 'warn')}</div>`
 }
@@ -320,39 +326,18 @@ function modal(heading, body, okLabel, done) {
   if (!dialog.open) dialog.showModal()
   dialog.querySelector('input')?.focus()
 }
-dialog.addEventListener('close', () => { dialog.className = ''; render() })
+dialog.addEventListener('close', () => { dialog.className = ''; if (S.ed) { editRelease(); S.ed = null }; render() })
 
-// ---- configs of a core (F1: start with one; F7: manage them) and the settings editor ----------------------------------------------------------------
-// The files are the core's own (<core folder>/configs/<name>.cfg, 4.11); the host checks every name and every value, the page shows what it answers.
-async function configs(id, mode) {
-  const n = entry(id)
-  if (!n) return
-  S.cfgId = id; S.cfgMode = mode
-  let c
-  try { c = await get('/v1/web/configs?id=' + encodeURIComponent(id)) } catch (e) { return fail(e) }
-  S.cfg = c
-  const edit = mode === 'edit'
-  const rows = c.names.map(x => `<div class="row pad"><span>${esc(x.n)}${x.n === c.auto ? '<span class="tag">Auto</span>' : ''}${x.legacy ? ' <small>media only</small>' : ''}</span><div class="tools">${edit
-    ? btn('cfgauto', x.n === c.auto ? 'Clear auto' : 'Make auto', x.n, 'start') + btn('cfgedit', 'Settings', x.n, 'start', x.legacy) + btn('cfgrename', 'Rename', x.n, 'start') + btn('cfgdelete', 'Delete', x.n, 'start warn')
-    : btn('once', '▶ Start', id + '\ncfg:' + x.n, 'start')}</div></div>`).join('')
-  dialog.className = 'manager'
-  dialog.innerHTML = `<h2>${edit ? 'Configs of ' + esc(n.name) : 'Start ' + esc(n.name) + ' with'}</h2>
- ${edit ? '' : row('Its auto config, or none if it has none', btn('once', '▶ Start', id + '\nauto', 'start')) + row('No config, for this start only', btn('once', '▶ Start', id + '\nnone', 'start'))}
- ${c.firmware ? '<p class="meta">A firmware file has no configs.</p>' : rows || '<p class="meta">This core has no configs yet.</p>'}
- ${edit && !c.firmware ? `<div class="row pad"><span>Saved settings of the core${c.saved ? '' : ' <small>(none yet)</small>'}</span><div class="tools">${btn('cfgedit', 'Settings', '', 'start')}${btn('cfgcreate', 'New config from them', '', 'start', !c.saved)}</div></div>` : ''}
- <p class="meta">${edit ? 'A config is a full copy of the core settings and its media. At most ' + c.max + ' per core. A start with a config does not change the saved settings.' : 'The auto config is not changed by a start from here.'}</p>
- <div class="tools">${btn('close', 'Close')}</div>`
-  if (!dialog.open) dialog.showModal()
-}
-async function cfgDo(item, args, ok) {                          // a change of the configs: the answer, then the list again
-  const r = await act(item, { id: S.cfgId, ...args }, ok)
-  await pause(300)
-  if (S.cfgId && !S.error) configs(S.cfgId, S.cfgMode)
-  return r
-}
-
+// ---- the configs of a core are the board's overlay (boardDialog above); the settings editor is the page's own and holds a page of the board while it is open ---------------------------
+// The files are the core's own (<core folder>/configs/<name>.cfg, 4.11); the host checks every name and every value, the page shows what it answers. While the editor is open the page tells the
+// board every 5 s (web.cfg.edit): the board shows "Settings of <core> are open in the browser", BACK there closes the editor here, and a browser that goes away releases the board after 20 s.
+let editT
+const editRelease = () => { clearTimeout(editT); editT = null; if (S.cfgId) op('web.cfg.edit', { id: S.cfgId, open: '0' }).catch(() => {}) }
+const editBeat = () => { op('web.cfg.edit', { id: S.cfgId, open: '1' }).then(r => { if (r.r !== 'taken') { toast(r.why || 'The board is busy.'); closeEditor() } }).catch(fail); editT = setTimeout(editBeat, 5000) }
+function closeEditor() { editRelease(); S.ed = null; if (dialog.open) dialog.close() }
 async function settingsEditor(cfg) {
-  const E = S.ed = { cfg, rows: [], edits: {}, ro: '', known: true, why: '' }
+  const E = S.ed = { cfg, rows: [], edits: {}, ro: '', known: true, why: '', t0: Date.now() }
+  if (!editT) { const r = await op('web.cfg.edit', { id: S.cfgId, open: '1' }).catch(e => ({ r: 'bad', why: e.why })); if (r.r !== 'taken') { S.ed = null; return toast(r.why || 'The board is busy with something else: finish it there first.') }; editT = setTimeout(editBeat, 5000) }
   dialog.className = 'manager'
   dialog.innerHTML = '<h2>Loading settings…</h2>'
   if (!dialog.open) dialog.showModal()
@@ -364,7 +349,7 @@ async function settingsEditor(cfg) {
       if (!x.cset.next) break
       from = x.cset.next
     }
-  } catch (e) { fail(e); return configs(S.cfgId, 'edit') }
+  } catch (e) { fail(e); return closeEditor() }
   drawEditor()
 }
 function drawEditor() {
@@ -382,7 +367,7 @@ function drawEditor() {
   dialog.innerHTML = `<h2>${esc(n?.name || '')} · ${E.cfg ? 'config ' + esc(E.cfg) : 'saved settings'}</h2>` + (!E.known ? `<p class="meta">${esc(E.why)}</p>` : E.ro ? `<p class="warn">${esc(E.ro)}</p>` : '') +
     (E.known && !E.rows.length ? '<p class="meta">This core describes no settings.</p>' : '') +
     Object.entries(groups).map(([g, rs]) => `<div class="label">${esc(g)}</div>${rs.map(r => `<div class="row pad"><span>${esc(r.label)}${r.saved || E.edits[r.key] !== undefined ? '' : ' <small>(default)</small>'}<div class="meta">${esc(note(r))}</div></span>${field(r)}</div>`).join('')}`).join('') +
-    `<div class="tools">${btn('cfgsave', 'Save', '', 'primary', true)}${btn('cfgback', 'Cancel')}</div>`
+    `<div class="tools">${btn('cfgsave', 'Save', '', 'primary', true)}${btn('cfgback', 'Close')}</div>`
 }
 async function saveEdits() {
   const E = S.ed, keys = Object.keys(E.edits)
@@ -396,11 +381,15 @@ async function saveEdits() {
   settingsEditor(E.cfg)
 }
 
-async function start(n, cfg) {
-  const args = { id: n.id, rev: S.menu.rev }
-  if (cfg !== undefined) args.config = cfg || null           // null: no config at all, once; the auto config is never touched
-  const r = await act('web.menu.start', args)
+async function start(n) {                                          // the board's own start of the entry (its auto config, or none); a choice of config is the board's overlay
+  const r = await rowOp('entry.start', n.name, index(n.id))
   if (r) { toast('Starting ' + n.name + '…'); starting(n.name) }
+}
+// The board's config overlay for an entry: its own RIGHT key, shown on both sides (boardDialog)
+function openConfigs(id) { const n = entry(id); if (n) { S.sel = id; S.cfgId = id; rowOp('config.list', n.name, index(id)) } }
+async function pickKey(id, key) {                                   // a key of the overlay for the row `id`: the cursor goes there first, then the key (the board's own order)
+  if (!(net.snap?.items || []).find(i => i.id === id)?.focused) { await board({ do: 'select', item: id }); await until(() => (net.snap?.items || []).find(i => i.id === id)?.focused) }
+  board({ do: 'key', key })
 }
 
 const move = reorder
@@ -408,7 +397,7 @@ const move = reorder
 // ---- actions -------------------------------------------------------------------------------------------------------
 const base = p => p.slice(p.lastIndexOf('/') + 1)
 const dir = p => p.slice(0, p.lastIndexOf('/')) || '/'
-function action(a, n, el) {
+async function action(a, n, el) {
   const e = entry(n)
   switch (a) {
     case 'tab': return go(n)
@@ -419,19 +408,14 @@ function action(a, n, el) {
     case 'yes': case 'no': return answer(n, a).catch(fail)
     case 'cancel': return call('POST', '/v1/ui/intent', { do: 'cancel', job: n }).catch(fail)
     case 'start': S.sel = n; return start(e)
-    case 'configs': S.sel = n; return configs(n, 'start')
-    case 'once': { dialog.close(); const [id, c] = n.split('\n'); return start(entry(id), c === 'auto' ? undefined : c === 'none' ? '' : c.slice(4)) }
-    case 'cfgauto': return cfgDo('web.cfg.auto', { name: n === S.cfg.auto ? '' : n }, n === S.cfg.auto ? 'Auto config cleared' : 'Auto config set')
-    case 'cfgrename': return modal('Rename config ' + n, `<input aria-label="New name" required maxlength="32" value="${esc(n)}">`, 'Rename', v => v.trim() && cfgDo('web.cfg.rename', { name: n, to: v.trim() }, 'Renamed'))
-    case 'cfgdelete': dialog.close(); return act('web.cfg.delete', { id: S.cfgId, name: n }, 'Waiting for your answer')
-    case 'cfgcreate': return modal('New config from the saved settings', '<input aria-label="Config name" required maxlength="32">', 'Create', v => v.trim() && cfgDo('web.cfg.create', { name: v.trim(), from: '' }, 'Config created'))
-    case 'cfgedit': return settingsEditor(n)
-    case 'cfgback': return S.ed && S.cfgMode === 'edit' ? configs(S.cfgId, 'edit') : dialog.close()
+    case 'configs': return openConfigs(n)
+    case 'bcfg': { const [id, k] = n.split('\n'); return pickKey(id, k) }
+    case 'bcfgset': { if (!S.cfgId) return; await board({ do: 'back' }); await until(() => !net.snap?.modal); return settingsEditor(n) }
+    case 'cfgback': return closeEditor()
     case 'cfgsave': return saveEdits()
-    case 'cfgmanage': S.sel = n; return configs(n, 'edit')
     case 'up': case 'down': { const i = index(n), t = S.menu.entries[i + (a === 'up' ? -1 : 1)]; if (t) { S.sel = n; return reorder(n, t.id, a === 'down') } return }
     case 'rename': if (e) return rowOp('entry.rename', e.name, index(n))          // the board opens its name field; the page shows the board's, either side types
-      return modal('Rename ' + base(n), `<input aria-label="New name" required maxlength="255" value="${esc(base(n))}">`, 'Rename', v => v.trim() && act('web.fs.rename', { path: n, name: v.trim() }, 'Renamed'))
+      return act('web.fs.rename', { path: n })                       // F3: the board opens its text entry; what is typed shows on both sides
     case 'remove': return rowOp('entry.remove', e.name, index(n))                  // the board asks; the question shows on both
     case 'default': return rowOp('entry.default', e.name, index(n))
     case 'cd': return cdTo(n)
@@ -443,7 +427,7 @@ function action(a, n, el) {
     case 'bpick': return board({ do: 'activate', item: n })
     case 'dlkey': return board({ do: 'key', key: n })
     case 'more': return more()
-    case 'mkdir': return modal('New folder', '<input aria-label="Folder name" required maxlength="255">', 'Create', v => v.trim() && act('web.fs.mkdir', { path: S.path.replace(/\/$/, '') + '/' + v.trim() }, 'Folder created'))
+    case 'mkdir': return act('web.fs.mkdir', { path: S.path || '/' })           // the board opens its text entry for the name
     case 'copy': case 'move': return rowOp('browse.' + a, base(n), -1)            // the board's own pick: choose the folder in the list, then Use this folder
     case 'delete': return rowOp('browse.delete', base(n), -1)                      // the board asks; the question shows on both
     case 'get': return download(n)
@@ -511,8 +495,7 @@ const download = p => saveAs('/v1/web/fs/file?path=' + encodeURIComponent(p), ba
 async function hostUpdate(f) {                                    // the .txu goes to a drive of the board, then the host's own update flow runs and asks at the board
   const vol = S.vols?.find(v => !/flash/i.test(v.name))?.path
   if (!vol) return toast('No drive for the update file.')
-  const dir = vol + '/txu', target = dir + '/' + f.name
-  await op('web.fs.mkdir', { path: dir }).catch(() => {})
+  const target = vol + '/' + f.name                                    // the drive's root: the board's text entry is not opened for a folder nobody asked for
   const u = { name: f.name, sent: 0, total: f.size }; S.ups.push(u); render()
   try { await upload(target, f, (a, b) => { u.sent = a; u.total = b; render() }, null, true); u.done = true; render() } catch (e) { u.err = e.why; render(); return }
   act('web.sys.update', { path: target }, 'The board asks before it writes')
@@ -618,7 +601,7 @@ on('conn', ({ was, now }) => { if (now === 'online') { if (was === 'away') toast
 on('hello', () => render())
 on('auth', () => { S.menu = S.vols = S.list = null; if (net.token) refresh(); render() })
 on('grant', () => render())
-on('snap', m => { syncBoard(); if (m.rev !== lastRev) { lastRev = m.rev; if (waitFor && waitFor.menu === null) { waitFor = null; refresh() } else if (!dialog.open && (S.tabChanged || !S.menu)) later(); S.tabChanged = false }; boardDialog(); render(); poll() })
+on('snap', m => { if (S.ed && net.snap && !net.snap.hold && Date.now() - S.ed.t0 > 2500) { toast('Closed at the board.'); closeEditor() }; syncBoard(); if (m.rev !== lastRev) { lastRev = m.rev; if (waitFor && waitFor.menu === null) { waitFor = null; refresh() } else if (!dialog.open && (S.tabChanged || !S.menu)) later(); S.tabChanged = false }; boardDialog(); render(); poll() })
 on('toast', m => toast(m.text))
 on('closed', () => later())
 on('job', () => { if (S.tab === 'F5' || S.tab === 'F3' || S.tab === 'F1' || S.tab === 'F7') later() })

@@ -1059,17 +1059,26 @@ static void web_fs_ops()
     hc_cfg_reset("default=-1\ncore=/SD/g/a.cor|Alpha|aa|100|7|1\n");
     auto op = [](const std::string &item, const std::string &args) { return submit(("{\"do\":\"op\",\"item\":\"" + item + "\",\"args\":" + args + "}").c_str()); };
     hostapi_fs_changed();
-    UicReply r = op("web.fs.mkdir", "{\"path\":\"/SD/new\"}");
-    CHECK(r.r == UR_TAKEN && g_wfs->dirs.count("/SD/new"));
+    // T360 D13: new folder and rename open the board's own text entry (hc_ui_web_name); the name typed there is committed by hostapi_name_commit with the page's rules
+    extern int g_stub_name_kind; extern char g_stub_name_path[220];
+    g_stub_name_kind = -1;
+    UicReply r = op("web.fs.mkdir", "{\"path\":\"/SD\"}");
+    CHECK(r.r == UR_TAKEN && g_stub_name_kind == 1 && !strcmp(g_stub_name_path, "/SD") && !g_wfs->dirs.count("/SD/new"));      // nothing is made before the name is typed
+    const char *why = "";
+    hostapi_fs_changed();
+    CHECK(hostapi_name_commit(1, "/SD", "new", &why) == 0 && g_wfs->dirs.count("/SD/new"));
     CHECK(hostapi_fs_changed() && !hostapi_fs_changed());                          // the board's browser reloads once
-    CHECK(op("web.fs.mkdir", "{\"path\":\"/SD/new\"}").r == UR_REFUSED && !hostapi_fs_changed());
-    CHECK(op("web.fs.mkdir", "{\"path\":\"/SD/new\"}").r == UR_REFUSED);
-    CHECK(op("web.fs.mkdir", "{\"path\":\"/SD/a:b\"}").r == UR_BAD);
+    CHECK(hostapi_name_commit(1, "/SD", "new", &why) == 409 && !hostapi_fs_changed());
+    CHECK(hostapi_name_commit(1, "/SD", "a:b", &why) == 400);
     CHECK(op("web.fs.mkdir", "{}").r == UR_BAD);
+    CHECK(op("web.fs.mkdir", "{\"path\":\"/SD/../x\"}").r == UR_BAD);
     g_wfs->files["/SD/g/a.cor"] = Bytes(5000, 7);
-    r = op("web.fs.rename", "{\"path\":\"/SD/g/a.cor\",\"name\":\"b.cor\"}");
-    CHECK(r.r == UR_TAKEN && g_wfs->files.count("/SD/g/b.cor") && !g_wfs->files.count("/SD/g/a.cor"));
-    CHECK(op("web.fs.delete", "{\"path\":\"/SD/g/b.cor\"}").r == UR_GONE);                     // delete, copy and move are the board's own now (browse.delete, browse.copy, browse.move)
+    g_stub_name_kind = -1;
+    r = op("web.fs.rename", "{\"path\":\"/SD/g/a.cor\"}");
+    CHECK(r.r == UR_TAKEN && g_stub_name_kind == 0 && !strcmp(g_stub_name_path, "/SD/g/a.cor") && g_wfs->files.count("/SD/g/a.cor"));
+    CHECK(op("web.fs.rename", "{\"path\":\"/SD/g/none.cor\"}").r == UR_GONE);
+    CHECK(hostapi_name_commit(0, "/SD/g/a.cor", "b.cor", &why) == 0 && g_wfs->files.count("/SD/g/b.cor") && !g_wfs->files.count("/SD/g/a.cor"));
+    CHECK(op("web.fs.delete", "{\"path\":\"/SD/g/b.cor\"}").r == UR_GONE);                     // delete, copy and move are the board's own (browse.delete, browse.copy, browse.move)
     // add to the boot menu: a job after the reply (the probe and the SHA take seconds)
     g_wfs->files["/SD/g/new.cor"] = Bytes(100, 3);
     g_wfs->files["/SD/g/bad.cor"] = Bytes(100, 4);
@@ -1086,7 +1095,7 @@ static void web_fs_ops()
     CHECK(r.r == UR_TAKEN && hc_in_menu("/SD/g/bad.cor") < 0);                      // the probe refused it: nothing added
     // not while a flow runs
     CHECK(hostapi_flow_begin("update", "x", false));
-    CHECK(op("web.fs.mkdir", "{\"path\":\"/SD/blocked\"}").r == UR_BLOCKED && !g_wfs->dirs.count("/SD/blocked"));
+    CHECK(op("web.fs.mkdir", "{\"path\":\"/SD\"}").r == UR_BLOCKED);
     hostapi_flow_end(true, "");
 }
 
@@ -1111,42 +1120,18 @@ static void web_ops()
     CHECK(r.r == UR_TAKEN);
     CHECK(op("entry.default", "{\"ident\":\"Gamma\",\"row\":\"1\"}").r == UR_GONE);            // a different place: not Gamma
     CHECK(op("entry.default", "{\"ident\":\"Nobody\"}").r == UR_GONE);
-    // a start arms its config for that entry only: absent = the auto config, null or "" = none at all (the auto config is not touched), a name only when the core has it
     drain_keys();
-    r = op("web.menu.start", "{\"id\":\"" + id(0) + "\"}");
-    CHECK(r.r == UR_TAKEN && g_stub_wc_mode == 0 && !g_stub_wc_path[0]);
-    r = op("web.menu.start", "{\"id\":\"" + id(0) + "\",\"config\":null}");
-    CHECK(r.r == UR_TAKEN && g_stub_wc_mode == 1 && !strcmp(g_stub_wc_path, "/SD/a.cor"));
-    r = op("web.menu.start", "{\"id\":\"" + id(1) + "\",\"config\":\"Demo\"}");
-    CHECK(r.r == UR_TAKEN && g_stub_wc_mode == 2 && !strcmp(g_stub_wc_name, "Demo"));
-    r = op("web.menu.start", "{\"id\":\"" + id(1) + "\",\"config\":\"Nope\"}");
-    CHECK(r.r == UR_GONE && has(r.why, "no config"));
+    CHECK(op("web.menu.start", "{\"id\":\"" + id(0) + "\"}").r == UR_GONE);                 // the board starts a core with its own entry.start and the config overlay
     CHECK(op("web.menu.nothing", "{}").r == UR_GONE);
-    CHECK(op("web.menu.start", "{\"id\":\"e0-0000\"}").r == UR_GONE);
 }
 
 // T360: the page's F5 and F8 through the service: a fake of the app's models (HostWebModel); the questions, the jobs, the bridge from a network task
-static struct { int act_what; std::string act_id, act_med; bool home_needed, powered, power_off, updated; std::string upd_path; bool open, closed; int updates; } W;
-static int w_act(const char *rid, int what, const char *med, char *msg, int n)
-{
-    if (what == 0) {
-        if (W.home_needed && !med[0]) { snprintf(msg, n, "SD,Usb0"); return 2; }
-        return 0;
-    }
-    W.act_what = what; W.act_id = rid; W.act_med = med;
-    snprintf(msg, n, "Installed: /SD/cores/atari.cor");
-    return 0;
-}
+static struct { bool updated; std::string upd_path; bool open, closed; } W;
 static bool w_open(bool) { W.open = true; return true; }
 static void w_close(void) { W.open = false; W.closed = true; }
 static bool w_is_open(void) { return W.open; }
 static int w_json(char *o, int c) { return snprintf(o, c, "{\"state\":\"list\",\"rows\":[]}"); }
-static bool w_can_rm(const char *id) { return !strcmp(id, "atari@0"); }
-static const char *w_name(const char *id) { return !strcmp(id, "atari@0") ? "Atari" : ""; }
-static int w_updates(void) { return W.updates; }
-static void w_prog(bool (*)(uint32_t, uint32_t, const char *)) { }
 static int w_roms(const char *p, char *o, int c, int *st) { *st = 200; return snprintf(o, c, "{\"path\":\"%s\"}", p); }
-static bool w_power(bool off, const char **) { W.powered = true; W.power_off = off; return true; }
 static bool w_update(const char *p) { W.updated = true; W.upd_path = p; return true; }
 static bool w_busy(void) { return false; }
 // T360 E: the configs and the settings editor reach the app's model with what the page sent; F8's rows carry the board's tab
@@ -1155,7 +1140,7 @@ static int w_cfg_read(int kind, const char *p, const char *arg, int from, char *
 static int w_cfg_op(int op, const char *p, int entry, const char *a, const char *b, const char *c, const char **why) { C.op = op; C.path = p; C.entry = entry; C.a = a; C.b = b; C.c = c; *why = C.ops_status ? "refused by the model" : ""; return C.ops_status; }
 static bool w_set_tab(const char *f, int *tab) { if (!strcmp(f, "settings.ftp")) { *tab = 1; return true; } if (!strcmp(f, "settings.boot")) { *tab = 0; return true; } return false; }
 static const char *w_tab_title(int t) { static const char *n[] = { "Host menu", "Network", "Flash", "Registries", "Network drives" }; return n[t]; }
-static const HostWebModel g_wmodel = { w_busy, w_open, w_close, w_is_open, w_json, w_act, w_can_rm, w_name, w_updates, w_prog, w_roms, w_power, w_update, w_cfg_read, w_cfg_op, w_set_tab, w_tab_title, 0 };
+static const HostWebModel g_wmodel = { w_busy, w_open, w_close, w_is_open, w_json, w_roms, w_update, w_cfg_read, w_cfg_op, w_set_tab, w_tab_title, 0 };
 
 static void web_reg_sys()
 {
@@ -1182,25 +1167,30 @@ static void web_reg_sys()
         webapi_entry_id(&hc_cfg(), 0, ib);
         const std::string eid = ib;
         C = {};
-        CHECK(op("web.cfg.create", "{\"id\":\"" + eid + "\",\"name\":\"Night\",\"from\":\"\"}").r == UR_TAKEN && C.op == 1 && C.a == "Night" && C.b == "" && C.path == hc_cfg().e[0].path && C.entry == 0);
-        CHECK(op("web.cfg.rename", "{\"id\":\"" + eid + "\",\"name\":\"Night\",\"to\":\"Day\"}").r == UR_TAKEN && C.op == 2 && C.a == "Night" && C.b == "Day");
-        CHECK(op("web.cfg.auto", "{\"id\":\"" + eid + "\",\"name\":\"Day\"}").r == UR_TAKEN && C.op == 4 && C.a == "Day");
-        CHECK(op("web.cfg.set", "{\"id\":\"" + eid + "\",\"config\":\"Day\",\"key\":\"System Mode\",\"value\":\"NTSC\"}").r == UR_TAKEN && C.op == 5 && C.a == "System Mode" && C.b == "NTSC" && C.c == "Day");
-        C.op = 0;
-        r = op("web.cfg.delete", "{\"id\":\"" + eid + "\",\"name\":\"Day\"}");
-        CHECK(r.r == UR_ASKED && C.op == 0);                                      // nothing is deleted before the answer
-        answer(r, "no");
-        CHECK(C.op == 0);
-        r = op("web.cfg.delete", "{\"id\":\"" + eid + "\",\"name\":\"Day\"}");
-        answer(r, "yes");
-        CHECK(C.op == 3 && C.a == "Day" && C.path == hc_cfg().e[0].path);
+        CHECK(op("web.cfg.set", "{\"id\":\"" + eid + "\",\"config\":\"Day\",\"key\":\"System Mode\",\"value\":\"NTSC\"}").r == UR_TAKEN && C.op == 5 && C.a == "System Mode" && C.b == "NTSC" && C.c == "Day" && C.path == hc_cfg().e[0].path);
+        // the configs themselves are the board's overlay now: the page's own create, rename, delete and auto are gone
+        CHECK(op("web.cfg.create", "{\"id\":\"" + eid + "\",\"name\":\"Night\"}").r == UR_GONE && op("web.cfg.rename", "{\"id\":\"" + eid + "\"}").r == UR_GONE);
+        CHECK(op("web.cfg.delete", "{\"id\":\"" + eid + "\"}").r == UR_GONE && op("web.cfg.auto", "{\"id\":\"" + eid + "\"}").r == UR_GONE);
         C.ops_status = 400;                                                         // the model's refusal reaches the page with its words
-        r = op("web.cfg.create", "{\"id\":\"" + eid + "\",\"name\":\"x/y\"}");
+        r = op("web.cfg.set", "{\"id\":\"" + eid + "\",\"key\":\"x\",\"value\":\"y\"}");
         CHECK(r.r == UR_BAD && !strcmp(r.why, "refused by the model"));
         C.ops_status = 404;
-        CHECK(op("web.cfg.auto", "{\"id\":\"" + eid + "\",\"name\":\"none\"}").r == UR_GONE);
-        CHECK(op("web.cfg.auto", "{\"id\":\"e99-0000\",\"name\":\"\"}").r == UR_GONE);                                 // an entry the list does not have
+        CHECK(op("web.cfg.set", "{\"id\":\"e99-0000\",\"key\":\"x\"}").r == UR_GONE);                                 // an entry the list does not have
         CHECK(op("web.cfg.nothing", "{\"id\":\"" + eid + "\"}").r == UR_GONE);
+        // the editor open in a browser: the board holds a page until the browser stops (20 s), the page closes it, or BACK at the board does; a save still goes through while it is held
+        C.ops_status = 0;
+        char ht[96];
+        bool fresh = false;
+        CHECK(!hostapi_edit_hold(ht, sizeof(ht), &fresh));
+        CHECK(op("web.cfg.edit", "{\"id\":\"" + eid + "\",\"open\":\"1\"}").r == UR_TAKEN);
+        CHECK(hostapi_edit_hold(ht, sizeof(ht), &fresh) && fresh && !strcmp(ht, "Alpha") && hostapi_edit_hold(ht, sizeof(ht), &fresh) && !fresh);
+        CHECK(op("web.cfg.set", "{\"id\":\"" + eid + "\",\"key\":\"k\",\"value\":\"v\"}").r == UR_TAKEN);
+        hostapi_edit_hold_end();                                                    // BACK at the board
+        CHECK(!hostapi_edit_hold(ht, sizeof(ht), &fresh));
+        CHECK(op("web.cfg.edit", "{\"id\":\"" + eid + "\",\"open\":\"1\"}").r == UR_TAKEN && op("web.cfg.edit", "{\"id\":\"" + eid + "\",\"open\":\"0\"}").r == UR_TAKEN && !hostapi_edit_hold(ht, sizeof(ht), &fresh));
+        CHECK(op("web.cfg.edit", "{\"id\":\"" + eid + "\",\"open\":\"1\"}").r == UR_TAKEN);
+        g_t += 21000;                                                             // the browser went away: no heartbeat
+        CHECK(!hostapi_edit_hold(ht, sizeof(ht), &fresh));
         static char cb[32768];
         int cs = 0, cn = 0;
         CHECK(hostapi_web_read(HWR_CSET, (std::string(hc_cfg().e[0].path) + "\nDay\n40").c_str(), cb, sizeof(cb), &cs, &cn) && C.read_kind == 2 && C.read_arg == "Day" && C.from == 40);
