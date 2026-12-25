@@ -55,6 +55,7 @@ crypto_aesgcm: host/sim/crypto host/crypto_aesgcm.v host/crypto_ecc.v host/host_
 crypto_ecc: host/sim/crypto_ecc host/crypto_ecc.v host/crypto_aesgcm.v host/host_menu.v
 esp_ctl: host/sim/esp_ctl host/esp_ctl.v host/top.v host/ultimate_sys.vhd host/pins.xdc
 trng: host/sim/trng host/trng.v host/trng.xdc host/top.v host/ultimate_sys.vhd host/build.tcl
+host_dna: host/sim/dna host/dna.v host/top.v host/ultimate_sys.vhd host/build.tcl
 case_leds: ci/sim_iv.sh host/sim/tb_case_leds.v host/case_leds.v
 ui_buttons: host/sim/ui_buttons host/sim/tb_ui_buttons.v host/ui_buttons.v host/top.v host/ultimate_sys.vhd host/pins.xdc
 host_gain: host/sim/gain host/trx_gain.v host/top.v host/ultimate_sys.vhd
