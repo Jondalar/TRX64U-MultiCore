@@ -1155,6 +1155,20 @@ public:
         if (busy_reading(r)) {
             return true;
         }
+        if (!strcmp(op, "create")) {                              // "New config" of the open overlay (D6): the board's text entry opens for the name, both displays show it
+            const HcCfgOv &o = hc_cfgov();
+            if (!hc_cfgov_is_open() || g_flow_on || g_wjob.pending || g_eh.on) {
+                r->r = UR_BLOCKED;
+                snprintf(r->why, sizeof(r->why), "Open the config list of a core first.");
+            } else if (o.fw || o.l.n >= CONFIGS_MAX || o.l.more) {
+                r->r = UR_REFUSED;
+                snprintf(r->why, sizeof(r->why), o.fw ? "This core file has no configs." : "A core has at most 64 configs. Delete one first.");
+            } else {
+                hc_ui_web_name(2, o.path);
+                r->r = UR_TAKEN;
+            }
+            return true;
+        }
         char id[16], b[130], c[CONFIG_NAME_MAX + 8], key[64], open[8];
         b[0] = c[0] = key[0] = open[0] = 0;
         const int i = jget(in, "id", id, sizeof(id)) ? webapi_find(&hc_cfg(), id) : -1;
@@ -1716,7 +1730,7 @@ static int web_read_now(int kind, const char *q, char *out, int cap, int *status
     if (!g_wm) {
         return web_err(out, cap, status, 503, "This host does not offer that.");
     }
-    if (kind == HWR_CONFIGS || kind == HWR_CSET) {                // the core's path, and for the settings "\n<config>\n<row to start at>"
+    if (kind == HWR_CSET) {                // the core's path, and for the settings "\n<config>\n<row to start at>"
         if (!g_wm || !g_wm->cfg_read) {
             return web_err(out, cap, status, 503, "This host does not offer that.");
         }
@@ -1734,7 +1748,7 @@ static int web_read_now(int kind, const char *q, char *out, int cap, int *status
             }
             snprintf(arg, sizeof(arg), "%s", nl);
         }
-        return g_wm->cfg_read(kind == HWR_CONFIGS ? 1 : 2, cp, arg, from, out, cap, status);
+        return g_wm->cfg_read(HWK_CSET, cp, arg, from, out, cap, status);
     }
     if (kind == HWR_ROMS) {
         return g_wm->roms_json ? g_wm->roms_json(q, out, cap, status) : web_err(out, cap, status, 503, "This host does not offer that.");
@@ -2135,6 +2149,16 @@ int hostapi_name_commit(int kind, const char *path, const char *name, const char
 {
     FoFs &fs = *hostfs_fo();
     int st;
+    if (kind == 2) {                                           // a config of the open overlay, made from the core's saved settings (hc_web_cfg_op); the overlay shows it
+        *why = "";
+        st = !g_wm || !g_wm->cfg_op || !hc_cfgov_is_open() ? 404 : g_wm->cfg_op(HWC_CREATE, hc_cfgov().path, hc_cfgov().entry, name, "", "", why);
+        if (!st) {
+            hc_cfgov_created(name);
+        } else if (!(*why)[0]) {
+            *why = "That config could not be made.";
+        }
+        return st;
+    }
     if (kind == 0) {
         char np[260];
         int idx[BOOT_MAX];

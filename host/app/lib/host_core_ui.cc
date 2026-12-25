@@ -67,7 +67,7 @@ void hc_ui_web_name(int kind, const char *path)
     g_web_name_kind = kind;
     snprintf(g_web_name_path, sizeof(g_web_name_path), "%s", path);
     if (g_web_name && g_env.flow) {
-        g_env.flow(g_env.ctx, HUF_CFGRENAME, "", kind == 0 ? -3 : -4);           // the rename job's two more cases: a file (-3), a folder to make (-4)
+        g_env.flow(g_env.ctx, HUF_CFGRENAME, "", kind == 0 ? -3 : kind == 1 ? -4 : -5);   // the rename job's three more cases: a file (-3), a folder to make (-4), a config to make under the open overlay (-5)
     }
 }
 static char g_web_cfg_path[200], g_web_cfg_name[CONFIG_NAME_MAX + 1];
@@ -1866,22 +1866,22 @@ private:
 bool RenameJob::run()
 {
     HJ_BEGIN();
-    wf = idx == -3 || idx == -4;
+    wf = idx == -3 || idx == -4 || idx == -5;
     if (idx == -2 && !(hc_cfgov_is_open() && hc_cfgov().cur > 0)) {
         return finish(false);
     }
     if (idx != -2 && !wf && (idx < 0 || idx >= hc_cfg().n)) {
         return finish(false);
     }
-    if (wf && !g_web_name) {
+    if (wf && (!g_web_name || (idx == -5 && !hc_cfgov_is_open()))) {
         return finish(false);
     }
     // T198: idx -2 renames the config under the overlay's cursor (the name rules of configlist.h, the file renamed on its folder)
     if (wf) {
         const char *bn = strrchr(g_web_name_path, '/');
-        le_init(&le, idx == -3 ? (bn ? bn + 1 : g_web_name_path) : "", LE_MAX, "\\/:*?\"<>|");
-        snprintf(pg.head, sizeof(pg.head), "%s", idx == -3 ? "Rename file" : "New folder");
-        snprintf(pg.sub, sizeof(pg.sub), "%s", g_web_name_path);
+        le_init(&le, idx == -3 ? (bn ? bn + 1 : g_web_name_path) : "", idx == -5 ? CONFIG_NAME_MAX : LE_MAX, "\\/:*?\"<>|");
+        snprintf(pg.head, sizeof(pg.head), "%s", idx == -3 ? "Rename file" : idx == -4 ? "New folder" : "New config");
+        snprintf(pg.sub, sizeof(pg.sub), "%s", idx == -5 ? hc_cfgov().title : g_web_name_path);
     } else {
         le_init(&le, idx == -2 ? hc_cfgov_cur_name() : hc_cfg().e[idx].name, idx == -2 ? CONFIG_NAME_MAX : BOOT_NAME_MAX, "|");
         snprintf(pg.head, sizeof(pg.head), "%s", idx == -2 ? "Rename config" : "Rename menu entry");
@@ -1926,7 +1926,10 @@ bool RenameJob::run()
     re.end(re.ctx);
     hc_ui_changed();
     if (wf) {
-        hc_ui_note(!save ? "Name unchanged" : idx == -3 ? "Renamed" : "Folder made", save ? HCT_OK : HCT_MUTED);
+        hc_ui_note(!save ? "Name unchanged" : idx == -3 ? "Renamed" : idx == -4 ? "Folder made" : "Config made", save ? HCT_OK : HCT_MUTED);
+        if (idx == -5) {
+            hc_ui_cfgov_draw(true);                  // back to the overlay, which shows the new config
+        }
         return finish(save);
     }
     if (idx == -2) {

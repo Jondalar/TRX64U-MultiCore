@@ -4,9 +4,9 @@
 #define HOST_HOSTCORE_WEBCFG_H
 
 enum { HWC_CREATE = 1, HWC_RENAME, HWC_DELETE, HWC_AUTO, HWC_SET };
-enum { HWK_CONFIGS = 1, HWK_CSET = 2 };
+enum { HWK_CSET = 2 };
 
-// The reads: HWK_CONFIGS {the names, the auto config, the limit, whether the core has saved settings}; HWK_CSET {the settings of `arg` (a config name, "" the saved settings of the core)
+// The read: HWK_CSET {the settings of `arg` (a config name, "" the saved settings of the core)
 // from row `from` on}. The JSON length, -1 when it does not fit; *status 200 or an error.
 int hc_web_cfg_read(int kind, const char *cor_path, const char *arg, int from, char *out, int cap, int *status);
 

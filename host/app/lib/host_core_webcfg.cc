@@ -164,23 +164,10 @@ int hc_web_cfg_read(int kind, const char *cor_path, const char *arg, int from, c
     char dir[200];
     if (is_firmware(cor_path)) {
         int p = 0;
-        return json_put(out, cap, &p, "{\"firmware\":true,\"names\":[],\"auto\":\"\",\"max\":%d,\"saved\":false}", CONFIGS_MAX) ? p : -1;
+        return json_put(out, cap, &p, "{\"known\":false,\"why\":\"A firmware file has no settings here.\"}") ? p : -1;
     }
     if (!hc_cfgov_names(cor_path, &l, dir, sizeof(dir))) {
         return fail(out, cap, status, 404, "This core file has no folder of its own.");
-    }
-    char saved[300];
-    FoStat st;
-    const bool has_saved = corefolder_cfg(cor_path, saved, sizeof(saved)) && hostfs_fo()->stat(saved, &st) && !st.dir;
-    if (kind == HWK_CONFIGS) {
-        const int e = hc_in_menu(cor_path);
-        int p = 0;
-        bool ok = json_put(out, cap, &p, "{\"firmware\":false,\"max\":%d,\"saved\":%s,\"more\":%s,\"auto\":", CONFIGS_MAX, has_saved ? "true" : "false", l.more ? "true" : "false") &&
-                  json_put_string(out, cap, &p, e >= 0 ? hc_cfg().e[e].defcfg : "") && json_put(out, cap, &p, ",\"names\":[");
-        for (int i = 0; ok && i < l.n; i++) {
-            ok = json_put(out, cap, &p, "%s{\"n\":", i ? "," : "") && json_put_string(out, cap, &p, l.name[i]) && json_put(out, cap, &p, ",\"legacy\":%s}", l.legacy[i] ? "true" : "false");
-        }
-        return ok && json_put(out, cap, &p, "]}") ? p : -1;
     }
     uint32_t rn = 0;
     uint8_t *rec = read_record(cor_path, &rn);

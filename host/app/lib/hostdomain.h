@@ -79,7 +79,7 @@ void hostapi_pick_end();
 bool hostapi_edit_hold(char *title, int cap, bool *fresh);          // true while the editor is held; *fresh: it was not drawn yet
 void hostapi_edit_hold_end();
 void hostapi_hold(const char *kind);                                // "edit", "upload" or null: what the board's page holds, for the snapshot
-int hostapi_name_commit(int kind, const char *path, const char *name, const char **why);   // 0 rename the file at path, 1 make the folder `name` in path; 0 done, else the status
+int hostapi_name_commit(int kind, const char *path, const char *name, const char **why);   // 0 rename the file at path, 1 make the folder `name` in path, 2 make the config `name` under the open overlay (path unused); 0 done, else the status
 
 // The modal wait itself: host_getch calls it so the service knows the screen waits for an answer now.
 void hostapi_waiting();
@@ -113,7 +113,7 @@ struct HostWebModel {
     int (*reg_live)(char *out, int cap);                                            // T360 D13: what the board's F5 shows now (its row, question, note, bar) as a JSON object
 };
 void hostapi_set_web_model(const HostWebModel *m);
-enum { HWR_REGISTRY = 1, HWR_ROMS = 2, HWR_SETTINGS = 3, HWR_CONFIGS = 4, HWR_CSET = 5 };
+enum { HWR_REGISTRY = 1, HWR_ROMS = 2, HWR_SETTINGS = 3, HWR_CSET = 4 };
 // From a network task: the UI task makes the read (it owns the models) and the answer lands in `out` (a few seconds at most; false: the board is busy, *status 503). The UI task itself reads directly.
 bool hostapi_web_read(int kind, const char *query, char *out, int cap, int *status, int *n);
 bool hostapi_fs_changed();

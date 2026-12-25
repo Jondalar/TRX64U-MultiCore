@@ -150,7 +150,7 @@ int webapi_model(const WebSnapshot *s, int kind, const char *query, char *out, i
     }
     char extra[80];
     extra[0] = 0;
-    if (kind == 5) {                                              // the settings of a config: its name and the row to start at ride behind the path
+    if (kind == 4) {                                              // the settings of a config: its name and the row to start at ride behind the path
         char cfg[40], from[12];
         if (!webapi_qfield(query, "config", cfg, sizeof(cfg))) {
             cfg[0] = 0;
@@ -160,7 +160,7 @@ int webapi_model(const WebSnapshot *s, int kind, const char *query, char *out, i
         }
         snprintf(extra, sizeof(extra), "\n%s\n%d", cfg, atoi(from));
     }
-    if (kind == 2 || kind == 4 || kind == 5) {                    // a core file of the boot menu: the ROM needs, its configs, its settings are read from the file itself
+    if (kind == 2 || kind == 4) {                                 // a core file of the boot menu: the ROM needs and its settings are read from the file itself
         char id[16], want[16];
         const int i = webapi_qfield(query, "id", id, sizeof(id)) && id[0] == 'e' ? atoi(id + 1) : -1;
         if (i < 0 || i >= s->n) {

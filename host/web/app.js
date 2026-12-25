@@ -117,6 +117,8 @@ function syncBoard() {
     S.selFile = f ? f.title : ''
     const np = b.path || '/'
     if (np !== S.path) { S.path = np; S.list = null; later() }
+    const sig = board_rows().rows.map(r => r.title).join('\n')                     // the board read the folder again (an upload, a new folder, a rename, a delete): so does the page
+    if (sig !== S.rowSig) { const had = S.rowSig !== undefined; S.rowSig = sig; if (had && np === S.path) later() }
   }
   if (S.tab === 'F5' && b.dl?.sel && (!pendSel || pendSel.id === b.dl.sel)) { S.regSel = b.dl.sel; pendSel = null }
   if (was !== S.tab + '|' + S.sysTab + '|' + S.sel + '|' + S.path + '|' + S.regSel) { S.tabChanged = true }
@@ -152,7 +154,7 @@ function boardDialog() {
     const tools = !m.cfg ? btn('bpick', i.focused ? 'Chosen' : 'Choose', i.id, i.focused ? 'primary' : 'start')
       : btn('bpick', '▶ Start', i.id, 'start') + (cfgRow ? btn('bcfg', i.badge === 'auto' ? 'Clear auto' : 'Make auto', i.id + '\na', 'start') + btn('bcfg', 'Rename', i.id + '\nr', 'start') + btn('bcfg', i.focused && m.armed ? 'Delete: press again' : 'Delete', i.id + '\ndel', 'start warn') + btn('bcfgset', 'Settings', i.title, 'start') : '')
     return `<div class="row pad ${i.focused ? 'selected' : ''}"><span>${esc(i.title)}${i.badge ? `<span class="tag">${esc(i.badge)}</span>` : ''}</span><div class="tools">${tools}</div></div>`
-  }).join('') + (m.cfg ? `<div class="row pad"><span>Saved settings of the core</span><div class="tools">${btn('bcfgset', 'Settings', '', 'start')}</div></div>` : '')
+  }).join('') + (m.cfg ? `<div class="row pad"><span>Saved settings of the core</span><div class="tools">${btn('bcfgset', 'Settings', '', 'start')}${btn('bnewcfg', 'New config', '', 'start')}</div></div>` : '')
   if (m.hint) h += `<p class="meta">${esc(m.hint)}</p>`
   h += `<div class="tools">${m.kind === 'progress' ? btn('bkey', 'Cancel (ESC)', 'esc', 'start') : btn('bkey', m.typed !== undefined || m.kind === 'pick' ? 'OK (RETURN)' : 'Yes (RETURN)', 'ret', 'primary') + btn('bback', m.kind === 'pick' || m.typed !== undefined || !b.dialog ? 'Cancel (ESC)' : 'No', '', 'start')}</div>`
   bd.innerHTML = h
@@ -410,7 +412,8 @@ async function action(a, n, el) {
     case 'start': S.sel = n; return start(e)
     case 'configs': return openConfigs(n)
     case 'bcfg': { const [id, k] = n.split('\n'); return pickKey(id, k) }
-    case 'bcfgset': { if (!S.cfgId) return; await board({ do: 'back' }); await until(() => !net.snap?.modal); return settingsEditor(n) }
+    case 'bnewcfg': return act('web.cfg.create', {})                   // the board's text entry opens for the name: it shows on both displays, either side types and answers
+    case 'bcfgset': { if (!S.cfgId) S.cfgId = S.sel; if (!S.cfgId) return; await board({ do: 'back' }); await until(() => !net.snap?.modal); return settingsEditor(n) }
     case 'cfgback': return closeEditor()
     case 'cfgsave': return saveEdits()
     case 'up': case 'down': { const i = index(n), t = S.menu.entries[i + (a === 'up' ? -1 : 1)]; if (t) { S.sel = n; return reorder(n, t.id, a === 'down') } return }
@@ -427,7 +430,7 @@ async function action(a, n, el) {
     case 'bpick': return board({ do: 'activate', item: n })
     case 'dlkey': return board({ do: 'key', key: n })
     case 'more': return more()
-    case 'mkdir': return act('web.fs.mkdir', { path: S.path || '/' })           // the board opens its text entry for the name
+    case 'mkdir': return act('web.fs.mkdir', { path: net.snap?.path || S.path || '/' })           // the board opens its text entry for the name
     case 'copy': case 'move': return rowOp('browse.' + a, base(n), -1)            // the board's own pick: choose the folder in the list, then Use this folder
     case 'delete': return rowOp('browse.delete', base(n), -1)                      // the board asks; the question shows on both
     case 'get': return download(n)

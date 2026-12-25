@@ -8,6 +8,7 @@
 #include "webapi.h"
 #include "hostdecl.h"
 #include "host_core.h"
+#include "host_core_cfgov.h"
 #include "keyboard.h"
 #include "web_ramfs.h"
 #include "webfile.h"
@@ -1046,7 +1047,12 @@ extern int g_stub_wc_mode;
 static RamFs *g_wfs;
 FoFs *hostfs_fo(void) { return g_wfs; }
 void hc_cfgov_forget(void) { }
-bool hc_cfgov_is_open(void) { return false; }
+static HcCfgOv g_stub_ov;
+static bool g_stub_ov_open;
+static std::string g_stub_ov_made;
+bool hc_cfgov_is_open(void) { return g_stub_ov_open; }
+const HcCfgOv &hc_cfgov(void) { return g_stub_ov; }
+void hc_cfgov_created(const char *name) { g_stub_ov_made = name; }
 int g_stub_name_kind = -1;
 char g_stub_name_path[220];
 void hc_ui_web_name(int kind, const char *path) { g_stub_name_kind = kind; snprintf(g_stub_name_path, sizeof(g_stub_name_path), "%s", path); }
@@ -1172,7 +1178,27 @@ static void web_reg_sys()
         C = {};
         CHECK(op("web.cfg.set", "{\"id\":\"" + eid + "\",\"config\":\"Day\",\"key\":\"System Mode\",\"value\":\"NTSC\"}").r == UR_TAKEN && C.op == 5 && C.a == "System Mode" && C.b == "NTSC" && C.c == "Day" && C.path == hc_cfg().e[0].path);
         // the configs themselves are the board's overlay now: the page's own create, rename, delete and auto are gone
-        CHECK(op("web.cfg.create", "{\"id\":\"" + eid + "\",\"name\":\"Night\"}").r == UR_GONE && op("web.cfg.rename", "{\"id\":\"" + eid + "\"}").r == UR_GONE);
+        CHECK(op("web.cfg.rename", "{\"id\":\"" + eid + "\"}").r == UR_GONE);
+        // "New config" of the open overlay: the board's text entry (kind 2), the config made from the saved settings by the model, the overlay told
+        g_stub_name_kind = -1;
+        CHECK(op("web.cfg.create", "{}").r == UR_BLOCKED && g_stub_name_kind == -1);                // no overlay open
+        g_stub_ov_open = true;
+        snprintf(g_stub_ov.path, sizeof(g_stub_ov.path), "%s", hc_cfg().e[0].path);
+        g_stub_ov.entry = 0;
+        g_stub_ov.fw = true;
+        CHECK(op("web.cfg.create", "{}").r == UR_REFUSED && g_stub_name_kind == -1);               // a firmware file has no configs
+        g_stub_ov.fw = false;
+        CHECK(op("web.cfg.create", "{}").r == UR_TAKEN && g_stub_name_kind == 2);
+        {
+            const char *why = "";
+            C = {};
+            CHECK(hostapi_name_commit(2, g_stub_ov.path, "Night", &why) == 0 && C.op == 1 && C.a == "Night" && C.b == "" && C.path == hc_cfg().e[0].path && g_stub_ov_made == "Night");
+            C.ops_status = 409;
+            g_stub_ov_made.clear();
+            CHECK(hostapi_name_commit(2, g_stub_ov.path, "Night", &why) == 409 && g_stub_ov_made.empty() && why[0]);   // a refusal stays in the entry with its words
+            C.ops_status = 0;
+        }
+        g_stub_ov_open = false;
         CHECK(op("web.cfg.delete", "{\"id\":\"" + eid + "\"}").r == UR_GONE && op("web.cfg.auto", "{\"id\":\"" + eid + "\"}").r == UR_GONE);
         C.ops_status = 400;                                                         // the model's refusal reaches the page with its words
         r = op("web.cfg.set", "{\"id\":\"" + eid + "\",\"key\":\"x\",\"value\":\"y\"}");
@@ -1197,7 +1223,6 @@ static void web_reg_sys()
         static char cb[32768];
         int cs = 0, cn = 0;
         CHECK(hostapi_web_read(HWR_CSET, (std::string(hc_cfg().e[0].path) + "\nDay\n40").c_str(), cb, sizeof(cb), &cs, &cn) && C.read_kind == 2 && C.read_arg == "Day" && C.from == 40);
-        CHECK(hostapi_web_read(HWR_CONFIGS, hc_cfg().e[0].path, cb, sizeof(cb), &cs, &cn) && C.read_kind == 1);
         CHECK(hostapi_web_read(HWR_SETTINGS, "", cb, sizeof(cb), &cs, &cn) && std::string(cb, cn).find("\"tabs\":[\"Host menu\",\"Network\",\"Flash\",\"Registries\",\"Network drives\"]") != std::string::npos);
         const std::string sj(cb, cn);
         CHECK(sj.find("\"id\":\"settings.boot\"") != std::string::npos && sj.find("\"prev\":\"set.boot_prev\"") != std::string::npos);      // the board steps Boot to the left too
