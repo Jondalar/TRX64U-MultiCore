@@ -139,7 +139,8 @@ class Emu:
         st, j = self.js("POST", "/v1/ui/grant", {"secret": secret})
         if st != 202:
             return st, j
-        self.png("board-grant-question")                                          # the board's screen with the question and the code
+        time.sleep(2.5)
+        self.png("board-grant-question-" + secret[-1])                            # the board's screen with the question and the code
         self.ctl("key return")
         for _ in range(20):
             time.sleep(1.0)
@@ -199,36 +200,11 @@ def main():
         e.stop()
         return
 
-    # ---- menu: add, move, rename ----
     st, m = e.js("GET", "/v1/web/menu")
     vols = e.js("GET", "/v1/web/fs/volumes")[1].get("volumes", [])
     usb = next((v["path"] for v in vols if v["name"].lower().startswith("usb")), None)
     row("volumes", st == 200 and usb is not None, "volumes: %s" % [v["path"] for v in vols])
-    cors = [f for f in corfiles if f.endswith(".cor")]
-    added = []
-    for f in cors[:2]:
-        r = e.op("web.menu.add", {"path": "%s/cores/%s" % (usb, f)})
-        time.sleep(0.5)
-        for _ in range(60):
-            time.sleep(1)
-            m = e.js("GET", "/v1/web/menu")[1]
-            if any(x["file"] == f for x in m.get("entries", [])):
-                added.append(f)
-                break
-    row("add to the boot menu (job)", len(added) == len(cors[:2]) and bool(added), "added %s through web.menu.add; entries: %s" % (added, [x["file"] for x in m.get("entries", [])]))
-    ents = m.get("entries", [])
-    if len(ents) >= 2:
-        a, b = ents[0], ents[1]
-        r = e.op("web.menu.move", {"id": b["id"], "before": a["id"], "rev": m["rev"]})
-        m2 = e.js("GET", "/v1/web/menu")[1]
-        r2 = e.op("web.menu.rename", {"id": m2["entries"][0]["id"], "name": "Renamed by the page", "rev": m2["rev"]})
-        m3 = e.js("GET", "/v1/web/menu")[1]
-        row("F7 move and rename", m3["entries"][0]["name"] == "Renamed by the page" and m3["entries"][1]["file"] == a["file"], "order now %s" % [(x["file"], x["name"]) for x in m3["entries"]])
-        order_before = [(x["file"], x["name"]) for x in m3["entries"]]
-    else:
-        order_before = None
-        row("F7 move and rename", None, "fewer than two core files in the kit: nothing to move")
-    e.png("board-f1-after-menu")
+    ents, order_before = [], None
 
     # ---- F3: upload, download, compare ----
     base = usb + "/up"
@@ -247,7 +223,9 @@ def main():
     time.sleep(1)
     s.close()
     time.sleep(3)
-    names = [x["n"] for x in e.js("GET", "/v1/web/fs/list?path=%s&n=100" % base)[1].get("items", [])]
+    lst = e.js("GET", "/v1/web/fs/list?path=%s&n=100" % base)
+    names = [x["n"] for x in lst[1].get("items", [])]
+    row("the folder lists its files", "big.bin" in names and "mid.bin" in names, "GET list: %s %s" % (lst[0], json.dumps(lst[1])[:300]))
     row("a cut upload leaves nothing", "cut.bin" not in names and "cut.bin.part" not in names, "folder holds %s" % names)
     # a full medium: more than is free
     free_probe = 64 * 1024 * 1024
@@ -300,6 +278,50 @@ def main():
             row("F5 install the smallest core", ok, "%s (%d bytes): %s" % (r0["name"], r0["size"], "installed " + rr["installed"] if ok else "not installed in time; last intent " + str(r)))
         else:
             row("F5 install", None, "no installable row (no network or an empty list)")
+    # ---- menu: remove, add (job), move, rename, restart ----
+    if not opt.get("--no-registry"):
+        R = e.js("GET", "/v1/web/registry", timeout=60)[1]
+        cand2 = sorted([r for r in R.get("rows", []) if r["kind"] == "core" and not r["installed"] and r["src"] >= 0 and r["size"]], key=lambda r: r["size"])
+        if cand2:
+            e.op("web.reg.install", {"id": cand2[0]["id"], "medium": "Usb0"})
+            for _ in range(150):
+                time.sleep(3)
+                R = e.js("GET", "/v1/web/registry", timeout=60)[1]
+                rr = next((x for x in R.get("rows", []) if x["id"] == cand2[0]["id"]), None)
+                if rr and rr["installed"]:
+                    break
+    st, m = e.js("GET", "/v1/web/menu")
+    ents = m.get("entries", [])
+    row("the installed cores are in the boot menu", len(ents) >= 1, "entries %s" % [(x["file"], x["path"]) for x in ents])
+    if ents:
+        victim = ents[-1]
+        st, r = e.op("web.menu.remove", {"id": victim["id"], "rev": m["rev"]})
+        if r.get("q"):
+            e.answer(r["q"], "yes")
+        time.sleep(2)
+        m = e.js("GET", "/v1/web/menu")[1]
+        gone = all(x["file"] != victim["file"] for x in m["entries"])
+        st, r = e.op("web.menu.add", {"path": victim["path"]})
+        back = False
+        for _ in range(90):
+            time.sleep(2)
+            m = e.js("GET", "/v1/web/menu")[1]
+            if any(x["file"] == victim["file"] for x in m["entries"]):
+                back = True
+                break
+        row("remove and add to the boot menu (job)", gone and back, "removed %s (%s), web.menu.add answered %s, in the menu again: %s" % (victim["file"], gone, r.get("r"), back))
+    ents = m.get("entries", [])
+    if len(ents) >= 2:
+        a, b = ents[0], ents[1]
+        r = e.op("web.menu.move", {"id": b["id"], "before": a["id"], "rev": m["rev"]})
+        m2 = e.js("GET", "/v1/web/menu")[1]
+        r2 = e.op("web.menu.rename", {"id": m2["entries"][0]["id"], "name": "Renamed by the page", "rev": m2["rev"]})
+        m3 = e.js("GET", "/v1/web/menu")[1]
+        row("F7 move and rename", m3["entries"][0]["name"] == "Renamed by the page" and m3["entries"][1]["file"] == a["file"], "order now %s" % [(x["file"], x["name"]) for x in m3["entries"]])
+        order_before = [(x["file"], x["name"]) for x in m3["entries"]]
+    else:
+        row("F7 move and rename", None, "fewer than two cores installed: nothing to move")
+    e.png("board-f1-after-menu")
     # the host's own rows
     st, S = e.js("GET", "/v1/web/settings")
     row("F8 rows", st == 200 and any(i["id"] == "settings.webrevoke" for i in S.get("items", [])), "%d items from the host's declaration" % len(S.get("items", [])))
