@@ -66,7 +66,7 @@ elf_under_test() {   # elf_under_test PROFILE_DIR: the app's ELF under the name 
 # start" and "T294 walk" run the kit's flash as it is. T299 D15.1: [Setup] also holds Version, the version of the host application that ran last; the
 # host plays the update flow once when it differs from its own (none counts), so the file names the version stamped into hostapp_emu.elf above.
 installed_flash() {   # installed_flash OUT.bin
-    cp "$kit/flash.bin" "$1" && python3 -I "$ROOT/tests/updater/fatwrite.py" section "$1" trx/host.cfg Setup Wizard=none "Version=$("$ROOT/ci/version.sh" hostapp)" > /dev/null
+    cp "$kit/flash.bin" "$1" && python3 -I "$ROOT/tests/updater/fatwrite.py" --caps "${EMU_CAPS:-24E40226}" section "$1" trx/host.cfg Setup Wizard=none "Version=$("$ROOT/ci/version.sh" hostapp)" > /dev/null
 }
 FAIL=0
 
@@ -92,7 +92,7 @@ run_flow() {   # run_flow NAME WITH_COR(1|0): the whole flow; the log is $out/NA
     python3 -I "$ROOT/tools/ue2emu_core.py" roms "$core" "$w/stick/cores/$core/roms" > /dev/null || return 1
     { nav; back; } > "$w/flow.ctl"
     installed_flash "$out/$name-flash.bin" || return 1
-    ( cd "$w" && nice -n 15 timeout 420 "$UE2EMU" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
+    ( cd "$w" && nice -n 15 timeout 420 "$UE2EMU" run --board c64u --caps "${EMU_CAPS:-24E40226}" --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
         --roms "$kit/roms" --flash "$out/$name-flash.bin" --usb-dir "$w/stick" --usb-dir-work "$w/usbwork" --headless --speed max --script "$w/flow.ctl" \
         --max-seconds 380 > "$out/$name.log" 2>&1 )
     local rc=$?
@@ -129,7 +129,7 @@ run_pic() {
     cp "$kit/cors/$core.cor" "$w/stick/cores/"   # the entry the home screen shows: A on the .cor in the browser adds it to the boot menu
     pic_flow > "$w/flow.ctl"
     installed_flash "$out/pic-flash.bin" || return 1
-    ( cd "$w" && nice -n 15 timeout 300 "$UE2EMU" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
+    ( cd "$w" && nice -n 15 timeout 300 "$UE2EMU" run --board c64u --caps "${EMU_CAPS:-24E40226}" --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
         --roms "$kit/roms" --flash "$out/pic-flash.bin" --usb-dir "$w/stick" --usb-dir-work "$w/usbwork" --headless --speed max ${EMU_SCREEN:+--screen $EMU_SCREEN} --script "$w/flow.ctl" \
         --max-seconds 280 > "$out/pic.log" 2>&1 )
     local rc=$?
@@ -182,7 +182,7 @@ run_cfg_flow() {
     for n in 01 02 03 04 05 06 07 08 09 10; do printf '# T198 emulator flow\n' > "$w/stick/cores/${core}x/configs/Config $n.cfg"; done
     cfg_nav > "$w/flow.ctl"
     installed_flash "$out/cfg-flash.bin" || return 1
-    ( cd "$w" && nice -n 15 timeout 420 "$UE2EMU" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
+    ( cd "$w" && nice -n 15 timeout 420 "$UE2EMU" run --board c64u --caps "${EMU_CAPS:-24E40226}" --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
         --roms "$kit/roms" --flash "$out/cfg-flash.bin" --usb-dir "$w/stick" --usb-dir-work "$w/usbwork" --headless --speed max --script "$w/flow.ctl" \
         --max-seconds 380 > "$out/cfg.log" 2>&1 )
     local rc=$?
@@ -211,7 +211,7 @@ open(d + "/b_update_old.txu", "wb").write(X.pack(app=struct.pack("<III", 0x30000
 PY
     semver_flow > "$w/flow.ctl"
     installed_flash "$out/semver-flash.bin" || return 1
-    ( cd "$w" && nice -n 15 timeout 300 "$UE2EMU" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
+    ( cd "$w" && nice -n 15 timeout 300 "$UE2EMU" run --board c64u --caps "${EMU_CAPS:-24E40226}" --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
         --roms "$kit/roms" --flash "$out/semver-flash.bin" --usb-dir "$w/stick" --usb-dir-work "$w/usbwork" --headless --speed max ${EMU_SCREEN:+--screen $EMU_SCREEN} --script "$w/flow.ctl" \
         --max-seconds 280 > "$out/semver.log" 2>&1 )
     local rc=$?
@@ -255,8 +255,8 @@ run_menu_flow() {   # run_menu_flow NAME FILE-ON-FLASH SEED: the flow NAME_nav f
     rm -rf "$w"; mkdir -p "$w/cors" "$w/profiles" "$w/stick/cores"
     for i in 01 02 03; do cp "$kit/cors/$core.cor" "$w/stick/cores/c$i.cor"; done
     "$1_nav" > "$w/flow.ctl"
-    installed_flash "$out/$1-flash.bin" && python3 -I "$ROOT/tests/updater/fatwrite.py" put "$out/$1-flash.bin" "$2" "$3" > /dev/null || return 1
-    ( cd "$w" && nice -n 15 timeout 600 "$UE2EMU" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
+    installed_flash "$out/$1-flash.bin" && python3 -I "$ROOT/tests/updater/fatwrite.py" --caps "${EMU_CAPS:-24E40226}" put "$out/$1-flash.bin" "$2" "$3" > /dev/null || return 1
+    ( cd "$w" && nice -n 15 timeout 600 "$UE2EMU" run --board c64u --caps "${EMU_CAPS:-24E40226}" --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
         --roms "$kit/roms" --flash "$out/$1-flash.bin" --usb-dir "$w/stick" --usb-dir-work "$w/usbwork" --headless --speed max --script "$w/flow.ctl" \
         --max-seconds 560 > "$out/$1.log" 2>&1 )
     local rc=$?
@@ -288,7 +288,7 @@ run_page() {
     for n in $(seq -w 1 80); do printf 'x\n' > "$w/stick/many/file$n.txt"; done
     page_nav > "$w/flow.ctl"
     installed_flash "$out/page-flash.bin" || return 1
-    ( cd "$w" && nice -n 15 timeout 300 "$UE2EMU" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
+    ( cd "$w" && nice -n 15 timeout 300 "$UE2EMU" run --board c64u --caps "${EMU_CAPS:-24E40226}" --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
         --roms "$kit/roms" --flash "$out/page-flash.bin" --usb-dir "$w/stick" --usb-dir-work "$w/usbwork" --usb-keyboard --headless --speed max --script "$w/flow.ctl" \
         --max-seconds 280 > "$out/page.log" 2>&1 )
     local rc=$?
@@ -325,7 +325,7 @@ run_core_page() {
     for n in $(seq -w 1 80); do printf 'x\n' > "$w/stick/many/file$n.txt"; done
     core_page_nav > "$w/flow.ctl"
     installed_flash "$out/cpage-flash.bin" || return 1
-    ( cd "$w" && nice -n 15 timeout 420 "$UE2EMU" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
+    ( cd "$w" && nice -n 15 timeout 420 "$UE2EMU" run --board c64u --caps "${EMU_CAPS:-24E40226}" --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
         --roms "$kit/roms" --flash "$out/cpage-flash.bin" --usb-dir "$w/stick" --usb-dir-work "$w/usbwork" --usb-keyboard --headless --speed max --script "$w/flow.ctl" \
         --max-seconds 380 > "$out/cpage.log" 2>&1 )
     local rc=$?
@@ -357,7 +357,7 @@ run_t294() {   # run_t294 NAME NAV: one run of the host on $out/t294-flash.bin (
     local w="$out/work-$1"
     rm -rf "$w"; mkdir -p "$w/cors" "$w/profiles" "$w/stick"
     "$2" > "$w/flow.ctl"
-    ( cd "$w" && nice -n 15 timeout 300 "$UE2EMU" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
+    ( cd "$w" && nice -n 15 timeout 300 "$UE2EMU" run --board c64u --caps "${EMU_CAPS:-24E40226}" --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
         --roms "$kit/roms" --flash "$out/t294-flash.bin" --usb-dir "$w/stick" --usb-dir-work "$w/usbwork" --headless --speed max ${EMU_SCREEN:+--screen $EMU_SCREEN} --script "$w/flow.ctl" \
         --max-seconds 280 > "$out/$1.log" 2>&1 )
     local rc=$?
@@ -419,7 +419,7 @@ w="$out/work-t294-walk"; rm -rf "$w"; mkdir -p "$w/cors" "$w/profiles" "$w/stick
 for i in $(seq -w 1 24); do cp "$kit/cors/$core.cor" "$w/stick/cores/${core}_$i.cor"; done   # copies, not links: the kit is cached and the walk makes folders
 cp "$kit/flash.bin" "$out/t294-flash.bin"
 t294_walk_nav > "$w/flow.ctl"
-( cd "$w" && nice -n 15 timeout 300 "$UE2EMU" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
+( cd "$w" && nice -n 15 timeout 300 "$UE2EMU" run --board c64u --caps "${EMU_CAPS:-24E40226}" --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
     --roms "$kit/roms" --flash "$out/t294-flash.bin" --usb-dir "$w/stick" --usb-dir-work "$w/usbwork" --headless --speed max ${EMU_SCREEN:+--screen $EMU_SCREEN} --script "$w/flow.ctl" \
     --max-seconds 280 > "$out/t294-walk.log" 2>&1 ); rc=$?
 rm -rf "$w" "$out/t294-flash.bin"

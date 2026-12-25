@@ -4,7 +4,7 @@
 #                        --core) the kit is this folder only: what a core lane's round needs (tests/coreapp/emu/core_round.sh, UE2EMU_ROMS=KIT/roms)
 #   the host round's parts (tests/hostapp/emu_host.sh, the host menu lane), with --firmware, --cor and --core:
 #   KIT/flash.bin        an erased flash in which the emulator formats /flash and writes the C64 ROMs of KIT/roms before boot (ue2emu run --c64-roms),
-#                        on the machine of tests/hostapp/emu_host.sh (--board c64u --caps 24E40226 --trx-io=on): our host gateware's part (type 2, the XC7A50T, host/top.v HOST_CAPS), which
+#                        on the machine of tests/hostapp/emu_host.sh (--board c64u --caps "${EMU_CAPS:-24E40226}" --trx-io=on): our host gateware's part (type 2, the XC7A50T, host/top.v HOST_CAPS), which
 #                        also puts /flash at 0x400000. The host takes its part from the capability word (T239.4.4 P3); ue2emu's own default is a 100T (34E40226).
 #                        No updater: the scenarios load the apps as ELF and read neither bitstream nor application from the flash, and ue2emu's install
 #                        without --caps runs a 100T with an S25FL128L (no W25Q), which our tester and emulator-test updaters both refuse (T239.1 §5, step 17)
@@ -76,7 +76,7 @@ fi
 cp "$cor" "$kit/cors/$core.cor"
 rm -f "$kit/flash.bin"
 printf 'quit\n' > "$kit/.flash.ctl"
-"$HERE/ue2emu.sh" run --board c64u --caps 24E40226 --trx-io=on --firmware "$fw" --roms "$kit/roms" --c64-roms --flash "$kit/flash.bin" --headless --speed max \
+"$HERE/ue2emu.sh" run --board c64u --caps "${EMU_CAPS:-24E40226}" --trx-io=on --firmware "$fw" --roms "$kit/roms" --c64-roms --flash "$kit/flash.bin" --headless --speed max \
   --script "$kit/.flash.ctl" --max-seconds 60
 rm -f "$kit/.flash.ctl"
 [ -s "$kit/flash.bin" ] || { echo "emu_kit: ue2emu run --c64-roms left no flash.bin" >&2; exit 1; }

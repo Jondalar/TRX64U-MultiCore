@@ -296,12 +296,7 @@ flash|erase bit=0 app=0 rest=0|program bit=0 app=0 rest=0
 result|not ok
 case wrong_chip_in_package
 page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:0 KiB of 1 KiB|msg=-:|bar=0|pct=0 %|hint=<- or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 81 KiB|msg=-:|bar=14|pct=14 %|hint=<- or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:28 KiB of 81 KiB|msg=-:|bar=34|pct=34 %|hint=<- or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:44 KiB of 81 KiB|msg=-:|bar=54|pct=54 %|hint=<- or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 81 KiB|msg=-:|bar=74|pct=74 %|hint=<- or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 81 KiB|msg=-:|bar=94|pct=94 %|hint=<- or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:81 KiB of 81 KiB|msg=-:|bar=100|pct=100 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 12 KiB|msg=-:|bar=100|pct=100 %|hint=<- or LEFT cancels    nothing is written
 refused|The host part is not a bitstream for this FPGA.
 page|Update check failed|warn|l0=warn:The host part is not a bitstream for this FPGA.|l1=ink:The file is damaged or is not what it says.|l2=ink:Nothing was written. The flash is as it was.|msg=-:|bar=-1|pct=|hint=any key returns to the File Browser
 flash|erase bit=0 app=0 rest=0|program bit=0 app=0 rest=0

@@ -1,4 +1,5 @@
 #include "hostui.h"
+#include "boardinfo.h"
 #include "drawgate.h"
 #include "hostdomain.h"
 #include "hostdecl.h"
@@ -1549,6 +1550,10 @@ static lv_obj_t *em_root, *em_a, *em_b, *em_c, *em_note;
 static int set_top(void) { return COMPACT ? 4 : 8; }       // the tab strip's y in the page
 static int set_y0(void) { return set_top() + trx_tabstrip_h() + (COMPACT ? 8 : 12); }   // the first row (tab 1) or the data box (tab 2)
 static int set_data_h(void) { return trx_kvp_h(3) + (COMPACT ? 6 : 8) + trx_kvp_h(4) + (COMPACT ? 6 : 8); }
+// T53 8.1 D4: tab 1's information box "Board" (FPGA, FPGA ID, Flash, Flash ID): four lines above the rows, as tab 2's boxes are
+#define BD_KV 4
+static lv_obj_t *b_box, *b_val[BD_KV];
+static int board_data_h(void) { return trx_kvp_h(BD_KV) + (COMPACT ? 6 : 8); }
 
 // T327 D4, S7, Q9: tab 3's data: the drive as ONE bar over the whole value column (one segment per run of cells of one class) in the first line, its legend under it in the
 // second line (a line of its own at every mode: the bar keeps the column), then the numbers
@@ -1622,6 +1627,25 @@ static void update_fh(void)
     for (int i = nseg; i < HC_FH_CELLS && f_seg[i]; i++) {
         trx_lbl_hide(f_seg[i], true);
     }
+}
+
+static void build_board_data(lv_obj_t *p)
+{
+    BSTEP {
+        const char *lab[BD_KV] = { "FPGA", "FPGA ID", "Flash", "Flash ID" };
+        const uint32_t tn[BD_KV] = { 0, 0, 0, 0 };
+        b_box = trx_kvp(p, CX0, set_y0(), CW, BD_KV, lab, tn, b_val);
+    }
+}
+
+static void update_board(void)
+{
+    static HcBoardTexts t;
+    hc_board_texts(&t);
+    put_cell(b_val[0], t.fpga);
+    put_cell(b_val[1], t.fpga_id);
+    put_cell(b_val[2], t.flash);
+    put_cell(b_val[3], t.flash_id);
 }
 
 static void build_net_data(lv_obj_t *p)
@@ -2281,6 +2305,9 @@ static void build_settings(void)
         if (dh + 5 * pitch > avail && (avail - dh) / 5 < fit) {
             fit = (avail - dh) / 5;
         }
+        if (board_data_h() + HC_SET_TAB_ROWS_MAX * pitch + gap > avail && (avail - board_data_h() - gap) / HC_SET_TAB_ROWS_MAX < fit) {      // T53 D4: tab 1's box above its eleven rows
+            fit = (avail - board_data_h() - gap) / HC_SET_TAB_ROWS_MAX;
+        }
         if (fit < pitch) {
             pitch = fit < lh + 1 ? lh + 1 : fit;        // a box of the row text's whole line and a gap of 1; a canvas this small is not a mode the host has
             sh = pitch - 3 < lh ? pitch - 1 : pitch - 3; // the box holds the whole line (descenders too): the gap gives
@@ -2323,6 +2350,7 @@ static void build_settings(void)
     }
     build_net_data(p);
     build_fh_data(p);
+    build_board_data(p);
     // The labels sit in the box's content area, inside its 1 px border (LVGL adds the border to a child's position) and the box cuts them at its outer edge:
     // where the inner height is below the line (480p, T305) the label starts 1 px up, on the border, and fills the box; otherwise it is placed
     // as before (720p, 1080p unchanged).
@@ -2388,10 +2416,14 @@ static void update_settings(void)
     }
     trx_tabstrip_set(&s_tabs, nv.stab);
     strip_hide(false);
-    const bool data = hc_set_tab_has_data(nv.stab), net = data && nv.stab == 1, fh = data && nv.stab == 2;
+    const bool data = hc_set_tab_has_data(nv.stab), board = data && nv.stab == 0, net = data && nv.stab == 1, fh = data && nv.stab == 2;
+    trx_lbl_hide(b_box, !board);
     trx_lbl_hide(n_box1, !net);
     trx_lbl_hide(n_box2, !net);
     trx_lbl_hide(f_box, !fh);
+    if (board) {
+        update_board();
+    }
     if (net) {
         update_net();
     }
@@ -2401,7 +2433,7 @@ static void update_settings(void)
     int k[HC_SET_KINDS_CAP], n = hc_set_kinds(k);
     hc_nav_clamp_ssel(n);
     const int pitch = fh ? s_pitch3 : s_pitch;
-    const int div = hc_set_divider(nv.stab), ybase = set_y0() + (net ? set_data_h() : fh ? fh_data_h() : 0);
+    const int div = hc_set_divider(nv.stab), ybase = set_y0() + (board ? board_data_h() : net ? set_data_h() : fh ? fh_data_h() : 0);
     const char *help = "";
     for (int i = 0; i < SET_SLOTS; i++) {
         trx_lbl_hide(s_row[i].box, i >= n);
@@ -4510,6 +4542,11 @@ static void fill_snapshot(WebSnapshot *wp)
     snprintf(w.host_ver, sizeof(w.host_ver), "%s", APP_HOST_VERSION_STRING);
     snprintf(w.app_date, sizeof(w.app_date), "%s", APP_BUILD_DATE);
     snprintf(w.board, sizeof(w.board), "%s", hostreport_board());
+    {
+        BoardRaw br;
+        boardinfo_read(&br);
+        boardinfo_report_line(br, w.chips, sizeof(w.chips));      // T53 D3: the part and the flash in the report; the device DNA and the flash's unique ID are in the Board box of F8 only
+    }
     w.boot = cfg.boot;
     {
         // T162: the settings as the store writes them (boot.cfg of T347 has no core= line; the report lists the entries with their size and hash); the default line shows the real default, menu.cfg's
@@ -6688,7 +6725,7 @@ bool hostui_test_fh_bar(int *col_x1, int *col_x2, int *bar_x1, int *bar_y1, int 
     }
     return !first;
 }
-// S9: the settings page's rectangles for the render bench: row i (which >= 0), the info text (-1), the note (-2), the page (-3), tab k of the strip (-10 - k), the divider (-20), the data boxes of tab 2 (-21, -22); false when the object or a parent is hidden. The text of -1 / -2 through hostui_test_set_text.
+// S9: the settings page's rectangles for the render bench: row i (which >= 0), the info text (-1), the note (-2), the page (-3), tab k of the strip (-10 - k), the divider (-20), the data boxes of tab 2 (-21, -22; -21 is the Board box on tab 1, T53 D4, and the drive's box on tab 3); false when the object or a parent is hidden. The text of -1 / -2 through hostui_test_set_text.
 bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2)
 {
     lv_obj_t *o = which == -1 ? s_help.help : which == -2 ? s_help.note : which == -3 ? (s_row[0].box ? lv_obj_get_parent(s_row[0].box) : NULL) : (which >= 0 && which < SET_SLOTS) ? s_row[which].box : NULL;
@@ -6697,7 +6734,7 @@ bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2)
     } else if (which == -20) {                                          // the divider above the actions
         o = s_div;
     } else if (which == -21 || which == -22) {                          // the two data boxes of tab 2; on tab 3 -21 is its data box (T327 S7)
-        o = which == -21 ? (nv.stab == 2 ? f_box : n_box1) : n_box2;
+        o = which == -21 ? (nv.stab == 0 ? b_box : nv.stab == 2 ? f_box : n_box1) : n_box2;
     } else if (which == -23) {                                          // T328 D22: the bar of a download on F5
         o = fm.box;
     } else if (which <= -30 && which > -30 - HC_DL_ROWS) {              // T328 D18: F5's row k (-30 - k)

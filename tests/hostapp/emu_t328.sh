@@ -55,8 +55,8 @@ say() { printf '%s\n' "$*" | tee -a "$out/summary.txt"; }
 # the kit's flash as an installed host; with "registry" also this build's registry.u2a in /Flash/trx
 flash_for() {   # flash_for OUT.bin [registry]
     cp "$kit/flash.bin" "$1" || return 1
-    python3 -I "$ROOT/tests/updater/fatwrite.py" section "$1" trx/host.cfg Setup Wizard=none "Version=$hostver" > /dev/null || return 1
-    [ "${2:-}" != registry ] || python3 -I "$ROOT/tests/updater/fatwrite.py" put "$1" trx/registry.u2a "$img/registry.u2a" > /dev/null
+    python3 -I "$ROOT/tests/updater/fatwrite.py" --caps "${EMU_CAPS:-24E40226}" section "$1" trx/host.cfg Setup Wizard=none "Version=$hostver" > /dev/null || return 1
+    [ "${2:-}" != registry ] || python3 -I "$ROOT/tests/updater/fatwrite.py" --caps "${EMU_CAPS:-24E40226}" put "$1" trx/registry.u2a "$img/registry.u2a" > /dev/null
 }
 flash_file() {   # flash_file FLASH.bin PATH: the SHA-256 of /flash/PATH, or "none"
     python3 -I - "$1" "$2" "$ROOT/tests/updater" <<'PY'
@@ -75,7 +75,7 @@ PY
 emu() {   # emu NAME [ue2emu options...]: one run of $out/NAME.ctl on $out/NAME-flash.bin; the log is $out/NAME.log
     local name=$1 w="$out/work-$1"; shift
     rm -rf "$w"; mkdir -p "$w/cors" "$w/profiles" "$w/stick"
-    ( cd "$w" && nice -n 15 timeout 660 "$UE2EMU" run --board c64u --caps 24E40226 --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
+    ( cd "$w" && nice -n 15 timeout 660 "$UE2EMU" run --board c64u --caps "${EMU_CAPS:-24E40226}" --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
         --roms "$kit/roms" --flash "$out/$name-flash.bin" --usb-dir "$w/stick" --usb-dir-work "$w/usbwork" --headless --speed max "$@" --script "$out/$name.ctl" \
         --max-seconds 600 > "$out/$name.log" 2>&1 )
     local rc=$?

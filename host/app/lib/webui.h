@@ -39,6 +39,7 @@ struct WebSnapshot {
     // T162: what the bug report reads besides the above (written by the UI task with the rest, so the report from the menu and the one from
     // REST are made of the same facts)
     char app_date[32], board[32];
+    char chips[200];                        // T53 8.1 D3: the FPGA part, the flash chip and the flash regions in use (boardinfo_report_line): no identifier of a chip
     int boot;                 // T290 D8: boot behaviour BOOT_AUTO / BOOT_LAST / BOOT_MENU
     unsigned size[BOOT_MAX];                // the bundle's size when it was added (0 = unknown)
     char hash[BOOT_MAX][65];                // ... and its SHA-256 as boot.cfg keeps it
