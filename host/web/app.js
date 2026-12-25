@@ -318,7 +318,7 @@ function filesView() {
   const ins = net.snap?.mode === 'inspect' ? `<section class="panel q"><b>${esc(net.snap?.status?.text || 'Pick a .cfw or .ue2 file and inspect it.')}</b><div class="tools">${btn('bkey', 'Inspect the selected file (RETURN)', 'ret', 'primary')}${btn('bkey', 'Back (ESC)', 'esc', 'start')}</div></section>` : ''
   return `${pk}${ins}<div class="drop">Drop files here to upload to ${esc(S.path || '/')} or <button data-a="upload">Choose files</button><input id="upload" type="file" multiple hidden></div>
  ${ups ? `<div class="panel">${ups}</div><p></p>` : ''}
- <div class="panel">${nav}${media || items || (L ? '<section>No files here.</section>' : '')}
+ <div class="panel">${nav}${media || items || (L ? '<section>No files here.</section>' : '<section>Loading…</section>')}
  ${L && L.items.length < L.total ? `<section>${btn('more', 'Load more (' + (L.total - L.items.length) + ' left)')}</section>` : ''}</div>
  <p><button data-a="mkdir">+ New folder</button></p>`
 }

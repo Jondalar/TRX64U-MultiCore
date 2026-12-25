@@ -903,6 +903,10 @@ def main():
         row("three cores in the boot menu (the add runs as a job)", len(ents) >= 3, "entries %s" % [x["file"] for x in ents])
         pw.open("A", 1440, toks["A"])
         P = Proof(e, pw)
+        over = pw.log()                                             # what the consoles said while two browsers were granted and the page went from one to the other
+        cut = [x for x in over if "net::ERR_" in x or "closed before receiving a handshake" in x]
+        P.errs += [("grants: " + x) for x in over if x not in cut]
+        row("a page taking over from another: at most a request cut and repeated quietly", pw.eval("A", "document.querySelector('#conn')?.textContent") == "Connected", "%d cut: %s" % (len(cut), "; ".join(cut)[:400]))
         for part in [p for p in (run_pairs, run_pairs2, run_overlays) if p.__name__ not in str(opt.get("--skip", "")).split(",")]:      # --skip=run_pairs2,run_overlays: a repeat of the rest
             try:
                 part(e, pw, usb, P) if part is not run_overlays else part(e, pw, P)

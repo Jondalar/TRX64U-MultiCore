@@ -5796,6 +5796,15 @@ static void startup(void)
 // The core acts on every key and intent; what only the screen can do comes through here: draw, run a flow's pages, put a picture mode up, start a core with its page. The
 // model the service sees (host_core_model.cc) is the core's too.
 static void ue_redraw(void *) { need_full = true; }
+// a click on a row of F5 in the page: the board's cursor goes there, and the next pass of the main loop draws it
+static bool ue_dl_select(const char *rid)
+{
+    if (!hc_dl_web_select(rid)) {
+        return false;
+    }
+    need_full = true;
+    return true;
+}
 static void ue_show(void *, int v) { show_view((View)v); }
 static void ue_note_out(void *, const char *text, int tone, bool net)
 {
@@ -5836,7 +5845,7 @@ static bool web_revoke(void)                                 // the token goes, 
     return had;
 }
 static const HostWebModel web_model = { wm_view_busy, hc_dl_web_open, hc_dl_web_close, hc_dl_web_open_now, hc_dl_web_json,
-                                        hc_web_roms_json, wm_update, hc_web_cfg_op, hc_web_set_tab, hc_web_tab_title, hc_ui_web_add_progress, hc_dl_web_select, hc_dl_web_live };
+                                        hc_web_roms_json, wm_update, hc_web_cfg_op, hc_web_set_tab, hc_web_tab_title, hc_ui_web_add_progress, ue_dl_select, hc_dl_web_live };
 static bool dl_locked(void *)                                  // #499: asked before the host update is downloaded
 {
     const FlashAsk a = flashprot_ask(flashprot_is_locked(), flashprot_enabled(), g_once_arm);

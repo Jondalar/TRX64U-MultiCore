@@ -115,7 +115,7 @@ export function sysView(h) {
     if (it.kind === 2 || it.kind === 4) return row(t, `<span class="tools"><span>${v || '—'}</span>${btn('setval', 'Change', it.id, 'start', !it.enabled)}</span>`)
     return row(t, it.action ? btn('setgo', 'Run', it.id, 'start', !it.enabled) : '')
   }
-  const mine = X.items.filter(it => it.page === 'settings' && it.tab === tab)                       // `visible` is the board's own tab at the moment of the read, `tab` is where the row belongs
+  const mine = X.items.filter(it => it.page === 'settings' && it.tab === tab && (it.kind !== 0 || it.value))                       // `visible` is the board's own tab at the moment of the read, `tab` is where the row belongs
   let body = `<div class="panel"><section>${mine.map(line).join('') || '<p class="meta">Nothing on this tab.</p>'}</section></div>`
   if (tab === 1) {                                                 // the network tab also shows the state of the WiFi and the Ethernet (what the board's pages say)
     for (const [p, t] of Object.entries(subTitle)) {
