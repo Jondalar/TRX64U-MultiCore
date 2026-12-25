@@ -145,7 +145,7 @@ function takeBoardText(f, now) {                                      // the boa
 function boardDialog() {
   const b = net.snap, sj = (b?.jobs || []).find(j => j.kind === 'start' && ['queued', 'running'].includes(j.phase))
   const m = b?.modal || (sj ? { kind: 'progress', title: sj.title || 'Starting', lines: [sj.step || ''], bar: sj.total ? Math.floor(100 * sj.done / sj.total) : 0, pct: sj.total ? Math.floor(100 * sj.done / sj.total) + ' %' : '', hint: 'RUN/STOP or ← stops the start' } : null)
-  if (!bd) { bd = document.createElement('dialog'); bd.className = 'manager'; bd.id = 'bd'; document.body.append(bd); bd.addEventListener('cancel', e => { e.preventDefault(); board({ do: 'back' }) }) }
+  if (!bd) { bd = document.createElement('dialog'); bd.className = 'manager'; bd.id = 'bd'; document.body.append(bd); bd.addEventListener('cancel', e => { e.preventDefault(); const k = net.snap?.modal; board(!k || k.kind === 'overlay' ? { do: 'key', key: 'esc' } : { do: 'back' }) })        // an overlay owns the keys: its ESC, not the global back }
   if (!m || b.hold || net.conn !== 'online') { if (bd.open) bd.close(); bdSig = ''; sentTexts.clear(); ownVal = undefined; return }                 // b.hold: the board's page says the browser works on it (the editor, an upload): the page shows that itself
   const sig = JSON.stringify([m.kind, m.title, m.lines, m.hint, m.msg, m.bar, m.pct, m.sub, m.typed === undefined ? null : 1, m.kind === 'overlay' ? [m.ov, m.rows, m.first, m.total, m.footer, m.masked, m.tone] : m.kind === 'pick' ? [m.armed, (b.items || []).map(i => i.title + i.focused + (i.badge || ''))] : ''])
   const typedNow = m.typed ?? ''
