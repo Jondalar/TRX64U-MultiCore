@@ -24,7 +24,8 @@ while [ $# -gt 0 ]; do case "$1" in -log) log="$2"; shift ;; -source) tcl="$2"; 
 echo "$tcl build=${TRX_BUILD:-}" >> "$FAKE_LOG"
 [ -z "${FAKE_HANG:-}" ] || exec sleep 120
 b="${TRX_BUILD:?}"; mkdir -p "$b"
-head -c 64 /dev/urandom > "$b/diag_mono.bit"
+# a build script for the 100T (ci/bitstream_mono.sh --ue2: tools/mono_part.py's copy) writes the bitstream under the 100T name
+if grep -q '^set part xc7a100tfgg484-1$' "$tcl" && grep -q '^set fpga_type 3$' "$tcl"; then head -c 64 /dev/urandom > "$b/diag_mono_100t.bit"; else head -c 64 /dev/urandom > "$b/diag_mono.bit"; fi
 printf 'WNS(ns)  TNS(ns)\n-------  -------\n  %s   0.000\n' "${FAKE_WNS:-0.5}" > "$b/timing.rpt"
 echo "| Slice LUTs | 1 |" > "$b/utilization.rpt"; echo done > "$log"
 EOF2
@@ -104,5 +105,26 @@ echo "// lane core change 2" >> "$R/cores/diag/rtl/diag_regs.v"; G commit -q -am
 lplan "diag"
 if FAKE_WNS=-0.3 lanerun; then fail "D10: a red large lane passed"; fi
 [ -f "$W/handoff.red/large-diag.diag" ] || fail "D10: the red large core is not filed under large-diag: $(ls "$W/handoff.red")"
+# ---- T53 section 8 P5: --ue2 <core>: the XC7A100T build of one core, its own stage dir, entry and file names; the 50T entries and files are untouched ----------------
+ue2run() { : > "$FAKE_LOG"; UE2_INPUT=true "$R/ci/bitstream_mono.sh" --ue2 diag > "$W/out.txt" 2>&1; }
+k50="$(ls -d "$W"/cache/bit/mono-diag-* | wc -l | tr -d ' ')"
+: > "$FAKE_LOG"; "$R/ci/bitstream_mono.sh" --ue2 diag > "$W/out.txt" 2>&1 || fail "ue2: a run that was not asked for failed"
+grep -q "not asked for" "$W/out.txt" && [ "$(calls)" = 0 ] || fail "ue2: ran without UE2_INPUT=true"
+ue2run || fail "ue2: the 100T build"
+[ "$(calls)" = 1 ] && grep -q "build_mono_diag_100t/build_mono_100t.tcl build=build_mono_diag_100t" "$FAKE_LOG" || fail "ue2: not built from the 100T copy in its own directory: $(cat "$FAKE_LOG")"
+[ -s "$W/handoff/bit-mono-ue2/diag_mono_100t.bit" ] && [ ! -e "$W/handoff/bit-mono-ue2/diag_mono.bit" ] && [ -f "$W/handoff/bit-mono-ue2/DONE" ] || fail "ue2: files of the 100T stage"
+grep -q "^diag_mono_100t " "$W/handoff/bit-mono-ue2/wns.txt" || fail "ue2: wns.txt"
+ls -d "$W"/cache/bit/mono-diag_100t-* >/dev/null 2>&1 && [ "$(ls -d "$W"/cache/bit/mono-diag-* | wc -l | tr -d ' ')" = "$k50" ] || fail "ue2: cache entry (own, the 50T ones as before)"
+grep -q '"part": "xc7a100tfgg484-1"' "$W"/cache/bit/mono-diag_100t-*/manifest.json || fail "ue2: manifest part"
+ue2run || fail "ue2: warm"
+[ "$(calls)" = 0 ] && grep -q "mono cache hit diag" "$W/out.txt" || fail "ue2: a second run built again"
+# a change of the core moves the 100T key; the 50T entry of an older key is never taken in its place
+echo "// ue2 core change" >> "$R/cores/diag/rtl/diag_regs.v"; G commit -q -am "ue2 core change"
+ue2run || fail "ue2: after a core change"
+[ "$(calls)" = 1 ] || fail "ue2: a moved key did not build"
+# a script that cannot be made for the 100T (no `set fpga_type 2` line) stops the run before Vivado
+sed -i.bak '/^set fpga_type 2$/d' "$R/cores/diag/mono/build_mono.tcl"; G commit -q -am "no type line"
+if ue2run; then fail "ue2: a script without the type line was built"; fi
+[ "$(calls)" = 0 ] && grep -q "set fpga_type 2" "$W/out.txt" || fail "ue2: no refusal naming the missing line"
 echo "large lane test ok (fired lane builds into large-<core>, idle lane hands over from the cache, red filed under the lane)"
 echo "large flow test ok (named build, unnamed miss built+marked, warm hit, host change keeps the key, copy change moves it, timeout red, timing red)"
