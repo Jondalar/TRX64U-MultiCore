@@ -2,7 +2,7 @@
 // node shots.js <base url> <out dir>  - the token is put in the browser's storage as the page keeps it after a grant, except for the screen "token".
 const { chromium } = require('playwright')
 const [base, out] = process.argv.slice(2)
-const TOKEN = 'mocktoken'
+const TOKEN = process.env.SHOT_TOKEN || 'mocktoken'
 const widths = [390, 820, 1440]
 const only = process.env.SCREENS ? process.env.SCREENS.split(',') : null
 ;(async () => {
@@ -18,8 +18,8 @@ const only = process.env.SCREENS ? process.env.SCREENS.split(',') : null
     if (tok) await c.addInitScript(t => localStorage.setItem('trx64-web-token', t), tok)
     if (setup) await setup(p)
     await p.goto(base + '/')
-    await p.waitForTimeout(900)
-    if (act) { await act(p); await p.waitForTimeout(500) }
+    await p.waitForTimeout(1500)
+    if (act) { try { await act(p, w) } catch (e) { log.push(name + ' ' + w + ' act: ' + String(e).split('\n')[0]) } await p.waitForTimeout(900) }
     await p.screenshot({ path: `${out}/${name}-${w}.png`, fullPage: false })
     await c.close()
   }
@@ -28,7 +28,10 @@ const only = process.env.SCREENS ? process.env.SCREENS.split(',') : null
     await shot('F7', w, null, p => p.keyboard.press('F7'))
     await shot('F3', w, null, p => p.keyboard.press('F3'))
     await shot('start', w, null, async p => { await p.click('tr[data-id="e0"] .cfg') })
-    await shot('F5', w, null, p => p.keyboard.press('F5'))
+    await shot('F5', w, null, async p => { await p.keyboard.press('F5'); await p.waitForTimeout(9000) })
+    await shot('F5-details', w, null, async p => { await p.keyboard.press('F5'); await p.waitForTimeout(9000); await p.click('tr[data-reg]'); })
+    await shot('F1-details', w, null, async p => { await p.click('tr[data-id]') })
+    await shot('F8', w, null, async p => { await p.keyboard.press('F8'); await p.waitForTimeout(1500) })
     await shot('token', w, null, null, '')
     await shot('token-wait', w, null, p => p.click('button[data-a=grant]'), '')
     await shot('empty', w, p => p.route('**/v1/web/menu', r => r.fulfill({ json: { rev: 1, boot: 'menu', def: '', entries: [] } })))

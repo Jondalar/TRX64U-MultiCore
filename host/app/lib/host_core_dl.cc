@@ -1186,7 +1186,7 @@ int hc_dl_web_act(const char *rid, int what, const char *medium, char *msg, int 
     if (what == 4) {
         update_all();
         snprintf(msg, (size_t)n, "%s", g_note);
-        return g_note_tone == HCT_BAD ? 1 : 0;
+        return g_note_tone == HCT_OK ? 0 : 1;
     }
     const int row = web_find_row(rid);
     if (row < 0) {
@@ -1229,7 +1229,7 @@ int hc_dl_web_act(const char *rid, int what, const char *medium, char *msg, int 
     g_note[0] = 0;
     act(row, what == 2 ? 2 : 1);
     snprintf(msg, (size_t)n, "%s", g_note);
-    return g_note_tone == HCT_BAD || g_note_tone == HCT_WARN ? 1 : 0;
+    return g_note_tone == HCT_OK ? 0 : 1;                           // a cancelled download is not done
 }
 
 bool hc_dl_web_can_remove(const char *rid)
