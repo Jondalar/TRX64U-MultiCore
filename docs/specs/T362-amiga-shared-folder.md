@@ -40,7 +40,8 @@ Proof: S2 to S6 host test with the driver's own requests, the window in simulati
 - **Decided (Alex, 2026-12-25, translated):** "Does it have to be called MiSTer? Can it not be called Shared?" The volume is `Shared`. `MiSTer:` stays as an alias without an icon, because
   AmigaVision looks for that name and writes its crop file there.
 - HD2 did not show up. It is on the second IDE channel (`gayle.v`, `port_num = addr[12]`); MiSTer's README: 2 IDE devices by default, the secondary ones need IDEFix97 or AtapiMagic.
-- HD1 did not show up either with a boot disk from a real A600: its RDB has the flags 0x7 (last disk, last LUN, last target), so the Amiga stops looking. AmigaVision's has 0x2. To build:
+- HD1 did not show up either: the boot disk `Horst_a600.hdf` was made on 2026-10-19 from a folder with amitools, which writes the RDB flags 0x7 by default (last disk, last LUN, last
+  target), so the Amiga stops looking. Any image made with amitools has them. AmigaVision's has 0x2. To build:
   the core clears the "last" flags when the Amiga reads the block and corrects the checksum; the file is not changed.
 - MiSTer crop (T364): AmigaVision writes `Amiga_vadjust.dat`, the core looked for `Minimig_vadjust.dat`; corrected in 56295bf. The file reaches the core only through the shared volume,
   so the crop waits for it.
