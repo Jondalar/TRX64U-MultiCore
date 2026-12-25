@@ -355,7 +355,11 @@ function action(a,n,once){
   modal(a==='remove'?'Remove from menu?':'Delete demo file?',`<p>${esc(title(n))}</p><p>${a==='remove'?'The file stays on the drive.':'This also removes its menu entry.'}</p>`,'Confirm',()=>{
    state.menu=state.menu.filter(x=>x.name!==n)
    if(state.default===n){state.default=null;state.boot='Menu'}
-   if(a==='delete'){state.files=state.files.filter(x=>x!==n);blobs.delete(n)}
+   if(a==='delete'){state.files=state.files.filter(x=>x!==n)
+    if(blobs.delete(n)){
+     delete state.profiles[n]
+     if(state.last===n){delete state.last;delete state.lastConfig}
+    }}
    change('Removed')
   });break
  case 'install':modal('Install '+title(n)+'?',`<p>${core(n).version} · ${size(core(n).size)}</p><p>Add to /SD/cores/ and the boot menu in this demo.</p>`,'Install',()=>add(n));break
