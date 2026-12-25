@@ -14,7 +14,10 @@ import gzip
 import hashlib
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "app", "lib", "webui_pkg.inc")
@@ -52,6 +55,97 @@ def module_text(files):
     return client + "\nconst P = (() => {\n" + pages + "\nreturn { " + ", ".join(names) + " }\n})()\n" + app
 
 
+def balance(js):
+    """The shape of the script, with no JavaScript engine in the lint image: strings, templates, regular expressions and comments are skipped and every ( [ { must meet its partner in order.
+    Returns None, or the line and the text of the first fault. A closing brace that a line comment swallowed (`code // text }`) leaves an opener open and is caught here."""
+    pair = {")": "(", "]": "[", "}": "{"}
+    stack = []                                   # (char, line); a template's `${` is pushed as "$"
+    i, n, line, prev = 0, len(js), 1, ""         # prev = the last significant character, to tell a regular expression from a division
+    words = ("return", "typeof", "case", "in", "of", "delete", "void", "throw", "new", "else", "do", "yield", "await")
+    while i < n:
+        c = js[i]
+        if c == "\n":
+            line += 1
+            i += 1
+        elif c in " \t\r":
+            i += 1
+        elif js.startswith("//", i):
+            j = js.find("\n", i)
+            i = n if j < 0 else j
+        elif js.startswith("/*", i):
+            j = js.find("*/", i + 2)
+            if j < 0:
+                return line, "a comment that does not end"
+            line += js.count("\n", i, j)
+            i = j + 2
+        elif c in "'\"":
+            j = i + 1
+            while j < n and js[j] != c:
+                if js[j] == "\n":
+                    return line, "a string that does not end"
+                j += 2 if js[j] == "\\" else 1
+            i, prev = j + 1, c
+        elif c == "`" or (c == "}" and stack and stack[-1][0] == "$"):
+            if c == "}":
+                stack.pop()
+            j = i + 1
+            while j < n and js[j] != "`":
+                if js[j] == "\\":
+                    j += 1
+                elif js.startswith("${", j):
+                    stack.append(("$", line))
+                    break
+                elif js[j] == "\n":
+                    line += 1
+                j += 1
+            if j >= n:
+                return line, "a template that does not end"
+            i, prev = (j + 2 if js[j] != "`" else j + 1), "`"
+        elif c == "/":
+            tail = js[max(0, i - 12):i].rstrip()
+            if prev == "" or prev in "(,=:[!&|?{};+-*%<>~^" or any(tail.endswith(w) for w in words):
+                j, cls = i + 1, False
+                while j < n and (js[j] != "/" or cls):
+                    if js[j] == "\n":
+                        return line, "a regular expression that does not end"
+                    cls = (js[j] == "[") or (cls and js[j] != "]")
+                    j += 2 if js[j] == "\\" else 1
+                i, prev = j + 1, "/"
+            else:
+                i, prev = i + 1, c
+        else:
+            if c in "([{":
+                stack.append((c, line))
+            elif c in ")]}":
+                if not stack or stack[-1][0] != pair[c]:
+                    return line, "%r closes nothing that is open%s" % (c, "" if not stack else " (open: %r of line %d)" % stack[-1])
+                stack.pop()
+            if not c.isspace():
+                prev = c
+            i += 1
+    if stack:
+        return stack[-1][1], "%r is never closed" % stack[-1][0]
+    return None
+
+
+def syntax_ok(js):
+    """balance() always; the engine's own parser too (`node --check`) where one is installed (a Mac, not the lint image). Prints the fault and returns False."""
+    bad = balance(js)
+    if bad:
+        print("web package: the script does not parse: line %d of the joined script: %s" % bad)
+        return False
+    node = shutil.which("node")
+    if node:
+        with tempfile.NamedTemporaryFile("w", suffix=".mjs", delete=False) as f:
+            f.write(js)
+        r = subprocess.run([node, "--check", f.name], capture_output=True, text=True)
+        os.unlink(f.name)
+        if r.returncode:
+            print("web package: the script does not parse (node --check): " + r.stderr.strip().splitlines()[-1:][0] if r.stderr.strip() else "web package: node --check failed")
+            return False
+    return True
+
+
 def sri(data):
     return "'sha256-" + base64.b64encode(hashlib.sha256(data).digest()).decode() + "'"
 
@@ -61,6 +155,8 @@ def document(files):
     src = {n: d for n, d in files}
     css = src["style.css"].decode().replace("url(brand.ttf)", "url(data:font/ttf;base64," + base64.b64encode(src["brand.ttf"]).decode() + ")")
     js = module_text(files)
+    if not syntax_ok(js):
+        raise SystemExit("build.py: the script of the page does not parse")
     if "</script" in js.lower() or "<!--" in js:
         raise SystemExit("build.py: the script holds a sequence that ends an inline script")
     if "</style" in css.lower():
