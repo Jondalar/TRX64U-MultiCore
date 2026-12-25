@@ -12,26 +12,29 @@ start.
 
 ## 16.2 Web page
 
-16.2.1 With an address, the host serves a web page on port 80. Open `http://<address>/` in a browser. Any path that is not a
-`/v1/` route shows the page. If port 80 is not free, the host tries again.
+16.2.1 With an address, the host serves its web page on port 80. Open `http://<address>/` in a browser. The page is part of the host application (it needs no file and no internet) and
+works on a phone, a tablet and a PC. A browser without JavaScript gets a short text that names the JSON route and the FTP port instead.
 
-16.2.2 The page has these parts:
+16.2.2 The first visit asks for access: **Request access** shows a four digit code on the page and the same code on the board's screen with `Allow web access?`. RETURN at the board allows; any other key,
+or 60 seconds without a key, refuses. The browser keeps the token it is then given (plain HTTP in your own network: use the board only where you trust the network, 1.4). `F8`, tab 2 has the row
+`Remove all web access`: it deletes the token, and every browser has to ask again.
 
-| Part | Content |
+16.2.3 The page has the screens of the board and the keys F1, F3, F5, F7 and F8 switch between them:
+
+| Screen | Content |
 |---|---|
-| Header | Build of the host application, host key, address |
-| Question | A question that the page raised (remove), with `Yes` and `No` |
-| Boot menu | One row per entry with name, path and state. The button `start` starts the entry (for a startable entry). The button `remove` asks first: the page shows the question with `Yes` and `No`, and the entry goes only after `Yes` (60 s without an answer cancel). |
-| Picture | One list (`from the screen` and the HDMI modes that the screen names) and the button `apply`. A change goes back after 8 s unless a key is pressed on the host (8.4.8) |
-| Media | `USB`, `SD` and the media text |
-| Also | The text `FTP is open on port 21 for files.` and a link to `/v1/status`. With no entry the Boot menu part reads `empty - nothing starts by itself` |
+| F1 Boot Menu | The entries with icon, state, configs and the default; **Start** (with the auto config) or **Start with** a config for this start only, or with no config at all. A start never changes the auto config. A search filters the list and leaves its order. |
+| F3 Files | All drives (SD, USB, Flash and network drives), folders in pages, upload by drop or file chooser with progress, download, rename, copy, move, delete (the board asks), new folder, **Add to menu** for a `.cor`. |
+| F7 Edit Menu | Drag the handle (or Up and Down) to move an entry: one move per drop, with the list's revision; rename, remove (the board asks), set or clear the default, the boot mode. |
+| F5, F8 | Not on the page yet: use F5 and F8 on the board. |
 
-16.2.3 The page cannot add an entry and cannot make an entry the default entry. It cannot format, copy or update.
+16.2.4 A question that the board asks (a remove, a delete, a full firmware) shows on the page and on the screen; an answer at one place closes it at the other. A running job shows with its progress and a **Cancel**.
+A key at the board that changes something shows on the page without a reload.
 
-16.2.4 After a command the page shows `accepted - the menu applies it in a moment`. The host applies the command when the
-menu is idle. During a format, a copy, a package, a restore or an update, the host answers `busy` and drops the command.
+16.2.5 A start from the page asks as RETURN does: a `.cfw` or `.ue2` entry asks `Start full firmware?` on the screen, and nothing starts before the answer is yes (without an answer the start is `no` after 60 seconds).
+When a core runs, the host is away: the page says so, names the core and links to the core's own page at the same address, and returns by itself when the host is back.
 
-16.2.5 A start from the web page asks as RETURN does: a `.cfw` or `.ue2` entry asks `Start full firmware?` on the screen, and nothing starts before the answer is yes (without an answer the start is `no` after 60 seconds). It starts the entry with its auto config when no config is named. A start at power-on asks nothing (4.6.2).
+16.2.6 The page's files come with the host application (`/w/<version>/...`, gzip). No file comes from another server. The font of the name is Sixtyfour (SIL Open Font License 1.1, `host/web/Sixtyfour-OFL.txt`).
 
 > **WARNING** A start of a full firmware from the web page replaces the host as soon as the question is answered with yes. The way back is a power cycle.
 

@@ -1,0 +1,141 @@
+// The page's client of the host (T360 C): hello, the grant with a code on the board, the token kept in the browser, requests, uploads with progress and the WebSocket
+// of the UI service with its reconnect. No DOM here; app.js is the view. States of `net.conn`: connecting, online, offline (nothing answers), away (a core runs: the host
+// is not there, hello is answered by the core's own application or not at all after a start was ordered).
+const KEY = 'trx64-web-token', SECRET = 'trx64-web-secret'
+const store = {
+  get: k => { try { return localStorage.getItem(k) || '' } catch (e) { return '' } },
+  set: (k, v) => { try { localStorage.setItem(k, v) } catch (e) {} },
+  del: k => { try { localStorage.removeItem(k) } catch (e) {} }
+}
+const subs = {}
+export const on = (t, f) => (subs[t] ??= []).push(f)
+const emit = (t, d) => (subs[t] || []).forEach(f => f(d))
+export const net = { conn: 'connecting', token: store.get(KEY), hello: null, starting: '', snap: null, grant: null }
+
+function setConn(c) {
+  if (net.conn === c) return
+  const was = net.conn
+  net.conn = c
+  emit('conn', { was, now: c })
+}
+
+export async function call(method, path, body) {
+  const h = {}
+  if (net.token) h['X-Trx-Token'] = net.token
+  if (body !== undefined && typeof body !== 'string' && !(body instanceof Blob)) { h['Content-Type'] = 'application/json'; body = JSON.stringify(body) }
+  let r
+  try { r = await fetch(path, { method, headers: h, body }) } catch (e) { probeSoon(); throw { status: 0, why: 'The host does not answer.' } }
+  if (net.conn !== 'online') setConn('online')
+  if (r.status === 401) { forget(); throw { status: 401, why: 'Access is needed.' } }
+  const t = await r.text()
+  let j = {}
+  try { j = t ? JSON.parse(t) : {} } catch (e) { j = { why: t.slice(0, 200) } }
+  if (!r.ok) throw { status: r.status, why: j.why || j.reason || j.error || ('Error ' + r.status), ...j }
+  return j
+}
+export const get = p => call('GET', p)
+export const op = (item, args) => call('POST', '/v1/ui/intent', { do: 'op', item, args: args || {} })
+export const answer = (q, choice) => call('POST', '/v1/ui/intent', { do: 'answer', q, choice })
+
+// A file to the board, with progress (fetch has none). Rejects with {status, why}.
+export function upload(path, file, progress, abort, overwrite) {
+  return new Promise((ok, fail) => {
+    const x = new XMLHttpRequest()
+    x.open('PUT', '/v1/web/fs/file?path=' + encodeURIComponent(path) + (overwrite ? '&overwrite=1' : ''))
+    x.setRequestHeader('X-Trx-Token', net.token)
+    x.upload.onprogress = e => progress && progress(e.loaded, e.total)
+    x.onerror = () => fail({ status: 0, why: 'The connection was cut. The part of the file on the board is removed.' })
+    x.onabort = () => fail({ status: -1, why: 'Cancelled.' })
+    x.onload = () => {
+      let j = {}
+      try { j = JSON.parse(x.responseText) } catch (e) {}
+      if (x.status >= 200 && x.status < 300) return ok(j)
+      if (x.status === 401) forget()
+      fail({ status: x.status, why: j.why || j.reason || ('Error ' + x.status) })
+    }
+    if (abort) abort.cancel = () => x.abort()
+    x.send(file)
+  })
+}
+
+export const hasToken = () => !!net.token
+function forget() { net.token = ''; store.del(KEY); closeWs(); emit('auth') }
+export function revoke() { forget() }
+
+// ---- hello and the grant ----------------------------------------------------------------------------------------
+async function hello() {
+  const r = await fetch('/v1/ui/hello', { cache: 'no-store' })
+  return r.json()
+}
+let probeTimer, misses = 0
+export function probeSoon(ms = 1500) {
+  clearTimeout(probeTimer)
+  probeTimer = setTimeout(probe, ms)
+}
+export async function probe() {
+  let h = null
+  try { h = await hello() } catch (e) {}
+  const was = net.conn
+  if (!h) {
+    misses++
+    if (net.starting || net.conn === 'away') setConn('away')
+    else if (misses >= 2) setConn('offline')
+  } else {
+    misses = 0
+    net.hello = h
+    if (h.app && h.app !== 'host') { setConn('away') }
+    else if (net.conn === 'away' && net.starting === 'sent') { net.starting = 'left' ; setConn('away') }
+    else { net.starting = ''; setConn('online'); if (net.token && !ws) openWs() }
+    if (was !== net.conn || !net.token) emit('hello', h)
+  }
+  if (net.conn !== 'online') probeSoon(2500)
+  return net.conn
+}
+export const starting = name => { net.starting = 'sent'; net.startName = name; probeSoon(2000) }
+
+const alnum = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('')
+
+// Asks for the token. The board shows a code and waits for a yes; the secret is this browser's own. Calls on('grant') with {state: waiting|denied|granted|failed, code}.
+let granting = false
+export async function requestAccess() {
+  if (granting) return
+  granting = true
+  let secret = store.get(SECRET)
+  if (!secret) { secret = alnum(16); store.set(SECRET, secret) }
+  const deadline = Date.now() + 75000
+  try {
+    for (;;) {
+      let r, j = {}
+      try { r = await fetch('/v1/ui/grant', { method: 'POST', body: JSON.stringify({ secret }), headers: { 'Content-Type': 'application/json' } }); j = await r.json() } catch (e) { net.grant = { state: 'failed', why: 'The host does not answer.' }; break }
+      if (r.status === 200 && j.token) { net.token = j.token; store.set(KEY, j.token); store.del(SECRET); net.grant = { state: 'granted' }; break }
+      if (r.status === 202) net.grant = { state: 'waiting', code: j.code || '' }
+      else if (r.status === 403) { store.del(SECRET); net.grant = { state: 'denied' }; break }
+      else { net.grant = { state: 'failed', why: j.why || j.error || ('Error ' + r.status) }; break }
+      emit('grant', net.grant)
+      if (Date.now() > deadline) { net.grant = { state: 'denied' }; break }
+      await new Promise(f => setTimeout(f, 1500))
+    }
+  } finally { granting = false }
+  emit('grant', net.grant)
+  if (net.grant.state === 'granted') { openWs(); emit('auth') }
+}
+
+// ---- the socket of the UI service, with reconnect ---------------------------------------------------------------------
+let ws, wsTimer, wsDelay = 1000
+function closeWs() { clearTimeout(wsTimer); if (ws) { const w = ws; ws = null; w.onclose = null; w.close() } }
+export function openWs() {
+  if (ws || !net.token) return
+  const w = ws = new WebSocket('ws://' + location.host + '/v1/ui/ws?t=' + encodeURIComponent(net.token))
+  w.onopen = () => { wsDelay = 1000 }
+  w.onmessage = e => {
+    let m
+    try { m = JSON.parse(e.data) } catch (x) { return }
+    if (m.t === 'snap') { net.snap = m; emit('snap', m) }
+    else if (m.t === 'ask' || m.t === 'closed' || m.t === 'job' || m.t === 'toast') emit(m.t, m)
+    else if (m.t === 'resync') { w.close() }
+  }
+  w.onclose = () => {
+    if (ws === w) ws = null
+    probe().then(() => { clearTimeout(wsTimer); wsTimer = setTimeout(openWs, wsDelay); wsDelay = Math.min(wsDelay * 2, 8000) })
+  }
+}
