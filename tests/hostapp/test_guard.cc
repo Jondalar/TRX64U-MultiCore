@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include "fw_part.h"
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -586,6 +587,7 @@ static void repair_refusals()
 
 int main()
 {
+    test_use_part_50t();                  // T53 F4: no part until a test names it
     v1 = make_app(1, 40000);
     v2 = make_app(9, 52000);
     foreign = make_app(77, 61000);

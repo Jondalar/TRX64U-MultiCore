@@ -52,7 +52,7 @@ inline const FwRegions *fw_regions_for_caps(uint32_t caps)
 }
 
 // Where the capability word of the running part comes from: one source for the whole host (cfw.h cfw_set_caps_source sets it, the host application first thing
-// from getFpgaCapabilities). Not set: the XC7A50T, the part of every host test that does not care.
+// from getFpgaCapabilities, the recovery program from its own start). Not set: no part (type 0), so nothing is written; a test sets its source itself.
 typedef uint32_t (*FwCapsSource)(void);
 inline FwCapsSource &fw_caps_source_ref(void)
 {
@@ -62,7 +62,7 @@ inline FwCapsSource &fw_caps_source_ref(void)
 inline uint32_t fw_host_caps(void)
 {
     FwCapsSource s = fw_caps_source_ref();
-    return s ? s() : (FWR_TYPE_50T << FWR_TYPE_SHIFT);
+    return s ? s() : 0u;
 }
 
 // The regions of the running part; the all-zero table (type 0) when the part is none we know: nothing fits it, and the writers refuse before an erase.

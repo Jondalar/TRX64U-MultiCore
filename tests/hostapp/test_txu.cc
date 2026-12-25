@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include "fw_part.h"
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -224,7 +225,7 @@ static void t_stage()
     l = open_txu("part100t.txu");
     CHECK(l.r == TXU_OK && l.staged && l.st.ok && l.img.sealed == FW_SEALED && l.st.host_axss != 0);
     caps = 2u << 28;
-    cfw_set_caps_source(0);
+    test_use_part_50t();
     l = open_txu("keymismatch.txu");
     CHECK(l.r == TXU_OK && !l.staged && strstr(l.st.why, "host key"));
     l = open_txu("badrecord.txu");
@@ -682,6 +683,7 @@ static void t_member2()
 
 int main(int argc, char **argv)
 {
+    test_use_part_50t();                  // T53 F4: no part until a test names it
     if (argc < 2) { printf("usage: test_txu <dir>\n"); return 2; }
     dir = argv[1];
     load_facts();

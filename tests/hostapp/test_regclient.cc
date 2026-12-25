@@ -15,6 +15,7 @@
 #include <set>
 #include <string>
 #include <vector>
+#include "fw_part.h"
 
 static int fails, checks;
 static int g_mark;
@@ -510,6 +511,7 @@ static __attribute__((noinline)) void test_f1_settings_place()
 
 int main(int argc, char **argv)
 {
+    test_use_part_50t();                  // T53 F4: no part until a test names it
     if (argc < 2) { printf("usage: test_regclient FIXDIR\n"); return 2; }
     fix = argv[1];
     A1 = slurp(fix + "/a1.cor"); A2 = slurp(fix + "/a2.cor"); HK = slurp(fix + "/hooks.cor"); HOSTBIN = slurp(fix + "/host.bin");

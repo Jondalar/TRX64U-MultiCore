@@ -35,6 +35,9 @@ static Bytes app_of(uint32_t len, uint8_t seed) { Bytes a = pat(12 + len, seed);
 
 int main()
 {
+#ifdef HOST_FLASHREGION_H      // the revisions before T53 have no region table: the macros are the 50T
+    fw_caps_source_ref() = []() -> uint32_t { return FWR_TYPE_50T << FWR_TYPE_SHIFT; };
+#endif
     LogFlash fl;
     FwWriteResult r;
     const char *why = "";
