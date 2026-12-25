@@ -239,7 +239,7 @@ def mismatches(bv, pv):
         out.append("tab board %r page %r" % (bv["tab"], pv["tab"]))
     if bv["tab"] in ("F1", "F7") and (bv["sel"] != pv["sel"] or bv["idx"] != pv["idx"]):
         out.append("row board %r#%d page %r#%d" % (bv["sel"], bv["idx"], pv["sel"], pv["idx"]))
-    if bv["tab"] == "F3" and bv["path"] != "/" and (bv["path"] != pv["path"] or bv["sel"] != pv["sel"]):
+    if bv["tab"] == "F3" and bv["path"] != "/" and (bv["path"] != pv["path"] or (bv["sel"] != pv["sel"] and bv["sel"] != "..")):     # the page lists no ".." row
         out.append("folder/row board %r %r page %r %r" % (bv["path"], bv["sel"], pv["path"], pv["sel"]))
     if bv["tab"] == "F3" and bv["path"] == "/" and pv["path"] not in ("/", ""):
         out.append("folder board / page %r" % pv["path"])
@@ -331,8 +331,7 @@ class Proof:
         self.e.key(k, ms)
 
 
-def run_pairs(e, pw, usb, entries_before):
-    P = Proof(e, pw)
+def run_pairs(e, pw, usb, P):
     tokA = pw.eval("A", "localStorage.getItem('trx64-web-token')")
     P.pages = ["A", "B"]                                            # two browsers at most: the board holds a few connections. "C" = page A shown at 390 px (steps a, c, e, i)
     # ---- (a) tab changed in the page, (b) by a key at the board ----
@@ -385,7 +384,9 @@ def run_pairs(e, pw, usb, entries_before):
     # (c) F5: two rows
     P.click("A", "nav button[data-n=F5]")
     P.step("(c) F5 shown", "c-F5-shown", ok=lambda v, b: v["tab"] == "F5", secs=240)
-    for pg in ("A", "C"):
+    rows5 = until(lambda: pw.eval("A", "document.querySelectorAll('tr[data-reg]').length") >= 3, 400)      # the registry is read through the emulator's network: minutes
+    row("(c) F5 lists the registry rows on the page", bool(rows5), "%s rows" % pw.eval("A", "document.querySelectorAll('tr[data-reg]').length"))
+    for pg in (("A", "C") if rows5 else ()):
         P.click(pg, "tr[data-reg]:nth-child(%d)" % (3 if pg == "A" else 2))
         P.step("(c) F5 selection in the page (%s)" % pg, "c-F5-sel-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: bool(v["regsel"]))
     P.key("down")
@@ -430,7 +431,7 @@ def run_pairs2(e, pw, usb, P):
     # the other way: begun and typed at the board, the page follows
     P.pw.eval("A", "document.querySelector('tr[data-id]:nth-child(3)').click()")
     P.settle(ok=lambda v, b: v["idx"] == 2)
-    P.key("r", 1200)
+    P.key("c", 1200)                                               # F7's rename key is C ("C rename" in the board's key line)
     P.step("(e) rename begun at the board: the page shows the field", "e-board-open", pgs=("A", "B"), ok=lambda v, b: v["dlg"] == "Rename menu entry")
     P.key("backspace") if False else None
     board_type(P, "x")
@@ -669,8 +670,17 @@ def main():
         ents = e.js("GET", "/v1/web/menu")[1].get("entries", [])
         row("three cores in the boot menu (the add runs as a job)", len(ents) >= 3, "entries %s" % [x["file"] for x in ents])
         pw.open("A", 1440, toks["A"])
-        P = run_pairs(e, pw, usb, len(ents))
-        P = run_pairs2(e, pw, usb, P)
+        P = Proof(e, pw)
+        for part in (run_pairs, run_pairs2):
+            try:
+                part(e, pw, usb, P)
+            except Exception as ex:                                 # a scenario that breaks is a red row; the rest goes on
+                row("%s completed" % part.__name__, False, "stopped by %r" % ex)
+                P.pages = ["A", "B"]
+                try:
+                    pw.open("A", 1440, toks["A"])
+                except Exception:
+                    pass
         # ---- (m) a second browser open follows; (n) the browser closed in the middle of a dialog ----
         P.click("A", "nav button[data-n=F7]")
         P.step("(m) a second browser follows a tab changed in the first", "m-second-follows", pgs=("A", "B"), ok=lambda v, b: v["tab"] == "F7")
