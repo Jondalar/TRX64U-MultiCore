@@ -101,21 +101,23 @@ class RegistryContract(unittest.TestCase):
         print("PASS T321 M3: pack_large and parse give a 2-tuple whose manifest has kind, id, name, version, idcode, fpga (JSON); the container holds the "
               "manifest first and the hooks as records 9 and 10 with pre_/post_size and _sha256; a damaged file raises CorError")
 
-    def test_idcode_xc7a50t_is_read_at_call_time(self):
+    def test_part_of_a_core(self):
+        """T53, T239.4.4 P4: cor_pack knows both parts. The registry's tools/corcheck.py still sets IDCODE_XC7A50T to the entry's part for its call (its workaround from the
+        time before) and compares the manifest's IDCODE with the part itself: both have to go on working."""
         bit = TC.full_bit(T100)
         with self.assertRaises(C.CorError):
-            C.pack_large("demo", "Demo", "1.0.0", bit, APP, fpga="xc7a100t")
+            C.pack_large("demo", "Demo", "1.0.0", bit, APP, fpga="xc7a50t")
+        blob = C.pack_large("demo", "Demo", "1.0.0", bit, APP, fpga="xc7a100t", desc=None, pre=None, post=None)
+        m, _ = C.parse(blob)
+        self.assertEqual((m["idcode"], m["fpga"]), ("%08x" % T100, "xc7a100t"))
         saved = C.IDCODE_XC7A50T
         try:
-            C.IDCODE_XC7A50T = T100
-            blob = C.pack_large("demo", "Demo", "1.0.0", bit, APP, fpga="xc7a100t", desc=None, pre=None, post=None)
-            m, _ = C.parse(blob)
+            C.IDCODE_XC7A50T = T100             # what the registry's child does for a 100T entry
+            m2, _ = C.parse(blob)
         finally:
             C.IDCODE_XC7A50T = saved
-        self.assertEqual((m["idcode"], m["fpga"]), ("%08x" % T100, "xc7a100t"))
-        with self.assertRaises(C.CorError):
-            C.parse(blob)                       # the constant restored: the 100T file is refused again
-        print("PASS T321 M3: pack_large and parse compare the bitstream with the module global IDCODE_XC7A50T at call time (a 100T core with it set)")
+        self.assertEqual(m2, m)
+        print("PASS T321 M3: pack_large and parse know both parts; the registry's constant for the call changes nothing")
 
     def test_scan_config(self):
         got = C.scan_config(TC.full_bit(T100, axss=0x553525D3))         # the registry passes a whole .bit (the host part of a .txu)

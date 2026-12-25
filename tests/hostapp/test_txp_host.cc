@@ -15,6 +15,7 @@
 #include "hostfs.h"
 #include "cfw.h"
 #include "txp.h"
+#include "fw_part.h"
 #include "configlist.h"
 #include "keyboard.h"
 #include "coretouch.h"
@@ -382,6 +383,7 @@ int main(int argc, char **argv)
 {
     setvbuf(stdout, 0, _IOLBF, 0);
     if (argc < 2) { fprintf(stderr, "usage: test_txp_host DIR\n"); return 2; }
+    test_use_part_50t();                  // T53 F4: no part until a test names it
     dir = argv[1];
     {
         FILE *f = fopen((dir + "/bits.txt").c_str(), "r");

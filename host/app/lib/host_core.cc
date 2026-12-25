@@ -1285,6 +1285,7 @@ struct Ent {
     EState st;
     CorInfo info;
     bool full;
+    uint8_t why;                                        // T53 S9: the firmware probe's result of the last full read (cfw_result_t): why an ES_FWBAD entry is unusable
     char bitsha[65], bitpath[96];                       // T271: the SHA-256 of a large .cor's bitstream (the manifest's), read when a patch asks; bitpath: the entry it was read for
     uint32_t dsize, dmtime;                             // T229: the directory entry as the state was read (what the background stat compares)
 };
@@ -1358,6 +1359,7 @@ void hc_ent_alloc_set(void *(*alloc)(size_t n, size_t each))
 }
 
 EState hc_est(int i) { return i >= 0 && i < BOOT_MAX ? E(i).st : ES_UNKNOWN; }
+int hc_ewhy(int i) { return i >= 0 && i < BOOT_MAX && E(i).st == ES_FWBAD ? E(i).why : CFW_OK; }
 const CorInfo &hc_einfo(int i) { return E(i < 0 || i >= BOOT_MAX ? 0 : i).info; }
 bool hc_efull(int i) { return i >= 0 && i < BOOT_MAX && E(i).full; }
 // T223 D4: every entry takes configs and the rescue start but a foreign firmware (.cfw/.ue2): a large .cor is full firmware too, and gets them through the start file.
@@ -1504,6 +1506,7 @@ void hc_probe_state(int i)
         FileStat fst;
         EntryCheck ec = startcheck_firmware(g_cfg.e[i], *g_plat.fs, fst);
         memset(&e.info, 0, sizeof(e.info));
+        e.why = 0;
         e.dsize = ec == EC_MISSING ? 0 : fst.size;
         e.dmtime = ec == EC_MISSING ? 0 : fst.mtime;
         if (ec == EC_MISSING) {
@@ -1516,7 +1519,9 @@ void hc_probe_state(int i)
             large_version(g_cfg.e[i].path, e.info);
         } else {
             CorSource *s = g_plat.fs->open(g_cfg.e[i].path);
-            e.st = s ? probe_full(*s, e.info) : ES_MISSING;
+            cfw_result_t why = CFW_OK;
+            e.st = s ? probe_full(*s, e.info, &why) : ES_MISSING;
+            e.why = (uint8_t)why;
             delete s;
             large_version(g_cfg.e[i].path, e.info);
             if (e.st == ES_OK) {

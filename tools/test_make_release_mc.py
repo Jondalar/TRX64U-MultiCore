@@ -322,6 +322,24 @@ class InstallNotesTest(unittest.TestCase):
         off, _ = N.render(A, [("nes.cor", meta)], 1, 1, 0)
         self.assertNotIn("/cores/apps/` (create", off.split("### 3a.")[1].split("## 4.")[0])
 
+    def test_registry_records_are_listed_and_explained(self):
+        # T512: a bundle with <core>.source beside its .cor says what the records are, where the installer puts them and what F5 does for a core without one; none, none of it
+        meta = {"name": "Nintendo Entertainment System", "version": "1", "partial_size": 1, "app_size": 1}
+        cord = os.path.join(self.d, "withrec")
+        os.makedirs(cord)
+        open(os.path.join(cord, "nes.cor"), "wb").write(b"x")
+        class A:
+            id, name, bit_commit, app_commit = "i", "n", "b", "a"
+        A.cor_dir = cord
+        off, _ = N.render(A, [("nes.cor", meta)], 1, 1, 0)
+        self.assertNotIn("<core>.source", off)
+        open(os.path.join(cord, "nes.source"), "wb").write(b"url=u\nname=n\n")
+        open(os.path.join(cord, "orphan.source"), "wb").write(b"url=u\nname=n\n")        # no .cor beside it: not counted
+        on, _ = N.render(A, [("nes.cor", meta)], 1, 1, 0)
+        self.assertIn("| `<core>.source` (1) |", on)
+        self.assertIn("each `<core>.source` record beside a `.cor` it copied into that core's folder `/cores/<core>/`, and every `.u2a`", on)
+        self.assertIn("F5 Download and the registry", on)
+
     def test_unknown_core_is_named(self):
         self.assertIsNone(N.core_of("Sinclair QL"))
 

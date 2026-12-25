@@ -4,6 +4,7 @@
 // 2. the host's first start (guard_provision) finds recovery program and record current: it writes neither, erases nothing, and writes only the copy.
 #define main guard_test_main_unused
 #include "test_guard.cc"
+#include "fw_part.h"
 #undef main
 
 static Bytes readf(const char *p)
@@ -20,6 +21,7 @@ static Bytes readf(const char *p)
 
 int main(int argc, char **argv)
 {
+    test_use_part_50t();                  // T53 F4: no part until a test names it
     if (argc != 4) { printf("usage: test_guard_installer <flash> <app> <recovery>\n"); return 2; }
     Bytes flash = readf(argv[1]), app = readf(argv[2]), rec = readf(argv[3]);
     if (flash.size() < FLASH_SIZE) { printf("FAIL flash image too short\n"); return 2; }

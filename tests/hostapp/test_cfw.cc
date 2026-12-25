@@ -299,7 +299,7 @@ static void s1(void)
         }
     }
     CHECK(cfw_is_name("x.cfw") && cfw_is_name("/Usb0/A.CFW") && !cfw_is_name(".cfw") && !cfw_is_name("x.cor") && !cfw_is_name("cfw"));
-    CHECK(!strcmp(cfw_result_str(CFW_ERR_NO_50T), "no bitstream for this FPGA in the firmware image"));
+    CHECK(!strcmp(cfw_result_str(CFW_ERR_NO_50T), "built for the other FPGA part: the file has no bitstream for this board's FPGA"));
 }
 
 static void s2(void)
