@@ -78,7 +78,7 @@ grep -q "Our own copy" "$dst/VENDOR.md" || { echo "VENDOR.md: the generated sent
   echo "Changed after copying (tools/patches/gideon-app, applied by the script): software/io/wifi/{wifi,wifi_cmd}.{cc,h}, software/io/network/network_esp32.{cc,h},"
   echo "software/u64ctrl/main/rpc_calls.h, and the new software/io/wifi/{wifi_reply,wifi_scan_result,wifi_connection_feedback}.h - T184 D4, the driver fixes of"
   echo "https://github.com/omnicron-c64/ultimate-community-edition at f7f665ab (GPL-3.0, like this tree); each changed file says so in its first line."
-  echo "Ours, also in tools/patches/gideon-app: software/application/update_u2p/update_trx.cc (T239.4.2 D9, the first installer writes registry.u2a to /Flash/trx)"
+  echo "Ours, also in tools/patches/gideon-app: software/application/update_u2p/update_trx.cc (T239.4.2 D9, the first installer writes registry.u2a to /Flash/trx; T512, it copies the <id>.source records of a bundle into the core folders)"
   echo "and software/io/network/network_interface.{cc,h} (T328 S13, dhcp_start_if_stopped: turning DHCP back on starts the stopped client again)."
   echo "Also: update_trx.cc, the new software/application/update_u2p/trx_medium_serial.cc and target/u64ii/riscv/update_trx/Makefile (T358 D13, the updater follows the settings pointer when it marks the update occasion; the Makefile compiles"
   echo "coreapp/src/fm_setio.cc and mediasniff.cc from the repository, COREAPP_SRC)."

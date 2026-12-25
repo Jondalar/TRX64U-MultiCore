@@ -48,7 +48,7 @@ bundle, the `.cor` of the old firmware and the files that you copy. The updater 
 2.3.2 Copy the `.ue2` to the medium. Copy the `.cor` files of the release into the **same folder** as the `.ue2`.
 
 2.3.3 The updater searches the media for the `.ue2` or `.cfw` of this very package (the root of each medium and up to three folder levels). It copies every `.cor`, `.cfw`
-and `.u2a` that lies in the same folder to the chosen medium (up to 64 files in all): `.cor` and `.cfw` to `cores`, `.u2a` to `cores/apps`. It does not copy a file whose name starts
+and `.u2a` that lies in the same folder to the chosen medium (up to 128 files in all): `.cor` and `.cfw` to `cores`, `.u2a` to `cores/apps`, and a `<name>.source` record that lies beside the `.cor` it copied to `cores/<name>/` (2.4.4). It does not copy a file whose name starts
 with `trx64host_update`, `trx64_update` or `trxbk`, and not the installer itself.
 
 ## 2.4 Install the host
@@ -98,9 +98,10 @@ writes the flash:
 | `<vendor>-<version>.cor` | The previous firmware as a large `.cor` (for example `commodore-110.cor`). The boot menu shows it with the badge `backup` |
 | The `.cor` and `.cfw` files from the folder of the `.ue2` | The cores of the release (2.3.3). A file that exists with the same content is skipped |
 | `<medium>/cores/<name>/`, with `roms/`, `saves/` and `configs/` | The core folder (2.7.1) of every `.cor` the updater copied, and of the backup `.cor`. A folder that exists stays as it is. A `.cfw` file gets none |
+| `<medium>/cores/<name>/<name>.source` | The record of a core of the registry (6.5.12), copied from the folder of the `.ue2`, for every `.cor` the updater copied that has one beside it. A record that exists stays. F5 then lists the core as installed from the registry and offers its updates |
 | `<medium>/cores/apps/*.u2a` | The applications from the folder of the `.ue2` (`unzip.u2a`). They are not menu entries |
 
-The updater ends the copy with `Files: n copied, n same, n failed`. If a file failed it asks `Not every file could be copied. Go on anyway?`. If the folder holds more files than the updater takes (64), it shows `n more file(s) left out`. It shows `Core folders: n, m could not be made`.
+The updater ends the copy with `Files: n copied, n same, n failed`. If a file failed it asks `Not every file could be copied. Go on anyway?`. If the folder holds more files than the updater takes (128), it shows `n more file(s) left out`. It shows `Core folders: n, m could not be made` and `Source records: n written, m there already, k failed`.
 
 2.4.5 `<date>` is the date of the board's clock (`YYYYMMDD`). With no valid date, the names are `TRXBKnnn.BIN` and `TRXBKnnn.CFW`. The name of
 the `.cor` is the vendor and the version of the old firmware without dots (for example `commodore-110.cor`, `gideon-315.cor`; a version that starts with another digit gives `firmware-<version>.cor`). If the
