@@ -715,8 +715,9 @@ def main():
         e.tok = toks["B"]
         P.click("B", "nav button[data-n=F8]")
         P.settle(ok=lambda v, b: v["tab"] == "F8")
-        P.click("B", ".systabs button[data-n='0']")
-        e.intent({"do": "activate", "item": "settings.webrevoke"})
+        P.click("B", ".systabs button[data-n='1']")                 # the row is on the board's tab 2 (Network)
+        P.settle(ok=lambda v, b: v["sys"] == "1")
+        P.pw.eval("B", "document.querySelector('button[data-a=setgo][data-n=\"settings.webrevoke\"]').click()")   # the page's own row
         time.sleep(2)
         P.join("revoke-question", ["B"])
         e.ctl("key return")
