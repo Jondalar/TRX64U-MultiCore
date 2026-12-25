@@ -125,6 +125,9 @@ same xdc", "then build a 100T version of the host", "make our blaster and recove
 - **D2 (Claude, told to Alex the same day, open to change):** "Install" is offered only after "Test install" passed in the same session and the backup of the
   whole flash on a USB stick or SD card was read back and is right. Before the first run on a real board a USB-Blaster is needed as the way back.
 
+- **D5 (Alex, 2026-12-25, translated: "And then build the host and one core, so that he has a coherent package to test."):** the first package holds the host and
+  one core for the 100T. The coordinating session chose the Port Diagnostics core (`cores/diag`): it needs no ROMs and it tests the board itself (ports, picture, sound, LEDs).
+
 ### 8.2 What was measured (Commodore's official 1.2.1 update, `c64u_v1.2.1.ue2`, sha256 62fa562a...)
 
 - It holds two bitstreams of one design (`u64_mk2_artix`, Vivado 2024.1): `7a50tfgg484`, 2,192,012 bytes, and `7a100tfgg484`, 3,825,788 bytes.
@@ -156,6 +159,7 @@ same xdc", "then build a 100T version of the host", "make our blaster and recove
 | S6 | A 50T installs exactly as before; a package without a bitstream for the running FPGA writes nothing. | ue2emu 50T; byte comparison of the flash with today's installer |
 | S7 | Host and boot ROM on the 100T: start from flash, guard, recovery program, own update by `.txu`, all at the 100T addresses. | `host/sim/flash_boot` type 3; ue2emu 100T; board |
 | S8 | Way back: the backup of S2 goes back by the USB-Blaster with one script, which finds the FPGA by its IDCODE and refuses a file for the other one. | dry run without a cable; board |
+| S9 | The 100T diag core starts from the host's menu on a 100T, shows its panels, and returns to the host menu; a 50T refuses this `.cor`, a 100T refuses the 50T one. | ue2emu 100T machine (`--board c64u --caps 34000226`) with a synthetic bitstream: the host's checks and the way back; board: the picture, the ports, the sound |
 
 ### 8.4 Work
 
@@ -165,10 +169,12 @@ same xdc", "then build a 100T version of the host", "make our blaster and recove
   0x220000 today, over the whole 100T bitstream slot.
 - **P3 Bitstream**: the host for `xc7a100tfgg484-1` (`ci/bitstream.sh ue2`), type 3, WNS >= 0, file below 0x380000.
 - **P4 Cable**: backup, restore and load script for both FPGAs; manual section 14.6 for both.
+- **P5 Core**: `cores/diag` for `xc7a100tfgg484-1` (`ci/bitstream_mono.sh --ue2 diag`, child `vivado ue2:diag`: part, type 3, own build directory, own cache entry, `diag_mono_100t.bit`;
+  the 50T key does not move), its `.cor` for the 100T IDCODE, its application and SD folder as today.
 
 ### 8.5 Not in this step
 
-- Cores for the 100T: each needs a build of its own. The first package is the host alone; a 50T core is refused on a 100T (T239.4.4 S10).
+- Cores for the 100T: each needs a build of its own. The first package holds the host and one core, diag (D5); every other core waits; a 50T core is refused on a 100T (T239.4.4 S10).
 - No release: a test package for named testers.
 
 ## Status and history
