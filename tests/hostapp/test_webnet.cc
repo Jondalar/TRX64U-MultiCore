@@ -75,7 +75,7 @@ struct Resp {
     }
 };
 
-static char out[28672];
+static char out[34816];
 
 static Resp ask(const std::string &raw, int cap = sizeof(out))
 {
