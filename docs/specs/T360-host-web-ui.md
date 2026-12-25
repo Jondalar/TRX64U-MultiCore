@@ -138,3 +138,103 @@ a hint like "press S": the page is for a finger and a mouse. Keyboard shortcuts 
 ## §5 Build notes
 
 The prototype is a local simulation. Its JSON fixtures are view models, not the wire format. See the [handoff](../host-web-ui/README.md) for missing capabilities and checks. No change to firmware or the public site.
+
+### 5.1 Plan of part B (2026-12-25, written from the code, not from comments)
+
+**What the code says (the points that shape the build)**
+
+1. **The T192 state is a mirror of the board's one screen, not a data API.** `HostDomain::snapshot` (`hostdomain.cc`) renders the page the board shows now; `select`, `activate`,
+   `op` and `key` are refused with `blocked` unless `keys_owner()` is `menu` (`uic_svc.cc` `apply_inner`, `hostdomain.cc` `do_op`), and every row action works on the screen's cursor
+   or on a row of the current page's list. The design shows F1, F3, F5, F7, F8 and a config editor, each with its own selection, and the board's screen may be on any of them or on a
+   dialog. D3 ("the page holds no logic, a new row shows without a change") holds for the screen mirror, and it stays as the way for flows and questions. It cannot carry lists
+   (a folder of thousands, 256 entries with revision, the registry with ROM needs, a core's descriptor). **Decision:** part B adds a second, screen-independent surface
+   `/v1/web/...` (JSON, token) beside T192, served by the host's network tasks for reads of the media and by the UI task (one writer, T106 D2) for everything that changes the menu or
+   the settings. Jobs, questions and events stay T192 (`/v1/ui/ws`). The page uses both.
+2. **Writes of the menu are on the UI task.** `boot.cfg` and the settings have one writer, the UI task (`webui.h` T106 D2; its comment that nothing changes the menu is wrong since
+   T192 and is corrected in this build). New ops are intents of the service (`op`, name, JSON `args`) with no screen dependency, applied by the model: `menu.move`
+   (entry, relative to entry, revision), `menu.rename`, `menu.remove`, `menu.default`, `menu.add`, `menu.start` (with `config`, or `none`, or the auto config; never writes the
+   auto config), `cfg.save`, `cfg.delete`, `cfg.auto`. The model already has the single-row steps; a move relative to an entry is new (`boot.cfg` write once).
+3. **Files are served by the network task, on its own file handles** (as FTP does): `hostfs_list_n` copies at most `max` entries of 56-character names into the caller's array;
+   a folder of thousands needs a skip/limit walk and long names, so `hostfs_page` is new (`FileManager::get_directory` builds the whole `IndexedList` of the folder: a folder of 5000
+   files costs about 5000 `FileInfo` objects once, then pages are cut from it; a cache of one folder per client, dropped after 30 s, is the price: stated below).
+4. **Uploads need the body plan.** `HostNet` has no `body_plan` (`webui.cc`), so a body over `HTTP_BODY_MAX` (1024) is 413 and chunked is 501. The core application has the machinery
+   (`HttpSink`, `restx.cc` `RestFileSink`, 4 KB buffer); the host gets a sink of its own that writes `<name>.part` beside the target and renames when complete (no half file under
+   the real name; a cut connection runs `abort()` and the part is removed). Download needs a streamed response: `NetApp::serve` returns one buffer (`out_max`, about 33 KB),
+   so a 3-4 MB `.cor` or a disk image needs a second answer type (a file the transport streams). `nettransport.cc` is shared with the core app; the addition is a new virtual
+   with a default, as `body_plan` was.
+5. **Origin and Host are not read by the HTTP parser** (`HttpReq` has no field for them). Added (`httpreq.cc`, shared): `origin` and `host` as received. CORS: the host sends no
+   `Access-Control-*` header, so a cross-origin page cannot read an answer; a changing request needs the token in a header (`Authorization` or `X-Trx-Token`), never in a form
+   or a URL, so a plain cross-site form cannot carry it; a `GET` changes nothing.
+6. **The token gate is on `/v1/ui/` only** (`webnet_authorized`): `/v1/boot`, `/v1/menu/remove`, `/v1/default`, `/v1/video`, `/v1/answer`, `/v1/countdown` (not in the code:
+   the manual and T200 name it), `/v1/powercycle` and `/v1/ws` are open. They go behind the same gate (`webnet_authorized` for every method that is not GET; `GET /v1/report` too, it
+   carries the log). 401 answers with a text that says how to get a token.
+7. **Grant hands the token to whoever asks first** (`do_grant`, `uic_route_public`). New: `POST /v1/ui/grant` with a client secret raises a question on the board (`uic_ask`, "Allow
+   this browser to change the board? <address>") and answers `asked`; the token is delivered once to the request that repeats the same secret after a yes; no or a timeout (60 s)
+   discards it. The same file `/Flash/trx/ui.token` keeps the token; "remove all web access" is `file_remove` plus clearing the copy in memory, as an F8 row. `uicore` is shared with
+   the core app: the question is used where the domain can ask (both do, `UicDomain::question`).
+8. **The page's files:** all of the prototype packs to **about 23 KB gzip with its fixtures** (measured: html 0.4, css 2.8, js 8.8, font 1.6, registry.json 5.2, roms.json 1.7,
+   settings.json 3.2 KB); without fixtures about 14 KB. The 150 KB / 60 KB budget is not a problem. The delivery is the open point (next block).
+
+**Delivery decision (B).** A third member of the `.txu`, `webui.pkg` (one file: header, index, gzip entries with a content hash, the version of the host in the header), written by the
+host's own `.txu` apply (`txu.cc` `member_apply_one`, as `netdrives.u2a`) to `/Flash/trx/webui.pkg`, and repaired from a `.txu` on a medium when it is missing (`regfix`, as F5 and
+the network drives do). The host reads it per request from the flash drive (no RAM copy: one index of at most 16 entries is cached, 0.5 KB) and answers `Content-Encoding: gzip`,
+`Cache-Control: public, max-age=31536000, immutable` for `/w/<version>/<file>` and `no-cache` for `/` (a stub that names the version). Reasons: the same road as the registry app, it
+updates with every host `.txu` and nothing else, older installers pass over members they do not know (txu.h T352 note). **What the host cannot give:** the first install through the
+installer (`update_trx.cc`, off limits here) writes only `registry.u2a` and `netdrives.u2a`; until a `.txu` runs on the host or the file is copied by FTP, the board serves the T106 page
+(the fallback), so the page needs one host `.txu` after the first install. Alternative without any installer or format change: the package as a payload appended to
+`netdrives.u2a` (the app loader reads the header size only): refused, it hides data inside code. Packing: `tools/webui_pack.py` (new) in the release scripts beside `txu_pack.py`.
+
+**Access (A)** is items 5-7 above plus: every changing route and `/v1/web` write needs the token; `GET` of `/v1/web` lists need it too (the lists show files); public: `/`,
+`/w/<version>/*` (static), `GET /v1/ui/hello`, `POST /v1/ui/grant`. The page's token state (pictures/token.png): `no token` -> button "Request access" -> `waiting for the board`
+(with the question text) -> `granted` (token in `localStorage` of the page, plain HTTP) -> 401 anywhere returns to `no token`.
+
+**One row per control of the prototype**
+
+| Control (prototype) | Served today by | Missing | Cost |
+|---|---|---|---|
+| Top bar: board, host version, connection dot | `GET /v1/ui/hello`, `webnet_ws_open` hello | board name, address: in `hello` | none |
+| Question banner / answer | `UicService` question, `answer` intent, `closed` event | page raises its own questions through `op` flows: none | none |
+| Job bar with progress, cancel | `jobs`, `uic_job_*`, `cancel` intent | upload/download progress is the client's; host jobs exist for flows | none |
+| Host away (a core runs) | none: the web task stops with the host | host sets a `core running` marker file name the core app shows; the page polls `hello` and says so, returns by itself when it answers again | 1 file, none in the core |
+| Offline / token / empty / media states | none | page: HTTP error classes; `hello` flag `media` | none |
+| F1 list: icon, name, config, registry version, status, default | `state` (page entry, rows, `configs` count, `default`, `startable`) only when the board is on F1 | `GET /v1/web/menu`: entries with stable id (index in `boot.cfg` + path hash), revision, configs, auto config, default, state, icon (RGB565 32x32 from the bundle, 2 KB each, cached by the page) | RAM: render 256 entries about 20 KB in a heap buffer for one request |
+| F1 search, selection across F1/F7 | none needed | page only (D4) | none |
+| F1 Start | `web.start`, `entry.start` ops (screen) | `menu.start` on the UI task: with auto config / named / none, never writes the auto config; `.cfw` asks on the board first | model code |
+| F1 Start with... (config list) | `config.list`, `config.start` (screen) | list from `/v1/web/menu` entry `configs[]` | none |
+| F1 details: registry, maintainer, version, state, size | none | registry index of the installed core by package id (D7: never from the path): `GET /v1/web/core?id=` | regclient reads, a task of its own |
+| F1/F5 ROM needs | `descrec` roms section (3, 14) in the .cor | `GET /v1/web/roms?id=` scans the real folder, names and sizes, present/missing | one `.cor` descriptor read, 64 KB peak heap |
+| F1 boot mode select | `set.boot` | `op` by name, no screen | none |
+| F3 volumes with network drives | `hostfs_media`, netdrive registry | `GET /v1/web/fs/volumes` | small |
+| F3 folder list, paged | `hostfs_list_n` (56-char names, copies max) | `hostfs_page(path, skip, n, &total)`, long names, sort, `GET /v1/web/fs/list?path&skip&n` | one folder list per request, cached 30 s |
+| F3 upload by drop and chooser, progress | none (413 over 1 KB) | host `body_plan` + `HostUploadSink`: `PUT /v1/web/fs/file?path` raw body, `.part` then rename, 507 on full medium, 409 on exists unless `overwrite=1` | 4 KB buffer; paced writes so the UI task and the watchdog run; flash drive writes take `flashgate` |
+| F3 download | none | streamed answer, `Content-Length`, range not needed; `Content-Disposition` with a safe name | 4 KB buffer per stream, two streams at most |
+| F3 rename, copy, move, delete (question), add to boot menu | `fileops.cc` (`FoFs`, used by F3's flows) | ops on the UI task through the same `FoFs`; delete asks on the board and on the page (same question) | model code |
+| F3 path safety | `Path` class | one normaliser: no `..`, no `//`, no control bytes, volume must exist, names to 255 bytes, case-insensitive duplicates refused | tested |
+| F5 list, filter, search | `state` (download page) only when the board is on F5 | `GET /v1/web/registry`: index rows with state (new, installed, update), size, maintainer, registry | the F5 index is in RAM when F5 was open; else loaded once (about 40 KB) |
+| F5 install / update / update all / remove | F5 flows on the board (`host_core_dl.cc`) | ops `dl.install`, `dl.update`, `dl.update_all`, `dl.remove` that start the same flow as a job with progress (`uic_job_*`) | model code |
+| F7 list, drag and Up/Down as one move | `entry.move_up/down` (one row, screen) | `menu.move {id, before|after, rev}`: refused 409 on a stale revision or a missing entry; one `boot.cfg` write | one write |
+| F7 rename, remove (question), default, add core | `entry.rename`, `entry.remove`, `entry.default`, `browse.add` (screen) | the same as ops without screen | model code |
+| Config list, named configs, auto, save/cancel | `config.*` (screen), `.cfg` files per `cfgfile.h` | `GET /v1/web/core/settings?id` (record 6 settings and values), `PUT .../config?name` with validation, chapter 4.11 (64 configs, names), 11.1.13 media | `descrec` parser reused, no per-core code |
+| Core settings: types, choices, reset timing, "needs running core" | `descrec.h` core settings (36-byte rows) | JSON of the rows: key, label, values, default, `when` (reset/text/secret), pick/show_state/lock_state = not editable | tested against `tools/descrec.py` output |
+| F8 tabs: picture, network (WiFi, Ethernet, FTP, NTP), flash, registries, network drives | `state` items of settings pages (screen) | settings model without screen: `GET /v1/web/settings`, `set` by key (validated by the model) | model code |
+| F8 power cycle, power off | `/v1/powercycle`; `set.power_off` | asked on the board; token | none |
+| F8 host update | `browse.update` (screen) | upload of a `.txu` to the medium then op `update.run {path}` (board asks) | upload path above |
+| F8 bug report download | `GET /v1/report` | token only | none |
+| F8 remove all web access | none | row in F8 + `op` + `file_remove` | small |
+| Footer "Reset demo", "Export demo backup", "Preview settings" | demo only | not shipped | none |
+| Keyboard, screen reader, 4.5:1 contrast | prototype | kept in the split; checked per screen | none |
+
+**What the host cannot give today (for Alex)**
+- A streamed download answer and the upload sink are transport work in the shared `nettransport.cc`/`httpreq.cc` (a default-off virtual and two fields; the core app does not change).
+- The first install through `update_trx.cc` cannot write `webui.pkg` (off limits for this build): fallback T106 until a host `.txu`.
+- The page cannot show a running core's own page; the host is not there. It shows the state and polls.
+- The registry's icon and ROM rules are read per request from files and the F5 index; a cold F5 index costs a registry read over the network (seconds), shown as a job.
+- Uploads to `/Flash` hold the flash drive's lock for the whole write: the UI refuses other flash writes meanwhile; a `.cor` of 3-4 MB is therefore uploaded to SD, USB or a network drive, and `/Flash` takes small files only (the page says so).
+
+**RAM and flash (added, to be measured on the board image at the end)**
+- Flash: `webui.pkg` about 15-25 KB on the flash drive; application +code only (routes, validators, sinks); the application slot has about 85 KB left: every route is budgeted when built and the RISC-V image size is reported per commit.
+- RAM: per request at most one 33 KB output buffer (shared, one at a time, as today), one folder list per client (about 100 bytes an entry), a 4 KB upload buffer per upload (one upload at a time), a 4 KB download buffer per stream. Nothing runs on the UI task but menu and settings writes (microseconds; a `boot.cfg` write is the largest) and the question.
+
+**Build order** (each commit small, tests in `tests/hostapp` and `tests/uicore`): 1 gate, Origin/Host, 401 text, grant question, revoke; 2 package format, packer, serving, fallback; 3 `/v1/web` reads
+(menu, volumes, list, roms, registry, settings of a core); 4 ops (move with revision, rename, remove, default, start once, configs); 5 upload/download/rename/copy/move/delete; 6 page
+(client, views, screens, states); 7 ue2emu proof, pictures, manual 16.
