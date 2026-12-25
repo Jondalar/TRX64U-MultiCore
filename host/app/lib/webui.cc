@@ -148,28 +148,6 @@ bool web_has_net(char *ip, int len)
 #define EMIT(...) do { int w_ = snprintf(out + n, max - n, __VA_ARGS__); \
                        if (w_ < 0 || w_ >= max - n) { out[n] = 0; return n; } n += w_; } while (0)
 
-// HTML-escapes a bundle name - it is the user's text, not ours. Four rotating buffers, because two
-// escaped strings in one printf would otherwise be the same buffer twice.
-static const char *esc(const char *s)
-{
-    static char buf4[4][200];
-    static int turn;
-    char *buf = buf4[turn++ & 3];
-    const int max = (int)sizeof(buf4[0]);
-    int n = 0;
-    for (; s && *s && n < max - 7; s++) {
-        switch (*s) {
-        case '<': memcpy(buf + n, "&lt;", 4); n += 4; break;
-        case '>': memcpy(buf + n, "&gt;", 4); n += 4; break;
-        case '&': memcpy(buf + n, "&amp;", 5); n += 5; break;
-        case '"': memcpy(buf + n, "&quot;", 6); n += 6; break;
-        default: buf[n++] = *s; break;
-        }
-    }
-    buf[n] = 0;
-    return buf;
-}
-
 // One field out of "a=1&b=2". Returns false when the key is not there.
 static char g_parse_why[96];                 // why the last web_parse said 400 ("" = no reason)
 const char *web_parse_why(void) { return g_parse_why; }
@@ -213,75 +191,6 @@ static int field_int(const char *body, const char *key, int def)
 {
     char v[24];
     return field(body, key, v, sizeof(v)) ? atoi(v) : def;
-}
-
-// ---- the page ------------------------------------------------------------------------------------
-int web_page(const WebSnapshot *s, const char *note, char *out, int max)
-{
-    int n = 0;
-    EMIT("<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
-         "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-         "<title>TRX64 host</title><style>"
-         "body{background:#070a12;color:#f4f2fb;font:15px system-ui,sans-serif;margin:0;padding:16px}"
-         "h1{font-size:19px;margin:0 0 4px}h2{font-size:13px;color:#9da6bd;margin:20px 0 6px;"
-         "text-transform:uppercase;letter-spacing:.08em}"
-         "a{color:#8376ff}.p{background:#0d1220;border:1px solid #273047;border-radius:4px;padding:10px;margin:8px 0}"
-         ".r{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #273047}"
-         ".r:last-child{border:0}.g{color:#9da6bd;font-size:13px}.k{color:#6de7ff}"
-         "button{background:#8376ff;color:#070a12;border:0;border-radius:3px;padding:5px 10px;font:inherit}"
-         "button.s{background:#111827;color:#f4f2fb;border:1px solid #273047}"
-         "select,input{background:#111827;color:#f4f2fb;border:1px solid #273047;border-radius:3px;padding:4px;font:inherit}"
-         "</style></head><body>");
-    EMIT("<h1>TRX64 <span class=\"g\">host</span></h1>");
-    EMIT("<div class=\"g\">app %s &middot; host %s &middot; %s</div>",
-         esc(s->app), esc(s->host_ver), s->net ? s->ip : "no network");
-    if (note && *note) {
-        EMIT("<div class=\"p\"><b>%s</b></div>", esc(note));
-    }
-    if (s->q_text[0]) {                                       // a question this page raised (D19a): nothing runs before Yes
-        EMIT("<div class=\"p\"><b>%s</b><div class=\"r\">", esc(s->q_text));
-        EMIT("<form method=\"post\" action=\"/v1/answer\"><input type=\"hidden\" name=\"q\" value=\"%s\">"
-             "<input type=\"hidden\" name=\"choice\" value=\"yes\"><button>Yes</button></form>", esc(s->q_id));
-        EMIT("<form method=\"post\" action=\"/v1/answer\"><input type=\"hidden\" name=\"q\" value=\"%s\">"
-             "<input type=\"hidden\" name=\"choice\" value=\"no\"><button class=\"s\">No</button></form></div></div>", esc(s->q_id));
-    }
-
-    EMIT("<h2>Boot menu</h2><div class=\"p\">");
-    if (!s->n) {
-        EMIT("<div class=\"g\">empty &mdash; nothing starts by itself</div>");
-    }
-    for (int i = 0; i < s->n; i++) {
-        EMIT("<div class=\"r\"><div style=\"flex:1\"><b>%s</b><div class=\"g\">%s &middot; %s</div></div>",
-             esc(s->name[i]), esc(s->path[i]), s->state[i]);
-        if (s->startable[i]) {
-            EMIT("<form method=\"post\" action=\"/v1/boot\"><input type=\"hidden\" name=\"index\" value=\"%d\">"
-                 "<button>start</button></form>", i);
-        }
-        EMIT("<form method=\"post\" action=\"/v1/menu/remove\"><input type=\"hidden\" name=\"index\" value=\"%d\">"
-             "<button class=\"s\">remove</button></form></div>", i);
-    }
-    EMIT("</div>");
-
-    EMIT("<h2>Picture</h2><div class=\"p\"><form method=\"post\" action=\"/v1/video\" class=\"r\">");
-    EMIT("<select name=\"hdmi\"><option value=\"-1\"%s>from the screen</option>", s->vid_def < 0 ? " selected" : "");
-    int hl[VID_HDMI_COUNT];
-    int hn = hv_list((uint16_t)s->vid_mask, s->vid_sys, hl);
-    for (int k = 0; k < hn; k++) {
-        EMIT("<option value=\"%d\"%s>%s</option>", hl[k], hl[k] == s->vid_def ? " selected" : "", video_hdmi_name(hl[k]));
-    }
-    EMIT("</select><button>apply</button></form>"
-         "<div class=\"g\">HDMI only &mdash; only the modes the screen names are listed. Now: %s. The choice is kept in "
-         "host.cfg; a change goes back after 8 s unless a key is pressed on the host.</div></div>",
-         s->vid_hdmi < 0 ? "?" : video_hdmi_name(s->vid_hdmi));
-
-    EMIT("<h2>Media</h2><div class=\"p\"><div class=\"r\"><span class=\"k\">%s</span><span class=\"k\">%s</span>"
-         "<span style=\"flex:1\" class=\"g\">%s</span></div></div>",
-         s->usb ? "USB" : "", s->sd ? "SD" : "", esc(s->media));
-
-    EMIT("<h2>Also</h2><div class=\"p\" class=\"g\"><div class=\"g\">FTP is open on port 21 for files. "
-         "The same facts as JSON: <a href=\"/v1/status\">/v1/status</a>.</div></div>");
-    EMIT("</body></html>");
-    return n;
 }
 
 // ---- the JSON ------------------------------------------------------------------------------------

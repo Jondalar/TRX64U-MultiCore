@@ -54,22 +54,22 @@ Parts:
 
 [Design handoff](../host-web-ui/README.md) · [Layout](../host-web-ui/prototype/index.html) · [CSS](../host-web-ui/prototype/style.css) · [Interactions](../host-web-ui/prototype/app.js)
 
-**D4 (Alex).** F1 runs machines. F7 edits the menu and configs. Keep the selection across both screens.
+**D4 (Alex, as Codex recorded it).** F1 runs machines. F7 edits the menu and configs. Keep the selection across both screens.
 Use the same entry identity for keyboard, pointer and touch. Search filters the list without changing its order.
 A launch with a one-time config, including explicit No config, must leave the saved auto config unchanged.
 
-**D5 (Alex).** Reorder in F7 by dragging a handle or using Up and Down. Show the insertion edge locally.
+**D5 (Alex, as Codex recorded it).** Reorder in F7 by dragging a handle or using Up and Down. Show the insertion edge locally.
 On drop send one move relative to an entry, with the observed list revision. The host checks both entries
 and the revision before saving. A stale list requires a refresh. Cancel, Escape and a drop outside the list
 leave the menu unchanged. The default and configs follow the entry. This operation is a part B requirement.
 The existing host actions move one row at a time.
 
-**D6 (Alex).** F7 edits core settings and named configs. Offer create, rename, delete, set or clear auto
+**D6 (Alex, as Codex recorded it).** F7 edits core settings and named configs. Offer create, rename, delete, set or clear auto
 and Save/Cancel. Respect chapter 4.11 limits and chapter 11.1.13 media semantics. Preserve mounts, unknown
 fields and hidden settings when saving. Respect descriptor types, choices, reset timing and runtime conditions.
 If a value depends on a running core, explain why editing is unavailable. The host validates every change.
 
-**D7 (Alex).** F1 details and F5 inspection show registry, maintainer, registry version, state, package size
+**D7 (Alex, as Codex recorded it).** F1 details and F5 inspection show registry, maintainer, registry version, state, package size
 and ROM requirements. Keep installed version and source separate from catalogue matches. Never infer ownership
 from the repository path. Show the actual directory, alternative names and sizes, optional ROMs, sets and parts.
 Only mark a file present or missing after checking the medium. Distinguish an unknown requirement from none.
@@ -118,13 +118,17 @@ a hint like "press S": the page is for a finger and a mouse. Keyboard shortcuts 
 ### 3.4 Part B (ours, after the choice)
 
 1. T200 P1 and P2 first: no change without a token, the first token only with a yes at the board.
-2. **(Alex, 2026-12-25, D8)** The page's files are linked into the host application as read-only data (packed with gzip), built by a script from the page's sources
+2. **(Coordinating session, 2026-12-25, D8; not Alex)** The page's files are linked into the host application as read-only data (packed with gzip), built by a script from the page's sources
    (`host/web/`). They are at most 32 KB gzip together (fixtures, the font's licence text and pictures are not part of it; the licence text goes into the repository's notices and
    one line on the page's about place; core icons come from the `.cor` files at run time). So the page always fits the host's version and F5, `.txu` and installer bring it with
    nothing new. If the whole feature would leave less than 25 KB in the application slot of the XC7A100T (`tools/check_app_size.py`), build stops and the numbers go to Alex; the
    host application's size is reported after each step. Served gzip, versioned names, `Cache-Control: immutable`.
 3. What the design needs from the host, from the list of part A.
 4. The page of T106 goes (D8): one page. A browser without JavaScript gets a plain text answer (what the board is, where the token comes from).
+
+**Who decided what.** Alex decided D1 (a design of its own, Codex makes it), the selection of the List design and D4 to D7 as Codex recorded them. The coordinating session
+decided, and Alex has not yet confirmed, D8 (the page linked into the application), **D9** (a second surface `/v1/web/*` beside the T192 state, section 5.1 point 1), **D10** (the grant:
+a four digit code on the board, answered within 60 s, the token delivered once) and **D11** (the token also for `GET /v1/report`, which carries the log).
 
 ### 3.5 Remaining decisions
 
@@ -150,7 +154,7 @@ The prototype is a local simulation. Its JSON fixtures are view models, not the 
    `op` and `key` are refused with `blocked` unless `keys_owner()` is `menu` (`uic_svc.cc` `apply_inner`, `hostdomain.cc` `do_op`), and every row action works on the screen's cursor
    or on a row of the current page's list. The design shows F1, F3, F5, F7, F8 and a config editor, each with its own selection, and the board's screen may be on any of them or on a
    dialog. D3 ("the page holds no logic, a new row shows without a change") holds for the screen mirror, and it stays as the way for flows and questions. It cannot carry lists
-   (a folder of thousands, 256 entries with revision, the registry with ROM needs, a core's descriptor). **Decision:** part B adds a second, screen-independent surface
+   (a folder of thousands, 256 entries with revision, the registry with ROM needs, a core's descriptor). **Decision (coordinating session, D9):** part B adds a second, screen-independent surface
    `/v1/web/...` (JSON, token) beside T192, served by the host's network tasks for reads of the media and by the UI task (one writer, T106 D2) for everything that changes the menu or
    the settings. Jobs, questions and events stay T192 (`/v1/ui/ws`). The page uses both.
 2. **Writes of the menu are on the UI task.** `boot.cfg` and the settings have one writer, the UI task (`webui.h` T106 D2; its comment that nothing changes the menu is wrong since

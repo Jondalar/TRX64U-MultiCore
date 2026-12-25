@@ -2,6 +2,7 @@
 // Gideon's HTTPServer, and /v1/ws speaks `hello`. The requests are raw bytes through the same reader the board's sockets feed.
 #include "webnet.h"
 #include "webui.h"
+#include "webpkg.h"
 #include "hostreport_live.h"
 #include "videomode.h"
 #include "wsproto.h"
@@ -296,15 +297,14 @@ static void ui_routes(void)
         WebCmd none;
         r = ask(postt("/v1/menu/remove", "index=1"));
         CHECK(r.status == 202 && r.body.find("nothing is removed before Yes") != std::string::npos);
-        CHECK(r.body.find("Remove this entry from the boot menu? Row 1") != std::string::npos && r.body.find("action=\"/v1/answer\"") != std::string::npos &&
-              r.body.find("name=\"choice\" value=\"yes\"") != std::string::npos && r.body.find("name=\"choice\" value=\"no\"") != std::string::npos);
+        CHECK(r.hdr("Content-Type") == "application/json" && r.body.find("\"question\":\"Remove this entry from the boot menu? Row 1\"") != std::string::npos);
         CHECK(!u_dom.removed && u_dom.pending);                          // asked, nothing removed
         CHECK(!web_take(&none));                                         // and no command waits in the page's mailbox
-        size_t qa = r.body.find("name=\"q\" value=\"");
+        size_t qa = r.body.find("\"q\":\"");
         CHECK(qa != std::string::npos);
-        std::string qid = r.body.substr(qa + 16, r.body.find('"', qa + 16) - (qa + 16));
-        r = ask(get("/"));                                               // the page shows the open question on any later view
-        CHECK(r.status == 200 && r.body.find("Remove this entry from the boot menu? Row 1") != std::string::npos);
+        std::string qid = r.body.substr(qa + 5, r.body.find('"', qa + 5) - (qa + 5));
+        r = ask(get("/v1/status"));                                      // the JSON shows the open question on any later view
+        CHECK(r.status == 200 && r.body.find("\"question\":{") != std::string::npos);
         r = ask(postt("/v1/answer", ("q=" + qid + "&choice=maybe").c_str()));
         CHECK(r.status == 400);
         r = ask(postt("/v1/answer", "q=q999&choice=yes"));
@@ -312,16 +312,16 @@ static void ui_routes(void)
         r = ask(postt("/v1/answer", ("q=" + qid + "&choice=no").c_str()));
         CHECK(r.status == 200 && r.body.find("answered: no") != std::string::npos);
         CHECK(!u_dom.removed && !u_dom.pending);                         // no: intact
-        r = ask(get("/"));
-        CHECK(r.body.find("Remove this entry") == std::string::npos);    // the question is gone from the page
+        r = ask(get("/v1/status"));
+        CHECK(r.body.find("\"question\":{") == std::string::npos);        // the question is gone
         r = ask(postt("/v1/answer", ("q=" + qid + "&choice=yes").c_str()));
         CHECK(r.status == 409 && !u_dom.removed);                        // a late answer does nothing
         r = ask(postt("/v1/menu/remove", "index=9"));
         CHECK(r.status == 400);
         r = ask(postt("/v1/menu/remove", "index=0"));
         CHECK(r.status == 202 && !u_dom.removed);
-        qa = r.body.find("name=\"q\" value=\"");
-        qid = r.body.substr(qa + 16, r.body.find('"', qa + 16) - (qa + 16));
+        qa = r.body.find("\"q\":\"");
+        qid = r.body.substr(qa + 5, r.body.find('"', qa + 5) - (qa + 5));
         r = ask(postt("/v1/answer", ("q=" + qid + "&choice=yes").c_str()));
         CHECK(r.status == 200 && u_dom.removed);                         // yes: removed
         // the JSON of the page's facts names the open question too
@@ -381,15 +381,27 @@ int main(void)
     g_nomem = false;
     CHECK(ask(get("/v1/status")).status == 200);
 
-    // the page: GET on any path that is not under /v1/
+    // the page (T360 D8): "/" and every path without a file name are the packed index.html, /w/<version>/<name> its files for ever; no file, no cache for the page
     {
-        char want[16384];
-        int wn = web_page(&s, web_note(), want, sizeof(want));
+        const std::string ver = webpkg_version();
         for (const char *p : { "/", "/index.html", "/anything/at/all", "/?x=1" }) {
             Resp r = ask(get(p));
-            CHECK(r.status == 200 && r.hdr("Content-Type") == "text/html; charset=utf-8");
-            CHECK((int)r.body.size() == wn && r.body == std::string(want, wn));
+            CHECK(r.status == 200 && r.hdr("Content-Type") == "text/html; charset=utf-8" && r.hdr("Content-Encoding") == "gzip");
+            CHECK(r.hdr("Cache-Control") == "no-cache" && r.hdr("Content-Security-Policy").find("default-src 'self'") == 0);
+            const WebPkgFile *f = webpkg_find("index.html");
+            CHECK(f && r.body.size() == f->gz_len && memcmp(r.body.data(), f->gz, f->gz_len) == 0);
         }
+        for (int i = 0; i < webpkg_count(); i++) {
+            const WebPkgFile *f = webpkg_at(i);
+            Resp r = ask(get(("/w/" + ver + "/" + f->name).c_str()));
+            CHECK(r.status == 200 && r.hdr("Content-Type") == f->type && r.hdr("Content-Encoding") == "gzip");
+            CHECK(r.hdr("Cache-Control").find("immutable") != std::string::npos && r.body.size() == f->gz_len && memcmp(r.body.data(), f->gz, f->gz_len) == 0);
+        }
+        CHECK(ask(get(("/w/" + ver + "/nothing.js").c_str())).status == 404);
+        CHECK(ask(get("/w/00000000/app.js")).status == 404);          // another version: gone
+        CHECK(ask(get("/favicon.ico")).status == 404);
+        CHECK(ask(get("/w/")).status == 404);
+        CHECK(ask(get("/v1/nothing")).status == 405);
     }
     // GET /v1/status: the JSON of web_json
     {
@@ -429,7 +441,7 @@ int main(void)
         WebCmd c;
         while (web_take(&c)) { }
         Resp r = ask(post("/v1/video", "hdmi=1"));
-        CHECK(r.status == 200 && r.hdr("Content-Type") == "text/html; charset=utf-8" && r.body.find("accepted - the menu applies it in a moment") != std::string::npos);
+        CHECK(r.status == 200 && r.hdr("Content-Type") == "application/json" && r.body.find("accepted - the menu applies it in a moment") != std::string::npos);
         CHECK(web_take(&c) && c.kind == WEB_VIDEO && c.b == 1);
         CHECK(!web_take(&c));
         r = ask(post("/v1/boot", "index=0"));

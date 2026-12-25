@@ -1,4 +1,4 @@
-// The host application on the network: one page a browser renders and the same facts as JSON (T106).
+// The host application on the network: the facts as JSON (T106), the web page of T360 beside it (webpkg.h, host/web/).
 //
 // A board that shows nothing cannot be told anything - the file browser lists only `.cor`, the boot
 // menu is empty after a fresh install, and the keyboard only helps somebody who can see. The FTP
@@ -74,9 +74,8 @@ const char *web_note(void);                 // what the last command was answere
 // One field of a form body ("a=1&b=2"), percent-decoded. False when it is not there.
 bool web_form_field(const char *body, const char *key, char *out, int max);
 
-// Pure, so the test drives them without a socket: the route and the two renderings.
+// Pure, so the test drives it without a socket: the JSON of /v1/status. The page of T106 is gone (T360 D8): the page is host/web/, served from webpkg.h.
 // `out` is written up to `max` bytes; the length is returned (never more than max - 1).
-int web_page(const WebSnapshot *s, const char *note, char *out, int max);
 int web_json(const WebSnapshot *s, const char *note, char *out, int max);
 // Which GET route a request is, query string ignored. The web task's dispatch asks this and nothing else.
 WebGet web_get_route(const char *uri);

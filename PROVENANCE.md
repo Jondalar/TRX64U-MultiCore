@@ -211,6 +211,7 @@ which is now `vendor/gideon` (the VHDL files are the same).
 |---|---|---|---|
 | Core logos | `cores/*/logo/` (`logo-32.png`, `icon.rgb565`), `tools/core_logos/` | Drawn by `tools/core_logos/build.py`: "TRX64 UI adaptations, not vendor-supplied originals" (`tools/core_logos/README.md`); they take historic machine cues (Commodore `C=` badge with five colour stripes, and the other machines' marks) | Ours, GPL-3.0-or-later. The marks they refer to belong to their owners: a trademark question, not a copyright licence |
 | Firmware marks | `host/app/lib/cfw_icons.h` (made by `tools/gen_cfw_icons.py`) | From the c64u, trx64 and generic logos above | as above |
+| Web page font (T360) | `host/web/brand.ttf` (a subset of Sixtyfour, packed into the host application by `host/web/build.py`) + `host/web/Sixtyfour-OFL.txt` | Sixtyfour, Copyright 2021 The Sixtyfour Project Authors (https://github.com/jenskutilek/homecomputer-fonts) | SIL Open Font License 1.1 (`host/web/Sixtyfour-OFL.txt`; the page names the font and the licence in its footer) |
 | Documentation font | `docs/lvgl_ui_terminal/fonts/IBMPlexMono-Regular.ttf` + `OFL.txt` | IBM Plex Mono, Copyright 2017 IBM Corp. | SIL Open Font License 1.1 (`OFL.txt`) |
 | Documentation font | `docs/lvgl_ui_terminal/fonts/LiberationSans-Regular.ttf`, `docs/lvgl_ui_project/fonts/LiberationSans-Regular.ttf` | Symbolic links into an LVGL checkout path that is not in this tree: no font file and no Liberation licence text here | not determined |
 

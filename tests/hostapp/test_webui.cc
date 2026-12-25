@@ -86,29 +86,11 @@ int main(int argc, char **argv)
 {
     WebSnapshot s = snap();
 
-    // --- S1 the page shows what the menu shows
-    int n = web_page(&s, "", buf, sizeof(buf));
-    CHECK(n > 0 && n < (int)sizeof(buf));
-    CHECK(strstr(buf, "Atari 800 XL") != 0);
-    CHECK(strstr(buf, "/Usb1/cores/trx64.cor") != 0);
-    CHECK(strstr(buf, "Found on the media") == 0 && strstr(buf, "/v1/menu/add") == 0);   // T101 S10: nothing is searched for, the page offers no add
-    CHECK(strstr(buf, "Usb1, Sd") != 0);                               // the media
-    CHECK(strstr(buf, video_hdmi_name(VID_HDMI_1080P)) != 0);          // the picture
-    CHECK(strstr(buf, video_hdmi_name(VID_HDMI_720P)) != 0);
-    CHECK(strstr(buf, video_hdmi_name(VID_HDMI_1280x1024)) == 0 && strstr(buf, video_hdmi_name(VID_HDMI_800x600)) == 0);   // S10: only what the screen names
-    CHECK(strstr(buf, "name=\"sys\"") == 0);                           // Q6: no Hz choice
-    CHECK(strstr(buf, "192.168.2.44") != 0);
-    CHECK(strstr(buf, "TRX64 Ultimate &lt;C64&gt;") != 0);             // a name is the user's text, escaped
-    CHECK(strstr(buf, "<C64>") == 0);
-    // only a startable entry offers a start
-    const char *a = strstr(buf, "Atari 800 XL");
-    CHECK(a && strstr(a, "value=\"1\"") != 0 && strstr(a, ">start<") == 0);
-    CHECK(strstr(buf, "/v1/boot") != 0);
-
-    // a page that does not fit is cut where it ran out, and nothing is written past what it was given
-    char tiny[232];
+    // --- S1 (T360 D8): the page of T106 is gone; the web page is host/web/ (test_webnet), the facts are the JSON below
+    int n;
+    char tiny[232];                                                     // a JSON that does not fit is cut where it ran out, and nothing is written past what it was given
     memset(tiny, 0x7F, sizeof(tiny));
-    int t = web_page(&s, "", tiny, 200);
+    int t = web_json(&s, "", tiny, 200);
     CHECK(t >= 0 && t < 200 && tiny[t] == 0);
     for (int i = 200; i < (int)sizeof(tiny); i++) {
         CHECK((unsigned char)tiny[i] == 0x7F);

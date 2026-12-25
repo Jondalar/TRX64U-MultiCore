@@ -1,4 +1,4 @@
-// The host application's answers on the shared network transport (T192.1 P6, Q5): the T106 page, GET /v1/status, GET /v1/report, the POST forms and the
+// The host application's answers on the shared network transport (T192.1 P6, Q5): the page (T360, webpkg.h), GET /v1/status, GET /v1/report, the POST forms and the
 // WebSocket endpoint /v1/ws, as functions of a parsed request. Pure - no socket, no RTOS; nettransport.h (coreapp/src) is the socket loop around it and
 // the glue that starts it is at the end of webui.cc.
 #ifndef HOST_WEBNET_H
@@ -12,7 +12,7 @@ int webnet_serve(const HttpReq &q, char *out, int cap, bool *ws);
 // The answer for a request that never became ready.
 int webnet_serve_bad(const HttpReq &q, char *out, int cap);
 
-// The seam for the token (T192.1 P1): asked for every /v1/ui/ request, the UI socket's upgrade included. The routes the host had before the service (the T106 page,
+// The seam for the token (T192.1 P1): asked for every /v1/ui/ request, the UI socket's upgrade included. The routes the host had before the service (the page,
 // /v1/status, /v1/report, the POST forms, /v1/ws) are open as they were; a build without the service (a bench) has no token and accepts everything.
 bool webnet_authorized(const HttpReq &q);
 

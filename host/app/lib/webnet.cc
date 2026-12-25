@@ -1,5 +1,6 @@
 #include "webnet.h"
 #include "webui.h"
+#include "webpkg.h"
 #include "hostreport_live.h"
 #include "svcjson.h"
 #include "wsproto.h"
@@ -11,7 +12,7 @@
 #include "netalloc.h"
 
 // A body built in place: it starts at out + BODY_AT and the header is written in front of it once its length is known, so a page is never held twice.
-#define BODY_AT 192
+#define BODY_AT 448
 
 static int finish(char *out, int cap, const char *status, const char *type, int blen, const char *extra)
 {
@@ -52,13 +53,58 @@ struct View {
     char note[96];
 };
 
-static int send_page(char *out, int cap, const View *v, const char *note)
+// The answer of a route that used to render the page of T106 (a POST of the old forms): the note as JSON, with the open question when there is one.
+static int send_note(char *out, int cap, const char *status, const View *v, const char *note)
 {
     if (cap <= BODY_AT) {
         return -1;
     }
-    int n = web_page(&v->s, note ? note : v->note, out + BODY_AT, cap - BODY_AT);
-    return finish(out, cap, "200 OK", "text/html; charset=utf-8", n, "");
+    char *b = out + BODY_AT;
+    int c = cap - BODY_AT, p = 0;
+    bool ok = json_put(b, c, &p, "{\"note\":") && json_put_string(b, c, &p, note ? note : v->note);
+    if (ok && v->s.q_text[0]) {
+        ok = json_put(b, c, &p, ",\"q\":") && json_put_string(b, c, &p, v->s.q_id) && json_put(b, c, &p, ",\"question\":") && json_put_string(b, c, &p, v->s.q_text);
+    }
+    if (!ok || !json_put(b, c, &p, "}")) {
+        return -1;
+    }
+    return finish(out, cap, status, "application/json", p, "");
+}
+
+// A file of the web package (webpkg.h): gzip as it is stored. The page itself is not cached (its names carry the version); a file under /w/<version>/ is for ever.
+static int send_file(char *out, int cap, const WebPkgFile *f, bool page)
+{
+    if (cap <= BODY_AT || (int)f->gz_len + BODY_AT >= cap) {
+        return -1;
+    }
+    memcpy(out + BODY_AT, f->gz, f->gz_len);
+    static const char kPage[] = "Content-Encoding: gzip\r\nVary: Accept-Encoding\r\nCache-Control: no-cache\r\nX-Content-Type-Options: nosniff\r\n"
+                                "Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws:; frame-ancestors 'none'\r\n";
+    static const char kFile[] = "Content-Encoding: gzip\r\nVary: Accept-Encoding\r\nCache-Control: public, max-age=31536000, immutable\r\nX-Content-Type-Options: nosniff\r\n";
+    return finish(out, cap, "200 OK", f->type, (int)f->gz_len, page ? kPage : kFile);
+}
+
+// GET of anything that is not under /v1/: "/" and every path without a file name are the page, /w/<version>/<name> a file of it. -1: does not fit; -3: not found.
+static int serve_static(const char *path, char *out, int cap)
+{
+    if (!strncmp(path, "/w/", 3)) {
+        const char *ver = webpkg_version();
+        size_t vl = strlen(ver);
+        if (!strncmp(path + 3, ver, vl) && path[3 + vl] == '/') {
+            const WebPkgFile *f = webpkg_find(path + 4 + vl);
+            if (f) {
+                return send_file(out, cap, f, false);
+            }
+        }
+        return -3;
+    }
+    const char *last = strrchr(path, '/');
+    last = last ? last + 1 : path;
+    if (strchr(last, '.') && strcmp(last, "index.html")) {
+        return -3;
+    }
+    const WebPkgFile *f = webpkg_find("index.html");
+    return f ? send_file(out, cap, f, true) : -3;
 }
 
 // GET /v1/report: the text (up to HOST_REPORT_MAX) goes out in the same piece as its headers; the buffer is released when it is copied.
@@ -206,7 +252,7 @@ int webnet_serve_bad(const HttpReq &q, char *out, int cap)
     return respond_error(out, cap, q.bad_status ? q.bad_status : 400);
 }
 
-// D19a for the T106 page: the question its destructive form opened. Only that one is shown on the page and only that one the page may answer (the page has no token).
+// D19a for the T106 forms (POST /v1/menu/remove, /v1/answer; they need the token since T360 A): the question the remove form opened. Only that one is shown in the answer and only that one /v1/answer takes.
 static char g_web_q[12];
 
 // Under the service's lock: g_web_q is shared by the client tasks, the question's fields are the UI task's.
@@ -294,12 +340,8 @@ static int serve_gate(const HttpReq &q, View *v, char *out, int cap)
         snprintf(v->s.q_text, sizeof(v->s.q_text), "%s", g_uic->q.text);
         uic_release(g_uic);
     }
-    if (cap <= BODY_AT) {
-        return -1;
-    }
-    int n = web_page(&v->s, note, out + BODY_AT, cap - BODY_AT);
     const char *st = status == 200 ? "200 OK" : status == 202 ? "202 Accepted" : status == 400 ? "400 Bad Request" : status == 404 ? "404 Not Found" : "409 Conflict";
-    return finish(out, cap, st, "text/html; charset=utf-8", n, "");
+    return send_note(out, cap, st, v, note);
 }
 
 static int serve_with(const HttpReq &q, View *v, char *out, int cap, bool *ws)
@@ -338,7 +380,8 @@ static int serve_with(const HttpReq &q, View *v, char *out, int cap, bool *ws)
         if (!strncmp(uri, "/v1/", 4)) {
             return respond_error(out, cap, 405);
         }
-        return send_page(out, cap, v, 0);            // every other path is the page: a phone types no routes
+        int f = serve_static(q.path, out, cap);        // every other path is the page: a phone types no routes
+        return f == -3 ? respond_error(out, cap, 404) : f;
     }
     if (!strcmp(q.method, "POST")) {
         WebCmd c;
@@ -347,7 +390,7 @@ static int serve_with(const HttpReq &q, View *v, char *out, int cap, bool *ws)
             if (!web_post(&c)) {
                 return respond_error(out, cap, 409);   // the UI task has not taken the last command yet
             }
-            return send_page(out, cap, v, "accepted - the menu applies it in a moment");
+            return send_note(out, cap, "200 OK", v, "accepted - the menu applies it in a moment");
         }
         if (status == 400 && web_parse_why()[0]) {
             char msg[160];
