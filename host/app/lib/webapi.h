@@ -21,6 +21,22 @@ bool webapi_path_ok(const char *path, char *out, int max);
 // The value of `key` in a query string, percent-decoded ('+' is a space); false when the key is not there.
 bool webapi_qfield(const char *q, const char *key, char *out, int max);
 
+// A 64-bit number as decimal text: the board's printf has no %llu (it prints the characters), so every size goes through here.
+inline void webapi_u64(char *out, unsigned long long v)
+{
+    char t[24];
+    int n = 0;
+    do {
+        t[n++] = (char)('0' + (int)(v % 10));
+        v /= 10;
+    } while (v);
+    int i = 0;
+    while (n) {
+        out[i++] = t[--n];
+    }
+    out[i] = 0;
+}
+
 struct WebFs {
     int (*media)(HostDirEntry *out, int max);                                                       // hostfs_media
     int (*page)(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total);      // hostfs_page: constant memory, any folder size

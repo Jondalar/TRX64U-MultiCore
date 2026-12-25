@@ -425,9 +425,11 @@ NetStream *webfile_open_download(const HttpReq &q, int guard_code)
     }
     char safe[260];
     safe_name(t.name, safe, sizeof(safe));
-    d->head_len = snprintf(d->head_, sizeof(d->head_), "HTTP/1.1 200 OK\r\nServer: TRX64 host\r\nContent-Type: application/octet-stream\r\nContent-Length: %llu\r\n"
+    char lens[24];
+    webapi_u64(lens, fst.size);                                           // the board's printf has no %llu
+    d->head_len = snprintf(d->head_, sizeof(d->head_), "HTTP/1.1 200 OK\r\nServer: TRX64 host\r\nContent-Type: application/octet-stream\r\nContent-Length: %s\r\n"
                            "Content-Disposition: attachment; filename=\"%s\"\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
-                           (unsigned long long)fst.size, safe);
+                           lens, safe);
     if (d->head_len >= (int)sizeof(d->head_)) {
         d->free_self();
         return refusal(400, "The name is too long to send.");

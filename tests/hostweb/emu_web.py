@@ -344,8 +344,10 @@ def main():
     if len(ents) >= 2:
         a, b = ents[0], ents[1]
         r = e.op("web.menu.move", {"id": b["id"], "before": a["id"], "rev": m["rev"]})
+        time.sleep(2)                                                           # the page's writes are applied by the UI task a moment after the reply
         m2 = e.js("GET", "/v1/web/menu")[1]
         r2 = e.op("web.menu.rename", {"id": m2["entries"][0]["id"], "name": "Renamed by the page", "rev": m2["rev"]})
+        time.sleep(2)
         m3 = e.js("GET", "/v1/web/menu")[1]
         row("F7 move and rename", m3["entries"][0]["name"] == "Renamed by the page" and m3["entries"][1]["file"] == a["file"], "move %s, rename %s, order now %s" % (r, r2, [(x["file"], x["name"]) for x in m3["entries"]]))
         order_before = [(x["file"], x["name"]) for x in m3["entries"]]
@@ -368,6 +370,7 @@ def main():
     # ---- start of a core ----
     start_name = None
     if ents:
+        time.sleep(2)
         m = e.js("GET", "/v1/web/menu")[1]
         tgt = next((x for x in m["entries"] if x["startable"]), None)
         if tgt:
