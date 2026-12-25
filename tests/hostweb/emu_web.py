@@ -118,6 +118,9 @@ class Emu:
     def op(self, item, args=None):
         return self.js("POST", "/v1/ui/intent", {"do": "op", "item": item, "args": args or {}})
 
+    def opr(self, item, args=None):
+        return self.op(item, args)[1]
+
     def answer(self, q, choice):
         return self.js("POST", "/v1/ui/intent", {"do": "answer", "q": q, "choice": choice})
 
@@ -162,6 +165,16 @@ class Emu:
         self.log.close()
 
 
+def until(fn, seconds=15):
+    """The page reads from the board's snapshot, which follows an intent a moment later (what the page's `follow` waits for): look again until `fn` holds."""
+    t0 = time.time()
+    while True:
+        v = fn()
+        if v or time.time() - t0 > seconds:
+            return v
+        time.sleep(0.5)
+
+
 def sha(b):
     return hashlib.sha256(b).hexdigest()[:16]
 
@@ -199,7 +212,8 @@ def main():
     except OSError:
         pass
     csp = hd.get("Content-Security-Policy", "")
-    refs = re.findall(rb'(?:src|href)="([^"#][^"]*)"', idx)
+    outside = re.sub(rb"<script.*?</script>|<style.*?</style>", b"", idx, flags=re.S)
+    refs = re.findall(rb'(?:src|href)="([^"#][^"]*)"', outside)
     row("the page is one document", st == 200 and b'<script type="module">' in idx and b"<style>" in idx and not refs and "script-src 'sha256-" in csp and "style-src 'sha256-" in csp and "unsafe" not in csp,
         "GET / %s, %d B unpacked in %.1f s, no src/href reference %s, policy %d B" % (st, len(idx), time.time() - t0, refs[:3], len(csp)))
     st404 = e.http("GET", "/app.js")[0]
@@ -336,19 +350,17 @@ def main():
     if len(ents) >= 2:
         a, b = ents[0], ents[1]
         r = e.op("web.menu.move", {"id": b["id"], "before": a["id"], "rev": m["rev"]})
-        time.sleep(2)                                                           # the page's writes are applied by the UI task a moment after the reply
-        m2 = e.js("GET", "/v1/web/menu")[1]
+        m2 = until(lambda: (lambda mm: mm if mm["entries"][0]["file"] == b["file"] else None)(e.js("GET", "/v1/web/menu")[1])) or e.js("GET", "/v1/web/menu")[1]
         r2 = e.op("web.menu.rename", {"id": m2["entries"][0]["id"], "name": "Renamed by the page", "rev": m2["rev"]})
-        time.sleep(2)
-        m3 = e.js("GET", "/v1/web/menu")[1]
-        row("F7 move and rename", m3["entries"][0]["name"] == "Renamed by the page" and m3["entries"][1]["file"] == a["file"], "move %s, rename %s, order now %s" % (r, r2, [(x["file"], x["name"]) for x in m3["entries"]]))
+        m3 = until(lambda: (lambda mm: mm if mm["entries"][0]["name"] == "Renamed by the page" else None)(e.js("GET", "/v1/web/menu")[1])) or e.js("GET", "/v1/web/menu")[1]
+        row("F7 move and rename", m3["entries"][0]["name"] == "Renamed by the page" and m3["entries"][1]["file"] == a["file"], "move %s, rename %s, order now %s (the list followed the revision: %s)" % (r[1].get("r"), r2[1].get("r"), [(x["file"], x["name"]) for x in m3["entries"]], m3["rev"]))
         order_before = [(x["file"], x["name"]) for x in m3["entries"]]
     else:
         row("F7 move and rename", None, "fewer than two cores installed: nothing to move")
     # a stale revision: the list is refused and read again (S4)
     m4 = e.js("GET", "/v1/web/menu")[1]
     if len(m4.get("entries", [])) >= 2:
-        r = e.op("web.menu.move", {"id": m4["entries"][1]["id"], "before": m4["entries"][0]["id"], "rev": m4["rev"] + 1})
+        r = e.op("web.menu.move", {"id": m4["entries"][1]["id"], "before": m4["entries"][0]["id"], "rev": m4["rev"] + 1})[1]
         row("a stale revision is refused", r.get("r") == "refused" and "changed" in str(r.get("why")), "answer %s" % json.dumps(r)[:160])
     # named configs and the settings editor (E, D6): on the first core whose record describes settings
     ents2 = e.js("GET", "/v1/web/menu")[1].get("entries", [])
@@ -362,18 +374,18 @@ def main():
             if not ed:
                 break
             new = next(v for i, v in enumerate(ed["values"]) if i != ed["cur"])
-            r = e.op("web.cfg.set", {"id": ent["id"], "config": "", "key": ed["key"], "value": new})
+            r = e.opr("web.cfg.set", {"id": ent["id"], "config": "", "key": ed["key"], "value": new})
             time.sleep(1)
             cs2 = e.js("GET", "/v1/web/cset?id=%s&config=&from=0" % ent["id"])[1]
             back = next((x for x in cs2["cset"]["settings"] if x["key"] == ed["key"]), {})
             row("a setting is written and read back", r.get("r") == "taken" and back.get("saved") and back.get("values", [None])[back.get("cur", -1)] == new, "%s: %s -> %s, intent %s" % (ed["key"], ed["values"][ed["cur"]], new, r.get("r")))
-            bad = e.op("web.cfg.set", {"id": ent["id"], "config": "", "key": ed["key"], "value": "not a choice"})
+            bad = e.opr("web.cfg.set", {"id": ent["id"], "config": "", "key": ed["key"], "value": "not a choice"})
             row("a value the setting does not take is refused", bad.get("r") == "bad", "answer %s" % json.dumps(bad)[:140])
             cl = e.js("GET", "/v1/web/configs?id=" + ent["id"])[1]
-            r1 = e.op("web.cfg.create", {"id": ent["id"], "name": "Proof One", "from": ""})
-            r1b = e.op("web.cfg.create", {"id": ent["id"], "name": "Proof One", "from": ""})
-            r2 = e.op("web.cfg.rename", {"id": ent["id"], "name": "Proof One", "to": "Proof Two"})
-            r3 = e.op("web.cfg.auto", {"id": ent["id"], "name": "Proof Two"})
+            r1 = e.opr("web.cfg.create", {"id": ent["id"], "name": "Proof One", "from": ""})
+            r1b = e.opr("web.cfg.create", {"id": ent["id"], "name": "Proof One", "from": ""})
+            r2 = e.opr("web.cfg.rename", {"id": ent["id"], "name": "Proof One", "to": "Proof Two"})
+            r3 = e.opr("web.cfg.auto", {"id": ent["id"], "name": "Proof Two"})
             time.sleep(1)
             cl2 = e.js("GET", "/v1/web/configs?id=" + ent["id"])[1]
             names_ = [x["n"] for x in cl2.get("names", [])]
@@ -381,7 +393,7 @@ def main():
                 "names %s auto %s (before %s)" % (names_, cl2.get("auto"), [x["n"] for x in cl.get("names", [])]))
             ce = e.js("GET", "/v1/web/cset?id=%s&config=%s&from=0" % (ent["id"], "Proof%20Two"))[1]
             row("the config holds the saved settings", ce.get("known") and ce["cset"]["settings"] and next((x for x in ce["cset"]["settings"] if x["key"] == ed["key"]), {}).get("saved") is True, "exists %s" % ce.get("exists"))
-            r4 = e.op("web.cfg.delete", {"id": ent["id"], "name": "Proof Two"})
+            r4 = e.opr("web.cfg.delete", {"id": ent["id"], "name": "Proof Two"})
             time.sleep(2)
             e.png("board-config-delete-question")
             e.ctl("key return")
@@ -398,12 +410,10 @@ def main():
     per = [sum(1 for i in its if i.get("tab") == t) for t in range(5)]
     boot = next((i for i in its if i["id"] == "settings.boot"), {})
     v0 = boot.get("value")
-    rp = e.op("set.boot_prev") if boot.get("prev") else {}
-    time.sleep(1)
-    v1 = next((i for i in e.js("GET", "/v1/web/settings")[1].get("items", []) if i["id"] == "settings.boot"), {}).get("value")
-    rn = e.op("set.boot")
-    time.sleep(1)
-    v2 = next((i for i in e.js("GET", "/v1/web/settings")[1].get("items", []) if i["id"] == "settings.boot"), {}).get("value")
+    rp = e.opr("set.boot_prev") if boot.get("prev") else {}
+    v1 = until(lambda: (lambda v: v if v != v0 else None)(next((i for i in e.js("GET", "/v1/web/settings")[1].get("items", []) if i["id"] == "settings.boot"), {}).get("value")), 10) or next((i for i in e.js("GET", "/v1/web/settings")[1].get("items", []) if i["id"] == "settings.boot"), {}).get("value")
+    rn = e.opr("set.boot")
+    v2 = until(lambda: (lambda v: v if v != v1 else None)(next((i for i in e.js("GET", "/v1/web/settings")[1].get("items", []) if i["id"] == "settings.boot"), {}).get("value")), 10) or next((i for i in e.js("GET", "/v1/web/settings")[1].get("items", []) if i["id"] == "settings.boot"), {}).get("value")
     row("F8 rows on the board's five tabs", st == 200 and len(SX.get("tabs", [])) == 5 and all(n > 0 for n in per), "tabs %s; rows per tab %s" % (SX.get("tabs"), per))
     row("a choice steps left and right", boot.get("prev") == "set.boot_prev" and v0 != v1 and v2 == v0, "Boot behaviour %s, left %s, right %s" % (v0, v1, v2))
     e.png("board-f1-after-menu")
