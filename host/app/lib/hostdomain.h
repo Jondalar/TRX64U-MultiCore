@@ -81,6 +81,10 @@ bool hostapi_grant_pending(char code[5]);
 void hostapi_grant_answer(bool yes);
 // T360 A: "remove all web access": the token file and the token in memory go; every browser must ask again. False when there was no token or no service.
 bool hostapi_revoke_web_access();
+// A file or folder changed under the board's feet (the page's upload, rename, delete, copy, move, new folder). Any task may call it; the UI task asks hostapi_fs_changed() and the board's
+// file browser reloads its rows (once per change).
+void hostapi_fs_touched();
+bool hostapi_fs_changed();
 // T360 B/2 (S3): a question the page raised shows on the screen as well: pending once (its text), open while it waits, answered from the board.
 bool hostapi_webq_pending(char *text, int cap);
 bool hostapi_webq_open();
@@ -90,6 +94,9 @@ void hostapi_ask(const char *text, int yes_key, int no_key, bool remote = false)
 // A flow of the app as a job (progress, cancel). begin returns false when a flow runs already (the app starts nothing second).
 bool hostapi_flow_begin(const char *kind, const char *title, bool cancelable);
 void hostapi_flow_progress(int done, int total, const char *step);
+// The board's screen between the chunks of a job the page asked for (a copy, a move, an add to the menu): the screen draws `text` as its note and returns true when it drew (it
+// limits itself to a few draws a second); the service then runs once, so a cancel arrives. Null (a test): the job runs without.
+void hostapi_set_job_tick(bool (*tick)(const char *text));
 void hostapi_flow_end(bool ok, const char *text);
 bool hostapi_flow_running();
 // The line the screen flashes at the bottom (set_note): it goes out as a toast event; `bad` marks a failure (the running flow ends not ok).

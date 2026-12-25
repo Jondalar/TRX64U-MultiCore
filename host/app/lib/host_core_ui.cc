@@ -310,6 +310,28 @@ void hc_ui_browse_add(void)
     hc_fo_browse_add(*g_env.fo, path, hc_is_full(path), (cfw_result_t)hc_browse_cw_res(), hc_browse_cw(), (cor_result_t)hc_browse_ci_res(), hc_browse_ci());
 }
 
+// T360: the page's "add to the boot menu" for a path of its own (not the browser's selection): the same probe, checks and entry as F3's A. The SHA-256 of a large .cor takes
+// seconds: the board's screen says so first (the env's busy line). Returns whether the menu has the entry now; msg is the sentence (the note the add left).
+bool hc_ui_web_add(const char *path, char *msg, int cap)
+{
+    static CfwInfo cw;
+    static CorInfo ci;
+    const bool full = hc_is_full(path);
+    cfw_result_t cr = CFW_ERR_IO;
+    cor_result_t kr = COR_ERR_IO;
+    if (full) {
+        FileSource s(path);
+        cr = s.ok() ? cfw_probe(s, cfw_host_idcode(), cw) : CFW_ERR_IO;
+    } else {
+        FileSource s(path);
+        kr = s.ok() ? cor_probe(s, ci) : COR_ERR_IO;
+    }
+    hc_note_clear();
+    hc_fo_browse_add(*g_env.fo, path, full, cr, cw, kr, ci);
+    snprintf(msg, (size_t)cap, "%s", hc_nav().note);
+    return hc_in_menu(path) >= 0;
+}
+
 // T152 D8: the File Browser picks the file; RETURN on a .cfw/.ue2 runs the inspection, ESC goes back to the settings.
 void hc_ui_inspect_pick_start(void)
 {

@@ -163,6 +163,9 @@ public:
             return 507;
         }
         made = false;
+        if (g_env.changed) {
+            g_env.changed();
+        }
         return 0;
     }
     void abort() override

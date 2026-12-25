@@ -21,6 +21,7 @@ struct WebFileEnv {
     bool (*is_private)(const char *path);       // the file manager's rule (secret files); null: only the name rule
     void (*crit_enter)(void);                   // the board's critical section round the two counters; null in a test
     void (*crit_exit)(void);
+    void (*changed)(void);                      // an upload was completed under its real name: the board's file browser reloads its rows (null in a test)
 };
 void webfile_set_env(const WebFileEnv *env);
 

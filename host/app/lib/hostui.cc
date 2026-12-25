@@ -4272,6 +4272,24 @@ static void fo_progress_ui(void *, int pct, const char *label, const char *text)
         trx_lv_handler();
     }
 }
+// T360: the page's copy or move runs in slices; between them this draws the progress line and keeps the screen and the keys alive (a pass at most every 150 ms)
+static bool web_job_tick(const char *text)
+{
+    static uint32_t last;
+    const uint32_t t = now_ms();
+    if (t - last < 150) {
+        return false;
+    }
+    last = t;
+    const int k = host_getch_nowait();
+    if (k == KEY_ESCAPE || k == KEY_BREAK) {
+        hostapi_local_key(KEY_ESCAPE);                   // the abort key of a cancelable flow: the job ends as cancelled
+    }
+    set_note(text, HCT_MUTED);
+    refresh_current();
+    trx_lv_handler();
+    return true;
+}
 static void fo_busy(void *, const char *text)
 {
     set_note(text, HCT_MUTED);
@@ -5654,6 +5672,7 @@ void hostui_run(void)
     startup();
 #ifndef HOSTUI_RENDER_TEST
     hostapi_set_version(APP_VERSION_STRING);
+    hostapi_set_job_tick(web_job_tick);
     hostapi_init(hc_model(), hostapi_board_platform());      // T192 D21: the service of the host; its routes are served once the network is up (web_pump)
     webnet_set_service(hostapi_service());
 #endif
@@ -5688,6 +5707,11 @@ void hostui_run(void)
                 confirm_webq(wq);
                 redraw_pending = true;
             }
+        }
+        if (hostapi_fs_changed() && hc_nav().view == HCV_BROWSE && hc_nav().br_mode == HCB_NORMAL) {      // T360: the page changed a file: the rows on the screen are read anew (the cursor stays)
+            browse_load();
+            need_full = true;
+            redraw_pending = true;
         }
         redraw_pending = hostapi_pass(redraw_pending || need_full || need_sel) || redraw_pending;      // the service: remote intents queue keys, the snapshot follows
         if (redraw_pending) {

@@ -1040,6 +1040,7 @@ static RamFs *g_wfs;
 FoFs *hostfs_fo(void) { return g_wfs; }
 void hc_cfgov_forget(void) { }
 // T360 B/2: the page's file operations as intents: the same refusals as the menu ops, delete asks, copy and move are a job the UI loop runs after the reply
+extern char g_stub_add_path[220];
 static void web_fs_ops()
 {
     delete g_wfs;
@@ -1050,8 +1051,11 @@ static void web_fs_ops()
     webfile_set_env(&env);
     hc_cfg_reset("default=-1\ncore=/SD/g/a.cor|Alpha|aa|100|7|1\n");
     auto op = [](const std::string &item, const std::string &args) { return submit(("{\"do\":\"op\",\"item\":\"" + item + "\",\"args\":" + args + "}").c_str()); };
+    hostapi_fs_changed();
     UicReply r = op("web.fs.mkdir", "{\"path\":\"/SD/new\"}");
     CHECK(r.r == UR_TAKEN && g_wfs->dirs.count("/SD/new"));
+    CHECK(hostapi_fs_changed() && !hostapi_fs_changed());                          // the board's browser reloads once
+    CHECK(op("web.fs.mkdir", "{\"path\":\"/SD/new\"}").r == UR_REFUSED && !hostapi_fs_changed());
     CHECK(op("web.fs.mkdir", "{\"path\":\"/SD/new\"}").r == UR_REFUSED);
     CHECK(op("web.fs.mkdir", "{\"path\":\"/SD/a:b\"}").r == UR_BAD);
     CHECK(op("web.fs.mkdir", "{}").r == UR_BAD);
@@ -1067,6 +1071,20 @@ static void web_fs_ops()
     UicReply yes = submit((std::string("{\"do\":\"answer\",\"q\":\"") + r.q + "\",\"choice\":\"yes\"}").c_str());
     CHECK(yes.r == UR_TAKEN && !g_wfs->files.count("/SD/g/b.cor"));
     CHECK(op("web.fs.delete", "{\"path\":\"/SD/g/b.cor\"}").r == UR_GONE);
+    // add to the boot menu: a job after the reply (the probe and the SHA take seconds)
+    g_wfs->files["/SD/g/new.cor"] = Bytes(100, 3);
+    g_wfs->files["/SD/g/bad.cor"] = Bytes(100, 4);
+    r = op("web.menu.add", "{\"path\":\"/SD/g/new.cor\"}");
+    CHECK(r.r == UR_TAKEN && hc_in_menu("/SD/g/new.cor") < 0);                      // not inside the intent
+    hostapi_pass(false);
+    CHECK(hc_in_menu("/SD/g/new.cor") >= 0 && !strcmp(g_stub_add_path, "/SD/g/new.cor"));
+    CHECK(op("web.menu.add", "{\"path\":\"/SD/g/new.cor\"}").r == UR_REFUSED);       // in the menu already
+    CHECK(op("web.menu.add", "{\"path\":\"/SD/g/none.cor\"}").r == UR_GONE);
+    CHECK(op("web.menu.add", "{\"path\":\"/SD/g/../x.cor\"}").r == UR_BAD);
+    CHECK(op("web.menu.add", "{}").r == UR_BAD);
+    r = op("web.menu.add", "{\"path\":\"/SD/g/bad.cor\"}");
+    hostapi_pass(false);
+    CHECK(r.r == UR_TAKEN && hc_in_menu("/SD/g/bad.cor") < 0);                      // the probe refused it: nothing added
     g_wfs->files["/Flash/boot.cfg"] = Bytes(10, 1);
     CHECK(op("web.fs.delete", "{\"path\":\"/Flash/boot.cfg\"}").r == UR_REFUSED && g_wfs->files.count("/Flash/boot.cfg"));
     // a menu entry that points at the file is named in the question

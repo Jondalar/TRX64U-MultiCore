@@ -18,6 +18,7 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "semphr.h"
+#include "hostdomain.h"
 #define WEB_LOCK() portENTER_CRITICAL()
 #define WEB_UNLOCK() portEXIT_CRITICAL()
 static SemaphoreHandle_t g_snap_mx;
@@ -462,7 +463,7 @@ void web_start(void)
     cfg.name = "web";
     static const WebFs fs = { hostfs_media, hostfs_page, hostfs_why };      // the page reads the media with the network task's own calls (as FTP does)
     webapi_set_fs(&fs);
-    static const WebFileEnv fenv = { hostfs_fo(), web_fm_private, web_crit_enter, web_crit_exit };
+    static const WebFileEnv fenv = { hostfs_fo(), web_fm_private, web_crit_enter, web_crit_exit, hostapi_fs_touched };
     webfile_set_env(&fenv);
     nettransport_start(&g_net, cfg, net_up);
 }

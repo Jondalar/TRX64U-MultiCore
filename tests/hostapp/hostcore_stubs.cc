@@ -1,6 +1,7 @@
 // The modules host_core.cc calls that live on the board or in the hardware's policy (hostvideo, flashlock, ftpstate), as the host tests see them: recorded calls
 // instead of a picture, a flash chip and a settings store. Prototypes as in hostvideo.h, flashlock.h and ftpstate.h (no board headers here).
 #include <stdio.h>
+#include "host_core.h"
 #include <string.h>
 
 int stub_pic_calls, stub_pic_last = -2, stub_keep_calls, stub_protect = -1, stub_ftp = -1, stub_load_default_calls;
@@ -165,4 +166,16 @@ bool hc_cfgov_exists(const char *, const char *name) { return name && !strcmp(na
 char g_stub_wc_path[200], g_stub_wc_name[40];
 int g_stub_wc_mode;                                      // what the last web start armed: 0 the auto config, 1 no config at all, 2 a named config
 void hc_ui_web_config_none(const char *path) { snprintf(g_stub_wc_path, sizeof(g_stub_wc_path), "%s", path); g_stub_wc_name[0] = 0; g_stub_wc_mode = 1; }
+char g_stub_add_path[220];
+bool hc_ui_web_add(const char *path, char *msg, int cap)
+{
+    snprintf(g_stub_add_path, sizeof(g_stub_add_path), "%s", path);
+    if (strstr(path, "bad")) {
+        snprintf(msg, (size_t)cap, "refused: not a core");
+        return false;
+    }
+    const bool ok = hc_entry_add("Added", path, "hh", 1, 1, 0) == HCR_OK;
+    snprintf(msg, (size_t)cap, "Added is in the boot menu");
+    return ok;
+}
 void hc_ui_web_config(const char *path, const char *name) { snprintf(g_stub_wc_path, sizeof(g_stub_wc_path), "%s", path); snprintf(g_stub_wc_name, sizeof(g_stub_wc_name), "%s", name); g_stub_wc_mode = name[0] ? 2 : 0; }

@@ -7,6 +7,7 @@
 #include "host_core_cfgov.h"
 #include "keyboard.h"
 #include "webfsops.h"
+#include "webfile.h"
 #include "coretouch.h"
 #include "host_core_txp.h"
 
@@ -97,6 +98,8 @@ WebPend g_webq;
 // T360 B/2: a copy or a move the page asked for: planned (and answered) in the intent, run by the UI loop after the reply (hostapi_pass), as a job of the service
 struct WebJob {
     bool pending, move, replace;
+    bool add;                              // not a copy: the entry at `addpath` goes into the boot menu (the SHA-256 of a large core takes seconds, so it is a job, not part of the intent)
+    char addpath[220];
     FoPlan plan;
 };
 WebJob g_wjob;
@@ -1089,6 +1092,9 @@ public:
             snprintf(r->why, sizeof(r->why), "no such action: %s", in.item);
             return true;
         }
+        if (!st) {
+            hostapi_fs_touched();
+        }
         r->r = !st ? UR_TAKEN : st == 400 ? UR_BAD : st == 404 ? UR_GONE : st == 423 ? UR_BUSY : UR_REFUSED;
         snprintf(r->why, sizeof(r->why), "%s", why);
         if (st == 409 && !strcmp(op, "copy") + !strcmp(op, "move") && why[0]) {
@@ -1119,6 +1125,37 @@ public:
         if (jget(in, "rev", rv, sizeof(rv)) && strtoul(rv, 0, 10) != webapi_menu_rev(&c)) {
             r->r = UR_REFUSED;
             snprintf(r->why, sizeof(r->why), "The list changed at the board. It is read again.");
+            return true;
+        }
+        if (!strcmp(op, "add")) {                                 // T360: add a core file to the boot menu (F3's A for a path of the page)
+            char p[220], np[220];
+            const char *why = "";
+            if (g_wjob.pending || g_flow_on) {
+                r->r = UR_BUSY;
+                snprintf(r->why, sizeof(r->why), "Another job is running.");
+                return true;
+            }
+            int st = jget(in, "path", p, sizeof(p)) ? webfile_check(p, np, sizeof(np), &why) : 400;
+            FoStat fst;
+            if (!st && (!hostfs_fo()->stat(np, &fst) || fst.dir)) {
+                st = 404;
+                why = "That file is not there.";
+            } else if (!st && hc_in_menu(np) >= 0) {
+                st = 409;
+                why = "That file is in the boot menu already.";
+            } else if (!st && c.n >= BOOT_MAX) {
+                st = 409;
+                why = "The boot menu is full: remove an entry first.";
+            }
+            if (st) {
+                r->r = st == 404 ? UR_GONE : st == 400 ? UR_BAD : st == 403 ? UR_REFUSED : UR_REFUSED;
+                snprintf(r->why, sizeof(r->why), "%s", why[0] ? why : "A path is needed.");
+                return true;
+            }
+            g_wjob.add = true;
+            snprintf(g_wjob.addpath, sizeof(g_wjob.addpath), "%s", np);
+            g_wjob.pending = true;                              // runs after this reply, in hostapi_pass
+            r->r = UR_TAKEN;
             return true;
         }
         int i = -1;
@@ -1448,6 +1485,7 @@ public:
                 return;
             }
             core_touched(g_webq.path);
+            hostapi_fs_touched();
             for (int k = 0; k < nref; k++) {
                 hc_lazy_mark(idx[k]);
             }
@@ -1586,16 +1624,51 @@ void hostapi_bind_model(HostModel *model)
 }
 
 // T360 B/2: the copy or move the page asked for runs here, after the intent was answered: a job of the service with its progress, cancelable; the result is its end note.
+static bool (*g_job_tick)(const char *);
+void hostapi_set_job_tick(bool (*tick)(const char *text)) { g_job_tick = tick; }
+// One call per chunk: the number for the page, a line for the board's own screen, and a pass of the service in between (hostapi_pump) so a cancel from either side lands.
+static void job_slice(const char *what, uint64_t done, uint64_t total, bool move)
+{
+    const int pct = total ? (int)(done * 100 / total) : 0;
+    hostapi_flow_progress(pct, 100, what);
+    char t[96];
+    snprintf(t, sizeof(t), "%s: %d %%  (ESC cancels)", move ? "Moving" : "Copying", pct);
+    if (g_job_tick && g_job_tick(t)) {
+        hostapi_pump();
+    }
+}
+
 static int web_job_cb(void *, int, uint64_t done, uint64_t total)
 {
-    hostapi_flow_progress(total ? (int)(done * 100 / total) : 0, 100, g_wjob.move ? "Moving" : "Copying");
+    job_slice(g_wjob.move ? "Moving" : "Copying", done, total, g_wjob.move);
     return uic_job_cancel_requested(&g_svc, g_flow_id) ? 1 : 0;
+}
+
+static void web_add_run(const char *path)
+{
+    const char *nm = strrchr(path, '/');
+    char title[120];
+    snprintf(title, sizeof(title), "Adding %s", nm ? nm + 1 : path);
+    if (!hostapi_flow_begin("add", title, false)) {
+        hostapi_note("Not started: another job is running.", true);
+        return;
+    }
+    char msg[160];
+    msg[0] = 0;
+    const bool ok = hc_ui_web_add(path, msg, sizeof(msg));
+    hostapi_flow_end(ok, ok ? "Added to the boot menu." : (msg[0] ? msg : "Not added."));
+    hostapi_note(ok ? "Added to the boot menu." : (msg[0] ? msg : "Not added."), !ok);
 }
 
 static void web_job_run()
 {
     WebJob j = g_wjob;
     g_wjob.pending = false;
+    g_wjob.add = false;
+    if (j.add) {
+        web_add_run(j.addpath);
+        return;
+    }
     char title[120];
     const char *nm = strrchr(j.plan.src, '/');
     snprintf(title, sizeof(title), "%s %s", j.move ? "Moving" : "Copying", nm ? nm + 1 : j.plan.src);
@@ -1617,6 +1690,7 @@ static void web_job_run()
     }
     core_touched(j.plan.src);
     core_touched(j.plan.dst);
+    hostapi_fs_touched();
     if (j.move && st == 0) {
         int idx[BOOT_MAX];
         const int nref = fo_boot_refs(hc_cfg(), j.plan.src, idx, BOOT_MAX);
@@ -1846,6 +1920,17 @@ bool hostapi_webq_pending(char *text, int cap)
     g_webq.shown = true;
     snprintf(text, (size_t)cap, "%s", g_webq.ask);
     return true;
+}
+
+static volatile uint32_t g_fs_gen;
+void hostapi_fs_touched() { g_fs_gen = g_fs_gen + 1; }
+bool hostapi_fs_changed()
+{
+    static uint32_t seen;
+    const uint32_t g = g_fs_gen;
+    const bool c = g != seen;
+    seen = g;
+    return c;
 }
 
 bool hostapi_webq_open() { return g_up && g_webq.used; }

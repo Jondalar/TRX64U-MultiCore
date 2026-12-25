@@ -14,7 +14,8 @@ static int checks, fails;
 
 static RamFs *g_fs;
 static bool is_priv(const char *p) { return strcasestr(p, "/priv/") != 0; }
-static int g_guard;
+static int g_guard, g_changed;
+static void on_changed(void) { g_changed++; }
 
 static Bytes pattern(size_t n, int seed)
 {
@@ -29,7 +30,7 @@ static void setup()
     g_fs = new RamFs;
     g_fs->dirs = { "/SD", "/SD/games", "/Flash", "/Flash/trx", "/USB1" };
     static WebFileEnv env;
-    env = { g_fs, is_priv, 0, 0 };
+    env = { g_fs, is_priv, 0, 0, on_changed };
     webfile_set_env(&env);
     g_guard = 0;
 }
@@ -92,8 +93,9 @@ int main()
     CHECK(r.state == HS_READY && r.size == big.size());
     CHECK(g_fs->files["/SD/games/big.cor"] == big);
     CHECK(g_fs->parts() == 0 && g_fs->renames == 1 && g_fs->open_handles == 0);
+    CHECK(g_changed == 1);                                          // the board's browser is told once per finished upload
     r = put("path=/SD/games/mid.d64", mid, 1460, -1);
-    CHECK(r.state == HS_READY && g_fs->files["/SD/games/mid.d64"] == mid);
+    CHECK(r.state == HS_READY && g_fs->files["/SD/games/mid.d64"] == mid && g_changed == 2);
     // A2: an empty body never reaches the sink
     setup();
     {
@@ -110,7 +112,9 @@ int main()
     }
     // B: a cut connection in the middle leaves no file under the real name and no part
     setup();
+    int chg0 = g_changed;
     r = put("path=/SD/games/cut.cor", big, 256, 1500000);
+    CHECK(g_changed == chg0);                                       // a cut upload changes nothing the browser shows
     CHECK(r.state == HS_BODY);                                                  // the reader is waiting; the transport then calls http_release
     CHECK(!g_fs->files.count("/SD/games/cut.cor") && g_fs->parts() == 0 && g_fs->open_handles == 0);
     // B2: cut over an existing file with overwrite: the old file is untouched
