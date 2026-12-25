@@ -13,6 +13,8 @@ Status: PROPOSED, 2026-12-25, asked by Alex (his epic "MultiCore Documentation &
 - D3 (Alex) The website describes the newest release only.
 - D4 (Alex) A corrected text goes live at once, without a release. Text about a function that is not released stays with that function until its release.
 - D5 (Alex) Missing or outdated documentation only warns: a list of what is to be written. It never holds a release back, neither the host's nor a core's.
+- D6 (Alex) The texts for users live in the website's repository and only there; the manual leaves MultiCore's repository. A new function has its text as a pull request there,
+  merged with the release.
 
 Proposed structure (coordinating session, not yet decided): what it is - getting started - the host (F1, F3, F5, F7, F8, as at the board) - instructions, one page per task - cores,
 one generated page each - when something does not work - new in this version.
@@ -20,5 +22,4 @@ one generated page each - when something does not work - new in this version.
 Principle proposed: every piece of information has one place; everything else is generated from it.
 
 ## 3. Open
-- Where the texts live: in the website's repository or in MultiCore's.
-- Tooling: AsciiDoc and Antora or Markdown and our own script; LikeC4; how core pages are made from `desc.toml` and the registry; pictures from the emulator.
+- Tooling: Markdown or AsciiDoc (Antora is not needed: D3 and D6 leave one repository and one version); LikeC4; how core pages are made from `desc.toml` and the registry; pictures from the emulator.
