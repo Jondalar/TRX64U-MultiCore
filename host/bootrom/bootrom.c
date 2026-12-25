@@ -11,7 +11,7 @@
  *   - JTAG load first, as in the original: tools/trxdbg.py writes the app to
  *     DDR2, its entry to 0xFFF8 and 0x1571BABE to 0xFFFC, then lets the CPU
  *     out of reset.
- *   - Flash boot of the image at 0x220000 in Gideon's format ({dest, length,
+ *   - Flash boot of the image at 0x220000 (0x3C0000 on a 100T) in Gideon's format ({dest, length,
  *     run} little endian, then the data), with the APPL partition as the
  *     length limit instead of his 0x180000, and only when the bitstream in
  *     flash carries the build stamp of the running one (T15 §4.2), so an
@@ -117,9 +117,12 @@ enum { ST_BOOTING = 1, ST_CHECKED, ST_EMPTY, ST_INVALID, ST_MISMATCH, ST_LOCKED,
        ST_BAD_REQUEST, ST_OVERLAP, ST_GUARD, ST_GUARD_STOP };
 enum { DO_BOOT, DO_CHECK, DO_HEADER };
 
-#define FLASH_APPL          0x220000            /* 0x3C0000 on a 100T (type 3) */
-#define MAX_APPL_SIZE       (0x1E0000 - 12)     /* the APPL partition less the header */
-/* behind the bitstream slot, below the application, at the same distances on a 100T */
+/* the application's flash address and slot by the FPGA type (capability bits 29:28; Gideon's flash table, host/app/lib/flashfw.h has the same two pairs) */
+#define FLASH_APPL_50T      0x220000            /* type 2 */
+#define APPL_SLOT_50T       0x1E0000
+#define FLASH_APPL_100T     0x3C0000            /* type 3 */
+#define APPL_SLOT_100T      0x1C0000
+/* behind the bitstream slot, below the application, at the same distances on both parts */
 #define RECOVERY_BELOW      0x40000             /* recovery slot = application - this */
 #define RECORD_BELOW        0x1000              /* guard record sector = application - this */
 #define MAX_REC_SIZE        (RECOVERY_BELOW - RECORD_BELOW - 12 - 4)   /* header and CRC trailer */
@@ -238,8 +241,8 @@ static uint32_t flash_word_be(void)
 
 /* The AXSS (USR_ACCESS) value the bitstream in flash writes, if any: find the
    sync word in the first 4 KB, walk the packets, skip long data by a new read
-   behind it. 1 when found. */
-static int flash_axss(uint32_t *val)
+   behind it, nowhere past `limit` (the application's address: the whole bitstream slot and the recovery area of this part). 1 when found. */
+static int flash_axss(uint32_t *val, uint32_t limit)
 {
     uint32_t sh = 0;
     int found = 0;
@@ -251,8 +254,8 @@ static int flash_axss(uint32_t *val)
         sh = (sh << 8) | SPI_FLASH_DATA;
         flash_pos++;
     }
-    /* a compressed 50T bitstream has some 9000 packets (MFWR) before DESYNC */
-    for (int32_t n = 0; n < 65536 && flash_pos < FLASH_APPL; n++) {
+    /* a compressed 50T bitstream has some 9000 packets (MFWR) before DESYNC; a 100T one has not been counted: the bound leaves room */
+    for (int32_t n = 0; n < 262144 && flash_pos < limit; n++) {
         uint32_t w = flash_word_be();
         uint32_t count;
         if ((w >> 29) == 1) {
@@ -275,7 +278,7 @@ static int flash_axss(uint32_t *val)
         } else {
             break;
         }
-        if (count >= (FLASH_APPL >> 2))
+        if (count >= (limit >> 2))
             break;
         if (count < 8) {
             while (count--)
@@ -304,8 +307,9 @@ static uint32_t src_word(void)
     return w;
 }
 
-static uint32_t max_len = MAX_APPL_SIZE;    /* header limit; the recovery slot is smaller */
+static uint32_t max_len;                    /* header limit: the application slot of the part less the header; the recovery slot is smaller */
 static uint32_t appl_addr;                  /* the application's flash address: its CRC goes to the guard block */
+#define DRIVE_ADDR          (appl_addr + max_len + 12)  /* where the flash drive starts: behind the application's slot */
 static uint32_t crc;                        /* CRC-32 of the words read by load(), as flashfw.cc and zlib */
 static uint32_t crc_tab[256];
 static int      crc_expect_on;              /* compare the CRC with crc_expect before jumping */
@@ -584,7 +588,7 @@ static void flash_frame(int on)
 /* Programs the used word of the one-shot record to 0 (bits only go 1 -> 0: no erase). */
 static int flash_mark_used(void)
 {
-    uint32_t a = FSR_ADDR + FSR_OFF_USED;
+    uint32_t a = appl_addr - RECORD_BELOW + FSR_REC_OFF + FSR_OFF_USED;
     uint8_t st;
     uint16_t t;
     uint32_t w;
@@ -679,15 +683,15 @@ static void fast_start(void)
     volatile uint32_t *d;
 
     src_flash = 1;
-    flash_read_at(FSR_ADDR);
+    flash_read_at(appl_addr - RECORD_BELOW + FSR_REC_OFF);
     for (i = 0; i < 16; i++)
         h[i] = SPI_FLASH_DATA_32;
     bit = h[2]; app = h[4]; alen = h[5]; dest = h[6]; hl = h[7];
     if (h[0] != FSR_MAGIC || (h[1] & 0xFF) != FSR_VERSION || ((h[1] >> 8) & 0xFF) != FSR_ONESHOT || h[14] != 0xFFFFFFFF)
         goto out;                               /* D9: a one-shot only; a persistent record is a doubt like any other */
     if (hl > FSR_HAND_MAX || (hl & 127) || alen == 0 || alen > FSR_APP_MAX || (alen & 127) || (dest & 3) || dest < FSR_APP_DEST_MIN ||
-        dest > FSR_DDR_APP_END - alen || app < FSR_FLASH_MIN || app > FSR_FLASH_END || alen > FSR_FLASH_END - app || (app & 3) ||
-        bit < FSR_FLASH_MIN || bit >= FSR_FLASH_END || (bit & 3))
+        dest > FSR_DDR_APP_END - alen || app < DRIVE_ADDR || app > FSR_FLASH_END || alen > FSR_FLASH_END - app || (app & 3) ||
+        bit < DRIVE_ADDR || bit >= FSR_FLASH_END || (bit & 3))
         goto out;
     crc = 0xFFFFFFFF;
     for (i = 0; i < 14; i++)
@@ -793,13 +797,19 @@ int main(void)
         jump_run(a);
     }
 
-    appl = ((caps & CAPAB_FPGA_TYPE) == CAPAB_FPGA_TYPE) ? 0x3C0000 : FLASH_APPL;
+    if ((caps & CAPAB_FPGA_TYPE) == CAPAB_FPGA_TYPE) {
+        appl = FLASH_APPL_100T;
+        max_len = APPL_SLOT_100T - 12;
+    } else {
+        appl = FLASH_APPL_50T;
+        max_len = APPL_SLOT_50T - 12;
+    }
     has_build = (TRX_CAPS2 & TRX_CAPS2_BUILD) != 0;
     if (has_build)
         build = TRX_BUILD(0) | ((uint32_t)TRX_BUILD(1) << 8) |
                 ((uint32_t)TRX_BUILD(2) << 16) | ((uint32_t)TRX_BUILD(3) << 24);
     appl_addr = appl;
-    found = flash_axss(&axss);
+    found = flash_axss(&axss, appl);
     RES(R_STATUS) = 0;
     RES(R_SOURCE) = 0;
     RES(R_BUILD) = build;

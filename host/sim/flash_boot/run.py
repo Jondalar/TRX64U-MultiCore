@@ -434,6 +434,59 @@ def main():
         r = run("guard_100t", _flash(bitstream(BUILD), foreign_b, rec_a, recovery, appl=0x3C0000), caps=0x35C40222)
         stopped(r, 4)
 
+    # ---- T53 8.4 P2 (S7): the boot ROM on a 100T. Type 3 = capability bits 29:28 set (0x35C40222): application 0x3C0000 with 0x1C0000 bytes, record 0x3BF000,
+    # recovery program 0x380000; the stamp walk covers the bitstream of that part (here 0x250000 bytes, past the 50T application address 0x220000).
+    caps100 = 0x35C40222
+    big_bit = bitstream(BUILD, "after", frames=0x250000 // 4)
+    assert 0x230000 < len(big_bit) < 0x380000
+
+    @case
+    def match_100t():
+        r = run("match_100t", _flash(big_bit, foreign_a, rec_a, recovery, appl=0x3C0000), caps=caps100, max_us=60000)
+        common("match_100t", r, 1, 1)
+        check("", r["marker"] == MARK_FLASH, f"the application at 0x3C0000 ran (marker {r['marker']:08X})")
+        check("", r["res"][10] & 1 == 1 and r["res"][9] == BUILD, f"the stamp {r['res'][9]:08X} was found past 0x220000 (flags {r['res'][10]})")
+        g = r["guard"]
+        check("", g[G_VERDICT] == 1 and g[G_REC_CRC] == zlib.crc32(foreign_a), "the record 0x1000 below the application matches")
+
+    @case
+    def walk_50t_stops():
+        # the control: the same flash read as a 50T (type 2) stops its walk at 0x220000, finds no stamp and never boots
+        r = run("walk_50t_stops", _flash(big_bit, foreign_a, rec_a, recovery, appl=0x3C0000), max_us=60000)
+        check("", r["res"][10] & 1 == 0 and r["marker"] == 0, f"no stamp found, no boot (flags {r['res'][10]}, marker {r['marker']:08X})")
+
+    @case
+    def too_long_100t():
+        # 0x1C0000 - 11 is one byte more than the 100T slot takes; 0x1DFFF4 (the whole 50T slot) is far more
+        for ln in (0x1C0000 - 11, 0x1E0000 - 12):
+            bad, _ = app_image(0x30000, MARK_FLASH, 3000, length=ln)
+            r = run("too_long_100t", _flash(bitstream(BUILD), bad, appl=0x3C0000), caps=caps100)
+            common("too_long_100t", r, 4, 1)
+            check("", r["marker"] == 0, f"length 0x{ln:X} refused on a 100T")
+
+    @case
+    def longest_100t():
+        big, _ = app_image(0x30000, MARK_FLASH, 3000, length=0x1C0000 - 12)
+        r = run("longest_100t", _flash(bitstream(BUILD), big, appl=0x3C0000), caps=caps100, max_us=3000)
+        check("", r["res"][4] == 0x1BFFF4 and r["res"][1] == 0, "loading 0x1BFFF4 bytes, the 100T limit itself is accepted (still copying)")
+        check("", any(l.endswith("loading") for l in r["console"]), "console: loading")
+
+    @case
+    def guard_100t_match():
+        r = run("guard_100t_match", _flash(bitstream(BUILD), foreign_a, rec_a, recovery, appl=0x3C0000), caps=caps100)
+        common("guard_100t_match", r, 1, 1)
+        check("", r["marker"] == MARK_FLASH and r["guard"][G_VERDICT] == 1, "the 100T application with its record starts")
+
+    @case
+    def guard_100t_not_50t_slots():
+        # the record and the recovery program at the 50T addresses are not looked at on a 100T: no record = boots as today, nothing is started from 0x1E0000
+        img = bytearray(_flash(bitstream(BUILD), foreign_b, appl=0x3C0000))
+        img[0x21F000:0x21F000 + len(rec_a)] = rec_a
+        img[0x1E0000:0x1E0000 + len(recovery)] = recovery
+        r = run("guard_100t_not_50t_slots", bytes(img), caps=caps100)
+        common("guard_100t_not_50t_slots", r, 1, 1)
+        check("", r["marker"] == MARK_FLASH and r["guard"][G_VERDICT] == 0, "the 50T record is ignored on a 100T")
+
     @case
     def guard_time():
         big, _ = app_image(0x30000, MARK_FLASH, 65536, seed=3)
