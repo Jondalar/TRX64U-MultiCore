@@ -126,6 +126,7 @@ gcheck sdk "API document of the SDK (T239.3 S1)" python3 -I tools/check_api_doc.
 gcheck sdk "API document: unit test (T239.3 S1)" python3 -I tools/test_check_api_doc.py
 check "release checks test" python3 tools/test_release_check.py
 check "release bundle test" python3 tools/test_make_release_mc.py
+check "packed host application (T355: the encoder, the image, the stamp rule, the refusals)" python3 -W ignore tools/test_hostpack.py
 check "UI runner: the known red mark (T336 S9)" python3 -W ignore tools/test_ui_runner.py
 check "builds repository reader (T239.1 S8)" python3 -W ignore tools/test_builds.py
 # T148 D8, S5: a package holds .cor files, never a core folder; ROMS.txt comes from the descriptors' ROM table and the manual

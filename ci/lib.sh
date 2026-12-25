@@ -422,7 +422,7 @@ publish_files() {
 image_id() { "$CI_CODE/ci/image_id.sh" "$1"; }
 
 # T239.6 D8: the host app is linked from the SDK package (host/app/sdk.toml), no build of its own. link_host_app <package.tgz> <dir with recovery_slot.app> <out dir> <repo root> [archives reference]
-# writes <out dir>/hostapp.app (the boot ROM's record), hostapp.elf, hostapp.map, host.archives, and hostapp_emu.elf (the same link with -DHOSTAPP_EMU_FLASH, which the emulator runs: its flash chip is
+# writes <out dir>/hostapp.app (the boot ROM's record: the stub and the packed application, T355), hostapp.elf, hostapp.map, host.archives, and hostapp_emu.elf (the same link with -DHOSTAPP_EMU_FLASH, which the emulator runs: its flash chip is
 # accepted there, never packed, never flashed). The archives reference is the list of the base archives' sha256 of the package (S2; tools/sdk_pin.py --stage writes it, and the SDK lane's step package).
 link_host_app() {
   local t="$1" blobs="$2" o="$3" r="$4" ref="${5:-}" e hex="$4/host-app/tools/hex2bin"
@@ -432,6 +432,12 @@ link_host_app() {
   [ -x "$hex" ] || { hex="$(mktemp -d)/hex2bin"; cc -std=c99 -o "$hex" "$r/vendor/gideon/tools/hex2bin.c" || return 1; }
   env ${ref:+SDK_ARCHIVES_REF="$ref"} HEX2BIN="$hex" SDK_APP_SRC="$blobs" RV_PREFIX=riscv32-unknown-elf- bash "$r/tools/sdk_core_app.sh" "$t" host "$o" || return 1
   mv "$o/host.app" "$o/hostapp.app" && mv "$o/host.elf" "$o/hostapp.elf" && mv "$o/host.map" "$o/hostapp.map" || return 1
+  # T355: hostapp.app is the image the boot ROM starts: a small stub and the application as one LZ4 block (tools/hostpack.py). The application is stamped (sdk_core_app.sh) by now; the
+  # later stamps of the package and the release change the fields in the packed image in place (the fields stay literal). The unpacked image is not kept: tools/hostpack.py unpack makes it.
+  e="$(mktemp -d)"
+  RV_PREFIX=riscv32-unknown-elf- bash "$r/tools/hoststub_build.sh" "$e/stub.bin" || { rm -rf "$e"; return 1; }
+  python3 -I "$r/tools/hostpack.py" pack "$o/hostapp.app" "$e/stub.bin" -o "$e/hostapp.packed.app" && mv "$e/hostapp.packed.app" "$o/hostapp.app" || { rm -rf "$e"; return 1; }
+  rm -rf "$e"
   python3 -I "$r/tools/check_app_size.py" "$o/hostapp.app" 0x1BFFF4 || return 1   # T53 8.4 P2: one image for both parts, so it has to fit the smaller 100T slot (0x1C0000 - 12)
   python3 -I "$r/tools/check_host_marker.py" "$o/hostapp.app" || return 1     # T358 D13: the updater takes the package for a MultiCore host by this field
   e="$(mktemp -d)"

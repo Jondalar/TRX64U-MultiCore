@@ -121,6 +121,8 @@ for fld in "TRXVSTAMP hostapp" "TRXHSTAMP host" "TRXBSTAMP bundle"; do
   python3 -I "$ROOT/tools/stamp_version.py" stamp "$out/hostapp.app" "$out/hostapp.elf" --marker "${fld% *}" --version "$("$ROOT/ci/version.sh" "${fld#* }")" \
     || mark_red package stamp "tools/stamp_version.py could not stamp ${fld% *} into the host app"
 done
+# T355: the stamps were byte patches of the packed image (the fields stay literal); it still unpacks to the whole application, and its check words hold
+python3 -I "$ROOT/tools/hostpack.py" check "$out/hostapp.app" || mark_red package stamp "the packed host app is not whole after the stamp (tools/hostpack.py check)"
 python3 -I "$ROOT/tools/stamp_version.py" stamp "$out/coreapp.bin" "$out/coreapp.elf" --version "$("$ROOT/ci/version.sh" coreapp)" \
   || mark_red package stamp "tools/stamp_version.py could not stamp the core app"
 

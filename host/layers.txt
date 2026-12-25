@@ -84,6 +84,8 @@ cores/common
 
 ignore:
 host/app
+# T355: the stub of the packed host application (tools/hostpack.py): software, no bitstream reads it
+host/hoststub
 host/sim
 # T320: the boot ROM a large core carries, built from host/bootrom with TRX_FASTSTART 0; no host build reads it, core-example's sync copies it
 host/bootrom_core_pkg.vhd

@@ -110,6 +110,7 @@ static void ui_task(void *)
 
 extern "C" void ultimate_main(void *a)
 {
+    boottime_capture(getMsTimer());     // T355: the first line of the application, in ms of the ITU timer (the packed image's stub leaves its own readings, guard.h)
     cfw_set_caps_source(getFpgaCapabilities);     // T239.4.4 P3: the host's part comes from capability bits 29:28, read for every probe. T53 F4: with no source there is no part, so this comes before anything that could write
     guard_capture();                    // T265: how this application was started (the boot ROM's guard block, the recovery program's block); read once, first thing
     printf("\n*** TRX64 Ultimate host boot app %s (%s) ***\n", APP_VERSION_STRING, APP_BUILD_DATE);
@@ -123,6 +124,7 @@ extern "C" void ultimate_main(void *a)
         }
     }
     STARTLOG("phase main: the scheduler runs, the app starts");
+    boottime_mark_sched(getMsTimer(), startlog_ms());
     // #111: the P7 keyboard matrix of the U64 Elite II is read by the gateware over the I2C expander 0x21
     // (host/c64u_keyboard.v). custom_hardware_init() has sent I2C commands by now, which parked the scanner;
     // it gets the buses back only once scan_enable is 1, and i2c_unlock() writes that only after this call

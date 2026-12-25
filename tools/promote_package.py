@@ -36,6 +36,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import check_bundle as B   # noqa: E402
 import cor_pack as C   # noqa: E402
+import hostpack as HP   # noqa: E402
 import stamp_version as S   # noqa: E402
 import trx_pkg as P   # noqa: E402
 import trx_pkg_check as K   # noqa: E402
@@ -104,6 +105,8 @@ class Promoter:
         for n in ("hostapp.app", "hostapp.elf"):
             if os.path.exists(os.path.join(W, n)):
                 wr(n, self.stamp_all(rd(n)))
+        if HP.is_packed(rd("hostapp.app")):
+            HP.check_image(rd("hostapp.app"))                     # T355: the stamp was a byte patch of the packed image; it is whole still
         wr("hostrecovery.bin", rd("hostapp.app"))                 # T265 P2 (S10): the recovery is the host app, byte for byte
         for n in ("coreapp.bin", "coreapp.elf"):
             if os.path.exists(os.path.join(W, n)):
