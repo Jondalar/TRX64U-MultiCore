@@ -1,4 +1,5 @@
 #include "cfw.h"
+#include "flashregion.h"
 #include "handover.h"
 #include <string.h>
 #include <strings.h>
@@ -61,16 +62,14 @@ const char *cfw_part_name(uint32_t idcode)
     return "none";
 }
 
-static uint32_t (*caps_source)(void);
-
 void cfw_set_caps_source(uint32_t (*fn)(void))
 {
-    caps_source = fn;
+    fw_caps_source_ref() = fn;                     // one source for the probes and for the flash regions (flashregion.h)
 }
 
 uint32_t cfw_host_idcode(void)
 {
-    return cfw_part_idcode(caps_source ? caps_source() : (2u << CFW_CAPS_TYPE_SHIFT));
+    return cfw_part_idcode(fw_host_caps());
 }
 
 // T115 D9: a .cfw (Gideon's pre-header) or a .ue2 (the same image without it) is a foreign firmware

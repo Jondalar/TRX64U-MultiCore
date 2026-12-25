@@ -3998,7 +3998,7 @@ void (*hostui_cv_hook)(int phase, uint64_t done, uint64_t total);       // the b
 // ---- the flash and the staging areas the firmware flows work on (the flows themselves are the core's: host_core_flow_*.cc) ------------------------------------------
 #ifdef HOSTUI_RENDER_TEST
 Flash *hostui_test_flash;                                     // the bench's flash: a model with erase semantics
-static uint8_t fw_bit_area[FW_BIT_SLOT_FULL + 8192], fw_app_area[FW_APP_SLOT + 8192];
+static uint8_t fw_bit_area[FWR_BIT_SLOT_FULL_MAX + 8192], fw_app_area[FWR_APP_SLOT_MAX + 8192];
 #define FW_FLASH()   (hostui_test_flash)
 #define FW_BIT_BUF   (fw_bit_area)
 #define FW_APP_BUF   (fw_app_area)
