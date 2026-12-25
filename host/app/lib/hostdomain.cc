@@ -41,6 +41,7 @@ struct Dlg {
     char pick_badge[PICK_MAX][40];
     char pick_msg[96];
     bool pick_cfg, pick_armed;
+    bool entry_secret;
     int pick_n, pick_sel;
 };
 
@@ -190,7 +191,7 @@ int key_code(const char *name)
         { "up", KEY_UP }, { "down", KEY_DOWN }, { "left", KEY_LEFT }, { "right", KEY_RIGHT }, { "ret", KEY_RETURN }, { "return", KEY_RETURN },
         { "enter", KEY_RETURN }, { "back", KEY_ESCAPE }, { "esc", KEY_ESCAPE }, { "del", KEY_DELETE }, { "bksp", KEY_BACK }, { "runstop", KEY_BREAK },
         { "space", KEY_SPACE }, { "home", KEY_HOME }, { "pgup", KEY_PAGEUP }, { "pgdn", KEY_PAGEDOWN }, { "tab", KEY_TAB }, { "any", KEY_SPACE },
-        { "ins", KEY_INSERT }, { "clear", KEY_CLEAR }, { "end", KEY_END },
+        { "ins", KEY_INSERT }, { "clear", KEY_CLEAR }, { "end", KEY_END }, { "find", KEY_CBM_SPACE },
         { "f1", KEY_F1 }, { "f2", KEY_F2 }, { "f3", KEY_F3 }, { "f4", KEY_F4 }, { "f5", KEY_F5 }, { "f6", KEY_F6 }, { "f7", KEY_F7 }, { "f8", KEY_F8 }
     };
     for (unsigned i = 0; i < sizeof(K) / sizeof(K[0]); i++) {
@@ -369,13 +370,39 @@ const char *kind_name(int k)
 }
 
 // ---- the owner of the keys --------------------------------------------------------------------------------------------------------------
+// The text field the board has open for a client's text: a typed entry, a page with an input, or the search overlay's query (cleared with its own BACKSPACE keys: the board's key path only)
+bool text_field_open(bool *overlay = 0)
+{
+    if (overlay) *overlay = false;
+    if (g_dlg.kind == DK_ENTRY || (g_dlg.kind == DK_PAGE && g_dlg.page.input)) return true;
+    static HostOverlay o;
+    if (g_dlg.kind == DK_NONE && g_m->overlay(&o) && o.text) {
+        if (overlay) *overlay = true;
+        return true;
+    }
+    return false;
+}
+
+// The field is emptied (a client sends the whole text, not a keystroke)
+void text_field_clear(bool overlay)
+{
+    if (!overlay) {
+        q_push(KEY_CLEAR);
+        return;
+    }
+    static HostOverlay o;
+    if (g_m->overlay(&o)) {
+        for (int i = (int)strlen(o.typed) + 8; i > 0 && g_qn < QMAX - 2; i--) q_push(KEY_BACK);   // the typed text as it was on the last pass, plus keys still waiting
+    }
+}
+
 const char *owner()
 {
     if (g_m->picture_pending()) {
         return "picture";
     }
-    if (g_m->find_open()) {
-        return "search";                           // T192.4: the overlay owns every key; an intent of a remote client is refused with the reason (do_op, do_open, do_key)
+    if (g_m->overlay_open()) {
+        return g_m->find_open() ? "search" : "overlay";                           // T192.4: the overlay owns every key; an intent of a remote client is refused with the reason (do_op, do_open, do_key)
     }
     if (g_waiting && (g_dlg.kind == DK_PAGE || g_dlg.kind == DK_ENTRY)) {
         return "dialog";                           // a pick list is rows to select and activate: the menu's own kind of screen
@@ -718,7 +745,44 @@ public:
         }
         w.close('}');
         // the modal the app waits in
-        if (g_dlg.kind == DK_PAGE) {
+        static HostOverlay ovl;
+        if (g_dlg.kind == DK_NONE && !g_ask_text[0] && g_m->overlay(&ovl)) {      // the board's overlays that are no page of the declaration: ONE generic form
+            w.kopen("modal", '{');
+            w.ks("kind", "overlay");
+            w.ks("ov", ovl.kind);
+            w.ks("title", ovl.title);
+            if (ovl.sub[0]) w.ks("sub", ovl.sub);
+            if (ovl.text) w.ks("typed", ovl.typed);
+            if (ovl.masked) w.ki("masked", ovl.masked);
+            w.kopen("lines", '[');
+            for (const char *c = ovl.lines; *c;) {
+                const char *e = strchr(c, '\n');
+                char one[96];
+                int n = e ? (int)(e - c) : (int)strlen(c);
+                if (n > (int)sizeof(one) - 1) n = (int)sizeof(one) - 1;
+                memcpy(one, c, n);
+                one[n] = 0;
+                w.sep();
+                w.str(one);
+                c = e ? e + 1 : c + strlen(c);
+            }
+            w.close(']');
+            w.kopen("rows", '[');
+            for (int i = 0; i < ovl.nrows; i++) {
+                w.sep();
+                w.open('{');
+                w.ks("name", ovl.row[i].name);
+                w.ks("value", ovl.row[i].value);
+                w.kb("focused", ovl.row[i].focused);
+                w.kb("enabled", ovl.row[i].enabled);
+                w.close('}');
+            }
+            w.close(']');
+            w.ki("first", ovl.first);
+            w.ki("total", ovl.total);
+            w.ks("footer", ovl.footer);
+            w.close('}');
+        } else if (g_dlg.kind == DK_PAGE) {
             w.kopen("modal", '{');
             w.ks("kind", g_dlg.page.bar >= 0 ? "progress" : "page");
             w.ks("title", g_dlg.page.title);
@@ -739,7 +803,13 @@ public:
             w.ks("kind", "entry");
             w.ks("title", g_dlg.entry_title);
             w.ks("sub", g_dlg.entry_sub);
-            w.ks("typed", g_dlg.entry_typed);
+            if (g_dlg.entry_secret) {                         // a password: the board's state holds the number of characters, never the characters
+                w.kb("secret", true);
+                w.ki("masked", (int)strlen(g_dlg.entry_typed));
+                w.ks("typed", "");
+            } else {
+                w.ks("typed", g_dlg.entry_typed);
+            }
             w.ks("hint", g_dlg.entry_hint);
             w.close('}');
         } else if (g_dlg.kind == DK_PICK) {
@@ -781,19 +851,20 @@ public:
             do_key(in, r);
             return;
         case UD_TEXT: {                                   // T192 D21: the open text field gets the text (and RETURN with `submit`)
-            if (g_dlg.kind != DK_ENTRY && !(g_dlg.kind == DK_PAGE && g_dlg.page.input)) {
+            bool ovl = false;
+            if (!text_field_open(&ovl)) {
                 r->r = UR_BLOCKED;
                 snprintf(r->why, sizeof(r->why), "no text field is open");
                 return;
             }
             int n = (int)strlen(in.value);
-            if (n + 2 + g_qn > QMAX) {
+            if (n + 2 + g_qn + (ovl ? 40 : 0) > QMAX) {
                 r->r = UR_BUSY;
                 snprintf(r->why, sizeof(r->why), "too much text at once");
                 return;
             }
-            if (g_dlg.kind == DK_ENTRY) {
-                q_push(KEY_CLEAR);
+            if (g_dlg.kind == DK_ENTRY || ovl) {
+                text_field_clear(ovl);
             }
             for (int i = 0; i < n; i++) {
                 q_push((unsigned char)in.value[i]);
@@ -1361,7 +1432,8 @@ public:
     void do_key(const UicIntent &in, UicReply *r)
     {
         if (!strcmp(in.key, "text") || (!in.key[0] && in.value[0])) {
-            if (g_dlg.kind != DK_ENTRY && !(g_dlg.kind == DK_PAGE && g_dlg.page.input)) {
+            bool ovl = false;
+            if (!text_field_open(&ovl)) {
                 r->r = UR_BLOCKED;
                 snprintf(r->why, sizeof(r->why), "no text field is open");
                 return;
@@ -2022,8 +2094,9 @@ void hostapi_page_end()
     }
 }
 
-void hostapi_entry(const char *title, const char *sub, const char *typed, const char *hint)
+void hostapi_entry(const char *title, const char *sub, const char *typed, const char *hint, bool secret)
 {
+    g_dlg.entry_secret = secret;
     bool fresh = g_dlg.kind != DK_ENTRY;
     g_dlg.kind = DK_ENTRY;
     snprintf(g_dlg.entry_title, sizeof(g_dlg.entry_title), "%s", title ? title : "");

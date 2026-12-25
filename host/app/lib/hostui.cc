@@ -2951,7 +2951,7 @@ static void wifi_pick_show(const HcWifiPick &p, bool fresh)
 static void we_draw(const HcWifiEntry &e)
 {
     EN(A_WIFI);
-    hostapi_entry(e.title, e.sub, e.shown, e.keys);
+    hostapi_entry(e.title, e.sub, e.shown, e.keys, e.secret);
     set_foot(foot_label, e.keys);                          // the entry's keys are the foot's: the page behind is covered
     trx_entry_input(&we, e.row, -1);
     trx_entry_msg(&we, e.msg);

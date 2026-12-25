@@ -36,6 +36,29 @@ enum HArmR { HARM_ARMED = 0, HARM_REFUSED, HARM_BUSY };
 // How an arm ended on the screen's own account (hostapi_arm_end): the confirming key, another key at the board, or anything else (a page change, a reload, a remote key).
 enum HArmEnd { HARM_END_YES = 1, HARM_END_NO, HARM_END_GONE };
 
+// T360 D13: an overlay of the board that is not a page of the declaration (the search, the setup wizard, the picture question, the colour test), in ONE generic form: what the
+// board draws, as data. The web page draws every one the same way; every row and key on it is the board's own key.
+#define HOST_OVL_ROWS 12
+struct HostOverlayRow {
+    char name[72];
+    char value[72];
+    bool focused;
+    bool enabled;
+};
+struct HostOverlay {
+    char kind[12];                        // "search", "wizard", "picture", "colors"
+    char title[80];
+    char sub[96];                         // the line under the title (a path, a note)
+    bool text;                            // a text field: the search query
+    char typed[48];
+    int masked;                           // a password field: only the number of characters (never the characters)
+    char lines[240];                      // the text of the page, '\n' between lines
+    int nrows;
+    HostOverlayRow row[HOST_OVL_ROWS];
+    int first, total;                     // the window of the list
+    char footer[200];                     // the board's key line
+};
+
 class HostModel {
 public:
     virtual ~HostModel() { }
@@ -47,7 +70,9 @@ public:
     virtual int set_tab() { return 0; }   // T328 D4: F8's tab, 0..3
     virtual bool picture_pending() = 0;   // a picture change waits for a key (8 s)
     virtual bool dl_reading() { return false; }   // T239.4.2 D10: F5's read task is inside the registry client; nothing of a remote client reaches the app until it ends
-    virtual bool find_open() { return false; }   // T192.4: the search overlay owns every key
+    virtual bool find_open() { return false; }
+    virtual bool overlay_open() { return find_open(); }                   // cheap: an overlay of the generic kind is up (it owns every key)
+    virtual bool overlay(HostOverlay *o) { (void)o; return false; }   // the board shows an overlay of the generic kind now (HostOverlay)   // T192.4: the search overlay owns every key
     // The board's key path: the key is queued and handled by on_key in the next pass. Returns false when the queue is full.
     virtual bool key(int k) = 0;
     // List sources

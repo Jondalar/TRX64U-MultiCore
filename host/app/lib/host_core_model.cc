@@ -15,6 +15,8 @@
 #include <string.h>
 #include <strings.h>
 #include "hostsetup.h"
+#include "find.h"
+#include "host_core_wiz.h"
 
 #ifndef HOSTAPP_FLASH_LOCK
 #define HOSTAPP_FLASH_LOCK 0
@@ -69,6 +71,68 @@ public:
     bool picture_pending() override { return hv_state()->pending; }
     bool find_open() override { return hc_find_open(); }
     bool dl_reading() override { return hc_dl_reading(); }
+
+    bool overlay_open() override { return hc_find_open() || hc_wiz_is_open() || hv_state()->pending || nv.view == HCV_COLORS; }
+
+    // T360 D13: what the board shows over its pages, as data (the web page draws it the same for every kind; every key it sends is the board's own key)
+    bool overlay(HostOverlay *o) override
+    {
+        memset(o, 0, sizeof(*o));
+        if (hc_find_open()) {
+            const FindState &f = hc_find_state();
+            snprintf(o->kind, sizeof(o->kind), "search");
+            snprintf(o->title, sizeof(o->title), "Search");
+            snprintf(o->sub, sizeof(o->sub), "%s", f.nhit ? "" : "Nothing found.");
+            o->text = true;
+            snprintf(o->typed, sizeof(o->typed), "%s", f.q);
+            o->first = f.first;
+            o->total = f.nhit;
+            for (int i = f.first; i < f.nhit && o->nrows < HOST_OVL_ROWS && o->nrows < FIND_ROWS; i++) {
+                const FindEntry &e = f.e[f.hit[i]];
+                HostOverlayRow &r = o->row[o->nrows++];
+                snprintf(r.name, sizeof(r.name), "%s", e.label ? e.label : "");
+                snprintf(r.value, sizeof(r.value), "%s%s%s", e.why ? e.why : (e.value ? e.value : ""), (e.path && e.path[0]) ? "  " : "", e.path ? e.path : "");
+                r.focused = i == f.sel;
+                r.enabled = !e.why;
+            }
+            snprintf(o->footer, sizeof(o->footer), "RETURN goes there    ESC closes    +/- pages the list");
+            return true;
+        }
+        if (hc_wiz_is_open()) {
+            static HcWizView v;
+            hc_wiz_view(&v, HC_WIZ_ROWS, 0);
+            snprintf(o->kind, sizeof(o->kind), "wizard");
+            snprintf(o->title, sizeof(o->title), "%s", v.title);
+            snprintf(o->sub, sizeof(o->sub), "%s", v.note);
+            snprintf(o->lines, sizeof(o->lines), "%s%s%s%s%s", v.text ? v.text : "", v.foot1[0] ? "\n" : "", v.foot1, v.foot2[0] ? "\n" : "", v.foot2);
+            for (int i = 0; i < v.nrows && o->nrows < HOST_OVL_ROWS; i++) {
+                HostOverlayRow &r = o->row[o->nrows++];
+                snprintf(r.name, sizeof(r.name), "%s", v.row[i].a);
+                snprintf(r.value, sizeof(r.value), "%s", v.row[i].b);
+                r.focused = v.row[i].sel;
+                r.enabled = true;
+            }
+            o->first = v.first;
+            o->total = v.total;
+            snprintf(o->footer, sizeof(o->footer), "%s", v.hint && v.hint_text[0] ? v.hint_text : v.keys);
+            return true;
+        }
+        if (hv_state()->pending) {
+            snprintf(o->kind, sizeof(o->kind), "picture");
+            snprintf(o->title, sizeof(o->title), "Keep this picture mode?");
+            snprintf(o->lines, sizeof(o->lines), "The board goes back to the old mode after a few seconds unless a key keeps it.");
+            snprintf(o->footer, sizeof(o->footer), "RETURN keeps it    ESC or LEFT goes back");
+            return true;
+        }
+        if (nv.view == HCV_COLORS) {
+            snprintf(o->kind, sizeof(o->kind), "colors");
+            snprintf(o->title, sizeof(o->title), "Colour test");
+            snprintf(o->lines, sizeof(o->lines), "The board shows its colour test pattern.");
+            snprintf(o->footer, sizeof(o->footer), "ESC or RETURN leaves");
+            return true;
+        }
+        return false;
+    }
     bool key(int k) override { return g_env.key ? g_env.key(g_env.ctx, k) : false; }
 
     int rows(const char *src) override

@@ -135,18 +135,18 @@ function selectRow(kind, id, extra) {                               // a click o
 // The dialogs of the board in the page's look: its pages (with progress), its text entry, its pick list. Either side answers; the first answer closes both (the board's state is what is drawn).
 const SPECIAL_ROW = /^(No config|Boot safe graphics mode|Start with default settings|Start with its settings)$/
 let bd, bdSig = ''
-let typing = false, sendBusy = false
+let typing = false, sendBusy = false, ownVal
 const sentTexts = new Set()                                          // what this page sent into the field since the dialog opened: the board's echo of an older one is not news
 function takeBoardText(f, now) {                                      // the board's text is the truth in every browser, also in a focused field, unless this page's own text is on its way or is what the board echoes
-  if (!f || f.value === now || typing || sendBusy || sentTexts.has(now)) return
+  if (!f || f.value === now || typing || sendBusy || (sentTexts.has(now) && f.value === ownVal)) return
   f.value = now
   f.setSelectionRange(now.length, now.length)
 }
 function boardDialog() {
   const b = net.snap, m = b?.modal
   if (!bd) { bd = document.createElement('dialog'); bd.className = 'manager'; bd.id = 'bd'; document.body.append(bd); bd.addEventListener('cancel', e => { e.preventDefault(); board({ do: 'back' }) }) }
-  if (!m || b.hold || net.conn !== 'online') { if (bd.open) bd.close(); bdSig = ''; sentTexts.clear(); return }                 // b.hold: the board's page says the browser works on it (the editor, an upload): the page shows that itself
-  const sig = JSON.stringify([m.kind, m.title, m.lines, m.hint, m.msg, m.bar, m.pct, m.sub, m.typed === undefined ? null : 1, m.kind === 'pick' ? [m.armed, (b.items || []).map(i => i.title + i.focused + (i.badge || ''))] : ''])
+  if (!m || b.hold || net.conn !== 'online') { if (bd.open) bd.close(); bdSig = ''; sentTexts.clear(); ownVal = undefined; return }                 // b.hold: the board's page says the browser works on it (the editor, an upload): the page shows that itself
+  const sig = JSON.stringify([m.kind, m.title, m.lines, m.hint, m.msg, m.bar, m.pct, m.sub, m.typed === undefined ? null : 1, m.kind === 'overlay' ? [m.ov, m.rows, m.first, m.total, m.footer, m.masked] : m.kind === 'pick' ? [m.armed, (b.items || []).map(i => i.title + i.focused + (i.badge || ''))] : ''])
   const typedNow = m.typed ?? ''
   if (sig === bdSig) { takeBoardText(bd.querySelector('input'), typedNow); return }
   bdSig = sig
@@ -155,7 +155,11 @@ function boardDialog() {
   for (const l of m.lines || []) h += l ? `<p>${esc(l)}</p>` : ''
   if (m.msg) h += `<p class="warn">${esc(m.msg)}</p>`
   if (m.bar >= 0 && m.kind === 'progress') h += `<progress value="${m.bar}" max="100"></progress> <span class="meta">${esc(m.pct || '')}</span>`
-  if (m.typed !== undefined) h += `<input id="bdtext" aria-label="${esc(m.title || 'Text')}" autocomplete="off" value="${esc(typedNow)}">`
+  if (m.typed !== undefined) h += `<input id="bdtext" ${m.secret ? 'type="password" placeholder="' + (m.masked || 0) + ' characters on the board"' : ''} aria-label="${esc(m.title || 'Text')}" autocomplete="off" value="${m.secret ? '' : esc(typedNow)}">`
+  if (m.kind === 'overlay') {
+    h += (m.rows || []).map((r, i) => `<div class="row pad ${r.focused ? 'selected' : ''}"><span>${esc(r.name)}${r.value ? `<span class="tag">${esc(r.value)}</span>` : ''}</span><div class="tools">${btn('bovrow', r.focused ? 'Go (RETURN)' : 'Go', String(i), r.focused ? 'primary' : 'start', r.enabled === false)}</div></div>`).join('')
+    if (m.total > (m.rows || []).length) h += `<p class="meta">${m.first + 1}-${m.first + (m.rows || []).length} of ${m.total}</p>`
+  }
   if (m.kind === 'pick') h += (b.items || []).map(i => {
     const special = SPECIAL_ROW.test(i.title) || /patch/i.test(i.badge || '') || (i.badge && i.badge !== 'auto'), cfgRow = m.cfg && !special && !/^(No config)$/.test(i.title)
     const tools = !m.cfg ? btn('bpick', i.focused ? 'Chosen' : 'Choose', i.id, i.focused ? 'primary' : 'start')
@@ -163,20 +167,26 @@ function boardDialog() {
     return `<div class="row pad ${i.focused ? 'selected' : ''}"><span>${esc(i.title)}${i.badge ? `<span class="tag">${esc(i.badge)}</span>` : ''}</span><div class="tools">${tools}</div></div>`
   }).join('') + (m.cfg ? `<div class="row pad"><span>Saved settings of the core</span><div class="tools">${btn('bcfgset', 'Settings', '', 'start')}${btn('bnewcfg', 'New config', '', 'start')}</div></div>` : '')
   if (m.hint) h += `<p class="meta">${esc(m.hint)}</p>`
-  h += `<div class="tools">${m.kind === 'progress' ? btn('bkey', 'Cancel (ESC)', 'esc', 'start') : btn('bkey', m.typed !== undefined || m.kind === 'pick' ? 'OK (RETURN)' : 'Yes (RETURN)', 'ret', 'primary') + btn('bback', m.kind === 'pick' || m.typed !== undefined || !b.dialog ? 'Cancel (ESC)' : 'No', '', 'start')}</div>`
+  if (m.kind === 'overlay') h += `<div class="tools">${btn('bkey', '▲', 'up', 'start')}${btn('bkey', '▼', 'down', 'start')}${m.ov === 'wizard' ? btn('bkey', 'Back (LEFT)', 'left', 'start') : ''}${m.ov === 'picture' ? btn('bkey', 'Keep (RETURN)', 'ret', 'primary') + btn('bkey', 'Go back (ESC)', 'esc', 'start') : btn('bkey', m.ov === 'search' || m.ov === 'wizard' ? 'OK (RETURN)' : 'Close (RETURN)', 'ret', 'primary') + btn('bkey', 'Close (ESC)', 'esc', 'start')}</div>`
+  else h += `<div class="tools">${m.kind === 'progress' ? btn('bkey', 'Cancel (ESC)', 'esc', 'start') : btn('bkey', m.typed !== undefined || m.kind === 'pick' ? 'OK (RETURN)' : 'Yes (RETURN)', 'ret', 'primary') + btn('bback', m.kind === 'pick' || m.typed !== undefined || !b.dialog ? 'Cancel (ESC)' : 'No', '', 'start')}</div>`
+  const old = bd.querySelector('input')?.value
   bd.innerHTML = h
   if (!bd.open) bd.showModal()
-  bd.querySelector('input')?.focus()
+  const f = bd.querySelector('input')
+  if (f) {
+    if (old !== undefined && !m.secret && (typing || sendBusy || (sentTexts.has(typedNow) && old === ownVal))) f.value = old       // this page's own text is newer than the board's echo of it
+    f.focus(); f.setSelectionRange(f.value.length, f.value.length)
+  }
 }
 let textT
 document.addEventListener('input', e => {                           // the board's text entry: what is typed here is typed there, the board's copy is what both show
   if (e.target.id !== 'bdtext') return
   clearTimeout(textT); const v = e.target.value
-  sentTexts.add(v); typing = true
+  sentTexts.add(v); ownVal = v; typing = true
   textT = setTimeout(() => { typing = false; sendBusy = true; Promise.resolve(board({ do: 'text', value: v })).finally(() => { sendBusy = false }) }, 120)
 })
 document.addEventListener('keydown', e => {
-  if (e.target.id === 'bdtext' && e.key === 'Enter') { e.preventDefault(); clearTimeout(textT); typing = false; sentTexts.add(e.target.value); board({ do: 'text', value: e.target.value, submit: true }) }
+  if (e.target.id === 'bdtext' && e.key === 'Enter') { e.preventDefault(); clearTimeout(textT); typing = false; sentTexts.add(e.target.value); ownVal = e.target.value; board({ do: 'text', value: e.target.value, submit: true }) }
 }, true)
 
 const pause = ms => new Promise(f => setTimeout(f, ms))
@@ -323,7 +333,7 @@ function render() {
   else if (S.tab === 'F5') body = P.regView(H)
   else if (S.tab === 'F8') body = P.sysView(H)
   const count = S.menu && (S.tab === 'F1' || S.tab === 'F7') ? S.menu.entries.length + ' / 256' : ''
-  const find = S.tab === 'F1' || S.tab === 'F7' ? `<input type="search" placeholder="Search machines" aria-label="Search machines" id="search" value="${esc(S.search)}">` : S.tab === 'F5' && S.reg?.state === 'list' ? `<input type="search" placeholder="Search cores" aria-label="Search cores" id="search" value="${esc(S.search)}">${P.regTools(H)}` : ''
+  const find = S.tab === 'F1' || S.tab === 'F7' ? `<input type="search" placeholder="Search the host" aria-label="Search the host" id="search" value="">` : S.tab === 'F5' && S.reg?.state === 'list' ? `<input type="search" placeholder="Search cores" aria-label="Search cores" id="search" value="${esc(S.search)}">${P.regTools(H)}` : ''
   const extra = S.tab === 'F3' && S.vols ? `<select aria-label="Drive" id="drive">${S.vols.map(x => `<option value="${esc(x.path)}" ${x.path === S.vol ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''
   $('main').innerHTML = banner() + `<div class="heading"><h1>${pages[S.tab]}<small>${count}</small></h1><div class="tools">${find}${extra}</div></div>` + body
 }
@@ -434,6 +444,11 @@ async function action(a, n, el) {
     case 'pickhere': return board({ do: 'op', item: 'browse.pick_here' })
     case 'pickcancel': return board({ do: 'op', item: 'browse.pick_cancel' })
     case 'bkey': return board({ do: 'key', key: n })
+    case 'bovrow': {                                                 // the row's Go: the board's own cursor keys to the row, then its RETURN
+      const rows = net.snap?.modal?.rows || [], f = rows.findIndex(r => r.focused), t = +n
+      for (let i = f; i !== t && f >= 0; i += t > f ? 1 : -1) if (!await board({ do: 'key', key: t > f ? 'down' : 'up' })) return
+      return board({ do: 'key', key: 'ret' })
+    }
     case 'bback': return board({ do: 'back' })
     case 'bpick': return board({ do: 'activate', item: n })
     case 'dlkey': return board({ do: 'key', key: n })
@@ -538,7 +553,15 @@ document.onclick = e => {
   if (r) { const i = index(r.dataset.id); selectRow('menu', r.dataset.id, { do: 'select', item: '#' + i, value: entry(r.dataset.id)?.name || '' }); view(); return }
   if (fr) selectRow('file', fr.dataset.file, { do: 'select', item: '=', value: fr.dataset.file })
 }
+async function openSearch(text) {                                   // the page's search field IS the board's search overlay: typing here opens it there and fills it, the dialog shows its result list
+  if (net.snap?.modal?.ov !== 'search') {
+    if (!await board({ do: 'key', key: 'find' })) return
+    for (let i = 0; i < 40 && net.snap?.modal?.ov !== 'search'; i++) await pause(100)
+  }
+  if (net.snap?.modal?.ov === 'search' && text) { sentTexts.add(text); await board({ do: 'text', value: text }) }
+}
 document.oninput = e => {
+  if (e.target.id === 'search' && (S.tab === 'F1' || S.tab === 'F7')) { const v = e.target.value; e.target.value = ''; openSearch(v); return }
   if (e.target.id !== 'search') return
   S.search = e.target.value; const pos = e.target.selectionStart; render(); $('#search').focus(); $('#search').setSelectionRange(pos, pos)
 }

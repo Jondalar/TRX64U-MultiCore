@@ -36,6 +36,15 @@ B = {"screen": "menu", "tab": 0, "focus": 0, "path": "/", "fsel": 0, "modal": No
 SOCKS = []
 
 
+SEARCHABLE = ["Video mode", "Sound output", "Network: WiFi", "Network: Ethernet", "Power cycle", "Remove all web access", "Boot menu", "Files", "Download", "Registry sources"]
+
+
+def search_run(m):
+    q = m["typed"].lower()
+    m["hits"] = [x for x in SEARCHABLE if all(t in x.lower() for t in q.split())]
+    m["sel"] = min(m.get("sel", 0), max(0, len(m["hits"]) - 1))
+
+
 def entries():
     return st["entries"]
 
@@ -79,7 +88,10 @@ def snap():
     if B["screen"] == "download":
         s["dl"] = {"sel": B["dl_sel"], "busy": False, "reading": False}
     if modal:
-        m = {k: v for k, v in modal.items() if k not in ("rows", "sel", "act")}
+        m = {k: v for k, v in modal.items() if k not in ("rows", "sel", "act", "hits")}
+        if modal["kind"] == "overlay":
+            m["rows"] = [{"name": h, "value": "", "focused": i == modal["sel"], "enabled": True} for i, h in enumerate(modal["hits"][:8])]
+            m["first"], m["total"], m["footer"], m["lines"] = 0, len(modal["hits"]), "RETURN goes there    ESC closes", []
         s["modal"] = m
     if B["dialog"]:
         s["dialog"] = {k: v for k, v in B["dialog"].items() if k != "on_yes"}
@@ -214,6 +226,10 @@ def do_intent(b):
                 B["fsel"] = 0
                 return {"r": "taken"}
         return {"r": "gone", "why": "no such item"}
+    if d == "text" and m and m["kind"] == "overlay":
+        m["typed"] = b.get("value", "")
+        search_run(m)
+        return {"r": "taken"}
     if d == "text":
         if m and m.get("typed") is not None and m.get("act"):
             m["typed"] = b.get("value", "")
@@ -228,7 +244,17 @@ def do_intent(b):
         return {"r": "taken"}
     if d == "key":
         k = b.get("key")
-        if m and m["kind"] == "pick":
+        if k == "find" and not m:
+            B["modal"] = {"kind": "overlay", "ov": "search", "title": "Search", "typed": "", "sel": 0}
+            search_run(B["modal"])
+        elif m and m["kind"] == "overlay":
+            if k == "esc":
+                B["modal"] = None
+            elif k in ("up", "down"):
+                m["sel"] = max(0, min(len(m["hits"]) - 1, m["sel"] + (1 if k == "down" else -1)))
+            elif k == "ret" and m["hits"]:
+                B["modal"] = None
+        elif m and m["kind"] == "pick":
             row = m["rows"][m["sel"]][0]
             if k == "a" and row not in ("No config", "Boot safe graphics mode"):
                 f = B["ov"]

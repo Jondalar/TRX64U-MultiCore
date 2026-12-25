@@ -55,6 +55,16 @@ try:
                 check("a tab key reaches the board: %s (%d)" % (k, width), ok, state()["screen"])
                 time.sleep(1.2)
                 open(os.path.join(OUT, "%s-%d.png" % (k, width)), "wb").write(pw.shot("A"))
+            # the page's search field IS the board's search overlay
+            pw.fill("A", "#search", "net")
+            check("typing in the page's search opens the board's overlay and fills it (%d)" % width, waitfor(pw, lambda: state()["modal"].get("ov") == "search" and state()["modal"].get("typed") == "net"), json.dumps(state()["modal"])[:160])
+            check("the page lists the board's results (%d)" % width, waitfor(pw, lambda: "Network: WiFi" in T() and "Video mode" not in pw.eval("A", "document.querySelector('#bd').innerText")))
+            check("the page's field shows the board's query (%d)" % width, waitfor(pw, lambda: pw.eval("A", "document.querySelector('#bdtext')?.value") == "net"))
+            open(os.path.join(OUT, "search-%d.png" % width), "wb").write(pw.shot("A"))
+            pw.fill("A", "#bdtext", "net eth")
+            check("more typed in the page narrows the board's result list (%d)" % width, waitfor(pw, lambda: len(state()["modal"].get("hits", [])) == 1 and "Ethernet" in pw.eval("A", "document.querySelector('#bd').innerText")))
+            pw.click("A", "#bd button[data-a=bkey][data-n=esc]")
+            check("Close (ESC) on the page closes it on the board (%d)" % width, waitfor(pw, lambda: not state()["modal"]))
             # the config overlay of the first row: new, auto, rename, delete
             pw.click("A", "tr[data-id] button.cfg")
             check("the config overlay opens on the board and the page (%d)" % width, waitfor(pw, lambda: "start with" in T().lower() and state()["modal"].get("cfg")))

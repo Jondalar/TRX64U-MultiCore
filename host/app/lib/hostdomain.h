@@ -67,7 +67,7 @@ struct HostPageInfo {
 void hostapi_page(const HostPageInfo &p, int yes_key, int no_key, bool destructive);
 void hostapi_page_end();
 // The text entry modal (a name, an address): `typed` is what the field holds now.
-void hostapi_entry(const char *title, const char *sub, const char *typed, const char *hint);
+void hostapi_entry(const char *title, const char *sub, const char *typed, const char *hint, bool secret = false);   // secret: `typed` is stars, only their number is published ("masked")
 void hostapi_entry_end();
 // A pick list modal (the access points, the authentication): the rows and the cursor. Choosing a row moves the cursor there and presses RETURN.
 void hostapi_pick(const char *title, const char *const *labels, int n, int sel, const char *hint);
