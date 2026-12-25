@@ -28,6 +28,7 @@ trng: host
 case_leds: host
 ui_buttons: host
 host_gain: host
+host_dna: host
 mig_arb: host
 drive_mem: host
 flash_gate: host

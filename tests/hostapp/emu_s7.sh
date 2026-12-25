@@ -87,7 +87,7 @@ emu() {   # emu NAME FIRMWARE STICKDIR [max-seconds]: one run of $W/NAME.ctl on 
     return $rc
 }
 # the keys of the update: F3, USB0, the file, U, (the package is checked), Y, Y (the last question), (the write), the result page, RETURN
-upd_ctl() {   # upd_ctl PNGPREFIX WAITFOR: WAITFOR is the console line the run waits for after Y ("" = none: a refused package)
+upd_keys() {   # upd_keys PNGPREFIX WAITFOR: WAITFOR is the console line the run waits for after Y ("" = none: a refused package)
     printf 'wait 15000\nkey space\nwait 800\nkey f3\nwait 1500\nkey down\nwait 500\nkey down\nwait 500\nkey return\nwait 2000\nkey down\nwait 1500\npng %s-1-file.png\nkey u\n' "$1"
     if [ -n "$2" ]; then
         printf 'expect-console "asked for" 300000\nwait 1500\npng %s-2-ask.png\nkey y\nwait 2500\npng %s-2b-last.png\nkey y\nexpect-console "update write:" 600000\nwait 4000\npng %s-3-result.png\nkey return\nwait 6000\npng %s-4-after.png\nquit\n' "$1" "$1" "$1" "$1"
@@ -124,7 +124,7 @@ blen=$(stat -f %z "$W/B.bit" 2>/dev/null || stat -c %s "$W/B.bit"); alen=$(stat 
 # ---- U: the update ------------------------------------------------------------------------------------------------------------------------------------------------------
 rm -rf "$W/stickU"; mkdir -p "$W/stickU"; cp "$W/B.txu" "$W/stickU/update.txu"
 start_flash "$W/U.bin" || skip "no start flash"; cp "$W/U.bin" "$W/U-before.bin"
-upd_ctl "$W/U" yes > "$W/U.ctl"
+upd_keys "$W/U" yes > "$W/U.ctl"
 emu U "$out/img/host.elf" "$W/stickU"; rc=$?
 [ $rc -eq 0 ] || bad "U: the emulator exited $rc (see $W/U.log)"
 grep -aqE '\[host\] update write: ok' "$W/U.log" || bad "U: no 'update write: ok' line"
@@ -148,7 +148,7 @@ if [ -n "${S7_REF:-}" ] && [ "$part" = 50 ]; then
         python3 -I "$ROOT/tools/stamp_version.py" stamp "$W/ref/host.elf" --marker "${fld% *}" --version "$("$ROOT/ci/version.sh" "${fld#* }")" >/dev/null || skip "cannot stamp the reference"
     done
     start_flash "$W/C.bin" || skip "no start flash"
-    upd_ctl "$W/C" yes > "$W/C.ctl"
+    upd_keys "$W/C" yes > "$W/C.ctl"
     emu C "$W/ref/host.elf" "$W/stickU"; rc=$?
     f0=$FAIL
     [ $rc -eq 0 ] || bad "C: the reference run exited $rc (see $W/C.log)"
@@ -161,7 +161,7 @@ fi
 # ---- R: the other part's package is refused, nothing written -------------------------------------------------------------------------------------------------------------
 rm -rf "$W/stickR"; mkdir -p "$W/stickR"; cp "$W/X.txu" "$W/stickR/update.txu"
 start_flash "$W/R.bin" || skip "no start flash"; cp "$W/R.bin" "$W/R-before.bin"
-upd_ctl "$W/R" "" > "$W/R.ctl"
+upd_keys "$W/R" "" > "$W/R.ctl"
 emu R "$out/img/host.elf" "$W/stickR"; rc=$?
 f0=$FAIL
 [ $rc -eq 0 ] || bad "R: the emulator exited $rc (see $W/R.log)"

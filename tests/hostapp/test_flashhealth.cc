@@ -34,6 +34,7 @@
 #include <vector>
 #include <map>
 #include <iterator>
+#include "fw_part.h"
 
 static int fails, checks;
 #define CHECK(c) do { checks++; if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -3159,6 +3160,7 @@ static void t358_cuts_blocks()
 
 int main(int argc, char **argv)
 {
+    test_use_part_50t();                  // T53 F4: no part until a test names it (the slots of the repair follow the part)
     setvbuf(stdout, 0, _IOLBF, 0);
     fe_block_hook() = bench_block;
     if (getenv("FH_CHIP_BASE")) g_chip_base = (uint32_t)strtoul(getenv("FH_CHIP_BASE"), 0, 0);                              // a mutant that crashes still shows the checks it failed
