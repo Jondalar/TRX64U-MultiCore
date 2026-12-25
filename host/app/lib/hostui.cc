@@ -1550,10 +1550,12 @@ static lv_obj_t *em_root, *em_a, *em_b, *em_c, *em_note;
 static int set_top(void) { return COMPACT ? 4 : 8; }       // the tab strip's y in the page
 static int set_y0(void) { return set_top() + trx_tabstrip_h() + (COMPACT ? 8 : 12); }   // the first row (tab 1) or the data box (tab 2)
 static int set_data_h(void) { return trx_kvp_h(3) + (COMPACT ? 6 : 8) + trx_kvp_h(4) + (COMPACT ? 6 : 8); }
-// T53 8.1 D4: tab 1's information box "Board" (FPGA, FPGA ID, Flash, Flash ID): four lines above the rows, as tab 2's boxes are
+// T53 8.1 D4: tab 1's information box "Board" above the rows: two columns of two lines (left FPGA and FPGA ID, right Flash and Flash ID), little padding, because the
+// eleven rows of tab 1 give the room: the box costs tab 1 rows height, the other tabs none (tab 1 has a pitch of its own, s_pitch1)
 #define BD_KV 4
 static lv_obj_t *b_box, *b_val[BD_KV];
-static int board_data_h(void) { return trx_kvp_h(BD_KV) + (COMPACT ? 6 : 8); }
+static int board_box_h(void) { return 2 * (COMPACT ? 19 : 22) + (COMPACT ? 8 : 10); }
+static int board_data_h(void) { return board_box_h() + (COMPACT ? 4 : 6); }       // the box and its gap to the first row
 
 // T327 D4, S7, Q9: tab 3's data: the drive as ONE bar over the whole value column (one segment per run of cells of one class) in the first line, its legend under it in the
 // second line (a line of its own at every mode: the bar keeps the column), then the numbers
@@ -1632,9 +1634,41 @@ static void update_fh(void)
 static void build_board_data(lv_obj_t *p)
 {
     BSTEP {
-        const char *lab[BD_KV] = { "FPGA", "FPGA ID", "Flash", "Flash ID" };
-        const uint32_t tn[BD_KV] = { 0, 0, 0, 0 };
-        b_box = trx_kvp(p, CX0, set_y0(), CW, BD_KV, lab, tn, b_val);
+        const lv_font_t *f = F_SMALL;
+        const char *lab[BD_KV] = { "FPGA", "FPGA ID", "Flash", "Flash ID" };    // column 0: lines 0 and 1 (FPGA); column 1: lines 0 and 1 (Flash)
+        const int pad = 10, lg = 8, pitch = COMPACT ? 19 : 22;
+        auto w = [&](const char *t) { return trx_text_w(t, f); };
+        auto mx = [](int a, int b) { return a > b ? a : b; };
+        // The room of each value: the texts the board makes now (the device DNA and the chip's unique ID do not change while the host runs), "not available" and, for the flash,
+        // the longest name the chip table makes; where the board's own identifiers are not there (yet), the width of 15 and 16 hex digits of a mixed kind is kept as far as the
+        // box has room for it (+ 4: trx_lbl_set gives a label its text and 4 px, and cuts what does not fit)
+        static HcBoardTexts t;
+        hc_board_texts(&t);
+        int vw0 = 4 + mx(mx(w(t.fpga.text), w(t.fpga_id.text)), w("not available"));
+        int vw1 = 4 + mx(mx(w(t.flash.text), w(t.flash_id.text)), mx(w("Winbond W25Q128, 16 MB"), w("not available")));
+        const int lw0 = mx(w(lab[0]), w(lab[1])), lw1 = mx(w(lab[2]), w(lab[3]));
+        int gap = 16;                                                           // between the columns; the room that is left widens it, at most by 32
+        int slack = CW - (pad + lw0 + lg + vw0 + gap + lw1 + lg + vw1 + pad);
+        {
+            const int e0 = 4 + w("0123456789abcde") - vw0, e1 = 4 + w("0123456789abcdef") - vw1;
+            const int d0 = e0 > 0 ? (e0 < slack ? e0 : slack) : 0;
+            vw0 += d0 > 0 ? d0 : 0;
+            slack -= d0 > 0 ? d0 : 0;
+            const int d1 = e1 > 0 ? (e1 < slack ? e1 : slack) : 0;
+            vw1 += d1 > 0 ? d1 : 0;
+            slack -= d1 > 0 ? d1 : 0;
+        }
+        gap += slack > 0 ? (slack < 64 ? slack / 2 : 32) : 0;
+        const int x1 = pad + lw0 + lg + vw0 + gap;                              // the right column's label
+        const int vx0 = pad + lw0 + lg, vx1 = x1 + lw1 + lg;
+        const int vwa0 = x1 - gap / 2 - vx0, vwa1 = CW - pad - vx1;             // what each value may take: the left one up to the middle of the gap
+        b_box = trx_box(p, CX0, set_y0(), CW, board_box_h(), trx_theme().surface, 1);
+        const int ly = COMPACT ? 4 : 5;
+        for (int i = 0; i < BD_KV; i++) {
+            const int col = i / 2, line = i % 2, vx = col ? vx1 : vx0, vwa = col ? vwa1 : vwa0;
+            trx_txt(b_box, col ? x1 : pad, ly + line * pitch, lab[i], f, C_MUTED);
+            b_val[i] = trx_lbl_fit(trx_txt(b_box, vx, ly + line * pitch, "", f, C_INK, vwa), vwa);
+        }
     }
 }
 
@@ -1961,6 +1995,8 @@ static lv_obj_t *s_div;                                     // T328 D11: the div
 static TrxTabStrip s_tabs;                                  // T328 D4: F8's tab strip
 static int s_pitch, s_sh, s_gap;                            // the rows' pitch, their box height, the divider's gap (set by build_settings)
 static int s_pitch3;                                        // T327 S7: tab 3's pitch (its data box is taller than tab 2's)
+static int s_pitch1, s_sh1;                                 // T53 D4: tab 1's pitch and row box height (the Board box above its rows)
+static int s_rows_sh;                                       // the height the row boxes have now (they are resized when tab 1 comes or goes)
 static TrxHelp s_help;                                      // the info text (and the note, in its place) sits under the rows that are shown, not under all slots (T265 P4, T239.6 S9)
 static void fill_snapshot(WebSnapshot *w);
 
@@ -2288,6 +2324,13 @@ static void pm_update(void)
     set_foot(foot_label, hv_state()->pending ? picmodes_confirm_keys() : foot_pm);       // T187 D9: while the question is up the bar says its keys
 }
 
+// the label's y inside a row box of height sh: in the box's content area, inside its 1 px border (LVGL adds the border to a child's position); where the inner height is below the line (480p, T305) the label starts 1 px up
+static int row_ty(int sh)
+{
+    const int lh = lv_font_get_line_height(F_TEXT);
+    return sh - 2 < lh ? (sh - 2 - lh) / 2 : (sh - lh) / 2;
+}
+
 static void build_settings(void)
 {
     lv_obj_t *p = bview(V_SET);
@@ -2305,12 +2348,17 @@ static void build_settings(void)
         if (dh + 5 * pitch > avail && (avail - dh) / 5 < fit) {
             fit = (avail - dh) / 5;
         }
-        if (board_data_h() + HC_SET_TAB_ROWS_MAX * pitch + gap > avail && (avail - board_data_h() - gap) / HC_SET_TAB_ROWS_MAX < fit) {      // T53 D4: tab 1's box above its eleven rows
-            fit = (avail - board_data_h() - gap) / HC_SET_TAB_ROWS_MAX;
-        }
         if (fit < pitch) {
             pitch = fit < lh + 1 ? lh + 1 : fit;        // a box of the row text's whole line and a gap of 1; a canvas this small is not a mode the host has
             sh = pitch - 3 < lh ? pitch - 1 : pitch - 3; // the box holds the whole line (descenders too): the gap gives
+        }
+        // T53 D4: tab 1 has the Board box above its eleven rows. The other tabs keep the pitch they had without it; tab 1 takes a pitch of its own, the largest that fits
+        s_pitch1 = pitch;
+        s_sh1 = sh;
+        if (board_data_h() + HC_SET_TAB_ROWS_MAX * pitch + gap > avail) {
+            const int f1 = (avail - board_data_h() - gap) / HC_SET_TAB_ROWS_MAX;
+            s_pitch1 = f1 < lh + 1 ? lh + 1 : f1;
+            s_sh1 = s_pitch1 - 3 < lh ? s_pitch1 - 1 : s_pitch1 - 3;
         }
         // T327 S7: tab 3 has its data box above its rows: its rows take a pitch of their own when they need less (the boxes keep their height, a gap of 2 at least)
         int k3[HC_SET_KINDS_CAP], n3 = hc_set_kinds_of_tab(2, k3), p3 = pitch;
@@ -2355,7 +2403,8 @@ static void build_settings(void)
     // where the inner height is below the line (480p, T305) the label starts 1 px up, on the border, and fills the box; otherwise it is placed
     // as before (720p, 1080p unchanged).
     const int lh = lv_font_get_line_height(F_TEXT);
-    int ty = sh - 2 < lh ? (sh - 2 - lh) / 2 : (sh - lh) / 2;
+    const int ty = row_ty(sh);
+    s_rows_sh = sh;
     {                                               // the columns of a network drive's row, right of its type: server (the rest), access, state (the widest each can say)
         lv_point_t a, b, c;
         lv_text_get_size(&a, "SMB", F_TEXT, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
@@ -2399,6 +2448,30 @@ static void strip_hide(bool h)
     }
 }
 
+// T53 D4: the row boxes at height sh (tab 1 has a lower one than the other tabs): the box, its selection strips (the bottom one stands at sh - 2, as trx_marks_build puts it),
+// the keycap and the labels follow
+static void rows_resize(int sh)
+{
+    if (sh == s_rows_sh) {
+        return;
+    }
+    s_rows_sh = sh;
+    const int ty = row_ty(sh), ch = sh - 8 < 14 ? sh - 4 : sh - 8;
+    for (int i = 0; i < SET_SLOTS; i++) {
+        lv_obj_set_height(s_row[i].box, sh);
+        lv_obj_set_y(s_row[i].mk[1], sh - 2);
+        lv_obj_set_height(s_row[i].mk[2], sh);
+        lv_obj_set_height(s_row[i].mk[3], sh);
+        lv_obj_set_height(s_key[i], ch);
+        lv_obj_set_y(s_key[i], (sh - ch) / 2 - 1);
+        lv_obj_set_y(s_row[i].name, ty);
+        lv_obj_set_y(s_row[i].val, ty);
+        for (int c = 0; c < 3; c++) {
+            lv_obj_set_y(s_cell[i][c], ty);
+        }
+    }
+}
+
 static void update_settings(void)
 {
     EN(A_SET);
@@ -2432,7 +2505,8 @@ static void update_settings(void)
     }
     int k[HC_SET_KINDS_CAP], n = hc_set_kinds(k);
     hc_nav_clamp_ssel(n);
-    const int pitch = fh ? s_pitch3 : s_pitch;
+    const int pitch = fh ? s_pitch3 : board ? s_pitch1 : s_pitch;
+    rows_resize(board ? s_sh1 : s_sh);
     const int div = hc_set_divider(nv.stab), ybase = set_y0() + (board ? board_data_h() : net ? set_data_h() : fh ? fh_data_h() : 0);
     const char *help = "";
     for (int i = 0; i < SET_SLOTS; i++) {
@@ -6774,6 +6848,23 @@ bool hostui_test_set_label(int i, int which, int lab[4], int bx[4], int *bw, boo
     for (int m = 0; m < 4; m++) {
         *over_marks = *over_marks && lv_obj_get_index(l) > lv_obj_get_index(s_row[i].mk[m]);
     }
+    return true;
+}
+// T53 D4: one value of the Board box (i 0..3: FPGA, FPGA ID, Flash, Flash ID): the label's rectangle and the box's, the text's width and the room the label was given
+// (trx_lbl_set cuts a text that is wider than its room less 4 px); false when the box is hidden.
+bool hostui_test_board_cell(int i, int lab[4], int bx[4], int *textw, int *room)
+{
+    int x1, y1, x2, y2;
+    if (i < 0 || i >= BD_KV || !hostui_test_set_geo(-21, &x1, &y1, &x2, &y2) || nv.stab != 0) {
+        return false;
+    }
+    lv_obj_update_layout(b_val[i]);
+    lv_area_t a;
+    lv_obj_get_coords(b_val[i], &a);
+    lab[0] = a.x1; lab[1] = a.y1; lab[2] = a.x2; lab[3] = a.y2;
+    bx[0] = x1; bx[1] = y1; bx[2] = x2; bx[3] = y2;
+    *textw = trx_text_w(lv_label_get_text(b_val[i]), F_SMALL);
+    *room = (int)(intptr_t)lv_obj_get_user_data(b_val[i]);
     return true;
 }
 const char *hostui_test_set_text(int which) { return which == -1 ? lv_label_get_text(s_help.help) : which == -2 ? lv_label_get_text(s_help.note) : ""; }
