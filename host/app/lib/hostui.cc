@@ -3966,99 +3966,6 @@ static void confirm_grant(const char *code)
     hc_ui_changed();
 }
 
-// ---- T360 D13: what the board holds while the browser works ------------------------------------------------------------------------------------------------
-// The settings editor open in a browser, and an upload that runs: the board shows a page with it (the page of F5's reads, fm_draw) and BACK there ends it. Not a modal loop: each pass of the
-// main loop looks (web_hold_poll), the keys come through on_key (web_hold_key), the service and every other task go on. 1 the editor, 2 an upload.
-static struct { int kind; uint32_t drawn; } wh;
-static bool sj_active(void);
-#ifndef HOSTUI_RENDER_TEST
-static void web_hold_page(const char *title, const char *l0, const char *l1, const char *hint, int bar, const char *pct, bool force)
-{
-    FmPage pg;
-    memset(&pg, 0, sizeof(pg));
-    snprintf(pg.title, sizeof(pg.title), "%s", title);
-    pg.border = C_HOST;
-    snprintf(pg.line[0], sizeof(pg.line[0]), "%s", l0);
-    pg.lcol[0] = C_INK;
-    snprintf(pg.line[1], sizeof(pg.line[1]), "%s", l1);
-    pg.lcol[1] = C_MUTED;
-    pg.bar = bar;
-    snprintf(pg.pct, sizeof(pg.pct), "%s", pct);
-    snprintf(pg.hint, sizeof(pg.hint), "%s", hint);
-    fm_draw(pg, force);
-    trx_lv_handler();
-}
-static void web_hold_poll(void)
-{
-    if (sj_active() || fmt_active || hostapi_flow_running()) {
-        return;                                                 // another page of the board is up: nothing is drawn over it (an upload goes on without it)
-    }
-    char title[96], sel[220];
-    bool fresh = false;
-    WebUpState us;
-    const bool ed = hostapi_edit_hold(title, sizeof(title), &fresh);
-    const bool up = !ed && webfile_up_state(&us);
-    const int want = ed ? 1 : up ? 2 : 0;
-    if (want != wh.kind) {
-        if (wh.kind) {
-            fm_close();
-            need_full = true;
-        }
-        wh.kind = want;
-        wh.drawn = 0;
-        hostapi_hold(want == 1 ? "edit" : want == 2 ? "upload" : 0);
-    }
-    if (!want && webfile_up_finished(sel, sizeof(sel))) {         // an upload ended (seen or not: a small one is over within a pass): the rows are read again and the new file is the cursor's, here as in the page
-        const char *bn = strrchr(sel, '/');
-        if (hc_nav().view == HCV_BROWSE && hc_nav().br_mode == HCB_NORMAL) {
-            browse_load();
-            for (int i = 0; bn && i < hc_nav().bn; i++) {
-                if (!strcmp(hc_nav().bl[i].name, bn + 1)) {
-                    hc_nav_set_bsel(i);
-                    break;
-                }
-            }
-            need_full = true;
-        }
-    }
-    if (!want) {
-        return;
-    }
-    const uint32_t t = now_ms();
-    if (want == 1 && !wh.drawn) {
-        char l0[140];
-        snprintf(l0, sizeof(l0), "Settings of %s are open in the browser.", title);
-        web_hold_page("Settings in the browser", l0, "Close them there, or go back here.", "<- or ESC closes them", -1, "", true);
-        wh.drawn = t | 1;
-    } else if (want == 2 && (!wh.drawn || t - wh.drawn >= 200)) {
-        char l0[140], pct[16];
-        snprintf(l0, sizeof(l0), "%s", us.name);
-        const int bar = us.total ? (int)(us.got * 100 / us.total) : 0;
-        snprintf(pct, sizeof(pct), "%d %%", bar);
-        web_hold_page("Upload from the browser", l0, "The browser sends this file to the folder open here.", "<- or ESC cancels", bar, pct, !wh.drawn);
-        wh.drawn = t | 1;
-    }
-}
-// A key while the board holds a page: BACK ends the editor's hold or cancels the upload; every other key is spent on the page.
-static bool web_hold_key(int k)
-{
-    if (!wh.kind) {
-        return false;
-    }
-    if (k == KEY_ESCAPE || k == KEY_LEFT || k == KEY_BREAK) {
-        if (wh.kind == 1) {
-            hostapi_edit_hold_end();
-        } else {
-            webfile_up_cancel();
-        }
-    }
-    return true;
-}
-#else
-static void web_hold_poll(void) { }
-static bool web_hold_key(int) { return false; }
-#endif
-
 // ---- T203: the start log (startfile.h) ---------------------------------------------------------------------------------------
 // The record is kept in RAM during the start and written once, when the decision is made; a later event (a key or the network
 // starting a core) adds its line and writes the block again. No SD card or a read-only one: nothing is written, the next call tries again.
@@ -4206,6 +4113,99 @@ static void fm_close(void)
         trx_lv_handler();
     }
 }
+
+// ---- T360 D13: what the board holds while the browser works ------------------------------------------------------------------------------------------------
+// The settings editor open in a browser, and an upload that runs: the board shows a page with it (the page of F5's reads, fm_draw) and BACK there ends it. Not a modal loop: each pass of the
+// main loop looks (web_hold_poll), the keys come through on_key (web_hold_key), the service and every other task go on. 1 the editor, 2 an upload.
+static struct { int kind; uint32_t drawn; } wh;
+static bool sj_active(void);
+#ifndef HOSTUI_RENDER_TEST
+static void web_hold_page(const char *title, const char *l0, const char *l1, const char *hint, int bar, const char *pct, bool force)
+{
+    FmPage pg;
+    memset(&pg, 0, sizeof(pg));
+    snprintf(pg.title, sizeof(pg.title), "%s", title);
+    pg.border = C_HOST;
+    snprintf(pg.line[0], sizeof(pg.line[0]), "%s", l0);
+    pg.lcol[0] = C_INK;
+    snprintf(pg.line[1], sizeof(pg.line[1]), "%s", l1);
+    pg.lcol[1] = C_MUTED;
+    pg.bar = bar;
+    snprintf(pg.pct, sizeof(pg.pct), "%s", pct);
+    snprintf(pg.hint, sizeof(pg.hint), "%s", hint);
+    fm_draw(pg, force);
+    trx_lv_handler();
+}
+static void web_hold_poll(void)
+{
+    if (sj_active() || fmt_active || hostapi_flow_running()) {
+        return;                                                 // another page of the board is up: nothing is drawn over it (an upload goes on without it)
+    }
+    char title[96], sel[220];
+    bool fresh = false;
+    WebUpState us;
+    const bool ed = hostapi_edit_hold(title, sizeof(title), &fresh);
+    const bool up = !ed && webfile_up_state(&us);
+    const int want = ed ? 1 : up ? 2 : 0;
+    if (want != wh.kind) {
+        if (wh.kind) {
+            fm_close();
+            need_full = true;
+        }
+        wh.kind = want;
+        wh.drawn = 0;
+        hostapi_hold(want == 1 ? "edit" : want == 2 ? "upload" : 0);
+    }
+    if (!want && webfile_up_finished(sel, sizeof(sel))) {         // an upload ended (seen or not: a small one is over within a pass): the rows are read again and the new file is the cursor's, here as in the page
+        const char *bn = strrchr(sel, '/');
+        if (hc_nav().view == HCV_BROWSE && hc_nav().br_mode == HCB_NORMAL) {
+            browse_load();
+            for (int i = 0; bn && i < hc_nav().bn; i++) {
+                if (!strcmp(hc_nav().bl[i].name, bn + 1)) {
+                    hc_nav_set_bsel(i);
+                    break;
+                }
+            }
+            need_full = true;
+        }
+    }
+    if (!want) {
+        return;
+    }
+    const uint32_t t = now_ms();
+    if (want == 1 && !wh.drawn) {
+        char l0[140];
+        snprintf(l0, sizeof(l0), "Settings of %s are open in the browser.", title);
+        web_hold_page("Settings in the browser", l0, "Close them there, or go back here.", "<- or ESC closes them", -1, "", true);
+        wh.drawn = t | 1;
+    } else if (want == 2 && (!wh.drawn || t - wh.drawn >= 200)) {
+        char l0[140], pct[16];
+        snprintf(l0, sizeof(l0), "%s", us.name);
+        const int bar = us.total ? (int)(us.got * 100 / us.total) : 0;
+        snprintf(pct, sizeof(pct), "%d %%", bar);
+        web_hold_page("Upload from the browser", l0, "The browser sends this file to the folder open here.", "<- or ESC cancels", bar, pct, !wh.drawn);
+        wh.drawn = t | 1;
+    }
+}
+// A key while the board holds a page: BACK ends the editor's hold or cancels the upload; every other key is spent on the page.
+static bool web_hold_key(int k)
+{
+    if (!wh.kind) {
+        return false;
+    }
+    if (k == KEY_ESCAPE || k == KEY_LEFT || k == KEY_BREAK) {
+        if (wh.kind == 1) {
+            hostapi_edit_hold_end();
+        } else {
+            webfile_up_cancel();
+        }
+    }
+    return true;
+}
+#else
+static void web_hold_poll(void) { }
+static bool web_hold_key(int) { return false; }
+#endif
 
 // A command from the network meanwhile: answered, not kept (the mailbox holds one; left in it, it would start a core the moment the format ends).
 static void fm_service(void)
