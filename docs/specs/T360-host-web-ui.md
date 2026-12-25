@@ -1,6 +1,6 @@
 # T360 — The host has a web UI of its own, in the design of trx64.org
 
-**Status:** PROPOSED (2026-12-25).
+**Status:** DESIGN SELECTED (2026-12-25).
 **Repo:** TRX64U-MultiCore: the design and prototype in `docs/host-web-ui/` (part A), the page's files and the host's routes in `host/` (part B).
 **Number:** T360 (registry: `TODO.md`).
 **Origin:** Alex, 2026-12-25 (translated): "Host web UI (not such a copy of Gideon's)", and: "Codex made the design of the website, so let it do the
@@ -8,7 +8,7 @@ base design of the UI too." Ticket #507.
 **Depends on:** T192 (the UI service: state, intents, token), T200 P1 and P2 (host routes and the first token). Release 0.4.0.
 **Milestone:** M3.
 
-Open (one line, as in the TODO table): PROPOSED 12-25 (Alex): part A, the base design by Codex; then Alex chooses, then part B
+List design selected (Alex). Part A reference available. Part B starts with T200 P1/P2.
 
 ---
 
@@ -45,28 +45,43 @@ Parts:
 ## §3 Decision
 
 - **D1 (Alex, 2026-12-25):** a design of its own, not in the manner of the Ultimate firmware's page. Codex makes the base design, as it made trx64.org.
-- **D2 (proposed):** two parts. **A** is a design and a clickable prototype with made-up data, in the browser of a PC. **B** is the wiring, the
-  delivery and the access on the board. B starts when Alex has chosen the design.
+- **D2:** two parts. **A** is a design and a clickable prototype with made-up data, in the browser of a PC. **B** is the wiring, the
+  delivery and the access on the board. Alex selected direction 01, List. Keep the table and selection inspector. On narrow screens the inspector expands above the rows.
 - **D3 (proposed):** the page is a client of the UI service that the host already has (T192). It holds no logic of its own about what is
   allowed: it shows the items and offers the actions that the state names. So a new row in the host shows on the page without a change there.
 
 ### 3.1 The brief for part A (Codex)
 
-**Deliver** a pull request into `integration` that touches only `docs/host-web-ui/`:
-1. `README.md`: the idea in half a page, the page map, the components with their states, the tokens (colours, type, spacing), what was left out.
-2. `prototype/`: static HTML, CSS and JavaScript that open from a plain static file server. Made-up data in `prototype/data/*.json` in the form of
-   3.3. No build step to look at it.
-3. `pictures/`: every screen at 390, 820 and 1440 px, dark; the main screen also in light if the design has it.
-4. **Two directions for the main screen** before the rest is worked out, side by side. Alex chooses one; then the other screens follow.
+[Design handoff](../host-web-ui/README.md) · [Layout](../host-web-ui/prototype/index.html) · [CSS](../host-web-ui/prototype/style.css) · [Interactions](../host-web-ui/prototype/app.js)
+
+**D4 (Alex).** F1 runs machines. F7 edits the menu and configs. Keep the selection across both screens.
+Use the same entry identity for keyboard, pointer and touch. Search filters the list without changing its order.
+A launch with a one-time config, including explicit No config, must leave the saved auto config unchanged.
+
+**D5 (Alex).** Reorder in F7 by dragging a handle or using Up and Down. Show the insertion edge locally.
+On drop send one move relative to an entry, with the observed list revision. The host checks both entries
+and the revision before saving. A stale list requires a refresh. Cancel, Escape and a drop outside the list
+leave the menu unchanged. The default and configs follow the entry. This operation is a part B requirement.
+The existing host actions move one row at a time.
+
+**D6 (Alex).** F7 edits core settings and named configs. Offer create, rename, delete, set or clear auto
+and Save/Cancel. Respect chapter 4.11 limits and chapter 11.1.13 media semantics. Preserve mounts, unknown
+fields and hidden settings when saving. Respect descriptor types, choices, reset timing and runtime conditions.
+If a value depends on a running core, explain why editing is unavailable. The host validates every change.
+
+**D7 (Alex).** F1 details and F5 inspection show registry, maintainer, registry version, state, package size
+and ROM requirements. Keep installed version and source separate from catalogue matches. Never infer ownership
+from the repository path. Show the actual directory, alternative names and sizes, optional ROMs, sets and parts.
+Only mark a file present or missing after checking the medium. Distinguish an unknown requirement from none.
 
 **The screens**
 
 | Screen | What it does | The host's page |
 |---|---|---|
-| Start | the boot menu: cores with icon, version, state, configs; start, start with a config, make auto | F1 |
+| Start | the boot menu: cores with icon, version, state, configs; start with Auto or a one-time config, read-only details | F1 |
 | Files | all media in one place, two folders side by side on a wide screen, upload and download | F3 |
 | Download | the registry: installed, update there, new; filter and search; install, update, remove | F5 |
-| Edit | order, name, auto entry; drag to sort | F7 |
+| Edit | reorder, rename, remove, default, core settings, configs and auto config | F7 |
 | System | picture, network, flash, registries, network drives, update of the host, bug report, power | F8 |
 | Always there | which board and version, connection, a running job with progress, a question of the board | top bar |
 | In a core | the host does not run while a core runs: the page says so and links to the core's own page | none |
@@ -108,12 +123,12 @@ a hint like "press S": the page is for a finger and a mouse. Keyboard shortcuts 
 3. What the design needs from the host, from the list of part A.
 4. The old page of T106 stays as the fallback when the package is missing.
 
-### 3.5 Open questions (for Alex, one at a time, when the two directions are there)
+### 3.5 Remaining decisions
 
-- **Q1** Which of the two directions?
+- **Q1 resolved.** List (01). No launcher switch.
 - **Q2** Does the first version hold all screens, or first Start, Files and System?
 - **Q3** Shall the page also show the board's picture, live or as a snapshot? It is not in the brief.
-- **Q4** Do the cores get the same page later, through the SDK?
+- **Q4** Should the SDK provide the same shell to running cores? See the [Amiga 1200 design study](../host-web-ui/README.md#running-core--amiga-1200-design-study). This example does not change the host implementation scope.
 
 ## §4 Out
 
@@ -122,4 +137,4 @@ a hint like "press S": the page is for a finger and a mouse. Keyboard shortcuts 
 
 ## §5 Build notes
 
-(none yet)
+The prototype is a local simulation. Its JSON fixtures are view models, not the wire format. See the [handoff](../host-web-ui/README.md) for missing capabilities and checks. No change to firmware or the public site.

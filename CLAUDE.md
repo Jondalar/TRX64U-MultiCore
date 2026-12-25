@@ -98,6 +98,10 @@ No code for a change that has no spec section to point at; a one-line fix points
     that Alex merges - no waiting for other branches. Application-only work still gets no branch run.
   - **Gateware foundation work** (the shared base under all cores, e.g. video modes, sound filters): bundle it all at once; while that
     bundle is open everything else waits.
+- **Build it whole, test it once** (Alex, 2026-12-25, translated: "Build, read, finish building, test the whole. NO ITERATION LOOPS over emulators or the builder!!!"): read
+  the code, build everything of the task, read the own diff, then one test of the whole. What is red is collected, fixed together by reading, and only the red cases run
+  again, once; still red = stop and report. In between only what takes seconds. This stands word for word in every agent brief and goes before every rule below that asks
+  for more test runs.
 - **No RISC-V build and no tests per step** (Alex, 2026-11-17, translated: "you are not building RISC-V with all the tests every time,
   please ... really ... I am going mad"; again 2026-11-18: "WHY? We are not even done with the UI"): work in progress, above all UI and
   menu work, is checked in the menu simulator on the Mac (`tools/menusim/run.sh`, seconds). Agent briefs say: no `tools/dev.sh` at all
