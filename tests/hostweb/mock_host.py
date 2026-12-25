@@ -78,10 +78,11 @@ class H(BaseHTTPRequestHandler):
                 n = min(int(q.get("n", ["100"])[0]), 100)
                 items = [{"n": x, "dir": "." not in x, "size": 0 if "." not in x else 3287790 if x.endswith(".cor") else 1234} for x in names]
                 items.sort(key=lambda i: (not i["dir"], i["n"].lower()))      # the host's order: folders first, then by name; the cursor is the last entry of the page before
+                total = len(items)
                 if q.get("after"):
                     a, ad = q["after"][0].lower(), q.get("adir", ["0"])[0] == "1"
                     items = [i for i in items if (i["dir"] != ad and not ad) or (i["dir"] == ad and i["n"].lower() > a)]
-                return self.send(200, {"path": path, "total": len(items), "items": items[:n]})
+                return self.send(200, {"path": path, "total": total, "items": items[:n]})
             if p == "/v1/web/fs/check":
                 return self.send(200, {"ok": True})
             return self.send(404, {"error": 404})
