@@ -89,14 +89,34 @@ writes. It is not the bitstream.
 
 ## 14.6 The cable
 
-14.6.1 You need a USB-Blaster. The cable is the way back when the board does not start.
+14.6.1 You need a USB-Blaster. The cable is the way back when the board does not start. The board has an XC7A50T or an XC7A100T. The script `tools/board_cable.sh` reads the type from the FPGA, because the two parts have different flash maps:
 
-14.6.2 The flash holds the bitstream at `0x000000` (the host, one flat bitstream) and the host application at `0x220000`. The release has no separate files for them: they are the two parts of the installer, `trx64host_update_<version>.ue2`. Write them with `openFPGALoader`:
+| Part | IDCODE | Bitstream | Recovery program | Application | Flash drive | Settings |
+|---|---|---|---|---|---|---|
+| XC7A50T | `0x0362C093` | `0x000000` | `0x1E0000` | `0x220000` | `0x400000` | `0xFE8000` |
+| XC7A100T | `0x03631093` | `0x000000` | `0x380000` | `0x3C0000` | `0x580000` | `0xFE8000` |
+
+14.6.2 The script has four commands. Add `--dry-run --part 50t` (or `100t`) in front of a command to see the commands without a cable. Nothing runs then.
+
+| Command | What it does |
+|---|---|
+| `tools/board_cable.sh detect` | Shows the part and the IDCODE of the FPGA |
+| `tools/board_cable.sh load <bitstream>` | Loads a bitstream into the SRAM. The flash does not change. Power off and on to go back |
+| `tools/board_cable.sh backup <file>` | Copies the whole flash (16 MiB) to a new file. It never overwrites a file |
+| `tools/board_cable.sh restore <file>` | Writes a whole-flash backup back. You must type `RESTORE XC7A50T` or `RESTORE XC7A100T` |
+
+14.6.3 The script refuses a bitstream or a backup when the IDCODE inside the file is the IDCODE of the other part. It refuses before it writes anything. A backup file has exactly 16 MiB. The `.BIN` of the installer's Test install (2.4.10) is such a file.
+
+> **WARNING** A backup holds your settings, the WiFi password included. Keep it private. Do not publish it.
+
+14.6.4 The flash holds the bitstream at `0x000000` (the host, one flat bitstream) and the host application behind it. The release has no separate files for them: they are the two parts of the installer, `trx64host_update_<version>.ue2`. If you have no backup, write them with `openFPGALoader`. Use the addresses of your part (14.6.1):
 
 ```
 openFPGALoader -c usb-blaster --fpga-part xc7a50tfgg484 -f <bitstream>
 openFPGALoader -c usb-blaster --fpga-part xc7a50tfgg484 -f --offset 0x220000 --file-type bin <application>
 ```
 
-14.6.3 `--fpga-part` loads a bridge into the FPGA first. After the write the FPGA runs this bridge until the next power cycle. Unplug the cable, then switch the
+For the XC7A100T use `--fpga-part xc7a100tfgg484` and `--offset 0x3C0000`.
+
+14.6.5 `--fpga-part` loads a bridge into the FPGA first. After the write the FPGA runs this bridge until the next power cycle. Unplug the cable, then switch the
 power off and on after the write.
