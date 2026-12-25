@@ -411,11 +411,117 @@ static void token_poll(UicService *s, uint32_t t)
     uic_unlock(s);
 }
 
+static bool secret_ok(const char *v)
+{
+    int n = (int)strlen(v);
+    if (n < 8 || n > 32) return false;
+    for (int i = 0; i < n; i++) {
+        char c = v[i];
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))) return false;
+    }
+    return true;
+}
+
+// A new token: entropy, the clock, a counter and the asker's word through SHA-256, the first 16 bytes as hex; the file first, then memory. False when the file cannot be written.
+static bool token_make(UicService *s, const char *word, char *hex_out)
+{
+    uint8_t mat[160];
+    int m = 0;
+    if (s->port.entropy) m = s->port.entropy(s->port.user, mat, 96);
+    if (m < 0) m = 0;
+    uint32_t t1 = now(s);
+    int l = snprintf((char *)mat + m, sizeof(mat) - m, "|%u|%u|%u|%s", (unsigned)t1, (unsigned)++s->grant_n, (unsigned)s->rev, word);
+    uint8_t h[32];
+    uic_sha256(mat, (size_t)(m + l), h);
+    char hex[UIC_TOKEN_LEN + 2];
+    static const char X[] = "0123456789abcdef";
+    for (int i = 0; i < 16; i++) {
+        hex[i * 2] = X[h[i] >> 4];
+        hex[i * 2 + 1] = X[h[i] & 15];
+    }
+    hex[UIC_TOKEN_LEN] = '\n';
+    hex[UIC_TOKEN_LEN + 1] = 0;
+    if (!s->port.file_save(s->port.user, hex, UIC_TOKEN_LEN + 1)) return false;
+    uic_lock(s);
+    memset(s->tok, 0, sizeof(s->tok));
+    memcpy(s->tok, hex, UIC_TOKEN_LEN);
+    s->tok_have = true;
+    s->tok_miss = 0;
+    uic_unlock(s);
+    memcpy(hex_out, hex, UIC_TOKEN_LEN);
+    hex_out[UIC_TOKEN_LEN] = 0;
+    return true;
+}
+
+bool uic_revoke(UicService *s)
+{
+    uic_lock(s);
+    bool had = s->tok_have;
+    memset(s->tok, 0, sizeof(s->tok));
+    s->tok_have = false;
+    s->tok_miss = 0;
+    uic_unlock(s);
+    memset(s->grant_tok, 0, sizeof(s->grant_tok));
+    s->grant_st = 0;
+    if (s->port.file_remove) had = s->port.file_remove(s->port.user) || had;
+    return had;
+}
+
+void uic_grant_result(UicService *s, bool yes)
+{
+    if (s->grant_st != 1) return;
+    if (!yes) {
+        s->grant_st = 3;
+        return;
+    }
+    s->grant_st = token_make(s, s->grant_secret, s->grant_tok) ? 2 : 3;
+}
+
 static void do_grant(UicService *s, const UicIntent &in, UicReply *r)
 {
     if (!s->port.file_save) {
         r->r = UR_REFUSED;
         snprintf(r->why, sizeof(r->why), "this build has no token");
+        return;
+    }
+    const bool asking = in.key[0] != 0;                        // the secret of an asker that waits for the board; none: the old direct grant
+    if (s->grant_st == 1 && (int32_t)(now(s) - s->grant_since) >= 62000) {
+        s->grant_st = 3;                                         // the board's question timed out (the domain closed it)
+        s->dom->grant_end();
+    }
+    if (!asking && s->dom->grant_asks()) {
+        r->r = UR_BAD;
+        snprintf(r->why, sizeof(r->why), "send {\"secret\":\"<8 to 32 letters or digits>\"}: the board asks first");
+        return;
+    }
+    if (asking && !secret_ok(in.key)) {
+        r->r = UR_BAD;
+        snprintf(r->why, sizeof(r->why), "secret: 8 to 32 letters or digits");
+        return;
+    }
+    if (s->grant_st == 2 && asking && !strcmp(in.key, s->grant_secret)) {   // yes at the board: the token goes to the one who asked, once
+        memcpy(r->token, s->grant_tok, UIC_TOKEN_LEN + 1);
+        memset(s->grant_tok, 0, sizeof(s->grant_tok));
+        memset(s->grant_secret, 0, sizeof(s->grant_secret));
+        s->grant_st = 0;
+        r->r = UR_TAKEN;
+        return;
+    }
+    if (s->grant_st == 1) {
+        if (asking && !strcmp(in.key, s->grant_secret)) {
+            r->r = UR_ASKED;
+            snprintf(r->why, sizeof(r->why), "%s", s->grant_code);
+        } else {
+            r->r = UR_BUSY;
+            snprintf(r->why, sizeof(r->why), "another request waits for the board");
+        }
+        return;
+    }
+    if (s->grant_st == 3 && asking && !strcmp(in.key, s->grant_secret)) {
+        memset(s->grant_secret, 0, sizeof(s->grant_secret));
+        s->grant_st = 0;
+        r->r = UR_REFUSED;
+        snprintf(r->why, sizeof(r->why), "refused at the board, or nobody answered in 60 seconds");
         return;
     }
     // look at the file once more: a token file made by someone else since the last look is not ours to replace
@@ -434,35 +540,28 @@ static void do_grant(UicService *s, const UicIntent &in, UicReply *r)
         }
         return;
     }
-    uint8_t mat[160];
-    int m = 0;
-    if (s->port.entropy) m = s->port.entropy(s->port.user, mat, 96);
-    if (m < 0) m = 0;
-    uint32_t t1 = now(s);
-    int l = snprintf((char *)mat + m, sizeof(mat) - m, "|%u|%u|%u|%s", (unsigned)t1, (unsigned)++s->grant_n, (unsigned)s->rev, in.value);
-    uint8_t h[32];
-    uic_sha256(mat, (size_t)(m + l), h);
-    char hex[UIC_TOKEN_LEN + 2];
-    static const char X[] = "0123456789abcdef";
-    for (int i = 0; i < 16; i++) {
-        hex[i * 2] = X[h[i] >> 4];
-        hex[i * 2 + 1] = X[h[i] & 15];
+    if (asking) {                                                // T360 A: a question on the board with a code; the answer is picked up by repeating the request
+        uint8_t e[8];
+        int m = s->port.entropy ? s->port.entropy(s->port.user, e, 8) : 0;
+        unsigned v = (unsigned)now(s) * 2654435761u + (unsigned)++s->grant_n * 40503u;
+        for (int i = 0; i < m && i < 8; i++) v = v * 31u + e[i];
+        snprintf(s->grant_code, sizeof(s->grant_code), "%04u", (v >> 3) % 10000u);
+        if (s->dom->grant_begin(s->grant_code)) {
+            snprintf(s->grant_secret, sizeof(s->grant_secret), "%s", in.key);
+            s->grant_since = now(s);
+            s->grant_st = 1;
+            r->r = UR_ASKED;
+            snprintf(r->why, sizeof(r->why), "%s", s->grant_code);
+            return;
+        }
     }
-    hex[UIC_TOKEN_LEN] = '\n';
-    hex[UIC_TOKEN_LEN + 1] = 0;
-    if (!s->port.file_save(s->port.user, hex, UIC_TOKEN_LEN + 1)) {
+    char hex[UIC_TOKEN_LEN + 1];
+    if (!token_make(s, in.value, hex)) {
         r->r = UR_REFUSED;
         snprintf(r->why, sizeof(r->why), "the token file could not be written");
         return;
     }
-    uic_lock(s);
-    memset(s->tok, 0, sizeof(s->tok));
-    memcpy(s->tok, hex, UIC_TOKEN_LEN);
-    s->tok_have = true;
-    s->tok_miss = 0;
-    uic_unlock(s);
-    memcpy(r->token, hex, UIC_TOKEN_LEN);
-    r->token[UIC_TOKEN_LEN] = 0;
+    memcpy(r->token, hex, UIC_TOKEN_LEN + 1);
     r->r = UR_TAKEN;
 }
 

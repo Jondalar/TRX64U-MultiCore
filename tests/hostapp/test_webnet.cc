@@ -152,7 +152,82 @@ struct UDom : UicDomain {
     void answer(const char *c) override { pending = false; if (!strcmp(c, "yes")) removed = true; }
 };
 static UDom u_dom;
-static void u_pump(void) { uic_service(&u_svc); }
+UicService *g_pump_svc = &u_svc;
+static void u_pump(void) { uic_service(g_pump_svc); }
+
+
+// T360 A (T200 S2): a board that asks. The first request makes a question with a code, nothing is handed out before a yes, a no or a silence refuses, another asker waits, only
+// the asker with the same secret gets the token (once), and "remove all web access" makes every browser ask again.
+struct ADom : UDom {
+    bool asked = false;
+    std::string code;
+    bool grant_asks() override { return true; }
+    bool grant_begin(const char *c) override { asked = true; code = c; return true; }
+    void grant_end() override { asked = false; }
+};
+static void grant_flow(void)
+{
+    static ADom d;
+    static UicService svc;
+    static char snapbuf[4096];
+    UicPort port;
+    memset(&port, 0, sizeof(port));
+    port.now_ms = u_now; port.lock = u_nop; port.unlock = u_nop; port.sleep_ms = u_sleep; port.on_ui_task = u_ui; port.entropy = u_ent;
+    port.file_load = u_load; port.file_save = u_save; port.file_remove = u_rm;
+    u_have = false;
+    u_file.clear();
+    uic_init(&svc, &port, &d, snapbuf, sizeof(snapbuf));
+    webnet_set_service(&svc);
+    // u_pump drives u_svc: point it at this one for the flow
+    extern UicService *g_pump_svc;
+    g_pump_svc = &svc;
+    Resp r = ask(get("/v1/ui/hello"));
+    CHECK(r.body.find("\"asks\":true") != std::string::npos && r.body.find("\"grant\":true") != std::string::npos);
+    r = ask(post("/v1/ui/grant", ""));
+    CHECK(r.status == 400 && !d.asked && !u_have);                       // no secret: nothing is asked and nothing is given
+    r = ask(post("/v1/ui/grant", "{\"secret\":\"short\"}"));
+    CHECK(r.status == 400 && !d.asked);
+    r = ask(post("/v1/ui/grant", "{\"secret\":\"asker-one-secret1\"}"));
+    CHECK(r.status == 400);                                              // a dash is no letter or digit
+    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerOne12345\"}"));
+    CHECK(r.status == 202 && d.asked && d.code.size() == 4 && r.body.find("\"code\":\"" + d.code + "\"") != std::string::npos && !u_have);
+    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerOne12345\"}"));
+    CHECK(r.status == 202 && !u_have);                                   // the same asker polls: still asked
+    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerTwo12345\"}"));
+    CHECK(r.status == 503 && !u_have);                                   // another asker waits
+    uic_grant_result(&svc, false);                                       // no at the board
+    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerTwo12345\"}"));
+    CHECK(r.status == 403 || r.status == 202);                           // not the one that asked: no word about the answer, a new question at most
+    if (r.status == 202) { uic_grant_result(&svc, false); }
+    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerOne12345\"}"));
+    CHECK((r.status == 403 || r.status == 202) && !u_have);
+    d.asked = false;
+    if (r.status == 202) { uic_grant_result(&svc, false); }
+    // a yes
+    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerThree123\"}"));
+    CHECK(r.status == 202 && d.asked);
+    uic_grant_result(&svc, true);
+    r = ask(post("/v1/ui/grant", "{\"secret\":\"someoneElse123\"}"));
+    CHECK(r.status == 403 && r.body.find("\"token\"") == std::string::npos);   // a token exists: nobody else gets it
+    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerThree123\"}"));
+    size_t at = r.body.find("\"token\":\"");
+    CHECK(r.status == 200 && at != std::string::npos && u_have);
+    std::string tok = r.body.substr(at + 9, 32);
+    CHECK(u_file.substr(0, 32) == tok);
+    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerThree123\"}"));
+    CHECK(r.status == 403 && r.body.find(tok) == std::string::npos);    // once
+    r = ask("GET /v1/ui/state HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer " + tok + "\r\n\r\n");
+    CHECK(r.status == 200);
+    // remove all web access
+    CHECK(uic_revoke(&svc) && !u_have);
+    r = ask("GET /v1/ui/state HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer " + tok + "\r\n\r\n");
+    CHECK(r.status == 401);
+    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerFour1234\"}"));
+    CHECK(r.status == 202);                                              // everybody asks again
+    uic_grant_result(&svc, false);
+    g_pump_svc = &u_svc;
+    webnet_set_service(0);
+}
 
 static void ui_routes(void)
 {
@@ -435,6 +510,7 @@ int main(void)
         CHECK(webnet_ws_handle(&w, call, (int)strlen(call), m, 20) == -1);             // does not fit
     }
     ui_routes();
+    grant_flow();
     printf("test_webnet: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

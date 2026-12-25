@@ -23,6 +23,6 @@ control() {   # control NAME SED-EXPR FILE
     if "$T/m_$name/test" >/dev/null 2>&1; then echo "FAIL control $name: the test passed against the broken source"; exit 1; fi
     echo "  control $name: fails as it must"
 }
-control nosave 's/if (!s->port.file_save(s->port.user, hex, UIC_TOKEN_LEN + 1)) {/if (false) {/' uic_svc.cc
+control nosave 's/if (!s->port.file_save(s->port.user, hex, UIC_TOKEN_LEN + 1)) return false;/if (false) return false;/' uic_svc.cc
 control regrant 's/if (s->tok_have || (n >= 0 \&\& hex_token(b, n))) {/if (false) {/' uic_svc.cc
 control tokpoll 's/} else if (n < 0 \&\& ++s->tok_miss >= 2) {/} else if (false) {/' uic_svc.cc

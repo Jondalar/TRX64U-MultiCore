@@ -142,6 +142,12 @@ public:
     virtual void job_result(const char *key, bool *ok, char *text, int n) { (void)key; *ok = true; if (n > 0) text[0] = 0; }
     virtual void set_text(const char *text) { (void)text; }   // history recall into the field being edited
     virtual void tick(uint32_t ms) { (void)ms; }              // once per pass, before the question and job polls
+    // T360 A (T200 P2): a client asks for the first token. The domain shows a question on the board with `code` (four digits, the page shows the same) and, when the person
+    // has answered or 60 s have passed, calls uic_grant_result(yes). False: this app has no such question; the token is handed out as before (the core app, P3).
+    virtual bool grant_asks() { return false; }              // true: this app asks on the board, so a grant must come with a secret of the asker
+    virtual bool grant_begin(const char *code) { (void)code; return false; }
+    // The question was abandoned by the service (time out): the domain takes it from the screen.
+    virtual void grant_end() { }
 };
 
 // ---- the service ----------------------------------------------------------------------------------------------------------------------
@@ -201,6 +207,11 @@ struct UicService {
     char tok[UIC_TOKEN_LEN + 1];
     bool tok_have;
     uint32_t tok_polled, grant_n;
+    int grant_st;                         // T360 A: 0 none, 1 the board asks, 2 yes: the token waits for the one who asked, 3 no
+    uint32_t grant_since;
+    char grant_code[5];
+    char grant_secret[36];                // the asker's own word: only the request that repeats it gets the answer
+    char grant_tok[UIC_TOKEN_LEN + 1];
     bool quiet;                           // the app asks for no file access of the service's own (the token poll) while it writes flash
     int tok_miss;                         // consecutive looks that found no file: one miss may be a busy medium, two are a deleted file
     // history
@@ -245,6 +256,10 @@ int uic_render(UicService *s, char *out, int cap);
 // The service's short critical section for an adapter that keeps state of its own beside it (the host's T106 page: the question it raised): hold, read or write, release.
 // The service's own fields (q_open, q_id, q) are read inside it. Network side.
 void uic_hold(UicService *s);
+// UI task: the board's answer to the grant question (the domain calls it after grant_begin): yes makes the token and the file, no refuses. Anything else is ignored.
+void uic_grant_result(UicService *s, bool yes);
+// UI task: removes the token file and the token in memory; every client must ask again. False when there was none.
+bool uic_revoke(UicService *s);
 // UI task: while true the service reads no token file (a flow that writes the flash must not have a file read in the middle of it); the poll goes on afterwards.
 // With file_poll no new read is asked for, but one the look just before asked for can still run.
 void uic_quiet(UicService *s, bool on);

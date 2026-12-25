@@ -76,6 +76,11 @@ void hostapi_pick_end();
 void hostapi_waiting();
 // The page of the settings that asks (Cores and ROMs, delete): its text and the keys, or an empty text when it does not ask.
 // remote: the question was raised by a remote client (web.start); like every API question it answers no after 60 s. The board's own RETURN has no time-out.
+// T360 A: a browser asks for access. The UI loop shows the question with the four digit code while pending (code is the text), then reports the board's answer.
+bool hostapi_grant_pending(char code[5]);
+void hostapi_grant_answer(bool yes);
+// T360 A: "remove all web access": the token file and the token in memory go; every browser must ask again. False when there was no token or no service.
+bool hostapi_revoke_web_access();
 void hostapi_ask(const char *text, int yes_key, int no_key, bool remote = false);
 // A flow of the app as a job (progress, cancel). begin returns false when a flow runs already (the app starts nothing second).
 bool hostapi_flow_begin(const char *kind, const char *title, bool cancelable);

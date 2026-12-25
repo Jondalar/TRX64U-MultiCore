@@ -51,6 +51,17 @@ menu is idle. During a format, a copy, a package, a restore or an update, the ho
 | `/v1/default` | POST | `index` | Make the entry the default entry |
 | `/v1/powercycle` | POST | none | Ask the ESP32 control module for a power cycle of the board, as the Power Cycle item of the stock firmware's menu does. The board loses its power and starts again |
 
+16.3.1a Access (T360, T200 P1/P2). Every route that changes the board needs the access token: `/v1/boot`, `/v1/menu/remove`, `/v1/default`, `/v1/video`, `/v1/answer`,
+`/v1/powercycle` and every `/v1/ui/` and `/v1/web/` route but `GET /v1/ui/hello` and `POST /v1/ui/grant`. `GET /v1/report` needs it too (the log). The page, `/v1/status` and
+`GET /v1/ui/hello` stay open: hello says that a MultiCore host is here, the contract version, whether a token can be asked for (`grant`) and whether the board asks first (`asks`).
+Send the token as `Authorization: Bearer <token>` or `X-Trx-Token`. Without it the answer is `401` with a text that says how to get one; a request that a page of another site sent
+(`Origin` other than `Host`, or `Sec-Fetch-Site: cross-site`) is `403`, with or without a token.
+
+16.3.1b Asking for the token: `POST /v1/ui/grant` with `{"secret":"<8 to 32 letters or digits of your own>"}`. The board shows `Allow web access?` with a four digit code; the answer
+is `202` with the same code. RETURN at the board allows, any other key or 60 seconds without a key refuse. Repeat the request with the same secret: `202` while the board waits, then
+`200` with the token once, or `403` after a no. A request without a secret is `400`. The token is kept in `Flash:/trx/ui.token`; deleting it, or the F8 action that removes all web
+access, makes every browser ask again.
+
 16.3.2 Answers of a POST:
 
 | Code | Meaning |

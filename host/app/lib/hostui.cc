@@ -3818,6 +3818,32 @@ static bool confirm_full(const char *title)
     return k == KEY_RETURN;
 }
 
+// T360 A (T200 P2): a browser asks for the access token. RETURN allows, any other key refuses, 60 s without a key refuse. The page shows the same four digits.
+static void confirm_grant(const char *code)
+{
+    char txt[160];
+    snprintf(txt, sizeof(txt), "A browser asks to change this board. The page shows the code %s. RETURN allows it, any other key refuses.", code);
+    if (cf_root) {
+        {
+            TrxPage page(cf_root);
+            trx_lbl_set(cf_title, "Allow web access?");
+            trx_lbl_set(cf_text, txt);
+        }
+        trx_lv_handler();
+    }
+    int k = -1;
+    for (int i = 0; i < 3000 && (k = host_getch()) < 0; i++) {        // 3000 x 20 ms = 60 s
+        vTaskDelay(20);
+        hostapi_pump();
+    }
+    if (cf_root) {
+        trx_page_hide(cf_root);
+        trx_lv_handler();
+    }
+    hostapi_grant_answer(k == KEY_RETURN);
+    hc_ui_changed();
+}
+
 // ---- T203: the start log (startfile.h) ---------------------------------------------------------------------------------------
 // The record is kept in RAM during the start and written once, when the decision is made; a later event (a key or the network
 // starting a core) adds its line and writes the block again. No SD card or a read-only one: nothing is written, the next call tries again.
@@ -5620,6 +5646,13 @@ void hostui_run(void)
         }
         guard_poll_note();                                  // T265: something the guard's background job could not write
         setloc_ui_poll();                                   // T358: a card or stick that was missing at the start, looked for now and then
+        {
+            char gcode[5];
+            if (hostapi_grant_pending(gcode)) {
+                confirm_grant(gcode);
+                redraw_pending = true;
+            }
+        }
         redraw_pending = hostapi_pass(redraw_pending || need_full || need_sel) || redraw_pending;      // the service: remote intents queue keys, the snapshot follows
         if (redraw_pending) {
             apply_updates();

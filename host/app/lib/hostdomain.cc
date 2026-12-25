@@ -55,6 +55,8 @@ Dlg g_dlg;
 bool g_waiting;
 bool g_in_pump;
 char g_ask_text[120];
+bool g_grant_open;                          // T360 A: the service waits for the board to answer a grant question
+char g_grant_code[5];
 int g_ask_yes, g_ask_no;
 bool g_ask_remote;
 char g_arm_text[96];
@@ -1176,6 +1178,16 @@ public:
         }
     }
 
+    // T360 A: a client asks for the token: the UI loop shows the question with the code (hostapi_grant_pending) and reports the answer (hostapi_grant_answer)
+    bool grant_asks() override { return true; }
+    bool grant_begin(const char *code) override
+    {
+        snprintf(g_grant_code, sizeof(g_grant_code), "%s", code);
+        g_grant_open = true;
+        return true;
+    }
+    void grant_end() override { g_grant_open = false; }
+
     bool cancel_job(const char *) override { return false; }
     void set_text(const char *text) override
     {
@@ -1441,6 +1453,29 @@ void hostapi_pick_end()
         g_dlg.kind = DK_NONE;
         if (g_up) uic_note(&g_svc);
     }
+}
+
+bool hostapi_grant_pending(char code[5])
+{
+    if (!g_up || !g_grant_open) {
+        return false;
+    }
+    snprintf(code, 5, "%s", g_grant_code);
+    return true;
+}
+
+void hostapi_grant_answer(bool yes)
+{
+    g_grant_open = false;
+    if (g_up) {
+        uic_grant_result(&g_svc, yes);
+        uic_note(&g_svc);
+    }
+}
+
+bool hostapi_revoke_web_access()
+{
+    return g_up && uic_revoke(&g_svc);
 }
 
 void hostapi_ask(const char *text, int yes_key, int no_key, bool remote)
