@@ -214,6 +214,7 @@ void key_name(int k, char *out)
     if (k == KEY_RETURN) strcpy(out, "ret");
     else if (k == KEY_ESCAPE) strcpy(out, "esc");
     else if (k == KEY_LEFT) strcpy(out, "left");
+    else if (k == KEY_DELETE) strcpy(out, "del");
     else if (k >= 0x20 && k < 0x7F) { out[0] = (char)k; }
     else snprintf(out, 8, "#%d", k);
 }
@@ -1458,6 +1459,16 @@ public:
             q->timeout_ms = 60000;
             return true;
         }
+        {
+            int act = 0;                                        // the board's own first DEL / F: the same question on the page; yes is the board's second key, no drops the arm
+            if (!g_dlg.kind && !g_ask_text[0] && g_m->arm_open(q->text, sizeof(q->text), &act)) {
+                q->destructive = true;
+                snprintf(q->def, sizeof(q->def), "no");
+                key_name(act == HARM_WIFI_FORGET ? 'F' : KEY_DELETE, q->yes_key);
+                key_name(KEY_ESCAPE, q->no_key);
+                return true;
+            }
+        }
         if (g_waiting && g_dlg.kind == DK_PAGE && g_dlg.page.bar < 0 && g_dlg.yes_key) {
             int o = snprintf(q->text, sizeof(q->text), "%s", g_dlg.page.title);
             for (int i = 0; i < g_dlg.page.nlines && o < (int)sizeof(q->text) - 2; i++) {
@@ -1508,6 +1519,18 @@ public:
         if (g_waiting && g_dlg.kind == DK_PAGE) {
             q_push(yes ? g_dlg.yes_key : g_dlg.no_key);
             return;
+        }
+        if (!g_dlg.kind && !g_ask_text[0]) {
+            int act = 0;
+            if (uint32_t tok = g_m->arm_open(0, 0, &act)) {
+                if (yes) {
+                    q_push(act == HARM_WIFI_FORGET ? 'F' : KEY_DELETE, true);   // the board's own confirming key
+                } else {
+                    g_m->disarm(tok);
+                    hostapi_note("Cancelled. Nothing was changed.", false);
+                }
+                return;
+            }
         }
         if (g_ask_text[0]) {
             q_push(yes ? g_ask_yes : g_ask_no);

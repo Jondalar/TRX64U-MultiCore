@@ -459,7 +459,7 @@ def run_pairs2(e, pw, usb, P):
             P.pw.eval("A", "[...document.querySelectorAll('.row.pad[data-file=%s] button')].find(b => b.textContent.trim() === 'Delete').click()" % json.dumps(victim))
         P.step("(f) delete asked (%s): the question on both" % how, "f-asked-%s" % how, pgs=("A", "B"), ok=lambda v, b: "elete" in v["dlg"] or "emove" in v["dlg"], secs=20)
         if how == "board-yes":
-            P.key("return", 2500)
+            P.key("del", 2500)                                   # the board's own second DEL answers its question
             gone = until(lambda: victim not in [x["n"] for x in e.js("GET", "/v1/web/fs/list?path=%s&n=100" % base)[1].get("items", [])], 15)
         elif how == "page-no":
             P.clicktext("A", "section.q", "No")

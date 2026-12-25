@@ -19,11 +19,11 @@ function setConn(c) {
   emit('conn', { was, now: c })
 }
 
-// The page never has more than two requests on the way (the board answers a few connections at a time): data, icons, downloads and uploads share this one queue. A connection the board
+// The page never has more than ONE request on the way beside its WebSocket (the board serves four connections, two of them WebSockets: two pages fit, a third request does not): data, icons, downloads and uploads share this one queue. A connection the board
 // refuses (its slots are taken for a moment) is tried again: a read three times, a change once (a change that was read by the board is refused as stale the second time, never done twice).
 let running = 0
 const waiting = []
-const slot = () => new Promise(go => { const run = () => { running++; go() }; running < 2 ? run() : waiting.push(run) })
+const slot = () => new Promise(go => { const run = () => { running++; go() }; running < 1 ? run() : waiting.push(run) })
 export async function queued(fn) {
   await slot()
   try { return await fn() } finally { running--; const next = waiting.shift(); if (next) next() }

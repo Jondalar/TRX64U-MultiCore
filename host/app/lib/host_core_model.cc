@@ -694,6 +694,20 @@ public:
     }
 
     bool armed(uint32_t token) override { return hc_arm().act && hc_arm().token == token; }
+
+    uint32_t arm_open(char *note, int n, int *act) override
+    {
+        if (!hc_arm().act) {
+            return 0;
+        }
+        if (note && n > 0) {
+            snprintf(note, n, "%s", hc_arm().note);
+        }
+        if (act) {
+            *act = hc_arm().act == AR_WIFI ? HARM_WIFI_FORGET : hc_arm().act == AR_FILE ? HARM_FILE_DELETE : HARM_ENTRY_REMOVE;
+        }
+        return hc_arm().token;
+    }
 };
 
 HcModel g_model;

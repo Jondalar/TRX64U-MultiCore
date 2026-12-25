@@ -93,7 +93,7 @@ export function sysView(h) {
     if ((it.kind === 3 || it.kind === 2) && it.prev && it.id !== 'settings.hdmi') return row(t, `<span class="tools">${btn('setprev', '◂', it.prev, 'start', !it.enabled)}<span>${v || '—'}</span>${btn('setgo', '▸', it.id, 'start', !it.enabled)}</span>`)
     if (it.kind === 3) return row(t, btn('setgo', (v || '—') + ' ▸', it.id, 'start', !it.enabled))
     if (it.kind === 2 || it.kind === 4) return row(t, `<span>${v || '—'}</span>` + btn('setval', 'Change', it.id, 'start', !it.enabled))
-    return row(t, it.action ? btn('setgo', 'Open on the board', it.id, 'start', !it.enabled) : '')
+    return row(t, it.action ? btn('setgo', 'Run', it.id, 'start', !it.enabled) : '')
   }
   const mine = X.items.filter(it => it.page === 'settings' && it.tab === tab && (it.visible || it.kind === 5))
   let body = `<div class="panel"><section>${mine.map(line).join('') || '<p class="meta">Nothing on this tab.</p>'}</section></div>`

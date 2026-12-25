@@ -75,6 +75,8 @@ public:
     // The arm goes away (and its note), only while the screen is still armed with that token.
     virtual void disarm(uint32_t token) = 0;
     virtual bool armed(uint32_t token) = 0;
+    // The screen's own arm (the board's first DEL / F): its token (0 = none), its note in `note`, its confirming key (HArmAct) in `*act`. The service shows it as a question both sides answer.
+    virtual uint32_t arm_open(char *note, int n, int *act) { (void)note; (void)n; (void)act; return 0; }
 };
 
 #endif

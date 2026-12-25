@@ -135,13 +135,20 @@ function selectRow(kind, id, extra) {                               // a click o
 // The dialogs of the board in the page's look: its pages (with progress), its text entry, its pick list. Either side answers; the first answer closes both (the board's state is what is drawn).
 const SPECIAL_ROW = /^(No config|Boot safe graphics mode|Start with default settings|Start with its settings)$/
 let bd, bdSig = ''
+let typing = false, sendBusy = false
+const sentTexts = new Set()                                          // what this page sent into the field since the dialog opened: the board's echo of an older one is not news
+function takeBoardText(f, now) {                                      // the board's text is the truth in every browser, also in a focused field, unless this page's own text is on its way or is what the board echoes
+  if (!f || f.value === now || typing || sendBusy || sentTexts.has(now)) return
+  f.value = now
+  f.setSelectionRange(now.length, now.length)
+}
 function boardDialog() {
   const b = net.snap, m = b?.modal
   if (!bd) { bd = document.createElement('dialog'); bd.className = 'manager'; bd.id = 'bd'; document.body.append(bd); bd.addEventListener('cancel', e => { e.preventDefault(); board({ do: 'back' }) }) }
-  if (!m || b.hold || net.conn !== 'online') { if (bd.open) bd.close(); bdSig = ''; return }                 // b.hold: the board's page says the browser works on it (the editor, an upload): the page shows that itself
+  if (!m || b.hold || net.conn !== 'online') { if (bd.open) bd.close(); bdSig = ''; sentTexts.clear(); return }                 // b.hold: the board's page says the browser works on it (the editor, an upload): the page shows that itself
   const sig = JSON.stringify([m.kind, m.title, m.lines, m.hint, m.msg, m.bar, m.pct, m.sub, m.typed === undefined ? null : 1, m.kind === 'pick' ? [m.armed, (b.items || []).map(i => i.title + i.focused + (i.badge || ''))] : ''])
   const typedNow = m.typed ?? ''
-  if (sig === bdSig) { const f = bd.querySelector('input'); if (f && f !== document.activeElement && f.value !== typedNow) f.value = typedNow; return }
+  if (sig === bdSig) { takeBoardText(bd.querySelector('input'), typedNow); return }
   bdSig = sig
   let h = `<h2>${esc(m.title || '')}</h2>`
   if (m.sub) h += `<p class="meta">${esc(m.sub)}</p>`
@@ -165,10 +172,11 @@ let textT
 document.addEventListener('input', e => {                           // the board's text entry: what is typed here is typed there, the board's copy is what both show
   if (e.target.id !== 'bdtext') return
   clearTimeout(textT); const v = e.target.value
-  textT = setTimeout(() => board({ do: 'text', value: v }), 120)
+  sentTexts.add(v); typing = true
+  textT = setTimeout(() => { typing = false; sendBusy = true; Promise.resolve(board({ do: 'text', value: v })).finally(() => { sendBusy = false }) }, 120)
 })
 document.addEventListener('keydown', e => {
-  if (e.target.id === 'bdtext' && e.key === 'Enter') { e.preventDefault(); clearTimeout(textT); board({ do: 'text', value: e.target.value, submit: true }) }
+  if (e.target.id === 'bdtext' && e.key === 'Enter') { e.preventDefault(); clearTimeout(textT); typing = false; sentTexts.add(e.target.value); board({ do: 'text', value: e.target.value, submit: true }) }
 }, true)
 
 const pause = ms => new Promise(f => setTimeout(f, ms))
