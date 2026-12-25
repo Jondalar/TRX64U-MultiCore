@@ -23,12 +23,12 @@ or 60 seconds without a key, refuses. The browser keeps the token it is then giv
 
 | Screen | Content |
 |---|---|
-| F1 Boot Menu | The entries with icon, state, configs and the default; **Start** (with the auto config) or **Start with** a config for this start only, or with no config at all. A start never changes the auto config. A search filters the list and leaves its order. |
-| F3 Files | All drives (SD, USB, Flash and network drives), folders in pages, upload by drop or file chooser with progress, download, rename, copy, move, delete (the board asks), new folder, **Add to menu** for a `.cor`. |
-| F7 Edit Menu | Drag the handle (or Up and Down) to move an entry: one move per drop, with the list's revision; rename, remove (the board asks), set or clear the default, the boot mode. |
-| F5, F8 | Not on the page yet: use F5 and F8 on the board. |
+| F1 Boot Menu | The entries with the core's tag in place of its icon (icons from the `.cor`: not built yet), state, the number of configs and the default; **Start** (with the auto config) or **Start with** a config for this start only, or with no config at all. A start never changes the auto config. A search filters the list and leaves its order. |
+| F3 Files | All drives (SD, USB, Flash and network drives), folders in pages, upload by drop or file chooser with progress, download, rename, copy and move (a job with progress and **Cancel**; an existing target asks before it is replaced), delete (the board asks), new folder. An upload goes to a `.part` file and gets its name only when it is complete; one upload runs at a time; the flash drive takes files up to 64 KB. The boot menu's own files and the host's secret files are not offered. **Add to menu** is not on the page yet: use F3 on the board. |
+| F7 Edit Menu | Drag the handle (or Up and Down) to move an entry: one move per drop, with the list's revision; rename, remove (the board asks), set or clear the default, the boot mode. Named configs and the core's settings are not on the page yet: use F7 on the board. |
+| F5, F8 | Not on the page yet: use F5 and F8 on the board. The row `Remove all web access` is not on the board's F8 yet either. |
 
-16.2.4 A question that the board asks (a remove, a delete, a full firmware) shows on the page and on the screen; an answer at one place closes it at the other. A running job shows with its progress and a **Cancel**.
+16.2.4 A question that the board asks (a remove, a delete, a full firmware) shows on the page and on the screen; a question the page raised (a remove, a delete) shows on the screen as well (RETURN yes, any other key no); an answer at one place closes it at the other. A running job shows with its progress and a **Cancel**.
 A key at the board that changes something shows on the page without a reload.
 
 16.2.5 A start from the page asks as RETURN does: a `.cfw` or `.ue2` entry asks `Start full firmware?` on the screen, and nothing starts before the answer is yes (without an answer the start is `no` after 60 seconds).
