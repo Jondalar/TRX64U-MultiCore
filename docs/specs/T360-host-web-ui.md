@@ -47,6 +47,10 @@ Parts:
 - **D1 (Alex, 2026-12-25):** a design of its own, not in the manner of the Ultimate firmware's page. Codex makes the base design, as it made trx64.org.
 - **D2:** two parts. **A** is a design and a clickable prototype with made-up data, in the browser of a PC. **B** is the wiring, the
   delivery and the access on the board. Alex selected direction 01, List. Keep the table and selection inspector. On narrow screens the inspector expands above the rows.
+- **D13 (Alex, 2026-12-25): board and page are one operation with two displays** (translated): "The displays must be in sync." What a person does in the browser happens on the
+  board's screen and the other way round.
+- **D14 (Alex, 2026-12-25)** (translated): "The layovers / canvas submenus too, please." Every overlay and submenu of the board (search, WiFi, Ethernet, Cores and ROMs, Setup,
+  picture, network drives, configs, questions) is in the page and in sync; nothing says "Open on the board".
 - **D3 (proposed):** the page is a client of the UI service that the host already has (T192). It holds no logic of its own about what is
   allowed: it shows the items and offers the actions that the state names. So a new row in the host shows on the page without a change there.
 
