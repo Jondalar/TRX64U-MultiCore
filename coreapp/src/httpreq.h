@@ -65,6 +65,9 @@ struct HttpReq {
     char tok_q[40];                       // the token as `t=` of the query (cut out of `query`), as Authorization: Bearer, as X-Trx-Token (T192.1-S16)
     char tok_bearer[40];
     char tok_x[40];
+    char origin[96];                      // Origin as sent, "" none (T360 A)
+    char host[64];                        // Host as sent, "" none
+    char fetch_site[16];                  // Sec-Fetch-Site as sent: same-origin, same-site, cross-site, none; "" an older browser or a script
     char password[40];                    // X-Password (T228 R21 row 58)
     char body[HTTP_BODY_MAX + 1];
     int body_len;

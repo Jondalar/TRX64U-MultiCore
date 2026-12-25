@@ -118,10 +118,13 @@ a hint like "press S": the page is for a finger and a mouse. Keyboard shortcuts 
 ### 3.4 Part B (ours, after the choice)
 
 1. T200 P1 and P2 first: no change without a token, the first token only with a yes at the board.
-2. The files are a package of their own (as `registry.u2a`), not part of the host application: the application's slot in the flash is nearly full
-   (89 KB left on the XC7A100T). Served packed, with a version in the name, so that the browser keeps them.
+2. **(Alex, 2026-12-25, D8)** The page's files are linked into the host application as read-only data (packed with gzip), built by a script from the page's sources
+   (`host/web/`). They are at most 32 KB gzip together (fixtures, the font's licence text and pictures are not part of it; the licence text goes into the repository's notices and
+   one line on the page's about place; core icons come from the `.cor` files at run time). So the page always fits the host's version and F5, `.txu` and installer bring it with
+   nothing new. If the whole feature would leave less than 25 KB in the application slot of the XC7A100T (`tools/check_app_size.py`), build stops and the numbers go to Alex; the
+   host application's size is reported after each step. Served gzip, versioned names, `Cache-Control: immutable`.
 3. What the design needs from the host, from the list of part A.
-4. The old page of T106 stays as the fallback when the package is missing.
+4. The page of T106 goes (D8): one page. A browser without JavaScript gets a plain text answer (what the board is, where the token comes from).
 
 ### 3.5 Remaining decisions
 
@@ -175,14 +178,12 @@ The prototype is a local simulation. Its JSON fixtures are view models, not the 
 8. **The page's files:** all of the prototype packs to **about 23 KB gzip with its fixtures** (measured: html 0.4, css 2.8, js 8.8, font 1.6, registry.json 5.2, roms.json 1.7,
    settings.json 3.2 KB); without fixtures about 14 KB. The 150 KB / 60 KB budget is not a problem. The delivery is the open point (next block).
 
-**Delivery decision (B).** A third member of the `.txu`, `webui.pkg` (one file: header, index, gzip entries with a content hash, the version of the host in the header), written by the
-host's own `.txu` apply (`txu.cc` `member_apply_one`, as `netdrives.u2a`) to `/Flash/trx/webui.pkg`, and repaired from a `.txu` on a medium when it is missing (`regfix`, as F5 and
-the network drives do). The host reads it per request from the flash drive (no RAM copy: one index of at most 16 entries is cached, 0.5 KB) and answers `Content-Encoding: gzip`,
-`Cache-Control: public, max-age=31536000, immutable` for `/w/<version>/<file>` and `no-cache` for `/` (a stub that names the version). Reasons: the same road as the registry app, it
-updates with every host `.txu` and nothing else, older installers pass over members they do not know (txu.h T352 note). **What the host cannot give:** the first install through the
-installer (`update_trx.cc`, off limits here) writes only `registry.u2a` and `netdrives.u2a`; until a `.txu` runs on the host or the file is copied by FTP, the board serves the T106 page
-(the fallback), so the page needs one host `.txu` after the first install. Alternative without any installer or format change: the package as a payload appended to
-`netdrives.u2a` (the app loader reads the header size only): refused, it hides data inside code. Packing: `tools/webui_pack.py` (new) in the release scripts beside `txu_pack.py`.
+**Delivery decision (B), revised 2026-12-25 (D8).** A third `.txu` member is impossible for the released hosts: v0.3.5 allows exactly one member before part 0 and ignores nothing
+behind the last part; v0.3.8 requires `next == part[1].off` after the second member (`member2_probe`; its `txu.cc` is identical to this tree's). So the page is not a file.
+It is a generated C array in the application (`host/web/build.py` -> `host/app/lib/webui_pkg.inc`, checked against its sources in lint): an index of at most 16 entries
+(name, type, gzip bytes, sha) and the gzip data. No file, no repair, no change of the `.txu` format and nothing for `update_trx.cc`. Served as `/w/<version>/<file>` with
+`Content-Encoding: gzip` and `immutable`; `/` is a stub that names the version. T106's page and the `webui.cc` HTML renderer go; the JSON `/v1/status` and the posts that the page
+needs stay behind the token.
 
 **Access (A)** is items 5-7 above plus: every changing route and `/v1/web` write needs the token; `GET` of `/v1/web` lists need it too (the lists show files); public: `/`,
 `/w/<version>/*` (static), `GET /v1/ui/hello`, `POST /v1/ui/grant`. The page's token state (pictures/token.png): `no token` -> button "Request access" -> `waiting for the board`
@@ -226,13 +227,12 @@ installer (`update_trx.cc`, off limits here) writes only `registry.u2a` and `net
 
 **What the host cannot give today (for Alex)**
 - A streamed download answer and the upload sink are transport work in the shared `nettransport.cc`/`httpreq.cc` (a default-off virtual and two fields; the core app does not change).
-- The first install through `update_trx.cc` cannot write `webui.pkg` (off limits for this build): fallback T106 until a host `.txu`.
 - The page cannot show a running core's own page; the host is not there. It shows the state and polls.
 - The registry's icon and ROM rules are read per request from files and the F5 index; a cold F5 index costs a registry read over the network (seconds), shown as a job.
 - Uploads to `/Flash` hold the flash drive's lock for the whole write: the UI refuses other flash writes meanwhile; a `.cor` of 3-4 MB is therefore uploaded to SD, USB or a network drive, and `/Flash` takes small files only (the page says so).
 
 **RAM and flash (added, to be measured on the board image at the end)**
-- Flash: `webui.pkg` about 15-25 KB on the flash drive; application +code only (routes, validators, sinks); the application slot has about 85 KB left: every route is budgeted when built and the RISC-V image size is reported per commit.
+- Flash: the page about 14-25 KB gzip in the application (limit 32 KB) plus the code of routes, validators and sinks; the slot has about 85 KB left; stop below 25 KB left (`tools/check_app_size.py`); the size is reported per step.
 - RAM: per request at most one 33 KB output buffer (shared, one at a time, as today), one folder list per client (about 100 bytes an entry), a 4 KB upload buffer per upload (one upload at a time), a 4 KB download buffer per stream. Nothing runs on the UI task but menu and settings writes (microseconds; a `boot.cfg` write is the largest) and the question.
 
 **Build order** (each commit small, tests in `tests/hostapp` and `tests/uicore`): 1 gate, Origin/Host, 401 text, grant question, revoke; 2 package format, packer, serving, fallback; 3 `/v1/web` reads

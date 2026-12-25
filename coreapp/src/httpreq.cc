@@ -173,6 +173,18 @@ static void parse_head(HttpReq *q)
             char *v = strchr(p, ':') + 1;
             while (*v == ' ') v++;
             snprintf(q->tok_x, sizeof(q->tok_x), "%s", v);
+        } else if (ieq_prefix(p, "Origin")) {                       // T360 A: the browser's own words about who sent the request
+            char *v = strchr(p, ':') + 1;
+            while (*v == ' ') v++;
+            snprintf(q->origin, sizeof(q->origin), "%s", v);
+        } else if (ieq_prefix(p, "Host")) {
+            char *v = strchr(p, ':') + 1;
+            while (*v == ' ') v++;
+            snprintf(q->host, sizeof(q->host), "%s", v);
+        } else if (ieq_prefix(p, "Sec-Fetch-Site")) {
+            char *v = strchr(p, ':') + 1;
+            while (*v == ' ') v++;
+            snprintf(q->fetch_site, sizeof(q->fetch_site), "%s", v);
         } else if (ieq_prefix(p, "X-Password")) {
             char *v = strchr(p, ':') + 1;
             while (*v == ' ') v++;
