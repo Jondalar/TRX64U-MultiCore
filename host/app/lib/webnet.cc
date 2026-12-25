@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include "netalloc.h"
 
 // A body built in place: it starts at out + BODY_AT and the header is written in front of it once its length is known, so a page is never held twice.
@@ -90,12 +91,62 @@ static UicService *g_uic;
 void webnet_set_service(UicService *svc) { g_uic = svc; }
 UicService *webnet_service() { return g_uic; }
 
-bool webnet_authorized(const HttpReq &q)
+// T360 A (T200 P1): which requests need the token. Everything that is not a plain read of the page or of the open facts: every method but GET under /v1/, the log, the web API's reads
+// (they list files) and the service's routes but hello and grant. The page, its files (/w/) and /v1/status are open reads as before.
+static bool needs_token(const HttpReq &q)
 {
-    if (!g_uic || strncmp(q.path, "/v1/ui/", 7) != 0) {
-        return true;                                   // the routes of before the service
+    const bool get = !strcmp(q.method, "GET");
+    if (!strncmp(q.path, "/v1/ui/", 7)) {
+        return !uic_route_public(q.method, q.path);
     }
-    return uic_gate(g_uic, q.method, q.path, q.tok_q, q.tok_bearer, q.tok_x) == 0;
+    if (!strcmp(q.path, "/v1/report") || !strncmp(q.path, "/v1/web/", 8)) {
+        return true;
+    }
+    return !get && !strncmp(q.path, "/v1/", 4);
+}
+
+// The browser's own words: Origin names the page that sent the request, Host the address it was sent to. A request made by a page of another origin (a cross-site form, a fetch,
+// a WebSocket from another site) is refused whatever it carries; a script or a tool sends neither header and passes. The host sends no Access-Control header, so no other
+// page can read an answer either.
+static bool cross_site(const HttpReq &q)
+{
+    if (!strcasecmp(q.fetch_site, "cross-site")) {
+        return true;
+    }
+    if (!q.origin[0]) {
+        return false;
+    }
+    const char *o = strstr(q.origin, "://");
+    o = o ? o + 3 : q.origin;
+    return !q.host[0] || strcasecmp(o, q.host) != 0;
+}
+
+// 0: go on; 401: no valid token; 403: another site. The token is the header's or `t=` as before; a form of another site is stopped by the cross-site check, not by where the token is.
+static int guard(const HttpReq &q)
+{
+    if (!g_uic) {
+        return 0;
+    }
+    const bool grant = !strcmp(q.method, "POST") && !strcmp(q.path, "/v1/ui/grant");
+    const bool need = needs_token(q);
+    if ((need || grant || q.ws_upgrade) && cross_site(q)) {
+        return 403;
+    }
+    if (!need) {
+        return 0;
+    }
+    return uic_gate(g_uic, q.method, q.path, q.tok_q, q.tok_bearer, q.tok_x) == 0 ? 0 : 401;
+}
+
+bool webnet_authorized(const HttpReq &q) { return guard(q) == 0; }
+
+static int deny(char *out, int cap, int code)
+{
+    static const char b401[] = "{\"error\":401,\"why\":\"This route needs the access token. Ask for it with POST /v1/ui/grant and a secret of your own (8 to 32 letters or digits): "
+                               "the board shows a question with a four digit code, a yes there hands the token out. Then send it as Authorization: Bearer <token> or X-Trx-Token.\"}";
+    static const char b403[] = "{\"error\":403,\"why\":\"The request comes from another web page or site; the host answers only requests of its own page.\"}";
+    return code == 403 ? respond(out, cap, "403 Forbidden", "application/json", b403, sizeof(b403) - 1)
+                       : respond(out, cap, "401 Unauthorized", "application/json", b401, sizeof(b401) - 1);
 }
 
 // The routes of the UI service (uic_http), the socket's upgrade. -2: not ours.
@@ -103,10 +154,6 @@ static int serve_ui(const HttpReq &q, char *out, int cap, bool *ws)
 {
     if (!g_uic || strncmp(q.path, "/v1/ui/", 7) != 0) {
         return -2;
-    }
-    if (!webnet_authorized(q)) {
-        static const char b[] = "{\"error\":401,\"why\":\"A token is needed: t=<token>, Authorization: Bearer <token> or X-Trx-Token\"}";
-        return respond(out, cap, "401 Unauthorized", "application/json", b, sizeof(b) - 1);
     }
     if (!strcmp(q.path, "/v1/ui/ws")) {
         if (!q.ws_upgrade || strcmp(q.method, "GET")) {
@@ -278,7 +325,7 @@ static int serve_with(const HttpReq &q, View *v, char *out, int cap, bool *ws)
         if (route == WEBGET_REPORT) {
             return send_report(out, cap, v);
         }
-        if (q.ws_upgrade && !strcmp(q.path, "/v1/ws") && webnet_authorized(q)) {
+        if (q.ws_upgrade && !strcmp(q.path, "/v1/ws")) {
             char acc[32];
             ws_accept_key(q.ws_key, acc);
             int n = snprintf(out, cap, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n", acc);
@@ -314,6 +361,12 @@ static int serve_with(const HttpReq &q, View *v, char *out, int cap, bool *ws)
 
 int webnet_serve(const HttpReq &q, char *out, int cap, bool *ws)
 {
+    {
+        int g = guard(q);
+        if (g) {
+            return deny(out, cap, g);
+        }
+    }
     {
         int r = serve_ui(q, out, cap, ws);               // the service's routes need no snapshot copy of the T106 page
         if (r != -2) {

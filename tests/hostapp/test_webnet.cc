@@ -100,6 +100,14 @@ static std::string post(const char *path, const char *body)
     return std::string("POST ") + path + " HTTP/1.1\r\nHost: x\r\nContent-Length: " + cl + "\r\n\r\n" + body;
 }
 
+static std::string g_tok;
+static std::string postt(const char *path, const char *body)
+{
+    char cl[32];
+    snprintf(cl, sizeof(cl), "%d", (int)strlen(body));
+    return std::string("POST ") + path + " HTTP/1.1\r\nHost: x\r\nX-Trx-Token: " + g_tok + "\r\nContent-Length: " + cl + "\r\n\r\n" + body;
+}
+
 // ---- the UI service behind /v1/ui/ (T192 D21): a minimal domain, the real uicore ------------------------------------------------------------------
 static uint32_t u_t = 100;
 static std::string u_file;
@@ -171,6 +179,7 @@ static void ui_routes(void)
     CHECK(at != std::string::npos);
     std::string tok = r.body.substr(at + 9, 32);
     CHECK(tok.size() == 32 && u_have && u_file.substr(0, 32) == tok);
+    g_tok = tok;
     r = ask(post("/v1/ui/grant", ""));
     CHECK(r.status == 403);
     r = ask(get("/v1/ui/state"));
@@ -210,7 +219,7 @@ static void ui_routes(void)
     // D19a on the T106 page: the remove form asks, nothing runs before Yes; the page shows the question with Yes / No that answer it
     {
         WebCmd none;
-        r = ask(post("/v1/menu/remove", "index=1"));
+        r = ask(postt("/v1/menu/remove", "index=1"));
         CHECK(r.status == 202 && r.body.find("nothing is removed before Yes") != std::string::npos);
         CHECK(r.body.find("Remove this entry from the boot menu? Row 1") != std::string::npos && r.body.find("action=\"/v1/answer\"") != std::string::npos &&
               r.body.find("name=\"choice\" value=\"yes\"") != std::string::npos && r.body.find("name=\"choice\" value=\"no\"") != std::string::npos);
@@ -221,30 +230,50 @@ static void ui_routes(void)
         std::string qid = r.body.substr(qa + 16, r.body.find('"', qa + 16) - (qa + 16));
         r = ask(get("/"));                                               // the page shows the open question on any later view
         CHECK(r.status == 200 && r.body.find("Remove this entry from the boot menu? Row 1") != std::string::npos);
-        r = ask(post("/v1/answer", ("q=" + qid + "&choice=maybe").c_str()));
+        r = ask(postt("/v1/answer", ("q=" + qid + "&choice=maybe").c_str()));
         CHECK(r.status == 400);
-        r = ask(post("/v1/answer", "q=q999&choice=yes"));
+        r = ask(postt("/v1/answer", "q=q999&choice=yes"));
         CHECK(r.status == 409 && !u_dom.removed);                        // not the page's question
-        r = ask(post("/v1/answer", ("q=" + qid + "&choice=no").c_str()));
+        r = ask(postt("/v1/answer", ("q=" + qid + "&choice=no").c_str()));
         CHECK(r.status == 200 && r.body.find("answered: no") != std::string::npos);
         CHECK(!u_dom.removed && !u_dom.pending);                         // no: intact
         r = ask(get("/"));
         CHECK(r.body.find("Remove this entry") == std::string::npos);    // the question is gone from the page
-        r = ask(post("/v1/answer", ("q=" + qid + "&choice=yes").c_str()));
+        r = ask(postt("/v1/answer", ("q=" + qid + "&choice=yes").c_str()));
         CHECK(r.status == 409 && !u_dom.removed);                        // a late answer does nothing
-        r = ask(post("/v1/menu/remove", "index=9"));
+        r = ask(postt("/v1/menu/remove", "index=9"));
         CHECK(r.status == 400);
-        r = ask(post("/v1/menu/remove", "index=0"));
+        r = ask(postt("/v1/menu/remove", "index=0"));
         CHECK(r.status == 202 && !u_dom.removed);
         qa = r.body.find("name=\"q\" value=\"");
         qid = r.body.substr(qa + 16, r.body.find('"', qa + 16) - (qa + 16));
-        r = ask(post("/v1/answer", ("q=" + qid + "&choice=yes").c_str()));
+        r = ask(postt("/v1/answer", ("q=" + qid + "&choice=yes").c_str()));
         CHECK(r.status == 200 && u_dom.removed);                         // yes: removed
         // the JSON of the page's facts names the open question too
         u_dom.removed = false;
-        r = ask(post("/v1/menu/remove", "index=1"));
+        r = ask(postt("/v1/menu/remove", "index=1"));
         r = ask(get("/v1/status"));
         CHECK(r.body.find("\"question\":{") != std::string::npos);
+    }
+    // T360 A (T200 S1): every route that changes the board refuses without the token (401, nothing changed) and works with it; a request of another site is 403 with or without it
+    {
+        const char *chg[] = { "/v1/boot", "/v1/menu/remove", "/v1/default", "/v1/video", "/v1/answer", "/v1/powercycle", "/v1/ui/intent", "/v1/web/anything" };
+        for (unsigned i = 0; i < sizeof(chg) / sizeof(chg[0]); i++) {
+            r = ask(post(chg[i], "index=0&hdmi=0&q=q1&choice=no"));
+            CHECK(r.status == 401 && r.body.find("access token") != std::string::npos);
+            r = ask(std::string("POST ") + chg[i] + " HTTP/1.1\r\nHost: x\r\nOrigin: http://evil.example\r\nX-Trx-Token: " + tok + "\r\nContent-Length: 0\r\n\r\n");
+            CHECK(r.status == 403);
+            r = ask(std::string("POST ") + chg[i] + " HTTP/1.1\r\nHost: x\r\nSec-Fetch-Site: cross-site\r\nX-Trx-Token: " + tok + "\r\nContent-Length: 0\r\n\r\n");
+            CHECK(r.status == 403);
+        }
+        r = ask(std::string("POST /v1/video HTTP/1.1\r\nHost: x\r\nOrigin: http://x\r\nX-Trx-Token: ") + tok + "\r\nContent-Length: 6\r\n\r\nhdmi=9");
+        CHECK(r.status != 401 && r.status != 403);                       // the page's own origin with the token passes the guard
+        r = ask(get("/v1/report"));
+        CHECK(r.status == 401);                                          // the log needs the token
+        r = ask(get("/v1/status"));
+        CHECK(r.status == 200);                                          // the open read-only facts stay
+        r = ask(std::string("POST /v1/ui/grant HTTP/1.1\r\nHost: x\r\nOrigin: http://evil.example\r\nContent-Length: 0\r\n\r\n"));
+        CHECK(r.status == 403);                                          // another site cannot ask for a token either
     }
     webnet_set_service(0);
     r = ask(get("/v1/ui/state"));                                         // no service: the path is the page
