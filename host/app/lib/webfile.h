@@ -35,6 +35,9 @@ int webfile_check(const char *raw, char *out, int cap, const char **why);
 // HttpReq::plan for the page's routes: -1 not ours (the body goes inline as before), 0 an upload is planned (q->sink is set), a status refuses it (q->bad_why says why).
 // The token is checked by the caller first (webnet_authorized) and its code returned here.
 int webfile_plan(HttpReq *q, int guard_code);
+// The question the page asks before it sends a body (GET /v1/web/fs/check?path=&size=[&overwrite=1]): the same checks as the plan of the PUT, nothing is taken or made. 0 = the
+// upload would be accepted now, else the status the PUT would answer with *why (a browser may show a refused upload as a network error, so the page asks first).
+int webfile_precheck(const char *query, int guard_code, const char **why);
 // An empty body never reaches the sink (the reader is ready after the head): the file is made here. 0 or the status; *why a static text; path_out the final path.
 int webfile_put_empty(const HttpReq &q, int guard_code, const char **why, char *path_out, int cap);
 // The answer of a ready PUT: the final path and size for the JSON; false when the request is not a finished upload of this module.

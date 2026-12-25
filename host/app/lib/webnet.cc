@@ -373,6 +373,14 @@ static int serve_web(const HttpReq &q, const View *v, char *out, int cap)
         n = webapi_volumes(b, c, &st);
     } else if (!strcmp(q.path, "/v1/web/fs/list")) {
         n = webapi_list(q.query, b, c, &st);
+    } else if (!strcmp(q.path, "/v1/web/fs/check")) {
+        const char *why = "";
+        int pc = webfile_precheck(q.query, 0, &why);                  // the upload's plan, asked before the body is sent
+        if (pc) {
+            return respond_error(out, cap, pc, why);
+        }
+        n = snprintf(b, c, "{\"ok\":true}");
+        st = 200;
     } else {
         return respond_error(out, cap, 404);
     }

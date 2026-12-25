@@ -187,7 +187,7 @@ public:
 
 }
 
-static int plan_core(const char *query, bool chunked, long long len, int guard_code, UpSink **out, const char **why)
+static int plan_core(const char *query, bool chunked, long long len, int guard_code, UpSink **out, const char **why, bool dry = false)
 {
     *why = "";
     if (guard_code) {
@@ -227,6 +227,13 @@ static int plan_core(const char *query, bool chunked, long long len, int guard_c
         *why = "There is not enough room on that drive.";
         return 507;
     }
+    if (dry) {                                    // the pre-check: everything above, but no slot taken and no sink made
+        if (g_uploading >= 1) {
+            *why = "Another upload is running; wait for it.";
+            return 423;
+        }
+        return 0;
+    }
     if (!take(&g_uploading, 1)) {
         *why = "Another upload is running; wait for it.";
         return 423;
@@ -247,6 +254,17 @@ static int plan_core(const char *query, bool chunked, long long len, int guard_c
     s->made = false;
     *out = s;
     return 0;
+}
+
+int webfile_precheck(const char *query, int guard_code, const char **why)
+{
+    char sz[24];
+    if (!webapi_qfield(query, "size", sz, sizeof(sz)) || !sz[0] || strspn(sz, "0123456789") != strlen(sz) || strlen(sz) > 15) {
+        *why = "The size of the file is missing.";
+        return 400;
+    }
+    UpSink *none = 0;
+    return plan_core(query, false, atoll(sz), guard_code, &none, why, true);
 }
 
 int webfile_check(const char *raw, char *out, int cap, const char **why)

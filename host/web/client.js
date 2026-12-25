@@ -38,7 +38,9 @@ export const op = (item, args) => call('POST', '/v1/ui/intent', { do: 'op', item
 export const answer = (q, choice) => call('POST', '/v1/ui/intent', { do: 'answer', q, choice })
 
 // A file to the board, with progress (fetch has none). Rejects with {status, why}.
-export function upload(path, file, progress, abort, overwrite) {
+// The host is asked first (GET /v1/web/fs/check: the same rules as the PUT), so a refusal comes as an answer and not as a cut connection while the body is still sent.
+export async function upload(path, file, progress, abort, overwrite) {
+  await call('GET', '/v1/web/fs/check?path=' + encodeURIComponent(path) + '&size=' + file.size + (overwrite ? '&overwrite=1' : ''))
   return new Promise((ok, fail) => {
     const x = new XMLHttpRequest()
     x.open('PUT', '/v1/web/fs/file?path=' + encodeURIComponent(path) + (overwrite ? '&overwrite=1' : ''))

@@ -7,6 +7,8 @@
 #include "hostreport_live.h"
 #include "videomode.h"
 #include "wsproto.h"
+#include "webfile.h"
+#include "web_ramfs.h"
 #include "uic.h"
 #include <stdio.h>
 #include <string.h>
@@ -269,6 +271,7 @@ static void grant_flow(void)
     webnet_set_service(0);
 }
 
+static void upload_flow(void);
 static void ui_routes(void)
 {
     UicPort port;
@@ -393,9 +396,90 @@ static void ui_routes(void)
         r = ask(std::string("POST /v1/ui/grant HTTP/1.1\r\nHost: x\r\nOrigin: http://evil.example\r\nContent-Length: 0\r\n\r\n"));
         CHECK(r.status == 403);                                          // another site cannot ask for a token either
     }
+    upload_flow();                                                       // with the service up: the token decides
     webnet_set_service(0);
     r = ask(get("/v1/ui/state"));                                         // no service: the path is the page
     CHECK(r.status == 405 || r.status == 200 || r.status == 404);
+}
+
+
+// T360 B: the upload end to end - the real reader with the planner of the board's transport, the guard (token), the sink on a RAM disk, the answer of webnet_serve
+static int plan_up(void *, HttpReq *q) { return strcmp(q->method, "PUT") ? -1 : webfile_plan(q, webnet_guard(*q)); }
+static std::string g_put_why;
+static Resp put_req(const std::string &query, const Bytes &body, size_t blk, long announce = -1, const char *tok = 0, long cut = -1)
+{
+    std::string head = "PUT /v1/web/fs/file?" + query + " HTTP/1.1\r\nHost: x\r\nX-Trx-Token: " + (tok ? tok : g_tok.c_str()) + "\r\nContent-Length: " +
+                       std::to_string(announce >= 0 ? announce : (long)body.size()) + "\r\n\r\n";
+    std::string all = head + std::string((const char *)body.data(), body.size());
+    HttpReq *q = new HttpReq;
+    http_init(q);
+    q->plan = plan_up;
+    size_t lim = cut >= 0 ? head.size() + (size_t)cut : all.size();
+    for (size_t i = 0; i < lim && q->state != HS_BAD && q->state != HS_READY; i += blk) {
+        http_feed(q, all.data() + i, (int)(blk < lim - i ? blk : lim - i));
+    }
+    Resp r;
+    r.ws = false;
+    r.status = 0;
+    r.n = q->state == HS_READY ? webnet_serve(*q, out, sizeof(out), &r.ws) : q->state == HS_BAD ? webnet_serve_bad(*q, out, sizeof(out)) : 0;
+    if (r.n > 0) {
+        std::string a(out, r.n);
+        size_t e = a.find("\r\n\r\n");
+        r.head = a.substr(0, e);
+        r.body = a.substr(e + 4);
+        r.status = atoi(a.c_str() + 9);
+    }
+    http_release(q);
+    delete q;
+    return r;
+}
+
+static void upload_flow(void)
+{
+    RamFs fs;
+    fs.dirs = { "/SD", "/SD/games", "/Flash" };
+    static WebFileEnv env;
+    env = { &fs, 0, 0, 0 };
+    webfile_set_env(&env);
+    Bytes b(300000);
+    for (size_t i = 0; i < b.size(); i++) b[i] = (uint8_t)(i * 7 + (i >> 8));
+    Resp r = put_req("path=%2FSD%2Fgames%2Fa.d64", b, 1460);                      // the whole way: token, plan, sink, rename, answer
+    CHECK(r.status == 201 && r.body.find("\"ok\":true") != std::string::npos && r.body.find("\"size\":300000") != std::string::npos && r.body.find("/SD/games/a.d64") != std::string::npos);
+    CHECK(fs.files.count("/SD/games/a.d64") && fs.files["/SD/games/a.d64"] == b && !fs.files.count("/SD/games/a.d64.part"));
+    r = put_req("path=%2FSD%2Fgames%2Fa.d64", b, 4000);                           // exists: refused at the head, with its sentence
+    CHECK(r.status == 409 && r.body.find("A file of that name is there already.") != std::string::npos && fs.files["/SD/games/a.d64"] == b);
+    Bytes c(1000, 9);
+    r = put_req("path=%2FSD%2Fgames%2Fa.d64&overwrite=1", c, 700);
+    CHECK(r.status == 201 && fs.files["/SD/games/a.d64"] == c);
+    r = put_req("path=%2FSD%2Fgames%2Fb.d64", c, 700, -1, "wrong");                // no token: nothing is made
+    CHECK(r.status == 401 && !fs.files.count("/SD/games/b.d64") && !fs.files.count("/SD/games/b.d64.part"));
+    r = put_req("path=%2FSD%2Fgames%2Fb.d64", b, 1460, -1, 0, 100000);             // cut: the connection ends before the body
+    CHECK(r.n == 0 && !fs.files.count("/SD/games/b.d64"));
+    fs.cap = fs.used() + 1000;                                                     // a full medium
+    r = put_req("path=%2FSD%2Fgames%2Fc.d64", b, 1460);
+    CHECK(r.status == 507 && r.body.find("not enough room") != std::string::npos && !fs.files.count("/SD/games/c.d64") && !fs.files.count("/SD/games/c.d64.part"));
+    fs.cap = 1u << 24;
+    r = put_req("path=%2FSD%2Fgames%2Fe.bin", Bytes(), 1);                         // an empty file
+    CHECK(r.status == 201 && fs.files.count("/SD/games/e.bin") && fs.files["/SD/games/e.bin"].empty());
+    // the pre-check: the same answers before any body is sent
+    r = ask(gett("/v1/web/fs/check?path=%2FSD%2Fgames%2Fnew.d64&size=3500000"));
+    CHECK(r.status == 200 && r.body == "{\"ok\":true}");
+    r = ask(gett("/v1/web/fs/check?path=%2FSD%2Fgames%2Fa.d64&size=10"));
+    CHECK(r.status == 409);
+    r = ask(gett("/v1/web/fs/check?path=%2FSD%2Fgames%2Fa.d64&size=10&overwrite=1"));
+    CHECK(r.status == 200);
+    r = ask(gett("/v1/web/fs/check?path=%2FSD%2Fgames%2Fnew.d64&size=999999999"));
+    CHECK(r.status == 507);
+    r = ask(gett("/v1/web/fs/check?path=%2FFlash%2Fbig.bin&size=70000"));
+    CHECK(r.status == 413);
+    r = ask(gett("/v1/web/fs/check?path=%2FSD%2Fgames%2Fnew.d64"));
+    CHECK(r.status == 400);
+    r = ask(gett("/v1/web/fs/check?path=%2FSD%2Fnope%2Fnew.d64&size=1"));
+    CHECK(r.status == 404);
+    r = ask(get("/v1/web/fs/check?path=%2FSD%2Fgames%2Fnew.d64&size=1"));          // the token is needed
+    CHECK(r.status == 401);
+    CHECK(fs.open_handles == 0);
+    webfile_set_env(&(const WebFileEnv &)WebFileEnv{ 0, 0, 0, 0 });
 }
 
 int main(void)
