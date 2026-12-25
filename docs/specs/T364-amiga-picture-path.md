@@ -35,6 +35,7 @@ Proof: S1 to S3 benches against the 0.8.0 writer as reference; S4 the build; S5 
 - D5 (coordinating session) Black rows are written when the picture's shape changes, once per buffer, never at every frame.
 - D6 (coordinating session) One file with the pixel's size as a parameter for both cores.
 - D7 (coordinating session) Crop as MiSTer does it: 64 records of 16 bytes {mode, hpos, vpos, 0}; the application reads the file and writes the window.
+- D8 (Alex, 2026-12-25, translated): "MiSTer crop = parameter under F5: Picture." A row "MiSTer crop" (Off, On) with the picture settings of the core.
 
 ## 4. Out
 - MiSTer's adjustment by keyboard in the menu (the file and AmigaVision's own tools make the records).
