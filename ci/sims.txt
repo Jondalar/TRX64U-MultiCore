@@ -33,6 +33,8 @@
 1|esp_ctl|900|sh host/sim/esp_ctl/run.sh
 # T239.4.2 S6: host/trng.v (true random generator): SP 800-90B health tests on model sources (good, biased, stuck), the cut-offs at their exact boundaries (RCT 80/81, APT 823/824), words of fresh samples, GAP (+2 b5), the flag until reset; wiring in top.v, ultimate_sys.vhd, build.tcl, trng.xdc
 1|trng|900|sh host/sim/trng/run.sh
+# T53 8.1 D4: host/dna.v (device DNA reader) against a DNA_PORT model written from UG470: bit order, valid bit, byte layout, reset reads again; wiring in top.v, ultimate_sys.vhd, build.tcl
+1|host_dna|300|sh host/sim/dna/run.sh
 1|case_leds|600|ci/sim_iv.sh tb_case_leds.v
 # T164 WP11 / T160 S1: the host's master volume for every core (host/trx_gain.v): unity exact, 0 silent, half, saturation
 1|host_gain|300|sh host/sim/gain/run.sh

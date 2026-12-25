@@ -1450,6 +1450,8 @@ void hc_ui_input(int k, HcUiResult *res)
                 hc_start_config_set("");                       // a start that came back (refused, answered no) leaves nothing armed
             } else if (hc_est(v.sel) == ES_PARTIAL) {
                 hc_ui_note(cor_result_str(COR_ERR_PARTIAL), HCT_WARN);   // T284 S3: the reason and the way out, the File Browser's words
+            } else if (hc_est(v.sel) == ES_FWBAD && hc_ewhy(v.sel) == CFW_ERR_NO_50T) {
+                hc_ui_note(cfw_result_str(CFW_ERR_NO_50T), HCT_WARN);    // T53 S9: a core built for the other FPGA part says so, not "see its badge"
             } else {
                 hc_ui_note("this entry cannot be started (see its badge)", HCT_WARN);
             }

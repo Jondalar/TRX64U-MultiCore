@@ -413,6 +413,50 @@ class LargeTest(unittest.TestCase):
             self.assertFalse(os.path.exists(o + "2"))
 
 
+class Part100tTest(unittest.TestCase):
+    """T239.4.4 P4 (S9): a 100T bitstream packs into a .cor with idcode 03631093 and fpga xc7a100t; a bitstream whose IDCODE is not the asked part is refused;
+    check accepts both parts."""
+
+    def test_100t_packs_and_checks(self):
+        blob = make_large(bit=full_bit(idcode=0x03631093), fpga="xc7a100t")
+        m, _ = C.parse(blob)
+        self.assertEqual((m["idcode"], m["fpga"]), ("03631093", "xc7a100t"))
+        self.assertEqual(C.parse(make_large())[0]["fpga"], "xc7a50t")
+
+    def test_the_asked_part_decides(self):
+        for bit, fpga in ((full_bit(), "xc7a100t"), (full_bit(idcode=0x03631093), "xc7a50t")):
+            with self.assertRaises(C.CorError) as e:
+                make_large(bit=bit, fpga=fpga)
+            self.assertIn("is not the " + fpga.upper(), str(e.exception))
+        with self.assertRaises(C.CorError):
+            make_large(fpga="xc7a35t")
+
+    def test_a_manifest_for_the_other_part_is_refused(self):
+        m, r = C.parse(make_large(bit=full_bit(idcode=0x03631093), fpga="xc7a100t"))
+        m = dict(m, fpga="xc7a50t")                          # the manifest names the 50T, the bitstream is the 100T's
+        body = C.rec(1, json.dumps(m, sort_keys=True, separators=(",", ":")).encode()) + C.rec(3, r[3]) + C.rec(4, r[4]) + C.rec(5, r[5])
+        with self.assertRaises(C.CorError) as e:
+            C.parse(C.MAGIC + struct.pack("<I", len(body)) + body)
+        self.assertIn("not the XC7A50T", str(e.exception))
+
+    def test_a_backup_keeps_the_layout_of_its_part(self):
+        b50 = C.parse(make_large(origin="backup", flash_id="Winbond W25Q128"))[0]
+        b100 = C.parse(make_large(bit=full_bit(idcode=0x03631093), fpga="xc7a100t", origin="backup", flash_id="Winbond W25Q128"))[0]
+        self.assertEqual((b50["flash_bit"], b50["flash_app"]), (0, 0x220000))
+        self.assertEqual((b100["flash_bit"], b100["flash_app"]), (0, 0x3C0000))
+
+    def test_cli_fpga(self):
+        with tempfile.TemporaryDirectory() as d:
+            b, a, o = (os.path.join(d, n) for n in ("x.bit", "a.bin", "c.cor"))
+            open(b, "wb").write(full_bit(idcode=0x03631093))
+            open(a, "wb").write(APP)
+            base = ["pack-large", "-o", o, "--id", "x", "--name", "A", "--version", "1", "--bit", b, "--app", a]
+            self.assertEqual(C.main(base + ["--fpga", "xc7a100t"]), 0)
+            self.assertEqual(C.main(["check", o]), 0)
+            self.assertEqual(C.main(base[:2] + [o + "2"] + base[3:]), 1)      # no --fpga: the 50T, which this bitstream is not
+            self.assertFalse(os.path.exists(o + "2"))
+
+
 # ---- T104.1 D9, D12: the optional records 6 (description) and 7 (libraries) ----------------------------------------------------------
 
 LARGE_GOLDEN = "311d02a9c4df134d91ef859fe427b234560ffb56b1269188671588b26c0f4bb5"

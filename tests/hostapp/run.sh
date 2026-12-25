@@ -48,19 +48,15 @@ open(t + "/large.cor", "wb").write(pk())
 open(t + "/large_backup.cor", "wb").write(pk(origin="backup", flash_id="Winbond W25Q128"))   # T304 D3: a stock firmware as a large .cor (the config overlay's defaults row)
 open(t + "/large_foreign.cor", "wb").write(pk(origin="foreign"))
 open(t + "/large_gbl4.cor", "wb").write(pk(bit=TC.full_bit(axss=None)))
-C.IDCODE_XC7A50T = 0x03631093                                 # the packer refuses a 100T; this file is made around it
-open(t + "/large100t.cor", "wb").write(pk(bit=TC.full_bit(idcode=0x03631093)))
-C.IDCODE_XC7A50T = 0x0362C093
+open(t + "/large100t.cor", "wb").write(pk(bit=TC.full_bit(idcode=0x03631093), fpga="xc7a100t"))   # T53 P4: a .cor for the 100T (the packer takes the part by --fpga)
 def hand(m_over, bit2):
     m, r = C.parse(pk(bit=bit2))
     m.update(m_over)
     body = C.rec(1, json.dumps(m, sort_keys=True, separators=(",", ":")).encode()) + C.rec(3, r[3]) + C.rec(4, r[4]) + C.rec(5, r[5])
     return C.MAGIC + struct.pack("<I", len(body)) + body
 open(t + "/large_idm.cor", "wb").write(hand({"idcode": "03631093"}, bit))                # manifest 100T, bitstream 50T
-C.IDCODE_XC7A50T = 0x03631093
 b100 = TC.full_bit(idcode=0x03631093)
-m100, r100 = C.parse(pk(bit=b100))
-C.IDCODE_XC7A50T = 0x0362C093
+m100, r100 = C.parse(pk(bit=b100, fpga="xc7a100t"))
 m100["idcode"] = "0362c093"                                  # manifest says 50T, the bitstream is the 100T's
 body = C.rec(1, json.dumps(m100, sort_keys=True, separators=(",", ":")).encode()) + C.rec(3, r100[3]) + C.rec(4, r100[4]) + C.rec(5, r100[5])
 open(t + "/large_bit100.cor", "wb").write(C.MAGIC + struct.pack("<I", len(body)) + body)
@@ -860,6 +856,10 @@ cc_block faststart t_faststart
 t_trng() { bash "$ROOT/tests/hostapp/run_trng.sh" "$T"; }
 cc_block trng t_trng
 
+# T53 8.1 D3, D4: the texts of F8 tab 1's Board box and the report line (run_boardinfo.sh)
+t_boardinfo() { bash "$ROOT/tests/hostapp/run_boardinfo.sh" "$T"; }
+cc_block boardinfo t_boardinfo
+
 # T304: the settings seesaw of the stock firmwares: the config sectors saved as the last one's file, the new one's file written in, over power cuts (run_cfgseesaw.sh)
 t_cfgseesaw() { bash "$ROOT/tests/hostapp/run_cfgseesaw.sh" "$T"; }
 cc_block cfgseesaw t_cfgseesaw
@@ -930,7 +930,7 @@ cc_block wifireply t_wifireply
 RPT_SRCS=(hostreport.cc hostreport_live.cc bugreport.cc webui.cc)
 rpt_build() {   # dir (holds the sources, mutated or not), out
   c++ -std=gnu++11 -w -DWEBUI_NO_BOARD=1 -DVIDEOMODE_NO_BOARD=1 -I"$1" -I"$H" -I"$HB" -I"$ROOT/app/video" -o "$2" "$ROOT/tests/hostapp/test_report.cc" \
-    "$1/hostreport.cc" "$1/hostreport_live.cc" "$1/bugreport.cc" "$1/webui.cc" "$H/startfile.cc" "$H/directboot.cc" "$ROOT/app/video/videomode.cc" 2>&1
+    "$1/hostreport.cc" "$1/hostreport_live.cc" "$1/bugreport.cc" "$1/webui.cc" "$H/boardinfo.cc" "$H/startfile.cc" "$H/directboot.cc" "$ROOT/app/video/videomode.cc" 2>&1
 }
 t_rpt_ok() {
   mkdir -p "$T/rpt_ok"

@@ -92,7 +92,7 @@ public:
     int writes() const { return er_bit + er_app + er_rest + pr_bit + pr_app + pr_rest; }
 };
 
-static uint8_t bit_stage[FW_BIT_SLOT + 8192], app_stage[FW_APP_SLOT + 8192];
+static uint8_t bit_stage[FWR_BIT_SLOT_FULL_MAX + 8192], app_stage[FWR_APP_SLOT_MAX + 8192];
 static uint32_t KEY;
 static Bytes want_bit, want_app;
 

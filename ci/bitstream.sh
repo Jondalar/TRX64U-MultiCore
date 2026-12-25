@@ -112,6 +112,15 @@ if [ "$board" = ue2 ]; then
     export HOME=/tmp/vivado-home TRX_CACHE="${TRX_CACHE:-/cache/multicore}" TRX_HOST_KEY8="$(printf '%s' "$key" | cut -c1-8)"
     mkdir -p "$HOME"
     build_design host "$ROOT/host/build.tcl" c64_basic c64_basic || aux_failed=1
+    # T53 8.4 P3: the host bitstream of the 100T has to end below the recovery program (0x380000, host/app/lib/flashregion.h bit_slot of the 100T); a larger one would be written
+    # over the recovery program and the guard's record, so the run is red and nothing of it is cached
+    if [ -z "$aux_failed" ] && [ -f "$out/c64_basic$suffix.bit" ]; then
+      bsz="$(wc -c < "$out/c64_basic$suffix.bit" | tr -d ' ')"
+      echo "host bitstream $bsz bytes, the 100T slot ends at $((0x380000)) ($((0x380000 - bsz)) bytes of the slot unused)"
+      if [ "$bsz" -ge $((0x380000)) ]; then
+        mark_red "$stage" host "the bitstream is $bsz bytes, the 100T slot below the recovery program ends at $((0x380000))"; aux_failed=1
+      fi
+    fi
     ls "$out"/*.bit >/dev/null 2>&1 && (cd "$out" && sha256sum ./*.bit | sed 's| \./| |' > SHA256SUMS)
     git -C "$ROOT" rev-parse --short=8 HEAD > "$out/from"
     if [ -z "$aux_failed" ]; then
