@@ -8,7 +8,7 @@ repository holds only this spec and the registry row.
 **Depends on:** `trx64mc-cli` 0.2.1, kit 0.1.0, SDK 0.8.1.
 **Milestone:** M3 (a showcase core, experimental). Own releases.
 
-Open (one line, as in the TODO table): IN PROGRESS 12-25 (Alex): agent builds it locally with the kit; licence (GPL-2 with our GPL-3) open
+Open (one line, as in the TODO table): IN PROGRESS 12-25 (Alex): agent builds it locally with the kit; repository goes public with the first version
 
 ---
 
@@ -44,8 +44,9 @@ bytes). **P9** app and delivery. **P10** what the kit lacked.
 
 - **D1 Source:** the machine's VHDL files of the MiSTer core at a named commit; MiSTer's frame, its SDRAM controller, the overlay, cheats, rewind and savestate user interface stay out. The first
   version has no savestates and no rewind (proposed, for Alex to confirm before a release).
-- **D2 Licence gate:** nothing is published until it is clear whether files under "GPL version 2" may be combined with our host gateware under GPL-3. To find out: what the file
-  headers and the README say ("or later" or not), how other cores of the same author are handled in our repositories, else ask the author.
+- **D2 Licence (Alex, 2026-12-25, translated):** "As with all provenance: as long as it is an open source licence such as MIT, GPL 2, GPL 3, GPL, CERN, we release, and gladly take it
+  offline again when the author writes to us." So the licence does not hold the release. PROVENANCE and NOTICE name origin, commit, authors and licence. Found: LICENSE is the text
+  of GPL version 2, the machine's VHDL files have no header, the project's top file says "version 2 or (at your option) any later version".
 - **D3** 50T first; the build for the 100T follows the way of T53 (P5).
 
 ## §4 Out
