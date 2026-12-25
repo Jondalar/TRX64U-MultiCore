@@ -56,6 +56,8 @@ static bool g_remote_ask;
 // which counts as the previous one even when it was ignored (a held key repeats faster than that, so holding RETURN never answers). The host has no flag for a repeat.
 static uint32_t g_ask_t;                      // when the question opened (hc_now_ms)
 static uint32_t g_ask_ret;                    // the last board RETURN while it is open (the one that opened it first)
+static bool (*g_revoke_web)(void);                    // T360: the service's revoke (hostui.cc sets it); null: no service
+void hc_ui_set_revoke(bool (*fn)(void)) { g_revoke_web = fn; }
 static char g_web_cfg_path[200], g_web_cfg_name[CONFIG_NAME_MAX + 1];
 static bool g_web_cfg_none;                                          // T360: the start of g_web_cfg_path takes no config at all (not even the auto config), once
 void hc_ui_web_config_none(const char *path)
@@ -603,9 +605,6 @@ void hc_ui_reg_add_open(int open_key)
 }
 
 namespace {
-
-bool (*g_revoke_web)(void);                            // T360: the service's revoke (hostui.cc sets it); null: no service
-void hc_ui_set_revoke(bool (*fn)(void)) { g_revoke_web = fn; }
 
 // T305 D2, S5: RETURN runs what the question asked; every other key ends it, nothing runs
 void power_answer(int act)
