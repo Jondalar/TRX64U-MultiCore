@@ -525,6 +525,8 @@ class H(BaseHTTPRequestHandler):
                     d = self.connection.recv(1024)
                     if not d or d[0] & 15 == 8:
                         break
+                    if d[0] & 15 == 1:
+                        q.append('{"t":"sub","push":"snap"}')           # the only message the page sends here: is the board there
                 except OSError:
                     pass
         except OSError:
@@ -601,12 +603,25 @@ class H(BaseHTTPRequestHandler):
         if not self.authed():
             return
         if u.path == "/v1/ui/intent":
+            how = B.pop("fault", None) if body.get("do") in ("select", "open") else None      # the rig: the next select or open is refused, lost (no answer, twice: the page repeats it) or late
+            if how == "refused":
+                return self.send(409, {"rev": st["rev"], "r": "blocked", "why": "the keys belong to download now"})
+            if how in ("lost", "lost2"):
+                if how == "lost":
+                    B["fault"] = "lost2"
+                self.close_connection = True
+                return self.connection.close()
+            if how == "late":
+                time.sleep(4)
             with lock:
                 r = do_intent(body)
                 if os.environ.get("MOCK_LOG"):
                     print("intent", json.dumps(body)[:200], "->", r.get("r"), flush=True)
             push()
-            return self.send(200, dict({"rev": st["rev"]}, **r))
+            return self.send({"taken": 200, "asked": 200, "held": 200, "gone": 404, "bad": 400}.get(r.get("r"), 409), dict({"rev": st["rev"]}, **r))      # the statuses of uic_http
+        if u.path == "/v1/mock/fault":
+            B["fault"] = body.get("fault")
+            return self.send(200, {})
         if u.path == "/v1/mock/hold":                                      # the rig sets a hold or a job by hand: the upload page of the board
             with lock:
                 B["hold"] = body.get("hold", "")

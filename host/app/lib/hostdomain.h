@@ -98,7 +98,7 @@ void hostapi_fs_touched();
 // The models live on the UI task; the app hands the service these calls (hostui.cc fills them from host_core_dl.h, host_core_web.h and the board). Null: the page's route answers 503.
 struct HostWebModel {
     bool (*view_busy)(void);                                                        // the board's screen is on F5: the page does not share its list
-    bool (*reg_open)(bool read);                                                    // the client and the kept list (read: the registries anew behind it)
+    bool (*reg_open)(void);                                                         // the client and the kept list; never a read (hc_dl_web_open)
     void (*reg_close)(void);
     bool (*reg_is_open)(void);
     int (*reg_json)(char *out, int cap);

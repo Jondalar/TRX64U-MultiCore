@@ -17,11 +17,14 @@ function setConn(c) {
   if (net.conn === c) return
   const was = net.conn
   net.conn = c
+  if (c === 'offline' || c === 'away') closeWs()                      // a board that was switched off never closed its socket: the page opens a new one when it is back
   emit('conn', { was, now: c })
 }
 
 // The page never has more than ONE request on the way beside its WebSocket (the board has few connections, and one page is the rule): data, icons, downloads and uploads share this one queue. A connection the board
-// refuses (its slots are taken for a moment) is tried again: one repeat after a short wait (a change that was read by the board is refused as stale the second time, never done twice).
+// refuses (its slots are taken for a moment: an empty 503, sent before the request is looked at) is tried again once after a short wait. A request that got no answer at all is repeated only
+// when doing it twice is the same as doing it once: a read, or an intent of ONCE_MORE; a key, a step or a toggle may have been done, so it is not sent again.
+const ONCE_MORE = ['select', 'open', 'set', 'text', 'answer']
 let running = 0
 const waiting = []
 const slot = () => new Promise(go => { const run = () => { running++; go() }; running < 1 ? run() : waiting.push(run) })
@@ -32,18 +35,20 @@ export async function queued(fn) {
 const sleep = ms => new Promise(f => setTimeout(f, ms))
 
 export async function call(method, path, body) {
+  const tag = body?.do
   if (net.taken) throw { status: -2, why: 'The page is open on another device.' }
   const h = {}
   if (net.token) h['X-Trx-Token'] = net.token
   if (body !== undefined && typeof body !== 'string' && !(body instanceof Blob)) { h['Content-Type'] = 'application/json'; body = JSON.stringify(body) }
-  const tries = 2                                                    // one quiet repeat after a short wait: a refused or reset connection (the board's slots are taken for a moment) is no error of the page
+  const again = method === 'GET' || ONCE_MORE.includes(tag)
   let r, t
   for (let i = 0; ; i++) {
     try {
       ;[r, t] = await queued(async () => { const x = await fetch(path, { method, headers: h, body }); return [x, await x.text()] })
-      break
+      if (r.status !== 503 || t || i) break
+      await sleep(400)
     } catch (e) {
-      if (i + 1 >= tries) { probeSoon(); throw { status: 0, why: 'The host does not answer.' } }
+      if (i || !again) { probeSoon(); throw { status: 0, why: 'The host does not answer.' } }
       await sleep(400)
     }
   }
@@ -51,8 +56,16 @@ export async function call(method, path, body) {
   if (r.status === 401) { forget(); throw { status: 401, why: 'Access is needed.' } }
   let j = {}
   try { j = t ? JSON.parse(t) : {} } catch (e) { j = { why: t.slice(0, 200) } }
-  if (!r.ok) throw { status: r.status, why: j.why || j.reason || j.error || ('Error ' + r.status), ...j }
+  if (!r.ok) throw { status: r.status, ...j, why: plain(j.why || j.reason || j.error || (r.status === 503 ? 'The board is busy; try again in a moment.' : 'Error ' + r.status)) }
   return j
+}
+// The service names who has the keys; a person is told what that means and what to do.
+const OWNER = { download: 'The board is reading the registries. Wait until it has ended, or cancel it on F5.', job: 'The board is busy with a job. Wait until it has ended.', dialog: 'A dialog is open on the board. Answer it first.',
+  picture: 'The board asks whether the picture is good. Answer it first.', overlay: 'A window is open on the board. Close it first.', search: 'The search is open on the board. Close it first.' }
+function plain(w) {
+  w = String(w)
+  const m = w.match(/^the keys belong to (\w+) now/)
+  return m && OWNER[m[1]] || (w.startsWith('F5 is reading') ? OWNER.download : w)
 }
 export const get = p => call('GET', p)
 export const op = (item, args) => call('POST', '/v1/ui/intent', { do: 'op', item, args: args || {} })
@@ -131,7 +144,7 @@ export async function probe() {
     net.hello = h
     if (h.app && h.app !== 'host') { setConn('away') }
     else if (net.conn === 'away' && net.starting === 'sent') { net.starting = 'left' ; setConn('away') }
-    else { net.starting = ''; setConn('online'); if (net.token && !ws) openWs() }
+    else { net.starting = ''; setConn('online'); if (was === 'away' || was === 'offline') reopen() }
     if (was !== net.conn || !net.token) emit('hello', h)
   }
   if (net.conn !== 'online') probeSoon(2500)
@@ -167,13 +180,27 @@ export async function requestAccess() {
 }
 
 // ---- the socket of the UI service, with reconnect ---------------------------------------------------------------------
-let ws, wsTimer, wsDelay = 1000
+let ws, wsTimer, wsDelay = 1000, heard = 0
+// A board that is switched off says nothing: every 10 s without a word the page asks on the socket it has (no connection of its own), and a socket that stays silent is given up.
+setInterval(() => {
+  const quiet = Date.now() - heard
+  if (!ws || ws.readyState !== 1 || quiet < 10000) return
+  if (quiet > 25000) { closeWs(); probe().then(reopen) } else ws.send('{"t":"sub","push":"snap"}')
+}, 5000)
 function closeWs() { clearTimeout(wsTimer); if (ws) { const w = ws; ws = null; w.onclose = null; w.close() } }
+// The socket again after a break. A read goes first: the board may have forgotten this browser meanwhile (web access removed), which a refused socket does not say and a refused read does (401).
+let opening = false
+async function reopen() {
+  if (opening || ws || !net.token || net.taken || net.conn !== 'online') return
+  opening = true
+  try { await get('/v1/web/fs/volumes'); openWs() } catch (e) { if (e.status > 0) openWs() } finally { opening = false }
+}
 export function openWs() {
-  if (ws || !net.token || net.taken) return
+  if (ws || !net.token || net.taken || net.conn !== 'online') return  // not online: the probe goes on and opens it when the board is back
   const w = ws = new WebSocket('ws://' + location.host + '/v1/ui/ws?t=' + encodeURIComponent(net.token))
-  w.onopen = () => { wsDelay = 1000 }
+  w.onopen = () => { wsDelay = 1000; heard = Date.now() }
   w.onmessage = e => {
+    heard = Date.now()
     let m
     try { m = JSON.parse(e.data) } catch (x) { return }
     if (m.t === 'snap') { net.snap = m; emit('snap', m) }
@@ -183,6 +210,6 @@ export function openWs() {
   }
   w.onclose = () => {
     if (ws === w) ws = null
-    probe().then(() => { clearTimeout(wsTimer); wsTimer = setTimeout(openWs, wsDelay); wsDelay = Math.min(wsDelay * 2, 8000) })
+    probe().then(() => { clearTimeout(wsTimer); wsTimer = setTimeout(reopen, wsDelay); wsDelay = Math.min(wsDelay * 2, 8000) })
   }
 }

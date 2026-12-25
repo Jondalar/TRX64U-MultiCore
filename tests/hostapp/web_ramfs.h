@@ -18,6 +18,7 @@ struct RamFs : FoFs {
     uint64_t cap = 1u << 24;
     int64_t fail_write_after = -1;
     bool fail_rename = false, fail_close = false;
+    std::string fail_rename_of;          // the rename of this one path fails
     int renames = 0, open_handles = 0, opens = 0;
     uint64_t used() { uint64_t u = 0; for (auto &f : files) u += f.second.size(); return u; }
     bool stat(const char *p, FoStat *st)
@@ -59,7 +60,7 @@ struct RamFs : FoFs {
     }
     bool close(void *hh) { delete (H *)hh; open_handles--; return !fail_close; }
     bool remove(const char *p) { return files.erase(p) > 0 || dirs.erase(p) > 0; }
-    bool rename(const char *a, const char *b) { if (fail_rename || !files.count(a) || files.count(b)) return false; files[b] = files[a]; files.erase(a); renames++; return true; }
+    bool rename(const char *a, const char *b) { if (fail_rename || fail_rename_of == a || !files.count(a) || files.count(b)) return false; files[b] = files[a]; files.erase(a); renames++; return true; }
     bool make_dir(const char *p) { if (files.count(p) || dirs.count(p)) return false; dirs.insert(p); return true; }
     int parts() { int n = 0; for (auto &f : files) if (f.first.size() > 5 && !f.first.compare(f.first.size() - 5, 5, ".part")) n++; return n; }
 };

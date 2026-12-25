@@ -123,6 +123,13 @@ int main()
     CHECK(g_fs->files["/SD/games/old.cor"] == pattern(1000, 1) && g_fs->parts() == 0);
     r = put("path=/SD/games/old.cor&overwrite=1", mid, 512, -1);
     CHECK(r.state == HS_READY && g_fs->files["/SD/games/old.cor"] == mid && g_fs->parts() == 0);
+    {                                                                  // T360: the old file is back when the new one cannot take its name
+        const Bytes before = g_fs->files["/SD/games/old.cor"];
+        g_fs->fail_rename_of = "/SD/games/old.cor.part";
+        r = put("path=/SD/games/old.cor&overwrite=1", big, 512, -1);
+        CHECK(r.status == 507 && g_fs->files["/SD/games/old.cor"] == before && g_fs->parts() == 0);
+        g_fs->fail_rename_of = "";
+    }
     // B3: exists without overwrite
     r = put("path=/SD/games/old.cor", mid, 512, -1);
     CHECK(r.state == HS_BAD && r.status == 409 && g_fs->files["/SD/games/old.cor"] == mid);

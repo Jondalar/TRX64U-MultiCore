@@ -89,7 +89,7 @@ bool hc_reg_show_test(void);                                                // "
 bool hc_reg_show_test_toggle(char *note, int n);
 
 // ---- T360: the page's F5 (the same client and rows as above, on the UI task, whatever the board shows; the caller does not use it while the board is on F5) -----------------
-bool hc_dl_web_open(bool read);                          // the kept list at once (the client is loaded when needed); read: the registries are read anew behind it
+bool hc_dl_web_open(void);                               // the kept list (the client is loaded when needed); never a read of the registries: that is F5's, on the board and in the page
 void hc_dl_web_close(void);                              // lets the client go (a read that runs is stopped, the client goes when it has ended)
 bool hc_dl_web_open_now(void);
 int hc_dl_web_json(char *out, int cap);                  // state, the read's step, the gate, the sources and every row; the length, -1 when it does not fit

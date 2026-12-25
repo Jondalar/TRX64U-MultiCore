@@ -75,7 +75,9 @@ dialog .tools{justify-content:flex-end;margin-top:22px}
 .drop.over{border-color:var(--cyan)}
 @media(max-width:980px){.layout{grid-template-columns:1fr}aside{position:static;grid-row:1}.pic{float:left;width:90px;height:100px;margin:12px 16px}.pad,section{padding:14px}nav{gap:20px}aside .primary{margin-top:8px}.heading{margin:18px 0}}
 @media(max-width:620px){#host,.optional{display:none}.brand{gap:7px}.brand b{font-size:14px}td,th{padding:0 7px}.machine{min-width:120px;gap:7px;flex-wrap:wrap}.heading .tools{width:100%}.tools input{flex:1;width:130px}h1{font-size:28px}.pic{width:60px;height:70px}.pic img{width:54px}.status{gap:0}nav{gap:18px}nav button{font-size:13px}kbd{margin-right:4px}aside .tools{gap:5px}}
-.panel>.row.pad{margin:0 20px;overflow-wrap:anywhere}
+.panel>.row.pad{padding:13px 22px;overflow-wrap:anywhere}
+.row.pad.selected{background:#211f40;box-shadow:inset 3px 0 var(--violet)}
+@media(max-width:980px){.panel>.row.pad{padding:13px 14px}}
 .panel>.row.pad span{min-width:0}
 @media(max-width:620px){.optional.statuscell{display:table-cell;font-size:11px}.machine{min-width:0}.tools input{min-width:110px}}
 .mobile-detail{display:none}

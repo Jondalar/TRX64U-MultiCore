@@ -232,7 +232,7 @@ static int serve_ui(const HttpReq &q, char *out, int cap, bool *ws)
     return finish(out, cap, st, "application/json", n, "");
 }
 
-static volatile uint32_t g_page_epoch;
+static volatile uint32_t g_page_epoch, g_page_drop;
 static void (*g_crit_enter)();
 static void (*g_crit_leave)();
 void webnet_set_crit(void (*enter)(), void (*leave)()) { g_crit_enter = enter; g_crit_leave = leave; }
@@ -241,6 +241,7 @@ void webnet_page_claim(WebnetPage *p)
     if (g_crit_enter) g_crit_enter();
     p->epoch = ++g_page_epoch;
     if (g_crit_leave) g_crit_leave();
+    p->drop = g_page_drop;
     p->told = false;
 }
 int webnet_page_next(WebnetPage *p, char *out, int cap)
@@ -252,7 +253,8 @@ int webnet_page_next(WebnetPage *p, char *out, int cap)
     p->told = true;
     return (int)sizeof(m) - 1;
 }
-bool webnet_page_gone(const WebnetPage *p) { return p->told; }
+bool webnet_page_gone(const WebnetPage *p) { return p->told || p->drop != g_page_drop; }
+void webnet_drop_pages() { g_page_drop = g_page_drop + 1; }
 
 UicClient *webnet_ui_open()
 {

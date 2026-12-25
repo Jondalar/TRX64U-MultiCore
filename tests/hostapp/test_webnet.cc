@@ -365,6 +365,11 @@ static void ui_routes(void)
         CHECK(webnet_page_next(&a, m, sizeof(m)) == 0 && !webnet_page_gone(&a));
         n = webnet_page_next(&b, m, sizeof(m));
         CHECK(n > 0 && webnet_page_gone(&b));
+        CHECK(!webnet_page_gone(&a));                                                    // the web access is removed at the board: the open page ends without being told of another device
+        webnet_drop_pages();
+        CHECK(webnet_page_next(&a, m, sizeof(m)) == 0 && webnet_page_gone(&a));
+        webnet_page_claim(&a);
+        CHECK(!webnet_page_gone(&a));
     }
     // D19a on the T106 page: the remove form asks, nothing runs before Yes; the page shows the question with Yes / No that answer it
     {
@@ -573,9 +578,19 @@ int main(void)
         memset(&bc, 0, sizeof(bc));
         bc.n = 2; bc.def = s.def; bc.boot = s.boot;
         for (int i = 0; i < 2; i++) { snprintf(bc.e[i].name, sizeof(bc.e[i].name), "%s", s.name[i]); snprintf(bc.e[i].path, sizeof(bc.e[i].path), "%s", s.path[i]); }
-        CHECK(webapi_menu_rev(&bc) == webapi_snap_rev(&s) && webapi_find(&bc, id1) == 1 && webapi_find(&bc, "e1-0000") == -1 && webapi_find(&bc, "e9-0000") == -1);
-        snprintf(bc.e[1].name, sizeof(bc.e[1].name), "Renamed");
-        CHECK(webapi_menu_rev(&bc) != webapi_snap_rev(&s));         // a rename is a new revision
+        CHECK(webapi_find(&bc, id1) == 1 && webapi_find(&bc, "e1-0000") == -1 && webapi_find(&bc, "e9-0000") == -1);
+        {                                                             // a rename, a new state and another number of configs are new revisions
+            WebSnapshot *t = new WebSnapshot(s);
+            const unsigned r0 = webapi_snap_rev(t);
+            snprintf(t->name[1], sizeof(t->name[1]), "Renamed");
+            const unsigned r1 = webapi_snap_rev(t);
+            t->configs[1]++;
+            const unsigned r2 = webapi_snap_rev(t);
+            snprintf(t->state[1], sizeof(t->state[1]), "gone");
+            const unsigned r3 = webapi_snap_rev(t);
+            CHECK(r0 != r1 && r1 != r2 && r2 != r3);
+            delete t;
+        }
         // icons: 2048 bytes with an ETag; the same ETag in If-None-Match answers 304 without a body; an entry without an icon part and an unknown id are 404
         r = ask(gett(std::string("/v1/web/icon?id=") + id0));
         CHECK(r.status == 200 && r.body.size() == 2048 && (uint8_t)r.body[3] == 15 && r.hdr("ETag") == "\"abcd1234\"" && r.hdr("Cache-Control") == "private, no-cache");

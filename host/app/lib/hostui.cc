@@ -5828,6 +5828,12 @@ static void dl_update_txu(void *, const char *path) { sj_start(SJ_UPDATE, path);
 // T360: the page's models (hostdomain.h HostWebModel): F5's client and rows, a core's ROM needs and the host update, on this task
 static bool wm_view_busy(void) { return have_ui && nv.view == V_DOWNLOAD; }
 static bool wm_update(const char *path) { sj_start(SJ_UPDATE, path); return true; }
+static bool web_revoke(void)                                 // the token goes, and with it the sockets that were opened with it
+{
+    const bool had = hostapi_revoke_web_access();
+    webnet_drop_pages();
+    return had;
+}
 static const HostWebModel web_model = { wm_view_busy, hc_dl_web_open, hc_dl_web_close, hc_dl_web_open_now, hc_dl_web_json,
                                         hc_web_roms_json, wm_update, hc_web_cfg_op, hc_web_set_tab, hc_web_tab_title, hc_ui_web_add_progress, hc_dl_web_select, hc_dl_web_live };
 static bool dl_locked(void *)                                  // #499: asked before the host update is downloaded
@@ -5942,7 +5948,7 @@ void hostui_run(void)
     hostapi_set_version(APP_VERSION_STRING);
     hostapi_set_job_tick(web_job_tick);
     hc_ui_set_web_name(hostapi_name_commit);
-    hc_ui_set_revoke(hostapi_revoke_web_access);
+    hc_ui_set_revoke(web_revoke);
     hostapi_set_web_model(&web_model);
     hostapi_init(hc_model(), hostapi_board_platform());      // T192 D21: the service of the host; its routes are served once the network is up (web_pump)
     webnet_set_service(hostapi_service());

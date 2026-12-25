@@ -6,10 +6,9 @@
 #include "webui.h"
 #include "hostfs.h"
 
-// The revision of the boot menu: a hash of the behaviour, the default, and every entry's name and path in order. A move, a rename, a remove, an add or a change of the default changes it;
-// the page names it in every write ("rev") and the UI task refuses one that does not match the menu as it is now (a stale list).
-unsigned webapi_menu_rev(const BootCfg *c);
-unsigned webapi_snap_rev(const WebSnapshot *s);              // the same number from the snapshot the web task reads
+// The revision of the boot menu as the page lists it: a hash of the behaviour, the default and every entry's name, path, state and configs in order. The page reads the list again when the
+// number in the board's snapshot ("mrev") is not the one of its list.
+unsigned webapi_snap_rev(const WebSnapshot *s);
 void webapi_make_id(int i, const char *path, char out[16]);
 // The id the page uses for entry i: "e<i>-<hash of the path, 4 hex>". The index alone is not an identity after a move; the path hash alone is not one when a file has several entries.
 void webapi_entry_id(const BootCfg *c, int i, char out[16]);
@@ -51,7 +50,7 @@ int webapi_menu(const WebSnapshot *s, char *out, int cap, int *status);
 // GET /v1/web/icon?id=<entry id>: the icon of the entry's file as 2048 bytes in `out`. Returns 2048 with *tag, 0 when the entry has no icon (404), -1 not an entry of this menu (404), -2 no
 // files on this host (503).
 int webapi_icon(const WebSnapshot *s, const char *query, uint8_t *out, uint32_t *tag);
-// GET /v1/web/registry[?read=1], /v1/web/roms?id=<entry id>, /v1/web/settings: the host's own models (F5, a core's ROM needs against the medium, F8's rows), read on the UI task. kind: 1, 2, 3
+// GET /v1/web/registry (the kept list; F5 reads the registries), /v1/web/roms?id=<entry id>, /v1/web/settings: the host's own models (F5, a core's ROM needs against the medium, F8's rows), read on the UI task. kind: 1, 2, 3
 // (hostdomain.h HWR_*). The JSON length, -1 when it does not fit; *status 200, 404 (no such entry), 503 (the board is busy or the host offers none).
 int webapi_model(const WebSnapshot *s, int kind, const char *query, char *out, int cap, int *status);
 int webapi_volumes(char *out, int cap, int *status);

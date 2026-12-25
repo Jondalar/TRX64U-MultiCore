@@ -47,12 +47,6 @@ static bool ends_part(const char *s)
     return n >= 5 && !strcasecmp(s + n - 5, ".part");
 }
 
-const char *webfile_path_why(const char *raw)
-{
-    static char norm[220];                                  // the text lives until the caller has used it (one request per task: the caller copies at once)
-    return raw ? (webapi_path_ok(raw, norm, sizeof(norm)) ? "" : "That is not a path of a drive.") : "No path.";
-}
-
 static struct {
     volatile bool active, cancel, done;
     char name[96], last[220];
@@ -191,11 +185,23 @@ public:
         if (got != expect || !fs->stat(part, &st) || st.size != expect) {
             return 400;                                      // not the announced length: the part goes in abort()
         }
-        if (replace && fs->stat(t.path, &st) && !st.dir && !fs->remove(t.path)) {
-            return 507;
+        char old[236];                                       // the file that is replaced stays (under a name of the host's own) until the new one is in its place: a failed rename puts it back
+        snprintf(old, sizeof(old), "%s.old.part", t.path);
+        const bool had = replace && fs->stat(t.path, &st) && !st.dir;
+        if (had) {
+            fs->remove(old);
+            if (!fs->rename(t.path, old)) {
+                return 507;
+            }
         }
         if (!fs->rename(part, t.path)) {
+            if (had) {
+                fs->rename(old, t.path);
+            }
             return 507;
+        }
+        if (had) {
+            fs->remove(old);
         }
         made = false;
         snprintf(g_up.last, sizeof(g_up.last), "%s", t.path);

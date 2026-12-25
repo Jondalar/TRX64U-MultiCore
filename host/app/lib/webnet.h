@@ -35,12 +35,13 @@ bool webnet_ui_done(UicClient *c);
 // that is not the newest any more is told once ({"t":"taken"}) and then closed (1001) by the transport; it takes nothing back by itself, the page offers "Use it here".
 // Scripts and other clients of the HTTP routes are not sessions of this socket and keep the slots they have.
 struct WebnetPage {
-    uint32_t epoch;
+    uint32_t epoch, drop;
     bool told;
 };
 void webnet_page_claim(WebnetPage *p);                    // this session is now the page
 int webnet_page_next(WebnetPage *p, char *out, int cap);  // the one message of a session that was taken over; 0 otherwise (and after it)
-bool webnet_page_gone(const WebnetPage *p);               // taken over and told: the transport closes the connection
+bool webnet_page_gone(const WebnetPage *p);               // taken over and told, or dropped: the transport closes the connection
+void webnet_drop_pages();                                 // the web access was removed at the board: every open session of the socket ends (the token is looked at only when one opens)
 void webnet_set_crit(void (*enter)(), void (*leave)());   // the claim is one counter touched by several client tasks: the image's critical section; a bench has none
 
 // One WebSocket connection. `hello` is queued for the client as the first notification; a method call `hello` answers the same facts.

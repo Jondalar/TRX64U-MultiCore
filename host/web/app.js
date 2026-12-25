@@ -6,7 +6,7 @@ import * as P from './pages.js'
 const $ = s => document.querySelector(s)
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const pages = { F1: 'Boot Menu', F3: 'Files', F5: 'Download', F7: 'Edit Menu', F8: 'System' }
-const S = { sysTab: 0, tab: 'F1', sel: '', search: '', expanded: false, menu: null, error: null, vols: null, vol: '', path: '', list: null, more: false, busy: 0, ups: [], snap: null, reg: null, set: null, roms: {}, regSel: '', regFilter: '', regRead: true, regOpen: false }
+const S = { sysTab: 0, tab: 'F1', sel: '', search: '', expanded: false, menu: null, error: null, vols: null, vol: '', path: '', list: null, more: false, busy: 0, ups: [], snap: null, reg: null, set: null, roms: {}, regSel: '', regFilter: '' }
 const dialog = $('dialog')
 let timer, loading = 0
 
@@ -40,8 +40,11 @@ function wantIcon(e) {
 }
 const icon = e => { wantIcon(e); const u = icons.get(e.file); return u ? `<img alt="" src="${u}">` : '<span class="tag">COR</span>' }
 
+// What the open dialog or a panel of the page says already is not said a second time below it.
+const shown = text => [...document.querySelectorAll('#bd[open],main .q,main .note')].some(p => p.textContent.includes(text))
+const quietToast = () => { const t = $('#toast').textContent; if (t && shown(t)) $('#toast').textContent = '' }
 function toast(text) {
-  clearTimeout(timer); $('#toast').textContent = text
+  clearTimeout(timer); $('#toast').textContent = text && shown(text) ? '' : text
   timer = setTimeout(() => $('#toast').textContent = '', 4200)
 }
 const tone = (t, none) => t >= 5 ? 'warn' : t === 4 ? 'warn' : t === 3 ? 'ok' : t === 2 ? 'meta' : none          // HcTone of the board: 3 ok (the board's cyan), 4 warn, 5 bad
@@ -51,12 +54,23 @@ function fail(e) { toast(e.status === 0 ? 'The host does not answer.' : (e.why |
 async function act(item, args, ok) {
   try {
     const r = await op(item, args)
-    if (r.r === 'taken' || r.r === 'asked') { if (ok) toast(ok); follow(item); return r }
-    toast(r.why || ('Not done: ' + r.r))
-    if (r.r === 'gone' || r.r === 'refused') await refresh()           // a stale revision, a gone entry: the list is read again and the person is told
-  } catch (e) { fail(e) }
+    if (ok) toast(ok)
+    follow(item)
+    return r
+  } catch (e) { notDone(e) }
   return null
 }
+// The board refused an intent, or nobody knows whether it got it: what the page showed in advance is dropped and the board's state is shown at once. A row the board does not know (gone) or a
+// refusal of its content means that the page's list is old: it is read again.
+function notDone(e) {
+  fail(e)
+  pendTab = pendSel = null
+  syncBoard(); S.tabChanged = false; render()
+  if (e.r === 'gone' || e.r === 'refused') refresh()
+}
+// An answer that never comes (or a state that never follows) does not leave the page on a row or a tab the board is not on.
+let settleT
+function settleLater() { clearTimeout(settleT); settleT = setTimeout(() => { if (pendTab || pendSel) { pendTab = pendSel = null; syncBoard(); render() } }, 3100) }
 
 // The board applies a change a moment after it answered. The page does not read the list at once (it would see the old one): it waits for the new revision, which comes as an event of the
 // service (snap) or is seen by looking again, and gives up after six seconds with a plain read. A change of the menu is known by the list's own revision.
@@ -82,13 +96,12 @@ const SCREEN = { menu: 'F1', browse: 'F3', download: 'F5', edit: 'F7', settings:
 const OPEN = { F1: 'menu', F3: 'browse', F5: 'download', F7: 'edit', F8: 'settings' }
 const send = b => call('POST', '/v1/ui/intent', b)
 let pendTab = null, pendSel = null
-async function board(b, ok) {                                     // an intent of the board's own; null when the board did not take it
+async function board(b, ok) {                                     // an intent of the board's own; null when the board did not take it (call() throws for every answer but taken, asked and held)
   try {
     const r = await send(b)
-    if (r.r === 'taken' || r.r === 'asked') { if (ok) toast(ok); return r }
-    toast(r.why || ('Not done: ' + r.r))
-    if (r.r === 'gone') { pendSel = null; refresh() }
-  } catch (e) { fail(e) }
+    if (ok) toast(ok)
+    return r
+  } catch (e) { notDone(e) }
   return null
 }
 const board_rows = () => { const b = net.snap || {}; return { rows: (b.items || []).filter(i => i.kind === 'entry' || i.kind === 'dir' || i.kind === 'file'), first: b.rows?.first || 0, total: b.rows?.total || 0 } }
@@ -113,13 +126,14 @@ function syncBoard() {
     const f = board_rows().rows.find(r => r.focused)
     S.selFile = f ? f.title : ''
     const np = b.path || '/'
-    if (np !== S.path) { S.path = np; S.list = null; const v = (S.vols || []).find(x => x.path === np || np.startsWith(x.path + '/')); S.vol = v ? v.path : ''; later() }      // the drive box shows the drive of the board's folder
+    if (np !== S.path) { S.path = np; S.list = null; S.ups = S.ups.filter(u => !u.done && !u.err); const v = (S.vols || []).find(x => x.path === np || np.startsWith(x.path + '/')); S.vol = v ? v.path : ''; later() }      // the drive box shows the drive of the board's folder
     const sig = board_rows().rows.map(r => r.title).join('\n')                     // the board read the folder again (an upload, a new folder, a rename, a delete): so does the page
     if (sig !== S.rowSig) { const had = S.rowSig !== undefined; S.rowSig = sig; if (had && np === S.path) later() }
   }
   if (S.tab === 'F5' && b.dl) {                                       // an install, a download or a removal ended on the board: the registry rows are read again (installed, state)
     const dk = [b.dl.busy, b.dl.reading, b.dl.note].join('|'), had = S.dlKey !== undefined
     if (dk !== S.dlKey) { S.dlKey = dk; if (had && !b.dl.busy && !b.dl.reading && !b.dl.ask) later() }
+    else if (S.reg && S.reg.state !== 'reading' && b.dl.reading) later()          // the board reads the registries: the page shows that
     else if (S.reg && S.reg.state === 'closed' && !b.dl.busy && !b.dl.reading && !b.dl.ask) later()      // the list was read while the board's page was between two states: once more
   }
   if (S.tab === 'F5' && b.dl?.sel && (!pendSel || pendSel.id === b.dl.sel)) { S.regSel = b.dl.sel; pendSel = null }
@@ -127,12 +141,12 @@ function syncBoard() {
 }
 function leaving(t) { if (t !== 'F1' && t !== 'F7') { S.menuStale = false } }
 function selectRow(kind, id, extra) {                               // a click on a row: shown at once, sent to the board, taken from the board's next state
-  pendSel = { id, tab: S.tab, t: Date.now() }
+  pendSel = { id, tab: S.tab, t: Date.now() }; settleLater()
   if (kind === 'menu') S.sel = id
   if (kind === 'reg') S.regSel = id
   if (kind === 'file') S.selFile = id
   S.expanded = true; render()
-  board(extra)
+  return board(extra)
 }
 // The dialogs of the board in the page's look: its pages (with progress), its text entry, its pick list. Either side answers; the first answer closes both (the board's state is what is drawn).
 const SPECIAL_ROW = /^(No config|Boot safe graphics mode|Start with default settings|Start with its settings)$/
@@ -152,7 +166,7 @@ function boardDialog() {
   if (!m || b.hold || net.conn !== 'online' || net.taken) { if (bd.open) bd.close(); bdSig = ''; sentTexts.clear(); ownVal = undefined; return }                 // b.hold: the board's page says the browser works on it (the editor, an upload): the page shows that itself
   const sig = JSON.stringify([m.kind, m.title, m.lines, m.hint, m.msg, m.bar, m.pct, m.sub, m.typed === undefined ? null : 1, m.kind === 'overlay' ? [m.ov, m.rows, m.first, m.total, m.footer, m.masked, m.tone] : m.kind === 'pick' ? [m.armed, m.tone, (b.items || []).map(i => i.title + i.focused + (i.badge || ''))] : ''])
   const typedNow = m.typed ?? ''
-  if (sig === bdSig) { takeBoardText(bd.querySelector('input'), typedNow); return }
+  if (sig === bdSig) { takeBoardText(bd.querySelector('input'), typedNow); quietToast(); return }
   bdSig = sig
   let h = `<h2>${esc(m.title || '')}</h2>`
   if (m.sub) h += `<p class="meta">${esc(m.sub)}</p>`
@@ -186,6 +200,7 @@ function boardDialog() {
   const old = bd.querySelector('input')?.value
   bd.innerHTML = h
   if (!bd.open) bd.showModal()
+  quietToast()
   const f = bd.querySelector('input')
   if (f) {
     if (old !== undefined && !m.secret && (typing || sendBusy || (sentTexts.has(typedNow) && old === ownVal))) f.value = old       // this page's own text is newer than the board's echo of it
@@ -225,8 +240,8 @@ async function refresh() {
       if (bi >= 0 && S.menu.entries[bi]) S.sel = S.menu.entries[bi].id
       else if (!entry(S.sel)) S.sel = S.menu.def && entry(S.menu.def) ? S.menu.def : S.menu.entries[0]?.id || ''
     }
-    if (S.tab === 'F1' || S.tab === 'F7') S.reg = await get('/v1/web/registry').catch(e => ({ error: true, why: e.why })), S.regOpen = true
-    if (S.tab === 'F5') { S.reg = await get('/v1/web/registry' + (S.regRead ? '?read=1' : '')).catch(e => ({ error: true, why: e.why })); S.regRead = false; S.regOpen = true; poll() }
+    if (S.tab === 'F1' || S.tab === 'F7') S.reg = await get('/v1/web/registry').catch(e => ({ error: true, why: e.why }))
+    if (S.tab === 'F5') { S.reg = await get('/v1/web/registry').catch(e => ({ error: true, why: e.why })); poll() }
     if (S.tab === 'F8') {
       S.set = await get('/v1/web/settings')
     }
@@ -247,7 +262,7 @@ function poll() {                                               // the registry 
   clearTimeout(pollT)
   if (S.tab === 'F5' && (S.reg?.state === 'reading' || S.reg?.busy || (net.snap?.jobs || []).some(j => ['queued', 'running', 'asking'].includes(j.phase)))) pollT = setTimeout(refresh, 1500)
 }
-const later = (() => { let t; return () => { clearTimeout(t); t = setTimeout(refresh, 400) } })()
+const later = (() => { let t; return () => { t ??= setTimeout(() => { t = undefined; refresh() }, 400) } })()        // the first call counts: a stream of states (a bar that moves) does not put it off for ever
 
 // ---- views ---------------------------------------------------------------------------------------------------------
 const cfgLabel = e => e.configs + (e.configs === 1 ? ' config' : ' configs') + ' ▾'
@@ -300,7 +315,7 @@ function filesView() {
   }).join('') : ''
   const ups = S.ups.map((u, i) => `<div class="row pad"><span>${esc(u.name)}</span><span class="tools"><span class="meta">${u.err ? esc(u.err) : u.done ? 'Done' : Math.floor(100 * u.sent / Math.max(1, u.total)) + ' %'}</span>${u.err || u.done ? '' : btn('upcancel', 'Cancel', String(i), 'start')}</span></div>`).join('')
   const pk = net.snap?.mode === 'pick' ? `<section class="panel q"><b>Choose the folder in the list, then use it.</b><div class="tools">${btn('pickhere', 'Use this folder', '', 'primary')}${btn('pickcancel', 'Cancel', '', 'start')}</div></section>` : ''
-  const ins = net.snap?.mode === 'inspect' ? `<section class="panel q"><b>${esc(net.snap?.status?.text || 'Pick a .cfw or .ue2 file and inspect it.')}</b><div class="tools">${btn('bkey', 'Inspect the selected file (RETURN)', 'ret', 'primary')}${btn('bkey', 'Back (LEFT)', 'left', 'start')}</div></section>` : ''
+  const ins = net.snap?.mode === 'inspect' ? `<section class="panel q"><b>${esc(net.snap?.status?.text || 'Pick a .cfw or .ue2 file and inspect it.')}</b><div class="tools">${btn('bkey', 'Inspect the selected file (RETURN)', 'ret', 'primary')}${btn('bkey', 'Back (ESC)', 'esc', 'start')}</div></section>` : ''
   return `${pk}${ins}<div class="drop">Drop files here to upload to ${esc(S.path || '/')} or <button data-a="upload">Choose files</button><input id="upload" type="file" multiple hidden></div>
  ${ups ? `<div class="panel">${ups}</div><p></p>` : ''}
  <div class="panel">${nav}${media || items || (L ? '<section>No files here.</section>' : '')}
@@ -361,6 +376,7 @@ function render() {
   const find = S.tab === 'F1' || S.tab === 'F7' ? `<input type="search" placeholder="Search the host" aria-label="Search the host" id="search" value="">` : S.tab === 'F5' && S.reg?.state === 'list' ? `<input type="search" placeholder="Search cores" aria-label="Search cores" id="search" value="${esc(S.search)}">${P.regTools(H)}` : ''
   const extra = S.tab === 'F3' && S.vols ? `<select aria-label="Drive" id="drive">${S.vols.map(x => `<option value="${esc(x.path)}" ${x.path === S.vol ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''
   $('main').innerHTML = banner() + `<div class="heading"><h1>${pages[S.tab]}<small>${count}</small></h1><div class="tools">${find}${extra}</div></div>` + body
+  quietToast()
 }
 
 // ---- dialogs -----------------------------------------------------------------------------------------------------
@@ -381,7 +397,9 @@ async function start(n) {                                          // the board'
 // The board's config overlay for an entry: its own RIGHT key, shown on both sides (boardDialog)
 function openConfigs(id) { const n = entry(id); if (n) { S.sel = id; S.cfgId = id; rowOp('config.list', n.name, index(id)) } }
 async function pickKey(id, key) {                                   // a key of the overlay for the row `id`: the cursor goes there first, then the key (the board's own order)
-  if (!(net.snap?.items || []).find(i => i.id === id)?.focused) { await board({ do: 'select', item: id }); await until(() => (net.snap?.items || []).find(i => i.id === id)?.focused) }
+  if (!(net.snap?.items || []).find(i => i.id === id)?.focused) {
+    if (!await board({ do: 'select', item: id }) || !await until(() => (net.snap?.items || []).find(i => i.id === id)?.focused)) return      // never the key on another row
+  }
   board({ do: 'key', key })
 }
 
@@ -399,8 +417,8 @@ async function action(a, n, el) {
     case 'usehere': useHere(); return
     case 'grant': return requestAccess()
     case 'expand': S.expanded = !S.expanded; return render()
-    case 'yes': case 'no': return answer(n, a).catch(fail)
-    case 'cancel': return call('POST', '/v1/ui/intent', { do: 'cancel', job: n }).catch(fail)
+    case 'yes': case 'no': return board({ do: 'answer', q: n, choice: a })
+    case 'cancel': return board({ do: 'cancel', job: n })
     case 'start': S.sel = n; return start(e)
     case 'configs': return openConfigs(n)
     case 'bcfg': { const [id, k] = n.split('\n'); return pickKey(id, k) }
@@ -418,7 +436,7 @@ async function action(a, n, el) {
     case 'bkey': return board({ do: 'key', key: n })
     case 'upcancel': { const u = S.ups[+n]; if (u && !u.done && !u.err) u.abort.cancel?.(); return }
     case 'bovgo': return boardRow(+n, true)
-    case 'bovstep': { const [i, k] = n.split('\n'); return boardRow(+i, false).then(() => board({ do: 'key', key: k })) }
+    case 'bovstep': { const [i, k] = n.split('\n'); return boardRow(+i, false).then(on => on && board({ do: 'key', key: k })) }
     case 'bovrow': case 'bovsel': return boardRow(+n, a === 'bovrow')                  // a row of an overlay: the board's own cursor keys to it (it skips headings by itself), then for Go its RETURN
     case 'bback': return board({ do: 'back' })
     case 'bpick': { const r = board({ do: 'activate', item: n }); if (net.snap?.modal?.cfg) r.then(ok => { if (ok) starting(entry(S.cfgId)?.name || '') }); return r }          // in the config list a pick is a start: the host is about to leave
@@ -437,7 +455,7 @@ async function action(a, n, el) {
 }
 function go(t) {
   if (t === S.tab && !S.cfgOpen) return
-  pendTab = { tab: t, t: Date.now() }
+  pendTab = { tab: t, t: Date.now() }; settleLater()
   S.tab = t; S.search = ''; S.error = null; if (!(t === 'F1' || t === 'F7')) S.expanded = false
   render(); window.scrollTo(0, 0)
   board({ do: 'open', target: OPEN[t] }).then(() => refresh())
@@ -452,13 +470,13 @@ async function boardRow(t, go) {
     const rows = net.snap?.modal?.rows || [], f = rows.findIndex(r => r.focused)
     let at = -1
     rows.forEach((r, i) => { if (r.name === name && !r.heading && (at < 0 || Math.abs(i - t) < Math.abs(at - t))) at = i })
-    if (at < 0 || f < 0) return
-    if (at === f) break
+    if (at < 0 || f < 0) return false
+    if (at === f) return go ? board({ do: 'key', key: 'ret' }) : true
     const sig = JSON.stringify(rows)
-    if (!await board({ do: 'key', key: at > f ? 'down' : 'up' })) return
-    if (!await until(() => JSON.stringify(net.snap?.modal?.rows || []) !== sig, 4000)) return
+    if (!await board({ do: 'key', key: at > f ? 'down' : 'up' })) return false
+    if (!await until(() => JSON.stringify(net.snap?.modal?.rows || []) !== sig, 4000)) return false
   }
-  if (go) return board({ do: 'key', key: 'ret' })
+  return false
 }
 async function reorder(id, target, after) {                           // a drag: the board's own move up/down, one step at a time, each when the board has made the one before
   const from = index(id), to0 = index(target)
@@ -519,7 +537,7 @@ async function uploads(files) {
     for (;;) {
       try { await upload(target, f, (a, b) => { u.sent = a; u.total = b; render() }, u.abort, over); u.done = true; break } catch (e) {
         if (e.status === 409 && !over && await new Promise(ok => { modal('Replace ' + f.name + '?', '<p>A file of this name is on the drive.</p>', 'Replace', () => ok(true)); dialog.addEventListener('close', () => ok(false), { once: true }) })) { over = true; continue }
-        u.err = e.status === -1 ? 'Cancelled.' : e.status === 409 ? 'Kept the file on the board.' : e.status === 507 ? 'The medium is full.' : e.status === 413 ? 'Too large for this folder.' : e.why
+        u.err = e.status === -1 ? 'Cancelled.' : e.status === 423 && /refused/.test(e.why) ? 'Cancelled on the board.' : e.status === 409 ? 'Kept the file on the board.' : e.status === 507 ? 'The medium is full.' : e.status === 413 ? 'Too large for this folder.' : e.why
         break
       }
     }
@@ -560,7 +578,7 @@ document.onchange = e => {
   if (id === 'txu') return e.target.files[0] && hostUpdate(e.target.files[0])
   if (id === 'regfilter') { S.regFilter = value; return render() }
   if (id === 'drive') return cdTo(value)
-  if (id === 'boot') board({ do: 'set', item: 'settings.boot', value }, 'Power on: ' + value)
+  if (id === 'boot') return board({ do: 'set', item: 'settings.boot', value }, 'Power on: ' + value)
 }
 document.onkeydown = e => {
   if (dialog.open) return
@@ -620,7 +638,7 @@ on('taken', () => { if (dialog.open) dialog.close(); boardDialog(); render(); if
 on('auth', () => { S.menu = S.vols = S.list = null; if (net.token) refresh(); render() })
 on('grant', () => render())
 on('snap', m => { syncBoard(); if (m.rev !== lastRev) { lastRev = m.rev; if (waitFor && waitFor.menu === null) { waitFor = null; refresh() } else if (!dialog.open && (S.tabChanged || !S.menu)) later(); S.tabChanged = false }; boardDialog(); render(); poll() })
-on('toast', m => toast(m.text))
+on('toast', m => setTimeout(() => toast(m.text), 300))               // the state that belongs to the note follows it by a moment: a note that a dialog or a panel then shows is not repeated
 on('closed', () => later())
 on('job', () => { if (S.tab === 'F5' || S.tab === 'F3' || S.tab === 'F1' || S.tab === 'F7') later() })
 document.addEventListener('visibilitychange', () => { if (!document.hidden) probe() })

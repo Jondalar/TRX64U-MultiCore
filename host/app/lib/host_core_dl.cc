@@ -1064,23 +1064,34 @@ void hc_dl_resume(void)
 // ---- T360: the page's F5 --------------------------------------------------------------------------------------------------------------------------
 // The page uses the same client and the same rows as the board's F5 (this file's state), on the UI task, whatever view the board shows. Not while the board is on F5 itself (the
 // caller checks): one list, one reader. The client is held while the page needs it and let go by hc_dl_web_close (the page leaves F5/F1, or hostapi_pass after a quiet time).
-bool hc_dl_web_open(bool read)
+// It never reads the registries: while they are read no remote intent is taken (owner() is "download"), which is right on F5, where the board's own keys are bound as well, and wrong
+// on F1 and F7, where the page only wants the installed versions (its clicks were refused for as long as the read ran). F5 reads, in its first view of a start and with R.
+bool hc_dl_web_open(void)
 {
-    if (g_rd) {
+    if (g_rd || g_rc) {
         return true;
     }
-    if (g_rc && g_state == HDL_LIST && !read) {
-        return true;
+    g_ask = HDQ_NONE;
+    g_note[0] = 0;
+    g_why[0] = 0;
+    g_nfailed = 0;
+    g_rc = reg_open(g_why, sizeof(g_why));
+    if (!g_rc) {
+        g_state = HDL_NOCLIENT;
+        if (!g_why[0]) {
+            copy(g_why, sizeof(g_why), "The registry client could not be loaded.");
+        }
+        return false;
     }
-    if (g_rc) {
-        load(read);
-        return true;
+    g_rc->set_watch(&g_w);
+    if (g_rc->index_kept()) {
+        g_state = HDL_LIST;
+        clamp();
+    } else {
+        g_state = HDL_NOINDEX;
+        copy(g_why, sizeof(g_why), "The registries were not read yet.");
     }
-    load(false);                                                  // the kept list at once; the first open of a start reads behind it
-    if (read && g_rc && !g_rd) {
-        load(true);
-    }
-    return g_rc != 0;
+    return true;
 }
 
 void hc_dl_web_close(void)

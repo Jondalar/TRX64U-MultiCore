@@ -392,7 +392,7 @@ class UiWsConn : public HostWs {
 public:
     UicClient *c;
     WebnetPage page;                     // T360 D14: one page at a time
-    UiWsConn() : HostWs(true), c(0) { page.epoch = 0; page.told = false; }
+    UiWsConn() : HostWs(true), c(0) { page.epoch = page.drop = 0; page.told = false; }
     int handle(const char *msg, int n, char *out, int cap) { return webnet_page_gone(&page) ? 0 : webnet_ui_handle(c, msg, n, out, cap); }
     int next(char *out, int cap)
     {

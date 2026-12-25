@@ -811,11 +811,12 @@ def run_overlays(e, pw, P):
         r = P.activate_on_tabs("settings.esp")
         if r.get("r") == "taken":
             P.step("the inspect pick: the board's note and keys show on the page", "ov-inspect", pgs=("A", "C"), ok=lambda v, b: b.get("mode") == "inspect")
-            for _ in range(4):                                         # "<-" (the C64's BACK key, not the cursor key LEFT) goes up a folder first and leaves the pick at the top
-                P.key("larrow", 1200)
-                if P.board().get("mode") != "inspect":
-                    break
-            P.step("LEFT at the board leaves it on both", "ov-inspect-closed", ok=lambda v, b: b.get("mode") != "inspect")
+            P.key("larrow", 1200)                                       # "<-" (the C64's BACK key; the cursor key LEFT only goes up a folder, at the top it does nothing)
+            P.step("<- at the board leaves it on both", "ov-inspect-closed", ok=lambda v, b: b.get("mode") != "inspect")
+            if P.activate_on_tabs("settings.esp").get("r") == "taken":
+                P.settle(ok=lambda v, b: b.get("mode") == "inspect")
+                P.clicktext("A", "section.q", "Back (ESC)")
+                P.step("Back on the page leaves it on both", "ov-inspect-closed-page", ok=lambda v, b: b.get("mode") != "inspect")
         else:
             row("inspect pick", True, "SKIP: %s" % r)
     # the start panel (name, bar, text): the page shows the board's job as the panel while a core is copied and started (the host leaves at the hand-over: this is the last state seen)

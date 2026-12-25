@@ -1169,7 +1169,6 @@ static void web_ops()
 {
     static const char *MENU = "default=1\ncore=/SD/a.cor|Alpha|aa|100|7|1\ncore=/SD/b.cor|Beta|bb|200|8|2\ncore=/SD/c.cor|Gamma|cc|300|9|3\n";
     hc_cfg_reset(MENU);
-    auto rev = [] { return std::to_string(webapi_menu_rev(&hc_cfg())); };
     auto id = [](int i) { char b[16]; webapi_entry_id(&hc_cfg(), i, b); return std::string(b); };
     auto names = [] { std::string o; for (int i = 0; i < hc_cfg().n; i++) o += std::string(i ? "," : "") + hc_cfg().e[i].name; return o; };
     auto op = [](const std::string &item, const std::string &args) { return submit(("{\"do\":\"op\",\"item\":\"" + item + "\",\"args\":" + args + "}").c_str()); };
@@ -1193,7 +1192,7 @@ static void web_ops()
 
 // T360: the page's F5 and F8 through the service: a fake of the app's models (HostWebModel); the questions, the jobs, the bridge from a network task
 static struct { bool updated; std::string upd_path; bool open, closed; } W;
-static bool w_open(bool) { W.open = true; return true; }
+static bool w_open(void) { W.open = true; return true; }
 static void w_close(void) { W.open = false; W.closed = true; }
 static bool w_is_open(void) { return W.open; }
 static int w_json(char *o, int c) { return snprintf(o, c, "{\"state\":\"list\",\"rows\":[]}"); }
@@ -1283,7 +1282,7 @@ static void web_reg_sys()
     // the bridge: the UI task reads directly; a network task queues and the pass answers; the settings list is the declaration with the model's values
     static char buf[32768];
     int st = 0, n = 0;
-    CHECK(hostapi_web_read(HWR_REGISTRY, "read=1", buf, sizeof(buf), &st, &n) && st == 200 && std::string(buf, n).find("\"state\":\"list\"") != std::string::npos && W.open);
+    CHECK(hostapi_web_read(HWR_REGISTRY, "", buf, sizeof(buf), &st, &n) && st == 200 && std::string(buf, n).find("\"state\":\"list\"") != std::string::npos && W.open);
     CHECK(hostapi_web_read(HWR_ROMS, "/SD/cores/a.cor", buf, sizeof(buf), &st, &n) && std::string(buf, n) == "{\"path\":\"/SD/cores/a.cor\"}");
     CHECK(hostapi_web_read(HWR_SETTINGS, "", buf, sizeof(buf), &st, &n) && st == 200 && std::string(buf, n).find("\"id\":\"settings.boot\"") != std::string::npos);
     g_ui = false;                                                                   // as a network task: queued, the UI task answers inside the wait

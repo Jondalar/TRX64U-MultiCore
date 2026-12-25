@@ -10,6 +10,7 @@ export function regFacts(h, R, file) {
   if (!R) return ''
   if (R.error || R.state === 'closed' || R.state === 'noclient') return row('Registry', `<small>${esc(R.why || 'not available')}</small>`)
   const r = regRow(R, file)
+  if (R.state === 'noindex' || R.state === 'gate') return row('Registry', '<small>Not read yet (F5 reads it)</small>')
   if (!r) return R.rows ? row('Registry', '<small>Not from a registry</small>') : row('Registry', '<small>Reading…</small>')
   return row('Registry', esc(R.sources?.[r.src]?.name || r.origin || '—')) + row('Installed', esc(r.installed || '—')) + row('In the registry', esc(r.version || '—')) +
     row('State', esc(markName[r.mark] ?? r.mark)) + (r.size ? row('Package', h.size(r.size)) : '') + (R.time ? `<div class="meta">Registries read ${when(R.time)}</div>` : '')
@@ -42,7 +43,7 @@ export function regView(h) {
   if (R.state !== 'list') return '<section class="panel"><h2>Loading…</h2></section>'
   const q = S.search.toLowerCase(), f = S.regFilter || ''
   const list = R.rows.filter(r => (!q || r.name.toLowerCase().includes(q)) && (!f || (f === 'new' ? !r.installed && r.mark !== 'no source' : f === 'update' ? r.mark === 'update' : !!r.installed)))
-  if (!list.some(r => r.id === S.regSel)) S.regSel = list[0]?.id || ''
+  if (!R.rows.some(r => r.id === S.regSel)) S.regSel = list[0]?.id || ''       // the board's row stays the selected one, also when the filter hides it
   const n = R.rows.find(r => r.id === S.regSel)
   const busy = R.busy || (net_jobs(h).length > 0)
   const rows = list.map(r => `<tr data-reg="${esc(r.id)}" tabindex="0" class="${r.id === S.regSel ? 'selected' : ''}"><td><div class="machine">${esc(r.name)}${r.kind === 'host' ? '<span class="tag">Host</span>' : ''}</div></td>
@@ -55,7 +56,7 @@ export function regView(h) {
  ${n.src >= 0 ? btn('reginstall', n.mark === 'update' ? 'Update' : n.installed ? 'Reinstall' : 'Install', n.id, 'primary', busy) : '<p class="meta">No registry lists this core. Add its registry on the board (F8, Registries).</p>'}
  <div class="tools">${n.src >= 0 && n.kind === 'core' ? btn('regdown', 'Download only', n.id, '', busy) : ''}${n.installed && n.kind === 'core' ? btn('regremove', 'Remove', n.id, 'warn', busy) : ''}</div></section></aside>` : ''
   const bad = R.sources?.filter(s => !s.ok) || []
-  return `${bad.map(s => `<section class="panel"><span class="warn">${esc(s.name)} was not read: ${esc(s.why)}</span></section>`).join('')}${R.note ? `<p class="meta">${esc(R.note)}</p>` : ''}
+  return `${bad.map(s => `<section class="panel"><span class="warn">${esc(s.name)} was not read: ${esc(s.why)}</span></section>`).join('')}${R.note && R.note !== h.net.snap?.dl?.note ? `<p class="meta note">${esc(R.note)}</p>` : ''}
  <div class="layout"><div class="panel"><table><thead><tr><th>Core</th><th class="optional">Registry</th><th class="optional">Installed</th><th>State</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>
  ${!list.length ? '<section>No matching cores.</section>' : ''}</div>${aside}</div>
  <p class="meta">Registries read ${esc(when(R.time) || 'never')} ${btn('regread', 'Read again', '', 'plain', busy)} ${R.updates ? btn('regall', 'Update all (' + R.updates + ')', '', 'start', busy) : ''}</p>`
@@ -126,18 +127,17 @@ export function sysView(h) {
 }
 
 export async function sysAct(h, a, id) {
-  const { S, act, modal, toast, esc } = h
+  const { S, modal, esc } = h
   const it = S.set?.items.find(x => x.id === id) || h.net.snap?.items?.find(x => x.id === id)
   switch (a) {
-    case 'systab': h.S.sysTab = +id; h.render(); return h.board({ do: 'key', key: String(+id + 1) })
+    case 'systab': return h.board({ do: 'key', key: String(+id + 1) })
     case 'report': return h.download('/v1/report', 'trx64-report.txt')
     case 'hostupdate': return document.querySelector('#txu').click()
-    case 'setprev': { const r = await h.op(id).catch(h.fail); if (r) { toast(r.r === 'taken' ? '' : (r.why || '')); await h.after() } return }
-    case 'setgo': { const r = await h.call('POST', '/v1/ui/intent', { do: 'activate', item: id }).catch(h.fail); if (r) { toast(r.why || ''); await h.after() } return }
+    case 'setprev': { if (await h.board({ do: 'op', item: id })) await h.after(); return }
+    case 'setgo': { if (await h.board({ do: 'activate', item: id })) await h.after(); return }
     case 'bop': return h.board({ do: 'op', item: id })
     case 'setval': return modal(it.title, `<input aria-label="${esc(it.title)}" value="${esc(it.value)}">`, 'Save', async v => {
-      const r = await h.call('POST', '/v1/ui/intent', { do: 'set', item: id, value: v }).catch(h.fail)
-      if (r) { toast(r.r === 'taken' ? 'Saved' : (r.why || 'Not saved')); await h.after() }
+      if (await h.board({ do: 'set', item: id, value: v }, 'Saved')) await h.after()
     })
   }
 }

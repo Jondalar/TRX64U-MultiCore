@@ -25,6 +25,10 @@ def intent(obj):
     return json.load(urllib.request.urlopen(r))
 
 
+def fault(how):
+    urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:%d/v1/mock/fault" % port, json.dumps({"fault": how}).encode(), {"X-Trx-Token": "mocktoken", "Content-Type": "application/json"})).read()
+
+
 def check(name, ok, what=""):
     print("%-58s %s %s" % (name, "PASS" if ok else "FAIL", what), flush=True)
     if not ok:
@@ -175,6 +179,28 @@ try:
             check("the inspect pick shows the board's note and its keys (%d)" % width, waitfor(pw, lambda: "Pick a .cfw or .ue2" in T() and pw.eval("A", "!![...document.querySelectorAll('section.q button')].find(b => b.textContent.includes('Inspect'))")))
             open(os.path.join(OUT, "ov-inspect-%d.png" % width), "wb").write(pw.shot("A"))
             intent({"do": "op", "item": "mock.open", "args": {"ov": "reset"}})
+            # an intent that the board refuses, one that gets no answer and one that is answered late: the page goes back to the board's row and tab, and says why
+            pw.press("A", "F1")
+            waitfor(pw, lambda: state()["screen"] == "menu")
+            time.sleep(1)
+            here = "[...document.querySelectorAll('tr[data-id]')].findIndex(r => r.classList.contains('selected'))"
+            for how, note in (("refused", "reading the registries"), ("lost", "does not answer"), ("late", "")):
+                at = state()["focus"]
+                to = 1 if at == 2 else 2
+                fault(how)
+                pw.click("A", "tr[data-id]:nth-child(%d)" % (to + 1))
+                if how == "late":
+                    time.sleep(3.4)
+                    check("a select that is not answered does not leave the page on its own row (%d)" % width, pw.eval("A", here) == at == state()["focus"], "page %s board %s" % (pw.eval("A", here), state()["focus"]))
+                    check("... and its late answer moves both (%d)" % width, waitfor(pw, lambda: pw.eval("A", here) == to == state()["focus"]))
+                else:
+                    ok = waitfor(pw, lambda: note in T())
+                    check("a select that is %s: the page says so and shows the board's row (%d)" % (how, width), ok and pw.eval("A", here) == at == state()["focus"], "page %s board %s" % (pw.eval("A", here), state()["focus"]))
+            fault("refused")
+            pw.click("A", "nav button[data-n=F3]")
+            time.sleep(1)
+            check("a tab the board refuses is not shown (%d)" % width, state()["screen"] == "menu" and "F1" in pw.eval("A", "document.querySelector('nav button.active').textContent"))
+            pw.log()                                                                       # the refused and the lost one are in the browser's log by design
             # ONE page at a time (D14): a second browser takes over, the first says so and stops, "Use it here" takes it back
             pw.open("B", width)
             check("a second page takes over: the first says it is open on another device (%d)" % width, waitfor(pw, lambda: "open on another device" in pw.text("A")) and "open on another device" not in pw.text("B"))

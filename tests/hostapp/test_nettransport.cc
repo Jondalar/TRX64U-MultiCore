@@ -84,6 +84,8 @@ struct Conn {
     std::atomic<bool> release{false};
     std::string sent;
     std::atomic<bool> closed{false};
+    std::atomic<bool> ended{false};  // our side ended (FIN) before the close
+    std::atomic<bool> reset{false};  // closed with bytes of the client unread: lwIP sends a reset, the answer is lost
 };
 static std::mutex g_cm;
 static std::condition_variable g_ccv;
@@ -137,7 +139,14 @@ ssize_t shim_send(int fd, const void *buf, size_t n, int)
     c->sent.append((const char *)buf, n);
     return (ssize_t)n;
 }
-int shim_close(int fd) { conn_of(fd)->closed = true; return 0; }
+int shim_close(int fd)
+{
+    Conn *c = conn_of(fd);
+    c->reset = c->pos < c->in.size();
+    c->closed = true;
+    return 0;
+}
+int shim_shutdown(int fd, int) { conn_of(fd)->ended = true; return 0; }
 }
 
 static Conn *connect(const std::string &in, size_t trickle = 1000, bool hold = false, const std::string &later = "", unsigned ms_per_recv = 0)
@@ -372,8 +381,20 @@ int main(void)
         CHECK(wait_for([] { return g_reqs.back() == "GET /slow "; }));
         Conn *full = connect(get("/n"));
         CHECK(done(full) && starts(full->sent, "HTTP/1.1 503") && full->sent.find("ok") == std::string::npos);
+        CHECK(full->ended && !full->reset);                       // T360: its request was read before the close, so the 503 reaches the client and no reset does
+        // T360: a request that comes while the slots are taken waits for the one that ends (it was refused at once)
+        Conn *next = connect(get("/n"));
+        usleep(100000);
+        CHECK(!next->closed && next->sent.empty());
         g_gate = true;
         CHECK(done(slow) && starts(slow->sent, "HTTP/1.1 200"));
+        CHECK(done(next) && starts(next->sent, "HTTP/1.1 200"));
+        // T360: a browser's spare connection (nothing sent) gives its slot to a request
+        Conn *spare = connect("", 1000, true);
+        usleep(50000);
+        CHECK(!spare->closed);
+        Conn *req = connect(get("/n"));
+        CHECK(done(req) && starts(req->sent, "HTTP/1.1 200") && done(spare) && spare->sent.empty());
         w1->release = true;
         w2->release = true;
         CHECK(done(w1) && done(w2) && wait_for([] { return g_ws_opened == g_ws_closed; }));

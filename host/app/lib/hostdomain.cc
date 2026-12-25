@@ -1818,11 +1818,9 @@ static int web_read_now(int kind, const char *q, char *out, int cap, int *status
     if (kind != HWR_REGISTRY || !g_wm->reg_open) {
         return web_err(out, cap, status, 404, "No such read.");
     }
-    char rd[8];
-    const bool read = webapi_qfield(q, "read", rd, sizeof(rd)) && !strcmp(rd, "1");
-    const bool board_f5 = g_wm->view_busy && g_wm->view_busy();          // the board's own F5 owns the client: the page reads its list and never starts a read of its own there
-    if (!board_f5 && (read || !g_wm->reg_is_open())) {
-        g_wm->reg_open(read);
+    const bool board_f5 = g_wm->view_busy && g_wm->view_busy();          // the board's own F5 owns the client: the page shows its list
+    if (!board_f5 && !g_wm->reg_is_open()) {
+        g_wm->reg_open();
     }
     g_reg_last = g_plat.now_ms ? g_plat.now_ms() : 0;
     return g_wm->reg_json(out, cap);

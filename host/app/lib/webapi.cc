@@ -20,20 +20,12 @@ static unsigned rev_head(int boot, int def, int n)
     return (h ^ (unsigned)n) * 16777619u;
 }
 
-unsigned webapi_menu_rev(const BootCfg *c)
-{
-    unsigned h = rev_head(c->boot, c->def, c->n);
-    for (int i = 0; i < c->n; i++) {
-        h = fnv(fnv(h, c->e[i].name), c->e[i].path);
-    }
-    return h;
-}
-
 unsigned webapi_snap_rev(const WebSnapshot *s)
 {
     unsigned h = rev_head(s->boot, s->def, s->n);
     for (int i = 0; i < s->n; i++) {
-        h = fnv(fnv(h, s->name[i]), s->path[i]);
+        h = fnv(fnv(fnv(h, s->name[i]), s->path[i]), s->state[i]);
+        h = (h ^ ((unsigned)s->configs[i] * 2 + (s->startable[i] ? 1 : 0))) * 16777619u;
     }
     return h;
 }
