@@ -1207,7 +1207,7 @@ int hc_dl_web_live(char *out, int cap)
     HcDlView v;
     hc_dl_view(&v);
     ok = ok && json_put_string(out, cap, &p, v.note) && json_put(out, cap, &p, ",\"title\":") && json_put_string(out, cap, &p, v.ptitle) && json_put(out, cap, &p, ",\"step\":") &&
-         json_put_string(out, cap, &p, v.pstep) && json_put(out, cap, &p, ",\"bytes\":") && json_put_string(out, cap, &p, v.pbytes) && json_put(out, cap, &p, ",\"pct\":") &&
+         json_put_string(out, cap, &p, v.pstep) && json_put(out, cap, &p, ",\"what\":") && json_put_string(out, cap, &p, v.pwhat) && json_put(out, cap, &p, ",\"bytes\":") && json_put_string(out, cap, &p, v.pbytes) && json_put(out, cap, &p, ",\"pct\":") &&
          json_put_string(out, cap, &p, v.ppct) && json_put(out, cap, &p, "}");
     return ok ? p : -1;
 }

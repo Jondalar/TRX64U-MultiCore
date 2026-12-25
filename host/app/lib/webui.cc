@@ -1,4 +1,5 @@
 #include "webui.h"
+#include "webapi.h"
 #include "videomode.h"
 #include "hostvideo.h"
 #include "bugreport.h"
@@ -48,6 +49,7 @@ static void snap_give(void) { }
 
 static WebSnapshot *g_snap;                // T347 D6: ~60 KB with 256 entries: from the heap at the first publish
 static volatile bool g_snap_valid;
+static volatile unsigned g_menu_rev;       // the revision of the menu list the page reads (webapi_snap_rev), kept for the UI service's snapshot
 static WebCmd g_cmd;
 static volatile bool g_cmd_waiting;
 static char g_note[96];
@@ -78,8 +80,11 @@ void web_publish(const WebSnapshot *s)
     }
     snap_copy(g_snap, s);
     g_snap_valid = true;
+    g_menu_rev = webapi_snap_rev(s);
     snap_give();
 }
+
+unsigned web_menu_rev(void) { return g_menu_rev; }
 
 bool web_take(WebCmd *out)
 {

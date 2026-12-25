@@ -40,6 +40,7 @@ struct Dlg {
     char pick_label[PICK_MAX][60];
     char pick_badge[PICK_MAX][40];
     char pick_msg[96];
+    int pick_tone;                      // HcTone of pick_msg: the page takes the colour the board has
     bool pick_cfg, pick_armed;
     bool entry_secret;
     int pick_n, pick_sel;
@@ -574,11 +575,12 @@ public:
         char tmp[200];
         w.ks("screen", pg.id);
         w.ks("title", pg.title);
+        w.ku("mrev", web_menu_rev());                                      // the boot menu's revision: the page reads the list again when it changes (no polling)
         if (pg.view == HVW_SET) {
             w.ki("tab", g_m->set_tab());                                   // T360 D13: F8's tab, so the page shows the board's
         }
         if (pg.view == HVW_DOWNLOAD && g_wm && g_wm->reg_live) {           // F5: the board's own row, question, note and bar
-            char lv[640];
+            char lv[1024];
             const int ln = g_wm->reg_live(lv, sizeof(lv));
             if (ln > 0) {
                 w.sep();
@@ -829,7 +831,10 @@ public:
             w.ks("kind", "pick");
             w.ks("title", g_dlg.pick_title);
             if (g_dlg.pick_hint[0]) w.ks("hint", g_dlg.pick_hint);
-            if (g_dlg.pick_msg[0]) w.ks("msg", g_dlg.pick_msg);
+            if (g_dlg.pick_msg[0]) {
+                w.ks("msg", g_dlg.pick_msg);
+                w.ki("tone", g_dlg.pick_tone);
+            }
             if (g_dlg.pick_cfg) w.kb("cfg", true);
             if (g_dlg.pick_armed) w.kb("armed", true);
             w.close('}');
@@ -1945,6 +1950,14 @@ void hostapi_pump()
     g_in_pump = false;
 }
 
+void hostapi_progress()
+{
+    if (g_up && !g_in_pump) {
+        uic_note(&g_svc);                                     // a step of a long job changed what the board shows: the snapshot is built again
+    }
+    hostapi_pump();
+}
+
 void hostapi_waiting()
 {
     if (!g_up) {
@@ -2097,11 +2110,12 @@ void hostapi_pick(const char *title, const char *const *labels, int n, int sel, 
     g_dlg.pick_cfg = false;
     g_dlg.pick_armed = false;
     g_dlg.pick_msg[0] = 0;
+    g_dlg.pick_tone = 0;
     memset(g_dlg.pick_badge, 0, sizeof(g_dlg.pick_badge));
     if (g_up) uic_note(&g_svc);
 }
 
-void hostapi_pick_cfg(const char *const *badges, const char *msg, bool armed)
+void hostapi_pick_cfg(const char *const *badges, const char *msg, int tone, bool armed)
 {
     if (g_dlg.kind != DK_PICK) {
         return;
@@ -2109,6 +2123,7 @@ void hostapi_pick_cfg(const char *const *badges, const char *msg, bool armed)
     g_dlg.pick_cfg = true;
     g_dlg.pick_armed = armed;
     snprintf(g_dlg.pick_msg, sizeof(g_dlg.pick_msg), "%s", msg ? msg : "");
+    g_dlg.pick_tone = tone;
     for (int i = 0; i < g_dlg.pick_n; i++) {
         snprintf(g_dlg.pick_badge[i], sizeof(g_dlg.pick_badge[i]), "%s", badges && badges[i] ? badges[i] : "");
     }

@@ -44,6 +44,7 @@ function toast(text) {
   clearTimeout(timer); $('#toast').textContent = text
   timer = setTimeout(() => $('#toast').textContent = '', 4200)
 }
+const tone = (t, none) => t >= 5 ? 'warn' : t === 4 ? 'warn' : t === 3 ? 'ok' : t === 2 ? 'meta' : none          // HcTone of the board: 3 ok (the board's cyan), 4 warn, 5 bad
 function fail(e) { toast(e.status === 0 ? 'The host does not answer.' : (e.why || 'Failed')) }       // a declaration: the helper object H at the top names it before this line runs
 
 // What an intent answered: r is taken, asked (a question is open at the board and here), refused, blocked, gone, busy or bad.
@@ -70,12 +71,7 @@ async function followStep() {
   if (!w) return
   const age = Date.now() - w.t
   if (age > 6000 || (w.menu === null && age > 1500)) { waitFor = null; return refresh() }
-  if (w.menu !== null && net.conn === 'online') {
-    try {
-      const m = await get('/v1/web/menu')
-      if (waitFor === w && m.rev !== w.menu) { waitFor = null; return refresh() }
-    } catch (e) {}
-  }
+  if (w.menu !== null && net.snap && net.snap.mrev !== undefined && net.snap.mrev !== w.menu) { waitFor = null; return refresh() }      // the revision comes in the WebSocket's snapshot: no request
   if (waitFor === w) followT = setTimeout(followStep, 500)
 }
 
@@ -107,6 +103,7 @@ function syncBoard() {
   if (b.tab !== undefined) S.sysTab = b.tab
   if (pendSel && (Date.now() - pendSel.t > 2000 || pendSel.tab !== S.tab)) pendSel = null
   const k = focusIndex()
+  if (S.menu && b.mrev !== undefined && b.mrev !== S.menu.rev && !S.menuStale && !waitFor && (S.tab === 'F1' || S.tab === 'F7')) { S.menuStale = true; later() }
   if ((S.tab === 'F1' || S.tab === 'F7') && S.menu && k >= 0) {
     const e = S.menu.entries[k], t = board_rows().rows.find(r => r.focused)
     if (e && t && e.name === t.title) { if (!pendSel || pendSel.id === e.id) { S.sel = e.id; pendSel = null } }
@@ -153,14 +150,14 @@ function boardDialog() {
   if (sj && !net.starting) starting((sj.title || '').replace(/^Starting\s*/i, ''))            // a core started from either side (the list's Start, a key at the board): the page expects the host to leave
   if (!bd) { bd = document.createElement('dialog'); bd.className = 'manager'; bd.id = 'bd'; document.body.append(bd); bd.addEventListener('cancel', e => { e.preventDefault(); const k = net.snap?.modal; board(!k || k.kind === 'overlay' ? { do: 'key', key: 'esc' } : { do: 'back' }) }) }        // an overlay owns the keys: its ESC, not the global back
   if (!m || b.hold || net.conn !== 'online' || net.taken) { if (bd.open) bd.close(); bdSig = ''; sentTexts.clear(); ownVal = undefined; return }                 // b.hold: the board's page says the browser works on it (the editor, an upload): the page shows that itself
-  const sig = JSON.stringify([m.kind, m.title, m.lines, m.hint, m.msg, m.bar, m.pct, m.sub, m.typed === undefined ? null : 1, m.kind === 'overlay' ? [m.ov, m.rows, m.first, m.total, m.footer, m.masked, m.tone] : m.kind === 'pick' ? [m.armed, (b.items || []).map(i => i.title + i.focused + (i.badge || ''))] : ''])
+  const sig = JSON.stringify([m.kind, m.title, m.lines, m.hint, m.msg, m.bar, m.pct, m.sub, m.typed === undefined ? null : 1, m.kind === 'overlay' ? [m.ov, m.rows, m.first, m.total, m.footer, m.masked, m.tone] : m.kind === 'pick' ? [m.armed, m.tone, (b.items || []).map(i => i.title + i.focused + (i.badge || ''))] : ''])
   const typedNow = m.typed ?? ''
   if (sig === bdSig) { takeBoardText(bd.querySelector('input'), typedNow); return }
   bdSig = sig
   let h = `<h2>${esc(m.title || '')}</h2>`
   if (m.sub) h += `<p class="meta">${esc(m.sub)}</p>`
   for (const l of m.lines || []) h += l ? `<p>${esc(l)}</p>` : ''
-  if (m.msg && m.kind !== 'overlay') h += `<p class="warn">${esc(m.msg)}</p>`
+  if (m.msg && m.kind !== 'overlay') h += `<p class="${tone(m.tone, 'warn')}">${esc(m.msg)}</p>`      // a message the board gave a tone takes its colour; a refusal without one is a warning
   if (m.bar >= 0 && m.kind === 'progress') h += `<progress value="${m.bar}" max="100"></progress> <span class="meta">${esc(m.pct || '')}</span>`
   if (m.typed !== undefined) h += `<input id="bdtext" ${m.secret ? 'type="password" placeholder="' + (m.masked || 0) + ' characters on the board"' : ''} aria-label="${esc(m.title || 'Text')}" autocomplete="off" value="${m.secret ? '' : esc(typedNow)}">`
   if (m.kind === 'overlay') {                                         // the rows as F8 draws its own: name at the left, the value at the right, the focused row marked as in the lists
@@ -170,7 +167,7 @@ function boardDialog() {
     h += '<div class="ovlist">' + (m.rows || []).map((r, i) => r.heading ? `<div class="label">${esc(r.name)}</div>`
       : `<div class="row ovr ${r.focused ? 'selected' : ''} ${r.enabled === false ? 'off' : ''}" data-bov="${i}" data-act="${r.act || 0}"><span class="nm">${esc(r.name)}${tg(r)}</span>${val(r, i)}</div>`).join('') + '</div>'
     if (m.total > (m.rows || []).length) h += `<p class="meta">${m.first + 1}-${m.first + (m.rows || []).length} of ${m.total}</p>`
-    if (m.msg) h += `<p class="ovmsg ${m.tone >= 4 ? 'warn' : 'meta'}">${esc(m.msg)}</p>`
+    if (m.msg) h += `<p class="ovmsg ${tone(m.tone, 'meta')}">${esc(m.msg)}</p>`
   }
   if (m.kind === 'pick') h += (b.items || []).map(i => {
     const special = SPECIAL_ROW.test(i.title) || /patch/i.test(i.badge || '') || (i.badge && i.badge !== 'auto'), cfgRow = m.cfg && !special && !/^(No config)$/.test(i.title)
@@ -263,7 +260,7 @@ function menuView() {
     const i = index(c.id), st = ['ready', 'ok', 'hash ok'].includes(c.state.toLowerCase()) ? '<span class="ready">Ready</span>' : `<span class="${c.state === 'missing' ? 'warn' : ''}">${esc(c.state[0].toUpperCase() + c.state.slice(1))}</span>`
     return `<tr data-id="${esc(c.id)}" tabindex="0" class="${c.id === S.sel ? 'selected' : ''}">
  <td class="order">${edit ? '<span class="grip" title="Drag to reorder">⠿</span>' : ''}<small class="optional">${String(i + 1).padStart(2, '0')}</small></td>
- <td><div class="machine">${icon(c)}${esc(c.name)}${c.id === m.def ? '<span class="tag">Default</span>' : ''}</div></td>
+ <td><div class="machine">${icon(c)}<span class="nm">${esc(c.name)}</span>${c.id === m.def ? '<span class="tag">Default</span>' : ''}</div></td>
  <td>${c.configs ? btn('configs', esc(cfgLabel(c)), c.id, 'cfg') : '<small>No config</small>'}</td><td class="meta optional">${esc(P.regRow(S.reg, c.file)?.installed || '—')}</td>
  <td class="optional statuscell">${st}</td>
  <td>${edit ? btn('up', '↑', c.id, 'start', i === 0) + btn('down', '↓', c.id, 'start', i === m.entries.length - 1) : btn('start', '▶ Start', c.id, 'start', !c.startable)}</td></tr>`
@@ -320,7 +317,7 @@ function banner() {
     if (dl.ask === 'ask') h += `<section class="panel q" role="alert"><b>${esc(dl.note)}</b><div class="tools">${btn('dlkey', 'Yes', 'ret', 'warn')}${btn('dlkey', 'No', 'esc')}</div></section>`
     else if (dl.ask === 'home') h += `<section class="panel q" role="alert"><b>${esc(dl.note)}</b><div class="tools">${btn('dlkey', '◂', 'left', 'start')}${btn('dlkey', '▸', 'right', 'start')}${btn('dlkey', 'Use this drive', 'ret', 'primary')}${btn('dlkey', 'Cancel', 'esc')}</div></section>`
     else if (dl.note && !dl.busy && !dl.reading) h += `<section class="panel q"><span>${esc(dl.note)}</span></section>`
-    else if (dl.busy || dl.reading) h += `<section class="panel q"><span>${esc(dl.title || (dl.reading ? 'Reading the registries' : 'Working'))} · ${esc(dl.step || '')} ${esc(dl.bytes || '')}</span> <progress ${dl.pct ? `value="${parseInt(dl.pct)}" max="100"` : ''}></progress>${btn('dlkey', 'Cancel', 'esc', 'start')}</section>`
+    else if (dl.busy || dl.reading) h += `<section class="panel q"><span>${esc([dl.title || (dl.reading ? 'Reading the registries' : 'Working'), dl.step, dl.what, dl.bytes].filter(Boolean).join(' · '))}</span> <progress ${dl.pct ? `value="${parseInt(dl.pct)}" max="100"` : ''}></progress>${btn('dlkey', 'Cancel', 'esc', 'start')}</section>`
   }
   for (const j of jobs) {
     h += `<section class="panel q"><span>${esc(j.title || j.kind)} · ${esc(j.step || j.phase)}</span> <progress ${j.total ? `value="${j.done}" max="${j.total}"` : ''}></progress>${j.cancelable ? btn('cancel', 'Cancel', j.id, 'start') : ''}</section>`
@@ -330,7 +327,7 @@ function banner() {
 
 function stateView() {
   const g = net.grant
-  if (net.taken) return `<section class="panel"><h2>The page is open on another device.</h2><p>The board takes one page at a time. Nothing is lost; the other page keeps working.</p><p>${btn('usehere', 'Use it here', '', 'primary')}</p></section>`
+  if (net.taken) return `<section class="panel taken"><h2>The page is open on another device.</h2><p>The board takes one page at a time. Nothing is lost; the other page keeps working.</p><p>${btn('usehere', 'Use it here', '', 'primary')}</p></section>`
   if (net.conn === 'offline') return `<section class="panel"><h2>Host unreachable. Check power and the network, then retry.</h2><p>${btn('retry', 'Retry', '', 'start')}</p></section>`
   if (net.conn === 'away') {
     return `<section class="panel"><h2>${net.startName ? esc(net.startName) + ' runs.' : 'A core runs.'} The host is away.</h2><p>The core has its own page at this address. This page comes back by itself when the host is back (power cycle, or F8 on the board).</p><p><a href="/">Open the core's page →</a></p></section>`

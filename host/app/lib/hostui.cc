@@ -1890,6 +1890,7 @@ static void dl_paint(void *)
         update_download();
     }
     trx_lv_handler();
+    hostapi_progress();                                           // the page's snapshot follows the bar: the install runs inside the UI task
 }
 static bool dl_abort(void *) { return abort_key(); }
 static void dl_update_txu(void *, const char *path);
@@ -2949,7 +2950,7 @@ static void wifi_pick_show(const HcWifiPick &p, bool fresh)
         for (int i = 0; i < p.n && i < HCW_PICK_MAX; i++) {
             badges[i] = p.item[i].c[0] ? p.item[i].c : p.item[i].b;       // "auto", or what a patch row says ("Patch", why it is greyed)
         }
-        hostapi_pick_cfg(badges, p.msg, hc_cfgov().ask != 0);
+        hostapi_pick_cfg(badges, p.msg, p.msgtone, hc_cfgov().ask != 0);
         if (fresh) {
             TrxPage page(oc_root);
             oc_fill(p);

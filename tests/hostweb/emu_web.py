@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """T360 D13: the host's web page against the real host application in ue2emu (with its network), proof with PAIRS: board and page are ONE operation with TWO displays.
 
-    tests/hostweb/emu_web.py <hostapp_emu.elf> <registry.u2a> <out dir> [--kit DIR] [--cor LARGE.cor]
+    tests/hostweb/emu_web.py <hostapp_emu.elf> <registry.u2a> <out dir> [--kit DIR] [--cor LARGE.cor] [--settings-cors A.cor,B.cor]
 
 One page session of a headless browser (tests/hostweb/pwrig.py, on the builder) stays open and is clicked; at every step the board's screen (the emulator's png) and the page are joined
 side by side in <out>/pairs/*.png, and both must show the same tab, row, folder, text and dialog (the board's snapshot against the page's DOM). One row per scenario in
@@ -42,8 +42,8 @@ def row(name, ok, evidence):
 
 
 class Emu:
-    def __init__(self, tag, flash, stick, screen="480p60", cordir=None):
-        self.wport, self.cport, self.tag = free_port(), free_port(), tag
+    def __init__(self, tag, flash, stick, screen="480p60", cordir=None, wport=None):
+        self.wport, self.cport, self.tag = wport or free_port(), free_port(), tag
         cmd = [EMU, "run", "--board", "c64u", "--caps", "24E40226", "--trx-io=on", "--icap", "--firmware", os.path.join(W, "hostapp_emu.elf"), "--roms", os.path.join(KIT, "roms"),
                "--flash", flash, "--usb-dir", stick, "--usb-dir-work", os.path.join(W, "usbwork-" + tag), "--headless", "--speed", "max", "--screen", screen,
                "--net", "user", "--hostfwd", "tcp:127.0.0.1:%d:80" % self.wport, "--control", "127.0.0.1:%d" % self.cport, "--max-seconds", "3000"]
@@ -223,7 +223,7 @@ PAGE_JS = """(() => {
   const nav = t('nav button.active'), bd = t('#bd[open]'), m = document.body.innerText.match(/upload to (\\S+)/)
   const rows = [...document.querySelectorAll('tr[data-id]')]
   return { tab: nav ? (nav.textContent.match(/F\\d/) || [''])[0] : '', conn: t('#conn')?.textContent || '',
-    sel: own(t('tr.selected[data-id] .machine')) || t('.row.selected[data-file]')?.dataset.file || t('tr.selected[data-reg]')?.dataset.reg || '',
+    sel: own(t('tr.selected[data-id] .machine .nm')) || t('.row.selected[data-file]')?.dataset.file || t('tr.selected[data-reg]')?.dataset.reg || '',
     idx: rows.findIndex(r => r.classList.contains('selected')), path: m ? m[1] : '', sys: t('.systabs button.active')?.dataset.n ?? '',
     dlg: bd ? (bd.querySelector('h2')?.textContent || '') : (t('section.q b')?.textContent || ''), typed: t('#bdtext')?.value ?? null,
     up: [...document.querySelectorAll('.panel .row.pad')].map(r => r.innerText.replace(/\\s+/g, ' ')).filter(x => /%|Done/.test(x)).join(' | ') } })()"""
@@ -269,6 +269,7 @@ class Proof:
         os.makedirs(os.path.join(OUT, "pairs"), exist_ok=True)
 
     src = "A"
+    errs = []
 
     def scenario(self, name):
         """One scenario of the run: it starts from a known state of the board (what is open is closed with the board's own keys, F1) and a fault in it is one red row, not the end of the run."""
@@ -283,6 +284,10 @@ class Proof:
                 yield
             except Exception as ex:
                 row(name + " completed", False, "stopped by %r" % ex)
+            try:
+                self.errs += [(name + ": " + x) for x in self.pw.log()]        # the page's console, by the scenario it happened in
+            except Exception:
+                pass
         return cm()
 
     def home(self):
@@ -618,34 +623,45 @@ def run_pairs2(e, pw, usb, P):
             row("(g) the core is installed", bool(done), "%s (%d bytes)" % (r0["name"], r0["size"]))
     # ---- (i) the config overlay: new, auto, rename, delete, both ways (start with is (j)) ----
     with P.scenario('(i) config overlay'):
-        cfgrow = lambda pg, name, k: P.pw.eval(pg, "[...document.querySelectorAll('#bd .row')].find(r => r.textContent.includes(%s))?.querySelectorAll('button[data-a=bcfg]')[%d]?.click()" % (json.dumps(name), k))
+        cfgrow = lambda pg, name, k: P.pw.eval("A", "[...document.querySelectorAll('#bd .row')].find(r => r.textContent.includes(%s))?.querySelectorAll('button[data-a=bcfg]')[%d]?.click()" % (json.dumps(name), k))
         P.click("A", "nav button[data-n=F7]")
         P.settle(ok=lambda v, b: v["tab"] == "F7")
         P.click("A", "tr[data-id]:nth-child(1)")
         P.settle(ok=lambda v, b: v["idx"] == 0)
         for pg, nm in (("A", "ProofOne"), ("C", "ProofTwo")):
-            if not P.pw.eval(pg, "!![...document.querySelectorAll('aside button')].find(b => b.textContent.trim() === 'Configs and settings')"):
-                P.click(pg, "tr[data-id]:nth-child(1)")                    # a click on the selected row would clear it: only when no row is selected
-            P.clicktext(pg, "aside", "Configs and settings")
+            P.click("A", "nav button[data-n=F7]")                         # the board's overlay returns to F1: the editor's buttons are F7's
+            P.settle(ok=lambda v, b: v["tab"] == "F7")
+            if pg == "C":                                                 # C = the same page at phone width: the person opens the details bar, then the button (reachable, visible)
+                pw.rpc("A", "setViewportSize", {"width": 390, "height": 844})
+                time.sleep(1.2)
+                if not P.pw.eval("A", "(() => { const b = [...document.querySelectorAll('aside button')].find(b => b.textContent.trim() === 'Configs and settings'); return !!b && b.offsetParent !== null })()"):
+                    P.pw.eval("A", "document.querySelector('aside button.mobile-detail')?.click()")
+                    time.sleep(0.8)
+                row("(i) at 390 px the button 'Configs and settings' is reachable through the details bar", bool(P.pw.eval("A", "(() => { const b = [...document.querySelectorAll('aside button')].find(b => b.textContent.trim() === 'Configs and settings'); return !!b && b.offsetParent !== null })()")), "after one tap on the bar")
+            elif not P.pw.eval("A", "!![...document.querySelectorAll('aside button')].find(b => b.textContent.trim() === 'Configs and settings')"):
+                P.click("A", "tr[data-id]:nth-child(1)")                    # a click on the selected row would clear it: only when no row is selected
+            P.clicktext("A", "aside", "Configs and settings")
+            if pg == "C":
+                pw.rpc("A", "setViewportSize", {"width": 1440, "height": 1024})
             P.step("(i) the config overlay opened in the page (%s)" % pg, "i-overlay-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: "start with" in v["dlg"].lower())
-            P.clicktext(pg, "#bd", "New config")
+            P.clicktext("A", "#bd", "New config")
             P.step("(i) New config: the board's name entry on both (%s)" % pg, "i-new-open-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: v["dlg"] == "New config")
-            pw.rpc(pg, "fill", "#bdtext", nm)
+            pw.rpc("A", "fill", "#bdtext", nm)
             P.step("(i) the config's name typed in the page (%s)" % pg, "i-new-typed-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: v["typed"] == nm)
-            pw.press(pg, "Enter")
+            pw.press("A", "Enter")
             P.step("(i) config made from the saved settings, listed in the overlay (%s)" % pg, "i-new-made-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: "start with" in v["dlg"].lower() and any(i.get("title") == nm for i in b.get("items", [])), secs=30)
-            cfgrow(pg, nm, 0)                                             # Make auto
+            cfgrow("A", nm, 0)                                             # Make auto
             P.step("(i) auto set in the page: the badge on both (%s)" % pg, "i-auto-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: any(i.get("title") == nm and i.get("badge") == "auto" for i in b.get("items", [])))
-            cfgrow(pg, nm, 1)                                             # Rename
+            cfgrow("A", nm, 1)                                             # Rename
             P.step("(i) rename of a config opened in the page: the board's entry (%s)" % pg, "i-rename-open-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: v["dlg"] == "Rename config")
-            pw.rpc(pg, "fill", "#bdtext", nm + "R")
+            pw.rpc("A", "fill", "#bdtext", nm + "R")
             P.settle(ok=lambda v, b: v["typed"] == nm + "R")
-            pw.press(pg, "Enter")
+            pw.press("A", "Enter")
             P.step("(i) renamed: the overlay lists the new name (%s)" % pg, "i-renamed-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: any(i.get("title") == nm + "R" for i in b.get("items", [])), secs=30)
-            cfgrow(pg, nm + "R", 2)
-            cfgrow(pg, nm + "R", 2)                                        # Delete: the second press deletes
+            cfgrow("A", nm + "R", 2)
+            cfgrow("A", nm + "R", 2)                                        # Delete: the second press deletes
             P.step("(i) delete (twice) in the page: gone on both (%s)" % pg, "i-deleted-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: not any(i.get("title") == nm + "R" for i in b.get("items", [])), secs=30)
-            P.click(pg, "#bd button[data-a=bback]")
+            P.click("A", "#bd button[data-a=bback]")
             P.settle(ok=lambda v, b: v["dlg"] == "")
         # the board's own keys in the overlay: the page follows (RIGHT opens it on the F7 row, A auto, R rename, DEL DEL delete)
         P.click("A", "#bd button[data-a=bback]") if False else None
@@ -669,7 +685,9 @@ def run_pairs2(e, pw, usb, P):
         P.step("(i) deleted at the board", "i-deleted-board", ok=lambda v, b: not any(i.get("title") == "bcfgx" for i in b.get("items", [])), secs=30)
     # ---- (k) the settings of a core: the board's overlay, every key and every change on both sides, closed once from each side ----
     with P.scenario('(k) settings of a core'):
-        eid = e.js("GET", "/v1/web/menu")[1].get("entries", [{}])[0].get("id", "")
+        scs = [os.path.basename(x) for x in (opt.get("--settings-cors") or "").split(",") if x]
+        ents_ = e.js("GET", "/v1/web/menu")[1].get("entries", [])
+        eid = next((x["id"] for x in ents_ if x["file"] in scs), ents_[0].get("id", ""))
         st, rr = e.op("web.cfg.edit", {"id": eid, "config": ""})        # what the board answers for the first core's settings (its refusal names the reason: a core without a settings record has none)
         if rr.get("r") != "taken" and not (rr.get("res") or {}).get("ok"):
             raise RuntimeError("the first core of the kit has no settings to edit: %s %s" % (st, json.dumps(rr)[:200]))
@@ -677,8 +695,8 @@ def run_pairs2(e, pw, usb, P):
         P.key("larrow", 1200)
         P.click("A", "nav button[data-n=F7]")
         P.settle(ok=lambda v, b: v["tab"] == "F7")
-        P.click("A", "tr[data-id]:nth-child(1)")
-        P.settle(ok=lambda v, b: v["idx"] == 0)
+        P.click("A", "tr[data-id='%s']" % eid)
+        P.settle(ok=lambda v, b: v["sel"] != "")
         for side in ("page", "board"):
             if not P.pw.eval("A", "!!document.querySelector('#bd[open]')"):
                 P.click("A", "aside button[data-a=configs]")
@@ -698,6 +716,8 @@ def run_pairs2(e, pw, usb, P):
             P.step("(k) the cursor moved at the board is the page's selected row", "k-settings-cursor-%s" % side,
                    ok=lambda v, b: next((r for r in (b.get("modal") or {}).get("rows", []) if r.get("focused")), {}).get("name") != first.get("name"))
             if side == "page":
+                survey_settings(P)
+            if side == "page":
                 P.click("A", "#bd button[data-a=bkey][data-n=esc]")
             else:
                 P.key("escape", 1500)
@@ -706,6 +726,31 @@ def run_pairs2(e, pw, usb, P):
                 P.key("escape", 1200)
                 P.step("(k) the config list closed", "k-list-closed", ok=lambda v, b: not b.get("modal") and v["dlg"] == "")
     return P
+
+
+def survey_settings(P):
+    """(k) every kind of row the core's settings have, looked at: the cursor goes down the whole list by the board's key, the window is joined as a picture each time it moves; the report names what was seen."""
+    seen, firsts, n = {}, set(), 0
+    for _ in range(80):
+        m = P.board().get("modal") or {}
+        if m.get("ov") != "settings":
+            break
+        for r in m.get("rows", []):
+            seen[(r.get("name"), r.get("heading", False))] = r
+        f = m.get("first", 0)
+        if f not in firsts:
+            firsts.add(f)
+            n += 1
+            P.join("k-survey-%02d" % n, ["A"])
+        before = [r.get("name") for r in m.get("rows", []) if r.get("focused")]
+        P.key("down", 500)
+        after = [r.get("name") for r in (P.board().get("modal") or {}).get("rows", []) if r.get("focused")]
+        if after == before and _ > 2:
+            break
+    rows = list(seen.values())
+    kinds = {"headings": sum(1 for r in rows if r.get("heading")), "lists (act 1)": sum(1 for r in rows if r.get("act") == 1), "go rows (act 2)": sum(1 for r in rows if r.get("act") == 2),
+             "locked": sum(1 for r in rows if r.get("tag") == "locked"), "default": sum(1 for r in rows if r.get("tag") == "default"), "disabled": sum(1 for r in rows if r.get("enabled") is False)}
+    row("(k) the settings list walked to its end on the board: every row seen once, %d window pictures" % n, len(rows) > 3, "%s; rows %s" % (kinds, [r.get("name") for r in rows][:40]))
 
 
 def run_overlays(e, pw, P):
@@ -766,7 +811,10 @@ def run_overlays(e, pw, P):
         r = P.activate_on_tabs("settings.esp")
         if r.get("r") == "taken":
             P.step("the inspect pick: the board's note and keys show on the page", "ov-inspect", pgs=("A", "C"), ok=lambda v, b: b.get("mode") == "inspect")
-            P.key("left", 1200)
+            for _ in range(4):                                         # LEFT goes up a folder first (the board's rule) and leaves the pick at the top
+                P.key("left", 1200)
+                if P.board().get("mode") != "inspect":
+                    break
             P.step("LEFT at the board leaves it on both", "ov-inspect-closed", ok=lambda v, b: b.get("mode") != "inspect")
         else:
             row("inspect pick", True, "SKIP: %s" % r)
@@ -796,6 +844,8 @@ def main():
         shutil.copy(corsrc, os.path.join(stick, "cores", n + ".cor"))
         os.makedirs(os.path.join(stick, "cores", n))
         open(os.path.join(stick, "cores", n, n + ".cfg"), "w").write("[settings]\nSystem Mode=PAL\n")
+    for sc in [x for x in (opt.get("--settings-cors") or "").split(",") if x]:   # release-like large cores that describe settings (record 6): copied into the emulator's stick only
+        shutil.copy(sc, os.path.join(stick, "cores", os.path.basename(sc)))
     rnd = random.Random(3)
     for n in ("a1.bin", "a2.bin", "a3.bin", "a4.bin"):
         open(os.path.join(stick, "up", n), "wb").write(rnd.randbytes(3000))
@@ -839,6 +889,9 @@ def main():
         for n in ("vc20", "vc20b", "vc20c"):
             e.op("web.menu.add", {"path": "%s/cores/%s.cor" % (usb, n)})
             until(lambda: any(x["file"] == n + ".cor" for x in e.js("GET", "/v1/web/menu")[1].get("entries", [])), 120)
+        for sc in [os.path.basename(x) for x in (opt.get("--settings-cors") or "").split(",") if x]:
+            e.op("web.menu.add", {"path": "%s/cores/%s" % (usb, sc)})
+            until(lambda: any(x["file"] == sc for x in e.js("GET", "/v1/web/menu")[1].get("entries", [])), 300)
         ents = e.js("GET", "/v1/web/menu")[1].get("entries", [])
         row("three cores in the boot menu (the add runs as a job)", len(ents) >= 3, "entries %s" % [x["file"] for x in ents])
         pw.open("A", 1440, toks["A"])
@@ -924,12 +977,9 @@ def main():
         st2 = e.js("GET", "/v1/web/menu")[0]
         row("F8 remove all web access: asked at the board, the tokens are refused", st2 == 401, "after the yes at the board: %d" % st2)
         P.join("revoke-done", ["A"])
-        try:
-            shutil.copy(flash, flash + ".prej")                      # the flash as the host left it before a core is started: the restart below boots the host again from it (a started core stays in the flash until the host is put back)
-        except OSError:
-            pass
-        pre = [x for x in pw.log() if not ("404" in x and "/v1/web/icon" in x) and not ("423" in x and "/v1/web/fs/file" in x)]     # a cancelled upload's PUT is answered 423 by the host: by design
-        row("no error of the page's console before a core is started", not pre, "; ".join(pre)[:900])
+        P.errs += [("revoke: " + x) for x in pw.log() if "(Unauthorized)" not in x and "Authentication failed" not in x]       # the refusals of a revoked token are what the step proves
+        pre = [x for x in P.errs + pw.log() if not ("404" in x and "/v1/web/icon" in x) and not ("423" in x and "/v1/web/fs/file" in x)]     # a cancelled upload's PUT is answered 423 by the host: by design
+        row("no error of the page's console before a core is started", not pre, "%d: %s" % (len(pre), "; ".join(pre)[:1800]))
         # ---- (j) a core started from the page (the host leaves), once with a config the page made ----
         pw.open("A", 1440, "")
         pw.click("A", "button[data-a=grant]")
@@ -949,6 +999,14 @@ def main():
         P.settle(ok=lambda v, b: v["typed"] == "StartCfg")
         pw.press("A", "Enter")
         P.settle(ok=lambda v, b: any(i.get("title") == "StartCfg" for i in b.get("items", [])), secs=30)
+        for _ in range(4):                                           # the restart must reach the host's menu: boot behaviour "Menu" (an earlier scenario stepped it to Auto, which starts the default core at once)
+            bv_ = next((x.get("value", "") for x in e.js("GET", "/v1/web/settings")[1].get("items", []) if x.get("id") == "settings.boot"), "")
+            if bv_.lower().startswith("menu"):
+                break
+            e.intent({"do": "activate", "item": "settings.boot"})
+            time.sleep(2)
+        time.sleep(3)
+        shutil.copy(flash, flash + ".prej")                          # the flash as the host left it before a core is started, token included: the restart below boots the host again from it (a started core stays in the flash until the host is put back)
         pw.eval("A", "[...document.querySelectorAll('#bd .row')].find(r => r.textContent.includes('StartCfg')).querySelector('button[data-a=bpick]').click()")
         gone = False
         for _ in range(60):
@@ -969,28 +1027,33 @@ def main():
             e.png("pairs/j-board-core-running")
         except OSError:
             pass
+        # ---- the restart: the same flash image (as before the start), a second run of the board on the same port; the page that stayed open comes back by itself ----
+        e.stop()
+        shutil.copy(flash + ".prej", flash)
+        e2 = Emu("b", flash, stick, cordir=os.path.join(stick, "cores"), wport=e.wport)      # the core the first run started is the flash's bitstream: its large .cor is on the stick
+        if e2.c and e2.wait_up():
+            e2.tok = e.tok
+            back = until(lambda: pw.eval("A", "document.querySelector('#conn')?.textContent") == "Connected" and pw.eval("A", "document.querySelectorAll('tr[data-id]').length") >= 3, 120)
+            m = e2.js("GET", "/v1/web/menu")[1] if e2.tok else {}
+            row("the page that stayed open comes back by itself after the board's restart", bool(back), "page: %s" % pw.text("A")[:120].replace("\n", " | "))
+            row("F7 survives a restart", len(m.get("entries", [])) >= 3, "entries after the restart: %s" % [(x["file"], x["name"]) for x in m.get("entries", [])])
+            time.sleep(1)
+            P.src, P.pages = "A", ["A"]
+            P.join("restart-back", ["A"])
+            e2.png("board-after-restart")
+        else:
+            row("the page that stayed open comes back by itself after the board's restart", False, "the second run did not come up")
+            row("F7 survives a restart", False, "the second run did not come up")
+        e2.stop()
     except BaseException:
         e.stop()
         raise
     finally:
-        log = [x for x in (pw.log() if pw else []) if not ("404" in x and "/v1/web/icon" in x) and "ERR_EMPTY_RESPONSE" not in x and "ERR_CONNECTION" not in x]     # after the start the host is gone: its refused connections are expected     # a core with no icon answers 404 and the page draws its tag: by design
+        log = [x for x in (pw.log() if pw else []) if not ("404" in x and "/v1/web/icon" in x) and "ERR_EMPTY_RESPONSE" not in x and "ERR_CONNECTION" not in x]     # while the host is away (start, restart) its refused connections are expected
         row("no error of the page's console, no request to another server", not log, "; ".join(log)[:600])
         if pw:
             pw.stop()
     e.stop()
-    # ---- the restart: the same flash image, a second run of the board ----
-    if os.path.exists(flash + ".prej"):
-        shutil.copy(flash + ".prej", flash)
-    e2 = Emu("b", flash, stick, cordir=os.path.join(stick, "cores"))      # the core the first run started is the flash's bitstream: its large .cor is on the stick
-    if e2.c and e2.wait_up():
-        time.sleep(2)
-        e2.tok = e.tok
-        m = e2.js("GET", "/v1/web/menu")[1] if e2.tok else {}
-        row("F7 survives a restart", len(m.get("entries", [])) >= 3, "entries after the restart: %s" % [(x["file"], x["name"]) for x in m.get("entries", [])])
-        e2.png("board-after-restart")
-    else:
-        row("F7 survives a restart", False, "the second run did not come up")
-    e2.stop()
     with open(os.path.join(OUT, "report.txt"), "w") as f:
         for r in RES:
             f.write("%-34s %s  %s\n" % r)

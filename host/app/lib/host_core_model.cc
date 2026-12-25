@@ -435,6 +435,11 @@ public:
                 dir = 1;
             }
             hc_nav_set_ssel(at);
+            if (kind == SK_HDMI) {                                  // the Picture row has no step: RETURN opens the page of the modes (settings_key), so does the page's row
+                hc_ui_pm_open();
+                touched();
+                return 0;
+            }
             hc_ui_settings_change(kind, dir > 0 ? 1 : -1);
             touched();
             return 0;

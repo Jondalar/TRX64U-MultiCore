@@ -33,6 +33,8 @@ UicService *hostapi_service();                       // null before hostapi_init
 bool hostapi_pass(bool changed);
 // A modal wait or a long step calls this (host_getch, a progress callback): the service runs, remote keys and answers arrive. Not re-entrant.
 void hostapi_pump();
+// hostapi_pump after a step that changed the screen (a download's bar): the snapshot is built again, so the page shows it while the UI task is inside the job.
+void hostapi_progress();
 // The board's own key enters through the same dispatcher as a remote `key` (T192.1-S7); the result is in the queue below.
 void hostapi_local_key(int k);
 // The screen tells the service that the arm with this token ended by itself (HArmEnd in hostmodel.h): the question about it closes, once, as the screen's answer.
@@ -73,7 +75,7 @@ void hostapi_entry_end();
 void hostapi_pick(const char *title, const char *const *labels, int n, int sel, const char *hint);
 // T360 D13: what the page also draws of a pick list that is the config overlay: a badge per row ("auto", "Patch" or the reason a patch is greyed), the message line, whether the
 // overlay is armed for its second DEL. Call it after hostapi_pick; null badges: none.
-void hostapi_pick_cfg(const char *const *badges, const char *msg, bool armed);
+void hostapi_pick_cfg(const char *const *badges, const char *msg, int tone, bool armed);   // tone: HcTone of the message line
 void hostapi_pick_end();
 // T360 D13: an upload that runs (hostui.cc draws its page), and the name typed at the board's text entry.
 void hostapi_hold(const char *kind);                                // "upload" or null: what the board's page holds, for the snapshot

@@ -64,6 +64,7 @@ p{color:var(--dim);margin:10px 0;overflow-wrap:anywhere}
 aside .row{font-size:13px}
 aside .row select{width:auto;padding:6px}
 .warn{color:#ff9288}
+.ok{color:var(--cyan)}
 footer{padding:20px 0}
 dialog{width:min(440px,93%);padding:26px;color:inherit}
 dialog::backdrop{background:#030611c9}
@@ -112,7 +113,7 @@ dialog.manager{width:min(650px,95vw);max-height:92dvh;overflow:auto}
 @media(max-width:620px){
 .layout td,.layout th{padding-inline:3px;font-size:12px}
 .layout .order{width:24px}.grip{padding-inline:5px}
-.layout .machine{display:flex;flex-wrap:wrap;font-size:12px;gap:4px}
+.layout .machine{display:grid;grid-template-columns:32px 1fr;font-size:12px;gap:2px 7px;align-items:center}.layout .machine>:first-child{grid-row:span 2}
 .layout .cfg{width:68px;font-size:11px;padding:5px 2px}
 .layout .statuscell{width:12px;font-size:0}.ready:before{margin-right:2px}
 .layout .start{padding:6px 4px;font-size:11px}
@@ -160,3 +161,6 @@ progress{flex:1;min-width:120px;accent-color:var(--violet)}
 @media(max-width:620px){.manager .row.ovr{padding:9px 8px;gap:6px}.ovr .ov-v,.ovr .nm{font-size:13px}}
 .manager .row.ovr .tools{margin:0}
 @media(max-width:620px){.manager .row.ovr[data-pickrow]{flex-wrap:wrap}.ovr[data-pickrow] .nm{flex:1 1 100%}.manager .row.ovr[data-pickrow]>.tools{flex:1 1 100%;flex-wrap:wrap;justify-content:flex-start}}
+
+.taken{margin-top:28px}
+.manager>h2{margin-bottom:14px}

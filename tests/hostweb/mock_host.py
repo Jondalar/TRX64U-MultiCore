@@ -61,7 +61,7 @@ def listing():
 
 def snap():
     B["snapn"] += 1
-    s = {"t": "snap", "rev": st["rev"] * 1000 + B["snapn"], "screen": B["screen"], "title": B["screen"], "areas": [], "tabs": [], "jobs": B["jobs"], "status": {"text": "Pick a .cfw or .ue2 and press RETURN. <- goes back to the settings." if B["mode"] == "inspect" else "", "bad": False}}
+    s = {"t": "snap", "mrev": st["rev"], "rev": st["rev"] * 1000 + B["snapn"], "screen": B["screen"], "title": B["screen"], "areas": [], "tabs": [], "jobs": B["jobs"], "status": {"text": "Pick a .cfw or .ue2 and press RETURN. <- goes back to the settings." if B["mode"] == "inspect" else "", "bad": False}}
     if B["screen"] == "settings":
         s["tab"] = B["tab"]
     items = []

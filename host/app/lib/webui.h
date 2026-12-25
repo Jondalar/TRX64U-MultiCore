@@ -61,6 +61,7 @@ struct WebCmd {
 };
 
 // The UI task's side.
+unsigned web_menu_rev(void);                // the revision of the last published menu (the page reads the list again when it differs)
 void web_publish(const WebSnapshot *s);     // the snapshot the page is rendered from
 bool web_take(WebCmd *out);                 // true when a command was waiting; it is cleared
 void web_result(const char *text);          // what the page shows about the last command
