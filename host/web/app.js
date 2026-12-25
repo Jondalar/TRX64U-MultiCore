@@ -88,7 +88,7 @@ async function refresh() {
       S.menu = await get('/v1/web/menu')
       if (!entry(S.sel)) S.sel = S.menu.def && entry(S.menu.def) ? S.menu.def : S.menu.entries[0]?.id || ''
     }
-    if (S.tab === 'F1') S.reg = await get('/v1/web/registry').catch(e => ({ error: true, why: e.why })), S.regOpen = true
+    if (S.tab === 'F1' || S.tab === 'F7') S.reg = await get('/v1/web/registry').catch(e => ({ error: true, why: e.why })), S.regOpen = true
     if (S.tab === 'F5') { S.reg = await get('/v1/web/registry' + (S.regRead ? '?read=1' : '')).catch(e => ({ error: true, why: e.why })); S.regRead = false; S.regOpen = true; poll() }
     if (S.tab === 'F8') {
       if (!S.vols) { S.vols = (await get('/v1/web/fs/volumes')).volumes; S.vol ||= S.vols[0]?.path || ''; S.path ||= S.vol }
@@ -137,7 +137,7 @@ function menuView() {
  <section class="facts"><div class="label">ROM requirements</div>${wantRoms(n) || P.romFacts(H, S.roms[n.id])}</section>
  <section><div class="label">Power on</div>${row('Boot mode', edit ? `<select aria-label="Boot mode" id="boot">${['menu', 'auto', 'last'].map(x => `<option value="${x}" ${x === m.boot ? 'selected' : ''}>${x[0].toUpperCase() + x.slice(1)}</option>`).join('')}</select>` : esc(m.boot[0].toUpperCase() + m.boot.slice(1)))}
  <div class="meta">${m.boot === 'menu' ? 'Show the boot menu' : m.boot === 'last' ? 'Start the last machine' : m.def && entry(m.def) ? 'Start ' + esc(entry(m.def).name) : 'No default selected'}</div></section></aside>` : ''
-  return `<div class="layout"><div class="panel"><table><thead><tr><th>#</th><th>Machine</th><th>Config</th><th class="optional">Registry</th><th class="optional">Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>
+  return `<div class="layout"><div class="panel"><table><thead><tr><th>#</th><th>Machine</th><th>Config</th><th class="optional">Registry</th><th class="optional statuscell">Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>
  ${!m.entries.length ? '<section>The boot menu is empty. Add a core on the board with F5 or F7.</section>' : !list.length ? '<section>No matching machines.</section>' : ''}</div>${aside}</div>`
 }
 function wantRoms(n) {
@@ -357,7 +357,7 @@ function action(a, n, el) {
 }
 function go(t, n) {
   if (t === 'F7' && S.tab === 'F1') { /* keep the selection */ }
-  if (S.regOpen && t !== 'F1' && t !== 'F5') { op('web.reg.close', {}).catch(() => {}); S.regOpen = false; S.reg = null }
+  if (S.regOpen && !['F1', 'F5', 'F7'].includes(t)) { op('web.reg.close', {}).catch(() => {}); S.regOpen = false; S.reg = null }
   S.tab = t; S.search = ''; S.error = null; if (!(t === 'F1' || t === 'F7')) S.expanded = false
   render(); refresh(); window.scrollTo(0, 0)
 }

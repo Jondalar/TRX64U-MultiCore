@@ -476,10 +476,14 @@ def main():
                     gone = True
                     break
             row("S2 F1 start: the host leaves", r.get("r") == "taken" and gone, "intent %s; the host answered no more as the host: %s" % (json.dumps(r)[:160], gone))
-            e.png("board-core-running")
+            if e.p.poll() is None and not gone:
+                e.png("board-core-running")
         else:
             row("S2 F1 start", None, "no startable entry in the kit")
-    e.png("board-end-first-run")
+    try:
+        e.png("board-end-first-run")
+    except OSError:
+        pass                                              # a started core ends the emulator: it does not load another bitstream
     e.stop()
 
     # ---- the restart: the same flash image, a second run of the board ----
