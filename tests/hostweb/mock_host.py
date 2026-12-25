@@ -19,7 +19,7 @@ CORES = {c["name"]: c for c in REG["cores"]}
 TOKEN = "mocktoken"
 st = {"rev": 7, "boot": "menu", "def": "amiga1200.cor", "grants": 0, "entries": [
     {"id": "e%d" % i, "file": f, "name": t, "path": "/SD/cores/" + f, "state": "ok", "startable": True,
-     "configs": ["Desktop", "Games"] if f == "amiga1200.cor" else [], "auto": "Desktop" if f == "amiga1200.cor" else "", "version": CORES.get(f, {}).get("version", "")}
+     "configs": 2 if f == "amiga1200.cor" else 0, "version": CORES.get(f, {}).get("version", "")}
     for i, (f, t) in enumerate(REG["menu"])]}
 st["entries"][4]["state"] = "missing"
 st["entries"][4]["startable"] = False

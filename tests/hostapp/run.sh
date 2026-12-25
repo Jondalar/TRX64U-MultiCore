@@ -347,7 +347,7 @@ cc_block check_host_cut t_check_host_cut
 # T192.1 Q5 / S19: the same routes on the shared transport (coreapp/src: the HTTP reader, the WS framing, the JSON writer), driven with raw requests
 t_test_webnet() {
   c++ -std=gnu++11 -Wall -DWEBUI_NO_BOARD=1 -DVIDEOMODE_NO_BOARD=1 -DNET_ALLOC=webnet_test_alloc -include "$ROOT/tests/hostapp/webnet_alloc.h" -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -I"$ROOT/app/video" -o "$T/test_webnet" \
-    "$ROOT/tests/hostapp/test_webnet.cc" "$H/webnet.cc" "$H/webpkg.cc" "$H/webui.cc" "$HB/bugreport.cc" "$ROOT/app/video/videomode.cc" \
+    "$ROOT/tests/hostapp/test_webnet.cc" "$H/webnet.cc" "$H/webapi.cc" "$H/webpkg.cc" "$H/webui.cc" "$HB/bugreport.cc" "$ROOT/app/video/videomode.cc" \
     "$ROOT/coreapp/src/httpreq.cc" "$ROOT/coreapp/src/svcjson.cc" "$ROOT/coreapp/src/wsproto.cc" \
     "$ROOT/uicore/uic_json.cc" "$ROOT/uicore/uic_sha.cc" "$ROOT/uicore/uic_svc.cc" "$ROOT/uicore/uic_net.cc" 2>&1
   "$T/test_webnet"
@@ -360,7 +360,7 @@ cc_block test_webnet t_test_webnet
 # persistence operation (T174 D5.4).
 t_test_hostapi() {
   c++ -std=gnu++11 -Wall -Wextra -Wno-unused-parameter -g -I"$H" -I"$HB" -I"$ROOT/app/video" -I"$ROOT/uicore" -I"$ROOT/host-app/software/io/c64" -o "$T/test_hostapi" \
-    "$ROOT/tests/hostapp/test_hostapi.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/host_core_nd.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" "$H/hostdecl.cc" "$H/hostdomain.cc" "$ROOT/uicore/uic_json.cc" "$ROOT/uicore/uic_sha.cc" "$ROOT/uicore/uic_svc.cc" "$ROOT/uicore/uic_net.cc" 2>&1
+    "$ROOT/tests/hostapp/test_hostapi.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/host_core_nd.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" "$H/hostdecl.cc" "$H/hostdomain.cc" "$H/webapi.cc" "$HB/svcjson.cc" "$ROOT/uicore/uic_json.cc" "$ROOT/uicore/uic_sha.cc" "$ROOT/uicore/uic_svc.cc" "$ROOT/uicore/uic_net.cc" 2>&1
   "$T/test_hostapi"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }

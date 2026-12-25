@@ -57,8 +57,15 @@ static bool g_remote_ask;
 static uint32_t g_ask_t;                      // when the question opened (hc_now_ms)
 static uint32_t g_ask_ret;                    // the last board RETURN while it is open (the one that opened it first)
 static char g_web_cfg_path[200], g_web_cfg_name[CONFIG_NAME_MAX + 1];
+static bool g_web_cfg_none;                                          // T360: the start of g_web_cfg_path takes no config at all (not even the auto config), once
+void hc_ui_web_config_none(const char *path)
+{
+    hc_ui_web_config(path, "");
+    g_web_cfg_none = true;
+}
 void hc_ui_web_config(const char *path, const char *name)
 {
+    g_web_cfg_none = false;
     snprintf(g_web_cfg_path, sizeof(g_web_cfg_path), "%s", path ? path : "");
     snprintf(g_web_cfg_name, sizeof(g_web_cfg_name), "%s", name ? name : "");
 }
@@ -1378,13 +1385,16 @@ void hc_ui_input(int k, HcUiResult *res)
             }
             g_remote_ask = true;                         // the question belongs to a remote client: it answers no after 60 s
             char dc[CONFIG_NAME_MAX + 1];
-            if (g_web_cfg_name[0] && !strcmp(g_web_cfg_path, cfg().e[v.sel].path)) {
+            if (g_web_cfg_none && !strcmp(g_web_cfg_path, cfg().e[v.sel].path)) {
+                hc_start_config_set("");                 // T360: "no config" for this start; the auto config stays as it is (nothing is written)
+            } else if (g_web_cfg_name[0] && !strcmp(g_web_cfg_path, cfg().e[v.sel].path)) {
                 hc_start_config_set(g_web_cfg_name);     // armed for this entry's start only; start_any is synchronous (the question included)
             } else {
                 hc_entry_start_config(v.sel, dc, sizeof(dc));
                 hc_start_config_set(dc);                 // T290 D8: no config named: the entry starts with its auto config, as RETURN on its row does
             }
             g_web_cfg_name[0] = 0;
+            g_web_cfg_none = false;
             g_env.start_any(g_env.ctx, cfg().e[v.sel].path, cfg().e[v.sel].name, &cfg().e[v.sel], true);      // D18/D19a: the same question as RETURN, a service question; nothing starts before yes
             hc_start_config_set("");                     // answered no or refused: nothing stays armed
             g_remote_ask = false;

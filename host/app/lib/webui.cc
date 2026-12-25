@@ -354,6 +354,8 @@ bool web_parse(const char *uri, const char *body, WebCmd *cmd, const WebSnapshot
 
 #ifndef WEBUI_NO_BOARD
 #include "webnet.h"
+#include "webapi.h"
+#include "hostfs.h"
 #include "nettransport.h"
 #include "netalloc.h"
 
@@ -450,6 +452,8 @@ void web_start(void)
     cfg.stack_words = 2 * configMINIMAL_STACK_SIZE;
     cfg.ws_msg_max = 12288;                  // the UI service's snapshot goes out in one message
     cfg.name = "web";
+    static const WebFs fs = { hostfs_media, hostfs_list_n, hostfs_why };      // the page reads the media with the network task's own calls (as FTP does)
+    webapi_set_fs(&fs);
     nettransport_start(&g_net, cfg, net_up);
 }
 #endif

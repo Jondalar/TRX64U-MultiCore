@@ -1,6 +1,7 @@
 #include "webnet.h"
 #include "webui.h"
 #include "webpkg.h"
+#include "webapi.h"
 #include "hostreport_live.h"
 #include "svcjson.h"
 #include "wsproto.h"
@@ -344,6 +345,30 @@ static int serve_gate(const HttpReq &q, View *v, char *out, int cap)
     return send_note(out, cap, st, v, note);
 }
 
+// GET /v1/web/...: the page's reads (webapi.h). The token was checked by guard().
+static int serve_web(const HttpReq &q, const View *v, char *out, int cap)
+{
+    if (cap <= BODY_AT + 1) {
+        return -1;
+    }
+    char *b = out + BODY_AT;
+    int c = cap - BODY_AT - 1, st = 404, n;
+    if (!strcmp(q.path, "/v1/web/menu")) {
+        n = webapi_menu(&v->s, b, c, &st);
+    } else if (!strcmp(q.path, "/v1/web/fs/volumes")) {
+        n = webapi_volumes(b, c, &st);
+    } else if (!strcmp(q.path, "/v1/web/fs/list")) {
+        n = webapi_list(q.query, b, c, &st);
+    } else {
+        return respond_error(out, cap, 404);
+    }
+    if (n < 0) {
+        return -1;
+    }
+    const char *t = st == 200 ? "200 OK" : st == 400 ? "400 Bad Request" : st == 404 ? "404 Not Found" : "503 Service Unavailable";
+    return finish(out, cap, t, "application/json", n, "Cache-Control: no-store\r\n");
+}
+
 static int serve_with(const HttpReq &q, View *v, char *out, int cap, bool *ws)
 {
     attach_question(&v->s);
@@ -376,6 +401,9 @@ static int serve_with(const HttpReq &q, View *v, char *out, int cap, bool *ws)
             }
             *ws = true;
             return n;
+        }
+        if (!strncmp(uri, "/v1/web/", 8)) {
+            return serve_web(q, v, out, cap);
         }
         if (!strncmp(uri, "/v1/", 4)) {
             return respond_error(out, cap, 405);

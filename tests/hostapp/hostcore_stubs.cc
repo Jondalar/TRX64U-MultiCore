@@ -158,3 +158,11 @@ bool flashprot_before_handover(const char **msg)
 
 // host_core_wiz.cc names a busy flash drive through host_core_fh.cc (hc_save_failed_text); these benches link neither it nor a drive's lock: nothing holds it
 const char *hc_save_failed_text(char *, int, const char *fallback) { return fallback; }
+
+// T360: the web page's start (hostdomain.cc web_op) arms the screen's one-shot config and asks whether a config of that name exists
+#include "host_core_cfgov.h"
+bool hc_cfgov_exists(const char *, const char *name) { return name && !strcmp(name, "Demo"); }
+char g_stub_wc_path[200], g_stub_wc_name[40];
+int g_stub_wc_mode;                                      // what the last web start armed: 0 the auto config, 1 no config at all, 2 a named config
+void hc_ui_web_config_none(const char *path) { snprintf(g_stub_wc_path, sizeof(g_stub_wc_path), "%s", path); g_stub_wc_name[0] = 0; g_stub_wc_mode = 1; }
+void hc_ui_web_config(const char *path, const char *name) { snprintf(g_stub_wc_path, sizeof(g_stub_wc_path), "%s", path); snprintf(g_stub_wc_name, sizeof(g_stub_wc_name), "%s", name); g_stub_wc_mode = name[0] ? 2 : 0; }

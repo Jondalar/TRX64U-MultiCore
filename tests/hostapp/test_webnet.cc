@@ -3,6 +3,7 @@
 #include "webnet.h"
 #include "webui.h"
 #include "webpkg.h"
+#include "webapi.h"
 #include "hostreport_live.h"
 #include "videomode.h"
 #include "wsproto.h"
@@ -108,6 +109,38 @@ static std::string postt(const char *path, const char *body)
     snprintf(cl, sizeof(cl), "%d", (int)strlen(body));
     return std::string("POST ") + path + " HTTP/1.1\r\nHost: x\r\nX-Trx-Token: " + g_tok + "\r\nContent-Length: " + cl + "\r\n\r\n" + body;
 }
+
+static std::string gett(const std::string &path)
+{
+    return "GET " + path + " HTTP/1.1\r\nHost: x\r\nX-Trx-Token: " + g_tok + "\r\n\r\n";
+}
+
+// the media of the page's reads: a stand-in for hostfs (webapi.h's seam)
+static int fs_media(HostDirEntry *out, int max)
+{
+    memset(out, 0, 2 * sizeof(*out));
+    snprintf(out[0].name, sizeof(out[0].name), "SD");
+    snprintf(out[1].name, sizeof(out[1].name), "Flash");
+    return max < 2 ? max : 2;
+}
+static int fs_list(const char *path, HostDirEntry *out, int max, bool, int *total)
+{
+    if (strncmp(path, "/SD", 3)) {
+        return -1;
+    }
+    const int all = 1000;                                       // a folder of a thousand files "f0000.bin"...
+    int n = all < max ? all : max;
+    for (int i = 0; i < n; i++) {
+        memset(&out[i], 0, sizeof(out[i]));
+        snprintf(out[i].name, sizeof(out[i].name), "f%04d.bin", i);
+        out[i].size = (uint32_t)i;
+        out[i].dir = i == 0;
+    }
+    *total = all;
+    return n;
+}
+static void fs_why(const char *, char *out, int n) { snprintf(out, n, "Nothing there."); }
+static const WebFs g_webfs = { fs_media, fs_list, fs_why };
 
 // ---- the UI service behind /v1/ui/ (T192 D21): a minimal domain, the real uicore ------------------------------------------------------------------
 static uint32_t u_t = 100;
@@ -345,6 +378,10 @@ static void ui_routes(void)
         CHECK(r.status != 401 && r.status != 403);                       // the page's own origin with the token passes the guard
         r = ask(get("/v1/report"));
         CHECK(r.status == 401);                                          // the log needs the token
+        for (const char *w : { "/v1/web/menu", "/v1/web/fs/volumes", "/v1/web/fs/list?path=/SD", "/v1/web/anything" }) {
+            CHECK(ask(get(w)).status == 401);                            // so do the page's reads (they list files)
+            CHECK(ask(std::string("GET ") + w + " HTTP/1.1\r\nHost: x\r\nOrigin: http://evil.example\r\nX-Trx-Token: " + tok + "\r\n\r\n").status == 403);
+        }
         r = ask(get("/v1/status"));
         CHECK(r.status == 200);                                          // the open read-only facts stay
         r = ask(std::string("POST /v1/ui/grant HTTP/1.1\r\nHost: x\r\nOrigin: http://evil.example\r\nContent-Length: 0\r\n\r\n"));
@@ -402,6 +439,42 @@ int main(void)
         CHECK(ask(get("/favicon.ico")).status == 404);
         CHECK(ask(get("/w/")).status == 404);
         CHECK(ask(get("/v1/nothing")).status == 405);
+    }
+    // T360 B/3: the page's reads need the token and are the host's facts
+    {
+        webapi_set_fs(&g_webfs);
+        Resp r = ask(gett("/v1/web/menu"));
+        CHECK(r.status == 200 && r.hdr("Content-Type") == "application/json" && r.hdr("Cache-Control") == "no-store");
+        char id0[16], id1[16];
+        webapi_make_id(0, s.path[0], id0);
+        webapi_make_id(1, s.path[1], id1);
+        CHECK(r.body.find("\"rev\":" + std::to_string(webapi_snap_rev(&s)) + ",") != std::string::npos);
+        CHECK(r.body.find(std::string("\"id\":\"") + id0 + "\",\"file\":\"trx64.cor\",\"name\":\"TRX64 Ultimate <C64>\"") != std::string::npos);
+        CHECK(r.body.find(std::string("\"id\":\"") + id1 + "\",\"file\":\"atari800.cor\"") != std::string::npos && r.body.find("\"startable\":false") != std::string::npos);
+        CHECK(r.body.find("\"boot\":\"auto\",\"def\":\"" + std::string(id0) + "\"") != std::string::npos);
+        BootCfg bc;
+        memset(&bc, 0, sizeof(bc));
+        bc.n = 2; bc.def = s.def; bc.boot = s.boot;
+        for (int i = 0; i < 2; i++) { snprintf(bc.e[i].name, sizeof(bc.e[i].name), "%s", s.name[i]); snprintf(bc.e[i].path, sizeof(bc.e[i].path), "%s", s.path[i]); }
+        CHECK(webapi_menu_rev(&bc) == webapi_snap_rev(&s) && webapi_find(&bc, id1) == 1 && webapi_find(&bc, "e1-0000") == -1 && webapi_find(&bc, "e9-0000") == -1);
+        snprintf(bc.e[1].name, sizeof(bc.e[1].name), "Renamed");
+        CHECK(webapi_menu_rev(&bc) != webapi_snap_rev(&s));         // a rename is a new revision
+        r = ask(gett("/v1/web/fs/volumes"));
+        CHECK(r.status == 200 && r.body == "{\"volumes\":[{\"name\":\"SD\",\"path\":\"/SD\"},{\"name\":\"Flash\",\"path\":\"/Flash\"}]}");
+        r = ask(gett("/v1/web/fs/list?path=%2FSD%2Fcores&skip=0&n=3"));
+        CHECK(r.status == 200 && r.body.find("\"total\":1000,\"skip\":0,\"items\":[{\"n\":\"f0000.bin\",\"dir\":true,\"size\":0},{\"n\":\"f0001.bin\"") != std::string::npos);
+        r = ask(gett("/v1/web/fs/list?path=/SD/&skip=500&n=2"));
+        CHECK(r.status == 200 && r.body.find("\"path\":\"/SD\"") != std::string::npos && r.body.find("\"items\":[{\"n\":\"f0500.bin\"") != std::string::npos && r.body.find("f0502") == std::string::npos);
+        CHECK(ask(gett("/v1/web/fs/list?path=/SD/../Flash")).status == 400 && ask(gett("/v1/web/fs/list?path=/SD//x")).status == 400 && ask(gett("/v1/web/fs/list?path=SD")).status == 400);
+        CHECK(ask(gett("/v1/web/fs/list")).status == 400 && ask(gett("/v1/web/fs/list?path=/SD&skip=-1")).status == 400);
+        CHECK(ask(gett("/v1/web/fs/list?path=/SD&skip=790&n=100")).status == 400);       // the walk is capped
+        r = ask(gett("/v1/web/fs/list?path=/Usb1"));
+        CHECK(r.status == 503 && r.body.find("Nothing there.") != std::string::npos);
+        CHECK(ask(gett("/v1/web/nothing")).status == 404);
+        char o[16];
+        CHECK(webapi_path_ok("/", o, sizeof(o)) && !strcmp(o, "/") && webapi_path_ok("/SD/a.b/", o, sizeof(o)) && !strcmp(o, "/SD/a.b") && !webapi_path_ok("/SD/./x", o, sizeof(o)) && !webapi_path_ok("/SD/x\\y", o, sizeof(o)));
+        webapi_set_fs(0);
+        CHECK(ask(gett("/v1/web/fs/volumes")).status == 503);
     }
     // GET /v1/status: the JSON of web_json
     {

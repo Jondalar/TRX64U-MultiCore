@@ -81,6 +81,7 @@ bool hostapi_grant_pending(char code[5]);
 void hostapi_grant_answer(bool yes);
 // T360 A: "remove all web access": the token file and the token in memory go; every browser must ask again. False when there was no token or no service.
 bool hostapi_revoke_web_access();
+void hostapi_set_version(const char *v);                 // T360: what `hello` names as the host's version (the page shows it); set once at start
 void hostapi_ask(const char *text, int yes_key, int no_key, bool remote = false);
 // A flow of the app as a job (progress, cancel). begin returns false when a flow runs already (the app starts nothing second).
 bool hostapi_flow_begin(const char *kind, const char *title, bool cancelable);

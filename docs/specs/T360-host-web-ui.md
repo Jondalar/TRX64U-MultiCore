@@ -1,6 +1,6 @@
 # T360 — The host has a web UI of its own, in the design of trx64.org
 
-**Status:** DESIGN SELECTED (2026-12-25).
+**Status:** DESIGN SELECTED (2026-12-25); part B in work on branch t360-web-ui (state in §5.2).
 **Repo:** TRX64U-MultiCore: the design and prototype in `docs/host-web-ui/` (part A), the page's files and the host's routes in `host/` (part B).
 **Number:** T360 (registry: `TODO.md`).
 **Origin:** Alex, 2026-12-25 (translated): "Host web UI (not such a copy of Gideon's)", and: "Codex made the design of the website, so let it do the
@@ -8,7 +8,7 @@ base design of the UI too." Ticket #507.
 **Depends on:** T192 (the UI service: state, intents, token), T200 P1 and P2 (host routes and the first token). Release 0.4.0.
 **Milestone:** M3.
 
-List design selected (Alex). Part A reference available. Part B starts with T200 P1/P2.
+List design selected (Alex). Part A reference available. Part B in work (§5.2).
 
 ---
 
@@ -242,3 +242,15 @@ needs stay behind the token.
 **Build order** (each commit small, tests in `tests/hostapp` and `tests/uicore`): 1 gate, Origin/Host, 401 text, grant question, revoke; 2 package format, packer, serving, fallback; 3 `/v1/web` reads
 (menu, volumes, list, roms, registry, settings of a core); 4 ops (move with revision, rename, remove, default, start once, configs); 5 upload/download/rename/copy/move/delete; 6 page
 (client, views, screens, states); 7 ue2emu proof, pictures, manual 16.
+
+### 5.2 State of part B (2026-12-25, written from the code and the runs)
+
+**Built and tested** (host tests; the RISC-V application builds; sizes in the hand-over): access (token, cross-site check, grant with a four digit code, revoke in the host API); the page's
+sources `host/web/` and the generator `host/web/build.py` -> `host/app/lib/webui_pkg.inc` (gzip, `/w/<version>/`, at most 32 KB, lint `tools/check_web_pkg.py`); serving (`webnet.cc`,
+`webpkg.cc`), the T106 page gone; the page's client `client.js` and view `app.js` (F1, F3, F7, token, offline, away, empty and media states); `GET /v1/web/menu`, `/v1/web/fs/volumes`,
+`/v1/web/fs/list` (`webapi.cc`); the screen-free ops `web.menu.move|rename|default|boot|remove|start` (`hostdomain.cc`), with the list revision and the entry id; `hello` names the version.
+
+**Not built (each a decision with Alex before it is dropped, none is dropped yet):** file operations (rename, copy, move, delete, new folder; the page calls `web.fs.*`), upload and download
+(`PUT/GET /v1/web/fs/file`, the transport's body plan and streamed answer), paged folders beyond the first 800 entries (the walk is capped), add to the boot menu (`web.menu.add`), named configs
+and the core settings (E), registry data and ROM scans (F5/F1 details), F5 and F8 in the page, the F8 row `Remove all web access` on the board, icons (`GET /v1/web/icon`), the board's own
+screen showing a question raised by the page's remove (the page and the service show it), the proof S1-S10 in the emulator.

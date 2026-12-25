@@ -1,0 +1,33 @@
+// The web page's reads (T360 B/3): /v1/web/menu, /v1/web/fs/volumes, /v1/web/fs/list. Pure, so a test drives them without a board; webnet.cc routes to them, the
+// files come through the seam below (webui.cc sets the host's FileManager, a test sets a stand-in). The writes are ops of the UI service (hostdomain.cc, "web.*").
+#ifndef HOST_WEBAPI_H
+#define HOST_WEBAPI_H
+
+#include "webui.h"
+#include "hostfs.h"
+
+// The revision of the boot menu: a hash of the behaviour, the default, and every entry's name and path in order. A move, a rename, a remove, an add or a change of the default changes it;
+// the page names it in every write ("rev") and the UI task refuses one that does not match the menu as it is now (a stale list).
+unsigned webapi_menu_rev(const BootCfg *c);
+unsigned webapi_snap_rev(const WebSnapshot *s);              // the same number from the snapshot the web task reads
+void webapi_make_id(int i, const char *path, char out[16]);
+// The id the page uses for entry i: "e<i>-<hash of the path, 4 hex>". The index alone is not an identity after a move; the path hash alone is not one when a file has several entries.
+void webapi_entry_id(const BootCfg *c, int i, char out[16]);
+int webapi_find(const BootCfg *c, const char *id);          // the entry's index when the index and the path still match, else -1
+
+// A path of the page (a drive and folders, "/SD/cores"): no "..", no "//", no control byte, at most 200 bytes, one leading slash. `out` is the same path without a trailing slash ("/" stays).
+bool webapi_path_ok(const char *path, char *out, int max);
+
+struct WebFs {
+    int (*media)(HostDirEntry *out, int max);                                                       // hostfs_media
+    int (*list)(const char *path, HostDirEntry *out, int max, bool only_bundles, int *total);      // hostfs_list_n
+    void (*why)(const char *path, char *out, int n);                                                // hostfs_why
+};
+void webapi_set_fs(const WebFs *fs);
+
+// Each returns the JSON length, -1 when it does not fit, and sets *status (200, 400, 404, 503: the words are in the JSON `why`).
+int webapi_menu(const WebSnapshot *s, char *out, int cap, int *status);
+int webapi_volumes(char *out, int cap, int *status);
+int webapi_list(const char *query, char *out, int cap, int *status);        // path=, skip=, n= (at most 200)
+
+#endif

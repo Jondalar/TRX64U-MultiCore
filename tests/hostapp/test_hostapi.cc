@@ -5,6 +5,7 @@
 //    a pick list, the job, the key queue order (navigation before focus before keys).
 // The "UI task" is simulated as in tests/uicore: the network side's waits pump hostapi_pass().
 #include "hostdomain.h"
+#include "webapi.h"
 #include "hostdecl.h"
 #include "host_core.h"
 #include "keyboard.h"
@@ -999,7 +1000,15 @@ static void token()
     CHECK(uic_gate(s, "GET", "/", 0, 0, 0) == 0);
     char body[200];
     int status = 0;
-    int n = uic_http(s, "POST", "/v1/ui/grant", "", 0, body, sizeof(body), &status);
+    // T360 A: the host asks before it hands the token out: the first request is 202 with the code, the board's yes (hostapi_grant_answer) lets the same secret have it, once
+    static const char SECRET[] = "{\"secret\":\"abcdefgh12\"}";
+    int n = uic_http(s, "POST", "/v1/ui/grant", SECRET, (int)strlen(SECRET), body, sizeof(body), &status);
+    CHECK(n > 0 && status == 202 && has(std::string(body, n), "\"code\":\""));
+    char code[5];
+    CHECK(hostapi_grant_pending(code) && has(std::string(body, n), (std::string("\"code\":\"") + code + "\"").c_str()));
+    CHECK(uic_gate(s, "GET", "/v1/ui/state", 0, 0, 0) == 401);                      // asked is not granted
+    hostapi_grant_answer(true);
+    n = uic_http(s, "POST", "/v1/ui/grant", SECRET, (int)strlen(SECRET), body, sizeof(body), &status);
     CHECK(n > 0 && status == 200);
     std::string b(body, n > 0 ? n : 0);
     size_t at = b.find("\"token\":\"");
@@ -1010,7 +1019,7 @@ static void token()
     CHECK(uic_gate(s, "GET", "/v1/ui/state", tok.c_str(), 0, 0) == 0);
     CHECK(uic_gate(s, "GET", "/v1/ui/state", 0, tok.c_str(), 0) == 0);
     CHECK(uic_gate(s, "GET", "/v1/ui/state", "00000000000000000000000000000000", 0, 0) == 401);
-    n = uic_http(s, "POST", "/v1/ui/grant", "", 0, body, sizeof(body), &status);
+    n = uic_http(s, "POST", "/v1/ui/grant", SECRET, (int)strlen(SECRET), body, sizeof(body), &status);
     CHECK(status == 403);                                                           // a token exists: no second grant
     // L3: no token file is read while a flow runs (it may be writing the flash); afterwards the two-miss rule ends the token of a deleted file
     CHECK(hostapi_flow_begin("update", "x.txu", false));
@@ -1020,6 +1029,59 @@ static void token()
     hostapi_flow_end(true, "done");
     for (int i = 0; i < 4; i++) { g_t += 2500; pump(); }
     CHECK(uic_gate(s, "GET", "/v1/ui/state", tok.c_str(), 0, 0) == 401);
+}
+
+// T360 B: the web page's ops (hostdomain.cc web_op): screen-free, by entry id and list revision, with the real menu model underneath
+extern char g_stub_wc_path[200], g_stub_wc_name[40];
+extern int g_stub_wc_mode;
+static void web_ops()
+{
+    static const char *MENU = "default=1\ncore=/SD/a.cor|Alpha|aa|100|7|1\ncore=/SD/b.cor|Beta|bb|200|8|2\ncore=/SD/c.cor|Gamma|cc|300|9|3\n";
+    hc_cfg_reset(MENU);
+    auto rev = [] { return std::to_string(webapi_menu_rev(&hc_cfg())); };
+    auto id = [](int i) { char b[16]; webapi_entry_id(&hc_cfg(), i, b); return std::string(b); };
+    auto names = [] { std::string o; for (int i = 0; i < hc_cfg().n; i++) o += std::string(i ? "," : "") + hc_cfg().e[i].name; return o; };
+    auto op = [](const std::string &item, const std::string &args) { return submit(("{\"do\":\"op\",\"item\":\"" + item + "\",\"args\":" + args + "}").c_str()); };
+    std::string a = id(0), b = id(1), c = id(2), rv = rev();
+    UicReply r = op("web.menu.move", "{\"id\":\"" + a + "\",\"after\":\"" + c + "\",\"rev\":" + rv + "}");        // Alpha after Gamma: one move, the default (Beta) follows its entry
+    CHECK(r.r == UR_TAKEN && names() == "Beta,Gamma,Alpha" && hc_cfg().def == 0);
+    r = op("web.menu.move", "{\"id\":\"" + a + "\",\"before\":\"" + b + "\",\"rev\":" + rv + "}");              // the list as the page read it is stale now: nothing moves
+    CHECK(r.r == UR_REFUSED && has(r.why, "changed") && names() == "Beta,Gamma,Alpha");
+    rv = rev();
+    r = op("web.menu.move", "{\"id\":\"" + id(1) + "\",\"before\":\"" + id(0) + "\",\"rev\":" + rv + "}");       // Gamma before Beta (a move up)
+    CHECK(r.r == UR_TAKEN && names() == "Gamma,Beta,Alpha" && hc_cfg().def == 1);
+    r = op("web.menu.move", "{\"id\":\"e7-0000\",\"before\":\"" + id(0) + "\",\"rev\":" + rev() + "}");           // an entry that is not there
+    CHECK(r.r == UR_GONE);
+    r = op("web.menu.move", "{\"id\":\"" + id(0) + "\",\"before\":\"" + id(0) + "\"}");                           // onto itself
+    CHECK(r.r == UR_GONE && names() == "Gamma,Beta,Alpha");
+    r = op("web.menu.rename", "{\"id\":\"" + id(1) + "\",\"name\":\"Beta 2\",\"rev\":" + rev() + "}");
+    CHECK(r.r == UR_TAKEN && names() == "Gamma,Beta 2,Alpha");
+    r = op("web.menu.default", "{\"id\":\"\",\"rev\":" + rev() + "}");
+    CHECK(r.r == UR_TAKEN && hc_cfg().def == -1);
+    r = op("web.menu.default", "{\"id\":\"" + id(2) + "\",\"rev\":" + rev() + "}");
+    CHECK(r.r == UR_TAKEN && hc_cfg().def == 2);
+    r = op("web.menu.boot", "{\"mode\":\"last\"}");
+    CHECK(r.r == UR_TAKEN && hc_cfg().boot == BOOT_LAST);
+    CHECK(op("web.menu.boot", "{\"mode\":\"sometimes\"}").r == UR_BAD && hc_cfg().boot == BOOT_LAST);
+    r = op("web.menu.remove", "{\"id\":\"" + id(0) + "\",\"rev\":" + rev() + "}");                                 // asks; nothing goes before the yes
+    CHECK(r.r == UR_ASKED && r.q[0] && hc_cfg().n == 3);
+    UicReply no = submit((std::string("{\"do\":\"answer\",\"q\":\"") + r.q + "\",\"choice\":\"no\"}").c_str());
+    CHECK(no.r == UR_TAKEN && hc_cfg().n == 3);
+    r = op("web.menu.remove", "{\"id\":\"" + id(0) + "\",\"rev\":" + rev() + "}");
+    UicReply yes = submit((std::string("{\"do\":\"answer\",\"q\":\"") + r.q + "\",\"choice\":\"yes\"}").c_str());
+    CHECK(yes.r == UR_TAKEN && hc_cfg().n == 2 && names() == "Beta 2,Alpha");
+    // a start arms its config for that entry only: absent = the auto config, null or "" = none at all (the auto config is not touched), a name only when the core has it
+    drain_keys();
+    r = op("web.menu.start", "{\"id\":\"" + id(0) + "\"}");
+    CHECK(r.r == UR_TAKEN && g_stub_wc_mode == 0 && !g_stub_wc_path[0]);
+    r = op("web.menu.start", "{\"id\":\"" + id(1) + "\",\"config\":null}");
+    CHECK(r.r == UR_TAKEN && g_stub_wc_mode == 1 && !strcmp(g_stub_wc_path, "/SD/a.cor"));
+    r = op("web.menu.start", "{\"id\":\"" + id(1) + "\",\"config\":\"Demo\"}");
+    CHECK(r.r == UR_TAKEN && g_stub_wc_mode == 2 && !strcmp(g_stub_wc_name, "Demo"));
+    r = op("web.menu.start", "{\"id\":\"" + id(1) + "\",\"config\":\"Nope\"}");
+    CHECK(r.r == UR_GONE && has(r.why, "no config"));
+    CHECK(op("web.menu.nothing", "{}").r == UR_GONE);
+    CHECK(op("web.menu.start", "{\"id\":\"e0-0000\"}").r == UR_GONE);
 }
 
 int main()
@@ -1037,6 +1099,8 @@ int main()
     snapshot_size();
     printf("behaviour\n");
     behaviour();
+    printf("web ops\n");
+    web_ops();
     printf("token\n");
     token();
     printf("%d checks passed, %d failed\n", g_pass, g_fail);

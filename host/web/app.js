@@ -77,7 +77,7 @@ async function refresh() {
 const later = (() => { let t; return () => { clearTimeout(t); t = setTimeout(refresh, 400) } })()
 
 // ---- views ---------------------------------------------------------------------------------------------------------
-const cfgLabel = e => e.configs.length ? (e.auto || 'No config') + ' ▾' : ''
+const cfgLabel = e => e.configs + (e.configs === 1 ? ' config' : ' configs') + ' ▾'
 function menuView() {
   const edit = S.tab === 'F7', m = S.menu
   const list = m.entries.filter(c => c.name.toLowerCase().includes(S.search.toLowerCase()))
@@ -88,18 +88,18 @@ function menuView() {
     return `<tr data-id="${esc(c.id)}" tabindex="0" class="${c.id === S.sel ? 'selected' : ''}">
  <td class="order">${edit ? '<span class="grip" title="Drag to reorder">⠿</span>' : ''}<small class="optional">${String(i + 1).padStart(2, '0')}</small></td>
  <td><div class="machine">${icon(c)}${esc(c.name)}${c.id === m.def ? '<span class="tag">Default</span>' : ''}</div></td>
- <td>${c.configs.length ? btn('configs', esc(cfgLabel(c)), c.id, 'cfg') : '<small>No config</small>'}</td><td class="meta optional">${esc(c.version || '—')}</td>
+ <td>${c.configs ? btn('configs', esc(cfgLabel(c)), c.id, 'cfg') : '<small>No config</small>'}</td><td class="meta optional">${esc(c.version || '—')}</td>
  <td class="optional statuscell">${st}</td>
  <td>${edit ? btn('up', '↑', c.id, 'start', i === 0) + btn('down', '↓', c.id, 'start', i === m.entries.length - 1) : btn('start', '▶ Start', c.id, 'start', !c.startable)}</td></tr>`
   }).join('')
   const aside = n ? `<aside class="${S.expanded ? 'expanded' : ''}">${btn('expand', (S.expanded ? '− ' : '+ ') + esc(n.name) + ' · Details', '', 'mobile-detail')}<div class="pic">${icon(n)}</div><section>
  <div class="label">Selected machine</div><h2>${esc(n.name)}</h2><div class="meta">${esc(n.path)}</div>
- ${row('Configs', n.configs.length ? btn('configs', esc(cfgLabel(n)), n.id, 'cfg') : '<small>No config</small>')}
+ ${row('Configs', n.configs ? btn('configs', esc(cfgLabel(n)), n.id, 'cfg') : '<small>No config</small>')}
  ${edit ? editor(n) : btn('start', '▶ Start machine', n.id, 'primary', !n.startable)}</section>
  <section><div class="label">Power on</div>${row('Boot mode', edit ? `<select aria-label="Boot mode" id="boot">${['menu', 'auto', 'last'].map(x => `<option value="${x}" ${x === m.boot ? 'selected' : ''}>${x[0].toUpperCase() + x.slice(1)}</option>`).join('')}</select>` : esc(m.boot[0].toUpperCase() + m.boot.slice(1)))}
  <div class="meta">${m.boot === 'menu' ? 'Show the boot menu' : m.boot === 'last' ? 'Start the last machine' : m.def && entry(m.def) ? 'Start ' + esc(entry(m.def).name) : 'No default selected'}</div></section></aside>` : ''
   return `<div class="layout"><div class="panel"><table><thead><tr><th>#</th><th>Machine</th><th>Config</th><th class="optional">Registry</th><th class="optional">Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>
- ${!m.entries.length ? '<section>The boot menu is empty. Upload a .cor in Files and add it to the menu.</section>' : !list.length ? '<section>No matching machines.</section>' : ''}</div>${aside}</div>`
+ ${!m.entries.length ? '<section>The boot menu is empty. Add a core on the board with F5 or F7.</section>' : !list.length ? '<section>No matching machines.</section>' : ''}</div>${aside}</div>`
 }
 function editor(n) {
   const i = index(n.id)
@@ -114,7 +114,7 @@ function filesView() {
   const items = L ? L.items.map(f => {
     const p = S.path.replace(/\/$/, '') + '/' + f.n
     return `<div class="row pad"><span>${f.dir ? btn('cd', '📁 ' + esc(f.n), p, 'plain') : esc(f.n) + ' <small>' + size(f.size) + '</small>'}</span><div class="tools">
- ${f.dir ? '' : btn('get', 'Download', p, 'start')}${/\.cor$/i.test(f.n) ? btn('addmenu', 'Add to menu', p, 'start') : ''}
+ ${f.dir ? '' : btn('get', 'Download', p, 'start')}
  ${btn('rename', 'Rename', p, 'start')}${btn('copy', 'Copy', p, 'start')}${btn('move', 'Move', p, 'start')}${btn('delete', 'Delete', p, 'start warn')}</div></div>`
   }).join('') : ''
   const ups = S.ups.map(u => `<div class="row pad"><span>${esc(u.name)}</span><span class="meta">${u.err ? esc(u.err) : u.done ? 'Done' : Math.floor(100 * u.sent / Math.max(1, u.total)) + ' %'}</span></div>`).join('')
@@ -171,7 +171,7 @@ function render() {
   else body = later_tab(S.tab)
   const count = S.menu && (S.tab === 'F1' || S.tab === 'F7') ? S.menu.entries.length + ' / 256' : ''
   const find = S.tab === 'F1' || S.tab === 'F7' ? `<input type="search" placeholder="Search machines" aria-label="Search machines" id="search" value="${esc(S.search)}">` : ''
-  const extra = S.tab === 'F3' && S.vols ? `<select aria-label="Drive" id="drive">${S.vols.map(x => `<option value="${esc(x.path)}" ${x.path === S.vol ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : S.tab === 'F7' ? btn('tab', '+ Add core', 'F3', 'primary') : ''
+  const extra = S.tab === 'F3' && S.vols ? `<select aria-label="Drive" id="drive">${S.vols.map(x => `<option value="${esc(x.path)}" ${x.path === S.vol ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''
   $('main').innerHTML = banner() + `<div class="heading"><h1>${pages[S.tab]}<small>${count}</small></h1><div class="tools">${find}${extra}</div></div>` + body
 }
 
@@ -185,10 +185,10 @@ function modal(heading, body, okLabel, done) {
 dialog.addEventListener('close', () => { dialog.className = ''; render() })
 
 function startWith(n) {
-  const names = ['', ...n.configs]
   dialog.className = 'manager'
-  dialog.innerHTML = `<h2>Start ${esc(n.name)} with</h2>${names.map(c => row(esc(c || 'No config') + (c === n.auto ? ' <span class="tag">Auto</span>' : ''), btn('once', '▶ Start', n.id + '\n' + c, 'start'))).join('')}
- <div class="tools">${btn('close', 'Cancel')}</div>`
+  dialog.innerHTML = `<h2>Start ${esc(n.name)} with</h2>${row('Its auto config, or none if it has none', btn('once', '▶ Start', n.id + '\nauto', 'start'))}
+ ${row('No config, for this start only', btn('once', '▶ Start', n.id + '\nnone', 'start'))}
+ <p class="meta">The auto config is not changed. Named configs are listed on the board (F7).</p><div class="tools">${btn('close', 'Cancel')}</div>`
   dialog.showModal()
 }
 
@@ -219,7 +219,7 @@ function action(a, n, el) {
     case 'cancel': return call('POST', '/v1/ui/intent', { do: 'cancel', job: n }).catch(fail)
     case 'start': S.sel = n; return start(e)
     case 'configs': S.sel = n; return startWith(e)
-    case 'once': { dialog.close(); const [id, c] = n.split('\n'); return start(entry(id), c) }
+    case 'once': { dialog.close(); const [id, c] = n.split('\n'); return start(entry(id), c === 'auto' ? undefined : '') }
     case 'up': case 'down': { const i = index(n), t = S.menu.entries[i + (a === 'up' ? -1 : 1)]; if (t) { S.sel = n; return move(n, t.id, a === 'down') } return }
     case 'rename': if (e) return modal('Rename machine', `<input aria-label="Machine name" required maxlength="47" pattern="[^|]+" value="${esc(e.name)}">`, 'Save', v => v.trim() && act('web.menu.rename', { id: n, name: v.trim(), rev: S.menu.rev }, 'Name saved'))
       return modal('Rename ' + base(n), `<input aria-label="New name" required maxlength="255" value="${esc(base(n))}">`, 'Rename', v => v.trim() && act('web.fs.rename', { path: n, to: dir(n) + '/' + v.trim() }, 'Renamed'))
@@ -230,7 +230,6 @@ function action(a, n, el) {
     case 'mkdir': return modal('New folder', '<input aria-label="Folder name" required maxlength="255">', 'Create', v => v.trim() && act('web.fs.mkdir', { path: S.path.replace(/\/$/, '') + '/' + v.trim() }, 'Folder created'))
     case 'copy': case 'move': return modal((a === 'copy' ? 'Copy ' : 'Move ') + base(n), '<input aria-label="Target path" required value="' + esc(S.path.replace(/\/$/, '') + '/' + base(n)) + '"><p class="meta">The full target path, a drive and folders as in the list.</p>', a === 'copy' ? 'Copy' : 'Move', v => v.trim() && act('web.fs.' + a, { path: n, to: v.trim() }, a === 'copy' ? 'Copied' : 'Moved'))
     case 'delete': return modal('Delete ' + base(n) + '?', '<p>The board asks once more.</p>', 'Delete', () => act('web.fs.delete', { path: n }))
-    case 'addmenu': return act('web.menu.add', { path: n }, 'Added to the boot menu')
     case 'get': return download(n)
     case 'upload': return $('#upload').click()
   }

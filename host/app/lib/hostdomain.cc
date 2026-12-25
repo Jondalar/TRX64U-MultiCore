@@ -2,6 +2,9 @@
 #include "hostdecl.h"
 #include "host_core.h"
 #include "webui.h"
+#include "webapi.h"
+#include "host_core_ui.h"
+#include "host_core_cfgov.h"
 #include "keyboard.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -76,6 +79,14 @@ struct Pend {
     char ask[120];                         // what UicQuestion::text holds
 };
 Pend g_pend;
+char g_version[24];
+// T360: a question of the web page's remove (the page's ops are not screen rows, so there is no arm to hold it): the entry as the page named it, asked once
+struct WebPend {
+    bool used;
+    char id[16];
+    char ask[120];
+};
+WebPend g_webq;
 bool g_key_local = true;                   // the key the screen handles now came from the board
 
 const HostDecl &D() { return host_decl(); }
@@ -482,6 +493,7 @@ void ops_json(UicW &w, HostModel &m)
 class HostDomain : public UicDomain {
 public:
     const char *app() override { return "host"; }
+    const char *version() override { return g_version; }
     const char *keys_owner() override { return owner(); }
 
     void snapshot(UicW &w) override
@@ -962,8 +974,145 @@ public:
         r->r = UR_ASKED;
     }
 
+    // ---- T360: the web page's ops, screen-free. They run here, on the UI task (the one writer), whatever the board shows; a dialog, a flow or a typed entry at the board refuses
+    // them (the person there is in the middle of something). The page names the entry by id and the list by revision: a list that changed since the page read it is refused
+    // (`refused`, why "The list changed ..."), never applied to another entry.
+    static bool jget(const UicIntent &in, const char *key, char *out, int cap) { return uic_json_get(in.args, (int)strlen(in.args), key, out, cap) != 0; }
+
+    bool web_op(const UicIntent &in, UicReply *r)
+    {
+        if (strncmp(in.item, "web.menu.", 9)) {
+            return false;
+        }
+        const char *op = in.item + 9;
+        if (busy_reading(r)) {
+            return true;
+        }
+        if (strcmp(owner(), "menu") || g_dlg.kind != DK_NONE) {
+            r->r = UR_BLOCKED;
+            snprintf(r->why, sizeof(r->why), "The board is busy with something else: finish it there first.");
+            return true;
+        }
+        const BootCfg &c = hc_cfg();
+        char v[96], id[16], rv[16];
+        if (jget(in, "rev", rv, sizeof(rv)) && strtoul(rv, 0, 10) != webapi_menu_rev(&c)) {
+            r->r = UR_REFUSED;
+            snprintf(r->why, sizeof(r->why), "The list changed at the board. It is read again.");
+            return true;
+        }
+        int i = -1;
+        if (strcmp(op, "boot")) {
+            const bool clear = !strcmp(op, "default") && jget(in, "id", id, sizeof(id)) && !id[0];
+            if (!clear) {
+                i = jget(in, "id", id, sizeof(id)) ? webapi_find(&c, id) : -1;
+                if (i < 0) {
+                    r->r = UR_GONE;
+                    snprintf(r->why, sizeof(r->why), "That entry is not in the list any more. It is read again.");
+                    return true;
+                }
+            }
+        }
+        r->r = UR_TAKEN;
+        int res = HCR_OK;
+        if (!strcmp(op, "move")) {
+            int t = -1;
+            const bool after = jget(in, "after", v, sizeof(v));
+            if (!(after || jget(in, "before", v, sizeof(v))) || (t = webapi_find(&c, v)) < 0 || t == i) {
+                r->r = UR_GONE;
+                snprintf(r->why, sizeof(r->why), "The place to move to is not in the list any more. It is read again.");
+                return true;
+            }
+            const int want = t < i ? (after ? t + 1 : t) : (after ? t : t - 1);
+            for (int cur = i; cur != want; cur += want > cur ? 1 : -1) {
+                hc_entry_move(cur, want > cur ? 1 : -1);          // one step at a time: the default follows the entry
+            }
+        } else if (!strcmp(op, "rename")) {
+            if (!jget(in, "name", v, sizeof(v))) {
+                r->r = UR_BAD;
+                snprintf(r->why, sizeof(r->why), "A name is needed.");
+                return true;
+            }
+            res = hc_entry_rename(i, v);
+            if (res == HCR_REFUSED) {
+                r->r = UR_REFUSED;
+                snprintf(r->why, sizeof(r->why), "That name cannot be used.");
+            }
+        } else if (!strcmp(op, "default")) {
+            res = hc_entry_default(i);                              // i = -1: no default
+        } else if (!strcmp(op, "boot")) {
+            const int mode = jget(in, "mode", v, sizeof(v)) ? (!strcmp(v, "auto") ? BOOT_AUTO : !strcmp(v, "last") ? BOOT_LAST : !strcmp(v, "menu") ? BOOT_MENU : -1) : -1;
+            if (mode < 0) {
+                r->r = UR_BAD;
+                snprintf(r->why, sizeof(r->why), "The boot mode is menu, auto or last.");
+                return true;
+            }
+            res = hc_boot_set(mode);
+        } else if (!strcmp(op, "remove")) {
+            if (g_pend.used || g_webq.used || g_svc.q_open) {
+                r->r = UR_BUSY;
+                snprintf(r->why, sizeof(r->why), "a confirmation is open already");
+                return true;
+            }
+            UicQuestion q;
+            memset(&q, 0, sizeof(q));
+            snprintf(q.text, sizeof(q.text), "Remove this entry from the boot menu? %s", c.e[i].name);
+            snprintf(g_webq.ask, sizeof(g_webq.ask), "%s", q.text);
+            q.destructive = true;
+            snprintf(q.def, sizeof(q.def), "no");
+            q.timeout_ms = 60000;
+            g_webq.used = true;
+            snprintf(g_webq.id, sizeof(g_webq.id), "%s", id);
+            if (!uic_ask(&g_svc, q, r->q)) {
+                g_webq.used = false;
+                r->r = UR_BUSY;
+                snprintf(r->why, sizeof(r->why), "a question is open already");
+                return true;
+            }
+            r->r = UR_ASKED;
+        } else if (!strcmp(op, "start")) {
+            const int cr = jget(in, "config", v, sizeof(v)) ? 1 : 0;    // absent: the entry's auto config
+            char kind[8];
+            const int k = uic_json_get(in.args, (int)strlen(in.args), "config", kind, sizeof(kind));   // 1 a name, 3 null: no config at all
+            if (cr && k == 3) {
+                hc_ui_web_config_none(c.e[i].path);
+            } else if (cr && v[0]) {
+                if (!hc_cfgov_exists(c.e[i].path, v)) {
+                    r->r = UR_GONE;
+                    snprintf(r->why, sizeof(r->why), "That entry has no config of that name.");
+                    return true;
+                }
+                hc_ui_web_config(c.e[i].path, v);
+            } else if (cr) {
+                hc_ui_web_config_none(c.e[i].path);
+            } else {
+                hc_ui_web_config("", "");
+            }
+            UicIntent sub;
+            memset(&sub, 0, sizeof(sub));
+            sub.kind = UD_OP;
+            snprintf(sub.item, sizeof(sub.item), "web.start");
+            snprintf(sub.target, sizeof(sub.target), "#%d", i);
+            do_op(sub, r);
+            if (r->r != UR_TAKEN && r->r != UR_ASKED) {
+                hc_ui_web_config("", "");                           // refused: nothing stays armed
+            }
+            return true;
+        } else {
+            r->r = UR_GONE;
+            snprintf(r->why, sizeof(r->why), "no such action: %s", in.item);
+            return true;
+        }
+        if (res == HCR_SAVE_FAILED) {
+            snprintf(r->why, sizeof(r->why), "Done in memory, but the menu file could not be written.");
+        }
+        return true;
+    }
+
     void do_op(const UicIntent &in, UicReply *r)
     {
+        if (web_op(in, r)) {
+            return;
+        }
         const HAction *a = hd_action(D(), in.item);
         if (!a) {
             r->r = UR_GONE;
@@ -1115,6 +1264,13 @@ public:
     // ---- questions ------------------------------------------------------------------------------------------------------------------
     bool question(UicQuestion *q) override
     {
+        if (g_webq.used) {                                      // T360: the page's remove: the service shows it on the page and on the screen until it is answered
+            snprintf(q->text, sizeof(q->text), "%s", g_webq.ask);
+            q->destructive = true;
+            snprintf(q->def, sizeof(q->def), "no");
+            q->timeout_ms = 60000;
+            return true;
+        }
         if (g_pend.used) {
             snprintf(q->text, sizeof(q->text), "%s", g_pend.ask);
             q->destructive = true;
@@ -1154,6 +1310,17 @@ public:
     void answer(const char *choice) override
     {
         bool yes = !strcmp(choice, "yes");
+        if (g_webq.used) {
+            g_webq.used = false;
+            const int i = yes ? webapi_find(&hc_cfg(), g_webq.id) : -1;
+            if (i >= 0) {
+                hc_entry_remove(i);
+                hostapi_note("Removed from the boot menu.", false);
+            } else {
+                hostapi_note(yes ? "Not done: the list changed at the board." : "Cancelled. Nothing was changed.", !yes);
+            }
+            return;
+        }
         if (g_pend.used) {
             Pend p = g_pend;
             g_pend.used = false;
@@ -1454,6 +1621,8 @@ void hostapi_pick_end()
         if (g_up) uic_note(&g_svc);
     }
 }
+
+void hostapi_set_version(const char *v) { snprintf(g_version, sizeof(g_version), "%s", v ? v : ""); }
 
 bool hostapi_grant_pending(char code[5])
 {

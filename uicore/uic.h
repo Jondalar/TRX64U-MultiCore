@@ -125,6 +125,7 @@ class UicDomain {
 public:
     virtual ~UicDomain() { }
     virtual const char *app() = 0;                            // "core" | "host"
+    virtual const char *version() { return ""; }              // the application's version for `hello` ("" = not named): the page shows it in its top bar
     // Who takes keys now: "menu", "dialog", "monitor", "picture", "search", "job", "closed" (the menu is not open). select/activate/set/back-to-an-item
     // are `blocked` unless it is "menu" (T192.1-S8).
     virtual const char *keys_owner() = 0;
