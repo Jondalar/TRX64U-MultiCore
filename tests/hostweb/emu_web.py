@@ -42,13 +42,13 @@ def row(name, ok, evidence):
 
 
 class Emu:
-    def __init__(self, tag, flash, stick, screen="480p60"):
+    def __init__(self, tag, flash, stick, screen="480p60", cordir=None):
         self.wport, self.cport, self.tag = free_port(), free_port(), tag
         cmd = [EMU, "run", "--board", "c64u", "--caps", "24E40226", "--trx-io=on", "--icap", "--firmware", os.path.join(W, "hostapp_emu.elf"), "--roms", os.path.join(KIT, "roms"),
                "--flash", flash, "--usb-dir", stick, "--usb-dir-work", os.path.join(W, "usbwork-" + tag), "--headless", "--speed", "max", "--screen", screen,
                "--net", "user", "--hostfwd", "tcp:127.0.0.1:%d:80" % self.wport, "--control", "127.0.0.1:%d" % self.cport, "--max-seconds", "3000"]
-        if os.path.isdir(os.path.join(KIT, "cors")):
-            cmd += ["--cor-dir", os.path.join(KIT, "cors")]
+        if cordir or os.path.isdir(os.path.join(KIT, "cors")):
+            cmd += ["--cor-dir", cordir or os.path.join(KIT, "cors")]
         if os.path.isdir(os.path.join(KIT, "profiles")):
             cmd += ["--core-dir", os.path.join(KIT, "profiles")]
         self.log = open(os.path.join(OUT, "emu-%s.log" % tag), "wb")
@@ -491,7 +491,7 @@ def run_pairs2(e, pw, usb, P):
     P.key("return", 2500)
     P.step("(l) file renamed at the board, the page lists it", "l-rename-done", ok=lambda v, b: v["dlg"] == "", secs=30)
     # ---- (h) upload with progress on both, the new file selected; once cancelled at the board ----
-    for how, size in (("finished", 1500000), ("cancelled", 3000000)):
+    for how, size in (("finished", 1500000), ("cancelled", 16000000)):
         nm = "up-%s.bin" % how
         pw.rpc("A", "setInputFiles", "#upload", {"__gen": {"name": nm, "size": size}}, timeout=120)
         seen = until(lambda: board_view(P.board())["hold"] == "upload", 40)
@@ -521,17 +521,28 @@ def run_pairs2(e, pw, usb, P):
     if not cand:
         row("(g) F5 install with progress on both", None, "no installable registry row (no network?)")
     else:
-        r0 = cand[0]
+        r0 = cand[-1]                                              # the largest: its download lasts long enough to be seen on both displays
         P.pw.eval("A", "document.querySelector('tr[data-reg=%s]').click()" % json.dumps(r0["id"]))
         P.settle(ok=lambda v, b: v["regsel"] == "reg:" + r0["id"] or v["regsel"] == r0["id"])
         P.clicktext("A", "aside", "Install")
-        P.step("(g) F5 install asked for the drive: the question on both", "g-home-question", pgs=("A", "B"), ok=lambda v, b: bool(v["dlg"]), secs=30)
-        P.clicktext("A", "section.q", "Use this drive")
-        seen = until(lambda: (board_view(P.board()) and (P.board().get("dl") or {}).get("busy")), 60)
+        def dlstate(until_s):
+            t0 = time.time()
+            while time.time() - t0 < until_s:
+                d = P.board().get("dl") or {}
+                if d.get("ask") == "home" or d.get("busy"):
+                    return d
+                time.sleep(0.2)
+            return {}
+        d = dlstate(60)
+        if d.get("ask") == "home":                                  # a first install asks for the drive: the question on both, answered on the page
+            P.step("(g) F5 install asked for the drive: the question on both", "g-home-question", pgs=("A", "B"), ok=lambda v, b: bool(v["dlg"]), secs=30)
+            P.clicktext("A", "section.q", "Use this drive")
+            d = dlstate(60)
+        seen = bool(d.get("busy"))
         time.sleep(3)
         P.join("g-progress", ["A", "B"])
         pv = P.pv("A")
-        row("(g) F5 install: progress on both", bool(seen) and bool(P.pw.eval("A", "!!document.querySelector('section.q progress')")), "board dl %s" % json.dumps((P.board().get("dl") or {}))[:200])
+        row("(g) F5 install: progress on both", seen and bool(P.pw.eval("A", "!!document.querySelector('section.q progress')")), "board dl %s" % json.dumps((P.board().get("dl") or {}))[:200])
         done = until(lambda: next((x for x in e.js("GET", "/v1/web/registry")[1].get("rows", []) if x["id"] == r0["id"]), {}).get("installed"), 400)
         P.step("(g) F5 install finished on both", "g-finished", ok=lambda v, b: v["dlg"] == "", secs=60)
         row("(g) the core is installed", bool(done), "%s (%d bytes)" % (r0["name"], r0["size"]))
@@ -598,7 +609,7 @@ def run_pairs2(e, pw, usb, P):
         P.key("right", 1500)                                       # a value changed by a key at the board: the page shows it
         P.step("(k) a value changed at the board shows on the page", "k-settings-board-%s" % side,
                ok=lambda v, b: next((r for r in (b.get("modal") or {}).get("rows", []) if r.get("focused")), {}).get("value") != first.get("value"))
-        P.clicktext("A", "#bd", "▶") if False else P.click("A", "#bd button[data-a=bkey][data-n=left]")
+        P.click("A", "#bd .ovr.selected button[data-a=bovstep][data-n$='left']")                  # the row's own left arrow
         P.step("(k) a value changed on the page shows on the board", "k-settings-page-%s" % side,
                ok=lambda v, b: next((r for r in (b.get("modal") or {}).get("rows", []) if r.get("focused")), {}).get("value") == first.get("value"))
         P.key("down", 900)
@@ -608,7 +619,10 @@ def run_pairs2(e, pw, usb, P):
             P.click("A", "#bd button[data-a=bkey][data-n=esc]")
         else:
             P.key("escape", 1500)
-        P.step("(k) the settings overlay closed from the %s: both are back" % side, "k-closed-%s" % side, ok=lambda v, b: not b.get("modal") and v["dlg"] == "")
+        P.step("(k) the settings closed from the %s return to the config list on both" % side, "k-closed-%s" % side, ok=lambda v, b: (b.get("modal") or {}).get("kind") == "pick" and "start with" in v["dlg"].lower())
+        if side == "board":
+            P.key("escape", 1200)
+            P.step("(k) the config list closed", "k-list-closed", ok=lambda v, b: not b.get("modal") and v["dlg"] == "")
     return P
 
 
@@ -641,6 +655,16 @@ def run_overlays(e, pw, P):
         P.step("the wizard ended at the board closes on the page", "ov-wizard-closed", ok=gone)
     else:
         row("wizard overlay", True, "SKIP: %s" % r)
+    # the board's sub pages of F8: the page draws their rows and offers their actions (every control the board's own), Back returns on both
+    for item, scr, want in (("settings.wifi", "settings/wifi", "WiFi"), ("settings.eth", "settings/eth", "Ethernet"), ("settings.cores", "settings/cores", "Cores and ROMs")):
+        r = e.intent({"do": "activate", "item": item})
+        if r.get("r") == "taken":
+            P.step("F8 %s page: rows and actions shown on the page" % want, "f8-sub-" + scr.split("/")[1], pgs=("A", "C"),
+                   ok=lambda v, b, s=scr: b.get("screen") == s and bool(P.pw.eval("A", "!![...document.querySelectorAll('.systabs h2')].find(h => h.textContent.trim() == %s)" % json.dumps(want))) and bool(P.pw.eval("A", "document.querySelectorAll('main .panel .row').length > 1 || document.querySelectorAll('main .panel .meta').length > 0")))
+            P.click("A", "button[data-a=bback]")
+            P.step("F8 %s page: Back on the page returns on the board" % want, "f8-sub-back-" + scr.split("/")[1], ok=lambda v, b: b.get("screen") == "settings")
+        else:
+            row("F8 %s page" % want, True, "SKIP: %s" % r)
     # the Picture page of F8: opened by the board's RETURN on the row, a mode picked on the page, closed by ESC at the board
     r = e.intent({"do": "activate", "item": "settings.hdmi"})
     if r.get("r") == "taken":
@@ -829,13 +853,13 @@ def main():
         e.stop()
         raise
     finally:
-        log = pw.log() if pw else []
+        log = [x for x in (pw.log() if pw else []) if not ("404" in x and "/v1/web/icon" in x)]     # a core with no icon answers 404 and the page draws its tag: by design
         row("no error of the page's console, no request to another server", not log, "; ".join(log)[:600])
         if pw:
             pw.stop()
     e.stop()
     # ---- the restart: the same flash image, a second run of the board ----
-    e2 = Emu("b", flash, stick)
+    e2 = Emu("b", flash, stick, cordir=os.path.join(stick, "cores"))      # the core the first run started is the flash's bitstream: its large .cor is on the stick
     if e2.c and e2.wait_up():
         time.sleep(2)
         e2.tok = e.tok

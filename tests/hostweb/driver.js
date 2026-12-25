@@ -24,7 +24,7 @@ const fix = a => a && typeof a === 'object' && a.__gen ? { name: a.__gen.name, m
           if (pages[id]) await ctxs[id].close()
           const c = ctxs[id] = await b.newContext({ viewport: { width: o.width || 1440, height: o.height || (o.width === 390 ? 844 : 1024) } })
           const p = pages[id] = await c.newPage()
-          p.on('console', x => x.type() === 'error' && log.push(id + ' console: ' + x.text()))
+          p.on('console', x => x.type() === 'error' && log.push(id + ' console: ' + x.text() + ' ' + (x.location()?.url || '')))
           p.on('pageerror', e => log.push(id + ' pageerror: ' + e.message))
           p.on('request', r => { const u = r.url(); if (!u.startsWith(base) && !u.startsWith('ws://' + base.slice(7)) && !u.startsWith('data:') && !u.startsWith('blob:')) log.push(id + ' EXTERNAL ' + u) })
           if (o.token) await c.addInitScript(t => localStorage.setItem('trx64-web-token', t), o.token)

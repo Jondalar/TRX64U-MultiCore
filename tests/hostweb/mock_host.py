@@ -157,7 +157,7 @@ def settings_fill(m):
             rows.append({"name": v, "value": "", "focused": False, "enabled": True, "heading": True})
         else:
             r = SETTINGS[v]
-            rows.append({"name": r[1], "value": r[2][r[3]], "focused": k == cur, "enabled": not r[5], "tag": "locked" if r[5] else "saved" if r[4] else "default"})
+            rows.append({"name": r[1], "value": r[2][r[3]], "focused": k == cur, "enabled": not r[5], "act": 0 if r[5] else 1, "tag": "locked" if r[5] else "saved" if r[4] else "default"})
     m["orows"], m["first"], m["total"] = rows, top, len(items)
 
 
@@ -181,13 +181,13 @@ def open_overlay_kind(ov):
 
 
 def picmodes_fill(m):
-    m["orows"] = [{"name": r[0], "value": ("%s   %s" % (r[1], r[2])).strip(), "focused": i == m["sel"], "enabled": True} for i, r in enumerate(PICMODES)]
+    m["orows"] = [{"name": r[0], "value": ("%s   %s" % (r[1], r[2])).strip(), "focused": i == m["sel"], "enabled": True, "act": 2} for i, r in enumerate(PICMODES)]
 
 
 def wizard_fill(m):
     w = WIZ[m["page"] - 1]
     m["title"], m["lines"] = w["title"], w["lines"]
-    m["orows"] = [{"name": r[0], "value": r[1], "focused": i == m["sel"], "enabled": True} for i, r in enumerate(w["rows"])]
+    m["orows"] = [{"name": r[0], "value": r[1], "focused": i == m["sel"], "enabled": True, "act": 2} for i, r in enumerate(w["rows"])]
     m["total"] = len(w["rows"])
 
 
