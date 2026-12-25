@@ -38,3 +38,20 @@ Start with T200 P1/P2. Use T192 hello, grant, state, intent and WebSocket events
 The fixture uses sample entries, a subset of public registry metadata and RGB565 icons from TRX64 core packages (T114), plus ROM rules and representative settings decoded with tools/descrec.py. The font subset is from Sixtyfour under the [SIL OFL](prototype/Sixtyfour-OFL.txt). The demo uses filename keys and simulated readiness. It omits live scans, full file operations, real grants, hardware updates and core communication. See T360 §2 for hardware acceptance.
 
 **Smoke test.** On Amiga 1200 use F7 to save an auto config. Switch to F1 and start with No config. Return and start normally. The saved config must still apply. In F7 move a row, reload, then confirm the order and default. In F5 inspect ROM requirements before installing a core.
+
+## Running core · Amiga 1200 design study
+
+Select **Start** on the Amiga 1200. F1 shows the session, F3 mounts sample media and F5 edits machine settings. Reset applies pending changes. F7 previews app information. F8 returns to the host. Session edits never change a saved host config. All other machines retain the short launch simulation.
+
+| View | Phone | Tablet | Desktop |
+|---|---|---|---|
+| Home | [390](pictures/core-F1-390.png) | [820](pictures/core-F1-820.png) | [1440](pictures/core-F1-1440.png) |
+| Machine | [390](pictures/core-F5-390.png) | [820](pictures/core-F5-820.png) | [1440](pictures/core-F5-1440.png) |
+
+[core-ui.toml](core-ui.toml) proposes presentation hints and mock media. [export-core.py](export-core.py) reads these alongside the existing [Amiga 1200 descriptor](https://github.com/trx64-mc/amiga/blob/0a571b6/cores/amiga1200/app/desc.toml) (GPL-3.0, trx64-mc/amiga). It extracts the machine identity, slot extensions, reset label and setting choices into [core.json](prototype/data/core.json). The checked-in fixture runs without Python. To regenerate from this directory with Python 3.11 or newer:
+
+```sh
+python3 export-core.py /path/to/amiga/cores/amiga1200/app/desc.toml
+```
+
+[core.js](prototype/core.js) renders this example in the same shell as the host. The five screen layouts and interactions live in JavaScript. Only grouping, page labels, summary fields and example state are presentation data. For an SDK implementation use stable IDs for bindings, runtime state for visible drives and available Kickstarts, and advertised actions for mount, reset and return. The example uses simulated slots, a single reset action and a fixed library. It neither contacts a running core nor adds an SDK dependency to T360.

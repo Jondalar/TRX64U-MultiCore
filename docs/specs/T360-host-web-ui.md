@@ -128,7 +128,7 @@ a hint like "press S": the page is for a finger and a mouse. Keyboard shortcuts 
 - **Q1 resolved.** List (01). No launcher switch.
 - **Q2** Does the first version hold all screens, or first Start, Files and System?
 - **Q3** Shall the page also show the board's picture, live or as a snapshot? It is not in the brief.
-- **Q4** Do the cores get the same page later, through the SDK?
+- **Q4** Should the SDK provide the same shell to running cores? See the [Amiga 1200 design study](../host-web-ui/README.md#running-core--amiga-1200-design-study). This example does not change the host implementation scope.
 
 ## §4 Out
 

@@ -133,3 +133,12 @@ dialog .info{padding:16px 0}
 .inspect:hover{color:var(--cyan);background:none}
 @media(min-width:981px){aside{max-height:calc(100dvh - 28px);overflow:auto}aside .pic{height:94px}}
 @media(max-width:980px){aside.expanded section.info{display:block;flex:none}}
+.slot{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:12px;padding:15px 0;border-bottom:1px solid var(--line)}
+.slot b{color:var(--cyan);font:15px var(--mono)}
+.slot button{width:90px}
+.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:16px;align-items:start}
+.groups section{padding:18px}
+.groups .row span{flex:1}
+.groups .row select{width:48%}
+.groups small{display:block}
+@media(max-width:620px){.slot{grid-template-columns:36px 1fr auto;font-size:13px;gap:6px}.slot button{width:auto}.layout aside.expanded:has([data-core]){grid-row:auto}}
