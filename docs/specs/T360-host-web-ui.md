@@ -51,6 +51,9 @@ Parts:
   board's screen and the other way round.
 - **D14 (Alex, 2026-12-25)** (translated): "The layovers / canvas submenus too, please." Every overlay and submenu of the board (search, WiFi, Ethernet, Cores and ROMs, Setup,
   picture, network drives, configs, questions) is in the page and in sync; nothing says "Open on the board".
+- **D15 (Alex, 2026-12-25)** (translated): "Take the token per core out! With the next host and the SDK changes, please. It is annoying to death." One access for the whole board: a
+  browser or a script that was let in once is let in by the host and by every core. The cores take the host's token (settings block, `API_TOKEN`), no core makes one of its own, and the
+  old `ui.token` files in the core folders are not read any more. In force for a core once it is built with the SDK that has it. Replaces "one token per app" of T192 (D4).
 - **D3 (proposed):** the page is a client of the UI service that the host already has (T192). It holds no logic of its own about what is
   allowed: it shows the items and offers the actions that the state names. So a new row in the host shows on the page without a change there.
 
