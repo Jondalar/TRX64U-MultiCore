@@ -314,6 +314,8 @@ void hc_ui_browse_add(void)
 
 // T360: the page's "add to the boot menu" for a path of its own (not the browser's selection): the same probe, checks and entry as F3's A. The SHA-256 of a large .cor takes
 // seconds: the board's screen says so first (the env's busy line). Returns whether the menu has the entry now; msg is the sentence (the note the add left).
+void hc_ui_web_add_progress(void (*cb)(uint32_t done, uint32_t total, void *ctx), void *ctx) { hc_fo_set_verify_progress(cb, ctx); }
+
 bool hc_ui_web_add(const char *path, char *msg, int cap)
 {
     static CfwInfo cw;

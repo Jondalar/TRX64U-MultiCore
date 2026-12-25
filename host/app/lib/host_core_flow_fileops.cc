@@ -470,6 +470,14 @@ void hc_fo_refuse_full(cfw_result_t r, char *out, int cap, int *tone)
 
 // A firmware image goes into the menu after the same read that starts it; it has no part hashes to check (D2: the
 // bitstream is compared with the flash file at every start).
+static cor_progress_t g_verify_cb;
+static void *g_verify_ctx;
+void hc_fo_set_verify_progress(cor_progress_t cb, void *ctx)
+{
+    g_verify_cb = cb;
+    g_verify_ctx = ctx;
+}
+
 bool hc_fo_add_full(const HcFoEnv &e, const char *path, const char *name, uint32_t size, const char *old_name)
 {
     if (!cfw_is_name(path)) {
@@ -478,7 +486,7 @@ bool hc_fo_add_full(const HcFoEnv &e, const char *path, const char *name, uint32
         FileSource ls(path);
         const char *why = "cannot read the package";
         e.busy(e.ctx, "checking the package (SHA-256)...");
-        if (!ls.ok() || cor_probe(ls, lci) != COR_ERR_LARGE || !cor_large_verify(ls, lci, &why)) {
+        if (!ls.ok() || cor_probe(ls, lci) != COR_ERR_LARGE || !cor_large_verify(ls, lci, &why, g_verify_cb, g_verify_ctx)) {
             char t[120];
             snprintf(t, sizeof(t), "refused: %s", why);
             note(e, t, HCT_BAD);

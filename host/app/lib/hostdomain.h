@@ -101,9 +101,14 @@ struct HostWebModel {
     int (*roms_json)(const char *cor_path, char *out, int cap, int *status);
     bool (*power)(bool off, const char **why);
     bool (*update_run)(const char *txu_path);                                       // the checked .txu goes to the host update's own flow (it asks at the board)
+    int (*cfg_read)(int kind, const char *cor_path, const char *arg, int from, char *out, int cap, int *status);   // host_core_webcfg.h: the named configs and the settings editor of a core
+    int (*cfg_op)(int op, const char *cor_path, int entry, const char *a, const char *b, const char *c, const char **why);
+    bool (*set_tab)(const char *field, int *tab);                                   // F8's tab of a settings field (the board's five tabs), false: on none
+    const char *(*tab_title)(int tab);
+    void (*add_progress)(void (*cb)(uint32_t done, uint32_t total, void *ctx), void *ctx);   // the hash of an added core runs in slices: the page's job and the board's screen go on between them
 };
 void hostapi_set_web_model(const HostWebModel *m);
-enum { HWR_REGISTRY = 1, HWR_ROMS = 2, HWR_SETTINGS = 3 };
+enum { HWR_REGISTRY = 1, HWR_ROMS = 2, HWR_SETTINGS = 3, HWR_CONFIGS = 4, HWR_CSET = 5 };
 // From a network task: the UI task makes the read (it owns the models) and the answer lands in `out` (a few seconds at most; false: the board is busy, *status 503). The UI task itself reads directly.
 bool hostapi_web_read(int kind, const char *query, char *out, int cap, int *status, int *n);
 bool hostapi_fs_changed();

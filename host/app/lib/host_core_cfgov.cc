@@ -485,6 +485,8 @@ bool hc_cfgov_rename(const char *to)
     return true;
 }
 
+bool hc_cfgov_names(const char *cor_path, ConfigList *l, char *dir, int dcap) { return read_list(cor_path, dir, dcap, l); }
+
 bool hc_cfgov_exists(const char *cor_path, const char *name)
 {
     static ConfigList l;

@@ -4,6 +4,7 @@
 #include "coretable.h"
 #include "coremaint.h"
 #include "svcjson.h"
+#include "host_core_rows.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -81,3 +82,23 @@ int hc_web_roms_json(const char *cor_path, char *out, int cap, int *status)
     }
     return p;
 }
+
+// F8's tab of a settings field, as the board lists it (hc_set_kinds_of_tab): the page groups the rows by the board's five tabs. A row that is on no tab in this build (Protect without
+// the flash lock) is not offered; the registry and drive rows of a field that stands for several (SK_SRC0 + i, SK_ND0 + i) are on their tab whatever their count.
+bool hc_web_set_tab(const char *field, int *tab)
+{
+    const int k = hc_set_kind_of(field);
+    if (k < 0) {
+        return false;
+    }
+    int t = hc_set_tab_of(k);
+    if (t < 0 && k >= SK_SRC0 && k < SK_SRCEND) {
+        t = 3;
+    } else if (t < 0 && k >= SK_ND0) {
+        t = 4;
+    }
+    *tab = t;
+    return t >= 0;
+}
+
+const char *hc_web_tab_title(int tab) { return hc_set_tab_title(tab); }

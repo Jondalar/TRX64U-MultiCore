@@ -1,4 +1,5 @@
 #include "hostdomain.h"
+#include "host_core_webcfg.h"
 #include "hostdecl.h"
 #include "host_core.h"
 #include "webui.h"
@@ -1260,8 +1261,77 @@ public:
         return true;
     }
 
+    // The named configs and the core settings of the page: web.cfg.create {id, name, from}, rename {id, name, to}, delete {id, name} (asks), auto {id, name}, set {id, config, key, value}.
+    // The entry is the page's id; the files are the core folder's (host_core_webcfg.cc); the host checks every name and value.
+    bool web_cfg_op(const UicIntent &in, UicReply *r)
+    {
+        const char *op = in.item + 8;
+        if (busy_reading(r)) {
+            return true;
+        }
+        if (strcmp(owner(), "menu") || g_dlg.kind != DK_NONE || g_flow_on || g_wjob.pending) {
+            r->r = UR_BLOCKED;
+            snprintf(r->why, sizeof(r->why), "The board is busy with something else: finish it there first.");
+            return true;
+        }
+        char id[16], a[CONFIG_NAME_MAX + 8], b[130], c[CONFIG_NAME_MAX + 8], key[64];
+        a[0] = b[0] = c[0] = key[0] = 0;
+        const int i = jget(in, "id", id, sizeof(id)) ? webapi_find(&hc_cfg(), id) : -1;
+        if (i < 0 || !g_wm || !g_wm->cfg_op) {
+            r->r = i < 0 ? UR_GONE : UR_BLOCKED;
+            snprintf(r->why, sizeof(r->why), i < 0 ? "That entry is not in the list any more. It is read again." : "This host does not offer that.");
+            return true;
+        }
+        int wop = 0;
+        if (!strcmp(op, "create")) {
+            wop = HWC_CREATE;
+            jget(in, "name", a, sizeof(a));
+            jget(in, "from", b, sizeof(b));
+        } else if (!strcmp(op, "rename")) {
+            wop = HWC_RENAME;
+            jget(in, "name", a, sizeof(a));
+            jget(in, "to", b, sizeof(b));
+        } else if (!strcmp(op, "delete")) {
+            wop = HWC_DELETE;
+            jget(in, "name", a, sizeof(a));
+        } else if (!strcmp(op, "auto")) {
+            wop = HWC_AUTO;
+            jget(in, "name", a, sizeof(a));
+        } else if (!strcmp(op, "set")) {
+            wop = HWC_SET;
+            jget(in, "key", key, sizeof(key));
+            jget(in, "value", b, sizeof(b));
+            jget(in, "config", c, sizeof(c));
+        } else {
+            r->r = UR_GONE;
+            snprintf(r->why, sizeof(r->why), "no such action: %s", in.item);
+            return true;
+        }
+        if (wop == HWC_DELETE) {                                  // asked on the page and on the board; the yes deletes (hostapi_webq_answer)
+            if (!a[0]) {
+                r->r = UR_BAD;
+                snprintf(r->why, sizeof(r->why), "A config name is needed.");
+                return true;
+            }
+            char t[120];
+            snprintf(t, sizeof(t), "Delete the config %s? The file goes.", a);
+            if (web_ask(r, 7, t, a)) {
+                snprintf(g_webq.id, sizeof(g_webq.id), "%s", id);
+            }
+            return true;
+        }
+        const char *why = "";
+        const int st = g_wm->cfg_op(wop, hc_cfg().e[i].path, i, wop == HWC_SET ? key : a, b, c, &why);
+        r->r = !st ? UR_TAKEN : st == 400 ? UR_BAD : st == 404 ? UR_GONE : UR_REFUSED;
+        snprintf(r->why, sizeof(r->why), "%s", why);
+        return true;
+    }
+
     bool web_op(const UicIntent &in, UicReply *r)
     {
+        if (!strncmp(in.item, "web.cfg.", 8)) {
+            return web_cfg_op(in, r);
+        }
         if (!strncmp(in.item, "web.fs.", 7)) {
             return web_fs_op(in, r);
         }
@@ -1678,6 +1748,11 @@ public:
                 } else {
                     hostapi_note(k == 5 ? "Power off requested." : "Power cycle requested.", false);
                 }
+            } else if (k == 7) {                              // delete a named config: the entry (id) and the name (path) the question held
+                const int ei = webapi_find(&hc_cfg(), g_webq.id);
+                const char *why = "";
+                const int st = ei >= 0 && g_wm && g_wm->cfg_op ? g_wm->cfg_op(HWC_DELETE, hc_cfg().e[ei].path, ei, g_webq.path, "", "", &why) : 404;
+                hostapi_note(st == 0 ? "Config deleted." : (why && why[0] ? why : "Not deleted: the list changed at the board."), st != 0);
             } else if (k == 6) {
                 hostapi_note("All web access is removed.", false);
                 g_revoke_pending = true;                        // after the answer is done: the service's lock is not taken inside it
@@ -1832,8 +1907,28 @@ static int web_job_cb(void *, int, uint64_t done, uint64_t total)
     return uic_job_cancel_requested(&g_svc, g_flow_id) ? 1 : 0;
 }
 
+static uint32_t g_add_last;                                    // the total of the part being hashed: another total means the next part (application, icon, bitstream ...) began
+static int g_add_part;
+static void web_add_slice(uint32_t done, uint32_t total, void *)
+{
+    if (total != g_add_last) {
+        g_add_last = total;
+        g_add_part++;
+    }
+    const int pct = total ? (int)((uint64_t)done * 100 / total) : 0;
+    char step[64];
+    snprintf(step, sizeof(step), "Checking the package (SHA-256), part %d", g_add_part);
+    hostapi_flow_progress(pct, 100, step);
+    char t[96];
+    snprintf(t, sizeof(t), "Checking the package, part %d: %d %%", g_add_part, pct);
+    if (g_job_tick && g_job_tick(t)) {
+        hostapi_pump();
+    }
+}
+
 static void web_add_run(const char *path)
 {
+    g_add_part = 0;
     const char *nm = strrchr(path, '/');
     char title[120];
     snprintf(title, sizeof(title), "Adding %s", nm ? nm + 1 : path);
@@ -1843,7 +1938,14 @@ static void web_add_run(const char *path)
     }
     char msg[160];
     msg[0] = 0;
+    g_add_last = 0;
+    if (g_wm && g_wm->add_progress) {
+        g_wm->add_progress(web_add_slice, 0);                  // the SHA-256 of a large core takes seconds: it runs in chunks, and between them the job, the screen and a cancel go on
+    }
     const bool ok = hc_ui_web_add(path, msg, sizeof(msg));
+    if (g_wm && g_wm->add_progress) {
+        g_wm->add_progress(0, 0);
+    }
     hostapi_flow_end(ok, ok ? "Added to the boot menu." : (msg[0] ? msg : "Not added."));
     hostapi_note(ok ? "Added to the boot menu." : (msg[0] ? msg : "Not added."), !ok);
 }
@@ -1914,7 +2016,11 @@ static int web_settings_json(char *out, int cap, int *status)
 {
     const HostDecl &d = D();
     int p = 0;
-    bool ok = json_put(out, cap, &p, "{\"items\":[");
+    bool ok = json_put(out, cap, &p, "{\"tabs\":[");
+    for (int t = 0; ok && t < 5; t++) {                                // the board's five tabs of F8, as it titles them
+        ok = json_put(out, cap, &p, "%s", t ? "," : "") && json_put_string(out, cap, &p, g_wm && g_wm->tab_title ? g_wm->tab_title(t) : "");
+    }
+    ok = ok && json_put(out, cap, &p, "],\"items\":[");
     bool first = true;
     for (int i = 0; ok && i < d.nitems; i++) {
         const HItem &it = d.items[i];
@@ -1926,7 +2032,19 @@ static int web_settings_json(char *out, int cap, int *status)
         ok = json_put(out, cap, &p, "%s{\"id\":", first ? "" : ",") && json_put_string(out, cap, &p, id) && json_put(out, cap, &p, ",\"page\":") && json_put_string(out, cap, &p, it.page) &&
              json_put(out, cap, &p, ",\"kind\":%d,\"title\":", it.kind) && json_put_string(out, cap, &p, it.title) && json_put(out, cap, &p, ",\"value\":") && json_put_string(out, cap, &p, f.value) &&
              json_put(out, cap, &p, ",\"help\":") && json_put_string(out, cap, &p, f.help) &&
-             json_put(out, cap, &p, ",\"enabled\":%s,\"visible\":%s,\"on\":%s,\"action\":%s}", f.enabled ? "true" : "false", f.visible ? "true" : "false", f.on ? "true" : "false", it.activate ? "true" : "false");
+             json_put(out, cap, &p, ",\"enabled\":%s,\"visible\":%s,\"on\":%s,\"action\":%s", f.enabled ? "true" : "false", f.visible ? "true" : "false", f.on ? "true" : "false", it.activate ? "true" : "false");
+        int tab = -1;
+        if (ok && g_wm && g_wm->set_tab && !g_wm->set_tab(it.field, &tab)) {
+            tab = -1;
+        }
+        ok = ok && json_put(out, cap, &p, ",\"tab\":%d", tab);
+        for (int k = 0; ok && it.activate && k < d.nactions; k++) {         // a choice that the board steps to the left as well names that action
+            const HAction &a = d.actions[k];
+            if (a.kind == HA_FIELD && a.field && !strcmp(a.field, it.field) && a.dir < 0) {
+                ok = json_put(out, cap, &p, ",\"prev\":") && json_put_string(out, cap, &p, a.name);
+            }
+        }
+        ok = ok && json_put(out, cap, &p, "}");
         first = false;
     }
     ok = ok && json_put(out, cap, &p, "]}");
@@ -1942,6 +2060,26 @@ static int web_read_now(int kind, const char *q, char *out, int cap, int *status
     }
     if (!g_wm) {
         return web_err(out, cap, status, 503, "This host does not offer that.");
+    }
+    if (kind == HWR_CONFIGS || kind == HWR_CSET) {                // the core's path, and for the settings "\n<config>\n<row to start at>"
+        if (!g_wm || !g_wm->cfg_read) {
+            return web_err(out, cap, status, 503, "This host does not offer that.");
+        }
+        char cp[220], arg[48];
+        arg[0] = 0;
+        int from = 0;
+        snprintf(cp, sizeof(cp), "%s", q);
+        char *nl = strchr(cp, '\n');
+        if (nl) {
+            *nl++ = 0;
+            char *nl2 = strchr(nl, '\n');
+            if (nl2) {
+                *nl2++ = 0;
+                from = atoi(nl2);
+            }
+            snprintf(arg, sizeof(arg), "%s", nl);
+        }
+        return g_wm->cfg_read(kind == HWR_CONFIGS ? 1 : 2, cp, arg, from, out, cap, status);
     }
     if (kind == HWR_ROMS) {
         return g_wm->roms_json ? g_wm->roms_json(q, out, cap, status) : web_err(out, cap, status, 503, "This host does not offer that.");
@@ -1965,7 +2103,7 @@ struct WebCall {
     volatile int state;                    // 0 idle, 1 queued, 2 running, 3 done
     bool used;                             // a network task owns the slot
     int kind, n, status;
-    char q[260];
+    char q[300];
     char *out;
     int cap;
 };

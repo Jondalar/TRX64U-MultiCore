@@ -475,7 +475,7 @@ void web_start(void)
     g_up = true;
     NetConfig cfg;
     cfg.port = WEB_PORT;
-    cfg.clients_max = 6;                     // a browser opens several connections at once: the page is six files (T360: 4 answered the rest with 503 and the page did not load in the emulator)
+    cfg.clients_max = 4;                     // a browser opens several connections at once
     cfg.ws_max = 2;                          // the other two slots stay for plain requests
     cfg.out_max = HOST_REPORT_OUT_MAX > WEB_PAGE_MAX ? HOST_REPORT_OUT_MAX : WEB_PAGE_MAX;   // the bug report (HOST_REPORT_MAX) goes out in one piece with its headers, and the page lists every entry (T347)
     cfg.share_out = true;                    // ... in one buffer for all clients

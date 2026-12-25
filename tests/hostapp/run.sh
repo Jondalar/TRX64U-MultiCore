@@ -355,6 +355,19 @@ t_test_webnet() {
 }
 cc_block test_webnet t_test_webnet
 
+# T360 E: the settings editor's engine against the record of a real core (VIC-20's description, compiled by tools/descrec.py, read by the SDK's descrec_parse)
+t_test_webcset() {
+  mkdir -p "$T/webcset"
+  python3 -I "$ROOT/tools/descrec.py" drivers "$ROOT/coreapp/gateware/shared.toml" "$T/webcset" --maps "$ROOT/app/sdkpkg/maps" > /dev/null || return 1
+  python3 -I "$ROOT/tools/descrec.py" basetab "$ROOT/coreapp/gateware/shared.toml" "$T/webcset" > /dev/null || return 1
+  python3 -I "$ROOT/tools/descrec.py" compile "$ROOT/tests/coreapp/golden/vc20/desc.toml" "$T/webcset/vc20.rec" > /dev/null || return 1
+  c++ -std=gnu++11 -Wall -Wno-unused-function -I"$T/webcset" -I"$H" -I"$HB" -I"$ROOT/app/edit" -I"$ROOT/app/video" -I"$ROOT/uicore" -o "$T/test_webcset" \
+    "$ROOT/tests/hostapp/test_webcset.cc" "$H/host_core_webcset.cc" "$HB/descrec.cc" "$HB/overlay.cc" "$HB/cfgfile.cc" "$HB/svcjson.cc" 2>&1
+  "$T/test_webcset" "$T/webcset/vc20.rec"
+  return 0
+}
+cc_block test_webcset t_test_webcset
+
 # T192 D21: the host's API from its declaration against a fake model with the real service (uicore) underneath: every page / item / action has an id and an
 # intent that reaches the model, the destructive ones ask first, flows are questions and jobs, text entry, the token. No negative control: not a flash or
 # persistence operation (T174 D5.4).

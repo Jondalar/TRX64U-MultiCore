@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""T360 D8: the host's web page as a C array in the application.
+"""T360 D8: the host's web page as one document in the application.
 
     host/web/build.py            write host/app/lib/webui_pkg.inc from the files of host/web/
     host/web/build.py --check    read the .inc and compare it with the sources (what lint runs); exit 1 on a difference
 
-Every file of host/web/ that is not a tool, a licence text or this script goes in (SRC below): gzip level 9 with no time stamp, one array per
-file, an index of at most 16 entries. The version is the first 8 hex digits of the SHA-256 over the names and the bytes of the sources; the page
-is served as /w/<version>/<name>, so a browser keeps a file for ever (immutable) and a new host brings new names. `{{V}}` in index.html is that
-version (its <base href>). All files together are at most 32 KB packed (D8). --check compares the unpacked bytes, not the packed ones, so a
-different zlib on another machine does not make lint red.
+The sources stay apart (index.html, style.css, client.js, pages.js, app.js, brand.ttf). The page is ONE document: the style, the font (as a data URI) and the script (the three
+modules as one) are written into index.html, so a browser needs one request. The generator computes the SHA-256 of the script and of the style and writes the Content-Security-Policy
+that names exactly those two (WEBUI_PKG_CSP); gzip level 9 with no time stamp, one array, a version of the first 8 hex digits of the SHA-256 over the sources. The document is
+served at "/" and is at most 32 KB packed (D8). --check compares the unpacked document and the policy, not the packed bytes, so a different zlib on another machine does not make lint red.
 """
+import base64
 import gzip
 import hashlib
 import os
@@ -18,10 +18,10 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "app", "lib", "webui_pkg.inc")
-SRC = ["index.html", "style.css", "client.js", "app.js", "pages.js", "brand.ttf"]
-TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".ttf": "font/ttf"}
+SRC = ["index.html", "style.css", "client.js", "pages.js", "app.js", "brand.ttf"]
 MAX_FILES = 16
 MAX_PACKED = 32 * 1024
+INDEX_TYPE = "text/html; charset=utf-8"
 
 
 def sources():
@@ -41,23 +41,51 @@ def version(files):
     return h.hexdigest()[:8]
 
 
+def module_text(files):
+    """The page's script as one module: client.js, pages.js (its exports as the object P) and app.js, with their import and export words taken out."""
+    src = {n: d.decode() for n, d in files if n != "brand.ttf"}
+    client = re.sub(r"^export ", "", src["client.js"], flags=re.M)
+    pages = src["pages.js"]
+    names = re.findall(r"^export (?:async )?(?:const|function) (\w+)", pages, re.M)
+    pages = re.sub(r"^export ", "", pages, flags=re.M)
+    app = re.sub(r"^import .*$\n?", "", src["app.js"], flags=re.M)
+    return client + "\nconst P = (() => {\n" + pages + "\nreturn { " + ", ".join(names) + " }\n})()\n" + app
+
+
+def sri(data):
+    return "'sha256-" + base64.b64encode(hashlib.sha256(data).digest()).decode() + "'"
+
+
+def document(files):
+    """(html bytes, csp) : the one page. Script, style and the font are in it; the policy names the hashes of the script and the style and nothing else may run or load."""
+    src = {n: d for n, d in files}
+    css = src["style.css"].decode().replace("url(brand.ttf)", "url(data:font/ttf;base64," + base64.b64encode(src["brand.ttf"]).decode() + ")")
+    js = module_text(files)
+    if "</script" in js.lower() or "<!--" in js:
+        raise SystemExit("build.py: the script holds a sequence that ends an inline script")
+    if "</style" in css.lower():
+        raise SystemExit("build.py: the style holds a sequence that ends an inline style")
+    html = src["index.html"].decode()
+    for token in ("<!--STYLE-->", "<!--SCRIPT-->"):
+        if html.count(token) != 1:
+            raise SystemExit("build.py: index.html needs %s once" % token)
+    html = html.replace("<!--STYLE-->", "<style>" + css + "</style>").replace("<!--SCRIPT-->", '<script type="module">' + js + "</script>")
+    csp = ("default-src 'none'; script-src %s; style-src %s; font-src data:; img-src data:; connect-src 'self' ws:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+           % (sri(js.encode()), sri(css.encode())))
+    return html.encode(), csp
+
+
 def served(files):
-    """[(name, type, bytes)] as the host sends them: index.html with its version put in."""
+    """[(name, type, bytes)] as the host sends them (one document) and its policy; the version is the first 8 hex digits of the SHA-256 over the sources."""
     v = version(files)
-    out = []
-    for name, data in files:
-        if name == "index.html":
-            data = data.replace(b"{{V}}", v.encode())
-        out.append((name, TYPES[os.path.splitext(name)[1]], data))
-    return v, out
+    html, csp = document(files)
+    return v, [("index.html", INDEX_TYPE, html)], csp
 
 
 def render(files):
-    v, out = served(files)
-    if len(out) > MAX_FILES:
-        raise SystemExit("build.py: %d files, at most %d" % (len(out), MAX_FILES))
+    v, out, csp = served(files)
     lines = ["// Generated by host/web/build.py from the files of host/web/ (T360 D8). Do not edit; tools/check_web_pkg.py is red when it differs.",
-             '#define WEBUI_PKG_VERSION "%s"' % v]
+             '#define WEBUI_PKG_VERSION "%s"' % v, '#define WEBUI_PKG_CSP "%s"' % csp]
     total = 0
     entries = []
     for i, (name, typ, data) in enumerate(out):
@@ -75,19 +103,20 @@ def render(files):
 
 
 def parse(text):
-    """The .inc back: (version, {name: unpacked bytes})."""
+    """The .inc back: (version, csp, {name: unpacked bytes})."""
     v = re.search(r'#define WEBUI_PKG_VERSION "([0-9a-f]{8})"', text)
+    c = re.search(r'#define WEBUI_PKG_CSP "([^"]*)"', text)
     arrays = {int(m.group(1)): bytes(int(x, 16) for x in re.findall(r"0x([0-9a-f]{2})", m.group(3)))
               for m in re.finditer(r"static const unsigned char webpkg_(\d+)\[(\d+)\] = \{(.*?)\};", text, re.S)}
     names = re.findall(r'\{"([^"]+)", "[^"]+", webpkg_(\d+), \d+, \d+\}', text)
-    return (v.group(1) if v else None), {n: gzip.decompress(arrays[int(i)]) for n, i in names}
+    return (v.group(1) if v else None), (c.group(1) if c else None), {n: gzip.decompress(arrays[int(i)]) for n, i in names}
 
 
 def check():
-    v, want = served(sources())
+    v, want, csp = served(sources())
     try:
         with open(OUT) as f:
-            got_v, got = parse(f.read())
+            got_v, got_csp, got = parse(f.read())
     except FileNotFoundError:
         print("web package: %s is missing; run host/web/build.py" % OUT)
         return 1
@@ -97,10 +126,10 @@ def check():
     if packed > MAX_PACKED:
         print("web package: %d bytes packed, at most %d (T360 D8)" % (packed, MAX_PACKED))
         return 1
-    if got_v != v or got != want:
+    if got_v != v or got != want or got_csp != csp:
         print("web package: webui_pkg.inc differs from host/web/ (version %s, sources %s); run host/web/build.py" % (got_v, v))
         return 1
-    print("web package: %s, %d files match their sources" % (v, len(want)))
+    print("web package: %s, one document of %d bytes, policy %d bytes" % (v, len(want["index.html"]), len(csp)))
     return 0
 
 
@@ -110,7 +139,7 @@ def main(argv):
     text, total = render(sources())
     with open(OUT, "w") as f:
         f.write(text)
-    print("web package: version %s, %d files, %d bytes packed" % (re.search(r'"(.{8})"', text).group(1), len(sources()), total))
+    print("web package: version %s, one document, %d bytes packed" % (re.search(r'"(.{8})"', text).group(1), total))
     return 0
 
 

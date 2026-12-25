@@ -523,26 +523,21 @@ int main(void)
     g_nomem = false;
     CHECK(ask(get("/v1/status")).status == 200);
 
-    // the page (T360 D8): "/" and every path without a file name are the packed index.html, /w/<version>/<name> its files for ever; no file, no cache for the page
+    // the page (T360 D8): one document; "/" and every path without a file name are the packed index.html, with the policy that names the hashes of its script and its style and nothing else
     {
-        const std::string ver = webpkg_version();
         for (const char *p : { "/", "/index.html", "/anything/at/all", "/?x=1" }) {
             Resp r = ask(get(p));
             CHECK(r.status == 200 && r.hdr("Content-Type") == "text/html; charset=utf-8" && r.hdr("Content-Encoding") == "gzip");
-            CHECK(r.hdr("Cache-Control") == "no-cache" && r.hdr("Content-Security-Policy").find("default-src 'self'") == 0);
+            const std::string csp = r.hdr("Content-Security-Policy");
+            CHECK(r.hdr("Cache-Control") == "no-cache" && csp == webpkg_csp() && csp.find("default-src 'none'") == 0 && csp.find("script-src 'sha256-") != std::string::npos && csp.find("style-src 'sha256-") != std::string::npos);
+            CHECK(csp.find("unsafe") == std::string::npos && csp.find("http") == std::string::npos);
             const WebPkgFile *f = webpkg_find("index.html");
             CHECK(f && r.body.size() == f->gz_len && memcmp(r.body.data(), f->gz, f->gz_len) == 0);
         }
-        for (int i = 0; i < webpkg_count(); i++) {
-            const WebPkgFile *f = webpkg_at(i);
-            Resp r = ask(get(("/w/" + ver + "/" + f->name).c_str()));
-            CHECK(r.status == 200 && r.hdr("Content-Type") == f->type && r.hdr("Content-Encoding") == "gzip");
-            CHECK(r.hdr("Cache-Control").find("immutable") != std::string::npos && r.body.size() == f->gz_len && memcmp(r.body.data(), f->gz, f->gz_len) == 0);
-        }
-        CHECK(ask(get(("/w/" + ver + "/nothing.js").c_str())).status == 404);
-        CHECK(ask(get("/w/00000000/app.js")).status == 404);          // another version: gone
+        CHECK(webpkg_count() == 1);                                   // one document: a browser needs one request
+        CHECK(ask(get("/w/00000000/app.js")).status == 404);          // the files of the old layout are gone
+        CHECK(ask(get("/app.js")).status == 404);
         CHECK(ask(get("/favicon.ico")).status == 404);
-        CHECK(ask(get("/w/")).status == 404);
         CHECK(ask(get("/v1/nothing")).status == 405);
     }
     // T360 B/3: the page's reads need the token and are the host's facts

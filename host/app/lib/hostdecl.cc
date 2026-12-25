@@ -74,6 +74,7 @@ const HAction ACTIONS[] = {
     ACT("browse.pick_here", "Use this folder", HA_FIELD, HVW_BROWSE, 0, "pick.here", 1, HAF_FLOW, 0, HMODE_PICK, "the folder the browser shows is the target of the copy or move"),
     // ---- the settings (F8) -----------------------------------------------------------------------------------------------------------
     FIELD("set.boot", "Boot behaviour: next", HVW_SET, "settings.boot", 1, 0, "Auto, Last, Menu; by name (auto, last, menu) with a set"),
+    FIELD("set.boot_prev", "Boot behaviour: previous", HVW_SET, "settings.boot", -1, 0, "Menu, Last, Auto; the board's LEFT (T360: the web page's left arrow)"),
     FIELD("set.coreapp", "Core program: SD card / Flash", HVW_SET, "settings.coreapp", 1, 0, "toggles; by name (sd, flash) with a set (T297 D16)"),
     FIELD("set.joymenu", "Joystick in menus: Off / On", HVW_SET, "settings.joymenu", 1, 0, "toggles; by name (off, on) with a set (T287)"),
     FIELD("set.hdmi_next", "Picture: next mode", HVW_SET, "settings.hdmi", 1, 0, "only what the screen names; asks for a key within 8 s"),

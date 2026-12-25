@@ -74,6 +74,7 @@ HcJob *hc_rename_job(const HcFlowEnv &flow, const HcRenameEnv &re, int entry);
 void hc_ui_web_arg(int a);
 void hc_ui_web_config_none(const char *path);               // T360: the web start of the entry at `path` takes no config at all, not even its auto config (once; nothing is written)
 void hc_ui_set_revoke(bool (*fn)(void));                 // T360: what F8 > Remove all web access calls after its question (null: no service)
+void hc_ui_web_add_progress(void (*cb)(uint32_t done, uint32_t total, void *ctx), void *ctx);   // T360: the hash of the added core in slices
 bool hc_ui_web_add(const char *path, char *msg, int cap);   // T360: the page adds the file at `path` to the boot menu as F3's A does; false with the sentence in msg
 void hc_ui_web_config(const char *path, const char *name);   // T198 S13: the config a web start hands the entry at `path` (consumed by HCA_WEB_START, "" = the entry's auto config)
 bool hc_ui_remote_ask(void);                      // true while a remote client's command (web.start) runs: the question it raises times out (D19a)

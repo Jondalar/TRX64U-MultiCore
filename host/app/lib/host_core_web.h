@@ -5,4 +5,7 @@
 // The ROM needs of the core file at `cor_path` (from its record) and which of them the medium has in <core>/roms/: JSON, the length, -1 when it does not fit; *status 200 or an error.
 int hc_web_roms_json(const char *cor_path, char *out, int cap, int *status);
 
+bool hc_web_set_tab(const char *field, int *tab);       // F8's tab (0..4) of a settings field; false: on none
+const char *hc_web_tab_title(int tab);
+
 #endif

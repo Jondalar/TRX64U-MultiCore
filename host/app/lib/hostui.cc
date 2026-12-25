@@ -31,6 +31,7 @@
 #include "hostsetup.h"
 #include "host_core_dl.h"
 #include "host_core_web.h"
+#include "host_core_webcfg.h"
 #include "host_core_fh.h"
 #include "flashhealth_board.h"
 #include "stageguard.h"
@@ -5568,7 +5569,7 @@ static bool wm_view_busy(void) { return have_ui && nv.view == V_DOWNLOAD; }
 static bool wm_power(bool off, const char **why) { return ue_power(0, off, why); }
 static bool wm_update(const char *path) { sj_start(SJ_UPDATE, path); return true; }
 static const HostWebModel web_model = { wm_view_busy, hc_dl_web_open, hc_dl_web_close, hc_dl_web_open_now, hc_dl_web_json, hc_dl_web_act, hc_dl_web_can_remove, hc_dl_web_name,
-                                        hc_dl_web_update_count, hc_dl_web_set_progress, hc_web_roms_json, wm_power, wm_update };
+                                        hc_dl_web_update_count, hc_dl_web_set_progress, hc_web_roms_json, wm_power, wm_update, hc_web_cfg_read, hc_web_cfg_op, hc_web_set_tab, hc_web_tab_title, hc_ui_web_add_progress };
 static bool dl_locked(void *)                                  // #499: asked before the host update is downloaded
 {
     const FlashAsk a = flashprot_ask(flashprot_is_locked(), flashprot_enabled(), g_once_arm);

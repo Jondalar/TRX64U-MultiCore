@@ -332,7 +332,7 @@ void listen_task(void *)
             vTaskDelay(5000 / portTICK_PERIOD_MS);
             continue;
         }
-        listen(s, g_cfg.clients_max > 2 ? g_cfg.clients_max : 2);        // a browser's burst of connections waits in the backlog until a client task takes it
+        listen(s, 2);
         printf("[%s] http://%s:%d/ and ws://%s:%d/v1/ws\n", g_cfg.name, ip, g_cfg.port, ip, g_cfg.port);
         for (;;) {
             struct sockaddr_in cli;

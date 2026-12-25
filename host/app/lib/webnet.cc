@@ -14,18 +14,17 @@
 #include "netalloc.h"
 
 // A body built in place: it starts at out + BODY_AT and the header is written in front of it once its length is known, so a page is never held twice.
-#define BODY_AT 448
+#define BODY_AT 640                        // the head goes in front of the body: the page's policy with its two hashes makes it long
 
-static int finish(char *out, int cap, const char *status, const char *type, int blen, const char *extra)
+static int finish(char *out, int cap, const char *status, const char *type, int blen, const char *extra, const char *csp = 0)
 {
-    char head[BODY_AT];
-    int h = snprintf(head, sizeof(head), "HTTP/1.1 %s\r\nServer: TRX64 host\r\nContent-Type: %s\r\n%sContent-Length: %d\r\nConnection: close\r\n\r\n",
-                     status, type, extra, blen);
+    // the head is written where the body will not be (the body starts at BODY_AT), then the body is moved up to it: no second buffer on the task's stack
+    int h = snprintf(out, BODY_AT, "HTTP/1.1 %s\r\nServer: TRX64 host\r\nContent-Type: %s\r\n%s%s%s%sContent-Length: %d\r\nConnection: close\r\n\r\n",
+                     status, type, extra, csp ? "Content-Security-Policy: " : "", csp ? csp : "", csp ? "\r\n" : "", blen);
     if (h < 0 || h >= BODY_AT || BODY_AT + blen >= cap) {
         return -1;
     }
     memmove(out + h, out + BODY_AT, blen);
-    memcpy(out, head, h);
     out[h + blen] = 0;
     return h + blen;
 }
@@ -85,40 +84,27 @@ static int send_note(char *out, int cap, const char *status, const View *v, cons
     return finish(out, cap, status, "application/json", p, "");
 }
 
-// A file of the web package (webpkg.h): gzip as it is stored. The page itself is not cached (its names carry the version); a file under /w/<version>/ is for ever.
-static int send_file(char *out, int cap, const WebPkgFile *f, bool page)
+// The page (webpkg.h): one document, gzip as it is stored. It is not cached; its policy names the hashes of its own script and style, so nothing else can run in it.
+static int send_page(char *out, int cap, const WebPkgFile *f)
 {
     if (cap <= BODY_AT || (int)f->gz_len + BODY_AT >= cap) {
         return -1;
     }
     memcpy(out + BODY_AT, f->gz, f->gz_len);
-    static const char kPage[] = "Content-Encoding: gzip\r\nVary: Accept-Encoding\r\nCache-Control: no-cache\r\nX-Content-Type-Options: nosniff\r\n"
-                                "Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws:; frame-ancestors 'none'\r\n";
-    static const char kFile[] = "Content-Encoding: gzip\r\nVary: Accept-Encoding\r\nCache-Control: public, max-age=31536000, immutable\r\nX-Content-Type-Options: nosniff\r\n";
-    return finish(out, cap, "200 OK", f->type, (int)f->gz_len, page ? kPage : kFile);
+    static const char kPage[] = "Content-Encoding: gzip\r\nVary: Accept-Encoding\r\nCache-Control: no-cache\r\nX-Content-Type-Options: nosniff\r\n";
+    return finish(out, cap, "200 OK", f->type, (int)f->gz_len, kPage, webpkg_csp());
 }
 
-// GET of anything that is not under /v1/: "/" and every path without a file name are the page, /w/<version>/<name> a file of it. -1: does not fit; -3: not found.
+// GET of anything that is not under /v1/: "/" and every path without a file name are the page; a path with a file name is not found. -1: does not fit; -3: not found.
 static int serve_static(const char *path, char *out, int cap)
 {
-    if (!strncmp(path, "/w/", 3)) {
-        const char *ver = webpkg_version();
-        size_t vl = strlen(ver);
-        if (!strncmp(path + 3, ver, vl) && path[3 + vl] == '/') {
-            const WebPkgFile *f = webpkg_find(path + 4 + vl);
-            if (f) {
-                return send_file(out, cap, f, false);
-            }
-        }
-        return -3;
-    }
     const char *last = strrchr(path, '/');
     last = last ? last + 1 : path;
     if (strchr(last, '.') && strcmp(last, "index.html")) {
         return -3;
     }
     const WebPkgFile *f = webpkg_find("index.html");
-    return f ? send_file(out, cap, f, true) : -3;
+    return f ? send_page(out, cap, f) : -3;
 }
 
 // GET /v1/report: the text (up to HOST_REPORT_MAX) goes out in the same piece as its headers; the buffer is released when it is copied.
@@ -133,7 +119,7 @@ static int send_report(char *out, int cap, const View *v)
     uint32_t ft = hostreport_fattime(&valid);
     char extra[200];
     web_report_head(ft, valid, extra, sizeof(extra));
-    char head[BODY_AT + 120];
+    char head[420];
     int h = snprintf(head, sizeof(head), "HTTP/1.1 200 OK\r\nServer: TRX64 host\r\n%sContent-Length: %d\r\nConnection: close\r\n\r\n", extra, len);
     int r = -1;
     if (h > 0 && h + len < cap) {
@@ -373,8 +359,8 @@ static int serve_web(const HttpReq &q, const View *v, char *out, int cap)
         n = webapi_volumes(b, c, &st);
     } else if (!strcmp(q.path, "/v1/web/fs/list")) {
         n = webapi_list(q.query, b, c, &st);
-    } else if (!strcmp(q.path, "/v1/web/registry") || !strcmp(q.path, "/v1/web/roms") || !strcmp(q.path, "/v1/web/settings")) {
-        n = webapi_model(&v->s, q.path[8] == 'r' && q.path[9] == 'e' ? 1 : q.path[8] == 'r' ? 2 : 3, q.query, b, c, &st);
+    } else if (!strcmp(q.path, "/v1/web/registry") || !strcmp(q.path, "/v1/web/roms") || !strcmp(q.path, "/v1/web/settings") || !strcmp(q.path, "/v1/web/configs") || !strcmp(q.path, "/v1/web/cset")) {
+        n = webapi_model(&v->s, !strcmp(q.path, "/v1/web/registry") ? 1 : !strcmp(q.path, "/v1/web/roms") ? 2 : !strcmp(q.path, "/v1/web/settings") ? 3 : !strcmp(q.path, "/v1/web/configs") ? 4 : 5, q.query, b, c, &st);
     } else if (!strcmp(q.path, "/v1/web/icon")) {
         uint32_t tag = 0;
         if (c < 2048) {
