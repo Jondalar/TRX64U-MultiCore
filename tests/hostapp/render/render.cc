@@ -1,6 +1,7 @@
 // Renders the boot menu screens natively (LVGL + the real hostui.cc, firmware stubbed) to PNG files, upscaled 2x
 // nearest like the pixel layer's scale 2:  tests/hostapp/render/run.sh <outdir>
 #include <functional>
+#include "../fw_part.h"
 #include "../host_rig.h"                    // T236 D12: the stubbed firmware, the native layer, PNG and CHECK, shared with tools/menusim
 #include "host_core_dl.h"                      // T356 S4: HcDlView
 #define BM_STR_(x) #x
@@ -6270,6 +6271,7 @@ static void review_rel035(const char *out)
 
 int main(int argc, char **argv)
 {
+    test_use_part_50t();                              // T53 F4: no part until a test names it
     setvbuf(stdout, NULL, _IOLBF, 0);                 // a crash later must still have printed the FAIL that went red first
     const char *out = argc > 1 ? argv[1] : ".";
     if (argc > 2) snprintf(g_root, sizeof(g_root), "%s", argv[2]);
