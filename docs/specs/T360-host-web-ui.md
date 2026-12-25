@@ -178,7 +178,8 @@ The prototype is a local simulation. Its JSON fixtures are view models, not the 
 7. **Grant hands the token to whoever asks first** (`do_grant`, `uic_route_public`). New: `POST /v1/ui/grant` with a client secret raises a question on the board (`uic_ask`, "Allow
    this browser to change the board? <address>") and answers `asked`; the token is delivered once to the request that repeats the same secret after a yes; no or a timeout (60 s)
    discards it. The same file `/Flash/trx/ui.token` keeps the token; "remove all web access" is `file_remove` plus clearing the copy in memory, as an F8 row. `uicore` is shared with
-   the core app: the question is used where the domain can ask (both do, `UicDomain::question`).
+   the core app: the question is used where the domain can ask (both do, `UicDomain::question`). Every browser asks for itself: when a token exists already, the board's yes
+   gives the next browser the same token (2026-12-25; before, a second browser was refused until the token file was deleted).
 8. **The page's files:** all of the prototype packs to **about 23 KB gzip with its fixtures** (measured: html 0.4, css 2.8, js 8.8, font 1.6, registry.json 5.2, roms.json 1.7,
    settings.json 3.2 KB); without fixtures about 14 KB. The 150 KB / 60 KB budget is not a problem. The delivery is the open point (next block).
 

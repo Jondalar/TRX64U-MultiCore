@@ -272,7 +272,8 @@ static void grant_flow(void)
     std::string tok = r.body.substr(at + 9, 32);
     CHECK(u_file.substr(0, 32) == tok);
     r = ask(post("/v1/ui/grant", "{\"secret\":\"askerThree123\"}"));
-    CHECK(r.status == 403 && r.body.find(tok) == std::string::npos);    // once
+    CHECK(r.status == 202 && r.body.find(tok) == std::string::npos);                  // the token was given once: another request asks the board again
+    uic_grant_result(&svc, false);
     r = ask("GET /v1/ui/state HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer " + tok + "\r\n\r\n");
     CHECK(r.status == 200);
     // remove all web access

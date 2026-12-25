@@ -121,11 +121,11 @@ function menuView() {
   if (!list.some(c => c.id === S.sel)) S.sel = list[0]?.id || ''
   const n = entry(S.sel)
   const rows = list.map(c => {
-    const i = index(c.id), st = c.state === 'ok' ? '<span class="ready">Ready</span>' : `<span class="${c.state === 'missing' ? 'warn' : ''}">${esc(c.state[0].toUpperCase() + c.state.slice(1))}</span>`
+    const i = index(c.id), st = ['ready', 'ok', 'hash ok'].includes(c.state.toLowerCase()) ? '<span class="ready">Ready</span>' : `<span class="${c.state === 'missing' ? 'warn' : ''}">${esc(c.state[0].toUpperCase() + c.state.slice(1))}</span>`
     return `<tr data-id="${esc(c.id)}" tabindex="0" class="${c.id === S.sel ? 'selected' : ''}">
  <td class="order">${edit ? '<span class="grip" title="Drag to reorder">⠿</span>' : ''}<small class="optional">${String(i + 1).padStart(2, '0')}</small></td>
  <td><div class="machine">${icon(c)}${esc(c.name)}${c.id === m.def ? '<span class="tag">Default</span>' : ''}</div></td>
- <td>${c.configs ? btn('configs', esc(cfgLabel(c)), c.id, 'cfg') : '<small>No config</small>'}</td><td class="meta optional">${esc(c.version || '—')}</td>
+ <td>${c.configs ? btn('configs', esc(cfgLabel(c)), c.id, 'cfg') : '<small>No config</small>'}</td><td class="meta optional">${esc(P.regRow(S.reg, c.file)?.installed || '—')}</td>
  <td class="optional statuscell">${st}</td>
  <td>${edit ? btn('up', '↑', c.id, 'start', i === 0) + btn('down', '↓', c.id, 'start', i === m.entries.length - 1) : btn('start', '▶ Start', c.id, 'start', !c.startable)}</td></tr>`
   }).join('')
@@ -133,7 +133,8 @@ function menuView() {
  <div class="label">Selected machine</div><h2>${esc(n.name)}</h2><div class="meta">${esc(n.path)}</div>
  ${row('Configs', n.configs ? btn('configs', esc(cfgLabel(n)), n.id, 'cfg') : '<small>No config</small>')}
  ${edit ? editor(n) : btn('start', '▶ Start machine', n.id, 'primary', !n.startable)}</section>
- <section>${P.regFacts(H, S.reg, n.file)}${wantRoms(n) || P.romFacts(H, S.roms[n.id])}</section>
+ <section class="facts"><div class="label">Registry listing</div>${P.regFacts(H, S.reg, n.file)}</section>
+ <section class="facts"><div class="label">ROM requirements</div>${wantRoms(n) || P.romFacts(H, S.roms[n.id])}</section>
  <section><div class="label">Power on</div>${row('Boot mode', edit ? `<select aria-label="Boot mode" id="boot">${['menu', 'auto', 'last'].map(x => `<option value="${x}" ${x === m.boot ? 'selected' : ''}>${x[0].toUpperCase() + x.slice(1)}</option>`).join('')}</select>` : esc(m.boot[0].toUpperCase() + m.boot.slice(1)))}
  <div class="meta">${m.boot === 'menu' ? 'Show the boot menu' : m.boot === 'last' ? 'Start the last machine' : m.def && entry(m.def) ? 'Start ' + esc(entry(m.def).name) : 'No default selected'}</div></section></aside>` : ''
   return `<div class="layout"><div class="panel"><table><thead><tr><th>#</th><th>Machine</th><th>Config</th><th class="optional">Registry</th><th class="optional">Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>

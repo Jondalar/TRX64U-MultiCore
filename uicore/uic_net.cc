@@ -204,7 +204,7 @@ int uic_http(UicService *s, const char *method, const char *path, const char *bo
         uic_lock(s);
         bool have = s->tok_have;
         uic_unlock(s);
-        w.kb("grant", s->port.file_save && !have);
+        w.kb("grant", s->port.file_save && (!have || s->dom->grant_asks()));          // a board that asks grants a second browser too
         w.kb("asks", s->dom->grant_asks());
         w.close('}');
         *status = 200;

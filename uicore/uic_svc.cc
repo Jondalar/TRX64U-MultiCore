@@ -474,6 +474,12 @@ void uic_grant_result(UicService *s, bool yes)
         s->grant_st = 3;
         return;
     }
+    if (s->tok_have) {                                       // a second browser with the board's yes: it gets the token there is, so the first one stays in
+        memcpy(s->grant_tok, s->tok, UIC_TOKEN_LEN);
+        s->grant_tok[UIC_TOKEN_LEN] = 0;
+        s->grant_st = 2;
+        return;
+    }
     s->grant_st = token_make(s, s->grant_secret, s->grant_tok) ? 2 : 3;
 }
 
@@ -524,12 +530,25 @@ static void do_grant(UicService *s, const UicIntent &in, UicReply *r)
         snprintf(r->why, sizeof(r->why), "refused at the board, or nobody answered in 60 seconds");
         return;
     }
+    if (s->grant_st == 2 && asking) {
+        if ((int32_t)(now(s) - s->grant_since) < 124000) {        // a yes waits for the one who asked: nobody else gets its token, nor a new question
+            r->r = UR_REFUSED;
+            snprintf(r->why, sizeof(r->why), "another request was granted a moment ago; try again");
+            return;
+        }
+        memset(s->grant_tok, 0, sizeof(s->grant_tok));            // it never came back for it
+        memset(s->grant_secret, 0, sizeof(s->grant_secret));
+        s->grant_st = 0;
+    }
     // look at the file once more: a token file made by someone else since the last look is not ours to replace
     char b[80];
     int n = s->port.file_load ? s->port.file_load(s->port.user, b, sizeof(b)) : -1;
     if (s->tok_have || (n >= 0 && hex_token(b, n))) {
-        r->r = UR_REFUSED;
-        snprintf(r->why, sizeof(r->why), "a token exists; delete %s to hand out a new one", "the token file");
+        const bool ask_board = asking && s->dom->grant_asks();    // the board is asked: its yes hands out the token there is (uic_grant_result)
+        if (!ask_board) {
+            r->r = UR_REFUSED;
+            snprintf(r->why, sizeof(r->why), "a token exists; delete %s to hand out a new one", "the token file");
+        }
         if (n >= 0 && hex_token(b, n) && !s->tok_have) {
             uic_lock(s);
             memset(s->tok, 0, sizeof(s->tok));
@@ -538,7 +557,9 @@ static void do_grant(UicService *s, const UicIntent &in, UicReply *r)
             s->tok_miss = 0;
             uic_unlock(s);
         }
-        return;
+        if (!ask_board) {
+            return;
+        }
     }
     if (asking) {                                                // T360 A: a question on the board with a code; the answer is picked up by repeating the request
         uint8_t e[8];
@@ -552,6 +573,11 @@ static void do_grant(UicService *s, const UicIntent &in, UicReply *r)
             s->grant_st = 1;
             r->r = UR_ASKED;
             snprintf(r->why, sizeof(r->why), "%s", s->grant_code);
+            return;
+        }
+        if (s->tok_have) {
+            r->r = UR_BUSY;
+            snprintf(r->why, sizeof(r->why), "the board cannot ask now; try again");
             return;
         }
     }

@@ -1022,7 +1022,14 @@ static void token()
     CHECK(uic_gate(s, "GET", "/v1/ui/state", 0, tok.c_str(), 0) == 0);
     CHECK(uic_gate(s, "GET", "/v1/ui/state", "00000000000000000000000000000000", 0, 0) == 401);
     n = uic_http(s, "POST", "/v1/ui/grant", SECRET, (int)strlen(SECRET), body, sizeof(body), &status);
-    CHECK(status == 403);                                                           // a token exists: no second grant
+    CHECK(status == 202 && hostapi_grant_pending(code));                             // a second browser: the board is asked again ...
+    hostapi_grant_answer(true);
+    n = uic_http(s, "POST", "/v1/ui/grant", SECRET, (int)strlen(SECRET), body, sizeof(body), &status);
+    CHECK(status == 200 && has(std::string(body, n > 0 ? n : 0), tok.c_str()));      // ... and its yes hands out the same token: the first browser stays in
+    n = uic_http(s, "POST", "/v1/ui/grant", SECRET, (int)strlen(SECRET), body, sizeof(body), &status);
+    hostapi_grant_answer(false);
+    n = uic_http(s, "POST", "/v1/ui/grant", SECRET, (int)strlen(SECRET), body, sizeof(body), &status);
+    CHECK(status == 403 && uic_gate(s, "GET", "/v1/ui/state", tok.c_str(), 0, 0) == 0);   // a no gives nothing and takes nothing
     // L3: no token file is read while a flow runs (it may be writing the flash); afterwards the two-miss rule ends the token of a deleted file
     CHECK(hostapi_flow_begin("update", "x.txu", false));
     g_have_file = false;

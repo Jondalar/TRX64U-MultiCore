@@ -487,8 +487,8 @@ def main():
         e2 = Emu("b", flash, stick)
         if e2.c and e2.wait_up():
             time.sleep(2)
-            e2.tok = e.tok                                                # the last token of the first run: it is kept in the flash (S9), so it still opens the page
-            st, j = (200, "the token of the first run") if e2.tok else e2.grant("emuwebproof0003")
+            e2.tok = e.tok                                                # the token of the first run is kept in the flash (S9), so it still opens the page
+            st, j = 200, "the token of the first run"
             m = e2.js("GET", "/v1/web/menu")[1] if e2.tok else {}
             now = [(x["file"], x["name"]) for x in m.get("entries", [])]
             row("F7 survives a restart", now[:len(order_before)] == order_before, "grant %s %s; after the restart %s" % (st, str(j)[:120], now))

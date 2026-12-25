@@ -20,7 +20,7 @@ export function romFacts(h, X) {
   if (X.error) return row('ROMs', `<small>${esc(X.why)}</small>`)
   if (!X.known) return row('ROMs', '<small>This core states no ROM needs</small>')
   if (!X.rows.length) return row('ROMs', '<small>None needed</small>')
-  return `<div class="label">ROMs in ${esc(X.folder)} · ${X.have} of ${X.need} needed</div>` + X.rows.map(r => row(esc(r.role) + (r.required ? '' : ' <small>(optional)</small>'),
+  return `<div class="meta">${esc(X.folder)} · ${X.have} of ${X.need} needed</div>` + X.rows.map(r => row(esc(r.role) + (r.required ? '' : ' <small>(optional)</small>'),
     `<span class="${r.present ? 'ready' : 'warn'}">${r.present ? 'Present' : 'Missing'}</span><small>${esc(r.names.join(' or '))}</small>`)).join('')
 }
 

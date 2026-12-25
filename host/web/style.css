@@ -72,7 +72,7 @@ dialog .tools{justify-content:flex-end;margin-top:22px}
 #toast:not(:empty){position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#222943;border:1px solid var(--violet);padding:12px 22px;box-shadow:0 8px 25px #0006}
 .drop{border:1px dashed #495579;padding:25px;text-align:center;margin-bottom:16px}
 .drop.over{border-color:var(--cyan)}
-@media(max-width:980px){.layout{grid-template-columns:1fr}aside{position:static;grid-row:1}.pic{float:left;width:90px;height:100px;margin:12px 16px}.pad,section{padding:14px}nav{gap:20px}aside .primary{margin-top:8px}.heading{margin:18px 0}aside section+section{display:flex;gap:12px;flex-wrap:wrap;align-items:center}}
+@media(max-width:980px){.layout{grid-template-columns:1fr}aside{position:static;grid-row:1}.pic{float:left;width:90px;height:100px;margin:12px 16px}.pad,section{padding:14px}nav{gap:20px}aside .primary{margin-top:8px}.heading{margin:18px 0}}
 @media(max-width:620px){#host,.optional{display:none}.brand{gap:7px}.brand b{font-size:14px}td,th{padding:0 7px}.machine{min-width:120px;gap:7px;flex-wrap:wrap}.heading .tools{width:100%}.tools input{flex:1;width:130px}h1{font-size:28px}.pic{width:60px;height:70px}.pic img{width:54px}.status{gap:0}nav{gap:18px}nav button{font-size:13px}kbd{margin-right:4px}aside .tools{gap:5px}}
 .panel>.row.pad{margin:0 20px;overflow-wrap:anywhere}
 .panel>.row.pad span{min-width:0}
@@ -134,6 +134,7 @@ dialog .info{padding:16px 0}
 @media(min-width:981px){aside{max-height:calc(100dvh - 28px);overflow:auto}aside .pic{height:94px}}
 @media(max-width:980px){aside.expanded section.info{display:block;flex:none}}
 a{color:var(--violet)}
+.facts .row{padding:5px 0;border:none}.facts .row>:first-child{color:var(--dim)}.facts .label{margin-bottom:8px}
 .panel.q{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 22px;margin:14px 0;border-top:2px solid var(--cyan);flex-wrap:wrap}
 progress{flex:1;min-width:120px;accent-color:var(--violet)}
 .plain{padding:0 2px;font-size:inherit;color:var(--cyan)}
