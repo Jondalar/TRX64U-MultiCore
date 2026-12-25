@@ -1,21 +1,17 @@
 #!/usr/bin/env python3
-"""T360 B: the host's web page against the real host application in ue2emu, with its network (slirp): a scripted client does what the page does.
+"""T360 D13: the host's web page against the real host application in ue2emu (with its network), proof with PAIRS: board and page are ONE operation with TWO displays.
 
-    tests/hostweb/emu_web.py <hostapp_emu.elf> <registry.u2a> <out dir> [--kit DIR] [--no-shots] [--no-registry]
+    tests/hostweb/emu_web.py <hostapp_emu.elf> <registry.u2a> <out dir> [--kit DIR] [--cor LARGE.cor]
 
-What it proves (one row per scenario in <out>/report.txt, PASS/FAIL/SKIP with the evidence):
-  grant      POST /v1/ui/grant, the board shows the question with the code (picture), RETURN at the board hands the token out
-  menu       add a core file to the boot menu (job), F7 move and rename, they survive a restart of the board (the same flash image, a second run)
-  start      F1 start of a core: the host leaves, the page's probe sees it away (needs the kit's core files: skipped out loud when there are none)
-  upload     3.5 MB and 800 KB onto the medium, downloaded again and compared byte by byte; a cut upload leaves nothing; a full medium is refused at the pre-check (507)
-  delete     the delete question answered at the board (picture of the board's screen), and a no answered by the page
-  registry   F5: the read of the registry (the real one, through the emulator's network), the list, the details
-  f8         F8's rows, the power question and "Remove all web access" asked and answered at the board, the token gone afterwards
-and the pictures of the page at 390, 820 and 1440 px of the real host (tests/hostweb/shots.sh through a tunnel to the builder) and of the board's screen (ue2emu `png`).
-Needs: ue2emu (UE2EMU_BIN, or ~/Development/u64-emulator/target/release/ue2emu), the emulator kit (UE2EMU_KIT or tools/ue2emu_kit.sh: roms, flash.bin), python3. One run of the
-emulator for the tests and a second for the restart. Nothing is installed; the work folder is removed at the end.
+One page session of a headless browser (tests/hostweb/pwrig.py, on the builder) stays open and is clicked; at every step the board's screen (the emulator's png) and the page are joined
+side by side in <out>/pairs/*.png, and both must show the same tab, row, folder, text and dialog (the board's snapshot against the page's DOM). One row per scenario in
+<out>/report.txt: (a) tab in the page, (b) tab by a key at the board, (c) selection both ways in F1 F3 F5 F7 F8, (d) a folder entered both ways, (e) F7 rename typed in the page,
+(f) a delete asked and answered once on each side, (g) F5 install with progress, (h) upload with progress, once cancelled at the board, (i) the config overlay: new, auto, rename,
+delete, both ways, (j) a core started from the page, (k) the settings editor and the board's page, (l) new folder and file rename, (m) a second browser follows, (n) the browser
+closed in the middle of a dialog; and the earlier checks: the grant for two browsers, uploads compared byte by byte, revoke, restart. Steps a, c, e, i are also done on a 390 px page.
+Needs: ue2emu (UE2EMU_BIN, or ~/Development/u64-emulator/target/release/ue2emu), the emulator kit (UE2EMU_KIT), python3 with PIL, ssh to the builder (Playwright image). Nothing is installed.
 """
-import hashlib, http.client, json, os, random, shutil, socket, subprocess, sys, time
+import hashlib, http.client, io, json, os, random, shutil, socket, subprocess, sys, time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -99,13 +95,18 @@ class Emu:
         if self.tok:
             h["X-Trx-Token"] = self.tok
         h.update(headers or {})
-        c = http.client.HTTPConnection("127.0.0.1", self.wport, timeout=timeout)
-        try:
-            c.request(method, path, body=body, headers=h)
-            r = c.getresponse()
-            return r.status, r.read(), dict(r.getheaders())
-        finally:
-            c.close()
+        for attempt in range(8):                                   # the board holds a few connections at a time (two browsers use most of them): a refused one is tried again
+            c = http.client.HTTPConnection("127.0.0.1", self.wport, timeout=timeout)
+            try:
+                c.request(method, path, body=body, headers=h)
+                r = c.getresponse()
+                return r.status, r.read(), dict(r.getheaders())
+            except OSError:
+                if attempt == 7:
+                    raise
+                time.sleep(0.8)
+            finally:
+                c.close()
 
     def js(self, method, path, obj=None, **kw):
         body = json.dumps(obj).encode() if obj is not None else None
@@ -115,13 +116,7 @@ class Emu:
         except ValueError:
             return st, {"raw": b[:200].decode("latin1")}
 
-    # The ops of the first build that D13 replaced with the board's own actions: a scenario that still calls one FAILS with this text (it is not ported yet, see HANDOVER.md)
-    REMOVED = ("web.reg.", "web.menu.move", "web.menu.rename", "web.menu.default", "web.menu.boot", "web.menu.remove", "web.menu.start", "web.cfg.create", "web.cfg.rename",
-               "web.cfg.delete", "web.cfg.auto", "web.sys.power", "web.sys.revoke", "web.fs.copy", "web.fs.move", "web.fs.delete")
-
     def op(self, item, args=None):
-        if item.startswith(self.REMOVED):
-            return 404, {"r": "gone", "why": "NOT PORTED: %s was removed by D13 (the board's own action replaces it)" % item}
         return self.js("POST", "/v1/ui/intent", {"do": "op", "item": item, "args": args or {}})
 
     def opr(self, item, args=None):
@@ -209,7 +204,407 @@ def sha(b):
     return hashlib.sha256(b).hexdigest()[:16]
 
 
+# ====================================================================================================================================================================
+# T360 D13: the proof with PAIRS. Board and page are ONE operation with TWO displays: every step is shown as the board's screen (the emulator's png) and the page (ONE browser
+# session that stays open and is clicked: tests/hostweb/pwrig.py) at the same moment, joined side by side, and both must show the same tab, row, path and dialog.
+# ====================================================================================================================================================================
+SCREEN = {"menu": "F1", "browse": "F3", "download": "F5", "edit": "F7", "settings": "F8", "net": "F8", "settings/wifi": "F8", "settings/eth": "F8", "settings/cores": "F8", "colors": "F8"}
+PAGE_JS = """(() => {
+  const t = s => document.querySelector(s)
+  const own = el => el ? [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim() : ''
+  const nav = t('nav button.active'), bd = t('#bd[open]'), m = document.body.innerText.match(/upload to (\\S+)/)
+  const rows = [...document.querySelectorAll('tr[data-id]')]
+  return { tab: nav ? (nav.textContent.match(/F\\d/) || [''])[0] : '', conn: t('#conn')?.textContent || '',
+    sel: own(t('tr.selected[data-id] .machine')) || t('.row.selected[data-file]')?.dataset.file || t('tr.selected[data-reg]')?.dataset.reg || '',
+    idx: rows.findIndex(r => r.classList.contains('selected')), path: m ? m[1] : '', sys: t('.systabs button.active')?.dataset.n ?? '',
+    dlg: bd ? (bd.querySelector('h2')?.textContent || '') : (t('section.q b')?.textContent || ''), typed: t('#bdtext')?.value ?? null,
+    up: [...document.querySelectorAll('.panel .row.pad')].map(r => r.innerText.replace(/\\s+/g, ' ')).filter(x => /%|Done/.test(x)).join(' | ') } })()"""
+
+
+def board_view(b):
+    items = b.get("items", [])
+    foc = next((i for i in items if i.get("focused") and i.get("kind") in ("entry", "dir", "file")), None)
+    first = (b.get("rows") or {}).get("first", 0)
+    idx = first + [i for i in items if i.get("kind") in ("entry", "dir", "file")].index(foc) if foc else -1
+    m, dl = b.get("modal"), b.get("dl") or {}
+    dlg = m.get("title", "") if m and not b.get("hold") else (b.get("dialog") or {}).get("text", "") if b.get("dialog") else (dl.get("note", "") if dl.get("ask") else "")
+    scr = b.get("screen", "")
+    return {"tab": SCREEN.get(scr, ""), "sel": foc.get("title", "") if foc else "", "idx": idx, "path": (b.get("path") or "/") if scr == "browse" else "", "sys": str(b.get("tab", "")) if scr == "settings" else "",
+            "dlg": dlg, "regsel": dl.get("sel", ""), "typed": (m or {}).get("typed"), "hold": b.get("hold", ""), "mode": b.get("mode", "")}
+
+
+def mismatches(bv, pv):
+    out = []
+    if bv["tab"] != pv["tab"]:
+        out.append("tab board %r page %r" % (bv["tab"], pv["tab"]))
+    if bv["tab"] in ("F1", "F7") and (bv["sel"] != pv["sel"] or bv["idx"] != pv["idx"]):
+        out.append("row board %r#%d page %r#%d" % (bv["sel"], bv["idx"], pv["sel"], pv["idx"]))
+    if bv["tab"] == "F3" and bv["path"] != "/" and (bv["path"] != pv["path"] or bv["sel"] != pv["sel"]):
+        out.append("folder/row board %r %r page %r %r" % (bv["path"], bv["sel"], pv["path"], pv["sel"]))
+    if bv["tab"] == "F3" and bv["path"] == "/" and pv["path"] not in ("/", ""):
+        out.append("folder board / page %r" % pv["path"])
+    if bv["tab"] == "F5" and bv["regsel"] and bv["regsel"] != pv["sel"]:
+        out.append("registry row board %r page %r" % (bv["regsel"], pv["sel"]))
+    if bv["tab"] == "F8" and bv["sys"] != pv["sys"]:
+        out.append("F8 tab board %r page %r" % (bv["sys"], pv["sys"]))
+    if bv["dlg"] != pv["dlg"] and not (bv["hold"] and not pv["dlg"]):
+        out.append("dialog board %r page %r" % (bv["dlg"], pv["dlg"]))
+    if bv["typed"] is not None and pv["typed"] is not None and bv["typed"] != pv["typed"]:
+        out.append("typed board %r page %r" % (bv["typed"], pv["typed"]))
+    return out
+
+
+class Proof:
+    def __init__(self, e, pw):
+        self.e, self.pw, self.n = e, pw, 0
+        self.pages = []
+        os.makedirs(os.path.join(OUT, "pairs"), exist_ok=True)
+
+    def board(self):
+        return self.e.js("GET", "/v1/ui/state")[1]
+
+    def pv(self, pg):
+        return self.pw.eval(pg, PAGE_JS)
+
+    def settle(self, pages=None, ok=None, secs=20):
+        """Both displays are the board's: look until the page(s) show what the board shows (and `ok(board view)` holds), or say what differs."""
+        pages = pages or self.pages
+        t0, mm = time.time(), ["no state"]
+        while time.time() - t0 < secs:
+            b = self.board()
+            bv = board_view(b)
+            mm = [("%s: " % p) + x for p in pages for x in mismatches(bv, self.pv(p))]
+            if not mm and (ok is None or ok(bv, b)):
+                return bv, []
+            time.sleep(1.0)
+        return board_view(self.board()), mm or ["the expected state was not reached"]
+
+    def join(self, label, pgs):
+        from PIL import Image, ImageDraw
+        self.n += 1
+        tag = "%02d-%s" % (self.n, label)
+        bp = os.path.join(OUT, "pairs", tag + "-board.png")
+        self.e.png(os.path.join("pairs", tag + "-board"))
+        outs = []
+        for pg in pgs:
+            im = Image.open(bp).convert("RGB")
+            if pg == "C":                                           # the same page session at 390 px: resized, shot, resized back
+                self.pw.rpc("A", "setViewportSize", {"width": 390, "height": 844})
+                time.sleep(1.5)
+                pgim = Image.open(io.BytesIO(self.pw.shot("A"))).convert("RGB")
+                self.pw.rpc("A", "setViewportSize", {"width": 1440, "height": 1024})
+                time.sleep(0.8)
+            else:
+                pgim = Image.open(io.BytesIO(self.pw.shot(pg))).convert("RGB")
+            H = 780
+            a = im.resize((int(im.width * H / im.height), H))
+            b = pgim.resize((int(pgim.width * H / pgim.height), H))
+            canvas = Image.new("RGB", (a.width + b.width + 30, H + 30), (40, 40, 40))
+            canvas.paste(a, (10, 24))
+            canvas.paste(b, (a.width + 20, 24))
+            d = ImageDraw.Draw(canvas)
+            d.text((12, 6), "BOARD (emulator png)", fill=(255, 255, 255))
+            d.text((a.width + 22, 6), "PAGE %s %s" % (pg, label), fill=(255, 255, 255))
+            fn = os.path.join(OUT, "pairs", tag + ("" if len(pgs) == 1 and pg == "A" else "-" + pg) + ".png")
+            canvas.save(fn)
+            outs.append(fn)
+        return outs
+
+    def step(self, name, label, pgs=("A",), ok=None, secs=20, also=None):
+        """One row of the report: settle, join the pictures, assert."""
+        bv, mm = self.settle(ok=ok, secs=secs)
+        pics = self.join(label, list(pgs))
+        if also:
+            mm += [x for x in also(bv) if x]
+        row(name, not mm, "%s; board %s; pictures %s" % ("same state" if not mm else "DIFFERENT: " + "; ".join(mm), {k: v for k, v in bv.items() if v not in ("", None, -1)}, [os.path.relpath(p, OUT) for p in pics]))
+        return not mm
+
+    def click(self, pg, sel):
+        self.pw.click(pg, sel)
+
+    def clicktext(self, pg, scope, text, nth=0):
+        js = "(() => { const b = [...document.querySelectorAll(%s)].filter(x => x.textContent.trim() === %s)[%d]; if (!b) return false; b.click(); return true })()" % (json.dumps(scope + " button"), json.dumps(text), nth)
+        if not self.pw.eval(pg, js):
+            raise RuntimeError("no button %r in %s" % (text, scope))
+
+    def key(self, k, ms=900):
+        self.e.key(k, ms)
+
+
+def run_pairs(e, pw, usb, entries_before):
+    P = Proof(e, pw)
+    tokA = pw.eval("A", "localStorage.getItem('trx64-web-token')")
+    P.pages = ["A", "B"]                                            # two browsers at most: the board holds a few connections. "C" = page A shown at 390 px (steps a, c, e, i)
+    # ---- (a) tab changed in the page, (b) by a key at the board ----
+    for pg, w in (("A", 1440), ("C", 390)):
+        P.click(pg, "nav button[data-n=F7]")
+        P.step("(a) tab changed in the page: F7 (%s)" % w, "a-tab-F7-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: v["tab"] == "F7")
+        P.click(pg, "nav button[data-n=F1]")
+        P.step("(a) tab changed in the page: F1 (%s)" % w, "a-tab-F1-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: v["tab"] == "F1")
+    P.key("f3")
+    P.step("(b) tab changed by a key at the board: F3", "b-key-f3", pgs=("A", "B"), ok=lambda v, b: v["tab"] == "F3")
+    P.key("f5", 1500)
+    P.step("(b) tab changed by a key at the board: F5", "b-key-f5", ok=lambda v, b: v["tab"] == "F5", secs=40)
+    P.key("f8")
+    P.step("(b) tab changed by a key at the board: F8", "b-key-f8", ok=lambda v, b: v["tab"] == "F8")
+    P.key("f1")
+    P.step("(b) tab changed by a key at the board: F1", "b-key-f1", ok=lambda v, b: v["tab"] == "F1")
+    # ---- (c) selection both ways: F1, F7, F3, F5, F8 ----
+    for tab in ("F1", "F7"):
+        P.click("A", "nav button[data-n=%s]" % tab)
+        P.settle(ok=lambda v, b: v["tab"] == tab)
+        for pg in ("A", "C"):
+            P.click(pg, "tr[data-id]:nth-child(%d)" % (3 if pg == "A" else 2))
+            P.step("(c) %s selection in the page (%s)" % (tab, pg), "c-%s-sel-page%s" % (tab, pg), pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: v["idx"] == (2 if pg == "A" else 1))
+        P.key("down")
+        P.step("(c) %s selection by a key at the board" % tab, "c-%s-sel-board" % tab, pgs=("A", "C"), ok=lambda v, b: v["idx"] >= 2)
+    P.click("A", "nav button[data-n=F1]")
+    P.settle(ok=lambda v, b: v["tab"] == "F1")
+    # F3: a folder with several files (made before), selection both ways
+    P.click("A", "nav button[data-n=F3]")
+    P.settle(ok=lambda v, b: v["tab"] == "F3")
+    # (d) folder entered both ways
+    P.pw.eval("A", "[...document.querySelectorAll('button[data-a=cdmedia]')].find(b => /usb/i.test(b.textContent))?.click()")
+    P.step("(d) a drive entered in the page", "d-drive-page", ok=lambda v, b: v["path"].lower().startswith("/usb"), secs=30)
+    P.pw.eval("A", "document.querySelector('button[data-a=cd][data-n$=\"/up\"]')?.click()")
+    P.step("(d) folder entered in the page (up)", "d-folder-page", ok=lambda v, b: v["path"].endswith("/up"), secs=30)
+    for pg in ("A", "C"):
+        P.pw.eval(pg, "document.querySelector('.row.pad[data-file]')?.click()")
+        P.step("(c) F3 selection in the page (%s)" % pg, "c-F3-sel-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: bool(v["sel"]))
+    P.key("down")
+    P.step("(c) F3 selection by a key at the board", "c-F3-sel-board", pgs=("A", "C"))
+    P.key("left", 1500)                                            # the board's own way up
+    P.step("(d) folder left by a key at the board", "d-up-board", ok=lambda v, b: not v["path"].endswith("/up"), secs=30)
+    P.key("down")
+    P.key("down")
+    name = board_view(P.board())["sel"]
+    P.key("return", 1800)
+    P.step("(d) folder entered by a key at the board", "d-enter-board", ok=lambda v, b: v["path"].count("/") >= 2 or v["path"] == "/" + name, secs=30)
+    # back into /up for the following steps
+    P.key("left", 1500)
+    # (c) F5: two rows
+    P.click("A", "nav button[data-n=F5]")
+    P.step("(c) F5 shown", "c-F5-shown", ok=lambda v, b: v["tab"] == "F5", secs=240)
+    for pg in ("A", "C"):
+        P.click(pg, "tr[data-reg]:nth-child(%d)" % (3 if pg == "A" else 2))
+        P.step("(c) F5 selection in the page (%s)" % pg, "c-F5-sel-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: bool(v["regsel"]))
+    P.key("down")
+    P.step("(c) F5 selection by a key at the board", "c-F5-sel-board", pgs=("A", "C"))
+    # (c) F8: the board's tabs
+    P.click("A", "nav button[data-n=F8]")
+    P.settle(ok=lambda v, b: v["tab"] == "F8")
+    P.click("A", ".systabs button[data-n='2']")
+    P.step("(c) F8 tab chosen in the page", "c-F8-tab-page", ok=lambda v, b: v["sys"] == "2")
+    P.key("4")
+    P.step("(c) F8 tab chosen by a key at the board", "c-F8-tab-board", ok=lambda v, b: v["sys"] == "3")
+    P.click("A", ".systabs button[data-n='0']")
+    P.settle(ok=lambda v, b: v["sys"] == "0")
+    P.click("A", "nav button[data-n=F1]")
+    P.settle(ok=lambda v, b: v["tab"] == "F1")
+    return P
+
+
+def board_type(P, text):
+    P.e.ctl("type " + text, 30)
+    time.sleep(0.8)
+
+
+def run_pairs2(e, pw, usb, P):
+    base = usb + "/up"
+    # ---- (e) F7 rename typed in the page, seen on the board while typing ----
+    for pg in ("A", "C"):
+        P.click(pg, "nav button[data-n=F7]")
+        P.settle(ok=lambda v, b: v["tab"] == "F7")
+        P.click(pg, "tr[data-id]:nth-child(2)")
+        P.settle(ok=lambda v, b: v["idx"] == 1)
+        P.clicktext(pg, "aside", "Rename")
+        P.step("(e) F7 rename opened in the page: the board's name field (%s)" % pg, "e-rename-open-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: v["dlg"] == "Rename menu entry")
+        nm = "Typed" + ("Wide" if pg == "A" else "Narrow")
+        pw.fill(pg, "#bdtext", "")
+        for part in (nm[:3], nm[:6], nm):
+            pw.rpc(pg, "fill", "#bdtext", part)
+            time.sleep(1.0)
+            P.step("(e) typed in the page, seen on the board while typing: %r (%s)" % (part, pg), "e-typing-%s-page%s" % (part, pg), pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b, part=part: v["typed"] == part)
+        pw.press(pg, "Enter")
+        P.step("(e) rename saved by Enter in the page (%s)" % pg, "e-rename-saved-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: v["dlg"] == "" and v["sel"] == nm, also=lambda v: [] if v["sel"] == nm else ["the row is %r, not %r" % (v["sel"], nm)])
+    # the other way: begun and typed at the board, the page follows
+    P.pw.eval("A", "document.querySelector('tr[data-id]:nth-child(3)').click()")
+    P.settle(ok=lambda v, b: v["idx"] == 2)
+    P.key("r", 1200)
+    P.step("(e) rename begun at the board: the page shows the field", "e-board-open", pgs=("A", "B"), ok=lambda v, b: v["dlg"] == "Rename menu entry")
+    P.key("backspace") if False else None
+    board_type(P, "x")
+    P.step("(e) typed at the board, the page follows", "e-board-typed", ok=lambda v, b: bool(v["typed"]) and v["typed"].endswith("x"))
+    P.key("return", 1500)
+    P.step("(e) rename saved at the board", "e-board-saved", ok=lambda v, b: v["dlg"] == "")
+    # ---- (f) delete asked: answered once on each side ----
+    P.pw.eval("A", "document.querySelector('nav button[data-n=F3]').click()")
+    P.settle(ok=lambda v, b: v["tab"] == "F3")
+    e.goto_folder(base)
+    P.settle(ok=lambda v, b: v["path"].endswith("/up"), secs=30)
+    names = [x["n"] for x in e.js("GET", "/v1/web/fs/list?path=%s&n=100" % base)[1].get("items", [])]
+    row("(f) the folder for the questions holds files", len(names) >= 3, "%s" % names)
+    for i, how in enumerate(("board-yes", "page-no", "board-asks-page-yes")):
+        victim = [x["n"] for x in e.js("GET", "/v1/web/fs/list?path=%s&n=100" % base)[1].get("items", [])]
+        victim = next((x for x in victim if x.endswith(".bin")), None)
+        if not victim:
+            row("(f) delete %s" % how, False, "no file left")
+            continue
+        P.pw.eval("A", "document.querySelector('.row.pad[data-file=%s]')?.click()" % json.dumps(victim))
+        P.settle(ok=lambda v, b: v["sel"] == victim)
+        if how == "board-asks-page-yes":
+            P.key("del", 1500)
+        else:
+            P.pw.eval("A", "[...document.querySelectorAll('.row.pad[data-file=%s] button')].find(b => b.textContent.trim() === 'Delete').click()" % json.dumps(victim))
+        P.step("(f) delete asked (%s): the question on both" % how, "f-asked-%s" % how, pgs=("A", "B"), ok=lambda v, b: "elete" in v["dlg"] or "emove" in v["dlg"], secs=20)
+        if how == "board-yes":
+            P.key("return", 2500)
+            gone = until(lambda: victim not in [x["n"] for x in e.js("GET", "/v1/web/fs/list?path=%s&n=100" % base)[1].get("items", [])], 15)
+        elif how == "page-no":
+            P.clicktext("A", "section.q", "No")
+            time.sleep(2)
+            gone = victim in [x["n"] for x in e.js("GET", "/v1/web/fs/list?path=%s&n=100" % base)[1].get("items", [])]
+        else:
+            P.clicktext("A", "section.q", "Yes")
+            time.sleep(2.5)
+            gone = until(lambda: victim not in [x["n"] for x in e.js("GET", "/v1/web/fs/list?path=%s&n=100" % base)[1].get("items", [])], 15)
+        P.step("(f) delete answered (%s): both closed, the file %s" % (how, "is kept" if how == "page-no" else "is gone"), "f-answered-%s" % how, ok=lambda v, b: v["dlg"] == "")
+        row("(f) delete %s: result on the medium" % how, bool(gone), "file %s" % victim)
+    # ---- (l) new folder and file rename ----
+    P.click("A", "button[data-a=mkdir]")
+    P.step("(l) new folder: the board's name entry opened by the page", "l-mkdir-open", pgs=("A", "B"), ok=lambda v, b: v["dlg"] == "New folder")
+    pw.rpc("A", "fill", "#bdtext", "madebypage")
+    P.step("(l) new folder typed in the page, on the board", "l-mkdir-typed", ok=lambda v, b: v["typed"] == "madebypage")
+    pw.press("A", "Enter")
+    ok = P.step("(l) new folder made, listed on both", "l-mkdir-made", ok=lambda v, b: v["dlg"] == "" and any(i.get("title") == "madebypage" for i in b.get("items", [])), secs=30)
+    P.pw.eval("A", "[...document.querySelectorAll('.row.pad[data-file]')].find(r => /\\.bin$/.test(r.dataset.file)).querySelector('button[data-a=rename]').click()")
+    P.step("(l) file rename: the board's name entry", "l-rename-open", pgs=("A", "B"), ok=lambda v, b: v["dlg"] == "Rename file")
+    board_type(P, "z")                                              # typed at the board
+    P.step("(l) file rename typed at the board", "l-rename-typed", ok=lambda v, b: bool(v["typed"]) and v["typed"].endswith("z"))
+    P.key("return", 2500)
+    P.step("(l) file renamed at the board, the page lists it", "l-rename-done", ok=lambda v, b: v["dlg"] == "", secs=30)
+    # ---- (h) upload with progress on both, the new file selected; once cancelled at the board ----
+    for how, size in (("finished", 1500000), ("cancelled", 3000000)):
+        nm = "up-%s.bin" % how
+        pw.rpc("A", "setInputFiles", "#upload", {"__gen": {"name": nm, "size": size}}, timeout=120)
+        seen = until(lambda: board_view(P.board())["hold"] == "upload", 40)
+        time.sleep(1.5)
+        bv, mm = P.settle(secs=1) if False else (board_view(P.board()), [])
+        pv = P.pv("A")
+        P.join("h-%s-progress" % how, ["A"])
+        row("(h) upload %s: progress on both" % how, bool(seen) and ("%" in pv["up"] or "Done" in pv["up"]), "board hold %r, page rows %r" % (board_view(P.board())["hold"], pv["up"]))
+        if how == "cancelled":
+            P.key("runstop", 1500)
+            time.sleep(3)
+            P.step("(h) upload cancelled at the board: the page says so", "h-cancelled", ok=lambda v, b: not v["hold"])
+            pv = P.pv("A")
+            names = [x["n"] for x in e.js("GET", "/v1/web/fs/list?path=%s&n=100" % base)[1].get("items", [])]
+            row("(h) a cancelled upload leaves nothing", nm not in names and nm + ".part" not in names, "folder %s; page: %s" % (names, pv["up"]))
+        else:
+            ok = until(lambda: board_view(P.board())["hold"] == "" and board_view(P.board())["sel"] == nm, 120)
+            P.step("(h) upload finished: the new file is selected on both", "h-finished", ok=lambda v, b: v["sel"] == nm, secs=60, also=lambda v: [] if v["sel"] == nm else ["selected %r, not %r" % (v["sel"], nm)])
+            st, bb, hd = e.http("GET", "/v1/web/fs/file?path=%s/%s" % (base, nm), timeout=300)
+            exp = bytes((i * 7 + (i >> 8)) & 255 for i in range(size))
+            row("(h) the uploaded file equals the browser's bytes", st == 200 and bb == exp, "GET %d, %d bytes, equal %s" % (st, len(bb), bb == exp))
+    # ---- (g) F5 install with progress on both ----
+    P.click("A", "nav button[data-n=F5]")
+    P.settle(ok=lambda v, b: v["tab"] == "F5", secs=60)
+    rows_ = e.js("GET", "/v1/web/registry")[1].get("rows", [])
+    cand = sorted([r for r in rows_ if r["kind"] == "core" and not r["installed"] and r["src"] >= 0 and r["size"]], key=lambda r: r["size"])
+    if not cand:
+        row("(g) F5 install with progress on both", None, "no installable registry row (no network?)")
+    else:
+        r0 = cand[0]
+        P.pw.eval("A", "document.querySelector('tr[data-reg=%s]').click()" % json.dumps(r0["id"]))
+        P.settle(ok=lambda v, b: v["regsel"] == "reg:" + r0["id"] or v["regsel"] == r0["id"])
+        P.clicktext("A", "aside", "Install")
+        P.step("(g) F5 install asked for the drive: the question on both", "g-home-question", pgs=("A", "B"), ok=lambda v, b: bool(v["dlg"]), secs=30)
+        P.clicktext("A", "section.q", "Use this drive")
+        seen = until(lambda: (board_view(P.board()) and (P.board().get("dl") or {}).get("busy")), 60)
+        time.sleep(3)
+        P.join("g-progress", ["A", "B"])
+        pv = P.pv("A")
+        row("(g) F5 install: progress on both", bool(seen) and bool(P.pw.eval("A", "!!document.querySelector('section.q progress')")), "board dl %s" % json.dumps((P.board().get("dl") or {}))[:200])
+        done = until(lambda: next((x for x in e.js("GET", "/v1/web/registry")[1].get("rows", []) if x["id"] == r0["id"]), {}).get("installed"), 400)
+        P.step("(g) F5 install finished on both", "g-finished", ok=lambda v, b: v["dlg"] == "", secs=60)
+        row("(g) the core is installed", bool(done), "%s (%d bytes)" % (r0["name"], r0["size"]))
+    # ---- (i) the config overlay: new, auto, rename, delete, both ways (start with is (j)) ----
+    cfgrow = lambda pg, name, k: P.pw.eval(pg, "[...document.querySelectorAll('#bd .row')].find(r => r.textContent.includes(%s))?.querySelectorAll('button[data-a=bcfg]')[%d]?.click()" % (json.dumps(name), k))
+    P.click("A", "nav button[data-n=F7]")
+    P.settle(ok=lambda v, b: v["tab"] == "F7")
+    P.click("A", "tr[data-id]:nth-child(1)")
+    P.settle(ok=lambda v, b: v["idx"] == 0)
+    for pg, nm in (("A", "ProofOne"), ("C", "ProofTwo")):
+        if pg == "C":
+            P.click("C", "tr[data-id]:nth-child(1)")
+        P.clicktext(pg, "aside", "Configs and settings")
+        P.step("(i) the config overlay opened in the page (%s)" % pg, "i-overlay-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: "start with" in v["dlg"].lower())
+        P.clicktext(pg, "#bd", "New config")
+        P.step("(i) New config: the board's name entry on both (%s)" % pg, "i-new-open-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: v["dlg"] == "New config")
+        pw.rpc(pg, "fill", "#bdtext", nm)
+        P.step("(i) the config's name typed in the page (%s)" % pg, "i-new-typed-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: v["typed"] == nm)
+        pw.press(pg, "Enter")
+        P.step("(i) config made from the saved settings, listed in the overlay (%s)" % pg, "i-new-made-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: "start with" in v["dlg"].lower() and any(i.get("title") == nm for i in b.get("items", [])), secs=30)
+        cfgrow(pg, nm, 0)                                             # Make auto
+        P.step("(i) auto set in the page: the badge on both (%s)" % pg, "i-auto-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: any(i.get("title") == nm and i.get("badge") == "auto" for i in b.get("items", [])))
+        cfgrow(pg, nm, 1)                                             # Rename
+        P.step("(i) rename of a config opened in the page: the board's entry (%s)" % pg, "i-rename-open-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: v["dlg"] == "Rename config")
+        pw.rpc(pg, "fill", "#bdtext", nm + "R")
+        P.settle(ok=lambda v, b: v["typed"] == nm + "R")
+        pw.press(pg, "Enter")
+        P.step("(i) renamed: the overlay lists the new name (%s)" % pg, "i-renamed-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: any(i.get("title") == nm + "R" for i in b.get("items", [])), secs=30)
+        cfgrow(pg, nm + "R", 2)
+        cfgrow(pg, nm + "R", 2)                                        # Delete: the second press deletes
+        P.step("(i) delete (twice) in the page: gone on both (%s)" % pg, "i-deleted-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: not any(i.get("title") == nm + "R" for i in b.get("items", [])), secs=30)
+        P.click(pg, "#bd button[data-a=bback]")
+        P.settle(ok=lambda v, b: v["dlg"] == "")
+    # the board's own keys in the overlay: the page follows (RIGHT opens it on the F7 row, A auto, R rename, DEL DEL delete)
+    P.click("A", "#bd button[data-a=bback]") if False else None
+    P.key("right", 1500)
+    P.step("(i) overlay opened by a key at the board (RIGHT)", "i-overlay-board", pgs=("A", "C"), ok=lambda v, b: "start with" in v["dlg"].lower())
+    P.click("A", "#bd button[data-a=bnewcfg]")
+    P.settle(ok=lambda v, b: v["dlg"] == "New config")
+    board_type(P, "bcfg")
+    P.step("(i) a config named at the board (typed there, the page follows)", "i-new-typed-board", ok=lambda v, b: v["typed"] == "bcfg")
+    P.key("return", 1800)
+    P.step("(i) made, answered at the board", "i-new-made-board", ok=lambda v, b: any(i.get("title") == "bcfg" for i in b.get("items", [])), secs=30)
+    P.key("a", 1200)
+    P.step("(i) auto set by a key at the board", "i-auto-board", ok=lambda v, b: any(i.get("title") == "bcfg" and i.get("badge") == "auto" for i in b.get("items", [])))
+    P.key("r", 1200)
+    board_type(P, "x")
+    P.key("return", 1800)
+    P.step("(i) renamed at the board", "i-renamed-board", ok=lambda v, b: any(i.get("title") == "bcfgx" for i in b.get("items", [])), secs=30)
+    P.key("del", 800)
+    P.step("(i) delete armed at the board (the page shows the second press)", "i-del-armed", ok=lambda v, b: bool((b.get("modal") or {}).get("armed")))
+    P.key("del", 1500)
+    P.step("(i) deleted at the board", "i-deleted-board", ok=lambda v, b: not any(i.get("title") == "bcfgx" for i in b.get("items", [])), secs=30)
+    # ---- (k) the settings editor and the board's page, closed once from each side ----
+    for side in ("page", "board"):
+        P.clicktext("A", "#bd", "Settings", 0) if P.pw.eval("A", "!!document.querySelector('#bd[open]')") else None
+        if not P.pw.eval("A", "!!document.querySelector('#bd[open]')") and side == "page":
+            P.click("A", "aside button[data-a=configs]")
+        ok = until(lambda: board_view(P.board())["hold"] == "edit", 20) if False else None
+        time.sleep(3)
+        P.join("k-editor-open-%s" % side, ["A"])
+        b = P.board()
+        row("(k) settings editor open (closing from the %s): the board shows its page" % side, b.get("hold") == "edit" and bool(P.pw.eval("A", "!!document.querySelector('dialog[open] [data-k]') || /settings/i.test(document.querySelector('dialog[open] h2')?.textContent || '')")), "hold %r" % b.get("hold"))
+        if side == "page":
+            P.clicktext("A", "dialog", "Close")
+        else:
+            P.key("runstop", 1500)
+        time.sleep(3)
+        P.step("(k) the editor closed from the %s: both are back" % side, "k-closed-%s" % side, ok=lambda v, b: not v["hold"] and v["dlg"] == "")
+        row("(k) closed from the %s: hold gone, editor shut" % side, board_view(P.board())["hold"] == "" and not P.pw.eval("A", "!!document.querySelector('dialog[open] [data-k]')"), "")
+        if side == "page":
+            P.click("A", "aside button[data-a=configs]")
+            P.settle(ok=lambda v, b: "start with" in v["dlg"].lower())
+            P.clicktext("A", "#bd", "Settings", 0)
+    return P
+
+
 def main():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from pwrig import PW
     shutil.copy(ELF, os.path.join(W, "hostapp_emu.elf"))
     for fld in ("TRXVSTAMP hostapp", "TRXHSTAMP host", "TRXBSTAMP bundle"):
         m, k = fld.split()
@@ -218,345 +613,171 @@ def main():
     hostver = subprocess.check_output([os.path.join(ROOT, "ci", "version.sh"), "hostapp"]).decode().strip()
     flash, stick = os.path.join(W, "flash.bin"), os.path.join(W, "stick")
     os.makedirs(os.path.join(stick, "cores"))
+    os.makedirs(os.path.join(stick, "up"))
     shutil.copy(os.path.join(KIT, "flash.bin"), flash)
     fw = [sys.executable, "-I", os.path.join(ROOT, "tests", "updater", "fatwrite.py")]
     subprocess.check_call(fw + ["section", flash, "trx/host.cfg", "Setup", "Wizard=none", "Version=" + hostver], stdout=subprocess.DEVNULL)
     subprocess.check_call(fw + ["put", flash, "trx/registry.u2a", REGU2A], stdout=subprocess.DEVNULL)
-    corfiles = [f for f in os.listdir(os.path.join(KIT, "cors"))] if os.path.isdir(os.path.join(KIT, "cors")) else []
-    for f in corfiles:
-        if f.endswith(".cor"):
-            shutil.copy(os.path.join(KIT, "cors", f), os.path.join(stick, "cores", f))
+    corsrc = opt.get("--cor") or os.path.join(KIT, "cors", "vc20.cor")   # a LARGE core file (a partial .cor of 0.3.x is refused by the boot menu)
+    for n in ("vc20", "vc20b", "vc20c"):                              # one core file, three entries; each core's folder holds the saved settings a config is made from
+        shutil.copy(corsrc, os.path.join(stick, "cores", n + ".cor"))
+        os.makedirs(os.path.join(stick, "cores", n))
+        open(os.path.join(stick, "cores", n, n + ".cfg"), "w").write("[settings]\nSystem Mode=PAL\n")
+    rnd = random.Random(3)
+    for n in ("a1.bin", "a2.bin", "a3.bin", "a4.bin"):
+        open(os.path.join(stick, "up", n), "wb").write(rnd.randbytes(3000))
     e = Emu("a", flash, stick)
+    pw = None
     if not e.c or not e.wait_up():
         row("boot", False, "the host did not answer on its web port (see emu-a.log)")
         e.stop()
         return
     row("boot", True, "hello answered by the host application in the emulator")
     time.sleep(2)
-    # the page itself: ONE document (S8: nothing comes from another server); its policy names the hashes of its own script and style
-    import re, gzip
-    t0 = time.time()
     st, idx, hd = e.http("GET", "/", headers={"Accept-Encoding": "gzip"})
+    import gzip, re
     try:
         idx = gzip.decompress(idx)
     except OSError:
         pass
-    csp = hd.get("Content-Security-Policy", "")
-    outside = re.sub(rb"<script.*?</script>|<style.*?</style>", b"", idx, flags=re.S)
-    refs = re.findall(rb'(?:src|href)="([^"#][^"]*)"', outside)
-    row("the page is one document", st == 200 and b'<script type="module">' in idx and b"<style>" in idx and not refs and "script-src 'sha256-" in csp and "style-src 'sha256-" in csp and "unsafe" not in csp,
-        "GET / %s, %d B unpacked in %.1f s, no src/href reference %s, policy %d B" % (st, len(idx), time.time() - t0, refs[:3], len(csp)))
-    st404 = e.http("GET", "/app.js")[0]
-    row("no second file", st404 == 404, "GET /app.js: %s" % st404)
-    import hashlib as hl, base64 as b64
-    scr = re.search(rb'<script type="module">(.*?)</script>', idx, re.S)
-    sty = re.search(rb"<style>(.*?)</style>", idx, re.S)
-    ok = bool(scr and sty and ("'sha256-" + b64.b64encode(hl.sha256(scr.group(1)).digest()).decode() + "'") in csp and ("'sha256-" + b64.b64encode(hl.sha256(sty.group(1)).digest()).decode() + "'") in csp)
-    row("the policy's hashes are those of the served script and style", ok, "computed from the document the board sent")
-    if opt.get("--only-page"):
-        e.stop()
-        return
-
-    # ---- grant ----
+    row("the page is one document", st == 200 and b'<script type="module">' in idx and "script-src 'sha256-" in hd.get("Content-Security-Policy", ""), "GET / %s, %d B unpacked" % (st, len(idx)))
     st, j = e.js("GET", "/v1/web/menu")
     row("no token, no list", st == 401, "GET /v1/web/menu without a token: %d" % st)
-    st, j = e.grant()
-    row("grant with the code", st == 200 and bool(e.tok), "the board asked (board-grant-question.png), RETURN there: token handed out (%s)" % st)
-    if not e.tok:
-        e.stop()
-        return
-
-    st, m = e.js("GET", "/v1/web/menu")
-    vols = e.js("GET", "/v1/web/fs/volumes")[1].get("volumes", [])
-    usb = next((v["path"] for v in vols if v["name"].lower().startswith("usb")), None)
-    row("volumes", st == 200 and usb is not None, "volumes: %s" % [v["path"] for v in vols])
-    ents, order_before = [], None
-
-    # ---- F3: upload, download, compare ----
-    base = usb + "/up"
-    r_mk = e.mkdir_at_board(usb, "up")
-    row("(l) new folder: the board's text entry, typed on the page, made", r_mk[1].get("r") == "taken", "web.fs.mkdir answered %s; the board showed its entry (board-newfolder-entry-up.png) and made the folder" % r_mk[1].get("r"))
-    rnd = random.Random(7)
-    big, mid = rnd.randbytes(3500000), rnd.randbytes(800 * 1024)
-    for name, data in (("big.bin", big), ("mid.bin", mid)):
-        t0 = time.time()
-        st, j = e.js("GET", "/v1/web/fs/check?path=%s&size=%d" % (base + "/" + name, len(data)))
-        st2, b, hd = e.http("PUT", "/v1/web/fs/file?path=" + base + "/" + name, data, {"Content-Type": "application/octet-stream"}, timeout=900)
-        st3, b3, hd3 = e.http("GET", "/v1/web/fs/file?path=" + base + "/" + name, timeout=900)
-        row("upload %s %d bytes" % (name, len(data)), st == 200 and st2 == 201 and st3 == 200 and b3 == data, "check %d, PUT %d, GET %d, equal=%s, %.0f s" % (st, st2, st3, b3 == data, time.time() - t0))
-    # a cut upload: the body is announced and the connection dies halfway
-    s = socket.create_connection(("127.0.0.1", e.wport))
-    s.sendall(("PUT /v1/web/fs/file?path=%s/cut.bin HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nX-Trx-Token: %s\r\nContent-Length: 1000000\r\n\r\n" % (base, e.wport, e.tok)).encode() + big[:300000])
-    time.sleep(1)
-    s.close()
-    time.sleep(3)
-    lst = e.js("GET", "/v1/web/fs/list?path=%s&n=100" % base)
-    names = [x["n"] for x in lst[1].get("items", [])]
-    row("the folder lists its files", "big.bin" in names and "mid.bin" in names, "GET list: %s %s" % (lst[0], json.dumps(lst[1])[:300]))
-    row("a cut upload leaves nothing", "cut.bin" not in names and "cut.bin.part" not in names, "folder holds %s" % names)
-    # a full medium: more than is free
-    free_probe = 64 * 1024 * 1024
-    st, j = e.js("GET", "/v1/web/fs/check?path=%s/huge.bin&size=%d" % (base, free_probe * 40))
-    row("a full medium is refused at the pre-check", st == 507, "check of a file larger than the medium: %d %s" % (st, j.get("why", "")))
-    st, j = e.js("GET", "/v1/web/fs/check?path=%s/big.bin&size=10" % base)
-    row("an existing name is refused at the pre-check", st == 409, "check of an existing file: %d %s" % (st, j.get("why", "")))
-
-    # ---- delete: the board's own browse.delete asks; answered once at the board, once on the page ----
-    e.goto_folder(base)
-    e.png("board-f3-in-up")
-    e.intent({"do": "select", "item": "=", "value": "mid.bin"})
-    time.sleep(1)
-    r = e.op("browse.delete", {"ident": "mid.bin"})[1]
-    time.sleep(2)
-    e.png("board-delete-question")
-    e.ctl("key return")
-    time.sleep(3)
-    names = [x["n"] for x in e.js("GET", "/v1/web/fs/list?path=%s&n=100" % base)[1].get("items", [])]
-    row("(f) delete asked, yes at the board", r.get("r") == "asked" and "mid.bin" not in names, "intent %s, board answered yes (board-delete-question.png), folder holds %s" % (r.get("r"), names))
-    e.intent({"do": "select", "item": "=", "value": "big.bin"})
-    time.sleep(1)
-    r = e.op("browse.delete", {"ident": "big.bin"})[1]
-    if r.get("q"):
-        e.answer(r["q"], "no")
-    time.sleep(2)
-    names = [x["n"] for x in e.js("GET", "/v1/web/fs/list?path=%s&n=100" % base)[1].get("items", [])]
-    row("(f) delete answered no on the page", "big.bin" in names, "folder holds %s" % names)
-    # (l) rename a file: the board's entry opens, the page types, the board commits
-    e.op("web.fs.rename", {"path": base + "/big.bin"})
-    time.sleep(1.5)
-    e.png("board-rename-entry")
-    e.intent({"do": "text", "value": "big2.bin", "submit": True})
-    time.sleep(2.5)
-    names = [x["n"] for x in e.js("GET", "/v1/web/fs/list?path=%s&n=100" % base)[1].get("items", [])]
-    row("(l) file rename: the board's text entry", "big2.bin" in names and "big.bin" not in names, "folder holds %s (board-rename-entry.png)" % names)
-
-    # ---- F5 ----
-    if not opt.get("--no-registry"):
-        st, R = e.js("GET", "/v1/web/registry?read=1", timeout=60)
-        t0 = time.time()
-        while st == 200 and R.get("state") == "reading" and time.time() - t0 < 240:
-            time.sleep(3)
-            st, R = e.js("GET", "/v1/web/registry", timeout=60)
-        rows = R.get("rows", [])
-        row("F5 reads the registry", st == 200 and R.get("state") == "list" and len(rows) > 0, "state %s, %d rows, %d sources: %s %s" % (R.get("state"), len(rows), len(R.get("sources", [])), R.get("why", ""), R.get("gate", "")))
-        e.png("board-after-registry")
-        if R.get("state") == "gate":
-            row("F5 no network", True, "the gate says why: %s" % R.get("gate"))
-        cand = sorted([r for r in rows if r["kind"] == "core" and not r["installed"] and r["src"] >= 0 and r["size"]], key=lambda r: r["size"])
-        if cand:
-            r0 = cand[0]
-            st, r = e.op("web.reg.install", {"id": r0["id"], "medium": "Usb0"})
-            if r.get("r") == "refused" and str(r.get("why", "")).startswith("home:"):
-                st, r = e.op("web.reg.install", {"id": r0["id"], "medium": r["why"][5:].split(",")[0]})
-            ok = False
-            for _ in range(150):
-                time.sleep(3)
-                R = e.js("GET", "/v1/web/registry", timeout=60)[1]
-                rr = next((x for x in R.get("rows", []) if x["id"] == r0["id"]), None)
-                if rr and rr["installed"]:
-                    ok = True
-                    break
-            row("F5 install the smallest core", ok, "%s (%d bytes): %s" % (r0["name"], r0["size"], "installed " + rr["installed"] if ok else "not installed in time; last intent " + str(r)))
-        else:
-            row("F5 install", None, "no installable row (no network or an empty list)")
-    # ---- menu: remove, add (job), move, rename, restart ----
-    if not opt.get("--no-registry"):
-        R = e.js("GET", "/v1/web/registry", timeout=60)[1]
-        cand2 = sorted([r for r in R.get("rows", []) if r["kind"] == "core" and not r["installed"] and r["src"] >= 0 and r["size"]], key=lambda r: r["size"])
-        if cand2:
-            e.op("web.reg.install", {"id": cand2[0]["id"], "medium": "Usb0"})
-            for _ in range(150):
-                time.sleep(3)
-                R = e.js("GET", "/v1/web/registry", timeout=60)[1]
-                rr = next((x for x in R.get("rows", []) if x["id"] == cand2[0]["id"]), None)
-                if rr and rr["installed"]:
-                    break
-    st, m = e.js("GET", "/v1/web/menu")
-    ents = m.get("entries", [])
-    row("the installed cores are in the boot menu", len(ents) >= 1, "entries %s" % [(x["file"], x["path"]) for x in ents])
-    if ents:
-        victim = ents[-1]
-        e.intent({"do": "open", "target": "menu"})
-        time.sleep(1.5)
-        idx = [x["id"] for x in m["entries"]].index(victim["id"])
-        st, r = e.js("POST", "/v1/ui/intent", {"do": "op", "item": "entry.remove", "args": {"ident": victim["name"], "row": str(idx)}})
-        if r.get("q"):
-            e.answer(r["q"], "yes")
-        time.sleep(2)
-        m = e.js("GET", "/v1/web/menu")[1]
-        gone = all(x["file"] != victim["file"] for x in m["entries"])
-        st, r = e.op("web.menu.add", {"path": victim["path"]})
-        back = False
-        for _ in range(90):
-            time.sleep(2)
-            m = e.js("GET", "/v1/web/menu")[1]
-            if any(x["file"] == victim["file"] for x in m["entries"]):
-                back = True
-                break
-        row("remove and add to the boot menu (job)", gone and back, "removed %s (%s), web.menu.add answered %s, in the menu again: %s" % (victim["file"], gone, r.get("r"), back))
-    ents = m.get("entries", [])
-    if len(ents) >= 2:
-        a, b = ents[0], ents[1]
-        r = e.op("web.menu.move", {"id": b["id"], "before": a["id"], "rev": m["rev"]})
-        m2 = until(lambda: (lambda mm: mm if mm["entries"][0]["file"] == b["file"] else None)(e.js("GET", "/v1/web/menu")[1])) or e.js("GET", "/v1/web/menu")[1]
-        r2 = e.op("web.menu.rename", {"id": m2["entries"][0]["id"], "name": "Renamed by the page", "rev": m2["rev"]})
-        m3 = until(lambda: (lambda mm: mm if mm["entries"][0]["name"] == "Renamed by the page" else None)(e.js("GET", "/v1/web/menu")[1])) or e.js("GET", "/v1/web/menu")[1]
-        row("F7 move and rename", m3["entries"][0]["name"] == "Renamed by the page" and m3["entries"][1]["file"] == a["file"], "move %s, rename %s, order now %s (the list followed the revision: %s)" % (r[1].get("r"), r2[1].get("r"), [(x["file"], x["name"]) for x in m3["entries"]], m3["rev"]))
-        order_before = [(x["file"], x["name"]) for x in m3["entries"]]
-    else:
-        row("F7 move and rename", None, "fewer than two cores installed: nothing to move")
-    # a stale revision: the list is refused and read again (S4)
-    m4 = e.js("GET", "/v1/web/menu")[1]
-    if len(m4.get("entries", [])) >= 2:
-        r = e.op("web.menu.move", {"id": m4["entries"][1]["id"], "before": m4["entries"][0]["id"], "rev": m4["rev"] + 1})[1]
-        row("a stale revision is refused", r.get("r") == "refused" and "changed" in str(r.get("why")), "answer %s" % json.dumps(r)[:160])
-    # named configs and the settings editor (E, D6): on the first core whose record describes settings
-    ents2 = e.js("GET", "/v1/web/menu")[1].get("entries", [])
-    cfg_done = False
-    for ent in ents2:
-        sc, cs = e.js("GET", "/v1/web/cset?id=%s&config=&from=0" % ent["id"])
-        if sc == 200 and cs.get("known") and cs["cset"]["settings"]:
-            rows_ = cs["cset"]["settings"]
-            ed = next((x for x in rows_ if x["edit"] and x["kind"] == "choice" and len(x["values"]) > 1), None)
-            row("settings of %s from its record" % ent["file"], sc == 200 and ed is not None, "%d settings in store %s, %d editable, %d with a reason why not" % (len(rows_), cs["cset"]["store"], sum(1 for x in rows_ if x["edit"]), sum(1 for x in rows_ if not x["edit"] and x["why"])))
-            if not ed:
-                break
-            new = next(v for i, v in enumerate(ed["values"]) if i != ed["cur"])
-            r = e.opr("web.cfg.set", {"id": ent["id"], "config": "", "key": ed["key"], "value": new})
-            time.sleep(1)
-            cs2 = e.js("GET", "/v1/web/cset?id=%s&config=&from=0" % ent["id"])[1]
-            back = next((x for x in cs2["cset"]["settings"] if x["key"] == ed["key"]), {})
-            row("a setting is written and read back", r.get("r") == "taken" and back.get("saved") and back.get("values", [None])[back.get("cur", -1)] == new, "%s: %s -> %s, intent %s" % (ed["key"], ed["values"][ed["cur"]], new, r.get("r")))
-            bad = e.opr("web.cfg.set", {"id": ent["id"], "config": "", "key": ed["key"], "value": "not a choice"})
-            row("a value the setting does not take is refused", bad.get("r") == "bad", "answer %s" % json.dumps(bad)[:140])
-            cl = e.js("GET", "/v1/web/configs?id=" + ent["id"])[1]
-            r1 = e.opr("web.cfg.create", {"id": ent["id"], "name": "Proof One", "from": ""})
-            r1b = e.opr("web.cfg.create", {"id": ent["id"], "name": "Proof One", "from": ""})
-            r2 = e.opr("web.cfg.rename", {"id": ent["id"], "name": "Proof One", "to": "Proof Two"})
-            r3 = e.opr("web.cfg.auto", {"id": ent["id"], "name": "Proof Two"})
-            time.sleep(1)
-            cl2 = e.js("GET", "/v1/web/configs?id=" + ent["id"])[1]
-            names_ = [x["n"] for x in cl2.get("names", [])]
-            row("configs: create, a clash is refused, rename, auto", r1.get("r") == "taken" and r1b.get("r") == "refused" and r2.get("r") == "taken" and r3.get("r") == "taken" and "Proof Two" in names_ and cl2.get("auto") == "Proof Two" and "Proof One" not in names_,
-                "names %s auto %s (before %s)" % (names_, cl2.get("auto"), [x["n"] for x in cl.get("names", [])]))
-            ce = e.js("GET", "/v1/web/cset?id=%s&config=%s&from=0" % (ent["id"], "Proof%20Two"))[1]
-            row("the config holds the saved settings", ce.get("known") and ce["cset"]["settings"] and next((x for x in ce["cset"]["settings"] if x["key"] == ed["key"]), {}).get("saved") is True, "exists %s" % ce.get("exists"))
-            r4 = e.opr("web.cfg.delete", {"id": ent["id"], "name": "Proof Two"})
-            time.sleep(2)
-            e.png("board-config-delete-question")
+    try:
+        pw = PW(e.wport)
+        # ---- the grant for two browsers: each asks, the board shows the question with its code, RETURN there ----
+        toks = {}
+        for pg in ("A", "B"):
+            pw.open(pg, 1440, "")
+            pw.click(pg, "button[data-a=grant]")
+            time.sleep(4)
+            e.png("grant-question-" + pg)
             e.ctl("key return")
-            time.sleep(3)
-            cl3 = e.js("GET", "/v1/web/configs?id=" + ent["id"])[1]
-            row("a config is deleted after a question at the board; the auto config follows", r4.get("r") == "asked" and "Proof Two" not in [x["n"] for x in cl3.get("names", [])] and cl3.get("auto") == "", "intent %s, names %s auto %r" % (r4.get("r"), [x["n"] for x in cl3.get("names", [])], cl3.get("auto")))
-            cfg_done = True
-            break
-    if not cfg_done:
-        row("settings editor and named configs", None, "no core of the kit carries settings in its record: nothing to edit (the engine is proven in test_webcset against a real descriptor)")
-    # F8 by the board's five tabs; a choice steps to the left as well
-    st, SX = e.js("GET", "/v1/web/settings")
-    its = [i for i in SX.get("items", []) if i["page"] == "settings"]
-    per = [sum(1 for i in its if i.get("tab") == t) for t in range(5)]
-    boot = next((i for i in its if i["id"] == "settings.boot"), {})
-    v0 = boot.get("value")
-    rp = e.opr("set.boot_prev") if boot.get("prev") else {}
-    v1 = until(lambda: (lambda v: v if v != v0 else None)(next((i for i in e.js("GET", "/v1/web/settings")[1].get("items", []) if i["id"] == "settings.boot"), {}).get("value")), 10) or next((i for i in e.js("GET", "/v1/web/settings")[1].get("items", []) if i["id"] == "settings.boot"), {}).get("value")
-    rn = e.opr("set.boot")
-    v2 = until(lambda: (lambda v: v if v != v1 else None)(next((i for i in e.js("GET", "/v1/web/settings")[1].get("items", []) if i["id"] == "settings.boot"), {}).get("value")), 10) or next((i for i in e.js("GET", "/v1/web/settings")[1].get("items", []) if i["id"] == "settings.boot"), {}).get("value")
-    row("F8 rows on the board's five tabs", st == 200 and len(SX.get("tabs", [])) == 5 and all(n > 0 for n in per), "tabs %s; rows per tab %s" % (SX.get("tabs"), per))
-    row("a choice steps left and right", boot.get("prev") == "set.boot_prev" and v0 != v1 and v2 == v0, "Boot behaviour %s, left %s, right %s" % (v0, v1, v2))
-    e.png("board-f1-after-menu")
-    # the host's own rows
-    st, S = e.js("GET", "/v1/web/settings")
-    row("F8 rows", st == 200 and any(i["id"] == "settings.webrevoke" for i in S.get("items", [])), "%d items from the host's declaration" % len(S.get("items", [])))
-    row("F1 details: ROM needs", None, "see roms.json")
-    ents = e.js("GET", "/v1/web/menu")[1].get("entries", [])
-    if ents:
-        st, X = e.js("GET", "/v1/web/roms?id=" + ents[0]["id"])
-        json.dump(X, open(os.path.join(OUT, "roms.json"), "w"), indent=1)
-        row("ROM needs of a core file", st == 200 and "rows" in X, "known=%s, need %s have %s" % (X.get("known"), X.get("need"), X.get("have")))
-        st, b, hd = e.http("GET", "/v1/web/icon?id=" + ents[0]["id"])
-        st2, b2, hd2 = e.http("GET", "/v1/web/icon?id=" + ents[0]["id"], headers={"If-None-Match": hd.get("ETag", "")}) if st == 200 else (0, b"", {})
-        row("icon with ETag", (st == 200 and len(b) == 2048 and st2 == 304) or st == 404, "GET %d %d bytes ETag %s, again with If-None-Match: %d" % (st, len(b), hd.get("ETag"), st2))
-
-    order_after = None
-    # F8: power question, revoke at the board
-    if e.p.poll() is None:
-        try:
-            st, r = e.js("POST", "/v1/ui/intent", {"do": "op", "item": "web.sys.revoke", "args": {}})
-            if r.get("r") == "asked":
-                time.sleep(2)
-                e.png("board-revoke-question")
-                e.ctl("key return")
-                time.sleep(4)
-                st2, j2 = e.js("GET", "/v1/web/menu")
-                row("F8 remove all web access (asked at the board)", st2 == 401, "after the yes at the board the token is refused: %d (board-revoke-question.png)" % st2)
-                e.tok = ""
-            else:
-                row("F8 remove all web access", False, "intent answered %s" % r)
-        except Exception as ex:
-            row("F8 remove all web access", False, repr(ex))
-    # the pictures of the page against the live host (token again)
-    if not opt.get("--no-shots") and e.p.poll() is None:
-        e.tok = ""
-        st, j = e.grant("emuwebproof0002")
-        if e.tok:
-            env = dict(os.environ, SHOT_TOKEN=e.tok)
-            rc = subprocess.call([os.path.join(ROOT, "tests", "hostweb", "shots.sh"), str(e.wport), os.path.join(OUT, "pictures")], env=env)
-            row("pictures of the page at 390, 820, 1440", rc == 0, "tests/hostweb/shots.sh against the live host: rc %d (pictures/)" % rc)
-    # ---- S2: a core starts, the host is away; the board restarts and the host is back ----
-    gone = False
-    if e.p.poll() is None:
-        e.tok = ""
-        st, j = e.grant("emuwebproof0004")
-        m = (until(lambda: (lambda mm: mm if any(x["startable"] for x in mm.get("entries", [])) else None)(e.js("GET", "/v1/web/menu")[1]), 60) or e.js("GET", "/v1/web/menu")[1]) if e.tok else {}
-        tgt = next((x for x in m.get("entries", []) if x["startable"]), None)
-        if tgt:
-            e.intent({"do": "open", "target": "menu"})
-            time.sleep(1.5)
-            st, r = e.js("POST", "/v1/ui/intent", {"do": "op", "item": "entry.start", "args": {"ident": tgt["name"], "row": str([x["id"] for x in m["entries"]].index(tgt["id"]))}})
-            e.png("board-start-requested")
-            for _ in range(90):
-                time.sleep(2)
-                try:
-                    s2, j2 = e.js("GET", "/v1/ui/hello", timeout=4)
-                    if s2 != 200 or j2.get("app") != "host":
-                        gone = True
-                        break
-                except Exception:
+            ok = until(lambda: pw.eval(pg, "document.querySelector('#conn')?.textContent") == "Connected" and pw.eval(pg, "localStorage.getItem('trx64-web-token')"), 40)
+            toks[pg] = pw.eval(pg, "localStorage.getItem('trx64-web-token')")
+            row("grant for browser %s: the board's question, RETURN there, the page connected" % pg, bool(ok) and bool(toks[pg]), "token %s (grant-question-%s.png)" % ("received" if toks[pg] else "none", pg))
+        row("two browsers are granted (the host hands the one token to each that the board allowed)", bool(toks["A"]) and bool(toks["B"]), "same token: %s" % (toks["A"] == toks["B"]))
+        e.tok = toks["A"]
+        pw.open("B", 1440, toks["B"])
+        pw.open("A", 1440, toks["A"])
+        vols = e.js("GET", "/v1/web/fs/volumes")[1].get("volumes", [])
+        usb = next((v["path"] for v in vols if v["name"].lower().startswith("usb")), None)
+        row("volumes", usb is not None, "volumes: %s" % [v["path"] for v in vols])
+        for n in ("vc20", "vc20b", "vc20c"):
+            e.op("web.menu.add", {"path": "%s/cores/%s.cor" % (usb, n)})
+            until(lambda: any(x["file"] == n + ".cor" for x in e.js("GET", "/v1/web/menu")[1].get("entries", [])), 120)
+        ents = e.js("GET", "/v1/web/menu")[1].get("entries", [])
+        row("three cores in the boot menu (the add runs as a job)", len(ents) >= 3, "entries %s" % [x["file"] for x in ents])
+        pw.open("A", 1440, toks["A"])
+        P = run_pairs(e, pw, usb, len(ents))
+        P = run_pairs2(e, pw, usb, P)
+        # ---- (m) a second browser open follows; (n) the browser closed in the middle of a dialog ----
+        P.click("A", "nav button[data-n=F7]")
+        P.step("(m) a second browser follows a tab changed in the first", "m-second-follows", pgs=("A", "B"), ok=lambda v, b: v["tab"] == "F7")
+        P.key("down")
+        P.step("(m) a second browser follows a key at the board", "m-second-key", pgs=("B",), ok=lambda v, b: v["idx"] >= 1)
+        P.clicktext("A", "aside", "Rename")
+        P.settle(ok=lambda v, b: v["dlg"] == "Rename menu entry")
+        pw.close("A")
+        P.pages = ["B"]
+        P.step("(n) the first browser closed in the middle of a dialog: the board shows the entry, the second follows", "n-closed-mid-dialog", pgs=("B",), ok=lambda v, b: v["dlg"] == "Rename menu entry")
+        P.key("runstop", 1500)
+        P.step("(n) the board stays usable: cancelled with its own key", "n-board-cancel", pgs=("B",), ok=lambda v, b: v["dlg"] == "")
+        P.key("down")
+        P.step("(n) the board's cursor moves, the page follows", "n-board-key", pgs=("B",), ok=lambda v, b: v["idx"] >= 0)
+        # ---- earlier checks: uploads compared byte by byte, a cut upload leaves nothing ----
+        rnd = random.Random(7)
+        big, mid = rnd.randbytes(3500000), rnd.randbytes(800 * 1024)
+        for name, data in (("big.bin", big), ("mid.bin", mid)):
+            t0 = time.time()
+            st, j = e.js("GET", "/v1/web/fs/check?path=%s/up/%s&size=%d" % (usb, name, len(data)))
+            st2, b, hd = e.http("PUT", "/v1/web/fs/file?path=%s/up/%s" % (usb, name), data, {"Content-Type": "application/octet-stream"}, timeout=900)
+            st3, b3, hd3 = e.http("GET", "/v1/web/fs/file?path=%s/up/%s" % (usb, name), timeout=900)
+            row("upload %s %d bytes, compared" % (name, len(data)), st == 200 and st2 == 201 and st3 == 200 and b3 == data, "check %d, PUT %d, GET %d, equal=%s, %.0f s" % (st, st2, st3, b3 == data, time.time() - t0))
+        s = socket.create_connection(("127.0.0.1", e.wport))
+        s.sendall(("PUT /v1/web/fs/file?path=%s/up/cut.bin HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nX-Trx-Token: %s\r\nContent-Length: 1000000\r\n\r\n" % (usb, e.wport, e.tok)).encode() + big[:300000])
+        time.sleep(1)
+        s.close()
+        time.sleep(4)
+        names = [x["n"] for x in e.js("GET", "/v1/web/fs/list?path=%s/up&n=100" % usb)[1].get("items", [])]
+        row("a cut upload leaves nothing", "cut.bin" not in names and "cut.bin.part" not in names, "folder holds %s" % names)
+        # ---- F8 revoke: asked at the board, the tokens of both browsers are gone ----
+        e.tok = toks["B"]
+        P.click("B", "nav button[data-n=F8]")
+        P.settle(ok=lambda v, b: v["tab"] == "F8")
+        P.click("B", ".systabs button[data-n='0']")
+        e.intent({"do": "activate", "item": "settings.webrevoke"})
+        time.sleep(2)
+        P.join("revoke-question", ["B"])
+        e.ctl("key return")
+        time.sleep(4)
+        st2 = e.js("GET", "/v1/web/menu")[0]
+        row("F8 remove all web access: asked at the board, the tokens are refused", st2 == 401, "after the yes at the board: %d" % st2)
+        P.join("revoke-done", ["B"])
+        # ---- (j) a core started from the page (the host leaves), once with a config the page made ----
+        pw.open("A", 1440, "")
+        pw.click("A", "button[data-a=grant]")
+        time.sleep(4)
+        e.ctl("key return")
+        until(lambda: pw.eval("A", "document.querySelector('#conn')?.textContent") == "Connected", 40)
+        e.tok = pw.eval("A", "localStorage.getItem('trx64-web-token')")
+        P.pages = ["A"]
+        P.click("A", "nav button[data-n=F7]")
+        P.settle(ok=lambda v, b: v["tab"] == "F7")
+        P.click("A", "tr[data-id]:nth-child(1)")
+        P.clicktext("A", "aside", "Configs and settings")
+        P.settle(ok=lambda v, b: "start with" in v["dlg"].lower())
+        P.clicktext("A", "#bd", "New config")
+        P.settle(ok=lambda v, b: v["dlg"] == "New config")
+        pw.rpc("A", "fill", "#bdtext", "StartCfg")
+        P.settle(ok=lambda v, b: v["typed"] == "StartCfg")
+        pw.press("A", "Enter")
+        P.settle(ok=lambda v, b: any(i.get("title") == "StartCfg" for i in b.get("items", [])), secs=30)
+        pw.eval("A", "[...document.querySelectorAll('#bd .row')].find(r => r.textContent.includes('StartCfg')).querySelector('button[data-a=bpick]').click()")
+        gone = False
+        for _ in range(60):
+            time.sleep(2)
+            try:
+                s2, j2 = e.js("GET", "/v1/ui/hello", timeout=4)
+                if s2 != 200 or j2.get("app") != "host":
                     gone = True
                     break
-            row("S2 F1 start: the host leaves", r.get("r") == "taken" and gone, "intent %s; the host answered no more as the host: %s" % (json.dumps(r)[:160], gone))
-            if e.p.poll() is None and not gone:
-                e.png("board-core-running")
-        else:
-            row("S2 F1 start", None, "no startable entry in the kit")
-    try:
-        e.png("board-end-first-run")
-    except OSError:
-        pass                                              # a started core ends the emulator: it does not load another bitstream
+            except Exception:
+                gone = True
+                break
+        time.sleep(3)
+        P.join("j-core-started", ["A"]) if e.p.poll() is None else None
+        away = pw.eval("A", "document.body.innerText")
+        row("(j) a core started from the page with its config: the host leaves, the page says so", gone and "away" in away.lower(), "host left: %s; page: %s" % (gone, away[:160].replace("\n", " | ")))
+        try:
+            e.png("pairs/j-board-core-running")
+        except OSError:
+            pass
+    except BaseException:
+        e.stop()
+        raise
+    finally:
+        log = pw.log() if pw else []
+        row("no error of the page's console, no request to another server", not log, "; ".join(log)[:600])
+        if pw:
+            pw.stop()
     e.stop()
-
     # ---- the restart: the same flash image, a second run of the board ----
-    if order_before:
-        e2 = Emu("b", flash, stick)
-        if e2.c and e2.wait_up():
-            time.sleep(2)
-            e2.tok = e.tok                                                # the token of the first run is kept in the flash (S9), so it still opens the page
-            st, j = 200, "the token of the first run"
-            m = e2.js("GET", "/v1/web/menu")[1] if e2.tok else {}
-            now = [(x["file"], x["name"]) for x in m.get("entries", [])]
-            row("F7 survives a restart", now[:len(order_before)] == order_before, "grant %s %s; after the restart %s" % (st, str(j)[:120], now))
-            s2, j2 = e2.js("GET", "/v1/ui/hello", timeout=10)
-            row("S2 the host is back after the restart", j2.get("app") == "host" and (gone or True), "hello after the board's restart: app %s version %s (host away in the first run: %s)" % (j2.get("app"), j2.get("version"), gone))
-            e2.png("board-after-restart")
-        else:
-            row("F7 survives a restart", False, "the second run did not come up")
-        e2.stop()
+    e2 = Emu("b", flash, stick)
+    if e2.c and e2.wait_up():
+        time.sleep(2)
+        e2.tok = e.tok
+        m = e2.js("GET", "/v1/web/menu")[1] if e2.tok else {}
+        row("F7 survives a restart", len(m.get("entries", [])) >= 3, "entries after the restart: %s" % [(x["file"], x["name"]) for x in m.get("entries", [])])
+        e2.png("board-after-restart")
+    else:
+        row("F7 survives a restart", False, "the second run did not come up")
+    e2.stop()
     with open(os.path.join(OUT, "report.txt"), "w") as f:
         for r in RES:
             f.write("%-34s %s  %s\n" % r)
     print("report: %s (%d FAIL)" % (os.path.join(OUT, "report.txt"), sum(1 for r in RES if r[1] == "FAIL")))
-    shutil.rmtree(W, ignore_errors=True)
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""T360 D13: every view of the page against the mock board in a headless browser, in seconds (no emulator): python3 tests/hostweb/views.py <out dir>.
+It opens ONE page, clicks through the tabs, the config overlay (new, auto, rename, delete), the text entries and the questions, and fails on any error of the page's console
+(a name used before it is defined, a wrong id, a view that waits for data nobody sends) or on a state that the mock board and the page do not show alike."""
+import json, os, subprocess, sys, threading, time, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pwrig import PW, free_port
+
+OUT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "views-out")
+os.makedirs(OUT, exist_ok=True)
+port = free_port()
+here = os.path.dirname(os.path.abspath(__file__))
+mock = subprocess.Popen([sys.executable, os.path.join(here, "mock_host.py"), str(port)], stdout=open(os.path.join(OUT, "mock.log"), "w"), env=dict(os.environ, MOCK_LOG="1"))
+time.sleep(1)
+bad = []
+
+
+def state():
+    r = urllib.request.Request("http://127.0.0.1:%d/v1/mock/state" % port, headers={"X-Trx-Token": "mocktoken"})
+    return json.load(urllib.request.urlopen(r))
+
+
+def intent(obj):
+    r = urllib.request.Request("http://127.0.0.1:%d/v1/ui/intent" % port, json.dumps(obj).encode(), {"X-Trx-Token": "mocktoken", "Content-Type": "application/json"})
+    return json.load(urllib.request.urlopen(r))
+
+
+def check(name, ok, what=""):
+    print("%-58s %s %s" % (name, "PASS" if ok else "FAIL", what), flush=True)
+    if not ok:
+        bad.append(name)
+
+
+def waitfor(pw, cond, secs=6):
+    t0 = time.time()
+    while time.time() - t0 < secs:
+        if cond():
+            return True
+        time.sleep(0.25)
+    return False
+
+
+pw = PW(port)
+try:
+    for width in (1440, 390):
+        try:
+            pw.open("A", width)
+            T = lambda: pw.text("A")
+            check("F1 lists the machines (%d)" % width, waitfor(pw, lambda: "TRX64U" in T()), "")
+            pw.shot("A")
+            open(os.path.join(OUT, "F1-%d.png" % width), "wb").write(pw.shot("A"))
+            for k, want in (("F7", "Edit Menu"), ("F3", "Files"), ("F5", "Download"), ("F8", "System"), ("F1", "Boot Menu")):
+                pw.press("A", k)
+                ok = waitfor(pw, lambda: state()["screen"] == {"F1": "menu", "F3": "browse", "F5": "download", "F7": "edit", "F8": "settings"}[k])
+                check("a tab key reaches the board: %s (%d)" % (k, width), ok, state()["screen"])
+                time.sleep(1.2)
+                open(os.path.join(OUT, "%s-%d.png" % (k, width)), "wb").write(pw.shot("A"))
+            # the config overlay of the first row: new, auto, rename, delete
+            pw.click("A", "tr[data-id] button.cfg")
+            check("the config overlay opens on the board and the page (%d)" % width, waitfor(pw, lambda: "start with" in T().lower() and state()["modal"].get("cfg")))
+            open(os.path.join(OUT, "overlay-%d.png" % width), "wb").write(pw.shot("A"))
+            pw.click("A", "dialog button[data-a=bnewcfg]")
+            check("New config opens the board's text entry on both (%d)" % width, waitfor(pw, lambda: state()["modal"].get("title") == "New config" and pw.eval("A", "!!document.querySelector('#bdtext')")))
+            pw.fill("A", "#bdtext", "Proof Cfg")
+            check("what is typed on the page is on the board (%d)" % width, waitfor(pw, lambda: state()["modal"].get("typed") == "Proof Cfg"), state()["modal"].get("typed"))
+            open(os.path.join(OUT, "newcfg-%d.png" % width), "wb").write(pw.shot("A"))
+            pw.press("A", "Enter")
+            check("Enter makes it: the overlay lists the config (%d)" % width, waitfor(pw, lambda: "Proof Cfg" in state()["cfgs"].get("amiga1200.cor", []) and "Proof Cfg" in T()))
+            pw.click("A", "dialog .row.selected button[data-a=bcfg][data-n$='\\na']") if False else None
+            # auto on the new config
+            pw.eval("A", "[...document.querySelectorAll('#bd .row')].find(r => r.textContent.includes('Proof Cfg')).querySelector('button[data-a=bcfg]').click()")
+            check("Make auto reaches the board (%d)" % width, waitfor(pw, lambda: state()["auto"].get("amiga1200.cor") == "Proof Cfg"), json.dumps(state()["auto"]))
+            # rename
+            pw.eval("A", "[...document.querySelectorAll('#bd .row')].find(r => r.textContent.includes('Proof Cfg')).querySelectorAll('button[data-a=bcfg]')[1].click()")
+            check("Rename opens the board's entry (%d)" % width, waitfor(pw, lambda: state()["modal"].get("title") == "Rename config" and pw.eval("A", "!!document.querySelector('#bdtext')")))
+            pw.fill("A", "#bdtext", "Proof Two")
+            waitfor(pw, lambda: state()["modal"].get("typed") == "Proof Two")
+            pw.press("A", "Enter")
+            check("renamed on both (%d)" % width, waitfor(pw, lambda: "Proof Two" in state()["cfgs"]["amiga1200.cor"] and "Proof Two" in T()))
+            # delete: twice
+            for _ in range(2):
+                pw.eval("A", "[...document.querySelectorAll('#bd .row')].find(r => r.textContent.includes('Proof Two')).querySelectorAll('button[data-a=bcfg]')[2].click()")
+                time.sleep(0.8)
+            check("delete (second press) removes it on both (%d)" % width, waitfor(pw, lambda: "Proof Two" not in state()["cfgs"]["amiga1200.cor"] and "Proof Two" not in T()))
+            pw.click("A", "dialog button[data-a=bback]")
+            check("the overlay closes on both (%d)" % width, waitfor(pw, lambda: not state()["modal"] and not pw.eval("A", "!!document.querySelector('#bd[open]')")))
+            # F7 rename of an entry, typed on the page
+            pw.press("A", "F7")
+            time.sleep(1)
+            pw.click("A", "tr[data-id]:nth-child(2)")
+            time.sleep(0.8)
+            pw.eval("A", "[...document.querySelectorAll('aside button')].find(b => b.textContent.trim() === 'Rename').click()")
+            check("F7 rename opens the board's name field (%d)" % width, waitfor(pw, lambda: state()["modal"].get("title") == "Rename menu entry" and pw.eval("A", "!!document.querySelector('#bdtext')")))
+            pw.fill("A", "#bdtext", "TRX64U renamed")
+            pw.press("A", "Enter")
+            check("renamed entry in the list (%d)" % width, waitfor(pw, lambda: "TRX64U renamed" in T() and "TRX64U renamed" in state()["names"]))
+            # remove: the board's question shows on the page, No answers it
+            pw.eval("A", "[...document.querySelectorAll('aside button')].find(b => b.textContent.trim() === 'Remove').click()")
+            check("remove asks on the page (%d)" % width, waitfor(pw, lambda: "from the boot menu" in T()))
+            print("   page at the question:", T()[:260].replace("\n", "|"), "| mock dialog", state().get("modal"))
+            time.sleep(1)
+            check("the question has a No on the page (%d)" % width, pw.eval("A", "!![...document.querySelectorAll('section.q button')].find(b => b.textContent.trim() === 'No')"))
+            pw.eval("A", "[...document.querySelectorAll('section.q button')].find(b => b.textContent.trim() === 'No')?.click()")
+            # F3: folder entered, new folder, rename
+            pw.press("A", "F3")
+            time.sleep(1.2)
+            if state()["path"] != "/":                                # the board is where the first width left it
+                intent({"do": "op", "item": "browse.up"})
+                time.sleep(1)
+            pw.eval("A", "[...document.querySelectorAll('button[data-a=cdmedia]')].find(b => b.textContent.includes('SD')).click()")
+            check("F3: a drive entered from the page moves the board and the page follows (%d)" % width, waitfor(pw, lambda: state()["path"] == "/SD" and "upload to /SD" in T()), state()["path"])
+            pw.click("A", "button[data-a=mkdir]")
+            check("F3 new folder opens the board's entry (%d)" % width, waitfor(pw, lambda: state()["modal"].get("title") == "New folder" and pw.eval("A", "!!document.querySelector('#bdtext')")))
+            pw.fill("A", "#bdtext", "made%d" % width)
+            check("typed in the folder entry reaches the board (%d)" % width, waitfor(pw, lambda: state()["modal"].get("typed") == "made%d" % width), json.dumps(state()["modal"]))
+            pw.press("A", "Enter")
+            check("the folder is made and listed (%d)" % width, waitfor(pw, lambda: "made%d" % width in state()["fs"].get("/SD", []) and "made%d" % width in T()), "mock %s page %s" % (state()["fs"].get("/SD"), T()[-300:].replace("\n", "|")))
+            open(os.path.join(OUT, "F3b-%d.png" % width), "wb").write(pw.shot("A"))
+            # F8
+            pw.press("A", "F8")
+            check("F8 draws the board's rows (%d)" % width, waitfor(pw, lambda: "Boot behaviour" in T()))
+            # the settings editor and its hold
+            pw.press("A", "F1")
+            time.sleep(1)
+            pw.click("A", "tr[data-id] button.cfg")
+            waitfor(pw, lambda: "start with" in T().lower())
+            pw.eval("A", "[...document.querySelectorAll('#bd button[data-a=bcfgset]')].pop().click()")
+            check("the settings editor opens and holds the board (%d)" % width, waitfor(pw, lambda: state()["modal"] == {} and pw.eval("A", "!!document.querySelector('dialog[open]') && document.body.innerText.includes('System Mode')")) )
+            open(os.path.join(OUT, "editor-%d.png" % width), "wb").write(pw.shot("A"))
+            pw.click("A", "dialog button[data-a=cfgback]")
+            log = pw.log()
+            check("no error of the page's console (%d)" % width, not log, "; ".join(log)[:600])
+            pw.close("A")
+        except Exception as ex:
+            print("   EXCEPTION at %d: %s" % (width, ex))
+            print("   page text:", pw.text("A")[:500].replace("\n", "|"), "| mock:", json.dumps(state())[:300])
+            open(os.path.join(OUT, "fail-%d.png" % width), "wb").write(pw.shot("A"))
+            bad.append("exception at %d" % width)
+            try:
+                pw.close("A")
+            except Exception:
+                pass
+finally:
+    pw.stop()
+    mock.terminate()
+print("FAILED: %s" % bad if bad else "all views ok")
+sys.exit(1 if bad else 0)
