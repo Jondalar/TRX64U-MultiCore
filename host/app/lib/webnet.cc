@@ -373,6 +373,22 @@ static int serve_web(const HttpReq &q, const View *v, char *out, int cap)
         n = webapi_volumes(b, c, &st);
     } else if (!strcmp(q.path, "/v1/web/fs/list")) {
         n = webapi_list(q.query, b, c, &st);
+    } else if (!strcmp(q.path, "/v1/web/icon")) {
+        uint32_t tag = 0;
+        if (c < 2048) {
+            return -1;
+        }
+        const int ic = webapi_icon(&v->s, q.query, (uint8_t *)b, &tag);       // the bytes go where the body starts
+        if (ic == 2048) {
+            char etag[40], extra[96];
+            snprintf(etag, sizeof(etag), "\"%08x\"", (unsigned)tag);
+            snprintf(extra, sizeof(extra), "ETag: %s\r\nCache-Control: private, no-cache\r\n", etag);
+            if (!strcmp(q.inm, etag)) {
+                return finish(out, cap, "304 Not Modified", "application/octet-stream", 0, extra);
+            }
+            return finish(out, cap, "200 OK", "application/octet-stream", 2048, extra);
+        }
+        return respond_error(out, cap, ic == -2 ? 503 : 404);
     } else if (!strcmp(q.path, "/v1/web/fs/check")) {
         const char *why = "";
         int pc = webfile_precheck(q.query, 0, &why);                  // the upload's plan, asked before the body is sent

@@ -75,9 +75,15 @@ class H(BaseHTTPRequestHandler):
                 names = FS.get(path)
                 if names is None:
                     return self.send(503, {"error": 503, "why": "USB drive removed."}) if path.startswith("/Usb") else self.send(404, {"error": 404})
-                skip, n = int(q.get("skip", ["0"])[0]), int(q.get("n", ["100"])[0])
+                n = min(int(q.get("n", ["100"])[0]), 100)
                 items = [{"n": x, "dir": "." not in x, "size": 0 if "." not in x else 3287790 if x.endswith(".cor") else 1234} for x in names]
-                return self.send(200, {"path": path, "total": len(items), "skip": skip, "items": items[skip:skip + n]})
+                items.sort(key=lambda i: (not i["dir"], i["n"].lower()))      # the host's order: folders first, then by name; the cursor is the last entry of the page before
+                if q.get("after"):
+                    a, ad = q["after"][0].lower(), q.get("adir", ["0"])[0] == "1"
+                    items = [i for i in items if (i["dir"] != ad and not ad) or (i["dir"] == ad and i["n"].lower() > a)]
+                return self.send(200, {"path": path, "total": len(items), "items": items[:n]})
+            if p == "/v1/web/fs/check":
+                return self.send(200, {"ok": True})
             return self.send(404, {"error": 404})
         if p == "/" or p == "/index.html" or not p.startswith("/w/"):
             return self.send(200, FILES["index.html"][1], FILES["index.html"][0], {"Cache-Control": "no-cache"})

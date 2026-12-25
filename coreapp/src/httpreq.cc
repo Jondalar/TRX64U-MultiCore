@@ -173,6 +173,10 @@ static void parse_head(HttpReq *q)
             char *v = strchr(p, ':') + 1;
             while (*v == ' ') v++;
             snprintf(q->tok_x, sizeof(q->tok_x), "%s", v);
+        } else if (ieq_prefix(p, "If-None-Match")) {
+            char *v = strchr(p, ':') + 1;
+            while (*v == ' ') v++;
+            snprintf(q->inm, sizeof(q->inm), "%s", v);
         } else if (ieq_prefix(p, "Origin")) {                       // T360 A: the browser's own words about who sent the request
             char *v = strchr(p, ':') + 1;
             while (*v == ' ') v++;

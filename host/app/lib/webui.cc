@@ -358,6 +358,7 @@ bool web_parse(const char *uri, const char *body, WebCmd *cmd, const WebSnapshot
 #include "webapi.h"
 #include "webfile.h"
 #include "hostfs.h"
+#include "cor.h"
 #include "filemanager.h"
 #include "nettransport.h"
 #include "netalloc.h"
@@ -434,6 +435,26 @@ public:
 };
 HostNet g_net;
 
+// The icon of a core file for the page: the file's own icon part (a large .cor), read with the network task's own FileSource as the listings are. A .cfw has none here (the page shows its tag).
+bool web_icon(const char *path, uint8_t *out, uint32_t *tag)
+{
+    uint32_t size = 0, mtime = 0;
+    if (!hostfs_stat(path, &size, &mtime)) {
+        return false;
+    }
+    CorInfo *ci = net_new<CorInfo>();
+    if (!ci) {
+        return false;
+    }
+    bool ok = false;
+    FileSource src(path);
+    if (src.ok() && cor_probe(src, *ci) == COR_ERR_LARGE && ci->size[COR_PART_ICON] == 2048) {
+        ok = cor_read_part(src, *ci, COR_PART_ICON, out, 0, 0, false) == COR_OK;
+    }
+    net_delete(ci);
+    *tag = size * 2654435761u ^ mtime;
+    return ok;
+}
 bool web_fm_private(const char *path) { return FileManager::getFileManager()->is_private_path(path); }
 void web_crit_enter() { portENTER_CRITICAL(); }
 void web_crit_exit() { portEXIT_CRITICAL(); }
@@ -461,7 +482,7 @@ void web_start(void)
     cfg.stack_words = 2 * configMINIMAL_STACK_SIZE;
     cfg.ws_msg_max = 12288;                  // the UI service's snapshot goes out in one message
     cfg.name = "web";
-    static const WebFs fs = { hostfs_media, hostfs_page, hostfs_why };      // the page reads the media with the network task's own calls (as FTP does)
+    static const WebFs fs = { hostfs_media, hostfs_page, hostfs_why, web_icon };      // the page reads the media with the network task's own calls (as FTP does)
     webapi_set_fs(&fs);
     static const WebFileEnv fenv = { hostfs_fo(), web_fm_private, web_crit_enter, web_crit_exit, hostapi_fs_touched };
     webfile_set_env(&fenv);

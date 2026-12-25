@@ -124,6 +124,23 @@ int webapi_menu(const WebSnapshot *s, char *out, int cap, int *status)
     return ok ? p : -1;
 }
 
+int webapi_icon(const WebSnapshot *s, const char *query, uint8_t *out, uint32_t *tag)
+{
+    char id[16], want[16];
+    if (!webapi_qfield(query, "id", id, sizeof(id)) || id[0] != 'e' || atoi(id + 1) < 0 || atoi(id + 1) >= s->n) {
+        return -1;
+    }
+    const int i = atoi(id + 1);
+    webapi_make_id(i, s->path[i], want);
+    if (strcmp(id, want)) {
+        return -1;
+    }
+    if (!g_fs || !g_fs->icon) {
+        return -2;
+    }
+    return g_fs->icon(s->path[i], out, tag) ? 2048 : 0;
+}
+
 int webapi_volumes(char *out, int cap, int *status)
 {
     if (!g_fs) {

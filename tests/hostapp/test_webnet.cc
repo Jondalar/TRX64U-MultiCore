@@ -148,7 +148,14 @@ static int fs_page(const char *path, const char *after, bool after_dir, HostPage
     return got;
 }
 static void fs_why(const char *, char *out, int n) { snprintf(out, n, "Nothing there."); }
-static const WebFs g_webfs = { fs_media, fs_page, fs_why };
+static bool fs_icon(const char *path, uint8_t *out, uint32_t *tag)
+{
+    *tag = 0xabcd1234u;
+    if (strstr(path, "atari")) return false;                // no icon part in that file
+    for (int i = 0; i < 2048; i++) out[i] = (uint8_t)(i * 5);
+    return true;
+}
+static const WebFs g_webfs = { fs_media, fs_page, fs_why, fs_icon };
 
 // ---- the UI service behind /v1/ui/ (T192 D21): a minimal domain, the real uicore ------------------------------------------------------------------
 static uint32_t u_t = 100;
@@ -549,6 +556,15 @@ int main(void)
         CHECK(webapi_menu_rev(&bc) == webapi_snap_rev(&s) && webapi_find(&bc, id1) == 1 && webapi_find(&bc, "e1-0000") == -1 && webapi_find(&bc, "e9-0000") == -1);
         snprintf(bc.e[1].name, sizeof(bc.e[1].name), "Renamed");
         CHECK(webapi_menu_rev(&bc) != webapi_snap_rev(&s));         // a rename is a new revision
+        // icons: 2048 bytes with an ETag; the same ETag in If-None-Match answers 304 without a body; an entry without an icon part and an unknown id are 404
+        r = ask(gett(std::string("/v1/web/icon?id=") + id0));
+        CHECK(r.status == 200 && r.body.size() == 2048 && (uint8_t)r.body[3] == 15 && r.hdr("ETag") == "\"abcd1234\"" && r.hdr("Cache-Control") == "private, no-cache");
+        r = ask("GET /v1/web/icon?id=" + std::string(id0) + " HTTP/1.1\r\nHost: x\r\nX-Trx-Token: " + g_tok + "\r\nIf-None-Match: \"abcd1234\"\r\n\r\n");
+        CHECK(r.status == 304 && r.body.empty() && r.hdr("ETag") == "\"abcd1234\"");
+        r = ask("GET /v1/web/icon?id=" + std::string(id0) + " HTTP/1.1\r\nHost: x\r\nX-Trx-Token: " + g_tok + "\r\nIf-None-Match: \"0000\"\r\n\r\n");
+        CHECK(r.status == 200 && r.body.size() == 2048);
+        CHECK(ask(gett(std::string("/v1/web/icon?id=") + id1)).status == 404);
+        CHECK(ask(gett("/v1/web/icon?id=e0-0000")).status == 404 && ask(gett("/v1/web/icon?id=e7-0000")).status == 404 && ask(gett("/v1/web/icon")).status == 404);
         r = ask(gett("/v1/web/fs/volumes"));
         CHECK(r.status == 200 && r.body == "{\"volumes\":[{\"name\":\"SD\",\"path\":\"/SD\"},{\"name\":\"Flash\",\"path\":\"/Flash\"}]}");
         r = ask(gett("/v1/web/fs/list?path=%2FSD%2Fcores&n=3"));
