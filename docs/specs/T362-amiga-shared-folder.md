@@ -45,3 +45,15 @@ Proof: S2 to S6 host test with the driver's own requests, the window in simulati
   the core clears the "last" flags when the Amiga reads the block and corrects the checksum; the file is not changed.
 - MiSTer crop (T364): AmigaVision writes `Amiga_vadjust.dat`, the core looked for `Minimig_vadjust.dat`; corrected in 56295bf. The file reaches the core only through the shared volume,
   so the crop waits for it.
+
+## Built and proven in an emulator, 2026-12-25 night
+
+- F5 "Insert driver disk" puts the disk into the first empty drive; its icon comes up on the running Workbench; Install asks once, writes `L/trxshare-handler`, `Devs/DOSDrivers/SHARE` and
+  its icon, and the volume Shared is there at once and after every start. Remove takes the three files away again.
+- Proven with FS-UAE, Kickstart 3.1 (40.068), a copy of a real Workbench disk and the application's own `amiga_share.cc` behind the window: files both ways equal, reboot, Remove with all
+  13,556 files of the system disk as before, another machine without the window (normal start, nothing written), a full and a write-protected disk (plain message).
+- AmigaVision's own `mount-misterfs` and `avs-vadjust` ran with and without a folder: the 1024 bytes of the crop table arrive in both cases.
+- Changed against D1: MiSTer's driver program is not used any more. It cannot take its volume away and waits for ever on a machine without the window. `handler.c` is written anew on MiSTer's
+  requests (GPL-3.0, named in the NOTICE).
+- Needs SDK 0.8.2 (pull request open): "Create folder here" in the picker, the driver disk's file read-only, images made with amitools no longer hide HD1. With SDK 0.8.1 the rest works.
+- Not proven: the board; a 68000 with Workbench 2.1 or later; AmigaVision's whole image.
