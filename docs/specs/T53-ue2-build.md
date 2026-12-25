@@ -166,6 +166,7 @@ same xdc", "then build a 100T version of the host", "make our blaster and recove
 - **P2 Host**: `flashfw.h` regions by FPGA type (update, restore, guard, recovery program, health page), `txu` and `cor_pack` for the second IDCODE,
   size check of the application against the 100T slot; boot ROM: application limit 0x1C0000 - 12 on the 100T, and the stamp search, which stops at
   0x220000 today, over the whole 100T bitstream slot.
+- **P2a Core boot ROM (Alex's host brief, 2026-12-25):** the ROM a large core carries (`TRX_FASTSTART 0`, `host/bootrom_core_pkg.vhd`) stays byte-identical to the one of `integration` (sha256 6fbb8b0b...): a core never boots from flash (IPROG, a stamp that is not the host's, the boot magic), so the 100T-aware stamp walk and application address are the host's ROM only; a core's key and `mono_key` of `diag` and `ddt_mandel` are the same as before (measured with `ci/lib.sh` `mono_key` on both trees).
 - **P3 Bitstream**: the host for `xc7a100tfgg484-1` (`ci/bitstream.sh ue2`), type 3, WNS >= 0, file below 0x380000.
 - **P4 Cable**: backup, restore and load script for both FPGAs; manual section 14.6 for both.
 

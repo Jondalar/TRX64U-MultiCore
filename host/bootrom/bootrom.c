@@ -242,8 +242,20 @@ static uint32_t flash_word_be(void)
 /* The AXSS (USR_ACCESS) value the bitstream in flash writes, if any: find the
    sync word in the first 4 KB, walk the packets, skip long data by a new read
    behind it, nowhere past `limit` (the application's address: the whole bitstream slot and the recovery area of this part). 1 when found. */
+#if TRX_FASTSTART
 static int flash_axss(uint32_t *val, uint32_t limit)
+#define STAMP_PACKETS 262144
+#else
+/* A core's ROM (TRX_FASTSTART 0) keeps its bytes of before the 100T: it never boots from flash (IPROG, a stamp that is not the host's, the boot
+   magic), so the walk stops at the 50T application address on either part and the 65536 packets bound stays; the stamp of a 100T bitstream is not
+   found, which is a mismatch like any other. A change here moves the gateware key of every core. */
+static int flash_axss(uint32_t *val)
+#define STAMP_PACKETS 65536
+#endif
 {
+#if !TRX_FASTSTART
+    const uint32_t limit = 0x220000;
+#endif
     uint32_t sh = 0;
     int found = 0;
 
@@ -255,7 +267,7 @@ static int flash_axss(uint32_t *val, uint32_t limit)
         flash_pos++;
     }
     /* a compressed 50T bitstream has some 9000 packets (MFWR) before DESYNC; a 100T one has not been counted: the bound leaves room */
-    for (int32_t n = 0; n < 262144 && flash_pos < limit; n++) {
+    for (int32_t n = 0; n < STAMP_PACKETS && flash_pos < limit; n++) {
         uint32_t w = flash_word_be();
         uint32_t count;
         if ((w >> 29) == 1) {
@@ -307,7 +319,11 @@ static uint32_t src_word(void)
     return w;
 }
 
+#if TRX_FASTSTART
 static uint32_t max_len;                    /* header limit: the application slot of the part less the header; the recovery slot is smaller */
+#else
+static uint32_t max_len = APPL_SLOT_50T - 12;   /* a core's ROM: the 50T slot on either part (see flash_axss) */
+#endif
 static uint32_t appl_addr;                  /* the application's flash address: its CRC goes to the guard block */
 #define DRIVE_ADDR          (appl_addr + max_len + 12)  /* where the flash drive starts: behind the application's slot */
 static uint32_t crc;                        /* CRC-32 of the words read by load(), as flashfw.cc and zlib */
@@ -797,6 +813,7 @@ int main(void)
         jump_run(a);
     }
 
+#if TRX_FASTSTART
     if ((caps & CAPAB_FPGA_TYPE) == CAPAB_FPGA_TYPE) {
         appl = FLASH_APPL_100T;
         max_len = APPL_SLOT_100T - 12;
@@ -804,12 +821,19 @@ int main(void)
         appl = FLASH_APPL_50T;
         max_len = APPL_SLOT_50T - 12;
     }
+#else
+    appl = ((caps & CAPAB_FPGA_TYPE) == CAPAB_FPGA_TYPE) ? FLASH_APPL_100T : FLASH_APPL_50T;
+#endif
     has_build = (TRX_CAPS2 & TRX_CAPS2_BUILD) != 0;
     if (has_build)
         build = TRX_BUILD(0) | ((uint32_t)TRX_BUILD(1) << 8) |
                 ((uint32_t)TRX_BUILD(2) << 16) | ((uint32_t)TRX_BUILD(3) << 24);
     appl_addr = appl;
+#if TRX_FASTSTART
     found = flash_axss(&axss, appl);
+#else
+    found = flash_axss(&axss);
+#endif
     RES(R_STATUS) = 0;
     RES(R_SOURCE) = 0;
     RES(R_BUILD) = build;
