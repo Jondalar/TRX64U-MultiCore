@@ -44,7 +44,7 @@ function toast(text) {
   clearTimeout(timer); $('#toast').textContent = text
   timer = setTimeout(() => $('#toast').textContent = '', 4200)
 }
-const fail = e => toast(e.status === 0 ? 'The host does not answer.' : (e.why || 'Failed'))
+function fail(e) { toast(e.status === 0 ? 'The host does not answer.' : (e.why || 'Failed')) }       // a declaration: the helper object H at the top names it before this line runs
 
 // What an intent answered: r is taken, asked (a question is open at the board and here), refused, blocked, gone, busy or bad.
 async function act(item, args, ok) {
