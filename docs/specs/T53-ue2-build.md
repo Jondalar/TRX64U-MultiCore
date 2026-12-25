@@ -171,6 +171,9 @@ same xdc", "then build a 100T version of the host", "make our blaster and recove
 - **P3 Bitstream**: the host for `xc7a100tfgg484-1` (`ci/bitstream.sh ue2`), type 3, WNS >= 0, file below 0x380000.
 - **P4 Cable**: backup, restore and load script for both FPGAs; manual section 14.6 for both.
 
+- **P3a Random generator on the 100T (2026-12-25):** the first 100T host build (from 30093d4b5) put all eight `LOC` lines of `host/trng.xdc` on `SLICE_X26|X27Y120..133`, which do not exist on the XC7A100T (the rows have X0-15 and X28-89): eight CRITICAL WARNINGs "not a valid site name", the rings placed anywhere. The placement is now `host/trng_place.tcl` (one source of the geometry, the slice column by part: X26|X27 on the 50T as before, X28|X29 on the 100T, both CLBLL_R, SLICEL, clock region X0Y2 in rows 120-133, prjxray tilegrids), applied after `synth_design`; it stops the build when a site does not exist, a ring cell is not found or a cell's LOC is not what was asked, and the same read-back runs after `place_design`. The only CRITICAL WARNINGs of the 100T log that the 50T log does not have were those eight (both have the four "found timing loop" of the rings, which are meant).
+- **Tester's list (real 100T board):** the random generator's health tests (start-up, repetition count, adaptive proportion) and F8's "Random generator" line are checked on the board; the TLS keys of the registry downloads depend on the generator, so a red health flag there is a finding.
+
 ### 8.5 Not in this step
 
 - Cores for the 100T: each needs a build of its own. The first package is the host alone; a 50T core is refused on a 100T (T239.4.4 S10).

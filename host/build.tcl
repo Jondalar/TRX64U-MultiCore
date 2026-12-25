@@ -16,6 +16,7 @@ set core ../vendor/icepi
 set kawari $core/vicii-kawari/hdl
 source ../tools/vivado_lib.tcl
 source check/trx_constraints.tcl
+source trng_place.tcl                   ;# T53 8.1: where the random generator's rings sit on this part, and the check that they do
 
 # One flat full build (T284): the host is the whole design, no partition, no floorplan, no pblock. cores/common/av_port.v is the only
 # file read from outside host/. Vivado runs in host/, so every path below is relative to it.
@@ -78,6 +79,7 @@ synth_design -top top -part $part -generic FPGA_TYPE=$fpga_type {*}$top_synth
 report_utilization -file $bdir/utilization_synth.rpt
 report_utilization -hierarchical -hierarchical_depth 8 -file $bdir/utilization_hier_synth.rpt
 trx_check_constraints "host, before opt_design"
+trx_trng_place $part
 opt_design
 # the host is slice-bound (many small blocks, each with its own clock, reset and enable): merge equivalent control sets
 opt_design -control_set_merge
@@ -103,6 +105,7 @@ proc impl_pass {place_dir} {
     }
     if {!$placed} { error $perr }
   }
+  trx_trng_check "after place_design" $::part       ;# T53 8.1: the random generator's rings are where trng_place.tcl put them
   phys_opt_design -directive AggressiveExplore
   # T79: where routing will be tight, before the router runs (runs 705-707 hung in rip-up and reroute).
   # Run 708: the placer's table was empty (no congested window); the router's own estimate
