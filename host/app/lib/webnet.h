@@ -15,6 +15,7 @@ int webnet_serve_bad(const HttpReq &q, char *out, int cap);
 // The seam for the token (T192.1 P1): asked for every /v1/ui/ request, the UI socket's upgrade included. The routes the host had before the service (the page,
 // /v1/status, /v1/report, the POST forms, /v1/ws) are open as they were; a build without the service (a bench) has no token and accepts everything.
 bool webnet_authorized(const HttpReq &q);
+int webnet_guard(const HttpReq &q);          // 0 or the refusing status (401, 403); the transport's body plan and stream ask it before any body is read
 
 // The UI service of the host (hostdomain.h); null: no /v1/ui/ routes. Set once, before the first request.
 struct UicService;

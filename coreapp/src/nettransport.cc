@@ -163,6 +163,27 @@ int plan_tramp(void *user, HttpReq *q)
     return ((NetApp *)user)->body_plan(q);
 }
 
+// The head, then the body in blocks of STREAM_BLOCK; a source that fails (-1) ends the connection without the rest, so the client sees a short body and no complete answer.
+#define STREAM_BLOCK 4096
+void send_stream(int fd, NetStream *st)
+{
+    char *b = (char *)NET_ALLOC(STREAM_BLOCK);
+    if (!b) {
+        send_all(fd, BUSY, sizeof(BUSY) - 1);
+        return;
+    }
+    int h = st->head(b, STREAM_BLOCK);
+    if (h > 0 && send_all(fd, b, h)) {
+        for (;;) {
+            int n = st->read(b, STREAM_BLOCK);
+            if (n <= 0 || !send_all(fd, b, n)) {
+                break;
+            }
+        }
+    }
+    free(b);
+}
+
 void client_done()
 {
     portENTER_CRITICAL();
@@ -214,7 +235,11 @@ void client_task(void *arg)
     bool ws = false;
     char wspath[HTTP_PATH_MAX];
     wspath[0] = 0;
-    if (q->state == HS_READY || q->state == HS_BAD) {
+    NetStream *stream = (q->state == HS_READY && !gated) ? g_app->open_stream(*q) : 0;     // T360 B: a file goes out in blocks, the shared answer buffer is not held for it
+    if (stream) {
+        send_stream(fd, stream);
+        stream->free_self();
+    } else if (q->state == HS_READY || q->state == HS_BAD) {
         snprintf(wspath, sizeof(wspath), "%s", q->path);
         const int OUT = gated ? GATE_OUT : g_cfg.out_max;     // T162: the bug report goes out in one piece
         bool locked = false;

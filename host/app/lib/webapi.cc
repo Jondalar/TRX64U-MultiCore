@@ -148,7 +148,7 @@ int webapi_volumes(char *out, int cap, int *status)
     return ok ? p : -1;
 }
 
-static bool qfield(const char *q, const char *key, char *out, int max)
+bool webapi_qfield(const char *q, const char *key, char *out, int max)
 {
     int kl = (int)strlen(key);
     for (const char *p = q; p && *p;) {
@@ -159,7 +159,11 @@ static bool qfield(const char *q, const char *key, char *out, int max)
             for (int i = 0; i < len && o < max - 1; i++) {
                 if (v[i] == '%' && i + 2 < len) {
                     char h[3] = { v[i + 1], v[i + 2], 0 };
-                    out[o++] = (char)strtol(h, 0, 16);
+                    long c = strtol(h, 0, 16);
+                    if (c == 0) {
+                        return false;                       // %00 would cut the value short; no name or path holds a NUL
+                    }
+                    out[o++] = (char)c;
                     i += 2;
                 } else {
                     out[o++] = v[i] == '+' ? ' ' : v[i];
@@ -182,10 +186,10 @@ int webapi_list(const char *query, char *out, int cap, int *status)
     if (!g_fs) {
         return fail(out, cap, status, 503, "No files on this host.");
     }
-    if (!qfield(query, "path", raw, sizeof(raw)) || !webapi_path_ok(raw, path, sizeof(path))) {
+    if (!webapi_qfield(query, "path", raw, sizeof(raw)) || !webapi_path_ok(raw, path, sizeof(path))) {
         return fail(out, cap, status, 400, "That is not a path of a drive.");
     }
-    int skip = qfield(query, "skip", v, sizeof(v)) ? atoi(v) : 0, n = qfield(query, "n", v, sizeof(v)) ? atoi(v) : 100;
+    int skip = webapi_qfield(query, "skip", v, sizeof(v)) ? atoi(v) : 0, n = webapi_qfield(query, "n", v, sizeof(v)) ? atoi(v) : 100;
     if (skip < 0 || n < 1) {
         return fail(out, cap, status, 400, "skip and n are counts.");
     }

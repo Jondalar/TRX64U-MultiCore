@@ -347,7 +347,7 @@ cc_block check_host_cut t_check_host_cut
 # T192.1 Q5 / S19: the same routes on the shared transport (coreapp/src: the HTTP reader, the WS framing, the JSON writer), driven with raw requests
 t_test_webnet() {
   c++ -std=gnu++11 -Wall -DWEBUI_NO_BOARD=1 -DVIDEOMODE_NO_BOARD=1 -DNET_ALLOC=webnet_test_alloc -include "$ROOT/tests/hostapp/webnet_alloc.h" -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -I"$ROOT/app/video" -o "$T/test_webnet" \
-    "$ROOT/tests/hostapp/test_webnet.cc" "$H/webnet.cc" "$H/webapi.cc" "$H/webpkg.cc" "$H/webui.cc" "$HB/bugreport.cc" "$ROOT/app/video/videomode.cc" \
+    "$ROOT/tests/hostapp/test_webnet.cc" "$H/webnet.cc" "$H/webapi.cc" "$H/webfile.cc" "$H/webpkg.cc" "$H/webui.cc" "$HB/bugreport.cc" "$ROOT/app/video/videomode.cc" \
     "$ROOT/coreapp/src/httpreq.cc" "$ROOT/coreapp/src/svcjson.cc" "$ROOT/coreapp/src/wsproto.cc" \
     "$ROOT/uicore/uic_json.cc" "$ROOT/uicore/uic_sha.cc" "$ROOT/uicore/uic_svc.cc" "$ROOT/uicore/uic_net.cc" 2>&1
   "$T/test_webnet"
@@ -375,6 +375,14 @@ t_test_nettransport() {
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_nettransport t_test_nettransport
+
+# T360 B/1: the page's file transfer (webfile.cc) through the real HTTP reader over a RAM disk; the controls (flash and persistence: what an upload may leave on a medium) follow the mutant helper below
+t_test_webfile() {
+  c++ -std=gnu++11 -Wall -Wno-unused-function -I"$H" -I"$HB" -o "$T/test_webfile" "$ROOT/tests/hostapp/test_webfile.cc" "$H/webfile.cc" "$H/webapi.cc" "$HB/httpreq.cc" "$HB/svcjson.cc" 2>&1
+  "$T/test_webfile"
+  return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
+}
+cc_block test_webfile t_test_webfile
 
 # T101 S3: the list window and the browser's file-name test (S1, the scan, is gone: T101 S10)
 t_test_discover() {
@@ -727,6 +735,11 @@ MUTARGS=()
 mutant fat_gap_allowed "$H/fatwalk.cc" 's|if (next != c + 1) {|if (false) {|' "$FATT"
 mutant fat_odd_entry "$H/fatwalk.cc" 's|((c \& 1) ? v >> 4 : v \& 0xFFF)|(v \& 0xFFF)|' "$FATT"
 mutant fat_long_chain "$H/fatwalk.cc" 's|} else if (next < eoc) {|} else if (false) {|' "$FATT"
+WFT="$ROOT/tests/hostapp/test_webfile.cc"
+mutant webfile_part_skipped "$H/webfile.cc" 's|"%s.part", t.path|"%s", t.path|' "$WFT" "$H/webapi.cc" "$HB/httpreq.cc" "$HB/svcjson.cc"
+mutant webfile_room_unchecked "$H/webfile.cc" 's|room < (uint64_t)len + WEBFILE_SLACK|false|' "$WFT" "$H/webapi.cc" "$HB/httpreq.cc" "$HB/svcjson.cc"
+mutant webfile_secret_open "$H/webfile.cc" 's|if (setloc_secret_name(t->path, strlen(t->path)) \|\| (g_env.is_private \&\& g_env.is_private(t->path))) {|if (false) {|' "$WFT" "$H/webapi.cc" "$HB/httpreq.cc" "$HB/svcjson.cc"
+mutant webfile_flash_unlimited "$H/webfile.cc" 's|in_flash(t.path) \&\& (uint64_t)len > WEBFILE_FLASH_MAX|false|' "$WFT" "$H/webapi.cc" "$HB/httpreq.cc" "$HB/svcjson.cc"
 # T358 D1: the record's decision (corerec.cc over the fake drive of test_legacyhave): the places, the sampled sectors, the room, the record's CRC, an older host's stamp file
 LHT="$ROOT/tests/hostapp/test_legacyhave.cc"
 LHO=("$H/legacyhave.cc" "$H/fatwalk.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc" "$T/sha256.o")

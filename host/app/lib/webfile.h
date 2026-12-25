@@ -1,0 +1,42 @@
+// T360 B/5: the page's file transfer on the network task. Pure over FoFs (hostfs_fo() on the board, a RAM disk in the test), so every rule runs without hardware.
+//   PUT  /v1/web/fs/file?path=<file>[&overwrite=1]   the raw body (Content-Length required) goes to "<file>.part" and gets its name only when it is complete and of the
+//        announced length; a cut connection or a failed write removes the part. One upload at a time (a second gets 423), the room is checked first (507), an existing file is
+//        409 unless overwrite=1, /Flash takes WEBFILE_FLASH_MAX bytes at most (413).
+//   GET  /v1/web/fs/file?path=<file>                 the file in blocks (NetStream), at most WEBFILE_DL_MAX streams at a time (423).
+// Refused whatever the token: a path that webapi_path_ok does not take, a name FAT cannot hold, a name ending in ".part", a secret file (the host's own: setloc_secret_name and the file
+// manager's private rule), a volume or folder that is not there.
+#ifndef HOST_WEBFILE_H
+#define HOST_WEBFILE_H
+
+#include "httpreq.h"
+#include "nettransport.h"
+#include "fileops.h"
+
+#define WEBFILE_FLASH_MAX 65536u        // /Flash is small and wears: a bigger file is refused (the page says so)
+#define WEBFILE_DL_MAX 2
+#define WEBFILE_SLACK 4096u             // the room a file needs beyond its bytes (directory entry, cluster rounding)
+
+struct WebFileEnv {
+    FoFs *fs;
+    bool (*is_private)(const char *path);       // the file manager's rule (secret files); null: only the name rule
+    void (*crit_enter)(void);                   // the board's critical section round the two counters; null in a test
+    void (*crit_exit)(void);
+};
+void webfile_set_env(const WebFileEnv *env);
+
+// One segment of a name: not empty, at most 255 bytes, none of the characters FAT refuses (\ / : * ? " < > | and the control bytes), no leading or trailing blank, no trailing dot.
+bool webfile_name_ok(const char *name);
+// Why a path of the page is no file to read or write ("" when it is fine): the path rules above, a volume and a folder, the secrets.
+const char *webfile_path_why(const char *path);
+
+// HttpReq::plan for the page's routes: -1 not ours (the body goes inline as before), 0 an upload is planned (q->sink is set), a status refuses it (q->bad_why says why).
+// The token is checked by the caller first (webnet_authorized) and its code returned here.
+int webfile_plan(HttpReq *q, int guard_code);
+// An empty body never reaches the sink (the reader is ready after the head): the file is made here. 0 or the status; *why a static text; path_out the final path.
+int webfile_put_empty(const HttpReq &q, int guard_code, const char **why, char *path_out, int cap);
+// The answer of a ready PUT: the final path and size for the JSON; false when the request is not a finished upload of this module.
+bool webfile_upload_result(const HttpReq &q, const char **path, uint64_t *size);
+// A ready GET /v1/web/fs/file as a stream (an error answer is a stream too, with a head and no body); null: not this route.
+NetStream *webfile_open_download(const HttpReq &q, int guard_code);
+
+#endif

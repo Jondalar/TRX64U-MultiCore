@@ -18,6 +18,9 @@ int webapi_find(const BootCfg *c, const char *id);          // the entry's index
 // A path of the page (a drive and folders, "/SD/cores"): no "..", no "//", no control byte, at most 200 bytes, one leading slash. `out` is the same path without a trailing slash ("/" stays).
 bool webapi_path_ok(const char *path, char *out, int max);
 
+// The value of `key` in a query string, percent-decoded ('+' is a space); false when the key is not there.
+bool webapi_qfield(const char *q, const char *key, char *out, int max);
+
 struct WebFs {
     int (*media)(HostDirEntry *out, int max);                                                       // hostfs_media
     int (*list)(const char *path, HostDirEntry *out, int max, bool only_bundles, int *total);      // hostfs_list_n

@@ -355,7 +355,9 @@ bool web_parse(const char *uri, const char *body, WebCmd *cmd, const WebSnapshot
 #ifndef WEBUI_NO_BOARD
 #include "webnet.h"
 #include "webapi.h"
+#include "webfile.h"
 #include "hostfs.h"
+#include "filemanager.h"
 #include "nettransport.h"
 #include "netalloc.h"
 
@@ -392,6 +394,8 @@ class HostNet : public NetApp {
 public:
     int serve(const HttpReq &q, char *out, int cap, bool *ws) { return webnet_serve(q, out, cap, ws); }
     int serve_bad(const HttpReq &q, char *out, int cap) { return webnet_serve_bad(q, out, cap); }
+    int body_plan(HttpReq *q) { return strcmp(q->method, "PUT") ? -1 : webfile_plan(q, webnet_guard(*q)); }        // T360 B: the page's upload; every other body stays inline
+    NetStream *open_stream(const HttpReq &q) { return strcmp(q.method, "GET") ? 0 : webfile_open_download(q, webnet_guard(q)); }
     NetWs *ws_open_path(const char *path)
     {
         if (!strcmp(path, "/v1/ui/ws")) {
@@ -429,6 +433,10 @@ public:
 };
 HostNet g_net;
 
+bool web_fm_private(const char *path) { return FileManager::getFileManager()->is_private_path(path); }
+void web_crit_enter() { portENTER_CRITICAL(); }
+void web_crit_exit() { portEXIT_CRITICAL(); }
+
 // D6: no address, nothing to serve
 bool net_up(char *ip, int len)
 {
@@ -454,6 +462,8 @@ void web_start(void)
     cfg.name = "web";
     static const WebFs fs = { hostfs_media, hostfs_list_n, hostfs_why };      // the page reads the media with the network task's own calls (as FTP does)
     webapi_set_fs(&fs);
+    static const WebFileEnv fenv = { hostfs_fo(), web_fm_private, web_crit_enter, web_crit_exit };
+    webfile_set_env(&fenv);
     nettransport_start(&g_net, cfg, net_up);
 }
 #endif

@@ -2,6 +2,7 @@
 #include "webui.h"
 #include "webpkg.h"
 #include "webapi.h"
+#include "webfile.h"
 #include "hostreport_live.h"
 #include "svcjson.h"
 #include "wsproto.h"
@@ -38,14 +39,26 @@ static int respond(char *out, int cap, const char *status, const char *type, con
     return finish(out, cap, status, type, len, "");
 }
 
-static int respond_error(char *out, int cap, int code)
+static const char *status_text(int code)
 {
-    char msg[32];
-    int n = snprintf(msg, sizeof(msg), "{\"error\":%d}\n", code);
-    const char *st = code == 400 ? "400 Bad Request" : code == 405 ? "405 Method Not Allowed" : code == 409 ? "409 Conflict" :
-                     code == 413 ? "413 Payload Too Large" : code == 414 ? "414 URI Too Long" : code == 431 ? "431 Request Header Fields Too Large" :
-                     code == 501 ? "501 Not Implemented" : code == 503 ? "503 Service Unavailable" : "404 Not Found";
-    return respond(out, cap, st, "application/json", msg, n);
+    return code == 400 ? "400 Bad Request" : code == 401 ? "401 Unauthorized" : code == 403 ? "403 Forbidden" : code == 405 ? "405 Method Not Allowed" : code == 409 ? "409 Conflict" :
+           code == 411 ? "411 Length Required" : code == 413 ? "413 Payload Too Large" : code == 414 ? "414 URI Too Long" : code == 415 ? "415 Unsupported Media Type" :
+           code == 423 ? "423 Locked" : code == 431 ? "431 Request Header Fields Too Large" : code == 501 ? "501 Not Implemented" : code == 503 ? "503 Service Unavailable" :
+           code == 507 ? "507 Insufficient Storage" : code == 201 ? "201 Created" : "404 Not Found";
+}
+
+static int respond_error(char *out, int cap, int code, const char *why = 0)
+{
+    char msg[300];
+    int n = 0;
+    if (why && why[0]) {
+        bool ok = json_put(msg, sizeof(msg), &n, "{\"error\":%d,\"why\":", code) && json_put_string(msg, sizeof(msg), &n, why) && json_put(msg, sizeof(msg), &n, "}\n");
+        if (!ok) n = 0;
+    }
+    if (!n) {
+        n = snprintf(msg, sizeof(msg), "{\"error\":%d}\n", code);
+    }
+    return respond(out, cap, status_text(code), "application/json", msg, n);
 }
 
 // What a request renders from: its own copy of the snapshot and the note, taken at once.
@@ -186,6 +199,7 @@ static int guard(const HttpReq &q)
 }
 
 bool webnet_authorized(const HttpReq &q) { return guard(q) == 0; }
+int webnet_guard(const HttpReq &q) { return guard(q); }
 
 static int deny(char *out, int cap, int code)
 {
@@ -250,7 +264,7 @@ bool webnet_ui_done(UicClient *c) { return c->closing; }
 
 int webnet_serve_bad(const HttpReq &q, char *out, int cap)
 {
-    return respond_error(out, cap, q.bad_status ? q.bad_status : 400);
+    return respond_error(out, cap, q.bad_status ? q.bad_status : 400, q.bad_why);
 }
 
 // D19a for the T106 forms (POST /v1/menu/remove, /v1/answer; they need the token since T360 A): the question the remove form opened. Only that one is shown in the answer and only that one /v1/answer takes.
@@ -410,6 +424,28 @@ static int serve_with(const HttpReq &q, View *v, char *out, int cap, bool *ws)
         }
         int f = serve_static(q.path, out, cap);        // every other path is the page: a phone types no routes
         return f == -3 ? respond_error(out, cap, 404) : f;
+    }
+    if (!strcmp(q.method, "PUT") && !strcmp(q.path, "/v1/web/fs/file")) {           // T360 B: the upload is in the sink, complete; an empty file never reached it
+        const char *path = "", *why = "";
+        uint64_t size = 0;
+        char made[220];
+        if (!webfile_upload_result(q, &path, &size)) {
+            int st = webfile_put_empty(q, 0, &why, made, sizeof(made));
+            if (st) {
+                return respond_error(out, cap, st, why);
+            }
+            path = made;
+        }
+        if (cap <= BODY_AT + 1) {
+            return -1;
+        }
+        int p = 0;
+        char *b = out + BODY_AT;
+        if (!(json_put(b, cap - BODY_AT - 1, &p, "{\"ok\":true,\"size\":%llu,\"path\":", (unsigned long long)size) && json_put_string(b, cap - BODY_AT - 1, &p, path) &&
+              json_put(b, cap - BODY_AT - 1, &p, "}"))) {
+            return -1;
+        }
+        return finish(out, cap, "201 Created", "application/json", p, "Cache-Control: no-store\r\n");
     }
     if (!strcmp(q.method, "POST")) {
         WebCmd c;

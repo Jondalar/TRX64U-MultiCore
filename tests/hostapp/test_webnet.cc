@@ -554,7 +554,7 @@ int main(void)
     // a request that never became ready: its status, JSON
     {
         Resp r = ask("GET /v1/status HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n");
-        CHECK(r.status == 501 && r.body == "{\"error\":501}\n");
+        CHECK(r.status == 501 && r.body == "{\"error\":501,\"why\":\"Chunked requests are not read here\"}\n");      // T360 B: the reader's reason goes with it
         r = ask("NONSENSE\r\n\r\n");
         CHECK(r.status == 400 && r.body == "{\"error\":400}\n");
         r = ask("POST /v1/boot HTTP/1.1\r\nContent-Length: 5000\r\n\r\n");
