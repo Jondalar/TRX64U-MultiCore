@@ -209,10 +209,17 @@ int hc_ui_view_ctx(void)
 }
 
 // What a key may change; a key that leaves it as it was does not rebuild the view.
+static unsigned g_list_rev;
+void hc_ui_list_changed(void) { g_list_rev++; }
+
 unsigned hc_ui_fingerprint(void)
 {
     const HcNav &v = hc_nav();
-    return (unsigned)v.view * 7 + (unsigned)v.sel * 131 + (unsigned)v.bsel * 17 + (unsigned)cfg().n * 977 + (unsigned)(cfg().def + 1) * 31 +
+    unsigned est = 0;
+    for (int i = 0; i < cfg().n; i++) {                       // the badges: a check that ends in the background changes the web page's list too
+        est = est * 33 + (unsigned)hc_est(i) + 1;
+    }
+    return g_list_rev * 7207 + est * 8191 + (unsigned)v.view * 7 + (unsigned)v.sel * 131 + (unsigned)v.bsel * 17 + (unsigned)cfg().n * 977 + (unsigned)(cfg().def + 1) * 31 +
            (unsigned)cfg().boot * 3571 + (unsigned)v.bn * 53 + (unsigned)strlen(v.bpath) * 11 + (unsigned)v.note[0] + (unsigned)v.cpat +
            (unsigned)(hc_arm_row() + 1) * 19 + (unsigned)v.br_mode * 23 + (unsigned)hc_fo_replace_pending() * 29 + (unsigned)v.ssel * 41 +
            (unsigned)hc_wiz_rev() * 89 + (unsigned)hc_cfgov_is_open() * 43 + (unsigned)hc_cfgov().cur * 47 + (unsigned)hc_cfgov().ask * 59 + (unsigned)hc_cfgov().l.n * 61 + (unsigned)strlen(hc_cfgov().msg) * 67 + (unsigned)v.pm_mode * 71 + (unsigned)v.pw_ask * 97 + (unsigned)hc_ui_pm().sel * 73 + (unsigned)hc_find_open() * 79 + hc_find_rev() * 83;

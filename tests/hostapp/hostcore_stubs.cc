@@ -179,3 +179,4 @@ bool hc_ui_web_add(const char *path, char *msg, int cap)
     return ok;
 }
 void hc_ui_web_config(const char *path, const char *name) { snprintf(g_stub_wc_path, sizeof(g_stub_wc_path), "%s", path); snprintf(g_stub_wc_name, sizeof(g_stub_wc_name), "%s", name); g_stub_wc_mode = name[0] ? 2 : 0; }
+void hc_ui_list_changed(void) {}                       // the web page snapshot's trigger (host_core_ui.cc)

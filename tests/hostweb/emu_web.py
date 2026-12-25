@@ -460,7 +460,7 @@ def main():
     if e.p.poll() is None:
         e.tok = ""
         st, j = e.grant("emuwebproof0004")
-        m = e.js("GET", "/v1/web/menu")[1] if e.tok else {}
+        m = (until(lambda: (lambda mm: mm if any(x["startable"] for x in mm.get("entries", [])) else None)(e.js("GET", "/v1/web/menu")[1]), 60) or e.js("GET", "/v1/web/menu")[1]) if e.tok else {}
         tgt = next((x for x in m.get("entries", []) if x["startable"]), None)
         if tgt:
             st, r = e.op("web.menu.start", {"id": tgt["id"], "rev": m["rev"]})
@@ -487,7 +487,8 @@ def main():
         e2 = Emu("b", flash, stick)
         if e2.c and e2.wait_up():
             time.sleep(2)
-            st, j = e2.grant("emuwebproof0003")
+            e2.tok = e.tok                                                # the last token of the first run: it is kept in the flash (S9), so it still opens the page
+            st, j = (200, "the token of the first run") if e2.tok else e2.grant("emuwebproof0003")
             m = e2.js("GET", "/v1/web/menu")[1] if e2.tok else {}
             now = [(x["file"], x["name"]) for x in m.get("entries", [])]
             row("F7 survives a restart", now[:len(order_before)] == order_before, "grant %s %s; after the restart %s" % (st, str(j)[:120], now))

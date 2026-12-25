@@ -1322,6 +1322,9 @@ public:
         }
         const char *why = "";
         const int st = g_wm->cfg_op(wop, hc_cfg().e[i].path, i, wop == HWC_SET ? key : a, b, c, &why);
+        if (!st) {
+            hc_ui_list_changed();                               // the number of configs is part of the page's list
+        }
         r->r = !st ? UR_TAKEN : st == 400 ? UR_BAD : st == 404 ? UR_GONE : UR_REFUSED;
         snprintf(r->why, sizeof(r->why), "%s", why);
         return true;
@@ -1752,6 +1755,9 @@ public:
                 const int ei = webapi_find(&hc_cfg(), g_webq.id);
                 const char *why = "";
                 const int st = ei >= 0 && g_wm && g_wm->cfg_op ? g_wm->cfg_op(HWC_DELETE, hc_cfg().e[ei].path, ei, g_webq.path, "", "", &why) : 404;
+                if (!st) {
+                    hc_ui_list_changed();
+                }
                 hostapi_note(st == 0 ? "Config deleted." : (why && why[0] ? why : "Not deleted: the list changed at the board."), st != 0);
             } else if (k == 6) {
                 hostapi_note("All web access is removed.", false);
