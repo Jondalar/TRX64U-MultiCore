@@ -35,7 +35,7 @@ def rd(p):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=("same", "low", "installed", "backup", "report", "tamper"))
+    ap.add_argument("cmd", choices=("same", "low", "fw", "installed", "backup", "report", "tamper"))
     ap.add_argument("a")
     ap.add_argument("b", nargs="?")
     ap.add_argument("c", nargs="?")
@@ -52,6 +52,11 @@ def main():
     elif a.cmd == "low":
         x, y = rd(a.a), rd(a.b)
         ok(x[:0x400000] == y[:0x400000], "bitstream, application, recovery and record regions (0x000000-0x3FFFFF) are equal")
+        ok(x[0xFE8000:] == y[0xFE8000:], "settings (0xFE8000-) are equal")
+    elif a.cmd == "fw":                      # everything in front of the flash drive and the settings: the firmware regions of the part
+        pm = P.PART_MAP[PART[a.part]]
+        x, y = rd(a.a), rd(a.b)
+        ok(x[:pm["low_len"]] == y[:pm["low_len"]], "the firmware regions (0x000000-0x%06X) are equal" % (pm["low_len"] - 1))
         ok(x[0xFE8000:] == y[0xFE8000:], "settings (0xFE8000-) are equal")
     elif a.cmd == "installed":
         pm = P.PART_MAP[PART[a.part]]
@@ -93,6 +98,9 @@ def main():
         assert v is not None, "no TRXPKG03 in the package"
         if a.c == "flip":
             d[p + v["bit_off"] + v["bit_len"] // 2] ^= 1
+        elif a.c == "noflag":                # the manifest without the test menu flag (the packer no longer makes one for the XC7A100T), its CRC redone
+            struct.pack_into("<I", d, p + 12, v["flags"] & ~P.FLAG_TESTMENU)
+            struct.pack_into("<I", d, p + P.MANIFEST_LEN3 - 4, P.crc32(bytes(d[p:p + P.MANIFEST_LEN3 - 4])))
         else:
             struct.pack_into("<I", d, p + 168, P.IDCODE_50T)
             struct.pack_into("<I", d, p + P.MANIFEST_LEN3 - 4, P.crc32(bytes(d[p:p + P.MANIFEST_LEN3 - 4])))

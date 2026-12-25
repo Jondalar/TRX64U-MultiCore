@@ -198,13 +198,24 @@ same xdc", "then build a 100T version of the host", "make our blaster and recove
 - **Cable:** `tools/board_cable.sh` (detect, load, backup, restore; `--dry-run --part`), test `tests/cable/test_board_cable.sh`. Manual 14.6, 2.4.10 and 2.4.11, `docs/board-tooling.md`.
 - **Proof:** `tests/updater/emu_t53_100t.sh` (ue2emu, Commodore 1.2.1 on `--caps 34E40226` and `24E40226`), `tests/updater/emu_t53_check.py`, `tools/test_trx_pkg.py`.
 
+### 8.7 Review findings of the first package (2026-12-25)
+
+Five findings, each checked against the code before it was fixed. The proofs are `tests/updater/emu_t53_100t.sh` (the cases named below), `tools/test_trx_pkg.py`, `tests/updater/test_w25q_protected.sh` and `tests/hostapp/run_flashregion.sh`.
+
+- **F1 test menu for the 100T.** The installer refuses a package with a 100T bitstream and no `TRX_FLAG_TESTMENU` before it checks the package (`This package for the XC7A100T has no test menu. Nothing written.`, popup `No test menu in this package.`); `trx_pkg.py` refuses to build it and `trx_pkg_check.py` refuses to accept it, also when the 100T bitstream is the second one. Emulator case `f1_nomenu`.
+- **F2 write protection.** The W25Q128's SR1 (SEC, TB, BP2:0) and SR2 (CMP) are read through the chip's SPI window; `w25q_protected()` gives the range (datasheet 7.1.8 and 7.1.9, WPS = 0; the same values as the emulator's model). Test install step 2 fails with the range when a region of Install (bitstream, application, and with a recovery program the recovery slot and the guard's record) lies in it; its report has one line, `flash protection: none` or the range. Install checks again before it asks anything (the machine setup writes the flash drive) and right before the first write, and `erase_sector_of` proves with the first erased sector of every `write_range` that the sector reads blank afterwards. A proof that fails with nothing written goes back to the menu (`Nothing was written.`); `stop_failed` says `Do NOT switch off` only when a page was programmed or a sector erased. The 50T runs the same checks and writes the same bytes. The installer lifts no protection (a stock firmware of Commodore may leave one: the tester sees the range and the text). Not checked: the flash drive's region (boot.cfg and the files a machine setup writes) against a protection at the top of the chip, and the chip's WPS bit (individual block locks). Emulator cases `f2_prot1`, `f2_prot2`, `f2_prot2_50` (Test install), `f2_prot4` (Install's own check) and `f2_prot3` (that check left out: the first erase finds it); the emulated chip models the BP/TB/SEC/CMP bits but powers up unprotected, so the `--emu-test` updater sets a volatile protection itself (`TRX_PROT_SEAM` 1-4, as `TRX_RO_MUTANT` does).
+- **F3 the stamp walk.** The boot ROM looks for the stamp up to 0x220000 on both parts (`bootrom.c` `flash_axss`). `BOOTROM_STAMP_LIMIT` (`tools/trx_pkg.py`, `TRX_STAMP_LIMIT` in `trx_manifest.h`) is the one constant of the packer, the package check and the installer's `walk_axss`; `tools/test_trx_pkg.py` reads the ROM's limit from `bootrom.c` and checks that a stamp behind it is found by no walk of ours.
+- **F4 no part, no write.** `fw_host_caps()` gives 0 when no capability source is set; `fw_reg()` is then the all-zero table and every writer refuses. The host application sets its source before anything else (`hostapp.cc`), the recovery program at its start; the tests name their part (`tests/hostapp/fw_part.h`).
+- **F5 bitstream length.** `check_manifest` takes `bit_max` as the limit on both parts, as the packer does. A restore bundle keeps the slot as its limit: the installer's own bundle of a stock firmware holds Commodore's 50T bitstream (0x217D8C bytes, more than `bit_max` 0x1E0000). Every package our packer makes is at most `bit_max` already (`_part_checks`). Emulator cases `f5_big` (refused) and `f5_restore` (the restore bundle the installer made of the stock firmware passes the check).
+- **The way back.** The `TRXFL_<date>_nnn.BIN` of Test install is the way back by cable and must be kept; the `TRXBK` files of Install are not for the cable. Said on the Test install's result screen, in the test menu, under Install's backup line, in manual 2.4.10 and 14.3, 14.6.3.
+
 ## Status and history
 
 The TODO.md table is an overview only; the row detail lives here (convention at the top of TODO.md). Decisions of Alex that apply project-wide are in docs/adr/.
 
 T53: UE2 build (XC7A100T) as a second CI bitstream
 
-Milestone M2, status 📝 (building since 2026-12-25; lifted 2026-11-20; was ✖, dropped). Open (one line, as in the TODO table): Section 8: installer and cable done (8.6); open: host regions, 100T bitstream, board
+Milestone M2, status 📝 (building since 2026-12-25; lifted 2026-11-20; was ✖, dropped). Open (one line, as in the TODO table): Section 8: installer, cable, review fixes done (8.6, 8.7); open: host regions, 100T bitstream, board
 
 Decisions: [ADR-0015 No 100T and no public release; T53 dropped](../adr/0015-no-100t-no-public-release.md); [ADR-0004 M1 release candidate for TREX-internal testers](../adr/0004-m1-release-candidate-internal-testers.md).
 

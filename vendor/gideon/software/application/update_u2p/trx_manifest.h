@@ -18,6 +18,7 @@
 #define TRX_REC_SLOT       0x03F000
 #define TRX_GUARD_MAGIC    0x47585254
 #define TRX_IDCODE_MASK    0x0FFFFFFF
+#define TRX_STAMP_LIMIT    0x220000     // the boot ROM's stamp walk, both parts
 
 // The flash map of each FPGA part, selected by getFpgaType() (T53 section 8.2).
 struct trx_part {

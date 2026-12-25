@@ -11,6 +11,8 @@
 #         both.cfw      --test-menu, the 50T bitstream and --bitstream2 the 100T one
 #         plain50.cfw   the 50T bitstream, no test menu (this code) old50.cfw  the same built by the code before T53
 #         mut1.cfw mut2.cfw   t100 built with TRX_RO_MUTANT=1 / 2 (negative controls)
+#         prot1.cfw prot2.cfw prot3.cfw prot4.cfw  t100 built with TRX_PROT_SEAM=1..4 (the updater sets a volatile flash protection itself, F2); prot2_50.cfw the 50T package with seam 2
+#         big50.cfw     --emu-test, no test menu, no recovery, a 50T bitstream of 0x1FF000 bytes: between bit_max (0x1E0000) and the slot (0x220000); made with the packer's limit lifted (F5)
 #       --cores <dir>  (optional, S9) with core50.cor and core100.cor, large cores for each part (tools/cor_pack.py --fpga): beside the package on the stick, the XC7A100T installer
 #                      copies core100.cor and says why it does not copy core50.cor
 set -uo pipefail
@@ -99,7 +101,7 @@ if [ -n "$bk" ]; then
   $CK backup "$out/s1_test100/flash_before.bin" "$bk" || r=1
   $CK report "$tx" --has "FPGA XC7A100T, type 3" --has "flash Winbond W25Q128, 16777216 bytes" --has "installed bitstream part XC7A100T idcode 03631093" \
      --has "installed is Commodore 1.2.1 for the XC7A100T: yes" --has "would write bitstream" --has "would write recovery    380000-" --has "would write record      3BF000-3BF00F" \
-     --has "would write application 3C0000-" --has "read back from the medium and equal to the flash" --has "flash writes refused: 0" --has "result PASS" || r=1
+     --has "would write application 3C0000-" --has "flash protection: none" --has "read back from the medium and equal to the flash" --has "flash writes refused: 0" --has "result PASS" || r=1
 fi
 verdict "S1/S2 100T test install" $r
 
@@ -210,6 +212,13 @@ key y
 expect-c64 "Update OK" 600000
 wait 1500
 png @D@/6_done.png'
+INSTALL_TAIL_NOWARN='key right
+key return
+expect-c64 "leaving the warranty" 150000
+key y
+expect-c64 "really want" 20000
+wait 400
+key y'
 install_body() {   # the test install first (passes), then Install
   cat <<B
 expect-c64 "Test package" 60000
@@ -293,6 +302,113 @@ $CK low "$out/s6_old50/flash_after.bin" "$out/s6_new50/flash_after.bin" || r=1
 $CK installed "$out/s6_new50/flash_after.bin" --part 50T --bit "$fix/host50.bit" --app "$fix/host.app" --recovery "$fix/recovery_slot.app" --before "$out/s6_new50/flash_before.bin" || r=1
 cmp -s "$out/s6_old50/flash_after.bin" "$out/s6_new50/flash_after.bin" && echo "  ok   the whole 16 MiB flash image is equal, flash drive included" || echo "  note the flash drive differs (see the low-region check above)"
 verdict "S6 50T as before" $r
+
+# ---- review findings F1, F2, F5 (T53 8.3) -----------------------------------------------------------------------------------------
+section "F1 a package with the XC7A100T bitstream and no test menu flag is refused on the 100T: Nothing written"
+$CK tamper "$pk/t100.cfw" "$W/t100_noflag.cfw" noflag > /dev/null
+emu f1_nomenu 34E40226 "$v121" "$W/f100.bin" 64M "$(body s <<'B'
+expect-c64 "No test menu in this package" 90000
+wait 300
+png @D@/1_no_test_menu_popup.png
+key return
+expect-c64 "test menu. Nothing written" 20000
+wait 300
+png @D@/2_no_test_menu.png
+B
+)" "$W/t100_noflag.cfw"
+r=0; $CK same "$out/f1_nomenu/flash_before.bin" "$out/f1_nomenu/flash_after.bin" || r=1
+screen_has f1_nomenu "Checking the package" && { echo "  FAIL the package check started"; r=1; } || echo "  ok   refused before the package check"
+verdict "F1 100T package without test menu" $r
+
+section "F2 a write protected flash: Test install fails at step 2 with the range, nothing written (whole 0x000000-0x3FFFFF, and the bitstream's first 256 KB only)"
+for v in "prot1 34E40226 f100 3FFFFF" "prot2 34E40226 f100 03FFFF" "prot2_50 24E40226 f50 03FFFF"; do
+  set -- $v
+  emu "f2_$1" "$2" "$v121" "$W/$3.bin" 64M "$(body t$1 <<'B'
+expect-c64 "Test package" 60000
+key return
+expect-c64 "FAILED at step 2" 600000
+expect-c64 "Press Return" 20000
+wait 300
+png @D@/1_protected.png
+B
+)" "$pk/$1.cfw"
+  r=0; $CK same "$out/f2_$1/flash_before.bin" "$out/f2_$1/flash_after.bin" || r=1
+  tx="$(ls "$out"/f2_$1/usb/TRXFL*.TXT 2>/dev/null | head -1)"
+  if [ -n "$tx" ]; then $CK report "$tx" --has "flash protection: 000000-$4" --has "lies in the protected range" --has "step 2 failed" --has "result FAIL" || r=1; else echo "  FAIL no report on the stick"; r=1; fi
+  ls "$out"/f2_$1/usb/TRXFL*.BIN > /dev/null 2>&1 && { echo "  FAIL a backup was made on a protected flash"; r=1; } || echo "  ok   no backup made (the test stopped at step 2)"
+  verdict "F2 $1 test install refuses" $r
+done
+
+section "F2 the chip locks between Test install and Install: Install repeats the check (prot4), and without that check the first erase proves it (prot3): nothing written, no 'Do NOT switch off'"
+emu f2_prot4 34E40226 "$v121" "$W/f100.bin" 64M "$(body u <<B
+expect-c64 "Test package" 60000
+wait 1500
+key return
+expect-c64 "Press Return" 600000
+key return
+expect-c64 "Install is open" 20000
+wait 1500
+key right
+key return
+expect-c64 "write protected" 60000
+wait 300
+png @D@/1_install_protected.png
+key return
+wait 1500
+png @D@/2_after.png
+B
+)" "$pk/prot4.cfw"
+r=0; $CK same "$out/f2_prot4/flash_before.bin" "$out/f2_prot4/flash_after.bin" || r=1
+screen_has f2_prot4 "leaving the warranty" && { echo "  FAIL the installer went on to the questions"; r=1; } || echo "  ok   no question was asked"
+verdict "F2 prot4 Install repeats the check" $r
+emu f2_prot3 34E40226 "$v121" "$W/f100.bin" 64M "$(body v <<B
+expect-c64 "Test package" 60000
+wait 1500
+key return
+expect-c64 "Press Return" 600000
+key return
+expect-c64 "Install is open" 20000
+wait 1500
+$INSTALL_TAIL_NOWARN
+expect-c64 "did not take" 600000
+expect-c64 "firmware in the flash is unchanged" 20000
+wait 800
+png @D@/1_erase_did_not_take.png
+B
+)" "$pk/prot3.cfw"
+r=0; $CK fw "$out/f2_prot3/flash_before.bin" "$out/f2_prot3/flash_after.bin" --part 100T || r=1   # the flash drive may hold the machine setup's files
+screen_has f2_prot3 "Do NOT switch off" && { echo "  FAIL 'Do NOT switch off' with nothing written"; r=1; } || echo "  ok   no 'Do NOT switch off'"
+verdict "F2 prot3 first erase proves the protection" $r
+
+section "F5 a 50T package without recovery program whose bitstream is longer than bit_max is refused; a restore bundle of a stock firmware (longer than bit_max) is not"
+emu f5_big 24E40226 "$v121" "$W/f50.bin" 64M "$(body w <<'B'
+expect-c64 "Package damaged" 90000
+wait 300
+key return
+expect-c64 "blob layout differs" 20000
+wait 300
+png @D@/1_too_long.png
+B
+)" "$pk/big50.cfw"
+r=0; $CK same "$out/f5_big/flash_before.bin" "$out/f5_big/flash_after.bin" || r=1
+verdict "F5 bitstream over bit_max refused" $r
+bundle="$(ls "$out"/s6_new50/usb/cores/TRXBK*.CFW "$out"/s6_new50/usb/TRXBK*.CFW 2>/dev/null | head -1)"
+if [ -n "$bundle" ]; then
+  cp "$bundle" "$W/restore50.cfw"
+  emu f5_restore 24E40226 "$v121" "$W/f50.bin" 64M "$(body x <<'B'
+expect-c64 "About to restore" 90000
+wait 300
+png @D@/1_restore_accepted.png
+key n
+expect-c64 "Nothing written" 20000
+B
+)" "$W/restore50.cfw"
+  r=0; $CK same "$out/f5_restore/flash_before.bin" "$out/f5_restore/flash_after.bin" || r=1
+  screen_has f5_restore "Package BAD" && { echo "  FAIL the stock bundle was refused"; r=1; } || echo "  ok   the restore bundle of the stock firmware passed the package check"
+  verdict "F5 restore bundle of a stock firmware accepted" $r
+else
+  echo "FAIL f5_restore: s6_new50 left no TRXBK*.CFW on its stick (cores/ or the root)"; fails=$((fails + 1))
+fi
 
 # ---- negative controls (flash/persistence only) ---------------------------------------------------------------------------------
 section "controls: a test install that writes, and a backup that is not the flash, must turn the checks red"

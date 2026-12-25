@@ -29,6 +29,7 @@
 #define UPDATE_SHOW_DATE() false
 #include "update_common.h"
 #include "trx_manifest.h"
+#include "w25q_flash.h"        // T53 8.3: the SPI window of the flash chip, to read its status registers (the updater runs from RAM)
 #include "i2c_drv.h"
 #include "wifi_cmd.h"
 #include "product.h"
@@ -135,6 +136,9 @@ static bool walk_axss(read_fn rd, void *ctx, uint32_t size, uint32_t *val)
 {
     uint8_t w[4];
     uint32_t pos = 0, sh = 0;
+    if (size > TRX_STAMP_LIMIT) {        // T53 8.3 F3: the boot ROM looks no further (bootrom.c flash_axss), so a stamp behind this is none, whatever the part or the slot
+        size = TRX_STAMP_LIMIT;
+    }
     uint32_t head = (size < CHUNK) ? size : CHUNK;
     rd(ctx, 0, head, io_buf);
     while (sh != 0xAA995566u) {
@@ -332,7 +336,10 @@ static const char *check_manifest(void)
         if (!pp) {
             continue;
         }
-        if (blen == 0 || blen > pp->bit_slot + (raw_bit ? RAW_HDR : 0) || (raw_bit && blen <= RAW_HDR) || (man->rec_len && blen > pp->rec_addr)) {
+        // T53 8.3 F5: the bitstream ends below the recovery program's place (bit_max, as tools/trx_pkg.py checks it) on both parts. Only a restore bundle may take the whole slot: the bundle of a
+        // stock firmware (backup_cfw, cfw_prepare) holds its bitstream, which is longer than bit_max on the XC7A50T (Commodore's is 0x217D8C bytes).
+        const uint32_t room = restoring ? pp->bit_slot : pp->bit_max;
+        if (blen == 0 || blen > room + (raw_bit ? RAW_HDR : 0) || (raw_bit && blen <= RAW_HDR) || (man->rec_len && blen > pp->rec_addr)) {
             return "blob layout differs from manifest";
         }
     }
@@ -441,6 +448,12 @@ static const char *check_package(void)
 static bool flash_ro;
 static int ro_hits;
 
+// T53 8.3 F2: has a region of the firmware (bitstream, application, recovery program, record, settings) been programmed or erased yet by this run? stop_failed() says "Do NOT switch off" only then.
+// (The files of the flash drive that the machine setup writes before are no firmware.)
+static bool flash_touched;
+// The next erase is the first one of a write_range(): it must prove that an erase takes (a chip with write protection ignores the command and still says yes).
+static bool erase_proof_due;
+
 static bool ro_refused(void)
 {
     if (flash_ro) {
@@ -460,6 +473,7 @@ static bool prog_page(Flash *fl, uint32_t addr, const uint8_t *src, uint32_t len
     memset(page_buf, 0xFF, PAGE);
     memcpy(page_buf, src + off, n);
     int page = (int)(addr / PAGE + index);
+    flash_touched = true;
     for (int tries = 0; tries < 3; tries++) {
         if (!fl->write_page(page, page_buf)) {
             console_print(screen, "Programming error, page %d.\n", page);
@@ -477,16 +491,51 @@ static bool prog_page(Flash *fl, uint32_t addr, const uint8_t *src, uint32_t len
     return false;
 }
 
+static void stop_write_protected(uint32_t addr) __attribute__((noreturn));
+static void stop_failed(const char *why) __attribute__((noreturn));
+static void return_to_menu(const char *why) __attribute__((noreturn));
+
+static uint32_t sector_crc(Flash *fl, uint32_t base, bool *blank)
+{
+    uint32_t crc = 0;
+    *blank = true;
+    for (uint32_t o = 0; o < 4096; o += PAGE) {
+        fl->read_linear_addr((int)(base + o), (int)PAGE, verify_buf);
+        crc = crc_update(crc, (const uint8_t *)verify_buf, PAGE);
+        for (uint32_t i = 0; i < PAGE / 4 && *blank; i++) {
+            *blank = (verify_buf[i] == 0xFFFFFFFFu);
+        }
+    }
+    return crc;
+}
+
 static bool erase_sector_of(Flash *fl, uint32_t page_addr)
 {
     if (ro_refused()) {
         return false;
     }
     int sector = fl->page_to_sector((int)(page_addr / PAGE));
+    const bool prove = erase_proof_due;
+    erase_proof_due = false;
+    const uint32_t base = page_addr & ~0xFFFu;
+    bool blank = true;
+    uint32_t before = (prove && !flash_touched) ? sector_crc(fl, base, &blank) : 0;
     if (!fl->erase_sector(sector)) {
         console_print(screen, C_BAD "Erase failed, sector %d.\n" C_NORM, sector);
+        flash_touched = true;                       // a chip that started an erase and did not finish has changed the sector
         return false;
     }
+    if (prove) {
+        bool now_blank;
+        uint32_t after = sector_crc(fl, base, &now_blank);
+        if (!now_blank) {
+            if (flash_touched || after != before) {             // the sector changed, but is not blank: something was written
+                flash_touched = true;
+            }
+            stop_write_protected(base);                         // else nothing changed at all: the chip ignored the erase
+        }
+    }
+    flash_touched = true;
     return true;
 }
 
@@ -502,6 +551,7 @@ static bool write_range(Flash *fl, uint32_t addr, const uint8_t *src, uint32_t l
         console_print(screen, C_BAD "Unexpected flash geometry.\n" C_NORM);
         return false;
     }
+    erase_proof_due = true;
     if (header_last && !erase_sector_of(fl, addr)) {
         return false;
     }
@@ -2411,10 +2461,24 @@ static void clear_log(void)
 
 static void stop_failed(const char *why)
 {
-    console_print(screen, C_BAD "\nUpdate FAILED: %s\nDo NOT switch off.\n" C_NORM, why);
+    if (flash_touched) {
+        console_print(screen, C_BAD "\nUpdate FAILED: %s\nDo NOT switch off.\n" C_NORM, why);
+    } else {
+        console_print(screen, C_BAD "\nUpdate FAILED: %s\n" C_NORM "The firmware in the flash is unchanged.\nYou can switch off.\n", why);
+    }
     for (;;) {
         vTaskDelay(200);
     }
+}
+
+// The first erase of a write did not take: the chip is write protected (T53 8.3 F2). Nothing written yet = back to the menu; else the flash holds a mix and stays on this screen.
+static void stop_write_protected(uint32_t addr)
+{
+    console_print(screen, C_BAD "\nThe erase at %06X did not take:\nthe flash is write protected.\n" C_NORM, (unsigned)addr);
+    if (!flash_touched) {
+        return_to_menu("The firmware in the flash is unchanged.");
+    }
+    stop_failed("the flash is write protected");
 }
 
 // The title row is drawn by UserInterface::set_screen_title, centred by the length of the string it was given. A string with colour
@@ -2619,6 +2683,146 @@ static void wait_return(void)
     k->wait_free();
 }
 
+// ---- T53 8.3 F2: the write protection of the chip -----------------------------------------------------------------------------------
+//
+// The W25Q128's status registers (SR1: bit 6 SEC, 5 TB, 4:2 BP2:0; SR2: bit 6 CMP) make a range of it read only; a program or erase command into it is ignored and the chip answers as if it took.
+// Install would then write the application and not the bitstream, and leave the board with the old gateware under our application. So both the Test install and the Install read the
+// registers first, work out the range and refuse when a region of the install lies in it. The meaning of the bits is the datasheet's tables 7.1.8 (CMP = 0) and 7.1.9 (CMP = 1), WPS = 0;
+// host/app/lib/flashlock.h names the same bits. The installer lifts no protection.
+
+// BEGIN w25q_protected (tests/updater/test_w25q_protected.sh compiles these lines on the Mac; they use nothing of the board)
+// [*from, *to) of the 16 MiB the status registers protect; empty (from == to) when nothing is.
+static void w25q_protected(uint8_t sr1, uint8_t sr2, uint32_t *from, uint32_t *to)
+{
+    const uint32_t total = 0x1000000u;
+    const uint32_t bp = (sr1 >> 2) & 7u;
+    const bool bottom = (sr1 & 0x20u) != 0, sector = (sr1 & 0x40u) != 0;
+    uint32_t a = 0, b = 0;
+    if (bp == 7) {
+        b = total;
+    } else if (bp != 0) {
+        const uint32_t size = sector ? (0x1000u << ((bp - 1) < 3 ? (bp - 1) : 3)) : (0x40000u << (bp - 1));   // 4, 8, 16, 32, 32, 32 KB with SEC; 256 KB doubling up to 8 MB without
+        a = bottom ? 0 : total - size;
+        b = bottom ? size : total;
+    }
+    if (sr2 & 0x40u) {                                      // CMP: the complement
+        if (a == b) {
+            a = 0;
+            b = total;
+        } else if (a == 0) {
+            a = b;
+            b = total;
+        } else {
+            b = a;
+            a = 0;
+        }
+    }
+    *from = a;
+    *to = b;
+}
+// END w25q_protected
+
+// Reads SR1 and SR2 through the chip's SPI window (the registers of any W25Q; the updater is the only thing running, from RAM). false for a chip that is not a W25Q128.
+static bool flash_status(Flash *fl, uint8_t *sr1, uint8_t *sr2)
+{
+    if (!strstr(fl->get_type_string(), "W25Q128")) {
+        return false;
+    }
+    portENTER_CRITICAL();
+    SPI_FLASH_CTRL = SPI_FORCE_SS;
+    SPI_FLASH_DATA = W25Q_ReadStatusRegister1;
+    *sr1 = SPI_FLASH_DATA;
+    SPI_FLASH_CTRL = SPI_FORCE_SS | SPI_LEVEL_SS;
+    SPI_FLASH_CTRL = SPI_FORCE_SS;
+    SPI_FLASH_DATA = W25Q_ReadStatusRegister2;
+    *sr2 = SPI_FLASH_DATA;
+    SPI_FLASH_CTRL = SPI_FORCE_SS | SPI_LEVEL_SS;
+    portEXIT_CRITICAL();
+    return true;
+}
+
+// Controls of tests/updater/emu_t53_100t.sh, an --emu-test updater only: the updater sets a volatile protection itself (the emulated chip models the bits).
+// 1 SEC 0, TB 1, BP 101: 0x000000-0x3FFFFF (bitstream and application), set before the package is checked; 2 TB 1, BP 001: 0x000000-0x03FFFF (the bitstream only), also at the start;
+// 3 and 4 as 1, but set when a Test install has passed (the chip locked between Test install and Install): 4 leaves the checks as they are, 3 leaves out the two checks of Install, so that
+// only the proof of the first erase can find it.
+#ifndef TRX_PROT_SEAM
+#define TRX_PROT_SEAM 0
+#endif
+#if TRX_PROT_SEAM && !defined(TRX_EMU_TEST)
+#error "TRX_PROT_SEAM is for an --emu-test updater only"
+#endif
+#if TRX_PROT_SEAM
+static void prot_seam(void)
+{
+    const uint8_t sr1 = (TRX_PROT_SEAM == 2) ? 0x24 : 0x34;
+    portENTER_CRITICAL();
+    SPI_FLASH_CTRL = 0;
+    SPI_FLASH_DATA = 0x50;                                  // volatile status register write enable
+    SPI_FLASH_CTRL = SPI_FORCE_SS;
+    SPI_FLASH_DATA = W25Q_WriteStatusRegister1;
+    SPI_FLASH_DATA = sr1;
+    SPI_FLASH_CTRL = SPI_FORCE_SS | SPI_LEVEL_SS;
+    SPI_FLASH_CTRL = 0;
+    portEXIT_CRITICAL();
+}
+#endif
+
+// The regions Install writes, as [from, to) rounded to whole sectors. The settings pages only for a restore bundle. Returns how many (at most 6).
+struct wregion { uint32_t from, to; const char *what; };
+static int install_regions(wregion *r)
+{
+    int n = 0;
+    r[n++] = { BITSTREAM_ADDR, (raw_bit ? BITSTREAM_SLOT : (bit_flash_len() + 0xFFFu) & ~0xFFFu), "bitstream" };
+    r[n++] = { APP_ADDR, APP_ADDR + ((man->app_len + 0xFFFu) & ~0xFFFu), "application" };
+    if (!restoring && man->rec_len) {
+        r[n++] = { REC_ADDR, REC_ADDR + ((man->rec_len + 0xFFFu) & ~0xFFFu), "recovery program" };
+        r[n++] = { RECORD_ADDR, RECORD_ADDR + 0x1000u, "guard record" };
+    }
+    if (restoring && man->cfg_len && restore_cfg) {
+        r[n++] = { BACKUP_CFG_ADDR, BACKUP_CFG_ADDR + man->cfg_len, "settings" };
+    }
+    return n;
+}
+
+// Reads the protection and tells whether the install can go on. prot_from/to = the range (empty when none); read = false when the chip is none whose registers we read. On a refusal the
+// screen says what and where; with `report` the line goes into the test report as well. Nothing is written either way.
+static bool protection_ok(Flash *fl, bool report)
+{
+    uint8_t sr1 = 0, sr2 = 0;
+    uint32_t pf = 0, pt = 0;
+    if (!flash_status(fl, &sr1, &sr2)) {
+        console_print(screen, "   flash protection: not read (this chip)\n");
+        if (report) {
+            RPT("flash protection: not read (chip is no W25Q128)\n");
+        }
+        return true;
+    }
+    w25q_protected(sr1, sr2, &pf, &pt);
+    if (pf == pt) {
+        console_print(screen, "   flash protection: " C_OK "none\n" C_NORM);
+        if (report) {
+            RPT("flash protection: none\n");
+        }
+        return true;
+    }
+    console_print(screen, "   flash protection: " C_BAD "%06X-%06X\n" C_NORM, (unsigned)pf, (unsigned)(pt - 1));
+    if (report) {
+        RPT("flash protection: %06X-%06X\n", (unsigned)pf, (unsigned)(pt - 1));
+    }
+    wregion r[6];
+    int n = install_regions(r);
+    for (int i = 0; i < n; i++) {
+        if (r[i].from < pt && pf < r[i].to) {
+            console_print(screen, C_BAD "   The flash is write protected where\n   the %s goes (%06X-%06X).\n   The installer does not lift it.\n   Nothing is written.\n" C_NORM, r[i].what, (unsigned)r[i].from, (unsigned)(r[i].to - 1));
+            if (report) {
+                RPT("the %s (%06X-%06X) lies in the protected range\n", r[i].what, (unsigned)r[i].from, (unsigned)(r[i].to - 1));
+            }
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool test_install(Flash *fl)
 {
     char hex[65], fld[48];
@@ -2641,6 +2845,10 @@ static bool test_install(Flash *fl)
     RPT("flash %s, %u bytes\n", fl->get_type_string(), (unsigned)size);
     console_print(screen, "2 Flash %s, %d MB\n", fl->get_type_string(), (int)(size >> 20));
     if (!chip) {
+        failed = 2;
+        goto result;
+    }
+    if (!protection_ok(fl, true)) {                          // F2: the status registers say a region of Install cannot be written
         failed = 2;
         goto result;
     }
@@ -2753,6 +2961,11 @@ result:
     erase_sector_of(fl, 0x1000);                              // negative control: a write during the test install
 #endif
     flash_ro = false;
+#if TRX_PROT_SEAM >= 3
+    if (pass) {
+        prot_seam();
+    }
+#endif
     if (ro_hits) {                                           // never expected: a write call was reached
         pass = false;
         if (!failed) {
@@ -2774,7 +2987,13 @@ result:
             snprintf(where, sizeof(where), "%s", backup_dir);
         } else {
             place pl[8];
-            int n = list_places(0x10000, pl, 8);
+            int n = 0;
+            for (int wait = 0; wait < 10 && n == 0; wait++) {         // a failure at step 1-5 comes before any medium was looked for: a stick needs a few seconds to enumerate
+                n = list_places(0x10000, pl, 8);
+                if (n == 0) {
+                    wait_ms(1000);
+                }
+            }
             for (int c = 0; c < n && !saved; c++) {
                 for (int nr = 0; nr < 1000 && !saved; nr++) {
                     snprintf(rname, sizeof(rname), "TRXFL%s%s%03d.TXT", bk_date, bk_date[0] ? "_" : "", nr);
@@ -2798,7 +3017,7 @@ result:
             console_print(screen, C_BAD "The report could not be saved.\n" C_NORM);
         }
         if (pass) {
-            console_print(screen, "The backup holds your settings and\nWiFi password. Private: never publish.\n");
+            console_print(screen, C_HI "Keep the .BIN: it is the way back\nby cable." C_NORM " It holds your settings and\nWiFi password. Private: never publish.\n");
         }
         console_print(screen, "Press Return.");
         wait_return();
@@ -2815,7 +3034,7 @@ static void test_menu(Flash *fl)
     for (;;) {
         clear_log();
         console_print(screen, C_HI "Test package" C_NORM " for the %s\n\n", rg->name);
-        console_print(screen, "Test install: writes nothing to the\nflash, backs up all 16 MB to USB/SD.\nInstall: writes the flash; it opens\nafter a Test install passed.\n");
+        console_print(screen, "Test install: writes nothing, backs\nup all 16 MB to USB/SD. Keep its\nTRXFL file: the way back by cable.\nInstall: writes; opens after a pass.\n");
         int r = user_interface->popup(passed ? "Test install passed.\nInstall is open." : "Install is locked.\nRun Test install first.", 3, names, keys);
         if (r == 1) {
             passed = test_install(fl);
@@ -2897,7 +3116,16 @@ void do_update(void)
         goto off;
     }
 
+    if (man_ok && rg->type == 3 && !(man->flags & TRX_FLAG_TESTMENU)) {   // T53 8.3 F1: the XC7A100T is installed through Test install and Install only
+        console_print(screen, C_BAD "This package for the %s has no\ntest menu. Nothing written.\n" C_NORM, rg->name);
+        user_interface->popup("No test menu in this package.\nNothing written.", BUTTON_OK);
+        goto off;
+    }
+
     {
+#if TRX_PROT_SEAM && TRX_PROT_SEAM < 3
+        prot_seam();
+#endif
         console_print(screen, "\033\027Checking the package..\n\033\037");
         const char *bad = man_ok ? check_package() : check_manifest();
         if (bad) {
@@ -2911,6 +3139,13 @@ void do_update(void)
             test_menu(flash2);                                // returns only when Install was chosen after a passed Test install
             clear_log();
         }
+        // T53 8.3 F2: before anything is asked or written (the machine setup below writes the flash drive), the chip's protection against the regions of this install
+#if TRX_PROT_SEAM != 3
+        if (!protection_ok(flash2, false)) {
+            user_interface->popup("The flash is write protected.\nNothing written.", BUTTON_OK);
+            goto off;
+        }
+#endif
         uint32_t installed_axss;
         show_installed(flash2, &installed_axss);
 
@@ -2954,8 +3189,15 @@ void do_update(void)
             console_print(screen, "No backup of the flash: it holds MultiCore, not the\nfirmware that is running.\n");
         } else {
             console_print(screen, "Backup in " C_OK "%s" C_NORM "\n  %s\n", backup_dir, backup_name);
+            console_print(screen, "  (for Run Update, not the cable)\n");
         }
 
+        // again, now that the settings question is answered: this is the check right before the first write
+#if TRX_PROT_SEAM != 3
+        if (!protection_ok(flash2, false)) {
+            return_to_menu("The flash is write protected.\nNothing written.");
+        }
+#endif
         bool app_ok = false, bit_ok = false, cfg_ok = !restore_cfg;
 #if TRX_GUARD_MUTANT == 3
         if (!restoring && man->rec_len && erase_sector_of(flash2, RECORD_ADDR)) {

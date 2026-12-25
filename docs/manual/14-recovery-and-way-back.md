@@ -30,6 +30,8 @@
 | `TRXBK_<date>_nnn.BIN` | The raw copy of the flash: bitstream, application and the configuration pages |
 | `TRXBK_<date>_nnn.CFW` | An installable package of the same state: bitstream, application and the configuration pages |
 
+> **NOTE** The two `TRXBK` files are for this updater (14.3.2), not for the cable. The `.BIN` is not a flash image: it has a header and holds the bitstream, the application and the configuration pages only. The cable script (14.6) takes the `TRXFL_<date>_nnn.BIN` of the Test install (2.4.10), and nothing else.
+
 14.3.2 The updater accepts the `.CFW` as a restore. With **Run Update** it shows `Restore backup <id>:` and the bitstream and the application
 that the bundle holds, `settings included`, and it checks the package (`Package OK.`). Then it asks `About to restore. Continue?`. Pick **Yes**.
 
@@ -105,7 +107,7 @@ writes. It is not the bitstream.
 | `tools/board_cable.sh backup <file>` | Copies the whole flash (16 MiB) to a new file. It never overwrites a file |
 | `tools/board_cable.sh restore <file>` | Writes a whole-flash backup back. You must type `RESTORE XC7A50T` or `RESTORE XC7A100T` |
 
-14.6.3 The script refuses a bitstream or a backup when the IDCODE inside the file is the IDCODE of the other part. It refuses before it writes anything. A backup file has exactly 16 MiB. The `.BIN` of the installer's Test install (2.4.10) is such a file.
+14.6.3 The script refuses a bitstream or a backup when the IDCODE inside the file is the IDCODE of the other part. It refuses before it writes anything. A backup file has exactly 16 MiB. The `TRXFL_<date>_nnn.BIN` of the installer's Test install (2.4.10) is such a file. It is the way back by cable: keep it, on a medium you can read with another computer, until the board runs for good. The `TRXBK` files of **Install** (14.3) are not for the cable.
 
 > **WARNING** A backup holds your settings, the WiFi password included. Keep it private. Do not publish it.
 
