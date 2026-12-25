@@ -47,6 +47,12 @@ Parts:
 - **D1 (Alex, 2026-12-25):** a design of its own, not in the manner of the Ultimate firmware's page. Codex makes the base design, as it made trx64.org.
 - **D2:** two parts. **A** is a design and a clickable prototype with made-up data, in the browser of a PC. **B** is the wiring, the
   delivery and the access on the board. Alex selected direction 01, List. Keep the table and selection inspector. On narrow screens the inspector expands above the rows.
+- **D13 (Alex, 2026-12-25, after the first board test): board and page are one operation with two displays** (translated): "When I do something in the browser it has to
+  happen on the screen too; now it is something like multitasking, and that makes no sense on the C64U board and for its purpose. The displays must be in sync." Asked
+  whether a change of the tab or the selection in the browser moves the board too, and the other way round: "Yes, it jumps along just like that for all I care - or it
+  works so that 2 people can do the same thing, which makes no sense." So the page shows the board's own state (tab, selection, folder, dialogs, questions, running jobs:
+  T192's state) and sends what a person does as the board's own actions (T192's intents). The first build had operations of its own beside the board's screen
+  (`web.*`); that was the coordinating session's decision, not Alex's, and it is replaced.
 - **D3 (proposed):** the page is a client of the UI service that the host already has (T192). It holds no logic of its own about what is
   allowed: it shows the items and offers the actions that the state names. So a new row in the host shows on the page without a change there.
 
