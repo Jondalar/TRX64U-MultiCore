@@ -30,6 +30,7 @@
 #include "wizpanel.h"
 #include "hostsetup.h"
 #include "host_core_dl.h"
+#include "host_core_web.h"
 #include "host_core_fh.h"
 #include "flashhealth_board.h"
 #include "stageguard.h"
@@ -5562,6 +5563,12 @@ static void ue_flow(void *, int kind, const char *arg, int index)
 }
 // T239.4.2 S24: the host update F5 downloaded and checked goes to the update flow of a .txu (it asks before it writes)
 static void dl_update_txu(void *, const char *path) { sj_start(SJ_UPDATE, path); }
+// T360: the page's models (hostdomain.h HostWebModel): F5's client and rows, a core's ROM needs, power and the host update, on this task
+static bool wm_view_busy(void) { return have_ui && nv.view == V_DOWNLOAD; }
+static bool wm_power(bool off, const char **why) { return ue_power(0, off, why); }
+static bool wm_update(const char *path) { sj_start(SJ_UPDATE, path); return true; }
+static const HostWebModel web_model = { wm_view_busy, hc_dl_web_open, hc_dl_web_close, hc_dl_web_open_now, hc_dl_web_json, hc_dl_web_act, hc_dl_web_can_remove, hc_dl_web_name,
+                                        hc_dl_web_update_count, hc_dl_web_set_progress, hc_web_roms_json, wm_power, wm_update };
 static bool dl_locked(void *)                                  // #499: asked before the host update is downloaded
 {
     const FlashAsk a = flashprot_ask(flashprot_is_locked(), flashprot_enabled(), g_once_arm);
@@ -5673,6 +5680,7 @@ void hostui_run(void)
 #ifndef HOSTUI_RENDER_TEST
     hostapi_set_version(APP_VERSION_STRING);
     hostapi_set_job_tick(web_job_tick);
+    hostapi_set_web_model(&web_model);
     hostapi_init(hc_model(), hostapi_board_platform());      // T192 D21: the service of the host; its routes are served once the network is up (web_pump)
     webnet_set_service(hostapi_service());
 #endif

@@ -88,4 +88,15 @@ bool hc_reg_add(const char *typed, char *note, int n);                      // t
 bool hc_reg_show_test(void);                                                // "Show test entries" (T239.4.2 D6, S30): host.cfg [Registry]
 bool hc_reg_show_test_toggle(char *note, int n);
 
+// ---- T360: the page's F5 (the same client and rows as above, on the UI task, whatever the board shows; the caller does not use it while the board is on F5) -----------------
+bool hc_dl_web_open(bool read);                          // the kept list at once (the client is loaded when needed); read: the registries are read anew behind it
+void hc_dl_web_close(void);                              // lets the client go (a read that runs is stopped, the client goes when it has ended)
+bool hc_dl_web_open_now(void);
+int hc_dl_web_json(char *out, int cap);                  // state, the read's step, the gate, the sources and every row; the length, -1 when it does not fit
+int hc_dl_web_act(const char *rid, int what, const char *medium, char *msg, int n);   // what: 1 install or update, 2 download only, 3 remove, 4 update all; 0 done, 1 not done (msg), 2 the home medium is needed (msg lists the media)
+bool hc_dl_web_can_remove(const char *rid);
+const char *hc_dl_web_name(const char *rid);
+int hc_dl_web_update_count(void);
+void hc_dl_web_set_progress(bool (*cb)(uint32_t done, uint32_t total, const char *title));   // a non-zero return from cb cancels the download
+
 #endif

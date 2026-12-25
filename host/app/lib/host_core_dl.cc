@@ -10,6 +10,7 @@
 #include "regaccess.h"
 #include "regsetup.h"
 #include "listwin.h"
+#include "svcjson.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -76,10 +77,15 @@ void group(char *out, int n, uint32_t v)
     out[o] = 0;
 }
 
+bool (*g_web_prog)(uint32_t done, uint32_t total, const char *title);       // T360: the page's job sees the bytes of a download and may cancel it
 int prog_cb(void *, uint32_t done, uint32_t total)
 {
     g_pdone = done;
     g_ptotal = total;
+    if (g_web_prog && g_web_prog(done, total, g_ptitle)) {
+        g_cancelled = true;
+        return 1;
+    }
     const uint32_t t = now();
     if (done == 0 || done >= total || t - g_pdrawn >= 150) {      // a frame costs more than a chunk: at most every 150 ms, the first and the last always
         paint();
@@ -1059,3 +1065,185 @@ void hc_dl_resume(void)
         act(row, 1);
     }
 }
+
+// ---- T360: the page's F5 --------------------------------------------------------------------------------------------------------------------------
+// The page uses the same client and the same rows as the board's F5 (this file's state), on the UI task, whatever view the board shows. Not while the board is on F5 itself (the
+// caller checks): one list, one reader. The client is held while the page needs it and let go by hc_dl_web_close (the page leaves F5/F1, or hostapi_pass after a quiet time).
+void hc_dl_web_set_progress(bool (*cb)(uint32_t, uint32_t, const char *)) { g_web_prog = cb; }
+
+bool hc_dl_web_open(bool read)
+{
+    if (g_rd) {
+        return true;
+    }
+    if (g_rc && g_state == HDL_LIST && !read) {
+        return true;
+    }
+    if (g_rc) {
+        load(read);
+        return true;
+    }
+    load(false);                                                  // the kept list at once; the first open of a start reads behind it
+    if (read && g_rc && !g_rd) {
+        load(true);
+    }
+    return g_rc != 0;
+}
+
+void hc_dl_web_close(void)
+{
+    if (g_state != HDL_CLOSED || g_rc) {
+        hc_dl_leave();
+    }
+}
+
+bool hc_dl_web_open_now(void) { return g_rc != 0 || g_rd; }
+
+static int web_find_row(const char *rid)
+{
+    if (!g_rc) {
+        return -1;
+    }
+    char want[RC_ID_MAX + 8];
+    for (int i = 0; i < g_rc->count(); i++) {
+        if (g_rc->has_entry(i)) {
+            snprintf(want, sizeof(want), "%s@%d", g_rc->entry_of(i).id, g_rc->entry_of(i).src);
+        } else {
+            snprintf(want, sizeof(want), "%s@-", g_rc->loose_of(i).id);
+        }
+        if (!strcmp(want, rid)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+// The registry as JSON: the state, what the read is doing, every row. Returns the length, -1 when it does not fit.
+int hc_dl_web_json(char *out, int cap)
+{
+    int p = 0;
+    const char *st = g_rd ? "reading" : g_state == HDL_LIST ? "list" : g_state == HDL_NOCLIENT ? "noclient" : g_state == HDL_GATE ? "gate" : g_state == HDL_NOINDEX ? "noindex" :
+                     g_state == HDL_LOADING ? "reading" : "closed";
+    bool ok = json_put(out, cap, &p, "{\"state\":\"%s\",\"busy\":%s,\"why\":", st, g_busy ? "true" : "false") && json_put_string(out, cap, &p, g_why);
+    ok = ok && json_put(out, cap, &p, ",\"note\":") && json_put_string(out, cap, &p, g_note);
+    if (g_rd) {
+        wsnap();
+        ok = ok && json_put(out, cap, &p, ",\"read\":{\"step\":%d,\"src\":%d,\"nsrc\":%d,\"name\":", g_wv.step, g_wv.src, g_wv.nsrc) && json_put_string(out, cap, &p, g_wv.name) &&
+             json_put(out, cap, &p, ",\"done\":%u,\"total\":%u}", (unsigned)g_wv.done, (unsigned)g_wv.total);
+    }
+    if (g_state == HDL_GATE) {
+        ok = ok && json_put(out, cap, &p, ",\"gate\":{\"network\":%s,\"clock\":%s,\"tls\":%s,\"random\":%s,\"why\":", g_gate.network ? "true" : "false", g_gate.clock ? "true" : "false",
+                            g_gate.tls ? "true" : "false", g_gate.random ? "true" : "false") && json_put_string(out, cap, &p, g_gate.why) && json_put(out, cap, &p, "}");
+    }
+    if (g_rc && (g_state == HDL_LIST || g_state == HDL_NOINDEX || g_state == HDL_GATE) && !g_rd && !g_busy) {
+        char t[8];
+        ok = ok && json_put(out, cap, &p, ",\"time\":%u,\"updates\":%d,\"sources\":[", (unsigned)g_rc->read_time(), g_rc->update_count());
+        for (int i = 0; ok && i < g_rc->source_count(); i++) {
+            const RcSource &s = g_rc->source(i);
+            ok = json_put(out, cap, &p, "%s{\"name\":", i ? "," : "") && json_put_string(out, cap, &p, s.name) && json_put(out, cap, &p, ",\"ok\":%s,\"why\":", s.ok ? "true" : "false") &&
+                 json_put_string(out, cap, &p, s.why) && json_put(out, cap, &p, "}");
+        }
+        ok = ok && json_put(out, cap, &p, "],\"rows\":[");
+        (void)t;
+        for (int i = 0; ok && i < g_rc->count(); i++) {
+            const RcRow &r = g_rc->row(i);
+            char rid[RC_ID_MAX + 8];
+            const bool e = g_rc->has_entry(i);
+            if (e) {
+                snprintf(rid, sizeof(rid), "%s@%d", g_rc->entry_of(i).id, g_rc->entry_of(i).src);
+            } else {
+                snprintf(rid, sizeof(rid), "%s@-", g_rc->loose_of(i).id);
+            }
+            const char *fail = "";
+            for (int k = 0; k < g_nfailed; k++) {
+                if (e && !strcmp(g_failed[k].id, g_rc->entry_of(i).id)) {
+                    fail = g_failed[k].why;
+                }
+            }
+            ok = json_put(out, cap, &p, "%s{\"id\":", i ? "," : "") && json_put_string(out, cap, &p, rid) && json_put(out, cap, &p, ",\"name\":") &&
+                 json_put_string(out, cap, &p, name_of(i)) && json_put(out, cap, &p, ",\"kind\":\"%s\",\"mark\":", e && g_rc->entry_of(i).kind == RCK_HOST ? "host" : "core") &&
+                 json_put_string(out, cap, &p, mark_text(r.mark)) && json_put(out, cap, &p, ",\"version\":") && json_put_string(out, cap, &p, e ? g_rc->entry_of(i).version : "") &&
+                 json_put(out, cap, &p, ",\"installed\":") && json_put_string(out, cap, &p, r.installed) && json_put(out, cap, &p, ",\"medium\":") && json_put_string(out, cap, &p, r.medium) &&
+                 json_put(out, cap, &p, ",\"src\":%d,\"origin\":", e ? g_rc->entry_of(i).src : -1) && json_put_string(out, cap, &p, e ? r.origin : g_rc->loose_of(i).source) &&
+                 json_put(out, cap, &p, ",\"size\":%u,\"flags\":%u", e ? (unsigned)g_rc->entry_of(i).size : 0u, r.flags) &&
+                 json_put(out, cap, &p, ",\"failed\":") && json_put_string(out, cap, &p, fail) && json_put(out, cap, &p, "}");
+        }
+        ok = ok && json_put(out, cap, &p, "]");
+    }
+    ok = ok && json_put(out, cap, &p, "}");
+    return ok ? p : -1;
+}
+
+// What the page may ask of a row: 1 install (an installed core with a newer entry is updated), 2 download only, 3 remove (after the page's question), 4 update all (id ignored).
+// Runs the client's action on this task, with the progress through the hook above. Returns an HcDl result: 0 done, 1 refused (msg says why), 2 the home medium is needed (msg lists them).
+int hc_dl_web_act(const char *rid, int what, const char *medium, char *msg, int n)
+{
+    msg[0] = 0;
+    if (!g_rc || g_rd || g_state != HDL_LIST) {
+        snprintf(msg, (size_t)n, "The registry list is not ready.");
+        return 1;
+    }
+    if (what == 4) {
+        update_all();
+        snprintf(msg, (size_t)n, "%s", g_note);
+        return g_note_tone == HCT_BAD ? 1 : 0;
+    }
+    const int row = web_find_row(rid);
+    if (row < 0) {
+        snprintf(msg, (size_t)n, "That row is not in the list any more.");
+        return 1;
+    }
+    if (what == 3) {
+        char name[RC_NAME_MAX];
+        copy(name, sizeof(name), name_of(row));
+        RcOutcome o;
+        memset(&o, 0, sizeof(o));
+        g_cancelled = false;
+        const RcResult r = g_rc->remove(row, &o);
+        menu_changed();
+        if (r != RCR_OK) {
+            fail_note(name, r, o);
+        } else {
+            snprintf(g_note, sizeof(g_note), "%s removed; its folder stays", name);
+            g_note_tone = HCT_OK;
+        }
+        snprintf(msg, (size_t)n, "%s", g_note);
+        return r == RCR_OK ? 0 : 1;
+    }
+    char home[RC_MEDIUM_MAX];
+    if (g_rc->home(home, sizeof(home)) == RCR_HOME_ASK) {
+        if (medium && medium[0]) {
+            g_rc->set_home(medium);
+        } else {
+            char list[96];
+            list[0] = 0;
+            char m[6][12];
+            const int k = g_e.media ? g_e.media(g_e.ctx, m, 6) : 0;
+            for (int i = 0; i < k; i++) {
+                snprintf(list + strlen(list), sizeof(list) - strlen(list), "%s%s", i ? "," : "", m[i]);
+            }
+            snprintf(msg, (size_t)n, "%s", list);
+            return 2;
+        }
+    }
+    g_note[0] = 0;
+    act(row, what == 2 ? 2 : 1);
+    snprintf(msg, (size_t)n, "%s", g_note);
+    return g_note_tone == HCT_BAD || g_note_tone == HCT_WARN ? 1 : 0;
+}
+
+bool hc_dl_web_can_remove(const char *rid)
+{
+    const int row = web_find_row(rid);
+    return row >= 0 && (g_rc->row(row).flags & RCF_INSTALLED) && (!g_rc->has_entry(row) || g_rc->entry_of(row).kind != RCK_HOST);
+}
+
+const char *hc_dl_web_name(const char *rid)
+{
+    static char nm[RC_NAME_MAX];
+    const int row = web_find_row(rid);
+    copy(nm, sizeof(nm), row >= 0 ? name_of(row) : "");
+    return nm;
+}
+
+int hc_dl_web_update_count(void) { return g_rc && g_state == HDL_LIST ? g_rc->update_count() : 0; }

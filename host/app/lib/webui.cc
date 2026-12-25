@@ -482,7 +482,7 @@ void web_start(void)
     cfg.stack_words = 2 * configMINIMAL_STACK_SIZE;
     cfg.ws_msg_max = 12288;                  // the UI service's snapshot goes out in one message
     cfg.name = "web";
-    static const WebFs fs = { hostfs_media, hostfs_page, hostfs_why, web_icon };      // the page reads the media with the network task's own calls (as FTP does)
+    static const WebFs fs = { hostfs_media, hostfs_page, hostfs_why, hostapi_web_read, web_icon };      // the page reads the media with the network task's own calls (as FTP does)
     webapi_set_fs(&fs);
     static const WebFileEnv fenv = { hostfs_fo(), web_fm_private, web_crit_enter, web_crit_exit, hostapi_fs_touched };
     webfile_set_env(&fenv);

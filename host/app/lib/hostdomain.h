@@ -84,6 +84,28 @@ bool hostapi_revoke_web_access();
 // A file or folder changed under the board's feet (the page's upload, rename, delete, copy, move, new folder). Any task may call it; the UI task asks hostapi_fs_changed() and the board's
 // file browser reloads its rows (once per change).
 void hostapi_fs_touched();
+
+// ---- T360: the page's reads and actions on the host's own models (F5, ROM needs, F8) --------------------------------------------------------------------------------
+// The models live on the UI task; the app hands the service these calls (hostui.cc fills them from host_core_dl.h, host_core_web.h and the board). Null: the page's route answers 503.
+struct HostWebModel {
+    bool (*view_busy)(void);                                                        // the board's screen is on F5: the page does not share its list
+    bool (*reg_open)(bool read);                                                    // the client and the kept list (read: the registries anew behind it)
+    void (*reg_close)(void);
+    bool (*reg_is_open)(void);
+    int (*reg_json)(char *out, int cap);
+    int (*reg_act)(const char *rid, int what, const char *medium, char *msg, int n);   // 0 probe (is the home medium needed), 1 install/update, 2 download, 3 remove, 4 update all; 0 done, 1 not done, 2 medium needed
+    bool (*reg_can_remove)(const char *rid);
+    const char *(*reg_name)(const char *rid);
+    int (*reg_updates)(void);
+    void (*reg_progress)(bool (*cb)(uint32_t done, uint32_t total, const char *title));
+    int (*roms_json)(const char *cor_path, char *out, int cap, int *status);
+    bool (*power)(bool off, const char **why);
+    bool (*update_run)(const char *txu_path);                                       // the checked .txu goes to the host update's own flow (it asks at the board)
+};
+void hostapi_set_web_model(const HostWebModel *m);
+enum { HWR_REGISTRY = 1, HWR_ROMS = 2, HWR_SETTINGS = 3 };
+// From a network task: the UI task makes the read (it owns the models) and the answer lands in `out` (a few seconds at most; false: the board is busy, *status 503). The UI task itself reads directly.
+bool hostapi_web_read(int kind, const char *query, char *out, int cap, int *status, int *n);
 bool hostapi_fs_changed();
 // T360 B/2 (S3): a question the page raised shows on the screen as well: pending once (its text), open while it waits, answered from the board.
 bool hostapi_webq_pending(char *text, int cap);

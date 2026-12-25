@@ -1,0 +1,8 @@
+// T360: the page's reads of the host's own models (host_core_web.cc), on the UI task.
+#ifndef HOST_HOSTCORE_WEB_H
+#define HOST_HOSTCORE_WEB_H
+
+// The ROM needs of the core file at `cor_path` (from its record) and which of them the medium has in <core>/roms/: JSON, the length, -1 when it does not fit; *status 200 or an error.
+int hc_web_roms_json(const char *cor_path, char *out, int cap, int *status);
+
+#endif

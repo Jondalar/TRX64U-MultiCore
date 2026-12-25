@@ -373,6 +373,8 @@ static int serve_web(const HttpReq &q, const View *v, char *out, int cap)
         n = webapi_volumes(b, c, &st);
     } else if (!strcmp(q.path, "/v1/web/fs/list")) {
         n = webapi_list(q.query, b, c, &st);
+    } else if (!strcmp(q.path, "/v1/web/registry") || !strcmp(q.path, "/v1/web/roms") || !strcmp(q.path, "/v1/web/settings")) {
+        n = webapi_model(&v->s, q.path[8] == 'r' && q.path[9] == 'e' ? 1 : q.path[8] == 'r' ? 2 : 3, q.query, b, c, &st);
     } else if (!strcmp(q.path, "/v1/web/icon")) {
         uint32_t tag = 0;
         if (c < 2048) {
@@ -403,7 +405,7 @@ static int serve_web(const HttpReq &q, const View *v, char *out, int cap)
     if (n < 0) {
         return -1;
     }
-    const char *t = st == 200 ? "200 OK" : st == 400 ? "400 Bad Request" : st == 404 ? "404 Not Found" : "503 Service Unavailable";
+    const char *t = st == 200 ? "200 OK" : st == 400 ? "400 Bad Request" : st == 404 ? "404 Not Found" : st == 409 ? "409 Conflict" : "503 Service Unavailable";
     return finish(out, cap, t, "application/json", n, "Cache-Control: no-store\r\n");
 }
 

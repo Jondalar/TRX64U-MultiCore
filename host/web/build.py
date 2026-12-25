@@ -18,7 +18,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "app", "lib", "webui_pkg.inc")
-SRC = ["index.html", "style.css", "client.js", "app.js", "brand.ttf"]
+SRC = ["index.html", "style.css", "client.js", "app.js", "pages.js", "brand.ttf"]
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".ttf": "font/ttf"}
 MAX_FILES = 16
 MAX_PACKED = 32 * 1024

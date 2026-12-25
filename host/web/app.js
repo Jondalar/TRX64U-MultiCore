@@ -1,11 +1,12 @@
 // The view of the host's web page (T360 C). What the board knows comes from client.js: /v1/web/* for lists, intents of the UI service for every change. The page keeps no
 // copy of the menu that it treats as the truth: after every change and every revision the board announces it reads the list again.
 import { net, on, call, get, op, answer, upload, requestAccess, revoke, probe, starting, openWs } from './client.js'
+import * as P from './pages.js'
 
 const $ = s => document.querySelector(s)
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const pages = { F1: 'Boot Menu', F3: 'Files', F5: 'Download', F7: 'Edit Menu', F8: 'System' }
-const S = { tab: 'F1', sel: '', search: '', expanded: false, menu: null, error: null, vols: null, vol: '', path: '', list: null, more: false, busy: 0, ups: [], snap: null }
+const S = { tab: 'F1', sel: '', search: '', expanded: false, menu: null, error: null, vols: null, vol: '', path: '', list: null, more: false, busy: 0, ups: [], snap: null, reg: null, set: null, roms: {}, regSel: '', regFilter: '', regRead: true, regOpen: false }
 const dialog = $('dialog')
 let timer, loading = 0
 
@@ -14,6 +15,8 @@ const row = (label, value) => `<div class="row"><span>${label}</span>${value}</d
 const size = n => n >= 1048576 ? (n / 1048576).toFixed(2) + ' MB' : n >= 1024 ? (n / 1024).toFixed(1) + ' KB' : n + ' B'
 const entry = id => S.menu?.entries.find(e => e.id === id)
 const index = id => S.menu?.entries.findIndex(e => e.id === id)
+
+const H = { S, net, esc, btn, row, size, op, call, get, toast, fail, act, modal: (...a) => modal(...a), download: saveAs, after: () => refresh() }
 
 // ---- icons: 32x32 RGB565 from the core's bundle, read once per file --------------------------------------------------
 const icons = new Map()
@@ -62,7 +65,14 @@ async function refresh() {
     if (S.tab === 'F1' || S.tab === 'F7') {
       S.menu = await get('/v1/web/menu')
       if (!entry(S.sel)) S.sel = S.menu.def && entry(S.menu.def) ? S.menu.def : S.menu.entries[0]?.id || ''
-    } else if (S.tab === 'F3') {
+    }
+    if (S.tab === 'F1') S.reg = await get('/v1/web/registry').catch(e => ({ error: true, why: e.why })), S.regOpen = true
+    if (S.tab === 'F5') { S.reg = await get('/v1/web/registry' + (S.regRead ? '?read=1' : '')).catch(e => ({ error: true, why: e.why })); S.regRead = false; S.regOpen = true; poll() }
+    if (S.tab === 'F8') {
+      if (!S.vols) { S.vols = (await get('/v1/web/fs/volumes')).volumes; S.vol ||= S.vols[0]?.path || ''; S.path ||= S.vol }
+      S.set = await get('/v1/web/settings')
+    }
+    if (S.tab === 'F3') {
       if (!S.vols) { S.vols = (await get('/v1/web/fs/volumes')).volumes; S.vol ||= S.vols[0]?.path || '' ; S.path ||= S.vol }
       if (S.path) S.list = await get('/v1/web/fs/list?path=' + encodeURIComponent(S.path) + '&n=100')
     }
@@ -73,6 +83,11 @@ async function refresh() {
     S.error = e
   }
   render()
+}
+let pollT
+function poll() {                                               // the registry reads and downloads on their own: look again while it works
+  clearTimeout(pollT)
+  if (S.tab === 'F5' && (S.reg?.state === 'reading' || S.reg?.busy || (net.snap?.jobs || []).some(j => ['queued', 'running', 'asking'].includes(j.phase)))) pollT = setTimeout(refresh, 1500)
 }
 const later = (() => { let t; return () => { clearTimeout(t); t = setTimeout(refresh, 400) } })()
 
@@ -96,10 +111,15 @@ function menuView() {
  <div class="label">Selected machine</div><h2>${esc(n.name)}</h2><div class="meta">${esc(n.path)}</div>
  ${row('Configs', n.configs ? btn('configs', esc(cfgLabel(n)), n.id, 'cfg') : '<small>No config</small>')}
  ${edit ? editor(n) : btn('start', '▶ Start machine', n.id, 'primary', !n.startable)}</section>
+ <section>${P.regFacts(H, S.reg, n.file)}${wantRoms(n) || P.romFacts(H, S.roms[n.id])}</section>
  <section><div class="label">Power on</div>${row('Boot mode', edit ? `<select aria-label="Boot mode" id="boot">${['menu', 'auto', 'last'].map(x => `<option value="${x}" ${x === m.boot ? 'selected' : ''}>${x[0].toUpperCase() + x.slice(1)}</option>`).join('')}</select>` : esc(m.boot[0].toUpperCase() + m.boot.slice(1)))}
  <div class="meta">${m.boot === 'menu' ? 'Show the boot menu' : m.boot === 'last' ? 'Start the last machine' : m.def && entry(m.def) ? 'Start ' + esc(entry(m.def).name) : 'No default selected'}</div></section></aside>` : ''
   return `<div class="layout"><div class="panel"><table><thead><tr><th>#</th><th>Machine</th><th>Config</th><th class="optional">Registry</th><th class="optional">Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>
  ${!m.entries.length ? '<section>The boot menu is empty. Add a core on the board with F5 or F7.</section>' : !list.length ? '<section>No matching machines.</section>' : ''}</div>${aside}</div>`
+}
+function wantRoms(n) {
+  if (!(n.id in S.roms)) { S.roms[n.id] = null; get('/v1/web/roms?id=' + encodeURIComponent(n.id)).catch(e => ({ error: true, why: e.why })).then(x => { S.roms[n.id] = x; if (!dialog.open) render() }) }
+  return ''
 }
 function editor(n) {
   const i = index(n.id)
@@ -114,7 +134,7 @@ function filesView() {
   const items = L ? L.items.map(f => {
     const p = S.path.replace(/\/$/, '') + '/' + f.n
     return `<div class="row pad"><span>${f.dir ? btn('cd', '📁 ' + esc(f.n), p, 'plain') : esc(f.n) + ' <small>' + size(f.size) + '</small>'}</span><div class="tools">
- ${f.dir ? '' : btn('get', 'Download', p, 'start')}
+ ${f.dir ? '' : btn('get', 'Download', p, 'start')}${/\.(cor|cfw|ue2)$/i.test(f.n) ? btn('addmenu', 'Add to boot menu', p, 'start') : ''}
  ${btn('rename', 'Rename', p, 'start')}${btn('copy', 'Copy', p, 'start')}${btn('move', 'Move', p, 'start')}${btn('delete', 'Delete', p, 'start warn')}</div></div>`
   }).join('') : ''
   const ups = S.ups.map(u => `<div class="row pad"><span>${esc(u.name)}</span><span class="meta">${u.err ? esc(u.err) : u.done ? 'Done' : Math.floor(100 * u.sent / Math.max(1, u.total)) + ' %'}</span></div>`).join('')
@@ -123,10 +143,6 @@ function filesView() {
  <div class="panel">${nav}${items || (L ? '<section>No files here.</section>' : '')}
  ${L && L.items.length < L.total ? `<section>${btn('more', 'Load more (' + (L.total - L.items.length) + ' left)')}</section>` : ''}</div>
  <p><button data-a="mkdir">+ New folder</button></p>`
-}
-
-function later_tab(t) {
-  return `<section class="panel"><h2>${pages[t]} is not on this page yet</h2><p>Use F${t.slice(1)} on the board. This part of the page comes in a later version of the host.</p></section>`
 }
 
 function banner() {
@@ -168,9 +184,10 @@ function render() {
     body = `<section class="panel"><h2>${media ? esc(e.why || 'The medium is not there.') : e.status === 404 ? 'This host does not offer this yet.' : esc(e.why || 'Something went wrong.')}</h2><p>${media ? 'Reinsert it, then ' : ''}${btn('retry', 'Refresh', '', 'start')}</p></section>`
   } else if (S.tab === 'F1' || S.tab === 'F7') body = S.menu ? menuView() : '<section class="panel"><h2>Loading…</h2></section>'
   else if (S.tab === 'F3') body = S.vols ? filesView() : '<section class="panel"><h2>Loading…</h2></section>'
-  else body = later_tab(S.tab)
+  else if (S.tab === 'F5') body = P.regView(H)
+  else if (S.tab === 'F8') body = P.sysView(H)
   const count = S.menu && (S.tab === 'F1' || S.tab === 'F7') ? S.menu.entries.length + ' / 256' : ''
-  const find = S.tab === 'F1' || S.tab === 'F7' ? `<input type="search" placeholder="Search machines" aria-label="Search machines" id="search" value="${esc(S.search)}">` : ''
+  const find = S.tab === 'F1' || S.tab === 'F7' ? `<input type="search" placeholder="Search machines" aria-label="Search machines" id="search" value="${esc(S.search)}">` : S.tab === 'F5' && S.reg?.state === 'list' ? `<input type="search" placeholder="Search cores" aria-label="Search cores" id="search" value="${esc(S.search)}">${P.regTools(H)}` : ''
   const extra = S.tab === 'F3' && S.vols ? `<select aria-label="Drive" id="drive">${S.vols.map(x => `<option value="${esc(x.path)}" ${x.path === S.vol ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''
   $('main').innerHTML = banner() + `<div class="heading"><h1>${pages[S.tab]}<small>${count}</small></h1><div class="tools">${find}${extra}</div></div>` + body
 }
@@ -232,10 +249,15 @@ function action(a, n, el) {
     case 'delete': return modal('Delete ' + base(n) + '?', '<p>The question also shows on the board; either answer closes it.</p>', 'Delete', () => act('web.fs.delete', { path: n }, 'Waiting for your answer'))
     case 'get': return download(n)
     case 'upload': return $('#upload').click()
+    case 'addmenu': return act('web.menu.add', { path: n }, 'Adding to the boot menu…')
+    case 'regread': S.regRead = true; S.reg = null; render(); return refresh()
+    case 'reginstall': case 'regdown': case 'regremove': case 'regall': return P.regAct(H, a, n)
+    case 'report': case 'powercycle': case 'poweroff': case 'revoke': case 'setgo': case 'setval': case 'hostupdate': return P.sysAct(H, a, n)
   }
 }
 function go(t, n) {
   if (t === 'F7' && S.tab === 'F1') { /* keep the selection */ }
+  if (S.regOpen && t !== 'F1' && t !== 'F5') { op('web.reg.close', {}).catch(() => {}); S.regOpen = false; S.reg = null }
   S.tab = t; S.search = ''; S.error = null; if (!(t === 'F1' || t === 'F7')) S.expanded = false
   render(); refresh(); window.scrollTo(0, 0)
 }
@@ -253,14 +275,24 @@ async function more() {
     L.items = L.items.concat(x.items); L.total = x.total; render()
   } catch (e) { fail(e) }
 }
-async function download(p) {
+async function saveAs(url, name) {
   try {
-    const r = await fetch('/v1/web/fs/file?path=' + encodeURIComponent(p), { headers: { 'X-Trx-Token': net.token } })
+    const r = await fetch(url, { headers: { 'X-Trx-Token': net.token } })
     if (!r.ok) throw { status: r.status, why: 'The host refused the download (' + r.status + ').' }
     const b = await r.blob(), a = document.createElement('a')
-    a.href = URL.createObjectURL(b); a.download = base(p); a.click()
+    a.href = URL.createObjectURL(b); a.download = name; a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 30000)
   } catch (e) { fail(e) }
+}
+const download = p => saveAs('/v1/web/fs/file?path=' + encodeURIComponent(p), base(p))
+async function hostUpdate(f) {                                    // the .txu goes to a drive of the board, then the host's own update flow runs and asks at the board
+  const vol = S.vols?.find(v => !/flash/i.test(v.name))?.path
+  if (!vol) return toast('No drive for the update file.')
+  const dir = vol + '/txu', target = dir + '/' + f.name
+  await op('web.fs.mkdir', { path: dir }).catch(() => {})
+  const u = { name: f.name, sent: 0, total: f.size }; S.ups.push(u); render()
+  try { await upload(target, f, (a, b) => { u.sent = a; u.total = b; render() }, null, true); u.done = true; render() } catch (e) { u.err = e.why; render(); return }
+  act('web.sys.update', { path: target }, 'The board asks before it writes')
 }
 async function uploads(files) {
   for (const f of files) {
@@ -281,8 +313,9 @@ async function uploads(files) {
 
 // ---- events ----------------------------------------------------------------------------------------------------
 document.onclick = e => {
-  const b = e.target.closest('button[data-a]'), r = e.target.closest('tr[data-id]')
+  const b = e.target.closest('button[data-a]'), r = e.target.closest('tr[data-id]'), g = e.target.closest('tr[data-reg]')
   if (b) return action(b.dataset.a, b.dataset.n, b)
+  if (g) { S.regSel = g.dataset.reg; S.expanded = true; render(); if (innerWidth <= 980) $('aside')?.scrollIntoView({ block: 'nearest' }); return }
   if (r) { S.sel = r.dataset.id; S.expanded = true; render(); if (innerWidth <= 980) $('aside')?.scrollIntoView({ block: 'nearest' }) }
 }
 document.oninput = e => {
@@ -292,6 +325,8 @@ document.oninput = e => {
 document.onchange = e => {
   const { id, value } = e.target
   if (id === 'upload') return uploads([...e.target.files])
+  if (id === 'txu') return e.target.files[0] && hostUpdate(e.target.files[0])
+  if (id === 'regfilter') { S.regFilter = value; return render() }
   if (id === 'drive') { S.vol = S.path = value; S.list = null; return refresh() }
   if (id === 'boot') act('web.menu.boot', { mode: value, rev: S.menu.rev }, 'Power on: ' + value)
 }
@@ -351,7 +386,7 @@ on('conn', ({ was, now }) => { if (now === 'online') { if (was === 'away') toast
 on('hello', () => render())
 on('auth', () => { S.menu = S.vols = S.list = null; if (net.token) refresh(); render() })
 on('grant', () => render())
-on('snap', m => { if (!dialog.open && m.rev !== lastRev) { lastRev = m.rev; later() } render() })
+on('snap', m => { if (!dialog.open && m.rev !== lastRev) { lastRev = m.rev; later() } render(); poll() })
 on('toast', m => toast(m.text))
 on('closed', () => later())
 document.addEventListener('visibilitychange', () => { if (!document.hidden) probe() })

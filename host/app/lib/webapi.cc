@@ -141,6 +141,33 @@ int webapi_icon(const WebSnapshot *s, const char *query, uint8_t *out, uint32_t 
     return g_fs->icon(s->path[i], out, tag) ? 2048 : 0;
 }
 
+int webapi_model(const WebSnapshot *s, int kind, const char *query, char *out, int cap, int *status)
+{
+    char path[WEB_PATH_MAX + 8];
+    path[0] = 0;
+    if (!g_fs || !g_fs->model) {
+        return fail(out, cap, status, 503, "This host does not offer that.");
+    }
+    if (kind == 2) {                                              // a core file of the boot menu: the ROM needs are read from the file itself
+        char id[16], want[16];
+        const int i = webapi_qfield(query, "id", id, sizeof(id)) && id[0] == 'e' ? atoi(id + 1) : -1;
+        if (i < 0 || i >= s->n) {
+            return fail(out, cap, status, 404, "That entry is not in the list.");
+        }
+        webapi_make_id(i, s->path[i], want);
+        if (strcmp(id, want)) {
+            return fail(out, cap, status, 404, "That entry is not in the list any more.");
+        }
+        snprintf(path, sizeof(path), "%s", s->path[i]);
+        query = path;
+    }
+    int n = 0;
+    if (!g_fs->model(kind, query, out, cap, status, &n)) {
+        return fail(out, cap, status, 503, "The board is busy; try again in a moment.");
+    }
+    return n;
+}
+
 int webapi_volumes(char *out, int cap, int *status)
 {
     if (!g_fs) {

@@ -8,6 +8,7 @@
 #include "keyboard.h"
 #include "webfsops.h"
 #include "webfile.h"
+#include "svcjson.h"
 #include "coretouch.h"
 #include "host_core_txp.h"
 
@@ -98,11 +99,17 @@ WebPend g_webq;
 // T360 B/2: a copy or a move the page asked for: planned (and answered) in the intent, run by the UI loop after the reply (hostapi_pass), as a job of the service
 struct WebJob {
     bool pending, move, replace;
+    int reg;                               // 1 install, 2 download, 3 remove, 4 update all (the page's F5), 5 host update of a .txu (addpath)
+    char regid[56], regmedium[16];
     bool add;                              // not a copy: the entry at `addpath` goes into the boot menu (the SHA-256 of a large core takes seconds, so it is a job, not part of the intent)
     char addpath[220];
     FoPlan plan;
 };
 WebJob g_wjob;
+const HostWebModel *g_wm;                  // T360: the page's reads and actions on the host's models (hostdomain.h), set by the app
+bool g_revoke_pending;                     // the page's "remove all web access" was answered yes: done in hostapi_pass, outside the service's answer
+uint32_t g_reg_last;                       // when the page last asked for the registry (hostapi_pass lets the client go after a quiet time)
+bool (*g_job_tick)(const char *);          // the screen's line between the chunks of a job (hostapi_set_job_tick)
 bool g_key_local = true;                   // the key the screen handles now came from the board
 
 const HostDecl &D() { return host_decl(); }
@@ -1103,10 +1110,166 @@ public:
         return true;
     }
 
+    // The page's questions of the registry and of F8: asked once on the service (the page and the board show it), the yes runs it (a job, or at once).
+    bool web_ask(UicReply *r, int kind, const char *text, const char *arg)
+    {
+        if (g_pend.used || g_webq.used || g_svc.q_open) {
+            r->r = UR_BUSY;
+            snprintf(r->why, sizeof(r->why), "a confirmation is open already");
+            return false;
+        }
+        UicQuestion q;
+        memset(&q, 0, sizeof(q));
+        snprintf(q.text, sizeof(q.text), "%s", text);
+        snprintf(g_webq.ask, sizeof(g_webq.ask), "%s", text);
+        snprintf(g_webq.path, sizeof(g_webq.path), "%s", arg ? arg : "");
+        g_webq.kind = kind;
+        g_webq.shown = false;
+        g_webq.used = true;
+        q.destructive = true;
+        snprintf(q.def, sizeof(q.def), "no");
+        q.timeout_ms = 60000;
+        if (!uic_ask(&g_svc, q, r->q)) {
+            g_webq.used = false;
+            r->r = UR_BUSY;
+            snprintf(r->why, sizeof(r->why), "a question is open already");
+            return false;
+        }
+        r->r = UR_ASKED;
+        return true;
+    }
+
+    // web.reg.install|download|remove|all|close {id, medium}: the page's F5 (host_core_dl: the same client and rules as the board's F5).
+    bool web_reg_op(const UicIntent &in, UicReply *r)
+    {
+        const char *op = in.item + 8;
+        if (!g_wm || !g_wm->reg_act) {
+            r->r = UR_GONE;
+            snprintf(r->why, sizeof(r->why), "This host does not offer that.");
+            return true;
+        }
+        if (!strcmp(op, "close")) {
+            if (!(g_wm->view_busy && g_wm->view_busy()) && !g_flow_on) {
+                g_wm->reg_close();
+            }
+            r->r = UR_TAKEN;
+            return true;
+        }
+        if (strcmp(owner(), "menu") || g_dlg.kind != DK_NONE || g_flow_on || g_wjob.pending || (g_wm->view_busy && g_wm->view_busy())) {
+            r->r = UR_BLOCKED;
+            snprintf(r->why, sizeof(r->why), "The board is busy with something else: finish it there first.");
+            return true;
+        }
+        if (busy_reading(r)) {
+            return true;
+        }
+        char id[56] = "", med[16] = "", msg[200];
+        jget(in, "id", id, sizeof(id));
+        jget(in, "medium", med, sizeof(med));
+        const bool all = !strcmp(op, "all");
+        if (!all && !g_wm->reg_name(id)[0]) {
+            r->r = UR_GONE;
+            snprintf(r->why, sizeof(r->why), "That row is not in the list any more. It is read again.");
+            return true;
+        }
+        g_reg_last = g_plat.now_ms ? g_plat.now_ms() : 0;
+        if (!strcmp(op, "remove")) {
+            if (!g_wm->reg_can_remove(id)) {
+                r->r = UR_REFUSED;
+                snprintf(r->why, sizeof(r->why), "That core is not installed from this registry.");
+                return true;
+            }
+            char t[140];
+            snprintf(t, sizeof(t), "Remove %s from the board? Its folder with ROMs and saves stays.", g_wm->reg_name(id));
+            web_ask(r, 2, t, id);
+            return true;
+        }
+        if (all) {
+            const int n = g_wm->reg_updates();
+            if (!n) {
+                r->r = UR_REFUSED;
+                snprintf(r->why, sizeof(r->why), "Nothing to update.");
+                return true;
+            }
+            char t[100];
+            snprintf(t, sizeof(t), "Update %d core%s from the registry?", n, n == 1 ? "" : "s");
+            web_ask(r, 3, t, "");
+            return true;
+        }
+        const int what = !strcmp(op, "download") ? 2 : 1;
+        if (g_wm->reg_act(id, 0, med, msg, sizeof(msg)) == 2) {          // the home medium is not known: the page asks which
+            r->r = UR_REFUSED;
+            snprintf(r->why, sizeof(r->why), "home:%s", msg);
+            return true;
+        }
+        g_wjob.reg = what;
+        g_wjob.add = false;
+        snprintf(g_wjob.regid, sizeof(g_wjob.regid), "%s", id);
+        snprintf(g_wjob.regmedium, sizeof(g_wjob.regmedium), "%s", med);
+        g_wjob.pending = true;
+        r->r = UR_TAKEN;
+        return true;
+    }
+
+    // web.sys.power {off}, web.sys.revoke, web.sys.update {path}: F8's actions; the first two ask.
+    bool web_sys_op(const UicIntent &in, UicReply *r)
+    {
+        const char *op = in.item + 8;
+        if (strcmp(owner(), "menu") || g_dlg.kind != DK_NONE || g_flow_on || g_wjob.pending) {
+            r->r = UR_BLOCKED;
+            snprintf(r->why, sizeof(r->why), "The board is busy with something else: finish it there first.");
+            return true;
+        }
+        if (!strcmp(op, "power")) {
+            char off[8];
+            const bool o = jget(in, "off", off, sizeof(off)) && !strcmp(off, "true");
+            web_ask(r, o ? 5 : 4, o ? "Power off the board? The page will not answer until it is switched on again." : "Power cycle the board? It starts again from the power-on state.", "");
+            return true;
+        }
+        if (!strcmp(op, "revoke")) {
+            web_ask(r, 6, "Remove all web access? Every browser has to ask for access again.", "");
+            return true;
+        }
+        if (!strcmp(op, "update")) {
+            char p[220], np[220];
+            const char *why = "";
+            int st = jget(in, "path", p, sizeof(p)) ? webfile_check(p, np, sizeof(np), &why) : 400;
+            FoStat fst;
+            const size_t l = st ? 0 : strlen(np);
+            if (!st && (l < 5 || strcasecmp(np + l - 4, ".txu"))) {
+                st = 400;
+                why = "That is not an update file (.txu).";
+            } else if (!st && (!hostfs_fo()->stat(np, &fst) || fst.dir)) {
+                st = 404;
+                why = "That file is not there.";
+            }
+            if (st || !g_wm || !g_wm->update_run) {
+                r->r = st == 404 ? UR_GONE : UR_BAD;
+                snprintf(r->why, sizeof(r->why), "%s", st ? why : "This host does not offer that.");
+                return true;
+            }
+            g_wjob.reg = 5;
+            g_wjob.add = false;
+            snprintf(g_wjob.addpath, sizeof(g_wjob.addpath), "%s", np);
+            g_wjob.pending = true;
+            r->r = UR_TAKEN;
+            return true;
+        }
+        r->r = UR_GONE;
+        snprintf(r->why, sizeof(r->why), "no such action: %s", in.item);
+        return true;
+    }
+
     bool web_op(const UicIntent &in, UicReply *r)
     {
         if (!strncmp(in.item, "web.fs.", 7)) {
             return web_fs_op(in, r);
+        }
+        if (!strncmp(in.item, "web.reg.", 8)) {
+            return web_reg_op(in, r);
+        }
+        if (!strncmp(in.item, "web.sys.", 8)) {
+            return web_sys_op(in, r);
         }
         if (strncmp(in.item, "web.menu.", 9)) {
             return false;
@@ -1495,6 +1658,32 @@ public:
             hostapi_note("Deleted.", false);
             return;
         }
+        if (g_webq.used && g_webq.kind >= 2) {                  // T360: the registry's remove and update all, F8's power and revoke
+            const int k = g_webq.kind;
+            g_webq.used = false;
+            if (!yes) {
+                hostapi_note("Cancelled. Nothing was changed.", false);
+                return;
+            }
+            if (k == 2 || k == 3) {
+                g_wjob.reg = k == 2 ? 3 : 4;
+                g_wjob.add = false;
+                snprintf(g_wjob.regid, sizeof(g_wjob.regid), "%s", g_webq.path);
+                g_wjob.regmedium[0] = 0;
+                g_wjob.pending = true;
+            } else if (k == 4 || k == 5) {
+                const char *why = "";
+                if (!g_wm || !g_wm->power || !g_wm->power(k == 5, &why)) {
+                    hostapi_note(why && why[0] ? why : "The board did not power off.", true);
+                } else {
+                    hostapi_note(k == 5 ? "Power off requested." : "Power cycle requested.", false);
+                }
+            } else if (k == 6) {
+                hostapi_note("All web access is removed.", false);
+                g_revoke_pending = true;                        // after the answer is done: the service's lock is not taken inside it
+            }
+            return;
+        }
         if (g_webq.used) {
             g_webq.used = false;
             const int i = yes ? webapi_find(&hc_cfg(), g_webq.id) : -1;
@@ -1624,7 +1813,6 @@ void hostapi_bind_model(HostModel *model)
 }
 
 // T360 B/2: the copy or move the page asked for runs here, after the intent was answered: a job of the service with its progress, cancelable; the result is its end note.
-static bool (*g_job_tick)(const char *);
 void hostapi_set_job_tick(bool (*tick)(const char *text)) { g_job_tick = tick; }
 // One call per chunk: the number for the page, a line for the board's own screen, and a pass of the service in between (hostapi_pump) so a cancel from either side lands.
 static void job_slice(const char *what, uint64_t done, uint64_t total, bool move)
@@ -1660,11 +1848,17 @@ static void web_add_run(const char *path)
     hostapi_note(ok ? "Added to the boot menu." : (msg[0] ? msg : "Not added."), !ok);
 }
 
+static void web_reg_run(const WebJob &j);
 static void web_job_run()
 {
     WebJob j = g_wjob;
     g_wjob.pending = false;
     g_wjob.add = false;
+    g_wjob.reg = 0;
+    if (j.reg) {
+        web_reg_run(j);
+        return;
+    }
     if (j.add) {
         web_add_run(j.addpath);
         return;
@@ -1704,10 +1898,201 @@ static void web_job_run()
     hostapi_note(t, st != 0 && st != 423);
 }
 
+
+// ---- T360: the page's reads of the models (hostdomain.h HostWebModel) ---------------------------------------------------------------------------------------------
+void hostapi_set_web_model(const HostWebModel *m) { g_wm = m; }
+
+static int web_err(char *out, int cap, int *status, int code, const char *why)
+{
+    *status = code;
+    int p = 0;
+    return json_put(out, cap, &p, "{\"error\":%d,\"why\":", code) && json_put_string(out, cap, &p, why) && json_put(out, cap, &p, "}") ? p : -1;
+}
+
+// The settings of the host as its own declaration lists them (hostdecl.h ITEMS) with the model's field values: the page groups them by page id and lists them in declared order.
+static int web_settings_json(char *out, int cap, int *status)
+{
+    const HostDecl &d = D();
+    int p = 0;
+    bool ok = json_put(out, cap, &p, "{\"items\":[");
+    bool first = true;
+    for (int i = 0; ok && i < d.nitems; i++) {
+        const HItem &it = d.items[i];
+        char id[UIC_ID_MAX + 1];
+        hd_item_id(it, id, sizeof(id));
+        HField f;
+        memset(&f, 0, sizeof(f));
+        g_m->field(it.field, &f);
+        ok = json_put(out, cap, &p, "%s{\"id\":", first ? "" : ",") && json_put_string(out, cap, &p, id) && json_put(out, cap, &p, ",\"page\":") && json_put_string(out, cap, &p, it.page) &&
+             json_put(out, cap, &p, ",\"kind\":%d,\"title\":", it.kind) && json_put_string(out, cap, &p, it.title) && json_put(out, cap, &p, ",\"value\":") && json_put_string(out, cap, &p, f.value) &&
+             json_put(out, cap, &p, ",\"help\":") && json_put_string(out, cap, &p, f.help) &&
+             json_put(out, cap, &p, ",\"enabled\":%s,\"visible\":%s,\"on\":%s,\"action\":%s}", f.enabled ? "true" : "false", f.visible ? "true" : "false", f.on ? "true" : "false", it.activate ? "true" : "false");
+        first = false;
+    }
+    ok = ok && json_put(out, cap, &p, "]}");
+    *status = 200;
+    return ok ? p : -1;
+}
+
+static int web_read_now(int kind, const char *q, char *out, int cap, int *status)
+{
+    *status = 200;
+    if (kind == HWR_SETTINGS) {
+        return web_settings_json(out, cap, status);
+    }
+    if (!g_wm) {
+        return web_err(out, cap, status, 503, "This host does not offer that.");
+    }
+    if (kind == HWR_ROMS) {
+        return g_wm->roms_json ? g_wm->roms_json(q, out, cap, status) : web_err(out, cap, status, 503, "This host does not offer that.");
+    }
+    if (kind != HWR_REGISTRY || !g_wm->reg_open) {
+        return web_err(out, cap, status, 404, "No such read.");
+    }
+    if (g_wm->view_busy && g_wm->view_busy()) {
+        return web_err(out, cap, status, 409, "The board shows the Download page: use it there, or leave it, then this page can list the registries.");
+    }
+    char rd[8];
+    const bool read = webapi_qfield(q, "read", rd, sizeof(rd)) && !strcmp(rd, "1");
+    if (read || !g_wm->reg_is_open()) {
+        g_wm->reg_open(read);
+    }
+    g_reg_last = g_plat.now_ms ? g_plat.now_ms() : 0;
+    return g_wm->reg_json(out, cap);
+}
+
+struct WebCall {
+    volatile int state;                    // 0 idle, 1 queued, 2 running, 3 done
+    bool used;                             // a network task owns the slot
+    int kind, n, status;
+    char q[260];
+    char *out;
+    int cap;
+};
+static WebCall g_wc;
+
+static void web_call_service()
+{
+    if (g_wc.state != 1) {
+        return;
+    }
+    g_plat.lock();
+    const bool take = g_wc.state == 1;
+    if (take) {
+        g_wc.state = 2;
+    }
+    g_plat.unlock();
+    if (!take) {
+        return;
+    }
+    g_wc.n = web_read_now(g_wc.kind, g_wc.q, g_wc.out, g_wc.cap, &g_wc.status);
+    g_plat.lock();
+    g_wc.state = 3;
+    g_plat.unlock();
+}
+
+bool hostapi_web_read(int kind, const char *query, char *out, int cap, int *status, int *n)
+{
+    if (!g_up) {
+        *status = 503;
+        return false;
+    }
+    if (g_plat.on_ui && g_plat.on_ui()) {
+        *n = web_read_now(kind, query ? query : "", out, cap, status);
+        return true;
+    }
+    g_plat.lock();
+    if (g_wc.used) {
+        g_plat.unlock();
+        *status = 503;
+        return false;
+    }
+    g_wc.used = true;
+    g_wc.kind = kind;
+    snprintf(g_wc.q, sizeof(g_wc.q), "%s", query ? query : "");
+    g_wc.out = out;
+    g_wc.cap = cap;
+    g_wc.state = 1;
+    g_plat.unlock();
+    const uint32_t t0 = g_plat.now_ms();
+    for (;;) {
+        g_plat.sleep_ms(5);
+        g_plat.lock();
+        const int st = g_wc.state;
+        if (st == 3) {
+            *n = g_wc.n;
+            *status = g_wc.status;
+            g_wc.state = 0;
+            g_wc.used = false;
+            g_plat.unlock();
+            return true;
+        }
+        if (st == 1 && g_plat.now_ms() - t0 > 6000) {          // the UI task has not started it (a long job): the call is withdrawn
+            g_wc.state = 0;
+            g_wc.used = false;
+            g_plat.unlock();
+            *status = 503;
+            return false;
+        }
+        g_plat.unlock();
+    }
+}
+
+// The registry's progress for the page's job: the bytes as the job's number, a line on the board's screen, a pass of the service; a cancel from either side ends the download.
+static bool web_reg_prog(uint32_t done, uint32_t total, const char *title)
+{
+    hostapi_flow_progress(total ? (int)((uint64_t)done * 100 / total) : 0, 100, title);
+    char t[96];
+    snprintf(t, sizeof(t), "%s: %d %%  (ESC cancels)", title, total ? (int)((uint64_t)done * 100 / total) : 0);
+    if (g_job_tick && g_job_tick(t)) {
+        hostapi_pump();
+    }
+    return uic_job_cancel_requested(&g_svc, g_flow_id);
+}
+
+static void web_reg_run(const WebJob &j)
+{
+    if (j.reg == 5) {                                    // the host update of an uploaded .txu: its own flow runs on this task and asks at the board
+        if (g_wm && g_wm->update_run) {
+            g_wm->update_run(j.addpath);
+        }
+        return;
+    }
+    if (!g_wm || !g_wm->reg_act) {
+        return;
+    }
+    char title[120], msg[200];
+    const char *nm = j.reg == 4 ? "all cores" : g_wm->reg_name(j.regid);
+    snprintf(title, sizeof(title), "%s %s", j.reg == 3 ? "Removing" : j.reg == 4 ? "Updating" : j.reg == 2 ? "Downloading" : "Installing", nm);
+    if (!hostapi_flow_begin("registry", title, j.reg != 3)) {
+        hostapi_note("Not started: another job is running.", true);
+        return;
+    }
+    g_wm->reg_progress(web_reg_prog);
+    const int r = g_wm->reg_act(j.regid, j.reg, j.regmedium, msg, sizeof(msg));
+    g_wm->reg_progress(0);
+    hostapi_fs_touched();
+    hostapi_flow_end(r == 0, msg[0] ? msg : (r == 0 ? "Done." : "Not done."));
+    hostapi_note(msg[0] ? msg : "Done.", r != 0);
+}
+
+static void web_call_idle()
+{
+    if (g_wm && g_wm->reg_is_open && g_wm->reg_is_open() && g_plat.now_ms && g_plat.now_ms() - g_reg_last > 180000 && !g_wjob.pending && !g_flow_on) {
+        g_wm->reg_close();                                    // the page left F5 or F1 without a word: the client goes back to the heap
+    }
+}
+
 bool hostapi_pass(bool changed)
 {
     if (!g_up) {
         return false;
+    }
+    web_call_service();
+    web_call_idle();
+    if (g_revoke_pending) {
+        g_revoke_pending = false;
+        hostapi_revoke_web_access();
     }
     if (g_wjob.pending && !g_flow_on && !g_in_pump) {
         web_job_run();
@@ -1728,6 +2113,7 @@ void hostapi_pump()
         return;
     }
     g_in_pump = true;
+    web_call_service();
     uic_service(&g_svc);
     g_in_pump = false;
 }

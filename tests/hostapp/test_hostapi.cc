@@ -1178,6 +1178,104 @@ static void web_ops()
     CHECK(op("web.menu.start", "{\"id\":\"e0-0000\"}").r == UR_GONE);
 }
 
+// T360: the page's F5 and F8 through the service: a fake of the app's models (HostWebModel); the questions, the jobs, the bridge from a network task
+static struct { int act_what; std::string act_id, act_med; bool home_needed, powered, power_off, updated; std::string upd_path; bool open, closed; int updates; } W;
+static int w_act(const char *rid, int what, const char *med, char *msg, int n)
+{
+    if (what == 0) {
+        if (W.home_needed && !med[0]) { snprintf(msg, n, "SD,Usb0"); return 2; }
+        return 0;
+    }
+    W.act_what = what; W.act_id = rid; W.act_med = med;
+    snprintf(msg, n, "Installed: /SD/cores/atari.cor");
+    return 0;
+}
+static bool w_open(bool) { W.open = true; return true; }
+static void w_close(void) { W.open = false; W.closed = true; }
+static bool w_is_open(void) { return W.open; }
+static int w_json(char *o, int c) { return snprintf(o, c, "{\"state\":\"list\",\"rows\":[]}"); }
+static bool w_can_rm(const char *id) { return !strcmp(id, "atari@0"); }
+static const char *w_name(const char *id) { return !strcmp(id, "atari@0") ? "Atari" : ""; }
+static int w_updates(void) { return W.updates; }
+static void w_prog(bool (*)(uint32_t, uint32_t, const char *)) { }
+static int w_roms(const char *p, char *o, int c, int *st) { *st = 200; return snprintf(o, c, "{\"path\":\"%s\"}", p); }
+static bool w_power(bool off, const char **) { W.powered = true; W.power_off = off; return true; }
+static bool w_update(const char *p) { W.updated = true; W.upd_path = p; return true; }
+static bool w_busy(void) { return false; }
+static const HostWebModel g_wmodel = { w_busy, w_open, w_close, w_is_open, w_json, w_act, w_can_rm, w_name, w_updates, w_prog, w_roms, w_power, w_update };
+
+static void web_reg_sys()
+{
+    hostapi_set_web_model(&g_wmodel);
+    auto op = [](const std::string &item, const std::string &args) { return submit(("{\"do\":\"op\",\"item\":\"" + item + "\",\"args\":" + args + "}").c_str()); };
+    auto answer = [](const UicReply &r, const char *c) { return submit((std::string("{\"do\":\"answer\",\"q\":\"") + r.q + "\",\"choice\":\"" + c + "\"}").c_str()); };
+    W = {};
+    UicReply r = op("web.reg.install", "{\"id\":\"atari@0\"}");
+    CHECK(r.r == UR_TAKEN && W.act_what == 0);                                     // a job after the reply
+    hostapi_pass(false);
+    CHECK(W.act_what == 1 && W.act_id == "atari@0");
+    CHECK(op("web.reg.install", "{\"id\":\"nobody@0\"}").r == UR_GONE);
+    W.home_needed = true;                                                           // the home medium is not known: the page is told which media there are, nothing runs
+    W.act_what = 0;
+    r = op("web.reg.install", "{\"id\":\"atari@0\"}");
+    CHECK(r.r == UR_REFUSED && !strcmp(r.why, "home:SD,Usb0"));
+    hostapi_pass(false);
+    CHECK(W.act_what == 0);
+    r = op("web.reg.download", "{\"id\":\"atari@0\",\"medium\":\"SD\"}");
+    hostapi_pass(false);
+    CHECK(r.r == UR_TAKEN && W.act_what == 2 && W.act_med == "SD");
+    W.home_needed = false;
+    r = op("web.reg.remove", "{\"id\":\"atari@0\"}");                           // asks; no changes nothing, yes removes
+    CHECK(r.r == UR_ASKED);
+    W.act_what = 0;
+    answer(r, "no");
+    hostapi_pass(false);
+    CHECK(W.act_what == 0);
+    r = op("web.reg.remove", "{\"id\":\"atari@0\"}");
+    answer(r, "yes");
+    hostapi_pass(false);
+    CHECK(W.act_what == 3 && W.act_id == "atari@0");
+    CHECK(op("web.reg.all", "{}").r == UR_REFUSED);                                 // nothing to update
+    W.updates = 3;
+    r = op("web.reg.all", "{}");
+    CHECK(r.r == UR_ASKED);
+    answer(r, "yes");
+    hostapi_pass(false);
+    CHECK(W.act_what == 4);
+    W.closed = false;
+    CHECK(op("web.reg.close", "{}").r == UR_TAKEN && W.closed);
+    // F8: power asks, a no does nothing; the update file must be a .txu that is there; revoke asks
+    r = op("web.sys.power", "{}");
+    CHECK(r.r == UR_ASKED);
+    answer(r, "no");
+    CHECK(!W.powered);
+    r = op("web.sys.power", "{\"off\":\"true\"}");
+    answer(r, "yes");
+    CHECK(W.powered && W.power_off);
+    g_wfs->files["/SD/up/host.txu"] = Bytes(100, 1);
+    g_wfs->files["/SD/up/host.bin"] = Bytes(100, 1);
+    g_wfs->dirs.insert("/SD/up");
+    CHECK(op("web.sys.update", "{\"path\":\"/SD/up/host.bin\"}").r == UR_BAD);
+    CHECK(op("web.sys.update", "{\"path\":\"/SD/up/none.txu\"}").r == UR_GONE);
+    r = op("web.sys.update", "{\"path\":\"/SD/up/host.txu\"}");
+    CHECK(r.r == UR_TAKEN && !W.updated);
+    hostapi_pass(false);
+    CHECK(W.updated && W.upd_path == "/SD/up/host.txu");
+    r = op("web.sys.revoke", "{}");
+    CHECK(r.r == UR_ASKED);
+    // the bridge: the UI task reads directly; a network task queues and the pass answers; the settings list is the declaration with the model's values
+    static char buf[32768];
+    int st = 0, n = 0;
+    CHECK(hostapi_web_read(HWR_REGISTRY, "read=1", buf, sizeof(buf), &st, &n) && st == 200 && std::string(buf, n).find("\"state\":\"list\"") != std::string::npos && W.open);
+    CHECK(hostapi_web_read(HWR_ROMS, "/SD/cores/a.cor", buf, sizeof(buf), &st, &n) && std::string(buf, n) == "{\"path\":\"/SD/cores/a.cor\"}");
+    CHECK(hostapi_web_read(HWR_SETTINGS, "", buf, sizeof(buf), &st, &n) && st == 200 && std::string(buf, n).find("\"id\":\"settings.boot\"") != std::string::npos);
+    g_ui = false;                                                                   // as a network task: queued, the UI task answers inside the wait
+    CHECK(hostapi_web_read(HWR_REGISTRY, "", buf, sizeof(buf), &st, &n) && st == 200 && std::string(buf, n).find("rows") != std::string::npos);
+    g_ui = true;
+    hostapi_set_web_model(0);
+    CHECK(hostapi_web_read(HWR_REGISTRY, "", buf, sizeof(buf), &st, &n) && st == 503);
+}
+
 int main()
 {
     HostApiPlatform plat = { p_lock, p_unlock, p_ui, p_sleep, p_entropy, p_now, p_load, p_save, p_remove };
@@ -1197,6 +1295,8 @@ int main()
     web_ops();
     printf("web file ops\n");
     web_fs_ops();
+    printf("web registry and system ops\n");
+    web_reg_sys();
     printf("token\n");
     token();
     printf("%d checks passed, %d failed\n", g_pass, g_fail);
