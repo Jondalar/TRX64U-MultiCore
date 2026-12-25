@@ -442,6 +442,16 @@ void hc_ui_settings_change(int kind, int dir)
             hc_wiz_open(HCW_PICK);                          // T294 D6, T299 D8: F8 > Setup opens the pick list at any time; the first-start mark is not touched
         }
         break;
+    case SK_WEBREV:
+        if (dir > 0) {                                  // T360: RETURN asks first; nothing runs before the answer
+            const char *q = "Remove all web access? RETURN = yes, <- = no";
+            hc_nav_rw().pw_ask = 8;
+            hc_ui_note(q, HCT_WARN);
+            if (g_env.ask) {
+                g_env.ask(g_env.ctx, q, KEY_RETURN, KEY_ESCAPE);
+            }
+        }
+        break;
     case SK_POWER_CYCLE:
     case SK_POWER_OFF:
         if (dir > 0) {                                  // T305 D2: RETURN / RIGHT asks first; nothing runs before the answer
@@ -594,6 +604,9 @@ void hc_ui_reg_add_open(int open_key)
 
 namespace {
 
+bool (*g_revoke_web)(void);                            // T360: the service's revoke (hostui.cc sets it); null: no service
+void hc_ui_set_revoke(bool (*fn)(void)) { g_revoke_web = fn; }
+
 // T305 D2, S5: RETURN runs what the question asked; every other key ends it, nothing runs
 void power_answer(int act)
 {
@@ -602,6 +615,11 @@ void power_answer(int act)
     hc_ui_power_ask_end();
     if (act != HCA_SET_POWER_YES) {
         hc_ui_note("Not done. Nothing was changed.", HCT_MUTED);
+        return;
+    }
+    if (q == 8) {                                       // T360: every browser asks for the access token again
+        const bool ok = g_revoke_web && g_revoke_web();
+        hc_ui_note(ok ? "All web access is removed." : "There was no web access to remove.", ok ? HCT_OK : HCT_MUTED);
         return;
     }
     if (q == 4 || q == 5 || q == 6 || q == 7) {         // T327 D4: Compact, Delete the core copy; T328 D16: remove a registry; T352: remove a network drive

@@ -5680,6 +5680,7 @@ void hostui_run(void)
 #ifndef HOSTUI_RENDER_TEST
     hostapi_set_version(APP_VERSION_STRING);
     hostapi_set_job_tick(web_job_tick);
+    hc_ui_set_revoke(hostapi_revoke_web_access);
     hostapi_set_web_model(&web_model);
     hostapi_init(hc_model(), hostapi_board_platform());      // T192 D21: the service of the host; its routes are served once the network is up (web_pump)
     webnet_set_service(hostapi_service());

@@ -54,6 +54,7 @@ page settings|System|UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab   
     settings.ftp|FTP service|on, port 21, no password|Switches the FTP file service. Stored in host.cfg; the listener follows at once, a connection that is already open ends with its session.|
     settings.ntp|NTP|on|On: the clock is set from the time servers when a network is up. LEFT/RIGHT: off. Stored in host.cfg.|
     settings.esp|Inspect .cfw/.ue2 for ESP32|open|Looks into a firmware file for its ESP32 image set and version. RETURN opens the File Browser; pick the file there. Reads the file only, writes nothing.|
+    settings.webrevoke|Remove all web access|remove|RETURN asks first, then every browser that was allowed to change this board from its web page has to ask for access again.|
   tab 3|Flash|
     settings.appslot|Application slot|512 clusters (2048 KiB)|The room of the application slot in /Flash/trx: a large core's program must fit. LEFT/RIGHT change it by 64 clusters (256 KiB); stored at once, the slot follows at the next start.|
     settings.protect|Protect Flash from updates|on|On: a large core's start locks the host and its app (flash 0x000000-0x3FFFFF) until power-off. LEFT/RIGHT: off.|
