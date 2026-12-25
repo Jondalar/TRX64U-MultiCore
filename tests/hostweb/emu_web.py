@@ -572,15 +572,15 @@ def run_pairs2(e, pw, usb, P):
     # ---- (h) upload with progress on both, the new file selected; once cancelled at the board ----
     with P.scenario('(h) upload with progress'):
         P.open_folder(base)
-        for how, size in (("finished", 1500000), ("cancelled", 16000000)):
+        for how, size in (("finished", 12000000), ("cancelled", 16000000)):
             nm = "up-%s.bin" % how
             pw.rpc("A", "setInputFiles", "#upload", {"__gen": {"name": nm, "size": size}}, timeout=120)
             seen = until(lambda: board_view(P.board())["hold"] == "upload", 40)
-            time.sleep(1.5)
+            time.sleep(0.3 if how == "finished" else 1.0)
             bv, mm = P.settle(secs=1) if False else (board_view(P.board()), [])
             pv = P.pv("A")
             P.join("h-%s-progress" % how, ["A"])
-            row("(h) upload %s: progress on both" % how, bool(seen) and ("%" in pv["up"] or "Done" in pv["up"]), "board hold %r, page rows %r" % (board_view(P.board())["hold"], pv["up"]))
+            row("(h) upload %s: progress on both" % how, bool(seen) and "%" in pv["up"], "board hold %r, page rows %r" % (board_view(P.board())["hold"], pv["up"]))
             if how == "cancelled":
                 P.key("runstop", 1500)
                 time.sleep(3)
@@ -622,6 +622,7 @@ def run_pairs2(e, pw, usb, P):
             P.join("g-progress", ["A"])
             row("(g) F5 install: progress on both", seen and bool(onpage), "board dl %s" % json.dumps(d)[:200])
             done = until(lambda: next((x for x in e.js("GET", "/v1/web/registry")[1].get("rows", []) if x["id"] == r0["id"]), {}).get("installed"), 400)
+            row("(g) the page's row says it is installed", bool(until(lambda: "Installed" in (P.pw.eval("A", "document.querySelector('tr[data-reg=%s]')?.innerText" % json.dumps(r0["id"])) or ""), 15)), "looked at without a click or a reload")
             P.step("(g) F5 install finished on both", "g-finished", ok=lambda v, b: v["dlg"] == "", secs=60)
             row("(g) the core is installed", bool(done), "%s (%d bytes)" % (r0["name"], r0["size"]))
     # ---- (i) the config overlay: new, auto, rename, delete, both ways (start with is (j)) ----

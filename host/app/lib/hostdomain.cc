@@ -1704,7 +1704,7 @@ static void web_add_slice(uint32_t done, uint32_t total, void *)
     snprintf(step, sizeof(step), "Checking the package (SHA-256), part %d", g_add_part);
     hostapi_flow_progress(pct, 100, step);
     char t[96];
-    snprintf(t, sizeof(t), "Checking the package, part %d: %d %%", g_add_part, pct);
+    snprintf(t, sizeof(t), "Checking the package, part %d: %d %s", g_add_part, pct, "%");
     if (g_job_tick && g_job_tick(t)) {
         hostapi_pump();
     }

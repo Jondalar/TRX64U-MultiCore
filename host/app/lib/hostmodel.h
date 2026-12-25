@@ -14,7 +14,7 @@ enum HMode { HMODE_NORMAL = 0, HMODE_PICK, HMODE_INSPECT };
 // One row of a list source ("entry": the boot menu entries, "file": the File Browser's directory listing).
 struct HRow {
     char ident[96];                       // what the row IS: the id is made from it
-    char title[96], sub[140], badge[28], value[40];
+    char title[120], sub[140], badge[28], value[40];      // title: a line of the Cores and ROMs page (HC_CM_LINE) whole
     char ver[24];                         // T209 D16: an entry's version as the menu shows it (no leading v), "" while unknown
     bool dir, def, startable, enabled, marked;
     int configs;                          // T198 S13: an entry's configs (0 = none)

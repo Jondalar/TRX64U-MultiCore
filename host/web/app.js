@@ -163,7 +163,7 @@ function boardDialog() {
   const m = b?.modal || (sj ? { kind: 'progress', title: sj.title || 'Starting', lines: [sj.step || ''], bar: sj.total ? Math.floor(100 * sj.done / sj.total) : 0, pct: sj.total ? Math.floor(100 * sj.done / sj.total) + ' %' : '', hint: 'RUN/STOP or ← stops the start' } : null)
   if (sj && !net.starting) starting((sj.title || '').replace(/^Starting\s*/i, ''))            // a core started from either side (the list's Start, a key at the board): the page expects the host to leave
   if (!bd) { bd = document.createElement('dialog'); bd.className = 'manager'; bd.id = 'bd'; document.body.append(bd); bd.addEventListener('cancel', e => { e.preventDefault(); const k = net.snap?.modal; board(!k || k.kind === 'overlay' ? { do: 'key', key: 'esc' } : { do: 'back' }) }) }        // an overlay owns the keys: its ESC, not the global back
-  if (!m || b.hold || net.conn !== 'online' || net.taken) { if (bd.open) bd.close(); bdSig = ''; sentTexts.clear(); ownVal = undefined; return }                 // b.hold: the board's page says the browser works on it (the editor, an upload): the page shows that itself
+  if (!m || b.hold || !net.token || net.conn !== 'online' || net.taken) { if (bd.open) bd.close(); bdSig = ''; sentTexts.clear(); ownVal = undefined; return }                 // b.hold: the board's page says the browser works on it (the editor, an upload): the page shows that itself
   const sig = JSON.stringify([m.kind, m.title, m.lines, m.hint, m.msg, m.bar, m.pct, m.sub, m.typed === undefined ? null : 1, m.kind === 'overlay' ? [m.ov, m.rows, m.first, m.total, m.footer, m.masked, m.tone] : m.kind === 'pick' ? [m.armed, m.tone, (b.items || []).map(i => i.title + i.focused + (i.badge || ''))] : ''])
   const typedNow = m.typed ?? ''
   if (sig === bdSig) { takeBoardText(bd.querySelector('input'), typedNow); quietToast(); return }
@@ -635,7 +635,7 @@ let lastRev = 0
 on('conn', ({ was, now }) => { if (now === 'online') { if (was === 'away') toast('The host is back.'); refresh() } else boardDialog(); render() })
 on('hello', () => render())
 on('taken', () => { if (dialog.open) dialog.close(); boardDialog(); render(); if (!net.taken) refresh() })        // T360 D14: another device took the page (the view says so) or this one took it back
-on('auth', () => { S.menu = S.vols = S.list = null; if (net.token) refresh(); render() })
+on('auth', () => { S.menu = S.vols = S.list = null; if (net.token) refresh(); boardDialog(); render() })      // access removed: a question that was open here goes with it
 on('grant', () => render())
 on('snap', m => { syncBoard(); if (m.rev !== lastRev) { lastRev = m.rev; if (waitFor && waitFor.menu === null) { waitFor = null; refresh() } else if (!dialog.open && (S.tabChanged || !S.menu)) later(); S.tabChanged = false }; boardDialog(); render(); poll() })
 on('toast', m => setTimeout(() => net.snap?.dialog || toast(m.text), 300))               // the state that belongs to the note follows it by a moment: a note that a dialog or a panel then shows is not repeated, nor the board's words for its own keys ("DEL again deletes ...") while the question is up

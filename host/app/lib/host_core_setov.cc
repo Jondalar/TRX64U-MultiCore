@@ -250,6 +250,9 @@ void hc_setov_view(HcSetView *v)
             const Setting &s = g_so.d->csettings[-it - 1];
             r.kind = HC_SETROW_HEAD;
             snprintf(r.name, sizeof(r.name), "%s", s.group && s.group[0] ? s.group : "Settings");
+            if (r.name[0] >= 'a' && r.name[0] <= 'z') {
+                r.name[0] -= 'a' - 'A';                                    // a heading: some cores write their groups small
+            }
             continue;
         }
         const Setting &s = g_so.d->csettings[it];

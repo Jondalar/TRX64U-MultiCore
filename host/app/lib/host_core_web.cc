@@ -60,7 +60,9 @@ int hc_web_roms_json(const char *cor_path, char *out, int cap, int *status)
                     present = true;
                 }
                 char one[64];
-                snprintf(one, sizeof(one), "%.*s", len < 63 ? len : 63, s);
+                const int cut = len < 63 ? len : 63;                   // the board's printf has no "%.*s"
+                memcpy(one, s, cut);
+                one[cut] = 0;
                 ok = ok && json_put(out, cap, &p, "%s", first ? "" : ",") && json_put_string(out, cap, &p, one);
                 first = false;
             }

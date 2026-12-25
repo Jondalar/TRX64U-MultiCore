@@ -2830,6 +2830,7 @@ static void rename_set(const HcRenamePage &p)
 static void rn_draw(void *, const HcRenamePage &p, bool first)
 {
     if (first) {
+        lv_obj_move_foreground(rn_root);             // a config's name or a setting's text is typed while the config or settings overlay is up: the entry stands on it, not behind it
         {
             TrxPage page(rn_root);
             trx_entry_head(&rn, 0, p.sub, 0);
@@ -4243,11 +4244,11 @@ static void web_hold_poll(void)
             wh.drawn = t | 1;
         }
     } else if (want == 2 && (!wh.drawn || t - wh.drawn >= 200)) {
-        char l0[140], pct[16];
+        char l0[140], l1[64];
         snprintf(l0, sizeof(l0), "%s", us.name);
         const int bar = us.total ? (int)(us.got * 100 / us.total) : 0;
-        snprintf(pct, sizeof(pct), "%d %%", bar);
-        web_hold_page("Upload from the browser", l0, "The browser sends this file to the folder open here.", "<- or ESC cancels", bar, pct, !wh.drawn);
+        snprintf(l1, sizeof(l1), "%d %s, into the folder open here", bar, "%");          // the firmware's printf has no %% (it prints both)
+        web_hold_page("Upload from the browser", l0, l1, "<- or ESC cancels", bar, "", !wh.drawn);
         wh.drawn = t | 1;
     }
 }

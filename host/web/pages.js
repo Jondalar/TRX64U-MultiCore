@@ -1,7 +1,7 @@
 // The page's F5 (the registry), F8 (the host's rows) and the details of F1 (T360 B). What the host knows comes from /v1/web/registry, /roms and /settings; every change is an intent.
 // `h` is the view helpers of app.js: esc, btn, row, size, S, act, modal, toast, get, call.
 const when = t => t ? new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : ''
-const markName = { '': 'New', installed: 'Installed', update: 'Update', test: 'Test', host: 'Host update', 'no source': 'No registry' }
+const markName = { '': 'New', installed: 'Installed', update: 'Update', test: 'Test', host: 'Host update', 'no source': 'No source' }
 
 // ---- the registry rows ------------------------------------------------------------------------------------------------
 export const regRow = (R, file) => R?.rows?.find(r => r.kind === 'core' && r.id.split('@')[0] === file.replace(/\.cor$/i, '') && r.installed)
@@ -88,11 +88,12 @@ function subView(h) {
   const line = it => {
     const v = esc(it.value || ''), ti = esc(it.title)
     if (it.kind === 'toggle') return row(ti, btn('setgo', it.on ? 'On' : 'Off', it.id, 'start', !it.enabled))
-    if (it.kind === 'text' || it.kind === 'value') return row(ti, `<span>${v || '—'}</span>` + btn('setval', 'Change', it.id, 'start', !it.enabled))
+    if (it.kind === 'text' || it.kind === 'value') return row(ti, `<span class="tools"><span>${v || '—'}</span>${btn('setval', 'Change', it.id, 'start', !it.enabled)}</span>`)
     if (it.kind === 'choice') return row(ti, btn('setgo', (v || '—') + ' ▸', it.id, 'start', !it.enabled))
     return row(ti, `<span>${v || '—'}</span>`)
   }
-  const ops = (s.ops || []).filter(o => o.id.startsWith(pre)).map(o => btn('bop', esc(o.title), o.id, 'start' + (o.destructive ? ' warn' : ''), s.items?.find(i => i.act === o.id)?.enabled === false)).join('')
+  const ops = (s.ops || []).filter(o => o.id.startsWith(pre) && !s.items?.some(i => i.act === o.id && ['toggle', 'choice', 'text', 'value'].includes(i.kind)))      // a row that has the action itself is its button
+    .map(o => btn('bop', esc(o.title), o.id, 'start' + (o.destructive ? ' warn' : ''), s.items?.find(i => i.act === o.id)?.enabled === false)).join('')
   const lines = (s.lines || []).map(l => `<div class="meta">${esc(l)}</div>`).join('')
   return `<div class="systabs">${btn('bback', '◂ System', '', 'start')}<h2>${t}</h2></div>
  <div class="panel"><section>${(s.items || []).map(line).join('') || '<p class="meta">Nothing here.</p>'}${lines ? `<p></p>${lines}` : ''}</section>${ops ? `<section><div class="tools">${ops}</div></section>` : ''}</div>`
@@ -111,10 +112,10 @@ export function sysView(h) {
     if (it.kind === 1) return row(t, btn('setgo', it.on ? 'On' : 'Off', it.id, 'start', !it.enabled))
     if ((it.kind === 3 || it.kind === 2) && it.prev && it.id !== 'settings.hdmi') return row(t, `<span class="tools">${btn('setprev', '◂', it.prev, 'start', !it.enabled)}<span>${v || '—'}</span>${btn('setgo', '▸', it.id, 'start', !it.enabled)}</span>`)
     if (it.kind === 3) return row(t, btn('setgo', (v || '—') + ' ▸', it.id, 'start', !it.enabled))
-    if (it.kind === 2 || it.kind === 4) return row(t, `<span>${v || '—'}</span>` + btn('setval', 'Change', it.id, 'start', !it.enabled))
+    if (it.kind === 2 || it.kind === 4) return row(t, `<span class="tools"><span>${v || '—'}</span>${btn('setval', 'Change', it.id, 'start', !it.enabled)}</span>`)
     return row(t, it.action ? btn('setgo', 'Run', it.id, 'start', !it.enabled) : '')
   }
-  const mine = X.items.filter(it => it.page === 'settings' && it.tab === tab && (it.visible || it.kind === 5))
+  const mine = X.items.filter(it => it.page === 'settings' && it.tab === tab)                       // `visible` is the board's own tab at the moment of the read, `tab` is where the row belongs
   let body = `<div class="panel"><section>${mine.map(line).join('') || '<p class="meta">Nothing on this tab.</p>'}</section></div>`
   if (tab === 1) {                                                 // the network tab also shows the state of the WiFi and the Ethernet (what the board's pages say)
     for (const [p, t] of Object.entries(subTitle)) {

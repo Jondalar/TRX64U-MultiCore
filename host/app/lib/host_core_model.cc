@@ -84,7 +84,7 @@ public:
             const FindState &f = hc_find_state();
             snprintf(o->kind, sizeof(o->kind), "search");
             snprintf(o->title, sizeof(o->title), "Search");
-            snprintf(o->sub, sizeof(o->sub), "%s", f.nhit ? "" : "Nothing found.");
+            snprintf(o->sub, sizeof(o->sub), "%s", f.nhit ? "" : f.q[0] ? "Nothing found." : "Type to search settings, pages and actions");
             o->text = true;
             snprintf(o->typed, sizeof(o->typed), "%s", f.q);
             o->first = f.first;
@@ -93,8 +93,12 @@ public:
                 const FindEntry &e = f.e[f.hit[i]];
                 HostOverlayRow &r = o->row[o->nrows++];
                 snprintf(r.name, sizeof(r.name), "%s", e.label ? e.label : "");
-                snprintf(r.value, sizeof(r.value), "%s%s%s", e.why ? e.why : (e.value ? e.value : ""), (e.path && e.path[0]) ? "  " : "", e.path ? e.path : "");
+                snprintf(r.value, sizeof(r.value), "%s%s%s", e.path ? e.path : "", e.path && e.path[0] && e.value && e.value[0] ? "   " : "", e.value ? e.value : "");
                 r.focused = i == f.sel;
+                if (r.focused && e.why) {                       // why the row cannot be used: one line under the list, as the board shows it
+                    snprintf(o->msg, sizeof(o->msg), "%s", e.why);
+                    o->tone = HCT_WARN;
+                }
                 r.enabled = !e.why;
                 r.act = r.enabled ? 2 : 0;
             }
