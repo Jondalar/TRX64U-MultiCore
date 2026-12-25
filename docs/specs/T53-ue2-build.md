@@ -1,6 +1,6 @@
 # T53 — Ultimate 64 Elite II (XC7A100T) build
 
-**Status:** LIFTED (Alex, 2026-11-20, translated: "T53 is lifted - we are seeing 100T machines at the users right now. REMEMBER: we have to prepare for it! The emulator should build it too. As soon as we can test a 100T bitstream we have to adapt the structures to 50T+100T, universal packages so to speak"). Until then: ue2emu builds the 100T machine (its S46/S47, ordered 2026-11-20); the packages, the updater and the `.txu` stay 50T until a 100T bitstream can be tested. History: placeholder (Alex, 2026-11-01: "that is only a placeholder until we know the 100T geometry ... that only comes with the C77 board, which comes out from February or so"): stage `bit-ue2` stays; no board has a 100T yet. **2026-11-15 sync:** the stage still exists, but in this repository it builds the host, not `designs/c64_basic` (which is not here): `ci/bitstream.sh ue2` (part xc7a100tfgg484-1, `_100t` files, on dispatch with ue2, tag or release/* branch, `ci/children.txt:28`); §1 and §2 describe the old monolith build and are history. Spec body records the task as dropped (Alex 2026-10-04, ADR-0015) and TODO.md has no T53 row. Spec 2026-10-03, branch `t53-ue2` (on top of `t31-ci`). **Task:** TODO.md T53 (M1, RC item).
+**Status:** BUILDING on branch `t53-100t` (Alex, 2026-12-25; a tester with a 100T board and a USB-Blaster is there): section 8 is the work. Before: LIFTED (Alex, 2026-11-20, translated: "T53 is lifted - we are seeing 100T machines at the users right now. REMEMBER: we have to prepare for it! The emulator should build it too. As soon as we can test a 100T bitstream we have to adapt the structures to 50T+100T, universal packages so to speak"). Until then: ue2emu builds the 100T machine (its S46/S47, ordered 2026-11-20); the packages, the updater and the `.txu` stay 50T until a 100T bitstream can be tested. History: placeholder (Alex, 2026-11-01: "that is only a placeholder until we know the 100T geometry ... that only comes with the C77 board, which comes out from February or so"): stage `bit-ue2` stays; no board has a 100T yet. **2026-11-15 sync:** the stage still exists, but in this repository it builds the host, not `designs/c64_basic` (which is not here): `ci/bitstream.sh ue2` (part xc7a100tfgg484-1, `_100t` files, on dispatch with ue2, tag or release/* branch, `ci/children.txt:28`); §1 and §2 describe the old monolith build and are history. Spec body records the task as dropped (Alex 2026-10-04, ADR-0015) and TODO.md has no T53 row. Spec 2026-10-03, branch `t53-ue2` (on top of `t31-ci`). **Task:** TODO.md T53 (M1, RC item).
 **Shares with:** T31 (the pipeline stage `bit-ue2`), T49 (the update package carries both bitstreams),
 T15 (boot ROM picks the app address by FPGA type), T50 (updater picks the bitstream).
 Evidence: Gideon's public constraints (GitHub issue 615, copy in the tools fork `pinmap/c64u_gideon_issue615.xdc`),
@@ -113,13 +113,71 @@ which the design does not use.
 Earlier failed 100T runs on the CI branch (353, 355) were not a 100T problem: `t31-ci` did not yet read `TRX_PART`
 and `TRX_BUILD`, so Vivado built the 50T design and the stage then found no `build_100t/c64_basic.bit` and failed.
 
+## 8. The first 100T package (2026-12-25)
+
+A tester has an XC7A100T board and a USB-Blaster. Alex (translated): "can we do something to test from a program whether the board has the
+same xdc", "then build a 100T version of the host", "make our blaster and recovery scripts work with the 100T too".
+
+### 8.1 Decisions
+
+- **D1 (Alex, 2026-12-25, translated):** "Let us make a test installer. 1) test install (your dry run) 2) install (really writing). Then it
+  takes only one pass at his place."
+- **D2 (Claude, told to Alex the same day, open to change):** "Install" is offered only after "Test install" passed in the same session and the backup of the
+  whole flash on a USB stick or SD card was read back and is right. Before the first run on a real board a USB-Blaster is needed as the way back.
+
+### 8.2 What was measured (Commodore's official 1.2.1 update, `c64u_v1.2.1.ue2`, sha256 62fa562a...)
+
+- It holds two bitstreams of one design (`u64_mk2_artix`, Vivado 2024.1): `7a50tfgg484`, 2,192,012 bytes, and `7a100tfgg484`, 3,825,788 bytes.
+- The I/O settings of both, decoded with Project X-Ray: the 250 I/O balls of the 50T have the same settings on the 100T, down to the raw feature
+  set of each ball; 248 are used, the same ones. The 35 more balls of the 100T (bank 13) are not used. This does not show which signal a
+  ball carries: two swapped balls with equal settings would not be seen. The GTP balls are not in this comparison; section 2 has them.
+- Flash map of the 100T, in the flash table of its application (and `0x3C0000` in the updater's code):
+
+| Region | 50T | 100T |
+|---|---|---|
+| Bitstream | 0x000000, 0x220000 bytes | 0x000000, 0x3C0000 bytes |
+| Application | 0x220000, 0x1E0000 bytes | 0x3C0000, 0x1C0000 bytes |
+| Flash drive | 0x400000, 0xBE8000 bytes | 0x580000, 0xA68000 bytes |
+| Settings | 0xFE8000 | 0xFE8000 |
+
+- Ours on the 100T, by the same distances below the application as `bootrom.c` uses: recovery program 0x380000, guard record 0x3BF000. The host
+  bitstream has to end below 0x380000, so it must be compressed (an uncompressed one is 0x3A607C bytes).
+- The host application of 0.3.8 is 1,745,752 bytes; the 100T slot takes 1,834,996. 89,244 bytes are left (#497, the packed host application).
+
+### 8.3 Scenarios
+
+| # | Scenario | Proof |
+|---|---|---|
+| S1 | "Test install" on a 100T under Commodore's firmware shows the FPGA type, flash chip, the installed bitstream's part and whether it is the 100T bitstream of 1.2.1, and writes nothing to the flash. | ue2emu, 100T machine: flash image before = after; board |
+| S2 | It writes a backup of all 16 MB to a medium, reads it back and compares it. Without a medium with room it stops and says so. | ue2emu; board |
+| S3 | It checks the package (sums, IDCODE of the bitstream, sizes against the slots of this FPGA) and shows each region it would write. | ue2emu with a good and a damaged package |
+| S4 | "Install" cannot be chosen before S1-S3 passed in this session. | ue2emu |
+| S5 | "Install" writes bitstream, recovery program, record and application to the addresses of the running FPGA, reads them back; the host starts. | ue2emu 100T and 50T; board |
+| S6 | A 50T installs exactly as before; a package without a bitstream for the running FPGA writes nothing. | ue2emu 50T; byte comparison of the flash with today's installer |
+| S7 | Host and boot ROM on the 100T: start from flash, guard, recovery program, own update by `.txu`, all at the 100T addresses. | `host/sim/flash_boot` type 3; ue2emu 100T; board |
+| S8 | Way back: the backup of S2 goes back by the USB-Blaster with one script, which finds the FPGA by its IDCODE and refuses a file for the other one. | dry run without a cable; board |
+
+### 8.4 Work
+
+- **P1 Installer** (`update_trx.cc`, `make_update.sh`): region table by FPGA type instead of the fixed macros, the two menu items, the whole-flash backup.
+- **P2 Host**: `flashfw.h` regions by FPGA type (update, restore, guard, recovery program, health page), `txu` and `cor_pack` for the second IDCODE,
+  size check of the application against the 100T slot; boot ROM: application limit 0x1C0000 - 12 on the 100T, and the stamp search, which stops at
+  0x220000 today, over the whole 100T bitstream slot.
+- **P3 Bitstream**: the host for `xc7a100tfgg484-1` (`ci/bitstream.sh ue2`), type 3, WNS >= 0, file below 0x380000.
+- **P4 Cable**: backup, restore and load script for both FPGAs; manual section 14.6 for both.
+
+### 8.5 Not in this step
+
+- Cores for the 100T: each needs a build of its own. The first package is the host alone; a 50T core is refused on a 100T (T239.4.4 S10).
+- No release: a test package for named testers.
+
 ## Status and history
 
 The TODO.md table is an overview only; the row detail lives here (convention at the top of TODO.md). Decisions of Alex that apply project-wide are in docs/adr/.
 
 T53: UE2 build (XC7A100T) as a second CI bitstream
 
-Milestone M2, status 📅 (lifted 2026-11-20; was ✖, dropped). Open (one line, as in the TODO table): Lifted 11-20 (Alex); emu builds 100T (S46/S47); structures once a 100T bitstream can be tested
+Milestone M2, status 📝 (building since 2026-12-25; lifted 2026-11-20; was ✖, dropped). Open (one line, as in the TODO table): Building on `t53-100t` (section 8): installer, host regions, 100T bitstream, cable scripts
 
 Decisions: [ADR-0015 No 100T and no public release; T53 dropped](../adr/0015-no-100t-no-public-release.md); [ADR-0004 M1 release candidate for TREX-internal testers](../adr/0004-m1-release-candidate-internal-testers.md).
 
