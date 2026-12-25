@@ -190,6 +190,36 @@ def main():
         return
     row("boot", True, "hello answered by the host application in the emulator")
     time.sleep(2)
+    # the page itself: the index and every file it names, one after the other and then six at once (a browser opens several connections)
+    st, idx, hd = e.http("GET", "/")
+    import re, concurrent.futures as cf
+    import gzip
+    try:
+        idx = gzip.decompress(idx)
+    except OSError:
+        pass
+    ver = re.search(rb'<base href="/w/([0-9a-f]+)/">', idx)
+    names = ["style.css", "client.js", "app.js", "pages.js", "brand.ttf"]
+    seq = []
+    for n in names:
+        t0 = time.time()
+        try:
+            s2, b2, h2 = e.http("GET", "/w/%s/%s" % (ver.group(1).decode() if ver else "x", n), headers={"Accept-Encoding": "gzip"})
+        except Exception as ex:
+            s2, b2, h2 = repr(ex), b"", {}
+        seq.append("%s %s %d B %.1fs" % (n, s2, len(b2), time.time() - t0))
+    row("the page's files, one by one", st == 200 and all(" 200 " in x for x in seq), "index %s %d B; %s" % (st, len(idx), "; ".join(seq)))
+    def one(n):
+        try:
+            return e.http("GET", "/w/%s/%s" % (ver.group(1).decode() if ver else "x", n), headers={"Accept-Encoding": "gzip"})[0]
+        except Exception as ex:
+            return repr(ex)[:40]
+    with cf.ThreadPoolExecutor(6) as ex:
+        par = list(ex.map(one, names + ["app.js"]))
+    row("the page's files, six at once", all(x == 200 for x in par), "statuses %s" % par)
+    if opt.get("--only-page"):
+        e.stop()
+        return
 
     # ---- grant ----
     st, j = e.js("GET", "/v1/web/menu")
@@ -317,7 +347,7 @@ def main():
         m2 = e.js("GET", "/v1/web/menu")[1]
         r2 = e.op("web.menu.rename", {"id": m2["entries"][0]["id"], "name": "Renamed by the page", "rev": m2["rev"]})
         m3 = e.js("GET", "/v1/web/menu")[1]
-        row("F7 move and rename", m3["entries"][0]["name"] == "Renamed by the page" and m3["entries"][1]["file"] == a["file"], "order now %s" % [(x["file"], x["name"]) for x in m3["entries"]])
+        row("F7 move and rename", m3["entries"][0]["name"] == "Renamed by the page" and m3["entries"][1]["file"] == a["file"], "move %s, rename %s, order now %s" % (r, r2, [(x["file"], x["name"]) for x in m3["entries"]]))
         order_before = [(x["file"], x["name"]) for x in m3["entries"]]
     else:
         row("F7 move and rename", None, "fewer than two cores installed: nothing to move")
@@ -326,6 +356,7 @@ def main():
     st, S = e.js("GET", "/v1/web/settings")
     row("F8 rows", st == 200 and any(i["id"] == "settings.webrevoke" for i in S.get("items", [])), "%d items from the host's declaration" % len(S.get("items", [])))
     row("F1 details: ROM needs", None, "see roms.json")
+    ents = e.js("GET", "/v1/web/menu")[1].get("entries", [])
     if ents:
         st, X = e.js("GET", "/v1/web/roms?id=" + ents[0]["id"])
         json.dump(X, open(os.path.join(OUT, "roms.json"), "w"), indent=1)
@@ -353,7 +384,7 @@ def main():
                 except Exception:
                     gone = True
                     break
-            row("F1 start: the host leaves", r.get("r") == "taken" and gone, "intent %s; the host answered no more as the host: %s" % (r.get("r"), gone))
+            row("F1 start: the host leaves", r.get("r") == "taken" and gone, "intent %s; the host answered no more as the host: %s" % (json.dumps(r)[:200], gone))
             e.png("board-core-running")
             if gone:
                 back = False
@@ -397,7 +428,7 @@ def main():
             st, j = e2.grant("emuwebproof0003")
             m = e2.js("GET", "/v1/web/menu")[1] if e2.tok else {}
             now = [(x["file"], x["name"]) for x in m.get("entries", [])]
-            row("F7 survives a restart", now[:len(order_before)] == order_before, "after the restart %s" % now)
+            row("F7 survives a restart", now[:len(order_before)] == order_before, "grant %s %s; after the restart %s" % (st, str(j)[:120], now))
             e2.png("board-after-restart")
         else:
             row("F7 survives a restart", False, "the second run did not come up")

@@ -467,7 +467,9 @@ static int serve_with(const HttpReq &q, View *v, char *out, int cap, bool *ws)
         }
         int p = 0;
         char *b = out + BODY_AT;
-        if (!(json_put(b, cap - BODY_AT - 1, &p, "{\"ok\":true,\"size\":%llu,\"path\":", (unsigned long long)size) && json_put_string(b, cap - BODY_AT - 1, &p, path) &&
+        char szs[24];
+        snprintf(szs, sizeof(szs), "%llu", (unsigned long long)size);                   // json_put has no 64-bit conversion
+        if (!(json_put(b, cap - BODY_AT - 1, &p, "{\"ok\":true,\"size\":%s,\"path\":", szs) && json_put_string(b, cap - BODY_AT - 1, &p, path) &&
               json_put(b, cap - BODY_AT - 1, &p, "}"))) {
             return -1;
         }

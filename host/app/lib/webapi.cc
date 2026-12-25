@@ -258,8 +258,10 @@ int webapi_list(const char *query, char *out, int cap, int *status)
     int p = 0;
     bool ok = json_put(out, cap, &p, "{\"path\":") && json_put_string(out, cap, &p, path) && json_put(out, cap, &p, ",\"total\":%d,\"items\":[", total);
     for (int i = 0; ok && i < got; i++) {
+        char sz[24];
+        snprintf(sz, sizeof(sz), "%llu", (unsigned long long)e[i].size);                // json_put has no 64-bit conversion
         ok = json_put(out, cap, &p, "%s{\"n\":", i ? "," : "") && json_put_string(out, cap, &p, e[i].name) &&
-             json_put(out, cap, &p, ",\"dir\":%s,\"size\":%llu}", e[i].dir ? "true" : "false", (unsigned long long)e[i].size);
+             json_put(out, cap, &p, ",\"dir\":%s,\"size\":%s}", e[i].dir ? "true" : "false", sz);
     }
     ok = ok && json_put(out, cap, &p, "]}");
     free(e);
