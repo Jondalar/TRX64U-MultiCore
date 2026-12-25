@@ -64,7 +64,7 @@ index b71530a8e..ab6b53497 100644
  
  #endif
 diff --git a/software/application/update_u2p/update_trx.cc b/software/application/update_u2p/update_trx.cc
-index dd46e5c1a..cb966b268 100644
+index dd46e5c1a..d622c056d 100644
 --- a/software/application/update_u2p/update_trx.cc
 +++ b/software/application/update_u2p/update_trx.cc
 @@ -1,13 +1,16 @@
@@ -528,7 +528,15 @@ index dd46e5c1a..cb966b268 100644
      if (tried) {
          return ok;
      }
-@@ -1904,7 +2064,9 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
+@@ -1775,6 +1935,7 @@ struct cfg_entry {
+ static cfg_entry cfg_ent[BOOT_ENTRIES];
+ static int cfg_n;
+ static int cfg_dropped;              // T240 P1: cores that did not fit into the menu
++static int core_wrong_part;                   // T53 S9: .cor files beside the update file that are for the other FPGA
+ static int core_folders, core_folders_failed;   // T240 P3: core folders made or found, and the ones that could not be made
+ 
+ static void cfg_add(const char *name, const char *dir, const char *file, uint32_t size)
+@@ -1904,7 +2065,9 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
      }
      cor_prepare(fl);
      bool have_cor = cplan.ok;
@@ -539,12 +547,11 @@ index dd46e5c1a..cb966b268 100644
          console_print(screen, C_BAD "The old firmware cannot be packed as a .cor:\n  %s\n" C_NORM, cplan.why);
          snprintf(msg, sizeof(msg), "The old firmware cannot be\npacked as a .cor (%s).\nGo on without it?", cplan.why);
          const char *names[] = { " No ", " Yes " };
-@@ -2002,11 +2164,17 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
-         }
+@@ -2003,10 +2166,17 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
          core_folders++;
      }
--    int copied = 0, same = 0, failed = 0;
-+    int copied = 0, same = 0, failed = 0, wrong_part = 0;
+     int copied = 0, same = 0, failed = 0;
++    core_wrong_part = 0;
      for (int i = 0; i < bundle_n; i++) {
          if (bundle[i].is_reg) {                              // written to the flash drive below, after boot.cfg
              continue;
@@ -552,23 +559,23 @@ index dd46e5c1a..cb966b268 100644
 +        char idt[16];
 +        if (cor_part_state(bundle_dir, bundle[i], idt) < 0) {
 +            console_print(screen, C_BAD "%s is for the %s,\nnot for the %s. Not copied.\n" C_NORM, bundle[i].name, idt, rg->name);
-+            wrong_part++;
++            core_wrong_part++;
 +            continue;
 +        }
          char shown[21], label[48];                           // the one line the copy runs on: the name cut to 20 characters
          strncpy(shown, bundle[i].name, 20);
          shown[20] = 0;
-@@ -2048,6 +2216,9 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
+@@ -2048,6 +2218,9 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
          cfg_add(en, cores, bundle[i].name, bundle[i].size);
      }
      console_print(screen, "                                        \rFiles: %d copied, %d same, %d failed\n", copied, same, failed);
-+    if (wrong_part) {
-+        console_print(screen, C_BAD "%d core(s) for another FPGA not copied\n" C_NORM, wrong_part);
++    if (core_wrong_part) {
++        console_print(screen, C_BAD "%d core(s) for another FPGA not copied\n" C_NORM, core_wrong_part);
 +    }
      if (core_folders) {
          console_print(screen, "Core folders: %d, %d could not be made\n", core_folders, core_folders_failed);
      }
-@@ -2187,12 +2358,12 @@ static void show_installed(Flash *fl, uint32_t *axss_out)
+@@ -2187,12 +2360,12 @@ static void show_installed(Flash *fl, uint32_t *axss_out)
      }
      if (restoring) {
          console_print(screen, C_HI "Restore backup " C_NORM "%s:\n  bitstream %s, %d bytes\n  app %d bytes at %08X\n", pkg_id, man->bit_commit,
@@ -584,7 +591,7 @@ index dd46e5c1a..cb966b268 100644
      console_print(screen, "  bitstream %s, app %s\n", man->bit_commit, man->app_commit);
  }
  
-@@ -2203,7 +2374,7 @@ static bool installed_app_marked(Flash *fl)
+@@ -2203,7 +2376,7 @@ static bool installed_app_marked(Flash *fl)
      uint8_t h[12];
      fl->read_linear_addr((int)APP_ADDR, 12, h);
      uint32_t len = get_le32(h + 4), pos = 0;
@@ -593,7 +600,7 @@ index dd46e5c1a..cb966b268 100644
          return false;                                   // an empty or erased slot
      }
      len += 12;
-@@ -2274,15 +2445,408 @@ static void header_line(const char *colour, const char *text)
+@@ -2274,15 +2447,408 @@ static void header_line(const char *colour, const char *text)
      console_print(screen, "%s%s%s\n", colour, sp, text);
  }
  
@@ -1003,7 +1010,7 @@ index dd46e5c1a..cb966b268 100644
          memcpy(pkg_id, man->id, sizeof(man->id));
      } else {
          strcpy(pkg_id, "(damaged)");
-@@ -2304,7 +2868,6 @@ void do_update(void)
+@@ -2304,7 +2870,6 @@ void do_update(void)
      snprintf(line, sizeof(line), "Detected Flash: %s", flash2->get_type_string());
      header_line("\033\024", line);
  
@@ -1011,7 +1018,7 @@ index dd46e5c1a..cb966b268 100644
      const char *fpga_types[] = { "5CEBA2", "5CEBA4", "XC7A50T", "XC7A100T" };
      snprintf(line, sizeof(line), "Detected FPGA Type: %s.", (fpgatype_id < 4) ? fpga_types[fpgatype_id] : "?");
      header_line("\033\024", line);
-@@ -2322,8 +2885,13 @@ void do_update(void)
+@@ -2322,8 +2887,13 @@ void do_update(void)
          user_interface->popup("Not the expected flash (W25Q128). Nothing written.", BUTTON_OK);
          goto off;
      }
@@ -1027,7 +1034,7 @@ index dd46e5c1a..cb966b268 100644
          goto off;
      }
  
-@@ -2337,6 +2905,10 @@ void do_update(void)
+@@ -2337,6 +2907,10 @@ void do_update(void)
          }
          console_print(screen, C_OK "Package OK.\n" C_NORM "\n");
  
@@ -1038,7 +1045,7 @@ index dd46e5c1a..cb966b268 100644
          uint32_t installed_axss;
          show_installed(flash2, &installed_axss);
  
-@@ -2384,7 +2956,7 @@ void do_update(void)
+@@ -2384,7 +2958,7 @@ void do_update(void)
  
          bool app_ok = false, bit_ok = false, cfg_ok = !restore_cfg;
  #if TRX_GUARD_MUTANT == 3
@@ -1047,7 +1054,7 @@ index dd46e5c1a..cb966b268 100644
              write_record(flash2);                           // negative control: the record before the application
          }
  #endif
-@@ -2403,7 +2975,7 @@ void do_update(void)
+@@ -2403,7 +2977,7 @@ void do_update(void)
                      continue;           // never start the bitstream behind a bad application
                  }
  #if TRX_GUARD_MUTANT != 3 && TRX_GUARD_MUTANT != 4
@@ -1056,3 +1063,13 @@ index dd46e5c1a..cb966b268 100644
                      app_ok = false;     // T265 D14: the old record names the old application; with the new one verified it would send the boot ROM to the old recovery copy, so it goes now
                      continue;
                  }
+@@ -2475,6 +3049,9 @@ void do_update(void)
+             if (core_folders) {
+                 console_print(screen, "Core folders: %d, %d could not be made\n", core_folders, core_folders_failed);
+             }
++            if (core_wrong_part) {                            // the line of the copy phase is gone by now
++                console_print(screen, C_BAD "%d core(s) for another FPGA not copied\n" C_NORM, core_wrong_part);
++            }
+         }
+     }
+ 

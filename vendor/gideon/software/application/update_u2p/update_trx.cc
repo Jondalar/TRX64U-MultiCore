@@ -1935,6 +1935,7 @@ struct cfg_entry {
 static cfg_entry cfg_ent[BOOT_ENTRIES];
 static int cfg_n;
 static int cfg_dropped;              // T240 P1: cores that did not fit into the menu
+static int core_wrong_part;                   // T53 S9: .cor files beside the update file that are for the other FPGA
 static int core_folders, core_folders_failed;   // T240 P3: core folders made or found, and the ones that could not be made
 
 static void cfg_add(const char *name, const char *dir, const char *file, uint32_t size)
@@ -2164,7 +2165,8 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
         }
         core_folders++;
     }
-    int copied = 0, same = 0, failed = 0, wrong_part = 0;
+    int copied = 0, same = 0, failed = 0;
+    core_wrong_part = 0;
     for (int i = 0; i < bundle_n; i++) {
         if (bundle[i].is_reg) {                              // written to the flash drive below, after boot.cfg
             continue;
@@ -2172,7 +2174,7 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
         char idt[16];
         if (cor_part_state(bundle_dir, bundle[i], idt) < 0) {
             console_print(screen, C_BAD "%s is for the %s,\nnot for the %s. Not copied.\n" C_NORM, bundle[i].name, idt, rg->name);
-            wrong_part++;
+            core_wrong_part++;
             continue;
         }
         char shown[21], label[48];                           // the one line the copy runs on: the name cut to 20 characters
@@ -2216,8 +2218,8 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
         cfg_add(en, cores, bundle[i].name, bundle[i].size);
     }
     console_print(screen, "                                        \rFiles: %d copied, %d same, %d failed\n", copied, same, failed);
-    if (wrong_part) {
-        console_print(screen, C_BAD "%d core(s) for another FPGA not copied\n" C_NORM, wrong_part);
+    if (core_wrong_part) {
+        console_print(screen, C_BAD "%d core(s) for another FPGA not copied\n" C_NORM, core_wrong_part);
     }
     if (core_folders) {
         console_print(screen, "Core folders: %d, %d could not be made\n", core_folders, core_folders_failed);
@@ -3046,6 +3048,9 @@ void do_update(void)
             }
             if (core_folders) {
                 console_print(screen, "Core folders: %d, %d could not be made\n", core_folders, core_folders_failed);
+            }
+            if (core_wrong_part) {                            // the line of the copy phase is gone by now
+                console_print(screen, C_BAD "%d core(s) for another FPGA not copied\n" C_NORM, core_wrong_part);
             }
         }
     }

@@ -11,14 +11,16 @@
 #         both.cfw      --test-menu, the 50T bitstream and --bitstream2 the 100T one
 #         plain50.cfw   the 50T bitstream, no test menu (this code) old50.cfw  the same built by the code before T53
 #         mut1.cfw mut2.cfw   t100 built with TRX_RO_MUTANT=1 / 2 (negative controls)
+#       --cores <dir>  (optional, S9) with core50.cor and core100.cor, large cores for each part (tools/cor_pack.py --fpga): beside the package on the stick, the XC7A100T installer
+#                      copies core100.cor and says why it does not copy core50.cor
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 U="${UE2EMU_DIR:-$HERE/../../../u64-emulator}"
 BIN="$U/target/release/ue2emu"
-v121="" fix="" out="" pk=""
+v121="" fix="" out="" pk="" cores=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --vendor121) v121="$2"; shift 2 ;; --fix) fix="$2"; shift 2 ;; --out) out="$2"; shift 2 ;; --pkgs) pk="$2"; shift 2 ;;
+    --vendor121) v121="$2"; shift 2 ;; --fix) fix="$2"; shift 2 ;; --out) out="$2"; shift 2 ;; --pkgs) pk="$2"; shift 2 ;; --cores) cores="$2"; shift 2 ;;
     *) echo "emu_t53_100t: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -40,9 +42,10 @@ PY
 
 # emu <name> <caps> <firmware> <flash in> <stick size> <ctl body file>: one run; the stick holds the package <pkg>; leaves $out/<name>/{flash_before.bin,flash_after.bin,usb/,*.png,emu.log}
 emu() {
-  local name="$1" caps="$2" fw="$3" fin="$4" size="$5" body="$6" pkg="${7:-}" d="$out/$1"
+  local name="$1" caps="$2" fw="$3" fin="$4" size="$5" body="$6" pkg="${7:-}" d="$out/$1"; shift 7 2>/dev/null || shift $#
   rm -rf "$d"; mkdir -p "$d/usb"
   [ -z "$pkg" ] || cp "$pkg" "$d/usb/"
+  [ $# -eq 0 ] || cp "$@" "$d/usb/"           # more files beside the package (S9)
   [ -z "${FILL:-}" ] || dd if=/dev/zero of="$d/usb/ZZFILL.DAT" bs=1048576 count=50 2>/dev/null   # a 64 MiB stick with 50 MiB taken: 16.8 MB do not fit
   cp "$fin" "$d/flash_before.bin"; cp "$fin" "$d/flash_after.bin"
   { printf 'wait 20000\nbutton\nwait 2000\nkey return\nwait 2500\nkey down\nkey down\nkey down\nwait 500\nkey return\nwait 3000\nkey return\nwait 2500\nwait 500\nkey return\nwait 3000\nkey return\n'
@@ -210,24 +213,17 @@ png @D@/6_done.png'
 install_body() {   # the test install first (passes), then Install
   cat <<B
 expect-c64 "Test package" 60000
+wait 1500
 key return
 expect-c64 "Press Return" 600000
 key return
 expect-c64 "Install is open" 20000
-wait 300
+wait 1500
 $INSTALL_TAIL
 B
 }
-section "S4 Install cannot be chosen before a Test install passed; S5 then Install writes the 100T regions"
+section "S5 Test install, then Install writes the 100T regions (S4, Install locked, is the next run)"
 emu s5_install100 34E40226 "$v121" "$W/f100.bin" 64M "$(body i <<B
-expect-c64 "Test package" 60000
-key right
-key return
-expect-c64 "has not passed" 20000
-wait 300
-png @D@/1_install_locked.png
-key return
-wait 800
 $(install_body)
 B
 )" "$pk/t100.cfw"
@@ -320,6 +316,37 @@ png @D@/2_mutant_fails.png
 B
 )" "$pk/mut2.cfw"
 if [ "$EF" != 0 ] || ls "$out"/c2_mut2/usb/TRXFL*.BIN > /dev/null 2>&1; then echo "FAIL c2_mut2: a backup that differs from the flash was kept"; fails=$((fails + 1)); else echo "PASS c2_mut2: the read-back compare caught it, FAILED at step 6, no file left"; fi
+
+if [ -n "$cores" ]; then
+section "S9 a .cor of the other part beside the update file is not copied, one for this FPGA is"
+mkdir -p "$W/s9" && cp "$cores/core50.cor" "$W/s9/zzcore50.cor"; cp "$cores/core100.cor" "$W/s9/zzcore100.cor"   # sorted behind the package: the cursor is on it
+emu s9_cores100 34E40226 "$v121" "$W/f100.bin" 64M "$(body r <<B
+expect-c64 "Test package" 60000
+wait 1500
+key return
+expect-c64 "Press Return" 600000
+key return
+expect-c64 "Install is open" 20000
+wait 1500
+key right
+key return
+expect-c64 "leaving the warranty" 150000
+key y
+expect-c64 "really want" 20000
+wait 400
+key y
+expect-c64 "Update OK" 600000
+expect-c64 "for another FPGA not copied" 20000
+wait 1500
+png @D@/1_done_other_part_not_copied.png
+B
+)" "$pk/t100.cfw" "$W/s9/zzcore50.cor" "$W/s9/zzcore100.cor"
+r=0
+ls "$out"/s9_cores100/usb/cores/zzcore100.cor > /dev/null 2>&1 && echo "  ok   zzcore100.cor was copied to cores/" || { echo "  FAIL zzcore100.cor was not copied"; r=1; }
+ls "$out"/s9_cores100/usb/cores/zzcore50.cor > /dev/null 2>&1 && { echo "  FAIL zzcore50.cor was copied"; r=1; } || echo "  ok   zzcore50.cor was not copied"
+$CK installed "$out/s9_cores100/flash_after.bin" --part 100T --bit "$fix/host100.bit" --app "$fix/host.app" --recovery "$fix/recovery_slot.app" --before "$out/s9_cores100/flash_before.bin" || r=1
+verdict "S9 cores of the two parts" $r
+fi
 
 echo; echo "emu_t53_100t: $fails FAIL"
 exit "$fails"
