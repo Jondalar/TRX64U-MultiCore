@@ -11,6 +11,7 @@ Status: PROPOSED, 2026-12-25, asked by Alex (his epic "MultiCore Documentation &
 - D1 (Alex) The website is for people who are interested and for users. Developers find a way out there, to a developer documentation or to git.
 - D2 (Alex) MultiCore, the host, stands in the centre. The cores are pages below it to look things up, kept up to date automatically as far as possible.
 - D3 (Alex) The website describes the newest release only.
+- D4 (Alex) A corrected text goes live at once, without a release. Text about a function that is not released stays with that function until its release.
 
 Proposed structure (coordinating session, not yet decided): what it is - getting started - the host (F1, F3, F5, F7, F8, as at the board) - instructions, one page per task - cores,
 one generated page each - when something does not work - new in this version.
@@ -18,5 +19,5 @@ one generated page each - when something does not work - new in this version.
 Principle proposed: every piece of information has one place; everything else is generated from it.
 
 ## 3. Open
-- Whether a corrected text goes live at once or with the next release.
+- Whether a release waits for missing documentation or only warns.
 - Tooling: AsciiDoc and Antora or Markdown and our own script; LikeC4; how core pages are made from `desc.toml` and the registry; pictures from the emulator.
