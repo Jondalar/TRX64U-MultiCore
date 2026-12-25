@@ -23,7 +23,7 @@ bool webapi_qfield(const char *q, const char *key, char *out, int max);
 
 struct WebFs {
     int (*media)(HostDirEntry *out, int max);                                                       // hostfs_media
-    int (*list)(const char *path, HostDirEntry *out, int max, bool only_bundles, int *total);      // hostfs_list_n
+    int (*page)(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total);      // hostfs_page: constant memory, any folder size
     void (*why)(const char *path, char *out, int n);                                                // hostfs_why
 };
 void webapi_set_fs(const WebFs *fs);
@@ -31,6 +31,6 @@ void webapi_set_fs(const WebFs *fs);
 // Each returns the JSON length, -1 when it does not fit, and sets *status (200, 400, 404, 503: the words are in the JSON `why`).
 int webapi_menu(const WebSnapshot *s, char *out, int cap, int *status);
 int webapi_volumes(char *out, int cap, int *status);
-int webapi_list(const char *query, char *out, int cap, int *status);        // path=, skip=, n= (at most 200)
+int webapi_list(const char *query, char *out, int cap, int *status);        // path=, after= and adir=1 (the last entry of the page before; none: the top), n= (at most 100)
 
 #endif

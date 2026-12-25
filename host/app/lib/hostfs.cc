@@ -1,4 +1,5 @@
 #include "hostfs.h"
+#include "hostpage.h"
 #include "setloc.h"
 #include "discover.h"
 #include "filemanager.h"
@@ -61,6 +62,24 @@ static int list_infos(const char *path, int max, bool only_bundles, int *total, 
         *total = all;
     }
     return n;
+}
+
+namespace {
+void page_visit(void *c, FileInfo &f) { hostpage_add((HostPage *)c, f.lfname, (f.attrib & AM_DIR) != 0, f.size); }
+}
+
+int hostfs_page(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total)
+{
+    Path p;
+    p.cd(path);
+    HostPage x = { after ? after : "", after_dir, out, n, 0, 0 };
+    if (FileManager::getFileManager()->walk_directory(&p, page_visit, &x) != FR_OK) {
+        return -1;
+    }
+    if (total) {
+        *total = x.total;
+    }
+    return x.got;
 }
 
 static HostfsWhy g_why;

@@ -592,6 +592,51 @@ FRESULT FileManager::get_directory(Path *p, IndexedList<FileInfo *> &target, con
     return FR_OK;
 }
 
+FRESULT FileManager::walk_directory(Path *p, void (*visit)(void *ctx, FileInfo &info), void *ctx)
+{
+    lock();
+    PathInfo pathInfo(rootfs);
+    pathInfo.init(p);
+    FRESULT res = find_pathentry(pathInfo, true);
+    if (res != FR_OK) {
+        unlock();
+        return res;
+    }
+    Directory *dir;
+    FileSystem *fs = pathInfo.getLastInfo()->fs;
+    FsHold hold(fs);
+    {
+        RemoteWindow w(this, fs);
+        res = fs->dir_open(pathInfo.getPathFromLastFS(), &dir);
+    }
+    const FRESULT opened = res;
+    FileInfo info(INFO_SIZE);
+    if (res == FR_OK) {
+        while (1) {
+            res = dir->get_entry(info);
+            if (res != FR_OK)
+                break;
+            if ((info.lfname[0] == '.') || (info.attrib & AM_HID))
+                continue;
+            if (private_files[0][0] || private_rule) {
+                mstring one(p->get_path());
+                if (one.length() == 0 || one.c_str()[one.length() - 1] != '/') {
+                    one += "/";
+                }
+                one += info.lfname;
+                if (is_private_name(one.c_str(), one.length())) {
+                    continue;
+                }
+            }
+            visit(ctx, info);
+        }
+        delete dir;
+    }
+    const bool refused = opened != FR_OK && fs->is_remote();
+    unlock();
+    return refused ? opened : FR_OK;
+}
+
 FRESULT FileManager::print_directory(const char *path)
 {
     FileSystem *fs = 0;

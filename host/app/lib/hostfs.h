@@ -49,6 +49,15 @@ bool hostfs_exists(const char *path);
 // The directory entry of one file: size (saturated) and mtime = FAT date << 16 | time, never 0. One stat, no file opened, no listing.
 bool hostfs_stat(const char *path, uint32_t *size, uint32_t *mtime);
 
+// T360: one page of a folder in constant memory, in the order of the host's own listings (folders first, then by name, case ignored). The page starts after the entry (after, after_dir) -
+// "" starts at the top - and holds at most n entries; a folder of any size is read once per page and nothing else is kept. *total = the entries of the folder. -1: it cannot be read.
+struct HostPageEntry {
+    char name[256];
+    bool dir;
+    uint64_t size;
+};
+int hostfs_page(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total);
+
 // T139: the file layer fileops.cc works on, over the FileManager (delete, copy and move in the File Browser).
 FoFs *hostfs_fo(void);
 

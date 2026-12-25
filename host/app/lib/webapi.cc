@@ -177,33 +177,34 @@ bool webapi_qfield(const char *q, const char *key, char *out, int max)
     return false;
 }
 
-#define WEBAPI_PAGE_MAX 200
-#define WEBAPI_WALK_MAX 800          // a page is cut from the first skip + n entries of the folder: what one request may hold (HostDirEntry 80 bytes each)
+#define WEBAPI_PAGE_MAX 100          // an entry of a page is a HostPageEntry (272 bytes): 27 KB at most for the request, freed with it
 
 int webapi_list(const char *query, char *out, int cap, int *status)
 {
-    char raw[220], path[220], v[16];
+    char raw[220], path[220], v[16], after[260];
     if (!g_fs) {
         return fail(out, cap, status, 503, "No files on this host.");
     }
     if (!webapi_qfield(query, "path", raw, sizeof(raw)) || !webapi_path_ok(raw, path, sizeof(path))) {
         return fail(out, cap, status, 400, "That is not a path of a drive.");
     }
-    int skip = webapi_qfield(query, "skip", v, sizeof(v)) ? atoi(v) : 0, n = webapi_qfield(query, "n", v, sizeof(v)) ? atoi(v) : 100;
-    if (skip < 0 || n < 1) {
-        return fail(out, cap, status, 400, "skip and n are counts.");
+    int n = webapi_qfield(query, "n", v, sizeof(v)) ? atoi(v) : 100;
+    after[0] = 0;
+    if (n < 1) {
+        return fail(out, cap, status, 400, "n is a count.");
     }
+    if (webapi_qfield(query, "after", after, sizeof(after)) && !after[0]) {
+        return fail(out, cap, status, 400, "after is the name of the last entry of the page before.");
+    }
+    const bool adir = webapi_qfield(query, "adir", v, sizeof(v)) && !strcmp(v, "1");
     if (n > WEBAPI_PAGE_MAX) {
         n = WEBAPI_PAGE_MAX;
     }
-    if (skip + n > WEBAPI_WALK_MAX) {
-        return fail(out, cap, status, 400, "This folder is too long to page further; use a smaller folder or the FTP port.");
-    }
-    HostDirEntry *e = (HostDirEntry *)NET_ALLOC((skip + n) * sizeof(HostDirEntry));
+    HostPageEntry *e = (HostPageEntry *)NET_ALLOC((size_t)n * sizeof(HostPageEntry));
     if (!e) {
         return fail(out, cap, status, 503, "No memory.");
     }
-    int total = 0, got = g_fs->list(path, e, skip + n, false, &total);
+    int total = 0, got = g_fs->page(path, after, adir, e, n, &total);
     if (got < 0) {
         char why[160];
         g_fs->why(path, why, sizeof(why));
@@ -211,10 +212,10 @@ int webapi_list(const char *query, char *out, int cap, int *status)
         return fail(out, cap, status, strcmp(path, "/") && !path[1] ? 404 : 503, why);
     }
     int p = 0;
-    bool ok = json_put(out, cap, &p, "{\"path\":") && json_put_string(out, cap, &p, path) && json_put(out, cap, &p, ",\"total\":%d,\"skip\":%d,\"items\":[", total > got ? total : got, skip);
-    for (int i = skip; ok && i < got; i++) {
-        ok = json_put(out, cap, &p, "%s{\"n\":", i > skip ? "," : "") && json_put_string(out, cap, &p, e[i].name) &&
-             json_put(out, cap, &p, ",\"dir\":%s,\"size\":%u}", e[i].dir ? "true" : "false", (unsigned)e[i].size);
+    bool ok = json_put(out, cap, &p, "{\"path\":") && json_put_string(out, cap, &p, path) && json_put(out, cap, &p, ",\"total\":%d,\"items\":[", total);
+    for (int i = 0; ok && i < got; i++) {
+        ok = json_put(out, cap, &p, "%s{\"n\":", i ? "," : "") && json_put_string(out, cap, &p, e[i].name) &&
+             json_put(out, cap, &p, ",\"dir\":%s,\"size\":%llu}", e[i].dir ? "true" : "false", (unsigned long long)e[i].size);
     }
     ok = ok && json_put(out, cap, &p, "]}");
     free(e);

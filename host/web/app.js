@@ -64,7 +64,7 @@ async function refresh() {
       if (!entry(S.sel)) S.sel = S.menu.def && entry(S.menu.def) ? S.menu.def : S.menu.entries[0]?.id || ''
     } else if (S.tab === 'F3') {
       if (!S.vols) { S.vols = (await get('/v1/web/fs/volumes')).volumes; S.vol ||= S.vols[0]?.path || '' ; S.path ||= S.vol }
-      if (S.path) S.list = await get('/v1/web/fs/list?path=' + encodeURIComponent(S.path) + '&skip=0&n=100')
+      if (S.path) S.list = await get('/v1/web/fs/list?path=' + encodeURIComponent(S.path) + '&n=100')
     }
     if (mine !== loading) return
     S.error = null
@@ -121,7 +121,7 @@ function filesView() {
   return `<div class="drop">Drop files here to upload to ${esc(S.path || '/')} or <button data-a="upload">Choose files</button><input id="upload" type="file" multiple hidden></div>
  ${ups ? `<div class="panel">${ups}</div><p></p>` : ''}
  <div class="panel">${nav}${items || (L ? '<section>No files here.</section>' : '')}
- ${L && L.skip + L.items.length < L.total ? `<section>${btn('more', 'Load more (' + (L.total - L.skip - L.items.length) + ' left)')}</section>` : ''}</div>
+ ${L && L.items.length < L.total ? `<section>${btn('more', 'Load more (' + (L.total - L.items.length) + ' left)')}</section>` : ''}</div>
  <p><button data-a="mkdir">+ New folder</button></p>`
 }
 
@@ -249,7 +249,7 @@ async function transfer(a, path, to, replace) {
 async function more() {
   const L = S.list
   try {
-    const x = await get('/v1/web/fs/list?path=' + encodeURIComponent(S.path) + '&skip=' + (L.skip + L.items.length) + '&n=100')
+    const x = await get('/v1/web/fs/list?path=' + encodeURIComponent(S.path) + '&after=' + encodeURIComponent(L.items[L.items.length - 1].n) + (L.items[L.items.length - 1].dir ? '&adir=1' : '') + '&n=100')
     L.items = L.items.concat(x.items); L.total = x.total; render()
   } catch (e) { fail(e) }
 }

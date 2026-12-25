@@ -253,8 +253,8 @@ sources `host/web/` and the generator `host/web/build.py` -> `host/app/lib/webui
 **Built since (coordinating session's answers, 2026-12-25; unit-tested, not yet run in the emulator):** upload (`PUT /v1/web/fs/file`: body plan and sink of the shared transport, `.part` then rename, room checked first,
 one at a time, /Flash up to 64 KB, secrets and odd names refused) and download (`GET`, a streamed answer, `NetStream` in `nettransport.h`, default off, the core application is unchanged); the F3 operations as intents
 `web.fs.mkdir|rename|delete|copy|move` (`webfsops.cc`; delete asks, copy and move are a job of the service run by the UI loop after the reply); a question the page raised shows on the board's screen too (S3, `confirm_webq`
-in `hostui.cc`). Size of `hostapp.app` after these: 1783256 bytes, 51740 left of the slot limit.
+in `hostui.cc`). Folders page in constant memory by a cursor (`after`, `adir`; `FileManager::walk_directory`, `hostfs_page`, `hostpage.h`): any size, one read of the folder per page, no cap. Size of `hostapp.app` after these: 1784588 bytes, 50408 left of the slot limit.
 
-**Not built (each a decision with Alex before it is dropped, none is dropped yet):** paged folders beyond the first 800 entries (the walk is capped), add to the boot menu (`web.menu.add`), named configs
+**Not built (each a decision with Alex before it is dropped, none is dropped yet):** add to the boot menu (`web.menu.add`), named configs
 and the core settings (E), registry data and ROM scans (F5/F1 details), F5 and F8 in the page, the F8 row `Remove all web access` on the board, icons (`GET /v1/web/icon`), the board's own
 screen showing a question raised by the page's remove (the page and the service show it), the proof S1-S10 in the emulator.

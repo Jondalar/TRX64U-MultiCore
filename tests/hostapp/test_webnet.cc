@@ -123,24 +123,30 @@ static int fs_media(HostDirEntry *out, int max)
     snprintf(out[1].name, sizeof(out[1].name), "Flash");
     return max < 2 ? max : 2;
 }
-static int fs_list(const char *path, HostDirEntry *out, int max, bool, int *total)
+// a folder of 1000 entries: f0000.bin is a folder, the rest files, in the order of the host's listing; the page starts after the cursor
+static int fs_page(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total)
 {
     if (strncmp(path, "/SD", 3)) {
         return -1;
     }
-    const int all = 1000;                                       // a folder of a thousand files "f0000.bin"...
-    int n = all < max ? all : max;
-    for (int i = 0; i < n; i++) {
-        memset(&out[i], 0, sizeof(out[i]));
-        snprintf(out[i].name, sizeof(out[i].name), "f%04d.bin", i);
-        out[i].size = (uint32_t)i;
-        out[i].dir = i == 0;
+    const int all = 1000;
+    int got = 0;
+    for (int i = 0; i < all && got < n; i++) {
+        char name[32];
+        snprintf(name, sizeof(name), "f%04d.bin", i);
+        const bool dir = i == 0;
+        if (after[0] && !(dir != after_dir ? after_dir : strcasecmp(name, after) > 0)) continue;
+        memset(&out[got], 0, sizeof(out[got]));
+        snprintf(out[got].name, sizeof(out[got].name), "%s", name);
+        out[got].size = (uint32_t)i;
+        out[got].dir = dir;
+        got++;
     }
     *total = all;
-    return n;
+    return got;
 }
 static void fs_why(const char *, char *out, int n) { snprintf(out, n, "Nothing there."); }
-static const WebFs g_webfs = { fs_media, fs_list, fs_why };
+static const WebFs g_webfs = { fs_media, fs_page, fs_why };
 
 // ---- the UI service behind /v1/ui/ (T192 D21): a minimal domain, the real uicore ------------------------------------------------------------------
 static uint32_t u_t = 100;
@@ -461,13 +467,14 @@ int main(void)
         CHECK(webapi_menu_rev(&bc) != webapi_snap_rev(&s));         // a rename is a new revision
         r = ask(gett("/v1/web/fs/volumes"));
         CHECK(r.status == 200 && r.body == "{\"volumes\":[{\"name\":\"SD\",\"path\":\"/SD\"},{\"name\":\"Flash\",\"path\":\"/Flash\"}]}");
-        r = ask(gett("/v1/web/fs/list?path=%2FSD%2Fcores&skip=0&n=3"));
-        CHECK(r.status == 200 && r.body.find("\"total\":1000,\"skip\":0,\"items\":[{\"n\":\"f0000.bin\",\"dir\":true,\"size\":0},{\"n\":\"f0001.bin\"") != std::string::npos);
-        r = ask(gett("/v1/web/fs/list?path=/SD/&skip=500&n=2"));
+        r = ask(gett("/v1/web/fs/list?path=%2FSD%2Fcores&n=3"));
+        CHECK(r.status == 200 && r.body.find("\"total\":1000,\"items\":[{\"n\":\"f0000.bin\",\"dir\":true,\"size\":0},{\"n\":\"f0001.bin\"") != std::string::npos);
+        r = ask(gett("/v1/web/fs/list?path=/SD/&after=f0499.bin&n=2"));        // the page after the entry the client holds: any depth in a folder, no walk cap
         CHECK(r.status == 200 && r.body.find("\"path\":\"/SD\"") != std::string::npos && r.body.find("\"items\":[{\"n\":\"f0500.bin\"") != std::string::npos && r.body.find("f0502") == std::string::npos);
+        r = ask(gett("/v1/web/fs/list?path=/SD&after=f0998.bin&n=100"));
+        CHECK(r.status == 200 && r.body.find("f0999.bin") != std::string::npos && r.body.find("f0998") == std::string::npos);
         CHECK(ask(gett("/v1/web/fs/list?path=/SD/../Flash")).status == 400 && ask(gett("/v1/web/fs/list?path=/SD//x")).status == 400 && ask(gett("/v1/web/fs/list?path=SD")).status == 400);
-        CHECK(ask(gett("/v1/web/fs/list")).status == 400 && ask(gett("/v1/web/fs/list?path=/SD&skip=-1")).status == 400);
-        CHECK(ask(gett("/v1/web/fs/list?path=/SD&skip=790&n=100")).status == 400);       // the walk is capped
+        CHECK(ask(gett("/v1/web/fs/list")).status == 400 && ask(gett("/v1/web/fs/list?path=/SD&n=0")).status == 400 && ask(gett("/v1/web/fs/list?path=/SD&after=")).status == 400);
         r = ask(gett("/v1/web/fs/list?path=/Usb1"));
         CHECK(r.status == 503 && r.body.find("Nothing there.") != std::string::npos);
         CHECK(ask(gett("/v1/web/nothing")).status == 404);

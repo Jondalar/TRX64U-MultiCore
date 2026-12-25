@@ -392,6 +392,14 @@ t_test_webfsops() {
 }
 cc_block test_webfsops t_test_webfsops
 
+# T360: one page of a folder in constant memory (hostpage.h): 6000 entries, every one once, in order
+t_test_hostpage() {
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_hostpage" "$ROOT/tests/hostapp/test_hostpage.cc" 2>&1
+  "$T/test_hostpage"
+  return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
+}
+cc_block test_hostpage t_test_hostpage
+
 # T101 S3: the list window and the browser's file-name test (S1, the scan, is gone: T101 S10)
 t_test_discover() {
   c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_discover" "$ROOT/tests/hostapp/test_discover.cc" "$H/discover.cc" 2>&1
