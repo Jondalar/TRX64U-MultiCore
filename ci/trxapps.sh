@@ -56,12 +56,12 @@ if [ -z "$inplace" ]; then
 fi
 
 # The blueprint cores: a descriptor in coreapp/src/table.cc, so the one image serves them (T93 D14). There is none left (T239.3 D61, Alex, 2026-11-27: "ALL cores switch to the SDK and leave the app"): every core
-# whose core.toml says blueprint has an app of its own, linked from the SDK package (SDK_OWN_APPS, tools/core_toml.py list-own-app; cores/<id>/app/sdk.toml); apple2, c64scpu and snes were the last three.
+# whose core.toml says blueprint has an app of its own, linked from the SDK package (SDK_OWN_APPS, tools/core_toml.py list-own-app; cores/<id>/app/sdk.toml).
 # `trx64` is not in this list: its core.toml says app = "ultimate", the host runs Gideon's application for it. trx64u is TRX64-Ultimate's (T239.3 D21): its application is built there, and this stage builds none for it.
 # The shared image (an empty core table) stays the stage's base build: its link, the size and symbol checks, the SDK base archive and the package are made from it. It is copied to no core.
 BLUEPRINT_CORES="${BLUEPRINT_CORES:-}"
 # T239.3 V-4 (D28 point 3, D31): the cores whose app is linked from the SDK package alone, with the libraries and the TOML A its cores/<id>/app/sdk.toml names (tools/sdk_core_app.sh), not copied from the
-# shared image. The VIC-20 is the first (S11); the shared image holds none of its code (no core table entry, no source in the Makefile), the packages' coreapps/vc20.app is the linked app.
+# shared image. The shared image holds none of such a core's code (no core table entry, no source in the Makefile), the packages' coreapps/<id>.app is the linked app (diag is the only one MultiCore builds since T336 S9).
 # T239.3 V-5 (D25): the stage key holds every cores/*/app tree and the output of list-own-app (it follows the `pipeline` flag of the core.toml files), so a new TOML B or a changed flag is a new key. The list is the cores whose TOML B names a descriptor ([app] desc, tools/core_toml.py list-own-app), not a name written here; a core of it that is also in BLUEPRINT_CORES would get the shared image
 # first and the linked app after it, so the stage refuses that, and a core of the list gets exactly one app (checked after the loop below).
 SDK_OWN_APPS="${SDK_OWN_APPS:-$(python3 -I "$ROOT/tools/core_toml.py" list-own-app | tr '\n' ' ')}"
@@ -136,8 +136,9 @@ else
   done
 
   # T239.3 P3-1 (D31, S8): the symbol check on what the app's TOML B names: every source of its libraries is linked, and no generic object uses a symbol a library defines
-  # (the generic application reaches the libraries through the library table only). The file is the TOML B of the shared app.
-  ! part sdk || NM=riscv32-unknown-elf-nm python3 -I "$B/tools/libtab.py" symcheck "$B/coreapp/libs/shared.toml" "$H/u64ii/riscv/coreapp/output" "$B"
+  # (the generic application reaches the libraries through the library table only). The file is the TOML B of the shared app. T354 S11: the same for the blocks (coreapp/libs/blocks.toml:
+  # no kernel object uses a symbol of a block, no block has a global constructor), but for what coreapp/libs/blocks.ledger names.
+  ! part sdk || NM=riscv32-unknown-elf-nm python3 -I "$B/tools/libtab.py" symcheck "$B/coreapp/libs/shared.toml" "$H/u64ii/riscv/coreapp/output" "$B" --blocks "$B/coreapp/libs/blocks.toml"
 
   # T239.3 P2-6 (S8): the core application built for the other cores holds no trx64u symbol. The set is the code set P2-6 deleted (ring, ringfile, ringops, monitor, monsrv, u64cfg, trxmon's tm_*,
   # trx64u_ops), and the names TRX64-Ultimate's libraries define when they are linked into one image with the base (plat_*, srv_*); nm without -C and global symbols only, so only unmangled (C) names match, not a static and a C++ member such as MenuCtl::ring_listed does not; nm over the
@@ -193,6 +194,10 @@ else
   # (regapp.h, regclient.h, https.h, https_port.h, trng.h) and compiles vendor/mbedtls
   libapp apps/registry registry.u2a vendor/mbedtls ':(glob)host/app/lib/*.h'
   echo "=== trxapps: registry.u2a $(wc -c < "$out/registry.u2a") bytes"
+  # T352 D1: both back ends of the network drives (NFSv3, SMB2/3 over libsmb2) as the library the base loads from /Flash/trx when the first network drive is used; it compiles
+  # the netshare sources, libsmb2 and lwIP's headers
+  libapp apps/netdrives netdrives.u2a vendor/libsmb2 host-app/software/netshare host-app/software/network host-app/software/lwip ':(glob)host/app/lib/*.h'
+  echo "=== trxapps: netdrives.u2a $(wc -c < "$out/netdrives.u2a") bytes"
   fi
   if [ -z "$only" ]; then
   mkdir -p "$out/coreapps"
@@ -238,11 +243,7 @@ else
     [ -s "$out/coreapps/$c.app" ] || { echo "trxapps: $c has no linked app in coreapps/" >&2; exit 1; }
     ! cmp -s "$out/coreapps/$c.app" "$H/u64ii/riscv/coreapp/result/coreapp.bin" || { echo "trxapps: coreapps/$c.app is the shared image (D25)" >&2; exit 1; }
   done
-  # S12: the cbm1541 library of the VIC-20's TOML B is the one of the shared app's, and both link maps (coreapp.map, vc20.map) have its sources as inputs.
   # trx64u's own image is TRX64-Ultimate's since P1-8 (6696d1028): no build here makes coreapp_trx64u.map any more.
-  case " $SDK_OWN_APPS " in *" vc20 "*)
-    python3 -I "$B/tools/libtab.py" samelib "$B/coreapp/libs/shared.toml" "$B/cores/vc20/app/sdk.toml" cbm1541 "$H/u64ii/riscv/coreapp/output/coreapp.map" "$out/coreapps/vc20.map";;
-  esac
   fi
 
   if [ -n "$cache" ]; then
@@ -258,7 +259,7 @@ printf '%s\n' "${key:-inplace}" > "$out/trxapps_key"
 ( cd "$ROOT" && git rev-parse HEAD 2>/dev/null || echo inplace ) > "$out/trxapps_commit"
 ls -l "$out"; [ ! -d "$out/coreapps" ] || ls -l "$out/coreapps"
 sums=()
-part host && sums+=("$out/recovery_slot.app" "$out/registry.u2a"); [ -n "$only" ] || sums+=("$out/hostapp.app")   # the host app itself is linked from the SDK package: here only in the whole stage, in a lane by ci/lane.sh host build
+part host && sums+=("$out/recovery_slot.app" "$out/registry.u2a" "$out/netdrives.u2a"); [ -n "$only" ] || sums+=("$out/hostapp.app")   # the host app itself is linked from the SDK package: here only in the whole stage, in a lane by ci/lane.sh host build
 part sdk && sums+=("$out/coreapp.bin" "$out/unzip.u2a")
 sha256sum "${sums[@]}"; ! part sdk || [ ! -f "$out/coreapp.app" ] || sha256sum "$out/coreapp.app"   # an older cache entry has no .app
 : > "$out/DONE"

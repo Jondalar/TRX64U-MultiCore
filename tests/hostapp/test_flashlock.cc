@@ -214,9 +214,33 @@ static void t_status()
     CHECK(!flashlock_status(o, &info) && info.jedec == 0x016018 && o.cmds.size() == 1 && o.count_cmd(0x9F) == 1);
 }
 
+// #499: "is the flash locked now" for the question before a host update: false on a fresh chip, true after flashlock_apply, false for another chip; reads only
+static void t_locked()
+{
+    ChipModel m;
+    FlashLockInfo info;
+    CHECK(!flashlock_locked(m) && only_reads(m));
+    CHECK(flashlock_apply(m, true, &info) == FLR_LOCKED);
+    CHECK(flashlock_locked(m));
+    ChipModel o(0x016018);
+    CHECK(!flashlock_locked(o) && o.cmds.size() == 1);
+}
+
+// #499: the question before a host update
+static void t_ask()
+{
+    CHECK(flashprot_ask(true, true, false) == FPA_REBOOT && flashprot_ask(true, false, false) == FPA_REBOOT);   // the chip is locked: only a power cycle opens it
+    CHECK(flashprot_ask(true, true, true) == FPA_REBOOT);                                                      // and an allowance does not
+    CHECK(flashprot_ask(false, true, false) == FPA_ONCE);                                                      // the setting on, the chip open (a core started by a power cycle): ask
+    CHECK(flashprot_ask(false, true, true) == FPA_NONE);                                                       // this update was allowed
+    CHECK(flashprot_ask(false, false, false) == FPA_NONE && flashprot_ask(false, false, true) == FPA_NONE);     // setting off, chip open: no question
+}
+
 int main()
 {
+    t_ask();
     t_status();
+    t_locked();
     t_lock();
     t_srp_set_volatile();
     t_srp_stuck();

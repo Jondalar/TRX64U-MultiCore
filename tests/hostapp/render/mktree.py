@@ -84,11 +84,15 @@ for i in range(1, 21):
 # T180 D7 S6: a folder of 3 pages in the File Browser (".." and 26 files = 27 rows, 13 + 13 + 1); the files are no bundles
 for i in range(1, 27):
     put("Usb0/pages/p%02d.txt" % i, b"page test\n")
-# T114: one bundle per core id carrying that core's real logo (cores/<id>/logo/icon.rgb565), and a twin of one
+# T114: one bundle per core id carrying that core's real logo (cores/<id>/logo/icon.rgb565, or the frozen copy of a core that left), and a twin of one
 # whose icon record is damaged (its SHA-256 no longer matches the manifest)
 cores = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "cores")
 # TRX64 has no core directory since T115 D12: its logo (the trx64u/trx64g .cor carry it) is an extra in tools/core_logos/trx64
 logos = {cid: os.path.join(cores, cid, "logo", "icon.rgb565") for cid in os.listdir(cores)}
+# T336 S9: the cores that left the tree: their logos are frozen copies in tests/hostapp/render/logos/<id>.rgb565
+frozen = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logos")
+for f in sorted(os.listdir(frozen)):
+    logos.setdefault(f[:-len(".rgb565")], os.path.join(frozen, f))
 logos["trx64"] = os.path.join(cores, "..", "tools", "core_logos", "trx64", "icon.rgb565")
 for cid in sorted(logos):
     f = logos[cid]

@@ -1,0 +1,11 @@
+# T358 D4: files that name a path below /Flash/trx outside the settings block (coreapp/src/setloc.h), and why. The list only shrinks (tools/check_settings_paths.py).
+host-app/software/hostrecovery/recovery.cc  The rescue program is an image of its own that starts when the host does not; it reads hostrecovery.app / .new before any medium is up (class STAY) and takes no block of the SDK.
+host/app/lib/flashhealth.h  The flash drive's own check, compaction and copy of its files (another agent's, T358 part A): it names the files by their place on the flash drive itself, relative to its root ("/trx/..."), because it works on the drive whatever the pointer says.
+host/app/lib/flashhealth.cc  see flashhealth.h
+host/app/lib/wizflow_default.inc  Generated text of host/app/wizardFlow.toml, updateFlow.toml and tours/*.toml (tools/gen_wizflow.py): the paths are words in the comments of those TOML files for the person who edits a copy, not paths the code opens.
+# T358 D12, D14: the cores folder (`cores:<path> <reason>`). What is left names the root layout where there is no medium to ask, or joins a table entry's own folder part; the layout is decided by the block.
+cores:cores/diag/app/lib/portdiag.cc  A start without a .cor path (JTAG) has no folder of its own to derive; the fallback names the root layout's. A started core takes its folder from the .cor's own directory (corefolder_dir), either layout.
+cores:host/app/lib/coremaint.cc  cm_cores_path is the one join of "/<medium><folder part>/cores" for an entry that carries its folder part; cm_may_delete reads any layout ("/cores/" inside a path).
+cores:host/app/lib/fwconvert.cc  The default of fwcv_target when the caller gives no folder (benches); the host's flow gives the block's first folder.
+cores:host/app/lib/hostui.cc  Sample paths of the ue2emu and render test inputs (hostui_test_init); no path is opened.
+cores:host/app/lib/regclient.h  The default of RcEnv::cores_dirs for a bench's env; the board's env asks the block (regclient_board.cc).

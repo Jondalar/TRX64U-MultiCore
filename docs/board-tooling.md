@@ -33,7 +33,7 @@ Board: C64U (= U64 Elite II mainboard), XC7A50T, USB-Blaster on the dock. Same b
   branch `jtag/blaster-sample`). They are not in this repository.
 - They need `pyftdi`, which is only in the venv `~/.cache/1541ultimate-tools/jtag-venv`
   (override: `U64II_JTAG_VENV`). `tooling/u64ii_bscan.sh` creates it on first use.
-- `tools/trxdbg.sh` and `tools/vc20_load.sh` run through that venv. `tools/trxdbg.py` finds the
+- `tools/trxdbg.sh` runs through that venv. `tools/trxdbg.py` finds the
   tooling directory via `TRX_TOOLING` (default the path above). Running `trxdbg.py` with the system python fails
   with "pyftdi is missing".
 - Only one JTAG user at a time: openFPGALoader, trxdbg and the load scripts all take the Blaster.

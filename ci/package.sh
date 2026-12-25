@@ -104,6 +104,8 @@ cp "$trxapps/hostapp.app" "$trxapps/hostapp.elf" "$trxapps/coreapp.bin" "$trxapp
 # T239.4.2 D9: the registry app, which the host loads from /Flash/trx/registry.u2a: the .txu below carries it as its member, the bundle beside the installer
 # (ci/prerelease.sh --registry), never among the apps of <root>/cores/apps
 [ -s "$trxapps/registry.u2a" ] && cp "$trxapps/registry.u2a" "$out/" || mark_red package registry "stage trxapps made no registry.u2a"
+# T352 D1: the library of the network drives (/Flash/trx/netdrives.u2a): the second member of the .txu, beside the installer in the bundle (ci/prerelease.sh --netdrives)
+[ -s "$trxapps/netdrives.u2a" ] && cp "$trxapps/netdrives.u2a" "$out/" || mark_red package netdrives "stage trxapps made no netdrives.u2a"
 # T261 D6/D7: trex_crt.u2a and online.u2a are TRX64-Ultimate's: they come with the bit-imports below (the pin's U2A field), not from this stage; softboot.u2a is not shipped.
 # T239.3 D17, T239.5 D14: the SDK package of this run (built by the stage trxapps or by the matrix's SDK lane; the SDK release of T261 D4 publishes it), beside the apps
 sdkpkg=("$trxapps"/trx64-sdk-*.tar.gz)
@@ -257,7 +259,7 @@ sha="$(git -C "$ROOT" rev-parse --short=8 HEAD)"
 # T239.4.2 D9: the registry app rides in the .txu as its member; the host writes it to /Flash/trx/registry.u2a (no registry.u2a: pack_txu_mc.sh refuses, the target is red).
 if [ -f "$out/c64_basic.bit" ] && [ -f "$out/hostapp.app" ]; then
   "$ROOT/tools/pack_txu_mc.sh" --host "$out/c64_basic.bit" --app "$out/hostapp.app" --branch "$(branch_slug)" --sha "$sha" --file-id "$(file_id)" --version "$("$ROOT/ci/version.sh" bundle)" \
-    --commit "$(git -C "$ROOT" rev-parse --short=15 HEAD)" --out "$out" --member "$out/registry.u2a" || mark_red package txu "tools/pack_txu_mc.sh could not pack the .txu"
+    --commit "$(git -C "$ROOT" rev-parse --short=15 HEAD)" --out "$out" --member "$out/registry.u2a" --member2 "$out/netdrives.u2a" || mark_red package txu "tools/pack_txu_mc.sh could not pack the .txu"
 else
   echo "no c64_basic.bit or hostapp.app in this package: no .txu"
 fi

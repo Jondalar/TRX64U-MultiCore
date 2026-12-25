@@ -55,7 +55,7 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
 - **D6 Our own character set.** The installer links its character set (`roms/chars.bin`, 2 KB) and copies it to $0800; it gets one of its own with the graphics characters the logo, the frames, the choice marks and a bar that grows by the pixel need.
   Every added character is drawn by us: the C64's character ROM is not shipped. The stock file stays as it is for the other applications that link it.
 - **D7 The logo** is PETSCII and is made by Logiker (Alex, 2026-12-22). Agreed form: the uppercase/graphics set only, screen codes and colours one byte each, at most 40 x 10 (about 36 x 8 is best), one background colour
-  for the screen. We redraw the characters it uses for our own set (D6). A plain block logo stands in until it is there; the credit line is worded as Logiker wants it.
+  for the screen. We redraw the characters it uses for our own set (D6). A plain block logo stands in until it is there; the credit line below it and in the release notes: "Logo by Logiker" (Alex, 2026-12-22).
 - **D8 Readable colours:** no red text on blue; warnings are light and stand apart. All text keeps a margin of one character.
 - **D9 The list** is written as `menu.cfg` in T347's format with up to 256 entries when the package's host knows it.
 - **D11 A flash step that failed three times: the old firmware is started without the flash** (Alex, 2026-12-22, translated: "then the installer should start the original firmware by a soft boot and tell the user before: I start it now, and YOU
@@ -70,6 +70,11 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
 - **D12 The original update file at hand** (Alex, 2026-12-22: yes): the page "What happens" advises to have the update file of Commodore or Gideon on the SD card or a USB stick before the installation. It is advice, no
   condition: the installer does not look for the file.
 - **D10 Built in one piece** for 0.4.0, no stages.
+- **D13 Where things live** (Alex, 2026-12-24): the installer asks "Where do you want MultiCore to be installed?" (SD or a USB medium) and "Where shall the settings
+  reside?" with two answers: "Flash (/Flash/trx)" and "MultiCore folder (KINGSTON)", the medium just chosen (Alex: "better would be", translated). The first replaces the question for the medium of backup and cores; with the second there are four questions at most (changes
+  D2). The settings are MultiCore's own; those of the stock firmware stay untouched (D3). Only media that are there are offered, each by its name with its free space ("SANDISK  USB stick  7.9 GB free";
+  Alex: "of course the installer must show the USB stick, with its free space", translated). The pointer: T358 D6, D8.
+  A new installation makes the folder `/MultiCore` with `cores` and `trx` in it; when MultiCore is there already in the root of the chosen medium, that layout stays (T358 D12).
 
 ## §4 Out
 

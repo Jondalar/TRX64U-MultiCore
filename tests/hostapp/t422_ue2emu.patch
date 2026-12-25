@@ -1,0 +1,68 @@
+diff --git a/crates/ue2-core/src/devices/flash.rs b/crates/ue2-core/src/devices/flash.rs
+index 2c54577..7ad96f3 100644
+--- a/crates/ue2-core/src/devices/flash.rs
++++ b/crates/ue2-core/src/devices/flash.rs
+@@ -212,6 +212,15 @@ fn w25q_protected(sr1: u8, sr2: u8) -> Range<usize> {
+     }
+ }
+ 
++fn flog(k: char, a: usize, n: usize) {
++    use std::io::Write;
++    if let Ok(p) = std::env::var("UE2_FLASH_LOG") {
++        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
++            let _ = writeln!(f, "{k} {a:06x} {n:x}");
++        }
++    }
++}
++
+ /// The NOR array and command parser of the chip. A frame is the bytes clocked while CS is low; its first byte is the
+ /// opcode. Write and erase commands execute when CS rises and finish at once.
+ struct Nor {
+@@ -417,6 +426,7 @@ impl Nor {
+                 for (cell, byte) in self.mem[page..page + PAGE_SIZE].iter_mut().zip(&self.page_buf) {
+                     *cell &= byte;
+                 }
++                flog('P', page, PAGE_SIZE);
+                 self.wel = false;
+                 return Some(page..page + PAGE_SIZE);
+             }
+@@ -427,6 +437,7 @@ impl Nor {
+                     return None;
+                 }
+                 self.mem[base..base + size].fill(0xFF);
++                flog('E', base, size);
+                 self.wel = false;
+                 return Some(base..base + size);
+             }
+diff --git a/crates/ue2-core/src/machine.rs b/crates/ue2-core/src/machine.rs
+index 15258ea..91e9d07 100644
+--- a/crates/ue2-core/src/machine.rs
++++ b/crates/ue2-core/src/machine.rs
+@@ -352,6 +352,7 @@ impl Machine {
+         let mut bus = SystemBus::new();
+         // The image first: whether the TRX block is installed can depend on it (S37).
+         let fw = loader::load_firmware(&cfg.elf, &mut bus.ram)?;
++        inject_guard(&mut bus.ram);
+         let symbols = match fw.format {
+             loader::ImageFormat::Elf => Symbols::from_elf(&cfg.elf)?,
+             format => {
+@@ -1183,6 +1184,7 @@ impl Machine {
+     /// that keeps the rest of its contents. Returns the entry.
+     pub fn reload_firmware(&mut self) -> anyhow::Result<u32> {
+         let fw = loader::load_firmware(&self.cfg.elf, &mut self.bus.ram)?;
++        inject_guard(&mut self.bus.ram);
+         self.segments = fw.segments;
+         Ok(fw.entry)
+     }
+@@ -2458,3 +2460,11 @@ mod tests {
+         assert!(m.bus.noack.take().is_some(), "MEMONLY: the byte goes to the core, which is not there");
+     }
+ }
++
++/// T422 measurement only: stand in for the boot ROM's guard blocks (0xFF60): "started from the flash", no flash CRC to compare.
++fn inject_guard(ram: &mut [u8]) {
++    if std::env::var("UE2_GUARD_FLASH").is_err() { return; }
++    let mut put = |w: usize, v: u32| { let o = 0xFF60 + w * 4; ram[o..o + 4].copy_from_slice(&v.to_le_bytes()); };
++    put(8, 0x5432_3635); put(9, 1);
++    put(24, 0x5431_3552); put(25, 1); put(26, 1);
++}

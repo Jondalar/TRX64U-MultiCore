@@ -7,7 +7,7 @@ Each step has its command and the result to expect.
 The reference is inside the package: `README.md` (its folders and tools) and `api.md` (the API contract). The application in depth is
 [Writing a core application](core-app-guide.md); the gateware is [Building your own core](core-guide.md). This guide does not repeat them.
 
-**The worked example** is the core `nes` (Nintendo Entertainment System), a large core of this repository with an app of its own:
+**The worked example** is the core `nes` (Nintendo Entertainment System), a large core with an app of its own, in `trx64-mc/nintendo` since T336 (it was in this repository until then):
 three TOML files, a library of two source files and the SDK's pad library. You copy it, then make it yours. The earlier example `ddt_novic` left
 the tree with the partial cores (T284).
 
@@ -136,15 +136,18 @@ pipeline:
 The package's example has no descriptor in C++: its record and the library that `hooks` names are the core (package `README.md`,
 "The app of a core").
 
-1. Get the core and its RTL from this repository. **[Mac]**
+1. Get the core from its repository and the host files from this one. **[Mac]** The NES is the example; since T336 it lives in `trx64-mc/nintendo`, with the same `cores/<id>/` layout it had here.
 
    ```sh
    git clone --depth 1 --branch main --filter=blob:none --sparse https://github.com/Jondalar/TRX64U-MultiCore.git trx64mc
-   git -C trx64mc sparse-checkout set cores/nes host
+   git -C trx64mc sparse-checkout set host
+   git clone --depth 1 --branch main --filter=blob:none --sparse https://github.com/trx64-mc/nintendo.git nintendo
+   git -C nintendo sparse-checkout set cores/nes
+   mkdir -p trx64mc/cores && cp -R nintendo/cores/nes trx64mc/cores/nes
    ls trx64mc/cores/nes/app
    ```
 
-   Result: `desc.toml gateware.toml lib rtl_check_sources.tcl sdk.toml tests ue2emu.toml`. The RTL (`cores/nes`, `host`) is for section 8.
+   Result: `desc.toml gateware.toml lib rtl_check_sources.tcl sdk.toml tests ue2emu.toml`. The RTL (`cores/nes` copied beside `host`) is for section 8: the lists of `rtl_check.py` name `../cores/nes/...` from `host/`.
 
 2. Copy the four parts into the folder of your core. **[Mac]**
 
@@ -165,7 +168,7 @@ The package's example has no descriptor in C++: its record and the library that 
    the start. When they are not the record's, the core stays held (`api.md` 6.14.13).
 
 4.3 A cartridge console, with ROMs, media and pads. A console with ROMs the user brings, a media slot and pads adds three kinds of declaration (the `nes` files of 4.2 have the slot and the pad, not the ROMs); the
-Neo Geo (`cores/neogeo/app`) has all three, in two forms that say the same thing: `desc.toml` (the record) and
+Neo Geo (`trx64-mc/neogeo:cores/neogeo/app`) has all three, in two forms that say the same thing: `desc.toml` (the record) and
 `lib/neogeo.cc` (`const CoreDesc neogeo_desc`, named by `[app] desc = "neogeo_desc"` in `sdk.toml`, with `desc_record = true`).
 
 | What | In `desc.toml` | In the library (`CoreDesc` field) | Code behind it |
@@ -174,7 +177,7 @@ Neo Geo (`cores/neogeo/app`) has all three, in two forms that say the same thing
 | The media slot and its file types | `[[media]]` (`name`, `state`, `exts`, `mount`, `empty_tasks`, `mounted_tasks`), one `[[filetype]]` with `[[filetype.action]]` per extension, `[mount]` `names` | `MediaSlot media[]`, `FileType filetypes[]`, `MountSlots` (`slot_spec`, `slot_mount`, `slot_eject`) | the operations `neogeo.run` (a `.neo` file) and `neogeo.run_dir` (a set from a folder), and the state `neogeo.cartridge.image` that names the loaded cartridge, all added in the `register` hook (`neo_register`) |
 | Pads | `[pad]`: `output = "registers"`, `regs` (one register of the machine per player), `buttons`, `default`; `caps` has `"pad"` | `PadSpec` | `needs = ["pad"]` on the core's `[[library]]` and a `[[library]] name = "pad"` with the SDK's pad sources (`pad.cc`, `hidpad.cc`, `pad_ops.cc`, `padwiz.cc`, `xinput.cc`, `usb_xinput.cc`, `pad_exports.cc`, `pad_board.cc`); the core's service operation (`neogeo.service`, every 16 ms) calls `pad_pace` |
 
-Also in `cores/neogeo/app/lib`: `hk_defaults.h`, the core's own copy of the default hotkey map (`[hotkeys]`, `&hk_console`), the hooks
+Also in `trx64-mc/neogeo:cores/neogeo/app/lib`: `hk_defaults.h`, the core's own copy of the default hotkey map (`[hotkeys]`, `&hk_console`), the hooks
 `init` and `release` (`neo_init`, `neo_release`), and `neoset.cc`, the reader of `.neo` files and ROM sets.
 
 How a cartridge reaches the core is the core's choice. The Neo Geo reads the files in steps (`neo_load_begin`, `neo_load_step` in `neoset.cc`) and writes
@@ -182,9 +185,9 @@ the converted data to the DDR2, where the core reads its ROM space (`NEO_W_ROM` 
 area is with base registers (`NEO_ROM_BASE`, `NEO_V1_BASE`, `NEO_IMG_BASE` and others, written in `neo_init`). The app writes only what the TOML A names; the register addresses come from the TOML A, never from the C++.
 
 The BIOS and every cartridge image are the user's: no ROM or image goes into a repository, a `.cor` or a package.
-Build and check this the way sections 5 to 8 do; the `tests` line of `cores/neogeo/app/sdk.toml` names the units a core of this kind has (the descriptor and the
+Build and check this the way sections 5 to 8 do; the `tests` line of `trx64-mc/neogeo:cores/neogeo/app/sdk.toml` names the units a core of this kind has (the descriptor and the
 loader against a model of the register block, the record compiled from `desc.toml`, the mount slot kept in the `.cfg`, the pad word written from a USB pad,
-every menu key against its golden), and `cores/neogeo/app/tests/units.sh` runs them.
+every menu key against its golden), and `trx64-mc/neogeo:cores/neogeo/app/tests/units.sh` runs them.
 
 ## 5. Build the app
 
@@ -195,7 +198,7 @@ every menu key against its golden), and `cores/neogeo/app/tests/units.sh` runs t
    python3 $SDK/tools/descrec.py compile mycore/desc.toml out/desc.bin --maps $SDK/maps --sizes mycore/sdk.toml
    ```
 
-   Result: no output and `out/desc.bin`. For `cores/nes/app/desc.toml` with its `sdk.toml` (2026-12-19) the record is 1,322 bytes.
+   Result: no output and `out/desc.bin`. For `trx64-mc/nintendo:cores/nes/app/desc.toml` with its `sdk.toml` (2026-12-19) the record is 1,322 bytes.
 
 2. Generate the tables without a link. **[Mac]**
 
@@ -224,6 +227,33 @@ the full run is step 6 (`build`).
 - `--no-link` **[Mac]**: `sdk_core_app: <core>: generated, not linked (--no-link)`.
 - The full run **[CI]**: `sdk_core_app: ok: <core>: <n> bytes from trx64-sdk-<version>, blocks: ..., link map checked`. The byte count and the block list
   of the 2026-11-28 run (`ddt_novic`) are dropped: that core left the tree and the figure was not re-measured.
+
+### Blocks
+
+The base of an application is a kernel and blocks (T354, SDK 0.8.0). A block is a part of the base that an application gets only when it uses it: `freeze` (the menu over a running machine), `media` (the
+window drives, the sector units, the mounts kept across a restart, the configs), `saves` (what a game writes goes back to the user's file), `hotkeys`, `roms` (the ROM scan, the choice per role, a ROM set), `sound` (Volume and Tone), `ultimate_rest` (the Ultimate's REST routes, below),
+and for every core `start`, `coreloop` and `install`. A host takes none of the core's blocks. `libs/blocks.toml` lists them, with what makes the build take each.
+
+- The build chooses them, you name none. `tools/app_build.py build` reads the record, the TOML A and the sources of the core and its libraries and writes `sdkblocks.txt` into the output directory: one line per block taken
+  with its reasons (`media: the record has [mount]; the record has [media]`, `hotkeys: vc20.cc includes hotkeys.h`, `media: amiga.cc names "window.mount"`), and the blocks it did not take. A block is taken by a table of the
+  record, by an operation or state name that starts with a prefix the block owns (in the record, or as a string literal in the C++ of the core or its libraries: not in a comment, not in an `#include` line), by a driver of the TOML A
+  (`sound`: `audio_master`) or by a source that includes one of its headers (the file the include resolves to counts, a core's own `ui.h` is not the block's).
+- A refusal says what and where: `<where>: the operation "window.eject" needs the block "media", which this application does not have` (a row of the record names what only an absent block registers);
+  `block 'hotkeys' is not for an application of kind "host" ...: hostui.cc includes hotkeys.h`; `the source volume.cc of library mine has the file stem of the source of block sound: the objects are named by stem and would shadow each other (rename it)`
+  (the objects are named by stem: rename the file). `tools/libtab.py mapcheck` checks the link map against the choice: every source of a block taken is in the link, no source of a block not taken is.
+- A core without a block has none of its rows and operations: a remote call of an operation of an absent block answers "no such operation". A core without `[freeze]` in its record has no machine to hold: its menu opens
+  over a machine that keeps running, the status chip and the session box say RUNNING, and the sound is not muted.
+- The Ultimate's REST routes are the block `ultimate_rest` (SDK 0.8.0, issue 505): the alias rows (`machine:`, `runners:`, `drives/`, `streams/`, `configs/`), `GET /v1/version`, `GET /v1/drives`, `GET` and `POST /v1/machine:input` and the
+  `apps` rows (`api.md` 5.7). Every core has them by default, as before. A core that does not want them sets `no_ultimate_rest = true` in `[core]` of its `desc.toml`: the block is not linked (no `ultimate_rest` line in
+  `sdkblocks.txt`), each of these paths answers 404 `No such route` like any path nobody knows, and `GET /v1/info` says `"ultimate_rest":false` (the member is missing when the routes are there). `/v1/ui`, `ops`, `state`,
+  `events`, `report`, `info` and the WebSocket stay, and so do the operations the rows call (`machine.warm_reset`, `drive.mount`, `prg.run`, ...): the menu, the RPC and the command interface reach them by name. The keys and
+  joystick calls of a library (`api->io->keys_*`, `joy_*`, 4.15.20) work with and without the block. A reset by any way (the menu, a hotkey, the RPC, the command interface, REST) lets go of what REST and a library hold on keys,
+  joystick lines and the mouse, at the operation `machine.warm_reset` or `machine.cold_reset` itself.
+- What moved out of the kernel with the cut, and what to use: `Engines::win` and `Engines::sec` (the window drives, the sector units) are `win_all()` and `sec_all()` (`winslot.h`, `sectors.h`); `Engines::rs` (the ROM set) is `romset_state()`
+  (`romset.h`); `rom_scan_chosen`, `rom_choice_note`, `rom_choice_list`, `rom_choice_warning`, `boot_rom_generation`, `boot_rom_choice_changed`, `boot_put_roms` and `boot_put_builtin_rom` are declared in `bootroms.h` under the same names
+  (`boot.h` no longer includes `romfind.h`). `engines.h` no longer includes `winslot.h`, `sectors.h`, `romset.h`, `rawkeys.h` and `writeback.h` (it gives `hkapi.h`, `wbwhy.h`, `kickstart.h` and `romsetspec.h`) and `descrec.h` no
+  longer includes `hotkeys.h`, `winslot.h`, `sectors.h` and `rawkeys.h` (it includes the record types `hkrec.h`, `winrec.h`, `secrec.h`): a source that used a function of one of them includes its header itself, which also
+  tells the build that the core uses the block.
 
 ## 6. Check the menu in the menu simulator
 
@@ -358,12 +388,12 @@ top and `--window` the part of the I/O space the window covers. `--design` is th
        --window 0x101A0000:0x10000 --toml-a mycore/gateware.toml --maps $SDK/maps
    ```
 
-   Result when every block holds: `rtl_check: <n> block(s), <m> properties agree with the RTL of <design>`, exit 0. Run on `cores/nes/app/gateware.toml`
-   in this tree (2026-12-19) it printed `rtl_check: 9 block(s), 27 properties agree with the RTL of host`. The list `rtl_check_sources.tcl` of
+   Result when every block holds: `rtl_check: <n> block(s), <m> properties agree with the RTL of <design>`, exit 0. Run on `trx64-mc/nintendo:cores/nes/app/gateware.toml`
+   (2026-12-19, in this tree then) it printed `rtl_check: 9 block(s), 27 properties agree with the RTL of host`. The list `rtl_check_sources.tcl` of
    a core names the files of the core and nothing of the host; the host's own files come from `--design`.
 
 8.2 In this repository each core's lane checks the byte addresses with `tools/toml_a_list.py check <core>` (step 4, `compare`). It is not
-in the package. **[Mac]** (2026-12-19): `toml_a_list: nes: PASS (75 TOML A bytes, 75 decoded bytes) in 0.05 s`.
+in the package. **[Mac]** (2026-12-19, with `nes` in this tree then): `toml_a_list: nes: PASS (75 TOML A bytes, 75 decoded bytes) in 0.05 s`.
 
 ## 9. Pack the `.cor`
 
@@ -401,8 +431,8 @@ in the package. **[Mac]** (2026-12-19): `toml_a_list: nes: PASS (75 TOML A bytes
 
 10.1 Every core starts by IPROG from the flash drive's scratch file; the host writes the bitstream there on each start of a core that differs from the file ([ADR-0058](../adr/0058-full-bitstream-cores-by-iprog-from-a-flash-file.md)). Any host of 0.4.x starts your `.cor`. Install the host first ([Manual](../manual/02-installation.md), chapter 2). The header chip `host` shows the host's version. Not run for this guide.
 
-1. Copy `mycore.cor` into the folder `cores` of a USB stick or an SD card. **[Board]**
-2. Open the host menu. Press **F3**. Open the medium and the folder `cores`. Select `mycore.cor`. **[Board]**
+1. Copy `mycore.cor` into the cores folder of a USB stick or an SD card (`cores` in the root, or `MultiCore/cores` on a medium with the new layout). **[Board]**
+2. Open the host menu. Press **F3**. Open the medium and its cores folder. Select `mycore.cor`. **[Board]**
 3. Press **A**. The note line says `<name> is in the boot menu` (`host_core_flow_fileops.cc`). (**S** starts the file once without adding it.) **[Board]**
 4. Press **F1**. Select the entry. Press **RETURN**. The core starts. **[Board]**
 

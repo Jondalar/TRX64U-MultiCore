@@ -67,11 +67,18 @@ _TEXT_ALLOW = (
         "host/app/lib/hostui.cc", "host-app/software/hostapp/hostui.cc", "tests/coreapp/render/render.cc", "tests/coreapp/test_ftp.cc", "tests/coreapp/test_hostwifi.cc",
         "tests/coreapp/test_wifistate.cc", "tests/hostapp/render/render.cc", "tests/hostapp/test_hostwifi.cc", "tests/hostapp/test_nettransport.cc",
         "tests/hostapp/test_report.cc", "tests/hostapp/test_webnet.cc", "tests/hostapp/test_webui.cc", "docs/specs/done/T186-ftp-client-fixes.md",
-        "tests/hostapp/emu/ab_emu.walk", "tests/hostapp/host_rig.h", "tools/menusim/host_keys_settings.txt")),
+        "tests/hostapp/host_rig.h", "tools/menusim/host_keys_settings.txt")),
     ("QEMU/SLIRP guest and gateway addresses (10.0.2.x) of the emulator and the simulation", _ADDR, (
-        "docs/specs/done/T164-host-package-2.md", "docs/ui/trx64u-row-audit-2026-11-18.md", "tests/hostapp/emu/parity_walk.py",
-        "tests/hostapp/ab_emu.sh", "tests/hostapp/emu/ab_emu.py", ".claude/skills/ux-review/SKILL.md", "docs/manual/00-index.md",
+        "docs/specs/done/T164-host-package-2.md", "docs/specs/T352-network-drives.md", "tests/netshare/emu/emu_run.sh", "tests/netshare/emu/ftpc.py",
+        "tests/netshare/emu/netdrives.cfg", "tests/netshare/emu/scenarios/A.txt", "tests/netshare/emu/scenarios/C1.txt", "tests/netshare/emu/scenarios/C2.txt",
+        "tests/netshare/emu/scenarios/C3.txt", "tests/netshare/emu/scenarios/D2.txt", "tests/netshare/emu/scenarios/D3.txt", "tests/netshare/emu/scenarios/D5.txt",
+        "tests/netshare/emu/scenarios/D.txt", "tests/netshare/emu/scenarios/E1.txt", "tests/netshare/emu/scenarios/F2.txt", "tests/netshare/emu/scenarios/F3.txt",
+        "tests/netshare/emu/scenarios/F4.txt", "tests/netshare/emu/slowdns.py", "tests/netshare/emu/scenarios/M.txt", "tests/netshare/emu/scenarios/P1.txt", "tests/netshare/emu/scenarios/T.txt",
+        "tests/netshare/emu/scenarios/X1.txt", "docs/ui/trx64u-row-audit-2026-11-18.md",
+        ".claude/skills/ux-review/SKILL.md", "docs/manual/00-index.md",
         "docs/manual/03-first-start.md", "docs/specs/done/T328-f8-grouped.md")),
+    ("10.255.255.1 of the network drive tests: an address nothing answers (a black hole), and 192.168.1.5, a made-up server in the drive file test", _ADDR, (
+        "tests/netshare/run_nfs.sh", "tests/netshare/run_smb.sh", "tests/netshare/test_netdrive_cfg.cc")),
     ("link-local and mDNS constants and examples of the lwIP sources", _ADDR, (
         "vendor/gideon/software/lwip/src/apps/mdns/mdns_domain.c", "vendor/gideon/software/lwip/src/core/ipv4/autoip.c",
         "vendor/gideon/software/lwip/src/include/lwip/prot/autoip.h")),
@@ -80,12 +87,14 @@ _TEXT_ALLOW = (
     ("a struct member or variable (in.local, x.local, r.box) that has the shape of a host name", "internal host", (
         "coreapp/src/uiapp.cc", "host/app/lib/hostdomain.cc", "host/app/lib/hostui.cc",
         "host-app/software/hostapp/hostdomain.cc", "host-app/software/hostapp/hostui.cc", "tests/uicore/test_uicore.cc",
-        "uicore/uic_net.cc", "uicore/uic_svc.cc", "app/view/trxlogorow.h", "tests/hostapp/emu/ab_emu.py")),
+        "uicore/uic_net.cc", "uicore/uic_svc.cc", "app/view/trxlogorow.h")),
     ("host names of an example URL in a unit test (nas.local; the core copies of test_corereport.cc, T239 D17) and of the lwIP sources (hostname.local, msg.ad.local)", "internal host", (
-        "tests/coreapp/test_corereport.cc", "cores/amiga/app/tests/test_corereport.cc", "cores/apple2/app/tests/test_corereport.cc",
+        "tests/coreapp/test_corereport.cc", "tests/netshare/test_netdrive_cfg.cc", "tests/hostapp/test_hostcore.cc",
         "tests/coreapp/test_ftp.cc", "vendor/gideon/software/lwip/src/apps/mdns/mdns_out.c",
         "vendor/gideon/software/lwip/src/api/api_msg.c")),
     ("a redaction test: user:password@host of an example FTP URL", "login on an internal host", ("tests/hostapp/test_report.cc",)),
+    ("the text of the vendored libsmb2 (URL examples guest@server, a contact line, cifs/host@REALM)", "login on an internal host",
+     ("vendor/libsmb2/README", "vendor/libsmb2/lib/aes_reference.c", "vendor/libsmb2/lib/krb5-wrapper.c")),
     ("the obfuscated contact line of the stb_image author (name@company, no dot)", "login on an internal host",
      ("vendor/gideon/software/lvgl/src/libs/gltf/stb_image/stb_image.h",)),
     ("this tool and its test: the planted examples of the selftest (private ranges, made-up account, host names) are generic values",

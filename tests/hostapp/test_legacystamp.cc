@@ -1,5 +1,5 @@
 // Host test of the legacy stamp (legacyhave.cc: legacy_stamp_text, lh_stamp_build, lh_stamp_parse) and of the order of the staging (legacy.cc needs the board, so the
-// order is read from its source, as the stamp removal is in run.sh).
+// order is read from its source).
 // T297: the version prefix is 4 ("cor4", "cor4o", "cfw4"): every stamp written before has no application line and is never equal to what a start wants, so the next start copies.
 #include "legacyhave.h"
 #include "cor.h"
@@ -82,7 +82,7 @@ int main(int argc, char **argv)
         size_t en = at(src, "bool legacy_restage_app(");
         CHECK(st != std::string::npos && en != std::string::npos);
         std::string stage = src.substr(st, en - st);
-        size_t have = at(stage, "legacy_flash_have(fv, geo, ident"), rd = at(stage, "sv_read(src, jb)"), patch = at(stage, "patched(ci, bit);"), wr = at(stage, "write_file(");
+        size_t have = at(stage, "cc_have(fio, ident"), rd = at(stage, "sv_read(src, jb)"), patch = at(stage, "patched(ci, bit);"), wr = at(stage, "cc_copy(fio, cc, &rw)");
         CHECK(have != std::string::npos && rd != std::string::npos && patch != std::string::npos && wr != std::string::npos);
         CHECK(have < rd && rd < patch && patch < wr);
         CHECK(at(stage, "if (have_ident) {") < have);                                                    // the decision is gated by the identity only
@@ -91,7 +91,10 @@ int main(int argc, char **argv)
         CHECK(at(stage, "verify && ci.from_cor ? ci.bit_sha : NULL, false") != std::string::npos);      // the SHA-256 only for a file that was never hashed; never a second read
         CHECK(at(stage, "sv_read(src, jb)", rd + 1) == std::string::npos);                              // one read of the bitstream
         CHECK(at(stage, "reread") == std::string::npos && at(src, "check_file") == std::string::npos && at(stage, "crc") == std::string::npos);
-        CHECK(at(stage, "stamp_write(") > at(stage, "write_file(") && at(stage, "stamp_write(") > at(stage, "parts[2]"));   // the stamp after both files
+        // T358 D1: the files and the record are written by cc_copy (corecopy.cc: begin, bitstream, application, record - benched in test_flashhealth.cc); the fast-start record is dropped
+        // right before it, and no file of a stamp is written or removed here any more
+        CHECK(at(stage, "cc_copy(fio, cc, &rw)") > at(stage, "parts[2]") && at(stage, "fast_drop();", at(stage, "parts[2]")) < at(stage, "cc_copy(fio, cc, &rw)"));
+        CHECK(at(src, "stamp_write") == std::string::npos && at(src, "stamp_remove") == std::string::npos && at(src, "fullcore.stm") == std::string::npos);
         size_t fa = at(src, "bool legacy_fast_arm("), fc = at(src, "void legacy_fast_clear(");
         CHECK(fa != std::string::npos && fc > fa && src.substr(fa, fc - fa).find("cfw_vendor") == std::string::npos);        // D8: no vendor gate in the arm
         std::ifstream hf(argv[2]);

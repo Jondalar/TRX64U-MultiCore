@@ -6,6 +6,7 @@
 #include "txu.h"
 #include "regfix.h"
 #include "regapp.h"
+#include "netlib.h"
 #include "cfw.h"
 #include "flash.h"
 #include <stdio.h>
@@ -615,6 +616,59 @@ static void t_regfix()
     if (fails == f0) printf("regfix root PASS: a medium's root of 70 folders: its .txu is found and its registry app written to " REGAPP_FILE "\n");
 }
 
+// T352 D1: the second member, the library of the network drives: read, staged, checked before the first erase, written beside the registry app, found again on a card
+static Bytes want_ndl;
+static void t_member2()
+{
+    int f0 = fails;
+    Loaded l = open_txu("member2.txu");
+    CHECK(l.r == TXU_OK && l.ci.has_member && l.ci.has_member2 && !strcmp(l.ci.member.name, TXU_MEMBER_REGISTRY) && !strcmp(l.ci.member2.name, TXU_MEMBER_NETDRIVES));
+    CHECK(Bytes(l.file.begin() + l.ci.member2.off, l.file.begin() + l.ci.member2.off + l.ci.member2.size) == want_ndl);
+    CHECK(l.staged && l.st.ok && l.img.sealed == FW_SEALED);
+    TxuInfo old;
+    MemSrc s(l.file);
+    CHECK(probe_034(s, &old) == TXU_OK && old.nparts == 2 && old.part[0].off == l.ci.part[0].off);              // the reader of 0.3.4 passes over both members
+    // the rule of the hosts 0.3.5 to 0.3.7 (their member_probe): between the header and the first part exactly one member and its padding (2026-12-24: a package with two there was refused
+    // by every released host, so nobody could have updated)
+    {
+        const uint32_t hdr = le32(l.file.data() + 4), first = old.part[0].off, size = le32(l.file.data() + hdr + 8), off = hdr + TXU_MEMBER_HDR;
+        CHECK(!memcmp(l.file.data() + hdr, TXU_MEMBER_MAGIC, 4) && first - off - size == ((0u - size) & 3u));
+    }
+    Loaded b = open_txu("member2_bad_sha.txu");
+    CHECK(b.r == TXU_OK && b.ci.has_member2 && !b.staged && b.img.sealed != FW_SEALED && strstr(b.st.why, "does not match its SHA-256"));
+    RamFs fs;
+    char line[124];
+    logged.clear();
+    CHECK(txu_member_apply(&fs, s, l.ci, line, sizeof(line), log_to, 0) == 1);
+    CHECK(fs.files[REGAPP_FILE] == want_reg && fs.files[NDAPP_FILE] == want_ndl && logged.size() == 2);
+    logged.clear();
+    CHECK(txu_member_apply(&fs, s, l.ci, line, sizeof(line), log_to, 0) == 0 && !line[0]);                  // both there already: nothing to do
+    RamFs bad;
+    bad.flip_path = TXU_MEMBER_DIR "/netdrives.new";                                                           // a medium that does not keep the second member's bytes
+    CHECK(txu_member_apply(&bad, s, l.ci, line, sizeof(line), log_to, 0) == -1 && strstr(line, "network drive library") && !bad.files.count(NDAPP_FILE) && bad.files.count(REGAPP_FILE));
+    if (fails == f0) printf("member2 PASS: member2.txu carries registry.u2a and netdrives.u2a, both staged and checked, both written and read back, the reader of 0.3.4 passes over both\n");
+    f0 = fails;
+    // the repair: a card whose .txu carries the library; the update of another host version, an app of another major and a .txu with the registry app only are passed over
+    FakeCard c;
+    c.add("/", "SD", true);
+    c.add("/SD/txu", "a_other.txu", false);
+    c.add("/SD/txu", "b_major2.txu", false);
+    c.add("/SD/txu", "c_registry_only.txu", false);
+    c.add("/SD/txu", "d_good.txu", false);
+    c.files["/SD/txu/a_other.txu"] = "member2_other_version.txu";
+    c.files["/SD/txu/b_major2.txu"] = "member2_major2.txu";
+    c.files["/SD/txu/c_registry_only.txu"] = "member.txu";
+    c.files["/SD/txu/d_good.txu"] = "member2.txu";
+    CHECK(regfix_run_netdrives(c) && c.ram.files.size() == 1 && c.ram.files[NDAPP_FILE] == want_ndl && c.opened == 4);
+    CHECK(!c.ram.files.count(REGAPP_FILE));                                                                   // F5's file is F5's
+    FakeCard r;
+    r.add("/", "SD", true);
+    r.add("/SD/txu", "good.txu", false);
+    r.files["/SD/txu/good.txu"] = "member2.txu";
+    CHECK(regfix_run(r) && r.ram.files.size() == 1 && r.ram.files[REGAPP_FILE] == want_reg);                  // and the registry's repair does not write the library
+    if (fails == f0) printf("member2 regfix PASS: the library is written to " NDAPP_FILE " from the one .txu that carries a matching one (others of another version, another major, none: passed over)\n");
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) { printf("usage: test_txu <dir>\n"); return 2; }
@@ -639,6 +693,8 @@ int main(int argc, char **argv)
     t_member_stage();
     t_member_write();
     t_regfix();
+    want_ndl = load("netdrives.bin");
+    t_member2();
     printf("%s (%d failed)\n", fails ? "test_txu FAILED" : "test_txu ok", fails);
     return fails ? 1 : 0;
 }

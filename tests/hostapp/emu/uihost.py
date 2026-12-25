@@ -4,7 +4,7 @@ Grant the token, read the snapshot, navigate by intents, run flows as jobs, answ
 
   uihost.py HOSTAPP_EMU.elf OUTDIR [--kit DIR] [--emu PATH]
 
-KIT: roms/, flash.bin, cors/vc20.cor (tools/ue2emu_kit.sh; default ~/scratch/ue2emu-kit with the emulator checkout's roms and run/flash.bin).
+KIT: roms/, flash.bin, cors/diag.cor (tools/ue2emu_kit.sh; default ~/scratch/ue2emu-kit with the emulator checkout's roms and run/flash.bin).
 The emulator must be a local macOS/Linux binary (the CI image runs without a network): without one the script exits 77 (skipped out loud).
 Every check prints PASS/FAIL; the exit code is non-zero on any FAIL."""
 import base64, json, os, shutil, socket, struct, subprocess, sys, time, urllib.request, urllib.error
@@ -19,18 +19,17 @@ for i, a in enumerate(sys.argv):
     if a == '--emu': emu = sys.argv[i + 1]
 roms = os.path.join(kit, 'roms') if os.path.isdir(os.path.join(kit, 'roms')) else os.path.join(emu_repo, 'firmware/1541ultimate/roms')
 flash = os.path.join(kit, 'flash.bin') if os.path.exists(os.path.join(kit, 'flash.bin')) else os.path.join(emu_repo, 'run/flash.bin')
-vc20 = os.path.join(kit, 'cors/vc20.cor')
-if not os.path.exists(emu) or not os.path.isdir(roms) or not os.path.exists(flash) or not os.path.exists(vc20) or not os.path.exists(app):
-    print('uihost SKIPPED out loud: need a local ue2emu (%s), ROMs (%s), flash.bin (%s), cors/vc20.cor (%s) and the image (%s)' % (emu, roms, flash, vc20, app)); sys.exit(77)
+diag = os.path.join(kit, 'cors/diag.cor')
+if not os.path.exists(emu) or not os.path.isdir(roms) or not os.path.exists(flash) or not os.path.exists(diag) or not os.path.exists(app):
+    print('uihost SKIPPED out loud: need a local ue2emu (%s), ROMs (%s), flash.bin (%s), cors/diag.cor (%s) and the image (%s)' % (emu, roms, flash, diag, app)); sys.exit(77)
 os.makedirs(out, exist_ok=True)
 work = os.path.join(out, 'work'); shutil.rmtree(work, ignore_errors=True); os.makedirs(work)
-stick = os.path.join(work, 'stick'); os.makedirs(os.path.join(stick, 'cores', 'vc20', 'roms')); os.makedirs(os.path.join(stick, 'docs'))
-shutil.copy(vc20, os.path.join(stick, 'cores', 'vc20.cor'))
-for n, sz in (('basic.bin', 8192), ('kernal.bin', 8192), ('char.bin', 4096)): open(os.path.join(stick, 'cores', 'vc20', 'roms', n), 'wb').write(bytes(sz))
+stick = os.path.join(work, 'stick'); os.makedirs(os.path.join(stick, 'cores', 'diag')); os.makedirs(os.path.join(stick, 'docs'))
+shutil.copy(diag, os.path.join(stick, 'cores', 'diag.cor'))
 open(os.path.join(stick, 'docs', 'readme.txt'), 'w').write('hello\n' * 4000)
 os.makedirs(os.path.join(work, 'cors')); os.makedirs(os.path.join(work, 'profiles'))
-shutil.copy(vc20, os.path.join(work, 'cors', 'vc20.cor'))
-subprocess.run([sys.executable, '-I', os.path.join(HERE, '..', '..', '..', 'tools', 'ue2emu_core.py'), 'profile', 'vc20', vc20, os.path.join(work, 'profiles')], check=True, stdout=subprocess.DEVNULL)
+shutil.copy(diag, os.path.join(work, 'cors', 'diag.cor'))
+subprocess.run([sys.executable, '-I', os.path.join(HERE, '..', '..', '..', 'tools', 'ue2emu_core.py'), 'profile', 'diag', diag, os.path.join(work, 'profiles')], check=True, stdout=subprocess.DEVNULL)
 shutil.copy(flash, os.path.join(work, 'flash.bin'))
 CTRL, HTTP = 16900 + os.getpid() % 500, 18600 + os.getpid() % 500
 log = open(os.path.join(out, 'emu.log'), 'w')
@@ -156,7 +155,7 @@ try:
         s = wait_for(lambda s: s.get('path', '').lower().startswith('/usb0'), 'USB0 opened')
         t = ids_by_title(s); check('cores' in t and 'docs' in t, 'USB0 lists the folders (%s)' % sorted(t))
         st, a = intent(do='activate', item=t['cores']); s = wait_for(lambda s: s.get('path', '').lower().endswith('cores'), 'cores opened'); png('05-browse-cores')
-        t = ids_by_title(s); fid = t.get('vc20.cor'); check(fid is not None, 'cores lists vc20.cor')
+        t = ids_by_title(s); fid = t.get('diag.cor'); check(fid is not None, 'cores lists diag.cor')
         st, a = intent(do='select', item=fid); check(a.get('r') == 'taken', 'select the .cor by its id')
         s = state(); check(s.get('focus') == fid, 'the focus is that row')
         row = next(it for it in s['items'] if it['id'] == fid); check('browse.add' in row.get('acts', []) and 'browse.start' in row['acts'], 'the row names its actions (acts)')
@@ -172,22 +171,22 @@ try:
         eid = entries[0]['id']
         check('entry.rename' in entries[0].get('acts', []) and 'entry.remove' in entries[0]['acts'], 'the entry names its edit actions')
         # a text entry flow: rename; the text comes with the op, the entry modal takes it and RETURN
-        st, a = intent(do='op', item='entry.rename', target=eid, value='VIC test'); check(a.get('r') == 'taken', 'op entry.rename taken')
-        s = wait_for(lambda s: any(it['title'] == 'VIC test' for it in s.get('items', [])), 'the new name', 60); png('08-renamed')
-        check(any(it['title'] == 'VIC test' for it in s['items']), 'the entry has its new name')
+        st, a = intent(do='op', item='entry.rename', target=eid, value='Diag test'); check(a.get('r') == 'taken', 'op entry.rename taken')
+        s = wait_for(lambda s: any(it['title'] == 'Diag test' for it in s.get('items', [])), 'the new name', 60); png('08-renamed')
+        check(any(it['title'] == 'Diag test' for it in s['items']), 'the entry has its new name')
         # the destructive op asks first; no keeps it, yes removes it
-        eid = row_id(s, 'VIC test')
+        eid = row_id(s, 'Diag test')
         st, a = intent(do='op', item='entry.remove', target=eid); check(a.get('r') == 'asked', 'entry.remove asks (D19a)')
         ctl('wait 800'); s = state(); png('09-remove-asked'); d = s.get('dialog') or {}      # the screen shows its own armed note (D21)
         check(bool(d.get('q')) and 'Remove' in d.get('text', '') and d.get('destructive') is True, 'the question is in the snapshot: %s' % d.get('text'))
-        check(row_id(s, 'VIC test') is not None, 'nothing is removed before the answer')
+        check(row_id(s, 'Diag test') is not None, 'nothing is removed before the answer')
         st, a2 = intent(do='op', item='entry.default', target=eid); check(a2.get('r') == 'busy', 'another op beneath the question is busy')
         st, a = intent(do='answer', q=d.get('q'), choice='no'); check(a.get('r') == 'taken', 'answer no taken'); ctl('wait 800')
-        check(row_id(state(), 'VIC test') is not None, 'answer no: the entry stays')
+        check(row_id(state(), 'Diag test') is not None, 'answer no: the entry stays')
         st, a = intent(do='op', item='entry.remove', target=eid); s = state()
         st, a = intent(do='answer', q=(s.get('dialog') or {}).get('q'), choice='yes'); check(a.get('r') == 'taken', 'answer yes taken')
-        s = wait_for(lambda s: row_id(s, 'VIC test') is None, 'the entry to go'); png('10-removed')
-        check(row_id(s, 'VIC test') is None, 'answer yes: the entry is removed')
+        s = wait_for(lambda s: row_id(s, 'Diag test') is None, 'the entry to go'); png('10-removed')
+        check(row_id(s, 'Diag test') is None, 'answer yes: the entry is removed')
     # ---- a flow with a question and a typed confirmation: the format page; cancel it ----------------------------------------------------------------------------
     st, a = intent(do='open', target='browse:/'); wait_for(lambda s: s.get('screen') == 'browse' and s.get('path') == '/', 'the media level again')
     s = state(); t = ids_by_title(s); usb = next((v for k, v in t.items() if k.lower().startswith('usb0')), None)
@@ -259,7 +258,7 @@ try:
     check(st == 404, 'the countdown form is gone with the setting (T290 D8)')
     # ---- start the large core by intent, as with the key script -----------------------------------------------------------------------------
     st, a = intent(do='open', target='browse:/USB0/cores'); s = wait_for(lambda s: s.get('screen') == 'browse' and s.get('path', '').lower().endswith('cores'), 'cores again')
-    fid = ids_by_title(s).get('vc20.cor'); st, a = intent(do='op', item='browse.add', target=fid)
+    fid = ids_by_title(s).get('diag.cor'); st, a = intent(do='op', item='browse.add', target=fid)
     wait_for(lambda s: any(jb.get('kind') == 'check' and jb.get('phase') == 'done' for jb in s.get('jobs', [])) and 'boot menu' in s.get('status', {}).get('text', ''), 'the entry added again', 120)
     # ---- D19a on the T106 page: the remove form asks; nothing is removed before Yes ------------------------------------------------------------------------
     def entries_now():
@@ -279,7 +278,7 @@ try:
     s = wait_for(lambda s: len([it for it in s.get('items', []) if it.get('kind') == 'entry']) == n0 - 1, 'the entry to go', 60); png('16-t106-remove-yes')
     check(len(entries_now()) == n0 - 1, 'answer yes: the entry is removed')
     st, a = intent(do='open', target='browse:/USB0/cores'); s = wait_for(lambda s: s.get('screen') == 'browse' and s.get('path', '').lower().endswith('cores'), 'cores again')
-    fid = ids_by_title(s).get('vc20.cor'); st, a = intent(do='op', item='browse.add', target=fid)
+    fid = ids_by_title(s).get('diag.cor'); st, a = intent(do='op', item='browse.add', target=fid)
     wait_for(lambda s: any(jb.get('kind') == 'check' and jb.get('phase') == 'done' for jb in s.get('jobs', [])) and 'boot menu' in s.get('status', {}).get('text', ''), 'the entry added once more', 120)
     st, a = intent(do='open', target='menu'); wait_for(lambda s: s.get('screen') == 'menu', 'the menu')
     s = state(); ent = [it for it in s['items'] if it.get('kind') == 'entry']; png('15-menu-before-start')

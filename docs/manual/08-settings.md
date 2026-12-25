@@ -2,7 +2,7 @@
 
 ## 8.1 General
 
-8.1.1 The System page sets the host. It has four tabs. A tab strip at the top of the page names them: `1 HOST MENU`, `2 NETWORK`, `3 FLASH` and `4 REGISTRIES`. The digits **1** to **4** pick a tab. The page keeps the tab that was open when you left it, and F8 opens on that tab. After a change of tab the cursor stands on the first row. No title stands under the tab strip.
+8.1.1 The System page sets the host. It has five tabs. A tab strip at the top of the page names them: `1 HOST MENU`, `2 NETWORK`, `3 FLASH`, `4 REGISTRIES` and `5 NETWORK DRIVES` (`5 DRIVES` at 480p and 576p, where the strip is narrower). The digits **1** to **5** pick a tab. The page keeps the tab that was open when you left it, and F8 opens on that tab. After a change of tab the cursor stands on the first row. No title stands under the tab strip.
 
 8.1.2 On the C64 keyboard, **F8** is **SHIFT** + **F7**.
 
@@ -24,13 +24,13 @@
 
 An option changes in its row. Only the rows `Ethernet`, `WiFi`, `Picture`, `Setup` and `Cores and ROMs` open a page.
 
-8.1.4a The footer names the keys of the tab. Tab 1: `UP/DOWN select    LEFT/RIGHT or RETURN change    1-4 tab    V picture    C colour test`. Tab 2: the same without `V picture` and `C colour test`. Tab 3 on a setting row: the same as tab 2; on an action row (`Free lost clusters`, `Compact`, `Delete the core copy`, `Format flash drive`) `UP/DOWN select    RETURN run    1-4 tab`; while `Compact` runs only `<- stops`. Tab 4: `UP/DOWN select    LEFT/RIGHT or RETURN change    A add    DEL remove    1-4 tab`. While a question stands the footer reads `RETURN yes    <- no`.
+8.1.4a The footer names the keys of the tab. Tab 1: `UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab    V picture    C colour test`. Tab 2: the same without `V picture` and `C colour test`. Tab 3 on a setting row: the same as tab 2; on an action row (`Free lost clusters`, `Compact`, `Delete the core copy`, `Format flash drive`) `UP/DOWN select    RETURN run    1-5 tab`; while `Compact` runs only `<- stops`. Tab 4: `UP/DOWN select    LEFT/RIGHT or RETURN change    A add    DEL remove    1-5 tab`. Tab 5: `UP/DOWN select    RETURN change    A add    DEL remove    T test    1-5 tab`. While a question stands the footer reads `RETURN yes    <- no`.
 
 ![F8 System, tab 1 Host menu: the options, then after the divider the actions with their letters B, P and O; the help text of the selected row at the bottom](img/host-settings.png)
 
 *Figure 8-1. F8 System, tab 1 `Host menu`, with the first row, `Boot behaviour`, selected. The row `Cores and ROMs` is the last option; `Bug report`, `Power cycle` and `Power off` follow the divider.*
 
-8.1.5 Rows of the four tabs:
+8.1.5 Rows of the first four tabs (tab 5 is 8.18):
 
 | Tab | Row | Values | Default | Effect |
 |---|---|---|---|---|
@@ -149,8 +149,8 @@ application. It can write the rest of the flash.
 8.5.3 With `off`, the host sets nothing. A full firmware can write the whole flash, the host and the host application
 included.
 
-8.5.4 The protection is for the start of a full firmware only. It is not set for a core (`.cor`) and not for the menu. The update
-(9.3) and the restore (9.4) run in the host, which never sets the protection.
+8.5.4 The host sets the protection for the start of a full firmware only. It is not set for a core (`.cor`) and not for the menu. The update
+(9.3) and the restore (9.4) run in the host, which never sets the protection. With the setting `on`, though, no update and no restore starts without asking (8.5.8).
 
 8.5.5 The host reads the status registers back. If the protection did not take, the host refuses the start. The note reads
 `the flash could not be protected (<reason>); nothing was started`. This also applies to a direct start.
@@ -159,6 +159,31 @@ included.
 status registers, and the firmware starts without protection.
 
 8.5.7 The help text of the row says what the setting does and that **LEFT** and **RIGHT** switch it. The status registers (`Flash chip <id>: status registers SR1 <xx>, SR2 <xx>`) are in the log when a large core starts. The note after a change reads `Flash protection on: a large core cannot write the host or its app` or `Flash protection off: a large core can write the whole flash`. The reasons in the refusal of 8.5.5 are `status register protect bit would not clear: lock-down not attempted` and `the flash status registers do not read back as set`.
+
+8.5.8 **No update without asking.** With `Protect Flash from updates` `on`, the host asks before every update of the host and every restore of a firmware, before it reads or downloads anything: the update of a `.txu` (**U** in the file browser), the host update of F5, the restore (**R**), and the same actions from the network interface or the web page. There are two cases.
+
+**The flash is locked.** You ran a large core and came back to the host. The protection stays in the flash chip until the board had no power for a moment, and going back to the host does not always switch the power off. The host asks:
+
+`Sorry, the flash is protected. Deactivate and reboot?`
+
+| Key | What happens |
+|---|---|
+| **RETURN** | The board switches off and on by itself. After that the flash can be written: start the update again |
+| **<-** | Nothing changes. You are back where you were |
+
+**The flash is not locked, only the setting is `on`.** A core started by the power cycle (4.5.6) clears the lock of the chip, and the host sets it only before a handover (8.5.2). The setting is still `on`, so the host asks, on two lines:
+
+`Sorry, the flash is protected.`
+`Deactivate once and update?`
+
+| Key | What happens |
+|---|---|
+| **RETURN** | This one update goes on. The board is not restarted. For the F5 host update the download starts after the answer |
+| **<-** | Nothing changes. You are back where you were, nothing was read or downloaded |
+
+8.5.9 In both cases the setting stays `on`, and the host protects the flash again the next time it does so (8.5.2). The question deactivates the protection for this one update. To switch it off for good, set the row to `off`; with `off` and an open flash the host does not ask.
+
+8.5.10 The protection cannot be taken away without the restart. This is on purpose: otherwise a core could do it, too. If the board does not restart by itself, switch the power off and on.
 
 > **NOTE** The setting never sets the one-time-programmable lock of the chip. The host clears the bit for it in every write.
 
@@ -266,7 +291,7 @@ them only when a core folder holds a copy with the same bytes (12.2.3).
 | `direct=<0\|1>` | The boot behaviour as far as boot.cfg tells it: 1 for `auto` and `last`, 0 for `menu`. No `direct=` line is `auto`. The host writes the line for a core application and a host of an earlier version, and reads it when there is no `boot.state` (8.9.6) | `1` |
 | `default=<n>` | Index of the default entry, from 0. -1 is none. An index above the last entry counts as -1. The host writes -1 in `boot.cfg` and the index in `menu.cfg` (8.9.7) | -1 |
 | `video=<system>,<hdmi>[,<av>[,<colour>]]` | System and HDMI are read once (8.9.5): system 0 PAL 50 Hz, 1 NTSC 60 Hz (0 to 5 are read), HDMI 0 to 5 as in 8.4.2, -1 is not chosen, a value out of range counts as -1. A/V (8.1.7): 0 off, 1 RGB, 2 S-Video, missing is RGB. A/V colour: 1 NTSC, 2 PAL, missing is Auto. The host writes the A/V field only when it is not RGB or a colour follows, the colour only when it is not Auto | `-1,-1` |
-| `lib_attempt=<n>` | A counter of the host. The host writes the line only when n is above 0. Do not edit | 0 |
+| `lib_attempt=<n>` | Written by a core application of 0.3.7 and earlier as the crash guard's mark. Nobody writes it now (the mark is the file `lib_attempt` in the core's own folder: made before the libraries of a start load, removed after the start; a file that is still there makes the next start skip the libraries); the host reads the line and leaves it out at its next save | |
 | `core=<path>\|<name>\|<sha256>\|<size>\|<date>\|<header>\|<config>` | One entry. The last four fields are optional. The file stores the SHA-256 of the first part for a `.cor` and nothing for a firmware. `<header>` is 8 hex digits. `<config>` is the auto config of the entry (4.11, 7.1.3); it is read only when it is a valid config name (4.11.1) | |
 
 8.9.3 The menu holds up to 256 `core=` lines, in `menu.cfg` (8.9.7). A name holds up to 47 characters and no `|`. A `boot.cfg` of an installer or of an earlier host holds up to 32 of them; they win over `menu.cfg` and move to it (8.9.7).
@@ -481,3 +506,35 @@ When the host cannot read the drive the line reads `There is no flash drive.` or
 The host takes only addresses of the form `https://github.com/<owner>/<repository>`. The note reads `Not added: <reason>` with `not a GitHub repository address`, `that registry is in the list already`, `the list of registries is full` or `it could not be stored`. The host stores the added registries in `/Flash/trx/registries.txt`.
 
 8.17.5 To remove a registry, select its row and press **DEL**. The note asks `Remove <name>? RETURN = yes, <- = no`. **RETURN** removes the registry. The note reads `<name> removed; its cores stay, marked no source in F5`. The cores that were installed from it stay installed and start as before; they take no updates (6.5.8). **DEL** on the official registry shows `The official registry stays: it has no DEL.`
+
+## 8.18 Network drives (tab 5)
+
+8.18.1 Tab 5 sets up the shared folders of a NAS or PC that appear as drives in the File Browser (chapter 5) and in the Library of every core (chapter 16.4). It lists one row for each drive, in columns: its name, then `NFS` or `SMB`, the server, `read only` or `read-write` (`ro` or `rw` on a 480p or 576p screen), and its state: `Idle` (not used yet), `Ready` (the last contact worked) or `Offline` (it did not; the help text under the list says why). The last row, `Add network drive`, adds one. The host takes up to 8 drives. The list is kept in `/Flash/trx/netdrives.cfg`, the passwords in a file of their own that FTP, the web page, REST and the bug report cannot read (16.4.3).
+
+8.18.2 To add a drive, press **A**, or **RETURN** on the row `Add network drive`. The pages follow one after the other and each stands alone on the screen; the keys that work on it are named in the key bar at the bottom. **RETURN** takes the answer and goes on, `<-` cancels the whole form and nothing is saved.
+
+1. `Network drive: name`: the drive's name in the File Browser, without a slash.
+2. `Network drive: kind`: `SMB share` or `NFS export`.
+3. `Network drive: server`: the name or the address of the server.
+4. `Network drive: folder`: the share (SMB, a folder below it may follow: `Games/roms`) or the export (NFS, like `/volume1/roms`).
+5. For SMB only: `Network drive: user` (empty: a guest, when the share allows it), then `Network drive: password`. The password shows as `*` while you type and is never shown again; an empty password means none. For NFS these two pages are left out: NFS has no login here.
+6. `Network drive: access`: `Read only` or `Read and write`. A drive is read only until you choose otherwise; the server must allow writing as well.
+7. `Network drive: connect at start`: `No` (the drive connects when it is first used) or `Yes` (it connects when the board starts, after the network is up).
+
+The note reads `<name> added. T tests it.`, or `Not saved: <reason>` (`This name is taken by another drive`, `A network drive needs a name without a slash`).
+
+8.18.3 To change a drive, select its row and press **RETURN**. The same pages follow with the drive's values, without the name page (a drive keeps its name; remove it and add it again to rename it). When the drive has a password, the page `Network drive: password` asks first: `Keep the password`, `Type a new password` or `No password`.
+
+8.18.4 To remove a drive, select its row and press **DEL**. The note asks `Remove network drive <name>? RETURN = yes, <- = no`. **RETURN** removes the drive from the list. Nothing on the server is touched.
+
+8.18.5 **T** tests the connection of the selected drive on a task of its own, so the page stays usable. The note reads `Testing <name> ...` and then `<name>: connected.` or `<name>: <what is wrong and what to do>` (no network, server not found, login refused, no such share or export, library missing).
+
+## 8.19 Where the settings live
+
+8.19.1 The settings of the host (`host.cfg`, the boot menu, the keys and passwords) lie in the flash drive, in `/Flash/trx`. A small file there, `settings.ptr`, can name an SD card or a USB stick instead: then the settings lie in the folder `trx` of that medium. The medium is named by its volume serial number, not by its port, so a stick that you move to another port is found again. Without the file everything is as before. The installer and F8 will write the file; until then it is written by hand (three lines: `multicore=sd` or `multicore=usb`, `settings=flash` or `settings=multicore`, `serial=` and the eight hexadecimal digits of the volume serial number; a fourth, `folder=`, names the folder that holds `cores` and `trx` on the medium: `/MultiCore`, or any folder of any depth, `/TRX64/My Cores`; at most 95 characters, no empty part, no `.` or `..`, none of `\ : * ? " < > |`; a line that breaks this is not read. Without it they lie in the root or in `/MultiCore`, whichever holds them).
+
+8.19.2 The host and every core read the file once at the start, before the first settings file. A card is waited for up to 2 s, a stick up to 6 s. The host at power-on waits for a stick up to 15 s in all: the picture is up first, and two rows count down in the text layer, `Waiting for the USB stick: <n> s` and `C= or fire: go to the menu`. C= or a press of fire on port 1 ends the wait at once and shows the menu with the note; those are the only keys the host can read at that time.
+
+8.19.2a A card or stick with several partitions shows them to the file manager as `/SD/Part0`, `/SD/Part1` ... (a stick `/USB0/Part0`); then `/SD` itself holds no files and cannot be written. MultiCore uses each partition that has a FAT or exFAT file system as a volume of its own, with its own serial number, and names it `SD/Part2`: that is what the media lists, the cores folder, F5, the update, the start file and the bug report use. A partition with another file system, or one that cannot be read, is left out without a word. A card with one partition is the volume `/SD` as always.
+
+8.19.3 When the medium is not there at the start, the host starts on the defaults of a new installation, marks them as not saved and writes nothing, in the flash either: there is no second copy that could differ from the one on the medium. The menu shows the note `SD card with your settings is missing: defaults, nothing saved. Put it in and restart.` (`USB stick ...` for a stick; the note is one line, so it is short). When only the cores lie on the medium and the settings are in the flash, the note reads `SD card with the MultiCore folder is missing. Put it in and restart.` When the medium comes back later, the note reads `The SD card is back. Restart to use its settings and cores.`; nothing that was read at the start is read again under you. When two media have the same serial number (a copy of a stick made block by block), the note reads `Two media have the same serial number. Take one out and restart.`; nothing is written until only one is left.

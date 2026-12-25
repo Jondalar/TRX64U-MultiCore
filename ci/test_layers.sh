@@ -18,9 +18,9 @@ git -C "$W/a" add -A
 git -C "$W/a" -c user.name=t -c user.email=t@t commit -q --allow-empty -m scratch
 git clone -q "$W/a" "$W/b"
 P=xc7a50tfgg484-1
-keys() { # keys <repo>: H M (the host key, the mono key of the VIC-20)
+keys() { # keys <repo>: H M (the host key, the mono key of diag)
   ( ROOT="$1"; export ROOT; source "$1/ci/lib.sh"; ROOT="$1"
-    echo "$(host_key $P "$1/host/layers.txt") $(mono_key $P vc20 "$1/host/layers.txt")" )
+    echo "$(host_key $P "$1/host/layers.txt") $(mono_key $P diag "$1/host/layers.txt")" )
 }
 read -r H0 M0 <<< "$(keys "$W/a")"
 read -r H1 M1 <<< "$(keys "$W/b")"
@@ -30,8 +30,8 @@ moved() { # moved <repo> <host moves yes|no> <mono moves yes|no> <what>
   read -r H M <<< "$(keys "$1")"
   if [ "$2" = yes ]; then [ "$H" != "$H0" ] || { echo "FAIL: $4: the host key did not move"; exit 1; }
   else [ "$H" = "$H0" ] || { echo "FAIL: $4: the host key moved"; exit 1; }; fi
-  if [ "$3" = yes ]; then [ "$M" != "$M0" ] || { echo "FAIL: $4: the VIC-20's key did not move"; exit 1; }
-  else [ "$M" = "$M0" ] || { echo "FAIL: $4: the VIC-20's key moved"; exit 1; }; fi
+  if [ "$3" = yes ]; then [ "$M" != "$M0" ] || { echo "FAIL: $4: diag's key did not move"; exit 1; }
+  else [ "$M" = "$M0" ] || { echo "FAIL: $4: diag's key moved"; exit 1; }; fi
   git -C "$1" reset -q --hard
 }
 # a host file: the host key moves, a large core builds from its own copy of the host files and does not
@@ -50,11 +50,11 @@ echo "// x" >> "$W/b/cores/common/trx_io.v"; git -C "$W/b" add -A; moved "$W/b" 
 # a shared file under host/ (gideon_vhdl.tcl) is the host's alone
 echo "# x" >> "$W/b/host/gideon_vhdl.tcl"; git -C "$W/b" add -A; moved "$W/b" yes no "host/gideon_vhdl.tcl"
 # a large core's file moves its own key and not the host's
-echo "// x" >> "$W/b/cores/vc20/layer2_vc20.v"; git -C "$W/b" add -A; moved "$W/b" no yes "a file of the VIC-20"
+echo "// x" >> "$W/b/cores/diag/mono/layer2_diag.v"; git -C "$W/b" add -A; moved "$W/b" no yes "a file of diag"
 # a core's logo is a picture, not gateware (T114): it moves no key; the control is the .v file just above
-mkdir -p "$W/b/cores/vc20/logo"; echo "x" >> "$W/b/cores/vc20/logo/icon.rgb565"; git -C "$W/b" add -A; moved "$W/b" no no "a logo file"
+mkdir -p "$W/b/cores/diag/logo"; echo "x" >> "$W/b/cores/diag/logo/icon.rgb565"; git -C "$W/b" add -A; moved "$W/b" no no "a logo file"
 # a core's app part (cores/<id>/app/, T239.3 D10/D11, D27) is data for the application, not gateware: it moves no key either
-mkdir -p "$W/b/cores/vc20/app"; echo "x" >> "$W/b/cores/vc20/app/desc.toml"; git -C "$W/b" add -A; moved "$W/b" no no "a file of a core's app part"
+mkdir -p "$W/b/cores/diag/app"; echo "x" >> "$W/b/cores/diag/app/desc.toml"; git -C "$W/b" add -A; moved "$W/b" no no "a file of a core's app part"
 # options: the host's blocks (TRX_FEATURES) move the host key; the SID option is no host option any more (there is no machine in the host)
 H=$(TRX_FEATURES=none keys "$W/b" | cut -d' ' -f1)
 [ "$H" != "$H0" ] || { echo "FAIL: TRX_FEATURES=none (JTAG debug off) must move the host key"; exit 1; }

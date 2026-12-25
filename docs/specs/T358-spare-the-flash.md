@@ -1,0 +1,148 @@
+# T358: the flash is spared: one erase per sector at a core switch, and our folder /trx can live on SD or USB
+
+**Status:** IN PROGRESS (2026-12-24, Alex: "Good. Spec/todo. Start with it.", translated).
+**Repo:** TRX64U-MultiCore: host application (part A, B), SDK and core application (part B).
+**Origin:** tester PARALAX (Lemon64), #422 (wear at a core switch) and #423 (settings on the stick); the pointer is Alex's idea (2026-12-24).
+**Depends on:** part A: nothing (built on `bundle-040`, whose `legacy.cc` differs from `integration`). Part B: the SDK the cores are built with (T354, 0.8.0).
+
+## §1 The problem
+
+Measured in the emulator, every erase command counted per 4 KiB sector, host 0.3.7 (`tests/hostapp/emu_t422_wear.sh`, #422):
+
+| Start | Erases in all | Most erased sector |
+|---|---|---|
+| host restart, nothing changed | 0 | - |
+| the same large core again | 0 (program on SD) or 1 | - |
+| another core, program on SD | 418-421 | directory `/legacy`, 4 times |
+| another core, program in the flash | 791-801 | directory `/legacy`, 4-5 times |
+| a vendor core (synthetic) after another core | about 1000 | directory `/legacy`, 4-5 times |
+
+- **P1.** The core's own sectors are erased once per switch, but the stamp `fullcore.stm` ("which core lies in the flash") is deleted before the copy and
+  created after it, and each step rewrites the directory sector. At the rated 100,000 erases and 10 switches a day the core's sectors last about 27 years,
+  the directory 5 to 7.
+- **P2.** All settings of the host lie in `/Flash/trx`. A person cannot take them along or save them by copying a folder, and a format of the flash drive
+  deletes them.
+- **P3.** `host.cfg` and `boot.cfg` are read by the core applications too, with the path compiled in (`coreapp/src/hostcfg_io.cc`, `picture.cc`,
+  `hostshare.h`, `hostwifi.h`). A released core finds them only in the flash.
+
+`hostrecovery.app` is not written at a core switch (measured, 0.3.4 and 0.3.7), only after the host itself changed.
+
+## §2 Scenarios
+
+| # | Part | Scenario | Proof |
+|---|---|---|---|
+| S1 | A | A switch to another core erases no sector more than once, with the program on SD, in the flash, and for a vendor core | the wear measurement of §1 |
+| S2 | A | The same core again erases nothing (program on SD) | the wear measurement |
+| S3 | A | The power goes at any point of a copy: the next start copies again and never starts a half core | unit test that cuts after every flash operation; mutants |
+| S4 | A | First start after an update: the old `fullcore.stm` is taken over or the core is copied once; nothing else changes | unit test |
+| S5 | A | An older host ran in between and copied another core: the note is not believed | unit test |
+| S6 | A | The flash drive's check, compaction and "delete core copy" keep the note and the slot in step | unit tests of flashhealth |
+| S7 | B | F8 has "Settings: Flash / MultiCore folder (name of the medium)". A change moves the files, reads them back, and only then writes the pointer | emulator |
+| S13 | B | The old layout becomes the new one on the same medium; cut after every rename: every core and setting is still found, menu entries start | unit test with cuts, emulator |
+| S14 | B | MultiCore in the only usable partition of a card with three (#504): boot menu, F5, installed cores, bug report and settings work | unit test, emulator; the reporter |
+| S15 | B | MultiCore in a subfolder two levels deep: named once in the File Browser, then boot menu, F5, settings, cores and update use it, after a restart too | unit test, emulator |
+| S12 | B | "Move all to": the other medium holds everything, the next start uses it; stopped, cut or full at any point: the old place still counts | unit test with cuts, emulator |
+| S8 | B | The card or stick is missing: the host says so, starts, and writes nothing that would make a second truth | emulator |
+| S9 | B | Auto start works with the settings on SD without delay, on USB after the stick is there, with a limit | emulator, board |
+| S10 | B | Every core, built with the new SDK, finds the picture, WiFi and menu settings wherever they lie; lint is red for a path of its own | emulator, lint |
+| S11 | A, B | A person at the board: switch cores, restart, pull the card, put it back | board, Alex |
+
+## §3 Decision
+
+- **D1 (part A).** The note which core lies in the flash moves to the end of the bitstream slot. The slot is 536 sectors; the largest bitstream of the XC7A50T
+  (2,192,012 bytes) leaves 3,444 bytes free in the last one (XC7A100T: 935 sectors, 3,972 bytes). Order of a copy: erase the last sector (the core is
+  invalid now), write the rest, write the last sector with the note. `fullcore.stm` goes.
+- **D2 (part B, Alex: "only store where the rest is, so just a pointer, and our /trx folder with everything there", translated).** The flash holds a pointer to the
+  medium; the host's settings, menu and state live in `/trx` there. Flash stays the default, so a board without a card works.
+- **D3.** In the flash stay in any case: the bitstream with its note, `hostrecovery.app`, a vendor core's program.
+- **D4 (part B, Alex: "All cores. Settings into the SDK, please!!!", translated).** One block of the SDK knows where the settings lie, reads and writes them.
+  The host and every core use it; no other code names a path below `/Flash/trx`. All our cores move with SDK 0.8.0 (T354 D14).
+- **D5 (part B, Alex, 2026-12-24: "No, 2.").** Keys and passwords (`tls.sessions`, the API token, `netdrives.pw`) move with the settings: everything in one place.
+- **D6 (part B, Alex, 2026-12-24).** The first installer asks two things (T351 D13): where MultiCore is installed (SD or a USB medium), and whether the settings
+  live in the flash (`/Flash/trx`) or in the MultiCore folder. So the pointer in the flash names one medium and one choice; settings on a third medium do not exist.
+- **D7 (part B).** The flash drive holds, in the smallest case: the pointer, the bitstream slot with the note of its core at the end (D1), and
+  `hostrecovery.app` with its stamp; plus the program slot when a vendor core needs it. Outside the drive, as today: the host's bitstream and application,
+  the recovery program, the start record.
+- **D8 (part B, Alex, 2026-12-24: "USB 0, 1, 2" was his short form; the stick itself is shown).** The pointer names a medium by its identity (volume serial number),
+  not by USB0/1/2, because the number can change with the port. A person always sees the medium by its name, size and free space (installer and F8).
+- **D9 (part B, Alex, 2026-12-24).** F8 offers the move as an overlay of its own with two rows, "Move all to:" (the MultiCore folder to another medium, the settings
+  with it when they live there) and "Move settings to:" (flash or MultiCore folder), with a progress bar that counts real bytes (T356). Order: check the free space,
+  copy, read back, write the pointer, and only then the old place. A cut or a stop before the pointer leaves everything as it was.
+  Proposed: at the end the overlay asks whether the old copy is deleted; the answer selected is "keep".
+- **D10 (part B, Alex, 2026-12-24: "Good").** A core that loads libraries writes `/Flash/boot.cfg` twice at every start (`coreapp/src/libguard.cc`: the mark "a library is
+  loading"), also when it is the same core; the measurement of section 1 does not hold it, its test core loads none. The mark moves into the core's own folder on
+  the card or stick. Until then S2 holds only for cores without libraries.
+- **D11 (part B, Alex, 2026-12-24).** No extra work for cores built with an older SDK: there are fewer than five authors outside, and Alex tells them in the
+  discussions. Our own cores are built again with SDK 0.8.0 anyway. With the settings in the flash an older core works as before; after a move it sees the last
+  state in the flash.
+- **D12 (part B, Alex, 2026-12-24: "Can't we do both? New systems 1 and old ones 2", translated).** A new installation puts everything into one folder of the medium,
+  `/MultiCore/cores` and `/MultiCore/trx`. An existing installation keeps `/cores` and `/trx` in the root. The pointer names the folder too; without a pointer the
+  cores are searched in both places. One block answers both folders, no other code chooses. "Move all" (D9) makes the new layout on the other medium.
+- **D14 (part B, Alex, 2026-12-24: "Then we offer a migration from 2 to 1", translated).** An existing installation can change to the one folder on the same medium: a third row in the
+  F8 overlay of D9, "Put everything into one folder (/MultiCore)", there only while the old layout is in use. Nothing is copied, the folders are renamed on the same
+  volume. Order: make `/MultiCore`, rename `cores`, rename `trx`, write the pointer. A cut in between loses nothing: both places are searched (D12), and the next start
+  finishes or offers it again. Entries of the boot menu and of the cores' settings must still be found afterwards (paths relative to the folder, D9).
+- **D15 (part B, #504, 2026-12-24).** "The root of a medium" (T135: MultiCore lies in the root, Alex) means the root of a volume. A card with several partitions shows them as
+  `/SD/Part0`, `/SD/Part1` ...; `/SD` itself is then no volume and cannot be written. The block lists volumes, each with its own serial number, and everything that searches
+  or writes uses that list.
+- **D16 (part B, Alex, 2026-12-24: "then adapt it so that it works in subfolders too", translated).** MultiCore may lie in any folder of a volume, for example `/SD/Part2/TRX64/cores` and
+  `/SD/Part2/TRX64/trx`. This ends the rule of T135 that it must lie in the root. The pointer's folder is any path, not only the root or `/MultiCore`. Without a pointer the
+  host looks in the root and in `/MultiCore` of each volume, not through the whole medium. Ways to name another folder: the installer, "Move all to" (D9), and a key in
+  the File Browser on a folder that holds `cores` ("Use as MultiCore folder"). The documentation never said clearly where MultiCore must lie; it gets a section.
+- **D13 (part B, details; told to Alex 2026-12-24, he can change them).** Auto start waits up to 15 s for a stick, with a countdown, then the menu with a notice. Two media with the
+  same serial number: the host asks once. `registry.u2a` and `netdrives.u2a` stay in the flash: they belong to the host's version and are written only by an update (adds to
+  D7). The updater follows the pointer when it marks the first start in `host.cfg`. "Move all" is there also when the settings stay in the flash. The exceptions a core
+  has for writes to the flash change with base API 4.6, released with SDK 0.8.0. The host's three places that show the library mark drop it.
+- **D17 (part A, Alex, 2026-12-24: "Yes, do that", translated).** The copy into the flash erases 64 KiB at a time where a whole block belongs to the slot, 4 KiB at its edges. Every sector is still erased once.
+  Measured before, at the board: 17 to 22 s for the bitstream, 13 to 20 s for the program.
+
+## §4 Not in it
+
+The bitstream cannot leave the flash: a full reconfiguration (IPROG) removes the CPU, the boot ROM and the DDR2 controller, and the FPGA then loads itself only from the flash.
+Considered with Alex on 2026-12-24, not part of this spec:
+
+- **A small fixed part ("trampoline") that loads host and cores as partial bitstreams from DDR2.** The fixed part would be far smaller than the host of 0.3.x (our DDR2 controller has 739 LUT;
+  in all about 1,000 to 1,500, estimated), so the routing trouble of that time would not simply repeat. But on the 7 series all pins and clock generators must lie in the
+  fixed part, the same for every core, the densest cores would have to close timing around it, and any change of it means building every core again. Not tried. Alex
+  had it analysed (T359): feasible with limits, not built.
+- **The ESP32 loads the bitstream over the FPGA's JTAG lines.** It needs a firmware of our own for the ESP32 and 3 to 4 seconds over the serial line (estimated); ADR-0055.
+
+With part A the wear is no longer a reason for either; what they would still give is a faster core switch.
+
+## §5 Built
+
+- 2026-12-24: the measurement.
+- 2026-12-24, part A built on `t358-flash` (8fe2d4cf6, 6405cb242, e6e0028f4, 68be597c7), not merged, not on a board. The note is a record in the last 512 bytes of
+  the bitstream slot (`host/app/lib/corerec`, `corecopy`); a slot that exists is written by sector, past FatFs. Same measurement as in section 1:
+
+  | Start | Erases in all | Most erased sector |
+  |---|---|---|
+  | the same core again | 0 (program on SD) or 1 | - |
+  | another core, program on SD | 412-415 | 1 time |
+  | another core, program in the flash | 784-795 | 1 time |
+  | a vendor core (synthetic) after one of ours | 991 | directory `/trx`, 2 times |
+
+  S1-S6: units and mutants of `tests/hostapp/run_flashhealth.sh` (a cut after every flash operation). S1 does not hold for a vendor core: `seesaw.state` (T304, which
+  stock firmware ran last) is still a file that is made again; about 14 years at 10 such switches a day. It leaves the flash with part B when the settings do.
+- 2026-12-24, part A after the independent review (8cea87b65, 2bd1920f6): every page is read back and tried again, the in-place write only inside whole sectors of its slot, a restore
+  of the flash drive drops the record. In `bundle-040` with `tools/dev.sh riscv`, `test` and `emu` green; test update 2bd1920f on the board, the board pass (S11) is open.
+- 2026-12-24, part B step 1 built on `t358-settings` (f92f07fa2, 7e69cf78d, 80ad5f9c2), not merged: the block `coreapp/src/setloc.h` (24 files, the pointer's format, the states of
+  the medium, load and safe save), the host, the core application and the registry app go through it, lint (`tools/check_settings_paths.py`) is red for a path beside it. No
+  change of behaviour: nothing reads the pointer yet. Host application +2,232 bytes, core application +2,480; base API 4.5 unchanged.
+- 2026-12-24, part B step 2, first half on `t358-settings` (2ec4151ca, 5c77446d8, 857600bb3, 68ab725b0), not merged: the serial number of FAT12/16, FAT32 and exFAT media, the medium found
+  by it on any port, the pointer read once at the start of host and core, the missing medium with its notice and nothing written (S8), both folder layouts for the settings.
+  Proof: units and `tests/hostapp/emu_t358.sh`. Being built: the cores folder everywhere, auto start, the pick between equal media; the library mark (D10) and the updater.
+- 2026-12-24, board test of part A by Alex with the update 5f6704c0: passed (switch between cores, large files, F5, bars, WiFi, SMB, the VIC-20 with the new SDK). "Core in flash (checked 34 ms)" at the second
+  start of the same core. Failed: "Protect Flash" (#499), see T152 and the ticket.
+- 2026-12-24, D17 built (2b5cec0ad, `host/app/lib/flasherase.h`), in `bundle-040`, not on a board yet. A switch between two of our cores takes about 33 erase commands in place of some 413 (emulator); every sector
+  is still erased once. The wait holds the scheduler and no longer the interrupts, so the clock no longer loses time. The host update and the recovery copy use it too. Times from the data sheet of the W25Q128JV
+  (64 KiB: 150 ms typical, 2 s at most): about 7 to 9 s for the bitstream, expected, to be measured.
+- 2026-12-24, #499 (6311ea9cf): the question also comes when only the setting is on: "Sorry, the flash is protected. Deactivate once and update?", without a restart. The lock itself is not set when a core starts by
+  the power cycle: the host's boot ROM would have to do it. Possible in a new bitstream after making room in the boot ROM (about 130 bytes are left, 200 to 300 needed). Open, for Alex.
+- 2026-12-24, part B: an independent review found five weaknesses (volume list made anew at every listing and without protection, a stranger's card taken for the missing one, the registry app's own copy of the
+  pointer, long paths cut, no check value in the pointer); being fixed on `t358-settings`.
+- 2026-12-24, part B: the five findings are fixed (c021f1097, 62584832e, 7b08cde2d, 0a6760ace, bee3a6fb9, 31642eb9e) and in `bundle-040` with D17 and #499. On the whole bundle green: `tools/dev.sh riscv`, `test`, `emu`,
+  `tests/hostapp/emu_t358.sh` (23 passes, among them a core started from `/SD/Part2`) and the updater's 16 scenarios. The updater did not build after the fixes (90c3a18ec); no regular run builds it, so before a
+  release `tools/make_update.sh` belongs to the checks. Test update daf51ca3 on the board. Not built: the F8 overlay (D9, D14, S15) and the installer's questions (T351), both 0.4.0.
+- 2026-12-24, second board test by Alex with daf51ca3: all passed (update, faster copy, protection question, cards and sticks, and the VIC-20 built with the whole SDK 0.8.0, which shows the SMB drive set up in the
+  host). Copy into the flash, bitstream and program: 22 to 26 s in place of 35 to 41 s; the bitstream alone 10 to 13 s in place of 17 to 22 s (start log, starts 787 to 789).

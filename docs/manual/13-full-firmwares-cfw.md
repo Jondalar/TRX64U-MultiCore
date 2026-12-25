@@ -21,8 +21,8 @@ back is to switch the power off and on.` **RETURN** starts. Any other key cancel
 
 13.2.5 A start at power-on (`Auto` or `Last`) asks nothing (4.7).
 
-13.2.6 The host checks the file. It keeps the bitstream as one file, `/Flash/legacy/fullcore.bit`, with a stamp `fullcore.stm` that names the firmware it holds. A core whose stamp names it is used as it is.
-Any other file is read once and copied into `fullcore.bit` and `fullcore.app`; the stamp is written last. A file that was never checked (started once from the File Browser, not added to the menu) is checked against its SHA-256 while it is read; an added entry is not hashed again. When the stamp names the firmware, the host reads nothing from the SD card and nothing back from the flash: it checks that both files in the flash have the recorded lengths and are one run of flash clusters (4.5.3), then starts by the power cycle (4.5.6).
+13.2.6 The host checks the file. It keeps the bitstream as one file, `/Flash/legacy/fullcore.bit`, with a record at the end of its last 4 KiB sector (the bytes after the bitstream, inside the file's own clusters) that names the firmware it holds. A core whose record names it is used as it is. A file `fullcore.stm` of an older host makes the record not believed: the core is copied once and the file goes.
+Any other file is read once and copied into `fullcore.bit` and `fullcore.app`; the record is written last, after both files (and destroyed first: a copy that is cut leaves none). A file that was never checked (started once from the File Browser, not added to the menu) is checked against its SHA-256 while it is read; an added entry is not hashed again. When the record names the firmware, the host reads nothing from the SD card and nothing back from the flash: it checks that both files in the flash have the recorded lengths and are one run of flash clusters (4.5.3), then starts by the power cycle (4.5.6).
 
 13.2.7 To return to the host, switch the power off and on.
 

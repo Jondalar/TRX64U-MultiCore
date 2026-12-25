@@ -2,11 +2,13 @@
 // WiFi page's value lines, moved with its texts unchanged; what stayed in hostui.cc is the drawing.
 #include <ctype.h>
 #include "host_core_rows.h"
+#include "setloc.h"
 #include "host_core_cfgov.h"
 #include "host_core_brread.h"
 #include "host_core_nav_rw.h"
 #include "host_core_flow_fileops.h"
 #include "host_core_flow_wifi.h"
+#include "host_core_nd.h"
 #include "hostdecl.h"
 #include "hostvideo.h"
 #include "flashlock.h"
@@ -237,7 +239,9 @@ void hc_menu_texts(int first, int total, HcMenuTexts *t)
 {
     snprintf(t->sub, sizeof(t->sub), "%s", total ? "Pick a core." : "");      // UX review 0.3.5: with no entry there is nothing to pick
     t->hint_on = total == 0;
-    snprintf(t->hint, sizeof(t->hint), "%s", HC_NO_CORES_HINT);
+    // T358 D13, S8: the boot menu is on a card or stick that is not there (or two media answer to its serial number): that is what the empty page says, not "No cores yet"
+    const char *gone = setloc_menu_text('\n');
+    snprintf(t->hint, sizeof(t->hint), "%s", gone[0] ? gone : HC_NO_CORES_HINT);
     hc_pos_text(t->pos, sizeof(t->pos), first, total, hc_nav_menu_rows());
 }
 
@@ -398,6 +402,7 @@ const char *hc_menu_foot(void)
     return hc_foot_page(buf, sizeof(buf), base, HCX_MENU);
 }
 
+static bool media_is_medium(void);
 static const char *browse_foot_base(void)
 {
     const HcNav &v = hc_nav();
@@ -412,7 +417,7 @@ static const char *browse_foot_base(void)
         return hc_fo_pick_move() ? hc_foot(HCF_BR_PICK_MOVE) : hc_foot(HCF_BR_PICK_COPY);
     }
     if (hc_browse_at_media()) {
-        return hc_foot(HCF_BR_MEDIA);
+        return hc_foot(media_is_medium() ? HCF_BR_MEDIA : HCF_BR_NOMED);       // T352: F formats a medium; a network drive is none
     }
     if (hc_browse_sel_bundle(path, sizeof(path))) {
         // T348 D2: the foot knows what has been read (hc_brread_*); until the keys have rested it is the plain one, and no file is opened to choose it
@@ -454,6 +459,23 @@ int g_mi_for = -2;
 uint32_t g_mi_gen;
 
 bool mi_valid(void) { return g_mi_for == hc_nav().bsel && g_mi_gen == hc_nav().gen; }
+}                                                                    // namespace (media_is_medium is file-local, declared above the foot)
+
+static bool media_is_medium(void)
+{
+    const HcNav &v = hc_nav();
+    if (v.bsel < 0 || v.bsel >= v.bn) {
+        return true;
+    }
+    if (!mi_valid()) {
+        media_info(v.bl[v.bsel].name, &g_mi);
+        g_mi_for = v.bsel;
+        g_mi_gen = v.gen;
+    }
+    return g_mi.found;
+}
+
+namespace {
 
 HcBrManifest g_empty_m;                                          // what an accessor says before any probe: nothing read
 const HcBrManifest *g_last_m = &g_empty_m;                       // the manifest hc_browse_probe handed out last (an action's own read)
@@ -642,12 +664,27 @@ static void panel_media(HcPanel *p)
     const MediaInfo &m = g_mi;
     char t[96];
     cell(&p->title, v.bl[v.bsel].name, HCT_INK);
+    if (!m.found) {                                                  // T352: a network drive says what it is
+        for (int i = 0; i < hc_nd_count(); i++) {
+            const HcNdRow *r = hc_nd_row(i);
+            if (r && !strcmp(r->name, v.bl[v.bsel].name)) {
+                cell(&p->val[0], "network drive");
+                snprintf(t, sizeof(t), "%s  %s", r->type == HCND_SMB ? "SMB" : "NFS", r->server);
+                cell(&p->val[1], t);
+                cell(&p->val[2], "none");
+                cell(&p->val[3], r->read_only ? "read only" : "read-write");
+                cell(&p->val[4], "never");
+                cell(&p->msg, "RETURN opens it", HCT_MUTED);
+                return;
+            }
+        }
+    }
     if (!m.found || !m.ready) {
         cell(&p->val[0], "");
         cell(&p->val[1], !m.found ? "not a medium" : "no medium");
         cell(&p->val[2], "");
         cell(&p->val[3], "");
-        cell(&p->val[4], m.found && !m.formattable ? "never (internal drive)" : "needs a medium");
+        cell(&p->val[4], m.found && !m.formattable ? "never (internal drive)" : "no medium");
         cell(&p->msg, "RETURN opens it", HCT_MUTED);
         return;
     }
@@ -980,15 +1017,16 @@ void hc_wifi_texts(HcWifiTexts *t)
 const char *hc_set_id(int kind)
 {
     static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu", "format", "eth",
-                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "source", "source", "source", "source", "source", "source", "source", "source" };
-    static_assert(sizeof(id) / sizeof(id[0]) == SK_COUNT && SK_COUNT - SK_SRC0 == HC_REG_SRC_MAX, "one id per kind; a row per source");
+                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "source", "source", "source", "source", "source", "source", "source", "source",
+                                      "ndadd", "drive", "drive", "drive", "drive", "drive", "drive", "drive", "drive" };
+    static_assert(sizeof(id) / sizeof(id[0]) == SK_COUNT && SK_SRCEND - SK_SRC0 == HC_REG_SRC_MAX && SK_COUNT - SK_ND0 == HC_ND_MAX, "one id per kind; a row per source and per drive");
     return kind >= 0 && kind < SK_COUNT ? id[kind] : "";
 }
 
 const char *hc_set_name(int kind) { return kind >= 0 && kind < SK_COUNT ? hc_item_title("settings", hc_set_id(kind)) : ""; }
 
 // T328 D4: F8's tabs. A row is on one tab (D2, D10, D11); the divider separates the options above it from the actions below it (D5, D11).
-static const char *const SET_TAB_TITLE[HC_SET_TABS] = { "Host menu", "Network", "Flash", "Registries" };
+static const char *const SET_TAB_TITLE[HC_SET_TABS] = { "Host menu", "Network", "Flash", "Registries", "Network drives" };
 
 int hc_set_kinds_of_tab(int tab, int *k)
 {
@@ -1034,6 +1072,12 @@ int hc_set_kinds_of_tab(int tab, int *k)
         }
         k[n++] = SK_REGADD;
         break;
+    case 4:                                      // T352: the network drives, one row each, then the row that adds one
+        for (int i = 0; i < hc_nd_count() && i < HC_ND_MAX; i++) {
+            k[n++] = SK_ND0 + i;
+        }
+        k[n++] = SK_NDADD;
+        break;
     }
     return n;
 }
@@ -1077,6 +1121,9 @@ int hc_set_foot(void)
     if (hc_nav().stab == 3) {
         return HCF_SET_REG;                                    // T328 D14: tab 4 names A and DEL
     }
+    if (hc_nav().stab == 4) {
+        return HCF_SET_ND;                                     // T352: tab 5 names A, DEL and T
+    }
     if (hc_nav().stab == 2) {                                  // T327 S7 (UX review 2026-12-18): an action row says RETURN run, a running job only <- stops
         if (hc_fh_busy()) {
             return hc_fh_stoppable() ? HCF_SET_JOB : HCF_SET_WRITE;
@@ -1090,8 +1137,9 @@ int hc_set_foot(void)
     return HCF_SET_TAB;
 }
 
-char hc_set_letter(int kind) { return kind == SK_REPORT ? 'B' : kind == SK_POWER_CYCLE ? 'P' : kind == SK_POWER_OFF ? 'O' : kind == SK_REGADD ? 'A' : 0; }   // T328 D14: A adds a registry
-const char *hc_set_tab_title(int tab) { return tab >= 0 && tab < HC_SET_TABS ? SET_TAB_TITLE[tab] : ""; }
+char hc_set_letter(int kind) { return kind == SK_REPORT ? 'B' : kind == SK_POWER_CYCLE ? 'P' : kind == SK_POWER_OFF ? 'O' : kind == SK_REGADD || kind == SK_NDADD ? 'A' : 0; }   // T328 D14: A adds a registry; T352: or a network drive
+// T352: the fifth tab does not fit the strip of the compact canvas (480p, 576p: 720 wide) with its whole name; there it is "Drives" (the tabs also take less room round them, trx_tabstrip_build)
+const char *hc_set_tab_title(int tab) { return tab >= 0 && tab < HC_SET_TABS ? (tab == 4 && g_compact ? "Drives" : SET_TAB_TITLE[tab]) : ""; }
 bool hc_set_tab_has_data(int tab) { return tab == 1 || tab == 2; }
 
 void hc_set_report_name(const char *name) { snprintf(g_rep_last, sizeof(g_rep_last), "%s", name); }
@@ -1209,7 +1257,7 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
     case SK_APPSLOT:
         name = hc_set_name(SK_APPSLOT);
         snprintf(v, sizeof(v), "%u clusters (%u KiB)", (unsigned)hc_fh_app_slot(), (unsigned)hc_fh_app_slot() * 4);
-        help = "The room of the application slot in /Flash/trx: a large core's program must fit. LEFT/RIGHT change it by 64 clusters (256 KiB); stored at once, the slot follows at the next start.";
+        help = "The room of the application slot in " SETLOC_FLASH_TRX ": a large core's program must fit. LEFT/RIGHT change it by 64 clusters (256 KiB); stored at once, the slot follows at the next start.";
         break;
     case SK_FHBACKUP:
         name = hc_set_name(SK_FHBACKUP);
@@ -1246,8 +1294,23 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         name = hc_set_name(SK_REGADD);
         help = "RETURN or A opens the entry field: type the URL of a registry repository on GitHub. F5 Download lists its cores beside the official ones.";
         break;
+    case SK_NDADD:
+        name = hc_set_name(SK_NDADD);
+        help = "RETURN or A adds a network drive: an NFS export or an SMB share.";
+        break;
     default:
-        if (kind >= SK_SRC0 && kind < SK_COUNT) {
+        if (kind >= SK_ND0 && kind < SK_COUNT) {
+            static char nd_help[256];
+            const HcNdRow *r = hc_nd_row(kind - SK_ND0);
+            if (r) {
+                name = r->name;
+                hc_nd_value(*r, v, sizeof(v));
+                hc_nd_help(*r, nd_help, sizeof(nd_help));
+                help = nd_help;
+            }
+            break;
+        }
+        if (kind >= SK_SRC0 && kind < SK_SRCEND) {
             static char src_help[320];
             const int i = kind - SK_SRC0;
             name = hc_reg_name(i);
@@ -1276,7 +1339,8 @@ const char *hc_set_key_name(int kind)
     static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
                                      "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu", "settings.format", "settings.eth",
                                      "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp",
-                                     "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source" };
+                                     "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source",
+                                     "settings.ndadd", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive" };
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";
 }
 

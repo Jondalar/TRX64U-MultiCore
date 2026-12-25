@@ -2,11 +2,11 @@
 # The test app of the overlay features (T256 S3, S5, S10; T239.5 D19: the overlay service is the base's, so the test library runs only in the SDK lane). It is linked into the SDK's own example app
 # (app/sdkpkg/example in the package), not into a core's app: the example's TOML B with tests/ui/ovtest/library.toml appended (base 4.0 loads no library file, T239.3 D58), linked from the SDK
 # package as `make app` of the example links it (its TOML A gateware/example.toml, its record app/desc.toml, its sources example/ and this folder).
-# Result: tests/ui/build/example_ovtest.app, the image tests/ui/emu.py runs for a feature with `# core: vc20+ovtest` (OVTEST_APP= names another); tests/ui/fixtures.py make_ovtest_cor packs the UI
-# TOML of the test element (ovtest.toml) into the .cor beside it. The machine is the emulator profile vc20 (cores/vc20/app/ue2emu.toml): the example has no profile of its own and no picture, so the build adds the picture and freeze sections of video_desc.toml to a copy of its
+# Result: tests/ui/build/example_ovtest.elf, the image tests/ui/emu.py runs for a feature with `# core: diag+ovtest` (OVTEST_APP= names another; an ELF: the emulator takes an ELF or an .app record, and the link's app.bin is neither); tests/ui/fixtures.py make_ovtest_cor packs the UI
+# TOML of the test element (ovtest.toml) into the .cor beside it. The machine is the emulator profile diag (cores/diag/app/ue2emu.toml, T336 D8): the example has no profile of its own and no picture, so the build adds the picture and freeze sections of video_desc.toml to a copy of its
 # description and the machine and video blocks of video_gateware.toml to a copy of its TOML A (the two registers the layer-core scenarios S5 read; the profile's registers sit at the same offsets). The RISC-V
 # compiler is the build image's, so run it where the SDK lane runs, or with RV_PREFIX=<your riscv32 toolchain>-.
-#   tests/ui/ovtest/build.sh <trx64-sdk-x.y.z.tar.gz> [out file]     (default tests/ui/build/example_ovtest.app)
+#   tests/ui/ovtest/build.sh <trx64-sdk-x.y.z.tar.gz> [out file]     (default tests/ui/build/example_ovtest.elf; the description record beside it: example_ovtest.desc)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 tgz="${1:?usage: tests/ui/ovtest/build.sh <trx64-sdk-x.y.z.tar.gz>}"
@@ -24,6 +24,21 @@ mkdir -p "$W/app" "$W/gateware"
 cp "$P/example/gateware/"* "$W/gateware/"
 { echo; cat "$HERE/video_gateware.toml"; } >> "$W/gateware/example.toml"
 { echo 'toml_a = "../gateware/example.toml"'; cat "$P/example/app/desc.toml"; echo; cat "$HERE/video_desc.toml"; } > "$W/app/desc.toml"
+# The app takes the core's data from the description record of the .cor (desc_record), identifies the core by the ID word the emulator profile answers (cores/diag/app/ue2emu.toml: DIAG) and finds its folder under the
+# profile's name: the [core] section of the example says the profile's, and the UI TOML of the test element (ovtest.toml) is part of the same record. The compiled record goes beside the image (<image>.desc):
+# tests/ui/fixtures.py make_ovtest_cor packs it into the .cor of the test machine.
+python3 -I - "$W/app/desc.toml" <<'PY' || fail "the [core] section of the example's description"
+import re, sys
+p = sys.argv[1]
+t = open(p).read()
+head, sep, rest = t.partition("\n[[")           # the [core] section ends at the first array of tables
+for k, v in (("id", "DIAG"), ("name", "Port Diagnostics"), ("title", "Port Diagnostics"), ("short_title", "DIAG"), ("folder", "diag")):
+    head, n = re.subn(r'^%s = "[^"]*"' % k, '%s = "%s"' % (k, v), head, count=1, flags=re.M)
+    if n != 1:
+        sys.exit("no %s in [core]" % k)
+open(p, "w").write(head + sep + rest)
+PY
+{ echo; cat "$HERE/ovtest.toml"; } >> "$W/app/desc.toml"
 cp "$P/example/app/toml_b.toml" "$W/app/toml_b.toml"
 cp "$P/example/menu.toml" "$W/menu.toml"
 { echo; cat "$HERE/library.toml"; } >> "$W/app/toml_b.toml"
@@ -33,7 +48,9 @@ env -i PATH="$PATH" HOME="$W" LANG=C RV_PREFIX="$RV" nice -n 15 python3 -I "$P/t
   --out "$W/out" --src app --src . --src "$HERE" --record "$W/desc.bin" > "$W/link.log" 2>&1 || { tail -40 "$W/link.log" >&2; fail "the link of the example with ovtest"; }
 [ -s "$W/out/app.bin" ] || fail "app.bin missing"
 grep -q 'ovtest\.o' "$W/out/app.map" || fail "the link map holds no ovtest.o"
-dst="${2:-$HERE/../build/example_ovtest.app}"
+dst="${2:-$HERE/../build/example_ovtest.elf}"
 mkdir -p "$(dirname "$dst")"
-cp "$W/out/app.bin" "$dst"
+[ -s "$W/out/app.elf" ] || fail "app.elf missing"
+cp "$W/out/app.elf" "$dst"
+cp "$W/desc.bin" "${dst%.*}.desc"
 ls -l "$dst"

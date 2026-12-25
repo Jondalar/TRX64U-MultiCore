@@ -50,27 +50,8 @@ check "ruff" bash -c 'git ls-files -- "*.py" | xargs ruff check --no-cache --sel
 
 gcheck core "core descriptors" python3 tools/core_toml.py --check
 gcheck core "diag pin table (T260)" python3 tools/diag_pins_gen.py --check
+gcheck core "diag: core id = descriptor id" bash -c 'python3 tools/check_core_id.py selftest && python3 tools/check_core_id.py'
 check "issue forms (T161)" python3 tools/check_issue_forms.py --selftest
-check "nes gen" python3 tools/nes_gen.py --check
-check "zx gen" sh tools/zx_gen.sh --check
-check "zxnext gen" python3 tools/zxnext_gen.py --check
-check "zxnext tree: pinned upstream, no ROM" bash -c 'python3 tools/check_zxnext_tree.py selftest && python3 tools/check_zxnext_tree.py'
-check "zxnext programs" python3 tools/zxnext_progs.py check
-check "snes gen" python3 tools/snes_gen.py --check
-check "c64scpu cpu copy (T182)" python3 tools/scpu_vendor816.py --check
-check "c64scpu memory configuration table (T182 3c)" python3 tools/scpu_cfgtab.py --check
-check "snes tree: pinned upstream, no ROM, no Altera wrapper" bash -c 'python3 tools/check_snes_tree.py selftest && python3 tools/check_snes_tree.py'
-check "neogeo tree: pinned upstream, no ROM" bash -c 'python3 tools/check_neogeo_tree.py selftest && python3 tools/check_neogeo_tree.py'
-check "neogeo fix: the Vivado copies are what the edits make of rtl/" python3 tools/neogeo_fix.py --check
-check "zx keys" python3 tools/zxcpc_keys.py --check
-check "zx programs" python3 tools/zx_progs.py --check
-check "zx snapshots" python3 tools/zx_snap.py selftest
-gcheck tree "zx/cpc: no ROM, media or snapshot" bash -c 'python3 tools/check_no_rom.py selftest && python3 tools/check_no_rom.py'
-gcheck core "zx/cpc/vc20/c264: core id = descriptor id" bash -c 'python3 tools/check_core_id.py selftest && python3 tools/check_core_id.py'
-check "cpc gen" python3 tools/cpc_gen.py --check
-check "cpc programs" python3 tools/cpc_progs.py --check
-check "cpc slot model" python3 tools/cpc_slots.py selftest
-check "zx/cpc shared modules once" bash -c 'python3 tools/check_zxcpc_shared.py selftest && python3 tools/check_zxcpc_shared.py'
 # Alex, 2026-11-08 (T115 section 5): the old DFX trx64 core stays deleted; the selftest plants each fault
 check "no old core (trx64 directory and paths)" python3 tools/check_no_old_core.py
 check "no old core: selftest" python3 tools/check_no_old_core.py --selftest
@@ -79,6 +60,9 @@ check "no partition (T284 S6)" python3 tools/check_no_partition.py
 check "no partition: selftest" python3 tools/check_no_partition.py --selftest
 check "no trx64g (T285: pin, policy, import and package code)" python3 tools/check_no_trx64g.py
 check "no trx64g: selftest" python3 tools/check_no_trx64g.py --selftest
+# T358 D4: where the settings lie is the block's (coreapp/src/setloc.h); no other code names a path below /Flash/trx
+check "settings paths (T358 D4)" python3 tools/check_settings_paths.py
+check "settings paths: selftest" python3 tools/check_settings_paths.py --selftest
 gcheck tree "TODO rows and specs (Open lines, DONE specs in docs/specs/done/)" python3 -I tools/check_todo.py
 # T107 D7 / T164 WP1: the HDMI mode tables (A1200 and host editions) against every limit, the committed .vh files, and one negative control per rule
 check "hdmi modes (A1200 + host)" bash -c 'python3 tools/hdmi_modes.py check && python3 tools/hdmi_modes.py selftest >/dev/null'
@@ -109,7 +93,8 @@ gcheck sdk "descrec test" python3 tools/test_descrec.py
 gcheck sdk "libtab test" python3 tools/test_libtab.py
 gcheck sdk "app_build test (T239.3 D31: the maxima per core, the split of the base)" python3 tools/test_app_build.py
 gcheck sdk "the SDK links with the options of the core app Makefile (T239.3 D31)" python3 -I tools/app_build.py flags host-app/target/u64ii/riscv/coreapp/Makefile app/lib/appflags.mk
-check "base UI table" python3 tools/gen_base_ui.py --check --ops cores/amiga1200/app/tests/golden/ops_amiga1200.txt
+# the golden ops list is a snapshot of the A1200 app's export (T336 S9), not regenerated here: it does not notice an operation added to or removed from coreapp
+check "base UI table" python3 tools/gen_base_ui.py --check --ops tests/coreapp/golden/ops_amiga1200.txt
 # T192 D23 (Alex, 2026-11-09: "Until the UI, including the UX, works completely as an API client, it is a botch"): the host's screen changes no state outside host_core, acts on
 # no key itself (the key map is one table), carries no hand-written legend; what is not cut yet is the ledger (tools/host_cut_ledger.txt) and only shrinks.
 gcheck host "host screen is a client of host_core (T192 D23)" bash -c 'python3 -I tools/check_host_cut.py --selftest >/dev/null && python3 -I tools/check_host_cut.py'
@@ -118,6 +103,10 @@ gcheck host "host part: the 50T IDCODE is named only in cfw.h and in cfw.cc's pa
 # T192.2 P5 (S11, S12): the parity compare of two render outputs reports a pixel, a word of a dump, a missing and an extra file, and passes on two equal copies
 check "render compare (T192.2 parity)" python3 -I tools/render_compare.py --selftest
 # T192.3 S1, S6 (D23): the core menu controller holds navigation, dialogs and rows and nothing of the domain; no raw key outside its three input handlers. The selftest plants every fault.
+# The board's printf (small_printf.cc) has no "%.*s" and no length modifier: the native printf hides it, so the strings of the board code are read
+# T322 D3: no place that reconfigures the FPGA, cuts the power or replaces the application leaves the SD engine running
+check "SD engine quiesced before a change of owner" bash -c 'python3 -I tools/check_sd_quiesce.py --selftest && python3 -I tools/check_sd_quiesce.py'
+check "board printf formats" bash -c 'python3 -I tools/check_board_printf.py --selftest && python3 -I tools/check_board_printf.py'
 check "menu controller gate (T192.3 S1, S6)" python3 tools/check_menuctl_gate.py
 check "menu controller gate: selftest" python3 tools/check_menuctl_gate.py --selftest
 # T192.3 (Alex, 2026-11-09): one state and one reader of it, the UI service's; red if the v1 state (uistate, `?v=1`, `seq`) or a second reader of the screen returns
@@ -135,6 +124,7 @@ gcheck sdk "API document of the SDK (T239.3 S1)" python3 -I tools/check_api_doc.
 gcheck sdk "API document: unit test (T239.3 S1)" python3 -I tools/test_check_api_doc.py
 check "release checks test" python3 tools/test_release_check.py
 check "release bundle test" python3 tools/test_make_release_mc.py
+check "UI runner: the known red mark (T336 S9)" python3 -W ignore tools/test_ui_runner.py
 check "builds repository reader (T239.1 S8)" python3 -W ignore tools/test_builds.py
 # T148 D8, S5: a package holds .cor files, never a core folder; ROMS.txt comes from the descriptors' ROM table and the manual
 check "package layout: no core folder (selftest)" python3 tools/check_package_layout.py selftest
@@ -162,7 +152,7 @@ gcheck sdk "D24 per-core code gate" python3 -I tools/check_d24.py
 # T239 D17 (Alex 2026-11-27): a core's tests live in its folder (tools/tests_to_core.py); the shared test harness names no core but the ones of the ledger
 # tools/core_names_ledger.txt (the cores whose tests have not moved), which only shrinks
 gcheck sdk "T239 D17: no core in the shared test harness" python3 -I tools/check_core_names.py
-gcheck sdk "library table: TOML B and the generic sources (T239.3 D31)" python3 -I tools/libtab.py lint coreapp/libs/shared.toml .
+gcheck sdk "library table: TOML B and the generic sources (T239.3 D31)" python3 -I tools/libtab.py lint coreapp/libs/shared.toml . --blocks coreapp/libs/blocks.toml
 
 check "verilog syntax" bash -c '
   rc=0
@@ -172,7 +162,7 @@ check "verilog syntax" bash -c '
 
 # T95 5.15: Vivado's XDC parser silently drops every Tcl control command ("Command 'if' is not supported in the xdc
 # constraint file" is a CRITICAL WARNING, not an error), so an .xdc that decides anything applies nothing and the run looks
-# normal. Constraints that need Tcl belong in a .tcl sourced after synth_design (cores/nes/nes_timing.tcl). The control: the
+# normal. Constraints that need Tcl belong in a .tcl sourced after synth_design (a .tcl of the core, sourced after synth_design). The control: the
 # same scanner over a file that holds an `if` has to say so.
 check "xdc without Tcl" bash -c '
   scan() { grep -lE "^[[:space:]]*(if|foreach|while|for|proc|puts|catch)[[:space:]{]|\[concat " "$@" 2>/dev/null; }
@@ -220,6 +210,7 @@ check "work order (T239.1 D13, S15)" python3 -W ignore ci/test_order.py
 check "bitstream fetch (T239.1 D19)" python3 -W ignore ci/test_fetch_bits.py
 check "entry names once (T276 P2, S4)" python3 -W ignore ci/test_entry_names.py
 check "package taken over: the choice (T276 S2, S3)" python3 -W ignore ci/test_promote.py
+check "host marker the updater keys on (T358 D13)" python3 -I tools/check_host_marker.py --selftest
 check "package taken over and stamped (T276 S1)" python3 -W ignore tools/test_promote_package.py
 check "pre-release publication (T239.1 D1)" python3 -W ignore ci/test_publish_release.py
 check "SDK pipeline: publish decision, lanes, pin, pin push (T303)" python3 -W ignore ci/test_sdk_pipeline.py

@@ -24,6 +24,10 @@ descriptors, `host/layers.txt` has no `core:` sections any more); `cores/common/
 DFX trx64 core is deleted (Alex, 2026-11-08, T115 D12; `tools/check_no_old_core.py` in lint keeps it so); there is no `contract/`, no partition and no null core (T284); `host-app/`, `coreapp/`, `vendor/{icepi,gideon}` = third-party
 trees the host reads too (`vendor/gideon`: our own copy of 1541ultimate, VHDL plus the software our apps compile, renewed with
 `tools/gideon_sources.sh <checkout>`, T120); `release/` = sets and board manifests.
+Since T336 S9 `cores/` holds `diag` (the only core MultiCore builds, and the machine of the host menu's and the overlay's emulator tests), `ddt_mandel` (`pipeline = false`), `c64u` (a source tree, no descriptor,
+never built; `host/layers.txt` lists it under `ignore:`) and `common/`. The cores amiga, amiga1200, c128, c264, c64scpu, cpc, neogeo, nes, pet, snes, vc20, zx and zxnext have repositories of their own
+in the organisation trx64-mc and their trees are gone from here: their ids, names and repositories are `release/external_cores.txt` (read by `tools/core_toml.py` `external()` and `user_cores()`), their ROM rows
+`host/app/lib/romreq_table.inc` and their media notes `tools/release_notes_mc.py` (plain data of this repository).
 The host is built alone, and every core builds in a run of its own (T284: from 0.4.x every core is a large core, the host has no partition; a partial `.cor` of 0.3.x is refused);
 an `experimental = true` core is built and reported like any other; since T100 D9.6 its failure makes the
 run red too (T94 D8's exemption is gone). The bitstreams are built on the private builder by content key (T239.1); at most two Vivado

@@ -3,13 +3,13 @@
 # (ssh builder), in the CI's build image, in a persistent build tree per branch, so `make` rebuilds only what changed and the test caches are CI's.
 #
 #   tools/dev.sh build     [--branch B] [--clean]   compile and link both applications (hostapp, coreapp), incremental; no images
-#   tools/dev.sh test      [--branch B]             the host tests of the applications: `ci/apptests.sh --tier fast` (the unit tests of what changed)
+#   tools/dev.sh test      [--branch B]             the host tests of the applications: `ci/apptests.sh --tier fast` (the unit tests of what changed); DEV_TIER=integration runs what the pipeline of a release branch runs, the controls too
 #   tools/dev.sh riscv     [--branch B] [--clean]   the build stage of the pipeline (ci/trxapps.sh): the RISC-V images, size check, unzip;
 #                                                   the images come back to .ci/dev/<branch>/
 #   tools/dev.sh emu       [--branch B] [--clean]   the emulator scripts of the host app when this branch touches it (T174 D2.2/D2.8): the images are built on the
 #                                                   builder first, then ue2emu runs ON THE MAC (ci/ue2emu.sh finds the local build) with the kit of the matrix's host-emu
-#                                                   job (ci/emu_kit.sh: the pinned ROM folder, a flash image, the vc20 profile, and the vc20.cor and vc20.elf of the newest
-#                                                   deliver-vc20 artifact of integration): tests/hostapp/emu_host.sh (host > vc20.cor > core menu > back and the host
+#                                                   job (ci/emu_kit.sh: the pinned ROM folder, a flash image, the diag profile, and the diag.cor and diag.elf of the newest
+#                                                   deliver-diag artifact of integration): tests/hostapp/emu_host.sh (host > diag.cor > core menu > back and the host
 #                                                   menu's flows), then tests/hostapp/emu_t328.sh (F8 System's tabs, the Ethernet page, F5 Download with this build's
 #                                                   registry.u2a, its heap lines and F5's self-repair from a .txu); PNGs, logs and summary.txt in .ci/dev/<branch>/emu/.
 #                                                   The Mac's own tests/ui (the profile cores) runs for the core app when a local ue2emu exists (UE2EMU).
@@ -68,7 +68,7 @@ export CI_HANDOFF=/work/.dev-out TRX_BUILD_INPLACE=1 CI_BUILD_JOBS="${CI_BUILD_J
 '
 case "$mode" in
   build)  inner='ci/trxapps.sh --compile-only'"${clean:+ --clean}" ;;
-  test)   inner='b=""; [ ! -s .dev-base ] || b="--base $(cat .dev-base)"; ci/apptests.sh --tier fast $b' ;;
+  test)   inner='b=""; [ ! -s .dev-base ] || b="--base $(cat .dev-base)"; ci/apptests.sh --tier '"${DEV_TIER:-fast}"' $b' ;;
   riscv|emu) inner='ci/trxapps.sh' ;;
   integrate) inner='CONTROLS_ALL=1 CI_RENDER_OK=/work/.dev-out/render-ok ci/render.sh -f && ci/trxapps.sh' ;;
 esac
@@ -98,7 +98,7 @@ lap "$mode on $host (rc=$rc)"
 
 case "$mode" in riscv|emu|integrate)
   out=".ci/dev/$slug"; mkdir -p "$out"
-  for f in hostapp.app hostapp.elf coreapp.app coreapp.bin coreapp.elf unzip.u2a registry.u2a; do
+  for f in hostapp.app hostapp.elf coreapp.app coreapp.bin coreapp.elf unzip.u2a registry.u2a netdrives.u2a; do
     scp -q "$host:$tree/.dev-out/trxapps/$f" "$out/" 2>/dev/null || echo "(no $f in the result)"
   done
   rm -rf "$out"/trx64-sdk-*   # the SDK package of the build (tools/sdk_pack.sh): the tarball, unpacked beside it
@@ -112,12 +112,13 @@ if [ "$mode" = emu ] || [ "$mode" = integrate ]; then
   mbase="$(git merge-base HEAD origin/integration 2>/dev/null || git merge-base HEAD integration 2>/dev/null || true)"
   files="$( { [ -z "$mbase" ] || git diff --name-only "$mbase"; git ls-files -o --exclude-standard; } | sort -u)"
   core_touched="" host_touched=""
-  printf '%s\n' "$files" | grep -qE '^(coreapp/|app/|apps/|vendor/gideon/(software|tools|target)/|tests/(ui|coreapp)/)' && core_touched=1
-  printf '%s\n' "$files" | grep -qE '^(host-app/|host/app/|app/|coreapp/|vendor/gideon/(software|tools|target)/|tests/hostapp/)' && host_touched=1
+  # a here-string, not a pipe: `grep -q` leaves at the first hit, a long list then breaks the pipe and pipefail called a touched app untouched (T336 S9: "the host app is not touched" on a branch that changed host/app/lib)
+  grep -qE '^(coreapp/|app/|apps/|vendor/gideon/(software|tools|target)/|tests/(ui|coreapp)/)' <<<"$files" && core_touched=1
+  grep -qE '^(host-app/|host/app/|app/|coreapp/|vendor/gideon/(software|tools|target)/|tests/hostapp/)' <<<"$files" && host_touched=1
   [ -n "$mbase" ] || { echo "=== dev.sh $mode: no merge-base with integration found: both apps count as touched" >&2; core_touched=1 host_touched=1; }
   # the host's emulator scripts run on the Mac (ci/ue2emu.sh finds the local ue2emu build), with the kit the matrix's host-emu job makes (ci/emu_kit.sh): since T284 the
   # build stage links no core app of its own (tools/core_toml.py list-own-app is empty) and the builder has no ue2emu image of UE2EMU_TAG. The core of the round is the
-  # newest vc20 lane's deliver pair of integration (vc20.cor and vc20.elf, one link: the round runs the .cor's app with the ELF's symbols), the host app this build's.
+  # newest diag lane's deliver pair of integration (diag.cor and diag.elf, one link: the round runs the .cor's app with the ELF's symbols), the host app this build's.
   if [ -z "$host_touched" ]; then
     echo "=== dev.sh $mode: the host app is not touched by this branch: no emulator script was run"
   else
@@ -126,14 +127,15 @@ if [ "$mode" = emu ] || [ "$mode" = integrate ]; then
     rm -rf "$img" "$out/emu"; mkdir -p "$img" "$out/emu"
     scp -q "$host:$tree/.dev-out/trxapps/hostapp_emu.elf" "$img/"
     scp -q "$host:$tree/.dev-out/trxapps/registry.u2a" "$img/" 2>/dev/null || true   # T239.4.2 D9: emu_t328.sh puts it into /Flash/trx
-    aid="$(gh api "repos/$repo/actions/artifacts?name=deliver-vc20&per_page=50" -q '[.artifacts[] | select(.workflow_run.head_branch == "integration" and (.expired | not))][0].id')"
-    [ -n "$aid" ] && gh api "repos/$repo/actions/artifacts/$aid/zip" > "$img/deliver-vc20.zip" && unzip -q -o "$img/deliver-vc20.zip" vc20.cor vc20.elf -d "$img" && rm -f "$img/deliver-vc20.zip" ||
-      { echo "=== dev.sh $mode: no deliver-vc20 artifact of integration to be had (artifact '$aid')" >&2; exit 1; }
-    nice -n 15 ci/emu_kit.sh "$kit" --firmware "$img/hostapp_emu.elf" --cor "$img/vc20.cor" --core vc20 | tail -1 ||
+    aid="$(gh api "repos/$repo/actions/artifacts?name=deliver-diag&per_page=50" -q '[.artifacts[] | select(.workflow_run.head_branch == "integration" and (.expired | not))][0].id')"
+    [ -n "$aid" ] && gh api "repos/$repo/actions/artifacts/$aid/zip" > "$img/deliver-diag.zip" && unzip -q -o "$img/deliver-diag.zip" diag.cor diag.elf -d "$img" && rm -f "$img/deliver-diag.zip" ||
+      { echo "=== dev.sh $mode: no deliver-diag artifact of integration to be had (artifact '$aid')" >&2; exit 1; }
+    nice -n 15 ci/emu_kit.sh "$kit" --firmware "$img/hostapp_emu.elf" --cor "$img/diag.cor" --core diag | tail -1 ||
       { echo "=== dev.sh $mode: ci/emu_kit.sh failed" >&2; exit 1; }
     erc=0
-    EMU_OWN_APP=vc20 UE2EMU_KIT="$kit" nice -n 15 tests/hostapp/emu_host.sh "$PWD/$img" "$PWD/$out/emu/host" || { [ $? = 77 ] || erc=1; }
-    EMU_OWN_APP=vc20 UE2EMU_KIT="$kit" nice -n 15 tests/hostapp/emu_t328.sh "$PWD/$img" "$PWD/$out/emu/t328" || { [ $? = 77 ] || erc=1; }
+    EMU_OWN_APP=diag UE2EMU_KIT="$kit" nice -n 15 tests/hostapp/emu_host.sh "$PWD/$img" "$PWD/$out/emu/host" || { [ $? = 77 ] || erc=1; }
+    EMU_OWN_APP=diag UE2EMU_KIT="$kit" nice -n 15 tests/hostapp/emu_t328.sh "$PWD/$img" "$PWD/$out/emu/t328" || { [ $? = 77 ] || erc=1; }
+    for sdk_tgz in "$out"/trx64-sdk-*.tar.gz; do [ ! -f "$sdk_tgz" ] || UE2EMU_KIT="$kit" nice -n 15 tests/sdk_minimal/run.sh "$sdk_tgz" "$PWD/$out/emu/minimal" || { [ $? = 77 ] || erc=1; }; done   # T354 S9: the smallest application of the package riscv left
     rm -rf "${kit%/kit}"
     lap "emulator scripts on the Mac (rc=$erc, artifact $aid, pictures in $out/emu)"
     [ "$erc" -eq 0 ] || { echo "=== dev.sh $mode: emulator scripts FAILED (rc=$erc)" >&2; exit "$erc"; }

@@ -173,8 +173,6 @@ bc_control() { cc_no_controls && return 0;   # name, sed expression
   echo "control $name: fails as it must ($(grep -c '^FAIL' "$T/bc_$name.log") check(s) red)"
   cc_store "$name" "$key" "$T/rl_$name"
 }
-# T104.1 5.5 control: a host that drops lib_attempt on its own save would clear the core application's crash marker
-bc_control bootcfg_dropattempt 's|if (c->lib_attempt > 0 \&\& n >= 0 \&\& n < max) {|if (false) {|'
 # T139: the text field's keys (D3), delete / copy / move over a RAM disk (D1, D2).
 KBD="$ROOT/host-app/software/io/c64"
 LE="$ROOT/app/edit"   # T180 D8: the line editor of the host and the core application
@@ -232,13 +230,13 @@ cc_block test_webui t_test_webui
 # No negative control: not a flash or persistence operation (T174 D5.4).
 t_test_hostcore() {
   c++ -std=gnu++11 -Wall -Wextra -I"$H" -I"$HB" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64" -o "$T/test_hostcore" "$ROOT/tests/hostapp/test_hostcore.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" \
-    "$H/host_core.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
+    "$H/host_core.cc" "$H/host_core_nd.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
   "$T/test_hostcore"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_hostcore t_test_hostcore
 # T347 S4: the move of the list from boot.cfg to menu.cfg writes menu.cfg first; a cut after any single write leaves a whole list. The control writes boot.cfg without the lines first: the test finds the lost list.
-HCC_SRC=("$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o")
+HCC_SRC=("$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/host_core_nd.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o")
 HCC_FLAGS=(-std=gnu++11 -Wall -Wextra -I"$H" -I"$HB" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64")
 hc_control() { cc_no_controls && return 0;   # name, file to mutate (host_core.cc), sed expression
   local name="$1" file="$2" expr="$3" key srcs=() s
@@ -362,7 +360,7 @@ cc_block test_webnet t_test_webnet
 # persistence operation (T174 D5.4).
 t_test_hostapi() {
   c++ -std=gnu++11 -Wall -Wextra -Wno-unused-parameter -g -I"$H" -I"$HB" -I"$ROOT/app/video" -I"$ROOT/uicore" -I"$ROOT/host-app/software/io/c64" -o "$T/test_hostapi" \
-    "$ROOT/tests/hostapp/test_hostapi.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" "$H/hostdecl.cc" "$H/hostdomain.cc" "$ROOT/uicore/uic_json.cc" "$ROOT/uicore/uic_sha.cc" "$ROOT/uicore/uic_svc.cc" "$ROOT/uicore/uic_net.cc" 2>&1
+    "$ROOT/tests/hostapp/test_hostapi.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/host_core_nd.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" "$H/hostdecl.cc" "$H/hostdomain.cc" "$ROOT/uicore/uic_json.cc" "$ROOT/uicore/uic_sha.cc" "$ROOT/uicore/uic_svc.cc" "$ROOT/uicore/uic_net.cc" 2>&1
   "$T/test_hostapi"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
@@ -423,14 +421,21 @@ t_test_srcverify() {
 cc_block test_srcverify t_test_srcverify
 # the stamp text of the flash file carries a version (cor4/cor4o/cfw4, T297): a stamp of the old format never matches (board 2026-10-28); the application line; the order of the staging read from legacy.cc
 t_test_legacystamp() {
-  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_legacystamp" "$ROOT/tests/hostapp/test_legacystamp.cc" "$H/legacyhave.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc" "$T/sha256.o" 2>&1
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_legacystamp" "$ROOT/tests/hostapp/test_legacystamp.cc" "$H/legacyhave.cc" "$H/corerec.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc" "$T/sha256.o" 2>&1
   "$T/test_legacystamp" "$H/legacy.cc" "$H/host_core.cc"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_legacystamp t_test_legacystamp
+# T356 S1: the one bar of a core's copy over the calls legacy_stage makes: never falls, 0 to 100, the bytes read plus the bytes written
+t_test_legacybar() {
+  c++ -std=gnu++11 -Wall -I"$H" -o "$T/test_legacybar" "$ROOT/tests/hostapp/test_legacybar.cc" 2>&1
+  "$T/test_legacybar"
+  return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
+}
+cc_block test_legacybar t_test_legacybar
 # T297 S2/S5: the decision "the core is in the flash" over a fake flash drive (stamp, lengths, one run, CRC of both files), and the negative control of the flash operation
 t_test_legacyhave() {
-  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_legacyhave" "$ROOT/tests/hostapp/test_legacyhave.cc" "$H/legacyhave.cc" "$H/fatwalk.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc" "$T/sha256.o" 2>&1
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_legacyhave" "$ROOT/tests/hostapp/test_legacyhave.cc" "$H/legacyhave.cc" "$H/corerec.cc" "$H/fatwalk.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc" "$T/sha256.o" 2>&1
   "$T/test_legacyhave"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
@@ -470,16 +475,177 @@ t_sdspeed() {
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block sdspeed t_sdspeed
+# T322: multi-block SD reads and writes. The real sd_card.cc and sdio.cc against the fake card of sdcard_fake.h (slow cards, refused CMD18 / CMD25 / ACMD23, a wrong CRC,
+# a drop-out, a card that stays busy, a stop that is not answered, SSn held, critical sections of one block, the counters). The driver is built with the shim
+# tests/hostapp/sdcrit/itu.h (counts the SPI bytes inside each critical section) and the fake clock. The writing side is persistence (the data of the
+# user's files), so each decision of it is taken out once below and the test has to go red.
+SDM_INC="-I$ROOT/tests/hostapp/sdcrit -I$HS/filesystem -I$HS/system -I$HS/io/sd_card -I$ROOT/tests/hostapp"
+SDM_FORCE="-include $ROOT/tests/hostapp/sdio_fake.h -include $ROOT/tests/hostapp/sdfake_clock.h"
+_sdm_build() {   # dir, then optionally: the file under io/sd_card/ to replace and the replacement's path
+  local d="$1" rf="${2:-}" rp="${3:-}" f src srcs="io/sd_card/sd_card.cc io/sd_card/sdio.cc filesystem/blockdev.cc" mg=""
+  [ "${SDM_TEST:-}" = test_sdmgr ] && { srcs="$srcs io/sd_card/sdcard_manager.cc"; mg="-I$ROOT/tests/hostapp/sdmgr"; }   # the card manager against stubs of the RTOS and the file manager
+  mkdir -p "$d"
+  for f in $srcs; do
+    src="$HS/$f"; [ -n "$rf" ] && [ "$f" = "io/sd_card/$rf" ] && src="$rp"
+    # shellcheck disable=SC2086
+    c++ -std=gnu++11 -w -O1 -DCLOCK_FREQ=100000000 $mg $SDM_INC $SDM_FORCE -c "$src" -o "$d/$(basename "$f").o"   # CLOCK_FREQ as the board's: 12.5 MHz (25 MHz on a control register that says so)
+  done
+  # shellcheck disable=SC2086
+  c++ -std=gnu++11 -Wall -O1 -DSD_FAKE_ENGINE="${SDM_ENGINE:-0}" $mg $SDM_INC -c "$ROOT/tests/hostapp/${SDM_TEST:-test_sdmulti}.cc" -o "$d/test.o"   # SDM_ENGINE 1: the fake card sits behind the streaming block (T322 D3), 0: old hardware
+  c++ -o "$d/test_sdmulti" "$d"/*.o
+}
+t_sdmulti() {
+  _sdm_build "$T/sdm"
+  "$T/sdm/test_sdmulti" "$T/sdm/driver.log"
+  return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
+}
+cc_block sdmulti t_sdmulti
+# T322 review: 100000 calls of read and write with random length, alignment and position, random faults of every kind of the fake card, a reference copy of the card beside it
+# and guards around the buffers (tests/hostapp/test_sdrandom.cc); the numbers of the run are in the log of the unit.
+t_sdrandom() {
+  SDM_TEST=test_sdrandom _sdm_build "$T/sdr"
+  "$T/sdr/test_sdmulti" 100000 1 "$T/sdr/driver.log" | tee "$T/sdr/result.txt"
+  # T322 D3: on old hardware the driver makes the register accesses of the driver before the streaming block, except the repeat of a one-sector read after a missing start token or an
+  # error token (read_single, found by the co-simulation soak): the driver of commit dcc8553b3 made 8024721456 accesses, hash 2a52752e1606d0c8, with this fake (its (void)SDIO_DATA
+  # reads are clocked since 2026-12-23; the old hardware path has none), and this driver with the repeat switched off (control sdm_single_read_no_retry) makes the same; with the repeat
+  # 8210677703 accesses, hash 64e4a0c5edb62ff0. Nothing at the offsets above 0x0F but the one read of 0x1C.
+  grep -q 'register trace: 8210677703 accesses, hash 64e4a0c5edb62ff0, capability reads [01], accesses to other new offsets 0$' "$T/sdr/result.txt" \
+    || { echo "sdrandom: the register accesses of the driver on old hardware are not those of the driver before T322 D3" >&2; exit 1; }
+  return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
+}
+cc_block sdrandom t_sdrandom
+# T322 D3: the same two units with the streaming block behind the fake card (the capability read finds it, the sample point is searched, reads and writes go through the engine
+# model of tests/hostapp/sdcard_fake.h, which follows host/sd_stream.vhd); the old hardware is the two units above, unchanged.
+t_sdmulti_eng() {
+  SDM_ENGINE=1 _sdm_build "$T/sdme"
+  "$T/sdme/test_sdmulti" "$T/sdme/driver.log"
+  return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
+}
+cc_block sdmulti_eng t_sdmulti_eng
+t_sdrandom_eng() {
+  SDM_ENGINE=1 SDM_TEST=test_sdrandom _sdm_build "$T/sdre"
+  "$T/sdre/test_sdmulti" 100000 1 "$T/sdre/driver.log"
+  return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
+}
+cc_block sdrandom_eng t_sdrandom_eng
+# T322 review 2: the card manager (a card the driver gave up is started again, the observers are told once, a lost lock is no error of the card) and Partition (sector + count)
+t_sdmgr() {
+  SDM_TEST=test_sdmgr _sdm_build "$T/sdg"
+  "$T/sdg/test_sdmulti" "$T/sdg/driver.log"
+  return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
+}
+cc_block sdmgr t_sdmgr
+_part_build() {   # dir, then optionally the replacement of partition.cc
+  local d="$1" src="${2:-$HS/filesystem/partition.cc}"
+  mkdir -p "$d"
+  local inc="-I$ROOT/tests/hostapp/partstub -I$HS/filesystem -I$HS/system -I$HS/components -I$HS/filemanager -I$HS/infra -I$HS/api"
+  # shellcheck disable=SC2086
+  c++ -std=gnu++11 -w -DU64=2 -DRUNS_ON_PC $inc -c "$src" -o "$d/partition.o"
+  # shellcheck disable=SC2086
+  c++ -std=gnu++11 -w $inc -c "$HS/filesystem/blockdev.cc" -o "$d/blockdev.o"
+  # shellcheck disable=SC2086
+  c++ -std=gnu++11 -Wall -DU64=2 -DRUNS_ON_PC $inc -c "$ROOT/tests/hostapp/test_partspan.cc" -o "$d/test.o"
+  c++ -o "$d/test_partspan" "$d"/*.o
+}
+t_partspan() {
+  _part_build "$T/psp"
+  "$T/psp/test_partspan"
+  return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
+}
+cc_block partspan t_partspan
+_sdm_control() {   # name, file under io/sd_card/, perl substitution (perl -0pe)
+  local name="$1" rf="$2" expr="$3" d="$T/sdm_$1"
+  mkdir -p "$d"
+  perl -0pe "$expr" "$HS/io/sd_card/$rf" > "$d/mut_$rf"
+  cmp -s "$d/mut_$rf" "$HS/io/sd_card/$rf" && { echo "CONTROL $name: the substitution changed nothing" >&2; exit 1; }
+  _sdm_build "$d" "$rf" "$d/mut_$rf"
+  if "$d/test_sdmulti" "$d/driver.log" > "$d/log" 2>&1; then
+    echo "CONTROL $name: the test PASSED against the mutant" >&2; exit 1
+  fi
+  grep -q '^FAIL' "$d/log" || { echo "CONTROL $name: no red check" >&2; exit 1; }
+  echo "control $name: fails as it must ($(grep -c '^FAIL' "$d/log") check(s) red)"
+}
+sdm_control() { CC_KIND=control cc_block "$1" _sdm_control -- "$@"; }
+sdm_control sdm_resp_ignored_multi sd_card.cc 's/if \(dresp != SDIO_RESP_ACCEPTED\) \{/if (0) {/'
+sdm_control sdm_resp_ignored_single sd_card.cc 's/if \(dresp == SDIO_RESP_ACCEPTED\)/if (1)/'
+sdm_control sdm_block_lost sd_card.cc 's/dresp = sdio_write_data\(buf \+ SD_SECTOR_SIZE \* i, 0xFC, write_crc\);/dresp = (i == 7) ? SDIO_RESP_ACCEPTED : sdio_write_data(buf + SD_SECTOR_SIZE * i, 0xFC, write_crc);/'
+sdm_control sdm_busy_between_blocks sd_card.cc 's/(\t\tif \()!sdio_wait_ready\(SD_BUSY_MS\)(\) \{\r?\n\t\t\tres = sdio_card_gone\(\) \? M_NOMEDIA : M_BUSY;)/$1 0 $2/'
+sdm_control sdm_busy_after_block sd_card.cc 's/bool ready = sdio_wait_ready\(SD_BUSY_MS\); \/\*/bool ready = true; \/*/'
+sdm_control sdm_sync_no_wait sd_card.cc 's/if \(!settle\(true\)\) \{( \/\* waits SD_BUSY_MS)/if (0) {$1/'
+sdm_control sdm_ss_not_held sdio.cc 's/SDIO_CTRL = hold \? SPI_FORCE_SS : 0;/SDIO_CTRL = 0;/'
+sdm_control sdm_stop_missing sd_card.cc 's/if \(res != M_NOMEDIA\) \{(\r?\n\t\tuint8_t st = stop_card)/if (0) {$1/'
+sdm_control sdm_crc_ignored_multi sd_card.cc 's/\t\tif \(r\) \{(\r?\n\t\t\tres = M_CRC;)/\t\tif (0) {$1/'
+# the review of the multi-block driver (1: a failure after a full write went on to write one sector beyond the range; 2: a card that was slow was reset;
+# 4: the stuff byte of CMD12; 5: the write CRC; ACMD23 is gone). Each mutation puts one of the old behaviours back, the test has to go red.
+sdm_control sdm_full_write_then_fail sd_card.cc 's/return M_BUSY; \/\* every block was accepted/*done = sectors; return M_BUSY; \/* every block was accepted/; s/ \|\| \(st != M_OK && done == sectors\)//; s/if \(st == M_BUSY\) \{ \/\* the card does not leave busy/if (0) { \/* x/; s/bool ok = \(call_count > 0\)/bool ok = 1 || (call_count > 0)/'
+sdm_control sdm_full_write_gate_only sd_card.cc 's/return M_BUSY; \/\* every block was accepted/*done = sectors; return M_BUSY; \/* every block was accepted/; s/ \|\| \(st != M_OK && done == sectors\)//; s/if \(st == M_BUSY\) \{ \/\* the card does not leave busy/if (0) { \/* x/'
+sdm_control sdm_gate_off sd_card.cc 's/bool ok = \(call_count > 0\)/bool ok = 1 || (call_count > 0)/'
+sdm_control sdm_acmd_count_signed sd_card.cc 's/\*done = \(n < \(uint32_t\)i\) \? \(int\)n : i;/*done = ((int)n < i) ? (int)n : i;/'
+sdm_control sdm_status_ignored sd_card.cc 's/if \(r1 != 0 \|\| r2 != 0\) \{/if (0) {/'
+sdm_control sdm_reset_busy_card sd_card.cc 's/\*done = i; \/\* the blocks before i were each followed by a ready line \*\//*done = i; sdio_hold_ss(false); init_card(); \/**\//'
+sdm_control sdm_busy_by_polls sdio.cc 's/n % SD_TIMER_EVERY == 0 && sd_expired\(t0, ms\)/n > 600000/g'
+sdm_control sdm_no_wait_before_call sd_card.cc 's/(call_first = address; call_count = sectors;\r?\n\teng_call_off = false;[^\n]*\r?\n\t)if \(!settle\(true\)\) \{(\r?\n\t\tcall_count = 0;\r?\n\t\treturn RES_NOTRDY;\r?\n\t\})/$1if (0) {$2/'
+sdm_control sdm_stuff_not_skipped sdio.cc 's/\s*uint8_t stuff = SDIO_DATA;\s*\(void\)stuff;/ \/\/ no stuff byte/'
+sdm_control sdm_crc_default_off sd_card.cc 's/write_crc_want = true;/write_crc_want = false;/'
+sdm_control sdm_crc_hw_unchecked sdio.cc 's/if\(\(uint8_t\)SDIO_CRC != want\[k\]\)/if(0)/'
+# the second review (CMD12 not carried out, a command refused with a CRC error, a card left in a transfer, the CRC probe, the size above 32 GB, CTRL_SYNC, the budget of aborts)
+sdm_control sdm_stop_refused_ignored sdio.cc 's/if\(r1 & 0x08\)(\r?\n\s+)return SDIO_ERR_REFUSED;/if(0)$1return SDIO_ERR_REFUSED;/; s/(for\(int i=0; i<4; i\+\+\) \{\r?\n\s+if\(SDIO_DATA != 0xFF\)\r?\n\s+return )SDIO_ERR_REFUSED;/$1r1;/'
+sdm_control sdm_illegal_idle_refused sdio.cc 's/(\s+)return r1;(\r?\n    \}\r?\n    if\(!sdio_wait_ready\(busy_ms\)\))/$1return SDIO_ERR_REFUSED;$2/'
+sdm_control sdm_cmd_no_retry sd_card.cc 's/if \(r1 == 0xFF \|\| \(r1 & 0x80\) \|\| !\(r1 & 0x08\) \|\| tries >= SD_CMD_RETRIES\)/if (1)/'
+sdm_control sdm_stop_no_resend sd_card.cc 's/if \(st == SDIO_ERR_NORESP \|\| st == SDIO_ERR_STRAY \|\| st == SDIO_ERR_REFUSED\) \{/if (0) {/'
+sdm_control sdm_leftover_open sd_card.cc 's/\tif \(!abort_leftover\(\)\) \{/\tif (0) {/'
+sdm_control sdm_leftover_no_token sd_card.cc 's/\tSDIO_DATA = 0xFD; \/\* the stop token, for a card/\t\/\/ no stop token; \/* for a card/'
+sdm_control sdm_leftover_busy_cmd sd_card.cc 's/\tif \(SDIO_DATA == 0x00\)\r?\n\t\tsdio_wait_ready\(SD_BUSY_MS\);/\t\/\/ no wait/'
+sdm_control sdm_no_crc_probe sd_card.cc 's/if \(!probe_crc\(\)\) \{/if (0) {/'
+sdm_control sdm_size_cut_to_bits sd_card.cc 's/uint32_t c_size; \/\* 22 bits/uint16_t c_size; \/* 22 bits/'
+sdm_control sdm_size_busy_ignored sd_card.cc 's/if \(!settle\(true\)\) \{ \/\* a card that is still busy from before is sent no command \(CMD9/if (0) { \/* (CMD9/'
+sdm_control sdm_sync_dead_ok sd_card.cc 's/if \(!\(sdio_sense\(\) & SD_CARD_DETECT\) \|\| dead\)/if (0)/'
+sdm_control sdm_no_abort_budget sd_card.cc 's/if \(SD_CLOCK_MS\(\) - t0 >= SD_ABORT_BUDGET_MS\)/if (0)/g'
+sdm_control sdm_open_read_forgotten sd_card.cc 's/open_read = \(st == SDIO_ERR_STRAY\);/open_read = false;/'
+_sdmgr_control() {   # name, file under io/sd_card/, perl substitution: the same against the manager's test
+  SDM_TEST=test_sdmgr _sdm_control "$@"
+}
+sdmg_control() { CC_KIND=control cc_block "$1" _sdmgr_control -- "$@"; }
+sdmg_control sdm_mgr_dead_stays sdcard_manager.cc 's/\} else if\(sd_card->is_dead\(\)\) \{/} else if(0) {/'
+sdmg_control sdm_mgr_no_retry sdcard_manager.cc 's/\} else if\(now_ms\(\) - err_ms >= SD_RETRY_MS\) \{/} else if(0) {/'
+sdmg_control sdm_mgr_lock_is_error sdcard_manager.cc 's/if\(ist & SD_STA_LOCKED\)/if(0)/g'
+sdmg_control sdm_mgr_lock_not_flagged sd_card.cc 's/return STA_NOINIT \| SD_STA_LOCKED;/return STA_NOINIT;/'
+sdmg_control sdm_mgr_retry_tells sdcard_manager.cc 's/if\(!err_told\) \{/if(1) {/'
+_part_control() {   # name, perl substitution on partition.cc
+  local name="$1" expr="$2" d="$T/sdm_$1"
+  mkdir -p "$d"
+  perl -0pe "$expr" "$HS/filesystem/partition.cc" > "$d/mut_partition.cc"
+  cmp -s "$d/mut_partition.cc" "$HS/filesystem/partition.cc" && { echo "CONTROL $name: the substitution changed nothing" >&2; exit 1; }
+  _part_build "$d" "$d/mut_partition.cc"
+  if "$d/test_partspan" > "$d/log" 2>&1; then
+    echo "CONTROL $name: the test PASSED against the mutant" >&2; exit 1
+  fi
+  grep -q '^FAIL' "$d/log" || { echo "CONTROL $name: no red check" >&2; exit 1; }
+  echo "control $name: fails as it must ($(grep -c '^FAIL' "$d/log") check(s) red)"
+}
+sdp_control() { CC_KIND=control cc_block "$1" _part_control -- "$@"; }
+sdp_control sdm_part_count_unbounded 's/return end <= \(uint64_t\)length && \(uint64_t\)start \+ end <= 0x100000000ull;/return true;/'
+sdp_control sdm_part_wrap_allowed 's/ && \(uint64_t\)start \+ end <= 0x100000000ull;/;/'
+sdp_control sdm_part_old_check 's/static bool span_ok\(uint32_t start, uint32_t length, uint32_t sector, int count\)\r?\n\{/static bool span_ok(uint32_t start, uint32_t length, uint32_t sector, int count)\n{ return sector < length;/'
+# T322 D3: the streaming block. Each rule of the driver that protects data or the card, taken out once (engine controls run with the card behind the streaming block; the capability one on old hardware).
+_sdme_control() { SDM_ENGINE=1 _sdm_control "$@"; }
+sdme_control() { CC_KIND=control cc_block "$1" _sdme_control -- "$@"; }
+sdm_control sdm_eng_no_cap_check sdio.cc 's/if\(SDIO_REG8\(SDIO_E_CAP\) != SDIO_CAP_ID\)(\r?\n\s+)return false;/if(0)$1return false;/'
+sdme_control sdm_eng_crc_block_counted sd_card.cc 's/i \+= en\.good;/i += en.good + (en.fault == SDIO_F_CRC);/'
+sdme_control sdm_eng_resp_block_counted sd_card.cc 's/(i \+= en\.good;)(.*?)(i \+= en\.good;)/$1$2i += en.good + (en.fault == SDIO_F_RESP);/s'
+sdme_control sdm_eng_bounce_not_copied sd_card.cc 's/\t\t\tmemcpy\(buf, sd_bounce, \(size_t\)e->good \* SD_SECTOR_SIZE\);/\t\t\t;/'
+sdme_control sdm_eng_pick_edge sd_card.cc 's/best = \(a \+ b \+ 1\) \/ 2;/best = a;/'
+sdme_control sdm_eng_probe_unchecked sd_card.cc 's/ok = \(e\.fault == 0 && e\.good == 1\);/ok = true;/'
+sdme_control sdm_eng_no_stepdown sd_card.cc 's/eng_stepdown_due = true; \/\* the sample point is marginal/eng_stepdown_due = false; \/* the sample point is marginal/'
+sdme_control sdm_eng_block_not_filled sd_card.cc 's/\t\t\t\t\tif \(en\.fault != SDIO_F_NONE\)\r?\n\t\t\t\t\t\teng_fill_block\(\);/\t\t\t\t\tif (0)\n\t\t\t\t\t\teng_fill_block();/'
+sdme_control sdm_eng_busy_after_resp_skipped sd_card.cc 's/(case SDIO_F_RESP: \/\* the card refused block i[^\n]*\r?\n\t\t\t\t\tif \()!sdio_wait_ready\(SD_BUSY_MS\)\)/$1 0)/'
+sdm_control sdm_single_read_no_retry sd_card.cc 's/rd_data_stage && tries == 0/0/'
+sdme_control sdme_single_read_no_retry sd_card.cc 's/rd_data_stage && tries == 0/0/'
+sdm_control sdm_crit_whole_transfer sd_card.cc 's/(\tsd_stats\.multi_reads\+\+;\r?\n)/$1\tENTER_SAFE_SECTION\n/; s/(\t\*done = i;\r?\n)/$1\tLEAVE_SAFE_SECTION\n/'
 grep -q 'RW_SPEED      3' "$HS/io/sd_card/sd_card.cc" && grep -q 'RW_SPEED_IOB  1' "$HS/io/sd_card/sd_card.cc" \
-  && grep -q 'sdio_set_rw_speed(RW_SPEED, RW_SPEED_IOB)' "$HS/io/sd_card/sd_card.cc" && ! grep -q 'sdio_set_speed(RW_SPEED' "$HS/io/sd_card/sd_card.cc" \
+  && grep -q 'sdio_set_rw_speed(RW_SPEED, RW_SPEED_IOB)' "$HS/io/sd_card/sd_card.cc" && ! grep -q 'rw_speed = sdio_set_speed(RW_SPEED' "$HS/io/sd_card/sd_card.cc" \
   || { echo "sd_card.cc: the read/write speed is not 3 (safe) / 1 (IOB gateware) through sdio_set_rw_speed" >&2; exit 1; }
-# legacy.cc needs the board, so the removal is checked in the source: a stamp that does not match is deleted before the copy is decided
-# (owner 2026-10-28), in the branch where the decision says "not in flash" (T297); the control (mutant without it) has to go red.
-stamp_rm_count() { awk '/core not in flash:/{f=1} f&&/stamp_remove\(\);/{n++;exit} END{print n+0}' "$1"; }
-[ "$(stamp_rm_count "$H/legacy.cc")" = 1 ] || { echo "legacy.cc: a non-matching stamp is not removed" >&2; exit 1; }
-sed -e '/stamp never stays behind/d' "$H/legacy.cc" > "$T/legacy_keepstamp.cc"
-[ "$(stamp_rm_count "$T/legacy_keepstamp.cc")" = 1 ] && { echo "CONTROL keepstamp: still passes without the removal" >&2; exit 1; }
-echo "stamp removal: present; control keepstamp fails as it must"
+# T358: a stamp that does not match is no longer a file to remove: the record (corerec.h) is destroyed first in every copy (corecopy.cc cc_begin, benched in test_flashhealth.cc t358 with its controls)
 # T115 S3: the FAT12/16 chain walker over fake volumes (the flash drive's measured geometry among them)
 t_test_fatwalk() {
   c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_fatwalk" "$ROOT/tests/hostapp/test_fatwalk.cc" "$H/fatwalk.cc" 2>&1
@@ -561,6 +727,14 @@ MUTARGS=()
 mutant fat_gap_allowed "$H/fatwalk.cc" 's|if (next != c + 1) {|if (false) {|' "$FATT"
 mutant fat_odd_entry "$H/fatwalk.cc" 's|((c \& 1) ? v >> 4 : v \& 0xFFF)|(v \& 0xFFF)|' "$FATT"
 mutant fat_long_chain "$H/fatwalk.cc" 's|} else if (next < eoc) {|} else if (false) {|' "$FATT"
+# T358 D1: the record's decision (corerec.cc over the fake drive of test_legacyhave): the places, the sampled sectors, the room, the record's CRC, an older host's stamp file
+LHT="$ROOT/tests/hostapp/test_legacyhave.cc"
+LHO=("$H/legacyhave.cc" "$H/fatwalk.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc" "$T/sha256.o")
+mutant lh_places_ignored "$H/corerec.cc" 's|^    if (get32(area + 8) != bit_addr \|\| get32(area + 12) != app_addr) {|    if (false) {|' "$LHT" "${LHO[@]}"
+mutant lh_sample_ignored "$H/corerec.cc" 's|^    if (c != bc) {|    if (false) {|;s|^        if (c != ac) {|        if (false) {|' "$LHT" "${LHO[@]}"
+mutant lh_room_ignored "$H/corerec.cc" 's|^    if (!lh_rec_fits(slot, bit_len)) {|    if (false) {|' "$LHT" "${LHO[@]}"
+mutant lh_crc_ignored "$H/corerec.cc" 's|get32(area + end) != lh_crc32_update(0, area, end)|false|' "$LHT" "${LHO[@]}"
+mutant lh_stm_ignored "$H/corerec.cc" 's|^    if (io.old_stamp \&\& io.old_stamp(io.ctx)) {|    if (false) {|' "$LHT" "${LHO[@]}"
 # T111: the media list, the confirmation, the format over a sparse medium, the independent checker, each with its negative controls
 t_fmt() { bash "$ROOT/tests/hostapp/run_fmt.sh" "$T"; }
 cc_block fmt t_fmt
@@ -606,12 +780,10 @@ root, out = sys.argv[1:3]
 sys.path.insert(0, root + "/tools")
 import descrec
 open(out + "/roms4.bin", "wb").write(descrec.compile_text(open(root + "/tests/hostapp/golden/roms_record.toml").read()))
-am = root + "/cores/amiga/app/desc.toml"   # T239.5: the Amiga's description names its TOML A (toml_a), found beside it
-open(out + "/romset.bin", "wb").write(descrec.compile_text(open(am).read(), am))
-c1 = root + "/cores/c128/app/desc.toml"   # T258: the C128's system image and the six files of VICE that make it (ROM parts: into)
-open(out + "/c128.bin", "wb").write(descrec.compile_text(open(c1).read(), c1))
-pt = root + "/cores/pet/app/desc.toml"   # T294 review S4: four ROMs with many names each
-open(out + "/pet.bin", "wb").write(descrec.compile_text(open(pt).read(), pt))
+# T336 S9: the descriptions of the Amiga, the C128 and the PET left with their cores; the fixtures are their [core] and ROM sections (tests/hostapp/golden/roms_<core>.toml, frozen)
+for n, b in (("amiga", "romset"), ("c128", "c128"), ("pet", "pet")):   # the Amiga's ROM set; the C128's system image and the six files of VICE that make it (ROM parts: into, T258); the PET's four ROMs with many names each (T294 review S4)
+    f = root + "/tests/hostapp/golden/roms_" + n + ".toml"
+    open(out + "/" + b + ".bin", "wb").write(descrec.compile_text(open(f).read()))
 PY
 t_test_coremaint() {
   c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$T/test_coremaint" "$CMT" "$H/coremaint.cc" "${CMX[@]}" 2>&1
@@ -716,6 +888,9 @@ cc_block flashhealth t_flashhealth
 # T152 S5-S7: the flash protection before a large core against a W25Q128JV model, the SRP controls (run_flashlock.sh)
 t_flashlock() { bash "$ROOT/tests/hostapp/run_flashlock.sh" "$T"; }
 cc_block flashlock t_flashlock
+# T358 D17: the block erase sequence against a W25Q128JV model with the data sheet's times (run_flasherase.sh)
+t_flasherase() { bash "$ROOT/tests/hostapp/run_flasherase.sh" "$T"; }
+cc_block flasherase t_flasherase
 
 # T239.6 S6: the flash units above compile the sources of the host's flash library, the ones the SDK build links (run_s6.sh)
 t_s6() { bash "$ROOT/tests/hostapp/run_s6.sh"; }

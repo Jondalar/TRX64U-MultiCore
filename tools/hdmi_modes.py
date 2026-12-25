@@ -587,7 +587,11 @@ def amiga_follow_check(rows):
     return bad
 
 def amiga_check():
-    """T188: the two Amiga copies are what `amiga-gen` writes, every T188 row is exactly the Amiga frame, every other row is the host's."""
+    """T188: the two Amiga copies are what `amiga-gen` writes, every T188 row is exactly the Amiga frame, every other row is the host's.
+    The copies live in the repository of the Amiga cores since T336 S9 (trx64-mc/amiga); where they are not in the tree the check has nothing to read and says so."""
+    if not all(os.path.exists(p) for p in AMIGA_VH):
+        print("SKIP hdmi_modes amiga: cores/amiga and cores/amiga1200 are not in this tree (trx64-mc/amiga, T336 S9)")
+        return 0
     global HOST_ROWTXT
     import re
     HOST_ROWTXT = {int(m): v for m, v in re.findall(r"4'd(\d+): hm_row = \{([^}]*)\}", host_vh(host_compute(extra=AMIGA_PC50)))}   # T316: row 5 made as a host row is made

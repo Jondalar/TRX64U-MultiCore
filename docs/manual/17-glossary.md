@@ -31,6 +31,7 @@
 | XC7A50T | The FPGA of the board |
 | HDMI | The video output of the host and of every core. The C128 core has an analogue output as well, with its board check open. The menu of `trx64u` has the row `Analog video mode` |
 | Compact layout | The layout of the host menu and the core menus in the modes narrower than 960 px (4.10) |
+| Cores folder | The folder that holds the `.cor` files of a medium: `cores` in the root of a medium of an existing installation, `MultiCore/cores` in a new one. The host finds both on every medium (2.7.2) |
 | Core folder | `cores/<name>/` beside `<name>.cor`: the settings `<name>.cfg`, `roms/`, `saves/` and `configs/` of one core (12.2) |
 | EDID | The list of modes that the screen names. The host offers only these (8.4.2) |
 | Registry | A list of cores on GitHub that F5 Download reads. The official one is `trx64-mc/registry` (6.1.2, 8.17) |

@@ -11,6 +11,7 @@
 #include <vector>
 
 static int fails;
+static std::string tour_file(const char *name) { char p[64]; setloc_tour_path(name, p, sizeof(p)); return p; }
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
 #define CHECK_STR(a, b) do { std::string _a = (a), _b = (b); if (_a != _b) { printf("FAIL %s:%d \"%s\" vs \"%s\"\n", __FILE__, __LINE__, _a.c_str(), _b.c_str()); fails++; } } while (0)
 
@@ -178,9 +179,9 @@ int main(int argc, char **argv)
         CHECK(!wz_flow_parse(t, (int)strlen(t), &fl, why, sizeof(why)) && strstr(why, "line 1: an occasion other than new, update, hand"));
         printf("T299 S1: %s\n", why);
         // D13: a tour file replaces the built-in tour of its name; a broken one says why and the built-in one plays
-        files.f[WZ_TOURS_DIR "/menu.toml"] = "title = \"Mine\"\n[[step]]\ntype = \"mark\"\ntext = [\"x\"]\n";
+        files.f[tour_file("menu")] = "title = \"Mine\"\n[[step]]\ntype = \"mark\"\ntext = [\"x\"]\n";
         CHECK(wz_tour_load(load, &files, "menu", &fl, why, sizeof(why)) && fl.n == 1 && !strcmp(fl.step[0].title, "Mine"));
-        files.f[WZ_TOURS_DIR "/roms.toml"] = "[[step]]\ntype = \"mark\"\n";
+        files.f[tour_file("roms")] = "[[step]]\ntype = \"mark\"\n";
         CHECK(wz_tour_load(load, &files, "roms", &fl, why, sizeof(why)) && fl.n == 4 && strstr(why, "tours/roms.toml step 1 has no title"));
         printf("T299 D13: %s; the built-in tour plays\n", why);
     }

@@ -39,6 +39,15 @@ def registry_app(reghost=1, name=b"registry", n=9001):
     return hdr + needs + bytes((i * 3 + 7) & 0xFF for i in range(n))
 
 
+def netdrives_app(major=1, n=7001):
+    """A made-up netdrives.u2a (T352 D1): a U2a3Header that names netdrives, needs base 4.0 only, then bytes."""
+    needs = b"base".ljust(16, b"\0") + struct.pack("<I", (4 << 16) | 3)
+    hdr = struct.pack("<IHHHHBBBBI", 0x50413255, 104, 3, 1, 1, 2, 1, 1, 1, 0) + b"netdrives".ljust(16, b"\0") + struct.pack("<I", major << 16) + bytes(16)
+    hdr += struct.pack("<IIIIIIIIIIII", 124, n, 0, 16, 0, 0, 124 + n, 0, 104, 0, 0, 0)
+    assert len(hdr) == 104
+    return hdr + needs + bytes((i * 5 + 1) & 0xFF for i in range(n))
+
+
 def main(out):
     os.makedirs(out, exist_ok=True)
     bit = TC.full_bit(frames=3000)                                    # IDCODE 50T, AXSS 0x553525D3
@@ -104,6 +113,16 @@ def main(out):
     b = bytearray(mem)
     b[X.parse(mem)["member"]["off"] + 500] ^= 1
     w("member_bad_sha.txu", bytes(b))
+    # T352 D1: a second member, the library of the network drives
+    ndl = netdrives_app()
+    w("netdrives.bin", ndl)
+    two = X.pack(bit, app, ver, com, member=("registry.u2a", reg), member2=("netdrives.u2a", ndl))
+    w("member2.txu", two)
+    w("member2_other_version.txu", X.pack(bit, app, "main-99999999", com, member=("registry.u2a", reg), member2=("netdrives.u2a", ndl)))
+    w("member2_major2.txu", X.pack(bit, app, ver, com, member=("registry.u2a", reg), member2=("netdrives.u2a", netdrives_app(major=2))))
+    b = bytearray(two)
+    b[X.parse(two)["member2"]["off"] + 500] ^= 1
+    w("member2_bad_sha.txu", bytes(b))
     # a vendor-style file: the "firmware" the host starts, never installs
     w("not_txu.cfw", bytes((i * 11) & 0xFF for i in range(50000)))
     w("not_txu.ue2", b"\xDE\xAD\x15\x41U64MK2" + bytes(60000))

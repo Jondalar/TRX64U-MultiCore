@@ -64,7 +64,6 @@ jobs:
           TRX_FEATURES: jtag
           T79_GREYBOX: "1"
           T79_FLOOR: B
-          TRX_CORE: vc20,amiga,c264
         run: src/ci/child.sh collect "${{ inputs.target }}"
 
   package:

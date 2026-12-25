@@ -213,7 +213,7 @@ class Reader(unittest.TestCase):
 
 
 MENU = os.path.join(GOLD, "desc_test.toml")          # T239.3 P1-8: trx64u's menu is TRX64-Ultimate's; the fixture of the made-up core stands in for "a core's own menu"
-OPS = os.path.join(GOLD, "..", "..", "..", "cores", "amiga1200", "app", "tests", "golden", "ops_amiga1200.txt")   # what the A1200's application exports
+OPS = os.path.join(GOLD, "ops_amiga1200.txt")   # what the A1200's application exported (frozen when the core left, T336 S9)
 
 
 def menu_text():
@@ -495,7 +495,7 @@ class Restart(unittest.TestCase):
 
 
 class AgainstTheApplication(unittest.TestCase):
-    """T104.2 D10: every name and binding of a menu is checked against what the application exports (cores/amiga1200/app/tests/golden/ops_amiga1200.txt)."""
+    """T104.2 D10: every name and binding of a menu is checked against what the application exports (tests/coreapp/golden/ops_amiga1200.txt, the list the A1200's application exported, frozen when the core left)."""
 
     def check(self, text):
         ops, states = D.load_ops(ops_text())
@@ -556,11 +556,11 @@ class LibraryMenus(unittest.TestCase):
         self.assertEqual(D.merge_lib_menus(base, [])[0], base)
 
 
-VC20 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "cores", "vc20", "app", "desc.toml")
+VC20 = os.path.join(GOLD, "vc20", "desc.toml")      # T336 S9: the VIC-20 left the tree; the file is a frozen copy of its description (and its TOML A beside it)
 
 
 def vc20_numbers():
-    """cores/vc20/app/desc.toml with every name of its TOML A written out as the number it stands for (T239.3 V-2): the text the other tests of this file change."""
+    """tests/coreapp/golden/vc20/desc.toml (the VIC-20's, frozen) with every name of its TOML A written out as the number it stands for (T239.3 V-2): the text the other tests of this file change."""
     import re
     names = D.toml_a_names(D.toml_loads(open(os.path.join(os.path.dirname(VC20), "gateware.toml")).read()))
     text = open(VC20).read().replace('toml_a = "gateware.toml"\n', "")
@@ -694,6 +694,21 @@ class CoreSections(unittest.TestCase):
         struct.pack_into("<I", b, at + 4 * 8, 65536)
         with self.assertRaisesRegex(D.DescError, "section video"):
             D.parse_desc(bytes(b))
+
+    def test_no_ultimate_rest_is_the_seventh_flag(self):                               # T354 D16: record flag b6; the record keeps its size, the reader refuses a bit above it
+        import struct
+        self.assertFalse(D.parse_desc(self.blob)["core"]["no_ultimate_rest"])
+        b = D.compile_text(self.text.replace("[core]\n", "[core]\nno_ultimate_rest = true\n", 1))
+        r = D.parse_desc(b)
+        self.assertTrue(r["core"]["no_ultimate_rest"])
+        self.assertEqual(D.compile_desc(D.decoded_to_doc(r)), b)
+        self.assertEqual(len(b), len(D.compile_text(self.text)))
+        at = struct.unpack_from("<I", b, D.HEADER_V5)[0] + 8                          # the first section's words: the flags are the 11th
+        self.assertEqual(struct.unpack_from("<I", b, at + 4 * 10)[0], 64)
+        bad = bytearray(b)
+        struct.pack_into("<I", bad, at + 4 * 10, 128)
+        with self.assertRaises(D.DescError):
+            D.parse_desc(bytes(bad))
 
     def test_the_hooks_library_of_a_core_is_a_19th_word_and_the_reader_holds_the_same_limits(self):
         # T239.3 base 3.3 (core_hooks.h): [core] hooks = "<library name>" says the core's code is the export corehooks of that library of the bundle
@@ -1756,7 +1771,7 @@ class BaseRows(unittest.TestCase):
         self.assertNotIn("Overlay Transparency", [r["key"] for r in self.base()["cset"]])
 
     def test_the_rows_are_the_ones_the_application_exports(self):
-        r = subprocess.run([sys.executable, os.path.join(self.ROOT, "tools", "gen_base_ui.py"), "--check", "--ops", os.path.join(self.ROOT, "cores", "amiga1200", "app", "tests", "golden", "ops_amiga1200.txt")],
+        r = subprocess.run([sys.executable, os.path.join(self.ROOT, "tools", "gen_base_ui.py"), "--check", "--ops", OPS],
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
@@ -1917,14 +1932,14 @@ class TomlANames(unittest.TestCase):
 
 
 class IecTracePage(unittest.TestCase):
-    """T170 D5: the serial port's bus trace page. The TOML A block `iectrace` of cores/c128/app/gateware.toml is the source of its offsets; the app's reader (coreapp/src/iectrace.cc)
+    """T170 D5: the serial port's bus trace page. The TOML A block `iectrace` (the C128's, frozen in tests/coreapp/golden/c128_iectrace.toml when the core left, T336 S9) is the source of its offsets; the app's reader (coreapp/src/iectrace.cc)
     holds them as P_* numbers and the page's base as IECTRACE_PAGE: they are the block's."""
     ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
     NAMES = {"id": "P_ID", "version": "P_VERSION", "depth_log2": "P_DEPTH", "tick_hz": "P_TICK_HZ", "ctrl": "P_CTRL", "ev_total": "P_TOTAL", "live": "P_LIVE", "cnt_atn": "P_CNT_ATN",
              "cnt_clk": "P_CNT_CLK", "cnt_data": "P_CNT_DATA", "cnt_srq": "P_CNT_SRQ", "rd_idx": "P_IDX", "rd_data": "P_DATA"}
 
     def test_the_offsets_of_the_reader_are_the_blocks(self):
-        with open(os.path.join(self.ROOT, "cores", "c128", "app", "gateware.toml")) as f:
+        with open(os.path.join(self.ROOT, "tests", "coreapp", "golden", "c128_iectrace.toml")) as f:
             doc = D.toml_loads(f.read())
         blk = [b for b in doc["block"] if b["name"] == "iectrace"]
         self.assertEqual(len(blk), 1)

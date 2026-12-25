@@ -6,6 +6,7 @@
 #include <string.h>
 #include "host_core_nav.h"
 #include "host_core.h"
+#include "host_core_flow.h"
 
 static int g_fail, g_nfake, g_lists;
 static uint32_t g_heap = 0xFFFFFFFFu;
@@ -118,8 +119,41 @@ static void run(int nfake, uint32_t heap, bool cursor_keys)
     CHECK(hc_nav().bsel == 0 && !strcmp(hc_nav().bl[0].name, ".."), "back at the parent row");
 }
 
+// T352: a folder that cannot be read is no empty folder: the note says what is wrong; the next folder that reads takes it away
+static int bad_list(const char *path, HostDirEntry *out, int max, int *total)
+{
+    if (strstr(path, "/Nas")) {
+        return -1;
+    }
+    return fake_list(path, out, max, total);
+}
+static void why_text(const char *path, char *out, int n) { snprintf(out, n, "Login refused at %s", path); }
+static void unreadable(void)
+{
+    g_nfake = 5;
+    HcNavPlatform pw = { bad_list, fake_exists, fake_arm_end, fake_key_local, 0, fake_gone, fake_heap, why_text };
+    hc_nav_init(&pw);
+    char why[200] = {0};
+    hc_note_set("Copied", HCT_OK);
+    hc_browse_goto("/Nas/share", why, 200);
+    CHECK(hc_nav().bwhy && !strncmp(hc_nav().note, "Login refused", 13) && hc_nav().note_tone == HCT_BAD, "the failed folder says why: '%s'", hc_nav().note);
+    CHECK(hc_nav().bn == 1, "only the parent row stands");
+    hc_browse_goto("/Usb0/snes", why, 200);
+    CHECK(!hc_nav().bwhy && !hc_nav().note[0], "a folder that reads takes the sentence away: '%s'", hc_nav().note);
+    hc_note_set("Copied", HCT_OK);
+    hc_browse_goto("/Usb0/snes", why, 200);
+    CHECK(!strcmp(hc_nav().note, "Copied"), "a note that is not the browser's stays");
+    HcNavPlatform pn = { bad_list, fake_exists, fake_arm_end, fake_key_local, 0, fake_gone, fake_heap };
+    hc_nav_init(&pn);
+    hc_note_clear();
+    hc_browse_goto("/Nas/share", why, 200);
+    CHECK(!hc_nav().bwhy && !hc_nav().note[0], "a platform without words says nothing new");
+    printf("  unreadable folder: the sentence is shown, then taken away\n");
+}
+
 int main()
 {
+    unreadable();
     HcNavPlatform p = { fake_list, fake_exists, fake_arm_end, fake_key_local, 0, fake_gone, fake_heap };
     hc_nav_init(&p);
     run(784, 0xFFFFFFFFu, false);

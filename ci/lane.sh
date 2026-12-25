@@ -14,7 +14,7 @@
 #   A core lane is a large core (cores/<id>/mono/core.toml, its own flat bitstream), tools/core_toml.py lanes; every core is large since T284.
 #
 # The steps (D8): 1 lint (ci/lint.sh <lane>, its own job), 2 unit, 3 changed, 4 compare, 5 needs, 6 build, 7 fits (the SDK: test), 8 service, 9 ui, 10 api,
-# 11 package, 12 emulator tests (the emulator jobs: a core lane's app alone, tests/coreapp/emu/core_round.sh; the host menu lane's round with vc20.cor,
+# 11 package, 12 emulator tests (the emulator jobs: a core lane's app alone, tests/coreapp/emu/core_round.sh; the host menu lane's round with diag.cor,
 # tests/hostapp/emu_host.sh), 13 deliver (the artifact of the job).
 # env: CI_HANDOFF (the hand-over directory: the dispatcher's plan.json, the artifacts of the lanes this one needs: sdk/ (the pinned SDK, the job sdk-pin, T303 D4), sdk-run/ (this run's SDK lane, when it ran), bits/), CI_BIT_CACHE (the restored
 # bitstreams), CI_APPTESTS_OK and CI_TRXAPPS_CACHE (the caches of the jobs).
@@ -56,7 +56,7 @@ sdk)
       RV_PREFIX=riscv32-unknown-elf- bash "$ROOT/tools/sdk_check.sh" "$t"
       # T239.5 D19: the overlay test library linked into the SDK example's app from this package (tests/ui/ovtest/build.sh); the artifact `ovtest-app` takes it to the emulator job `ovtest-emu`
       rm -rf "$HANDOFF/ovtest"; mkdir -p "$HANDOFF/ovtest"
-      RV_PREFIX=riscv32-unknown-elf- bash "$ROOT/tests/ui/ovtest/build.sh" "$t" "$HANDOFF/ovtest/example_ovtest.app" ;;
+      RV_PREFIX=riscv32-unknown-elf- bash "$ROOT/tests/ui/ovtest/build.sh" "$t" "$HANDOFF/ovtest/example_ovtest.elf" ;;
     # 11: what the lane deploys (13: the job's artifact `sdk`, which the package job takes, the SDK release publishes and the core lanes take the link map of): the package, the sub-apps, the shared app's link map (S12); and the
     # shared image with its ELF (13: the artifact `shared-app`), which the whole package packs the cores that still run it with (D14)
     package)
@@ -93,7 +93,9 @@ host)
       # T265 D14: the recovery slot image the host app carries; the installer writes the same bytes (package, ci/update.sh)
       cp "$HANDOFF/trxapps/recovery_slot.app" "$o/"
       # T239.4.2 D9: the registry app, which the host loads from /Flash/trx/registry.u2a; the package puts it into the .txu and beside the installer
-      cp "$HANDOFF/trxapps/registry.u2a" "$o/" ;;
+      cp "$HANDOFF/trxapps/registry.u2a" "$o/"
+      # T352 D1: the library of the network drives, beside it (/Flash/trx/netdrives.u2a): the second member of the .txu and a file of the bundle
+      cp "$HANDOFF/trxapps/netdrives.u2a" "$o/" ;;
     *) die "the host menu lane has no step $step" ;;
   esac ;;
 
@@ -299,7 +301,7 @@ package)
     package)
       t="$HANDOFF/trxapps"; rm -rf "$t"; mkdir -p "$t"
       sdkt="$(sdk_tarball)"; [ -n "$sdkt" ] || die "no SDK package in $HANDOFF/sdk (the SDK lane's artifact sdk)"
-      for f in "$sdkt" "$HANDOFF/sdk/unzip.u2a" "$HANDOFF/host/hostapp.app" "$HANDOFF/host/hostapp.elf" "$HANDOFF/host/recovery_slot.app" "$HANDOFF/host/registry.u2a" \
+      for f in "$sdkt" "$HANDOFF/sdk/unzip.u2a" "$HANDOFF/host/hostapp.app" "$HANDOFF/host/hostapp.elf" "$HANDOFF/host/recovery_slot.app" "$HANDOFF/host/registry.u2a" "$HANDOFF/host/netdrives.u2a" \
                "$HANDOFF/shared-app/coreapp.bin" "$HANDOFF/shared-app/coreapp.elf"; do
         [ -s "$f" ] || die "no ${f#"$HANDOFF"/} (the artifacts sdk, host and shared-app of the SDK and host menu lanes)"
         cp "$f" "$t/"

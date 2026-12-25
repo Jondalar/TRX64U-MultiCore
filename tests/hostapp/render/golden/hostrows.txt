@@ -6,7 +6,7 @@ a .cor or .cfw from SD or USB.|hidden
   row 0|TRX64 Ultimate (C64)|/SD/cores/trx64.cor|1.0-rc1|ready|ok|auto|FW|SEL
   row 1|VC-20 (PAL)|/Usb0/cores/vc20.cor|0.1|ready|ok||FW|
   row 2|TRX64 Ultimate (old host)|/Usb0/old/trx64-0.9.cor||partial core (0.3.x)|warn||TRX6|
-page browse|File Browser|UP/DOWN select    RETURN open    F format as exFAT    V picture
+page browse|File Browser|UP/DOWN select    RETURN open    V picture
   path|/
   empty|
   row 0|>|..||SEL
@@ -16,7 +16,7 @@ page browse|File Browser|UP/DOWN select    RETURN open    F format as exFAT    V
   kv 1|Contents|not a medium|
   kv 2|Boot menu||
   kv 3|Access||
-  kv 4|Format|needs a medium|
+  kv 4|Format|no medium|
   msg|RETURN opens it|muted
 page download|Download|
 page edit|Edit menu|UP/DOWN select    +/- move    A auto    C rename    DEL twice removes
@@ -26,7 +26,7 @@ page edit|Edit menu|UP/DOWN select    +/- move    A auto    C rename    DEL twic
   row 0|TRX64 Ultimate (C64)|/SD/cores/trx64.cor|1.0-rc1|ready|ok|auto|SEL
   row 1|VC-20 (PAL)|/Usb0/cores/vc20.cor|0.1|ready|ok||
   row 2|TRX64 Ultimate (old host)|/Usb0/old/trx64-0.9.cor||partial core (0.3.x)|warn||
-page net|Network|UP/DOWN select    LEFT/RIGHT or RETURN change    1-4 tab
+page net|Network|UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab
   Ethernet|link up, 192.0.2.189|ok
   FTP|on, port 21, no password|-
   REST|off|-
@@ -35,7 +35,7 @@ page net|Network|UP/DOWN select    LEFT/RIGHT or RETURN change    1-4 tab
   IP address|waiting for an address|muted
   MAC|a0:76:4e:12:34:56    ESP32 WiFi Bridge V1.14|-
   note|Ethernet and WiFi are set in the rows below.|muted
-page settings|System|UP/DOWN select    LEFT/RIGHT or RETURN change    1-4 tab    V picture    C colour test
+page settings|System|UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab    V picture    C colour test
   tab 1|Host menu|SHOWN
     settings.boot|Boot behaviour|Auto|Auto: the auto core starts at power-on, with its auto config. C= or fire on port 1 at power-on shows the menu.|
     settings.coreapp|Core program|SD card|SD card: a large core's program comes from the SD card at every start; only its bitstream stays in the flash. No fast start, also not for Last at power-on. Stock firmware always uses the flash.|
@@ -66,6 +66,8 @@ page settings|System|UP/DOWN select    LEFT/RIGHT or RETURN change    1-4 tab   
     settings.showtest|Show test entries|Off|Off: F5 Download lists the stable entries only. On lists the test entries too, marked test.|
     settings.source|trx64-mc/registry|default|https://github.com/trx64-mc/registry - the official registry, read first. It stays: it has no DEL.|DIV 
     settings.regadd|Add registry by URL||RETURN or A opens the entry field: type the URL of a registry repository on GitHub. F5 Download lists its cores beside the official ones.|
+  tab 5|Network drives|
+    settings.ndadd|Add network drive||RETURN or A adds a network drive: an NFS export or an SMB share.|
 page settings/wifi|WiFi|UP/DOWN select    LEFT/RIGHT or RETURN change    S AP list    M enter AP    L last AP    D disconnect    F forget    <- back
   State|Forgetting the stored access points ...|warn
   Connected to|(none)|muted

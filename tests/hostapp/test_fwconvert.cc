@@ -197,6 +197,8 @@ int main(int argc, char **argv)
     CHECK(fwcv_target("/SD/x.cor", dst, sizeof(dst)) == FWCT_NAME && fwcv_target("/SD/.cfw", dst, sizeof(dst)) == FWCT_NAME);
     CHECK(fwcv_target("/SD/fw/.ue2", dst, sizeof(dst)) == FWCT_NAME && fwcv_target("/x.cfw", dst, sizeof(dst)) == FWCT_NAME);   // no medium in front of it
     CHECK(fwcv_target("gideon.cfw", dst, sizeof(dst)) == FWCT_NAME);
+    CHECK(fwcv_target("/SD/fw/gideon.cfw", dst, sizeof(dst), "/SD/MultiCore/cores") == FWCT_OK && !strcmp(dst, "/SD/MultiCore/cores/gideon.cor"));     // T358 D12: the block's folder of the medium
+    CHECK(fwcv_target("/SD/fw/gideon.cfw", dst, 30, "/SD/MultiCore/cores") == FWCT_LONG && fwcv_target("/SD/fw/gideon.cfw", dst, 31, "/SD/MultiCore/cores") == FWCT_OK);
     CHECK(fwcv_target("/Flash/fw/gideon.cfw", dst, sizeof(dst)) == FWCT_FLASH && fwcv_target("/flash/gideon.ue2", dst, sizeof(dst)) == FWCT_FLASH);
     CHECK(fwcv_target("/Flashy/gideon.cfw", dst, sizeof(dst)) == FWCT_OK && !strcmp(dst, "/Flashy/cores/gideon.cor"));
     CHECK(fwcv_target("/SD/fw/gideon.cfw", dst, 20) == FWCT_LONG && fwcv_target("/SD/fw/gideon.cfw", dst, 21) == FWCT_OK);

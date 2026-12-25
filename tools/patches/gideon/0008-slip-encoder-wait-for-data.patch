@@ -1,0 +1,18 @@
+slip_encoder: a byte is taken only when there is one.
+
+In the state packet the encoder looked at out_ready but not at in_valid. When the memory answers
+tx_dma late and its FIFO runs dry in the middle of a packet, the encoder sent the byte that still
+stood on in_data again, once per byte time, until the next one came. The WiFi module got packets
+that were too long. The amiga1200 core shows it while its picture writer runs.
+
+--- a/fpga/io/uart_lite/vhdl_source/slip_encoder.vhd
++++ b/fpga/io/uart_lite/vhdl_source/slip_encoder.vhd
+@@ -75,7 +75,7 @@ begin
+             when packet =>
+                 if slip_enable = '0' then
+                     state <= close;
+-                elsif out_ready = '1' or out_valid_i = '0' then
++                elsif transfer = '1' then -- in_valid too: without it a source that runs dry has its last byte sent again
+                     if in_data = X"C0" then
+                         out_data <= X"DB";
+                         out_valid_i <= '1';

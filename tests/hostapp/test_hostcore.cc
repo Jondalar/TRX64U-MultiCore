@@ -5,6 +5,8 @@
 //  - resolve: the keys of each context take the intent the old on_key took (a sample per context, the corner cases of the old code).
 #include "host_core.h"
 #include "host_core_txp.h"
+#include "host_core_nd.h"
+#include "setloc.h"
 #include "keyboard.h"
 #include <stdio.h>
 #include <string.h>
@@ -38,8 +40,8 @@ static void legends()
     CHECK_S(hc_foot(HCF_EDIT), "UP/DOWN select    +/- move    A auto    C rename    LEFT/RIGHT config of this core    DEL twice removes");
     CHECK_S(hc_foot(HCF_DOWNLOAD), "UP/DOWN select    RETURN or I install or update    D download    DEL remove    U update all    R read again    V picture");   // T328 D15, D16, D21; T239.4.2 D10: R
     CHECK_S(hc_foot(HCF_DL_NOU), "UP/DOWN select    RETURN or I install or update    D download    DEL remove    R read again    V picture");                   // D21: no row marked update
-    CHECK_S(hc_foot(HCF_SET), "UP/DOWN select    LEFT/RIGHT or RETURN change    1-4 tab    V picture    C colour test");                 // T328 D4: tab 1
-    CHECK_S(hc_foot(HCF_SET_TAB), "UP/DOWN select    LEFT/RIGHT or RETURN change    1-4 tab");                                         // tabs 2-4
+    CHECK_S(hc_foot(HCF_SET), "UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab    V picture    C colour test");                 // T328 D4: tab 1
+    CHECK_S(hc_foot(HCF_SET_TAB), "UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab");                                         // tabs 2-3
     CHECK_S(hc_foot(HCF_ET), "UP/DOWN select    LEFT/RIGHT or RETURN change    <- back");                                               // T328 D13: the Ethernet page
     CHECK_S(hc_foot(HCF_BR_MEDIA), "UP/DOWN select    RETURN open    F format as exFAT    V picture");
     CHECK_S(hc_foot(HCF_BR_PLAIN), "UP/DOWN select    RETURN open folder    LEFT up a folder    V picture");
@@ -144,7 +146,10 @@ static void resolve()
           && hc_resolve(HCX_SET, KEY_F7) == HCA_NAV_EDIT && hc_resolve(HCX_SET, KEY_F8) == HCA_NAV_SETTINGS);
     CHECK(hc_act_in_ctx(HCX_MENU, HCA_NAV_NET) && hc_resolve(HCX_MENU, KEY_F7) != HCA_NAV_NET);                        // "nav.net" is a name only (F8 tab 2), no key
     // T328 D4: the digits pick the tab; D5: the letters B, P, O are the action rows' keys; in no other context
-    CHECK(hc_resolve(HCX_SET, '1') == HCA_SET_TAB1 && hc_resolve(HCX_SET, '2') == HCA_SET_TAB2 && hc_resolve(HCX_SET, '3') == HCA_SET_TAB3 && hc_resolve(HCX_SET, '4') == HCA_SET_TAB4);
+    CHECK(hc_resolve(HCX_SET, '1') == HCA_SET_TAB1 && hc_resolve(HCX_SET, '2') == HCA_SET_TAB2 && hc_resolve(HCX_SET, '3') == HCA_SET_TAB3 && hc_resolve(HCX_SET, '4') == HCA_SET_TAB4 && hc_resolve(HCX_SET, '5') == HCA_SET_TAB5);
+    // T352: tab 5 Network drives: T tests the connection, A adds and DEL removes (the registries' keys), the digit 5 picks the tab
+    CHECK(hc_resolve(HCX_SET, 't') == HCA_ND_TEST && hc_resolve(HCX_SET, 'T') == HCA_ND_TEST && hc_resolve(HCX_WIFI, 't') == HCA_NONE && hc_resolve(HCX_MENU, 't') == HCA_NONE);
+    CHECK_S(hc_foot(HCF_SET_ND), "UP/DOWN select    RETURN change    A add    DEL remove    T test    1-5 tab");
     CHECK(hc_resolve(HCX_SET, 'B') == HCA_SET_KEY_REPORT && hc_resolve(HCX_SET, 'p') == HCA_SET_KEY_CYCLE && hc_resolve(HCX_SET, 'O') == HCA_SET_KEY_OFF);
     CHECK(hc_resolve(HCX_WIFI, 'b') == HCA_NONE && hc_resolve(HCX_ETH, 'p') == HCA_NONE && hc_resolve(HCX_ETH, '2') == HCA_NONE && hc_resolve(HCX_MENU, 'o') == HCA_NONE);
     // T328 D13: the Ethernet page takes the WiFi page's cursor and change keys, ESC goes back
@@ -205,8 +210,32 @@ static std::string fmt(const BootCfg &c)
     return n < 0 ? std::string() : std::string(b, n);
 }
 
+// T358 D13: the answer to "two media have your serial number" is the key 1 or 2 of the boot menu's table: written through the platform, once, and only while the question is up
+static bool g_ptr_ok = true;
+static std::string g_ptr_txt;
+static bool p_psave(const char *t, int n) { if (g_ptr_ok) { g_ptr_txt.assign(t, n); } return g_ptr_ok; }
+static void pick_medium_key()
+{
+    static const HcPlatform plat = { p_load, p_save, p_changed, 0, 0, 0, 0, p_sload, p_ssave, 0, 0, 0, 0, 0, 0, p_psave };
+    hc_init(&plat);
+    CHECK(hc_resolve(HCX_MENU, '1') == HCA_SETLOC_PICK1 && hc_resolve(HCX_MENU, '2') == HCA_SETLOC_PICK2 && hc_resolve(HCX_SET, '1') != HCA_SETLOC_PICK1);
+    SetLocState &s = setloc_global();
+    const SetLocState keep = s;
+    CHECK(hc_pick_medium(0) == 0);                                    // no question: nothing happens
+    s.mc = SETM_USB; s.settings_in_mc = true; s.serial = 0x77; s.state = SETS_AMBIGUOUS; s.namb = 2;
+    snprintf(s.amb_name[0], sizeof(s.amb_name[0]), "USB0"); snprintf(s.amb_name[1], sizeof(s.amb_name[1]), "USB1"); s.amb_mib[0] = 1000; s.amb_mib[1] = 2000;
+    g_ptr_ok = false;
+    CHECK(hc_pick_medium(1) == -1 && !s.picked);                      // not saved: not answered
+    g_ptr_ok = true;
+    CHECK(hc_pick_medium(2) == 0 && hc_pick_medium(1) == 1 && s.picked && g_ptr_txt.find("pick=USB1:") != std::string::npos);
+    g_ptr_txt.clear();
+    CHECK(hc_pick_medium(0) == 0 && g_ptr_txt.empty());               // answered once
+    s = keep;
+}
+
 static void commands()
 {
+    pick_medium_key();
     static const HcPlatform plat = { p_load, p_save, p_changed, 0, 0, 0, 0, p_sload, p_ssave };
     hc_init(&plat);
     BootCfg ref;
@@ -295,7 +324,6 @@ static void commands()
         int tn = bootcfg_format(&app, t, sizeof(t));
         CHECK(tn > 0);
         g_disk.assign(t, tn);
-        g_disk += "lib_attempt=0\n";
     }
     hc_cfg_clear();
     CHECK(hc_cfg_try_load() && hc_cfg().boot == BOOT_LAST && hc_cfg().n == 3);
@@ -446,7 +474,7 @@ static void start_sequence()
     CHECK(!r.jumped && !r.staged && r.calls == "lap start");
     // a firmware (a .cfw, a large .cor): the menu: stage, the last steps, the key check, the lock, jump; the direct start: stage, the check, the lock, jump
     r = run_seq(true, false, false, HC_START_MENU);
-    CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|lap firmware ready|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");   // T297 D8: every large core is armed
+    CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|lap firmware ready|progress 2 100|progress 3 -1|progress 4 -1|settle|pause 200|abort_key|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");   // T297 D8: every large core is armed
     r = run_seq(true, false, true, HC_START_MENU);
     CHECK(has(r.calls, "legacy_stage verify|"));      // a firmware started once is checked
     r = run_seq(true, false, false, HC_START_DIRECT);
@@ -465,11 +493,11 @@ static void start_sequence()
     CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|progress 0 0|lap firmware ready|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");
     stub_fast_cycle = true;
     r = run_seq(true, false, false, HC_START_MENU, 0, false, "/SD/stock.cfw");
-    CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|lap firmware ready|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|fast_oneshot");
+    CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|lap firmware ready|progress 2 100|progress 3 -1|progress 4 -1|settle|pause 200|abort_key|fast_oneshot");
     CHECK(r.jumped && !has(r.calls, "lock_flash") && !has(r.calls, "legacy_jump"));
     stub_fast_cycle = false;
     r = run_seq(true, false, false, HC_START_MENU, 0, false, "/SD/stock.cfw");
-    CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|lap firmware ready|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");
+    CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|lap firmware ready|progress 2 100|progress 3 -1|progress 4 -1|settle|pause 200|abort_key|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");
     stub_fast_clear_calls = 0;
     // T297 S3 (D8): a large .cor of ours arms the one-shot like a stock firmware, and the power cycle (nothing after it when it goes out)
     stub_fast_cycle = true;
@@ -537,6 +565,9 @@ static void start_sequence()
         CHECK(r.jumped && !has(r.calls, "restage") && !has(r.calls, "lock_flash"));
         CHECK_S(line_with("staging:"), "[host] staging: core in flash (checked 4000 ms), 4100 ms in all, largest free flash run 2000 KiB");
         CHECK(rec.size() == 1 && rec[0] == "staging: core in flash (checked 4000 ms), 4100 ms in all, largest free flash run 2000 KiB");   // M2: the same line, no prefix, in the start log
+        r = run_seq(true, false, false, HC_START_MENU);                    // T356 D3: a core that was in the flash copied nothing: its steps after the check have no bar
+        CHECK(has(r.calls, "|progress 2 -1|progress 3 -1|progress 4 -1|"));
+        rec.clear();
         stub_fast_cycle = false;                                           // the power cycle does not go out: the application is staged, then the start from here
         r = run_seq(true, false, false, HC_START_DIRECT);
         CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|progress 0 0|lap firmware ready|record_flush|fast_oneshot|record_flush|restage|lock_flash|av_core|before_jump full|legacy_jump");
@@ -747,7 +778,7 @@ static void seesaw_wiring()
     stub_cor_origin = 2;
     hc_start_defaults_set(true);
     SeqRun r = run_seq(true, false, false, HC_START_MENU, 0, false, "/SD/commodore-121.cor");
-    CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|lap firmware ready|progress 2 100|progress 3 0|progress 4 0|settle|pause 200|abort_key|seesaw stock defaults|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");
+    CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|lap firmware ready|progress 2 100|progress 3 -1|progress 4 -1|settle|pause 200|abort_key|seesaw stock defaults|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");
     r = run_seq(true, false, false, HC_START_DIRECT, 0, false, "/SD/commodore-121.cor");
     CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|progress 0 0|lap firmware ready|seesaw stock|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");
     // a large core of ours is no stock firmware (origin trx); a .cfw is one (D4: every start that writes the store takes part); a partial core is refused before it
@@ -1269,8 +1300,94 @@ static void lazy256()
     CHECK(hc_est(9) == ES_UNKNOWN && hc_est(255) == ES_UNKNOWN && hc_est(8) == ES_MISSING);       // the rows beyond the window are not read
 }
 
+// T352: F8 tab 5, the list of network drives, the keys' effects and the test's answer, over a fake board table
+static std::vector<HcNdForm> g_nd_store;
+static int g_nd_test_state, g_nd_test_polls;
+static int nd_f_list(HcNdRow *out, int max)
+{
+    int n = 0;
+    for (size_t i = 0; i < g_nd_store.size() && n < max; i++) {
+        out[n++] = g_nd_store[i].row;
+    }
+    return n;
+}
+static bool nd_f_save(const HcNdForm *f, int at, char *why, int n)
+{
+    for (size_t i = 0; i < g_nd_store.size(); i++) {
+        if (!strcasecmp(g_nd_store[i].row.name, f->row.name) && (int)i != at) {
+            snprintf(why, (size_t)n, "This name is taken by another drive");
+            return false;
+        }
+    }
+    HcNdForm g = *f;
+    g.row.has_password = f->pw_mode == HCND_PW_NEW ? f->password[0] != 0 : f->pw_mode == HCND_PW_KEEP && at >= 0 ? g_nd_store[at].row.has_password : false;
+    if (at < 0) {
+        g_nd_store.push_back(g);
+    } else {
+        g_nd_store[at] = g;
+    }
+    return true;
+}
+static bool nd_f_remove(int at, char *, int) { g_nd_store.erase(g_nd_store.begin() + at); return true; }
+static bool nd_f_test_start(const HcNdForm *, int) { g_nd_test_state = 1; g_nd_test_polls = 0; return true; }
+static int nd_f_test_poll(char *text, int n)
+{
+    if (g_nd_test_state == 1 && ++g_nd_test_polls < 3) {
+        return 0;
+    }
+    snprintf(text, (size_t)n, "Login refused: check the user and the password");
+    return 2;
+}
+static const HcNdAccess nd_fake = { nd_f_list, nd_f_save, nd_f_remove, nd_f_test_start, nd_f_test_poll };
+
+static void netdrives_tab()
+{
+    char m[200];
+    hc_nd_install(0);
+    hc_nd_refresh();
+    CHECK(!hc_nd_available() && hc_nd_count() == 0);
+    HcNdForm f;
+    hc_nd_form_of(-1, &f);
+    CHECK(!hc_nd_save(f, -1, m, sizeof(m)) && strstr(m, "not available"));                // a screen without a board says so
+    hc_nd_install(&nd_fake);
+    CHECK(hc_nd_available());
+    snprintf(f.row.name, sizeof(f.row.name), "NAS");
+    f.row.type = HCND_SMB;
+    snprintf(f.row.server, sizeof(f.row.server), "nas.local");
+    snprintf(f.row.path, sizeof(f.row.path), "Games");
+    snprintf(f.row.user, sizeof(f.row.user), "alex");
+    snprintf(f.password, sizeof(f.password), "secret");
+    CHECK(f.row.read_only && f.pw_mode == HCND_PW_NEW);                                  // a new drive starts read only, and asks for its password
+    CHECK(hc_nd_save(f, -1, m, sizeof(m)) && hc_nd_count() == 1 && strstr(m, "NAS added"));
+    CHECK(!hc_nd_save(f, -1, m, sizeof(m)) && strstr(m, "taken") && hc_nd_count() == 1);   // the second drive of that name is refused with the store's words
+    char v[100], h[300];
+    hc_nd_value(*hc_nd_row(0), v, sizeof(v));
+    hc_nd_help(*hc_nd_row(0), h, sizeof(h));
+    CHECK_S(v, "SMB\tnas.local\tread only\tIdle");
+    CHECK_S(h, "SMB nas.local/Games");                                 // the line under the list never names a password
+    hc_nd_form_of(0, &f);
+    CHECK(f.pw_mode == HCND_PW_KEEP && f.row.has_password && !f.password[0]);             // a change starts from the row, the password is kept unless the person says otherwise
+    f.row.read_only = false;
+    CHECK(hc_nd_save(f, 0, m, sizeof(m)) && hc_nd_row(0)->has_password && !hc_nd_row(0)->read_only && strstr(m, "saved"));
+    f.pw_mode = HCND_PW_NONE;
+    CHECK(hc_nd_save(f, 0, m, sizeof(m)) && !hc_nd_row(0)->has_password);
+    // the test: a task answers some time later, once
+    CHECK(hc_nd_test(0, m, sizeof(m)) && strstr(m, "Testing NAS") && hc_nd_testing());
+    CHECK(!hc_nd_test(0, m, sizeof(m)) && strstr(m, "running"));                           // one at a time
+    bool ok = true;
+    CHECK(!hc_nd_poll(m, sizeof(m), &ok) && !hc_nd_poll(m, sizeof(m), &ok));
+    CHECK(hc_nd_poll(m, sizeof(m), &ok) && !ok && strstr(m, "NAS: Login refused") && !hc_nd_testing());
+    CHECK(!hc_nd_poll(m, sizeof(m), &ok));
+    // remove: the question names the drive only
+    CHECK(hc_nd_remove_ask(0, m, sizeof(m)) && strstr(m, "NAS") && strstr(m, "RETURN = yes"));
+    CHECK(!hc_nd_remove_ask(3, m, sizeof(m)));
+    CHECK(hc_nd_remove(0, m, sizeof(m)) && hc_nd_count() == 0 && strstr(m, "NAS removed"));
+    hc_nd_install(0);
+}
+
 int main()
 {
+    netdrives_tab();
     find_keys();
     legends();
     table();

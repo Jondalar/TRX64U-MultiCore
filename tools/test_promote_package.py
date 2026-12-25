@@ -90,7 +90,7 @@ class PromoteTest(unittest.TestCase):
         # .txu and the update files as the pipeline makes them
         sha8 = SHA_A[:8]
         reg = ("registry.u2a", open(os.path.join(pkg, "registry.u2a"), "rb").read())          # T239.4.2 D9: the member rides along
-        open(os.path.join(pkg, "trx64host_update_%s.txu" % sha8), "wb").write(X.pack(null, app, dv("0.3.0"), SHA_A[:15], member=reg))
+        open(os.path.join(pkg, "trx64host_update_%s.txu" % sha8), "wb").write(X.pack(null, app, dv("0.3.0"), SHA_A[:15], member=reg, member2=("netdrives.u2a", open(os.path.join(pkg, "netdrives.u2a"), "rb").read())))
         code = bytes(range(256)) * 4
         img = code + P.build_blobs(null, app, "integration-" + sha8, sha8, "c" * 8, rec=open(os.path.join(pkg, "recovery_slot.app"), "rb").read())
         rec = struct.pack("<III", P.RECORD_LOAD, len(img), P.RECORD_LOAD) + img
@@ -137,7 +137,7 @@ class PromoteTest(unittest.TestCase):
         # the files made again from the stamped parts: made again from the source's parts they equal the source's
         sm = json.load(open(os.path.join(self.src, "manifest.json")))
         sha8 = SHA_A[:8]
-        res["trx64host_update_%s.txu" % sha8] = X.pack(op("c64_basic.bit"), res["hostapp.app"], sm["version"], SHA_A[:15], member=("registry.u2a", op("registry.u2a")))
+        res["trx64host_update_%s.txu" % sha8] = X.pack(op("c64_basic.bit"), res["hostapp.app"], sm["version"], SHA_A[:15], member=("registry.u2a", op("registry.u2a")), member2=("netdrives.u2a", op("netdrives.u2a")))
         for ext in ("cfw", "ue2"):
             new = [f for f in os.listdir(outu) if f.endswith("." + ext)][0]
             d = open(os.path.join(outu, new), "rb").read()

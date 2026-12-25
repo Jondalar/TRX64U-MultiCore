@@ -7,6 +7,7 @@ Starts the VIC stream over REST to this Mac (unicast, port 11000), receives
 packets until one frame is complete, decodes it with the 1541ultimate e2e
 decoder (tests/e2e/lib/streams.py: FrameAssembler, unpack) and writes a PNG
 with the Pepto PAL palette; then stops the stream again unless --keep.
+A core built without the Ultimate's REST routes (T354 D16, no_ultimate_rest) has no stream route: the tool says so and exits 2.
 Set U64_E2E_LIB if the decoder is not in ~/Development/1541ultimate.
 """
 import importlib.util
@@ -46,12 +47,20 @@ def my_ip_towards(host):
         s.close()
 
 
+class NoRoutes(OSError):
+    pass
+
+
 def rest(host, path):
     # curl, not urllib: on macOS a Python started from a sandboxed tool may lack Local Network access ("No route to host")
-    r = subprocess.run(["curl", "-s", "-m", "10", "-X", "PUT", f"http://{host}{path}"], capture_output=True, text=True)
+    r = subprocess.run(["curl", "-s", "-m", "10", "-w", "\n%{http_code}", "-X", "PUT", f"http://{host}{path}"], capture_output=True, text=True)
     if r.returncode:
         raise OSError(f"curl PUT {path}: rc {r.returncode}")
-    return r.stdout
+    body, _, code = r.stdout.rpartition("\n")
+    if code == "404" and "No such route" in body:
+        # T354 D16: a core whose record has no_ultimate_rest is built without the Ultimate's REST routes (the streams among them); GET /v1/info then has "ultimate_rest":false
+        raise NoRoutes(f"{path}: 404 No such route - this core has no Ultimate REST routes (desc.toml [core] no_ultimate_rest), so there is no video stream to start here")
+    return body
 
 
 def main(argv):
@@ -69,7 +78,12 @@ def main(argv):
     sock.bind(("", PORT))
     sock.settimeout(3.0)
     me = my_ip_towards(host)
-    print("start:", rest(host, f"/v1/streams/video:start?ip={me}:{PORT}").strip())
+    try:
+        print("start:", rest(host, f"/v1/streams/video:start?ip={me}:{PORT}").strip())
+    except NoRoutes as e:
+        print(e)
+        sock.close()
+        return 2
     try:
         asm = streams.FrameAssembler()
         frame = None

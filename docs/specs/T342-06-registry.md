@@ -43,3 +43,6 @@ Pending implementation review. Record evidence against the scenario IDs above.
 
 - 2026-12-21, the real registration that stands for the sandbox trial: OldMan2525 in `trx64-mc/registry` #32 ("maintainers: OldMan2525 +
   vectrex", merged) and the entries #31 (intv), #33 (vectrex), #35 (ti99), #45 (cpm), #46 (x16), #47 (macse), #55 (atarist), all merged.
+
+- 2026-12-22: `trx64mc-cli setup-publish` (CLI 0.2.1, sdk-foundation #22, #24) sets up a repository for publishing by tag: account, key, token (asked by `gh`), trx64.toml. core-example's register.py, its workflow and test are gone (#37).
+  Found by zdooder (discussion #492): one account, two repositories, the key deleted by the script.

@@ -145,7 +145,7 @@ class GreenTree(unittest.TestCase):
         self.assertNotIn("actions/runs/%d" % ME, fake.reads)      # this run's own marker is not even read ("Re-run all jobs" tests again)
         self.assertEqual(kv["tree"], TREE)
         asserts_nothing_tests(self, kv)
-        self.assertIn("vc20", json.loads(kv["cores"]))            # the lanes are planned as before
+        self.assertIn("diag", json.loads(kv["cores"]))            # the lanes are planned as before
         self.assertEqual(kv["package"], "true")                   # and the package is made
         self.assertIn("run [901](https://github.com/o/r/actions/runs/901)", sm)
         self.assertIn("| tree checks, key tests | ⚪ | ⚪ |", sm)

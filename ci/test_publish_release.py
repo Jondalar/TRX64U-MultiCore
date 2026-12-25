@@ -17,7 +17,7 @@ import publish_release as P  # noqa: E402
 
 SHA = "b" * 40
 sha = lambda b: hashlib.sha256(b).hexdigest()
-FILES = {"c64_basic.bit": b"bit", "manifest.json": b"{}", "vc20.cor": b"cor", "trx64host_update_x.cfw": b"cfw"}
+FILES = {"c64_basic.bit": b"bit", "manifest.json": b"{}", "diag.cor": b"cor", "trx64host_update_x.cfw": b"cfw"}
 
 
 def make_dir(files=None, sums=None):
@@ -113,9 +113,9 @@ class PublishTest(unittest.TestCase):
         n = len(self.gh.log)
         self.run_p(d)                                                                       # a re-run of the job: same files, nothing changes
         self.assertEqual([m for m, p in self.gh.log[n:]], ["GET"])
-        d2 = make_dir(dict(FILES, **{"vc20.cor": b"other"}))
+        d2 = make_dir(dict(FILES, **{"diag.cor": b"other"}))
         self.run_p(d2, ok=False)                                                            # immutable: other content is an error
-        self.assertEqual(self.gh.releases["main-bbbbbbbb"]["files"]["vc20.cor"], b"cor")
+        self.assertEqual(self.gh.releases["main-bbbbbbbb"]["files"]["diag.cor"], b"cor")
 
     def test_leftover_draft(self):
         self.gh.add_release("main-bbbbbbbb", {"old": b"x"}, draft=True)

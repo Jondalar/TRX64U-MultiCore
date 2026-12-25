@@ -13,7 +13,7 @@
 9.1.2 The flash of the board holds the host (bitstream) at `0x000000` and the host application at `0x220000`. The update and the
 restore write these two areas. They do not write the boot menu, the cores or the settings.
 
-9.1.3 The update and the restore run in the host. They work with `Protect Flash from updates` `on` (8.5).
+9.1.3 The update and the restore run in the host. The setting `Protect Flash from updates` may stay `on`: the host then asks before it reads anything. If the flash is locked from the last core, it offers to restart the board first; if only the setting is `on`, it asks whether this one update may go on (8.5.8).
 
 > **WARNING** The update and the restore erase and write the flash of the board. Keep the power on until the result page shows.
 > A power failure during the write can leave the board without a working firmware. The way back then is the cable (14.6).

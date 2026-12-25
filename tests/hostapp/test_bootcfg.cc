@@ -94,25 +94,15 @@ int main()
         CHECK(w.vid_sys == 0 && w.vid_hdmi == -1);
     }
 
-    // T104.1 5.5: the core application's boot-attempt counter is a key of this file; the host keeps it across its own saves and does not write it
-    // when it is 0
+    // T358 D10: the crash guard's mark is the file lib_attempt in the core's folder; a lib_attempt line an older core application left in boot.cfg is read and dropped,
+    // and the host's own text never has it
     {
-        BootCfg v;
-        bootcfg_init(&v);
-        CHECK(v.lib_attempt == 0);
-        char txt[4096];
-        CHECK(bootcfg_format(&v, txt, sizeof(txt)) > 0);
-        CHECK(strstr(txt, "lib_attempt") == 0);
-        v.lib_attempt = 1;
-        CHECK(bootcfg_format(&v, txt, sizeof(txt)) > 0);
-        CHECK(strstr(txt, "lib_attempt=1\n") != 0);
         BootCfg w;
-        bootcfg_parse(&w, txt);
-        CHECK(w.lib_attempt == 1);
-        bootcfg_parse(&w, "lib_attempt=-4\n");
-        CHECK(w.lib_attempt == 0);
-        bootcfg_parse(&w, "lib_attempt=500\n");
-        CHECK(w.lib_attempt == 99);
+        bootcfg_parse(&w, "direct=0\nlib_attempt=1\nvideo=1,4\n");
+        CHECK(w.boot == BOOT_MENU && w.vid_sys == 1 && w.vid_hdmi == 4);
+        char txt[4096];
+        CHECK(bootcfg_format(&w, txt, sizeof(txt)) > 0);
+        CHECK(strstr(txt, "lib_attempt") == 0 && strstr(txt, "video=1,4") != 0);
     }
 
     // T290 D8 S16: boot.cfg tells the behaviour by direct= alone; countdown= and autostart_s= are ignored, and boot= / last= lines in it are not read (they live in boot.state)
@@ -221,13 +211,13 @@ int main()
         static BootCfg e, f, g;
         bootcfg_init(&e);
         for (int i = 0; i < 40; i++) { char nm[16], pa[32]; snprintf(nm, sizeof(nm), "N%d", i); snprintf(pa, sizeof(pa), "/SD/c%d.cor", i); bootcfg_add(&e, nm, pa, "", 1, 2, 3); }
-        e.def = 7; e.vid_av = 2; e.boot = BOOT_MENU; e.lib_attempt = 1;
+        e.def = 7; e.vid_av = 2; e.boot = BOOT_MENU;
         static char st[512], li[BOOT_LIST_TEXT_MAX];
         int sn = bootcfg_format_settings(&e, st, sizeof(st)), ln = bootcfg_format_list(&e, li, sizeof(li));
-        CHECK(sn > 0 && sn < 200 && !strstr(st, "core=") && strstr(st, "default=-1\n") && strstr(st, "direct=0\n") && strstr(st, "lib_attempt=1\n"));
+        CHECK(sn > 0 && sn < 200 && !strstr(st, "core=") && strstr(st, "default=-1\n") && strstr(st, "direct=0\n") && !strstr(st, "lib_attempt"));
         CHECK(ln > 0 && !strstr(li, "direct=") && !strstr(li, "video=") && strstr(li, "default=7\n"));
         bootcfg_parse(&f, st);
-        CHECK(f.n == 0 && f.def == -1 && f.vid_av == 2 && f.boot == BOOT_MENU && f.lib_attempt == 1 && bootcfg_text_av(st) == 2);
+        CHECK(f.n == 0 && f.def == -1 && f.vid_av == 2 && f.boot == BOOT_MENU && bootcfg_text_av(st) == 2);
         {   // review: the list's last line proves it whole; a text cut anywhere is not whole
             int proven = -1;
             CHECK(bootcfg_list_complete(li, &proven) && proven == 40 && strstr(li, "end=40\n") == li + ln - 7 && !bootcfg_list_complete(st));
@@ -255,6 +245,27 @@ int main()
         bootcfg_init(&g);
         bootcfg_parse_list(&g, li);
         CHECK(g.n == 256 && !strcmp(g.e[255].name, "N255"));
+    }
+
+    // T358 review F4 (D16): a path of 95 characters fits, one of 96 is refused whole (it used to be cut to 95: another file), a line that carries one is dropped, last= too
+    {
+        BootCfg d;
+        bootcfg_init(&d);
+        std::string p95 = "/SD/Part2/" + std::string(95 - 10 - 4, 'p') + ".cor", p96 = p95.substr(0, p95.size() - 4) + "x.cor";
+        CHECK(p95.size() == 95 && p96.size() == 96 && bootcfg_path_fits(p95.c_str()) && !bootcfg_path_fits(p96.c_str()) && BOOT_PATH_MAX == 95);
+        CHECK(bootcfg_add(&d, "Deep", p95.c_str(), "aa", 1) && d.n == 1 && !strcmp(d.e[0].path, p95.c_str()));
+        CHECK(!bootcfg_add(&d, "Deeper", p96.c_str(), "bb", 1) && d.n == 1);
+        BootCfg g;
+        bootcfg_init(&g);
+        std::string text = "boot=menu\nlast=" + p96 + "|\ncore=" + p96 + "|Deeper|bb|1|0|0\ncore=" + p95 + "|Deep|aa|1|0|0\n";
+        bootcfg_parse(&g, text.c_str());
+        CHECK(g.n == 1 && !strcmp(g.e[0].path, p95.c_str()) && !g.last_path[0]);
+        text = "last=" + p96 + "|\n";
+        bootstate_apply(&g, text.c_str());
+        CHECK(!g.last_path[0]);                                  // boot.state's last= with a path that does not fit is not taken (it was cut)
+        text = "last=" + p95 + "|\n";
+        bootstate_apply(&g, text.c_str());
+        CHECK(!strcmp(g.last_path, p95.c_str()));
     }
 
     printf(fails ? "FAILED %d\n" : "test_bootcfg: all ok\n", fails);

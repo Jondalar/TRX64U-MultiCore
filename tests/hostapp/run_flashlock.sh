@@ -40,4 +40,9 @@ fl_mutant fl_off_ignored 's/    if (!enabled) {/    if (false) {/'
 fl_mutant fl_status_any_chip '/^bool flashlock_status/,/^}/s/^    if (info->jedec != FL_JEDEC_W25Q128) {$/    if (false) {/'
 # an extra byte in a write frame (the board's controller clocks a byte in on every read of the data register, a write frame must not read)
 fl_mutant fl_extra_byte_in_write 's/^    spi.send(v);$/    spi.send(v); spi.send(0);/'
+# #499: the decision whether a host update asks
+fl_mutant fl_ask_setting_ignored 's/    if (setting_on \&\& !allowed_once) {/    if (false) {/'
+fl_mutant fl_ask_always_once 's/    if (setting_on \&\& !allowed_once) {/    if (setting_on) {/'
+fl_mutant fl_ask_locked_is_once 's/        return FPA_REBOOT;  /        return FPA_ONCE;  /'
+fl_mutant fl_ask_setting_off_asks 's/    if (setting_on \&\& !allowed_once) {/    if (!allowed_once) {/'
 echo "run_flashlock: ok"

@@ -1,9 +1,9 @@
-# The machine and picture blocks of the overlay test's TOML A (T256 S5, T239.5 D19): the SDK example's TOML A has no picture, so build.sh appends these two blocks (the VIC-20's, as cores/vc20/app/gateware.toml
-# names them; the emulator profile cores/vc20/app/ue2emu.toml puts its registers at these offsets) to a copy of gateware/example.toml, and video_desc.toml to a copy of the example's desc.toml.
+# The machine and picture blocks of the overlay test's TOML A (T256 S5, T239.5 D19): the SDK example's TOML A has no picture, so build.sh appends these two blocks (a test machine with the VIC-20's picture and hold registers; the registers' values for the emulator are tests/ui/ovtest/video_regs.toml, which tests/ui/emu.py
+# appends to a copy of the profile of the core the feature runs on, T336 D8) to a copy of gateware/example.toml, and video_desc.toml to a copy of the example's desc.toml.
 
 [[block]]
 name = "machine"
-module = "vc20_regs"
+module = "ovtest_regs"
 owner = "core"
 address = 0x101A00A0
 size = 0x10
@@ -36,7 +36,7 @@ size = 0x10
 
 [[block]]
 name = "video"
-module = "vc20_regs"
+module = "ovtest_regs"
 owner = "core"
 address = 0x101A00C0
 size = 0x0C

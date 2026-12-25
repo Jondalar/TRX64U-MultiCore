@@ -45,8 +45,8 @@ ok_dir="${CI_APPTESTS_OK:-/cache/multicore/apptests-ok}"
 # tools the run.sh files call (and what those import), the parallel helper. A pathspec that matches nothing makes files_key fail.
 common=(coreapp uicore app host/app host-app/software/io host-app/software/lvgl_port host-app/software/filesystem host-app/software/filemanager
         host-app/software/components host-app/software/infra host-app/software/system host-app/software/api host-app/software/network host-app/patches vendor/gideon/software tests/parallel.sh tests/hostgen.sh tests/ctlcache_selftest.sh tests/ccwrap.sh tests/ccwrap_selftest.sh
-        tools/zx_snap.py tools/zx_asm.py tools/gen_xexboot.sh tools/64tass.sh tools/check_app_size.py tools/u2a_pack.py
-        tools/cor_pack.py tools/trx_pkg.py tools/test_cor_pack.py tools/txu_pack.py tools/pack_txu_mc.sh tools/descrec.py tools/libtab.py tools/exfat_check.py tools/gen_cfw_icons.py tests/lvgl_objs.sh tools/core_logos/firmware cores/c64u/logo tools/core_logos/trx64 'cores/*/app/*' tools/pack_large_cor.sh tools/core_toml.py ci/version.sh cores/vc20/mono/core.toml)
+        tools/gen_xexboot.sh tools/64tass.sh tools/check_app_size.py tools/u2a_pack.py
+        tools/cor_pack.py tools/trx_pkg.py tools/test_cor_pack.py tools/txu_pack.py tools/pack_txu_mc.sh tools/descrec.py tools/libtab.py tools/exfat_check.py tools/gen_cfw_icons.py tests/lvgl_objs.sh tools/core_logos/firmware cores/c64u/logo tools/core_logos/trx64 'cores/*/app/*' tools/pack_large_cor.sh tools/core_toml.py ci/version.sh)
 # T174 D3: the core application tests are one suite per group (tests/coreapp/cores.txt, tests/coreapp/run.sh CA_GROUP): `coreapp` = the units that name no
 # core's files (shared), coreapp:<core> = the units of one core, coreapp:cross = the units that link several cores or read them at run time. A group is keyed
 # over the application tree WITHOUT the files of the cores it does not own, so a change to one core's files moves that core's suite and `cross`, no other.
@@ -61,6 +61,7 @@ suite_specs() {
     coreapp) printf '%s\n' "${common[@]}" tests/coreapp; core_excl "" ;;
     coreapp:cross) printf '%s\n' "${common[@]}" tests/coreapp ;;
     coreapp:*) printf '%s\n' "${common[@]}" tests/coreapp; core_excl "${1#coreapp:}" ;;
+    netshare) printf '%s\n' tests/netshare tests/hostgen.sh host-app/software/netshare host-app/software/filemanager host-app/software/filesystem host-app/software/components host-app/software/system tools/descrec.py coreapp/gateware/host.toml ;;   # T352
     uicore)  printf '%s\n' uicore tests/uicore tests/ccwrap.sh tests/ccwrap_selftest.sh ;;   # T300: it compiles through the wrapper too
     loader)  printf '%s\n' "${common[@]}" tests/loader tests/coreapp; core_excl "" ;;   # the loader bench includes tests/coreapp's headers
     # the render benches draw with LVGL, the view layer and the board build's source list (the Makefile); their units carry the exact reads, this is the plan's scope
@@ -133,7 +134,7 @@ if [ "$tier" = auto ]; then
   esac
 fi
 case "$tier" in fast|integration|nightly) ;; *) echo "apptests: unknown tier $tier (fast|integration|nightly)" >&2; exit 2 ;; esac
-test_suites=(hostapp coreapp coreapp:cross $(core_groups | sed 's/^/coreapp:/') loader uicore) render_suites=(view coreapp_render hostapp_render) emu_suites=(hostapp_emu)
+test_suites=(hostapp coreapp coreapp:cross $(core_groups | sed 's/^/coreapp:/') loader uicore netshare) render_suites=(view coreapp_render hostapp_render) emu_suites=(hostapp_emu)
 if [ ${#suites[@]} -eq 0 ]; then
   suites=("${test_suites[@]}")
   if [ "$tier" != fast ]; then suites+=("${render_suites[@]}" "${emu_suites[@]}"); elif [ -n "$scoped" ]; then suites+=("${emu_suites[@]}"); fi

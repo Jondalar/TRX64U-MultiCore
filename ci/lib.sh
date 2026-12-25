@@ -433,6 +433,7 @@ link_host_app() {
   env ${ref:+SDK_ARCHIVES_REF="$ref"} HEX2BIN="$hex" SDK_APP_SRC="$blobs" RV_PREFIX=riscv32-unknown-elf- bash "$r/tools/sdk_core_app.sh" "$t" host "$o" || return 1
   mv "$o/host.app" "$o/hostapp.app" && mv "$o/host.elf" "$o/hostapp.elf" && mv "$o/host.map" "$o/hostapp.map" || return 1
   python3 -I "$r/tools/check_app_size.py" "$o/hostapp.app" || return 1
+  python3 -I "$r/tools/check_host_marker.py" "$o/hostapp.app" || return 1     # T358 D13: the updater takes the package for a MultiCore host by this field
   e="$(mktemp -d)"
   env APP_EXTRA="-DHOSTAPP_EMU_FLASH" ${ref:+SDK_ARCHIVES_REF="$ref"} HEX2BIN="$hex" SDK_APP_SRC="$blobs" RV_PREFIX=riscv32-unknown-elf- bash "$r/tools/sdk_core_app.sh" "$t" host "$e" || { rm -rf "$e"; return 1; }
   mv "$e/host.elf" "$o/hostapp_emu.elf"; rm -rf "$e"
@@ -543,7 +544,7 @@ build_update_host() {
 # workflows (by hand, T239.1 D45) in u64-build-env:emu-$UE2EMU_TAG (ci/emu/build.sh); both have ue2emu on PATH.
 UE2EMU_TAG="v0.8.2"
 UE2EMU_IMAGE="${UE2EMU_IMAGE:-ue2emu:$UE2EMU_TAG}"
-# The kit the emulator needs and the repository must not hold (ROMs, the flash image, the VIC-20 profile, a DFX .cor): a directory, never in git.
+# The kit the emulator needs and the repository must not hold (ROMs, the flash image, the diag profile, a core .cor): a directory, never in git.
 # tools/ue2emu_kit.sh makes one. The builder's is in the CI cache.
 ue2emu_kit() {
   local k

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The content check of a MultiCore installer bundle before hand-over (T172 S5).
 
-  tools/check_bundle.py DIR [DIR...]      DIR holds the package files: manifest.json, c64_basic.bit, hostapp.app, recovery_slot.app, registry.u2a,
+  tools/check_bundle.py DIR [DIR...]      DIR holds the package files: manifest.json, c64_basic.bit, hostapp.app, recovery_slot.app, registry.u2a, netdrives.u2a,
                                           trx64host_update_<sha8>.txu and trx64host_update_<sha8>_<date>.cfw/.ue2, of a release build (tag,
                                           manifest version x.y.z) trx64host_update_<x.y.z>.txu/.cfw/.ue2 (several DIRs are one set,
                                           ci/update.sh passes the downloaded inputs and the freshly built update files)
@@ -37,7 +37,7 @@ import trx_pkg_check as K      # noqa: E402
 import txu_pack as X           # noqa: E402
 import stamp_version as S      # noqa: E402
 
-INPUTS = ("c64_basic.bit", "hostapp.app", "recovery_slot.app", "registry.u2a")
+INPUTS = ("c64_basic.bit", "hostapp.app", "recovery_slot.app", "registry.u2a", "netdrives.u2a")
 
 
 def bit_header(bit):
@@ -164,6 +164,11 @@ def check(dirs):
             err(".txu: carries no member: the host would not get registry.u2a")
         elif mem != ("registry.u2a", data["registry.u2a"]):
             err(".txu: its member %s differs from the package's registry.u2a" % mem[0])
+        mem2 = X.member_of(blob, m, "member2")     # T352 D1
+        if mem2 is None:
+            err(".txu: carries no second member: the host would not get netdrives.u2a")
+        elif mem2 != ("netdrives.u2a", data["netdrives.u2a"]):
+            err(".txu: its second member %s differs from the package's netdrives.u2a" % mem2[0])
 
     # the .cfw and the .ue2
     for ext in ("cfw", "ue2"):
@@ -203,7 +208,8 @@ def _fixture(root, branch="t172", sha="0123456789abcdef0123456789abcdef01234567"
     app = app[:30000] + recovery + app[30000 + len(recovery):]        # the host application carries its recovery image as a blob
     os.makedirs(root, exist_ok=True)
     reg = b"U2AP" + bytes((i * 5) & 0xFF for i in range(3001))          # registry.u2a (T239.4.2 D9): the .txu carries it as its member
-    files = {"c64_basic.bit": bit, "hostapp.app": app, "recovery_slot.app": recovery, "registry.u2a": reg}
+    ndl = b"U2AP" + bytes((i * 11) & 0xFF for i in range(2501))         # netdrives.u2a (T352 D1): the .txu's second member
+    files = {"c64_basic.bit": bit, "hostapp.app": app, "recovery_slot.app": recovery, "registry.u2a": reg, "netdrives.u2a": ndl}
     for n, b in files.items():
         open(os.path.join(root, n), "wb").write(b)
     man = {"trx64_commit": sha, "branch": branch, "version": ver, "parts": {"host_gateware": ver, "host_menu": ver, "core_app": ver, "cores": {}},
@@ -212,7 +218,7 @@ def _fixture(root, branch="t172", sha="0123456789abcdef0123456789abcdef01234567"
     json.dump(man, open(os.path.join(root, "manifest.json"), "w"))
     release = re.match(r"^\d+\.\d+\.\d+$", ver) is not None      # a tag build: its files and the id carry the version (ci/lib.sh file_id)
     stem = "trx64host_update_%s" % (ver if release else sha8)
-    open(os.path.join(root, stem + ".txu"), "wb").write(X.pack(bit, app, ver, sha[:15], member=("registry.u2a", reg)))
+    open(os.path.join(root, stem + ".txu"), "wb").write(X.pack(bit, app, ver, sha[:15], member=("registry.u2a", reg), member2=("netdrives.u2a", ndl)))
     code = bytes(range(256)) * 4
     blobs = P.build_blobs(bit, app, ver if release else "%s-%s" % (branch, sha8), sha[:15], sha[:15], rec=recovery)
     img = code + blobs
@@ -237,7 +243,7 @@ def selftest():
         if e:
             fails += ["the good fixture is refused: %s" % e]
         else:
-            print("good bundle: PASS (txu and its member registry.u2a, cfw, ue2, versions, host key, design)")
+            print("good bundle: PASS (txu and its members registry.u2a and netdrives.u2a, cfw, ue2, versions, host key, design)")
         rel = os.path.join(W, "release")
         _fixture(rel, branch="v0.2.0", ver="0.2.0")
         e = check([rel])

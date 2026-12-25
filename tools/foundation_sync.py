@@ -26,7 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO = "trx64-mc/sdk-foundation"
 DIRS = [
     "coreapp", "uicore", "app", "apps/unzip", "apps/miniz", "host-app", "host/app/lib", "vendor/gideon/software",
-    "tests/coreapp", "tests/loader",
+    "tests/coreapp", "tests/loader", "tests/netshare", "vendor/libsmb2",
 ]
 FILES = ["host/hdmi_modes.vh"]
 RECORD = "FOUNDATION"
