@@ -3648,7 +3648,7 @@ static void scenarios_t328(const char *out)
     // S4, S5, S8, S9, S10: the tabs
     {
         hostui_test_key(KEY_F8);
-        static const int want_n[HC_SET_TABS] = { 11, 5, 7, 3, 1 };   // T331 P5: tab 2 has the NTP row
+        static const int want_n[HC_SET_TABS] = { 11, 6, 7, 3, 1 };   // T331 P5: tab 2 has the NTP row, T360 the row Remove all web access
         bool strip = true, rows = true, sel = true, nogap = true, info = true;
         for (int tab = 1; tab <= HC_SET_TABS; tab++) {
             hostui_test_key('0' + tab);
@@ -3674,7 +3674,7 @@ static void scenarios_t328(const char *out)
         t328("S4", strip, "the four tabs 1 Host menu, 2 Network, 3 Flash, 4 Registries; the digit marks its tab");
         t328("S5", nogap, "the first row or data box starts under the strip with no title or line between (gap <= 24 px)");
         t328("S8", info, "the info line has the selected row's help on every tab that has rows");
-        t328("S4", rows && sel, "rows per tab 11, 5, 7 (6 without the lock) and 3; the selection index stays inside the shown rows");
+        t328("S4", rows && sel, "rows per tab 11, 6, 7 (6 without the lock) and 3; the selection index stays inside the shown rows");
     }
     // S6: tab 1 rows and the divider
     {
@@ -4368,9 +4368,9 @@ static void modes_pages(const char *out)
             page(tn);
             int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0, first_y1 = 0, second_y1 = 0;
 #if HOSTAPP_FLASH_LOCK
-            const int want_rows[HC_SET_TABS] = { 11, 5, 7, 3, 1 };   // T331 P5: tab 2 has the NTP row
+            const int want_rows[HC_SET_TABS] = { 11, 6, 7, 3, 1 };   // T331 P5: tab 2 has the NTP row, T360 the row Remove all web access
 #else
-            const int want_rows[HC_SET_TABS] = { 11, 5, 6, 3, 1 };
+            const int want_rows[HC_SET_TABS] = { 11, 6, 6, 3, 1 };
 #endif
             MCHECK(hostui_test_set_geo(-3, &px1, &py1, &px2, &py2));
             if (tab == 1) {                                               // the Boot behaviour note is up: it stands in place of the info text, not over it
@@ -4385,10 +4385,10 @@ static void modes_pages(const char *out)
                 second_y1 = y1;
                 const int pitch = second_y1 - first_y1;
                 printf("T53 F8 tab %d row pitch %-8s %d\n", tab, md.name, pitch);
-                {   // the pitches of tabs 2-4 are the ones origin/integration has (the pictures of tabs 2-5 are pixel-equal to its pictures at 480p, 720p and 1080p, T53 D4); tab 1's is the one the Board box leaves,
+                {   // the pitches of tabs 3 and 4 are the ones before T53 D4; tab 2 has six rows since T360 and a pitch of its own; tab 1's is the one the Board box leaves,
                     // never above the others' pitch of before and at most 5 below it (480p: 22 of 26)
-                    static const struct { const char *mode; int t1, t2, t3, t4; } want_p[] = { { "1080p", 26, 31, 30, 43 }, { "720p", 26, 31, 30, 43 }, { "800x600", 29, 29, 29, 37 },
-                                                                                          { "1024x768", 26, 31, 30, 43 }, { "576p", 27, 29, 29, 37 }, { "480p", 22, 26, 25, 34 } };
+                    static const struct { const char *mode; int t1, t2, t3, t4; } want_p[] = { { "1080p", 26, 26, 30, 43 }, { "720p", 26, 26, 30, 43 }, { "800x600", 29, 29, 29, 37 },
+                                                                                          { "1024x768", 26, 26, 30, 43 }, { "576p", 27, 29, 29, 37 }, { "480p", 22, 22, 25, 34 } };
                     for (auto &wp : want_p)
                         if (!strcmp(wp.mode, md.name)) MCHECK(pitch == (tab == 1 ? wp.t1 : tab == 2 ? wp.t2 : tab == 3 ? wp.t3 : wp.t4));
                 }

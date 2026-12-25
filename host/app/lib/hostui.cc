@@ -1998,6 +1998,7 @@ static TrxTabStrip s_tabs;                                  // T328 D4: F8's tab
 static int s_pitch, s_sh, s_gap;                            // the rows' pitch, their box height, the divider's gap (set by build_settings)
 static int s_pitch3;                                        // T327 S7: tab 3's pitch (its data box is taller than tab 2's)
 static int s_pitch1, s_sh1;                                 // T53 D4: tab 1's pitch and row box height (the Board box above its rows)
+static int s_pitch2, s_sh2;                                 // T360: tab 2's (its data boxes above six rows)
 static int s_rows_sh;                                       // the height the row boxes have now (they are resized when tab 1 comes or goes)
 static TrxHelp s_help;                                      // the info text (and the note, in its place) sits under the rows that are shown, not under all slots (T265 P4, T239.6 S9)
 static void fill_snapshot(WebSnapshot *w);
@@ -2340,19 +2341,26 @@ static void build_settings(void)
     const int y0 = set_y0(), gap = COMPACT ? 8 : 12, dh = set_data_h();
     int nw = 290, vx = 330;
     {                                               // S9 (R1, R2): the longest tab (eleven rows and the divider's gap, T328 D4) and the info area (four lines, the longest text at 480p; the note takes its place) fit the page;
-                                                    // tab 2 (the data boxes and five rows, T331 P5) too; the rows give, the page does not scroll
+                                                    // tab 2 has a pitch of its own below; the rows give, the page does not scroll
         int help_h = 4 * lv_font_get_line_height(F_SMALL) + 4, avail = CH - 4 - y0 - help_h;
         const int lh = lv_font_get_line_height(F_TEXT);
         int fit = pitch;
         if (HC_SET_TAB_ROWS_MAX * pitch + gap > avail) {
             fit = (avail - gap) / HC_SET_TAB_ROWS_MAX;
         }
-        if (dh + 5 * pitch > avail && (avail - dh) / 5 < fit) {
-            fit = (avail - dh) / 5;
-        }
         if (fit < pitch) {
             pitch = fit < lh + 1 ? lh + 1 : fit;        // a box of the row text's whole line and a gap of 1; a canvas this small is not a mode the host has
             sh = pitch - 3 < lh ? pitch - 1 : pitch - 3; // the box holds the whole line (descenders too): the gap gives
+        }
+        // T360: tab 2 has the data boxes above its rows and a pitch of its own, the largest that fits
+        int k2[HC_SET_KINDS_CAP];
+        const int n2 = hc_set_kinds_of_tab(1, k2);
+        s_pitch2 = pitch;
+        s_sh2 = sh;
+        if (n2 && dh + n2 * pitch > avail) {
+            const int f2 = (avail - dh) / n2;
+            s_pitch2 = f2 < lh + 1 ? lh + 1 : f2;
+            s_sh2 = s_pitch2 - 3 < lh ? s_pitch2 - 1 : s_pitch2 - 3;
         }
         // T53 D4: tab 1 has the Board box above its eleven rows. The other tabs keep the pitch they had without it; tab 1 takes a pitch of its own, the largest that fits
         s_pitch1 = pitch;
@@ -2507,8 +2515,8 @@ static void update_settings(void)
     }
     int k[HC_SET_KINDS_CAP], n = hc_set_kinds(k);
     hc_nav_clamp_ssel(n);
-    const int pitch = fh ? s_pitch3 : board ? s_pitch1 : s_pitch;
-    rows_resize(board ? s_sh1 : s_sh);
+    const int pitch = fh ? s_pitch3 : board ? s_pitch1 : net ? s_pitch2 : s_pitch;
+    rows_resize(board ? s_sh1 : net ? s_sh2 : s_sh);
     const int div = hc_set_divider(nv.stab), ybase = set_y0() + (board ? board_data_h() : net ? set_data_h() : fh ? fh_data_h() : 0);
     const char *help = "";
     for (int i = 0; i < SET_SLOTS; i++) {
