@@ -155,7 +155,15 @@ static bool fs_icon(const char *path, uint8_t *out, uint32_t *tag)
     for (int i = 0; i < 2048; i++) out[i] = (uint8_t)(i * 5);
     return true;
 }
-static const WebFs g_webfs = { fs_media, fs_page, fs_why, fs_icon };
+static bool g_model_busy;
+static bool fs_model(int kind, const char *query, char *out, int cap, int *status, int *n)
+{
+    if (g_model_busy) { *status = 503; return false; }
+    *status = 200;
+    *n = snprintf(out, cap, "{\"kind\":%d,\"q\":\"%s\"}", kind, query);
+    return true;
+}
+static const WebFs g_webfs = { fs_media, fs_page, fs_why, fs_model, fs_icon };
 
 // ---- the UI service behind /v1/ui/ (T192 D21): a minimal domain, the real uicore ------------------------------------------------------------------
 static uint32_t u_t = 100;
@@ -565,6 +573,17 @@ int main(void)
         CHECK(r.status == 200 && r.body.size() == 2048);
         CHECK(ask(gett(std::string("/v1/web/icon?id=") + id1)).status == 404);
         CHECK(ask(gett("/v1/web/icon?id=e0-0000")).status == 404 && ask(gett("/v1/web/icon?id=e7-0000")).status == 404 && ask(gett("/v1/web/icon")).status == 404);
+        // the host's own models through the UI task: the registry (the query goes on), a core's ROM needs (the entry's path goes on), F8's rows; a busy board is 503
+        r = ask(gett("/v1/web/registry?read=1"));
+        CHECK(r.status == 200 && r.body == "{\"kind\":1,\"q\":\"read=1\"}" && r.hdr("Cache-Control") == "no-store");
+        r = ask(gett(std::string("/v1/web/roms?id=") + id0));
+        CHECK(r.status == 200 && r.body == "{\"kind\":2,\"q\":\"/Usb1/cores/trx64.cor\"}");
+        CHECK(ask(gett("/v1/web/roms?id=e0-0000")).status == 404 && ask(gett("/v1/web/roms")).status == 404 && ask(gett("/v1/web/roms?id=e9-1234")).status == 404);
+        r = ask(gett("/v1/web/settings"));
+        CHECK(r.status == 200 && r.body.find("\"kind\":3") != std::string::npos);
+        g_model_busy = true;
+        CHECK(ask(gett("/v1/web/registry")).status == 503 && ask(gett("/v1/web/settings")).status == 503);
+        g_model_busy = false;
         r = ask(gett("/v1/web/fs/volumes"));
         CHECK(r.status == 200 && r.body == "{\"volumes\":[{\"name\":\"SD\",\"path\":\"/SD\"},{\"name\":\"Flash\",\"path\":\"/Flash\"}]}");
         r = ask(gett("/v1/web/fs/list?path=%2FSD%2Fcores&n=3"));
