@@ -11,6 +11,7 @@ const subs = {}
 export const on = (t, f) => (subs[t] ??= []).push(f)
 const emit = (t, d) => (subs[t] || []).forEach(f => f(d))
 export const net = { conn: 'connecting', token: store.get(KEY), hello: null, starting: '', snap: null, grant: null }
+window.__snap = () => net.snap                                       // the proof script (tests/hostweb) reads the board's state from the page's own WebSocket, not from a request of its own
 
 function setConn(c) {
   if (net.conn === c) return
@@ -20,7 +21,7 @@ function setConn(c) {
 }
 
 // The page never has more than ONE request on the way beside its WebSocket (the board serves four connections, two of them WebSockets: two pages fit, a third request does not): data, icons, downloads and uploads share this one queue. A connection the board
-// refuses (its slots are taken for a moment) is tried again: a read three times, a change once (a change that was read by the board is refused as stale the second time, never done twice).
+// refuses (its slots are taken for a moment) is tried again: one repeat after a short wait (a change that was read by the board is refused as stale the second time, never done twice).
 let running = 0
 const waiting = []
 const slot = () => new Promise(go => { const run = () => { running++; go() }; running < 1 ? run() : waiting.push(run) })
@@ -34,7 +35,7 @@ export async function call(method, path, body) {
   const h = {}
   if (net.token) h['X-Trx-Token'] = net.token
   if (body !== undefined && typeof body !== 'string' && !(body instanceof Blob)) { h['Content-Type'] = 'application/json'; body = JSON.stringify(body) }
-  const tries = method === 'GET' ? 3 : 2
+  const tries = 2                                                    // one quiet repeat after a short wait: a refused or reset connection (the board's slots are taken for a moment) is no error of the page
   let r, t
   for (let i = 0; ; i++) {
     try {
@@ -42,7 +43,7 @@ export async function call(method, path, body) {
       break
     } catch (e) {
       if (i + 1 >= tries) { probeSoon(); throw { status: 0, why: 'The host does not answer.' } }
-      await sleep(300 + 500 * i)
+      await sleep(400)
     }
   }
   if (net.conn !== 'online') setConn('online')

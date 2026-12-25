@@ -61,7 +61,7 @@ def listing():
 
 def snap():
     B["snapn"] += 1
-    s = {"t": "snap", "rev": st["rev"] * 1000 + B["snapn"], "screen": B["screen"], "title": B["screen"], "areas": [], "tabs": [], "jobs": B["jobs"], "status": {"text": "", "bad": False}}
+    s = {"t": "snap", "rev": st["rev"] * 1000 + B["snapn"], "screen": B["screen"], "title": B["screen"], "areas": [], "tabs": [], "jobs": B["jobs"], "status": {"text": "Pick a .cfw or .ue2 and press RETURN. <- goes back to the settings." if B["mode"] == "inspect" else "", "bad": False}}
     if B["screen"] == "settings":
         s["tab"] = B["tab"]
     items = []
@@ -88,8 +88,10 @@ def snap():
     if B["screen"] == "download":
         s["dl"] = {"sel": B["dl_sel"], "busy": False, "reading": False}
     if modal:
-        m = {k: v for k, v in modal.items() if k not in ("rows", "sel", "act", "hits")}
-        if modal["kind"] == "overlay":
+        m = {k: v for k, v in modal.items() if k not in ("rows", "sel", "act", "hits", "orows", "items", "cur", "top", "page")}
+        if modal["kind"] == "overlay" and modal.get("ov") != "search":
+            m["rows"] = modal["orows"]
+        elif modal["kind"] == "overlay":
             m["rows"] = [{"name": h, "value": "", "focused": i == modal["sel"], "enabled": True} for i, h in enumerate(modal["hits"][:8])]
             m["first"], m["total"], m["footer"], m["lines"] = 0, len(modal["hits"]), "RETURN goes there    ESC closes", []
         s["modal"] = m
@@ -118,6 +120,121 @@ def ws_frame(text):
     else:
         h += b"\x7f" + struct.pack(">Q", len(b))
     return h + b
+
+
+
+# ---- the overlays of the generic kind: the settings of a core, the Picture page, the wizard (a coach step too), the picture question and the colour test --------------------------
+SETTINGS = [["System", "System Mode", ["PAL", "NTSC"], 0, True, ""], ["System", "Memory Expansion (at next reset)", ["None", "3K", "8K", "16K"], 0, False, ""],
+            ["Drive", "Drive Bus ID", ["8", "9", "10", "11"], 0, True, ""], ["Drive", "JiffyDOS", ["Off", "On"], 1, False, ""], ["Keys", "Hotkeys", ["Standard", "Custom"], 0, False, "The choices come from the running core."]]
+PICMODES = [["Auto", "", "now"], ["720p", "50.0 Hz", ""], ["1080p", "50.0 Hz", "native"], ["576p", "50.0 Hz", ""]]
+WIZ = [{"title": "Setup 1/3 - Welcome", "lines": ["This guides you through the first settings."], "rows": []},
+       {"title": "Setup 2/3 - System Mode", "lines": ["Choose how the machine runs."], "rows": [["PAL", "50 Hz"], ["NTSC", "60 Hz"]]},
+       {"title": "Boot menu 2/4", "lines": ["The boot menu lists your cores.", "Step 2/4   Look at: Machine list"], "rows": [], "coach": True}]
+
+
+def set_items():
+    out, last = [], None
+    for i, r in enumerate(SETTINGS):
+        if r[0] != last:
+            out.append(("h", r[0]))
+            last = r[0]
+        out.append(("r", i))
+    return out
+
+
+def settings_fill(m):
+    items = set_items()
+    cur, top = m["cur"], m["top"]
+    if cur < top:
+        top = cur - 1 if cur > 0 and items[cur - 1][0] == "h" else cur
+    elif cur >= top + 8:
+        top = cur - 7
+    m["top"] = top
+    rows = []
+    for k in range(top, min(len(items), top + 8)):
+        t, v = items[k]
+        if t == "h":
+            rows.append({"name": v, "value": "", "focused": False, "enabled": True, "heading": True})
+        else:
+            r = SETTINGS[v]
+            rows.append({"name": r[1], "value": r[2][r[3]], "focused": k == cur, "enabled": not r[5], "tag": "locked" if r[5] else "saved" if r[4] else "default"})
+    m["orows"], m["first"], m["total"] = rows, top, len(items)
+
+
+def open_overlay_kind(ov):
+    if ov == "settings":
+        m = {"kind": "overlay", "ov": "settings", "title": "Alpha - settings", "sub": "Saved settings of the core", "lines": [], "cur": 1, "top": 0, "msg": "", "tone": 2,
+             "footer": "UP/DOWN row    LEFT/RIGHT change    RETURN change or edit    ESC closes"}
+        settings_fill(m)
+    elif ov == "picmodes":
+        m = {"kind": "overlay", "ov": "picmodes", "title": "Settings > Picture", "sub": "Auto follows the screen. 1080p is native.", "lines": [], "sel": 0, "first": 0, "total": len(PICMODES), "msg": "", "tone": 0,
+             "footer": "UP/DOWN select    RETURN use this mode    ESC back", "orows": []}
+        picmodes_fill(m)
+    elif ov == "wizard":
+        m = {"kind": "overlay", "ov": "wizard", "page": 1, "sel": 0, "first": 0, "total": 0, "footer": "RETURN next    LEFT back    ESC ends", "orows": [], "title": "", "sub": "", "lines": []}
+        wizard_fill(m)
+    elif ov == "picture":
+        m = {"kind": "overlay", "ov": "picture", "title": "Keep this picture mode?", "lines": ["The board goes back to the old mode after a few seconds unless a key keeps it."], "footer": "RETURN keeps it    ESC or LEFT goes back", "orows": [], "first": 0, "total": 0}
+    else:
+        m = {"kind": "overlay", "ov": "colors", "title": "Colour test", "lines": ["The board shows its colour test pattern."], "footer": "ESC or RETURN leaves", "orows": [], "first": 0, "total": 0}
+    B["modal"] = m
+
+
+def picmodes_fill(m):
+    m["orows"] = [{"name": r[0], "value": ("%s   %s" % (r[1], r[2])).strip(), "focused": i == m["sel"], "enabled": True} for i, r in enumerate(PICMODES)]
+
+
+def wizard_fill(m):
+    w = WIZ[m["page"] - 1]
+    m["title"], m["lines"] = w["title"], w["lines"]
+    m["orows"] = [{"name": r[0], "value": r[1], "focused": i == m["sel"], "enabled": True} for i, r in enumerate(w["rows"])]
+    m["total"] = len(w["rows"])
+
+
+def ov_key(m, k):
+    ov = m["ov"]
+    if k == "esc":
+        B["modal"] = None
+        return
+    if ov == "settings":
+        items = set_items()
+        if k in ("up", "down"):
+            c = m["cur"] + (1 if k == "down" else -1)
+            while 0 <= c < len(items) and items[c][0] == "h":
+                c += 1 if k == "down" else -1
+            if 0 <= c < len(items):
+                m["cur"] = c
+            r = SETTINGS[items[m["cur"]][1]]
+            m["msg"], m["tone"] = (r[5], 4) if r[5] else ("", 2)                  # the board says why a row cannot be changed as soon as the cursor stands on it
+        elif k in ("left", "right", "ret"):
+            r = SETTINGS[items[m["cur"]][1]]
+            if r[5]:
+                m["msg"], m["tone"] = r[5], 4
+            else:
+                r[3] = (r[3] + (-1 if k == "left" else 1)) % len(r[2])
+                r[4] = True
+                m["msg"], m["tone"] = "Saved.", 3
+        settings_fill(m)
+    elif ov == "picmodes":
+        if k in ("up", "down"):
+            m["sel"] = max(0, min(len(PICMODES) - 1, m["sel"] + (1 if k == "down" else -1)))
+        elif k == "ret":
+            m["msg"], m["tone"] = "%s is used." % PICMODES[m["sel"]][0], 3
+        picmodes_fill(m)
+    elif ov == "wizard":
+        w = WIZ[m["page"] - 1]
+        if k in ("up", "down") and w["rows"]:
+            m["sel"] = max(0, min(len(w["rows"]) - 1, m["sel"] + (1 if k == "down" else -1)))
+        elif k == "ret":
+            if m["page"] >= len(WIZ):
+                B["modal"] = None
+                return
+            m["page"], m["sel"] = m["page"] + 1, 0
+        elif k == "left" and m["page"] > 1:
+            m["page"], m["sel"] = m["page"] - 1, 0
+        wizard_fill(m)
+    elif k == "ret":
+        B["modal"] = None
 
 
 def cur_entry():
@@ -247,6 +364,8 @@ def do_intent(b):
         if k == "find" and not m:
             B["modal"] = {"kind": "overlay", "ov": "search", "title": "Search", "typed": "", "sel": 0}
             search_run(B["modal"])
+        elif m and m["kind"] == "overlay" and m.get("ov") != "search":
+            ov_key(m, k)
         elif m and m["kind"] == "overlay":
             if k == "esc":
                 B["modal"] = None
@@ -339,8 +458,18 @@ def do_intent(b):
         if item in ("web.fs.mkdir", "web.fs.rename"):
             text_modal("New folder" if item.endswith("mkdir") else "Rename file", a.get("path", ""), "" if item.endswith("mkdir") else a["path"].rsplit("/", 1)[1], ("mkdir", a["path"]) if item.endswith("mkdir") else ("rename_file", a["path"]))
             return {"r": "taken"}
-        if item == "web.cfg.edit":
-            B["hold"] = "edit" if a.get("open") == "1" else ""
+        if item == "web.cfg.edit":                                  # the settings overlay of the board (the config overlay is gone)
+            open_overlay_kind("settings")
+            return {"r": "taken"}
+        if item == "mock.open":                                      # the mock's own: the board shows an overlay, a start panel or the inspect pick
+            if a.get("ov") == "start":
+                B["jobs"] = [{"id": "j1", "kind": "start", "title": "Starting VC-20 (PAL)", "step": "Copying the core to the drive", "done": 40, "total": 100, "phase": "running", "cancelable": True}]
+            elif a.get("ov") == "inspect":
+                B["screen"], B["mode"] = "browse", "inspect"
+            elif a.get("ov") == "reset":
+                B["screen"], B["mode"], B["modal"], B["jobs"] = "menu", "normal", None, []
+            else:
+                open_overlay_kind(a["ov"])
             return {"r": "taken"}
         return {"r": "gone", "why": "no such action: " + item}
     return {"r": "gone", "why": "no such intent"}
@@ -430,9 +559,6 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"tabs": ["Host menu", "Network", "Flash", "Registries", "Network drives"], "items": [
                     {"id": "settings.boot", "page": "settings", "tab": 0, "title": "Boot behaviour", "value": st["boot"], "kind": 3, "enabled": True, "visible": True, "prev": "set.boot_prev"},
                     {"id": "settings.webrevoke", "page": "settings", "tab": 1, "title": "Remove all web access", "value": "", "kind": 5, "enabled": True, "visible": True, "action": True}]})
-            if p == "/v1/web/cset":
-                return self.send(200, {"known": True, "config": q.get("config", [""])[0], "exists": True, "ro": "", "cset": {"store": "file", "next": 0, "settings": [
-                    {"key": "System Mode", "label": "System Mode", "group": "System", "kind": "choice", "values": ["PAL", "NTSC"], "cur": 0, "def": 0, "raw": "PAL", "edit": True, "saved": True, "when": "reset"}]}})
             if p == "/v1/web/fs/volumes":
                 return self.send(200, {"volumes": [{"name": "SD", "path": "/SD", "kind": "sd"}, {"name": "USB", "path": "/Usb1", "kind": "usb"}, {"name": "Flash", "path": "/Flash", "kind": "flash"}]})
             if p == "/v1/web/fs/list":

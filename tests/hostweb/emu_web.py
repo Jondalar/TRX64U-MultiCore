@@ -261,7 +261,13 @@ class Proof:
         os.makedirs(os.path.join(OUT, "pairs"), exist_ok=True)
 
     def board(self):
-        return self.e.js("GET", "/v1/ui/state")[1]
+        """The board's state as the page's own WebSocket carries it (window.__snap of client.js): the script makes no request of its own, so the board's few connections stay for the pages.
+        Before the first page is open (or if the socket is not up yet) one request is the fallback."""
+        try:
+            b = self.pw.eval("A", "JSON.parse(JSON.stringify(window.__snap ? window.__snap() : null))")
+        except Exception:
+            b = None
+        return b or self.e.js("GET", "/v1/ui/state")[1]
 
     def pv(self, pg):
         return self.pw.eval(pg, PAGE_JS)
@@ -579,27 +585,82 @@ def run_pairs2(e, pw, usb, P):
     P.step("(i) delete armed at the board (the page shows the second press)", "i-del-armed", ok=lambda v, b: bool((b.get("modal") or {}).get("armed")))
     P.key("del", 1500)
     P.step("(i) deleted at the board", "i-deleted-board", ok=lambda v, b: not any(i.get("title") == "bcfgx" for i in b.get("items", [])), secs=30)
-    # ---- (k) the settings editor and the board's page, closed once from each side ----
+    # ---- (k) the settings of a core: the board's overlay, every key and every change on both sides, closed once from each side ----
     for side in ("page", "board"):
-        P.clicktext("A", "#bd", "Settings", 0) if P.pw.eval("A", "!!document.querySelector('#bd[open]')") else None
-        if not P.pw.eval("A", "!!document.querySelector('#bd[open]')") and side == "page":
-            P.click("A", "aside button[data-a=configs]")
-        ok = until(lambda: board_view(P.board())["hold"] == "edit", 20) if False else None
-        time.sleep(3)
-        P.join("k-editor-open-%s" % side, ["A"])
-        b = P.board()
-        row("(k) settings editor open (closing from the %s): the board shows its page" % side, b.get("hold") == "edit" and bool(P.pw.eval("A", "!!document.querySelector('dialog[open] [data-k]') || /settings/i.test(document.querySelector('dialog[open] h2')?.textContent || '')")), "hold %r" % b.get("hold"))
-        if side == "page":
-            P.clicktext("A", "dialog", "Close")
-        else:
-            P.key("runstop", 1500)
-        time.sleep(3)
-        P.step("(k) the editor closed from the %s: both are back" % side, "k-closed-%s" % side, ok=lambda v, b: not v["hold"] and v["dlg"] == "")
-        row("(k) closed from the %s: hold gone, editor shut" % side, board_view(P.board())["hold"] == "" and not P.pw.eval("A", "!!document.querySelector('dialog[open] [data-k]')"), "")
-        if side == "page":
+        if not P.pw.eval("A", "!!document.querySelector('#bd[open]')"):
             P.click("A", "aside button[data-a=configs]")
             P.settle(ok=lambda v, b: "start with" in v["dlg"].lower())
-            P.clicktext("A", "#bd", "Settings", 0)
+        P.clicktext("A", "#bd", "Settings", 0)
+        P.step("(k) the settings overlay opened from the page shows on both (closing from the %s)" % side, "k-settings-open-%s" % side, pgs=("A", "C"),
+               ok=lambda v, b: (b.get("modal") or {}).get("ov") == "settings", secs=30)
+        m0 = (P.board().get("modal") or {})
+        first = next((r for r in m0.get("rows", []) if r.get("focused")), {})
+        P.key("right", 1500)                                       # a value changed by a key at the board: the page shows it
+        P.step("(k) a value changed at the board shows on the page", "k-settings-board-%s" % side,
+               ok=lambda v, b: next((r for r in (b.get("modal") or {}).get("rows", []) if r.get("focused")), {}).get("value") != first.get("value"))
+        P.clicktext("A", "#bd", "▶") if False else P.click("A", "#bd button[data-a=bkey][data-n=left]")
+        P.step("(k) a value changed on the page shows on the board", "k-settings-page-%s" % side,
+               ok=lambda v, b: next((r for r in (b.get("modal") or {}).get("rows", []) if r.get("focused")), {}).get("value") == first.get("value"))
+        P.key("down", 900)
+        P.step("(k) the cursor moved at the board is the page's selected row", "k-settings-cursor-%s" % side,
+               ok=lambda v, b: next((r for r in (b.get("modal") or {}).get("rows", []) if r.get("focused")), {}).get("name") != first.get("name"))
+        if side == "page":
+            P.click("A", "#bd button[data-a=bkey][data-n=esc]")
+        else:
+            P.key("escape", 1500)
+        P.step("(k) the settings overlay closed from the %s: both are back" % side, "k-closed-%s" % side, ok=lambda v, b: not b.get("modal") and v["dlg"] == "")
+    return P
+
+
+def run_overlays(e, pw, P):
+    """T360 D13: each overlay of the table in spec 5.4, opened and closed from the board's side and from the page's side, with the pair of pictures; a row whose opener is not on this build says SKIP."""
+    def seen(ov):
+        return lambda v, b: (b.get("modal") or {}).get("ov") == ov
+    def gone(v, b):
+        return not b.get("modal")
+    # the search: the board's key opens it, the page's field opens it
+    for side in ("board", "page"):
+        if side == "board":
+            P.key("find", 1200)
+        else:
+            P.pw.fill("A", "#search", "net")
+        P.step("search opened from the %s" % side, "ov-search-%s" % side, pgs=("A", "C"), ok=seen("search"))
+        P.key("escape", 900) if side == "board" else P.click("A", "#bd button[data-a=bkey][data-n=esc]")
+        P.step("search closed from the %s" % ("page" if side == "page" else "board"), "ov-search-closed-%s" % side, ok=gone)
+    # the setup wizard and the Setup pick list (F8 > Setup), every page; a tour step with its mark
+    P.pw.press("A", "F8")
+    P.settle(ok=lambda v, b: v["tab"] == "F8")
+    r = e.intent({"do": "activate", "item": "settings.setup"})
+    if r.get("r") == "taken":
+        P.step("wizard opened at the board's Setup row shows on the page", "ov-wizard", pgs=("A", "C"), ok=seen("wizard"))
+        P.key("return", 1000)
+        P.step("a wizard page advanced at the board shows on the page", "ov-wizard-next", ok=seen("wizard"))
+        P.click("A", "#bd button[data-a=bkey][data-n=left]")
+        P.step("a wizard page left on the page goes back on the board", "ov-wizard-back", ok=seen("wizard"))
+        P.key("escape", 1200)
+        P.step("the wizard ended at the board closes on the page", "ov-wizard-closed", ok=gone)
+    else:
+        row("wizard overlay", True, "SKIP: %s" % r)
+    # the Picture page of F8: opened by the board's RETURN on the row, a mode picked on the page, closed by ESC at the board
+    r = e.intent({"do": "activate", "item": "settings.hdmi"})
+    if r.get("r") == "taken":
+        P.step("the Picture page shows on the page", "ov-picmodes", pgs=("A", "C"), ok=seen("picmodes"))
+        P.key("down", 900)
+        P.step("the cursor moved at the board is the page's selected mode", "ov-picmodes-down", ok=seen("picmodes"))
+        P.click("A", "#bd button[data-a=bkey][data-n=esc]")
+        P.step("the Picture page closed on the page closes at the board", "ov-picmodes-closed", ok=gone)
+    else:
+        row("picture modes overlay", True, "SKIP: %s" % r)
+    # the ESP32 inspect pick: the File Browser in its inspect mode with the board's note
+    r = e.intent({"do": "activate", "item": "settings.esp"})
+    if r.get("r") == "taken":
+        P.step("the inspect pick: the board's note and keys show on the page", "ov-inspect", pgs=("A", "C"), ok=lambda v, b: b.get("mode") == "inspect")
+        P.key("left", 1200)
+        P.step("LEFT at the board leaves it on both", "ov-inspect-closed", ok=lambda v, b: b.get("mode") != "inspect")
+    else:
+        row("inspect pick", True, "SKIP: %s" % r)
+    # the start panel (name, bar, text): the page shows the board's job as the panel while a core is copied and started (the host leaves at the hand-over: this is the last state seen)
+    row("start panel", True, "SKIP here: its proof is the board's own start in the (S2) scenario, where the page's panel is compared with the board's picture before the host leaves")
     return P
 
 
@@ -671,9 +732,9 @@ def main():
         row("three cores in the boot menu (the add runs as a job)", len(ents) >= 3, "entries %s" % [x["file"] for x in ents])
         pw.open("A", 1440, toks["A"])
         P = Proof(e, pw)
-        for part in (run_pairs, run_pairs2):
+        for part in (run_pairs, run_pairs2, run_overlays):
             try:
-                part(e, pw, usb, P)
+                part(e, pw, usb, P) if part is not run_overlays else part(e, pw, P)
             except Exception as ex:                                 # a scenario that breaks is a red row; the rest goes on
                 row("%s completed" % part.__name__, False, "stopped by %r" % ex)
                 P.pages = ["A", "B"]

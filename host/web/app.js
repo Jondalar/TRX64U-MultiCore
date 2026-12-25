@@ -143,21 +143,24 @@ function takeBoardText(f, now) {                                      // the boa
   f.setSelectionRange(now.length, now.length)
 }
 function boardDialog() {
-  const b = net.snap, m = b?.modal
+  const b = net.snap, sj = (b?.jobs || []).find(j => j.kind === 'start' && ['queued', 'running'].includes(j.phase))
+  const m = b?.modal || (sj ? { kind: 'progress', title: sj.title || 'Starting', lines: [sj.step || ''], bar: sj.total ? Math.floor(100 * sj.done / sj.total) : 0, pct: sj.total ? Math.floor(100 * sj.done / sj.total) + ' %' : '', hint: 'RUN/STOP or ← stops the start' } : null)
   if (!bd) { bd = document.createElement('dialog'); bd.className = 'manager'; bd.id = 'bd'; document.body.append(bd); bd.addEventListener('cancel', e => { e.preventDefault(); board({ do: 'back' }) }) }
   if (!m || b.hold || net.conn !== 'online') { if (bd.open) bd.close(); bdSig = ''; sentTexts.clear(); ownVal = undefined; return }                 // b.hold: the board's page says the browser works on it (the editor, an upload): the page shows that itself
-  const sig = JSON.stringify([m.kind, m.title, m.lines, m.hint, m.msg, m.bar, m.pct, m.sub, m.typed === undefined ? null : 1, m.kind === 'overlay' ? [m.ov, m.rows, m.first, m.total, m.footer, m.masked] : m.kind === 'pick' ? [m.armed, (b.items || []).map(i => i.title + i.focused + (i.badge || ''))] : ''])
+  const sig = JSON.stringify([m.kind, m.title, m.lines, m.hint, m.msg, m.bar, m.pct, m.sub, m.typed === undefined ? null : 1, m.kind === 'overlay' ? [m.ov, m.rows, m.first, m.total, m.footer, m.masked, m.tone] : m.kind === 'pick' ? [m.armed, (b.items || []).map(i => i.title + i.focused + (i.badge || ''))] : ''])
   const typedNow = m.typed ?? ''
   if (sig === bdSig) { takeBoardText(bd.querySelector('input'), typedNow); return }
   bdSig = sig
   let h = `<h2>${esc(m.title || '')}</h2>`
   if (m.sub) h += `<p class="meta">${esc(m.sub)}</p>`
   for (const l of m.lines || []) h += l ? `<p>${esc(l)}</p>` : ''
-  if (m.msg) h += `<p class="warn">${esc(m.msg)}</p>`
+  if (m.msg) h += `<p class="${m.kind === 'overlay' && m.tone < 4 ? 'meta' : 'warn'}">${esc(m.msg)}</p>`
   if (m.bar >= 0 && m.kind === 'progress') h += `<progress value="${m.bar}" max="100"></progress> <span class="meta">${esc(m.pct || '')}</span>`
   if (m.typed !== undefined) h += `<input id="bdtext" ${m.secret ? 'type="password" placeholder="' + (m.masked || 0) + ' characters on the board"' : ''} aria-label="${esc(m.title || 'Text')}" autocomplete="off" value="${m.secret ? '' : esc(typedNow)}">`
   if (m.kind === 'overlay') {
-    h += (m.rows || []).map((r, i) => `<div class="row pad ${r.focused ? 'selected' : ''}"><span>${esc(r.name)}${r.value ? `<span class="tag">${esc(r.value)}</span>` : ''}</span><div class="tools">${btn('bovrow', r.focused ? 'Go (RETURN)' : 'Go', String(i), r.focused ? 'primary' : 'start', r.enabled === false)}</div></div>`).join('')
+    const set = m.ov === 'settings', tg = r => r.tag === 'default' ? ' <small>(default)</small>' : r.tag === 'locked' ? ' <small>(cannot be changed)</small>' : ''
+    h += (m.rows || []).map((r, i) => r.heading ? `<div class="label">${esc(r.name)}</div>`
+      : `<div class="row pad ${r.focused ? 'selected' : ''}" data-bov="${i}"><span>${esc(r.name)}${tg(r)}${r.value ? `<span class="tag">${esc(r.value)}</span>` : ''}</span><div class="tools">${set ? btn('bovsel', r.focused ? 'Selected' : 'Select', String(i), r.focused ? 'primary' : 'start') : btn('bovrow', r.focused ? 'Go (RETURN)' : 'Go', String(i), r.focused ? 'primary' : 'start', r.enabled === false)}</div></div>`).join('')
     if (m.total > (m.rows || []).length) h += `<p class="meta">${m.first + 1}-${m.first + (m.rows || []).length} of ${m.total}</p>`
   }
   if (m.kind === 'pick') h += (b.items || []).map(i => {
@@ -167,7 +170,7 @@ function boardDialog() {
     return `<div class="row pad ${i.focused ? 'selected' : ''}"><span>${esc(i.title)}${i.badge ? `<span class="tag">${esc(i.badge)}</span>` : ''}</span><div class="tools">${tools}</div></div>`
   }).join('') + (m.cfg ? `<div class="row pad"><span>Saved settings of the core</span><div class="tools">${btn('bcfgset', 'Settings', '', 'start')}${btn('bnewcfg', 'New config', '', 'start')}</div></div>` : '')
   if (m.hint) h += `<p class="meta">${esc(m.hint)}</p>`
-  if (m.kind === 'overlay') h += `<div class="tools">${btn('bkey', '▲', 'up', 'start')}${btn('bkey', '▼', 'down', 'start')}${m.ov === 'wizard' ? btn('bkey', 'Back (LEFT)', 'left', 'start') : ''}${m.ov === 'picture' ? btn('bkey', 'Keep (RETURN)', 'ret', 'primary') + btn('bkey', 'Go back (ESC)', 'esc', 'start') : btn('bkey', m.ov === 'search' || m.ov === 'wizard' ? 'OK (RETURN)' : 'Close (RETURN)', 'ret', 'primary') + btn('bkey', 'Close (ESC)', 'esc', 'start')}</div>`
+  if (m.kind === 'overlay') h += `<div class="tools">${btn('bkey', '▲', 'up', 'start')}${btn('bkey', '▼', 'down', 'start')}${m.ov === 'wizard' ? btn('bkey', 'Back (LEFT)', 'left', 'start') : ''}${m.ov === 'settings' ? btn('bkey', '◀', 'left', 'start') + btn('bkey', '▶', 'right', 'start') + btn('bkey', 'Change (RETURN)', 'ret', 'primary') + btn('bkey', 'Close (ESC)', 'esc', 'start') : m.ov === 'picmodes' ? btn('bkey', 'Use this mode (RETURN)', 'ret', 'primary') + btn('bkey', 'Back (ESC)', 'esc', 'start') : ''}${m.ov === 'settings' || m.ov === 'picmodes' ? '' : m.ov === 'picture' ? btn('bkey', 'Keep (RETURN)', 'ret', 'primary') + btn('bkey', 'Go back (ESC)', 'esc', 'start') : btn('bkey', m.ov === 'search' || m.ov === 'wizard' ? 'OK (RETURN)' : 'Close (RETURN)', 'ret', 'primary') + btn('bkey', 'Close (ESC)', 'esc', 'start')}</div>`
   else h += `<div class="tools">${m.kind === 'progress' ? btn('bkey', 'Cancel (ESC)', 'esc', 'start') : btn('bkey', m.typed !== undefined || m.kind === 'pick' ? 'OK (RETURN)' : 'Yes (RETURN)', 'ret', 'primary') + btn('bback', m.kind === 'pick' || m.typed !== undefined || !b.dialog ? 'Cancel (ESC)' : 'No', '', 'start')}</div>`
   const old = bd.querySelector('input')?.value
   bd.innerHTML = h
@@ -278,7 +281,8 @@ function filesView() {
   }).join('') : ''
   const ups = S.ups.map(u => `<div class="row pad"><span>${esc(u.name)}</span><span class="meta">${u.err ? esc(u.err) : u.done ? 'Done' : Math.floor(100 * u.sent / Math.max(1, u.total)) + ' %'}</span></div>`).join('')
   const pk = net.snap?.mode === 'pick' ? `<section class="panel q"><b>Choose the folder in the list, then use it.</b><div class="tools">${btn('pickhere', 'Use this folder', '', 'primary')}${btn('pickcancel', 'Cancel', '', 'start')}</div></section>` : ''
-  return `${pk}<div class="drop">Drop files here to upload to ${esc(S.path || '/')} or <button data-a="upload">Choose files</button><input id="upload" type="file" multiple hidden></div>
+  const ins = net.snap?.mode === 'inspect' ? `<section class="panel q"><b>${esc(net.snap?.status?.text || 'Pick a .cfw or .ue2 file and inspect it.')}</b><div class="tools">${btn('bkey', 'Inspect the selected file (RETURN)', 'ret', 'primary')}${btn('bkey', 'Back (LEFT)', 'left', 'start')}</div></section>` : ''
+  return `${pk}${ins}<div class="drop">Drop files here to upload to ${esc(S.path || '/')} or <button data-a="upload">Choose files</button><input id="upload" type="file" multiple hidden></div>
  ${ups ? `<div class="panel">${ups}</div><p></p>` : ''}
  <div class="panel">${nav}${media || items || (L ? '<section>No files here.</section>' : '')}
  ${L && L.items.length < L.total ? `<section>${btn('more', 'Load more (' + (L.total - L.items.length) + ' left)')}</section>` : ''}</div>
@@ -286,7 +290,7 @@ function filesView() {
 }
 
 function banner() {
-  const s = net.snap, d = s?.dialog, jobs = (s?.jobs || []).filter(j => j.phase < 3 || j.phase === 'running' || ['queued', 'running', 'asking'].includes(j.phase))
+  const s = net.snap, d = s?.dialog, jobs = (s?.jobs || []).filter(j => j.kind !== 'start').filter(j => j.phase < 3 || j.phase === 'running' || ['queued', 'running', 'asking'].includes(j.phase))
   let h = ''
   if (d) h += `<section class="panel q" role="alert"><b>${esc(d.text)}</b><div class="tools">${btn('yes', 'Yes', d.q, d.destructive ? 'warn' : 'primary')}${btn('no', 'No', d.q)}</div></section>`
   const dl = s?.dl
@@ -346,61 +350,9 @@ function modal(heading, body, okLabel, done) {
   if (!dialog.open) dialog.showModal()
   dialog.querySelector('input')?.focus()
 }
-dialog.addEventListener('close', () => { dialog.className = ''; if (S.ed) { editRelease(); S.ed = null }; render() })
+dialog.addEventListener('close', () => { dialog.className = ''; render() })
 
-// ---- the configs of a core are the board's overlay (boardDialog above); the settings editor is the page's own and holds a page of the board while it is open ---------------------------
-// The files are the core's own (<core folder>/configs/<name>.cfg, 4.11); the host checks every name and every value, the page shows what it answers. While the editor is open the page tells the
-// board every 5 s (web.cfg.edit): the board shows "Settings of <core> are open in the browser", BACK there closes the editor here, and a browser that goes away releases the board after 20 s.
-let editT
-const editRelease = () => { clearTimeout(editT); editT = null; if (S.cfgId) op('web.cfg.edit', { id: S.cfgId, open: '0' }).catch(() => {}) }
-const editBeat = () => { op('web.cfg.edit', { id: S.cfgId, open: '1' }).then(r => { if (r.r !== 'taken') { toast(r.why || 'The board is busy.'); closeEditor() } }).catch(fail); editT = setTimeout(editBeat, 5000) }
-function closeEditor() { editRelease(); S.ed = null; if (dialog.open) dialog.close() }
-async function settingsEditor(cfg) {
-  const E = S.ed = { cfg, rows: [], edits: {}, ro: '', known: true, why: '', t0: Date.now() }
-  if (!editT) { const r = await op('web.cfg.edit', { id: S.cfgId, open: '1' }).catch(e => ({ r: 'bad', why: e.why })); if (r.r !== 'taken') { S.ed = null; return toast(r.why || 'The board is busy with something else: finish it there first.') }; editT = setTimeout(editBeat, 5000) }
-  dialog.className = 'manager'
-  dialog.innerHTML = '<h2>Loading settings…</h2>'
-  if (!dialog.open) dialog.showModal()
-  try {
-    for (let from = 0, guard = 0; guard < 60; guard++) {        // the host answers in pieces that fit its buffer: `next` is where the next one starts
-      const x = await get('/v1/web/cset?id=' + encodeURIComponent(S.cfgId) + '&config=' + encodeURIComponent(cfg) + '&from=' + from)
-      if (!x.known) { E.known = false; E.why = x.why; break }
-      E.ro = x.ro; E.rows.push(...x.cset.settings)
-      if (!x.cset.next) break
-      from = x.cset.next
-    }
-  } catch (e) { fail(e); return closeEditor() }
-  drawEditor()
-}
-function drawEditor() {
-  const E = S.ed, n = entry(S.cfgId)
-  const groups = {}
-  for (const r of E.rows) (groups[r.group || 'Settings'] ||= []).push(r)
-  const note = r => (r.when === 'reset' ? 'Takes effect at the next reset of the core. ' : '') + (r.host ? 'While nothing is saved, the host\'s ' + r.host + ' setting applies. ' : '') + (r.edit ? '' : r.why)
-  const field = r => {
-    const cur = E.edits[r.key] ?? (r.kind === 'choice' ? (r.cur >= 0 ? r.values[r.cur] : null) : r.value)
-    if (r.kind === 'secret') return '<span>Set</span>'
-    if (!r.edit) return `<span>${esc(r.kind === 'choice' ? (r.cur >= 0 ? r.values[r.cur] : r.raw) : r.value) || '—'}</span>`
-    if (r.kind === 'choice') return `<select data-k="${esc(r.key)}" aria-label="${esc(r.label)}">${r.cur < 0 ? `<option value="" selected disabled>${esc(r.raw)} (not a choice)</option>` : ''}${r.values.map((v, i) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(v)}${i === r.def ? ' (default)' : ''}</option>`).join('')}</select>`
-    return `<input data-k="${esc(r.key)}" aria-label="${esc(r.label)}" maxlength="${r.max}" value="${esc(cur)}">`
-  }
-  dialog.innerHTML = `<h2>${esc(n?.name || '')} · ${E.cfg ? 'config ' + esc(E.cfg) : 'saved settings'}</h2>` + (!E.known ? `<p class="meta">${esc(E.why)}</p>` : E.ro ? `<p class="warn">${esc(E.ro)}</p>` : '') +
-    (E.known && !E.rows.length ? '<p class="meta">This core describes no settings.</p>' : '') +
-    Object.entries(groups).map(([g, rs]) => `<div class="label">${esc(g)}</div>${rs.map(r => `<div class="row pad"><span>${esc(r.label)}${r.saved || E.edits[r.key] !== undefined ? '' : ' <small>(default)</small>'}<div class="meta">${esc(note(r))}</div></span>${field(r)}</div>`).join('')}`).join('') +
-    `<div class="tools">${btn('cfgsave', 'Save', '', 'primary', true)}${btn('cfgback', 'Close')}</div>`
-}
-async function saveEdits() {
-  const E = S.ed, keys = Object.keys(E.edits)
-  let bad = 0
-  for (const key of keys) {
-    const r = await op('web.cfg.set', { id: S.cfgId, config: E.cfg, key, value: E.edits[key] }).catch(e => ({ r: 'bad', why: e.why }))
-    if (r.r !== 'taken') { toast(key + ': ' + (r.why || r.r)); bad++; break }
-  }
-  if (!bad) toast(keys.length + (keys.length === 1 ? ' setting saved' : ' settings saved'))
-  await pause(300)
-  settingsEditor(E.cfg)
-}
-
+// ---- the configs and the settings of a core are overlays of the board (boardDialog above): the page draws what the board publishes and sends the board's keys; nothing is kept here -------------
 async function start(n) {                                          // the board's own start of the entry (its auto config, or none); a choice of config is the board's overlay
   const r = await rowOp('entry.start', n.name, index(n.id))
   if (r) { toast('Starting ' + n.name + '…'); starting(n.name) }
@@ -431,9 +383,7 @@ async function action(a, n, el) {
     case 'configs': return openConfigs(n)
     case 'bcfg': { const [id, k] = n.split('\n'); return pickKey(id, k) }
     case 'bnewcfg': return act('web.cfg.create', {})                   // the board's text entry opens for the name: it shows on both displays, either side types and answers
-    case 'bcfgset': { if (!S.cfgId) S.cfgId = S.sel; if (!S.cfgId) return; await board({ do: 'back' }); await until(() => !net.snap?.modal); return settingsEditor(n) }
-    case 'cfgback': return closeEditor()
-    case 'cfgsave': return saveEdits()
+    case 'bcfgset': { if (!S.cfgId) S.cfgId = S.sel; if (!S.cfgId) return; return act('web.cfg.edit', { id: S.cfgId, config: n }) }          // the board closes its config list and shows the settings of the core
     case 'up': case 'down': { const i = index(n), t = S.menu.entries[i + (a === 'up' ? -1 : 1)]; if (t) { S.sel = n; return reorder(n, t.id, a === 'down') } return }
     case 'rename': if (e) return rowOp('entry.rename', e.name, index(n))          // the board opens its name field; the page shows the board's, either side types
       return act('web.fs.rename', { path: n })                       // F3: the board opens its text entry; what is typed shows on both sides
@@ -444,11 +394,7 @@ async function action(a, n, el) {
     case 'pickhere': return board({ do: 'op', item: 'browse.pick_here' })
     case 'pickcancel': return board({ do: 'op', item: 'browse.pick_cancel' })
     case 'bkey': return board({ do: 'key', key: n })
-    case 'bovrow': {                                                 // the row's Go: the board's own cursor keys to the row, then its RETURN
-      const rows = net.snap?.modal?.rows || [], f = rows.findIndex(r => r.focused), t = +n
-      for (let i = f; i !== t && f >= 0; i += t > f ? 1 : -1) if (!await board({ do: 'key', key: t > f ? 'down' : 'up' })) return
-      return board({ do: 'key', key: 'ret' })
-    }
+    case 'bovrow': case 'bovsel': return boardRow(+n, a === 'bovrow')                  // a row of an overlay: the board's own cursor keys to it (it skips headings by itself), then for Go its RETURN
     case 'bback': return board({ do: 'back' })
     case 'bpick': return board({ do: 'activate', item: n })
     case 'dlkey': return board({ do: 'key', key: n })
@@ -475,6 +421,20 @@ const until = async (f, ms = 2500) => { for (const t0 = Date.now(); Date.now() -
 // A row of the board's list by its name (and its place in it, so equal names stay apart): the board's own row action runs on it.
 const rowArgs = (name, i) => i >= 0 ? { ident: name, row: String(i) } : { ident: name }
 const rowOp = (item, name, i, ok) => board({ do: 'op', item, args: rowArgs(name, i) }, ok)
+async function boardRow(t, go) {
+  const name = net.snap?.modal?.rows?.[t]?.name
+  for (let g = 0; g < 40; g++) {
+    const rows = net.snap?.modal?.rows || [], f = rows.findIndex(r => r.focused)
+    let at = -1
+    rows.forEach((r, i) => { if (r.name === name && !r.heading && (at < 0 || Math.abs(i - t) < Math.abs(at - t))) at = i })
+    if (at < 0 || f < 0) return
+    if (at === f) break
+    const sig = JSON.stringify(rows)
+    if (!await board({ do: 'key', key: at > f ? 'down' : 'up' })) return
+    if (!await until(() => JSON.stringify(net.snap?.modal?.rows || []) !== sig, 4000)) return
+  }
+  if (go) return board({ do: 'key', key: 'ret' })
+}
 async function reorder(id, target, after) {                           // a drag: the board's own move up/down, one step at a time, each when the board has made the one before
   const from = index(id), to0 = index(target)
   if (from < 0 || to0 < 0) return
@@ -567,12 +527,6 @@ document.oninput = e => {
 }
 document.onchange = e => {
   const { id, value } = e.target
-  if (e.target.dataset.k !== undefined && S.ed) {
-    const r = S.ed.rows.find(x => x.key === e.target.dataset.k), orig = r.kind === 'choice' ? (r.cur >= 0 ? r.values[r.cur] : '') : r.value
-    if (value === orig) delete S.ed.edits[r.key]; else S.ed.edits[r.key] = value
-    const b = dialog.querySelector('[data-a=cfgsave]'); if (b) b.disabled = !Object.keys(S.ed.edits).length
-    return
-  }
   if (id === 'upload') return uploads([...e.target.files])
   if (id === 'txu') return e.target.files[0] && hostUpdate(e.target.files[0])
   if (id === 'regfilter') { S.regFilter = value; return render() }
@@ -635,7 +589,7 @@ on('conn', ({ was, now }) => { if (now === 'online') { if (was === 'away') toast
 on('hello', () => render())
 on('auth', () => { S.menu = S.vols = S.list = null; if (net.token) refresh(); render() })
 on('grant', () => render())
-on('snap', m => { if (S.ed && net.snap && !net.snap.hold && Date.now() - S.ed.t0 > 2500) { toast('Closed at the board.'); closeEditor() }; syncBoard(); if (m.rev !== lastRev) { lastRev = m.rev; if (waitFor && waitFor.menu === null) { waitFor = null; refresh() } else if (!dialog.open && (S.tabChanged || !S.menu)) later(); S.tabChanged = false }; boardDialog(); render(); poll() })
+on('snap', m => { syncBoard(); if (m.rev !== lastRev) { lastRev = m.rev; if (waitFor && waitFor.menu === null) { waitFor = null; refresh() } else if (!dialog.open && (S.tabChanged || !S.menu)) later(); S.tabChanged = false }; boardDialog(); render(); poll() })
 on('toast', m => toast(m.text))
 on('closed', () => later())
 on('job', () => { if (S.tab === 'F5' || S.tab === 'F3' || S.tab === 'F1' || S.tab === 'F7') later() })
