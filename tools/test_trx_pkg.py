@@ -19,13 +19,15 @@ PKG_REAL = os.environ.get("TRX_REAL_PKG", "/path/to/.claude/jobs/259f244b/tmp/up
 CODE = bytes((i * 7) & 0xFF for i in range(0x1000))       # stands in for the updater: it is only copied
 
 
-def bit_file(axss=None, body_words=2000):
-    """A .bit file: the header fields a-e, then sync, optionally the USR_ACCESS write, then filler."""
+def bit_file(axss=None, body_words=2000, idcode=None):
+    """A .bit file: the header fields a-e, then sync, optionally the IDCODE and the USR_ACCESS write, then filler."""
     hdr = bytes([0x00, 0x09, 0x0F, 0xF0, 0x0F, 0xF0, 0x0F, 0xF0, 0x0F, 0xF0, 0x00, 0x00, 0x01])
     for key in b"abcd":
         txt = b"x" * 5 + b"\0"
         hdr += bytes([key]) + struct.pack(">H", len(txt)) + txt
     data = struct.pack(">I", 0xFFFFFFFF) + struct.pack(">I", P.SYNC_WORD)
+    if idcode is not None:
+        data += struct.pack(">I", 0x30000000 | (2 << 27) | (0x0C << 13) | 1) + struct.pack(">I", idcode)
     if axss is not None:
         data += struct.pack(">I", 0x30000000 | (2 << 27) | (P.REG_AXSS << 13) | 1) + struct.pack(">I", axss)
     data += struct.pack(">I", 0x30000000 | (2 << 27) | (P.REG_CMD << 13) | 1) + struct.pack(">I", P.CMD_DESYNC)
@@ -110,6 +112,79 @@ class T(unittest.TestCase):
             P.build_blobs(bit, app, "id", "b", "a", rec=rec[:-4] + b"\0\0\0\0")
         self.assertTrue(self.check(pkg, bit=bit, app=app, rec=rec + b"\0\0\0\0")[0])
         self.assertTrue(self.check(package(P.build_blobs(bit, app, "id", "b", "a")), bit=bit, app=app, rec=rec)[0])
+
+    def test_two_parts_in_one_package(self):
+        """T53 section 8: TRXPKG03 holds a bitstream for the XC7A100T, or for both parts; a package of the 50T stays a TRXPKG02."""
+        app, rec = app_file(0x1C0000 - 12), None
+        b50 = bit_file(0x11111111, 700, idcode=0x1362C093)       # the top nibble is the silicon version: the part is its low 28 bits
+        b100 = bit_file(0x22222222, 900, idcode=0x03631093)
+        old = P.build_blobs(b50, app_file(), "main-abcd1234", "b", "a")
+        self.assertEqual(old[:8], b"TRXPKG02")                  # a 50T package is what it was
+        self.assertEqual(P.parse_manifest(old)["bit_part"], P.IDCODE_50T)
+        only100 = P.build_blobs(b100, app, "t53-abcd1234", "b", "a")
+        v = P.parse_manifest(only100)
+        self.assertEqual((v["version"], v["bit_part"], v["bit2_len"], v["mlen"]), (3, P.IDCODE_100T, 0, 200))
+        self.assertEqual(self.check(package(only100), bit=b100, app=app)[0], [])
+        both = P.build_blobs(b50, app, "t53-abcd1234", "b", "a", flags=P.FLAG_TESTMENU, bit2=b100)
+        v = P.parse_manifest(both)
+        self.assertEqual((v["bit_part"], v["bit2_part"], v["bit2_len"], v["flags"]), (P.IDCODE_50T, P.IDCODE_100T, len(b100), P.FLAG_TESTMENU))
+        self.assertEqual(both[v["bit2_off"]:v["bit2_off"] + v["bit2_len"]], b100)
+        errs, notes = self.check(package(both), bit=b50, app=app)
+        self.assertEqual(errs, [])
+        self.assertTrue(any("second bitstream" in n for n in notes))
+        # the test menu asks for a TRXPKG03 also over a 50T bitstream
+        t50 = P.build_blobs(b50, app_file(), "t53-abcd1234", "b", "a", flags=P.FLAG_TESTMENU)
+        self.assertEqual(t50[:8], b"TRXPKG03")
+        self.assertEqual(self.check(package(t50))[0], [])
+        # refusals of the packer: two bitstreams of one part, a part that is none of ours, one without an IDCODE
+        with self.assertRaises(ValueError):
+            P.build_blobs(b50, app, "id", "b", "a", bit2=bit_file(0x33333333, 100, idcode=0x0362C093))
+        with self.assertRaises(ValueError):
+            P.build_blobs(bit_file(0x44444444, 100, idcode=0x0362D093), app, "id", "b", "a", flags=P.FLAG_TESTMENU)
+        with self.assertRaises(ValueError):
+            P.build_blobs(bit_file(0x44444444, 100), app, "id", "b", "a", flags=P.FLAG_TESTMENU)
+        # slots: the 100T bitstream takes up to 0x380000 and the application 0x1C0000 - 12; the 50T's stay 0x1E0000 and 0x1E0000 - 12
+        P.build_blobs(bit_file(0x22222222, (0x380000 - 600) // 4, idcode=0x03631093), app_file(), "id", "b", "a", rec=b"")
+        with self.assertRaises(ValueError):
+            P.build_blobs(bit_file(0x22222222, 0x380000 // 4 + 8, idcode=0x03631093), app_file(), "id", "b", "a")
+        with self.assertRaises(ValueError):
+            P.build_blobs(b100, app_file(0x1C0000 - 8), "id", "b", "a")                 # an application the 100T's slot does not take
+        with self.assertRaises(ValueError):
+            P.build_blobs(b50, app_file(0x1C0000 - 8), "id", "b", "a", flags=P.FLAG_TESTMENU, bit2=b100)   # nor a package for both parts
+        P.build_blobs(b50, app_file(0x1E0000 - 12), "id", "b", "a")
+        # negative controls of the checker: the manifest names another part than the bitstream carries; a damaged second bitstream
+        bad = bytearray(both)
+        struct.pack_into("<I", bad, 192, P.IDCODE_50T)           # bit2_part = the first part's
+        struct.pack_into("<I", bad, 196, P.crc32(bytes(bad[:196])))
+        self.assertTrue(self.check(package(bytes(bad)), bit=b50, app=app)[0])
+        bad = bytearray(both)
+        bad[-5] ^= 1
+        self.assertTrue(self.check(package(bytes(bad)), bit=b50, app=app)[0])
+        # one bitstream that is no part of this manifest: a 100T bitstream the TRXPKG03 names as the 50T's
+        bad = bytearray(only100)
+        struct.pack_into("<I", bad, 168, P.IDCODE_50T)
+        struct.pack_into("<I", bad, 196, P.crc32(bytes(bad[:196])))
+        self.assertTrue(self.check(package(bytes(bad)))[0])
+
+    def test_real_100t_bitstream_and_the_region_table(self):
+        """A genuine 100T bitstream (TRX_REAL_100T, never committed) packs and checks; the table of PART_MAP equals host/app/lib/flashregion.h when that file is in the tree (the host branch)."""
+        real = os.environ.get("TRX_REAL_100T")
+        if real and os.path.exists(real):
+            b = open(real, "rb").read()
+            pkg = P.build_blobs(b, app_file(0x10000), "id", "b", "a", flags=P.FLAG_TESTMENU)
+            v = P.parse_manifest(pkg)
+            self.assertEqual((v["bit_part"], v["bit_axss"] != 0), (P.IDCODE_100T, True))
+            self.assertEqual(self.check(package(pkg), bit=b)[0], [])
+        fr = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "host", "app", "lib", "flashregion.h")
+        if os.path.exists(fr):
+            import re
+            t = open(fr).read()
+            rows = re.findall(r"FwRegions t(\d+) = \{ [^,]+, (0x[0-9A-F]+)u, (0x[0-9A-F]+)u, (0x[0-9A-F]+)u, (0x[0-9A-F]+)u, (0x[0-9A-F]+)u, (0x[0-9A-F]+)u, (0x[0-9A-F]+)u", t)
+            self.assertEqual(len(rows), 2)
+            for name, bit_slot, full, rec, record, app, slot, drive in rows:
+                pm = P.PART_MAP[P.IDCODE_50T if name == "50" else P.IDCODE_100T]
+                self.assertEqual([int(x, 16) for x in (bit_slot, full, rec, record, app, slot, drive)],
+                                 [pm["bit_max"], pm["bit_slot"], pm["rec_addr"], pm["record_addr"], pm["bit_slot"], pm["app_slot"], pm["low_len"]])
 
     def test_normal_package(self):
         bit, app = bit_file(0x12345678), app_file()

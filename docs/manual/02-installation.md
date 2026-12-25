@@ -122,6 +122,16 @@ firmware that is running.` A backup of the host cannot bring the running firmwar
 
 > **NOTE** The raw `.BIN` and the `.CFW` hold the configuration pages of the flash. Keep the medium safe.
 
+2.4.10 A test package (for example the first package for the XC7A100T) opens with three buttons: **Test install**, **Install** and **Quit**. **Install** is locked until a **Test install** has passed in the same run.
+
+**Test install** writes nothing to the flash. It shows the FPGA, the flash chip and its size, the part and the stamp of the bitstream that is installed, and (on the XC7A100T) whether it is the bitstream of the Commodore firmware 1.2.1. It checks the package and lists the regions that **Install** would write. Then it copies the whole flash (16 MiB) to `TRXFL_<date>_nnn.BIN` on a USB stick or SD card, reads the file back from the medium and compares it with the flash. If no medium has room, it asks `No USB/SD with x.y MB free. Insert one. Retry?`. **No** ends the test with `FAILED at step 6`.
+
+The screen shows `PASS` or the number of the step that failed. A short text report, `TRXFL_<date>_nnn.TXT`, is saved next to the backup. It holds no settings, names, serial numbers or addresses.
+
+> **WARNING** The `.BIN` holds your settings, the WiFi password included. It is private. Do not publish it. The cable script (14.6) can write it back.
+
+2.4.11 A package holds a bitstream for the XC7A50T, for the XC7A100T, or for both. The updater writes the one for the FPGA that runs. If the package has none for it, the updater shows `No bitstream for this FPGA in this package. Nothing written.` A `.cor` in the folder of the update file that is for the other FPGA is not copied.
+
 ## 2.5 The write
 
 2.5.1 The updater writes the application, then the bitstream. After each part it shows `Verifying the flashed application..` and

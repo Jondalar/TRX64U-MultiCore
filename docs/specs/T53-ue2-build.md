@@ -171,13 +171,23 @@ same xdc", "then build a 100T version of the host", "make our blaster and recove
 - Cores for the 100T: each needs a build of its own. The first package is the host alone; a 50T core is refused on a 100T (T239.4.4 S10).
 - No release: a test package for named testers.
 
+### 8.6 As built: P1 (installer) and P4 (cable)
+
+- **Region table:** `tools/trx_pkg.py PART_MAP` is the one table (50T and 100T: bitstream slot, application, application slot, recovery program, record, flash below the drive); `trx_pkg.py header` writes it into `trx_manifest.h` as `trx_parts[]`, `update_trx.cc` selects a row by `getFpgaType()` (`rg`) and its old fixed macros are the row's fields. An unknown type shows `Unknown FPGA type. Nothing written.` The numbers are those of `host/app/lib/flashregion.h` on branch `t53-100t-host`; `tools/test_trx_pkg.py` compares the two when that file is in the tree.
+- **Manifest:** `TRXPKG02` (172 bytes) is unchanged and is still what every 50T package is (its blob bytes are identical to the old packer's: measured with `old50.cfw` against `plain50.cfw`). `TRXPKG03` (200 bytes) is TRXPKG02 plus `bit_part` (the IDCODE of the first bitstream, the silicon version masked) and a second bitstream `bit2_*` at the end of the image; the part of each bitstream is its own IDCODE, found by the packer. The installer writes the bitstream whose part is the running FPGA, and nothing when there is none (`No bitstream for this FPGA in this package. Nothing written.`). The packer refuses two bitstreams of one part and checks each against the slot of its part. A package for both parts is limited by the updater's RAM image (`_trx_image_limit`, 6 MiB with the updater's 322 KB code): the 100T bitstream (up to 0x380000) plus the application (1.75 MB) leaves no room for a second, 2.2 MB bitstream, so the packer builds it for small bitstreams only and `trx_pkg_check.py` flags an image that reaches 0x03600000.
+- **Test menu:** `--test-menu` (flag 16, TRXPKG03 only) opens the updater with the buttons Test install, Install and Quit (cursor and Return, no letter keys; Quit is a third button the spec did not name). Install before a passed Test install shows `Test install has not passed yet.` and does nothing.
+- **Test install:** steps 1 FPGA, 2 flash chip and size (16 MiB), 3 installed bitstream (part by IDCODE, `.bit` header design and date, stamp, SHA-256 of the first 0x3A607C bytes against Commodore's 1.2.1 100T), 4 package (already checked: sums, IDCODE of the bitstream against the running FPGA, sizes against the slots), 5 the regions Install would write (they must fit their slots), 6 the backup of the whole 16 MiB as `TRXFL_<date>_nnn.BIN` on a stick or card with room, read back from the medium and compared. `PASS`, or `FAILED at step n`; a `.TXT` report beside the backup (no settings, names, serial numbers or addresses). No flash write: `flash_ro` makes `prog_page` and `erase_sector_of` (the only write calls of the file) refuse and count, and `mount_flash_disk` return false (boot.cfg, registry.u2a, the settings pointer are reached only through it).
+- **100T limits of this step:** no restore bundle (`.CFW`) and no `.cor` of the old firmware on the XC7A100T (`not yet for the XC7A100T`; the raw `TRXBAK` backup is written and the Test install's 16 MiB file is the way back); a `.cor` beside the update file whose manifest `idcode` is the other part's is not copied (`<name> is for the XC7A50T, not for the XC7A100T. Not copied.`).
+- **Cable:** `tools/board_cable.sh` (detect, load, backup, restore; `--dry-run --part`), test `tests/cable/test_board_cable.sh`. Manual 14.6, 2.4.10 and 2.4.11, `docs/board-tooling.md`.
+- **Proof:** `tests/updater/emu_t53_100t.sh` (ue2emu, Commodore 1.2.1 on `--caps 34E40226` and `24E40226`), `tests/updater/emu_t53_check.py`, `tools/test_trx_pkg.py`.
+
 ## Status and history
 
 The TODO.md table is an overview only; the row detail lives here (convention at the top of TODO.md). Decisions of Alex that apply project-wide are in docs/adr/.
 
 T53: UE2 build (XC7A100T) as a second CI bitstream
 
-Milestone M2, status 📝 (building since 2026-12-25; lifted 2026-11-20; was ✖, dropped). Open (one line, as in the TODO table): Building on `t53-100t` (section 8): installer, host regions, 100T bitstream, cable scripts
+Milestone M2, status 📝 (building since 2026-12-25; lifted 2026-11-20; was ✖, dropped). Open (one line, as in the TODO table): Section 8: installer and cable done (8.6); open: host regions, 100T bitstream, board
 
 Decisions: [ADR-0015 No 100T and no public release; T53 dropped](../adr/0015-no-100t-no-public-release.md); [ADR-0004 M1 release candidate for TREX-internal testers](../adr/0004-m1-release-candidate-internal-testers.md).
 
