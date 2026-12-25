@@ -14,7 +14,16 @@ const initial=()=>({
 let state=JSON.parse(localStorage.getItem(key))||null
 let tab='F1',selected=null,search='',filter='All',drive='SD',timer
 const blobs=new Map()
-const save=()=>!location.search&&localStorage.setItem(key,JSON.stringify(state))
+function save(){
+ if(location.search)return
+ const stored=structuredClone(state)
+ stored.files=stored.files.filter(n=>!blobs.has(n))
+ stored.menu=stored.menu.filter(c=>!blobs.has(c.name))
+ for(const n of blobs.keys())delete stored.profiles[n]
+ if(blobs.has(stored.default)){stored.default=null;stored.boot='Menu'}
+ if(blobs.has(stored.last)){delete stored.last;delete stored.lastConfig}
+ localStorage.setItem(key,JSON.stringify(stored))
+}
 const core=n=>registry.get(n)
 const entry=n=>state.menu.find(c=>c.name===n)
 const title=n=>entry(n)?.title||core(n)?.title||n
@@ -296,11 +305,13 @@ function download(name,blob){
  setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
 function upload(files){
+ let added=0
  for(const f of files){
-  if(state.files.some(n=>n.toLowerCase()===f.name.toLowerCase()))continue
+  if([...registry.keys(),...state.files].some(n=>n.toLowerCase()===f.name.toLowerCase()))continue
+  added++
   blobs.set(f.name,f);state.files.push(f.name)
  }
- render();toast('New files added for this session only')
+ render();toast(added===files.length?'Files added for this session only':'Skipped names already in the registry or on the drive')
 }
 function add(n){
  if(!entry(n)&&state.menu.length<256){
@@ -339,7 +350,7 @@ function action(a,n,once){
   const dest=idx+(a==='up'?-1:1)
   if(state.menu[dest]){state.menu.splice(idx,1);state.menu.splice(dest,0,c);selected=n;save();render();$('tr.selected')?.scrollIntoView({block:'nearest'})}
   break}
- case 'rename':modal('Rename machine',`<input id="name" aria-label="Machine name" required maxlength="47" pattern="[^|]+" value="${esc(c.title)}">`,'Save',()=>{c.title=$('#name').value.trim()||c.title;search='';change('Name saved')});break
+ case 'rename':modal('Rename machine',`<input id="name" aria-label="Machine name" required maxlength="47" pattern="[^\\|]+" value="${esc(c.title)}">`,'Save',()=>{c.title=$('#name').value.trim()||c.title;search='';change('Name saved')});break
  case 'remove':case 'delete':
   modal(a==='remove'?'Remove from menu?':'Delete demo file?',`<p>${esc(title(n))}</p><p>${a==='remove'?'The file stays on the drive.':'This also removes its menu entry.'}</p>`,'Confirm',()=>{
    state.menu=state.menu.filter(x=>x.name!==n)
