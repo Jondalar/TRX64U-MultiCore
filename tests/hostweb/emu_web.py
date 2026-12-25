@@ -418,6 +418,7 @@ def run_pairs(e, pw, usb, P):
         P.step("(b) tab changed by a key at the board: F3", "b-key-f3", pgs=("A",), ok=lambda v, b: v["tab"] == "F3")
         P.key("f5", 1500)
         P.step("(b) tab changed by a key at the board: F5", "b-key-f5", ok=lambda v, b: v["tab"] == "F5", secs=40)
+        row("(b) the first F5 of this start has read the registries", bool(until(lambda: not (P.board().get("dl") or {}).get("reading"), 400)), "the board leaves F5 only when its read has ended")
         P.key("f8")
         P.step("(b) tab changed by a key at the board: F8", "b-key-f8", ok=lambda v, b: v["tab"] == "F8")
         P.key("f1")
@@ -444,8 +445,10 @@ def run_pairs(e, pw, usb, P):
         P.pw.eval("A", "document.querySelector('button[data-a=cd][data-n$=\"/up\"]')?.click()")
         P.step("(d) folder entered in the page (up)", "d-folder-page", ok=lambda v, b: v["path"].endswith("/up"), secs=30)
         for pg in ("A", "C"):
-            P.pw.eval(pg, "document.querySelector('.row.pad[data-file]')?.click()")
-            P.step("(c) F3 selection in the page (%s)" % pg, "c-F3-sel-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: bool(v["sel"]))
+            nth = 2 if pg == "A" else 1
+            until(lambda: P.pw.eval(pg, "document.querySelectorAll('.row.pad[data-file]').length") > nth, 20)
+            P.pw.eval(pg, "document.querySelectorAll('.row.pad[data-file]')[%d].click()" % (nth - 1))
+            P.step("(c) F3 selection in the page (%s)" % pg, "c-F3-sel-page%s" % pg, pgs=("A", "C") if pg == "C" else ("A",), ok=lambda v, b: v["idx"] == nth)
         P.key("down")
         P.step("(c) F3 selection by a key at the board", "c-F3-sel-board", pgs=("A", "C"))
         P.key("left", 1500)                                            # the board's own way up
@@ -899,7 +902,7 @@ def main():
         row("three cores in the boot menu (the add runs as a job)", len(ents) >= 3, "entries %s" % [x["file"] for x in ents])
         pw.open("A", 1440, toks["A"])
         P = Proof(e, pw)
-        for part in (run_pairs, run_pairs2, run_overlays):
+        for part in [p for p in (run_pairs, run_pairs2, run_overlays) if p.__name__ not in str(opt.get("--skip", "")).split(",")]:      # --skip=run_pairs2,run_overlays: a repeat of the rest
             try:
                 part(e, pw, usb, P) if part is not run_overlays else part(e, pw, P)
             except Exception as ex:                                 # a scenario that breaks is a red row; the rest goes on
@@ -1046,7 +1049,7 @@ def main():
             row("the page that stayed open comes back by itself after the board's restart", bool(back), "page: %s" % pw.text("A")[:120].replace("\n", " | "))
             row("F7 survives a restart", len(m.get("entries", [])) >= 3, "entries after the restart: %s" % [(x["file"], x["name"]) for x in m.get("entries", [])])
             time.sleep(1)
-            P.src, P.pages = "A", ["A"]
+            P.e, P.src, P.pages = e2, "A", ["A"]
             P.join("restart-back", ["A"])
             e2.png("board-after-restart")
         else:
@@ -1057,7 +1060,7 @@ def main():
         e.stop()
         raise
     finally:
-        log = [x for x in (pw.log() if pw else []) if not ("404" in x and "/v1/web/icon" in x) and "ERR_EMPTY_RESPONSE" not in x and "ERR_CONNECTION" not in x]     # while the host is away (start, restart) its refused connections are expected
+        log = [x for x in (pw.log() if pw else []) if not ("404" in x and "/v1/web/icon" in x) and "ERR_EMPTY_RESPONSE" not in x and "ERR_CONNECTION" not in x and "closed before receiving a handshake" not in x]     # while the host is away (start, restart) its refused connections are expected
         row("no error of the page's console, no request to another server", not log, "; ".join(log)[:600])
         if pw:
             pw.stop()

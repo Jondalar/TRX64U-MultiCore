@@ -603,12 +603,12 @@ class H(BaseHTTPRequestHandler):
         if not self.authed():
             return
         if u.path == "/v1/ui/intent":
-            how = B.pop("fault", None) if body.get("do") in ("select", "open") else None      # the rig: the next select or open is refused, lost (no answer, twice: the page repeats it) or late
+            how = B.get("fault") if body.get("do") in ("select", "open") else None      # the rig: the next select or open is refused, answered late, or lost (every one, until the rig ends it: the page and the browser repeat it)
+            if how != "lost":
+                B["fault"] = None
             if how == "refused":
                 return self.send(409, {"rev": st["rev"], "r": "blocked", "why": "the keys belong to download now"})
-            if how in ("lost", "lost2"):
-                if how == "lost":
-                    B["fault"] = "lost2"
+            if how == "lost":
                 self.close_connection = True
                 return self.connection.close()
             if how == "late":

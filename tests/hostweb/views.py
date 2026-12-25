@@ -195,6 +195,7 @@ try:
                     check("... and its late answer moves both (%d)" % width, waitfor(pw, lambda: pw.eval("A", here) == to == state()["focus"]))
                 else:
                     ok = waitfor(pw, lambda: note in T())
+                    fault("")
                     check("a select that is %s: the page says so and shows the board's row (%d)" % (how, width), ok and pw.eval("A", here) == at == state()["focus"], "page %s board %s" % (pw.eval("A", here), state()["focus"]))
             fault("refused")
             pw.click("A", "nav button[data-n=F3]")

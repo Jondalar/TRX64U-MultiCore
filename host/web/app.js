@@ -42,7 +42,7 @@ const icon = e => { wantIcon(e); const u = icons.get(e.file); return u ? `<img a
 
 // What the open dialog or a panel of the page says already is not said a second time below it.
 const shown = text => [...document.querySelectorAll('#bd[open],main .q,main .note')].some(p => p.textContent.includes(text))
-const quietToast = () => { const t = $('#toast').textContent; if (t && shown(t)) $('#toast').textContent = '' }
+const quietToast = () => { const t = $('#toast').textContent; if (t && (net.snap?.dialog || shown(t))) $('#toast').textContent = '' }
 function toast(text) {
   clearTimeout(timer); $('#toast').textContent = text && shown(text) ? '' : text
   timer = setTimeout(() => $('#toast').textContent = '', 4200)
@@ -638,7 +638,7 @@ on('taken', () => { if (dialog.open) dialog.close(); boardDialog(); render(); if
 on('auth', () => { S.menu = S.vols = S.list = null; if (net.token) refresh(); render() })
 on('grant', () => render())
 on('snap', m => { syncBoard(); if (m.rev !== lastRev) { lastRev = m.rev; if (waitFor && waitFor.menu === null) { waitFor = null; refresh() } else if (!dialog.open && (S.tabChanged || !S.menu)) later(); S.tabChanged = false }; boardDialog(); render(); poll() })
-on('toast', m => setTimeout(() => toast(m.text), 300))               // the state that belongs to the note follows it by a moment: a note that a dialog or a panel then shows is not repeated
+on('toast', m => setTimeout(() => net.snap?.dialog || toast(m.text), 300))               // the state that belongs to the note follows it by a moment: a note that a dialog or a panel then shows is not repeated, nor the board's words for its own keys ("DEL again deletes ...") while the question is up
 on('closed', () => later())
 on('job', () => { if (S.tab === 'F5' || S.tab === 'F3' || S.tab === 'F1' || S.tab === 'F7') later() })
 document.addEventListener('visibilitychange', () => { if (!document.hidden) probe() })

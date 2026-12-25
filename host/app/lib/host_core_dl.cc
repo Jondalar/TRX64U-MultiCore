@@ -1202,6 +1202,7 @@ bool hc_dl_web_select(const char *rid)
     g_sel = row;
     clamp();
     g_note[0] = 0;
+    hc_ui_changed();                                               // the board draws its cursor there
     return true;
 }
 

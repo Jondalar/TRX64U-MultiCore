@@ -95,8 +95,8 @@ void refuse(int fd)
     close_in_order(fd, 500);
 }
 
-// The first bytes of a connection. A browser opens spare connections and keeps them without a word: such a one is closed after 5 s, and at once (it is older than 200 ms, so it
-// is not one whose request is on its way) when another connection waits for a slot. Its browser had nothing on it and loses nothing.
+// The first bytes of a connection. A browser opens spare connections and keeps them without a word: such a one is closed after 5 s, and earlier, once it is
+// silent for 1 s (a request behind a slow link is on its way until then), when another connection waits for a slot. Its browser had nothing on it and loses nothing.
 int first_bytes(int fd, char *buf, int n)
 {
     set_timeout(fd, 100);
@@ -110,12 +110,13 @@ int first_bytes(int fd, char *buf, int n)
         if (idle >= 5000) {
             return -1;
         }
-        if (idle >= 200 && g_want_slot) {
+        if (idle >= 1000 && g_want_slot) {
             portENTER_CRITICAL();
             bool mine = g_want_slot;
             g_want_slot = false;
             portEXIT_CRITICAL();
             if (mine) {
+                printf("[%s] a silent connection gave its slot up after %d ms\n", g_cfg.name, idle);
                 return -1;
             }
         }
@@ -373,7 +374,7 @@ void client_task(void *arg)
     vTaskDelete(NULL);
 }
 
-// A slot for a new connection. When all are taken it waits up to 2 s: a spare connection gives its slot up, a request that is answered ends (its browser sends the next one the
+// A slot for a new connection. When all are taken it waits up to 3 s: a spare connection gives its slot up, a request that is answered ends (its browser sends the next one the
 // moment it sees the end, before the slot is counted free). During a start one client is served and the others are refused at once.
 bool slot_free()
 {
@@ -381,8 +382,9 @@ bool slot_free()
         return g_clients < 1;
     }
     for (int waited = 0; g_clients >= g_cfg.clients_max; waited += 20) {
-        if (waited >= 2000) {
+        if (waited >= 3000) {
             g_want_slot = false;
+            printf("[%s] a connection was refused: all slots are taken\n", g_cfg.name);
             return false;
         }
         g_want_slot = true;
