@@ -120,6 +120,10 @@ function syncBoard() {
     const sig = board_rows().rows.map(r => r.title).join('\n')                     // the board read the folder again (an upload, a new folder, a rename, a delete): so does the page
     if (sig !== S.rowSig) { const had = S.rowSig !== undefined; S.rowSig = sig; if (had && np === S.path) later() }
   }
+  if (S.tab === 'F5' && b.dl) {                                       // an install, a download or a removal ended on the board: the registry rows are read again (installed, state)
+    const dk = [b.dl.busy, b.dl.reading, b.dl.note].join('|'), had = S.dlKey !== undefined
+    if (dk !== S.dlKey) { S.dlKey = dk; if (had && !b.dl.busy && !b.dl.reading && !b.dl.ask) later() }
+  }
   if (S.tab === 'F5' && b.dl?.sel && (!pendSel || pendSel.id === b.dl.sel)) { S.regSel = b.dl.sel; pendSel = null }
   if (was !== S.tab + '|' + S.sysTab + '|' + S.sel + '|' + S.path + '|' + S.regSel) { S.tabChanged = true }
 }
@@ -145,7 +149,8 @@ function takeBoardText(f, now) {                                      // the boa
 function boardDialog() {
   const b = net.snap, sj = (b?.jobs || []).find(j => j.kind === 'start' && ['queued', 'running'].includes(j.phase))
   const m = b?.modal || (sj ? { kind: 'progress', title: sj.title || 'Starting', lines: [sj.step || ''], bar: sj.total ? Math.floor(100 * sj.done / sj.total) : 0, pct: sj.total ? Math.floor(100 * sj.done / sj.total) + ' %' : '', hint: 'RUN/STOP or ← stops the start' } : null)
-  if (!bd) { bd = document.createElement('dialog'); bd.className = 'manager'; bd.id = 'bd'; document.body.append(bd); bd.addEventListener('cancel', e => { e.preventDefault(); const k = net.snap?.modal; board(!k || k.kind === 'overlay' ? { do: 'key', key: 'esc' } : { do: 'back' }) })        // an overlay owns the keys: its ESC, not the global back }
+  if (sj && !net.starting) starting((sj.title || '').replace(/^Starting\s*/i, ''))            // a core started from either side (the list's Start, a key at the board): the page expects the host to leave
+  if (!bd) { bd = document.createElement('dialog'); bd.className = 'manager'; bd.id = 'bd'; document.body.append(bd); bd.addEventListener('cancel', e => { e.preventDefault(); const k = net.snap?.modal; board(!k || k.kind === 'overlay' ? { do: 'key', key: 'esc' } : { do: 'back' }) }) }        // an overlay owns the keys: its ESC, not the global back
   if (!m || b.hold || net.conn !== 'online') { if (bd.open) bd.close(); bdSig = ''; sentTexts.clear(); ownVal = undefined; return }                 // b.hold: the board's page says the browser works on it (the editor, an upload): the page shows that itself
   const sig = JSON.stringify([m.kind, m.title, m.lines, m.hint, m.msg, m.bar, m.pct, m.sub, m.typed === undefined ? null : 1, m.kind === 'overlay' ? [m.ov, m.rows, m.first, m.total, m.footer, m.masked, m.tone] : m.kind === 'pick' ? [m.armed, (b.items || []).map(i => i.title + i.focused + (i.badge || ''))] : ''])
   const typedNow = m.typed ?? ''
@@ -154,23 +159,31 @@ function boardDialog() {
   let h = `<h2>${esc(m.title || '')}</h2>`
   if (m.sub) h += `<p class="meta">${esc(m.sub)}</p>`
   for (const l of m.lines || []) h += l ? `<p>${esc(l)}</p>` : ''
-  if (m.msg) h += `<p class="${m.kind === 'overlay' && m.tone < 4 ? 'meta' : 'warn'}">${esc(m.msg)}</p>`
+  if (m.msg && m.kind !== 'overlay') h += `<p class="warn">${esc(m.msg)}</p>`
   if (m.bar >= 0 && m.kind === 'progress') h += `<progress value="${m.bar}" max="100"></progress> <span class="meta">${esc(m.pct || '')}</span>`
   if (m.typed !== undefined) h += `<input id="bdtext" ${m.secret ? 'type="password" placeholder="' + (m.masked || 0) + ' characters on the board"' : ''} aria-label="${esc(m.title || 'Text')}" autocomplete="off" value="${m.secret ? '' : esc(typedNow)}">`
-  if (m.kind === 'overlay') {
-    const set = m.ov === 'settings', tg = r => r.tag === 'default' ? ' <small>(default)</small>' : r.tag === 'locked' ? ' <small>(cannot be changed)</small>' : ''
-    h += (m.rows || []).map((r, i) => r.heading ? `<div class="label">${esc(r.name)}</div>`
-      : `<div class="row pad ${r.focused ? 'selected' : ''}" data-bov="${i}"><span>${esc(r.name)}${tg(r)}${r.value ? `<span class="tag">${esc(r.value)}</span>` : ''}</span><div class="tools">${set ? btn('bovsel', r.focused ? 'Selected' : 'Select', String(i), r.focused ? 'primary' : 'start') : btn('bovrow', r.focused ? 'Go (RETURN)' : 'Go', String(i), r.focused ? 'primary' : 'start', r.enabled === false)}</div></div>`).join('')
+  if (m.kind === 'overlay') {                                         // the rows as F8 draws its own: name at the left, the value at the right, the focused row marked as in the lists
+    const tg = r => r.tag === 'default' ? ' <small>default</small>' : r.tag === 'locked' ? ' <small>locked</small>' : ''
+    const val = (r, i) => r.act === 1 ? `<span class="tools">${btn('bovstep', '◂', i + '\nleft', 'stp')}<span class="ov-v">${esc(r.value || '—')}</span>${btn('bovstep', '▸', i + '\nright', 'stp')}</span>`
+      : r.act === 2 && r.enabled !== false ? btn('bovgo', esc(r.value || (m.ov === 'search' || m.ov === 'wizard' ? 'Go' : 'Change')), String(i), 'ov-go') : `<span class="ov-v">${esc(r.value || '')}</span>`
+    h += '<div class="ovlist">' + (m.rows || []).map((r, i) => r.heading ? `<div class="label">${esc(r.name)}</div>`
+      : `<div class="row ovr ${r.focused ? 'selected' : ''} ${r.enabled === false ? 'off' : ''}" data-bov="${i}" data-act="${r.act || 0}"><span class="nm">${esc(r.name)}${tg(r)}</span>${val(r, i)}</div>`).join('') + '</div>'
     if (m.total > (m.rows || []).length) h += `<p class="meta">${m.first + 1}-${m.first + (m.rows || []).length} of ${m.total}</p>`
+    if (m.msg) h += `<p class="ovmsg ${m.tone >= 4 ? 'warn' : 'meta'}">${esc(m.msg)}</p>`
   }
   if (m.kind === 'pick') h += (b.items || []).map(i => {
     const special = SPECIAL_ROW.test(i.title) || /patch/i.test(i.badge || '') || (i.badge && i.badge !== 'auto'), cfgRow = m.cfg && !special && !/^(No config)$/.test(i.title)
     const tools = !m.cfg ? btn('bpick', i.focused ? 'Chosen' : 'Choose', i.id, i.focused ? 'primary' : 'start')
       : btn('bpick', '▶ Start', i.id, 'start') + (cfgRow ? btn('bcfg', i.badge === 'auto' ? 'Clear auto' : 'Make auto', i.id + '\na', 'start') + btn('bcfg', 'Rename', i.id + '\nr', 'start') + btn('bcfg', i.focused && m.armed ? 'Delete: press again' : 'Delete', i.id + '\ndel', 'start warn') + btn('bcfgset', 'Settings', i.title, 'start') : '')
-    return `<div class="row pad ${i.focused ? 'selected' : ''}"><span>${esc(i.title)}${i.badge ? `<span class="tag">${esc(i.badge)}</span>` : ''}</span><div class="tools">${tools}</div></div>`
-  }).join('') + (m.cfg ? `<div class="row pad"><span>Saved settings of the core</span><div class="tools">${btn('bcfgset', 'Settings', '', 'start')}${btn('bnewcfg', 'New config', '', 'start')}</div></div>` : '')
+    return `<div class="row ovr ${i.focused ? 'selected' : ''}" data-pickrow="${esc(i.id)}" data-pickgo="${m.cfg ? '' : '1'}"><span class="nm">${esc(i.title)}${i.badge ? ` <small>${esc(i.badge)}</small>` : ''}</span><div class="tools">${tools}</div></div>`
+  }).join('') + (m.cfg ? `<div class="row ovr"><span class="nm">Saved settings of the core</span><div class="tools">${btn('bcfgset', 'Settings', '', 'start')}${btn('bnewcfg', 'New config', '', 'start')}</div></div>` : '')
   if (m.hint) h += `<p class="meta">${esc(m.hint)}</p>`
-  if (m.kind === 'overlay') h += `<div class="tools">${btn('bkey', '▲', 'up', 'start')}${btn('bkey', '▼', 'down', 'start')}${m.ov === 'wizard' ? btn('bkey', 'Back (LEFT)', 'left', 'start') : ''}${m.ov === 'settings' ? btn('bkey', '◀', 'left', 'start') + btn('bkey', '▶', 'right', 'start') + btn('bkey', 'Change (RETURN)', 'ret', 'primary') + btn('bkey', 'Close (ESC)', 'esc', 'start') : m.ov === 'picmodes' ? btn('bkey', 'Use this mode (RETURN)', 'ret', 'primary') + btn('bkey', 'Back (ESC)', 'esc', 'start') : ''}${m.ov === 'settings' || m.ov === 'picmodes' ? '' : m.ov === 'picture' ? btn('bkey', 'Keep (RETURN)', 'ret', 'primary') + btn('bkey', 'Go back (ESC)', 'esc', 'start') : btn('bkey', m.ov === 'search' || m.ov === 'wizard' ? 'OK (RETURN)' : 'Close (RETURN)', 'ret', 'primary') + btn('bkey', 'Close (ESC)', 'esc', 'start')}</div>`
+  if (m.kind === 'overlay') h += `<div class="tools">${m.ov === 'settings' ? btn('bkey', 'Close (ESC)', 'esc', 'primary')
+    : m.ov === 'picmodes' ? btn('bkey', 'Back (ESC)', 'esc', 'start') + btn('bkey', 'Use this mode (RETURN)', 'ret', 'primary')
+    : m.ov === 'picture' ? btn('bkey', 'Go back (ESC)', 'esc', 'start') + btn('bkey', 'Keep (RETURN)', 'ret', 'primary')
+    : m.ov === 'wizard' ? btn('bkey', 'Back (LEFT)', 'left', 'start') + btn('bkey', 'Close (ESC)', 'esc', 'start') + btn('bkey', 'OK (RETURN)', 'ret', 'primary')
+    : m.ov === 'search' ? btn('bkey', 'Close (ESC)', 'esc', 'start') + btn('bkey', 'OK (RETURN)', 'ret', 'primary')
+    : btn('bkey', 'Close (ESC)', 'esc', 'primary')}</div>`
   else h += `<div class="tools">${m.kind === 'progress' ? btn('bkey', 'Cancel (ESC)', 'esc', 'start') : btn('bkey', m.typed !== undefined || m.kind === 'pick' ? 'OK (RETURN)' : 'Yes (RETURN)', 'ret', 'primary') + btn('bback', m.kind === 'pick' || m.typed !== undefined || !b.dialog ? 'Cancel (ESC)' : 'No', '', 'start')}</div>`
   const old = bd.querySelector('input')?.value
   bd.innerHTML = h
@@ -191,6 +204,14 @@ document.addEventListener('input', e => {                           // the board
 document.addEventListener('keydown', e => {
   if (e.target.id === 'bdtext' && e.key === 'Enter') { e.preventDefault(); clearTimeout(textT); typing = false; sentTexts.add(e.target.value); ownVal = e.target.value; board({ do: 'text', value: e.target.value, submit: true }) }
 }, true)
+
+document.addEventListener('keydown', e => {                         // the arrow keys of the person are the board's keys while one of its overlays is up
+  const m = net.snap?.modal
+  if (!bd?.open || m?.kind !== 'overlay' || e.defaultPrevented) return
+  const inField = e.target.closest?.('input')
+  const k = e.key === 'ArrowUp' ? 'up' : e.key === 'ArrowDown' ? 'down' : !inField && e.key === 'ArrowLeft' ? 'left' : !inField && e.key === 'ArrowRight' ? 'right' : ''
+  if (k) { e.preventDefault(); board({ do: 'key', key: k }) }
+})
 
 const pause = ms => new Promise(f => setTimeout(f, ms))
 
@@ -279,7 +300,7 @@ function filesView() {
  ${f.dir ? '' : btn('get', 'Download', p, 'start')}${/\.(cor|cfw|ue2)$/i.test(f.n) ? btn('addmenu', 'Add to boot menu', p, 'start') : ''}
  ${btn('rename', 'Rename', p, 'start')}${btn('copy', 'Copy', p, 'start')}${btn('move', 'Move', p, 'start')}${btn('delete', 'Delete', p, 'start warn')}</div></div>`
   }).join('') : ''
-  const ups = S.ups.map(u => `<div class="row pad"><span>${esc(u.name)}</span><span class="meta">${u.err ? esc(u.err) : u.done ? 'Done' : Math.floor(100 * u.sent / Math.max(1, u.total)) + ' %'}</span></div>`).join('')
+  const ups = S.ups.map((u, i) => `<div class="row pad"><span>${esc(u.name)}</span><span class="tools"><span class="meta">${u.err ? esc(u.err) : u.done ? 'Done' : Math.floor(100 * u.sent / Math.max(1, u.total)) + ' %'}</span>${u.err || u.done ? '' : btn('upcancel', 'Cancel', String(i), 'start')}</span></div>`).join('')
   const pk = net.snap?.mode === 'pick' ? `<section class="panel q"><b>Choose the folder in the list, then use it.</b><div class="tools">${btn('pickhere', 'Use this folder', '', 'primary')}${btn('pickcancel', 'Cancel', '', 'start')}</div></section>` : ''
   const ins = net.snap?.mode === 'inspect' ? `<section class="panel q"><b>${esc(net.snap?.status?.text || 'Pick a .cfw or .ue2 file and inspect it.')}</b><div class="tools">${btn('bkey', 'Inspect the selected file (RETURN)', 'ret', 'primary')}${btn('bkey', 'Back (LEFT)', 'left', 'start')}</div></section>` : ''
   return `${pk}${ins}<div class="drop">Drop files here to upload to ${esc(S.path || '/')} or <button data-a="upload">Choose files</button><input id="upload" type="file" multiple hidden></div>
@@ -297,6 +318,7 @@ function banner() {
   if (s?.screen === 'download' && dl) {
     if (dl.ask === 'ask') h += `<section class="panel q" role="alert"><b>${esc(dl.note)}</b><div class="tools">${btn('dlkey', 'Yes', 'ret', 'warn')}${btn('dlkey', 'No', 'esc')}</div></section>`
     else if (dl.ask === 'home') h += `<section class="panel q" role="alert"><b>${esc(dl.note)}</b><div class="tools">${btn('dlkey', '◂', 'left', 'start')}${btn('dlkey', '▸', 'right', 'start')}${btn('dlkey', 'Use this drive', 'ret', 'primary')}${btn('dlkey', 'Cancel', 'esc')}</div></section>`
+    else if (dl.note && !dl.busy && !dl.reading) h += `<section class="panel q"><span>${esc(dl.note)}</span></section>`
     else if (dl.busy || dl.reading) h += `<section class="panel q"><span>${esc(dl.title || (dl.reading ? 'Reading the registries' : 'Working'))} · ${esc(dl.step || '')} ${esc(dl.bytes || '')}</span> <progress ${dl.pct ? `value="${parseInt(dl.pct)}" max="100"` : ''}></progress>${btn('dlkey', 'Cancel', 'esc', 'start')}</section>`
   }
   for (const j of jobs) {
@@ -394,9 +416,12 @@ async function action(a, n, el) {
     case 'pickhere': return board({ do: 'op', item: 'browse.pick_here' })
     case 'pickcancel': return board({ do: 'op', item: 'browse.pick_cancel' })
     case 'bkey': return board({ do: 'key', key: n })
+    case 'upcancel': { const u = S.ups[+n]; if (u && !u.done && !u.err) u.abort.cancel?.(); return }
+    case 'bovgo': return boardRow(+n, true)
+    case 'bovstep': { const [i, k] = n.split('\n'); return boardRow(+i, false).then(() => board({ do: 'key', key: k })) }
     case 'bovrow': case 'bovsel': return boardRow(+n, a === 'bovrow')                  // a row of an overlay: the board's own cursor keys to it (it skips headings by itself), then for Go its RETURN
     case 'bback': return board({ do: 'back' })
-    case 'bpick': return board({ do: 'activate', item: n })
+    case 'bpick': { const r = board({ do: 'activate', item: n }); if (net.snap?.modal?.cfg) r.then(ok => { if (ok) starting(entry(S.cfgId)?.name || '') }); return r }          // in the config list a pick is a start: the host is about to leave
     case 'dlkey': return board({ do: 'key', key: n })
     case 'more': return more()
     case 'mkdir': return act('web.fs.mkdir', { path: net.snap?.path || S.path || '/' })           // the board opens its text entry for the name
@@ -407,7 +432,7 @@ async function action(a, n, el) {
     case 'addmenu': return rowOp('browse.add', base(n), -1)
     case 'regread': return board({ do: 'key', key: 'r' })
     case 'reginstall': case 'regdown': case 'regremove': case 'regall': return P.regAct(H, a, n)
-    case 'report': case 'powercycle': case 'poweroff': case 'revoke': case 'setgo': case 'setprev': case 'setval': case 'hostupdate': case 'systab': return P.sysAct(H, a, n)
+    case 'report': case 'powercycle': case 'poweroff': case 'revoke': case 'setgo': case 'setprev': case 'setval': case 'hostupdate': case 'systab': case 'bop': return P.sysAct(H, a, n)
   }
 }
 function go(t) {
@@ -482,7 +507,7 @@ async function hostUpdate(f) {                                    // the .txu go
   const vol = S.vols?.find(v => !/flash/i.test(v.name))?.path
   if (!vol) return toast('No drive for the update file.')
   const target = vol + '/' + f.name                                    // the drive's root: the board's text entry is not opened for a folder nobody asked for
-  const u = { name: f.name, sent: 0, total: f.size }; S.ups.push(u); render()
+  const u = { name: f.name, sent: 0, total: f.size, abort: {} }; S.ups.push(u); render()
   try { await upload(target, f, (a, b) => { u.sent = a; u.total = b; render() }, null, true); u.done = true; render() } catch (e) { u.err = e.why; render(); return }
   act('web.sys.update', { path: target }, 'The board asks before it writes')
 }
@@ -492,9 +517,9 @@ async function uploads(files) {
     S.ups.push(u); render()
     let over = false
     for (;;) {
-      try { await upload(target, f, (a, b) => { u.sent = a; u.total = b; render() }, null, over); u.done = true; break } catch (e) {
+      try { await upload(target, f, (a, b) => { u.sent = a; u.total = b; render() }, u.abort, over); u.done = true; break } catch (e) {
         if (e.status === 409 && !over && await new Promise(ok => { modal('Replace ' + f.name + '?', '<p>A file of this name is on the drive.</p>', 'Replace', () => ok(true)); dialog.addEventListener('close', () => ok(false), { once: true }) })) { over = true; continue }
-        u.err = e.status === 409 ? 'Kept the file on the board.' : e.status === 507 ? 'The medium is full.' : e.status === 413 ? 'Too large for this folder.' : e.why
+        u.err = e.status === -1 ? 'Cancelled.' : e.status === 409 ? 'Kept the file on the board.' : e.status === 507 ? 'The medium is full.' : e.status === 413 ? 'Too large for this folder.' : e.why
         break
       }
     }
@@ -507,6 +532,10 @@ async function uploads(files) {
 document.onclick = e => {
   const b = e.target.closest('button[data-a]'), r = e.target.closest('tr[data-id]'), g = e.target.closest('tr[data-reg]')
   if (b) return action(b.dataset.a, b.dataset.n, b)
+  const pr = e.target.closest('.ovr[data-pickrow]')
+  if (pr) return board(pr.classList.contains('selected') && pr.dataset.pickgo ? { do: 'activate', item: pr.dataset.pickrow } : { do: 'select', item: pr.dataset.pickrow })      // a click moves the board's cursor; a second click on a plain choice chooses it
+  const ov = e.target.closest('.ovr[data-bov]')
+  if (ov) return boardRow(+ov.dataset.bov, ov.classList.contains('selected') && (ov.dataset.act === '2' || ov.classList.contains('off')))       // a click moves the board's cursor; a second click on a row that acts does it (a locked one answers why)
   const fr = e.target.closest('[data-file]')
   const view = () => { if (innerWidth <= 980) $('aside')?.scrollIntoView({ block: 'nearest' }) }
   if (g) { selectRow('reg', g.dataset.reg, { do: 'select', item: 'reg:' + g.dataset.reg }); view(); return }

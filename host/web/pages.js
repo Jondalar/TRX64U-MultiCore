@@ -79,7 +79,25 @@ export async function regAct(h, a, id) {
 // to the left too (`prev`), else one button that steps on; a button runs the board's action (the ones with a question ask on the board and here).
 const subTitle = { 'settings/wifi': 'WiFi', 'settings/eth': 'Ethernet', net: 'Network state' }
 const direct = { 'settings.report': 'report' }                       // the page's own download of the board's report; every other row is the board's own action
+// The board's own sub pages of F8 (WiFi, Ethernet, Cores and ROMs): drawn from the board's snapshot (the rows it shows, the actions it offers there), every control is the board's own.
+const SUB = { 'settings/wifi': ['WiFi', 'wifi.'], 'settings/eth': ['Ethernet', 'eth.'], 'settings/cores': ['Cores and ROMs', 'cores.'] }
+export const subScreen = h => SUB[h.net.snap?.screen]
+function subView(h) {
+  const { esc, btn, row } = h, s = h.net.snap, [t, pre] = SUB[s.screen]
+  const line = it => {
+    const v = esc(it.value || ''), ti = esc(it.title)
+    if (it.kind === 'toggle') return row(ti, btn('setgo', it.on ? 'On' : 'Off', it.id, 'start', !it.enabled))
+    if (it.kind === 'text' || it.kind === 'value') return row(ti, `<span>${v || '—'}</span>` + btn('setval', 'Change', it.id, 'start', !it.enabled))
+    if (it.kind === 'choice') return row(ti, btn('setgo', (v || '—') + ' ▸', it.id, 'start', !it.enabled))
+    return row(ti, `<span>${v || '—'}</span>`)
+  }
+  const ops = (s.ops || []).filter(o => o.id.startsWith(pre)).map(o => btn('bop', esc(o.title), o.id, 'start' + (o.destructive ? ' warn' : ''), s.items?.find(i => i.act === o.id)?.enabled === false)).join('')
+  const lines = (s.lines || []).map(l => `<div class="meta">${esc(l)}</div>`).join('')
+  return `<div class="systabs">${btn('bback', '◂ System', '', 'start')}<h2>${t}</h2></div>
+ <div class="panel"><section>${(s.items || []).map(line).join('') || '<p class="meta">Nothing here.</p>'}${lines ? `<p></p>${lines}` : ''}</section>${ops ? `<section><div class="tools">${ops}</div></section>` : ''}</div>`
+}
 export function sysView(h) {
+  if (subScreen(h)) return subView(h)
   const { S, esc, btn, row } = h, X = S.set
   if (!X) return '<section class="panel"><h2>Loading…</h2></section>'
   if (X.error) return `<section class="panel"><h2>${esc(X.why || 'Something went wrong.')}</h2><p>${btn('retry', 'Refresh', '', 'start')}</p></section>`
@@ -109,13 +127,14 @@ export function sysView(h) {
 
 export async function sysAct(h, a, id) {
   const { S, act, modal, toast, esc } = h
-  const it = S.set?.items.find(x => x.id === id)
+  const it = S.set?.items.find(x => x.id === id) || h.net.snap?.items?.find(x => x.id === id)
   switch (a) {
     case 'systab': h.S.sysTab = +id; h.render(); return h.board({ do: 'key', key: String(+id + 1) })
     case 'report': return h.download('/v1/report', 'trx64-report.txt')
     case 'hostupdate': return document.querySelector('#txu').click()
     case 'setprev': { const r = await h.op(id).catch(h.fail); if (r) { toast(r.r === 'taken' ? '' : (r.why || '')); await h.after() } return }
     case 'setgo': { const r = await h.call('POST', '/v1/ui/intent', { do: 'activate', item: id }).catch(h.fail); if (r) { toast(r.why || ''); await h.after() } return }
+    case 'bop': return h.board({ do: 'op', item: id })
     case 'setval': return modal(it.title, `<input aria-label="${esc(it.title)}" value="${esc(it.value)}">`, 'Save', async v => {
       const r = await h.call('POST', '/v1/ui/intent', { do: 'set', item: id, value: v }).catch(h.fail)
       if (r) { toast(r.r === 'taken' ? 'Saved' : (r.why || 'Not saved')); await h.after() }

@@ -140,3 +140,23 @@ progress{flex:1;min-width:120px;accent-color:var(--violet)}
 .plain{padding:0 2px;font-size:inherit;color:var(--cyan)}
 .systabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}.systabs button.active{border-color:var(--violet);color:white;background:#202440}
 .manager .label{margin:16px 0 4px}.manager select{width:52%}
+.ovlist{margin:14px 0 4px}
+.manager .row.ovr{padding:9px 12px;gap:10px;flex-wrap:nowrap;cursor:pointer;border-top:1px solid var(--line)}
+.manager .row.ovr:first-child{border-top:0}
+.row.ovr:hover{background:#161d30}
+.row.ovr.selected{background:#211f40;box-shadow:inset 3px 0 var(--violet)}
+.row.ovr.off .nm{color:var(--dim)}
+.ovr .nm{flex:1;min-width:0}
+.ovr .nm small{display:inline;margin-left:8px;opacity:.75}
+.ovr .ov-v{color:#f4f3fc;text-align:right;overflow-wrap:anywhere}
+.ovr .tools{flex-wrap:nowrap;gap:6px;justify-content:flex-end}
+.ovr button.stp,.ovr button.ov-go{background:none;border:0;padding:4px 8px;color:#f4f3fc;cursor:pointer;border-radius:3px}
+.ovr button.stp{color:var(--violet);font-size:16px}
+.ovr button.stp:hover,.ovr button.ov-go:hover{background:#2a2c52;color:white}
+.ovr button.ov-go{color:#b4aaff;text-align:right;max-width:60%;overflow-wrap:anywhere}
+.ovmsg{margin:10px 0 0;min-height:1.5em}
+.manager .row.ovr span.ov-v{flex:0 1 auto}
+.manager .row.ovr>.tools{flex:0 0 auto}
+@media(max-width:620px){.manager .row.ovr{padding:9px 8px;gap:6px}.ovr .ov-v,.ovr .nm{font-size:13px}}
+.manager .row.ovr .tools{margin:0}
+@media(max-width:620px){.manager .row.ovr[data-pickrow]{flex-wrap:wrap}.ovr[data-pickrow] .nm{flex:1 1 100%}.manager .row.ovr[data-pickrow]>.tools{flex:1 1 100%;flex-wrap:wrap;justify-content:flex-start}}
