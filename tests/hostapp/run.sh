@@ -216,7 +216,7 @@ cc_block uires t_uires
 # T106: the page and the JSON the host application answers with, and the routes a form drives.
 t_test_webui() {
   c++ -std=gnu++11 -Wall -DWEBUI_NO_BOARD=1 -DVIDEOMODE_NO_BOARD=1 -I"$H" -I"$HB" -I"$ROOT/app/video" -o "$T/test_webui" \
-    "$ROOT/tests/hostapp/test_webui.cc" "$H/webui.cc" "$HB/bugreport.cc" "$ROOT/app/video/videomode.cc" 2>&1
+    "$ROOT/tests/hostapp/test_webui.cc" "$H/webui.cc" "$H/webapi.cc" "$HB/svcjson.cc" "$HB/bugreport.cc" "$ROOT/app/video/videomode.cc" 2>&1
   "$T/test_webui" "$H/webui.cc" "$H/webui.h" "$H/webnet.cc"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
@@ -974,7 +974,7 @@ cc_block wifireply t_wifireply
 RPT_SRCS=(hostreport.cc hostreport_live.cc bugreport.cc webui.cc)
 rpt_build() {   # dir (holds the sources, mutated or not), out
   c++ -std=gnu++11 -w -DWEBUI_NO_BOARD=1 -DVIDEOMODE_NO_BOARD=1 -I"$1" -I"$H" -I"$HB" -I"$ROOT/app/video" -o "$2" "$ROOT/tests/hostapp/test_report.cc" \
-    "$1/hostreport.cc" "$1/hostreport_live.cc" "$1/bugreport.cc" "$1/webui.cc" "$H/boardinfo.cc" "$H/startfile.cc" "$H/directboot.cc" "$ROOT/app/video/videomode.cc" 2>&1
+    "$1/hostreport.cc" "$1/hostreport_live.cc" "$1/bugreport.cc" "$1/webui.cc" "$H/webapi.cc" "$HB/svcjson.cc" "$H/boardinfo.cc" "$H/startfile.cc" "$H/directboot.cc" "$ROOT/app/video/videomode.cc" 2>&1
 }
 t_rpt_ok() {
   mkdir -p "$T/rpt_ok"

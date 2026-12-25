@@ -113,7 +113,7 @@ function syncBoard() {
     const f = board_rows().rows.find(r => r.focused)
     S.selFile = f ? f.title : ''
     const np = b.path || '/'
-    if (np !== S.path) { S.path = np; S.list = null; later() }
+    if (np !== S.path) { S.path = np; S.list = null; const v = (S.vols || []).find(x => x.path === np || np.startsWith(x.path + '/')); S.vol = v ? v.path : ''; later() }      // the drive box shows the drive of the board's folder
     const sig = board_rows().rows.map(r => r.title).join('\n')                     // the board read the folder again (an upload, a new folder, a rename, a delete): so does the page
     if (sig !== S.rowSig) { const had = S.rowSig !== undefined; S.rowSig = sig; if (had && np === S.path) later() }
   }

@@ -811,8 +811,8 @@ def run_overlays(e, pw, P):
         r = P.activate_on_tabs("settings.esp")
         if r.get("r") == "taken":
             P.step("the inspect pick: the board's note and keys show on the page", "ov-inspect", pgs=("A", "C"), ok=lambda v, b: b.get("mode") == "inspect")
-            for _ in range(4):                                         # LEFT goes up a folder first (the board's rule) and leaves the pick at the top
-                P.key("left", 1200)
+            for _ in range(4):                                         # "<-" (the C64's BACK key, not the cursor key LEFT) goes up a folder first and leaves the pick at the top
+                P.key("larrow", 1200)
                 if P.board().get("mode") != "inspect":
                     break
             P.step("LEFT at the board leaves it on both", "ov-inspect-closed", ok=lambda v, b: b.get("mode") != "inspect")
@@ -892,6 +892,8 @@ def main():
         for sc in [os.path.basename(x) for x in (opt.get("--settings-cors") or "").split(",") if x]:
             e.op("web.menu.add", {"path": "%s/cores/%s" % (usb, sc)})
             until(lambda: any(x["file"] == sc for x in e.js("GET", "/v1/web/menu")[1].get("entries", [])), 300)
+        idle = until(lambda: not any(j.get("phase") in ("queued", "running", "asking") for j in (e.snap().get("jobs") or [])), 300)       # the add of a large core is a job of the board: nothing is asked of the board while it runs
+        row("the board is idle after the adds (no job)", bool(idle), "jobs %s" % [(j.get("name"), j.get("phase")) for j in (e.snap().get("jobs") or [])])
         ents = e.js("GET", "/v1/web/menu")[1].get("entries", [])
         row("three cores in the boot menu (the add runs as a job)", len(ents) >= 3, "entries %s" % [x["file"] for x in ents])
         pw.open("A", 1440, toks["A"])
@@ -999,12 +1001,17 @@ def main():
         P.settle(ok=lambda v, b: v["typed"] == "StartCfg")
         pw.press("A", "Enter")
         P.settle(ok=lambda v, b: any(i.get("title") == "StartCfg" for i in b.get("items", [])), secs=30)
-        for _ in range(4):                                           # the restart must reach the host's menu: boot behaviour "Menu" (an earlier scenario stepped it to Auto, which starts the default core at once)
-            bv_ = next((x.get("value", "") for x in e.js("GET", "/v1/web/settings")[1].get("items", []) if x.get("id") == "settings.boot"), "")
+        bootrep = []                                                 # the restart must reach the host's menu: boot behaviour "Menu" (an earlier scenario stepped it to Auto, which starts the default core at once)
+        for _ in range(4):
+            st_, js_ = e.js("GET", "/v1/web/settings")
+            bv_ = next((x.get("value", "") for x in js_.get("items", []) if x.get("id") == "settings.boot"), "")
+            bootrep.append("%d %r" % (st_, bv_))
             if bv_.lower().startswith("menu"):
                 break
-            e.intent({"do": "activate", "item": "settings.boot"})
+            bootrep.append(json.dumps(e.intent({"do": "set", "item": "settings.boot", "value": "menu"}))[:120])
             time.sleep(2)
+        bv_ = next((x.get("value", "") for x in e.js("GET", "/v1/web/settings")[1].get("items", []) if x.get("id") == "settings.boot"), "")
+        row("(j) boot behaviour is Menu before the flash is kept for the restart", bv_.lower().startswith("menu"), "now %r; %s" % (bv_, "; ".join(bootrep)))
         time.sleep(3)
         shutil.copy(flash, flash + ".prej")                          # the flash as the host left it before a core is started, token included: the restart below boots the host again from it (a started core stays in the flash until the host is put back)
         pw.eval("A", "[...document.querySelectorAll('#bd .row')].find(r => r.textContent.includes('StartCfg')).querySelector('button[data-a=bpick]').click()")
