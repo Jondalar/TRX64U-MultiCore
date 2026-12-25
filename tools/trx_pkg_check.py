@@ -102,6 +102,8 @@ def check_file(path, bit_in, app_in, code_ref=None, rec_in=None, bit2_in=None):
         errs.append("a TRXPKG03 is no restore bundle")
     if v["flags"] & P.FLAG_TESTMENU and not v3:
         errs.append("the test menu flag in a TRXPKG02")
+    if v3 and not v["flags"] & P.FLAG_TESTMENU and (v["bit_part"] == P.IDCODE_100T or (v["bit2_len"] and v["bit2_part"] == P.IDCODE_100T)):
+        errs.append("an XC7A100T bitstream without the test menu flag: Test install and Install are the only way onto that board (T53 8.3)")
     if v3 and v["bit_part"] not in P.PART_MAP:
         errs.append("first bitstream: part 0x%08X is not known" % v["bit_part"])
     if v3 and v["bit2_len"] and (v["bit2_part"] not in P.PART_MAP or v["bit2_part"] == v["bit_part"]):
@@ -208,14 +210,14 @@ def check_file(path, bit_in, app_in, code_ref=None, rec_in=None, bit2_in=None):
         ok &= cmp("config CRC-32", P.crc32(cfg), v["cfg_crc"])
         ok &= cmp("config CHK", P.chk(cfg), v["cfg_chk"])
     pm1 = P.PART_MAP.get(v["bit_part"], P.PART_MAP[P.IDCODE_50T])
-    ax = P.axss(bit, pm1["bit_slot"])
+    ax = P.axss(bit)
     if ax is None and not restore:
         errs.append("bitstream: no AXSS found by the bootrom's walk")
     else:
         ok &= cmp("bitstream AXSS", ax or 0, v["bit_axss"])
     pm2 = P.PART_MAP.get(v["bit2_part"])
     if bit2 and pm2:
-        ax2 = P.axss(bit2, pm2["bit_slot"])
+        ax2 = P.axss(bit2)
         if ax2 is None:
             errs.append("second bitstream: no AXSS found by the bootrom's walk")
         else:

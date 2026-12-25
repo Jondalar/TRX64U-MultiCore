@@ -121,7 +121,7 @@ class T(unittest.TestCase):
         old = P.build_blobs(b50, app_file(), "main-abcd1234", "b", "a")
         self.assertEqual(old[:8], b"TRXPKG02")                  # a 50T package is what it was
         self.assertEqual(P.parse_manifest(old)["bit_part"], P.IDCODE_50T)
-        only100 = P.build_blobs(b100, app, "t53-abcd1234", "b", "a")
+        only100 = P.build_blobs(b100, app, "t53-abcd1234", "b", "a", flags=P.FLAG_TESTMENU)
         v = P.parse_manifest(only100)
         self.assertEqual((v["version"], v["bit_part"], v["bit2_len"], v["mlen"]), (3, P.IDCODE_100T, 0, 200))
         self.assertEqual(self.check(package(only100), bit=b100, app=app)[0], [])
@@ -144,11 +144,11 @@ class T(unittest.TestCase):
         with self.assertRaises(ValueError):
             P.build_blobs(bit_file(0x44444444, 100), app, "id", "b", "a", flags=P.FLAG_TESTMENU)
         # slots: the 100T bitstream takes up to 0x380000 and the application 0x1C0000 - 12; the 50T's stay 0x1E0000 and 0x1E0000 - 12
-        P.build_blobs(bit_file(0x22222222, (0x380000 - 600) // 4, idcode=0x03631093), app_file(), "id", "b", "a", rec=b"")
+        P.build_blobs(bit_file(0x22222222, (0x380000 - 600) // 4, idcode=0x03631093), app_file(), "id", "b", "a", rec=b"", flags=P.FLAG_TESTMENU)
         with self.assertRaises(ValueError):
-            P.build_blobs(bit_file(0x22222222, 0x380000 // 4 + 8, idcode=0x03631093), app_file(), "id", "b", "a")
+            P.build_blobs(bit_file(0x22222222, 0x380000 // 4 + 8, idcode=0x03631093), app_file(), "id", "b", "a", flags=P.FLAG_TESTMENU)
         with self.assertRaises(ValueError):
-            P.build_blobs(b100, app_file(0x1C0000 - 8), "id", "b", "a")                 # an application the 100T's slot does not take
+            P.build_blobs(b100, app_file(0x1C0000 - 8), "id", "b", "a", flags=P.FLAG_TESTMENU)                 # an application the 100T's slot does not take
         with self.assertRaises(ValueError):
             P.build_blobs(b50, app_file(0x1C0000 - 8), "id", "b", "a", flags=P.FLAG_TESTMENU, bit2=b100)   # nor a package for both parts
         P.build_blobs(b50, app_file(0x1E0000 - 12), "id", "b", "a")
@@ -165,6 +165,53 @@ class T(unittest.TestCase):
         struct.pack_into("<I", bad, 168, P.IDCODE_50T)
         struct.pack_into("<I", bad, 196, P.crc32(bytes(bad[:196])))
         self.assertTrue(self.check(package(bytes(bad)))[0])
+
+    def test_a_100t_package_needs_the_test_menu(self):
+        """T53 8.3 F1: a package with a bitstream for the XC7A100T without the test menu flag is refused by the packer and by the checker, alone or as the second bitstream."""
+        app = app_file(0x1C0000 - 12)
+        b50 = bit_file(0x11111111, 700, idcode=0x0362C093)
+        b100 = bit_file(0x22222222, 900, idcode=0x03631093)
+        for args in ((b100, {}), (b50, {"bit2": b100}), (b100, {"bit2": b50})):
+            with self.assertRaises(ValueError) as e:
+                P.build_blobs(args[0], app, "id", "b", "a", **args[1])
+            self.assertIn("test menu", str(e.exception))
+        ok = P.build_blobs(b100, app, "id", "b", "a", flags=P.FLAG_TESTMENU)
+        self.assertEqual(self.check(package(ok), bit=b100, app=app)[0], [])
+        bad = bytearray(ok)
+        struct.pack_into("<I", bad, 12, 0)                           # the same package without the flag, its CRC redone
+        struct.pack_into("<I", bad, 196, P.crc32(bytes(bad[:196])))
+        errs = self.check(package(bytes(bad)), bit=b100, app=app)[0]
+        self.assertTrue(any("test menu" in e for e in errs), errs)
+        both = bytearray(P.build_blobs(b50, app, "id", "b", "a", flags=P.FLAG_TESTMENU, bit2=b100))
+        struct.pack_into("<I", both, 12, 0)
+        struct.pack_into("<I", both, 196, P.crc32(bytes(both[:196])))
+        self.assertTrue(any("test menu" in e for e in self.check(package(bytes(both)), bit=b50, app=app)[0]))
+        # a 50T package without the flag stays what it was
+        P.build_blobs(b50, app_file(), "id", "b", "a")
+
+    def test_stamp_walk_stops_where_the_boot_rom_stops(self):
+        """T53 F3: BOOTROM_STAMP_LIMIT is the limit of host/bootrom/bootrom.c flash_axss (read from the ROM source), the same on both parts; a stamp behind it is not found, so no package carries it."""
+        import re
+        rom = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "host", "bootrom", "bootrom.c")).read()
+        lim = re.search(r"static int flash_axss\(uint32_t \*val\)\s*\{\s*const uint32_t limit = (\w+);", rom).group(1)
+        self.assertEqual(int(re.search(r"#define %s\s+(0x[0-9A-Fa-f]+)" % lim, rom).group(1), 16), P.BOOTROM_STAMP_LIMIT)
+        def late(idcode):
+            # the stamp behind a long type-2 packet that ends past the limit: the ROM stops before it
+            data = struct.pack(">I", 0xFFFFFFFF) + struct.pack(">I", P.SYNC_WORD)
+            data += struct.pack(">I", 0x30000000 | (2 << 27) | (0x0C << 13) | 1) + struct.pack(">I", idcode)
+            n = (P.BOOTROM_STAMP_LIMIT >> 2) - 2
+            data += struct.pack(">I", 0x50000000 | n) + bytes(4 * n)
+            data += struct.pack(">I", 0x30000000 | (2 << 27) | (P.REG_AXSS << 13) | 1) + struct.pack(">I", 0x55555555)
+            data += struct.pack(">I", 0x30000000 | (2 << 27) | (P.REG_CMD << 13) | 1) + struct.pack(">I", P.CMD_DESYNC) + bytes(64)
+            hdr = bit_file(0, 1, idcode)[:bit_file(0, 1, idcode).index(b"e") + 1]
+            return hdr + struct.pack(">I", len(data)) + data
+        for idc, tm in ((P.IDCODE_50T, 0), (P.IDCODE_100T, P.FLAG_TESTMENU)):
+            b = late(idc)
+            self.assertGreater(len(b), P.BOOTROM_STAMP_LIMIT - 0x1000)
+            self.assertIsNone(P.axss(b))
+            self.assertEqual(P.axss(b, 0x3C0000), 0x55555555)       # a walk to the slot's end (what the packer did) would have taken it
+            with self.assertRaises(ValueError):
+                P.build_blobs(b, app_file(0x1C0000 - 12), "id", "b", "a", flags=tm)
 
     def test_real_100t_bitstream_and_the_region_table(self):
         """A genuine 100T bitstream (TRX_REAL_100T, never committed) packs and checks; the table of PART_MAP equals host/app/lib/flashregion.h when that file is in the tree (the host branch)."""

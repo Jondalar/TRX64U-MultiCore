@@ -26,7 +26,8 @@ SYNC_WORD = 0xAA995566
 REG_CMD = 0x04
 REG_AXSS = 0x0D
 CMD_DESYNC = 0x0D
-FLASH_APPL = 0x220000          # the boot ROM's walk stops here (50T)
+FLASH_APPL = 0x220000          # the application's address on the 50T
+BOOTROM_STAMP_LIMIT = 0x220000 # host/bootrom/bootrom.c flash_axss: the stamp walk stops here on BOTH parts (FLASH_APPL_50T); packer, check and installer walk no further (tools/test_trx_pkg.py reads the ROM)
 BIT_MAX = 0x1E0000             # bitstream slot (T265 D2): 0x1E0000-0x21FFFF is the recovery program and the guard's record
 RAW_HDR = 48                   # synthesized .bit header in front of a raw image (raw_header)
 APP_DATA_MAX = 0x1E0000 - 12   # app slot less the record header (T15 4.1)
@@ -39,7 +40,7 @@ IDCODE_MASK = 0x0FFFFFFF       # the top 4 bits of an IDCODE are the silicon ver
 IDCODE_50T = 0x0362C093
 IDCODE_100T = 0x03631093
 # T53 section 8.2: the flash map of each part, FPGA type from getFpgaType(). bit_max = where the recovery program starts (a bitstream ends below it), bit_slot = the bitstream
-# slot, which is also where the application starts and how far the boot ROM's stamp walk goes, low_len = the flash below the flash drive (the part of the backup in front of the settings).
+# slot, which is also where the application starts (the boot ROM's stamp walk goes BOOTROM_STAMP_LIMIT on both parts, whatever the slot), low_len = the flash below the flash drive (the part of the backup in front of the settings).
 # update_trx.cc takes this table from the C header (`header`), so the installer and the packer read one map.
 PART_MAP = {
     IDCODE_50T:  {"name": "XC7A50T",  "type": 2, "bit_max": 0x1E0000, "bit_slot": 0x220000, "app_slot": 0x1E0000, "rec_addr": 0x1E0000, "record_addr": 0x21F000, "low_len": 0x400000},
@@ -170,7 +171,7 @@ def sum_xrot(app_file):
     return s, x
 
 
-def axss(bit, limit=FLASH_APPL):
+def axss(bit, limit=BOOTROM_STAMP_LIMIT):
     """The USR_ACCESS value the bitstream writes: bootrom.c flash_axss on a buffer
     (sync word in the first 4 KB, packets, first write to register 0x0D). None if none."""
     pos = 0
@@ -335,7 +336,7 @@ def _part_checks(bit, part, flags, rec):
     if bit_length_from_header(bit) != len(bit):
         raise ValueError("bitstream is not a .bit file whose header length matches the file (header says %d, file %d)"
                          % (bit_length_from_header(bit), len(bit)))
-    ax = axss(bit, pm["bit_slot"])
+    ax = axss(bit)
     if ax is None and not flags & FLAG_RESTORE:
         raise ValueError("no USR_ACCESS (AXSS) write found in the bitstream (%s)" % pm["name"])
     if rec and len(bit) > pm["rec_addr"]:
@@ -370,6 +371,8 @@ def build_blobs(bit, app, pkg_id, bit_commit, app_commit, cfg=b"", flags=0, rec=
         raise ValueError("raw bitstream blob does not start with its synthesized header")
     if v3 and flags & ~(FLAG_TESTMENU):
         raise ValueError("flags 0x%X: TRXPKG03 takes the test menu flag only" % flags)
+    if (p1 == IDCODE_100T or p2 == IDCODE_100T) and not flags & FLAG_TESTMENU:
+        raise ValueError("a package with an XC7A100T bitstream carries the test menu (--test-menu): Test install and Install are the only way onto that board")
     pm1, ax = _part_checks(bit, p1, flags, rec)
     pm2, ax2 = _part_checks(bit2, p2, flags, rec) if bit2 else (None, None)
     if cfg and (len(cfg) != CFG_LEN or not flags & FLAG_RESTORE):
@@ -501,6 +504,7 @@ def c_header():
         "#define TRX_REC_SLOT       0x%06X" % REC_SLOT,
         "#define TRX_GUARD_MAGIC    0x%08X" % GUARD_MAGIC,
         "#define TRX_IDCODE_MASK    0x%08X" % IDCODE_MASK,
+        "#define TRX_STAMP_LIMIT    0x%06X     // the boot ROM's stamp walk, both parts" % BOOTROM_STAMP_LIMIT,
         "",
         "// The flash map of each FPGA part, selected by getFpgaType() (T53 section 8.2).",
         "struct trx_part {",
