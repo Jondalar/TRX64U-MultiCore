@@ -2804,7 +2804,7 @@ static void rename_set(const HcRenamePage &p)
 {
     EN(A_RENAME);
     trx_entry_head(&rn, p.head, 0, 0);
-    hostapi_entry(p.head, rn_for_path, p.typed, "RETURN saves    <- cancels    LEFT/RIGHT HOME END move    INS blank");
+    hostapi_entry(p.head, rn_for_path, p.typed, p.msg[0] ? p.msg : "RETURN saves    <- cancels    LEFT/RIGHT HOME END move    INS blank");   // a refusal ("A config of that name exists.") shows on the page too
     trx_entry_input(&rn, p.typed, p.cur);
     trx_entry_msg(&rn, p.msg);
 }
