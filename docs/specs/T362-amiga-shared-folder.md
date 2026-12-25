@@ -29,3 +29,15 @@ Proof: S2 to S6 host test with the driver's own requests, the window in simulati
 
 ## 5. Built
 (open)
+
+## Board test, 2026-12-25 evening: not usable as built
+
+- Alex stopped the test of the driver installation (translated): "Sorry, no. I will not do that. I will not install anything into AmigaVision", and before that: "A user does not just
+  build himself a disk either". Installing the driver by hand is too much for a user. The volume was never seen on a real AmigaOS, so the shared folder is unproven.
+- HD2 did not show up. It is on the second IDE channel (`gayle.v`, `port_num = addr[12]`); probably a stock Kickstart does not look there (not measured).
+- HD1 did not show up either with a boot disk from a real A600: its RDB has the flags 0x7 (last disk, last LUN, last target), so the Amiga stops looking. AmigaVision's has 0x2. To build:
+  the core clears the "last" flags when the Amiga reads the block and corrects the checksum; the file is not changed.
+- Idea, not decided: the core brings the driver itself, as an expansion board with a ROM, so the volume is there after the start with nothing to install. Needs gateware; the room in the
+  A1200 is not checked.
+- MiSTer crop (T364): AmigaVision writes `Amiga_vadjust.dat`, the core looked for `Minimig_vadjust.dat`; corrected in 56295bf. The file reaches the core only through the shared volume,
+  so the crop waits for it.
