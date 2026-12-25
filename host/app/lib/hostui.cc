@@ -2969,7 +2969,7 @@ static void wifi_pick_show(const HcWifiPick &p, bool fresh)
 static void we_draw(const HcWifiEntry &e)
 {
     EN(A_WIFI);
-    hostapi_entry(e.title, e.sub, e.shown, e.keys, e.secret);
+    hostapi_entry(e.title, e.sub, e.shown, e.msg[0] ? e.msg : e.keys, e.secret);          // a refusal ("This is needed.") shows on the page too, as on the board
     set_foot(foot_label, e.keys);                          // the entry's keys are the foot's: the page behind is covered
     trx_entry_input(&we, e.row, -1);
     trx_entry_msg(&we, e.msg);
@@ -4199,6 +4199,13 @@ static void web_hold_poll(void)
         if (wh.kind == 1) {
             ww_pick_end(0);
             need_full = true;
+            if (!want) {
+                hc_web_cfg_back();                              // the settings were opened from the core's config list: closing them returns to it
+                if (hc_cfgov_is_open()) {
+                    hc_ui_cfgov_draw(true);
+                    hc_ui_changed();
+                }
+            }
         } else if (wh.kind) {
             fm_close();
             need_full = true;

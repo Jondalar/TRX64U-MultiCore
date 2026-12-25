@@ -12,6 +12,8 @@ enum { HWC_CREATE = 1, HWC_RENAME, HWC_DELETE, HWC_AUTO, HWC_SET, HWC_EDIT, HWC_
 // ("" none; the entry at `entry` of the boot menu); HWC_SET a = key, b = value, c = the config ("" the saved settings); HWC_EDIT opens the settings overlay (a = the core's name, c = the config); HWC_EDITTEXT a = the text of the row the overlay is on.
 int hc_web_cfg_op(int op, const char *cor_path, int entry, const char *a, const char *b, const char *c, const char **why);
 
+void hc_web_cfg_back(void);                     // the settings overlay closed: the config list it was opened from (if any) comes back
+
 #include "host_core_setov.h"
 
 #endif

@@ -137,6 +137,7 @@ int main(int argc, char **argv)
         hc_setov_view(&v);
         CHECK(v.n == HC_SETOV_ROWS && v.total >= 11 && v.sel == 1 && v.row[0].kind == HC_SETROW_HEAD && v.row[1].kind != HC_SETROW_HEAD && v.row[v.sel].name[0]);   // a heading first, the cursor on the first setting
         CHECK(strstr(v.title, "VIC-20") && strstr(v.legend, "RETURN"));
+        CHECK(v.row[0].act == 0 && v.row[v.sel].act == 1);                                         // a heading takes nothing; a choice takes LEFT/RIGHT (the page's arrows)
         int saved = 0, def = 0, head = 0;
         for (int i = 0; i < v.n; i++) { saved += v.row[i].kind == HC_SETROW_SAVED; def += v.row[i].kind == HC_SETROW_DEFAULT; head += v.row[i].kind == HC_SETROW_HEAD; }
         CHECK(head >= 1 && saved + def + head == v.n && def >= 1);

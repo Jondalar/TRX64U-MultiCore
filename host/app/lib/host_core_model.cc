@@ -96,6 +96,7 @@ public:
                 snprintf(r.value, sizeof(r.value), "%s%s%s", e.why ? e.why : (e.value ? e.value : ""), (e.path && e.path[0]) ? "  " : "", e.path ? e.path : "");
                 r.focused = i == f.sel;
                 r.enabled = !e.why;
+                r.act = r.enabled ? 2 : 0;
             }
             snprintf(o->footer, sizeof(o->footer), "RETURN goes there    ESC closes    +/- pages the list");
             return true;
@@ -129,6 +130,7 @@ public:
                 snprintf(r.value, sizeof(r.value), "%s", v.row[i].b);
                 r.focused = v.row[i].sel;
                 r.enabled = true;
+                r.act = 2;
             }
             o->first = v.first;
             o->total = v.total;
@@ -153,6 +155,7 @@ public:
                 }
                 r.focused = i == v.sel;
                 r.enabled = v.row[i].kind != HC_SETROW_LOCKED;
+                r.act = v.row[i].act;
             }
             snprintf(o->msg, sizeof(o->msg), "%s", v.msg);
             o->tone = v.tone;
@@ -180,6 +183,7 @@ public:
                 snprintf(r.value, sizeof(r.value), "%s%s%s", hz, hz[0] && tag[0] ? "   " : "", tag);
                 r.focused = i == pp.sel;
                 r.enabled = true;
+                r.act = 2;
             }
             o->total = pp.pm.n;
             snprintf(o->msg, sizeof(o->msg), "%s", nv.note);

@@ -819,12 +819,15 @@ static void behaviour()
         fill("settings", "Alpha - settings");
         addrow("System", "", false, true, true, "");
         addrow("System Mode", "NTSC", true, true, false, "saved");
+        M.ovl.row[M.ovl.nrows - 1].act = 1;
         addrow("Drive Bus ID", "8", false, true, false, "default");
+        M.ovl.row[M.ovl.nrows - 1].act = 2;
         addrow("Hotkeys", "Standard", false, false, false, "locked");
         M.ovl.first = 0; M.ovl.total = 4; M.ovl.tone = 5;
         snprintf(M.ovl.msg, sizeof(M.ovl.msg), "The file could not be written.");
         std::string sj = snap();
         CHECK(has(sj, "\"heading\":true") && has(sj, "\"tag\":\"saved\"") && has(sj, "\"tag\":\"default\"") && has(sj, "\"tag\":\"locked\"") && has(sj, "\"enabled\":false"));
+        CHECK(has(sj, "\"act\":1") && has(sj, "\"act\":2"));                                  // what a row takes: LEFT/RIGHT, RETURN (the page draws the arrows and the click from it)
         CHECK(has(sj, "\"msg\":\"The file could not be written.\"") && has(sj, "\"tone\":5") && has(sj, "\"total\":4"));
         // a password field of an overlay: only the number of characters, never a character
         fill("search", "Password");

@@ -11,6 +11,7 @@ enum { HC_SETROW_HEAD = 0, HC_SETROW_SAVED, HC_SETROW_DEFAULT, HC_SETROW_LOCKED 
 struct HcSetRow {
     char name[64];
     char value[104];
+    uint8_t act;                                         // 0 nothing, 1 LEFT/RIGHT step a choice, 2 RETURN edits a text
     uint8_t kind;                                        // HC_SETROW_*: a group heading, a value the file holds, the record's default, a value that cannot be changed
 };
 struct HcSetView {

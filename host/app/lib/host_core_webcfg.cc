@@ -217,14 +217,46 @@ static bool open_settings(const char *cor_path, const char *title, int entry, co
     return ok;
 }
 
+// Where the settings were opened from: the config list of the core (its state at that moment), so that closing them returns to it, on the board and in the page.
+static struct {
+    bool valid, browse;
+    int entry, cur;
+    char path[200], title[96];
+} g_back;
+
+void hc_web_cfg_back(void)
+{
+    if (!g_back.valid) {
+        return;
+    }
+    g_back.valid = false;
+    if (hc_cfgov_open(g_back.path, g_back.title, g_back.entry, g_back.browse)) {
+        for (int i = 0; i < g_back.cur; i++) {
+            hc_cfgov_move(1);
+        }
+    }
+}
+
 int hc_web_cfg_op(int op, const char *cor_path, int entry, const char *a, const char *b, const char *c, const char **why)
 {
     *why = "";
     if (op == HWC_EDIT) {                                                  // the page opens the settings overlay of the core (the config overlay closes: one overlay at a time)
+        g_back.valid = false;
         if (hc_cfgov_is_open()) {
+            const HcCfgOv &o = hc_cfgov();
+            g_back.valid = true;
+            g_back.browse = o.browse;
+            g_back.entry = o.entry;
+            g_back.cur = o.cur;
+            snprintf(g_back.path, sizeof(g_back.path), "%s", o.path);
+            snprintf(g_back.title, sizeof(g_back.title), "%s", o.title);
             hc_cfgov_close();
         }
-        return open_settings(cor_path, a, entry, c, why) ? 0 : 404;
+        if (!open_settings(cor_path, a, entry, c, why)) {
+            hc_web_cfg_back();
+            return 404;
+        }
+        return 0;
     }
     if (op == HWC_EDITTEXT) {
         return hc_setov_text_commit(a, why);

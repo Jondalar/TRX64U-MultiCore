@@ -707,6 +707,18 @@ public:
         w.ki("first", rows_first);
         w.ki("total", g_dlg.kind == DK_PICK ? g_dlg.pick_n : rows_total);
         w.close('}');
+        if (!strcmp(pg.id, "settings/cores")) {                              // the lines of the Cores and ROMs page (what the board lists under its head)
+            w.kopen("lines", '[');
+            const int nl = g_m->rows("cmline");
+            for (int i = 0; i < nl && i < 60 && w.cap - w.p > 400; i++) {
+                HRow r;
+                if (g_m->row("cmline", i, &r)) {
+                    w.sep();
+                    w.str(r.title);
+                }
+            }
+            w.close(']');
+        }
         if (g_m->text("path", tmp, sizeof(tmp))) {
             w.ks("path", tmp);
         }
@@ -738,6 +750,7 @@ public:
         w.close('}');
         // the modal the app waits in
         static HostOverlay ovl;
+        enum { HOST_OVL_LINES = sizeof(ovl.lines) };            // a line of the board's text is shown whole (it was cut at 95 characters)
         if (g_dlg.kind == DK_NONE && !g_ask_text[0] && g_m->overlay(&ovl)) {      // the board's overlays that are no page of the declaration: ONE generic form
             w.kopen("modal", '{');
             w.ks("kind", "overlay");
@@ -749,7 +762,7 @@ public:
             w.kopen("lines", '[');
             for (const char *c = ovl.lines; *c;) {
                 const char *e = strchr(c, '\n');
-                char one[96];
+                char one[HOST_OVL_LINES];
                 int n = e ? (int)(e - c) : (int)strlen(c);
                 if (n > (int)sizeof(one) - 1) n = (int)sizeof(one) - 1;
                 memcpy(one, c, n);
@@ -769,6 +782,7 @@ public:
                 w.kb("enabled", ovl.row[i].enabled);
                 if (ovl.row[i].heading) w.kb("heading", true);
                 if (ovl.row[i].tag[0]) w.ks("tag", ovl.row[i].tag);
+                if (ovl.row[i].act) w.ki("act", ovl.row[i].act);
                 w.close('}');
             }
             w.close(']');

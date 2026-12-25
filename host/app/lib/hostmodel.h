@@ -45,6 +45,7 @@ struct HostOverlayRow {
     bool focused;
     bool enabled;
     bool heading;                         // a group heading: no value, the cursor never stands on it
+    uint8_t act;                          // what the row takes: 0 nothing of its own, 1 LEFT/RIGHT step its value, 2 RETURN acts (go there, change a text, choose)
     char tag[16];                         // "saved", "default", "locked" (the settings overlay); "" for the other kinds
 };
 struct HostOverlay {
