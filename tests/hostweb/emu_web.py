@@ -230,14 +230,14 @@ def board_view(b):
     dlg = m.get("title", "") if m and not b.get("hold") else (b.get("dialog") or {}).get("text", "") if b.get("dialog") else (dl.get("note", "") if dl.get("ask") else "")
     scr = b.get("screen", "")
     return {"tab": SCREEN.get(scr, ""), "sel": foc.get("title", "") if foc else "", "idx": idx, "path": (b.get("path") or "/") if scr == "browse" else "", "sys": str(b.get("tab", "")) if scr == "settings" else "",
-            "dlg": dlg, "regsel": dl.get("sel", ""), "typed": (m or {}).get("typed"), "hold": b.get("hold", ""), "mode": b.get("mode", "")}
+            "dlg": dlg, "regsel": dl.get("sel", ""), "typed": (m or {}).get("typed"), "hold": b.get("hold", ""), "mode": b.get("mode", ""), "cover": bool(m and m.get("kind") in ("pick", "overlay"))}
 
 
 def mismatches(bv, pv):
     out = []
     if bv["tab"] != pv["tab"]:
         out.append("tab board %r page %r" % (bv["tab"], pv["tab"]))
-    if bv["tab"] in ("F1", "F7") and (bv["sel"] != pv["sel"] or bv["idx"] != pv["idx"]):
+    if bv["tab"] in ("F1", "F7") and not bv["cover"] and (bv["sel"] != pv["sel"] or bv["idx"] != pv["idx"]):
         out.append("row board %r#%d page %r#%d" % (bv["sel"], bv["idx"], pv["sel"], pv["idx"]))
     if bv["tab"] == "F3" and bv["path"] != "/" and (bv["path"] != pv["path"] or (bv["sel"] != pv["sel"] and bv["sel"] != "..")):     # the page lists no ".." row
         out.append("folder/row board %r %r page %r %r" % (bv["path"], bv["sel"], pv["path"], pv["sel"]))

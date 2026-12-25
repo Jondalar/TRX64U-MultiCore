@@ -1909,7 +1909,7 @@ static void web_reg_run(const WebJob &j)
 
 static void web_call_idle()
 {
-    if (g_wm && g_wm->reg_is_open && g_wm->reg_is_open() && g_plat.now_ms && g_plat.now_ms() - g_reg_last > 180000 && !g_wjob.pending && !g_flow_on) {
+    if (g_wm && g_wm->reg_is_open && g_wm->reg_is_open() && g_plat.now_ms && g_plat.now_ms() - g_reg_last > 180000 && !g_wjob.pending && !g_flow_on && g_m && g_m->view() != HVW_DOWNLOAD) {      // never the board's own F5: its list, its install and its read hold the client
         g_wm->reg_close();                                    // the page left F5 or F1 without a word: the client goes back to the heap
     }
 }

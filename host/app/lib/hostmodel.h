@@ -55,7 +55,7 @@ struct HostOverlay {
     bool text;                            // a text field: the search query
     char typed[48];
     int masked;                           // a password field: only the number of characters (never the characters)
-    char lines[240];                      // the text of the page, '\n' between lines
+    char lines[560];                      // the text of the page, '\n' between lines
     int nrows;
     HostOverlayRow row[HOST_OVL_ROWS];
     int first, total;                     // the window of the list

@@ -123,6 +123,7 @@ function syncBoard() {
   if (S.tab === 'F5' && b.dl) {                                       // an install, a download or a removal ended on the board: the registry rows are read again (installed, state)
     const dk = [b.dl.busy, b.dl.reading, b.dl.note].join('|'), had = S.dlKey !== undefined
     if (dk !== S.dlKey) { S.dlKey = dk; if (had && !b.dl.busy && !b.dl.reading && !b.dl.ask) later() }
+    else if (S.reg && S.reg.state === 'closed' && !b.dl.busy && !b.dl.reading && !b.dl.ask) later()      // the list was read while the board's page was between two states: once more
   }
   if (S.tab === 'F5' && b.dl?.sel && (!pendSel || pendSel.id === b.dl.sel)) { S.regSel = b.dl.sel; pendSel = null }
   if (was !== S.tab + '|' + S.sysTab + '|' + S.sel + '|' + S.path + '|' + S.regSel) { S.tabChanged = true }
