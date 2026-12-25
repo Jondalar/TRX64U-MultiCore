@@ -59,12 +59,12 @@ flash_for() {   # flash_for OUT.bin [registry]
     [ "${2:-}" != registry ] || python3 -I "$ROOT/tests/updater/fatwrite.py" --caps "${EMU_CAPS:-24E40226}" put "$1" trx/registry.u2a "$img/registry.u2a" > /dev/null
 }
 flash_file() {   # flash_file FLASH.bin PATH: the SHA-256 of /flash/PATH, or "none"
-    python3 -I - "$1" "$2" "$ROOT/tests/updater" <<'PY'
+    python3 -I - "$1" "$2" "$ROOT/tests/updater" "${EMU_CAPS:-24E40226}" <<'PY'
 import hashlib, sys
 sys.path.insert(0, sys.argv[3])
 from fatread import mounted_volume
 try:
-    _, f = mounted_volume(open(sys.argv[1], "rb").read())
+    _, f = mounted_volume(open(sys.argv[1], "rb").read(), int(sys.argv[4], 16))     # the volume of this machine's part: 0x400000 on a 50T, 0x580000 on a 100T
 except ValueError:
     print("none")
     sys.exit(0)
@@ -166,12 +166,14 @@ done
 P="$out/t328-repair"
 printf 'wait 15000\nkey space\nwait 800\nkey f5\nwait 45000\npng %s-01-f5.png\nkey f1\nwait 2500\npng %s-02-f1-after-f5.png\nquit\n' "$P" "$P" > "$out/repair.ctl"
 bad=""
-python3 -I - "$img/registry.u2a" "$bundle" "$out/update.txu" "$ROOT/tools" <<'PY' || bad=" the .txu could not be made"
+# the .txu is for the part of the machine (caps bits 29:28: 2 = XC7A50T, 3 = XC7A100T): the host refuses the other part's package (txu.cc TXU_ERR_PART) and F5 then has no .txu
+case "$(( (0x${EMU_CAPS:-24E40226} >> 28) & 3 ))" in 3) txupart=100t ;; *) txupart=50t ;; esac
+python3 -I - "$img/registry.u2a" "$bundle" "$out/update.txu" "$ROOT/tools" "$txupart" <<'PY' || bad=" the .txu could not be made"
 import struct, sys
 sys.path.insert(0, sys.argv[4])
 import txu_pack as X
 app = b"\x5a" * 4096                                                  # an app part the probe takes (txu.cc txu_probe); F5 reads the member only
-open(sys.argv[3], "wb").write(X.pack(app=struct.pack("<III", 0x30000, len(app), 0x30000) + app, version=sys.argv[2], commit="emut328",
+open(sys.argv[3], "wb").write(X.pack(app=struct.pack("<III", 0x30000, len(app), 0x30000) + app, version=sys.argv[2], commit="emut328", part=sys.argv[5],
                                      member=("registry.u2a", open(sys.argv[1], "rb").read())))
 PY
 [ -n "$bad" ] || python3 -I "$HERE/mkemusd.py" "$out/repair-sd.img" 64 "txu/update.txu=$out/update.txu" > /dev/null || bad=" the SD card image could not be made"

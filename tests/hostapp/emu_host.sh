@@ -117,11 +117,12 @@ elif why="$(check_flow flow)"; then echo "PASS host->$core->menu->host: $how, ${
 else echo "FAIL host->$core->menu->host: $why (see $out/flow.log)"; FAIL=1; fi
 # the CI container and its /tmp go away with the job: a failed flow shows the end of its log here (runs 2119/2150 failed without it)
 [ "${FAIL:-0}" = 1 ] && [ -f "$out/flow.log" ] && { echo "--- last 60 lines of $out/flow.log"; tail -n 60 "$out/flow.log" | cut -c1-200; echo "---"; }
+# T53: A on a large .cor reads and hashes the whole file before the entry is added (hc_fo_add_full: the check takes as long as the file is big, and the 100T's .cor is a third bigger than the 50T's), so the flow waits for the console line "... is in the boot menu" instead of a fixed 8 s (the keys that came before it were lost).
 # T187: the Picture flow of the host (own run, no core): boot menu (two-line rows of 36 px, one entry added from the stick with A), F8 settings list with the Picture row, the V key opens the Picture page,
 # RETURN on a mode applies it. The emulator has no mode request register (hv_gateware() is false: "the old firmware path"), so the 8 s question and the
 # revert do not exist here: the render bench (tests/hostapp/render, picnote_*.png) is their proof.
 pic_flow() { printf 'wait 15000\nkey space\nwait 800\nkey f3\nwait 1500\nkey down\nwait 500\nkey down\nwait 500\nkey return\nwait 2000\n'
-             printf 'key down\nwait 500\nkey return\nwait 2000\nkey down\nwait 500\nkey down\nwait 6000\nkey a\nwait 8000\nkey f1\nwait 2000\npng %s/host-home.png\nkey f8\nwait 1500\npng %s/host-f8-list.png\nkey v\nwait 1500\npng %s/host-picture-page.png\n' "$out" "$out" "$out"
+             printf 'key down\nwait 500\nkey return\nwait 2000\nkey down\nwait 500\nkey down\nwait 6000\nkey a\nexpect-console "is in the boot menu" 120000\nwait 2000\nkey f1\nwait 2000\npng %s/host-home.png\nkey f8\nwait 1500\npng %s/host-f8-list.png\nkey v\nwait 1500\npng %s/host-picture-page.png\n' "$out" "$out" "$out"
              printf 'key down\nwait 300\nkey return\nwait 4000\npng %s/host-picture-applied.png\nquit\n' "$out"; }
 run_pic() {
     local w="$out/work-pic"
@@ -365,12 +366,12 @@ run_t294() {   # run_t294 NAME NAV: one run of the host on $out/t294-flash.bin (
     return $rc
 }
 t294_mark() {   # t294_mark: [Setup] Wizard of the host.cfg in $out/t294-flash.bin, or "no /flash volume" / "no host.cfg" / "no Wizard item"
-    python3 -I - "$out/t294-flash.bin" "$ROOT/tests/updater" <<'PY'
+    python3 -I - "$out/t294-flash.bin" "$ROOT/tests/updater" "${EMU_CAPS:-24E40226}" <<'PY'
 import sys
 sys.path.insert(0, sys.argv[2])
 from fatread import mounted_volume
 try:
-    _, f = mounted_volume(open(sys.argv[1], "rb").read())
+    _, f = mounted_volume(open(sys.argv[1], "rb").read(), int(sys.argv[3], 16))     # the volume of this machine's part: 0x400000 on a 50T, 0x580000 on a 100T
 except ValueError:
     print("no /flash volume")
     sys.exit(0)
