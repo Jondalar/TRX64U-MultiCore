@@ -1202,7 +1202,13 @@ static int w_roms(const char *p, char *o, int c, int *st) { *st = 200; return sn
 static bool w_power(bool off, const char **) { W.powered = true; W.power_off = off; return true; }
 static bool w_update(const char *p) { W.updated = true; W.upd_path = p; return true; }
 static bool w_busy(void) { return false; }
-static const HostWebModel g_wmodel = { w_busy, w_open, w_close, w_is_open, w_json, w_act, w_can_rm, w_name, w_updates, w_prog, w_roms, w_power, w_update };
+// T360 E: the configs and the settings editor reach the app's model with what the page sent; F8's rows carry the board's tab
+static struct { int op, entry; std::string path, a, b, c; int read_kind, from; std::string read_arg; int ops_status; } C;
+static int w_cfg_read(int kind, const char *p, const char *arg, int from, char *o, int cap, int *st) { C.read_kind = kind; C.read_arg = arg; C.from = from; *st = 200; return snprintf(o, cap, "{\"path\":\"%s\"}", p); }
+static int w_cfg_op(int op, const char *p, int entry, const char *a, const char *b, const char *c, const char **why) { C.op = op; C.path = p; C.entry = entry; C.a = a; C.b = b; C.c = c; *why = C.ops_status ? "refused by the model" : ""; return C.ops_status; }
+static bool w_set_tab(const char *f, int *tab) { if (!strcmp(f, "settings.ftp")) { *tab = 1; return true; } if (!strcmp(f, "settings.boot")) { *tab = 0; return true; } return false; }
+static const char *w_tab_title(int t) { static const char *n[] = { "Host menu", "Network", "Flash", "Registries", "Network drives" }; return n[t]; }
+static const HostWebModel g_wmodel = { w_busy, w_open, w_close, w_is_open, w_json, w_act, w_can_rm, w_name, w_updates, w_prog, w_roms, w_power, w_update, w_cfg_read, w_cfg_op, w_set_tab, w_tab_title, 0 };
 
 static void web_reg_sys()
 {
@@ -1263,6 +1269,43 @@ static void web_reg_sys()
     CHECK(W.updated && W.upd_path == "/SD/up/host.txu");
     r = op("web.sys.revoke", "{}");
     CHECK(r.r == UR_ASKED);
+    answer(r, "no");
+    // the named configs and the core settings (T360 E): every change reaches the model with the entry's core path and the page's names; a delete asks first
+    {
+        hc_cfg_reset("default=1\ncore=/SD/a.cor|Alpha|aa|100|7|1\ncore=/SD/b.cor|Beta|bb|200|8|2\n");
+        char ib[16];
+        webapi_entry_id(&hc_cfg(), 0, ib);
+        const std::string eid = ib;
+        C = {};
+        CHECK(op("web.cfg.create", "{\"id\":\"" + eid + "\",\"name\":\"Night\",\"from\":\"\"}").r == UR_TAKEN && C.op == 1 && C.a == "Night" && C.b == "" && C.path == hc_cfg().e[0].path && C.entry == 0);
+        CHECK(op("web.cfg.rename", "{\"id\":\"" + eid + "\",\"name\":\"Night\",\"to\":\"Day\"}").r == UR_TAKEN && C.op == 2 && C.a == "Night" && C.b == "Day");
+        CHECK(op("web.cfg.auto", "{\"id\":\"" + eid + "\",\"name\":\"Day\"}").r == UR_TAKEN && C.op == 4 && C.a == "Day");
+        CHECK(op("web.cfg.set", "{\"id\":\"" + eid + "\",\"config\":\"Day\",\"key\":\"System Mode\",\"value\":\"NTSC\"}").r == UR_TAKEN && C.op == 5 && C.a == "System Mode" && C.b == "NTSC" && C.c == "Day");
+        C.op = 0;
+        r = op("web.cfg.delete", "{\"id\":\"" + eid + "\",\"name\":\"Day\"}");
+        CHECK(r.r == UR_ASKED && C.op == 0);                                      // nothing is deleted before the answer
+        answer(r, "no");
+        CHECK(C.op == 0);
+        r = op("web.cfg.delete", "{\"id\":\"" + eid + "\",\"name\":\"Day\"}");
+        answer(r, "yes");
+        CHECK(C.op == 3 && C.a == "Day" && C.path == hc_cfg().e[0].path);
+        C.ops_status = 400;                                                         // the model's refusal reaches the page with its words
+        r = op("web.cfg.create", "{\"id\":\"" + eid + "\",\"name\":\"x/y\"}");
+        CHECK(r.r == UR_BAD && !strcmp(r.why, "refused by the model"));
+        C.ops_status = 404;
+        CHECK(op("web.cfg.auto", "{\"id\":\"" + eid + "\",\"name\":\"none\"}").r == UR_GONE);
+        CHECK(op("web.cfg.auto", "{\"id\":\"e99-0000\",\"name\":\"\"}").r == UR_GONE);                                 // an entry the list does not have
+        CHECK(op("web.cfg.nothing", "{\"id\":\"" + eid + "\"}").r == UR_GONE);
+        static char cb[32768];
+        int cs = 0, cn = 0;
+        CHECK(hostapi_web_read(HWR_CSET, (std::string(hc_cfg().e[0].path) + "\nDay\n40").c_str(), cb, sizeof(cb), &cs, &cn) && C.read_kind == 2 && C.read_arg == "Day" && C.from == 40);
+        CHECK(hostapi_web_read(HWR_CONFIGS, hc_cfg().e[0].path, cb, sizeof(cb), &cs, &cn) && C.read_kind == 1);
+        CHECK(hostapi_web_read(HWR_SETTINGS, "", cb, sizeof(cb), &cs, &cn) && std::string(cb, cn).find("\"tabs\":[\"Host menu\",\"Network\",\"Flash\",\"Registries\",\"Network drives\"]") != std::string::npos);
+        const std::string sj(cb, cn);
+        CHECK(sj.find("\"id\":\"settings.boot\"") != std::string::npos && sj.find("\"prev\":\"set.boot_prev\"") != std::string::npos);      // the board steps Boot to the left too
+        const size_t ftp = sj.find("\"id\":\"settings.ftp\"");
+        CHECK(ftp != std::string::npos && sj.find("\"tab\":1", ftp) < sj.find("}", ftp));
+    }
     // the bridge: the UI task reads directly; a network task queues and the pass answers; the settings list is the declaration with the model's values
     static char buf[32768];
     int st = 0, n = 0;

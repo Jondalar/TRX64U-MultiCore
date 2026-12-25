@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """T360 C: a stand-in for the host's /v1 routes, to look at the page (host/web/) in a browser without a board: python3 tests/hostweb/mock_host.py [port].
 
-Serves the files of host/web/ as the host does (the page at /, files under /w/<version>/), and answers the routes of the page's contract with made-up data from
+Serves the page of host/web/ as the host does (one document at /, with its policy), and answers the routes of the page's contract with made-up data from
 docs/host-web-ui/prototype/data. It is a picture rig, not a test of the host: the host's own routes are tested in tests/hostapp and in the emulator."""
 import base64, hashlib, json, os, sys, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -12,7 +12,7 @@ WEB = os.path.join(ROOT, "host", "web")
 sys.path.insert(0, WEB)
 import build  # noqa: E402
 
-VER, FILES = build.served(build.sources())
+VER, FILES, CSP = build.served(build.sources())
 FILES = {n: (t, d) for n, t, d in FILES}
 REG = json.load(open(os.path.join(ROOT, "docs/host-web-ui/prototype/data/registry.json")))
 CORES = {c["name"]: c for c in REG["cores"]}
@@ -87,10 +87,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"ok": True})
             return self.send(404, {"error": 404})
         if p == "/" or p == "/index.html" or not p.startswith("/w/"):
-            return self.send(200, FILES["index.html"][1], FILES["index.html"][0], {"Cache-Control": "no-cache"})
-        name = p[len("/w/" + VER + "/"):]
-        if p.startswith("/w/" + VER + "/") and name in FILES:
-            return self.send(200, FILES[name][1], FILES[name][0])
+            return self.send(200, FILES["index.html"][1], FILES["index.html"][0], {"Cache-Control": "no-cache", "Content-Security-Policy": CSP})
         self.send(404, {"error": 404})
 
     def do_POST(self):

@@ -79,38 +79,49 @@ export async function regAct(h, a, id) {
 }
 
 // ---- F8 ------------------------------------------------------------------------------------------------------------
-const pageTitle = { settings: 'System', 'settings/wifi': 'WiFi', 'settings/eth': 'Ethernet', net: 'Network' }
-const direct = { 'settings.power_cycle': 1, 'settings.power_off': 1 }                     // asked by the page's own ops, with the question on both sides
+// The rows are the board's own, on the board's five tabs (X.tabs, and `tab` of each row from hc_set_kinds_of_tab). A toggle flips; a choice has a left and a right arrow when the board steps it
+// to the left too (`prev`), else one button that steps on; a button runs the board's action (the ones with a question ask on the board and here).
+const subTitle = { 'settings/wifi': 'WiFi', 'settings/eth': 'Ethernet', net: 'Network state' }
+const direct = { 'settings.power_cycle': 'powercycle', 'settings.power_off': 'poweroff', 'settings.webrevoke': 'revoke', 'settings.report': 'report' }   // the page's own ops (asked on both sides) and the download
 export function sysView(h) {
   const { S, esc, btn, row } = h, X = S.set
   if (!X) return '<section class="panel"><h2>Loading…</h2></section>'
   if (X.error) return `<section class="panel"><h2>${esc(X.why || 'Something went wrong.')}</h2><p>${btn('retry', 'Refresh', '', 'start')}</p></section>`
-  const groups = {}
-  for (const it of X.items) if (it.visible || it.kind === 5) (groups[it.page] ||= []).push(it)
-  const body = Object.entries(pageTitle).filter(([p]) => groups[p]).map(([p, t]) => `<div class="panel"><section><div class="label">${t}</div>${groups[p].map(it => {
-    const v = esc(it.value), help = it.help ? `<div class="meta">${esc(it.help)}</div>` : ''
-    if (it.id === 'settings.report') return row(esc(it.title), btn('report', 'Download', '', 'start'))
-    if (direct[it.id]) return row(esc(it.title), btn(it.id === 'settings.power_off' ? 'poweroff' : 'powercycle', esc(it.title), '', 'start warn'))
-    if (it.kind === 0) return row(esc(it.title), `<span>${v || '—'}</span>`)
-    if (it.kind === 1) return row(esc(it.title), btn('setgo', it.on ? 'On' : 'Off', it.id, 'start', !it.enabled))
-    if (it.kind === 3) return row(esc(it.title), btn('setgo', (v || '—') + ' ▸', it.id, 'start', !it.enabled))
-    if (it.kind === 2 || it.kind === 4) return row(esc(it.title), `<span>${v || '—'}</span>` + btn('setval', 'Change', it.id, 'start', !it.enabled))
-    return row(esc(it.title), it.action ? btn('setgo', 'Open on the board', it.id, 'start', !it.enabled) : '')
-  }).join('')}</section></div>`).join('<p></p>')
-  return body + `<p></p><div class="panel"><section><div class="label">Host</div>
- ${row('Update the host', btn('hostupdate', 'Choose a .txu file', '', 'start') + '<input id="txu" type="file" accept=".txu" hidden>')}
- ${row('Web access', btn('revoke', 'Remove all web access', '', 'start warn'))}</section></div>`
+  const tab = S.sysTab || 0
+  const tabs = `<div class="systabs" role="group" aria-label="System tabs">${X.tabs.map((t, i) => btn('systab', esc(t), String(i), i === tab ? 'active' : '')).join('')}</div>`
+  const line = it => {
+    const v = esc(it.value), t = esc(it.title)
+    if (direct[it.id]) return row(t, btn(direct[it.id], it.id === 'settings.report' ? 'Download' : t, '', 'start' + (it.id === 'settings.report' ? '' : ' warn')))
+    if (it.kind === 0) return row(t, `<span>${v || '—'}</span>`)
+    if (it.kind === 1) return row(t, btn('setgo', it.on ? 'On' : 'Off', it.id, 'start', !it.enabled))
+    if ((it.kind === 3 || it.kind === 2) && it.prev && it.id !== 'settings.hdmi') return row(t, `<span class="tools">${btn('setprev', '◂', it.prev, 'start', !it.enabled)}<span>${v || '—'}</span>${btn('setgo', '▸', it.id, 'start', !it.enabled)}</span>`)
+    if (it.kind === 3) return row(t, btn('setgo', (v || '—') + ' ▸', it.id, 'start', !it.enabled))
+    if (it.kind === 2 || it.kind === 4) return row(t, `<span>${v || '—'}</span>` + btn('setval', 'Change', it.id, 'start', !it.enabled))
+    return row(t, it.action ? btn('setgo', 'Open on the board', it.id, 'start', !it.enabled) : '')
+  }
+  const mine = X.items.filter(it => it.page === 'settings' && it.tab === tab && (it.visible || it.kind === 5))
+  let body = `<div class="panel"><section>${mine.map(line).join('') || '<p class="meta">Nothing on this tab.</p>'}</section></div>`
+  if (tab === 1) {                                                 // the network tab also shows the state of the WiFi and the Ethernet (what the board's pages say)
+    for (const [p, t] of Object.entries(subTitle)) {
+      const rows = X.items.filter(it => it.page === p && it.visible && it.kind === 0)
+      if (rows.length) body += `<p></p><div class="panel"><section><div class="label">${t}</div>${rows.map(line).join('')}</section></div>`
+    }
+  }
+  if (tab === 0) body += `<p></p><div class="panel"><section><div class="label">Host</div>${row('Update the host', btn('hostupdate', 'Choose a .txu file', '', 'start') + '<input id="txu" type="file" accept=".txu" hidden>')}</section></div>`
+  return tabs + body
 }
 
 export async function sysAct(h, a, id) {
   const { S, act, modal, toast, esc } = h
   const it = S.set?.items.find(x => x.id === id)
   switch (a) {
+    case 'systab': S.sysTab = +id; return h.render()
     case 'powercycle': return act('web.sys.power', {}, '')
     case 'poweroff': return act('web.sys.power', { off: 'true' }, '')
     case 'revoke': return act('web.sys.revoke', {}, '')
     case 'report': return h.download('/v1/report', 'trx64-report.txt')
     case 'hostupdate': return document.querySelector('#txu').click()
+    case 'setprev': { const r = await h.op(id).catch(h.fail); if (r) { toast(r.r === 'taken' ? '' : (r.why || '')); await h.after() } return }
     case 'setgo': { const r = await h.call('POST', '/v1/ui/intent', { do: 'activate', item: id }).catch(h.fail); if (r) { toast(r.why || ''); await h.after() } return }
     case 'setval': return modal(it.title, `<input aria-label="${esc(it.title)}" value="${esc(it.value)}">`, 'Save', async v => {
       const r = await h.call('POST', '/v1/ui/intent', { do: 'set', item: id, value: v }).catch(h.fail)

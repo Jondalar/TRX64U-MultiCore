@@ -19,15 +19,34 @@ function setConn(c) {
   emit('conn', { was, now: c })
 }
 
+// The page never has more than two requests on the way (the board answers a few connections at a time): data, icons, downloads and uploads share this one queue. A connection the board
+// refuses (its slots are taken for a moment) is tried again: a read three times, a change once (a change that was read by the board is refused as stale the second time, never done twice).
+let running = 0
+const waiting = []
+const slot = () => new Promise(go => { const run = () => { running++; go() }; running < 2 ? run() : waiting.push(run) })
+export async function queued(fn) {
+  await slot()
+  try { return await fn() } finally { running--; const next = waiting.shift(); if (next) next() }
+}
+const sleep = ms => new Promise(f => setTimeout(f, ms))
+
 export async function call(method, path, body) {
   const h = {}
   if (net.token) h['X-Trx-Token'] = net.token
   if (body !== undefined && typeof body !== 'string' && !(body instanceof Blob)) { h['Content-Type'] = 'application/json'; body = JSON.stringify(body) }
-  let r
-  try { r = await fetch(path, { method, headers: h, body }) } catch (e) { probeSoon(); throw { status: 0, why: 'The host does not answer.' } }
+  const tries = method === 'GET' ? 3 : 2
+  let r, t
+  for (let i = 0; ; i++) {
+    try {
+      ;[r, t] = await queued(async () => { const x = await fetch(path, { method, headers: h, body }); return [x, await x.text()] })
+      break
+    } catch (e) {
+      if (i + 1 >= tries) { probeSoon(); throw { status: 0, why: 'The host does not answer.' } }
+      await sleep(300 + 500 * i)
+    }
+  }
   if (net.conn !== 'online') setConn('online')
   if (r.status === 401) { forget(); throw { status: 401, why: 'Access is needed.' } }
-  const t = await r.text()
   let j = {}
   try { j = t ? JSON.parse(t) : {} } catch (e) { j = { why: t.slice(0, 200) } }
   if (!r.ok) throw { status: r.status, why: j.why || j.reason || j.error || ('Error ' + r.status), ...j }
@@ -41,7 +60,7 @@ export const answer = (q, choice) => call('POST', '/v1/ui/intent', { do: 'answer
 // The host is asked first (GET /v1/web/fs/check: the same rules as the PUT), so a refusal comes as an answer and not as a cut connection while the body is still sent.
 export async function upload(path, file, progress, abort, overwrite) {
   await call('GET', '/v1/web/fs/check?path=' + encodeURIComponent(path) + '&size=' + file.size + (overwrite ? '&overwrite=1' : ''))
-  return new Promise((ok, fail) => {
+  return queued(() => new Promise((ok, fail) => {
     const x = new XMLHttpRequest()
     x.open('PUT', '/v1/web/fs/file?path=' + encodeURIComponent(path) + (overwrite ? '&overwrite=1' : ''))
     x.setRequestHeader('X-Trx-Token', net.token)
@@ -57,7 +76,7 @@ export async function upload(path, file, progress, abort, overwrite) {
     }
     if (abort) abort.cancel = () => x.abort()
     x.send(file)
-  })
+  }))
 }
 
 export const hasToken = () => !!net.token
@@ -66,8 +85,7 @@ export function revoke() { forget() }
 
 // ---- hello and the grant ----------------------------------------------------------------------------------------
 async function hello() {
-  const r = await fetch('/v1/ui/hello', { cache: 'no-store' })
-  return r.json()
+  return queued(async () => (await fetch('/v1/ui/hello', { cache: 'no-store' })).json())
 }
 let probeTimer, misses = 0
 export function probeSoon(ms = 1500) {
@@ -108,7 +126,7 @@ export async function requestAccess() {
   try {
     for (;;) {
       let r, j = {}
-      try { r = await fetch('/v1/ui/grant', { method: 'POST', body: JSON.stringify({ secret }), headers: { 'Content-Type': 'application/json' } }); j = await r.json() } catch (e) { net.grant = { state: 'failed', why: 'The host does not answer.' }; break }
+      try { ;[r, j] = await queued(async () => { const x = await fetch('/v1/ui/grant', { method: 'POST', body: JSON.stringify({ secret }), headers: { 'Content-Type': 'application/json' } }); return [x, await x.json()] }) } catch (e) { net.grant = { state: 'failed', why: 'The host does not answer.' }; break }
       if (r.status === 200 && j.token) { net.token = j.token; store.set(KEY, j.token); store.del(SECRET); net.grant = { state: 'granted' }; break }
       if (r.status === 202) net.grant = { state: 'waiting', code: j.code || '' }
       else if (r.status === 403) { store.del(SECRET); net.grant = { state: 'denied' }; break }

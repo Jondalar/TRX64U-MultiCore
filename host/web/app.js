@@ -1,12 +1,12 @@
 // The view of the host's web page (T360 C). What the board knows comes from client.js: /v1/web/* for lists, intents of the UI service for every change. The page keeps no
 // copy of the menu that it treats as the truth: after every change and every revision the board announces it reads the list again.
-import { net, on, call, get, op, answer, upload, requestAccess, revoke, probe, starting, openWs } from './client.js'
+import { net, on, call, get, op, answer, upload, requestAccess, revoke, probe, starting, openWs, queued } from './client.js'
 import * as P from './pages.js'
 
 const $ = s => document.querySelector(s)
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const pages = { F1: 'Boot Menu', F3: 'Files', F5: 'Download', F7: 'Edit Menu', F8: 'System' }
-const S = { tab: 'F1', sel: '', search: '', expanded: false, menu: null, error: null, vols: null, vol: '', path: '', list: null, more: false, busy: 0, ups: [], snap: null, reg: null, set: null, roms: {}, regSel: '', regFilter: '', regRead: true, regOpen: false }
+const S = { sysTab: 0, tab: 'F1', sel: '', search: '', expanded: false, menu: null, error: null, vols: null, vol: '', path: '', list: null, more: false, busy: 0, ups: [], snap: null, reg: null, set: null, roms: {}, regSel: '', regFilter: '', regRead: true, regOpen: false }
 const dialog = $('dialog')
 let timer, loading = 0
 
@@ -16,7 +16,7 @@ const size = n => n >= 1048576 ? (n / 1048576).toFixed(2) + ' MB' : n >= 1024 ? 
 const entry = id => S.menu?.entries.find(e => e.id === id)
 const index = id => S.menu?.entries.findIndex(e => e.id === id)
 
-const H = { S, net, esc, btn, row, size, op, call, get, toast, fail, act, modal: (...a) => modal(...a), download: saveAs, after: () => refresh() }
+const H = { S, net, esc, btn, row, size, op, call, get, toast, fail, act, modal: (...a) => modal(...a), download: saveAs, after: () => refresh(), render: () => render() }
 
 // ---- icons: 32x32 RGB565 from the core's bundle, read once per file --------------------------------------------------
 const icons = new Map()
@@ -24,7 +24,7 @@ let iconTimer
 function wantIcon(e) {
   if (icons.has(e.file)) return
   icons.set(e.file, null)
-  fetch('/v1/web/icon?id=' + encodeURIComponent(e.id), { headers: { 'X-Trx-Token': net.token } }).then(r => r.ok ? r.arrayBuffer() : null).then(b => {
+  queued(async () => { const r = await fetch('/v1/web/icon?id=' + encodeURIComponent(e.id), { headers: { 'X-Trx-Token': net.token } }); return r.ok ? r.arrayBuffer() : null }).then(b => {
     if (!b || b.byteLength !== 2048) return
     const v = new DataView(b), c = document.createElement('canvas')
     c.width = c.height = 32
@@ -50,11 +50,33 @@ const fail = e => toast(e.status === 0 ? 'The host does not answer.' : (e.why ||
 async function act(item, args, ok) {
   try {
     const r = await op(item, args)
-    if (r.r === 'taken' || r.r === 'asked') { if (ok) toast(ok); await refresh(); return r }
+    if (r.r === 'taken' || r.r === 'asked') { if (ok) toast(ok); follow(item); return r }
     toast(r.why || ('Not done: ' + r.r))
-    if (r.r === 'gone' || r.r === 'refused') await refresh()
+    if (r.r === 'gone' || r.r === 'refused') await refresh()           // a stale revision, a gone entry: the list is read again and the person is told
   } catch (e) { fail(e) }
   return null
+}
+
+// The board applies a change a moment after it answered. The page does not read the list at once (it would see the old one): it waits for the new revision, which comes as an event of the
+// service (snap) or is seen by looking again, and gives up after six seconds with a plain read. A change of the menu is known by the list's own revision.
+let waitFor = null, followT
+function follow(item) {
+  clearTimeout(followT)
+  waitFor = { t: Date.now(), rev: lastRev, menu: /^web\.menu\.(move|rename|default|boot|remove|add)$/.test(item) && S.menu ? S.menu.rev : null }
+  followStep()
+}
+async function followStep() {
+  const w = waitFor
+  if (!w) return
+  const age = Date.now() - w.t
+  if (age > 6000 || (w.menu === null && age > 1500)) { waitFor = null; return refresh() }
+  if (w.menu !== null && net.conn === 'online') {
+    try {
+      const m = await get('/v1/web/menu')
+      if (waitFor === w && m.rev !== w.menu) { waitFor = null; return refresh() }
+    } catch (e) {}
+  }
+  if (waitFor === w) followT = setTimeout(followStep, 500)
 }
 
 // ---- loading -------------------------------------------------------------------------------------------------------
@@ -123,7 +145,8 @@ function wantRoms(n) {
 }
 function editor(n) {
   const i = index(n.id)
-  return `<div class="tools">${btn('rename', 'Rename', n.id)}${btn('up', '↑ Up', n.id, '', i <= 0)}${btn('down', '↓ Down', n.id, '', i === S.menu.entries.length - 1)}</div>
+  return `<div class="tools">${btn('cfgmanage', 'Configs and settings', n.id)}</div>
+ <div class="tools">${btn('rename', 'Rename', n.id)}${btn('up', '↑ Up', n.id, '', i <= 0)}${btn('down', '↓ Down', n.id, '', i === S.menu.entries.length - 1)}</div>
  <div class="tools">${btn('default', S.menu.def === n.id ? 'Clear default' : 'Set as default', n.id)}${btn('remove', 'Remove', n.id, 'warn')}</div>`
 }
 
@@ -195,18 +218,86 @@ function render() {
 // ---- dialogs -----------------------------------------------------------------------------------------------------
 function modal(heading, body, okLabel, done) {
   dialog.innerHTML = `<form><h2>${esc(heading)}</h2>${body}<div class="tools"><button type="button" data-a="close">Cancel</button><button class="primary">${okLabel}</button></div></form>`
+  dialog.className = ''
   dialog.querySelector('form').onsubmit = e => { e.preventDefault(); const f = dialog.querySelector('input'); const v = f ? f.value : ''; dialog.close(); done(v) }
-  dialog.showModal()
+  if (!dialog.open) dialog.showModal()
   dialog.querySelector('input')?.focus()
 }
 dialog.addEventListener('close', () => { dialog.className = ''; render() })
 
-function startWith(n) {
+// ---- configs of a core (F1: start with one; F7: manage them) and the settings editor ----------------------------------------------------------------
+// The files are the core's own (<core folder>/configs/<name>.cfg, 4.11); the host checks every name and every value, the page shows what it answers.
+const pause = ms => new Promise(f => setTimeout(f, ms))
+async function configs(id, mode) {
+  const n = entry(id)
+  if (!n) return
+  S.cfgId = id; S.cfgMode = mode
+  let c
+  try { c = await get('/v1/web/configs?id=' + encodeURIComponent(id)) } catch (e) { return fail(e) }
+  S.cfg = c
+  const edit = mode === 'edit'
+  const rows = c.names.map(x => `<div class="row pad"><span>${esc(x.n)}${x.n === c.auto ? '<span class="tag">Auto</span>' : ''}${x.legacy ? ' <small>media only</small>' : ''}</span><div class="tools">${edit
+    ? btn('cfgauto', x.n === c.auto ? 'Clear auto' : 'Make auto', x.n, 'start') + btn('cfgedit', 'Settings', x.n, 'start', x.legacy) + btn('cfgrename', 'Rename', x.n, 'start') + btn('cfgdelete', 'Delete', x.n, 'start warn')
+    : btn('once', '▶ Start', id + '\ncfg:' + x.n, 'start')}</div></div>`).join('')
   dialog.className = 'manager'
-  dialog.innerHTML = `<h2>Start ${esc(n.name)} with</h2>${row('Its auto config, or none if it has none', btn('once', '▶ Start', n.id + '\nauto', 'start'))}
- ${row('No config, for this start only', btn('once', '▶ Start', n.id + '\nnone', 'start'))}
- <p class="meta">The auto config is not changed. Named configs are listed on the board (F7).</p><div class="tools">${btn('close', 'Cancel')}</div>`
-  dialog.showModal()
+  dialog.innerHTML = `<h2>${edit ? 'Configs of ' + esc(n.name) : 'Start ' + esc(n.name) + ' with'}</h2>
+ ${edit ? '' : row('Its auto config, or none if it has none', btn('once', '▶ Start', id + '\nauto', 'start')) + row('No config, for this start only', btn('once', '▶ Start', id + '\nnone', 'start'))}
+ ${c.firmware ? '<p class="meta">A firmware file has no configs.</p>' : rows || '<p class="meta">This core has no configs yet.</p>'}
+ ${edit && !c.firmware ? `<div class="row pad"><span>Saved settings of the core${c.saved ? '' : ' <small>(none yet)</small>'}</span><div class="tools">${btn('cfgedit', 'Settings', '', 'start')}${btn('cfgcreate', 'New config from them', '', 'start', !c.saved)}</div></div>` : ''}
+ <p class="meta">${edit ? 'A config is a full copy of the core settings and its media. At most ' + c.max + ' per core. A start with a config does not change the saved settings.' : 'The auto config is not changed by a start from here.'}</p>
+ <div class="tools">${btn('close', 'Close')}</div>`
+  if (!dialog.open) dialog.showModal()
+}
+async function cfgDo(item, args, ok) {                          // a change of the configs: the answer, then the list again
+  const r = await act(item, { id: S.cfgId, ...args }, ok)
+  await pause(300)
+  if (S.cfgId && !S.error) configs(S.cfgId, S.cfgMode)
+  return r
+}
+
+async function settingsEditor(cfg) {
+  const E = S.ed = { cfg, rows: [], edits: {}, ro: '', known: true, why: '' }
+  dialog.className = 'manager'
+  dialog.innerHTML = '<h2>Loading settings…</h2>'
+  if (!dialog.open) dialog.showModal()
+  try {
+    for (let from = 0, guard = 0; guard < 60; guard++) {        // the host answers in pieces that fit its buffer: `next` is where the next one starts
+      const x = await get('/v1/web/cset?id=' + encodeURIComponent(S.cfgId) + '&config=' + encodeURIComponent(cfg) + '&from=' + from)
+      if (!x.known) { E.known = false; E.why = x.why; break }
+      E.ro = x.ro; E.rows.push(...x.cset.settings)
+      if (!x.cset.next) break
+      from = x.cset.next
+    }
+  } catch (e) { fail(e); return configs(S.cfgId, 'edit') }
+  drawEditor()
+}
+function drawEditor() {
+  const E = S.ed, n = entry(S.cfgId)
+  const groups = {}
+  for (const r of E.rows) (groups[r.group || 'Settings'] ||= []).push(r)
+  const note = r => (r.when === 'reset' ? 'Takes effect at the next reset of the core. ' : '') + (r.host ? 'While nothing is saved, the host\'s ' + r.host + ' setting applies. ' : '') + (r.edit ? '' : r.why)
+  const field = r => {
+    const cur = E.edits[r.key] ?? (r.kind === 'choice' ? (r.cur >= 0 ? r.values[r.cur] : null) : r.value)
+    if (r.kind === 'secret') return '<span>Set</span>'
+    if (!r.edit) return `<span>${esc(r.kind === 'choice' ? (r.cur >= 0 ? r.values[r.cur] : r.raw) : r.value) || '—'}</span>`
+    if (r.kind === 'choice') return `<select data-k="${esc(r.key)}" aria-label="${esc(r.label)}">${r.cur < 0 ? `<option value="" selected disabled>${esc(r.raw)} (not a choice)</option>` : ''}${r.values.map((v, i) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(v)}${i === r.def ? ' (default)' : ''}</option>`).join('')}</select>`
+    return `<input data-k="${esc(r.key)}" aria-label="${esc(r.label)}" maxlength="${r.max}" value="${esc(cur)}">`
+  }
+  dialog.innerHTML = `<h2>${esc(n?.name || '')} · ${E.cfg ? 'config ' + esc(E.cfg) : 'saved settings'}</h2>` + (!E.known ? `<p class="meta">${esc(E.why)}</p>` : E.ro ? `<p class="warn">${esc(E.ro)}</p>` : '') +
+    (E.known && !E.rows.length ? '<p class="meta">This core describes no settings.</p>' : '') +
+    Object.entries(groups).map(([g, rs]) => `<div class="label">${esc(g)}</div>${rs.map(r => `<div class="row pad"><span>${esc(r.label)}${r.saved || E.edits[r.key] !== undefined ? '' : ' <small>(default)</small>'}<div class="meta">${esc(note(r))}</div></span>${field(r)}</div>`).join('')}`).join('') +
+    `<div class="tools">${btn('cfgsave', 'Save', '', 'primary', true)}${btn('cfgback', 'Cancel')}</div>`
+}
+async function saveEdits() {
+  const E = S.ed, keys = Object.keys(E.edits)
+  let bad = 0
+  for (const key of keys) {
+    const r = await op('web.cfg.set', { id: S.cfgId, config: E.cfg, key, value: E.edits[key] }).catch(e => ({ r: 'bad', why: e.why }))
+    if (r.r !== 'taken') { toast(key + ': ' + (r.why || r.r)); bad++; break }
+  }
+  if (!bad) toast(keys.length + (keys.length === 1 ? ' setting saved' : ' settings saved'))
+  await pause(300)
+  settingsEditor(E.cfg)
 }
 
 async function start(n, cfg) {
@@ -235,8 +326,16 @@ function action(a, n, el) {
     case 'yes': case 'no': return answer(n, a).catch(fail)
     case 'cancel': return call('POST', '/v1/ui/intent', { do: 'cancel', job: n }).catch(fail)
     case 'start': S.sel = n; return start(e)
-    case 'configs': S.sel = n; return startWith(e)
-    case 'once': { dialog.close(); const [id, c] = n.split('\n'); return start(entry(id), c === 'auto' ? undefined : '') }
+    case 'configs': S.sel = n; return configs(n, 'start')
+    case 'once': { dialog.close(); const [id, c] = n.split('\n'); return start(entry(id), c === 'auto' ? undefined : c === 'none' ? '' : c.slice(4)) }
+    case 'cfgauto': return cfgDo('web.cfg.auto', { name: n === S.cfg.auto ? '' : n }, n === S.cfg.auto ? 'Auto config cleared' : 'Auto config set')
+    case 'cfgrename': return modal('Rename config ' + n, `<input aria-label="New name" required maxlength="32" value="${esc(n)}">`, 'Rename', v => v.trim() && cfgDo('web.cfg.rename', { name: n, to: v.trim() }, 'Renamed'))
+    case 'cfgdelete': dialog.close(); return act('web.cfg.delete', { id: S.cfgId, name: n }, 'Waiting for your answer')
+    case 'cfgcreate': return modal('New config from the saved settings', '<input aria-label="Config name" required maxlength="32">', 'Create', v => v.trim() && cfgDo('web.cfg.create', { name: v.trim(), from: '' }, 'Config created'))
+    case 'cfgedit': return settingsEditor(n)
+    case 'cfgback': return S.ed && S.cfgMode === 'edit' ? configs(S.cfgId, 'edit') : dialog.close()
+    case 'cfgsave': return saveEdits()
+    case 'cfgmanage': S.sel = n; return configs(n, 'edit')
     case 'up': case 'down': { const i = index(n), t = S.menu.entries[i + (a === 'up' ? -1 : 1)]; if (t) { S.sel = n; return move(n, t.id, a === 'down') } return }
     case 'rename': if (e) return modal('Rename machine', `<input aria-label="Machine name" required maxlength="47" pattern="[^|]+" value="${esc(e.name)}">`, 'Save', v => v.trim() && act('web.menu.rename', { id: n, name: v.trim(), rev: S.menu.rev }, 'Name saved'))
       return modal('Rename ' + base(n), `<input aria-label="New name" required maxlength="255" value="${esc(base(n))}">`, 'Rename', v => v.trim() && act('web.fs.rename', { path: n, name: v.trim() }, 'Renamed'))
@@ -252,7 +351,7 @@ function action(a, n, el) {
     case 'addmenu': return act('web.menu.add', { path: n }, 'Adding to the boot menu…')
     case 'regread': S.regRead = true; S.reg = null; render(); return refresh()
     case 'reginstall': case 'regdown': case 'regremove': case 'regall': return P.regAct(H, a, n)
-    case 'report': case 'powercycle': case 'poweroff': case 'revoke': case 'setgo': case 'setval': case 'hostupdate': return P.sysAct(H, a, n)
+    case 'report': case 'powercycle': case 'poweroff': case 'revoke': case 'setgo': case 'setprev': case 'setval': case 'hostupdate': case 'systab': return P.sysAct(H, a, n)
   }
 }
 function go(t, n) {
@@ -277,9 +376,9 @@ async function more() {
 }
 async function saveAs(url, name) {
   try {
-    const r = await fetch(url, { headers: { 'X-Trx-Token': net.token } })
+    const [r, b] = await queued(async () => { const x = await fetch(url, { headers: { 'X-Trx-Token': net.token } }); return [x, x.ok ? await x.blob() : null] })
     if (!r.ok) throw { status: r.status, why: 'The host refused the download (' + r.status + ').' }
-    const b = await r.blob(), a = document.createElement('a')
+    const a = document.createElement('a')
     a.href = URL.createObjectURL(b); a.download = name; a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 30000)
   } catch (e) { fail(e) }
@@ -324,6 +423,12 @@ document.oninput = e => {
 }
 document.onchange = e => {
   const { id, value } = e.target
+  if (e.target.dataset.k !== undefined && S.ed) {
+    const r = S.ed.rows.find(x => x.key === e.target.dataset.k), orig = r.kind === 'choice' ? (r.cur >= 0 ? r.values[r.cur] : '') : r.value
+    if (value === orig) delete S.ed.edits[r.key]; else S.ed.edits[r.key] = value
+    const b = dialog.querySelector('[data-a=cfgsave]'); if (b) b.disabled = !Object.keys(S.ed.edits).length
+    return
+  }
   if (id === 'upload') return uploads([...e.target.files])
   if (id === 'txu') return e.target.files[0] && hostUpdate(e.target.files[0])
   if (id === 'regfilter') { S.regFilter = value; return render() }
@@ -386,7 +491,7 @@ on('conn', ({ was, now }) => { if (now === 'online') { if (was === 'away') toast
 on('hello', () => render())
 on('auth', () => { S.menu = S.vols = S.list = null; if (net.token) refresh(); render() })
 on('grant', () => render())
-on('snap', m => { if (!dialog.open && m.rev !== lastRev) { lastRev = m.rev; later() } render(); poll() })
+on('snap', m => { if (m.rev !== lastRev) { lastRev = m.rev; if (waitFor && waitFor.menu === null) { waitFor = null; refresh() } else if (!dialog.open) later() } render(); poll() })
 on('toast', m => toast(m.text))
 on('closed', () => later())
 document.addEventListener('visibilitychange', () => { if (!document.hidden) probe() })

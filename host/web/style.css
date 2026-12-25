@@ -137,3 +137,5 @@ a{color:var(--violet)}
 .panel.q{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 22px;margin:14px 0;border-top:2px solid var(--cyan);flex-wrap:wrap}
 progress{flex:1;min-width:120px;accent-color:var(--violet)}
 .plain{padding:0 2px;font-size:inherit;color:var(--cyan)}
+.systabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}.systabs button.active{border-color:var(--violet);color:white;background:#202440}
+.manager .label{margin:16px 0 4px}.manager select{width:52%}
