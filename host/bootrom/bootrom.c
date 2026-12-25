@@ -241,21 +241,10 @@ static uint32_t flash_word_be(void)
 
 /* The AXSS (USR_ACCESS) value the bitstream in flash writes, if any: find the
    sync word in the first 4 KB, walk the packets, skip long data by a new read
-   behind it, nowhere past `limit` (the application's address: the whole bitstream slot and the recovery area of this part). 1 when found. */
-#if TRX_FASTSTART
-static int flash_axss(uint32_t *val, uint32_t limit)
-#define STAMP_PACKETS 262144
-#else
-/* A core's ROM (TRX_FASTSTART 0) keeps its bytes of before the 100T: it never boots from flash (IPROG, a stamp that is not the host's, the boot
-   magic), so the walk stops at the 50T application address on either part and the 65536 packets bound stays; the stamp of a 100T bitstream is not
-   found, which is a mismatch like any other. A change here moves the gateware key of every core. */
+   behind it, nowhere past 0x220000 on either part (the stamp is in the header). 1 when found. */
 static int flash_axss(uint32_t *val)
-#define STAMP_PACKETS 65536
-#endif
 {
-#if !TRX_FASTSTART
-    const uint32_t limit = 0x220000;
-#endif
+    const uint32_t limit = FLASH_APPL_50T;
     uint32_t sh = 0;
     int found = 0;
 
@@ -266,8 +255,8 @@ static int flash_axss(uint32_t *val)
         sh = (sh << 8) | SPI_FLASH_DATA;
         flash_pos++;
     }
-    /* a compressed 50T bitstream has some 9000 packets (MFWR) before DESYNC; a 100T one has not been counted: the bound leaves room */
-    for (int32_t n = 0; n < STAMP_PACKETS && flash_pos < limit; n++) {
+    /* a compressed 50T bitstream has some 9000 packets (MFWR) before DESYNC, the 100T diag one 11579 (measured); Vivado writes USR_ACCESS in the header (packet 12) */
+    for (int32_t n = 0; n < 65536 && flash_pos < limit; n++) {
         uint32_t w = flash_word_be();
         uint32_t count;
         if ((w >> 29) == 1) {
@@ -829,11 +818,7 @@ int main(void)
         build = TRX_BUILD(0) | ((uint32_t)TRX_BUILD(1) << 8) |
                 ((uint32_t)TRX_BUILD(2) << 16) | ((uint32_t)TRX_BUILD(3) << 24);
     appl_addr = appl;
-#if TRX_FASTSTART
-    found = flash_axss(&axss, appl);
-#else
     found = flash_axss(&axss);
-#endif
     RES(R_STATUS) = 0;
     RES(R_SOURCE) = 0;
     RES(R_BUILD) = build;

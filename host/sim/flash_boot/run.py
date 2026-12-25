@@ -435,9 +435,11 @@ def main():
         stopped(r, 4)
 
     # ---- T53 8.4 P2 (S7): the boot ROM on a 100T. Type 3 = capability bits 29:28 set (0x35C40222): application 0x3C0000 with 0x1C0000 bytes, record 0x3BF000,
-    # recovery program 0x380000; the stamp walk covers the bitstream of that part (here 0x250000 bytes, past the 50T application address 0x220000).
+    # recovery program 0x380000; the stamp walk is the same on both parts (it stops at 0x220000, 65536 packets: Vivado writes USR_ACCESS in the header, packet 12 of the
+    # 100T diag bitstream), so the bitstream here is 0x250000 bytes long with the stamp early.
     caps100 = 0x35C40222
-    big_bit = bitstream(BUILD, "after", frames=0x250000 // 4)
+    big_bit = bitstream(BUILD, "before", frames=0x250000 // 4)
+    late_bit = bitstream(BUILD, "after", frames=0x250000 // 4)
     assert 0x230000 < len(big_bit) < 0x380000
 
     @case
@@ -445,14 +447,14 @@ def main():
         r = run("match_100t", _flash(big_bit, foreign_a, rec_a, recovery, appl=0x3C0000), caps=caps100, max_us=60000)
         common("match_100t", r, 1, 1)
         check("", r["marker"] == MARK_FLASH, f"the application at 0x3C0000 ran (marker {r['marker']:08X})")
-        check("", r["res"][10] & 1 == 1 and r["res"][9] == BUILD, f"the stamp {r['res'][9]:08X} was found past 0x220000 (flags {r['res'][10]})")
+        check("", r["res"][10] & 1 == 1 and r["res"][9] == BUILD, f"the stamp {r['res'][9]:08X} was found in the header of a bitstream longer than 0x220000 (flags {r['res'][10]})")
         g = r["guard"]
         check("", g[G_VERDICT] == 1 and g[G_REC_CRC] == zlib.crc32(foreign_a), "the record 0x1000 below the application matches")
 
     @case
-    def walk_50t_stops():
-        # the control: the same flash read as a 50T (type 2) stops its walk at 0x220000, finds no stamp and never boots
-        r = run("walk_50t_stops", _flash(big_bit, foreign_a, rec_a, recovery, appl=0x3C0000), max_us=60000)
+    def walk_stops_at_220000():
+        # the control: a stamp written behind the data (not what Vivado does) lies past 0x220000, the walk stops there on either part: no stamp, no boot
+        r = run("walk_stops_at_220000", _flash(late_bit, foreign_a, rec_a, recovery, appl=0x3C0000), caps=caps100, max_us=60000)
         check("", r["res"][10] & 1 == 0 and r["marker"] == 0, f"no stamp found, no boot (flags {r['res'][10]}, marker {r['marker']:08X})")
 
     @case
