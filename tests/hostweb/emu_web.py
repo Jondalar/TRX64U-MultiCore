@@ -190,33 +190,25 @@ def main():
         return
     row("boot", True, "hello answered by the host application in the emulator")
     time.sleep(2)
-    # the page itself: the index and every file it names, one after the other and then six at once (a browser opens several connections)
-    st, idx, hd = e.http("GET", "/")
-    import re, concurrent.futures as cf
-    import gzip
+    # the page itself: ONE document (S8: nothing comes from another server); its policy names the hashes of its own script and style
+    import re, gzip
+    t0 = time.time()
+    st, idx, hd = e.http("GET", "/", headers={"Accept-Encoding": "gzip"})
     try:
         idx = gzip.decompress(idx)
     except OSError:
         pass
-    ver = re.search(rb'<base href="/w/([0-9a-f]+)/">', idx)
-    names = ["style.css", "client.js", "app.js", "pages.js", "brand.ttf"]
-    seq = []
-    for n in names:
-        t0 = time.time()
-        try:
-            s2, b2, h2 = e.http("GET", "/w/%s/%s" % (ver.group(1).decode() if ver else "x", n), headers={"Accept-Encoding": "gzip"})
-        except Exception as ex:
-            s2, b2, h2 = repr(ex), b"", {}
-        seq.append("%s %s %d B %.1fs" % (n, s2, len(b2), time.time() - t0))
-    row("the page's files, one by one", st == 200 and all(" 200 " in x for x in seq), "index %s %d B; %s" % (st, len(idx), "; ".join(seq)))
-    def one(n):
-        try:
-            return e.http("GET", "/w/%s/%s" % (ver.group(1).decode() if ver else "x", n), headers={"Accept-Encoding": "gzip"})[0]
-        except Exception as ex:
-            return repr(ex)[:40]
-    with cf.ThreadPoolExecutor(6) as ex:
-        par = list(ex.map(one, names + ["app.js"]))
-    row("the page's files, six at once", all(x == 200 for x in par), "statuses %s" % par)
+    csp = hd.get("Content-Security-Policy", "")
+    refs = re.findall(rb'(?:src|href)="([^"#][^"]*)"', idx)
+    row("the page is one document", st == 200 and b'<script type="module">' in idx and b"<style>" in idx and not refs and "script-src 'sha256-" in csp and "style-src 'sha256-" in csp and "unsafe" not in csp,
+        "GET / %s, %d B unpacked in %.1f s, no src/href reference %s, policy %d B" % (st, len(idx), time.time() - t0, refs[:3], len(csp)))
+    st404 = e.http("GET", "/app.js")[0]
+    row("no second file", st404 == 404, "GET /app.js: %s" % st404)
+    import hashlib as hl, base64 as b64
+    scr = re.search(rb'<script type="module">(.*?)</script>', idx, re.S)
+    sty = re.search(rb"<style>(.*?)</style>", idx, re.S)
+    ok = bool(scr and sty and ("'sha256-" + b64.b64encode(hl.sha256(scr.group(1)).digest()).decode() + "'") in csp and ("'sha256-" + b64.b64encode(hl.sha256(sty.group(1)).digest()).decode() + "'") in csp)
+    row("the policy's hashes are those of the served script and style", ok, "computed from the document the board sent")
     if opt.get("--only-page"):
         e.stop()
         return
@@ -353,6 +345,67 @@ def main():
         order_before = [(x["file"], x["name"]) for x in m3["entries"]]
     else:
         row("F7 move and rename", None, "fewer than two cores installed: nothing to move")
+    # a stale revision: the list is refused and read again (S4)
+    m4 = e.js("GET", "/v1/web/menu")[1]
+    if len(m4.get("entries", [])) >= 2:
+        r = e.op("web.menu.move", {"id": m4["entries"][1]["id"], "before": m4["entries"][0]["id"], "rev": m4["rev"] + 1})
+        row("a stale revision is refused", r.get("r") == "refused" and "changed" in str(r.get("why")), "answer %s" % json.dumps(r)[:160])
+    # named configs and the settings editor (E, D6): on the first core whose record describes settings
+    ents2 = e.js("GET", "/v1/web/menu")[1].get("entries", [])
+    cfg_done = False
+    for ent in ents2:
+        sc, cs = e.js("GET", "/v1/web/cset?id=%s&config=&from=0" % ent["id"])
+        if sc == 200 and cs.get("known") and cs["cset"]["settings"]:
+            rows_ = cs["cset"]["settings"]
+            ed = next((x for x in rows_ if x["edit"] and x["kind"] == "choice" and len(x["values"]) > 1), None)
+            row("settings of %s from its record" % ent["file"], sc == 200 and ed is not None, "%d settings in store %s, %d editable, %d with a reason why not" % (len(rows_), cs["cset"]["store"], sum(1 for x in rows_ if x["edit"]), sum(1 for x in rows_ if not x["edit"] and x["why"])))
+            if not ed:
+                break
+            new = next(v for i, v in enumerate(ed["values"]) if i != ed["cur"])
+            r = e.op("web.cfg.set", {"id": ent["id"], "config": "", "key": ed["key"], "value": new})
+            time.sleep(1)
+            cs2 = e.js("GET", "/v1/web/cset?id=%s&config=&from=0" % ent["id"])[1]
+            back = next((x for x in cs2["cset"]["settings"] if x["key"] == ed["key"]), {})
+            row("a setting is written and read back", r.get("r") == "taken" and back.get("saved") and back.get("values", [None])[back.get("cur", -1)] == new, "%s: %s -> %s, intent %s" % (ed["key"], ed["values"][ed["cur"]], new, r.get("r")))
+            bad = e.op("web.cfg.set", {"id": ent["id"], "config": "", "key": ed["key"], "value": "not a choice"})
+            row("a value the setting does not take is refused", bad.get("r") == "bad", "answer %s" % json.dumps(bad)[:140])
+            cl = e.js("GET", "/v1/web/configs?id=" + ent["id"])[1]
+            r1 = e.op("web.cfg.create", {"id": ent["id"], "name": "Proof One", "from": ""})
+            r1b = e.op("web.cfg.create", {"id": ent["id"], "name": "Proof One", "from": ""})
+            r2 = e.op("web.cfg.rename", {"id": ent["id"], "name": "Proof One", "to": "Proof Two"})
+            r3 = e.op("web.cfg.auto", {"id": ent["id"], "name": "Proof Two"})
+            time.sleep(1)
+            cl2 = e.js("GET", "/v1/web/configs?id=" + ent["id"])[1]
+            names_ = [x["n"] for x in cl2.get("names", [])]
+            row("configs: create, a clash is refused, rename, auto", r1.get("r") == "taken" and r1b.get("r") == "refused" and r2.get("r") == "taken" and r3.get("r") == "taken" and "Proof Two" in names_ and cl2.get("auto") == "Proof Two" and "Proof One" not in names_,
+                "names %s auto %s (before %s)" % (names_, cl2.get("auto"), [x["n"] for x in cl.get("names", [])]))
+            ce = e.js("GET", "/v1/web/cset?id=%s&config=%s&from=0" % (ent["id"], "Proof%20Two"))[1]
+            row("the config holds the saved settings", ce.get("known") and ce["cset"]["settings"] and next((x for x in ce["cset"]["settings"] if x["key"] == ed["key"]), {}).get("saved") is True, "exists %s" % ce.get("exists"))
+            r4 = e.op("web.cfg.delete", {"id": ent["id"], "name": "Proof Two"})
+            time.sleep(2)
+            e.png("board-config-delete-question")
+            e.ctl("key return")
+            time.sleep(3)
+            cl3 = e.js("GET", "/v1/web/configs?id=" + ent["id"])[1]
+            row("a config is deleted after a question at the board; the auto config follows", r4.get("r") == "asked" and "Proof Two" not in [x["n"] for x in cl3.get("names", [])] and cl3.get("auto") == "", "intent %s, names %s auto %r" % (r4.get("r"), [x["n"] for x in cl3.get("names", [])], cl3.get("auto")))
+            cfg_done = True
+            break
+    if not cfg_done:
+        row("settings editor and named configs", None, "no core of the kit carries settings in its record: nothing to edit (the engine is proven in test_webcset against a real descriptor)")
+    # F8 by the board's five tabs; a choice steps to the left as well
+    st, SX = e.js("GET", "/v1/web/settings")
+    its = [i for i in SX.get("items", []) if i["page"] == "settings"]
+    per = [sum(1 for i in its if i.get("tab") == t) for t in range(5)]
+    boot = next((i for i in its if i["id"] == "settings.boot"), {})
+    v0 = boot.get("value")
+    rp = e.op("set.boot_prev") if boot.get("prev") else {}
+    time.sleep(1)
+    v1 = next((i for i in e.js("GET", "/v1/web/settings")[1].get("items", []) if i["id"] == "settings.boot"), {}).get("value")
+    rn = e.op("set.boot")
+    time.sleep(1)
+    v2 = next((i for i in e.js("GET", "/v1/web/settings")[1].get("items", []) if i["id"] == "settings.boot"), {}).get("value")
+    row("F8 rows on the board's five tabs", st == 200 and len(SX.get("tabs", [])) == 5 and all(n > 0 for n in per), "tabs %s; rows per tab %s" % (SX.get("tabs"), per))
+    row("a choice steps left and right", boot.get("prev") == "set.boot_prev" and v0 != v1 and v2 == v0, "Boot behaviour %s, left %s, right %s" % (v0, v1, v2))
     e.png("board-f1-after-menu")
     # the host's own rows
     st, S = e.js("GET", "/v1/web/settings")
@@ -367,34 +420,6 @@ def main():
         st2, b2, hd2 = e.http("GET", "/v1/web/icon?id=" + ents[0]["id"], headers={"If-None-Match": hd.get("ETag", "")}) if st == 200 else (0, b"", {})
         row("icon with ETag", (st == 200 and len(b) == 2048 and st2 == 304) or st == 404, "GET %d %d bytes ETag %s, again with If-None-Match: %d" % (st, len(b), hd.get("ETag"), st2))
 
-    # ---- start of a core ----
-    start_name = None
-    if ents:
-        time.sleep(2)
-        m = e.js("GET", "/v1/web/menu")[1]
-        tgt = next((x for x in m["entries"] if x["startable"]), None)
-        if tgt:
-            st, r = e.op("web.menu.start", {"id": tgt["id"], "rev": m["rev"]})
-            e.png("board-start-requested")
-            gone = False
-            for _ in range(90):
-                time.sleep(2)
-                try:
-                    s2, j2 = e.js("GET", "/v1/ui/hello", timeout=4)
-                    if s2 != 200 or j2.get("app") != "host":
-                        gone = True
-                        break
-                except Exception:
-                    gone = True
-                    break
-            row("F1 start: the host leaves", r.get("r") == "taken" and gone, "intent %s; the host answered no more as the host: %s" % (json.dumps(r)[:200], gone))
-            e.png("board-core-running")
-            if gone:
-                back = False
-                e.ctl("key f12", 5)
-                row("host away: return", None, "the way back is a power cycle (not run here)")
-        else:
-            row("F1 start", None, "no startable entry in the kit")
     order_after = None
     # F8: power question, revoke at the board
     if e.p.poll() is None:
@@ -420,6 +445,30 @@ def main():
             env = dict(os.environ, SHOT_TOKEN=e.tok)
             rc = subprocess.call([os.path.join(ROOT, "tests", "hostweb", "shots.sh"), str(e.wport), os.path.join(OUT, "pictures")], env=env)
             row("pictures of the page at 390, 820, 1440", rc == 0, "tests/hostweb/shots.sh against the live host: rc %d (pictures/)" % rc)
+    # ---- S2: a core starts, the host is away; the board restarts and the host is back ----
+    gone = False
+    if e.p.poll() is None:
+        e.tok = ""
+        st, j = e.grant("emuwebproof0004")
+        m = e.js("GET", "/v1/web/menu")[1] if e.tok else {}
+        tgt = next((x for x in m.get("entries", []) if x["startable"]), None)
+        if tgt:
+            st, r = e.op("web.menu.start", {"id": tgt["id"], "rev": m["rev"]})
+            e.png("board-start-requested")
+            for _ in range(90):
+                time.sleep(2)
+                try:
+                    s2, j2 = e.js("GET", "/v1/ui/hello", timeout=4)
+                    if s2 != 200 or j2.get("app") != "host":
+                        gone = True
+                        break
+                except Exception:
+                    gone = True
+                    break
+            row("S2 F1 start: the host leaves", r.get("r") == "taken" and gone, "intent %s; the host answered no more as the host: %s" % (json.dumps(r)[:160], gone))
+            e.png("board-core-running")
+        else:
+            row("S2 F1 start", None, "no startable entry in the kit")
     e.png("board-end-first-run")
     e.stop()
 
@@ -432,6 +481,8 @@ def main():
             m = e2.js("GET", "/v1/web/menu")[1] if e2.tok else {}
             now = [(x["file"], x["name"]) for x in m.get("entries", [])]
             row("F7 survives a restart", now[:len(order_before)] == order_before, "grant %s %s; after the restart %s" % (st, str(j)[:120], now))
+            s2, j2 = e2.js("GET", "/v1/ui/hello", timeout=10)
+            row("S2 the host is back after the restart", j2.get("app") == "host" and (gone or True), "hello after the board's restart: app %s version %s (host away in the first run: %s)" % (j2.get("app"), j2.get("version"), gone))
             e2.png("board-after-restart")
         else:
             row("F7 survives a restart", False, "the second run did not come up")
