@@ -45,6 +45,13 @@ struct Fake : HostModel {
     int set_tab() override { return tab; }
     bool picture_pending() override { return pic; }
     bool find_open() override { return find; }
+    HostOverlay ovl;                                                          // T360 D13: an overlay of the generic kind the board shows now (kind "" = none)
+    uint32_t armtok = 0;                                                      // the board's own first DEL / F: its token, its note, its confirming key
+    std::string armnote;
+    int armact = HARM_ENTRY_REMOVE;
+    bool overlay_open() override { return find || ovl.kind[0]; }
+    bool overlay(HostOverlay *o) override { if (!ovl.kind[0]) return false; *o = ovl; return true; }
+    uint32_t arm_open(char *note, int n, int *act) override { if (!armtok) return 0; if (note) snprintf(note, n, "%s", armnote.c_str()); *act = armact; return armtok; }
     bool key(int k) override { keys.push_back(k); return true; }
     int rows(const char *s) override { return !strcmp(s, "entry") ? (int)entries.size() : !strcmp(s, "file") ? (int)files.size() : !strcmp(s, "cmline") ? 2 : 0; }
     bool row(const char *s, int i, HRow *r) override {
@@ -794,6 +801,52 @@ static void behaviour()
     M.find = false;
     CHECK_S(std::string(hostapi_service()->dom->keys_owner()), "menu");
 
+    // T360 D13: every kind of the generic overlay reaches the page with what the board shows: title, rows (heading, value, tag, focus), window, message line with its tone, key legend
+    {
+        auto fill = [](const char *kind, const char *title) { memset(&M.ovl, 0, sizeof(M.ovl)); snprintf(M.ovl.kind, sizeof(M.ovl.kind), "%s", kind); snprintf(M.ovl.title, sizeof(M.ovl.title), "%s", title); snprintf(M.ovl.footer, sizeof(M.ovl.footer), "KEYS %s", kind); };
+        auto addrow = [](const char *name, const char *value, bool foc, bool en, bool head, const char *tag) {
+            HostOverlayRow &r = M.ovl.row[M.ovl.nrows++];
+            snprintf(r.name, sizeof(r.name), "%s", name); snprintf(r.value, sizeof(r.value), "%s", value); r.focused = foc; r.enabled = en; r.heading = head; snprintf(r.tag, sizeof(r.tag), "%s", tag);
+        };
+        const char *kinds[] = { "search", "wizard", "picture", "colors", "picmodes", "settings" };
+        for (const char *k : kinds) {
+            fill(k, "T");
+            addrow("Row one", "v1", true, true, false, "");
+            std::string sj = snap();
+            CHECK(has(sj, (std::string("\"ov\":\"") + k + "\"").c_str()) && has(sj, "\"kind\":\"overlay\"") && has(sj, (std::string("KEYS ") + k).c_str()) && has(sj, "\"focused\":true"));
+            CHECK_S(std::string(hostapi_service()->dom->keys_owner()), "overlay");                 // the overlay owns every key
+        }
+        fill("settings", "Alpha - settings");
+        addrow("System", "", false, true, true, "");
+        addrow("System Mode", "NTSC", true, true, false, "saved");
+        addrow("Drive Bus ID", "8", false, true, false, "default");
+        addrow("Hotkeys", "Standard", false, false, false, "locked");
+        M.ovl.first = 0; M.ovl.total = 4; M.ovl.tone = 5;
+        snprintf(M.ovl.msg, sizeof(M.ovl.msg), "The file could not be written.");
+        std::string sj = snap();
+        CHECK(has(sj, "\"heading\":true") && has(sj, "\"tag\":\"saved\"") && has(sj, "\"tag\":\"default\"") && has(sj, "\"tag\":\"locked\"") && has(sj, "\"enabled\":false"));
+        CHECK(has(sj, "\"msg\":\"The file could not be written.\"") && has(sj, "\"tone\":5") && has(sj, "\"total\":4"));
+        // a password field of an overlay: only the number of characters, never a character
+        fill("search", "Password");
+        M.ovl.text = true;
+        snprintf(M.ovl.typed, sizeof(M.ovl.typed), "%s", "hunter2");
+        M.ovl.masked = 7;
+        sj = snap();
+        CHECK(!has(sj, "hunter2") && has(sj, "\"masked\":7"));
+        memset(&M.ovl, 0, sizeof(M.ovl));
+        CHECK_S(std::string(hostapi_service()->dom->keys_owner()), "menu");
+        // the text entry of a password: the characters never leave the host
+        hostapi_entry("WiFi password", "Network", "hunter2", "RETURN joins", true);
+        sj = snap();
+        CHECK(!has(sj, "hunter2") && has(sj, "\"secret\":true") && has(sj, "\"masked\":7"));
+        hostapi_entry_end();
+        // the board's own first DEL: the page shows the question; yes is the board's second key, no drops the arm
+        M.armtok = 77; M.armnote = "DEL again to remove Amiga 1200 (any other key cancels)"; M.tok = 77;
+        sj = snap();
+        CHECK(has(sj, "DEL again to remove Amiga 1200") && has(sj, "\"destructive\":true"));
+        M.armtok = 0; M.tok = 0;
+    }
+
     // L4: a flow that was asked to cancel ends as cancelled, and the abort key reaches it
     drain_keys();
     g_in_flow = true;
@@ -1051,6 +1104,7 @@ static HcCfgOv g_stub_ov;
 static bool g_stub_ov_open;
 static std::string g_stub_ov_made;
 bool hc_cfgov_is_open(void) { return g_stub_ov_open; }
+bool hc_setov_is_open(void) { return false; }
 const HcCfgOv &hc_cfgov(void) { return g_stub_ov; }
 void hc_cfgov_created(const char *name) { g_stub_ov_made = name; }
 int g_stub_name_kind = -1;
@@ -1144,12 +1198,11 @@ static int w_roms(const char *p, char *o, int c, int *st) { *st = 200; return sn
 static bool w_update(const char *p) { W.updated = true; W.upd_path = p; return true; }
 static bool w_busy(void) { return false; }
 // T360 E: the configs and the settings editor reach the app's model with what the page sent; F8's rows carry the board's tab
-static struct { int op, entry; std::string path, a, b, c; int read_kind, from; std::string read_arg; int ops_status; } C;
-static int w_cfg_read(int kind, const char *p, const char *arg, int from, char *o, int cap, int *st) { C.read_kind = kind; C.read_arg = arg; C.from = from; *st = 200; return snprintf(o, cap, "{\"path\":\"%s\"}", p); }
+static struct { int op, entry; std::string path, a, b, c; int ops_status; } C;
 static int w_cfg_op(int op, const char *p, int entry, const char *a, const char *b, const char *c, const char **why) { C.op = op; C.path = p; C.entry = entry; C.a = a; C.b = b; C.c = c; *why = C.ops_status ? "refused by the model" : ""; return C.ops_status; }
 static bool w_set_tab(const char *f, int *tab) { if (!strcmp(f, "settings.ftp")) { *tab = 1; return true; } if (!strcmp(f, "settings.boot")) { *tab = 0; return true; } return false; }
 static const char *w_tab_title(int t) { static const char *n[] = { "Host menu", "Network", "Flash", "Registries", "Network drives" }; return n[t]; }
-static const HostWebModel g_wmodel = { w_busy, w_open, w_close, w_is_open, w_json, w_roms, w_update, w_cfg_read, w_cfg_op, w_set_tab, w_tab_title, 0 };
+static const HostWebModel g_wmodel = { w_busy, w_open, w_close, w_is_open, w_json, w_roms, w_update, w_cfg_op, w_set_tab, w_tab_title, 0 };
 
 static void web_reg_sys()
 {
@@ -1176,7 +1229,9 @@ static void web_reg_sys()
         webapi_entry_id(&hc_cfg(), 0, ib);
         const std::string eid = ib;
         C = {};
-        CHECK(op("web.cfg.set", "{\"id\":\"" + eid + "\",\"config\":\"Day\",\"key\":\"System Mode\",\"value\":\"NTSC\"}").r == UR_TAKEN && C.op == 5 && C.a == "System Mode" && C.b == "NTSC" && C.c == "Day" && C.path == hc_cfg().e[0].path);
+        // the settings of a core: the page opens the board's settings overlay (HWC_EDIT with the entry's name and path and the config); the page sends no values, the keys are the board's
+        CHECK(op("web.cfg.edit", "{\"id\":\"" + eid + "\",\"config\":\"Day\"}").r == UR_TAKEN && C.op == 6 && C.a == "Alpha" && C.c == "Day" && C.path == hc_cfg().e[0].path && C.entry == 0);
+        CHECK(op("web.cfg.set", "{\"id\":\"" + eid + "\",\"key\":\"x\",\"value\":\"y\"}").r == UR_GONE);             // the page's own copy of the values is gone
         // the configs themselves are the board's overlay now: the page's own create, rename, delete and auto are gone
         CHECK(op("web.cfg.rename", "{\"id\":\"" + eid + "\"}").r == UR_GONE);
         // "New config" of the open overlay: the board's text entry (kind 2), the config made from the saved settings by the model, the overlay told
@@ -1200,29 +1255,22 @@ static void web_reg_sys()
         }
         g_stub_ov_open = false;
         CHECK(op("web.cfg.delete", "{\"id\":\"" + eid + "\"}").r == UR_GONE && op("web.cfg.auto", "{\"id\":\"" + eid + "\"}").r == UR_GONE);
-        C.ops_status = 400;                                                         // the model's refusal reaches the page with its words
-        r = op("web.cfg.set", "{\"id\":\"" + eid + "\",\"key\":\"x\",\"value\":\"y\"}");
-        CHECK(r.r == UR_BAD && !strcmp(r.why, "refused by the model"));
-        C.ops_status = 404;
-        CHECK(op("web.cfg.set", "{\"id\":\"e99-0000\",\"key\":\"x\"}").r == UR_GONE);                                 // an entry the list does not have
+        C.ops_status = 404;                                                         // the model's refusal reaches the page with its words
+        r = op("web.cfg.edit", "{\"id\":\"" + eid + "\"}");
+        CHECK(r.r == UR_REFUSED && !strcmp(r.why, "refused by the model"));
+        CHECK(op("web.cfg.edit", "{\"id\":\"e99-0000\"}").r == UR_GONE);                                          // an entry the list does not have
         CHECK(op("web.cfg.nothing", "{\"id\":\"" + eid + "\"}").r == UR_GONE);
-        // the editor open in a browser: the board holds a page until the browser stops (20 s), the page closes it, or BACK at the board does; a save still goes through while it is held
         C.ops_status = 0;
-        char ht[96];
-        bool fresh = false;
-        CHECK(!hostapi_edit_hold(ht, sizeof(ht), &fresh));
-        CHECK(op("web.cfg.edit", "{\"id\":\"" + eid + "\",\"open\":\"1\"}").r == UR_TAKEN);
-        CHECK(hostapi_edit_hold(ht, sizeof(ht), &fresh) && fresh && !strcmp(ht, "Alpha") && hostapi_edit_hold(ht, sizeof(ht), &fresh) && !fresh);
-        CHECK(op("web.cfg.set", "{\"id\":\"" + eid + "\",\"key\":\"k\",\"value\":\"v\"}").r == UR_TAKEN);
-        hostapi_edit_hold_end();                                                    // BACK at the board
-        CHECK(!hostapi_edit_hold(ht, sizeof(ht), &fresh));
-        CHECK(op("web.cfg.edit", "{\"id\":\"" + eid + "\",\"open\":\"1\"}").r == UR_TAKEN && op("web.cfg.edit", "{\"id\":\"" + eid + "\",\"open\":\"0\"}").r == UR_TAKEN && !hostapi_edit_hold(ht, sizeof(ht), &fresh));
-        CHECK(op("web.cfg.edit", "{\"id\":\"" + eid + "\",\"open\":\"1\"}").r == UR_TAKEN);
-        g_t += 21000;                                                             // the browser went away: no heartbeat
-        CHECK(!hostapi_edit_hold(ht, sizeof(ht), &fresh));
+        {                                                                           // the text of a setting typed at the board's entry reaches the model
+            const char *why = "";
+            C = {};
+            CHECK(hostapi_name_commit(3, "", "Drive 8", &why) == 0 && C.op == 7 && C.a == "Drive 8");
+            C.ops_status = 400;
+            CHECK(hostapi_name_commit(3, "", "x", &why) == 400 && why[0]);
+            C.ops_status = 0;
+        }
         static char cb[32768];
         int cs = 0, cn = 0;
-        CHECK(hostapi_web_read(HWR_CSET, (std::string(hc_cfg().e[0].path) + "\nDay\n40").c_str(), cb, sizeof(cb), &cs, &cn) && C.read_kind == 2 && C.read_arg == "Day" && C.from == 40);
         CHECK(hostapi_web_read(HWR_SETTINGS, "", cb, sizeof(cb), &cs, &cn) && std::string(cb, cn).find("\"tabs\":[\"Host menu\",\"Network\",\"Flash\",\"Registries\",\"Network drives\"]") != std::string::npos);
         const std::string sj(cb, cn);
         CHECK(sj.find("\"id\":\"settings.boot\"") != std::string::npos && sj.find("\"prev\":\"set.boot_prev\"") != std::string::npos);      // the board steps Boot to the left too

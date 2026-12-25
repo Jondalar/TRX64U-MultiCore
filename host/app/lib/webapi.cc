@@ -148,19 +148,7 @@ int webapi_model(const WebSnapshot *s, int kind, const char *query, char *out, i
     if (!g_fs || !g_fs->model) {
         return fail(out, cap, status, 503, "This host does not offer that.");
     }
-    char extra[80];
-    extra[0] = 0;
-    if (kind == 4) {                                              // the settings of a config: its name and the row to start at ride behind the path
-        char cfg[40], from[12];
-        if (!webapi_qfield(query, "config", cfg, sizeof(cfg))) {
-            cfg[0] = 0;
-        }
-        if (!webapi_qfield(query, "from", from, sizeof(from))) {
-            snprintf(from, sizeof(from), "0");
-        }
-        snprintf(extra, sizeof(extra), "\n%s\n%d", cfg, atoi(from));
-    }
-    if (kind == 2 || kind == 4) {                                 // a core file of the boot menu: the ROM needs and its settings are read from the file itself
+    if (kind == 2) {                                              // a core file of the boot menu: the ROM needs are read from the file itself
         char id[16], want[16];
         const int i = webapi_qfield(query, "id", id, sizeof(id)) && id[0] == 'e' ? atoi(id + 1) : -1;
         if (i < 0 || i >= s->n) {
@@ -170,7 +158,7 @@ int webapi_model(const WebSnapshot *s, int kind, const char *query, char *out, i
         if (strcmp(id, want)) {
             return fail(out, cap, status, 404, "That entry is not in the list any more.");
         }
-        snprintf(path, sizeof(path), "%s%s", s->path[i], extra);
+        snprintf(path, sizeof(path), "%s", s->path[i]);
         query = path;
     }
     int n = 0;

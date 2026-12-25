@@ -44,9 +44,11 @@ struct HostOverlayRow {
     char value[72];
     bool focused;
     bool enabled;
+    bool heading;                         // a group heading: no value, the cursor never stands on it
+    char tag[16];                         // "saved", "default", "locked" (the settings overlay); "" for the other kinds
 };
 struct HostOverlay {
-    char kind[12];                        // "search", "wizard", "picture", "colors"
+    char kind[12];                        // "search", "wizard", "picture", "colors", "picmodes", "settings"
     char title[80];
     char sub[96];                         // the line under the title (a path, a note)
     bool text;                            // a text field: the search query
@@ -56,6 +58,8 @@ struct HostOverlay {
     int nrows;
     HostOverlayRow row[HOST_OVL_ROWS];
     int first, total;                     // the window of the list
+    char msg[200];                        // the board's message line under the list ("" none)
+    int tone;                             // HcTone of msg (host_core_flow.h): 0 none, 2 muted, 3 ok, 4 warn, 5 bad
     char footer[200];                     // the board's key line
 };
 

@@ -359,8 +359,8 @@ static int serve_web(const HttpReq &q, const View *v, char *out, int cap)
         n = webapi_volumes(b, c, &st);
     } else if (!strcmp(q.path, "/v1/web/fs/list")) {
         n = webapi_list(q.query, b, c, &st);
-    } else if (!strcmp(q.path, "/v1/web/registry") || !strcmp(q.path, "/v1/web/roms") || !strcmp(q.path, "/v1/web/settings") || !strcmp(q.path, "/v1/web/cset")) {
-        n = webapi_model(&v->s, !strcmp(q.path, "/v1/web/registry") ? 1 : !strcmp(q.path, "/v1/web/roms") ? 2 : !strcmp(q.path, "/v1/web/settings") ? 3 : 4, q.query, b, c, &st);
+    } else if (!strcmp(q.path, "/v1/web/registry") || !strcmp(q.path, "/v1/web/roms") || !strcmp(q.path, "/v1/web/settings")) {
+        n = webapi_model(&v->s, !strcmp(q.path, "/v1/web/registry") ? 1 : !strcmp(q.path, "/v1/web/roms") ? 2 : 3, q.query, b, c, &st);
     } else if (!strcmp(q.path, "/v1/web/icon")) {
         uint32_t tag = 0;
         if (c < 2048) {

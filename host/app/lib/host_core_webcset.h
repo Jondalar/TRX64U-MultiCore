@@ -9,10 +9,19 @@
 // a value a running core may override (lock_state), a file or folder that is picked on the board, a secret.
 const char *webcset_why_ro(const Setting &s);
 
-// The JSON of the settings from index `from` on, as {"store":...,"total":n,"next":k,"settings":[...]}: `next` is 0 when the list ends, else the index to ask for next (the answer
-// is cut at `cap`, which is not a failure). `text` is the file's text (may be null: nothing is saved yet, every row shows its default). `ro` (not null, not ""): the whole
-// list is read only for that reason (a config of the old media kind). Returns the length, -1 when not even one row fits.
-int webcset_json(const DescRecord &d, const char *text, int len, const char *ro, int from, char *out, int cap);
+// One setting's saved state, read from the file's text: `saved` (the file holds a value), `cur` (the choice in force: the saved one, else the record's default; -1 when the saved text
+// is none of the choices), `text` (a text setting's value; a choice's raw text when cur is -1; never a secret's).
+struct WebCsetVal {
+    int16_t cur;
+    bool saved;
+    char text[104];
+};
+// Fills out[0..n) for the record's settings (n = d.ncsettings, 0 when the core has no store); `text` may be null (nothing saved yet: every row shows its default). Returns n, -1 without memory.
+int webcset_values(const DescRecord &d, const char *text, int len, WebCsetVal *out);
+// The value as the two displays show it (a choice's label, the text, "Set" / "Not set" for a secret).
+void webcset_show(const Setting &s, const WebCsetVal &v, char *out, int cap);
+// The line under a row: why it cannot be changed (`ro`, when not empty, is the reason for the whole list), else when it takes effect and which host setting applies while nothing is saved.
+const char *webcset_note(const Setting &s, const char *ro);
 
 // Sets `key` to `value` in `text` (len bytes, room for max with its 0): the key has to be a setting of the record the page may edit, a choice's value one of its labels (written as the
 // record spells it), a text at most the setting's length with no control character. Every other line of the file (mounts, unknown keys, hidden settings, comments) stays.

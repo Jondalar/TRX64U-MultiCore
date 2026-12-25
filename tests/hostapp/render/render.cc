@@ -2,7 +2,8 @@
 // nearest like the pixel layer's scale 2:  tests/hostapp/render/run.sh <outdir>
 #include <functional>
 #include "../fw_part.h"
-#include "../host_rig.h"                    // T236 D12: the stubbed firmware, the native layer, PNG and CHECK, shared with tools/menusim
+#include "../host_rig.h"
+#include "host_core_setov.h"                    // T236 D12: the stubbed firmware, the native layer, PNG and CHECK, shared with tools/menusim
 #include "host_core_dl.h"                      // T356 S4: HcDlView
 #define BM_STR_(x) #x
 #define BM_STR(x) BM_STR_(x)                  // T347: BOOT_MAX as text, for the "Menu full (n/n)" lines
@@ -2058,6 +2059,34 @@ static void scenarios_t198(const char *out)
     }
     snprintf(p, sizeof(p), "%s/t198_overlay_menu_480.png", out); png(p, 1);
     snprintf(p, sizeof(p), "%s/t198_overlay_menu_1080.png", out); png(p, 2);
+    if (getenv("SETOV_REC")) {                                                   // T360 D13 (D): the settings of a core as the board's overlay, opened from the page, drawn in the manner of the config overlay
+        extern void hostui_test_setov_draw(bool fresh);
+        FILE *rf = fopen(getenv("SETOV_REC"), "rb");
+        uint8_t *rec = (uint8_t *)malloc(1 << 17);
+        const size_t rn = rf ? fread(rec, 1, 1 << 17, rf) : 0;
+        if (rf) fclose(rf);
+        DescRecord *dr = new DescRecord;
+        char why2[160];
+        CHECK(rn > 0 && descrec_parse(rec, (uint32_t)rn, dr, why2, sizeof(why2)) == 0);
+        struct W { static int write(const char *, int, const char *, const char *, const char *, const char **) { return 0; } };
+        const char *ow = "";
+        const char *saved = "[VIC-20 Settings]\nSystem Mode=NTSC\nJiffyDOS=On\nDrive Bus ID=9\n";
+        hc_cfgov_close();
+        CHECK(hc_setov_start(rec, dr, saved, (int)strlen(saved), 0, "/SD/cores/vc20.cor", "VIC-20 (PAL)", 0, "", W::write, &ow));
+        hostui_test_setov_draw(true);
+        snprintf(p, sizeof(p), "%s/t360_settings_480.png", out); png(p, 1);
+        snprintf(p, sizeof(p), "%s/t360_settings_1080.png", out); png(p, 2);
+        for (int i = 0; i < 3; i++) hc_setov_key(KEY_DOWN);
+        hc_setov_key(KEY_RIGHT);
+        hostui_test_setov_draw(false);
+        snprintf(p, sizeof(p), "%s/t360_settings_changed_1080.png", out); png(p, 2);
+        for (int i = 0; i < 12; i++) hc_setov_key(KEY_DOWN);
+        hostui_test_setov_draw(false);
+        snprintf(p, sizeof(p), "%s/t360_settings_end_1080.png", out); png(p, 2);
+        CHECK(hc_setov_key(KEY_ESCAPE) == HC_SETOV_CLOSED);
+        hc_cfgov_open("/SD/cores/amiga.cor", "Amiga 1200 (AGA, 68020)", 0, false);
+        hc_ui_cfgov_draw(true);
+    }
     // LEFT closes; the menu keys work again
     hostui_test_key(KEY_LEFT);
     CHECK(!hc_cfgov_is_open());

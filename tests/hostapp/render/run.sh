@@ -32,6 +32,12 @@ build_now() {
     -o "$1" "$R/render.cc" "$2" "$3" "$4" "${5:-$H/cfwicon.cc}" $HOST_SRCS "${6:-$OBJS}"/*.o -lz -lm
 }
 python3 "$R/mktree.py" "$B/tree"
+# T360 D13: the settings overlay is drawn from a real description record (the VIC-20's, as tests/hostapp/run.sh's test_webcset compiles it)
+mkdir -p "$B/setov"
+python3 -I "$ROOT/tools/descrec.py" drivers "$ROOT/coreapp/gateware/shared.toml" "$B/setov" --maps "$ROOT/app/sdkpkg/maps" > /dev/null
+python3 -I "$ROOT/tools/descrec.py" basetab "$ROOT/coreapp/gateware/shared.toml" "$B/setov" > /dev/null
+python3 -I "$ROOT/tools/descrec.py" compile "$ROOT/tests/coreapp/golden/vc20/desc.toml" "$B/setov/vc20.rec" > /dev/null
+export SETOV_REC="$B/setov/vc20.rec"
 # T197 P3: the image of Unzip (the real packer; hostlibslot.cc in srclist.sh; the bench's "application" asks what unzip asks), copied into the tree by the scenario that needs them
 python3 -I "$ROOT/tests/coreapp/gen_unzip.py" "$B/zipfx" "$ROOT" > /dev/null
 export ZIP_FIXDIR="$B/zipfx"

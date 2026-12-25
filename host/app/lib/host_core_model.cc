@@ -17,6 +17,8 @@
 #include "hostsetup.h"
 #include "find.h"
 #include "host_core_wiz.h"
+#include "host_core_webcfg.h"
+#include "picmodes.h"
 
 #ifndef HOSTAPP_FLASH_LOCK
 #define HOSTAPP_FLASH_LOCK 0
@@ -72,7 +74,7 @@ public:
     bool find_open() override { return hc_find_open(); }
     bool dl_reading() override { return hc_dl_reading(); }
 
-    bool overlay_open() override { return hc_find_open() || hc_wiz_is_open() || hv_state()->pending || nv.view == HCV_COLORS; }
+    bool overlay_open() override { return hc_find_open() || hc_wiz_is_open() || hv_state()->pending || nv.view == HCV_COLORS || hc_setov_is_open() || (nv.view == HCV_SET && nv.pm_mode); }
 
     // T360 D13: what the board shows over its pages, as data (the web page draws it the same for every kind; every key it sends is the board's own key)
     bool overlay(HostOverlay *o) override
@@ -105,6 +107,22 @@ public:
             snprintf(o->title, sizeof(o->title), "%s", v.title);
             snprintf(o->sub, sizeof(o->sub), "%s", v.note);
             snprintf(o->lines, sizeof(o->lines), "%s%s%s%s%s", v.text ? v.text : "", v.foot1[0] ? "\n" : "", v.foot1, v.foot2[0] ? "\n" : "", v.foot2);
+            if (v.coach) {                                      // a tour's step: the board marks an element of the view behind it; the page names it, the step's place in the tour, and the key that works
+                char c[160];
+                snprintf(c, sizeof(c), "%s%s%s%s", v.tpos[0] ? "Step " : "", v.tpos, v.anchor[0] ? (v.tpos[0] ? "   Look at: " : "Look at: ") : "", v.anchor);
+                if (c[0]) {
+                    const size_t l = strlen(o->lines);
+                    snprintf(o->lines + l, sizeof(o->lines) - l, "%s%s", l ? "\n" : "", c);
+                }
+            } else if (v.pos[0] || v.pick) {
+                const size_t l = strlen(o->lines);
+                snprintf(o->lines + l, sizeof(o->lines) - l, "%s%s", l && v.pos[0] ? "\n" : "", v.pos);
+            }
+            if (v.note[0]) {
+                snprintf(o->msg, sizeof(o->msg), "%s", v.note);
+                o->tone = v.note_tone;
+                o->sub[0] = 0;
+            }
             for (int i = 0; i < v.nrows && o->nrows < HOST_OVL_ROWS; i++) {
                 HostOverlayRow &r = o->row[o->nrows++];
                 snprintf(r.name, sizeof(r.name), "%s", v.row[i].a);
@@ -117,11 +135,56 @@ public:
             snprintf(o->footer, sizeof(o->footer), "%s", v.hint && v.hint_text[0] ? v.hint_text : v.keys);
             return true;
         }
+        if (hc_setov_is_open()) {                              // the settings of a core, opened from the page: the board draws the same rows (hostui.cc setov_draw)
+            HcSetView v;
+            hc_setov_view(&v);
+            snprintf(o->kind, sizeof(o->kind), "settings");
+            snprintf(o->title, sizeof(o->title), "%s", v.title);
+            snprintf(o->sub, sizeof(o->sub), "%s", v.sub);
+            o->first = v.first;
+            o->total = v.total;
+            for (int i = 0; i < v.n && o->nrows < HOST_OVL_ROWS; i++) {
+                HostOverlayRow &r = o->row[o->nrows++];
+                snprintf(r.name, sizeof(r.name), "%s", v.row[i].name);
+                r.heading = v.row[i].kind == HC_SETROW_HEAD;
+                if (!r.heading) {
+                    snprintf(r.value, sizeof(r.value), "%s", v.row[i].value);
+                    snprintf(r.tag, sizeof(r.tag), "%s", v.row[i].kind == HC_SETROW_SAVED ? "saved" : v.row[i].kind == HC_SETROW_DEFAULT ? "default" : "locked");
+                }
+                r.focused = i == v.sel;
+                r.enabled = v.row[i].kind != HC_SETROW_LOCKED;
+            }
+            snprintf(o->msg, sizeof(o->msg), "%s", v.msg);
+            o->tone = v.tone;
+            snprintf(o->footer, sizeof(o->footer), "%s", v.legend);
+            return true;
+        }
         if (hv_state()->pending) {
             snprintf(o->kind, sizeof(o->kind), "picture");
             snprintf(o->title, sizeof(o->title), "Keep this picture mode?");
             snprintf(o->lines, sizeof(o->lines), "The board goes back to the old mode after a few seconds unless a key keeps it.");
             snprintf(o->footer, sizeof(o->footer), "RETURN keeps it    ESC or LEFT goes back");
+            return true;
+        }
+        if (nv.view == HCV_SET && nv.pm_mode) {                // F8 > Picture: the modes the screen names (the same rows, texts and cursor as the board's page)
+            const PicPage &pp = hc_ui_pm();
+            snprintf(o->kind, sizeof(o->kind), "picmodes");
+            snprintf(o->title, sizeof(o->title), "Settings > Picture");
+            picmodes_info(&pp.pm, o->sub, sizeof(o->sub));
+            for (int i = 0; i < pp.pm.n && i < HOST_OVL_ROWS; i++) {
+                HostOverlayRow &r = o->row[o->nrows++];
+                char hz[24] = "", tag[24] = "";
+                picmodes_refresh_text(&pp.pm, i, hz, sizeof(hz));
+                picmodes_tag_text(&pp.pm, i, tag, sizeof(tag));
+                snprintf(r.name, sizeof(r.name), "%s", pp.pm.row[i].name);
+                snprintf(r.value, sizeof(r.value), "%s%s%s", hz, hz[0] && tag[0] ? "   " : "", tag);
+                r.focused = i == pp.sel;
+                r.enabled = true;
+            }
+            o->total = pp.pm.n;
+            snprintf(o->msg, sizeof(o->msg), "%s", nv.note);
+            o->tone = nv.note_tone;
+            snprintf(o->footer, sizeof(o->footer), "%s", hc_foot(HCF_PM));
             return true;
         }
         if (nv.view == HCV_COLORS) {

@@ -101,15 +101,7 @@ struct WebJob {
     char addpath[220];
 };
 WebJob g_wjob;
-// T360 D13: the settings editor is open in a browser: the board shows a page for it (hostui.cc), BACK there closes it; `beat` is the browser's last "still open"
-struct EditHold {
-    bool on, shown;
-    uint32_t beat;
-    char title[96], path[200];
-};
-EditHold g_eh;
-#define EDIT_HOLD_MS 20000
-char g_hold[8];                            // what the board holds for the browser now: "edit", "upload" or ""; the snapshot names it so the page does not draw the board's page too
+char g_hold[8];                            // what the board holds for the browser now: "upload" or ""; the snapshot names it so the page does not draw the board's page too
 const HostWebModel *g_wm;                  // T360: the page's reads and actions on the host's models (hostdomain.h), set by the app
 uint32_t g_reg_last;                       // when the page last asked for the registry (hostapi_pass lets the client go after a quiet time)
 bool (*g_job_tick)(const char *);          // the screen's line between the chunks of a job (hostapi_set_job_tick)
@@ -752,7 +744,7 @@ public:
             w.ks("ov", ovl.kind);
             w.ks("title", ovl.title);
             if (ovl.sub[0]) w.ks("sub", ovl.sub);
-            if (ovl.text) w.ks("typed", ovl.typed);
+            if (ovl.text) w.ks("typed", ovl.masked ? "" : ovl.typed);                 // a password field: never a character, only their number
             if (ovl.masked) w.ki("masked", ovl.masked);
             w.kopen("lines", '[');
             for (const char *c = ovl.lines; *c;) {
@@ -775,11 +767,17 @@ public:
                 w.ks("value", ovl.row[i].value);
                 w.kb("focused", ovl.row[i].focused);
                 w.kb("enabled", ovl.row[i].enabled);
+                if (ovl.row[i].heading) w.kb("heading", true);
+                if (ovl.row[i].tag[0]) w.ks("tag", ovl.row[i].tag);
                 w.close('}');
             }
             w.close(']');
             w.ki("first", ovl.first);
             w.ki("total", ovl.total);
+            if (ovl.msg[0]) {
+                w.ks("msg", ovl.msg);
+                w.ki("tone", ovl.tone);
+            }
             w.ks("footer", ovl.footer);
             w.close('}');
         } else if (g_dlg.kind == DK_PAGE) {
@@ -1142,7 +1140,7 @@ public:
         if (busy_reading(r)) {
             return true;
         }
-        if (strcmp(owner(), "menu") || g_dlg.kind != DK_NONE || g_flow_on || g_wjob.pending || g_eh.on || hc_cfgov_is_open()) {
+        if (strcmp(owner(), "menu") || g_dlg.kind != DK_NONE || g_flow_on || g_wjob.pending || hc_cfgov_is_open() || hc_setov_is_open()) {
             r->r = UR_BLOCKED;
             snprintf(r->why, sizeof(r->why), "The board is busy with something else: finish it there first.");
             return true;
@@ -1218,9 +1216,8 @@ public:
         return true;
     }
 
-    // The settings editor of a core (the page's own: the board has no screen for it). web.cfg.set {id, config, key, value} writes one setting; web.cfg.edit {id, open: "1"|"0"} says the
-    // editor is open in the browser: the board shows a page for as long as it is, BACK there closes it, and a browser that stops sending "1" releases the board (EDIT_HOLD_MS).
-    // The entry is the page's id; the files are the core folder's (host_core_webcfg.cc); the host checks every name and value. The configs themselves are the board's overlay.
+    // The settings of a core: web.cfg.edit {id, config} opens the settings overlay of the board (host_core_webcfg.h: one state, both displays; every key and every change is the board's own, the
+    // page sends keys). It opens only from the page; "New config" opens the board's text entry under the config overlay. The configs themselves are the board's overlay.
     bool web_cfg_op(const UicIntent &in, UicReply *r)
     {
         const char *op = in.item + 8;
@@ -1229,7 +1226,7 @@ public:
         }
         if (!strcmp(op, "create")) {                              // "New config" of the open overlay (D6): the board's text entry opens for the name, both displays show it
             const HcCfgOv &o = hc_cfgov();
-            if (!hc_cfgov_is_open() || g_flow_on || g_wjob.pending || g_eh.on) {
+            if (!hc_cfgov_is_open() || g_flow_on || g_wjob.pending) {
                 r->r = UR_BLOCKED;
                 snprintf(r->why, sizeof(r->why), "Open the config list of a core first.");
             } else if (o.fw || o.l.n >= CONFIGS_MAX || o.l.more) {
@@ -1241,58 +1238,29 @@ public:
             }
             return true;
         }
-        char id[16], b[130], c[CONFIG_NAME_MAX + 8], key[64], open[8];
-        b[0] = c[0] = key[0] = open[0] = 0;
+        char id[16], c[CONFIG_NAME_MAX + 8];
+        c[0] = 0;
         const int i = jget(in, "id", id, sizeof(id)) ? webapi_find(&hc_cfg(), id) : -1;
         if (i < 0 || !g_wm || !g_wm->cfg_op) {
             r->r = i < 0 ? UR_GONE : UR_BLOCKED;
             snprintf(r->why, sizeof(r->why), i < 0 ? "That entry is not in the list any more. It is read again." : "This host does not offer that.");
             return true;
         }
-        if (!strcmp(op, "edit")) {
-            jget(in, "open", open, sizeof(open));
-            if (open[0] == '1') {
-                if (!g_eh.on) {
-                    if (strcmp(owner(), "menu") || g_dlg.kind != DK_NONE || g_flow_on || g_wjob.pending || hc_cfgov_is_open()) {
-                        r->r = UR_BLOCKED;
-                        snprintf(r->why, sizeof(r->why), "The board is busy with something else: finish it there first.");
-                        return true;
-                    }
-                    snprintf(g_eh.title, sizeof(g_eh.title), "%s", hc_cfg().e[i].name);
-                    snprintf(g_eh.path, sizeof(g_eh.path), "%s", hc_cfg().e[i].path);
-                    g_eh.on = true;
-                    g_eh.shown = false;
-                    snprintf(g_hold, sizeof(g_hold), "edit");
-                    uic_note(&g_svc);
-                }
-                if (strcmp(g_eh.path, hc_cfg().e[i].path)) {          // another browser has another core's editor open: one person at the board, one editor
-                    r->r = UR_BLOCKED;
-                    snprintf(r->why, sizeof(r->why), "The settings of %s are open in a browser already.", g_eh.title);
-                    return true;
-                }
-                g_eh.beat = g_plat.now_ms ? g_plat.now_ms() : 0;
-            } else if (g_eh.on) {
-                hostapi_edit_hold_end();
-            }
-            r->r = UR_TAKEN;
-            return true;
-        }
-        if (strcmp(op, "set")) {
+        if (strcmp(op, "edit")) {
             r->r = UR_GONE;
             snprintf(r->why, sizeof(r->why), "no such action: %s", in.item);
             return true;
         }
-        if (!g_eh.on && (strcmp(owner(), "menu") || g_dlg.kind != DK_NONE || g_flow_on || g_wjob.pending)) {     // the editor's own hold page is no reason to refuse its saves
+        const bool inov = hc_cfgov_is_open();                      // the config overlay it is opened from may be up; any other page of the board is not to be covered
+        if (g_flow_on || g_wjob.pending || g_ask_text[0] || (!inov && (strcmp(owner(), "menu") || g_dlg.kind != DK_NONE))) {
             r->r = UR_BLOCKED;
             snprintf(r->why, sizeof(r->why), "The board is busy with something else: finish it there first.");
             return true;
         }
-        jget(in, "key", key, sizeof(key));
-        jget(in, "value", b, sizeof(b));
         jget(in, "config", c, sizeof(c));
         const char *why = "";
-        const int st = g_wm->cfg_op(HWC_SET, hc_cfg().e[i].path, i, key, b, c, &why);
-        r->r = !st ? UR_TAKEN : st == 400 ? UR_BAD : st == 404 ? UR_GONE : UR_REFUSED;
+        const int st = g_wm->cfg_op(HWC_EDIT, hc_cfg().e[i].path, i, hc_cfg().e[i].name, "", c, &why);
+        r->r = !st ? UR_TAKEN : UR_REFUSED;
         snprintf(r->why, sizeof(r->why), "%s", why);
         return true;
     }
@@ -1825,26 +1793,6 @@ static int web_read_now(int kind, const char *q, char *out, int cap, int *status
     if (!g_wm) {
         return web_err(out, cap, status, 503, "This host does not offer that.");
     }
-    if (kind == HWR_CSET) {                // the core's path, and for the settings "\n<config>\n<row to start at>"
-        if (!g_wm || !g_wm->cfg_read) {
-            return web_err(out, cap, status, 503, "This host does not offer that.");
-        }
-        char cp[220], arg[48];
-        arg[0] = 0;
-        int from = 0;
-        snprintf(cp, sizeof(cp), "%s", q);
-        char *nl = strchr(cp, '\n');
-        if (nl) {
-            *nl++ = 0;
-            char *nl2 = strchr(nl, '\n');
-            if (nl2) {
-                *nl2++ = 0;
-                from = atoi(nl2);
-            }
-            snprintf(arg, sizeof(arg), "%s", nl);
-        }
-        return g_wm->cfg_read(HWK_CSET, cp, arg, from, out, cap, status);
-    }
     if (kind == HWR_ROMS) {
         return g_wm->roms_json ? g_wm->roms_json(q, out, cap, status) : web_err(out, cap, status, 503, "This host does not offer that.");
     }
@@ -2197,42 +2145,10 @@ bool hostapi_revoke_web_access()
     return g_up && uic_revoke(&g_svc);
 }
 
-// T360 D13: the settings editor that is open in a browser. The UI loop asks each pass; a new hold is drawn once (true), the page's heartbeat keeps it, and it ends when the browser stops
-// (EDIT_HOLD_MS), when the page closes it (web.cfg.edit open 0) or when BACK is pressed at the board (hostapi_edit_hold_end by the screen).
-bool hostapi_edit_hold(char *title, int cap, bool *fresh)
-{
-    if (!g_up || !g_eh.on) {
-        return false;
-    }
-    if (g_plat.now_ms && g_plat.now_ms() - g_eh.beat > EDIT_HOLD_MS) {
-        hostapi_edit_hold_end();
-        return false;
-    }
-    snprintf(title, (size_t)cap, "%s", g_eh.title);
-    *fresh = !g_eh.shown;
-    g_eh.shown = true;
-    return true;
-}
-
-void hostapi_edit_hold_end()
-{
-    if (!g_eh.on) {
-        return;
-    }
-    g_eh.on = false;
-    g_eh.shown = false;
-    if (!strcmp(g_hold, "edit")) {
-        g_hold[0] = 0;
-    }
-    if (g_up) {
-        uic_note(&g_svc);
-    }
-}
-
 void hostapi_hold(const char *kind)
 {
     const char *k = kind ? kind : "";
-    if (strcmp(g_hold, k) && (!g_eh.on || !*k)) {
+    if (strcmp(g_hold, k)) {
         snprintf(g_hold, sizeof(g_hold), "%s", k);
         if (g_up) {
             uic_note(&g_svc);
@@ -2252,6 +2168,14 @@ int hostapi_name_commit(int kind, const char *path, const char *name, const char
             hc_cfgov_created(name);
         } else if (!(*why)[0]) {
             *why = "That config could not be made.";
+        }
+        return st;
+    }
+    if (kind == 3) {                                           // the text of the row the settings overlay is on (hc_setov_text_commit); a refusal stays in the entry
+        *why = "";
+        st = !g_wm || !g_wm->cfg_op ? 404 : g_wm->cfg_op(HWC_EDITTEXT, "", 0, name, "", "", why);
+        if (st && !(*why)[0]) {
+            *why = "That value was not saved.";
         }
         return st;
     }

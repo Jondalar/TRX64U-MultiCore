@@ -188,18 +188,21 @@ void trx_cfgov_fill(TrxCfgOv *o, const TrxCfgFill &f)
         trx_lbl_hide(o->a[i], !on);
         trx_marks_show(o->mk[i], on && i == f.sel);
         trx_lbl_hide(o->df[i], !(on && f.item[i].autob));
-        trx_lbl_hide(o->pb[i], !(on && f.item[i].patch));
+        trx_lbl_hide(o->pb[i], !(on && f.item[i].patch && f.item[i].patch != 6));
         if (on) {
             trx_lbl_set(o->a[i], f.item[i].name);
-            const bool grey = f.item[i].patch == 2;                         // a greyed patch (its firmware is another one now) shows its reason where the badge is
-            trx_lbl_col(o->a[i], grey ? C_MUTED : C_INK);
-            if (f.item[i].patch) {
-                const int bw = grey ? (COMPACT ? 190 : 214) : DEF_W;
+            const int pk = f.item[i].patch;                                 // 1 a patch, 2 a greyed patch (its firmware is another one now: its reason where the badge is);
+                                                                            // the settings overlay (T360 D13): 3 a saved value, 4 the record's default, 5 a value that cannot be changed, 6 a group heading (no badge)
+            const bool grey = pk == 2 || pk == 5 || pk == 6, wide = pk >= 2;
+            trx_lbl_col(o->a[i], pk == 2 || pk == 6 ? C_MUTED : C_INK);
+            if (pk && pk != 6) {
+                const int bw = wide ? (COMPACT ? 190 : 214) : DEF_W;
                 lv_obj_set_width(o->pb[i], bw);
                 lv_obj_set_x(o->pb[i], o->ow - 24 - bw);
-                lv_obj_set_style_border_color(o->pb[i], lv_color_hex(grey ? C_WARN : C_HOST), 0);
+                const uint32_t col = pk == 4 ? C_MUTED : grey ? C_WARN : C_HOST;
+                lv_obj_set_style_border_color(o->pb[i], lv_color_hex(col), 0);
                 lv_obj_set_width(o->pl[i], bw);
-                trx_lbl_col(o->pl[i], grey ? C_WARN : C_HOST);
+                trx_lbl_col(o->pl[i], col);
                 trx_lbl_set(o->pl[i], f.item[i].patch_text);
             }
             lv_obj_set_x(o->df[i], o->ow - 24 - DEF_W - (f.item[i].patch ? DEF_W + 6 : 0));

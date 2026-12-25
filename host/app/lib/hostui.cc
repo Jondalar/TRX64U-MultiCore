@@ -4133,9 +4133,10 @@ static void fm_close(void)
 }
 
 // ---- T360 D13: what the board holds while the browser works ------------------------------------------------------------------------------------------------
-// The settings editor open in a browser, and an upload that runs: the board shows a page with it (the page of F5's reads, fm_draw) and BACK there ends it. Not a modal loop: each pass of the
-// main loop looks (web_hold_poll), the keys come through on_key (web_hold_key), the service and every other task go on. 1 the editor, 2 an upload.
-static struct { int kind; uint32_t drawn; } wh;
+// The settings overlay (opened from the page; one state in host_core_webcfg.cc, drawn here in the manner of the config overlay) and an upload that runs (a page of F5's reads, fm_draw): BACK there
+// ends the overlay or cancels the upload. Not a modal loop: each pass of the main loop looks (web_hold_poll), the keys come through on_key (web_hold_key), the service and every other task go on.
+// 1 the settings overlay, 2 an upload.
+static struct { int kind; uint32_t drawn; uint32_t rev; } wh;
 static bool sj_active(void);
 #ifndef HOSTUI_RENDER_TEST
 static void web_hold_page(const char *title, const char *l0, const char *l1, const char *hint, int bar, const char *pct, bool force)
@@ -4154,25 +4155,60 @@ static void web_hold_page(const char *title, const char *l0, const char *l1, con
     fm_draw(pg, force);
     trx_lv_handler();
 }
+#endif
+static void ww_pick_end(void *);
+static void setov_draw(bool fresh)
+{
+    EN(A_WIFI);
+    HcSetView v;
+    hc_setov_view(&v);
+    TrxCfgItem it[OC_MAX];
+    const int n = v.n < OC_MAX ? v.n : OC_MAX;
+    for (int i = 0; i < n; i++) {
+        it[i].name = v.row[i].name;
+        it[i].autob = false;
+        it[i].patch = v.row[i].kind == HC_SETROW_HEAD ? 6 : v.row[i].kind == HC_SETROW_SAVED ? 3 : v.row[i].kind == HC_SETROW_DEFAULT ? 4 : 5;
+        it[i].patch_text = v.row[i].value;
+    }
+    const TrxCfgFill f = { v.title, v.sub, tone_col(HCT_MUTED), it, n, v.sel, v.msg, tone_col(v.tone) };
+    if (fresh) {
+        TrxPage page(oc_root);
+        trx_cfgov_fill(&oc, f);
+    } else {
+        trx_cfgov_fill(&oc, f);
+    }
+    set_foot(foot_label, v.legend);
+    trx_lv_handler();
+}
+#ifdef HOSTUI_RENDER_TEST
+void hostui_test_setov_draw(bool fresh) { setov_draw(fresh); }          // the bench draws the settings overlay of the state hc_setov_start made
+#endif
+#ifndef HOSTUI_RENDER_TEST
 static void web_hold_poll(void)
 {
     if (sj_active() || fmt_active || hostapi_flow_running()) {
-        return;                                                 // another page of the board is up: nothing is drawn over it (an upload goes on without it)
+        wh.drawn = 0;                                           // another page of the board is up: nothing is drawn over it (an upload goes on without it); the overlay is drawn again after it
+        return;
     }
-    char title[96], sel[220];
-    bool fresh = false;
+    char sel[220];
     WebUpState us;
-    const bool ed = hostapi_edit_hold(title, sizeof(title), &fresh);
-    const bool up = !ed && webfile_up_state(&us);
-    const int want = ed ? 1 : up ? 2 : 0;
+    const bool so = hc_setov_is_open();
+    const bool up = !so && webfile_up_state(&us);
+    const int want = so ? 1 : up ? 2 : 0;
     if (want != wh.kind) {
-        if (wh.kind) {
+        if (wh.kind == 1) {
+            ww_pick_end(0);
+            need_full = true;
+        } else if (wh.kind) {
             fm_close();
             need_full = true;
         }
+        if (want == 1) {
+            hostapi_pick_end();                                 // the config overlay the page opened it from is gone (HWC_EDIT closed it): the service's pick list with it
+        }
         wh.kind = want;
         wh.drawn = 0;
-        hostapi_hold(want == 1 ? "edit" : want == 2 ? "upload" : 0);
+        hostapi_hold(want == 2 ? "upload" : 0);
     }
     if (!want && webfile_up_finished(sel, sizeof(sel))) {         // an upload ended (seen or not: a small one is over within a pass): the rows are read again and the new file is the cursor's, here as in the page
         const char *bn = strrchr(sel, '/');
@@ -4191,11 +4227,13 @@ static void web_hold_poll(void)
         return;
     }
     const uint32_t t = now_ms();
-    if (want == 1 && !wh.drawn) {
-        char l0[140];
-        snprintf(l0, sizeof(l0), "Settings of %s are open in the browser.", title);
-        web_hold_page("Settings in the browser", l0, "Close them there, or go back here.", "<- or ESC closes them", -1, "", true);
-        wh.drawn = t | 1;
+    if (want == 1) {
+        if (!wh.drawn || wh.rev != hc_setov_rev()) {
+            setov_draw(!wh.drawn);
+            hc_ui_changed();                                    // the service publishes the same rows to the page
+            wh.rev = hc_setov_rev();
+            wh.drawn = t | 1;
+        }
     } else if (want == 2 && (!wh.drawn || t - wh.drawn >= 200)) {
         char l0[140], pct[16];
         snprintf(l0, sizeof(l0), "%s", us.name);
@@ -4205,18 +4243,22 @@ static void web_hold_poll(void)
         wh.drawn = t | 1;
     }
 }
-// A key while the board holds a page: BACK ends the editor's hold or cancels the upload; every other key is spent on the page.
+// A key while the board holds a page: the settings overlay takes every key (UP/DOWN, LEFT/RIGHT, RETURN, BACK = ESC or RUN/STOP; RETURN on a text opens the board's text entry), BACK cancels an upload.
 static bool web_hold_key(int k)
 {
+    if (hc_setov_is_open()) {
+        const int r = hc_setov_key(k);
+        if (r == HC_SETOV_TEXT) {
+            int mx;
+            hc_ui_web_name(3, hc_setov_text(&mx));
+        }
+        return true;
+    }
     if (!wh.kind) {
         return false;
     }
     if (k == KEY_ESCAPE || k == KEY_LEFT || k == KEY_BREAK) {
-        if (wh.kind == 1) {
-            hostapi_edit_hold_end();
-        } else {
-            webfile_up_cancel();
-        }
+        webfile_up_cancel();
     }
     return true;
 }
@@ -5779,7 +5821,7 @@ static void dl_update_txu(void *, const char *path) { sj_start(SJ_UPDATE, path);
 static bool wm_view_busy(void) { return have_ui && nv.view == V_DOWNLOAD; }
 static bool wm_update(const char *path) { sj_start(SJ_UPDATE, path); return true; }
 static const HostWebModel web_model = { wm_view_busy, hc_dl_web_open, hc_dl_web_close, hc_dl_web_open_now, hc_dl_web_json,
-                                        hc_web_roms_json, wm_update, hc_web_cfg_read, hc_web_cfg_op, hc_web_set_tab, hc_web_tab_title, hc_ui_web_add_progress, hc_dl_web_select, hc_dl_web_live };
+                                        hc_web_roms_json, wm_update, hc_web_cfg_op, hc_web_set_tab, hc_web_tab_title, hc_ui_web_add_progress, hc_dl_web_select, hc_dl_web_live };
 static bool dl_locked(void *)                                  // #499: asked before the host update is downloaded
 {
     const FlashAsk a = flashprot_ask(flashprot_is_locked(), flashprot_enabled(), g_once_arm);

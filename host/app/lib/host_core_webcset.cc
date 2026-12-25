@@ -1,7 +1,6 @@
 #include "host_core_webcset.h"
 #include "cfgfile.h"
 #include "hostshare.h"
-#include "svcjson.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -57,7 +56,6 @@ int match(const Setting &s, const char *v)
     return -1;
 }
 
-const char *kind_name(int k) { return k == 1 ? "text" : k == 2 ? "secret" : k == 3 ? "file" : k == 4 ? "folder" : "choice"; }
 }
 
 const char *webcset_why_ro(const Setting &s)
@@ -83,7 +81,7 @@ const char *webcset_why_ro(const Setting &s)
     return "";
 }
 
-int webcset_json(const DescRecord &d, const char *text, int len, const char *ro, int from, char *out, int cap)
+int webcset_values(const DescRecord &d, const char *text, int len, WebCsetVal *out)
 {
     const char *store = store_of(d);
     const int n = store ? d.ncsettings : 0;
@@ -98,65 +96,55 @@ int webcset_json(const DescRecord &d, const char *text, int len, const char *ro,
         }
         cfgfile_parse(text, len, take, &pl);
     }
-    int p = 0;
-    bool ok = json_put(out, cap, &p, "{\"store\":") && json_put_string(out, cap, &p, store ? store : "") && json_put(out, cap, &p, ",\"total\":%d,\"settings\":[", n);
-    if (!ok) {
-        free(pl.at);
-        free(pl.buf);
-        return -1;
-    }
-    int next = 0, put = 0;
-    for (int i = from < 0 ? 0 : from; ok && i < n; i++) {
+    for (int i = 0; i < n; i++) {
         const Setting &s = d.csettings[i];
-        const char *why = ro && ro[0] ? ro : webcset_why_ro(s);
         const char *saved = pl.at && pl.at[i] ? pl.buf + pl.at[i] - 1 : 0;
-        const int row0 = p;
-        int cur = s.def;
-        if (s.kind == 0 && saved) {
-            cur = match(s, saved);
-        }
-        bool r = json_put(out, cap, &p, "%s{\"i\":%d,\"key\":", put ? "," : "", i) && json_put_string(out, cap, &p, s.key ? s.key : "") && json_put(out, cap, &p, ",\"label\":") &&
-                 json_put_string(out, cap, &p, s.label ? s.label : s.key ? s.key : "") && json_put(out, cap, &p, ",\"group\":") && json_put_string(out, cap, &p, s.group ? s.group : "") &&
-                 json_put(out, cap, &p, ",\"kind\":\"%s\",\"when\":\"%s\",\"saved\":%s,\"edit\":%s,\"why\":", kind_name(s.kind), s.when == WHEN_RESET ? "reset" : "live", saved ? "true" : "false", why[0] ? "false" : "true") &&
-                 json_put_string(out, cap, &p, why);
-        if (r && s.kind == 0) {
-            r = json_put(out, cap, &p, ",\"cur\":%d,\"def\":%d,\"values\":[", cur, s.def);
-            for (int v = 0; r && v < s.nvalues && v < 64; v++) {
-                r = json_put(out, cap, &p, "%s", v ? "," : "") && json_put_string(out, cap, &p, s.values[v] ? s.values[v] : "");
+        WebCsetVal &v = out[i];
+        v.saved = saved != 0;
+        v.cur = s.def;
+        v.text[0] = 0;
+        if (s.kind == 0) {
+            if (saved) {
+                v.cur = match(s, saved);
             }
-            r = r && json_put(out, cap, &p, "]");
-            if (r && cur < 0) {
-                r = json_put(out, cap, &p, ",\"raw\":") && json_put_string(out, cap, &p, saved ? saved : "");
+            if (v.cur < 0) {                                  // a value the record does not list: shown as it stands, never replaced by a choice
+                snprintf(v.text, sizeof(v.text), "%s", saved ? saved : "");
             }
-        } else if (r && s.kind != 2) {
-            r = json_put(out, cap, &p, ",\"value\":") && json_put_string(out, cap, &p, saved ? saved : (s.nvalues && s.values && s.values[0] ? s.values[0] : "")) && json_put(out, cap, &p, ",\"max\":%d", s.base > 0 && s.base < 100 ? (int)s.base : 100);
+        } else if (s.kind != 2) {
+            snprintf(v.text, sizeof(v.text), "%s", saved ? saved : (s.nvalues && s.values && s.values[0] ? s.values[0] : ""));
         }
-        if (r) {
-            int hn;
-            const HostShare *t = hostshare_table(&hn);
-            for (int k = 0; k < hn; k++) {
-                if (s.key && !strcmp(s.key, t[k].key)) {
-                    r = json_put(out, cap, &p, ",\"host\":") && json_put_string(out, cap, &p, t[k].item);
-                }
-            }
-        }
-        r = r && json_put(out, cap, &p, "}");
-        if (!r) {
-            p = row0;
-            next = i;
-            if (!put) {
-                free(pl.at);
-                free(pl.buf);
-                return -1;
-            }
-            break;
-        }
-        put++;
     }
     free(pl.at);
     free(pl.buf);
-    ok = json_put(out, cap, &p, "],\"next\":%d}", next);
-    return ok ? p : -1;
+    return n;
+}
+
+void webcset_show(const Setting &s, const WebCsetVal &v, char *out, int cap)
+{
+    const char *t = s.kind == 2 ? (v.saved ? "Set" : "Not set") : s.kind == 0 && v.cur >= 0 && v.cur < s.nvalues && s.values[v.cur] ? s.values[v.cur] : v.text;
+    snprintf(out, (size_t)cap, "%s", t[0] ? t : "-");
+}
+
+const char *webcset_note(const Setting &s, const char *ro)
+{
+    static char b[200];
+    int p = 0;
+    b[0] = 0;
+    const char *why = ro && ro[0] ? ro : webcset_why_ro(s);
+    if (why[0]) {
+        return why;
+    }
+    if (s.when == WHEN_RESET) {
+        p += snprintf(b + p, sizeof(b) - (size_t)p, "Takes effect at the next reset of the core. ");
+    }
+    int hn;
+    const HostShare *t = hostshare_table(&hn);
+    for (int k = 0; k < hn; k++) {
+        if (s.key && !strcmp(s.key, t[k].key)) {
+            snprintf(b + p, sizeof(b) - (size_t)p, "While nothing is saved, the host's %s setting applies.", t[k].item);
+        }
+    }
+    return b;
 }
 
 bool webcset_value(const DescRecord &d, const char *text, int len, const char *key, char *out, int cap)

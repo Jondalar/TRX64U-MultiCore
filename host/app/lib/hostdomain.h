@@ -75,11 +75,9 @@ void hostapi_pick(const char *title, const char *const *labels, int n, int sel, 
 // overlay is armed for its second DEL. Call it after hostapi_pick; null badges: none.
 void hostapi_pick_cfg(const char *const *badges, const char *msg, bool armed);
 void hostapi_pick_end();
-// T360 D13: the settings editor open in a browser (a page of the board, BACK closes it), an upload that runs (hostui.cc draws its page), and the name typed at the board's text entry.
-bool hostapi_edit_hold(char *title, int cap, bool *fresh);          // true while the editor is held; *fresh: it was not drawn yet
-void hostapi_edit_hold_end();
-void hostapi_hold(const char *kind);                                // "edit", "upload" or null: what the board's page holds, for the snapshot
-int hostapi_name_commit(int kind, const char *path, const char *name, const char **why);   // 0 rename the file at path, 1 make the folder `name` in path, 2 make the config `name` under the open overlay (path unused); 0 done, else the status
+// T360 D13: an upload that runs (hostui.cc draws its page), and the name typed at the board's text entry.
+void hostapi_hold(const char *kind);                                // "upload" or null: what the board's page holds, for the snapshot
+int hostapi_name_commit(int kind, const char *path, const char *name, const char **why);   // 0 rename the file at path, 1 make the folder `name` in path, 2 make the config `name` under the open overlay (path unused), 3 the text of the row the settings overlay is on; 0 done, else the status
 
 // The modal wait itself: host_getch calls it so the service knows the screen waits for an answer now.
 void hostapi_waiting();
@@ -104,7 +102,6 @@ struct HostWebModel {
     int (*reg_json)(char *out, int cap);
     int (*roms_json)(const char *cor_path, char *out, int cap, int *status);
     bool (*update_run)(const char *txu_path);                                       // the checked .txu goes to the host update's own flow (it asks at the board)
-    int (*cfg_read)(int kind, const char *cor_path, const char *arg, int from, char *out, int cap, int *status);   // host_core_webcfg.h: the named configs and the settings editor of a core
     int (*cfg_op)(int op, const char *cor_path, int entry, const char *a, const char *b, const char *c, const char **why);
     bool (*set_tab)(const char *field, int *tab);                                   // F8's tab of a settings field (the board's five tabs), false: on none
     const char *(*tab_title)(int tab);
@@ -113,7 +110,7 @@ struct HostWebModel {
     int (*reg_live)(char *out, int cap);                                            // T360 D13: what the board's F5 shows now (its row, question, note, bar) as a JSON object
 };
 void hostapi_set_web_model(const HostWebModel *m);
-enum { HWR_REGISTRY = 1, HWR_ROMS = 2, HWR_SETTINGS = 3, HWR_CSET = 4 };
+enum { HWR_REGISTRY = 1, HWR_ROMS = 2, HWR_SETTINGS = 3 };
 // From a network task: the UI task makes the read (it owns the models) and the answer lands in `out` (a few seconds at most; false: the board is busy, *status 503). The UI task itself reads directly.
 bool hostapi_web_read(int kind, const char *query, char *out, int cap, int *status, int *n);
 bool hostapi_fs_changed();

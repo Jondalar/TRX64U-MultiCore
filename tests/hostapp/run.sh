@@ -357,8 +357,8 @@ t_test_webcset() {
   python3 -I "$ROOT/tools/descrec.py" drivers "$ROOT/coreapp/gateware/shared.toml" "$T/webcset" --maps "$ROOT/app/sdkpkg/maps" > /dev/null || return 1
   python3 -I "$ROOT/tools/descrec.py" basetab "$ROOT/coreapp/gateware/shared.toml" "$T/webcset" > /dev/null || return 1
   python3 -I "$ROOT/tools/descrec.py" compile "$ROOT/tests/coreapp/golden/vc20/desc.toml" "$T/webcset/vc20.rec" > /dev/null || return 1
-  c++ -std=gnu++11 -Wall -Wno-unused-function -I"$T/webcset" -I"$H" -I"$HB" -I"$ROOT/app/edit" -I"$ROOT/app/video" -I"$ROOT/uicore" -o "$T/test_webcset" \
-    "$ROOT/tests/hostapp/test_webcset.cc" "$H/host_core_webcset.cc" "$HB/descrec.cc" "$HB/overlay.cc" "$HB/cfgfile.cc" "$HB/svcjson.cc" 2>&1
+  c++ -std=gnu++11 -Wall -Wno-unused-function -I"$T/webcset" -I"$ROOT/host-app/software/io/c64" -I"$H" -I"$HB" -I"$ROOT/app/edit" -I"$ROOT/app/video" -I"$ROOT/uicore" -o "$T/test_webcset" \
+    "$ROOT/tests/hostapp/test_webcset.cc" "$H/host_core_webcset.cc" "$H/host_core_setov.cc" "$HB/descrec.cc" "$HB/overlay.cc" "$HB/cfgfile.cc" "$HB/svcjson.cc" 2>&1
   "$T/test_webcset" "$T/webcset/vc20.rec"
   return 0
 }

@@ -1,6 +1,7 @@
 // What a key or an intent does on the host's screen (host_core_ui.h): the code of hostui.cc's on_key and of the functions it called, moved with its conditions, texts and order
 // unchanged. The screen's own work (drawing, the flows' pages, the picture mode, the start page) comes through HcUiEnv.
 #include "host_core_ui.h"
+#include "host_core_setov.h"
 #include "host_core_wiz.h"
 #include "setloc.h"
 #include "tour.h"
@@ -67,7 +68,7 @@ void hc_ui_web_name(int kind, const char *path)
     g_web_name_kind = kind;
     snprintf(g_web_name_path, sizeof(g_web_name_path), "%s", path);
     if (g_web_name && g_env.flow) {
-        g_env.flow(g_env.ctx, HUF_CFGRENAME, "", kind == 0 ? -3 : kind == 1 ? -4 : -5);   // the rename job's three more cases: a file (-3), a folder to make (-4), a config to make under the open overlay (-5)
+        g_env.flow(g_env.ctx, HUF_CFGRENAME, "", kind == 0 ? -3 : kind == 1 ? -4 : kind == 2 ? -5 : -6);   // the rename job's four more cases: a file (-3), a folder to make (-4), a config to make under the open overlay (-5), the text of a setting in the settings overlay (-6; `path` is its present text)
     }
 }
 static char g_web_cfg_path[200], g_web_cfg_name[CONFIG_NAME_MAX + 1];
@@ -234,7 +235,7 @@ unsigned hc_ui_fingerprint(void)
     return g_list_rev * 7207 + est * 8191 + (unsigned)v.view * 7 + (unsigned)v.sel * 131 + (unsigned)v.bsel * 17 + (unsigned)cfg().n * 977 + (unsigned)(cfg().def + 1) * 31 +
            (unsigned)cfg().boot * 3571 + (unsigned)v.bn * 53 + (unsigned)strlen(v.bpath) * 11 + (unsigned)v.note[0] + (unsigned)v.cpat +
            (unsigned)(hc_arm_row() + 1) * 19 + (unsigned)v.br_mode * 23 + (unsigned)hc_fo_replace_pending() * 29 + (unsigned)v.ssel * 41 +
-           (unsigned)hc_wiz_rev() * 89 + (unsigned)hc_cfgov_is_open() * 43 + (unsigned)hc_cfgov().cur * 47 + (unsigned)hc_cfgov().ask * 59 + (unsigned)hc_cfgov().l.n * 61 + (unsigned)strlen(hc_cfgov().msg) * 67 + (unsigned)v.pm_mode * 71 + (unsigned)v.pw_ask * 97 + (unsigned)hc_ui_pm().sel * 73 + (unsigned)hc_find_open() * 79 + hc_find_rev() * 83;
+           (unsigned)hc_wiz_rev() * 89 + (unsigned)hc_cfgov_is_open() * 43 + (unsigned)hc_cfgov().cur * 47 + (unsigned)hc_cfgov().ask * 59 + (unsigned)hc_cfgov().l.n * 61 + (unsigned)strlen(hc_cfgov().msg) * 67 + (unsigned)v.pm_mode * 71 + (unsigned)v.pw_ask * 97 + (unsigned)hc_ui_pm().sel * 73 + (unsigned)hc_find_open() * 79 + (unsigned)hc_setov_rev() * 101 + (unsigned)hc_setov_is_open() * 103 + hc_find_rev() * 83;
 }
 
 // ---- the browser's pick, delete and add ----------------------------------------------------------------------------------------------------
@@ -1866,7 +1867,7 @@ private:
 bool RenameJob::run()
 {
     HJ_BEGIN();
-    wf = idx == -3 || idx == -4 || idx == -5;
+    wf = idx == -3 || idx == -4 || idx == -5 || idx == -6;
     if (idx == -2 && !(hc_cfgov_is_open() && hc_cfgov().cur > 0)) {
         return finish(false);
     }
@@ -1879,9 +1880,9 @@ bool RenameJob::run()
     // T198: idx -2 renames the config under the overlay's cursor (the name rules of configlist.h, the file renamed on its folder)
     if (wf) {
         const char *bn = strrchr(g_web_name_path, '/');
-        le_init(&le, idx == -3 ? (bn ? bn + 1 : g_web_name_path) : "", idx == -5 ? CONFIG_NAME_MAX : LE_MAX, "\\/:*?\"<>|");
-        snprintf(pg.head, sizeof(pg.head), "%s", idx == -3 ? "Rename file" : idx == -4 ? "New folder" : "New config");
-        snprintf(pg.sub, sizeof(pg.sub), "%s", idx == -5 ? hc_cfgov().title : g_web_name_path);
+        le_init(&le, idx == -3 ? (bn ? bn + 1 : g_web_name_path) : idx == -6 ? g_web_name_path : "", idx == -5 ? CONFIG_NAME_MAX : LE_MAX, idx == -6 ? "" : "\\/:*?\"<>|");
+        snprintf(pg.head, sizeof(pg.head), "%s", idx == -3 ? "Rename file" : idx == -4 ? "New folder" : idx == -6 ? "Setting" : "New config");
+        snprintf(pg.sub, sizeof(pg.sub), "%s", idx == -5 ? hc_cfgov().title : idx == -6 ? "Type the text. RETURN keeps it, ESC leaves it." : g_web_name_path);
     } else {
         le_init(&le, idx == -2 ? hc_cfgov_cur_name() : hc_cfg().e[idx].name, idx == -2 ? CONFIG_NAME_MAX : BOOT_NAME_MAX, "|");
         snprintf(pg.head, sizeof(pg.head), "%s", idx == -2 ? "Rename config" : "Rename menu entry");
@@ -1907,7 +1908,7 @@ bool RenameJob::run()
             break;
         }
         if (rr == LE_DONE) {
-            if (le_blank(&le)) {
+            if (le_blank(&le) && idx != -6) {
                 draw("A name cannot be empty.", false);
                 continue;
             }
@@ -1926,7 +1927,7 @@ bool RenameJob::run()
     re.end(re.ctx);
     hc_ui_changed();
     if (wf) {
-        hc_ui_note(!save ? "Name unchanged" : idx == -3 ? "Renamed" : idx == -4 ? "Folder made" : "Config made", save ? HCT_OK : HCT_MUTED);
+        hc_ui_note(!save ? "Name unchanged" : idx == -3 ? "Renamed" : idx == -4 ? "Folder made" : idx == -6 ? "Setting saved" : "Config made", save ? HCT_OK : HCT_MUTED);
         if (idx == -5) {
             hc_ui_cfgov_draw(true);                  // back to the overlay, which shows the new config
         }

@@ -1,5 +1,6 @@
 #include "host_core_webcfg.h"
 #include "host_core_webcset.h"
+#include "host_core_setov.h"
 #include "host_core.h"
 #include "host_core_cfgov.h"
 #include "hostfs.h"
@@ -7,7 +8,6 @@
 #include "cor.h"
 #include "cfw.h"
 #include "cfgfile.h"
-#include "svcjson.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -149,51 +149,51 @@ void follow(const char *dir, const char *from, const char *to)
     }
 }
 
-int fail(char *out, int cap, int *status, int code, const char *why)
-{
-    *status = code;
-    int p = 0;
-    return json_put(out, cap, &p, "{\"error\":%d,\"why\":", code) && json_put_string(out, cap, &p, why) && json_put(out, cap, &p, "}") ? p : -1;
-}
 }
 
-int hc_web_cfg_read(int kind, const char *cor_path, const char *arg, int from, char *out, int cap, int *status)
+static int so_write(const char *cor, int entry, const char *key, const char *value, const char *config, const char **why)
 {
-    *status = 200;
+    return hc_web_cfg_op(HWC_SET, cor, entry, key, value, config, why);
+}
+
+static bool open_settings(const char *cor_path, const char *title, int entry, const char *config, const char **why)
+{
+    *why = "";
     static ConfigList l;
     char dir[200];
     if (is_firmware(cor_path)) {
-        int p = 0;
-        return json_put(out, cap, &p, "{\"known\":false,\"why\":\"A firmware file has no settings here.\"}") ? p : -1;
+        *why = "A firmware file has no settings here.";
+        return false;
     }
     if (!hc_cfgov_names(cor_path, &l, dir, sizeof(dir))) {
-        return fail(out, cap, status, 404, "This core file has no folder of its own.");
+        *why = "This core file has no folder of its own.";
+        return false;
     }
     uint32_t rn = 0;
     uint8_t *rec = read_record(cor_path, &rn);
     if (!rec) {
-        int p = 0;
-        return json_put(out, cap, &p, "{\"known\":false,\"why\":\"This core file carries no description of its settings.\"}") ? p : -1;
+        *why = "This core file carries no description of its settings.";
+        return false;
     }
     DescRecord *d = new DescRecord;
-    char why[120];
-    if (!d || descrec_parse(rec, rn, d, why, sizeof(why)) != 0) {
+    char w[120];
+    if (!d || descrec_parse(rec, rn, d, w, sizeof(w)) != 0) {
         delete d;
         free(rec);
-        int p = 0;
-        return json_put(out, cap, &p, "{\"known\":false,\"why\":\"The description of this core could not be read.\"}") ? p : -1;
+        *why = "The description of this core could not be read.";
+        return false;
     }
     char file[300];
     bool legacy = false;
-    int n = -1;
-    char *text = 0;
-    const char *ro = "";
-    int p = 0;
-    if (!target_file(cor_path, arg, l, file, sizeof(file), &legacy)) {
+    if (!target_file(cor_path, config, l, file, sizeof(file), &legacy)) {
         delete d;
         free(rec);
-        return fail(out, cap, status, 404, "That config is not there.");
+        *why = "That config is not there.";
+        return false;
     }
+    const char *ro = "";
+    int n = -1;
+    char *text = 0;
     if (legacy) {
         ro = "This config is a set of media only: it holds no settings.";
     } else {
@@ -204,24 +204,31 @@ int hc_web_cfg_read(int kind, const char *cor_path, const char *arg, int from, c
             ro = "The settings file could not be read.";
         }
     }
-    bool ok = json_put(out, cap, &p, "{\"known\":true,\"config\":") && json_put_string(out, cap, &p, arg) && json_put(out, cap, &p, ",\"exists\":%s,\"ro\":", n >= 0 ? "true" : "false") &&
-              json_put_string(out, cap, &p, ro) && json_put(out, cap, &p, ",\"cset\":");
-    int q = ok ? webcset_json(*d, text, n >= 0 ? n : 0, ro, from, out + p, cap - p) : -1;
-    free(text);
-    delete d;
-    free(rec);
-    if (q < 0 || p + q + 2 >= cap) {
-        return -1;
+    const int ns = d->has_core && d->ncsettings > 0 ? d->ncsettings : 0;
+    if (!ns) {
+        free(text);
+        delete d;
+        free(rec);
+        *why = "This core describes no settings.";
+        return false;
     }
-    p += q;
-    out[p++] = '}';
-    out[p] = 0;
-    return p;
+    const bool ok = hc_setov_start(rec, d, text, n >= 0 ? n : 0, ro, cor_path, title, entry, config, so_write, why);
+    free(text);
+    return ok;
 }
 
 int hc_web_cfg_op(int op, const char *cor_path, int entry, const char *a, const char *b, const char *c, const char **why)
 {
     *why = "";
+    if (op == HWC_EDIT) {                                                  // the page opens the settings overlay of the core (the config overlay closes: one overlay at a time)
+        if (hc_cfgov_is_open()) {
+            hc_cfgov_close();
+        }
+        return open_settings(cor_path, a, entry, c, why) ? 0 : 404;
+    }
+    if (op == HWC_EDITTEXT) {
+        return hc_setov_text_commit(a, why);
+    }
     static ConfigList l;
     char dir[200];
     if (is_firmware(cor_path) || !hc_cfgov_names(cor_path, &l, dir, sizeof(dir))) {
