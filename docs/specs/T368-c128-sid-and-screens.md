@@ -1,6 +1,6 @@
 # T368 — The C128 sets the digi level of its SIDs, says which chip's picture is shown, and can show both chips on two monitors
 
-**Status:** BUILT (2026-12-26): gateware, application, tests, README; reviewed and repaired. Open: the second bitstream (A/V hold) and the board (S9, S6).
+**Status:** RELEASED as C128 0.6.0 (2026-12-26), #453 closed. Board (Alex, 7d715591): RUN/STOP + RESTORE brings READY and the cursor on the shown screen, "it works on the HDMI monitor, and that is enough for me" (translated). Open: nobody has heard the digi level (#431) or seen two monitors yet; the reporters are asked.
 **Repo:** trx64-mc/c128, branch `sid-fix-and-screens` (gateware, app, tests, README); this repository holds the spec only.
 **Number:** T368.
 **Origin:** GitHub #431 (a tester on Lemon64, version 0.3.4: a "SID fix" for an 8580 as in trx64u and trx64uk) and #453 (Ezella-Garnie, 0.3.5; T259 D25 withdrawn by Alex, 2026-12-20).

@@ -1,0 +1,117 @@
+# T371 — The C264 core plays the real SIDs in the board's two sockets
+
+**Status:** BUILT (2026-12-26), reviewed (below), lint and benches green but one check of `tb_c264_sid`, corrected and not run again (§6); pipeline green on 3801d19b, WNS 0.176 ns (S12). Open: board (S13).
+**Repo:** trx64-mc/c264, branch `sid-sockets` (from `28a1f24` of `reseed-sid`, `ac66358` and `72968ce` merged), commits `7b0b2f0` to the head. Nothing in TRX64U-MultiCore.
+**Number:** T371.
+**Origin:** Alex, 2026-12-26 (translated): the sockets go into 0.6.0, "it works great in trx64u, so it can be copied from there"; as on a real C64: choose, detect the right SID, in the socket and so on.
+**Depends on:** T369 (the SID card), SDK 0.8.3 (`api->board->sid_socket`, api.md 4.16.7).
+
+---
+
+## §1 The problem
+
+- P1 The card is played by the emulated reDIP:SID only; the board's sockets are tied off in `layer2_c264.v`.
+- P2 The chip has to be found, and its supply set, without ever giving an 8580 12 V.
+- P3 A chip needs its own bus cycle and clock; the Plus/4's data phase is 282 ns in double clock, a SID needs about 500 ns.
+- P4 The chip's sound comes back through the codec's ADC, not as samples of the core.
+- P5 The parts have to fit the C128 and the SuperCPU core later without a change.
+
+## §2 Scenarios
+
+| # | Solves | Scenario | Proof |
+|---|---|---|---|
+| S1 | P3 | A program's write reaches the chosen chip in one cycle of `slot_port.v`'s schedule: select after the address, never outside PHI2, no two drivers on D | bench of `sid_sockets` with a chip model |
+| S2 | P3 | A read returns the chip's byte in the same CPU access, in single and double clock; two accesses in consecutive CPU cycles (INC) both arrive | bench of the whole core |
+| S3 | P3 | SID clock Plus/4 / C64, PAL / NTSC: 886.7, 985.2, 894.9, 1022.7 kHz at the socket | bench |
+| S4 | P1 | Each address setting reaches the socket; stereo: the second SID at `$FE80` or `$D420`, in socket 2 or in the dual chip of socket 1 | bench |
+| S5 | P2 | Models of a 6581, an 8580, a SIDKick pico and an empty socket are named right, in either socket | bench of the sequencer, unit test |
+| S6 | P2 | Safety: 12 V comes from type 6581 alone; at start, with an unfinished sequence, a refused supply, no chip, an unknown type, a chip not chosen: off | unit test of its own, every failure path |
+| S7 | P2 | A 6581 that was not there at the last start: the row goes to Off, a notice asks for a look | unit test |
+| S8 | P4 | The ADC's words are mixed bit exact with the gains, saturate, are 0 in the pause and without a socket | bench |
+| S9 | P1 | Reset and switching silence the chip; the pause parks PHI2 | bench |
+| S10 | P1 | Settings of 0.5.0 and of the card (Off, 6581, 8580) keep their meaning; the emulated card is as before | the T369 bench, unit `c264` |
+| S11 | P1 | F5 Audio: what is in the sockets, what plays, a reason where nothing plays | goldens, pictures at 480p and 720p |
+| S12 | P5 | Fits: LUT, block RAM, WNS | pipeline |
+| S13 | all | A board with a SIDKick pico in socket 1 and its adapter in socket 2 | board |
+
+## §3 Decision
+
+- **D1 A bus of its own** (`cores/common/sid_sockets/sid_sockets.v`), not cycles of the machine. The cycle is `slot_port.v`'s (PHI2 port ticks 2-17, address and R/W 2-18, select 3-17, read OE 3-17 with the
+  sample at tick 15, write data 3-18, the direction turns only with OE off). PHI2 comes from an accumulator, so its rate is free.
+- **D2 The machine waits for a read.** The TED clock enable rests until the chip has answered (at most about three SID cycles); the picture goes through a frame buffer and does not break. Writes are
+  posted; a third access waits for a place.
+- **D3 SID clock** means for a chip what it means for the emulated SID: 886.7 or 985.2 kHz (PAL), 894.9 or 1022.7 kHz (NTSC), all within what a C64 gives a 6581 / 8580. In the pause PHI2 rests low (T37 Q6).
+- **D4 The detection** is trx64u's, over a sequencer that runs up to 16 accesses in consecutive SID cycles. It runs once per start of the application, before the machine, and touches no RAM.
+- **D5 The safety order** is §3.1.
+- **D6 The rows:** SID card gets Socket 1, Socket 2, Sockets 1 and 2 (stereo) behind the three old values; new: Stereo addresses (in the place of SID address while two SIDs play: one address row at a time, the one that counts), Socket volume (only with a socket). DigiBlaster shows
+  "Not with a SID in a socket": the DAC goes to the emulated SID's EXT IN, which a socket does not have. Three state rows name both chips and what plays.
+- **D7 Stereo:** the first SID is at `$FD40` (and `$D400` when the SID address has it), the second at `$FE80` or, writes only, `$D420`. The second is socket 2's chip, or the second SID of a dual chip in socket 1
+  (FPGASID, ARM2SID, SIDKick) through SLOT_SID_ADDR, when socket 2 is empty.
+- **D8 Level:** default 0 dB as in trx64u. With one chip both ADC channels go to both sides, because no measurement says which channel belongs to which socket (T37: open); a SIDKick pico with its adapter drives
+  both and is 6 dB louder. Stereo uses trx64u's defaults Left 3 / Right 3, but the louder side is the one the name says: in trx64u and
+  the firmware socket 1's "Left 3" was measured louder on the right (T37: L 298, R 895). The TED is halved as with the emulated card.
+
+### §3.1 The safety order
+
+1. Before any code of the core: the application's start writes `$00` to the expander (`u64ii_init.cc:128`), and the port lock of `top.v` holds the port's RESET low. This is true at power on, at a core change and
+   after every reset of the application's CPU.
+2. First use of the SID rows, machine not started: enables 0, both supplies off through `sid_socket`. Refused three times: no detection, both types None.
+3. Port lock released, detection mode on, 100 ms for the replacement chips to start, the chips read with the supplies off (as trx64u: `u64cfg.cc:1306` detects before it writes
+   a supply; the firmware the same, `u64_config.cc:859`). A 6581 is asked a second time, all probes (`confirm_6581`); two different answers give None. trx64u asks once.
+4. A sequence that does not end: both types None, lock set again, nothing is ever supplied in this start.
+5. Types compared with the stored ones. A new 6581 in a chosen socket sets the row to Off (`sid_type_change`, `sid_decide.h:32`). The types are stored after that write
+   (`sid_sockets_use`), so a stop between the two writes asks again at the next start; trx64u stores them before.
+   A start that did not read the stored settings ("Boot safe graphics mode", RESTORE held) keeps nothing about the chips: every 6581 is new to it, no type is stored in the whole run
+   (`sid_sockets_start(keep)`), and a row it takes back is Off for this run only (`override_value`). The next normal start asks again.
+6. A chosen socket: enable off for sockets that leave, supply (6581: 12 V, shunt on, 470 pF; 8580: 9 V, shunt off, 22 nF; others: 9 V), then the enable. Refused: not enabled, and the supply counts as unknown, so the next use writes it again.
+7. An unchosen socket, None, an unknown type: supply off (`write_sid_sockets` of trx64u supplies an enabled empty socket with 9 V; here it stays off).
+
+### §3.2 What the safety does not cover
+
+- The base throws the I2C result away (`libboard.cc` `sid_i2c_write`, `libsvc.cc` `sid_socket`: 0 also when the expander did not acknowledge). A lost write is not seen. It cannot
+  bring 12 V to another chip: a socket's nibble is 11 only after its chip was a 6581 in this start. A lost "off" leaves the supply the same chip had. trx64u has the same gap.
+- A chip changed while the board is on. The README says not to.
+- No real 6581 and no real 8580 was ever in this board with trx64u or this core (T37: no chip there; measured are the SIDKick pico's version bytes, detection and sound). The 6581 / 8580
+  test is the published 6502 routine (`STA $D412`, `LDA $D41B`: four cycles, 1 on a 6581, 0 on an 8580), also quoted in the firmware's `u64_config.cc`. An 8580 read one cycle late
+  looks like a 6581, so the sequencer's cycle count is what the safety hangs on; the bench counts it at the pins (4 and 9).
+- T37 never read the expander back (M8 open): that 00 / 10 / 11 are off / 9 V / 12 V is the firmware's code, not our measurement.
+
+## §4 Out (decided 2026-12-26; the chips' own pages, SIDKick FM and the DigiBlaster with a socket are named in the README as not supported)
+
+- The setting pages of FPGASID, SwinSID, ARMSID, PDsid and SIDKick (trx64u has one per chip). The chips keep what they hold.
+- Shunt and capacitors as rows of their own: they follow the detected chip.
+- The DigiBlaster with a chip in a socket.
+- A detection on request: it runs at the start only, as in trx64u.
+- trx64u's rows per socket: a volume, a pan and a free address for each, the split bit A5 to A9. Here one volume, fixed sides, the addresses a Plus/4 card uses.
+- trx64u switches a new 8580 or replacement chip on by itself; here SID card stays where the person left it.
+- trx64u's notice for every changed chip; here for a new 6581 in a chosen socket.
+- FM through the SIDKick's adapter (`$DF40` on the C64).
+
+## §5 Decisions taken while building
+
+- SDK 0.8 has no call for the port lock (`hw_release_expansion_port` went with T284, api.md 6.17.5.2), but the C264's `top.v` still has the lock. The core's TOML A names the register itself (block `port_lock`, `0x10060621`).
+- The stored types use one key, `Pad SID sockets`: a key of the settings' extras has at most 23 characters (`svc_settings.h`).
+- Area, estimated and not synthesized: about 450-500 LUT, 400 registers, 1 DSP, no block RAM.
+
+## §6 State after the third round (builder, 2026-12-26, content of `7233c8d`, goldens `b707593`)
+
+| What | Result |
+|---|---|
+| `c264_sidsock` | green, 2618600 checks, 0 failed; new: the fallback start and RESTORE held, each followed by a normal start that asks; the address rows against the decoder's registers |
+| All other units of the group `c264`, the render build | green (18 test programs) |
+| Goldens | written: `menu_c264.txt` (F5 Audio only), `keywalk_c264.txt` (F5/audio and F5/input), `ids_c264.txt` unchanged. The hashes of F5/input move because its probe keys go on to the Audio tab and the walk keeps one settings object: the rows of Input are the same in the menu golden (by reading, no probe list was compared) |
+| `ci/lint.sh tree`, `ci/lint.sh core:c264` | green, the second with the new goldens |
+| `tb_sid_sockets` (new: the split line on reads), `tb_sid_sock_audio`, `tb_c264_glue` | green |
+| `tb_c264_sock` | green; the dual chip's second SID at `$FE80` reads `$26`, the first `$25`. The red of round 2 was the chip model: `p_sid_a` comes from the access's `req_a` for reads and writes alike |
+| `tb_c264_sid` (with the merged repairs of `reseed-sid`, `ac66358`) | 57 checks good, 1 RED, known: the round ran with the old detection check, which wanted a value other than 0. After resets of six lengths OSC3 read `$01` (6581) and `$00` (8580) in either clock, the same after every one. The corrected check (`72968ce`) is merged and has NOT run |
+| Implicit nets (Verilator) | none; the missing pins are outputs the benches leave open |
+| ue2emu | the pictures of round 2; not made again. Changed since: with fewer than two SIDs playing, "Stereo addresses" is not listed. The row itself was never in a picture (the emulator has no chips) |
+| Area, block RAM, WNS (S12), board (S13) | open: pipeline, board |
+
+
+## Independent review (2026-12-26, on 459c433)
+
+Verdict: safe for the board with the SIDKick pico; safe by reading for a real 6581 or 8580, pin 28 to be measured once before the first real chip goes in. No blocker.
+- D8 corrected: the stereo gains are trx64u's bytes of "Left 3" and "Right 3" (79 to the left gain, 243 to the right one for socket 1). T37, 2026-10-15: heard by Alex, socket 1 with them is on the left, on HDMI and on the headphone jack; only the UDP audio stream is swapped.
+- Repaired: PDsid left in its command mode, FPGASID register 28 written back masked with 15, the row for a detection that did not end, README on the address wire for both SIDs of one chip.
+- Left as it is: after a settings reset or Discard the stored chip types are gone, so a known 6581 is asked about once more at the next start. This is the safe side; writing them again at once would mark the settings changed after every Discard.

@@ -1,6 +1,6 @@
 # T367 — The FTP server resumes an interrupted transfer (REST, APPE) and reports a failed write as an error
 
-**Status:** IN PROGRESS (2026-12-26): built, the findings of an independent review repaired (D7-D13); units, RISC-V build and the emulator run are green; the board is Alex's.
+**Status:** DONE (2026-12-26): released with host 0.3.9 and SDK 0.8.3, #498 closed. Board (2026-12-26, host 1532134a, SD card): a 6,144,000 byte file, upload cut at 1,810,400 bytes and download cut at 1,813,112, both resumed with `curl -C -`, the result is identical.
 **Repo:** TRX64U-MultiCore: `vendor/gideon` (the server, as a patch), `host-app/` (the host's copy), the manual. Cores take it with the next SDK (§3 D6).
 **Number:** T367 (issue #498).
 **Origin:** Alex, 2026-12-26: build #498 completely, into host release 0.3.9; small and free of MultiCore code so that it can go to Gideon as a pull request.

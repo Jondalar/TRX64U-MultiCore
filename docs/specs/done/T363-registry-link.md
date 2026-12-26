@@ -1,6 +1,6 @@
 # T363 — A core that came with the bundle, the installer or a copy by hand is linked to the registry: F5 knows it and offers its updates
 
-**Status:** BUILT on branch `t512-registry-link` (2026-12-25); not merged, not on a board; the installer's run is Alex's (§5).
+**Status:** DONE (2026-12-26): released with host 0.3.9, #512 closed. Board (Alex, 2026-12-26, host 1532134a): F5 knows the cores of the release, passed.
 **Repo:** TRX64U-MultiCore (the release tools, the installer patch, `apps/registry`, `host/app/lib/regclient.h`) and the registry repository `trx64-mc/registry` (index, branch `older-versions`).
 **Number:** T363 (registry: `TODO.md`). Issue #512.
 **Origin:** Alex, 2026-12-25, on #512 (translated from the issue's decisions): (a) cores that come with the bundle are connected to the registry from the start; (b) F5 recognises the cores that are on a card
