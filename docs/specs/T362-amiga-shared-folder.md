@@ -74,3 +74,6 @@ An independent review of the whole branch, after the board test, found that ordi
 - In a folder that is mounted as a hard disk the share changes nothing, because the hard disk keeps its own picture of it.
 
 Proof: `tests/share/run.sh` 857 checks, 0 failed, one case per finding; `tests/share/emu/safe.sh` on a real AmigaOS 3.1 in an emulator, 12 of 12; both cores' own tests green. Open: the board (install again, copy both ways), a real FTP host.
+
+**Board, 2026-12-26 (Alex, Amiga 1200, 0.9.0-dev+cb63e61d with SDK 0.8.3):** the new driver installs, copying works, Pause shows the still (Amiga 500). A file of 7 MB on `Shared` dropped on the Workbench disk's Trashcan took "for ever" and stayed on `Shared`;
+likely the Workbench copied it to its own disk (a Trashcan belongs to one volume), not proven. Deleting with Icons, Delete is not tried on the board; in the emulator a drawer with 96 files is deleted.
