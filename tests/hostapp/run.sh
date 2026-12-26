@@ -975,6 +975,37 @@ t_dhcprestart() {
 }
 cc_block dhcprestart t_dhcprestart
 
+# T367: the FTP server resumes an interrupted transfer. ftpd.cc itself, once as the host links it (host-app/software) and once as vendor/gideon has it (the
+# build that is offered upstream, vfs_close without a result), against a fake file system and fake sockets; what it covers: test_ftpresume.cc. ftpd.cc and its
+# headers are copied next to each other first: a quoted include looks beside the including file before the stubs.
+t_ftpresume() {
+  local v s d x
+  for v in host vendor; do
+    if [ "$v" = host ]; then s="$HS"; x=""; else s="$ROOT/vendor/gideon/software"; x="-DVENDOR_VFS"; fi
+    d="$T/ftp_$v"; mkdir -p "$d"
+    cp "$s/network/ftpd.cc" "$s/network/ftpd.h" "$s/network/vfs.h" "$s/network/ftp_format.h" "$d/"
+    c++ -std=gnu++14 -w $x -I"$d" -I"$ROOT/tests/hostapp/ftpstub" -I"$HS/components" -o "$d/t" "$ROOT/tests/hostapp/test_ftpresume.cc" "$d/ftpd.cc" -lpthread 2>&1
+    "$d/t" | grep -v '^Hmm\|^FTPDaemonThread\|^Got:'
+    [ "${PIPESTATUS[0]}" = 0 ] || return 1
+  done
+  return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
+}
+cc_block ftpresume t_ftpresume
+# T367 S16: vfs.cc below it with the real FileManager and a drive in memory, both copies
+t_ftpvfs() {
+  local v s x
+  for v in host vendor; do
+    if [ "$v" = host ]; then s="$HS"; x="-DFM_HOSTED_LOCK"; else s="$ROOT/vendor/gideon/software"; x="-DVENDOR_VFS"; fi
+    c++ -std=gnu++17 -w -DRUNS_ON_PC $x -I"$s/network" -I"$s/filemanager" -I"$s/filesystem" -I"$s/components" -I"$s/infra" -I"$s/system" -I"$s/api" -o "$T/ftpvfs_$v" \
+      "$ROOT/tests/hostapp/test_ftpvfs.cc" "$s/network/vfs.cc" "$s/filemanager/filemanager.cc" "$s/filemanager/path.cc" "$s/filesystem/file_system.cc" \
+      "$s/filesystem/filesystem_root.cc" "$s/filesystem/directory.cc" "$s/filesystem/file.cc" "$s/components/mystring.cc" "$s/components/pattern.cc" -lpthread 2>&1
+    "$T/ftpvfs_$v" | grep '^FAIL\|^test_ftpvfs'
+    [ "${PIPESTATUS[0]}" = 0 ] || return 1
+  done
+  return 0
+}
+cc_block ftpvfs t_ftpvfs
+
 # T164 D1: the zone table's POSIX strings give the real zones' offsets around the EU, US and southern-hemisphere changes.
 TZT="$ROOT/tests/hostapp/test_tz.cc"
 t_tz_ok() {
