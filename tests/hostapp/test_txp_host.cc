@@ -1014,7 +1014,7 @@ int main(int argc, char **argv)
             for (int i = 0; i < 20 && j->state != HCJ_RESULT; i++) {
                 j->step(none);
             }
-            CHECK(!strcmp(j->page.title, "1 ready, 1 not") && strstr(j->page.line[0], "Gone: the file is not there") == j->page.line[0]);
+            CHECK(!strcmp(j->page.title, "1 ready, 1 not") && strstr(j->page.line[0], "Gone: the file is not there") == j->page.line[0] && !strncmp(j->page.line[1], "   ", 3) && strlen(j->page.line[0]) <= 48);
             CHECK(hc_cfg_saves() - before == (round ? 0u : 1u) && bits[0] == hc_cfg().e[0].hash);
             CHECK(j->step(ret) && j->ok);
             delete j;

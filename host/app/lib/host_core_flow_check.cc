@@ -15,12 +15,38 @@ using namespace hcf;
 
 void HcLines::add(int tn, const char *text)
 {
-    if (n >= MAX) {
-        snprintf(t[MAX - 1], sizeof(t[0]), "%s", "... and more");
-        return;
+    // A line of the panel holds about 50 characters at 480p: a longer text goes on in the next line, indented, broken at a space
+    const int COLS = 48;
+    int ind = 0;
+    while (text[ind] == ' ') {
+        ind++;
     }
-    tone[n] = (uint8_t)tn;
-    snprintf(t[n++], sizeof(t[0]), "%s", text);
+    const char *p = text + ind;
+    for (bool more = false; ; more = true) {
+        const int in = more ? (ind < 6 ? ind + 3 : ind) : ind, room = COLS - in, len = (int)strlen(p);
+        int cut = len;
+        if (len > room) {
+            for (cut = room; cut > room / 2 && p[cut] != ' '; cut--) { }
+            if (p[cut] != ' ') {
+                cut = room;                                      // one long word (a file name)
+            }
+        }
+        if (n >= MAX) {
+            snprintf(t[MAX - 1], sizeof(t[0]), "%s", "... and more");
+            return;
+        }
+        tone[n] = (uint8_t)tn;
+        memset(t[n], ' ', (size_t)in);
+        memcpy(t[n] + in, p, (size_t)cut);
+        t[n++][in + cut] = 0;
+        p += cut;
+        while (*p == ' ') {
+            p++;
+        }
+        if (!*p) {
+            return;
+        }
+    }
 }
 
 bool HcLines::key(int k)
@@ -30,9 +56,9 @@ bool HcLines::key(int k)
         first--;
     } else if (k == KEY_DOWN) {
         first++;
-    } else if (listwin_key(k) > 0 || k == KEY_PAGEDOWN) {
+    } else if (hc_page_dir(hc_resolve(HCX_LIST, k)) > 0) {
         first += ROWS;
-    } else if (listwin_key(k) < 0 || k == KEY_PAGEUP) {
+    } else if (hc_page_dir(hc_resolve(HCX_LIST, k)) < 0) {
         first -= ROWS;
     } else {
         return false;

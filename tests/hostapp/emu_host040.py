@@ -274,10 +274,18 @@ class Board:
         time.sleep(0.6)
         return r
 
-    def folder(self, path):
-        """The File Browser's pick walks from the root: each name entered."""
-        for n in path.split("/"):
-            self.e.intent({"do": "activate", "item": "=", "value": n})
+    def folder(self, path, use=False):
+        """The File Browser walked with the keys of the board: DOWN to each name, RETURN; `use`: RETURN on ".." at the end takes the folder (a folder pick)."""
+        for n in path.split("/") + ([".."] if use else []):
+            for _ in range(40):
+                if [t.lower() for t in titles(self, "")] == [n.lower()]:
+                    break
+                self.e.keys("up" if n == ".." else "down")
+            else:
+                raise RuntimeError("no row %r in the File Browser: %s" % (n, titles(self, "")))
+            if n == ".." and use:
+                self.pic("pick-use-this")
+            self.e.keys("return")
             time.sleep(1.2)
 
     def end(self):
@@ -353,15 +361,6 @@ def f_check(b):
     b.pic("check-f1-after")
 
 
-def import_from(b, path):
-    b.tab(1)
-    b.go("settings.cores")
-    time.sleep(2)
-    b.e.keys("i")
-    time.sleep(1.5)
-    b.folder(path)
-
-
 def f_roms(b, img):
     s = b.scr + "p T373 "
     b.tab(1)
@@ -372,9 +371,9 @@ def f_roms(b, img):
     b.e.keys("i")
     time.sleep(1.5)
     b.pic("roms-pick-root", True)
-    b.folder("Usb0/ROM collection")
+    b.folder("USB0/ROM collection")
     b.pic("roms-pick-folder")
-    b.e.intent({"do": "activate", "item": "=", "value": ".."})
+    b.folder("..")
     t = b.e.upto(["ROM files to the cores", "No ROM file"], 120)
     row(s + "S1 the list says what each core gets, before a copy", "ROM files to the cores?" in t, t[:900])
     b.pic("roms-list-1", True)
@@ -392,8 +391,7 @@ def f_roms(b, img):
     b.pic("cores-page-after")
     b.e.keys("i")
     time.sleep(1.5)
-    b.folder("Usb0/ROM collection")
-    b.e.intent({"do": "activate", "item": "=", "value": ".."})
+    b.folder("USB0/ROM collection", True)
     t = b.e.upto(["No ROM file to copy", "to the cores?"], 120)
     row(s + "S5 a second run copies nothing", "No ROM file to copy" in t, t[:300])
     b.pic("roms-nothing", True)
@@ -480,7 +478,7 @@ def f_tab3(b):
     time.sleep(1)
     for _ in range(4):
         b.e.keys("left")
-    b.folder("Usb0")
+    b.folder("USB0")
     b.e.keys("f3")
     b.pic("f3-usb0")
     b.folder("cores")
