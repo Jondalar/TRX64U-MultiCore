@@ -357,3 +357,7 @@ The host's own models for the page, read on the UI task through a bridge a netwo
 **Open:** after a delete the page's list follows about a second later; no run on a real board.
 
 Not from this branch: at 480p the first row of the board's Picture page is cut ("Auto (576p / 480p from the s...", "now  nat..."): the texts of `pm_fill` and the columns of the page are those of `integration`.
+
+**Board, 2026-12-26 (Alex, host 1e7e933c, Board Test page):** PASS for opening the page, in sync with the board, working with it (F3, F7, F5) and the second device. FAIL for a
+core started from the page: after a reload the browser shows the core's JSON answer, because a core has no page of its own yet (#515). The host's page itself was not at fault.
+The packed host application (T355) started on the board for the first time with the same update: PASS.
