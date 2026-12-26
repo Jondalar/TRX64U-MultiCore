@@ -1,6 +1,6 @@
 # T334 — Every large core is built from one maintained set of gateware building blocks, and a generator makes a new core from them
 
-> **2026-12-21 — Scope correction.** [T342](T342-developer-platform.md) replaces D9 and D10 and owns bootstrap, distribution and updates. Earlier starter and mandatory base assumptions are historical. T334 owns the Foundation block inventory and interfaces.
+> **2026-12-21 — Scope correction.** [T342](../T342-developer-platform.md) replaces D9 and D10 and owns bootstrap, distribution and updates. Earlier starter and mandatory base assumptions are historical. T334 owns the Foundation block inventory and interfaces.
 
 **Status:** DONE (2026-12-26). The kit and `trx64mc-cli` are released (T342); the Atari Lynx core, made with them, passed on a board on 2026-12-25 (T361). #458 closed.
 **Repo:** TRX64U-MultiCore (where the building blocks are kept) and `trx64-mc/core-example` (how they reach a core in its own repository).
