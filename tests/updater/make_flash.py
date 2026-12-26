@@ -2,7 +2,8 @@
 """A 16 MiB SPI flash image for ue2emu with a firmware in it, as the board's flash holds it: bitstream at 0x000000, application at 0x220000.
 
   make_flash.py vendor <vendor.ue2> <out.bin>          the bitstream and the application of a Commodore/Gideon .ue2 (the file a person has)
-  make_flash.py vendor100 <vendor.ue2> <out.bin>       T53: the XC7A100T's flash as Commodore's 1.2.1 leaves it: the raw data of its 7a100t .bit at 0, the application at 0x3C0000
+  make_flash.py vendor100 <vendor.ue2> <out.bin>       T53: the XC7A100T's flash as Commodore's 1.2.1 leaves it: its 7a100t .bit file with the header at 0 (#528), the application at 0x3C0000
+  make_flash.py vendor100raw <vendor.ue2> <out.bin>    the same with the data of the .bit file only, as a raw write leaves it
   make_flash.py ours <bitstream.bit> <app> <out.bin>   a package's own parts (our firmware installed: the bitstream carries our stamp)
   make_flash.py stamped <bitstream.bit> <vendor.ue2> <out.bin>   a self-built firmware (T135 B1, issue #6): a bitstream that writes the stamp and the
                                                        vendor's application, which names no TRX64
@@ -39,8 +40,8 @@ def vendor(ue2):
     raise SystemExit("no application record in front of the version string")
 
 
-def vendor100(ue2):
-    """The raw data of the .bit file of the 7a100t part and the application record of a vendor .ue2 that holds both parts (c64u_v1.2.1.ue2)."""
+def vendor100(ue2, raw):
+    """The .bit file of the 7a100t part (raw: its data only) and the application record of a vendor .ue2 that holds both parts (c64u_v1.2.1.ue2)."""
     d = open(ue2, "rb").read()
     magic = bytes([0, 9, 0xF, 0xF0, 0xF, 0xF0, 0xF, 0xF0, 0xF, 0xF0, 0, 0, 1])
     at = d.find(magic)
@@ -55,7 +56,7 @@ def vendor100(ue2):
             p += 3 + n
         raw_len = struct.unpack(">I", d[p + 1:p + 5])[0]
         if fields["b"].startswith(b"7a100t"):
-            return d[p + 5:p + 5 + raw_len], vendor_app(d)
+            return d[p + 5 if raw else at:p + 5 + raw_len], vendor_app(d)
         at = d.find(magic, end)
     raise SystemExit("no 7a100t bitstream in the file")
 
@@ -71,14 +72,14 @@ def vendor_app(d):
 
 
 def main():
-    if len(sys.argv) == 4 and sys.argv[1] == "vendor100":
-        raw, app = vendor100(sys.argv[2])
-        assert len(raw) <= 0x3C0000 and len(app) <= 0x1C0000
+    if len(sys.argv) == 4 and sys.argv[1] in ("vendor100", "vendor100raw"):
+        bit, app = vendor100(sys.argv[2], sys.argv[1] == "vendor100raw")
+        assert len(bit) <= 0x3C0000 and len(app) <= 0x1C0000
         f = bytearray(b"\xFF" * SIZE)
-        f[:len(raw)] = raw
+        f[:len(bit)] = bit
         f[0x3C0000:0x3C0000 + len(app)] = app
         open(sys.argv[3], "wb").write(f)
-        print("%s: raw bitstream %d bytes, application %d bytes at 0x3C0000" % (sys.argv[3], len(raw), len(app)))
+        print("%s: bitstream %d bytes, application %d bytes at 0x3C0000" % (sys.argv[3], len(bit), len(app)))
         return
     if len(sys.argv) == 4 and sys.argv[1] == "vendor":
         bit, app = vendor(sys.argv[2])

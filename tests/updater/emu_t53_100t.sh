@@ -5,24 +5,23 @@
 # its first boot, so "before" is the image after that boot, not the image the script made).
 # Not part of CI: the emulator is macOS only (UE2EMU_DIR, default ../u64-emulator).
 #
-#   tests/updater/emu_t53_100t.sh --vendor121 <c64u_v1.2.1.ue2> --fix <dir of tests/updater/mk_t53_fixture.py> --out <dir> --pkgs <dir>
-#       the packages (.cfw, emu-test builds made by tools/make_update.sh --emu-test with the fixture's files and --recovery recovery_slot.app) in --pkgs by these names:
-#         t100.cfw      --test-menu, the 100T bitstream            t50.cfw    --test-menu, the 50T bitstream
-#         both.cfw      --test-menu, the 50T bitstream and --bitstream2 the 100T one
-#         plain50.cfw   the 50T bitstream, no test menu (this code) old50.cfw  the same built by the code before T53
-#         mut1.cfw mut2.cfw   t100 built with TRX_RO_MUTANT=1 / 2 (negative controls)
-#         prot1.cfw prot2.cfw prot3.cfw prot4.cfw  t100 built with TRX_PROT_SEAM=1..4 (the updater sets a volatile flash protection itself, F2); prot2_50.cfw the 50T package with seam 2
-#         big50.cfw     --emu-test, no test menu, no recovery, a 50T bitstream of 0x1FF000 bytes: between bit_max (0x1E0000) and the slot (0x220000); made with the packer's limit lifted (F5)
-#       --cores <dir>  (optional, S9) with core50.cor and core100.cor, large cores for each part (tools/cor_pack.py --fpga): beside the package on the stick, the XC7A100T installer
-#                      copies core100.cor and says why it does not copy core50.cor
+#   tests/updater/emu_t53_100t.sh --vendor121 <c64u_v1.2.1.ue2> [--vendor110 <c64u_v1.1.0.ue2>] --fix <dir of tests/updater/mk_t53_fixture.py> --out <dir> --pkgs <dir>
+#       --pkgs: what tests/updater/mk_t53_pkgs.sh makes in the build image from the same fixture (emu-test builds), and old50.cfw, plain50.cfw built by the code before T53:
+#         rel.cfw       the package of a release (D6): both bitstreams, no test menu, bitstreams, application and recovery program at their largest
+#         relprot.cfw   rel with TRX_PROT_SEAM=1 (the updater sets a volatile flash protection itself, F2)
+#         t100.cfw t50.cfw   --test-menu, the bitstream of one part        plain50.cfw   the 50T bitstream alone, no test menu
+#         mut1.cfw mut2.cfw  t100 built with TRX_RO_MUTANT=1 / 2 (negative controls)
+#         prot1.cfw prot2.cfw prot3.cfw prot4.cfw  t100 built with TRX_PROT_SEAM=1..4; prot2_50.cfw the 50T package with seam 2
+#         big50.cfw     no test menu, no recovery, a 50T bitstream of 0x1FF000 bytes: between bit_max (0x1E0000) and the slot (0x220000) (F5)
+#       --vendor110: the release package is installed once more on the XC7A50T from 1.1.0, the other firmware people start it from
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 U="${UE2EMU_DIR:-$HERE/../../../u64-emulator}"
 BIN="$U/target/release/ue2emu"
-v121="" fix="" out="" pk="" cores=""
+v121="" v110="" fix="" out="" pk=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --vendor121) v121="$2"; shift 2 ;; --fix) fix="$2"; shift 2 ;; --out) out="$2"; shift 2 ;; --pkgs) pk="$2"; shift 2 ;; --cores) cores="$2"; shift 2 ;;
+    --vendor121) v121="$2"; shift 2 ;; --fix) fix="$2"; shift 2 ;; --out) out="$2"; shift 2 ;; --pkgs) pk="$2"; shift 2 ;; --vendor110) v110="$2"; shift 2 ;;
     *) echo "emu_t53_100t: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -33,7 +32,9 @@ CK="python3 -I $HERE/emu_t53_check.py"
 fails=0
 
 python3 -I "$HERE/make_flash.py" vendor100 "$v121" "$W/f100_raw.bin" > /dev/null
+python3 -I "$HERE/make_flash.py" vendor100raw "$v121" "$W/f100_nohdr_raw.bin" > /dev/null
 python3 -I "$HERE/make_flash.py" vendor "$v121" "$W/f50_raw.bin" > /dev/null
+[ -z "$v110" ] || python3 -I "$HERE/make_flash.py" vendor "$v110" "$W/f110_raw.bin" > /dev/null
 # a flash with one byte of the 100T bitstream changed: not Commodore's 1.2.1 any more
 python3 - "$W/f100_raw.bin" "$W/f100_mod_raw.bin" <<'PY'
 import sys
@@ -65,7 +66,9 @@ prep() {   # name caps firmware raw -> $W/<name>.bin
 }
 prep f100 34E40226 "$v121" "$W/f100_raw.bin"
 prep f100_mod 34E40226 "$v121" "$W/f100_mod_raw.bin"
+prep f100_nohdr 34E40226 "$v121" "$W/f100_nohdr_raw.bin"
 prep f50 24E40226 "$v121" "$W/f50_raw.bin"
+[ -z "$v110" ] || prep f110 24E40226 "$v110" "$W/f110_raw.bin"
 prep f100_t4 44E40226 "$v121" "$W/f100_raw.bin"
 
 res() {  # name, what: the checks of the run just made; prints PASS/FAIL per scenario
@@ -117,6 +120,17 @@ B
 )" "$pk/t100.cfw"
 r=0; $CK same "$out/s1_not121/flash_before.bin" "$out/s1_not121/flash_after.bin" || r=1
 verdict "S1 not 1.2.1" $r
+
+section "S1 the same firmware written without its .bit header (#528): the test says yes too"
+emu s1_nohdr 34E40226 "$v121" "$W/f100_nohdr.bin" 64M "$(body b2 <<'B'
+expect-c64 "Test package" 60000
+key return
+expect-c64 "Commodore 1.2.1: yes" 600000
+expect-c64 "Press Return" 600000
+B
+)" "$pk/t100.cfw"
+r=0; $CK same "$out/s1_nohdr/flash_before.bin" "$out/s1_nohdr/flash_after.bin" || r=1
+verdict "S1 1.2.1 without its header" $r
 
 section "S2 no medium with room (a 64 MiB stick with 50 MiB taken): the test stops with a clear text, nothing written"
 FILL=1 emu s2_noroom 34E40226 "$v121" "$W/f100.bin" 64M "$(body c <<'B'
@@ -258,37 +272,119 @@ r=0; $CK same "$out/s4_locked_only/flash_before.bin" "$out/s4_locked_only/flash_
 screen_has s4_locked_only "leaving the warranty" && { echo "  FAIL the installer went on to Install"; r=1; } || echo "  ok   Install did not start"
 verdict "S4 locked" $r
 
-section "S5 test install and Install on the XC7A50T, and a package with both bitstreams on each part"
+section "S5 test install and Install on the XC7A50T"
 emu s5_install50 24E40226 "$v121" "$W/f50.bin" 64M "$(body k <<B
 $(install_body)
 B
 )" "$pk/t50.cfw"
 r=0; $CK installed "$out/s5_install50/flash_after.bin" --part 50T --bit "$fix/host50.bit" --app "$fix/host.app" --recovery "$fix/recovery_slot.app" --before "$out/s5_install50/flash_before.bin" || r=1
 verdict "S5 install on the 50T" $r
-emu s5_both_on100 34E40226 "$v121" "$W/f100.bin" 64M "$(body l <<B
-$(install_body)
-B
-)" "$pk/both.cfw"
-r=0; $CK installed "$out/s5_both_on100/flash_after.bin" --part 100T --bit "$fix/host100.bit" --app "$fix/host.app" --recovery "$fix/recovery_slot.app" --before "$out/s5_both_on100/flash_before.bin" || r=1
-verdict "S5 both-part package on the 100T writes the 100T bitstream" $r
-emu s5_both_on50 24E40226 "$v121" "$W/f50.bin" 64M "$(body m <<B
-$(install_body)
-B
-)" "$pk/both.cfw"
-r=0; $CK installed "$out/s5_both_on50/flash_after.bin" --part 50T --bit "$fix/host50.bit" --app "$fix/host.app" --recovery "$fix/recovery_slot.app" --before "$out/s5_both_on50/flash_before.bin" || r=1
-verdict "S5 both-part package on the 50T writes the 50T bitstream" $r
 
-# ---- S6: a 50T installs exactly as before ---------------------------------------------------------------------------------------
-section "S6 a package of the 50T line installs exactly as before: the flash after the new installer equals the flash after the old one"
+# ---- D6: the package of a release ----------------------------------------------------------------------------------------------
 PLAIN='expect-c64 "leaving the warranty" 150000
 wait 400
 key y
 expect-c64 "really want" 20000
 wait 400
 key y
-expect-c64 "Update OK" 400000
+expect-c64 "Update OK" 600000
 wait 1500
-png @D@/1_done.png'
+png @D@/9_done.png'
+WF="$fix/worst"
+release() {   # name part caps firmware flash package: the one package with the flat files of a release beside it
+  emu "$1" "$3" "$4" "$5" 128M "$(body "$1" <<B
+expect-c64 "leaving the warranty" 150000
+wait 300
+png @D@/1_warranty.png
+key y
+expect-c64 "really want" 20000
+wait 400
+key y
+expect-c64 "Not for the XC7A$2" 60000
+wait 200
+png @D@/2_other_part.png
+expect-c64 "Way back: run the .CFW" 900000
+png @D@/3_way_back.png
+expect-c64 "Update OK" 900000
+expect-c64 "for another FPGA not copied" 20000
+wait 1500
+png @D@/4_done.png
+B
+)" "$6" "$fix"/cores/*
+  local r=0
+  $CK installed "$out/$1/flash_after.bin" --part "$2" --bit "$WF/host$([ "$2" = 50T ] && echo 50 || echo 100).bit" --app "$WF/host.app" --recovery "$WF/recovery_slot.app" --before "$out/$1/flash_before.bin" || r=1
+  screen_has "$1" "Test package" && { echo "  FAIL the test menu opened"; r=1; } || echo "  ok   no test menu"
+  verdict "D6 release package on the $2 ($1)" $r
+}
+section "D6 one package without the test menu, both bitstreams, everything at its largest, 53 cores for both parts beside it: installed on the XC7A100T and on the XC7A50T"
+release d6_rel100 100T 34E40226 "$v121" "$W/f100.bin" "$pk/rel.cfw"
+$CK cores "$out/d6_rel100/usb" "$out/d6_rel100/flash_after.bin" "$fix" --part 100T; verdict "D6 cores, records, backup on the 100T" $?
+release d6_rel50 50T 24E40226 "$v121" "$W/f50.bin" "$pk/rel.cfw"
+$CK cores "$out/d6_rel50/usb" "$out/d6_rel50/flash_after.bin" "$fix" --part 50T; verdict "D6 cores, records, backup on the 50T" $?
+if [ -n "$v110" ]; then                                       # 1.1.0 on the XC7A50T runs the .ue2 (no pre-header), it has no Run Update for a .cfw
+  tail -c +37 "$pk/rel.cfw" > "$W/rel.ue2"
+  release d6_rel50_110 50T 24E40226 "$v110" "$W/f110.bin" "$W/rel.ue2"
+fi
+
+section "D6 the release package over an installed MultiCore, both parts: no machine setup, the settings and the flash drive stay, a backup with its .CFW"
+over() {   # name part caps, the flash of the install above
+  python3 - "$3" "$W/over_$1.bin" <<'PY'
+import sys                                                      # one byte of the installed application's data changed, so the check sees that it was written again
+d = bytearray(open(sys.argv[1], "rb").read()); at = 0x3C0000 if sys.argv[2].endswith("100.bin") else 0x220000
+d[at + 0x20000] ^= 1
+open(sys.argv[2], "wb").write(d)
+PY
+  emu "$1" "$4" "$v121" "$W/over_$1.bin" 128M "$(body "$1" <<B
+$PLAIN
+B
+)" "$pk/rel.cfw"
+  local r=0 n
+  $CK installed "$out/$1/flash_after.bin" --part "$2" --bit "$WF/host$([ "$2" = 50T ] && echo 50 || echo 100).bit" --app "$WF/host.app" --recovery "$WF/recovery_slot.app" --before "$out/$1/flash_before.bin" || r=1
+  $CK drive "$out/$1/flash_before.bin" "$out/$1/flash_after.bin" --part "$2" || r=1
+  n="$(ls "$out/$1/usb"/TRXBK*.CFW 2>/dev/null | wc -l | tr -d ' ')"
+  [ "$n" = 1 ] && [ ! -d "$out/$1/usb/cores" ] && echo "  ok   one TRXBK pair on the stick, no cores folder" || { echo "  FAIL backup .CFW files: $n, or a cores folder was made"; r=1; }
+  verdict "D6 update over MultiCore on the $2" $r
+}
+over d6_over100 100T "$out/d6_rel100/flash_after.bin" 34E40226
+over d6_over50 50T "$out/d6_rel50/flash_after.bin" 24E40226
+
+section "D6 the way back on the XC7A100T: the restore bundle the installer made, run like any package"
+bundle="$(ls "$out"/d6_rel100/usb/cores/TRXBK*.CFW 2>/dev/null | head -1)"
+if [ -n "$bundle" ]; then
+  cp "$bundle" "$W/restore100.cfw"
+  emu d6_back100 34E40226 "$v121" "$out/d6_rel100/flash_after.bin" 128M "$(body back <<'B'
+expect-c64 "About to restore" 150000
+wait 300
+png @D@/1_restore.png
+key y
+expect-c64 "Restore your settings" 20000
+wait 400
+key y
+expect-c64 "Restore OK" 900000
+wait 800
+png @D@/2_restored.png
+B
+)" "$W/restore100.cfw"
+  $CK restored "$out/d6_rel100/flash_before.bin" "$out/d6_back100/flash_after.bin" --part 100T; verdict "D6 way back on the 100T" $?
+else
+  echo "FAIL d6_back100: d6_rel100 left no TRXBK*.CFW"; fails=$((fails + 1))
+fi
+
+section "D6 F2 the release package on a write protected flash: refused before any question, nothing written"
+emu d6_prot 34E40226 "$v121" "$W/f100.bin" 128M "$(body dprot <<'B'
+expect-c64 "write protected" 150000
+wait 300
+png @D@/1_protected.png
+key return
+wait 1000
+B
+)" "$pk/relprot.cfw"
+r=0; $CK same "$out/d6_prot/flash_before.bin" "$out/d6_prot/flash_after.bin" || r=1
+screen_has d6_prot "leaving the warranty" && { echo "  FAIL a question was asked"; r=1; } || echo "  ok   no question was asked"
+verdict "D6 release package, protected flash" $r
+
+# ---- S6: a 50T installs exactly as before ---------------------------------------------------------------------------------------
+section "S6 a package of the 50T line installs exactly as before: the flash after the new installer equals the flash after the old one"
 emu s6_old50 24E40226 "$v121" "$W/f50.bin" 64M "$(body n <<B
 $PLAIN
 B
@@ -303,23 +399,7 @@ $CK installed "$out/s6_new50/flash_after.bin" --part 50T --bit "$fix/host50.bit"
 cmp -s "$out/s6_old50/flash_after.bin" "$out/s6_new50/flash_after.bin" && echo "  ok   the whole 16 MiB flash image is equal, flash drive included" || echo "  note the flash drive differs (see the low-region check above)"
 verdict "S6 50T as before" $r
 
-# ---- review findings F1, F2, F5 (T53 8.3) -----------------------------------------------------------------------------------------
-section "F1 a package with the XC7A100T bitstream and no test menu flag is refused on the 100T: Nothing written"
-$CK tamper "$pk/t100.cfw" "$W/t100_noflag.cfw" noflag > /dev/null
-emu f1_nomenu 34E40226 "$v121" "$W/f100.bin" 64M "$(body s <<'B'
-expect-c64 "No test menu in this package" 90000
-wait 300
-png @D@/1_no_test_menu_popup.png
-key return
-expect-c64 "test menu. Nothing written" 20000
-wait 300
-png @D@/2_no_test_menu.png
-B
-)" "$W/t100_noflag.cfw"
-r=0; $CK same "$out/f1_nomenu/flash_before.bin" "$out/f1_nomenu/flash_after.bin" || r=1
-screen_has f1_nomenu "Checking the package" && { echo "  FAIL the package check started"; r=1; } || echo "  ok   refused before the package check"
-verdict "F1 100T package without test menu" $r
-
+# ---- review findings F2, F5 (T53 8.3) -----------------------------------------------------------------------------------------
 section "F2 a write protected flash: Test install fails at step 2 with the range, nothing written (whole 0x000000-0x3FFFFF, and the bitstream's first 256 KB only)"
 for v in "prot1 34E40226 f100 3FFFFF" "prot2 34E40226 f100 03FFFF" "prot2_50 24E40226 f50 03FFFF"; do
   set -- $v
@@ -432,37 +512,6 @@ png @D@/2_mutant_fails.png
 B
 )" "$pk/mut2.cfw"
 if [ "$EF" != 0 ] || ls "$out"/c2_mut2/usb/TRXFL*.BIN > /dev/null 2>&1; then echo "FAIL c2_mut2: a backup that differs from the flash was kept"; fails=$((fails + 1)); else echo "PASS c2_mut2: the read-back compare caught it, FAILED at step 6, no file left"; fi
-
-if [ -n "$cores" ]; then
-section "S9 a .cor of the other part beside the update file is not copied, one for this FPGA is"
-mkdir -p "$W/s9" && cp "$cores/core50.cor" "$W/s9/zzcore50.cor"; cp "$cores/core100.cor" "$W/s9/zzcore100.cor"   # sorted behind the package: the cursor is on it
-emu s9_cores100 34E40226 "$v121" "$W/f100.bin" 64M "$(body r <<B
-expect-c64 "Test package" 60000
-wait 1500
-key return
-expect-c64 "Press Return" 600000
-key return
-expect-c64 "Install is open" 20000
-wait 1500
-key right
-key return
-expect-c64 "leaving the warranty" 150000
-key y
-expect-c64 "really want" 20000
-wait 400
-key y
-expect-c64 "Update OK" 600000
-expect-c64 "for another FPGA not copied" 20000
-wait 1500
-png @D@/1_done_other_part_not_copied.png
-B
-)" "$pk/t100.cfw" "$W/s9/zzcore50.cor" "$W/s9/zzcore100.cor"
-r=0
-ls "$out"/s9_cores100/usb/cores/zzcore100.cor > /dev/null 2>&1 && echo "  ok   zzcore100.cor was copied to cores/" || { echo "  FAIL zzcore100.cor was not copied"; r=1; }
-ls "$out"/s9_cores100/usb/cores/zzcore50.cor > /dev/null 2>&1 && { echo "  FAIL zzcore50.cor was copied"; r=1; } || echo "  ok   zzcore50.cor was not copied"
-$CK installed "$out/s9_cores100/flash_after.bin" --part 100T --bit "$fix/host100.bit" --app "$fix/host.app" --recovery "$fix/recovery_slot.app" --before "$out/s9_cores100/flash_before.bin" || r=1
-verdict "S9 cores of the two parts" $r
-fi
 
 echo; echo "emu_t53_100t: $fails FAIL"
 exit "$fails"

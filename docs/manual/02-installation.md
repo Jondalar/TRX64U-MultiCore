@@ -152,7 +152,9 @@ The screen shows `PASS` or the number of the step that failed. A short text repo
 
 > **WARNING** Keep the `TRXFL_<date>_nnn.BIN`. It is the way back by cable (14.6). The `TRXBK_<date>_nnn.BIN` and `.CFW` that **Install** writes are not for the cable: the updater restores them (14.3).
 
-2.4.11 A package holds a bitstream for the XC7A50T, for the XC7A100T, or for both. The updater writes the one for the FPGA that runs. If the package has none for it, the updater shows `No bitstream for this FPGA in this package. Nothing written.` A `.cor` in the folder of the update file that is for the other FPGA is not copied. The screen names it. All files of a release may also lie in one folder as they are on the release page: on a board with the XC7A100T `<core>_100T.cor` goes to the card as `<core>.cor`, and the file for the XC7A50T is not copied.
+2.4.11 A package holds a bitstream for the XC7A50T, for the XC7A100T, or for both. The updater writes the one for the FPGA that runs. If the package has none for it, the updater shows `No bitstream for this FPGA in this package. Nothing written.` A `.cor` in the folder of the update file that is for the other FPGA is not copied. The screen lists these files under `Not for the XC7A100T, not copied:` (or `XC7A50T`), and the last screen counts them.
+
+All files of a release may lie in one folder as they are on the release page. On a board with the XC7A100T `<core>_100T.cor` goes to the card as `<core>.cor`, and the file for the XC7A50T is not copied. In the same way `<core>_50T.cor` goes to the card as `<core>.cor` on a board with the XC7A50T. If two files for your FPGA would get the same name, the one with the FPGA in its name is taken.
 
 ## 2.5 The write
 

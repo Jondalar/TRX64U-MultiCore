@@ -98,12 +98,10 @@ def check_file(path, bit_in, app_in, code_ref=None, rec_in=None, bit2_in=None):
         errs.append("raw bitstream flag without the restore flag")
     if v["flags"] & ~(P.FLAG_RESTORE | P.FLAG_RAWBIT | (P.FLAG_TESTMENU if v3 else 0)):
         errs.append("manifest flags 0x%X: M1 packages write bitstream and app only" % v["flags"])
-    if v3 and v["flags"] & (P.FLAG_RESTORE | P.FLAG_RAWBIT):
-        errs.append("a TRXPKG03 is no restore bundle")
+    if v3 and restore and (v["bit2_len"] or v["flags"] & P.FLAG_TESTMENU):
+        errs.append("a restore bundle holds one bitstream and no test menu")
     if v["flags"] & P.FLAG_TESTMENU and not v3:
         errs.append("the test menu flag in a TRXPKG02")
-    if v3 and not v["flags"] & P.FLAG_TESTMENU and (v["bit_part"] == P.IDCODE_100T or (v["bit2_len"] and v["bit2_part"] == P.IDCODE_100T)):
-        errs.append("an XC7A100T bitstream without the test menu flag: Test install and Install are the only way onto that board (T53 8.3)")
     if v3 and v["bit_part"] not in P.PART_MAP:
         errs.append("first bitstream: part 0x%08X is not known" % v["bit_part"])
     if v3 and v["bit2_len"] and (v["bit2_part"] not in P.PART_MAP or v["bit2_part"] == v["bit_part"]):
@@ -162,7 +160,7 @@ def check_file(path, bit_in, app_in, code_ref=None, rec_in=None, bit2_in=None):
             errs.append("recovery blob: %s" % e)
         for what, b, part in (("bitstream", bit, v["bit_part"]), ("second bitstream", bit2, v["bit2_part"])):
             ra = P.PART_MAP.get(part, P.PART_MAP[P.IDCODE_50T])["rec_addr"]
-            if b and len(b) > ra:
+            if b and not restore and len(b) > ra:
                 errs.append("%s %d bytes runs into the recovery slot at 0x%X" % (what, len(b), ra))
         if rec_in is not None and rec != rec_in:
             errs.append("recovery blob differs from --recovery")
@@ -229,8 +227,8 @@ def check_file(path, bit_in, app_in, code_ref=None, rec_in=None, bit2_in=None):
     if raw and bit[:P.RAW_HDR] != P.raw_header(len(bit) - P.RAW_HDR):
         errs.append("raw bitstream blob does not start with its synthesized header")
     for what, b, pm in (("bitstream", bit, pm1), ("second bitstream", bit2, pm2)):
-        if b and pm and len(b) - (P.RAW_HDR if raw else 0) > pm["bit_max"]:
-            errs.append("%s %d bytes exceeds the slot 0x%X" % (what, len(b), pm["bit_max"]))
+        if b and pm and len(b) - (P.RAW_HDR if raw else 0) > P.bit_room(pm, v["flags"]):
+            errs.append("%s %d bytes exceeds the slot 0x%X" % (what, len(b), P.bit_room(pm, v["flags"])))
     if ok:
         notes.append("CRC-32, CHK, sum %08X, xrot %08X, AXSS %08X all match the manifest" % (s, x, ax or 0))
     return errs, notes
