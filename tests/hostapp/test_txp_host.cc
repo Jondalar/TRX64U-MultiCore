@@ -399,6 +399,7 @@ int main(int argc, char **argv)
     g_base.now = f_now;
     g_base.log = f_log;
     g_base.getch_nowait = f_getch_nowait;
+    g_base.getch = f_getch_nowait;
     core_touch_hook() = rec_touch;
     memset(&g_fo, 0, sizeof(g_fo));
     g_fo.base = &g_base;
