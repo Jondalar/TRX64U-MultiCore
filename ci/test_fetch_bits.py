@@ -216,6 +216,9 @@ class FetchTest(unittest.TestCase):
         self.gh.releases.pop("bit-" + H)
         self.gh.add_release("bit-" + H, release_files({"c64_basic.bit": self.host_bit}, {}, {"host_sha": "3" * 64}))
         self.refused(H)
+        big = "mono-host_100t-" + K(9)              # T53 D6: the same check on the host for the XC7A100T
+        self.gh.add_release("bit-" + big, release_files({"c64_basic_100t.bit": self.host_bit}, {}, {"host_sha": "3" * 64}))
+        self.refused(big)
 
 
 if __name__ == "__main__":

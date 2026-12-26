@@ -21,9 +21,9 @@ def entry(cid, body, version="1.0.0"):
 class RecordTest(unittest.TestCase):
     def setUp(self):
         self.files = {"a": b"core a bytes", "b": b"core b bytes"}
-        self.cat = {k: entry(k, v) for k, v in self.files.items()}
+        self.cat = {"t50": {k: entry(k, v) for k, v in self.files.items()}, "t100": {}}
         self.old = (R.get, R.notice_of)
-        R.get = lambda url: next(v for k, v in self.files.items() if "/%s-v" % k in url)
+        R.get = lambda url: next(v for k, v in self.files.items() if "/%s-v" % k in url and url.endswith("/%s.cor" % k))
         R.notice_of = lambda cid, e: None
 
     def tearDown(self):
@@ -33,6 +33,23 @@ class RecordTest(unittest.TestCase):
         new = R.cores_of(self.cat, ["a", "b"])
         self.assertEqual(sorted(new), ["a.cor", "a.source", "b.cor", "b.source"])
         self.assertEqual(new["a.source"], b"url=https://github.com/trx64-mc/registry\nname=trx64-mc/registry\n")
+
+    def test_a_core_of_both_fpgas_has_two_files_and_one_record(self):
+        # T53 D6: boards.t50 gives <id>.cor, boards.t100 <id>_100T.cor; a core one board has no file for is said
+        import contextlib
+        import io
+        self.files["a_t100"] = b"core a for the big one"
+        self.cat["t100"]["a"] = dict(entry("a_t100", self.files["a_t100"]), id="a")
+        o = io.StringIO()
+        with contextlib.redirect_stdout(o):
+            new = R.cores_of(self.cat, ["a", "b"])
+        self.assertEqual(sorted(new), ["a.cor", "a.source", "a_100T.cor", "b.cor", "b.source"])
+        self.assertEqual(new["a_100T.cor"], self.files["a_t100"])
+        self.assertIn("b          no file for the XC7A100T", o.getvalue())
+        with self.assertRaises(SystemExit):
+            R.check_records(dict(new, **{"a_100T.cor": b"another file"}), self.cat)
+        with self.assertRaises(SystemExit):
+            R.cores_of(self.cat, ["c"])                                # in no board
 
     def test_the_form_is_the_one_of_the_host(self):
         with open(os.path.join(ROOT, "host/app/lib/regclient.h"), encoding="utf-8") as f:

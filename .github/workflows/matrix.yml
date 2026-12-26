@@ -1596,7 +1596,7 @@ jobs:
           print('cancel the run:', u.urlopen(r).status)" || echo "cancel the run: refused (a fork's token cannot)"
 
   stop-bits-t100:
-    # T239.5 D25: bits waits on an environment without a runner; a rejection fails it before any step runs, so its own stop step never runs. This job does it.
+    # T239.5 D25: bits-t100 waits on an environment without a runner; a rejection fails it before any step runs, so its own stop step never runs. This job does it.
     name: "Stop the run: bits-t100 is red"
     needs: [bits-t100]
     if: ${{ always() && needs.bits-t100.result == 'failure' }}     # its own red only, not a red further up the chain

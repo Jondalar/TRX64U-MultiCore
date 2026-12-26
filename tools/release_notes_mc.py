@@ -8,7 +8,10 @@ tools/test_make_release_mc.py checks that every core of this tree and of release
 text leaves LINK_HOSTS. A source in another repository is written <repository>:<path>.
 
   tools/release_notes_mc.py --id <id> --name <base> --bit <bit> --app <app>
-      --bit-commit <sha> --app-commit <sha> --cor-dir <dir> -o INSTALL.md
+      --bit-commit <sha> --app-commit <sha> --cor-dir <dir> [--txu <..._50T.txu> --txu100 <..._100T.txu>] -o INSTALL.md
+
+T53 D6: one text for both FPGAs. The files of a release lie flat beside each other: <id>.cor is for the XC7A50T, <id>_100T.cor for the XC7A100T; the two archives
+(tools/release_zips.py) hold the files of one FPGA and call every core <id>.cor.
 """
 import argparse, hashlib, json, os, re, subprocess, sys
 
@@ -278,6 +281,11 @@ def sha256(path):
     return h.hexdigest()
 
 
+def core_list(cors, big):
+    """The names of the cores of one FPGA, `cors` as render() takes them, for a sentence."""
+    return ", ".join(m["name"] for f, m in cors if f.endswith("_100T.cor") == big)
+
+
 def cor_meta(path):
     out = subprocess.run([sys.executable, os.path.join(HERE, "cor_pack.py"), "check", path],
                          capture_output=True, text=True, check=True).stdout
@@ -298,7 +306,8 @@ def render(a, cors, bit_len, alen, dest):
 
     w("# TRX64 Ultimate multi-core bundle %s" % a.id)
     w("")
-    w("One host, %d cores. The update file installs the host into the flash and copies the cores that lie beside it;" % len(cors))
+    n50, n100 = (sum(f.endswith("_100T.cor") == big for f, _ in cors) for big in (False, True))
+    w("One host for two FPGAs, %d cores for the XC7A50T, %d for the XC7A100T. The update file installs the host into the flash and copies the cores that lie beside it;" % (n50, n100))
     w("your old firmware stays as a core and keeps starting first. This file is the whole guide: what to download, where")
     w("to put it, and what to press.")
     w("")
@@ -306,31 +315,56 @@ def render(a, cors, bit_len, alen, dest):
     w("")
     w("## 1. What you need")
     w("")
-    w("- A C64 Ultimate (C64U). It is the only board on which the firmware is known to work. A C64C Ultimate can contain")
-    w("  the XC7A100T FPGA. The firmware does not work with the XC7A100T.")
+    w("- A C64 Ultimate (C64U) or a C64C Ultimate. The big chip on its board, the FPGA, comes in two sizes: **XC7A50T** (the C64U) and **XC7A100T** (a C64C")
+    w("  Ultimate can have it). Both work. Each needs its own files: section 1a says which archive is yours.")
     w("- A USB stick formatted **FAT32 or exFAT**. An SD card works for cores and ROMs too.")
     w("- An HDMI screen, or one on the A/V port (RGB, S-Video, composite). The Neo Geo core has a picture on HDMI only.")
     w("- A PC to prepare the stick. Optional: a network cable, for the web page and FTP.")
     w("- A USB-Blaster, only for the way back if something goes wrong. You do not need it to install.")
     w("")
+    w("### 1a. Which archive is mine?")
+    w("")
+    w("| The FPGA of your board | Download |")
+    w("|---|---|")
+    w("| XC7A50T | `trx64mc-%s-50T.zip` |" % a.id)
+    w("| XC7A100T | `trx64mc-%s-100T.zip` |" % a.id)
+    w("")
+    w("How to see which one you have:")
+    w("")
+    w("- **TRX64 MultiCore already runs on the board:** press **F8** in the boot menu. The box **Board** says `XC7A50T` or `XC7A100T`.")
+    w("- **Not yet:** take the 50T archive for a C64U. For a C64C Ultimate the FPGA is printed on the chip itself. If you do not know, take one of the two:")
+    w("  the installer looks at the FPGA before it writes anything.")
+    w("")
+    w("**The wrong archive does no harm.** The installer holds the host for both FPGAs and writes the one that fits. It does not copy a core that is for the other FPGA")
+    w("and names it on the screen. You then have the host without cores: get them with **F5** (Download) in the boot menu, or from the other archive.")
+    w("")
+    w("What to do: download the archive, unzip it, copy everything in it to a USB stick, put the stick into the board and open the `.ue2` file (section 3).")
+    w("")
+    w("**The XC7A100T has fewer cores for now.** %s" % (("This release has these for it: %s." % core_list(cors, True)) if n100 else "This release has no core for it; the host works, and F5 lists the cores when there are some."))
+    if any(f == "trx64u.cor" for f, _ in cors) and not any(f == "trx64u_100T.cor" for f, _ in cors):
+        w("There is no `trx64u` core for it yet. Commodore's own firmware is the C64 there: the installer keeps it as a core.")
+    w("")
     w("## 2. What is in here")
+    w("")
+    w("These are the names on the release page. A core for the XC7A100T is `<core>_100T.cor` there. In the 100T archive it is called `<core>.cor`, and on the card too.")
     w("")
     w("| File | What it is |")
     w("|---|---|")
     w("| `%s.cfw` | the installer, for the file browser of a machine that runs our firmware |" % a.name)
     w("| `%s.ue2` | the same package without the pre-header, for a machine that still runs Gideon's |" % a.name)
-    if getattr(a, "txu", ""):
-        w("| `%s` | the same host as an update for a board that already runs a TRX64 MultiCore host (section 3a) |" % a.txu)
+    txus = [(t, p) for t, p in ((getattr(a, "txu", ""), "XC7A50T"), (getattr(a, "txu100", ""), "XC7A100T")) if t]
+    for t, part in txus:
+        w("| `%s` | the same host as an update for a board with the %s that already runs a TRX64 MultiCore host (section 3a) |" % (t, part))
     if os.path.exists(os.path.join(a.cor_dir, "hostrecovery.bin")):    # T265 S10
         w("| `hostrecovery.bin` | the host's own application, for the recovery: copy it to the **root** of a USB stick or the SD card (section 4) |")
     for f, m in cors:
         if m.get("kind") == "large":     # T115 7: a whole bitstream, started on its own (the host reloads itself after it)
-            w("| `%s` | %s %s, **large core**: a full bitstream of %s bytes + its application %s bytes |"
-              % (f, m["name"], m["version"], format(m["bit_size"], ","), format(m["app_size"], ",")))
+            w("| `%s` | %s %s, for the %s, **large core**: a full bitstream of %s bytes + its application %s bytes |"
+              % (f, m["name"], m["version"], "XC7A100T" if f.endswith("_100T.cor") else "XC7A50T", format(m["bit_size"], ","), format(m["app_size"], ",")))
         else:
             w("| `%s` | %s %s, partial %s bytes + its application %s bytes |"
               % (f, m["name"], m["version"], format(m["partial_size"], ","), format(m["app_size"], ",")))
-    recs = sorted(f for f in os.listdir(a.cor_dir) if f.endswith(".source") and os.path.exists(os.path.join(a.cor_dir, f[:-7] + ".cor")))   # T512: the record beside a registry core
+    recs = sorted(f for f in os.listdir(a.cor_dir) if f.endswith(".source") and any(os.path.exists(os.path.join(a.cor_dir, f[:-7] + x)) for x in (".cor", "_100T.cor")))   # T512: the record beside a registry core
     if recs:
         w("| `<core>.source` (%d) | the record that says the core came from the registry (`url=` and `name=`, two lines): the installer copies each to `/cores/<core>/<core>.source`, and F5 of the host then knows the core and offers its updates (section 4) |" % len(recs))
     u2as = sorted(f for f in os.listdir(a.cor_dir) if f.endswith(".u2a") and f not in ("registry.u2a", "netdrives.u2a"))   # T180 D9: applications every core reads
@@ -350,11 +384,11 @@ def render(a, cors, bit_len, alen, dest):
     w("")
     w("The installer writes two things, nothing else in the flash changes:")
     w("")
-    w("- flash `0x000000`: the full bitstream, %s bytes as its own header declares. It holds **the host as one"
+    w("- flash `0x000000`: the full bitstream of your FPGA (the one for the XC7A50T is %s bytes). It holds **the host as one"
       % format(bit_len, ","))
     w("  flat bitstream**: the boot menu and the platform, no machine. Every machine, the TRX64 C64 included,")
     w("  starts from its own `.cor`, which carries the core's own full bitstream.")
-    w("- flash `0x220000`: the **host boot app**, %s bytes, loaded to and started at `0x%05X`. It is not the"
+    w("- flash `0x220000` (XC7A50T) or `0x3C0000` (XC7A100T): the **host boot app**, %s bytes, loaded to and started at `0x%05X`. It is not the"
       % (format(alen, ","), dest))
     w("  Ultimate app: it is the boot menu that reads a `.cor` and starts that core.")
     w("")
@@ -365,7 +399,7 @@ def render(a, cors, bit_len, alen, dest):
     w("")
     w("## 3. Install the host")
     w("")
-    w("1. Unzip the whole bundle into **one folder** on a USB stick or the SD card, e.g. `/TRX64-MC/`: the update file and")
+    w("1. Unzip the whole archive of your FPGA into **one folder** on a USB stick or the SD card, e.g. `/TRX64-MC/`: the update file and")
     w("   the `.cor` files side by side. The installer copies every `.cor` and `.cfw` that lies beside it into `/cores`, %sand every `.u2a` (Unzip) into `/cores/apps`%s."
       % ("each `<core>.source` record beside a `.cor` it copied into that core's folder `/cores/<core>/`, " if recs else "", ", but `registry.u2a`%s into `/Flash/trx`, the board's own drive" % (" and `netdrives.u2a`" if ndl else "") if reg else ""))
     w("2. In the file browser of the firmware the machine runs now, open `%s.ue2` (stock firmware: Gideon's, or" % a.name)
@@ -385,25 +419,29 @@ def render(a, cors, bit_len, alen, dest):
     w("")
     w("The way back: start the old firmware's `.cor` from the menu and run an update file it accepts with **Run Update**:")
     w("Gideon's firmware takes the backup `TRXBK_..CFW`; Commodore's 1.1.0 takes only a `.ue2`, so use Commodore's own")
-    w("1.1.0 update file there. By cable: a USB-Blaster and `openFPGALoader -c usb-blaster --fpga-part xc7a50tfgg484 -f <bitstream>`.")
+    w("1.1.0 update file there. By cable: a USB-Blaster and `openFPGALoader -c usb-blaster --fpga-part xc7a50tfgg484 -f <bitstream>` (XC7A100T: `xc7a100tfgg484`).")
     w("")
-    if getattr(a, "txu", ""):
+    if txus:
+        which = " or ".join("`%s` (%s)" % t for t in txus) if len(txus) > 1 else "`%s`" % txus[0][0]
         # T152: the host's own File Browser installs a .txu; a .cfw opened there starts as a core, it does not install
         w("### 3a. Already on a TRX64 MultiCore host (an earlier bundle)")
         w("")
         w("**Order matters: update the host first, then copy the cores.** A `.cor` of this bundle can carry a record an older host does not know (`diag.cor` has record 8, the files it installs on the card); an older host refuses it.")
         w("")
         if reg:   # T239.4.2 D9: F5 takes the registry app from a .txu in <medium>/txu or a medium's root when a host before this one applied the update
-            w("1. Copy `%s` into the folder `txu` on the SD card or stick (create it). Do not use the `.cfw` here: the host's File Browser starts a `.cfw` as a core." % a.txu)
+            w("1. Copy %s into the folder `txu` on the SD card or stick (create it). Do not use the `.cfw` here: the host's File Browser starts a `.cfw` as a core." % which)
             w("   Leave it there: when the host that applies it is older than this bundle, it writes the flash only, and the new host takes its registry app")
             w("   (F5 Download) from this file the first time F5 opens.")
         else:
-            w("1. Copy `%s` anywhere on the SD card or stick. Do not use the `.cfw` here: the host's File Browser starts a `.cfw` as a core." % a.txu)
+            w("1. Copy %s anywhere on the SD card or stick. Do not use the `.cfw` here: the host's File Browser starts a `.cfw` as a core." % which)
         if u2as:   # the .txu writes the flash and /Flash/trx/registry.u2a (T239.4.2 D9), no other file (#43: the tester who updated this way had no Unzip)
             w("   Also copy `%s` into `/cores/apps/` (create the folder): the update does not copy it." % "`, `".join(u2as))
-        w("2. Host menu, **F3**, open `%s`. It shows what it writes (only the parts that changed) and asks; answer **Yes**." % a.txu)
+        w("2. Host menu, **F3**, open %s. It shows what it writes (only the parts that changed) and asks; answer **Yes**." % which)
         w("3. When it reports the flash written and verified, power-cycle the board. A host from this bundle on restarts by itself.")
-        w("4. Only now copy every `.cor` of this bundle into `/cores`, replacing the old ones.")
+        w("4. Only now copy every `.cor` of your archive into `/cores`, replacing the old ones.")
+        if len(txus) > 1:
+            w("")
+            w("The host refuses an update that is for the other FPGA and writes nothing.")
         w("")
     w("## 4. The stick")
     w("")
@@ -593,7 +631,8 @@ def main():
     p = argparse.ArgumentParser()
     for o in ("--id", "--name", "--bit", "--app", "--bit-commit", "--app-commit", "--cor-dir", "-o"):
         p.add_argument(o, required=True)
-    p.add_argument("--txu", default="", help="file name of the host's .txu in the bundle (T152), if it ships")
+    p.add_argument("--txu", default="", help="file name of the host's .txu for the XC7A50T in the bundle (T152), if it ships")
+    p.add_argument("--txu100", default="", help="the same for the XC7A100T (T53 D6)")
     a = p.parse_args()
 
     bit = open(a.bit, "rb").read()

@@ -4,10 +4,6 @@ on:
   # T239.1 D45 (Alex, 2026-11-20): since the switch to GitHub this pipeline runs only by hand; no push starts it.
   workflow_dispatch:
     inputs:
-      ue2:
-        description: 'Also build the Ultimate 64 Elite II (XC7A100T) bitstream, after the package'
-        type: boolean
-        default: false
       bundle:
         description: 'Build and publish the board installer (.cfw/.ue2) of this branch as <branch>-<sha8> (T172; or put [bundle] in the head commit message)'
         type: boolean
@@ -79,7 +75,6 @@ jobs:
         env:
           ORCH_TOKEN: ${{ secrets.PACKAGE_TOKEN }}
           ORCH_TOKEN2: ${{ secrets.GITEA_TOKEN || secrets.GITHUB_TOKEN }}
-          UE2_INPUT: ${{ github.event.inputs.ue2 }}
           UPDATE_FORCE: ${{ github.event.inputs.update }}
           BUNDLE_INPUT: ${{ github.event.inputs.bundle }}
           SIMS_INPUT: ${{ github.event.inputs.sims }}
@@ -87,4 +82,4 @@ jobs:
           set -eu
           cd src
           python3 ci/orchestrate.py run ../plan.json --tier "$(ci/select.sh sims-tier)" --update "$(ci/select.sh update)" \
-            --ue2 "$(ci/select.sh ue2)" --lint ci/lint.sh
+            --lint ci/lint.sh

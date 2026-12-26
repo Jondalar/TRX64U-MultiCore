@@ -4,7 +4,8 @@
 #
 #   tools/make_release_mc.sh --id <id> --bit <c64_basic.bit> --app <hostapp.app> \
 #       --bit-commit <sha> --app-commit <sha> --cor <file> [--cor <file> ...] [--out <dir>] [--name <base>]
-#       [--update <file.cfw> --update-ue2 <file.ue2>]   the update file the pipeline already built
+#       [--update <file.cfw> --update-ue2 <file.ue2>]   the update file the pipeline already built; without them it is built here
+#       [--bit100 <c64_basic_100t.bit>]                 for that own build: the host for the XC7A100T, the installer's second bitstream (T53 D6)
 #       [--u2a <file.u2a> ...]                          applications every core reads from /cores/apps/ (T180 D9: unzip.u2a)
 #       [--netdrives <netdrives.u2a>]                   the library of the network drives (T352 D1): beside registry.u2a, written by the installer to /Flash/trx
 #       [--registry <registry.u2a>]                     the registry app (T239.4.2 D9): beside the installer, which writes it to /Flash/trx (never to /cores/apps)
@@ -13,13 +14,12 @@
 #       [--release]                                     the bundle of a release (T239.5 D21): every core whose TOML B says [app] release = false (tools/core_toml.py
 #                                                       pre-release-only) is left out - its .cor and its SD/cores/<id>/ folder; without it they stay
 #       [--txu <50T.txu> --txu100 <100T.txu>]           the host's own update (T152) for boards already on a MultiCore host
-#                                                       (ci/update.sh); without it one is built here,
-#                                                       which needs the RISC-V toolchain image
+#                                                       (ci/package.sh makes one per FPGA)
 #
 # The update file carries two blobs, as every TRX64 update does (docs/specs/T49-update-packages.md):
 #   * the full bitstream to flash 0x000000 - the host (c64_basic.bit, T284: one flat full build, no core in it), so no
 #     machine is in the flash;
-#   * the app to flash 0x220000 - here the T84 host boot app, not the Ultimate app, so the machine
+#   * the app to flash 0x220000 (0x3C0000 on the XC7A100T) - here the T84 host boot app, not the Ultimate app, so the machine
 #     comes up in the boot menu and starts a core from a .cor.
 # The other cores are not in the flash (Alex, 2026-10-03: no cores in flash); they ride along in the
 # archives as .cor files for /USB1/cores.
@@ -30,16 +30,17 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 OUT="$ROOT/dist"
-TXU100="" SD="" RELEASE=0 NOTICES=()
+TXU100="" BIT100="" SD="" RELEASE=0 NOTICES=()
 ID="" BIT="" APP="" BITC="" APPC="" NAME="" UPD_CFW="" UPD_UE2="" TXU="" REG="" NDL=""
 CORS=()
 U2AS=()
 
-usage() { sed -n '2,20p' "$0"; exit 2; }
+usage() { sed -n '2,21p' "$0"; exit 2; }
 while [ $# -gt 0 ]; do
     case "$1" in
         --id) ID="$2"; shift 2;;
         --bit) BIT="$2"; shift 2;;
+        --bit100) BIT100="$2"; shift 2;;
         --app) APP="$2"; shift 2;;
         --bit-commit) BITC="$2"; shift 2;;
         --app-commit) APPC="$2"; shift 2;;
@@ -75,7 +76,7 @@ fi
 if [ -n "$UPD_CFW" ] || [ -n "$UPD_UE2" ]; then
     [ -s "$UPD_CFW" ] && [ -s "$UPD_UE2" ] || { echo "--update needs both the .cfw and the .ue2" >&2; exit 2; }
 fi
-for f in "$BIT" "$APP" "${CORS[@]}" ${U2AS[@]+"${U2AS[@]}"} ${REG:+"$REG"} ${NDL:+"$NDL"}; do [ -s "$f" ] || { echo "$f: missing or empty" >&2; exit 1; }; done
+for f in "$BIT" "$APP" "${CORS[@]}" ${U2AS[@]+"${U2AS[@]}"} ${REG:+"$REG"} ${NDL:+"$NDL"} ${BIT100:+"$BIT100"}; do [ -s "$f" ] || { echo "$f: missing or empty" >&2; exit 1; }; done
 [ -z "$REG" ] || [ "$(basename "$REG")" = registry.u2a ] || { echo "--registry $REG: the installer takes it by the name registry.u2a" >&2; exit 2; }
 [ -z "$NDL" ] || [ "$(basename "$NDL")" = netdrives.u2a ] || { echo "--netdrives $NDL: the installer takes it by the name netdrives.u2a" >&2; exit 2; }
 for u in ${U2AS[@]+"${U2AS[@]}"}; do [ "$(basename "$u")" != registry.u2a ] && [ "$(basename "$u")" != netdrives.u2a ] || { echo "--u2a $u: registry.u2a and netdrives.u2a go with --registry and --netdrives (/Flash/trx, not /cores/apps)" >&2; exit 2; }; done
@@ -139,7 +140,7 @@ if [ -n "$UPD_CFW" ]; then
 else
     echo ">>> updater (.cfw/.ue2) from the bitstream and the host app"
     TRX_UPDATE_NAME="$NAME" "$HERE/make_update.sh" --id "$ID" --bit-commit "$BITC" --app-commit "$APPC" \
-        --out "$OUT/.upd" "$BIT" "$APP"
+        ${BIT100:+--bitstream2 "$BIT100"} --out "$OUT/.upd" "$BIT" "$APP"
     UD="$OUT/.upd/trx64-$ID"
     cp "$UD/$NAME.cfw" "$UD/$NAME.ue2" "$D/"
 fi

@@ -2,8 +2,8 @@ name: Vivado
 
 # T174 D4: a child of the push pipeline (ci/children.txt; the parent .gitea/workflows/pipeline.yml dispatches it with sha, parent, target and plan),
 # also runnable alone (workflow_dispatch: everything is named). It checks out inputs.sha and runs ci/child.sh, which is red at once with its reason.
-# Concern: one Vivado target: host (the flat host of T284, plus the aux designs), large:<id> (a large core's flat build), ue2 (the 100T host,
-# asked for). The build options are the env of the step `Vivado`.
+# Concern: one Vivado target: host (the flat host of T284, plus the aux designs), large:<id> (a large core's flat build), large:host_100t and large:<id>_100t
+# (the same for the XC7A100T, T53 D6). The build options are the env of the step `Vivado`.
 run-name: "vivado ${{ inputs.target }} @${{ inputs.sha }} (parent ${{ inputs.parent }})"
 
 on:
@@ -18,7 +18,7 @@ on:
         type: string
         default: ''
       target:
-        description: 'host, large:<id> or ue2'
+        description: 'host, large:<id>, large:host_100t or large:<id>_100t'
         type: string
         default: 'host'
       plan:

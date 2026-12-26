@@ -94,7 +94,7 @@ with tempfile.TemporaryDirectory() as td:
     rc, out, _ = run("outputs", bp, "--tier", "0", "--update", "no")
     kv = dict(l.split("=", 1) for l in out.strip().splitlines())
     want("branch: cor leg large:%s only" % plain, json.loads(kv["cor_targets"]) == ["large:" + plain] and "cor" in json.loads(kv["children"]), out)
-    want("branch: order_targets name every touched core", sorted(json.loads(kv["order_targets"])) == sorted(["large:diag", "large:" + plain]), out)
+    want("branch: order_targets name every touched core", sorted(json.loads(kv["order_targets"])) == sorted(["large:diag", "large:diag_100t", "large:" + plain]), out)
     rc, out, _ = run("outputs", fp, "--tier", "0", "--update", "yes")
     kv = dict(l.split("=", 1) for l in out.strip().splitlines())
     want("full: no order_targets (the package names every entry)", json.loads(kv["order_targets"]) == [], out)
@@ -108,6 +108,8 @@ with tempfile.TemporaryDirectory() as td:
     hp = mk("host_tests.json", host_tests)
     own = plan["universe"]["own"]
     want_own = sorted("large:" + c for c in own)
+    # T53 D6: the plan per push: which bitstreams of which FPGA. A core without t100 in its descriptor (every one but diag here) has no 100T target
+    big = lambda d: (d["lane_targets"], d["bits_t100"])      # noqa: E731
     rc, out, _ = run("outputs", hp, "--tier", "0", "--update", "no")
     order = json.loads(kv_of(out)["order_targets"])
     rc2, d, dout = dispatch(hp)
@@ -122,6 +124,23 @@ with tempfile.TemporaryDirectory() as td:
     want("host gateware change: order_targets start with host", order[:1] == ["host"], str(order))
     want("host gateware change: dispatcher host_bits, lane_targets start with host, order_targets the same as outputs with matrix",
          d_host.get("host_bits") == "true" and d_host["lane_targets"][:1] == ["host"] and d_host.get("order_targets") == order, dout_host)
+    want("host gateware change: both FPGAs, the host's and diag's (the lane runs), each 100T bitstream a target of its own", sorted(d_host["bits_t100"]) == ["diag_100t", "host_100t"]
+         and sorted(t for t in d_host["lane_targets"] if t.endswith("_100t")) == ["large:diag_100t", "large:host_100t"], dout_host)
+
+    def only(large):
+        def f(p):
+            p.update(docs_only=False, scope="branch", sims=[], large=large, host=False, aux=False, tests=False, all=False)
+            p["apps"] = {"host": False, "core": False, "ultimate": False}
+            p["lanes"] = {"host": False, "large": large}
+        return f
+    rc2, d, dout = dispatch(mk("diag_only.json", only(["diag"])))
+    want("diag change: its bitstream for both FPGAs, no host", rc2 == 0 and big(d) == (["large:diag", "large:diag_100t"], ["diag_100t"]) and d["host_bits"] == "false", dout)
+    other = next((c for c in own if c != "diag"), plain)
+    rc2, d, dout = dispatch(mk("t50_only.json", only([other])))
+    want("a core without t100 (%s): only the XC7A50T" % other, rc2 == 0 and d["bits_t100"] == [] and not any(t.endswith("_100t") for t in d["lane_targets"] + d["order_targets"])
+         and "large:" + other in d["order_targets"], dout)
+    rc2, d, dout = dispatch(mk("no_gateware.json", only([])))
+    want("a push that touches no gateware and no app: no bitstream of either FPGA", rc2 == 0 and big(d) == ([], []) and d["order_targets"] == [], dout)
     rc, out, _ = run("outputs", hp, "--tier", "0", "--update", "no", "--matrix", "no")
     want("--matrix no, host gateware change: no host target", "host" not in json.loads(kv_of(out)["order_targets"]), out)
 

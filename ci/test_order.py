@@ -30,13 +30,15 @@ class OrderTest(unittest.TestCase):
     def tearDown(self):
         self.gh.stop()
 
-    def run_order(self, children=None, cors=None, plan=None, expect_rc=0, cores=None, host_bits=False):
+    def run_order(self, children=None, cors=None, plan=None, expect_rc=0, cores=None, host_bits=False, bits_t100=None):
         env = {"PATH": os.environ["PATH"], "PLAN_JSON_FILE": plan or self.plan, "WORK_ORDER_OUT": os.path.join(self.tmp, "wo.json"), "GITHUB_OUTPUT": os.path.join(self.tmp, "out"),
                "ORDER_KEYS": self.keys, "ORDER_IMPORTS": self.imports, "MC_BUILDS_REPO": self.gh.repo, "BUILDS_API": self.gh.base, "ORDER_SHA": "a" * 40, "GH_TOKEN": "tok"}
         if children is not None:
             env["CHILDREN"] = json.dumps(children)
         if cores is not None:
             env["CORES"] = json.dumps(cores)
+        if bits_t100 is not None:
+            env["BITS_T100"] = json.dumps(bits_t100)
         if host_bits:
             env["HOST_BITS"] = "true"
         if cors is not None:
@@ -106,6 +108,21 @@ class OrderTest(unittest.TestCase):
         self.gh.releases.pop("bit-" + NAMES[0])                                           # host entry: no core's job waits for it (T284)
         self.run_order(**kw)
         self.assertEqual(self.outputs["bits_missing"], '["second","third"]')
+
+    def test_the_xc7a100t_is_a_target_of_its_own(self):                                  # T53 D6: entries of their own, a job of their own waits
+        big = ["mono-host_100t-" + K(6), "mono-diag_100t-" + K(7)]
+        with open(self.keys) as f:
+            old = f.read()
+        self.assertIn(NAMES[-1], old)
+        with open(self.keys, "w") as f:
+            f.write(old.replace(NAMES[-1], "%s\n%s\n%s" % (NAMES[-1], *big)))
+        wo, _ = self.run_order(children=["cor"], cors=["host", "large:diag", "large:host_100t", "large:diag_100t"], cores=["diag"], host_bits=True, bits_t100=["host_100t", "diag_100t"])
+        self.assertEqual(wo["entries"], NAMES[:3] + big)
+        self.assertEqual(wo["lanes"], ["host", "large:diag", "large:host_100t", "large:diag_100t"])
+        for n in NAMES + big[1:]:
+            self.gh.add_release("bit-" + n, {"SHA256SUMS": b"x"})
+        wo, _ = self.run_order(children=["cor", "package"], cores=["diag"], host_bits=True, bits_t100=["host_100t", "diag_100t"])
+        self.assertEqual((wo["entries"], self.outputs["host_missing"], self.outputs["bits_missing"]), ([big[0]], "false", '["host_100t"]'))
 
     def test_collect_waits_for_a_missing_import(self):                                    # T239.5 D28: collect fetches the imports too
         kw = dict(children=["cor", "package"], cores=["third"], host_bits=True)

@@ -27,7 +27,7 @@ cat > "$W/bin/vivado" <<'EOF'
 [ "${1:-}" = -version ] && { echo "vivado v2024.1 (fake)"; exit 0; }
 while [ $# -gt 0 ]; do case "$1" in -log) log="$2"; shift ;; -source) tcl="$2"; shift ;; esac; shift; done
 n="$(basename "$PWD")"
-echo "$n/$tcl key8=${TRX_HOST_KEY8:-}" >> "$FAKE_LOG"
+echo "$n/$tcl key8=${TRX_HOST_KEY8:-}${TRX_PART:+ part=$TRX_PART build=${TRX_BUILD:-}}" >> "$FAKE_LOG"
 bdir="${TRX_BUILD:-build}"; mkdir -p "$bdir"
 [ "${FAKE_SLEEP:-}" != "$n" ] || exec sleep 120    # a run that does not finish
 wns="${FAKE_WNS:-0.5}"
@@ -36,7 +36,7 @@ case "$n" in
   host)
     rpt "$wns"
     # the host's full bitstream carries the key the run was given (the AXSS word, tools/vivado_lib.tcl trx_axss), and nothing of a partition
-    [ -n "${FAKE_NO_BIT:-}" ] || { printf 'bit key %s\n' "${TRX_HOST_KEY8:-none}" > "$bdir/c64_basic.bit"; head -c 64 /dev/urandom >> "$bdir/c64_basic.bit"; }
+    [ -n "${FAKE_NO_BIT:-}" ] || { printf 'bit key %s\n' "${TRX_HOST_KEY8:-none}" > "$bdir/c64_basic.bit"; head -c "${FAKE_BIT_BYTES:-64}" /dev/urandom >> "$bdir/c64_basic.bit"; }
     echo "=== done" > "$log" ;;
   *)  # ddr2_test / hdmi_test
     head -c 16 /dev/urandom > "$bdir/$n.bit"; rpt 0.4; echo done > "$log" ;;
@@ -185,8 +185,26 @@ eval "$(sed -n '/^merge_lanes() {/,/^}/p' "$R/ci/package.sh")"; source "$R/ci/li
 M="$W/merged"; rm -rf "$M"; merge_lanes "$M" "$HL"
 [ -f "$M/DONE" ] && [ -s "$M/c64_basic.bit" ] && [ "$(cat "$M/key")" = "$(cat "$HL/key")" ] || fail "D10 merge: files or key"
 python3 -c 'import json; d=json.load(open("'"$M"'/layers.json")); assert d["host"]["host_id"], d' || fail "D10 merge: layers.json"
+# 9. T53 D6: the host for the XC7A100T (ci/bitstream.sh ue2, the lane host_100t): its own part, build directory, stage and entry; the 50T entry stays; one that does not end below the
+# recovery program (0x380000) is red and cached nowhere
+big() { : > "$FAKE_LOG"; GITHUB_REF_NAME=scratch2 "$R/ci/bitstream.sh" ue2 > "$W/out.scratch2.txt" 2>&1; }
+rm -f "$W/handoff/plan.json"; h50="$(ls -d "$CI_BIT_CACHE"/host-* | sort)"
+big || fail "100T: the host build"
+B1="$W/handoff/bit-host_100t"; E1="$(ls -d "$CI_BIT_CACHE"/mono-host_100t-*)"
+[ "$(hostbuilds)" = 1 ] && grep -q "build_host_100t" "$FAKE_LOG" && grep -q "xc7a100tfgg484-1" "$FAKE_LOG" || fail "100T: not one host run for that part in its own directory: $(cat "$FAKE_LOG")"
+[ -s "$B1/c64_basic_100t.bit" ] && [ -s "$B1/host_100t.timing.rpt" ] && [ -f "$B1/DONE" ] && [ ! -e "$B1/c64_basic.bit" ] && [ ! -e "$B1/ddr2_test.bit" ] || fail "100T: the stage's files"
+grep -q "^c64_basic_100t " "$B1/wns.txt" && grep -q '"part": "xc7a100tfgg484-1"' "$E1/manifest.json" || fail "100T: wns.txt or the manifest's part"
+[ "$h50" = "$(ls -d "$CI_BIT_CACHE"/host-* | sort)" ] || fail "100T: a 50T entry changed"
+big || fail "100T: warm"; [ -z "$(cat "$FAKE_LOG")" ] && grep -q "host_100t cache hit" "$W/out.scratch2.txt" || fail "100T: a second run built again"
+rm -rf "$E1"
+if FAKE_BIT_BYTES=3670016 big; then fail "100T: a bitstream that reaches the recovery program passed"; fi
+grep -q "the 100T slot below the recovery program ends at 3670016" "$W/out.scratch2.txt" && ! ls -d "$CI_BIT_CACHE"/mono-host_100t-* >/dev/null 2>&1 || fail "100T: the size check"
+rm -rf "$W/handoff.red"
+if CI_COLLECT_ONLY=1 big; then fail "100T collect: a missing entry passed"; fi
+[ -z "$(cat "$FAKE_LOG")" ] && [ -f "$W/handoff.red/bit-host_100t.host_100t" ] || fail "100T collect: built, or no red target"
+rm -rf "$W/handoff.red"
 # lanes that no longer exist are refused
 for l in core:x bogus; do if lane "$l"; then fail "D10: the lane $l was accepted"; fi; done
-echo "host flow ok (cold / warm / branch / host change / version / large core / timing / no bitstream / timeout / plan marks / collect / lanes)"
+echo "host flow ok (cold / warm / branch / host change / version / large core / timing / no bitstream / timeout / plan marks / collect / lanes / XC7A100T)"
 bash "$SRC/ci/test_heavy_slots.sh"
 echo "host flow test ok"

@@ -384,7 +384,7 @@ def selftest():
             return b[:k] + bytes([b[k] ^ 0x10]) + b[k + 1:]
 
         mutant("app_packed_damaged", lambda d: set_app(d, damaged), "hostapp.app: ")
-        mutant("txu_missing", lambda d: os.remove(glob.glob(os.path.join(d, "*_50T.txu"))[0]), ".txu: 0 found")
+        mutant("txu_missing", lambda d: os.remove(glob.glob(os.path.join(d, "*_50T.txu"))[0]), ".txu: 1 found")
         mutant("ue2_missing", lambda d: os.remove(glob.glob(os.path.join(d, "*.ue2"))[0]), ".ue2: 0 found")
         mutant("input_changed", lambda d: rw(d, "c64_basic.bit", lambda b: b + b"\0"), "differs from manifest.json")
         mutant("other_host_key", lambda d: (rw(d, "c64_basic.bit", lambda b: TC.full_bit(frames=3200, axss=0x11111111)),

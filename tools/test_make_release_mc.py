@@ -37,15 +37,10 @@ def bitstream(key=KEY):
     return hdr + b"e" + struct.pack(">I", len(body)) + body
 
 
-def full_bit():
-    """A full 7-series .bit (the one of test_cor_pack), what cor_pack.pack_large takes."""
+def core(path, name, fpga="xc7a50t"):
     from test_cor_pack import full_bit as fb
-    return fb()
-
-
-def core(path, name):
     app = bytes((i * 7) & 0xFF for i in range(4096))
-    blob = C.pack_large(cid=re.sub(r"[^a-z0-9]", "", name.lower()), name=name, version="0.1", bit=full_bit(), app=app)
+    blob = C.pack_large(cid=re.sub(r"[^a-z0-9]", "", name.lower()), name=name, version="0.1", bit=fb(idcode=C.PARTS[fpga][0]), app=app, fpga=fpga)
     open(path, "wb").write(blob)
 
 
@@ -199,6 +194,39 @@ class ReleaseBundleTest(unittest.TestCase):
         r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "core_toml.py"), "pre-release-only"], capture_output=True, text=True)
         self.assertEqual(r.stdout.split(), ["diag"], r.stderr)
 
+    def test_two_archives_one_per_fpga(self):
+        # T53 D6: the bundle holds the files of both FPGAs flat; each archive those of one, a core under the name the card uses; the release leaves out diag for both
+        import txu_pack as X
+        import zipfile
+        from test_cor_pack import full_bit as fb
+        app = struct.pack("<III", 0x30000, 4096, 0x30000) + b"\x11" * 4096
+        reg = ("registry.u2a", b"U2AP" + b"r" * 100)
+        t = {}
+        for tag, idc in (("50T", C.IDCODE_XC7A50T), ("100T", C.IDCODE_XC7A100T)):
+            t[tag] = os.path.join(self.d, "trx64host_update_deadbeef_%s.txu" % tag)
+            open(t[tag], "wb").write(X.pack(fb(idcode=idc), app, "0.4.0-dev+deadbeef", "d" * 15, member=reg))
+        big = os.path.join(self.d, "vc20_100T.cor")
+        core(big, "VIC-20", "xc7a100t")
+        diag, sd = self._diag_inputs()
+        diag100 = os.path.join(self.d, "diag_100T.cor")
+        core(diag100, "Port Diagnostics", "xc7a100t")
+        args = ["--update", self.cfw, "--update-ue2", self.ue2, "--cor", big, "--cor", diag, "--cor", diag100, "--sd", sd, "--txu", t["50T"], "--txu100", t["100T"]]
+        r = self.run_it(*args)
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        top = "trx64mc-main-deadbeef"
+        txt = open(os.path.join(self.out, top, "INSTALL.md"), encoding="utf-8").read()
+        for s in ("`%s-50T.zip`" % top, "`%s-100T.zip`" % top, "vc20_100T.cor", "deadbeef_50T.txu` (XC7A50T) or `trx64host_update_deadbeef_100T.txu` (XC7A100T)"):
+            self.assertIn(s, txt)
+        for tag, src in (("50T", self.cor), ("100T", big)):
+            with zipfile.ZipFile(os.path.join(self.out, "%s-%s.zip" % (top, tag))) as z:
+                names = {n.split("/", 1)[1] for n in z.namelist()}
+                self.assertEqual({n for n in names if n.endswith((".cor", ".txu"))}, {"vc20.cor", "diag.cor", os.path.basename(t[tag])})
+                self.assertEqual(z.read("%s-%s/vc20.cor" % (top, tag)), open(src, "rb").read())
+                self.assertTrue({os.path.basename(self.cfw), os.path.basename(self.ue2), "INSTALL.md", "SHA256SUMS", "SD.zip"} <= names)
+        r = self.run_it(*args, "--release")
+        self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+        self.assertEqual(sorted(f for f in os.listdir(os.path.join(self.out, top)) if f.endswith(".cor")), ["vc20.cor", "vc20_100T.cor"])
+
     def test_half_a_pair_is_refused(self):
         # the negative control: it must fail, and before anything is written
         r = self.run_it("--update", self.cfw)
@@ -264,7 +292,7 @@ class InstallNotesTest(unittest.TestCase):
 
     def test_dynamic_tables(self):
         for c in self.cores:
-            self.assertIn("| `%s.cor` | %s 0.1," % (c["id"], c["name"]), self.text)
+            self.assertIn("| `%s.cor` | %s 0.1, for the XC7A50T," % (c["id"], c["name"]), self.text)
 
     def test_links_stay_in_the_allow_list(self):
         self.assertTrue(re.findall(r"https?://\S+", self.text))

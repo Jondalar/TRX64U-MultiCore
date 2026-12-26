@@ -130,7 +130,7 @@ def full_bit(idcode=0x0362C093, axss=0x553525D3, frames=2000, name=b"top;UserID=
     def w(*v):
         return b"".join(struct.pack(">I", x) for x in v)
     hdr = C.BIT_MAGIC
-    for key, txt in zip(b"abcd", (name + b"\0", b"7a50tfgg484\0", b"2026/10/25\0", b"12:00:00\0")):
+    for key, txt in zip(b"abcd", (name + b"\0", b"7a100tfgg484\0" if idcode & 0x0FFFFFFF == 0x03631093 else b"7a50tfgg484\0", b"2026/10/25\0", b"12:00:00\0")):
         hdr += bytes([key]) + struct.pack(">H", len(txt)) + txt
     cfg = w(0xFFFFFFFF, 0xFFFFFFFF, 0x000000BB, 0x11220044, 0xFFFFFFFF, 0xFFFFFFFF, 0xAA995566, 0x20000000,
             0x30008001, 0, 0x30018001, idcode)

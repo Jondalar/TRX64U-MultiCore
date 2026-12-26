@@ -8,6 +8,7 @@ A .cor is made for one FPGA. The files of a release lie flat beside each other, 
 and copies its content: inside it every core has the name the card uses, <id>.cor, and only the cores and the .txu of that FPGA are there. The installer (.cfw, .ue2)
 carries the host for both FPGAs and is in both archives. <id>.source and NOTICE-<id> go with their core."""
 import hashlib
+import io
 import os
 import sys
 import zipfile
@@ -33,6 +34,24 @@ def part_of_cor(name, data):
     return part
 
 
+def sd_of(data, out):
+    """SD.zip without the folders cores/<id>/ of the cores in `out` (they are not in this archive); None when nothing is left."""
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        keep = [(i, z.read(i)) for i in z.infolist() if not (i.filename.count("/") >= 2 and i.filename.split("/")[1] in out)]
+        if len(keep) == len(z.infolist()):
+            return data
+    if not keep:
+        return None
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
+        for i, d in keep:
+            zi = zipfile.ZipInfo(i.filename, date_time=(2026, 1, 1, 0, 0, 0))
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zi.external_attr = 0o644 << 16
+            z.writestr(zi, d)
+    return b.getvalue()
+
+
 def archive_files(files, part):
     """{name in the archive: bytes} of one FPGA from the flat files {name: bytes} of a release (no .zip and no SHA256SUMS among them); SHA256SUMS is made here."""
     ids = {}
@@ -44,6 +63,10 @@ def archive_files(files, part):
     for n, b in files.items():
         if n.endswith((".cor", ".zip")) and n != "SD.zip" or n == "SHA256SUMS":
             continue
+        if n == "SD.zip":
+            b = sd_of(b, every - set(ids))
+            if b is None:
+                continue
         cid = n[:-7] if n.endswith(".source") else n[7:] if n.startswith("NOTICE-") else None
         if cid in every and cid not in ids:
             continue

@@ -15,11 +15,11 @@
 # no token, but without one GitHub allows 60 API requests an hour (one per file); the tool hands the token of a gh login to it. The notes, bundle.toml
 # and the tag are read with gh api, which needs that login.
 # Since D42, D43 and D47 the pre-release is the tester bundle itself: every .cor (trx64u.cor and trx64uk.cor included), the update files, the .u2a apps,
-# INSTALL.md, ROMS.txt, SHA256SUMS and the zip of all. Nothing is packed, rebuilt or rewritten here; the release holds the bytes of the pre-release.
+# INSTALL.md, ROMS.txt, SHA256SUMS and the two archives, one per FPGA (T53 D6). Nothing is packed, rebuilt or rewritten here; the release holds the bytes of the pre-release.
 #
 # What it does, in this order:
 #   1. downloads every asset of the pre-release, each file checked against the SHA-256 GitHub and SHA256SUMS list (tools/builds.sh), then all of them
-#      against SHA256SUMS (the zip's line included);
+#      against SHA256SUMS (the lines of the archives included);
 #   2. tools/check_public_tree.py --allow-trx --files on every file: no ROM byte of the private list outside the two TRX64 .cor (the fourth exception);
 #   3. reads the host key out of the .txu (tools/txu_pack.py inspect) and checks every .cor (tools/cor_pack.py check: a large core is a full bitstream and carries no host key);
 #   4. the version x.y.z is the version of the .txu without its -dev+<sha8> (ci/version.sh: the build of a tag is x.y.z, any other build x.y.z-dev+<sha8>,
@@ -79,9 +79,9 @@ for f in $files; do assets+=("$PKG/$f"); done
 
 python3 -I "$ROOT/tools/check_public_tree.py" --allow-trx --files "${assets[@]}" || die "pre-release $VER holds private content outside the TRX64 .cor: release stopped"
 
-TXU=""
+TXU="" TXU100=""
 for a in "${assets[@]}"; do case "$(basename "$a")" in trx64host_update_*_50T.txu) TXU="$a";; trx64host_update_*_100T.txu) TXU100="$a";; esac; done
-[ -n "${TXU:-}" ] && [ -n "${TXU100:-}" ] || die "pre-release $VER has no trx64host_update_*_50T.txu or no ..._100T.txu (T53 D6: one per FPGA)"
+[ -n "$TXU" ] && [ -n "$TXU100" ] || die "pre-release $VER has no trx64host_update_*_50T.txu or no ..._100T.txu (T53 D6: one per FPGA)"
 same() { python3 "$ROOT/tools/txu_pack.py" inspect "$1" | grep -oE 'version [^ ]+  commit [^ ]+'; }
 [ "$(same "$TXU")" = "$(same "$TXU100")" ] || die "the two .txu are not of one version and commit"
 INSPECT="$(python3 "$ROOT/tools/txu_pack.py" inspect "$TXU")"

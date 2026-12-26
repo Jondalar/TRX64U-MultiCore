@@ -9,8 +9,8 @@
 #                           CI_STAGE (default ./prerelease-stage), PRERELEASE_NO_PUBLISH=1 (tests: stage and check, publish nothing)
 # The bundle's id is the version on a v* tag (manifest.json "version" x.y.z), else the pre-release tag <branch>-<8 hex of the commit>.
 # Checks before anything is published; since T239.1 D47 they are the only ones, tools/release_mc.sh takes these files over as they are:
-#   - tools/check_release_flash.py: the installer writes the flash of the package's .txu (the tested one);
-#   - tools/release_check.py zip: the zip holds every file of the bundle;
+#   - tools/check_release_flash.py: the installer writes the flash of the package's two .txu (one per FPGA, T53 D6);
+#   - tools/release_zips.py check: each of the two archives holds the files of its FPGA, all of them and no other;
 #   - tools/check_public_tree.py --allow-trx --files on the bundle and the zip: no .cor may carry what the fourth exception allowed (T285: no file is tagged for one any more).
 # The stage is the bundle and the zip; its SHA256SUMS is the bundle's with a line for the zip added (the one inside the zip cannot name the zip).
 set -euo pipefail
@@ -28,7 +28,7 @@ cfw="$(one "$CI_UPDATE_IN/trx64host_update_*.cfw" ".cfw in the update artifact")
 ue2="$(one "$CI_UPDATE_IN/trx64host_update_*.ue2" ".ue2 in the update artifact")"
 txu="$(one "$P/trx64host_update_*_50T.txu" ".txu for the XC7A50T in the package")"
 txu100="$(one "$P/trx64host_update_*_100T.txu" ".txu for the XC7A100T in the package")"
-for f in c64_basic.bit hostapp.app hostrecovery.bin manifest.json; do [ -s "$P/$f" ] || die "the package has no $f"; done
+for f in c64_basic.bit c64_basic_100t.bit hostapp.app hostrecovery.bin manifest.json; do [ -s "$P/$f" ] || die "the package has no $f"; done
 read -r bitc appc ver < <(python3 -I -c 'import json, sys
 m = json.load(open(sys.argv[1]))
 print(m["trx64_commit"][:8], (m.get("trxapps_commit") or m["trx64_commit"])[:8], m.get("version") or "-")' "$P/manifest.json")

@@ -199,13 +199,13 @@ print(" ".join(n for n in both if key(a[n]) == key(b[n]))); print(" ".join(n for
       say "$ent and cores/$id/app (heap ${h:-0}: 0 = the region behind the image)"
       "$ROOT/tools/pack_large_cor.sh" --id "$id" --name "$name" --version "$ver" --short "$short" --bit "$bit" --app-bin "$st/$id.app" \
         --heap "${h:-0}" --sizes "$tomlb" --bit-commit "$c" --app-commit "$c" --out "$out/cor"
-      # T53 D6: the same app and version with the bitstream for the XC7A100T: <id>_100T.cor (the packer takes the part from the bitstream's IDCODE)
+      # T53 D6: the same app and version with the bitstream for the XC7A100T: <id>_100T.cor (the packer refuses a bitstream of another part than --fpga)
       if t100_lanes | grep -qx "${id}_100t"; then
         ent="$("$ROOT/ci/fetch_bits.sh" --names "large:${id}_100t")"; bit="$CI_BIT_CACHE/$ent/${id}_mono_100t.bit"
         [ -s "$bit" ] || die "no $ent/${id}_mono_100t.bit among the restored bitstreams (the lane bits:${id}_100t)"
         mkdir -p "$out/cor100"
         "$ROOT/tools/pack_large_cor.sh" --id "$id" --name "$name" --version "$ver" --short "$short" --bit "$bit" --app-bin "$st/$id.app" \
-        --heap "${h:-0}" --sizes "$tomlb" --bit-commit "$c" --app-commit "$c" --out "$out/cor100"
+        --heap "${h:-0}" --sizes "$tomlb" --bit-commit "$c" --app-commit "$c" --fpga xc7a100t --out "$out/cor100"
         mv "$out/cor100/$id.cor" "$out/cor/${id}_100T.cor"
       fi ;;
     # 13: the .cor, the app's ELF (the emulator's symbols; stamped as the app in the .cor, step 11) and the core's documents: its licence notice and the manual's
