@@ -84,6 +84,8 @@ cores/common
 
 ignore:
 host/app
+# T360: the web page (host/web/build.py packs it into host/app/lib/webui_pkg.inc): software, no bitstream reads it
+host/web/
 # T355: the stub of the packed host application (tools/hostpack.py): software, no bitstream reads it
 host/hoststub
 host/sim
