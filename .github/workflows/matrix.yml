@@ -66,6 +66,7 @@ jobs:
       missing: ${{ steps.order.outputs.missing }}
       host_missing: ${{ steps.order.outputs.host_missing }}
       bits_missing: ${{ steps.order.outputs.bits_missing }}
+      bits_t100: ${{ steps.dispatch.outputs.bits_t100 }}      # T53 D6: the lanes of the XC7A100T's bitstreams
       collect_missing: ${{ steps.order.outputs.collect_missing }}
       from_base: ${{ steps.dispatch.outputs.from_base }}
       promote: ${{ steps.promote.outputs.promote == 'true' && 'true' || 'false' }}
@@ -147,7 +148,7 @@ jobs:
           # D24: the hand-over keeps only the .cor of the lanes this run does not start
           if [ -d "$CI_HANDOFF/base-cor" ]; then
             for c in $(sed -n 's/^cores=//p' "$CI_HANDOFF/dispatch.out" | python3 -c 'import json, sys; print(" ".join(json.load(sys.stdin)))'); do
-              rm -rf "$CI_HANDOFF/base-cor/$c.cor" "$CI_HANDOFF/base-cor/SD/cores/$c"
+              rm -rf "$CI_HANDOFF/base-cor/$c.cor" "$CI_HANDOFF/base-cor/${c}_100T.cor" "$CI_HANDOFF/base-cor/SD/cores/$c"
             done
           fi
           cat "$CI_HANDOFF/dispatch.out"
@@ -164,6 +165,7 @@ jobs:
           CHILDREN: ${{ steps.dispatch.outputs.package == 'true' && '["cor","package"]' || '["cor"]' }}
           COR_TARGETS: ${{ steps.dispatch.outputs.order_targets }}
           CORES: ${{ steps.dispatch.outputs.cores }}
+          BITS_T100: ${{ steps.dispatch.outputs.bits_t100 }}
           HOST_BITS: ${{ steps.dispatch.outputs.host_bits }}
           PROMOTE: ${{ steps.promote.outputs.promote == 'true' && 'true' || 'false' }}     # T276: no key is computed on a run that takes a package over
         run: python3 ci/order.py
@@ -328,7 +330,7 @@ jobs:
     name: Green tree (T300 D6, T325)
     permissions:     # this job writes nothing
       contents: read
-    needs: [dispatch, lint, keys, apptests, sims, sdk, host, host-bits, bits, core, emu, host-emu, ovtest-emu, cor, collect, package, update]
+    needs: [dispatch, lint, keys, apptests, sims, sdk, host, host-bits, bits, bits-t100, core, emu, host-emu, ovtest-emu, cor, collect, package, update]
     if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.dispatch.outputs.tree != '' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && (needs.dispatch.outputs.package != 'true' || needs.package.result == 'success') && ((needs.dispatch.outputs.tested_by == '' && needs.lint.result == 'success' && needs.keys.result == 'success' && (needs.apptests.result == 'success' || (needs.apptests.result == 'skipped' && needs.dispatch.outputs.apptests != 'true'))) || (needs.dispatch.outputs.tested_by != '' && needs.lint.result == 'skipped' && needs.keys.result == 'skipped' && needs.apptests.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -736,6 +738,81 @@ jobs:
           python3 -c "import os, urllib.request as u; r = u.Request(os.environ['RUN_URL'], method='POST', headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'});
           print('cancel the run:', u.urlopen(r).status)" || echo "cancel the run: refused (a fork's token cannot)"
 
+  # T53 D6: the bitstreams for the XC7A100T, one leg each: host_100t (the host) and <id>_100t (a core whose descriptor names t100). The same steps as `bits`; a work order of its own per
+  # leg (large:host_100t, large:<id>_100t), so a red 100T run names itself here and in the builder's status
+  bits-t100:
+    permissions:     # T239.5 D25: the stop step cancels the run
+      contents: read
+      actions: write
+    name: "Bitstream XC7A100T: ${{ matrix.core }}"
+    needs: [dispatch, approve, sims]
+    if: ${{ !cancelled() && needs.dispatch.result == 'success' && needs.dispatch.outputs.bits_t100 != '' && needs.dispatch.outputs.bits_t100 != '[]' && needs.approve.result != 'failure' && needs.approve.result != 'cancelled' && needs.sims.result != 'failure' && needs.sims.result != 'cancelled' }}
+    runs-on: ubuntu-latest
+    # T239.5 D28: the environment (the builder's release) only where an entry this job fetches is missing; an empty name is no environment
+    environment: ${{ contains(fromJSON(needs.dispatch.outputs.bits_missing), matrix.core) && 'bitstreams' || '' }}
+    container:
+      image: ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        core: ${{ fromJSON(needs.dispatch.outputs.bits_t100) }}
+    env:
+      CI_BRANCH: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.ref_name }}
+      CI_REF_TYPE: ${{ github.ref_type }}
+      CORE: ${{ matrix.core }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Container paths and git
+        run: |
+          git config --system --add safe.directory '*'
+          echo "CI_TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "CI_WS=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+      - name: Environment
+        run: |
+          {
+            echo "CI_HANDOFF=$RUNNER_TEMP/handoff"
+            echo "CI_RUN_ID=$GITHUB_RUN_ID"
+            echo "CI_BIT_CACHE=$RUNNER_TEMP/bit"
+          } >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/handoff" "$RUNNER_TEMP/bit"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: entry-names
+          path: ${{ env.CI_TEMP }}/handoff
+      - name: Entry names (T276 P2, the dispatcher computed them once, no job runs ci/keys.sh again)
+        run: |
+          echo "FETCH_KEYS=$CI_HANDOFF/entry-names.txt" >> "$GITHUB_ENV"
+          echo "CI_ENTRY_NAMES=$CI_HANDOFF/entry-names.txt" >> "$GITHUB_ENV"
+      - name: 3 Key
+        run: ci/lane.sh "bits:$CORE" key
+      - name: 6 Vivado (the builder) and 11 keep (the entries from the builds repository)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ci/lane.sh "bits:$CORE" fetch
+      - name: 7 Report
+        run: ci/lane.sh "bits:$CORE" report
+      - name: 13 To the lanes (the artifact bits-<core>)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: bits-${{ matrix.core }}
+          path: ${{ env.CI_TEMP }}/bit
+          retention-days: 3
+          if-no-files-found: error
+      - name: The first red job ends the run (T239.5 D25)
+        if: ${{ failure() && github.workflow == 'Pipeline' }}     # the nightly runs go on to the end
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.api_url }}/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/cancel
+          RED_JOB: ${{ github.job }} ${{ join(matrix.*, ' ') }}
+        run: >-
+          echo "### ❌ red: $RED_JOB - it cancelled the rest of the run (T239.5 D25)" >> "$GITHUB_STEP_SUMMARY";
+          python3 -c "import os, urllib.request as u; r = u.Request(os.environ['RUN_URL'], method='POST', headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'});
+          print('cancel the run:', u.urlopen(r).status)" || echo "cancel the run: refused (a fork's token cannot)"
+
   # B: one lane per moved core - 2 unit tests, 3 what has changed, 4 comparison, 5 what must be in it, 6 build, 7 complete and fits, 8-10 the tests its
   # TOML B names (D4), 11 package, 13 deliver (the artifact deliver-<core>; 12 is the job emu: the core's app alone, D18)
   core:
@@ -743,8 +820,8 @@ jobs:
       contents: read
       actions: write
     name: "${{ matrix.core }} (B): steps 2-11 and 13"
-    needs: [dispatch, lint, sdk, sdk-pin, bits]
-    if: ${{ !cancelled() && needs.dispatch.result == 'success' && needs.dispatch.outputs.cores != '[]' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && (needs.sdk.result == 'success' || needs.sdk.result == 'skipped') && needs.sdk-pin.result == 'success' && needs.bits.result == 'success' }}
+    needs: [dispatch, lint, sdk, sdk-pin, bits, bits-t100]
+    if: ${{ !cancelled() && needs.dispatch.result == 'success' && needs.dispatch.outputs.cores != '[]' && (needs.lint.result == 'success' || needs.lint.result == 'skipped') && (needs.sdk.result == 'success' || needs.sdk.result == 'skipped') && needs.sdk-pin.result == 'success' && needs.bits.result == 'success' && (needs.bits-t100.result == 'success' || needs.bits-t100.result == 'skipped') }}
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/jondalar/trx64u-build@sha256:706a976b56de400970d5af3bac9358d063c1d87defe6a3630d3ed26c5bae0c08
@@ -809,6 +886,11 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
           name: bits-${{ matrix.core }}
+          path: ${{ env.CI_TEMP }}/bit
+      - if: ${{ contains(fromJSON(needs.dispatch.outputs.bits_t100 || '[]'), format('{0}_100t', matrix.core)) }}     # T53 D6: the same core for the XC7A100T
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: bits-${{ matrix.core }}_100t
           path: ${{ env.CI_TEMP }}/bit
       - name: 2 Unit tests (its own libraries)
         if: ${{ (inputs.tests && needs.dispatch.outputs.run_tests != 'false') }}
@@ -1513,6 +1595,26 @@ jobs:
           python3 -c "import os, urllib.request as u; r = u.Request(os.environ['RUN_URL'], method='POST', headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'});
           print('cancel the run:', u.urlopen(r).status)" || echo "cancel the run: refused (a fork's token cannot)"
 
+  stop-bits-t100:
+    # T239.5 D25: bits waits on an environment without a runner; a rejection fails it before any step runs, so its own stop step never runs. This job does it.
+    name: "Stop the run: bits-t100 is red"
+    needs: [bits-t100]
+    if: ${{ always() && needs.bits-t100.result == 'failure' }}     # its own red only, not a red further up the chain
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: The first red job ends the run (T239.5 D25)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.api_url }}/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/cancel
+        run: >-
+          echo "### ❌ red: bits-t100 - its environment was not released; the rest of the run is cancelled (T239.5 D25)" >> "$GITHUB_STEP_SUMMARY";
+          python3 -c "import os, urllib.request as u; r = u.Request(os.environ['RUN_URL'], method='POST', headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'});
+          print('cancel the run:', u.urlopen(r).status)" || echo "cancel the run: refused (a fork's token cannot)"
+
   stop-collect:
     # T239.5 D25: collect waits on an environment without a runner; a rejection fails it before any step runs, so its own stop step never runs. This job does it.
     name: "Stop the run: collect is red"
@@ -1555,7 +1657,7 @@ jobs:
 
   summary:
     name: Result (the matrix)
-    needs: [dispatch, approve, lint, keys, apptests, green, sdk, sdk-pin, host, sims, host-bits, bits, cor, core, emu, host-emu, ovtest-emu, collect, package, update, promote, prerelease]
+    needs: [dispatch, approve, lint, keys, apptests, green, sdk, sdk-pin, host, sims, host-bits, bits, bits-t100, cor, core, emu, host-emu, ovtest-emu, collect, package, update, promote, prerelease]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     permissions:     # the step "The red job" lists the run's jobs and reads the red job's log (the logs endpoint needs actions: read)
@@ -1641,7 +1743,7 @@ jobs:
           # T239.5 D23: table 3, what was done (tables 1 and 2 are the dispatcher's, above)
           name = {"dispatch": "dispatcher", "approve": "approval of the builder's work", "lint": "lint", "keys": "key tests", "apptests": "application tests", "green": "green tree marker (T300 D6)",
                   "sdk": "SDK lane", "host": "host menu lane", "sims": "benches", "host-bits": "host gateware (builder)",
-                  "bits": "core bitstreams (builder)", "cor": ".cor without a lane", "core": "core lanes", "emu": "emulator tests of the cores",
+                  "bits": "core bitstreams (builder)", "bits-t100": "bitstreams for the XC7A100T (builder)", "cor": ".cor without a lane", "core": "core lanes", "emu": "emulator tests of the cores",
                   "host-emu": "emulator test of the host menu", "ovtest-emu": "emulator test of the overlay service", "collect": "package: collect the bitstreams",
                   "package": "package", "update": "update files", "promote": "package taken over and stamped (T276)", "prerelease": "pre-release"}
           sym = {"success": "\u2705", "failure": "\u274C", "cancelled": "\U0001F6AB cancelled (the first red job ends the run, D25; the red job is named above)", "skipped": "\u26AA not in this run"}

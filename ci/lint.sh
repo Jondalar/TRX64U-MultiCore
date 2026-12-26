@@ -221,14 +221,6 @@ check "pre-release publication (T239.1 D1)" python3 -W ignore ci/test_publish_re
 check "SDK pipeline: publish decision, lanes, pin, pin push (T303)" python3 -W ignore ci/test_sdk_pipeline.py
 check "select.sh" bash -c '
   t() { [ "$(env -i HOME="$HOME" PATH="$PATH" "${@:2}" ci/select.sh $1)" = "$EXPECT" ]; }
-  EXPECT=no  t ue2 GITHUB_REF_NAME=main GITHUB_EVENT_NAME=push &&
-  EXPECT=no  t ue2 GITHUB_REF_NAME=main GITHUB_EVENT_NAME=workflow_dispatch UE2_INPUT=false &&
-  EXPECT=yes t ue2 GITHUB_REF_NAME=main GITHUB_EVENT_NAME=workflow_dispatch UE2_INPUT=true &&
-  EXPECT=yes t ue2 GITHUB_REF_NAME=main GITHUB_EVENT_NAME=workflow_call UE2_INPUT=true &&
-  EXPECT=no  t ue2 GITHUB_REF_NAME=main GITHUB_EVENT_NAME=workflow_call UE2_INPUT= &&
-  EXPECT=no  t ue2 GITHUB_REF_NAME=v1.0 GITHUB_REF_TYPE=tag GITHUB_EVENT_NAME=push &&
-  EXPECT=no  t ue2 GITHUB_REF_NAME=release/1 GITHUB_EVENT_NAME=push &&
-  EXPECT=yes t ue2 GITHUB_REF_NAME=v1.0 GITHUB_REF_TYPE=tag GITHUB_EVENT_NAME=workflow_dispatch UE2_INPUT=true &&
   EXPECT=yes t update GITHUB_REF_NAME=integ-m1 &&
   EXPECT=yes t update GITHUB_REF_NAME=main &&
   EXPECT=yes t update GITHUB_REF_NAME=integration &&

@@ -97,6 +97,20 @@ def lane_target(name, kind):
     return "large:" + name
 
 
+def t100_cores():
+    """T53 D6: the cores of the pipeline whose descriptor names t100 (tools/core_toml.py parts t100)."""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import core_toml as CT  # noqa: E402
+    return [n for n, _, t in CT.large_descriptors() if CT.in_pipeline(t) and "t100" in CT.parts_of(t)]
+
+
+def t100_targets(targets):
+    """the XC7A100T beside each bitstream target of `targets`: large:host_100t beside host, large:<id>_100t beside large:<id> of a core that names t100. Each is a work
+    order and a job of its own, so a red one names itself; the 50T targets are not changed."""
+    both = t100_cores()
+    return [("large:host_100t" if t == "host" else t + "_100t") for t in targets if t == "host" or (t.startswith("large:") and t[6:] in both)]
+
+
 HOST_EMU_CORE = "diag"   # the core whose .cor the host menu lane's emulator test runs (tests/hostapp/emu_host.sh EMU_OWN_APP, matrix.yml host-emu)
 
 
@@ -121,11 +135,12 @@ def order_cors(plan, matrix=True):
     named = ["large:" + c for c in plan.get("large", [])]
     legs = [t for t in named if t.split(":", 1)[1] not in own]
     if not matrix:
-        return legs
+        return legs                    # the job cor packs the 50T file of a core without a lane
     # T265 P5: the matrix owns the work order and builds the host gateware: the target host when the plan changes the host or aux designs
     host = ["host"] if plan.get("host") or plan.get("aux") else []
     lanes = [(c, "large") for c in own]
-    return host + legs + [lane_target(c, k) for c, k in matrix_lanes(plan, lanes)]
+    t50 = host + legs + [lane_target(c, k) for c, k in matrix_lanes(plan, lanes)]
+    return t50 + t100_targets([t for t in t50 if t not in legs])
 
 
 def check_benches():

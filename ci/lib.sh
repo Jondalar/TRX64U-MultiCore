@@ -194,6 +194,7 @@ mono_key() {
   local lf="${3:-$ROOT/host/layers.txt}" specs l desc
   specs=()
   while IFS= read -r l; do specs+=("$l"); done < <(mono_specs "$2" "$lf")
+  case "$1" in xc7a50t*) ;; *) specs+=(tools/mono_part.py) ;; esac      # T53 D6: it makes the core's build script for the other part, so it is an input of that build (never of the 50T's)
   desc="$(desc_build "$(layer_root "$lf")" "$2")" || { echo "mono_key: cores/$2: the descriptor cannot be read" >&2; return 1; }
   KEY_EXTRA="mono $2 $1 vivado-env:2024.1 $desc" tree_key "${specs[@]}" "${DESC_EXCLUDE[@]}"
 }
@@ -335,21 +336,27 @@ PY
 
 # --- the host build (T284: one flat full build, no layers) -----------------------------
 
+# t100_lanes: the bitstreams for the XC7A100T, one lane name per line: host_100t, and <id>_100t for every core whose descriptor names t100 (T53 D6).
+t100_lanes() { echo host_100t; core_toml_of "$ROOT" parts t100 | sed -e '/^$/d' -e 's/$/_100t/'; }
+
 # build_host <entry dir> <H> <part>
+# T53 D6: for the XC7A100T the build directory is host/build_host_100t and the entry's files carry _100t (c64_basic_100t.bit, host_100t.*); the bitstream has to end below the
+# recovery program of that part (0x380000, host/app/lib/flashregion.h), else it would be written over it: the build is red and nothing is cached.
 # Builds host/build.tcl into host/build_host and moves the result into place atomically (cache_put). The entry holds c64_basic.bit (the host's full bitstream, the
 # one the flash image, the update files and the .txu carry), its reports and manifest.json (host_key, host_sha = SHA-256 of c64_basic.bit). The caller says why it
 # failed in $BUILD_WHY.
 # T84 D5b: the host's AXSS register carries the first 8 hex of the host key (host/pins.xdc, tools/vivado_lib.tcl trx_axss), so the boot ROM can tell the running
 # host from the one in the flash.
 build_host() {
-  local entry="$1" H="$2" part="$3" d b tmp wns r
-  d="$ROOT/host"; b="$d/build_host"; tmp="$(mktemp -d)"
+  local entry="$1" H="$2" part="$3" d b tmp wns r sfx="" bsz penv=()
+  case "$part" in xc7a100t*) sfx=_100t; penv=(TRX_PART="$part") ;; esac
+  d="$ROOT/host"; b="$d/build_host$sfx"; tmp="$(mktemp -d)"
   heavy_lock required
   export HOME=/tmp/vivado-home TRX_CACHE="${TRX_CACHE:-/cache/multicore}"
   mkdir -p "$HOME" "$b"
   rm -f "${b:?}/routed.dcp" "${b:?}/c64_basic.bit" "${b:?}/timing.rpt" "${b:?}/vivado.rc"
-  (cd "$d" && vivado_limited host "$b/vivado.rc" env TRX_BUILD=build_host TRX_HOST_KEY8="$(printf '%s' "$H" | cut -c1-8)" \
-     vivado -mode batch -nojournal -log build_host/vivado.log -source build.tcl) | vivado_filtered
+  (cd "$d" && vivado_limited host "$b/vivado.rc" env ${penv[@]+"${penv[@]}"} TRX_BUILD="build_host$sfx" TRX_HOST_KEY8="$(printf '%s' "$H" | cut -c1-8)" \
+     vivado -mode batch -nojournal -log "build_host$sfx/vivado.log" -source build.tcl) | vivado_filtered
   if [ "$(cat "$b/vivado.rc" 2>/dev/null)" = 124 ]; then
     echo "host $H: stopped at the time limit"; BUILD_WHY="timeout (stopped at the limit of the host run)"
     rm -rf "${tmp:?}"; return 1
@@ -369,20 +376,27 @@ build_host() {
     BUILD_WHY="timing failed (WNS $wns ns)"
     echo "timing failed for the host (WNS $wns ns); worst paths:"
     worst_paths "$b/timing.rpt"
-    cp "$b/timing.rpt" "$HANDOFF_OUT/host.timing.rpt"
+    cp "$b/timing.rpt" "$HANDOFF_OUT/host$sfx.timing.rpt"
     rm -rf "${tmp:?}"; return 1
   fi
-  cp "$b/c64_basic.bit" "$tmp/c64_basic.bit"
-  cp "$b/timing.rpt" "$tmp/host.timing.rpt"
-  cp "$b/utilization.rpt" "$tmp/host.utilization.rpt"
+  if [ -n "$sfx" ]; then
+    bsz="$(wc -c < "$b/c64_basic.bit" | tr -d ' ')"
+    echo "host bitstream $bsz bytes, the 100T slot ends at $((0x380000)) ($((0x380000 - bsz)) bytes of the slot unused)"
+    if [ "$bsz" -ge $((0x380000)) ]; then
+      BUILD_WHY="the bitstream is $bsz bytes, the 100T slot below the recovery program ends at $((0x380000))"; rm -rf "${tmp:?}"; return 1
+    fi
+  fi
+  cp "$b/c64_basic.bit" "$tmp/c64_basic$sfx.bit"
+  cp "$b/timing.rpt" "$tmp/host$sfx.timing.rpt"
+  cp "$b/utilization.rpt" "$tmp/host$sfx.utilization.rpt"
   for r in utilization_hier utilization_synth utilization_hier_synth cdc qor_suggestions design_analysis; do
-    cp "$b/$r.rpt" "$tmp/host.$r.rpt" 2>/dev/null || true
+    cp "$b/$r.rpt" "$tmp/host$sfx.$r.rpt" 2>/dev/null || true
   done
-  gzip -c "$b/vivado.log" > "$tmp/host.vivado.log.gz" 2>/dev/null || true
-  steps_of "$b/vivado.log" > "$tmp/host.steps.txt"
-  echo "--- Vivado steps, host (elapsed)"; cat "$tmp/host.steps.txt"
+  gzip -c "$b/vivado.log" > "$tmp/host$sfx.vivado.log.gz" 2>/dev/null || true
+  steps_of "$b/vivado.log" > "$tmp/host$sfx.steps.txt"
+  echo "--- Vivado steps, host (elapsed)"; cat "$tmp/host$sfx.steps.txt"
   git -C "$ROOT" rev-parse --short=8 HEAD > "$tmp/from"
-  entry_manifest "$tmp" host_key="$H" host_id="$H" host_sha="$(sha256sum "$tmp/c64_basic.bit" | cut -d' ' -f1)" \
+  entry_manifest "$tmp" host_key="$H" host_id="$H" host_sha="$(sha256sum "$tmp/c64_basic$sfx.bit" | cut -d' ' -f1)" \
     from="$(cat "$tmp/from")" part="$part" wns_ns="$wns" vivado="$(vivado -version 2>/dev/null | head -1)"
   cache_put "$tmp" "$entry"
   : > "$entry/DONE"
@@ -518,18 +532,18 @@ cache_gc_if_free() {
 
 # file_id: what the update files of this build are named after (Alex, 2026-11-18, translated: "with a tag it becomes the tag name, EVERYWHERE"): on a tag
 # (a release, T221) the bundle version x.y.z every display shows (ci/version.sh), on any other build the commit (8 digits). The names:
-# trx64host_update_<file_id>.txu (stage package) and .cfw/.ue2 (stage update; a build that is no release adds the date). tools/check_bundle.py checks them.
+# trx64host_update_<file_id>_50T.txu and _100T.txu (stage package, one per FPGA) and .cfw/.ue2 (stage update; a build that is no release adds the date). tools/check_bundle.py checks them.
 file_id() {
   if [ "$(ci_ref_type)" = tag ]; then "$CI_CODE/ci/version.sh" bundle; else git -C "$ROOT" rev-parse --short=8 HEAD; fi
 }
 
-# build_update_host <manifest.json> <c64_basic.bit> <hostapp.app> <outdir> <recovery_slot.app>: the MultiCore host update
+# build_update_host <manifest.json> <c64_basic.bit> <hostapp.app> <outdir> <recovery_slot.app> <c64_basic_100t.bit>: the MultiCore host update
 # file (trx64host_update_*.cfw/.ue2) from the same package; its bitstream is the host's one full bitstream (T284). The application it installs
 # is our own boot app from stage trxapps, so the commit it records is the manifest's trxapps_commit.
 # Before this existed the file was built on a Mac in the u64-build-env image and a release could not be
 # made without it (Alex, 2026-10-15: build it with the pipeline).
 build_update_host() {
-  local manifest="$1" bit="$2" app="$3" out="$4" rec="$5"
+  local manifest="$1" bit="$2" app="$3" out="$4" rec="$5" bit100="$6"
   if [ -f /opt/esp/esp-idf/export.sh ]; then
     set +u; . /opt/esp/esp-idf/export.sh >/dev/null; set -u
   fi
@@ -541,7 +555,7 @@ build_update_host() {
   bitc="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["trx64_commit"][:8])' "$manifest")"
   appc="$(python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); print((m.get("trxapps_commit") or m["trx64_commit"])[:8])' "$manifest")"
   "$CI_CODE/tools/make_update.sh" --native --id "$id" --bit-commit "$bitc" --app-commit "$appc" \
-      --recovery "$rec" --out "$out" "$bit" "$app"
+      --recovery "$rec" --bitstream2 "$bit100" --out "$out" "$bit" "$app"
 }
 
 # T174 D2.8: the emulator the app suites run in (tests/hostapp/emu_host.sh). A Linux image whose entrypoint is `ue2emu`; the

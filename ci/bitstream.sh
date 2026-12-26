@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Stages `bit-c64u` and `bit-ue2`: Vivado builds, in vivado-env:2024.1.
+# Stages `bit-c64u` (lane: `bit-host`) and `bit-host_100t`: Vivado builds, in vivado-env:2024.1.
 #
 #   ci/bitstream.sh c64u               the host (host/build.tcl, one flat full build, T284) and the aux designs, XC7A50T (the C64 Ultimate); stage dir bit-c64u
-#   ci/bitstream.sh ue2                host for the XC7A100T (Ultimate 64 Elite II)
+#   ci/bitstream.sh ue2                the host for the XC7A100T (T53 D6): the lane host_100t of the builder (ci/child.sh vivado large:host_100t), stage dir bit-host_100t, entry
+#                                      mono-host_100t-<key> (ci/keys.sh) with c64_basic_100t.bit and host_100t.*; no aux designs. Its own work order, so a red 100T run names itself
 #   ci/bitstream.sh c64u --lane host   the same in the lane's own stage dir, bit-host (T100 D10)
 # A lane runs in its own job (matrix.yml). The plan says whether its triggers fired (ci/plan.py lanes_of); a lane that did not fire builds
 # nothing it can take from the cache ("not in the plan: handing over from the cache") - the package is whole and needs its files -
@@ -16,8 +17,6 @@
 #
 # T100 D9: ci/plan.py names what this push changed; a target the plan does not name comes from the cache (a miss is built and
 # marked), every Vivado run has the time limit of its kind, and a red target (host, aux design) does not stop the others.
-# bit-ue2 runs only when asked for (ci/select.sh ue2: UE2_INPUT=true, the builder's target ue2, T239.1 D16), leaves its own files (_100t) in out-ue2/ and
-# publishes nothing. It cleans up the run's hand-over directory.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -26,27 +25,20 @@ lane=""
 if [ "${2:-}" = --lane ]; then lane="${3:?--lane host}"; fi
 case "$lane" in ""|host) ;; *) echo "unknown lane $lane (only host: a large core is built by ci/bitstream_mono.sh)" >&2; exit 2 ;; esac
 [ -z "$lane" ] || [ "$board" = c64u ] || { echo "--lane is for c64u" >&2; exit 2; }
-case "$lane" in "") stage="bit-$board" ;; host) stage="bit-host" ;; esac
+case "$board$lane" in ue2) stage="bit-host_100t" ;; c64u) stage="bit-c64u" ;; *) stage="bit-host" ;; esac
 case "$board" in
   c64u) part=xc7a50tfgg484-1; suffix="" ;;
-  ue2)  part=xc7a100tfgg484-1; suffix="_100t"
-        export TRX_PART="$part" TRX_BUILD=build_100t ;;
+  ue2)  part=xc7a100tfgg484-1; suffix="_100t" ;;
   *) echo "unknown board $board" >&2; exit 2 ;;
 esac
 out="$(stage_dir "$stage")"
-
-if [ "$board" = ue2 ] && [ "$("$ROOT/ci/select.sh" ue2)" != yes ]; then
-  echo "bit-ue2 skipped: not asked for (only a dispatch with ue2 asks; ci/select.sh)"
-  rm -rf "${HANDOFF:?}"
-  exit 0
-fi
 
 if [ -n "$lane" ]; then
   if plan_has "lane:$lane"; then echo "=== lane $lane: in the plan"
   else echo "=== lane $lane: not in the plan (no trigger fired): nothing is built that the cache has; its files are handed over from the cache"; fi
 fi
 
-# build_design <name> <build.tcl> <bit file name> <out name>: one Vivado run of a design in the 100T or aux build, its reports into $out (the file names carry $suffix)
+# build_design <name> <build.tcl> <bit file name> <out name>: one Vivado run of an aux design, its reports into $out (the file names carry $suffix)
 # Returns 1 and files the red target aux-<name> when it failed.
 build_design() {
   local n="$1" tcl="$2" bitn="$3" outn="$4" d b wns
@@ -98,38 +90,36 @@ red_reset "$stage"
 aux_failed=""
 
 if [ "$board" = ue2 ]; then
-  # the host for the XC7A100T, by hand (the builder's target ue2): its key is the host's, with the part in it
-  key="$(host_key "$part")"
-  cache="${CI_BIT_CACHE:-/cache/multicore/bit}/$board-$key"
+  # the host for the XC7A100T: the host's files and options with that part in the key; one flat build as the 50T's (ci/lib.sh build_host)
+  if named_keys_on && [ -n "${CI_COLLECT_ONLY:-}" ]; then key="$(named_key mono host_100t)"; else key="$(host_key "$part")"; fi
+  cache="${CI_BIT_CACHE:-/cache/multicore/bit}/mono-host_100t-$key"
+  HANDOFF_OUT="$out"
   echo "host key $key ($part)"
   echo "$key" > "$out/key"
   if [ -f "$cache/DONE" ]; then
-    echo "=== $board: nothing that goes into the bitstream changed since $(cat "$cache/from"); using $cache"
-    find "$cache" -maxdepth 1 -type f -exec cp {} "$out/" \;   # (pins/ stays in the cache)
-    echo "cache $(cat "$cache/from")" > "$out/from"
+    echo "host_100t cache hit $key (built from $(cat "$cache/from"))"
+    plan_note "$out" host_100t "cache hit"
+  elif [ -n "${CI_COLLECT_ONLY:-}" ]; then
+    echo "host_100t $key is not in the cache: NOT built (collect only reads)"
+    mark_red "$stage" host_100t "not in the cache (collect builds nothing)"; plan_note "$out" host_100t "RED: not in the cache"; aux_failed=1
   else
-    heavy_lock required
-    export HOME=/tmp/vivado-home TRX_CACHE="${TRX_CACHE:-/cache/multicore}" TRX_HOST_KEY8="$(printf '%s' "$key" | cut -c1-8)"
-    mkdir -p "$HOME"
-    build_design host "$ROOT/host/build.tcl" c64_basic c64_basic || aux_failed=1
-    # T53 8.4 P3: the host bitstream of the 100T has to end below the recovery program (0x380000, host/app/lib/flashregion.h bit_slot of the 100T); a larger one would be written
-    # over the recovery program and the guard's record, so the run is red and nothing of it is cached
-    if [ -z "$aux_failed" ] && [ -f "$out/c64_basic$suffix.bit" ]; then
-      bsz="$(wc -c < "$out/c64_basic$suffix.bit" | tr -d ' ')"
-      echo "host bitstream $bsz bytes, the 100T slot ends at $((0x380000)) ($((0x380000 - bsz)) bytes of the slot unused)"
-      if [ "$bsz" -ge $((0x380000)) ]; then
-        mark_red "$stage" host "the bitstream is $bsz bytes, the 100T slot below the recovery program ends at $((0x380000))"; aux_failed=1
-      fi
+    plan_note "$out" host_100t "building"
+    BUILD_WHY=""
+    if ! build_host "$cache" "$key" "$part"; then
+      why="${BUILD_WHY:-build failed (see the lines above)}"
+      mark_red "$stage" host_100t "$why"; plan_note "$out" host_100t "RED: $why"; aux_failed=1
     fi
-    ls "$out"/*.bit >/dev/null 2>&1 && (cd "$out" && sha256sum ./*.bit | sed 's| \./| |' > SHA256SUMS)
-    git -C "$ROOT" rev-parse --short=8 HEAD > "$out/from"
-    if [ -z "$aux_failed" ]; then
-      cache_put "$out" "$cache"
-      : > "$cache/DONE"
-    fi
-    echo "built $(cat "$out/from")" > "$out/from"
   fi
-  pin_entry "$cache"
+  if [ -z "$aux_failed" ]; then
+    pin_entry "$cache" mono-host_100t
+    cp "$cache"/c64_basic_100t.bit "$cache"/host_100t.* "$out/"
+    echo "c64_basic_100t $(manifest_get "$cache/manifest.json" wns_ns)" >> "$out/wns.txt"
+    (cd "$out" && sha256sum ./*.bit | sed 's| \./| |' > SHA256SUMS)
+    echo "host from $(cat "$cache/from")" > "$out/from"
+  else
+    : >> "$out/wns.txt"
+    echo "host RED, nothing built from it" > "$out/from"
+  fi
   cache_gc_if_free
 else
   # the aux designs (ddr2_test, hdmi_test): their own key, their own entry
@@ -215,20 +205,5 @@ ls -l "$out"
 stage_rc=0
 stage_verdict "$stage" || stage_rc=1
 
-if [ "$board" = ue2 ]; then
-  pub="$ROOT/out-ue2"
-  rm -rf "$pub"; mkdir -p "$pub"
-  cp "$out"/*.bit "$out"/*.rpt "$out"/*.gz "$out"/*.steps.txt "$pub/" 2>/dev/null || true
-  python3 - "$out" "$pub" "$key" <<'PY'
-import hashlib, json, os, sys
-src, pub, key = sys.argv[1:]
-wns = dict(l.split() for l in open(os.path.join(src, "wns.txt"))) if os.path.exists(os.path.join(src, "wns.txt")) else {}
-files = {f: hashlib.sha256(open(os.path.join(pub, f), "rb").read()).hexdigest() for f in sorted(os.listdir(pub))}
-json.dump({"part": "xc7a100tfgg484-1", "host_key": key, "from": open(os.path.join(src, "from")).read().strip(),
-           "wns_ns": wns, "files": files}, open(os.path.join(pub, "manifest_100t.json"), "w"), indent=2)
-PY
-  echo "bit-ue2: the 100T files are in $pub; the builder's target ue2 (T239.1 D16) keeps them, nothing is published from here"
-  rm -rf "${HANDOFF:?}"
-fi
 echo "=== $stage done in $(lap)"
 exit "$stage_rc"

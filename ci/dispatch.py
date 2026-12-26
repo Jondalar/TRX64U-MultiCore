@@ -20,7 +20,7 @@ Nothing touched: no lane, no matrix work. A documentation-only plan (D2.1): no l
       --promote yes (T276 P1, P1a: ci/promote.py found a package to take over): the run builds nothing - no lane, no lint, no test, no bitstream, no package, no update;
       the job promote of the matrix stamps the package it takes over, and the pre-release job publishes it
       prints `key=value` lines for $GITHUB_OUTPUT: cores, lint_groups, lane_targets (host or large:<id>: the bitstream targets of this run's lanes), cor_legs (the
-      targets of the cor jobs), order_targets (the work order's targets: ci/orchestrate.py order_cors), sim_owners (JSON lists), sims_tier, run_tests (false: T293, a push of version files only - no test job), host_emu_core (the core the host
+      targets of the cor jobs), order_targets (the work order's targets: ci/orchestrate.py order_cors), bits_t100 (T53 D6: the lanes of the XC7A100T's bitstreams, host_100t and <id>_100t), sim_owners (JSON lists), sims_tier, run_tests (false: T293, a push of version files only - no test job), host_emu_core (the core the host
       menu lane's emulator test runs), and sdk (the SDK lane runs when the plan or the host needs it; this repository publishes no SDK release, T334 D3), host, package, host_bits, update, apptests (true or false; host_bits: the matrix job host-bits builds and keeps the host
       gateware, T265 P5; update: the update files are built; apptests: the job apptests runs); and appends tables 1 and 2 of the run's summary (T239.5 D23: what changed,
       where this run goes; env CI_TESTS false = a run without tests) to $GITHUB_STEP_SUMMARY when set
@@ -213,6 +213,8 @@ def overview(plan, lanes, run, owners, sdk, host, package, host_bits, cor_legs, 
     out.append("| SDK | %s | %s | %s | | %s | %s |" % (lint(sdk), t(sdk), mark(sdk), t(sdk), mark(sdk)))
     out.append("| host menu | %s | %s | %s | | %s | %s |" % (lint(host), t(host), mark(host), t(host), mark(host)))
     out.append("| host gateware | | %s | | %s | | |" % (t(host_bits and "host" in owners), mark(host_bits)))
+    out.append("| for the XC7A100T: %s | | | | %s | | |" % (" ".join(x[6:] for x in O.t100_targets((["host"] if host_bits else []) + [target(c, k) for c, k in run])) or "none",
+                                                            mark(host_bits or any(c in O.t100_cores() for c in started))))
     for c, k in lanes:
         r = c in started
         note = "" if r else (" from the base's package (D24)" if package else "")
@@ -300,7 +302,8 @@ def main(argv, get=None):
         base = os.environ.get("CI_BASE_COR", "")
         if base and os.path.isdir(base):
             started = {c for c, _ in touched(plan, lanes)[0]}
-            run = [(c, k) for c, k in lanes if c in started or not os.path.isfile(os.path.join(base, c + ".cor"))]
+            both = O.t100_cores()      # T53 D6: such a core has two files, and the base must have both
+            run = [(c, k) for c, k in lanes if c in started or not all(os.path.isfile(os.path.join(base, c + x)) for x in ([".cor", "_100T.cor"] if c in both else [".cor"]))]
     else:
         run, sdk, host = touched(plan, lanes)
         sdk = sdk or bool(cor_legs)           # the cor jobs take the shared image of the SDK lane
@@ -315,6 +318,8 @@ def main(argv, get=None):
     host_bits = not docs and (package or bool(plan.get("host") or plan.get("aux")))
     if host_bits:
         targets = ["host"] + targets
+    bits_t100 = O.t100_targets(targets)      # T53 D6: the XC7A100T's bitstreams of the same lanes, jobs of their own (matrix.yml bits-t100)
+    targets = targets + bits_t100
     owners = [] if docs or vonly else sim_owners(plan, tier)
     from_base = [c for c, _ in lanes if package and c not in cores]
     # T300 D6, T325: a test result belongs to the tree. A run that would lint and test asks for a green run of the same tree, or (a clean merge) of both parents' trees;
@@ -332,7 +337,7 @@ def main(argv, get=None):
     tested = bool(green)
     out = {"from_base": from_base, "cores": cores,
            "lint_groups": [] if docs or tested else ["tree", "sdk", "host"] + ["core:" + c for c in cores] + (["rtlchk"] if plan.get("rtlchk") else []),
-           "lane_targets": targets, "cor_legs": cor_legs, "order_targets": [] if docs else O.order_cors(plan, True), "sim_owners": owners}
+           "lane_targets": targets, "bits_t100": [t[6:] for t in bits_t100], "cor_legs": cor_legs, "order_targets": [] if docs else O.order_cors(plan, True), "sim_owners": owners}
     for k, v in out.items():
         print("%s=%s" % (k, json.dumps(v, separators=(",", ":"))))
     print("sims_tier=%d" % tier)

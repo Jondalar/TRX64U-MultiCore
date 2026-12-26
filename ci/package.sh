@@ -13,7 +13,8 @@
 # imp-<id>-<key>; collect hands them over as bit-imports. trx64u.cor is TRX64-Ultimate's file (T239.3 D21, P1-8): the package takes it by the sha256 of its pin
 # (release/imports/trx64u.pin) and changes no byte; trx64uk.cor too since T285 (release/imports/trx64uk.pin).
 #
-# The 100T bitstream is not part of this: the builder's target ue2 makes it by hand (T239.1 D16).
+# T53 D6: the package is for both FPGAs. c64_basic.bit is the host for the XC7A50T, c64_basic_100t.bit the one for the XC7A100T; a .cor is for one part: <core>.cor (XC7A50T) and
+# <core>_100T.cor; one .txu per part: trx64host_update_<file_id>_50T.txu and ..._100T.txu. The installer (stage update) carries both bitstreams.
 #
 # T239.5 D13, D14: the matrix's whole package (ci/lane.sh package package, .github/workflows/matrix.yml) runs this script with CI_LANE_COR set, the directory that
 # holds each core lane's deliverable (deliver-<id>/<id>.cor, ci/lane.sh core:<id> deliver). Its trxapps hand-over is what the SDK lane and the host menu lane built.
@@ -86,6 +87,13 @@ else
   merge_lanes "$c64u" "${lanedirs[@]}"      # (bit-host is the first: its key and from are the package's)
 fi
 for g in "$c64u"/*.bit "$c64u"/*.rpt "$c64u"/*.gz "$c64u"/*.steps.txt; do [ ! -e "$g" ] || cp "$g" "$out/"; done
+# T53 D6: the host for the XC7A100T, a stage of its own
+if [ -f "$HANDOFF/bit-host_100t/DONE" ] && [ -s "$HANDOFF/bit-host_100t/c64_basic_100t.bit" ]; then
+  cp "$HANDOFF"/bit-host_100t/c64_basic_100t.bit "$HANDOFF"/bit-host_100t/host_100t.* "$out/"
+  cat "$HANDOFF/bit-host_100t/wns.txt" >> "$c64u/wns.txt"
+else
+  mark_red package lane-host_100t "the lane of the XC7A100T's host handed no bitstream over"
+fi
 # the host's key, id and SHA-256 go into the manifest
 [ ! -f "$c64u/layers.json" ] || cp "$c64u/layers.json" "$out/layers.json"
 cp "$c64u/wns.txt" "$out/wns.c64u.txt"
@@ -181,6 +189,11 @@ if [ -n "$mono" ]; then
     rm -f "$out/.noapp_$core.bin"
   done
   for bit in "$mono"/*_mono.bit; do [ -e "$bit" ] && cp "$bit" "$out/"; done
+  for l in $(t100_lanes); do      # T53 D6
+    [ "$l" != host_100t ] || continue
+    [ -s "$HANDOFF/large-$l/${l%_100t}_mono_100t.bit" ] || { mark_red package "lane-$l" "the lane handed no bitstream over"; continue; }
+    cp "$HANDOFF/large-$l/${l%_100t}"_mono_100t.* "$out/"
+  done
   cp "$mono"/*_mono.timing.rpt "$mono"/*_mono.steps.txt "$mono"/*_mono.vivado.log.gz "$out/" 2>/dev/null || true
   cat "$mono/plan_result.txt" 2>/dev/null || true
 else
@@ -206,6 +219,12 @@ if [ -n "$lane_cor" ]; then
       fi
     else
       mark_red package "cor-$c" "$c.cor of the lane core:$c fails tools/cor_pack.py check"
+    fi
+    # T53 D6: the same core for the XC7A100T, from the same place as its .cor for the XC7A50T
+    if t100_lanes | grep -qx "${c}_100t"; then
+      g="${f%.cor}_100T.cor"
+      if [ -s "$g" ] && python3 "$ROOT/tools/cor_pack.py" check "$g" > /dev/null; then cp "$g" "$out/${c}_100T.cor"; echo "=== ${c}_100T.cor: $src, $(wc -c < "$g") bytes"
+      else mark_red package "cor-${c}_100T" "no good ${c}_100T.cor beside $f"; fi
     fi
   done <<< "$own_lanes"
   # T239.5 D21: the files a core lane delivers for the SD card (deliver-<id>/SD/..., T260 D6) go into this package's SD/ tree as they are, for every core that delivers one
@@ -259,11 +278,14 @@ sha="$(git -C "$ROOT" rev-parse --short=8 HEAD)"
 # provides; the app part the interface it needs. tools/txu_pack.py checks both like the host does before the first erase. No c64_basic.bit (the host lane is
 # red or left nothing): the file is not made and the red target says so - an app-only .txu is not made here on purpose, the update stage works from a whole run.
 # T239.4.2 D9: the registry app rides in the .txu as its member; the host writes it to /Flash/trx/registry.u2a (no registry.u2a: pack_txu_mc.sh refuses, the target is red).
-if [ -f "$out/c64_basic.bit" ] && [ -f "$out/hostapp.app" ]; then
-  "$ROOT/tools/pack_txu_mc.sh" --host "$out/c64_basic.bit" --app "$out/hostapp.app" --branch "$(branch_slug)" --sha "$sha" --file-id "$(file_id)" --version "$("$ROOT/ci/version.sh" bundle)" \
-    --commit "$(git -C "$ROOT" rev-parse --short=15 HEAD)" --out "$out" --member "$out/registry.u2a" --member2 "$out/netdrives.u2a" || mark_red package txu "tools/pack_txu_mc.sh could not pack the .txu"
+# T53 D6: one file per FPGA; the application address and the slots are the part's, which tools/txu_pack.py reads from the bitstream's IDCODE. A host refuses the other part's file.
+if [ -f "$out/c64_basic.bit" ] && [ -f "$out/c64_basic_100t.bit" ] && [ -f "$out/hostapp.app" ]; then
+ for p in 50T:c64_basic.bit 100T:c64_basic_100t.bit; do
+  "$ROOT/tools/pack_txu_mc.sh" --host "$out/${p#*:}" --app "$out/hostapp.app" --branch "$(branch_slug)" --sha "$sha" --file-id "$(file_id)_${p%%:*}" --version "$("$ROOT/ci/version.sh" bundle)" \
+    --commit "$(git -C "$ROOT" rev-parse --short=15 HEAD)" --out "$out" --member "$out/registry.u2a" --member2 "$out/netdrives.u2a" || mark_red package "txu-${p%%:*}" "tools/pack_txu_mc.sh could not pack the .txu"
+ done
 else
-  echo "no c64_basic.bit or hostapp.app in this package: no .txu"
+  echo "no c64_basic.bit, c64_basic_100t.bit or hostapp.app in this package: no .txu"
 fi
 BITDIR="$c64u" HANDOFF_DIR="$HANDOFF" SDK_PIN="${SDK_PIN:-}" python3 - "$out" "$sha" "$(git -C "$ROOT" rev-parse HEAD)" "$(branch_slug)" "$(cat "$trxapps/trxapps_commit")" "$("$ROOT/ci/version.sh" bundle)" \
   "$("$ROOT/ci/version.sh" host)" "$("$ROOT/ci/version.sh" hostapp)" "$("$ROOT/ci/version.sh" coreapp)" "$ROOT" <<'PY'
@@ -276,7 +298,8 @@ def cor_versions():          # T221 D6: the version of every core in the package
     for f in sorted(os.listdir(out)):
         if f.endswith(".cor"):
             m, _ = cor_pack.parse(open(os.path.join(out, f), "rb").read())
-            vs[f[:-4]] = m["version"]
+            if not f.endswith("_100T.cor"):      # the same core and version for the other FPGA
+                vs[f[:-4]] = m["version"]
     return vs
 def wns(name):
     p = os.path.join(out, name)
@@ -311,6 +334,6 @@ cat "$out/manifest.json"
 
 stage_verdict package || exit 1
 
-# the run's hand-over directory goes, unless ci/select.sh ue2 says yes here; that needs UE2_INPUT, which the package job does not get, so it always goes
-[ "$("$ROOT/ci/select.sh" ue2)" = yes ] || rm -rf "${HANDOFF:?}"
+# the run's hand-over directory goes
+rm -rf "${HANDOFF:?}"
 echo "=== package done in $(lap)"

@@ -16,6 +16,14 @@ for lane in $(python3 "$ROOT/ci/plan.py" lanes); do
   case "$lane" in large:*) "$ROOT/ci/bitstream_mono.sh" --lane "${lane#large:}" ;; *) "$ROOT/ci/bitstream.sh" c64u --lane "$lane" ;; esac
   n=$((n + 1))
 done
+# T53 D6: the bitstreams for the XC7A100T: the host's and those of the cores that name t100
+for l in $(t100_lanes); do
+  case "$l" in host_100t) st=bit-host_100t; cmd=("$ROOT/ci/bitstream.sh" ue2) ;; *) st="large-$l"; cmd=("$ROOT/ci/bitstream_mono.sh" --lane "$l") ;; esac
+  if [ -f "$HANDOFF/$st/DONE" ]; then echo "=== collect $l: handed over by this parent's child"; continue; fi
+  echo "=== collect $l: from the cache"
+  "${cmd[@]}"
+  n=$((n + 1))
+done
 echo "=== collect: $n lane(s) from the cache in $(lap)"
 # T239.1 D43: trx64u.cor and trx64uk.cor, packed and published by the builder (ci/imports.py) and restored by ci/fetch_bits.sh with the bitstreams, go to
 # the package as bit-imports. A cache that was not restored from the builds repository (the Gitea builder's own) holds none: no TRX64 .cor then, as before.

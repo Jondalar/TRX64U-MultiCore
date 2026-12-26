@@ -264,9 +264,9 @@ def fetch_entry(api, entry, cache):
                     raise FetchError("%s: manifest.json lists %s, the release lacks it" % (tag, n))
                 if sha256_file(p) != want:
                     raise FetchError("%s: %s differs from manifest.json" % (tag, n))
-            hb = os.path.join(tmp, "c64_basic.bit")
-            if entry.startswith("host-") and os.path.isfile(hb) and manifest.get("host_sha") and sha256_file(hb) != manifest["host_sha"]:
-                raise FetchError("%s: c64_basic.bit is not the host_sha of its manifest" % tag)
+            hb = os.path.join(tmp, "c64_basic_100t.bit" if entry.startswith("mono-host_100t-") else "c64_basic.bit")
+            if entry.startswith(("host-", "mono-host_100t-")) and os.path.isfile(hb) and manifest.get("host_sha") and sha256_file(hb) != manifest["host_sha"]:
+                raise FetchError("%s: the host's bitstream is not the host_sha of its manifest" % tag)
         open(os.path.join(tmp, "DONE"), "w").close()
         shutil.rmtree(final, ignore_errors=True)
         os.chmod(tmp, 0o755)

@@ -198,13 +198,23 @@ print(" ".join(n for n in both if key(a[n]) == key(b[n]))); print(" ".join(n for
       c="$(git -C "$ROOT" rev-parse --short=8 HEAD)"; mkdir -p "$out/cor"
       say "$ent and cores/$id/app (heap ${h:-0}: 0 = the region behind the image)"
       "$ROOT/tools/pack_large_cor.sh" --id "$id" --name "$name" --version "$ver" --short "$short" --bit "$bit" --app-bin "$st/$id.app" \
-        --heap "${h:-0}" --sizes "$tomlb" --bit-commit "$c" --app-commit "$c" --out "$out/cor" ;;
+        --heap "${h:-0}" --sizes "$tomlb" --bit-commit "$c" --app-commit "$c" --out "$out/cor"
+      # T53 D6: the same app and version with the bitstream for the XC7A100T: <id>_100T.cor (the packer takes the part from the bitstream's IDCODE)
+      if t100_lanes | grep -qx "${id}_100t"; then
+        ent="$("$ROOT/ci/fetch_bits.sh" --names "large:${id}_100t")"; bit="$CI_BIT_CACHE/$ent/${id}_mono_100t.bit"
+        [ -s "$bit" ] || die "no $ent/${id}_mono_100t.bit among the restored bitstreams (the lane bits:${id}_100t)"
+        mkdir -p "$out/cor100"
+        "$ROOT/tools/pack_large_cor.sh" --id "$id" --name "$name" --version "$ver" --short "$short" --bit "$bit" --app-bin "$st/$id.app" \
+        --heap "${h:-0}" --sizes "$tomlb" --bit-commit "$c" --app-commit "$c" --out "$out/cor100"
+        mv "$out/cor100/$id.cor" "$out/cor/${id}_100T.cor"
+      fi ;;
     # 13: the .cor, the app's ELF (the emulator's symbols; stamped as the app in the .cor, step 11) and the core's documents: its licence notice and the manual's
     # chapters on cores and ROMs
     deliver)
       [ -s "$out/cor/$id.cor" ] || die "no $id.cor (step package)"
       d="$HANDOFF/deliver-$id"; rm -rf "$d"; mkdir -p "$d/docs"
       cp "$out/cor/$id.cor" "$out/stamped/$id.elf" "$d/"
+      [ ! -s "$out/cor/${id}_100T.cor" ] || cp "$out/cor/${id}_100T.cor" "$d/"
       [ ! -f "$ROOT/cores/$id/rtl/NOTICE" ] || cp "$ROOT/cores/$id/rtl/NOTICE" "$d/docs/NOTICE-$id"
       # T260 D6: the core's files for the SD card are a folder of the delivery, no record of the .cor: only a core whose TOML B sets [app] sd = "<folder>" delivers it (cores/<id>/<folder>),
       # as SD/cores/<id>/ here; any other folder of the core (RTL, constraints) is never taken
@@ -214,7 +224,7 @@ print(" ".join(n for n in both if key(a[n]) == key(b[n]))); print(" ".join(n for
         mkdir -p "$d/SD/cores/$id"; cp -R "$ROOT/cores/$id/$sdf/." "$d/SD/cores/$id/"
       fi
       cp "$ROOT/docs/manual/11-cores.md" "$ROOT/docs/manual/12-roms.md" "$d/docs/"
-      (cd "$d" && sha256sum "$id.cor" "$id.elf" $( [ ! -d SD ] || find SD -type f | sort ) | tee SHA256SUMS) ;;
+      (cd "$d" && sha256sum "$id.cor" "$id.elf" $( [ ! -s "${id}_100T.cor" ] || echo "${id}_100T.cor" ) $( [ ! -d SD ] || find SD -type f | sort ) | tee SHA256SUMS) ;;
     *) die "a core lane has no step $step" ;;
   esac ;;
 
@@ -247,11 +257,13 @@ bits:host)
 
 bits:?*)
   id="${lane#bits:}"
-  require_lane "$id"; target="large:$id"
+  # T53 D6: the XC7A100T's bitstreams: host_100t, and <id>_100t of a core that names t100 (ci/lib.sh t100_lanes); entries mono-host_100t-<key>, mono-<id>_100t-<key>
+  if t100_lanes | grep -qx "$id"; then :; else require_lane "$id"; fi
+  target="large:$id"
   case "$step" in
     # 3: the content key of the core's flat design (ci/keys.sh: the names of the cache entries and of the bit-<entry> releases)
     key)
-      say "$id: its flat design with its own copy of the host"
+      case "$id" in host_100t) say "the host for the XC7A100T" ;; *) say "$id: its flat design with its own copy of the host" ;; esac
       "$ROOT/ci/fetch_bits.sh" --names "$target" | sed 's/^/    /' ;;
     # 6, 11: the entries from the builds repository (the builder built the missing ones on the work order of the dispatcher)
     fetch) "$ROOT/ci/fetch_bits.sh" "$target" ;;

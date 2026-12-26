@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the multi-core release bundle: one installable update (.cfw/.ue2) plus every core as a .cor,
-# in one zip (T94 P5, built by hand on 2026-10-14 before the CI stage exists).
+# and one archive per FPGA (T94 P5, T53 D6).
 #
 #   tools/make_release_mc.sh --id <id> --bit <c64_basic.bit> --app <hostapp.app> \
 #       --bit-commit <sha> --app-commit <sha> --cor <file> [--cor <file> ...] [--out <dir>] [--name <base>]
@@ -12,7 +12,7 @@
 #       [--sd <dir>]                                    the package's SD/ tree (files the core lanes deliver for the card, SD/cores/<id>/...): packed as SD.zip (entries cores/<id>/..., without the SD/ level)
 #       [--release]                                     the bundle of a release (T239.5 D21): every core whose TOML B says [app] release = false (tools/core_toml.py
 #                                                       pre-release-only) is left out - its .cor and its SD/cores/<id>/ folder; without it they stay
-#       [--txu <file.txu>]                              the host's own update (T152) for boards already on a MultiCore host
+#       [--txu <50T.txu> --txu100 <100T.txu>]           the host's own update (T152) for boards already on a MultiCore host
 #                                                       (ci/update.sh); without it one is built here,
 #                                                       which needs the RISC-V toolchain image
 #
@@ -22,14 +22,15 @@
 #   * the app to flash 0x220000 - here the T84 host boot app, not the Ultimate app, so the machine
 #     comes up in the boot menu and starts a core from a .cor.
 # The other cores are not in the flash (Alex, 2026-10-03: no cores in flash); they ride along in the
-# zip as .cor files for /USB1/cores.
+# archives as .cor files for /USB1/cores.
 #
-# Output: <out>/trx64mc-<id>/{<name>.cfw,<name>.ue2,[<host>.txu,]*.cor,INSTALL.md,SHA256SUMS} and <out>/trx64mc-<id>.zip
+# Output: <out>/trx64mc-<id>/{<name>.cfw,<name>.ue2,[<host>_50T.txu,<host>_100T.txu,]<core>.cor,<core>_100T.cor,INSTALL.md,SHA256SUMS} and the two archives a person downloads,
+# <out>/trx64mc-<id>-50T.zip and -100T.zip (tools/release_zips.py: the files of one FPGA, every core as <core>.cor)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 OUT="$ROOT/dist"
-SD="" RELEASE=0 NOTICES=()
+TXU100="" SD="" RELEASE=0 NOTICES=()
 ID="" BIT="" APP="" BITC="" APPC="" NAME="" UPD_CFW="" UPD_UE2="" TXU="" REG="" NDL=""
 CORS=()
 U2AS=()
@@ -51,6 +52,7 @@ while [ $# -gt 0 ]; do
         --update) UPD_CFW="$2"; shift 2;;
         --update-ue2) UPD_UE2="$2"; shift 2;;
         --txu) TXU="$2"; shift 2;;
+        --txu100) TXU100="$2"; shift 2;;
         --sd) SD="$2"; shift 2;;
         --notice) NOTICES+=("$2"); shift 2;;
         --release) RELEASE=1; shift;;
@@ -65,7 +67,7 @@ if [ "$RELEASE" = 1 ]; then
     NOREL="$(python3 -I "$HERE/core_toml.py" pre-release-only)"
     keep=()
     for c in "${CORS[@]}"; do
-        if printf '%s\n' "$NOREL" | grep -qx "$(basename "$c" .cor)"; then echo "    release bundle: $(basename "$c") left out (release = false)"; else keep+=("$c"); fi
+        if printf '%s\n' "$NOREL" | grep -qx "$(basename "${c%_100T.cor}" .cor)"; then echo "    release bundle: $(basename "$c") left out (release = false)"; else keep+=("$c"); fi
     done
     CORS=(${keep[@]+"${keep[@]}"})
 fi
@@ -148,6 +150,11 @@ if [ -n "$TXU" ]; then
     cp "$TXU" "$D/"
     TXUARG=(--txu "$(basename "$TXU")")
 fi
+if [ -n "$TXU100" ]; then
+    [ -s "$TXU100" ] || { echo "--txu100 $TXU100: no such file" >&2; exit 2; }
+    cp "$TXU100" "$D/"
+    TXUARG+=(--txu100 "$(basename "$TXU100")")
+fi
 
 echo ">>> INSTALL.md"
 python3 "$HERE/release_notes_mc.py" --id "$ID" --name "$NAME" --bit "$BIT" --app "$APP" \
@@ -160,18 +167,10 @@ rm -f "$D"/.*.json
 SHA="shasum -a 256"; command -v shasum >/dev/null || SHA=sha256sum
 ( cd "$D" && $SHA -- * > SHA256SUMS )
 
-python3 - "$D" "$OUT/trx64mc-$ID.zip" "trx64mc-$ID" <<'PY'
-import os, sys, zipfile
-d, out, top = sys.argv[1:]
-with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-    for f in sorted(os.listdir(d)):
-        zi = zipfile.ZipInfo("%s/%s" % (top, f), date_time=(2026, 1, 1, 0, 0, 0))
-        zi.compress_type = zipfile.ZIP_DEFLATED
-        zi.external_attr = 0o644 << 16
-        with open(os.path.join(d, f), "rb") as fh:
-            z.writestr(zi, fh.read())
-PY
+# T53 D6: two archives, one per FPGA: a person downloads one and copies its content
+rm -f "$OUT/trx64mc-$ID-50T.zip" "$OUT/trx64mc-$ID-100T.zip"
+python3 "$HERE/release_zips.py" make "$D" "$ID" "$OUT"
 # T148 D8: a release holds .cor files, never a core folder
-python3 "$HERE/check_package_layout.py" "$D" "$OUT/trx64mc-$ID.zip"
-ls -l "$D" "$OUT/trx64mc-$ID.zip"
+python3 "$HERE/check_package_layout.py" "$D" "$OUT/trx64mc-$ID-50T.zip" "$OUT/trx64mc-$ID-100T.zip"
+ls -l "$D" "$OUT/trx64mc-$ID-50T.zip" "$OUT/trx64mc-$ID-100T.zip"
 cat "$D/SHA256SUMS"

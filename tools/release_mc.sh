@@ -80,8 +80,10 @@ for f in $files; do assets+=("$PKG/$f"); done
 python3 -I "$ROOT/tools/check_public_tree.py" --allow-trx --files "${assets[@]}" || die "pre-release $VER holds private content outside the TRX64 .cor: release stopped"
 
 TXU=""
-for a in "${assets[@]}"; do case "$(basename "$a")" in trx64host_update_*.txu) TXU="$a"; break;; esac; done
-[ -n "$TXU" ] || die "pre-release $VER has no trx64host_update_*.txu: no host to check the .cor against"
+for a in "${assets[@]}"; do case "$(basename "$a")" in trx64host_update_*_50T.txu) TXU="$a";; trx64host_update_*_100T.txu) TXU100="$a";; esac; done
+[ -n "${TXU:-}" ] && [ -n "${TXU100:-}" ] || die "pre-release $VER has no trx64host_update_*_50T.txu or no ..._100T.txu (T53 D6: one per FPGA)"
+same() { python3 "$ROOT/tools/txu_pack.py" inspect "$1" | grep -oE 'version [^ ]+  commit [^ ]+'; }
+[ "$(same "$TXU")" = "$(same "$TXU100")" ] || die "the two .txu are not of one version and commit"
 INSPECT="$(python3 "$ROOT/tools/txu_pack.py" inspect "$TXU")"
 HOST_KEY="$(printf '%s\n' "$INSPECT" | sed -n 's/^ *host key \([0-9a-f]*\).*/\1/p' | head -1)"
 [ -n "$HOST_KEY" ] || die "the .txu names no host key"

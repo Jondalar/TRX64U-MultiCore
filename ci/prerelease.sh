@@ -26,7 +26,8 @@ die() { echo "prerelease: $*" >&2; exit 1; }
 one() { local m; m=( $1 ); [ "${#m[@]}" = 1 ] && [ -s "${m[0]}" ] || die "not exactly one $2 ($1)"; printf '%s\n' "${m[0]}"; }
 cfw="$(one "$CI_UPDATE_IN/trx64host_update_*.cfw" ".cfw in the update artifact")"
 ue2="$(one "$CI_UPDATE_IN/trx64host_update_*.ue2" ".ue2 in the update artifact")"
-txu="$(one "$P/trx64host_update_*.txu" ".txu in the package")"
+txu="$(one "$P/trx64host_update_*_50T.txu" ".txu for the XC7A50T in the package")"
+txu100="$(one "$P/trx64host_update_*_100T.txu" ".txu for the XC7A100T in the package")"
 for f in c64_basic.bit hostapp.app hostrecovery.bin manifest.json; do [ -s "$P/$f" ] || die "the package has no $f"; done
 read -r bitc appc ver < <(python3 -I -c 'import json, sys
 m = json.load(open(sys.argv[1]))
@@ -47,17 +48,17 @@ sdarg=(); [ ! -d "$P/SD" ] || sdarg=(--sd "$P/SD")
 noticearg=(); for n in "$P"/docs/NOTICE-*; do [ -f "$n" ] && noticearg+=(--notice "$n"); done
 # --bit c64_basic.bit: the host key every .cor is checked against, and the bitstream INSTALL.md describes
 bash "$CI_CODE/tools/make_release_mc.sh" --id "$id" --bit "$P/c64_basic.bit" --app "$P/hostapp.app" --bit-commit "$bitc" --app-commit "$appc" \
-  --update "$cfw" --update-ue2 "$ue2" --txu "$txu" --registry "$P/registry.u2a" --netdrives "$P/netdrives.u2a" ${u2as[@]+"${u2as[@]}"} ${rel[@]+"${rel[@]}"} ${sdarg[@]+"${sdarg[@]}"} ${noticearg[@]+"${noticearg[@]}"} "${cors[@]}" --out "$W" || die "tools/make_release_mc.sh made no bundle"
-D="$W/trx64mc-$id"; ZIP="$W/trx64mc-$id.zip"
-[ -d "$D" ] && [ -s "$ZIP" ] || die "no bundle $D or no zip $ZIP"
-python3 "$CI_CODE/tools/check_release_flash.py" --txu "$txu" --recovery "$D/hostrecovery.bin" "$D"/trx64host_update_*.cfw "$D"/trx64host_update_*.ue2 \
+  --update "$cfw" --update-ue2 "$ue2" --txu "$txu" --txu100 "$txu100" --registry "$P/registry.u2a" --netdrives "$P/netdrives.u2a" ${u2as[@]+"${u2as[@]}"} ${rel[@]+"${rel[@]}"} ${sdarg[@]+"${sdarg[@]}"} ${noticearg[@]+"${noticearg[@]}"} "${cors[@]}" --out "$W" || die "tools/make_release_mc.sh made no bundle"
+D="$W/trx64mc-$id"; ZIPS=("$W/trx64mc-$id-50T.zip" "$W/trx64mc-$id-100T.zip")     # T53 D6: one archive per FPGA
+[ -d "$D" ] && [ -s "${ZIPS[0]}" ] && [ -s "${ZIPS[1]}" ] || die "no bundle $D or an archive is missing (${ZIPS[*]})"
+python3 "$CI_CODE/tools/check_release_flash.py" --txu "$txu" --txu "$txu100" --recovery "$D/hostrecovery.bin" "$D"/trx64host_update_*.cfw "$D"/trx64host_update_*.ue2 \
   || die "the installer is not the flash of the package's .txu"
-python3 "$CI_CODE/tools/release_check.py" zip "$D" "$ZIP" || die "the zip does not hold every file of the bundle"
-python3 -I "$CI_CODE/tools/check_public_tree.py" --allow-trx --files "$D" "$ZIP" || die "private content in the bundle"
+python3 "$CI_CODE/tools/release_zips.py" check "$D" "${ZIPS[@]}" || die "an archive does not hold the files of its FPGA"
+python3 -I "$CI_CODE/tools/check_public_tree.py" --allow-trx --files "$D" "${ZIPS[@]}" || die "private content in the bundle"
 rm -rf "$stage"; mkdir -p "$stage"
-cp "$D"/* "$ZIP" "$stage"/
-extra=("$(basename "$ZIP")")
+cp "$D"/* "${ZIPS[@]}" "$stage"/
+extra=("${ZIPS[@]##*/}")
 (cd "$stage" && sha256sum -- "${extra[@]}" >> SHA256SUMS && sha256sum -c --quiet SHA256SUMS) || die "SHA256SUMS does not match the staged files"
-echo "prerelease: $(ls "$stage" | wc -l | tr -d ' ') files staged in $stage ($(ls "$stage" | grep -c '\.cor$') .cor and trx64mc-$id.zip), every check passed"
+echo "prerelease: $(ls "$stage" | wc -l | tr -d ' ') files staged in $stage ($(ls "$stage" | grep -c '\.cor$') .cor and the archives trx64mc-$id-50T.zip and -100T.zip), every check passed"
 [ -z "${PRERELEASE_NO_PUBLISH:-}" ] || { echo "prerelease: PRERELEASE_NO_PUBLISH set, nothing published"; exit 0; }
 publish_files "$stage"
