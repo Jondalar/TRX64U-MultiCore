@@ -52,11 +52,11 @@ This repository packs the bitstream into `trx64u.cor` and `trx64uk.cor`. It also
 - **C64 Ultimate (C64U):** tested. It has the XC7A50T FPGA.
 - **Ultimate 64 Elite II:** not tested by this project. The MERIDIAN project uses the host 0.2.1 and its own core on an Elite II
   every day ([MERIDIAN_Elite2](https://github.com/Retro-Modern/MERIDIAN_Elite2)). The Elite II has the same mainboard and the same FPGA as the C64U.
-- **C64C Ultimate:** not tested. It can contain the newer XC7A100T FPGA. The firmware does not work with the XC7A100T.
-- **C77 (XC7A100T) and the other Ultimate boards (Cyclone based):** not supported.
+- **C64C Ultimate:** it can contain the newer XC7A100T FPGA. Supported from release 0.4.0 on; a user tested a first package on one board. Fewer cores than for the XC7A50T for now.
+- **C77 (XC7A100T):** not tested. **The other Ultimate boards (Cyclone based):** not supported.
 
-The installer shows the FPGA type in its header ("Detected FPGA Type"). It accepts only the XC7A50T FPGA and the
-W25Q128 flash chip. On any other FPGA or flash chip it stops before it writes anything.
+The installer shows the FPGA type in its header ("Detected FPGA Type"). From release 0.4.0 on it holds the host for the XC7A50T and
+the XC7A100T. It accepts only the W25Q128 flash chip. On any other FPGA or flash chip it stops before it writes anything.
 
 ## 3. Installation
 

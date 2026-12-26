@@ -22,7 +22,7 @@ The core application (menu, settings, ROM search, pads) is described in [Writing
 
 ## 1. What a large core is
 
-A large core is one full bitstream of the XC7A50T. It holds the host's top and the machine, built flat in one design. The host files come from the
+A large core is one full bitstream of the XC7A50T, and one more for the XC7A100T when its `core.toml` says `parts = ["t50", "t100"]` (T53 D6). It holds the host's top and the machine, built flat in one design. The host files come from the
 core's own copy (`cores/<id>/mono/host/`, section 5). The machine is the module `layer2` with the ports its copy of `top.v` connects (section 3). The host application
 starts the bitstream by IPROG (section 5). The core application returns to the host by IPROG (section 7).
 
@@ -70,6 +70,7 @@ cores/<id>/
 | `order` | yes | required by the schema. No large-core stage reads it, and it is not checked for uniqueness. The stages take the large cores sorted by folder name |
 | `experimental` | yes | see below |
 | `sources` | yes | git pathspecs of the core's files: under `cores/<id>/`, another core's folder or `vendor/`. The cache key hashes them (section 5). A file not listed cannot trigger a rebuild |
+| `parts` | no | The FPGAs the bitstream is built for: `["t50"]` (the default) or `["t50", "t100"]`. The build for the XC7A100T is an entry of its own (`mono-<id>_100t-<key>`) and moves no key of the XC7A50T (T53 D6) |
 | `delivery` | yes | `"cfw"`. The word means "a flat build"; the package ships a large `.cor` (section 9). It needs `mono/build_mono.tcl` |
 | `short` | no | 1 to 4 characters of `A-Z`, `a-z`, `0-9`, `+`, `/`, `.` (the manifest's `short`) |
 | `mono_env` | no | the environment of the flat build, entries `NAME=value` (`TRX_FEATURES=jtag`, `TRX_DEFS=NO_NET ...`) |
@@ -232,7 +233,7 @@ key.
 ### Pack
 
 `tools/pack_large_cor.sh` makes the large `.cor` with `tools/cor_pack.py pack-large` (records: section 9). The limits are in `tools/cor_pack.py`
-(`LARGE_*`): the `.bit` at most 8 MiB, the application at most 4 MiB, loaded at 0x30000. The manifest names the FPGA by IDCODE; it must be the XC7A50T.
+(`LARGE_*`): the `.bit` at most 8 MiB, the application at most 4 MiB, loaded at 0x30000. The manifest names the FPGA by IDCODE: the XC7A50T (`<id>.cor`) or the XC7A100T (`<id>_100T.cor` in a package; on the card every core is `<id>.cor`).
 The example packs with `tools/pack_core.sh`: the application from the pinned SDK, then `cor_pack.py pack-large`.
 
 ### Start
@@ -344,8 +345,8 @@ Patterns: `vc20_pixw`, `pet_boot`. Negative controls (mutants) belong only to fl
   A large `.cor` carries no contract and no host key; `parse_large` refuses them. A partial `.cor` is refused by the host (`COR_ERR_PARTIAL`, `coreapp/src/cor.cc`).
 - **Packing in the CI**: the lane's step `package` (section 8), or `ci/package.sh` for a core without an application lane. The package carries `.cor`
   files only, never a core folder (the folder is the user's).
-- **Release**: made by hand on GitHub, never by the CI (`tools/release_mc.sh`, `tools/make_release_mc.sh`). The host installer is built from the tested
-  `.txu` flash image (`tools/check_release_flash.py`). `tools/check_package_layout.py` checks the package. Release text per core:
+- **Release**: made by hand on GitHub, never by the CI (`tools/release_mc.sh`, `tools/make_release_mc.sh`). The host installer is the flash of the two
+  tested `.txu`, one per FPGA (`tools/check_release_flash.py`). `tools/release_zips.py` makes the two archives. `tools/check_package_layout.py` checks the package. Release text per core:
   `tools/release_notes_mc.py`.
 
 ## 10. Checklist for a large core in this tree

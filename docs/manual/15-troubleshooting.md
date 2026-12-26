@@ -14,7 +14,7 @@
 | `Sorry, the flash is protected. Deactivate and reboot?` when you start an update | `Protect Flash from updates` is on, and the board had no power cut since the last core | **RETURN**. The board restarts. Then start the update again. The setting stays on (8.5.8) |
 | `SD card with your settings is missing: defaults, nothing saved. Put it in and restart.` (or `USB stick ...`) | `settings.ptr` names a medium that is not in the board (8.19) | Put the card or stick back, restart. Nothing was saved in the meantime |
 | `Sorry, the flash is protected.` and `Deactivate once and update?` when you start an update | `Protect Flash from updates` is on; the flash is not locked (a core started by the power cycle) | **RETURN** lets this one update go on, **<-** leaves. The setting stays on (8.5.8) |
-| Updater: `No bitstream for this board. Nothing written.` | The FPGA is not an XC7A50T | This firmware does not fit the board |
+| Updater: `No bitstream for this FPGA in this package. Nothing written.` | The package has no host for the FPGA of the board. A release from 0.4.0 on holds the host for the XC7A50T and the XC7A100T, an older one only for the XC7A50T | Take a release from 0.4.0 on |
 | Updater: `Not the expected flash (W25Q128). Nothing written.` | Another flash chip | Do not install |
 | Updater: `Package damaged. Nothing written.` | The file is damaged | Copy the file again. Compare it with `SHA256SUMS` |
 | Updater: `No SD/USB with x.y MB free for the cores. Make room. Retry?` | No medium has room for the backup, the old firmware and the cores | Free space or insert a medium. Pick **Yes** |

@@ -215,13 +215,83 @@ Five findings, each checked against the code before it was fixed. The proofs are
 - **F5 bitstream length.** `check_manifest` takes `bit_max` as the limit on both parts, as the packer does. A restore bundle keeps the slot as its limit: the installer's own bundle of a stock firmware holds Commodore's 50T bitstream (0x217D8C bytes, more than `bit_max` 0x1E0000). Every package our packer makes is at most `bit_max` already (`_part_checks`). Emulator cases `f5_big` (refused) and `f5_restore` (the restore bundle the installer made of the stock firmware passes the check).
 - **The way back.** The `TRXFL_<date>_nnn.BIN` of Test install is the way back by cable and must be kept; the `TRXBK` files of Install are not for the cable. Said on the Test install's result screen, in the test menu, under Install's backup line, in manual 2.4.10 and 14.3, 14.6.3.
 
+### 8.8 As built: 0.4.0 (D6)
+
+The XC7A100T is a fixed part of every build. Branch `t53-040`, 2026-12-26. Not pushed, no pipeline run yet, so no 100T bitstream of these keys exists yet.
+
+**One descriptor field.** `parts = ["t50", "t100"]` in `cores/<id>/mono/core.toml` (`tools/core_toml.py`; without the line a core is t50 only). Of the pipeline cores of this
+repository only `diag` has it. The other cores live in repositories of their own.
+
+**Pipeline.**
+- Entries: the XC7A50T names are as before (`host-<H>`, `aux-<A>`, `mono-<id>-<K>`). New: `mono-host_100t-<H>`, `mono-<id>_100t-<K>` (`ci/keys.sh`). They have the shape of a
+  large core's entry, so the builder repository needs no change: each is a lane `large:<name>` and a red one names itself.
+- The matrix has the job `bits-t100`, one leg per 100T bitstream. A core lane waits for it and packs `<id>.cor` and `<id>_100T.cor` from the same application.
+- `ci/bitstream.sh ue2` is the lane `host_100t`, `ci/bitstream_mono.sh --lane <id>_100t` a core's. The question `ci/select.sh ue2` and the by-hand input are gone.
+- The host bitstream has to end below the recovery program (0x380000). A larger one is red and is not cached.
+- Package: `c64_basic_100t.bit`, `<id>_100T.cor`, `trx64host_update_<file id>_50T.txu` and `..._100T.txu`. `tools/check_bundle.py` checks both, and that a name and the part inside agree.
+
+**Release.** The flat files, plus two archives, `trx64mc-<version>-50T.zip` and `-100T.zip` (`tools/release_zips.py`). An archive holds the installer, INSTALL.md, SHA256SUMS and the `.txu` and
+cores of one FPGA, each core as `<id>.cor`. `tools/check_release_flash.py` compares the installer's bitstream of each part with the `.txu` of that part. Promotion (`tools/promote_package.py`,
+`tools/release_promote.py`) stamps the files of both. `tools/release_add_cores.py` takes the cores from the catalog's `boards.t50` and `boards.t100` and names each core that has no file for one of them.
+
+**Installer:** `<installer>`
+
+**Repairs.** A firmware packaged on the board (**P**) named `xc7a50t` in its manifest whatever its FPGA was; it now names the FPGA of its bitstream (#528, `host/app/lib/fwconvert.cc`).
+`tools/pack_large_cor.sh` has `--fpga`; without it the packer refuses a 100T bitstream.
+
+**The XC7A50T keys did not move** (`ci/keys.sh` over commit 7dd61948c and over this branch, in the build image, 2026-12-26):
+
+| Entry | 7dd61948c | this branch |
+|---|---|---|
+| host | `d579cbe162d0e20b` | the same |
+| aux | `55902f2232fca83c` | the same |
+| mono-diag | `806f3e499c042e19` | the same |
+| mono-host_100t | - | `13e0e0663186e003` |
+| mono-diag_100t | - | `3049d04d9fdeb050` |
+
+**What a push builds** (`ci/dispatch.py`, `ci/test_orchestrate.py`):
+
+| Push | Bitstream targets |
+|---|---|
+| no gateware and no application | none |
+| a core without t100 | `large:<id>` |
+| `diag` | `large:diag`, `large:diag_100t` |
+| host gateware | `host`, `large:host_100t`, and both of `diag`, whose lane runs |
+
+Targets whose entry exists already come from the builds repository; only a missing one is built.
+
+| # | Scenario of D6 | Proof |
+|---|---|---|
+| S10 | The 50T gateware is not built again because of this change | the key table above |
+| S11 | A push builds the bitstreams of the FPGAs it needs and no other | `ci/test_orchestrate.py`, `ci/test_order.py`, `ci/test_host_flow.sh`, `ci/test_large_flow.sh` (with a stand-in for Vivado) |
+| S12 | A package and a release hold the files of both FPGAs; an archive holds those of one | `tools/test_release_zips.py`, `tools/test_make_release_mc.py`, `tools/check_bundle.py selftest` |
+| S13 | The installer is the flash of both `.txu` | `tools/test_check_release_flash.py`; on real files: the first package run, **open** |
+| S14 | A tag stamps the files of both FPGAs and changes nothing else | `tools/test_promote_package.py`, `tools/release_promote.py selftest` |
+| S15 | A firmware for the XC7A100T packaged on the board names that FPGA | `tests/hostapp/run_fwconvert.sh` |
+| S16 | The 100T bitstreams of these keys close timing and fit | the first pipeline run, **open** |
+| S17 | A release installs on a real 100T board | board, **open** |
+
+**Before the first run.** The builder computes the entry names it allows with the key code of its trusted ref, `integration`. Until this change is there, a run of the branch is refused
+("key drift"): the ref is set to the branch for that run, or the key code goes to `integration` first.
+
+**Before the next SDK.** `cor_pack.PARTS` is not in `trx64-mc/sdk-foundation` main yet. It has to go there first: the registry uses it (`tools/test_registry_contract.py`).
+
+**Registry.** An update that brings the file of one FPGA only keeps the table of the other one.
+
+#### Open (Alex)
+
+1. The form of the release. Built: two archives, `trx64mc-<version>-50T.zip` and `-100T.zip`, beside the flat files. Proposal: keep it.
+2. No `trx64u` for the XC7A100T until TRX64-Ultimate makes one; until then Commodore's firmware is the C64 there. Proposal: 0.4.0 goes out without it.
+3. A core for the XC7A100T only (`parts = ["t100"]`) is refused today. Proposal: keep.
+4. A red 100T build also stops the 50T release of that commit. Proposal: keep, both come from one commit. To ship the 50T alone, take the `parts` line of the core out.
+
 ## Status and history
 
 The TODO.md table is an overview only; the row detail lives here (convention at the top of TODO.md). Decisions of Alex that apply project-wide are in docs/adr/.
 
 T53: UE2 build (XC7A100T) as a second CI bitstream
 
-Milestone M2, status 📝 (building since 2026-12-25; lifted 2026-11-20; was ✖, dropped). Open (one line, as in the TODO table): First 100T board runs the host 12-26 (#511); fixed part of 0.4.0 (D6): pipeline, one installer, registry, own cores
+Milestone M2, status 📝 (building since 2026-12-25; lifted 2026-11-20; was ✖, dropped). Open (one line, as in the TODO table): Built for 0.4.0 (D6): pipeline, release, installer, registry; open: first run, board, the cores; 4 questions (8.8)
 
 Decisions: [ADR-0015 No 100T and no public release; T53 dropped](../adr/0015-no-100t-no-public-release.md); [ADR-0004 M1 release candidate for TREX-internal testers](../adr/0004-m1-release-candidate-internal-testers.md).
 

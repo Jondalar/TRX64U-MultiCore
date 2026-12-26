@@ -67,7 +67,7 @@ file says which. The host compares each part with the flash and writes only the 
 
 9.3.2 To install an update:
 
-1. Copy the `.txu` file to a medium (SD, USB).
+1. Copy the `.txu` file for the FPGA of the board (`..._50T.txu` or `..._100T.txu`, 2.1.1b) to a medium (SD, USB). The host refuses the other one and writes nothing.
 2. Open the File Browser (**F3**). Select the file. The panel shows the size, `MultiCore update <version>: host, host app, or host and host app`
    and `Press U to install it.`
 3. Press **U**.

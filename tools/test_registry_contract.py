@@ -8,6 +8,8 @@ Change both sides together.
   descrec.HOST_TOML_A                 the path of the host.toml descrec reads (gateware/host.toml in the SDK package)
   cor_pack.BIT_MAGIC                  bytes, the start of a .bit header
   cor_pack.IDCODE_XC7A50T             int; parse (parse_large) and pack_large read this module global at call time: the registry sets it to the part's IDCODE
+  cor_pack.IDCODE_XC7A100T            int, the other part (T53 D6)
+  cor_pack.PARTS                      {manifest `fpga`: (IDCODE, address of the application in that part's flash)}, "xc7a50t" and "xc7a100t"
   cor_pack.IDCODE_MASK                int
   cor_pack.parse(blob)                a 2-tuple (manifest dict, records); a large core's manifest: kind == KIND_LARGE, str id, name, version, idcode (8 lower-case
                                       hex digits), fpga; JSON-serialisable; a refused file raises CorError
@@ -59,6 +61,8 @@ class RegistryContract(unittest.TestCase):
         self.assertIs(C.libtab, libtab)
         for m in (C, C.descrec, C.libtab):
             self.assertEqual(os.path.dirname(os.path.abspath(m.__file__)), HERE)
+        self.assertEqual((C.IDCODE_XC7A50T, C.IDCODE_XC7A100T), (T50, T100))
+        self.assertEqual({k: v[0] for k, v in C.PARTS.items()}, {"xc7a50t": T50, "xc7a100t": T100})
         self.assertIsInstance(descrec.HOST_TOML_A, str)
         self.assertTrue(os.path.isfile(descrec.HOST_TOML_A), descrec.HOST_TOML_A)
         self.assertEqual(os.path.basename(descrec.HOST_TOML_A), "host.toml")
