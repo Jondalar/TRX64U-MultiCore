@@ -39,7 +39,7 @@ cp "$W/f50_raw.bin" "$d/flash.bin"
 printf 'wait 30000\nquit\n' > "$W/prep.ctl"
 ( cd "$U" && nice -n 15 "$BIN" run --board c64u --caps 24E40226 --headless --speed max --firmware "$v121" --roms "$U/firmware/1541ultimate/roms" --c64 trx64 --flash "$d/flash.bin" --script "$W/prep.ctl" --max-seconds 200 ) > "$d/prep.log" 2>&1
 
-{ printf 'wait 20000\nbutton\nwait 2000\nkey return\nwait 2500\nkey down\nkey down\nkey down\nwait 500\nkey return\nwait 3000\n'
+{ printf 'wait 20000\nbutton\nwait 2000\nkey return\nwait 2500\nkey down\nkey down\nkey down\nwait 500\nkey return\nwait 3000\nkey return\nwait 2500\n'
   for ((i = 0; i < nfiles; i++)); do echo "key down"; done
   printf 'wait 500\nkey return\nwait 3000\nkey return\n'
   printf 'expect-c64 "leaving the warranty" 150000\nwait 400\nkey y\nexpect-c64 "really want" 20000\nwait 400\nkey y\n'
