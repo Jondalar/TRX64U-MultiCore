@@ -461,6 +461,11 @@ void hc_ui_settings_change(int kind, int dir)
             hc_ui_note("Stopped with <- - Cores and ROMs shows nothing.", HCT_MUTED);
         }
         break;
+    case SK_CHECKALL:
+        if (dir > 0) {
+            g_env.flow(g_env.ctx, HUF_CHECKALL, "", 0);         // T372 (#380)
+        }
+        break;
     case SK_SETUP:
         if (dir > 0) {
             hc_wiz_open(HCW_PICK);                          // T294 D6, T299 D8: F8 > Setup opens the pick list at any time; the first-start mark is not touched

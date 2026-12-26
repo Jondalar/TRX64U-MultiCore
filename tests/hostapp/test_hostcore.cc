@@ -4,6 +4,7 @@
 //  - the table: no (context, key) twice, HC_KEY_ANY last in its context, every intent has a name and the names round-trip, every intent is bound somewhere.
 //  - resolve: the keys of each context take the intent the old on_key took (a sample per context, the corner cases of the old code).
 #include "host_core.h"
+#include "host_core_nav.h"
 #include "host_core_txp.h"
 #include "host_core_nd.h"
 #include "setloc.h"
@@ -699,6 +700,11 @@ static void boot_behaviour()
     CHECK(!strcmp(hc_cfg().last_path, "/SD/c.cor") && !strcmp(hc_cfg().last_cfg, "Games") && g_saves == 0 && g_state_saves == 1);
     CHECK(g_state_disk == "boot=last\nlast=/SD/c.cor|Games\n" && g_disk.find("last=") == std::string::npos);
     CHECK(hc_boot_target(cfgn, sizeof(cfgn)) == 2 && !strcmp(cfgn, "Games"));
+    hc_nav_geometry(2, 13, 1, 5);                                            // T372 S1, S2: the cursor of a start stands on that core and the window shows it; an entry that is gone: the first
+    hc_nav_sel_default();
+    CHECK(hc_nav().sel == 2 && hc_nav().mfirst == 1 && hc_nav_at_home());
+    hc_nav_focus(0, 0);
+    CHECK(!hc_nav_at_home());
     try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
     CHECK(g_state_saves == 1);                                                // the same core with the same config again: nothing written
     e.path = "/SD/b.cor"; e.config = "";
@@ -726,6 +732,7 @@ static void boot_behaviour()
     CHECK(g_state_saves == 5 && !hc_cfg().last_cfg[0]);
     // S12: the recorded core leaves the menu: Last has no core and the record stays harmless
     CHECK(hc_entry_remove(1) == HCR_OK && hc_boot_target(cfgn, sizeof(cfgn)) == -1);
+    CHECK(hc_nav_sel_home() == 0);
     // S14: the config an entry starts with when RETURN is pressed on its row is its auto config
     fresh(TXT);
     hc_entry_start_config(1, cfgn, sizeof(cfgn));

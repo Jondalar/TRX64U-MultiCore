@@ -239,6 +239,9 @@ int main()
         }
         CHECK(hc_nav().sel == 255 && jumps <= 8, "F1: the end of 256 entries after %d jumps (selection %d), not 28 pages", jumps, hc_nav().sel);
         CHECK(hc_nav_act(HCX_MENU, HCA_LIST_JUMP_DOWN) != HCN_NONE && hc_nav().sel == 255, "F1: at the last row it stays there");
+        CHECK(hc_resolve(HCX_MENU, KEY_HOME) == HCA_LIST_FIRST && hc_resolve(HCX_MENU, KEY_CLEAR) == HCA_LIST_FIRST && hc_resolve(HCX_BROWSE, KEY_HOME) == HCA_NONE, "T372: CLR/HOME is a key of the boot menu");
+        CHECK(hc_nav_act(HCX_MENU, HCA_LIST_FIRST) != HCN_NONE && hc_nav().sel == 0 && hc_nav().mfirst == 0, "T372: CLR/HOME goes to the first entry");
+        hc_nav_test_view(HCV_MENU, 255, 0);
         int ups = 0;
         while (hc_nav().sel > 0 && ups < 40) {
             hc_nav_act(HCX_MENU, HCA_LIST_JUMP_UP);

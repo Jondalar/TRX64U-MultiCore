@@ -173,6 +173,7 @@ static const HcKey KEYMAP[] = {
     // F1
     K(HCX_MENU, KEY_UP, CURSOR_UP), K(HCX_MENU, KEY_DOWN, CURSOR_DOWN), K(HCX_MENU, KEY_RETURN, ENTRY_START), LET(HCX_MENU, 'r', ENTRY_RECHECK),
     K(HCX_MENU, KEY_RIGHT, CONFIG_LIST),
+    K(HCX_MENU, KEY_HOME, LIST_FIRST), K(HCX_MENU, KEY_CLEAR, LIST_FIRST),        // T372: CLR/HOME, with or without SHIFT
     K(HCX_MENU, '1', SETLOC_PICK1), K(HCX_MENU, '2', SETLOC_PICK2),            // T358 D13: the answer to "two media have your serial number"; the intent does nothing when there is no such question
     // the config overlay (T198): UP/DOWN pick, RETURN start, LEFT/ESC close, A auto, R rename, DEL delete (twice)
     K(HCX_CFG, KEY_UP, CURSOR_UP), K(HCX_CFG, KEY_DOWN, CURSOR_DOWN), K(HCX_CFG, KEY_RETURN, CONFIG_START), K(HCX_CFG, KEY_LEFT, BACK), K(HCX_CFG, KEY_ESCAPE, BACK),
@@ -308,6 +309,7 @@ static void name_of(int key, char *out, int cap)
     case KEY_ESCAPE: case KEY_BREAK: snprintf(out, cap, "<-"); return;
     case KEY_DELETE: case KEY_BACK: snprintf(out, cap, "DEL"); return;
     case KEY_SPACE: snprintf(out, cap, "SPACE"); return;
+    case KEY_HOME: case KEY_CLEAR: snprintf(out, cap, "HOME"); return;
     case KEY_PAGEUP: snprintf(out, cap, "PGUP"); return;           // T296: the default list keys name themselves in a legend where + and - are the view's own
     case KEY_PAGEDOWN: snprintf(out, cap, "PGDN"); return;
     case HC_KEY_JUMP_DOWN: snprintf(out, cap, "SHIFT +"); return;            // T348 D1
@@ -1006,6 +1008,16 @@ int hc_entry_add(const char *name, const char *path, const char *hash, unsigned 
 }
 
 static bool bitsha_firmware(const char *path, char *out);
+
+int hc_entry_checked(int i, const char *hash, unsigned size, unsigned mtime)
+{
+    if (i < 0 || i >= g_cfg.n) {
+        return HCR_REFUSED;
+    }
+    char path[sizeof(g_cfg.e[i].path)];
+    snprintf(path, sizeof(path), "%s", g_cfg.e[i].path);
+    return bootcfg_add(&g_cfg, g_cfg.e[i].name, path, hash, size, mtime, 0) ? HCR_OK : HCR_REFUSED;     // the entry is there: its name stays
+}
 
 int hc_entry_migrate(int i, StartFs &fs)
 {

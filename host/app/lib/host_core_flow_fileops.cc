@@ -206,7 +206,7 @@ bool add_entry(const HcFoEnv &e, const char *name, const char *path, const char 
         note(e, t, HCT_BAD);
         return false;
     }
-    if (hc_cfg().n >= BOOT_MAX) {                              // T223 P4: the full menu says so, and how many entries it holds
+    if (hc_cfg().n >= BOOT_MAX && hc_in_menu(path) < 0) {                              // T223 P4: the full menu says so, and how many entries it holds
         char t[120];
         snprintf(t, sizeof(t), "Menu full (%d/%d): remove one in F7 first.", hc_cfg().n, BOOT_MAX);
         note(e, t, HCT_BAD);

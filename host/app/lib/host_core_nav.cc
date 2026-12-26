@@ -453,6 +453,13 @@ int hc_nav_act(int ctx, int act)
         int r = HCN_NONE;
         if (page_dir(act)) {                                              // T209 D7: a page moves the selection one page (the rows the menu shows), stopping at the ends
             r = sel_page(&n.sel, &n.mfirst, hc_cfg().n, g_mrows, act);
+        } else if (act == HCA_LIST_FIRST) {                               // T372: CLR/HOME: the first entry, the window at the top
+            const bool still = n.sel == 0 && n.mfirst == 0;
+            n.sel = n.mfirst = 0;
+            r = still ? HCN_DONE | HCN_SELMOVE : HCN_DONE;
+            if (!still) {
+                n.note[0] = 0;                                                // the note of R belongs to the row it was made on
+            }
         } else if (act == HCA_CURSOR_UP && n.sel > 0) {
             n.sel--;
             r = HCN_DONE | HCN_SELMOVE;
@@ -629,7 +636,25 @@ void hc_nav_colors_pattern(char c) { g_nav.cpat = c; }
 void hc_nav_set_sel(int i) { g_nav.sel = i; }
 void hc_nav_set_ssel(int i) { g_nav.ssel = i; }
 void hc_nav_set_nsel(int i) { g_nav.nsel = i; }
-void hc_nav_sel_default(void) { g_nav.sel = hc_cfg().def >= 0 ? hc_cfg().def : 0; }
+int hc_nav_sel_home(void)
+{
+    const BootCfg &c = hc_cfg();
+    const int last = bootcfg_last_index(&c);
+    return last >= 0 ? last : !c.last_path[0] && c.def >= 0 && c.def < c.n ? c.def : 0;
+}
+void hc_nav_sel_default(void)
+{
+    g_nav.sel = hc_nav_sel_home();
+    g_nav.mfirst = 0;
+    listwin_fix(g_nav.sel, hc_cfg().n, g_mrows, &g_nav.mfirst);
+}
+bool hc_nav_at_home(void)
+{
+    int first = 0;
+    const int home = hc_nav_sel_home();
+    listwin_fix(home, hc_cfg().n, g_mrows, &first);
+    return g_nav.sel == home && g_nav.mfirst == first;
+}
 void hc_nav_sel_clamp(int total)
 {
     if (g_nav.sel >= total) {

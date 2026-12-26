@@ -102,6 +102,7 @@ background. A badge shows `?` until the host has looked at the entry.
 | **R** | Check the selected entry again (4.4.2) |
 | **RIGHT** | Open the configs of the core (4.11). Only when the core has configs |
 | **+**, **-** | One page down, one page up |
+| **CLR/HOME** (USB keyboard: **Home**) | The first entry |
 | **SHIFT** + **+**, **SHIFT** + **-** | Four pages down, four pages up (to the last or the first row at the end). On a USB keyboard **SHIFT** with the key of **+** or **-**; the bare keys page as before |
 | **V** | Open the Picture page (4.4.3) |
 | **C=** + **SPACE** | Open the search (4.4.4) |
@@ -117,6 +118,9 @@ background. A badge shows `?` until the host has looked at the entry.
 ![The Picture page: Auto and the modes that the screen names, each with its refresh rate and the tag now](img/host-picture-page.png)
 
 *Figure 4-1a. The Picture page (V). The screen of this picture offers three modes.*
+
+When the menu opens after a power-on or after a core, the cursor stands on the core that was started last. When that entry is gone, it stands on the first one.
+What starts by itself is a different matter: 4.7.
 
 ## 4.5 Start an entry
 

@@ -42,6 +42,7 @@ An option changes in its row. Only the rows `Ethernet`, `WiFi`, `Picture`, `Setu
 | 1 | `Joystick in menus` | `Off`, `On`; every change key toggles it. The note reads `Joystick in menus: Off - the menus answer the keyboard only` or `Joystick in menus: On - a core follows at its next start` | `Off` | 8.1.9 |
 | 1 | `Setup` | `open` | none | 8.11 |
 | 1 | `Cores and ROMs` | `open` | none | 8.7 |
+| 1 | `Check all cores` | `run` | none | 8.7 |
 | 1 | `Bug report` (**B**) | `write to SD/USB`, or the name of the last report file | none | 8.8 |
 | 1 | `Power cycle` (**P**) | none; asks first | none | 8.12 |
 | 1 | `Power off` (**O**) | none; asks first | none | 8.12 |
@@ -272,6 +273,9 @@ them only when a core folder holds a copy with the same bytes (12.2.3).
 (<size>)`, with `, some could not be deleted` when a delete failed.
 
 8.7.8 The page shows 200 lines at most. A longer list is cut and the page shows `More than this page holds: the lists are cut.`
+
+**Check all cores.** This row checks every entry of the Boot menu, as **R** does for one (4.4). Use it after an update of MultiCore or after copying cores, when entries are marked for a check.
+A bar shows the progress; **<-** stops it. At the end the page says how many cores are ready and names each other one with the reason.
 
 ## 8.8 Bug report
 

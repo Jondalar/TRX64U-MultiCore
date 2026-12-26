@@ -237,6 +237,11 @@ document.addEventListener('keydown', e => {                         // the arrow
   if (k) { e.preventDefault(); board({ do: 'key', key: k }) }
 })
 
+document.addEventListener('keydown', e => {                         // Home on the boot menu is the board's CLR/HOME
+  if (e.key !== 'Home' || S.tab !== 'F1' || bd?.open || dialog.open || e.defaultPrevented || e.target.closest?.('input,select,textarea')) return
+  e.preventDefault(); board({ do: 'key', key: 'home' })
+})
+
 const pause = ms => new Promise(f => setTimeout(f, ms))
 
 // ---- loading -------------------------------------------------------------------------------------------------------

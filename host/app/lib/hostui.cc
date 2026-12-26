@@ -13,6 +13,7 @@
 #include "host_core_flow_convert.h"
 #include "host_core_flow_esp.h"
 #include "host_core_flow_fileops.h"
+#include "host_core_flow_check.h"
 #include "host_core_flow_wifi.h"
 #include "host_core_flow_zip.h"
 #include "host_core_flow_guard.h"
@@ -4624,7 +4625,7 @@ static void guard_poll_note(void)
 // ue_flow starts a job and returns; the loop steps it (sj_pump) instead of reading keys, so the UI task is never inside a flow: a flow waits where it asks and the loop
 // goes round. While a job runs nothing else of the UI runs (no key starts a core: fmt_active), as when the flows were one modal call each; what the person
 // sees and presses is the same. sj_finish is what each flow's function did after the call.
-enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_UNZIP, SJ_REPAIR, SJ_UNLOCK };
+enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_UNZIP, SJ_REPAIR, SJ_UNLOCK, SJ_CHECKALL };
 static struct {
     HcJob *job;
     FlowScope *scope;
@@ -4680,6 +4681,7 @@ static void sj_finish(void)
         }
         browse_load();
         break;
+    case SJ_CHECKALL:
     case SJ_INSPECT:
         fm_close();
         fmt_active = false;
@@ -4797,6 +4799,12 @@ static void sj_start(int kind, const char *arg, int index = 0)
         fmt_active = true;
         hc_ui_changed();
         sj.job = hc_zip_job(*hostzip_env(&flow_env), sj.arg);
+        break;
+    case SJ_CHECKALL:
+        sj.scope = new FlowScope("check", "all cores", true);
+        fmt_active = true;
+        hc_ui_changed();
+        sj.job = hc_checkall_job(fo_env);
         break;
     case SJ_REPAIR:
         sj.scope = new FlowScope("repair", "host application", true);
@@ -5449,14 +5457,18 @@ static MsKeyQ snap_keys;                    // D4: keys read while the picture i
 static bool snap_file_known;                // the file's key and data CRC at the last load / save
 static uint32_t snap_file_key, snap_file_crc;
 
-static int snap_text(char *out, int max)      // boot.cfg and menu.cfg as one text (the list is part of what the picture shows) and the behaviour of boot.state; not the core started last (the key does not change when a core starts)
+static int snap_text(char *out, int max)      // boot.cfg and menu.cfg as one text (the list is part of what the picture shows), the behaviour of boot.state and the row the cursor starts on (T372)
 {
     int n = bootcfg_format(&cfg, out, max);
     if (n < 0) {
         return -1;
     }
     int m = bootstate_format(&cfg, out + n, max - n, false);
-    return m < 0 ? -1 : n + m;
+    if (m < 0) {
+        return -1;
+    }
+    int h = snprintf(out + n + m, (size_t)(max - n - m), "cursor=%d\n", hc_nav_sel_home());   // T372: a picture with the cursor on another row than the menu's is not shown
+    return h < 0 || h >= max - n - m ? -1 : n + m + h;
 }
 
 // The menu's text boiled down to a CRC without making the text: every field snap_text writes.
@@ -5670,8 +5682,8 @@ static void snap_tick(uint32_t t, int nkeys)
         es[i] = hc_est(i);
     }
     sig = ms_crc32(sig, es, sizeof(es));
-    bool ok = nv.view == V_MENU && !nv.note[0] && !lazy_busy() && !nkeys && inv_pixels() == 0 && nv.mfirst == 0 &&
-              nv.sel == (cfg.def >= 0 ? cfg.def : 0) && hc_cfg_loaded();
+    bool ok = nv.view == V_MENU && !nv.note[0] && !lazy_busy() && !nkeys && inv_pixels() == 0 &&
+              hc_nav_at_home() && hc_cfg_loaded();
     if (ms_settle(&snap_st, t, sig, ok, MS_QUIET_MS)) {
         if (!snap_begin()) {
             ms_settle_saved(&snap_st);               // a compact canvas or no buffers: nothing to save for this signature
@@ -5874,6 +5886,7 @@ static void ue_flow(void *, int kind, const char *arg, int index)
     case HUF_FORMAT: sj_start(SJ_FORMAT, arg); break;
     case HUF_INSPECT: sj_start(SJ_INSPECT, arg); break;
     case HUF_UNZIP: sj_start(SJ_UNZIP, arg); break;
+    case HUF_CHECKALL: sj_start(SJ_CHECKALL, arg); break;
     }
 }
 // T239.4.2 S24: the host update F5 downloaded and checked goes to the update flow of a .txu (it asks before it writes)

@@ -1,0 +1,43 @@
+# T372: the boot menu opens on the core started last, and one row of F8 checks all cores
+
+**Status:** IN PROGRESS (2026-12-26): built on `host-features-040`, test round open.
+**Repo:** TRX64U-MultiCore: host application, one line of the web page.
+**Number:** T372 (registry: `TODO.md`).
+**Origin:** #510 (host 0.4.0) and #380 (tester dabbler77: "Can we have a \"Check all\" option").
+**Depends on:** T290 (the record of the core started last), T360 (board and page are one operation).
+**Milestone:** M3.
+
+## §1 The problem
+
+- **P1.** The menu opens on the default entry. With many cores the person walks back to the core they use, after each start. The host already keeps the core started last (`boot.state`).
+- **P2.** From far down the list there is no way to the first entry but page by page.
+- **P3.** After an update or a copy every entry has to be checked with R, one by one.
+
+## §2 Scenarios
+
+| # | Solves | Scenario | Proof |
+|---|---|---|---|
+| S1 | P1 | A core was started: the next menu has the cursor on it and shows its row, also far down the list | `test_hostcore`, emulator |
+| S2 | P1 | That entry is gone: the first entry. No core was started yet: the default entry, as before | `test_hostcore` |
+| S3 | P1 | What starts at a power-on is unchanged for Auto, Last and Menu | `test_hostcore` boot_behaviour |
+| S4 | P2 | CLR/HOME, with or without SHIFT, and Home on a USB keyboard go to entry 1; Home on the page does the same | `test_listpage`, emulator |
+| S5 | P3 | F8 "Check all cores": each entry is checked as R does; a changed file that is complete is ready again; the menu is saved once | `test_txp_host` |
+| S6 | P3 | The end page says how many are ready and names every other core with its reason; the list scrolls | `test_txp_host`, emulator at 480p and 720p |
+| S7 | P3 | <- or Cancel on the page stops it, also inside a large file; what was checked counts | emulator |
+
+## §3 Decision
+
+- **D1 (ticket #510):** "When the boot menu opens, at power-on or after coming back from a core, the cursor stands on that entry and the list is scrolled to it. If the entry is gone, the cursor
+  stands on the first one." "CLR/HOME moves the cursor to entry 1. On a USB keyboard this is the Home key." "What starts by itself does not change". No jump by first letter: letters are actions.
+- **D2 (proposed):** the saved picture of the menu (T146) is shown only when its cursor is on the right row (the row is part of its key). A start after another core shows the logo instead.
+- **D3 (ticket #380):** one row in F8, "Revalidate all registered cores". Proposed name: `Check all cores`, on tab 1 below `Cores and ROMs`.
+- **D4 (proposed):** the menu is written once at the end, and only when an entry changed (the flash is spared, T358).
+
+## §4 Out
+
+CLR/HOME in the other lists: the ticket names the boot menu only.
+
+## §5 Built
+
+- 2026-12-26: `hc_nav_sel_home` (`host_core_nav.cc`), intent `list.first`, `host_core_flow_check.cc` (the job and `HcLines`, a page of lines that scrolls), rows and declarations, the page's Home
+  key. The full menu (256 entries) no longer refuses R for an entry it already holds. Syntax checked on the Mac; units, RISC-V build and emulator are open.
