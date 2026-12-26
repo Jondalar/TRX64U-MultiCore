@@ -14,6 +14,7 @@
 #include "host_core_flow_esp.h"
 #include "host_core_flow_fileops.h"
 #include "host_core_flow_check.h"
+#include "host_core_flow_roms.h"
 #include "host_core_flow_wifi.h"
 #include "host_core_flow_zip.h"
 #include "host_core_flow_guard.h"
@@ -1282,7 +1283,7 @@ static void update_chips(void)
 #define foot_wm hc_foot(HCF_WM)
 #define foot_pm hc_foot(HCF_PM)
 static const int foot_all[] = { HCF_MENU, HCF_BROWSE, HCF_EDIT, HCF_DOWNLOAD, HCF_SET, HCF_SET_TAB, HCF_ET, HCF_BR_TXU, HCF_BR_ZIP, HCF_BR_INSPECT, HCF_BR_CFW, HCF_BR_BACKUP, HCF_BR_MEDIA, HCF_BR_PLAIN, HCF_BR_FILE,
-                                HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_ASK, HCF_BR_ASK_REG, HCF_BR_TXP, HCF_CFG_PATCH, HCF_CM_LIST, HCF_CM_EMPTY, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_BR_PATCH, HCF_SET_ASK, HCF_SET_ACT, HCF_SET_JOB, HCF_SET_WRITE };
+                                HCF_BR_DIR, HCF_BR_PICK_COPY, HCF_BR_PICK_MOVE, HCF_BR_PICK_ROMS, HCF_BR_ASK, HCF_BR_ASK_REG, HCF_BR_TXP, HCF_CFG_PATCH, HCF_CM_LIST, HCF_CM_EMPTY, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_BR_PATCH, HCF_SET_ASK, HCF_SET_ACT, HCF_SET_JOB, HCF_SET_WRITE };
 
 static lv_obj_t *vhold;                         // T229: the views built after the first frame live in this container (below the overlay): adding a child to the screen
                                                 // would put the overlay out of last place, and moving it back redraws the whole screen (600-800 ms on the board)
@@ -4056,6 +4057,8 @@ static void overlay_state_forget(void)
 }
 // The key a page takes as its "yes" (T192: the service answers a page's question with it); RETURN unless the page's flow sets another before it draws.
 static int fm_yes_key = KEY_RETURN;
+static bool fm_scroll;                                        // T373: the page of the next draw scrolls, and what its RETURN does (HcPage::scroll, ::yes); one draw only
+static char fm_yes_text[16];
 
 // The page as the service sees it (hostdomain.h): the same lines the panel shows, without colours.
 static void fm_tell(const FmPage &pg)
@@ -4075,7 +4078,11 @@ static void fm_tell(const FmPage &pg)
     hp.bar = pg.bar;
     snprintf(hp.pct, sizeof(hp.pct), "%s", pg.pct);
     // A page that only says what happened ("any key returns ...") asks nothing destructive; every other page that waits is a question whose yes writes or replaces.
-    bool destructive = pg.bar < 0 && strncmp(pg.hint, "any key", 7) != 0;
+    bool destructive = pg.bar < 0 && strncmp(pg.hint, "any key", 7) != 0 && strcmp(fm_yes_text, "Close") != 0;
+    hp.scroll = fm_scroll;
+    snprintf(hp.yes, sizeof(hp.yes), "%s", fm_yes_text);
+    fm_scroll = false;
+    fm_yes_text[0] = 0;
     hostapi_page(hp, fm_yes_key, KEY_ESCAPE, destructive);
     fm_yes_key = KEY_RETURN;                                  // one draw only
     hostapi_pump();                                           // a progress page is drawn between steps: the service runs, a remote cancel arrives
@@ -4365,6 +4372,8 @@ static void fe_draw(void *, const HcPage &p, bool force)
 {
     FmPage pg;
     page_to_fm(p, &pg);
+    fm_scroll = p.scroll;
+    snprintf(fm_yes_text, sizeof(fm_yes_text), "%s", p.yes);
     fm_draw(pg, force);
 }
 static int fe_getch_nowait(void *) { return host_getch_nowait(); }
@@ -4625,7 +4634,7 @@ static void guard_poll_note(void)
 // ue_flow starts a job and returns; the loop steps it (sj_pump) instead of reading keys, so the UI task is never inside a flow: a flow waits where it asks and the loop
 // goes round. While a job runs nothing else of the UI runs (no key starts a core: fmt_active), as when the flows were one modal call each; what the person
 // sees and presses is the same. sj_finish is what each flow's function did after the call.
-enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_UNZIP, SJ_REPAIR, SJ_UNLOCK, SJ_CHECKALL };
+enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_UNZIP, SJ_REPAIR, SJ_UNLOCK, SJ_CHECKALL, SJ_ROMS };
 static struct {
     HcJob *job;
     FlowScope *scope;
@@ -4680,6 +4689,11 @@ static void sj_finish(void)
             set_note(n, HCT_OK);
         }
         browse_load();
+        break;
+    case SJ_ROMS:                                          // T373: back on Cores and ROMs, read again (from the board's action as from the page's dropped files)
+        fm_close();
+        fmt_active = false;
+        hc_ui_cores_reopen();
         break;
     case SJ_CHECKALL:
     case SJ_INSPECT:
@@ -4805,6 +4819,12 @@ static void sj_start(int kind, const char *arg, int index = 0)
         fmt_active = true;
         hc_ui_changed();
         sj.job = hc_checkall_job(fo_env);
+        break;
+    case SJ_ROMS:
+        sj.scope = new FlowScope("roms", base_of(sj.arg), true);
+        fmt_active = true;
+        hc_ui_changed();
+        sj.job = hc_roms_job(fo_env, *host_cores(), sj.arg, index != 0);
         break;
     case SJ_REPAIR:
         sj.scope = new FlowScope("repair", "host application", true);
@@ -5887,6 +5907,7 @@ static void ue_flow(void *, int kind, const char *arg, int index)
     case HUF_INSPECT: sj_start(SJ_INSPECT, arg); break;
     case HUF_UNZIP: sj_start(SJ_UNZIP, arg); break;
     case HUF_CHECKALL: sj_start(SJ_CHECKALL, arg); break;
+    case HUF_ROMS: sj_start(SJ_ROMS, arg); break;
     }
 }
 // T239.4.2 S24: the host update F5 downloaded and checked goes to the update flow of a .txu (it asks before it writes)
@@ -5894,6 +5915,12 @@ static void dl_update_txu(void *, const char *path) { sj_start(SJ_UPDATE, path);
 // T360: the page's models (hostdomain.h HostWebModel): F5's client and rows, a core's ROM needs and the host update, on this task
 static bool wm_view_busy(void) { return have_ui && nv.view == V_DOWNLOAD; }
 static bool wm_update(const char *path) { sj_start(SJ_UPDATE, path); return true; }
+static bool wm_roms_drop(const char *drive, const char **why)
+{
+    char dir[220];
+    return hc_roms_drop_open(*hostfs_fo(), *hostfs_cm(), drive, dir, sizeof(dir), why);
+}
+static bool wm_roms(const char *folder) { sj_start(SJ_ROMS, folder, 1); return true; }
 static bool web_revoke(void)                                 // the token goes, and with it the sockets that were opened with it
 {
     const bool had = hostapi_revoke_web_access();
@@ -5901,7 +5928,7 @@ static bool web_revoke(void)                                 // the token goes, 
     return had;
 }
 static const HostWebModel web_model = { wm_view_busy, hc_dl_web_open, hc_dl_web_close, hc_dl_web_open_now, hc_dl_web_json,
-                                        hc_web_roms_json, wm_update, hc_web_cfg_op, hc_web_set_tab, hc_web_tab_title, hc_ui_web_add_progress, ue_dl_select, hc_dl_web_live, hc_web_set_data, hc_web_set_order };
+                                        hc_web_roms_json, wm_update, hc_web_cfg_op, hc_web_set_tab, hc_web_tab_title, hc_ui_web_add_progress, ue_dl_select, hc_dl_web_live, hc_web_set_data, hc_web_set_order, wm_roms_drop, wm_roms };
 static bool dl_locked(void *)                                  // #499: asked before the host update is downloaded
 {
     const FlashAsk a = flashprot_ask(flashprot_is_locked(), flashprot_enabled(), g_once_arm);

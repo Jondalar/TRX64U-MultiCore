@@ -345,7 +345,7 @@ void hc_browse_title(char *out, int n)
 {
     const HcNav &v = hc_nav();
     if (v.br_mode == HCB_PICK) {
-        snprintf(out, n, "%s to: %s", hc_fo_pick_move() ? "Move" : "Copy", v.bpath);
+        snprintf(out, n, "%s: %s", hc_fo_pick_roms() ? "Import ROMs from" : hc_fo_pick_move() ? "Move to" : "Copy to", v.bpath);
     } else {
         snprintf(out, n, "%s", v.bpath);
     }
@@ -416,7 +416,7 @@ static const char *browse_foot_base(void)
         return hc_foot(HCF_BR_INSPECT);
     }
     if (v.br_mode == HCB_PICK) {
-        return hc_fo_pick_move() ? hc_foot(HCF_BR_PICK_MOVE) : hc_foot(HCF_BR_PICK_COPY);
+        return hc_fo_pick_roms() ? hc_foot(HCF_BR_PICK_ROMS) : hc_fo_pick_move() ? hc_foot(HCF_BR_PICK_MOVE) : hc_foot(HCF_BR_PICK_COPY);
     }
     if (hc_browse_at_media()) {
         return hc_foot(media_is_medium() ? HCF_BR_MEDIA : HCF_BR_NOMED);       // T352: F formats a medium; a network drive is none
@@ -1252,7 +1252,7 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
     case SK_CORES:
         name = hc_set_name(SK_CORES);
         snprintf(v, sizeof(v), "open");
-        help = "Each core's folder, its ROM files and saves; what belongs to no core and what is there twice. Deletes the files that belong to no core.";
+        help = "Each core's folder, its ROM files and saves. The page imports ROMs from a folder (I) and deletes the files that belong to no core (DEL).";
         break;
     case SK_CHECKALL:
         name = hc_set_name(SK_CHECKALL);

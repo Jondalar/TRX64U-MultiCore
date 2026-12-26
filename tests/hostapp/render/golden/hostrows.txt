@@ -44,7 +44,8 @@ page settings|System|UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab   
     settings.avcol|A/V colour|Auto|Colour system of the analogue picture: Auto is PAL at 50 Hz and NTSC at 60 Hz. A TV that shows PAL in black and white needs NTSC. Saved at once.|
     settings.joymenu|Joystick in menus|Off|Off: only the keyboard moves the menus; a joystick or mouse in a port does not. The host follows at once, a core at its next start.|
     settings.setup|Setup|open|The setup wizard of the first start: System Mode, the core folders, the ROMs of each core, the boot menu and the configs. RETURN opens it; <- ends it on any page.|
-    settings.cores|Cores and ROMs|open|Each core's folder, its ROM files and saves; what belongs to no core and what is there twice. Deletes the files that belong to no core.|SEL
+    settings.cores|Cores and ROMs|open|Each core's folder, its ROM files and saves. The page imports ROMs from a folder (I) and deletes the files that belong to no core (DEL).|SEL
+    settings.checkall|Check all cores|run|Checks every core of the boot menu, as R does for one, and says which are not ready. Use it after an update or after copying cores. RETURN starts it; <- stops it.|
     settings.report|Bug report|20261030-140510.txt|RETURN writes report/<date-time>.txt on the SD card, else on a USB stick: versions, settings, the cores in the menu and the last log lines. No passwords or keys. The same text is at /v1/report.|DIV 
     settings.power_cycle|Power cycle||RETURN asks first, then the ESP32 control module switches the board off and on, as the power button does. What is running ends.|
     settings.power_off|Power off||RETURN asks first, then the ESP32 control module switches the board off. What is running ends; the power button starts it again.|
@@ -90,7 +91,7 @@ page settings/eth|Ethernet|UP/DOWN select    LEFT/RIGHT or RETURN change    <- b
   eth.gw|Static Gateway|192.168.2.1|muted|dim 
   eth.dns|Static DNS|8.8.8.8|muted|dim 
   note||warn
-page settings/cores|Cores and ROMs|UP/DOWN scroll    <- back
+page settings/cores|Cores and ROMs|UP/DOWN scroll    I import ROMs    <- back
   head|Each core keeps its ROMs and saves in a folder beside its .cor.|muted
   line 0|Cores (folder beside the .cor, its ROM files, its saves)|host
   line 1|SD trx64.cor  no folder yet|muted

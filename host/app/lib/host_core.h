@@ -66,7 +66,7 @@ enum HcCtx {
     X(SET_KEY_REPORT, "set.key_report") X(SET_KEY_CYCLE, "set.key_cycle") X(SET_KEY_OFF, "set.key_off") \
     X(WIFI_DEC, "wifi.dec") X(WIFI_INC, "wifi.inc") X(WIFI_ACTIVATE, "wifi.activate") X(WIFI_SCAN, "wifi.scan") X(WIFI_MANUAL, "wifi.manual") \
     X(WIFI_LAST, "wifi.last") X(WIFI_DISCONNECT, "wifi.disconnect") X(WIFI_FORGET, "wifi.forget") \
-    X(CORES_DELETE, "cores.delete") X(CORES_YES, "cores.yes") X(CORES_NO, "cores.no") \
+    X(CORES_DELETE, "cores.delete") X(CORES_IMPORT, "cores.import") X(CORES_YES, "cores.yes") X(CORES_NO, "cores.no") \
     X(NET_COLORS, "net.colors") \
     X(CONFIG_LIST, "config.list") X(CONFIG_START, "config.start") X(CONFIG_RENAME, "config.rename") X(CONFIG_DELETE, "config.delete") X(CONFIG_DEFAULT, "config.default") \
     X(WEB_START, "web.start") X(WEB_DEFAULT, "web.default") X(WEB_VIDEO, "web.video") \
@@ -145,6 +145,7 @@ enum HcFoot {
     HCF_EDIT, HCF_DOWNLOAD, HCF_SET, HCF_CM_LIST, HCF_CM_ASK1, HCF_CM_ASK2, HCF_WM, HCF_CM_EMPTY, HCF_PM, HCF_CFG, HCF_BR_ZIP,
     HCF_MENU_PLAIN, HCF_BROWSE_PLAIN, HCF_CFG_PLAIN, HCF_EDIT_PLAIN, HCF_BR_TXP, HCF_CFG_PATCH, HCF_BR_ASK_REG, HCF_BR_PATCH, HCF_SET_ASK, HCF_SET_TAB, HCF_ET,          // T198 D9: the same without "configs", for a selected row that has none
     HCF_DL_NOU, HCF_DL_ASK, HCF_DL_HOME, HCF_DL_GATE, HCF_DL_BUSY, HCF_SET_REG, HCF_MENU_EMPTY, HCF_SET_ACT, HCF_SET_JOB, HCF_SET_WRITE, HCF_SET_ND, HCF_BR_NOMED,   // HCF_BR_NOMED: a root entry that is no medium to format (a network drive): the media foot without F; HCF_SET_ND: T352, F8 tab 5 (network drives); UX review 0.3.5 (T327 S7): F8 tab 3 on an action row (RETURN run) and while a flash job runs (<- stops); T328 D15, D16, D20-D22: F5 (HCF_DOWNLOAD names U, HCF_DL_NOU does not: D21), F8 tab 4 (D14, D16)
+    HCF_BR_PICK_ROMS,          // T373: the folder pick of the ROM import
     HCF_N
 };
 const char *hc_foot(int foot);                 // generated once, kept

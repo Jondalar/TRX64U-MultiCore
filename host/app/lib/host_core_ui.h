@@ -17,7 +17,7 @@
 #include "host_core_job.h"
 #include "lineedit.h"
 
-enum HcUiFlow { HUF_RENAME = 1, HUF_CONVERT, HUF_RESTORE, HUF_UPDATE, HUF_FORMAT, HUF_INSPECT, HUF_CFGRENAME, HUF_UNZIP, HUF_CHECKALL };      // the flows whose pages the screen runs (arg: the path, the medium's name, the entry's index)
+enum HcUiFlow { HUF_RENAME = 1, HUF_CONVERT, HUF_RESTORE, HUF_UPDATE, HUF_FORMAT, HUF_INSPECT, HUF_CFGRENAME, HUF_UNZIP, HUF_CHECKALL, HUF_ROMS };      // the flows whose pages the screen runs (arg: the path, the medium's name, the entry's index)
 enum HcUiColors { HUC_REPORT = 1, HUC_SINGLE, HUC_MULTI };                                              // the colour test's buffer actions
 
 struct HcUiEnv {
@@ -121,6 +121,7 @@ void hc_ui_pick_end(void);                        // the browser comes back from
 void hc_ui_pick_confirm(void);                    // RETURN in the target pick
 void hc_ui_browse_add(void);                      // A on the selected bundle
 void hc_ui_inspect_pick_start(void);
+void hc_ui_cores_reopen(void);                    // T373: F8, Cores and ROMs, read again (after an import, or when the folder pick was cancelled)
 const PicPage &hc_ui_pm(void);             // T187 D5: the Picture page's rows and cursor (hc_nav().pm_mode)
 void hc_ui_pm_refresh(bool keep);                 // the rows are read again (a change, a hot-plug); keep: the cursor keeps its mode
 void hc_ui_pm_open(void);                         // the Picture page opens over the settings rows (F8 > Picture, RETURN)

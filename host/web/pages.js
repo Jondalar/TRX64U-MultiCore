@@ -95,7 +95,7 @@ function subView(h) {
     .map(o => btn('bop', esc(o.title), o.id, 'start' + (o.destructive ? ' warn' : ''), s.items?.find(i => i.act === o.id)?.enabled === false)).join('')
   const lines = (s.lines || []).map(l => `<div class="meta">${esc(l)}</div>`).join('')
   return `<div class="systabs">${btn('bback', '◂ System', '', 'start')}<h2>${t}</h2></div>
- <div class="panel"><section>${(s.items || []).map(line).join('') || '<p class="meta">Nothing here.</p>'}${lines ? `<p></p>${lines}` : ''}</section>${ops ? `<section><div class="tools">${ops}</div></section>` : ''}</div>`
+ <div class="panel"><section>${(s.items || []).map(line).join('') || '<p class="meta">Nothing here.</p>'}${lines ? `<p></p>${lines}` : ''}</section>${ops ? `<section><div class="tools">${ops}</div></section>` : ''}</div>${pre === 'cores.' ? '<div class="drop">Drop ROM files here: each goes to the cores that need it. <button data-a="upload">Choose files</button><input id="upload" type="file" multiple hidden></div>' : ''}`
 }
 export function sysView(h) {
   if (subScreen(h)) return subView(h)

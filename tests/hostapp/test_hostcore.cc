@@ -59,7 +59,7 @@ static void legends()
     CHECK_S(hc_foot(HCF_BR_TXU), "UP/DOWN select    U update    C copy    M move    DEL twice deletes    LEFT up a folder    V picture");
     CHECK_S(hc_foot(HCF_BR_INSPECT), "UP/DOWN select    RIGHT open folder    LEFT up a folder    RETURN inspects a .cfw/.ue2    <- back");
     CHECK_S(hc_foot(HCF_BR_CFW), "UP/DOWN select    A add    S start    P package    R restore    C copy    M move    DEL twice deletes    LEFT up    V picture");
-    CHECK_S(hc_foot(HCF_CM_LIST), "UP/DOWN scroll    DEL delete the files that belong to no core    <- back");
+    CHECK_S(hc_foot(HCF_CM_LIST), "UP/DOWN scroll    I import ROMs    DEL delete the files of no core    <- back");
     CHECK_S(hc_foot(HCF_CM_ASK1), "Y continues    RETURN or any other key cancels (No)");
     CHECK_S(hc_foot(HCF_CM_ASK2), "Y deletes the entries listed    RETURN or any other key cancels (No)");
     CHECK_S(hc_foot(HCF_WM), "UP/DOWN select    LEFT/RIGHT or RETURN change    S AP list    M enter AP    L last AP    D disconnect    F forget    <- back");
@@ -68,7 +68,7 @@ static void legends()
           && hc_resolve(HCX_PICMODES, KEY_RIGHT) == HCA_NONE && hc_resolve(HCX_PICMODES, 'x') == HCA_NONE);
     CHECK(hc_resolve(HCX_PICMODES, 'v') == HCA_PICTURE_STEP);                                   // V opens the page; on the page it is the global key again
     CHECK(hc_resolve(HCX_SET, KEY_LEFT) == HCA_SET_DEC);       // the closed Picture row is a row of the list: LEFT / RIGHT are consumed in settings_key (Q-D5.1)
-    CHECK_S(hc_foot(HCF_CM_EMPTY), "UP/DOWN scroll    <- back");
+    CHECK_S(hc_foot(HCF_CM_EMPTY), "UP/DOWN scroll    I import ROMs    <- back");
     CHECK_S(hc_nav_key(0), "F1");
     CHECK_S(hc_nav_key(1), "F3");
     CHECK_S(hc_nav_key(2), "F5");

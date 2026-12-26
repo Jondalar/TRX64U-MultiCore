@@ -289,6 +289,26 @@ void browse_delete(int armed)
 
 }  // namespace
 
+// T373: I on Cores and ROMs: the browser picks the folder that is searched; the page comes back when the pick or the import ends.
+static void roms_pick_start(void)
+{
+    hc_cm_close();
+    hc_ui_go(HCV_BROWSE);
+    hc_fo_pick_roms_start(hc_nav().bpath, hc_nav().bsel);
+    hc_nav_set_br_mode(HCB_PICK);
+    hc_ui_note("Open the folder with your ROM files; its subfolders are searched, too.", HCT_HOST);
+    g_changed = true;
+}
+
+void hc_ui_cores_reopen(void)
+{
+    hc_ui_go(HCV_SET);
+    if (hc_nav().cm_mode == HCM_OFF && g_env.cm) {
+        hc_cm_open(*g_env.cm);
+    }
+    g_changed = true;
+}
+
 void hc_ui_pick_end(void)
 {
     hc_nav_set_br_mode(HCB_NORMAL);
@@ -297,11 +317,26 @@ void hc_ui_pick_end(void)
     hc_browse_load();
     hc_nav_set_bsel(hc_fo_pick_bsel());
     hc_nav_bsel_clamp();                              // after a move the neighbour moved up into the row
+    if (hc_fo_pick_roms()) {
+        hc_ui_cores_reopen();
+    }
 }
 
 void hc_ui_pick_confirm(void)
 {
     g_changed = true;
+    if (hc_fo_pick_roms()) {
+        if (hc_browse_at_media()) {
+            hc_ui_note("Open a drive with RIGHT first, then choose the folder", HCT_WARN);
+            return;
+        }
+        char path[200];
+        snprintf(path, sizeof(path), "%s", hc_nav().bpath);
+        hc_nav_set_br_mode(HCB_NORMAL);
+        hc_note_clear();
+        g_env.flow(g_env.ctx, HUF_ROMS, path, 0);
+        return;
+    }
     hc_fo_pick_confirm(*g_env.fo, hc_browse_at_media(), hc_nav().bpath);
 }
 
@@ -766,6 +801,10 @@ void nd_key(int act, int rawk)
 
 void settings_key(int act, int rawk)
 {
+    if (hc_nav().cm_mode == HCM_LIST && act == HCA_CORES_IMPORT) {
+        roms_pick_start();
+        return;
+    }
     if (hc_nav().cm_mode != HCM_OFF) {
         hc_cm_key(*g_env.cm, act);
         g_changed = true;
@@ -1576,6 +1615,7 @@ void hc_ui_input(int k, HcUiResult *res)
     case HCX_BROWSE_PICK:                                 // T139: the browser picks the target folder
         if (int nr = hc_nav_act(ctx, act)) { selmove = (nr & HCN_SELMOVE) != 0; }
         else if (act == HCA_BROWSE_OPEN) { hc_ui_pick_confirm(); }
+        else if (act == HCA_BROWSE_PICK_CANCEL && hc_fo_pick_roms()) { hc_ui_pick_end(); }
         else if (act == HCA_BROWSE_PICK_CANCEL) {
             hc_ui_pick_end();
             hc_ui_note("Cancelled. Nothing was changed.", HCT_MUTED);

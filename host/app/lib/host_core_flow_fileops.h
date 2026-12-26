@@ -41,6 +41,8 @@ struct HcFoRow {
 // ---- the target pick (copy / move) ----
 bool hc_fo_pick_start(const HcFoEnv &e, bool move, bool at_media, const char *sel_path, const char *bpath, int bsel);   // false: refused, the note says why
 void hc_fo_pick_confirm(const HcFoEnv &e, bool at_media, const char *bpath);       // RETURN on the folder the browser shows
+void hc_fo_pick_roms_start(const char *bpath, int bsel);                             // T373: the browser picks the folder of the ROM import
+bool hc_fo_pick_roms(void);
 bool hc_fo_pick_move(void);                                                         // the pick copies or moves
 const char *hc_fo_pick_back(void);                                                  // the folder the browser comes back to
 int hc_fo_pick_bsel(void);                                                          // ... and the row

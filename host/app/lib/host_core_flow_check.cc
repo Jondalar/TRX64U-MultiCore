@@ -41,7 +41,7 @@ bool HcLines::key(int k)
     return first != was || maxtop > 0;
 }
 
-void HcLines::draw(const HcFlowEnv &e, int border, const char *title, const char *keys)
+void HcLines::draw(const HcFlowEnv &e, int border, const char *title, const char *keys, const char *yes)
 {
     static HcPage pg;
     hp_page(&pg, border, title);
@@ -57,6 +57,8 @@ void HcLines::draw(const HcFlowEnv &e, int border, const char *title, const char
         snprintf(pg.hint, sizeof(pg.hint), "%s", keys);
     }
     pg.hint_foot = true;
+    pg.scroll = n > ROWS;
+    snprintf(pg.yes, sizeof(pg.yes), "%s", yes);
     hcf::draw(e, pg);
 }
 
@@ -211,7 +213,7 @@ bool CheckAllJob::run()
         if (!list.n) {
             list.add(HCT_INK, !hc_cfg().n ? "Add cores in F3 or F5." : stopped ? "Run the check again to check the rest." : "Every file was read and is complete.");
         }
-        list.draw(env, stopped || bad || !hc_cfg().n ? HCT_WARN : HCT_OK, t, "RETURN back");
+        list.draw(env, stopped || bad || !hc_cfg().n ? HCT_WARN : HCT_OK, t, "RETURN back", "Close");
         do {
             HJ_WAIT_KEY(k);
             if (k == KEY_RETURN || k == KEY_ESCAPE || k == KEY_BREAK || k == KEY_LEFT) {

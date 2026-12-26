@@ -175,7 +175,7 @@ function boardDialog() {
   if (sj && !net.starting) starting((sj.title || '').replace(/^Starting\s*/i, ''))            // a core started from either side (the list's Start, a key at the board): the page expects the host to leave
   if (!bd) { bd = document.createElement('dialog'); bd.className = 'manager'; bd.id = 'bd'; document.body.append(bd); bd.addEventListener('cancel', e => { e.preventDefault(); const k = net.snap?.modal; board(!k || k.kind === 'overlay' ? { do: 'key', key: 'esc' } : { do: 'back' }) }) }        // an overlay owns the keys: its ESC, not the global back
   if (!m || b.hold || !net.token || net.conn !== 'online' || net.taken) { if (bd.open) bd.close(); bdSig = ''; sentTexts.clear(); ownVal = undefined; return }                 // b.hold: the board's page says the browser works on it (the editor, an upload): the page shows that itself
-  const sig = JSON.stringify([m.kind, m.title, m.lines, m.hint, m.msg, m.bar, m.pct, m.sub, m.typed === undefined ? null : 1, m.kind === 'overlay' ? [m.ov, m.rows, m.first, m.total, m.footer, m.masked, m.tone] : m.kind === 'pick' ? [m.armed, m.tone, (b.items || []).map(i => i.title + i.focused + (i.badge || ''))] : ''])
+  const sig = JSON.stringify([m.kind, m.title, m.lines, m.hint, m.msg, m.bar, m.pct, m.sub, m.yes, m.scroll, m.typed === undefined ? null : 1, m.kind === 'overlay' ? [m.ov, m.rows, m.first, m.total, m.footer, m.masked, m.tone] : m.kind === 'pick' ? [m.armed, m.tone, (b.items || []).map(i => i.title + i.focused + (i.badge || ''))] : ''])
   const typedNow = m.typed ?? ''
   if (sig === bdSig) { takeBoardText(bd.querySelector('input'), typedNow); quietToast(); return }
   bdSig = sig
@@ -207,7 +207,7 @@ function boardDialog() {
     : m.ov === 'wizard' ? btn('bkey', 'Back (LEFT)', 'left', 'start') + btn('bkey', 'Close (ESC)', 'esc', 'start') + btn('bkey', 'OK (RETURN)', 'ret', 'primary')
     : m.ov === 'search' ? btn('bkey', 'Close (ESC)', 'esc', 'start') + btn('bkey', 'OK (RETURN)', 'ret', 'primary')
     : btn('bkey', 'Close (ESC)', 'esc', 'primary')}</div>`
-  else h += `<div class="tools">${m.kind === 'progress' ? btn('bkey', 'Cancel (ESC)', 'esc', 'start') : btn('bkey', m.typed !== undefined || m.kind === 'pick' ? 'OK (RETURN)' : 'Yes (RETURN)', 'ret', 'primary') + btn('bback', m.kind === 'pick' || m.typed !== undefined || !b.dialog ? 'Cancel (ESC)' : 'No', '', 'start')}</div>`
+  else h += `<div class="tools">${m.kind === 'progress' ? btn('bkey', 'Cancel (ESC)', 'esc', 'start') : (m.scroll ? btn('bkey', '▲', 'pgup', 'start') + btn('bkey', '▼', 'pgdn', 'start') : '') + btn('bkey', (m.typed !== undefined || m.kind === 'pick' ? 'OK' : m.yes || 'Yes') + ' (RETURN)', 'ret', 'primary') + (m.yes === 'Close' ? '' : btn('bback', m.kind === 'pick' || m.typed !== undefined || !b.dialog ? 'Cancel (ESC)' : 'No', '', 'start'))}</div>`
   const old = bd.querySelector('input')?.value
   bd.innerHTML = h
   if (!bd.open) bd.showModal()
@@ -231,9 +231,9 @@ document.addEventListener('keydown', e => {
 
 document.addEventListener('keydown', e => {                         // the arrow keys of the person are the board's keys while one of its overlays is up
   const m = net.snap?.modal
-  if (!bd?.open || m?.kind !== 'overlay' || e.defaultPrevented) return
+  if (!bd?.open || !(m?.kind === 'overlay' || m?.scroll) || e.defaultPrevented) return
   const inField = e.target.closest?.('input')
-  const k = e.key === 'ArrowUp' ? 'up' : e.key === 'ArrowDown' ? 'down' : !inField && e.key === 'ArrowLeft' ? 'left' : !inField && e.key === 'ArrowRight' ? 'right' : ''
+  const k = e.key === 'ArrowUp' ? 'up' : e.key === 'ArrowDown' ? 'down' : m.scroll ? { PageUp: 'pgup', PageDown: 'pgdn' }[e.key] : !inField && e.key === 'ArrowLeft' ? 'left' : !inField && e.key === 'ArrowRight' ? 'right' : ''
   if (k) { e.preventDefault(); board({ do: 'key', key: k }) }
 })
 
@@ -545,7 +545,18 @@ async function hostUpdate(f) {                                    // the .txu go
   try { await upload(target, f, (a, b) => { u.sent = a; u.total = b; render() }, null, true); u.done = true; render() } catch (e) { u.err = e.why; render(); return }
   act('web.sys.update', { path: target }, 'The board asks before it writes')
 }
+async function romDrop(files) {                                     // ROM files go into a folder of their own on a drive, then the board's import shows what each core gets
+  const vol = S.vols?.find(v => !/flash/i.test(v.name))?.path || (S.vols = (await get('/v1/web/fs/volumes').catch(() => ({}))).volumes)?.find(v => !/flash/i.test(v.name))?.path
+  if (!vol) return toast('Put an SD card or a USB stick into the board first.')
+  try {
+    await op('web.sys.romdrop', { path: vol })
+    let i = 0
+    for (const f of files) { toast('Sending ' + ++i + ' of ' + files.length + ': ' + f.name); await upload(vol + '/rom-import/' + f.name, f, null, {}, true) }
+  } catch (e) { return fail(e) }
+  act('web.sys.roms', { path: vol })
+}
 async function uploads(files) {
+  if (S.tab === 'F8') return romDrop(files)
   for (const f of files) {
     const u = { name: f.name, sent: 0, total: f.size }, target = S.path.replace(/\/$/, '') + '/' + f.name
     S.ups.push(u); render()

@@ -1,0 +1,51 @@
+# T373: import ROMs from a folder
+
+**Status:** IN PROGRESS (2026-12-26): built on `host-features-040`, test round open.
+**Repo:** TRX64U-MultiCore: host application and its web page.
+**Number:** T373 (registry: `TODO.md`).
+**Origin:** #516 (host 0.4.0).
+**Depends on:** T148 (Cores and ROMs), T239.3 P1-6 (the ROM needs in the `.cor`), T360 (board and page are one operation).
+**Milestone:** M3.
+
+## §1 The problem
+
+- **P1.** A person has the ROM files in one folder and must put each into the right `cores/<core>/roms/` by hand, for each core.
+- **P2.** On the web page a dialog with a long list shows 7 lines and has no way to the rest.
+
+## §2 Scenarios
+
+| # | Solves | Scenario | Proof |
+|---|---|---|---|
+| S1 | P1 | A folder with subfolders on SD, USB, flash or a network drive: the list names what each core gets and what is still missing, before anything is copied | `test_romimport`, emulator |
+| S2 | P1 | RETURN copies with a bar, each file is read back; `<-` stops; the result list says what each core has | `test_romimport`, emulator |
+| S3 | P1 | A Kickstart is taken by size and version, under any name; the same bytes go once | `test_romimport` |
+| S4 | P1 | A ROM that two cores need goes to each | `test_romimport` |
+| S5 | P1 | Nothing that is there is overwritten, the originals stay, a second run copies nothing | `test_romimport` |
+| S6 | P1 | Two machines use one file name (`kernal`): the file in the folder named as the core is taken; without such a folder none is taken and the list says so | `test_romimport` |
+| S7 | P1 | Files dropped on the page `Cores and ROMs` of the web page go through the same list and question | emulator with the page |
+| S8 | P2 | A list longer than the dialog scrolls on the page: two buttons, the arrow keys, PAGE UP and DOWN | `views.py`, emulator with the page |
+
+## §3 Decision
+
+- **D1 (ticket #516):** "Pick a folder on SD, USB, the flash or a network drive. Its subfolders are searched, too." "A list first: which cores get what, and what is still missing". "After RETURN the
+  files are copied into `cores/<core>/roms/` with a progress bar, and checked." "What a core needs comes from its `.cor` (names, sizes)". "A Kickstart is taken as the Amiga cores take it: by
+  size and by the version in the file." "A ROM that several cores need goes to each of them." "Only installed cores count." "A ROM that is there already is never overwritten, and the originals
+  stay where they are." "drop ROM files on the page, the same function sorts them."
+- **D2 (proposed):** the key **I** on the page `Cores and ROMs`, not a row of its own: tab 1 has 12 rows, a 13th does not fit at 480p. The page is a list without a cursor.
+- **D3 (proposed):** a core that takes any Kickstart gets every different Kickstart of the folder, the version its Auto choice wants first, at most 8 (what it reads). A name longer than 39
+  characters becomes `kick<version>-<revision>.rom`.
+- **D4 (proposed):** files dropped on the page go into `/<drive>/rom-import` on the first drive that is not the flash; the import removes that folder when it ends.
+- **D5:** a page that scrolls says so (`HcPage::scroll`) and what its RETURN does (`HcPage::yes`); the web dialog draws the buttons from that, for every such page.
+
+## §4 Out
+
+Files with unknown names, found by their checksum: #517.
+
+## §5 Built
+
+- 2026-12-26: `romimport.cc` (cores, walk, sorting, copy), `host_core_flow_roms.cc` (the job), the folder pick of the File Browser with its own title and legend, `cores.import` (the page's
+  button comes from the declaration), `web.sys.romdrop` and `web.sys.roms`, the drop zone. `test_romimport` 41 checks passed on the Mac with a stub for the record reader.
+
+## Open (Alex)
+
+- D2, D3, D4: confirm. Proposal: as built.

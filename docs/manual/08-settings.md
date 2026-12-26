@@ -236,6 +236,13 @@ there twice. It deletes the files that belong to no core.
 
 *Figure 8-4. Cores and ROMs. The folder `ghost` holds a save and stays. `junk.txt` and `old-notes.txt` belong to no core. `/USB0/cores/roms/kernal.bin` is an old copy of a file that the folder of `vc20.cor` holds.*
 
+**Import ROMs from a folder.** Put all your ROM files into one folder, on an SD card, a USB stick, the flash or a network drive. Subfolders are searched, too. Press **I** on the page
+`Cores and ROMs`, open the folder and press **RETURN** on `..` or on a file. The host shows which core gets which file and what is still missing. **RETURN** copies the files into
+`cores/<core>/roms/` and reads each one back; **<-** cancels. What a core needs comes from its `.cor`: file names and sizes. A Kickstart is known by its size and by the version in the
+file, so its name does not matter. A ROM that several cores need goes to each of them. A ROM that is there already stays, and your files stay where they are. When two different files have the
+same name, for example `kernal`, put each into a folder named as the core (`vic20/kernal`, `c128/kernal`). After installing another core, run the import again. On the web page, drop the ROM
+files on the page `Cores and ROMs`.
+
 8.7.3 The list has up to three blocks:
 
 | Block | Content |

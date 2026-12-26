@@ -41,6 +41,7 @@ struct Pick {
     FoPlan rp;                                  // a copy or move that waits for the answer "replace the file that is there?"
     bool rp_pending;
     bool reg;                                   // T271: the copy that waits is the registering of a .txp (its note says which cores offer the patch)
+    bool roms;                           // T373: the pick is the folder of the ROM import
 };
 Pick pk;
 
@@ -255,6 +256,7 @@ bool hc_fo_pick_start(const HcFoEnv &e, bool move, bool at_media, const char *se
     pk.bsel = bsel;
     pk.move = move;
     pk.reg = false;
+    pk.roms = false;
     return true;
 }
 
@@ -285,6 +287,16 @@ void hc_fo_pick_confirm(const HcFoEnv &e, bool at_media, const char *bpath)
     fo_run(e, plan, pk.move, false);
 }
 
+void hc_fo_pick_roms_start(const char *bpath, int bsel)
+{
+    pk.src[0] = 0;
+    snprintf(pk.back, sizeof(pk.back), "%s", bpath);
+    pk.bsel = bsel;
+    pk.move = pk.reg = false;
+    pk.roms = true;
+}
+
+bool hc_fo_pick_roms(void) { return pk.roms; }
 bool hc_fo_pick_move(void) { return pk.move; }
 const char *hc_fo_pick_back(void) { return pk.back; }
 int hc_fo_pick_bsel(void) { return pk.bsel; }

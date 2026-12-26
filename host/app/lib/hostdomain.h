@@ -64,6 +64,8 @@ struct HostPageInfo {
     bool input;                // a text field: the typed name is part of the page
     int bar;                   // -1: none, else 0..100
     char pct[16];
+    bool scroll;               // the lines are a window of a longer list: the page's keys move it
+    char yes[16];              // what the yes key does ("Copy", "Close"); empty: Yes
 };
 // yes_key / no_key: the keys the page takes as yes and no (RETURN / ESC unless it says otherwise); destructive: the question writes or erases.
 void hostapi_page(const HostPageInfo &p, int yes_key, int no_key, bool destructive);
@@ -112,6 +114,8 @@ struct HostWebModel {
     int (*reg_live)(char *out, int cap);                                            // T360 D13: what the board's F5 shows now (its row, question, note, bar) as a JSON object
     int (*set_data)(int tab, char *out, int cap);                                   // T360 D14: the data boxes of F8's tab that the board has up, as `,"data":{...}` (0: none, -1: no room)
     int (*set_order)(char *out, int cap);                                           // T360 D13: the rows of F8 per tab in the board's own order, the member "order" of the page's settings (-1: no room)
+    bool (*roms_drop)(const char *drive, const char **why);                         // T373: an empty folder on the drive for the ROM files dropped on the page
+    bool (*roms_run)(const char *folder);                                           // T373: the ROM files the page dropped into `folder` go to the cores (the board's import, its list and its question)
 };
 void hostapi_set_web_model(const HostWebModel *m);
 enum { HWR_REGISTRY = 1, HWR_ROMS = 2, HWR_SETTINGS = 3 };
