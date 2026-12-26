@@ -27,9 +27,15 @@ can go." The same wish came from a tester (#429).
   host menu: gateware loaded again, RAM and registers at their start values, ROMs read from the medium again, settings applied. Proof: board, C264, CPC, SNES (#429).
 - **S4** Given a changed ROM file, when `Restart Core` is chosen, then the new file runs. Proof: board.
 
+- **S5** Given a running core with other media and settings, when a config is loaded, then the core starts again from its start state with the config's settings and media. Proof:
+  board, Amiga 1200: Horst's Workbench runs, load the AmigaVision config.
+
 ## §3 The decision
 
 - **D1** (Alex, 2026-12-26) Two actions in every core: `Reset`, and `Restart Core` (loads the ROMs again, the full unit). `Restart core` leaves F8.
+- **D4** (Alex, 2026-12-26, translated: "It happened to me with Load Config. That should then do a core restart, not only a reset.") Loading a config restarts the core as
+  `Restart Core` does, with the config's settings and media. The AmigaVision error of P2 came up this way. How: the core starts again with the config named, as the host menu
+  starts a core with a config (proposal).
 - **D2** (proposal) Both stand in F1, first in the list. `Restart Core` takes the place of "Reload ROMs, reset" and "Reload Kickstart, Reset".
 - **D3** (proposal) `Restart Core` loads the core's own bitstream and application again, as the start from the host menu does, instead of a list of registers per core.
 - **Open (Alex):** whether disks, cartridges and tapes that are inserted stay inserted over `Restart Core`.
