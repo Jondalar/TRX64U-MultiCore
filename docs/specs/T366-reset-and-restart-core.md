@@ -46,4 +46,11 @@ Nothing decided.
 
 ## §5 Building
 
-Not started.
+**D4, Load config (2026-12-26; Alex: "Build that in too, please. Into the SDK as well! Load config starts the core completely new."):**
+- Core side (sdk-foundation, SDK 0.8.2): `config.load` and the menu's job write the pending media back, then leave through the way back to the host with a request in the hand-over page
+  (`handover_restart_request`: the .cor, the config). No slot is touched before.
+- Host side (0.4.0): `direct_restart` (`hostui.cc`) takes the request at the start of its decision and starts that .cor with the config, without key window or menu; C= or fire held, a file that
+  is gone or a start that fails bring the menu with the reason.
+- The host tells the core that it knows the request (`restart=1` in the start file). Under an older host, and for a core started with a patch, Load config changes the media and resets, as before.
+- Proof: `tests/hostapp/emu_t366.sh` with the real host application and the Amiga 1200 on SDK 0.8.2: 0 FAIL; unit tests in `test_handover.cc` and `test_media_mounts_engines.cc`. Not run on a board.
+- Open: `Restart Core` itself (D1 to D3) uses the same way; it waits for the question about the inserted media.
