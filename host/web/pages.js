@@ -78,7 +78,6 @@ export async function regAct(h, a, id) {
 // ---- F8 ------------------------------------------------------------------------------------------------------------
 // The rows are the board's own, on the board's five tabs (X.tabs, and `tab` of each row from hc_set_kinds_of_tab). A toggle flips; a choice has a left and a right arrow when the board steps it
 // to the left too (`prev`), else one button that steps on; a button runs the board's action (the ones with a question ask on the board and here).
-const subTitle = { 'settings/wifi': 'WiFi', 'settings/eth': 'Ethernet', net: 'Network state' }
 const direct = { 'settings.report': 'report' }                       // the page's own download of the board's report; every other row is the board's own action
 // The board's own sub pages of F8 (WiFi, Ethernet, Cores and ROMs): drawn from the board's snapshot (the rows it shows, the actions it offers there), every control is the board's own.
 const SUB = { 'settings/wifi': ['WiFi', 'wifi.'], 'settings/eth': ['Ethernet', 'eth.'], 'settings/cores': ['Cores and ROMs', 'cores.'] }
@@ -119,7 +118,7 @@ export function sysView(h) {
   // same id; a registry or a network drive is a row of its own (the board's words for it). The board's selected row is `snap.sel`.
   const sel = h.net.snap?.sel, ord = X.order?.[tab] || { rows: [], div: -1 }
   const byId = new Map(X.items.filter(it => it.page === 'settings').map(it => [it.id, it]))
-  const srow = (id, inner) => `<div class="row sysrow ${sel === id ? 'selected' : ''}" data-sysrow="${esc(id)}">${inner}</div>`
+  const srow = (id, inner, k) => `<div class="row sysrow ${sel === id ? 'selected' : ''}" data-sysrow="${esc(id)}">${k ? inner.replace('<span>', `<span><kbd>${k}</kbd>`) : inner}</div>`
   const regs = ord.rows.filter(r => r.official !== undefined)
   const one = r => {
     if (r.official !== undefined) {
@@ -128,18 +127,15 @@ export function sysView(h) {
     }
     if (r.id.startsWith('settings.drive#')) return srow(r.id, `<span>${esc(r.name)}</span><span>${esc(r.value || '')}</span>`)
     const it = byId.get(r.id)
-    return it ? srow(r.id, line(it).replace(/^<div class="row">/, '').replace(/<\/div>$/, '')) : ''
+    return it ? srow(r.id, line(it).replace(/^<div class="row">/, '').replace(/<\/div>$/, ''), r.k) : ''
   }
   const parts = ord.rows.map((r, i) => (ord.div > 0 && i === ord.div ? '<div class="sysdiv"></div>' : '') + one(r))
-  let body = `<div class="panel"><section>${parts.join('') || '<p class="meta">Nothing on this tab.</p>'}</section></div>`
-  if (tab === 1) {                                                 // the network tab also shows the state of the WiFi and the Ethernet (what the board's pages say)
-    for (const [p, t] of Object.entries(subTitle)) {
-      const rows = X.items.filter(it => it.page === p && it.visible && it.kind === 0)
-      if (rows.length) body += `<p></p><div class="panel"><section><div class="label">${t}</div>${rows.map(line).join('')}</section></div>`
-    }
-  }
+  const D = X.data?.tab === tab ? X.data : 0, M = D?.map                // the data boxes of the board's tab, made by the functions that fill the board's own
+  const dat = D ? D.boxes.map(b => `<div class="panel"><section>${M !== undefined ? row('Drive', `<span class="dmap">${[...M].map(c => `<i class="c${c}"></i>`).join('') || 'no map'}</span>`) + row('', `<span class="meta">${D.leg.map((w, k) => `<i class="c${k}"></i>${esc(w)}`).join(' ')}</span>`) : ''}${b.map(([l, v, t]) => row(esc(l), `<span class="t${t}">${esc(v)}</span>`)).join('')}</section></div><p></p>`).join('') : ''
+  let body = dat + `<div class="panel"><section>${parts.join('') || '<p class="meta">Nothing on this tab.</p>'}</section></div>`
   if (tab === 0) body += `<p></p><div class="panel"><section><div class="label">Host</div>${row('Update the host', btn('hostupdate', 'Choose a .txu file', '', 'start') + '<input id="txu" type="file" accept=".txu" hidden>')}</section></div>`
-  return tabs + body
+  const hp = h.net.snap?.shelp
+  return tabs + body + (hp ? `<p class="meta">${esc(hp)}</p>` : '')
 }
 
 export async function sysAct(h, a, id) {

@@ -122,6 +122,9 @@ int hc_web_set_order(char *out, int cap)
             char key[48];
             hc_set_key_at(k[i], key, sizeof(key));
             ok = json_put(out, cap, &p, "%s{\"id\":", i ? "," : "") && json_put_string(out, cap, &p, key);
+            if (ok && hc_set_letter(k[i])) {
+                ok = json_put(out, cap, &p, ",\"k\":\"%c\"", hc_set_letter(k[i]));                   // the key cap the board draws at the row
+            }
             if (ok && k[i] >= SK_SRC0 && k[i] < SK_SRCEND) {
                 const int r = k[i] - SK_SRC0;
                 ok = json_put(out, cap, &p, ",\"name\":") && json_put_string(out, cap, &p, hc_reg_name(r)) && json_put(out, cap, &p, ",\"url\":") && json_put_string(out, cap, &p, hc_reg_url(r)) &&
@@ -146,5 +149,71 @@ int hc_web_set_order(char *out, int cap)
         ok = ok && json_put(out, cap, &p, "]}");
     }
     ok = ok && json_put(out, cap, &p, "]");
+    return ok ? p : -1;
+}
+
+// The data boxes above the rows of F8's tab (hc_set_tab_has_data: 0 the board, 1 the network, 2 the drive), made by the functions that fill the board's own boxes (hc_board_texts,
+// hc_net_texts, hc_fh_view): `"data":{"boxes":[[[label,value,tone],...],...],"map":"<one digit per cell: 0 free, 1 slots, 2 files, 3 lost>","leg":[the four words]}`; only for the tab the
+// board has up (the tab 3 read of the drive and the WiFi poll are the board's own). 0: none.
+int hc_web_set_data(int tab, char *out, int cap)
+{
+    if (!hc_set_tab_has_data(tab)) {
+        return 0;
+    }
+    int p = 0;
+    bool ok = json_put(out, cap, &p, ",\"data\":{\"tab\":%d,\"boxes\":[", tab);
+    auto box = [&](const char *const *lab, const HcCell *const *c, int n, bool first) {
+        ok = ok && json_put(out, cap, &p, "%s[", first ? "" : ",");
+        for (int i = 0; ok && i < n; i++) {
+            ok = json_put(out, cap, &p, "%s[", i ? "," : "") && json_put_string(out, cap, &p, lab[i]) && json_put(out, cap, &p, ",") && json_put_string(out, cap, &p, c[i]->text) &&
+                 json_put(out, cap, &p, ",%d]", c[i]->tone);
+        }
+        ok = ok && json_put(out, cap, &p, "]");
+    };
+    static union {
+        HcBoardTexts b;
+        HcNetTexts n;
+    } u;
+    if (tab == 0) {
+        hc_board_texts(&u.b);
+        const char *const lab[4] = { "FPGA", "FPGA ID", "Flash", "Flash ID" };
+        const HcCell *const c[4] = { &u.b.fpga, &u.b.fpga_id, &u.b.flash, &u.b.flash_id };
+        box(lab, c, 4, true);
+    } else if (tab == 1) {
+        hc_net_texts(&u.n);
+        const char *const l1[3] = { hc_item_title("net", "ethernet"), hc_item_title("net", "ftp"), "REST" };
+        const HcCell *const c1[3] = { &u.n.eth, &u.n.ftp, &u.n.rest };
+        const char *const l2[4] = { hc_item_title("net", "wifi_state"), hc_item_title("net", "wifi_net"), hc_item_title("net", "wifi_addr"), hc_item_title("net", "wifi_mac") };
+        const HcCell *const c2[4] = { &u.n.wst, &u.n.wnet, &u.n.wip, &u.n.wmac };
+        box(l1, c1, 3, true);
+        box(l2, c2, 4, false);
+    }
+    ok = ok && json_put(out, cap, &p, "]");
+    if (ok && tab == 2) {
+        static HcFhView v;
+        hc_fh_view(&v, 80);
+        static HcCell c[HC_FH_LINES];
+        const HcCell *cp[HC_FH_LINES];
+        const char *lab[HC_FH_LINES];
+        for (int i = 0; i < HC_FH_LINES; i++) {
+            memset(&c[i], 0, sizeof(c[i]));
+            snprintf(c[i].text, sizeof(c[i].text), "%s", v.val[i]);
+            c[i].tone = v.tone[i];
+            cp[i] = &c[i];
+            lab[i] = v.lab[i];
+        }
+        p -= 1;                                                        // reopen the boxes list: the drive's four lines are its one box
+        box(lab, cp, HC_FH_LINES, true);
+        ok = json_put(out, cap, &p, "],\"map\":\"");
+        for (int k = 0; ok && k < v.ncell; k++) {
+            ok = json_put(out, cap, &p, "%d", v.cell[k] < HFC_N ? v.cell[k] : 0);
+        }
+        ok = ok && json_put(out, cap, &p, "\",\"leg\":[");
+        for (int k = 0; ok && k < HFC_N; k++) {
+            ok = json_put(out, cap, &p, "%s", k ? "," : "") && json_put_string(out, cap, &p, hc_fh_legend(k));
+        }
+        ok = ok && json_put(out, cap, &p, "]");
+    }
+    ok = ok && json_put(out, cap, &p, "}");
     return ok ? p : -1;
 }

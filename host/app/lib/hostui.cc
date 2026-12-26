@@ -5845,7 +5845,7 @@ static bool web_revoke(void)                                 // the token goes, 
     return had;
 }
 static const HostWebModel web_model = { wm_view_busy, hc_dl_web_open, hc_dl_web_close, hc_dl_web_open_now, hc_dl_web_json,
-                                        hc_web_roms_json, wm_update, hc_web_cfg_op, hc_web_set_tab, hc_web_tab_title, hc_ui_web_add_progress, ue_dl_select, hc_dl_web_live, hc_web_set_order };
+                                        hc_web_roms_json, wm_update, hc_web_cfg_op, hc_web_set_tab, hc_web_tab_title, hc_ui_web_add_progress, ue_dl_select, hc_dl_web_live, hc_web_set_data, hc_web_set_order };
 static bool dl_locked(void *)                                  // #499: asked before the host update is downloaded
 {
     const FlashAsk a = flashprot_ask(flashprot_is_locked(), flashprot_enabled(), g_once_arm);

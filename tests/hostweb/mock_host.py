@@ -70,11 +70,23 @@ def settings_json():
                 g = REGS[int(i.split("#")[1])]
                 rows.append({"id": i, "name": g["name"], "url": g["url"], "official": g["official"], "read": g["read"], "why": g["why"]})
             else:
-                rows.append({"id": i})
+                rows.append({"id": i, **({"k": {"settings.report": "B", "settings.power_cycle": "P"}[i]} if i in ("settings.report", "settings.power_cycle") else {})})
         order.append({"div": set_div(t), "rows": rows})
     items = [{"id": i, "page": "settings", "tab": 0, "title": v[1], "value": st["boot"].title() if i == "settings.boot" else v[2], "kind": v[0], "enabled": True, "visible": True, "action": v[0] == 5,
               **({"prev": "set.boot_prev"} if i == "settings.boot" else {}), **({"on": st["showtest"] if i == "settings.showtest" else False} if v[0] == 1 else {})} for i, v in SETI.items()]
-    return {"tabs": ["Host menu", "Network", "Flash", "Registries", "Network drives"], "items": items, "order": order}
+    return {"tabs": ["Host menu", "Network", "Flash", "Registries", "Network drives"], "items": items, "order": order, "data": set_data(B["tab"])}
+
+
+def set_data(t):
+    """The data boxes above the rows of the board's tab (hc_web_set_data): label, value, tone."""
+    if t == 0:
+        return {"tab": 0, "boxes": [[["FPGA", "XC7A100T", 1], ["FPGA ID", "0123456789abcde", 1], ["Flash", "Winbond W25Q128, 16 MB", 1], ["Flash ID", "0011223344556677", 1]]]}
+    if t == 1:
+        return {"tab": 1, "boxes": [[["Ethernet", "link up, 192.0.2.5", 3], ["FTP", "on, port 21", 1], ["REST", "on, port 80", 1]],
+                                    [["State", "Connected", 3], ["Connected to", "home", 1], ["IP address", "192.0.2.6", 1], ["MAC", "aa:bb:cc:dd:ee:ff", 2]]]}
+    if t == 2:
+        return {"tab": 2, "boxes": [[["Largest free run", "1.2 MB", 1], ["Lost / bad", "0", 1], ["Slots", "3 of 4", 1], ["Check", "ok", 3]]], "map": "1111222200003333" + "0" * 20, "leg": ["free", "slots", "files", "lost"]}
+    return None
 
 
 SEARCHABLE = ["Video mode", "Sound output", "Network: WiFi", "Network: Ethernet", "Power cycle", "Remove all web access", "Boot menu", "Files", "Download", "Registry sources"]
@@ -106,6 +118,7 @@ def snap():
     if B["screen"] == "settings":
         s["tab"] = B["tab"]
         s["sel"] = set_cur()
+        s["shelp"] = "Help of " + set_cur()
         s["srev"] = hash(json.dumps(settings_json(), sort_keys=True)) & 0xffffffff
     items = []
     modal = B["modal"]

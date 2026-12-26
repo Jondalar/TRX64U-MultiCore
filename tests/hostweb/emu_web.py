@@ -499,14 +499,21 @@ def run_f8(e, pw, usb, P):
         def rows_ok(v):                                                # the page draws the board's selected row (and the tab has rows)
             ids = P.pv("A")["sysrows"]
             return [] if ids and (not v["sysrow"] or v["sysrow"] in ids) else ["rows %s, the board's row %r" % (ids, v["sysrow"])]
+        def box_ok(k):                                                  # the data boxes of tabs 1 to 3 (hc_web_set_data): the board's own labels on the page, in the board's tab
+            want = {0: ("FPGA", "FPGA ID", "Flash ID"), 1: ("Ethernet", "REST", "MAC"), 2: ("Largest free run", "Lost / bad", "Check")}.get(k)
+            if not want:
+                return []
+            txt = lambda: P.pw.eval("A", "document.querySelector('main, body').innerText")
+            until(lambda: all(w in txt() for w in want), 15)
+            return [] if all(w in txt() for w in want) else ["no data box on tab %d: %s" % (k + 1, txt()[:200].replace("\n", "|"))]
         P.click("A", "nav button[data-n=F8]")
         P.settle(ok=lambda v, b: v["tab"] == "F8")
         for k in range(5):
             P.click("A", ".systabs button[data-n='%d']" % k)
-            P.step("(r7) F8 tab %d chosen in the page: the board's rows in its order" % (k + 1), "r7-tab%d-page" % (k + 1), pgs=("A", "C") if k == 3 else ("A",), ok=lambda v, b, k=k: v["sys"] == str(k), also=rows_ok)
+            P.step("(r7) F8 tab %d chosen in the page: the board's rows in its order" % (k + 1), "r7-tab%d-page" % (k + 1), pgs=("A", "C") if k == 3 else ("A",), ok=lambda v, b, k=k: v["sys"] == str(k), also=lambda v, k=k: rows_ok(v) + box_ok(k))
         for k in (0, 1, 2, 4, 3):
             P.key(str(k + 1))
-            P.step("(r7) F8 tab %d chosen by a key at the board" % (k + 1), "r7-tab%d-board" % (k + 1), ok=lambda v, b, k=k: v["sys"] == str(k), also=rows_ok)
+            P.step("(r7) F8 tab %d chosen by a key at the board" % (k + 1), "r7-tab%d-board" % (k + 1), ok=lambda v, b, k=k: v["sys"] == str(k), also=lambda v, k=k: rows_ok(v) + box_ok(k))
         P.key("down")
         P.step("(r7) F8 Registries: the board's cursor moved by a key, the page marks that row", "r7-reg-down", ok=lambda v, b: bool(v["sysrow"]), also=rows_ok)
         P.click("A", "[data-sysrow='settings.showtest'] .meta, [data-sysrow='settings.showtest'] span")

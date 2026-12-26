@@ -139,6 +139,14 @@ try:
                 pw.click("A", "button[data-a=systab][data-n='%d']" % t)
                 check("F8 tab %d lists the board's rows in the board's order (%d)" % (t + 1, width), waitfor(pw, lambda: state()["tab"] == t and ids() == state()["rows"][t]), "%s vs %s" % (ids(), state()["rows"][t]))
                 check("F8 tab %d marks the board's selected row (%d)" % (t + 1, width), waitfor(pw, lambda: pw.eval("A", "document.querySelector('[data-sysrow].selected')?.dataset.sysrow") == state()["ssel"]))
+                want = {0: ("FPGA ID", "0123456789abcde", "Flash ID"), 1: ("Ethernet", "IP address", "MAC"), 2: ("Largest free run", "Lost / bad", "Slots")}.get(t)
+                if want:
+                    check("F8 tab %d shows the board's data boxes (%d)" % (t + 1, width), waitfor(pw, lambda: all(x in T() for x in want)), T()[:300].replace("\n", "|"))
+                if t == 2:
+                    check("F8 tab 3 draws the drive as a bar with its legend (%d)" % width, pw.eval("A", "document.querySelectorAll('.dmap i').length") == 36 and "slots" in T())
+                if t == 0:
+                    check("F8 tab 1 draws the key caps B and P at their rows (%d)" % width, pw.eval("A", "[...document.querySelectorAll('.sysrow kbd')].map(x => x.textContent).join('')") == "BP")
+                    check("F8 shows the selected row's help under the rows (%d)" % width, waitfor(pw, lambda: "Help of settings.boot" in T()))
                 if t != 3:
                     open(os.path.join(OUT, "F8-tab%d-%d.png" % (t + 1, width)), "wb").write(pw.shot("A"))
             pw.click("A", "button[data-a=systab][data-n='3']")

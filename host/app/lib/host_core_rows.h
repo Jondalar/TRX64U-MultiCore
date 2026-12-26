@@ -135,7 +135,7 @@ struct HcNetTexts {                               // T328 D9, D10: the data box 
     HcCell eth, ftp, rest, wst, wnet, wip, wmac, note;
 };
 void hc_net_texts(HcNetTexts *t);                 // also ends the WiFi action that was under way (its result is the note)
-// T53 8.1 D4: the "Board" box of F8 tab 1 (Host menu): the FPGA part, the device DNA, the flash chip, the flash's unique ID. The two IDs are on this screen only (boardinfo.h): no web or report text takes this struct.
+// T53 8.1 D4: the "Board" box of F8 tab 1 (Host menu): the FPGA part, the device DNA, the flash chip, the flash's unique ID. The two IDs are on this screen and in the page's copy of the box (boardinfo.h): no report text takes this struct.
 struct HcBoardTexts {
     HcCell fpga, fpga_id, flash, flash_id;
 };

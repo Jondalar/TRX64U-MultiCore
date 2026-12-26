@@ -588,6 +588,12 @@ static uint32_t web_settings_sig()
         ob[n] = 0;
         mix(ob);
     }
+    static char db[2048];
+    const int dn = g_wm && g_wm->set_data && hd_current_page(d, *g_m).view == HVW_SET ? g_wm->set_data(g_m->set_tab(), db, (int)sizeof(db) - 1) : 0;
+    if (dn > 0) {
+        db[dn] = 0;
+        mix(db);                                                       // the boxes above the rows follow the board too
+    }
     return h;
 }
 
@@ -739,6 +745,11 @@ public:
         }
         if (pg.view == HVW_SET && cursor[0]) {
             w.ks("sel", cursor);                                           // F8: the key of the board's selected row, with its place for a registry or a drive ("settings.source#1")
+            HField hf;
+            memset(&hf, 0, sizeof(hf));
+            if (g_m->field(cursor, &hf) && hf.help[0]) {
+                w.ks("shelp", hf.help);                                    // the info line under the board's rows: the selected row's help
+            }
         }
         w.kopen("rows", '{');
         w.ki("first", rows_first);
@@ -1843,6 +1854,11 @@ static int web_settings_json(char *out, int cap, int *status)
         ok = json_put(out, cap, &p, ",");
         const int m = ok ? g_wm->set_order(out + p, cap - p) : -1;
         ok = ok && m >= 0;
+        p += ok ? m : 0;
+    }
+    if (ok && g_wm && g_wm->set_data && hd_current_page(d, *g_m).view == HVW_SET) {   // the boxes of the tab the board has up
+        const int m = g_wm->set_data(g_m->set_tab(), out + p, cap - p);
+        ok = m >= 0;
         p += ok ? m : 0;
     }
     ok = ok && json_put(out, cap, &p, "}");

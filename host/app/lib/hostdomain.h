@@ -110,6 +110,7 @@ struct HostWebModel {
     void (*add_progress)(void (*cb)(uint32_t done, uint32_t total, void *ctx), void *ctx);   // the hash of an added core runs in slices: the page's job and the board's screen go on between them
     bool (*reg_select)(const char *rid);                                            // T360 D13: the board's own F5 cursor goes to the row (the page's click)
     int (*reg_live)(char *out, int cap);                                            // T360 D13: what the board's F5 shows now (its row, question, note, bar) as a JSON object
+    int (*set_data)(int tab, char *out, int cap);                                   // T360 D14: the data boxes of F8's tab that the board has up, as `,"data":{...}` (0: none, -1: no room)
     int (*set_order)(char *out, int cap);                                           // T360 D13: the rows of F8 per tab in the board's own order, the member "order" of the page's settings (-1: no room)
 };
 void hostapi_set_web_model(const HostWebModel *m);

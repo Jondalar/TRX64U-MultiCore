@@ -1219,7 +1219,8 @@ static int w_cfg_op(int op, const char *p, int entry, const char *a, const char 
 static bool w_set_tab(const char *f, int *tab) { if (!strcmp(f, "settings.ftp")) { *tab = 1; return true; } if (!strcmp(f, "settings.boot")) { *tab = 0; return true; } return false; }
 static const char *w_tab_title(int t) { static const char *n[] = { "Host menu", "Network", "Flash", "Registries", "Network drives" }; return n[t]; }
 static int w_set_order(char *out, int cap) { return snprintf(out, cap, "\"order\":[{\"div\":1,\"rows\":[{\"id\":\"settings.boot\"},{\"id\":\"settings.source#1\",\"name\":\"a/b\"}]}]"); }
-static const HostWebModel g_wmodel = { w_busy, w_open, w_close, w_is_open, w_json, w_roms, w_update, w_cfg_op, w_set_tab, w_tab_title, 0, 0, 0, w_set_order };
+static int w_set_data(int tab, char *out, int cap) { return snprintf(out, cap, ",\"data\":{\"tab\":%d,\"boxes\":[]}", tab); }
+static const HostWebModel g_wmodel = { w_busy, w_open, w_close, w_is_open, w_json, w_roms, w_update, w_cfg_op, w_set_tab, w_tab_title, 0, 0, 0, w_set_data, w_set_order };
 
 static void web_reg_sys()
 {
@@ -1294,6 +1295,7 @@ static void web_reg_sys()
         const size_t ftp = sj.find("\"id\":\"settings.ftp\"");
         CHECK(ftp != std::string::npos && sj.find("\"tab\":1", ftp) < sj.find("}", ftp));
         CHECK(sj.find("],\"order\":[{\"div\":1,\"rows\":[{\"id\":\"settings.boot\"},{\"id\":\"settings.source#1\"") != std::string::npos && sj.back() == '}');      // the board's own order follows the items
+        CHECK(sj.find("]}],\"data\":{\"tab\":") != std::string::npos && sj.back() == '}');      // T360 D14: the data boxes of the tab the board has up follow the order
     }
     // the bridge: the UI task reads directly; a network task queues and the pass answers; the settings list is the declaration with the model's values
     static char buf[32768];
