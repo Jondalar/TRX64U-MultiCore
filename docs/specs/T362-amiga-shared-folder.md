@@ -56,4 +56,8 @@ Proof: S2 to S6 host test with the driver's own requests, the window in simulati
 - Changed against D1: MiSTer's driver program is not used any more. It cannot take its volume away and waits for ever on a machine without the window. `handler.c` is written anew on MiSTer's
   requests (GPL-3.0, named in the NOTICE).
 - Needs SDK 0.8.2 (pull request open): "Create folder here" in the picker, the driver disk's file read-only, images made with amitools no longer hide HD1. With SDK 0.8.1 the rest works.
-- Not proven: the board; a 68000 with Workbench 2.1 or later; AmigaVision's whole image.
+- **Board, 2026-12-26 (Alex, Amiga 1200, 0.9.0-dev+ccb86384, Board Test page): PASS** for the driver disk's icon, Install, files in both directions without a reset, and
+  the volume after a reset. AmigaVision's whole image with the driver: PASS with the crop (T364).
+- Found in the same session and repaired (trx64-mc/amiga 324b65f): a hard disk changed in the menu kept the old disk's size in the gateware until the core was loaded
+  again ("Read 2 Error 173" from AmigaVision). The new bitstreams are not yet tested on the board.
+- Not proven: a 68000 with Workbench 2.1 or later.

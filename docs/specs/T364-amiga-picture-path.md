@@ -44,4 +44,5 @@ Proof: S1 to S3 benches against the 0.8.0 writer as reference; S4 the build; S5 
 - MiSTer's adjustment by keyboard in the menu (the file and AmigaVision's own tools make the records).
 
 ## 5. Built
-(open)
+- Built in trx64-mc/amiga, branch `shared-folder`. **Board, 2026-12-26 (Alex, Amiga 1200, Board Test page): PASS**: a game started from AmigaVision fills the screen's height.
+  The picture, the black area below it, interlace and the Amiga 500 were a PASS on 2026-12-25.
