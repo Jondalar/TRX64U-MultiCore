@@ -12,7 +12,23 @@ index eb19acaa8..2c588d091 100644
   * files, no html pages, no ESP32, no config reset, no protect_*.
   * The C64 Ultimate and the Ultimate 64 Elite II, on either FPGA: type 2 (XC7A50T) and type 3 (XC7A100T, T53 section 8); an unknown type writes nothing. A package holds a bitstream for
   * one part or both (TRXPKG03, trx_pkg.py) and writes the one of the running FPGA; with none for it nothing is written.
-@@ -1341,7 +1342,7 @@ static void cfw_seg_add_to(cfw_seg *segs, int *n, uint32_t *cursor, uint32_t len
+@@ -529,10 +530,12 @@
+         bool now_blank;
+         uint32_t after = sector_crc(fl, base, &now_blank);
+         if (!now_blank) {
+-            if (flash_touched || after != before) {             // the sector changed, but is not blank: something was written
+-                flash_touched = true;
++            if (flash_touched) {                                // the caller tries the whole step again, and says what the flash holds when that fails too
++                console_print(screen, "The erase at %06X did not take.\n", (unsigned)base);
++                return false;
+             }
+-            stop_write_protected(base);                         // else nothing changed at all: the chip ignored the erase
++            flash_touched = after != before;                    // unchanged: the chip ignored the erase
++            stop_write_protected(base);
+         }
+     }
+     flash_touched = true;
+@@ -1341,7 +1344,7 @@
  #define CORE_APP_ADDR  0x30000u         // cor_pack.py LARGE_APP_ADDR: load and entry of the application of a full bitstream
  #define CORE_IDCODE_50T 0x0362C093u     // cor_pack.py IDCODE_XC7A50T
  #define CORE_MAN_MAX   2048u            // the host reads at most this much manifest
@@ -21,16 +37,17 @@ index eb19acaa8..2c588d091 100644
  #define BOOT_ENTRIES   32               // bootcfg.h BOOT_MAX (T223 D1)
  #define BOOT_TEXT_MAX  (BOOT_ENTRIES * 200 + 128)   // a core= line is at most path 95 + name 47 + size, mtime and digest fields: under 200
  
-@@ -1661,6 +1662,8 @@ struct bundle_file {
+@@ -1661,6 +1664,9 @@
      bool is_cor;
      bool is_app;                  // a .u2a: an application every core reads, goes to <cores>/apps (#43, appindex.h APP_SHARED_FOLDER), is no boot entry
      bool is_reg;                  // T239.4.2 D9: registry.u2a, the host's registry app, and netdrives.u2a (T352 D1): go to REG_DIR on the flash drive, not to <cores>/apps
 +    bool is_src;                  // T512: <id>.source, the record of where the core <id>.cor came from: goes to <cores>/<id>/ beside nothing else, after that core is copied
++    bool fresh;                   // T512: the file on the card is not the one that was there before this install
 +    bool placed;                  // T512: a .cor that was copied (or was there) and has its folder: its record may follow
  };
  
  #define REG_DIR  "/Flash/trx"     // host/app/lib/regapp.h REGAPP_FILE
-@@ -1710,6 +1713,13 @@ static bool is_this_package(const char *dir, const char *name, uint64_t size)
+@@ -1710,6 +1716,13 @@
      return same;
  }
  
@@ -44,7 +61,7 @@ index eb19acaa8..2c588d091 100644
  static bool is_update_name(const char *n)
  {
      return !strncasecmp(n, "trx64host_update", 16) || !strncasecmp(n, "trx64_update", 12) || !strncasecmp(n, "trxbk", 5);
-@@ -1744,7 +1754,8 @@ static bool find_bundle(const char *dir, int depth, bool *found)
+@@ -1744,7 +1757,8 @@
          snprintf(bundle_dir, sizeof(bundle_dir), "%s", dir);
          for (int i = 0; i < ents.get_elements(); i++) {
              FileInfo *fi = ents[i];
@@ -54,21 +71,25 @@ index eb19acaa8..2c588d091 100644
                  fi->size == 0 || fi->size > 0xFFFFFFF0ull) {
                  continue;
              }
-@@ -1760,6 +1771,8 @@ static bool find_bundle(const char *dir, int depth, bool *found)
+@@ -1760,6 +1774,9 @@
              bundle[bundle_n].is_cor = ext_is(fi, "COR");
              bundle[bundle_n].is_app = ext_is(fi, "U2A");
              bundle[bundle_n].is_reg = ext_is(fi, "U2A") && (!strcasecmp(fi->lfname, REG_FILE) || !strcasecmp(fi->lfname, NDL_FILE));
 +            bundle[bundle_n].is_src = src;
 +            bundle[bundle_n].placed = false;
++            bundle[bundle_n].fresh = false;
              bundle_n++;
          }
          *found = true;
-@@ -2102,6 +2115,49 @@ static bool make_core_folder(const char *dir, const char *file)
+@@ -2100,6 +2117,53 @@
+         }
+     }
      return ok;
- }
- 
++}
++
 +// T512: the record <id>.source of the bundle goes to <cores>/<id>/<id>.source, for every <id>.cor that was copied above and has its folder (never for a core that was left out,
-+// for another part or that failed, so a record never stands for a file the card does not hold). A record that is on the card already is left as it is: it is the same one or the person's.
++// for another part or that failed, so a record never stands for a file the card does not hold). A record on the card stays when the .cor on the card was the bundle's file already; beside a .cor that was replaced it named
++// the file of before, perhaps of another registry, and the bundle's record takes its place.
 +static void copy_source_records(const char *cores)
 +{
 +    int written = 0, there = 0, failed = 0;
@@ -83,15 +104,16 @@ index eb19acaa8..2c588d091 100644
 +        char folder[112];
 +        snprintf(folder, sizeof(folder), "%s/%s", cores, want);
 +        strcat(want, ".cor");
-+        bool placed = false;
++        bool placed = false, fresh = false;
 +        for (int k = 0; k < bundle_n && !placed; k++) {
 +            placed = bundle[k].is_cor && bundle[k].placed && !strcasecmp(bundle[k].name, want);
++            fresh = placed && bundle[k].fresh;
 +        }
 +        if (!placed) {
 +            continue;
 +        }
 +        File *d = NULL;
-+        if (fm->fopen(folder, bundle[i].name, FA_READ, &d) == FR_OK) {
++        if (!fresh && fm->fopen(folder, bundle[i].name, FA_READ, &d) == FR_OK) {
 +            fm->fclose(d);
 +            there++;
 +            continue;
@@ -99,8 +121,10 @@ index eb19acaa8..2c588d091 100644
 +        char label[48];
 +        snprintf(label, sizeof(label), "Record %s", bundle[i].name);
 +        int r = copy_one(bundle_dir, folder, bundle[i].name, bundle[i].size, label);
-+        if (r >= 0) {
++        if (r > 0) {
 +            written++;
++        } else if (r == 0) {
++            there++;
 +        } else {
 +            failed++;
 +        }
@@ -108,12 +132,10 @@ index eb19acaa8..2c588d091 100644
 +    if (written || there || failed) {
 +        console_print(screen, "                                        \rSource records: %d written, %d there already, %d failed\n", written, there, failed);
 +    }
-+}
-+
+ }
+ 
  // false = the person cancelled (nothing is written to the flash yet)
- static bool install_cores(Flash *fl, uint32_t installed_axss)
- {
-@@ -2218,7 +2274,7 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
+@@ -2218,7 +2282,7 @@
      int copied = 0, same = 0, failed = 0;
      core_wrong_part = 0;
      for (int i = 0; i < bundle_n; i++) {
@@ -122,7 +144,15 @@ index eb19acaa8..2c588d091 100644
              continue;
          }
          char idt[16];
-@@ -2260,6 +2316,8 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
+@@ -2245,6 +2309,7 @@
+             to = apps;
+         }
+         int r = copy_one(bundle_dir, to, bundle[i].name, bundle[i].size, label);
++        bundle[i].fresh = r > 0;
+         if (r > 0) {
+             copied++;
+         } else if (r == 0) {
+@@ -2260,6 +2325,8 @@
          if (bundle[i].is_cor) {                              // T240 P3: every .cor is a core with a T148 folder; a vendor .cfw is none
              if (!make_core_folder(cores, bundle[i].name)) {
                  core_folders_failed++;
@@ -131,7 +161,7 @@ index eb19acaa8..2c588d091 100644
              }
              core_folders++;
          }
-@@ -2274,6 +2332,7 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
+@@ -2274,6 +2341,7 @@
      if (core_folders) {
          console_print(screen, "Core folders: %d, %d could not be made\n", core_folders, core_folders_failed);
      }

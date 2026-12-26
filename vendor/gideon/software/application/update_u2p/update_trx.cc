@@ -530,10 +530,12 @@ static bool erase_sector_of(Flash *fl, uint32_t page_addr)
         bool now_blank;
         uint32_t after = sector_crc(fl, base, &now_blank);
         if (!now_blank) {
-            if (flash_touched || after != before) {             // the sector changed, but is not blank: something was written
-                flash_touched = true;
+            if (flash_touched) {                                // the caller tries the whole step again, and says what the flash holds when that fails too
+                console_print(screen, "The erase at %06X did not take.\n", (unsigned)base);
+                return false;
             }
-            stop_write_protected(base);                         // else nothing changed at all: the chip ignored the erase
+            flash_touched = after != before;                    // unchanged: the chip ignored the erase
+            stop_write_protected(base);
         }
     }
     flash_touched = true;
@@ -1663,6 +1665,7 @@ struct bundle_file {
     bool is_app;                  // a .u2a: an application every core reads, goes to <cores>/apps (#43, appindex.h APP_SHARED_FOLDER), is no boot entry
     bool is_reg;                  // T239.4.2 D9: registry.u2a, the host's registry app, and netdrives.u2a (T352 D1): go to REG_DIR on the flash drive, not to <cores>/apps
     bool is_src;                  // T512: <id>.source, the record of where the core <id>.cor came from: goes to <cores>/<id>/ beside nothing else, after that core is copied
+    bool fresh;                   // T512: the file on the card is not the one that was there before this install
     bool placed;                  // T512: a .cor that was copied (or was there) and has its folder: its record may follow
 };
 
@@ -1773,6 +1776,7 @@ static bool find_bundle(const char *dir, int depth, bool *found)
             bundle[bundle_n].is_reg = ext_is(fi, "U2A") && (!strcasecmp(fi->lfname, REG_FILE) || !strcasecmp(fi->lfname, NDL_FILE));
             bundle[bundle_n].is_src = src;
             bundle[bundle_n].placed = false;
+            bundle[bundle_n].fresh = false;
             bundle_n++;
         }
         *found = true;
@@ -2116,7 +2120,8 @@ static bool make_core_folder(const char *dir, const char *file)
 }
 
 // T512: the record <id>.source of the bundle goes to <cores>/<id>/<id>.source, for every <id>.cor that was copied above and has its folder (never for a core that was left out,
-// for another part or that failed, so a record never stands for a file the card does not hold). A record that is on the card already is left as it is: it is the same one or the person's.
+// for another part or that failed, so a record never stands for a file the card does not hold). A record on the card stays when the .cor on the card was the bundle's file already; beside a .cor that was replaced it named
+// the file of before, perhaps of another registry, and the bundle's record takes its place.
 static void copy_source_records(const char *cores)
 {
     int written = 0, there = 0, failed = 0;
@@ -2131,15 +2136,16 @@ static void copy_source_records(const char *cores)
         char folder[112];
         snprintf(folder, sizeof(folder), "%s/%s", cores, want);
         strcat(want, ".cor");
-        bool placed = false;
+        bool placed = false, fresh = false;
         for (int k = 0; k < bundle_n && !placed; k++) {
             placed = bundle[k].is_cor && bundle[k].placed && !strcasecmp(bundle[k].name, want);
+            fresh = placed && bundle[k].fresh;
         }
         if (!placed) {
             continue;
         }
         File *d = NULL;
-        if (fm->fopen(folder, bundle[i].name, FA_READ, &d) == FR_OK) {
+        if (!fresh && fm->fopen(folder, bundle[i].name, FA_READ, &d) == FR_OK) {
             fm->fclose(d);
             there++;
             continue;
@@ -2147,8 +2153,10 @@ static void copy_source_records(const char *cores)
         char label[48];
         snprintf(label, sizeof(label), "Record %s", bundle[i].name);
         int r = copy_one(bundle_dir, folder, bundle[i].name, bundle[i].size, label);
-        if (r >= 0) {
+        if (r > 0) {
             written++;
+        } else if (r == 0) {
+            there++;
         } else {
             failed++;
         }
@@ -2301,6 +2309,7 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
             to = apps;
         }
         int r = copy_one(bundle_dir, to, bundle[i].name, bundle[i].size, label);
+        bundle[i].fresh = r > 0;
         if (r > 0) {
             copied++;
         } else if (r == 0) {

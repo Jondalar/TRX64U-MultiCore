@@ -33,7 +33,7 @@ repository, the installer and a copy by hand did not. Such a core shows `no sour
 | S5 | P1 | The release tool writes `<id>.source` in the form F5 writes, only beside a `.cor` that is the catalog's file; the form is the host's (read from `regclient.h` and `regclient.cc`) | `tools/test_release_add_cores.py`, `tools/test_make_release_mc.py` |
 | S6 | P2 | The registry's index gets `older` per core and part from the history of `cores/`, newest first, at most 8, never the current file, the file stays at 64 KiB or less | registry `tests/test_history.py` |
 | S7 | P4 | The four released clients (v0.3.5 to v0.3.8) run their own test unit with every entry of its index fixture carrying an `older` list: unchanged result | their `tests/hostapp/test_regclient.cc` against the changed fixture, §5 |
-| S8 | P1 | The installer copies `<id>.source` to `cores/<id>/` for each `.cor` it copied, not for a core it did not copy, and leaves a record that is there | board or ue2emu (Alex), §5 |
+| S8 | P1 | The installer copies `<id>.source` to `cores/<id>/` for each `.cor` it copied, not for a core it did not copy; leaves a record that is there when the `.cor` was the same file already, and replaces it with a `.cor` it replaced | board or ue2emu (Alex), §5 |
 | S9 | P3 | Pictures of F5: a card with a bundle core with record, an old release without record, an unknown file | ue2emu, §5 |
 
 ## §3 Decision
@@ -50,7 +50,7 @@ repository, the installer and a copy by hand did not. Such a core shows `no sour
   the rows are made again; the row shows the version of the file and `update` when the entry is newer. A file that is none: as before, no guess, nothing written. The version check of T347 D9 is gone (size decides what is read; the
   SHA-256 decides what is linked). `REGAPP_ABI` moved (`RcEntry`, `RegClient`).
 - **D4 The installer** (`tools/patches/gideon-app/0006-t512-installer-source-records.patch`, `update_trx.cc`): a `<id>.source` of at most 512 bytes beside the update file is listed with the bundle (`BUNDLE_MAX` 64 to 128: 44 cores, 44 records, the apps), and copied to `<cores>/<id>/` after
-  its `<id>.cor` was copied and its folder made; not for a core of the other FPGA, a failed copy or a core left out; a record that is on the card stays. The screen ends the step with `Source records: n written, m there already, k failed`.
+  its `<id>.cor` was copied and its folder made; not for a core of the other FPGA, a failed copy or a core left out; a record on the card stays when the `.cor` there was the bundle's file already, and is replaced with a `.cor` that was another file (review, 2026-12-26: it could name another registry). The screen ends the step with `Source records: n written, m there already, k failed`.
 - **D5 `tools/board_put.sh`** (the maintainer's overlay, side repository) copies `<id>.source` to `/SD/cores/<id>/`.
 
 ## §4 Out
@@ -83,4 +83,6 @@ Built 2026-12-25 on `t512-registry-link` (from `t53-100t-pkg`) and, for the regi
   `cores/beta/beta.source` is the record, `cores/gamma/` has none, `cores/alpha/alpha.source` is as it was. Pictures: Alpha `update`, Beta `update`, Gamma `no source` (the pictures are taken 30 s and 50 s after F5, so both show the end state).
   A first run with `--net user` reached the real registry (the emulator's NAT): its list replaced the made-up one (a read only); the script now runs without a network.
 - **Not checked:** the installer's run; a board; F5's picture before the comparison; the T360 web UI (it reads `regclient.h` too; its `RcEntry` use is by field).
-
+- **Review (2026-12-26, one independent read of the whole T363 code and of T53 for the 50T):** nothing that stops the pull request. Changed: a record is replaced with a `.cor` the installer replaced (D4); an over-long SHA-256 in `older` no longer
+  refuses the whole list; a removed source takes its earlier files with it; a link makes only the rows of its core again, not the whole list (a card with a whole release without records made about 44 full reads); an erase that did not take after
+  something was written goes back to the step's three attempts; the tests of the flash regions, of the bundle's records and of the update package run in the pipeline. Versions 0.3.9.
