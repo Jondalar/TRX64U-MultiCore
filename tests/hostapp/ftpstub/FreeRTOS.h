@@ -10,7 +10,8 @@ typedef void *TaskHandle_t;
 #define pdMS_TO_TICKS(x) (x)
 #define configMINIMAL_STACK_SIZE 1600
 #define PRIO_NETSERVICE 1
-#define portENTER_CRITICAL()
-#define portEXIT_CRITICAL()
+void ftp_test_critical(bool enter);       // test_ftpresume.cc: a mutex, two sessions run at once there
+#define portENTER_CRITICAL() ftp_test_critical(true)
+#define portEXIT_CRITICAL() ftp_test_critical(false)
 #define ENTER_SAFE_SECTION
 #define LEAVE_SAFE_SECTION

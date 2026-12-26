@@ -11,6 +11,11 @@
 #include <vector>
 #include <map>
 #include <deque>
+#include <functional>
+#include <mutex>
+#include <thread>
+#include <atomic>
+#include <unistd.h>
 #include "ftpd.h"
 #include "network_config.h"
 #include "rtc.h"
@@ -47,10 +52,17 @@ static int g_seek_calls;
 // faults
 static int64_t g_write_fail_after;      // bytes taken, then vfs_write returns -1; -1 = never
 static int64_t g_medium_room;           // bytes the medium takes over all, then vfs_write returns a short count; -1 = unlimited
-static bool g_sync_fail, g_close_fail, g_truncate_fail, g_seek_fail;
+static bool g_sync_fail, g_close_fail, g_truncate_fail, g_seek_fail, g_stat_fail, g_open_fail;
+static std::string g_ops;               // t: truncate, s: sync, w: write, in the order they came
+static std::string g_elsewhere;         // the host's copy: a file something else on the machine has open for writing
 static int64_t g_written_total;
 
 struct FH { FFile *f; uint64_t pos; bool wr; };
+
+// two sessions at once: the critical sections are a lock, and time runs 50 times faster
+static std::recursive_mutex g_crit;
+void ftp_test_critical(bool enter) { if (enter) g_crit.lock(); else g_crit.unlock(); }
+void vTaskDelay(TickType_t ms) { usleep(ms * 20); }
 
 vfs_t *vfs_openfs() { vfs_t *v = new vfs_t; v->path = 0; v->open_file = 0; return v; }
 void vfs_closefs(vfs_t *v) { delete v; }
@@ -60,7 +72,7 @@ vfs_file_t *vfs_open(vfs_t *fs, const char *name, const char *flags)
         return NULL;                    // the real one: one open file per session
     }
     std::string n = name;
-    if (flags[0] == 'r' && !g_fs.count(n)) {
+    if (g_open_fail || (flags[0] == 'r' && !g_fs.count(n))) {
         return NULL;
     }
     if (flags[0] == 'w') {
@@ -71,7 +83,7 @@ vfs_file_t *vfs_open(vfs_t *fs, const char *name, const char *flags)
     FH *h = new FH;
     h->f = &g_fs[n];
     h->pos = 0;
-    h->wr = flags[0] != 'r';
+    h->wr = flags[0] != 'r' || flags[1] == '+';
     vfs_file_t *f = new vfs_file_t;
     f->file = h;
     f->parent_fs = fs;
@@ -117,6 +129,7 @@ int vfs_write(const void *buffer, int chunks, int chunk_len, vfs_file_t *file)
 {
     FH *h = (FH *)file->file;
     int64_t len = (int64_t)chunks * chunk_len;
+    g_ops += 'w';
     if (g_write_fail_after >= 0 && g_written_total + len > g_write_fail_after) {
         int64_t ok = g_write_fail_after - g_written_total;
         if (ok > 0) {
@@ -165,10 +178,16 @@ int vfs_seek(vfs_file_t *file, uint64_t pos)
     file->eof = 0;
     return 0;
 }
-int vfs_sync(vfs_file_t *) { return g_sync_fail ? -1 : 0; }
+int vfs_sync(vfs_file_t *) { g_ops += 's'; return g_sync_fail ? -1 : 0; }
+uint64_t vfs_size(vfs_file_t *file) { FH *h = (FH *)file->file; return h->f->is_virtual ? h->f->virt : h->f->data.size(); }
+char *vfs_fullpath(vfs_t *, const char *name) { return strdup((std::string("/") + name).c_str()); }
+#ifndef VENDOR_VFS
+int vfs_open_elsewhere(vfs_t *, const char *name) { return !g_elsewhere.empty() && g_elsewhere == name; }
+#endif
 int vfs_truncate(vfs_file_t *file)
 {
     FH *h = (FH *)file->file;
+    g_ops += 't';
     if (g_truncate_fail) {
         return -1;
     }
@@ -184,7 +203,7 @@ int vfs_stat_dirent(vfs_dirent_t *, vfs_stat_t *) { return -1; }
 int vfs_stat(vfs_t *, const char *name, vfs_stat_t *st)
 {
     auto it = g_fs.find(name);
-    if (it == g_fs.end()) {
+    if (g_stat_fail || it == g_fs.end()) {
         return -1;
     }
     memset(st, 0, sizeof(*st));
@@ -196,10 +215,10 @@ int vfs_stat(vfs_t *, const char *name, vfs_stat_t *st)
 }
 int vfs_chdir(vfs_t *, const char *) { return 0; }
 char *vfs_getcwd(vfs_t *, void *, int) { return strdup("/"); }
-int vfs_rename(vfs_t *, const char *, const char *) { return -1; }
+int vfs_rename(vfs_t *, const char *a, const char *b) { if (!g_fs.count(a) || g_fs.count(b)) return -1; g_fs[b] = g_fs[a]; g_fs.erase(a); return 0; }
 int vfs_mkdir(vfs_t *, const char *, int) { return -1; }
 int vfs_rmdir(vfs_t *, const char *) { return -1; }
-int vfs_remove(vfs_t *, const char *) { return -1; }
+int vfs_remove(vfs_t *, const char *name) { return g_fs.erase(name) ? 0 : -1; }
 
 // ---- the fake sockets
 struct Sock {
@@ -210,8 +229,14 @@ struct Sock {
     bool break_after_in = false;        // when in is used up: an error (the client is gone) instead of the end of the data
     Bytes out;
     int64_t out_limit = -1;             // bytes send takes, then it fails; -1 = all
+    std::function<void()> hook;         // runs once, before the bytes from hook_at on are given
+    size_t hook_at = 0;
+    bool stall = false;                 // break_after_in in real (fast) time: the client is gone and says nothing
+    int slow_ms = 0;                    // before every piece of the data
+    std::atomic<int> polls{0};          // how often a stalled recv timed out
 };
-struct DataScript { Bytes in; size_t chunk; bool brk; int64_t out_limit; };
+struct DataScript { Bytes in; size_t chunk; bool brk; int64_t out_limit; std::function<void()> hook; size_t hook_at; bool stall; int slow_ms; };
+static bool g_control_gone;             // the client closed its control connection behind its last command
 static std::vector<Sock *> g_socks;
 static std::deque<DataScript> g_scripts;
 static std::vector<Sock *> g_data;      // the data connections of the run, in order
@@ -229,6 +254,7 @@ int accept(int, struct sockaddr *, socklen_t *)
     g_scripts.pop_front();
     Sock *s = new Sock;
     s->in = d.in; s->chunk = d.chunk; s->break_after_in = d.brk; s->out_limit = d.out_limit;
+    s->hook = d.hook; s->hook_at = d.hook_at; s->stall = d.stall; s->slow_ms = d.slow_ms;
     g_socks.push_back(s);
     g_data.push_back(s);
     return (int)g_socks.size() - 1;
@@ -245,10 +271,23 @@ ssize_t send(int fd, const void *buf, size_t len, int)
     s->out.insert(s->out.end(), (const uint8_t *)buf, (const uint8_t *)buf + len);
     return (ssize_t)len;
 }
-ssize_t recv(int fd, void *buf, size_t len, int)
+ssize_t recv(int fd, void *buf, size_t len, int flags)
 {
     Sock *s = g_socks[fd];
+    if (s->hook && s->inpos >= s->hook_at) {
+        std::function<void()> h = s->hook;
+        s->hook = nullptr;
+        h();
+    }
     if (s->inpos >= s->in.size()) {
+        if (s->control && (flags & MSG_PEEK) && !g_control_gone) {
+            errno = EAGAIN;
+            return -1;
+        }
+        if (s->stall) {
+            s->polls++;
+            vTaskDelay(500);
+        }
         if (s->break_after_in) {
             errno = EAGAIN;
             return -1;
@@ -258,8 +297,13 @@ ssize_t recv(int fd, void *buf, size_t len, int)
     size_t k = s->in.size() - s->inpos;
     if (k > len) k = len;
     if (k > s->chunk) k = s->chunk;
+    if (s->slow_ms) {
+        vTaskDelay(s->slow_ms);
+    }
     memcpy(buf, &s->in[s->inpos], k);
-    s->inpos += k;
+    if (!(flags & MSG_PEEK)) {
+        s->inpos += k;
+    }
     return (ssize_t)k;
 }
 int setsockopt(int, int, int, const void *, socklen_t) { return 0; }
@@ -268,8 +312,9 @@ int shutdown(int, int) { return 0; }
 int closesocket(int fd) { g_socks[fd]->open = false; return 0; }
 
 // ---- running a session
-static std::string g_replies;
-static std::string run(const std::vector<std::string> &cmds, std::vector<DataScript> data)
+static const uint32_t IP_A = 0x0100000a, IP_B = 0x0200000a;
+// open_files: how many files other sessions hold when this one ends (-1: not looked at)
+static std::string run(const std::vector<std::string> &cmds, std::vector<DataScript> data, uint32_t ip = IP_A, int open_files = 0)
 {
     Sock *c = new Sock;
     c->control = true;
@@ -283,15 +328,14 @@ static std::string run(const std::vector<std::string> &cmds, std::vector<DataScr
     g_scripts.clear();
     g_data.clear();
     for (const DataScript &d : data) g_scripts.push_back(d);
-    FTPDaemonThread *t = new FTPDaemonThread(fd, 0x0100000a, 1234);
+    FTPDaemonThread *t = new FTPDaemonThread(fd, ip, 1234);
     t->handle_connection();
     delete t;
-    CHECK(g_open_files == 0, "a file was left open after the session");
-    g_replies = std::string(c->out.begin(), c->out.end());
-    return g_replies;
+    CHECK(open_files < 0 || g_open_files == open_files, "a file was left open after the session");
+    return std::string(c->out.begin(), c->out.end());
 }
-static DataScript up(const Bytes &b, bool brk = false, size_t chunk = 1500) { return DataScript{ b, chunk, brk, -1 }; }
-static DataScript down(int64_t limit = -1) { return DataScript{ Bytes(), 1 << 30, false, limit }; }
+static DataScript up(const Bytes &b, bool brk = false, size_t chunk = 1500) { return DataScript{ b, chunk, brk, -1, nullptr, 0, false, 0 }; }
+static DataScript down(int64_t limit = -1) { return DataScript{ Bytes(), 1 << 30, false, limit, nullptr, 0, false, 0 }; }
 static bool has(const std::string &s, const char *x) { return s.find(x) != std::string::npos; }
 static std::vector<std::string> lines_of(const std::string &s)
 {
@@ -320,12 +364,14 @@ static void reset()
 {
     g_fs.clear();
     g_write_fail_after = -1; g_medium_room = -1; g_written_total = 0;
-    g_sync_fail = g_close_fail = g_truncate_fail = g_seek_fail = false;
+    g_sync_fail = g_close_fail = g_truncate_fail = g_seek_fail = g_stat_fail = g_open_fail = g_control_gone = false;
+    g_ops.clear(); g_elsewhere.clear(); g_data.clear();
     g_extended = false; g_seek_calls = 0; g_last_seek = 0;
 }
 
 int main()
 {
+    g_socks.reserve(100000);                    // two sessions run at once below: the list does not move
     ConfigStore store;
     networkConfig.cfg = &store;
     const size_t BUF = FTPD_DATA_BUFFER_SIZE;
@@ -574,6 +620,149 @@ int main()
         CHECK(has(r, "(705032704 bytes)"), "150 of a big resume: %s", r.c_str());
         r = run(sess({ "PASV", "REST 5000000001", "RETR b5" }), { down() });
         CHECK(last_line(r).compare(0, 3, "554") == 0, "REST beyond 5000000000: %s", last_line(r).c_str());
+    }
+
+    // ---- the review of 2026-12-26 (T367 §5, F1-F9)
+    auto code = [](const std::string &r) { return last_line(r).substr(0, 3); };
+    auto cat = [](Bytes a, const Bytes &b) { a.insert(a.end(), b.begin(), b.end()); return a; };
+
+    // S12 (F1): APPE never empties a file: not when the file system cannot say whether it is there, not when it cannot open it; it continues at the size the opened file has
+    {
+        const Bytes old = pattern(5000, 5), nw = pattern(700, 6), other = pattern(300, 7);
+        reset();
+        g_fs["f"].data = old;
+        g_stat_fail = true;
+        std::string r = run(sess({ "PASV", "APPE f" }), { up(nw) });
+        CHECK(code(r) == "226" && g_fs["f"].data == cat(old, nw), "APPE with a failing stat: %s size %zu", last_line(r).c_str(), g_fs["f"].data.size());
+        reset();
+        g_fs["f"].data = old;
+        g_open_fail = true;
+        r = run(sess({ "PASV", "APPE f" }), { up(nw) });
+        CHECK(code(r) == "452" && g_fs["f"].data == old, "APPE with a failing open: %s size %zu", last_line(r).c_str(), g_fs["f"].data.size());
+        reset();
+        g_fs["f"].data = old;
+        DataScript d = up(nw);
+        d.hook = [&] { g_fs["f"].data = cat(g_fs["f"].data, other); };
+        r = run(sess({ "PASV", "APPE f" }), { d });
+        CHECK(code(r) == "226" && g_fs["f"].data == cat(cat(old, other), nw), "APPE after the file grew: size %zu", g_fs["f"].data.size());
+    }
+
+    // S13 (F2): one writer per file. Another client is refused at once, whatever it wants of the file; the upload that runs is whole
+    {
+        reset();
+        g_fs["g"].data = pattern(10, 1);
+        DataScript d = up(payload);
+        d.hook_at = 9000;
+        d.hook = [&] {
+            std::string r = run(sess({ "PASV", "STOR F" }), { up(pattern(50, 9)) }, IP_B, 1);
+            CHECK(code(r) == "450" && g_scripts.size() == 1, "a second STOR (other case) of an open upload: %s", last_line(r).c_str());
+            r = run(sess({ "PASV", "REST 3", "STOR f" }), { up(pattern(50, 9)) }, IP_B, 1);
+            CHECK(code(r) == "450", "REST and STOR of an open upload: %s", last_line(r).c_str());
+            r = run(sess({ "PASV", "APPE f" }), { up(pattern(50, 9)) }, IP_B, 1);
+            CHECK(code(r) == "450", "APPE of an open upload: %s", last_line(r).c_str());
+            r = run(sess({ "DELE f" }), {}, IP_B, 1);
+            CHECK(code(r) == "450" && g_fs.count("f"), "DELE of an open upload: %s", last_line(r).c_str());
+            r = run(sess({ "RNFR f" }), {}, IP_B, 1);
+            CHECK(code(r) == "450", "RNFR of an open upload: %s", last_line(r).c_str());
+            r = run(sess({ "RNFR g", "RNTO f" }), {}, IP_B, 1);
+            CHECK(code(r) == "450" && g_fs.count("g"), "RNTO onto an open upload: %s", last_line(r).c_str());
+            r = run(sess({ "SIZE f" }), {}, IP_B, 1);
+            CHECK(code(r) == "450", "SIZE of an open upload: %s", last_line(r).c_str());
+            r = run(sess({ "PASV", "STOR h" }), { up(pattern(50, 9)) }, IP_B, 1);
+            CHECK(code(r) == "226" && g_fs["h"].data == pattern(50, 9), "another file is not refused: %s", last_line(r).c_str());
+        };
+        std::string r = run(sess({ "PASV", "STOR f" }), { d });
+        CHECK(code(r) == "226" && g_fs["f"].data == payload, "the upload under the refused ones: %s size %zu", last_line(r).c_str(), g_fs["f"].data.size());
+        r = run(sess({ "RNFR f", "RNTO f2", "DELE g" }), {}, IP_B);
+        CHECK(code(r) == "250" && g_fs["f2"].data == payload && !g_fs.count("g") && !g_fs.count("f"), "rename and delete after the upload: %s", last_line(r).c_str());
+        r = run(sess({ "PASV", "STOR f2" }), { up(pattern(50, 9)) }, IP_B);
+        CHECK(code(r) == "226", "the claim is gone with the upload: %s", last_line(r).c_str());
+    }
+    // the client that comes back: its dead upload ends early, SIZE and the resume wait for that and the file is whole. A living upload is not ended.
+    for (int by_appe = 0; by_appe < 2; by_appe++) {
+        reset();
+        const size_t p = 9000;
+        DataScript d = up(sub(payload, 0, p), true);
+        d.stall = true;
+        std::string ra;
+        std::thread a([&] { ra = run(sess({ "PASV", "STOR f" }), { d }, IP_A, -1); });
+        while (g_data.empty() || !g_data[0]->polls) usleep(200);
+        Sock *dead = g_data[0];
+        std::string r = run(sess({ "SIZE f" }), {}, IP_A, -1);
+        CHECK(last_line(r) == "213 9000", "SIZE of the client that came back: %s", last_line(r).c_str());
+        r = run(sess(by_appe ? std::vector<std::string>{ "PASV", "APPE f" } : std::vector<std::string>{ "REST 9000", "PASV", "STOR f" }), { up(sub(payload, p, L)) }, IP_A, -1);
+        a.join();
+        CHECK(code(r) == "226" && g_fs["f"].data == payload, "the resume after the reconnect: %s size %zu", last_line(r).c_str(), g_fs["f"].data.size());
+        CHECK(code(ra) == "426" && dead->polls < 10, "the dead upload: %s after %d timeouts of 0.5 s (10 without the reconnect)", last_line(ra).c_str(), (int)dead->polls);
+    }
+    {
+        reset();
+        DataScript d = up(payload, false, 100);                    // 259 pieces, one every 200 ms
+        d.slow_ms = 200;
+        std::string ra;
+        std::atomic<bool> done{false};
+        std::thread a([&] { ra = run(sess({ "PASV", "STOR f" }), { d }, IP_A, -1); done = true; });
+        while (g_data.empty() || g_data[0]->inpos < 500) usleep(200);
+        std::string r = run(sess({ "PASV", "STOR f" }), { up(pattern(50, 9)) }, IP_A, -1);
+        CHECK(code(r) == "450" && !done, "a second upload of the same client beside a living one: %s", last_line(r).c_str());
+        a.join();
+        CHECK(code(ra) == "226" && g_fs["f"].data == payload, "the living upload: %s size %zu", last_line(ra).c_str(), g_fs["f"].data.size());
+    }
+#ifndef VENDOR_VFS
+    {
+        reset();
+        g_fs["f"].data = payload;
+        g_elsewhere = "f";
+        std::string r = run(sess({ "PASV", "STOR f", "DELE f", "SIZE f" }), { up(pattern(50, 9)) });
+        std::vector<std::string> v = lines_of(r);
+        CHECK(v.size() >= 3 && v[v.size() - 3].substr(0, 3) == "450" && v[v.size() - 2].substr(0, 3) == "450" && code(r) == "213" && g_fs["f"].data == payload,
+              "a file something else on the machine writes: %s", r.c_str());
+    }
+#endif
+
+    // S14 (F5): a command the server does not know leaves REST in force
+    {
+        reset();
+        g_fs["f"].data = payload;
+        std::string r = run(sess({ "REST 40", "EPSV", "PASV", "RETR f" }), { down() });
+        CHECK(has(r, "502") && g_data[0]->out == sub(payload, 40, L), "REST, EPSV (502), PASV, RETR: %zu bytes", g_data[0]->out.size());
+    }
+
+    // S15 (F6): the client is gone before its first byte (both connections closed): nothing is emptied and nothing made
+    {
+        for (const char *rest : { "NOOP", "REST 40" }) {
+            reset();
+            g_fs["f"].data = payload;
+            g_control_gone = true;
+            std::string r = run(sess({ "PASV", rest, "STOR f" }), { up(Bytes()) });
+            CHECK(code(r) == "426" && g_fs["f"].data == payload, "%s, STOR of a client that is gone: %s size %zu", rest, last_line(r).c_str(), g_fs["f"].data.size());
+            r = run(sess({ "PASV", "STOR n" }), { up(Bytes()) });
+            CHECK(code(r) == "426" && !g_fs.count("n"), "a new file of a client that is gone: %s", last_line(r).c_str());
+        }
+    }
+
+    // S17 (F8, F9): the cut reaches the medium before the first new byte; the position is compared with the file as it is when it is opened
+    {
+        reset();
+        g_fs["f"].data = pattern(300, 1);
+        std::string r = run(sess({ "PASV", "REST 100", "STOR f" }), { up(pattern(50, 9)) });
+        CHECK(code(r) == "226" && g_ops == "tsws", "truncate, sync, write, sync: '%s'", g_ops.c_str());
+        reset();
+        g_fs["f"].data = pattern(300, 1);
+        g_sync_fail = true;
+        r = run(sess({ "PASV", "REST 100", "STOR f" }), { up(pattern(50, 9)) });
+        CHECK(code(r) == "452" && g_ops == "ts", "a failed sync after the cut: %s, '%s'", last_line(r).c_str(), g_ops.c_str());
+        reset();
+        g_fs["f"].data = pattern(300, 1);
+        DataScript d = up(pattern(50, 9));
+        d.hook = [&] { g_fs["f"].data.resize(60); };
+        r = run(sess({ "PASV", "REST 100", "STOR f" }), { d });
+        CHECK(code(r) == "452" && !g_extended && g_fs["f"].data == sub(pattern(300, 1), 0, 60), "the file became shorter than REST: %s size %zu", last_line(r).c_str(), g_fs["f"].data.size());
+        reset();
+        g_fs["f"].data = pattern(300, 1);
+        d.hook = [&] { g_fs.erase("f"); };
+        r = run(sess({ "PASV", "REST 100", "STOR f" }), { d });
+        CHECK(code(r) == "452" && !g_fs.count("f"), "the file went away after REST: %s", last_line(r).c_str());
     }
 
     printf("%d checks, %d failed\n", g_checks, g_fail);

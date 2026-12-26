@@ -12,6 +12,7 @@ import random
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -74,10 +75,14 @@ def run(port, out):
         return f
 
     def size(f, n):
-        try:
-            return int(f.sendcmd("SIZE " + n).split()[1])
-        except ftplib.error_perm:
-            return None
+        for _ in range(5):
+            try:
+                return int(f.sendcmd("SIZE " + n).split()[1])
+            except ftplib.error_temp:       # 450: an upload of this file still receives
+                pass
+            except ftplib.error_perm:
+                return None
+        return None
 
     def expect(name, b):
         open(os.path.join(exp, name), "wb").write(b)
@@ -165,6 +170,57 @@ def run(port, out):
     f.storbinary("APPE N.BIN", io.BytesIO(A[:3000]))
     check(size(f, "N.BIN") == len(B) + 3000, "APPE on a missing file, then on it: size %s" % size(f, "N.BIN"))
     expect("N.BIN", B + A[:3000])
+
+    # one writer per file: a second session on an upload that receives is refused, whatever it wants of the file, and the upload is whole
+    up = ftp()
+    conn = up.transfercmd("STOR LIVE.BIN")
+    stop = threading.Event()
+
+    def feed():
+        k = 0
+        while k < len(A):
+            conn.sendall(A[k:k + 2000])
+            k += 2000
+            if not stop.is_set():
+                time.sleep(0.05)
+        conn.close()
+    t = threading.Thread(target=feed)
+    t.start()
+    time.sleep(0.5)
+    for name, act in (("SIZE", lambda: f.sendcmd("SIZE LIVE.BIN")), ("STOR", lambda: f.storbinary("STOR LIVE.BIN", io.BytesIO(B))),
+                      ("STOR after REST", lambda: f.storbinary("STOR LIVE.BIN", io.BytesIO(B), rest=10)), ("APPE", lambda: f.storbinary("APPE live.bin", io.BytesIO(B))),
+                      ("DELE", lambda: f.delete("LIVE.BIN")), ("RNFR", lambda: f.sendcmd("RNFR LIVE.BIN"))):
+        try:
+            r = act()
+            check(False, "%s of a file that is being uploaded was answered %s" % (name, r))
+        except ftplib.error_temp as e:
+            check(str(e).startswith("450") and t.is_alive(), "%s of a file that is being uploaded: %s" % (name, e))
+    stop.set()
+    t.join()
+    r = up.voidresp()
+    check(r.startswith("226") and size(f, "LIVE.BIN") == len(A), "the upload under the refused commands is whole: %s, size %s" % (r, size(f, "LIVE.BIN")))
+    expect("LIVE.BIN", A)
+    up.quit()
+
+    # the reconnect: a client that is gone without a word (its sockets stay open and silent here) and comes back with a new session
+    for name, resume in (("BACK1.BIN", "STOR"), ("BACK2.BIN", "APPE")):
+        old = ftp()
+        oldconn = old.transfercmd("STOR " + name)
+        oldconn.sendall(A[:200000])
+        time.sleep(1)
+        t0 = time.time()
+        n = size(f, name)
+        f.storbinary("%s %s" % (resume, name), io.BytesIO(A[n or 0:]), rest=n if resume == "STOR" else None)
+        dt = time.time() - t0
+        check(n == 200000 and size(f, name) == len(A), "%s after the reconnect continues at %s, size %s, SIZE and upload %.1f s" % (resume, n, size(f, name), dt))
+        expect(name, A)
+        try:
+            r = old.voidresp()
+            check(False, "the old session was answered %s" % r)
+        except ftplib.error_temp as e:
+            check(str(e).startswith("426"), "the old session: %s" % e)
+        oldconn.close()
+        old.close()
     f.quit()
 
 

@@ -19,6 +19,7 @@ typedef struct { uint32_t addr; } ip_addr_t;
 #define SO_SNDTIMEO 3
 #define SO_REUSEADDR 4
 #define SO_KEEPALIVE 5
+#define MSG_PEEK 1
 #define htons(x) ((uint16_t)(x))
 extern "C" {
 int socket(int, int, int);

@@ -2,7 +2,7 @@
 # T367 S11: the FTP server resumes, with a real client. The host application image (hostapp_emu.elf) runs in ue2emu with --net user: the control port 21 and the
 # passive data ports 51000-51199 (the server counts up from 51000, one per PASV) are forwarded to the Mac, an empty FAT16 SD card is the medium. tests/hostapp/emu_t367.py
 # runs curl -C - for a broken download and a broken upload, curl -a, and raw commands (STOR after REST n over a longer file: FatFs f_lseek and f_truncate; REST beyond the size;
-# REST kept over PASV; RETR from cluster and buffer edges; APPE); after the emulator is stopped the card image is read back and every file compared byte by byte.
+# REST kept over PASV; RETR from cluster and buffer edges; APPE; a second session on an open upload; the client that comes back while its old upload is still open); after the emulator is stopped the card image is read back and every file compared byte by byte.
 #
 #   tests/hostapp/emu_t367.sh <images dir> <out dir>        (<images dir>: hostapp_emu.elf, as tools/dev.sh emu copies it)
 # Exit 0 = PASS, 1 = FAIL, 77 = nothing to run with, or an emulator built without --net user (said out loud).
@@ -62,5 +62,5 @@ if [ "$crc" = 0 ] || [ -d "$out/exp" ]; then
     python3 -I "$HERE/emu_t367.py" check "$out/sd.img" "$out" 2>&1 | tee -a "$out/summary.txt"; rc2=${PIPESTATUS[0]}
 fi
 rm -rf "$w"
-if [ "$crc" = 0 ] && [ "$rc2" = 0 ]; then say "PASS T367 S11: curl -C - (download, upload), curl -a, STOR after REST over a longer file, REST beyond the size, APPE, with the card read back byte by byte"; exit 0; fi
+if [ "$crc" = 0 ] && [ "$rc2" = 0 ]; then say "PASS T367 S11: curl -C - (download, upload), curl -a, STOR after REST over a longer file, REST beyond the size, APPE, one writer per file, the reconnect, with the card read back byte by byte"; exit 0; fi
 say "FAIL T367 S11: client rc $crc, card check rc $rc2 (see $out/client.log, $out/run.log)"; exit 1
