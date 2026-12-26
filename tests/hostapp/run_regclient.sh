@@ -10,6 +10,7 @@ H="$ROOT/host/app/lib"; HB="$ROOT/coreapp/src"; A="$ROOT/apps/registry/src"
 T="${1:-}"
 if [ -z "$T" ]; then T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT; fi
 mkdir -p "$T"
+ulimit -s 32768        # the test's main holds one client per scenario (T374: the 8 MB of the default are full)
 python3 -I - "$T" "$ROOT" <<'PY'
 import os, sys
 t, root = sys.argv[1], sys.argv[2]
@@ -26,14 +27,28 @@ open(t + "/a2.cor", "wb").write(pk("0.2.0", ))
 open(t + "/hooks.cor", "wb").write(pk("0.3.0", pre=b'[[step]]\nop = "mkdir"\npath = "data"\n', post=b'[[step]]\nop = "rm"\npath = "tmp"\n'))
 open(t + "/big.cor", "wb").write(C.pack_large("regbig", "Registry big core", "0.1.0", bit, bytes((i * 5 + 3) & 0xFF for i in range(300001)), icon=icon))   # T347 D9: several slices of RC_LINK_SLICE
 open(t + "/host.bin", "wb").write(bytes((i * 11) & 0xFF for i in range(7777)))
+# T374: a maker's zip, made up: the file for this machine lies behind one for another
+import random, zipfile
+r = random.Random(374)
+fw = bytes(r.randrange(40) for _ in range(150000)) + b"made up firmware " * 5000
+open(t + "/fw.bin", "wb").write(fw)
+with zipfile.ZipFile(t + "/fw.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("update.u64", bytes(r.randrange(256) for _ in range(30000)))
+    z.writestr("update.cfw", fw)
+    z.writestr("update.ue2", fw[36:])
+    i = z.getinfo("update.cfw")
+z = open(t + "/fw.zip", "rb").read()
+open(t + "/fw.txt", "w").write("%d %d %d" % (i.header_offset + 30 + z[i.header_offset + 26] + z[i.header_offset + 28], i.compress_size, i.file_size))
 PY
 cp "$ROOT/tests/hostapp/regindex-t50.json" "$T/"
 # regapp.cc (the app's entry and its table) is linked as it is; its libc (regapp_libc.cc, the board's) is the test's stub
 SRCS=("$A/regclient.cc" "$A/regapp.cc" "$HB/fileops.cc" "$HB/bootcfg.cc" "$HB/cor.cc")
+MZ="$ROOT/apps/miniz/src"          # T374: the inflater of a maker's zip
 build() {   # out, regclient.cc
     local list=("$2" "${SRCS[@]:1}")
     [ -f "$T/sha256.o" ] || cc -c -w -I"$H" -I"$HB" -o "$T/sha256.o" "$HB/sha256.c"
-    c++ -std=gnu++11 -Wall -Wno-unused-function -I"$H" -I"$HB" -o "$1" "$ROOT/tests/hostapp/test_regclient.cc" "${list[@]}" "$T/sha256.o" 2>&1 | head -40
+    [ -f "$T/tinfl.o" ] || cc -c -w -I"$MZ" -o "$T/tinfl.o" "$MZ/miniz_tinfl.c"
+    c++ -std=gnu++11 -Wall -Wno-unused-function -I"$H" -I"$HB" -I"$MZ" -o "$1" "$ROOT/tests/hostapp/test_regclient.cc" "${list[@]}" "$T/sha256.o" "$T/tinfl.o" 2>&1 | head -40
 }
 build "$T/test_regclient" "$A/regclient.cc"
 "$T/test_regclient" "$T" | tee "$T/regclient.log" | tail -20

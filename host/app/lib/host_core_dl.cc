@@ -81,6 +81,10 @@ int prog_cb(void *, uint32_t done, uint32_t total)
 {
     g_pdone = done;
     g_ptotal = total;
+    if (g_w.all) {                                                 // T374: a firmware's three steps under one bar
+        g_pdone = g_w.base + done;
+        g_ptotal = g_w.all;
+    }
     const uint32_t t = now();
     if (done == 0 || done >= total || t - g_pdrawn >= 150) {      // a frame costs more than a chunk: at most every 150 ms, the first and the last always
         paint();
@@ -445,7 +449,7 @@ void help_of(int row, char *h, int n)
         return;
     }
     const RcEntry &e = g_rc->entry_of(row);
-    const char *reg = g_rc->source(e.src).name;
+    const char *reg = e.fw ? e.site : g_rc->source(e.src).name;     // T374: a firmware comes from its maker's site
     for (int i = 0; r.mark == RCM_UPDATE && i < g_nfailed; i++) {   // T328 D21: the reason of the last U
         if (!strcmp(g_failed[i].id, e.id)) {
             snprintf(h, (size_t)n, "Not updated by U: %s. RETURN or I tries again; its folder (ROMs, saves, configs) stays.", g_failed[i].why);
@@ -463,9 +467,11 @@ void help_of(int row, char *h, int n)
     } else if (r.mark == RCM_INSTALLED) {
         snprintf(h, (size_t)n, "Installed %s on %s from %s. DEL removes it; its folder (ROMs, saves, configs) stays.", r.installed[0] ? r.installed : e.version, r.medium, reg);
     } else if (r.mark == RCM_NOSOURCE) {
-        snprintf(h, (size_t)n, "On %s without a source. RETURN or I binds it to %s: the .cor is replaced by %s, its folder stays.", r.medium, reg, e.version);
+        snprintf(h, (size_t)n, e.fw ? "On %s without a source. RETURN or I binds it to %s and makes it anew from version %s." : "On %s without a source. RETURN or I binds it to %s: the .cor is replaced by %s, its folder stays.", r.medium, reg, e.version);
     } else if (r.flags & RCF_OTHER_SOURCE) {
         snprintf(h, (size_t)n, "Installed on %s from another registry: %s does not replace it.", r.medium, reg);
+    } else if (e.fw) {
+        snprintf(h, (size_t)n, "The official firmware from %s. RETURN or I downloads it, makes a .cor of it and adds it to the boot menu; D leaves the boot menu as it is.", e.site);
     } else {
         snprintf(h, (size_t)n, "%s%s. RETURN or I installs it and adds it to the boot menu; D only downloads it to the core folder.", r.mark == RCM_TEST ? "A test entry from " : "From ", reg);
     }
@@ -591,6 +597,10 @@ static void overlay(HcDlView *v)
         if (g_pn) {
             snprintf(v->pstep, sizeof(v->pstep), "core %d of %d", g_pk, g_pn);
         }
+        if (w.all) {                                               // T374: the step is named; the bar runs over all three
+            const size_t k = strlen(v->pstep);
+            snprintf(v->pstep + k, sizeof(v->pstep) - k, "%sstep %d of 3", k ? ", " : "", w.step == RCS_MAKE ? 3 : w.step == RCS_UNPACK ? 2 : 1);
+        }
     } else {
         copy(v->ptitle, sizeof(v->ptitle), "Reading the registries");
         if (w.nsrc > 1) {                                          // T356 D4: the step and the name; the one registry of a single read is named by the line above
@@ -600,6 +610,10 @@ static void overlay(HcDlView *v)
     char a[24], b[24];
     if (g_stop) {
         copy(v->pwhat, sizeof(v->pwhat), "Stopping ...");
+    } else if (g_busy && w.step == RCS_UNPACK) {
+        copy(v->pwhat, sizeof(v->pwhat), "Unpacking the file for this machine");
+    } else if (g_busy && w.step == RCS_MAKE) {
+        copy(v->pwhat, sizeof(v->pwhat), "Making the .cor for the boot menu");
     } else if (g_busy && w.attempt > 1) {                          // T239.4.2 D13: a try after the first resumes where the file broke off
         group(a, sizeof(a), w.from);
         if (w.from) {
@@ -618,14 +632,16 @@ static void overlay(HcDlView *v)
     }
     // T356 D1, D5: the bytes and the bar of a download only while its file is received (the connection is made: "Receiving from <host>"); a read of the registries has none
     // (its bytes are the index files', too short for a percentage, T356 section 1 P3); a try that resumes shows its bytes in its text and its bar comes back at them
-    if (!g_busy || w.step != RCS_FILE || !w.host[0] || g_stop) {
+    if (!g_busy || (w.step != RCS_FILE && w.step != RCS_UNPACK && w.step != RCS_MAKE) || !w.host[0] || g_stop) {
         return;
     }
     group(a, sizeof(a), done);
     if (total) {
         v->pbar = true;
         group(b, sizeof(b), total);
-        snprintf(v->pbytes, sizeof(v->pbytes), "%s of %s bytes", a, b);
+        if (!w.all) {                                              // T374: over three steps the bytes of one say nothing beside the bar's percentage
+            snprintf(v->pbytes, sizeof(v->pbytes), "%s of %s bytes", a, b);
+        }
         const unsigned pct = (unsigned)((uint64_t)done * 100 / total);
         snprintf(v->ppct, sizeof(v->ppct), "%u %s", pct > 100 ? 100 : pct, "%");   // the firmware's printf has no %% (it prints both)
         v->pval = (int)(done / 1024);
@@ -728,7 +744,7 @@ void hc_dl_view(HcDlView *v)
             if (!o.host && r.mark == RCM_NOSOURCE) {
                 copy(o.reg, sizeof(o.reg), r.origin[0] ? r.origin : "-");
             } else {
-                copy(o.reg, sizeof(o.reg), g_rc->source(e.src).name);
+                copy(o.reg, sizeof(o.reg), e.fw ? e.site : g_rc->source(e.src).name);
             }
         } else {                                                   // T328 D19: the .cor's name and version, the registry its record names
             const RcLoose &l = g_rc->loose_of(i);
@@ -1175,6 +1191,7 @@ int hc_dl_web_json(char *out, int cap)
                  json_put_string(out, cap, &p, mark_text(r.mark)) && json_put(out, cap, &p, ",\"version\":") && json_put_string(out, cap, &p, e ? g_rc->entry_of(i).version : "") &&
                  json_put(out, cap, &p, ",\"installed\":") && json_put_string(out, cap, &p, r.installed) && json_put(out, cap, &p, ",\"medium\":") && json_put_string(out, cap, &p, r.medium) &&
                  json_put(out, cap, &p, ",\"src\":%d,\"origin\":", e ? g_rc->entry_of(i).src : -1) && json_put_string(out, cap, &p, e ? r.origin : g_rc->loose_of(i).source) &&
+                 json_put(out, cap, &p, ",\"site\":") && json_put_string(out, cap, &p, e ? g_rc->entry_of(i).site : "") &&
                  json_put(out, cap, &p, ",\"size\":%u,\"flags\":%u", e ? (unsigned)g_rc->entry_of(i).size : 0u, r.flags) &&
                  json_put(out, cap, &p, ",\"failed\":") && json_put_string(out, cap, &p, fail) && json_put(out, cap, &p, "}");
         }

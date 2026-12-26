@@ -5960,6 +5960,7 @@ static void dlfh_init(void)
 {
     static const HcDlEnv de = { dl_paint, dl_abort, dl_update_txu, dl_media, dl_now, dl_spawn, dl_when, dl_menu_changed, 0, dl_locked };
     hc_dl_init(&de);
+    hc_convert_bind(&convert_env);                               // T374: F5 makes a .cor of a maker's firmware with P's converter
     static const HcFhEnv fe = { fh_progress, fh_abort, 0 };
     hc_fh_init(&fe);
 }

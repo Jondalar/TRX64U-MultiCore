@@ -7,7 +7,7 @@
 The sources stay apart (index.html, style.css, client.js, pages.js, app.js, brand.ttf). The page is ONE document: the style, the font (as a data URI) and the script (the three
 modules as one) are written into index.html, so a browser needs one request. The generator computes the SHA-256 of the script and of the style and writes the Content-Security-Policy
 that names exactly those two (WEBUI_PKG_CSP); gzip level 9 with no time stamp, one array, a version of the first 8 hex digits of the SHA-256 over the sources. The document is
-served at "/" and is at most 32 KB packed (D8). --check compares the unpacked document and the policy, not the packed bytes, so a different zlib on another machine does not make lint red.
+served at "/" and is at most 60 KB packed (D8, D29). --check compares the unpacked document and the policy, not the packed bytes, so a different zlib on another machine does not make lint red.
 """
 import base64
 import gzip
@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "app", "lib", "webui_pkg.inc")
 SRC = ["index.html", "style.css", "client.js", "pages.js", "app.js", "brand.ttf"]
 MAX_FILES = 16
-MAX_PACKED = 32 * 1024
+MAX_PACKED = 60 * 1024
 INDEX_TYPE = "text/html; charset=utf-8"
 
 
