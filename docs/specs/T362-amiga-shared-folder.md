@@ -59,5 +59,6 @@ Proof: S2 to S6 host test with the driver's own requests, the window in simulati
 - **Board, 2026-12-26 (Alex, Amiga 1200, 0.9.0-dev+ccb86384, Board Test page): PASS** for the driver disk's icon, Install, files in both directions without a reset, and
   the volume after a reset. AmigaVision's whole image with the driver: PASS with the crop (T364).
 - Found in the same session and repaired (trx64-mc/amiga 324b65f): a hard disk changed in the menu kept the old disk's size in the gateware until the core was loaded
-  again ("Read 2 Error 173" from AmigaVision). The new bitstreams are not yet tested on the board.
+  again ("Read 2 Error 173" from AmigaVision). Board, 2026-12-26, 324b65f2 with SDK 0.8.2 (Alex, translated): "Amiga works!"; the disk
+  change by hand is not ticked as a step of its own.
 - Not proven: a 68000 with Workbench 2.1 or later.
