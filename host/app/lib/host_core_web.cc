@@ -7,6 +7,7 @@
 #include "host_core_rows.h"
 #include "host_core_dl.h"
 #include "host_core_nd.h"
+#include "host_core_fh.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
