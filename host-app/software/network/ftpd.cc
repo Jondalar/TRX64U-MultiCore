@@ -1066,6 +1066,11 @@ void FTPDaemonThread::dispatch_command(char *text, int length)
     else
         pt = &text[strlen(cmd) + 1];
 
+    // the commands a client sends between REST and the transfer to set the data connection up do not cancel it
+    if (ftpd_cmd->func == &FTPDaemonThread::cmd_pasv || ftpd_cmd->func == &FTPDaemonThread::cmd_port || ftpd_cmd->func == &FTPDaemonThread::cmd_type) {
+        rest_pos = rest_now;
+    }
+
     if (ftpd_cmd->func) {
         // this->*ftpd_cmd->func(pt);
         // func = ftpd_cmd->func;

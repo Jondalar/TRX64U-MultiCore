@@ -172,7 +172,7 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/network/config/arch/sys_arch.h` | `software/network/config/arch/sys_arch.h` | 327f6b96b573 |
 | `software/network/config/lwipopts.h` | `software/network/config/lwipopts.h` | ecab05ea065a (MODIFIED: T352 step 2: TCP_WND 10 x TCP_MSS (14,600 bytes, was 7,300) for the network drives) |
 | `software/network/ftp_format.h` | `software/network/ftp_format.h` | c69933484e35 |
-| `software/network/ftpd.cc` | `software/network/ftpd.cc` | d87e911d2df3 (MODIFIED: T352 F4: an upload to a network drive whose last block was lost does not get 226) |
+| `software/network/ftpd.cc` | `software/network/ftpd.cc` | cc78e06fab38 (MODIFIED: T352 F4: an upload to a network drive whose last block was lost does not get 226) |
 | `software/network/ftpd.h` | `software/network/ftpd.h` | 30b08d38ca4e |
 | `software/network/network_config.cc` | `software/network/network_config.cc` | e1ac25766119 |
 | `software/network/network_config.h` | `software/network/network_config.h` | 8c2d99f46d15 |

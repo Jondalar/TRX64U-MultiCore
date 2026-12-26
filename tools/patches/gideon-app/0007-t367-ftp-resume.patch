@@ -46,7 +46,7 @@ index 48c635c34..8b14b6a08 100644
      uint32_t get_inode(void);
  };
 diff --git a/software/network/ftpd.cc b/software/network/ftpd.cc
-index 8409c8acd..6dd7784ea 100644
+index 8409c8acd..3852ae23f 100644
 --- a/software/network/ftpd.cc
 +++ b/software/network/ftpd.cc
 @@ -55,7 +55,7 @@ int dbg_printf(const char *fmt, ...);
@@ -211,7 +211,19 @@ index 8409c8acd..6dd7784ea 100644
      if(authenticated != 'y' && ftpd_cmd_index > ftpd_last_unauthenticated_command_index) {
          send_msg(msg530);
  	return;
-@@ -1210,7 +1287,21 @@ FTPTransferResult FTPDataConnection::sendfile(vfs_file_t *file)
+@@ -989,6 +1066,11 @@ void FTPDaemonThread::dispatch_command(char *text, int length)
+     else
+         pt = &text[strlen(cmd) + 1];
+ 
++    // the commands a client sends between REST and the transfer to set the data connection up do not cancel it
++    if (ftpd_cmd->func == &FTPDaemonThread::cmd_pasv || ftpd_cmd->func == &FTPDaemonThread::cmd_port || ftpd_cmd->func == &FTPDaemonThread::cmd_type) {
++        rest_pos = rest_now;
++    }
++
+     if (ftpd_cmd->func) {
+         // this->*ftpd_cmd->func(pt);
+         // func = ftpd_cmd->func;
+@@ -1210,7 +1292,21 @@ FTPTransferResult FTPDataConnection::sendfile(vfs_file_t *file)
      return result;
  }
  
@@ -234,7 +246,7 @@ index 8409c8acd..6dd7784ea 100644
  {
      FTPTransferResult result = FTP_TRANSFER_OK;
      vfs_file_t *file = NULL;
-@@ -1224,7 +1315,7 @@ FTPTransferResult FTPDataConnection::receivefile(vfs_t *vfs, const char *path)
+@@ -1224,7 +1320,7 @@ FTPTransferResult FTPDataConnection::receivefile(vfs_t *vfs, const char *path)
          n = recv(actual_socket, buffer, FTPD_DATA_BUFFER_SIZE, 0);
          if (n > 0) {
              if (!file) {
@@ -243,7 +255,7 @@ index 8409c8acd..6dd7784ea 100644
                  if (!file) {
                      result = FTP_TRANSFER_STORAGE_ERROR;
                      break;
-@@ -1242,7 +1333,16 @@ FTPTransferResult FTPDataConnection::receivefile(vfs_t *vfs, const char *path)
+@@ -1242,7 +1338,16 @@ FTPTransferResult FTPDataConnection::receivefile(vfs_t *vfs, const char *path)
          }
      } while (n > 0);
  

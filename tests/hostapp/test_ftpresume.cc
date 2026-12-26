@@ -441,9 +441,18 @@ int main()
         reset();
         g_fs["f"].data = payload;
         r = run(sess({ "REST 40", "PASV", "RETR f" }), { down() });
-        CHECK(g_data[0]->out == payload, "REST, PASV, RETR: REST was kept over another command");
+        CHECK(g_data[0]->out == sub(payload, 40, L), "REST, PASV, RETR: REST was lost over PASV");
+        r = run(sess({ "REST 40", "TYPE I", "PASV", "TYPE I", "RETR f" }), { down() });
+        CHECK(g_data[0]->out == sub(payload, 40, L), "REST, TYPE, PASV, TYPE, RETR: REST was lost");
+        r = run(sess({ "REST 40", "PASV", "NOOP", "RETR f" }), { down() });
+        CHECK(g_data[0]->out == payload, "REST, PASV, NOOP, RETR: NOOP did not cancel REST");
         r = run(sess({ "REST 40", "REST 50", "PASV", "RETR f" }), { down() });
-        CHECK(g_data[0]->out == payload, "REST, REST, PASV, RETR: kept over a command");
+        CHECK(g_data[0]->out == sub(payload, 50, L), "REST, REST, PASV, RETR: the last REST counts");
+        r = run(sess({ "REST 40", "PASV", "SIZE f", "RETR f" }), { down() });
+        CHECK(g_data[0]->out == payload, "REST, PASV, SIZE, RETR: SIZE did not cancel REST");
+        g_fs["g"].data = pattern(100, 3);
+        r = run(sess({ "REST 40", "PASV", "STOR g" }), { up(pattern(10, 8)) });
+        CHECK(g_fs["g"].data.size() == 50, "REST, PASV, STOR: size %zu (50 wanted)", g_fs["g"].data.size());
         r = run(sess({ "PASV", "REST 40", "REST 50", "RETR f" }), { down() });
         CHECK(g_data[0]->out == sub(payload, 50, L), "REST 40, REST 50, RETR: the last REST counts, got %zu bytes", g_data[0]->out.size());
     }
