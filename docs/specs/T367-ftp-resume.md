@@ -1,6 +1,6 @@
 # T367 — The FTP server resumes an interrupted transfer (REST, APPE) and reports a failed write as an error
 
-**Status:** IN PROGRESS (2026-12-26): built, unit test green; RISC-V build, emulator run and board are open (§5).
+**Status:** IN PROGRESS (2026-12-26): built; unit test, RISC-V build and the emulator run with curl are green; the board is Alex's.
 **Repo:** TRX64U-MultiCore: `vendor/gideon` (the server, as a patch), `host-app/` (the host's copy), the manual. Cores take it with the next SDK (§3 D6).
 **Number:** T367 (issue #498).
 **Origin:** Alex, 2026-12-26: build #498 completely, into host release 0.3.9; small and free of MultiCore code so that it can go to Gideon as a pull request.
@@ -34,19 +34,19 @@ host's copy and once with the vendor file). Positions p: 0, 1, 8191, 8192, 8193,
 | S1 | P2 | An upload breaks off at p: the part stays (p = 0: no file), `SIZE` says p, `REST p` + `STOR` of the rest answers 226, the file equals the payload byte by byte | unit |
 | S2 | P1 | A download breaks off at p (also p = size): `REST p` + `RETR` sends the rest, first part + rest equal the file; `150` names the bytes still to come | unit |
 | S3 | P5 | `REST` beyond the size (STOR and RETR) answers 554 and uses no data connection; `STOR` after `REST` on a missing file answers 554 and makes no file; `REST` at the size continues at the end | unit |
-| S4 | P5 | `REST` holds for the next command only: `REST`,`NOOP`,`STOR` and `REST`,`PASV`,`RETR` ignore it; a second transfer after one `REST` ignores it; `REST` syntax: no digits, a sign, trailing text, 2^64 answer 501 | unit |
+| S4 | P5 | `REST` holds for the next transfer command only: `PASV`, `PORT` and `TYPE` in between keep it, any other command (`NOOP`, `SIZE`, a second `STOR`) cancels it; the last of two `REST` counts; `REST` syntax: no digits, a sign, trailing text, 2^64 answer 501 | unit; emulator (`REST 1000`, `PASV`, `RETR`) |
 | S5 | P2 | `APPE` on a missing file makes it, on an existing one appends, of no bytes changes nothing, broken keeps the part; `APPE` after `REST` answers 503 | unit |
 | S6 | P5 | `STOR` after `REST n` does not empty the file: the file has exactly n + received bytes (the old tail is cut, also after a break and for no bytes); `REST 0` and a plain `STOR` make the file new | unit |
 | S7 | P4 | A failed write, a full medium (short count), also on a resumed upload, a failed sync, a failed close (host copy), a failed truncate answer 452, never 226; a failed truncate leaves the file as it was; a failed seek on `RETR` answers 550 | unit |
 | S8 | P3 | `FEAT` lists `REST STREAM` and `SIZE`; `SIZE` and `REST` carry 2 GiB + 1, 5,000,000,000 and 2^32 through without a 32 bit cut (seek to 4294967296, `150` of 705032704 bytes) | unit |
 | S9 | P5 | A plain `STOR` that breaks off before the first byte leaves the old file; one of no bytes makes an empty file (was: no file) | unit |
 | S10 | P2 | `REST` and `APPE` before the login answer 530 | unit |
-| S11 | P1, P2 | A real client against the host application image in ue2emu: `curl -C -` for both directions and `curl -a` | see §5 |
+| S11 | P1, P2 | A real client against the host application image in ue2emu (`--net user`, control and passive ports forwarded): `curl -C -` for a download and an upload that broke by themselves (390,256 and 327,680 of 600,000 bytes), `curl -a`, `STOR` after `REST 100000` over a 200,000 byte file (FatFs `f_lseek`, `f_truncate`: 105,000 bytes), `REST` beyond the size and 2^32 (554), `RETR` from 2047-2049, 4096, 8191, 8192, 65535, 65536, size-1 and size, `APPE`; the card image read back, five files equal byte by byte | `tests/hostapp/emu_t367.sh` (+ `emu_t367.py`), PASS 2026-12-26 |
 
 ## §3 Decision
 
-- **D1** `REST <n>` (digits only, 64 bit) answers 350; the value is kept for the very next command and dropped by any other command (RFC 959). `dispatch_command` moves it
-  from `rest_pos` to `rest_now` before each command.
+- **D1** `REST <n>` (digits only, 64 bit) answers 350. The value holds for the next transfer command: `PASV`, `PORT` and `TYPE` (the server has no `EPSV`/`EPRT`) pass it on, any other command drops it
+  (instruction of the coordinating session, 2026-12-26, so that a client that sends `REST` before `PASV` does not get the file from byte 0; to be confirmed with Alex). `dispatch_command` moves it from `rest_pos` to `rest_now` before each command.
 - **D2** `RETR` with a position above the size answers 554; else it seeks and `150` names size minus position. `STOR` with a position needs an existing regular file with at
   least that many bytes (else 554); the file is opened without emptying (`vfs_open` mode `"ab"`), moved to the position and cut there (`File::truncate`, FatFs `f_truncate`),
   on the first received byte, so a refused or never-started upload changes nothing. `APPE` is a resume at the size of the file (a missing file: a plain `STOR`); with `REST`: 503.
@@ -66,7 +66,7 @@ host's copy and once with the vendor file). Positions p: 0, 1, 8191, 8192, 8193,
   is still gone at the first byte of a plain `STOR`. Resume is the way out: `REST` keeps it.
 - Resume on a network drive below the end of the file (the share has no call that shortens a file).
 - `MDTM`, `EPSV`, `UTF8` and other missing features.
-- No `REST` before `PASV`/`PORT`/`TYPE`: RFC 959 puts `REST` directly before the transfer command; the common clients send it so (the emulator run, S11, shows it for curl; decide with Alex if a client is found that does not).
+- `EPSV` and `EPRT` are not offered by the server (curl falls back to `PASV`).
 
 ## §5 Decisions taken while building
 
@@ -76,4 +76,5 @@ Found on the way, not changed (Gideon's way of handling things):
 - `dispatch_command` compares four letters: `STORX f` runs `STOR`.
 - The `150` of an `RETR` and the 226/426 of a download do not tell a client that the file changed in between.
 
-Not checked: see the report of the session (RISC-V build, emulator, board).
+Measured in the emulator run: the server's passive ports count up from 51000, one per `PASV`; curl and ftplib took the port from the reply and the address of the control connection.
+Not checked: the board, and a client that sends a command other than `PASV`, `PORT` and `TYPE` between `REST` and the transfer command.
