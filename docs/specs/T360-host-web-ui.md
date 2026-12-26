@@ -378,6 +378,10 @@ Each finding was checked against the code first. What holds now:
 **For the SDK** (it holds copies): `uicore/` (1, the token file), `coreapp/src/httpreq.*`, `nettransport.cc` (the address, the reason of a refused upload), `uiapp.cc`, `host-app/software/filemanager/` (3),
 `host-app/software/netshare/netdrive_store.cc` (2). A core hands out its first token without a question (P3, as before); there finding 1 is only the token file.
 
+**Tests (2026-12-27):** `tools/dev.sh riscv` ok (`hostapp.app` 1,142,452 bytes packed), `tools/dev.sh test` ok, `emu_web.py --skip=run_f8,run_overlays` with the new scenario (v): 141 rows PASS, one
+red: a console line for the listing of the emulator's empty card slot, which the scenario itself opens (the script now names it; not run again after that). Not run: the render bench, a board. Not proven on a
+running board or emulator, only by unit tests: the repair after a power cut, the refusal of a file that is being written, a failed read of a settings file, the second stick.
+
 **Board, 2026-12-26 (Alex, host 1e7e933c, Board Test page):** PASS for opening the page, in sync with the board, working with it (F3, F7, F5) and the second device. FAIL for a
 core started from the page: after a reload the browser shows the core's JSON answer, because a core has no page of its own yet (#515). The host's page itself was not at fault.
 The packed host application (T355) started on the board for the first time with the same update: PASS.

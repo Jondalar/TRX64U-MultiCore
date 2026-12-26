@@ -833,6 +833,7 @@ def run_review(e, pw, usb, P):
         st4, j4 = ask("reviewDevice02")
         row("(v1) a key at the board refuses; the same device has to wait", st3 == 403 and st4 == 503 and "ask again in" in json.dumps(j4), "%d, then %d %s" % (st3, st4, j4.get("error")))
         e.ctl("wait 11000", 120)
+        P.key("f3")                                                      # the RETURN below comes when the question is gone: on F1 it would start the core
         st, j = ask("reviewDevice03")
         e.settle_question()
         e.ctl("wait 62000", 300)
@@ -840,6 +841,7 @@ def run_review(e, pw, usb, P):
         e.ctl("key return")
         time.sleep(2)
         st2, j2 = ask("reviewDevice03")
+        P.key("left", 1200)                                              # that RETURN opened the drive the cursor was on: back to the root, where the next scenarios begin
         row("(v1) a RETURN after the question's 60 seconds gives nothing", st == 202 and st2 == 403, "asked %d, after the time %d (review-question-over.png: the question is gone)" % (st, st2))
         P.home()
         e.ctl("wait 21000", 120)
@@ -1144,7 +1146,7 @@ def main():
         row("F8 remove all web access: asked at the board, the tokens are refused", st2 == 401, "after the yes at the board: %d" % st2)
         P.join("revoke-done", ["A"])
         P.errs += [("revoke: " + x) for x in pw.log() if "(Unauthorized)" not in x and "Authentication failed" not in x]       # the refusals of a revoked token are what the step proves
-        pre = [x for x in P.errs + pw.log() if not ("404" in x and "/v1/web/icon" in x) and not ("423" in x and "/v1/web/fs/file" in x)]     # a cancelled upload's PUT is answered 423 by the host: by design
+        pre = [x for x in P.errs + pw.log() if not ("404" in x and "/v1/web/icon" in x) and not ("423" in x and "/v1/web/fs/file" in x) and not (x.startswith("(v) review") and "503" in x and "path=%2FSD&" in x)]     # a cancelled upload's PUT is answered 423 by the host: by design; (v1)'s late RETURN opens the emulator's empty card slot, whose listing is 503
         row("no error of the page's console before a core is started", not pre, "%d: %s" % (len(pre), "; ".join(pre)[:1800]))
         # ---- (j) a core started from the page (the host leaves), once with a config the page made ----
         pw.open("A", 1440, "")
