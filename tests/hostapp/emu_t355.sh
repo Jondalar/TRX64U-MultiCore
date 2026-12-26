@@ -6,6 +6,7 @@
 #      and starts that (the good packed image); the host application says it was started by the recovery program
 #   3. the control: the same damage with the check words made to agree with it: the stub starts the damaged image (so the refusal of 2 is the check's, nothing else)
 #   4. a flipped bit and no recovery program in the flash: the stub says so and waits for JTAG, the application does not start
+#   5. a flipped bit in the flash and the same damage in hostrecovery.bin on the SD card: the recovery program does not take the SD card again, it goes on to the USB stick
 # Not part of CI (macOS, ../u64-emulator = UE2EMU_DIR).
 #   tests/hostapp/emu_t355.sh <packed hostapp.app> <out dir> [seconds per run, default 60]
 set -uo pipefail
@@ -54,14 +55,16 @@ txu("good.txu", app); txu("bad.txu", bytes(bad)); txu("ctl.txu", bytes(ctl))
 f = bytearray(flash); f[0x1E0000:0x1E0000 + len(rec)] = rec
 open(os.path.join(out, "flash_rec.bin"), "wb").write(f)
 open(os.path.join(out, "flash_norec.bin"), "wb").write(flash)
+os.makedirs(os.path.join(out, "badsd"), exist_ok=True)
+open(os.path.join(out, "badsd", "hostrecovery.bin"), "wb").write(bytes(bad))
 os.makedirs(os.path.join(out, "stick"), exist_ok=True)
 open(os.path.join(out, "stick", "hostrecovery.bin"), "wb").write(app)
 print("emu_t355: recovery image %d bytes, damage at +%d of the packed block, check words %08x %08x" % (len(rec), d["in_len"] // 2, s1, s2))
 PY
-run() {   # name txu flash [stick]
-  local n="$1" t="$2" fl="$3" st="${4:-}"
+run() {   # name txu flash [stick] [SD card image]
+  local n="$1" t="$2" fl="$3" st="${4:-}" sd="${5:-}"
   mkdir -p "$out/$n/usbwork"; cp "$out/$fl" "$out/$n/flash.bin"
-  nice -n 15 "$BIN" run --board c64u --trx-io=on --firmware "$out/$t" --roms "$U/firmware/1541ultimate/roms" --flash "$out/$n/flash.bin" ${st:+--usb-dir "$out/$st" --usb-dir-work "$out/$n/usbwork"} \
+  nice -n 15 "$BIN" run --board c64u --trx-io=on --firmware "$out/$t" --roms "$U/firmware/1541ultimate/roms" --flash "$out/$n/flash.bin" ${st:+--usb-dir "$out/$st" --usb-dir-work "$out/$n/usbwork"} ${sd:+--sd "$out/$sd"} \
        --headless --speed max --max-seconds "$secs" > "$out/$n/emu.log" 2>&1
 }
 has() { grep -q -- "$2" "$out/$1/emu.log"; }
@@ -87,5 +90,12 @@ run s4_norec bad.txu flash_norec.bin
 expect s4_norec "No usable recovery program" "no recovery program in the flash: the stub says so"
 expect s4_norec "Waiting for JTAG image" "and waits for JTAG as the boot ROM does"
 expect_not s4_norec "TRX64 Ultimate host boot app" "the damaged application did not start"
+rm -f "$out/badsd.cdr"
+hdiutil create -quiet -size 64m -fs "MS-DOS FAT16" -layout MBRSPUD -volname RECOVERY -srcfolder "$out/badsd" -format UDTO "$out/badsd" || { echo "FAIL s5: no SD card image"; fails=$((fails + 1)); }
+run s5_next bad.txu flash_rec.bin stick badsd.cdr
+expect s5_next "recovery: starting the application from the SD card" "the damaged image of the SD card was started first"
+expect s5_next "going on with the next medium" "its refusal reached the recovery program"
+expect s5_next "recovery: starting the application from a USB stick" "the good image of the stick came next"
+expect s5_next "guard: started by the recovery program" "the host application runs"
 echo "emu_t355: $fails FAIL"
 exit "$fails"

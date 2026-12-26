@@ -138,14 +138,14 @@ static bool try_flash_file(const char *path, int medium)
     return false;
 }
 
-static void search(void)
+static void search(int first)                      // first: the media before this one hold an image that did not unpack
 {
     FileManager *fm = FileManager::getFileManager();
     uint32_t total;
-    if (try_flash_file("/Flash/trx/hostrecovery.app", M_FLASH_COPY) || try_flash_file("/Flash/trx/hostrecovery.new", M_FLASH_NEW)) {
+    if ((first <= M_FLASH_COPY && try_flash_file("/Flash/trx/hostrecovery.app", M_FLASH_COPY)) || (first <= M_FLASH_NEW && try_flash_file("/Flash/trx/hostrecovery.new", M_FLASH_NEW))) {
         return;
     }
-    if (stage_file("/SD/hostrecovery.bin", &total)) {
+    if (first <= M_SD && stage_file("/SD/hostrecovery.bin", &total)) {
         start_stage(M_SD, total);
         return;
     }
@@ -179,6 +179,10 @@ extern "C" void ultimate_main(void *)
     fw_caps_source_ref() = getFpgaCapabilities;       // the slot and the record's place are the running part's (flashregion.h)
     puts("\n*** TRX64 host recovery program ***");
     puts("The application in the flash is not the host's own. Looking for it: the copy in the flash, then hostrecovery.bin on the SD card and the USB sticks.");
+    const int first = guardimg_first_medium(REC_BLK[0], REC_BLK[1]);
+    if (first > M_FLASH_COPY) {
+        printf("recovery: the image of medium %u did not unpack; going on with the next medium\n", (unsigned)REC_BLK[1]);
+    }
     Flash *fl = get_flash();
     if (fl) {
         BlockDevice *blk = new FlashRo(fl);
@@ -193,7 +197,7 @@ extern "C" void ultimate_main(void *)
     usb2.initHardware();                                  // the USB task enumerates in the background; the SD card has its own poll task (sdcard_manager.cc)
     uint32_t waited = 0;
     for (;;) {
-        search();
+        search(first);
         vTaskDelay(pdMS_TO_TICKS(SEARCH_MS));
         waited += SEARCH_MS;
         if (waited % 5000 == 0) {

@@ -54,6 +54,10 @@ enum { RV_STARTED = 1, RV_EMPTY = 2, RV_INVALID = 3, RV_CRC = 4 };
 #define FLASH_APPL_100T     0x3C0000u
 #define RECOVERY_BELOW      0x40000u
 #define RECORD_BELOW        0x1000u
+/* The block the recovery program wrote when it started this image (guardimg.h): word 0 its magic, word 1 the medium the image came from. */
+#define REC(n)              DDR32(0x0000FF60u + 4 * (n))
+#define REC_MAGIC           0x31564352u         /* "RCV1", guardimg.h GUARDIMG_RECOVERY_MAGIC */
+#define REC_REJECTED        0x58564352u         /* "RCVX", guardimg.h GUARDIMG_REJECTED_MAGIC */
 #define MAX_REC_SIZE        (RECOVERY_BELOW - RECORD_BELOW - 12 - 4)
 #define DDR_SIZE            0x04000000u
 
@@ -373,6 +377,8 @@ static void fail(int code, uint32_t stub_lo, uint32_t stub_hi)
     my_puts("TRX64 host: the packed application does not unpack, code ");
     hexword(code);
     outbyte('\n');
+    if (REC(0) == REC_MAGIC)                    /* the recovery program had started this image: it goes on behind the medium it came from */
+        REC(0) = REC_REJECTED;
     GUARD(G_MAGIC) = GUARD_VALID;               /* the boot ROM has written all of this; the same values, so the host application reads them whole after a repair */
     RES(R_MAGIC) = RES_VALID;
     RES(R_SOURCE) = SRC_FLASH;

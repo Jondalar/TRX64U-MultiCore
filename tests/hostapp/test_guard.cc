@@ -288,6 +288,9 @@ static void image_rule()
     uint32_t t;
     CHECK(guardimg_ok(a.data(), a.size(), &t) && t == a.size());
     CHECK(!guardimg_ok(a.data(), a.size() + 4, &t) && !guardimg_ok(a.data(), a.size() - 4, &t));      // bytes behind it, a truncated file
+    CHECK(guardimg_first_medium(0, 3) == 1 && guardimg_first_medium(GUARDIMG_RECOVERY_MAGIC, 1) == 1);            // no refusal: from the first medium
+    CHECK(guardimg_first_medium(GUARDIMG_REJECTED_MAGIC, 1) == 2 && guardimg_first_medium(GUARDIMG_REJECTED_MAGIC, 3) == 4);  // T355: behind the refused one
+    CHECK(guardimg_first_medium(GUARDIMG_REJECTED_MAGIC, 4) == 4 && guardimg_first_medium(GUARDIMG_REJECTED_MAGIC, 9) == 1);  // the sticks stay in; a word that is no medium
     Bytes b = a; put32(b, 8, 0x30000 + 400); CHECK(!guardimg_ok(b.data(), b.size(), &t));              // start outside the image
     b = a; put32(b, 0, 0x30002); CHECK(!guardimg_ok(b.data(), b.size(), &t));                          // unaligned load address
     b = a; put32(b, 4, 0); CHECK(!guardimg_ok(b.data(), 12, &t));

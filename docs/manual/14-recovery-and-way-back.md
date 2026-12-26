@@ -72,6 +72,8 @@ example after a flash patch of another firmware that was started from the host),
 2. `hostrecovery.bin` in the root of the SD card;
 3. `hostrecovery.bin` in the root of each USB stick.
 
+14.5.3a A copy that does not unpack is left out: the recovery program goes on with the next one in this order.
+
 14.5.4 It keeps looking until it finds one. You can insert the stick while it looks. The screen stays dark while it looks: the recovery
 program has no picture. When it finds a file, it starts the host application from it, and the host writes the application back to the flash.
 The host then shows the page `Host application repaired`. This takes about a minute.
