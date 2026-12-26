@@ -21,3 +21,4 @@ tests/hostapp/run\.sh : lh_(crc|places|room|sample|stm)_ignored   # flash - T358
 tests/hostapp/run\.sh : sdme_single_read_no_retry   # persistence - T322: a sector read that failed is read again before the file system hears of it
 tests/hostapp/run\.sh : webfile_(part_skipped|room_unchecked|secret_open|flash_unlimited)   # persistence and flash - T360: an upload is a .part until complete, the room is checked first, secrets are not written, /Flash takes small files only
 tests/hostapp/run\.sh : webfsops_host_file_deletable   # persistence - T360: the boot menu's own files are never deleted, renamed or overwritten by the page
+tests/hostapp/run_flashregion\.sh : fr_(100t_slots_of_the_50t|unknown_part_writes|record_at_50t_address)   # flash - T53 S6, S7: a flash write goes only to the regions of the running FPGA part, none on an unknown part

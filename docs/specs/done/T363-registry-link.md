@@ -1,6 +1,6 @@
 # T363 — A core that came with the bundle, the installer or a copy by hand is linked to the registry: F5 knows it and offers its updates
 
-**Status:** BUILT on branch `t512-registry-link` (2026-12-25); not merged, not on a board; the installer's run is Alex's (§5).
+**Status:** DONE (2026-12-26): released with host 0.3.9, #512 closed. Board (Alex, 2026-12-26, host 1532134a): F5 knows the cores of the release, passed.
 **Repo:** TRX64U-MultiCore (the release tools, the installer patch, `apps/registry`, `host/app/lib/regclient.h`) and the registry repository `trx64-mc/registry` (index, branch `older-versions`).
 **Number:** T363 (registry: `TODO.md`). Issue #512.
 **Origin:** Alex, 2026-12-25, on #512 (translated from the issue's decisions): (a) cores that come with the bundle are connected to the registry from the start; (b) F5 recognises the cores that are on a card
@@ -33,7 +33,7 @@ repository, the installer and a copy by hand did not. Such a core shows `no sour
 | S5 | P1 | The release tool writes `<id>.source` in the form F5 writes, only beside a `.cor` that is the catalog's file; the form is the host's (read from `regclient.h` and `regclient.cc`) | `tools/test_release_add_cores.py`, `tools/test_make_release_mc.py` |
 | S6 | P2 | The registry's index gets `older` per core and part from the history of `cores/`, newest first, at most 8, never the current file, the file stays at 64 KiB or less | registry `tests/test_history.py` |
 | S7 | P4 | The four released clients (v0.3.5 to v0.3.8) run their own test unit with every entry of its index fixture carrying an `older` list: unchanged result | their `tests/hostapp/test_regclient.cc` against the changed fixture, §5 |
-| S8 | P1 | The installer copies `<id>.source` to `cores/<id>/` for each `.cor` it copied, not for a core it did not copy, and leaves a record that is there | board or ue2emu (Alex), §5 |
+| S8 | P1 | The installer copies `<id>.source` to `cores/<id>/` for each `.cor` it copied, not for a core it did not copy; leaves a record that is there when the `.cor` was the same file already, and replaces it with a `.cor` it replaced | board or ue2emu (Alex), §5 |
 | S9 | P3 | Pictures of F5: a card with a bundle core with record, an old release without record, an unknown file | ue2emu, §5 |
 
 ## §3 Decision
@@ -50,7 +50,7 @@ repository, the installer and a copy by hand did not. Such a core shows `no sour
   the rows are made again; the row shows the version of the file and `update` when the entry is newer. A file that is none: as before, no guess, nothing written. The version check of T347 D9 is gone (size decides what is read; the
   SHA-256 decides what is linked). `REGAPP_ABI` moved (`RcEntry`, `RegClient`).
 - **D4 The installer** (`tools/patches/gideon-app/0006-t512-installer-source-records.patch`, `update_trx.cc`): a `<id>.source` of at most 512 bytes beside the update file is listed with the bundle (`BUNDLE_MAX` 64 to 128: 44 cores, 44 records, the apps), and copied to `<cores>/<id>/` after
-  its `<id>.cor` was copied and its folder made; not for a core of the other FPGA, a failed copy or a core left out; a record that is on the card stays. The screen ends the step with `Source records: n written, m there already, k failed`.
+  its `<id>.cor` was copied and its folder made; not for a core of the other FPGA, a failed copy or a core left out; a record on the card stays when the `.cor` there was the bundle's file already, and is replaced with a `.cor` that was another file (review, 2026-12-26: it could name another registry). The screen ends the step with `Source records: n written, m there already, k failed`.
 - **D5 `tools/board_put.sh`** (the maintainer's overlay, side repository) copies `<id>.source` to `/SD/cores/<id>/`.
 
 ## §4 Out
@@ -77,10 +77,12 @@ Built 2026-12-25 on `t512-registry-link` (from `t53-100t-pkg`) and, for the regi
   Tests: `tests/hostapp/test_regclient.cc` T512 S1 to S4, 379 checks, 0 failed (T347 S12's "another version is not read" now says "another size": the card's 0.1.0 and the entry's 0.2.0 have the same size in that fixture and are compared; the check uses a file of another size). Before and after, `RcEntry` and `RegClient` changed:
   `REGAPP_ABI` 0x5ceb956a to 0xe01d5686 (`tests/hostapp/regabi.py --check` passes).
 - **Release bundle:** `tools/release_add_cores.py` (`source_record`, `check_records`); `tools/test_release_add_cores.py` 3 tests and `tools/test_make_release_mc.py` (24 tests) pass. INSTALL.md (`release_notes_mc.py`) lists the records and says what F5 does for a core without one.
-- **Installer:** patch `0006` applies to the file as it stands; `update_trx.cc` compiled and linked in the build image on the builder (`make result/update.elf` with an empty blobs file; the warnings are the ones of before). It was NOT run in ue2emu: S8 is Alex's or the next installer emulator round (`tests/updater/emu_t135.sh`).
+- **Installer:** patch `0006` applies to the file as it stands; `update_trx.cc` compiled and linked in the build image on the builder (no warning in the build log). **S8, the emulator pass** (`tests/updater/emu_t512.sh`, fixture `mk_t512_fixture.py`, 50T, Commodore 1.2.1 firmware, an `--emu-test` build of 4e94d6146, USB stick plus SD card, the cores to SD): PASS on the second run (the first stopped at the file browser: the script lacked one Return of the navigation of `emu_t53_100t.sh`; the installer was not involved). Stick: a, b, c, e as .cor, a, b, e, d as .source (d has no d.cor). Card before: b.cor equal to the stick's and another b.source; another e.cor and another e.source. Read back from the SD image: `cores/a/a.source` equals the stick's file; `cores/b/b.source` is the card's own; no `cores/c/c.source`; no `cores/d`, no `d.cor`; `cores/e.cor` and `cores/e/e.source` are the stick's; all four .cor copied byte for byte. Screen (`c64screen` dump in the run's `emu.log`, 40 columns, wrapped): `Source records: 2 written, 1 there alrea` / `dy, 0 failed`. Pictures: the picture of that line was not taken (the script's `png` fired during the copy, `2_source_records.png` shows `Record a.source`); `3_done.png` shows Update OK, 5 boot entries.
 - **tools/board_put.sh** is in the side repository: changed there and in the overlay, not committed (the maintainer's repository).
 - **S9, the emulator pass** (`tests/hostapp/emu_t512.sh`, kit of `ci/emu_kit.sh`, this build's `hostapp_emu.elf` and `registry.u2a` from `tools/dev.sh riscv`, the made-up index as the kept index `/Flash/trx/registry.idx`, no network): PASS. Log: `registry: beta is a file of trx64-mc/registry: source record written (bound)`; the card read back:
   `cores/beta/beta.source` is the record, `cores/gamma/` has none, `cores/alpha/alpha.source` is as it was. Pictures: Alpha `update`, Beta `update`, Gamma `no source` (the pictures are taken 30 s and 50 s after F5, so both show the end state).
   A first run with `--net user` reached the real registry (the emulator's NAT): its list replaced the made-up one (a read only); the script now runs without a network.
-- **Not checked:** the installer's run; a board; F5's picture before the comparison; the T360 web UI (it reads `regclient.h` too; its `RcEntry` use is by field).
-
+- **Not checked:** a board; F5's picture before the comparison; the T360 web UI (it reads `regclient.h` too; its `RcEntry` use is by field).
+- **Review (2026-12-26, one independent read of the whole T363 code and of T53 for the 50T):** nothing that stops the pull request. Changed: a record is replaced with a `.cor` the installer replaced (D4); an over-long SHA-256 in `older` no longer
+  refuses the whole list; a removed source takes its earlier files with it; a link makes only the rows of its core again, not the whole list (a card with a whole release without records made about 44 full reads); an erase that did not take after
+  something was written goes back to the step's three attempts; the tests of the flash regions, of the bundle's records and of the update package run in the pipeline. Versions 0.3.9.

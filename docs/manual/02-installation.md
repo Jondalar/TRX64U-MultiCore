@@ -98,7 +98,7 @@ writes the flash:
 | `<vendor>-<version>.cor` | The previous firmware as a large `.cor` (for example `commodore-110.cor`). The boot menu shows it with the badge `backup` |
 | The `.cor` and `.cfw` files from the folder of the `.ue2` | The cores of the release (2.3.3). A file that exists with the same content is skipped |
 | `<medium>/cores/<name>/`, with `roms/`, `saves/` and `configs/` | The core folder (2.7.1) of every `.cor` the updater copied, and of the backup `.cor`. A folder that exists stays as it is. A `.cfw` file gets none |
-| `<medium>/cores/<name>/<name>.source` | The record of a core of the registry (6.5.12), copied from the folder of the `.ue2`, for every `.cor` the updater copied that has one beside it. A record that exists stays. F5 then lists the core as installed from the registry and offers its updates |
+| `<medium>/cores/<name>/<name>.source` | The record of a core of the registry (6.5.12), copied from the folder of the `.ue2`, for every `.cor` the updater copied that has one beside it. A record that exists stays when the `.cor` on the card was the same file already; when the updater replaces the `.cor`, it replaces the record too. F5 then lists the core as installed from the registry and offers its updates |
 | `<medium>/cores/apps/*.u2a` | The applications from the folder of the `.ue2` (`unzip.u2a`). They are not menu entries |
 
 The updater ends the copy with `Files: n copied, n same, n failed`. If a file failed it asks `Not every file could be copied. Go on anyway?`. If the folder holds more files than the updater takes (128), it shows `n more file(s) left out`. It shows `Core folders: n, m could not be made` and `Source records: n written, m there already, k failed`.

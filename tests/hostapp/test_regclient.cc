@@ -587,7 +587,7 @@ static void t512()   // a function of its own: the frame of main holds a dozen c
             std::string t = index_json(v);
             size_t at = t.find("   \"repository\"");
             std::string junk = "   \"older\": [ {\"version\":\"0.0.9\",\"extra\":{\"a\":[1,2]},\"size\":0,\"sha256\":\"" + std::string(64, 'a') + "\"}, {\"version\":\"x\"}, 7, "
-                               "{\"size\":3,\"sha256\":\"short\"}, {\"size\":" + std::to_string(A1.size()) + ",\"sha256\":\"" + sha_of(A1) + "\",\"version\":\"0.1.0\"} ],\n";
+                               "{\"size\":3,\"sha256\":\"short\"}, {\"sha256\":\"" + std::string(65, 'c') + "\",\"size\":4}, {\"size\":" + std::to_string(A1.size()) + ",\"sha256\":\"" + sha_of(A1) + "\",\"version\":\"0.1.0\"} ],\n";
             std::string many = "   \"older\": [";
             for (int k = 0; k < 12; k++) many += std::string(k ? "," : "") + "{\"sha256\":\"" + std::string(64, 'b') + "\",\"size\":" + std::to_string(1000 + k) + ",\"version\":\"0.0." + std::to_string(k) + "\"}";
             many += "],\n";

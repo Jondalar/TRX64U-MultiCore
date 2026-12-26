@@ -397,8 +397,9 @@ bool js_older(Js &j, RcOlder *out, int *n)
                     has_size = js_uint(j, &size);
                     ok = has_size || js_skip(j);
                 } else if (!strcmp(k, "sha256") && !over) {
-                    has_sha = js_str(j, sha, sizeof(sha), &over) && !over;
-                    ok = has_sha || js_skip(j);
+                    const bool str = js_str(j, sha, sizeof(sha), &over);
+                    has_sha = str && !over;
+                    ok = str || js_skip(j);
                 } else {
                     ok = js_skip(j);
                 }
@@ -888,6 +889,9 @@ RcResult RegClient::source_remove(int i)
             continue;
         }
         ent_[w] = ent_[k];
+        if (old_ && w != k) {
+            memcpy(&old_[w * RC_OLDER], &old_[k * RC_OLDER], RC_OLDER * sizeof(RcOlder));
+        }
         if (ent_[w].src > drop) {
             ent_[w].src--;
         }
@@ -1676,6 +1680,19 @@ void RegClient::list_loose()
     }
 }
 
+// The row of an installed core whose record names the source `owner`
+static void bind_row(RcRow &r, const RcEntry &e, int owner, const RcSource &s)
+{
+    copy(r.origin, sizeof(r.origin), s.name);
+    if (owner != e.src) {
+        r.mark = RCM_NONE;                                               // S22: the id belongs to another source
+        r.flags |= RCF_OTHER_SOURCE;
+        return;
+    }
+    const int c = r.installed[0] ? semver_cmp(e.version, r.installed) : SEMVER_NONE;
+    r.mark = c == 1 || (c == SEMVER_NONE && strcmp(e.version, r.installed)) ? RCM_UPDATE : RCM_INSTALLED;
+}
+
 void RegClient::refresh()
 {
     link_stop();                                                        // T347 D9: a comparison in flight ends with anything that changes rows or files
@@ -1729,19 +1746,12 @@ void RegClient::refresh()
                 }
             }
             if (owner >= 0) {                                            // Alex 2026-12-18: the Registry cell of an installed core is its origin, "-" when it has no record
-                copy(r.origin, sizeof(r.origin), src_[owner].name);
+                bind_row(r, e, owner, src_[owner]);
             } else if (url[0]) {
                 copy(r.origin, sizeof(r.origin), rname[0] ? rname : url);
             }
             if (owner < 0) {
                 r.mark = RCM_NOSOURCE;                                   // no record, or a source that is not in the list any more (T328 D18)
-            } else if (owner != e.src) {
-                r.mark = RCM_NONE;                                       // S22: the id belongs to another source
-                r.flags |= RCF_OTHER_SOURCE;
-            } else {
-                int c = r.installed[0] ? semver_cmp(e.version, r.installed) : SEMVER_NONE;
-                bool newer = c == 1 || (c == SEMVER_NONE && strcmp(e.version, r.installed));
-                r.mark = newer ? RCM_UPDATE : RCM_INSTALLED;
             }
         }
         nrows_++;
@@ -1916,7 +1926,12 @@ int RegClient::link_step()
     char l[200];
     snprintf(l, sizeof(l), "registry: %s is a file of %s: source record written (bound)", en.id, src_[en.src].name);
     env_.log(l);
-    refresh();
+    for (int i = 0; i < nrows_; i++) {                                  // only the rows of this core: refresh() reads the card for every entry, and a card can hold a whole release without records
+        RcRow &row = rows_[i];
+        if (row.entry >= 0 && ent_[row.entry].kind == RCK_CORE && (row.flags & RCF_INSTALLED) && !strcasecmp(ent_[row.entry].id, en.id)) {
+            bind_row(row, ent_[row.entry], en.src, src_[en.src]);
+        }
+    }
     return RCLK_LINKED;
 }
 

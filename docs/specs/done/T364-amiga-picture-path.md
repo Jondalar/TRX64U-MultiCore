@@ -1,6 +1,6 @@
 # T364: the Amiga's picture path, made new, with MiSTer's crop
 
-Status: IN PROGRESS, 2026-12-25, asked by Alex. Core repository: `trx64-mc/amiga` (Amiga 500 and Amiga 1200). Follows T259, T270, T344, T346 and the black rows of #518.
+Status: DONE, 2026-12-26: released with version 0.9.0 of both Amiga cores. Core repository: `trx64-mc/amiga` (Amiga 500 and Amiga 1200). Follows T259, T270, T344, T346 and the black rows of #518.
 
 ## 1. Problem
 - P1 The frame writer (`amiga_fb.v`) was changed about a dozen times in December. Capture, line doubling, weaving, the motion fix, the doubled modes, the black rows and the
@@ -44,4 +44,5 @@ Proof: S1 to S3 benches against the 0.8.0 writer as reference; S4 the build; S5 
 - MiSTer's adjustment by keyboard in the menu (the file and AmigaVision's own tools make the records).
 
 ## 5. Built
-(open)
+- Built in trx64-mc/amiga, branch `shared-folder`. **Board, 2026-12-26 (Alex, Amiga 1200, Board Test page): PASS**: a game started from AmigaVision fills the screen's height.
+  The picture, the black area below it, interlace and the Amiga 500 were a PASS on 2026-12-25.

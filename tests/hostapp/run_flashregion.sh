@@ -11,6 +11,7 @@ BEFORE=""
 if [ "${1:-}" = "--before" ]; then BEFORE="$2"; shift 2; fi
 T="${1:-}"
 if [ -z "$T" ]; then T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT; fi
+mkdir -p "$T"
 if [ ! -f "$HS/io/flash/flash.h" ]; then
   echo "SKIPPED test_flashregion: vendor/gideon/software is missing (tools/gideon_sources.sh)"
   exit 0

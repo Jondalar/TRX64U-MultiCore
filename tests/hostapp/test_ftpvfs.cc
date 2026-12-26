@@ -1,0 +1,133 @@
+// T367 S16: vfs.cc (the FTP server's calls to the FileManager) itself, with the real FileManager and a drive in memory, as the host links them and, with -DVENDOR_VFS, as vendor/gideon
+// has them. A file without a sync of its own (one inside a D64) is no failed upload; an open that keeps the file never makes it empty; the host's: one writer per file.
+#include "filemanager.h"
+#include "cached_tree_node.h"
+#include "vfs.h"
+#include <map>
+#include <string>
+
+static int fails = 0, checks = 0;
+#define CHECK(c) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
+
+static std::map<std::string, std::string> g_files;
+static bool g_has_sync = true;
+static FRESULT g_sync = FR_OK, g_dir = FR_OK;
+static int g_hide;                      // so many folder reads do not show the files (a read error looks like that)
+
+class PlainFile : public File {         // as the files inside a disk image: no sync, no truncate
+protected:
+    std::string *d; uint64_t pos;
+public:
+    PlainFile(FileSystem *fs, std::string *s) : File(fs), d(s), pos(0) { }
+    FRESULT read(void *b, uint32_t n, uint32_t *t) { uint64_t k = pos < d->size() ? d->size() - pos : 0; if (k > n) k = n; memcpy(b, d->data() + pos, k); pos += k; *t = (uint32_t)k; return FR_OK; }
+    FRESULT write(const void *b, uint32_t n, uint32_t *t) { if (d->size() < pos + n) d->resize(pos + n); memcpy(&(*d)[pos], b, n); pos += n; *t = n; return FR_OK; }
+    FRESULT seek(uint64_t p) { pos = p; return FR_OK; }
+    uint64_t get_size() { return d->size(); }
+    FRESULT close() { delete this; return FR_OK; }
+};
+class SyncFile : public PlainFile {
+public:
+    SyncFile(FileSystem *fs, std::string *s) : PlainFile(fs, s) { }
+    FRESULT sync() { return g_sync; }
+    FRESULT truncate() { d->resize(pos); return FR_OK; }
+};
+class MemDir : public Directory {
+    std::map<std::string, std::string>::iterator i;
+    FileSystem *fs;
+    bool hide;
+public:
+    MemDir(FileSystem *f) : i(g_files.begin()), fs(f), hide(g_hide > 0) { if (hide) g_hide--; }
+    FRESULT get_entry(FileInfo &info)
+    {
+        if (hide || i == g_files.end()) return FR_NO_FILE;
+        snprintf(info.lfname, info.lfsize, "%s", i->first.c_str());
+        info.size = i->second.size(); info.attrib = 0; info.fs = fs; info.extension[0] = 0;
+        ++i;
+        return FR_OK;
+    }
+};
+class MemFs : public FileSystem {
+public:
+    MemFs() : FileSystem(0) { }
+    bool is_writable() { return true; }
+    FRESULT dir_open(const char *, Directory **d) { if (g_dir != FR_OK) return g_dir; *d = new MemDir(this); return FR_OK; }
+    FRESULT file_open(const char *p, uint8_t flags, File **f)
+    {
+        std::string k = p[0] == '/' ? p + 1 : p;
+        const bool there = g_files.count(k);
+        if (there && (flags & FA_CREATE_NEW)) return FR_EXIST;
+        if (!there && !(flags & (FA_CREATE_ANY | FA_OPEN_ALWAYS))) return FR_NO_FILE;
+        if (flags & FA_CREATE_ALWAYS) g_files[k].clear();
+        *f = g_has_sync ? new SyncFile(this, &g_files[k]) : new PlainFile(this, &g_files[k]);
+        return FR_OK;
+    }
+};
+class Node : public CachedTreeNode {
+public:
+    Node(const char *name, FileSystem *fs) : CachedTreeNode(NULL, name) { info.fs = fs; info.attrib = AM_DIR; info.name_format = NAME_FORMAT_DIRECT; }
+    bool is_ready() { return true; }
+    int probe() { return 1; }
+};
+
+int main()
+{
+    FileManager *fm = FileManager::getFileManager();
+    MemFs fs;
+    Node n("m", &fs);
+    fm->add_root_entry(&n);
+    vfs_t *v = vfs_openfs(), *w = vfs_openfs();
+    CHECK(vfs_chdir(v, "/m") == 0 && vfs_chdir(w, "/m") == 0);
+
+    char *p = vfs_fullpath(v, "a.bin"), *q = vfs_fullpath(v, "/m/../m/a.bin");
+    CHECK(p && q && !strcmp(p, q) && !strncmp(p, "/m/a.bin", 8));
+    free(p); free(q);
+
+    // sync: the medium's answer; a file that has none of its own is no failure; one that went with its medium is
+    g_files["f"] = "0123456789";
+    vfs_file_t *f = vfs_open(v, "f", "r+b");
+    CHECK(f && vfs_size(f) == 10 && vfs_sync(f) == 0);
+    g_sync = FR_DISK_ERR;
+    CHECK(f && vfs_sync(f) != 0);
+    g_sync = FR_OK;
+    if (f) { CHECK(vfs_seek(f, 4) == 0 && vfs_truncate(f) == 0); vfs_close(f); }
+    CHECK(g_files["f"] == "0123");
+    g_has_sync = false;
+    f = vfs_open(v, "f", "ab");
+    CHECK(f && vfs_size(f) == 4 && vfs_seek(f, 4) == 0 && vfs_write("xy", 2, 1, f) == 2 && vfs_sync(f) == 0 && vfs_truncate(f) != 0);
+    CHECK(g_files["f"] == "0123xy");
+    if (f) { ((File *)f->file)->invalidate(); CHECK(vfs_sync(f) != 0); vfs_close(f); }
+    g_has_sync = true;
+
+    // "ab" makes a missing file; a folder that cannot be read, or that does not show the file for once, does not empty it; "r+b" makes none
+    f = vfs_open(v, "new", "ab");
+    CHECK(f && g_files.count("new")); if (f) vfs_close(f);
+    g_dir = FR_DISK_ERR;
+    CHECK(!vfs_open(v, "f", "ab"));
+    g_dir = FR_OK;
+    g_hide = 2;
+    CHECK(!vfs_open(v, "f", "ab"));
+    g_hide = 0;
+    CHECK(g_files["f"] == "0123xy");
+    CHECK(!vfs_open(v, "none", "r+b") && !g_files.count("none"));
+
+#ifndef VENDOR_VFS
+    // one writer per file: exactly this path, whatever the case, whoever opened it; readers and other files are free
+    File *x = 0;
+    CHECK(fm->fopen("/m/f", FA_READ | FA_WRITE, &x) == FR_OK && x);
+    CHECK(vfs_open_elsewhere(v, "F") == 1 && vfs_open_elsewhere(v, "/m/f") == 1 && vfs_open_elsewhere(v, "f2") == 0 && vfs_open_elsewhere(v, "new") == 0);
+    CHECK(!vfs_open(v, "F", "wb") && !vfs_open(v, "f", "ab") && !vfs_open(v, "f", "r+b") && g_files["f"] == "0123xy");
+    f = vfs_open(v, "f", "rb");
+    CHECK(f); if (f) vfs_close(f);
+    f = vfs_open(v, "f2", "wb");
+    CHECK(f && !vfs_open(w, "f2", "ab"));
+    if (f) vfs_close(f);
+    if (x) fm->fclose(x);
+    CHECK(vfs_open_elsewhere(v, "f") == 0);
+    f = vfs_open(v, "f", "wb");
+    CHECK(f && g_files["f"].empty()); if (f) vfs_close(f);
+#endif
+    vfs_closefs(v); vfs_closefs(w);
+    fm->remove_root_entry(&n);         // the FileManager deletes what is still in its root
+    printf("test_ftpvfs: %d checks, %d failed\n", checks, fails);
+    return fails ? 1 : 0;
+}

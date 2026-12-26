@@ -50,3 +50,5 @@ Open, for DDT in the pull request: where the port goes in his repository (a fold
 ## §5 Decisions taken while building
 
 (empty)
+
+**2026-12-26:** nothing started in his two repositories (last commits in September), both demos are still ours in the registry; his CBM-II core he registered himself (0.2.0, 12-24). Alex (translated): "The demos do not change, I close #471 now, and when he starts on it he should get in touch."

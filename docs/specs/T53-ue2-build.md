@@ -130,6 +130,12 @@ same xdc", "then build a 100T version of the host", "make our blaster and recove
 - **D5 (Alex, 2026-12-25, translated: "And then build the host and one core, so that he has a coherent package to test."):** the first package holds the host and
   one core for the 100T. The coordinating session chose the Port Diagnostics core (`cores/diag`): it needs no ROMs and it tests the board itself (ports, picture, sound, LEDs).
 
+- **D6 (Alex, 2026-12-26):** the 100T becomes a fixed part of 0.4.0. Asked "can we build the t100 in for good already?"; which cores first: 1) the maintained ones, the experimental ones after them, or 2) all at once: "Yes, 1. Then the rest." (translated).
+  - The pipeline builds the host for both parts at every release; one installer (`.cfw`, `.ue2`) carries both, without the test menu; each part has its update (`.txu`).
+  - The registry's `index-t100.json` gets the host and the cores; a core's entry may name both parts.
+  - First VIC-20, PET, C16/Plus/4, C128, SuperCPU, Amiga 500 and Amiga 1200; then the experimental cores. `trx64u` for the 100T is TRX64-Ultimate's; until then Commodore's firmware is the C64 there.
+  - Built together with the installer's new pages (#488): both change the same pages.
+
 ### 8.2 What was measured (Commodore's official 1.2.1 update, `c64u_v1.2.1.ue2`, sha256 62fa562a...)
 
 - It holds two bitstreams of one design (`u64_mk2_artix`, Vivado 2024.1): `7a50tfgg484`, 2,192,012 bytes, and `7a100tfgg484`, 3,825,788 bytes.
@@ -215,11 +221,13 @@ The TODO.md table is an overview only; the row detail lives here (convention at 
 
 T53: UE2 build (XC7A100T) as a second CI bitstream
 
-Milestone M2, status 📝 (building since 2026-12-25; lifted 2026-11-20; was ✖, dropped). Open (one line, as in the TODO table): Section 8: installer, cable, review fixes done (8.6, 8.7); open: host regions, 100T bitstream, board
+Milestone M2, status 📝 (building since 2026-12-25; lifted 2026-11-20; was ✖, dropped). Open (one line, as in the TODO table): First 100T board runs the host 12-26 (#511); fixed part of 0.4.0 (D6): pipeline, one installer, registry, own cores
 
 Decisions: [ADR-0015 No 100T and no public release; T53 dropped](../adr/0015-no-100t-no-public-release.md); [ADR-0004 M1 release candidate for TREX-internal testers](../adr/0004-m1-release-candidate-internal-testers.md).
 
 Moved from the TODO.md row on 2026-10-07, wording unchanged. Dated entries, newest first; undated text stays attached to the entry before it.
+
+- **2026-12-26, first real 100T board (#511, a C64C with stock firmware 1.2.1, test package 24e9aa47):** Test install and Install passed at the first try. The host starts; HDMI, keyboard, USB, SD, network, WiFi, random generator, joystick and Port Diagnostics (the 100T `.cor`: start and return) are fine. First start of the core 27.5 s (18.4 s of it the copy into the flash). Not tried: A/V picture. Next: the tester starts Commodore's 1.2.1 from the host and packages it with `P`.
 
 - **Stays dropped (Alex 2026-10-06): no 100T in the tester package; the only 100T machine is Commodore's C77 (2027), Till's UE2 is a 50T and takes the C64U bitstream.** UE2 build (Ultimate 64 Elite II, XC7A100T): our design for the 100T as a second CI job/bitstream; check whether the UE2 board is wired like the C64U apart from the FPGA (else its own pin file; Gideon's issue-615 XDC); the T49 package then carries both bitstreams (like Gideon's u64e2_50t/u64e2_100t + one ultimate.app) and the updater picks by FPGA size T+R+X unlock for the classic keyboard (T50 Q5): test with Alex's real C64 keyboard on the C64U's P7 header Test hardware: Mike has a UE2, Till two (both also have C64Us, so the RC stays C64U-only) Spec docs/specs/T53-ue2-build.md (branch t53-ue2, 2026-10-03): the pins are the C64U's (Vivado package data: identical bank/function for all 259 constrained balls + 49 DDR2 pads; `tools/pincheck.sh`), so no own pin file; the build sets capability FPGA type 3 (boot ROM and updater then use app address 0x3C0000); `build.tcl` takes `TRX_PART`; the 100T is the optional last CI stage (dispatch `ue2: true`, tag, release/*), never on normal pushes (Alex)
 - **Till's UE2, 2026-10-05:** the board is an XC7A50T (IDCODE 0x0362C093), not a 100T; our 50T c64_basic main-latest + app ran from SRAM (REST up, board C64U). Classic keyboard on P7: 64/64 matrix keys, I2C 0 NACKs (REST probe, 30 ms). HDMI on Till's Eyoyo 4:3 monitor: whole picture green (Gideon's firmware also unsatisfying there); suspect the fixed HDMI 1080p50 output vs Gideon's EDID/DDC choice (configure_hdmi_output), not checked. Gideon's update.ue2 run on our SRAM core flashed nothing (the T44 gate blocks below 0x400000, as designed); flash backup (one read, not verified by a second) ~/trx64-till/backup-2026-10-05-till-ue2-50t/flash1.bin sha256 331249f8.

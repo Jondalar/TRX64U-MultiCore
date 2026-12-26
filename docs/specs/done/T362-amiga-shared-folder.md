@@ -1,6 +1,6 @@
 # T362: a shared folder for the Amiga cores
 
-Status: IN PROGRESS, 2026-12-25, asked by mirkofu (#503), decided by Alex. Core repository: `trx64-mc/amiga` (Amiga 500 and Amiga 1200).
+Status: DONE, 2026-12-26 (released with version 0.9.0 of both Amiga cores), asked by mirkofu (#503), decided by Alex. Core repository: `trx64-mc/amiga` (Amiga 500 and Amiga 1200).
 
 ## 1. Problem
 A folder mounted as HD0 to HD2 (T128) is read once at the mount and shown to the Amiga as a finished hard disk. A file that arrives later (FTP, a PC on the
@@ -56,4 +56,24 @@ Proof: S2 to S6 host test with the driver's own requests, the window in simulati
 - Changed against D1: MiSTer's driver program is not used any more. It cannot take its volume away and waits for ever on a machine without the window. `handler.c` is written anew on MiSTer's
   requests (GPL-3.0, named in the NOTICE).
 - Needs SDK 0.8.2 (pull request open): "Create folder here" in the picker, the driver disk's file read-only, images made with amitools no longer hide HD1. With SDK 0.8.1 the rest works.
-- Not proven: the board; a 68000 with Workbench 2.1 or later; AmigaVision's whole image.
+- **Board, 2026-12-26 (Alex, Amiga 1200, 0.9.0-dev+ccb86384, Board Test page): PASS** for the driver disk's icon, Install, files in both directions without a reset, and
+  the volume after a reset. AmigaVision's whole image with the driver: PASS with the crop (T364).
+- Found in the same session and repaired (trx64-mc/amiga 324b65f): a hard disk changed in the menu kept the old disk's size in the gateware until the core was loaded
+  again ("Read 2 Error 173" from AmigaVision). Board, 2026-12-26, 324b65f2 with SDK 0.8.2 (Alex, translated): "Amiga works!"; the disk
+  change by hand is not ticked as a step of its own.
+- Not proven: a 68000 with Workbench 2.1 or later.
+
+## Review and repairs, 2026-12-26
+
+An independent review of the whole branch, after the board test, found that ordinary commands could lose files; the release was held. All of it is repaired (trx64-mc/amiga `shared-folder`, 809a1e3), no new bitstream:
+
+- A folder renamed into itself, an open file overwritten, deleted or opened by a second writer, and the image of a mounted drive (or its folder) changed through the share are refused, "object is in use"; FAT's upper and lower case count as one.
+- A folder change in the menu never gives an old key to a new object; a reset made on the Amiga closes everything (the driver says "started" at its start: a driver installed before needs `Install` once more).
+- The close of a written file answers an error; leaving the core, Load config and power off write open files back first; deleting a drawer deletes all of it; `Remove` started again puts the other driver back.
+- **D10** (Claude, told to Alex the same day) A folder on an FTP host is read only: the SDK does not say whether the upload arrived. SD, USB, NFS and SMB are written.
+- In a folder that is mounted as a hard disk the share changes nothing, because the hard disk keeps its own picture of it.
+
+Proof: `tests/share/run.sh` 857 checks, 0 failed, one case per finding; `tests/share/emu/safe.sh` on a real AmigaOS 3.1 in an emulator, 12 of 12; both cores' own tests green. Open: the board (install again, copy both ways), a real FTP host.
+
+**Board, 2026-12-26 (Alex, Amiga 1200, 0.9.0-dev+cb63e61d with SDK 0.8.3):** the new driver installs, copying works, Pause shows the still (Amiga 500). A file of 7 MB on `Shared` dropped on the Workbench disk's Trashcan took "for ever" and stayed on `Shared`;
+likely the Workbench copied it to its own disk (a Trashcan belongs to one volume), not proven. Deleting with Icons, Delete is not tried on the board; in the emulator a drawer with 96 files is deleted.

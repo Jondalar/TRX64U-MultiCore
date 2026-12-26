@@ -28,7 +28,7 @@ Static baseline on 2026-12-21. Recheck paths and versions before implementing.
 
 ## §3 Decisions and delivery order
 
-The earlier T342 vendor-branch draft is withdrawn. This revision replaces [T334](T334-gateware-blocks-core-generator.md) D9–D10. Keep developer ownership, selectable components and a guided starter. Drop mandatory upstream-default, SDK copies in Git, template ancestry and centrally managed fork paths. Managed updates start from a clean Git checkout. Use git merge-file for text and Git for manual recovery of tracked paths. Preview added paths separately. No automatic commits or custom transaction engine. Building and initial generation remain independent of this precondition. The new proposal uses immutable source references for optional merges. If the original disappears, building remains possible but automatic merging requires a verified archive.
+The earlier T342 vendor-branch draft is withdrawn. This revision replaces [T334](done/T334-gateware-blocks-core-generator.md) D9–D10. Keep developer ownership, selectable components and a guided starter. Drop mandatory upstream-default, SDK copies in Git, template ancestry and centrally managed fork paths. Managed updates start from a clean Git checkout. Use git merge-file for text and Git for manual recovery of tracked paths. Preview added paths separately. No automatic commits or custom transaction engine. Building and initial generation remain independent of this precondition. The new proposal uses immutable source references for optional merges. If the original disappears, building remains possible but automatic merging requires a verified archive.
 
 | Product | Authoritative source and release | Developer owns |
 |---|---|---|
