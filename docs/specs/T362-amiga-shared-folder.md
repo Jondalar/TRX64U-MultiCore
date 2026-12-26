@@ -62,3 +62,15 @@ Proof: S2 to S6 host test with the driver's own requests, the window in simulati
   again ("Read 2 Error 173" from AmigaVision). Board, 2026-12-26, 324b65f2 with SDK 0.8.2 (Alex, translated): "Amiga works!"; the disk
   change by hand is not ticked as a step of its own.
 - Not proven: a 68000 with Workbench 2.1 or later.
+
+## Review and repairs, 2026-12-26
+
+An independent review of the whole branch, after the board test, found that ordinary commands could lose files; the release was held. All of it is repaired (trx64-mc/amiga `shared-folder`, 809a1e3), no new bitstream:
+
+- A folder renamed into itself, an open file overwritten, deleted or opened by a second writer, and the image of a mounted drive (or its folder) changed through the share are refused, "object is in use"; FAT's upper and lower case count as one.
+- A folder change in the menu never gives an old key to a new object; a reset made on the Amiga closes everything (the driver says "started" at its start: a driver installed before needs `Install` once more).
+- The close of a written file answers an error; leaving the core, Load config and power off write open files back first; deleting a drawer deletes all of it; `Remove` started again puts the other driver back.
+- **D10** (Claude, told to Alex the same day) A folder on an FTP host is read only: the SDK does not say whether the upload arrived. SD, USB, NFS and SMB are written.
+- In a folder that is mounted as a hard disk the share changes nothing, because the hard disk keeps its own picture of it.
+
+Proof: `tests/share/run.sh` 857 checks, 0 failed, one case per finding; `tests/share/emu/safe.sh` on a real AmigaOS 3.1 in an emulator, 12 of 12; both cores' own tests green. Open: the board (install again, copy both ways), a real FTP host.
