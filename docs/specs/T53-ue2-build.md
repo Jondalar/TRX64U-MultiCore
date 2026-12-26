@@ -130,6 +130,12 @@ same xdc", "then build a 100T version of the host", "make our blaster and recove
 - **D5 (Alex, 2026-12-25, translated: "And then build the host and one core, so that he has a coherent package to test."):** the first package holds the host and
   one core for the 100T. The coordinating session chose the Port Diagnostics core (`cores/diag`): it needs no ROMs and it tests the board itself (ports, picture, sound, LEDs).
 
+- **D6 (Alex, 2026-12-26):** the 100T becomes a fixed part of 0.4.0. Asked "can we build the t100 in for good already?"; which cores first: 1) the maintained ones, the experimental ones after them, or 2) all at once: "Yes, 1. Then the rest." (translated).
+  - The pipeline builds the host for both parts at every release; one installer (`.cfw`, `.ue2`) carries both, without the test menu; each part has its update (`.txu`).
+  - The registry's `index-t100.json` gets the host and the cores; a core's entry may name both parts.
+  - First VIC-20, PET, C16/Plus/4, C128, SuperCPU, Amiga 500 and Amiga 1200; then the experimental cores. `trx64u` for the 100T is TRX64-Ultimate's; until then Commodore's firmware is the C64 there.
+  - Built together with the installer's new pages (#488): both change the same pages.
+
 ### 8.2 What was measured (Commodore's official 1.2.1 update, `c64u_v1.2.1.ue2`, sha256 62fa562a...)
 
 - It holds two bitstreams of one design (`u64_mk2_artix`, Vivado 2024.1): `7a50tfgg484`, 2,192,012 bytes, and `7a100tfgg484`, 3,825,788 bytes.
@@ -215,7 +221,7 @@ The TODO.md table is an overview only; the row detail lives here (convention at 
 
 T53: UE2 build (XC7A100T) as a second CI bitstream
 
-Milestone M2, status 📝 (building since 2026-12-25; lifted 2026-11-20; was ✖, dropped). Open (one line, as in the TODO table): First 100T board runs the host 12-26 (#511); open: 1.2.1 as a core there, cores for the 100T
+Milestone M2, status 📝 (building since 2026-12-25; lifted 2026-11-20; was ✖, dropped). Open (one line, as in the TODO table): First 100T board runs the host 12-26 (#511); fixed part of 0.4.0 (D6): pipeline, one installer, registry, own cores
 
 Decisions: [ADR-0015 No 100T and no public release; T53 dropped](../adr/0015-no-100t-no-public-release.md); [ADR-0004 M1 release candidate for TREX-internal testers](../adr/0004-m1-release-candidate-internal-testers.md).
 
