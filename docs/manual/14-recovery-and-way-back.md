@@ -72,7 +72,12 @@ example after a flash patch of another firmware that was started from the host),
 2. `hostrecovery.bin` in the root of the SD card;
 3. `hostrecovery.bin` in the root of each USB stick.
 
-14.5.3a A copy that does not unpack is left out: the recovery program goes on with the next one in this order.
+14.5.3a A copy that does not unpack is left out: the recovery program goes on with the next one in this order. With more than one stick it goes on with the next stick.
+
+14.5.3b **The first start after an update to 0.4.0.** The host writes the recovery program with its first start, so until then the recovery program of the host
+before is in the flash. It starts `/Flash/trx/hostrecovery.app` if that file is there, also when it does not unpack, and then reads no stick. If the screen stays
+dark after the update: switch the power off and on, and wait two minutes. If it is still dark, `hostrecovery.bin` on a stick or the SD card helps only when the
+board's drive has no copy (the update says so when the drive has no room for it). In every other case use the cable (14.6).
 
 14.5.4 It keeps looking until it finds one. You can insert the stick while it looks. The screen stays dark while it looks: the recovery
 program has no picture. When it finds a file, it starts the host application from it, and the host writes the application back to the flash.

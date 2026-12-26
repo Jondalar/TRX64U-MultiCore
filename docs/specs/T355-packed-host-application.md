@@ -97,5 +97,10 @@ Whole run (2026-12-23, `tools/dev.sh test` and `integrate`): host tests incl. `t
   the recovery program then begins behind the medium that image came from: flash copy, its new file, SD card, USB sticks (always searched). So a stick with a good
   `hostrecovery.bin` repairs a board whose flash copy is damaged too. Proof: `tests/hostapp/emu_t355.sh` scenario s5 (damaged flash and SD card, good stick), `test_guard.cc` for the
   order. A stub that hangs still needs JTAG. Not run on a board.
+  With two sticks a refused image on the first one hid the good second one: the recovery program now writes the stick's number into word 6 of the block and goes on with the
+  sticks behind it (review of 2026-12-26, `test_guard.cc`).
+- **Accepted (review of 2026-12-26): the first start after an update to 0.4.0 has the recovery program of the old host** (the new host writes its own at its first start, `guard_provision`).
+  That one takes the drive's copy whenever it is there and does not know `RCVX`: when the screen stays black after the update, `hostrecovery.bin` on a stick or the SD card helps
+  only if the drive holds no copy; else the way back is the cable (manual 14.5.3b).
 - **Cache.** The fill is nops of the stub's own text (the way the repository does it elsewhere); whether it is needed is not known (a line of an earlier run exists only after a CPU reset over JTAG, as today); it costs 8 KB of image and microseconds.
 - **Open.** (1) The boot ROM bench, the board runs and the first installer. (2) `fwrestore.cc` refuses a firmware whose application does not load at 0x30000 before it asks whether it is ours: a backup of a packed host reads "does not load and start at 0x30000" instead of "this is MultiCore's own firmware"; both refuse. (3) The smaller image was not measured. (4) Nothing was run on a board.

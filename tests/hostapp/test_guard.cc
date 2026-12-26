@@ -291,6 +291,11 @@ static void image_rule()
     CHECK(guardimg_first_medium(0, 3) == 1 && guardimg_first_medium(GUARDIMG_RECOVERY_MAGIC, 1) == 1);            // no refusal: from the first medium
     CHECK(guardimg_first_medium(GUARDIMG_REJECTED_MAGIC, 1) == 2 && guardimg_first_medium(GUARDIMG_REJECTED_MAGIC, 3) == 4);  // T355: behind the refused one
     CHECK(guardimg_first_medium(GUARDIMG_REJECTED_MAGIC, 4) == 4 && guardimg_first_medium(GUARDIMG_REJECTED_MAGIC, 9) == 1);  // the sticks stay in; a word that is no medium
+    // review 10: two sticks, the first with an image that does not unpack: the search goes on behind it, and comes back to it only after a while
+    CHECK(guardimg_usb_number("Usb0") == 1 && guardimg_usb_number("USB1") == 2 && guardimg_usb_number("Usb12/Part2") == 13 && guardimg_usb_number("SD") == 0 && guardimg_usb_number("Usb") == 0);
+    const uint32_t behind = guardimg_usb_after(GUARDIMG_REJECTED_MAGIC, 4, guardimg_usb_number("Usb0"));
+    CHECK(behind == 1 && guardimg_usb_after(GUARDIMG_RECOVERY_MAGIC, 4, 1) == 0 && guardimg_usb_after(GUARDIMG_REJECTED_MAGIC, 3, 1) == 0);
+    CHECK(!guardimg_usb_try(1, behind, 0) && guardimg_usb_try(2, behind, 0) && guardimg_usb_try(1, behind, GUARDIMG_USB_WAIT_MS) && guardimg_usb_try(1, 0, 0) && !guardimg_usb_try(0, 0, 99999));
     Bytes b = a; put32(b, 8, 0x30000 + 400); CHECK(!guardimg_ok(b.data(), b.size(), &t));              // start outside the image
     b = a; put32(b, 0, 0x30002); CHECK(!guardimg_ok(b.data(), b.size(), &t));                          // unaligned load address
     b = a; put32(b, 4, 0); CHECK(!guardimg_ok(b.data(), 12, &t));

@@ -8,7 +8,7 @@
  *   3. fills the instruction cache with lines of the stub (the core has no fence.i; the unpacked code was never fetched, but an earlier run's lines may be there),
  *   4. jumps to the application's own start address.
  * A failure never starts the application. The way back is the one the boot ROM takes when the application is not the host's own (bootrom.c guard_recover):
- * the recovery program from its slot below the application (flash 0x1E0000, or 0x3A0000 on a 100T board), with the same record, size limit and CRC-32 trailer.
+ * the recovery program from its slot below the application (flash 0x1E0000, or 0x380000 on a 100T board), with the same record, size limit and CRC-32 trailer.
  * Without a usable recovery program the stub waits for a JTAG image as the boot ROM does at its end.
  *
  * rv32i only: no multiplication, no division, no library. Everything is local to stub_main (no .data, no .bss), so the image needs no relocation and no clearing.
