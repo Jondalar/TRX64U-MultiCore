@@ -41,3 +41,5 @@ CLR/HOME in the other lists: the ticket names the boot menu only.
 
 - 2026-12-26: `hc_nav_sel_home` (`host_core_nav.cc`), intent `list.first`, `host_core_flow_check.cc` (the job and `HcLines`, a page of lines that scrolls), rows and declarations, the page's Home
   key. The full menu (256 entries) no longer refuses R for an entry it already holds. Syntax checked on the Mac; units, RISC-V build and emulator are open.
+- 2026-12-27, test round, first half: the branch builds for the board; `test_hostcore` and `test_txp_host` pass. `tests/hostapp/emu_host040.py` (the walk of T372, T373, T374 and T358 part B, board and page):
+  S1, S2, S4, S5 and S7 pass at 480p and 720p, S6 but for the scrolling. Found and changed: the reasons on the end page were cut at 480p, a long line now goes on in the next one. Open: that picture again.
