@@ -3170,6 +3170,7 @@ static TrxConfirm cf;     // T115: the confirm panel of a full firmware
 #define cf_title (cf.title)
 #define cf_text (cf.text)
 #define cf_hint (cf.hint)
+#define CF_START "RETURN starts    any other key cancels"
 // T111: the pages of the format (warning and name, last chance, progress, result): one resident panel, red while it asks, on the top layer
 #define FM_LINES 8
 // fm.root is the scrim: the whole content area in the page's solid background (the view behind and its note do not show, D11); fm.box is the page,
@@ -3193,7 +3194,7 @@ static void build_start(void)
         trx_start_build(&st, 1);
     }
     BSTEP {
-        trx_confirm_build(&cf, trx_overlay(), (SW - w) / 2, 150 + (SH - 540) / 2, w, 200, "RETURN starts    any other key cancels");
+        trx_confirm_build(&cf, trx_overlay(), (SW - w) / 2, 150 + (SH - 540) / 2, w, 200, CF_START);
     }
     const int wz_w = SW - NAV_W - 20 < 780 ? SW - NAV_W - 20 : 780;     // T299 D17: the panel lies in the content area: rail, header and key bar stay visible
     const int wz_h = SH - TOP_H - FOOT_H - 12;
@@ -4003,6 +4004,7 @@ static bool confirm_full(const char *title)
             TrxPage page(cf_root);
             trx_lbl_set(cf_title, "Start full firmware?");
             trx_lbl_set(cf_text, last_confirm);
+            trx_lbl_set(cf_hint, CF_START);
         }
         trx_lv_handler();
     }
@@ -4033,6 +4035,7 @@ static void confirm_grant(const char *code)
             TrxPage page(cf_root);
             trx_lbl_set(cf_title, "Allow web access?");
             trx_lbl_set(cf_text, txt);
+            trx_lbl_set(cf_hint, "RETURN allows    any other key refuses");
         }
         trx_lv_handler();
     }
