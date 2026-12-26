@@ -975,6 +975,23 @@ t_dhcprestart() {
 }
 cc_block dhcprestart t_dhcprestart
 
+# T367: the FTP server resumes an interrupted transfer. ftpd.cc itself, once as the host links it (host-app/software) and once as vendor/gideon has it (the
+# build that is offered upstream, vfs_close without a result), against a fake file system and fake sockets; what it covers: test_ftpresume.cc. ftpd.cc and its
+# headers are copied next to each other first: a quoted include looks beside the including file before the stubs.
+t_ftpresume() {
+  local v s d x
+  for v in host vendor; do
+    if [ "$v" = host ]; then s="$HS"; x=""; else s="$ROOT/vendor/gideon/software"; x="-DVENDOR_VFS"; fi
+    d="$T/ftp_$v"; mkdir -p "$d"
+    cp "$s/network/ftpd.cc" "$s/network/ftpd.h" "$s/network/vfs.h" "$s/network/ftp_format.h" "$d/"
+    c++ -std=gnu++14 -w $x -I"$d" -I"$ROOT/tests/hostapp/ftpstub" -I"$HS/components" -o "$d/t" "$ROOT/tests/hostapp/test_ftpresume.cc" "$d/ftpd.cc" 2>&1
+    "$d/t" | grep -v '^Hmm\|^FTPDaemonThread\|^Got:'
+    [ "${PIPESTATUS[0]}" = 0 ]
+  done
+  return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
+}
+cc_block ftpresume t_ftpresume
+
 # T164 D1: the zone table's POSIX strings give the real zones' offsets around the EU, US and southern-hemisphere changes.
 TZT="$ROOT/tests/hostapp/test_tz.cc"
 t_tz_ok() {

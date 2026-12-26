@@ -1,0 +1,79 @@
+# T367 — The FTP server resumes an interrupted transfer (REST, APPE) and reports a failed write as an error
+
+**Status:** IN PROGRESS (2026-12-26): built, unit test green; RISC-V build, emulator run and board are open (§5).
+**Repo:** TRX64U-MultiCore: `vendor/gideon` (the server, as a patch), `host-app/` (the host's copy), the manual. Cores take it with the next SDK (§3 D6).
+**Number:** T367 (issue #498).
+**Origin:** Alex, 2026-12-26: build #498 completely, into host release 0.3.9; small and free of MultiCore code so that it can go to Gideon as a pull request.
+**Depends on:** nothing.
+**Milestone:** M3.
+
+---
+
+## §1 The problem
+
+The FTP server (`software/network/ftpd.cc`) of the host and of the cores with a network cannot resume.
+
+- **P1 Download:** `REST` is not there; a broken download starts again from byte 0.
+- **P2 Upload:** `REST` and `APPE` are not there; the part that arrived stays, but the next `STOR` empties the file and starts at 0.
+- **P3 Offer:** `FEAT` lists only MLST and MLSD, so clients do not try to resume by themselves. `SIZE` exists (64 bit); a client needs it to find the position.
+- **P4 Errors:** a failed write is answered 452, but a failed `sync`/close was not looked at (the host's copy checks the close for network drives since T352 F4), and the data of a finished transfer could still be in the cache of the file system.
+- **P5 Position:** a resumed upload must not go beyond the file that is there, must not empty it, and must leave exactly the bytes up to the position plus what is received.
+
+Which file runs where (read from the Makefiles and `tools/hostapp_vendor.py`, 2026-12-26): `vendor/gideon/software/network/ftpd.cc` is our copy of Gideon's at commit
+32e5fd5f (identical to the checkout there). The host and the core application link `host-app/software/network/ftpd.cc` (`host-app/target/u64ii/riscv/coreapp/Makefile`),
+the copy `tools/hostapp_vendor.py` makes from the vendor file plus `host-app/patches/network_ftpd.cc.patch`; the only difference was T352 F4 (the close of a file on a
+network drive is looked at, vfs_close returns a result). Upstream `FileManager::fclose` returns nothing, so that part stays our patch.
+
+## §2 Scenarios
+
+All in `tests/hostapp/test_ftpresume.cc` (unit: `ftpd.cc` itself against a fake file system and fake sockets; run by `tests/hostapp/run.sh` as `ftpresume`, once with the
+host's copy and once with the vendor file). Positions p: 0, 1, 8191, 8192, 8193, 16384, size-8192, size-1 (buffer 8192, file 25,810 bytes). Emulator: S11.
+
+| # | Solves | Scenario | Test |
+|---|---|---|---|
+| S1 | P2 | An upload breaks off at p: the part stays (p = 0: no file), `SIZE` says p, `REST p` + `STOR` of the rest answers 226, the file equals the payload byte by byte | unit |
+| S2 | P1 | A download breaks off at p (also p = size): `REST p` + `RETR` sends the rest, first part + rest equal the file; `150` names the bytes still to come | unit |
+| S3 | P5 | `REST` beyond the size (STOR and RETR) answers 554 and uses no data connection; `STOR` after `REST` on a missing file answers 554 and makes no file; `REST` at the size continues at the end | unit |
+| S4 | P5 | `REST` holds for the next command only: `REST`,`NOOP`,`STOR` and `REST`,`PASV`,`RETR` ignore it; a second transfer after one `REST` ignores it; `REST` syntax: no digits, a sign, trailing text, 2^64 answer 501 | unit |
+| S5 | P2 | `APPE` on a missing file makes it, on an existing one appends, of no bytes changes nothing, broken keeps the part; `APPE` after `REST` answers 503 | unit |
+| S6 | P5 | `STOR` after `REST n` does not empty the file: the file has exactly n + received bytes (the old tail is cut, also after a break and for no bytes); `REST 0` and a plain `STOR` make the file new | unit |
+| S7 | P4 | A failed write, a full medium (short count), also on a resumed upload, a failed sync, a failed close (host copy), a failed truncate answer 452, never 226; a failed truncate leaves the file as it was; a failed seek on `RETR` answers 550 | unit |
+| S8 | P3 | `FEAT` lists `REST STREAM` and `SIZE`; `SIZE` and `REST` carry 2 GiB + 1, 5,000,000,000 and 2^32 through without a 32 bit cut (seek to 4294967296, `150` of 705032704 bytes) | unit |
+| S9 | P5 | A plain `STOR` that breaks off before the first byte leaves the old file; one of no bytes makes an empty file (was: no file) | unit |
+| S10 | P2 | `REST` and `APPE` before the login answer 530 | unit |
+| S11 | P1, P2 | A real client against the host application image in ue2emu: `curl -C -` for both directions and `curl -a` | see §5 |
+
+## §3 Decision
+
+- **D1** `REST <n>` (digits only, 64 bit) answers 350; the value is kept for the very next command and dropped by any other command (RFC 959). `dispatch_command` moves it
+  from `rest_pos` to `rest_now` before each command.
+- **D2** `RETR` with a position above the size answers 554; else it seeks and `150` names size minus position. `STOR` with a position needs an existing regular file with at
+  least that many bytes (else 554); the file is opened without emptying (`vfs_open` mode `"ab"`), moved to the position and cut there (`File::truncate`, FatFs `f_truncate`),
+  on the first received byte, so a refused or never-started upload changes nothing. `APPE` is a resume at the size of the file (a missing file: a plain `STOR`); with `REST`: 503.
+- **D3** After the data of an upload `vfs_sync` must succeed, else 452 instead of 226; a failed write, short count, truncate or open is 452 as before. A broken upload closes the
+  file as it is: the part stays. An upload of no bytes now makes (or cuts) the file.
+- **D4** `FEAT` adds ` REST STREAM` and ` SIZE`.
+- **D5** New in the VFS and file layer, 3 + 1 small functions: `vfs_seek`, `vfs_sync`, `vfs_truncate`, mode `"ab"` of `vfs_open`; `File::truncate` (default: not supported), `FileFAT::truncate`.
+  The network drive (`host-app/software/netshare/netdrive.cc`, ours) cannot shorten a file: `NetFile::truncate` is OK at or beyond the end, else FR_NOT_ENABLED (452).
+- **D6** Delivery: `tools/patches/gideon-app/0007-t367-ftp-resume.patch` (against the vendored files, applied by `tools/vendor_gideon_app.sh`; checked to reproduce them), the copies
+  in `host-app/software/` (`host-app/patches/network_{ftpd.cc,vfs.cc,vfs.h}.patch` renewed, `PROVENANCE.md`). For the cores (next SDK, nothing done in `trx64-mc`): take over
+  `software/network/{ftpd.cc,ftpd.h,vfs.cc,vfs.h}`, `software/filesystem/{file.h,filesystem_fat.cc,filesystem_fat.h}`, the T352 patches that stay on top, and
+  `NetFile::truncate` of `netdrive.cc` where the core has network drives; then the manual sentence (16.1.4) is true for the cores.
+
+## §4 Out
+
+- Overwriting without losing the old file when the transfer breaks (temporary file and rename): a rebuild of the server's way of storing, not asked for in the list; the old file
+  is still gone at the first byte of a plain `STOR`. Resume is the way out: `REST` keeps it.
+- Resume on a network drive below the end of the file (the share has no call that shortens a file).
+- `MDTM`, `EPSV`, `UTF8` and other missing features.
+- No `REST` before `PASV`/`PORT`/`TYPE`: RFC 959 puts `REST` directly before the transfer command; the common clients send it so (the emulator run, S11, shows it for curl; decide with Alex if a client is found that does not).
+
+## §5 Decisions taken while building
+
+Found on the way, not changed (Gideon's way of handling things):
+- A client that dies with a clean FIN looks like a finished upload (`recv` 0); the client has to check `SIZE`.
+- A refused transfer (550, 554, 425) leaves the data connection bound until the next `PASV`/`PORT`.
+- `dispatch_command` compares four letters: `STORX f` runs `STOR`.
+- The `150` of an `RETR` and the 226/426 of a download do not tell a client that the file changed in between.
+
+Not checked: see the report of the session (RISC-V build, emulator, board).

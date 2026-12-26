@@ -1,0 +1,352 @@
+diff --git a/software/filesystem/file.h b/software/filesystem/file.h
+index 274dac312..5f3b3f4b6 100644
+--- a/software/filesystem/file.h
++++ b/software/filesystem/file.h
+@@ -46,6 +46,7 @@ public:
+     virtual FRESULT read(void *buffer, uint32_t len, uint32_t *transferred) { return FR_NO_FILESYSTEM; }
+     virtual FRESULT write(const void *buffer, uint32_t len, uint32_t *transferred) { return FR_NO_FILESYSTEM; }
+     virtual FRESULT seek(uint64_t pos) { return FR_NO_FILESYSTEM; }
++    virtual FRESULT truncate(void) { return FR_NO_FILESYSTEM; }   // cuts the file at the current position
+     virtual uint32_t get_inode() { return 0; }
+     virtual uint64_t get_size(void) { return 0; }
+     // The same as seek and get_size, under the names the Amiga application (T102) uses.
+diff --git a/software/filesystem/filesystem_fat.cc b/software/filesystem/filesystem_fat.cc
+index 569862c2e..d6e24900b 100644
+--- a/software/filesystem/filesystem_fat.cc
++++ b/software/filesystem/filesystem_fat.cc
+@@ -208,6 +208,18 @@ FRESULT FileFAT :: sync(void)
+ #endif
+ }
+ 
++FRESULT FileFAT :: truncate(void)
++{
++#if FF_FS_READONLY
++	return FR_NOT_ENABLED;
++#else
++    if (!get_file_system()) {
++        return FR_NOT_READY;
++    }
++    return f_truncate(getFIL());
++#endif
++}
++
+ FRESULT FileFAT :: close(void)
+ {
+     FRESULT res = f_close(getFIL());
+diff --git a/software/filesystem/filesystem_fat.h b/software/filesystem/filesystem_fat.h
+index 48c635c34..8b14b6a08 100644
+--- a/software/filesystem/filesystem_fat.h
++++ b/software/filesystem/filesystem_fat.h
+@@ -76,6 +76,7 @@ public:
+     FRESULT read(void *buffer, uint32_t len, uint32_t *transferred);
+     FRESULT write(const void *buffer, uint32_t len, uint32_t *transferred);
+     FRESULT seek(uint64_t pos);
++    FRESULT truncate(void);
+     uint64_t get_size(void);
+     uint32_t get_inode(void);
+ };
+diff --git a/software/network/ftpd.cc b/software/network/ftpd.cc
+index 8409c8acd..6dd7784ea 100644
+--- a/software/network/ftpd.cc
++++ b/software/network/ftpd.cc
+@@ -55,7 +55,7 @@ int dbg_printf(const char *fmt, ...);
+ #define msg150stor "150 Opening BINARY mode data connection for %s."
+ #define msg200 "200 Command okay."
+ #define msg202 "202 Command not implemented, superfluous at this site."
+-#define msg211 "211-Features:\r\n MLST size*;type*;modify*\r\n MLSD\r\n211 End"
++#define msg211 "211-Features:\r\n MLST size*;type*;modify*\r\n MLSD\r\n REST STREAM\r\n SIZE\r\n211 End"
+ #define msg212 "212 Directory status."
+ #define msg214 "214 %s."
+ /*
+@@ -99,6 +99,7 @@ int dbg_printf(const char *fmt, ...);
+ #define msg331 "331 User name okay, need password."
+ #define msg332 "332 Need account for login."
+ #define msg350 "350 Requested file action pending further information."
++#define msg350rest "350 Restarting at %s. Send STORE or RETRIEVE."
+ #define msg421 "421 Service not available, closing control connection."
+ /*
+  This may be a reply to any command if the service knows it
+@@ -136,6 +137,8 @@ int dbg_printf(const char *fmt, ...);
+  dataset).
+  */
+ #define msg553 "553 Requested action not taken."
++#define msg554size "554 REST %s: the file has %s bytes."
++#define msg554none "554 REST %s: there is no such file to continue."
+ /*
+  File name not allowed.
+  */
+@@ -359,6 +362,8 @@ FTPDaemonThread::FTPDaemonThread(int socket, uint32_t addr, uint16_t port) :
+     passive = 0;
+     connection = 0;
+     renamefrom = 0;
++    rest_pos = 0;
++    rest_now = 0;
+     func = 0;
+     container_mode = e_vfs_files_only;
+     uint32_t fattime = rtc.get_fat_time();
+@@ -683,6 +688,11 @@ void FTPDaemonThread::cmd_retr(const char *arg)
+         send_msg(msg550);
+         return;
+     }
++    if (rest_now > st.st_size) {
++        char restbuf[21], sizebuf[21];
++        send_msg(msg554size, u64_dec(rest_now, restbuf), u64_dec(st.st_size, sizebuf));
++        return;
++    }
+     vfs_file = vfs_open(vfs, arg, "rb");
+     if (!vfs_file) {
+         send_msg(msg550);
+@@ -695,8 +705,14 @@ void FTPDaemonThread::cmd_retr(const char *arg)
+         return;
+     }
+ 
++    if (rest_now && vfs_seek(vfs_file, rest_now) != 0) {
++        send_msg(msg550);
++        vfs_close(vfs_file);
++        return;
++    }
++
+     char szbuf[21];
+-    send_msg(msg150recv, arg, u64_dec(st.st_size, szbuf));
++    send_msg(msg150recv, arg, u64_dec(st.st_size - rest_now, szbuf));
+ 
+     FTPTransferResult result = connection->sendfile(vfs_file);
+     destroy_connection();
+@@ -704,8 +720,31 @@ void FTPDaemonThread::cmd_retr(const char *arg)
+     send_msg(transfer_result_message(result));
+ }
+ 
+-void FTPDaemonThread::cmd_stor(const char *arg)
++// STOR continues at the position REST named (the file keeps its first rest_now bytes, whatever followed is cut off); APPE continues at the end of the
++// file, or starts it when there is none.
++void FTPDaemonThread::upload(const char *arg, bool append)
+ {
++    uint64_t start = rest_now;
++
++    if (append && start) {
++        send_msg(msg503);
++        return;
++    }
++    if (append || start) {
++        vfs_stat_t st;
++        bool there = (vfs_stat(vfs, arg, &st) == 0) && VFS_ISREG(st.st_mode);
++        char restbuf[21], sizebuf[21];
++        if (append) {
++            start = there ? st.st_size : 0;
++        } else if (!there) {
++            send_msg(msg554none, u64_dec(start, restbuf));
++            return;
++        } else if (start > st.st_size) {
++            send_msg(msg554size, u64_dec(start, restbuf), u64_dec(st.st_size, sizebuf));
++            return;
++        }
++    }
++
+     if (!connection) {
+         send_msg(msg425);
+         return;
+@@ -713,12 +752,45 @@ void FTPDaemonThread::cmd_stor(const char *arg)
+ 
+     send_msg(msg150stor, arg);
+ 
+-    FTPTransferResult result = connection->receivefile(vfs, arg);
++    FTPTransferResult result = connection->receivefile(vfs, arg, start);
+     destroy_connection();
+ 
+     send_msg(transfer_result_message(result));
+ }
+ 
++void FTPDaemonThread::cmd_stor(const char *arg)
++{
++    upload(arg, false);
++}
++
++void FTPDaemonThread::cmd_appe(const char *arg)
++{
++    upload(arg, true);
++}
++
++// Only digits, and a number that fits 64 bits. It holds for the next command only (dispatch_command).
++void FTPDaemonThread::cmd_rest(const char *arg)
++{
++    uint64_t pos = 0;
++    int digits = 0;
++
++    for (; arg[digits] >= '0' && arg[digits] <= '9'; digits++) {
++        uint64_t digit = arg[digits] - '0';
++        if (pos > (~(uint64_t)0 - digit) / 10) {
++            send_msg(msg501);
++            return;
++        }
++        pos = pos * 10 + digit;
++    }
++    if (digits == 0 || arg[digits] != '\0') {
++        send_msg(msg501);
++        return;
++    }
++    rest_pos = pos;
++    char restbuf[21];
++    send_msg(msg350rest, u64_dec(pos, restbuf));
++}
++
+ void FTPDaemonThread::cmd_noop(const char *arg)
+ {
+     send_msg(msg200);
+@@ -955,6 +1027,8 @@ struct ftpd_command ftpd_commands[] = {
+         "MLST", &FTPDaemonThread::cmd_mlst,
+         "MLSD", &FTPDaemonThread::cmd_mlsd,
+         "FEAT", &FTPDaemonThread::cmd_feat,
++        "REST", &FTPDaemonThread::cmd_rest,
++        "APPE", &FTPDaemonThread::cmd_appe,
+         NULL };
+ 
+ void FTPDaemonThread::dispatch_command(char *text, int length)
+@@ -979,6 +1053,9 @@ void FTPDaemonThread::dispatch_command(char *text, int length)
+ 	++ftpd_cmd_index;
+     }
+ 
++    rest_now = rest_pos;        // REST holds for the command that follows it, and for no other
++    rest_pos = 0;
++
+     if(authenticated != 'y' && ftpd_cmd_index > ftpd_last_unauthenticated_command_index) {
+         send_msg(msg530);
+ 	return;
+@@ -1210,7 +1287,21 @@ FTPTransferResult FTPDataConnection::sendfile(vfs_file_t *file)
+     return result;
+ }
+ 
+-FTPTransferResult FTPDataConnection::receivefile(vfs_t *vfs, const char *path)
++// start 0: the file is made new. Else it keeps its first start bytes (the caller saw that it has that many), and what followed is cut off.
++static vfs_file_t *open_upload(vfs_t *vfs, const char *path, uint64_t start)
++{
++    if (start == 0) {
++        return vfs_open(vfs, path, "wb");
++    }
++    vfs_file_t *file = vfs_open(vfs, path, "ab");
++    if (file && ((vfs_seek(file, start) != 0) || (vfs_truncate(file) != 0))) {
++        vfs_close(file);
++        return NULL;
++    }
++    return file;
++}
++
++FTPTransferResult FTPDataConnection::receivefile(vfs_t *vfs, const char *path, uint64_t start)
+ {
+     FTPTransferResult result = FTP_TRANSFER_OK;
+     vfs_file_t *file = NULL;
+@@ -1224,7 +1315,7 @@ FTPTransferResult FTPDataConnection::receivefile(vfs_t *vfs, const char *path)
+         n = recv(actual_socket, buffer, FTPD_DATA_BUFFER_SIZE, 0);
+         if (n > 0) {
+             if (!file) {
+-                file = vfs_open(vfs, path, "wb");
++                file = open_upload(vfs, path, start);
+                 if (!file) {
+                     result = FTP_TRANSFER_STORAGE_ERROR;
+                     break;
+@@ -1242,7 +1333,16 @@ FTPTransferResult FTPDataConnection::receivefile(vfs_t *vfs, const char *path)
+         }
+     } while (n > 0);
+ 
++    if (!file && result == FTP_TRANSFER_OK) {      // an upload of no bytes still makes (or cuts) the file
++        file = open_upload(vfs, path, start);
++        if (!file) {
++            result = FTP_TRANSFER_STORAGE_ERROR;
++        }
++    }
+     if (file) {
++        if (result == FTP_TRANSFER_OK && vfs_sync(file) != 0) {
++            result = FTP_TRANSFER_STORAGE_ERROR;       // what was written did not reach the medium: no 226
++        }
+         vfs_close(file);
+     }
+     return result;
+diff --git a/software/network/ftpd.h b/software/network/ftpd.h
+index d50d1b1a4..56d29602f 100644
+--- a/software/network/ftpd.h
++++ b/software/network/ftpd.h
+@@ -111,6 +111,8 @@ class FTPDaemonThread
+ 	FTPDataConnection *connection;
+ 
+ 	char *renamefrom;
++	uint64_t rest_pos;		// set by REST, valid for the next command only
++	uint64_t rest_now;		// what REST said directly before the command that runs now
+ 	int current_year;
+ 	char command_buffer[COMMAND_BUFFER_SIZE];
+ 
+@@ -123,6 +125,7 @@ class FTPDaemonThread
+ 	void dispatch_command(char *a, int length);
+ 	int open_dataconnection(bool passive);
+ 	void destroy_connection();
++	void upload(const char *arg, bool append);
+ public:
+ 	FTPDaemonThread(int sock, uint32_t addr, uint16_t port);
+ 	~FTPDaemonThread();
+@@ -143,6 +146,8 @@ public:
+ 	void cmd_list(const char *arg);
+ 	void cmd_retr(const char *arg);
+ 	void cmd_stor(const char *arg);
++	void cmd_appe(const char *arg);
++	void cmd_rest(const char *arg);
+ 	void cmd_noop(const char *arg);
+ 	void cmd_syst(const char *arg);
+ 	void cmd_pasv(const char *arg);
+@@ -182,6 +187,6 @@ public:
+ 
+ 	FTPTransferResult directory(int listType, vfs_dir_t *dir);
+ 	FTPTransferResult sendfile(vfs_file_t *file);
+-	FTPTransferResult receivefile(vfs_t *vfs, const char *path);
++	FTPTransferResult receivefile(vfs_t *vfs, const char *path, uint64_t start);
+ };
+ #endif				/* __FTPD_H__ */
+diff --git a/software/network/vfs.cc b/software/network/vfs.cc
+index c8f944ff4..38894c179 100644
+--- a/software/network/vfs.cc
++++ b/software/network/vfs.cc
+@@ -40,6 +40,8 @@ vfs_file_t *vfs_open(vfs_t *fs, const char *name, const char *flags)
+     uint8_t bfl = FA_READ;
+     if(flags[0] == 'w')
+         bfl = FA_WRITE | FA_CREATE_ALWAYS;
++    else if(flags[0] == 'a')
++        bfl = FA_WRITE | FA_OPEN_ALWAYS;        // created when missing, what is there stays; the position is 0
+         
+     File *file = 0;
+     FRESULT fres = FileManager :: getFileManager() -> fopen(path, (char *)name, bfl, &file);
+@@ -102,6 +104,24 @@ int  vfs_eof(vfs_file_t *file)
+     return file->eof;
+ }
+ 
++int  vfs_seek(vfs_file_t *file, uint64_t pos)
++{
++    if (((File *)file->file)->seek(pos) != FR_OK)
++        return -1;
++    file->eof = 0;
++    return 0;
++}
++
++int  vfs_sync(vfs_file_t *file)
++{
++    return (((File *)file->file)->sync() == FR_OK) ? 0 : -1;
++}
++
++int  vfs_truncate(vfs_file_t *file)
++{
++    return (((File *)file->file)->truncate() == FR_OK) ? 0 : -1;
++}
++
+ vfs_dir_t *vfs_opendir(vfs_t *fs, const char *name, into_mode_t into_mode)
+ {
+     Path *path = (Path *)fs->path;
+diff --git a/software/network/vfs.h b/software/network/vfs.h
+index 39d67ebfe..21d9f4cbe 100644
+--- a/software/network/vfs.h
++++ b/software/network/vfs.h
+@@ -84,6 +84,9 @@ EXTERNC void vfs_close(vfs_file_t *file);
+ EXTERNC int  vfs_read(void *buffer, int chunks, int chunk_len, vfs_file_t *file);
+ EXTERNC int  vfs_write(const void *buffer, int chunks, int chunk_len, vfs_file_t *file);
+ EXTERNC int  vfs_eof(vfs_file_t *file);
++EXTERNC int  vfs_seek(vfs_file_t *file, uint64_t pos);     // 0, or -1
++EXTERNC int  vfs_sync(vfs_file_t *file);                   // 0, or -1 when what was written did not reach the medium
++EXTERNC int  vfs_truncate(vfs_file_t *file);               // cuts the file at the current position; 0, or -1
+ 
+ EXTERNC vfs_dir_t *vfs_opendir(vfs_t *fs, const char *name, into_mode_t into_mode);
+ EXTERNC void vfs_closedir(vfs_dir_t *dir);

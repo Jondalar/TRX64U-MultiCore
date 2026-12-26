@@ -10,6 +10,8 @@ Then add the file to the boot menu in the File Browser (5.4) or start it from th
 16.1.3 The host application reads `boot.cfg` once at the start. A change over FTP while the host application runs shows after the next
 start.
 
+16.1.4 An interrupted transfer continues: the server answers `REST` for `RETR` and `STOR` and has `APPE`, and a client that resumes (for example `curl -C -`) asks for the size first. An upload continues only at a position that is not beyond the size of the file that is there, and the file keeps exactly the bytes up to that position plus the new data. On a network drive (16.4) an upload continues at the end of the file only.
+
 ## 16.2 Web page
 
 16.2.1 With an address, the host serves a web page on port 80. Open `http://<address>/` in a browser. Any path that is not a
