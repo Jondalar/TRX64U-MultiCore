@@ -3677,7 +3677,7 @@ static void scenarios_t328(const char *out)
     // S4, S5, S8, S9, S10: the tabs
     {
         hostui_test_key(KEY_F8);
-        static const int want_n[HC_SET_TABS] = { 11, 6, 7, 3, 1 };   // T331 P5: tab 2 has the NTP row, T360 the row Remove all web access
+        static const int want_n[HC_SET_TABS] = { 12, 6, 8, 3, 1 };   // T331 P5: tab 2 has the NTP row, T360 the row Remove all web access, T372 Check all cores, T358 MultiCore folder
         bool strip = true, rows = true, sel = true, nogap = true, info = true;
         for (int tab = 1; tab <= HC_SET_TABS; tab++) {
             hostui_test_key('0' + tab);
@@ -3689,7 +3689,7 @@ static void scenarios_t328(const char *out)
             for (int k = 0; k < HC_SET_TABS; k++) { hostui_test_set_geo(-10 - k, &x1, &y1, &x2, &y2); strip_y2 = y2 > strip_y2 ? y2 : strip_y2; }
             for (int i = 0; hostui_test_set_geo(i, &x1, &y1, &x2, &y2); i++) { if (!n) first_y1 = y1; n++; }
 #if !HOSTAPP_FLASH_LOCK
-            rows = rows && n == (tab == 3 ? 6 : want_n[tab - 1]);
+            rows = rows && n == (tab == 3 ? 7 : want_n[tab - 1]);
 #else
             rows = rows && n == want_n[tab - 1];
 #endif
@@ -3703,7 +3703,7 @@ static void scenarios_t328(const char *out)
         t328("S4", strip, "the four tabs 1 Host menu, 2 Network, 3 Flash, 4 Registries; the digit marks its tab");
         t328("S5", nogap, "the first row or data box starts under the strip with no title or line between (gap <= 24 px)");
         t328("S8", info, "the info line has the selected row's help on every tab that has rows");
-        t328("S4", rows && sel, "rows per tab 11, 6, 7 (6 without the lock) and 3; the selection index stays inside the shown rows");
+        t328("S4", rows && sel, "rows per tab 12, 6, 8 (7 without the lock) and 3; the selection index stays inside the shown rows");
     }
     // S6: tab 1 rows and the divider
     {
@@ -3712,7 +3712,7 @@ static void scenarios_t328(const char *out)
         std::string tab1 = d.substr(t1, t2 - t1);
         bool order = tab1.find("settings.cores|") < tab1.find("settings.report|") && tab1.find("settings.report|") < tab1.find("settings.power_cycle|") && tab1.find("settings.power_cycle|") < tab1.find("settings.power_off|");
         bool div = tab1.find("settings.report|") != std::string::npos && tab1.find("|DIV ", tab1.find("settings.report|")) != std::string::npos && tab1.find("DIV ") < tab1.find("settings.power_cycle|");
-        t328("S6", order && div && hc_set_divider(0) == 8, "tab 1: Bug report, Power cycle, Power off are the last rows, the divider stands before Bug report (index 8)");
+        t328("S6", order && div && hc_set_divider(0) == 9, "tab 1: Bug report, Power cycle, Power off are the last rows, the divider stands before Bug report (index 9)");
     }
     // S7: RETURN and the letter do the same
     {
@@ -4397,9 +4397,9 @@ static void modes_pages(const char *out)
             page(tn);
             int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0, first_y1 = 0, second_y1 = 0;
 #if HOSTAPP_FLASH_LOCK
-            const int want_rows[HC_SET_TABS] = { 11, 6, 7, 3, 1 };   // T331 P5: tab 2 has the NTP row, T360 the row Remove all web access
+            const int want_rows[HC_SET_TABS] = { 12, 6, 8, 3, 1 };   // T331 P5: tab 2 has the NTP row, T360 the row Remove all web access, T372 Check all cores, T358 MultiCore folder
 #else
-            const int want_rows[HC_SET_TABS] = { 11, 6, 6, 3, 1 };
+            const int want_rows[HC_SET_TABS] = { 12, 6, 7, 3, 1 };
 #endif
             MCHECK(hostui_test_set_geo(-3, &px1, &py1, &px2, &py2));
             if (tab == 1) {                                               // the Boot behaviour note is up: it stands in place of the info text, not over it

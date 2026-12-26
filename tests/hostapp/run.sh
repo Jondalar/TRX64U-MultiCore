@@ -13,6 +13,7 @@ CXX="${CXX:-c++}"
 # is unchanged. cc_block wraps the ones that are shell functions (compile and run, recorded whole), the keyed helpers (bc_control, mutant)
 # use the compiler's dependency list. T174 D5.4: negative controls remain only for flash operations and persistence (ci/controls.allow.d/hostapp.allow).
 source "$ROOT/tests/ctlcache.sh"
+source "$ROOT/tests/keepgoing.sh"; kg_wrap cc_block
 CC_SUITE=hostapp
 trap 'cc_summary; rm -rf "$T"' EXIT
 CC_EXTRA="$HB/sha256.c"   # what $T/sha256.o is made of
@@ -718,7 +719,7 @@ t_test_fatexpand() {
 }
 cc_block test_fatexpand t_test_fatexpand
 # T115 D7 S10: the logo of a .cfw row (built in by design name, a sidecar of exactly 2048 bytes replaces it); the header must be the logo files
-python3 "$ROOT/tools/gen_cfw_icons.py" --check
+kg_check python3 "$ROOT/tools/gen_cfw_icons.py" --check
 ICONT="$ROOT/tests/hostapp/test_cfwicon.cc"
 ICONARGS=("$ROOT/tools/core_logos/u64/icon.rgb565" "$ROOT/tools/core_logos/trx64/icon.rgb565" "$ROOT/tools/core_logos/firmware/icon.rgb565")
 t_test_cfwicon() {
@@ -782,8 +783,8 @@ cc_block fmt t_fmt
 t_pages() { bash "$ROOT/tests/hostapp/pages_lint.sh" "$H/hostui.cc"; return 0; }
 cc_block pages_lint t_pages
 # T101 S7: the host app names no machine
-python3 "$ROOT/tests/hostapp/neutral.py" --selftest
-python3 "$ROOT/tests/hostapp/neutral.py"
+kg_check python3 "$ROOT/tests/hostapp/neutral.py" --selftest
+kg_check python3 "$ROOT/tests/hostapp/neutral.py"
 # T139: BlockDevice_Flash::write erases every sector of a run (fake flash with erase semantics); the control is the old single erase.
 # The bench builds the class (everything above "BlockDevice *flashdisk_blk;"); the registration with the FileManager below it is board code.
 FWS="$ROOT/vendor/gideon/software"
@@ -1102,3 +1103,4 @@ cc_block wt_ok t_wt_ok wt_build
 hc_control ml_unsafe_order menulist.cc 's|^    if (!write_file(fs, MENUNEW_PATH, text, n)|    fs->remove(MENUCFG_PATH); if (!write_file(fs, MENUNEW_PATH, text, n)|'
 hc_control ml_no_readback menulist.cc 's|!reads_back(fs, MENUNEW_PATH, text, n)|0|'
 hc_control ml_new_ignored menulist.cc 's|} else if (whole(b, t)) {|} else if (0 \&\& whole(b, t)) {|'
+kg_end

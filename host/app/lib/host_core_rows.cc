@@ -772,6 +772,28 @@ static void panel_full(HcPanel *p, const char *path, const HcBrManifest &bm)
     }
 }
 
+// In a pick (a folder, or a firmware file to look into) the browser's own keys do nothing (HCX_BROWSE_PICK, HCX_BROWSE_INSPECT): the panel names none of them, it says what RETURN does.
+static void panel_pick(HcPanel *p)
+{
+    const HcNav &v = hc_nav();
+    const bool some = v.bsel >= 0 && v.bsel < v.bn, folder = some && v.bl[v.bsel].dir && strcmp(v.bl[v.bsel].name, "..");
+    char t[320], sz[24] = "";
+    p->err_vis = true;
+    if (some && !v.bl[v.bsel].dir) {
+        ui_size_text(sz, sizeof(sz), v.bl[v.bsel].size64);
+        strncat(sz, "\n", sizeof(sz) - strlen(sz) - 1);
+    }
+    if (folder) {
+        snprintf(t, sizeof(t), "RETURN opens this folder.");
+    } else if (v.br_mode == HCB_INSPECT) {
+        snprintf(t, sizeof(t), some && !v.bl[v.bsel].dir ? "%sNot a .cfw or .ue2 file." : "%sRETURN goes up a folder.", sz);
+    } else {
+        snprintf(t, sizeof(t), "%sRETURN uses the folder %s", sz, v.bpath);
+    }
+    cell(&p->title, some ? v.bl[v.bsel].name : "", HCT_INK);
+    cell(&p->err, t, HCT_MUTED);
+}
+
 void hc_browse_panel(HcPanel *p)
 {
     memset(p, 0, sizeof(*p));
@@ -779,6 +801,10 @@ void hc_browse_panel(HcPanel *p)
     char path[200];
     if (hc_browse_at_media()) {
         panel_media(p);
+        if (v.br_mode != HCB_NORMAL && p->msg_vis) {   // a pick formats nothing
+            p->kv_vis[4] = false;
+            cell(&p->msg, "RETURN opens it", HCT_MUTED);
+        }
         return;
     }
     p->keys_mode = 0;
@@ -790,6 +816,10 @@ void hc_browse_panel(HcPanel *p)
         snprintf(t, sizeof(t), "%s\nRETURN looks into this file for an ESP32 image set and its version. The file is only read, nothing is written.", sz);
         cell(&p->title, v.bl[v.bsel].name, HCT_INK);
         cell(&p->err, t, HCT_MUTED);
+        return;
+    }
+    if (v.br_mode != HCB_NORMAL) {
+        panel_pick(p);
         return;
     }
     bool sel_cor = hc_browse_sel_bundle(path, sizeof(path));
