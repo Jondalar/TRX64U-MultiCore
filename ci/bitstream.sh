@@ -113,6 +113,11 @@ if [ "$board" = ue2 ]; then
   if [ -z "$aux_failed" ]; then
     pin_entry "$cache" mono-host_100t
     cp "$cache"/c64_basic_100t.bit "$cache"/host_100t.* "$out/"
+    python3 - "$cache/manifest.json" "$out/layers.json" <<'PY'
+import json, sys
+h = json.load(open(sys.argv[1]))
+json.dump({"host100": {k: h[k] for k in ("host_key", "host_id", "host_sha", "from", "wns_ns")}}, open(sys.argv[2], "w"), indent=2)
+PY
     echo "c64_basic_100t $(manifest_get "$cache/manifest.json" wns_ns)" >> "$out/wns.txt"
     (cd "$out" && sha256sum ./*.bit | sed 's| \./| |' > SHA256SUMS)
     echo "host from $(cat "$cache/from")" > "$out/from"

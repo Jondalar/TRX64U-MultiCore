@@ -182,6 +182,16 @@ with tempfile.TemporaryDirectory() as td:
     want("D24 package run: the touched lane and the one missing in the base's package run, nothing else",
          rc2 == 0 and d["package"] == "true" and sorted(d["cores"]) == sorted({other, missing}) and sorted(d["from_base"]) == sorted(set(own) - {other, missing}), dout)
     want("D24 package run: lint legs only for the lanes that run", rc2 == 0 and sorted(g for g in d["lint_groups"] if g.startswith("core:")) == sorted("core:" + c for c in {other, missing}), dout)
+    # T53 D6: the first run after the merge: the base's package has diag.cor but no diag_100T.cor, so the lane of diag runs; with both files it comes from the base
+    b2 = os.path.join(td, "base-cor-100t")
+    os.makedirs(b2, exist_ok=True)
+    for c in own:
+        open(os.path.join(b2, c + ".cor"), "wb").write(b"x")
+    rc2, d, dout = dispatch(fp, base_cor=b2)
+    want("T53 base package without diag_100T.cor: the lane of diag runs beside the touched one", rc2 == 0 and sorted(d["cores"]) == sorted({other, "diag"}) and "diag" not in d["from_base"], dout)
+    open(os.path.join(b2, "diag_100T.cor"), "wb").write(b"x")
+    rc2, d, dout = dispatch(fp, base_cor=b2)
+    want("T53 base package with diag_100T.cor: diag comes from the base", rc2 == 0 and d["cores"] == [other] and "diag" in d["from_base"], dout)
     rc2, d, dout = dispatch(fp)
     want("D24 package run without the base's package: every lane runs", rc2 == 0 and sorted(d["cores"]) == sorted(own) and d["from_base"] == [], dout)
 

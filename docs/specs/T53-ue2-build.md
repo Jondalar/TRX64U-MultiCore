@@ -285,6 +285,23 @@ Targets whose entry exists already come from the builds repository; only a missi
 
 **Registry.** An update that brings the file of one FPGA only keeps the table of the other one.
 
+**Release gate (before the tag v0.4.0): the registry pin to the merge commit of the registry's `t53-100t`.** `.github/workflows/registry.yml` pins the registry at a commit that cannot read a `.txu`
+for the 100T. The pin can move only after that branch is merged on GitHub. The job `settings` of that workflow reads the pin from its own file and fails first, before anything is published,
+with the reason, when the pinned `tools/publish_entry.py` has no `kept_parts` (the part tables of one entry); so a tag run with the old pin stops in seconds. The same for the pin of
+`trx64-mc/core-example` (`.github/workflows/pipeline.yml`, its `ci/bits.py`), which a core repository takes from there.
+
+**Review repairs (2026-12-27).**
+- Release notes (`tools/release_notes_mc.py`): one sentence, "on host 0.3.8 and older use the update with `_50T` in its name" (an older host does not know the 100T and refuses `_100T`). Section 2.1.1b of the manual and the notes
+  no longer send people to look at the chip: start the installer, read **Detected FPGA Type**, answer **No**; nothing is written.
+- Restore (`update_trx.cc`, patch 0008): a restore bundle holds no guard record and writes none. `guard_decide` (`host/bootrom/bootrom.c`) reads the record below the application and compares its length with the application's
+  header: a record of a newer MultiCore left behind calls the restored older application foreign and starts the recovery program. The record sector is now erased once the restored application is verified, as for an update.
+  Proof: `tests/updater/emu_t53_100t.sh`, `D6 way back` on both parts (`emu_t53_check.py restored` reads the record sector).
+- `tools/check_bundle.py`: the host key of the 100T bitstream is in `manifest.json` (`layers.host100`, written by `ci/bitstream.sh` ue2 and `ci/package.sh`) and compared with the AXSS of `c64_basic_100t.bit`; every `.cor` is
+  checked against its name (`<id>_100T.cor` the XC7A100T, `<id>.cor` the XC7A50T), also in `ci/package.sh` (`check_bundle.py cors`).
+- The by-hand Gitea pipeline (`.gitea/workflows/`) has no job for the 100T bitstreams and does not build 0.4.0; it says so in `pipeline.yml`.
+- `ci/test_orchestrate.py`: a base package that has `diag.cor` but not `diag_100T.cor` (the first run after the merge) starts the lane of diag; one that has both takes it from the base. Not covered by a flow test: the 100T half of
+  `ci/lane.sh` and `ci/package.sh` (no flow test of these two scripts exists; the 100T pack runs for the first time in the first pipeline run).
+
 #### Open (Alex)
 
 1. The form of the release. Built: two archives, `trx64mc-<version>-50T.zip` and `-100T.zip`, beside the flat files. Proposal: keep it.

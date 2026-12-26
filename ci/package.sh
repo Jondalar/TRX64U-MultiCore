@@ -96,6 +96,16 @@ else
 fi
 # the host's key, id and SHA-256 go into the manifest
 [ ! -f "$c64u/layers.json" ] || cp "$c64u/layers.json" "$out/layers.json"
+# the key of the XC7A100T host goes into the manifest beside the host's (layers.host100, compared by tools/check_bundle.py)
+if [ -f "$HANDOFF/bit-host_100t/layers.json" ]; then
+  python3 - "$out/layers.json" "$HANDOFF/bit-host_100t/layers.json" <<'PY'
+import json, os, sys
+dst, src = sys.argv[1:]
+j = json.load(open(dst)) if os.path.exists(dst) else {}
+j.update(json.load(open(src)))
+json.dump(j, open(dst, "w"), indent=2)
+PY
+fi
 cp "$c64u/wns.txt" "$out/wns.c64u.txt"
 [ -f "$c64u/plan_result.txt" ] && cat "$c64u/plan_result.txt"
 
@@ -271,6 +281,7 @@ fi
 # package, and the package holds .cor files only - never a core folder, which is the user's (tools/check_package_layout.py; its SD/ tree, T239.5 D21, is the lanes' delivered SD files, not a core folder).
 python3 "$ROOT/tools/gen_roms_txt.py" -o "$out/ROMS.txt" || mark_red package roms-txt "tools/gen_roms_txt.py failed"
 python3 "$ROOT/tools/check_package_layout.py" "$out" || mark_red package layout "the package holds a core folder"
+python3 -I "$ROOT/tools/check_bundle.py" cors "$out" || mark_red package cor-part "a .cor is for another FPGA than its name says (tools/check_bundle.py cors)"
 
 sha="$(git -C "$ROOT" rev-parse --short=8 HEAD)"
 

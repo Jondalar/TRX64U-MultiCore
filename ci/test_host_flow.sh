@@ -195,6 +195,7 @@ B1="$W/handoff/bit-host_100t"; E1="$(ls -d "$CI_BIT_CACHE"/mono-host_100t-*)"
 [ -s "$B1/c64_basic_100t.bit" ] && [ -s "$B1/host_100t.timing.rpt" ] && [ -f "$B1/DONE" ] && [ ! -e "$B1/c64_basic.bit" ] && [ ! -e "$B1/ddr2_test.bit" ] || fail "100T: the stage's files"
 grep -q "^c64_basic_100t " "$B1/wns.txt" && grep -q '"part": "xc7a100tfgg484-1"' "$E1/manifest.json" || fail "100T: wns.txt or the manifest's part"
 [ "$h50" = "$(ls -d "$CI_BIT_CACHE"/host-* | sort)" ] || fail "100T: a 50T entry changed"
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); m=json.load(open(sys.argv[2])); h=d["host100"]; assert h["host_key"]==m["host_key"] and h["host_sha"]==m["host_sha"] and "host" not in d, d' "$B1/layers.json" "$E1/manifest.json" || fail "100T: layers.json does not carry the host key of the XC7A100T"
 big || fail "100T: warm"; [ -z "$(cat "$FAKE_LOG")" ] && grep -q "host_100t cache hit" "$W/out.scratch2.txt" || fail "100T: a second run built again"
 rm -rf "$E1"
 if FAKE_BIT_BYTES=3670016 big; then fail "100T: a bitstream that reaches the recovery program passed"; fi

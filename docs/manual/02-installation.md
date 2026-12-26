@@ -25,8 +25,8 @@
 
 An archive holds the installer, the `.txu` and the cores of one FPGA only. Every core has the name `<core>.cor` in it, as on the card. An archive never holds a core folder.
 
-2.1.1b How to find the FPGA of your board: if the host runs already, press **F8**. The box **Board** shows it. If not, a C64 Ultimate has the XC7A50T. On a C64C Ultimate the
-type is printed on the FPGA chip.
+2.1.1b How to find the FPGA of your board: if the host runs already, press **F8**. The box **Board** shows it. If not, start the installer from either archive and read the line
+**Detected FPGA Type** at the top of its screen. Answer **No** to the question that follows: nothing is written. Then take the archive of that FPGA.
 
 2.1.1c The wrong archive does no harm. The installer holds the host for both FPGAs and writes the one that fits the board. It names each core that is for the other FPGA and does
 not copy it (2.4.11). Get the right cores with **F5** Download (chapter 6) or from the other archive.

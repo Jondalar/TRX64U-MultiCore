@@ -40,6 +40,17 @@ jobs:
         with:
           ref: ${{ github.event.release.tag_name || inputs.tag }}
           persist-credentials: false
+      - name: The pinned registry knows the XC7A100T (T53 D6, release gate)
+        run: |
+          # A registry before the t53-100t merge cannot read a .txu for the 100T and would fail late, after other work. Fail first, with the reason.
+          set -eu
+          pin=$(sed -n 's|.*trx64-mc/registry/\.github/workflows/publish-entry\.yml@\([0-9a-f]\{40\}\).*|\1|p' .github/workflows/registry.yml | head -1)
+          [ -n "$pin" ] || { echo "::error::no registry pin found in .github/workflows/registry.yml"; exit 1; }
+          curl -fsSL "https://raw.githubusercontent.com/trx64-mc/registry/$pin/tools/publish_entry.py" -o "$RUNNER_TEMP/publish_entry.py"
+          grep -q "kept_parts" "$RUNNER_TEMP/publish_entry.py" || {
+            echo "::error::the registry pin ${pin:0:8} cannot read a .txu for the XC7A100T. Move the pin in .github/workflows/registry.yml to the merge commit of the registry's t53-100t, then publish again (T53 D6, spec 8.8)."
+            exit 1
+          }
       - name: The tag and the ids whose core.toml says experimental = false (their entries are "maintained")
         id: s
         env:

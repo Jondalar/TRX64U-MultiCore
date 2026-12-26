@@ -5,12 +5,14 @@
                                           trx64host_update_<sha8>_50T.txu and _100T.txu and trx64host_update_<sha8>_<date>.cfw/.ue2, of a release build (tag,
                                           manifest version x.y.z) trx64host_update_<x.y.z>_50T.txu/_100T.txu and <x.y.z>.cfw/.ue2 (several DIRs are one set,
                                           ci/update.sh passes the downloaded inputs and the freshly built update files)
+  tools/check_bundle.py cors DIR [DIR...] only the .cor check (ci/package.sh, before the manifest is written)
   tools/check_bundle.py selftest          a good fixture passes, every fault below turns it red
 
 What it asserts, from the files and not from their names:
   - manifest.json: the SHA-256 and size of each of the four inputs it lists; commit, branch and version are present
   - the host bitstream (c64_basic.bit, the one full bitstream of the host, T284): a design with a name, part XC7A50T and a host key (AXSS),
-    and that key is the one the manifest names (layers.host.host_key)
+    and that key is the one the manifest names (layers.host.host_key); the same for c64_basic_100t.bit (XC7A100T, layers.host100.host_key, T53 D6)
+  - every .cor beside them: its FPGA is the one its name says (<id>_100T.cor the XC7A100T, <id>.cor the XC7A50T)
   - the .txu: parses and verifies (txu_pack), host part == c64_basic.bit, app part == hostapp.app, host key == AXSS of c64_basic.bit,
     version field == the bundle version of manifest.json (T221 D17), commit == the manifest's trx64_commit, and its member is registry.u2a byte for byte
     (T239.4.2 D9: the host writes it to /Flash/trx; a .txu without it leaves the registry client off the board)
@@ -58,6 +60,23 @@ def find(dirs, pattern):
     for d in dirs:
         hits += glob.glob(os.path.join(d, pattern))
     return sorted(set(hits))
+
+
+def cor_faults(dirs):
+    """A .cor is for one FPGA and its name says which: <id>_100T.cor the XC7A100T, <id>.cor the XC7A50T (T53 D6)."""
+    import cor_pack as C
+    out = []
+    for f in find(dirs, "*.cor"):
+        n = os.path.basename(f)
+        want = "xc7a100t" if n.endswith("_100T.cor") else "xc7a50t"
+        try:
+            m, _ = C.parse(open(f, "rb").read())
+        except C.CorError as e:
+            out.append("%s: %s" % (n, e))
+            continue
+        if m.get("fpga") != want:
+            out.append("%s: the name says the %s, the core is for the %s" % (n, want.upper(), str(m.get("fpga")).upper()))
+    return out
 
 
 def check(dirs):
@@ -129,6 +148,12 @@ def check(dirs):
     ax100 = P.axss(bit100)
     if ax100 is None:
         err("c64_basic_100t.bit carries no host key (AXSS)")
+    hk100 = (man.get("layers", {}).get("host100", {}) or {}).get("host_key", "")
+    if not hk100:
+        err("manifest.json has no layers.host100.host_key (the host for the XC7A100T, T53 D6)")
+    elif ax100 is not None and not hk100.lower().startswith("%08x" % ax100):
+        err("host key %08x of c64_basic_100t.bit is not the manifest's layers.host100.host_key %s" % (ax100, hk100))
+    errs.extend(cor_faults(dirs))
 
     # the app's version
     vers = []
@@ -242,7 +267,7 @@ def _fixture(root, branch="t172", sha="0123456789abcdef0123456789abcdef01234567"
     for n, b in files.items():
         open(os.path.join(root, n), "wb").write(b)
     man = {"trx64_commit": sha, "branch": branch, "version": ver, "parts": {"host_gateware": ver, "host_menu": ver, "core_app": ver, "cores": {}},
-           "layers": {"host": {"host_key": "%08x" % P.axss(bit) + "00000000"}},
+           "layers": {"host": {"host_key": "%08x" % P.axss(bit) + "00000000"}, "host100": {"host_key": "%08x" % P.axss(bit100) + "00000000"}},
            "files": {n: {"sha256": hashlib.sha256(b).hexdigest(), "size": len(b)} for n, b in files.items()}}
     json.dump(man, open(os.path.join(root, "manifest.json"), "w"))
     release = re.match(r"^\d+\.\d+\.\d+$", ver) is not None      # a tag build: its files and the id carry the version (ci/lib.sh file_id)
@@ -391,6 +416,24 @@ def selftest():
                                             update_manifest(d, lambda m: m["files"].update({"c64_basic.bit": {
                                                 "sha256": hashlib.sha256(TC.full_bit(frames=3200, axss=0x11111111)).hexdigest(),
                                                 "size": len(TC.full_bit(frames=3200, axss=0x11111111))}}))), "is not the manifest's layers.host.host_key")
+        mutant("other_host_key_100t", lambda d: update_manifest(d, lambda m: m["layers"]["host100"].update({"host_key": "11111111" + "00000000"})),
+               "of c64_basic_100t.bit is not the manifest's layers.host100.host_key")
+        mutant("no_host_key_100t", lambda d: update_manifest(d, lambda m: m["layers"].pop("host100")), "has no layers.host100.host_key")
+
+        def put_cor(d, name, idcode, fpga):
+            open(os.path.join(d, name), "wb").write(TC.make_large(bit=TC.full_bit(idcode=idcode), fpga=fpga))
+
+        d = os.path.join(W, "cors_good")                 # a core for each part, each under its own name
+        shutil.copytree(good, d)
+        put_cor(d, "x.cor", 0x0362C093, "xc7a50t")
+        put_cor(d, "x_100T.cor", 0x03631093, "xc7a100t")
+        e = check([d])
+        if e:
+            fails.append("cors_good: refused: %s" % e)
+        else:
+            print("good cors: PASS (x.cor for the XC7A50T, x_100T.cor for the XC7A100T)")
+        mutant("cor_100t_under_50t_name", lambda d: put_cor(d, "x.cor", 0x03631093, "xc7a100t"), "x.cor: the name says the XC7A50T, the core is for the XC7A100T")
+        mutant("cor_50t_under_100t_name", lambda d: put_cor(d, "x_100T.cor", 0x0362C093, "xc7a50t"), "x_100T.cor: the name says the XC7A100T, the core is for the XC7A50T")
         mutant("other_design", lambda d: (rw(d, "c64_basic.bit", lambda b: TC.full_bit(frames=3200, name=b"c64_monolith;UserID=0XFFFFFFFF")),
                                           update_manifest(d, lambda m: m["files"].update({"c64_basic.bit": {
                                               "sha256": hashlib.sha256(TC.full_bit(frames=3200, name=b"c64_monolith;UserID=0XFFFFFFFF")).hexdigest(),
@@ -410,6 +453,11 @@ def main(a):
         return selftest()
     if not a:
         sys.exit(__doc__)
+    if a[0] == "cors":
+        errs = cor_faults(a[1:])
+        for e in errs:
+            print("FAIL " + e)
+        return 1 if errs else 0
     errs = check(a)
     for e in errs:
         print("FAIL " + e)

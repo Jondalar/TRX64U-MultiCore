@@ -3387,9 +3387,9 @@ void do_update(void)
                     continue;           // never start the bitstream behind a bad application
                 }
 #if TRX_GUARD_MUTANT != 3 && TRX_GUARD_MUTANT != 4
-                if (!restoring && man->rec_len && !erase_sector_of(flash2, RECORD_ADDR)) {
-                    app_ok = false;     // T265 D14: the old record names the old application; with the new one verified it would send the boot ROM to the old recovery copy, so it goes now
-                    continue;
+                if ((restoring || man->rec_len) && !erase_sector_of(flash2, RECORD_ADDR)) {
+                    app_ok = false;     // T265 D14: the old record names the old application; with the new one verified it would send the boot ROM to the old recovery copy, so it goes now.
+                    continue;           // A restore carries no record and writes none, so a newer record left behind would call the restored older application foreign (T53 review): it goes too.
                 }
 #endif
             }

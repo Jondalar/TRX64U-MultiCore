@@ -131,6 +131,7 @@ def main():
         ok(n > 0 and x[:n] == y[:n], "the old bitstream is back (%d bytes with its header)" % n)
         ok(x[at:at + 12 + dlen] == y[at:at + 12 + dlen], "the old application is back (%d bytes at 0x%06X)" % (dlen, at))
         ok(x[0xFE8000:] == y[0xFE8000:], "the settings are back")
+        ok(y[pm["record_addr"]:at] == b"\xff" * (at - pm["record_addr"]), "no guard record is left: a restore writes none, and the record of the newer MultiCore would call the restored application foreign")
     elif a.cmd == "backup":
         before, bk = rd(a.a), rd(a.b)
         ok(len(bk) == 0x1000000, "the backup is 16 MiB (%d bytes)" % len(bk))

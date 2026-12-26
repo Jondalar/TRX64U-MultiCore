@@ -2,6 +2,8 @@ name: Pipeline
 
 on:
   # T239.1 D45 (Alex, 2026-11-20): since the switch to GitHub this pipeline runs only by hand; no push starts it.
+  # T53 D6: this by-hand path does not build 0.4.0. It has no job for the bitstreams of the XC7A100T (the legs host_100t and <id>_100t of .github/workflows/matrix.yml),
+  # so ci/package.sh is red here for lack of bit-host_100t. A release of 0.4.x comes from the GitHub pipeline.
   workflow_dispatch:
     inputs:
       bundle:

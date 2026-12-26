@@ -1,5 +1,5 @@
 diff --git a/software/application/update_u2p/update_trx.cc b/software/application/update_u2p/update_trx.cc
-index 3657d69fe..2e578cebd 100644
+index 3657d69fe..813ac2b65 100644
 --- a/software/application/update_u2p/update_trx.cc
 +++ b/software/application/update_u2p/update_trx.cc
 @@ -9,8 +9,9 @@
@@ -614,6 +614,19 @@ index 3657d69fe..2e578cebd 100644
          }
  
          // again, now that the settings question is answered: this is the check right before the first write
+@@ -3287,9 +3387,9 @@ void do_update(void)
+                     continue;           // never start the bitstream behind a bad application
+                 }
+ #if TRX_GUARD_MUTANT != 3 && TRX_GUARD_MUTANT != 4
+-                if (!restoring && man->rec_len && !erase_sector_of(flash2, RECORD_ADDR)) {
+-                    app_ok = false;     // T265 D14: the old record names the old application; with the new one verified it would send the boot ROM to the old recovery copy, so it goes now
+-                    continue;
++                if ((restoring || man->rec_len) && !erase_sector_of(flash2, RECORD_ADDR)) {
++                    app_ok = false;     // T265 D14: the old record names the old application; with the new one verified it would send the boot ROM to the old recovery copy, so it goes now.
++                    continue;           // A restore carries no record and writes none, so a newer record left behind would call the restored older application foreign (T53 review): it goes too.
+                 }
+ #endif
+             }
 @@ -3360,7 +3460,7 @@ void do_update(void)
                  console_print(screen, "Core folders: %d, %d could not be made\n", core_folders, core_folders_failed);
              }

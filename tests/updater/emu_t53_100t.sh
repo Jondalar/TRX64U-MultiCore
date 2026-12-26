@@ -348,11 +348,13 @@ B
 over d6_over100 100T "$out/d6_rel100/flash_after.bin" 34E40226
 over d6_over50 50T "$out/d6_rel50/flash_after.bin" 24E40226
 
-section "D6 the way back on the XC7A100T: the restore bundle the installer made, run like any package"
-bundle="$(ls "$out"/d6_rel100/usb/cores/TRXBK*.CFW 2>/dev/null | head -1)"
-if [ -n "$bundle" ]; then
-  cp "$bundle" "$W/restore100.cfw"
-  emu d6_back100 34E40226 "$v121" "$out/d6_rel100/flash_after.bin" 128M "$(body back <<'B'
+section "D6 the way back, both parts: the restore bundle the installer made, run like any package; the guard's record of the newer MultiCore does not stay"
+back() {   # part caps flash-name: from the flash the release package left, the bundle it made
+  local part="$1" caps="$2"
+  local bundle; bundle="$(ls "$out"/d6_rel$part/usb/cores/TRXBK*.CFW 2>/dev/null | head -1)"
+  if [ -n "$bundle" ]; then
+    cp "$bundle" "$W/restore$part.cfw"
+    emu d6_back$part "$caps" "$v121" "$out/d6_rel$part/flash_after.bin" 128M "$(body back$part <<'B'
 expect-c64 "About to restore" 150000
 wait 300
 png @D@/1_restore.png
@@ -364,11 +366,15 @@ expect-c64 "Restore OK" 900000
 wait 800
 png @D@/2_restored.png
 B
-)" "$W/restore100.cfw"
-  $CK restored "$out/d6_rel100/flash_before.bin" "$out/d6_back100/flash_after.bin" --part 100T; verdict "D6 way back on the 100T" $?
-else
-  echo "FAIL d6_back100: d6_rel100 left no TRXBK*.CFW"; fails=$((fails + 1))
-fi
+)" "$W/restore$part.cfw"
+    # the release left a guard record (the d6_over checks read it); after the restore the record sector must be erased
+    $CK restored "$out/d6_rel$part/flash_before.bin" "$out/d6_back$part/flash_after.bin" --part "${part}T"; verdict "D6 way back on the ${part}T" $?
+  else
+    echo "FAIL d6_back$part: d6_rel$part left no TRXBK*.CFW"; fails=$((fails + 1))
+  fi
+}
+back 100 34E40226
+back 50 24E40226
 
 section "D6 F2 the release package on a write protected flash: refused before any question, nothing written"
 emu d6_prot 34E40226 "$v121" "$W/f100.bin" 128M "$(body dprot <<'B'
