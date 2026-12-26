@@ -4,6 +4,7 @@
 #include "sha256.h"
 #include <ctype.h>
 #include <new>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -11,7 +12,10 @@
 RiPlan::~RiPlan()
 {
     for (int i = 0; i < ncores; i++) {
-        delete core[i].rows;
+        if (core[i].rows) {
+            core[i].rows->~CmRows();
+            free(core[i].rows);
+        }
     }
 }
 
@@ -32,10 +36,11 @@ bool ri_cores(CmFs &list, RiPlan *p, RiTick tick, void *ctx)
         RiCore &o = p->core[p->ncores];
         char cores[CM_PATH], cor[CM_PATH], base[56];
         memset(&o, 0, sizeof(o));
-        o.rows = new (std::nothrow) CmRows;
-        if (!o.rows) {
+        void *m = malloc(sizeof(CmRows));                         // malloc: the board's operator new stops the machine when the heap is empty
+        if (!m) {
             return false;
         }
+        o.rows = new (m) CmRows;
         p->ncores++;
         snprintf(base, sizeof(base), "%s", c.file);
         base[strlen(base) - 4] = 0;                               // ".cor" (cm_rom_list lists nothing else)
@@ -133,7 +138,7 @@ static void take_file(FoFs &fs, RiPlan *p, const char *dir, const HostPageEntry 
 static bool walk(RiPage page, FoFs &fs, const char *dir, int depth, RiPlan *p, RiTick tick, void *ctx)
 {
     const int N = 32;
-    HostPageEntry *e = new (std::nothrow) HostPageEntry[N];
+    HostPageEntry *e = (HostPageEntry *)malloc(N * sizeof(HostPageEntry));
     char after[256] = "";
     bool after_dir = false, go = true;
     if (!e) {
@@ -169,7 +174,7 @@ static bool walk(RiPage page, FoFs &fs, const char *dir, int depth, RiPlan *p, R
         snprintf(after, sizeof(after), "%s", e[n - 1].name);
         after_dir = e[n - 1].dir;
     }
-    delete[] e;
+    free(e);
     return go;
 }
 
