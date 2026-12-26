@@ -5,7 +5,8 @@
   tools/release_add_cores.py <dir>/pkg-<pre-release> <out>      the same files with the cores in it: publish <out>
 
 Takes the files of the pre-release, replaces or adds the .cor of every id with the file the catalog of trx64.org/mc names (checked against its SHA-256 and
-size), adds NOTICE-<id> from the core's repository at the tag of its release, writes INSTALL.md for all of them (tools/release_notes_mc.py; --bit and --app are
+size), adds NOTICE-<id> from the core's repository at the tag of its release and <id>.source, the record of where the core came from (T512: the registry; F5
+of the host knows the core from it and offers its updates; the installer copies it to cores/<id>/<id>.source, tools/board_put.sh too), writes INSTALL.md for all of them (tools/release_notes_mc.py; --bit and --app are
 c64_basic.bit and hostapp.app of the pipeline's artifact `package`) and makes the zip and SHA256SUMS anew. The ids: tools/core_toml.py's user cores, with
 trx64u and trx64uk, or --ids."""
 import argparse
@@ -25,6 +26,13 @@ sys.path.insert(0, HERE)
 import core_toml  # noqa: E402
 
 TRX64 = ("trx64u", "trx64uk")         # their notices are in their own repositories' releases
+REGISTRY_URL = "https://github.com/trx64-mc/registry"      # host/app/lib/regclient.h RC_OFFICIAL_URL: the source the host ships and the catalog is made from
+REGISTRY_NAME = "trx64-mc/registry"                        # its name as F5 writes it (rc_source_url: owner/repository)
+
+
+def source_record(url=REGISTRY_URL, name=REGISTRY_NAME):
+    """The text of <id>.source exactly as F5 writes it after an install (apps/registry/src/regclient.cc act(): "url=%s\\nname=%s\\n")."""
+    return ("url=%s\nname=%s\n" % (url, name)).encode()
 
 
 def get(url):
@@ -59,11 +67,25 @@ def cores_of(catalog, ids):
         if sha(b) != e["sha256"] or len(b) != e["size"]:
             raise SystemExit("%s: the file is not the catalog's" % i)
         new[i + ".cor"] = b
+        new[i + ".source"] = source_record()      # only after the file is the catalog's size and SHA-256 (above): a record never stands for another file
         n = None if i in TRX64 else notice_of(i, e)
         if n:
             new["NOTICE-" + i] = n
         print("%-10s %-7s %-12s %8d  %s" % (i, e["version"], e["state"], len(b), "NOTICE" if n else "no NOTICE file"))
+    check_records(new, catalog)
     return new
+
+
+def check_records(files, catalog):
+    """Every <id>.source of `files` has its .cor in them, and that .cor is the catalog's file (size and SHA-256); a record without one, or beside another file, is an error."""
+    for n in sorted(files):
+        if not n.endswith(".source"):
+            continue
+        i = n[:-7]
+        e = catalog.get(i)
+        b = files.get(i + ".cor")
+        if e is None or b is None or len(b) != e["size"] or sha(b) != e["sha256"]:
+            raise SystemExit("%s: no record without the catalog's %s.cor" % (n, i))
 
 
 def install_md(files, version, a):
@@ -110,8 +132,10 @@ def main():
     top = zips[0][:-4] + "/"
     if any(not n.startswith(top) for n in inside):
         raise SystemExit("%s: a file outside %s" % (zips[0], top))
-    new = cores_of({e["id"]: e for e in json.loads(get(a.catalog))["boards"]["t50"]}, sorted(ids))
+    catalog = {e["id"]: e for e in json.loads(get(a.catalog))["boards"]["t50"]}
+    new = cores_of(catalog, sorted(ids))
     files.update(new)
+    check_records(files, catalog)
     new["INSTALL.md"] = files["INSTALL.md"] = install_md(files, zips[0][len("trx64mc-"):-4], a)
     for n, b in new.items():
         inside[top + n] = b

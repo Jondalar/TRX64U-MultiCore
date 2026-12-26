@@ -135,6 +135,8 @@ if [ "$mode" = emu ] || [ "$mode" = integrate ]; then
     erc=0
     EMU_OWN_APP=diag UE2EMU_KIT="$kit" nice -n 15 tests/hostapp/emu_host.sh "$PWD/$img" "$PWD/$out/emu/host" || { [ $? = 77 ] || erc=1; }
     EMU_OWN_APP=diag UE2EMU_KIT="$kit" nice -n 15 tests/hostapp/emu_t328.sh "$PWD/$img" "$PWD/$out/emu/t328" || { [ $? = 77 ] || erc=1; }
+    EMU_OWN_APP=diag UE2EMU_KIT="$kit" nice -n 15 tests/hostapp/emu_t512.sh "$PWD/$img" "$PWD/$out/emu/t512" || { [ $? = 77 ] || erc=1; }   # T512 S9: F5 with a made-up registry: a bundle core, an earlier release, an unknown file
+    UE2EMU_KIT="$kit" nice -n 15 tests/hostapp/emu_t367.sh "$PWD/$img" "$PWD/$out/emu/t367" || { [ $? = 77 ] || erc=1; }   # T367 S11: the FTP server resumes, curl and raw commands, the card read back
     for sdk_tgz in "$out"/trx64-sdk-*.tar.gz; do [ ! -f "$sdk_tgz" ] || UE2EMU_KIT="$kit" nice -n 15 tests/sdk_minimal/run.sh "$sdk_tgz" "$PWD/$out/emu/minimal" || { [ $? = 77 ] || erc=1; }; done   # T354 S9: the smallest application of the package riscv left
     rm -rf "${kit%/kit}"
     lap "emulator scripts on the Mac (rc=$erc, artifact $aid, pictures in $out/emu)"

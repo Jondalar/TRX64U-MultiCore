@@ -22,6 +22,7 @@
 #include <functional>
 #include <signal.h>
 #include <unistd.h>
+#include "fw_part.h"
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -92,7 +93,7 @@ public:
     int writes() const { return er_bit + er_app + er_rest + pr_bit + pr_app + pr_rest; }
 };
 
-static uint8_t bit_stage[FW_BIT_SLOT + 8192], app_stage[FW_APP_SLOT + 8192];
+static uint8_t bit_stage[FWR_BIT_SLOT_FULL_MAX + 8192], app_stage[FWR_APP_SLOT_MAX + 8192];
 static uint32_t KEY;
 static Bytes want_bit, want_app;
 
@@ -506,6 +507,7 @@ static void unlock_tests()
 
 int main(int argc, char **argv)
 {
+    test_use_part_50t();                  // T53 F4: no part until a test names it
     signal(SIGALRM, on_alarm);
     alarm(30);
     if (argc < 3) { printf("usage: test_hostjobs <dir> <golden> [--write-golden]\n"); return 2; }

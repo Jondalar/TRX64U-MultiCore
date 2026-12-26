@@ -197,7 +197,7 @@ Question 1 shows `Restore <name>?` (for an official file the name is vendor, nam
 | `This is a TRX64 firmware, not a backup of the original.` | The `.cor` is a firmware of this project |
 | `This is not a firmware file.` | The file is not a firmware |
 | `The file cannot be read.` | The medium or the file is not readable |
-| The reason of the probe: `not a firmware image (.cfw / .ue2)`, `the firmware image is truncated`, `no bitstream in the firmware image`, `no bitstream for this FPGA in the firmware image`, `no application after the bitstreams in the firmware image`, `the application does not load and start at 0x30000`, `the firmware image is too large for the staging areas`, `a part of the core package is damaged (SHA-256)` or `cannot read the firmware file` | The file is not a usable firmware image |
+| The reason of the probe: `not a firmware image (.cfw / .ue2)`, `the firmware image is truncated`, `no bitstream in the firmware image`, `built for the other FPGA part: the file has no bitstream for this board's FPGA`, `no application after the bitstreams in the firmware image`, `the application does not load and start at 0x30000`, `the firmware image is too large for the staging areas`, `a part of the core package is damaged (SHA-256)` or `cannot read the firmware file` | The file is not a usable firmware image |
 | `Cancelled while reading the file.` | You stopped the check |
 | `This firmware is for a Winbond W25Q128 flash chip. This board has <chip>.` | Another flash chip (9.2.5) |
 

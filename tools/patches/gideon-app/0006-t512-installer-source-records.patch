@@ -1,0 +1,171 @@
+diff --git a/software/application/update_u2p/update_trx.cc b/software/application/update_u2p/update_trx.cc
+index eb19acaa8..2c588d091 100644
+--- a/software/application/update_u2p/update_trx.cc
++++ b/software/application/update_u2p/update_trx.cc
+@@ -5,7 +5,8 @@
+  * and, when the package carries the recovery program (T265 D14, the MultiCore host), the recovery program and the guard's record (0x1E0000 and 0x21F000; 0x380000 and 0x3BF000). A MultiCore host package also writes files of the flash drive (/Flash, mounted, never
+  * formatted: mount_flash_disk): /Flash/boot.cfg when it replaces a firmware that is not ours (T135 D8), /Flash/trx/registry.u2a when it lies beside the update
+  * file (T239.4.2 D9: the host's registry app), and [Setup] Wizard=update in an existing host.cfg after the install (T299 D15; T358: where the settings pointer
+- * /Flash/trx/settings.ptr says it lies, in the flash or in the MultiCore folder of an SD card or a stick; nothing is written when that medium is not there). Nothing else: no ROM
++ * /Flash/trx/settings.ptr says it lies, in the flash or in the MultiCore folder of an SD card or a stick; nothing is written when that medium is not there), and for each .cor it copies
++ * the <id>.source record that lies beside it into the core's folder <cores>/<id>/ (T512: where the core came from, so F5 of the host knows it). Nothing else: no ROM
+  * files, no html pages, no ESP32, no config reset, no protect_*.
+  * The C64 Ultimate and the Ultimate 64 Elite II, on either FPGA: type 2 (XC7A50T) and type 3 (XC7A100T, T53 section 8); an unknown type writes nothing. A package holds a bitstream for
+  * one part or both (TRXPKG03, trx_pkg.py) and writes the one of the running FPGA; with none for it nothing is written.
+@@ -529,10 +530,12 @@
+         bool now_blank;
+         uint32_t after = sector_crc(fl, base, &now_blank);
+         if (!now_blank) {
+-            if (flash_touched || after != before) {             // the sector changed, but is not blank: something was written
+-                flash_touched = true;
++            if (flash_touched) {                                // the caller tries the whole step again, and says what the flash holds when that fails too
++                console_print(screen, "The erase at %06X did not take.\n", (unsigned)base);
++                return false;
+             }
+-            stop_write_protected(base);                         // else nothing changed at all: the chip ignored the erase
++            flash_touched = after != before;                    // unchanged: the chip ignored the erase
++            stop_write_protected(base);
+         }
+     }
+     flash_touched = true;
+@@ -1341,7 +1344,7 @@
+ #define CORE_APP_ADDR  0x30000u         // cor_pack.py LARGE_APP_ADDR: load and entry of the application of a full bitstream
+ #define CORE_IDCODE_50T 0x0362C093u     // cor_pack.py IDCODE_XC7A50T
+ #define CORE_MAN_MAX   2048u            // the host reads at most this much manifest
+-#define BUNDLE_MAX     64               // T240 P2: files of the bundle folder the fill and the copy hold (sizeof(bundle_file) x 64 = 4608 bytes of RAM)
++#define BUNDLE_MAX     128              // T240 P2: files of the bundle folder the fill and the copy hold (sizeof(bundle_file) x 128 = 9216 bytes of RAM; T512: 64 held the cores and their source records no more)
+ #define BOOT_ENTRIES   32               // bootcfg.h BOOT_MAX (T223 D1)
+ #define BOOT_TEXT_MAX  (BOOT_ENTRIES * 200 + 128)   // a core= line is at most path 95 + name 47 + size, mtime and digest fields: under 200
+ 
+@@ -1661,6 +1664,9 @@
+     bool is_cor;
+     bool is_app;                  // a .u2a: an application every core reads, goes to <cores>/apps (#43, appindex.h APP_SHARED_FOLDER), is no boot entry
+     bool is_reg;                  // T239.4.2 D9: registry.u2a, the host's registry app, and netdrives.u2a (T352 D1): go to REG_DIR on the flash drive, not to <cores>/apps
++    bool is_src;                  // T512: <id>.source, the record of where the core <id>.cor came from: goes to <cores>/<id>/ beside nothing else, after that core is copied
++    bool fresh;                   // T512: the file on the card is not the one that was there before this install
++    bool placed;                  // T512: a .cor that was copied (or was there) and has its folder: its record may follow
+ };
+ 
+ #define REG_DIR  "/Flash/trx"     // host/app/lib/regapp.h REGAPP_FILE
+@@ -1710,6 +1716,13 @@
+     return same;
+ }
+ 
++// T512: <id>.source (the FileInfo extension holds three characters, so the name is read, not the extension): at most 512 bytes
++static bool is_source_name(const char *n, uint64_t size)
++{
++    size_t l = strlen(n);
++    return l > 7 && !strcasecmp(n + l - 7, ".source") && size > 0 && size <= 512;
++}
++
+ static bool is_update_name(const char *n)
+ {
+     return !strncasecmp(n, "trx64host_update", 16) || !strncasecmp(n, "trx64_update", 12) || !strncasecmp(n, "trxbk", 5);
+@@ -1744,7 +1757,8 @@
+         snprintf(bundle_dir, sizeof(bundle_dir), "%s", dir);
+         for (int i = 0; i < ents.get_elements(); i++) {
+             FileInfo *fi = ents[i];
+-            if ((fi->attrib & AM_DIR) || (!ext_is(fi, "COR") && !ext_is(fi, "CFW") && !ext_is(fi, "U2A")) || is_update_name(fi->lfname) || strlen(fi->lfname) >= sizeof(bundle[0].name) ||
++            const bool src = !(fi->attrib & AM_DIR) && is_source_name(fi->lfname, fi->size);
++            if ((fi->attrib & AM_DIR) || (!src && !ext_is(fi, "COR") && !ext_is(fi, "CFW") && !ext_is(fi, "U2A")) || is_update_name(fi->lfname) || strlen(fi->lfname) >= sizeof(bundle[0].name) ||
+                 fi->size == 0 || fi->size > 0xFFFFFFF0ull) {
+                 continue;
+             }
+@@ -1760,6 +1774,9 @@
+             bundle[bundle_n].is_cor = ext_is(fi, "COR");
+             bundle[bundle_n].is_app = ext_is(fi, "U2A");
+             bundle[bundle_n].is_reg = ext_is(fi, "U2A") && (!strcasecmp(fi->lfname, REG_FILE) || !strcasecmp(fi->lfname, NDL_FILE));
++            bundle[bundle_n].is_src = src;
++            bundle[bundle_n].placed = false;
++            bundle[bundle_n].fresh = false;
+             bundle_n++;
+         }
+         *found = true;
+@@ -2100,6 +2117,53 @@
+         }
+     }
+     return ok;
++}
++
++// T512: the record <id>.source of the bundle goes to <cores>/<id>/<id>.source, for every <id>.cor that was copied above and has its folder (never for a core that was left out,
++// for another part or that failed, so a record never stands for a file the card does not hold). A record on the card stays when the .cor on the card was the bundle's file already; beside a .cor that was replaced it named
++// the file of before, perhaps of another registry, and the bundle's record takes its place.
++static void copy_source_records(const char *cores)
++{
++    int written = 0, there = 0, failed = 0;
++    FileManager *fm = FileManager::getFileManager();
++    for (int i = 0; i < bundle_n; i++) {
++        if (!bundle[i].is_src) {
++            continue;
++        }
++        char want[72];
++        snprintf(want, sizeof(want), "%s", bundle[i].name);
++        want[strlen(want) - 7] = 0;                                // the id
++        char folder[112];
++        snprintf(folder, sizeof(folder), "%s/%s", cores, want);
++        strcat(want, ".cor");
++        bool placed = false, fresh = false;
++        for (int k = 0; k < bundle_n && !placed; k++) {
++            placed = bundle[k].is_cor && bundle[k].placed && !strcasecmp(bundle[k].name, want);
++            fresh = placed && bundle[k].fresh;
++        }
++        if (!placed) {
++            continue;
++        }
++        File *d = NULL;
++        if (!fresh && fm->fopen(folder, bundle[i].name, FA_READ, &d) == FR_OK) {
++            fm->fclose(d);
++            there++;
++            continue;
++        }
++        char label[48];
++        snprintf(label, sizeof(label), "Record %s", bundle[i].name);
++        int r = copy_one(bundle_dir, folder, bundle[i].name, bundle[i].size, label);
++        if (r > 0) {
++            written++;
++        } else if (r == 0) {
++            there++;
++        } else {
++            failed++;
++        }
++    }
++    if (written || there || failed) {
++        console_print(screen, "                                        \rSource records: %d written, %d there already, %d failed\n", written, there, failed);
++    }
+ }
+ 
+ // false = the person cancelled (nothing is written to the flash yet)
+@@ -2218,7 +2282,7 @@
+     int copied = 0, same = 0, failed = 0;
+     core_wrong_part = 0;
+     for (int i = 0; i < bundle_n; i++) {
+-        if (bundle[i].is_reg) {                              // written to the flash drive below, after boot.cfg
++        if (bundle[i].is_reg || bundle[i].is_src) {          // the registry app is written to the flash drive below, after boot.cfg; a source record after the core it belongs to (T512)
+             continue;
+         }
+         char idt[16];
+@@ -2245,6 +2309,7 @@
+             to = apps;
+         }
+         int r = copy_one(bundle_dir, to, bundle[i].name, bundle[i].size, label);
++        bundle[i].fresh = r > 0;
+         if (r > 0) {
+             copied++;
+         } else if (r == 0) {
+@@ -2260,6 +2325,8 @@
+         if (bundle[i].is_cor) {                              // T240 P3: every .cor is a core with a T148 folder; a vendor .cfw is none
+             if (!make_core_folder(cores, bundle[i].name)) {
+                 core_folders_failed++;
++            } else {
++                bundle[i].placed = true;
+             }
+             core_folders++;
+         }
+@@ -2274,6 +2341,7 @@
+     if (core_folders) {
+         console_print(screen, "Core folders: %d, %d could not be made\n", core_folders, core_folders_failed);
+     }
++    copy_source_records(cores);
+     if (failed) {
+         const char *names[] = { " No ", " Yes " };
+         if (user_interface->popup("Not every file could be copied.\nGo on anyway?", 2, names, "ny") != 2) {

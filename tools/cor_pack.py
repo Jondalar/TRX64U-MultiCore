@@ -83,6 +83,7 @@ LIB_NAME_MAX = 16                         # coreapp/src/libfmt.h U2A3_NAME_MAX: 
 KIND_LARGE = "large"
 LARGE_FORMAT = 2
 IDCODE_XC7A50T = 0x0362C093               # host-app cfw.h CFW_IDCODE_XC7A50T
+IDCODE_XC7A100T = 0x03631093              # host-app cfw.h CFW_IDCODE_XC7A100T (T239.4.4 P4)
 IDCODE_MASK = 0x0FFFFFFF                  # without the 4-bit version
 LARGE_APP_ADDR = 0x30000                  # cfw.h CFW_APP_ADDR: load and entry of the application of a full bitstream
 LARGE_APP_MAX = 0x400000                  # cfw.h CFW_APP_MAX
@@ -659,7 +660,9 @@ def scan_config(data):
 
 ORIGINS = ("trx", "foreign", "backup")    # T137 D1: ours (no key at all), converted by the host from a .cfw/.ue2, read from this board's flash
 FLASH_BIT = 0x000000                      # T137 D2: where a backup's bitstream lay in the flash ...
-FLASH_APP = 0x220000                      # ... and its application
+FLASH_APP = 0x220000                      # ... and its application (50T; the 100T's is in PARTS)
+# T239.4.4 P4: the parts a .cor can be made for: manifest `fpga` -> (IDCODE, where the application lay in the flash of that part: flashregion.h app_addr)
+PARTS = {"xc7a50t": (IDCODE_XC7A50T, 0x220000), "xc7a100t": (IDCODE_XC7A100T, 0x3C0000)}
 FLASH_ID_MAX = 40
 
 
@@ -676,8 +679,10 @@ def pack_large(cid, name, version, bit, app, icon=None, map_kind="auto", bit_com
     idcode, axss = scan_config(data)
     if idcode is None:
         raise CorError("bitstream: no IDCODE write; this is not a full bitstream")
-    if (idcode ^ IDCODE_XC7A50T) & IDCODE_MASK:
-        raise CorError("bitstream: IDCODE %08x is not the XC7A50T (%08x)" % (idcode, IDCODE_XC7A50T))
+    if fpga not in PARTS:
+        raise CorError("fpga %r: one of %s" % (fpga, ", ".join(PARTS)))
+    if (idcode ^ PARTS[fpga][0]) & IDCODE_MASK:
+        raise CorError("bitstream: IDCODE %08x is not the %s (%08x)" % (idcode, fpga.upper(), PARTS[fpga][0]))
     if not app:
         raise CorError("app: empty")
     app = app_heap(app, heap, cid, heap_needs, report)
@@ -713,7 +718,7 @@ def pack_large(cid, name, version, bit, app, icon=None, map_kind="auto", bit_com
     if origin == "backup":
         if len(flash_id) > FLASH_ID_MAX:
             raise CorError("flash_id: %d characters, at most %d" % (len(flash_id), FLASH_ID_MAX))
-        m.update(flash_bit=FLASH_BIT, flash_app=FLASH_APP, flash_id=flash_id)
+        m.update(flash_bit=FLASH_BIT, flash_app=PARTS[fpga][1], flash_id=flash_id)
     desc = stamp_desc(desc, axss, "the bitstream")
     extra = optional_records(m, desc, libs, files, pre, post)
     man = json.dumps(m, sort_keys=True, separators=(",", ":")).encode()
@@ -765,14 +770,16 @@ def parse_large(m, recs, order):
     if (m.get("origin") == "backup") != all(k in m for k in ("flash_bit", "flash_app", "flash_id")) or \
             (m.get("origin") != "backup" and any(k in m for k in ("flash_bit", "flash_app", "flash_id"))):
         raise CorError("flash_bit/flash_app/flash_id belong to a backup, and a backup has all three")
-    if m.get("origin") == "backup" and (m["flash_bit"], m["flash_app"]) != (FLASH_BIT, FLASH_APP):
-        raise CorError("backup: the parts lay at 0x%x and 0x%x, this layout is 0x%x and 0x%x" % (m["flash_bit"], m["flash_app"], FLASH_BIT, FLASH_APP))
+    if m["fpga"] not in PARTS:
+        raise CorError("manifest: fpga %r is no part this tool knows (%s)" % (m["fpga"], ", ".join(PARTS)))
+    if m.get("origin") == "backup" and (m["flash_bit"], m["flash_app"]) != (FLASH_BIT, PARTS[m["fpga"]][1]):
+        raise CorError("backup: the parts lay at 0x%x and 0x%x, the layout of the %s is 0x%x and 0x%x" % (m["flash_bit"], m["flash_app"], m["fpga"], FLASH_BIT, PARTS[m["fpga"]][1]))
     idcode, axss = scan_config(bit_config_data(recs[T_BIT]))
     check_build(recs, axss, "the bitstream")
     if idcode is None or "%08x" % idcode != m["idcode"]:
         raise CorError("manifest says IDCODE %s, the bitstream has %s" % (m["idcode"], "none" if idcode is None else "%08x" % idcode))
-    if (idcode ^ IDCODE_XC7A50T) & IDCODE_MASK:
-        raise CorError("bitstream: IDCODE %08x is not the XC7A50T" % idcode)
+    if (idcode ^ PARTS[m["fpga"]][0]) & IDCODE_MASK:
+        raise CorError("bitstream: IDCODE %08x is not the %s" % (idcode, m["fpga"].upper()))
     return m, recs
 
 
@@ -831,6 +838,7 @@ def main(argv=None):
     g.add_argument("--pre", help="T239.4.4 P2: the pre install hook (TOML text, T239.4 D12): record 9")
     g.add_argument("--post", help="T239.4.4 P2: the post install hook (TOML text): record 10")
     g.add_argument("--map", default="auto", choices=("auto",) + MAPS)
+    g.add_argument("--fpga", default="xc7a50t", choices=tuple(PARTS), help="T239.4.4 P4: the part the bitstream is made for; its IDCODE has to be that part's (default xc7a50t)")
     g.add_argument("--bit-commit")
     g.add_argument("--app-commit")
     g.add_argument("--origin", choices=ORIGINS, default=None, help="T137 D1; trx (the default) writes no key")
@@ -855,7 +863,7 @@ def main(argv=None):
         rep = []
         if a.cmd == "pack-large":
             blob = pack_large(a.id, a.name, a.version, open(a.bit, "rb").read(), open(a.app, "rb").read(),
-                              load_icon(a.icon) if a.icon else None, a.map, a.bit_commit, a.app_commit, "xc7a50t", *read_extras(a),
+                              load_icon(a.icon) if a.icon else None, a.map, a.bit_commit, a.app_commit, a.fpga, *read_extras(a),
                               origin=a.origin, flash_id=a.flash_id, short=a.short, heap=a.heap, heap_needs=heap_needs_of(a), report=rep,
                               pre=open(a.pre, "rb").read() if a.pre else None, post=open(a.post, "rb").read() if a.post else None)
             open(a.out, "wb").write(blob)

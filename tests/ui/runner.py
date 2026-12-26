@@ -167,6 +167,9 @@ def main(argv):
         print("SKIPPED out loud: %d feature(s) of cores with an app of their own, no image given: %s" % (len(skipped), " ".join(skipped)))
     for k in SKIPPED:
         print("SKIPPED out loud: known red check: %s" % k)
+    if not sum(total.values()):
+        print("NOTHING RAN: no scenario of the given features was run, that is no pass (#459)")
+        return 1
     return 1 if total["fail"] or total["error"] else 0
 
 

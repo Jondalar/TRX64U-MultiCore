@@ -52,8 +52,16 @@ tools/trxdbg.sh riscv app.bin 0x30000 follow          # raw image (no 12-byte he
 ```
 After an app crash, reload the bitstream before loading the next app, otherwise every app crashes in its init.
 
+### The cable script, both FPGAs (T53 section 8)
+`tools/board_cable.sh detect | load <bit> | backup <file> | restore <file>`: it reads the IDCODE with openFPGALoader (XC7A50T `0x0362C093`, XC7A100T `0x03631093`, top 4 bits ignored),
+chooses `--fpga-part xc7a50tfgg484` or `xc7a100tfgg484` from it, and refuses a bitstream or a whole-flash backup whose own IDCODE is the other part's, before it runs a write.
+`backup` dumps all 16 MiB (never over an existing file); `restore` takes only a 16 MiB file and asks for a typed `RESTORE XC7A50T` / `RESTORE XC7A100T`.
+`--dry-run --part 50t|100t` prints the commands and runs none (no cable needed). Test: `tests/cable/test_board_cable.sh` (a fake openFPGALoader; bash 3.2 and Linux).
+Flash maps: XC7A50T bitstream 0x000000, recovery 0x1E0000, guard record 0x21F000, application 0x220000, flash drive 0x400000; XC7A100T bitstream 0x000000, recovery 0x380000,
+guard record 0x3BF000, application 0x3C0000, flash drive 0x580000; settings 0xFE8000 on both.
+
 ### Flash (released to Claude; Alex power-cycles)
-Layout: bitstream at 0x0, app at 0x220000 (`docs/c64u-flash-layout.md`). The app file of TRX64-Ultimate's package `trx64-ultimate` (`ultimate.app`)
+Layout (XC7A50T; the XC7A100T has the application at 0x3C0000, see above): bitstream at 0x0, app at 0x220000 (`docs/c64u-flash-layout.md`). The app file of TRX64-Ultimate's package `trx64-ultimate` (`ultimate.app`)
 already carries the 12-byte flash header, little-endian {dest 0x30000, length, run 0x30000}; write it as is.
 ```
 ! openFPGALoader -c usb-blaster --fpga-part xc7a50tfgg484 -f c64_basic.bit

@@ -19,3 +19,4 @@ tests/hostapp/run\.sh : ml_(unsafe_order|no_readback|new_ignored)   # flash+pers
 tests/hostapp/run\.sh : sdm_[a-z_]+   # persistence - T322: the multi-block SD write and read: a data response, a lost block, the busy time, the stop and SSn held; what is written to the card is the user's data
 tests/hostapp/run\.sh : lh_(crc|places|room|sample|stm)_ignored   # flash - T358 D1: the record of the core in the flash is believed only with its check value, its places, its first sectors and no older stamp
 tests/hostapp/run\.sh : sdme_single_read_no_retry   # persistence - T322: a sector read that failed is read again before the file system hears of it
+tests/hostapp/run_flashregion\.sh : fr_(100t_slots_of_the_50t|unknown_part_writes|record_at_50t_address)   # flash - T53 S6, S7: a flash write goes only to the regions of the running FPGA part, none on an unknown part

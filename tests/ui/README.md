@@ -30,7 +30,7 @@ so a setting a scenario changes lives only inside its feature. Inside a feature 
 | File | What |
 |---|---|
 | `features_cores/*.feature` | the suite: `overlay_diag.feature` (the overlay service on diag's profile, T256, T336 D8); `pack.feature` runs without the emulator (first line `# no-emulator`) |
-| `runner.py` | the Gherkin subset: `Feature`, `Background`, `Scenario`, `Given/When/Then/And/But`, comments; `--keep-going`, `--only` |
+| `runner.py` | the Gherkin subset: `Feature`, `Background`, `Scenario`, `Given/When/Then/And/But`, comments; `--keep-going`, `--only`; a run in which no scenario ran (every feature skipped, or `--only` names none) ends with 1 |
 | `steps.py` | the steps (a regular expression and a function each) and `Ctx` (the state, key presses that wait for the menu to take them) |
 | `emu.py` | starts ue2emu, speaks the control port (`key`, `wait`, `png`, `button`), reads the state over REST |
 | `fixtures.py` | the stick of the test machine; `make_ovtest_cor` packs the UI TOML of the overlay test element into the `.cor` of the machine whose feature says `# core: diag+ovtest` |

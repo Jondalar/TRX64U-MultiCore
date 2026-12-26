@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <vector>
+#include "fw_part.h"
 
 static int fails, checks;
 #define CHECK(c) do { checks++; if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -65,6 +66,7 @@ static const uint32_t G = FSR_SECTOR;                    // the guard's record a
 
 int main()
 {
+    test_use_part_50t();                  // T53 F4: no part until a test names it
     FwWriteResult res;
     // the guard's record (16 bytes, "TRXG") and a marker byte further in the first half, which nothing may touch
     auto guard_put = [](FakeFlash &fl) {

@@ -285,28 +285,27 @@ note|muted|update cancelled, nothing was written
 flash|erase bit=0 app=0 rest=0|program bit=0 app=0 rest=0
 result|not ok
 case corrupt_crc
+log|[host] update from update.txu refused: t
 refused|The header of the update file does not match its checksum.
 page|Cannot update from update.txu|warn|l0=warn:The header of the update file does not match its checksum.|l1=ink:Nothing was written. The flash is as it was.|msg=-:|bar=-1|pct=|hint=any key returns to the File Browser
 flash|erase bit=0 app=0 rest=0|program bit=0 app=0 rest=0
 result|not ok
 case not_a_txu
+log|[host] update from update.txu refused: n
 refused|Not a MultiCore update file.
 page|Cannot update from update.txu|warn|l0=warn:Not a MultiCore update file.|l1=ink:Only a .txu from the MultiCore update is installed here.|l2=ink:Nothing was written. The flash is as it was.|msg=-:|bar=-1|pct=|hint=any key returns to the File Browser
 flash|erase bit=0 app=0 rest=0|program bit=0 app=0 rest=0
 result|not ok
 case wrong_chip_in_package
 page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:0 KiB of 1 KiB|msg=-:|bar=0|pct=0 %|hint=<- or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 81 KiB|msg=-:|bar=14|pct=14 %|hint=<- or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:28 KiB of 81 KiB|msg=-:|bar=34|pct=34 %|hint=<- or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:44 KiB of 81 KiB|msg=-:|bar=54|pct=54 %|hint=<- or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 81 KiB|msg=-:|bar=74|pct=74 %|hint=<- or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 81 KiB|msg=-:|bar=94|pct=94 %|hint=<- or LEFT cancels    nothing is written
-page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:81 KiB of 81 KiB|msg=-:|bar=100|pct=100 %|hint=<- or LEFT cancels    nothing is written
+page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:12 KiB of 12 KiB|msg=-:|bar=100|pct=100 %|hint=<- or LEFT cancels    nothing is written
+log|[host] update from update.txu refused: t
 refused|The host part is not a bitstream for this FPGA.
 page|Update check failed|warn|l0=warn:The host part is not a bitstream for this FPGA.|l1=ink:The file is damaged or is not what it says.|l2=ink:Nothing was written. The flash is as it was.|msg=-:|bar=-1|pct=|hint=any key returns to the File Browser
 flash|erase bit=0 app=0 rest=0|program bit=0 app=0 rest=0
 result|not ok
 case wrong_flash_chip
+log|[host] update from update.txu refused: T
 refused|The update is written for a Winbond W25Q128 flash chip. This board has Winbond W25Q80.
 page|Cannot update from update.txu|warn|l0=warn:The update is written for a Winbond W25Q128 flash chip. This board has Winbond W25Q80.|l1=ink:Nothing was written. The flash is as it was.|msg=-:|bar=-1|pct=|hint=any key returns to the File Browser
 flash|erase bit=0 app=0 rest=0|program bit=0 app=0 rest=0
@@ -319,16 +318,19 @@ page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of
 page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:60 KiB of 81 KiB|msg=-:|bar=74|pct=74 %|hint=<- or LEFT cancels    nothing is written
 page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:76 KiB of 81 KiB|msg=-:|bar=94|pct=94 %|hint=<- or LEFT cancels    nothing is written
 page|Checking update.txu|host|l0=ink:Reading the file and checking every byte of it|l1=muted:81 KiB of 81 KiB|msg=-:|bar=100|pct=100 %|hint=<- or LEFT cancels    nothing is written
+log|[host] update from update.txu refused: t
 refused|The app part does not match its SHA-256.
 page|Update check failed|warn|l0=warn:The app part does not match its SHA-256.|l1=ink:The file is damaged or is not what it says.|l2=ink:Nothing was written. The flash is as it was.|msg=-:|bar=-1|pct=|hint=any key returns to the File Browser
 flash|erase bit=0 app=0 rest=0|program bit=0 app=0 rest=0
 result|not ok
 case iface_mismatch
+log|[host] update from update.txu refused: T
 refused|The app in this package needs host interface 2; the running host provides 1.
 page|Cannot update from update.txu|warn|l0=warn:The app in this package needs host interface 2; the running host provides 1.|l1=ink:This package does not fit the host it would run on.|l2=muted:Use the update that matches this system.|l3=ink:Nothing was written. The flash is as it was.|msg=-:|bar=-1|pct=|hint=any key returns to the File Browser
 flash|erase bit=0 app=0 rest=0|program bit=0 app=0 rest=0
 result|not ok
 case unreadable_file
+log|[host] update from update.txu refused: T
 refused|The file cannot be read.
 page|Cannot update from update.txu|warn|l0=warn:The file cannot be read.|l1=ink:Nothing was written. The flash is as it was.|msg=-:|bar=-1|pct=|hint=any key returns to the File Browser
 flash|erase bit=0 app=0 rest=0|program bit=0 app=0 rest=0

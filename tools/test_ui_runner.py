@@ -74,6 +74,19 @@ class KnownRed(unittest.TestCase):
         with self.assertRaises(SystemExit):
             runner.parse(self.path)
 
+    def test_nothing_ran_is_red(self):
+        with open(self.path, "w") as h:
+            h.write("# no-emulator\nFeature: x\n  Scenario: s\n    Then a step\n")
+        self.assertEqual(runner.main([self.path]), 0)
+        self.assertEqual(runner.main([self.path, "--only", "no such scenario"]), 1)
+        with open(self.path, "w") as h:
+            h.write("# core: diag+ovtest\nFeature: x\n  Scenario: s\n    Then a step\n")
+        saved, runner.fixtures.ovtest_app = runner.fixtures.ovtest_app, lambda core=None: self.path + ".none"
+        try:
+            self.assertEqual(runner.main([self.path]), 1)      # the one feature of the job ovtest-emu, skipped
+        finally:
+            runner.fixtures.ovtest_app = saved
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
