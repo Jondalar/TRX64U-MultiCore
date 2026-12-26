@@ -247,7 +247,7 @@ cores of one FPGA, each core as `<id>.cor`. `tools/check_release_flash.py` compa
 | aux | `55902f2232fca83c` | the same |
 | mono-diag | `806f3e499c042e19` | the same |
 | mono-host_100t | - | `13e0e0663186e003` |
-| mono-diag_100t | - | `3049d04d9fdeb050` |
+| mono-diag_100t | - | `c26e5fa10d5141bc` |
 
 **What a push builds** (`ci/dispatch.py`, `ci/test_orchestrate.py`):
 
