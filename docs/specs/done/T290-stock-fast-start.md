@@ -226,6 +226,8 @@ Proof: host unit tests (`test_hostapi`, `test_hostcore`, `test_report`), menu si
 - **D10** (Alex 2026-12-10, answer "A" to: "RETURN on a core starts it with its auto config, but the row only shows the 'C' box, not which config. A) the
   status line under the list names it for the selected entry, e.g. 'RETURN starts with: Charlie'; B) leave it, RIGHT shows the configs") The status line of the
   boot menu names the config RETURN starts the selected entry with. No auto config: the line stays as it was.
+- **D11** (#520; Alex 2026-12-26 to the finding and the fix below: "Ja bitte mach") The host keeps **`WIFI_TXD` low for 1.34 s** after its
+  configuration, so that the ESP32's own setting `Power On After Power Loss` counts again when the power supply is plugged in (5.21).
 
 ## §4 Deliberately out
 
@@ -557,3 +559,18 @@ Image: the `host` and `emu-host` artifacts of pipeline run 48568054999 (`hostapp
   its notes; Menu: nothing starts; Last: the VIC-20 starts by itself after a power cycle; Last survives a TRX64U start (TRX64U again after the
   power cycle, F8 still Last); Last on Commodore 1.2.1 starts it through the ESP32 power cycle (S11); D10: the status line names the config
   RETURN starts with; Auto set back.
+
+### 5.21 D11: the board switched itself on when the power supply was plugged in (#520, 2026-12-26)
+
+- **Seen:** the board comes on when the power supply is plugged in, with `Power On After Power Loss` = `Off` (Alex's board; a user on 0.3.4 in #520).
+- **Read in the ESP32's firmware** (Gideon's `u64ctrl`, `control_main.c` `check_fpga`, `power_state.c` `power_initial_state`): at its start it reads its
+  UART input once, pulled down for 100 ms. High means "the FPGA already runs, only the ESP32 started again": it leaves the machine on and does not read
+  the setting. Only a low line lets the setting decide.
+- **Cause (by reading, the timing is not measured on a board):** D2 made the host's configuration 0.19 s long instead of 0.80 s, so its idle-high UART
+  line is up before the ESP32 looks. In every release from 0.3.1 on.
+- **Fix:** `host/top.v` holds `WIFI_TXD` low for 2^26 cycles of clk50 (1.34 s) after the configuration. With the 0.19 s that is 1.5 s after
+  power-on; the old configuration raised the line at 0.80 s. D2's fast configuration stays. The host application repeats its first question to the ESP32
+  every 0.5 s until it is answered (`wifi.cc`, state ModuleDetected), and each frame starts with a delimiter, so a frame lost in this time costs nothing.
+  Every core start goes through a running ESP32 and is not touched.
+- **Open: board.** With the new host in the flash: setting `Off`, unplug, wait, plug in: the board stays off, the power button starts it; setting `On`: it comes on
+  by itself; WiFi and Power cycle in F8 work as before.

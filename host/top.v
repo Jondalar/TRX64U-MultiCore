@@ -131,6 +131,13 @@ module top #(
     wire por_rst = ~por[15];
     always @(posedge clk50) if (!por[15]) por <= por + 1;
 
+    // T290 D11 (#520): WIFI_TXD stays low for 2^26 clk50 cycles (1.34 s) after the configuration. The ESP32 reads this line once when it
+    // starts: high means "the FPGA already runs", and it then leaves the machine on without reading its own Power On After Power Loss.
+    reg [26:0] esp_quiet = 27'd0;
+    always @(posedge clk50) if (!esp_quiet[26]) esp_quiet <= esp_quiet + 1'b1;
+    wire wifi_txd_u;
+    assign WIFI_TXD = esp_quiet[26] & wifi_txd_u;
+
     // ---- sys = dot4x -------------------------------------------------------------
     // PAL from power-on: 50 x 56.75 / 3 / 30 = 31.5278 MHz. The other
     // System Modes (T40) reprogram it through its DRP (mode_ctl.v). While that
@@ -440,7 +447,7 @@ module top #(
         .eth_tx_ready(mac_tx_ready),
         .eth_rx_data(erx_data), .eth_rx_sof(erx_sof), .eth_rx_eof(erx_eof), .eth_rx_valid(erx_valid),
         .mdc(app_mdc), .mdio_i(mdio_in), .mdio_o(mdio_out),
-        .wifi_txd(WIFI_TXD), .wifi_rxd(WIFI_RXD), .wifi_rts(WIFI_RTS), .wifi_cts(WIFI_CTS),
+        .wifi_txd(wifi_txd_u), .wifi_rxd(WIFI_RXD), .wifi_rts(WIFI_RTS), .wifi_cts(WIFI_CTS),
         .sd_ssn(SD_SSn), .sd_clk(SD_CLK), .sd_mosi(SD_MOSI), .sd_miso(SD_MISO),
         .sd_detectn(sd_detectn_s[1]),
         .keys(keys_cpu_s2), .joys(joys_cpu_s2),
