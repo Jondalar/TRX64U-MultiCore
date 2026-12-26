@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """mono_part.py <build_mono.tcl> <out.tcl> <core> <part>: a large core's flat build script for another part (T53 section 8 P5).
 
-ci/bitstream_mono.sh --ue2 runs the copy this writes; the core's own script stays as it is (so its 50T content key does not move).
+ci/bitstream_mono.sh --lane <core>_100t runs the copy this writes; the core's own script stays as it is (so its 50T content key does not move).
 Replaced, each exactly once or the copy is refused:
   set part xc7a50tfgg484-1      ->  set part <part>
   set fpga_type 2               ->  set fpga_type <type of the part>   (capability word bits 29:28: 2 = XC7A50T, 3 = XC7A100T; host/build.tcl)
