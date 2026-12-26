@@ -1289,6 +1289,9 @@ static void web_reg_sys()
         }
         static char cb[32768];
         int cs = 0, cn = 0;
+        M.v = HVW_BROWSE;                                                           // the boxes are the board's F8 only: not asked while the board is elsewhere
+        CHECK(hostapi_web_read(HWR_SETTINGS, "", cb, sizeof(cb), &cs, &cn) && std::string(cb, cn).find("\"data\"") == std::string::npos);
+        M.v = HVW_SET;
         CHECK(hostapi_web_read(HWR_SETTINGS, "", cb, sizeof(cb), &cs, &cn) && std::string(cb, cn).find("\"tabs\":[\"Host menu\",\"Network\",\"Flash\",\"Registries\",\"Network drives\"]") != std::string::npos);
         const std::string sj(cb, cn);
         CHECK(sj.find("\"id\":\"settings.boot\"") != std::string::npos && sj.find("\"prev\":\"set.boot_prev\"") != std::string::npos);      // the board steps Boot to the left too
