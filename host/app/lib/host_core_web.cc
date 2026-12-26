@@ -5,6 +5,8 @@
 #include "coremaint.h"
 #include "svcjson.h"
 #include "host_core_rows.h"
+#include "host_core_dl.h"
+#include "host_core_nd.h"
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
@@ -104,3 +106,45 @@ bool hc_web_set_tab(const char *field, int *tab)
 }
 
 const char *hc_web_tab_title(int tab) { return hc_set_tab_title(tab); }
+
+// The rows of F8 as the board lists them, tab by tab, in its order (hc_set_kinds_of_tab) with the place of its divider (hc_set_divider): `"order":[{"div":n,"rows":[...]}, ...]`. A row is
+// its id (the key of its field; a field that stands for several carries its place, "settings.source#1"); a registry row carries the source's own words, a drive row its columns. The
+// page keeps no list of its own: it draws these ids in this order and takes each row's value and actions from the declaration's item of the same id.
+int hc_web_set_order(char *out, int cap)
+{
+    int p = 0;
+    bool ok = json_put(out, cap, &p, "\"order\":[");
+    for (int t = 0; ok && t < HC_SET_TABS; t++) {
+        int k[HC_SET_KINDS_CAP];
+        const int n = hc_set_kinds_of_tab(t, k);
+        ok = json_put(out, cap, &p, "%s{\"div\":%d,\"rows\":[", t ? "," : "", hc_set_divider(t));
+        for (int i = 0; ok && i < n; i++) {
+            char key[48];
+            hc_set_key_at(k[i], key, sizeof(key));
+            ok = json_put(out, cap, &p, "%s{\"id\":", i ? "," : "") && json_put_string(out, cap, &p, key);
+            if (ok && k[i] >= SK_SRC0 && k[i] < SK_SRCEND) {
+                const int r = k[i] - SK_SRC0;
+                ok = json_put(out, cap, &p, ",\"name\":") && json_put_string(out, cap, &p, hc_reg_name(r)) && json_put(out, cap, &p, ",\"url\":") && json_put_string(out, cap, &p, hc_reg_url(r)) &&
+                     json_put(out, cap, &p, ",\"official\":%s,\"read\":%s,\"why\":", hc_reg_official(r) ? "true" : "false", hc_reg_read_ok(r) ? "true" : "false") &&
+                     json_put_string(out, cap, &p, hc_reg_read_why(r));
+            } else if (ok && k[i] >= SK_ND0 && k[i] < SK_COUNT) {
+                const HcNdRow *d = hc_nd_row(k[i] - SK_ND0);
+                char v[96];
+                v[0] = 0;
+                if (d) {
+                    hc_nd_value(*d, v, sizeof(v));
+                    for (char *c = v; *c; c++) {
+                        if (*c == '\t') {
+                            *c = '/';
+                        }
+                    }
+                }
+                ok = json_put(out, cap, &p, ",\"name\":") && json_put_string(out, cap, &p, d ? d->name : "") && json_put(out, cap, &p, ",\"value\":") && json_put_string(out, cap, &p, v);
+            }
+            ok = ok && json_put(out, cap, &p, "}");
+        }
+        ok = ok && json_put(out, cap, &p, "]}");
+    }
+    ok = ok && json_put(out, cap, &p, "]");
+    return ok ? p : -1;
+}

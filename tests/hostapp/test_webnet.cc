@@ -336,6 +336,19 @@ static void ui_routes(void)
     up2.replace(up2.find("/v1/ui/ws"), 9, ("/v1/ui/ws?t=" + tok).c_str());
     r = ask(up2);
     CHECK(r.ws && r.status == 101);
+    {                                                                    // "Remove all web access" between the token check and the claim of the same socket: that socket does not live on
+        WebnetPage first, between, after;
+        webnet_page_claim(&first);                                       // the upgrade above
+        CHECK(!webnet_page_gone(&first));
+        r = ask(up2);
+        CHECK(r.ws && r.status == 101);                                  // the token was checked ...
+        webnet_drop_pages();                                             // ... the web access is removed here ...
+        webnet_page_claim(&between);                                     // ... and the socket claims the page
+        CHECK(webnet_page_gone(&between));
+        r = ask(up2);                                                    // (the bench's token is still valid): a socket whose check came after the removal lives
+        webnet_page_claim(&after);
+        CHECK(r.ws && !webnet_page_gone(&after));
+    }
     up2 = up;
     up2.replace(up2.find("/v1/ui/ws"), 9, "/v1/ws");
     r = ask(up2);

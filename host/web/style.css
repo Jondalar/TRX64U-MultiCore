@@ -168,3 +168,4 @@ progress{flex:1;min-width:120px;accent-color:var(--violet)}
 .manager>h2{margin-bottom:14px}
 .layout .machine>.tag:first-child{grid-column:1;padding:3px 2px;text-align:center}
 .ovr>.nm:has(+.ov-v),.ovr>.nm:has(+.ov-go){min-width:42%}
+.row.sysrow{cursor:pointer;padding-left:12px;padding-right:12px;margin:0 -12px}.row.sysrow.selected{background:#211f40;box-shadow:inset 3px 0 var(--violet)}.sysdiv{border-top:1px solid var(--line);margin:12px 0}.sysrow .tag{margin:0 4px}.sysrow .reg{min-width:0;overflow-wrap:anywhere}.sysrow .reg .meta{display:block}.sysrow .reg small{margin-right:6px}

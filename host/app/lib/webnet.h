@@ -42,6 +42,7 @@ void webnet_page_claim(WebnetPage *p);                    // this session is now
 int webnet_page_next(WebnetPage *p, char *out, int cap);  // the one message of a session that was taken over; 0 otherwise (and after it)
 bool webnet_page_gone(const WebnetPage *p);               // taken over and told, or dropped: the transport closes the connection
 void webnet_drop_pages();                                 // the web access was removed at the board: every open session of the socket ends (the token is looked at only when one opens)
+void webnet_set_conn_id(uint32_t (*id)());               // who serves this connection (the task); the generation of the drops seen before the token check is kept per connection until its socket claims the page
 void webnet_set_crit(void (*enter)(), void (*leave)());   // the claim is one counter touched by several client tasks: the image's critical section; a bench has none
 
 // One WebSocket connection. `hello` is queued for the client as the first notification; a method call `hello` answers the same facts.

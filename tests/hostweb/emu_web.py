@@ -224,7 +224,7 @@ PAGE_JS = """(() => {
   const rows = [...document.querySelectorAll('tr[data-id]')]
   return { tab: nav ? (nav.textContent.match(/F\\d/) || [''])[0] : '', conn: t('#conn')?.textContent || '',
     sel: own(t('tr.selected[data-id] .machine .nm')) || t('.row.selected[data-file]')?.dataset.file || t('tr.selected[data-reg]')?.dataset.reg || '',
-    idx: rows.findIndex(r => r.classList.contains('selected')), path: m ? m[1] : '', sys: t('.systabs button.active')?.dataset.n ?? '',
+    idx: rows.findIndex(r => r.classList.contains('selected')), path: m ? m[1] : '', sys: t('.systabs button.active')?.dataset.n ?? '', sysrow: t('[data-sysrow].selected')?.dataset.sysrow || '', sysrows: [...document.querySelectorAll('[data-sysrow]')].map(x => x.dataset.sysrow),
     dlg: bd ? (bd.querySelector('h2')?.textContent || '') : (t('section.q b')?.textContent || ''), typed: t('#bdtext')?.value ?? null,
     up: [...document.querySelectorAll('.panel .row.pad')].map(r => r.innerText.replace(/\\s+/g, ' ')).filter(x => /%|Done/.test(x)).join(' | ') } })()"""
 
@@ -237,7 +237,7 @@ def board_view(b):
     m, dl = b.get("modal"), b.get("dl") or {}
     dlg = m.get("title", "") if m and not b.get("hold") else (b.get("dialog") or {}).get("text", "") if b.get("dialog") else (dl.get("note", "") if dl.get("ask") else "")
     scr = b.get("screen", "")
-    return {"tab": SCREEN.get(scr, ""), "sel": foc.get("title", "") if foc else "", "idx": idx, "path": (b.get("path") or "/") if scr == "browse" else "", "sys": str(b.get("tab", "")) if scr == "settings" else "",
+    return {"tab": SCREEN.get(scr, ""), "sel": foc.get("title", "") if foc else "", "idx": idx, "path": (b.get("path") or "/") if scr == "browse" else "", "sys": str(b.get("tab", "")) if scr == "settings" else "", "sysrow": b.get("sel", "") if scr == "settings" and not m else "",
             "dlg": dlg, "regsel": dl.get("sel", ""), "typed": (m or {}).get("typed"), "hold": b.get("hold", ""), "mode": b.get("mode", ""), "cover": bool(m and m.get("kind") in ("pick", "overlay"))}
 
 
@@ -255,6 +255,8 @@ def mismatches(bv, pv):
         out.append("registry row board %r page %r" % (bv["regsel"], pv["sel"]))
     if bv["tab"] == "F8" and bv["sys"] != pv["sys"]:
         out.append("F8 tab board %r page %r" % (bv["sys"], pv["sys"]))
+    if bv["tab"] == "F8" and bv["sysrow"] and bv["sysrow"] != pv["sysrow"]:
+        out.append("F8 row board %r page %r" % (bv["sysrow"], pv["sysrow"]))
     if bv["dlg"] != pv["dlg"] and not (bv["hold"] and not pv["dlg"]) and not (bv["mode"] == "inspect" and pv["dlg"].startswith("Pick a ")):
         out.append("dialog board %r page %r" % (bv["dlg"], pv["dlg"]))
     if bv["typed"] is not None and pv["typed"] is not None and bv["typed"] != pv["typed"]:
@@ -479,6 +481,77 @@ def run_pairs(e, pw, usb, P):
         P.step("(c) F8 tab chosen in the page", "c-F8-tab-page", ok=lambda v, b: v["sys"] == "2")
         P.key("4")
         P.step("(c) F8 tab chosen by a key at the board", "c-F8-tab-board", ok=lambda v, b: v["sys"] == "3")
+        P.click("A", ".systabs button[data-n='0']")
+        P.settle(ok=lambda v, b: v["sys"] == "0")
+        P.click("A", "nav button[data-n=F1]")
+        P.settle(ok=lambda v, b: v["tab"] == "F1")
+    return P
+
+
+def run_f8(e, pw, usb, P):
+    P.pages = ["A"]
+    # F8 (T360 D13, #507): every tab from both sides with the board's own rows and cursor; the Registries tab: add, switch test entries, remove, each from the page and at the board
+    with P.scenario('(r7) F8 every tab and the registries'):
+        nreg = lambda: len([i for i in P.pv("A")["sysrows"] if i.startswith("settings.source#")])
+        def count_is(n):                                                # the page reads its list a moment after the board changed it
+            until(lambda: nreg() == n, 15)
+            return [] if nreg() == n else ["%d registries on the page, not %d" % (nreg(), n)]
+        def rows_ok(v):                                                # the page draws the board's selected row (and the tab has rows)
+            ids = P.pv("A")["sysrows"]
+            return [] if ids and (not v["sysrow"] or v["sysrow"] in ids) else ["rows %s, the board's row %r" % (ids, v["sysrow"])]
+        P.click("A", "nav button[data-n=F8]")
+        P.settle(ok=lambda v, b: v["tab"] == "F8")
+        for k in range(5):
+            P.click("A", ".systabs button[data-n='%d']" % k)
+            P.step("(r7) F8 tab %d chosen in the page: the board's rows in its order" % (k + 1), "r7-tab%d-page" % (k + 1), pgs=("A", "C") if k == 3 else ("A",), ok=lambda v, b, k=k: v["sys"] == str(k), also=rows_ok)
+        for k in (0, 1, 2, 4, 3):
+            P.key(str(k + 1))
+            P.step("(r7) F8 tab %d chosen by a key at the board" % (k + 1), "r7-tab%d-board" % (k + 1), ok=lambda v, b, k=k: v["sys"] == str(k), also=rows_ok)
+        P.key("down")
+        P.step("(r7) F8 Registries: the board's cursor moved by a key, the page marks that row", "r7-reg-down", ok=lambda v, b: bool(v["sysrow"]), also=rows_ok)
+        P.click("A", "[data-sysrow='settings.showtest'] .meta, [data-sysrow='settings.showtest'] span")
+        P.step("(r7) F8 Registries: a click on a row moves the board's cursor", "r7-reg-click", ok=lambda v, b: v["sysrow"] == "settings.showtest", also=rows_ok)
+        P.click("A", "[data-sysrow='settings.showtest'] button[data-a=setgo]")
+        until(lambda: "On" in P.pw.eval("A", "document.querySelector('[data-sysrow=\"settings.showtest\"]')?.innerText || ''"), 20)
+        P.step("(r7) F8 Registries: Show test entries switched on from the page", "r7-showtest-page", ok=lambda v, b: True, also=lambda v: [] if "On" in P.pw.eval("A", "document.querySelector('[data-sysrow=\"settings.showtest\"]')?.innerText || ''") else ["the page's row does not say On"])
+        P.key("return")
+        P.step("(r7) F8 Registries: Show test entries switched off by the board's RETURN", "r7-showtest-board", ok=lambda v, b: True, also=lambda v: [] if until(lambda: "Off" in P.pw.eval("A", "document.querySelector('[data-sysrow=\"settings.showtest\"]')?.innerText || ''"), 20) else ["the page's row does not say Off"])
+        n0 = len([i for i in P.pv("A")["sysrows"] if i.startswith("settings.source#")])
+        P.click("A", "[data-sysrow='settings.regadd'] button[data-a=setgo]")
+        P.step("(r7) F8 Add registry: the board's entry opened by the page", "r7-add-open", ok=lambda v, b: v["dlg"] == "Add registry")
+        pw.rpc("A", "fill", "#bdtext", "https://github.com/proof-a/registry")
+        P.step("(r7) F8 Add registry: the URL typed in the page is on the board", "r7-add-typed", ok=lambda v, b: v["typed"] == "https://github.com/proof-a/registry")
+        pw.press("A", "Enter")
+        P.step("(r7) F8 Add registry: the registry is listed on both", "r7-add-done", ok=lambda v, b: v["dlg"] == "", secs=30,
+               also=lambda v: count_is(n0 + 1))
+        P.key("a")
+        P.step("(r7) F8 Add registry: the board's own key A opens the entry, the page shows it", "r7-add-board-open", ok=lambda v, b: v["dlg"] == "Add registry")
+        board_type(P, "proof-b/registry")
+        P.step("(r7) F8 Add registry: typed at the board", "r7-add-board-typed", ok=lambda v, b: bool(v["typed"]) and v["typed"].endswith("proof-b/registry"))
+        P.key("return", 2500)
+        P.step("(r7) F8 Add registry: added at the board, the page lists it", "r7-add-board-done", ok=lambda v, b: v["dlg"] == "", secs=30,
+               also=lambda v: count_is(n0 + 2))
+        last = "settings.source#%d" % (n0 + 1)
+        P.click("A", "[data-sysrow='%s'] button[data-a=regrm]" % last)
+        time.sleep(2)
+        row("(r7) F8 Remove from the page: what the page said", True, "toast %r, board sel %r, dialog %r, console %s" % (P.pw.eval("A", "document.querySelector('#toast').textContent"), (P.board() or {}).get("sel"), (P.board() or {}).get("dialog"), P.pw.log()[-2:]))
+        P.step("(r7) F8 Remove from the page: the board's question on both", "r7-rm-page-ask", ok=lambda v, b: "emove" in v["dlg"], secs=20)
+        P.clicktext("A", "section.q", "No")
+        P.step("(r7) F8 Remove answered No on the page: both closed, the registry stays", "r7-rm-page-no", ok=lambda v, b: v["dlg"] == "",
+               also=lambda v: [] if last in P.pv("A")["sysrows"] else ["the registry is gone"])
+        P.click("A", "[data-sysrow='%s'] button[data-a=regrm]" % last)
+        P.step("(r7) F8 Remove from the page, asked again", "r7-rm-page-ask2", ok=lambda v, b: "emove" in v["dlg"], secs=20)
+        P.clicktext("A", "section.q", "Yes")
+        P.step("(r7) F8 Remove answered Yes on the page: the registry is gone on both", "r7-rm-page-yes", ok=lambda v, b: v["dlg"] == "", secs=30,
+               also=lambda v: count_is(n0 + 1))
+        last = "settings.source#%d" % n0
+        P.click("A", "[data-sysrow='%s'] .reg" % last)
+        P.step("(r7) F8 the page selects the registry added first", "r7-rm-board-sel", ok=lambda v, b: v["sysrow"] == last, also=rows_ok)
+        P.key("del", 1500)
+        P.step("(r7) F8 Remove at the board (DEL): the question on both", "r7-rm-board-ask", ok=lambda v, b: "emove" in v["dlg"], secs=20)
+        P.key("return", 2500)
+        P.step("(r7) F8 Remove answered Yes at the board: the registry is gone on both", "r7-rm-board-yes", ok=lambda v, b: v["dlg"] == "", secs=30,
+               also=lambda v: count_is(n0))
         P.click("A", ".systabs button[data-n='0']")
         P.settle(ok=lambda v, b: v["sys"] == "0")
         P.click("A", "nav button[data-n=F1]")
@@ -907,7 +980,7 @@ def main():
         cut = [x for x in over if "net::ERR_" in x or "closed before receiving a handshake" in x]
         P.errs += [("grants: " + x) for x in over if x not in cut]
         row("a page taking over from another: at most a request cut and repeated quietly", pw.eval("A", "document.querySelector('#conn')?.textContent") == "Connected", "%d cut: %s" % (len(cut), "; ".join(cut)[:400]))
-        for part in [p for p in (run_pairs, run_pairs2, run_overlays) if p.__name__ not in str(opt.get("--skip", "")).split(",")]:      # --skip=run_pairs2,run_overlays: a repeat of the rest
+        for part in [p for p in (run_pairs, run_f8, run_pairs2, run_overlays) if p.__name__ not in str(opt.get("--skip", "")).split(",")]:      # --skip=run_pairs2,run_overlays: a repeat of the rest
             try:
                 part(e, pw, usb, P) if part is not run_overlays else part(e, pw, P)
             except Exception as ex:                                 # a scenario that breaks is a red row; the rest goes on

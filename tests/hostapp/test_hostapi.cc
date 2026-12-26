@@ -519,6 +519,20 @@ static void behaviour()
     pump();
     popped();
     CHECK(!M.log.empty() && M.log.back() == "step settings.boot 1");
+    // F8's rows of a field that stands for several carry their place: a select takes the board's cursor to that row (field_focus gets the key with the place); an info row without
+    // a place only shows a state
+    r = submit("{\"do\":\"select\",\"item\":\"settings.source#2\"}");
+    CHECK_S(reply_r(r), "taken");
+    pump();
+    popped();
+    CHECK(!M.log.empty() && M.log.back() == "ffocus settings.source#2");
+    r = submit("{\"do\":\"select\",\"item\":\"settings.drive#0\"}");
+    CHECK_S(reply_r(r), "taken");
+    pump();
+    popped();
+    CHECK(!M.log.empty() && M.log.back() == "ffocus settings.drive#0");
+    r = submit("{\"do\":\"select\",\"item\":\"settings.source\"}");
+    CHECK_S(reply_r(r), "refused");
 
     // the confirmation gate (T192 D21): the question is the screen's own arm. Asking arms through the model (no key is queued); no / back / the timeout drop the arm by its
     // token; yes confirms by it. The service's question closes exactly once, whoever ended the arm.
@@ -1204,7 +1218,8 @@ static struct { int op, entry; std::string path, a, b, c; int ops_status; } C;
 static int w_cfg_op(int op, const char *p, int entry, const char *a, const char *b, const char *c, const char **why) { C.op = op; C.path = p; C.entry = entry; C.a = a; C.b = b; C.c = c; *why = C.ops_status ? "refused by the model" : ""; return C.ops_status; }
 static bool w_set_tab(const char *f, int *tab) { if (!strcmp(f, "settings.ftp")) { *tab = 1; return true; } if (!strcmp(f, "settings.boot")) { *tab = 0; return true; } return false; }
 static const char *w_tab_title(int t) { static const char *n[] = { "Host menu", "Network", "Flash", "Registries", "Network drives" }; return n[t]; }
-static const HostWebModel g_wmodel = { w_busy, w_open, w_close, w_is_open, w_json, w_roms, w_update, w_cfg_op, w_set_tab, w_tab_title, 0 };
+static int w_set_order(char *out, int cap) { return snprintf(out, cap, "\"order\":[{\"div\":1,\"rows\":[{\"id\":\"settings.boot\"},{\"id\":\"settings.source#1\",\"name\":\"a/b\"}]}]"); }
+static const HostWebModel g_wmodel = { w_busy, w_open, w_close, w_is_open, w_json, w_roms, w_update, w_cfg_op, w_set_tab, w_tab_title, 0, 0, 0, w_set_order };
 
 static void web_reg_sys()
 {
@@ -1278,6 +1293,7 @@ static void web_reg_sys()
         CHECK(sj.find("\"id\":\"settings.boot\"") != std::string::npos && sj.find("\"prev\":\"set.boot_prev\"") != std::string::npos);      // the board steps Boot to the left too
         const size_t ftp = sj.find("\"id\":\"settings.ftp\"");
         CHECK(ftp != std::string::npos && sj.find("\"tab\":1", ftp) < sj.find("}", ftp));
+        CHECK(sj.find("],\"order\":[{\"div\":1,\"rows\":[{\"id\":\"settings.boot\"},{\"id\":\"settings.source#1\"") != std::string::npos && sj.back() == '}');      // the board's own order follows the items
     }
     // the bridge: the UI task reads directly; a network task queues and the pass answers; the settings list is the declaration with the model's values
     static char buf[32768];

@@ -81,6 +81,8 @@ int hc_reg_count(void);                                                     // s
 const char *hc_reg_name(int i);                                             // "trx64-mc/registry"
 const char *hc_reg_url(int i);
 bool hc_reg_official(int i);                                                // the first: the default, not removable
+bool hc_reg_read_ok(int i);                                                 // T360 D13: the source's index was read at the last load of the client (the tab's copy)
+const char *hc_reg_read_why(int i);                                         // when not: what the client said ("" = nothing read yet)
 const char *hc_reg_why(void);
 bool hc_reg_remove_ask(int i, char *q, int qn);                             // DEL: the question (false: the official one, nothing to ask; q is the note)
 bool hc_reg_remove(int i, char *note, int n);                               // RETURN on that question: removed (note says so) or not

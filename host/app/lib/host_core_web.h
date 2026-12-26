@@ -7,5 +7,6 @@ int hc_web_roms_json(const char *cor_path, char *out, int cap, int *status);
 
 bool hc_web_set_tab(const char *field, int *tab);       // F8's tab (0..4) of a settings field; false: on none
 const char *hc_web_tab_title(int tab);
+int hc_web_set_order(char *out, int cap);                // the rows of F8 tab by tab in the board's own order, as the member "order" of the page's settings (JSON, the length, -1: no room)
 
 #endif

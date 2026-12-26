@@ -468,6 +468,7 @@ bool web_icon(const char *path, uint8_t *out, uint32_t *tag)
     return ok;
 }
 bool web_fm_private(const char *path) { return FileManager::getFileManager()->is_private_path(path); }
+uint32_t web_conn_id() { return (uint32_t)(uintptr_t)xTaskGetCurrentTaskHandle(); }
 void web_crit_enter() { portENTER_CRITICAL(); }
 void web_crit_exit() { portEXIT_CRITICAL(); }
 
@@ -497,6 +498,7 @@ void web_start(void)
     static const WebFs fs = { hostfs_media, hostfs_page, hostfs_why, hostapi_web_read, web_icon };      // the page reads the media with the network task's own calls (as FTP does)
     webapi_set_fs(&fs);
     webnet_set_crit(web_crit_enter, web_crit_exit);
+    webnet_set_conn_id(web_conn_id);
     static const WebFileEnv fenv = { hostfs_fo(), web_fm_private, web_crit_enter, web_crit_exit, hostapi_fs_touched };
     webfile_set_env(&fenv);
     nettransport_start(&g_net, cfg, net_up);

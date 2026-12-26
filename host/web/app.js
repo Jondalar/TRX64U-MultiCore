@@ -43,9 +43,19 @@ const icon = e => { wantIcon(e); const u = icons.get(e.file); return u ? `<img a
 // What the open dialog or a panel of the page says already is not said a second time below it.
 const shown = text => [...document.querySelectorAll('#bd[open],main .q,main .note')].some(p => p.textContent.includes(text))
 const quietToast = () => { const t = $('#toast').textContent; if (t && (net.snap?.dialog || shown(t))) $('#toast').textContent = '' }
+// A note that the board shows too ("Reading cores ...", "Config made") lives as long as the board's own: it is bound to the snapshot's status text and goes, or is replaced, when the
+// board's note goes or changes. A note the board never showed (a refusal, "Saved") keeps its 4 s.
+let toastText = '', toastBound = false
 function toast(text) {
   clearTimeout(timer); $('#toast').textContent = text && shown(text) ? '' : text
-  timer = setTimeout(() => $('#toast').textContent = '', 4200)
+  toastText = text || ''; toastBound = !!text && net.snap?.status?.text === text
+  timer = setTimeout(() => { $('#toast').textContent = ''; toastText = '' }, 4200)
+}
+function followNote(m) {
+  if (!toastText) return
+  const t = m.status?.text || ''
+  if (!toastBound) { toastBound = t === toastText; return }
+  if (t !== toastText) { clearTimeout(timer); $('#toast').textContent = ''; toastText = ''; toastBound = false }
 }
 const tone = (t, none) => t >= 5 ? 'warn' : t === 4 ? 'warn' : t === 3 ? 'ok' : t === 2 ? 'meta' : none          // HcTone of the board: 3 ok (the board's cyan), 4 warn, 5 bad
 function fail(e) { toast(e.status === 0 ? 'The host does not answer.' : (e.why || 'Failed')) }       // a declaration: the helper object H at the top names it before this line runs
@@ -122,6 +132,7 @@ function syncBoard() {
     if (e && t && e.name === t.title) { if (!pendSel || pendSel.id === e.id) { S.sel = e.id; pendSel = null } }
     else if (!S.menuStale) { S.menuStale = true; later() }                // the board's list is not the page's list: read it again
   }
+  if (S.tab === 'F8' && S.set && b.srev !== undefined && b.srev !== S.srev) { S.srev = b.srev; later() }          // the board changed a row, a value or a registry by its own keys: the list is read again
   if (S.tab === 'F3' && b.screen === 'browse' && typeof b.path === 'string') {
     const f = board_rows().rows.find(r => r.focused)
     S.selFile = f ? f.title : ''
@@ -450,7 +461,7 @@ async function action(a, n, el) {
     case 'addmenu': return rowOp('browse.add', base(n), -1)
     case 'regread': return board({ do: 'key', key: 'r' })
     case 'reginstall': case 'regdown': case 'regremove': case 'regall': return P.regAct(H, a, n)
-    case 'report': case 'powercycle': case 'poweroff': case 'revoke': case 'setgo': case 'setprev': case 'setval': case 'hostupdate': case 'systab': case 'bop': return P.sysAct(H, a, n)
+    case 'report': case 'powercycle': case 'poweroff': case 'revoke': case 'setgo': case 'setprev': case 'setval': case 'hostupdate': case 'systab': case 'bop': case 'regrm': return P.sysAct(H, a, n)
   }
 }
 function go(t) {
@@ -554,6 +565,8 @@ document.onclick = e => {
   if (pr) return board(pr.classList.contains('selected') && pr.dataset.pickgo ? { do: 'activate', item: pr.dataset.pickrow } : { do: 'select', item: pr.dataset.pickrow })      // a click moves the board's cursor; a second click on a plain choice chooses it
   const ov = e.target.closest('.ovr[data-bov]')
   if (ov) return boardRow(+ov.dataset.bov, ov.classList.contains('selected') && (ov.dataset.act === '2' || ov.classList.contains('off')))       // a click moves the board's cursor; a second click on a row that acts does it (a locked one answers why)
+  const sr = e.target.closest('[data-sysrow]')
+  if (sr) return board({ do: 'select', item: sr.dataset.sysrow })                                   // a click on a row of F8 moves the board's cursor there
   const fr = e.target.closest('[data-file]')
   const view = () => { if (innerWidth <= 980) $('aside')?.scrollIntoView({ block: 'nearest' }) }
   if (g) { selectRow('reg', g.dataset.reg, { do: 'select', item: 'reg:' + g.dataset.reg }); view(); return }
@@ -637,7 +650,7 @@ on('hello', () => render())
 on('taken', () => { if (dialog.open) dialog.close(); boardDialog(); render(); if (!net.taken) refresh() })        // T360 D14: another device took the page (the view says so) or this one took it back
 on('auth', () => { S.menu = S.vols = S.list = null; if (net.token) refresh(); boardDialog(); render() })      // access removed: a question that was open here goes with it
 on('grant', () => render())
-on('snap', m => { syncBoard(); if (m.rev !== lastRev) { lastRev = m.rev; if (waitFor && waitFor.menu === null) { waitFor = null; refresh() } else if (!dialog.open && (S.tabChanged || !S.menu)) later(); S.tabChanged = false }; boardDialog(); render(); poll() })
+on('snap', m => { followNote(m); syncBoard(); if (m.rev !== lastRev) { lastRev = m.rev; if (waitFor && waitFor.menu === null) { waitFor = null; refresh() } else if (!dialog.open && (S.tabChanged || !S.menu)) later(); S.tabChanged = false }; boardDialog(); render(); poll() })
 on('toast', m => setTimeout(() => net.snap?.dialog || toast(m.text), 300))               // the state that belongs to the note follows it by a moment: a note that a dialog or a panel then shows is not repeated, nor the board's words for its own keys ("DEL again deletes ...") while the question is up
 on('closed', () => later())
 on('job', () => { if (S.tab === 'F5' || S.tab === 'F3' || S.tab === 'F1' || S.tab === 'F7') later() })

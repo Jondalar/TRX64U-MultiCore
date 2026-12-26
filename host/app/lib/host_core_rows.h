@@ -185,7 +185,8 @@ const char *hc_set_id(int kind);                  // T299: its declared id ("boo
 void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&help, bool with_help);
 bool hc_set_toggle_state(int kind);
 const char *hc_set_key_name(int kind);            // "settings.boot" ...
-int hc_set_kind_of(const char *key);
+const char *hc_set_key_at(int kind, char *buf, int n);   // the key with the row's place for a field that stands for several ("settings.source#2")
+int hc_set_kind_of(const char *key);                 // the kind of a key, also with a place ("settings.drive#1")
 int hc_wifi_row_of(const char *key);
 const char *hc_wifi_field_name(int row);
 void hc_set_report_name(const char *name);        // the file the last bug report wrote, shown on the row

@@ -562,6 +562,35 @@ void ops_json(UicW &w, HostModel &m)
     w.close(']');
 }
 
+// F8: a number that changes when what the page's settings list shows changes (the board's rows of every tab, their values, switches and the state of the registries and drives), so
+// the page reads the list again when the board changed it by its own keys. The cursor is not part of it.
+static uint32_t web_settings_sig()
+{
+    uint32_t h = 2166136261u;
+    auto mix = [&h](const char *t) {
+        for (; *t; t++) {
+            h = (h ^ (uint8_t)*t) * 16777619u;
+        }
+        h = (h ^ 0xffu) * 16777619u;
+    };
+    const HostDecl &d = D();
+    for (int i = 0; i < d.nitems; i++) {
+        HField f;
+        memset(&f, 0, sizeof(f));
+        g_m->field(d.items[i].field, &f);
+        mix(f.value);
+        mix(f.on ? "1" : "0");
+        mix(f.enabled ? "1" : "0");
+    }
+    static char ob[6144];
+    const int n = g_wm && g_wm->set_order ? g_wm->set_order(ob, (int)sizeof(ob) - 1) : -1;
+    if (n > 0) {
+        ob[n] = 0;
+        mix(ob);
+    }
+    return h;
+}
+
 class HostDomain : public UicDomain {
 public:
     const char *app() override { return "host"; }
@@ -705,6 +734,12 @@ public:
         }
         w.close(']');
         w.ks("focus", focused ? focus : "");
+        if (pg.view == HVW_SET) {
+            w.ku("srev", web_settings_sig());                              // F8: the page reads its list again when this changes
+        }
+        if (pg.view == HVW_SET && cursor[0]) {
+            w.ks("sel", cursor);                                           // F8: the key of the board's selected row, with its place for a registry or a drive ("settings.source#1")
+        }
         w.kopen("rows", '{');
         w.ki("first", rows_first);
         w.ki("total", g_dlg.kind == DK_PICK ? g_dlg.pick_n : rows_total);
@@ -945,28 +980,33 @@ public:
             snprintf(r->why, sizeof(r->why), "no choice with that id");
             return;
         }
-        if (const HItem *it = find_item_on(pg, in.item)) {
+        char base[UIC_ID_MAX + 1], fkey[UIC_ID_MAX + 8];                    // F8's rows of a field that stands for several (a registry, a network drive): "settings.source#2"
+        const char *place = !strncmp(in.item, "settings.", 9) ? strchr(in.item, '#') : 0;
+        base[0] = 0;                                                        // by hand: the firmware's printf has no %.*s
+        if (place) {
+            const size_t bl = (size_t)(place - in.item) < sizeof(base) - 1 ? (size_t)(place - in.item) : sizeof(base) - 1;
+            memcpy(base, in.item, bl);
+            base[bl] = 0;
+        }
+        if (const HItem *it = find_item_on(pg, place ? base : in.item)) {
+            snprintf(fkey, sizeof(fkey), "%s%s", it->field, place ? place : "");
             HField f;
             memset(&f, 0, sizeof(f));
-            g_m->field(it->field, &f);
-            if (!f.visible && f.value[0] == 0 && f.help[0] == 0 && false) {
-                r->r = UR_GONE;
-                return;
-            }
-            if (it->kind == HI_INFO && !it->activate) {
+            g_m->field(fkey, &f);
+            if (it->kind == HI_INFO && !it->activate && !place) {
                 r->r = UR_REFUSED;
                 snprintf(r->why, sizeof(r->why), "that line only shows a state");
                 return;
             }
             if (in.kind == UD_SELECT) {
-                g_m->field_focus(it->field);
+                g_m->field_focus(fkey);
                 r->r = UR_TAKEN;
                 return;
             }
             if (!it->activate) {
                 r->r = UR_REFUSED;
                 snprintf(r->why, sizeof(r->why), "set it with a value (a typed address)");
-                g_m->field_focus(it->field);
+                g_m->field_focus(fkey);
                 return;
             }
             if (!f.enabled) {
@@ -1798,7 +1838,14 @@ static int web_settings_json(char *out, int cap, int *status)
         ok = ok && json_put(out, cap, &p, "}");
         first = false;
     }
-    ok = ok && json_put(out, cap, &p, "]}");
+    ok = ok && json_put(out, cap, &p, "]");
+    if (ok && g_wm && g_wm->set_order) {                               // the board's own list of rows, tab by tab (the declaration's order is not the board's)
+        ok = json_put(out, cap, &p, ",");
+        const int m = ok ? g_wm->set_order(out + p, cap - p) : -1;
+        ok = ok && m >= 0;
+        p += ok ? m : 0;
+    }
+    ok = ok && json_put(out, cap, &p, "}");
     *status = 200;
     return ok ? p : -1;
 }

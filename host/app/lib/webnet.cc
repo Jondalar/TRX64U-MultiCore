@@ -236,12 +236,50 @@ static volatile uint32_t g_page_epoch, g_page_drop;
 static void (*g_crit_enter)();
 static void (*g_crit_leave)();
 void webnet_set_crit(void (*enter)(), void (*leave)()) { g_crit_enter = enter; g_crit_leave = leave; }
+// The generation of the drops that the request saw BEFORE its token was checked (webnet_serve), kept for the connection until its socket claims the page: a "Remove all web access" that
+// falls between the check and the claim is a later generation, so this socket is dropped at its first turn and does not survive with a token that is gone. The connection is told
+// apart by the task that serves it (webnet_set_conn_id); a bench without tasks has one connection at a time.
+static uint32_t (*g_conn_id)();
+struct WsMark { uint32_t id, gen; bool used; };
+static WsMark g_marks[8];
+static unsigned g_mark_next;
+void webnet_set_conn_id(uint32_t (*id)()) { g_conn_id = id; }
+static void mark_put(uint32_t gen)
+{
+    const uint32_t id = g_conn_id ? g_conn_id() : 0;
+    if (g_crit_enter) g_crit_enter();
+    int at = -1;
+    for (int i = 0; i < 8 && at < 0; i++) {
+        if (g_marks[i].used && g_marks[i].id == id) at = i;
+    }
+    if (at < 0) at = (int)(g_mark_next++ % 8);
+    g_marks[at].id = id;
+    g_marks[at].gen = gen;
+    g_marks[at].used = true;
+    if (g_crit_leave) g_crit_leave();
+}
+static bool mark_take(uint32_t *gen)
+{
+    const uint32_t id = g_conn_id ? g_conn_id() : 0;
+    bool found = false;
+    if (g_crit_enter) g_crit_enter();
+    for (int i = 0; i < 8 && !found; i++) {
+        if (g_marks[i].used && g_marks[i].id == id) {
+            *gen = g_marks[i].gen;
+            g_marks[i].used = false;
+            found = true;
+        }
+    }
+    if (g_crit_leave) g_crit_leave();
+    return found;
+}
 void webnet_page_claim(WebnetPage *p)
 {
+    uint32_t gen = 0;
     if (g_crit_enter) g_crit_enter();
     p->epoch = ++g_page_epoch;
     if (g_crit_leave) g_crit_leave();
-    p->drop = g_page_drop;
+    p->drop = mark_take(&gen) ? gen : g_page_drop;
     p->told = false;
 }
 int webnet_page_next(WebnetPage *p, char *out, int cap)
@@ -506,6 +544,7 @@ static int serve_with(const HttpReq &q, View *v, char *out, int cap, bool *ws)
 
 int webnet_serve(const HttpReq &q, char *out, int cap, bool *ws)
 {
+    const uint32_t drops = g_page_drop;                  // before the token is looked at (see mark_put)
     {
         int g = guard(q);
         if (g) {
@@ -514,6 +553,9 @@ int webnet_serve(const HttpReq &q, char *out, int cap, bool *ws)
     }
     {
         int r = serve_ui(q, out, cap, ws);               // the service's routes need no snapshot copy of the T106 page
+        if (r >= 0 && ws && *ws) {
+            mark_put(drops);
+        }
         if (r != -2) {
             return r;
         }

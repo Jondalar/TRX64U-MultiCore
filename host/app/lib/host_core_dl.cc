@@ -894,6 +894,8 @@ struct Src {
     char name[48];
     char url[RC_URL_MAX];
     bool official;
+    bool ok;                 // its index was read at the last load of the client that filled this copy
+    char why[RC_WHY];        // when not ok: what the client says went wrong ("" when nothing was read yet)
 };
 Src g_src[HC_REG_SRC_MAX];
 int g_nsrc;
@@ -927,6 +929,8 @@ void tab_copy(RegClient *rc)
         copy(s.name, sizeof(s.name), rc->source(i).name);
         copy(s.url, sizeof(s.url), rc->source(i).url);
         s.official = rc->source(i).official;
+        s.ok = rc->source(i).ok;
+        copy(s.why, sizeof(s.why), rc->source(i).why);
     }
 }
 }  // namespace
@@ -948,6 +952,8 @@ int hc_reg_count(void) { return g_nsrc; }
 const char *hc_reg_name(int i) { return i >= 0 && i < g_nsrc ? g_src[i].name : ""; }
 const char *hc_reg_url(int i) { return i >= 0 && i < g_nsrc ? g_src[i].url : ""; }
 bool hc_reg_official(int i) { return i >= 0 && i < g_nsrc && g_src[i].official; }
+bool hc_reg_read_ok(int i) { return i >= 0 && i < g_nsrc && g_src[i].ok; }
+const char *hc_reg_read_why(int i) { return i >= 0 && i < g_nsrc ? g_src[i].why : ""; }
 const char *hc_reg_why(void) { return g_rwhy; }
 
 bool hc_reg_remove_ask(int i, char *q, int qn)

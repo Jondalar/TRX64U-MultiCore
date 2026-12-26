@@ -115,8 +115,23 @@ export function sysView(h) {
     if (it.kind === 2 || it.kind === 4) return row(t, `<span class="tools"><span>${v || '—'}</span>${btn('setval', 'Change', it.id, 'start', !it.enabled)}</span>`)
     return row(t, it.action ? btn('setgo', 'Run', it.id, 'start', !it.enabled) : '')
   }
-  const mine = X.items.filter(it => it.page === 'settings' && it.tab === tab && (it.kind !== 0 || it.value))                       // `visible` is the board's own tab at the moment of the read, `tab` is where the row belongs
-  let body = `<div class="panel"><section>${mine.map(line).join('') || '<p class="meta">Nothing on this tab.</p>'}</section></div>`
+  // The rows are the board's own list for the tab, in its order (X.order, hc_set_kinds_of_tab) with its divider; the page keeps no list. A row is drawn from the declaration's item of the
+  // same id; a registry or a network drive is a row of its own (the board's words for it). The board's selected row is `snap.sel`.
+  const sel = h.net.snap?.sel, ord = X.order?.[tab] || { rows: [], div: -1 }
+  const byId = new Map(X.items.filter(it => it.page === 'settings').map(it => [it.id, it]))
+  const srow = (id, inner) => `<div class="row sysrow ${sel === id ? 'selected' : ''}" data-sysrow="${esc(id)}">${inner}</div>`
+  const regs = ord.rows.filter(r => r.official !== undefined)
+  const one = r => {
+    if (r.official !== undefined) {
+      const no = regs.indexOf(r) + 1, st = r.read ? 'Index read' : r.why ? `<span class="warn">${esc(r.why)}</span>` : 'Not read in this start'
+      return srow(r.id, `<span class="reg"><small>${no}</small> <b>${esc(r.name)}</b> <span class="tag">${r.official ? 'Official' : 'Added'}</span><span class="meta">${esc(r.url)}</span><span class="meta">${st}</span></span>${r.official ? '<span class="meta">Stays: it has no DEL</span>' : btn('regrm', 'Remove', r.id, 'start warn')}`)
+    }
+    if (r.id.startsWith('settings.drive#')) return srow(r.id, `<span>${esc(r.name)}</span><span>${esc(r.value || '')}</span>`)
+    const it = byId.get(r.id)
+    return it ? srow(r.id, line(it).replace(/^<div class="row">/, '').replace(/<\/div>$/, '')) : ''
+  }
+  const parts = ord.rows.map((r, i) => (ord.div > 0 && i === ord.div ? '<div class="sysdiv"></div>' : '') + one(r))
+  let body = `<div class="panel"><section>${parts.join('') || '<p class="meta">Nothing on this tab.</p>'}</section></div>`
   if (tab === 1) {                                                 // the network tab also shows the state of the WiFi and the Ethernet (what the board's pages say)
     for (const [p, t] of Object.entries(subTitle)) {
       const rows = X.items.filter(it => it.page === p && it.visible && it.kind === 0)
@@ -132,6 +147,11 @@ export async function sysAct(h, a, id) {
   const it = S.set?.items.find(x => x.id === id) || h.net.snap?.items?.find(x => x.id === id)
   switch (a) {
     case 'systab': return h.board({ do: 'key', key: String(+id + 1) })
+    case 'regrm': {                                                 // the board's own remove: the cursor goes to the row, then DEL; the board asks and the question shows on both
+      if (!await h.board({ do: 'select', item: id })) return
+      for (let t0 = Date.now(); h.net.snap?.sel !== id; await new Promise(f => setTimeout(f, 80))) if (Date.now() - t0 > 3000) return     // never DEL on another row
+      return h.board({ do: 'key', key: 'del' })
+    }
     case 'report': return h.download('/v1/report', 'trx64-report.txt')
     case 'hostupdate': return document.querySelector('#txu').click()
     case 'setprev': { if (await h.board({ do: 'op', item: id })) await h.after(); return }

@@ -673,7 +673,7 @@ public:
             }
             int kinds[HC_SET_KINDS_CAP], cnt = hc_set_kinds(kinds);
             if (cnt == 0) return false;
-            snprintf(out, n, "%s", hc_set_key_name(kinds[nv.ssel < cnt ? nv.ssel : 0]));
+            hc_set_key_at(kinds[nv.ssel < cnt ? nv.ssel : 0], out, n);
             return true;
         }
         if (!strcmp(what, "detail")) {

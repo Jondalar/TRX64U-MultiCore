@@ -1,6 +1,7 @@
 // The rows of every page, as data (host_core_rows.h). The code of hostui.cc's fill_row, update_menu / edit / browse / net / settings, the manifest panel, the chips and the
 // WiFi page's value lines, moved with its texts unchanged; what stayed in hostui.cc is the drawing.
 #include <ctype.h>
+#include <stdlib.h>
 #include "host_core_rows.h"
 #include "setloc.h"
 #include "host_core_cfgov.h"
@@ -1350,6 +1351,7 @@ bool hc_set_toggle_state(int kind)
     case SK_PROTECT: return flashprot_enabled();
     case SK_FTP: return ftp_state_now().on;
     case SK_NTP: return ntp_state_now();
+    case SK_SHOWTEST: return hc_reg_show_test();             // the page draws a toggle from this
     }
     return false;
 }
@@ -1364,8 +1366,42 @@ const char *hc_set_key_name(int kind)
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";
 }
 
+// A row of a field that stands for several is named with its place: "settings.source#2" is the registry row 2, "settings.drive#0" the first network drive.
+const char *hc_set_key_at(int kind, char *buf, int n)
+{
+    if (kind >= SK_SRC0 && kind < SK_SRCEND) {
+        snprintf(buf, (size_t)n, "%s#%d", hc_set_key_name(kind), kind - SK_SRC0);
+    } else if (kind >= SK_ND0 && kind < SK_COUNT) {
+        snprintf(buf, (size_t)n, "%s#%d", hc_set_key_name(kind), kind - SK_ND0);
+    } else {
+        snprintf(buf, (size_t)n, "%s", hc_set_key_name(kind));
+    }
+    return buf;
+}
+
 int hc_set_kind_of(const char *key)
 {
+    const char *hash = strchr(key, '#');
+    if (hash) {                                                           // a row with its place (hc_set_key_at)
+        char base[32];
+        const int len = (int)(hash - key);
+        if (len <= 0 || len >= (int)sizeof(base)) {
+            return -1;
+        }
+        memcpy(base, key, (size_t)len);
+        base[len] = 0;
+        const int first = hc_set_kind_of(base), at = atoi(hash + 1);
+        if (at < 0 || first < 0) {
+            return -1;
+        }
+        if (first == SK_SRC0) {
+            return at < SK_SRCEND - SK_SRC0 ? SK_SRC0 + at : -1;
+        }
+        if (first == SK_ND0) {
+            return at < SK_COUNT - SK_ND0 ? SK_ND0 + at : -1;
+        }
+        return -1;
+    }
     for (int k = 0; k < SK_COUNT; k++) {
         if (!strcmp(key, hc_set_key_name(k))) {
             return k;
