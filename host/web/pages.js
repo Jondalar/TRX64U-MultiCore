@@ -131,7 +131,7 @@ export function sysView(h) {
   }
   const parts = ord.rows.map((r, i) => (ord.div > 0 && i === ord.div ? '<div class="sysdiv"></div>' : '') + one(r))
   const D = X.data?.tab === tab ? X.data : 0, M = D?.map                // the data boxes of the board's tab, made by the functions that fill the board's own
-  const dat = D ? D.boxes.map(b => `<div class="panel"><section>${M !== undefined ? row('Drive', `<span class="dmap">${[...M].map(c => `<i class="c${c}"></i>`).join('') || 'no map'}</span>`) + row('', `<span class="meta">${D.leg.map((w, k) => `<i class="c${k}"></i>${esc(w)}`).join(' ')}</span>`) : ''}${b.map(([l, v, t]) => row(esc(l), `<span class="t${t}">${esc(v)}</span>`)).join('')}</section></div><p></p>`).join('') : ''
+  const dat = D ? D.boxes.map(b => `<div class="panel"><section>${M !== undefined ? row('Drive', `<span class="dmap">${[...M].map(c => `<i class="c${c}"></i>`).join('') || 'no map'}</span>`) + `<div class="row"><span class="meta">${D.leg.map((w, k) => `<i class="c${k}"></i>${esc(w)}`).join(' ')}</span></div>` : ''}${b.map(([l, v, t]) => row(esc(l), `<span class="t${t}">${esc(v)}</span>`)).join('')}</section></div><p></p>`).join('') : ''
   let body = dat + `<div class="panel"><section>${parts.join('') || '<p class="meta">Nothing on this tab.</p>'}</section></div>`
   if (tab === 0) body += `<p></p><div class="panel"><section><div class="label">Host</div>${row('Update the host', btn('hostupdate', 'Choose a .txu file', '', 'start') + '<input id="txu" type="file" accept=".txu" hidden>')}</section></div>`
   const hp = h.net.snap?.shelp
