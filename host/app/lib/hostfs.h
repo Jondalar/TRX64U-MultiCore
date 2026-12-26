@@ -40,6 +40,8 @@ int hostfs_load(const char *path, char *buf, int max);
 bool hostfs_save(const char *dir, const char *name, const void *buf, int len);
 // T358 D13: the settings pointer, always in the flash (HcPlatform::pointer_save)
 bool hostfs_pointer_save(const char *text, int n);
+struct SetIo;
+SetIo &hostfs_setio(void);                 // the settings block's file access over the host's own writers (the pointer, the journal of a move: mcmove.h)
 
 // T327 review 2: put the flash drive's lock round the write of host.cfg (hostcfg.h's gate); the host calls it once at start, after hostcfg_install_board.
 void hostfs_install_flash_gate(void);

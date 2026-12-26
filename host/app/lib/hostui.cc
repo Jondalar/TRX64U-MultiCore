@@ -14,6 +14,7 @@
 #include "host_core_flow_esp.h"
 #include "host_core_flow_fileops.h"
 #include "host_core_flow_check.h"
+#include "host_core_flow_move.h"
 #include "host_core_flow_roms.h"
 #include "host_core_flow_wifi.h"
 #include "host_core_flow_zip.h"
@@ -4634,7 +4635,7 @@ static void guard_poll_note(void)
 // ue_flow starts a job and returns; the loop steps it (sj_pump) instead of reading keys, so the UI task is never inside a flow: a flow waits where it asks and the loop
 // goes round. While a job runs nothing else of the UI runs (no key starts a core: fmt_active), as when the flows were one modal call each; what the person
 // sees and presses is the same. sj_finish is what each flow's function did after the call.
-enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_UNZIP, SJ_REPAIR, SJ_UNLOCK, SJ_CHECKALL, SJ_ROMS };
+enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_UNZIP, SJ_REPAIR, SJ_UNLOCK, SJ_CHECKALL, SJ_ROMS, SJ_MCMOVE };
 static struct {
     HcJob *job;
     FlowScope *scope;
@@ -4653,7 +4654,7 @@ static void sj_finish(void)
 {
     HcJob *j = sj.job;
     bool ok = j->ok;
-    bool resume = false;
+    bool resume = false, pick_folder = false;
     switch (sj.kind) {
     case SJ_RESTORE:
         fm_close();
@@ -4695,6 +4696,11 @@ static void sj_finish(void)
         fmt_active = false;
         hc_ui_cores_reopen();
         break;
+    case SJ_MCMOVE:                                        // T358 D9: only a move that did not happen comes back here (a done one restarts the board)
+        pick_folder = hc_move_wants_folder(j);
+        fm_close();
+        fmt_active = false;
+        break;
     case SJ_CHECKALL:
     case SJ_INSPECT:
         fm_close();
@@ -4734,6 +4740,9 @@ static void sj_finish(void)
     delete sj.scope;                                       // the service's flow ends with the call, as the old function's scope did
     sj.scope = 0;
     need_full = true;
+    if (pick_folder) {
+        hc_ui_mc_pick_start();
+    }
     if (resume) {                                          // #499: F5 goes on with the host update the person allowed once
         g_once_arm = true;
         hc_dl_resume();
@@ -4825,6 +4834,12 @@ static void sj_start(int kind, const char *arg, int index = 0)
         fmt_active = true;
         hc_ui_changed();
         sj.job = hc_roms_job(fo_env, *host_cores(), sj.arg, index != 0);
+        break;
+    case SJ_MCMOVE:
+        sj.scope = new FlowScope("move", "MultiCore folder", true);
+        fmt_active = true;
+        hc_ui_changed();
+        sj.job = hc_move_job(fo_env, wifi_env_ref(), sj.arg);
         break;
     case SJ_REPAIR:
         sj.scope = new FlowScope("repair", "host application", true);
@@ -5908,6 +5923,7 @@ static void ue_flow(void *, int kind, const char *arg, int index)
     case HUF_UNZIP: sj_start(SJ_UNZIP, arg); break;
     case HUF_CHECKALL: sj_start(SJ_CHECKALL, arg); break;
     case HUF_ROMS: sj_start(SJ_ROMS, arg); break;
+    case HUF_MCMOVE: sj_start(SJ_MCMOVE, arg); break;
     }
 }
 // T239.4.2 S24: the host update F5 downloaded and checked goes to the update flow of a .txu (it asks before it writes)

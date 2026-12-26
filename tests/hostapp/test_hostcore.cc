@@ -47,7 +47,7 @@ static void legends()
     CHECK_S(hc_foot(HCF_BR_MEDIA), "UP/DOWN select    RETURN open    F format as exFAT    V picture");
     CHECK_S(hc_foot(HCF_BR_PLAIN), "UP/DOWN select    RETURN open folder    LEFT up a folder    V picture");
     CHECK_S(hc_foot(HCF_BR_FILE), "UP/DOWN select    RETURN open folder    C copy    M move    DEL twice deletes    LEFT up a folder    V picture");
-    CHECK_S(hc_foot(HCF_BR_DIR), "UP/DOWN select    RETURN open folder    DEL twice deletes an empty folder    LEFT up a folder    V picture");
+    CHECK_S(hc_foot(HCF_BR_DIR), "UP/DOWN select    RETURN open    DEL twice deletes if empty    H MultiCore folder    LEFT up a folder    V picture");
     CHECK_S(hc_foot(HCF_BR_PICK_COPY), "UP/DOWN select    RETURN opens a folder    LEFT up a folder    RETURN on .. or a file copies here    <- cancels");
     CHECK_S(hc_foot(HCF_BR_PICK_MOVE), "UP/DOWN select    RETURN opens a folder    LEFT up a folder    RETURN on .. or a file moves here    <- cancels");
     CHECK_S(hc_foot(HCF_BR_ASK), "RETURN replaces the file    any other key cancels");

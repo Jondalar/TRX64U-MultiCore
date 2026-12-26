@@ -59,7 +59,7 @@ enum HcCtx {
     X(ENTRY_DEFAULT, "entry.default") X(ENTRY_REMOVE, "entry.remove") X(ENTRY_RENAME, "entry.rename") X(ENTRY_DEFCFG_PREV, "entry.config_prev") X(ENTRY_DEFCFG_NEXT, "entry.config_next") \
     X(BROWSE_OPEN, "browse.open") X(BROWSE_ENTER, "browse.enter") X(BROWSE_UP, "browse.up") \
     X(BROWSE_ADD, "browse.add") X(BROWSE_START, "browse.start") X(BROWSE_COPY, "browse.copy") X(BROWSE_MOVE, "browse.move") X(BROWSE_DELETE, "browse.delete") \
-    X(BROWSE_CONVERT, "browse.convert") X(BROWSE_RESTORE, "browse.restore") X(BROWSE_UPDATE, "browse.update") X(BROWSE_FORMAT, "browse.format") X(BROWSE_UNZIP, "browse.unzip") \
+    X(BROWSE_CONVERT, "browse.convert") X(BROWSE_RESTORE, "browse.restore") X(BROWSE_UPDATE, "browse.update") X(BROWSE_FORMAT, "browse.format") X(BROWSE_UNZIP, "browse.unzip") X(BROWSE_MCFOLDER, "browse.mcfolder") \
     X(BROWSE_PICK_CANCEL, "browse.pick_cancel") X(BROWSE_REPLACE, "browse.replace") X(BROWSE_REPLACE_CANCEL, "browse.replace_cancel") \
     X(SET_DEC, "set.dec") X(SET_INC, "set.inc") X(SET_ACTIVATE, "set.activate") \
     X(SET_TAB1, "set.tab1") X(SET_TAB2, "set.tab2") X(SET_TAB3, "set.tab3") X(SET_TAB4, "set.tab4") X(SET_TAB5, "set.tab5") \

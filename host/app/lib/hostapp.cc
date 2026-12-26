@@ -5,6 +5,8 @@
 #include "netdrive.h"
 #include "regaccess.h"
 #include "hostfs.h"
+#include "host_core_flow_move.h"
+#include "mcmove.h"
 #include "host_core_nd.h"
 #include "hostreport_live.h"
 #include "sd_card.h"
@@ -61,6 +63,28 @@ static void usb_up_once(void)
     if (!up) {
         up = true;
         usb2.initHardware();
+    }
+}
+
+// T358 D9 (#423): what a move of the MultiCore folder has written down in the flash and not finished (mcmove.h). Mostly there is nothing: one look for a file. The media are waited for a few
+// seconds; one that is not there changes nothing now, and the next start looks again.
+static void move_wait(uint32_t ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
+static void move_resume(void)
+{
+    if (!hostfs_exists(SETLOC_FLASH_TRX "/" MC_JOURNAL)) {
+        return;
+    }
+    usb_up_once();
+    McEnv e;
+    hc_move_env(&e);
+    e.wait_ms = move_wait;
+    const int r = mc_resume(e);
+    printf("[host] an unfinished move of the MultiCore folder: %s\n", r == 1 ? "finished" : r == 2 ? "its copy was not complete, the old folder counts" : r == 0 ? "nothing had begun" : "not finished, a medium is missing");
+    if (r == 1) {
+        setloc_set_pointer(SETM_FLASH, false, 0);
+        setloc_sd_forget();
+        setloc_start(fm_setio());
+        fm_setloc_protect_secrets();
     }
 }
 
@@ -151,6 +175,7 @@ extern "C" void ultimate_main(void *a)
     hostfs_set_why(netdrive_list_error);
     ndaccess_install();                 // T352: F8 tab 5 reaches the list and the drives
     fm_setloc_ensure();                 // T358: the settings pointer is read before the first settings file, whatever read one first
+    move_resume();                      // T358 D9 (#423): a move of the MultiCore folder the power cut short is finished, before the menu is read
     netdrive_start();                   // T352: the network drives of /Flash/trx/netdrives.cfg become drives of the file manager (nothing is contacted yet)
     netdrives_repair_install();         // T352 D1: a library that is missing or does not match is written again from a .txu of the media (regfix.h)
     menukeys_sample();

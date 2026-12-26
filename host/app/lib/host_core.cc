@@ -182,7 +182,7 @@ static const HcKey KEYMAP[] = {
     K(HCX_BROWSE, KEY_RIGHT, CONFIG_LIST), K(HCX_BROWSE, KEY_UP, CURSOR_UP), K(HCX_BROWSE, KEY_DOWN, CURSOR_DOWN),
     K(HCX_BROWSE, KEY_LEFT, BROWSE_UP), K(HCX_BROWSE, KEY_RETURN, BROWSE_OPEN), K(HCX_BROWSE, KEY_DELETE, BROWSE_DELETE), K(HCX_BROWSE, KEY_BACK, BROWSE_DELETE),
     LET(HCX_BROWSE, 'c', BROWSE_COPY), LET(HCX_BROWSE, 'm', BROWSE_MOVE), LET(HCX_BROWSE, 'a', BROWSE_ADD), LET(HCX_BROWSE, 'p', BROWSE_CONVERT),
-    LET(HCX_BROWSE, 'r', BROWSE_RESTORE), LET(HCX_BROWSE, 'u', BROWSE_UPDATE), LET(HCX_BROWSE, 'f', BROWSE_FORMAT), LET(HCX_BROWSE, 'z', BROWSE_UNZIP), LET(HCX_BROWSE, 's', BROWSE_START),
+    LET(HCX_BROWSE, 'r', BROWSE_RESTORE), LET(HCX_BROWSE, 'u', BROWSE_UPDATE), LET(HCX_BROWSE, 'f', BROWSE_FORMAT), LET(HCX_BROWSE, 'z', BROWSE_UNZIP), LET(HCX_BROWSE, 'h', BROWSE_MCFOLDER), LET(HCX_BROWSE, 's', BROWSE_START),
     // F3, the target pick of a copy or move
     K(HCX_BROWSE_PICK, KEY_UP, CURSOR_UP), K(HCX_BROWSE_PICK, KEY_DOWN, CURSOR_DOWN),
     K(HCX_BROWSE_PICK, KEY_LEFT, BROWSE_UP), K(HCX_BROWSE_PICK, KEY_RIGHT, BROWSE_ENTER), K(HCX_BROWSE_PICK, KEY_RETURN, BROWSE_OPEN),
@@ -375,7 +375,7 @@ static const Seg F_BR_NOMED[] = { SEL, S1("% open", BROWSE_OPEN), PIC };
 static const Seg F_BR_PLAIN[] = { SEL, S1("% open folder", BROWSE_OPEN), S1("% up a folder", BROWSE_UP), PIC };
 static const Seg F_BR_FILE[] = { SEL, S1("% open folder", BROWSE_OPEN), S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE),
                                  S1("% up a folder", BROWSE_UP), PIC };
-static const Seg F_BR_DIR[] = { SEL, S1("% open folder", BROWSE_OPEN), S1("% twice deletes an empty folder", BROWSE_DELETE), S1("% up a folder", BROWSE_UP), PIC };
+static const Seg F_BR_DIR[] = { SEL, S1("% open", BROWSE_OPEN), S1("% twice deletes if empty", BROWSE_DELETE), S1("% MultiCore folder", BROWSE_MCFOLDER), S1("% up a folder", BROWSE_UP), PIC };
 static const Seg F_BR_PICK_COPY[] = { SEL, S1("% opens a folder", BROWSE_OPEN), S1("% up a folder", BROWSE_UP), S1("% on .. or a file copies here", BROWSE_OPEN),
                                       S1("% cancels", BROWSE_PICK_CANCEL) };
 static const Seg F_BR_PICK_MOVE[] = { SEL, S1("% opens a folder", BROWSE_OPEN), S1("% up a folder", BROWSE_UP), S1("% on .. or a file moves here", BROWSE_OPEN),

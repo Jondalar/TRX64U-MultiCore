@@ -336,7 +336,7 @@ function filesView() {
  ${ups ? `<div class="panel">${ups}</div><p></p>` : ''}
  <div class="panel">${nav}${media || items || (L ? '<section>No files here.</section>' : '<section>Loading…</section>')}
  ${L && L.items.length < L.total ? `<section>${btn('more', 'Load more (' + (L.total - L.items.length) + ' left)')}</section>` : ''}</div>
- <p><button data-a="mkdir">+ New folder</button></p>`
+ <p><button data-a="mkdir">+ New folder</button>${L && S.path !== '/' && L.items.some(f => f.dir && f.n.toLowerCase() === 'cores') ? ' ' + btn('mcuse', 'Use as MultiCore folder', '', 'start') : ''}</p>`
 }
 
 function banner() {
@@ -461,6 +461,7 @@ async function action(a, n, el) {
     case 'mkdir': return act('web.fs.mkdir', { path: net.snap?.path || S.path || '/' })           // the board opens its text entry for the name
     case 'copy': case 'move': return rowOp('browse.' + a, base(n), -1)            // the board's own pick: choose the folder in the list, then Use this folder
     case 'delete': return rowOp('browse.delete', base(n), -1)                      // the board asks; the question shows on both
+    case 'mcuse': return rowOp('browse.mcfolder', '..', -1)                      // T358 D16: the folder that is open (the board's row ..) holds cores: the board asks
     case 'get': return download(n)
     case 'upload': return $('#upload').click()
     case 'addmenu': return rowOp('browse.add', base(n), -1)

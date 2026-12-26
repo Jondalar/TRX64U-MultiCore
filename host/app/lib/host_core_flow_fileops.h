@@ -43,6 +43,8 @@ bool hc_fo_pick_start(const HcFoEnv &e, bool move, bool at_media, const char *se
 void hc_fo_pick_confirm(const HcFoEnv &e, bool at_media, const char *bpath);       // RETURN on the folder the browser shows
 void hc_fo_pick_roms_start(const char *bpath, int bsel);                             // T373: the browser picks the folder of the ROM import
 bool hc_fo_pick_roms(void);
+void hc_fo_pick_mc_start(const char *bpath, int bsel);                               // T358 D9 (#423): the browser picks the folder MultiCore moves to
+bool hc_fo_pick_mc(void);
 bool hc_fo_pick_move(void);                                                         // the pick copies or moves
 const char *hc_fo_pick_back(void);                                                  // the folder the browser comes back to
 int hc_fo_pick_bsel(void);                                                          // ... and the row

@@ -300,7 +300,7 @@ cc_block test_txp t_test_txp
 
 # T271 S2, S4-S8 (D5, D7, D12, D14, D16): the app patches in the host core over a fake file system with the real files: the bitstream hash stored with an entry, the registering and the delete of the
 # file browser, the Config overlay's patch rows, the default and the start, the ESP32 question and its remembered pair. Negative controls below: persistence only (T174 D5.4).
-TXH_SRC=("$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/host_core_txp.cc" "$H/host_core_txp_page.cc" "$H/txp.cc" "$H/host_core_cfgov.cc" "$HB/configlist.cc" "$H/host_core_flow_check.cc" "$H/host_core_flow_roms.cc" "$H/romimport.cc" "$H/host_core_flow_fileops.cc" "$H/host_core_flow_patch.cc" "$HB/fileops.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o")
+TXH_SRC=("$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/host_core_txp.cc" "$H/host_core_txp_page.cc" "$H/txp.cc" "$H/host_core_cfgov.cc" "$HB/configlist.cc" "$H/host_core_flow_check.cc" "$H/host_core_flow_fileops.cc" "$H/host_core_flow_patch.cc" "$HB/fileops.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o")
 TXH_FLAGS=(-std=gnu++11 -Wall -Wextra -Wno-unused-parameter -I"$H" -I"$HB" -I"$HS/filesystem" -I"$LE" -I"$KBD" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64")
 t_test_txp_host() {
   c++ "${TXH_FLAGS[@]}" -o "$T/test_txp_host" "$ROOT/tests/hostapp/test_txp_host.cc" "${TXH_SRC[@]}" 2>&1
@@ -838,6 +838,25 @@ t_test_romimport() {
   "$T/test_romimport"
 }
 cc_block test_romimport t_test_romimport
+
+# T358 part B (S7, S12, S13, S15): MultiCore's folder and settings to another place, the power cut after every write. Persistence, so with controls: seven changed copies of mcmove.cc must fail.
+t_test_mcmove() {
+  local src="$ROOT/tests/hostapp/test_mcmove.cc" one
+  mcm_build() { c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$1" "$src" "$2" "$HB/fileops.cc" "$HB/bootcfg.cc" "$HB/configlist.cc" "$T/sha256.o" 2>&1; }
+  mcm_build "$T/test_mcmove" "$H/mcmove.cc" && "$T/test_mcmove" || return 1
+  local -a M=('s/return same && off == n;/return true;/' 's/if (!journal_write(e, \*pl))/if (false)/' 's/ok = fix_settings(e, j.settings/ok = true || fix_settings(e, j.settings/'
+              's/|| !is_there(\*d.e->fs, n) ||/||/' 's/if (!pointer_names(e, j.to) \&\& !write_pointer/if (false \&\& !write_pointer/' 's/mc_path(pl->to, MC_COPYING, c.to/mc_path(pl->to, "cores", c.to/'
+              's/ok = ok \&\& e->fs->remove(dst);/;/')
+  for one in "${!M[@]}"; do
+    sed "${M[$one]}" "$H/mcmove.cc" > "$T/mcmove_m$one.cc"
+    cmp -s "$T/mcmove_m$one.cc" "$H/mcmove.cc" && { echo "FAIL control $one changed nothing"; return 1; }
+    mcm_build "$T/mcmove_m$one" "$T/mcmove_m$one.cc" || return 1
+    "$T/mcmove_m$one" > /dev/null 2>&1 && { echo "FAIL control $one was not noticed"; return 1; }
+    echo "control $one noticed"
+  done
+  return 0
+}
+cc_block test_mcmove t_test_mcmove
 # T294: the setup wizard's pure parts (flow file, the .cfg item it reads, folders, the cores) and its ROM list with the foot's text, over a RAM disk; the built-in
 # flow is host/app/wizardFlow.toml
 t_test_wizard() {

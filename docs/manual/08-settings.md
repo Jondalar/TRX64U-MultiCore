@@ -54,6 +54,7 @@ An option changes in its row. Only the rows `Ethernet`, `WiFi`, `Picture`, `Setu
 | 3 | `Application slot` | `<n> clusters (<n x 4> KiB)`; LEFT and RIGHT step by 64 clusters, from 256 to 1024 | 512 clusters | 8.16.5 |
 | 3 | `Protect Flash from updates` | `on`, `off`. The row exists only in a build with the flash lock | `off` | 8.5 |
 | 3 | `Backup while compacting` | `DDR2` or the name of the medium (`SD card`, `USB stick`); every change key toggles it | `DDR2` | 8.16.5 |
+| 3 | `MultiCore folder` | where the cores are and where the settings are; **RETURN** opens the list | - | 8.20 |
 | 3 | `Free lost clusters` | none; says at once when there is nothing to free | none | 8.16.6 |
 | 3 | `Compact` | none; asks first, or says at once when there is nothing to compact | none | 8.16.7 |
 | 3 | `Delete the core copy` | none; asks first; the row is shown only when a core copy is on the drive | none | 8.16.8 |
@@ -549,3 +550,23 @@ The note reads `<name> added. T tests it.`, or `Not saved: <reason>` (`This name
 8.19.2a A card or stick with several partitions shows them to the file manager as `/SD/Part0`, `/SD/Part1` ... (a stick `/USB0/Part0`); then `/SD` itself holds no files and cannot be written. MultiCore uses each partition that has a FAT or exFAT file system as a volume of its own, with its own serial number, and names it `SD/Part2`: that is what the media lists, the cores folder, F5, the update, the start file and the bug report use. A partition with another file system, or one that cannot be read, is left out without a word. A card with one partition is the volume `/SD` as always.
 
 8.19.3 When the medium is not there at the start, the host starts on the defaults of a new installation, marks them as not saved and writes nothing, in the flash either: there is no second copy that could differ from the one on the medium. The menu shows the note `SD card with your settings is missing: defaults, nothing saved. Put it in and restart.` (`USB stick ...` for a stick; the note is one line, so it is short). When only the cores lie on the medium and the settings are in the flash, the note reads `SD card with the MultiCore folder is missing. Put it in and restart.` When the medium comes back later, the note reads `The SD card is back. Restart to use its settings and cores.`; nothing that was read at the start is read again under you. When two media have the same serial number (a copy of a stick made block by block), the note reads `Two media have the same serial number. Take one out and restart.`; nothing is written until only one is left.
+
+## 8.20 MultiCore folder
+
+8.20.1 The MultiCore folder holds `cores` (the cores with their ROMs, saves and configs) and, when you want it, `trx` (the settings of the host). It can lie on the SD card or on a USB stick, in the root or in any folder.
+
+8.20.2 On tab 3 press **RETURN** on `MultiCore folder`. The list offers:
+
+- `Move all to another medium or folder`: choose a medium (the list shows its size and free space) or `Another folder (File Browser)`. The settings go with it when they are in the folder now.
+- `Move settings to the MultiCore folder` or `Move settings to the flash`. In the folder you can take them along or save them by copying the folder. Saved passwords and keys go with them.
+- `Put everything into /MultiCore`: only when `cores` lies in the root of the medium. Nothing is copied, the folder is renamed.
+
+8.20.3 The host says what it will do and how much room it needs. **RETURN** starts, **<-** cancels. Every file is read back. **<-** also stops a running copy; then everything is as it was.
+
+8.20.4 At the end you choose whether the old copy stays (`Keep the old copy` is selected) or goes. The board restarts.
+
+8.20.5 If the power fails during a move, nothing is lost. The next start uses the old place or finishes the move. Start the move again when it was not finished.
+
+8.20.6 To use a MultiCore folder that is there already, for example `/SD/Part2/TRX64`: put the cursor on it in the File Browser and press **H**. It must hold a folder `cores`. When it has settings of its own and your settings are kept in the MultiCore folder, its settings are used.
+
+8.20.7 The folders `/SD/patches`, `/SD/report` and `/SD/txu` stay on the card.

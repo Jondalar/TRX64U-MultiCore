@@ -47,6 +47,7 @@ with **RETURN**.
 | **R** | `.cfw`, `.ue2`, a backup `.cor` | Restore the firmware of the board (9.4) |
 | **U** | `.txu` | Update the host (9.3) |
 | **Z** | `.zip` | Unzip (5.10) |
+| **H** | a folder that holds `cores` | Use it as the MultiCore folder (8.20.6) |
 
 5.2.3 The footer line shows the keys that work for the selection:
 
