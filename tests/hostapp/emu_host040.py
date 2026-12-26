@@ -1,0 +1,730 @@
+#!/usr/bin/env python3
+"""The host features of 0.4.0 in ue2emu, walked with the board's keys, with the web page beside it: T372 (cursor on the core started last, CLR/HOME, Check all cores), T373 (ROM import),
+T374 (the makers' firmware in F5) and T358 part B (S7, S12, S13, S15: the MultiCore folder moved, renamed, named; a power cut in the copy).
+
+  tests/hostapp/emu_host040.py <images dir> <out dir> --kit=DIR --cors=DIR [--only=boot,check,roms,fw,tab3,moves] [--screens=480p60,720p60] [--no-page] [--no-net-fw]
+
+<images dir>: hostapp_emu.elf and registry.u2a of one build (tools/dev.sh riscv leaves the ELF in the builder's .dev-out/trxapps, tools/dev.sh emu copies both). --kit: ci/emu_kit.sh. --cors: a folder
+with released large cores that state their ROM needs (vc20, c264, pet, amiga, amiga1200 .cor); they are only copied into made-up media. The ROM files are made up (right name and size, no content). The
+firmware rows come from a made-up kept list; their file is the maker's own, downloaded by the emulated board as a person's board does (--no-net-fw leaves that out), and removed with <out>/work.
+The page needs ssh to the builder (tests/hostweb/pwrig.py). Pictures <out>/<screen>-<step>.png, page pictures <out>/page-<step>.png, <out>/report.txt. Exit 0 = no FAIL."""
+import glob, hashlib, json, os, plistlib, shutil, struct, subprocess, sys, time
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+OPT = {a.split("=")[0]: (a.split("=", 1)[1] if "=" in a else "1") for a in sys.argv[1:] if a.startswith("--")}
+if len(ARGS) < 2 or "--kit" not in OPT or "--cors" not in OPT:
+    sys.exit(__doc__)
+IMG, OUT, KIT, CORS = os.path.abspath(ARGS[0]), os.path.abspath(ARGS[1]), os.path.abspath(OPT["--kit"]), OPT["--cors"]
+os.makedirs(OUT, exist_ok=True)
+sys.path[:0] = [os.path.join(ROOT, "tests", "hostweb"), HERE]
+sys.argv = ["emu_web.py", os.path.join(IMG, "hostapp_emu.elf"), os.path.join(IMG, "registry.u2a"), OUT, "--kit=" + KIT]
+import emu_web as EW  # noqa: E402  (it makes <out>/work anew; its Emu speaks the control protocol and the page's API)
+import mk_t512_fixture as FX  # noqa: E402
+W, REP = EW.W, []
+PTR = ["python3", "-I", os.path.join(HERE, "t358_media.py")]
+FAT = [sys.executable, "-I", os.path.join(ROOT, "tests", "updater", "fatwrite.py")]
+SD_SER, U0_SER, U1_SER = "00C0FFEE", "0000CAFE", "0DECE001"
+
+
+def sh(c):
+    subprocess.check_call(c, stdout=subprocess.DEVNULL)
+
+
+def row(name, ok, ev=""):
+    REP.append("%-4s %s  %s" % ("PASS" if ok else "FAIL", name, ev))
+    print(REP[-1][:600], flush=True)
+    with open(os.path.join(OUT, "report.txt"), "a") as f:
+        f.write(REP[-1] + "\n")
+
+
+class Emu(EW.Emu):
+    """ue2emu with raw media (their content stays between two starts) instead of emu_web's one folder."""
+    def __init__(self, tag, flash, media, screen):
+        self.wport, self.cport, self.tag, self.tok, self.buf, self.c = EW.free_port(), EW.free_port(), tag, "", b"", None
+        prof, self.logname, self.flash = os.path.join(W, "prof"), os.path.join(OUT, "emu-%s.log" % tag), flash
+        if not os.path.isdir(prof):
+            shutil.copytree(os.path.join(KIT, "profiles"), prof) if os.path.isdir(os.path.join(KIT, "profiles")) else os.makedirs(prof)
+        os.makedirs(os.path.join(W, "cors"), exist_ok=True)
+        cmd = ["nice", "-n", "15", EW.EMU, "run", "--board", "c64u", "--caps", "24E40226", "--trx-io=on", "--icap", "--firmware", os.path.join(W, "hostapp_emu.elf"), "--roms", os.path.join(KIT, "roms"),
+               "--flash", flash, "--headless", "--speed", "max", "--screen", screen, "--net", "user", "--hostfwd", "tcp:127.0.0.1:%d:80" % self.wport, "--control", "127.0.0.1:%d" % self.cport,
+               "--max-seconds", "3000", "--cor-dir", os.path.join(W, "cors"), "--core-dir", prof] + media
+        self.log = open(self.logname, "wb")
+        self.p = subprocess.Popen(cmd, stdout=self.log, stderr=subprocess.STDOUT)
+        for _ in range(100):
+            try:
+                self.c = EW.socket.create_connection(("127.0.0.1", self.cport), timeout=5)
+                break
+            except OSError:
+                time.sleep(0.3)
+
+    def text(self):
+        self.log.flush()
+        return open(self.logname, "rb").read().decode("latin1")
+
+    def waitlog(self, s, secs=60):
+        return bool(EW.until(lambda: s in self.text(), secs))
+
+    def keys(self, *ks):
+        for k in ks:
+            self.key(k, 450)
+
+    def st(self):
+        return self.snap()
+
+    def modal(self):
+        return self.st().get("modal") or {}
+
+    def upto(self, words, secs=60):
+        """Until the board's dialog holds one of the words; the dialog as text."""
+        words = [words] if isinstance(words, str) else words
+        t0, t = time.time(), ""
+        while time.time() - t0 < secs:
+            try:
+                t = json.dumps(self.modal(), ensure_ascii=False)
+            except Exception:
+                t = ""
+            if any(w in t for w in words):
+                return t
+            time.sleep(0.25)
+        return ""
+
+    def kill(self):
+        self.p.kill()                                                    # the power goes
+        self.p.wait()
+        self.log.close()
+
+
+def mkimg(name, src, serial, size):
+    """A FAT32 disk image of a folder (ue2emu's own --usb-dir builds it), with a volume serial number of its own."""
+    ctl, wk = os.path.join(W, "mk.ctl"), os.path.join(W, "mk-" + name)
+    open(ctl, "w").write("wait 300\nquit\n")
+    shutil.copy(os.path.join(KIT, "flash.bin"), os.path.join(W, "mk.bin"))
+    subprocess.call([EW.EMU, "run", "--board", "c64u", "--caps", "24E40226", "--trx-io=on", "--icap", "--firmware", os.path.join(W, "hostapp_emu.elf"), "--roms", os.path.join(KIT, "roms"), "--flash",
+                     os.path.join(W, "mk.bin"), "--usb-dir", "%s,size=%s" % (src, size), "--usb-dir-work", wk, "--headless", "--speed", "max", "--script", ctl, "--max-seconds", "60"],
+                    stdout=open(os.path.join(OUT, "mk-%s.log" % name), "wb"), stderr=subprocess.STDOUT)
+    img = (glob.glob(wk + "/*/image-1.img") or [None])[0]
+    if not img:
+        raise RuntimeError("no image of %s (mk-%s.log)" % (src, name))
+    out = os.path.join(W, name + ".img")
+    sh(PTR + ["serial", img, out, serial])
+    shutil.rmtree(wk)
+    return out
+
+
+def tree(img, part=None):
+    """{path: sha} of a volume of the image, read by macOS (read only)."""
+    pl = plistlib.loads(subprocess.check_output(["hdiutil", "attach", "-readonly", "-nobrowse", "-plist", "-imagekey", "diskimage-class=CRawDiskImage", img]))
+    out, dev = {}, pl["system-entities"][0]["dev-entry"]
+    try:
+        for m in [x["mount-point"] for x in pl["system-entities"] if x.get("mount-point")]:
+            for d, dn, fn in os.walk(m):
+                dn[:] = [x for x in dn if not x.startswith(".")]
+                for f in fn:
+                    if not f.startswith("."):
+                        p = os.path.join(d, f)
+                        out[p[len(m):]] = hashlib.sha256(open(p, "rb").read()).hexdigest()
+                for x in dn:
+                    out.setdefault(os.path.join(d, x)[len(m):] + "/", "dir")
+    finally:
+        for _ in range(5):
+            if subprocess.call(["hdiutil", "detach", "-quiet", dev]) == 0:
+                break
+            time.sleep(1)
+    return out
+
+
+def fl(flash, path):
+    return subprocess.check_output(PTR + ["file", flash, path]).decode("latin1")
+
+
+# ---- the media ------------------------------------------------------------------------------------------------------------------------------------------------------------
+def fill(p, n, head=b""):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "wb") as f:
+        f.write((head + bytes((i * 31 + len(p)) & 255 for i in range(256)) * (n // 256 + 1))[:n])
+
+
+def kick(v, r):
+    return b"\x11\x14\x4e\xf9\x00\xfc\x00\xd2\x00\x00\xff\xff" + struct.pack(">HH", v, r)
+
+
+REAL = ("vc20", "c264", "pet", "amiga", "amiga1200")
+LONGK = "Kickstart 1.3 from the old A500 on the shelf, read out in 2019.rom"
+
+
+def media():
+    s = os.path.join(W, "stick")
+    os.makedirs(s + "/cores")
+    ents = []
+    for n in REAL:
+        shutil.copy(os.path.join(CORS, n + ".cor"), s + "/cores/")
+        os.makedirs(s + "/cores/%s/roms" % n)
+        ents.append((n, "Core " + n))
+    open(s + "/cores/vc20/vc20.cfg", "w").write("[settings]\nHome Directory=/Usb0/cores/vc20\n")
+    fill(s + "/cores/vc20/saves/game with a long name of its own.sav", 9000)
+    for i in range(1, 19):
+        n = "tiny%02d" % i
+        open(s + "/cores/%s.cor" % n, "wb").write(FX.pk(n, "Test core number %d" % i, "0.%d.0" % i, 2 * i + 3))
+        ents.append((n, "Test core number %d" % i))
+    for i in (3, 4, 5, 6, 7, 8, 9, 12, 15):                                          # damaged: one byte of the program is another one
+        p = s + "/cores/tiny%02d.cor" % i
+        b = bytearray(open(p, "rb").read())
+        b[-3000] ^= 0x55
+        open(p, "wb").write(bytes(b))
+    for n in ("gone1", "gone2"):
+        ents.append((n, "A core that was deleted " + n[-1]))
+    r = s + "/ROM collection"
+    fill(r + "/vc20/kernal.901486-07.bin", 8192)
+    fill(r + "/vc20/basic.901486-01.bin", 8192)
+    fill(r + "/vc20/basic-901486-01.bin", 8192)
+    fill(r + "/vc20/kernal", 8192)
+    fill(r + "/c264/kernal-318004-05.bin", 16384)
+    fill(r + "/drives/dos1541ii-251968-03.bin", 16384)
+    fill(r + "/drives/1581.rom", 32768)
+    fill(r + "/drives/a wrong size/1571.rom", 5000)
+    fill(r + "/pet/characters-2.901447-10.bin", 2048)
+    fill(r + "/amiga/" + LONGK, 262144, kick(34, 5))
+    fill(r + "/amiga/kick31.rom", 524288, kick(40, 68))
+    fill(r + "/amiga/copy of kick31.rom", 524288, kick(40, 68))
+    shutil.copy(r + "/amiga/kick31.rom", r + "/amiga/copy of kick31.rom")
+    fill(r + "/readme.txt", 300)
+    os.makedirs(s + "/empty folder")
+    u0 = mkimg("u0", s, U0_SER, "256M")
+    e = os.path.join(W, "sdsrc")
+    fill(e + "/games/something.prg", 3000)
+    sd = mkimg("sd", e, SD_SER, "128M")
+    f = os.path.join(W, "fullsrc")
+    fill(f + "/movie.bin", 58 << 20)
+    u1 = mkimg("u1", f, U1_SER, "64M")
+    d = os.path.join(W, "deepsrc")
+    for n in ("vc20", "pet"):
+        os.makedirs(d + "/TRX64/cores/%s" % n)
+        shutil.copy(os.path.join(CORS, n + ".cor"), d + "/TRX64/cores/")
+    deep = mkimg("deep", d, SD_SER, "64M")
+    p3 = os.path.join(W, "p3.img")
+    sh(PTR + ["multipart", deep, p3, "junk", "linux", "fat:" + SD_SER])
+    return ents, {"u0": u0, "sd": sd, "u1": u1, "p3": p3}
+
+
+def flash_new(ents, direct=0):
+    ver = subprocess.check_output([os.path.join(ROOT, "ci", "version.sh"), "hostapp"]).decode().strip()
+    b = os.path.join(W, "flash-base.bin")
+    shutil.copy(os.path.join(KIT, "flash.bin"), b)
+    sh(FAT + ["section", b, "trx/host.cfg", "Setup", "Wizard=none", "Version=" + ver])
+    menu = "countdown=0\ndirect=0\ndefault=3\n" + "".join("core=/Usb0/cores/%s.cor|%s|||0|0\n" % (n, t) for n, t in ents) + "end=1\n"
+    m = os.path.join(W, "menu.cfg")
+    open(m, "w").write(menu)
+    sh(FAT + ["put", b, "trx/menu.cfg", m])
+    sh(FAT + ["put", b, "boot.cfg", m])
+    # the kept list of F5: one made-up core and the two makers; the list itself is asked for at an address nobody has, so the kept one stays
+    app = open(os.path.join(IMG, "registry.u2a"), "rb").read()
+    row("the registry app's list address is one nobody has", b"releases/download/index/" in app)
+    open(os.path.join(W, "registry.u2a"), "wb").write(app.replace(b"releases/download/index/", b"releases/download/none!/"))
+    v1, v2 = FX.pk("alpha", "Alpha made-up core", "0.1.0", 7), FX.pk("alpha", "Alpha made-up core", "0.2.0", 9)
+    fw = [{"id": "fw-commodore", "idcode": "0362c093", "name": "Commodore firmware", "offset": 2978946, "packed": 2966652, "unpacked": 8846056, "sha256":
+           "032930b7113976f1072bb76c997eaa2046db1e0ba00688b5c31e6031a98c5ff5", "site": "commodore.net", "size": 5945809, "url": "https://downloads.commodore.net/firmware/c64u_v1.2.1.zip", "version": "1.2.1"},
+          {"id": "fw-gideon", "idcode": "0362c093", "name": "Ultimate firmware (Gideon)", "offset": 9502389, "packed": 3073273, "unpacked": 9140088, "sha256":
+           "3a70e76bd4cec94f7ea944fbcdbfc44aad6da666a1a4b258a3b8db21a4923ff0", "site": "ultimate64.com", "size": 12576150, "url":
+           "https://github.com/GideonZ/ultimate_releases/raw/master/ultimate_3.16.zip", "version": "3.16"}]
+    body = (json.dumps({"entries": [FX.row("alpha", "Alpha made-up core", v2, [v1])], "firmware": fw, "format": 1, "part": "t50"}, indent=1, sort_keys=True) + "\n").encode()
+    k = b"TRXRIDX1" + FX.u32(FX.abi()) + FX.s16(ver) + FX.s16("t50") + FX.u32(int(time.time())) + FX.u32(1) + FX.s16(FX.OFFICIAL) + b"\x01" + FX.s16("") + FX.u32(len(body)) + body
+    open(os.path.join(W, "registry.idx"), "wb").write(k + hashlib.sha256(k).digest())
+    for f in ("registry.u2a", "registry.idx"):
+        sh(FAT + ["put", b, "trx/" + f, os.path.join(W, f)])
+    return b
+
+
+# ---- one start of the board -----------------------------------------------------------------------------------------------------------------------------------------------
+class Board:
+    n, now = 0, None
+
+    def __init__(self, name, scr, flash, media_, page=False):
+        Board.n += 1
+        Board.now = self
+        self.scr, self.e = scr.split("p")[0], Emu("%s-%s" % (scr, name), flash, media_, scr)
+        self.pw = None
+        if not self.e.c or not self.e.wait_up(120):
+            raise RuntimeError("the host did not come up (emu-%s.log)" % self.e.tag)
+        self.e.ctl("wait 1500", 60)
+        self.name = name
+        self.first = os.path.join(OUT, "%s-%s-start.png" % (self.scr, name))
+        self.e.ctl("png " + self.first)
+        st, j = self.e.grant()
+        if not self.e.tok:
+            raise RuntimeError("no access for the page: %r" % (j,))
+        if page:
+            from pwrig import PW
+            self.pw = PW(self.e.wport)
+            self.pw.open("A", 1440, self.e.tok)
+
+    def pic(self, step, page=False):
+        self.e.ctl("wait 250", 30)
+        self.e.ctl("png " + os.path.join(OUT, "%s-%s.png" % (self.scr, step)))
+        if page and self.pw:
+            time.sleep(1.5)
+            open(os.path.join(OUT, "page-%s.png" % step), "wb").write(self.pw.shot("A"))
+
+    def tab(self, n):
+        self.e.keys("f8", str(n))
+        time.sleep(0.5)
+
+    def go(self, item):
+        r = self.e.intent({"do": "activate", "item": item})
+        time.sleep(0.6)
+        return r
+
+    def folder(self, path):
+        """The File Browser's pick walks from the root: each name entered."""
+        for n in path.split("/"):
+            self.e.intent({"do": "activate", "item": "=", "value": n})
+            time.sleep(1.2)
+
+    def end(self):
+        if self.pw:
+            errs = [x for x in self.pw.log() if "/v1/web/icon" not in x and "ERR_" not in x and "handshake" not in x]
+            row("no error in the page's console (%s)" % self.name, not errs, "; ".join(errs)[:400])
+            self.pw.stop()
+        self.e.stop()
+
+
+def titles(b, word):
+    return [x.get("title", "") for x in b.e.st().get("items", []) if x.get("focused")][:1]
+
+
+def f_boot(scr, page, fl0, im, ents):
+    f = os.path.join(W, "boot-%s.bin" % scr)
+    shutil.copy(fl0, f)
+    m = ["--usb", im["u0"]]
+    b = Board("boot1", scr, f, m)
+    row("%s T372 S2 no core was started yet: the cursor is on the default entry" % scr, titles(b, "") == ["Core amiga"], str(titles(b, "")))
+    b.e.keys(*["down"] * 15)
+    at = titles(b, "")
+    b.e.key("return", 300)
+    ok = b.e.waitlog("IPROG", 120) or b.e.waitlog("legacy handover", 5)
+    time.sleep(2)
+    b.e.stop()
+    row("%s T372 S1 a core far down the list is started" % scr, ok and bool(at), str(at))
+    b = Board("boot2", scr, f, m, page)
+    row("%s T372 S1 the next menu opens on it" % scr, titles(b, "") == at, "%s, picture %s" % (titles(b, ""), os.path.basename(b.first)))
+    b.pic("boot-last", True)
+    b.e.keys("home")
+    row("%s T372 S4 CLR/HOME goes to entry 1" % scr, titles(b, "") == ["Core vc20"], str(titles(b, "")))
+    b.pic("boot-home")
+    b.e.keys("down", "down", "clr")
+    row("%s T372 S4 with SHIFT, too" % scr, titles(b, "") == ["Core vc20"])
+    if b.pw:
+        b.e.keys("down", "down")
+        b.pw.press("A", "Home")
+        row("T372 S4 Home on the page goes to entry 1", bool(EW.until(lambda: titles(b, "") == ["Core vc20"], 10)))
+    b.end()
+
+
+def f_check(b):
+    s = b.scr
+    b.tab(1)
+    b.pic("f8-tab1", True)
+    b.go("settings.checkall")
+    b.e.upto("of 25", 30)
+    b.pic("check-bar", True)
+    time.sleep(1)
+    b.e.keys("larrow")
+    t = b.e.upto("Stopped:", 60)
+    b.pic("check-stopped")
+    row(s + "p T372 S7 <- stops it inside a file", "Stopped:" in t, t[:200])
+    b.e.keys("return")
+    b.go("settings.checkall")
+    t = b.e.upto("ready, 11 not", 400)
+    row(s + "p T372 S5, S6 all are checked: 14 ready, 11 not", "14 ready, 11 not" in t, t[:300])
+    b.pic("check-end-1", True)
+    b.e.keys("down", "+")
+    b.pic("check-end-2")
+    if b.pw:
+        b.e.keys("-", "-")
+        time.sleep(1)
+        top = b.e.modal()
+        b.pw.click("A", "#bd button:has-text('▼')")
+        time.sleep(1.5)
+        b.pic("check-end-page-scrolled", True)
+        row("T373 S8 the page's button scrolls the list on both", "1-7 of" in json.dumps(top) and "1-7 of" not in json.dumps(b.e.modal()), json.dumps(b.e.modal())[:200])
+    b.e.keys("return")
+    b.e.keys("f1")
+    time.sleep(1)
+    b.pic("check-f1-after")
+
+
+def import_from(b, path):
+    b.tab(1)
+    b.go("settings.cores")
+    time.sleep(2)
+    b.e.keys("i")
+    time.sleep(1.5)
+    b.folder(path)
+
+
+def f_roms(b, img):
+    s = b.scr + "p T373 "
+    b.tab(1)
+    b.go("settings.cores")
+    b.e.ctl("wait 3000", 60)
+    time.sleep(2)
+    b.pic("cores-page", True)
+    b.e.keys("i")
+    time.sleep(1.5)
+    b.pic("roms-pick-root", True)
+    b.folder("Usb0/ROM collection")
+    b.pic("roms-pick-folder")
+    b.e.intent({"do": "activate", "item": "=", "value": ".."})
+    t = b.e.upto(["ROM files to the cores", "No ROM file"], 120)
+    row(s + "S1 the list says what each core gets, before a copy", "ROM files to the cores?" in t, t[:900])
+    b.pic("roms-list-1", True)
+    for i in (2, 3):
+        b.e.keys("+")
+        b.pic("roms-list-%d" % i)
+    b.e.key("return", 0)
+    b.e.upto("Copying", 20)
+    b.pic("roms-bar")
+    t = b.e.upto("copied and checked", 200)
+    row(s + "S2 copied and read back", bool(t), t[:900])
+    b.pic("roms-end", True)
+    b.e.keys("return")
+    time.sleep(2)
+    b.pic("cores-page-after")
+    b.e.keys("i")
+    time.sleep(1.5)
+    b.folder("Usb0/ROM collection")
+    b.e.intent({"do": "activate", "item": "=", "value": ".."})
+    t = b.e.upto(["No ROM file to copy", "to the cores?"], 120)
+    row(s + "S5 a second run copies nothing", "No ROM file to copy" in t, t[:300])
+    b.pic("roms-nothing", True)
+    b.e.keys("return")
+    if b.pw:
+        time.sleep(2)
+        r = b.pw.eval("A", """(() => { const z = document.querySelector('.drop'); if (!z) return 'no drop zone'; const d = new DataTransfer()
+          d.items.add(new File([new Uint8Array(4096)], 'chargen'), 'chargen'); d.items.add(new File([new Uint8Array(4096).fill(3)], 'kernal'))
+          z.dispatchEvent(new DragEvent('drop', { dataTransfer: d, bubbles: true, cancelable: true })); return z.innerText })()""")
+        t = b.e.upto(["to the cores?", "No ROM file"], 90)
+        row("T373 S7 files dropped on the page get the same list and question", "to the cores?" in t, "%s; %s" % (r, t[:400]))
+        b.pic("roms-drop", True)
+        b.e.keys("return")
+        t = b.e.upto("copied and checked", 60)
+        row("T373 S7 ... and are copied", bool(t), t[:300])
+        b.e.keys("return")
+
+
+def f_fw(b):
+    s = b.scr + "p T374 "
+    b.e.keys("f5")
+    time.sleep(6)
+    b.e.ctl("wait 20000", 120)
+    b.pic("f5-list", True)
+    dl = b.e.st().get("dl") or {}
+    row(s + "S2 the two makers are rows of F5", "fw-commodore" in json.dumps(dl) or "Commodore firmware" in json.dumps(b.e.st()), json.dumps(dl)[:500])
+    for _ in range(6):
+        if (b.e.st().get("dl") or {}).get("sel") == "fw-commodore":
+            break
+        b.e.keys("down")
+    b.pic("f5-fw-row")
+    if "--no-net-fw" in OPT or not b.pw:
+        return
+    b.e.keys("return")
+    time.sleep(1)
+    b.pic("f5-fw-ask", True)
+    if (b.e.st().get("dl") or {}).get("ask"):
+        b.e.keys("return")
+    seen, t0 = {}, time.time()
+    while time.time() - t0 < 900:
+        d = b.e.st().get("dl") or {}
+        t = json.dumps(d)
+        for w in ("ownload", "npack", "onvert"):
+            if d.get("busy") and w in str(d.get("note", "")) + str(d.get("step", "")) + str(d.get("busy", "")) and w not in seen:
+                seen[w] = t[:200]
+                b.pic("f5-fw-" + {"ownload": "download", "npack": "unpack", "onvert": "convert"}[w], w == "ownload")
+        if not d.get("busy") and time.time() - t0 > 15:
+            break
+        time.sleep(0.4)
+    b.pic("f5-fw-done", True)
+    row(s + "S2 download, unpacking, conversion under one bar, then installed", len(seen) == 3 and "registry: fw-commodore" in b.e.text(), "%s; %s" % (list(seen), json.dumps(b.e.st().get("dl"))[:500]))
+    b.e.keys("f1", "clr")
+    row(s + "S2 the .cor is in the boot menu", "ommodore" in json.dumps(b.e.js("GET", "/v1/web/menu")[1]), "")
+
+
+def f_tab3(b):
+    s = b.scr + "p T358 "
+    b.tab(3)
+    b.e.keys(*["down"] * 9)
+    b.pic("f8-tab3", True)
+    b.go("settings.mcfolder")
+    t = b.e.upto("Move all", 30)
+    row(s + "S7 the list of F8 MultiCore folder", "/MultiCore" in t and "flash" in t.lower() + json.dumps(b.e.modal()).lower(), t[:500])
+    b.pic("mc-list", True)
+    b.e.keys("return")
+    t = b.e.upto("Another folder", 30)
+    b.pic("mc-targets", True)
+    row(s + "S12 the media with size and free space", "SD" in t and "USB1" in t.upper() and "free" in t, t[:500])
+    b.e.keys("down", "return")                                          # the full stick
+    t = b.e.upto(["Not enough room", "Move MultiCore?"], 120)
+    b.pic("mc-noroom", True)
+    row(s + "S12 no room: said before a byte is written", "Not enough room" in t, t[:300])
+    b.e.keys("return")
+    b.go("settings.mcfolder")
+    b.e.upto("Move all", 20)
+    b.e.keys("return")
+    b.e.upto("Another folder", 20)
+    b.e.keys("down", "down", "return")
+    time.sleep(1.5)
+    b.pic("mc-pick-browser", True)
+    b.e.keys("runstop")
+    time.sleep(1)
+    b.e.intent({"do": "open", "target": "browse"})
+    time.sleep(1)
+    for _ in range(4):
+        b.e.keys("left")
+    b.folder("Usb0")
+    b.e.keys("f3")
+    b.pic("f3-usb0")
+    b.folder("cores")
+    b.e.keys("home")
+    b.pic("f3-in-cores")
+
+
+def move(b, picks, words="Move"):
+    """F8 MultiCore folder: the picks (how many DOWN before RETURN) one after the other; the question's text."""
+    b.tab(3)
+    b.go("settings.mcfolder")
+    for n in picks:
+        time.sleep(1.2)
+        b.e.keys(*(["down"] * n + ["return"]))
+    return b.e.upto(["RETURN starts", "Nothing was moved"], 120)
+
+
+def until_end(b, delete, pics=""):
+    b.e.key("return", 0)
+    if pics:
+        b.e.upto("Copying and reading", 30)
+        b.pic(pics + "-bar", True)
+    t = b.e.upto(["Keep the old copy", "Settings:", "Nothing was moved"], 900)
+    if "Keep the old copy" in t:
+        if pics:
+            b.pic(pics + "-oldcopy", True)
+        b.e.keys(*((["down"] if delete else []) + ["return"]))
+        t = b.e.upto(["Settings:", "Nothing was moved"], 300)
+    if pics:
+        b.pic(pics + "-end", True)
+    if t:
+        time.sleep(7)
+        if pics:
+            b.pic(pics + "-end-off")
+    return t
+
+
+def mcstate(b):
+    t = b.e.text()
+    return [x for x in t.replace("\r", "").split("\n") if "[setloc]" in x or "[host] move" in x or "settings.move" in x]
+
+
+def cores_of(img, base):
+    return {k[len(base):]: v for k, v in tree(img).items() if k.startswith(base)}
+
+
+def f_moves(scr, page, fl0, im):
+    s = "%s T358 " % scr
+    def cp(names, tag):
+        out = {}
+        for n in names:
+            out[n] = os.path.join(W, "%s-%s.img" % (tag, n))
+            subprocess.check_call(["cp", "-c", im[n], out[n]])
+        f = os.path.join(W, tag + "-flash.bin")
+        shutil.copy(fl0, f)
+        return out, f
+    def med(o):
+        r = []
+        for n, p in o.items():
+            r += ["--sd" if n in ("sd", "p3") else "--usb", p]
+        return r
+
+    # S12: all to the card (keep), the settings are in the flash; the power goes in the middle of the copy first
+    o, f = cp(("u0", "sd", "u1"), "keep")
+    before = cores_of(o["u0"], "/cores/")
+    b = Board("cut", scr, f, med(o), page)
+    q = move(b, (0, 0))
+    b.pic("mc-question", True)
+    row(s + "S12 the question names both places, files and room", "From:" in q and "Free:" in q, q[:500])
+    b.e.key("return", 0)
+    b.e.upto("Copying and reading", 60)
+    t0 = time.time()
+    while time.time() - t0 < 120 and not any((b.e.modal().get("bar") or 0) >= k for k in (35,)):
+        time.sleep(0.2)
+    pct = b.e.modal().get("bar")
+    if b.pw:
+        b.pw.stop()
+        b.pw = None
+    b.e.kill()
+    b = Board("aftercut", scr, f, med(o))
+    n = len([i for i in b.e.js("GET", "/v1/web/menu")[1].get("entries", []) if "vc20.cor" in json.dumps(i)])
+    row(s + "S12 the power went at %s %%: the old place counts, the menu is there" % pct, "no pointer" in "".join(mcstate(b)) and n == 1, "; ".join(mcstate(b))[:400])
+    b.pic("mc-aftercut-f1")
+    q = move(b, (0, 0))
+    t = until_end(b, False, "mc-copy")
+    row(s + "S12 the same move again, the old copy kept", "MultiCore: SD" in t, t[:400])
+    b.end()
+    a = cores_of(o["sd"], "/MultiCore/cores/")
+    diff = [k for k in before if a.get(k) != before[k] and not k.endswith(".cfg")]
+    row(s + "S12 every file is on the card with the same bytes, the old folder is whole", not diff and cores_of(o["u0"], "/cores/") == before, "%d files; different: %s" % (len(before), diff[:5]))
+    b = Board("moved", scr, f, med(o))
+    e = b.e.js("GET", "/v1/web/menu")[1].get("entries", [])
+    row(s + "S12 the next start uses the card", "there on /SD" in "".join(mcstate(b)) and "/SD/MultiCore/cores" in json.dumps(e) and "Usb0" not in json.dumps(e), "; ".join(mcstate(b))[:300])
+    b.tab(3)
+    b.pic("f8-tab3-moved")
+
+    # S7: the settings into the folder, a start, and back into the flash
+    q = move(b, (1,))
+    b.pic("mc-settings-question")
+    t = until_end(b, True)
+    b.end()
+    tr = tree(o["sd"])
+    row(s + "S7 the settings are in the folder, the old ones deleted", "/MultiCore/trx/host.cfg" in tr and "/MultiCore/trx/menu.cfg" in tr and fl(f, "trx/host.cfg") == "NONE\n", "%s %s" % (t[:200], [k for k in tr if "/trx/" in k][:12]))
+    b = Board("infolder", scr, f, med(o))
+    row(s + "S7 the next start reads them there", "settings on it" in "".join(mcstate(b)) and len(b.e.js("GET", "/v1/web/menu")[1].get("entries", [])) == 25, "; ".join(mcstate(b))[:300])
+    # the card is taken out: the row and the page say it
+    b.end()
+    nocard = {"u0": o["u0"]}
+    f2 = os.path.join(W, "nocard.bin")
+    shutil.copy(f, f2)
+    sh(FAT + ["put", f2, "trx/settings.keep", os.path.join(W, "menu.cfg")])
+    b = Board.__new__(Board)
+    b.scr, b.pw, b.name = scr.split("p")[0], None, "missing"
+    b.e = Emu(scr + "-missing", f2, med(nocard), scr)
+    b.e.wait_up(120)
+    b.e.ctl("wait 18000", 60)
+    b.e.keys("space", "f8", "3")
+    b.pic("mc-missing-tab3")
+    b.e.keys("home", *["down"] * 7)
+    b.e.keys("return")
+    time.sleep(2)
+    b.pic("mc-missing")
+    row(s + "S12 the medium is missing: said, nothing moved", "MISSING" in b.e.text(), "pictures mc-missing-tab3, mc-missing")
+    b.e.stop()
+    b = Board("back", scr, f, med(o))
+    q = move(b, (1,))
+    t = until_end(b, True)
+    b.end()
+    row(s + "S7 back into the flash", "host.cfg" not in "".join(k for k in tree(o["sd"]) if "/trx/" in k) and "Setup" in fl(f, "trx/host.cfg"), t[:200])
+    b = Board("inflash", scr, f, med(o))
+    row(s + "S7 the next start reads the flash and the card's cores", len(b.e.js("GET", "/v1/web/menu")[1].get("entries", [])) == 25, "; ".join(mcstate(b))[:300])
+    b.end()
+
+    # S13: the old layout becomes one folder on the same stick; then all to the card with the old copy deleted
+    o, f = cp(("u0", "sd"), "one")
+    b = Board("onefolder", scr, f, med(o))
+    q = move(b, (2,))
+    b.pic("mc-rename-question")
+    t = until_end(b, False, "mc-rename")
+    b.end()
+    row(s + "S13 renamed into /MultiCore, no file changed", cores_of(o["u0"], "/MultiCore/cores/").keys() == before.keys() and not cores_of(o["u0"], "/cores/"), t[:300])
+    b = Board("onefolder2", scr, f, med(o))
+    e = b.e.js("GET", "/v1/web/menu")[1].get("entries", [])
+    row(s + "S13 the next start: the menu's entries are found", "/MultiCore/cores/vc20.cor" in json.dumps(e), "; ".join(mcstate(b))[:300])
+    q = move(b, (0, 0))
+    t = until_end(b, True, "mc-delete")
+    b.end()
+    left = [k for k in tree(o["u0"]) if "MultiCore" in k]
+    row(s + "S12 moved to the card, the old copy deleted", not left and len(cores_of(o["sd"], "/MultiCore/cores/")) == len(before), "left: %s; %s" % (left[:5], t[:300]))
+    b = Board("deleted", scr, f, med(o))
+    row(s + "S12 the start after it", "/SD/MultiCore/cores" in json.dumps(b.e.js("GET", "/v1/web/menu")[1]), "; ".join(mcstate(b))[:300])
+    b.end()
+
+    # S15: a folder two levels deep on the third partition of a card, named with H
+    o, f = cp(("u0", "p3"), "deep")
+    b = Board("deep", scr, f, med(o), page)
+    b.e.intent({"do": "open", "target": "browse"})
+    time.sleep(1.5)
+    b.folder("SD/Part2")
+    time.sleep(1)
+    for _ in range(4):
+        if titles(b, "") == ["TRX64"]:
+            break
+        b.e.keys("down")
+    b.pic("f3-h-folder", True)
+    if b.pw:
+        row("T358 S15 the page has the button Use as MultiCore folder", "Use as MultiCore folder" in b.pw.text("A"), "")
+    b.e.keys("h")
+    t = b.e.upto(["RETURN starts", "cannot be used"], 60)
+    b.pic("mc-use-question", True)
+    row(s + "S15 H on /SD/Part2/TRX64 asks", "Use this folder" in t, t[:400])
+    t = until_end(b, False, "mc-use")
+    b.end()
+    b = Board("deep2", scr, f, med(o))
+    row(s + "S15 the next start uses it", "there on /SD/Part2" in "".join(mcstate(b)), "; ".join(mcstate(b))[:300])
+    b.tab(1)
+    b.go("settings.cores")
+    time.sleep(4)
+    b.pic("mc-use-cores")
+    b.end()
+
+
+def main():
+    only = OPT.get("--only", "boot,check,roms,fw,tab3,moves").split(",")
+    shutil.copy(os.path.join(IMG, "hostapp_emu.elf"), os.path.join(W, "hostapp_emu.elf"))
+    for m, k in (("TRXVSTAMP", "hostapp"), ("TRXHSTAMP", "host"), ("TRXBSTAMP", "bundle")):
+        v = subprocess.check_output([os.path.join(ROOT, "ci", "version.sh"), k]).decode().strip()
+        sh([sys.executable, "-I", os.path.join(ROOT, "tools", "stamp_version.py"), "stamp", os.path.join(W, "hostapp_emu.elf"), "--marker", m, "--version", v])
+    ents, im = media()
+    fl0 = flash_new(ents)
+    for scr in OPT.get("--screens", "480p60,720p60").split(","):
+        page = scr.startswith("480") and "--no-page" not in OPT
+        def part(name, fn):
+            if name in only:
+                try:
+                    fn()
+                except Exception as x:
+                    row("%s %s ran to its end" % (scr, name), False, repr(x)[:300])
+                    for e in list(LIVE):
+                        e.kill()
+                    if Board.now and Board.now.pw:
+                        Board.now.pw.stop()
+                LIVE.clear()
+        part("boot", lambda: f_boot(scr, page, fl0, im, ents))
+        def one(fn):
+            def run():
+                t = "%s-%s" % (scr, fn.__name__)
+                o = {n: os.path.join(W, "%s-%s.img" % (t, n)) for n in ("u0", "sd", "u1")}
+                for n in o:
+                    subprocess.check_call(["cp", "-c", im[n], o[n]])
+                f = os.path.join(W, t + ".bin")
+                shutil.copy(fl0, f)
+                b = Board(fn.__name__, scr, f, ["--sd", o["sd"], "--usb", o["u0"], "--usb", o["u1"]], page)
+                fn(b, o["u0"]) if fn is f_roms else fn(b)
+                b.end()
+            return run
+        for name, fn in (("check", f_check), ("roms", f_roms), ("fw", f_fw), ("tab3", f_tab3)):
+            part(name, one(fn))
+        part("moves", lambda: f_moves(scr, page, fl0, im))
+    bad = [r for r in REP if r.startswith("FAIL")]
+    print("emu_host040: %d rows, %d FAIL" % (len(REP), len(bad)))
+    if "--keep" not in OPT:
+        shutil.rmtree(W, ignore_errors=True)
+    return 1 if bad else 0
+
+
+LIVE = []
+_init = Emu.__init__
+
+
+def _live(self, *a, **k):
+    _init(self, *a, **k)
+    LIVE.append(self)
+
+
+Emu.__init__ = _live
+_kill = Emu.kill
+
+
+def _dead(self):
+    if self.p.poll() is None:
+        _kill(self)
+
+
+Emu.kill = _dead
+if __name__ == "__main__":
+    sys.exit(main())

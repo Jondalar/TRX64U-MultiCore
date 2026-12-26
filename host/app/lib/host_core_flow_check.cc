@@ -30,9 +30,9 @@ bool HcLines::key(int k)
         first--;
     } else if (k == KEY_DOWN) {
         first++;
-    } else if (k == LISTWIN_KEY_DOWN || k == KEY_PAGEDOWN) {
+    } else if (listwin_key(k) > 0 || k == KEY_PAGEDOWN) {
         first += ROWS;
-    } else if (k == LISTWIN_KEY_UP || k == KEY_PAGEUP) {
+    } else if (listwin_key(k) < 0 || k == KEY_PAGEUP) {
         first -= ROWS;
     } else {
         return false;
@@ -148,10 +148,10 @@ void CheckAllJob::one(void)
             fsize = cw.file_size;
             if (cfw_is_name(en.path)) {
                 if (!hc_bitsha_file(en.path, sha)) {
-                    why = "the file cannot be read";
+                    why = cfw_result_str(CFW_ERR_IO);
                 }
             } else if (cor_probe(s, ci) != COR_ERR_LARGE || !cor_large_verify(s, ci, &why, on_verify, this)) {
-                why = why ? why : "the file cannot be read";
+                why = why ? why : cor_result_str(COR_ERR_IO);
             }
         }
     }
