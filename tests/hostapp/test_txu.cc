@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include "fw_part.h"
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -89,7 +90,7 @@ public:
 
 static Bytes pattern(size_t n, uint8_t seed) { Bytes v(n); for (size_t i = 0; i < n; i++) v[i] = (uint8_t)(i * 13 + seed); return v; }
 
-static uint8_t bit_stage[FW_BIT_SLOT + 8192], app_stage[FW_APP_SLOT + 8192];
+static uint8_t bit_stage[FWR_BIT_SLOT_FULL_MAX + 8192], app_stage[FWR_APP_SLOT_MAX + 8192];
 static uint32_t KEY, KEY2;
 static TxuRunning running() { TxuRunning r; r.iface_provided = TXU_IFACE_PROVIDED; r.iface_needed = TXU_IFACE_NEEDED; return r; }
 
@@ -207,13 +208,24 @@ static void t_stage()
         if (type == 2) continue;
         caps = type << 28;
         l = open_txu("both.txu");
+        if (type == 3) {                                                          // T53 8.4 P2: a 100T host sees at the probe that the package (application at 0x220000) is made for the other part
+            CHECK(l.r == TXU_ERR_PART && !l.staged && l.img.sealed != FW_SEALED && strstr(txu_result_str(l.r), "other FPGA"));
+            continue;
+        }
         CHECK(l.r == TXU_OK && !l.staged && l.img.sealed != FW_SEALED);
-        CHECK(strstr(l.st.why, type == 3 ? "not a bitstream for this FPGA" : "not a supported part"));
+        CHECK(strstr(l.st.why, "not a supported part"));
     }
     caps = 2u << 28;
     l = open_txu("both.txu");
     CHECK(l.staged && l.st.ok && l.img.sealed == FW_SEALED);
-    cfw_set_caps_source(0);
+    // T53 8.4 P2: a package made for the 100T (application at 0x3C0000): the 50T host refuses it at the probe, the 100T host stages and seals it, a 50T package is the other way round
+    l = open_txu("part100t.txu");
+    CHECK(l.r == TXU_ERR_PART && !l.staged && l.img.sealed != FW_SEALED);
+    caps = 3u << 28;
+    l = open_txu("part100t.txu");
+    CHECK(l.r == TXU_OK && l.staged && l.st.ok && l.img.sealed == FW_SEALED && l.st.host_axss != 0);
+    caps = 2u << 28;
+    test_use_part_50t();
     l = open_txu("keymismatch.txu");
     CHECK(l.r == TXU_OK && !l.staged && strstr(l.st.why, "host key"));
     l = open_txu("badrecord.txu");
@@ -671,6 +683,7 @@ static void t_member2()
 
 int main(int argc, char **argv)
 {
+    test_use_part_50t();                  // T53 F4: no part until a test names it
     if (argc < 2) { printf("usage: test_txu <dir>\n"); return 2; }
     dir = argv[1];
     load_facts();

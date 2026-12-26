@@ -163,9 +163,7 @@ putl("Usb0/cores/amiga1200.cor", good)
 dam = bytearray(good)
 dam[-50] ^= 0xFF                                           # inside the bitstream record (the last record)
 putl("Usb0/cores/damaged.cor", bytes(dam))
-C.IDCODE_XC7A50T = 0x03631093                              # the packer refuses a 100T; this file is made around it
-putl("Usb0/cores/big100t.cor", C.pack_large("big100t", "Big for 100T", "1", fbit(0x03631093), lapp))
-C.IDCODE_XC7A50T = 0x0362C093
+putl("Usb0/cores/big100t.cor", C.pack_large("big100t", "Big for 100T", "1", fbit(0x03631093), lapp, fpga="xc7a100t"))   # T53 P4: the packer takes the part by fpga
 putl("Usb0/cores/vc20.cor", core("VC-20 (PAL)", "0.1"))
 
 # T101 S10: the boot.cfg the start-up bench loads: 13 entries of an older boot.cfg (no stored check)

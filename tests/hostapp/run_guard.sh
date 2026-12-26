@@ -51,7 +51,7 @@ gd_mutant() {   # name, source file name (in $H), sed expression
   if [ "${src##*.}" = h ]; then
     # a quoted include looks in the includer's own folder first: the mutated header goes with copies of everything that includes it
     local d="$T/guard/inc_$name"; mkdir -p "$d"
-    for f in guard.h guardimg.h txu.h cor.h fileops.h guard.cc flashfw.cc; do cp "$(hp "$f")" "$d/$f"; done
+    for f in guard.h guardimg.h txu.h cor.h fileops.h guard.cc flashfw.cc flashfw.h flashregion.h faststart_rec.h; do cp "$(hp "$f")" "$d/$f"; done
     cp "$bad" "$d/$src"
     c++ -std=gnu++14 -w -I"$d" "${INC[@]}" -o "$T/guard/mut_$name" "$TST" "$d/guard.cc" "$d/flashfw.cc" "$T/sha256.o" 2>&1
   else
@@ -83,5 +83,5 @@ gd_mutant gd_blockchk_unchecked guard.cc 's/ \&\& rb\[7\] == guard_recovery_chk(
 gd_mutant gd_record_no_erase flashfw.cc 's/    if (!erase_sector_at(w, FW_RECORD_ADDR, FWP_APP)) {/    if (false) {/'
 gd_mutant gd_record_chk_unchecked flashfw.cc 's/ || le32(rd_buf + 12) != fw_guard_chk(le32(rd_buf + 4), le32(rd_buf + 8))) {/) {/'
 # the bitstream slot ends where the recovery slot begins: a host write must not erase the recovery program and the record
-gd_mutant gd_slot_0x220000 flashfw.h 's/#define FW_BIT_SLOT        0x1E0000u/#define FW_BIT_SLOT        0x220000u/'
+gd_mutant gd_slot_0x220000 flashregion.h 's/0x1E0000u, 0x220000u, 0x1E0000u, 0x21F000u/0x220000u, 0x220000u, 0x1E0000u, 0x21F000u/'
 echo "run_guard: ok"

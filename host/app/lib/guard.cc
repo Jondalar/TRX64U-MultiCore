@@ -6,8 +6,8 @@
 #include <string.h>
 #include <stdlib.h>
 
-static_assert(GUARDIMG_BLK_ADDR == GUARD_BLK_ADDR && GUARDIMG_RECOVERY_MAGIC == GUARD_RECOVERY_MAGIC && GUARDIMG_RECORD_ADDR == FW_RECORD_ADDR &&
-              GUARDIMG_RECORD_MAGIC == FW_GUARD_MAGIC && GUARDIMG_APP_SLOT == FW_APP_SLOT, "the recovery program and the application disagree on the guard's numbers");
+static_assert(GUARDIMG_BLK_ADDR == GUARD_BLK_ADDR && GUARDIMG_RECOVERY_MAGIC == GUARD_RECOVERY_MAGIC && GUARDIMG_RECORD_MAGIC == FW_GUARD_MAGIC,
+              "the recovery program and the application disagree on the guard's numbers");   // the record's address and the slot are one table for both: flashregion.h
 
 static uint32_t le32(const uint8_t *p) { return p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
 

@@ -5,20 +5,23 @@
 #define HOST_GUARDIMG_H
 
 #include <stdint.h>
+#include "flashregion.h"
 
 // the numbers the recovery program shares with the application (guard.h, flashfw.h); guard.cc asserts they are the same
 #define GUARDIMG_BLK_ADDR        0x0000FF60u      // GUARD_BLK_ADDR: the recovery block is its first 8 words
 #define GUARDIMG_RECOVERY_MAGIC  0x31564352u      // GUARD_RECOVERY_MAGIC "RCV1"
-#define GUARDIMG_RECORD_ADDR     0x0021F000u      // FW_RECORD_ADDR
 #define GUARDIMG_RECORD_MAGIC    0x47585254u      // FW_GUARD_MAGIC "TRXG"
-#define GUARDIMG_APP_SLOT        0x001E0000u      // FW_APP_SLOT
+// The record's address and the application slot follow the FPGA part (flashregion.h, T53 8.4 P2): guardimg_record_addr() / guardimg_app_slot() read the running part, the
+// source of its capability word is set by the program (the recovery program: fw_caps_source_ref() = getFpgaCapabilities). 0 for no supported part: nothing is accepted.
+static inline uint32_t guardimg_record_addr(void) { return fw_reg().record_addr; }
+static inline uint32_t guardimg_app_slot(void) { return fw_reg().app_slot; }
 
 static inline uint32_t guardimg_le32(const uint8_t *p) { return p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
 
 // hdr: the first 12 bytes of the file, file_size: its length. true and *total = 12 + padded length when it is an application the host may start.
 static inline bool guardimg_ok(const uint8_t *hdr, uint64_t file_size, uint32_t *total)
 {
-    const uint32_t slot = GUARDIMG_APP_SLOT;
+    const uint32_t slot = guardimg_app_slot();
     uint32_t dest = guardimg_le32(hdr), len = guardimg_le32(hdr + 4), run = guardimg_le32(hdr + 8);
     if (len == 0 || len > slot - 12u || (dest & 3) || dest < 0x10000u || dest > 0x04000000u - len || run < dest || run >= dest + len) {
         return false;

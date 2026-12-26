@@ -15,6 +15,7 @@
 #include <set>
 #include <string>
 #include <vector>
+#include "fw_part.h"
 
 static int fails, checks;
 static int g_mark;
@@ -360,6 +361,7 @@ static const char *OTHER_INDEX = "https://github.com/someone/registry/releases/d
 struct Ent {
     std::string id, name, kind, listed, version, url, sha;
     size_t size;
+    std::vector<std::pair<std::string, Bytes>> older;      // T512: the earlier files the index lists (version, bytes)
     Ent(const char *i, const char *n, const char *k, const char *l, const char *v, const Bytes &b)
         : id(i), name(n), kind(k), listed(l), version(v), url(std::string("https://github.com/o/r/releases/download/") + i + "/" + i + ".bin"), sha(sha256s(b)), size(b.size()) { }
     static std::string sha256s(const Bytes &b) { return sha_of(b); }
@@ -376,7 +378,19 @@ static std::string index_json(const std::vector<Ent> &es, const char *part = "t5
                  "   \"repository\": \"o/r\",\n   \"sha256\": \"%s\",\n   \"size\": %u,\n   \"state\": \"maintained\",\n   \"url\": \"%s\",\n   \"version\": \"%s\"\n  }%s\n",
                  e.id.c_str(), e.kind.c_str(), e.listed.empty() ? "" : "   \"listed\": \"", e.listed.c_str(), e.listed.empty() ? "" : "\",\n", e.name.c_str(), e.sha.c_str(),
                  (unsigned)e.size, e.url.c_str(), e.version.c_str(), i + 1 < es.size() ? "," : "");
-        s += t;
+        std::string row = t;
+        if (!e.older.empty()) {                                                  // T512: "older" as tools/indexgen.py writes it, one row to a line, between "name" and "repository"
+            std::string o = "   \"older\": [\n";
+            for (size_t k = 0; k < e.older.size(); k++) {
+                char r[300];
+                snprintf(r, sizeof(r), "    {\"sha256\":\"%s\",\"size\":%u,\"version\":\"%s\"}%s\n", sha_of(e.older[k].second).c_str(), (unsigned)e.older[k].second.size(), e.older[k].first.c_str(), k + 1 < e.older.size() ? "," : "");
+                o += r;
+            }
+            o += "   ],\n";
+            size_t at = row.find("   \"repository\"");
+            row.insert(at, o);
+        }
+        s += row;
     }
     char tail[80];
     snprintf(tail, sizeof(tail), " ],\n \"format\": %d,\n \"part\": \"%s\"\n}\n", format, part);
@@ -508,8 +522,115 @@ static __attribute__((noinline)) void test_f1_settings_place()
         PASS("F1 PASS: the kept index and the TLS sessions lie where the host's settings block says (the card's MultiCore folder), none in the flash; with no medium for the settings neither is written and neither is read\n");
     }
 
+static void t512()   // a function of its own: the frame of main holds a dozen clients already
+{
+    // ======== T512 S1 - S4 (D2, D3): the index lists the earlier files of a core; F5 links a core without a record that is one of them ========
+    {
+        g_mark = fails;
+        reset_web();
+        Bytes A1X = A1; A1X[A1X.size() / 2] ^= 0x55;                                  // the size of 0.1.0, other bytes: no file any registry ever gave
+        Bytes BIG = slurp(fix + "/big.cor");
+        CHECK(A1X.size() == A1.size() && A1X != A1 && HK.size() != A2.size() && HK.size() != BIG.size());
+        std::vector<Ent> v;
+        v.push_back(Ent("old", "Old", "core", "stable", "0.2.0", A2));
+        v.back().older.push_back(std::make_pair(std::string("0.1.0"), A1));            // the card has 0.1.0, the index names 0.2.0 and lists 0.1.0 as an earlier file
+        v.push_back(Ent("big", "Big", "core", "stable", "0.1.0", BIG));
+        auto steps = [](RegClient &c, int *linked) { int n = 0; *linked = 0; for (int r = c.link_step(); r != RCLK_IDLE && n < 100000; r = c.link_step()) { n++; if (r == RCLK_LINKED) (*linked)++; } return n; };
+        char want[300];
+        snprintf(want, sizeof(want), "url=%s\nname=trx64-mc/registry\n", OFFICIAL);
+        // S1: an earlier file (size, then SHA-256): the record is written, the row shows the installed version and an update
+        {
+            serve(OFFICIAL_INDEX, index_json(v));
+            TEnv e;
+            e.ram.dirs.insert("/SD/cores");
+            e.ram.put(cor_path("SD", "old"), A1);
+            RegClient rc(e);
+            CHECK(rc.load() == RCR_OK && rc.entry_of(row_of(rc, "old")).nolder == 1 && rc.row(row_of(rc, "old")).mark == RCM_NOSOURCE && !e.ram.has(rec_path("SD", "old")));
+            int linked, n = steps(rc, &linked);
+            CHECK(n >= 1 && linked == 1 && e.ram.has(rec_path("SD", "old")));
+            CHECK(std::string(e.ram.files[rec_path("SD", "old")].begin(), e.ram.files[rec_path("SD", "old")].end()) == want);
+            const RcRow &r = rc.row(row_of(rc, "old"));
+            CHECK(r.mark == RCM_UPDATE && !strcmp(r.installed, "0.1.0") && !strcmp(r.origin, "trx64-mc/registry") && e.ram.files[cor_path("SD", "old")] == A1);
+            RegClient rk(e);                                                                   // the next F5 reads the record: no comparison again
+            CHECK(rk.load() == RCR_OK && rk.row(row_of(rk, "old")).mark == RCM_UPDATE && rk.link_step() == RCLK_IDLE);
+            PASS("T512 S1 PASS: a core without a record that is an earlier file of its entry (size and SHA-256 listed in older) gets the record as install writes it; the row shows 0.1.0 and an update\n");
+        }
+        // S2: the size of an earlier file, other bytes: read once, no record, nothing written over it; a size no file has is not read at all; the current file's size is compared as before
+        {
+            g_mark = fails;
+            TEnv e;
+            e.ram.dirs.insert("/SD/cores");
+            e.ram.put(cor_path("SD", "old"), A1X);
+            e.ram.put(cor_path("SD", "big"), HK);                                              // a size that is neither of "big" nor an earlier file of it
+            int linked;
+            {
+                RegClient rc(e);
+                CHECK(rc.load() == RCR_OK);
+                steps(rc, &linked);
+                CHECK(linked == 0 && !e.ram.has(rec_path("SD", "old")) && !e.ram.has(rec_path("SD", "big")));
+                CHECK(rc.row(row_of(rc, "old")).mark == RCM_NOSOURCE && rc.row(row_of(rc, "big")).mark == RCM_NOSOURCE);
+            }
+            const int first = e.ram.reads[cor_path("SD", "old")];
+            CHECK(first > 0 && e.ram.reads[cor_path("SD", "big")] == 0 && e.ram.files[cor_path("SD", "old")] == A1X);
+            {
+                RegClient rc(e);
+                CHECK(rc.load() == RCR_OK);
+                steps(rc, &linked);
+                CHECK(linked == 0 && e.ram.reads[cor_path("SD", "old")] == first);              // hashed once
+            }
+            PASS("T512 S2 PASS: an unknown file of an earlier file's size is hashed once, gets no record and stays as it is; a file of no known size is never read\n");
+        }
+        // S3: the list is read whole by the client and harmless when it is odd: a long list keeps the first RC_OLDER, rows without size or SHA-256 and other keys are passed, and
+        // a list of another shape is skipped; the entries still come
+        {
+            g_mark = fails;
+            std::string t = index_json(v);
+            size_t at = t.find("   \"repository\"");
+            std::string junk = "   \"older\": [ {\"version\":\"0.0.9\",\"extra\":{\"a\":[1,2]},\"size\":0,\"sha256\":\"" + std::string(64, 'a') + "\"}, {\"version\":\"x\"}, 7, "
+                               "{\"size\":3,\"sha256\":\"short\"}, {\"sha256\":\"" + std::string(65, 'c') + "\",\"size\":4}, {\"size\":" + std::to_string(A1.size()) + ",\"sha256\":\"" + sha_of(A1) + "\",\"version\":\"0.1.0\"} ],\n";
+            std::string many = "   \"older\": [";
+            for (int k = 0; k < 12; k++) many += std::string(k ? "," : "") + "{\"sha256\":\"" + std::string(64, 'b') + "\",\"size\":" + std::to_string(1000 + k) + ",\"version\":\"0.0." + std::to_string(k) + "\"}";
+            many += "],\n";
+            TEnv e;
+            std::string odd = t;
+            odd.insert(at, junk);
+            serve(OFFICIAL_INDEX, odd);
+            RegClient rc(e);
+            CHECK(rc.load() == RCR_OK && rc.entry_total() == 2 && rc.entry_of(row_of(rc, "old")).nolder == 1 && rc.older(rc.row(row_of(rc, "old")).entry, 0).size == A1.size());
+            std::string lng = t;
+            lng.insert(at, many);
+            serve(OFFICIAL_INDEX, lng);
+            RegClient rl(e);
+            CHECK(rl.load() == RCR_OK && rl.entry_total() == 2 && rl.entry_of(row_of(rl, "old")).nolder == RC_OLDER && rl.older(rl.row(row_of(rl, "old")).entry, RC_OLDER - 1).size == 1000 + RC_OLDER - 1);
+            std::string shape = t;
+            shape.insert(at, "   \"older\": \"none\",\n");
+            serve(OFFICIAL_INDEX, shape);
+            RegClient rs(e);
+            CHECK(rs.load() == RCR_OK && rs.entry_total() == 2 && rs.entry_of(row_of(rs, "old")).nolder == 0);
+            PASS("T512 S3 PASS: a long older list keeps the first 8; rows without a size or a 64-digit SHA-256, other keys, a number in the list and a list that is a string do not stop the entries from being read\n");
+        }
+        // S4: the same files as a record from a bundle: a record that is there is not touched, an install of the update writes the same record
+        {
+            g_mark = fails;
+            serve(OFFICIAL_INDEX, index_json(v));
+            serve_ent(v[0], A2);
+            TEnv e;
+            e.ram.dirs.insert("/SD/cores"); e.ram.dirs.insert("/SD/cores/old");
+            e.ram.put(cor_path("SD", "old"), A1);
+            e.ram.put(rec_path("SD", "old"), want);                                             // what the release bundle carries
+            RegClient rc(e);
+            CHECK(rc.load() == RCR_OK && rc.row(row_of(rc, "old")).mark == RCM_UPDATE && rc.link_step() == RCLK_IDLE && e.ram.reads[cor_path("SD", "old")] == 0);
+            RcOutcome o;
+            CHECK(rc.install(row_of(rc, "old"), &o) == RCR_OK && e.ram.files[cor_path("SD", "old")] == A2 && rc.row(row_of(rc, "old")).mark == RCM_INSTALLED);
+            CHECK(std::string(e.ram.files[rec_path("SD", "old")].begin(), e.ram.files[rec_path("SD", "old")].end()) == want);
+            PASS("T512 S4 PASS: a core with the record of a bundle shows installed 0.1.0 and an update without any file being read; U installs 0.2.0 and the record stays the same\n");
+        }
+    }
+}
+
 int main(int argc, char **argv)
 {
+    test_use_part_50t();                  // T53 F4: no part until a test names it
     if (argc < 2) { printf("usage: test_regclient FIXDIR\n"); return 2; }
     fix = argv[1];
     A1 = slurp(fix + "/a1.cor"); A2 = slurp(fix + "/a2.cor"); HK = slurp(fix + "/hooks.cor"); HOSTBIN = slurp(fix + "/host.bin");
@@ -1612,7 +1733,7 @@ int main(int argc, char **argv)
             TEnv e;
             e.ram.dirs.insert("/SD/cores");
             e.ram.put(cor_path("SD", "big"), BIGX);
-            e.ram.put(cor_path("SD", "older"), A1);                                                            // another version: not compared at all
+            e.ram.put(cor_path("SD", "older"), HK);                                                            // a size the entry has no file of (T512: size first): not read at all
             int linked;
             {
                 RegClient rc(e);
@@ -1635,7 +1756,7 @@ int main(int argc, char **argv)
                 steps(rc, &linked);
                 CHECK(e.ram.reads[cor_path("SD", "big")] == 2 * first);
             }
-            PASS("T347 S12 PASS: same version and size, other bytes: no record; the file is read once (reads counted), not again by the next F5, again when its date changes; another version is not read\n");
+            PASS("T347 S12 PASS: same version and size, other bytes: no record; the file is read once (reads counted), not again by the next F5, again when its date changes; a file of another size is not read\n");
         }
         // S13: the person leaves, installs, or the rows are made again while a file is compared; the file changes under it: nothing is lost, no wrong record
         {
@@ -1686,6 +1807,8 @@ int main(int argc, char **argv)
             PASS("T347 S13 PASS: leaving, an install and a refresh in the middle end the comparison and write nothing; a file whose date changed under it gets no record and is compared again; a record that is there stays\n");
         }
     }
+
+    t512();
 
     printf("test_regclient: %d checks, %d failed\n", checks, fails);
     return fails != 0;

@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include "fw_part.h"
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -577,6 +578,7 @@ static void t_confirm()
 
 int main(int argc, char **argv)
 {
+    test_use_part_50t();                  // T53 F4: no part until a test names it
     if (argc < 2) { printf("usage: test_fwrestore <dir>\n"); return 2; }
     dir = argv[1];
     load_facts();

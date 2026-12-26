@@ -61,8 +61,10 @@ host/sd_phy.vhd
 host/sd_stream.vhd
 host/tmds_rep.v
 host/top.v
+host/dna.v
 host/trng.v
 host/trng.xdc
+host/trng_place.tcl
 host/trx_gain.v
 host/trx_tone.v
 host/ui_buttons.v

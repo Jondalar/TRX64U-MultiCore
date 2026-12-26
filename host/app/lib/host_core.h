@@ -289,6 +289,7 @@ bool hc_lock_flash(const char **why);
 // the loop (hc_lazy_step). The state is the core's; the icon (a picture) is the screen's cache: the core says when the icon of an entry is due.
 enum EState { ES_UNKNOWN, ES_OK, ES_CHANGED, ES_MISSING, ES_BAD, ES_PARTIAL, ES_FWBAD };
 EState hc_est(int i);
+int hc_ewhy(int i);                                       // T53 S9: cfw_result_t of an ES_FWBAD entry (CFW_OK for any other state)
 const CorInfo &hc_einfo(int i);
 bool hc_efull(int i);                                    // T115: the entry is a .cfw full firmware or a large .cor (T284: a 0.3.x partial is ES_PARTIAL)
 bool hc_ecfg_ok(int i);                                  // T223 D4: the entry takes configs and the rescue start (all but a .cfw/.ue2); T271: a .cfw/.ue2 that a registered patch fits takes the overlay too

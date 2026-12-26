@@ -355,6 +355,88 @@ bool sha_ok(const char *s)
     return true;
 }
 
+int hexv(char c)
+{
+    return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+}
+
+// T512 D2: the "older" list of an entry: [{"version": .., "size": n, "sha256": ".."}, ...]. The rows that are whole (a size and 64 lower case hex digits) are kept, the first
+// RC_OLDER of them; the rest is read past. False only when the text is not JSON; a list of another shape is skipped, an earlier file is a hint and never an error.
+bool js_older(Js &j, RcOlder *out, int *n)
+{
+    *n = 0;
+    ws(j);
+    if (j.p >= j.e || *j.p != '[') {
+        return js_skip(j);
+    }
+    j.p++;
+    ws(j);
+    while (j.p < j.e && *j.p != ']') {
+        if (*j.p != '{') {
+            if (!js_skip(j)) {
+                return false;
+            }
+        } else {
+            j.p++;
+            uint32_t size = 0;
+            char sha[65] = "";
+            bool has_size = false, has_sha = false;
+            ws(j);
+            while (j.p < j.e && *j.p != '}') {
+                char k[12];
+                bool over;
+                if (!js_str(j, k, sizeof(k), &over)) {
+                    return false;
+                }
+                ws(j);
+                if (j.p >= j.e || *j.p++ != ':') {
+                    return false;
+                }
+                bool ok;
+                if (!strcmp(k, "size") && !over) {
+                    has_size = js_uint(j, &size);
+                    ok = has_size || js_skip(j);
+                } else if (!strcmp(k, "sha256") && !over) {
+                    const bool str = js_str(j, sha, sizeof(sha), &over);
+                    has_sha = str && !over;
+                    ok = str || js_skip(j);
+                } else {
+                    ok = js_skip(j);
+                }
+                if (!ok) {
+                    return false;
+                }
+                ws(j);
+                if (j.p < j.e && *j.p == ',') {
+                    j.p++;
+                    ws(j);
+                }
+            }
+            if (j.p >= j.e) {
+                return false;
+            }
+            j.p++;                                                    // '}'
+            if (has_size && has_sha && size > 0 && sha_ok(sha) && *n < RC_OLDER) {
+                out[*n].size = size;
+                for (int i = 0; i < 32; i++) {
+                    out[*n].sha[i] = (uint8_t)(hexv(sha[2 * i]) << 4 | hexv(sha[2 * i + 1]));
+                }
+                (*n)++;
+            }
+        }
+        ws(j);
+        if (j.p < j.e && *j.p == ',') {
+            j.p++;
+            ws(j);
+        }
+    }
+    if (j.p >= j.e) {
+        return false;
+    }
+    j.p++;                                                            // ']'
+    return true;
+}
+
 }  // namespace
 
 void RegClient::skipped(int src, const char *id, const char *why)
@@ -428,6 +510,8 @@ int RegClient::parse_index(int src, const char *text, int n, const char *part)
                 e.src = src;
                 e.listed = RCL_STABLE;
                 char kind[8] = "", listed[8] = "", idc[12] = "", why[RC_WHY] = "";
+                RcOlder oldr[RC_OLDER];
+                int nold = 0;
                 bool has_size = false, has_ver = false, has_url = false, has_sha = false, has_name = false, has_kind = false;
                 ws(j);
                 while (j.p < j.e && *j.p != '}') {
@@ -463,6 +547,8 @@ int RegClient::parse_index(int src, const char *text, int n, const char *part)
                         has_sha = true;
                     } else if (!strcmp(k, "idcode")) {
                         ok = js_str(j, idc, sizeof(idc), &cut);
+                    } else if (!strcmp(k, "older")) {                          // T512 D2: earlier files; every reader before it skips the key
+                        ok = js_older(j, oldr, &nold);
                     } else if (!strcmp(k, "size")) {
                         ok = js_uint(j, &e.size);
                         has_size = true;
@@ -530,6 +616,13 @@ int RegClient::parse_index(int src, const char *text, int n, const char *part)
                     e.kind = !strcmp(kind, "host") ? RCK_HOST : RCK_CORE;
                     e.listed = !strcmp(listed, "hidden") ? RCL_HIDDEN : !strcmp(listed, "test") ? RCL_TEST : RCL_STABLE;
                     e.idcode = idc[0] ? (uint32_t)strtoul(idc, 0, 16) : 0;
+                    if (nold > 0 && e.kind == RCK_CORE && !old_) {
+                        old_ = (RcOlder *)calloc((size_t)RC_ENTRIES * RC_OLDER, sizeof(RcOlder));
+                    }
+                    e.nolder = (e.kind == RCK_CORE && old_) ? nold : 0;
+                    if (e.nolder) {
+                        memcpy(&old_[nent_ * RC_OLDER], oldr, (size_t)nold * sizeof(RcOlder));
+                    }
                     ent_[nent_++] = e;
                     taken++;
                 }
@@ -677,7 +770,7 @@ int cmp_path(const char *a, const char *b) { return strcasecmp(a, b); }
 
 RegClient::RegClient(RcEnv &env)
     : env_(env), nsrc_(0), nent_(0), nrows_(0), nskip_(0), nloose_(0), prog_(0), prog_ctx_(0), aprog_(0), aprog_ctx_(0), batch_(false), watch_(0), read_(0),
-      read_utc_(0), wstep_(0), sess_in_(false), link_(0)
+      read_utc_(0), wstep_(0), sess_in_(false), link_(0), old_(0)
 {
     iwhy_[0] = 0;
     memset(src_, 0, sizeof(src_));
@@ -796,6 +889,9 @@ RcResult RegClient::source_remove(int i)
             continue;
         }
         ent_[w] = ent_[k];
+        if (old_ && w != k) {
+            memcpy(&old_[w * RC_OLDER], &old_[k * RC_OLDER], RC_OLDER * sizeof(RcOlder));
+        }
         if (ent_[w].src > drop) {
             ent_[w].src--;
         }
@@ -1002,6 +1098,7 @@ RegClient::~RegClient()
 {
     link_stop();
     free(link_);
+    free(old_);
     https_close_all();                                              // T331 P1 (#447): F5 closes: the kept TLS connections end
     read_free(read_);
 }
@@ -1583,6 +1680,19 @@ void RegClient::list_loose()
     }
 }
 
+// The row of an installed core whose record names the source `owner`
+static void bind_row(RcRow &r, const RcEntry &e, int owner, const RcSource &s)
+{
+    copy(r.origin, sizeof(r.origin), s.name);
+    if (owner != e.src) {
+        r.mark = RCM_NONE;                                               // S22: the id belongs to another source
+        r.flags |= RCF_OTHER_SOURCE;
+        return;
+    }
+    const int c = r.installed[0] ? semver_cmp(e.version, r.installed) : SEMVER_NONE;
+    r.mark = c == 1 || (c == SEMVER_NONE && strcmp(e.version, r.installed)) ? RCM_UPDATE : RCM_INSTALLED;
+}
+
 void RegClient::refresh()
 {
     link_stop();                                                        // T347 D9: a comparison in flight ends with anything that changes rows or files
@@ -1636,19 +1746,12 @@ void RegClient::refresh()
                 }
             }
             if (owner >= 0) {                                            // Alex 2026-12-18: the Registry cell of an installed core is its origin, "-" when it has no record
-                copy(r.origin, sizeof(r.origin), src_[owner].name);
+                bind_row(r, e, owner, src_[owner]);
             } else if (url[0]) {
                 copy(r.origin, sizeof(r.origin), rname[0] ? rname : url);
             }
             if (owner < 0) {
                 r.mark = RCM_NOSOURCE;                                   // no record, or a source that is not in the list any more (T328 D18)
-            } else if (owner != e.src) {
-                r.mark = RCM_NONE;                                       // S22: the id belongs to another source
-                r.flags |= RCF_OTHER_SOURCE;
-            } else {
-                int c = r.installed[0] ? semver_cmp(e.version, r.installed) : SEMVER_NONE;
-                bool newer = c == 1 || (c == SEMVER_NONE && strcmp(e.version, r.installed));
-                r.mark = newer ? RCM_UPDATE : RCM_INSTALLED;
             }
         }
         nrows_++;
@@ -1677,7 +1780,36 @@ void RegClient::refresh()
     }
 }
 
-// ---- T347 D9: the link of a core that came another way ----------------------------------------------------------------------------------------------
+// ---- T347 D9, T512 D3: the link of a core that came another way ---------------------------------------------------------------------------------------
+
+// Does a file of this size exist among the entry's: the file it names now, or one of the earlier files its index lists (T512 D2)?
+bool RegClient::size_known(int ent, uint64_t size) const
+{
+    if (size == ent_[ent].size) {
+        return true;
+    }
+    for (int k = 0; k < ent_[ent].nolder && old_; k++) {
+        if (old_[ent * RC_OLDER + k].size == size) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Is this file (size, SHA-256) the entry's file now, or one of its earlier files?
+bool RegClient::known_file(int ent, uint64_t size, const char *hex, const uint8_t dig[32]) const
+{
+    if (size == ent_[ent].size && !strcmp(hex, ent_[ent].sha256)) {
+        return true;
+    }
+    for (int k = 0; k < ent_[ent].nolder && old_; k++) {
+        const RcOlder &o = old_[ent * RC_OLDER + k];
+        if (o.size == size && !memcmp(o.sha, dig, 32)) {
+            return true;
+        }
+    }
+    return false;
+}
 
 void RegClient::link_stop()
 {
@@ -1713,9 +1845,6 @@ int RegClient::link_step()
                 continue;
             }
             const RcEntry &e = ent_[r.entry];
-            if (strcmp(e.version, r.installed) && semver_cmp(e.version, r.installed) != 0) {
-                continue;                                              // another version: the index names one, an older core cannot be compared (T347 section 4)
-            }
             char cor[FO_PATH_MAX], rec[FO_PATH_MAX], text[RC_URL_MAX + 96];
             char cdir[RC_CDIR_MAX];
             cores_dir(r.medium, e.id, cdir, sizeof(cdir));
@@ -1723,8 +1852,8 @@ int RegClient::link_step()
             snprintf(rec, sizeof(rec), "%s/%s/%s.source", cdir, e.id, e.id);
             uint64_t size = 0;
             uint32_t mtime = 0;
-            if (!env_.file_date(cor, &size, &mtime) || size != e.size || env_.link_seen(cor, size, mtime) || read_text(fs, rec, text, sizeof(text)) > 0) {
-                continue;                                              // another size, compared before, or a record that names a source this list does not hold: the person's, left alone
+            if (!env_.file_date(cor, &size, &mtime) || !size_known(r.entry, size) || env_.link_seen(cor, size, mtime) || read_text(fs, rec, text, sizeof(text)) > 0) {
+                continue;                                              // a size no file of the entry has (nothing is read), compared before, or a record that names a source this list does not hold: the person's, left alone
             }
             void *h = fs.open_read(cor);
             uint8_t *buf = h ? (uint8_t *)malloc(4096) : 0;
@@ -1751,7 +1880,6 @@ int RegClient::link_step()
         link_stop();                                                    // the rows were made again under it
         return RCLK_WORK;
     }
-    const RcEntry &e = ent_[L.ent];
     int r = 1;
     for (uint32_t got = 0; got < RC_LINK_SLICE && r > 0; got += (uint32_t)r) {
         r = fs.read(L.h, L.buf, 4096);
@@ -1774,7 +1902,7 @@ int RegClient::link_step()
     const uint64_t size = L.size;
     const uint32_t mtime = L.mtime;
     const int ent = L.ent;
-    const bool whole = r == 0 && L.done == e.size && !strcmp(hex, e.sha256);
+    const bool whole = r == 0 && L.done == L.size && known_file(L.ent, L.size, hex, dig);
     link_stop();
     uint64_t size2 = 0;
     uint32_t mtime2 = 0;
@@ -1796,9 +1924,14 @@ int RegClient::link_step()
         return RCLK_WORK;
     }
     char l[200];
-    snprintf(l, sizeof(l), "registry: %s %s is the file of %s: source record written (bound)", en.id, en.version, src_[en.src].name);
+    snprintf(l, sizeof(l), "registry: %s is a file of %s: source record written (bound)", en.id, src_[en.src].name);
     env_.log(l);
-    refresh();
+    for (int i = 0; i < nrows_; i++) {                                  // only the rows of this core: refresh() reads the card for every entry, and a card can hold a whole release without records
+        RcRow &row = rows_[i];
+        if (row.entry >= 0 && ent_[row.entry].kind == RCK_CORE && (row.flags & RCF_INSTALLED) && !strcasecmp(ent_[row.entry].id, en.id)) {
+            bind_row(row, ent_[row.entry], en.src, src_[en.src]);
+        }
+    }
     return RCLK_LINKED;
 }
 

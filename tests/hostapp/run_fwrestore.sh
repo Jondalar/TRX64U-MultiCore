@@ -53,7 +53,7 @@ fwr_mutant_h() {   # name, header name (in $H), sed expression: the header comes
 }
 # who may be restored (P2)
 fwr_mutant fwr_any_firmware fwrestore.cc 's/case FWK_FIRMWARE: return known != 0;/case FWK_FIRMWARE: return true;/'
-fwr_mutant fwr_backup_other_chip fwrestore.cc 's/case FWK_BACKUP_COR: return chip \&\& !strcmp(p.flash_id, chip);/case FWK_BACKUP_COR: return true;/'
+fwr_mutant fwr_backup_other_chip fwrestore.cc 's/case FWK_BACKUP_COR: return chip \&\& !strcmp(p.flash_id, chip) \&\& FW_APP_ADDR \&\& p.flash_app == FW_APP_ADDR;/case FWK_BACKUP_COR: return true;/'
 fwr_mutant fwr_foreign_cor fwrestore.cc 's/case FWK_FIRMWARE: return known != 0;/case FWK_FIRMWARE: return known != 0; case FWK_FOREIGN_COR: return true;/'
 fwr_mutant fwr_our_cor fwrestore.cc 's/case FWK_FIRMWARE: return known != 0;/case FWK_FIRMWARE: return known != 0; case FWK_OUR_COR: return true;/'
 # the check before the first erase (P3)

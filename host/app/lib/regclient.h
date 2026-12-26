@@ -40,6 +40,7 @@
 #define RC_FILE_MAX    56          // a file name RcEnv::files hands over (hostfs.h HostDirEntry::name)
 #define RC_PARTS       16          // the .txu.part files of one medium's txu folder load() cleans in one go
 #define RC_LINK_SLICE  16384       // T347 D9: bytes of a file one link_step reads
+#define RC_OLDER       8           // T512 D2: earlier files of one entry kept (size and SHA-256 of each, from the entry's "older" list; more are ignored)
 #define RC_TRIES       4           // T239.4.2 D13: a download that breaks off is resumed at most 3 times after the first try
 
 #define RC_KEEP_MAX      (128 * 1024)                // the biggest kept file read back
@@ -98,6 +99,11 @@ struct RcEnv {
     virtual void link_remember(const char *path, uint64_t size, uint32_t mtime) { (void)path; (void)size; (void)mtime; }              // ... kept by the host while it runs: the client lives only while F5 is up
 };
 
+struct RcOlder {                   // T512 D2: an earlier file of an entry (the index lists it as "older": version, size, sha256)
+    uint32_t size;
+    uint8_t sha[32];               // the SHA-256 as bytes
+};
+
 struct RcEntry {
     char id[RC_ID_MAX];
     char name[RC_NAME_MAX];
@@ -109,6 +115,7 @@ struct RcEntry {
     char sha256[65];               // lower case hex
     uint32_t idcode;               // 0 when the entry has none
     int src;                       // index into the source list
+    int nolder;                    // T512 D2: how many earlier files the entry names (RegClient::older, 0 to RC_OLDER)
 };
 
 struct RcRow {
@@ -259,6 +266,7 @@ public:
     int count() const { return nrows_; }
     const RcRow &row(int i) const { return rows_[i]; }
     const RcEntry &entry(int e) const { return ent_[e]; }
+    const RcOlder &older(int e, int k) const { return old_[e * RC_OLDER + k]; }   // k < entry(e).nolder
     const RcEntry &entry_of(int row) const { return ent_[rows_[row].entry]; }          // only for a row with an entry (has_entry)
     bool has_entry(int row) const { return rows_[row].entry >= 0; }                       // false: an installed core no index lists (T328 D19)
     const RcLoose &loose_of(int row) const { return loose_[rows_[row].loose]; }           // only for a row without an entry
@@ -275,8 +283,8 @@ public:
     RcResult install_host(int row, RcOutcome *o);                           // a host entry: downloaded to <home>/txu/, checked, o->path is the .txu for the existing update flow (S24)
     void set_progress(int (*cb)(void *ctx, uint32_t done, uint32_t total), void *ctx) { prog_ = cb; prog_ctx_ = ctx; }   // called per chunk with the bytes so far and the entry's size (S33); non-zero cancels the download and leaves no .part
 
-    // ---- T347 D9: a core that came by ZIP, package or FTP has no source record; one whose id is in an index with that entry's size and version is compared with it ------------------
-    // One slice (RC_LINK_SLICE bytes) of the SHA-256 of the next such core per call, the screen calls it when no key is near. When the file is the entry's the record is written (as install writes
+    // ---- T347 D9, T512 D3: a core that came by ZIP, package, FTP or by hand has no source record; one whose id is in an index and whose size is the entry's, or one of the earlier files it names, is compared with it ----
+    // One slice (RC_LINK_SLICE bytes) of the SHA-256 of the next such core per call, the screen calls it when no key is near. When the file is the entry's, or one of its earlier files (same size and SHA-256), the record is written (as install writes
     // it) and the rows are made again: RCLK_LINKED. A file that is not the entry's is remembered by its size and date (RcEnv::link_seen) and not read again. RCLK_WORK: more to do, RCLK_IDLE: nothing.
     // Any action, refresh() and the destructor end the comparison in flight; nothing is written for a file that changed meanwhile.
     int link_step();
@@ -313,6 +321,9 @@ private:
     void clean_cut();
     static int watch_cb(void *ctx, int what, const char *host, int64_t n);
     struct RcLink *link_;          // T347 D9: the comparison in flight (heap, made at the first step)
+    RcOlder *old_;                 // T512 D2: RC_OLDER rows per entry, heap, made when an index names an earlier file
+    bool size_known(int ent, uint64_t size) const;
+    bool known_file(int ent, uint64_t size, const char *hex, const uint8_t dig[32]) const;
     void link_stop();
     void load_sources();
     bool save_sources();

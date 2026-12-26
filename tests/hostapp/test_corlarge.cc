@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <vector>
+#include "fw_part.h"
 
 typedef std::vector<uint8_t> Buf;
 
@@ -171,7 +172,7 @@ int main(int argc, char **argv)
             CHECK(cfw_probe(cor, cfw_host_idcode(), ci) == CFW_ERR_NO_PART && strstr(cfw_result_str(CFW_ERR_NO_PART), "not a supported part"));
             CHECK(cfw_probe(g, cfw_host_idcode(), ci) == CFW_ERR_NO_PART && cfw_probe(b100, cfw_host_idcode(), ci) == CFW_ERR_NO_PART);
         }
-        cfw_set_caps_source(0);
+        test_use_part_50t();
         CHECK(cfw_host_idcode() == CFW_IDCODE_XC7A50T);          // no source set: the 50T of the host tests
     }
 

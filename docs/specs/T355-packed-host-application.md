@@ -4,6 +4,7 @@
 **Repo:** TRX64U-MultiCore (host application, packing tools, CI).
 **Number:** T355.
 **Origin:** Alex, 2026-12-23 (translated): "Does the host app have to fit into Gideon's limit?" and, after the answer: "We have time. Then start lz4 in parallel now. How fast it is we have to measure. So speed vs space." Issue #497.
+**Decision (Alex, 2026-12-25):** "Then we pack the app." (translated) The application is packed in release 0.4.0, together with the web page (T360), which needs the room on the XC7A100T.
 **Depends on:** nothing. T352 (network drives) needs the room.
 **Milestone:** release 0.4.0.
 

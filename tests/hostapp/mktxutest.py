@@ -5,7 +5,7 @@
 
 Files: both.txu (host + app), app_only.txu, host_only.txu, newkey.txu (host with another key), iface_bad.txu / iface_fixed.txu (the S3 pair: the app needs
 interface 2 / 1), host_iface2.txu (a host that provides interface 2), plus broken ones: crc.txu, trailing.txu, payload.txu (a flipped payload bit),
-idcode100t.txu, keymismatch.txu (header host key differs from the bitstream's), badrecord.txu, foreign_origin.txu; vendor-like files that are not a .txu:
+idcode100t.txu, part100t.txu (a package for the 100T), keymismatch.txu (header host key differs from the bitstream's), badrecord.txu, foreign_origin.txu; vendor-like files that are not a .txu:
 not_txu.cfw, not_txu.ue2; and facts.txt (key value lines).
 T239.4.2 D9, the member: registry.bin (a made-up registry app: a U2a3Header that names registry 1.0, needs base 4.0 and reghost 1.0, then bytes), member.txu
 (both parts and it), member_other_version.txu (the same for version main-99999999), member_bad_sha.txu (a flipped bit of the member's bytes),
@@ -82,7 +82,8 @@ def main(out):
     b[m["parts"][0]["off"] + 40] ^= 1                                  # a bit of the host part
     w("payload_host.txu", bytes(b))
     C.IDCODE_XC7A50T = 0x03631093                                      # the packer refuses a 100T; this file is made around it
-    w("idcode100t.txu", X.pack(TC.full_bit(idcode=0x03631093, frames=3000), app, ver, com))
+    w("idcode100t.txu", X.pack(TC.full_bit(idcode=0x03631093, frames=3000), None, ver, com))   # a 100T bitstream alone: the host's part check refuses it (host part only: the package's part follows the bitstream)
+    w("part100t.txu", X.pack(TC.full_bit(idcode=0x03631093, frames=3000), app, ver, com))     # T53 8.4 P2: a package for the 100T (the application at 0x3C0000)
     C.IDCODE_XC7A50T = 0x0362C093
     b = bytearray(both)
     struct.pack_into("<I", b, 12, 0xDEADBEEF)                          # the header names a key the bitstream does not carry

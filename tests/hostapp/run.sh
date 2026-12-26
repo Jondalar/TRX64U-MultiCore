@@ -48,19 +48,15 @@ open(t + "/large.cor", "wb").write(pk())
 open(t + "/large_backup.cor", "wb").write(pk(origin="backup", flash_id="Winbond W25Q128"))   # T304 D3: a stock firmware as a large .cor (the config overlay's defaults row)
 open(t + "/large_foreign.cor", "wb").write(pk(origin="foreign"))
 open(t + "/large_gbl4.cor", "wb").write(pk(bit=TC.full_bit(axss=None)))
-C.IDCODE_XC7A50T = 0x03631093                                 # the packer refuses a 100T; this file is made around it
-open(t + "/large100t.cor", "wb").write(pk(bit=TC.full_bit(idcode=0x03631093)))
-C.IDCODE_XC7A50T = 0x0362C093
+open(t + "/large100t.cor", "wb").write(pk(bit=TC.full_bit(idcode=0x03631093), fpga="xc7a100t"))   # T53 P4: a .cor for the 100T (the packer takes the part by --fpga)
 def hand(m_over, bit2):
     m, r = C.parse(pk(bit=bit2))
     m.update(m_over)
     body = C.rec(1, json.dumps(m, sort_keys=True, separators=(",", ":")).encode()) + C.rec(3, r[3]) + C.rec(4, r[4]) + C.rec(5, r[5])
     return C.MAGIC + struct.pack("<I", len(body)) + body
 open(t + "/large_idm.cor", "wb").write(hand({"idcode": "03631093"}, bit))                # manifest 100T, bitstream 50T
-C.IDCODE_XC7A50T = 0x03631093
 b100 = TC.full_bit(idcode=0x03631093)
-m100, r100 = C.parse(pk(bit=b100))
-C.IDCODE_XC7A50T = 0x0362C093
+m100, r100 = C.parse(pk(bit=b100, fpga="xc7a100t"))
 m100["idcode"] = "0362c093"                                  # manifest says 50T, the bitstream is the 100T's
 body = C.rec(1, json.dumps(m100, sort_keys=True, separators=(",", ":")).encode()) + C.rec(3, r100[3]) + C.rec(4, r100[4]) + C.rec(5, r100[5])
 open(t + "/large_bit100.cor", "wb").write(C.MAGIC + struct.pack("<I", len(body)) + body)
@@ -860,6 +856,10 @@ cc_block faststart t_faststart
 t_trng() { bash "$ROOT/tests/hostapp/run_trng.sh" "$T"; }
 cc_block trng t_trng
 
+# T53 8.1 D3, D4: the texts of F8 tab 1's Board box and the report line (run_boardinfo.sh)
+t_boardinfo() { bash "$ROOT/tests/hostapp/run_boardinfo.sh" "$T"; }
+cc_block boardinfo t_boardinfo
+
 # T304: the settings seesaw of the stock firmwares: the config sectors saved as the last one's file, the new one's file written in, over power cuts (run_cfgseesaw.sh)
 t_cfgseesaw() { bash "$ROOT/tests/hostapp/run_cfgseesaw.sh" "$T"; }
 cc_block cfgseesaw t_cfgseesaw
@@ -871,6 +871,10 @@ cc_block hostjobs t_hostjobs
 # T197 P3 / S3: Unzip in the File Browser: the job over the loader of coreapp/src and the Mac build of unzip + miniz (run_hostzip.sh)
 t_hostzip() { bash "$ROOT/tests/hostapp/run_hostzip.sh" "$T/hostzip"; }
 cc_block hostzip t_hostzip
+# T53 S6, S7: the flash regions by FPGA part and the writers over them
+t_flashregion() { bash "$ROOT/tests/hostapp/run_flashregion.sh" "$T/flashregion"; }
+cc_block flashregion t_flashregion
+
 # T239.4.2: the registry client on a RAM disk with a fake https (run_regclient.sh); the controls are S17's SHA-256 compare and S15's core folder
 t_regclient() { bash "$ROOT/tests/hostapp/run_regclient.sh" "$T/regclient"; }
 cc_block regclient t_regclient
@@ -930,7 +934,7 @@ cc_block wifireply t_wifireply
 RPT_SRCS=(hostreport.cc hostreport_live.cc bugreport.cc webui.cc)
 rpt_build() {   # dir (holds the sources, mutated or not), out
   c++ -std=gnu++11 -w -DWEBUI_NO_BOARD=1 -DVIDEOMODE_NO_BOARD=1 -I"$1" -I"$H" -I"$HB" -I"$ROOT/app/video" -o "$2" "$ROOT/tests/hostapp/test_report.cc" \
-    "$1/hostreport.cc" "$1/hostreport_live.cc" "$1/bugreport.cc" "$1/webui.cc" "$H/startfile.cc" "$H/directboot.cc" "$ROOT/app/video/videomode.cc" 2>&1
+    "$1/hostreport.cc" "$1/hostreport_live.cc" "$1/bugreport.cc" "$1/webui.cc" "$H/boardinfo.cc" "$H/startfile.cc" "$H/directboot.cc" "$ROOT/app/video/videomode.cc" 2>&1
 }
 t_rpt_ok() {
   mkdir -p "$T/rpt_ok"
@@ -970,6 +974,37 @@ t_dhcprestart() {
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block dhcprestart t_dhcprestart
+
+# T367: the FTP server resumes an interrupted transfer. ftpd.cc itself, once as the host links it (host-app/software) and once as vendor/gideon has it (the
+# build that is offered upstream, vfs_close without a result), against a fake file system and fake sockets; what it covers: test_ftpresume.cc. ftpd.cc and its
+# headers are copied next to each other first: a quoted include looks beside the including file before the stubs.
+t_ftpresume() {
+  local v s d x
+  for v in host vendor; do
+    if [ "$v" = host ]; then s="$HS"; x=""; else s="$ROOT/vendor/gideon/software"; x="-DVENDOR_VFS"; fi
+    d="$T/ftp_$v"; mkdir -p "$d"
+    cp "$s/network/ftpd.cc" "$s/network/ftpd.h" "$s/network/vfs.h" "$s/network/ftp_format.h" "$d/"
+    c++ -std=gnu++14 -w $x -I"$d" -I"$ROOT/tests/hostapp/ftpstub" -I"$HS/components" -o "$d/t" "$ROOT/tests/hostapp/test_ftpresume.cc" "$d/ftpd.cc" -lpthread 2>&1
+    "$d/t" | grep -v '^Hmm\|^FTPDaemonThread\|^Got:'
+    [ "${PIPESTATUS[0]}" = 0 ] || return 1
+  done
+  return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
+}
+cc_block ftpresume t_ftpresume
+# T367 S16: vfs.cc below it with the real FileManager and a drive in memory, both copies
+t_ftpvfs() {
+  local v s x
+  for v in host vendor; do
+    if [ "$v" = host ]; then s="$HS"; x="-DFM_HOSTED_LOCK"; else s="$ROOT/vendor/gideon/software"; x="-DVENDOR_VFS"; fi
+    c++ -std=gnu++17 -w -DRUNS_ON_PC $x -I"$s/network" -I"$s/filemanager" -I"$s/filesystem" -I"$s/components" -I"$s/infra" -I"$s/system" -I"$s/api" -o "$T/ftpvfs_$v" \
+      "$ROOT/tests/hostapp/test_ftpvfs.cc" "$s/network/vfs.cc" "$s/filemanager/filemanager.cc" "$s/filemanager/path.cc" "$s/filesystem/file_system.cc" \
+      "$s/filesystem/filesystem_root.cc" "$s/filesystem/directory.cc" "$s/filesystem/file.cc" "$s/components/mystring.cc" "$s/components/pattern.cc" -lpthread 2>&1
+    "$T/ftpvfs_$v" | grep '^FAIL\|^test_ftpvfs'
+    [ "${PIPESTATUS[0]}" = 0 ] || return 1
+  done
+  return 0
+}
+cc_block ftpvfs t_ftpvfs
 
 # T164 D1: the zone table's POSIX strings give the real zones' offsets around the EU, US and southern-hemisphere changes.
 TZT="$ROOT/tests/hostapp/test_tz.cc"

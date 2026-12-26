@@ -1,6 +1,6 @@
 # T322 — We know how fast SD and USB can be on this board, where today's time goes, and which change gets the most
 
-**Status:** PROPOSED (2026-12-17, Alex). A research task: the analysis comes first, no code. Research written in §5 (2026-12-17); Alex picks from
+**Status:** IN PROGRESS: the SD part is released in [MultiCore 0.3.8](https://github.com/Jondalar/TRX64U-MultiCore/releases/tag/v0.3.8) (2026-12-25), driver and streaming block, board test passed; USB is not started. Before: PROPOSED (2026-12-17, Alex). A research task: the analysis comes first, no code. Research written in §5 (2026-12-17); Alex picks from
 the ranked list (S4, §5.4). Options 2 and 3 and the write side built on branch `t322-sd-multiblock` (2026-12-23, §5.8): tests green, board test open.
 **Repo:** TRX64U-MultiCore. The host and core app's file access (vendor/gideon software, host/app, coreapp), the gateware of the SD and USB
 paths (host/, vendor/gideon VHDL), and the board's schematic facts.

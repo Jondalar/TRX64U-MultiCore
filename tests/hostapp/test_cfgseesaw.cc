@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include "fw_part.h"
 
 static int fails, checks;
 #define CHECK(c) do { checks++; if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
@@ -223,6 +224,7 @@ static int cut_switch(const char *last, const char *next, int seed)
 
 int main()
 {
+    test_use_part_50t();                  // T53 F4: no part until a test names it
     // the place: the core folder of a .cor (T148), settings/flash_config.bin; beside a .cfw/.ue2 (D4: no core folder), <name>.<ext>.settings.bin (a .cfw and a .ue2 of the
     // same name keep two files); a path with no place has none
     {

@@ -34,7 +34,7 @@ void initialize_usb_hub();                         // usb_hwinit.cc: the hub ove
 // the recovery block the host application reads (guard.h GUARD_BLK_ADDR; the numbers are repeated in guardimg.h and checked against guard.h by guard.cc)
 #define REC_BLK        ((volatile uint32_t *)GUARDIMG_BLK_ADDR)
 #define STAGE_ADDR     0x03000000u
-#define STAGE_MAX      0x001E0000u                    // the application slot: the staging area has room for a good deal more, the boot ROM takes no more
+#define STAGE_MAX      FWR_APP_SLOT_MAX               // the largest application slot of either part: the staging area has room for a good deal more; guardimg_ok() holds the part's own slot
 #define SEARCH_MS      500
 
 enum { M_FLASH_COPY = 1, M_FLASH_NEW, M_SD, M_USB };
@@ -94,7 +94,7 @@ static bool record_matches(uint32_t len, uint32_t crc)
 {
     Flash *fl = get_flash();
     uint8_t pg[256] __attribute__((aligned(4)));
-    if (!fl || !fl->read_page((int)(GUARDIMG_RECORD_ADDR / 256), pg)) {
+    if (!fl || !fl->read_page((int)(guardimg_record_addr() / 256), pg)) {
         return false;
     }
     uint32_t m = guardimg_le32(pg), l = guardimg_le32(pg + 4), c = guardimg_le32(pg + 8), k = guardimg_le32(pg + 12);
@@ -176,6 +176,7 @@ static void search(void)
 
 extern "C" void ultimate_main(void *)
 {
+    fw_caps_source_ref() = getFpgaCapabilities;       // the slot and the record's place are the running part's (flashregion.h)
     puts("\n*** TRX64 host recovery program ***");
     puts("The application in the flash is not the host's own. Looking for it: the copy in the flash, then hostrecovery.bin on the SD card and the USB sticks.");
     Flash *fl = get_flash();

@@ -1,0 +1,2647 @@
+{
+  "amiga1200.cor": [
+    {
+      "key": "Kickstart file (at reload)",
+      "label": "Kickstart file",
+      "values": [
+        "Auto (3.1 first)",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Chip RAM (at next reset)",
+      "label": "Chip RAM",
+      "values": [
+        "512K",
+        "1M",
+        "1.5M",
+        "2M"
+      ],
+      "default": 3,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Slow RAM (at next reset)",
+      "label": "Slow RAM",
+      "values": [
+        "None",
+        "512K",
+        "1M",
+        "1.5M"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Fast RAM (at next reset)",
+      "label": "Fast RAM",
+      "values": [
+        "None",
+        "2M",
+        "4M",
+        "5.5M",
+        "32M (Zorro III)"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Chipset (at next reset)",
+      "label": "Chipset",
+      "values": [
+        "OCS",
+        "ECS",
+        "AGA"
+      ],
+      "default": 2,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "System Mode",
+      "label": null,
+      "values": [
+        "PAL",
+        "NTSC"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Floppy drives (at next reset)",
+      "label": "Floppy drives",
+      "values": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "default": 1,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Floppy write protect (next reset)",
+      "label": "Floppy write protect",
+      "values": [
+        "No",
+        "Yes"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Real-time clock (at next reset)",
+      "label": "Real-time clock",
+      "values": [
+        "Off",
+        "On"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Joystick ports",
+      "label": null,
+      "values": [
+        "Normal",
+        "Swapped"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Interlace",
+      "label": null,
+      "values": [
+        "Off",
+        "Weave",
+        "Weave + motion fix"
+      ],
+      "default": 2,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "LED Load Indicator",
+      "label": null,
+      "values": [
+        "On",
+        "Off"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Mouse Sensitivity",
+      "label": "Mouse sensitivity",
+      "values": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "default": 7,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Mouse Acceleration",
+      "label": "Mouse acceleration",
+      "values": [
+        "Off",
+        "Adaptive"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Map port 2 to USB controller",
+      "label": null,
+      "values": [
+        "Off",
+        "On"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Port 2 acts as",
+      "label": null,
+      "values": [
+        "Joystick 1 button",
+        "Joystick 2 buttons",
+        "CD32 gamepad"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    }
+  ],
+  "trx64u.cor": [
+    {
+      "key": "Freeze mode",
+      "label": null,
+      "values": [
+        "Whole machine",
+        "CPU only"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Drive",
+      "label": "Drive enable",
+      "values": [
+        "Disabled",
+        "Enabled"
+      ],
+      "default": 1,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Drive Bus ID",
+      "label": "Drive bus ID",
+      "values": [
+        "8",
+        "9",
+        "10",
+        "11"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Disk swap delay",
+      "label": null,
+      "values": [
+        "100 ms",
+        "200 ms",
+        "300 ms",
+        "400 ms",
+        "500 ms",
+        "600 ms",
+        "700 ms",
+        "800 ms",
+        "900 ms",
+        "1000 ms"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "System Mode",
+      "label": "System mode",
+      "values": [
+        "PAL",
+        "NTSC",
+        "PAL-60",
+        "NTSC-50"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "HDMI Scan Resolution",
+      "label": "HDMI scan resolution",
+      "values": [
+        "Auto",
+        "SD (480p/576p)",
+        "HD (720p)",
+        "FullHD (1080p)",
+        "PC 800 x 600",
+        "PC 1024 x 768",
+        "PC 1280 x 1024"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "HDMI Scan lines",
+      "label": "HDMI scan lines",
+      "values": [
+        "Disabled",
+        "Enabled"
+      ],
+      "default": 1,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Analog Video Mode",
+      "label": "Analog video mode",
+      "values": [
+        "CVBS + SVideo",
+        "RGB"
+      ],
+      "default": 1,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Vol Master",
+      "label": "Volume",
+      "values": [
+        "Off",
+        "-42 dB",
+        "-36 dB",
+        "-30 dB",
+        "-27 dB",
+        "-24 dB",
+        "-18 dB",
+        "-17 dB",
+        "-16 dB",
+        "-15 dB",
+        "-14 dB",
+        "-13 dB",
+        "-12 dB",
+        "-11 dB",
+        "-10 dB",
+        "-9 dB",
+        "-8 dB",
+        "-7 dB",
+        "-6 dB",
+        "-5 dB",
+        "-4 dB",
+        "-3 dB",
+        "-2 dB",
+        "-1 dB",
+        "0 dB",
+        "+1 dB",
+        "+2 dB",
+        "+3 dB",
+        "+4 dB",
+        "+5 dB",
+        "+6 dB"
+      ],
+      "default": 24,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Vol UltiSid 1",
+      "label": "reDIP:SID 1",
+      "values": [
+        "Off",
+        "-42 dB",
+        "-36 dB",
+        "-30 dB",
+        "-27 dB",
+        "-24 dB",
+        "-18 dB",
+        "-17 dB",
+        "-16 dB",
+        "-15 dB",
+        "-14 dB",
+        "-13 dB",
+        "-12 dB",
+        "-11 dB",
+        "-10 dB",
+        "-9 dB",
+        "-8 dB",
+        "-7 dB",
+        "-6 dB",
+        "-5 dB",
+        "-4 dB",
+        "-3 dB",
+        "-2 dB",
+        "-1 dB",
+        "0 dB",
+        "+1 dB",
+        "+2 dB",
+        "+3 dB",
+        "+4 dB",
+        "+5 dB",
+        "+6 dB"
+      ],
+      "default": 24,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Vol UltiSid 2",
+      "label": "reDIP:SID 2",
+      "values": [
+        "Off",
+        "-42 dB",
+        "-36 dB",
+        "-30 dB",
+        "-27 dB",
+        "-24 dB",
+        "-18 dB",
+        "-17 dB",
+        "-16 dB",
+        "-15 dB",
+        "-14 dB",
+        "-13 dB",
+        "-12 dB",
+        "-11 dB",
+        "-10 dB",
+        "-9 dB",
+        "-8 dB",
+        "-7 dB",
+        "-6 dB",
+        "-5 dB",
+        "-4 dB",
+        "-3 dB",
+        "-2 dB",
+        "-1 dB",
+        "0 dB",
+        "+1 dB",
+        "+2 dB",
+        "+3 dB",
+        "+4 dB",
+        "+5 dB",
+        "+6 dB"
+      ],
+      "default": 24,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Vol Socket 1",
+      "label": "Socket 1",
+      "values": [
+        "Off",
+        "-42 dB",
+        "-36 dB",
+        "-30 dB",
+        "-27 dB",
+        "-24 dB",
+        "-18 dB",
+        "-17 dB",
+        "-16 dB",
+        "-15 dB",
+        "-14 dB",
+        "-13 dB",
+        "-12 dB",
+        "-11 dB",
+        "-10 dB",
+        "-9 dB",
+        "-8 dB",
+        "-7 dB",
+        "-6 dB",
+        "-5 dB",
+        "-4 dB",
+        "-3 dB",
+        "-2 dB",
+        "-1 dB",
+        "0 dB",
+        "+1 dB",
+        "+2 dB",
+        "+3 dB",
+        "+4 dB",
+        "+5 dB",
+        "+6 dB"
+      ],
+      "default": 24,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Vol Socket 2",
+      "label": "Socket 2",
+      "values": [
+        "Off",
+        "-42 dB",
+        "-36 dB",
+        "-30 dB",
+        "-27 dB",
+        "-24 dB",
+        "-18 dB",
+        "-17 dB",
+        "-16 dB",
+        "-15 dB",
+        "-14 dB",
+        "-13 dB",
+        "-12 dB",
+        "-11 dB",
+        "-10 dB",
+        "-9 dB",
+        "-8 dB",
+        "-7 dB",
+        "-6 dB",
+        "-5 dB",
+        "-4 dB",
+        "-3 dB",
+        "-2 dB",
+        "-1 dB",
+        "0 dB",
+        "+1 dB",
+        "+2 dB",
+        "+3 dB",
+        "+4 dB",
+        "+5 dB",
+        "+6 dB"
+      ],
+      "default": 24,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Vol Sampler L",
+      "label": "Sampler L",
+      "values": [
+        "Off",
+        "-42 dB",
+        "-36 dB",
+        "-30 dB",
+        "-27 dB",
+        "-24 dB",
+        "-18 dB",
+        "-17 dB",
+        "-16 dB",
+        "-15 dB",
+        "-14 dB",
+        "-13 dB",
+        "-12 dB",
+        "-11 dB",
+        "-10 dB",
+        "-9 dB",
+        "-8 dB",
+        "-7 dB",
+        "-6 dB",
+        "-5 dB",
+        "-4 dB",
+        "-3 dB",
+        "-2 dB",
+        "-1 dB",
+        "0 dB",
+        "+1 dB",
+        "+2 dB",
+        "+3 dB",
+        "+4 dB",
+        "+5 dB",
+        "+6 dB"
+      ],
+      "default": 24,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Vol Sampler R",
+      "label": "Sampler R",
+      "values": [
+        "Off",
+        "-42 dB",
+        "-36 dB",
+        "-30 dB",
+        "-27 dB",
+        "-24 dB",
+        "-18 dB",
+        "-17 dB",
+        "-16 dB",
+        "-15 dB",
+        "-14 dB",
+        "-13 dB",
+        "-12 dB",
+        "-11 dB",
+        "-10 dB",
+        "-9 dB",
+        "-8 dB",
+        "-7 dB",
+        "-6 dB",
+        "-5 dB",
+        "-4 dB",
+        "-3 dB",
+        "-2 dB",
+        "-1 dB",
+        "0 dB",
+        "+1 dB",
+        "+2 dB",
+        "+3 dB",
+        "+4 dB",
+        "+5 dB",
+        "+6 dB"
+      ],
+      "default": 24,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Vol Drive 1",
+      "label": "Volume drive",
+      "values": [
+        "Off",
+        "-42 dB",
+        "-36 dB",
+        "-30 dB",
+        "-27 dB",
+        "-24 dB",
+        "-18 dB",
+        "-17 dB",
+        "-16 dB",
+        "-15 dB",
+        "-14 dB",
+        "-13 dB",
+        "-12 dB",
+        "-11 dB",
+        "-10 dB",
+        "-9 dB",
+        "-8 dB",
+        "-7 dB",
+        "-6 dB",
+        "-5 dB",
+        "-4 dB",
+        "-3 dB",
+        "-2 dB",
+        "-1 dB",
+        "0 dB",
+        "+1 dB",
+        "+2 dB",
+        "+3 dB",
+        "+4 dB",
+        "+5 dB",
+        "+6 dB"
+      ],
+      "default": 11,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    }
+  ],
+  "vc20.cor": [
+    {
+      "key": "Memory Expansion (at next reset)",
+      "label": "Memory Expansion",
+      "values": [
+        "Unexpanded",
+        "+3K",
+        "+8K",
+        "+16K",
+        "+24K",
+        "+3K +24K",
+        "+3K +24K +8K at $A000"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Block 5 ($A000), when expanded",
+      "label": null,
+      "values": [
+        "RAM",
+        "ROM (read only)"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "System Mode",
+      "label": null,
+      "values": [
+        "PAL",
+        "NTSC"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "JiffyDOS",
+      "label": null,
+      "values": [
+        "Off",
+        "On"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Datasette port",
+      "label": null,
+      "values": [
+        "Off (file only)",
+        "External datasette"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Drive model",
+      "label": null,
+      "values": [
+        "Auto",
+        "1541",
+        "1571",
+        "1581"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Drive",
+      "label": null,
+      "values": [
+        "Disabled",
+        "Enabled"
+      ],
+      "default": 1,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Drive Bus ID",
+      "label": null,
+      "values": [
+        "8",
+        "9",
+        "10",
+        "11"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Extra RAM",
+      "label": null,
+      "values": [
+        "Disabled",
+        "Enabled"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Disk swap delay",
+      "label": null,
+      "values": [
+        "100 ms",
+        "200 ms",
+        "300 ms",
+        "400 ms",
+        "500 ms",
+        "600 ms",
+        "700 ms",
+        "800 ms",
+        "900 ms",
+        "1000 ms"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "LED Load Indicator",
+      "label": null,
+      "values": [
+        "On",
+        "Off"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    }
+  ],
+  "c128.cor": [
+    {
+      "key": "40/80 DISPLAY (at next reset)",
+      "label": "40/80 DISPLAY",
+      "values": [
+        "40 columns",
+        "80 columns"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Picture shown",
+      "label": null,
+      "values": [
+        "40 columns (VIC-IIe)",
+        "80 columns (VDC)"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Auto switch",
+      "label": null,
+      "values": [
+        "Off",
+        "On"
+      ],
+      "default": 1,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Auto switch time",
+      "label": null,
+      "values": [
+        "0.5 s",
+        "1 s",
+        "2 s",
+        "3 s"
+      ],
+      "default": 1,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Joystick ports",
+      "label": null,
+      "values": [
+        "Normal",
+        "Swapped"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "USB Mouse",
+      "label": "USB mouse as",
+      "values": [
+        "1351 Port 1",
+        "1351 Port 2",
+        "Off"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Mouse Sensitivity",
+      "label": "Mouse sensitivity",
+      "values": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Datasette port",
+      "label": null,
+      "values": [
+        "Off",
+        "External datasette"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "System Mode",
+      "label": null,
+      "values": [
+        "PAL",
+        "NTSC",
+        "PAL-60",
+        "NTSC-50"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "ROM set",
+      "label": null,
+      "values": [
+        "Standard",
+        "JiffyDOS"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "JiffyDOS C128 ROM",
+      "label": null,
+      "values": [
+        " "
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": true,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "JiffyDOS C64 ROM",
+      "label": null,
+      "values": [
+        " "
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": true,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "JiffyDOS 1541 ROM",
+      "label": null,
+      "values": [
+        " "
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": true,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "JiffyDOS 1571 ROM",
+      "label": null,
+      "values": [
+        " "
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": true,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "JiffyDOS 1581 ROM",
+      "label": null,
+      "values": [
+        " "
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": true,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "SID model",
+      "label": "reDIP:SID model",
+      "values": [
+        "6581",
+        "8580"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    }
+  ],
+  "pet.cor": [
+    {
+      "key": "Model (at next reset)",
+      "label": "Model",
+      "values": [
+        "2001",
+        "3032",
+        "4032",
+        "8032",
+        "8096",
+        "SuperPET",
+        "2001 + BASIC 2"
+      ],
+      "default": 2,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "CPU speed",
+      "label": null,
+      "values": [
+        "x1",
+        "x2",
+        "x3",
+        "x4",
+        "x5",
+        "x6",
+        "x7",
+        "x8"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Diag (at next reset)",
+      "label": "Diag jumper",
+      "values": [
+        "Off",
+        "On"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Picture rate",
+      "label": "Refresh rate",
+      "values": [
+        "60 Hz",
+        "50 Hz"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Phosphor",
+      "label": null,
+      "values": [
+        "Green",
+        "Amber",
+        "White"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "RAM (at next reset)",
+      "label": "RAM",
+      "values": [
+        "8 KiB",
+        "16 KiB",
+        "32 KiB"
+      ],
+      "default": 2,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": "pet.ramrow",
+      "lock_state": null
+    },
+    {
+      "key": "Drive 8 (at next reset)",
+      "label": "Drive",
+      "values": [
+        "Off",
+        "4040 (D64)",
+        "8250 (D80, D82)"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Datasette port",
+      "label": null,
+      "values": [
+        "Off (file only)",
+        "External datasette"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "SuperPET CPU (at next reset)",
+      "label": "SuperPET CPU",
+      "values": [
+        "6502",
+        "6809",
+        "Program ($EFF8)"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": "pet.superpet",
+      "lock_state": null
+    },
+    {
+      "key": "SuperPET RAM (at next reset)",
+      "label": "SuperPET RAM",
+      "values": [
+        "32 KiB",
+        "96 KiB"
+      ],
+      "default": 1,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": "pet.superpet",
+      "lock_state": null
+    },
+    {
+      "key": "Keyboard mapping",
+      "label": null,
+      "values": [
+        "Symbolic (key legend)",
+        "Positional (PET key place)"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Pad up key",
+      "label": "Pad / joystick up",
+      "values": [
+        "None",
+        "Key 8",
+        "Key 2",
+        "Key 4",
+        "Key 6",
+        "Key 5",
+        "Key 0",
+        "Key 1",
+        "Key 3",
+        "Key 7",
+        "Key 9",
+        "Key Space",
+        "Key Return",
+        "Key Cursor up",
+        "Key Cursor down",
+        "Key Cursor left",
+        "Key Cursor right",
+        "Key Home",
+        "Key Del",
+        "Key Stop",
+        "Key W",
+        "Key A",
+        "Key S",
+        "Key D",
+        "Key Q",
+        "Key E",
+        "Key Z",
+        "Key X",
+        "Key +",
+        "Key -",
+        "Key *",
+        "Key /",
+        "Key B",
+        "Key C",
+        "Key F",
+        "Key G",
+        "Key H",
+        "Key I",
+        "Key J",
+        "Key K",
+        "Key L",
+        "Key M",
+        "Key N",
+        "Key O",
+        "Key P",
+        "Key R",
+        "Key T",
+        "Key U",
+        "Key V",
+        "Key Y"
+      ],
+      "default": 1,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Pad down key",
+      "label": "Pad / joystick down",
+      "values": [
+        "None",
+        "Key 8",
+        "Key 2",
+        "Key 4",
+        "Key 6",
+        "Key 5",
+        "Key 0",
+        "Key 1",
+        "Key 3",
+        "Key 7",
+        "Key 9",
+        "Key Space",
+        "Key Return",
+        "Key Cursor up",
+        "Key Cursor down",
+        "Key Cursor left",
+        "Key Cursor right",
+        "Key Home",
+        "Key Del",
+        "Key Stop",
+        "Key W",
+        "Key A",
+        "Key S",
+        "Key D",
+        "Key Q",
+        "Key E",
+        "Key Z",
+        "Key X",
+        "Key +",
+        "Key -",
+        "Key *",
+        "Key /",
+        "Key B",
+        "Key C",
+        "Key F",
+        "Key G",
+        "Key H",
+        "Key I",
+        "Key J",
+        "Key K",
+        "Key L",
+        "Key M",
+        "Key N",
+        "Key O",
+        "Key P",
+        "Key R",
+        "Key T",
+        "Key U",
+        "Key V",
+        "Key Y"
+      ],
+      "default": 2,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Pad left key",
+      "label": "Pad / joystick left",
+      "values": [
+        "None",
+        "Key 8",
+        "Key 2",
+        "Key 4",
+        "Key 6",
+        "Key 5",
+        "Key 0",
+        "Key 1",
+        "Key 3",
+        "Key 7",
+        "Key 9",
+        "Key Space",
+        "Key Return",
+        "Key Cursor up",
+        "Key Cursor down",
+        "Key Cursor left",
+        "Key Cursor right",
+        "Key Home",
+        "Key Del",
+        "Key Stop",
+        "Key W",
+        "Key A",
+        "Key S",
+        "Key D",
+        "Key Q",
+        "Key E",
+        "Key Z",
+        "Key X",
+        "Key +",
+        "Key -",
+        "Key *",
+        "Key /",
+        "Key B",
+        "Key C",
+        "Key F",
+        "Key G",
+        "Key H",
+        "Key I",
+        "Key J",
+        "Key K",
+        "Key L",
+        "Key M",
+        "Key N",
+        "Key O",
+        "Key P",
+        "Key R",
+        "Key T",
+        "Key U",
+        "Key V",
+        "Key Y"
+      ],
+      "default": 3,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Pad right key",
+      "label": "Pad / joystick right",
+      "values": [
+        "None",
+        "Key 8",
+        "Key 2",
+        "Key 4",
+        "Key 6",
+        "Key 5",
+        "Key 0",
+        "Key 1",
+        "Key 3",
+        "Key 7",
+        "Key 9",
+        "Key Space",
+        "Key Return",
+        "Key Cursor up",
+        "Key Cursor down",
+        "Key Cursor left",
+        "Key Cursor right",
+        "Key Home",
+        "Key Del",
+        "Key Stop",
+        "Key W",
+        "Key A",
+        "Key S",
+        "Key D",
+        "Key Q",
+        "Key E",
+        "Key Z",
+        "Key X",
+        "Key +",
+        "Key -",
+        "Key *",
+        "Key /",
+        "Key B",
+        "Key C",
+        "Key F",
+        "Key G",
+        "Key H",
+        "Key I",
+        "Key J",
+        "Key K",
+        "Key L",
+        "Key M",
+        "Key N",
+        "Key O",
+        "Key P",
+        "Key R",
+        "Key T",
+        "Key U",
+        "Key V",
+        "Key Y"
+      ],
+      "default": 4,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Pad fire key",
+      "label": "Pad / joystick fire",
+      "values": [
+        "None",
+        "Key 8",
+        "Key 2",
+        "Key 4",
+        "Key 6",
+        "Key 5",
+        "Key 0",
+        "Key 1",
+        "Key 3",
+        "Key 7",
+        "Key 9",
+        "Key Space",
+        "Key Return",
+        "Key Cursor up",
+        "Key Cursor down",
+        "Key Cursor left",
+        "Key Cursor right",
+        "Key Home",
+        "Key Del",
+        "Key Stop",
+        "Key W",
+        "Key A",
+        "Key S",
+        "Key D",
+        "Key Q",
+        "Key E",
+        "Key Z",
+        "Key X",
+        "Key +",
+        "Key -",
+        "Key *",
+        "Key /",
+        "Key B",
+        "Key C",
+        "Key F",
+        "Key G",
+        "Key H",
+        "Key I",
+        "Key J",
+        "Key K",
+        "Key L",
+        "Key M",
+        "Key N",
+        "Key O",
+        "Key P",
+        "Key R",
+        "Key T",
+        "Key U",
+        "Key V",
+        "Key Y"
+      ],
+      "default": 11,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    }
+  ],
+  "nes.cor": [
+    {
+      "key": "Console type",
+      "label": null,
+      "values": [
+        "NTSC",
+        "PAL",
+        "Dendy"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Joystick ports",
+      "label": null,
+      "values": [
+        "Normal",
+        "Swapped"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Pad map",
+      "label": null,
+      "values": [
+        "Default",
+        "Custom"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    }
+  ],
+  "c264.cor": [
+    {
+      "key": "Model (at next reset)",
+      "label": "Model",
+      "values": [
+        "C16 / C116",
+        "Plus/4"
+      ],
+      "default": 1,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "RAM (at next reset)",
+      "label": "RAM",
+      "values": [
+        "16 KB (C16, C116)",
+        "64 KB"
+      ],
+      "default": 1,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "System Mode",
+      "label": null,
+      "values": [
+        "PAL",
+        "NTSC"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Joystick ports (at next reset)",
+      "label": "Joystick ports",
+      "values": [
+        "Normal",
+        "Swapped"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Datasette port",
+      "label": null,
+      "values": [
+        "Off (file only)",
+        "External datasette"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Drive model",
+      "label": null,
+      "values": [
+        "Auto",
+        "1541",
+        "1571",
+        "1581"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Drive",
+      "label": null,
+      "values": [
+        "Disabled",
+        "Enabled"
+      ],
+      "default": 1,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Drive Bus ID",
+      "label": null,
+      "values": [
+        "8",
+        "9",
+        "10",
+        "11"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Extra RAM",
+      "label": null,
+      "values": [
+        "Disabled",
+        "Enabled"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Disk swap delay",
+      "label": null,
+      "values": [
+        "100 ms",
+        "200 ms",
+        "300 ms",
+        "400 ms",
+        "500 ms",
+        "600 ms",
+        "700 ms",
+        "800 ms",
+        "900 ms",
+        "1000 ms"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "LED Load Indicator",
+      "label": null,
+      "values": [
+        "On",
+        "Off"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    }
+  ],
+  "amiga.cor": [
+    {
+      "key": "Kickstart file (at reload)",
+      "label": "Kickstart file",
+      "values": [
+        "Auto (1.3 first)",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-",
+        "-"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Chip RAM (at next reset)",
+      "label": "Chip RAM",
+      "values": [
+        "512K",
+        "1M",
+        "1.5M",
+        "2M"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Slow RAM (at next reset)",
+      "label": "Slow RAM",
+      "values": [
+        "None",
+        "512K",
+        "1M",
+        "1.5M"
+      ],
+      "default": 1,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Fast RAM (at next reset)",
+      "label": "Fast RAM",
+      "values": [
+        "None",
+        "2M",
+        "4M"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Chipset (at next reset)",
+      "label": "Chipset",
+      "values": [
+        "OCS",
+        "ECS"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "System Mode",
+      "label": null,
+      "values": [
+        "PAL",
+        "NTSC"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Floppy drives (at next reset)",
+      "label": "Floppy drives",
+      "values": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "default": 1,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Floppy write protect (next reset)",
+      "label": "Floppy write protect",
+      "values": [
+        "No",
+        "Yes"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Real-time clock (at next reset)",
+      "label": "Real-time clock",
+      "values": [
+        "Off",
+        "On"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Joystick ports",
+      "label": null,
+      "values": [
+        "Normal",
+        "Swapped"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Interlace",
+      "label": null,
+      "values": [
+        "Off",
+        "Weave",
+        "Weave + motion fix"
+      ],
+      "default": 2,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "LED Load Indicator",
+      "label": null,
+      "values": [
+        "On",
+        "Off"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Mouse Sensitivity",
+      "label": "Mouse sensitivity",
+      "values": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "default": 7,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Mouse Acceleration",
+      "label": "Mouse acceleration",
+      "values": [
+        "Off",
+        "Adaptive"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Map port 2 to USB controller",
+      "label": null,
+      "values": [
+        "Off",
+        "On"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Port 2 acts as",
+      "label": null,
+      "values": [
+        "Joystick 1 button",
+        "Joystick 2 buttons",
+        "CD32 gamepad"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    }
+  ],
+  "cpc.cor": [
+    {
+      "key": "Model",
+      "label": null,
+      "values": [
+        "CPC 464",
+        "CPC 664",
+        "CPC 6128"
+      ],
+      "default": 2,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "CRTC type",
+      "label": null,
+      "values": [
+        "Type 0 (HD6845S, UM6845)",
+        "Type 1 (UM6845R)"
+      ],
+      "default": 1,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "System Mode",
+      "label": null,
+      "values": [
+        "50 Hz",
+        "60 Hz"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Joystick ports",
+      "label": null,
+      "values": [
+        "Normal",
+        "Swapped"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Disks write protected",
+      "label": null,
+      "values": [
+        "No",
+        "Yes"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "LED Load Indicator",
+      "label": null,
+      "values": [
+        "On",
+        "Off"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    }
+  ],
+  "snes.cor": [
+    {
+      "key": "Video standard",
+      "label": null,
+      "values": [
+        "Auto (cartridge)",
+        "NTSC",
+        "PAL"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Pseudo high resolution",
+      "label": null,
+      "values": [
+        "Blend",
+        "512 wide"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Joystick ports",
+      "label": null,
+      "values": [
+        "Normal",
+        "Swapped"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Pad map",
+      "label": null,
+      "values": [
+        "Default",
+        "Custom"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "DSP firmware",
+      "label": null,
+      "values": [
+        "Auto",
+        "DSP-1",
+        "DSP-2",
+        "DSP-3",
+        "DSP-4"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    }
+  ],
+  "neogeo.cor": [
+    {
+      "key": "System type",
+      "label": null,
+      "values": [
+        "Console (AES)",
+        "Arcade (MVS)"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "BIOS",
+      "label": null,
+      "values": [
+        "Universe BIOS",
+        "Original BIOS"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Video mode",
+      "label": null,
+      "values": [
+        "NTSC",
+        "PAL"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Memory card",
+      "label": null,
+      "values": [
+        "Plugged",
+        "Unplugged"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "[DIP] Settings menu",
+      "label": null,
+      "values": [
+        "Off",
+        "On"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "[DIP] Free play",
+      "label": null,
+      "values": [
+        "Off",
+        "On"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "[DIP] Freeze",
+      "label": null,
+      "values": [
+        "Off",
+        "On"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Joystick ports",
+      "label": null,
+      "values": [
+        "Normal",
+        "Swapped"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Pad map",
+      "label": null,
+      "values": [
+        "Default",
+        "Custom"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    }
+  ],
+  "zx.cor": [
+    {
+      "key": "Model",
+      "label": null,
+      "values": [
+        "48K",
+        "128K"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "System Mode",
+      "label": null,
+      "values": [
+        "PAL",
+        "NTSC"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Joystick port 1",
+      "label": null,
+      "values": [
+        "None",
+        "Kempston",
+        "Sinclair 1 (keys 6-0)",
+        "Sinclair 2 (keys 1-5)",
+        "Cursor (5 6 7 8 0)"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Joystick port 2",
+      "label": null,
+      "values": [
+        "None",
+        "Kempston",
+        "Sinclair 1 (keys 6-0)",
+        "Sinclair 2 (keys 1-5)",
+        "Cursor (5 6 7 8 0)"
+      ],
+      "default": 1,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Tape sound",
+      "label": null,
+      "values": [
+        "Off",
+        "On"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    }
+  ],
+  "zxnext.cor": [
+    {
+      "key": "Joystick ports",
+      "label": null,
+      "values": [
+        "Normal",
+        "Swapped"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Frame lock to 50 Hz",
+      "label": null,
+      "values": [
+        "On",
+        "Off"
+      ],
+      "default": 0,
+      "when": "live",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    },
+    {
+      "key": "Board issue",
+      "label": null,
+      "values": [
+        "Auto",
+        "Issue 2",
+        "Issue 4",
+        "Issue 5"
+      ],
+      "default": 0,
+      "when": "reset",
+      "file": false,
+      "folder": false,
+      "pick": null,
+      "show_state": null,
+      "lock_state": null
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 // Renders the boot menu screens natively (LVGL + the real hostui.cc, firmware stubbed) to PNG files, upscaled 2x
 // nearest like the pixel layer's scale 2:  tests/hostapp/render/run.sh <outdir>
 #include <functional>
+#include "../fw_part.h"
 #include "../host_rig.h"                    // T236 D12: the stubbed firmware, the native layer, PNG and CHECK, shared with tools/menusim
 #include "host_core_dl.h"                      // T356 S4: HcDlView
 #define BM_STR_(x) #x
@@ -401,7 +402,7 @@ static void scenarios_fw(const char *out)
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
     g_saves = 0;
     hostui_test_key('a');
-    CHECK(hostui_test_cfg_n() == 0 && g_saves == 0 && has("note='refused: no bitstream for this FPGA in the firmware image'"));
+    CHECK(hostui_test_cfg_n() == 0 && g_saves == 0 && has("note='refused: built for the other FPGA part: the file has no bitstream for this board's FPGA'"));
     hostui_test_key(KEY_UP);
     g_saves = 0;
     hostui_test_key('a');
@@ -429,6 +430,8 @@ static void scenarios_fw(const char *out)
         hostui_test_init("default=0\ncore=/Usb0/cores/gideon.cfw|G||0\ncore=/Usb0/cores/only100.cfw|only100.cfw||0\n");
         CHECK(g_saves == 1 && strstr(g_last_save, "core=/Usb0/cores/gideon.cfw|G|") && strspn(strstr(g_last_save, "gideon.cfw|G|") + 13, "0123456789abcdef") == 64 && !strstr(g_last_save, "gideon.cfw|G||0|0|"));
         CHECK(has("G|full firmware|ready|auto|SEL") && has("only100.cfw||unusable"));
+        hostui_test_key(KEY_DOWN); hostui_test_key(KEY_RETURN);                              // T53 S9: RETURN on the entry built for the other FPGA part says why it does not start
+        CHECK(!hostui_test_startable(1) && has("note='built for the other FPGA part: the file has no bitstream for this board's FPGA'"));
     }
     hostui_test_init(fwline[0] ? (snprintf(R, sizeof(R), "default=0\n%s\ncore=/Usb0/cores/vc20.cor|VC-20 (PAL)||0\n", fwline), R) : 0);
     int calls = g_legacy_calls;
@@ -476,7 +479,7 @@ static void scenarios_fw(const char *out)
     CHECK(strstr(rp, "title=top 2026/10/10 18:23:21|") && strstr(rp, "Map=identity|"));
     hostui_test(1, 0, 2, false);                                                           // only100.cfw
     browse_right_rested(rp, sizeof(rp));
-    CHECK(strstr(rp, "title=Not a usable firmware image|") && strstr(rp, "err=no bitstream for this FPGA in the firmware image|") && strstr(rp, "shown=0"));
+    CHECK(strstr(rp, "title=Not a usable firmware image|") && strstr(rp, "err=built for the other FPGA part: the file has no bitstream for this board's FPGA|") && strstr(rp, "shown=0"));
     (void)R;
     hostui_test_start_panel_full();
     snprintf(p, sizeof(p), "%s/start_firmware.png", out); png(p, 2);
@@ -541,7 +544,7 @@ static void scenarios_lc(const char *out)
     hostui_test_key(KEY_DOWN); hostui_test_key(KEY_DOWN);
     g_saves = 0;
     hostui_test_key('a');
-    CHECK(hostui_test_cfg_n() == 0 && g_saves == 0 && has("note='refused: no bitstream for this FPGA in the firmware image'"));
+    CHECK(hostui_test_cfg_n() == 0 && g_saves == 0 && has("note='refused: built for the other FPGA part: the file has no bitstream for this board's FPGA'"));
     // the damaged package when added, with the part named (the full hash runs here); nothing is added
     hostui_test_key(KEY_DOWN);
     hostui_test_key('a');
@@ -4269,6 +4272,7 @@ static int dl_foot_paged, dl_foot_plain;                                  // T32
 extern void hostui_test_mode(int sys, int hdmi);
 extern bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2);
 extern bool hostui_test_set_label(int i, int which, int lab[4], int bx[4], int *bw, bool *over_marks);
+extern bool hostui_test_board_cell(int i, int lab[4], int bx[4], int *textw, int *room);
 extern const char *hostui_test_set_text(int which);
 extern void hostui_test_panels_hide(void);
 extern void hostui_test_start_panel(void);
@@ -4362,7 +4366,7 @@ static void modes_pages(const char *out)
             hostui_test_key('0' + tab);
             snprintf(tn, sizeof(tn), "settings-tab%d", tab);
             page(tn);
-            int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0, first_y1 = 0;
+            int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0, first_y1 = 0, second_y1 = 0;
 #if HOSTAPP_FLASH_LOCK
             const int want_rows[HC_SET_TABS] = { 11, 5, 7, 3, 1 };   // T331 P5: tab 2 has the NTP row
 #else
@@ -4376,6 +4380,19 @@ static void modes_pages(const char *out)
             }
             for (int i = 0; hostui_test_set_geo(i, &x1, &y1, &x2, &y2); i++) { if (!nrows) first_y1 = y1; nrows++; last_y2 = y2; MCHECK(y2 <= py2); }
             MCHECK(nrows == want_rows[tab - 1]);
+            if (nrows > 1) {   // T53 D4: the row pitch of every F8 tab; the Board box above tab 1's rows costs tab 1 rows height and the other tabs none
+                MCHECK(hostui_test_set_geo(1, &x1, &y1, &x2, &y2));
+                second_y1 = y1;
+                const int pitch = second_y1 - first_y1;
+                printf("T53 F8 tab %d row pitch %-8s %d\n", tab, md.name, pitch);
+                {   // the pitches of tabs 2-4 are the ones origin/integration has (the pictures of tabs 2-5 are pixel-equal to its pictures at 480p, 720p and 1080p, T53 D4); tab 1's is the one the Board box leaves,
+                    // never above the others' pitch of before and at most 5 below it (480p: 22 of 26)
+                    static const struct { const char *mode; int t1, t2, t3, t4; } want_p[] = { { "1080p", 26, 31, 30, 43 }, { "720p", 26, 31, 30, 43 }, { "800x600", 29, 29, 29, 37 },
+                                                                                          { "1024x768", 26, 31, 30, 43 }, { "576p", 27, 29, 29, 37 }, { "480p", 22, 26, 25, 34 } };
+                    for (auto &wp : want_p)
+                        if (!strcmp(wp.mode, md.name)) MCHECK(pitch == (tab == 1 ? wp.t1 : tab == 2 ? wp.t2 : tab == 3 ? wp.t3 : wp.t4));
+                }
+            }
             {   // the tab strip: all tabs inside the page, side by side, above the data boxes and the rows; the divider between the options and the actions; the data boxes of tab 2 between strip and rows
                 int tx1[HC_SET_TABS], ty1[HC_SET_TABS], tx2[HC_SET_TABS], ty2[HC_SET_TABS], strip_y2 = 0;
                 for (int k = 0; k < HC_SET_TABS; k++) {
@@ -4388,6 +4405,20 @@ static void modes_pages(const char *out)
                     MCHECK(hostui_test_set_geo(-21, &b1[0], &b1[1], &b1[2], &b1[3]) && hostui_test_set_geo(-22, &b2[0], &b2[1], &b2[2], &b2[3]));
                     MCHECK(b1[1] > strip_y2 && b2[1] > b1[3] && b2[3] < first_y1 && b1[0] >= px1 && b1[2] <= px2 && b2[0] >= px1 && b2[2] <= px2);      // the two boxes stand one under the other, between the strip and the rows
                     MCHECK(b2[3] <= py2);
+                } else if (tab == 1 && hc_set_tab_has_data(0)) {             // T53 D4: tab 1's Board box (two columns of two lines) between the strip and the rows; no value is cut, none leaves the box
+                    int b1[4];
+                    MCHECK(hostui_test_set_geo(-21, &b1[0], &b1[1], &b1[2], &b1[3]) && !hostui_test_set_geo(-22, &x1, &y1, &x2, &y2));
+                    MCHECK(b1[1] > strip_y2 && b1[3] < first_y1 && b1[0] >= px1 && b1[2] <= px2);
+                    int cut = 0;
+                    for (int c = 0; c < 4; c++) {
+                        int lab[4], bx[4], textw, room;
+                        MCHECK(hostui_test_board_cell(c, lab, bx, &textw, &room));
+                        if (lab[0] < bx[0] || lab[1] < bx[1] || lab[2] > bx[2] || lab[3] > bx[3] || textw + 4 > room) {
+                            cut++;
+                            printf("FAIL MODES %s Board value %d: text %d px in room %d, label [%d,%d - %d,%d], box [%d,%d - %d,%d]\n", md.name, c, textw, room, lab[0], lab[1], lab[2], lab[3], bx[0], bx[1], bx[2], bx[3]);
+                        }
+                    }
+                    MCHECK(cut == 0);
                 } else if (hc_set_tab_has_data(tab - 1)) {                   // T327 S7: tab 3's one box (the map and the numbers) between the strip and the rows
                     int b1[4];
                     MCHECK(hostui_test_set_geo(-21, &b1[0], &b1[1], &b1[2], &b1[3]) && !hostui_test_set_geo(-22, &x1, &y1, &x2, &y2));
@@ -6240,6 +6271,7 @@ static void review_rel035(const char *out)
 
 int main(int argc, char **argv)
 {
+    test_use_part_50t();                              // T53 F4: no part until a test names it
     setvbuf(stdout, NULL, _IOLBF, 0);                 // a crash later must still have printed the FAIL that went red first
     const char *out = argc > 1 ? argv[1] : ".";
     if (argc > 2) snprintf(g_root, sizeof(g_root), "%s", argv[2]);

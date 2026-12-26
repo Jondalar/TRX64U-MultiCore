@@ -2,6 +2,10 @@
 # Stage `bit-mono`: the full bitstream of every core with delivery = "cfw" in its core.toml (T113 Q12, T115), in vivado-env:2024.1.
 #
 #   ci/bitstream_mono.sh [core ...]      the named cores, or every core with delivery = "cfw"
+#   ci/bitstream_mono.sh --ue2 <core>    one core for the XC7A100T (Ultimate 64 Elite II, T53 section 8 P5; UE2_INPUT=true asks for it, as for `ci/bitstream.sh ue2`):
+#                                        the core's build_mono.tcl is copied into the build directory with its part, FPGA type and bitstream name replaced (tools/mono_part.py: each
+#                                        exactly once, or the run stops), so no core's script and no 50T key moves. Stage dir bit-mono-ue2, cache entry mono-<core>_100t-<key> (the key
+#                                        has the part in it), files <core>_mono_100t.bit and <core>_mono_100t.*; the entry of a 50T build is never taken instead. Not a lane, not in the package.
 #   ci/bitstream_mono.sh --lane <core>   one lane (T100 D10): that core only, stage dir large-<core>, reds filed as large-<core>. The lane runs
 #                                        when the plan says so (app or the core's own sources); when it did not fire, the entry is handed over
 #                                        from the cache and a core without any entry is built and marked, as for every unnamed target.
@@ -23,9 +27,14 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-part=xc7a50tfgg484-1
+part=xc7a50tfgg484-1; suffix=""; ue2=""
 stage=bit-mono; lane=""
 if [ "${1:-}" = --lane ]; then lane="${2:?--lane <core>}"; stage="large-$lane"; shift 2; set -- "$lane"; fi
+if [ "${1:-}" = --ue2 ]; then
+  [ "$#" -eq 2 ] || { echo "--ue2 takes one core" >&2; exit 2; }
+  [ "$("$ROOT/ci/select.sh" ue2)" = yes ] || { echo "bit-mono-ue2 skipped: not asked for (UE2_INPUT=true asks)"; exit 0; }
+  ue2=1; part=xc7a100tfgg484-1; suffix=_100t; stage=bit-mono-ue2; shift
+fi
 out="$(stage_dir "$stage")"
 cores=("$@")
 if [ "${#cores[@]}" -eq 0 ]; then
@@ -46,8 +55,8 @@ for core in "${cores[@]}"; do
   [ "$(python3 "$ROOT/tools/core_toml.py" get "$core" delivery)" = cfw ] || { echo "$core: delivery is not \"cfw\"" >&2; exit 2; }
   [ -f "$ROOT/cores/$core/mono/build_mono.tcl" ] || { echo "cores/$core/mono/build_mono.tcl is missing" >&2; exit 2; }
   if [ -n "${CI_COLLECT_ONLY:-}" ] && named_keys_on; then K="$(named_key mono "$core")"; else K="$(mono_key "$part" "$core")"; fi      # T276 P2
-  entry="$cache/mono-$core-$K"
-  named=""; if plan_has "large:$core" || plan_has "lane:large:$core"; then named=1; fi
+  entry="$cache/mono-$core$suffix-$K"
+  named=""; if [ -n "$ue2" ] || plan_has "large:$core" || plan_has "lane:large:$core"; then named=1; fi
   echo "::group::mono $core $K"
   if [ ! -f "$entry/DONE" ] && [ -z "$named" ]; then
     # not named: the newest entry of this core instead of a build (a moved key, but the plan did not name the core)
@@ -71,14 +80,20 @@ for core in "${cores[@]}"; do
     heavy_lock required
     export HOME=/tmp/vivado-home TRX_CACHE="${TRX_CACHE:-/cache/multicore}"
     mkdir -p "$HOME"
-    b="$ROOT/host/build_mono_$core"
+    b="$ROOT/host/build_mono_$core$suffix"
     rm -rf "${b:?}"; mkdir -p "$b"            # Vivado opens its log before the script runs: the directory has to exist
     envs=()
     while IFS= read -r e; do [ -z "$e" ] || envs+=("$e"); done < <(python3 "$ROOT/tools/core_toml.py" env "$core")
     # the script is read from cores/<core>/mono/, Vivado runs in host/ (the paths of host/pins.xdc and the host sources are relative to it)
-    (cd "$ROOT/host" && vivado_limited large "$b/vivado.rc" env TRX_BUILD="build_mono_$core" TRX_STOP=route ${envs[@]+"${envs[@]}"} \
-       vivado -mode batch -nojournal -log "build_mono_$core/vivado.log" -source "../cores/$core/mono/build_mono.tcl") | vivado_filtered
-    bit="$b/${core}_mono.bit"
+    script="../cores/$core/mono/build_mono.tcl"
+    if [ -n "$ue2" ]; then
+      # the same script for the XC7A100T: the lines that hold the part are replaced in a copy, the core's own file stays as it is
+      python3 -I "$ROOT/tools/mono_part.py" "$ROOT/cores/$core/mono/build_mono.tcl" "$b/build_mono$suffix.tcl" "$core" "$part" || { echo "mono $core: its build_mono.tcl cannot be made for $part" >&2; exit 2; }
+      script="build_mono_$core$suffix/build_mono$suffix.tcl"
+    fi
+    (cd "$ROOT/host" && vivado_limited large "$b/vivado.rc" env TRX_BUILD="build_mono_$core$suffix" TRX_STOP=route ${envs[@]+"${envs[@]}"} \
+       vivado -mode batch -nojournal -log "build_mono_$core$suffix/vivado.log" -source "$script") | vivado_filtered
+    bit="$b/${core}_mono${suffix}.bit"
     if [ "$(cat "$b/vivado.rc" 2>/dev/null)" = 124 ]; then
       echo "mono $core: stopped at the time limit"
       echo "::endgroup::"; failed="$failed $core"; mark_red "$stage" "$core" "timeout (stopped at the limit of a large core)"; plan_note "$out" "large:$core" "RED: timeout"; continue
@@ -91,32 +106,32 @@ for core in "${cores[@]}"; do
     fi
     wns="$(wns_of "$b/timing.rpt")"
     echo "WNS mono $core: $wns ns"
-    cp "$b/timing.rpt" "$out/${core}_mono.timing.rpt"
+    cp "$b/timing.rpt" "$out/${core}_mono${suffix}.timing.rpt"
     if wns_fails "$wns"; then
       echo "timing failed for mono $core (WNS $wns ns); worst paths:"
       worst_paths "$b/timing.rpt"
       echo "::endgroup::"; failed="$failed $core"; mark_red "$stage" "$core" "timing failed (WNS $wns ns)"; plan_note "$out" "large:$core" "RED: timing"; continue
     fi
     tmp="$(mktemp -d)"
-    cp "$bit" "$tmp/${core}_mono.bit"
-    cp "$b/timing.rpt" "$tmp/${core}_mono.timing.rpt"
-    for r in utilization route_status utilization_hier; do cp "$b/$r.rpt" "$tmp/${core}_mono.$r.rpt" 2>/dev/null || true; done
-    gzip -c "$b/vivado.log" > "$tmp/${core}_mono.vivado.log.gz" 2>/dev/null || true
-    steps_of "$b/vivado.log" > "$tmp/${core}_mono.steps.txt"
-    echo "--- Vivado steps, mono $core (elapsed)"; cat "$tmp/${core}_mono.steps.txt"
+    cp "$bit" "$tmp/${core}_mono${suffix}.bit"
+    cp "$b/timing.rpt" "$tmp/${core}_mono${suffix}.timing.rpt"
+    for r in utilization route_status utilization_hier; do cp "$b/$r.rpt" "$tmp/${core}_mono${suffix}.$r.rpt" 2>/dev/null || true; done
+    gzip -c "$b/vivado.log" > "$tmp/${core}_mono${suffix}.vivado.log.gz" 2>/dev/null || true
+    steps_of "$b/vivado.log" > "$tmp/${core}_mono${suffix}.steps.txt"
+    echo "--- Vivado steps, mono $core (elapsed)"; cat "$tmp/${core}_mono${suffix}.steps.txt"
     git -C "$ROOT" rev-parse --short=8 HEAD > "$tmp/from"
     entry_manifest "$tmp" core="$core" mono_key="$K" part="$part" wns_ns="$wns" from="$(cat "$tmp/from")" \
-      bit_sha256="$(sha256sum "$tmp/${core}_mono.bit" | cut -d' ' -f1)" vivado="$(vivado -version 2>/dev/null | head -1)"
+      bit_sha256="$(sha256sum "$tmp/${core}_mono${suffix}.bit" | cut -d' ' -f1)" vivado="$(vivado -version 2>/dev/null | head -1)"
     cache_put "$tmp" "$entry"
     : > "$entry/DONE"
     rm -rf "${tmp:?}"
   fi
-  pin_entry "$entry" "mono-$core"
+  pin_entry "$entry" "mono-$core$suffix"
   echo "::endgroup::"
-  cp "$entry/${core}_mono.bit" "$out/"
-  cp "$entry/${core}_mono".*.rpt "$entry/${core}_mono.steps.txt" "$out/" 2>/dev/null || true
-  cp "$entry/${core}_mono.vivado.log.gz" "$out/" 2>/dev/null || true
-  echo "${core}_mono $(manifest_get "$entry/manifest.json" wns_ns)" >> "$out/wns.txt"
+  cp "$entry/${core}_mono${suffix}.bit" "$out/"
+  cp "$entry/${core}_mono${suffix}".*.rpt "$entry/${core}_mono${suffix}.steps.txt" "$out/" 2>/dev/null || true
+  cp "$entry/${core}_mono${suffix}.vivado.log.gz" "$out/" 2>/dev/null || true
+  echo "${core}_mono${suffix} $(manifest_get "$entry/manifest.json" wns_ns)" >> "$out/wns.txt"
 done
 echo "$(git -C "$ROOT" rev-parse --short=8 HEAD)" > "$out/from"
 if ls "$out"/*.bit >/dev/null 2>&1; then

@@ -16,6 +16,7 @@ set core ../vendor/icepi
 set kawari $core/vicii-kawari/hdl
 source ../tools/vivado_lib.tcl
 source check/trx_constraints.tcl
+source trng_place.tcl                   ;# T53 8.1: where the random generator's rings sit on this part, and the check that they do
 
 # One flat full build (T284): the host is the whole design, no partition, no floorplan, no pblock. cores/common/av_port.v is the only
 # file read from outside host/. Vivado runs in host/, so every path below is relative to it.
@@ -64,7 +65,7 @@ read_verilog -sv [list {*}[glob hdmi_enc/*.sv] hdmi_enc/hdmi.v $core/hdmi/audio_
   $core/hdmi/source_product_description_info_frame.sv]
 read_verilog top.v host_menu.v crypto_aesgcm.v crypto_ecc.v host_pins.v vic_scaler.v pal_ram.v hdmi_out.v av_rgb.v $common/av_port.v hdmi_timing.v mode_req.v cdce_mode.v tmds_rep.v mode_ctl.v c64u_keyboard.v bling_keyboard.v jtag_dbg.v ddr2_port.v ddr2_ctrl.v ddr2_lean.v cal_seq.v i2s_out.v trx_gain.v trx_tone.v \
   con_ring.v app_i2c.v overlay.v usb_phy.v pix_layer.v rv_dbg.v
-read_verilog bling_io.v esp_ctl.v ui_buttons.v case_leds.v trng.v
+read_verilog bling_io.v esp_ctl.v ui_buttons.v case_leds.v trng.v dna.v
 # Gideon's RISC-V and the blocks around it (vendor/gideon), our boot ROM package for his bootrom_8k, and ultimate_sys.vhd that puts them together.
 read_vhdl -library work $gvhdl
 read_xdc ddr2_pins.xdc
@@ -78,6 +79,7 @@ synth_design -top top -part $part -generic FPGA_TYPE=$fpga_type {*}$top_synth
 report_utilization -file $bdir/utilization_synth.rpt
 report_utilization -hierarchical -hierarchical_depth 8 -file $bdir/utilization_hier_synth.rpt
 trx_check_constraints "host, before opt_design"
+trx_trng_place $part
 opt_design
 # the host is slice-bound (many small blocks, each with its own clock, reset and enable): merge equivalent control sets
 opt_design -control_set_merge
@@ -103,6 +105,7 @@ proc impl_pass {place_dir} {
     }
     if {!$placed} { error $perr }
   }
+  trx_trng_check "after place_design" $::part       ;# T53 8.1: the random generator's rings are where trng_place.tcl put them
   phys_opt_design -directive AggressiveExplore
   # T79: where routing will be tight, before the router runs (runs 705-707 hung in rip-up and reroute).
   # Run 708: the placer's table was empty (no congested window); the router's own estimate

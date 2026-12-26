@@ -110,10 +110,10 @@ static void ui_task(void *)
 
 extern "C" void ultimate_main(void *a)
 {
+    cfw_set_caps_source(getFpgaCapabilities);     // T239.4.4 P3: the host's part comes from capability bits 29:28, read for every probe. T53 F4: with no source there is no part, so this comes before anything that could write
     guard_capture();                    // T265: how this application was started (the boot ROM's guard block, the recovery program's block); read once, first thing
     printf("\n*** TRX64 Ultimate host boot app %s (%s) ***\n", APP_VERSION_STRING, APP_BUILD_DATE);
     printf("*** FPGA Capabilities: %8x ***\n\n", getFpgaCapabilities());
-    cfw_set_caps_source(getFpgaCapabilities);     // T239.4.4 P3: the host's part comes from capability bits 29:28, read for every probe
     {
         uint32_t part_id = cfw_host_idcode();
         if (part_id) {

@@ -148,6 +148,10 @@ port (
     trng_re         : out std_logic;
     trng_addr       : out std_logic_vector(3 downto 0);
     trng_rdata      : in  std_logic_vector(7 downto 0) := X"00";
+    -- T53 8.1 D4: the device DNA 0x10060930-3F (dna.v in top.v), read only; read data the clock after dna_re. A design without it leaves dna_rdata at 0: the ID byte reads 0.
+    dna_re          : out std_logic;
+    dna_addr        : out std_logic_vector(3 downto 0);
+    dna_rdata       : in  std_logic_vector(7 downto 0) := X"00";
 
     -- overlay 0x10140000-0x10147FFF (overlay.v): registers, screen and colour
     -- RAM, HDMI palette; read data one clock after the address
@@ -284,7 +288,7 @@ architecture rtl of ultimate_sys is
 
     type t_region is (r_none, r_itu, r_page, r_u2p, r_mig, r_ovl, r_eth, r_wifi,
                       r_sd, r_flash, r_bl, r_i2c, r_esp, r_usb, r_cw, r_uci, r_icap,
-                      r_trng);
+                      r_trng, r_dna);
     signal region       : t_region;
     signal region_r     : t_region := r_none;
     -- ICAP loader (IPROG): byte assembler, enable, word counter
@@ -710,6 +714,8 @@ begin
             region <= r_esp;
         elsif a(23 downto 4) = X"06092" then                -- 0x060920-0x06092F: true random generator (trng.v)
             region <= r_trng;
+        elsif a(23 downto 4) = X"06093" then                -- 0x060930-0x06093F: device DNA (dna.v)
+            region <= r_dna;
         elsif a(23 downto 12) = X"080" then                 -- 0x080000-0x080FFF
             region <= r_usb;
         elsif a(23 downto 8) = X"1000" then
@@ -782,6 +788,8 @@ begin
     esp_wdata <= io_req.data;
     trng_re   <= io_req.read when region = r_trng else '0';
     trng_addr <= std_logic_vector(io_req.address(3 downto 0));
+    dna_re    <= io_req.read when region = r_dna else '0';
+    dna_addr  <= std_logic_vector(io_req.address(3 downto 0));
     ovl_addr  <= std_logic_vector(io_req.address(14 downto 0));
     ovl_wdata <= io_req.data;
     cw_we     <= io_req.write when region = r_cw else '0';
@@ -948,7 +956,7 @@ begin
     end process;
     icap_data <= icap_sh;
 
-    process(region_r, offset_r, page_data, ovl_rdata, ddr_ready, bl_rdata, i2c_rdata, esp_rdata, trng_rdata, cw_rdata,
+    process(region_r, offset_r, page_data, ovl_rdata, ddr_ready, bl_rdata, i2c_rdata, esp_rdata, trng_rdata, dna_rdata, cw_rdata,
             icap_en, icap_cnt)
     begin
         fixed_data <= X"00";
@@ -979,6 +987,8 @@ begin
             fixed_data <= esp_rdata;
         when r_trng =>
             fixed_data <= trng_rdata;
+        when r_dna =>
+            fixed_data <= dna_rdata;
         when others => null;
         end case;
     end process;

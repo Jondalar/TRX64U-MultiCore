@@ -10,6 +10,10 @@ Then add the file to the boot menu in the File Browser (5.4) or start it from th
 16.1.3 The host application reads `boot.cfg` once at the start. A change over FTP while the host application runs shows after the next
 start.
 
+16.1.4 An interrupted transfer continues: the server answers `REST` for `RETR` and `STOR` and has `APPE`, and a client that resumes (for example `curl -C -`) asks for the size first. An upload continues only at a position that is not beyond the size of the file that is there, and the file keeps exactly the bytes up to that position plus the new data. On a network drive (16.4) an upload continues at the end of the file only.
+
+16.1.5 A file has one writer. While a file is uploaded, a second upload, a delete, a rename and the question for its size are answered with 450; so are an upload, a delete and a rename of a file the machine itself has open for writing, for example a mounted disk image: eject it first. A client that comes back after a broken connection waits for its own old upload to end, about one second, and continues.
+
 ## 16.2 Web page
 
 16.2.1 With an address, the host serves a web page on port 80. Open `http://<address>/` in a browser. Any path that is not a
@@ -63,7 +67,7 @@ menu is idle. During a format, a copy, a package, a restore or an update, the ho
 16.3.3 The HDMI modes in `hdmi`: 0 `576p / 480p`, 1 `1280 x 720`, 2 `1920 x 1080`, 3 `800 x 600`, 4 `1024 x 768`, 5 `1280 x 1024`.
 
 
-16.4 Network drives (NAS or PC folder as a drive; in development, T352, in no release yet)
+16.4 Network drives (NAS or PC folder as a drive; since 0.3.8)
 
 The board reaches a shared folder of a NAS or PC as one more drive beside SD, USB and Flash, over NFS (version 3) or SMB (2 and 3). What the server must offer, in general words:
 
@@ -71,6 +75,6 @@ The board reaches a shared folder of a NAS or PC as one more drive beside SD, US
 
 16.4.2 On the server, for NFS: create an NFS export (Synology: Shared Folder, NFS Permissions; QNAP: Shared Folders, NFS Host Access; TrueNAS: Shares, NFS; macOS and Linux: /etc/exports) and allow the address of the board. NFS version 3 over TCP must be on. Leave "secure" or "privileged port" on, the board uses a source port below 1024. The board sends a user and group number (settings of the share, 0 and 0 unless you set them); a NAS that maps "root" to a guest user, or that checks the numbers against the folder's owner, has to be told the same numbers or to map all users to one user. Windows has no NFS server in the standard editions: use SMB there.
 
-16.4.3 On the board: a network drive is one more drive in the root of the File Browser and the Library, with the name it was given, in the host and in every core. The list is kept in `/Flash/trx/netdrives.cfg` (name, kind, server, share or export, user, read only or read and write, connect at start; it holds no password, only the word `set`). The passwords are in `/Flash/trx/netdrives.pw`, a file that only the drive code can open: FTP, the web page, REST, the File Browser's copy and the bug report cannot read, list, rename or delete it. A drive is read only until its entry says `mode=rw`, here and on the server. F8 tab 5 sets the list up and tests a connection (8.18); the file can also be written by hand. Both protocols run from one library file, `/Flash/trx/netdrives.u2a`, which the host loads when the first drive connects and gives back 30 s after the last use; it comes with the host update (.txu) and F5 writes it again from a .txu on the SD card or a stick when it is missing. A drive that is not reachable shows "Offline" in the list of F8 tab 5, and the folder it cannot open says why in the File Browser and in the Library: no network, server not found, login refused, no such share or export, read only.
+16.4.3 On the board: a network drive is one more drive in the root of the File Browser and the Library, with the name it was given, in the host, and in every core built with SDK 0.8.1 or newer. The list is kept in `/Flash/trx/netdrives.cfg` (name, kind, server, share or export, user, read only or read and write, connect at start; it holds no password, only the word `set`). The passwords are in `/Flash/trx/netdrives.pw`, a file that only the drive code can open: FTP, the web page, REST, the File Browser's copy and the bug report cannot read, list, rename or delete it. A drive is read only until its entry says `mode=rw`, here and on the server. F8 tab 5 sets the list up and tests a connection (8.18); the file can also be written by hand. Both protocols run from one library file, `/Flash/trx/netdrives.u2a`, which the host loads when the first drive connects and gives back 30 s after the last use; it comes with the host update (.txu) and F5 writes it again from a .txu on the SD card or a stick when it is missing. A drive that is not reachable shows "Offline" in the list of F8 tab 5, and the folder it cannot open says why in the File Browser and in the Library: no network, server not found, login refused, no such share or export, read only.
 
 16.4.4 What to expect: the wire carries about 0.9 MB/s today, so a disk image of 200 KB opens at once, a 3 MB core in a few seconds, a hard disk image is for copying, not for running. SMB with encryption is slower than without because the board does the cryptography in software.

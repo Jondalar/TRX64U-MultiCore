@@ -706,6 +706,20 @@ bool g_rig_locked;                                  // #499: the chip is locked 
 int g_rig_unlock_asks;
 bool flashprot_is_locked(void) { return g_rig_locked; }
 bool flashprot_enabled(void) { return g_prot_on; }
+// T53 8.1 D4: the board's reads for tab 1's box: a 50T with a W25Q128; g_rig_board_dna / g_rig_board_serial make the identifiers available (the bench says nothing about a device)
+#include "boardinfo.h"
+#include "flashregion.h"
+bool g_rig_board_dna = true, g_rig_board_serial = true;
+void boardinfo_read(BoardRaw *r)
+{
+    memset(r, 0, sizeof(*r));
+    r->caps = fw_host_caps();
+    r->jedec_ok = true; r->jedec[0] = 0xEF; r->jedec[1] = 0x40; r->jedec[2] = 0x18;
+    r->serial_ok = g_rig_board_serial;
+    for (int i = 0; i < 8; i++) { r->serial[i] = (uint8_t)(0x10 + i); }
+    r->dna_ok = g_rig_board_dna;
+    for (int i = 0; i < 8; i++) { r->dna[i] = (uint8_t)(0xA0 + i); }
+}
 void flashprot_set(bool on) { g_prot_on = on; }
 void flashprot_register(void) { }
 void flashprot_status_text(char *out, int n) { snprintf(out, n, "Flash chip ef4018: status registers SR1 %s, SR2 %s now.", g_lock_calls ? "34" : "00", g_lock_calls ? "01" : "00"); }

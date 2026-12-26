@@ -135,6 +135,11 @@ struct HcNetTexts {                               // T328 D9, D10: the data box 
     HcCell eth, ftp, rest, wst, wnet, wip, wmac, note;
 };
 void hc_net_texts(HcNetTexts *t);                 // also ends the WiFi action that was under way (its result is the note)
+// T53 8.1 D4: the "Board" box of F8 tab 1 (Host menu): the FPGA part, the device DNA, the flash chip, the flash's unique ID. The two IDs are on this screen only (boardinfo.h): no web or report text takes this struct.
+struct HcBoardTexts {
+    HcCell fpga, fpga_id, flash, flash_id;
+};
+void hc_board_texts(HcBoardTexts *t);
 // T328 D13: the Ethernet page: the state (Status, Active IP address, MAC) and the five rows Use DHCP, Static IP, Netmask, Gateway, DNS (EN_*; the page's rows are the WiFi page's NS_DHCP .. NS_DNS)
 enum { EN_DHCP, EN_IP, EN_MASK, EN_GW, EN_DNS, EN_N };
 struct HcEthTexts {
@@ -172,7 +177,7 @@ int hc_set_divider(int tab);                      // D11: the index of the first
 char hc_set_letter(int kind);                     // D5: the letter of an action row ('B', 'P', 'O'), 0 for every other row
 const char *hc_set_tab_title(int tab);            // "Host menu", "Network", "Flash", "Registries"
 int hc_set_foot(void);                             // the foot of the settings tabs (the question's, tab 1's, tab 4's, the others')
-bool hc_set_tab_has_data(int tab);                // tab 2 (the network) and tab 3 (the drive, T327 D4) have the data box above their rows
+bool hc_set_tab_has_data(int tab);                // tab 1 (the board, T53 D4), tab 2 (the network) and tab 3 (the drive, T327 D4) have the data box above their rows
 const char *hc_set_name(int kind);                // the label of a row (the declaration's)
 const char *hc_set_id(int kind);                  // T299: its declared id ("boot": the row settings.boot)
 // The text of one row: its name, its value and its help (the line under the rows when it is selected). One function for the screen and for the service. with_help: the help of the flash

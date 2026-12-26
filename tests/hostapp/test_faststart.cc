@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <vector>
+#include "fw_part.h"
 
 typedef std::vector<uint8_t> Buf;
 static int fails, checks;
@@ -280,6 +281,7 @@ static void t_record(void)
 
 int main(int argc, char **argv)
 {
+    test_use_part_50t();                  // T53 F4: no part until a test names it
     if (argc == 4 && !strcmp(argv[1], "--real")) {
         FILE *f = fopen(argv[2], "rb");
         if (!f) { perror("open"); return 2; }

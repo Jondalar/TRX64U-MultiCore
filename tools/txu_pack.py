@@ -36,8 +36,14 @@ MAGIC = b"TXU1"
 FIXED = 80                     # 76 bytes of header + the CRC; each part adds PART
 PART = 48
 KIND_HOST, KIND_APP = 1, 2
-FLASH_ADDR = {KIND_HOST: 0x000000, KIND_APP: 0x220000}
-SLOT = {KIND_HOST: 0x1E0000, KIND_APP: 0x1E0000}   # T265 D2: the host bitstream ends at 0x1DFFFF, 0x1E0000-0x21FFFF is the recovery and the guard's record
+# T53 8.4 P2: one table per FPGA part (host/app/lib/flashregion.h; the selftest compares). The 50T is the default, a .txu for the 100T is made with --part 100t or from a 100T bitstream.
+# T265 D2: the host bitstream ends below the recovery program (0x1DFFFF on a 50T, 0x37FFFF on a 100T), and below that the guard's record
+PARTS = {
+    "50t": {"idcode": C.IDCODE_XC7A50T, "flash": {KIND_HOST: 0x000000, KIND_APP: 0x220000}, "slot": {KIND_HOST: 0x1E0000, KIND_APP: 0x1E0000}},
+    "100t": {"idcode": C.IDCODE_XC7A100T, "flash": {KIND_HOST: 0x000000, KIND_APP: 0x3C0000}, "slot": {KIND_HOST: 0x380000, KIND_APP: 0x1C0000}},
+}
+FLASH_ADDR = PARTS["50t"]["flash"]
+SLOT = PARTS["50t"]["slot"]
 IFACE_PROVIDED = 1             # host/app/lib/txu.h TXU_IFACE_PROVIDED / TXU_IFACE_NEEDED (the selftest compares)
 IFACE_NEEDED = 1
 MEMBER_MAGIC = b"TXM1"         # host/app/lib/txu.h TXU_MEMBER_* (the selftest compares)
@@ -69,22 +75,34 @@ def member_block(name, data):
     return b + data + b"\0" * (-len(data) % 4)
 
 
-def pack(host=None, app=None, version="", commit="", iface_provided=IFACE_PROVIDED, iface_needed=IFACE_NEEDED, member=None, member2=None):
+def part_of_idcode(idcode):
+    for k, t in PARTS.items():
+        if idcode is not None and not (idcode ^ t["idcode"]) & C.IDCODE_MASK:
+            return k
+    return None
+
+
+def pack(host=None, app=None, version="", commit="", iface_provided=IFACE_PROVIDED, iface_needed=IFACE_NEEDED, member=None, member2=None, part=None):
     """A .txu from a host bitstream (.bit) and/or a host app (.app: record + data), and a member (name, bytes) or None. Raises TxuError for an input the host
-    would refuse."""
+    would refuse. part: "50t" or "100t", the FPGA the package is for; None = the part of the host bitstream, the 50T for an application alone. A host
+    bitstream of the other part than the one asked is refused."""
     parts = []        # (kind, bytes)
     host_key = 0
+    if part is not None and part not in PARTS:
+        raise TxuError("part %r: one of %s" % (part, ", ".join(PARTS)))
     if host is not None:
         if P.bit_length_from_header(host) != len(host):
             raise TxuError("host: not a .bit file whose header length matches the file")
-        if len(host) > SLOT[KIND_HOST]:
-            raise TxuError("host: %d bytes, the slot is %d" % (len(host), SLOT[KIND_HOST]))
         try:
             idcode, ax = C.scan_config(host)
         except C.CorError as e:
             raise TxuError("host: %s" % e)
-        if idcode is None or (idcode ^ C.IDCODE_XC7A50T) & C.IDCODE_MASK:
-            raise TxuError("host: IDCODE %s is not the XC7A50T" % ("%08x" % idcode if idcode else "missing"))
+        hp = part_of_idcode(idcode)
+        if hp is None or (part is not None and hp != part):
+            raise TxuError("host: IDCODE %s is not the %s" % ("%08x" % idcode if idcode else "missing", "XC7A" + (part or "50t").upper()))
+        part = hp
+        if len(host) > PARTS[part]["slot"][KIND_HOST]:
+            raise TxuError("host: %d bytes, the slot is %d" % (len(host), PARTS[part]["slot"][KIND_HOST]))
         if not ax:
             raise TxuError("host: no AXSS stamp (the host key) in the bitstream")
         if P.axss(host) != ax:
@@ -93,13 +111,15 @@ def pack(host=None, app=None, version="", commit="", iface_provided=IFACE_PROVID
         parts.append((KIND_HOST, host))
     else:
         iface_provided = 0
+    part = part or "50t"
+    FLASH_ADDR_P, SLOT_P = PARTS[part]["flash"], PARTS[part]["slot"]
     if app is not None:
         try:
             P.check_app_record(app)
         except ValueError as e:
             raise TxuError("app: %s" % e)
-        if len(app) > SLOT[KIND_APP]:
-            raise TxuError("app: %d bytes, the slot is %d" % (len(app), SLOT[KIND_APP]))
+        if len(app) > SLOT_P[KIND_APP]:
+            raise TxuError("app: %d bytes, the slot is %d" % (len(app), SLOT_P[KIND_APP]))
         parts.append((KIND_APP, app))
     else:
         iface_needed = 0
@@ -119,7 +139,7 @@ def pack(host=None, app=None, version="", commit="", iface_provided=IFACE_PROVID
     body = member_block(*member) if member else b""
     off = hdr_len + len(body)
     for i, (kind, data) in enumerate(parts):
-        hdr += struct.pack("<IIII", kind, off, len(data), FLASH_ADDR[kind]) + hashlib.sha256(data).digest()
+        hdr += struct.pack("<IIII", kind, off, len(data), FLASH_ADDR_P[kind]) + hashlib.sha256(data).digest()
         body += data
         off += len(data)
         if i + 1 < n:                                                      # 4-aligned offsets; the file ends with the last part
@@ -148,14 +168,28 @@ def parse(blob):
     origin = blob[28:36].split(b"\0")[0].decode("ascii", "replace")
     if origin != "trx":
         raise TxuError("origin '%s' is not trx" % origin)
-    m = {"origin": origin, "version": blob[36:60].split(b"\0")[0].decode(), "commit": blob[60:76].split(b"\0")[0].decode(),
+    m = {"part": None, "origin": origin, "version": blob[36:60].split(b"\0")[0].decode(), "commit": blob[60:76].split(b"\0")[0].decode(),
          "host_key": host_key, "iface_provided": ip, "iface_needed": inn, "parts": [], "member": None, "member2": None}
     end = hdr_len
     for i in range(n):
         p = 76 + PART * i
         kind, off, size, addr = struct.unpack_from("<IIII", blob, p)
         sha = blob[p + 16:p + 48]
-        if kind not in FLASH_ADDR or addr != FLASH_ADDR[kind] or size == 0 or size > SLOT[kind] or off & 3 or off < end or off + size > len(blob):
+        # the part the package is for: its application address says (0x3C0000 = the 100T), a host bitstream by its IDCODE
+        pk = None
+        if kind == KIND_APP:
+            pk = "100t" if addr == PARTS["100t"]["flash"][KIND_APP] else "50t"
+        elif kind == KIND_HOST and off + size <= len(blob) and size > 0:
+            try:
+                pk = part_of_idcode(C.scan_config(blob[off:off + size])[0])
+            except C.CorError:
+                pk = None
+            pk = pk or "50t"
+        if pk is not None:
+            if m["part"] not in (None, pk):
+                raise TxuError("part %d: the parts are for different FPGAs" % i)
+            m["part"] = pk
+        if m["part"] is None or kind not in FLASH_ADDR or addr != PARTS[m["part"]]["flash"][kind] or size == 0 or size > PARTS[m["part"]]["slot"][kind] or off & 3 or off < end or off + size > len(blob):
             raise TxuError("part %d out of range" % i)
         if any(q["kind"] == kind for q in m["parts"]):
             raise TxuError("a kind twice")
@@ -215,7 +249,7 @@ def cmd_pack(a):
     app = open(a.app, "rb").read() if a.app else None
     member = (os.path.basename(a.member), open(a.member, "rb").read()) if a.member else None
     member2 = (os.path.basename(a.member2), open(a.member2, "rb").read()) if a.member2 else None
-    blob = pack(host, app, a.version, a.commit, a.iface_provided, a.iface_needed, member, member2)
+    blob = pack(host, app, a.version, a.commit, a.iface_provided, a.iface_needed, member, member2, a.part)
     with open(a.out, "wb") as f:
         f.write(blob)
     print("%s: %d bytes, %s" % (a.out, len(blob), " + ".join(n for n, x in (("host", host), ("app", app), (member and member[0], member), (member2 and member2[0], member2)) if x is not None)))
@@ -225,7 +259,7 @@ def cmd_inspect(a):
     blob = open(a.file, "rb").read()
     m = parse(blob)
     verify(blob, m)
-    print("%s  origin %s  version %s  commit %s" % (a.file, m["origin"], m["version"], m["commit"]))
+    print("%s  origin %s  version %s  commit %s  FPGA XC7A%s" % (a.file, m["origin"], m["version"], m["commit"], m["part"].upper()))
     print("  host key %08x  interface provided %d  needed %d" % (m["host_key"], m["iface_provided"], m["iface_needed"]))
     for q in m["parts"]:
         print("  %-4s %8d bytes at flash 0x%06X  sha256 %s" % ("host" if q["kind"] == KIND_HOST else "app", q["size"], q["addr"], q["sha"].hex()))
@@ -272,16 +306,39 @@ def _selftest():
     # the guard's constants are the boot ROM's (host/bootrom/bootrom.c)
     bc = open(os.path.join(HERE, "..", "host", "bootrom", "bootrom.c")).read()
     check(int(re.search(r"#define HOST_IFACE +(\d+)", bc).group(1)) == IFACE_PROVIDED, "HOST_IFACE = IFACE_PROVIDED")
-    check(int(re.search(r"#define FLASH_APPL +0x([0-9A-Fa-f]+)", bc).group(1), 16) == FLASH_ADDR[KIND_APP], "FLASH_APPL = app flash address")
-    check(int(re.search(r"#define RECOVERY_BELOW +0x([0-9A-Fa-f]+)", bc).group(1), 16) == FLASH_ADDR[KIND_APP] - SLOT[KIND_HOST],
-          "recovery slot starts where the host bitstream slot ends")
-    check(int(re.search(r"#define MAX_APPL_SIZE +\(0x([0-9A-Fa-f]+)", bc).group(1), 16) == SLOT[KIND_APP], "MAX_APPL_SIZE = app slot")
+    for k, suf in (("50t", "50T"), ("100t", "100T")):
+        fa = int(re.search(r"#define FLASH_APPL_%s +0x([0-9A-Fa-f]+)" % suf, bc).group(1), 16)
+        sl = int(re.search(r"#define APPL_SLOT_%s +0x([0-9A-Fa-f]+)" % suf, bc).group(1), 16)
+        check(fa == PARTS[k]["flash"][KIND_APP], "FLASH_APPL_%s = app flash address" % suf)
+        check(sl == PARTS[k]["slot"][KIND_APP], "APPL_SLOT_%s = app slot" % suf)
+        check(PARTS[k]["flash"][KIND_APP] - PARTS[k]["slot"][KIND_HOST] == int(re.search(r"#define RECOVERY_BELOW +0x([0-9A-Fa-f]+)", bc).group(1), 16),
+              "%s: the recovery slot starts where the host bitstream slot ends" % suf)
+    # flashregion.h (the host's table) is the same numbers
+    fr = open(os.path.join(HERE, "..", "host", "app", "lib", "flashregion.h")).read()
+    for k, tname in (("50t", "t50"), ("100t", "t100")):
+        w = [int(x, 16) for x in re.search(r"FwRegions %s = \{ [A-Z0-9_]+, ([^}]*)\}" % tname, fr).group(1).replace("u", "").split(",") if x.strip()]
+        check(w[0] == PARTS[k]["slot"][KIND_HOST] and w[3] == PARTS[k]["flash"][KIND_APP] - 0x1000 and w[4] == PARTS[k]["flash"][KIND_APP] and w[5] == PARTS[k]["slot"][KIND_APP],
+              "flashregion.h %s table = the packer's" % k)
     blob = pack(bit, app, "v", "c")
     # every refusal of the writer
     refuses(lambda: pack(None, None), "nothing to pack")
     refuses(lambda: pack(bit[:-1], app), "a .bit shorter than its header says")
     refuses(lambda: pack(TC.full_bit(axss=None), app), "no AXSS stamp")
-    refuses(lambda: pack(TC.full_bit(idcode=0x03631093), app), "a 100T bitstream")
+    # T53 8.4 P2: a 100T package (the application at 0x3C0000, the slots of that part) and the refusals around it
+    bit100 = TC.full_bit(idcode=0x03631093, frames=3000)
+    b100 = pack(bit100, app, "v", "c")
+    m100 = parse(b100)
+    verify(b100, m100)
+    check(m100["part"] == "100t" and [q["addr"] for q in m100["parts"]] == [0, 0x3C0000], "a 100T bitstream makes a package for the 100T (the application at 0x3C0000)")
+    check(parse(blob)["part"] == "50t" and [q["addr"] for q in parse(blob)["parts"]] == [0, 0x220000], "a 50T bitstream: the application stays at 0x220000")
+    check(parse(pack(None, app, "v", "c", part="100t"))["parts"][0]["addr"] == 0x3C0000, "an application alone for the 100T")
+    refuses(lambda: pack(bit100, app, part="50t"), "a 100T bitstream asked for the 50T")
+    refuses(lambda: pack(bit, app, part="100t"), "a 50T bitstream asked for the 100T")
+    refuses(lambda: pack(None, struct.pack("<III", 0x30000, 0x1C0000, 0x30000) + bytes(0x1C0000), part="100t"), "an application above the 100T slot")
+    check(len(pack(None, struct.pack("<III", 0x30000, 0x1C0000 - 12, 0x30000) + bytes(0x1C0000 - 12), part="100t")) > 0x1C0000 - 12, "the 100T application slot itself is accepted")
+    refuses(lambda: pack(TC.full_bit(idcode=0x03631093, frames=(0x380000 // 4) + 8), app), "a 100T bitstream above the 100T slot (the recovery's room)")
+    check(len(pack(TC.full_bit(idcode=0x03631093, frames=(0x380000 - 400) // 4), app)) > 0x1E0000, "a 100T bitstream larger than the whole 50T slot is accepted for the 100T")
+    refuses(lambda: pack(TC.full_bit(idcode=0x0362C093 ^ 0x1000), app), "a bitstream of neither part")
     refuses(lambda: pack(bit, app[:-4]), "an app record that disagrees with its length")
     refuses(lambda: pack(bit, struct.pack("<III", 0x30001, 8, 0x30001) + bytes(8)), "a load address not word aligned")
     refuses(lambda: pack(bit, app, version="x" * 24), "a version that does not fit")
@@ -377,6 +434,7 @@ def main():
     p.add_argument("--commit", required=True)
     p.add_argument("--iface-provided", type=int, default=IFACE_PROVIDED)
     p.add_argument("--iface-needed", type=int, default=IFACE_NEEDED)
+    p.add_argument("--part", choices=tuple(PARTS), help="the FPGA the package is for (default: that of the host bitstream, the 50t for an application alone); a host bitstream of the other part is refused")
     p.add_argument("-o", "--out", required=True)
     p = sub.add_parser("inspect")
     p.add_argument("file")

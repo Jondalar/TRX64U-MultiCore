@@ -29,6 +29,7 @@
 #include "hostsetup.h"
 #include "host_core_dl.h"
 #include "host_core_fh.h"
+#include "boardinfo.h"
 // T223: while the menu is full the browser does not offer "A adds it"
 #define ADD_HINT(rest) (hc_cfg().n >= BOOT_MAX ? "Menu full: remove one in F7 first.\n" rest : "A adds it to the boot menu\n" rest)
 
@@ -931,6 +932,19 @@ void hc_net_texts(HcNetTexts *t)
     cell(&t->note, nav.nnote[0] ? nav.nnote : "Ethernet and WiFi are set in the rows below.", nav.nnote[0] ? nav.nnote_tone : HCT_MUTED);
 }
 
+void hc_board_texts(HcBoardTexts *t)
+{
+    BoardRaw r;
+    BoardText x;
+    memset(t, 0, sizeof(*t));
+    boardinfo_read(&r);
+    boardinfo_text(r, &x);
+    cell(&t->fpga, x.fpga, strncmp(x.fpga, "unknown", 7) ? HCT_INK : HCT_BAD);
+    cell(&t->fpga_id, x.fpga_id, x.fpga_id_ok ? HCT_INK : HCT_MUTED);
+    cell(&t->flash, x.flash, r.jedec_ok ? HCT_INK : HCT_MUTED);
+    cell(&t->flash_id, x.flash_id, x.flash_id_ok ? HCT_INK : HCT_MUTED);
+}
+
 const char *hc_wifi_net_set_name(int i)
 {
     static const char *const id[NS_N] = { "radio", "dhcp", "ip", "mask", "gw", "dns" };
@@ -1140,7 +1154,7 @@ int hc_set_foot(void)
 char hc_set_letter(int kind) { return kind == SK_REPORT ? 'B' : kind == SK_POWER_CYCLE ? 'P' : kind == SK_POWER_OFF ? 'O' : kind == SK_REGADD || kind == SK_NDADD ? 'A' : 0; }   // T328 D14: A adds a registry; T352: or a network drive
 // T352: the fifth tab does not fit the strip of the compact canvas (480p, 576p: 720 wide) with its whole name; there it is "Drives" (the tabs also take less room round them, trx_tabstrip_build)
 const char *hc_set_tab_title(int tab) { return tab >= 0 && tab < HC_SET_TABS ? (tab == 4 && g_compact ? "Drives" : SET_TAB_TITLE[tab]) : ""; }
-bool hc_set_tab_has_data(int tab) { return tab == 1 || tab == 2; }
+bool hc_set_tab_has_data(int tab) { return tab == 0 || tab == 1 || tab == 2; }
 
 void hc_set_report_name(const char *name) { snprintf(g_rep_last, sizeof(g_rep_last), "%s", name); }
 

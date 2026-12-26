@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # T174 D4, T239.1 S6: one child of the pipeline (ci/children.txt), run by its workflow in .github/workflows/, by the builder (vivado) or by hand.
 #
-#   ci/child.sh <child> [<target>]     child: apptests | images | emu | sim <owner>|all | vivado <host|large:id|ue2> | cor <large:id>
+#   ci/child.sh <child> [<target>]     child: apptests | images | emu | sim <owner>|all | vivado <host|large:id|ue2|ue2:id> | cor <large:id>
 #                                      | collect | package | update | prerelease
 #
 # env: CI_HANDOFF (the hand-over directory of the run; the workflows set it inside the job and fill it from the artifacts of the jobs before),
@@ -55,7 +55,8 @@ case "$child" in
               host)         cmd=("$HERE/bitstream.sh" c64u --lane host) ;;
               large:?*)     cmd=("$HERE/bitstream_mono.sh" --lane "${target#large:}") ;;
               ue2)          cmd=(env UE2_INPUT=true "$HERE/bitstream.sh" ue2) ;;
-              *) echo "vivado target: host, large:<id> or ue2" >&2; exit 2 ;;
+              ue2:?*)       cmd=(env UE2_INPUT=true "$HERE/bitstream_mono.sh" --ue2 "${target#ue2:}") ;;   # T53 section 8 P5: one core for the XC7A100T
+              *) echo "vivado target: host, large:<id>, ue2 or ue2:<id>" >&2; exit 2 ;;
             esac ;;
   cor)      cmd=("$HERE/cor.sh" "$target") ;;
   collect)  cmd=("$HERE/collect.sh") ;;

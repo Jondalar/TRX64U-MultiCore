@@ -7,6 +7,7 @@
 #include "videomode.h"
 #include "hostfs.h"
 #include "startfile.h"
+#include "boardinfo.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -364,6 +365,32 @@ int main()
         printf("report %d + head %d of %d\n", tl, h, HOST_REPORT_OUT_MAX);
         CHECK(tl + h < HOST_REPORT_OUT_MAX);
         hostreport_release();
+    }
+    // ---- T53 8.1 D3, D4: the part and the flash chip are in the report (one line, the Board line), the device DNA and the flash's unique ID are not
+    {
+        for (uint32_t type = 2; type <= 3; type++) {
+            BoardRaw r;
+            memset(&r, 0, sizeof(r));
+            r.caps = type << 28;
+            r.jedec_ok = true; r.jedec[0] = 0xEF; r.jedec[1] = 0x40; r.jedec[2] = 0x18;
+            r.serial_ok = true;
+            const uint8_t sn[8] = { 0x5B, 0xC1, 0x9E, 0x77, 0x02, 0xD4, 0x6A, 0x31 };
+            memcpy(r.serial, sn, 8);
+            r.dna_ok = true;
+            const uint8_t dn[8] = { 0xB7, 0xF0, 0xE1, 0x96, 0x3C, 0x5A, 0xA5, 0x01 };
+            memcpy(r.dna, dn, 8);
+            BoardText bt;
+            boardinfo_text(r, &bt);
+            CHECK(!strcmp(bt.fpga_id, "1a55a3c96e1f0b7") && !strcmp(bt.flash_id, "316ad402779ec15b"));   // the screen has both, so the absence below means something
+            WebSnapshot s = snap();
+            boardinfo_report_line(r, s.chips, sizeof(s.chips));
+            std::string t = build(s, "log\n");
+            CHECK(has(t, type == 2 ? "Board: C64 Ultimate; XC7A50T, flash Winbond W25Q128, 16 MB; bitstream 0x000000, recovery 0x1e0000, record 0x21f000, application 0x220000 (1920 KB), drive 0x400000"
+                                   : "Board: C64 Ultimate; XC7A100T, flash Winbond W25Q128, 16 MB; bitstream 0x000000, recovery 0x380000, record 0x3bf000, application 0x3c0000 (1792 KB), drive 0x580000"));
+            CHECK(!has(t, "1a55a3c96e1f0b7") && !has(t, "316ad402779ec15b") && !has(t, "1A55A3C96E1F0B7") && !has(t, "316AD402779EC15B"));
+            CHECK(!has(t, "5bc19e") && !has(t, "b7f0e1"));
+            CHECK(!has(t, "FPGA ID") && !has(t, "Flash ID"));
+        }
     }
     printf("%d checks, %d failed\n", checks, fails);
     return fails != 0;

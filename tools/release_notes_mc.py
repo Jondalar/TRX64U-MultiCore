@@ -330,6 +330,9 @@ def render(a, cors, bit_len, alen, dest):
         else:
             w("| `%s` | %s %s, partial %s bytes + its application %s bytes |"
               % (f, m["name"], m["version"], format(m["partial_size"], ","), format(m["app_size"], ",")))
+    recs = sorted(f for f in os.listdir(a.cor_dir) if f.endswith(".source") and os.path.exists(os.path.join(a.cor_dir, f[:-7] + ".cor")))   # T512: the record beside a registry core
+    if recs:
+        w("| `<core>.source` (%d) | the record that says the core came from the registry (`url=` and `name=`, two lines): the installer copies each to `/cores/<core>/<core>.source`, and F5 of the host then knows the core and offers its updates (section 4) |" % len(recs))
     u2as = sorted(f for f in os.listdir(a.cor_dir) if f.endswith(".u2a") and f not in ("registry.u2a", "netdrives.u2a"))   # T180 D9: applications every core reads
     reg = os.path.exists(os.path.join(a.cor_dir, "registry.u2a"))   # T239.4.2 D9: the host's own app, for the flash drive
     ndl = os.path.exists(os.path.join(a.cor_dir, "netdrives.u2a"))  # T352 D1: the library of the network drives, the same way
@@ -363,8 +366,8 @@ def render(a, cors, bit_len, alen, dest):
     w("## 3. Install the host")
     w("")
     w("1. Unzip the whole bundle into **one folder** on a USB stick or the SD card, e.g. `/TRX64-MC/`: the update file and")
-    w("   the `.cor` files side by side. The installer copies every `.cor` and `.cfw` that lies beside it into `/cores`, and every `.u2a` (Unzip) into `/cores/apps`%s."
-      % (", but `registry.u2a`%s into `/Flash/trx`, the board's own drive" % (" and `netdrives.u2a`" if ndl else "") if reg else ""))
+    w("   the `.cor` files side by side. The installer copies every `.cor` and `.cfw` that lies beside it into `/cores`, %sand every `.u2a` (Unzip) into `/cores/apps`%s."
+      % ("each `<core>.source` record beside a `.cor` it copied into that core's folder `/cores/<core>/`, " if recs else "", ", but `registry.u2a`%s into `/Flash/trx`, the board's own drive" % (" and `netdrives.u2a`" if ndl else "") if reg else ""))
     w("2. In the file browser of the firmware the machine runs now, open `%s.ue2` (stock firmware: Gideon's, or" % a.name)
     w("   Commodore's 1.1.0, which takes no `.cfw`) or `%s.cfw` (our firmware) and pick **Run Update**." % a.name)
     w("3. Two questions: you leave the warranty of Gideon and Commodore. Answer both with **Yes**; any **No** goes back to")
@@ -426,6 +429,10 @@ def render(a, cors, bit_len, alen, dest):
     w("- **Cores:** the installer enters the cores it copied (section 3). Later cores you add yourself with **A** in the")
     w("  File Browser (F3), from any folder of the USB stick or the SD card; it does not search the media. One folder per core:")
     w("  `/cores/<name>.cor`; its folder `/cores/<name>/` (settings, `roms/`, `saves/`) appears beside it at the first start.")
+    if recs:
+        w("- **F5 Download and the registry (T512):** the installer writes a `<core>.source` record into the folder of every core it copies, so F5 of the host lists the core as installed from the registry and offers an update when the registry has a newer version.")
+        w("  Cores you copy by hand have no record; F5 recognises a file of a registry core (this release's, or an earlier one the registry lists) by its size and SHA-256 in the idle time of F5 and writes the record itself. A file it does not recognise stays \"no source\" and is never overwritten without your question; **I** in F5 links it by hand.")
+        w("  To have a hand-copied core known at once, copy its `<core>.source` into `/cores/<core>/` (the folder the core makes at its first start; make it if it is not there).")
     w("- **ROMs:** a core reads its ROM files from `roms/` in its own folder and nowhere else; no file is shared between cores.")
     w("  A file it finds missing is copied once, verified, from the old places (`roms/<folder>/` on `/flash`, `/usb0` ... `/usb3`,")
     w("  `/sd`, and a `roms/` folder beside the `.cor` for a file the core names). `/flash/roms` is only read, never written.")

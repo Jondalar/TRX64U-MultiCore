@@ -1,6 +1,6 @@
 # T354 — The SDK is a small kernel and a kit of blocks: an application gets only the blocks it uses, and the host is built from them like every core
 
-**Status:** IN PROGRESS (2026-12-23): the cut into kernel and blocks (D5) is agreed and built apart (branch `t354-sdk-kit`); the containers (D8) follow after the measurement.
+**Status:** IN PROGRESS: SDK 0.8.0 (2026-12-24) and 0.8.1 (the cores' own tests link again) are released; the host is released in [MultiCore 0.3.8](https://github.com/Jondalar/TRX64U-MultiCore/releases/tag/v0.3.8) (2026-12-25). All 15 core repositories are built with 0.8.1 on the branch `sdk-0.8.0`, their board test is open. Before: IN PROGRESS (2026-12-23): the cut into kernel and blocks (D5) is agreed and built apart (branch `t354-sdk-kit`); the containers (D8) follow after the measurement.
 **Repo:** trx64-mc/sdk-foundation (`app/view`, `coreapp/src`); the host's screens in TRX64U-MultiCore (`host/app/lib`) move with it.
 **Number:** T354.
 **Origin:** Alex, 2026-12-23 (translated), after the host's 52 KB of free room: "not something beside the SDK again. ... The point is, is this really an abstracted SDK with good classes and containers? Or lots of screens in different variants and
