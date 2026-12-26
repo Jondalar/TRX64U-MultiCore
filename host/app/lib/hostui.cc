@@ -5286,6 +5286,40 @@ static uint32_t direct_medium_wait(void)
     return DIRECT_MEDIUM_WAIT_MS;
 }
 
+// T366 D4: a core asked to be started again (handover_restart_take: Load config in its menu). Its file and the config come in the hand-over page; the start is the one of the menu.
+// No key window: the person is at the machine and asked for it; C= or fire held brings the menu, as everywhere. Returns when the core did not start: the menu comes with a note.
+static void direct_restart(const char *cor, const char *name, const char *config)
+{
+    STARTLOG("direct boot: a core asks to be started again: %s, config \"%s\"", cor, config);
+    startrec_event("restart asked by the core: %s, config %s", cor, config);
+    hc_picture_start(true, 0, 0);
+    direct_video_done = true;
+    ovtext_start_line(name[0] ? name : cor);
+    const uint32_t t0 = now_ms();
+    while (!hostfs_exists(cor) && now_ms() - t0 < DIRECT_MEDIUM_WAIT_MS && !menukeys_cbm() && !menukeys_fire()) {       // its medium comes up again with this start
+        menukeys_sample();
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+    menukeys_sample();
+    const char *fail = CORE_ABORTED;
+    if (!menukeys_cbm() && !menukeys_fire()) {
+        const int ei = hc_in_menu(cor);
+        const HcStartEntry entry = { cor, true, NULL, ei < 0 || !hc_entry_hashed(&cfg.e[ei]), config };
+        const char *why = hostfs_exists(cor) ? hc_start_sequence(entry, HC_START_DIRECT, direct_start_hooks, NULL) : "its file is not there";
+        fail = why ? why : "failed";
+    }
+    char nb[96];
+    if (fail == CORE_ABORTED || !strcmp(fail, CORE_ABORTED)) {
+        snprintf(nb, sizeof(nb), "%s", directboot_text(menukeys_cbm() ? DB_KEY_CBM : DB_KEY_FIRE));
+    } else {
+        snprintf(nb, sizeof(nb), "The core did not start again: %s", fail);
+    }
+    startrec_event("%s", nb);
+    slog_flush();
+    set_note(nb, HCT_WARN);
+    ovtext_off();
+}
+
 static void direct_phase(void)
 {
     uint32_t t_begin = now_ms();
@@ -5311,6 +5345,15 @@ static void direct_phase(void)
     in.n = cfg.n;
     direct_target = in.cfg_loaded ? hc_boot_target(direct_cfg, sizeof(direct_cfg)) : -1;     // T290 D8: Auto the default entry, Last the one started last
     in.target = direct_target;
+    static char re_cor[HANDOVER_PATH_MAX], re_name[48], re_cfg[48];
+    if (handover_restart_take((void *)HANDOVER_ADDR, re_cor, sizeof(re_cor), re_name, sizeof(re_name), re_cfg, sizeof(re_cfg))) {
+        menukeys_sample();
+        startrec_window_close();
+        startrec_decide(in, DB_START);
+        direct_restart(re_cor, re_name, re_cfg);                    // it comes back only when the core did not start: the menu follows
+        legacy_fast_clear();
+        return;
+    }
     in.marker = handover_menu_take((void *)HANDOVER_ADDR);
     if (in.fast_failed && !in.marker) {                 // T297 D15: a core that asks for the menu ran; its boot ROM marker is no failure
         STARTLOG("direct boot: a fast start failed at this boot, no second try");

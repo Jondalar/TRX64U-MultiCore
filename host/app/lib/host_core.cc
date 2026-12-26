@@ -1228,7 +1228,7 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
             }
             start_file_done = true;
             char text[STARTFILE_MAX];
-            int tl = startfile_format(text, sizeof(text), e.path, cfgname, safe, joymenu);
+            int tl = startfile_format(text, sizeof(text), e.path, cfgname, safe, joymenu, true);      // T366 D4: this host takes a core's request to start it again
             bool ok = g_plat.start_file && tl > 0 && g_plat.start_file(e.path, text, tl);
             char ln[200];
             snprintf(ln, sizeof(ln), "[host] start file for %s: config \"%s\", safe %d, joymenu %d: %s", e.path, cfgname, safe ? 1 : 0, joymenu ? 1 : 0, ok ? "written" : "not written");
