@@ -1,5 +1,5 @@
 // T360 B/1: the page's file transfer (host/app/lib/webfile.cc) driven through the real HTTP reader (coreapp/src/httpreq.cc) over a RAM disk: an upload goes to
-// "<file>.part" and is renamed when complete, a cut connection or a failed write leaves nothing under the real name, the room is checked first, one upload at a time,
+// "<file>.trxup" and is renamed when complete, a cut connection or a failed write leaves nothing under the real name, the room is checked first, one upload at a time,
 // /Flash takes small files only, odd names, traversal and secret files are refused; a download streams a file in blocks, byte for byte.
 #include "webfile.h"
 #include "webapi.h"
@@ -14,6 +14,7 @@ static int checks, fails;
 
 static RamFs *g_fs;
 static bool is_priv(const char *p) { return strcasestr(p, "/priv/") != 0; }
+static bool is_busy(const char *p) { return g_fs->written.count(p) != 0; }
 static int g_guard, g_changed;
 static void on_changed(void) { g_changed++; }
 
@@ -30,7 +31,8 @@ static void setup()
     g_fs = new RamFs;
     g_fs->dirs = { "/SD", "/SD/games", "/Flash", "/Flash/trx", "/USB1" };
     static WebFileEnv env;
-    env = { g_fs, is_priv, 0, 0, on_changed };
+    env = { g_fs, is_priv, 0, 0, is_busy, on_changed };
+    webfile_up_stop(0);
     webfile_set_env(&env);
     g_guard = 0;
 }
@@ -125,7 +127,7 @@ int main()
     CHECK(r.state == HS_READY && g_fs->files["/SD/games/old.cor"] == mid && g_fs->parts() == 0);
     {                                                                  // T360: the old file is back when the new one cannot take its name
         const Bytes before = g_fs->files["/SD/games/old.cor"];
-        g_fs->fail_rename_of = "/SD/games/old.cor.part";
+        g_fs->fail_rename_of = "/SD/games/old.cor.trxup";
         r = put("path=/SD/games/old.cor&overwrite=1", big, 512, -1);
         CHECK(r.status == 507 && g_fs->files["/SD/games/old.cor"] == before && g_fs->parts() == 0);
         g_fs->fail_rename_of = "";
@@ -193,7 +195,7 @@ int main()
     // G: names and paths
     setup();
     const char *bad[] = { "path=/SD/../etc/x", "path=/SD/a/../../x", "path=/SD//x", "path=SD/x", "path=/SD/a%5Cb", "path=/SD/a%3Ab", "path=/SD/a%2Ab", "path=/SD/a%3Fb", "path=/SD/a%22b",
-                          "path=/SD/a%3Cb", "path=/SD/a%7Cb", "path=/SD/a%00b", "path=/SD/a%0Ab", "path=/SD/x.", "path=/SD/%20x", "path=/SD/x%20", "path=/SD/up.part", "path=/SD/UP.PART",
+                          "path=/SD/a%3Cb", "path=/SD/a%7Cb", "path=/SD/a%00b", "path=/SD/a%0Ab", "path=/SD/x.", "path=/SD/%20x", "path=/SD/x%20", "path=/SD/up.trxup", "path=/SD/UP.TRXOLD",
                           "path=/SD", "path=/", "path=", "", "path=/SD/." , "path=/SD/..", "path=/NOPE/x", "path=/SD/nofolder/x" };
     for (const char *qs : bad) {
         r = put(qs, pattern(10, 1), 256, -1);
@@ -264,6 +266,83 @@ int main()
         CHECK(s1 && drain(s1, 100, &head).empty() && head.find("401") != std::string::npos);
         s1->free_self();
         CHECK(g_fs->open_handles == 0);
+    }
+    // L (review 8): a person's own .part files are theirs: an upload beside them touches neither, and such a name can be uploaded
+    setup();
+    g_fs->files["/SD/m.d64"] = pattern(10, 1); g_fs->files["/SD/m.d64.part"] = pattern(20, 2); g_fs->files["/SD/m.d64.old.part"] = pattern(30, 3);
+    CHECK(put("path=/SD/m.d64&overwrite=1", mid, 512, -1).state == HS_READY && g_fs->files["/SD/m.d64"] == mid);
+    CHECK(g_fs->files["/SD/m.d64.part"] == pattern(20, 2) && g_fs->files["/SD/m.d64.old.part"] == pattern(30, 3) && g_fs->files.size() == 3);
+    CHECK(put("path=/SD/n.part", pattern(10, 1), 256, -1).state == HS_READY);
+    // M (review 3): one writer per file: a file that something else writes is refused before the body, or, opened meanwhile, before the renames; the old one stays
+    setup();
+    g_fs->files["/SD/w.d64"] = pattern(10, 1);
+    g_fs->written.insert("/SD/w.d64");
+    r = put("path=/SD/w.d64&overwrite=1", mid, 512, -1);
+    CHECK(r.status == 423 && r.why.find("writing that file") != std::string::npos && g_fs->opens == 0);
+    g_fs->written.clear();
+    {
+        HttpReq *q = new HttpReq;
+        http_init(q);
+        q->plan = plan_tramp;
+        std::string h1 = "PUT /v1/web/fs/file?path=/SD/w.d64&overwrite=1 HTTP/1.1\r\nHost: x\r\nContent-Length: 6\r\n\r\nabc";
+        http_feed(q, h1.data(), (int)h1.size());
+        g_fs->written.insert("/SD/w.d64");
+        http_feed(q, "def", 3);
+        CHECK(q->state == HS_BAD && q->bad_status == 423 && strstr(q->bad_why, "writing that file"));
+        http_release(q);
+        delete q;
+        CHECK(g_fs->files["/SD/w.d64"] == pattern(10, 1) && g_fs->parts() == 0 && g_fs->open_handles == 0);
+    }
+    // N (review 6): the files of the host, by every spelling FAT knows; beside them everything is free
+    setup();
+    for (const char *p : { "/Flash/boot.cfg", "/flash/BOOT.CFG", "/Flash/trx/menu.cfg", "/Flash/trx/menu.new", "/Flash/trx/hostrecovery.app", "/Flash/trx/HOSTRE~1.APP", "/Flash/trx/hostrecovery.new",
+                           "/Flash/trx/hostrecovery.stm", "/Flash/trx/ui.token", "/Flash/trx/netdrives.pw", "/Flash/trx/tls.sessions" }) {
+        r = put(std::string("path=") + p + "&overwrite=1", pattern(10, 1), 256, -1);
+        if (r.status != 403) printf("not refused: %s -> %d\n", p, r.status);
+        CHECK(r.status == 403 && g_fs->files.empty());
+    }
+    CHECK(put("path=/Flash/trx/wizardFlow.toml", pattern(10, 1), 256, -1).state == HS_READY && put("path=/SD/boot.cfg", pattern(10, 1), 256, -1).state == HS_READY);
+    {
+        const char *why; char o[220];
+        g_fs->files["/Flash/trx/menu.cfg"] = pattern(5, 1);
+        CHECK(webfile_check("/Flash/trx/menu.cfg", o, sizeof(o), &why, WFU_READ) == 0);                     // a copy for the person is fine
+        CHECK(webfile_check("/Flash/trx", o, sizeof(o), &why, WFU_AWAY) == 403 && webfile_check("/Flash/other", o, sizeof(o), &why, WFU_AWAY) == 0);
+    }
+    // O (review 7): the power goes in the middle of a replace: the next look at the folder puts it right; what is left of an upload that never became whole stays until somebody removes it
+    setup();
+    g_fs->files["/SD/r.d64.trxold"] = pattern(10, 1); g_fs->files["/SD/r.d64.trxup"] = mid;
+    CHECK(webfile_settle("/SD/r.d64.trxold") && g_fs->files["/SD/r.d64"] == mid && g_fs->parts() == 0);     // the new one was whole
+    g_fs->files.clear(); g_fs->files["/SD/r.d64.trxold"] = pattern(10, 1);
+    CHECK(webfile_settle("/SD/r.d64.trxold") && g_fs->files["/SD/r.d64"] == pattern(10, 1) && g_fs->parts() == 0);
+    g_fs->files["/SD/r.d64.trxold"] = pattern(3, 3);
+    CHECK(webfile_settle("/SD/r.d64.trxold") && g_fs->files["/SD/r.d64"] == pattern(10, 1) && g_fs->parts() == 0);
+    g_fs->files["/SD/h.d64.trxup"] = pattern(3, 3);
+    CHECK(!webfile_settle("/SD/h.d64.trxup") && !webfile_settle("/SD/r.d64") && g_fs->files.count("/SD/h.d64.trxup"));
+    {
+        const char *why; char o[220];
+        CHECK(webfile_check("/SD/h.d64.trxup", o, sizeof(o), &why, WFU_AWAY) == 0);
+        HttpReq *q = new HttpReq;
+        http_init(q);
+        q->plan = plan_tramp;
+        std::string h1 = "PUT /v1/web/fs/file?path=/SD/games/run.bin HTTP/1.1\r\nHost: x\r\nContent-Length: 6\r\n\r\nabc";
+        http_feed(q, h1.data(), (int)h1.size());
+        CHECK(webfile_check("/SD/h.d64.trxup", o, sizeof(o), &why, WFU_AWAY) == 423);                       // not while an upload runs
+        g_fs->files["/SD/r.d64.trxold"] = pattern(3, 3);
+        CHECK(!webfile_settle("/SD/r.d64.trxold"));
+        CHECK(webfile_up_below("/SD/games") && webfile_up_below("/SD/games/run.bin") && !webfile_up_below("/SD/game") && !webfile_up_below("/SD/r.d64"));
+        // P: the machine leaves the menu: the running upload ends with the sentence and leaves nothing, a new one and the page's question before it are refused with it
+        webfile_up_stop("The board starts a core now.");
+        CHECK(webfile_up_running());
+        http_feed(q, "d", 1);
+        CHECK(q->state == HS_BAD && q->bad_status == 423 && !strcmp(q->bad_why, "The board starts a core now.") && !g_fs->files.count("/SD/games/run.bin.trxup"));
+        http_release(q);
+        delete q;
+        CHECK(!webfile_up_running() && g_fs->open_handles == 0);
+        r = put("path=/SD/late.bin", pattern(10, 1), 256, -1);
+        CHECK(r.status == 423 && r.why == "The board starts a core now." && !g_fs->files.count("/SD/late.bin"));
+        CHECK(webfile_precheck("path=/SD/late.bin&size=10", 0, &why) == 423 && !strcmp(why, "The board starts a core now."));
+        webfile_up_stop(0);
+        CHECK(put("path=/SD/late.bin", pattern(10, 1), 256, -1).state == HS_READY);
     }
     // K: the name rule alone
     CHECK(webfile_name_ok("a b.d64") && webfile_name_ok("x") && !webfile_name_ok("") && !webfile_name_ok("a:b") && !webfile_name_ok("tail.") && !webfile_name_ok(" lead"));

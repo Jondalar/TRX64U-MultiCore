@@ -61,6 +61,8 @@ public:
         *f = g_has_sync ? new SyncFile(this, &g_files[k]) : new PlainFile(this, &g_files[k]);
         return FR_OK;
     }
+    FRESULT file_delete(const char *p) { return g_files.erase(p[0] == '/' ? p + 1 : p) ? FR_OK : FR_NO_FILE; }
+    FRESULT file_rename(const char *a, const char *b) { std::string x = a[0] == '/' ? a + 1 : a, y = b[0] == '/' ? b + 1 : b; g_files[y] = g_files[x]; g_files.erase(x); return FR_OK; }
 };
 class Node : public CachedTreeNode {
 public:
@@ -121,8 +123,17 @@ int main()
     f = vfs_open(v, "f2", "wb");
     CHECK(f && !vfs_open(w, "f2", "ab"));
     if (f) vfs_close(f);
+    // T360: nor is it deleted, renamed or opened by a second writer by its whole path; another file is, and it is again when the writer is done
+    File *y = 0;
+    CHECK(fm->is_open_for_writing("/m/F") && !fm->is_open_for_writing("/m/f2") && fm->fopen_sole("/m/f", FA_WRITE | FA_CREATE_ALWAYS, &y) == FR_LOCKED && !y);
+    CHECK(fm->delete_file("/m/f") == FR_LOCKED && fm->rename("/m/f", "/m/g") == FR_LOCKED && fm->rename("/m/F", "/m/g") == FR_LOCKED && vfs_remove(v, "f") != 0 && g_files.count("f"));
+    CHECK(fm->rename("/m/f2", "/m/g2") == FR_OK && fm->delete_file("/m/g2") == FR_OK && !g_files.count("g2") && !g_files.count("f2"));
     if (x) fm->fclose(x);
     CHECK(vfs_open_elsewhere(v, "f") == 0);
+    CHECK(fm->rename("/m/f", "/m/g") == FR_OK && g_files.count("g") && fm->rename("/m/g", "/m/f") == FR_OK);
+    CHECK(fm->fopen_sole("/m/f3", FA_WRITE | FA_CREATE_ALWAYS, &y) == FR_OK && y);
+    if (y) fm->fclose(y);
+    CHECK(fm->delete_file("/m/f3") == FR_OK && !g_files.count("f3"));
     f = vfs_open(v, "f", "wb");
     CHECK(f && g_files["f"].empty()); if (f) vfs_close(f);
 #endif

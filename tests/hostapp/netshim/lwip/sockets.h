@@ -15,6 +15,7 @@ ssize_t shim_recv(int, void *, size_t, int);
 ssize_t shim_send(int, const void *, size_t, int);
 int shim_close(int);
 int shim_shutdown(int, int);
+int shim_getpeername(int, struct sockaddr *, socklen_t *);
 }
 #define socket shim_socket
 #define setsockopt shim_setsockopt
@@ -25,4 +26,5 @@ int shim_shutdown(int, int);
 #define send shim_send
 #define closesocket shim_close
 #define shutdown shim_shutdown
+#define getpeername shim_getpeername
 #endif

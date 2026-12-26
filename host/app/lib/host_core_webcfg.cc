@@ -8,6 +8,7 @@
 #include "cor.h"
 #include "cfw.h"
 #include "cfgfile.h"
+#include "cfgswap.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,83 +17,8 @@
 #define CFG_FILE_MAX (48 * 1024)
 
 namespace {
-// The text of a file, with a 0 behind it and `extra` bytes of room; null when it is not there or too large (*len -1: not there, -2: too large).
-char *read_text(const char *path, int *len, int extra)
-{
-    FoFs *fo = hostfs_fo();
-    FoStat st;
-    *len = -1;
-    if (!fo->stat(path, &st) || st.dir) {
-        return 0;
-    }
-    if (st.size > CFG_FILE_MAX) {
-        *len = -2;
-        return 0;
-    }
-    char *b = (char *)malloc((size_t)st.size + (size_t)extra + 1);
-    void *h = b ? fo->open_read(path) : 0;
-    if (!h) {
-        free(b);
-        return 0;
-    }
-    int n = 0, r;
-    while ((r = fo->read(h, b + n, (uint32_t)(st.size - (uint32_t)n))) > 0 && (uint32_t)n < st.size) {
-        n += r;
-    }
-    fo->close(h);
-    if (r < 0) {
-        free(b);
-        return 0;
-    }
-    b[n] = 0;
-    *len = n;
-    return b;
-}
-
-// The file whole beside the old one, then in its place (FatFs cannot rename over a file: old -> .bak, new -> name, drop .bak): a write that fails midway leaves the old file as it was.
-bool write_swap(const char *path, const char *text, int len)
-{
-    FoFs *fo = hostfs_fo();
-    char tmp[300], bak[300];
-    const int pl = (int)strlen(path);
-    if (pl < 5 || pl >= (int)sizeof(tmp) || strcasecmp(path + pl - 4, ".cfg")) {
-        return false;
-    }
-    snprintf(tmp, sizeof(tmp), "%s", path);
-    snprintf(bak, sizeof(bak), "%s", path);
-    memcpy(tmp + pl - 4, ".tmp", 5);
-    memcpy(bak + pl - 4, ".bak", 5);
-    void *h = fo->open_write(tmp);
-    if (!h) {
-        return false;
-    }
-    bool ok = len == 0 || fo->write(h, text, (uint32_t)len);
-    ok = fo->close(h) && ok;
-    if (!ok) {
-        fo->remove(tmp);
-        return false;
-    }
-    FoStat st;
-    const bool had = fo->stat(path, &st);
-    if (had) {
-        fo->remove(bak);
-        if (!fo->rename(path, bak)) {
-            fo->remove(tmp);
-            return false;
-        }
-    }
-    if (!fo->rename(tmp, path)) {
-        if (had) {
-            fo->rename(bak, path);
-        }
-        fo->remove(tmp);
-        return false;
-    }
-    if (had) {
-        fo->remove(bak);
-    }
-    return true;
-}
+char *read_text(const char *path, int *len, int extra) { return cfgswap_read(hostfs_fo(), path, len, extra, CFG_FILE_MAX); }
+bool write_swap(const char *path, const char *text, int len) { return cfgswap_write(hostfs_fo(), path, text, len); }
 
 uint8_t *read_record(const char *cor_path, uint32_t *n)
 {
@@ -198,9 +124,9 @@ static bool open_settings(const char *cor_path, const char *title, int entry, co
         ro = "This config is a set of media only: it holds no settings.";
     } else {
         text = read_text(file, &n, 0);
-        if (n == -2) {
+        if (n == CFGSWAP_LARGE) {
             ro = "The settings file is too large to be edited here.";
-        } else if (!text && n != -1) {
+        } else if (!text && n != CFGSWAP_ABSENT) {
             ro = "The settings file could not be read.";
         }
     }
@@ -234,6 +160,14 @@ void hc_web_cfg_back(void)
         for (int i = 0; i < g_back.cur; i++) {
             hc_cfgov_move(1);
         }
+    }
+}
+
+void hc_web_cfg_settle(const char *cor_path)
+{
+    char file[300];
+    if (!is_firmware(cor_path) && corefolder_cfg(cor_path, file, sizeof(file))) {
+        cfgswap_settle(hostfs_fo(), file);
     }
 }
 
@@ -291,13 +225,13 @@ int hc_web_cfg_op(int op, const char *cor_path, int entry, const char *a, const 
         int n = 0;
         char *text = read_text(file, &n, 256);
         int st = 0;
-        if (!text && n == -1 && !c[0]) {                                 // the core has no saved settings yet: the first one makes the file
+        if (!text && n == CFGSWAP_ABSENT && !c[0]) {                                 // the core has no saved settings yet: the first one makes the file
             text = (char *)calloc(1, 257);
             n = 0;
         }
         if (!text) {
-            *why = n == -2 ? "The settings file is too large to be edited here." : n == -1 ? "That config is not there." : "The settings file could not be read.";
-            st = n == -1 ? 404 : 500;
+            *why = n == CFGSWAP_LARGE ? "The settings file is too large to be edited here." : n == CFGSWAP_ABSENT ? "That config is not there." : "The settings file could not be read.";
+            st = n == CFGSWAP_ABSENT ? 404 : 500;
         } else {
             struct Sz { static int room(int len) { return len + 256; } };
             st = webcset_set(*d, text, &n, Sz::room(n), a, b, why);
@@ -363,8 +297,8 @@ int hc_web_cfg_op(int op, const char *cor_path, int entry, const char *a, const 
         int n = 0;
         char *text = read_text(from, &n, 0);
         if (!text) {
-            *why = n == -1 ? (b[0] ? "The config to copy is not there." : "This core has no saved settings yet. Run it once and change a setting, or save a config on its Home page.") : "The settings file could not be read.";
-            return n == -1 ? 404 : 500;
+            *why = n == CFGSWAP_ABSENT ? (b[0] ? "The config to copy is not there." : "This core has no saved settings yet. Run it once and change a setting, or save a config on its Home page.") : "The settings file could not be read.";
+            return n == CFGSWAP_ABSENT ? 404 : 500;
         }
         char cdir[260];
         int st = 0;

@@ -16,7 +16,7 @@ struct HostApiPlatform {
     void (*sleep_ms)(int ms);
     int (*entropy)(uint8_t *out, int n);
     uint32_t (*now_ms)(void);
-    int (*file_load)(char *buf, int cap);           // /Flash/trx/ui.token; -1 when there is none; null (all three): no token, no authentication
+    int (*file_load)(char *buf, int cap);           // /Flash/trx/ui.token; -1 when there is none, UIC_FILE_BAD when it cannot be read; null (all three): no token, no authentication
     bool (*file_save)(const char *buf, int n);
     bool (*file_remove)(void);
 };
@@ -87,7 +87,8 @@ void hostapi_waiting();
 // remote: the question was raised by a remote client (web.start); like every API question it answers no after 60 s. The board's own RETURN has no time-out.
 // T360 A: a browser asks for access. The UI loop shows the question with the four digit code while pending (code is the text), then reports the board's answer.
 bool hostapi_grant_pending(char code[5]);
-void hostapi_grant_answer(bool yes);
+void hostapi_grant_from(char from[16]);                    // the address the question came from, "" unknown
+void hostapi_grant_answer(const char *code, bool yes);     // `code`: the one the person saw; an answer to a question that is gone or was replaced does nothing
 // T360 A: "remove all web access": the token file and the token in memory go; every browser must ask again. False when there was no token or no service.
 bool hostapi_revoke_web_access();
 // A file or folder changed under the board's feet (the page's upload, rename, delete, copy, move, new folder). Any task may call it; the UI task asks hostapi_fs_changed() and the board's

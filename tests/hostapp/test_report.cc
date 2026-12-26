@@ -232,7 +232,7 @@ int main()
     // ---- S2: REST ----
     {
         CHECK(web_get_route("/v1/report") == WEBGET_REPORT);
-        CHECK(web_get_route("/v1/report?x=1") == WEBGET_REPORT);
+        CHECK(web_get_route("/v1/report?x=1") == WEBGET_NONE);
         CHECK(web_get_route("/v1/status") == WEBGET_STATUS);
         CHECK(web_get_route("/v1/reports") == WEBGET_NONE);
         CHECK(web_get_route("/") == WEBGET_NONE);

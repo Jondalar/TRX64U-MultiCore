@@ -590,6 +590,8 @@ bool g_list_partial;                            // the list in memory was read f
 bool g_order_dirty;                             // T347 D5: a move that is not written yet
 uint32_t g_order_t;
 bool g_order_noted;
+bool g_state_bad;                             // T360: boot.state is there and could not be read: the next write reads it first
+int g_state_boot;                             // ... and the behaviour that was taken in its place (a change since is the person's)
 char g_state[BOOTSTATE_MAX];                  // T290 D8: boot.state as last read or written ("" = none known to be on the flash)
 
 // T290 D8: the behaviour and the last record come from boot.state when it agrees with boot.cfg's direct=, otherwise direct= decides (bootstate_apply).
@@ -598,6 +600,8 @@ void state_read()
     g_state[0] = 0;
     char t[BOOTSTATE_MAX];
     int n = g_plat.state_load ? g_plat.state_load(t, (int)sizeof(t) - 1) : -1;
+    g_state_bad = n < -1;
+    g_state_boot = g_cfg.boot;
     if (n >= 0) {
         t[n] = 0;
         bootstate_apply(&g_cfg, t);
@@ -609,6 +613,29 @@ void state_read()
 bool state_write()
 {
     char t[BOOTSTATE_MAX];
+    if (g_state_bad && g_plat.state_load) {
+        const int k = g_plat.state_load(t, (int)sizeof(t) - 1);
+        if (k < -1) {
+            return false;
+        }
+        g_state_bad = false;
+        if (k >= 0) {                                         // readable again: what the person did not change in the meantime is the file's
+            t[k] = 0;
+            const int boot = g_cfg.boot;
+            static char lp[sizeof(g_cfg.last_path)], lc[sizeof(g_cfg.last_cfg)];
+            memcpy(lp, g_cfg.last_path, sizeof(lp));
+            memcpy(lc, g_cfg.last_cfg, sizeof(lc));
+            snprintf(g_state, sizeof(g_state), "%s", t);
+            bootstate_apply(&g_cfg, t);
+            if (boot != g_state_boot) {
+                g_cfg.boot = boot;
+            }
+            if (lp[0]) {
+                memcpy(g_cfg.last_path, lp, sizeof(lp));
+                memcpy(g_cfg.last_cfg, lc, sizeof(lc));
+            }
+        }
+    }
     int n = bootstate_format(&g_cfg, t, sizeof(t), true);
     if (n < 0 || !g_plat.state_save) {
         return n >= 0;

@@ -1,6 +1,6 @@
 #include "webfile.h"
 #include "webapi.h"
-#include "setloc_secrets.h"
+#include "hostown.h"
 #include "netalloc.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,16 +41,23 @@ bool webfile_name_ok(const char *name)
     return true;
 }
 
-static bool ends_part(const char *s)
+static const char WHY_BUSY[] = "Another upload is running; wait for it.";
+static const char WHY_WRITTEN[] = "Something on the board is writing that file now (a mounted disk image, an FTP upload); end it first.";
+
+// The length of the path without the ending, 0 when it has another one.
+static size_t ends_with(const char *s, const char *ext)
 {
-    size_t n = strlen(s);
-    return n >= 5 && !strcasecmp(s + n - 5, ".part");
+    const size_t n = strlen(s), e = strlen(ext);
+    return n > e && !strcasecmp(s + n - e, ext) ? n - e : 0;
 }
+static bool ends_ours(const char *s) { return ends_with(s, WEBFILE_UP_EXT) || ends_with(s, WEBFILE_OLD_EXT); }
 
 static struct {
     volatile bool active, cancel, done;
     char name[96], last[220];
     volatile uint64_t got, total;
+    const char *volatile stop;                 // not null: no upload now, and why
+    char path[220];                            // the file the running upload makes
 } g_up;
 bool webfile_up_state(WebUpState *s)
 {
@@ -63,6 +70,43 @@ bool webfile_up_state(WebUpState *s)
     return true;
 }
 void webfile_up_cancel(void) { g_up.cancel = true; }
+void webfile_up_stop(const char *why) { g_up.stop = why; }
+bool webfile_up_running(void) { return g_uploading > 0; }
+bool webfile_up_below(const char *path)
+{
+    const size_t n = strlen(path);
+    return g_uploading > 0 && !strncasecmp(g_up.path, path, n) && (!g_up.path[n] || g_up.path[n] == '/');
+}
+
+bool webfile_settle(const char *path)
+{
+    size_t n = ends_with(path, WEBFILE_OLD_EXT);
+    FoFs *fs = g_env.fs;
+    char real[240], up[240];
+    if (!fs || !n || n >= sizeof(real) - 8 || !take(&g_uploading, 1)) {        // a .trxup alone is an upload that never became whole: it stays until somebody removes it
+        return false;
+    }
+    memcpy(real, path, n);
+    real[n] = 0;
+    snprintf(up, sizeof(up), "%s%s", real, WEBFILE_UP_EXT);
+    FoStat st;
+    bool done = false;
+    if (fs->stat(path, &st) && !st.dir) {
+        if (fs->stat(real, &st)) {
+            done = fs->remove(path);
+        } else if (fs->stat(up, &st) && !st.dir) {
+            done = fs->rename(up, real);
+            if (done) {
+                fs->remove(path);
+            }
+        }
+        if (!done && !fs->stat(real, &st)) {
+            done = fs->rename(path, real);
+        }
+    }
+    give(&g_uploading);
+    return done;
+}
 bool webfile_up_finished(char *path, int cap)
 {
     if (!g_up.done) {
@@ -82,7 +126,7 @@ struct Target {
 };
 
 // Splits and checks a path that has to be a file inside a folder of a volume. 0 or the status; *why is a static text.
-int check_target(const char *raw, Target *t, const char **why)
+int check_target(const char *raw, Target *t, const char **why, WebFileUse use)
 {
     if (!raw || !webapi_path_ok(raw, t->path, sizeof(t->path))) {
         *why = "That is not a path of a drive.";
@@ -109,15 +153,25 @@ int check_target(const char *raw, Target *t, const char **why)
             return 400;
         }
     }
-    if (ends_part(t->name)) {
-        *why = "A name ending in .part is the host's own for unfinished uploads.";
-        return 400;
+    if (ends_ours(t->name)) {
+        if (use == WFU_NAME) {
+            *why = "A name ending in " WEBFILE_UP_EXT " or " WEBFILE_OLD_EXT " is the host's own for unfinished uploads.";
+            return 400;
+        }
+        if (g_uploading > 0) {
+            *why = WHY_BUSY;
+            return 423;
+        }
     }
     size_t pl = (size_t)(slash - t->path);
     memcpy(t->parent, t->path, pl);
     t->parent[pl] = 0;
     if (setloc_secret_name(t->path, strlen(t->path)) || (g_env.is_private && g_env.is_private(t->path))) {
         *why = "That file belongs to the host and is not offered.";
+        return 403;
+    }
+    if (use != WFU_READ && hostown(t->path, use == WFU_AWAY)) {
+        *why = HOSTOWN_WHY;
         return 403;
     }
     return 0;
@@ -140,10 +194,11 @@ bool folder_there(FoFs *fs, const char *parent)
 class UpSink : public HttpSink {
 public:
     Target t;
-    char part[230];
+    char part[230], old[230];
     uint64_t expect, got;
     void *h;
     bool replace, made;
+    const char *why_;
     int open(const char *) override
     {
         h = g_env.fs->open_write(part);
@@ -160,6 +215,10 @@ public:
     }
     int write(const char *d, int n) override
     {
+        if (g_up.stop) {
+            why_ = g_up.stop;
+            return 423;
+        }
         if (g_up.cancel) {
             return 423;                                      // BACK at the board: the request ends, abort() removes the part
         }
@@ -185,10 +244,16 @@ public:
         if (got != expect || !fs->stat(part, &st) || st.size != expect) {
             return 400;                                      // not the announced length: the part goes in abort()
         }
-        char old[236];                                       // the file that is replaced stays (under a name of the host's own) until the new one is in its place: a failed rename puts it back
-        snprintf(old, sizeof(old), "%s.old.part", t.path);
-        const bool had = replace && fs->stat(t.path, &st) && !st.dir;
+        if (g_up.stop) {                                      // the machine is about to go: not in the middle of the renames
+            why_ = g_up.stop;
+            return 423;
+        }
+        const bool had = replace && fs->stat(t.path, &st) && !st.dir;      // the file that is replaced stays (under a name of the host's own) until the new one is in its place: a failed rename puts it back
         if (had) {
+            if (g_env.is_busy && g_env.is_busy(t.path)) {     // somebody opened it since the plan; the file manager would refuse the rename as well
+                why_ = WHY_WRITTEN;
+                return 423;
+            }
             fs->remove(old);
             if (!fs->rename(t.path, old)) {
                 return 507;
@@ -223,6 +288,7 @@ public:
         }
     }
     const char *path() const override { return t.path; }
+    const char *why() const override { return why_; }
     void free_self() override
     {
         abort();                                             // a request that ended with the part still there (released unfinished)
@@ -251,9 +317,18 @@ static int plan_core(const char *query, bool chunked, long long len, int guard_c
     }
     Target t;
     char raw[220], v[8];
-    int st = check_target(webapi_qfield(query, "path", raw, sizeof(raw)) ? raw : 0, &t, why);
+    int st = check_target(webapi_qfield(query, "path", raw, sizeof(raw)) ? raw : 0, &t, why, WFU_NAME);
     if (st) {
         return st;
+    }
+    if (g_up.stop) {
+        *why = g_up.stop;
+        return 423;
+    }
+    if (!dry) {                                   // a replace of this name that a power cut left half done is put right before its files are written over
+        char o[240];
+        snprintf(o, sizeof(o), "%s%s", t.path, WEBFILE_OLD_EXT);
+        webfile_settle(o);
     }
     const bool replace = webapi_qfield(query, "overwrite", v, sizeof(v)) && !strcmp(v, "1");
     if (in_flash(t.path) && (uint64_t)len > WEBFILE_FLASH_MAX) {
@@ -269,6 +344,10 @@ static int plan_core(const char *query, bool chunked, long long len, int guard_c
         *why = old.dir ? "A folder of that name is there." : "A file of that name is there already.";
         return 409;
     }
+    if (g_env.is_busy && g_env.is_busy(t.path)) {
+        *why = WHY_WRITTEN;
+        return 423;
+    }
     uint64_t room = 0;
     if (!g_env.fs->free_bytes(t.parent, &room) || room < (uint64_t)len + WEBFILE_SLACK) {
         *why = "There is not enough room on that drive.";
@@ -276,13 +355,18 @@ static int plan_core(const char *query, bool chunked, long long len, int guard_c
     }
     if (dry) {                                    // the pre-check: everything above, but no slot taken and no sink made
         if (g_uploading >= 1) {
-            *why = "Another upload is running; wait for it.";
+            *why = WHY_BUSY;
             return 423;
         }
         return 0;
     }
     if (!take(&g_uploading, 1)) {
-        *why = "Another upload is running; wait for it.";
+        *why = WHY_BUSY;
+        return 423;
+    }
+    if (g_up.stop) {                              // set since the look above: whoever set it then looked for a running upload and saw none, or sees this one end
+        give(&g_uploading);
+        *why = "The board is about to leave the menu; send the file again when it is back.";
         return 423;
     }
     UpSink *s = net_new<UpSink>();
@@ -293,7 +377,10 @@ static int plan_core(const char *query, bool chunked, long long len, int guard_c
     }
     s->t = t;
     s->t.name = s->t.path + (t.name - t.path);
-    snprintf(s->part, sizeof(s->part), "%s.part", t.path);
+    snprintf(s->part, sizeof(s->part), "%s%s", t.path, WEBFILE_UP_EXT);
+    snprintf(s->old, sizeof(s->old), "%s%s", t.path, WEBFILE_OLD_EXT);
+    snprintf(g_up.path, sizeof(g_up.path), "%s", t.path);
+    s->why_ = 0;
     s->expect = (uint64_t)len;
     s->got = 0;
     s->h = 0;
@@ -314,10 +401,10 @@ int webfile_precheck(const char *query, int guard_code, const char **why)
     return plan_core(query, false, atoll(sz), guard_code, &none, why, true);
 }
 
-int webfile_check(const char *raw, char *out, int cap, const char **why)
+int webfile_check(const char *raw, char *out, int cap, const char **why, WebFileUse use)
 {
     Target t;
-    int st = check_target(raw, &t, why);
+    int st = check_target(raw, &t, why, use);
     if (!st) {
         snprintf(out, (size_t)cap, "%s", t.path);
     }
@@ -351,7 +438,7 @@ int webfile_put_empty(const HttpReq &q, int guard_code, const char **why, char *
         r = s->close();
     }
     if (r) {
-        *why = "The file could not be made.";
+        *why = s->why() ? s->why() : "The file could not be made.";
     } else {
         snprintf(path_out, (size_t)cap, "%s", s->t.path);
     }
@@ -445,7 +532,7 @@ NetStream *webfile_open_download(const HttpReq &q, int guard_code)
     Target t;
     char raw[220];
     const char *why = "";
-    int st = check_target(webapi_qfield(q.query, "path", raw, sizeof(raw)) ? raw : 0, &t, &why);
+    int st = check_target(webapi_qfield(q.query, "path", raw, sizeof(raw)) ? raw : 0, &t, &why, WFU_READ);
     if (st) {
         return refusal(st, why);
     }

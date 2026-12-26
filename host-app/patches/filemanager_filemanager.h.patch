@@ -101,8 +101,8 @@
 +            has_owner = false;
 +        }
 +        pthread_mutex_unlock(&serializer);
-+#endif
-+    }
+ #endif
+     }
 +
 +    // T352 D2: the serializer is not held while a REMOTE drive (a network share) answers. A remote call takes the lock off for its time and
 +    // puts it back (RemoteWindow below). Only the task that holds the lock can do that, and only for a FileSystem that says is_remote(): the
@@ -132,8 +132,8 @@
 +        return d;
 +#else
 +        return 0;
- #endif
-     }
++#endif
++    }
 +    void reacquire(int d) {
 +        for (int i = 0; i < d; i++) {
 +            lock();
@@ -197,7 +197,7 @@
      FRESULT fopen(Path *path, const char *filename, uint8_t flags, File **);
      FRESULT fopen(const char *path, const char *filename, uint8_t flags, File **);
  	FRESULT fopen(const char *pathname, uint8_t flags, File **);
-@@ -253,7 +378,12 @@
+@@ -253,9 +378,17 @@
  	bool is_temp_auto_cleanup_enabled(void) { return temp_auto_cleanup_enabled; }
  	bool is_temp_use_cache_subfolder_enabled(void) { return temp_use_cache_subfolder_enabled; }
  
@@ -208,6 +208,20 @@
 +    // T367: one writer per file, for the FTP server. is_open_for_writing: exactly this path, whoever opened it. fopen_sole: FR_LOCKED when it is, asked and opened under one lock.
 +    bool    is_open_for_writing(Path *path, const char *filename);
 +    FRESULT fopen_sole(Path *path, const char *filename, uint8_t flags, File **);
++    bool    is_open_for_writing(const char *pathname);
++    FRESULT fopen_sole(const char *pathname, uint8_t flags, File **);
      FRESULT fcopy(const char *path, const char *filename, const char *dest, const char *dest_filename, bool overwrite);
  
++    // T360: a file that is open for writing is neither renamed nor deleted: FR_LOCKED, asked under the lock. A caller closes its own file first.
      FRESULT rename(Path *old_path, const char *old_name, Path *new_path, const char *new_name);
+     FRESULT rename(Path *path, const char *old_name, const char *new_name);
+     FRESULT rename(const char *old_name, const char *new_name);
+@@ -269,6 +402,8 @@
+ 
+ 	FRESULT open_directory(const char *path, Directory **dir, FileInfo *info = NULL);
+     FRESULT get_directory(Path *p, IndexedList<FileInfo *> &target, const char *matchPattern);
++    // T360: every visible entry of a folder once, with the filters of get_directory (hidden, private) and nothing kept: a folder of any size in constant memory. The visitor runs under the folder's hold.
++    FRESULT walk_directory(Path *p, void (*visit)(void *ctx, FileInfo &info), void *ctx);
+     FRESULT print_directory(const char *path);
+     FRESULT load_file(const char *path, const char *filename, uint8_t *mem, uint32_t maxlen, uint32_t *transferred);
+     FRESULT save_file(bool overwrite, const char *path, const char *filename, const uint8_t *mem, uint32_t len, uint32_t *transferred);

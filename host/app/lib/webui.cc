@@ -252,20 +252,9 @@ int web_json(const WebSnapshot *s, const char *note, char *out, int max)
 }
 
 // ---- T162: GET /v1/report ------------------------------------------------------------------------
-WebGet web_get_route(const char *uri)
+WebGet web_get_route(const char *path)
 {
-    if (!uri) {
-        return WEBGET_NONE;
-    }
-    const char *q = strchr(uri, '?');
-    size_t pl = q ? (size_t)(q - uri) : strlen(uri);
-    if (pl == 10 && !strncmp(uri, "/v1/status", 10)) {
-        return WEBGET_STATUS;
-    }
-    if (pl == 10 && !strncmp(uri, "/v1/report", 10)) {
-        return WEBGET_REPORT;
-    }
-    return WEBGET_NONE;
+    return path && !strcmp(path, "/v1/status") ? WEBGET_STATUS : path && !strcmp(path, "/v1/report") ? WEBGET_REPORT : WEBGET_NONE;
 }
 
 int web_report_head(uint32_t fattime, bool time_valid, char *out, int max)
@@ -276,24 +265,16 @@ int web_report_head(uint32_t fattime, bool time_valid, char *out, int max)
 }
 
 // ---- the routes ----------------------------------------------------------------------------------
-bool web_parse(const char *uri, const char *body, WebCmd *cmd, const WebSnapshot *s, int *status)
+bool web_parse(const char *path, const char *query, const char *body, WebCmd *cmd, const WebSnapshot *s, int *status)
 {
     memset(cmd, 0, sizeof(*cmd));
     g_parse_why[0] = 0;
     *status = 404;
-    if (!uri) {
+    if (!path) {
         return false;
     }
-    const char *q = strchr(uri, '?');
-    char path[96];
-    int pl = (int)(q ? (size_t)(q - uri) : strlen(uri));
-    if (pl > (int)sizeof(path) - 1) {
-        pl = (int)sizeof(path) - 1;
-    }
-    memcpy(path, uri, pl);
-    path[pl] = 0;
     if (!body || !*body) {
-        body = q ? q + 1 : "";
+        body = query ? query : "";
     }
 
     if (!strcmp(path, "/v1/video")) {
@@ -468,6 +449,7 @@ bool web_icon(const char *path, uint8_t *out, uint32_t *tag)
     return ok;
 }
 bool web_fm_private(const char *path) { return FileManager::getFileManager()->is_private_path(path); }
+bool web_fm_busy(const char *path) { return FileManager::getFileManager()->is_open_for_writing(path); }
 uint32_t web_conn_id() { return (uint32_t)(uintptr_t)xTaskGetCurrentTaskHandle(); }
 void web_crit_enter() { portENTER_CRITICAL(); }
 void web_crit_exit() { portEXIT_CRITICAL(); }
@@ -495,11 +477,11 @@ void web_start(void)
     cfg.stack_words = 2 * configMINIMAL_STACK_SIZE;
     cfg.ws_msg_max = 12288;                  // the UI service's snapshot goes out in one message
     cfg.name = "web";
-    static const WebFs fs = { hostfs_media, hostfs_page, hostfs_why, hostapi_web_read, web_icon };      // the page reads the media with the network task's own calls (as FTP does)
+    static const WebFs fs = { hostfs_media, hostfs_page, hostfs_why, hostapi_web_read, web_icon, webfile_settle };      // the page reads the media with the network task's own calls (as FTP does)
     webapi_set_fs(&fs);
     webnet_set_crit(web_crit_enter, web_crit_exit);
     webnet_set_conn_id(web_conn_id);
-    static const WebFileEnv fenv = { hostfs_fo(), web_fm_private, web_crit_enter, web_crit_exit, hostapi_fs_touched };
+    static const WebFileEnv fenv = { hostfs_fo(), web_fm_private, web_crit_enter, web_crit_exit, web_fm_busy, hostapi_fs_touched };
     webfile_set_env(&fenv);
     nettransport_start(&g_net, cfg, net_up);
 }

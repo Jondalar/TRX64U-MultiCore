@@ -74,7 +74,7 @@ export const answer = (q, choice) => call('POST', '/v1/ui/intent', { do: 'answer
 const uploading = new Set()
 
 // ONE page at a time (T360 D14, enforced by the host's WebSocket): when another browser opens the page the host says {"t":"taken"} and closes this socket. This page then stops: no
-// reconnect, no probe, no request, a running upload is cancelled (the board removes its .part as for any cancel) and the view shows "The page is open on another device" with
+// reconnect, no probe, no request, a running upload is cancelled (the board removes the unfinished file as for any cancel) and the view shows "The page is open on another device" with
 // one button, "Use it here", which claims the page again (the other one is then told the same). A page that only lost its network is not told anything and reconnects as before.
 function takenOver() {
   if (net.taken) return

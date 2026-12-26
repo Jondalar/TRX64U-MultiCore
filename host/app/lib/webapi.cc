@@ -241,6 +241,15 @@ int webapi_list(const char *query, char *out, int cap, int *status)
         return fail(out, cap, status, 503, "No memory.");
     }
     int total = 0, got = g_fs->page(path, after, adir, e, n, &total);
+    bool again = false;
+    for (int i = 0; g_fs->settle && i < got; i++) {
+        char p[480];
+        snprintf(p, sizeof(p), "%s/%s", path, e[i].name);
+        again = (!e[i].dir && g_fs->settle(p)) || again;
+    }
+    if (again) {
+        got = g_fs->page(path, after, adir, e, n, &total);
+    }
     if (got < 0) {
         char why[160];
         g_fs->why(path, why, sizeof(why));

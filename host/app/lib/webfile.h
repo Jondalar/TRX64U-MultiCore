@@ -1,10 +1,11 @@
 // T360 B/5: the page's file transfer on the network task. Pure over FoFs (hostfs_fo() on the board, a RAM disk in the test), so every rule runs without hardware.
-//   PUT  /v1/web/fs/file?path=<file>[&overwrite=1]   the raw body (Content-Length required) goes to "<file>.part" and gets its name only when it is complete and of the
+//   PUT  /v1/web/fs/file?path=<file>[&overwrite=1]   the raw body (Content-Length required) goes to "<file>.trxup" and gets its name only when it is complete and of the
 //        announced length; a cut connection or a failed write removes the part. One upload at a time (a second gets 423), the room is checked first (507), an existing file is
-//        409 unless overwrite=1, /Flash takes WEBFILE_FLASH_MAX bytes at most (413).
+//        409 unless overwrite=1, one that something else is writing now 423, /Flash takes WEBFILE_FLASH_MAX bytes at most (413). A replace goes <file> -> <file>.trxold,
+//        <file>.trxup -> <file>, <file>.trxold away; a power cut in between is put right by webfile_settle.
 //   GET  /v1/web/fs/file?path=<file>                 the file in blocks (NetStream), at most WEBFILE_DL_MAX streams at a time (423).
-// Refused whatever the token: a path that webapi_path_ok does not take, a name FAT cannot hold, a name ending in ".part", a secret file (the host's own: setloc_secret_name and the file
-// manager's private rule), a volume or folder that is not there.
+// Refused whatever the token: a path that webapi_path_ok does not take, a name FAT cannot hold, a name with one of the host's two endings, the host's own files (hostown.h; a secret is not
+// even read), a volume or folder that is not there.
 #ifndef HOST_WEBFILE_H
 #define HOST_WEBFILE_H
 
@@ -14,6 +15,8 @@
 
 #define WEBFILE_FLASH_MAX 65536u        // /Flash is small and wears: a bigger file is refused (the page says so)
 #define WEBFILE_DL_MAX 2
+#define WEBFILE_UP_EXT  ".trxup"        // an upload while it arrives
+#define WEBFILE_OLD_EXT ".trxold"       // the file that an upload replaces, until the new one has its name
 #define WEBFILE_SLACK 4096u             // the room a file needs beyond its bytes (directory entry, cluster rounding)
 
 struct WebFileEnv {
@@ -21,6 +24,7 @@ struct WebFileEnv {
     bool (*is_private)(const char *path);       // the file manager's rule (secret files); null: only the name rule
     void (*crit_enter)(void);                   // the board's critical section round the two counters; null in a test
     void (*crit_exit)(void);
+    bool (*is_busy)(const char *path);          // the file is open for writing somewhere on the machine (one writer per file, T367); null: never
     void (*changed)(void);                      // an upload was completed under its real name: the board's file browser reloads its rows (null in a test)
 };
 void webfile_set_env(const WebFileEnv *env);
@@ -37,11 +41,23 @@ struct WebUpState {
 };
 bool webfile_up_state(WebUpState *s);                    // an upload is running (its first byte is announced): the file's name and the bytes so far
 void webfile_up_cancel(void);
+// The machine is about to go (a core starts, the power is switched): from now on every upload is refused with `why` (423, a static text), and the one that runs ends with it at its next
+// block. webfile_up_running() tells when it has ended and its part is gone; null opens the door again (the start failed).
+void webfile_up_stop(const char *why);
+bool webfile_up_running(void);
+// `path` ends with one of the two endings: puts right what a power cut left. The file itself is missing: it takes the new content (whole, since the old file is only put aside for a whole
+// one), else the old one comes back; the file is there: an old one beside it goes. Never while an upload runs. True when something changed (a listing is then read again).
+bool webfile_settle(const char *path);
 // A finished upload under its real name, once: the final path (the board's browser reads its rows again and selects it). False when none finished since the last call.
 bool webfile_up_finished(char *path, int cap);
 
-// The checks of a file or folder path the page names (the rules above, no drive-level path): 0, or 400 / 403 with *why. `out` is the normalised path.
-int webfile_check(const char *raw, char *out, int cap, const char **why);
+// The checks of a file or folder path the page names (the rules above, no drive-level path): 0, or 400 / 403 / 423 with *why. `out` is the normalised path.
+// WFU_READ: it is read; WFU_NAME: it is made, or gets a name (neither the host's own nor one of the two endings); WFU_AWAY: it is renamed or taken away (not the host's own nor a folder that
+// holds one of them; a left-over with one of the two endings may go while no upload runs).
+enum WebFileUse { WFU_READ, WFU_NAME, WFU_AWAY };
+int webfile_check(const char *raw, char *out, int cap, const char **why, WebFileUse use = WFU_READ);
+// An upload writes `path` or something below it.
+bool webfile_up_below(const char *path);
 
 // HttpReq::plan for the page's routes: -1 not ours (the body goes inline as before), 0 an upload is planned (q->sink is set), a status refuses it (q->bad_why says why).
 // The token is checked by the caller first (webnet_authorized) and its code returned here.

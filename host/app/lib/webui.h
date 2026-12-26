@@ -79,13 +79,13 @@ bool web_form_field(const char *body, const char *key, char *out, int max);
 // Pure, so the test drives it without a socket: the JSON of /v1/status. The page of T106 is gone (T360 D8): the page is host/web/, served from webpkg.h.
 // `out` is written up to `max` bytes; the length is returned (never more than max - 1).
 int web_json(const WebSnapshot *s, const char *note, char *out, int max);
-// Which GET route a request is, query string ignored. The web task's dispatch asks this and nothing else.
-WebGet web_get_route(const char *uri);
+// Which GET route a request is, by its decoded path alone (never the query joined to it again: "/v1/report%3Fx" is another path than "/v1/report?x").
+WebGet web_get_route(const char *path);
 // T162 S2: the extra headers of the report answer (Content-Type text/plain, Content-Disposition: attachment with the file name the menu would
 // write). The body is hostreport.cc's, made where the web task answers (the clock and the log are read there, the rest is the snapshot).
 int web_report_head(uint32_t fattime, bool time_valid, char *out, int max);
-// Reads one form body ("a=1&b=2") or query string into a command. False when the route is unknown or
+// Reads one form body ("a=1&b=2"), or the query when there is no body, into a command. False when the route is unknown or
 // the body does not hold what the route needs.
-bool web_parse(const char *uri, const char *body, WebCmd *cmd, const WebSnapshot *s, int *status);
+bool web_parse(const char *path, const char *query, const char *body, WebCmd *cmd, const WebSnapshot *s, int *status);
 
 #endif

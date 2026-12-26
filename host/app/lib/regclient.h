@@ -79,7 +79,7 @@ struct RcEnv {
     virtual const char *host_version() = 0;                        // the running host's bundle version (txu_running_version)
     virtual bool show_test() = 0;                                  // S30: "Show test entries", the stored setting, off in a new installation
     virtual bool set_show_test(bool on) = 0;                       // stores it; false when it did not land
-    virtual int sources_load(char *buf, int cap) = 0;              // the sources the user added: one URL a line; its length, -1 when there is none
+    virtual int sources_load(char *buf, int cap) = 0;              // the sources the user added: one URL a line; its length, -1 when there is none, -2 when it cannot be read (then it is not written)
     virtual bool sources_save(const char *text, int n) = 0;
     // T358 review F1, D5: where the kept index (T239.4.2 D10) and the kept TLS sessions (D11, "stored for 7 days") lie, as the host's settings block resolves them now; null: the settings medium is not there (nothing is
     // read or written). The default is the flash drive's own place, which a bench without a block uses.

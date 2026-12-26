@@ -5,6 +5,7 @@
 #include "mediaui.h"
 #include "hostfs.h"
 #include "bootcfg.h"
+#include "hostown.h"
 #include "host_core.h"
 #include "host_core_txp.h"
 #include "host_core_cfgov.h"
@@ -250,6 +251,10 @@ bool hc_fo_pick_start(const HcFoEnv &e, bool move, bool at_media, const char *se
         note(e, "menu.cfg is the boot menu's list and is not copied or moved here", HCT_WARN);
         return false;
     }
+    if (move && hostown(sel_path, true)) {
+        note(e, HOSTOWN_WHY, HCT_WARN);
+        return false;
+    }
     snprintf(pk.src, sizeof(pk.src), "%s", sel_path);
     snprintf(pk.back, sizeof(pk.back), "%s", bpath);
     pk.bsel = bsel;
@@ -266,6 +271,12 @@ void hc_fo_pick_confirm(const HcFoEnv &e, bool at_media, const char *bpath)
         return;
     }
     FoPlan plan;
+    char dst[260];
+    join_path(dst, sizeof(dst), bpath, base_of(pk.src));
+    if (hostown(dst, false)) {                                  // nor does a copy or a move put another file in the place of one of the host's own
+        note(e, HOSTOWN_WHY, HCT_WARN);
+        return;
+    }
     FoResult r = fo_plan(*hostfs_fo(), pk.src, bpath, pk.move, &plan);
     if (r == FO_EXISTS) {
         pk.rp = plan;
@@ -390,6 +401,10 @@ int hc_fo_delete_check(const HcFoRow &row, char *path, int cap, const char **war
     }
     if (is_menu_cfg(path)) {
         *warn = "menu.cfg is the boot menu's list and is not deleted here";
+        return 2;
+    }
+    if (hostown(path, true)) {
+        *warn = HOSTOWN_WHY;
         return 2;
     }
     if (row.is_dir && hostfs_fo()->dir_entries(path) > 0) {

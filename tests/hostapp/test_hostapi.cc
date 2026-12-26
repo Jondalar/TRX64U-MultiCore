@@ -1080,7 +1080,16 @@ static void token()
     char code[5];
     CHECK(hostapi_grant_pending(code) && has(std::string(body, n), (std::string("\"code\":\"") + code + "\"").c_str()));
     CHECK(uic_gate(s, "GET", "/v1/ui/state", 0, 0, 0) == 401);                      // asked is not granted
-    hostapi_grant_answer(true);
+    {
+        char from[16];
+        hostapi_grant_from(from);
+        CHECK(!from[0]);
+        char other[5] = "0000";
+        if (!strcmp(code, other)) other[0] = '1';
+        hostapi_grant_answer(other, true);                                          // the answer to another code is none
+        CHECK(hostapi_grant_pending(code) && !g_have_file);
+    }
+    hostapi_grant_answer(code, true);
     n = uic_http(s, "POST", "/v1/ui/grant", SECRET, (int)strlen(SECRET), body, sizeof(body), &status);
     CHECK(n > 0 && status == 200);
     std::string b(body, n > 0 ? n : 0);
@@ -1094,11 +1103,12 @@ static void token()
     CHECK(uic_gate(s, "GET", "/v1/ui/state", "00000000000000000000000000000000", 0, 0) == 401);
     n = uic_http(s, "POST", "/v1/ui/grant", SECRET, (int)strlen(SECRET), body, sizeof(body), &status);
     CHECK(status == 202 && hostapi_grant_pending(code));                             // a second browser: the board is asked again ...
-    hostapi_grant_answer(true);
+    hostapi_grant_answer(code, true);
     n = uic_http(s, "POST", "/v1/ui/grant", SECRET, (int)strlen(SECRET), body, sizeof(body), &status);
     CHECK(status == 200 && has(std::string(body, n > 0 ? n : 0), tok.c_str()));      // ... and its yes hands out the same token: the first browser stays in
     n = uic_http(s, "POST", "/v1/ui/grant", SECRET, (int)strlen(SECRET), body, sizeof(body), &status);
-    hostapi_grant_answer(false);
+    CHECK(hostapi_grant_pending(code));
+    hostapi_grant_answer(code, false);
     n = uic_http(s, "POST", "/v1/ui/grant", SECRET, (int)strlen(SECRET), body, sizeof(body), &status);
     CHECK(status == 403 && uic_gate(s, "GET", "/v1/ui/state", tok.c_str(), 0, 0) == 0);   // a no gives nothing and takes nothing
     // L3: no token file is read while a flow runs (it may be writing the flash); afterwards the two-miss rule ends the token of a deleted file

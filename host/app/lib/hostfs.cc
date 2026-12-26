@@ -1,4 +1,5 @@
 #include "hostfs.h"
+#include "cfgswap.h"
 #include "hostpage.h"
 #include "setloc.h"
 #include "discover.h"
@@ -168,6 +169,12 @@ int hostfs_load(const char *path, char *buf, int max)
     FRESULT r = f->read(buf, max, &got);
     fm->fclose(f);
     return (r == FR_OK) ? (int)got : -1;
+}
+
+int hostfs_load_sure(const char *path, char *buf, int max)
+{
+    const int n = hostfs_load(path, buf, max);
+    return n >= 0 ? n : cfgswap_absent(hostfs_fo(), path) ? -1 : -2;
 }
 
 // T327 review 2, finding 2: a save to /Flash takes the drive's lock first (flashgate.h); refused while another task holds it, the caller's failure path says so
@@ -423,7 +430,8 @@ public:
     void *open_write(const char *path)
     {
         File *f = NULL;
-        if (open_any(fm(), path, FA_WRITE | FA_CREATE_ALWAYS, &f) != FR_OK || !f) {
+        const uint8_t fl = FA_WRITE | FA_CREATE_ALWAYS;     // T360: one writer per file: refused while something else on the machine writes it
+        if ((fm()->is_private_path(path) ? fm()->fopen_private(path, fl, &f) : fm()->fopen_sole(path, fl, &f)) != FR_OK || !f) {
             failed(path, true);
             return 0;
         }

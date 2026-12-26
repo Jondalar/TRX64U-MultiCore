@@ -72,7 +72,7 @@ bool g_waiting;
 bool g_in_pump;
 char g_ask_text[120];
 bool g_grant_open;                          // T360 A: the service waits for the board to answer a grant question
-char g_grant_code[5];
+char g_grant_code[5], g_grant_from[16];
 int g_ask_yes, g_ask_no;
 bool g_ask_remote;
 char g_arm_text[96];
@@ -400,8 +400,8 @@ const char *owner()
     if (g_waiting && (g_dlg.kind == DK_PAGE || g_dlg.kind == DK_ENTRY)) {
         return "dialog";                           // a pick list is rows to select and activate: the menu's own kind of screen
     }
-    if (g_ask_text[0]) {
-        return "dialog";
+    if (g_ask_text[0] || g_grant_open) {
+        return "dialog";                           // the question for a new browser takes the board's own keys only: what a page that is in already sends waits
     }
     if (g_flow_on) {
         return "job";
@@ -1228,7 +1228,7 @@ public:
         if (jget(in, "path", path, sizeof(path))) {
             snprintf(probe, sizeof(probe), kind == 0 ? "%s" : "%s/x", path);
         }
-        int st = probe[0] ? webfile_check(probe, np, sizeof(np), &why) : 400;
+        int st = probe[0] ? webfile_check(probe, np, sizeof(np), &why, kind == 0 ? WFU_AWAY : WFU_READ) : 400;
         if (kind == 1 && !st) {
             *strrchr(np, '/') = 0;                                  // the folder the new one goes into
         }
@@ -1649,9 +1649,10 @@ public:
 
     // T360 A: a client asks for the token: the UI loop shows the question with the code (hostapi_grant_pending) and reports the answer (hostapi_grant_answer)
     bool grant_asks() override { return true; }
-    bool grant_begin(const char *code) override
+    bool grant_begin(const char *code, const char *from) override
     {
         snprintf(g_grant_code, sizeof(g_grant_code), "%s", code);
+        snprintf(g_grant_from, sizeof(g_grant_from), "%s", from);
         g_grant_open = true;
         return true;
     }
@@ -2210,11 +2211,16 @@ bool hostapi_grant_pending(char code[5])
     return true;
 }
 
-void hostapi_grant_answer(bool yes)
+void hostapi_grant_from(char from[16]) { snprintf(from, 16, "%s", g_grant_from); }
+
+void hostapi_grant_answer(const char *code, bool yes)
 {
+    if (!g_grant_open || strcmp(code, g_grant_code)) {
+        return;
+    }
     g_grant_open = false;
     if (g_up) {
-        uic_grant_result(&g_svc, yes);
+        uic_grant_result(&g_svc, code, yes);
         uic_note(&g_svc);
     }
 }

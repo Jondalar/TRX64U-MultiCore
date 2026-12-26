@@ -182,8 +182,10 @@ static void p_changed() { g_changed++; }
 static std::string g_state_disk;           // what the board's Flash:/trx/boot.state holds
 static bool g_state_present, g_state_save_ok = true;
 static int g_state_saves;
+static bool g_state_bad;                   // T360: it is there and cannot be read
 static int p_sload(char *buf, int cap)
 {
+    if (g_state_bad) return -2;
     if (!g_state_present) return -1;
     int n = (int)g_state_disk.size() < cap ? (int)g_state_disk.size() : cap;
     memcpy(buf, g_state_disk.data(), n);
@@ -684,6 +686,17 @@ static void boot_behaviour()
     CHECK(hc_entry_default(0) == HCR_OK && hc_boot_target(cfgn, sizeof(cfgn)) == 0 && !cfgn[0]);
     // S13: Menu starts nothing
     CHECK(hc_boot_set(BOOT_MENU) == HCR_OK && hc_boot_target(cfgn, sizeof(cfgn)) == -1 && !cfgn[0]);
+    {                                                                          // T360: boot.state could not be read at the start: nothing is written over it, and once it can be read it counts again
+        state_reset();
+        g_state_disk = "boot=last\nlast=/SD/b.cor|nice\n";
+        g_state_present = g_state_bad = true;
+        hc_cfg_reset(TXT);
+        CHECK(hc_cfg().boot == BOOT_AUTO && hc_entry_default(2) == HCR_SAVE_FAILED && g_state_disk == "boot=last\nlast=/SD/b.cor|nice\n");
+        g_state_bad = false;
+        CHECK(hc_entry_default(1) == HCR_OK && hc_cfg().boot == BOOT_LAST && !strcmp(hc_cfg().last_path, "/SD/b.cor") && g_state_disk == "boot=last\nlast=/SD/b.cor|nice\n");
+        fresh(TXT);
+        CHECK(hc_boot_set(BOOT_MENU) == HCR_OK);
+    }
     // S12: Last with nothing recorded has no core; Auto's default does not stand in for it
     CHECK(hc_boot_set(BOOT_LAST) == HCR_OK && hc_boot_target(cfgn, sizeof(cfgn)) == -1);
     // S10: the start records the entry and the config it started with (also "no config": it beats the entry's auto config), written once

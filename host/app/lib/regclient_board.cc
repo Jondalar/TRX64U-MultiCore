@@ -111,7 +111,7 @@ public:
     const char *host_version() { return txu_running_version; }
     bool show_test() { return rs_show_test(); }
     bool set_show_test(bool on) { return rs_show_test_set(on); }
-    int sources_load(char *buf, int cap) { return hostfs_load(setloc_cpath(SETF_REG_SOURCES), buf, cap); }
+    int sources_load(char *buf, int cap) { return hostfs_load_sure(setloc_cpath(SETF_REG_SOURCES), buf, cap); }
     bool sources_save(const char *text, int n) { const SetPath p(SETF_REG_SOURCES); return hostfs_save(p.dir, p.name, text, n); }
     // T358 review F1: registry.u2a has a settings state of its own that nothing sets (every image that includes setloc.h has one), so it would put these two files into the flash whatever the pointer says: the host resolves them.
     // Null while the settings medium is not there: the app keeps both in memory only.

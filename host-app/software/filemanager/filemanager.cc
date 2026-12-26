@@ -1129,6 +1129,27 @@ FRESULT FileManager::fopen_sole(Path *path, const char *filename, uint8_t flags,
     return res;
 }
 
+bool FileManager::is_open_for_writing(const char *pathname)
+{
+    PathInfo pathInfo(rootfs);
+    pathInfo.init(pathname);
+    lock();
+    find_pathentry(pathInfo, false);
+    const bool r = is_written(pathInfo);
+    unlock();
+    return r;
+}
+
+FRESULT FileManager::fopen_sole(const char *pathname, uint8_t flags, File **file)
+{
+    PathInfo pathInfo(rootfs);
+    pathInfo.init(pathname);
+    lock();
+    FRESULT res = fopen_impl(pathInfo, flags, file, false, true);
+    unlock();
+    return res;
+}
+
 FRESULT FileManager::fclose(File *f)
 {
     return fclose_impl(f, true);
@@ -1420,6 +1441,9 @@ FRESULT FileManager::delete_file_impl(PathInfo &pathInfo, bool priv)
     if (!priv && is_private(pathInfo)) {
         return FR_DENIED;
     }
+    if (is_written(pathInfo)) {             // T360: FatFs would give the clusters free that the writer still fills
+        return FR_LOCKED;
+    }
     FileSystem *fs = pathInfo.getLastInfo()->fs;
     {
         RemoteWindow w(this, fs);
@@ -1528,6 +1552,10 @@ FRESULT FileManager::rename_impl(PathInfo &from, PathInfo &to)
     if (is_private(from)) {
         unlock();
         return FR_DENIED;
+    }
+    if (is_written(from)) {                 // T360: the writer's close updates the directory entry it was opened by
+        unlock();
+        return FR_LOCKED;
     }
     fres = find_pathentry(to, false);
     if (is_private(to)) {

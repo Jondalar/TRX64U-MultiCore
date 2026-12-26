@@ -178,7 +178,7 @@ The prototype is a local simulation. Its JSON fixtures are view models, not the 
    a folder of thousands needs a skip/limit walk and long names, so `hostfs_page` is new (`FileManager::get_directory` builds the whole `IndexedList` of the folder: a folder of 5000
    files costs about 5000 `FileInfo` objects once, then pages are cut from it; a cache of one folder per client, dropped after 30 s, is the price: stated below).
 4. **Uploads need the body plan.** `HostNet` has no `body_plan` (`webui.cc`), so a body over `HTTP_BODY_MAX` (1024) is 413 and chunked is 501. The core application has the machinery
-   (`HttpSink`, `restx.cc` `RestFileSink`, 4 KB buffer); the host gets a sink of its own that writes `<name>.part` beside the target and renames when complete (no half file under
+   (`HttpSink`, `restx.cc` `RestFileSink`, 4 KB buffer); the host gets a sink of its own that writes `<name>.trxup` (5.5; it was `.part`) beside the target and renames when complete (no half file under
    the real name; a cut connection runs `abort()` and the part is removed). Download needs a streamed response: `NetApp::serve` returns one buffer (`out_max`, about 33 KB),
    so a 3-4 MB `.cor` or a disk image needs a second answer type (a file the transport streams). `nettransport.cc` is shared with the core app; the addition is a new virtual
    with a default, as `body_plan` was.
@@ -357,6 +357,26 @@ The host's own models for the page, read on the UI task through a bridge a netwo
 **Open:** after a delete the page's list follows about a second later; no run on a real board.
 
 Not from this branch: at 480p the first row of the board's Picture page is cut ("Auto (576p / 480p from the s...", "now  nat..."): the texts of `pm_fill` and the columns of the page are those of `integration`.
+
+### 5.5 The independent review of host 0.4.0 (2026-12-26) and its repairs
+
+Each finding was checked against the code first. What holds now:
+
+| # | Finding | Now |
+|---|---|---|
+| 1 | The question for a new browser took a key from the network as the yes, stood 5 minutes instead of 60 s, and its RETURN let in whoever asked last | Only a key of the board answers, none in the first second and no key repeat (`grantask.h`); 60 s by the clock; the answer names the code that was on the screen, any other request is not granted (`uic_grant_result(code, yes)`); the question goes when the service does not wait for it any more; a refused device (or one nobody answered) waits 10 s, then twice as long each time, at most 10 minutes. A board that asks never hands out a token unasked, and none is made over a token file that cannot be read |
+| 2 | A settings file that could not be read was taken for an empty one and written over | `cfgswap.h`: "not there" is said only when the folder can be read and does not have it. The same in: the added registries (`registries.txt`), the answers about patches (`txp.cfg`), `boot.state`, the network drives and their passwords, the token |
+| 3 | An upload replaced a file that something else was writing | The file manager refuses to rename or delete a file that is open for writing (FR_LOCKED, under its lock), every writer of the host opens with `fopen_sole`; the upload answers 423 before its body. No caller of the host, the updater, the registry app, the core copy or the core application renames or deletes a file it has open (read for each call) |
+| 4 | `/v1/report%3Fx` reached the report without the token | Routes are told by the decoded path alone; a decoded path with `?` or `#` is 400 |
+| 5 | The Host header was not looked at (DNS rebinding) | Answered: an IPv4 address, a name without a dot, `.local`, `.lan`, `.home`, `.internal`, `.home.arpa`, `.fritz.box`. **Limit:** a name in a domain of the person's own is refused (403 with the reason); the address works. The board's question names the address of the device that asks |
+| 6 | The page could write over the host's own files | One test (`hostown.h`) for the upload, rename (source and target), new folder, copy and move target, move source and delete, on the page and in F3: `boot.cfg`, `menu.cfg`, `menu.new`, `hostrecovery.app/.stm/.new`, the token and password files, by their short names too, and the folders they lie in |
+| 7 | A power cut between the two renames of a replace left no file | The next read of a settings file, the start of the core, and the next look into a folder put it right: the new one (it was whole), else the old one. What is left of an upload that never became whole can be renamed or deleted while no upload runs |
+| 8 | An upload destroyed a person's own `<name>.part` | The host's endings are `.trxup` and `.trxold`; `.part` is a name like any other |
+| 10 | Two sticks: a refused image on the first hid the good second one | T355 §5 |
+| - | An upload while a core starts or the power is switched | It ends before the machine goes: 423 with the reason, the part is removed; a new one is refused in the same way. One that does not end within 8 s stops the start |
+
+**For the SDK** (it holds copies): `uicore/` (1, the token file), `coreapp/src/httpreq.*`, `nettransport.cc` (the address, the reason of a refused upload), `uiapp.cc`, `host-app/software/filemanager/` (3),
+`host-app/software/netshare/netdrive_store.cc` (2). A core hands out its first token without a question (P3, as before); there finding 1 is only the token file.
 
 **Board, 2026-12-26 (Alex, host 1e7e933c, Board Test page):** PASS for opening the page, in sync with the board, working with it (F3, F7, F5) and the second device. FAIL for a
 core started from the page: after a reload the browser shows the core's JSON answer, because a core has no page of its own yet (#515). The host's page itself was not at fault.

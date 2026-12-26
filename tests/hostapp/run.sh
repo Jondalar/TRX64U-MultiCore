@@ -401,6 +401,18 @@ t_test_webfsops() {
 }
 cc_block test_webfsops t_test_webfsops
 
+# T360 (review of 2026-12-26): the keys that answer a browser's request for access, and the settings file that neither a failed read nor a power cut loses
+t_test_grantask() {
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/uicore" -o "$T/test_grantask" "$ROOT/tests/hostapp/test_grantask.cc" 2>&1
+  "$T/test_grantask"
+}
+cc_block test_grantask t_test_grantask
+t_test_cfgswap() {
+  c++ -std=gnu++11 -Wall -Wno-unused-function -I"$ROOT/tests/hostapp" -I"$H" -I"$HB" -o "$T/test_cfgswap" "$ROOT/tests/hostapp/test_cfgswap.cc" 2>&1
+  "$T/test_cfgswap"
+}
+cc_block test_cfgswap t_test_cfgswap
+
 # T360: one page of a folder in constant memory (hostpage.h): 6000 entries, every one once, in order
 t_test_hostpage() {
   c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -o "$T/test_hostpage" "$ROOT/tests/hostapp/test_hostpage.cc" 2>&1
@@ -761,12 +773,12 @@ mutant fat_gap_allowed "$H/fatwalk.cc" 's|if (next != c + 1) {|if (false) {|' "$
 mutant fat_odd_entry "$H/fatwalk.cc" 's|((c \& 1) ? v >> 4 : v \& 0xFFF)|(v \& 0xFFF)|' "$FATT"
 mutant fat_long_chain "$H/fatwalk.cc" 's|} else if (next < eoc) {|} else if (false) {|' "$FATT"
 WFT="$ROOT/tests/hostapp/test_webfile.cc"
-mutant webfile_part_skipped "$H/webfile.cc" 's|"%s.part", t.path|"%s", t.path|' "$WFT" "$H/webapi.cc" "$HB/httpreq.cc" "$HB/svcjson.cc"
+mutant webfile_part_skipped "$H/webfile.cc" 's|"%s%s", t.path, WEBFILE_UP_EXT|"%s%s", t.path, ""|' "$WFT" "$H/webapi.cc" "$HB/httpreq.cc" "$HB/svcjson.cc"
 mutant webfile_room_unchecked "$H/webfile.cc" 's|room < (uint64_t)len + WEBFILE_SLACK|false|' "$WFT" "$H/webapi.cc" "$HB/httpreq.cc" "$HB/svcjson.cc"
-mutant webfile_secret_open "$H/webfile.cc" 's|if (setloc_secret_name(t->path, strlen(t->path)) \|\| (g_env.is_private \&\& g_env.is_private(t->path))) {|if (false) {|' "$WFT" "$H/webapi.cc" "$HB/httpreq.cc" "$HB/svcjson.cc"
+mutant webfile_host_file_open "$H/webfile.cc" 's/if (use != WFU_READ \&\& hostown(t->path, use == WFU_AWAY)) {/if (false) {/' "$WFT" "$H/webapi.cc" "$HB/httpreq.cc" "$HB/svcjson.cc"
 mutant webfile_flash_unlimited "$H/webfile.cc" 's|in_flash(t.path) \&\& (uint64_t)len > WEBFILE_FLASH_MAX|false|' "$WFT" "$H/webapi.cc" "$HB/httpreq.cc" "$HB/svcjson.cc"
 WFO="$ROOT/tests/hostapp/test_webfsops.cc"
-mutant webfsops_host_file_deletable "$H/webfsops.cc" 's|static bool host_own(const char \*p) { return .*|static bool host_own(const char *p) { return false; }|' "$WFO" "$H/webfile.cc" "$H/webapi.cc" "$HB/fileops.cc" "$T/sha256.o" "$HB/httpreq.cc" "$HB/svcjson.cc"
+mutant webfsops_host_file_renamed "$H/webfsops.cc" 's|why, WFU_AWAY)|why, WFU_READ)|' "$WFO" "$H/webfile.cc" "$H/webapi.cc" "$HB/fileops.cc" "$T/sha256.o" "$HB/httpreq.cc" "$HB/svcjson.cc"
 # T358 D1: the record's decision (corerec.cc over the fake drive of test_legacyhave): the places, the sampled sectors, the room, the record's CRC, an older host's stamp file
 LHT="$ROOT/tests/hostapp/test_legacyhave.cc"
 LHO=("$H/legacyhave.cc" "$H/fatwalk.cc" "$H/cfw.cc" "$HB/cor.cc" "$HB/handover.cc" "$T/sha256.o")

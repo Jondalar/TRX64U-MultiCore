@@ -119,38 +119,38 @@ int main(int argc, char **argv)
     // --- S2 the picture, from a form
     WebCmd c;
     int status = 0;
-    CHECK(web_parse("/v1/video", "hdmi=2", &c, &s, &status));
+    CHECK(web_parse("/v1/video", "", "hdmi=2", &c, &s, &status));
     CHECK(status == 202 && c.kind == WEB_VIDEO && c.b == 2);
-    CHECK(web_parse("/v1/video", "hdmi=-1", &c, &s, &status) && c.b == -1);   // from the screen
-    CHECK(!web_parse("/v1/video", "sys=1", &c, &s, &status) && status == 400);
-    CHECK(!web_parse("/v1/video", "hdmi=99", &c, &s, &status) && status == 400);
-    CHECK(web_parse("/v1/video?hdmi=1", "", &c, &s, &status));           // a query string serves too
+    CHECK(web_parse("/v1/video", "", "hdmi=-1", &c, &s, &status) && c.b == -1);   // from the screen
+    CHECK(!web_parse("/v1/video", "", "sys=1", &c, &s, &status) && status == 400);
+    CHECK(!web_parse("/v1/video", "", "hdmi=99", &c, &s, &status) && status == 400);
+    CHECK(web_parse("/v1/video", "hdmi=1", "", &c, &s, &status));           // a query string serves too
     CHECK(c.b == 1);
 
     // --- S3 starting an entry, and refusing one that cannot start
-    CHECK(web_parse("/v1/boot", "index=0", &c, &s, &status));
+    CHECK(web_parse("/v1/boot", "", "index=0", &c, &s, &status));
     CHECK(status == 202 && c.kind == WEB_BOOT && c.a == 0);
-    CHECK(web_parse("/v1/boot", "index=0&config=Demo%20collection", &c, &s, &status) && c.kind == WEB_BOOT && !strcmp(c.config, "Demo collection"));   // T198 S13
-    CHECK(web_parse("/v1/boot", "index=0", &c, &s, &status) && c.config[0] == 0);
-    CHECK(!web_parse("/v1/boot", "index=1", &c, &s, &status));
+    CHECK(web_parse("/v1/boot", "", "index=0&config=Demo%20collection", &c, &s, &status) && c.kind == WEB_BOOT && !strcmp(c.config, "Demo collection"));   // T198 S13
+    CHECK(web_parse("/v1/boot", "", "index=0", &c, &s, &status) && c.config[0] == 0);
+    CHECK(!web_parse("/v1/boot", "", "index=1", &c, &s, &status));
     CHECK(status == 409);                                                // in the menu, not startable
-    CHECK(!web_parse("/v1/boot", "index=7", &c, &s, &status) && status == 400);
-    CHECK(!web_parse("/v1/boot", "", &c, &s, &status) && status == 400);
+    CHECK(!web_parse("/v1/boot", "", "index=7", &c, &s, &status) && status == 400);
+    CHECK(!web_parse("/v1/boot", "", "", &c, &s, &status) && status == 400);
 
     // --- the rest of the routes
-    CHECK(web_parse("/v1/menu/remove", "index=1", &c, &s, &status) && c.kind == WEB_REMOVE && c.a == 1);
-    CHECK(web_parse("/v1/default", "index=1", &c, &s, &status) && c.kind == WEB_DEFAULT);
-    CHECK(!web_parse("/v1/countdown", "seconds=0", &c, &s, &status));          // T290 D8: no countdown to set any more
-    CHECK(web_parse("/v1/powercycle", "", &c, &s, &status) && status == 202 && c.kind == WEB_POWERCYCLE);      // T290 D6
-    CHECK(!web_parse("/v1/menu/add", "path=%2FUsb1%2Fcores%2Fnes.cor", &c, &s, &status) && status == 404);   // adding is done on the board (F3)
-    CHECK(!web_parse("/v1/nothing", "x=1", &c, &s, &status) && status == 404);
-    CHECK(!web_parse("/", "", &c, &s, &status) && status == 404);
+    CHECK(web_parse("/v1/menu/remove", "", "index=1", &c, &s, &status) && c.kind == WEB_REMOVE && c.a == 1);
+    CHECK(web_parse("/v1/default", "", "index=1", &c, &s, &status) && c.kind == WEB_DEFAULT);
+    CHECK(!web_parse("/v1/countdown", "", "seconds=0", &c, &s, &status));          // T290 D8: no countdown to set any more
+    CHECK(web_parse("/v1/powercycle", "", "", &c, &s, &status) && status == 202 && c.kind == WEB_POWERCYCLE);      // T290 D6
+    CHECK(!web_parse("/v1/menu/add", "", "path=%2FUsb1%2Fcores%2Fnes.cor", &c, &s, &status) && status == 404);   // adding is done on the board (F3)
+    CHECK(!web_parse("/v1/nothing", "", "x=1", &c, &s, &status) && status == 404);
+    CHECK(!web_parse("/", "", "", &c, &s, &status) && status == 404);
 
     // --- the mailbox is the whole interface (S6): one command, taken once
     WebCmd got;
     CHECK(!web_take(&got));
     web_publish(&s);
-    CHECK(web_parse("/v1/video", "hdmi=1", &c, &s, &status));
+    CHECK(web_parse("/v1/video", "", "hdmi=1", &c, &s, &status));
 
     // --- T111 S3 no remote path to a format. argv[1]: the source of the routes (webui.cc, or a copy with a route added: the control).
     // Every route literal of the source (the dispatch of the board half is in it too: GET /v1/status, POST to web_parse, the rest 404/405) names
@@ -177,7 +177,7 @@ int main(int argc, char **argv)
             for (unsigned b = 0; b < sizeof(bodies) / sizeof(bodies[0]); b++) {
                 WebCmd cc;
                 int st = 0;
-                bool ok = web_parse(uris[a], bodies[b], &cc, &s, &st);
+                bool ok = web_parse(uris[a], bodies[b], "", &cc, &s, &st);
                 CHECK(!ok && cc.kind == WEB_NONE && st == 404);
             }
         }

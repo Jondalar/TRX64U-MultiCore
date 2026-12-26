@@ -18,6 +18,7 @@
 #include <condition_variable>
 #include <atomic>
 #include <sys/socket.h>
+#include <netinet/in.h>
 
 static int checks, fails;
 #define CHECK(c) do { checks++; if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); fails++; } else if (getenv("NT_TRACE")) printf("ok %d line %d\n", checks, __LINE__); } while (0)
@@ -147,6 +148,14 @@ int shim_close(int fd)
     return 0;
 }
 int shim_shutdown(int fd, int) { conn_of(fd)->ended = true; return 0; }
+int shim_getpeername(int, struct sockaddr *a, socklen_t *)
+{
+    struct sockaddr_in *in = (struct sockaddr_in *)a;
+    in->sin_family = AF_INET;
+    const uint8_t ip[4] = { 192, 0, 2, 45 };
+    memcpy(&in->sin_addr, ip, 4);
+    return 0;
+}
 }
 
 static Conn *connect(const std::string &in, size_t trickle = 1000, bool hold = false, const std::string &later = "", unsigned ms_per_recv = 0)
@@ -228,6 +237,7 @@ struct TApp : NetApp {
         if (!strcmp(q.path, "/slow")) {
             while (!g_gate) usleep(2000);
         }
+        if (!strcmp(q.path, "/who")) return snprintf(out, cap, "HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n%s", (int)strlen(q.peer), q.peer);
         if (!strcmp(q.path, "/huge")) return -1;
         if (!strcmp(q.path, "/big")) {
             std::string b(3000, 'x');
@@ -312,6 +322,8 @@ int main(void)
     }
     // an answer that does not fit: 507, no ws
     {
+        Conn *w = connect(get("/who"));
+        CHECK(done(w) && has(w->sent, "\r\n\r\n192.0.2.45"));          // T360: the application knows who asks
         Conn *c = connect(get("/huge"));
         CHECK(done(c) && starts(c->sent, "HTTP/1.1 507"));
     }

@@ -167,9 +167,73 @@ static bool cross_site(const HttpReq &q)
     return !q.host[0] || strcasecmp(o, q.host) != 0;
 }
 
-// 0: go on; 401: no valid token; 403: another site. The token is the header's or `t=` as before; a form of another site is stopped by the cross-site check, not by where the token is.
+// The name the browser used for this board. A page of the internet can point a name of its own at the board's address (DNS rebinding); its requests then look like the board's own page,
+// Origin and Host alike. So the host answers only to names nobody outside can make: an IPv4 address, a name without a dot (localhost, the board's name in a LAN), and names that end in a
+// top level that the public DNS does not have (.local, .lan, .home, .internal, .home.arpa) or, for .fritz.box, that the maker of the router owns. A name of the person's own
+// domain is refused: the address works. No Host at all is a script (every browser sends one).
+bool webnet_host_ok(const char *host)
+{
+    if (!host[0]) {
+        return true;
+    }
+    char h[64];
+    size_t n = strlen(host);
+    if (n >= sizeof(h) - 1) {
+        return false;                                    // HttpReq keeps 63 characters: a longer name was cut and its end is not known
+    }
+    memcpy(h, host, n + 1);
+    char *colon = strrchr(h, ':');
+    if (colon && strspn(colon + 1, "0123456789") == strlen(colon + 1)) {
+        *colon = 0;
+    }
+    n = strlen(h);
+    if (n && h[n - 1] == '.') {
+        h[--n] = 0;
+    }
+    if (!n || strspn(h, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._") != n) {
+        return false;
+    }
+    if (!strchr(h, '.')) {
+        return true;
+    }
+    int parts = 0;
+    const char *p = h;
+    for (; parts < 4; parts++) {                         // four numbers up to 255
+        const size_t d = strspn(p, "0123456789");
+        if (d < 1 || d > 3 || atoi(p) > 255) {
+            break;
+        }
+        p += d;
+        if (*p != '.') {
+            parts++;
+            break;
+        }
+        p++;
+    }
+    if (parts == 4 && !*p) {
+        return true;
+    }
+    static const char *const local[] = { ".local", ".lan", ".home", ".internal", ".home.arpa", ".fritz.box" };
+    for (const char *l : local) {
+        const size_t k = strlen(l);
+        if ((n > k && !strcasecmp(h + n - k, l)) || !strcasecmp(h, l + 1)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// 0: go on; 400: a path that is none; 401: no valid token; 403: another site; WEBNET_NAME: a name that is not the board's. The path is judged as it is served: percent-decoded, alone.
+// A '?' or '#' that was sent as %3F or %23 is no path of the host: a route would be told apart from the text behind it in another way than here. The token is the header's or `t=` as before; a form of another site is stopped by the cross-site check, not by where the token is.
+#define WEBNET_NAME 4031
 static int guard(const HttpReq &q)
 {
+    if (strpbrk(q.path, "?#")) {
+        return 400;
+    }
+    if (!webnet_host_ok(q.host)) {
+        return WEBNET_NAME;
+    }
     if (!g_uic) {
         return 0;
     }
@@ -185,10 +249,17 @@ static int guard(const HttpReq &q)
 }
 
 bool webnet_authorized(const HttpReq &q) { return guard(q) == 0; }
-int webnet_guard(const HttpReq &q) { return guard(q); }
+int webnet_guard(const HttpReq &q) { const int g = guard(q); return g == WEBNET_NAME ? 403 : g; }
 
 static int deny(char *out, int cap, int code)
 {
+    if (code == 400) {
+        return respond_error(out, cap, 400, "That is not a path of the host.");
+    }
+    if (code == WEBNET_NAME) {
+        return respond_error(out, cap, 403, "The host does not answer to this name, for your protection against pages of the internet that borrow its address. "
+                                            "Open it by its address (http://192.168...), by a name without a dot or by a name ending in .local.");
+    }
     static const char b401[] = "{\"error\":401,\"why\":\"This route needs the access token. Ask for it with POST /v1/ui/grant and a secret of your own (8 to 32 letters or digits): "
                                "the board shows a question with a four digit code, a yes there hands the token out. Then send it as Authorization: Bearer <token> or X-Trx-Token.\"}";
     static const char b403[] = "{\"error\":403,\"why\":\"The request comes from another web page or site; the host answers only requests of its own page.\"}";
@@ -219,7 +290,7 @@ static int serve_ui(const HttpReq &q, char *out, int cap, bool *ws)
         return -1;
     }
     int status = 200;
-    int n = uic_http(g_uic, q.method, q.path, q.body, q.body_len, out + BODY_AT, cap - BODY_AT - 1, &status);
+    int n = uic_http(g_uic, q.method, q.path, q.body, q.body_len, out + BODY_AT, cap - BODY_AT - 1, &status, q.peer);
     if (n == -2) {
         return respond_error(out, cap, 404);
     }
@@ -466,10 +537,8 @@ static int serve_with(const HttpReq &q, View *v, char *out, int cap, bool *ws)
             return r;
         }
     }
-    char uri[HTTP_PATH_MAX + HTTP_QUERY_MAX + 2];
-    snprintf(uri, sizeof(uri), "%s%s%s", q.path, q.query[0] ? "?" : "", q.query);
     if (!strcmp(q.method, "GET")) {
-        WebGet route = web_get_route(uri);
+        WebGet route = web_get_route(q.path);
         if (route == WEBGET_STATUS) {
             if (cap <= BODY_AT) {
                 return -1;
@@ -490,10 +559,10 @@ static int serve_with(const HttpReq &q, View *v, char *out, int cap, bool *ws)
             *ws = true;
             return n;
         }
-        if (!strncmp(uri, "/v1/web/", 8)) {
+        if (!strncmp(q.path, "/v1/web/", 8)) {
             return serve_web(q, v, out, cap);
         }
-        if (!strncmp(uri, "/v1/", 4)) {
+        if (!strncmp(q.path, "/v1/", 4)) {
             return respond_error(out, cap, 405);
         }
         int f = serve_static(q.path, out, cap);        // every other path is the page: a phone types no routes
@@ -526,7 +595,7 @@ static int serve_with(const HttpReq &q, View *v, char *out, int cap, bool *ws)
     if (!strcmp(q.method, "POST")) {
         WebCmd c;
         int status = 404;
-        if (web_parse(uri, q.body, &c, &v->s, &status)) {
+        if (web_parse(q.path, q.query, q.body, &c, &v->s, &status)) {
             if (!web_post(&c)) {
                 return respond_error(out, cap, 409);   // the UI task has not taken the last command yet
             }

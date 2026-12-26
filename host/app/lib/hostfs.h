@@ -35,6 +35,8 @@ int hostfs_list_files(const char *path, HostDirEntry *out, int max, const char *
 
 // Whole file into buf (max bytes); returns the length, -1 if it cannot be read.
 int hostfs_load(const char *path, char *buf, int max);
+// The same for a file that is written again as a whole: -1 only when it is certainly not there, -2 when it is there or may be and cannot be read now (nothing may be written over it then).
+int hostfs_load_sure(const char *path, char *buf, int max);
 
 // Replaces dir/name with buf; false on any error.
 bool hostfs_save(const char *dir, const char *name, const void *buf, int len);

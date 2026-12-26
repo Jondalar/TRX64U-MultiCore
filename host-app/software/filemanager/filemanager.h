@@ -384,8 +384,11 @@ public:
     // T367: one writer per file, for the FTP server. is_open_for_writing: exactly this path, whoever opened it. fopen_sole: FR_LOCKED when it is, asked and opened under one lock.
     bool    is_open_for_writing(Path *path, const char *filename);
     FRESULT fopen_sole(Path *path, const char *filename, uint8_t flags, File **);
+    bool    is_open_for_writing(const char *pathname);
+    FRESULT fopen_sole(const char *pathname, uint8_t flags, File **);
     FRESULT fcopy(const char *path, const char *filename, const char *dest, const char *dest_filename, bool overwrite);
 
+    // T360: a file that is open for writing is neither renamed nor deleted: FR_LOCKED, asked under the lock. A caller closes its own file first.
     FRESULT rename(Path *old_path, const char *old_name, Path *new_path, const char *new_name);
     FRESULT rename(Path *path, const char *old_name, const char *new_name);
     FRESULT rename(const char *old_name, const char *new_name);

@@ -238,8 +238,11 @@ static void sink_fail(HttpReq *q, int st, const char *why)
     bad(q, st, why);
 }
 
-static const char *sink_why(int st)
+static const char *sink_why(const HttpReq *q, int st)
 {
+    if (q->sink && q->sink->why()) {
+        return q->sink->why();
+    }
     return st == 413 ? "The body is longer than this route takes" : st == 507 ? "The upload could not be written" : "The upload was refused";
 }
 
@@ -252,7 +255,7 @@ static void put(HttpReq *q, const char *d, int n)
     if (q->sink) {
         int st = q->sink->write(d, n);
         if (st) {
-            sink_fail(q, st, sink_why(st));
+            sink_fail(q, st, sink_why(q, st));
         }
         return;
     }
@@ -273,7 +276,7 @@ static void mp_part_begins(HttpReq *q)
     if (b.mp_part == 0 && q->sink) {
         int st = q->sink->open(b.mp_name);
         if (st) {
-            sink_fail(q, st, sink_why(st));
+            sink_fail(q, st, sink_why(q, st));
         }
     }
 }
@@ -389,7 +392,7 @@ static void body_done(HttpReq *q)
     if (q->sink) {
         int st = q->sink->close();
         if (st) {
-            sink_fail(q, st, sink_why(st));
+            sink_fail(q, st, sink_why(q, st));
             return;
         }
     }
@@ -461,7 +464,7 @@ static void body_begin(HttpReq *q)
         }
         int r = q->sink->open(q->cd_name);                         // a raw upload: the file begins with the body
         if (r) {
-            sink_fail(q, r, sink_why(r));
+            sink_fail(q, r, sink_why(q, r));
         }
     }
 }

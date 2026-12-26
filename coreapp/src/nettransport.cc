@@ -281,6 +281,15 @@ void client_task(void *arg)
     http_init(q);
     q->plan = plan_tramp;                                           // T268 B1: the application says where a body goes
     q->plan_user = g_app;
+    {
+        struct sockaddr_in a;
+        socklen_t al = sizeof(a);
+        memset(&a, 0, sizeof(a));
+        if (getpeername(fd, (struct sockaddr *)&a, &al) == 0 && a.sin_family == AF_INET) {
+            const uint8_t *b = (const uint8_t *)&a.sin_addr.s_addr;
+            snprintf(q->peer, sizeof(q->peer), "%d.%d.%d.%d", b[0], b[1], b[2], b[3]);
+        }
+    }
     set_send_timeout(fd);
     char buf[256];
     const TickType_t t0 = xTaskGetTickCount();

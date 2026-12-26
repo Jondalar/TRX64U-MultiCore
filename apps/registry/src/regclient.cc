@@ -782,6 +782,8 @@ RegClient::RegClient(RcEnv &env)
     load_sources();
 }
 
+static bool g_sources_bad;                                              // the file of the added sources is there and could not be read: it is not written over
+
 void RegClient::load_sources()
 {
     nsrc_ = 1;
@@ -792,6 +794,7 @@ void RegClient::load_sources()
     src_[0].official = true;
     static char text[RC_SOURCES * (RC_URL_MAX + 2) + 8];
     int n = env_.sources_load(text, (int)sizeof(text) - 1);
+    g_sources_bad = n < -1;
     if (n <= 0) {
         return;
     }
@@ -839,6 +842,12 @@ RcResult RegClient::source_add(const char *typed)
     char url[RC_URL_MAX], name[RC_NAME_MAX];
     if (!rc_source_url(typed, url, sizeof(url), name, sizeof(name))) {
         return RCR_BAD_URL;
+    }
+    if (g_sources_bad) {
+        load_sources();
+        if (g_sources_bad) {
+            return RCR_SAVE;
+        }
     }
     for (int i = 0; i < nsrc_; i++) {
         if (!cmp_path(src_[i].url, url)) {

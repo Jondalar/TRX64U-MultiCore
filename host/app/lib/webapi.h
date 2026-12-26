@@ -42,6 +42,7 @@ struct WebFs {
     void (*why)(const char *path, char *out, int n);                                                // hostfs_why
     bool (*model)(int kind, const char *query, char *out, int cap, int *status, int *n);             // the host's own models on the UI task (hostapi_web_read); false: the board is busy
     bool (*icon)(const char *path, uint8_t *out, uint32_t *tag);                                    // the 2048 bytes of a core's icon (RGB565, 32x32); *tag changes when the file does (size, date); null: no icons
+    bool (*settle)(const char *path);                                                               // webfile_settle: an entry that a cut upload left is put right (true: the folder changed); null: none
 };
 void webapi_set_fs(const WebFs *fs);
 

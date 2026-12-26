@@ -286,7 +286,8 @@ struct TEnv : RcEnv {
     const char *host_version() { return hostv.c_str(); }
     bool show_test() { return test_on; }
     bool set_show_test(bool on) { if (!test_store_ok) return false; test_on = on; return true; }
-    int sources_load(char *buf, int cap) { if (srctext.empty()) return -1; snprintf(buf, cap, "%s", srctext.c_str()); return (int)srctext.size(); }
+    bool src_bad = false;
+    int sources_load(char *buf, int cap) { if (src_bad) return -2; if (srctext.empty()) return -1; snprintf(buf, cap, "%s", srctext.c_str()); return (int)srctext.size(); }
     bool sources_save(const char *text, int n) { if (!src_store_ok) return false; srctext.assign(text, n); return true; }
     void touched(const char *p) { touched_paths.push_back(p); }
     void log(const char *l) { logs.push_back(l); }
@@ -1092,6 +1093,17 @@ int main(int argc, char **argv)
         RegClient rc(e);
         CHECK(rc.source_count() == 1 && rc.source(0).official && !strcmp(rc.source(0).name, "trx64-mc/registry"));   // exactly one shipped source, first, the default
         CHECK(rc.source_remove(0) == RCR_FIXED && rc.source_count() == 1);                                         // not removable
+        {                                                                   // T360: the file of the added registries is there and cannot be read: it is not written over; readable again, all of it is there
+            const std::string had = e.srctext;
+            e.srctext = "https://github.com/kept/one\nhttps://github.com/kept/two\n";
+            e.src_bad = true;
+            RegClient *bp = new RegClient(e), &bad = *bp;                  // from the heap: the frame of main() is large
+            CHECK(bad.source_count() == 1 && bad.source_add("https://github.com/new/one") == RCR_SAVE && e.srctext.find("kept/two") != std::string::npos);
+            e.src_bad = false;
+            CHECK(bad.source_add("https://github.com/new/one") == RCR_OK && bad.source_count() == 4 && e.srctext.find("kept/two") != std::string::npos && e.srctext.find("new/one") != std::string::npos);
+            delete bp;
+            e.srctext = had;
+        }
         CHECK(rc.source_add("github.com/alice/regs") == RCR_OK && !strcmp(rc.source(1).url, "https://github.com/alice/regs") && !strcmp(rc.source(1).name, "alice/regs"));
         CHECK(rc.source_add("https://github.com/bob/regs.git") == RCR_OK && rc.source_add("https://github.com/bob/regs") == RCR_DUPLICATE);
         CHECK(rc.source_add("https://github.com/trx64-mc/registry/") == RCR_DUPLICATE && rc.source_add("HTTPS://GITHUB.COM/ALICE/REGS") == RCR_DUPLICATE);

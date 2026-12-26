@@ -68,6 +68,7 @@
 #include "discover.h"
 #include "fmt.h"
 #include "fmtconfirm.h"
+#include "grantask.h"
 #include "mediaglue.h"
 #include "flashfmt.h"
 #include "mediaui.h"
@@ -994,7 +995,7 @@ static int core_list_load(char *buf, int cap) { return menulist_load(hostfs_fo()
 static bool core_list_save(const char *text, int n) { return menulist_save(hostfs_fo(), text, n); }
 static bool core_list_keep(void) { return menulist_keep(hostfs_fo()); }
 #endif
-static int core_state_load(char *buf, int cap) { return hostfs_load(BOOTSTATE_PATH, buf, cap); }
+static int core_state_load(char *buf, int cap) { return hostfs_load_sure(BOOTSTATE_PATH, buf, cap); }
 static bool core_state_save(const char *text, int n) { const SetPath p(SETF_BOOT_STATE); return hostfs_save(p.dir, p.name, text, n); }
 static void core_cfg_changed(void) { arm_drop(HARM_END_GONE); hc_ui_list_changed(); }       // the entries changed: an arm on one of them does not hold
 static void core_log(const char *line) { printf("%s\n", line); }
@@ -1027,7 +1028,20 @@ static const HcPlatform core_plat = { core_cfg_load, core_cfg_save, core_cfg_cha
                                       core_record, core_record_flush, CORE_SEESAW, CORE_LIST_LOAD, CORE_LIST_SAVE, CORE_LIST_KEEP, hostfs_pointer_save };
 
 // ... and of the navigation: the folder listing, and what the screen drops when the list is read anew.
-static int nav_list(const char *path, HostDirEntry *out, int max, int *total) { return hostfs_list_n(path, out, max, false, total); }
+static int nav_list(const char *path, HostDirEntry *out, int max, int *total)
+{
+    int n = hostfs_list_n(path, out, max, false, total);
+#ifndef HOSTUI_RENDER_TEST
+    bool again = false;
+    for (int i = 0; i < n; i++) {                               // T360: a file that an upload replaced when the power went is put right before the rows are shown
+        char p[260];
+        snprintf(p, sizeof(p), "%s/%s", path, out[i].name);
+        again = (!out[i].dir && webfile_settle(p)) || again;
+    }
+    n = again ? hostfs_list_n(path, out, max, false, total) : n;
+#endif
+    return n;
+}
 static uint32_t nav_free_heap(void) { return media_free_heap(); }
 static bool nav_exists(const char *path) { return hostfs_exists(path); }
 static void nav_arm_end(uint32_t token, int how) { hostapi_arm_end(token, how); }
@@ -3912,6 +3926,44 @@ static void st_before_jump(void *, bool) { }
 static void st_cfg_failed(void *) { cfg_after(HCR_SAVE_FAILED); }          // the moved order could not be written before the start: the same note as any failed save
 static const HcStartHooks menu_start_hooks = { progress, st_abort_key, st_pause, st_settle, st_lap, st_before_jump, NULL, st_cfg_failed };
 
+// T360: the machine is about to go (a core starts, the power is switched): no new upload, and the one that runs ends with this sentence for its page and its part removed. An upload whose
+// client is silent ends after the transport's 5 s. False: it did not end (a slow network drive): then the machine stays.
+#ifndef HOSTUI_RENDER_TEST
+static bool uploads_stop(const char *why)
+{
+    webfile_up_stop(why);
+    const uint32_t t0 = now_ms();
+    while (webfile_up_running() && now_ms() - t0 < 8000) {
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+    if (webfile_up_running()) {
+        printf("[host] an upload of the page did not end\n");
+        webfile_up_stop(0);
+        return false;
+    }
+    return true;
+}
+static void uploads_go(void) { webfile_up_stop(0); }
+#else
+static bool uploads_stop(const char *) { return true; }
+static void uploads_go(void) { }
+#endif
+static uint32_t g_power_t;                               // when the module took the command: the power goes about a second later; when it does not, web_hold_poll lets uploads in again
+static bool power_now(bool off, const char **why)
+{
+    if (!uploads_stop("The board is switched off or started again now. The file was not kept: send it again when the board is back.")) {
+        *why = "an upload from the browser is still running";
+        return false;
+    }
+    hc_order_flush();
+    if (!(off ? esp_power_off(why) : esp_power_cycle(why))) {
+        uploads_go();
+        return false;
+    }
+    g_power_t = now_ms() | 1;
+    return true;
+}
+
 // T115: a full firmware (.cfw). Same screen, its own steps; nothing is handed over unless every check passed.
 static void start_full(const char *path, const char *title, bool verify)
 {
@@ -3924,9 +3976,17 @@ static void start_full(const char *path, const char *title, bool verify)
     printf("[host] %s from %s (full firmware)\n", tt, path);
     start_screen_open(tt);
     start_screen_update(true);
+    if (!uploads_stop("The board starts a core now. The file was not kept: send it again when the menu is back.")) {
+        start_fail("an upload from the browser is still running", false);
+        return;
+    }
+#ifndef HOSTUI_RENDER_TEST
+    hc_web_cfg_settle(path);                                 // a change of the core's settings that a power cut left half done
+#endif
     const HcStartEntry entry = { path, true, 0, verify };
     HcStartOutcome oc;
     const char *why = hc_start_sequence(entry, HC_START_MENU, menu_start_hooks, &oc);
+    uploads_go();
     start_fail(why, !verify && !oc.staged);
 }
 
@@ -3960,11 +4020,14 @@ static bool confirm_full(const char *title)
     return k == KEY_RETURN;
 }
 
-// T360 A (T200 P2): a browser asks for the access token. RETURN allows, any other key refuses, 60 s without a key refuse. The page shows the same four digits.
+// T360 A (T200 P2): a browser asks for the access token. RETURN at the board allows, any other key of the board refuses, 60 s without a key refuse (grantask.h: a key that came over the
+// network is no answer, nor one that was waiting or held down when the question opened). The page shows the same four digits; the answer names them, so it can only be the answer to
+// the request that is on the screen. The question goes as soon as the service does not wait for this code any more.
 static void confirm_grant(const char *code)
 {
-    char txt[160];
-    snprintf(txt, sizeof(txt), "A browser asks to change this board. The page shows the code %s. RETURN allows it, any other key refuses.", code);
+    char txt[200], from[16];
+    hostapi_grant_from(from);
+    snprintf(txt, sizeof(txt), "A browser%s%s asks to change this board. The page shows the code %s. RETURN allows it, any other key refuses.", from[0] ? " at " : "", from, code);
     if (cf_root) {
         {
             TrxPage page(cf_root);
@@ -3973,16 +4036,31 @@ static void confirm_grant(const char *code)
         }
         trx_lv_handler();
     }
-    int k = -1;
-    for (int i = 0; i < 3000 && (k = host_getch()) < 0; i++) {        // 3000 x 20 ms = 60 s
-        vTaskDelay(20);
+    for (int i = 0; i < 64 && host_getch_nowait() >= 0; i++) {        // what was typed before the question is no answer to it
+    }
+    GrantAsk ga;
+    grantask_open(&ga, now_ms());
+    int answer = 0;
+    bool there = true;
+    while (!answer && there) {
+        const int k = host_getch();
+        if (k >= 0) {
+            answer = grantask_key(&ga, hostapi_key_local(), k == KEY_RETURN, now_ms());
+        } else {
+            vTaskDelay(pdMS_TO_TICKS(20));
+        }
         hostapi_pump();
+        answer = !answer && grantask_over(&ga, now_ms()) ? -1 : answer;
+        char now_code[5];
+        there = hostapi_grant_pending(now_code) && !strcmp(now_code, code);
     }
     if (cf_root) {
         trx_page_hide(cf_root);
         trx_lv_handler();
     }
-    hostapi_grant_answer(k == KEY_RETURN);
+    if (there) {
+        hostapi_grant_answer(code, answer > 0);
+    }
     hc_ui_changed();
 }
 
@@ -4188,6 +4266,10 @@ void hostui_test_setov_draw(bool fresh) { setov_draw(fresh); }          // the b
 #ifndef HOSTUI_RENDER_TEST
 static void web_hold_poll(void)
 {
+    if (g_power_t && now_ms() - g_power_t > 15000) {            // the power did not go
+        g_power_t = 0;
+        uploads_go();
+    }
     if (sj_active() || fmt_active || hostapi_flow_running()) {
         wh.drawn = 0;                                           // another page of the board is up: nothing is drawn over it (an upload goes on without it); the overlay is drawn again after it
         return;
@@ -4381,12 +4463,12 @@ static uint8_t *fe_bit_buf(void *) { return FW_BIT_BUF; }
 static uint8_t *fe_app_buf(void *) { return FW_APP_BUF; }
 static CorSource *fe_open(void *, const char *path) { return board_fs.open(path); }
 static int fe_list(void *, const char *dir, HostDirEntry *out, int max, bool only_bundles) { return hostfs_list(dir, out, max, only_bundles); }
-static bool fe_power_cycle(void *, const char **why) { hc_order_flush(); return esp_power_cycle(why); }
+static bool fe_power_cycle(void *, const char **why) { return power_now(false, why); }
 static bool fe_flash_locked(void *) { return flashprot_is_locked(); }          // #499: a host update asks before it reads the file
 static bool sj_granted_now(void);
 static bool fe_ask_once(void *) { return flashprot_ask(false, flashprot_enabled(), sj_granted_now()) == FPA_ONCE; }   // #499: the setting is on, the chip is open: asks, unless this update was allowed at F5
 static bool fe_updated(void *) { return hs_wizard_mark_update(); }        // T299 D15: the next start plays the update flow once
-static bool ue_power(void *, bool off, const char **why) { hc_order_flush(); return off ? esp_power_off(why) : esp_power_cycle(why); }     // T305
+static bool ue_power(void *, bool off, const char **why) { return power_now(off, why); }     // T305
 // T327 D10: F8 > Format flash drive. The drive's lock is held throughout (it waits for the boot check and the recovery copy's writer); the fast-start record names files
 // on the drive, so it is cleared first; then mediaglue lets go of the drive and formats it. Nothing is kept: the person copies the files back by FTP.
 static bool ue_format_flash(void *, const char **why)
@@ -4973,8 +5055,7 @@ static void web_pump(void)
             break;
         case WEB_POWERCYCLE: {
             const char *pw = "";
-            hc_order_flush();
-            web_result(esp_power_cycle(&pw) ? "power cycle requested" : pw);
+            web_result(power_now(false, &pw) ? "power cycle requested" : pw);
             break;
         }
         case WEB_NONE:

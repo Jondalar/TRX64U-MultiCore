@@ -301,6 +301,8 @@ bool g_txp_ack_set;
 std::string g_state_txt;                               // T290 D8: /Flash/trx/boot.state (in memory, like txp.cfg)
 bool g_state_set;
 int g_state_saves;
+int hostfs_load(const char *path, char *buf, int max);
+int hostfs_load_sure(const char *path, char *buf, int max) { return hostfs_load(path, buf, max); }      // the rig's files never fail to be read
 int hostfs_load(const char *path, char *buf, int max)
 {
     if (!strcmp(path, BOOTSTATE_PATH)) {

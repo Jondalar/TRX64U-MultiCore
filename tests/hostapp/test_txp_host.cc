@@ -205,8 +205,10 @@ static bool t_esp(uint16_t *a, uint16_t *b) { *a = g_esp_major; *b = g_esp_minor
 static std::string g_ackfile;
 static bool g_ack_exists;
 static int g_ack_saves;
+static bool g_ack_bad;                 // T360: txp.cfg is there and cannot be read
 static int t_ack_load(char *buf, int cap)
 {
+    if (g_ack_bad) return -2;
     if (!g_ack_exists) return -1;
     int n = (int)g_ackfile.size() < cap ? (int)g_ackfile.size() : cap;
     memcpy(buf, g_ackfile.data(), (size_t)n);
@@ -928,6 +930,10 @@ int main(int argc, char **argv)
     CHECK(hc_patch_esp_answer("good.txp", false) == HCR_OK && g_ack_saves == 0 && !g_ack_exists);
     hc_patch_esp("good.txp", &q); CHECK(q.ask);
     // Y: the pair (this application, this module version) is remembered and written; no question for it again
+    g_ack_bad = true;
+    hc_txp_install(&txp_io);
+    CHECK(hc_patch_esp_answer("good.txp", true) == HCR_SAVE_FAILED && g_ack_saves == 0);       // nothing is written over answers that could not be read
+    g_ack_bad = false;
     CHECK(hc_patch_esp_answer("good.txp", true) == HCR_OK && g_ack_saves == 1 && g_ackfile.find("ack|") == 0 && g_ackfile.find("|1.10\n") != std::string::npos);
     hc_patch_esp("good.txp", &q); CHECK(!q.ask && !hc_entry_default_asks(0));
     // ... another patch asks, another module version asks

@@ -77,11 +77,13 @@ struct Resp {
 
 static char out[34816];
 
+static const char *g_peer = "";
 static Resp ask(const std::string &raw, int cap = sizeof(out))
 {
     Resp r;
     HttpReq q;
     http_init(&q);
+    snprintf(q.peer, sizeof(q.peer), "%s", g_peer);
     http_feed(&q, raw.data(), (int)raw.size());
     r.ws = false;
     r.n = q.state == HS_READY ? webnet_serve(q, out, cap, &r.ws) : webnet_serve_bad(q, out, cap);
@@ -163,7 +165,7 @@ static bool fs_model(int kind, const char *query, char *out, int cap, int *statu
     *n = snprintf(out, cap, "{\"kind\":%d,\"q\":\"%s\"}", kind, query);
     return true;
 }
-static const WebFs g_webfs = { fs_media, fs_page, fs_why, fs_model, fs_icon };
+static const WebFs g_webfs = { fs_media, fs_page, fs_why, fs_model, fs_icon, 0 };
 
 // ---- the UI service behind /v1/ui/ (T192 D21): a minimal domain, the real uicore ------------------------------------------------------------------
 static uint32_t u_t = 100;
@@ -177,7 +179,8 @@ static void u_pump(void);
 static void u_sleep(void *, int ms) { u_t += ms; u_pump(); }
 static bool u_ui(void *) { return true; }
 static int u_ent(void *, uint8_t *o, int n) { for (int i = 0; i < n && i < 16; i++) o[i] = (uint8_t)(i * 3 + 7); return n < 16 ? n : 16; }
-static int u_load(void *, char *b, int c) { if (!u_have) return -1; int n = (int)u_file.size(); if (n > c) n = c; memcpy(b, u_file.data(), n); return n; }
+static bool u_bad;
+static int u_load(void *, char *b, int c) { if (u_bad) return UIC_FILE_BAD; if (!u_have) return -1; int n = (int)u_file.size(); if (n > c) n = c; memcpy(b, u_file.data(), n); return n; }
 static bool u_save(void *, const char *b, int n) { u_file.assign(b, n); u_have = true; return true; }
 static bool u_rm(void *) { u_have = false; return true; }
 struct UDom : UicDomain {
@@ -219,7 +222,9 @@ struct ADom : UDom {
     bool asked = false;
     std::string code;
     bool grant_asks() override { return true; }
-    bool grant_begin(const char *c) override { asked = true; code = c; return true; }
+    bool can = true;
+    std::string from;
+    bool grant_begin(const char *c, const char *f) override { if (!can) return false; asked = true; code = c; from = f; return true; }
     void grant_end() override { asked = false; }
 };
 static void grant_flow(void)
@@ -252,18 +257,19 @@ static void grant_flow(void)
     CHECK(r.status == 202 && !u_have);                                   // the same asker polls: still asked
     r = ask(post("/v1/ui/grant", "{\"secret\":\"askerTwo12345\"}"));
     CHECK(r.status == 503 && !u_have);                                   // another asker waits
-    uic_grant_result(&svc, false);                                       // no at the board
+    uic_grant_result(&svc, d.code.c_str(), false);                                       // no at the board
     r = ask(post("/v1/ui/grant", "{\"secret\":\"askerTwo12345\"}"));
-    CHECK(r.status == 403 || r.status == 202);                           // not the one that asked: no word about the answer, a new question at most
-    if (r.status == 202) { uic_grant_result(&svc, false); }
+    CHECK(r.status == 503 && r.body.find("ask again in 10 seconds") != std::string::npos);   // the same device with another secret: no word about the answer, and a pause after the refusal
     r = ask(post("/v1/ui/grant", "{\"secret\":\"askerOne12345\"}"));
-    CHECK((r.status == 403 || r.status == 202) && !u_have);
+    CHECK(r.status == 403 && !u_have);
+    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerOne12345\"}"));
+    CHECK(r.status == 503);                                              // ... which holds for the first one too
     d.asked = false;
-    if (r.status == 202) { uic_grant_result(&svc, false); }
+    u_t += 10000;
     // a yes
     r = ask(post("/v1/ui/grant", "{\"secret\":\"askerThree123\"}"));
     CHECK(r.status == 202 && d.asked);
-    uic_grant_result(&svc, true);
+    uic_grant_result(&svc, d.code.c_str(), true);
     r = ask(post("/v1/ui/grant", "{\"secret\":\"someoneElse123\"}"));
     CHECK(r.status == 403 && r.body.find("\"token\"") == std::string::npos);   // a token exists: nobody else gets it
     r = ask(post("/v1/ui/grant", "{\"secret\":\"askerThree123\"}"));
@@ -273,7 +279,7 @@ static void grant_flow(void)
     CHECK(u_file.substr(0, 32) == tok);
     r = ask(post("/v1/ui/grant", "{\"secret\":\"askerThree123\"}"));
     CHECK(r.status == 202 && r.body.find(tok) == std::string::npos);                  // the token was given once: another request asks the board again
-    uic_grant_result(&svc, false);
+    uic_grant_result(&svc, d.code.c_str(), false);
     r = ask("GET /v1/ui/state HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer " + tok + "\r\n\r\n");
     CHECK(r.status == 200);
     // remove all web access
@@ -281,8 +287,60 @@ static void grant_flow(void)
     r = ask("GET /v1/ui/state HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer " + tok + "\r\n\r\n");
     CHECK(r.status == 401);
     r = ask(post("/v1/ui/grant", "{\"secret\":\"askerFour1234\"}"));
+    CHECK(r.status == 503);                                              // this device was refused a moment ago
+    u_t += 10000;
+    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerFour1234\"}"));
     CHECK(r.status == 202);                                              // everybody asks again
-    uic_grant_result(&svc, false);
+    uic_grant_result(&svc, d.code.c_str(), false);
+    // review 1: the answer is for the code that was on the screen, in its time, and a device that was refused waits longer every time while another one may ask
+    const uint32_t T = u_t += 3000000;
+    (void)T;
+    g_peer = "192.0.2.7";
+    r = ask(post("/v1/ui/grant", "{\"secret\":\"deviceSeven77\"}"));
+    CHECK(r.status == 202 && d.from == "192.0.2.7");
+    const std::string first = d.code;
+    u_t += 61000;
+    uic_service(&svc);
+    r = ask(post("/v1/ui/grant", "{\"secret\":\"deviceSeven77\"}"));
+    CHECK(r.status == 202);                                              // a second of grace after the board's 60
+    u_t += 2000;
+    uic_service(&svc);
+    CHECK(!d.asked);                                                     // over, without anybody asking again: the board takes the question away
+    uic_grant_result(&svc, first.c_str(), true);
+    r = ask(post("/v1/ui/grant", "{\"secret\":\"deviceSeven77\"}"));
+    CHECK(r.status == 403 && !u_have);                                   // a late yes gives nothing
+    g_peer = "192.0.2.8";
+    r = ask(post("/v1/ui/grant", "{\"secret\":\"deviceEight88\"}"));
+    CHECK(r.status == 202 && d.from == "192.0.2.8" && d.code != first);  // the pause is the other device's
+    uic_grant_result(&svc, first.c_str(), true);                         // the RETURN for the first code, pressed when the second one had taken its place
+    r = ask(post("/v1/ui/grant", "{\"secret\":\"deviceEight88\"}"));
+    CHECK(r.status == 202 && !u_have);
+    uic_grant_result(&svc, d.code.c_str(), true);
+    r = ask(post("/v1/ui/grant", "{\"secret\":\"deviceEight88\"}"));
+    CHECK(r.status == 200 && u_have);
+    g_peer = "192.0.2.7";
+    for (uint32_t pause = 10000, k = 0; k < 8; k++) {                    // 10 s (the question nobody answered), 20, 40 ... at most 600 s
+        u_t += pause - 200;
+        r = ask(post("/v1/ui/grant", "{\"secret\":\"deviceSeven77\"}"));
+        if (k) CHECK(r.status == 503);
+        u_t += 1000;
+        r = ask(post("/v1/ui/grant", "{\"secret\":\"deviceSeven77\"}"));
+        CHECK(r.status == 202);
+        uic_grant_result(&svc, d.code.c_str(), false);
+        CHECK(ask(post("/v1/ui/grant", "{\"secret\":\"deviceSeven77\"}")).status == 403);
+        pause = pause * 2 > 600000 ? 600000 : pause * 2;
+    }
+    g_peer = "";
+    CHECK(uic_revoke(&svc) && !u_have);
+    u_t += 3000000;
+    d.can = false;                                                       // a board that asks and cannot now: no token unasked
+    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerFive12345\"}"));
+    CHECK(r.status == 503 && !u_have);
+    d.can = true;
+    u_bad = true;                                                        // the token file cannot be read: no new token over it, and the one in memory stays
+    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerFive12345\"}"));
+    CHECK(r.status == 503 && r.body.find("cannot be read") != std::string::npos);
+    u_bad = false;
     g_pump_svc = &u_svc;
     webnet_set_service(0);
 }
@@ -443,6 +501,26 @@ static void ui_routes(void)
         }
         r = ask(get("/v1/status"));
         CHECK(r.status == 200);                                          // the open read-only facts stay
+        // review 4: a '?' or '#' that came percent-encoded is no way round the token, and no path at all
+        for (const char *w : { "/v1/report%3Fx", "/v1/report%3fx=1", "/v1/report%23x", "/v1/web/menu%3Fx", "/%3F", "/v1/status%3F" }) {
+            r = ask(get(w));
+            CHECK(r.status == 400 && r.body.find("TRX64 host") == std::string::npos);
+            CHECK(ask(gett(w)).status == 400);
+        }
+        CHECK(ask(gett("/v1/report?x=1")).status != 401 && ask(get("/v1/report?x=%3F")).status == 401);
+        // review 5: the names the host answers to; a name of the internet that points here is refused whatever it asks for
+        for (const char *h : { "192.0.2.20", "192.0.2.1:80", "localhost:8080", "c64u", "C64U" ".local", "c64u" ".lan", "c64u.fritz" ".box", "fritz" ".box", "c64u.home" ".arpa", "c64u" ".local.", "" }) {
+            CHECK(webnet_host_ok(h));
+        }
+        for (const char *h : { "evil.example", "192.0.2.20.evil.example", "1.2.3", "1.2.3.4.5", "1.2.3.400", "local.evil.example", "xfritz" ".box", "evil.local.example:80", "[::1]", "a b", ".", "x..y@z",
+                               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.local.evil.example" }) {
+            if (webnet_host_ok(h)) printf("taken: %s\n", h);
+            CHECK(!webnet_host_ok(h));
+        }
+        for (const char *w : { "GET /", "GET /v1/ui/hello", "GET /v1/status", "POST /v1/ui/grant", "GET /v1/web/menu" }) {
+            r = ask(std::string(w) + " HTTP/1.1\r\nHost: evil.example\r\nOrigin: http://evil.example\r\nX-Trx-Token: " + tok + "\r\nContent-Length: 0\r\n\r\n");
+            CHECK(r.status == 403 && r.body.find("does not answer to this name") != std::string::npos);
+        }
         r = ask(std::string("POST /v1/ui/grant HTTP/1.1\r\nHost: x\r\nOrigin: http://evil.example\r\nContent-Length: 0\r\n\r\n"));
         CHECK(r.status == 403);                                          // another site cannot ask for a token either
     }
@@ -495,19 +573,19 @@ static void upload_flow(void)
     for (size_t i = 0; i < b.size(); i++) b[i] = (uint8_t)(i * 7 + (i >> 8));
     Resp r = put_req("path=%2FSD%2Fgames%2Fa.d64", b, 1460);                      // the whole way: token, plan, sink, rename, answer
     CHECK(r.status == 201 && r.body.find("\"ok\":true") != std::string::npos && r.body.find("\"size\":300000") != std::string::npos && r.body.find("/SD/games/a.d64") != std::string::npos);
-    CHECK(fs.files.count("/SD/games/a.d64") && fs.files["/SD/games/a.d64"] == b && !fs.files.count("/SD/games/a.d64.part"));
+    CHECK(fs.files.count("/SD/games/a.d64") && fs.files["/SD/games/a.d64"] == b && fs.parts() == 0);
     r = put_req("path=%2FSD%2Fgames%2Fa.d64", b, 4000);                           // exists: refused at the head, with its sentence
     CHECK(r.status == 409 && r.body.find("A file of that name is there already.") != std::string::npos && fs.files["/SD/games/a.d64"] == b);
     Bytes c(1000, 9);
     r = put_req("path=%2FSD%2Fgames%2Fa.d64&overwrite=1", c, 700);
     CHECK(r.status == 201 && fs.files["/SD/games/a.d64"] == c);
     r = put_req("path=%2FSD%2Fgames%2Fb.d64", c, 700, -1, "wrong");                // no token: nothing is made
-    CHECK(r.status == 401 && !fs.files.count("/SD/games/b.d64") && !fs.files.count("/SD/games/b.d64.part"));
+    CHECK(r.status == 401 && !fs.files.count("/SD/games/b.d64") && fs.parts() == 0);
     r = put_req("path=%2FSD%2Fgames%2Fb.d64", b, 1460, -1, 0, 100000);             // cut: the connection ends before the body
     CHECK(r.n == 0 && !fs.files.count("/SD/games/b.d64"));
     fs.cap = fs.used() + 1000;                                                     // a full medium
     r = put_req("path=%2FSD%2Fgames%2Fc.d64", b, 1460);
-    CHECK(r.status == 507 && r.body.find("not enough room") != std::string::npos && !fs.files.count("/SD/games/c.d64") && !fs.files.count("/SD/games/c.d64.part"));
+    CHECK(r.status == 507 && r.body.find("not enough room") != std::string::npos && !fs.files.count("/SD/games/c.d64") && fs.parts() == 0);
     fs.cap = 1u << 24;
     r = put_req("path=%2FSD%2Fgames%2Fe.bin", Bytes(), 1);                         // an empty file
     CHECK(r.status == 201 && fs.files.count("/SD/games/e.bin") && fs.files["/SD/games/e.bin"].empty());

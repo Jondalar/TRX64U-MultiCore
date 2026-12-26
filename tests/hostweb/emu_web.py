@@ -171,11 +171,16 @@ class Emu:
             time.sleep(1.5)
         return False
 
+    def settle_question(self):
+        """The question is up and takes keys: none counts in its first second (grantask.h). In the board's own time: the emulator's clock is not this one."""
+        time.sleep(1.5)
+        self.ctl("wait 2500", 60)
+
     def grant(self, secret="emuwebproof0001"):
         st, j = self.js("POST", "/v1/ui/grant", {"secret": secret})
         if st != 202:
             return st, j
-        time.sleep(2.5)
+        self.settle_question()
         self.png("board-grant-question-" + secret[-1])                            # the board's screen with the question and the code
         self.ctl("key return")
         for _ in range(20):
@@ -667,7 +672,7 @@ def run_pairs2(e, pw, usb, P):
                 P.step("(h) upload cancelled at the board: the page says so", "h-cancelled", ok=lambda v, b: not v["hold"])
                 pv = P.pv("A")
                 names = [x["n"] for x in e.js("GET", "/v1/web/fs/list?path=%s&n=100" % base)[1].get("items", [])]
-                row("(h) a cancelled upload leaves nothing", nm not in names and nm + ".part" not in names, "folder %s; page: %s" % (names, pv["up"]))
+                row("(h) a cancelled upload leaves nothing", nm not in names and not [x for x in names if x.startswith(nm)], "folder %s; page: %s" % (names, pv["up"]))
             else:
                 ok = until(lambda: board_view(P.board())["hold"] == "" and board_view(P.board())["sel"] == nm, 120)
                 P.step("(h) upload finished: the new file is selected on both", "h-finished", ok=lambda v, b: v["sel"] == nm, secs=60, also=lambda v: [] if v["sel"] == nm else ["selected %r, not %r" % (v["sel"], nm)])
@@ -810,6 +815,76 @@ def run_pairs2(e, pw, usb, P):
                 P.key("escape", 1200)
                 P.step("(k) the config list closed", "k-list-closed", ok=lambda v, b: not b.get("modal") and v["dlg"] == "")
     return P
+
+
+def run_review(e, pw, usb, P):
+    """The review of 2026-12-26 on the running host: who can answer the question for a new browser, the names the host answers to, the paths, its own files, and a person's own .part files."""
+    ask = lambda secret: e.js("POST", "/v1/ui/grant", {"secret": secret})
+    with P.scenario("(v) review"):
+        st, j = ask("reviewDevice01")
+        e.settle_question()
+        e.png("review-question")
+        r = e.intent({"do": "key", "key": "ret"})                       # a page that is in already presses RETURN over the network
+        e.ctl("wait 2000", 60)
+        st2, j2 = ask("reviewDevice01")
+        row("(v1) a RETURN from the network does not answer the question for a new browser", st == 202 and st2 == 202 and j2.get("code") == j.get("code"), "asked %d, the key %s, then %d (review-question.png names the address)" % (st, r.get("r"), st2))
+        P.key("space")
+        st3, j3 = ask("reviewDevice01")
+        st4, j4 = ask("reviewDevice02")
+        row("(v1) a key at the board refuses; the same device has to wait", st3 == 403 and st4 == 503 and "ask again in" in json.dumps(j4), "%d, then %d %s" % (st3, st4, j4.get("error")))
+        e.ctl("wait 11000", 120)
+        st, j = ask("reviewDevice03")
+        e.settle_question()
+        e.ctl("wait 62000", 300)
+        e.png("review-question-over")
+        e.ctl("key return")
+        time.sleep(2)
+        st2, j2 = ask("reviewDevice03")
+        row("(v1) a RETURN after the question's 60 seconds gives nothing", st == 202 and st2 == 403, "asked %d, after the time %d (review-question-over.png: the question is gone)" % (st, st2))
+        P.home()
+        e.ctl("wait 21000", 120)
+        tok = e.tok
+        st, j = e.grant("reviewDevice04")
+        row("(v1) RETURN at the board lets the device in", st == 200 and e.tok == tok, "%d" % st)
+        e.tok = tok
+        bare = {"X-Trx-Token": ""}
+        st = [e.http("GET", p, headers=bare)[0] for p in ("/v1/report%3Fx", "/v1/report%23x", "/v1/report")]
+        row("(v4) the report is not reached without the token", st == [400, 400, 401], "%s" % st)
+        st = [e.http("GET", "/", headers={"Host": h})[0] for h in ("evil.example", "c64u" + ".local", "127.0.0.1:%d" % e.wport)]
+        row("(v5) a name of the internet is refused, the board's own names are not", st == [403, 200, 200], "%s" % st)
+        own = ("/Flash/boot.cfg", "/Flash/trx/menu.cfg", "/Flash/trx/menu.new", "/Flash/trx/hostrecovery.app", "/Flash/trx/ui.token")
+        st = [e.http("PUT", "/v1/web/fs/file?overwrite=1&path=" + p, b"x=1\n")[0] for p in own] + [e.http("PUT", "/v1/web/fs/file?overwrite=1&path=/Flash/trx/HOSTRE~1.APP", b"x=1\n")[0]]
+        n = len(e.js("GET", "/v1/web/menu")[1].get("entries", []))
+        row("(v6) the host's own files are not written over", set(st) == {403} and n >= 3, "%s, %d entries in the menu" % (st, n))
+        put = lambda name, data: e.http("PUT", "/v1/web/fs/file?overwrite=1&path=%s/up/%s" % (usb, name), data)[0]
+        get = lambda name: e.http("GET", "/v1/web/fs/file?path=%s/up/%s" % (usb, name))[1]
+        st = [put("mine.d64.part", b"a" * 5000), put("mine.d64.old.part", b"b" * 5000), put("mine.d64", b"c" * 5000), put("mine.d64", b"d" * 7000)]
+        ok = get("mine.d64.part") == b"a" * 5000 and get("mine.d64.old.part") == b"b" * 5000 and get("mine.d64") == b"d" * 7000
+        names = [x["n"] for x in e.js("GET", "/v1/web/fs/list?path=%s/up&n=100" % usb)[1].get("items", [])]
+        row("(v8) an upload that replaces a file leaves the person's own .part files", st == [201] * 4 and ok and not [x for x in names if ".trx" in x], "%s, folder %s" % (st, names))
+
+
+def upload_while_starting(e, usb):
+    """While a core starts: uploads are begun until the host is gone. What the answers say, and none of them may be taken."""
+    out = []
+    end = time.time() + 60
+    while time.time() < end:
+        try:
+            s = socket.create_connection(("127.0.0.1", e.wport), timeout=4)
+            s.settimeout(4)
+            s.sendall(("PUT /v1/web/fs/file?path=%s/up/late.bin HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nX-Trx-Token: %s\r\nContent-Length: 4000000\r\n\r\n" % (usb, e.wport, e.tok)).encode() + b"z" * 20000)
+            b = s.recv(2000)
+            s.close()
+        except OSError:
+            b = b""
+        if b:
+            out.append(b.decode("latin1"))
+            if b" 423 " in b[:20] and b"starts a core" in b:
+                break
+        elif out:
+            break
+        time.sleep(0.05)
+    return out
 
 
 def survey_settings(P):
@@ -958,7 +1033,7 @@ def main():
         for pg in ("A", "B"):
             pw.open(pg, 1440, "")
             pw.click(pg, "button[data-a=grant]")
-            time.sleep(4)
+            e.settle_question()
             e.png("grant-question-" + pg)
             e.ctl("key return")
             ok = until(lambda: pw.eval(pg, "document.querySelector('#conn')?.textContent") == "Connected" and pw.eval(pg, "localStorage.getItem('trx64-web-token')"), 40)
@@ -987,7 +1062,7 @@ def main():
         cut = [x for x in over if "net::ERR_" in x or "closed before receiving a handshake" in x]
         P.errs += [("grants: " + x) for x in over if x not in cut]
         row("a page taking over from another: at most a request cut and repeated quietly", pw.eval("A", "document.querySelector('#conn')?.textContent") == "Connected", "%d cut: %s" % (len(cut), "; ".join(cut)[:400]))
-        for part in [p for p in (run_pairs, run_f8, run_pairs2, run_overlays) if p.__name__ not in str(opt.get("--skip", "")).split(",")]:      # --skip=run_pairs2,run_overlays: a repeat of the rest
+        for part in [p for p in (run_review, run_pairs, run_f8, run_pairs2, run_overlays) if p.__name__ not in str(opt.get("--skip", "")).split(",")]:      # --skip=run_pairs2,run_overlays: a repeat of the rest
             try:
                 part(e, pw, usb, P) if part is not run_overlays else part(e, pw, P)
             except Exception as ex:                                 # a scenario that breaks is a red row; the rest goes on
@@ -1052,7 +1127,7 @@ def main():
         s.close()
         time.sleep(4)
         names = [x["n"] for x in e.js("GET", "/v1/web/fs/list?path=%s/up&n=100" % usb)[1].get("items", [])]
-        row("a cut upload leaves nothing", "cut.bin" not in names and "cut.bin.part" not in names, "folder holds %s" % names)
+        row("a cut upload leaves nothing", "cut.bin" not in names and not [x for x in names if x.startswith("cut.bin")], "folder holds %s" % names)
         # ---- F8 revoke: asked at the board, the tokens of both browsers are gone ----
         e.tok = toks["A"]
         P.src, P.pages = "A", ["A"]
@@ -1074,7 +1149,7 @@ def main():
         # ---- (j) a core started from the page (the host leaves), once with a config the page made ----
         pw.open("A", 1440, "")
         pw.click("A", "button[data-a=grant]")
-        time.sleep(4)
+        e.settle_question()
         e.ctl("key return")
         until(lambda: pw.eval("A", "document.querySelector('#conn')?.textContent") == "Connected", 40)
         e.tok = pw.eval("A", "localStorage.getItem('trx64-web-token')")
@@ -1104,6 +1179,9 @@ def main():
         time.sleep(3)
         shutil.copy(flash, flash + ".prej")                          # the flash as the host left it before a core is started, token included: the restart below boots the host again from it (a started core stays in the flash until the host is put back)
         pw.eval("A", "[...document.querySelectorAll('#bd .row')].find(r => r.textContent.includes('StartCfg')).querySelector('button[data-a=bpick]').click()")
+        late = upload_while_starting(e, usb)
+        said = [x for x in late if " 423 " in x[:20] and "starts a core" in x]
+        row("(v) an upload that begins while a core starts is told so", bool(said), "%d answers, the last: %s" % (len(late), (late[-1].split("\r\n\r\n")[-1] if late else "none")[:200]))
         gone = False
         for _ in range(60):
             time.sleep(2)
