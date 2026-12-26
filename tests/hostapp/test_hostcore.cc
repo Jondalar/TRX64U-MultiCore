@@ -126,8 +126,8 @@ static void resolve()
     CHECK(hc_resolve(HCX_BROWSE, KEY_RIGHT) == HCA_CONFIG_LIST);                                                // T198: RIGHT lists the configs of a core (the browser's hc_ui_input turns it into BROWSE_OPEN on a folder row; a pick enters through HCA_BROWSE_ENTER)
     CHECK(hc_resolve(HCX_BROWSE_PICK, KEY_RIGHT) == HCA_BROWSE_ENTER && hc_resolve(HCX_BROWSE_INSPECT, KEY_RIGHT) == HCA_BROWSE_ENTER);
     CHECK(hc_resolve(HCX_BROWSE_PICK, 'c') == HCA_NONE && hc_resolve(HCX_BROWSE_INSPECT, 'a') == HCA_NONE);           // the copy / add keys do nothing in a pick
-    for (int c = 'a'; c <= 'z'; c++) {                                          // no letter and no DEL acts in a pick: no format, delete, move, unzip, add, start
-        CHECK(hc_resolve(HCX_BROWSE_PICK, c) == HCA_NONE && hc_resolve(HCX_BROWSE_INSPECT, c) == HCA_NONE);
+    for (int c = 'a'; c <= 'z'; c++) {                                          // no letter of the browser and no DEL acts in a pick: no format, delete, move, unzip, add, start (V is the picture, on every page)
+        CHECK(c == 'v' || (hc_resolve(HCX_BROWSE_PICK, c) == HCA_NONE && hc_resolve(HCX_BROWSE_INSPECT, c) == HCA_NONE));
     }
     CHECK(hc_resolve(HCX_BROWSE_PICK, KEY_DELETE) == HCA_NONE && hc_resolve(HCX_BROWSE_PICK, KEY_BACK) == HCA_NONE && hc_resolve(HCX_BROWSE_INSPECT, KEY_DELETE) == HCA_NONE);
     CHECK(hc_resolve(HCX_BROWSE_PICK, KEY_BREAK) == HCA_BROWSE_PICK_CANCEL && hc_resolve(HCX_BROWSE_INSPECT, KEY_ESCAPE) == HCA_BROWSE_PICK_CANCEL);

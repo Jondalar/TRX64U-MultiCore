@@ -1575,7 +1575,7 @@ static int set_top(void) { return COMPACT ? 4 : 8; }       // the tab strip's y 
 static int set_y0(void) { return set_top() + trx_tabstrip_h() + (COMPACT ? 8 : 12); }   // the first row (tab 1) or the data box (tab 2)
 static int set_data_h(void) { return trx_kvp_h(3) + (COMPACT ? 6 : 8) + trx_kvp_h(4) + (COMPACT ? 6 : 8); }
 // T53 8.1 D4: tab 1's information box "Board" above the rows: two columns of two lines (left FPGA and FPGA ID, right Flash and Flash ID), little padding, because the
-// eleven rows of tab 1 give the room: the box costs tab 1 rows height, the other tabs none (tab 1 has a pitch of its own, s_pitch1)
+// twelve rows of tab 1 give the room: the box costs tab 1 rows height, the other tabs none (tab 1 has a pitch of its own, s_pitch1)
 #define BD_KV 4
 static lv_obj_t *b_box, *b_val[BD_KV];
 static int board_box_h(void) { return 2 * (COMPACT ? 19 : 22) + (COMPACT ? 8 : 10); }
@@ -2019,7 +2019,7 @@ static lv_obj_t *s_key[SET_SLOTS];                          // T328 D5: the lett
 static lv_obj_t *s_div;                                     // T328 D11: the divider above the actions
 static TrxTabStrip s_tabs;                                  // T328 D4: F8's tab strip
 static int s_pitch, s_sh, s_gap;                            // the rows' pitch, their box height, the divider's gap (set by build_settings)
-static int s_pitch3;                                        // T327 S7: tab 3's pitch (its data box is taller than tab 2's)
+static int s_pitch3, s_sh3;                                 // T327 S7: tab 3's pitch and row box height (its data box is taller than tab 2's)
 static int s_pitch1, s_sh1;                                 // T53 D4: tab 1's pitch and row box height (the Board box above its rows)
 static int s_pitch2, s_sh2;                                 // T360: tab 2's (its data boxes above six rows)
 static int s_rows_sh;                                       // the height the row boxes have now (they are resized when tab 1 comes or goes)
@@ -2363,7 +2363,7 @@ static void build_settings(void)
     int pitch = COMPACT ? 29 : 34, sh = COMPACT ? 26 : 30;
     const int y0 = set_y0(), gap = COMPACT ? 8 : 12, dh = set_data_h();
     int nw = 290, vx = 330;
-    {                                               // S9 (R1, R2): the longest tab (eleven rows and the divider's gap, T328 D4) and the info area (four lines, the longest text at 480p; the note takes its place) fit the page;
+    {                                               // S9 (R1, R2): the longest tab (twelve rows and the divider's gap, T328 D4) and the info area (four lines, the longest text at 480p; the note takes its place) fit the page;
                                                     // tab 2 has a pitch of its own below; the rows give, the page does not scroll
         int help_h = 4 * lv_font_get_line_height(F_SMALL) + 4, avail = CH - 4 - y0 - help_h;
         const int lh = lv_font_get_line_height(F_TEXT);
@@ -2385,7 +2385,7 @@ static void build_settings(void)
             s_pitch2 = f2 < lh + 1 ? lh + 1 : f2;
             s_sh2 = s_pitch2 - 3 < lh ? s_pitch2 - 1 : s_pitch2 - 3;
         }
-        // T53 D4: tab 1 has the Board box above its eleven rows. The other tabs keep the pitch they had without it; tab 1 takes a pitch of its own, the largest that fits
+        // T53 D4: tab 1 has the Board box above its twelve rows. The box costs the other tabs nothing; tab 1 takes a pitch of its own, the largest that fits
         s_pitch1 = pitch;
         s_sh1 = sh;
         if (board_data_h() + HC_SET_TAB_ROWS_MAX * pitch + gap > avail) {
@@ -2393,8 +2393,9 @@ static void build_settings(void)
             s_pitch1 = f1 < lh + 1 ? lh + 1 : f1;
             s_sh1 = s_pitch1 - 3 < lh ? s_pitch1 - 1 : s_pitch1 - 3;
         }
-        // T327 S7: tab 3 has its data box above its rows: its rows take a pitch of their own when they need less (the boxes keep their height, a gap of 2 at least)
+        // T327 S7: tab 3 has its data box above its rows: its rows take a pitch of their own when they need less (the boxes keep their height while a gap of 2 is left)
         int k3[HC_SET_KINDS_CAP], n3 = hc_set_kinds_of_tab(2, k3), p3 = pitch;
+        s_sh3 = sh;
         {                                           // T327 Q10: the rows with the core copy shown (the most the page lays out), whether or not the drive has one
             bool has = false;
             for (int i = 0; i < n3; i++) {
@@ -2404,7 +2405,10 @@ static void build_settings(void)
         }
         if (fh_data_h() + n3 * pitch + gap > avail && n3) {
             p3 = (avail - fh_data_h() - gap) / n3;
-            p3 = p3 < sh + 2 ? sh + 2 : p3;
+            if (p3 < sh + 2) {                      // T358: eight rows at 480p: the boxes give too, so that the help keeps its lines
+                p3 = p3 < lh + 1 ? lh + 1 : p3;
+                s_sh3 = p3 - 3 < lh ? p3 - 1 : p3 - 3;
+            }
         }
         s_pitch3 = p3;
     }
@@ -2539,7 +2543,7 @@ static void update_settings(void)
     int k[HC_SET_KINDS_CAP], n = hc_set_kinds(k);
     hc_nav_clamp_ssel(n);
     const int pitch = fh ? s_pitch3 : board ? s_pitch1 : net ? s_pitch2 : s_pitch;
-    rows_resize(board ? s_sh1 : net ? s_sh2 : s_sh);
+    rows_resize(fh ? s_sh3 : board ? s_sh1 : net ? s_sh2 : s_sh);
     const int div = hc_set_divider(nv.stab), ybase = set_y0() + (board ? board_data_h() : net ? set_data_h() : fh ? fh_data_h() : 0);
     const char *help = "";
     for (int i = 0; i < SET_SLOTS; i++) {
