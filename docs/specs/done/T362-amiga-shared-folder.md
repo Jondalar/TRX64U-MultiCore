@@ -1,6 +1,6 @@
 # T362: a shared folder for the Amiga cores
 
-Status: IN PROGRESS, 2026-12-25, asked by mirkofu (#503), decided by Alex. Core repository: `trx64-mc/amiga` (Amiga 500 and Amiga 1200).
+Status: DONE, 2026-12-26 (released with version 0.9.0 of both Amiga cores), asked by mirkofu (#503), decided by Alex. Core repository: `trx64-mc/amiga` (Amiga 500 and Amiga 1200).
 
 ## 1. Problem
 A folder mounted as HD0 to HD2 (T128) is read once at the mount and shown to the Amiga as a finished hard disk. A file that arrives later (FTP, a PC on the

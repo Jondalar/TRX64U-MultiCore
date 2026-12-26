@@ -1,6 +1,6 @@
 # T364: the Amiga's picture path, made new, with MiSTer's crop
 
-Status: IN PROGRESS, 2026-12-25, asked by Alex. Core repository: `trx64-mc/amiga` (Amiga 500 and Amiga 1200). Follows T259, T270, T344, T346 and the black rows of #518.
+Status: DONE, 2026-12-26: released with version 0.9.0 of both Amiga cores. Core repository: `trx64-mc/amiga` (Amiga 500 and Amiga 1200). Follows T259, T270, T344, T346 and the black rows of #518.
 
 ## 1. Problem
 - P1 The frame writer (`amiga_fb.v`) was changed about a dozen times in December. Capture, line doubling, weaving, the motion fix, the doubled modes, the black rows and the
