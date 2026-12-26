@@ -8,7 +8,9 @@ repository holds only this spec and the registry row.
 **Depends on:** `trx64mc-cli` 0.2.1, kit 0.1.0, SDK 0.8.1.
 **Milestone:** M3 (a showcase core, experimental). Own releases.
 
-Open (one line, as in the TODO table): IN PROGRESS 12-25 (Alex): agent builds it locally with the kit; repository goes public with the first version
+Open (one line, as in the TODO table): Runs on the board (Alex, 12-25); open: Tetris did not start, the public repository (Alex)
+
+**Board, 2026-12-25 (Alex, Board Test page):** first build: Roadblasters and the diagnostic cartridge start with sound, Tetris does not, no input could be set; the second build of the evening: PASS.
 
 ---
 
