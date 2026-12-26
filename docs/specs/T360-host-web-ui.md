@@ -53,6 +53,13 @@ Parts:
   works so that 2 people can do the same thing, which makes no sense." So the page shows the board's own state (tab, selection, folder, dialogs, questions, running jobs:
   T192's state) and sends what a person does as the board's own actions (T192's intents). The first build had operations of its own beside the board's screen
   (`web.*`); that was the coordinating session's decision, not Alex's, and it is replaced.
+- **D14 (Alex, 2026-12-25)** (translated): "The layovers / canvas submenus too, please." Every overlay and submenu of the board (search, WiFi, Ethernet, Cores and ROMs, Setup,
+  picture, network drives, configs, questions) is in the page and in sync; nothing says "Open on the board".
+- **D15 (Alex, 2026-12-25)** (translated): "Take the token per core out! With the next host and the SDK changes, please. It is annoying to death." One access for the whole board: a
+  browser or a script that was let in once is let in by the host and by every core. The cores take the host's token (settings block, `API_TOKEN`), no core makes one of its own, and the
+  old `ui.token` files in the core folders are not read any more. In force for a core once it is built with the SDK that has it. Replaces "one token per app" of T192 (D4).
+- **D16 (Alex, 2026-12-25)** (translated): "Always only 1 web UI connection, please." One page is connected at a time. How (coordinator): the newest takes over, so a forgotten tab locks nobody
+  out; the page before says "open on another device" and offers "Use it here". The connection limits of the board stay.
 - **D3 (proposed):** the page is a client of the UI service that the host already has (T192). It holds no logic of its own about what is
   allowed: it shows the items and offers the actions that the state names. So a new row in the host shows on the page without a change there.
 
