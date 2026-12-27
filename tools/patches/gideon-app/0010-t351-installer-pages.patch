@@ -1,11 +1,25 @@
 diff --git a/software/application/update_u2p/trx_medium_serial.cc b/software/application/update_u2p/trx_medium_serial.cc
-index e559d4cd0..a8d68b073 100644
+index e559d4c..5c11d96 100644
 --- a/software/application/update_u2p/trx_medium_serial.cc
 +++ b/software/application/update_u2p/trx_medium_serial.cc
-@@ -20,3 +20,26 @@ BlockDevice *fm_updater_drive_block(const char *drive)
+@@ -20,3 +20,40 @@ BlockDevice *fm_updater_drive_block(const char *drive)
      }
      return NULL;
  }
++
++// The file manager has the drive's root mounted as one volume, whatever its boot sector looks like (the host's FileDevice::volume_mounted).
++bool fm_updater_drive_mounted(const char *drive)
++{
++    CachedTreeNode *root = FileManager::getFileManager()->root;
++    for (int i = 0; root && i < root->children.get_elements(); i++) {
++        CachedTreeNode *n = root->children[i];
++        if (n && !strcasecmp(n->get_name(), drive)) {
++            FileDevice *d = (FileDevice *)n;
++            return d->is_ready() && d->initialized && d->info.fs != NULL;
++        }
++    }
++    return false;
++}
 +
 +// T351 D13: the name the medium gives itself ("SanDisk Ultra"), cut to n - 1; "" when there is none.
 +void fm_updater_drive_label(const char *drive, char *out, int n)
@@ -31,7 +45,7 @@ index e559d4cd0..a8d68b073 100644
 +}
 diff --git a/software/application/update_u2p/trxpages.cc b/software/application/update_u2p/trxpages.cc
 new file mode 100644
-index 000000000..8a25337b0
+index 0000000..8a25337
 --- /dev/null
 +++ b/software/application/update_u2p/trxpages.cc
 @@ -0,0 +1,173 @@
@@ -210,7 +224,7 @@ index 000000000..8a25337b0
 +}
 diff --git a/software/application/update_u2p/trxpages.h b/software/application/update_u2p/trxpages.h
 new file mode 100644
-index 000000000..eda5c5a78
+index 0000000..eda5c5a
 --- /dev/null
 +++ b/software/application/update_u2p/trxpages.h
 @@ -0,0 +1,43 @@
@@ -258,7 +272,7 @@ index 000000000..eda5c5a78
 +
 +#endif
 diff --git a/software/application/update_u2p/update_trx.cc b/software/application/update_u2p/update_trx.cc
-index 7ee287be6..c3b5cebed 100644
+index 7ee287b..a4c94da 100644
 --- a/software/application/update_u2p/update_trx.cc
 +++ b/software/application/update_u2p/update_trx.cc
 @@ -15,10 +15,10 @@
@@ -301,7 +315,7 @@ index 7ee287be6..c3b5cebed 100644
  #define C_HI    "\033\027"
  #define C_NORM  "\033\037"
  
-@@ -90,6 +92,230 @@ static uint8_t  io_buf[CHUNK];                         // the one chunk buffer:
+@@ -90,6 +92,232 @@ static uint8_t  io_buf[CHUNK];                         // the one chunk buffer:
  static uint32_t page_buf[PAGE / 4];                    // page to program
  static uint32_t verify_buf[PAGE / 4];                  // page read back
  
@@ -349,6 +363,8 @@ index 7ee287be6..c3b5cebed 100644
 +        }
 +    }
 +}
++
++static void say_nothing(void) { last_line[0] = 0; }             // in front of a step whose error page shows last_line: a line of an earlier step is no reason
 +
 +static void page_cell(int x, int y, uint8_t code, uint8_t color)
 +{
@@ -532,8 +548,30 @@ index 7ee287be6..c3b5cebed 100644
  // ---- sums -------------------------------------------------------------------------------------
  
  static void crc_init(void)
-@@ -409,29 +635,29 @@ static const char *check_package(void)
-             return "raw bitstream header differs from the manifest";
+@@ -324,7 +552,7 @@ static const char *check_manifest(void)
+     raw_bit = (man->flags & TRX_FLAG_RAWBIT) != 0;
+     if ((man->flags & ~(uint32_t)(TRX_FLAG_RESTORE | TRX_FLAG_RAWBIT | (v3 ? TRX_FLAG_TESTMENU : 0))) || (raw_bit && !restoring) ||
+         (restoring && ((man->flags & TRX_FLAG_TESTMENU) || (v3 && man->bit2_len)))) {      // a restore bundle holds the one bitstream of the board it was made on (TRXPKG02 on the XC7A50T, TRXPKG03 on the XC7A100T)
+-        return "manifest asks for something this updater does not do";
++        return "manifest asks for unknown things";
+     }
+     // the blobs: manifest, bitstream, app, config, recovery, second bitstream, 4-aligned, one behind the other (tools/trx_pkg.py layout, layout3)
+     uint32_t bit_off = man_len, app_off = bit_off + pad4(man->bit_len), end = app_off + pad4(man->app_len);
+@@ -385,7 +613,7 @@ static const char *check_package(void)
+         return bad;
+     }
+     if (bit_header_len(bit, bs.len) != bs.len) {
+-        return "bitstream is not a .bit file of the manifest's length";
++        return "bitstream length is wrong";
+     }
+     {   // T53 section 8, S3: the part the bitstream is made for is the running FPGA's. A TRXPKG02 of the first packages may carry a bitstream without an IDCODE (a test one); a TRXPKG03 never.
+         uint32_t id = 0, ax = 0;
+@@ -406,32 +634,32 @@ static const char *check_package(void)
+         uint8_t want[RAW_HDR];
+         raw_header_make(want, bs.len - RAW_HDR);
+         if (memcmp(bit, want, RAW_HDR)) {
+-            return "raw bitstream header differs from the manifest";
++            return "raw bitstream header is wrong";
          }
      }
 -    console_print(screen, "Bitstream CRC/CHK: ");
@@ -568,7 +606,16 @@ index 7ee287be6..c3b5cebed 100644
      }
      uint32_t s = 0, x = 0;
      for (uint32_t i = 12; i < 12 + pad4(man->app_dlen); i += 4) {
-@@ -469,11 +695,19 @@ static bool ro_refused(void)
+@@ -446,7 +674,7 @@ static const char *check_package(void)
+     bool found = walk_axss(rd_mem, (void *)bit, bs.len, &v);
+     want_axss = !restoring || found;
+     if (found ? v != bs.axss : (!restoring || bs.axss != 0)) {
+-        return "bitstream stamp (AXSS) differs from manifest";
++        return "bitstream stamp is wrong";
+     }
+     return NULL;
+ }
+@@ -469,11 +697,19 @@ static bool ro_refused(void)
  {
      if (flash_ro) {
          ro_hits++;
@@ -578,7 +625,7 @@ index 7ee287be6..c3b5cebed 100644
      return flash_ro;
  }
  
-+// Fault of tests/updater/emu_t351.sh, built only into an --emu-test updater: the application cannot be written.
++// Fault of tests/updater/emu_t351.sh, built only into an --emu-test updater: 1 the application cannot be written, 2 the recovery program cannot.
 +#ifndef TRX_FLASH_FAIL
 +#define TRX_FLASH_FAIL 0
 +#endif
@@ -589,11 +636,16 @@ index 7ee287be6..c3b5cebed 100644
  // programs one page of the source (zero padded to 0xFF at the end), reads it back, three tries
  static bool prog_page(Flash *fl, uint32_t addr, const uint8_t *src, uint32_t len, uint32_t index)
  {
-@@ -485,26 +719,32 @@ static bool prog_page(Flash *fl, uint32_t addr, const uint8_t *src, uint32_t len
+@@ -485,26 +721,37 @@ static bool prog_page(Flash *fl, uint32_t addr, const uint8_t *src, uint32_t len
      memcpy(page_buf, src + off, n);
      int page = (int)(addr / PAGE + index);
      flash_touched = true;
-+#if TRX_FLASH_FAIL
++#if TRX_FLASH_FAIL == 2
++    if (addr == REC_ADDR) {
++        say("Verify failed, page %d.\n", page);
++        return false;
++    }
++#elif TRX_FLASH_FAIL
 +    if (addr == APP_ADDR && index == 256) {                 // negative control (T351 S7): the application never gets past its first 64 KB
 +        say("Verify failed, page %d.\n", page);
 +        return false;
@@ -627,7 +679,7 @@ index 7ee287be6..c3b5cebed 100644
  
  static uint32_t sector_crc(Flash *fl, uint32_t base, bool *blank)
  {
-@@ -532,7 +772,7 @@ static bool erase_sector_of(Flash *fl, uint32_t page_addr)
+@@ -532,7 +779,7 @@ static bool erase_sector_of(Flash *fl, uint32_t page_addr)
      bool blank = true;
      uint32_t before = (prove && !flash_touched) ? sector_crc(fl, base, &blank) : 0;
      if (!fl->erase_sector(sector)) {
@@ -636,7 +688,7 @@ index 7ee287be6..c3b5cebed 100644
          flash_touched = true;                       // a chip that started an erase and did not finish has changed the sector
          return false;
      }
-@@ -541,11 +781,14 @@ static bool erase_sector_of(Flash *fl, uint32_t page_addr)
+@@ -541,11 +788,14 @@ static bool erase_sector_of(Flash *fl, uint32_t page_addr)
          uint32_t after = sector_crc(fl, base, &now_blank);
          if (!now_blank) {
              if (flash_touched) {                                // the caller tries the whole step again, and says what the flash holds when that fails too
@@ -654,7 +706,7 @@ index 7ee287be6..c3b5cebed 100644
          }
      }
      flash_touched = true;
-@@ -559,9 +802,9 @@ static bool write_range(Flash *fl, uint32_t addr, const uint8_t *src, uint32_t l
+@@ -559,9 +809,9 @@ static bool write_range(Flash *fl, uint32_t addr, const uint8_t *src, uint32_t l
      const uint32_t pages = (len + PAGE - 1) / PAGE;
      const uint32_t spp = (uint32_t)fl->get_sector_size(0) / PAGE;       // pages per sector, 16
      const uint32_t sectors = (pages + spp - 1) / spp;
@@ -666,7 +718,7 @@ index 7ee287be6..c3b5cebed 100644
          return false;
      }
      erase_proof_due = true;
-@@ -577,8 +820,9 @@ static bool write_range(Flash *fl, uint32_t addr, const uint8_t *src, uint32_t l
+@@ -577,8 +827,9 @@ static bool write_range(Flash *fl, uint32_t addr, const uint8_t *src, uint32_t l
                  return false;
              }
          }
@@ -678,7 +730,7 @@ index 7ee287be6..c3b5cebed 100644
          }
      }
      if (header_last) {
-@@ -588,7 +832,7 @@ static bool write_range(Flash *fl, uint32_t addr, const uint8_t *src, uint32_t l
+@@ -588,7 +839,7 @@ static bool write_range(Flash *fl, uint32_t addr, const uint8_t *src, uint32_t l
              }
          }
      }
@@ -687,7 +739,7 @@ index 7ee287be6..c3b5cebed 100644
      return true;
  }
  
-@@ -617,6 +861,7 @@ static bool verify_range(Flash *fl, uint32_t addr, uint32_t len, uint32_t want_c
+@@ -617,6 +868,7 @@ static bool verify_range(Flash *fl, uint32_t addr, uint32_t len, uint32_t want_c
          fl->read_linear_addr((int)(addr + done), (int)n, io_buf);
          crc = crc_update(crc, io_buf, n);
          chk = chk_update(chk, io_buf, n);
@@ -695,7 +747,7 @@ index 7ee287be6..c3b5cebed 100644
      }
      return crc == want_crc && chk == want_chk;
  }
-@@ -672,7 +917,12 @@ static bool verify_app(Flash *fl)
+@@ -672,7 +924,12 @@ static bool verify_app(Flash *fl)
  static void guard_cut_point(int n)
  {
      if (n == TRX_GUARD_CUT) {
@@ -709,7 +761,7 @@ index 7ee287be6..c3b5cebed 100644
          for (;;) {
              vTaskDelay(200);
          }
-@@ -731,18 +981,17 @@ static bool write_record(Flash *fl)
+@@ -731,18 +988,17 @@ static bool write_record(Flash *fl)
  // erased), and the record last. A power cut anywhere in here leaves no record: the machine boots, the host writes both at its first menu start.
  static bool write_guard(Flash *fl)
  {
@@ -730,7 +782,26 @@ index 7ee287be6..c3b5cebed 100644
          return false;
      }
      if (!verify_app(fl)) {                                  // the record names the application as it is in the flash now
-@@ -879,7 +1128,7 @@ static void cfw_prepare(Flash *fl)
+@@ -768,10 +1024,17 @@ static void sums_feed(backup_sums *b, const uint8_t *p, uint32_t n)
+     b->chk = chk_update(b->chk, p, n);
+ }
+ 
++static FRESULT file_res;                                    // why the last write or sync of a file failed
++static const char *file_why(void) { return FileSystem::get_error_string(file_res); }
++
+ static bool file_put(File *f, const uint8_t *p, uint32_t n, backup_sums *b)
+ {
+     uint32_t done = 0;
+-    if (f->write(p, n, &done) != FR_OK || done != n) {
++    file_res = f->write(p, n, &done);
++    if (file_res == FR_OK && done != n) {
++        file_res = FR_DISK_FULL;
++    }
++    if (file_res != FR_OK) {
+         return false;
+     }
+     sums_feed(b, p, n);
+@@ -879,7 +1142,7 @@ static void cfw_prepare(Flash *fl)
          raw_header_make(raw_hdr, raw_len);
          plan.raw = true;
          plan.bit_len = RAW_HDR + raw_len;
@@ -739,7 +810,7 @@ index 7ee287be6..c3b5cebed 100644
      }
      if (plan.bit_len == 0 || plan.bit_len > BITSTREAM_SLOT + (plan.raw ? RAW_HDR : 0)) {
          plan.why = "the flash holds no bitstream";
-@@ -903,7 +1152,7 @@ static void cfw_prepare(Flash *fl)
+@@ -903,7 +1166,7 @@ static void cfw_prepare(Flash *fl)
      plan.app_head[1] = dlen;
      plan.app_head[2] = run;
      plan.app_len = 12 + pad4(dlen);
@@ -748,12 +819,25 @@ index 7ee287be6..c3b5cebed 100644
      if (plan.raw) {
          plan.bit_sums[0] = crc_update(0, raw_hdr, RAW_HDR);
          plan.bit_sums[1] = chk_update(0, raw_hdr, RAW_HDR);
-@@ -1068,18 +1317,19 @@ static bool cfw_to(Flash *fl, const char *dir, int n)
+@@ -1045,6 +1308,12 @@ static void cfw_name(char *name, int n)
+     strcat(name, ".CFW");
+ }
+ 
++static bool file_sync(File *f)
++{
++    file_res = f->sync();
++    return file_res == FR_OK;
++}
++
+ static bool file_exists(const char *dir, const char *name)
+ {
+     File *f = NULL;
+@@ -1068,26 +1337,25 @@ static bool cfw_to(Flash *fl, const char *dir, int n)
      cfw_man_wire[mlen / 4 - 1] = crc_update(0, (const uint8_t *)cfw_man_wire, mlen - 4);
      FRESULT fres = fm->fopen(dir, name, FA_CREATE_NEW | FA_WRITE, &f);
      if (fres != FR_OK) {
 -        console_print(screen, "Cannot create %s on %s: %s\n", name, dir, FileSystem::get_error_string(fres));
-+        say("Cannot create %s on %s: %s\n", name, dir, FileSystem::get_error_string(fres));
++        say("%s: %s\n", FileSystem::get_error_string(fres), name);
          return false;
      }
      backup_sums b = { 0, 0 };
@@ -771,9 +855,10 @@ index 7ee287be6..c3b5cebed 100644
 +            page_mb(done, plan.total);
          }
      }
-     if (ok && f->sync() != FR_OK) {
-@@ -1087,7 +1337,7 @@ static bool cfw_to(Flash *fl, const char *dir, int n)
-     }
+-    if (ok && f->sync() != FR_OK) {
+-        ok = false;
+-    }
++    const bool wrote = ok = ok && file_sync(f);
      fm->fclose(f);
      if (ok) {
 -        console_print(screen, "Checking the bundle..\n");
@@ -781,7 +866,7 @@ index 7ee287be6..c3b5cebed 100644
          ok = (fm->fopen(dir, name, FA_READ, &f) == FR_OK);
          if (ok) {
              uint32_t got = 0;
-@@ -1096,18 +1346,19 @@ static bool cfw_to(Flash *fl, const char *dir, int n)
+@@ -1096,18 +1364,19 @@ static bool cfw_to(Flash *fl, const char *dir, int n)
                  uint32_t m = (plan.total - done < CHUNK) ? plan.total - done : CHUNK;
                  cfw_fill(fl, done, io_buf, m);
                  ok = (f->read(cmp_buf, m, &got) == FR_OK) && got == m && !memcmp(io_buf, cmp_buf, m);
@@ -792,7 +877,7 @@ index 7ee287be6..c3b5cebed 100644
      }
      if (!ok) {
 -        console_print(screen, C_BAD "Writing the restore bundle failed.\n" C_NORM);
-+        say(C_BAD "Writing the restore bundle failed.\n" C_NORM);
++        say(C_BAD "%s: %s\n" C_NORM, wrote ? "Does not read back" : file_why(), name);
          char full[80];
          snprintf(full, sizeof(full), "%s/%s", dir, name);
          fm->delete_file(full);
@@ -803,12 +888,12 @@ index 7ee287be6..c3b5cebed 100644
      return true;
  }
  
-@@ -1130,9 +1381,11 @@ static bool backup_to(Flash *fl, const char *dir, uint32_t installed_axss, char
+@@ -1130,9 +1399,11 @@ static bool backup_to(Flash *fl, const char *dir, uint32_t installed_axss, char
      }
      nr--;
      if (fres != FR_OK) {
 -        console_print(screen, "Cannot create file on %s: %s\n", dir, FileSystem::get_error_string(fres));
-+        say("Cannot create file on %s: %s\n", dir, FileSystem::get_error_string(fres));
++        say("%s: %s\n", FileSystem::get_error_string(fres), name);
          return false;
      }
 +    pg_row(2, PG_GREY, dir);
@@ -816,7 +901,7 @@ index 7ee287be6..c3b5cebed 100644
      backup_sums b = { 0, 0 };
      bool ok = true;
      uint32_t hdr[BACKUP_HDR / 4];               // words, so the stores are aligned
-@@ -1152,8 +1405,9 @@ static bool backup_to(Flash *fl, const char *dir, uint32_t installed_axss, char
+@@ -1152,8 +1423,9 @@ static bool backup_to(Flash *fl, const char *dir, uint32_t installed_axss, char
          for (uint32_t done = 0; done < ranges[r][1] && ok; done += CHUNK) {
              fl->read_linear_addr((int)(ranges[r][0] + done), (int)CHUNK, io_buf);
              ok = file_put(f, io_buf, CHUNK, &b);
@@ -828,16 +913,26 @@ index 7ee287be6..c3b5cebed 100644
              }
          }
      }
-@@ -1171,7 +1425,7 @@ static bool backup_to(Flash *fl, const char *dir, uint32_t installed_axss, char
+@@ -1163,15 +1435,12 @@ static bool backup_to(Flash *fl, const char *dir, uint32_t installed_axss, char
+     trailer_w[1] = b.crc;
+     trailer_w[2] = b.chk;
+     if (ok) {
+-        uint32_t done = 0;
+-        ok = (f->write(trailer, sizeof(trailer_w), &done) == FR_OK) && done == sizeof(trailer_w);
+-    }
+-    if (ok && f->sync() != FR_OK) {
+-        ok = false;
++        backup_sums end = { 0, 0 };
++        ok = file_put(f, trailer, sizeof(trailer_w), &end) && file_sync(f);
      }
      fm->fclose(f);
      if (!ok) {
 -        console_print(screen, C_BAD "Writing the backup failed.\n" C_NORM);
-+        say(C_BAD "Writing the backup failed.\n" C_NORM);
++        say(C_BAD "%s: %s\n" C_NORM, file_why(), name);
          char full[80];
          snprintf(full, sizeof(full), "%s/%s", dir, name);
          fm->delete_file(full);
-@@ -1179,10 +1433,10 @@ static bool backup_to(Flash *fl, const char *dir, uint32_t installed_axss, char
+@@ -1179,10 +1448,10 @@ static bool backup_to(Flash *fl, const char *dir, uint32_t installed_axss, char
      }
  
      // read it back: the file on the medium, not the buffer, has to carry the sums
@@ -846,11 +941,11 @@ index 7ee287be6..c3b5cebed 100644
      fres = fm->fopen(dir, name, FA_READ, &f);
      if (fres != FR_OK) {
 -        console_print(screen, "Cannot reopen: %s\n", FileSystem::get_error_string(fres));
-+        say("Cannot reopen: %s\n", FileSystem::get_error_string(fres));
++        say("%s: %s\n", FileSystem::get_error_string(fres), name);
          return false;
      }
      backup_sums r = { 0, 0 };
-@@ -1197,6 +1451,7 @@ static bool backup_to(Flash *fl, const char *dir, uint32_t installed_axss, char
+@@ -1197,6 +1466,7 @@ static bool backup_to(Flash *fl, const char *dir, uint32_t installed_axss, char
          if (good) {
              sums_feed(&r, io_buf, want);
              total += want;
@@ -858,24 +953,45 @@ index 7ee287be6..c3b5cebed 100644
          }
      }
      if (good) {
-@@ -1205,7 +1460,7 @@ static bool backup_to(Flash *fl, const char *dir, uint32_t installed_axss, char
+@@ -1205,7 +1475,7 @@ static bool backup_to(Flash *fl, const char *dir, uint32_t installed_axss, char
      }
      fm->fclose(f);
      if (!good) {
 -        console_print(screen, C_BAD "The backup file does not read back.\n" C_NORM);
-+        say(C_BAD "The backup file does not read back.\n" C_NORM);
++        say(C_BAD "Does not read back: %s\n" C_NORM, name);
          return false;
      }
      *out = b;
-@@ -1301,7 +1556,6 @@ static bool backup_pass(Flash *fl, uint32_t installed_axss, char *where, backup_
+@@ -1295,13 +1565,27 @@ static int list_places(uint32_t need, place *out, int max)
+ static char backup_dir[48];              // where the backup went (the cores medium is offered first with it)
+ static char backup_name[BK_NAME_LEN];    // and the raw file's name, for the recap line
+ 
++// The file of the backup a person can run: the .CFW, or the raw file when the flash held nothing that makes one.
++static const char *backup_file(void)
++{
++    static char t[BK_NAME_LEN];
++    snprintf(t, sizeof(t), "%s", backup_name[0] ? backup_name : "none");
++    if (backup_name[0] && plan.ok) {
++        strcpy(t + strlen(t) - 3, "CFW");
++    }
++    return t;
++}
++
+ // One pass over the media in the root: the first one that takes the backup. Returns true on success.
+ static bool backup_pass(Flash *fl, uint32_t installed_axss, char *where, backup_sums *sums, char *name)
+ {
      place pl[8];
      int n = list_places(backup_need(), pl, 8);
++    say_nothing();
++    if (n == 0) {
++        say("No medium with room is there.\n");
++    }
      for (int c = 0; c < n; c++) {
 -        console_print(screen, "Backup to %s\n", pl[c].path);
          if (backup_to(fl, pl[c].path, installed_axss, name, sums)) {
              strncpy(where, pl[c].path, 47);
              where[47] = 0;
-@@ -1313,33 +1567,6 @@ static bool backup_pass(Flash *fl, uint32_t installed_axss, char *where, backup_
+@@ -1313,33 +1597,6 @@ static bool backup_pass(Flash *fl, uint32_t installed_axss, char *where, backup_
      return false;
  }
  
@@ -909,7 +1025,7 @@ index 7ee287be6..c3b5cebed 100644
  static void cfw_seg_add_to(cfw_seg *segs, int *n, uint32_t *cursor, uint32_t len, uint8_t kind, uint32_t addr)
  {
      if (len) {
-@@ -1364,7 +1591,7 @@ static void cfw_seg_add_to(cfw_seg *segs, int *n, uint32_t *cursor, uint32_t len
+@@ -1364,7 +1621,7 @@ static void cfw_seg_add_to(cfw_seg *segs, int *n, uint32_t *cursor, uint32_t len
  #define CORE_APP_ADDR  0x30000u         // cor_pack.py LARGE_APP_ADDR: load and entry of the application of a full bitstream
  #define CORE_MAN_MAX   2048u            // the host reads at most this much manifest
  #define BUNDLE_MAX     256              // T240 P2: files of the bundle folder the fill and the copy hold (under 40 KB of RAM; the flat files of a release are the cores of both parts, their source records and applications)
@@ -918,7 +1034,16 @@ index 7ee287be6..c3b5cebed 100644
  #define BOOT_TEXT_MAX  (BOOT_ENTRIES * 200 + 128)   // a core= line is at most path 95 + name 47 + size, mtime and digest fields: under 200
  
  static bool package_manages_cores(void)
-@@ -1576,7 +1803,7 @@ static void cor_prepare(Flash *fl)
+@@ -1533,7 +1790,7 @@ static void cor_prepare(Flash *fl)
+     cplan.bit_len = plan.raw ? plan.bit_len - RAW_HDR : plan.bit_len;     // the .bit file as it is in the flash, or the raw image
+     cplan.app_dlen = plan.app_head[1];
+     if (plan.app_head[0] != CORE_APP_ADDR || plan.app_head[2] != CORE_APP_ADDR) {
+-        cplan.why = "the application does not load and start at 0x30000";
++        cplan.why = "its application is of another kind";
+         return;
+     }
+     uint32_t id = 0, ax = 0;
+@@ -1576,7 +1833,7 @@ static void cor_prepare(Flash *fl)
      }
      snprintf(cplan.id, sizeof(cplan.id), "%s", cplan.stem);
      snprintf(cplan.flash_id, sizeof(cplan.flash_id), "%s", fl->get_type_string());
@@ -927,16 +1052,16 @@ index 7ee287be6..c3b5cebed 100644
      sha_flash(fl, BITSTREAM_ADDR, cplan.bit_len, cplan.bit_sha);
      sha_flash(fl, APP_ADDR + 12, cplan.app_dlen, cplan.app_sha);
      {
-@@ -1640,7 +1867,7 @@ static bool segs_to(Flash *fl, const char *dir, const char *name, const cfw_seg
+@@ -1640,7 +1897,7 @@ static bool segs_to(Flash *fl, const char *dir, const char *name, const cfw_seg
      File *f = NULL;
      FRESULT fres = fm->fopen(dir, name, FA_CREATE_ALWAYS | FA_WRITE, &f);
      if (fres != FR_OK) {
 -        console_print(screen, "Cannot create %s on %s: %s\n", name, dir, FileSystem::get_error_string(fres));
-+        say("Cannot create %s on %s: %s\n", name, dir, FileSystem::get_error_string(fres));
++        say("%s: %s\n", FileSystem::get_error_string(fres), name);
          return false;
      }
      backup_sums b = { 0, 0 };
-@@ -1649,8 +1876,9 @@ static bool segs_to(Flash *fl, const char *dir, const char *name, const cfw_seg
+@@ -1649,13 +1906,12 @@ static bool segs_to(Flash *fl, const char *dir, const char *name, const cfw_seg
          uint32_t m = (total - done < CHUNK) ? total - done : CHUNK;
          seg_fill(fl, segs, nseg, done, io_buf, m);
          ok = file_put(f, io_buf, m, &b);
@@ -947,8 +1072,14 @@ index 7ee287be6..c3b5cebed 100644
 +            page_mb(done, total);
          }
      }
-     if (ok && f->sync() != FR_OK) {
-@@ -1666,6 +1894,7 @@ static bool segs_to(Flash *fl, const char *dir, const char *name, const cfw_seg
+-    if (ok && f->sync() != FR_OK) {
+-        ok = false;
+-    }
++    const bool wrote = ok = ok && file_sync(f);
+     fm->fclose(f);
+     if (ok) {
+         ok = (fm->fopen(dir, name, FA_READ, &f) == FR_OK);
+@@ -1666,17 +1922,19 @@ static bool segs_to(Flash *fl, const char *dir, const char *name, const cfw_seg
                  uint32_t m = (total - done < CHUNK) ? total - done : CHUNK;
                  seg_fill(fl, segs, nseg, done, io_buf, m);
                  ok = (f->read(cmp_buf, m, &got) == FR_OK) && got == m && !memcmp(io_buf, cmp_buf, m);
@@ -956,7 +1087,11 @@ index 7ee287be6..c3b5cebed 100644
              }
              fm->fclose(f);
          }
-@@ -1676,7 +1905,7 @@ static bool segs_to(Flash *fl, const char *dir, const char *name, const cfw_seg
+     }
+     if (!ok) {
+         char full[96];
++        say("%s: %s\n", wrote ? "Does not read back" : file_why(), name);
+         snprintf(full, sizeof(full), "%s/%s", dir, name);
          fm->delete_file(full);
          return false;
      }
@@ -965,7 +1100,36 @@ index 7ee287be6..c3b5cebed 100644
      return true;
  }
  
-@@ -1879,7 +2108,7 @@ static bool locate_bundle(void)
+@@ -1703,6 +1961,7 @@ struct bundle_file {
+ static bundle_file bundle[BUNDLE_MAX];
+ static int bundle_n;
+ static int bundle_left_out;          // T240 P2: files of the folder that matched but did not fit into bundle[]
++static int bundle_long;              // T351: files of the folder that matched but whose names do not fit into bundle_file
+ static bool bundle_cut;              // the folder could not be read to its end: files of the package may be missing in bundle[]
+ static char bundle_dir[96];
+ 
+@@ -1797,14 +2056,17 @@ static bool find_bundle(const char *dir, int depth, bool *found)
+     }
+     if (here) {
+         bundle_n = 0;
+-        bundle_left_out = 0;
++        bundle_left_out = bundle_long = 0;
+         bundle_cut = !read_to_end(dir);
+         snprintf(bundle_dir, sizeof(bundle_dir), "%s", dir);
+         for (int i = 0; i < ents.get_elements(); i++) {
+             FileInfo *fi = ents[i];
+             const bool src = !(fi->attrib & AM_DIR) && is_source_name(fi->lfname, fi->size);
+-            if ((fi->attrib & AM_DIR) || (!src && !ext_is(fi, "COR") && !ext_is(fi, "CFW") && !ext_is(fi, "U2A")) || is_update_name(fi->lfname) || strlen(fi->lfname) >= sizeof(bundle[0].name) ||
+-                fi->size == 0 || fi->size > 0xFFFFFFF0ull) {
++            if ((fi->attrib & AM_DIR) || (!src && !ext_is(fi, "COR") && !ext_is(fi, "CFW") && !ext_is(fi, "U2A")) || is_update_name(fi->lfname) || fi->size == 0 || fi->size > 0xFFFFFFF0ull) {
++                continue;
++            }
++            if (strlen(fi->lfname) >= sizeof(bundle[0].name)) {
++                bundle_long++;
+                 continue;
+             }
+             if (ext_is(fi, "CFW") && is_this_package(dir, fi->lfname, fi->size)) {
+@@ -1879,7 +2141,7 @@ static bool locate_bundle(void)
  // ---- copying
  
  // src_dir/name to dst_dir/to. 1 = copied, 0 = the same file was there already, -1 = failed
@@ -974,7 +1138,7 @@ index 7ee287be6..c3b5cebed 100644
  {
      FileManager *fm = FileManager::getFileManager();
      File *s = NULL, *d = NULL;
-@@ -1899,6 +2128,7 @@ static int copy_one(const char *src_dir, const char *name, const char *dst_dir,
+@@ -1899,6 +2161,7 @@ static int copy_one(const char *src_dir, const char *name, const char *dst_dir,
          s->seek(0);
      }
      if (same) {
@@ -982,7 +1146,7 @@ index 7ee287be6..c3b5cebed 100644
          fm->fclose(s);
          return 0;
      }
-@@ -1906,9 +2136,7 @@ static int copy_one(const char *src_dir, const char *name, const char *dst_dir,
+@@ -1906,9 +2169,7 @@ static int copy_one(const char *src_dir, const char *name, const char *dst_dir,
      for (uint32_t done = 0; ok && done < size; done += CHUNK) {
          uint32_t m = (size - done < CHUNK) ? size - done : CHUNK;
          ok = (s->read(io_buf, m, &got) == FR_OK) && got == m && (d->write(io_buf, m, &got2) == FR_OK) && got2 == m;
@@ -993,7 +1157,7 @@ index 7ee287be6..c3b5cebed 100644
      }
      if (ok && d->sync() != FR_OK) {
          ok = false;
-@@ -1922,6 +2150,7 @@ static int copy_one(const char *src_dir, const char *name, const char *dst_dir,
+@@ -1922,6 +2183,7 @@ static int copy_one(const char *src_dir, const char *name, const char *dst_dir,
          for (uint32_t done = 0; done < size && ok; done += CHUNK) {
              uint32_t m = (size - done < CHUNK) ? size - done : CHUNK;
              ok = (s->read(io_buf, m, &got) == FR_OK) && got == m && (d->read(cmp_buf, m, &got2) == FR_OK) && got2 == m && !memcmp(io_buf, cmp_buf, m);
@@ -1001,7 +1165,7 @@ index 7ee287be6..c3b5cebed 100644
          }
          fm->fclose(d);
      } else {
-@@ -2043,14 +2272,14 @@ static void bundle_sort(void)
+@@ -2043,14 +2305,14 @@ static void bundle_sort(void)
          for (int k = 0; k < bundle_n && bundle[i].is_cor && !bundle[i].skip; k++) {
              if (k != i && bundle[k].is_cor && !bundle[k].skip && strcasecmp(bundle[k].name, bundle[k].to) && !strcasecmp(bundle[i].to, bundle[k].to)) {
                  bundle[i].skip = true;
@@ -1018,7 +1182,7 @@ index 7ee287be6..c3b5cebed 100644
      uint32_t col = 0;
      for (int i = 0; i < bundle_n; i++) {
          bundle_file &b = bundle[i];
-@@ -2059,10 +2288,10 @@ static void bundle_sort(void)
+@@ -2059,10 +2321,10 @@ static void bundle_sort(void)
          }
          uint32_t l = strlen(b.name), stem = 0;
          if (col && col + 1 + l > 38) {
@@ -1031,7 +1195,7 @@ index 7ee287be6..c3b5cebed 100644
          col += l + (col ? 1 : 2);
          for (unsigned p = 0; p < sizeof(trx_parts) / sizeof(trx_parts[0]) && !stem; p++) {
              stem = suffixed_stem(b.name, &trx_parts[p]);
-@@ -2074,7 +2303,7 @@ static void bundle_sort(void)
+@@ -2074,7 +2336,7 @@ static void bundle_sort(void)
          }
          core_wrong_alone = core_wrong_alone || !twin;
      }
@@ -1040,7 +1204,7 @@ index 7ee287be6..c3b5cebed 100644
  }
  
  // ---- the flash disk and boot.cfg
-@@ -2105,6 +2334,34 @@ static bool mount_flash_disk(void)
+@@ -2105,6 +2367,36 @@ static bool mount_flash_disk(void)
      return ok;
  }
  
@@ -1055,12 +1219,14 @@ index 7ee287be6..c3b5cebed 100644
 +    const char *folder;          // "/MultiCore", or "" for an installation that lies in the root already (T358 D12)
 +    char cores_dir[48];
 +    bool settings_in_mc, boot_menu, copy, have_cor;
++    bool menu_failed;            // the boot menu could not be written and the person went on: the host starts with an empty menu
 +    int files, cores;            // what the copy step writes; how many of them are entries of the boot menu
 +    uint64_t save_work, copy_work;
 +} su;
 +
 +BlockDevice *fm_updater_drive_block(const char *drive);
 +void fm_updater_drive_label(const char *drive, char *out, int n);      // trx_medium_serial.cc
++bool fm_updater_drive_mounted(const char *drive);
 +
 +// The bytes the flash step writes and reads back, as the bar counts them.
 +static uint64_t flash_work(void)
@@ -1075,7 +1241,7 @@ index 7ee287be6..c3b5cebed 100644
  struct cfg_entry {
      char name[48];
      char path[96];
-@@ -2128,33 +2385,66 @@ static void cfg_add(const char *name, const char *dir, const char *file, uint32_
+@@ -2128,33 +2420,83 @@ static void cfg_add(const char *name, const char *dir, const char *file, uint32_
      e.size = size;
  }
  
@@ -1083,14 +1249,14 @@ index 7ee287be6..c3b5cebed 100644
 -// once at its first start, and an entry without one starts as it is: T135 section 5 "Failure").
 +// The boot menu of a fresh installation, as the host writes it (coreapp/src/bootcfg.cc): menu.cfg holds the list (T347; the first entry is the default), boot.cfg the settings, and direct= says what
 +// starts at power-on (1 the default, 0 the menu). Both, and the pointer that says where they and the cores are (T358 D6, D8), are written and read back. A boot.state or menu.new of an earlier
-+// installation would win over them and goes; an earlier boot.cfg is kept as boot.cfg.bak.
++// installation would win over them and goes; an earlier boot.cfg is kept as boot.cfg.bak, an earlier list as menu.bak (the name the host uses for it, host/app/lib/menulist.h).
  static bool write_boot_cfg(void)
  {
 +    SetIo &io = fm_setio();
-+    const char *why = "";
++    const char *why = "", *const no_file = "The flash drive takes no file.\n";
 +    if (!su.v.serial) {                                                          // a medium without a serial number cannot be named: the host looks for the cores folder itself
 +        if (!setloc_save_pointer(io, SETM_FLASH, false, 0, "", &why)) {
-+            say("%s\n", why);
++            say(no_file);
 +            return false;
 +        }
 +    } else {
@@ -1099,12 +1265,12 @@ index 7ee287be6..c3b5cebed 100644
 +            same += med[i].v.serial == su.v.serial;
 +        }
 +        if (!setloc_save_pointer(io, su.sd ? SETM_SD : SETM_USB, su.settings_in_mc, su.v.serial, su.folder, &why, same > 1 ? su.v.name : "", same > 1 ? su.v.mib : 0)) {
-+            say("%s\n", why);
++            say(no_file);
 +            return false;
 +        }
 +    }
 +    if (fm_setloc_ensure() != SETS_THERE && su.settings_in_mc) {                  // the pointer as the host will read it finds the medium
-+        say("The medium of the settings is not found\n");
++        say("The settings medium is not there\n");
 +        return false;
 +    }
      static char text[BOOT_TEXT_MAX];
@@ -1116,7 +1282,25 @@ index 7ee287be6..c3b5cebed 100644
      }
 -    if (n <= 0 || n >= (int)sizeof(text)) {
 +    n += snprintf(text + n, sizeof(text) - n, "end=%d\n", cfg_n);
++    char p[SETLOC_PATH_MAX + 8], old[sizeof(p)];
++    snprintf(p, sizeof(p), "%s", setloc_cpath(SETF_MENU_CFG));
++    snprintf(old, sizeof(old), "%s", setloc_cpath(SETF_MENU_BAK));
++    static char was[BOOT_TEXT_MAX];
++    bool kept = false;
++    if (io.exists(p)) {
++        const int wn = io.read(p, was, sizeof(was));
++        if (wn != n || memcmp(was, text, n)) {                                  // the same list again (a second installation) leaves an earlier menu.bak alone
++            if (io.exists(old)) {
++                io.remove(old);
++            }
++            kept = io.rename(p, old);
++        }
++    }
 +    if (n >= (int)sizeof(text) || !setloc_save(io, SETF_MENU_CFG, text, n)) {
++        if (kept) {
++            io.remove(p);
++            io.rename(old, p);
++        }
 +        say("menu.cfg cannot be written\n");
          return false;
      }
@@ -1129,7 +1313,6 @@ index 7ee287be6..c3b5cebed 100644
 -    }
 -    uint32_t tr = 0;
 -    if (fm->save_file(true, BOOT_CFG_DIR, BOOT_CFG_NAME, (const uint8_t *)text, n, &tr) != FR_OK || tr != (uint32_t)n) {
-+    char p[SETLOC_PATH_MAX + 8];
 +    snprintf(p, sizeof(p), "%s", setloc_cpath(SETF_MENU_NEW));
 +    if (io.exists(p)) {
 +        io.remove(p);
@@ -1160,7 +1343,7 @@ index 7ee287be6..c3b5cebed 100644
  }
  
  // ---- T299 D15: the update occasion of the MultiCore host ----------------------------------------------------------------------------
-@@ -2167,43 +2457,29 @@ static bool write_boot_cfg(void)
+@@ -2167,43 +2509,29 @@ static bool write_boot_cfg(void)
  // or two media with one serial): nothing is written, anywhere; what is lost is the update tour, the host starts as after any update and plays no tour.
  #define HOST_CFG_MAX  8192
  
@@ -1196,11 +1379,12 @@ index 7ee287be6..c3b5cebed 100644
 -    case SETMARK_READ_FAIL:
 -        console_print(screen, C_BAD "host.cfg could not be read.\nNo update tour at the next start.\n" C_NORM);
 -        break;
-+        return setloc_medium() == SETM_SD ? "The card with the settings is gone." : "The stick with the settings is gone";
-     default:
+-    default:
 -        console_print(screen, C_BAD "host.cfg could not be written.\nNo update tour at the next start.\n" C_NORM);
 -        break;
-+        return "host.cfg could not be marked.";
++        return setloc_medium() == SETM_SD ? "The card with the settings is gone." : "The stick with the settings is gone";
++    default:                                                 // the update tour is not played; the update is complete, and there is nothing a person could do about it
++        return "";
      }
  }
  
@@ -1212,7 +1396,7 @@ index 7ee287be6..c3b5cebed 100644
  // T240 P3: the core folder of <dir>/<file> (a .cor): <dir>/<name>/ with roms/, saves/ and configs/, the set coreapp/src/corefolder.cc
  // corefolder_ensure() makes (T148, T198 D10). What exists stays. Returns false after saying on the screen which folder could not be made.
  static bool make_core_folder(const char *dir, const char *file)
-@@ -2211,7 +2487,7 @@ static bool make_core_folder(const char *dir, const char *file)
+@@ -2211,7 +2539,7 @@ static bool make_core_folder(const char *dir, const char *file)
      char base[200];
      int n = snprintf(base, sizeof(base), "%s/%s", dir, file);
      if (n <= 4 || n >= (int)sizeof(base) - 10) {
@@ -1221,7 +1405,7 @@ index 7ee287be6..c3b5cebed 100644
          return false;
      }
      base[n - 4] = 0;                                          // without ".cor"
-@@ -2223,7 +2499,7 @@ static bool make_core_folder(const char *dir, const char *file)
+@@ -2223,7 +2551,7 @@ static bool make_core_folder(const char *dir, const char *file)
          snprintf(p, sizeof(p), "%s%s", base, subs[i]);
          FRESULT r = fm->create_dir(p);
          if (r != FR_OK && r != FR_EXIST) {
@@ -1230,16 +1414,17 @@ index 7ee287be6..c3b5cebed 100644
              ok = false;
          }
      }
-@@ -2246,6 +2522,8 @@ static int record_of(const char *cor)
+@@ -2246,6 +2574,9 @@ static int record_of(const char *cor)
      return -1;
  }
  
 +static int source_failed;            // T512: records that could not be copied
++static int reg_failed;               // registry.u2a, netdrives.u2a: not on the flash drive
 +
  static void copy_source_records(const char *cores)
  {
      int written = 0, there = 0, failed = 0;
-@@ -2272,9 +2550,7 @@ static void copy_source_records(const char *cores)
+@@ -2272,9 +2603,7 @@ static void copy_source_records(const char *cores)
              there++;
              continue;
          }
@@ -1250,7 +1435,7 @@ index 7ee287be6..c3b5cebed 100644
          if (r > 0) {
              written++;
          } else if (r == 0) {
-@@ -2283,161 +2559,366 @@ static void copy_source_records(const char *cores)
+@@ -2283,161 +2612,405 @@ static void copy_source_records(const char *cores)
              failed++;
          }
      }
@@ -1297,10 +1482,16 @@ index 7ee287be6..c3b5cebed 100644
 +    }
 +}
 +
-+// The volumes on SD and USB (T358 D15: each partition of a card is one), with their free room.
++// The volumes on SD and USB (T358 D15: each partition of a card is one), with their free room. A medium whose boot sector the sniffer does not know (a GPT stick) is a volume without a serial number once
++// the file manager has it mounted (fm_setio.cc, fm_updater_drive_mounted), and it mounts a drive when it is asked for: hence the look at each drive first.
 +static void media_look(void)
 +{
 +    SetVolume v[8];
++    for (int i = 0; i < SETLOC_DRIVE_COUNT; i++) {
++        char drive[8];
++        snprintf(drive, sizeof(drive), "/%s", setloc_drive_name(i));
++        free_bytes(drive);
++    }
 +    fm_volumes_forget();
 +    const int n = fm_volumes(v, 8);
 +    med_n = 0;
@@ -1309,7 +1500,22 @@ index 7ee287be6..c3b5cebed 100644
 +        snprintf(path, sizeof(path), "/%s", v[i].name);
 +        med[med_n].v = v[i];
 +        med[med_n++].free = free_bytes(path);
++    }
++}
++
++// The medium of the answers is in its drive, and it is the same one (its serial number and size): between the question and the work it may have been pulled or changed.
++static bool medium_is_there(void)
++{
++    for (int wait = 0; wait < 3; wait++) {                     // a stick that was put back needs a moment
++        media_look();
++        for (int i = 0; i < med_n; i++) {
++            if (!strcasecmp(med[i].v.name, su.v.name) && med[i].v.serial == su.v.serial && med[i].v.mib == su.v.mib) {
++                return true;
++            }
++        }
++        wait_ms(1000);
      }
++    return false;
  }
  
 -// false = the person cancelled (nothing is written to the flash yet)
@@ -1347,19 +1553,26 @@ index 7ee287be6..c3b5cebed 100644
      }
      if (locate_bundle()) {
 -        console_print(screen, "Firmware files beside the update file:\n  %s, %d file(s)\n", bundle_dir, bundle_n);
--        if (bundle_left_out) {
--            console_print(screen, C_BAD "%d more file(s) left out: the updater takes %d.\n" C_NORM, bundle_left_out, BUNDLE_MAX);
 +        if (bundle_cut && go_on_or_cancel("Package folder", "It could not be read to its end.", "Cores may be missing.", "") != 1) {
 +            return false;
++        }
+         if (bundle_left_out) {
+-            console_print(screen, C_BAD "%d more file(s) left out: the updater takes %d.\n" C_NORM, bundle_left_out, BUNDLE_MAX);
++            snprintf(a, sizeof(a), "The installer takes %d files,", BUNDLE_MAX);
++            snprintf(b, sizeof(b), "%d more are left out.", bundle_left_out);
++            if (go_on_or_cancel("Package folder", a, b, "") != 1) {
++                return false;
++            }
          }
 -        if (bundle_cut) {
 -            console_print(screen, C_BAD "This folder could not be read to its end.\n" C_NORM);
 -            const char *names[] = { " No ", " Yes " };
 -            if (user_interface->popup("The package folder could not be\nread to its end. Cores may be\nmissing. Go on without them?", 2, names, "ny") != 2) {
-+        if (bundle_left_out) {
-+            snprintf(a, sizeof(a), "The installer takes %d files,", BUNDLE_MAX);
-+            snprintf(b, sizeof(b), "%d more are left out.", bundle_left_out);
-+            if (go_on_or_cancel("Package folder", a, b, "") != 1) {
++        if (bundle_long) {
++            const bool one = bundle_long == 1;
++            snprintf(a, sizeof(a), "%d files are left out: their names", bundle_long);
++            snprintf(b, sizeof(b), "%s more than %d letters.", one ? "has" : "have", (int)sizeof(bundle[0].name) - 1);
++            if (go_on_or_cancel("Package folder", one ? "One file is left out: its name" : a, b, one ? "Rename it to have it copied." : "Rename them to have them copied.") != 1) {
                  return false;
              }
          }
@@ -1368,7 +1581,7 @@ index 7ee287be6..c3b5cebed 100644
 -        console_print(screen, C_BAD "The update file was not found on SD or USB,\nso no firmware files are copied.\n" C_NORM);
      }
 -    uint32_t need = backup_need() + (have_cor ? cplan.total : 0) + 65536;
-+    uint32_t bytes = 0;
++    uint64_t bytes = 0;
 +    int apps = 0;
      for (int i = 0; i < bundle_n; i++) {
 -        need += bundle[i].skip ? 0 : bundle[i].size;
@@ -1419,7 +1632,7 @@ index 7ee287be6..c3b5cebed 100644
 +        size_text(need, sizeof(need), room_base() + 999999);
 +        if (most >= 0) {
 +            size_text(has, sizeof(has), med[most].free);
-+            snprintf(a, sizeof(a), "No room for the backup on /%s.", med[most].v.name);
++            snprintf(a, sizeof(a), "Backup: no room on /%s.", med[most].v.name);
 +            snprintf(b, sizeof(b), "It needs %s, %s are free.", need, has);
 +        } else {
 +            snprintf(a, sizeof(a), "No SD card and no USB stick found.");
@@ -1492,13 +1705,15 @@ index 7ee287be6..c3b5cebed 100644
 +    su.folder = (path_exists(a) || !path_exists(b)) ? "/MultiCore" : "";
 +    snprintf(su.cores_dir, sizeof(su.cores_dir), "%s%s/cores", su.root, su.folder);
 +
-+    // 2 the settings: a medium without a serial number cannot be named by the pointer, so there is one answer then
++    // 2 the settings: a medium without a serial number cannot be named by the pointer, so there is one answer then. The answer names the folder; with a partition's name in it that is too long for the column
 +    if (!su.v.serial) {
 +        st_on[ST_SETTINGS] = false;
 +    } else {
-+        const char *ans[2] = { "Flash", su.root };
++        snprintf(a, sizeof(a), "%s%s", su.root, su.folder[0] ? su.folder : "/trx");
++        const char *ans[2] = { "Flash (built in)", strlen(a) <= 18 ? a : "MultiCore folder" };
++        static const char *const old[2] = { "touched. The backup has them too.", "touched. The backup has them too." };
 +        go_step(ST_SETTINGS);
-+        const int r = ask("Settings", "Where MultiCore", "keeps its own", "settings", ans, 2, 0);
++        const int r = ask("Settings", "Where MultiCore", "keeps its own settings.", "The old firmware's settings are not", ans, 2, 0, old);
 +        if (r < 0) {
 +            return false;
          }
@@ -1531,9 +1746,10 @@ index 7ee287be6..c3b5cebed 100644
 +        if (med[fit[sel]].free < room_base() + bytes) {
 +            char need[16];
 +            size_text(need, sizeof(need), bytes + 999999);
-+            snprintf(a, sizeof(a), "%d cores (%s) are with this file,", su.cores ? su.cores : apps, need);
-+            snprintf(b, sizeof(b), "but %s has no room for them.", su.root);
-+            if (go_on_or_cancel("Cores", a, b, "Go on without them?") != 1) {
++            const int n = su.cores ? su.cores : apps;
++            snprintf(a, sizeof(a), "%d %s%s found: %s, but", n, su.cores ? "core" : "app", n == 1 ? "" : "s", need);
++            snprintf(b, sizeof(b), "%s has no room for that.", su.root);
++            if (go_on_or_cancel("Cores", a, b, n == 1 ? "Go on without it?" : "Go on without them?") != 1) {
 +                return false;
 +            }
 +        } else {
@@ -1603,7 +1819,7 @@ index 7ee287be6..c3b5cebed 100644
      if (fr != FR_OK && fr != FR_EXIST) {
 -        console_print(screen, C_BAD "Cannot create %s: %s\n" C_NORM, cores, FileSystem::get_error_string(fr));
 -        user_interface->popup("Cannot create the cores folder.\nNothing is written to the flash.", BUTTON_OK);
-+        say("%s: %s\n", path, FileSystem::get_error_string(fr));
++        say("%s: %s\n", FileSystem::get_error_string(fr), path);
          return false;
      }
 -    console_print(screen, "Cores folder " C_HI "%s" C_NORM "\n", cores);
@@ -1616,9 +1832,14 @@ index 7ee287be6..c3b5cebed 100644
 +{
 +    char a[48], b[64];
 +    const char *cores = su.cores_dir;
++    if (!medium_is_there()) {
++        refuse("The medium that you chose is gone,", "or another one is in its place.", "Put it in and run this file again.");
++    }
 +    go_step(ST_SAVE);
 +    pg_head(PG_WHITE, "Saving your firmware");
++    pg_row(4, PG_GREY, "Its settings are in the backup too.");
 +    work_phase(su.save_work);
++    say_nothing();
 +    snprintf(b, sizeof(b), "%s%s", su.root, su.folder);
 +    if ((su.folder[0] && !make_dir(b)) || !make_dir(cores)) {
 +        refuse("The folder cannot be made:", last_line, "Is the medium write protected?");
@@ -1626,6 +1847,7 @@ index 7ee287be6..c3b5cebed 100644
 +    {   // the raw backup and the restore bundle go into the cores folder (T135 D8a), then the .cor made from the same flash
          char bname[BK_NAME_LEN];
          backup_sums bs;
++        say_nothing();
          if (!backup_to(fl, cores, installed_axss, bname, &bs)) {
 -            user_interface->popup("The backup could not be written.\nNothing is written to the flash.", BUTTON_OK);
 -            return false;
@@ -1643,11 +1865,12 @@ index 7ee287be6..c3b5cebed 100644
          snprintf(file, sizeof(file), "%s.cor", cplan.stem);
 -        console_print(screen, "Writing %s\n", file);
 +        pg_row(3, PG_GREY, file);
++        say_nothing();
          if (!segs_to(fl, cores, file, cor_segs, cplan.nseg, cplan.total)) {
 -            console_print(screen, C_BAD "Writing %s failed.\n" C_NORM, file);
 -            user_interface->popup("Writing the backup .cor failed.\nNothing is written to the flash.", BUTTON_OK);
 -            return false;
-+            refuse("The old firmware could not be", "written as a core.", "Try another card or stick.");
++            refuse("Old firmware not kept as a core:", last_line, "Try another card or stick.");
          }
          cfg_add(cplan.name, cores, file, cplan.total);
 -        if (!make_core_folder(cores, file)) {
@@ -1708,7 +1931,7 @@ index 7ee287be6..c3b5cebed 100644
              continue;
          }
          if (bundle[i].is_app) {
-@@ -2455,60 +2936,31 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
+@@ -2455,60 +3028,37 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
          entry_name(cores, bundle[i], en, sizeof(en));
          cfg_add(en, cores, bundle[i].to, bundle[i].size);
      }
@@ -1732,11 +1955,18 @@ index 7ee287be6..c3b5cebed 100644
 +    if (su.settings_in_mc) {
 +        snprintf(b, sizeof(b), "%s%s/trx", su.root, su.folder);
 +        make_dir(b);
++    }
++    say_nothing();
++    const bool drive = mount_flash_disk();
++    if (!drive) {
++        say("The flash drive cannot be read.\n");
      }
-     if (!mount_flash_disk() || !write_boot_cfg()) {
+-    if (!mount_flash_disk() || !write_boot_cfg()) {
 -        console_print(screen, C_BAD "Cannot write Flash:/boot.cfg.\n" C_NORM);
 -        const char *names[] = { " No ", " Yes " };
 -        if (user_interface->popup("Flash:/boot.cfg cannot be written.\nThe cores stay on the medium.\nGo on anyway?", 2, names, "ny") != 2) {
++    if (!drive || !write_boot_cfg()) {
++        su.boot_menu = su.menu_failed = true;                 // nothing names the old firmware as the one to start: the host shows its menu
 +        if (go_on_or_cancel("The boot menu is not written", last_line, "The cores are on the medium. You", "can add them in the menu later.") != 1) {
              return false;
          }
@@ -1760,7 +1990,7 @@ index 7ee287be6..c3b5cebed 100644
 -            console_print(screen, C_BAD REG_DIR "/%s not written: the host takes it from the .txu later.\n" C_NORM, bundle[i].name);
 +    for (int i = 0; i < bundle_n; i++) {                     // T239.4.2 D9: the registry app onto the flash drive (copy_one: compared, written, read back), also when no cores are copied: it belongs to the host
 +        if (bundle[i].is_reg && !(mount_flash_disk() && make_dir(REG_DIR) && copy_one(bundle_dir, bundle[i].name, REG_DIR, bundle[i].name, bundle[i].size) >= 0)) {
-+            say("%s not written: the host takes it from the .txu later.\n", bundle[i].name);
++            reg_failed++;                                    // the host takes it from its next .txu
          }
      }
      return true;
@@ -1780,7 +2010,7 @@ index 7ee287be6..c3b5cebed 100644
  // ---- back to the menu the updater was started from ---------------------------------------------------------------------------------
  //
  // Run Update (filetype_u2p.cc) releases the launcher's user interface, quits the ESP32 and jumps into this image: the launcher is gone from
-@@ -2528,10 +2980,14 @@ static bool warranty_ok(void)
+@@ -2528,10 +3078,14 @@ static bool warranty_ok(void)
  #define TRX_MENU_OFFSET   0xFF8u                     // HANDOVER_MENU_OFFSET
  #define TRX_MENU_MAGIC    0x554E454Du                // HANDOVER_MENU_MAGIC "MENU"
  
@@ -1798,7 +2028,7 @@ index 7ee287be6..c3b5cebed 100644
      wait_ms(1500);
      if (TRX_ICAP_ID_REG == 0x7A) {
          static const uint8_t seq[] = {
-@@ -2557,7 +3013,15 @@ static void return_to_menu(const char *why)
+@@ -2557,7 +3111,15 @@ static void return_to_menu(const char *why)
          wifi_command_init();
          int answer = wifi_machine_reboot();
  #ifdef TRX_EMU_TEST
@@ -1815,7 +2045,7 @@ index 7ee287be6..c3b5cebed 100644
  #else
          (void)answer;
  #endif
-@@ -2567,47 +3031,6 @@ static void return_to_menu(const char *why)
+@@ -2567,47 +3129,6 @@ static void return_to_menu(const char *why)
      }
  }
  
@@ -1863,7 +2093,7 @@ index 7ee287be6..c3b5cebed 100644
  // T135 B1: "ours" is a stamp in the bitstream AND the word TRX64 in the application in the flash (ourfw.h); a stamp alone is also what a
  // self-built firmware carries (GitHub issue #6, "1.1.1+pkrl"). The application record is {load, length, entry} at APP_ADDR, its data follows.
  static bool installed_app_marked(Flash *fl)
-@@ -2648,26 +3071,133 @@ static void clear_log(void)
+@@ -2648,26 +3169,147 @@ static void clear_log(void)
      screen->move_cursor(0, 2);
  }
  
@@ -1871,7 +2101,7 @@ index 7ee287be6..c3b5cebed 100644
 +// ---- T351 D11: the old firmware out of the RAM ----------------------------------------------------------------------------------------
 +//
 +// Before the first write to the flash the application it holds is copied into old_app[] (in this image's .bss, behind 0x03800000: the biggest application slot of the parts, 0x1E0000 bytes) and
-+// compared with the flash by CRC-32. The FPGA still runs the old bitstream, so the application is all that is missing when a flash step has failed three times: the copy is checked, put where the
++// compared with the flash by CRC-32. Only when it belongs to the bitstream that runs (a MultiCore application on our bitstream, another one on another bitstream). The FPGA still runs the old bitstream, so the application is all that is missing when a flash step has failed three times: the copy is checked, put where the
 +// record says (0x00030000 for the firmware of Commodore and Gideon) and entered. No restart of the FPGA: that would read the flash. Not when a MultiCore core started this updater: the flash then
 +// holds the host, and the host's application does not run on the bitstream of a core.
 +
@@ -1895,7 +2125,7 @@ index 7ee287be6..c3b5cebed 100644
 -        console_print(screen, C_BAD "\nUpdate FAILED: %s\n" C_NORM "The firmware in the flash is unchanged.\nYou can switch off.\n", why);
 +    uint8_t h[12];
 +    memset(&old_fw, 0, sizeof(old_fw));
-+    if (started_by_host()) {
++    if (started_by_host() || (TRX_ICAP_ID_REG == 0x7A) != installed_app_marked(fl)) {
 +        return;
      }
 -    for (;;) {
@@ -1904,14 +2134,14 @@ index 7ee287be6..c3b5cebed 100644
 +    const uint32_t load = get_le32(h), len = pad4(get_le32(h + 4)), entry = get_le32(h + 8);
 +    if (get_le32(h + 4) > OLD_APP_MAX - 12 || get_le32(h + 4) > APP_SLOT - 12 || !len || (load & 3) || (entry & 3) || load < 0x10000u || load + len > IMAGE_LOAD || entry < load || entry >= load + len) {
 +        return;                                                // no application record this can start
-     }
++    }
 +    uint32_t crc = 0;
 +    for (uint32_t done = 0; done < len; done += CHUNK) {
 +        const uint32_t n = (len - done < CHUNK) ? len - done : CHUNK;
 +        rd_flash(fl, APP_ADDR + 12 + done, n, (uint8_t *)old_app + done);
 +        rd_flash(fl, APP_ADDR + 12 + done, n, io_buf);
 +        crc = crc_update(crc, io_buf, n);
-+    }
+     }
 +    old_fw.load = load;
 +    old_fw.len = len;
 +    old_fw.entry = entry;
@@ -1950,9 +2180,15 @@ index 7ee287be6..c3b5cebed 100644
 +        "   jr   a3\n"
 +        ".popsection\n");
 +
-+static void start_old_app(void) __attribute__((noreturn));
-+static void start_old_app(void)
-+{
++static void start_old_app(bool ours) __attribute__((noreturn));
++static void start_old_app(bool ours)
+ {
+-    console_print(screen, C_BAD "\nThe erase at %06X did not take:\nthe flash is write protected.\n" C_NORM, (unsigned)addr);
++    if (ours) {                                                // MultiCore shows its menu (as in return_to_menu), it does not start the default core: the person has an update to run
++        volatile uint32_t *m = (volatile uint32_t *)(TRX_HANDOVER_PAGE + TRX_MENU_OFFSET);
++        m[0] = TRX_MENU_MAGIC;
++        m[1] = ~TRX_MENU_MAGIC;
++    }
 +    esp32.EnableRunMode();                                     // the ESP32 as a firmware finds it after power-on; Run Update had quit it
 +    vTaskDelay(200);
 +    C64::getMachine()->release_ownership();
@@ -1961,37 +2197,45 @@ index 7ee287be6..c3b5cebed 100644
 +    old_app_jump((void *)old_fw.load, old_app, old_fw.len, old_fw.entry);
 +}
 +
-+// A step of the flash failed three times. Returns when the person wants it tried again.
-+static void flash_failed(const char *what)
- {
--    console_print(screen, C_BAD "\nThe erase at %06X did not take:\nthe flash is write protected.\n" C_NORM, (unsigned)addr);
-+    char head[40];
++// A step of the flash failed three times. ours: the flash held a MultiCore, whose way back is this file or the backup, not a vendor's update file. Returns when the person wants it tried again.
++static void flash_failed(const char *what, bool ours)
++{
++    char head[40], t[40];
      if (!flash_touched) {
 -        return_to_menu("The firmware in the flash is unchanged.");
 +        snprintf(head, sizeof(head), "Writing failed: %s", what);
 +        refuse(head, last_line, "");
 +    }
++    snprintf(head, sizeof(head), "Flash NOT complete: %s", what);
 +    for (;;) {
++        pg_head(PG_YELLOW, head);
 +        if (old_app_whole()) {
 +            static const char *const ans[] = { "Start it now", "Try again" };
-+            snprintf(head, sizeof(head), "Flash NOT complete: %s", what);
-+            pg_head(PG_YELLOW, head);
-+            pg_row(1, PG_YELLOW, "Do not switch off! The old firmware");
-+            pg_row(2, PG_GREY, "starts from memory. Install its own");
-+            pg_row(3, PG_GREY, "update file then, and answer Yes to");
-+            pg_row(4, PG_GREY, "\"Reformat Flash Disk?\".");
++            if (ours) {
++                pg_row(1, PG_YELLOW, "Do not switch off! MultiCore starts");
++                pg_row(2, PG_GREY, "from memory. Run this file again");
++                pg_row(3, PG_GREY, backup_name[0] ? "then, or the backup" : "then.");
++                snprintf(t, sizeof(t), "%s.", backup_file());
++                pg_row(4, PG_GREY, backup_name[0] ? t : "");
++            } else {
++                pg_row(1, PG_YELLOW, "Do not switch off! The old firmware");
++                pg_row(2, PG_GREY, "starts from memory. Install its own");
++                pg_row(3, PG_GREY, "update file then, and answer Yes to");
++                pg_row(4, PG_GREY, "\"Reformat Flash Disk?\".");
++            }
 +            const int r = ask_row(5, PG_X, ans, 2, 0);
 +            if (r == 0) {
-+                page_text(PG_WHITE, "Starting the old firmware", "", "Do not switch off.", "", "");
-+                start_old_app();
++                page_text(PG_WHITE, ours ? "Starting MultiCore" : "Starting the old firmware", "", "Do not switch off.", "", "");
++                start_old_app(ours);
 +            } else if (r == 1) {
 +                return;
 +            }
 +        } else {
 +            static const char *const ans[] = { "Try again" };
-+            snprintf(head, sizeof(head), "Flash NOT complete: %s", what);
-+            page_text(PG_YELLOW, head, "Do not switch off! The old firmware", "cannot start from memory. Backup:", backup_name[0] ? backup_name : "none", "Way back: manual, chapter 14.");
-+            pg_row(1, PG_YELLOW, "Do not switch off! The old firmware");
++            pg_row(1, PG_YELLOW, ours ? "Do not switch off! MultiCore" : "Do not switch off! The old firmware");
++            pg_row(2, PG_GREY, "cannot start from memory. Backup:");
++            pg_row(3, PG_GREY, backup_file());
++            pg_row(4, PG_GREY, "Way back: manual, chapter 14.");
 +            if (ask_row(5, PG_X, ans, 1, 0) == 0) {
 +                return;
 +            }
@@ -2009,7 +2253,7 @@ index 7ee287be6..c3b5cebed 100644
  }
  
  // The title row is drawn by UserInterface::set_screen_title, centred by the length of the string it was given. A string with colour
-@@ -2680,26 +3210,10 @@ static void title_in_colour(void)
+@@ -2680,26 +3322,10 @@ static void title_in_colour(void)
      int w = screen->get_size_x();
      int pad = (w - (int)strlen(UPDATER_TITLE)) / 2;
      screen->move_cursor(pad < 0 ? 0 : pad, 0);
@@ -2037,7 +2281,7 @@ index 7ee287be6..c3b5cebed 100644
  // ---- T53 section 8: the test install ------------------------------------------------------------------------------------------------
  //
  // "Test install" shows what the machine and the package are, lists what "Install" would write, and backs up the whole flash (16 MiB) to a USB stick or SD card, reads the file back from the
-@@ -2783,7 +3297,7 @@ static void hex_lower(char *out, const uint8_t *d, int n)
+@@ -2783,7 +3409,7 @@ static void hex_lower(char *out, const uint8_t *d, int n)
  
  static void region_line(const char *what, uint32_t from, uint32_t len)
  {
@@ -2046,7 +2290,7 @@ index 7ee287be6..c3b5cebed 100644
      RPT("would write %s %06X-%06X (%u bytes)\n", what, from, from + (len ? len - 1 : 0), (unsigned)len);
  }
  
-@@ -2806,7 +3320,7 @@ static bool full_backup_to(Flash *fl, const char *dir, int *nr_out, char *name,
+@@ -2806,7 +3432,7 @@ static bool full_backup_to(Flash *fl, const char *dir, int *nr_out, char *name,
      }
      nr--;
      if (fres != FR_OK) {
@@ -2055,7 +2299,7 @@ index 7ee287be6..c3b5cebed 100644
          return false;
      }
      backup_sums b = { 0, 0 };
-@@ -2820,7 +3334,7 @@ static bool full_backup_to(Flash *fl, const char *dir, int *nr_out, char *name,
+@@ -2820,7 +3446,7 @@ static bool full_backup_to(Flash *fl, const char *dir, int *nr_out, char *name,
  #endif
          ok = file_put(f, io_buf, CHUNK, &b);
          if (((done >> 12) & 255) == 0) {
@@ -2064,7 +2308,7 @@ index 7ee287be6..c3b5cebed 100644
          }
      }
      if (ok && f->sync() != FR_OK) {
-@@ -2838,7 +3352,7 @@ static bool full_backup_to(Flash *fl, const char *dir, int *nr_out, char *name,
+@@ -2838,7 +3464,7 @@ static bool full_backup_to(Flash *fl, const char *dir, int *nr_out, char *name,
                  fl->read_linear_addr((int)done, (int)CHUNK, io_buf);
                  ok = (f->read(cmp_buf, CHUNK, &got) == FR_OK) && got == CHUNK && !memcmp(io_buf, cmp_buf, CHUNK);
                  if (((done >> 12) & 255) == 0) {
@@ -2073,7 +2317,7 @@ index 7ee287be6..c3b5cebed 100644
                  }
              }
              fm->fclose(f);
-@@ -2990,7 +3504,7 @@ static bool protection_ok(Flash *fl, bool report)
+@@ -2990,7 +3616,7 @@ static bool protection_ok(Flash *fl, bool report)
      uint8_t sr1 = 0, sr2 = 0;
      uint32_t pf = 0, pt = 0;
      if (!flash_status(fl, &sr1, &sr2)) {
@@ -2082,7 +2326,7 @@ index 7ee287be6..c3b5cebed 100644
          if (report) {
              RPT("flash protection: not read (chip is no W25Q128)\n");
          }
-@@ -2998,13 +3512,13 @@ static bool protection_ok(Flash *fl, bool report)
+@@ -2998,13 +3624,13 @@ static bool protection_ok(Flash *fl, bool report)
      }
      w25q_protected(sr1, sr2, &pf, &pt);
      if (pf == pt) {
@@ -2098,7 +2342,7 @@ index 7ee287be6..c3b5cebed 100644
      if (report) {
          RPT("flash protection: %06X-%06X\n", (unsigned)pf, (unsigned)(pt - 1));
      }
-@@ -3012,7 +3526,7 @@ static bool protection_ok(Flash *fl, bool report)
+@@ -3012,7 +3638,7 @@ static bool protection_ok(Flash *fl, bool report)
      int n = install_regions(r);
      for (int i = 0; i < n; i++) {
          if (r[i].from < pt && pf < r[i].to) {
@@ -2107,7 +2351,7 @@ index 7ee287be6..c3b5cebed 100644
              if (report) {
                  RPT("the %s (%06X-%06X) lies in the protected range\n", r[i].what, (unsigned)r[i].from, (unsigned)(r[i].to - 1));
              }
-@@ -3032,17 +3546,17 @@ static bool test_install(Flash *fl)
+@@ -3032,17 +3658,17 @@ static bool test_install(Flash *fl)
      flash_ro = true;
      bk_date_init();
      clear_log();
@@ -2128,7 +2372,7 @@ index 7ee287be6..c3b5cebed 100644
      if (!chip) {
          failed = 2;
          goto result;
-@@ -3058,7 +3572,7 @@ static bool test_install(Flash *fl)
+@@ -3058,7 +3684,7 @@ static bool test_install(Flash *fl)
          fl->read_linear_addr((int)BITSTREAM_ADDR, sizeof(h), h);
          char kind[48], what[40];
          bool have_hdr = bit_field(h, sizeof(h), 'a', fld, sizeof(fld));
@@ -2137,7 +2381,7 @@ index 7ee287be6..c3b5cebed 100644
          RPT("installed bitstream part %s idcode %08X\n", have_id ? part_name(id) : "none found", (unsigned)(id & TRX_IDCODE_MASK));
          if (have_hdr) {
              char dt[24];
-@@ -3069,7 +3583,7 @@ static bool test_install(Flash *fl)
+@@ -3069,7 +3695,7 @@ static bool test_install(Flash *fl)
              snprintf(kind, sizeof(kind), have_id ? "raw image (no .bit header)" : "nothing to read");
              RPT("installed bitstream has no .bit header\n");
          }
@@ -2146,7 +2390,7 @@ index 7ee287be6..c3b5cebed 100644
          if (have_stamp) {
              snprintf(what, sizeof(what), "stamp %08X", (unsigned)stamp);
              RPT("installed stamp %08X\n", (unsigned)stamp);
-@@ -3079,18 +3593,18 @@ static bool test_install(Flash *fl)
+@@ -3079,18 +3705,18 @@ static bool test_install(Flash *fl)
          }
          if (rg->type == 3 && have_id && same_part(id, rg->idcode)) {
              bool is121 = is_com121(fl);
@@ -2169,7 +2413,7 @@ index 7ee287be6..c3b5cebed 100644
          uint32_t bl = bit_flash_len();
          region_line("bitstream  ", BITSTREAM_ADDR, bl);
          bool fit = (bl <= BITSTREAM_SLOT) && (man->app_len <= APP_SLOT) && (APP_ADDR + APP_SLOT <= BACKUP_LOW_LEN);
-@@ -3101,14 +3615,14 @@ static bool test_install(Flash *fl)
+@@ -3101,14 +3727,14 @@ static bool test_install(Flash *fl)
          }
          region_line("application", APP_ADDR, man->app_len);
          if (!fit) {
@@ -2186,7 +2430,7 @@ index 7ee287be6..c3b5cebed 100644
          uint32_t need = FLASH_TOTAL + 0x10000;
          char msg[80];
          snprintf(msg, sizeof(msg), "No USB/SD with %d.%d MB free.\nInsert one. Retry?", (int)(need / 1000000), (int)((need / 100000) % 10));
-@@ -3121,14 +3635,14 @@ static bool test_install(Flash *fl)
+@@ -3121,14 +3747,14 @@ static bool test_install(Flash *fl)
                  place pl[8];
                  int n = list_places(need, pl, 8);
                  for (int c = 0; c < n && !done; c++) {
@@ -2203,7 +2447,7 @@ index 7ee287be6..c3b5cebed 100644
                      }
                  }
                  if (tried) {                                         // a medium was there and the copy failed: no ten tries of 16 MB, ask
-@@ -3140,13 +3654,13 @@ static bool test_install(Flash *fl)
+@@ -3140,13 +3766,13 @@ static bool test_install(Flash *fl)
                  }
              }
              if (!done && user_interface->popup(msg, BUTTON_YES | BUTTON_NO) != BUTTON_YES) {
@@ -2219,7 +2463,7 @@ index 7ee287be6..c3b5cebed 100644
          RPT("backup %s %u bytes, CRC32 %08X CHK %08X, read back from the medium and equal to the flash\n", name, (unsigned)FLASH_TOTAL, (unsigned)sums.crc, (unsigned)sums.chk);
          snprintf(backup_dir, sizeof(backup_dir), "%s", where);
          snprintf(backup_name, sizeof(backup_name), "%s", name);
-@@ -3173,7 +3687,7 @@ result:
+@@ -3173,7 +3799,7 @@ result:
      RPT("flash writes refused: %d\nresult %s", ro_hits, pass ? "PASS\n" : "FAIL\n");
      if (!pass) {
          RPT("step %d failed\n", failed);
@@ -2228,7 +2472,7 @@ index 7ee287be6..c3b5cebed 100644
      }
      {   // the report next to the backup; after an early failure on any medium with room for it
          char rname[BK_NAME_LEN], where[48];
-@@ -3204,20 +3718,20 @@ result:
+@@ -3204,20 +3830,20 @@ result:
              }
          }
          if (pass) {
@@ -2254,7 +2498,7 @@ index 7ee287be6..c3b5cebed 100644
          wait_return();
      }
      return pass;
-@@ -3231,8 +3745,8 @@ static void test_menu(Flash *fl)
+@@ -3231,8 +3857,8 @@ static void test_menu(Flash *fl)
      bool passed = false;
      for (;;) {
          clear_log();
@@ -2265,7 +2509,7 @@ index 7ee287be6..c3b5cebed 100644
          int r = user_interface->popup(passed ? "Test install passed.\nInstall is open." : "Install is locked.\nRun Test install first.", 3, names, keys);
          if (r == 1) {
              passed = test_install(fl);
-@@ -3242,7 +3756,228 @@ static void test_menu(Flash *fl)
+@@ -3242,7 +3868,232 @@ static void test_menu(Flash *fl)
              }
              user_interface->popup("Install is locked.\nTest install has not passed yet.", BUTTON_OK);
          } else {
@@ -2310,6 +2554,7 @@ index 7ee287be6..c3b5cebed 100644
 +// The application, the bitstream and (a restore that asked for them) the settings: written, read back and compared, up to three times. NULL, or the part that failed.
 +static const char *write_firmware(Flash *fl)
 +{
++    say_nothing();
 +    bool app_ok = false, bit_ok = false, cfg_ok = !restore_cfg;
 +    for (int attempt = 0; attempt < 3 && !(app_ok && bit_ok && cfg_ok); attempt++) {
 +        if (!app_ok) {
@@ -2359,8 +2604,10 @@ index 7ee287be6..c3b5cebed 100644
 +    pg_row(2, PG_YELLOW, "DO NOT SWITCH OFF!");
 +}
 +
++static bool rec_missing;             // the recovery program or its record is not in the flash
++
 +// Everything that goes into the flash behind the summary.
-+static void flash_step(Flash *fl)
++static void flash_step(Flash *fl, bool ours)
 +{
 +    go_step(ST_FLASH);
 +    flash_page();
@@ -2372,7 +2619,7 @@ index 7ee287be6..c3b5cebed 100644
 +    }
 +#endif
 +    while (const char *bad = write_firmware(fl)) {
-+        flash_failed(bad);
++        flash_failed(bad, ours);
 +        flash_page();
 +    }
 +    if (!restoring && man->rec_len) {
@@ -2380,29 +2627,30 @@ index 7ee287be6..c3b5cebed 100644
 +        for (int attempt = 0; attempt < 3 && !guard_ok; attempt++) {
 +            guard_ok = write_guard(fl);
 +        }
-+        if (!guard_ok) {
-+            say("No recovery program yet\n");           // the host writes both at its first menu start
-+        }
++        rec_missing = !guard_ok;                        // the host writes both at its first menu start; the last page says so
 +    }
 +}
 +
-+// The last page: r2 to r5 as given, the machine switches off.
-+static void done_page(const char *head, const char *r2, const char *r3, const char *r4, const char *r5) __attribute__((noreturn));
-+static void done_page(const char *head, const char *r2, const char *r3, const char *r4, const char *r5)
++// The last page. warn: up to two rows of what is not complete ("" = none), then two rows of what the next power-on brings. The machine switches off, later when there is a warning to read.
++static void done_page(const char *head, const char *warn1, const char *warn2, const char *t1, const char *t2) __attribute__((noreturn));
++static void done_page(const char *head, const char *warn1, const char *warn2, const char *t1, const char *t2)
 +{
++    const int row = warn1[0] ? 4 : 3;
 +    go_step(ST_DONE);
 +    wk_done = wk_end = wk_total;
 +    work_draw();
-+    page_text(PG_WHITE, head, "", r2, r3, r4);
-+    if (r2[0]) {
-+        pg_row(2, PG_YELLOW, r2);
++    pg_head(PG_WHITE, head);
++    if (warn1[0]) {
++        pg_row(2, PG_YELLOW, warn1);
++        pg_row(3, PG_YELLOW, warn2);
 +    }
-+    pg_row(5, PG_GREY, r5);
-+    pg_row(1, PG_GREY, "The machine switches off in 5 s.");
++    pg_row(row, PG_GREY, t1);
++    pg_row(row + 1, PG_GREY, t2);
++    pg_row(1, PG_GREY, "The machine switches off soon.");
 +    esp32.EnableRunMode();
 +    vTaskDelay(200);
 +    wifi_command_init();
-+    for (int s = 5; s > 0; s--) {
++    for (int s = warn1[0] ? 20 : 5; s > 0; s--) {
 +        char t[40];
 +        snprintf(t, sizeof(t), "The machine switches off in %d s.", s);
 +        pg_row(1, PG_GREY, t);
@@ -2495,7 +2743,7 @@ index 7ee287be6..c3b5cebed 100644
          }
      }
  }
-@@ -3261,240 +3996,125 @@ void do_update(void)
+@@ -3261,240 +4112,148 @@ void do_update(void)
              fpga_known = true;
          }
      }
@@ -2517,13 +2765,15 @@ index 7ee287be6..c3b5cebed 100644
      } else {
 -        strcpy(pkg_id, "(damaged)");
 +        snprintf(t, sizeof(t), "Installer %s", ver);
++    }
++    if (fpga_known) {                                         // " (50T)": which archive of a release fits this board, readable before anything is written
++        size_t l = strlen(t);
++        const size_t room = 24 - 3 - strlen(rg->name + 4);    // the line has 24 characters; a long version is cut, the FPGA is not
++        l = l > room ? room : l;
++        snprintf(t + l, sizeof(t) - l, " (%s)", rg->name + 4);
      }
 -    setup(UPDATER_TITLE, NULL, false);   // no flash drive, see setup(); the title is plain text: UserInterface centres it by its length
 -    title_in_colour();
-+    if (fpga_known) {                                         // " (50T)": which archive of a release fits this board, readable before anything is written
-+        const size_t l = strlen(t);
-+        snprintf(t + l, sizeof(t) - l, " (%s)", rg->name + 4);
-+    }
 +    pg_init(page_cell, t);
 +    pg_frame();
 +    page_text(PG_WHITE, "One moment", "", "Checking this file", "", "");
@@ -2759,10 +3009,27 @@ index 7ee287be6..c3b5cebed 100644
 -            if (app_ok && bit_ok && !verify_app(flash2)) {    // the bitstream pass must not have disturbed the app
 -                app_ok = false;
 -            }
--        }
++    flash_step(fl, ours);
++
++    const char *note = "";
++    if (multicore) {
++        note = mark_update_occasion();                        // T299 D15: the host's next start plays the update flow once
++    }
++    // what is not complete: at most two rows, the first ones of this order; the recovery program alone has room for its second row
++    char w[2][40] = { "", "" };
++    int nw = 0;
++    if (setup_machine) {
++        const int left = core_folders_failed + source_failed;
++        if (su.menu_failed) {
++            snprintf(w[nw++], sizeof(w[0]), "The boot menu could not be written.");
+         }
 -        if (!(app_ok && bit_ok && cfg_ok)) {
 -            stop_failed(!app_ok ? "application" : !bit_ok ? "bitstream" : "settings");
--        }
++        if (cfg_dropped) {
++            snprintf(w[nw++], sizeof(w[0]), "%d %s not in the menu.", cfg_dropped, cfg_dropped == 1 ? "core is" : "cores are");
++        } else if (left) {
++            snprintf(w[nw++], sizeof(w[0]), "%d core folder%s not complete.", left, left == 1 ? " is" : "s are");
+         }
 -        if (!restoring && man->rec_len) {
 -            bool guard_ok = false;
 -            for (int attempt = 0; attempt < 3 && !guard_ok; attempt++) {
@@ -2773,27 +3040,27 @@ index 7ee287be6..c3b5cebed 100644
 -            } else {
 -                console_print(screen, C_BAD "Recovery program and record not written: the host writes them at its first menu start.\n" C_NORM);
 -            }
--        }
++        if (reg_failed && nw < 2) {
++            snprintf(w[nw++], sizeof(w[0]), "%d host app%s could not be copied.", reg_failed, reg_failed == 1 ? "" : "s");
+         }
 -        console_print(screen, C_OK "\n%s OK, installed %s%s\n" C_NORM, restoring ? "Restore" : "Update", pkg_id, restore_cfg ? " with settings" : "");
 -        if (multicore) {
 -            mark_update_occasion();                           // T299 D15: the host's next start plays the update flow once
--        }
++    }
++    if (rec_missing) {
++        if (nw == 0) {
++            snprintf(w[0], sizeof(w[0]), "The recovery program is missing.");
++            snprintf(w[1], sizeof(w[1]), "MultiCore's menu writes it later.");
++        } else {
++            snprintf(w[1], sizeof(w[1]), "The recovery program is missing.");
+         }
 -        if (setup_machine && cplan.ok) {
 -            console_print(screen, "First start: %s\nC= at power-on shows the menu.\n", cplan.name);
-+    flash_step(fl);
-+
-+    const char *note = "";
-+    if (multicore) {
-+        note = mark_update_occasion();                        // T299 D15: the host's next start plays the update flow once
 +    }
 +    if (setup_machine) {
-+        const int left = core_folders_failed + source_failed + cfg_dropped;
-+        if (cfg_dropped) {
-+            snprintf(t, sizeof(t), "%d cores are not in the menu.", cfg_dropped);
-+        } else if (left) {
-+            snprintf(t, sizeof(t), "%d core folders are not complete.", left);
-+        } else {
-+            t[0] = 0;
++        char l3[64];
++        if (su.boot_menu) {
++            done_page("Installed", w[0], w[1], "Switch it on: the MultiCore menu", su.menu_failed ? "comes up. Add your cores there." : "comes up, first with a short setup.");
          }
 -        if (cfg_n || core_folders) {                          // T240: the copy phase's lines are gone by now; the result stays on this screen
 -            console_print(screen, "Boot menu: %d entr%s\n", cfg_n, cfg_n == 1 ? "y" : "ies");
@@ -2806,12 +3073,11 @@ index 7ee287be6..c3b5cebed 100644
 -            if (core_wrong_part) {                            // the line of the copy phase is gone by now
 -                console_print(screen, "%s%d core(s) for another FPGA not copied\n" C_NORM, core_wrong_alone ? C_BAD : "", core_wrong_part);
 -            }
-+        char l3[64];
-+        if (su.boot_menu) {
-+            done_page("Installed", t, "Switch it on: the MultiCore menu", "comes up. The first start offers a", "short setup.");
++        snprintf(l3, sizeof(l3), "Switch it on: your %s", cplan.name);
++        if (!strncasecmp(cplan.name, "backup", 6) || strlen(l3) > PG_W) {
++            snprintf(l3, sizeof(l3), "Switch it on: your old firmware");
          }
-+        snprintf(l3, sizeof(l3), "Switch it on: your %s", !strncasecmp(cplan.name, "backup", 6) ? "old firmware" : cplan.name);
-+        done_page("Installed", t, l3, "starts. Hold C= or fire for the", "MultiCore menu.");
++        done_page("Installed", w[0], w[1], l3, "starts. C= or fire held: the menu.");
      }
 -
 -off:
@@ -2820,14 +3086,15 @@ index 7ee287be6..c3b5cebed 100644
 -    wifi_command_init();
 -    turn_off();
 +    if (restoring) {
-+        done_page("Restored", "", "Switch it on: the firmware of", pkg_id, "starts.");
++        snprintf(t, sizeof(t), "%s starts.", pkg_id);
++        done_page("Restored", "", "", "Switch it on: the firmware of", t);
 +    }
-+    done_page("Updated", "", "Switch it on again.", note, "");
++    done_page("Updated", w[0], w[1], "Switch it on again.", note);
  }
  
  extern "C" int ultimate_main(int argc, char *argv[])
 diff --git a/target/u64ii/riscv/update_trx/Makefile b/target/u64ii/riscv/update_trx/Makefile
-index 92a8ac19b..e34586bc9 100644
+index 92a8ac1..e34586b 100644
 --- a/target/u64ii/riscv/update_trx/Makefile
 +++ b/target/u64ii/riscv/update_trx/Makefile
 @@ -102,6 +102,7 @@ SRCS_CC	 =  u64ii_init.cc \

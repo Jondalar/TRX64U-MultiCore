@@ -1,6 +1,6 @@
 # T351 — The installer talks to a person like a BBS: what happens, a few questions, a summary, one progress bar
 
-**Status:** IN PROGRESS (2026-12-27: built, played through in the emulator, section 5; open: one build and three runs after the last repair, S11 by Alex, the board: S13).
+**Status:** IN PROGRESS (2026-12-27: built and played through in the emulator, section 5; the findings of the independent review are repaired in the code and not run yet: Alex changes the look first, then comes one test round for everything; open besides: S11 by Alex, the board: S13).
 **Repo:** TRX64U-MultiCore — the first installer (`trx64host_update_<version>.ue2` / `.cfw`), `vendor/gideon/software/application/update_u2p/update_trx.cc`, its character set, `tests/updater`. No gateware, no `coreapp/` or `uicore/` code.
 **Number:** T351.
 **Origin:** Alex, 2026-12-22 (translated): "How much would we have to bend to open up the installer (ue2/cfw) too for 0.4.0? ... we could make a PETSCII TRX64 logo, ask a few parameters, something like: do you want to take your settings along? shall the running firmware be the default at boot? onto which device do you want to install? And that in 'nice' ... one should be able to play it through with the emulator." After the drafts: "Yes of course 0.4.0 ... and that even looks good already!" Issue #488.
@@ -98,7 +98,7 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
 
 ## §5 As built
 
-**State 2026-12-27:** built twice for the RISC-V, one full test round and a second one of what was repaired. After the second build one more repair went in (R6 below) that no build holds yet.
+**State 2026-12-27:** built twice for the RISC-V, one full test round and a second one of what was repaired. R6 and the repairs of the review (F1 to F14) came after it: no emulator run has shown them yet, and the scenario table below is the evidence of the builds before. The one round for them comes after the change of the look (Alex, 2026-12-27, translated: "I am going to change the design anyway, so why go on testing the installer?"); its new scenarios are in `emu_t351.py`: `s2_gpt` (F2, F9), `s6_gone` (F7), `s6_nomenu` (F3), `s6_norec` (F5, F8), `s7_ours` (F1, F4).
 
 Files:
 - `docs/specs/T351-installer.petmate` -> `tools/installer_screen.py` -> `update_u2p/trx_screen.h` (rows 0-17: logo, version line, frame of the bar) and
@@ -155,7 +155,33 @@ Repairs of the rounds:
 - **R3** the FPGA type, which the manual and the release text tell people to read on the installer's screen, had gone with the header: it stands behind the version, `Installer 0.4.0 (50T)` (**B11**, by the session, not by Alex).
 - **R4** the name of a stick is written with one space between vendor and product, cut to 14 characters.
 - **R5** `tests/hostapp/run_guard_installer.sh` still named the files of the host before they moved to `host/app/lib`.
-- **R6** the menu button did nothing: `C64::checkButton()` returns at once in an updater. The installer reads the button's register itself. Not built yet.
+- **R6** the menu button did nothing: `C64::checkButton()` returns at once in an updater. The installer reads the button's register itself.
+
+### The independent review (2026-12-27) and what was done
+
+Repaired by reading, in the code only; proof: the round after the new look.
+
+| # | Finding | Repair |
+|---|---|---|
+| F1 | A failed flash step over MultiCore told the person to run a vendor's update file and to format the flash drive | Words of its own: this file again, or the backup by the name of its `.CFW`, the file a person can run. MultiCore started this way shows its menu |
+| F2 | A GPT stick was no medium: "No SD card and no USB stick found" for a person who started the installer from it | The updater reports a drive that the file manager has mounted (`fm_updater_drive_mounted`), as the host does: a volume without a serial number, the settings then live in the flash. A GPT medium with two or more data partitions stays unseen, as in the host |
+| F3 | Boot menu not written and "Go on": the last page still promised the old firmware | It says that the boot menu could not be written, that the MultiCore menu comes up, and to add the cores there |
+| F4 | The application in the flash was kept for the start from memory also when another firmware runs than the flash holds | Kept only when both are MultiCore's or neither is (`TRX_ICAP_ID_REG`, `installed_app_marked`) |
+| F5 | A recovery program that could not be written was told nowhere | Two yellow lines on the last page |
+| F6 | The reason of an error page could be one of an earlier step, or stood behind the file name and was cut away | The line is emptied in front of each step; the reason stands first |
+| F7 | The medium was asked for once and never looked at again | Name, serial number and size are compared when the work starts; otherwise a page, nothing written |
+| F8 | An existing `menu.cfg` was overwritten | Kept as `menu.bak`, the host's own name for it; the same list again leaves an earlier `menu.bak` alone |
+| F9 | Files with names of 64 letters and more were left out without a word | Counted and asked, with words of their own |
+| F10 | The host told a missing medium once only (`setloc_said`) | Reset when the medium is back |
+| F11 | The sentence of D3 stood on no page | On the page of the settings; "Its settings are in the backup too." while the backup is written, also when that page is not asked |
+| F12 | Texts longer than the 35 columns | All fixed and composed texts gone through with the longest values, seven shortened; a long version no longer cuts the FPGA type off the line under the logo |
+| F13 | "Flash" and "/USB0" as the places of the settings | "Flash (built in)" and "/USB0/MultiCore"; "MultiCore folder" when a partition's name makes it too long |
+| F14 | "host.cfg could not be marked." | Dropped: only the update tour is lost |
+
+Decisions of the session with these repairs, not Alex's:
+- **B12** The last page stays for 20 seconds instead of 5 when it has something to warn of.
+- **B13** The last page also says when `registry.u2a` or `netdrives.u2a` could not be copied (it was silent since T351).
+- **B14** When MultiCore itself started the installer the page offers no start from memory (B3), so F1's "MultiCore starts from memory" can come only from a TRX64 firmware that leaves no hand-over page; `pages_dump.cc` draws it.
 
 ## §6 Drafts (2026-12-22; numbers made up; D8 not applied yet)
 

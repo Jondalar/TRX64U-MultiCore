@@ -66,8 +66,10 @@ write up to three times. At the end it shows **Restored** and switches the board
 
 14.3a.3 In the file browser start the original update file of your firmware (Commodore or Gideon). Answer **Yes** when it asks `Reformat Flash Disk?`. After that update the board is as the vendor delivers it, and you can switch it off.
 
-14.3a.4 If the copy in memory is damaged, the page says that the old firmware cannot start from memory and names the backup. **Try again** writes the flash once more. If that does not help: leave the board on if you can and ask for help (15.4). After a power-off the ways are the recovery program (14.5), if it was
-written, and the cable (14.6). The same page comes when a core of MultiCore started the installer: the flash then held the host, which cannot start on the bitstream of a core.
+If the flash held MultiCore before the failed write, MultiCore starts from memory with its menu. Run the same file again there, or the backup `TRXBK_<date>_nnn.CFW` that the page names. Do not use a vendor's update file: that one removes MultiCore.
+
+14.3a.4 If the copy in memory is damaged, the page says that the old firmware (or MultiCore) cannot start from memory and names the backup. **Try again** writes the flash once more. If that does not help: leave the board on if you can and ask for help (15.4). After a power-off the ways are the recovery program (14.5), if it was
+written, and the cable (14.6). The same page comes when the application in the flash does not belong to the bitstream that runs: when MultiCore started the installer, and when another firmware runs than the one in the flash.
 
 ## 14.4 After a vendor updater
 

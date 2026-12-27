@@ -991,6 +991,7 @@ static void setloc_ui_poll(void)
         } else if (setloc_said) {                                // only the MultiCore folder is on it: nothing to restart for, and nothing to say when nobody was told that it is missing
             set_note(setloc_late_notice(), HCT_OK);
         }
+        setloc_said = false;                                     // taken out again it is news again
         return;
     }
     if (!setloc_said && setloc_notice()[0] && !setloc_notice_early(now_ms())) {

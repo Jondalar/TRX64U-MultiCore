@@ -21,6 +21,20 @@ BlockDevice *fm_updater_drive_block(const char *drive)
     return NULL;
 }
 
+// The file manager has the drive's root mounted as one volume, whatever its boot sector looks like (the host's FileDevice::volume_mounted).
+bool fm_updater_drive_mounted(const char *drive)
+{
+    CachedTreeNode *root = FileManager::getFileManager()->root;
+    for (int i = 0; root && i < root->children.get_elements(); i++) {
+        CachedTreeNode *n = root->children[i];
+        if (n && !strcasecmp(n->get_name(), drive)) {
+            FileDevice *d = (FileDevice *)n;
+            return d->is_ready() && d->initialized && d->info.fs != NULL;
+        }
+    }
+    return false;
+}
+
 // T351 D13: the name the medium gives itself ("SanDisk Ultra"), cut to n - 1; "" when there is none.
 void fm_updater_drive_label(const char *drive, char *out, int n)
 {

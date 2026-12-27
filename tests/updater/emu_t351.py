@@ -10,6 +10,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -121,6 +122,27 @@ def image(name, folder, size, serial):
     subprocess.check_call([sys.executable, "-I", os.path.join(HERE, "t358_ptr.py"), "setserial", img, serial])
     shutil.rmtree(w)
     return img
+
+
+def gpt(img, out):
+    """The one partition of an image of image() as the only partition of a GPT disk (basic data, as Windows and macOS make a stick)."""
+    with open(img, "rb") as f:
+        first, n = struct.unpack("<II", f.read(512)[454:462])
+        f.seek(first * 512)
+        vol = f.read(n * 512)
+    start, total = 2048, 2048 + n + 33
+    ents = (bytes.fromhex("A2A0D0EBE5B9334487C068B6B72699C7") + b"T351-GPT-PART-01" + struct.pack("<QQQ", start, start + n - 1, 0) + "MULTICORE".encode("utf-16le").ljust(72, b"\0")).ljust(128 * 128, b"\0")
+
+    def head(me, other, table):
+        h = b"EFI PART" + struct.pack("<IIII", 0x10000, 92, 0, 0) + struct.pack("<QQQQ", me, other, 34, total - 34) + b"T351-GPT-DISK-01" + struct.pack("<QIII", table, 128, 128, zlib.crc32(ents))
+        return (h[:16] + struct.pack("<I", zlib.crc32(h)) + h[20:]).ljust(512, b"\0")
+    mbr = bytearray(512)
+    mbr[446:462] = bytes([0, 0, 2, 0, 0xEE, 0xFF, 0xFF, 0xFF]) + struct.pack("<II", 1, total - 1)
+    mbr[510:] = b"\x55\xaa"
+    with open(out, "wb") as f:
+        f.write(bytes(mbr) + head(1, total - 1, 2) + ents)
+        f.seek(start * 512)
+        f.write(vol + ents + head(total - 1, 1, total - 33))
 
 
 def use(r, img, name):
@@ -295,7 +317,7 @@ def s1_other():
 def s6_noroom():
     r = Run("s6_noroom", "S6: no medium with room for the backup: the page, Try again, Cancel; nothing written")
     sd = use(r, A.sdfull, "sd")
-    fa = r.emu(nav(0, [UPD, "ZZFILL.DAT"], UPD) + page("No room for the backup", RET, "1_noroom") + page("Not installed", RIGHT + RET) + page("Cancelled", "", "", 20000), A.flash, sd=sd)
+    fa = r.emu(nav(0, [UPD, "ZZFILL.DAT"], UPD) + page("Backup: no room on /SD.", RET, "1_noroom") + page("Not installed", RIGHT + RET) + page("Cancelled", "", "", 20000), A.flash, sd=sd)
     r.ok(sha(fa) == sha(A.flash) and sha(sd) == sha(A.sdfull), "flash and card are byte-equal to before")
     return r.done()
 
@@ -323,6 +345,80 @@ def s6_copy():
             bit, app = (open(A.pkg + n, "rb").read() for n in ("/c64_basic.bit", "/hostapp.app"))
             r.ok(d[:len(bit)] == bit and d[0x220000:0x220000 + len(app)] == app, "Go on: the package is in the flash")
             r.ok("amiga.cor" not in emu_check.flash_file(d, "trx/menu.cfg"), "the failed core is not in the menu")
+    return r.done()
+
+
+def s6_gone():
+    r = Run("s6_gone", "S6: the medium is pulled at the summary, after it was chosen: the page says that it is gone; nothing written")
+    usb = use(r, A.usb, "usb")
+    names = os.listdir(os.path.join(A.w, "d_usb"))
+    fa = r.emu(nav(3, names, UPD) + pages(pic=False, go="usb-unplug 1\nwait 1500\n" + RIGHT + RET) + page("The medium that you chose is gone,", RET, "1_gone") + page("Nothing was written to the flash.", "", "", 20000), A.flash, usb=[usb])
+    r.ok(sha(fa) == sha(A.flash), "the flash is byte-equal to before")
+    return r.done()
+
+
+def s6_nomenu():
+    r = Run("s6_nomenu", "S6: the flash drive takes no pointer (a folder of its name lies there): the page says why; Go on installs, the last page names the menu, not the old firmware")
+    usb = use(r, A.usb, "usb")
+    names = os.listdir(os.path.join(A.w, "d_usb"))
+    f0, keep = os.path.join(r.d, "f0.bin"), os.path.join(r.d, "keep.txt")
+    clone(A.flash, f0)
+    open(keep, "w").write("a folder\n")
+    subprocess.check_call([sys.executable, "-I", os.path.join(HERE, "fatwrite.py"), "put", f0, "trx/settings.new/KEEP.TXT", keep], stdout=subprocess.DEVNULL)
+    fa = r.emu(nav(3, names, UPD) + pages(pic=False, cores=DOWN) + page("The boot menu is not written", "c64screen\n" + RIGHT + RET, "1_nomenu") + page("Add your cores there.", "c64screen\n", "2_installed"), f0, usb=[usb])
+    t = r.log()
+    r.ok("The flash drive takes no file." in t, "the page gives the reason")
+    r.ok("The boot menu could not be written." in t and "Switch it on: your" not in t, "the last page says so and does not name the old firmware as the one that starts")
+    app = open(A.pkg + "/hostapp.app", "rb").read()
+    r.ok(open(fa, "rb").read()[0x220000:0x220000 + len(app)] == app, "Go on: the package is in the flash")
+    return r.done()
+
+
+def s6_norec():
+    r = Run("s6_norec", "S6: the recovery program cannot be written: the last page says so; an older menu.cfg is kept as menu.bak")
+    usb = use(r, A.usbfail, "usb")
+    names = os.listdir(os.path.join(A.w, "d_usbfail"))
+    f0, old = os.path.join(r.d, "f0.bin"), os.path.join(r.d, "menu_old.cfg")
+    clone(A.flash, f0)
+    open(old, "w").write("# TRX64 boot menu list\ndefault=0\ncore=/SD/cores/old.cor|Old||1|0|00000000\nend=1\n")
+    subprocess.check_call([sys.executable, "-I", os.path.join(HERE, "fatwrite.py"), "put", f0, "trx/menu.cfg", old], stdout=subprocess.DEVNULL)
+    fa = r.emu(nav(3, names, "norec.ue2") + pages(cores=None, pic=False) + page("The recovery program is missing.", "", "1_norec"), f0, usb=[usb])
+    d = open(fa, "rb").read()
+    r.ok(emu_check.flash_file(d, "trx/menu.bak") == open(old).read(), "menu.bak is the older list, byte-equal")
+    r.ok("commodore-110.cor" in (emu_check.flash_file(d, "trx/menu.cfg") or ""), "menu.cfg is the new one")
+    r.ok(d[0x21F000:0x21F010] == b"\xff" * 16, "no record stands beside the half recovery program")
+    return r.done()
+
+
+def s2_gpt():
+    r = Run("s2_gpt", "S2: the update file on a GPT stick, no other medium: it installs there, the settings go to the flash (no question); a file with too long a name is counted; the host finds the cores")
+    files = {UPD: os.path.join(A.pkgs, "rel.ue2"), "nes.cor": core("nes", 1), "z" * 66 + ".cor": core("snes", 2)}
+    usb = os.path.join(r.d, "usb.img")
+    gpt(image("gptsrc", fill("gptsrc", files), "128M", "5C5C0C01"), usb)
+    fa = r.emu(nav(3, list(files), UPD) + page("One file is left out: its name", RIGHT + RET, "1_long") + page("What starts when", DOWN + RET, "2_power") + page("with this file.", RET) + page("Ready to install", RIGHT + RET, "5_ready") +
+               page("Installed", "", "9_installed"), A.flash, usb=[usb])
+    d = open(fa, "rb").read()
+    r.ok("keeps its own" not in r.log(), "the place of the settings is not asked")
+    r.ok(emu_check.pointer(d).get("settings") == "flash", "the settings pointer says flash")
+    m = emu_check.flash_file(d, "trx/menu.cfg") or ""
+    r.ok("/USB0/MultiCore/cores/commodore-110.cor" in m and "/USB0/MultiCore/cores/nes.cor" in m, "menu.cfg names the old firmware and the core on the stick")
+    vols = emu_check.Medium(usb)
+    try:
+        r.ok(sorted(n for n in os.listdir(vols.root + "/MultiCore/cores") if n.endswith(".cor")) == ["commodore-110.cor", "nes.cor"], "both are on the stick")
+    finally:
+        vols.close()
+    host(r, fa, A.sdempty, usb)
+    return r.done()
+
+
+def s7_ours():
+    r = Run("s7_ours", "S7 over MultiCore: a vendor firmware runs, the flash holds MultiCore, its application cannot be written: the application in the memory does not belong to the bitstream that runs and is not offered; the page's own words")
+    usb = use(r, A.usbfail, "usb")
+    names = os.listdir(os.path.join(A.w, "d_usbfail"))
+    r.emu(nav(3, names, "fail.ue2") + page("Ready to update", RIGHT + RET) + page("Flash NOT complete", "c64screen\n", "1_failed"), os.path.join(A.w, "f_installed.bin"), usb=[usb])
+    t = r.log()
+    r.ok("Do not switch off! MultiCore" in t and "cannot start from memory" in t and "Start it now" not in t, "MultiCore cannot start from memory, only Try again is offered")
+    r.ok(re.search(r"TRXBK\w+\.CFW", t) is not None and "Reformat" not in t, "the page names the backup a person can run and no vendor's update file")
     return r.done()
 
 
@@ -358,7 +454,7 @@ def s7_control():
           page("cannot start from memory", "c64screen\n", "2_again"), A.flash, usb=[usb])
     t = r.log()
     r.ok("Start it now" not in t and "Try again" in t, "'Start it now' is not offered, 'Try again' is, and it tries again")
-    r.ok(re.search(r"TRXBK\w+\.BIN", t) is not None, "the page names the backup")
+    r.ok(re.search(r"TRXBK\w+\.CFW", t) is not None, "the page names the backup")
     return r.done()
 
 
@@ -437,9 +533,10 @@ def s12(kind):
 
 SCENARIOS = {
     "s1_default": s1_default, "s1_long": s1_long, "s1_other": s1_other, "s2_host": s2_host, "s3_other": s3_other, "s4_cancel": s4_cancel, "s6_noroom": s6_noroom, "s6_unplug": s6_unplug, "s6_copy": s6_copy, "s7_start": s7_start,
+    "s2_gpt": s2_gpt, "s6_gone": s6_gone, "s6_nomenu": s6_nomenu, "s6_norec": s6_norec, "s7_ours": s7_ours,
     "s7_control": s7_control, "s9_many": s9_many, "s10_update": s10_update, "s10_restore": s10_restore, "s12_usbkey": lambda: s12("usbkey"), "s12_joy": lambda: s12("joy"),
 }
-AFTER_S1 = ("s2_host", "s10_update", "s10_restore")
+AFTER_S1 = ("s2_host", "s7_ours", "s10_update", "s10_restore")
 
 
 def prepare():
@@ -467,7 +564,7 @@ def prepare():
     subprocess.check_call([sys.executable, "-I", os.path.join(ROOT, "tests", "hostapp", "t358_media.py"), "multipart", part, A.sd3, "fat:5C5C0111", "fat:5C5C0112", "fat:5C5C0113"], stdout=subprocess.DEVNULL)
     A.sdfull = image("sdfull", fill("sdfull", {UPD: rel, "ZZFILL.DAT": b"\x00" * (50 << 20)}), "64M", "5C5C0104")
     A.sdblock = image("sdblock", fill("sdblock", {"MultiCore/cores/amiga.cor/KEEP.TXT": b"a folder\n"}), "256M", "5C5C0105")
-    A.usbfail = image("usbfail", fill("usbfail", {"fail.ue2": A.pkgs + "/fail.ue2", "failmut.ue2": A.pkgs + "/failmut.ue2", os.path.basename(A.vendor110): A.vendor110}), "128M", "5C5C0106")
+    A.usbfail = image("usbfail", fill("usbfail", {"fail.ue2": A.pkgs + "/fail.ue2", "failmut.ue2": A.pkgs + "/failmut.ue2", "norec.ue2": A.pkgs + "/norec.ue2", os.path.basename(A.vendor110): A.vendor110}), "128M", "5C5C0106")
     A.usb40 = image("usb40", fill("usb40", dict({"core%02d.cor" % i: core("core%02d" % i, 40 + i) for i in range(1, 41)}, **{UPD: rel})), "256M", "5C5C0107")
 
 

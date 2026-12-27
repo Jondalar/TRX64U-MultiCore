@@ -17,9 +17,11 @@
 | Installer: `This file is for another board.` | The package has no host for the FPGA of the board. A release from 0.4.0 on holds the host for the XC7A50T and the XC7A100T, an older one only for the XC7A50T | Take a release from 0.4.0 on |
 | Installer: `This board has another flash chip:` or `This board has an unknown FPGA.` | Another board | Do not install. Nothing was written |
 | Installer: `This file is damaged:` | The file is damaged | Copy the file again. Compare it with `SHA256SUMS`. Nothing was written |
-| Installer: `No room for the backup on /...` or `No SD card and no USB stick found.` | No medium has room for the backup and the old firmware | Free space or insert a medium. Select **Try again** |
+| Installer: `Backup: no room on /...` or `No SD card and no USB stick found.` | No medium has room for the backup and the old firmware | Free space or insert a medium. Select **Try again** |
 | Installer: `The backup could not be written.` | The medium is not writable, is full or was pulled | Use a medium that is writable and has room. Nothing was written to the flash |
-| Installer: `Flash NOT complete:` | A part did not verify after three tries | **Do not switch off.** Select **Start it now** and run the original update file of your old firmware (2.5.2, 14.3a). Report the screen (15.4) |
+| Installer: `The medium that you chose is gone,` | The card or stick was pulled or changed after you chose it | Put it in and run the file again. Nothing was written |
+| Installer: `The boot menu could not be written.` on the last page | The flash drive or the medium of the settings took no file | The menu comes up. Add the cores there (3.3) |
+| Installer: `Flash NOT complete:` | A part did not verify after three tries | **Do not switch off.** Select **Start it now** and run what the page names: the original update file of your old firmware, or over MultiCore the same file again (2.5.2, 14.3a). Report the screen (15.4) |
 | Installer: `Cancelled` and `Nothing was written.` | RUN/STOP or the menu button on a question, or **Cancel** on the summary, which is preselected | Nothing changed. Run the installer again when you want it (2.4) |
 | Installer, over MultiCore: `No room for the backup` | No medium has room for the backup of the flash | Insert a medium with room. Select **Try again** (2.4.10) |
 | Menu: `No auto core is set`, `Auto core: file missing`, `Auto core: file changed (press R to check it)`, `Auto core: refused (see its badge)` | The rules 6 to 9 (under `Last` the notes begin `Last core:`) of the boot behaviour (4.7.2); with `Last`: `Last core: none yet or no longer in the menu` | Set the auto entry (7.2). Plug in the medium. Press **R** (4.4.2) |

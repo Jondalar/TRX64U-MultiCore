@@ -99,16 +99,17 @@ Nothing is written, neither to the flash nor to a medium, before you select **In
 | Page | Question | Answers (the first is preselected) |
 |---|---|---|
 | **Install Medium** | Where the backup and the cores go. Each SD card, USB stick or partition with room for the backup is a row with its free space. The name of the selected drive stands at the left | The medium that holds the `.ue2` is preselected. With one medium the page is not shown |
-| **Settings** | Where the host keeps its own settings (8.19) | `Flash`: the board's own drive. The medium: the folder `/MultiCore/trx` on it |
+| **Settings** | Where the host keeps its own settings (8.19) | `Flash (built in)`: the board's own drive. `/USB0/MultiCore` (the name of your medium; `MultiCore folder` on a medium with partitions): the folder of the installation, in `trx`. Not shown for a medium without a volume serial number, a stick with a GPT partition table for example: the settings then go to the flash |
 | **Power On** | What starts when you switch the machine on | `Old firmware`: as before; hold **C=** for the boot menu. `Boot menu`: the boot menu every time. You can change this later (8.2) |
 | **Cores** | Copy the cores found beside the `.ue2`? Not shown when there are none | `Yes`, `No` |
 
-The settings of your old firmware are not touched. They are in the backup.
+The settings of your old firmware are not touched. They are in the backup. The page **Settings** says so too.
 
 If no medium has room, the page says how much is needed and how much is free: insert another medium and select **Try again**. If the old firmware cannot be packed as a core, or if the folder of the `.ue2`
-cannot be read to its end or holds more than 256 files, the installer says so and asks whether to go on.
+cannot be read to its end, holds more than 256 files or holds files whose names have more than 63 letters, the installer says so and asks whether to go on.
 
 2.4.4 The summary shows the medium, what goes there, and what starts at power-on. **Cancel** is selected. To install, press cursor right (**Install**) and RETURN.
+Leave the medium in its place. If it is gone when the work starts, or another one is in its place, the page `The medium that you chose is gone,` comes and nothing is written: put it in and run the file again.
 
 ![The summary](img/installer-ready.png)
 
@@ -135,9 +136,9 @@ the `.cor` is the vendor and the version of the old firmware without dots (for e
 installer cannot read the version, the name is `backup<date>.cor` (`backup20261113.cor`; `backup.cor` with no date) and the entry shows `Backup <date>`. `nnn` counts up from 000, so a new backup never replaces an older one. After each file the installer reads it back and compares it.
 
 2.4.8 It writes the boot menu where you put the settings: `menu.cfg` with the old firmware first (the default) and one entry for every copied core, up to 256 entries, and `boot.cfg` with the choice of **Power On** (8.9). An old `boot.cfg` is kept as
-`boot.cfg.bak`. If they cannot be written, the installer says why and asks whether to go on; you can add the cores in the menu later.
+`boot.cfg.bak`, an old `menu.cfg` with another list as `menu.bak`. If they cannot be written, the installer says why and asks whether to go on. The next power-on then brings the MultiCore menu, whatever you chose on the page **Power On**; add the cores there (3.3).
 
-2.4.9 If the backup cannot be written, the page **Not installed** says why. Nothing is written to the flash. No backup, no installation.
+2.4.9 If the backup cannot be written, the page **Not installed** says why, for example `DISK IS FULL` or `WRITE PROTECTED` and the file. Nothing is written to the flash. No backup, no installation.
 
 2.4.10 If the installed firmware is ours, the installer has one page before the work, **Ready to update**: it copies no core and does not touch the boot menu. It makes the backup (`TRXBK_<date>_nnn.BIN` and `.CFW`) in the root of the first medium that has room.
 If no medium has room, it says so and offers **Try again** and **Cancel**. A firmware is ours when its bitstream carries the stamp and its application in the flash holds the word `TRX64`.
@@ -180,9 +181,11 @@ All files of a release may lie in one folder as they are on the release page. On
 
 *Figure 2-4. A part of the flash could not be written.*
 
-**Try again** writes the part once more. If the old firmware cannot start from memory, the page says so, names the backup and offers only **Try again**: go on with chapter 14. Report the screen (15.4).
+If the flash held MultiCore before, the page says `MultiCore starts` instead: run this file again then, or the backup `.CFW` that the page names. No vendor's update file is needed.
 
-2.5.3 At the end the installer shows **Installed** (or **Updated**, **Restored**), what the next power-on brings, and switches the board off after five seconds.
+**Try again** writes the part once more. If the old firmware (or MultiCore) cannot start from memory, the page says so, names the backup and offers only **Try again**: go on with chapter 14. Report the screen (15.4).
+
+2.5.3 At the end the installer shows **Installed** (or **Updated**, **Restored**), what the next power-on brings, and switches the board off after five seconds. If something is not complete, yellow lines say what, and the page stays for 20 seconds. `The recovery program is missing.` (14.5): the board works; the MultiCore menu writes the program at its next start.
 
 ![Installed](img/installer-done.png)
 

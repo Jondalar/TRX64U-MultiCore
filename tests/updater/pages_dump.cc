@@ -52,6 +52,12 @@ int main()
     pg_bar(100, 280);                                       // never back
     page("bar at 207 of 280");
     if (code[16][3 + 25] != PG_TIP_A + 7) { fprintf(stderr, "FAIL: the bar is not at 207 pixels\n"); fails++; }
+    const char *t2[] = { "Where MultiCore", "keeps its own settings.", "The old firmware's settings are not", "touched. The backup has them too." }, *a4[] = { "Flash (built in)", "MultiCore folder" };
+    pg_question("Settings", t2, 4, a4, 2, 1); page("settings, a partition");
+    // a failed flash step over an installed MultiCore whose application is still in the memory (flash_failed, ours): no emulator run gets here
+    const char *a5[] = { "Start it now", "Try again" };
+    pg_head(PG_YELLOW, "Flash NOT complete: application"); pg_row(1, PG_YELLOW, "Do not switch off! MultiCore starts"); pg_row(2, PG_GREY, "from memory. Run this file again");
+    pg_row(3, PG_GREY, "then, or the backup"); pg_row(4, PG_GREY, "TRXBK_20261227_000.CFW."); pg_pair(5, PG_X, a5, 2, 0); page("flash failed over MultiCore");
     pg_step(9, 9); pg_bar(1, 1); pg_head(PG_WHITE, "Installed"); page("full");
     fprintf(stderr, "pages_dump: %d FAIL\n", fails);
     return fails != 0;

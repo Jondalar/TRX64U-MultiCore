@@ -6,6 +6,7 @@
 #   rel        the package of a release, as people get it (no --emu-test: ue2emu's C64U has the board's flash chip): the installer of the pictures and of play_installer.sh
 #   emu        the same as an --emu-test build (it says when it asks the ESP32 for a reboot)
 #   fail       emu with TRX_FLASH_FAIL=1: the application cannot be written; failmut also flips a bit of the old firmware's copy in the RAM (TRX_RAM_MUTANT=1)
+#   norec      emu with TRX_FLASH_FAIL=2: the recovery program cannot be written
 #   r_full r_cut1 r_cut2 r_cut3 r_mut1..r_mut4   emu_t265_record.sh, from the fixture
 #   tester     a package whose application is not the host
 set -euo pipefail
@@ -27,6 +28,7 @@ cp "$ROOT/vendor/gideon/target/u64ii/riscv/update_trx/result/update.elf" "$out/r
 one emu --emu-test "${REAL[@]}"
 TRX_FLASH_FAIL=1 one fail --emu-test "${REAL[@]}"
 TRX_FLASH_FAIL=1 TRX_RAM_MUTANT=1 one failmut --emu-test "${REAL[@]}"
+TRX_FLASH_FAIL=2 one norec --emu-test "${REAL[@]}"
 one r_full "${FIX[@]}"
 for c in 1 2 3; do TRX_GUARD_CUT=$c one r_cut$c "${FIX[@]}"; done
 for m in 1 2; do TRX_GUARD_MUTANT=$m one r_mut$m "${FIX[@]}"; done
