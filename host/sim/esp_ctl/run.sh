@@ -16,6 +16,7 @@ t=$root/host/top.v; u=$root/host/ultimate_sys.vhd; x=$root/host/pins.xdc
 wiring() { # top ultimate_sys xdc
   grep -q 'assign WIFI_BOOT = esp_oe ? esp_boot_o : 1.bz;' "$1" && grep -q 'assign WIFI_DIS  = esp_oe ? esp_dis_o  : 1.bz;' "$1" &&
   grep -q '\.boot_i(wifi_boot_u), \.enable_i(wifi_enable_u)' "$1" && grep -q '\.wifi_boot(wifi_boot_u), \.wifi_enable(wifi_enable_u)' "$1" &&
+  grep -q 'assign WIFI_TXD = esp_quiet\[26\] & wifi_txd_u;' "$1" && grep -q '\.wifi_txd(wifi_txd_u)' "$1" &&  # T290 D11
   grep -q '\.esp_re(esp_re)' "$1" && grep -q 'output wire       WIFI_BOOT, WIFI_DIS' "$1" &&
   grep -q 'boot        => wifi_boot,' "$2" && grep -q 'enable      => wifi_enable,' "$2" &&
   grep -q 'a(23 downto 4) = X"06091" then' "$2" && grep -q 'region <= r_esp;' "$2" && grep -q 'fixed_data <= esp_rdata;' "$2" &&

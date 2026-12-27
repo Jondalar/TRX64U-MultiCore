@@ -227,7 +227,7 @@ cc_block test_webui t_test_webui
 t_test_hostcore() {
   c++ -std=gnu++11 -Wall -Wextra -I"$H" -I"$HB" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64" -o "$T/test_hostcore" "$ROOT/tests/hostapp/test_hostcore.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" \
     "$H/host_core.cc" "$H/host_core_nd.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
-  "$T/test_hostcore"
+  "$T/test_hostcore" "$T/large.cor"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_hostcore t_test_hostcore

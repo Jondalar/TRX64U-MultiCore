@@ -306,6 +306,7 @@ void hc_entry_origin(int i, int origin);                 // a large .cor's icon 
 bool hc_startable(int i);                                // an entry the lazy reader has not reached yet starts too: the start verifies and refuses by itself
 int hc_in_menu(const char *path);                        // the index of the entry with that path, -1
 bool hc_is_full(const char *path);                       // a .cfw, or a .cor that is a LARGE core (the full-firmware way)
+bool hc_probe_unread(void);                              // the last hc_probe_state found the file and could not read it: at power-on the card may still be coming up
 void hc_probe_state(int i);                              // (a) size and mtime of the directory entry, (b) the package header: the state. No part is hashed, no medium is listed.
 void hc_lazy_reset(void);                                // every entry is unknown again (a move, a removal, a late boot.cfg)
 void hc_lazy_mark(int i);                                // entry i is read again, its old state stays until the new one is in
