@@ -33,7 +33,7 @@ class EntryNamesTest(unittest.TestCase):
         try:
             plan = os.path.join(self.tmp, "plan.json")
             open(plan, "w").write('{"version": 1}')
-            env = {"PATH": os.environ["PATH"], "PLAN_JSON_FILE": plan, "WORK_ORDER_OUT": os.path.join(self.tmp, "wo.json"), "ORDER_KEYS": self.keys, "ORDER_IMPORTS": self.imports,
+            env = {"PATH": os.environ["PATH"], "PLAN_JSON_FILE": plan, "VIVADO_HOST": "builder", "WORK_ORDER_OUT": os.path.join(self.tmp, "wo.json"), "ORDER_KEYS": self.keys, "ORDER_IMPORTS": self.imports,
                    "MC_BUILDS_REPO": gh.repo, "BUILDS_API": gh.base, "ORDER_SHA": "a" * 40, "ENTRY_NAMES_OUT": self.out}
             r = subprocess.run([sys.executable, os.path.join(HERE, "order.py")], env=env, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
