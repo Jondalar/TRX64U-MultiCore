@@ -88,7 +88,14 @@ Nothing is out silently. Items the source core does not have and this spec leave
 
 ## §5 Decisions taken while building
 
-(empty)
+- **2026-12-27, first board test of 0.1.0 (Elrondo46, told by Alex): the core cannot be used from its input.** Reproduced in simulation with the real ROMs: a key with SHIFT was sent only when
+  it was held longer than the 100 ms the SHIFT went out, and the SHIFT then stuck to the next key. The benches had checked the key path only against our own tables.
+- **D16 (Claude) Every press is sent whole:** `exelvision_kbd.v` finds the press (table and modifiers are read when the key goes down), `exelvision_keys.v` sends the modifier and its release, then
+  the key and its release, from a queue of eight. A modifier alone is sent when it is let go without a key.
+- **D17 (Claude) SHIFT + digit on the C64 keyboard types what the C64's key says** (`"` on 2), like the other punctuation. The EXL's own signs of these keys: tap SHIFT, then the digit.
+  e-grave and a-grave were missing in the table.
+- **S6:** `sim/type/run.sh` types on both keyboards against the person's ROMs and reads what the 7041 hands to the 7020: ALL PASS 12-27 (short, overlapping and long presses).
+- **D18 (Alex, 12-27, translated: "Yes please")** the public repository `trx64-mc/exelvision`, built on Hetzner. Version 0.1.1, SDK 0.9.0, both FPGA parts, no pre-release from a push.
 
 ---
 ## Feasible, with one condition (research 2026-12-22)
