@@ -852,14 +852,15 @@ t_test_romimport() {
 }
 cc_block test_romimport t_test_romimport
 
-# T358 part B (S7, S12, S13, S15): MultiCore's folder and settings to another place, the power cut after every write. Persistence, so with controls: seven changed copies of mcmove.cc must fail.
+# T358 part B (S7, S12, S13, S15): MultiCore's folder and settings to another place, the power cut after every write. Persistence, so with controls: ten changed copies of mcmove.cc must fail.
 t_test_mcmove() {
   local src="$ROOT/tests/hostapp/test_mcmove.cc" one
   mcm_build() { c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$1" "$src" "$2" "$HB/fileops.cc" "$HB/bootcfg.cc" "$HB/configlist.cc" "$T/sha256.o" 2>&1; }
   mcm_build "$T/test_mcmove" "$H/mcmove.cc" && "$T/test_mcmove" || return 1
-  local -a M=('s/return same && off == n;/return true;/' 's/if (!journal_write(e, \*pl))/if (false)/' 's/ok = fix_settings(e, j.settings/ok = true || fix_settings(e, j.settings/'
-              's/|| !is_there(\*d.e->fs, n) ||/||/' 's/if (!pointer_names(e, j.to) \&\& !write_pointer/if (false \&\& !write_pointer/' 's/mc_path(pl->to, MC_COPYING, c.to/mc_path(pl->to, "cores", c.to/'
-              's/ok = ok \&\& e->fs->remove(dst);/;/')
+  local -a M=('s/return same && off == n;/return true;/' 's/if (!pl->again \&\& !journal_write(e, \*pl))/if (false)/' 's/ok = fix_settings(e, j.settings/ok = true || fix_settings(e, j.settings/'
+              's/|| !d.e->fs->stat(n, \&b) || b.dir ||/||/' 's/if (!pointer_names(e, j.to) \&\& !write_pointer/if (false \&\& !write_pointer/' 's/mc_path(pl->to, MC_COPYING, c.to/mc_path(pl->to, "cores", c.to/'
+              's/ok = ok \&\& d > 0 \&\& e->fs->remove(dst);/;/'
+              's/|| !seen_same(d.pl, path, a) ||/||/' 's/if (!have \&\& !del \&\& !cfgswap_absent(e->fs, src))/if (false)/' 's/if (n < 0) {/if (false) {/')
   for one in "${!M[@]}"; do
     sed "${M[$one]}" "$H/mcmove.cc" > "$T/mcmove_m$one.cc"
     cmp -s "$T/mcmove_m$one.cc" "$H/mcmove.cc" && { echo "FAIL control $one changed nothing"; return 1; }

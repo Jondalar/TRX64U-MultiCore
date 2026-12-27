@@ -33,7 +33,7 @@ struct H { string p; size_t at; bool w; };
 struct Fs : FoFs {
     bool stat(const char *p, FoStat *st) { if (dead || (bad_stat.size() && !strcasecmp(p, bad_stat.c_str()))) { return false; } Files::iterator i = F.find(p); if (i == F.end()) { return false; } st->dir = i->second.dir; st->size = i->second.d.size(); st->mtime = i->second.mtime; return true; }
     uint64_t max_file(const char *) { return most; }
-    int dir_entries(const char *p) { if (dead || !F.count(p) || !F[p].dir || (bad_dir.size() && !strcasecmp(p, bad_dir.c_str()))) { return -1; } int n = 0; for (Files::iterator i = F.begin(); i != F.end(); ++i) { n += !strcasecmp(up(i->first).c_str(), p); } return n; }
+    int dir_entries(const char *p) { if (dead || !F.count(p) || !F[p].dir || (bad_dir.size() && !strcasecmp(p, bad_dir.c_str())) || (bad_stat.size() && !strcasecmp(p, up(bad_stat).c_str()))) { return -1; } /* a stat reads the same sectors as the listing: one that breaks breaks both */ int n = 0; for (Files::iterator i = F.begin(); i != F.end(); ++i) { n += !strcasecmp(up(i->first).c_str(), p); } return n; }
     bool free_bytes(const char *p, uint64_t *b) { *b = room; return p[0] == '/'; }
     bool same_volume(const char *a, const char *b) { return setloc_volume_len(a + 1) == setloc_volume_len(b + 1) && !strncasecmp(a, b, (size_t)setloc_volume_len(a + 1) + 1); }
     void *open_read(const char *p) { if (dead || !F.count(p) || F[p].dir) { return 0; } H *h = new H; h->p = p; h->at = 0; h->w = false; return h; }
@@ -95,6 +95,7 @@ static int page(const char *path, const char *after, bool after_dir, HostPageEnt
 }
 bool hostfs_stat(const char *p, uint32_t *size, uint32_t *mtime) { if (!F.count(p) || F[p].dir) { return false; } *size = (uint32_t)F[p].d.size(); *mtime = F[p].mtime; return true; }
 
+static uint32_t waited;
 static uint8_t buf[512];
 static McEnv env() { McEnv e = { &fs, page, &io, vols, 0, buf, sizeof(buf), 0, 0 }; return e; }
 static const char *CORES[] = { "amiga", "c64", "nes" };
@@ -301,6 +302,82 @@ int main()
     start();
     mc_delete_old(env(), &pl);
     CHECK(pl.kept == 1 && F.count("/SD/cores/late.cor") && !F.count("/SD/cores/nes.cor"));
+
+    where = "a file that changed after the copy stays";
+    world("", true);
+    CHECK(go(MCW_ALL, "/USB0/MultiCore", &pl));
+    F["/SD/cores/nes.cor"].mtime = ++now_t;                 // the same length, another date
+    file("/SD/trx/host.cfg", "newer");
+    mc_delete_old(env(), &pl);
+    CHECK(pl.kept == 2 && F.count("/SD/cores/nes.cor") && F.count("/SD/trx/host.cfg") && !F.count("/SD/cores/c64.cor"));
+
+    where = "a folder that breaks in the middle";
+    world("", false);
+    bad_dir = "/SD/cores/c64";
+    CHECK(!go(MCW_ALL, "/USB0/MultiCore", &pl) && strstr(pl.err, "end") && !F.count("/USB0/MultiCore/cores"));
+    CHECK(!go(MCW_ALL, "/SD/MultiCore", &pl) && F.count("/SD/cores/c64.cor"));
+    bad_dir = "";
+    CHECK(go(MCW_ALL, "/USB0/MultiCore", &pl));
+    bad_dir = "/SD/cores/c64";
+    mc_delete_old(env(), &pl);
+    CHECK(F.count("/SD/cores/c64"));
+    bad_dir = "";
+
+    where = "a settings file whose stat fails";
+    world("", true);
+    bad_stat = SetPath(SETF_HOST_CFG).path;
+    CHECK(!go(MCW_TO_FLASH, 0, &pl) && !go(MCW_ALL, "/USB0/MultiCore", &pl));
+    bad_stat = "";
+    start();
+    whole("stat failed");
+    CHECK(!strcmp(SetPath(SETF_HOST_CFG).dir, "/SD/trx"));
+
+    where = "a path too long after a rename";
+    world("", false);
+    file("/SD/cores/c64/" + string(90, 'x') + "/" + string(60, 'y') + ".d64", "d");
+    CHECK(!go(MCW_ALL, "/SD/0123456789012345678901234567890123456789", &pl) && strstr(pl.err, "yyy") && F.count("/SD/cores/nes.cor") && !F.count("/Flash/trx/settings.move"));
+
+    where = "a file too large for the medium";
+    world("", false);
+    most = 1000;
+    CHECK(!go(MCW_ALL, "/USB0/MultiCore", &pl) && strstr(pl.err, "Too large") && !F.count("/USB0/MultiCore"));
+    CHECK(go(MCW_ALL, "/SD/MultiCore", &pl));               // a rename copies nothing
+    most = ~(uint64_t)0;
+
+    where = "settings of another board";
+    world("", false);
+    file("/SD/trx/host.cfg", "another board");
+    CHECK(mc_plan(env(), MCW_TO_FOLDER, at("/SD"), at("/SD"), &pl) && pl.over);
+
+    where = "a person's cores.new";
+    world("", false);
+    file("/USB0/MultiCore/cores.new/mine.txt", "mine");
+    CHECK(!go(MCW_ALL, "/USB0/MultiCore", &pl) && F["/USB0/MultiCore/cores.new/mine.txt"].d == "mine");
+
+    where = "the rename worked, the pointer did not";
+    world("", false);
+    bad_file = "settings.new";
+    CHECK(!go(MCW_ALL, "/SD/MultiCore", &pl) && pl.begun && !pl.switched && strstr(pl.err, "next start"));
+    bad_file = "";
+    start();
+    CHECK(!F.count("/Flash/trx/settings.move") && F.count("/SD/MultiCore/cores/nes.cor"));
+
+    where = "an unfinished copy";
+    world("", false);
+    left_ops = 12;
+    CHECK(!go(MCW_ALL, "/USB0/MultiCore", &pl));
+    dead = false; left_ops = -1;
+    McPlace un;
+    const SetVolume stick = V[1];
+    V.pop_back();
+    waited = 0;
+    McEnv we = env();
+    we.wait_ms = [](uint32_t ms) { waited += ms; };
+    CHECK(mc_resume(we) == 2 && waited == 0 && mc_unfinished(env(), &un) == -1);
+    V.push_back(stick);
+    CHECK(mc_unfinished(env(), &un) == 1 && !strcmp(un.vol, "USB0") && F.count("/USB0/MultiCore/cores.new"));
+    CHECK(mc_drop_copy(env()) && !F.count("/USB0/MultiCore/cores.new") && !mc_unfinished(env(), &un));
+    whole("the copy removed");
 
     where = "twins";
     world("", false);

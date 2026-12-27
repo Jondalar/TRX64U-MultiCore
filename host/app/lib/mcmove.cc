@@ -447,11 +447,18 @@ struct Journal {
     McPlace from, to;
 };
 
-// `named`: the copy is complete and gets (or has) the name cores, so a folder of that name at the new place is this move's own
-bool journal_write(const McEnv &e, const McPlan &pl, bool named)
+// Written once for a move and never again: a cut in the middle of a second write would lose it
+bool named_gone(const McEnv &e)
 {
+    return !e.io->exists(SETLOC_FLASH_TRX "/" MC_NAMED) || e.io->remove(SETLOC_FLASH_TRX "/" MC_NAMED);
+}
+bool journal_write(const McEnv &e, const McPlan &pl)
+{
+    if (!named_gone(e)) {                                               // of a move before this one
+        return false;
+    }
     char b[420], t[440];
-    int n = snprintf(b, sizeof(b), "kind=%s\nsettings=%d\nnamed=%d\nfrom=%08X/%s%s\nto=%08X/%s%s\n", pl.rename ? "rename" : "copy", pl.settings_after ? 1 : 0, named ? 1 : 0, (unsigned)pl.from.serial, pl.from.vol, pl.from.folder,
+    int n = snprintf(b, sizeof(b), "kind=%s\nsettings=%d\nfrom=%08X/%s%s\nto=%08X/%s%s\n", pl.rename ? "rename" : "copy", pl.settings_after ? 1 : 0, (unsigned)pl.from.serial, pl.from.vol, pl.from.folder,
                      (unsigned)pl.to.serial, pl.to.vol, pl.to.folder);
     n = n < (int)sizeof(b) ? setloc_pointer_seal(b, n, t, (int)sizeof(t)) : -1;
     return n > 0 && e.io->write(SETLOC_FLASH_TRX, MC_JOURNAL, t, n);
@@ -503,7 +510,8 @@ int journal_read(const McEnv &e, Journal *j, bool *bad)
         return -1;
     }
     bool f = false, o = false;
-    j->rename = j->settings = j->named = false;
+    j->rename = j->settings = false;
+    j->named = e.io->exists(SETLOC_FLASH_TRX "/" MC_NAMED);
     memset(&j->from, 0, sizeof(j->from));
     memset(&j->to, 0, sizeof(j->to));
     for (int i = 0; i < bl;) {
@@ -513,7 +521,6 @@ int journal_read(const McEnv &e, Journal *j, bool *bad)
         while (en < bl && t[en] != '\n') { en++; }
         if (setloc_line_value(t + i, en - i, "kind=", &v, &vl)) { j->rename = vl == 6; }
         else if (setloc_line_value(t + i, en - i, "settings=", &v, &vl)) { j->settings = vl == 1 && *v == '1'; }
-        else if (setloc_line_value(t + i, en - i, "named=", &v, &vl)) { j->named = vl == 1 && *v == '1'; }
         else if (setloc_line_value(t + i, en - i, "from=", &v, &vl)) { f = journal_place(e, v, vl, &j->from); }
         else if (setloc_line_value(t + i, en - i, "to=", &v, &vl)) { o = journal_place(e, v, vl, &j->to); }
         i = en + 1;
@@ -525,6 +532,7 @@ void journal_gone(const McEnv &e)
     if (e.io->exists(SETLOC_FLASH_TRX "/" MC_JOURNAL)) {
         e.io->remove(SETLOC_FLASH_TRX "/" MC_JOURNAL);
     }
+    named_gone(e);
 }
 bool same_place(const McPlace &a, const McPlace &b) { return !strcasecmp(a.vol, b.vol) && !strcasecmp(a.folder, b.folder); }
 
@@ -1037,7 +1045,7 @@ bool mc_run(const McEnv &e, McPlan *pl)
         pl->switched = write_pointer(e, pl->to, pl->settings_after, &why);
         return pl->switched || fail(pl, why);
     }
-    if (!journal_write(e, *pl, pl->again)) {
+    if (!pl->again && !journal_write(e, *pl)) {
         return fail(pl, "The flash drive cannot be written. Nothing was moved.");
     }
     if (!make_folders(*e.fs, pl->to)) {
@@ -1059,7 +1067,7 @@ bool mc_run(const McEnv &e, McPlan *pl)
             }
             return fail(pl, "The folder at the new place cannot be used.");
         }
-        if (pl->again && !journal_write(e, *pl, false)) {               // nothing of this move has the name cores now
+        if (pl->again && !named_gone(e)) {               // nothing of this move has the name cores now
             return fail(pl, "The flash drive cannot be written. Nothing was moved.");
         }
         if (!is_there(*e.fs, c.to) && !e.fs->make_dir(c.to)) {
@@ -1078,7 +1086,7 @@ bool mc_run(const McEnv &e, McPlan *pl)
             }
             return c.stopped ? fail(pl, "Stopped. Everything is as it was.") : pl->err[0] ? false : fail(pl, "The cores folder could not be read to its end.");
         }
-        if (!journal_write(e, *pl, true) || !e.fs->rename(c.to, b)) {
+        if (!e.io->write(SETLOC_FLASH_TRX, MC_NAMED, "1\n", 2) || !e.fs->rename(c.to, b)) {
             return fail(pl, "The copied folder could not get its name.");
         }
     } else if (is_there(*e.fs, b)) {
@@ -1102,7 +1110,6 @@ bool mc_run(const McEnv &e, McPlan *pl)
     }
     pl->begun = pl->rename;
     Journal j;
-    j.named = true;
     j.rename = pl->rename;
     j.settings = pl->settings_after;
     j.from = pl->from;

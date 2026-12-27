@@ -11,6 +11,7 @@
 #include "setloc.h"
 
 #define MC_JOURNAL  "settings.move"            // in SETLOC_FLASH_TRX, beside the pointer
+#define MC_NAMED    "settings.moved"           // beside it: the copy is complete and gets (or has) the name cores, so a folder of that name at the new place is this move's own
 #define MC_COPYING  "cores.new"                // the cores folder of a copy until it is complete: no search finds it by this name
 #define MC_FOLDER   "/MultiCore"               // D12: the one folder of a new layout
 
