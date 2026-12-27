@@ -13,7 +13,7 @@ name: Pipeline
 # (scratch/nightly/**) whose head commit carries a marker; this pipeline ignores those branches (the tier-3 workflow sims-long is gone: no bench is left in tier 3, T284).
 on:
   push:
-    branches: ['**', '!scratch/nightly/**']
+    branches: ['**', '!scratch/nightly/**', '!dev/**']     # dev/**: the dev loop (dev.yml, T278 D13)
     tags: ['v*']
     paths-ignore:
       - '**.md'
