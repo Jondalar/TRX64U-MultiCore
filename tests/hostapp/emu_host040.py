@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """The host features of 0.4.0 in ue2emu, walked with the board's keys, with the web page beside it: T372 (cursor on the core started last, CLR/HOME, Check all cores), T373 (ROM import),
-T374 (the makers' firmware in F5) and T358 part B (S7, S12, S13, S15: the MultiCore folder moved, renamed, named; a power cut in the copy).
+T374 (the makers' firmware in F5) and T358 part B (S7, S12, S13, S15: the MultiCore folder moved, renamed, named; a power cut in the copy; S17: the question after an update).
 
-  tests/hostapp/emu_host040.py <images dir> <out dir> --kit=DIR --cors=DIR [--only=boot,check,roms,fw,tab3,damaged,moves] [--screens=480p60,720p60] [--no-page] [--no-net-fw]
+  tests/hostapp/emu_host040.py <images dir> <out dir> --kit=DIR --cors=DIR [--only=boot,check,roms,fw,tab3,damaged,moves,ask] [--old=ELF] [--screens=480p60,720p60] [--no-page] [--no-net-fw]
 
+--old: the released 0.3.9 as an emulator build (tag v0.3.9); part `ask` starts it once before the new host, so its flash is what an update finds (without it the host.cfg of 0.3.9 is written by hand).
 <images dir>: hostapp_emu.elf and registry.u2a of one build (tools/dev.sh riscv leaves the ELF in the builder's .dev-out/trxapps, tools/dev.sh emu copies both). --kit: ci/emu_kit.sh. --cors: a folder
 with released large cores that state their ROM needs (vc20, c264, pet, amiga, amiga1200 .cor); they are only copied into made-up media. The ROM files are made up (right name and size, no content). The
 firmware rows come from a made-up kept list; their file is the maker's own, downloaded by the emulated board as a person's board does (--no-net-fw leaves that out), and removed with <out>/work.
@@ -40,13 +41,15 @@ def row(name, ok, ev=""):
 
 class Emu(EW.Emu):
     """ue2emu with raw media (their content stays between two starts) instead of emu_web's one folder."""
+    FW = "hostapp_emu.elf"
+
     def __init__(self, tag, flash, media, screen):
         self.wport, self.cport, self.tag, self.tok, self.buf, self.c = EW.free_port(), EW.free_port(), tag, "", b"", None
         prof, self.logname, self.flash = os.path.join(W, "prof"), os.path.join(OUT, "emu-%s.log" % tag), flash
         if not os.path.isdir(prof):
             shutil.copytree(os.path.join(KIT, "profiles"), prof) if os.path.isdir(os.path.join(KIT, "profiles")) else os.makedirs(prof)
         os.makedirs(os.path.join(W, "cors"), exist_ok=True)
-        cmd = ["nice", "-n", "15", EW.EMU, "run", "--board", "c64u", "--caps", "24E40226", "--trx-io=on", "--icap", "--firmware", os.path.join(W, "hostapp_emu.elf"), "--roms", os.path.join(KIT, "roms"),
+        cmd = ["nice", "-n", "15", EW.EMU, "run", "--board", "c64u", "--caps", "24E40226", "--trx-io=on", "--icap", "--firmware", os.path.join(W, self.FW), "--roms", os.path.join(KIT, "roms"),
                "--flash", flash, "--headless", "--speed", "max", "--screen", screen, "--net", "user", "--hostfwd", "tcp:127.0.0.1:%d:80" % self.wport, "--control", "127.0.0.1:%d" % self.cport,
                "--max-seconds", "3000", "--cor-dir", os.path.join(W, "cors"), "--core-dir", prof] + media
         self.log = open(self.logname, "wb")
@@ -768,8 +771,137 @@ def f_moves(scr, page, fl0, im):
     b.end()
 
 
+def f_ask(scr, page, fl0):
+    """T358 D19, S17: after the update from 0.3.9 the host asks once whether the settings leave the flash: yes, no, and a board without a card (then at a later start with one)."""
+    s = scr + " T358 S17 "
+    d = os.path.join(W, scr + "-asksrc")
+    for n in ("vc20", "pet"):
+        os.makedirs(d + "/cores/%s/roms" % n)
+        shutil.copy(os.path.join(CORS, n + ".cor"), d + "/cores/")
+    card = mkimg(scr + "-ask", d, SD_SER, "64M")
+    os.makedirs(d + "/trx")
+    open(d + "/trx/host.cfg", "w").write("[Setup]\nWizard=none\n")
+    other = mkimg(scr + "-ask2", d, U0_SER, "64M")
+    old = os.path.join(W, scr + "-old.bin")
+    shutil.copy(os.path.join(KIT, "flash.bin"), old)
+    sh(FAT + ["section", old, "trx/host.cfg", "Setup", "Wizard=none", "Version=0.3.9"])
+    m = os.path.join(W, scr + "-ask-menu.cfg")
+    open(m, "w").write("countdown=0\ndirect=0\ndefault=0\n" + "".join("core=/SD/cores/%s.cor|Core %s|||0|0\n" % (n, n) for n in ("vc20", "pet")) + "end=1\n")
+    sh(FAT + ["put", old, "trx/menu.cfg", m])
+    sh(FAT + ["put", old, "boot.cfg", m])
+    if "--old" in OPT:
+        shutil.copy(OPT["--old"], os.path.join(W, "old.elf"))
+        Emu.FW = "old.elf"
+        sd = os.path.join(W, scr + "-old-sd.img")
+        subprocess.check_call(["cp", "-c", card, sd])
+        e = Emu(scr + "-ask-old", old, ["--sd", sd], scr)
+        up = e.wait_up(120)
+        e.ctl("wait 8000", 60)
+        e.png("%s-ask-0-old" % scr.split("p")[0])
+        e.ctl("wait 6000", 60)
+        e.stop()
+        Emu.FW = "hostapp_emu.elf"
+        row(s + "the released 0.3.9 ran on this flash", up and "Settings question" not in fl(old, "trx/host.cfg"), fl(old, "trx/host.cfg")[:200].replace("\n", " / "))
+    def board(tag, img, f, pg=False):
+        sd = img and os.path.join(W, "%s-%s-sd.img" % (scr, tag))
+        if sd and not os.path.exists(sd):
+            subprocess.check_call(["cp", "-c", img, sd])
+        return Board(tag, scr, f, ["--sd", sd] if sd else [], pg), sd
+    def new(tag):
+        f = os.path.join(W, "%s-%s.bin" % (scr, tag))
+        shutil.copy(old, f)
+        return f
+    t = lambda b: json.dumps(b.e.modal(), ensure_ascii=False)
+    cfg = lambda f: fl(f, "trx/host.cfg")
+
+    # yes
+    f = new("ask-yes")
+    b, sd = board("ask-yes", card, f, page)
+    a = t(b)
+    b.e.keys("return", "return")
+    time.sleep(1)
+    q = t(b)
+    b.pic("ask-1-question", True)
+    row(s + "yes: page 3 of 4, Leave selected", "Update 1/4" in a and "Update 3/4 - Your settings" in q and "SD card" in q and [r.get("focused", False) for r in b.e.modal().get("rows", [])][:2] == [False, True], q[:900])
+    b.e.keys("up")
+    b.pic("ask-2-yes-selected", True)
+    if b.pw:
+        b.pw.click("A", "button:has-text('OK (RETURN)')")                 # the page answers
+    else:
+        b.e.key("return", 0)
+    e = b.e.upto(["Keep the old copy", "Nothing was moved"], 120)
+    b.pic("ask-3-oldcopy", True)
+    b.e.keys("return")
+    e = b.e.upto(["Settings:", "Nothing was moved"], 60)
+    b.pic("ask-4-end", True)
+    time.sleep(6)
+    b.end()
+    tr = tree(sd)
+    row(s + "yes: the settings are on the card", "Settings: in that folder" in e and "/trx/host.cfg" in tr and "/trx/menu.cfg" in tr and "settings=multicore" in fl(f, "trx/settings.ptr"), e[:300])
+    b, sd = board("ask-yes", card, f)
+    b.e.ctl("wait 3000", 60)
+    b.pic("ask-5-next-start")
+    row(s + "yes: the next start reads them there and asks nothing", "settings on it" in "".join(mcstate(b)) and not b.e.modal() and len(b.e.js("GET", "/v1/web/menu")[1].get("entries", [])) == 2, "; ".join(mcstate(b))[:300])
+    b.tab(3)
+    b.pic("ask-6-f8")
+    b.end()
+
+    # no, by RETURN alone; settings of another board are on the card
+    f = new("ask-no")
+    b, sd = board("ask-no", other, f)
+    b.e.keys("return", "return")
+    time.sleep(1)
+    q = t(b)
+    b.pic("ask-no-1-replaced")
+    row(s + "no: settings that are there already are named", "are replaced" in q, q[:900])
+    b.e.keys("return")
+    b.pic("ask-no-2-done")
+    b.e.keys("return")
+    b.e.ctl("wait 3000", 60)
+    b.pic("ask-no-3-menu")
+    row(s + "no: remembered, nothing moved", not b.e.modal() and "Settings question=answered" in cfg(f) and fl(f, "trx/settings.ptr") == "NONE\n", "")
+    b.end()
+    b, sd = board("ask-no", other, f)
+    b.e.ctl("wait 4000", 60)
+    row(s + "no: the next start asks nothing and looks at nothing", not b.e.modal() and "settings question" not in b.e.text(), "")
+    b.end()
+
+    # no card
+    f = new("ask-nocard")
+    b, sd = board("ask-nocard", None, f)
+    a = t(b)
+    b.pic("ask-nocard-1")
+    b.e.keys("return", "return", "return")
+    b.e.ctl("wait 4000", 60)
+    b.pic("ask-nocard-2-menu")
+    row(s + "no card: three pages, no question, still open", "Update 1/3" in a and not b.e.modal() and "Settings question=open" in cfg(f) and "settings question" not in b.e.text(), a[:200])
+    b.end()
+    b, sd = board("ask-nocard", None, f)
+    b.e.ctl("wait 17000", 90)
+    row(s + "no card: the next start without one shows the menu, no medium is looked at", not b.e.modal() and "settings question" not in b.e.text(), "")
+    b.end()
+    b, sd = board("ask-later", card, f, page)
+    q = t(b)
+    b.pic("ask-later-1", True)
+    row(s + "a later start with a card asks, by itself", "Your settings" in q and "Update" not in q, q[:500])
+    b.e.keys("larrow")
+    b.e.ctl("wait 1500", 30)
+    row(s + "... and <- is a no", not b.e.modal() and "Settings question=answered" in cfg(f), "")
+    b.end()
+
+    # a new installation
+    f = os.path.join(W, scr + "-ask-new.bin")
+    shutil.copy(os.path.join(KIT, "flash.bin"), f)
+    b, sd = board("ask-new", card, f)
+    a = t(b)
+    b.e.keys("runstop")
+    b.e.ctl("wait 4000", 60)
+    row(s + "a new installation is not asked", "Setup 1/" in a and not b.e.modal() and "Settings question=answered" in cfg(f), a[:200])
+    b.end()
+
+
 def main():
-    only = OPT.get("--only", "boot,check,roms,fw,tab3,damaged,moves").split(",")
+    only = OPT.get("--only", "boot,check,roms,fw,tab3,damaged,moves,ask").split(",")
     shutil.copy(os.path.join(IMG, "hostapp_emu.elf"), os.path.join(W, "hostapp_emu.elf"))
     for m, k in (("TRXVSTAMP", "hostapp"), ("TRXHSTAMP", "host"), ("TRXBSTAMP", "bundle")):
         v = subprocess.check_output([os.path.join(ROOT, "ci", "version.sh"), k]).decode().strip()
@@ -810,6 +942,7 @@ def main():
         if page:
             part("roms", lambda: f_drop(scr, fl0))
         part("moves", lambda: f_moves(scr, page, fl0, im))
+        part("ask", lambda: f_ask(scr, page, fl0))
     bad = [r for r in REP if r.startswith("FAIL")]
     print("emu_host040: %d rows, %d FAIL" % (len(REP), len(bad)))
     if "--keep" not in OPT:

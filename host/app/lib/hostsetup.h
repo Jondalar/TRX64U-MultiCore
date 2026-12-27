@@ -18,6 +18,12 @@ bool hs_wizard_mark(void);
 // the write did not land.
 bool hs_wizard_mark_update(void);
 
+// T358 D19: host.cfg [Setup] Settings question - whether the host still has to ask once if the settings move from the flash to the MultiCore folder. An update opens it (hostsetup_board.cc,
+// where the update flow gets due), a new installation is never asked, an answer or a move of the settings in F8 closes it for good. False when host.cfg could not be read.
+bool hs_move_ask_due(void);
+// The question is answered. False when the write did not land: the caller tries again, else the next start asks again.
+bool hs_move_ask_done(void);
+
 // D7: the label of the item `item` of the host's store `section` (host.cfg [section]), as the file shows it; false when the host has no such choice item.
 bool hs_item_get(const char *section, const char *item, char *out, int cap);
 // Sets it to the value labelled `label` and writes host.cfg; false when the host has no such item or the item no such value.

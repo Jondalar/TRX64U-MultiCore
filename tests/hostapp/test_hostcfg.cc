@@ -362,6 +362,59 @@ int main()
         drop_host_stores(cm);
         printf("T299 D15.1 [Setup] Version: new file not an update; no Version, other version, other build stamp: update once; same version: nothing; update mark kept\n");
     }
+    // T358 D19: the question whether the settings leave the flash: an update of an installed host opens it, it stays open over the starts until the answer landed, and then no update opens it again;
+    // a new installation and an installed host with no update since are not asked
+    {
+        ConfigManager *cm = ConfigManager::getConfigManager();
+        read_err = 0;
+        auto boot = [&]() { drop_host_stores(cm); hostcfg_install(&memio); InitFunction::executeAll(); };
+        set_file("[Video]\nSystem=PAL 50 Hz\n\n[Setup]\nWizard=none\nVersion=0.3.9\n");
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(hs_wizard_occasion() == 2 && hs_move_ask_due() && has("Settings question=open"));
+        CHECK(hs_wizard_mark());
+        boot();
+        CHECK(!hs_wizard_due() && hs_move_ask_due());                    // not answered (no card): it can come at this start
+        write_err = 1;
+        CHECK(!hs_move_ask_done() && hs_move_ask_due());                 // not written: still open
+        write_err = 0;
+        CHECK(hs_move_ask_done() && !hs_move_ask_due() && has("Settings question=answered") && has("System=PAL 50 Hz"));
+        const int w0 = fwrites;
+        CHECK(hs_move_ask_done() && fwrites == w0);                      // no second write
+        boot();
+        CHECK(!hs_move_ask_due());
+        drop_host_stores(cm);
+        set_file("[Setup]\nWizard=none\nVersion=0.4.0-old\nSettings question=answered\n");      // the next update
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(hs_wizard_occasion() == 2 && !hs_move_ask_due());
+        drop_host_stores(cm);
+        set_file("[Setup]\nWizard=update\nVersion=" APP_VERSION_STRING "\n");                      // marked by the updater, the version the same: open, written with the mark
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(hs_move_ask_due() && hs_wizard_mark() && has("Settings question=open"));
+        drop_host_stores(cm);
+        set_file("[Setup]\nWizard=none\nVersion=" APP_VERSION_STRING "\n");
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(!hs_move_ask_due());
+        drop_host_stores(cm);
+        setloc_global().mc = SETM_SD;                                    // the settings are on the card already
+        setloc_global().settings_in_mc = true;
+        set_file("[Setup]\nWizard=none\nVersion=0.3.9\n");
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(hs_wizard_occasion() == 2 && !hs_move_ask_due());
+        setloc_global().mc = SETM_FLASH;
+        setloc_global().settings_in_mc = false;
+        drop_host_stores(cm);
+        flen = -1;                                                       // a new installation, and the update after it
+        hostcfg_install(&memio);
+        InitFunction::executeAll();
+        CHECK(hs_wizard_occasion() == 1 && !hs_move_ask_due() && has("Settings question=answered"));
+        drop_host_stores(cm);
+        printf("T358 D19 [Setup] Settings question: opened by an update, open until the answer landed, never again; not for a new installation or settings on a card\n");
+    }
     // review S1: a new installation whose host.cfg cannot be written: the mark does not land and says so (direct_phase then takes no first start), and the next
     // start is "new" again with no mark either - so the mark's answer, not the file, keeps the auto core starting
     {

@@ -3,6 +3,7 @@
 #include "host_core_flow_util.h"
 #include "host_core_job.h"
 #include "host_core.h"
+#include "host_core_wiz.h"
 #include "hostfs.h"
 #include "keyboard.h"
 #include "listwin.h"
@@ -200,6 +201,7 @@ private:
             gate.uploads_go();
         }
     }
+    bool asked() const { return !strncmp(arg, "settings", 8); }
     void question();
     void targets();
     const HcWifiEnv &we;
@@ -343,7 +345,7 @@ bool MoveJob::run()
             snprintf(pick.row[i], sizeof(pick.row[0]), "%s%s", place[i].vol, place[i].folder);
         }
         pick.n = nplace;
-        pick.begin(we, "Which MultiCore folder?", "The one you choose is moved and used.");
+        pick.begin(we, "Which MultiCore folder?", asked() ? "The settings move into the one you choose." : "The one you choose is moved and used.");
         HJ_SUB(pick);
         if (pick.result < 0) {
             return finish(false);
@@ -360,6 +362,10 @@ bool MoveJob::run()
             snprintf(to.folder, sizeof(to.folder), "%s", MC_FOLDER);        // D12: a new place is one folder
         }
         pl.what = MCW_ALL;
+        goto plan;
+    }
+    if (asked()) {
+        pl.what = MCW_TO_FOLDER;
         goto plan;
     }
     place_text(from, a, sizeof(a));
@@ -415,6 +421,9 @@ plan:
     if (!close_gate() || !mc_plan(me, pl.what, from, to, &pl)) {
         goto refused;
     }
+    if (asked() && nplace == 1 && (!pl.over || arg[8] == '+')) {         // D19: the page before this said it all
+        goto go;
+    }
     state = HCJ_ASKING;
     question();
     for (;;) {
@@ -426,6 +435,10 @@ plan:
             env.note(env.ctx, "Cancelled. Nothing was moved.", HCT_MUTED);
             return finish(false);
         }
+    }
+go:
+    if (gate.decided && (pl.what == MCW_TO_FOLDER || pl.what == MCW_TO_FLASH)) {
+        gate.decided();
     }
     state = HCJ_RUNNING;
     running = true;
@@ -498,6 +511,43 @@ refused:
 
 HcJob *hc_move_job(const HcFoEnv &fe, const HcWifiEnv &we, const HcMoveGate &gate, const char *arg) { return new MoveJob(fe, we, gate, arg); }
 bool hc_move_wants_folder(HcJob *j) { return ((MoveJob *)j)->browse; }
+
+bool hc_move_offer(HcMoveOffer *o)
+{
+    McEnv e;
+    McPlace p[4], left;
+    McPlan pl;
+    memset(o, 0, sizeof(*o));
+    if (setloc_medium() != SETM_FLASH) {
+        return false;
+    }
+    hc_move_env(&e);
+    const int n = mc_places(e, p, 4);
+    if (!n || mc_unfinished(e, &left)) {                                 // a cut move is F8's
+        return false;
+    }
+    int ok = 0;
+    for (int i = 0; i < n; i++) {
+        const bool can = mc_plan(e, MCW_TO_FOLDER, p[i], p[i], &pl);
+        printf("[host] settings question: %s%s: %s\n", p[i].vol, p[i].folder, can ? "can take the settings" : pl.err);
+        ok += can;
+        o->over = can && pl.over;
+        mc_plan_free(&pl);
+    }
+    o->several = n > 1;
+    o->over = o->over && n == 1;
+    o->card = !strncasecmp(p[0].vol, "SD", 2);
+    if (n == 1) {
+        char g[20];
+        setloc_size_text(p[0].mib, g, sizeof(g));
+        if (!o->card) {
+            snprintf(o->where, sizeof(o->where), "USB stick (%s, %s)", p[0].vol, g);
+        } else {
+            snprintf(o->where, sizeof(o->where), "SD card%s%s%s", p[0].vol[2] ? " (" : "", p[0].vol[2] ? p[0].vol + 3 : "", p[0].vol[2] ? ")" : "");
+        }
+    }
+    return ok > 0;
+}
 
 static void row_now(char *out, int n)
 {

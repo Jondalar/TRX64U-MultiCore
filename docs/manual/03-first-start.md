@@ -71,9 +71,16 @@ start after an update), `hand` (F8 > `Setup`); a file without it is for `new` an
 number; a step of type `tour` is only the tour. A file that does not parse runs the built-in steps; the note of page 1 names the line.
 
 3.2.8 The update flow is built in too; a file `/Flash/trx/updateFlow.toml` replaces it (its `occasion` is `update`). The host takes for each occasion
-the first of `wizardFlow.toml` and `updateFlow.toml` whose `occasion` names it, else its built-in flow. Its three pages are titled `Update <n>/3`: `What is new`; `ROMs`, which leads with the
+the first of `wizardFlow.toml` and `updateFlow.toml` whose `occasion` names it, else its built-in flow. Its pages are titled `Update <n>/3`: `What is new`; `ROMs`, which leads with the
 count from the live list (`3 ROM files are missing for VIC-20.`, or `No ROM file is missing.`); `Done`, which lists what this update changed on the machine (its `rows`), then, under
 `Changed in this run`, what you changed during the run, if anything.
+
+3.2.8a One page more, `Your settings`, comes before `Done` when your settings are in the flash and the SD card or a USB stick has a MultiCore folder (the titles then say `Update <n>/4`). It asks whether the boot menu, the settings and the saved passwords move into that folder. This spares the flash, and a power cut while saving cannot damage the boot menu any more. The card or stick must then stay in the board: without it the board starts with defaults and says so (8.19.3).
+
+- `Leave them in the flash` is selected. **RETURN** goes on, and the host does not ask again.
+- `Move them to the SD card` (or `USB stick`): **UP**, then **RETURN**. The move runs as in 8.20.3 and 8.20.4, and the board restarts.
+
+When settings are in that folder already, the page says that they are replaced. Without a card or stick the host does not ask; it asks at a later start that finds one, once. A new installation is not asked. F8, tab 3, `MultiCore folder` moves the settings at any time, and back (8.20).
 
 3.2.9 A tour shows the real menu. A small panel lies over the page; a frame in the colour of the `host` label marks the element the panel talks about (a
 row, a key of the key bar, an item of the rail, a row of F8). The title is `Setup <n>/<N> - <tour>`; inside the whole setup that is the only counter, the run's. A tour played by itself (8.11) has the tour's own title and shows its position at the right

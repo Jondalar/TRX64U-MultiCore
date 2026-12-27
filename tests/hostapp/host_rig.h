@@ -614,6 +614,9 @@ bool hs_wizard_mark(void) { g_rig_setup_due = false; g_rig_setup_marks++; return
 // T299 D15: the .txu install's mark belongs to host.cfg and the next real start; the rig counts it and leaves its own first-start flag alone (a .txu page of the
 // render bench made every later hostui_test_init open the update flow, which took the keys of T271's config page)
 int g_rig_update_marks;
+bool g_rig_moveq;                                        // T358 D19: the question about the settings, not due in the bench
+bool hs_move_ask_due(void) { return g_rig_moveq; }
+bool hs_move_ask_done(void) { g_rig_moveq = false; return true; }
 bool hs_wizard_mark_update(void) { g_rig_update_marks++; return true; }
 bool hs_item_get(const char *section, const char *item, char *out, int cap)
 {

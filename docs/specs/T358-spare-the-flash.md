@@ -46,6 +46,7 @@ Measured in the emulator, every erase command counted per 4 KiB sector, host 0.3
 | S9 | B | Auto start works with the settings on SD without delay, on USB after the stick is there, with a limit | emulator, board |
 | S10 | B | Every core, built with the new SDK, finds the picture, WiFi and menu settings wherever they lie; lint is red for a path of its own | emulator, lint |
 | S16 | A | The power goes while the host writes something it can make again (the rows of the menu): the menu and the settings are whole | unit test with cuts, mutants; emulator |
+| S17 | B | After an update the host asks once whether the settings leave the flash: yes moves them and restarts, no is kept, a board without a card is not asked and not marked; a new installation is not asked | unit test, emulator |
 | S11 | A, B | A person at the board: switch cores, restart, pull the card, put it back | board, Alex |
 
 ## §3 Decision
@@ -100,6 +101,19 @@ Measured in the emulator, every erase command counted per 4 KiB sector, host 0.3
   is erased and written in place. A power cut inside that write loses the chains or the names of every file in the sector, whichever file was being written.
   `/Flash/menu.rows` has a fixed size (76 KiB) and only its data sectors that differ are written. The saved picture of the menu (`menu.snap`, T146) is not written any more: since T331 every start
   shows the logo and nothing read it.
+- **D19 (part B, Alex, 2026-12-27).** After the update to 0.4.0 the host asks once: "move the settings to the card?". Asked between that and "only the row in F8, no question", Alex: "Yes, we do 1" (translated).
+  Before it he pointed out that the flash was meant to hold only the pointer (D2). So keeping menu and settings twice in the flash is not built: who moves them no longer has the weakness of D18.
+  - **When.** A page of the update flow before `Done`. It comes only when the settings are in the flash, a MultiCore folder exists, and the plan of the move (the same check F8 makes: room, readable, names what is
+    replaced) says yes. Otherwise nothing is asked and nothing is noted. A later start then asks with the same page by itself, while the untouched menu is at most 15 s old (a stick needs seconds to appear);
+    a key ends that chance until the next start, so no page opens under a person who works.
+  - **Cost.** The state is an item of `host.cfg` that is read anyway (`[Setup]` `Settings question`: none, open, answered). An update opens it. A new installation, and an update that finds the settings on
+    a medium, write "answered". With a state other than open a start pays one comparison. Open and no medium: the list of volumes in memory is counted twice a second for 15 s, no medium is read. A
+    medium is looked at once per start, after the menu is up. A board that starts a core at power-on is never held up: it asks when its menu comes.
+  - **Selected is "Leave them in the flash".** A person who only presses RETURN through the pages must not change anything: the move restarts the board, puts saved passwords on a medium that can be taken out, and
+    makes the card necessary at every start. Leaving costs nothing, F8 does the move any time.
+  - **No** is RETURN on that answer or **<-** on the page, and is kept for good. Ending the pages before this one is no answer. When the drive is busy (the recovery copy after an update is written in the
+    background), the answer is written as soon as it is free. **Yes** runs the job of F8 without asking a second time, but its own question still comes when there are several MultiCore folders, or when
+    settings at the new place have appeared since. A move of the settings started in F8 counts as an answer.
 
 ## §4 Not in it
 
@@ -220,6 +234,6 @@ With part A the wear is no longer a reason for either; what they would still giv
     | each later change of core | 0 | 23 (4) | 0 |
 
     The flow with 256 entries: 72 (37), 71 (37), 58 (29). A start of 0.4.0 on a drive of 0.3.9 removes `menu.snap` and makes `menu.rows` anew once: 12 (6).
-  - **Open (Alex).** Files a person changes (`menu.cfg`, `boot.state` at the start of another core, `host.cfg`) and F5's `registry.idx` and `tls.sessions` still go through the FAT and the folder, as in every
+  - **Decided 2026-12-27 (D19): not built, who moves the settings to the card is rid of it.** Files a person changes (`menu.cfg`, `boot.state` at the start of another core, `host.cfg`) and F5's `registry.idx` and `tls.sessions` still go through the FAT and the folder, as in every
     release so far: a cut inside one of those writes (expected 50 to 100 ms per sector, data sheet) can lose the drive's files. Ending that needs a place where a sector of the FAT or of a folder is written before it is
     erased, and a repair at the start; it takes room in the flash.

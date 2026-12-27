@@ -2163,6 +2163,27 @@ static bool wz_host_set(const char *section, const char *item, const char *label
     hc_picture_load_default(-1, -1);
     return true;
 }
+// T358 D19: the question whether the settings leave the flash
+static HcMoveOffer g_move_offer;
+static bool g_moveq_unsaved;                    // T358 D19: the answer is not on the drive yet (the background check of the flash holds it): move_ask_pass writes it again
+static bool wz_move_offer(void *, HcMoveOffer *o)
+{
+    const bool ok = hs_move_ask_due() && hc_move_offer(o);
+    g_move_offer = *o;
+    return ok;
+}
+static const char *wz_move_answer(void *, bool yes)
+{
+    if (!yes) {
+        g_moveq_unsaved = !hs_move_ask_done();
+        return 0;
+    }
+    if (const char *b = hc_fh_blocked()) {                       // as the row in F8
+        return b;
+    }
+    hc_ui_env().flow(hc_ui_env().ctx, HUF_MCMOVE, g_move_offer.over ? "settings+" : "settings", 0);
+    return 0;
+}
 static const HcWizEnv &wiz_env_ref(void)
 {
     static HcWizEnv env;
@@ -2174,6 +2195,8 @@ static const HcWizEnv &wiz_env_ref(void)
     env.log = wz_log;
     env.host_get = hs_item_get;
     env.host_set = wz_host_set;
+    env.move_offer = wz_move_offer;
+    env.move_answer = wz_move_answer;
     env.ctx = 0;
     return env;
 }
@@ -3975,7 +3998,8 @@ static bool uploads_stop(const char *) { return true; }
 static void uploads_go(void) { }
 #endif
 static bool move_uploads_stop(void) { return uploads_stop("The board moves the MultiCore folder now. The file was not kept: send it again afterwards."); }
-static const HcMoveGate move_gate = { move_uploads_stop, uploads_go, hostfs_hold };
+static void move_decided(void) { hs_move_ask_done(); }
+static const HcMoveGate move_gate = { move_uploads_stop, uploads_go, hostfs_hold, move_decided };
 static uint32_t g_power_t;                               // when the module took the command: the power goes about a second later; when it does not, web_hold_poll lets uploads in again
 static bool power_now(bool off, const char **why)
 {
@@ -6194,6 +6218,58 @@ static void start_boot_target(const char *origin)
     go(V_MENU);
 }
 
+// T358 D19: the question whether the settings leave the flash, when the update flow could not hold it: a stick that enumerates seconds after the menu, or a later start with a card. Asked only while
+// the menu of this start stands untouched, at most MOVEQ_MS after it (or after the update flow) came up. A board where nothing is due pays one comparison; one with no medium counts the volumes the
+// file manager lists already, twice a second; a medium is looked at once, when it came.
+#define MOVEQ_MS 15000
+static void move_ask_pass(int keys, uint32_t t)
+{
+    static bool on = true, begun, wiz;
+    static uint32_t t0, look, saved;
+    static int vols;
+    if (g_moveq_unsaved && t - saved > 2000) {
+        saved = t;
+        g_moveq_unsaved = !hs_move_ask_done();
+    }
+    if (!on || wiz_first) {
+        return;
+    }
+    if (!begun) {
+        begun = true;
+        t0 = t;
+        look = t - 1000;
+        on = have_ui && hs_move_ask_due() && setloc_medium() == SETM_FLASH && !direct_ask_pending;
+        if (!on) {
+            return;
+        }
+    }
+    if (hc_wiz_is_open()) {
+        on = !hc_wiz_asks_move();                                 // the flow holds the question; ended before it, the next start asks
+        wiz = true;
+        t0 = t;
+        return;
+    }
+    const bool closed = wiz;                                      // this pass's keys ended the flow
+    wiz = false;
+    if ((keys && !closed) || nv.view != V_MENU || t - t0 > MOVEQ_MS) {
+        on = false;
+        return;
+    }
+    if (hv_state()->pending || hc_find_open() || hc_cfgov_is_open() || sj_active() || t - look < 500) {
+        return;
+    }
+    look = t;
+    SetVolume v[SETLOC_VOLS_MAX];
+    const int n = setloc_volumes_fn() ? setloc_volumes_fn()(v, SETLOC_VOLS_MAX) : 0;
+    if (n != vols) {
+        vols = n;
+        if (n && hc_wiz_open_move()) {
+            on = false;
+            STARTLOG("the question about the settings opens");
+        }
+    }
+}
+
 void hostui_run(void)
 {
     startup();
@@ -6316,6 +6392,7 @@ void hostui_run(void)
             hc_wiz_open(wiz_occ ? wiz_occ : TO_NEW);                // T299 P1: the flow of the occasion
             STARTLOG("first start: the setup wizard opens");
         }
+        move_ask_pass(nk, t);                                     // T358 D19
         if (direct_ask_pending && have_ui && nv.view == V_MENU) {
             direct_ask_pending = false;                           // T271 D20: the question is due; the menu is up, the core starts as RETURN on its row would: Y starts, N stays here
             start_boot_target("direct boot (ESP32 question)");
