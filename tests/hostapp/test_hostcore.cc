@@ -661,13 +661,14 @@ class LateFs : public StartFs {
 public:
     int calls = 0, at = 0;
     bool bad = false;
+    int bad_after = 0, opens = 0;
     bool stat(const char *, FileStat *st) override
     {
         if (calls++ < at) return false;
         st->size = (uint32_t)g_large.size(); st->mtime = 0x58C12346u;
         return true;
     }
-    CorSource *open(const char *) override { return calls++ < at ? 0 : new Src(bad); }
+    CorSource *open(const char *) override { opens++; return calls++ < at ? 0 : new Src(bad || (bad_after && opens > bad_after)); }
     int list(const char *) override { return 0; }
 };
 static void late_card()
@@ -697,6 +698,15 @@ static void late_card()
     fs.bad = false;
     hc_probe_state(0);
     CHECK(hc_est(0) == ES_OK && !hc_probe_unread());
+    // an entry without a stored check, as an installer writes it, is read as a whole: a failing read there is looked at again, too
+    snprintf(menu, sizeof(menu), "countdown=0\ndirect=1\ndefault=0\ncore=/SD/a.cor|Alpha|aa|0|0|0\n");
+    hc_cfg_reset(menu);
+    hc_lazy_reset();
+    fs.bad_after = 1;                                           // the first open reads well, the next one fails
+    fs.opens = 0;
+    hc_probe_state(0);
+    CHECK(hc_efull(0) && hc_est(0) == ES_FWBAD && hc_probe_unread());
+    fs.bad_after = 0;
     printf("late card: %d moments start at once, %d wait, none refused\n", good, wait);
 }
 
