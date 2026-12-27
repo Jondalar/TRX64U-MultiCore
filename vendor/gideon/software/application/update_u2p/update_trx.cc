@@ -2982,7 +2982,15 @@ static void return_to_menu(const char *head, const char *r1, const char *r2)
         wifi_command_init();
         int answer = wifi_machine_reboot();
 #ifdef TRX_EMU_TEST
-        say("[emulator] CMD_MACHINE_REBOOT sent, answer %d\n", answer);   // ue2emu records the request; it does not restart in `run`
+        {
+            char t[40];
+            snprintf(t, sizeof(t), "CMD_MACHINE_REBOOT sent, answer %d", answer);
+            if (log_view) {
+                say("[emulator] %s\n", t);
+            } else {
+                pg_row(5, PG_YELLOW, t);
+            }
+        }   // ue2emu records the request; it does not restart in `run`
 #else
         (void)answer;
 #endif
