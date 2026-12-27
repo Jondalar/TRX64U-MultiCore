@@ -338,6 +338,8 @@ PY
 
 # t100_lanes: the bitstreams for the XC7A100T, one lane name per line: host_100t, and <id>_100t for every core whose descriptor names t100 (T53 D6).
 t100_lanes() { echo host_100t; core_toml_of "$ROOT" parts t100 | sed -e '/^$/d' -e 's/$/_100t/'; }
+# is_t100_lane <name>: no `| grep -q`: it closes the pipe at the first hit, the list's writer dies of SIGPIPE, and under pipefail the hit reads as a miss (run 52064933613).
+is_t100_lane() { local l; l="$(t100_lanes)"; case $'\n'"$l"$'\n' in *$'\n'"$1"$'\n'*) return 0 ;; esac; return 1; }
 
 # build_host <entry dir> <H> <part>
 # T53 D6: for the XC7A100T the build directory is host/build_host_100t and the entry's files carry _100t (c64_basic_100t.bit, host_100t.*); the bitstream has to end below the

@@ -200,7 +200,7 @@ print(" ".join(n for n in both if key(a[n]) == key(b[n]))); print(" ".join(n for
       "$ROOT/tools/pack_large_cor.sh" --id "$id" --name "$name" --version "$ver" --short "$short" --bit "$bit" --app-bin "$st/$id.app" \
         --heap "${h:-0}" --sizes "$tomlb" --bit-commit "$c" --app-commit "$c" --out "$out/cor"
       # T53 D6: the same app and version with the bitstream for the XC7A100T: <id>_100T.cor (the packer refuses a bitstream of another part than --fpga)
-      if t100_lanes | grep -qx "${id}_100t"; then
+      if is_t100_lane "${id}_100t"; then
         ent="$("$ROOT/ci/fetch_bits.sh" --names "large:${id}_100t")"; bit="$CI_BIT_CACHE/$ent/${id}_mono_100t.bit"
         [ -s "$bit" ] || die "no $ent/${id}_mono_100t.bit among the restored bitstreams (the lane bits:${id}_100t)"
         mkdir -p "$out/cor100"
@@ -258,7 +258,7 @@ bits:host)
 bits:?*)
   id="${lane#bits:}"
   # T53 D6: the XC7A100T's bitstreams: host_100t, and <id>_100t of a core that names t100 (ci/lib.sh t100_lanes); entries mono-host_100t-<key>, mono-<id>_100t-<key>
-  if t100_lanes | grep -qx "$id"; then :; else require_lane "$id"; fi
+  if is_t100_lane "$id"; then :; else require_lane "$id"; fi
   target="large:$id"
   case "$step" in
     # 3: the content key of the core's flat design (ci/keys.sh: the names of the cache entries and of the bit-<entry> releases)
