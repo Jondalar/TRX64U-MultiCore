@@ -118,7 +118,7 @@ private:
 
 class MoveJob : public HcJob {
 public:
-    MoveJob(const HcFoEnv &fe, const HcWifiEnv &w, const char *a) : HcJob(*fe.base), browse(false), we(w), nplace(0), nvol(0), last(0), shown(-1), stopped(false), running(false), ok_run(false)
+    MoveJob(const HcFoEnv &fe, const HcWifiEnv &w, const HcMoveGate &g, const char *a) : HcJob(*fe.base), browse(false), we(w), gate(g), closed(false), nplace(0), nvol(0), last(0), shown(-1), stopped(false), running(false), ok_run(false)
     {
         kind = 13;
         snprintf(arg, sizeof(arg), "%s", a);
@@ -129,6 +129,11 @@ public:
         me.ctx = this;
         memset(&to, 0, sizeof(to));
         memset(&from, 0, sizeof(from));
+    }
+    ~MoveJob()
+    {
+        open_gate();
+        mc_plan_free(&pl);
     }
     bool browse;
 
@@ -166,13 +171,44 @@ private:
         }
         return n;
     }
+    // From before the plan until the restart nothing else writes: an upload would go to the old place, or be deleted with it
+    bool close_gate()
+    {
+        static char p[6][SETLOC_PATH_MAX];
+        const char *q[6];
+        if (!gate.uploads_stop()) {
+            snprintf(pl.err, sizeof(pl.err), "%s", "An upload from the browser is still running. Try again when it is done.");
+            return false;
+        }
+        const int n = mc_folders(from, to, setloc_medium() == SETM_FLASH && pl.what != MCW_ALL, p);
+        for (int i = 0; i < n; i++) {
+            q[i] = p[i];
+        }
+        closed = true;
+        if (!gate.hold(q, n)) {
+            open_gate();
+            snprintf(pl.err, sizeof(pl.err), "%s", "A file in the MultiCore folder is being written now (FTP). Try again when it is done.");
+            return false;
+        }
+        return true;
+    }
+    void open_gate()
+    {
+        if (closed) {
+            closed = false;
+            gate.hold(0, 0);
+            gate.uploads_go();
+        }
+    }
     void question();
     void targets();
     const HcWifiEnv &we;
+    const HcMoveGate &gate;
+    bool closed;
     McEnv me;
     McPlan pl;
     McPlace from, to, place[4], vol[8];
-    int id[4], nplace, nvol;
+    int id[5], nplace, nvol, left;
     PickSub pick;
     HcPage pg;
     RestartSub restart;
@@ -269,6 +305,9 @@ void MoveJob::question()
     if (pl.settings_after && !pl.settings_in_mc) {
         hp_line(&pg, n++, HCT_WARN, "Saved passwords and keys go with them.");
     }
+    if (pl.over) {
+        n = wrap(n, HCT_WARN, pl.what == MCW_TO_FOLDER ? "Settings of another board are in that folder. They are replaced." : "Older settings are in the flash. They are replaced.");
+    }
     hp_line(&pg, n++, HCT_MUTED, "The board restarts at the end.");
     snprintf(pg.hint, sizeof(pg.hint), "%s", "RETURN starts    <- cancels");
     snprintf(pg.yes, sizeof(pg.yes), "%s", "Start");
@@ -334,12 +373,24 @@ bool MoveJob::run()
         id[pick.n] = 0;
         snprintf(pick.row[pick.n++], sizeof(pick.row[0]), "%s", "Put everything into /MultiCore");
     }
+    left = mc_unfinished(me, &to);                                        // 1, -1: a copy the power (or a stick) cut
+    if (left) {
+        id[pick.n] = -1;
+        snprintf(pick.row[pick.n++], sizeof(pick.row[0]), "%s", left > 0 ? "Remove the unfinished copy" : "Forget the unfinished copy");
+        snprintf(sub, sizeof(sub), "Not finished: the copy to %s%s.", to.vol, to.folder);
+        to = from;
+    }
     pick.begin(we, "MultiCore folder", sub);
     HJ_SUB(pick);
     if (pick.result < 0) {
         return finish(false);
     }
     pl.what = id[pick.result];
+    if (pl.what == -1) {
+        state = HCJ_RUNNING;
+        env.note(env.ctx, !mc_drop_copy(me) ? "The unfinished copy could not be removed." : left > 0 ? "The unfinished copy was removed." : "Forgotten. A folder cores.new on that medium can be deleted.", HCT_MUTED);
+        return finish(true);
+    }
     if (pl.what == 0) {                                                 // D14
         pl.what = MCW_ALL;
         snprintf(to.folder, sizeof(to.folder), "%s", MC_FOLDER);
@@ -361,7 +412,7 @@ plan:
     last = 0;
     stopped = false;
     hc_order_flush();                                                    // F7's order may still be in memory only
-    if (!mc_plan(me, pl.what, from, to, &pl)) {
+    if (!close_gate() || !mc_plan(me, pl.what, from, to, &pl)) {
         goto refused;
     }
     state = HCJ_ASKING;
@@ -386,7 +437,7 @@ plan:
     draw(env, pg, true);
     HJ_YIELD();
     mc_places(me, place, 4);
-    if (!mc_run(me, &pl) && !pl.switched) {
+    if (!mc_run(me, &pl) && !pl.switched && !pl.begun) {
         flog(env, "[host] move: %s", pl.err);
         goto refused;
     }
@@ -397,7 +448,7 @@ plan:
         pick.n = 2;
         snprintf(pick.row[0], sizeof(pick.row[0]), "%s", "Keep the old copy");
         snprintf(pick.row[1], sizeof(pick.row[0]), "%s", "Delete the old copy");
-        pick.begin(we, "Moved and checked", pl.what == MCW_ALL ? "The old folder is not used any more." : "The old settings are not used any more.");
+        pick.begin(we, "Moved and checked", pl.what == MCW_ALL ? "The old folder is not used any more." : "Cores older than SDK 0.8.0 still read them.");
         HJ_SUB(pick);
         state = HCJ_RUNNING;
         if (pick.result == 1) {
@@ -419,7 +470,7 @@ plan:
         if (pl.err[0]) {
             n = wrap(n, HCT_WARN, pl.err);
         } else if (pl.kept) {
-            snprintf(l, sizeof(l), "%d files of the old folder were kept: they are not in the new one.", pl.kept);
+            snprintf(l, sizeof(l), "%d files of the old place were kept: changed since the copy, or not in the new one.", pl.kept);
             n = wrap(n, HCT_WARN, l);
         }
         rline = n + 1 < 5 ? 5 : n + 1 < HC_PAGE_LINES ? n + 1 : HC_PAGE_LINES - 1;
@@ -431,6 +482,7 @@ plan:
         HJ_WAIT_KEY(k);
     }
 refused:
+    open_gate();
     state = HCJ_RESULT;
     say(HCT_WARN, pl.what == MCW_USE ? "The folder cannot be used" : "Nothing was moved", pl.err, "RETURN back");
     for (;;) {
@@ -444,7 +496,7 @@ refused:
 
 }  // namespace
 
-HcJob *hc_move_job(const HcFoEnv &fe, const HcWifiEnv &we, const char *arg) { return new MoveJob(fe, we, arg); }
+HcJob *hc_move_job(const HcFoEnv &fe, const HcWifiEnv &we, const HcMoveGate &gate, const char *arg) { return new MoveJob(fe, we, gate, arg); }
 bool hc_move_wants_folder(HcJob *j) { return ((MoveJob *)j)->browse; }
 
 static void row_now(char *out, int n)

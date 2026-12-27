@@ -72,6 +72,7 @@
 #include "fmt.h"
 #include "fmtconfirm.h"
 #include "grantask.h"
+#include "mcmove.h"
 #include "mediaglue.h"
 #include "flashfmt.h"
 #include "mediaui.h"
@@ -1033,7 +1034,8 @@ static const HcPlatform core_plat = { core_cfg_load, core_cfg_save, core_cfg_cha
 // ... and of the navigation: the folder listing, and what the screen drops when the list is read anew.
 static int nav_list(const char *path, HostDirEntry *out, int max, int *total)
 {
-    int n = hostfs_list_n(path, out, max, false, total);
+    bool cut = false;
+    int n = hostfs_list_n(path, out, max, false, total, &cut);
 #ifndef HOSTUI_RENDER_TEST
     bool again = false;
     for (int i = 0; i < n; i++) {                               // T360: a file that an upload replaced when the power went is put right before the rows are shown
@@ -1041,9 +1043,9 @@ static int nav_list(const char *path, HostDirEntry *out, int max, int *total)
         snprintf(p, sizeof(p), "%s/%s", path, out[i].name);
         again = (!out[i].dir && webfile_settle(p)) || again;
     }
-    n = again ? hostfs_list_n(path, out, max, false, total) : n;
+    n = again ? hostfs_list_n(path, out, max, false, total, &cut) : n;
 #endif
-    return n;
+    return cut && n >= 0 ? -1 - n : n;                          // HcNavPlatform::list: read in part
 }
 static uint32_t nav_free_heap(void) { return media_free_heap(); }
 static bool nav_exists(const char *path) { return hostfs_exists(path); }
@@ -3961,6 +3963,8 @@ static void uploads_go(void) { webfile_up_stop(0); }
 static bool uploads_stop(const char *) { return true; }
 static void uploads_go(void) { }
 #endif
+static bool move_uploads_stop(void) { return uploads_stop("The board moves the MultiCore folder now. The file was not kept: send it again afterwards."); }
+static const HcMoveGate move_gate = { move_uploads_stop, uploads_go, hostfs_hold };
 static uint32_t g_power_t;                               // when the module took the command: the power goes about a second later; when it does not, web_hold_poll lets uploads in again
 static bool power_now(bool off, const char **why)
 {
@@ -4037,6 +4041,7 @@ static bool confirm_full(const char *title)
 // T360 A (T200 P2): a browser asks for the access token. RETURN at the board allows, any other key of the board refuses, 60 s without a key refuse (grantask.h: a key that came over the
 // network is no answer, nor one that was waiting or held down when the question opened). The page shows the same four digits; the answer names them, so it can only be the answer to
 // the request that is on the screen. The question goes as soon as the service does not wait for this code any more.
+static uint32_t g_quiet_t;
 static void confirm_grant(const char *code)
 {
     char txt[200], from[16];
@@ -4054,6 +4059,7 @@ static void confirm_grant(const char *code)
     for (int i = 0; i < 64 && host_getch_nowait() >= 0; i++) {        // what was typed before the question is no answer to it
     }
     GrantAsk ga;
+    bool by_key = false;
     grantask_open(&ga, now_ms());
     int answer = 0;
     bool there = true;
@@ -4065,6 +4071,7 @@ static void confirm_grant(const char *code)
             vTaskDelay(pdMS_TO_TICKS(20));
         }
         hostapi_pump();
+        by_key = answer != 0;
         answer = !answer && grantask_over(&ga, now_ms()) ? -1 : answer;
         char now_code[5];
         there = hostapi_grant_pending(now_code) && !strcmp(now_code, code);
@@ -4072,6 +4079,9 @@ static void confirm_grant(const char *code)
     if (cf_root) {
         trx_page_hide(cf_root);
         trx_lv_handler();
+    }
+    if (!by_key) {
+        g_quiet_t = now_ms() | 1;
     }
     if (there) {
         hostapi_grant_answer(code, answer > 0);
@@ -4936,7 +4946,7 @@ static void sj_start(int kind, const char *arg, int index = 0)
         sj.scope = new FlowScope("move", "MultiCore folder", true);
         fmt_active = true;
         hc_ui_changed();
-        sj.job = hc_move_job(fo_env, wifi_env_ref(), sj.arg);
+        sj.job = hc_move_job(fo_env, wifi_env_ref(), move_gate, sj.arg);
         break;
     case SJ_REPAIR:
         sj.scope = new FlowScope("repair", "host application", true);
@@ -5269,8 +5279,20 @@ static bool foot_fits_line(const char *base, const char *with)
 
 // One input of the screen: a key (the board's, or a `key` intent's) or an intent (HC_ACT_KEY, from a declared action). The core resolves it by the key map and acts on the
 // intent (host_core_ui.cc); this is what is left to do on the screen afterwards.
+// g_quiet_t: a question ended by itself (its time was over, the browser took it back): a key pressed for it just then is not for the screen behind it
+static bool key_quiet(void)
+{
+    if (g_quiet_t && now_ms() - g_quiet_t < 800) {
+        return true;
+    }
+    g_quiet_t = 0;
+    return false;
+}
 static void on_key(int k)
 {
+    if (key_quiet()) {
+        return;
+    }
     if (web_hold_key(k)) {
         return;
     }
@@ -5870,6 +5892,13 @@ static void startup(void)
                                                      // T294 D20: host.cfg keeps Wizard=new, so the next normal boot shows the wizard
     if (setloc_notice()[0]) {
         set_note(setloc_notice(), HCT_BAD);          // T358 S8: the card or stick of the settings is not there: what is missing and what to do, on the first page
+    } else {
+        McEnv me;
+        McPlace to;
+        hc_move_env(&me);
+        if (mc_unfinished(me, &to)) {                // T358 D9: the old place counts, and nothing waited for the other medium
+            set_note("A copy of MultiCore was cut. See F8, MultiCore folder", HCT_WARN);
+        }
     }
 #ifndef HOSTUI_RENDER_TEST
     usb_hid_set_keyboard_sink(host_usb_report);      // T348 D1: the modifier and the SHIFT of each press, for SHIFT with + / - (the driver's own handling of the report goes on)

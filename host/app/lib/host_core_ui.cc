@@ -1681,6 +1681,8 @@ void hc_ui_input(int k, HcUiResult *res)
         } else if (act == HCA_BROWSE_MCFOLDER) {                 // T358 D16: the folder in the cursor holds cores: MultiCore uses it from the next start on
             if (hc_browse_at_media() || env_busy() || v.bsel < 0 || v.bsel >= v.bn || !v.bl[v.bsel].dir) {
                 hc_ui_note("H on a folder that holds the folder cores: MultiCore uses it", HCT_WARN);
+            } else if (const char *b = hc_fh_blocked()) {                // as the row in F8
+                hc_ui_note(b, HCT_WARN);
             } else {
                 snprintf(path, sizeof(path), !strcmp(v.bl[v.bsel].name, "..") ? "use:%s" : "use:%s/%s", v.bpath, v.bl[v.bsel].name);
                 g_env.flow(g_env.ctx, HUF_MCMOVE, path, 0);

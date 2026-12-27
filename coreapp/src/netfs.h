@@ -14,7 +14,9 @@ public:
     void bind(CoreCtx *c) { c_ = c; }
     // A setting of a host changed (or the settings were loaded): the connections and the listing are dropped.
     void forget();
+    bool cut_ = false;                      // the medium's own list_cut() of the last list()
     int list(const char *dir, FsEntry *out, int max);
+    bool list_cut() { return cut_; }
     bool stat(const char *path, uint64_t *size, bool *dir);
     int load(const char *path, void *buf, uint32_t max);
     bool save(const char *path, const void *buf, uint32_t len);

@@ -716,10 +716,11 @@ void FTPDaemonThread::cmd_list_common(const char *arg, int listType)
 
     send_msg(msg150);
 
+    const bool cut = vfs_dir->cut;              // read in part: what was read is sent, and no 226 calls it the whole folder
     FTPTransferResult result = connection->directory(listType, vfs_dir);
     destroy_connection();
 
-    send_msg(transfer_result_message(result));
+    send_msg(result == FTP_TRANSFER_OK && cut ? msg451 : transfer_result_message(result));
 }
 
 void FTPDaemonThread::cmd_mlst(const char *arg)

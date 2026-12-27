@@ -339,7 +339,7 @@ function filesView() {
   return `${pk}${ins}<div class="drop">Drop files here to upload to ${esc(S.path || '/')} or <button data-a="upload">Choose files</button><input id="upload" type="file" multiple hidden></div>
  ${ups ? `<div class="panel">${ups}</div><p></p>` : ''}
  <div class="panel">${nav}${media || items || (L ? '<section>No files here.</section>' : '<section>Loading…</section>')}
- ${L && L.items.length < L.total ? `<section>${btn('more', 'Load more (' + (L.total - L.items.length) + ' left)')}</section>` : ''}</div>
+ ${L?.cut ? '<p class="warn">The folder could not be read to its end. This is what was read.</p>' : ''}${L && L.items.length < L.total ? `<section>${btn('more', 'Load more (' + (L.total - L.items.length) + ' left)')}</section>` : ''}</div>
  <p><button data-a="mkdir">+ New folder</button>${L && !pick && S.path !== '/' && L.items.some(f => f.dir && f.n.toLowerCase() === 'cores') ? ' ' + btn('mcuse', 'Use as MultiCore folder', '', 'start') : ''}</p>`
 }
 
@@ -529,7 +529,7 @@ async function more() {
   const L = S.list
   try {
     const x = await get('/v1/web/fs/list?path=' + encodeURIComponent(S.path) + '&after=' + encodeURIComponent(L.items[L.items.length - 1].n) + (L.items[L.items.length - 1].dir ? '&adir=1' : '') + '&n=100')
-    L.items = L.items.concat(x.items); L.total = x.total; render()
+    L.items = L.items.concat(x.items); L.total = x.total; L.cut = x.cut; render()
   } catch (e) { fail(e) }
 }
 async function saveAs(url, name) {
@@ -559,7 +559,7 @@ async function romDrop(files) {                                     // ROM files
       await new Promise(ok => setTimeout(ok, 1000))
     }
     let i = 0
-    for (const f of files) { toast('Sending ' + ++i + ' of ' + files.length + ': ' + f.name); await upload(vol + '/rom-import/' + f.name, f, null, {}, true) }
+    for (const f of files) { toast('Sending ' + ++i + ' of ' + files.length + ': ' + f.name); await upload(vol + '/trx64-rom-drop/' + f.name, f, null, {}, true) }
   } catch (e) { return fail(e) }
   act('web.sys.roms', { path: vol })
 }

@@ -5,6 +5,7 @@
 #define HOST_ROMIMPORT_H
 
 #include "coremaint.h"
+#include "hostfs.h"
 
 struct HostPageEntry;
 typedef int (*RiPage)(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total);      // hostfs_page

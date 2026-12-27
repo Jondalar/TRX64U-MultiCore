@@ -1291,9 +1291,8 @@ public:
             if (okv && op[3] == 'd') {
                 okv = g_wm->roms_drop(p, &why);
             } else if (okv) {
-                FoStat fst;
                 snprintf(dir, sizeof(dir), "%s/%s", p, HC_ROMS_DROP);
-                okv = hostfs_fo()->stat(dir, &fst) && fst.dir;
+                okv = hc_roms_drop_root(p) && hc_roms_drop_ours(*hostfs_fo(), dir);
                 why = "The files are not there any more. Drop them again.";
                 if (okv) {
                     g_wjob.reg = 6;

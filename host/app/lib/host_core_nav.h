@@ -66,7 +66,7 @@ int hc_nav_cores_rows(void);
 
 // What the core cannot do alone: the board's side.
 struct HcNavPlatform {
-    int (*list)(const char *path, HostDirEntry *out, int max, int *total);   // the folder's entries, folders first (hostfs_list without the bundle filter), at most max; *total = all of them; -1 when it cannot be read
+    int (*list)(const char *path, HostDirEntry *out, int max, int *total);   // the folder's entries, folders first (hostfs_list without the bundle filter), at most max; *total = all of them; below 0 when it cannot be read or only in part (hostpage_part)
     bool (*exists)(const char *path);
     void (*arm_end)(uint32_t token, int how);                    // an arm ended on the screen's own account (HArmEnd): the service learns how (hostapi_arm_end)
     bool (*key_local)(void);                                     // the key being handled is the board's own (not a queued remote one)

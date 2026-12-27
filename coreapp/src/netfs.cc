@@ -245,9 +245,11 @@ int NetFs::list(const char *dir, FsEntry *out, int max)
     char remote[FS_PATH_MAX];
     Host h;
     loading_ = false;
+    cut_ = false;
     why_[0] = 0;
     if (!strcmp(dir, "/") || !dir[0]) {
         int n = in_->list(dir, out, max);
+        cut_ = in_->list_cut();
         if (n < 0 || n >= max) {
             return n;
         }
@@ -283,6 +285,7 @@ int NetFs::list(const char *dir, FsEntry *out, int max)
     }
     if (!split(c_, dir, &host, remote, sizeof(remote), &h)) {
         int n = in_->list(dir, out, max);
+        cut_ = in_->list_cut();
         if (n < 0) {                                            // T352: a network drive that cannot list says why (the Library's status row), it is no empty folder
             char drive[24];
             const char *p = dir[0] == '/' ? dir + 1 : dir;

@@ -69,16 +69,28 @@ static void usb_up_once(void)
 // T358 D9 (#423): what a move of the MultiCore folder has written down in the flash and not finished (mcmove.h). Mostly there is nothing: one look for a file. The media are waited for a few
 // seconds; one that is not there changes nothing now, and the next start looks again.
 static void move_wait(uint32_t ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
+static TaskHandle_t move_waiter;
+static void move_task(void *)                     // the walk through the cores folder does not fit the stack of ultimate_main: a task with the UI task's
+{
+    McEnv e;
+    hc_move_env(&e);
+    e.wait_ms = move_wait;
+    const int r = mc_resume(e);
+    xTaskNotify(move_waiter, (uint32_t)(r + 2), eSetValueWithOverwrite);
+    vTaskDelete(NULL);
+}
 static void move_resume(void)
 {
     if (!hostfs_exists(SETLOC_FLASH_TRX "/" MC_JOURNAL)) {
         return;
     }
     usb_up_once();
-    McEnv e;
-    hc_move_env(&e);
-    e.wait_ms = move_wait;
-    const int r = mc_resume(e);
+    uint32_t v = 1;
+    move_waiter = xTaskGetCurrentTaskHandle();
+    if (xTaskCreate(move_task, "Move", 8 * configMINIMAL_STACK_SIZE, NULL, tskIDLE_PRIORITY + 1, NULL) == pdPASS) {
+        xTaskNotifyWait(0, 0xFFFFFFFFu, &v, portMAX_DELAY);
+    }
+    const int r = (int)v - 2;
     printf("[host] an unfinished move of the MultiCore folder: %s\n", r == 1 ? "finished" : r == 2 ? "its copy was not complete, the old folder counts" : r == 0 ? "nothing had begun" : "not finished, a medium is missing");
     if (r == 1) {
         setloc_set_pointer(SETM_FLASH, false, 0);

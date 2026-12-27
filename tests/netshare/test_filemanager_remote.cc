@@ -292,12 +292,12 @@ int main()
         fm->set_private_file(0);
         setloc_set_pointer(SETM_FLASH, false, 0);
     }
-    // 6. a folder that cannot be listed: an error for a remote drive (the browser says why), the old answer (an empty folder) for any other
+    // 6. a folder that cannot be listed: an error on every drive (T358 review: a local one was an empty folder)
     {
         Path p; IndexedList<FileInfo *> l(8, NULL);
         rem.dir_fails = true; loc.dir_fails = true;
         p.cd("/rem"); CHECK(fm->get_directory(&p, l, NULL) == FR_NOT_READY);
-        Path q; q.cd("/loc"); CHECK(fm->get_directory(&q, l, NULL) == FR_OK && l.get_elements() == 0);
+        Path q; q.cd("/loc"); CHECK(fm->get_directory(&q, l, NULL) == FR_NOT_READY && l.get_elements() == 0);
         rem.dir_fails = false; loc.dir_fails = false;
     }
     // 7. T352 F4: the result of the close comes back to the caller

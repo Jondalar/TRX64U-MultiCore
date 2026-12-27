@@ -240,7 +240,9 @@ int webapi_list(const char *query, char *out, int cap, int *status)
     if (!e) {
         return fail(out, cap, status, 503, "No memory.");
     }
-    int total = 0, got = g_fs->page(path, after, adir, e, n, &total);
+    int total = 0;
+    bool cut = false;
+    int got = hostpage_part(g_fs->page(path, after, adir, e, n, &total), &cut);
     bool again = false;
     for (int i = 0; g_fs->settle && i < got; i++) {
         char p[480];
@@ -248,7 +250,7 @@ int webapi_list(const char *query, char *out, int cap, int *status)
         again = (!e[i].dir && g_fs->settle(p)) || again;
     }
     if (again) {
-        got = g_fs->page(path, after, adir, e, n, &total);
+        got = hostpage_part(g_fs->page(path, after, adir, e, n, &total), &cut);
     }
     if (got < 0) {
         char why[160];
@@ -257,7 +259,7 @@ int webapi_list(const char *query, char *out, int cap, int *status)
         return fail(out, cap, status, strcmp(path, "/") && !path[1] ? 404 : 503, why);
     }
     int p = 0;
-    bool ok = json_put(out, cap, &p, "{\"path\":") && json_put_string(out, cap, &p, path) && json_put(out, cap, &p, ",\"total\":%d,\"items\":[", total);
+    bool ok = json_put(out, cap, &p, "{\"path\":") && json_put_string(out, cap, &p, path) && json_put(out, cap, &p, ",\"total\":%d%s,\"items\":[", total, cut ? ",\"cut\":true" : "");
     for (int i = 0; ok && i < got; i++) {
         char sz[24];
         webapi_u64(sz, e[i].size);                                                     // the board's printf has no %llu

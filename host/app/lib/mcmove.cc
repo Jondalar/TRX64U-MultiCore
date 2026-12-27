@@ -1,5 +1,6 @@
 // MultiCore's folder and settings to another place (mcmove.h).
 #include "mcmove.h"
+#include "cfgswap.h"
 #include <ctype.h>
 #include <new>
 #include <stdio.h>
@@ -24,6 +25,58 @@ bool is_there(FoFs &fs, const char *p)
     return fs.stat(p, &st);
 }
 
+// 1 there, 0 certainly not there, -1 the medium does not say. A stat that fails alone is no proof: a read error looks the same.
+int there(FoFs &fs, const char *p)
+{
+    return is_there(fs, p) ? 1 : cfgswap_absent(&fs, p) ? 0 : -1;
+}
+
+uint64_t path_id(const char *p)
+{
+    uint64_t h = 14695981039346656037ull;
+    for (; *p; p++) {
+        h = (h ^ (uint8_t)tolower((unsigned char)*p)) * 1099511628211ull;
+    }
+    return h;
+}
+// The source as it is before its copy starts. No memory: not noted, so the file is kept later.
+void seen_add(McPlan *pl, const char *path, const FoStat &st)
+{
+    if (!pl) {
+        return;
+    }
+    if (pl->nseen == pl->cseen) {
+        const int c = pl->cseen ? pl->cseen * 2 : 256;
+        McSeen *s = (McSeen *)realloc(pl->seen, (size_t)c * sizeof(McSeen));
+        if (!s) {
+            return;
+        }
+        pl->seen = s;
+        pl->cseen = c;
+    }
+    const McSeen n = { path_id(path), st.size, st.mtime };
+    pl->seen[pl->nseen++] = n;
+}
+bool seen_same(const McPlan *pl, const char *path, const FoStat &st)
+{
+    const uint64_t id = path_id(path);
+    for (int i = pl->nseen - 1; i >= 0; i--) {                          // the last copy of it counts
+        if (pl->seen[i].path == id) {
+            return pl->seen[i].size == st.size && pl->seen[i].mtime == st.mtime;
+        }
+    }
+    return false;
+}
+
+void name_of(const char *path, char *out, int n)                        // the last part, cut (the board's printf takes no precision for a string)
+{
+    const char *b = strrchr(path, '/');
+    b = b ? b + 1 : path;
+    const size_t l = strlen(b) < (size_t)n - 1 ? strlen(b) : (size_t)n - 1;
+    memcpy(out, b, l);
+    out[l] = 0;
+}
+
 // Every entry below `root`: a folder before its files, or after them (`post`: a delete). `fn` false stops the walk.
 struct Walk {
     const McEnv &e;
@@ -32,8 +85,9 @@ struct Walk {
     void *ctx;
     char path[FO_PATH_MAX];
     bool unread, toolong;
+    char bad[61];                                                       // toolong: the name it happened at
     bool stopped;
-    Walk(const McEnv &en, bool p, bool (*f)(void *, const char *, bool, uint64_t), void *c) : e(en), post(p), fn(f), ctx(c), unread(false), toolong(false), stopped(false) { }
+    Walk(const McEnv &en, bool p, bool (*f)(void *, const char *, bool, uint64_t), void *c) : e(en), post(p), fn(f), ctx(c), unread(false), toolong(false), stopped(false) { bad[0] = 0; }
     bool run(const char *root)
     {
         snprintf(path, sizeof(path), "%s", root);
@@ -46,6 +100,7 @@ private:
     {
         if (depth >= MC_DEPTH) {
             toolong = true;
+            name_of(path, bad, sizeof(bad));
             return;
         }
         HostPageEntry *en = (HostPageEntry *)malloc(sizeof(HostPageEntry) * (N + 1));     // the last one: where the next page goes on
@@ -69,6 +124,7 @@ private:
                 }
                 if (l + 1 + strlen(en[i].name) >= sizeof(path)) {
                     toolong = true;
+                    snprintf(bad, sizeof(bad), "%s", en[i].name);
                     break;
                 }
                 snprintf(path + l, sizeof(path) - l, "/%s", en[i].name);
@@ -118,18 +174,19 @@ bool put(FoFs &fs, const char *path, const void *data, uint32_t n)      // writt
     return same && off == n;
 }
 
-// The whole file on the heap with a 0 behind it: null when it is not there, too large or not readable (*n -1 not there, -2 the others)
+// The whole file on the heap with a 0 behind it: null when it is certainly not there (*n -1), too large (-2) or not readable now (-3)
 char *get(FoFs &fs, const char *path, uint32_t max, int *n)
 {
     FoStat st;
-    *n = -1;
-    if (!fs.stat(path, &st) || st.dir) {
+    if (!fs.stat(path, &st)) {
+        *n = cfgswap_absent(&fs, path) ? -1 : -3;
         return 0;
     }
     *n = -2;
-    if (st.size > max) {
+    if (st.dir || st.size > max) {
         return 0;
     }
+    *n = -3;
     char *t = (char *)malloc((size_t)st.size + 1);
     void *h = t ? fs.open_read(path) : 0;
     uint32_t got = 0;
@@ -171,13 +228,14 @@ bool fix_file(FoFs &fs, const char *path, const char *from, const char *to, uint
 {
     char tmp[FO_PATH_MAX + 4];
     snprintf(tmp, sizeof(tmp), "%s.mv", path);
-    if (!is_there(fs, path) && is_there(fs, tmp) && !fs.rename(tmp, path)) {
+    const int have = there(fs, path);
+    if (have < 0 || (!have && is_there(fs, tmp) && !fs.rename(tmp, path))) {
         return false;
     }
     int n, hits = 0;
     char *t = get(fs, path, max, &n);
     if (!t) {
-        return n == -1 || max == MC_CFG_MAX;                    // not there; or a .cfg that is no text of ours: left as it is
+        return n == -1 || (n == -2 && max == MC_CFG_MAX);       // not there; or a .cfg too large to be a text of ours: left as it is
     }
     const int cap = n * 2 + 4096;
     char *o = (char *)malloc((size_t)cap);
@@ -273,7 +331,9 @@ struct SetCopy {
     const McEnv *e;
     const McPlace *from, *to;
     uint64_t bytes;
+    int kept;
     bool measure, del, ok;
+    McPlan *pl;                                                         // what is copied is noted in it, and only what did not change since is deleted; null (a move that is finished at the next start): by the dates
     char src[FO_PATH_MAX], dst[FO_PATH_MAX];
     void one(const char *name, int f, bool cache)
     {
@@ -282,18 +342,25 @@ struct SetCopy {
         set_dir(to, (SetFile)f, b, sizeof(b));
         snprintf(src, sizeof(src), "%s/%s", a, name);
         snprintf(dst, sizeof(dst), "%s/%s", b, name);
-        FoStat st;
+        FoStat st, dt;
         const bool have = e->fs->stat(src, &st);
+        if (!have && !del && !cfgswap_absent(e->fs, src)) {
+            ok = false;                                                 // it may be there: nothing is switched on a guess
+            return;
+        }
         if (measure) {
             bytes += have && !cache ? st.size + 4096 : 0;
         } else if (del) {
-            if (have && (cache || is_there(*e->fs, dst))) {
+            if (have && !cache && e->fs->stat(dst, &dt) && !dt.dir && !(pl ? seen_same(pl, src, st) : st.mtime <= dt.mtime)) {
+                kept++;                                                 // written after it was copied
+            } else if (have && (cache || (e->fs->stat(dst, &dt) && !dt.dir))) {
                 e->fs->remove(src);
             }
         } else if (have && !cache) {
+            seen_add(pl, src, st);
             ok = ok && copy_plain(*e, src, dst);
-        } else if (is_there(*e->fs, dst)) {
-            ok = ok && e->fs->remove(dst);                     // the place has none of its own now: one from before would count again
+        } else if (const int d = there(*e->fs, dst)) {
+            ok = ok && d > 0 && e->fs->remove(dst);                     // the place has none of its own now: one from before would count again
         }
     }
     void all()
@@ -308,6 +375,7 @@ struct SetCopy {
         snprintf(t, sizeof(t), "%s/" SETLOC_TOUR_DIR, dir);
         FoStat st;
         if (!e->fs->stat(t, &st) || !st.dir) {
+            ok = ok && (del || is_there(*e->fs, t) || cfgswap_absent(e->fs, t));
             return;
         }
         if (!measure && !del) {
@@ -339,6 +407,8 @@ void set_copy_init(SetCopy *s, const McEnv &e, const McPlace *from, const McPlac
     s->from = from;
     s->to = to;
     s->bytes = 0;
+    s->kept = 0;
+    s->pl = 0;
     s->measure = s->del = false;
     s->ok = true;
 }
@@ -373,14 +443,15 @@ bool fix_settings(const McEnv &e, const McPlace *at, const char *from, const cha
 
 // ---- the journal ----
 struct Journal {
-    bool rename, settings;
+    bool rename, settings, named;
     McPlace from, to;
 };
 
-bool journal_write(const McEnv &e, const McPlan &pl)
+// `named`: the copy is complete and gets (or has) the name cores, so a folder of that name at the new place is this move's own
+bool journal_write(const McEnv &e, const McPlan &pl, bool named)
 {
     char b[420], t[440];
-    int n = snprintf(b, sizeof(b), "kind=%s\nsettings=%d\nfrom=%08X/%s%s\nto=%08X/%s%s\n", pl.rename ? "rename" : "copy", pl.settings_after ? 1 : 0, (unsigned)pl.from.serial, pl.from.vol, pl.from.folder,
+    int n = snprintf(b, sizeof(b), "kind=%s\nsettings=%d\nnamed=%d\nfrom=%08X/%s%s\nto=%08X/%s%s\n", pl.rename ? "rename" : "copy", pl.settings_after ? 1 : 0, named ? 1 : 0, (unsigned)pl.from.serial, pl.from.vol, pl.from.folder,
                      (unsigned)pl.to.serial, pl.to.vol, pl.to.folder);
     n = n < (int)sizeof(b) ? setloc_pointer_seal(b, n, t, (int)sizeof(t)) : -1;
     return n > 0 && e.io->write(SETLOC_FLASH_TRX, MC_JOURNAL, t, n);
@@ -432,7 +503,9 @@ int journal_read(const McEnv &e, Journal *j, bool *bad)
         return -1;
     }
     bool f = false, o = false;
-    j->rename = j->settings = false;
+    j->rename = j->settings = j->named = false;
+    memset(&j->from, 0, sizeof(j->from));
+    memset(&j->to, 0, sizeof(j->to));
     for (int i = 0; i < bl;) {
         int en = i;
         const char *v;
@@ -440,6 +513,7 @@ int journal_read(const McEnv &e, Journal *j, bool *bad)
         while (en < bl && t[en] != '\n') { en++; }
         if (setloc_line_value(t + i, en - i, "kind=", &v, &vl)) { j->rename = vl == 6; }
         else if (setloc_line_value(t + i, en - i, "settings=", &v, &vl)) { j->settings = vl == 1 && *v == '1'; }
+        else if (setloc_line_value(t + i, en - i, "named=", &v, &vl)) { j->named = vl == 1 && *v == '1'; }
         else if (setloc_line_value(t + i, en - i, "from=", &v, &vl)) { f = journal_place(e, v, vl, &j->from); }
         else if (setloc_line_value(t + i, en - i, "to=", &v, &vl)) { o = journal_place(e, v, vl, &j->to); }
         i = en + 1;
@@ -508,7 +582,7 @@ void old_folder_gone(const McEnv &e, const McPlace &p)                  // trx a
 }
 
 // From the pointer on: the pointer, the paths, the old settings. The same steps again after a cut do no harm.
-bool finish(const McEnv &e, const Journal &j, char *err, int n)
+bool finish(const McEnv &e, const Journal &j, McPlan *pl, char *err, int n)
 {
     char a[SETLOC_PATH_MAX], b[SETLOC_PATH_MAX];
     const char *why = "";
@@ -530,7 +604,11 @@ bool finish(const McEnv &e, const Journal &j, char *err, int n)
             SetCopy s;
             set_copy_init(&s, e, &j.from, &j.to);
             s.del = true;
+            s.pl = pl;
             s.all();
+            if (pl) {
+                pl->kept += s.kept;
+            }
         }
         old_folder_gone(e, j.from);
     }
@@ -540,15 +618,6 @@ bool finish(const McEnv &e, const Journal &j, char *err, int n)
         snprintf(err, (size_t)n, "%s", "The move is done, but some paths are still the old ones. The next start tries again.");
     }
     return ok;
-}
-
-void name_of(const char *path, char *out, int n)                        // the last part, cut (the board's printf takes no precision for a string)
-{
-    const char *b = strrchr(path, '/');
-    b = b ? b + 1 : path;
-    const size_t l = strlen(b) < (size_t)n - 1 ? strlen(b) : (size_t)n - 1;
-    memcpy(out, b, l);
-    out[l] = 0;
 }
 
 bool wipe_visit(void *ctx, const char *path, bool dir, uint64_t)
@@ -580,7 +649,7 @@ struct TreeCopy {
     char names[SETLOC_PATH_MAX];                                        // ... as it is called when it is complete
     size_t fl;
     uint64_t done;                                                      // of twice the bytes: the copy and its reading back
-    uint64_t size;
+    uint64_t size, most;                                                // most: the largest file the new medium holds
     const char *what;
     bool stopped;
 };
@@ -598,6 +667,12 @@ bool scan_visit(void *ctx, const char *path, bool dir, uint64_t size)
         char nm[61];
         name_of(path, nm, sizeof(nm));
         snprintf(c.pl->err, sizeof(c.pl->err), "The path is too long at the new place: %s", nm);
+        return false;
+    }
+    if (!dir && !c.pl->rename && size > c.most) {
+        char nm[61];
+        name_of(path, nm, sizeof(nm));
+        snprintf(c.pl->err, sizeof(c.pl->err), "Too large for the new medium (FAT32 holds 4 GB a file): %s", nm);
         return false;
     }
     if (!dir) {
@@ -626,6 +701,10 @@ bool copy_visit(void *ctx, const char *path, bool dir, uint64_t)
     *sl = 0;
     FoResult r = fo_plan(*c.e->fs, path, d, false, &p);
     if (r == FO_OK || r == FO_EXISTS) {
+        FoStat st;
+        if (c.e->fs->stat(path, &st)) {
+            seen_add(c.pl, path, st);
+        }
         c.size = p.size;
         c.what = strrchr(path, '/') + 1;
         r = fo_copy(*c.e->fs, p, true, c.e->buf, c.e->buf_size, copy_cb, &c);
@@ -646,6 +725,7 @@ bool copy_visit(void *ctx, const char *path, bool dir, uint64_t)
 
 struct DelCtx {
     const McEnv *e;
+    const McPlan *pl;
     const char *to;
     size_t fl;
     int kept;
@@ -661,7 +741,9 @@ bool del_visit(void *ctx, const char *path, bool dir, uint64_t)
     if (d.e->tick) {
         d.e->tick(d.e->ctx, strrchr(path, '/') + 1, 0, 0);              // nothing to stop here: the new place counts
     }
-    if (snprintf(n, sizeof(n), "%s%s", d.to, path + d.fl) >= (int)sizeof(n) || !is_there(*d.e->fs, n) || !d.e->fs->remove(path)) {
+    FoStat a, b;
+    if (snprintf(n, sizeof(n), "%s%s", d.to, path + d.fl) >= (int)sizeof(n) || !d.e->fs->stat(path, &a) || !seen_same(d.pl, path, a) || !d.e->fs->stat(n, &b) || b.dir ||
+        (a.size != b.size && !ends(n, ".cfg")) || !d.e->fs->remove(path)) {              // a .cfg has other paths in it now, so its size may differ
         d.kept++;
     }
     return true;
@@ -783,7 +865,8 @@ bool mc_old_layout(const McEnv &e, const McPlace &p)
 bool mc_plan(const McEnv &e, int what, const McPlace &from, const McPlace &to, McPlan *pl)
 {
     char a[SETLOC_PATH_MAX], b[SETLOC_PATH_MAX], t[SETLOC_PATH_MAX];
-    memset(pl, 0, sizeof(*pl));
+    mc_plan_free(pl);
+    memset((void *)pl, 0, sizeof(*pl));
     pl->what = what;
     pl->from = from;
     pl->to = to;
@@ -819,6 +902,18 @@ bool mc_plan(const McEnv &e, int what, const McPlace &from, const McPlace &to, M
     s.measure = true;
     if (set) {
         s.all();
+        if (!s.ok) {
+            return fail(pl, "The settings cannot be read now. Check the card, the stick or the cable.");
+        }
+    }
+    if (what == MCW_TO_FOLDER || what == MCW_TO_FLASH) {
+        set_dir(pl->settings_after ? &to : 0, SETF_HOST_CFG, t, sizeof(t));
+        snprintf(t + strlen(t), sizeof(t) - strlen(t), "/host.cfg");
+        const int h = there(*e.fs, t);
+        if (h < 0) {
+            return fail(pl, "The new place cannot be read now. Check the card, the stick or the cable.");
+        }
+        pl->over = h > 0;
     }
     if (!e.fs->free_bytes(what == MCW_TO_FLASH ? SETLOC_FLASH : b, &pl->room)) {
         char v[SETLOC_VOL_MAX + 2];
@@ -844,13 +939,16 @@ bool mc_plan(const McEnv &e, int what, const McPlace &from, const McPlace &to, M
         pl->rename = !strcasecmp(from.vol, to.vol);
         Journal j;
         bool bad;
-        const bool mine = journal_read(e, &j, &bad) == 1 && same_place(j.to, to);      // a move to the same place was cut: what is there is its own
-        const bool again = pl->again = mine && !pl->rename && is_there(*e.fs, b);          // the same move, cut before: what is there is its copy
+        const bool mine = journal_read(e, &j, &bad) == 1 && same_place(j.to, to) && same_place(j.from, from) && j.rename == pl->rename;      // a move to the same place was cut: what is there is its own
+        const bool again = pl->again = mine && !pl->rename && j.named && is_there(*e.fs, b);          // the same move, cut after its copy got the name: what is there is its copy
+        if (there(*e.fs, b) < 0) {
+            return fail(pl, "The new place cannot be read now. Check the card, the stick or the cable.");
+        }
         if (!again && is_there(*e.fs, b) && e.fs->dir_entries(b) != 0) {
             return fail(pl, "Another MultiCore folder is there already. F3 can use it (H), or delete it first.");
         }
         mc_path(to, SETLOC_TRX "/host.cfg", t, sizeof(t));
-        if (!mine && pl->settings_in_mc && is_there(*e.fs, t)) {
+        if (!mine && pl->settings_in_mc && there(*e.fs, t) != 0) {
             return fail(pl, "Settings of another MultiCore folder are there already. F3 can use it (H), or delete them.");
         }
         for (int i = 0; i < 2; i++) {                                    // an entry holds 95 characters of path
@@ -872,14 +970,29 @@ bool mc_plan(const McEnv &e, int what, const McPlace &from, const McPlace &to, M
         c.pl = pl;
         snprintf(c.names, sizeof(c.names), "%s", b);
         c.fl = strlen(a);
+        c.most = e.fs->max_file(b);
+        if (!pl->rename) {
+            mc_path(to, MC_COPYING, t, sizeof(t));
+            const int left = there(*e.fs, t);
+            if (left && (left < 0 || !mine) && e.fs->dir_entries(t) != 0) {
+                return fail(pl, "A folder cores.new is there already. Rename it or delete it first.");
+            }
+            if (mine) {
+                copying_gone(e, to);                                     // what a cut left of a copy takes room
+            }
+        }
+        const uint64_t set_room = pl->room_need;
+        Walk w(e, false, scan_visit, &c);                                // a rename, too: a path that is too long afterwards would leave the move unfinished for ever
+        if (!w.run(a)) {
+            if (w.toolong) {
+                snprintf(pl->err, sizeof(pl->err), "Too many folders inside each other, or too long: %s", w.bad);
+                return false;
+            }
+            return c.stopped ? fail(pl, "Stopped. Nothing was moved.") : pl->err[0] ? false : fail(pl, "The cores folder cannot be read to its end.");
+        }
         if (pl->rename) {
             pl->bytes = 0;
-        } else {
-            copying_gone(e, to);                                         // what a cut left of a copy takes room
-            Walk w(e, false, scan_visit, &c);
-            if (!w.run(a)) {
-                return c.stopped ? fail(pl, "Stopped. Nothing was moved.") : pl->err[0] ? false : fail(pl, w.toolong ? "A path in the cores folder is too long." : "The cores folder cannot be read to its end.");
-            }
+            pl->room_need = set_room;
         }
     }
     if (pl->room_need > pl->room && !pl->again) {                        // the same move again: most of it is there, a full medium stops the copy with nothing lost
@@ -902,11 +1015,16 @@ bool mc_run(const McEnv &e, McPlan *pl)
         bool copy = pl->what != MCW_USE;
         if (pl->what == MCW_USE) {
             mc_path(pl->to, SETLOC_TRX "/host.cfg", t, sizeof(t));
-            copy = pl->settings_after && !same_place(pl->from, pl->to) && !is_there(*e.fs, t);       // the folder's own settings count when it has some
+            const int own = there(*e.fs, t);
+            if (pl->settings_after && own < 0) {
+                return fail(pl, "The folder cannot be read now. Check the card, the stick or the cable.");
+            }
+            copy = pl->settings_after && !same_place(pl->from, pl->to) && !own;       // the folder's own settings count when it has some
         }
         if (copy) {
             SetCopy s;
             set_copy_init(&s, e, pl->settings_in_mc ? &pl->from : 0, pl->settings_after ? &pl->to : 0);
+            s.pl = pl;
             set_dir(s.to, SETF_HOST_CFG, t, sizeof(t));
             if (!is_there(*e.fs, t) && !e.fs->make_dir(t)) {
                 return fail(pl, "The folder for the settings could not be made. Is the medium write protected?");
@@ -919,7 +1037,7 @@ bool mc_run(const McEnv &e, McPlan *pl)
         pl->switched = write_pointer(e, pl->to, pl->settings_after, &why);
         return pl->switched || fail(pl, why);
     }
-    if (!journal_write(e, *pl)) {
+    if (!journal_write(e, *pl, pl->again)) {
         return fail(pl, "The flash drive cannot be written. Nothing was moved.");
     }
     if (!make_folders(*e.fs, pl->to)) {
@@ -935,8 +1053,14 @@ bool mc_run(const McEnv &e, McPlan *pl)
         mc_path(pl->to, MC_COPYING, c.to, sizeof(c.to));
         snprintf(c.names, sizeof(c.names), "%s", b);
         c.fl = strlen(a);
-        if (is_there(*e.fs, b) && fo_delete(*e.fs, b) != FO_OK && (is_there(*e.fs, c.to) || !e.fs->rename(b, c.to))) {      // empty: it goes; the copy of a move cut just before the pointer: written over
+        if (is_there(*e.fs, b) && fo_delete(*e.fs, b) != FO_OK && (!pl->again || is_there(*e.fs, c.to) || !e.fs->rename(b, c.to))) {      // empty: it goes; the copy of a move cut just before the pointer: written over
+            if (!pl->again) {
+                journal_gone(e);
+            }
             return fail(pl, "The folder at the new place cannot be used.");
+        }
+        if (pl->again && !journal_write(e, *pl, false)) {               // nothing of this move has the name cores now
+            return fail(pl, "The flash drive cannot be written. Nothing was moved.");
         }
         if (!is_there(*e.fs, c.to) && !e.fs->make_dir(c.to)) {
             return fail(pl, "The folder could not be made. Is the medium write protected?");
@@ -954,7 +1078,7 @@ bool mc_run(const McEnv &e, McPlan *pl)
             }
             return c.stopped ? fail(pl, "Stopped. Everything is as it was.") : pl->err[0] ? false : fail(pl, "The cores folder could not be read to its end.");
         }
-        if (!e.fs->rename(c.to, b)) {
+        if (!journal_write(e, *pl, true) || !e.fs->rename(c.to, b)) {
             return fail(pl, "The copied folder could not get its name.");
         }
     } else if (is_there(*e.fs, b)) {
@@ -963,6 +1087,7 @@ bool mc_run(const McEnv &e, McPlan *pl)
     if (pl->settings_in_mc) {
         SetCopy s;
         set_copy_init(&s, e, &pl->from, &pl->to);
+        s.pl = pl;
         mc_path(pl->to, SETLOC_TRX, t, sizeof(t));
         if (!is_there(*e.fs, t) && !e.fs->make_dir(t)) {
             return fail(pl, "The folder for the settings could not be made.");
@@ -975,13 +1100,18 @@ bool mc_run(const McEnv &e, McPlan *pl)
     if (pl->rename && !e.fs->rename(a, b)) {
         return fail(pl, "The cores folder could not be renamed. Everything stays where it was.");
     }
+    pl->begun = pl->rename;
     Journal j;
+    j.named = true;
     j.rename = pl->rename;
     j.settings = pl->settings_after;
     j.from = pl->from;
     j.to = pl->to;
-    const bool ok = finish(e, j, pl->err, sizeof(pl->err));
+    const bool ok = finish(e, j, pl, pl->err, sizeof(pl->err));
     pl->switched = ok || pointer_names(e, pl->to);
+    if (pl->begun && !pl->switched) {
+        fail(pl, "The folder has its new name, but the flash could not be written. The next start finishes the move.");
+    }
     return ok;
 }
 
@@ -995,21 +1125,80 @@ void mc_delete_old(const McEnv &e, McPlan *pl)
     if (pl->what == MCW_ALL) {
         mc_path(pl->from, "cores", a, sizeof(a));
         mc_path(pl->to, "cores", b, sizeof(b));
-        DelCtx d = { &e, b, strlen(a), 0 };
+        DelCtx d = { &e, pl, b, strlen(a), 0 };
         Walk w(e, true, del_visit, &d);
         w.run(a);
         fo_delete(*e.fs, a);
-        pl->kept = d.kept;
+        pl->kept += d.kept;
     }
     if (pl->what != MCW_ALL || pl->settings_in_mc) {
         SetCopy s;
         set_copy_init(&s, e, pl->settings_in_mc ? &pl->from : 0, pl->settings_after ? &pl->to : 0);
         s.del = true;
+        s.pl = pl;
         s.all();
+        pl->kept += s.kept;
     }
     if (pl->what == MCW_ALL || pl->settings_in_mc) {
         old_folder_gone(e, pl->from);
     }
+}
+
+void mc_plan_free(McPlan *pl)
+{
+    free(pl->seen);
+    pl->seen = 0;
+    pl->nseen = pl->cseen = 0;
+}
+
+int mc_folders(const McPlace &from, const McPlace &to, bool settings_flash, char out[6][SETLOC_PATH_MAX])
+{
+    int n = 0;
+    mc_path(from, "cores", out[n++], SETLOC_PATH_MAX);
+    mc_path(from, SETLOC_TRX, out[n++], SETLOC_PATH_MAX);
+    if (!same_place(from, to)) {
+        mc_path(to, "cores", out[n++], SETLOC_PATH_MAX);
+        mc_path(to, MC_COPYING, out[n++], SETLOC_PATH_MAX);
+        mc_path(to, SETLOC_TRX, out[n++], SETLOC_PATH_MAX);
+    }
+    if (settings_flash) {
+        snprintf(out[n++], SETLOC_PATH_MAX, "%s", SETLOC_FLASH_TRX);
+    }
+    return n;
+}
+
+int mc_unfinished(const McEnv &e, McPlace *to)
+{
+    Journal j;
+    bool bad;
+    const int r = journal_read(e, &j, &bad);
+    if (!r || bad || j.rename || pointer_names(e, j.to)) {
+        return 0;
+    }
+    *to = j.to;
+    McPlace p;
+    char t[SETLOC_PATH_MAX];
+    mc_path(j.to, "", t, sizeof(t));
+    return mc_volume(e, t, &p) && p.serial == j.to.serial ? 1 : -1;
+}
+
+bool mc_drop_copy(const McEnv &e)
+{
+    McPlace to;
+    const int r = mc_unfinished(e, &to);
+    if (!r) {
+        return false;
+    }
+    if (r > 0) {
+        char t[SETLOC_PATH_MAX];
+        copying_gone(e, to);
+        mc_path(to, MC_COPYING, t, sizeof(t));
+        if (there(*e.fs, t) != 0) {
+            return false;                                               // the note stays, so it can be tried again
+        }
+    }
+    journal_gone(e);
+    return !e.io->exists(SETLOC_FLASH_TRX "/" MC_JOURNAL);
 }
 
 int mc_resume(const McEnv &e)
@@ -1020,6 +1209,9 @@ int mc_resume(const McEnv &e)
     if (bad) {                                                          // the write of the journal itself was cut: nothing had begun
         journal_gone(e);
         return 0;
+    }
+    if (r && !j.rename && !pointer_names(e, j.to)) {                    // a copy the pointer does not name yet: the old place counts, whatever is in the board; nothing to wait for
+        return 2;
     }
     for (uint32_t t = 0; r < 0 && e.wait_ms && t < SETLOC_WAIT_USB_MS; t += SETLOC_WAIT_STEP_MS) {
         e.wait_ms(SETLOC_WAIT_STEP_MS);
@@ -1035,5 +1227,5 @@ int mc_resume(const McEnv &e)
     if (!begun) {
         return 2;
     }
-    return finish(e, j, err, sizeof(err)) ? 1 : -1;
+    return finish(e, j, 0, err, sizeof(err)) ? 1 : -1;
 }

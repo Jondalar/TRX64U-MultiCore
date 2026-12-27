@@ -154,7 +154,8 @@ static void search(int first, uint32_t usb_after, uint32_t waited)
     Path p;
     p.cd("/");
     IndexedList<FileInfo *> infos(16, NULL);
-    if (fm->get_directory(&p, infos, NULL) == FR_OK) {
+    fm->get_directory(&p, infos, NULL);
+    {
         for (int i = 0; i < infos.get_elements(); i++) {
             const char *n = infos[i]->lfname;
             const uint32_t num = guardimg_usb_number(n);

@@ -22,6 +22,8 @@ static uint32_t now_t = 1000;
 static const char *bad_file = "";             // ... or only for this one file
 static bool bad_medium;                         // a stick that keeps something else than what was written
 static std::vector<SetVolume> V;
+static string bad_stat, bad_dir;                 // a stat of this path fails; this folder's listing breaks after its first entry
+static uint64_t most = ~(uint64_t)0;            // the largest file of a medium
 static bool op() { if (dead) { return false; } if (left_ops == 0) { dead = true; return false; } if (left_ops > 0) { left_ops--; } return true; }
 static string up(const string &p) { return p.substr(0, p.rfind('/')); }
 static void mk(const string &p) { if (p.empty() || F.count(p)) { return; } mk(up(p)); Node n = { true, "", 0 }; F[p] = n; }
@@ -29,8 +31,9 @@ static void file(const string &p, const string &d) { mk(up(p)); Node n = { false
 
 struct H { string p; size_t at; bool w; };
 struct Fs : FoFs {
-    bool stat(const char *p, FoStat *st) { if (dead) { return false; } Files::iterator i = F.find(p); if (i == F.end()) { return false; } st->dir = i->second.dir; st->size = i->second.d.size(); return true; }
-    int dir_entries(const char *p) { int n = 0; for (Files::iterator i = F.begin(); i != F.end(); ++i) { n += !strcasecmp(up(i->first).c_str(), p); } return n; }
+    bool stat(const char *p, FoStat *st) { if (dead || (bad_stat.size() && !strcasecmp(p, bad_stat.c_str()))) { return false; } Files::iterator i = F.find(p); if (i == F.end()) { return false; } st->dir = i->second.dir; st->size = i->second.d.size(); st->mtime = i->second.mtime; return true; }
+    uint64_t max_file(const char *) { return most; }
+    int dir_entries(const char *p) { if (dead || !F.count(p) || !F[p].dir || (bad_dir.size() && !strcasecmp(p, bad_dir.c_str()))) { return -1; } int n = 0; for (Files::iterator i = F.begin(); i != F.end(); ++i) { n += !strcasecmp(up(i->first).c_str(), p); } return n; }
     bool free_bytes(const char *p, uint64_t *b) { *b = room; return p[0] == '/'; }
     bool same_volume(const char *a, const char *b) { return setloc_volume_len(a + 1) == setloc_volume_len(b + 1) && !strncasecmp(a, b, (size_t)setloc_volume_len(a + 1) + 1); }
     void *open_read(const char *p) { if (dead || !F.count(p) || F[p].dir) { return 0; } H *h = new H; h->p = p; h->at = 0; h->w = false; return h; }
@@ -38,7 +41,7 @@ struct Fs : FoFs {
     int read(void *hh, void *b, uint32_t n) { H *h = (H *)hh; if (dead) { return -1; } const string &d = F[h->p].d; size_t k = std::min((size_t)n, d.size() - h->at); memcpy(b, d.data() + h->at, k); h->at += k; return (int)k; }
     bool write(void *hh, const void *b, uint32_t n) { H *h = (H *)hh; if (!op()) { F[h->p].d.append((const char *)b, n / 2); return false; } string s((const char *)b, n); if (n && (bad_medium || (bad_file[0] && h->p.find(bad_file) != string::npos))) { s[n / 2] ^= 1; } F[h->p].d += s; return true; }
     bool close(void *hh) { delete (H *)hh; return !dead; }
-    bool remove(const char *p) { if (!F.count(p) || (F[p].dir && dir_entries(p)) || !op()) { return false; } F.erase(p); return true; }
+    bool remove(const char *p) { if (!F.count(p) || (F[p].dir && dir_entries(p) != 0) || !op()) { return false; } F.erase(p); return true; }
     bool rename(const char *a, const char *b)
     {
         if (!F.count(a) || F.count(b) || !same_volume(a, b) || !F.count(up(b)) || !op()) { return false; }
@@ -75,6 +78,7 @@ static int vols(SetVolume *v, int max) { return io.volumes(v, max); }
 static int page(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *)
 {
     if (!F.count(path)) { return -1; }
+    const bool broken = bad_dir.size() && !strcasecmp(path, bad_dir.c_str());
     int k = 0;
     for (int d = 1; d >= 0; d--) {
         for (Files::iterator i = F.begin(); i != F.end() && k < n; ++i) {
@@ -84,6 +88,7 @@ static int page(const char *path, const char *after, bool after_dir, HostPageEnt
             snprintf(out[k].name, sizeof(out[k].name), "%s", nm.c_str());
             out[k].dir = d == 1;
             out[k++].size = i->second.d.size();
+            if (broken) { return -1 - k; }
         }
     }
     return k;

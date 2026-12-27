@@ -3,6 +3,7 @@
 #include "host_core_nav.h"
 #include "host_core_nav_rw.h"
 #include "host_core_flow.h"
+#include "hostfs.h"
 #include "listwin.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -234,6 +235,7 @@ void hc_browse_load(void)
         n.bwhy = false;
     }
     int c = -1, total = -1;
+    bool part = false;
     if (n.bl && n.bcap > HC_BR_START) {          // a long folder's buffer goes back to the heap before the next one is sized against what is free
         free(n.bl);
         n.bl = 0;
@@ -248,7 +250,7 @@ void hc_browse_load(void)
             n.bl[0].size64 = 0;
             n.bn = 1;
         }
-        c = g_plat.list ? g_plat.list(n.bpath, n.bl + n.bn, n.bcap - n.bn, &total) : -1;
+        c = hostpage_part(g_plat.list ? g_plat.list(n.bpath, n.bl + n.bn, n.bcap - n.bn, &total) : -1, &part);
         if (c >= 0 && total > c && g_plat.list) {      // the folder is longer than the buffer: grow it by what the heap allows (a quarter of what is free), then read again
             int want = n.bn + total;
             int room = want;
@@ -263,7 +265,7 @@ void hc_browse_load(void)
                 room = want;
             }
             if (room > n.bcap && br_buf(room)) {
-                c = g_plat.list(n.bpath, n.bl + n.bn, n.bcap - n.bn, &total);
+                c = hostpage_part(g_plat.list(n.bpath, n.bl + n.bn, n.bcap - n.bn, &total), &part);
             }
         }
         if (c < 0) {
@@ -278,6 +280,10 @@ void hc_browse_load(void)
             hc_note_set(w, HCT_BAD);
             n.bwhy = true;
         }
+    }
+    if (c >= 0 && part) {                          // a damaged entry: what was read before it stays usable
+        hc_note_set("The folder could not be read to its end", HCT_BAD);
+        n.bwhy = true;
     }
     if (c > 0) {
         n.bn += c;

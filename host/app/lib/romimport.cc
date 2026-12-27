@@ -146,8 +146,9 @@ static bool walk(RiPage page, FoFs &fs, const char *dir, int depth, RiPlan *p, R
         return true;
     }
     for (int seen = 0, total = 1; go && seen < total;) {
-        const int n = page(dir, after, after_dir, e, N, &total);
-        if (n < 0) {
+        bool cut = false;
+        const int n = hostpage_part(page(dir, after, after_dir, e, N, &total), &cut);
+        if (cut) {                                          // what was read of it is looked at, and the list says that it was not all
             p->unread = true;
         }
         if (n <= 0) {

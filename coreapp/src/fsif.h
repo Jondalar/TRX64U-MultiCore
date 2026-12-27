@@ -219,6 +219,7 @@ public:
     virtual ~CoreFs() { }
     // Entries of a directory ("/" lists the mounted media); -1 when it cannot be read. At most max entries.
     virtual int list(const char *dir, FsEntry *out, int max) = 0;
+    virtual bool list_cut() { return false; }                           // the last list() gave only what was read before a damaged entry
     // T239.3 D41 (L-3c): the wait seam of a folder. After a list() that returned -1: true when the medium is still fetching the content in the background (a job) and a later list() will find it - the Library
     // shows "Loading" and reads the folder again soon, instead of treating the folder as unreadable; why() is then not asked. After a list() that succeeded, or on a medium with no such fetch: false.
     virtual bool loading() const { return false; }

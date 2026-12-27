@@ -36,6 +36,8 @@ struct McPlace {
 
 enum McWhat { MCW_ALL = 1, MCW_TO_FOLDER, MCW_TO_FLASH, MCW_USE };       // everything to `to`; the settings into the MultiCore folder; the settings into the flash; `to` is named, nothing moves but the settings
 
+struct McSeen { uint64_t path; uint64_t size; uint32_t mtime; };          // a source file as it was when it was copied (path: a hash of it)
+
 struct McPlan {
     int what;
     McPlace from, to;
@@ -45,6 +47,10 @@ struct McPlan {
     uint64_t bytes, room, room_need;
     int files;
     bool again;                                // the same move was cut just before the pointer: its copy is there and is written over
+    bool over;                                 // settings that lie at the new place are replaced
+    bool begun;                                // the cores folder has its new name already: not "nothing was moved", also when the pointer could not be written
+    McSeen *seen = 0;                           // what was copied, for mc_delete_old (malloc; mc_plan_free). A file that is not in it is kept.
+    int nseen = 0, cseen = 0;
     bool switched;                             // after mc_run: the pointer names the new place (also when mc_run says false: the next start finishes the rest)
     int kept;                                  // files of the old place that were not deleted (mc_delete_old)
     char err[124];                             // why not, in words
@@ -60,8 +66,15 @@ bool mc_old_layout(const McEnv &e, const McPlace &p);                    // core
 bool mc_plan(const McEnv &e, int what, const McPlace &from, const McPlace &to, McPlan *pl);
 // Does it. False: pl->err, and the old place counts as before (or, after the pointer was written, the next start finishes: err says it).
 bool mc_run(const McEnv &e, McPlan *pl);
-// The old place goes: only files whose copy is at the new one. After mc_run.
+// The old place goes: only files whose copy is at the new one and that did not change since they were copied. After mc_run.
 void mc_delete_old(const McEnv &e, McPlan *pl);
+void mc_plan_free(McPlan *pl);
+// The folders of a plan (or of a move that is about to be planned) nobody else may write to while it runs; returns how many (at most 6).
+int mc_folders(const McPlace &from, const McPlace &to, bool settings_flash, char out[6][SETLOC_PATH_MAX]);
+// A copy to another medium that was cut before the pointer: 0 none, 1 its medium is there, -1 it is not. *to: where it went.
+int mc_unfinished(const McEnv &e, McPlace *to);
+// The copy that is not complete goes (cores.new, when its medium is there), and the note about it. Whatever has the name cores there stays.
+bool mc_drop_copy(const McEnv &e);
 // At the start of the host: 0 nothing to do, 1 finished (the pointer is read again by the caller), 2 a copy was cut before the pointer (the old place counts), -1 it could not be finished now.
 int mc_resume(const McEnv &e);
 
