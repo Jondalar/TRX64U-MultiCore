@@ -183,6 +183,7 @@ lg() { gh api "$@" "repos/$repo/actions/jobs/$job/logs" 2>/dev/null; }     # a n
 [ -z "$job" ] || { lg --allow-escape-sequences || lg; } | python3 -I -c 'import re, sys
 for l in sys.stdin.buffer:     # without the time stamps and colours of GitHub
     sys.stdout.buffer.write(re.sub(rb"\x1b\[[0-9;]*m", b"", re.sub(rb"^(\xef\xbb\xbf)?[0-9TZ:.-]{20,} ", b"", l)))' > "$log" || true
+grep "^=== dev run $mode: ok" "$log" >/dev/null 2>&1 || rc=1     # the step may fail without making the run red (dev.yml: no failure mails); without this line it did not pass
 [ -s "$log" ] || echo "=== dev.sh $mode: the log could not be read: gh run view $run --log" >&2
 if [ "$rc" != 0 ]; then
   echo "=== dev.sh $mode: the run ended $end$([ "$end" != cancelled ] || echo " (a newer run of $ref cancels an older one)"); before its first error:" >&2

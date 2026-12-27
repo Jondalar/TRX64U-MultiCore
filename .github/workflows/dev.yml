@@ -66,7 +66,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 ci/apptests_cache.py fetch "$CI_TEMP/ci-cache" || echo "apptests cache: the fetch broke off; the run is cold"
-      - name: Run
+      - name: Run     # a red build or test of the dev loop ends this run green: tools/dev.sh reads the result in the log (the line "=== dev run <mode>: ok"), and nobody gets a failure mail
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: ci/dev_run.sh
