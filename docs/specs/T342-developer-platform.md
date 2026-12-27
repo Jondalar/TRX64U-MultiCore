@@ -16,6 +16,16 @@ Static baseline on 2026-12-21. Recheck paths and versions before implementing.
 - P4. CoreExample already has local and rented Vivado builds. Registry c40d298 already verifies signed submissions. Requiring a fork or a TREX-operated builder would add unnecessary dependencies.
 - P5. Existing repositories contain edits, overrides and multiple cores. Recreating them from a current template risks losing work.
 
+## Update 2026-12-27: scripts and pipeline come from the CLI again
+
+**Alex, 2026-12-27** (translated): "all repositories shall work with the CLI tool"; asked whether the CLI may update scripts and pipeline again, against the decision of 2026-12-21: "Yes".
+
+- The CLI offers three more components, each with its own version: `repo/tools`, `repo/pipeline` and `repo/stage` (the scripts that are in the bitstream key, never part of another update). The files stay in
+  the repository and belong to its author; nothing is updated unasked; own lines survive a three-way merge, and a conflict writes nothing.
+- An existing repository: `trx64mc-cli adopt`, then `trx64mc-cli update repo/tools repo/pipeline`; for the XC7A100T then `parts = ["t50", "t100"]` in `core.toml`, in a commit of its own.
+- Decided by the MultiCore session: the releases travel inside the CLI (no download); an update deletes a dropped file that nobody changed; `init` takes the same components.
+- Pilot: c264, its 50T key and stage unchanged. Checked on copies: vc20, pet, c128, c64scpu, amiga, cpc, nintendo, sinclair. By hand: neogeo, gameboy, msx, atari800, apple2, ddt_novic.
+
 ## §2 Scenarios and release evidence
 
 | ID | Solves | End-to-end acceptance | Proof |
