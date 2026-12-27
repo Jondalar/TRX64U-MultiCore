@@ -853,7 +853,7 @@ def f_ask(scr, page, fl0):
     time.sleep(1)
     q = t(b)
     b.pic("ask-no-1-replaced")
-    row(s + "no: settings that are there already are named", "are replaced" in q, q[:900])
+    row(s + "no: settings that are there already are named", "replaces settings" in q, q[:900])
     b.e.keys("return")
     b.pic("ask-no-2-done")
     b.e.keys("return")
@@ -886,8 +886,9 @@ def f_ask(scr, page, fl0):
     row(s + "a later start with a card asks, by itself", "Your settings" in q and "Update" not in q, q[:500])
     b.e.keys("larrow")
     b.e.ctl("wait 1500", 30)
-    row(s + "... and <- is a no", not b.e.modal() and "Settings question=answered" in cfg(f), "")
+    gone = not b.e.modal()
     b.end()
+    row(s + "... and <- is a no", gone and "Settings question=answered" in cfg(f), cfg(f).replace("\n", " / ")[:200])
 
     # a new installation
     f = os.path.join(W, scr + "-ask-new.bin")

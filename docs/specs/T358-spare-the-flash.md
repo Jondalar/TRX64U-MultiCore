@@ -237,3 +237,11 @@ With part A the wear is no longer a reason for either; what they would still giv
   - **Decided 2026-12-27 (D19): not built, who moves the settings to the card is rid of it.** Files a person changes (`menu.cfg`, `boot.state` at the start of another core, `host.cfg`) and F5's `registry.idx` and `tls.sessions` still go through the FAT and the folder, as in every
     release so far: a cut inside one of those writes (expected 50 to 100 ms per sector, data sheet) can lose the drive's files. Ending that needs a place where a sector of the FAT or of a folder is written before it is
     erased, and a repair at the start; it takes room in the flash.
+- 2026-12-27, D19 built: the page is a step the host adds to the update flow itself (`WZT_SETMOVE`, `host_core_wiz.cc`; no flow file names it), `hc_move_offer` asks the plan of the move, `[Setup]` `Settings question` in
+  `hostsetup_board.cc`, the later start `move_ask_pass` in `hostui.cc`. The page in the browser is the same one.
+  - Proof: units of `test_hostcfg` (opened by an update, open until the answer landed, a write that fails, the next update, a new installation, settings on a card) and `test_coretable` (the page, RETURN alone, yes, a
+    busy flash, ended before it); suites `hostapp` and `hostapp_render` green. `tests/hostapp/emu_host040.py --only=ask`, the released 0.3.9 run on the flash first, 480p and 720p, page at 480p: 27 rows, 0 FAIL
+    (S17 in every case). `emu_host.sh` whole: all scenarios passed.
+  - The host's own notices at the start (missing medium, cut copy) are drawn on F1 of the board: no gap as in the core application, nothing changed. At 480p the longest ones end in "..." on the note line;
+    with the boot menu on the missing medium the page itself has the whole sentence.
+  - Not seen in the emulator: several MultiCore folders, a stick that appears after the menu, and an answer while the recovery copy is written. Open: the board.

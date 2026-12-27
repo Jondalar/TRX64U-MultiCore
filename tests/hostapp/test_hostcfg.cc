@@ -3,6 +3,7 @@
 // in miniature (same FTP item: id 0x24, "FTP File Service", Disabled / Enabled, default Enabled).
 #include "hostcfg.h"
 #include "hostsetup.h"
+#include "setloc.h"
 #include "regsetup.h"
 #include "cfgfile.h"
 #include "init_function.h"

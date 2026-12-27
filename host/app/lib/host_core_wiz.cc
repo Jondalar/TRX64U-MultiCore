@@ -1299,7 +1299,7 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
         choices(v, &n, s, g_move_sel);
         v->nrows = v->total = n;
         if (g_m->offer.over) {
-            snprintf(v->foot1, sizeof(v->foot1), "Settings that are in that folder already are replaced.");
+            snprintf(v->foot1, sizeof(v->foot1), "The move replaces settings that are in that folder already.");
             v->foot1_tone = HCT_WARN;
         }
         snprintf(sel, sizeof(sel), "%s/%s choose    ", k_up, k_dn);
@@ -1319,7 +1319,7 @@ void hc_wiz_view(HcWizView *v, int rows, int foot_chars)
     }
     if (s.type == WZT_SETMOVE && last) {                        // the question by itself: no setup that could be started again
         snprintf(v->title, sizeof(v->title), "%s", s.title);
-        snprintf(v->keys, sizeof(v->keys), "%s%s %s    %s ends", sel, k_next, ret, k_end);
+        snprintf(v->keys, sizeof(v->keys), g_move_sel == 0 ? "%s%s %s    %s ends" : "%s%s %s", sel, k_next, ret, k_end);
     } else if (last) {
         snprintf(v->keys, sizeof(v->keys), "%s%s%s %s - F8 > Setup starts it again%s", sel, page, k_next, ret, back);
     } else {

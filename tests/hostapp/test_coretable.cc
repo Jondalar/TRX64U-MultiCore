@@ -326,7 +326,7 @@ static void test_move_question(CmFs &table, FoFs &fo)
     g_mq.why = "Busy (boot check): try again later";
     hc_wiz_key(HCA_WIZ_NEXT);
     look();
-    CHECK(hc_wiz_is_open() && !strcmp(v.note, g_mq.why) && strstr(v.foot1, "replaced") && g_mq.yes == 0 && strstr(v.keys, "moves and restarts"));
+    CHECK(hc_wiz_is_open() && !strcmp(v.note, g_mq.why) && strstr(v.foot1, "replaces") && g_mq.yes == 0 && strstr(v.keys, "moves and restarts"));
     g_mq.why = 0;
     hc_wiz_key(HCA_WIZ_NEXT);
     CHECK(!hc_wiz_is_open() && g_mq.yes == 1 && g_mq.no == 0);
