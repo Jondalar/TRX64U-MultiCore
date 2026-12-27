@@ -28,7 +28,7 @@
 | ROM | A file with the firmware of a machine. Not part of this release |
 | JTAG | The programming cable port (USB-Blaster). The FPGA configures from the flash with the cable plugged in. A core that the cable loaded stays until the next power cycle |
 | W25Q128 | The flash chip of the board |
-| XC7A50T | The FPGA of the board |
+| XC7A50T, XC7A100T | The two FPGAs a board can have. A core file is made for one of them (2.1.1b) |
 | HDMI | The video output of the host and of every core. The C128 core has an analogue output as well, with its board check open. The menu of `trx64u` has the row `Analog video mode` |
 | Compact layout | The layout of the host menu and the core menus in the modes narrower than 960 px (4.10) |
 | Cores folder | The folder that holds the `.cor` files of a medium: `cores` in the root of a medium of an existing installation, `MultiCore/cores` in a new one. The host finds both on every medium (2.7.2) |

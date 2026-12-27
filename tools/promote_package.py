@@ -14,8 +14,8 @@ What is rewritten (the version is the only difference; tools/test_promote_packag
   coreapp.bin/.elf     TRXVSTAMP
   *.cor                the manifest `version` and the application's TRXVSTAMP (tools/cor_pack.py retag); an import (release/imports/*.pin) only as the policy file says
                        (`<id> keep|strip`, default keep = byte for byte; a tag strips the dev suffix of an import that says strip - its file is not ours, only its version string)
-  trx64host_update_*.txu          again packed (tools/txu_pack.py): version, commit; its member (registry.u2a, T239.4.2 D9) as it was
-  trx64host_update_*.cfw/.ue2     the updater code of the source file as it is (a compile), the blobs again (tools/trx_pkg.py build_blobs): the installer id, the bit commit
+  trx64host_update_*_50T.txu, _100T.txu   again packed (tools/txu_pack.py), each from the host bitstream of its FPGA (T53 D6): version, commit; the members as they were
+  trx64host_update_*.cfw/.ue2     the updater code of the source file as it is (a compile), the blobs again (tools/trx_pkg.py build_blobs, both bitstreams): the installer id, the bit commit
   manifest.json        version, branch, trx64_commit, parts, files (sha256, size)     SHA256SUMS again as ci/package.sh writes it
 What is left alone: every bitstream, report, log, the SDK package, the .u2a files, ROMS.txt, SD/, and the .cor bit/app commit fields (the commit the core was built from).
 Then the result is checked: tools/check_bundle.py over package and update files, tools/cor_pack.py check of every .cor, the pinned imports against their COR_SHA256.
@@ -116,7 +116,8 @@ class Promoter:
         for f in sorted(os.listdir(W)):
             if not f.endswith(".cor"):
                 continue
-            cid = f[:-4]
+            big = f.endswith("_100T.cor")                          # T53 D6: the same core for the XC7A100T, stamped by the same rule
+            cid = f[:-9] if big else f[:-4]
             blob = rd(f)
             m, _ = C.parse(blob)
             if cid in self.imports():                              # an import is not ours: byte for byte, but for the policy `strip` on a tag
@@ -127,20 +128,22 @@ class Promoter:
                 except ValueError:                                 # no TRXVSTAMP field: not our app
                     new = C.retag(blob, self.v(m["version"]))
             wr(f, new)
-            cores[cid] = C.parse(new)[0]["version"]
+            if not big:
+                cores[cid] = C.parse(new)[0]["version"]
         # the update files of the package
         fid = bundle if self.mode == "tag" else self.sha8
-        null_bit, app = rd("c64_basic.bit"), rd("hostapp.app")
+        null_bit, bit100, app = rd("c64_basic.bit"), rd("c64_basic_100t.bit"), rd("hostapp.app")
         member = member2 = None                                              # T239.4.2 D9: the member (registry.u2a) rides along unchanged
         for f in [f for f in os.listdir(W) if re.match(r"^trx64host_update_.*\.txu$", f)]:
             old = rd(f)
             member = X.member_of(old, X.parse(old))
             member2 = X.member_of(old, X.parse(old), "member2")        # T352 D1: the network drive library
             os.remove(os.path.join(W, f))
-        txu = X.pack(null_bit, app, bundle, self.sha[:15], member=member, member2=member2)
-        X.verify(txu, X.parse(txu))
-        wr("trx64host_update_%s.txu" % fid, txu)
-        # .cfw/.ue2: the updater code of the source file, the blobs of the new bitstream and app
+        for tag, b in (("50T", null_bit), ("100T", bit100)):
+            txu = X.pack(b, app, bundle, self.sha[:15], member=member, member2=member2)
+            X.verify(txu, X.parse(txu))
+            wr("trx64host_update_%s_%s.txu" % (fid, tag), txu)
+        # .cfw/.ue2: the updater code of the source file, the blobs of the bitstreams and the new app
         iid = bundle if self.mode == "tag" else "%s-%s" % (self.branch, self.sha8)
         appc = (man.get("trxapps_commit") or man["trx64_commit"])[:8]
         for ext in ("cfw", "ue2"):
@@ -151,7 +154,7 @@ class Promoter:
             pre = d[:36] if d[:4] == P.PRE_FINGERPRINT else b""
             load, _length, start = struct.unpack_from("<III", d, len(pre))
             code = K.code_of(os.path.join(upd, src[0]))
-            img = code + P.build_blobs(null_bit, app, iid, self.sha8, appc, rec=rd("recovery_slot.app"))
+            img = code + P.build_blobs(null_bit, app, iid, self.sha8, appc, rec=rd("recovery_slot.app"), bit2=bit100)
             name = "trx64host_update_%s%s.%s" % (fid, "" if self.mode == "tag" else "_" + self.date, ext)
             wr(name, pre + struct.pack("<III", load, len(img), start) + img, out_upd)
         # manifest.json, SHA256SUMS

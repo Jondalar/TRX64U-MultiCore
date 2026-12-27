@@ -125,7 +125,7 @@ class T(unittest.TestCase):
         r = self.sh(os.path.join(HERE, "release_mc.sh"), "main-0000000b", "--out", os.path.join(self.tmp, "dist"))
         self.assertEqual(r.returncode, 1)
         self.assertIn("2 files downloaded, SHA256SUMS ok", r.stdout)
-        self.assertIn("no trx64host_update_*.txu", r.stderr)
+        self.assertIn("no trx64host_update_*_50T.txu", r.stderr)
 
 
 if __name__ == "__main__":

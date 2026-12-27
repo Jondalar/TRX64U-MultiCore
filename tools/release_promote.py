@@ -6,8 +6,8 @@ patching the metadata"): x.y.z-dev+<sha8> becomes x.y.z, and nothing else change
   release_promote.py selftest
 
 What is rewritten: the stamp fields of hostapp.app / hostapp.elf (TRXVSTAMP host menu, TRXHSTAMP host gateware, TRXBSTAMP bundle) and of coreapp.bin /
-coreapp.elf; every *.cor (manifest `version`, and the application image inside it, its size and SHA-256 following); the .txu (repacked from c64_basic.bit
-and the promoted hostapp.app with the bundle version, its member as it was); manifest.json (version, parts, file hashes); SHA256SUMS when there is one. The .cfw / .ue2 files
+coreapp.elf; every *.cor (manifest `version`, and the application image inside it, its size and SHA-256 following); the two .txu (T53 D6: _50T repacked from c64_basic.bit, _100T
+from c64_basic_100t.bit, both with the promoted hostapp.app and the bundle version, its member as it was); manifest.json (version, parts, file hashes); SHA256SUMS when there is one. The .cfw / .ue2 files
 are made by stage update from the package and carry their own branch-sha identity: they are not touched, they are made again from the promoted package.
 """
 import hashlib
@@ -69,7 +69,8 @@ def promote(d):
             def one(b, f=f):
                 m, _ = C.parse(b)
                 v = release_of(m["version"], False)
-                cores[f[:-4]] = v
+                if not f.endswith("_100T.cor"):          # T53 D6: the same core and version for the other FPGA
+                    cores[f[:-4]] = v
                 try:
                     return C.retag(b, v, stamp_core)
                 except ValueError:                       # an imported core's app is not ours: no TRXVSTAMP field
@@ -79,7 +80,7 @@ def promote(d):
     for f in txus:
         ob = open(os.path.join(d, f), "rb").read()
         old = X.parse(ob)
-        bit = open(os.path.join(d, "c64_basic.bit"), "rb").read()
+        bit = open(os.path.join(d, "c64_basic_100t.bit" if old["part"] == "100t" else "c64_basic.bit"), "rb").read()
         app = open(os.path.join(d, "hostapp.app"), "rb").read()
         blob = X.pack(bit, app, bundle, old["commit"], member=X.member_of(ob, old), member2=X.member_of(ob, old, "member2"))     # T239.4.2 D9, T352 D1: the members (registry.u2a, netdrives.u2a) as they were
         X.verify(blob, X.parse(blob))
@@ -124,10 +125,15 @@ def selftest():
         open(os.path.join(W, "coreapp.bin"), "wb").write(capp)
         reg = b"U2AP" + bytes(range(200))
         ndl = b"U2AP" + bytes(range(100, 250))
-        open(os.path.join(W, "trx64host_update_%s.txu" % sha8), "wb").write(X.pack(bit, app, dv("1.4.0"), "0123abcd0123abc", member=("registry.u2a", reg), member2=("netdrives.u2a", ndl)))
+        bit100 = TC.full_bit(idcode=C.IDCODE_XC7A100T, frames=3100)
+        open(os.path.join(W, "c64_basic_100t.bit"), "wb").write(bit100)
+        for tag, b in (("50T", bit), ("100T", bit100)):
+            open(os.path.join(W, "trx64host_update_%s_%s.txu" % (sha8, tag)), "wb").write(
+                X.pack(b, app, dv("1.4.0"), "0123abcd0123abc", member=("registry.u2a", reg), member2=("netdrives.u2a", ndl)))
         part = TC.full_bit(frames=40)
         cor = C.pack_large("core", "Core", dv("0.9.0"), part, capp)
         open(os.path.join(W, "c.cor"), "wb").write(cor)
+        open(os.path.join(W, "c_100T.cor"), "wb").write(C.pack_large("core", "Core", dv("0.9.0"), TC.full_bit(idcode=C.IDCODE_XC7A100T, frames=41), capp, fpga="xc7a100t"))
         man = {"version": dv("1.4.0"), "parts": {"host_gateware": dv("0.2.0"), "host_menu": dv("0.3.0"), "core_app": dv("0.2.0"), "cores": {"c": dv("0.9.0")}},
                "files": {n: {"sha256": "", "size": 0} for n in ("hostapp.app", "coreapp.bin", "c.cor")}}
         json.dump(man, open(os.path.join(W, "manifest.json"), "w"))
@@ -137,11 +143,16 @@ def selftest():
         assert len(a2) == len(app) and a2.replace(b"\0", b"")[:0] == b""
         m2, recs = C.parse(open(os.path.join(W, "c.cor"), "rb").read())
         assert m2["version"] == "0.9.0" and S.read(recs[C.T_APP]) == ["0.2.0"], "cor"
-        tb = open(glob_one(W, ".txu"), "rb").read()
-        t = X.parse(tb)
-        assert t["version"] == "1.4.0", "txu"
-        assert X.member_of(tb, t) == ("registry.u2a", reg), "the .txu's member rides along"
-        assert X.member_of(tb, t, "member2") == ("netdrives.u2a", ndl), "the .txu's second member rides along"
+        m2, _ = C.parse(open(os.path.join(W, "c_100T.cor"), "rb").read())
+        assert m2["version"] == "0.9.0", "the .cor for the XC7A100T"
+        for tag, b in (("_50T", bit), ("_100T", bit100)):
+            tb = open(glob_one(W, tag + ".txu"), "rb").read()
+            t = X.parse(tb)
+            assert (t["version"], t["part"]) == ("1.4.0", tag[1:].lower()), "txu"
+            q = next(q for q in t["parts"] if q["kind"] == X.KIND_HOST)
+            assert tb[q["off"]:q["off"] + q["size"]] == b, "the .txu keeps the bitstream of its FPGA"
+            assert X.member_of(tb, t) == ("registry.u2a", reg), "the .txu's member rides along"
+            assert X.member_of(tb, t, "member2") == ("netdrives.u2a", ndl), "the .txu's second member rides along"
         m3 = json.load(open(os.path.join(W, "manifest.json")))
         assert m3["version"] == "1.4.0" and m3["parts"]["cores"] == {"c": "0.9.0"}
         assert m3["files"]["hostapp.app"]["sha256"] == hashlib.sha256(a2).hexdigest()

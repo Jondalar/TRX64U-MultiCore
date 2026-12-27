@@ -2,7 +2,7 @@
 
 The multi-core line of TRX64 Ultimate: one host and n cores, each a whole bitstream of its own, on the C64U / U64 Elite II
 (from 0.4.x every core is a large core and the host has no partition: ADR-0065, T284, Alex #233)
-(same board, XC7A50T). Spec of this repository: `docs/specs/done/T94-trx64host-gitops.md` (D1-D11 and Q1-Q10 decided), its plan
+(same board, XC7A50T; from 0.4.0 the pipeline also builds the host and every core with `parts = ["t50", "t100"]` for the XC7A100T: T53 D6). Spec of this repository: `docs/specs/done/T94-trx64host-gitops.md` (D1-D11 and Q1-Q10 decided), its plan
 and state: `docs/todo/T94.md`. The 1:1 drop-in line (a full C64; RC1 stays as the tag `trx64-integ-m1-692f643d`) lives in the
 TRX64-Ultimate repository and is not touched from here.
 

@@ -11,4 +11,5 @@ order        = 17              # after the Neo Geo (16)
 delivery     = "cfw"
 experimental = true            # Alex 2026-11-02 (T175 Q5): experimental first
 mono_env     = ["TRX_FEATURES=jtag"]
+parts        = ["t50", "t100"]  # T53 D6: the pipeline builds the bitstream for the XC7A50T and the XC7A100T
 sources      = ["cores/diag", ":(exclude)cores/diag/sim", ":(exclude)cores/diag/sd"]   # sd/ (tests, presets, panels) is a folder of the lane's delivery (T260 D6), no input of the bitstream

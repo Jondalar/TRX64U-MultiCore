@@ -57,8 +57,9 @@ a="$(cat "$W/a.txt")"; b="$(cat "$W/b.txt")"
   done < "$W/a.txt" ) || fail "named_key does not give back the key of an entry of ci/keys.sh (code $?)"
 [ "$a" = "$b" ] || fail "a stray TRX_SID / T79_ROUTE of the caller moved the names"
 n="$(printf '%s\n' "$a" | wc -l | tr -d ' ')"
-want=$(( 2 + $(python3 ci/plan.py lanes | grep -c '^large:') ))
-[ "$n" = "$want" ] || fail "$n names, expected $want (host, aux, large cores)"
+want=$(( 2 + $(python3 ci/plan.py lanes | grep -c '^large:') + 1 + $(python3 tools/core_toml.py parts t100 | grep -c .) ))      # T53 D6: + the host for the XC7A100T and the cores that name t100
+[ "$n" = "$want" ] || fail "$n names, expected $want (host, aux, large cores, and the XC7A100T's)"
+[ "$(printf '%s\n' "$a" | grep -c '_100t-')" = 2 ] && printf '%s\n' "$a" | grep -Eq '^mono-host_100t-[0-9a-f]{16}$' && printf '%s\n' "$a" | grep -Eq '^mono-diag_100t-[0-9a-f]{16}$' || fail "the names of the XC7A100T"
 printf '%s\n' "$a" | grep -Eq '^host-[0-9a-f]{16}$' || fail "no host-<16 hex> name"
 printf '%s\n' "$a" | grep -Eq '^aux-[0-9a-f]{16}$' || fail "no aux-<16 hex> name"
 [ "$(printf '%s\n' "$a" | sort -u | wc -l | tr -d ' ')" = "$n" ] || fail "duplicate names"

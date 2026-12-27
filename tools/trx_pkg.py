@@ -11,7 +11,8 @@ Subcommands:
 
 Two manifest versions (T53 section 8): TRXPKG02 (172 bytes) holds one bitstream, for the XC7A50T; every package of the 50T line is one.
 TRXPKG03 (200 bytes) is TRXPKG02 plus the part (IDCODE) of its bitstream and the room for a second bitstream, so that a package can hold a
-bitstream for the XC7A100T, or for both parts; the installer writes the one whose part is the running FPGA and nothing when there is none.
+bitstream for the XC7A100T, or for both parts (the package of a release: T53 D6); the installer writes the one whose part is the running FPGA and
+nothing when there is none.  A restore bundle is a TRXPKG02 on the XC7A50T and a TRXPKG03 (one bitstream) on the XC7A100T.
 The fields up to rec_crc are the same in both; the blobs of TRXPKG03 are manifest, bitstream, app, config, recovery, second bitstream.
 """
 import argparse
@@ -35,7 +36,8 @@ PKG_MAX = 0x00A00000           # softboot STAGE_LIMIT
 APP_LOAD = 0x00030000
 PRE_FINGERPRINT = b"\xDE\xAD\x15\x41"
 RECORD_LOAD = 0x03000000
-IMAGE_LIMIT = 0x03600000       # linker.x _trx_image_limit: the updater and its blobs end below this address in RAM
+IMAGE_LIMIT = 0x03800000       # linker.x _trx_image_limit: the updater and its blobs end below this address in RAM (T53 D6: both bitstreams at their largest fit, see image_worst; tools/test_trx_pkg.py compares the two files)
+CODE_MAX = 0x0A0000            # room for the updater's own code in image_worst (it is 0x51000 bytes in 0.3.9)
 IDCODE_MASK = 0x0FFFFFFF       # the top 4 bits of an IDCODE are the silicon version
 IDCODE_50T = 0x0362C093
 IDCODE_100T = 0x03631093
@@ -102,7 +104,7 @@ FLAG_HTML = 1
 FLAG_CONFIG_RESET = 2
 FLAG_RESTORE = 4               # a restore bundle: AXSS of the bitstream is not ours to match, config pages may follow
 FLAG_RAWBIT = 8                # restore bundle only: the bitstream blob is RAW_HDR + the raw flash image; only the image goes to the flash
-FLAG_TESTMENU = 16             # TRXPKG03 only: the installer opens with "Test install" and "Install"; Install waits for a passed Test install (T53 section 8)
+FLAG_TESTMENU = 16             # TRXPKG03 only: the installer opens with "Test install" and "Install"; Install waits for a passed Test install (T53 section 8). For a package to named testers; a release has none (D6)
 CFG_ADDR = 0xFE8000            # the config pages in the flash (W25Q_Flash FLASH_ID_CONFIG), 0xFE8000-0xFFFFFF
 CFG_LEN = 0x018000
 
@@ -327,12 +329,24 @@ def layout3(bit_len, app_len, cfg_len, rec_len, bit2_len):
     return bit_off, app_off, cfg_off, rec_off, bit2_off, end + ((bit2_len + 3) & ~3)
 
 
+def bit_room(pm, flags):
+    """How long a bitstream may be: up to the recovery program; in a restore bundle the whole slot, as update_trx.cc check_manifest takes it (Commodore's for the XC7A50T is 0x2172F9 bytes)."""
+    return pm["bit_slot"] if flags & FLAG_RESTORE else pm["bit_max"]
+
+
+def image_worst():
+    """The largest image a package can be: the updater's code, the manifest, both bitstreams up to their recovery programs, an application the smaller slot takes and a full recovery slot."""
+    app = min(pm["app_slot"] for pm in PART_MAP.values())
+    return CODE_MAX + MANIFEST_LEN3 + sum(pm["bit_max"] for pm in PART_MAP.values()) + app + REC_SLOT
+
+
 def _part_checks(bit, part, flags, rec):
     """The limits of one bitstream for its part (PART_MAP); the part is None for a TRXPKG02 bitstream that carries no IDCODE (the 50T's limits then)."""
     pm = PART_MAP.get(part, PART_MAP[IDCODE_50T])
     raw = bool(flags & FLAG_RAWBIT)
-    if len(bit) - (RAW_HDR if raw else 0) > pm["bit_max"]:
-        raise ValueError("bitstream is 0x%X bytes, slot is 0x%X (%s)" % (len(bit), pm["bit_max"], pm["name"]))
+    room = bit_room(pm, flags)
+    if len(bit) - (RAW_HDR if raw else 0) > room:
+        raise ValueError("bitstream is 0x%X bytes, slot is 0x%X (%s)" % (len(bit), room, pm["name"]))
     if bit_length_from_header(bit) != len(bit):
         raise ValueError("bitstream is not a .bit file whose header length matches the file (header says %d, file %d)"
                          % (bit_length_from_header(bit), len(bit)))
@@ -344,19 +358,21 @@ def _part_checks(bit, part, flags, rec):
     return pm, ax
 
 
-def build_blobs(bit, app, pkg_id, bit_commit, app_commit, cfg=b"", flags=0, rec=b"", bit2=b""):
+def build_blobs(bit, app, pkg_id, bit_commit, app_commit, cfg=b"", flags=0, rec=b"", bit2=b"", part=IDCODE_50T):
     """The blob region of a package: trx_manifest, bitstream, app, config pages (and TRXPKG03: recovery, second bitstream).  Raises ValueError
     for an input the updater (or the boot ROM) would refuse.  A restore package (FLAG_RESTORE) takes a
     bitstream without our AXSS stamp (a stock one) and must carry the config pages or none.
     TRXPKG02 when the one bitstream is for the XC7A50T (or has no IDCODE) and no test menu is asked for, as every package was; else TRXPKG03:
-    the part of each bitstream is its own IDCODE, a second bitstream (bit2) must be for the other part."""
+    the part of each bitstream is its own IDCODE, a second bitstream (bit2) must be for the other part.
+    `part` is read for a restore package only: the FPGA whose flash it holds (a TRXPKG03 for the XC7A100T)."""
     raw = bool(flags & FLAG_RAWBIT)
-    p1 = bit_idcode(bit) if not (raw or flags & FLAG_RESTORE) else None      # a restore bundle is always a TRXPKG02, of any firmware: the installer checks its IDCODE
+    restore = bool(flags & FLAG_RESTORE)
+    p1 = bit_idcode(bit) if not (raw or restore) else part if part != IDCODE_50T else None      # a restore bundle names the board it was made on; the installer checks its IDCODE
     p2 = bit_idcode(bit2) if bit2 else None
     v3 = bool(bit2) or bool(flags & FLAG_TESTMENU) or p1 not in (None, IDCODE_50T)
     if v3:
-        if flags & (FLAG_RESTORE | FLAG_RAWBIT):
-            raise ValueError("a restore bundle is a TRXPKG02 for the XC7A50T")
+        if restore and (bit2 or flags & FLAG_TESTMENU):
+            raise ValueError("a restore bundle holds one bitstream and no test menu")
         if p1 not in PART_MAP:
             raise ValueError("the bitstream's IDCODE is %s: not a part this package format knows" % ("missing" if p1 is None else "0x%08X" % p1))
         if bit2 and (p2 not in PART_MAP or p2 == p1):
@@ -369,10 +385,8 @@ def build_blobs(bit, app, pkg_id, bit_commit, app_commit, cfg=b"", flags=0, rec=
         raise ValueError("a raw bitstream only in a restore package")
     if raw and bit[:RAW_HDR] != raw_header(len(bit) - RAW_HDR):
         raise ValueError("raw bitstream blob does not start with its synthesized header")
-    if v3 and flags & ~(FLAG_TESTMENU):
-        raise ValueError("flags 0x%X: TRXPKG03 takes the test menu flag only" % flags)
-    if (p1 == IDCODE_100T or p2 == IDCODE_100T) and not flags & FLAG_TESTMENU:
-        raise ValueError("a package with an XC7A100T bitstream carries the test menu (--test-menu): Test install and Install are the only way onto that board")
+    if v3 and flags & ~(FLAG_TESTMENU | FLAG_RESTORE | FLAG_RAWBIT):
+        raise ValueError("flags 0x%X: TRXPKG03 takes the test menu or a restore bundle's flags only" % flags)
     pm1, ax = _part_checks(bit, p1, flags, rec)
     pm2, ax2 = _part_checks(bit2, p2, flags, rec) if bit2 else (None, None)
     if cfg and (len(cfg) != CFG_LEN or not flags & FLAG_RESTORE):
@@ -455,29 +469,31 @@ def parse_manifest(m):
     return v
 
 
-def restore_blobs(flash, pkg_id):
-    """What the updater writes into TRXBKnnn.CFW from a flash image (>= 0x1000000 bytes): the saved
-    bitstream (length from its .bit header at 0), the app record at 0x220000 and the config pages.
+def restore_blobs(flash, pkg_id, part=IDCODE_50T):
+    """What the updater writes into TRXBKnnn.CFW from a flash image (>= 0x1000000 bytes) of a board with `part`: the saved
+    bitstream (length from its .bit header at 0), the app record behind the part's bitstream slot and the config pages.
     Host twin of backup_cfw() in update_trx.cc, for tests.  Returns None when the flash holds no
     bitstream/app pair to restore (the updater then writes the raw backup only)."""
+    pm = PART_MAP[part]
     blen = bit_length_from_header(flash[:512])
     flags = FLAG_RESTORE
-    if blen and blen <= BIT_MAX:
+    if blen and blen <= pm["bit_slot"]:
         bit = flash[:blen]
     elif not blen and raw_detect(flash[:256]):
-        rlen = raw_length(flash[:BIT_MAX])
+        rlen = raw_length(flash[:pm["bit_slot"]])
         bit = raw_header(rlen) + flash[:rlen]
         flags |= FLAG_RAWBIT
     else:
         return None
     try:
-        dest, dlen, run = check_app_record(flash[FLASH_APPL:FLASH_APPL + 12 + ((struct.unpack_from("<I", flash, FLASH_APPL + 4)[0] + 3) & ~3)])
+        at = pm["bit_slot"]
+        dest, dlen, run = check_app_record(flash[at:at + 12 + ((struct.unpack_from("<I", flash, at + 4)[0] + 3) & ~3)], pm["app_slot"] - 12)
     except (ValueError, struct.error):
         return None
-    app = flash[FLASH_APPL:FLASH_APPL + 12 + ((dlen + 3) & ~3)]
+    app = flash[at:at + 12 + ((dlen + 3) & ~3)]
     ax = axss(bit)
     return build_blobs(bit, app, pkg_id, "AXSS %08X" % ax if ax is not None else "no stamp", "",
-                       flash[CFG_ADDR:CFG_ADDR + CFG_LEN], flags)
+                       flash[CFG_ADDR:CFG_ADDR + CFG_LEN], flags, part=part)
 
 
 # ---- the C header ----------------------------------------------------------
@@ -545,7 +561,7 @@ def main():
     m.add_argument("--flags", type=int, default=0)
     m.add_argument("--recovery", help="the recovery program's slot image (recovery_slot.app): the installer writes it and the guard's record (T265 D14)")
     m.add_argument("--bitstream2", help="a second bitstream, for the other part (TRXPKG03): the installer writes the one of the running FPGA")
-    m.add_argument("--test-menu", action="store_true", help="the installer opens with Test install and Install, Install locked until a Test install passed (TRXPKG03)")
+    m.add_argument("--test-menu", action="store_true", help="for named testers: the installer opens with Test install and Install, Install locked until a Test install passed (TRXPKG03)")
     sub.add_parser("header")
     a = ap.parse_args()
     if a.cmd == "header":

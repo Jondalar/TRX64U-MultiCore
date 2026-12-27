@@ -9,8 +9,9 @@
  * the <id>.source record that lies beside it into the core's folder <cores>/<id>/ (T512: where the core came from, so F5 of the host knows it). Nothing else: no ROM
  * files, no html pages, no ESP32, no config reset, no protect_*.
  * The C64 Ultimate and the Ultimate 64 Elite II, on either FPGA: type 2 (XC7A50T) and type 3 (XC7A100T, T53 section 8); an unknown type writes nothing. A package holds a bitstream for
- * one part or both (TRXPKG03, trx_pkg.py) and writes the one of the running FPGA; with none for it nothing is written.
- * A package with the test menu (TRX_FLAG_TESTMENU) opens with "Test install", which writes nothing to the flash (flash_ro) and makes a backup of the whole flash, and "Install", which
+ * one part or both (TRXPKG03, trx_pkg.py; a release holds both, T53 D6) and writes the one of the running FPGA; with none for it nothing is written.
+ * The .cor files beside the update file that are for the other part are not copied; <id>_100T.cor and <id>_50T.cor go to the card as <id>.cor (bundle_sort).
+ * A package with the test menu (TRX_FLAG_TESTMENU, for named testers) opens with "Test install", which writes nothing to the flash (flash_ro) and makes a backup of the whole flash, and "Install", which
  * stays locked until a Test install passed in this run.
  * The config pages 0xFE8000-0xFFFFFF are written only when a restore bundle runs and the tester says yes.
  *
@@ -205,8 +206,9 @@ static uint32_t bit_flash_len(void) { return bs.len - (raw_bit ? RAW_HDR : 0); }
 
 // The length of a Xilinx .bit file from its header (apps/softboot/src/softboot.c bit_length, tools/trx_pkg.py
 // bit_length_from_header): fields a to d are a key byte and a 16 bit big endian length, e is a key byte and the
-// 32 bit length of the configuration data behind it. 0 if it is not a .bit header.
-static uint32_t bit_header_len(const uint8_t *h, uint32_t avail)
+// 32 bit length of the configuration data behind it.
+// Where that data starts: the length of the header. 0 if it is not a .bit header.
+static uint32_t bit_data_off(const uint8_t *h, uint32_t avail)
 {
     static const uint8_t magic[13] = { 0x00, 0x09, 0x0F, 0xF0, 0x0F, 0xF0, 0x0F, 0xF0, 0x0F, 0xF0, 0x00, 0x00, 0x01 };
     if (avail < 13 || memcmp(h, magic, 13)) {
@@ -222,7 +224,14 @@ static uint32_t bit_header_len(const uint8_t *h, uint32_t avail)
     if (p + 5 > avail || h[p] != 'e') {
         return 0;
     }
-    return p + 5 + get_be32(h + p + 1);
+    return p + 5;
+}
+
+// The length of the whole file, header and data. 0 if it is not a .bit header.
+static uint32_t bit_header_len(const uint8_t *h, uint32_t avail)
+{
+    uint32_t off = bit_data_off(h, avail);
+    return off ? off + get_be32(h + off - 4) : 0;
 }
 
 // The .bit header a restore bundle puts in front of a raw flash image: fields a to d, e = raw_len (tools/trx_pkg.py raw_header).
@@ -313,7 +322,8 @@ static const char *check_manifest(void)
     const bool v3 = (man_len == TRX_MANIFEST_LEN3);
     restoring = (man->flags & TRX_FLAG_RESTORE) != 0;
     raw_bit = (man->flags & TRX_FLAG_RAWBIT) != 0;
-    if ((man->flags & ~(uint32_t)(TRX_FLAG_RESTORE | TRX_FLAG_RAWBIT | (v3 ? TRX_FLAG_TESTMENU : 0))) || (raw_bit && !restoring) || (v3 && (restoring || raw_bit))) {
+    if ((man->flags & ~(uint32_t)(TRX_FLAG_RESTORE | TRX_FLAG_RAWBIT | (v3 ? TRX_FLAG_TESTMENU : 0))) || (raw_bit && !restoring) ||
+        (restoring && ((man->flags & TRX_FLAG_TESTMENU) || (v3 && man->bit2_len)))) {      // a restore bundle holds the one bitstream of the board it was made on (TRXPKG02 on the XC7A50T, TRXPKG03 on the XC7A100T)
         return "manifest asks for something this updater does not do";
     }
     // the blobs: manifest, bitstream, app, config, recovery, second bitstream, 4-aligned, one behind the other (tools/trx_pkg.py layout, layout3)
@@ -338,7 +348,7 @@ static const char *check_manifest(void)
             continue;
         }
         // T53 8.3 F5: the bitstream ends below the recovery program's place (bit_max, as tools/trx_pkg.py checks it) on both parts. Only a restore bundle may take the whole slot: the bundle of a
-        // stock firmware (backup_cfw, cfw_prepare) holds its bitstream, which is longer than bit_max on the XC7A50T (Commodore's is 0x217D8C bytes).
+        // stock firmware (backup_cfw, cfw_prepare) holds its bitstream, which is longer than bit_max (Commodore's 1.2.1: 0x2172F9 bytes on the XC7A50T, 0x3A60EA on the XC7A100T).
         const uint32_t room = restoring ? pp->bit_slot : pp->bit_max;
         if (blen == 0 || blen > room + (raw_bit ? RAW_HDR : 0) || (raw_bit && blen <= RAW_HDR) || (man->rec_len && blen > pp->rec_addr)) {
             return "blob layout differs from manifest";
@@ -792,8 +802,11 @@ struct cfw_plan {
 static cfw_plan plan;
 static cfw_seg cfw_segs[8];
 static uint32_t cfw_head[12];                               // pre-header (36) and record header (12)
-static struct trx_manifest cfw_man;                         // the bundle's manifest, filled as a TRXPKG03 (the fields up to rec_crc are those of the TRXPKG02 it is written as)
-static uint32_t cfw_man_wire[TRX_MANIFEST_LEN2 / 4];       // as written: a TRXPKG02 of 172 bytes, word aligned like the flash blobs
+static struct trx_manifest cfw_man;                         // the bundle's manifest, filled as a TRXPKG03 (the fields up to rec_crc are those of a TRXPKG02)
+
+// The bundle of an XC7A50T is a TRXPKG02, which means that part; the XC7A100T's names its part, so it is a TRXPKG03.
+static uint32_t cfw_man_len(void) { return same_part(rg->idcode, trx_parts[0].idcode) ? TRX_MANIFEST_LEN2 : TRX_MANIFEST_LEN3; }
+static uint32_t cfw_man_wire[TRX_MANIFEST_LEN3 / 4];       // as written (cfw_man_len() bytes), word aligned like the flash blobs
 static uint8_t cmp_buf[CHUNK];
 static uint8_t raw_hdr[RAW_HDR];                            // the synthesized header of a raw bitstream
 
@@ -859,10 +872,6 @@ static void cfw_prepare(Flash *fl)
     uint8_t h[512];
     uint32_t raw_len = 0;
     memset(&plan, 0, sizeof(plan));
-    if (rg->type != 2) {                                     // a restore bundle and the .cor of the old firmware are for the XC7A50T (cfw_finalize writes a TRXPKG02): the raw backup is all there is
-        plan.why = "not yet for the XC7A100T";
-        return;
-    }
     fl->read_linear_addr((int)BITSTREAM_ADDR, sizeof(h), h);
     plan.bit_len = bit_header_len(h, sizeof(h));
     if (plan.bit_len == 0 && raw_detect(h)) {
@@ -882,6 +891,14 @@ static void cfw_prepare(Flash *fl)
         plan.why = "the flash holds no application";
         return;
     }
+    if (cfw_man_len() == TRX_MANIFEST_LEN3) {                // a TRXPKG03 names its part and the installer refuses one whose bitstream has another
+        uint32_t id = 0, idax = 0;
+        bool have;
+        if (!scan_cfg(rd_flash, fl, BITSTREAM_SLOT, &id, &idax, &have) || !same_part(id, rg->idcode)) {
+            plan.why = "the bitstream is for another FPGA";
+            return;
+        }
+    }
     plan.app_head[0] = dest;
     plan.app_head[1] = dlen;
     plan.app_head[2] = run;
@@ -899,7 +916,7 @@ static void cfw_prepare(Flash *fl)
     uint32_t ax;
     plan.bit_axss = (plan.raw ? walk_axss(rd_rawblob, fl, plan.bit_len, &ax) : walk_axss(rd_flash, fl, plan.bit_len, &ax)) ? ax : 0;   // as check_package walks the blob
     uint32_t fixed = (uint32_t)(_trx_manifest_start - (uint8_t *)IMAGE_LOAD);
-    plan.total = sizeof(cfw_head) + fixed + TRX_MANIFEST_LEN2 + pad4(plan.bit_len) + plan.app_len + BACKUP_CFG_LEN;   // the free-space estimate
+    plan.total = sizeof(cfw_head) + fixed + cfw_man_len() + pad4(plan.bit_len) + plan.app_len + BACKUP_CFG_LEN;   // the free-space estimate
     plan.ok = true;
 }
 
@@ -940,8 +957,10 @@ static void bk_stem(char *out, size_t len, int n)
 static void cfw_finalize(int n)
 {
     memset(&cfw_man, 0, sizeof(cfw_man));
-    memcpy(cfw_man.magic, TRX_MANIFEST_MAGIC, 8);
-    cfw_man.length = TRX_MANIFEST_LEN2;
+    const uint32_t mlen = cfw_man_len();
+    memcpy(cfw_man.magic, (mlen == TRX_MANIFEST_LEN3) ? TRX_MANIFEST_MAGIC3 : TRX_MANIFEST_MAGIC, 8);
+    cfw_man.length = mlen;
+    cfw_man.bit_part = rg->idcode;                          // read from a TRXPKG03 only
     cfw_man.flags = TRX_FLAG_RESTORE | (plan.raw ? TRX_FLAG_RAWBIT : 0);
     bk_stem(cfw_man.id, sizeof(cfw_man.id), n);
     if (plan.bit_axss) {
@@ -949,7 +968,7 @@ static void cfw_finalize(int n)
     } else {
         strcpy(cfw_man.bit_commit, "no stamp");
     }
-    cfw_man.bit_off = TRX_MANIFEST_LEN2;
+    cfw_man.bit_off = mlen;
     cfw_man.bit_len = plan.bit_len;
     cfw_man.app_off = cfw_man.bit_off + pad4(plan.bit_len);
     cfw_man.app_len = plan.app_len;
@@ -982,7 +1001,7 @@ static void cfw_finalize(int n)
     uint32_t c = 0;
     cfw_seg_add(&c, sizeof(cfw_head), 0, (uint32_t)(uintptr_t)cfw_head);
     cfw_seg_add(&c, fixed, 0, IMAGE_LOAD);
-    cfw_seg_add(&c, TRX_MANIFEST_LEN2, 0, (uint32_t)(uintptr_t)cfw_man_wire);
+    cfw_seg_add(&c, mlen, 0, (uint32_t)(uintptr_t)cfw_man_wire);
     if (plan.raw) {
         cfw_seg_add(&c, RAW_HDR, 0, (uint32_t)(uintptr_t)raw_hdr);
         cfw_seg_add(&c, plan.bit_len - RAW_HDR, 1, BITSTREAM_ADDR);
@@ -1044,8 +1063,9 @@ static bool cfw_to(Flash *fl, const char *dir, int n)
     File *f = NULL;
     cfw_name(name, n);
     cfw_finalize(n);
-    memcpy(cfw_man_wire, &cfw_man, TRX_MANIFEST_LEN2 - 4);     // the TRXPKG02: the same fields up to rec_crc, then its CRC-32
-    cfw_man_wire[TRX_MANIFEST_LEN2 / 4 - 1] = crc_update(0, (const uint8_t *)cfw_man_wire, TRX_MANIFEST_LEN2 - 4);
+    const uint32_t mlen = cfw_man_len();
+    memcpy(cfw_man_wire, &cfw_man, mlen - 4);                  // the fields of its version, then their CRC-32
+    cfw_man_wire[mlen / 4 - 1] = crc_update(0, (const uint8_t *)cfw_man_wire, mlen - 4);
     FRESULT fres = fm->fopen(dir, name, FA_CREATE_NEW | FA_WRITE, &f);
     if (fres != FR_OK) {
         console_print(screen, "Cannot create %s on %s: %s\n", name, dir, FileSystem::get_error_string(fres));
@@ -1342,9 +1362,8 @@ static void cfw_seg_add_to(cfw_seg *segs, int *n, uint32_t *cursor, uint32_t len
 #define BOOT_CFG_DIR   "/Flash"
 #define BOOT_CFG_NAME  "boot.cfg"
 #define CORE_APP_ADDR  0x30000u         // cor_pack.py LARGE_APP_ADDR: load and entry of the application of a full bitstream
-#define CORE_IDCODE_50T 0x0362C093u     // cor_pack.py IDCODE_XC7A50T
 #define CORE_MAN_MAX   2048u            // the host reads at most this much manifest
-#define BUNDLE_MAX     128              // T240 P2: files of the bundle folder the fill and the copy hold (sizeof(bundle_file) x 128 = 9216 bytes of RAM; T512: 64 held the cores and their source records no more)
+#define BUNDLE_MAX     256              // T240 P2: files of the bundle folder the fill and the copy hold (under 40 KB of RAM; the flat files of a release are the cores of both parts, their source records and applications)
 #define BOOT_ENTRIES   32               // bootcfg.h BOOT_MAX (T223 D1)
 #define BOOT_TEXT_MAX  (BOOT_ENTRIES * 200 + 128)   // a core= line is at most path 95 + name 47 + size, mtime and digest fields: under 200
 
@@ -1523,8 +1542,8 @@ static void cor_prepare(Flash *fl)
         cplan.why = "no IDCODE in the bitstream";
         return;
     }
-    if ((id ^ CORE_IDCODE_50T) & 0x0FFFFFFFu) {
-        cplan.why = "the bitstream is not for the XC7A50T";
+    if (!same_part(id, rg->idcode)) {
+        cplan.why = "the bitstream is for another FPGA";
         return;
     }
     cplan.idcode = id;
@@ -1569,7 +1588,12 @@ static void cor_prepare(Flash *fl)
         sha256_hex(dg, cplan.icon_sha);
     }
 
-    char nm[160], vr[80], fi[96], idc[9];
+    char nm[160], vr[80], fi[96], idc[9], fpga[12];
+    int fk = 0;
+    for (const char *c = rg->name; *c && fk < (int)sizeof(fpga) - 1; c++) {      // cor_pack.py PARTS: "xc7a50t", "xc7a100t"
+        fpga[fk++] = (*c >= 'A' && *c <= 'Z') ? *c + 32 : *c;
+    }
+    fpga[fk] = 0;
     json_str(nm, sizeof(nm), cplan.name);
     json_str(vr, sizeof(vr), cplan.version);
     json_str(fi, sizeof(fi), cplan.flash_id);
@@ -1577,10 +1601,10 @@ static void cor_prepare(Flash *fl)
     char *m = (char *)cor_head + 20;
     int k = snprintf(m, CORE_MAN_MAX + 1,
                      "{\"app_entry\":%u,\"app_load\":%u,\"app_sha256\":\"%s\",\"app_size\":%u,\"bit_sha256\":\"%s\",\"bit_size\":%u,"
-                     "\"flash_app\":%u,\"flash_bit\":%u,\"flash_id\":%s,\"format\":2,\"fpga\":\"xc7a50t\",\"icon_sha256\":\"%s\",\"icon_size\":%u,\"id\":\"%s\",\"idcode\":\"%s\","
+                     "\"flash_app\":%u,\"flash_bit\":%u,\"flash_id\":%s,\"format\":2,\"fpga\":\"%s\",\"icon_sha256\":\"%s\",\"icon_size\":%u,\"id\":\"%s\",\"idcode\":\"%s\","
                      "\"kind\":\"large\",\"map\":\"%s\",\"name\":%s,\"origin\":\"backup\",\"version\":%s}",
                      (unsigned)CORE_APP_ADDR, (unsigned)CORE_APP_ADDR, cplan.app_sha, (unsigned)cplan.app_dlen, cplan.bit_sha, (unsigned)cplan.bit_len,
-                     (unsigned)APP_ADDR, (unsigned)BITSTREAM_ADDR, fi, cplan.icon_sha, (unsigned)sizeof(recovery_icon), cplan.id, idc, cplan.axss ? "identity" : "gideon_bl4", nm, vr);
+                     (unsigned)APP_ADDR, (unsigned)BITSTREAM_ADDR, fi, fpga, cplan.icon_sha, (unsigned)sizeof(recovery_icon), cplan.id, idc, cplan.axss ? "identity" : "gideon_bl4", nm, vr);
     if (k <= 0 || (uint32_t)k > CORE_MAN_MAX) {
         cplan.why = "the manifest does not fit";
         return;
@@ -1660,6 +1684,9 @@ static bool segs_to(Flash *fl, const char *dir, const char *name, const cfw_seg 
 
 struct bundle_file {
     char name[64];
+    char to[64];                  // T53 D6: the name on the card: <id>.cor for a <id>_100T.cor or <id>_50T.cor that is for the running FPGA, else the same name (bundle_sort)
+    bool skip;                    // T53 S9, D6: a .cor that is not copied: for the other part (then `other` too), or a second file for the same <id>.cor
+    bool other;
     uint32_t size;
     bool is_cor;
     bool is_app;                  // a .u2a: an application every core reads, goes to <cores>/apps (#43, appindex.h APP_SHARED_FOLDER), is no boot entry
@@ -1770,6 +1797,9 @@ static bool find_bundle(const char *dir, int depth, bool *found)
                 continue;
             }
             snprintf(bundle[bundle_n].name, sizeof(bundle[0].name), "%s", fi->lfname);
+            snprintf(bundle[bundle_n].to, sizeof(bundle[0].to), "%s", fi->lfname);
+            bundle[bundle_n].skip = false;
+            bundle[bundle_n].other = false;
             bundle[bundle_n].size = (uint32_t)fi->size;
             bundle[bundle_n].is_cor = ext_is(fi, "COR");
             bundle[bundle_n].is_app = ext_is(fi, "U2A");
@@ -1830,8 +1860,8 @@ static bool locate_bundle(void)
 
 // ---- copying
 
-// 1 = copied, 0 = the same file was there already, -1 = failed
-static int copy_one(const char *src_dir, const char *dst_dir, const char *name, uint32_t size, const char *label)
+// src_dir/name to dst_dir/to. 1 = copied, 0 = the same file was there already, -1 = failed
+static int copy_one(const char *src_dir, const char *name, const char *dst_dir, const char *to, uint32_t size, const char *label)
 {
     FileManager *fm = FileManager::getFileManager();
     File *s = NULL, *d = NULL;
@@ -1840,7 +1870,7 @@ static int copy_one(const char *src_dir, const char *dst_dir, const char *name, 
         return -1;
     }
     bool same = false;
-    if (fm->fopen(dst_dir, name, FA_READ, &d) == FR_OK) {
+    if (fm->fopen(dst_dir, to, FA_READ, &d) == FR_OK) {
         same = (d->get_size() == size);
         for (uint32_t done = 0; done < size && same; done += CHUNK) {
             uint32_t m = (size - done < CHUNK) ? size - done : CHUNK;
@@ -1854,7 +1884,7 @@ static int copy_one(const char *src_dir, const char *dst_dir, const char *name, 
         fm->fclose(s);
         return 0;
     }
-    bool ok = (fm->fopen(dst_dir, name, FA_CREATE_ALWAYS | FA_WRITE, &d) == FR_OK);
+    bool ok = (fm->fopen(dst_dir, to, FA_CREATE_ALWAYS | FA_WRITE, &d) == FR_OK);
     for (uint32_t done = 0; ok && done < size; done += CHUNK) {
         uint32_t m = (size - done < CHUNK) ? size - done : CHUNK;
         ok = (s->read(io_buf, m, &got) == FR_OK) && got == m && (d->write(io_buf, m, &got2) == FR_OK) && got2 == m;
@@ -1869,7 +1899,7 @@ static int copy_one(const char *src_dir, const char *dst_dir, const char *name, 
         fm->fclose(d);
     }
     s->seek(0);
-    if (ok && fm->fopen(dst_dir, name, FA_READ, &d) == FR_OK) {          // what is on the medium, not the buffer
+    if (ok && fm->fopen(dst_dir, to, FA_READ, &d) == FR_OK) {          // what is on the medium, not the buffer
         ok = (d->get_size() == size);
         for (uint32_t done = 0; done < size && ok; done += CHUNK) {
             uint32_t m = (size - done < CHUNK) ? size - done : CHUNK;
@@ -1882,14 +1912,14 @@ static int copy_one(const char *src_dir, const char *dst_dir, const char *name, 
     fm->fclose(s);
     if (!ok) {
         char full[160];
-        snprintf(full, sizeof(full), "%s/%s", dst_dir, name);
+        snprintf(full, sizeof(full), "%s/%s", dst_dir, to);
         fm->delete_file(full);
         return -1;
     }
     return 1;
 }
 
-// The name a .cor says about itself ("name" in its manifest record), else the file name without its extension.
+// The name a .cor on the card says about itself ("name" in its manifest record), else the file name without its extension.
 static void entry_name(const char *dir, const bundle_file &bf, char *out, int n)
 {
     out[0] = 0;
@@ -1897,7 +1927,7 @@ static void entry_name(const char *dir, const bundle_file &bf, char *out, int n)
         File *f = NULL;
         uint32_t got = 0;
         FileManager *fm = FileManager::getFileManager();
-        if (fm->fopen(dir, bf.name, FA_READ, &f) == FR_OK) {
+        if (fm->fopen(dir, bf.to, FA_READ, &f) == FR_OK) {
             static char buf[1536];
             memset(buf, 0, sizeof(buf));
             f->read(buf, sizeof(buf) - 1, &got);
@@ -1917,7 +1947,7 @@ static void entry_name(const char *dir, const bundle_file &bf, char *out, int n)
         }
     }
     if (!out[0]) {
-        snprintf(out, n, "%s", bf.name);
+        snprintf(out, n, "%s", bf.to);
         char *dot = strrchr(out, '.');
         if (dot) {
             *dot = 0;
@@ -1931,10 +1961,9 @@ static void entry_name(const char *dir, const bundle_file &bf, char *out, int n)
 }
 
 // T53 section 8 (S9): the part a .cor names ("idcode":"0362c093" in its manifest record, large cores). 0 = the .cor names none (a vendor .cfw, a small core): it is taken as before.
-// 1 = it is for the running FPGA, -1 = for another part: it is not copied (the host would refuse it at the boot menu anyway), and the screen says why.
-static int cor_part_state(const char *dir, const bundle_file &bf, char *idtext)
+// 1 = it is for the running FPGA, -1 = for another part: it is not copied (the host would refuse it at the boot menu anyway), and the screen names it.
+static int cor_part_state(const char *dir, const bundle_file &bf)
 {
-    idtext[0] = 0;
     if (!bf.is_cor) {
         return 0;
     }
@@ -1961,8 +1990,73 @@ static int cor_part_state(const char *dir, const bundle_file &bf, char *idtext)
     if (n != 8) {
         return 0;
     }
-    snprintf(idtext, 16, "%s", part_of(v) ? part_of(v)->name : "another part");
     return same_part(v, rg->idcode) ? 1 : -1;
+}
+
+static int core_wrong_part;                   // T53 S9: .cor files beside the update file that are for the other FPGA
+static bool core_wrong_alone;                 // one of them has no twin for the running FPGA in the folder
+
+// The length of the name without "_100T.cor" or "_50T.cor" (upper and lower case alike) when that is how a file for `part` ends, else 0.
+static uint32_t suffixed_stem(const char *name, const struct trx_part *part)
+{
+    char suf[16];
+    snprintf(suf, sizeof(suf), "_%s.cor", part->name + 4);              // "XC7A100T" -> "_100T.cor"
+    uint32_t l = strlen(name), k = strlen(suf);
+    return (l > k && !strcasecmp(name + l - k, suf)) ? l - k : 0;
+}
+
+// T53 D6: which files of the bundle go to the card and under what name. A folder may hold both files of a core, <id>.cor (XC7A50T) and <id>_100T.cor, as a release has them: the one whose
+// manifest names the running FPGA goes to the card as <id>.cor, the other one is named here once and not copied. A name loses its suffix only when the .cor's own IDCODE agrees with it.
+static void bundle_sort(void)
+{
+    core_wrong_part = 0;
+    core_wrong_alone = false;
+    for (int i = 0; i < bundle_n; i++) {
+        bundle_file &b = bundle[i];
+        int st = cor_part_state(bundle_dir, b);
+        uint32_t stem = (st > 0) ? suffixed_stem(b.name, rg) : 0;
+        b.other = b.skip = st < 0;
+        core_wrong_part += b.other;
+        if (stem) {
+            strcpy(b.to + stem, ".cor");
+        }
+    }
+    for (int i = 0; i < bundle_n; i++) {                     // two files for the running FPGA that would get one name: the one that names the part is taken
+        for (int k = 0; k < bundle_n && bundle[i].is_cor && !bundle[i].skip; k++) {
+            if (k != i && bundle[k].is_cor && !bundle[k].skip && strcasecmp(bundle[k].name, bundle[k].to) && !strcasecmp(bundle[i].to, bundle[k].to)) {
+                bundle[i].skip = true;
+                console_print(screen, "%s is there twice.\n%s is taken.\n", bundle[i].name, bundle[k].name);
+            }
+        }
+    }
+    if (!core_wrong_part) {
+        return;
+    }
+    console_print(screen, "Not for the %s, not copied:\n", rg->name);     // one list, every file once, as many names in a line as fit
+    uint32_t col = 0;
+    for (int i = 0; i < bundle_n; i++) {
+        bundle_file &b = bundle[i];
+        if (!b.other) {
+            continue;
+        }
+        uint32_t l = strlen(b.name), stem = 0;
+        if (col && col + 1 + l > 38) {
+            console_print(screen, "\n");
+            col = 0;
+        }
+        console_print(screen, col ? " %s" : "  %s", b.name);
+        col += l + (col ? 1 : 2);
+        for (unsigned p = 0; p < sizeof(trx_parts) / sizeof(trx_parts[0]) && !stem; p++) {
+            stem = suffixed_stem(b.name, &trx_parts[p]);
+        }
+        stem = stem ? stem : l - 4;                          // the twin: a file that is copied as <the same id>.cor
+        bool twin = false;
+        for (int k = 0; k < bundle_n && !twin; k++) {
+            twin = bundle[k].is_cor && !bundle[k].skip && strlen(bundle[k].to) == stem + 4 && !strncasecmp(bundle[k].to, b.name, stem);
+        }
+        core_wrong_alone = core_wrong_alone || !twin;
+    }
+    console_print(screen, "\n");
 }
 
 // ---- the flash disk and boot.cfg
@@ -2002,7 +2096,6 @@ struct cfg_entry {
 static cfg_entry cfg_ent[BOOT_ENTRIES];
 static int cfg_n;
 static int cfg_dropped;              // T240 P1: cores that did not fit into the menu
-static int core_wrong_part;                   // T53 S9: .cor files beside the update file that are for the other FPGA
 static int core_folders, core_folders_failed;   // T240 P3: core folders made or found, and the ones that could not be made
 
 static void cfg_add(const char *name, const char *dir, const char *file, uint32_t size)
@@ -2121,38 +2214,49 @@ static bool make_core_folder(const char *dir, const char *file)
 
 // T512: the record <id>.source of the bundle goes to <cores>/<id>/<id>.source, for every <id>.cor that was copied above and has its folder (never for a core that was left out,
 // for another part or that failed, so a record never stands for a file the card does not hold). A record on the card stays when the .cor on the card was the bundle's file already; beside a .cor that was replaced it named
-// the file of before, perhaps of another registry, and the bundle's record takes its place.
+// the file of before, perhaps of another registry, and the bundle's record takes its place. T53 D6: a core that came as <id>_100T.cor takes <id>_100T.source when there is one, else <id>.source.
+static int record_of(const char *cor)
+{
+    char want[72];
+    snprintf(want, sizeof(want), "%s", cor);
+    strcpy(want + strlen(want) - 4, ".source");
+    for (int i = 0; i < bundle_n; i++) {
+        if (bundle[i].is_src && !strcasecmp(bundle[i].name, want)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 static void copy_source_records(const char *cores)
 {
     int written = 0, there = 0, failed = 0;
     FileManager *fm = FileManager::getFileManager();
-    for (int i = 0; i < bundle_n; i++) {
-        if (!bundle[i].is_src) {
+    for (int k = 0; k < bundle_n; k++) {
+        if (!bundle[k].is_cor || !bundle[k].placed) {
             continue;
         }
-        char want[72];
-        snprintf(want, sizeof(want), "%s", bundle[i].name);
-        want[strlen(want) - 7] = 0;                                // the id
-        char folder[112];
-        snprintf(folder, sizeof(folder), "%s/%s", cores, want);
-        strcat(want, ".cor");
-        bool placed = false, fresh = false;
-        for (int k = 0; k < bundle_n && !placed; k++) {
-            placed = bundle[k].is_cor && bundle[k].placed && !strcasecmp(bundle[k].name, want);
-            fresh = placed && bundle[k].fresh;
+        int i = record_of(bundle[k].name);
+        if (i < 0) {
+            i = record_of(bundle[k].to);
         }
-        if (!placed) {
+        if (i < 0) {
             continue;
         }
+        char id[64], to[72], folder[112];
+        snprintf(id, sizeof(id), "%s", bundle[k].to);
+        id[strlen(id) - 4] = 0;
+        snprintf(to, sizeof(to), "%s.source", id);
+        snprintf(folder, sizeof(folder), "%s/%s", cores, id);
         File *d = NULL;
-        if (!fresh && fm->fopen(folder, bundle[i].name, FA_READ, &d) == FR_OK) {
+        if (!bundle[k].fresh && fm->fopen(folder, to, FA_READ, &d) == FR_OK) {
             fm->fclose(d);
             there++;
             continue;
         }
         char label[48];
-        snprintf(label, sizeof(label), "Record %s", bundle[i].name);
-        int r = copy_one(bundle_dir, folder, bundle[i].name, bundle[i].size, label);
+        snprintf(label, sizeof(label), "Record %s", to);
+        int r = copy_one(bundle_dir, bundle[i].name, folder, to, bundle[i].size, label);
         if (r > 0) {
             written++;
         } else if (r == 0) {
@@ -2179,9 +2283,7 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
     }
     cor_prepare(fl);
     bool have_cor = cplan.ok;
-    if (!have_cor && rg->type != 2) {                         // the XC7A100T: no .cor of the old firmware yet; the backup of the test install is the way back (T53 section 8)
-        console_print(screen, "No .cor of the old firmware on the\n%s yet: %s.\n", rg->name, cplan.why);
-    } else if (!have_cor) {
+    if (!have_cor) {
         console_print(screen, C_BAD "The old firmware cannot be packed as a .cor:\n  %s\n" C_NORM, cplan.why);
         snprintf(msg, sizeof(msg), "The old firmware cannot be\npacked as a .cor (%s).\nGo on without it?", cplan.why);
         const char *names[] = { " No ", " Yes " };
@@ -2194,12 +2296,13 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
         if (bundle_left_out) {
             console_print(screen, C_BAD "%d more file(s) left out: the updater takes %d.\n" C_NORM, bundle_left_out, BUNDLE_MAX);
         }
+        bundle_sort();
     } else {
         console_print(screen, C_BAD "The update file was not found on SD or USB,\nso no firmware files are copied.\n" C_NORM);
     }
     uint32_t need = backup_need() + (have_cor ? cplan.total : 0) + 65536;
     for (int i = 0; i < bundle_n; i++) {
-        need += bundle[i].size;
+        need += bundle[i].skip ? 0 : bundle[i].size;
     }
     mb_text(t, sizeof(t), need);
     place pl[8];
@@ -2280,19 +2383,12 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
         core_folders++;
     }
     int copied = 0, same = 0, failed = 0;
-    core_wrong_part = 0;
     for (int i = 0; i < bundle_n; i++) {
-        if (bundle[i].is_reg || bundle[i].is_src) {          // the registry app is written to the flash drive below, after boot.cfg; a source record after the core it belongs to (T512)
-            continue;
-        }
-        char idt[16];
-        if (cor_part_state(bundle_dir, bundle[i], idt) < 0) {
-            console_print(screen, C_BAD "%s is for the %s,\nnot for the %s. Not copied.\n" C_NORM, bundle[i].name, idt, rg->name);
-            core_wrong_part++;
+        if (bundle[i].is_reg || bundle[i].is_src || bundle[i].skip) {          // the registry app is written to the flash drive below, after boot.cfg; a source record after the core it belongs to (T512); bundle_sort named the files to skip
             continue;
         }
         char shown[21], label[48];                           // the one line the copy runs on: the name cut to 20 characters
-        strncpy(shown, bundle[i].name, 20);
+        strncpy(shown, bundle[i].to, 20);
         shown[20] = 0;
         snprintf(label, sizeof(label), "Copying %d/%d %s", i + 1, bundle_n, shown);
         console_print(screen, "%s\r", label);
@@ -2308,7 +2404,7 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
             }
             to = apps;
         }
-        int r = copy_one(bundle_dir, to, bundle[i].name, bundle[i].size, label);
+        int r = copy_one(bundle_dir, bundle[i].name, to, bundle[i].to, bundle[i].size, label);
         bundle[i].fresh = r > 0;
         if (r > 0) {
             copied++;
@@ -2323,7 +2419,7 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
             continue;
         }
         if (bundle[i].is_cor) {                              // T240 P3: every .cor is a core with a T148 folder; a vendor .cfw is none
-            if (!make_core_folder(cores, bundle[i].name)) {
+            if (!make_core_folder(cores, bundle[i].to)) {
                 core_folders_failed++;
             } else {
                 bundle[i].placed = true;
@@ -2332,11 +2428,11 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
         }
         char en[48];
         entry_name(cores, bundle[i], en, sizeof(en));
-        cfg_add(en, cores, bundle[i].name, bundle[i].size);
+        cfg_add(en, cores, bundle[i].to, bundle[i].size);
     }
     console_print(screen, "                                        \rFiles: %d copied, %d same, %d failed\n", copied, same, failed);
     if (core_wrong_part) {
-        console_print(screen, C_BAD "%d core(s) for another FPGA not copied\n" C_NORM, core_wrong_part);
+        console_print(screen, "%s%d core(s) for another FPGA not copied\n" C_NORM, core_wrong_alone ? C_BAD : "", core_wrong_part);
     }
     if (core_folders) {
         console_print(screen, "Core folders: %d, %d could not be made\n", core_folders, core_folders_failed);
@@ -2367,7 +2463,7 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
         FRESULT dr = mount_flash_disk() ? fm->create_dir(REG_DIR) : FR_NOT_READY;
         char label[48];
         snprintf(label, sizeof(label), "Copying %s", bundle[i].name);
-        int r = (dr == FR_OK || dr == FR_EXIST) ? copy_one(bundle_dir, REG_DIR, bundle[i].name, bundle[i].size, label) : -1;
+        int r = (dr == FR_OK || dr == FR_EXIST) ? copy_one(bundle_dir, bundle[i].name, REG_DIR, bundle[i].name, bundle[i].size, label) : -1;
         if (r >= 0) {
             console_print(screen, C_OK REG_DIR "/%s %s\n" C_NORM, bundle[i].name, r ? "written" : "is there already");
         } else {
@@ -2585,9 +2681,19 @@ static void header_line(const char *colour, const char *text)
 // medium and compares it with the flash. It writes nothing to the flash (flash_ro, prog_page, erase_sector_of, mount_flash_disk). The person sees PASS or the step that failed; a short text
 // report with no settings, names, serial numbers or addresses is saved next to the backup. "Install" is locked until one Test install passed in this run.
 
-// SHA-256 over the first 0x3A607C bytes of the bitstream of Commodore's 1.2.1 for the XC7A100T (the raw data of its .bit file, c64u_v1.2.1.ue2): the flash of an untouched 100T holds it. Only the hash is here.
+// SHA-256 over the 0x3A607C bytes of data of the .bit file of Commodore's 1.2.1 for the XC7A100T (c64u_v1.2.1.ue2). The flash of an untouched 100T holds that file with its header in front (#528), after a
+// raw write only the data: is_com121 looks behind the header whatever its length. Only the hash is here.
 #define COM121_LEN 0x3A607Cu
 static const char com121_sha[] = "689ec2b166a25b23b94574de763137826d0c5f6e5c002364a79a2f5c58d3de1a";
+
+static bool is_com121(Flash *fl)
+{
+    uint8_t h[256];
+    char hex[65];
+    fl->read_linear_addr((int)BITSTREAM_ADDR, sizeof(h), h);
+    sha_flash(fl, BITSTREAM_ADDR + bit_data_off(h, sizeof(h)), COM121_LEN, hex);
+    return !strcmp(hex, com121_sha);
+}
 
 // Negative controls of tests/updater/emu_t53_100t.sh, built only into an --emu-test updater: 1 the test install erases a sector of the bitstream after its backup, 2 the backup file differs from the flash in one byte.
 #ifndef TRX_RO_MUTANT
@@ -2893,7 +2999,7 @@ static bool protection_ok(Flash *fl, bool report)
 
 static bool test_install(Flash *fl)
 {
-    char hex[65], fld[48];
+    char fld[48];
     bool pass = false;
     int failed = 0;                                          // the number of the step that failed
     tr_len = 0;
@@ -2947,8 +3053,7 @@ static bool test_install(Flash *fl)
             RPT("installed stamp none\n");
         }
         if (rg->type == 3 && have_id && same_part(id, rg->idcode)) {
-            sha_flash(fl, BITSTREAM_ADDR, COM121_LEN, hex);
-            bool is121 = !strcmp(hex, com121_sha);
+            bool is121 = is_com121(fl);
             console_print(screen, "   %s, Commodore 1.2.1: %s\n", what, is121 ? "yes" : "no");
             RPT("installed is Commodore 1.2.1 for the XC7A100T: %s\n", is121 ? "yes" : "no");
         } else {
@@ -3184,12 +3289,6 @@ void do_update(void)
         goto off;
     }
 
-    if (man_ok && rg->type == 3 && !(man->flags & TRX_FLAG_TESTMENU)) {   // T53 8.3 F1: the XC7A100T is installed through Test install and Install only
-        console_print(screen, C_BAD "This package for the %s has no\ntest menu. Nothing written.\n" C_NORM, rg->name);
-        user_interface->popup("No test menu in this package.\nNothing written.", BUTTON_OK);
-        goto off;
-    }
-
     {
 #if TRX_PROT_SEAM && TRX_PROT_SEAM < 3
         prot_seam();
@@ -3257,7 +3356,8 @@ void do_update(void)
             console_print(screen, "No backup of the flash: it holds MultiCore, not the\nfirmware that is running.\n");
         } else {
             console_print(screen, "Backup in " C_OK "%s" C_NORM "\n  %s\n", backup_dir, backup_name);
-            console_print(screen, "  (for Run Update, not the cable)\n");
+            // cfw_prepare found a bitstream and an application: the bundle lies beside the raw file under the same name, on either FPGA
+            console_print(screen, plan.ok ? "  Way back: run the .CFW beside it\n  with Run Update (not by cable).\n" : "  (a raw copy, not for the cable)\n");
         }
 
         // again, now that the settings question is answered: this is the check right before the first write
@@ -3287,9 +3387,9 @@ void do_update(void)
                     continue;           // never start the bitstream behind a bad application
                 }
 #if TRX_GUARD_MUTANT != 3 && TRX_GUARD_MUTANT != 4
-                if (!restoring && man->rec_len && !erase_sector_of(flash2, RECORD_ADDR)) {
-                    app_ok = false;     // T265 D14: the old record names the old application; with the new one verified it would send the boot ROM to the old recovery copy, so it goes now
-                    continue;
+                if ((restoring || man->rec_len) && !erase_sector_of(flash2, RECORD_ADDR)) {
+                    app_ok = false;     // T265 D14: the old record names the old application; with the new one verified it would send the boot ROM to the old recovery copy, so it goes now.
+                    continue;           // A restore carries no record and writes none, so a newer record left behind would call the restored older application foreign (T53 review): it goes too.
                 }
 #endif
             }
@@ -3360,7 +3460,7 @@ void do_update(void)
                 console_print(screen, "Core folders: %d, %d could not be made\n", core_folders, core_folders_failed);
             }
             if (core_wrong_part) {                            // the line of the copy phase is gone by now
-                console_print(screen, C_BAD "%d core(s) for another FPGA not copied\n" C_NORM, core_wrong_part);
+                console_print(screen, "%s%d core(s) for another FPGA not copied\n" C_NORM, core_wrong_alone ? C_BAD : "", core_wrong_part);
             }
         }
     }

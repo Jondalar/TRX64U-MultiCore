@@ -8,23 +8,40 @@
 |---|---|
 | `trx64host_update_<version>.ue2` | The installer. Use it on a board that runs the Commodore firmware 1.1.0 |
 | `trx64host_update_<version>.cfw` | The same installer, with a pre-header. For a board whose file browser takes a `.cfw` |
-| `trx64host_update_<version>.txu` | The update of a host that runs already (2.1.4) |
-| `<core>.cor` | One file per core |
+| `trx64host_update_<version>_50T.txu`, `trx64host_update_<version>_100T.txu` | The update of a host that runs already (2.1.4), one file per FPGA |
+| `<core>.cor` | One file per core, for the XC7A50T |
+| `<core>_100T.cor` | The same core for the XC7A100T. Not every core has one |
 | `unzip.u2a` | The application that unpacks a `.zip` (File Browser **Z**, core menus). The installer copies them to `cores/apps` (2.4.4) |
 | `SHA256SUMS` | The checksums of the files above |
 | `INSTALL.md` | The guide that belongs to this release |
 | `ROMS.txt` | What each core needs in its own folder and where the files can legally come from (chapter 12) |
 
-2.1.1a The release is also one `.zip` that holds all of these files. A `.zip` never holds a core folder.
+2.1.1a The release also has two archives. Download the one for the FPGA of your board:
+
+| The FPGA of the board | Archive |
+|---|---|
+| XC7A50T (the C64 Ultimate) | `trx64mc-<version>-50T.zip` |
+| XC7A100T (a C64C Ultimate can have it) | `trx64mc-<version>-100T.zip` |
+
+An archive holds the installer, the `.txu` and the cores of one FPGA only. Every core has the name `<core>.cor` in it, as on the card. An archive never holds a core folder.
+
+2.1.1b How to find the FPGA of your board: if the host runs already, press **F8**. The box **Board** shows it. If not, start the installer from either archive and read the line
+**Detected FPGA Type** at the top of its screen. Answer **No** to the question that follows: nothing is written. Then take the archive of that FPGA.
+
+2.1.1c The wrong archive does no harm. The installer holds the host for both FPGAs and writes the one that fits the board. It names each core that is for the other FPGA and does
+not copy it (2.4.11). Get the right cores with **F5** Download (chapter 6) or from the other archive.
+
+2.1.1d For the XC7A100T there are fewer cores for now. There is no `trx64u` core for it yet: the Commodore firmware, which the installer keeps as a core, is the C64 there.
 
 2.1.2 The installer writes two things to the flash. Nothing else in the flash changes.
 
 - Flash `0x000000`: the bitstream. It holds the host as one flat bitstream (no machine).
-- Flash `0x220000`: the host application. It is the program that shows the boot menu and starts the cores (chapter 4).
+- Flash `0x220000` (XC7A100T: `0x3C0000`): the host application. It is the program that shows the boot menu and starts the cores (chapter 4).
 
 2.1.3 The cores are not written to the flash. The installer copies them to a stick or a card (2.4.4).
 
-2.1.4 A `.txu` file (`trx64host_update_<version>.txu`) updates a board that runs the host already. It is not an installer. Use it as in 9.3.
+2.1.4 A `.txu` file (`trx64host_update_<version>_50T.txu` or `..._100T.txu`) updates a board that runs the host already. It is not an installer. Use it as in 9.3. The host refuses the
+file for the other FPGA.
 
 ## 2.2 The procedure in short
 
@@ -135,7 +152,9 @@ The screen shows `PASS` or the number of the step that failed. A short text repo
 
 > **WARNING** Keep the `TRXFL_<date>_nnn.BIN`. It is the way back by cable (14.6). The `TRXBK_<date>_nnn.BIN` and `.CFW` that **Install** writes are not for the cable: the updater restores them (14.3).
 
-2.4.11 A package holds a bitstream for the XC7A50T, for the XC7A100T, or for both. The updater writes the one for the FPGA that runs. If the package has none for it, the updater shows `No bitstream for this FPGA in this package. Nothing written.` A `.cor` in the folder of the update file that is for the other FPGA is not copied.
+2.4.11 A package holds a bitstream for the XC7A50T, for the XC7A100T, or for both. The updater writes the one for the FPGA that runs. If the package has none for it, the updater shows `No bitstream for this FPGA in this package. Nothing written.` A `.cor` in the folder of the update file that is for the other FPGA is not copied. The screen lists these files under `Not for the XC7A100T, not copied:` (or `XC7A50T`), and the last screen counts them.
+
+All files of a release may lie in one folder as they are on the release page. On a board with the XC7A100T `<core>_100T.cor` goes to the card as `<core>.cor`, and the file for the XC7A50T is not copied. In the same way `<core>_50T.cor` goes to the card as `<core>.cor` on a board with the XC7A50T. If two files for your FPGA would get the same name, the one with the FPGA in its name is taken.
 
 ## 2.5 The write
 

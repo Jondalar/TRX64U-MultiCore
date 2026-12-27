@@ -71,6 +71,7 @@ def core(tr, cid, name=None, ident=None, order=None, plain=False, commit=False, 
         return text.replace("Port Diagnostics", name).replace("diag", cid).replace("DIAG", ident)
 
     mono = rename(read("mono/core.toml"))
+    mono = re.sub(r"(?m)^parts\s*=.*\n", "", mono)                 # T53 D6: a stand-in is a core for the XC7A50T only, as every core without the line
     mono = re.sub(r"^order\s*=\s*\d+", "order        = %d" % order, mono, flags=re.M)
     mono = re.sub(r"^short\s*=\s*\"[^\"]*\"", 'short        = "%s"' % ident, mono, flags=re.M)
     if sources:

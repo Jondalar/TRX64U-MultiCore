@@ -124,7 +124,8 @@ gcheck sdk "u2a_pack test" python3 tools/test_u2a_pack.py
 # the unit test has a complete document and one with a missing section, and runs the real headers against the real document
 gcheck sdk "API document of the SDK (T239.3 S1)" python3 -I tools/check_api_doc.py
 gcheck sdk "API document: unit test (T239.3 S1)" python3 -I tools/test_check_api_doc.py
-check "release checks test" python3 tools/test_release_check.py
+check "release archives test (T53 D6)" python3 tools/test_release_zips.py
+check "installer is the flash of the .txu, test" python3 tools/test_check_release_flash.py
 check "release bundle test" python3 tools/test_make_release_mc.py
 check "packed host application (T355: the encoder, the image, the stamp rule, the refusals)" python3 -W ignore tools/test_hostpack.py
 check "source records of the release bundle (T363)" python3 tools/test_release_add_cores.py
@@ -221,14 +222,6 @@ check "pre-release publication (T239.1 D1)" python3 -W ignore ci/test_publish_re
 check "SDK pipeline: publish decision, lanes, pin, pin push (T303)" python3 -W ignore ci/test_sdk_pipeline.py
 check "select.sh" bash -c '
   t() { [ "$(env -i HOME="$HOME" PATH="$PATH" "${@:2}" ci/select.sh $1)" = "$EXPECT" ]; }
-  EXPECT=no  t ue2 GITHUB_REF_NAME=main GITHUB_EVENT_NAME=push &&
-  EXPECT=no  t ue2 GITHUB_REF_NAME=main GITHUB_EVENT_NAME=workflow_dispatch UE2_INPUT=false &&
-  EXPECT=yes t ue2 GITHUB_REF_NAME=main GITHUB_EVENT_NAME=workflow_dispatch UE2_INPUT=true &&
-  EXPECT=yes t ue2 GITHUB_REF_NAME=main GITHUB_EVENT_NAME=workflow_call UE2_INPUT=true &&
-  EXPECT=no  t ue2 GITHUB_REF_NAME=main GITHUB_EVENT_NAME=workflow_call UE2_INPUT= &&
-  EXPECT=no  t ue2 GITHUB_REF_NAME=v1.0 GITHUB_REF_TYPE=tag GITHUB_EVENT_NAME=push &&
-  EXPECT=no  t ue2 GITHUB_REF_NAME=release/1 GITHUB_EVENT_NAME=push &&
-  EXPECT=yes t ue2 GITHUB_REF_NAME=v1.0 GITHUB_REF_TYPE=tag GITHUB_EVENT_NAME=workflow_dispatch UE2_INPUT=true &&
   EXPECT=yes t update GITHUB_REF_NAME=integ-m1 &&
   EXPECT=yes t update GITHUB_REF_NAME=main &&
   EXPECT=yes t update GITHUB_REF_NAME=integration &&

@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """The content check of a MultiCore installer bundle before hand-over (T172 S5).
 
-  tools/check_bundle.py DIR [DIR...]      DIR holds the package files: manifest.json, c64_basic.bit, hostapp.app, recovery_slot.app, registry.u2a, netdrives.u2a,
-                                          trx64host_update_<sha8>.txu and trx64host_update_<sha8>_<date>.cfw/.ue2, of a release build (tag,
-                                          manifest version x.y.z) trx64host_update_<x.y.z>.txu/.cfw/.ue2 (several DIRs are one set,
+  tools/check_bundle.py DIR [DIR...]      DIR holds the package files: manifest.json, c64_basic.bit, c64_basic_100t.bit, hostapp.app, recovery_slot.app, registry.u2a, netdrives.u2a,
+                                          trx64host_update_<sha8>_50T.txu and _100T.txu and trx64host_update_<sha8>_<date>.cfw/.ue2, of a release build (tag,
+                                          manifest version x.y.z) trx64host_update_<x.y.z>_50T.txu/_100T.txu and <x.y.z>.cfw/.ue2 (several DIRs are one set,
                                           ci/update.sh passes the downloaded inputs and the freshly built update files)
+  tools/check_bundle.py cors DIR [DIR...] only the .cor check (ci/package.sh, before the manifest is written)
   tools/check_bundle.py selftest          a good fixture passes, every fault below turns it red
 
 What it asserts, from the files and not from their names:
   - manifest.json: the SHA-256 and size of each of the four inputs it lists; commit, branch and version are present
   - the host bitstream (c64_basic.bit, the one full bitstream of the host, T284): a design with a name, part XC7A50T and a host key (AXSS),
-    and that key is the one the manifest names (layers.host.host_key)
+    and that key is the one the manifest names (layers.host.host_key); the same for c64_basic_100t.bit (XC7A100T, layers.host100.host_key, T53 D6)
+  - every .cor beside them: its FPGA is the one its name says (<id>_100T.cor the XC7A100T, <id>.cor the XC7A50T)
   - the .txu: parses and verifies (txu_pack), host part == c64_basic.bit, app part == hostapp.app, host key == AXSS of c64_basic.bit,
     version field == the bundle version of manifest.json (T221 D17), commit == the manifest's trx64_commit, and its member is registry.u2a byte for byte
     (T239.4.2 D9: the host writes it to /Flash/trx; a .txu without it leaves the registry client off the board)
@@ -38,7 +40,7 @@ import txu_pack as X           # noqa: E402
 import stamp_version as S      # noqa: E402
 import hostpack as HP          # noqa: E402
 
-INPUTS = ("c64_basic.bit", "hostapp.app", "recovery_slot.app", "registry.u2a", "netdrives.u2a")
+INPUTS = ("c64_basic.bit", "c64_basic_100t.bit", "hostapp.app", "recovery_slot.app", "registry.u2a", "netdrives.u2a")
 
 
 def bit_header(bit):
@@ -58,6 +60,23 @@ def find(dirs, pattern):
     for d in dirs:
         hits += glob.glob(os.path.join(d, pattern))
     return sorted(set(hits))
+
+
+def cor_faults(dirs):
+    """A .cor is for one FPGA and its name says which: <id>_100T.cor the XC7A100T, <id>.cor the XC7A50T (T53 D6)."""
+    import cor_pack as C
+    out = []
+    for f in find(dirs, "*.cor"):
+        n = os.path.basename(f)
+        want = "xc7a100t" if n.endswith("_100T.cor") else "xc7a50t"
+        try:
+            m, _ = C.parse(open(f, "rb").read())
+        except C.CorError as e:
+            out.append("%s: %s" % (n, e))
+            continue
+        if m.get("fpga") != want:
+            out.append("%s: the name says the %s, the core is for the %s" % (n, want.upper(), str(m.get("fpga")).upper()))
+    return out
 
 
 def check(dirs):
@@ -121,6 +140,21 @@ def check(dirs):
     if ax is not None and hk and not hk.lower().startswith("%08x" % ax):
         err("host key %08x is not the manifest's layers.host.host_key %s" % (ax, hk))
 
+    # T53 D6: the same host for the XC7A100T
+    bit100 = data["c64_basic_100t.bit"]
+    dn1, dp1 = bit_header(bit100)
+    if not dn1 or not dp1.startswith("7a100t"):
+        err("c64_basic_100t.bit: design '%s', part '%s', not the XC7A100T" % (dn1, dp1))
+    ax100 = P.axss(bit100)
+    if ax100 is None:
+        err("c64_basic_100t.bit carries no host key (AXSS)")
+    hk100 = (man.get("layers", {}).get("host100", {}) or {}).get("host_key", "")
+    if not hk100:
+        err("manifest.json has no layers.host100.host_key (the host for the XC7A100T, T53 D6)")
+    elif ax100 is not None and not hk100.lower().startswith("%08x" % ax100):
+        err("host key %08x of c64_basic_100t.bit is not the manifest's layers.host100.host_key %s" % (ax100, hk100))
+    errs.extend(cor_faults(dirs))
+
     # the app's version
     vers = []
     try:
@@ -144,9 +178,12 @@ def check(dirs):
 
     # the .txu
     txus = find(dirs, "trx64host_update_*.txu")
-    if len(txus) != 1:
-        err(".txu: %d found, expected 1" % len(txus))
+    if len(txus) != 2:
+        err(".txu: %d found, expected 2 (one per FPGA)" % len(txus))
     for t in txus:
+        # T53 D6: _50T and _100T; the name and the part inside must agree
+        big = os.path.basename(t).endswith("_100T.txu")
+        tag, tbit, tax, tbn = ("100T", bit100, ax100, "c64_basic_100t.bit") if big else ("50T", bit, ax, "c64_basic.bit")
         blob = open(t, "rb").read()
         try:
             m = X.parse(blob)
@@ -154,17 +191,21 @@ def check(dirs):
         except X.TxuError as e:
             err("%s: %s" % (os.path.basename(t), e))
             continue
-        if release and os.path.basename(t) != "trx64host_update_%s.txu" % fid:
-            err("%s: a release names it trx64host_update_%s.txu" % (os.path.basename(t), fid))
+        if release and os.path.basename(t) != "trx64host_update_%s_%s.txu" % (fid, tag):
+            err("%s: a release names it trx64host_update_%s_%s.txu" % (os.path.basename(t), fid, tag))
+        elif not os.path.basename(t).endswith("_%s.txu" % tag):
+            err("%s: the file name does not say 50T or 100T" % os.path.basename(t))
+        elif m["part"] != tag.lower():
+            err("%s: it is for the %s" % (os.path.basename(t), m["part"]))
         elif not release and sha8 not in os.path.basename(t):
             err("%s: the file name does not carry the commit %s" % (os.path.basename(t), sha8))
         parts = {q["kind"]: blob[q["off"]:q["off"] + q["size"]] for q in m["parts"]}
-        if parts.get(X.KIND_HOST) != bit:
-            err(".txu: host part is not c64_basic.bit")
+        if parts.get(X.KIND_HOST) != tbit:
+            err(".txu: host part is not %s" % tbn)
         if parts.get(X.KIND_APP) != app:
             err(".txu: app part is not hostapp.app")
-        if ax is not None and m["host_key"] != ax:
-            err(".txu: host key %08x, c64_basic.bit %08x" % (m["host_key"], ax))
+        if tax is not None and m["host_key"] != tax:
+            err(".txu: host key %08x, %s %08x" % (m["host_key"], tbn, tax))
         want = man["version"]                      # T221 D17: the .txu carries the bundle version
         if m["version"] != want:
             err(".txu: version '%s', expected '%s'" % (m["version"], want))
@@ -189,7 +230,7 @@ def check(dirs):
         for f in fs:
             if release and os.path.basename(f) != "trx64host_update_%s.%s" % (fid, ext):
                 err("%s: a release names it trx64host_update_%s.%s" % (os.path.basename(f), fid, ext))
-            e, _notes = K.check_file(f, bit, app, None, rec)
+            e, _notes = K.check_file(f, bit, app, None, rec, bit100)
             for x in e:
                 err("%s: %s" % (os.path.basename(f), x))
             if not e:
@@ -210,6 +251,7 @@ def _fixture(root, branch="t172", sha="0123456789abcdef0123456789abcdef01234567"
     sha8 = sha[:8]
     ver = ver or "0.2.0-dev+%s" % sha8
     bit = TC.full_bit(frames=3000)
+    bit100 = TC.full_bit(idcode=0x03631093, frames=3100)          # T53 D6: the host for the XC7A100T
     app = struct.pack("<III", 0x30000, 70000, 0x30000) + (b"TRXVSTAMP:" + b"\0" * 54 + b"TRXHSTAMP:" + b"\0" * 54 + b"TRXBSTAMP:" + b"\0" * 54).ljust(70000, b"\x5a")
     app, _ = S.stamp(app, ver)
     app, _ = S.stamp(app, ver, b"TRXHSTAMP:")
@@ -221,18 +263,19 @@ def _fixture(root, branch="t172", sha="0123456789abcdef0123456789abcdef01234567"
     os.makedirs(root, exist_ok=True)
     reg = b"U2AP" + bytes((i * 5) & 0xFF for i in range(3001))          # registry.u2a (T239.4.2 D9): the .txu carries it as its member
     ndl = b"U2AP" + bytes((i * 11) & 0xFF for i in range(2501))         # netdrives.u2a (T352 D1): the .txu's second member
-    files = {"c64_basic.bit": bit, "hostapp.app": app, "recovery_slot.app": recovery, "registry.u2a": reg, "netdrives.u2a": ndl}
+    files = {"c64_basic.bit": bit, "c64_basic_100t.bit": bit100, "hostapp.app": app, "recovery_slot.app": recovery, "registry.u2a": reg, "netdrives.u2a": ndl}
     for n, b in files.items():
         open(os.path.join(root, n), "wb").write(b)
     man = {"trx64_commit": sha, "branch": branch, "version": ver, "parts": {"host_gateware": ver, "host_menu": ver, "core_app": ver, "cores": {}},
-           "layers": {"host": {"host_key": "%08x" % P.axss(bit) + "00000000"}},
+           "layers": {"host": {"host_key": "%08x" % P.axss(bit) + "00000000"}, "host100": {"host_key": "%08x" % P.axss(bit100) + "00000000"}},
            "files": {n: {"sha256": hashlib.sha256(b).hexdigest(), "size": len(b)} for n, b in files.items()}}
     json.dump(man, open(os.path.join(root, "manifest.json"), "w"))
     release = re.match(r"^\d+\.\d+\.\d+$", ver) is not None      # a tag build: its files and the id carry the version (ci/lib.sh file_id)
     stem = "trx64host_update_%s" % (ver if release else sha8)
-    open(os.path.join(root, stem + ".txu"), "wb").write(X.pack(bit, app, ver, sha[:15], member=("registry.u2a", reg), member2=("netdrives.u2a", ndl)))
+    for tag, b in (("50T", bit), ("100T", bit100)):
+        open(os.path.join(root, "%s_%s.txu" % (stem, tag)), "wb").write(X.pack(b, app, ver, sha[:15], member=("registry.u2a", reg), member2=("netdrives.u2a", ndl)))
     code = bytes(range(256)) * 4
-    blobs = P.build_blobs(bit, app, ver if release else "%s-%s" % (branch, sha8), sha[:15], sha[:15], rec=recovery)
+    blobs = P.build_blobs(bit, app, ver if release else "%s-%s" % (branch, sha8), sha[:15], sha[:15], rec=recovery, bit2=bit100)
     img = code + blobs
     rec = struct.pack("<III", P.RECORD_LOAD, len(img), P.RECORD_LOAD) + img
     if not release:
@@ -265,9 +308,9 @@ def selftest():
             print("good release bundle: PASS (files and id named after the version 0.2.0)")
         d = os.path.join(W, "release_commit_name")      # a release whose .txu still carries the commit
         shutil.copytree(rel, d)
-        os.rename(os.path.join(d, "trx64host_update_0.2.0.txu"), os.path.join(d, "trx64host_update_%s.txu" % sha8))
+        os.rename(os.path.join(d, "trx64host_update_0.2.0_50T.txu"), os.path.join(d, "trx64host_update_%s_50T.txu" % sha8))
         e = check([d])
-        if not any("a release names it trx64host_update_0.2.0.txu" in x for x in e):
+        if not any("a release names it trx64host_update_0.2.0_50T.txu" in x for x in e):
             fails.append("release_commit_name: expected the name fault, got %s" % e)
         else:
             print("control %-22s FAIL as it must: %s" % ("release_commit_name", [x for x in e if "a release names it" in x][0]))
@@ -304,19 +347,19 @@ def selftest():
             open(u, "wb").write(rec)
 
         def txu_other_app(d):
-            n = glob.glob(os.path.join(d, "*.txu"))[0]
+            n = glob.glob(os.path.join(d, "*_50T.txu"))[0]
             bit = open(os.path.join(d, "c64_basic.bit"), "rb").read()
             app = open(os.path.join(d, "hostapp.app"), "rb").read()
             app2, _ = S.stamp(app, "other@deadbeef")
             open(n, "wb").write(X.pack(bit, app2, "t172-" + sha8, "0123456789abcde"))
 
         def txu_other_bit(d):
-            n = glob.glob(os.path.join(d, "*.txu"))[0]
+            n = glob.glob(os.path.join(d, "*_50T.txu"))[0]
             app = open(os.path.join(d, "hostapp.app"), "rb").read()
             open(n, "wb").write(X.pack(TC.full_bit(frames=3300), app, "t172-" + sha8, "0123456789abcde"))
 
         def txu_member(d, member):   # the package's .txu packed again with another member, or none (T239.4.2 D9: check_bundle is red without it)
-            n = glob.glob(os.path.join(d, "*.txu"))[0]
+            n = glob.glob(os.path.join(d, "*_50T.txu"))[0]
             b = open(n, "rb").read()
             m = X.parse(b)
             parts = {q["kind"]: b[q["off"]:q["off"] + q["size"]] for q in m["parts"]}
@@ -328,7 +371,7 @@ def selftest():
             u = glob.glob(os.path.join(d, "*.ue2"))[0]
             bit = open(os.path.join(d, "c64_basic.bit"), "rb").read()
             app = open(os.path.join(d, "hostapp.app"), "rb").read()
-            img = bytes(range(256)) * 4 + P.build_blobs(bit, app, "t172-" + sha8, "x", "x")
+            img = bytes(range(256)) * 4 + P.build_blobs(bit, app, "t172-" + sha8, "x", "x", bit2=open(os.path.join(d, "c64_basic_100t.bit"), "rb").read())
             rec = struct.pack("<III", P.RECORD_LOAD, len(img), P.RECORD_LOAD) + img
             open(n, "wb").write(P.PRE_FINGERPRINT + b"U64MK2".ljust(16, b"\0") + b"\0" * 16 + rec)
             open(u, "wb").write(rec)
@@ -342,6 +385,11 @@ def selftest():
         mutant("recovery_not_in_app", recovery_other, "is not the image hostapp.app carries")
         mutant("txu_wrong_app", txu_other_app, ".txu: app part is not hostapp.app")
         mutant("txu_wrong_bitstream", txu_other_bit, ".txu: host part is not c64_basic.bit")
+        def txu_swapped(d):          # the two .txu under each other's name
+            a, b = glob.glob(os.path.join(d, "*_50T.txu"))[0], glob.glob(os.path.join(d, "*_100T.txu"))[0]
+            os.rename(a, a + ".x"); os.rename(b, a); os.rename(a + ".x", b)
+
+        mutant("txu_swapped", txu_swapped, "it is for the 100t")
         mutant("txu_no_member", lambda d: txu_member(d, None), ".txu: carries no member")
         def old_version(d):   # the cache hit of 2026-11-01: an app image stamped by an earlier commit, listed in the manifest as it is
             rw(d, "hostapp.app", lambda b: S.stamp(b, "old@1234abcd")[0])
@@ -361,13 +409,31 @@ def selftest():
             return b[:k] + bytes([b[k] ^ 0x10]) + b[k + 1:]
 
         mutant("app_packed_damaged", lambda d: set_app(d, damaged), "hostapp.app: ")
-        mutant("txu_missing", lambda d: os.remove(glob.glob(os.path.join(d, "*.txu"))[0]), ".txu: 0 found")
+        mutant("txu_missing", lambda d: os.remove(glob.glob(os.path.join(d, "*_50T.txu"))[0]), ".txu: 1 found")
         mutant("ue2_missing", lambda d: os.remove(glob.glob(os.path.join(d, "*.ue2"))[0]), ".ue2: 0 found")
         mutant("input_changed", lambda d: rw(d, "c64_basic.bit", lambda b: b + b"\0"), "differs from manifest.json")
         mutant("other_host_key", lambda d: (rw(d, "c64_basic.bit", lambda b: TC.full_bit(frames=3200, axss=0x11111111)),
                                             update_manifest(d, lambda m: m["files"].update({"c64_basic.bit": {
                                                 "sha256": hashlib.sha256(TC.full_bit(frames=3200, axss=0x11111111)).hexdigest(),
                                                 "size": len(TC.full_bit(frames=3200, axss=0x11111111))}}))), "is not the manifest's layers.host.host_key")
+        mutant("other_host_key_100t", lambda d: update_manifest(d, lambda m: m["layers"]["host100"].update({"host_key": "11111111" + "00000000"})),
+               "of c64_basic_100t.bit is not the manifest's layers.host100.host_key")
+        mutant("no_host_key_100t", lambda d: update_manifest(d, lambda m: m["layers"].pop("host100")), "has no layers.host100.host_key")
+
+        def put_cor(d, name, idcode, fpga):
+            open(os.path.join(d, name), "wb").write(TC.make_large(bit=TC.full_bit(idcode=idcode), fpga=fpga))
+
+        d = os.path.join(W, "cors_good")                 # a core for each part, each under its own name
+        shutil.copytree(good, d)
+        put_cor(d, "x.cor", 0x0362C093, "xc7a50t")
+        put_cor(d, "x_100T.cor", 0x03631093, "xc7a100t")
+        e = check([d])
+        if e:
+            fails.append("cors_good: refused: %s" % e)
+        else:
+            print("good cors: PASS (x.cor for the XC7A50T, x_100T.cor for the XC7A100T)")
+        mutant("cor_100t_under_50t_name", lambda d: put_cor(d, "x.cor", 0x03631093, "xc7a100t"), "x.cor: the name says the XC7A50T, the core is for the XC7A100T")
+        mutant("cor_50t_under_100t_name", lambda d: put_cor(d, "x_100T.cor", 0x0362C093, "xc7a50t"), "x_100T.cor: the name says the XC7A100T, the core is for the XC7A50T")
         mutant("other_design", lambda d: (rw(d, "c64_basic.bit", lambda b: TC.full_bit(frames=3200, name=b"c64_monolith;UserID=0XFFFFFFFF")),
                                           update_manifest(d, lambda m: m["files"].update({"c64_basic.bit": {
                                               "sha256": hashlib.sha256(TC.full_bit(frames=3200, name=b"c64_monolith;UserID=0XFFFFFFFF")).hexdigest(),
@@ -387,6 +453,11 @@ def main(a):
         return selftest()
     if not a:
         sys.exit(__doc__)
+    if a[0] == "cors":
+        errs = cor_faults(a[1:])
+        for e in errs:
+            print("FAIL " + e)
+        return 1 if errs else 0
     errs = check(a)
     for e in errs:
         print("FAIL " + e)

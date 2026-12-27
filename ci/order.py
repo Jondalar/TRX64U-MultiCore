@@ -5,7 +5,7 @@
     env  PLAN_JSON_FILE   the run's plan.json (checked to be one)
          WORK_ORDER_OUT   where work-order.json goes
          GITHUB_OUTPUT    gets `missing=true|false`, host_missing=true|false (HOST_BITS=true and an entry of the target host is missing), bits_missing=[core ids whose entries
-                     (CORES, a JSON list) are not all published] (T239.5 D28: the jobs that wait at the environment bitstreams) (optional)
+                     (CORES and BITS_T100, JSON lists) are not all published] (T239.5 D28: the jobs that wait at the environment bitstreams) (optional)
          CHILDREN         JSON list of the children the plan asked for (the step `children` output); COR_TARGETS the JSON list of the cor child's targets.
                           Without CHILDREN every entry is needed.
          GH_TOKEN         optional: only lifts the rate limit of the read (the builds repository is public)
@@ -20,7 +20,7 @@ missing when that release does not exist or is still a draft. work-order.json is
 ones, in the order of keys.sh, and the builder reads nothing else of it (builder pull/order.py). An empty list means no gateware is built for this run.
 
 What a run needs: a package (or update) child needs every entry, because the package carries every core; a feature branch's cor child needs the flat bitstream of
-its large core; the target `host` the host and aux (T284: the host is one flat full build); a run with neither needs none.
+its large core; the targets large:host_100t and large:<id>_100t (T53 D6) the entries mono-host_100t-<H>, mono-<id>_100t-<K> of the XC7A100T; the target `host` the host and aux (T284: the host is one flat full build); a run with neither needs none.
 """
 import json
 import os
@@ -185,7 +185,7 @@ def main():
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
             f.write("missing=%s\n" % ("true" if missing else "false"))
             # T239.5 D28: which bitstream jobs wait for the builder: the job's own entries (what it fetches) are not all published
-            host_missing, bits_missing = job_missing(every, gone, json.loads(os.environ.get("CORES") or "[]"), os.environ.get("HOST_BITS") == "true")
+            host_missing, bits_missing = job_missing(every, gone, json.loads(os.environ.get("CORES") or "[]") + json.loads(os.environ.get("BITS_T100") or "[]"), os.environ.get("HOST_BITS") == "true")
             f.write("host_missing=%s\n" % ("true" if host_missing else "false"))
             f.write("bits_missing=%s\n" % json.dumps(bits_missing, separators=(",", ":")))
             # the job collect also fetches the imports (trx64u.cor, trx64uk.cor: release/imports/*.pin, ci/imports.py), which the work order does not name;

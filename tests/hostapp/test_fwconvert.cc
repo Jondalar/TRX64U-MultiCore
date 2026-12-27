@@ -238,6 +238,18 @@ int main(int argc, char **argv)
         fclose(f);
         delete fs;
     }
+    // #528: a firmware for the XC7A100T: the manifest names that part, byte for byte as the python packer writes it
+    {
+        Bytes cfw100 = load("vendor100.cfw"), want100 = load("expected_foreign100.cor");
+        MemSrc src100(cfw100);
+        CfwInfo c100;
+        CHECK(cfw_probe(src100, CFW_IDCODE_XC7A100T, c100) == CFW_OK);
+        RamFs *fs = fresh();
+        CHECK(fwcv_plan(*fs, c100, 0, true, "/SD/cores/vendor.cor", &pl) == FWCV_OK && pl.size == want100.size());
+        CHECK(fw_convert(*fs, src100, c100, pl, icon.data(), false, buf, sizeof(buf), 0, 0) == FWCV_OK);
+        CHECK(fs->files["/SD/cores/vendor.cor"] == want100);
+        delete fs;
+    }
     // without an icon the manifest has no icon keys, and the size the plan named is the size written
     {
         RamFs *fs = fresh();

@@ -58,6 +58,10 @@ def main(out):
     parts_app = v_app[12:]
     bit_sha = sha(parts_bit)
     w("expected_foreign.cor", C.pack_large("fw-" + bit_sha[:8], "top 2026/10/25 12:00:00", "bit 2026/10/25", parts_bit, parts_app, icon, origin="foreign"))
+    # #528: the same for a firmware of the XC7A100T: the manifest names that part
+    bit_100 = TC.full_bit(idcode=C.IDCODE_XC7A100T, frames=2600, axss=None)
+    w("vendor100.cfw", vendor_image(bit_100, v_app, True))
+    w("expected_foreign100.cor", C.pack_large("fw-" + sha(bit_100)[:8], "top 2026/10/25 12:00:00", "bit 2026/10/25", bit_100, parts_app, icon, origin="foreign", fpga="xc7a100t"))
     # the manifest's origin as the reader must take it (cor.cc, D1/D2): a valid backup, and three manifests no honest writer makes
     app_bin = bytes(((i * 5 + 2) & 0xFF) for i in range(60001))
     w("backup.cor", C.pack_large("backup-001", "Commodore 1.1.0", "backup", bit_stock, app_bin, icon, origin="backup", flash_id="Winbond W25Q128"))

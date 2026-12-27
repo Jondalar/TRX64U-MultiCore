@@ -6,7 +6,8 @@
 #                                   (0x1E0000 and 0x21F000 on the XC7A50T, 0x380000 and 0x3BF000 on the XC7A100T) after the application.
 #   --bitstream2 <file.bit>: a second bitstream, for the other part (T53 section 8, TRXPKG03): the package then holds one for the XC7A50T and one for the XC7A100T and the
 #                            installer writes the one of the running FPGA. Which part a bitstream is for is read from its IDCODE; a 100T bitstream as the main one makes a package for the 100T only.
-#   --test-menu: the package opens with "Test install" (writes nothing, backs up the whole flash) and "Install" (locked until a Test install passed).
+#                            This is the package of a release (T53 D6): one file for both boards.
+#   --test-menu: only for a package to named testers: it opens with "Test install" (writes nothing, backs up the whole flash) and "Install" (locked until a Test install passed).
 #
 # The id, and the two commits it records, come from the CI package's manifest.json
 # (--manifest-json) or from --id/--bit-commit/--app-commit. Output: <out>/trx64-<id>/
@@ -28,7 +29,7 @@ OUT="$ROOT/dist"
 IMAGE="u64-build-env"
 ID="" BITC="" APPC="" MJSON="" NATIVE=0 RECOVERY="" BIT2="" TESTMENU=0
 
-usage() { sed -n '2,17p' "$0"; exit 2; }
+usage() { sed -n '2,18p' "$0"; exit 2; }
 while [ $# -gt 0 ]; do
     case "$1" in
         --manifest-json) MJSON="$2"; shift 2;;
@@ -74,8 +75,8 @@ fi
 [ "$TESTMENU" = 1 ] && XARG+=(--test-menu)
 
 echo ">>> blobs ($ID)"
-# 1. the inputs are checked here (bitstream <= 0x220000 and a .bit whose header length matches, AXSS found,
-#    app record valid, data <= 0x1DFFF4) and the blob region (manifest, bitstream, app) is written
+# 1. the inputs are checked here (each bitstream below the recovery program of its part and a .bit whose header length matches, AXSS found,
+#    app record valid and within the smaller slot of the parts) and the blob region (manifest, bitstream, app, recovery, second bitstream) is written
 RECARG=()
 if [ -n "$RECOVERY" ]; then
     [ -f "$RECOVERY" ] || { echo "--recovery $RECOVERY: no such file" >&2; exit 1; }
