@@ -1511,6 +1511,10 @@ void hc_probe_state(int i)
     EntryCheck ec = EC_OK;
     if (!e.full) {                                   // one look says whether the file is there and what it is (startcheck.h)
         ec = startcheck_entry(g_cfg.e[i], *g_plat.fs, e.info, fst);
+        const size_t l = strlen(g_cfg.e[i].path);
+        if (ec == EC_LARGE && (l < 4 || strcasecmp(g_cfg.e[i].path + l - 4, ".cor"))) {
+            ec = EC_BAD;                             // a large core goes by its name too, as in hc_is_full
+        }
         e.full = ec == EC_LARGE;
     }
     if (e.full) {
@@ -1532,6 +1536,7 @@ void hc_probe_state(int i)
             cfw_result_t why = CFW_OK;
             e.st = s ? probe_full(*s, e.info, &why) : ES_MISSING;
             e.why = (uint8_t)why;
+            g_probe_unread = s && why == CFW_ERR_IO; // an entry without a stored check (an installer wrote it) is read here
             delete s;
             large_version(g_cfg.e[i].path, e.info);
             if (e.st == ES_OK) {
