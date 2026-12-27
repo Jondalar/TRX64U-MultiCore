@@ -79,7 +79,7 @@ EUR 0.14 a month; U20 §6 F-b).
    `always()` (U27 `pipeline.yml:104-108`); its behaviour under such a cancel is unproved.
 5. `heavy_lock required` refuses a Vivado run under CI without its lock files (`ci/lib.sh:350-353`); `CI_HEAVY_LOCK` and `CI_HEAVY_SLOT_DIR` move them.
 6. MultiCore's Vivado cache (`TRX_CACHE`, default `/cache/multicore`, `ci/bitstream_layers.sh:64`) is on the builder; the snapshot holds TRX64-Ultimate's.
-7. The project's dedicated-vCPU limit is recorded as 8 in `.github/workflows/ephemeral-b.yml` (header) and U20 §6 F-b, to be confirmed in the Hetzner console.
+7. The project's dedicated-vCPU limit is recorded as 8 in `.github/workflows/ephemeral-b.yml` (header) and U20 §6 F-b, to be confirmed in the Hetzner console. It is 16 since Alex had it raised (Alex, 2026-12-27).
    TRX64-Ultimate's CCX23 takes 4; U27 §5 plans Kawari's CCX23 for the other 4.
 8. The same as TRX64-Ultimate: the Actions policy allows only a SHA-pinned list without `actions/create-github-app-token` (API, 2026-12-01: 9 patterns,
    `sha_pinning_required` true); `pipeline.yml:61` passes `secrets: inherit`, so U27's missing-secret failure (run 46673922522) cannot happen here; the
@@ -297,7 +297,7 @@ here is a flash or persistence operation (T174 D5.4).
 | S1 | The switch: `ci/test_order.py` (Hetzner: empty work order, nobody waits; `builder`: as before). Open: real run after the secrets. |
 | S2 | `ci/ephemeral/test_dryrun.sh`: lease and reuse, minute 55, 115. Open: two real runs. |
 | S3 | Dry run: a server whose run is over is adopted and deleted, the sweep takes an orphan (the sweep runs only once `vivado-sweep.yml` is on `main`); a keeper whose time is up, a second attempt without a keeper. Open: a real red run (whether the keeper's `always()` outlives the cancel of T239.5 D25). |
-| S4 | Open: the project's dedicated-vCPU limit is recorded as 8 and a CCX33 needs 8, so a create is refused while another repository's server is up until Alex raises it. |
+| S4 | The project's limit is 16 dedicated vCPU (Alex, 2026-12-27), a CCX33 needs 8: two servers fit side by side. Open: two at the same time in a real run. |
 | S5 | `vivado_parity.py` on made-up entries (dry run). Open: the real parity run. |
 | S6 | Dry run: the user data switches package upgrades and service restarts off. Open: the real run's step "Server state". |
 | S7 | Open: the real run's log ("heavy lock held: slot 0 of 1", the count of `TRX_CACHE` entries before and after each lane). |
