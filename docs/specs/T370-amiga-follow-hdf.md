@@ -1,6 +1,6 @@
 # T370 — Frame follow holds the picture's geometry, and the Amigas' hard disks work on Kickstart 1.3 and 2.04
 
-**Status:** IN PROGRESS (2026-12-26). Part A (frame follow, issue #1): built and simulated, no Vivado run, no board. Part B (hard disks, issue #2): built and committed; the boot in the emulator is RED (hand-over 3); no Vivado run, no board.
+**Status:** BUILT (2026-12-27): both parts simulated green, the first review repaired, both bitstreams built at 4504a36 (WNS 0.418 ns A500, 0.080 ns A1200, 8149 of 8150 slices). Open: second review of the repairs, board, release 0.10.0.
 **Repo:** trx64-mc/amiga, branch `frame-follow-and-hdf` (from 5b9d4f7). Nothing in the SDK or the platform changes.
 **Number:** T370.
 **Origin:** GitHub issues #524 and #525 (moved here from trx64-mc/amiga #1, rsn8887, and #2, 66dude).
@@ -51,7 +51,7 @@ MiSTer (Main_MiSTer `video.cpp`, `video_mode_adjust`; `sys/pll_hdmi_adj.vhd`): w
   so one row reaches from 47 to 62 Hz without a change of the synthesizer. A new clock per rate, as MiSTer does, lost: the CDCE has only integer N/M and its registers are written by I2C, so every change drops the
   TMDS clock.
 - **D2** The core's frame is measured (mean of 32), divided by the lines; the remainder r makes the first r lines of each frame one pixel longer. Phase: every 16 frames, 1/256 of the error, at most two pixels a line.
-- **D3** The added pixels stand at `cx` = 1 in the front porch, so nothing behind `hdmi_timing` sees another numbering (the data island starts at `cx` 4, the layers at 8).
+- **D3** The added pixels stand at `cx` = 1 in the front porch, so nothing behind `hdmi_timing` sees another numbering. The sync pulse of a followed row begins at `cx` 4, with the data island's preamble (D20).
 - **D4** No core event: the last geometry stays. A rate outside the row's reach (line shorter than an 8 pixel front porch, or longer than 17/16): the table's row, as `Off`.
 - **D5** All rows follow. A 60 Hz row therefore follows an NTSC machine and never goes to 50 Hz (a screen that cannot show 50 Hz); a 50 Hz row follows both. `Off` is unchanged and stays the default.
 - **D6** The InfoFrame names the 60 Hz code (4, 16) while a 50 Hz television row runs near 60 Hz.
@@ -170,3 +170,82 @@ The frame-follow bench was repeated once with its last edit: t370-logs/follow.lo
 - **Second fault, in the test itself**: `hdtest.c` could never have passed. The compiler puts its strings in front of the code, the Amiga starts a program at its first byte: "Software error - task held". Repaired with a branch as the first instruction.
 - D17 S8 and S9 are proven on the core's own gateware: `tests/hd/run.sh` (about 1 simulated second in 8 to 10 minutes; a case is 14 to 20 s).
 - D18 A sector count of 0 is 256 sectors in the engine of both cores (f56bd5e). `run_ide.sh`: `PASS tb_ide: 88 commands, 3272 sectors read, 1614 written`, both cores. lide still sends at most 128. New bitstreams for both cores (they are needed for $F00000 anyway).
+
+**The proof** (one round, `tests/hd/run.sh`, final gateware f56bd5e, lide.rom 25,804 bytes unchanged; a file of 20480 bytes written and read back by the Amiga on each volume, then read out of the images by the host). Logs, traces: t370-logs/hd-model-round.tgz.
+
+| Case | Drives | Result |
+|---|---|---|
+| Kickstart 1.3 (34.5) | HD0 49 MB, HD1 99 MB in three partitions, HD2 9 MB, all old file system | `PASS k13: boot one one-2 two` |
+| Kickstart 1.3, no HD1 | HD0, HD2 | `PASS k13-gap: boot two`; `one`, `one-2` are not there, as they should be |
+| Kickstart 2.04 (37.175) | HD0 499 MB fast file system, HD1, HD2 as above | `PASS k204: boot one one-2 two` |
+| Kickstart 2.05 (37.350), its own scsi.device, zeros at $F00000 | HD0, HD1 | `PASS k205: boot one one-2` |
+
+`ci/lint.sh tree`, `core:amiga`, `core:amiga1200`: green. Not run on a machine: Kickstart 1.2; the A1200 core's gateware (its engine is the same text and passes run_ide.sh); the third partition of HD1 is mounted by 1.3, not written.
+A 1.3 with HD1 of three partitions needs about 14 simulated seconds to the AmigaDOS window; about 1.1 to 1.5 s of it per partition is 1.3 waiting for the empty floppy drives between two mounts (read from the trace, not from its code).
+
+**What a board has to show:** A500 core with a new bitstream, Kickstart 1.3 and 2.04, HD0 to HD2 from `Create blank HDF`: they mount and boot without a driver disk; Workbench installed on HD0; HD1 left empty; the A1200 core with 3.1 as before; the Kickstart changed from 1.3 to 2.05 and back (driver there / not there).
+
+| # | State |
+|---|---|
+| S8 | PASS on the simulated gateware; board open |
+| S9 | PASS on the simulated gateware (2.05) and as a unit; board open |
+| S10 | PASS: 1.3 and 2.04 boot from and write on images of `Create blank HDF` |
+
+## Part B and A, fifth session (2026-12-26): the findings of the independent review
+
+**Decisions**
+- D19 A drive whose RDB has more than 16 heads, more than 255 sectors or more than 65535 cylinders gets a geometry of the engine's own: 16 heads, 63 sectors, cylinders = blocks of the image / 1008, rounded up (at most 65535 = 31.5 GB; the FAT32 file ends at 4 GB). IDENTIFY and the block arithmetic
+  use the same numbers. Any other RDB: exactly as before. The division is one bit per byte while bytes 128 to 159 of sector 0 pass; no divider, no multiplier more.
+  The size of the image is used, not the RDB's: it is what is really there. Rounded up, so that the last blocks can be reached; the up to 1007 blocks that this names too many are refused by the engine with an error (status ERR, error register $10, no data), so nothing behind the image is acknowledged.
+  Limit that stays: an ordinary geometry whose RDB is larger than its file is treated as before (the application drops what lies behind the end).
+- Read, no run: lide.device (`iotask.c`, `scsi.c`, `ata.c` `write_taskfile_chs`) and Commodore's scsi.device of 2.05 (37.350), 3.0 (39.106), 3.1 (40.63 and 40.68), disassembled, compute the task file from the byte offset and IDENTIFY's words 1, 3 and 6 only; the RDB is read for its partitions.
+  Commodore's driver sends INITIALIZE DEVICE PARAMETERS ($91) with those same words, so the engine may go on ignoring its values. Its last block (READ CAPACITY) is cylinders x heads x sectors - 1.
+- Guard in lide (`ata_init_unit`): a unit that reports more than 16 heads or 255 sectors is not present.
+- Found by the longer bench and repaired: IDENTIFY went out with the block size of the transfer before; after a READ MULTIPLE of 32 sectors DRQ stayed set behind its 256 words (`ide_io_size` is now 1 there).
+- D20 A followed row has its sync pulse at `cx` 4 (`HS_AT`), its real front porch stays at 8 pixels or more (`HFP_MIN`, at least 4 pixels are always added).
+- D21 Kickstart 1.2 and older: the application does not load the driver (zeros, one console line): the mounter opens expansion.library 34. A Kickstart with a driver of another name is not recognised: there is no cheap and certain sign for one; the README says so.
+- D22 `bin/SOURCE` holds the ROM's SHA-256 and the compiler flags too; `lide_rom.py check` compares them without the compiler. NOTICE (it goes into the .cor) has the mounter's BSD-2-Clause text, newlib 3.0.0 with the seven routines linked (read from the linker's map), and the link to our source.
+
+**HSYNC against the data island** (calculated from `hdmi_modes_amiga.vh`, `hdmi.v` with 3 packets: preamble 4..11, guard 12, 13, packets 14..109, guard 110, 111). Followed: the pulse begins with the first preamble pixel in every row, so it changes neither in the preamble nor in a guard band.
+
+| Row | Off: pulse at cx | Follow: pulse at cx | Blanking, video preamble from (must be behind 111) | Line: shortest, longest | PAL 313 | NTSC 262.5 |
+|---|---|---|---|---|---|---|
+| 576p 50 (0, 12) | 12..76, 15..79 | 4..68 | 136, 126 | 860, 918 / 921 | yes | no |
+| 720p 50 (1, 13) | 440..480, 438..478 | 4..44 | 264, 254 | 1548, 2103 / 2101 | yes | yes |
+| 1080p 50 (2, 14) | 528..572, 526..570 | 4..48 | 196, 186 | 2120, 2805 / 2802 | yes | yes |
+| 1280x1024 50 (5) | 48..160 | 4..116 | 364, 354 | 1648, 1793 | yes | no |
+| 480p 60 (6) | 16..112 | 4..100 | 148, 138 | 792, 850 | no | yes |
+| 720p 60 (7) | 110..150 | 4..44 | 264, 254 | 1548, 1753 | no | yes |
+| 1080p 60 (8) | 88..132 | 4..48 | 196, 186 | 2120, 2337 | no | yes |
+| 800x600 60 (9) | 40..164 | 4..128 | 216, 206 | 1020, 1117 | no | yes |
+| 1024x768 60 (10) | 24..160 | 4..140 | 300, 290 | 1328, 1428 | no | yes |
+| 1280x1024 60 (11) | 48..160 | 4..116 | 364, 354 | 1648, 1793 | no | yes |
+
+What is NOT so: the END of the pulse lies among the packets in 576p, 720p, 1080p and 480p with follow, and an edge does so in seven rows without it (that is how these modes have been running since T164). The packets carry HSYNC and VSYNC with every pixel (TERC4, channel 0), that is their purpose, and a blanking of 136
+pixels has no room for 112 pixels of island beside the pulse. So "never in the island" cannot be had and is not needed; the preamble and the guard bands are free of edges in every row, followed or not.
+
+**Size (the A1200 did not place at e9f8d19: 5854 slices needed, 5814 there; run 52014343828)**
+- The cause, from `utilization_hier_synth.rpt`: `hdmi_timing` 1158 LUTs (`mode_req` 58, not the cause). yosys on the file alone: 555 LUT / 410 FF / 94 CARRY4 in 0.9.0, 1285 / 851 / 220 at e9f8d19.
+- D23 The arithmetic of Frame follow is a small processor now: one 28 bit adder, 32 registers in distributed RAM, a program of 338 words in one RAMB18, three clocks a word (`tools/follow_rom.py` holds the program and assembles it into `hdmi_timing.v`; `check` runs in `ci/lint.sh tree`).
+  The division is a loop of subtractions, the row's values are the program's constants. What followed from the row by adders (porches, totals) is a table of constants of the row; the window compares are flags that change at one position.
+  yosys: **411 LUT + 16 LUT RAM, 436 FF, 33 CARRY4, 1 RAMB18** (the 28 bit pixel counter is meant for a DSP48 in Vivado, `use_dsp`, and is counted here as LUTs): about 860 LUTs less than e9f8d19, 130 less than 0.9.0. Block RAM of the A1200 68.5 of 75 before, of the A500 69 of 75.
+- The IDE engine of the A1200 (its text alone): 1110 LUT / 425 FF / 6 DSP before the repair D19, 1055 / 399 / 2 after it: heads and sectors are kept in 5 and 8 bits.
+- Changes of behaviour with Frame follow on, against the fourth session: the long frame also comes when the first rate is known late (before: only in the first 127 frames, unless the line moved by more than 32 pixels); the core counts as standing after two output frames without an event instead of 1.5,
+  and the last geometry then stays as it is, the small phase correction included. With Frame follow off: the same signals.
+- On the way (inside the round, both repaired, the runs concerned repeated): the pixel counter was 27 bits wide against a 28 bit accumulator, so a wrong length appeared every 45 frames; the status bit "followed length in use" was set with follow off.
+
+**The round** (branch head 4504a36; lide.rom 25,828 bytes, sha256 c0fb623eab55b4c1...; logs t370-logs/follow5-run*.log)
+
+| What | Result |
+|---|---|
+| `run_ide.sh`, both cores: also 32 heads x 63, 4 heads x 300, 70000 x 1 x 1, $91 with other values, reads and writes over head 16, over sector 300, up to the last block, over the end | `PASS tb_ide: 136 commands, 4173 sectors read, 2013 written`, twice; the engine of f56bd5e: FAIL (geometry, then wrong blocks) |
+| `run_follow.sh`, six runs, 14 phases | PASS: no frame twice or dropped once locked, frames within 24 pixels, sync at cx 4, shortest front porch 13 pixels (576p), 88 at 60 Hz 1080p; menu: not one pixel |
+| `hdmi_timing/run.sh` (follow off, all 13 rows against the table) | PASS |
+| `ci/lint.sh tree`, `core:amiga`, `core:amiga1200` with the app units | green (the last change, the one status bit, after it; the lint's file checks repeated) |
+| Model: 1.3 without any disk, with the driver and with zeros | `PASS none`: the same screen, 4.8 s with the driver, 4.4 s without (pictures every 0.2 s) |
+| Model: 1.3, HD0 of 51 cylinders x 32 heads x 63 sectors (rdbtool), its root block and files from head 16 on | `PASS k13-h32: boot: written and read back, the host reads the same` (the host reads with the RDB's geometry) |
+
+Logs of the model: t370-logs/h32-none.tgz. The Kickstart copy, the scratch and the image share-emu are gone from the builder.
+
+**Open:** the Vivado run of both cores at 4504a36 (does the A1200 place, WNS of both; the pixel counter in a DSP48, the program in a RAMB18); the board; an A1200 with a 32-head image under its own scsi.device was read, not run.
+
