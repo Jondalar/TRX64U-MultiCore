@@ -783,6 +783,7 @@ static void rows_load(void)
     if (buf && rec) {
         int len = hostfs_load(MR_PATH, (char *)buf, (int)cap);
         if (len >= 0) {
+            len = (int)mr_content_len(buf, (uint32_t)len);
             uint32_t crc;
             int cnt = 0;
             MrResult r = mr_decode(buf, (uint32_t)len, rows_key(), rec, MR_MAX, &cnt);
@@ -851,7 +852,10 @@ static void rows_save(void)
                 printf("[host] menu rows: same as the file, not written (%d records, %d bytes)\n", n, len);
             } else {
                 uint32_t t0 = now_ms();
-                bool ok = hostfs_save(MR_DIR, MR_FILE, buf, len);
+                if (splash_on && hostfs_exists(MS_PATH)) {
+                    hostfs_fo()->remove(MS_PATH);                    // the picture an older host kept: it is not shown any more (snap_tick), its room is the rows'
+                }
+                bool ok = hostfs_save_cache(MR_DIR, MR_FILE, buf, len, (int)cap);      // written in place: a power cut in it costs these rows, never another file
                 if (ok) {
                     rows_file_known = true;
                     rows_file_crc = crc;
@@ -5670,7 +5674,7 @@ static uint32_t snap_key_now(void)
 }
 
 // At the start, with the layer's buffers allocated and nothing on the layer. True when the picture is up.
-static bool snap_try_show(bool show = true)      // show = false: only the saved picture's header is read (the splash is on the layer)
+static bool snap_try_show(bool show = true)      // show = false: the splash is on the layer, only the menu's file is read
 {
     ms_settle_init(&snap_st);
     ms_keyq_init(&snap_keys);
@@ -5679,7 +5683,7 @@ static bool snap_try_show(bool show = true)      // show = false: only the saved
     }
     uint16_t *a, *b;
     trx_lv_buffers(&a, &b);
-    if (!hc_cfg_loaded() || !a || !b) {
+    if (!show || !hc_cfg_loaded() || !a || !b) {
         return false;
     }
     int n = hostfs_load(MS_PATH, (char *)b, MS_RAW_BYTES);        // the idle buffer is the read buffer
@@ -5692,9 +5696,6 @@ static bool snap_try_show(bool show = true)      // show = false: only the saved
         snap_file_known = true;
         snap_file_key = hk;
         snap_file_crc = hc;
-    }
-    if (!show) {
-        return false;
     }
     MsResult r = ms_load((const uint8_t *)b, n, MS_W, MS_H, snap_key_now(), a);
     if (r != MS_OK) {
@@ -5828,7 +5829,7 @@ static bool snap_step(int nkeys)
 static void snap_tick(uint32_t t, int nkeys)
 {
     static uint32_t last;
-    if (!have_ui) {
+    if (!have_ui || splash_on) {                     // T331 D2: every start shows the splash, so the picture would be written for nobody (T372: at every start after another core)
         return;
     }
     if (nkeys) {
@@ -5932,7 +5933,7 @@ static void startup(void)
         lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
         lv_obj_set_flag(scr, LV_OBJ_FLAG_SCROLLABLE, false);
         mt_mark("layer open, colours");
-        if (splash_show()) {            // T331 D2: the splash first; the saved menu's header is still read, so the picture is not saved again unchanged
+        if (splash_show()) {            // T331 D2: the splash first; the saved picture is neither read nor written then (snap_tick)
             snap_shown = true;
             snap_try_show(false);
         } else {

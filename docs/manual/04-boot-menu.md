@@ -217,22 +217,14 @@ added.
 
 4.7.6 A patch as the auto config starts at power-on like any other config. The question `Boot anyway?` (the module's ESP32 firmware is older than the patch needs, or could not be read) comes only when no **Y** was ever given for this patch: after **Y**, the host remembers the patch with the module version (`/Flash/trx/txp.cfg`) and starts it without a question at power-on, from **RETURN** and from the network. A **Y** given while the module's version could not be read is remembered for the patch whatever the version is later. A known module version that was never answered with **Y** and is older than the patch needs asks again. When the question is due at power-on, the menu comes up and starts the auto entry at once: **Y** starts it, **N** stays in the menu.
 
-## 4.8 Menu picture
+## 4.8 What the host keeps about the menu
 
-4.8.1 The host saves the picture of the settled menu in `/Flash/menu.snap`. At the next start into the menu, it shows the
-saved picture at once, while the menu is built. Keys pressed meanwhile are kept and handled in order.
+4.8.1 At a start into the menu the TRX64 MultiCore picture shows while the menu is built. Keys pressed meanwhile are kept and handled in order.
 
-4.8.2 The host saves the picture when all of these are true for 2 s without change:
+4.8.2 The host keeps the rows it has read (name, version, icon and state, 32 at most) in `/Flash/menu.rows`, so the next menu does not open every core file again. It writes the file when the
+rows have not changed for 2 s, and only the parts that differ. If the power goes right then, only these rows are lost: the host reads them from the core files again.
 
-- the Boot menu is open,
-- the note line is empty and no entry is being checked,
-- the first entry is at the top and the auto (or the first) entry is selected.
-
-4.8.3 The host shows the saved picture only if it matches the current state: the text of `boot.cfg` and `menu.cfg` and the boot behaviour of `boot.state` (not its `last=` line), the picture mode and
-the build of the host application. Otherwise the host ignores the file. A picture of more than 1 MiB is not saved.
-The picture is the 960 x 540 canvas: in the compact modes (4.10) it is not saved, and the first picture at the start is the splash.
-
-4.8.4 The file is not a setting. You can delete it.
+4.8.3 The file is not a setting. You can delete it. `/Flash/menu.snap`, the picture that older hosts kept, is not used any more and is removed at the first write of `menu.rows`.
 
 ## 4.9 What the host does when it starts a core
 

@@ -30,6 +30,7 @@
 - **D1 (ticket #510):** "When the boot menu opens, at power-on or after coming back from a core, the cursor stands on that entry and the list is scrolled to it. If the entry is gone, the cursor
   stands on the first one." "CLR/HOME moves the cursor to entry 1. On a USB keyboard this is the Home key." "What starts by itself does not change". No jump by first letter: letters are actions.
 - **D2 (accepted by the coordinator as built, 2026-12-27):** the saved picture of the menu (T146) is shown only when its cursor is on the right row (the row is part of its key). A start after another core shows the logo instead.
+  Changed 2026-12-27 (T358 D18): every start shows the logo since T331, and this key made the host write the picture again after each change of core. It is not written any more.
 - **D3 (ticket #380):** one row in F8, "Revalidate all registered cores". Name, accepted as built: `Check all cores`, on tab 1 below `Cores and ROMs`.
 - **D4 (accepted by the coordinator as built, 2026-12-27):** the menu is written once at the end, and only when an entry changed (the flash is spared, T358).
 

@@ -45,6 +45,7 @@ Measured in the emulator, every erase command counted per 4 KiB sector, host 0.3
 | S8 | B | The card or stick is missing: the host says so, starts, and writes nothing that would make a second truth | emulator |
 | S9 | B | Auto start works with the settings on SD without delay, on USB after the stick is there, with a limit | emulator, board |
 | S10 | B | Every core, built with the new SDK, finds the picture, WiFi and menu settings wherever they lie; lint is red for a path of its own | emulator, lint |
+| S16 | A | The power goes while the host writes something it can make again (the rows of the menu): the menu and the settings are whole | unit test with cuts, mutants; emulator |
 | S11 | A, B | A person at the board: switch cores, restart, pull the card, put it back | board, Alex |
 
 ## §3 Decision
@@ -95,6 +96,10 @@ Measured in the emulator, every erase command counted per 4 KiB sector, host 0.3
   has for writes to the flash change with base API 4.6, released with SDK 0.8.0. The host's three places that show the library mark drop it.
 - **D17 (part A, Alex, 2026-12-24: "Yes, do that", translated).** The copy into the flash erases 64 KiB at a time where a whole block belongs to the slot, 4 KiB at its edges. Every sector is still erased once.
   Measured before, at the board: 17 to 22 s for the bitstream, 13 to 20 s for the program.
+- **D18 (2026-12-27, found by the pipeline).** What the host only keeps to be faster is written without touching the FAT or a directory. The flash drive has one FAT, and a sector of it (and of a directory)
+  is erased and written in place. A power cut inside that write loses the chains or the names of every file in the sector, whichever file was being written.
+  `/Flash/menu.rows` has a fixed size (76 KiB) and only its data sectors that differ are written. The saved picture of the menu (`menu.snap`, T146) is not written any more: since T331 every start
+  shows the logo and nothing read it.
 
 ## §4 Not in it
 
@@ -193,3 +198,28 @@ With part A the wear is no longer a reason for either; what they would still giv
     is broken (F3 and the page list what was read and say it, the rest of the card is as before), a cut copy (note, row, removed), the power cut after the new name (the start finishes the move, once).
     Installer: `emu_t512.sh` with the new build 0 FAIL; its question about a folder read in part was not seen on a screen.
   - Open, on the board: a card taken out while it is read, FTP during a move, a FAT32 stick and a file over 4 GB, a real power cut after the rename, the time of a start with an unfinished copy.
+- 2026-12-27, D18: the pipeline's run of `tests/hostapp/emu_host.sh` ended with 36 of 256 entries in `menu.cfg` (run 52047481471).
+  - **Cause.** The script's `quit` came while the host wrote `menu.rows`, 2 s after the last key, in the middle of the FAT's first sector. The FAT12 entries behind the pages already written were blank (0xFFF reads as
+    "end of the file"), so the file was cut after its first cluster: 4,096 bytes, exactly what the image held. Without a cut the menu is whole at rest, with 0.3.9 and with 0.4.0.
+  - **Old, not new.** The same flow with every erase and page program logged, and the image rebuilt after each of them: 0.3.9 writes 72 sectors, 37 of them the FAT or a folder, 0.4.0 wrote 71 and 37. A cut
+    inside any of the 13 writes of the FAT's first sector or the 8 of `/trx` or of the root loses the menu in both. The end of the test was 40 ms after that write (0.3.9: 80 ms).
+  - **New in 0.4.0** was how often it could happen. Since T372 the picture of the menu depends on the cursor, so each start after another core wrote it again: 23 sectors, 4 of them the FAT and the root, 2 s after the menu
+    came up. 0.3.9: none.
+  - The measurement stays in the tree: `tests/hostapp/t358_cuts.py` with `t358_ue2emu.patch`.
+  - Built: `fh_board_cache_save` (`flashhealth_board.cc`), `hostfs_save_cache`; the picture is neither read nor written while the logo is shown, and an old `menu.snap` is removed.
+  - Proof: `tests/hostapp/test_flashhealth.cc` t358r (cut in every sector write, both models of the cut, every other file byte for byte and the FAT and folders unchanged; two controls are noticed).
+    Units of the host application and render bench on the builder: all green but the ledger of `check_host_cut`, corrected and green after it.
+    `emu_host.sh` waits for the end of the writes and has the cut as a case of its own (whole run: all scenarios passed; the host before the repair fails the new case, its FAT and folder changed).
+  - Measured in the emulator, 25 entries, erased sectors at a host start (FAT and folders among them), menu opened:
+
+    | Start | 0.3.9 | 0.4.0 before | 0.4.0 now |
+    |---|---|---|---|
+    | the first | 48 (15) | 48 (15) | 26 (12) |
+    | after the same core | 0 | 0 | 0 |
+    | first time after a core on another page of the menu | 0 | 38 (8) | 7 (0) |
+    | each later change of core | 0 | 23 (4) | 0 |
+
+    The flow with 256 entries: 72 (37), 71 (37), 58 (29). A start of 0.4.0 on a drive of 0.3.9 removes `menu.snap` and makes `menu.rows` anew once: 12 (6).
+  - **Open (Alex).** Files a person changes (`menu.cfg`, `boot.state` at the start of another core, `host.cfg`) and F5's `registry.idx` and `tls.sessions` still go through the FAT and the folder, as in every
+    release so far: a cut inside one of those writes (expected 50 to 100 ms per sector, data sheet) can lose the drive's files. Ending that needs a place where a sector of the FAT or of a folder is written before it is
+    erased, and a repair at the start; it takes room in the flash.

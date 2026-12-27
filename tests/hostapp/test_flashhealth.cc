@@ -3158,6 +3158,86 @@ static void t358_cuts_blocks()
     blk_end();
 }
 
+// ---- T358 D18: a cache of the host (menu.rows) is written in place: a power cut in it never touches the FAT or a directory -------------------------------------
+static const char *const ROWS = "/Flash/menu.rows";
+static const uint32_t ROWS_CAP = 20 + 32 * (8 + 296 + 2048);      // mr_max_encoded(MR_MAX)
+static bool rows_put(uint32_t len, uint32_t seed) { const std::vector<uint8_t> d = pattern(len, seed); return fh_board_cache_save(ROWS, d.data(), len, ROWS_CAP); }
+static bool rows_are(uint32_t len, uint32_t seed)
+{
+    FIL f;
+    std::vector<uint8_t> b(len);
+    UINT br = 0;
+    if (f_open(&f, P("/menu.rows").c_str(), FA_READ) != FR_OK) return false;
+    const bool ok = f_size(&f) == (ROWS_CAP + CL - 1) / CL * CL && f_read(&f, b.data(), len, &br) == FR_OK && br == len;
+    f_close(&f);
+    return ok && b == pattern(len, seed);
+}
+// the boot sector, the FAT, the root and the folder /trx
+static std::vector<uint8_t> meta()
+{
+    const FatGeo g = geo();
+    std::vector<uint8_t> m(disk.begin(), disk.begin() + g.data_off);
+    DIR d;
+    if (f_opendir(&d, P("/trx").c_str()) != FR_OK) return {};  // a cut took it
+    const size_t o = g.data_off + (size_t)(d.obj.sclust - 2) * CL;
+    f_closedir(&d);
+    m.insert(m.end(), disk.begin() + o, disk.begin() + o + CL);
+    return m;
+}
+static Snap others() { Snap s = snap(); s.files.erase("/menu.rows"); return s; }
+static Snap g_others;
+static std::vector<uint8_t> g_meta;
+static void rows_drive()
+{
+    fresh();
+    CHECK(f_mkdir(P("/trx").c_str()) == FR_OK && f_mkdir(P("/legacy").c_str()) == FR_OK);
+    CHECK(put("/trx/host.cfg", 700, 1, false) && put("/boot.cfg", 80, 2, false) && put("/legacy/x.bit", 40 * CL, 3, false) && put("/trx/menu.cfg", 28969, 4, false));
+}
+static void rows_setup() { rows_drive(); CHECK(rows_put(21188, 5)); g_others = others(); g_meta = meta(); }
+static void rows_run() { rows_put(61172, 6); }
+static void rows_check(int64_t k)
+{
+    CHECK(same(g_others, others()));                            // every other file, the boot menu among them, byte for byte
+    CHECK(meta() == g_meta);
+    if (k < 0) CHECK(rows_are(61172, 6));
+    CHECK(rows_put(42356, 7) && rows_are(42356, 7));            // the next save makes a torn cache whole again
+}
+static void t358_cache()
+{
+    int64_t ops = 0;
+    cut_sweep("a cache written in place", rows_setup, rows_run, rows_check, &ops);
+    CHECK(ops == 15);                                           // its 15 sectors and nothing else
+    // the same content is not written; one changed byte is one sector
+    rows_setup();
+    sector_writes = 0;
+    CHECK(rows_put(21188, 5) && sector_writes == 0);
+    std::vector<uint8_t> d = pattern(21188, 5);
+    d[9000] ^= 1;
+    CHECK(fh_board_cache_save(ROWS, d.data(), 21188, ROWS_CAP) && sector_writes == 1);
+    CHECK(!fh_board_cache_save(ROWS, d.data(), ROWS_CAP + CL, ROWS_CAP));      // longer than the file may be
+    // over the file of an older host (as long as its content): made new once, in place from then on
+    rows_drive();
+    CHECK(put("/menu.rows", 21188, 8, false));
+    g_others = others();
+    CHECK(rows_put(21188, 9) && rows_are(21188, 9) && same(g_others, others()));
+    g_meta = meta();
+    CHECK(rows_put(61172, 10) && rows_are(61172, 10) && meta() == g_meta && same(g_others, others()));
+    { FhHealth h = chk(); CHECK(h.ok && !h.damaged && !h.crosslinked && !h.chain_errors && !h.lost); fh_release(&h); }
+    // no room: not saved, no half file, nothing else touched
+    rows_drive();
+    DWORD fre = 0;
+    FATFS *fsp = 0;
+    CHECK(f_getfree("0:", &fre, &fsp) == FR_OK && put("/big.bin", (fre - 10) * CL, 11, false));
+    g_others = others();
+    CHECK(!rows_put(21188, 12) && !exists("/menu.rows") && same(g_others, others()));
+    // a flash that does not take the write (Protect Flash)
+    rows_setup();
+    g_bench_locked = true;
+    CHECK(!rows_put(61172, 13));
+    g_bench_locked = false;
+    CHECK(same(g_others, others()) && meta() == g_meta);
+}
+
 int main(int argc, char **argv)
 {
     test_use_part_50t();                  // T53 F4: no part until a test names it (the slots of the repair follow the part)
@@ -3166,7 +3246,7 @@ int main(int argc, char **argv)
     if (getenv("FH_CHIP_BASE")) g_chip_base = (uint32_t)strtoul(getenv("FH_CHIP_BASE"), 0, 0);                              // a mutant that crashes still shows the checks it failed
     static const struct { const char *name; void (*fn)(); } t[] = {
         { "s1", s1_s2 }, { "s4", s4 }, { "s6", s6 }, { "s5", s5 }, { "s3", s3 }, { "s8", s8 }, { "f1", f1 }, { "f2", f2 }, { "f3", f3 }, { "f4", f4 }, { "f5", f5 },
-        { "f6", f6 }, { "f7", f7 }, { "f8", f8 }, { "f8d", f8_discard }, { "f9", f9_f10_f12 }, { "f13", f13 }, { "f14", f14 }, { "f15", f15 }, { "f16", f16 }, { "f17", f17 }, { "f18b1", f18_torn_dir }, { "f18b3", f18_stale_pending }, { "f18b3r", f18_retire_pending }, { "f18b4", f18_stage_guard }, { "f18b6", f18_late_medium }, { "f18b3d", f18_done_cut }, { "f18b3h", f18_done_highest }, { "f18b3e", f18_eager_stale }, { "f18b6w", f18_torn_wait }, { "q10", q10_core_copy }, { "t358w", t358_wear }, { "t358c", t358_cuts }, { "t358o", t358_oldhost }, { "t358s", t358_slots }, { "t358l", t358_locked }, { "t358g", t358_guards }, { "t358b", t358_blocks }, { "t358h", t358_block_half }, { "t358bl", t358_block_locked }, { "t358bc", t358_cuts_blocks },
+        { "f6", f6 }, { "f7", f7 }, { "f8", f8 }, { "f8d", f8_discard }, { "f9", f9_f10_f12 }, { "f13", f13 }, { "f14", f14 }, { "f15", f15 }, { "f16", f16 }, { "f17", f17 }, { "f18b1", f18_torn_dir }, { "f18b3", f18_stale_pending }, { "f18b3r", f18_retire_pending }, { "f18b4", f18_stage_guard }, { "f18b6", f18_late_medium }, { "f18b3d", f18_done_cut }, { "f18b3h", f18_done_highest }, { "f18b3e", f18_eager_stale }, { "f18b6w", f18_torn_wait }, { "q10", q10_core_copy }, { "t358w", t358_wear }, { "t358c", t358_cuts }, { "t358o", t358_oldhost }, { "t358s", t358_slots }, { "t358l", t358_locked }, { "t358g", t358_guards }, { "t358b", t358_blocks }, { "t358h", t358_block_half }, { "t358bl", t358_block_locked }, { "t358bc", t358_cuts_blocks }, { "t358r", t358_cache },
     };
     for (const auto &e : t) {
         bool run = argc < 2;

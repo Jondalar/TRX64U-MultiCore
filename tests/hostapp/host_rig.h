@@ -437,6 +437,7 @@ bool hostfs_save(const char *dir, const char *name, const void *buf, int len)
     return true;                                      // recorded, not written: the tree stays as mktree.py made it
 }
 bool hostfs_exists(const char *) { return false; }
+bool hostfs_save_cache(const char *dir, const char *name, const void *buf, int len, int) { return hostfs_save(dir, name, buf, len); }
 // T139: the file layer of delete / copy / move over the same real tree. g_fake_free >= 0 makes every volume report that much room.
 static int64_t g_fake_free = -1;
 struct RealFo : FoFs {

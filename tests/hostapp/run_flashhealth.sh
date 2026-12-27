@@ -180,4 +180,7 @@ fh_control fh_t358_blk_volume_aligned flashhealth_board.cc 's/return fe_unit(g_v
 fh_control fh_t358_blk_verify_first flashhealth_board.cc 's/        for (uint32_t s = 0; s < bytes; s += 4096) {/        for (uint32_t s = 0; s < 4096; s += 4096) {/' t358h
 fh_control fh_t358_blk_not_used corecopy.cc 's/        uint32_t unit = io.raw->erase_unit(off + a, total - a);/        uint32_t unit = SEC;/' t358b
 fh_control fh_t358_blk_misaligned_unit flashhealth_board.cc 's/return fe_unit(g_vol.fl, g_vol.start + off, remaining);/return fe_unit(g_vol.fl, g_vol.start + off, remaining) == 4096 ? 4096 : fe_unit(g_vol.fl, (g_vol.start + off) \& ~65535u, remaining);/' t358b
+# T358 D18: a cache is written in place: no directory entry at the close, no new file at every save
+fh_control fh_cache_entry_written flashhealth_board.cc 's/        fil_of(f)->flag \&= (BYTE)~FIL_MODIFIED;/        ;/' t358r
+fh_control fh_cache_made_new flashhealth_board.cc 's/(f_size(fil_of(f)) < reserve || f_size(fil_of(f)) % S)/true/' t358r
 echo "run_flashhealth: ok"

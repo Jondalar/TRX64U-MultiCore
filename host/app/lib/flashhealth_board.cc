@@ -13,6 +13,7 @@
 #include "guardnote.h"
 #include "cfw.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define FH_ROOT "/Flash"
@@ -623,4 +624,62 @@ File *fh_board_open_slot(const char *path, uint32_t len, uint32_t at)
     }
     f_lseek(fp, at);
     return f;
+}
+
+// ff.c's own flag FA_MODIFIED: the directory entry has to be written when the file is closed
+#define FIL_MODIFIED 0x40
+
+// Makes `path` new with room for `size` bytes and leaves its directory entry and its chain written. null: no room (nothing is left behind).
+static File *cache_make(const char *path, uint32_t size)
+{
+    File *f = NULL;
+    if (fm()->fopen(path, FA_READ | FA_WRITE | FA_CREATE_ALWAYS, &f) != FR_OK || !f) {
+        return 0;
+    }
+    FIL *fp = fil_of(f);
+    if (f_lseek(fp, size) == FR_OK && f_size(fp) == size && f_sync(fp) == FR_OK) {
+        return f;
+    }
+    fm()->fclose(f);
+    fm()->delete_file(path);
+    return 0;
+}
+
+bool fh_board_cache_save(const char *path, const void *buf, uint32_t len, uint32_t reserve)
+{
+    const uint32_t S = 4096;
+    reserve = (reserve + S - 1) / S * S;
+    uint8_t *b = len <= reserve ? (uint8_t *)malloc(2 * S) : 0;
+    if (!b) {
+        return false;
+    }
+    uint8_t *want = b, *now = b + S;
+    File *f = NULL;
+    if (fm()->fopen(path, FA_READ | FA_WRITE | FA_OPEN_EXISTING, &f) == FR_OK && f && (f_size(fil_of(f)) < reserve || f_size(fil_of(f)) % S)) {
+        fm()->fclose(f);
+        f = NULL;
+    }
+    if (!f) {
+        f = cache_make(path, reserve);
+    }
+    bool ok = f != NULL;
+    for (uint32_t off = 0; ok && off < len; off += S) {
+        const uint32_t n = len - off < S ? len - off : S;
+        FIL *fp = fil_of(f);
+        UINT got = 0;
+        memcpy(want, (const uint8_t *)buf + off, n);
+        memset(want + n, 0xFF, S - n);
+        ok = f_lseek(fp, off) == FR_OK && f_read(fp, now, S, &got) == FR_OK && got == S;
+        if (!ok || !memcmp(now, want, S)) {
+            continue;                                           // the sector holds it already: not erased
+        }
+        // a whole sector at a sector's start inside the file: FatFS writes it straight to its place, no cluster is taken
+        ok = f_lseek(fp, off) == FR_OK && f_write(fp, want, S, &got) == FR_OK && got == S && f_lseek(fp, off) == FR_OK && f_read(fp, now, S, &got) == FR_OK && got == S && !memcmp(now, want, S);
+    }
+    if (f) {
+        fil_of(f)->flag &= (BYTE)~FIL_MODIFIED;                 // size and chain are as they were: the close writes no directory entry (its date stays)
+        fm()->fclose(f);
+    }
+    free(b);
+    return ok;
 }

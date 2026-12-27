@@ -253,6 +253,26 @@ bool hostfs_save(const char *dir, const char *name, const void *buf, int len)
     return ok;
 }
 
+bool fh_board_cache_save(const char *path, const void *buf, uint32_t len, uint32_t reserve);   // flashhealth_board.cc
+
+bool hostfs_save_cache(const char *dir, const char *name, const void *buf, int len, int reserve)
+{
+    char path[200];
+    snprintf(path, sizeof(path), "%s/%s", dir, name);
+    if (!flashgate_on_flash(path)) {
+        return hostfs_save(dir, name, buf, len);
+    }
+    bool held;
+    if (len < 0 || reserve < 0 || !flashgate_enter(path, &held)) {
+        return false;
+    }
+    const bool ok = fh_board_cache_save(path, buf, (uint32_t)len, (uint32_t)reserve);
+    if (held) {
+        fdrive_give();
+    }
+    return ok;
+}
+
 namespace {
 // The settings block's own safe write of the pointer (setloc_write_pointer: settings.new, read back, renamed) over the host's flash writers: each takes the flash drive's lock itself (flashgate.h).
 class HostPtrIo : public SetIo {

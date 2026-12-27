@@ -234,7 +234,10 @@ else echo "PASS T198 config overlay flow: overlay, badges, default, 10-config sc
 # ---- T347 (was T223, 32 entries): the menu of host 0.3.6 moves, more than 32 entries, and a full list of 256 -------------------------------------------
 # Run 1 starts from a boot.cfg of 0.3.6 with 32 entries; A in the browser adds two more cores. Then menu.cfg holds 34 entries and its end line, boot.cfg none.
 # Run 2 starts with a menu.cfg of 256 entries: the boot menu at its top and paged to its end, the editor on the last row, which + moves up by one; the moved order is on the drive after a
-# second without a key. The next A is refused ("Menu full (256/256)").
+# second without a key. The next A is refused ("Menu full (256/256)"). The run ends when the host has written what it had to: the order, then the rows it keeps (menu.rows), and
+# five seconds more. A run that ended inside one of the writes was a power cut (T358 D18): "key 88" is F7, and the next line about the rows is the one after the move.
+# Run 3 is that cut, as a case of its own: a sector of menu.rows is erased, the host starts, refuses the rows and writes them again, and the power goes right then. The menu is
+# as it was, and neither the FAT nor a folder was written: no cut inside that write could have reached the menu.
 m256_open() { printf 'wait 15000\nkey space\nwait 800\nkey f3\nwait 1500\nkey down\nwait 500\nkey down\nwait 500\nkey return\nwait 2000\nkey down\nwait 500\nkey return\nwait 2000\nkey down\nwait 500\nkey down\nwait 500\n'; }   # on c02.cor: c01.cor is the file of the seeded entries, A would refresh one
 m34_nav() {
     local P="$out/t347"
@@ -248,21 +251,22 @@ m256_nav() {
     printf 'key a\nwait 8000\npng %s-full-message.png\nkey f1\nwait 4000\npng %s-256-top.png\n' "$P" "$P"
     printf 'hold lshift\nwait 100\nkey +\nwait 300\nrelease lshift\nwait 3000\npng %s-256-jump.png\n' "$P"   # T348 S1: SHIFT and + = 4 pages: entry 037 with 9 rows a page
     for ((i = 0; i < 90; i++)); do printf 'key +\nwait 250\n'; done
-    printf 'wait 6000\npng %s-256-last.png\nkey f7\nwait 2500\npng %s-256-editor.png\n' "$P" "$P"
-    printf 'key up\nwait 400\nkey down\nwait 400\nkey +\nwait 3000\npng %s-256-editor-moved.png\nkey f8\nwait 2500\npng %s-256-system.png\nquit\n' "$P" "$P"
+    printf 'wait 6000\npng %s-256-last.png\nkey f7\nwait 2500\npng %s-256-editor.png\nexpect-console "key 88"\n' "$P" "$P"
+    printf 'key up\nwait 400\nkey down\nwait 400\nkey +\nexpect-console "menu rows: " 30000\nwait 500\npng %s-256-editor-moved.png\nkey f8\nwait 2500\npng %s-256-system.png\nwait 5000\nquit\n' "$P" "$P"
 }
-run_menu_flow() {   # run_menu_flow NAME FILE-ON-FLASH SEED: the flow NAME_nav from a flash that holds SEED
+m256cut_nav() { printf 'expect-console "menu rows: refused" 60000\nexpect-console "menu rows: saved" 60000\nquit\n'; }
+run_menu_flow() {   # run_menu_flow NAME FILE-ON-FLASH SEED: the flow NAME_nav from a flash that holds SEED; without the last two from $out/NAME-flash.bin as it is (KEEP_FLASH=1 leaves the image)
     local w="$out/work-$1" i
     rm -rf "$w"; mkdir -p "$w/cors" "$w/profiles" "$w/stick/cores"
     for i in 01 02 03; do cp "$kit/cors/$core.cor" "$w/stick/cores/c$i.cor"; done
     "$1_nav" > "$w/flow.ctl"
-    installed_flash "$out/$1-flash.bin" && python3 -I "$ROOT/tests/updater/fatwrite.py" --caps "${EMU_CAPS:-24E40226}" put "$out/$1-flash.bin" "$2" "$3" > /dev/null || return 1
+    [ -z "${2:-}" ] || { installed_flash "$out/$1-flash.bin" && python3 -I "$ROOT/tests/updater/fatwrite.py" --caps "${EMU_CAPS:-24E40226}" put "$out/$1-flash.bin" "$2" "$3" > /dev/null; } || return 1
     ( cd "$w" && nice -n 15 timeout 600 "$UE2EMU" run --board c64u --caps "${EMU_CAPS:-24E40226}" --trx-io=on --icap --cor-dir "$w/cors" --core-dir "$w/profiles" --firmware "$img/hostapp_emu.elf" \
         --roms "$kit/roms" --flash "$out/$1-flash.bin" --usb-dir "$w/stick" --usb-dir-work "$w/usbwork" --headless --speed max --script "$w/flow.ctl" \
         --max-seconds 560 > "$out/$1.log" 2>&1 )
     local rc=$?
     python3 -I "$HERE/bootmenu.py" show "$out/$1-flash.bin" boot > "$out/$1-boot.cfg"; python3 -I "$HERE/bootmenu.py" show "$out/$1-flash.bin" list > "$out/$1-menu.cfg"
-    rm -rf "$w" "$out/$1-flash.bin"
+    rm -rf "$w"; [ -n "${KEEP_FLASH:-}" ] || rm -f "$out/$1-flash.bin"
     return $rc
 }
 python3 -I "$HERE/bootmenu.py" old 32 /USB0/cores/c01.cor > "$out/m34-seed.cfg"
@@ -272,11 +276,19 @@ elif [ "$(grep -c '^core=' "$out/m34-menu.cfg")" != 34 ] || ! grep -q '^end=34$'
     echo "FAIL T347 the menu of 0.3.6: menu.cfg does not hold the 32 taken over and 2 added, or boot.cfg still holds some (see $out/m34-menu.cfg, $out/m34-boot.cfg)"; FAIL=1
 else echo "PASS T347 the menu of 0.3.6: 32 entries moved to menu.cfg, 2 more added (PNGs $out/t347-*.png)"; fi
 python3 -I "$HERE/bootmenu.py" list 256 /USB0/cores/c01.cor > "$out/m256-seed.cfg"
-run_menu_flow m256 trx/menu.cfg "$out/m256-seed.cfg"; rc=$?
+KEEP_FLASH=1 run_menu_flow m256 trx/menu.cfg "$out/m256-seed.cfg"; rc=$?
 if [ $rc -ne 0 ]; then echo "FAIL T347 256 entries: the emulator exited $rc (see $out/m256.log)"; FAIL=1
 elif [ "$(grep -c '^core=' "$out/m256-menu.cfg")" != 256 ] || ! grep -q '^end=256$' "$out/m256-menu.cfg"; then echo "FAIL T347 256 entries: menu.cfg does not hold 256 (see $out/m256-menu.cfg)"; FAIL=1
 elif cmp -s "$out/m256-seed.cfg" "$out/m256-menu.cfg"; then echo "FAIL T347 256 entries: the moved entry is not in menu.cfg (see $out/m256-menu.cfg)"; FAIL=1
 else echo "PASS T347 256 entries: all kept, the moved order written (PNGs $out/t347-256-*.png)"; fi
+mv "$out/m256-flash.bin" "$out/m256cut-flash.bin" && python3 -I "$HERE/bootmenu.py" tear "$out/m256cut-flash.bin" menu.rows 1; rc=$?
+meta0="$(python3 -I "$HERE/bootmenu.py" meta "$out/m256cut-flash.bin")"
+[ $rc -ne 0 ] || { KEEP_FLASH=1 run_menu_flow m256cut; rc=$?; }
+meta1="$(python3 -I "$HERE/bootmenu.py" meta "$out/m256cut-flash.bin")"; rm -f "$out/m256cut-flash.bin"
+if [ $rc -ne 0 ]; then echo "FAIL T358 cut in the rows' write: the flow ended with $rc (see $out/m256cut.log)"; FAIL=1
+elif ! cmp -s "$out/m256-menu.cfg" "$out/m256cut-menu.cfg"; then echo "FAIL T358 cut in the rows' write: the menu is not the one before (see $out/m256cut-menu.cfg)"; FAIL=1
+elif [ -z "$meta0" ] || [ "$meta0" != "$meta1" ]; then echo "FAIL T358 cut in the rows' write: writing menu.rows touched the FAT or a folder, a cut there loses the menu"; FAIL=1
+else echo "PASS T358 cut in the rows' write: the menu is as it was, the write touched no FAT and no folder"; fi
 
 # ---- T211 D2 (Alex 11-15, S3 = a): the real Page Up / Page Down page a host list like + / -. The stick has a folder of 80 files: the browser shows its top, Page Down (T223 D7 paging keeps the selection on its window row, so Page Up lands on the top window with the selection two rows down; two UP bring it to the first row, then the panel equals the top)
 # moves a page (a different panel), Page Up brings the top back (same panel; only the host panel is compared, the emulated machine behind it blinks).
