@@ -557,3 +557,5 @@ Image: the `host` and `emu-host` artifacts of pipeline run 48568054999 (`hostapp
   its notes; Menu: nothing starts; Last: the VIC-20 starts by itself after a power cycle; Last survives a TRX64U start (TRX64U again after the
   power cycle, F8 still Last); Last on Commodore 1.2.1 starts it through the ESP32 power cycle (S11); D10: the status line names the config
   RETURN starts with; Auto set back.
+
+- **2026-12-27 (#532, found by DarkUni with cause and bench test):** a good auto core on the SD card was refused at power-on when the card became readable between the two looks of `hc_probe_state` (large core? there and good?). One look decides now (`startcheck_entry`: EC_LARGE), a file that cannot be read yet counts as not there and is looked at again (EC_UNREAD). Unit: `test_hostcore` late card, the two looks fail it. Board: open.

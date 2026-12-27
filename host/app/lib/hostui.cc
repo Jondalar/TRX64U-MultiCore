@@ -4968,6 +4968,9 @@ static char direct_cfg[CONFIG_NAME_MAX + 1];
 static DbDefault direct_default_state(void)
 {
     probe_state(direct_target);
+    if (hc_probe_unread()) {
+        return DD_MISSING;                                      // there and not readable yet: directboot_look looks again until its limit
+    }
     switch (hc_est(direct_target)) {
     case ES_OK: return DD_OK;
     case ES_CHANGED: return cfg.e[direct_target].mtime ? DD_CHANGED : DD_OK;     // an entry without a stored check (an installer wrote it) starts as it is

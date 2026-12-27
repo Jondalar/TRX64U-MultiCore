@@ -25,6 +25,7 @@ static Bytes slurp(const char *p)
 
 struct Counts { int stats, opens, lists; uint32_t bytes; };
 static Counts cnt;
+static bool unread;         // every read fails
 
 class MemSource : public CorSource {
     const Bytes &b;
@@ -33,7 +34,7 @@ public:
     uint32_t size() { return (uint32_t)b.size(); }
     bool read(uint32_t off, void *buf, uint32_t len)
     {
-        if (off > b.size() || len > b.size() - off) return false;
+        if (unread || off > b.size() || len > b.size() - off) return false;
         memcpy(buf, b.data() + off, len);
         cnt.bytes += len;
         return true;
@@ -105,7 +106,7 @@ int main(int argc, char **argv)
         CHECK(cnt.lists == 0 && cnt.stats == BOOT_MAX && cnt.bytes <= (uint32_t)BOOT_MAX * (20 + COR_MANIFEST_MAX + 32));
     }
 
-    // a missing file, a file that is no package, a large core (it is no row of this kind: hc_is_full sends it the firmware way)
+    // a missing file, a file that is no package, a large core (it goes the firmware way), a file that cannot be read
     {
         BootEntry m = e;
         snprintf(m.path, sizeof(m.path), "/Usb0/nothing.cor");
@@ -116,7 +117,11 @@ int main(int argc, char **argv)
         CHECK(startcheck_entry(j, fs, ci, st) == EC_BAD);
         BootEntry l = e;
         snprintf(l.path, sizeof(l.path), "%s", names[1]);
-        CHECK(startcheck_entry(l, fs, ci, st) == EC_BAD);
+        memset(&cnt, 0, sizeof(cnt));
+        CHECK(startcheck_entry(l, fs, ci, st) == EC_LARGE && cnt.stats == 1 && cnt.opens == 1);
+        unread = true;
+        CHECK(startcheck_entry(l, fs, ci, st) == EC_UNREAD);
+        unread = false;
     }
 
     // a firmware image or a large core: only the directory entry, no open

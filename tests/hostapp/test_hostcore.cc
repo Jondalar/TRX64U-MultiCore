@@ -636,6 +636,63 @@ public:
     int list(const char *) override { return 0; }
 };
 
+// The card comes up while the host looks at the auto core at power-on: from the `at`-th call on the file is there. Whatever the moment, the entry is missing (the start looks again) or a
+// good large core, never refused.
+static std::vector<uint8_t> g_large;
+class LateFs : public StartFs {
+    struct Src : public CorSource {
+        bool bad;
+        explicit Src(bool b) : bad(b) { }
+        uint32_t size() override { return (uint32_t)g_large.size(); }
+        bool read(uint32_t off, void *buf, uint32_t len) override
+        {
+            if (bad || off > g_large.size() || len > g_large.size() - off) return false;
+            memcpy(buf, g_large.data() + off, len);
+            return true;
+        }
+    };
+public:
+    int calls = 0, at = 0;
+    bool bad = false;
+    bool stat(const char *, FileStat *st) override
+    {
+        if (calls++ < at) return false;
+        st->size = (uint32_t)g_large.size(); st->mtime = 0x58C12346u;
+        return true;
+    }
+    CorSource *open(const char *) override { return calls++ < at ? 0 : new Src(bad); }
+    int list(const char *) override { return 0; }
+};
+static void late_card()
+{
+    static LateFs fs;
+    static const HcPlatform plat = { p_load, p_save, p_changed, &fs, 0, 0 };
+    hc_init(&plat);
+    char menu[160];                                             // the entry as A wrote it: nothing changed since
+    snprintf(menu, sizeof(menu), "countdown=0\ndirect=1\ndefault=0\ncore=/SD/a.cor|Alpha|aa|%u|%u|1\n", (unsigned)g_large.size(), 0x58C12346u);
+    hc_cfg_reset(menu);
+    hc_lazy_reset();
+    int good = 0, wait = 0;
+    for (fs.at = 0; fs.at < 9; fs.at++) {
+        fs.calls = 0;
+        hc_probe_state(0);
+        const EState a = hc_est(0);
+        CHECK(a == ES_MISSING || (hc_efull(0) && a == ES_OK));
+        (a == ES_MISSING ? wait : good)++;
+        fs.calls = 99;                                          // the next look: the card is up
+        hc_probe_state(0);
+        CHECK(hc_efull(0) && hc_est(0) == ES_OK && !hc_probe_unread());
+    }
+    CHECK(good > 0 && wait > 0);
+    fs.at = 0; fs.bad = true;                                   // there, but the read fails
+    hc_probe_state(0);
+    CHECK(hc_est(0) == ES_BAD && hc_probe_unread());
+    fs.bad = false;
+    hc_probe_state(0);
+    CHECK(hc_est(0) == ES_OK && !hc_probe_unread());
+    printf("late card: %d moments start at once, %d wait, none refused\n", good, wait);
+}
+
 static void entries()
 {
     static NoFs fs;
@@ -654,7 +711,7 @@ static void entries()
     CHECK(hc_lazy_step(false, 2, &z) && z.index == 2);
     CHECK(hc_lazy_next(2) == 0 && hc_lazy_step(false, 2, &z) && z.index == 0);
     CHECK(hc_lazy_next(2) == -1 && !hc_lazy_step(false, 2, &z));
-    CHECK(fs.opens > 0 && fs.stats > 0);
+    CHECK(fs.opens == 0 && fs.stats > 0);                                     // a file that is not there is not opened
     // a quiet pass migrates an old entry (no mtime) only when it exists: these do not
     CHECK(!hc_lazy_step(true, 0, &z) || z.unit != HCL_ICON);
     // mark: one entry is read again; reset: all of them
@@ -1296,7 +1353,7 @@ static void lazy256()
     run(32, &u32);
     const int o32 = fs.opens, s32 = fs.stats;
     run(256, &u256);
-    CHECK(hc_cfg().n == 256 && o32 > 0 && fs.opens == o32 && fs.stats == s32 && u256 == u32);
+    CHECK(hc_cfg().n == 256 && s32 > 0 && fs.opens == o32 && fs.stats == s32 && u256 == u32);
     CHECK(hc_est(9) == ES_UNKNOWN && hc_est(255) == ES_UNKNOWN && hc_est(8) == ES_MISSING);       // the rows beyond the window are not read
 }
 
@@ -1385,8 +1442,16 @@ static void netdrives_tab()
     hc_nd_install(0);
 }
 
-int main()
+int main(int argc, char **argv)
 {
+    if (argc > 1) {                                             // a large core of cor_pack.py (run.sh)
+        FILE *f = fopen(argv[1], "rb");
+        uint8_t t[65536];
+        size_t n;
+        while (f && (n = fread(t, 1, sizeof(t), f)) > 0) g_large.insert(g_large.end(), t, t + n);
+        if (f) fclose(f);
+        late_card();
+    }
     netdrives_tab();
     find_keys();
     legends();

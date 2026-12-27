@@ -1498,13 +1498,23 @@ static void large_version(const char *path, CorInfo &ci)
     delete s;
 }
 
+static bool g_probe_unread;
+bool hc_probe_unread(void) { return g_probe_unread; }
+
 void hc_probe_state(int i)
 {
     Ent &e = E(i);
-    e.full = hc_is_full(g_cfg.e[i].path);
+    FileStat fst;
+    fst.size = fst.mtime = 0;
+    g_probe_unread = false;
+    e.full = cfw_is_name(g_cfg.e[i].path);
+    EntryCheck ec = EC_OK;
+    if (!e.full) {                                   // one look says whether the file is there and what it is (startcheck.h)
+        ec = startcheck_entry(g_cfg.e[i], *g_plat.fs, e.info, fst);
+        e.full = ec == EC_LARGE;
+    }
     if (e.full) {
-        FileStat fst;
-        EntryCheck ec = startcheck_firmware(g_cfg.e[i], *g_plat.fs, fst);
+        ec = startcheck_firmware(g_cfg.e[i], *g_plat.fs, fst);
         memset(&e.info, 0, sizeof(e.info));
         e.why = 0;
         e.dsize = ec == EC_MISSING ? 0 : fst.size;
@@ -1530,9 +1540,7 @@ void hc_probe_state(int i)
         }
         return;
     }
-    FileStat fst;
-    fst.size = fst.mtime = 0;
-    EntryCheck ec = startcheck_entry(g_cfg.e[i], *g_plat.fs, e.info, fst);
+    g_probe_unread = ec == EC_UNREAD;
     e.st = state_of_check(ec);
     e.dsize = ec == EC_MISSING ? 0 : fst.size;
     e.dmtime = ec == EC_MISSING ? 0 : fst.mtime;
