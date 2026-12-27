@@ -372,7 +372,7 @@ static void scenarios(const char *out)
     CHECK(hostui_test_hint_overflow() == 0);                           // the "No cores yet" hint is cut at the right edge when it is one line
     CHECK(hostui_test_foot_overflow() == 0);                           // every footer is one line (board photo 2026-10-21: it wrapped)
     hostui_test_view(3);
-    CHECK(has("foot='UP/DOWN select    +/- move    A auto    C rename    DEL twice removes'"));        // T139: no B, no LEFT/RIGHT, no V
+    CHECK(has("foot='UP/DOWN select    +/- move    A auto    C rename    RIGHT configs    DEL twice removes'"));        // T139: no B, no V; #534: RIGHT as on F1
     snprintf(p, sizeof(p), "%s/states.png", out); png(p, 2);
 }
 
@@ -1562,7 +1562,7 @@ static void scenarios_t139(const char *out)
     const char *cfg3 = "default=1\ncore=/SD/cores/a.cor|Alpha||0\ncore=/SD/cores/b.cor|Beta||0\ncore=/SD/cores/c.cor|Gamma||0\n";
     hostui_test_init(cfg3);
     hostui_test_key(KEY_F7);
-    CHECK(has("foot='UP/DOWN select    +/- move    A auto    C rename    DEL twice removes'"));
+    CHECK(has("foot='UP/DOWN select    +/- move    A auto    C rename    RIGHT configs    DEL twice removes'"));
     CHECK(hostui_test_sel_row() == 1);                                   // Beta, the default
     g_loadback = true;
     g_saves = 0;

@@ -19,7 +19,7 @@ page browse|File Browser|UP/DOWN select    RETURN open    V picture
   kv 4|Format|no medium|
   msg|RETURN opens it|muted
 page download|Download|
-page edit|Edit menu|UP/DOWN select    +/- move    A auto    C rename    DEL twice removes
+page edit|Edit menu|UP/DOWN select    +/- move    A auto    C rename    RIGHT configs    DEL twice removes
   auto|Auto: TRX64 Ultimate (C64)
   menu|Menu: on the flash disk
   pos|
