@@ -76,6 +76,8 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
   replaces D1's BBS dialogue and D7's logo. Black screen; TRX64 in white and MULTICORE in blue in PETSCII on top; one line "Installer <version>" and "Step n / 9"; one bar over
   the full width (green, a grey dither at its tip); below it the step: heading, a short text at the left, the answers at the right, the chosen one green with a check mark.
   The logo, the line and the bar stay on every page; only the six lines below them change.
+- **D17 (Alex, 2026-12-27, translated: "I want to change the design anyway, so why go on testing the installer?"):** Alex changes the design again, perhaps with a font of its own (256 characters of 8 x 8,
+  in the hires text mode with 16 colours or in the multicolour text mode, where a character of colour 0-7 stays hires). The emulator round and the figures of the manual come once, after it.
 - **D13 Where things live** (Alex, 2026-12-24): the installer asks "Where do you want MultiCore to be installed?" (SD or a USB medium) and "Where shall the settings
   reside?" with two answers: "Flash (/Flash/trx)" and "MultiCore folder (KINGSTON)", the medium just chosen (Alex: "better would be", translated). The first replaces the question for the medium of backup and cores; with the second there are four questions at most (changes
   D2). The settings are MultiCore's own; those of the stock firmware stay untouched (D3). Only media that are there are offered, each by its name with its free space ("SANDISK  USB stick  7.9 GB free";
