@@ -1,6 +1,6 @@
 # T278 — A MultiCore Vivado lane can be built on a rented Hetzner server instead of the builder: chosen by hand, published as the builder publishes it, and no server is left running
 
-**Status:** DECIDED (2026-12-01: Alex answered Q1-Q9 and took D2-D9 over; not built).
+**Status:** IN WORK (since 2026-12-27; decided 2026-12-01: Alex answered Q1-Q9 and took D2-D9 over; D12 changes the scope).
 **Repo:** TRX64U-MultiCore — CI (`.github/workflows/`, `ci/`), the builder repository `TREX/trx64mc-builder`; TRX64-Ultimate's Hetzner Vivado path as the reference:
 its spec U27 (`docs/specs/U27-vivado-hetzner-switch.md`), branch `u27-hetzner` at 1ca6182, not on its `main` yet.
 **Number:** T278 (registry: `TODO.md`).
@@ -153,6 +153,14 @@ here is a flash or persistence operation (T174 D5.4).
   variable `EPH_APP_ID` and secrets `EPH_APP_KEY` (the App's key) and `HCLOUD_TOKEN` (a token `trx64-mc` of the Hetzner project that holds the Vivado
   snapshot), all for every public repository (the free plan gives organisation secrets to public repositories only); the publisher App and the secrets
   `REGISTRY_APP_KEY`/`REGISTRY_SSH_KEY` from three selected repositories to all. atari800, apple2 and ddt_novic switched to `host = "ephemeral"`.
+
+- **D12 (Alex, 2026-12-27, translated): MultiCore leaves the builder.** "No builder activity any more from now on. You are welcome to connect Hetzner as in the other repositories already,
+  then the noise here is gone"; and on switching the builder off: "but only after you have rebuilt that cleanly". So: every MultiCore lane that is left (host, aux, diag, for both FPGA parts)
+  can be built on Hetzner, by the same code as the core repositories (`ci/ephemeral/`, `host = "ephemeral"`), in the same Hetzner project and with the same snapshot; a run needs nothing from the
+  builder, neither a build nor the release of an environment. It replaces Q1 b), Q2 and Q5 b): the cores have their own repositories, no partial bitstream is left (T284). The builder path stays
+  in the code, chosen by the switch of D2.
+- **D13 (the MultiCore session, 2026-12-27, from D12): the dev loop leaves it too.** `tools/dev.sh riscv` and `test` run on GitHub's own runners, started by a push to a scratch branch, the results
+  fetched back to the same place; the builder and any other ssh host stay possible by an option. Free of cost, the repository is public.
 
 **What a repository needs to join** (from U27's files; MultiCore's form of each is part of the build).
 1. The GitHub App `trx64-hetzner-vivado` installed on `Jondalar/TRX64U-MultiCore`: Administration: write (runner registrations), Variables: read and write
