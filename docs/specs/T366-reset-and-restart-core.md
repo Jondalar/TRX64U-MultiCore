@@ -1,6 +1,6 @@
 # T366 — Every core has the same two actions: Reset, and Restart Core, which starts the whole unit again
 
-**Status:** PROPOSED (2026-12-26).
+**Status:** IN PROGRESS (2026-12-27): D4 built; D1 to D3 and D5 being built for the next SDK.
 **Repo:** trx64-mc/sdk-foundation (core app base: menu, `boot.cc`), then every core with the SDK that carries it; the manual here.
 **Number:** T366.
 **Origin:** Alex, 2026-12-26 (translated): "I think we need Reset, Restart Core (reloads roms, full unit) as options in general. Then the restart core option in F8
@@ -38,7 +38,7 @@ can go." The same wish came from a tester (#429).
   starts a core with a config (proposal).
 - **D2** (proposal) Both stand in F1, first in the list. `Restart Core` takes the place of "Reload ROMs, reset" and "Reload Kickstart, Reset".
 - **D3** (proposal) `Restart Core` loads the core's own bitstream and application again, as the start from the host menu does, instead of a list of registers per core.
-- **Open (Alex):** whether disks, cartridges and tapes that are inserted stay inserted over `Restart Core`.
+- **D5** (Alex, 2026-12-27) Disks, tapes and cartridges that are inserted stay inserted over `Restart Core`, as in a real machine that is switched off and on.
 
 ## §4 Deliberately out
 
@@ -55,4 +55,4 @@ Nothing decided.
 - Proof: `tests/hostapp/emu_t366.sh` with the real host application and the Amiga 1200 on SDK 0.8.2: 0 FAIL; unit tests in `test_handover.cc` and `test_media_mounts_engines.cc`.
 - Board, 2026-12-26: Alex on the test cores (SDK 0.8.2, bitstreams 324b65f2) and host 60a487ed, translated: "Amiga works!" The single steps (Load config, disk change by hand,
   back to the host menu) are not ticked on the Board Test page.
-- Open: `Restart Core` itself (D1 to D3) uses the same way; it waits for the question about the inserted media.
+- `Restart Core` itself (D1 to D3, D5) uses the same way; being built for the next SDK.
