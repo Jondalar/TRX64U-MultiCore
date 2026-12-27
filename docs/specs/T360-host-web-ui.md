@@ -364,7 +364,8 @@ Not from this branch: at 480p the first row of the board's Picture page is cut (
 
 ### 5.5 The independent review of host 0.4.0 (2026-12-26) and its repairs
 
-Each finding was checked against the code first. What holds now:
+Each finding was checked against the code first. What holds now (a second review of the same day: T358 §5, among it F3's and the page's list of a folder that could not be read to its end, `"cut":true` in
+`/v1/web/fs/list`, and T373 D4):
 
 | # | Finding | Now |
 |---|---|---|

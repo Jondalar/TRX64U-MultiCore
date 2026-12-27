@@ -11,6 +11,8 @@ static Bytes b(const char *s) { return Bytes(s, s + strlen(s)); }
 
 // The RAM disk that loses its power: after `left` changes (an opened file for writing, a write, a rename, a remove) nothing more happens.
 struct CutFs : RamFs {
+    std::string part;                                // this folder is read in part only: its count is no answer
+    int dir_entries(const char *p) override { return part == p ? -1 : RamFs::dir_entries(p); }
     int left = 1 << 30;
     bool dead() { return left <= 0 || (left--, false); }
     void *open_write(const char *p) override { return dead() ? 0 : RamFs::open_write(p); }
@@ -39,6 +41,9 @@ int main(void)
         fs.dirs.clear();
         text(fs, &n); CHECK(n == CFGSWAP_BAD);                            // the medium does not answer: not "not there"
         base(fs);
+        fs.part = "/SD/cores/x";
+        text(fs, &n); CHECK(n == CFGSWAP_BAD);                            // T358 review: the folder is there and could not be read to its end: the file may be behind the damaged entry
+        fs.part = "";
         fs.files[F] = b("[x]\na=1\n");
         CHECK(text(fs, &n) == "[x]\na=1\n" && n == 8);
         fs.fail_open_read = true;

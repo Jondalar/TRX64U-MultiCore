@@ -583,11 +583,11 @@ static CmEntry le2[CM_SUB];      // a folder below it
 static CmEntry lroms[CM_SUB];
 static bool g_cut;               // a listing filled its buffer: the folder may hold more than was read
 
-// Every listing of the scan goes through here: a full buffer means the rest of the folder was not read.
+// Every listing of the scan goes through here: a full buffer, or a damaged entry, means the rest of the folder was not read.
 static int lst(CmFs &list, const char *dir, CmEntry *out, int max)
 {
     int n = list.list(dir, out, max);
-    if (n >= max) {
+    if (n >= max || (n >= 0 && list.list_cut())) {
         g_cut = true;
     }
     return n;

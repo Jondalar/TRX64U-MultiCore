@@ -358,6 +358,8 @@ int main()
     world("", false);
     bad_file = "settings.new";
     CHECK(!go(MCW_ALL, "/SD/MultiCore", &pl) && pl.begun && !pl.switched && strstr(pl.err, "next start"));
+    bad_file = "menu.cfg";
+    CHECK(mc_resume(env()) == 3 && F.count("/Flash/trx/settings.move"));      // the pointer is written, a path is not: the caller reads the pointer again
     bad_file = "";
     start();
     CHECK(!F.count("/Flash/trx/settings.move") && F.count("/SD/MultiCore/cores/nes.cor"));

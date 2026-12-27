@@ -2,6 +2,7 @@
 // instead of a picture, a flash chip and a settings store. Prototypes as in hostvideo.h, flashlock.h and ftpstate.h (no board headers here).
 #include <stdio.h>
 #include "host_core.h"
+#include "romimport.h"
 #include <string.h>
 
 int stub_pic_calls, stub_pic_last = -2, stub_keep_calls, stub_protect = -1, stub_ftp = -1, stub_load_default_calls;
@@ -182,3 +183,7 @@ void hc_ui_web_config(const char *path, const char *name) { snprintf(g_stub_wc_p
 void hc_ui_list_changed(void) {}                       // the web page snapshot's trigger (host_core_ui.cc)
 
 unsigned web_menu_rev(void) { return 0; }                       // webui.cc is not linked here
+
+// romimport.cc's: the folder of dropped ROM files (test_romimport.cc has the real ones)
+bool hc_roms_drop_root(const char *path) { return !strcmp(path, "/SD"); }
+bool hc_roms_drop_ours(FoFs &, const char *) { return true; }

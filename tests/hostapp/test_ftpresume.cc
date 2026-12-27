@@ -196,8 +196,17 @@ int vfs_truncate(vfs_file_t *file)
     }
     return 0;
 }
-vfs_dir_t *vfs_opendir(vfs_t *, const char *, into_mode_t) { return NULL; }
-void vfs_closedir(vfs_dir_t *) { }
+static int g_list;                      // a LIST: 0 no folder, 1 an empty one, 2 one that could not be read to its end
+vfs_dir_t *vfs_opendir(vfs_t *, const char *, into_mode_t)
+{
+    if (!g_list) return NULL;
+    vfs_dir_t *d = new vfs_dir_t();
+#ifndef VENDOR_VFS
+    d->cut = g_list == 2;
+#endif
+    return d;
+}
+void vfs_closedir(vfs_dir_t *d) { delete d; }
 vfs_dirent_t *vfs_readdir(vfs_dir_t *) { return NULL; }
 int vfs_stat_dirent(vfs_dirent_t *, vfs_stat_t *) { return -1; }
 int vfs_stat(vfs_t *, const char *name, vfs_stat_t *st)
@@ -764,6 +773,25 @@ int main()
         r = run(sess({ "PASV", "REST 100", "STOR f" }), { d });
         CHECK(code(r) == "452" && !g_fs.count("f"), "the file went away after REST: %s", last_line(r).c_str());
     }
+
+#ifndef VENDOR_VFS
+    // T358 review: a folder that could not be read to its end is no complete listing; a folder the board holds for itself is refused with 450, not with a guess
+    {
+        reset();
+        g_list = 1;
+        std::string r = run(sess({ "PASV", "LIST" }), { down() });
+        CHECK(code(r) == "226", "a whole folder: %s", last_line(r).c_str());
+        g_list = 2;
+        for (const char *c : { "LIST", "NLST", "MLSD" }) {
+            r = run(sess({ "PASV", c }), { down() });
+            CHECK(code(r) == "451", "%s of a folder read in part: %s", c, last_line(r).c_str());
+        }
+        g_list = 0;
+        g_elsewhere = "cores";
+        r = run(sess({ "MKD cores" }), {});
+        CHECK(code(r) == "450", "MKD of a folder that is moved: %s", last_line(r).c_str());
+    }
+#endif
 
     printf("%d checks, %d failed\n", g_checks, g_fail);
     printf(g_fail ? "FAIL test_ftpresume\n" : "PASS test_ftpresume\n");

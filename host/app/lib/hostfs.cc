@@ -543,9 +543,11 @@ class HostCm : public CmFs {
 public:
     int list(const char *dir, CmEntry *out, int max)
     {
-        const int n = list_infos(dir, max, false, NULL, put_cm, out);
+        const int n = list_infos(dir, max, false, NULL, put_cm, out, 0, &cut_);
         return n > 0 && !strcmp(dir, "/") ? expand_media(out, n, max) : n;       // the media of the root: volumes (T358 D15)
     }
+    bool list_cut() { return cut_; }
+    bool cut_ = false;
     bool core_name(const char *cor_path, char *name, int n)
     {
         FileSource src(cor_path);

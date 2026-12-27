@@ -483,7 +483,7 @@
 +    pathInfo.init(path, filename);
 +    lock();
 +    find_pathentry(pathInfo, false);
-+    const bool r = is_written(pathInfo);
++    const bool r = is_written(pathInfo) || is_held(pathInfo, true);      // T358: nor may anybody change what a task holds
 +    unlock();
 +    return r;
 +}
@@ -504,7 +504,7 @@
 +    pathInfo.init(pathname);
 +    lock();
 +    find_pathentry(pathInfo, false);
-+    const bool r = is_written(pathInfo);
++    const bool r = is_written(pathInfo) || is_held(pathInfo, true);      // T358: nor may anybody change what a task holds
 +    unlock();
 +    return r;
 +}

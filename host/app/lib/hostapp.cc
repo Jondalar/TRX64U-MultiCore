@@ -69,14 +69,13 @@ static void usb_up_once(void)
 // T358 D9 (#423): what a move of the MultiCore folder has written down in the flash and not finished (mcmove.h). Mostly there is nothing: one look for a file. The media are waited for a few
 // seconds; one that is not there changes nothing now, and the next start looks again.
 static void move_wait(uint32_t ms) { vTaskDelay(pdMS_TO_TICKS(ms)); }
-static TaskHandle_t move_waiter;
+static volatile int move_rc;                      // 9: still at work. A variable, no notification: this task also waits for the WiFi module by one, and a late answer of it would look like the end
 static void move_task(void *)                     // the walk through the cores folder does not fit the stack of ultimate_main: a task with the UI task's
 {
     McEnv e;
     hc_move_env(&e);
     e.wait_ms = move_wait;
-    const int r = mc_resume(e);
-    xTaskNotify(move_waiter, (uint32_t)(r + 2), eSetValueWithOverwrite);
+    move_rc = mc_resume(e);
     vTaskDelete(NULL);
 }
 static void move_resume(void)
@@ -85,14 +84,16 @@ static void move_resume(void)
         return;
     }
     usb_up_once();
-    uint32_t v = 1;
-    move_waiter = xTaskGetCurrentTaskHandle();
-    if (xTaskCreate(move_task, "Move", 8 * configMINIMAL_STACK_SIZE, NULL, tskIDLE_PRIORITY + 1, NULL) == pdPASS) {
-        xTaskNotifyWait(0, 0xFFFFFFFFu, &v, portMAX_DELAY);
+    move_rc = 9;
+    if (xTaskCreate(move_task, "Move", 8 * configMINIMAL_STACK_SIZE, NULL, tskIDLE_PRIORITY + 1, NULL) != pdPASS) {
+        move_rc = -1;                             // no memory: the next start tries again
     }
-    const int r = (int)v - 2;
-    printf("[host] an unfinished move of the MultiCore folder: %s\n", r == 1 ? "finished" : r == 2 ? "its copy was not complete, the old folder counts" : r == 0 ? "nothing had begun" : "not finished, a medium is missing");
-    if (r == 1) {
+    while (move_rc == 9) {                        // it ends by itself: its waits for a medium are counted
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    const int r = move_rc;
+    printf("[host] an unfinished move of the MultiCore folder: %s\n", r == 1 ? "finished" : r == 2 ? "its copy was not complete, the old folder counts" : r == 0 ? "nothing had begun" : r == 3 ? "the new folder counts, some paths are not changed yet" : "not finished, a medium is missing");
+    if (r == 1 || r == 3) {
         setloc_set_pointer(SETM_FLASH, false, 0);
         setloc_sd_forget();
         setloc_start(fm_setio());

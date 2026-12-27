@@ -1149,7 +1149,7 @@ bool FileManager::is_open_for_writing(Path *path, const char *filename)
     pathInfo.init(path, filename);
     lock();
     find_pathentry(pathInfo, false);
-    const bool r = is_written(pathInfo);
+    const bool r = is_written(pathInfo) || is_held(pathInfo, true);      // T358: nor may anybody change what a task holds
     unlock();
     return r;
 }
@@ -1170,7 +1170,7 @@ bool FileManager::is_open_for_writing(const char *pathname)
     pathInfo.init(pathname);
     lock();
     find_pathentry(pathInfo, false);
-    const bool r = is_written(pathInfo);
+    const bool r = is_written(pathInfo) || is_held(pathInfo, true);      // T358: nor may anybody change what a task holds
     unlock();
     return r;
 }

@@ -66,4 +66,14 @@ bool ri_sort(CmFs &list, FoFs &fs, RiPlan *p, RiTick tick, void *ctx);
 // One copy: makes <core>/ and <core>/roms/ when they are not there, copies and reads back (fileops.cc). The result is in the entry's `why`; false: the person stopped it.
 bool ri_copy(FoFs &fs, RiPlan *p, int i, uint8_t *buf, uint32_t cap, FoProgress cb, void *ctx);
 
+// ---- the folder the web page puts dropped files into ----
+#define HC_ROMS_DROP "trx64-rom-drop"    // the folder on a medium the web page puts dropped files into; it goes when the import ends
+#define HC_ROMS_MARK "trx64-rom-drop.id" // the file in it that says this host made the folder; a folder without it (a person's) is neither used nor emptied
+#define HC_ROMS_MARK_TEXT "TRX64 MultiCore made this folder for ROM files sent by the web page. It is emptied and deleted after the import.\n"
+// The page's side: makes <medium>/trx64-rom-drop, empty but for its mark. `medium` is the root of a volume, no folder. False with the reason: no such medium, the flash, not writable, a folder of that name that is not ours.
+bool hc_roms_drop_root(const char *path);                       // "/SD", "/USB0", "/SD/Part2": the root of a volume that is there, and nothing else
+bool hc_roms_drop_ours(FoFs &fs, const char *folder);          // it is there and has the mark
+bool hc_roms_drop_open(FoFs &fs, CmFs &cm, const char *medium, char *folder, int cap, const char **why);
+void hc_roms_drop_clear(FoFs &fs, CmFs &cm, const char *folder, bool whole);      // its files, and with `whole` the folder itself; a folder that is not ours: nothing
+
 #endif

@@ -4,6 +4,6 @@
 #ifndef HOST_REGABI_H
 #define HOST_REGABI_H
 
-#define REGAPP_ABI 0xa4a30231u
+#define REGAPP_ABI 0xaa8f82c5u
 
 #endif

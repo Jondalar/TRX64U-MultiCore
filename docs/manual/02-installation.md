@@ -99,7 +99,8 @@ writes the flash:
 
 1. If it cannot pack the old firmware as a `.cor`, it shows the reason and asks `Go on without it?`.
 2. It shows `Firmware files beside the update file:` with the folder and the number of files. If it cannot find the `.ue2`, it shows
-   `The update file was not found on SD or USB, so no firmware files are copied.`
+   `The update file was not found on SD or USB, so no firmware files are copied.` If it cannot read the folder to its end, it asks whether to go
+   on without the files it did not see. **No** is selected; then nothing is written.
 3. It looks for a medium with enough free space. If there is none, it asks `No SD/USB with x.y MB free for the cores. Make room. Retry?`
    **No** ends the update. Nothing is written.
 4. If an SD card and a USB stick both qualify, it asks `Where should the backup and the cores go?` with the buttons `SD` and `USB`.

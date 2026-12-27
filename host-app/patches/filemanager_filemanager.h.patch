@@ -223,7 +223,7 @@
 +    // T358: from now on only the calling task writes, renames, deletes or makes something at or below these folders; every other task (FTP, REST, the web page) is refused with FR_LOCKED.
 +    // n 0: no folder is held any more. False (and nothing is held): a path that does not fit.
 +    bool    hold_paths(const char *const *paths, int n);
-+    // T367: one writer per file, for the FTP server. is_open_for_writing: exactly this path, whoever opened it. fopen_sole: FR_LOCKED when it is, asked and opened under one lock.
++    // T367: one writer per file, for the FTP server. is_open_for_writing: exactly this path, whoever opened it, or a path another task holds (hold_paths). fopen_sole: FR_LOCKED when it is, asked and opened under one lock.
 +    bool    is_open_for_writing(Path *path, const char *filename);
 +    FRESULT fopen_sole(Path *path, const char *filename, uint8_t flags, File **);
 +    bool    is_open_for_writing(const char *pathname);

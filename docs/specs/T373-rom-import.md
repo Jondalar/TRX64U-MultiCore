@@ -23,6 +23,7 @@
 | S5 | P1 | Nothing that is there is overwritten, the originals stay, a second run copies nothing | `test_romimport` |
 | S6 | P1 | Two machines use one file name (`kernal`): the file in the folder named as the core is taken; without such a folder none is taken and the list says so | `test_romimport` |
 | S7 | P1 | Files dropped on the page `Cores and ROMs` of the web page go through the same list and question | emulator with the page |
+| S9 | P1 | A person's own folder with the name of the page's folder: nothing in it is changed or deleted, the page says why | `test_romimport` with two controls, emulator with the page |
 | S8 | P2 | A list longer than the dialog scrolls on the page: two buttons, the arrow keys, PAGE UP and DOWN | `views.py`, emulator with the page |
 
 ## §3 Decision
@@ -34,7 +35,9 @@
 - **D2 (accepted by the coordinator as built, 2026-12-27):** the key **I** on the page `Cores and ROMs`, not a row of its own: tab 1 has 12 rows, a 13th does not fit at 480p. The page is a list without a cursor.
 - **D3 (accepted, 2026-12-27):** a core that takes any Kickstart gets every different Kickstart of the folder, the version its Auto choice wants first, at most 8 (what it reads). A name longer than 39
   characters becomes `kick<version>-<revision>.rom`.
-- **D4 (accepted, 2026-12-27):** files dropped on the page go into `/<drive>/rom-import` on the first drive that is not the flash; the import removes that folder when it ends.
+- **D4 (accepted, 2026-12-27; changed the same day after the second review):** files dropped on the page go into `/<drive>/trx64-rom-drop` on the first drive that is not the flash; the import removes
+  that folder when it ends. The host knows the folder by a file in it (`trx64-rom-drop.id`, its content is compared). A folder of that name without the file is a person's: it is neither used nor
+  emptied, and an empty one is taken. The page can name only the root of a volume, no other folder. Before, the folder was `rom-import`, and a person's folder of that name was emptied.
 - **D5:** a page that scrolls says so (`HcPage::scroll`) and what its RETURN does (`HcPage::yes`); the web dialog draws the buttons from that, for every such page.
 
 ## §4 Out
@@ -51,3 +54,4 @@ Files with unknown names, found by their checksum: #517.
   - The note of the pick was cut at 480p.
   - A drop on the web page while the board was still reading Cores and ROMs was refused; the page now waits for the board, up to 40 s.
   - After an import the File Browser stays in the folder that was used, so a second import starts there.
+- 2026-12-27, second review: D4 as it is now (`hc_roms_drop_*` in `romimport.cc`); a folder that could not be read to its end is used as far as it was read, and the list says so. @@T373@@

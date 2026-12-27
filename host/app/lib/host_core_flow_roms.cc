@@ -7,7 +7,6 @@
 #include "hostfs.h"
 #include "keyboard.h"
 #include "romimport.h"
-#include "setloc.h"
 #include <new>
 #include <stdlib.h>
 #include <stdio.h>
@@ -15,92 +14,6 @@
 #include <strings.h>
 
 using namespace hcf;
-
-bool hc_roms_drop_root(const char *path)
-{
-    SetVolume v[SETLOC_VOLS_MAX];
-    const int n = path[0] == '/' && setloc_volumes_fn() ? setloc_volumes_fn()(v, SETLOC_VOLS_MAX) : 0;
-    for (int i = 0; i < n; i++) {
-        if (!strcasecmp(v[i].name, path + 1)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-bool hc_roms_drop_ours(FoFs &fs, const char *folder)
-{
-    static const char want[] = HC_ROMS_MARK_TEXT;
-    char p[CM_PATH + 60], got[sizeof(want)];
-    if (snprintf(p, sizeof(p), "%s/%s", folder, HC_ROMS_MARK) >= (int)sizeof(p)) {
-        return false;
-    }
-    void *h = fs.open_read(p);
-    if (!h) {
-        return false;
-    }
-    const int n = fs.read(h, got, sizeof(got));
-    fs.close(h);
-    return n == (int)sizeof(want) - 1 && !memcmp(got, want, sizeof(want) - 1);
-}
-
-// The files in the page's folder (it has no subfolders), and with `whole` the folder itself: the mark goes last, so a cut in between leaves a folder that is still known as ours, or an empty one.
-static void drop_clear(FoFs &fs, CmFs &cm, const char *dir, bool whole)
-{
-    static CmEntry e[64];
-    char p[CM_PATH + 60];
-    if (!hc_roms_drop_ours(fs, dir)) {
-        return;
-    }
-    for (int round = 0; round < 8; round++) {
-        const int n = cm.list(dir, e, 64);
-        int gone = 0;
-        for (int i = 0; i < n; i++) {
-            snprintf(p, sizeof(p), "%s/%s", dir, e[i].name);
-            gone += !e[i].dir && strcasecmp(e[i].name, HC_ROMS_MARK) && fo_delete(fs, p) == FO_OK;
-        }
-        if (n < 64 || !gone) {
-            break;
-        }
-    }
-    if (whole && fs.dir_entries(dir) == 1) {
-        snprintf(p, sizeof(p), "%s/%s", dir, HC_ROMS_MARK);
-        fo_delete(fs, p);
-        fo_delete(fs, dir);
-    }
-}
-
-bool hc_roms_drop_open(FoFs &fs, CmFs &cm, const char *medium, char *folder, int cap, const char **why)
-{
-    FoStat st;
-    if (!hc_roms_drop_root(medium)) {
-        *why = "Put an SD card or a USB stick into the board first.";
-        return false;
-    }
-    snprintf(folder, (size_t)cap, "%s/%s", medium, HC_ROMS_DROP);
-    if (hc_roms_drop_ours(fs, folder)) {
-        drop_clear(fs, cm, folder, false);
-        return true;
-    }
-    if (fs.stat(folder, &st) && (!st.dir || fo_delete(fs, folder) != FO_OK)) {       // an empty one goes (a cut before the mark); fo_delete refuses one with anything in it
-        *why = "The drive has a folder trx64-rom-drop that this host did not make. Rename it first.";
-        return false;
-    }
-    char p[CM_PATH + 60];
-    snprintf(p, sizeof(p), "%s/%s", folder, HC_ROMS_MARK);
-    static const char text[] = HC_ROMS_MARK_TEXT;
-    void *h = fs.make_dir(folder) ? fs.open_write(p) : 0;
-    const bool w = h && fs.write(h, text, sizeof(text) - 1);
-    if (!h || !fs.close(h) || !w || !hc_roms_drop_ours(fs, folder)) {
-        if (h) {
-            fo_delete(fs, p);
-        }
-        fo_delete(fs, folder);                                                        // only an empty one
-        *why = "The drive did not make a folder for the files. Is it write protected?";
-        return false;
-    }
-    return true;
-}
 
 namespace {
 
@@ -137,7 +50,7 @@ private:
     bool end(bool okv)
     {
         if (drop) {
-            drop_clear(*hostfs_fo(), cm, root, true);
+            hc_roms_drop_clear(*hostfs_fo(), cm, root, true);
         }
         return finish(okv);
     }

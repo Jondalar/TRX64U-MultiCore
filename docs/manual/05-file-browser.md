@@ -33,6 +33,8 @@ with **RETURN**.
 | **RIGHT** | Open the configs of the selected `.cor` (4.11). Only when it has configs |
 | **V** | Open the Picture page (4.4.3) |
 
+5.2.1a When a folder is damaged and cannot be read to its end, the list shows what was read, and the note says `The folder could not be read to its end`. The files in the list can be used. The web page says the same, and FTP ends the listing with `451`. Copy your files to another medium and format this one.
+
 5.2.2 Keys that depend on the selection:
 
 | Key | Selection | Action |

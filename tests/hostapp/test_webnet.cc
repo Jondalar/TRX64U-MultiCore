@@ -133,6 +133,12 @@ static int fs_page(const char *path, const char *after, bool after_dir, HostPage
     if (strncmp(path, "/SD", 3)) {
         return -1;
     }
+    if (!strcmp(path, "/SD/damaged")) {                      // one entry was read, then the folder broke (hostpage_part)
+        memset(&out[0], 0, sizeof(out[0]));
+        snprintf(out[0].name, sizeof(out[0].name), "ok.prg");
+        *total = 1;
+        return -2;
+    }
     const int all = 1000;
     int got = 0;
     for (int i = 0; i < all && got < n; i++) {
@@ -706,6 +712,9 @@ int main(void)
         CHECK(r.status == 200 && r.body == "{\"volumes\":[{\"name\":\"SD\",\"path\":\"/SD\"},{\"name\":\"Flash\",\"path\":\"/Flash\"}]}");
         r = ask(gett("/v1/web/fs/list?path=%2FSD%2Fcores&n=3"));
         CHECK(r.status == 200 && r.body.find("\"total\":1000,\"items\":[{\"n\":\"f0000.bin\",\"dir\":true,\"size\":0},{\"n\":\"f0001.bin\"") != std::string::npos);
+        CHECK(r.body.find("\"cut\"") == std::string::npos);
+        r = ask(gett("/v1/web/fs/list?path=/SD/damaged"));                     // T358 review: what was read, and that it is not all
+        CHECK(r.status == 200 && r.body.find("\"total\":1,\"cut\":true,\"items\":[{\"n\":\"ok.prg\"") != std::string::npos);
         r = ask(gett("/v1/web/fs/list?path=/SD/&after=f0499.bin&n=2"));        // the page after the entry the client holds: any depth in a folder, no walk cap
         CHECK(r.status == 200 && r.body.find("\"path\":\"/SD\"") != std::string::npos && r.body.find("\"items\":[{\"n\":\"f0500.bin\"") != std::string::npos && r.body.find("f0502") == std::string::npos);
         r = ask(gett("/v1/web/fs/list?path=/SD&after=f0998.bin&n=100"));

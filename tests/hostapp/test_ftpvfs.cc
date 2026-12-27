@@ -5,6 +5,7 @@
 #include "vfs.h"
 #include <map>
 #include <string>
+#include <thread>
 
 static int fails = 0, checks = 0;
 #define CHECK(c) do { checks++; if (!(c)) { fails++; printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
@@ -12,6 +13,7 @@ static int fails = 0, checks = 0;
 static std::map<std::string, std::string> g_files;
 static bool g_has_sync = true;
 static FRESULT g_sync = FR_OK, g_dir = FR_OK;
+static int g_break = -1;                // the folder breaks after so many entries (a damaged one)
 static int g_hide;                      // so many folder reads do not show the files (a read error looks like that)
 
 class PlainFile : public File {         // as the files inside a disk image: no sync, no truncate
@@ -35,10 +37,13 @@ class MemDir : public Directory {
     std::map<std::string, std::string>::iterator i;
     FileSystem *fs;
     bool hide;
+    int left = g_break;
 public:
     MemDir(FileSystem *f) : i(g_files.begin()), fs(f), hide(g_hide > 0) { if (hide) g_hide--; }
     FRESULT get_entry(FileInfo &info)
     {
+        if (left == 0) return FR_DISK_ERR;
+        left--;
         if (hide || i == g_files.end()) return FR_NO_FILE;
         snprintf(info.lfname, info.lfsize, "%s", i->first.c_str());
         info.size = i->second.size(); info.attrib = 0; info.fs = fs; info.extension[0] = 0;
@@ -136,6 +141,22 @@ int main()
     CHECK(fm->delete_file("/m/f3") == FR_OK && !g_files.count("f3"));
     f = vfs_open(v, "f", "wb");
     CHECK(f && g_files["f"].empty()); if (f) vfs_close(f);
+    // T358 review: a listing knows when it is not the whole folder
+    vfs_dir_t *d = vfs_opendir(v, "", e_vfs_files_only);
+    CHECK(d && !d->cut); if (d) vfs_closedir(d);
+    g_break = 1;
+    d = vfs_opendir(v, "", e_vfs_files_only);
+    CHECK(d && d->cut && vfs_readdir(d) && !vfs_readdir(d)); if (d) vfs_closedir(d);
+    g_break = -1;
+    // ... and what another task holds is refused, here and one folder up; the reads go on; it ends with the hold
+    const char *held[] = { "/m/f" };
+    std::thread t([&] { CHECK(fm->hold_paths(held, 1)); }); t.join();
+    CHECK(vfs_open_elsewhere(v, "f") == 1 && vfs_open_elsewhere(v, "f2") == 0 && !vfs_open(v, "f", "wb") && !vfs_open(v, "f", "ab") && vfs_remove(v, "f") != 0 && vfs_rename(v, "f", "g") != 0);
+    f = vfs_open(v, "f", "rb");
+    CHECK(f); if (f) vfs_close(f);
+    fm->hold_paths(0, 0);
+    f = vfs_open(v, "f", "wb");
+    CHECK(f && vfs_open_elsewhere(v, "f") == 1); if (f) vfs_close(f);
 #endif
     vfs_closefs(v); vfs_closefs(w);
     fm->remove_root_entry(&n);         // the FileManager deletes what is still in its root

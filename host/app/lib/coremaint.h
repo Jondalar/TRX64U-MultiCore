@@ -32,6 +32,7 @@ struct CmCoreRead;
 struct CmFs {
     virtual ~CmFs() { }
     virtual int list(const char *dir, CmEntry *out, int max) = 0;                    // "/" lists the media; -1 if it cannot be read
+    virtual bool list_cut() { return false; }                                        // the last list() gave only the entries before a damaged one: what is not in it may be there. A layer in front passes it on
     virtual bool core_name(const char *cor_path, char *name, int n) = 0;             // the manifest's name of a .cor; false if it cannot be read
     // T358 D12: is this folder there (a listing of it is no error). A layer in front of a real CmFs passes it on without making a listing of its own.
     virtual bool dir_exists(const char *dir) { CmEntry one[1]; return list(dir, one, 1) >= 0; }

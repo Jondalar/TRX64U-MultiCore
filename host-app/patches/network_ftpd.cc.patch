@@ -22,7 +22,29 @@
  }
  
  void FTPDaemonThread::cmd_mlst(const char *arg)
-@@ -1524,7 +1525,9 @@
+@@ -1038,7 +1039,9 @@
+         send_msg(msg553);
+         return;
+     }
+-    if (vfs_mkdir(vfs, arg, VFS_IRWXU | VFS_IRWXG | VFS_IRWXO) != 0) {
++    if (vfs_open_elsewhere(vfs, arg)) {         // T358: the board moves this folder now
++        send_msg(msg450busy);
++    } else if (vfs_mkdir(vfs, arg, VFS_IRWXU | VFS_IRWXG | VFS_IRWXO) != 0) {
+         send_msg(msg553);
+     } else {
+         send_msg(msg257MKD, path, arg);
+@@ -1066,7 +1069,9 @@
+         send_msg(msg550);
+         return;
+     }
+-    if (vfs_rmdir(vfs, arg) != 0) {
++    if (vfs_open_elsewhere(vfs, arg)) {
++        send_msg(msg450busy);
++    } else if (vfs_rmdir(vfs, arg) != 0) {
+         send_msg(msg550);
+     } else {
+         send_msg(msg250);
+@@ -1524,7 +1529,9 @@
          if (result == FTP_TRANSFER_OK && vfs_sync(file) != 0) {
              result = FTP_TRANSFER_STORAGE_ERROR;       // what was written did not reach the medium: no 226
          }

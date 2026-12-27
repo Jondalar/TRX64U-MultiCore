@@ -2,6 +2,7 @@
 // missing, a Kickstart by size and version, a name two machines use, nothing overwritten, the originals stay.
 #include "romimport.h"
 #include "hostfs.h"
+#include "setloc.h"
 #include <algorithm>
 #include <map>
 #include <set>
@@ -27,13 +28,15 @@ struct Ram : FoFs, CmFs {
         files[p] = b;
         folder(p.substr(0, p.rfind('/')));
     }
+    std::string silent;                    // a stat of this path fails (a read error), and the listing of the folder above it breaks
     bool stat(const char *path, FoStat *st)
     {
+        if (silent.size() && silent == path) return false;
         st->dir = dirs.count(path) != 0;
         st->size = files.count(path) ? files[path].size() : 0;
         return st->dir || files.count(path);
     }
-    int dir_entries(const char *path) { CmEntry e[200]; return list(path, e, 200); }
+    int dir_entries(const char *path) { if (silent.size() && silent.substr(0, silent.rfind('/')) == path) return -1; CmEntry e[200]; return list(path, e, 200); }
     bool free_bytes(const char *, uint64_t *b) { *b = 1ull << 30; return true; }
     bool same_volume(const char *, const char *) { return true; }
     void *open_read(const char *p) { return files.count(p) ? new H{ p, 0 } : 0; }
@@ -184,6 +187,33 @@ int main()
     p = plan_of(q, "/SD/many");
     CHECK(p->seen == 71 && p->ncopies == 1);
     delete p;
+    // the folder of the page's dropped files: only one this host made is used or emptied (T373 D4)
+    setloc_volumes_fn() = [](SetVolume *v, int max) { memset(v, 0, sizeof(*v)); snprintf(v->name, sizeof(v->name), "%s", "SD/Part2"); return max > 0 ? 1 : 0; };
+    const std::string dd = "/SD/Part2/trx64-rom-drop", mark = dd + "/trx64-rom-drop.id";
+    Ram w;
+    char dir[CM_PATH];
+    const char *why = "";
+    w.folder("/SD/Part2");
+    CHECK(hc_roms_drop_root("/SD/Part2") && hc_roms_drop_root("/sd/part2") && !hc_roms_drop_root("/SD") && !hc_roms_drop_root("/SD/Part2/x") && !hc_roms_drop_root("/Flash") && !hc_roms_drop_root("") && !hc_roms_drop_root("SD/Part2"));
+    CHECK(!hc_roms_drop_open(w, w, "/SD/Part2/x", dir, sizeof(dir), &why) && !w.files.size());
+    w.folder(dd);                                                                     // a cut before the mark: an empty folder is taken
+    CHECK(hc_roms_drop_open(w, w, "/SD/Part2", dir, sizeof(dir), &why) && dd == dir && w.files.count(mark) && w.files.size() == 1);
+    for (int i = 0; i < 200; i++) w.put(dd + "/f" + std::to_string(i), 5, i);
+    CHECK(hc_roms_drop_open(w, w, "/SD/Part2", dir, sizeof(dir), &why) && w.files.size() == 1 && w.files.count(mark));                                  // ours: emptied
+    w.put(dd + "/kernal", 5, 1);
+    hc_roms_drop_clear(w, w, dir, true);
+    CHECK(!w.files.size() && !w.dirs.count(dd) && w.dirs.count("/SD/Part2"));                                                                           // and gone at the end
+    w.put(dd + "/my.rom", 5, 1);                                                      // a person's folder of that name: refused, nothing written, nothing deleted
+    CHECK(!hc_roms_drop_open(w, w, "/SD/Part2", dir, sizeof(dir), &why) && strstr(why, "did not make") && w.files.size() == 1 && !hc_roms_drop_ours(w, dir));
+    hc_roms_drop_clear(w, w, dir, true);
+    CHECK(w.files.count(dd + "/my.rom"));
+    w.put(mark, 5, 1);                                                                // ... also with a file of the mark's name and another content
+    hc_roms_drop_clear(w, w, dir, true);
+    CHECK(!hc_roms_drop_open(w, w, "/SD/Part2", dir, sizeof(dir), &why) && w.files.size() == 2);
+    w.files.erase(mark);
+    w.silent = dd;                                                                    // ... and when the medium does not say that it is there
+    CHECK(!hc_roms_drop_open(w, w, "/SD/Part2", dir, sizeof(dir), &why) && w.files.size() == 1);
+
     printf("test_romimport: %d checks, %d failed\n", checks, fails);
     return fails != 0;
 }

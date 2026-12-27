@@ -76,7 +76,8 @@ int mc_folders(const McPlace &from, const McPlace &to, bool settings_flash, char
 int mc_unfinished(const McEnv &e, McPlace *to);
 // The copy that is not complete goes (cores.new, when its medium is there), and the note about it. Whatever has the name cores there stays.
 bool mc_drop_copy(const McEnv &e);
-// At the start of the host: 0 nothing to do, 1 finished (the pointer is read again by the caller), 2 a copy was cut before the pointer (the old place counts), -1 it could not be finished now.
+// At the start of the host: 0 nothing to do, 1 finished (the pointer is read again by the caller), 2 a copy was cut before the pointer (the old place counts), -1 it could not be finished now,
+// 3 the pointer names the new place (the caller reads it again), but some paths in it are still the old ones: the next start goes on.
 int mc_resume(const McEnv &e);
 
 // The text with every path below `from` moved below `to` ("/SD/cores" -> "/USB0/MultiCore/cores"); the new length, -1 when it does not fit. *hits: how many.

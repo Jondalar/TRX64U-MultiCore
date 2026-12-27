@@ -848,7 +848,17 @@ cc_block test_coremaint t_test_coremaint
 # T373 (#516): the import of ROM files, over a RAM disk
 t_test_romimport() {
   c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$T/test_romimport" "$ROOT/tests/hostapp/test_romimport.cc" "$H/romimport.cc" "$H/coremaint.cc" "${CMX[@]}" 2>&1
-  "$T/test_romimport"
+  "$T/test_romimport" || return 1
+  # the folder of dropped files is deleted at the end: without the look at its mark, and with a failed stat taken for "not there", the test must fail
+  local n=0 m
+  for m in 's/if (!hc_roms_drop_ours(fs, dir)) {/if (false) {/' 's/: !cfgswap_absent(&fs, folder)) {/: false) {/'; do
+    n=$((n + 1))
+    sed "$m" "$H/romimport.cc" > "$T/romimport_m$n.cc"
+    cmp -s "$T/romimport_m$n.cc" "$H/romimport.cc" && { echo "FAIL control $n changed nothing"; return 1; }
+    c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$T/test_romimport_m$n" "$ROOT/tests/hostapp/test_romimport.cc" "$T/romimport_m$n.cc" "$H/coremaint.cc" "${CMX[@]}" 2>&1 || return 1
+    if "$T/test_romimport_m$n" > /dev/null 2>&1; then echo "FAIL control $n was not noticed"; return 1; fi
+  done
+  echo "test_romimport: 2 controls noticed"
 }
 cc_block test_romimport t_test_romimport
 

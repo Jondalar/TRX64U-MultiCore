@@ -2,13 +2,13 @@
 """The host features of 0.4.0 in ue2emu, walked with the board's keys, with the web page beside it: T372 (cursor on the core started last, CLR/HOME, Check all cores), T373 (ROM import),
 T374 (the makers' firmware in F5) and T358 part B (S7, S12, S13, S15: the MultiCore folder moved, renamed, named; a power cut in the copy).
 
-  tests/hostapp/emu_host040.py <images dir> <out dir> --kit=DIR --cors=DIR [--only=boot,check,roms,fw,tab3,moves] [--screens=480p60,720p60] [--no-page] [--no-net-fw]
+  tests/hostapp/emu_host040.py <images dir> <out dir> --kit=DIR --cors=DIR [--only=boot,check,roms,fw,tab3,damaged,moves] [--screens=480p60,720p60] [--no-page] [--no-net-fw]
 
 <images dir>: hostapp_emu.elf and registry.u2a of one build (tools/dev.sh riscv leaves the ELF in the builder's .dev-out/trxapps, tools/dev.sh emu copies both). --kit: ci/emu_kit.sh. --cors: a folder
 with released large cores that state their ROM needs (vc20, c264, pet, amiga, amiga1200 .cor); they are only copied into made-up media. The ROM files are made up (right name and size, no content). The
 firmware rows come from a made-up kept list; their file is the maker's own, downloaded by the emulated board as a person's board does (--no-net-fw leaves that out), and removed with <out>/work.
 The page needs ssh to the builder (tests/hostweb/pwrig.py). Pictures <out>/<screen>-<step>.png, page pictures <out>/page-<step>.png, <out>/report.txt. Exit 0 = no FAIL."""
-import glob, hashlib, json, os, plistlib, shutil, struct, subprocess, sys, time
+import glob, hashlib, json, os, plistlib, shutil, struct, subprocess, sys, time, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -410,7 +410,54 @@ def f_roms(b, img):
         b.e.keys("return")
         t = b.e.upto("copied and checked", 60)
         row("T373 S7 ... and are copied", bool(t), t[:300])
+        b.dropped = True
         b.e.keys("return")
+
+
+def f_drop(scr, fl0):
+    """A folder of the page's name that a person made: nothing in it is touched, and the page says it."""
+    d = os.path.join(W, "minesrc")
+    os.makedirs(d + "/trx64-rom-drop")
+    open(d + "/trx64-rom-drop/mine.txt", "w").write("mine\n")
+    img, f = mkimg("mine", d, SD_SER, "64M"), os.path.join(W, scr + "-mine.bin")
+    shutil.copy(fl0, f)
+    b = Board("mine", scr, f, ["--sd", img], True)
+    b.tab(1)
+    b.go("settings.cores")
+    time.sleep(3)
+    b.pw.eval("A", """(() => { const z = document.querySelector('.drop'), d = new DataTransfer(); d.items.add(new File([new Uint8Array(8192)], 'kernal'))
+      z.dispatchEvent(new DragEvent('drop', { dataTransfer: d, bubbles: true, cancelable: true })); return '' })()""")
+    t = EW.until(lambda: "did not make" in b.pw.text("A") and b.pw.text("A"), 40) or b.pw.text("A")
+    b.pic("roms-drop-refused", True)
+    b.end()
+    row("T373 S7 a person's folder of the same name: refused and untouched", "did not make" in t and sorted(tree(img)) == ["/trx64-rom-drop/", "/trx64-rom-drop/mine.txt"], str(sorted(tree(img))[:6]))
+
+
+def f_damaged(scr, page, fl0):
+    """A card with one damaged folder: what could be read of it is listed and can be used, and board and page say that it is not all."""
+    d = os.path.join(W, "damsrc")
+    for i in range(400):
+        fill(d + "/DAMAGED/game number %03d.prg" % i, 100)
+    fill(d + "/fine/ok.prg", 100)
+    img, f = mkimg("damaged", d, SD_SER, "64M"), os.path.join(W, scr + "-damaged.bin")
+    sh(PTR + ["cutdir", img, "DAMAGED"])
+    shutil.copy(fl0, f)
+    b = Board("damaged", scr, f, ["--sd", img], page)
+    j = b.e.js("GET", "/v1/web/fs/list?path=/SD/DAMAGED&n=100")[1]
+    row(scr + " T358 review 2: the page's list says that it was cut", j.get("cut") is True and 0 < j.get("total", 0) < 400 and j["items"], "total %s" % j.get("total"))
+    b.e.intent({"do": "open", "target": "browse"})
+    time.sleep(1.5)
+    b.folder("SD/DAMAGED")
+    time.sleep(1)
+    t = json.dumps(b.e.st(), ensure_ascii=False)
+    b.pic("f3-damaged", True)
+    row(scr + " T358 review 2: F3 lists what was read and says it", "to its end" in t and "game number" in t, "")
+    b.folder("..")
+    b.folder("fine")
+    t = json.dumps(b.e.st(), ensure_ascii=False)
+    b.pic("f3-damaged-fine")
+    row(scr + " T358 review 2: the rest of the card is as before", "ok.prg" in t and "to its end" not in t, "")
+    b.end()
 
 
 def dl_find(b, eid):
@@ -570,6 +617,24 @@ def f_moves(scr, page, fl0, im):
         b.pw.stop()
         b.pw = None
     b.e.kill()
+    # what the cut left: the menu says it, the list has a row that removes it (on copies of the media)
+    o2, f2 = {k: v + ".2" for k, v in o.items()}, f + ".2"
+    for k in o:
+        subprocess.check_call(["cp", "-c", o[k], o2[k]])
+    shutil.copy(f, f2)
+    b = Board("leftover", scr, f2, med(o2))
+    row(s + "review 4: the unfinished copy is said at the start, the start waits for nothing", "its copy was not complete" in b.e.text(), "picture %s-leftover-start" % b.scr)
+    b.tab(3)
+    b.go("settings.mcfolder")
+    t = b.e.upto("Move all", 30)
+    b.pic("mc-unfinished")
+    row(s + "review 4: the list names it and can remove it", "Remove the unfinished copy" in t and "Not finished" in json.dumps(b.e.modal()), t[:500])
+    b.e.keys("down", "down", "down", "return")
+    time.sleep(6)
+    b.pic("mc-unfinished-removed")
+    b.end()
+    tr = tree(o2["sd"])
+    row(s + "review 4: cores.new and the note are gone, the old folder is whole", not [k for k in tr if "cores.new" in k] and fl(f2, "trx/settings.move") == "NONE\n" and cores_of(o2["u0"], "/cores/") == before, str(sorted(tr)[:6]))
     b = Board("aftercut", scr, f, med(o))
     n = len([i for i in b.e.js("GET", "/v1/web/menu")[1].get("entries", []) if "vc20.cor" in json.dumps(i)])
     row(s + "S12 the power went at %s %%: the old place counts, the menu is there" % pct, "no pointer" in "".join(mcstate(b)) and n == 1, "; ".join(mcstate(b))[:400])
@@ -644,6 +709,26 @@ def f_moves(scr, page, fl0, im):
     row(s + "S12 the start after it", "/SD/MultiCore/cores" in json.dumps(b.e.js("GET", "/v1/web/menu")[1]), "; ".join(mcstate(b))[:300])
     b.end()
 
+    # the power went between the new name of the cores folder and the pointer: the start finishes the move before the menu is read
+    st = os.path.join(W, "stick-named")
+    os.makedirs(st)
+    subprocess.check_call(["cp", "-cR", os.path.join(W, "stick"), st + "/MultiCore"])
+    shutil.rmtree(st + "/MultiCore/ROM collection")
+    im["named"] = mkimg("named", st, U0_SER, "256M")
+    shutil.rmtree(st)
+    o, f = cp(("named",), "named")
+    note = b"kind=rename\nsettings=0\nfrom=%s/USB0\nto=%s/USB0/MultiCore\n" % (U0_SER.encode(), U0_SER.encode())
+    jn = os.path.join(W, "settings.move")
+    open(jn, "wb").write(note + b"check=%08X\n" % zlib.crc32(note))
+    sh(FAT + ["put", f, "trx/settings.move", jn])
+    b = Board("named", scr, f, med(o))
+    e = json.dumps(b.e.js("GET", "/v1/web/menu")[1].get("entries", []))
+    row(s + "S13 the power went after the new name: the start finishes it, the menu is right at once", "an unfinished move of the MultiCore folder: finished" in b.e.text() and "/MultiCore/cores/vc20.cor" in e and "/Usb0/cores" not in e, "; ".join(mcstate(b))[:300])
+    b.end()
+    b = Board("named2", scr, f, med(o))
+    row(s + "S13 ... once: the next start has nothing to finish", "an unfinished move" not in b.e.text() and fl(f, "trx/settings.move") == "NONE\n" and "/MultiCore/cores/vc20.cor" in json.dumps(b.e.js("GET", "/v1/web/menu")[1]), "; ".join(mcstate(b))[:300])
+    b.end()
+
     # S15: a folder two levels deep on the third partition of a card, named with H
     o, f = cp(("u0", "p3"), "deep")
     b = Board("deep", scr, f, med(o), page)
@@ -683,7 +768,7 @@ def f_moves(scr, page, fl0, im):
 
 
 def main():
-    only = OPT.get("--only", "boot,check,roms,fw,tab3,moves").split(",")
+    only = OPT.get("--only", "boot,check,roms,fw,tab3,damaged,moves").split(",")
     shutil.copy(os.path.join(IMG, "hostapp_emu.elf"), os.path.join(W, "hostapp_emu.elf"))
     for m, k in (("TRXVSTAMP", "hostapp"), ("TRXHSTAMP", "host"), ("TRXBSTAMP", "bundle")):
         v = subprocess.check_output([os.path.join(ROOT, "ci", "version.sh"), k]).decode().strip()
@@ -715,9 +800,14 @@ def main():
                 b = Board(fn.__name__, scr, f, ["--sd", o["sd"], "--usb", o["u0"], "--usb", o["u1"]], page)
                 fn(b, o["u0"]) if fn is f_roms else fn(b)
                 b.end()
+                if getattr(b, "dropped", False):
+                    row("T373 S7 ... and the page's folder is gone", not [k for k in tree(o["sd"]) if "rom-drop" in k], "")
             return run
         for name, fn in (("check", f_check), ("roms", f_roms), ("fw", f_fw), ("tab3", f_tab3)):
             part(name, one(fn))
+        part("damaged", lambda: f_damaged(scr, page, fl0))
+        if page:
+            part("roms", lambda: f_drop(scr, fl0))
         part("moves", lambda: f_moves(scr, page, fl0, im))
     bad = [r for r in REP if r.startswith("FAIL")]
     print("emu_host040: %d rows, %d FAIL" % (len(REP), len(bad)))

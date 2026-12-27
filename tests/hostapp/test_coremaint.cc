@@ -72,7 +72,16 @@ struct Ram : FoFs, CmFs {
     bool remove(const char *path) { std::string p = path; if (files.erase(p)) return true; return dirs.erase(p) > 0; }
     bool rename(const char *, const char *) { return false; }
     // CmFs
+    std::string part;                    // the listing of this folder gives its first entry, then a damaged one
+    bool cut_ = false;
+    bool list_cut() { return cut_; }
     int list(const char *dir, CmEntry *out, int max)
+    {
+        cut_ = part == dir;
+        const int n = list_whole(dir, out, max);
+        return cut_ && n > 1 ? 1 : n;
+    }
+    int list_whole(const char *dir, CmEntry *out, int max)
     {
         std::string d = dir;
         if (d == "/") {
@@ -534,6 +543,9 @@ int main(int argc, char **argv)
         r->fail_list.clear();
         CHECK(cm_scan(*r, *r, rr));
         CHECK(!rr->incomplete && rr->ndelete > 0);                                  // control: the same tree read whole offers the junk
+        r->part = "/SD/cores";                                                      // T358 review: the folder breaks after its first entry: the .cor of a folder may be behind it
+        CHECK(cm_scan(*r, *r, rr));
+        CHECK(rr->incomplete && rr->ndelete == 0);
         delete rr;
         delete r;
     }

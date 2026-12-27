@@ -72,6 +72,7 @@
 #include "fmt.h"
 #include "fmtconfirm.h"
 #include "grantask.h"
+#include "cfgswap.h"
 #include "mcmove.h"
 #include "mediaglue.h"
 #include "flashfmt.h"
@@ -286,12 +287,18 @@ static void matrix_follow_setting(void)
 // T192 D21: every key reaches the handlers through the service's key path (hostdomain.h): the board's own key enters as a `key` intent, a remote one is
 // queued by its intent, and what comes out of the queue is what on_key and the modal waits read. Nothing here changes what a key does.
 static bool g_key_usb;                                // the key the last host_getch* returned came from the USB keyboard's queue (T348 D1)
+static unsigned g_local_keys;                            // how many keys of the board itself were given out: a question that ended without one ended by itself (question_gone)
+static int got_key(int k)
+{
+    g_local_keys += k >= 0 && hostapi_key_local();
+    return k;
+}
 static int host_getch_nowait(void)
 {
     g_key_usb = false;
     int q = hostapi_pop_key();
     if (q >= 0) {
-        return q;
+        return got_key(q);
     }
     int k = system_usb_keyboard.getch();
     const bool usb = k >= 0;
@@ -303,7 +310,7 @@ static int host_getch_nowait(void)
         hostapi_local_key(k);
         const int r = hostapi_pop_key();
         g_key_usb = usb && r == k;                      // the key that went in is the key that came out
-        return r;
+        return got_key(r);
     }
     return -1;
 }
@@ -314,7 +321,7 @@ static int host_getch(void)
     g_key_usb = false;
     int q = hostapi_pop_key();
     if (q >= 0) {
-        return q;
+        return got_key(q);
     }
     int k = system_usb_keyboard.getch();
     const bool usb = k >= 0;
@@ -326,7 +333,7 @@ static int host_getch(void)
         hostapi_local_key(k);
         const int r = hostapi_pop_key();
         g_key_usb = usb && r == k;
-        return r;
+        return got_key(r);
     }
     return -1;
 }
@@ -981,9 +988,9 @@ static void setloc_ui_poll(void)
 static void cfg_after(int r) { hc_ui_cfg_after(r); }
 
 // The core's side of the board: where boot.cfg is, and what a change of the entries ends on the screen.
-// -1: there or unknown (the flash disk is late, a read failed), -2: certainly absent (the flash disk lists and has no such file): the same answers as the list's (T347 review)
+// -1: there or unknown (the flash disk is late, a read failed), -2: certainly absent (its folder was read to the end and has no such file): the same answers as the list's (T347 review)
 #ifndef HOSTUI_RENDER_TEST
-static int core_absent_or_unknown(const char *path) { HostDirEntry r[1]; return hostfs_exists(path) || hostfs_list("/Flash", r, 1, false) < 0 ? -1 : -2; }
+static int core_absent_or_unknown(const char *path) { return cfgswap_absent(hostfs_fo(), path) ? -2 : -1; }
 #else
 static int core_absent_or_unknown(const char *) { return -1; }        // the render bench's listings are counted: its boot.cfg that is not there stays "not read yet", as before
 #endif
@@ -4007,6 +4014,10 @@ static void start_full(const char *path, const char *title, bool verify)
     start_fail(why, !verify && !oc.staged);
 }
 
+// A question that ended by itself (its time was over, the browser answered or took it back): a key of the board pressed for it just then is not for the screen behind it (key_quiet)
+static uint32_t g_quiet_t;
+static void question_gone(void) { g_quiet_t = now_ms() | 1; }
+
 // T115 D5 (Q2): the way back is a power cycle, and nothing else is said. RETURN starts, any other key leaves it.
 static char last_confirm[200];
 static int n_confirms;
@@ -4029,6 +4040,9 @@ static bool confirm_full(const char *title)
     while ((k = host_getch()) < 0) {
         vTaskDelay(20);
     }
+    if (!hostapi_key_local()) {
+        question_gone();
+    }
     hostapi_ask("", 0, 0);
     if (cf_root) {
         trx_page_hide(cf_root);
@@ -4041,7 +4055,6 @@ static bool confirm_full(const char *title)
 // T360 A (T200 P2): a browser asks for the access token. RETURN at the board allows, any other key of the board refuses, 60 s without a key refuse (grantask.h: a key that came over the
 // network is no answer, nor one that was waiting or held down when the question opened). The page shows the same four digits; the answer names them, so it can only be the answer to
 // the request that is on the screen. The question goes as soon as the service does not wait for this code any more.
-static uint32_t g_quiet_t;
 static void confirm_grant(const char *code)
 {
     char txt[200], from[16];
@@ -4081,7 +4094,7 @@ static void confirm_grant(const char *code)
         trx_lv_handler();
     }
     if (!by_key) {
-        g_quiet_t = now_ms() | 1;
+        question_gone();
     }
     if (there) {
         hostapi_grant_answer(code, answer > 0);
@@ -4864,8 +4877,13 @@ static bool sj_pump(void)
     }
     HcJobIn in;
     in.key = -1;
+    const bool asking = sj.job->state == HCJ_ASKING;
+    const unsigned keys = g_local_keys;
     if (!sj.job->step(in)) {
         return false;
+    }
+    if (asking && keys == g_local_keys) {
+        question_gone();
     }
     sj_finish();
     return true;
@@ -5279,11 +5297,10 @@ static bool foot_fits_line(const char *base, const char *with)
 
 // One input of the screen: a key (the board's, or a `key` intent's) or an intent (HC_ACT_KEY, from a declared action). The core resolves it by the key map and acts on the
 // intent (host_core_ui.cc); this is what is left to do on the screen afterwards.
-// g_quiet_t: a question ended by itself (its time was over, the browser took it back): a key pressed for it just then is not for the screen behind it
 static bool key_quiet(void)
 {
     if (g_quiet_t && now_ms() - g_quiet_t < 800) {
-        return true;
+        return hostapi_key_local();
     }
     g_quiet_t = 0;
     return false;

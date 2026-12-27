@@ -226,12 +226,14 @@ void hostfs_why(const char *path, char *out, int n)
     (void)path;
     snprintf(out, (size_t)n, "%s", g_rig_why[0] ? g_rig_why : "This folder cannot be read: check the card, stick or cable");
 }
-int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_cor, int *total);
+int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_cor, int *total, bool *cut);
+bool hostfs_hold(const char *const *, int) { return true; }
 int hostfs_list(const char *path, HostDirEntry *out, int max, bool only_cor) { return hostfs_list_n(path, out, max, only_cor, 0); }
 int hostfs_media(HostDirEntry *out, int max) { return hostfs_list("/", out, max, false); }      // no partitions in the bench: every medium is one volume
 bool fm_setloc_poll(void) { return false; }                                                       // the settings medium does not come or go here (emu_t358.sh does that)
-int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_cor, int *total)
+int hostfs_list_n(const char *path, HostDirEntry *out, int max, bool only_cor, int *total, bool *cut)
 {
+    if (cut) *cut = false;
     size_t pl = strlen(path);
     bool own = (pl > 8 && !strcmp(path + pl - 8, "/configs")) || (pl > 6 && !strcmp(path + pl - 6, "/media"));   // T198 S15: a core's own two folders, read once per generation
     if (strcmp(path, "/") && !own) g_list_deep++;

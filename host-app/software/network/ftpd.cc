@@ -1039,7 +1039,9 @@ void FTPDaemonThread::cmd_mkd(const char *arg)
         send_msg(msg553);
         return;
     }
-    if (vfs_mkdir(vfs, arg, VFS_IRWXU | VFS_IRWXG | VFS_IRWXO) != 0) {
+    if (vfs_open_elsewhere(vfs, arg)) {         // T358: the board moves this folder now
+        send_msg(msg450busy);
+    } else if (vfs_mkdir(vfs, arg, VFS_IRWXU | VFS_IRWXG | VFS_IRWXO) != 0) {
         send_msg(msg553);
     } else {
         send_msg(msg257MKD, path, arg);
@@ -1067,7 +1069,9 @@ void FTPDaemonThread::cmd_rmd(const char *arg)
         send_msg(msg550);
         return;
     }
-    if (vfs_rmdir(vfs, arg) != 0) {
+    if (vfs_open_elsewhere(vfs, arg)) {
+        send_msg(msg450busy);
+    } else if (vfs_rmdir(vfs, arg) != 0) {
         send_msg(msg550);
     } else {
         send_msg(msg250);

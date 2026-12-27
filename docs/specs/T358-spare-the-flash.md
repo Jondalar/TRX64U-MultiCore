@@ -165,3 +165,27 @@ With part A the wear is no longer a reason for either; what they would still giv
     the question and the end page were cut at 480p; the help of tab 3 had no room at 480p with eight rows (rows of 19 px now); the row showed "SD/MultiCore, settings: ..." and now says
     `SD/MultiCore + settings` when the settings are there, too.
     Open: the board (ue2emu has no power cycle: the end page then says to switch the power off and on).
+- 2026-12-27, part B, a second independent review of 0.4.0 and its repairs:
+  1. The page's folder for dropped ROM files could be a person's: T373 D4.
+  2. A folder that breaks in the middle (a damaged entry, a card taken out) counted as read to its end, so a move could leave files out and then delete them. Now `get_directory` and `walk_directory` give the
+     error on every drive. What decides by it (a move, a delete, "is this file there") stops. What only shows a list shows what was read and says that it is not all: F3, the web page, the Library of a core,
+     the ROM import; FTP ends the listing with 451. A card with one damaged entry stays usable. `Cores and ROMs` offers nothing to delete when a folder was read in part (`CmFs::list_cut`): the core of a
+     folder may be behind the damaged entry. `boot.cfg` counts as absent only when its folder was read to its end.
+     The medium of a core gives the sentence through `CoreFs::why()`, which exists already. A new virtual function in `CoreFs` would have moved the call table that the released libraries (base API 4.6) use.
+     The installer compiles vendor/gideon's own file manager, which still answers "read". It copied the cores it saw and said nothing about the rest. It now reads the folder of the package to its end itself
+     and asks before it goes on (`update_trx.cc` `read_to_end`, patch 0009). The same fault in its search for a medium has no effect on files.
+  3. An upload could write into the old folder while it was moved, and be deleted with it. From the plan to the restart only the task that moves may change the folders of the move (`FileManager::hold_paths`,
+     FR_LOCKED for everybody else; FTP 450; the page takes no upload). A file that is open for writing at the start refuses the move. The job's destructor and its refusal page release the folders; a restart
+     ends them. When the old copy is deleted, a file goes only if its size and date are those it had when it was copied.
+  4. A cut copy made each later start wait for its medium. Now the start waits for nothing, the menu says it, and the list of F8 removes the copy or forgets it.
+  5. The start finishes a move in a task of its own with the stack of the UI task (the walk did not fit the first task's stack). The start waits for its end, which always comes: its waits are counted.
+     When the task cannot be made, or the move cannot be finished, the start goes on. When the pointer was written and only paths are left, the pointer is read again, so no setting is saved at the old place.
+  6. A rename is checked for paths that get too long, as a copy is.
+  7. A read error of a settings file is no longer "not there".
+  8. The question says when settings at the new place are replaced.
+  9. A folder `cores.new` or `cores` of a person at the new place is never taken for the move's own (`settings.moved` in the flash says when the copy got its name). A file over 4 GB is refused for a FAT medium.
+     The question about the old settings says that cores with an older SDK read them. After a rename whose pointer could not be written, the end page says that the next start finishes it. H in F3 asks the
+     same locks as the row of F8.
+  - A question that closed by itself (time over, answered in the browser) let the RETURN pressed for it act on the screen behind it. Keys of the board are dropped for 0.8 s after it: the access
+    question, a full firmware started from the web (after 60 s its question answered "no", and the RETURN started the entry under the cursor), and every flow that was asking (format, restore, update).
+  - Tests: @@T358@@

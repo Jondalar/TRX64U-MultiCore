@@ -1234,5 +1234,5 @@ int mc_resume(const McEnv &e)
     if (!begun) {
         return 2;
     }
-    return finish(e, j, 0, err, sizeof(err)) ? 1 : -1;
+    return finish(e, j, 0, err, sizeof(err)) ? 1 : pointer_names(e, j.to) ? 3 : -1;
 }

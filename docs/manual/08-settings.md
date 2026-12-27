@@ -242,7 +242,8 @@ there twice. It deletes the files that belong to no core.
 `cores/<core>/roms/` and reads each one back; **<-** cancels. What a core needs comes from its `.cor`: file names and sizes. A Kickstart is known by its size and by the version in the
 file, so its name does not matter. A ROM that several cores need goes to each of them. A ROM that is there already stays, and your files stay where they are. When two different files have the
 same name, for example `kernal`, put each into a folder named as the core (`vic20/kernal`, `c128/kernal`). After installing another core, run the import again. On the web page, drop the ROM
-files on the page `Cores and ROMs`.
+files on the page `Cores and ROMs`. The board keeps them in the folder `trx64-rom-drop` on the first drive until the import ends, then it deletes that folder. When a folder of this name is
+there that the board did not make, nothing in it is touched and the page asks you to rename it. When a folder of your ROM files is damaged, the host uses what it could read and says so.
 
 8.7.3 The list has up to three blocks:
 
@@ -560,12 +561,13 @@ The note reads `<name> added. T tests it.`, or `Not saved: <reason>` (`This name
 - `Move all to another medium or folder`: choose a medium (the list shows its size and free space) or `Another folder (File Browser)`. The settings go with it when they are in the folder now.
 - `Move settings to the MultiCore folder` or `Move settings to the flash`. In the folder you can take them along or save them by copying the folder. Saved passwords and keys go with them.
 - `Put everything into /MultiCore`: only when `cores` lies in the root of the medium. Nothing is copied, the folder is renamed.
+- `Remove the unfinished copy`: only when a copy to another medium was cut. It deletes the half copy (`cores.new`). When that medium is not in the board, the row is `Forget the unfinished copy`.
 
-8.20.3 The host says what it will do and how much room it needs. **RETURN** starts, **<-** cancels. Every file is read back. **<-** also stops a running copy; then everything is as it was.
+8.20.3 The host says what it will do and how much room it needs. When other settings lie at the new place, it says that they are replaced. **RETURN** starts, **<-** cancels. Every file is read back. **<-** also stops a running copy; then everything is as it was. From the question until the restart nobody else can change these folders: FTP answers `450`, and the web page takes no upload. A file over 4 GB does not fit on a FAT32 medium; the host says so before it starts.
 
-8.20.4 At the end you choose whether the old copy stays (`Keep the old copy` is selected) or goes. The board restarts.
+8.20.4 At the end you choose whether the old copy stays (`Keep the old copy` is selected) or goes. A file that is not at the new place, or that changed after it was copied, always stays. Cores made with an SDK before 0.8.0 still read the settings in the flash. The board restarts.
 
-8.20.5 If the power fails during a move, nothing is lost. The next start uses the old place or finishes the move. Start the move again when it was not finished.
+8.20.5 If the power fails during a move, nothing is lost. The next start uses the old place or finishes the move. When a copy was cut, the menu shows `A copy of MultiCore was cut. See F8, MultiCore folder`: start the move again, or remove the unfinished copy there.
 
 8.20.6 To use a MultiCore folder that is there already, for example `/SD/Part2/TRX64`: put the cursor on it in the File Browser and press **H**. It must hold a folder `cores`. When it has settings of its own and your settings are kept in the MultiCore folder, its settings are used.
 

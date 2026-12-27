@@ -1,0 +1,57 @@
+diff --git a/software/application/update_u2p/update_trx.cc b/software/application/update_u2p/update_trx.cc
+index 813ac2b65..7ee287be6 100644
+--- a/software/application/update_u2p/update_trx.cc
++++ b/software/application/update_u2p/update_trx.cc
+@@ -1703,6 +1703,7 @@ struct bundle_file {
+ static bundle_file bundle[BUNDLE_MAX];
+ static int bundle_n;
+ static int bundle_left_out;          // T240 P2: files of the folder that matched but did not fit into bundle[]
++static bool bundle_cut;              // the folder could not be read to its end: files of the package may be missing in bundle[]
+ static char bundle_dir[96];
+ 
+ // The bytes of this update file from the first byte of its record: the updater code in front of the manifest, then the blobs.
+@@ -1758,6 +1759,22 @@ static bool is_update_name(const char *n)
+ // Looks for the update file in dir and, with depth left, in the folders below it and lists the .cor and .cfw files in its folder.
+ static int dirs_left;                 // folders one search level may still read: a stick full of folders must not hold the updater up
+ 
++// This tree's FileManager::get_directory answers FR_OK for a folder that breaks in the middle (a damaged entry, a bad cable), so the end of the folder is looked for here.
++static bool read_to_end(const char *dir)
++{
++    FileManager *fm = FileManager::getFileManager();
++    Directory *d = NULL;
++    if (fm->open_directory(dir, &d) != FR_OK || !d) {
++        return false;
++    }
++    FileInfo info(INFO_SIZE);
++    FRESULT fr;
++    while ((fr = d->get_entry(info)) == FR_OK) {
++    }
++    delete d;
++    return fr == FR_NO_FILE;
++}
++
+ static bool find_bundle(const char *dir, int depth, bool *found)
+ {
+     if (dirs_left <= 0) {
+@@ -1781,6 +1798,7 @@ static bool find_bundle(const char *dir, int depth, bool *found)
+     if (here) {
+         bundle_n = 0;
+         bundle_left_out = 0;
++        bundle_cut = !read_to_end(dir);
+         snprintf(bundle_dir, sizeof(bundle_dir), "%s", dir);
+         for (int i = 0; i < ents.get_elements(); i++) {
+             FileInfo *fi = ents[i];
+@@ -2296,6 +2314,13 @@ static bool install_cores(Flash *fl, uint32_t installed_axss)
+         if (bundle_left_out) {
+             console_print(screen, C_BAD "%d more file(s) left out: the updater takes %d.\n" C_NORM, bundle_left_out, BUNDLE_MAX);
+         }
++        if (bundle_cut) {
++            console_print(screen, C_BAD "This folder could not be read to its end.\n" C_NORM);
++            const char *names[] = { " No ", " Yes " };
++            if (user_interface->popup("The package folder could not be\nread to its end. Cores may be\nmissing. Go on without them?", 2, names, "ny") != 2) {
++                return false;
++            }
++        }
+         bundle_sort();
+     } else {
+         console_print(screen, C_BAD "The update file was not found on SD or USB,\nso no firmware files are copied.\n" C_NORM);
