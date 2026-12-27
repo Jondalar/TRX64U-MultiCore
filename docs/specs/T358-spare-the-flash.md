@@ -188,4 +188,8 @@ With part A the wear is no longer a reason for either; what they would still giv
      same locks as the row of F8.
   - A question that closed by itself (time over, answered in the browser) let the RETURN pressed for it act on the screen behind it. Keys of the board are dropped for 0.8 s after it: the access
     question, a full firmware started from the web (after 60 s its question answered "no", and the RETURN started the entry under the cursor), and every flow that was asking (format, restore, update).
-  - Tests: @@T358@@
+  - Tests: `test_mcmove` 28,122 checks and ten controls; `test_filemanager_remote` (a folder that breaks in the middle, on a local and on a network drive; the folders of a move from another task),
+    `test_ftpvfs`, `test_ftpresume` (451, 450), `test_browser_n`, `test_webnet`, `test_cfgswap`, `test_coremaint`. `emu_host040.py --only=damaged,moves` at 480p, board and page: a FAT folder whose cluster chain
+    is broken (F3 and the page list what was read and say it, the rest of the card is as before), a cut copy (note, row, removed), the power cut after the new name (the start finishes the move, once).
+    Installer: `emu_t512.sh` with the new build 0 FAIL; its question about a folder read in part was not seen on a screen.
+  - Open, on the board: a card taken out while it is read, FTP during a move, a FAT32 stick and a file over 4 GB, a real power cut after the rename, the time of a start with an unfinished copy.

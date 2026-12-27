@@ -54,4 +54,6 @@ Files with unknown names, found by their checksum: #517.
   - The note of the pick was cut at 480p.
   - A drop on the web page while the board was still reading Cores and ROMs was refused; the page now waits for the board, up to 40 s.
   - After an import the File Browser stays in the folder that was used, so a second import starts there.
-- 2026-12-27, second review: D4 as it is now (`hc_roms_drop_*` in `romimport.cc`); a folder that could not be read to its end is used as far as it was read, and the list says so. @@T373@@
+- 2026-12-27, second review: D4 as it is now (`hc_roms_drop_*` in `romimport.cc`); a folder that could not be read to its end is used as far as it was read, and the list says so. A drop right after an import could leave its files on
+  the drive: the board still read the cores and refused the import. The page now waits for the board before the files and after them. `test_romimport` 50 checks and two controls; `emu_host040.py --only=roms`
+  (480p, board and page), with a person's folder of the same name refused and untouched.

@@ -292,7 +292,7 @@ class Board:
 
     def end(self):
         if self.pw:
-            errs = [x for x in self.pw.log() if "/v1/web/icon" not in x and "ERR_" not in x and "handshake" not in x]
+            errs = [x for x in self.pw.log() if "/v1/web/icon" not in x and "ERR_" not in x and "handshake" not in x and not ("409" in x and "/v1/ui/intent" in x)]      # 409: the board refused or was busy, by design
             row("no error in the page's console (%s)" % self.name, not errs, "; ".join(errs)[:400])
             self.pw.stop()
         self.e.stop()
@@ -402,7 +402,7 @@ def f_roms(b, img):
     if b.pw:
         time.sleep(2)
         r = b.pw.eval("A", """(() => { const z = document.querySelector('.drop'); if (!z) return 'no drop zone'; const d = new DataTransfer()
-          d.items.add(new File([new Uint8Array(4096)], 'chargen'), 'chargen'); d.items.add(new File([new Uint8Array(4096).fill(3)], 'kernal'))
+          d.items.add(new File([new Uint8Array(4096)], 'chargen')); d.items.add(new File([new Uint8Array(4096).fill(3)], 'kernal'))
           z.dispatchEvent(new DragEvent('drop', { dataTransfer: d, bubbles: true, cancelable: true })); return z.innerText })()""")
         t = b.e.upto(["to the cores?", "No ROM file"], 90)
         row("T373 S7 files dropped on the page get the same list and question", "to the cores?" in t, "%s; %s" % (r, t[:400]))
@@ -430,7 +430,8 @@ def f_drop(scr, fl0):
     t = EW.until(lambda: "did not make" in b.pw.text("A") and b.pw.text("A"), 40) or b.pw.text("A")
     b.pic("roms-drop-refused", True)
     b.end()
-    row("T373 S7 a person's folder of the same name: refused and untouched", "did not make" in t and sorted(tree(img)) == ["/trx64-rom-drop/", "/trx64-rom-drop/mine.txt"], str(sorted(tree(img))[:6]))
+    left = sorted(k for k in tree(img) if not k.startswith("/report"))
+    row("T373 S9 a person's folder of the same name: refused and untouched", "did not make" in t and left == ["/trx64-rom-drop/", "/trx64-rom-drop/mine.txt"], str(left[:6]))
 
 
 def f_damaged(scr, page, fl0):

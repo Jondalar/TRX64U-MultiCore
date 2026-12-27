@@ -339,7 +339,7 @@ function filesView() {
   return `${pk}${ins}<div class="drop">Drop files here to upload to ${esc(S.path || '/')} or <button data-a="upload">Choose files</button><input id="upload" type="file" multiple hidden></div>
  ${ups ? `<div class="panel">${ups}</div><p></p>` : ''}
  <div class="panel">${nav}${media || items || (L ? '<section>No files here.</section>' : '<section>Loading…</section>')}
- ${L?.cut ? '<p class="warn">The folder could not be read to its end. This is what was read.</p>' : ''}${L && L.items.length < L.total ? `<section>${btn('more', 'Load more (' + (L.total - L.items.length) + ' left)')}</section>` : ''}</div>
+ ${L?.cut ? '<section class="warn">The folder could not be read to its end. This is what was read.</section>' : ''}${L && L.items.length < L.total ? `<section>${btn('more', 'Load more (' + (L.total - L.items.length) + ' left)')}</section>` : ''}</div>
  <p><button data-a="mkdir">+ New folder</button>${L && !pick && S.path !== '/' && L.items.some(f => f.dir && f.n.toLowerCase() === 'cores') ? ' ' + btn('mcuse', 'Use as MultiCore folder', '', 'start') : ''}</p>`
 }
 
@@ -553,15 +553,18 @@ async function hostUpdate(f) {                                    // the .txu go
 async function romDrop(files) {                                     // ROM files go into a folder of their own on a drive, then the board's import shows what each core gets
   const vol = S.vols?.find(v => !/flash/i.test(v.name))?.path || (S.vols = (await get('/v1/web/fs/volumes').catch(() => ({}))).volumes)?.find(v => !/flash/i.test(v.name))?.path
   if (!vol) return toast('Put an SD card or a USB stick into the board first.')
-  try {
-    for (let t = 0; ; t++) {                                       // the page Cores and ROMs may still be reading: wait for it
-      try { await op('web.sys.romdrop', { path: vol }); break } catch (e) { if (t > 40 || !/busy/.test(e.why)) throw e }
+  const wait = async item => {                                     // the page Cores and ROMs may still be reading (again, after an import): wait for it, before the files and after them
+    for (let t = 0; ; t++) {
+      try { return await op(item, { path: vol }) } catch (e) { if (t > 40 || !/busy/.test(e.why)) throw e }
       await new Promise(ok => setTimeout(ok, 1000))
     }
+  }
+  try {
+    await wait('web.sys.romdrop')
     let i = 0
     for (const f of files) { toast('Sending ' + ++i + ' of ' + files.length + ': ' + f.name); await upload(vol + '/trx64-rom-drop/' + f.name, f, null, {}, true) }
-  } catch (e) { return fail(e) }
-  act('web.sys.roms', { path: vol })
+    await wait('web.sys.roms'); follow('web.sys.roms')
+  } catch (e) { notDone(e) }
 }
 async function uploads(files) {
   if (S.tab === 'F8') return romDrop(files)
