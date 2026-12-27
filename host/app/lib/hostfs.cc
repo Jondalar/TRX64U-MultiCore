@@ -274,11 +274,16 @@ public:
 };
 }
 
+SetIo &hostfs_setio(void)
+{
+    static HostPtrIo io;
+    return io;
+}
+
 // T358 review F5: `text` is the pointer's lines (setloc_format_pointer); the block adds its check line and writes it new, reads it back and renames it
 bool hostfs_pointer_save(const char *text, int n)
 {
-    static HostPtrIo io;
-    return setloc_write_pointer(io, text, n);
+    return setloc_write_pointer(hostfs_setio(), text, n);
 }
 
 void hostcfg_set_write_gate(bool (*take)(void), void (*give)(void));   // coreapp/src/hostcfg.h (not included: it pulls the whole config component)
@@ -402,9 +407,8 @@ public:
     }
     bool same_volume(const char *a, const char *b)
     {
-        const char *ea = strchr(a + 1, '/'), *eb = strchr(b + 1, '/');
-        size_t la = ea ? (size_t)(ea - a) : strlen(a), lb = eb ? (size_t)(eb - b) : strlen(b);
-        return la == lb && !strncasecmp(a, b, la);                   // the first path component is the medium
+        const int la = setloc_volume_len(a + 1), lb = setloc_volume_len(b + 1);
+        return la == lb && !strncasecmp(a, b, (size_t)la + 1);       // the volume: "SD", or "SD/Part2" on a card with several (T358 D15): a rename does not go from one partition to another
     }
     void *handle(File *f, bool w, const char *path)
     {

@@ -272,6 +272,18 @@ struct TEnv : RcEnv {
         return bootcfg_add(&cfg, b ? b + 1 : path, path, hash, (unsigned)st.size, 7, 9) ? 0 : 1;
     }
     int boot_remove(int i) { bootcfg_remove(&cfg, i); return 0; }
+    // T374: the host's converter, faked: it takes only the right file, reports three passes and writes `fw_cor` as the .cor
+    Bytes fw_want, fw_cor;
+    int fw_result = RCR_OK, fw_calls = 0;
+    int fw_make(const char *fw, const char *cor, int (*prog)(void *, uint32_t, uint32_t), void *ctx, char *why, int whylen)
+    {
+        fw_calls++;
+        if (ram.files[fw] != fw_want) { snprintf(why, whylen, "not the file"); return RCR_NOT_COR; }
+        for (uint32_t k = 0; k <= 30; k++) if (prog(ctx, k, 30)) { snprintf(why, whylen, "cancelled"); return RCR_DOWNLOAD; }
+        if (fw_result != RCR_OK) { snprintf(why, whylen, "refused"); return fw_result; }
+        ram.files[cor] = fw_cor;
+        return RCR_OK;
+    }
     bool cor_info(const char *path, char *version, int vcap, int *hooks)
     {
         if (!ram.has(path)) return false;
@@ -626,6 +638,96 @@ static void t512()   // a function of its own: the frame of main holds a dozen c
             CHECK(std::string(e.ram.files[rec_path("SD", "old")].begin(), e.ram.files[rec_path("SD", "old")].end()) == want);
             PASS("T512 S4 PASS: a core with the record of a bundle shows installed 0.1.0 and an update without any file being read; U installs 0.2.0 and the record stays the same\n");
         }
+    }
+}
+
+// ======== T374 (#508): a maker's firmware: zip -> the file for this machine -> the .cor, in the boot menu like a core ========
+static RcWatch fww;
+static int fw_seen[8], fw_stop_at;                 // the steps the bar named; the step the person cancels in
+static uint32_t fw_bar, fw_all; static bool fw_back;
+static int fw_prog(void *, uint32_t done, uint32_t)
+{
+    fw_seen[fww.step]++;
+    const uint32_t at = fww.base + done;
+    if (at < fw_bar) fw_back = true;
+    fw_bar = at; fw_all = fww.all;
+    return fww.step == fw_stop_at && done > 0;
+}
+static std::string fw_index(const Bytes &zip, const char *ver, const char *url, unsigned off, unsigned packed, unsigned unpacked)
+{
+    std::vector<Ent> v;
+    v.push_back(Ent("one", "One", "core", "stable", "0.1.0", A1));
+    std::string s = index_json(v);
+    char t[900];
+    snprintf(t, sizeof(t), " \"firmware\": [\n  {\n   \"id\": \"fw-maker\",\n   \"idcode\": \"0362c093\",\n   \"name\": \"Maker firmware\",\n   \"offset\": %u,\n   \"packed\": %u,\n   \"sha256\": \"%s\",\n"
+             "   \"site\": \"commodore.net\",\n   \"size\": %u,\n   \"unpacked\": %u,\n   \"url\": \"%s\",\n   \"version\": \"%s\"\n  }\n ],\n", off, packed, sha_of(zip).c_str(), (unsigned)zip.size(), unpacked, url, ver);
+    return s.insert(s.find(" \"format\""), t);
+}
+static void t374()
+{
+    const Bytes Z = slurp(fix + "/fw.zip"), F = slurp(fix + "/fw.bin"), T = slurp(fix + "/fw.txt");
+    unsigned off = 0, pk = 0, un = 0;
+    CHECK(sscanf(std::string(T.begin(), T.end()).c_str(), "%u %u %u", &off, &pk, &un) == 3 && un == F.size());
+    const char *U = "https://downloads.commodore.net/firmware/x.zip";
+    const std::string C = cor_path("SD", "fw-maker"), R = rec_path("SD", "fw-maker");
+    auto rest = [](TEnv &e) { return e.ram.count_suffix(".part") + e.ram.count_suffix(".fwz") + e.ram.count_suffix(".fwb"); };
+    auto fresh = [&](TEnv &e) { e.fw_want = F; e.fw_cor = A1; e.ram.dirs.insert("/SD/cores"); e.menu_line("/SD/cores/x.cor"); memset(&fww, 0, sizeof(fww)); memset(fw_seen, 0, sizeof(fw_seen)); fw_stop_at = -1; fw_bar = 0; fw_back = false; };
+    RcOutcome o;
+    {   // S1, S2: the row, RETURN, the three steps under one bar, the record, the menu line; S3: another version is an update, DEL removes it
+        g_mark = fails; reset_web(); TEnv e; fresh(e);
+        web[U] = Z;
+        serve(OFFICIAL_INDEX, fw_index(Z, "3.15a", U, off, pk, un));
+        RegClient rc(e); rc.set_watch(&fww); rc.set_progress(fw_prog, 0);
+        CHECK(rc.load() == RCR_OK && rc.entry_total() == 2 && rc.count() == 2);
+        int k = row_of(rc, "fw-maker");
+        CHECK(k >= 0 && rc.entry_of(k).fw && rc.row(k).mark == RCM_NONE && !strcmp(rc.entry_of(k).site, "commodore.net") && !rc.entry_of(row_of(rc, "one")).fw);
+        CHECK(rc.install(k, &o) == RCR_OK && o.added && e.ram.files[C] == A1 && e.cfg.n == 2 && rest(e) == 0);
+        CHECK(fw_seen[RCS_FILE] > 0 && fw_seen[RCS_UNPACK] > 0 && fw_seen[RCS_MAKE] > 0 && !fw_back && fw_bar == Z.size() + 4 * F.size() && fw_all == fw_bar && fww.all == 0);
+        k = row_of(rc, "fw-maker");
+        CHECK(rc.row(k).mark == RCM_INSTALLED && !strcmp(rc.row(k).installed, "3.15a") && !strcmp(rc.row(k).origin, "commodore.net") && rc.update_count() == 0);
+        serve(OFFICIAL_INDEX, fw_index(Z, "3.16", U, off, pk, un));
+        CHECK(rc.load() == RCR_OK && rc.row(row_of(rc, "fw-maker")).mark == RCM_UPDATE && rc.update_count() == 1);
+        e.fw_cor = A2;
+        CHECK(rc.install(row_of(rc, "fw-maker"), &o) == RCR_OK && o.replaced && e.ram.files[C] == A2 && e.cfg.n == 2 && rc.update_count() == 0);
+        CHECK(rc.remove(row_of(rc, "fw-maker"), &o) == RCR_OK && !e.ram.has(C) && !e.ram.has(R) && e.cfg.n == 1);
+        PASS("T374 S1-S3 PASS: a maker's firmware: the row, zip, unpacked file and .cor under one bar that never goes back, the menu line, an update by another version, DEL\n");
+    }
+    {   // S4: whatever goes wrong, the installed .cor and the menu stay and nothing half is left
+        g_mark = fails; reset_web(); TEnv e; fresh(e);
+        web[U] = Z;
+        serve(OFFICIAL_INDEX, fw_index(Z, "1.0", U, off, pk, un));
+        RegClient rc(e); rc.set_watch(&fww); rc.set_progress(fw_prog, 0);
+        CHECK(rc.load() == RCR_OK && rc.install(row_of(rc, "fw-maker"), &o) == RCR_OK);
+        serve(OFFICIAL_INDEX, fw_index(Z, "2.0", U, off, pk, un));
+        CHECK(rc.load() == RCR_OK);
+        e.fw_cor = A2;
+        auto same = [&](RcResult want, RcResult got) { CHECK(want == got && e.ram.files[C] == A1 && rest(e) == 0 && e.cfg.n == 2 && rc.row(row_of(rc, "fw-maker")).mark == RCM_UPDATE); };
+        const int steps[3] = { RCS_FILE, RCS_UNPACK, RCS_MAKE };
+        for (int i = 0; i < 3; i++) { fw_stop_at = steps[i]; same(RCR_DOWNLOAD, rc.install(row_of(rc, "fw-maker"), &o)); CHECK(!strcmp(o.why, "cancelled")); }
+        fw_stop_at = -1;
+        corrupt_url = 1; corrupt_only = "x.zip"; same(RCR_HASH, rc.install(row_of(rc, "fw-maker"), &o)); CHECK(strstr(o.why, "commodore.net has another file")); corrupt_url = 0; corrupt_only = "";
+        e.fw_result = RCR_NOT_COR; same(RCR_NOT_COR, rc.install(row_of(rc, "fw-maker"), &o)); e.fw_result = RCR_OK;
+        e.ram.room = F.size() + 200000; same(RCR_NO_ROOM, rc.install(row_of(rc, "fw-maker"), &o)); CHECK(strstr(o.why, "free for the moment")); e.ram.room = -1;
+        const unsigned bad[3][3] = { { off + 1, pk, un }, { off, pk / 2, un }, { off, pk, un - 1 } };       // not where the list says: nothing is made of it
+        for (int i = 0; i < 3; i++) {
+            serve(OFFICIAL_INDEX, fw_index(Z, "2.0", U, bad[i][0], bad[i][1], bad[i][2]));
+            const int calls = e.fw_calls;
+            CHECK(rc.load() == RCR_OK);
+            same(RCR_NOT_COR, rc.install(row_of(rc, "fw-maker"), &o));
+            CHECK(e.fw_calls == calls);
+        }
+        e.ram.put("/SD/cores/fw-maker.fwz.part", "x"); e.ram.put("/SD/cores/fw-maker.fwz", "x"); e.ram.put("/SD/cores/fw-maker.fwb", "x"); e.ram.put(C + ".part", "x");   // a power cut
+        CHECK(rc.load() == RCR_OK && rest(e) == 0 && e.ram.files[C] == A1);
+        PASS("T374 S4 PASS: a cancel in each step, another file at the maker's, no room, a wrong place in the zip, a refused conversion and a power cut leave the installed .cor and no rest\n");
+    }
+    {   // only the official registry's list, and only its hosts
+        g_mark = fails; reset_web(); TEnv e; fresh(e);
+        e.srctext = std::string(OTHER) + "\n";
+        serve(OFFICIAL_INDEX, fw_index(Z, "1.0", "https://example.com/x.zip", off, pk, un));
+        serve(OTHER_INDEX, fw_index(Z, "1.0", U, off, pk, un));
+        RegClient rc(e);
+        CHECK(rc.load() == RCR_OK && row_of(rc, "fw-maker") < 0 && rc.entry_total() == 2 && rc.skip_count() == 1);
+        PASS("T374 PASS: a firmware row from another registry or another host is not taken\n");
     }
 }
 
@@ -1821,6 +1923,7 @@ int main(int argc, char **argv)
     }
 
     t512();
+    t374();
 
     printf("test_regclient: %d checks, %d failed\n", checks, fails);
     return fails != 0;

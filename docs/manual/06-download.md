@@ -248,3 +248,18 @@ When a `.txu` of the matching update is on an SD card or a USB stick, the host w
 ## 6.10 The empty boot menu
 
 6.10.1 An empty boot menu shows `No cores yet. Press F5 to download one, or F3 to add a .cor or .cfw from SD or USB.` (4.2.4). The page stays on the boot menu.
+
+## 6.11 The firmware of Commodore and Gideon
+
+From 0.4.0 the list also has the current official firmware of the machine's makers: `Commodore firmware` and `Ultimate firmware (Gideon)`. The column Registry shows the maker's site. The registry looks on both
+sites once a day; the board downloads from the maker's site.
+
+**RETURN** or **I** does three steps, and the progress box names the one it is at (`step 1 of 3`): it downloads the zip, unpacks the file for this machine and makes a `.cor` of it (`fw-commodore.cor` or `fw-gideon.cor` in the
+cores folder). The core is then in the boot menu and starts like any other. **D** does the same without the line in the boot menu. **DEL** removes it. A new version shows as `update` and replaces the old `.cor`.
+
+| Message | Meaning |
+|---|---|
+| `It needs <n> MB free for the moment, the medium has <m> MB` | The zip and the unpacked file lie on the medium until the `.cor` is made. Make room, then try again |
+| `<site> has another file there now; the list is renewed once a day` | The maker changed the file. Try again the next day |
+
+When something goes wrong or you stop with **<-**, the `.cor` that was there stays.

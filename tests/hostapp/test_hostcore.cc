@@ -4,6 +4,7 @@
 //  - the table: no (context, key) twice, HC_KEY_ANY last in its context, every intent has a name and the names round-trip, every intent is bound somewhere.
 //  - resolve: the keys of each context take the intent the old on_key took (a sample per context, the corner cases of the old code).
 #include "host_core.h"
+#include "host_core_nav.h"
 #include "host_core_txp.h"
 #include "host_core_nd.h"
 #include "setloc.h"
@@ -46,7 +47,7 @@ static void legends()
     CHECK_S(hc_foot(HCF_BR_MEDIA), "UP/DOWN select    RETURN open    F format as exFAT    V picture");
     CHECK_S(hc_foot(HCF_BR_PLAIN), "UP/DOWN select    RETURN open folder    LEFT up a folder    V picture");
     CHECK_S(hc_foot(HCF_BR_FILE), "UP/DOWN select    RETURN open folder    C copy    M move    DEL twice deletes    LEFT up a folder    V picture");
-    CHECK_S(hc_foot(HCF_BR_DIR), "UP/DOWN select    RETURN open folder    DEL twice deletes an empty folder    LEFT up a folder    V picture");
+    CHECK_S(hc_foot(HCF_BR_DIR), "UP/DOWN select    RETURN open    DEL twice deletes if empty    H MultiCore folder    LEFT up a folder    V picture");
     CHECK_S(hc_foot(HCF_BR_PICK_COPY), "UP/DOWN select    RETURN opens a folder    LEFT up a folder    RETURN on .. or a file copies here    <- cancels");
     CHECK_S(hc_foot(HCF_BR_PICK_MOVE), "UP/DOWN select    RETURN opens a folder    LEFT up a folder    RETURN on .. or a file moves here    <- cancels");
     CHECK_S(hc_foot(HCF_BR_ASK), "RETURN replaces the file    any other key cancels");
@@ -58,7 +59,7 @@ static void legends()
     CHECK_S(hc_foot(HCF_BR_TXU), "UP/DOWN select    U update    C copy    M move    DEL twice deletes    LEFT up a folder    V picture");
     CHECK_S(hc_foot(HCF_BR_INSPECT), "UP/DOWN select    RIGHT open folder    LEFT up a folder    RETURN inspects a .cfw/.ue2    <- back");
     CHECK_S(hc_foot(HCF_BR_CFW), "UP/DOWN select    A add    S start    P package    R restore    C copy    M move    DEL twice deletes    LEFT up    V picture");
-    CHECK_S(hc_foot(HCF_CM_LIST), "UP/DOWN scroll    DEL delete the files that belong to no core    <- back");
+    CHECK_S(hc_foot(HCF_CM_LIST), "UP/DOWN scroll    I import ROMs    DEL delete the files of no core    <- back");
     CHECK_S(hc_foot(HCF_CM_ASK1), "Y continues    RETURN or any other key cancels (No)");
     CHECK_S(hc_foot(HCF_CM_ASK2), "Y deletes the entries listed    RETURN or any other key cancels (No)");
     CHECK_S(hc_foot(HCF_WM), "UP/DOWN select    LEFT/RIGHT or RETURN change    S AP list    M enter AP    L last AP    D disconnect    F forget    <- back");
@@ -67,7 +68,7 @@ static void legends()
           && hc_resolve(HCX_PICMODES, KEY_RIGHT) == HCA_NONE && hc_resolve(HCX_PICMODES, 'x') == HCA_NONE);
     CHECK(hc_resolve(HCX_PICMODES, 'v') == HCA_PICTURE_STEP);                                   // V opens the page; on the page it is the global key again
     CHECK(hc_resolve(HCX_SET, KEY_LEFT) == HCA_SET_DEC);       // the closed Picture row is a row of the list: LEFT / RIGHT are consumed in settings_key (Q-D5.1)
-    CHECK_S(hc_foot(HCF_CM_EMPTY), "UP/DOWN scroll    <- back");
+    CHECK_S(hc_foot(HCF_CM_EMPTY), "UP/DOWN scroll    I import ROMs    <- back");
     CHECK_S(hc_nav_key(0), "F1");
     CHECK_S(hc_nav_key(1), "F3");
     CHECK_S(hc_nav_key(2), "F5");
@@ -125,6 +126,10 @@ static void resolve()
     CHECK(hc_resolve(HCX_BROWSE, KEY_RIGHT) == HCA_CONFIG_LIST);                                                // T198: RIGHT lists the configs of a core (the browser's hc_ui_input turns it into BROWSE_OPEN on a folder row; a pick enters through HCA_BROWSE_ENTER)
     CHECK(hc_resolve(HCX_BROWSE_PICK, KEY_RIGHT) == HCA_BROWSE_ENTER && hc_resolve(HCX_BROWSE_INSPECT, KEY_RIGHT) == HCA_BROWSE_ENTER);
     CHECK(hc_resolve(HCX_BROWSE_PICK, 'c') == HCA_NONE && hc_resolve(HCX_BROWSE_INSPECT, 'a') == HCA_NONE);           // the copy / add keys do nothing in a pick
+    for (int c = 'a'; c <= 'z'; c++) {                                          // no letter of the browser and no DEL acts in a pick: no format, delete, move, unzip, add, start (V is the picture, on every page)
+        CHECK(c == 'v' || (hc_resolve(HCX_BROWSE_PICK, c) == HCA_NONE && hc_resolve(HCX_BROWSE_INSPECT, c) == HCA_NONE));
+    }
+    CHECK(hc_resolve(HCX_BROWSE_PICK, KEY_DELETE) == HCA_NONE && hc_resolve(HCX_BROWSE_PICK, KEY_BACK) == HCA_NONE && hc_resolve(HCX_BROWSE_INSPECT, KEY_DELETE) == HCA_NONE);
     CHECK(hc_resolve(HCX_BROWSE_PICK, KEY_BREAK) == HCA_BROWSE_PICK_CANCEL && hc_resolve(HCX_BROWSE_INSPECT, KEY_ESCAPE) == HCA_BROWSE_PICK_CANCEL);
     CHECK(hc_resolve(HCX_BROWSE_ASK, KEY_RETURN) == HCA_BROWSE_REPLACE && hc_resolve(HCX_BROWSE_ASK, 'y') == HCA_BROWSE_REPLACE_CANCEL && hc_resolve(HCX_BROWSE_ASK_REG, 'y') == HCA_BROWSE_REPLACE && hc_resolve(HCX_BROWSE_ASK_REG, 'N') == HCA_BROWSE_REPLACE_CANCEL && hc_resolve(HCX_BROWSE_ASK, KEY_ESCAPE) == HCA_BROWSE_REPLACE_CANCEL);
     // the editor
@@ -712,6 +717,11 @@ static void boot_behaviour()
     CHECK(!strcmp(hc_cfg().last_path, "/SD/c.cor") && !strcmp(hc_cfg().last_cfg, "Games") && g_saves == 0 && g_state_saves == 1);
     CHECK(g_state_disk == "boot=last\nlast=/SD/c.cor|Games\n" && g_disk.find("last=") == std::string::npos);
     CHECK(hc_boot_target(cfgn, sizeof(cfgn)) == 2 && !strcmp(cfgn, "Games"));
+    hc_nav_geometry(2, 13, 1, 5);                                            // T372 S1, S2: the cursor of a start stands on that core and the window shows it; an entry that is gone: the first
+    hc_nav_sel_default();
+    CHECK(hc_nav().sel == 2 && hc_nav().mfirst == 1 && hc_nav_at_home());
+    hc_nav_focus(0, 0);
+    CHECK(!hc_nav_at_home());
     try { hc_start_sequence(e, HC_START_MENU, g_h, &oc); } catch (StubJump &) { }
     CHECK(g_state_saves == 1);                                                // the same core with the same config again: nothing written
     e.path = "/SD/b.cor"; e.config = "";
@@ -739,6 +749,7 @@ static void boot_behaviour()
     CHECK(g_state_saves == 5 && !hc_cfg().last_cfg[0]);
     // S12: the recorded core leaves the menu: Last has no core and the record stays harmless
     CHECK(hc_entry_remove(1) == HCR_OK && hc_boot_target(cfgn, sizeof(cfgn)) == -1);
+    CHECK(hc_nav_sel_home() == 0);
     // S14: the config an entry starts with when RETURN is pressed on its row is its auto config
     fresh(TXT);
     hc_entry_start_config(1, cfgn, sizeof(cfgn));

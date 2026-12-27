@@ -175,7 +175,7 @@ function boardDialog() {
   if (sj && !net.starting) starting((sj.title || '').replace(/^Starting\s*/i, ''))            // a core started from either side (the list's Start, a key at the board): the page expects the host to leave
   if (!bd) { bd = document.createElement('dialog'); bd.className = 'manager'; bd.id = 'bd'; document.body.append(bd); bd.addEventListener('cancel', e => { e.preventDefault(); const k = net.snap?.modal; board(!k || k.kind === 'overlay' ? { do: 'key', key: 'esc' } : { do: 'back' }) }) }        // an overlay owns the keys: its ESC, not the global back
   if (!m || b.hold || !net.token || net.conn !== 'online' || net.taken) { if (bd.open) bd.close(); bdSig = ''; sentTexts.clear(); ownVal = undefined; return }                 // b.hold: the board's page says the browser works on it (the editor, an upload): the page shows that itself
-  const sig = JSON.stringify([m.kind, m.title, m.lines, m.hint, m.msg, m.bar, m.pct, m.sub, m.typed === undefined ? null : 1, m.kind === 'overlay' ? [m.ov, m.rows, m.first, m.total, m.footer, m.masked, m.tone] : m.kind === 'pick' ? [m.armed, m.tone, (b.items || []).map(i => i.title + i.focused + (i.badge || ''))] : ''])
+  const sig = JSON.stringify([m.kind, m.title, m.lines, m.hint, m.msg, m.bar, m.pct, m.sub, m.yes, m.scroll, m.typed === undefined ? null : 1, m.kind === 'overlay' ? [m.ov, m.rows, m.first, m.total, m.footer, m.masked, m.tone] : m.kind === 'pick' ? [m.armed, m.tone, (b.items || []).map(i => i.title + i.focused + (i.badge || ''))] : ''])
   const typedNow = m.typed ?? ''
   if (sig === bdSig) { takeBoardText(bd.querySelector('input'), typedNow); quietToast(); return }
   bdSig = sig
@@ -207,7 +207,7 @@ function boardDialog() {
     : m.ov === 'wizard' ? btn('bkey', 'Back (LEFT)', 'left', 'start') + btn('bkey', 'Close (ESC)', 'esc', 'start') + btn('bkey', 'OK (RETURN)', 'ret', 'primary')
     : m.ov === 'search' ? btn('bkey', 'Close (ESC)', 'esc', 'start') + btn('bkey', 'OK (RETURN)', 'ret', 'primary')
     : btn('bkey', 'Close (ESC)', 'esc', 'primary')}</div>`
-  else h += `<div class="tools">${m.kind === 'progress' ? btn('bkey', 'Cancel (ESC)', 'esc', 'start') : btn('bkey', m.typed !== undefined || m.kind === 'pick' ? 'OK (RETURN)' : 'Yes (RETURN)', 'ret', 'primary') + btn('bback', m.kind === 'pick' || m.typed !== undefined || !b.dialog ? 'Cancel (ESC)' : 'No', '', 'start')}</div>`
+  else h += `<div class="tools">${m.kind === 'progress' ? btn('bkey', 'Cancel (ESC)', 'esc', 'start') : (m.scroll ? btn('bkey', '▲', 'pgup', 'start') + btn('bkey', '▼', 'pgdn', 'start') : '') + btn('bkey', (m.typed !== undefined || m.kind === 'pick' ? 'OK' : m.yes || 'Yes') + ' (RETURN)', 'ret', 'primary') + (m.yes === 'Close' ? '' : btn('bback', m.kind === 'pick' || m.typed !== undefined || !b.dialog ? 'Cancel (ESC)' : 'No', '', 'start'))}</div>`
   const old = bd.querySelector('input')?.value
   bd.innerHTML = h
   if (!bd.open) bd.showModal()
@@ -231,10 +231,15 @@ document.addEventListener('keydown', e => {
 
 document.addEventListener('keydown', e => {                         // the arrow keys of the person are the board's keys while one of its overlays is up
   const m = net.snap?.modal
-  if (!bd?.open || m?.kind !== 'overlay' || e.defaultPrevented) return
+  if (!bd?.open || !(m?.kind === 'overlay' || m?.scroll) || e.defaultPrevented) return
   const inField = e.target.closest?.('input')
-  const k = e.key === 'ArrowUp' ? 'up' : e.key === 'ArrowDown' ? 'down' : !inField && e.key === 'ArrowLeft' ? 'left' : !inField && e.key === 'ArrowRight' ? 'right' : ''
+  const k = e.key === 'ArrowUp' ? 'up' : e.key === 'ArrowDown' ? 'down' : m.scroll ? { PageUp: 'pgup', PageDown: 'pgdn' }[e.key] : !inField && e.key === 'ArrowLeft' ? 'left' : !inField && e.key === 'ArrowRight' ? 'right' : ''
   if (k) { e.preventDefault(); board({ do: 'key', key: k }) }
+})
+
+document.addEventListener('keydown', e => {                         // Home on the boot menu is the board's CLR/HOME
+  if (e.key !== 'Home' || S.tab !== 'F1' || bd?.open || dialog.open || e.defaultPrevented || e.target.closest?.('input,select,textarea')) return
+  e.preventDefault(); board({ do: 'key', key: 'home' })
 })
 
 const pause = ms => new Promise(f => setTimeout(f, ms))
@@ -252,7 +257,11 @@ async function refresh() {
       else if (!entry(S.sel)) S.sel = S.menu.def && entry(S.menu.def) ? S.menu.def : S.menu.entries[0]?.id || ''
     }
     if (S.tab === 'F1' || S.tab === 'F7') S.reg = await get('/v1/web/registry').catch(e => ({ error: true, why: e.why }))
-    if (S.tab === 'F5') { S.reg = await get('/v1/web/registry').catch(e => ({ error: true, why: e.why })); poll() }
+    if (S.tab === 'F5') {
+      const old = S.reg, r = await get('/v1/web/registry').catch(e => ({ error: true, why: e.why }))
+      S.reg = r.state === 'list' && !r.rows ? { ...old, state: old?.rows ? 'list' : 'reading', busy: r.busy, note: r.note } : r      // while the board installs it sends no rows: the last ones stay
+      poll()
+    }
     if (S.tab === 'F8') {
       S.set = await get('/v1/web/settings')
     }
@@ -316,13 +325,13 @@ function editor(n) {
 function filesView() {
   const crumbs = S.path.split('/').filter(Boolean)
   const nav = `<section class="meta">${crumbs.map((c, i) => btn('cd', esc(c), '/' + crumbs.slice(0, i + 1).join('/'), 'plain')).join(' / ') || '/'}</section>`
-  const L = S.list
+  const L = S.list, pick = ['pick', 'inspect'].includes(net.snap?.mode)          // in a pick the rows' own actions are not offered, as on the board
   const media = S.path === '/' ? board_rows().rows.map(r => `<div class="row pad ${r.focused ? 'selected' : ''}"><span>${btn('cdmedia', '📁 ' + esc(r.title), r.title, 'plain')}</span></div>`).join('') : ''
   const items = L ? L.items.map(f => {
     const p = S.path.replace(/\/$/, '') + '/' + f.n
-    return `<div class="row pad ${f.n === S.selFile ? 'selected' : ''}" data-file="${esc(f.n)}"><span>${f.dir ? btn('cd', '📁 ' + esc(f.n), p, 'plain') : esc(f.n) + ' <small>' + size(f.size) + '</small>'}</span><div class="tools">
+    return `<div class="row pad ${f.n === S.selFile ? 'selected' : ''}" data-file="${esc(f.n)}"><span>${f.dir ? btn('cd', '📁 ' + esc(f.n), p, 'plain') : esc(f.n) + ' <small>' + size(f.size) + '</small>'}</span>${pick ? '' : `<div class="tools">
  ${f.dir ? '' : btn('get', 'Download', p, 'start')}${/\.(cor|cfw|ue2)$/i.test(f.n) ? btn('addmenu', 'Add to boot menu', p, 'start') : ''}
- ${btn('rename', 'Rename', p, 'start')}${btn('copy', 'Copy', p, 'start')}${btn('move', 'Move', p, 'start')}${btn('delete', 'Delete', p, 'start warn')}</div></div>`
+ ${btn('rename', 'Rename', p, 'start')}${btn('copy', 'Copy', p, 'start')}${btn('move', 'Move', p, 'start')}${btn('delete', 'Delete', p, 'start warn')}</div>`}</div>`
   }).join('') : ''
   const ups = S.ups.map((u, i) => `<div class="row pad"><span>${esc(u.name)}</span><span class="tools"><span class="meta">${u.err ? esc(u.err) : u.done ? 'Done' : Math.floor(100 * u.sent / Math.max(1, u.total)) + ' %'}</span>${u.err || u.done ? '' : btn('upcancel', 'Cancel', String(i), 'start')}</span></div>`).join('')
   const pk = net.snap?.mode === 'pick' ? `<section class="panel q"><b>Choose the folder in the list, then use it.</b><div class="tools">${btn('pickhere', 'Use this folder', '', 'primary')}${btn('pickcancel', 'Cancel', '', 'start')}</div></section>` : ''
@@ -331,7 +340,7 @@ function filesView() {
  ${ups ? `<div class="panel">${ups}</div><p></p>` : ''}
  <div class="panel">${nav}${media || items || (L ? '<section>No files here.</section>' : '<section>Loading…</section>')}
  ${L && L.items.length < L.total ? `<section>${btn('more', 'Load more (' + (L.total - L.items.length) + ' left)')}</section>` : ''}</div>
- <p><button data-a="mkdir">+ New folder</button></p>`
+ <p><button data-a="mkdir">+ New folder</button>${L && !pick && S.path !== '/' && L.items.some(f => f.dir && f.n.toLowerCase() === 'cores') ? ' ' + btn('mcuse', 'Use as MultiCore folder', '', 'start') : ''}</p>`
 }
 
 function banner() {
@@ -456,6 +465,7 @@ async function action(a, n, el) {
     case 'mkdir': return act('web.fs.mkdir', { path: net.snap?.path || S.path || '/' })           // the board opens its text entry for the name
     case 'copy': case 'move': return rowOp('browse.' + a, base(n), -1)            // the board's own pick: choose the folder in the list, then Use this folder
     case 'delete': return rowOp('browse.delete', base(n), -1)                      // the board asks; the question shows on both
+    case 'mcuse': return rowOp('browse.mcfolder', '..', -1)                      // T358 D16: the folder that is open (the board's row ..) holds cores: the board asks
     case 'get': return download(n)
     case 'upload': return $('#upload').click()
     case 'addmenu': return rowOp('browse.add', base(n), -1)
@@ -540,7 +550,21 @@ async function hostUpdate(f) {                                    // the .txu go
   try { await upload(target, f, (a, b) => { u.sent = a; u.total = b; render() }, null, true); u.done = true; render() } catch (e) { u.err = e.why; render(); return }
   act('web.sys.update', { path: target }, 'The board asks before it writes')
 }
+async function romDrop(files) {                                     // ROM files go into a folder of their own on a drive, then the board's import shows what each core gets
+  const vol = S.vols?.find(v => !/flash/i.test(v.name))?.path || (S.vols = (await get('/v1/web/fs/volumes').catch(() => ({}))).volumes)?.find(v => !/flash/i.test(v.name))?.path
+  if (!vol) return toast('Put an SD card or a USB stick into the board first.')
+  try {
+    for (let t = 0; ; t++) {                                       // the page Cores and ROMs may still be reading: wait for it
+      try { await op('web.sys.romdrop', { path: vol }); break } catch (e) { if (t > 40 || !/busy/.test(e.why)) throw e }
+      await new Promise(ok => setTimeout(ok, 1000))
+    }
+    let i = 0
+    for (const f of files) { toast('Sending ' + ++i + ' of ' + files.length + ': ' + f.name); await upload(vol + '/rom-import/' + f.name, f, null, {}, true) }
+  } catch (e) { return fail(e) }
+  act('web.sys.roms', { path: vol })
+}
 async function uploads(files) {
+  if (S.tab === 'F8') return romDrop(files)
   for (const f of files) {
     const u = { name: f.name, sent: 0, total: f.size }, target = S.path.replace(/\/$/, '') + '/' + f.name
     S.ups.push(u); render()

@@ -12,7 +12,7 @@ export function regFacts(h, R, file) {
   const r = regRow(R, file)
   if (R.state === 'noindex' || R.state === 'gate') return row('Registry', '<small>Not read yet (F5 reads it)</small>')
   if (!r) return R.rows ? row('Registry', '<small>Not from a registry</small>') : row('Registry', '<small>Reading…</small>')
-  return row('Registry', esc(R.sources?.[r.src]?.name || r.origin || '—')) + row('Installed', esc(r.installed || '—')) + row('In the registry', esc(r.version || '—')) +
+  return row('Registry', esc(r.site || R.sources?.[r.src]?.name || r.origin || '—')) + row('Installed', esc(r.installed || '—')) + row('In the registry', esc(r.version || '—')) +
     row('State', esc(markName[r.mark] ?? r.mark)) + (r.size ? row('Package', h.size(r.size)) : '') + (R.time ? `<div class="meta">Registries read ${when(R.time)}</div>` : '')
 }
 export function romFacts(h, X) {
@@ -51,7 +51,7 @@ export function regView(h) {
  <td>${r.src < 0 ? '' : btn('reginstall', r.mark === 'update' ? 'Update' : r.installed ? 'Reinstall' : 'Install', r.id, 'start', busy || (r.kind === 'host' && false))}</td></tr>`).join('')
   const why = n && n.failed ? `<p class="warn">${esc(n.failed)}</p>` : ''
   const aside = n ? `<aside class="${S.expanded ? 'expanded' : ''}">${btn('expand', (S.expanded ? '− ' : '+ ') + esc(n.name) + ' · Details', '', 'mobile-detail')}<section><div class="label">Selected</div><h2>${esc(n.name)}</h2>
- ${row('Registry', esc(R.sources?.[n.src]?.name || n.origin || '—'))}${row('In the registry', esc(n.version || '—'))}${row('Installed', esc(n.installed ? n.installed + (n.medium ? ' on ' + n.medium : '') : '—'))}
+ ${row('Registry', esc(n.site || R.sources?.[n.src]?.name || n.origin || '—'))}${row('In the registry', esc(n.version || '—'))}${row('Installed', esc(n.installed ? n.installed + (n.medium ? ' on ' + n.medium : '') : '—'))}
  ${row('State', esc(markName[n.mark] ?? n.mark))}${n.size ? row('Package', h.size(n.size)) : ''}${why}
  ${n.src >= 0 ? btn('reginstall', n.mark === 'update' ? 'Update' : n.installed ? 'Reinstall' : 'Install', n.id, 'primary', busy) : '<p class="meta">No registry lists this core. Add its registry on the board (F8, Registries).</p>'}
  <div class="tools">${n.src >= 0 && n.kind === 'core' ? btn('regdown', 'Download only', n.id, '', busy) : ''}${n.installed && n.kind === 'core' ? btn('regremove', 'Remove', n.id, 'warn', busy) : ''}</div></section></aside>` : ''
@@ -95,7 +95,7 @@ function subView(h) {
     .map(o => btn('bop', esc(o.title), o.id, 'start' + (o.destructive ? ' warn' : ''), s.items?.find(i => i.act === o.id)?.enabled === false)).join('')
   const lines = (s.lines || []).map(l => `<div class="meta">${esc(l)}</div>`).join('')
   return `<div class="systabs">${btn('bback', '◂ System', '', 'start')}<h2>${t}</h2></div>
- <div class="panel"><section>${(s.items || []).map(line).join('') || '<p class="meta">Nothing here.</p>'}${lines ? `<p></p>${lines}` : ''}</section>${ops ? `<section><div class="tools">${ops}</div></section>` : ''}</div>`
+ <div class="panel"><section>${(s.items || []).map(line).join('') || '<p class="meta">Nothing here.</p>'}${lines ? `<p></p>${lines}` : ''}</section>${ops ? `<section><div class="tools">${ops}</div></section>` : ''}</div>${pre === 'cores.' ? '<div class="drop">Drop ROM files here: each goes to the cores that need it. <button data-a="upload">Choose files</button><input id="upload" type="file" multiple hidden></div>' : ''}`
 }
 export function sysView(h) {
   if (subScreen(h)) return subView(h)

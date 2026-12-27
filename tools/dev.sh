@@ -4,6 +4,7 @@
 #
 #   tools/dev.sh build     [--branch B] [--clean]   compile and link both applications (hostapp, coreapp), incremental; no images
 #   tools/dev.sh test      [--branch B]             the host tests of the applications: `ci/apptests.sh --tier fast` (the unit tests of what changed); DEV_TIER=integration runs what the pipeline of a release branch runs, the controls too
+#                                                   DEV_KEEP_GOING=1 runs every unit and names every red one, DEV_SUITES="hostapp hostapp_render" names the suites
 #   tools/dev.sh riscv     [--branch B] [--clean]   the build stage of the pipeline (ci/trxapps.sh): the RISC-V images, size check, unzip;
 #                                                   the images come back to .ci/dev/<branch>/
 #   tools/dev.sh emu       [--branch B] [--clean]   the emulator scripts of the host app when this branch touches it (T174 D2.2/D2.8): the images are built on the
@@ -68,7 +69,7 @@ export CI_HANDOFF=/work/.dev-out TRX_BUILD_INPLACE=1 CI_BUILD_JOBS="${CI_BUILD_J
 '
 case "$mode" in
   build)  inner='ci/trxapps.sh --compile-only'"${clean:+ --clean}" ;;
-  test)   inner='b=""; [ ! -s .dev-base ] || b="--base $(cat .dev-base)"; ci/apptests.sh --tier '"${DEV_TIER:-fast}"' $b' ;;
+  test)   inner='b=""; [ ! -s .dev-base ] || b="--base $(cat .dev-base)"; ci/apptests.sh --tier '"${DEV_TIER:-fast}${DEV_KEEP_GOING:+ --keep-going}"' $b'"${DEV_SUITES:+ $DEV_SUITES}" ;;
   riscv|emu) inner='ci/trxapps.sh' ;;
   integrate) inner='CONTROLS_ALL=1 CI_RENDER_OK=/work/.dev-out/render-ok ci/render.sh -f && ci/trxapps.sh' ;;
 esac

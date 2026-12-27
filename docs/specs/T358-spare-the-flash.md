@@ -1,6 +1,6 @@
 # T358: the flash is spared: one erase per sector at a core switch, and our folder /trx can live on SD or USB
 
-**Status:** IN PROGRESS: part A, D15, D17 and the settings block are released in [MultiCore 0.3.8](https://github.com/Jondalar/TRX64U-MultiCore/releases/tag/v0.3.8) (2026-12-25), board test passed; the installer's questions and the F8 move (D9, D14) are 0.4.0. Before: IN PROGRESS (2026-12-24, Alex: "Good. Spec/todo. Start with it.", translated).
+**Status:** IN PROGRESS: part A, D15, D17 and the settings block are released in [MultiCore 0.3.8](https://github.com/Jondalar/TRX64U-MultiCore/releases/tag/v0.3.8) (2026-12-25), board test passed; the F8 move (D9, D14, D16) is built on `host-features-040` for 0.4.0, its emulator pass is open; the installer's questions are 0.4.0. Before: IN PROGRESS (2026-12-24, Alex: "Good. Spec/todo. Start with it.", translated).
 **Repo:** TRX64U-MultiCore: host application (part A, B), SDK and core application (part B).
 **Origin:** tester PARALAX (Lemon64), #422 (wear at a core switch) and #423 (settings on the stick); the pointer is Alex's idea (2026-12-24).
 **Depends on:** part A: nothing (built on `bundle-040`, whose `legacy.cc` differs from `integration`). Part B: the SDK the cores are built with (T354, 0.8.0).
@@ -146,3 +146,22 @@ With part A the wear is no longer a reason for either; what they would still giv
   release `tools/make_update.sh` belongs to the checks. Test update daf51ca3 on the board. Not built: the F8 overlay (D9, D14, S15) and the installer's questions (T351), both 0.4.0.
 - 2026-12-24, second board test by Alex with daf51ca3: all passed (update, faster copy, protection question, cards and sticks, and the VIC-20 built with the whole SDK 0.8.0, which shows the SMB drive set up in the
   host). Copy into the flash, bitstream and program: 22 to 26 s in place of 35 to 41 s; the bitstream alone 10 to 13 s in place of 17 to 22 s (start log, starts 787 to 789).
+- 2026-12-27, part B, F8 side (D9, D12, D14, D16; #423) built on `host-features-040`. F8 tab 3 has the row `MultiCore folder` (where it is, where the settings are). RETURN opens a list, the same on the board
+  and on the page: move all to another medium or folder (each medium with size and free space, or a folder picked in the File Browser), move the settings to the folder or to the flash, and, with the old layout,
+  put everything into `/MultiCore`. A question with the numbers, a bar that counts real bytes, the question about the old copy ("Keep" is selected), then a restart. F3: H on a folder that holds `cores` uses it.
+  - Order of a copy (`host/app/lib/mcmove.cc`): a note in the flash (`settings.move`), the cores into `cores.new`, each file read back, the name `cores`, the settings, the pointer, the paths in the settings that
+    stay in the flash, the note goes. On the same medium the settings are copied first and the cores folder is renamed after that, so the settings are never without a place. `mc_resume` finishes at
+    the next start what was cut after the pointer or after the rename, before the boot menu is read.
+  - Paths below the old cores folder follow: the boot menu (with the file's new date, because the content was read back), the core started last, and the `.cfg` files of the cores (mounted media, home folder).
+  - The host does not go back to the menu after a move: it would save settings at the old place. The page ends in the restart.
+  - Refused before a byte is written: no room, a path that gets too long, another MultiCore folder at the new place, a folder inside the old one, a missing medium.
+  - Not moved: `/patches`, `/report` and `/txu` of the card. They never were in the MultiCore folder.
+  - Also fixed: F3 took two partitions of one card for one volume and tried to move a file by a rename (`hostfs.cc` `same_volume`).
+  - Proof so far: `tests/hostapp/test_mcmove.cc`, 27,656 checks: seven moves, each cut after every single write, rename and delete (448 cuts), a start after each cut, a second try; seven controls are noticed.
+  - 2026-12-27, emulator pass (`tests/hostapp/emu_host040.py`, 480p and 720p, board and page): S7, S12, S13 and S15 PASS, each with a restart after it. All to the card (37 files, every file the same bytes) with the
+    old copy kept and with it deleted, the power cut at 35 % of the copy, no room, the card taken out, the settings into the folder and back, the rename into `/MultiCore`, H on `/SD/Part2/TRX64`.
+    Found and repaired: the question "Keep the old copy" stood under the bar on the board and could not be read (the page had it right), and the list was made in memory that was not cleared, so it was drawn as the
+    config overlay with two empty badges (`test_hostwifi` asks for that; the picture after this last repair is open); the lists of the move were cut after 15 characters; long lines of
+    the question and the end page were cut at 480p; the help of tab 3 had no room at 480p with eight rows (rows of 19 px now); the row showed "SD/MultiCore, settings: ..." and now says
+    `SD/MultiCore + settings` when the settings are there, too.
+    Open: the board (ue2emu has no power cycle: the end page then says to switch the power off and on).

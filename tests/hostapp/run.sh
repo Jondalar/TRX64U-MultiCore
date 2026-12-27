@@ -13,6 +13,7 @@ CXX="${CXX:-c++}"
 # is unchanged. cc_block wraps the ones that are shell functions (compile and run, recorded whole), the keyed helpers (bc_control, mutant)
 # use the compiler's dependency list. T174 D5.4: negative controls remain only for flash operations and persistence (ci/controls.allow.d/hostapp.allow).
 source "$ROOT/tests/ctlcache.sh"
+source "$ROOT/tests/keepgoing.sh"; kg_wrap cc_block
 CC_SUITE=hostapp
 trap 'cc_summary; rm -rf "$T"' EXIT
 CC_EXTRA="$HB/sha256.c"   # what $T/sha256.o is made of
@@ -226,13 +227,13 @@ cc_block test_webui t_test_webui
 # No negative control: not a flash or persistence operation (T174 D5.4).
 t_test_hostcore() {
   c++ -std=gnu++11 -Wall -Wextra -I"$H" -I"$HB" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64" -o "$T/test_hostcore" "$ROOT/tests/hostapp/test_hostcore.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" \
-    "$H/host_core.cc" "$H/host_core_nd.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
+    "$H/host_core.cc" "$H/host_core_nav.cc" "$H/host_core_nd.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
   "$T/test_hostcore"
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_hostcore t_test_hostcore
 # T347 S4: the move of the list from boot.cfg to menu.cfg writes menu.cfg first; a cut after any single write leaves a whole list. The control writes boot.cfg without the lines first: the test finds the lost list.
-HCC_SRC=("$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/host_core_nd.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o")
+HCC_SRC=("$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/host_core_nav.cc" "$H/host_core_nd.cc" "$H/menulist.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o")
 HCC_FLAGS=(-std=gnu++11 -Wall -Wextra -I"$H" -I"$HB" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64")
 hc_control() { cc_no_controls && return 0;   # name, file to mutate (host_core.cc), sed expression
   local name="$1" file="$2" expr="$3" key srcs=() s
@@ -300,7 +301,7 @@ cc_block test_txp t_test_txp
 
 # T271 S2, S4-S8 (D5, D7, D12, D14, D16): the app patches in the host core over a fake file system with the real files: the bitstream hash stored with an entry, the registering and the delete of the
 # file browser, the Config overlay's patch rows, the default and the start, the ESP32 question and its remembered pair. Negative controls below: persistence only (T174 D5.4).
-TXH_SRC=("$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/host_core_txp.cc" "$H/host_core_txp_page.cc" "$H/txp.cc" "$H/host_core_cfgov.cc" "$HB/configlist.cc" "$H/host_core_flow_fileops.cc" "$H/host_core_flow_patch.cc" "$HB/fileops.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o")
+TXH_SRC=("$ROOT/tests/hostapp/hostcore_stubs.cc" "$H/host_core.cc" "$H/host_core_txp.cc" "$H/host_core_txp_page.cc" "$H/txp.cc" "$H/host_core_cfgov.cc" "$HB/configlist.cc" "$H/host_core_flow_check.cc" "$H/host_core_flow_fileops.cc" "$H/host_core_flow_patch.cc" "$HB/fileops.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o")
 TXH_FLAGS=(-std=gnu++11 -Wall -Wextra -Wno-unused-parameter -I"$H" -I"$HB" -I"$HS/filesystem" -I"$LE" -I"$KBD" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64")
 t_test_txp_host() {
   c++ "${TXH_FLAGS[@]}" -o "$T/test_txp_host" "$ROOT/tests/hostapp/test_txp_host.cc" "${TXH_SRC[@]}" 2>&1
@@ -730,7 +731,7 @@ t_test_fatexpand() {
 }
 cc_block test_fatexpand t_test_fatexpand
 # T115 D7 S10: the logo of a .cfw row (built in by design name, a sidecar of exactly 2048 bytes replaces it); the header must be the logo files
-python3 "$ROOT/tools/gen_cfw_icons.py" --check
+kg_check python3 "$ROOT/tools/gen_cfw_icons.py" --check
 ICONT="$ROOT/tests/hostapp/test_cfwicon.cc"
 ICONARGS=("$ROOT/tools/core_logos/u64/icon.rgb565" "$ROOT/tools/core_logos/trx64/icon.rgb565" "$ROOT/tools/core_logos/firmware/icon.rgb565")
 t_test_cfwicon() {
@@ -794,8 +795,8 @@ cc_block fmt t_fmt
 t_pages() { bash "$ROOT/tests/hostapp/pages_lint.sh" "$H/hostui.cc"; return 0; }
 cc_block pages_lint t_pages
 # T101 S7: the host app names no machine
-python3 "$ROOT/tests/hostapp/neutral.py" --selftest
-python3 "$ROOT/tests/hostapp/neutral.py"
+kg_check python3 "$ROOT/tests/hostapp/neutral.py" --selftest
+kg_check python3 "$ROOT/tests/hostapp/neutral.py"
 # T139: BlockDevice_Flash::write erases every sector of a run (fake flash with erase semantics); the control is the old single erase.
 # The bench builds the class (everything above "BlockDevice *flashdisk_blk;"); the registration with the FileManager below it is board code.
 FWS="$ROOT/vendor/gideon/software"
@@ -843,6 +844,32 @@ t_test_coremaint() {
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_coremaint t_test_coremaint
+
+# T373 (#516): the import of ROM files, over a RAM disk
+t_test_romimport() {
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$T/test_romimport" "$ROOT/tests/hostapp/test_romimport.cc" "$H/romimport.cc" "$H/coremaint.cc" "${CMX[@]}" 2>&1
+  "$T/test_romimport"
+}
+cc_block test_romimport t_test_romimport
+
+# T358 part B (S7, S12, S13, S15): MultiCore's folder and settings to another place, the power cut after every write. Persistence, so with controls: seven changed copies of mcmove.cc must fail.
+t_test_mcmove() {
+  local src="$ROOT/tests/hostapp/test_mcmove.cc" one
+  mcm_build() { c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$1" "$src" "$2" "$HB/fileops.cc" "$HB/bootcfg.cc" "$HB/configlist.cc" "$T/sha256.o" 2>&1; }
+  mcm_build "$T/test_mcmove" "$H/mcmove.cc" && "$T/test_mcmove" || return 1
+  local -a M=('s/return same && off == n;/return true;/' 's/if (!journal_write(e, \*pl))/if (false)/' 's/ok = fix_settings(e, j.settings/ok = true || fix_settings(e, j.settings/'
+              's/|| !is_there(\*d.e->fs, n) ||/||/' 's/if (!pointer_names(e, j.to) \&\& !write_pointer/if (false \&\& !write_pointer/' 's/mc_path(pl->to, MC_COPYING, c.to/mc_path(pl->to, "cores", c.to/'
+              's/ok = ok \&\& e->fs->remove(dst);/;/')
+  for one in "${!M[@]}"; do
+    sed "${M[$one]}" "$H/mcmove.cc" > "$T/mcmove_m$one.cc"
+    cmp -s "$T/mcmove_m$one.cc" "$H/mcmove.cc" && { echo "FAIL control $one changed nothing"; return 1; }
+    mcm_build "$T/mcmove_m$one" "$T/mcmove_m$one.cc" || return 1
+    "$T/mcmove_m$one" > /dev/null 2>&1 && { echo "FAIL control $one was not noticed"; return 1; }
+    echo "control $one noticed"
+  done
+  return 0
+}
+cc_block test_mcmove t_test_mcmove
 # T294: the setup wizard's pure parts (flow file, the .cfg item it reads, folders, the cores) and its ROM list with the foot's text, over a RAM disk; the built-in
 # flow is host/app/wizardFlow.toml
 t_test_wizard() {
@@ -1088,3 +1115,4 @@ cc_block wt_ok t_wt_ok wt_build
 hc_control ml_unsafe_order menulist.cc 's|^    if (!write_file(fs, MENUNEW_PATH, text, n)|    fs->remove(MENUCFG_PATH); if (!write_file(fs, MENUNEW_PATH, text, n)|'
 hc_control ml_no_readback menulist.cc 's|!reads_back(fs, MENUNEW_PATH, text, n)|0|'
 hc_control ml_new_ignored menulist.cc 's|} else if (whole(b, t)) {|} else if (0 \&\& whole(b, t)) {|'
+kg_end

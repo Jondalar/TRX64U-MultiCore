@@ -15,6 +15,7 @@ B="$(mktemp -d)"; T="$B"; CXX="${CXX:-c++}"
 # fixtures, the goldens, what the compiler and the program open - are recorded when it passes, and a unit whose reads are unchanged is not built
 # or run again. LVGL's objects are outside the tree: their key (the pinned commit and lv_conf.h) is part of every unit's key.
 source "$ROOT/tests/ctlcache.sh"
+source "$ROOT/tests/keepgoing.sh"; kg_wrap cc_block
 CC_SUITE=hostapp_render
 trap 'cc_summary; rm -rf "$B"' EXIT
 LK="$("$ROOT/tests/lvgl_objs.sh" --key "$L" "$HB/lv_conf.h")"
@@ -174,3 +175,4 @@ t137_ctl t229_write_while_pending 's/bool ok = hc_cfg_loaded() \&\& cfg.n > 0 \&
 FLASH_LOCK=0 build_now "$B/render_nolock" "$H/hostui.cc" "$H/discover.cc" "$H/cfw.cc"
 mkdir -p "$B/out_nolock"
 T152_NOLOCK=1 LOGO_DIR="$ROOT/cores" "$B/render_nolock" "$B/out_nolock" "$B/tree"
+kg_end

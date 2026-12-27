@@ -289,6 +289,36 @@ void browse_delete(int armed)
 
 }  // namespace
 
+// T373: I on Cores and ROMs: the browser picks the folder that is searched; the page comes back when the pick or the import ends.
+static void roms_pick_start(void)
+{
+    hc_cm_close();
+    hc_ui_go(HCV_BROWSE);
+    hc_fo_pick_roms_start(hc_nav().bpath, hc_nav().bsel);
+    hc_nav_set_br_mode(HCB_PICK);
+    hc_ui_note("Open the folder with your ROMs. Subfolders are searched, too.", HCT_HOST);
+    g_changed = true;
+}
+
+// T358 D9 (#423): "Another folder" of the move: the browser picks it, F8 comes back when the pick ends.
+void hc_ui_mc_pick_start(void)
+{
+    hc_ui_go(HCV_BROWSE);
+    hc_fo_pick_mc_start(hc_nav().bpath, hc_nav().bsel);
+    hc_nav_set_br_mode(HCB_PICK);
+    hc_ui_note("Open the new folder. It must be on the SD card or a USB stick.", HCT_HOST);
+    g_changed = true;
+}
+
+void hc_ui_cores_reopen(void)
+{
+    hc_ui_go(HCV_SET);
+    if (hc_nav().cm_mode == HCM_OFF && g_env.cm) {
+        hc_cm_open(*g_env.cm);
+    }
+    g_changed = true;
+}
+
 void hc_ui_pick_end(void)
 {
     hc_nav_set_br_mode(HCB_NORMAL);
@@ -297,11 +327,35 @@ void hc_ui_pick_end(void)
     hc_browse_load();
     hc_nav_set_bsel(hc_fo_pick_bsel());
     hc_nav_bsel_clamp();                              // after a move the neighbour moved up into the row
+    if (hc_fo_pick_roms()) {
+        hc_ui_cores_reopen();
+    }
+    if (hc_fo_pick_mc()) {
+        hc_ui_go(HCV_SET);
+    }
 }
 
 void hc_ui_pick_confirm(void)
 {
     g_changed = true;
+    if (hc_fo_pick_roms() || hc_fo_pick_mc()) {
+        if (hc_browse_at_media()) {
+            hc_ui_note("Open a drive with RIGHT first, then choose the folder", HCT_WARN);
+            return;
+        }
+        char path[200];
+        const bool mc = hc_fo_pick_mc();
+        snprintf(path, sizeof(path), "%s%s", mc ? "to:" : "", hc_nav().bpath);
+        hc_nav_set_br_mode(HCB_NORMAL);
+        hc_note_clear();
+        if (mc) {
+            hc_browse_set_path(hc_fo_pick_back());
+            hc_browse_load();
+            hc_ui_go(HCV_SET);
+        }
+        g_env.flow(g_env.ctx, mc ? HUF_MCMOVE : HUF_ROMS, path, 0);
+        return;
+    }
     hc_fo_pick_confirm(*g_env.fo, hc_browse_at_media(), hc_nav().bpath);
 }
 
@@ -459,6 +513,20 @@ void hc_ui_settings_change(int kind, int dir)
     case SK_CORES:
         if (dir > 0 && !hc_cm_open(*g_env.cm)) {
             hc_ui_note("Stopped with <- - Cores and ROMs shows nothing.", HCT_MUTED);
+        }
+        break;
+    case SK_CHECKALL:
+        if (dir > 0) {
+            g_env.flow(g_env.ctx, HUF_CHECKALL, "", 0);         // T372 (#380)
+        }
+        break;
+    case SK_MCFOLDER:
+        if (dir > 0) {
+            if (const char *b = hc_fh_blocked()) {
+                hc_ui_note(b, HCT_WARN);
+                break;
+            }
+            g_env.flow(g_env.ctx, HUF_MCMOVE, "", 0);           // T358 D9 (#423)
         }
         break;
     case SK_SETUP:
@@ -761,6 +829,10 @@ void nd_key(int act, int rawk)
 
 void settings_key(int act, int rawk)
 {
+    if (hc_nav().cm_mode == HCM_LIST && act == HCA_CORES_IMPORT) {
+        roms_pick_start();
+        return;
+    }
     if (hc_nav().cm_mode != HCM_OFF) {
         hc_cm_key(*g_env.cm, act);
         g_changed = true;
@@ -1571,6 +1643,7 @@ void hc_ui_input(int k, HcUiResult *res)
     case HCX_BROWSE_PICK:                                 // T139: the browser picks the target folder
         if (int nr = hc_nav_act(ctx, act)) { selmove = (nr & HCN_SELMOVE) != 0; }
         else if (act == HCA_BROWSE_OPEN) { hc_ui_pick_confirm(); }
+        else if (act == HCA_BROWSE_PICK_CANCEL && hc_fo_pick_roms()) { hc_ui_pick_end(); }
         else if (act == HCA_BROWSE_PICK_CANCEL) {
             hc_ui_pick_end();
             hc_ui_note("Cancelled. Nothing was changed.", HCT_MUTED);
@@ -1604,6 +1677,13 @@ void hc_ui_input(int k, HcUiResult *res)
         } else if (act == HCA_BROWSE_UPDATE) {
             if (!hc_browse_at_media() && !env_busy() && hc_browse_sel_file(path, sizeof(path)) && txu_is_name(v.bl[v.bsel].name)) {     // T152: U installs a .txu
                 g_env.flow(g_env.ctx, HUF_UPDATE, path, 0);
+            }
+        } else if (act == HCA_BROWSE_MCFOLDER) {                 // T358 D16: the folder in the cursor holds cores: MultiCore uses it from the next start on
+            if (hc_browse_at_media() || env_busy() || v.bsel < 0 || v.bsel >= v.bn || !v.bl[v.bsel].dir) {
+                hc_ui_note("H on a folder that holds the folder cores: MultiCore uses it", HCT_WARN);
+            } else {
+                snprintf(path, sizeof(path), !strcmp(v.bl[v.bsel].name, "..") ? "use:%s" : "use:%s/%s", v.bpath, v.bl[v.bsel].name);
+                g_env.flow(g_env.ctx, HUF_MCMOVE, path, 0);
             }
         } else if (act == HCA_BROWSE_UNZIP) {
             if (!hc_browse_at_media() && !env_busy() && hc_browse_sel_file(path, sizeof(path)) && hc_is_zip_name(v.bl[v.bsel].name)) {     // T197: Z unpacks a .zip

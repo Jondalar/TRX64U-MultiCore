@@ -47,6 +47,7 @@ with **RETURN**.
 | **R** | `.cfw`, `.ue2`, a backup `.cor` | Restore the firmware of the board (9.4) |
 | **U** | `.txu` | Update the host (9.3) |
 | **Z** | `.zip` | Unzip (5.10) |
+| **H** | a folder that holds `cores` | Use it as the MultiCore folder (8.20.6) |
 
 5.2.3 The footer line shows the keys that work for the selection:
 
@@ -168,6 +169,9 @@ as in 4.5. A `.cfw` or `.ue2` asks `Start full firmware?` first. A refused file 
 | **LEFT** | One folder up |
 | **RETURN** | On a folder: open it. On `..` or on a file: copy or move into the folder shown in the path line |
 | **<-**, **RUN/STOP** | Cancel. Nothing changes |
+
+The other keys of the File Browser (**A**, **C**, **DEL**, **F** and so on) do nothing in a pick. The panel on the right says what **RETURN** does on the
+selected row.
 
 ![The target pick for a copy: the path line reads Copy to, the footer lists the keys of the pick](img/host-copy-pick.png)
 

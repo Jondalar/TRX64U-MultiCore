@@ -6,6 +6,7 @@
 #include "hostfs.h"
 #include "host_core.h"
 #include "coretouch.h"
+#include "host_core_flow_convert.h"
 #include "coremaint.h"
 #include "startcheck.h"
 #include "cfw.h"
@@ -95,6 +96,7 @@ public:
         }
         return 0;
     }
+    int fw_make(const char *fw, const char *cor, int (*prog)(void *, uint32_t, uint32_t), void *ctx, char *why, int whylen) { return hc_convert_quiet(fw, cor, prog, ctx, why, whylen); }   // T374
     int boot_remove(int index) { return hc_entry_remove(index) == HCR_OK ? 0 : 1; }
     bool cor_info(const char *path, char *version, int vcap, int *hooks)
     {

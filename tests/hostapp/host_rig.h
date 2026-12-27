@@ -363,6 +363,34 @@ int hostlog_tail(char *out, int max)
     return n;
 }
 std::string g_pointer_txt;
+// T358 D9, T373: the pages of a folder over the bench's listing, and the settings block's file access: nothing in the flash, a write is refused
+int hostfs_page(const char *path, const char *after, bool after_dir, HostPageEntry *out, int n, int *total)
+{
+    static HostDirEntry e[256];
+    const int c = hostfs_list(path, e, 256, false);
+    int k = 0;
+    bool on = !after || !after[0];
+    for (int i = 0; i < c && k < n; i++) {
+        if (on) {
+            snprintf(out[k].name, sizeof(out[k].name), "%s", e[i].name);
+            out[k].dir = e[i].dir;
+            out[k++].size = e[i].size64;
+        }
+        on = on || (!strcmp(e[i].name, after) && e[i].dir == after_dir);
+    }
+    if (total) {
+        *total = c;
+    }
+    return c < 0 ? -1 : k;
+}
+struct RigSetIo : public SetIo {
+    int read(const char *, char *, int) override { return -1; }
+    int read_at(const char *, uint32_t, void *, int) override { return -1; }
+    bool write(const char *, const char *, const void *, int) override { return false; }
+    bool exists(const char *) override { return false; }
+    bool remove(const char *) override { return false; }
+};
+SetIo &hostfs_setio(void) { static RigSetIo io; return io; }
 bool hostfs_pointer_save(const char *text, int n) { g_pointer_txt.assign(text, n); return true; }   // T358 D13: the settings pointer
 bool hostfs_save(const char *dir, const char *name, const void *buf, int len)
 {

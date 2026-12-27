@@ -1469,7 +1469,7 @@ static void scenarios_t139(const char *out)
     put("/Usb0/t139/dst/in.bin", 10, 3);
     hostui_test_browse_keep("/Usb0/t139");
     hostui_test_key(KEY_DOWN);                                           // dst
-    CHECK(has("foot='UP/DOWN select    RETURN open folder    DEL twice deletes an empty folder    LEFT up a folder    V picture'"));
+    CHECK(has("foot='UP/DOWN select    RETURN open    DEL twice deletes if empty    H MultiCore folder    LEFT up a folder    V picture'"));
     hostui_test_key(KEY_DELETE);
     CHECK(has("note='The folder is not empty: only empty folders are deleted'") && fsize("/Usb0/t139/dst/in.bin") == 10);
     hostui_test_key(KEY_DELETE);
@@ -1615,7 +1615,7 @@ static void scenarios_t139(const char *out)
     CHECK(has("view=4 ") && has("foot='UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab    V picture    C colour test'"));
     char se[1024];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|Setup=open|Cores and ROMs=open|Check all cores=run|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));                       // T290 D8 S18: one row for the boot behaviour, no autostart rows
     g_saves = 0; g_state_saves = 0;
     hostui_test_key(KEY_RETURN);                                         // Auto -> Last
@@ -1742,7 +1742,7 @@ static void scenarios_t139(const char *out)
                 hostui_test_key(keys[i]);
                 CHECK(g_esp_calls == c0 && g_esp_off_calls == o0 && has("Not done. Nothing was changed.") && !has("RETURN = yes, <- = no"));
                 hostui_test_settings(se, sizeof(se));
-                CHECK(strstr(se, r ? "sel=10|" : "sel=9|"));                    // still on the row (T328: the three actions end tab 1)
+                CHECK(strstr(se, r ? "sel=11|" : "sel=10|"));                    // still on the row (T328: the three actions end tab 1)
             }
         }
         g_esp_ok = false;                                                  // a refusal says why
@@ -1910,7 +1910,7 @@ static void scenarios_t148(const char *out)
     CHECK(strstr(cm, "goes /SD/cores/junk.txt") && strstr(cm, "goes /SD/cores/ghost/ghost.cfg") && strstr(cm, "goes /SD/roms/zx/48.rom"));
     CHECK(strstr(cm, "kept /SD/cores/ghost/saves/s.sav") && strstr(cm, "kept /SD/cores/ghost/    (holds saves, kept)"));
     CHECK(strstr(cm, "There twice or more") && strstr(cm, "in 2 places"));
-    CHECK(!strcmp(hostui_test_foot(), "UP/DOWN scroll    DEL delete the files that belong to no core    <- back"));
+    CHECK(!strcmp(hostui_test_foot(), "UP/DOWN scroll    I import ROMs    DEL delete the files of no core    <- back"));
     snprintf(p, sizeof(p), "%s/cores_roms.png", out); png(p, 2);
     // DEL asks, RETURN is No
     hostui_test_key(KEY_DELETE);
@@ -1939,7 +1939,7 @@ static void scenarios_t148(const char *out)
     CHECK(fsize("/SD/cores/c16/c16.cfg") == 40 && fsize("/SD/cores/c16/saves/a.sav") == 10 && fsize("/SD/cores/ghost/saves/s.sav") == 50);
     CHECK(!strcmp(hostui_test_cm_note(), "Deleted 3 entries (17 KiB)."));
     CHECK(!strstr(cm, "goes /") && !strstr(cm, "There twice or more"));
-    CHECK(!strcmp(hostui_test_foot(), "UP/DOWN scroll    <- back"));
+    CHECK(!strcmp(hostui_test_foot(), "UP/DOWN scroll    I import ROMs    <- back"));
     snprintf(p, sizeof(p), "%s/cores_roms_done.png", out); png(p, 2);
     // DEL with nothing to delete does nothing
     hostui_test_key(KEY_DELETE);
@@ -3334,7 +3334,7 @@ static void scenarios_t271(const char *out)
     g_legacy_ok = true;
     g_txp_ack_set = false;
     g_txp_ack.clear();
-    auto fresh = [&]() { hostui_test_init(cfg.c_str()); hostui_test_view(0); };
+    auto fresh = [&]() { g_state_set = false; hostui_test_init(cfg.c_str()); hostui_test_view(0); };
     auto start_cfg = [&](bool plain, std::initializer_list<int> answers) -> int {          // RETURN on the Config row (or on the menu row), the answers queued; 1 = the firmware was started
         fresh();
         int j0 = g_jump_calls;
@@ -3677,7 +3677,7 @@ static void scenarios_t328(const char *out)
     // S4, S5, S8, S9, S10: the tabs
     {
         hostui_test_key(KEY_F8);
-        static const int want_n[HC_SET_TABS] = { 11, 6, 7, 3, 1 };   // T331 P5: tab 2 has the NTP row, T360 the row Remove all web access
+        static const int want_n[HC_SET_TABS] = { 12, 6, 8, 3, 1 };   // T331 P5: tab 2 has the NTP row, T360 the row Remove all web access, T372 Check all cores, T358 MultiCore folder
         bool strip = true, rows = true, sel = true, nogap = true, info = true;
         for (int tab = 1; tab <= HC_SET_TABS; tab++) {
             hostui_test_key('0' + tab);
@@ -3689,7 +3689,7 @@ static void scenarios_t328(const char *out)
             for (int k = 0; k < HC_SET_TABS; k++) { hostui_test_set_geo(-10 - k, &x1, &y1, &x2, &y2); strip_y2 = y2 > strip_y2 ? y2 : strip_y2; }
             for (int i = 0; hostui_test_set_geo(i, &x1, &y1, &x2, &y2); i++) { if (!n) first_y1 = y1; n++; }
 #if !HOSTAPP_FLASH_LOCK
-            rows = rows && n == (tab == 3 ? 6 : want_n[tab - 1]);
+            rows = rows && n == (tab == 3 ? 7 : want_n[tab - 1]);
 #else
             rows = rows && n == want_n[tab - 1];
 #endif
@@ -3703,7 +3703,7 @@ static void scenarios_t328(const char *out)
         t328("S4", strip, "the four tabs 1 Host menu, 2 Network, 3 Flash, 4 Registries; the digit marks its tab");
         t328("S5", nogap, "the first row or data box starts under the strip with no title or line between (gap <= 24 px)");
         t328("S8", info, "the info line has the selected row's help on every tab that has rows");
-        t328("S4", rows && sel, "rows per tab 11, 6, 7 (6 without the lock) and 3; the selection index stays inside the shown rows");
+        t328("S4", rows && sel, "rows per tab 12, 6, 8 (7 without the lock) and 3; the selection index stays inside the shown rows");
     }
     // S6: tab 1 rows and the divider
     {
@@ -3712,7 +3712,7 @@ static void scenarios_t328(const char *out)
         std::string tab1 = d.substr(t1, t2 - t1);
         bool order = tab1.find("settings.cores|") < tab1.find("settings.report|") && tab1.find("settings.report|") < tab1.find("settings.power_cycle|") && tab1.find("settings.power_cycle|") < tab1.find("settings.power_off|");
         bool div = tab1.find("settings.report|") != std::string::npos && tab1.find("|DIV ", tab1.find("settings.report|")) != std::string::npos && tab1.find("DIV ") < tab1.find("settings.power_cycle|");
-        t328("S6", order && div && hc_set_divider(0) == 8, "tab 1: Bug report, Power cycle, Power off are the last rows, the divider stands before Bug report (index 8)");
+        t328("S6", order && div && hc_set_divider(0) == 9, "tab 1: Bug report, Power cycle, Power off are the last rows, the divider stands before Bug report (index 9)");
     }
     // S7: RETURN and the letter do the same
     {
@@ -3794,7 +3794,7 @@ static void scenarios_t328(const char *out)
         size_t t3 = s.find("  tab 3|"), t4 = s.find("  tab 4|");
         std::string tab3 = s.substr(t3, t4 - t3);
         bool ok = tab3.find("settings.format|") != std::string::npos && tab3.find("settings.format|") > tab3.find("settings.protect|") && tab3.find("DIV ") > tab3.find("settings.protect|")
-                  && tab3.find("DIV ") < tab3.find("settings.format|") && hc_set_divider(2) == 3;
+                  && tab3.find("DIV ") < tab3.find("settings.format|") && hc_set_divider(2) == 4;
         t328("S10", ok, "tab 3 holds Protect Flash from updates and Format flash drive, the actions after the divider (T327's page, UI-2 S17)");
     }
     // S12, S13: the Ethernet page
@@ -4282,12 +4282,12 @@ static void nolock_scenario(const char *out)
     hostui_test_key(KEY_F8);
     char se[1024], p[512];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|Setup=open|Cores and ROMs=open|Check all cores=run|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));
     CHECK(!strstr(se, "Protect Flash"));
     hostui_test_key('3');                                                                       // T328, T327 S7: the flash tab without Protect
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Application slot=512 clusters (2048 KiB)|Backup while compacting=DDR2|Free lost clusters=|Compact=|Delete the core copy=|Format flash drive=|")
+    CHECK(!strcmp(se, "sel=0|Application slot=512 clusters (2048 KiB)|Backup while compacting=DDR2|MultiCore folder=no cores yet|Free lost clusters=|Compact=|Delete the core copy=|Format flash drive=|")
           || (printf("flash tab: %s\n", se), false));
     hostui_test_key('1');
     snprintf(p, sizeof(p), "%s/t152_nolock_settings.png", out); png(p, 2);
@@ -4397,9 +4397,9 @@ static void modes_pages(const char *out)
             page(tn);
             int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0, first_y1 = 0, second_y1 = 0;
 #if HOSTAPP_FLASH_LOCK
-            const int want_rows[HC_SET_TABS] = { 11, 6, 7, 3, 1 };   // T331 P5: tab 2 has the NTP row, T360 the row Remove all web access
+            const int want_rows[HC_SET_TABS] = { 12, 6, 8, 3, 1 };   // T331 P5: tab 2 has the NTP row, T360 the row Remove all web access, T372 Check all cores, T358 MultiCore folder
 #else
-            const int want_rows[HC_SET_TABS] = { 11, 6, 6, 3, 1 };
+            const int want_rows[HC_SET_TABS] = { 12, 6, 7, 3, 1 };
 #endif
             MCHECK(hostui_test_set_geo(-3, &px1, &py1, &px2, &py2));
             if (tab == 1) {                                               // the Boot behaviour note is up: it stands in place of the info text, not over it
@@ -4414,10 +4414,10 @@ static void modes_pages(const char *out)
                 second_y1 = y1;
                 const int pitch = second_y1 - first_y1;
                 printf("T53 F8 tab %d row pitch %-8s %d\n", tab, md.name, pitch);
-                {   // the pitches of tabs 3 and 4 are the ones before T53 D4; tab 2 has six rows since T360 and a pitch of its own; tab 1's is the one the Board box leaves,
-                    // never above the others' pitch of before and at most 5 below it (480p: 22 of 26)
-                    static const struct { const char *mode; int t1, t2, t3, t4; } want_p[] = { { "1080p", 26, 26, 30, 43 }, { "720p", 26, 26, 30, 43 }, { "800x600", 29, 29, 29, 37 },
-                                                                                          { "1024x768", 26, 26, 30, 43 }, { "576p", 27, 29, 29, 37 }, { "480p", 22, 22, 25, 34 } };
+                {   // measured with the twelve rows of tab 1 (T372) and the eight of tab 3 (T358); tab 2 has six rows since T360; tabs 1 to 3 have a pitch of their own under their data boxes,
+                    // tab 4 has the pitch of the longest tab without a data box
+                    static const struct { const char *mode; int t1, t2, t3, t4; } want_p[] = { { "1080p", 23, 26, 24, 40 }, { "720p", 23, 26, 24, 40 }, { "800x600", 29, 29, 29, 37 },
+                                                                                          { "1024x768", 23, 26, 24, 40 }, { "576p", 25, 29, 27, 37 }, { "480p", 20, 22, 20, 32 } };
                     for (auto &wp : want_p)
                         if (!strcmp(wp.mode, md.name)) MCHECK(pitch == (tab == 1 ? wp.t1 : tab == 2 ? wp.t2 : tab == 3 ? wp.t3 : wp.t4));
                 }
@@ -5761,7 +5761,7 @@ static void scenarios_ui2(const char *out)
         auto at = [&](const char *k) { return t.find(k); };
         bool order = at("settings.appslot|Application slot|512 clusters (2048 KiB)|") < at("settings.protect|") && at("settings.protect|") < at("settings.fhbackup|Backup while compacting|DDR2|")
                      && at("settings.fhbackup|") < at("settings.freelost|") && at("settings.freelost|") < at("settings.compact|") && at("settings.compact|") < at("settings.delcopy|")
-                     && at("settings.delcopy|") < at("settings.format|") && t.find("|DIV ", at("settings.freelost|")) < at("settings.compact|") && hc_set_divider(2) == 3;
+                     && at("settings.delcopy|") < at("settings.format|") && t.find("|DIV ", at("settings.freelost|")) < at("settings.compact|") && hc_set_divider(2) == 4;
         bool data = t.find("    map|") != std::string::npos && t.find("L", t.find("    map|")) != std::string::npos
                     && t.find("    data|Largest free run|812 clusters (3.2 MiB), 4 pieces|") != std::string::npos
                     && t.find("    data|Lost / bad|21 lost, 0 bad|warn") != std::string::npos && t.find("    data|Slots|") != std::string::npos

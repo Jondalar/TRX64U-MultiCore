@@ -159,6 +159,10 @@ a four digit code on the board, answered within 60 s, the token delivered once) 
 
 The prototype is a local simulation. Its JSON fixtures are view models, not the wire format. See the [handoff](../host-web-ui/README.md) for missing capabilities and checks. No change to firmware or the public site.
 
+**D17 (2026-12-26, proposed, not Alex).** The limit of the page is 60 KB packed, no longer 32 KB. The 32 KB of D8 were a number of ours from the time the host's slot had about 85 KB left; the page is read-only data
+of the application and goes out through the web server's one output buffer (`webui.cc` `out_max`), which the bug report makes larger than 60 KB with its headers (`HOST_REPORT_OUT_MAX`, 110 KB with 256 menu entries). Since T355 the application is packed in its slot and hundreds of KB are free for it (section 5 there), and the budget of this spec names 60 KB for the first view, which the
+one document is. `host/web/build.py` holds the number.
+
 ### 5.1 Plan of part B (2026-12-25, written from the code, not from comments)
 
 **What the code says (the points that shape the build)**

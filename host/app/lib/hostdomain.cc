@@ -8,6 +8,7 @@
 #include "host_core_cfgov.h"
 #include "keyboard.h"
 #include "webfsops.h"
+#include "host_core_flow_roms.h"
 #include "webfile.h"
 #include "svcjson.h"
 #include "coretouch.h"
@@ -857,6 +858,8 @@ public:
             if (g_dlg.page.input) w.ks("typed", g_dlg.page.typed);
             if (g_dlg.page.bar >= 0) w.ki("bar", g_dlg.page.bar);
             if (g_dlg.page.pct[0]) w.ks("pct", g_dlg.page.pct);
+            if (g_dlg.page.scroll) w.kb("scroll", true);
+            if (g_dlg.page.yes[0]) w.ks("yes", g_dlg.page.yes);
             w.close('}');
         } else if (g_dlg.kind == DK_ENTRY) {
             w.kopen("modal", '{');
@@ -1279,6 +1282,30 @@ public:
             snprintf(g_wjob.addpath, sizeof(g_wjob.addpath), "%s", np);
             g_wjob.pending = true;
             r->r = UR_TAKEN;
+            return true;
+        }
+        if (!strcmp(op, "romdrop") || !strcmp(op, "roms")) {      // T373: files dropped on Cores and ROMs. romdrop {path: the drive}: an empty folder for them; roms {path: the drive}: the import of it
+            char p[220], dir[220];
+            const char *why = "Which drive?";
+            bool okv = g_wm && g_wm->roms_run && jget(in, "path", p, sizeof(p)) && strlen(p) < 100;
+            if (okv && op[3] == 'd') {
+                okv = g_wm->roms_drop(p, &why);
+            } else if (okv) {
+                FoStat fst;
+                snprintf(dir, sizeof(dir), "%s/%s", p, HC_ROMS_DROP);
+                okv = hostfs_fo()->stat(dir, &fst) && fst.dir;
+                why = "The files are not there any more. Drop them again.";
+                if (okv) {
+                    g_wjob.reg = 6;
+                    g_wjob.add = false;
+                    snprintf(g_wjob.addpath, sizeof(g_wjob.addpath), "%s", dir);
+                    g_wjob.pending = true;
+                }
+            }
+            r->r = okv ? UR_TAKEN : UR_REFUSED;
+            if (!okv) {
+                snprintf(r->why, sizeof(r->why), "%s", why);
+            }
             return true;
         }
         r->r = UR_GONE;
@@ -1971,6 +1998,9 @@ static void web_reg_run(const WebJob &j)
 {
     if (j.reg == 5 && g_wm && g_wm->update_run) {          // the host update of an uploaded .txu: its own flow runs on this task and asks at the board
         g_wm->update_run(j.addpath);
+    }
+    if (j.reg == 6 && g_wm && g_wm->roms_run) {
+        g_wm->roms_run(j.addpath);
     }
 }
 

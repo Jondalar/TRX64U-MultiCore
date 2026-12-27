@@ -8,6 +8,7 @@
 #include "host_core_brread.h"
 #include "host_core_nav_rw.h"
 #include "host_core_flow_fileops.h"
+#include "host_core_flow_move.h"
 #include "host_core_flow_wifi.h"
 #include "host_core_nd.h"
 #include "hostdecl.h"
@@ -345,7 +346,7 @@ void hc_browse_title(char *out, int n)
 {
     const HcNav &v = hc_nav();
     if (v.br_mode == HCB_PICK) {
-        snprintf(out, n, "%s to: %s", hc_fo_pick_move() ? "Move" : "Copy", v.bpath);
+        snprintf(out, n, "%s: %s", hc_fo_pick_roms() ? "Import ROMs from" : hc_fo_pick_mc() ? "Move MultiCore to" : hc_fo_pick_move() ? "Move to" : "Copy to", v.bpath);
     } else {
         snprintf(out, n, "%s", v.bpath);
     }
@@ -416,7 +417,7 @@ static const char *browse_foot_base(void)
         return hc_foot(HCF_BR_INSPECT);
     }
     if (v.br_mode == HCB_PICK) {
-        return hc_fo_pick_move() ? hc_foot(HCF_BR_PICK_MOVE) : hc_foot(HCF_BR_PICK_COPY);
+        return hc_fo_pick_roms() || hc_fo_pick_mc() ? hc_foot(HCF_BR_PICK_ROMS) : hc_fo_pick_move() ? hc_foot(HCF_BR_PICK_MOVE) : hc_foot(HCF_BR_PICK_COPY);
     }
     if (hc_browse_at_media()) {
         return hc_foot(media_is_medium() ? HCF_BR_MEDIA : HCF_BR_NOMED);       // T352: F formats a medium; a network drive is none
@@ -771,6 +772,28 @@ static void panel_full(HcPanel *p, const char *path, const HcBrManifest &bm)
     }
 }
 
+// In a pick (a folder, or a firmware file to look into) the browser's own keys do nothing (HCX_BROWSE_PICK, HCX_BROWSE_INSPECT): the panel names none of them, it says what RETURN does.
+static void panel_pick(HcPanel *p)
+{
+    const HcNav &v = hc_nav();
+    const bool some = v.bsel >= 0 && v.bsel < v.bn, folder = some && v.bl[v.bsel].dir && strcmp(v.bl[v.bsel].name, "..");
+    char t[320], sz[24] = "";
+    p->err_vis = true;
+    if (some && !v.bl[v.bsel].dir) {
+        ui_size_text(sz, sizeof(sz), v.bl[v.bsel].size64);
+        strncat(sz, "\n", sizeof(sz) - strlen(sz) - 1);
+    }
+    if (folder) {
+        snprintf(t, sizeof(t), "RETURN opens this folder.");
+    } else if (v.br_mode == HCB_INSPECT) {
+        snprintf(t, sizeof(t), some && !v.bl[v.bsel].dir ? "%sNot a .cfw or .ue2 file." : "%sRETURN goes up a folder.", sz);
+    } else {
+        snprintf(t, sizeof(t), "%sRETURN uses the folder %s", sz, v.bpath);
+    }
+    cell(&p->title, some ? v.bl[v.bsel].name : "", HCT_INK);
+    cell(&p->err, t, HCT_MUTED);
+}
+
 void hc_browse_panel(HcPanel *p)
 {
     memset(p, 0, sizeof(*p));
@@ -778,6 +801,10 @@ void hc_browse_panel(HcPanel *p)
     char path[200];
     if (hc_browse_at_media()) {
         panel_media(p);
+        if (v.br_mode != HCB_NORMAL && p->msg_vis) {   // a pick formats nothing
+            p->kv_vis[4] = false;
+            cell(&p->msg, "RETURN opens it", HCT_MUTED);
+        }
         return;
     }
     p->keys_mode = 0;
@@ -789,6 +816,10 @@ void hc_browse_panel(HcPanel *p)
         snprintf(t, sizeof(t), "%s\nRETURN looks into this file for an ESP32 image set and its version. The file is only read, nothing is written.", sz);
         cell(&p->title, v.bl[v.bsel].name, HCT_INK);
         cell(&p->err, t, HCT_MUTED);
+        return;
+    }
+    if (v.br_mode != HCB_NORMAL) {
+        panel_pick(p);
         return;
     }
     bool sel_cor = hc_browse_sel_bundle(path, sizeof(path));
@@ -1032,7 +1063,7 @@ void hc_wifi_texts(HcWifiTexts *t)
 const char *hc_set_id(int kind)
 {
     static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu", "format", "eth",
-                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "webrevoke", "source", "source", "source", "source", "source", "source", "source", "source",
+                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "webrevoke", "checkall", "mcfolder", "source", "source", "source", "source", "source", "source", "source", "source",
                                       "ndadd", "drive", "drive", "drive", "drive", "drive", "drive", "drive", "drive" };
     static_assert(sizeof(id) / sizeof(id[0]) == SK_COUNT && SK_SRCEND - SK_SRC0 == HC_REG_SRC_MAX && SK_COUNT - SK_ND0 == HC_ND_MAX, "one id per kind; a row per source and per drive");
     return kind >= 0 && kind < SK_COUNT ? id[kind] : "";
@@ -1056,6 +1087,7 @@ int hc_set_kinds_of_tab(int tab, int *k)
         k[n++] = SK_JOYMENU;                     // T287 D1: whether a joystick moves the menus
         k[n++] = SK_SETUP;                       // T294 D6
         k[n++] = SK_CORES;
+        k[n++] = SK_CHECKALL;                    // T372 (#380)
         k[n++] = SK_REPORT;                      // D5: the three actions end the tab, after the divider
         k[n++] = SK_POWER_CYCLE;                 // T305 D1
         k[n++] = SK_POWER_OFF;
@@ -1074,6 +1106,7 @@ int hc_set_kinds_of_tab(int tab, int *k)
             k[n++] = SK_PROTECT;                 // T152 D9: only in a build with HOSTAPP_FLASH_LOCK
         }
         k[n++] = SK_FHBACKUP;                    // T327 D7
+        k[n++] = SK_MCFOLDER;                    // T358 D9 (#423): what lies in the flash and what in the MultiCore folder
         k[n++] = SK_FREELOST;
         k[n++] = SK_COMPACT;
         if (hc_nav().stab != 2 || hc_fh_has_copy()) {   // T327 Q10: only with a core copy on the drive (the shown tab reads it; another tab is not drawn)
@@ -1251,7 +1284,17 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
     case SK_CORES:
         name = hc_set_name(SK_CORES);
         snprintf(v, sizeof(v), "open");
-        help = "Each core's folder, its ROM files and saves; what belongs to no core and what is there twice. Deletes the files that belong to no core.";
+        help = "Each core's folder, its ROM files and saves. The page imports ROMs from a folder (I) and deletes the files that belong to no core (DEL).";
+        break;
+    case SK_CHECKALL:
+        name = hc_set_name(SK_CHECKALL);
+        snprintf(v, sizeof(v), "run");
+        help = "Checks every core of the boot menu, as R does for one, and says which are not ready. Use it after an update or after copying cores. RETURN starts it; <- stops it.";
+        break;
+    case SK_MCFOLDER:
+        name = hc_set_name(SK_MCFOLDER);
+        hc_move_row(v, sizeof(v));
+        help = "RETURN moves the cores with their ROMs and saves to another medium or folder, or the settings between the flash and that folder (\"+ settings\": they are in the folder). It asks first; the board restarts at the end.";
         break;
     case SK_SETUP:
         name = hc_set_name(SK_SETUP);
@@ -1360,7 +1403,7 @@ const char *hc_set_key_name(int kind)
 {
     static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
                                      "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu", "settings.format", "settings.eth",
-                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp", "settings.webrevoke",
+                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp", "settings.webrevoke", "settings.checkall", "settings.mcfolder",
                                      "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source",
                                      "settings.ndadd", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive" };
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";
