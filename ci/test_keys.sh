@@ -168,3 +168,8 @@ read -r m1 h1 <<< "$k1"; read -r m2 h2 <<< "$k2"
 [ "$m2" != "$m1" ] || fail "T302 S1: a mono_env change left the key of $large at $m1"
 [ "$h2" = "$h1" ] || fail "T302 S1: a mono_env change of $large moved the host key"
 echo "ok: T302 S1 - version and name lines of $large keep its key and the host key ($k0); mono_env of $large moves its key ($m1 -> $m2)"
+
+# T53 D6: the names of the XC7A100T's lanes are recognised every time, the first of the list (host_100t) included; a core without it is none (run 52064933613)
+( set -euo pipefail; source ci/lib.sh
+  for _ in 1 2 3 4 5; do is_t100_lane host_100t || exit 1; is_t100_lane diag_100t || exit 1; ! is_t100_lane diag || exit 1; ! is_t100_lane 100t || exit 1; done ) || fail "T53 D6: is_t100_lane does not tell the XC7A100T's lanes"
+echo "ok: T53 D6 - is_t100_lane"

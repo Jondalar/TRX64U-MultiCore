@@ -231,7 +231,7 @@ if [ -n "$lane_cor" ]; then
       mark_red package "cor-$c" "$c.cor of the lane core:$c fails tools/cor_pack.py check"
     fi
     # T53 D6: the same core for the XC7A100T, from the same place as its .cor for the XC7A50T
-    if t100_lanes | grep -qx "${c}_100t"; then
+    if is_t100_lane "${c}_100t"; then
       g="${f%.cor}_100T.cor"
       if [ -s "$g" ] && python3 "$ROOT/tools/cor_pack.py" check "$g" > /dev/null; then cp "$g" "$out/${c}_100T.cor"; echo "=== ${c}_100T.cor: $src, $(wc -c < "$g") bytes"
       else mark_red package "cor-${c}_100T" "no good ${c}_100T.cor beside $f"; fi
