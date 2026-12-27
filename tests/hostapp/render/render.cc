@@ -2663,7 +2663,8 @@ static void rows_start_scenario(const char *out)
         CHECK(vi >= 0);
         CHECK(hostui_test_est(vi) == (c == "touch" ? ES_CHANGED : ES_MISSING));    // S3 / S4: the row shows the new state
         for (int i = 0; i < (int)est0.size(); i++) if (i != vi) CHECK(hostui_test_est(i) == est0[i]);
-        CHECK(max_open >= 1 && max_open <= 3);                                      // only that entry's units open a file (T284: three opens of a large core in a unit: the check, the walk, its version) ...
+        CHECK(max_open >= (c == "touch" ? 1 : 0) && max_open <= 3);          // a file that is not there is not opened (#532)
+                                                                                   // only that entry's units open a file (T284: three opens of a large core in a unit: the check, the walk, its version) ...
         CHECK(hostui_test_redraws() - redraws0 >= 1 && hostui_test_redraws() - redraws0 <= 3);   // ... and only its row is drawn again
         CHECK(units >= (int)est0.size() - 4 && units < (int)est0.size() + 4);       // one verify per cached entry, plus the changed one's own units
         if (c == "touch") { struct timespec ts[2] = { { vst.st_atime, 0 }, { vst.st_mtime, 0 } }; utimensat(AT_FDCWD, vpath, ts, 0); }
