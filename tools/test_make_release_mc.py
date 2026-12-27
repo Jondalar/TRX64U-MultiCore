@@ -345,7 +345,7 @@ class InstallNotesTest(unittest.TestCase):
         on, _ = N.render(A, [("nes.cor", meta)], 1, 1, 0)
         three_a = on.split("### 3a.")[1].split("## 4.")[0]
         self.assertIn("copy `unzip.u2a` into `/cores/apps/`", three_a)
-        self.assertIn("every `.u2a` (Unzip) into `/cores/apps`", on.split("## 3.")[1].split("### 3a.")[0])
+        self.assertIn("every `.u2a` (Unzip) into its `apps`", on.split("## 3.")[1].split("### 3a.")[0])
         os.remove(os.path.join(cord, "unzip.u2a"))
         off, _ = N.render(A, [("nes.cor", meta)], 1, 1, 0)
         self.assertNotIn("/cores/apps/` (create", off.split("### 3a.")[1].split("## 4.")[0])
@@ -365,7 +365,7 @@ class InstallNotesTest(unittest.TestCase):
         open(os.path.join(cord, "orphan.source"), "wb").write(b"url=u\nname=n\n")        # no .cor beside it: not counted
         on, _ = N.render(A, [("nes.cor", meta)], 1, 1, 0)
         self.assertIn("| `<core>.source` (1) |", on)
-        self.assertIn("each `<core>.source` record beside a `.cor` it copied into that core's folder `/cores/<core>/`, and every `.u2a`", on)
+        self.assertIn("each `<core>.source` record beside a `.cor` it copied into that core's folder, and every `.u2a`", on)
         self.assertIn("F5 Download and the registry", on)
 
     def test_unknown_core_is_named(self):

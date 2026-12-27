@@ -102,6 +102,7 @@ SRCS_CC	 =  u64ii_init.cc \
 			usb_hid.cc \
 			\
 			update_trx.cc \
+			trxpages.cc \
 			cfgfile.cc \
 			fm_setio.cc \
 			mediasniff.cc \
@@ -133,7 +134,7 @@ SRCS_ASMS = crt0.S port_asm.S
 
 SRCS_6502 = 
 
-# the C64 character ROM: c64.cc (the C64 screen the updater draws on) links it
+# the character set of the C64 screen the updater draws on (c64.cc links it): the one in this folder, made by tools/installer_screen.py (T351 D6), not roms/chars.bin
 SRCS_BIN = chars.bin
 
 SRCS_HTML = 

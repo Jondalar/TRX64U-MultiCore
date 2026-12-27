@@ -5,12 +5,13 @@
 #
 #   tests/updater/emu_t512.sh --vendor121 <c64u_v1.2.1.ue2> --fix <dir of tests/updater/mk_t53_fixture.py> --pkg <the emu-test .cfw: tools/make_update.sh --emu-test, 50T bitstream, no --test-menu> --out <dir>
 # Stick: the package, a.cor b.cor c.cor e.cor, a.source b.source e.source d.source. SD before: see mk_t512_fixture.py.
-# The screen line is SRC_LINE (default is the wording of update_trx.cc copy_source_records for the run above: 2 written, 1 there already, 0 failed).
+# The screen line is SRC_LINE (default is the wording of update_trx.cc copy_source_records for the run above; an --emu-test build shows it for 1.5 s).
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/installer_keys.sh"
 U="${UE2EMU_DIR:-$HERE/../../../u64-emulator}"
 BIN="$U/target/release/ue2emu"
-SRC_LINE="${SRC_LINE:-Source records: 2 written, 1 there already, 0 failed}"
+SRC_LINE="${SRC_LINE:-Records: 2 new, 1 there, 0 failed}"
 v121="" fix="" out="" pkg=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -42,10 +43,9 @@ printf 'wait 30000\nquit\n' > "$W/prep.ctl"
 { printf 'wait 20000\nbutton\nwait 2000\nkey return\nwait 2500\nkey down\nkey down\nkey down\nwait 500\nkey return\nwait 3000\nkey return\nwait 2500\n'
   for ((i = 0; i < nfiles; i++)); do echo "key down"; done
   printf 'wait 500\nkey return\nwait 3000\nkey return\n'
-  printf 'expect-c64 "leaving the warranty" 150000\nwait 400\nkey y\nexpect-c64 "really want" 20000\nwait 400\nkey y\n'
-  printf 'expect-c64 "the cores go" 60000\nwait 400\npng %s/1_where.png\nkey right\nkey return\n' "$d"
-  printf 'expect-c64 "Source records: " 600000\nc64screen\npng %s/2_source_records.png\n' "$d"      # the line ends the copy step: the picture is taken at once, before the flash writes scroll it away
-  printf 'expect-c64 "Update OK" 600000\nwait 1500\npng %s/3_done.png\nquit\n' "$d"; } > "$d/run.ctl"
+  ik_medium -1 "$d/1_where.png"; ik_settings; ik_power; ik_cores; ik_go install        # the SD card, not the stick
+  printf 'expect-c64 "Records: " 600000\nc64screen\npng %s/2_source_records.png\n' "$d"      # the line ends the copy step
+  printf 'expect-c64 "Installed" 600000\nwait 1500\npng %s/3_done.png\nquit\n' "$d"; } > "$d/run.ctl"
 ( cd "$U" && nice -n 15 "$BIN" run --board c64u --caps 24E40226 --headless --speed max --firmware "$v121" --roms "$U/firmware/1541ultimate/roms" --c64 trx64 \
     --flash "$d/flash.bin" --sd "$d/sd.img" --script "$d/run.ctl" --max-seconds 900 --usb-dir "$d/usb,size=64M" --usb-dir-work "$W/work" ) > "$d/emu.log" 2>&1
 erc=$?

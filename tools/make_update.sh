@@ -95,7 +95,7 @@ if [ "$NATIVE" = 1 ]; then echo ">>> updater (in place)"; else echo ">>> updater
 # 2. the host tools (hex2bin, checksum) are built for the container once, in vendor/gideon/tools/. The updater also compiles three files of coreapp/src (T358: the settings
 #    pointer's block, setloc.h with fm_setio.cc and mediasniff.cc), so that folder is given to make (COREAPP_SRC) and mounted read-only into the container.
 TEST_OPTS=""
-[ "$EMUTEST" = 1 ] && TEST_OPTS="-DTRX_EMU_TEST=1 ${TRX_GUARD_MUTANT:+-DTRX_GUARD_MUTANT=$TRX_GUARD_MUTANT} ${TRX_GUARD_CUT:+-DTRX_GUARD_CUT=$TRX_GUARD_CUT} ${TRX_RO_MUTANT:+-DTRX_RO_MUTANT=$TRX_RO_MUTANT} ${TRX_PROT_SEAM:+-DTRX_PROT_SEAM=$TRX_PROT_SEAM}"
+[ "$EMUTEST" = 1 ] && TEST_OPTS="-DTRX_EMU_TEST=1 ${TRX_GUARD_MUTANT:+-DTRX_GUARD_MUTANT=$TRX_GUARD_MUTANT} ${TRX_GUARD_CUT:+-DTRX_GUARD_CUT=$TRX_GUARD_CUT} ${TRX_RO_MUTANT:+-DTRX_RO_MUTANT=$TRX_RO_MUTANT} ${TRX_PROT_SEAM:+-DTRX_PROT_SEAM=$TRX_PROT_SEAM} ${TRX_FLASH_FAIL:+-DTRX_FLASH_FAIL=$TRX_FLASH_FAIL} ${TRX_RAM_MUTANT:+-DTRX_RAM_MUTANT=$TRX_RAM_MUTANT}"
 UPD_SCRIPT='set -eo pipefail
         [ -x "$PROJ/tools/hex2bin" ] && [ -x "$PROJ/tools/checksum" ] && head -c4 "$PROJ/tools/hex2bin" | grep -q ELF || make -C "$PROJ/tools" hex2bin checksum swap >/dev/null
         cd "$PROJ/target/u64ii/riscv/update_trx"

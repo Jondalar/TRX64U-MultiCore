@@ -6,7 +6,7 @@
 # Not part of CI: the emulator is macOS only (UE2EMU_DIR, default ../u64-emulator).
 #
 #   tests/updater/emu_t53_100t.sh --vendor121 <c64u_v1.2.1.ue2> [--vendor110 <c64u_v1.1.0.ue2>] --fix <dir of tests/updater/mk_t53_fixture.py> --out <dir> --pkgs <dir>
-#       --pkgs: what tests/updater/mk_t53_pkgs.sh makes in the build image from the same fixture (emu-test builds), and old50.cfw, plain50.cfw built by the code before T53:
+#       --pkgs: what tests/updater/mk_t53_pkgs.sh makes in the build image from the same fixture (emu-test builds), and old50.cfw, the plain50 package built by the code before T351 (its own texts):
 #         rel.cfw       the package of a release (D6): both bitstreams, no test menu, bitstreams, application and recovery program at their largest
 #         relprot.cfw   rel with TRX_PROT_SEAM=1 (the updater sets a volatile flash protection itself, F2)
 #         t100.cfw t50.cfw   --test-menu, the bitstream of one part        plain50.cfw   the 50T bitstream alone, no test menu
@@ -16,6 +16,7 @@
 #       --vendor110: the release package is installed once more on the XC7A50T from 1.1.0, the other firmware people start it from
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
+source "$HERE/installer_keys.sh"
 U="${UE2EMU_DIR:-$HERE/../../../u64-emulator}"
 BIN="$U/target/release/ue2emu"
 v121="" v110="" fix="" out="" pk=""
@@ -154,21 +155,16 @@ section "S3 package check: a damaged package, a package whose manifest names the
 $CK tamper "$pk/t100.cfw" "$W/t100_flip.cfw" flip > /dev/null
 $CK tamper "$pk/t100.cfw" "$W/t100_part50.cfw" part50 > /dev/null
 emu s3_damaged 34E40226 "$v121" "$W/f100.bin" 64M "$(body d <<'B'
-expect-c64 "Package damaged" 90000
-wait 300
-png @D@/1_package_damaged.png
-key return
+expect-c64 "This file is damaged" 90000
 expect-c64 "bitstream sums wrong" 20000
 wait 300
-png @D@/2_reason.png
+png @D@/1_package_damaged.png
 B
 )" "$W/t100_flip.cfw"
 r=0; $CK same "$out/s3_damaged/flash_before.bin" "$out/s3_damaged/flash_after.bin" || r=1
 verdict "S3 damaged package" $r
 emu s3_wrongpart 24E40226 "$v121" "$W/f50.bin" 64M "$(body e <<'B'
-expect-c64 "Package damaged" 90000
-wait 300
-key return
+expect-c64 "This file is damaged" 90000
 expect-c64 "wrong FPGA part" 20000
 wait 300
 png @D@/1_other_part.png
@@ -179,25 +175,19 @@ verdict "S3 bitstream of the other part" $r
 
 section "S6 a package without a bitstream for the running FPGA writes nothing (100T package on the XC7A50T, 50T package on the XC7A100T)"
 emu s6_nobit_on50 24E40226 "$v121" "$W/f50.bin" 64M "$(body f <<'B'
-expect-c64 "No bitstream for this FPGA" 90000
+expect-c64 "This file is for another board" 90000
+expect-c64 "No bitstream for this FPGA" 20000
 wait 300
-png @D@/1_no_bitstream_popup.png
-key return
-expect-c64 "no bitstream for" 20000
-wait 300
-png @D@/2_no_bitstream.png
+png @D@/1_no_bitstream.png
 B
 )" "$pk/t100.cfw"
 r=0; $CK same "$out/s6_nobit_on50/flash_before.bin" "$out/s6_nobit_on50/flash_after.bin" || r=1
 verdict "S6 no bitstream for the 50T" $r
 emu s6_nobit_on100 34E40226 "$v121" "$W/f100.bin" 64M "$(body g <<'B'
-expect-c64 "No bitstream for this FPGA" 90000
+expect-c64 "This file is for another board" 90000
+expect-c64 "No bitstream for this FPGA" 20000
 wait 300
-png @D@/1_no_bitstream_popup.png
-key return
-expect-c64 "no bitstream for" 20000
-wait 300
-png @D@/2_no_bitstream.png
+png @D@/1_no_bitstream.png
 B
 )" "$pk/plain50.cfw"
 r=0; $CK same "$out/s6_nobit_on100/flash_before.bin" "$out/s6_nobit_on100/flash_after.bin" || r=1
@@ -205,7 +195,7 @@ verdict "S6 no bitstream for the 100T" $r
 
 section "an FPGA type the table does not know (type 4) writes nothing"
 emu s6_unknown 44E40226 "$v121" "$W/f100_t4.bin" 64M "$(body h <<'B'
-expect-c64 "Unknown FPGA type" 90000
+expect-c64 "unknown FPGA" 90000
 wait 300
 png @D@/1_unknown.png
 B
@@ -214,25 +204,15 @@ r=0; $CK same "$out/s6_unknown/flash_before.bin" "$out/s6_unknown/flash_after.bi
 verdict "unknown FPGA type" $r
 
 # ---- S4, S5: Install is locked, then Install on the 100T and on the 50T --------------------------------------------------------
-INSTALL_TAIL='key right
+INSTALL_TAIL="key right
 key return
-expect-c64 "leaving the warranty" 150000
-wait 300
-png @D@/5_warranty.png
-key y
-expect-c64 "really want" 20000
-wait 400
-key y
-expect-c64 "Update OK" 600000
+$(ik_install 1 0)
+expect-c64 \"Installed\" 600000
 wait 1500
-png @D@/6_done.png'
-INSTALL_TAIL_NOWARN='key right
+png @D@/6_done.png"
+INSTALL_TAIL_NOEND="key right
 key return
-expect-c64 "leaving the warranty" 150000
-key y
-expect-c64 "really want" 20000
-wait 400
-key y'
+$(ik_install 1 0)"
 install_body() {   # the test install first (passes), then Install
   cat <<B
 expect-c64 "Test package" 60000
@@ -269,7 +249,7 @@ png @D@/1_locked_twice.png
 B
 )" "$pk/t100.cfw"
 r=0; $CK same "$out/s4_locked_only/flash_before.bin" "$out/s4_locked_only/flash_after.bin" || r=1
-screen_has s4_locked_only "leaving the warranty" && { echo "  FAIL the installer went on to Install"; r=1; } || echo "  ok   Install did not start"
+screen_has s4_locked_only "keeps its own" && { echo "  FAIL the installer went on to Install"; r=1; } || echo "  ok   Install did not start"
 verdict "S4 locked" $r
 
 section "S5 test install and Install on the XC7A50T"
@@ -281,7 +261,7 @@ r=0; $CK installed "$out/s5_install50/flash_after.bin" --part 50T --bit "$fix/ho
 verdict "S5 install on the 50T" $r
 
 # ---- D6: the package of a release ----------------------------------------------------------------------------------------------
-PLAIN='expect-c64 "leaving the warranty" 150000
+PLAIN_OLD='expect-c64 "leaving the warranty" 150000
 wait 400
 key y
 expect-c64 "really want" 20000
@@ -290,25 +270,23 @@ key y
 expect-c64 "Update OK" 600000
 wait 1500
 png @D@/9_done.png'
+PLAIN="$(ik_install 1 0)
+expect-c64 \"Installed\" 600000
+wait 1500
+png @D@/9_done.png"
+PLAIN_UPDATE="$(ik_go update)
+expect-c64 \"Updated\" 600000
+wait 1500
+png @D@/9_done.png"
 WF="$fix/worst"
 release() {   # name part caps firmware flash package: the one package with the flat files of a release beside it
   emu "$1" "$3" "$4" "$5" 128M "$(body "$1" <<B
-expect-c64 "leaving the warranty" 150000
-wait 300
-png @D@/1_warranty.png
-key y
-expect-c64 "really want" 20000
-wait 400
-key y
-expect-c64 "Not for the XC7A$2" 60000
-wait 200
-png @D@/2_other_part.png
-expect-c64 "Way back: run the .CFW" 900000
-png @D@/3_way_back.png
-expect-c64 "Update OK" 900000
-expect-c64 "for another FPGA not copied" 20000
+$(ik_settings; ik_power)
+expect-c64 "Others are not for the XC7A" 60000
+$(ik_cores 0 @D@/1_other_part.png; ik_go install @D@/2_summary.png)
+expect-c64 "Installed" 900000
 wait 1500
-png @D@/4_done.png
+png @D@/3_done.png
 B
 )" "$6" "$fix"/cores/*
   local r=0
@@ -335,14 +313,14 @@ d[at + 0x20000] ^= 1
 open(sys.argv[2], "wb").write(d)
 PY
   emu "$1" "$4" "$v121" "$W/over_$1.bin" 128M "$(body "$1" <<B
-$PLAIN
+$PLAIN_UPDATE
 B
 )" "$pk/rel.cfw"
   local r=0 n
   $CK installed "$out/$1/flash_after.bin" --part "$2" --bit "$WF/host$([ "$2" = 50T ] && echo 50 || echo 100).bit" --app "$WF/host.app" --recovery "$WF/recovery_slot.app" --before "$out/$1/flash_before.bin" || r=1
   $CK drive "$out/$1/flash_before.bin" "$out/$1/flash_after.bin" --part "$2" || r=1
   n="$(ls "$out/$1/usb"/TRXBK*.CFW 2>/dev/null | wc -l | tr -d ' ')"
-  [ "$n" = 1 ] && [ ! -d "$out/$1/usb/cores" ] && echo "  ok   one TRXBK pair on the stick, no cores folder" || { echo "  FAIL backup .CFW files: $n, or a cores folder was made"; r=1; }
+  [ "$n" = 1 ] && [ ! -d "$out/$1/usb/cores" ] && [ ! -d "$out/$1/usb/MultiCore" ] && echo "  ok   one TRXBK pair on the stick, no cores folder" || { echo "  FAIL backup .CFW files: $n, or a cores folder was made"; r=1; }
   verdict "D6 update over MultiCore on the $2" $r
 }
 over d6_over100 100T "$out/d6_rel100/flash_after.bin" 34E40226
@@ -351,18 +329,12 @@ over d6_over50 50T "$out/d6_rel50/flash_after.bin" 24E40226
 section "D6 the way back, both parts: the restore bundle the installer made, run like any package; the guard's record of the newer MultiCore does not stay"
 back() {   # part caps flash-name: from the flash the release package left, the bundle it made
   local part="$1" caps="$2"
-  local bundle; bundle="$(ls "$out"/d6_rel$part/usb/cores/TRXBK*.CFW 2>/dev/null | head -1)"
+  local bundle; bundle="$(ls "$out"/d6_rel$part/usb/MultiCore/cores/TRXBK*.CFW 2>/dev/null | head -1)"
   if [ -n "$bundle" ]; then
     cp "$bundle" "$W/restore$part.cfw"
-    emu d6_back$part "$caps" "$v121" "$out/d6_rel$part/flash_after.bin" 128M "$(body back$part <<'B'
-expect-c64 "About to restore" 150000
-wait 300
-png @D@/1_restore.png
-key y
-expect-c64 "Restore your settings" 20000
-wait 400
-key y
-expect-c64 "Restore OK" 900000
+    emu d6_back$part "$caps" "$v121" "$out/d6_rel$part/flash_after.bin" 128M "$(body back$part <<B
+$(_ik_q "Restore your" 1 @D@/0_settings.png; ik_go restore @D@/1_restore.png)
+expect-c64 "Restored" 900000
 wait 800
 png @D@/2_restored.png
 B
@@ -386,13 +358,13 @@ wait 1000
 B
 )" "$pk/relprot.cfw"
 r=0; $CK same "$out/d6_prot/flash_before.bin" "$out/d6_prot/flash_after.bin" || r=1
-screen_has d6_prot "leaving the warranty" && { echo "  FAIL a question was asked"; r=1; } || echo "  ok   no question was asked"
+screen_has d6_prot "keeps its own" && { echo "  FAIL a question was asked"; r=1; } || echo "  ok   no question was asked"
 verdict "D6 release package, protected flash" $r
 
 # ---- S6: a 50T installs exactly as before ---------------------------------------------------------------------------------------
 section "S6 a package of the 50T line installs exactly as before: the flash after the new installer equals the flash after the old one"
 emu s6_old50 24E40226 "$v121" "$W/f50.bin" 64M "$(body n <<B
-$PLAIN
+$PLAIN_OLD
 B
 )" "$pk/old50.cfw"
 emu s6_new50 24E40226 "$v121" "$W/f50.bin" 64M "$(body o <<B
@@ -402,7 +374,7 @@ B
 r=0
 $CK low "$out/s6_old50/flash_after.bin" "$out/s6_new50/flash_after.bin" || r=1
 $CK installed "$out/s6_new50/flash_after.bin" --part 50T --bit "$fix/host50.bit" --app "$fix/host.app" --recovery "$fix/recovery_slot.app" --before "$out/s6_new50/flash_before.bin" || r=1
-cmp -s "$out/s6_old50/flash_after.bin" "$out/s6_new50/flash_after.bin" && echo "  ok   the whole 16 MiB flash image is equal, flash drive included" || echo "  note the flash drive differs (see the low-region check above)"
+cmp -s "$out/s6_old50/flash_after.bin" "$out/s6_new50/flash_after.bin" && echo "  ok   the whole 16 MiB flash image is equal, flash drive included" || echo "  note the flash drive differs, as it must (T351: menu.cfg and the settings pointer); the firmware regions are equal"
 verdict "S6 50T as before" $r
 
 # ---- review findings F2, F5 (T53 8.3) -----------------------------------------------------------------------------------------
@@ -425,7 +397,7 @@ B
   verdict "F2 $1 test install refuses" $r
 done
 
-section "F2 the chip locks between Test install and Install: Install repeats the check (prot4), and without that check the first erase proves it (prot3): nothing written, no 'Do NOT switch off'"
+section "F2 the chip locks between Test install and Install: Install repeats the check (prot4), and without that check the first erase proves it (prot3): nothing written, no 'Flash NOT complete'"
 emu f2_prot4 34E40226 "$v121" "$W/f100.bin" 64M "$(body u <<B
 expect-c64 "Test package" 60000
 wait 1500
@@ -445,7 +417,7 @@ png @D@/2_after.png
 B
 )" "$pk/prot4.cfw"
 r=0; $CK same "$out/f2_prot4/flash_before.bin" "$out/f2_prot4/flash_after.bin" || r=1
-screen_has f2_prot4 "leaving the warranty" && { echo "  FAIL the installer went on to the questions"; r=1; } || echo "  ok   no question was asked"
+screen_has f2_prot4 "keeps its own" && { echo "  FAIL the installer went on to the questions"; r=1; } || echo "  ok   no question was asked"
 verdict "F2 prot4 Install repeats the check" $r
 emu f2_prot3 34E40226 "$v121" "$W/f100.bin" 64M "$(body v <<B
 expect-c64 "Test package" 60000
@@ -455,22 +427,20 @@ expect-c64 "Press Return" 600000
 key return
 expect-c64 "Install is open" 20000
 wait 1500
-$INSTALL_TAIL_NOWARN
+$INSTALL_TAIL_NOEND
 expect-c64 "did not take" 600000
-expect-c64 "firmware in the flash is unchanged" 20000
+expect-c64 "Your firmware is as it was" 20000
 wait 800
 png @D@/1_erase_did_not_take.png
 B
 )" "$pk/prot3.cfw"
 r=0; $CK fw "$out/f2_prot3/flash_before.bin" "$out/f2_prot3/flash_after.bin" --part 100T || r=1   # the flash drive may hold the machine setup's files
-screen_has f2_prot3 "Do NOT switch off" && { echo "  FAIL 'Do NOT switch off' with nothing written"; r=1; } || echo "  ok   no 'Do NOT switch off'"
+screen_has f2_prot3 "Flash NOT complete" && { echo "  FAIL 'Flash NOT complete' with nothing written"; r=1; } || echo "  ok   no 'Flash NOT complete'"
 verdict "F2 prot3 first erase proves the protection" $r
 
 section "F5 a 50T package without recovery program whose bitstream is longer than bit_max is refused; a restore bundle of a stock firmware (longer than bit_max) is not"
 emu f5_big 24E40226 "$v121" "$W/f50.bin" 64M "$(body w <<'B'
-expect-c64 "Package damaged" 90000
-wait 300
-key return
+expect-c64 "This file is damaged" 90000
 expect-c64 "blob layout differs" 20000
 wait 300
 png @D@/1_too_long.png
@@ -478,22 +448,22 @@ B
 )" "$pk/big50.cfw"
 r=0; $CK same "$out/f5_big/flash_before.bin" "$out/f5_big/flash_after.bin" || r=1
 verdict "F5 bitstream over bit_max refused" $r
-bundle="$(ls "$out"/s6_new50/usb/cores/TRXBK*.CFW "$out"/s6_new50/usb/TRXBK*.CFW 2>/dev/null | head -1)"
+bundle="$(ls "$out"/s6_new50/usb/MultiCore/cores/TRXBK*.CFW 2>/dev/null | head -1)"
 if [ -n "$bundle" ]; then
   cp "$bundle" "$W/restore50.cfw"
   emu f5_restore 24E40226 "$v121" "$W/f50.bin" 64M "$(body x <<'B'
-expect-c64 "About to restore" 90000
+expect-c64 "Restore your" 90000
 wait 300
 png @D@/1_restore_accepted.png
-key n
-expect-c64 "Nothing written" 20000
+key runstop
+expect-c64 "Nothing was written" 20000
 B
 )" "$W/restore50.cfw"
   r=0; $CK same "$out/f5_restore/flash_before.bin" "$out/f5_restore/flash_after.bin" || r=1
-  screen_has f5_restore "Package BAD" && { echo "  FAIL the stock bundle was refused"; r=1; } || echo "  ok   the restore bundle of the stock firmware passed the package check"
+  screen_has f5_restore "This file is damaged" && { echo "  FAIL the stock bundle was refused"; r=1; } || echo "  ok   the restore bundle of the stock firmware passed the package check"
   verdict "F5 restore bundle of a stock firmware accepted" $r
 else
-  echo "FAIL f5_restore: s6_new50 left no TRXBK*.CFW on its stick (cores/ or the root)"; fails=$((fails + 1))
+  echo "FAIL f5_restore: s6_new50 left no TRXBK*.CFW on its stick"; fails=$((fails + 1))
 fi
 
 # ---- negative controls (flash/persistence only) ---------------------------------------------------------------------------------

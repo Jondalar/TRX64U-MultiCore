@@ -79,6 +79,8 @@ case "$mode" in
     emu 50t out/c64_basic.bit
     python3 tests/updater/mk_t53_fixture.py "$out/emutest/fix"
     tests/updater/mk_t53_pkgs.sh "$out/emutest/fix" "$out/emutest/t53"
+    python3 tests/updater/mk_t265_fixture.py "$out/emutest/fix265"
+    tests/updater/mk_t351_pkgs.sh "$ROOT/out" "$out/emutest/fix265" "$out/emutest/t351"       # T351: emu_t351.sh, emu_t265_record.sh, emu_t135.sh, play_installer.sh
     lap "the installer for the emulator" ;;
   *) echo "ci/dev_run.sh: unknown mode $mode" >&2; exit 2 ;;
 esac

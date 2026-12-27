@@ -18,7 +18,7 @@
 | `boot.cfg` | The settings of the boot menu, stored in `/Flash` |
 | `menu.cfg` | The list of the boot menu (up to 256 cores), stored in `/Flash/trx` |
 | Backup `.cor` | The old firmware as a large `.cor`, written by the installer. The boot menu shows the badge `backup`. **R** restores it (9.4) |
-| Backup (`TRXBK_<date>_nnn.BIN`) | The raw copy of the flash that the installer writes before it writes the flash (2.4.4) |
+| Backup (`TRXBK_<date>_nnn.BIN`) | The raw copy of the flash that the installer writes before it writes the flash (2.4.6) |
 | Restore bundle (`TRXBK_<date>_nnn.CFW`) | The installable package of the state before the install (14.3) |
 | Boot behaviour | What the power-on does: `Auto` starts the auto entry, `Last` the core started last, `Menu` brings up the menu (4.7, 8.2) |
 | Host key | The identity of the host bitstream. No core is bound to it |
