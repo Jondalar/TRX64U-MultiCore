@@ -384,7 +384,7 @@ bool hc_browse_row(int k, HcBrowseRow *r)
 const char *hc_edit_foot(void)
 {
     const HcNav &v = hc_nav();
-    const bool has = v.sel >= 0 && v.sel < hc_cfg().n && hc_cfgov_count(hc_cfg().e[v.sel].path) > 0;
+    const bool has = v.sel >= 0 && v.sel < hc_cfg().n && hc_ecfg_ok(v.sel);      // #534: as in the boot menu
     const char *base = hc_foot(has ? HCF_EDIT : HCF_EDIT_PLAIN);
     return base;                                              // T296 D3: no paging keys in the editor's foot (Page Down / Page Up work, the manual names them; its + and - move an entry)
 }

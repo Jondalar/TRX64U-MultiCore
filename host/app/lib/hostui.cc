@@ -1464,7 +1464,7 @@ static void update_edit(void)
         }
     }
     state_status(e_note);
-    set_foot(foot_label, hc_edit_foot());              // the hint follows the selected row (config of this core only if it has configs)
+    set_foot(foot_label, hc_edit_foot());              // the hint follows the selected row (RIGHT configs, not on a foreign firmware)
 }
 
 static void build_browse(void)

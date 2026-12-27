@@ -1094,7 +1094,7 @@ void cfgov_close(void)
     }
 }
 
-// RIGHT on a core row (F1) or on a .cor or a firmware file (F3): the overlay opens for every core. T224 D1: it holds the rescue row even with no config. A foreign firmware
+// RIGHT on a core row (F1, F7) or on a .cor or a firmware file (F3): the overlay opens for every core. T224 D1: it holds the rescue row even with no config. A foreign firmware
 // (.cfw, .ue2) has no hand-over, so neither configs nor the safe row (T271: the patches that fit it); T304 D4: it is a stock firmware, its last row "Start with default settings".
 void cfgov_open(int ctx, HcUiResult *res)
 {
@@ -1102,7 +1102,7 @@ void cfgov_open(int ctx, HcUiResult *res)
     char path[200];
     char title[BOOT_NAME_MAX + 1];
     int entry = -1;
-    if (ctx == HCX_MENU) {
+    if (ctx != HCX_BROWSE) {
         if (v.sel < 0 || v.sel >= cfg().n) {
             return;
         }
@@ -1120,7 +1120,7 @@ void cfgov_open(int ctx, HcUiResult *res)
             *dot = 0;
         }
     }
-    if (hc_cfgov_open(path, title, entry, ctx != HCX_MENU)) {
+    if (hc_cfgov_open(path, title, entry, ctx == HCX_BROWSE)) {
         hc_ui_cfgov_draw(true);
         res->redraw = true;
         g_changed = true;
@@ -1485,7 +1485,11 @@ void hc_ui_input(int k, HcUiResult *res)
     }
     if (act == HCA_CONFIG_LIST && ctx == HCX_BROWSE && hc_nav().bsel < hc_nav().bn && hc_nav().bl[hc_nav().bsel].dir) {
         act = HCA_BROWSE_OPEN;              // GitHub #90 (T219): RIGHT on a folder goes in, as RETURN does; ".." goes up like RETURN
-    } else if (act == HCA_CONFIG_LIST && (ctx == HCX_MENU || ctx == HCX_BROWSE)) {
+    } else if (act == HCA_CONFIG_LIST && (ctx == HCX_MENU || ctx == HCX_BROWSE || ctx == HCX_EDIT)) {
+        if (ctx == HCX_EDIT) {              // #534: any key ends an armed DEL and the editor's note
+            hc_arm_take_row();
+            hc_note_clear();
+        }
         cfgov_open(ctx, res);
         return;
     }
@@ -1725,13 +1729,6 @@ void hc_ui_input(int k, HcUiResult *res)
             }
         } else if (act == HCA_ENTRY_DEFAULT && v.sel < cfg().n) {
             hc_ui_cfg_after(hc_entry_default(v.sel));
-        } else if ((act == HCA_ENTRY_DEFCFG_PREV || act == HCA_ENTRY_DEFCFG_NEXT) && v.sel < cfg().n) {
-            char nx[CONFIG_NAME_MAX + 1];
-            if (!hc_cfgov_cycle(cfg().e[v.sel].path, cfg().e[v.sel].defcfg, act == HCA_ENTRY_DEFCFG_PREV ? -1 : +1, nx, sizeof(nx))) {
-                hc_ui_note("This core has no configs.", HCT_MUTED);
-            } else {
-                hc_ui_cfg_after(hc_entry_defcfg(v.sel, nx));
-            }
         } else if (act == HCA_ENTRY_REMOVE && v.sel < cfg().n) {
             if (armed == v.sel) {
                 if (hc_arm_yes()) {

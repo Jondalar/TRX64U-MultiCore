@@ -698,12 +698,6 @@ int main(int argc, char **argv)
         CHECK(hc_est(0) == ES_OK);
     }
     CHECK(hc_cfgov_exists("/Usb0/fw/fw121.ue2", "@good.txp") && !hc_cfgov_exists("/Usb0/fw/fw121.ue2", "@fits130.txp") && !hc_cfgov_exists("/Usb0/fw/fw121.ue2", "good"));
-    // F5 steps the default through none / the patches that fit, wrapping
-    char nx[40];
-    CHECK(hc_cfgov_cycle("/Usb0/fw/fw121.ue2", "", +1, nx, sizeof(nx)) && !strcmp(nx, "@good.txp"));
-    CHECK(hc_cfgov_cycle("/Usb0/fw/fw121.ue2", "@good.txp", +1, nx, sizeof(nx)) && !strcmp(nx, "@good_p12.txp"));
-    CHECK(hc_cfgov_cycle("/Usb0/fw/fw121.ue2", "@good_p12.txp", +1, nx, sizeof(nx)) && nx[0] == 0);
-    CHECK(!hc_cfgov_cycle("/Usb0/fw/fw130.ue2", "", +1, nx, sizeof(nx)) || !strcmp(nx, "@fits130.txp"));
     // the badge of a foreign firmware counts its patches
     char bd[24];
     hc_cfgov_badge_fw(2, bd, sizeof(bd)); CHECK(!strcmp(bd, "2 patches"));

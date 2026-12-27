@@ -56,7 +56,7 @@ enum HcCtx {
     X(PICTURE_STEP, "picture.step") X(PICTURE_KEEP, "picture.keep") X(PICTURE_REVERT, "picture.revert") X(PM_APPLY, "picture.apply") \
     X(CURSOR_UP, "cursor.up") X(CURSOR_DOWN, "cursor.down") X(LIST_PAGE_DOWN, "list.page_down") X(LIST_PAGE_UP, "list.page_up") X(LIST_JUMP_DOWN, "list.jump_down") X(LIST_JUMP_UP, "list.jump_up") X(LIST_FIRST, "list.first") X(BACK, "back") \
     X(ENTRY_START, "entry.start") X(ENTRY_RECHECK, "entry.recheck") X(SETLOC_PICK1, "setloc.pick1") X(SETLOC_PICK2, "setloc.pick2") X(ENTRY_MOVE_UP, "entry.move_up") X(ENTRY_MOVE_DOWN, "entry.move_down") \
-    X(ENTRY_DEFAULT, "entry.default") X(ENTRY_REMOVE, "entry.remove") X(ENTRY_RENAME, "entry.rename") X(ENTRY_DEFCFG_PREV, "entry.config_prev") X(ENTRY_DEFCFG_NEXT, "entry.config_next") \
+    X(ENTRY_DEFAULT, "entry.default") X(ENTRY_REMOVE, "entry.remove") X(ENTRY_RENAME, "entry.rename") \
     X(BROWSE_OPEN, "browse.open") X(BROWSE_ENTER, "browse.enter") X(BROWSE_UP, "browse.up") \
     X(BROWSE_ADD, "browse.add") X(BROWSE_START, "browse.start") X(BROWSE_COPY, "browse.copy") X(BROWSE_MOVE, "browse.move") X(BROWSE_DELETE, "browse.delete") \
     X(BROWSE_CONVERT, "browse.convert") X(BROWSE_RESTORE, "browse.restore") X(BROWSE_UPDATE, "browse.update") X(BROWSE_FORMAT, "browse.format") X(BROWSE_UNZIP, "browse.unzip") X(BROWSE_MCFOLDER, "browse.mcfolder") \

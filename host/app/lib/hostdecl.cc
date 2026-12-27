@@ -45,8 +45,6 @@ const HAction ACTIONS[] = {
     KEYS("entry.move_down", "Move down", HVW_EDIT, "entry", HAF_ROW, 0, -1, "the editor"),
     KEYS("entry.default", "Make auto", HVW_EDIT, "entry", HAF_ROW, 0, -1, "the editor"),
     KEYS("entry.remove", "Remove from the menu", HVW_EDIT, "entry", HAF_ROW | HAF_DESTRUCTIVE, "Remove this entry from the boot menu?", -1, "the editor: the screen arms with DEL and removes with the second DEL"),
-    KEYS("entry.config_prev", "Auto config, previous", HVW_EDIT, "entry", HAF_ROW, 0, -1, "the editor: none / the core's configs, backwards"),
-    KEYS("entry.config_next", "Auto config, next", HVW_EDIT, "entry", HAF_ROW, 0, -1, "the editor: none / the core's configs, forwards"),
     KEYS("entry.rename", "Rename", HVW_EDIT, "entry", HAF_ROW | HAF_FLOW | HAF_TEXT, 0, -1, "the editor: opens the name field; `value` is the new name"),
     // ---- the File Browser (F3) ---------------------------------------------------------------------------------------------------------
     KEYS("browse.open", "Open", HVW_BROWSE, "file", HAF_ROW | HAF_FLOW, 0, -1, "a folder opens; in the pick modes RETURN is the pick"),
@@ -200,7 +198,7 @@ const HPage PAGES[] = {
 };
 
 const char *const ROW_ENTRY[] = { "entry.start", "config.list", "entry.recheck", 0 };
-const char *const ROW_EDIT[] = { "entry.move_up", "entry.move_down", "entry.default", "entry.config_prev", "entry.config_next", "entry.rename", "entry.remove", 0 };
+const char *const ROW_EDIT[] = { "entry.move_up", "entry.move_down", "entry.default", "entry.rename", "entry.remove", 0 };
 const char *const ROW_FILE[] = { "browse.open", "browse.add", "browse.start", "browse.copy", "browse.move", "browse.delete", "browse.convert", "browse.restore",
                                  "browse.update", "browse.unzip", "browse.mcfolder", "browse.format", 0 };
 

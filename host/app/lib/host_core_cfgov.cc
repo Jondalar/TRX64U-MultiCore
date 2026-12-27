@@ -518,45 +518,6 @@ bool hc_cfgov_exists(const char *cor_path, const char *name)
     return read_list(cor_path, d, sizeof(d), &l) && configlist_find(&l, name) >= 0;
 }
 
-bool hc_cfgov_cycle(const char *cor_path, const char *cur, int dir, char *out, int cap)
-{
-    static ConfigList l;
-    char d[200];
-    out[0] = 0;
-    read_list(cor_path, d, sizeof(d), &l);
-    HcPatchRow pr[HC_TXP_ROWS];
-    const int np = hc_entry_patches(hc_in_menu(cor_path), pr, HC_TXP_ROWS);
-    int usable[HC_TXP_ROWS], nu = 0;                                 // T271: the patches that fit step too; a greyed one cannot be the default
-    for (int k = 0; k < np; k++) {
-        if (!pr[k].grey) {
-            usable[nu++] = pr[k].reg;
-        }
-    }
-    if (l.n + nu == 0) {
-        return false;
-    }
-    int at = 0;                                                      // 0 = none; a default whose file is gone reads as none
-    if (cur && cur[0]) {
-        const int ci = configlist_find(&l, cur);
-        if (ci >= 0) {
-            at = ci + 1;
-        } else if (hc_txp_defcfg(cur)) {
-            for (int k = 0; k < nu; k++) {
-                if (!strcasecmp(hc_txp(usable[k]).file, hc_txp_defcfg_file(cur))) {
-                    at = l.n + k + 1;
-                }
-            }
-        }
-    }
-    at = (at + dir + l.n + nu + 1) % (l.n + nu + 1);
-    if (at > 0 && at <= l.n) {
-        snprintf(out, (size_t)cap, "%s", l.name[at - 1]);
-    } else if (at > l.n) {
-        snprintf(out, (size_t)cap, "@%s", hc_txp(usable[at - l.n - 1]).file);
-    }
-    return true;
-}
-
 void hc_cfgov_badge_fw(int n, char *out, int cap)
 {
     if (n <= 0) {

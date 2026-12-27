@@ -197,7 +197,7 @@ static const HcKey KEYMAP[] = {
     K(HCX_BROWSE_ASK_REG, KEY_RETURN, BROWSE_REPLACE), LET(HCX_BROWSE_ASK_REG, 'y', BROWSE_REPLACE), K(HCX_BROWSE_ASK_REG, HC_KEY_ANY, BROWSE_REPLACE_CANCEL),
     // F7
     K(HCX_EDIT, KEY_UP, CURSOR_UP), K(HCX_EDIT, KEY_DOWN, CURSOR_DOWN), K(HCX_EDIT, '+', ENTRY_MOVE_UP), K(HCX_EDIT, '=', ENTRY_MOVE_UP), K(HCX_EDIT, '-', ENTRY_MOVE_DOWN),
-    LET(HCX_EDIT, 'a', ENTRY_DEFAULT), K(HCX_EDIT, KEY_DELETE, ENTRY_REMOVE), K(HCX_EDIT, KEY_BACK, ENTRY_REMOVE), LET(HCX_EDIT, 'c', ENTRY_RENAME), K(HCX_EDIT, KEY_LEFT, ENTRY_DEFCFG_PREV), K(HCX_EDIT, KEY_RIGHT, ENTRY_DEFCFG_NEXT),
+    LET(HCX_EDIT, 'a', ENTRY_DEFAULT), K(HCX_EDIT, KEY_DELETE, ENTRY_REMOVE), K(HCX_EDIT, KEY_BACK, ENTRY_REMOVE), LET(HCX_EDIT, 'c', ENTRY_RENAME), K(HCX_EDIT, KEY_RIGHT, CONFIG_LIST),   // #534: the same list as on F1
     // F8
     K(HCX_SET, KEY_UP, CURSOR_UP), K(HCX_SET, KEY_DOWN, CURSOR_DOWN), K(HCX_SET, KEY_LEFT, SET_DEC), K(HCX_SET, KEY_RIGHT, SET_INC), K(HCX_SET, KEY_RETURN, SET_ACTIVATE),
     K(HCX_SET, KEY_SPACE, SET_INC),
@@ -397,9 +397,9 @@ static const Seg F_BR_INSPECT[] = { SEL, S1("% open folder", BROWSE_ENTER), S1("
 static const Seg F_BR_CFW[] = { SEL, S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% package", BROWSE_CONVERT), S1("% restore", BROWSE_RESTORE),
                                 S1("% copy", BROWSE_COPY), S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
 static const Seg F_EDIT[] = { SEL, S2("%/% move", ENTRY_MOVE_UP, ENTRY_MOVE_DOWN), S1("% auto", ENTRY_DEFAULT), S1("% rename", ENTRY_RENAME),
-                              S2("%/% config of this core", ENTRY_DEFCFG_PREV, ENTRY_DEFCFG_NEXT), S1("% twice removes", ENTRY_REMOVE) };
+                              S1("% configs", CONFIG_LIST), S1("% twice removes", ENTRY_REMOVE) };
 static const Seg F_EDIT_PLAIN[] = { SEL, S2("%/% move", ENTRY_MOVE_UP, ENTRY_MOVE_DOWN), S1("% auto", ENTRY_DEFAULT), S1("% rename", ENTRY_RENAME),
-                                    S1("% twice removes", ENTRY_REMOVE) };   // the same without "config of this core", for a selected row that has none
+                                    S1("% twice removes", ENTRY_REMOVE) };   // the same without "configs", for a foreign firmware
 static const Seg F_DOWNLOAD[] = { SEL, S2("% or % install or update", DL_INSTALL, DL_KEY_INSTALL), S1("% download", DL_DOWNLOAD), S1("% remove", DL_REMOVE),
                                   S1("% update all", DL_ALL), S1("% read again", DL_READ), PIC };   // T328 D15, D16, D21: U only while a row is marked update (else HCF_DL_NOU); V as in UI-1
 static const Seg F_DL_NOU[] = { SEL, S2("% or % install or update", DL_INSTALL, DL_KEY_INSTALL), S1("% download", DL_DOWNLOAD), S1("% remove", DL_REMOVE),

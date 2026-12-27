@@ -287,7 +287,7 @@ about 550 of the 576 lines, so all 540 fit), **480p** (640 x 480) and **800 x 60
 
 *Figure 4-8. RIGHT on the VIC-20 entry opens its configs. The second row, a config, is selected: the footer shows A, R and DEL. The list ends with the row `Boot safe graphics mode` (4.11.5).*
 
-4.11.3 The Edit menu shows the auto config (7.1.3) and sets it with **LEFT** and **RIGHT** (7.2).
+4.11.3 The Edit menu shows the auto config (7.1.3); **RIGHT** opens the same list there (7.2).
 
 4.11.4 A core with an auto config always starts with it: at power-on with the boot behaviour `Auto`, and with **RETURN** on its row (and from the web page and the service when no config is named). The boot behaviour `Last` starts the core with the config it was started with, `No config` included. The core that is started last and its config are stored in `boot.cfg` (`last=`; 8.9).
 

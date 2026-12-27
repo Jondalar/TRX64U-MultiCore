@@ -2006,13 +2006,11 @@ static void scenarios_t198(const char *out)
         CHECK(strstr(ed, "\ncfgbadge 2|1 config\n") != NULL);                       // 1 config: singular
         CHECK(strstr(ed, "\ncfgbadge 1|") == NULL);                                  // a core without configs: no badge (D9)
     }
-    // the F5 foot offers LEFT/RIGHT config only on a row whose core has configs (row 0: 4, row 1: none)
-    CHECK(strstr(hostui_test_foot(), "LEFT/RIGHT config of this core") != NULL);
+    // #534: the F7 foot offers the config list on a row with configs and on one without (as F1 does)
+    CHECK(strstr(hostui_test_foot(), "RIGHT configs") != NULL);
     hostui_test_key(KEY_DOWN);
-    CHECK(strstr(hostui_test_foot(), "LEFT/RIGHT") == NULL && strstr(hostui_test_foot(), "DEL twice removes") != NULL);
-    CHECK(strstr(dump(), "LEFT/RIGHT config of this core") == NULL);
+    CHECK(strstr(hostui_test_foot(), "RIGHT configs") != NULL && strstr(hostui_test_foot(), "DEL twice removes") != NULL);
     hostui_test_key(KEY_UP);
-    CHECK(strstr(hostui_test_foot(), "LEFT/RIGHT config of this core") != NULL);
     {   // T209 D13/D14: "auto" in the words; the editor's status line says the selected row's state word, coloured like the boot menu
         HcEntryRow sr;
         char nt[200];
@@ -2224,15 +2222,25 @@ static void scenarios_t198(const char *out)
     snprintf(p, sizeof(p), "%s/t198_overlay_browse_1080.png", out); png(p, 2);
     hostui_test_key(KEY_ESCAPE);
     CHECK(!hc_cfgov_is_open());
-    // F5 (D13): a "Default config" row for the selected entry; LEFT/RIGHT step none / the core's configs
+    // #534: RIGHT on F7 opens the same list as on F1; A in it sets the auto config, LEFT goes back to the editor
     hostui_test_key(KEY_F7);
     for (int i = 0; i < 4; i++) hostui_test_key(KEY_UP);                 // the first entry, the Amiga
     CHECK(!hc_cfg().e[0].defcfg[0]);
     hostui_test_key(KEY_RIGHT);
-    CHECK(hc_cfg().e[0].defcfg[0] != 0);              // stepped from "none" to the first config of the core
+    CHECK(hc_cfgov_is_open() && hc_cfgov().entry == 0 && !hc_cfgov().browse && hc_cfgov().cur == 0);
+    snprintf(p, sizeof(p), "%s/t534_edit_overlay_480.png", out); png(p, 1);
+    hostui_test_key(KEY_DOWN);
+    hostui_test_key('a');
+    CHECK(hc_cfg().e[0].defcfg[0] != 0);
     hostui_test_key(KEY_LEFT);
-    CHECK(!hc_cfg().e[0].defcfg[0]);                                     // ... and back to none
+    CHECK(!hc_cfgov_is_open() && strstr(dump(), "view=3 ") != NULL);
+    hostui_test_key(KEY_DELETE);                                          // an armed DEL ends with RIGHT: the next DEL arms again, nothing is removed
+    const int n_before = hc_cfg().n;
     hostui_test_key(KEY_RIGHT);
+    hostui_test_key(KEY_LEFT);
+    hostui_test_key(KEY_DELETE);
+    CHECK(hc_cfg().n == n_before);
+    hostui_test_key(KEY_UP);
     snprintf(p, sizeof(p), "%s/t198_edit_defcfg_480.png", out); png(p, 1);
     snprintf(p, sizeof(p), "%s/t198_edit_defcfg_1080.png", out); png(p, 2);
     {   // T290 D10: the boot menu's status line names the auto config that RETURN starts the selected entry with; none, no suffix

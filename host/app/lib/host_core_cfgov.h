@@ -77,12 +77,9 @@ void hc_cfgov_created(const char *name);
 struct HcWifiPick;
 void hc_cfgov_pick(HcWifiPick *p);
 
-// F5 (D13): the entry's default config stepped through [none, config 1..n] (dir -1/+1, wrapping); `cur` is the present value. Writes the step to `out` ("" = none).
-// False when the core has no configs.
 // T360: the page's list of the configs of a core, stateless (the overlay's own state is not touched): false when the path has no core folder. `dir` is the core folder.
 bool hc_cfgov_names(const char *cor_path, ConfigList *l, char *dir, int dcap);
 bool hc_cfgov_exists(const char *cor_path, const char *name);   // T198 S13: the core has a config of that name (configs/ or the legacy media/)
-bool hc_cfgov_cycle(const char *cor_path, const char *cur, int dir, char *out, int cap);
 
 // The text of the badge on a core row: "" for none, else "3 configs" / "1 config"; a foreign firmware's count is patches only ("2 patches").
 void hc_cfgov_badge_fw(int n, char *out, int cap);

@@ -253,12 +253,6 @@ int main(int argc, char **argv)
     for (int i = 0; i < 9; i++) hc_cfgov_move(-1);
     CHECK(hc_cfgov_delete() == 0 && hc_cfgov().l.n == 4);                            // No config is not a config
 
-    // F5 (D13): the default config steps through none / the core's configs, wrapping
-    char nx[40];
-    CHECK(hc_cfgov_cycle("/SD/cores/amiga.cor", "", +1, nx, sizeof(nx)) && !strcmp(nx, "alpha"));
-    CHECK(hc_cfgov_cycle("/SD/cores/amiga.cor", "Zed", +1, nx, sizeof(nx)) && nx[0] == 0);
-    CHECK(hc_cfgov_cycle("/SD/cores/amiga.cor", "", -1, nx, sizeof(nx)) && !strcmp(nx, "Zed"));
-    CHECK(!hc_cfgov_cycle("/SD/cores/vic.cor", "", +1, nx, sizeof(nx)));
     CHECK(hc_entry_defcfg(1, "x/y") == HCR_REFUSED && hc_entry_defcfg(1, "Zed") == HCR_OK && !strcmp(hc_cfg().e[1].defcfg, "Zed"));
 
     // the entry survives a move and the next parse (an older host would read the line without the field)
