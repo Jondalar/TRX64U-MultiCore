@@ -7,12 +7,12 @@ occasion = ["update"]
 type = "info"
 title = "What is new"
 text = [
-  "The host was updated. This page and the next show what changes for you.",
+  "The host was updated to 0.4.0.",
   "",
-  "System in F8 is the default System Mode of every core that has no value of its own.",
-  "A host set to NTSC 60 Hz makes the C128 and the C64 with SuperCPU NTSC machines.",
-  "",
-  "F8 > Setup now shows the real menu: the core folders, the ROMs and the boot menu.",
+  "The host has a web page now: open the address of the board in a browser and allow it here.",
+  "F5 offers the firmware of Commodore and Gideon.",
+  "F8 can check all cores at once, import ROMs from a folder and move the MultiCore folder.",
+  "The board stays off when you plug in its power supply, if you have set it so.",
 ]
 
 [[step]]
@@ -27,10 +27,10 @@ text = [
 type = "info"
 title = "Done"
 text = [
-  "The update is done. This update changed:",
+  "The update is done. New in this version:",
 ]
 rows = [
-  "System | the default System Mode of every core without its own value",
-  "C128, C64 with SuperCPU | NTSC machines when the host is set to NTSC 60 Hz",
-  "F8 > Setup | shows the real menu: core folders, ROMs, boot menu",
+  "Web page | the address is at the top right; the first time a key at the board allows it",
+  "F5 | the firmware of Commodore and Gideon as an entry of the boot menu",
+  "F8 | Check all cores, Import ROMs, MultiCore folder",
 ]

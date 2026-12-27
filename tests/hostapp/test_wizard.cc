@@ -129,7 +129,7 @@ int main(int argc, char **argv)
     {   // T299 S3: the built-in update flow: what is new, the ROM page, Done
         wz_flow_builtin(WZO_UPDATE, &fl);
         CHECK(fl.n == 3 && fl.occ == WZO_UPDATE && fl.step[0].type == WZT_INFO && fl.step[1].type == WZT_ROMS && !strcmp(fl.step[2].title, "Done"));
-        CHECK(strstr(fl.step[1].text, "$romcount") && !strstr(fl.step[1].text, "may") && fl.step[2].rows[0] && strstr(fl.step[2].rows, "System"));   // items 2, 6: the count leads, the Done page lists what the update changed
+        CHECK(strstr(fl.step[1].text, "$romcount") && !strstr(fl.step[1].text, "may") && fl.step[2].rows[0] && strstr(fl.step[2].rows, "Web page"));   // items 2, 6: the count leads, the Done page lists what the update changed
         printf("T299 S3 update flow: %d steps, \"%s\", \"%s\", \"%s\"\n", fl.n, fl.step[0].title, fl.step[1].title, fl.step[2].title);
     }
     {   // T299 D13: the built-in tours, one per file, each within the limits; their steps take the tour's title
