@@ -79,6 +79,8 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
 - **D16** (Alex, 2026-12-27, on the drawings of all nine steps, translated: "it is only a mock ... if you can show the room too, gladly"): the mock-up is the model for the look, not for
   every letter; each medium is offered with its free room. The nine steps: medium, settings, power on, cores, ready (summary, warranty, Cancel selected), saving the firmware, copying the
   cores, writing the flash, installed. A step that does not apply is not shown and not counted. No welcome page: the first question is the first page; D12's advice stands on the summary.
+- **D17 (Alex, 2026-12-27, translated: "I want to change the design anyway, so why go on testing the installer?"):** Alex changes the design again, perhaps with a font of its own (256 characters of 8 x 8,
+  in the hires text mode with 16 colours or in the multicolour text mode, where a character of colour 0-7 stays hires). The emulator round and the figures of the manual come once, after it.
 - **D13 Where things live** (Alex, 2026-12-24): the installer asks "Where do you want MultiCore to be installed?" (SD or a USB medium) and "Where shall the settings
   reside?" with two answers: "Flash (/Flash/trx)" and "MultiCore folder (KINGSTON)", the medium just chosen (Alex: "better would be", translated). The first replaces the question for the medium of backup and cores; with the second there are four questions at most (changes
   D2). The settings are MultiCore's own; those of the stock firmware stay untouched (D3). Only media that are there are offered, each by its name with its free space ("SANDISK  USB stick  7.9 GB free";
