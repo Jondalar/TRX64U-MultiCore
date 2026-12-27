@@ -30,7 +30,7 @@ text = [
   "The update is done. New in this version:",
 ]
 rows = [
-  "Web page | the address is at the top right; the first time a key at the board allows it",
+  "Web page | open the address at the top right in a browser",
   "F5 | the firmware of Commodore and Gideon as an entry of the boot menu",
   "F8 | Check all cores, Import ROMs, MultiCore folder",
 ]

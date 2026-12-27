@@ -105,7 +105,7 @@
 "  \"The update is done. New in this version:\",\n"
 "]\n"
 "rows = [\n"
-"  \"Web page | the address is at the top right; the first time a key at the board allows it\",\n"
+"  \"Web page | open the address at the top right in a browser\",\n"
 "  \"F5 | the firmware of Commodore and Gideon as an entry of the boot menu\",\n"
 "  \"F8 | Check all cores, Import ROMs, MultiCore folder\",\n"
 "]\n"
