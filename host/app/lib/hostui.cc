@@ -4480,6 +4480,9 @@ static int ww_entry_vis(void *) { return wifi_entry_vis(); }
 static bool ww_list_up(void *) { return wl_root && !lv_obj_has_flag(wl_root, LV_OBJ_FLAG_HIDDEN); }
 static void ww_draw_pick(void *, const HcWifiPick &p, bool fresh)
 {
+    if (fresh && fm.root && fm.up) {                          // T358: a list after a page of the same flow (the bar of the move, then "Keep the old copy"): the page lies over the list
+        fm_close();
+    }
     wifi_pick_show(p, fresh);
     trx_lv_handler();
 }

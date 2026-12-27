@@ -257,7 +257,11 @@ async function refresh() {
       else if (!entry(S.sel)) S.sel = S.menu.def && entry(S.menu.def) ? S.menu.def : S.menu.entries[0]?.id || ''
     }
     if (S.tab === 'F1' || S.tab === 'F7') S.reg = await get('/v1/web/registry').catch(e => ({ error: true, why: e.why }))
-    if (S.tab === 'F5') { S.reg = await get('/v1/web/registry').catch(e => ({ error: true, why: e.why })); poll() }
+    if (S.tab === 'F5') {
+      const old = S.reg, r = await get('/v1/web/registry').catch(e => ({ error: true, why: e.why }))
+      S.reg = r.state === 'list' && !r.rows ? { ...old, state: old?.rows ? 'list' : 'reading', busy: r.busy, note: r.note } : r      // while the board installs it sends no rows: the last ones stay
+      poll()
+    }
     if (S.tab === 'F8') {
       S.set = await get('/v1/web/settings')
     }
@@ -550,7 +554,10 @@ async function romDrop(files) {                                     // ROM files
   const vol = S.vols?.find(v => !/flash/i.test(v.name))?.path || (S.vols = (await get('/v1/web/fs/volumes').catch(() => ({}))).volumes)?.find(v => !/flash/i.test(v.name))?.path
   if (!vol) return toast('Put an SD card or a USB stick into the board first.')
   try {
-    await op('web.sys.romdrop', { path: vol })
+    for (let t = 0; ; t++) {                                       // the page Cores and ROMs may still be reading: wait for it
+      try { await op('web.sys.romdrop', { path: vol }); break } catch (e) { if (t > 40 || !/busy/.test(e.why)) throw e }
+      await new Promise(ok => setTimeout(ok, 1000))
+    }
     let i = 0
     for (const f of files) { toast('Sending ' + ++i + ' of ' + files.length + ': ' + f.name); await upload(vol + '/rom-import/' + f.name, f, null, {}, true) }
   } catch (e) { return fail(e) }

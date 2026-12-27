@@ -54,7 +54,7 @@ An option changes in its row. Only the rows `Ethernet`, `WiFi`, `Picture`, `Setu
 | 3 | `Application slot` | `<n> clusters (<n x 4> KiB)`; LEFT and RIGHT step by 64 clusters, from 256 to 1024 | 512 clusters | 8.16.5 |
 | 3 | `Protect Flash from updates` | `on`, `off`. The row exists only in a build with the flash lock | `off` | 8.5 |
 | 3 | `Backup while compacting` | `DDR2` or the name of the medium (`SD card`, `USB stick`); every change key toggles it | `DDR2` | 8.16.5 |
-| 3 | `MultiCore folder` | where the cores are and where the settings are; **RETURN** opens the list | - | 8.20 |
+| 3 | `MultiCore folder` | where the cores are, with `+ settings` when the settings are in that folder, too; **RETURN** opens the list | - | 8.20 |
 | 3 | `Free lost clusters` | none; says at once when there is nothing to free | none | 8.16.6 |
 | 3 | `Compact` | none; asks first, or says at once when there is nothing to compact | none | 8.16.7 |
 | 3 | `Delete the core copy` | none; asks first; the row is shown only when a core copy is on the drive | none | 8.16.8 |

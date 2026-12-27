@@ -1294,7 +1294,7 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
     case SK_MCFOLDER:
         name = hc_set_name(SK_MCFOLDER);
         hc_move_row(v, sizeof(v));
-        help = "RETURN moves the cores with their ROMs and saves to another medium or folder, or the settings between the flash and that folder. It asks first; the board restarts at the end.";
+        help = "RETURN moves the cores with their ROMs and saves to another medium or folder, or the settings between the flash and that folder (\"+ settings\": they are in the folder). It asks first; the board restarts at the end.";
         break;
     case SK_SETUP:
         name = hc_set_name(SK_SETUP);

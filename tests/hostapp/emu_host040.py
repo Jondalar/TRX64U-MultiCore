@@ -657,11 +657,20 @@ def f_moves(scr, page, fl0, im):
         b.e.keys("down")
     b.pic("f3-h-folder", True)
     if b.pw:
+        b.e.keys("h")
+        b.e.upto(["RETURN starts", "cannot be used"], 60)
+        b.e.keys("larrow")                                              # no; the same from the page, where the folder is open
+        time.sleep(2)
+        b.pw.click("A", "[data-file='TRX64'] [data-a='cd']")
+        time.sleep(4)
+        b.pic("f3-page-use", True)
         row("T358 S15 the page has the button Use as MultiCore folder", "Use as MultiCore folder" in b.pw.text("A"), "")
-    b.e.keys("h")
+        b.pw.click("A", "[data-a='mcuse']")
+    else:
+        b.e.keys("h")
     t = b.e.upto(["RETURN starts", "cannot be used"], 60)
     b.pic("mc-use-question", True)
-    row(s + "S15 H on /SD/Part2/TRX64 asks", "Use this folder" in t, t[:400])
+    row(s + "S15 H on /SD/Part2/TRX64 (with the page: its button) asks", "Use this folder" in t, t[:400])
     t = until_end(b, False, "mc-use")
     b.end()
     b = Board("deep2", scr, f, med(o))

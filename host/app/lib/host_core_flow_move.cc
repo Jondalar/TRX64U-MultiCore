@@ -424,7 +424,7 @@ plan:
         }
         rline = n + 1 < 5 ? 5 : n + 1 < HC_PAGE_LINES ? n + 1 : HC_PAGE_LINES - 1;
     }
-    restart.begin(env, pg, rline, "from there");
+    restart.begin(env, pg, rline, "from there", "");
     HJ_SUB(restart);
     say(HCT_WARN, "MultiCore folder", "Switch the power off and on. The settings are read again then.", "");      // no way back into the menu: a setting saved now would go to the old place
     for (;;) {
@@ -460,7 +460,7 @@ static void row_now(char *out, int n)
     char w[SETLOC_VOL_MAX + 20];
     const size_t l = strlen(p[0].folder);
     snprintf(w, sizeof(w), "%s%s%s", p[0].vol, l > 14 ? "/..." : "", l > 14 ? p[0].folder + l - 11 : p[0].folder);
-    snprintf(out, (size_t)n, "%s%s, settings: %s", w, k > 1 ? " ..." : "", setloc_medium() == SETM_FLASH ? "Flash" : "folder");
+    snprintf(out, (size_t)n, "%s%s%s", w, k > 1 ? " ..." : "", setloc_medium() == SETM_FLASH ? "" : " + settings");
 }
 
 void hc_move_row(char *out, int n)

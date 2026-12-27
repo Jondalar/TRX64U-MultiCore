@@ -104,7 +104,11 @@ void bar_begin(const RcEntry &e, int k, int n)
 {
     memset((void *)&g_w, 0, sizeof(g_w));
     memset(&g_wv, 0, sizeof(g_wv));
-    snprintf(g_ptitle, sizeof(g_ptitle), "Downloading %s %s", e.name, e.version);
+    if (e.site[0]) {                                              // T374: a maker's firmware is downloaded, unpacked and made into a .cor: the line below names the step
+        snprintf(g_ptitle, sizeof(g_ptitle), "%s", e.name);
+    } else {
+        snprintf(g_ptitle, sizeof(g_ptitle), "Downloading %s %s", e.name, e.version);
+    }
     g_pdone = 0;
     g_ptotal = e.size;
     g_pk = k;
