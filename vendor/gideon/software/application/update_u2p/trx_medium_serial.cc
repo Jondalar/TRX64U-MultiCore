@@ -20,3 +20,24 @@ BlockDevice *fm_updater_drive_block(const char *drive)
     }
     return NULL;
 }
+
+// T351 D13: the name the medium gives itself ("SanDisk Ultra"), cut to n - 1; "" when there is none.
+void fm_updater_drive_label(const char *drive, char *out, int n)
+{
+    out[0] = 0;
+    CachedTreeNode *root = FileManager::getFileManager()->root;
+    for (int i = 0; root && i < root->children.get_elements(); i++) {
+        CachedTreeNode *c = root->children[i];
+        if (c && !strcasecmp(c->get_name(), drive)) {
+            const char *d = ((FileDevice *)c)->display_name;
+            int k = 0;
+            for (; d && d[k] && k < n - 1; k++) {
+                out[k] = d[k];
+            }
+            while (k > 0 && out[k - 1] == ' ') {
+                k--;
+            }
+            out[k] = 0;
+        }
+    }
+}

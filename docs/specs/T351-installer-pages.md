@@ -1,6 +1,6 @@
 # T351 — The installer talks to a person like a BBS: what happens, a few questions, a summary, one progress bar
 
-**Status:** PROPOSED (2026-12-22).
+**Status:** IN PROGRESS (2026-12-27: written, not built and not run yet, section 5).
 **Repo:** TRX64U-MultiCore — the first installer (`trx64host_update_<version>.ue2` / `.cfw`), `vendor/gideon/software/application/update_u2p/update_trx.cc`, its character set, `tests/updater`. No gateware, no `coreapp/` or `uicore/` code.
 **Number:** T351.
 **Origin:** Alex, 2026-12-22 (translated): "How much would we have to bend to open up the installer (ue2/cfw) too for 0.4.0? ... we could make a PETSCII TRX64 logo, ask a few parameters, something like: do you want to take your settings along? shall the running firmware be the default at boot? onto which device do you want to install? And that in 'nice' ... one should be able to play it through with the emulator." After the drafts: "Yes of course 0.4.0 ... and that even looks good already!" Issue #488.
@@ -98,7 +98,32 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
 
 ## §5 As built
 
-Nothing yet. Estimate from the study of 2026-12-22: 600 to 800 lines, and the texts the emulator runs wait for (about 16 in `emu_t135.sh`, four in `emu_t265_record.sh`).
+**State 2026-12-27: the code is written and read; it has not been compiled for the RISC-V and no scenario has been run.**
+
+Files:
+- `docs/specs/T351-installer.petmate` -> `tools/installer_screen.py` -> `update_u2p/trx_screen.h` (rows 0-17: logo, version line, frame of the bar) and
+  `target/u64ii/riscv/update_trx/chars.bin` (D6). `--check` compares, `--render` draws a page dump. The Makefile takes the `chars.bin` of its own folder before `roms/`, so the other applications
+  keep theirs.
+- The character set is `roms/chars.bin` with 24 shapes of ours, drawn by rule in the script: codes $14 to $1B (logo cell, edges and ends of the bar, check mark, full cell, dither) and $80 to $8F
+  (the tip of the bar, one shape for each pixel).
+- `update_u2p/trxpages.cc`: the page functions, no hardware; `tests/updater/pages_dump.cc` draws them on the Mac.
+- `update_u2p/update_trx.cc`: `plan_setup` (questions, nothing written) and `run_setup` (the work) replace `install_cores`; `update_or_restore` is the same for the update and the restore;
+  `write_firmware` holds the write, check and retry loop as it was (D5). The lines of the write and check functions go to `say()`: an error page shows the last one.
+- D11: `keep_old_app` before the first flash write; `old_app[]` lies in the image's `.bss` behind 0x03800000 and is 0x1E0000 bytes (the biggest application slot); the heap behind it ends at
+  0x04000000. `old_app_jump` copies it to the load address of its record (0x00030000 for Commodore and Gideon).
+
+Decisions made while building (by the session, not by Alex):
+- **B1** Cancel and Install stand in the row of the heading, not in the last row as in the mock-up: the summary needs all five rows below it (place, power on, D12's advice, two rows warranty).
+- **B2** The page of a failed flash step also offers "Try again", in both cases of D11.
+- **B3** No copy of the old firmware is kept when a MultiCore core started the installer: the flash then holds the host, and its application does not run on the bitstream of a core. The page offers
+  "Try again" and names the backup.
+- **B4** A medium with room for the backup but not for the cores is offered; the page of the cores then says that they do not fit.
+- **B5** Every refusal leads back to the menu; some switched the machine off before.
+- **B6** "Boot menu" is `direct=0` in `boot.cfg`. A `boot.state` of an earlier installation would win over it and is removed, a `menu.new` too.
+- **B7** The registry app and the network drives go to the flash drive also when no cores are copied: they belong to the host.
+- **B8** The test install of a test package (T53) keeps its line by line view: its report is a list for named testers.
+- **B9** The answers of the medium show the name of the volume and its room; the name the medium gives itself stands under the text at the left for the chosen one.
+- **B10** The pages show no version of the old firmware before the last page; the names of the drives are the ones of the file browser.
 
 ## §6 Drafts (2026-12-22; numbers made up; D8 not applied yet)
 
