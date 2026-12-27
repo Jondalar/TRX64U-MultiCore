@@ -7,7 +7,8 @@
   3. top-level `permissions: contents: read` (the only key)
   4. every `uses:` is a local path (./) or pinned by a full 40-hex commit SHA; docker:// needs a digest
   5. every container / service image carries @sha256:<64 hex>
-  6. no `runs-on` with self-hosted
+  6. every `runs-on` is a GitHub-hosted image (ubuntu-*, windows-*, macos-*), never self-hosted; the one exception (T278 D5) is job hz_vivado of matrix.yml, with exactly the
+     label expression of EXCEPTIONS and EVENT_GUARD in its `if:` (matrix.yml is called by pipeline.yml, which a fork's pull request starts)
   7. no name of a private repository (the Gitea side repository, the builder repository) anywhere under .github/
 
   tools/check_workflows.py [DIR]      (default: .github of the checkout)
@@ -21,6 +22,9 @@ RISKY = ("pull_request_target", "workflow_run", "issue_comment")
 PRIVATE_NAMES = re.compile(r"trx64u-multicore-private|trx64mc-builder\b", re.I)
 SHA40 = re.compile(r"^[0-9a-f]{40}$")
 DIGEST = re.compile(r"@sha256:[0-9a-f]{64}\b")
+HOSTED = re.compile(r"^(ubuntu|windows|macos)-[0-9a-z.-]+$")
+EXCEPTIONS = {("matrix.yml", "hz_vivado"): "${{ needs.hz_start.outputs.label }}"}
+EVENT_GUARD = "(github.event_name == 'push' || github.event_name == 'workflow_dispatch')"
 
 
 def triggers(doc):
@@ -91,6 +95,23 @@ def prerelease_guard(jid, job):
     return bad
 
 
+def runs_on_bad(name, jid, job):
+    ro = job.get("runs-on")
+    if ro is None:
+        return []
+    if "self-hosted" in str(ro).lower():
+        return ["%s: job %s runs-on self-hosted" % (name, jid)]
+    labels = ro if isinstance(ro, list) else [ro]
+    if (name, jid) in EXCEPTIONS:
+        if labels != [EXCEPTIONS[(name, jid)]]:
+            return ["%s: job %s: runs-on %r is not its listed exception" % (name, jid, ro)]
+        cond = str(job.get("if", ""))
+        if EVENT_GUARD not in cond or "pull_request" in cond:
+            return ["%s: job %s: a listed exception without %s alone in its if:" % (name, jid, EVENT_GUARD)]
+        return []
+    return ["%s: job %s: runs-on %r is no GitHub-hosted image" % (name, jid, x) for x in labels if not HOSTED.match(str(x))]
+
+
 def check_file(path):
     name, bad = os.path.basename(path), []
     text = open(path).read()
@@ -107,9 +128,7 @@ def check_file(path):
             continue
         if env_name(job) == "builds":
             bad += ["%s: %s" % (name, b) for b in prerelease_guard(jid, job)]
-        ro = job.get("runs-on")
-        if "self-hosted" in str(ro).lower():
-            bad.append("%s: job %s runs-on self-hosted" % (name, jid))
+        bad += runs_on_bad(name, jid, job)
         for img in images_of(job):
             if not DIGEST.search(img):
                 bad.append("%s: job %s: image %s has no @sha256 digest" % (name, jid, img))
@@ -179,6 +198,8 @@ def selftest():
         "image without digest": lambda s: s.replace("@sha256:" + "a" * 64, ":latest"),
         "image short digest": lambda s: s.replace("a" * 64, "a" * 63),
         "self-hosted": lambda s: s.replace("  a:\n    runs-on: ubuntu-latest", "  a:\n    runs-on: [self-hosted, linux]"),
+        "runs-on a custom label": lambda s: s.replace("  a:\n    runs-on: ubuntu-latest", "  a:\n    runs-on: [eph-1]"),
+        "runs-on an expression": lambda s: s.replace("  a:\n    runs-on: ubuntu-latest", "  a:\n    runs-on: ${{ inputs.r }}"),
         "private repository name": lambda s: s + "# TRX64U-MultiCore-private\n",
         "builder repository name": lambda s: s + "# trx64mc-builder\n",
     }
@@ -198,6 +219,16 @@ def selftest():
             open(w, "w").write(src)
             if not check_dir(td):
                 errs.append("%s: passed" % label)
+        m = os.path.join(wd, "matrix.yml")
+        hz = GOOD.replace("  a:\n    runs-on: ubuntu-latest", "  hz_vivado:\n    if: ${{ !cancelled() && %s }}\n    runs-on: ['%s']" % (EVENT_GUARD, EXCEPTIONS[("matrix.yml", "hz_vivado")]))
+        for label, src, ok in (("the listed exception", hz, True), ("the exception with self-hosted", hz.replace("label }}']", "label }}', self-hosted]"), False),
+                               ("the exception without the event guard", hz.replace(" && " + EVENT_GUARD, ""), False),
+                               ("the exception with a pull request", hz.replace("!cancelled()", "(!cancelled() || github.event_name == 'pull_request')"), False)):
+            open(w, "w").write(GOOD)
+            open(m, "w").write(src)
+            if bool(check_dir(td)) == ok or (not ok and src == hz):
+                errs.append("%s: %s" % (label, "refused: %s" % check_dir(td) if ok else "passed"))
+        os.unlink(m)
         open(w, "w").write(GOOD)
         open(os.path.join(td, "notes.md"), "w").write("see TRX64U-MultiCore-private\n")
         if not check_dir(td):
@@ -205,7 +236,7 @@ def selftest():
     for e in errs:
         print("selftest FAIL:", e)
     if not errs:
-        print("selftest ok (%d faults planted, one rule each, plus the clean file)" % (len(faults) + 1))
+        print("selftest ok (%d faults planted, one rule each, plus the clean file and the listed exception)" % (len(faults) + 4))
     return 1 if errs else 0
 
 

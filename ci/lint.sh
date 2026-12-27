@@ -213,6 +213,10 @@ check "pre-release staging (T239.1 D1, D42)" ci/test_prerelease.sh
 check "import entries (T239.1 D43)" python3 -W ignore ci/test_imports.py
 # T239.1 D13, D19, D1: the work order, the bitstream fetch and the pre-release publication, each against a fake builds repository (ci/fakegh.py, no network)
 check "work order (T239.1 D13, S15)" python3 -W ignore ci/test_order.py
+check "publish the bitstreams (T278 D6)" python3 -W ignore ci/test_publish_bits.py
+check "Vivado on Hetzner, dry run (T278)" ci/ephemeral/test_dryrun.sh
+# the server computes its keys with the libraries of the image the dispatcher's keys come from
+check "one build image in matrix.yml and ci/ephemeral/codehash.sh (T278)" bash -c 'd="$(grep -h -o -E "trx64u-build@sha256:[0-9a-f]{64}" .github/workflows/matrix.yml ci/ephemeral/codehash.sh | sort -u)"; [ "$(printf "%s\n" "$d" | wc -l)" -eq 1 ] || { printf "%s\n" "$d"; exit 1; }'
 check "bitstream fetch (T239.1 D19)" python3 -W ignore ci/test_fetch_bits.py
 check "entry names once (T276 P2, S4)" python3 -W ignore ci/test_entry_names.py
 check "package taken over: the choice (T276 S2, S3)" python3 -W ignore ci/test_promote.py

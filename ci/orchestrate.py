@@ -255,8 +255,8 @@ def check():
             errs.append("pipeline.yml: top-level permissions contents: read is missing")
         if not (y.get("concurrency") or {}).get("group"):
             errs.append("pipeline.yml: no concurrency group (one per ref, D9)")
-        if list(jobs) != ["matrix"] or called_by(jobs, "matrix.yml") != ["matrix"]:
-            errs.append("pipeline.yml: the only job is `matrix`, calling matrix.yml (T239.5 D22); found %s" % list(jobs))
+        if list(jobs) != ["matrix", "vivado_server"] or called_by(jobs, "matrix.yml") != ["matrix"]:
+            errs.append("pipeline.yml: its jobs are `matrix`, calling matrix.yml (T239.5 D22), and the keeper `vivado_server` (T278 D3); found %s" % list(jobs))
     if not os.path.exists(mp):
         errs.append("no matrix.yml")
     else:

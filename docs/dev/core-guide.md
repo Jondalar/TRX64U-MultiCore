@@ -311,7 +311,7 @@ survive being stopped at any moment by an IPROG.
   `host/` and `cores/` in exactly one section. The section `host:` lists the files of the host's own build.
 - **Lanes**: `tools/core_toml.py lanes` prints `<id> large` for a core whose `cores/<id>/app/sdk.toml` `[app]` names `desc`. `ci/dispatch.py` builds
   the matrix. `ci/lane.sh core:<id>` runs the steps `unit`, `changed`, `compare`, `needs`, `build`, `fits`, `service`, `ui`, `api`, `package`,
-  `deliver`. `bits:<id>` runs `key`, `fetch`, `report`: the builder builds a missing key, and `ci/fetch_bits.sh` restores the bitstream. The stage
+  `deliver`. `bits:<id>` runs `key`, `fetch`, `report`: Vivado builds a missing key (on a rented Hetzner server, or on the builder with `VIVADO_HOST=builder`: T278), and `ci/fetch_bits.sh` restores the bitstream. The stage
   script of the flat build is `ci/bitstream_mono.sh`; its result is cached by the key.
 - **Pack and deliver**: step `package` runs `tools/pack_large_cor.sh` with `--sizes` (from the TOML B), `--heap` and the version of
   `ci/version.sh with`. Step `deliver` copies `cores/<id>/rtl/NOTICE` as `docs/NOTICE-<id>` and the SD folder that `[app] sd` names.

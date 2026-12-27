@@ -2,8 +2,9 @@ name: Pipeline
 
 # T239.5 D22 (Alex, 2026-11-26: "Away with the monolith."): this file is the trigger of the pipeline and nothing else - its one job calls the matrix
 # (.github/workflows/matrix.yml), which holds every job: the dispatcher (plan, work order), the approval, lint, the key tests, the app tests, the lanes, the sims, the
-# cor jobs, the package, the update files, the emulator tests and the pre-release (T239.5 §5 has the inventory). The file keeps its name because the builder serves the
-# runs of this workflow (its SRC_WORKFLOW_PATH): it reads the work order of the run and releases the environment `bitstreams` (T239.1 D11, D21).
+# cor jobs, the package, the update files, the emulator tests and the pre-release (T239.5 §5 has the inventory). The file keeps its name: the job-started hook of the
+# Hetzner server's runner takes only this workflow's jobs (T278), and the builder, when it is the host (VIVADO_HOST=builder), serves its runs (T239.1 D11, D21).
+# Beside the matrix, and not in it because the result and the pre-release never wait for it: the keeper of the Hetzner server (T278 D3).
 #
 # T239.1 D51 (Alex, 2026-11-22): tests run on the way into integration; a push to main or a v* tag runs no test (input tests false): it only builds, packs and publishes.
 # Pushes of this repository's branches run on `push`; a pull request from a fork runs on `pull_request` (a pull request from a branch of this repository is the push's
@@ -61,3 +62,33 @@ jobs:
     with:
       tests: ${{ !(github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))) }}
     secrets: inherit    # T261: BUILDS_TOKEN is a secret of the environment `builds`; a called workflow's job that names the environment reads it only when the caller inherits
+
+  # T278 D3 (TRX64-Ultimate's U27): the keeper of the repository's Vivado server on Hetzner. It holds the server this run took (and any whose holder run is over) until minute 55 of its
+  # paid hour, then deletes it when it is idle; a busy one stays until the next minute 55. A run without a Hetzner build ends it as soon as hz_start is skipped. It ends early when a newer
+  # run of the same ref waits in the concurrency queue and this run's result is there (the newer run's keeper adopts the server); ci/promote.py does not wait for it. The hourly sweep
+  # (vivado-sweep.yml) and the server's power-off cap are the net. Without the secrets there is no server, so nothing to keep.
+  vivado_server:
+    name: "Vivado server (Hetzner): kept to minute 55 of its paid hour, then deleted"
+    if: ${{ always() && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    continue-on-error: true      # an outage of Hetzner's API here must not turn a green run red (main and a tag take over only a green one); the sweep is the net
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Keep, then delete
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          EPH_APP_KEY: ${{ secrets.EPH_APP_KEY }}      # vivado_server.py mints an installation token (runner registrations) when it needs one
+          GH_READ_TOKEN: ${{ github.token }}
+          HOST: ${{ vars.VIVADO_HOST || 'hetzner' }}
+          REF: ${{ github.ref_name }}
+        run: |
+          if [ -z "$HCLOUD_TOKEN" ] || [ -z "$EPH_APP_KEY" ]; then echo "HCLOUD_TOKEN or EPH_APP_KEY is not set: no server can exist"; exit 0; fi
+          python3 -I ci/ephemeral/vivado_server.py keep --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
+            --ref "$REF" --host "$HOST" --event "$GITHUB_EVENT_NAME" --workflow pipeline.yml --final-job "matrix / Result (the matrix)"

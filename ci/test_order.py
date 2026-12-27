@@ -30,9 +30,10 @@ class OrderTest(unittest.TestCase):
     def tearDown(self):
         self.gh.stop()
 
-    def run_order(self, children=None, cors=None, plan=None, expect_rc=0, cores=None, host_bits=False, bits_t100=None):
+    def run_order(self, children=None, cors=None, plan=None, expect_rc=0, cores=None, host_bits=False, bits_t100=None, **extra):
         env = {"PATH": os.environ["PATH"], "PLAN_JSON_FILE": plan or self.plan, "WORK_ORDER_OUT": os.path.join(self.tmp, "wo.json"), "GITHUB_OUTPUT": os.path.join(self.tmp, "out"),
-               "ORDER_KEYS": self.keys, "ORDER_IMPORTS": self.imports, "MC_BUILDS_REPO": self.gh.repo, "BUILDS_API": self.gh.base, "ORDER_SHA": "a" * 40, "GH_TOKEN": "tok"}
+               "ORDER_KEYS": self.keys, "ORDER_IMPORTS": self.imports, "MC_BUILDS_REPO": self.gh.repo, "BUILDS_API": self.gh.base, "ORDER_SHA": "a" * 40, "GH_TOKEN": "tok",
+               "VIVADO_HOST": "builder", "EVENT": "push", "ORDER_TRUSTED": self.keys, "ORDER_PARITY": os.path.join(self.tmp, "parity.txt"), **extra}
         if children is not None:
             env["CHILDREN"] = json.dumps(children)
         if cores is not None:
@@ -50,7 +51,7 @@ class OrderTest(unittest.TestCase):
             return r
         lines = open(env["GITHUB_OUTPUT"]).read().split()
         self.outputs = dict(l.split("=", 1) for l in lines)
-        return json.load(open(env["WORK_ORDER_OUT"])), lines[0]
+        return json.load(open(env["WORK_ORDER_OUT"])), "missing=" + self.outputs["missing"]
 
     def test_all_missing_then_some_published(self):
         wo, out = self.run_order(children=["apptests", "package"])
@@ -136,6 +137,71 @@ class OrderTest(unittest.TestCase):
         self.gh.add_release("bit-imp-trx64u-0123456789abcdef", {"SHA256SUMS": b"x"})
         self.run_order(**kw)
         self.assertEqual(self.outputs["collect_missing"], "false")
+
+    # T278 D12: Vivado on Hetzner
+    HZ = {"VIVADO_HOST": "", "HAVE_EPH_APP_KEY": "true", "HAVE_HCLOUD_TOKEN": "true"}
+
+    def publish(self, *names):
+        for n in names:
+            self.gh.add_release("bit-" + n, {"SHA256SUMS": b"x"})
+
+    def test_hetzner_nothing_missing_needs_no_secret(self):                               # the releases while the builder is off and no secret is entered
+        self.publish(*NAMES)
+        wo, _ = self.run_order(children=["package"], cores=["diag"], host_bits=True, VIVADO_HOST="")
+        o = self.outputs
+        self.assertEqual((wo["entries"], o["vivado_host"], o["missing"], o["hz_server"], o["hz_publish"], o["hz_lanes"]), ([], "hetzner", "false", "false", "false", "{}"))
+        self.assertEqual((o["host_missing"], o["bits_missing"], o["collect_missing"]), ("false", "[]", "false"))
+
+    def test_hetzner_builds_what_is_missing(self):                                        # S1, S9
+        self.publish(NAMES[0], NAMES[3], NAMES[4])
+        wo, _ = self.run_order(children=["package"], cores=["diag"], host_bits=True, **self.HZ)
+        o = self.outputs
+        self.assertEqual((wo["entries"], wo["lanes"], o["missing"], o["hz_server"], o["hz_publish"]), ([], [], "true", "true", "true"))
+        self.assertEqual(json.loads(o["hz_lanes"]), {"host": [NAMES[1]], "large:diag": [NAMES[2]]})
+        self.assertEqual((json.loads(o["hz_entries"]), o["hz_imports"]), ([NAMES[1], NAMES[2]], "[]"))
+        self.assertEqual((o["host_missing"], o["bits_missing"], o["collect_missing"]), ("false", "[]", "false"))      # nobody waits for the builder
+
+    def test_hetzner_imports_need_no_server(self):
+        self.publish(*NAMES)
+        imp = "imp-trx64u-0123456789abcdef"
+        open(self.imports, "w").write(imp + "\n")
+        self.run_order(children=["package"], VIVADO_HOST="hetzner", HAVE_EPH_APP_KEY="true")
+        o = self.outputs
+        self.assertEqual((o["missing"], o["hz_server"], o["hz_publish"], o["hz_lanes"], json.loads(o["hz_imports"])), ("true", "false", "true", "{}", [imp]))
+        self.run_order(children=["cor"], cors=["large:diag"], VIVADO_HOST="hetzner")      # a run that makes no package fetches no import
+        self.assertEqual((self.outputs["hz_publish"], self.outputs["hz_imports"]), ("false", "[]"))
+
+    def test_hetzner_missing_secret_is_red_with_what_to_do(self):
+        r = self.run_order(children=["package"], expect_rc=1, VIVADO_HOST="", HAVE_EPH_APP_KEY="true")
+        self.assertIn("HCLOUD_TOKEN", r.stderr)
+        self.assertNotIn("EPH_APP_KEY", r.stderr)
+        self.assertIn("settings/secrets/actions", r.stderr)
+        self.assertIn(NAMES[0], r.stderr)
+        self.assertEqual(len(r.stderr.strip().splitlines()), 1)
+
+    def test_hetzner_key_drift(self):                                                     # Q9 b
+        t = os.path.join(self.tmp, "trusted")
+        open(t, "w").write("\n".join(NAMES[:4]) + "\n")
+        r = self.run_order(children=["package"], expect_rc=1, ORDER_TRUSTED=t, KEYCODE_REF="main", **self.HZ)
+        self.assertIn(NAMES[4], r.stderr)
+        self.assertIn("the branch main", r.stderr)
+        self.publish(NAMES[4])                                                            # only what would be built has to be named by the trusted key code
+        self.run_order(children=["package"], ORDER_TRUSTED=t, **self.HZ)
+
+    def test_a_forks_pull_request_builds_nothing(self):                                   # S12
+        wo, _ = self.run_order(children=["package"], cores=["diag"], VIVADO_HOST="", EVENT="pull_request")
+        o = self.outputs
+        self.assertEqual((wo["entries"], o["vivado_host"], o["missing"], o["hz_server"], o["hz_publish"], o["bits_missing"]), ([], "none", "false", "false", "false", "[]"))
+
+    def test_parity_takes_a_server_and_publishes_nothing(self):                           # S5
+        self.publish(*NAMES)
+        open(os.path.join(self.tmp, "parity.txt"), "w").write("%s %s\n" % ("a" * 40, NAMES[0]))
+        self.run_order(children=["package"], **self.HZ)
+        o = self.outputs
+        self.assertEqual((o["missing"], o["hz_server"], o["hz_publish"], o["hz_lanes"]), ("true", "true", "false", "{}"))
+
+    def test_unknown_host_is_an_error(self):
+        self.run_order(children=["package"], expect_rc=1, VIVADO_HOST="hetzner2")
 
     def test_unknown_children_order_everything(self):
         wo, _ = self.run_order()

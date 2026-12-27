@@ -7,7 +7,7 @@
 #     sdk        unit | build | test | package
 #     host       unit | build
 #     core:<id>  unit | changed | compare | needs | build | fits | service | ui | api | package | deliver
-#     bits:<id>  key | fetch | report  (the core's flat bitstream, T213.3 P5; the builder builds a missing key, ci/fetch_bits.sh restores it)
+#     bits:<id>  key | fetch | report  (the core's flat bitstream, T213.3 P5; Vivado builds a missing key on Hetzner or the builder (T278), ci/fetch_bits.sh restores it)
 #     cor        trxapps   (the hand-over of the cor jobs: the shared image and its copies for the cores that run it)
 #     package    names | collect | package   (D14: the whole package - every lane's bitstream entries; then ci/package.sh over
 #                                     what the lanes delivered: the SDK lane's shared image, sub-apps and SDK package, the host menu, each core lane's .cor)
@@ -228,7 +228,7 @@ print(" ".join(n for n in both if key(a[n]) == key(b[n]))); print(" ".join(n for
     *) die "a core lane has no step $step" ;;
   esac ;;
 
-# T265 P5: the host gateware (the host and the aux designs): the builder builds what the work order names (the target host of ci/order.py), this lane keys,
+# T265 P5: the host gateware (the host and the aux designs): Vivado builds what is missing (the target host of ci/order.py; T278), this lane keys,
 # fetches and reports it.
 bits:host)
   case "$step" in
@@ -265,7 +265,7 @@ bits:?*)
     key)
       case "$id" in host_100t) say "the host for the XC7A100T" ;; *) say "$id: its flat design with its own copy of the host" ;; esac
       "$ROOT/ci/fetch_bits.sh" --names "$target" | sed 's/^/    /' ;;
-    # 6, 11: the entries from the builds repository (the builder built the missing ones on the work order of the dispatcher)
+    # 6, 11: the entries from the builds repository (Vivado built the missing ones: T278)
     fetch) "$ROOT/ci/fetch_bits.sh" "$target" ;;
     # 7, 11: the entries restored from the builds repository (ci/fetch_bits.sh) and what the builder reported for them
     report)
