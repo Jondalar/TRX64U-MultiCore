@@ -977,6 +977,7 @@ static bool startable(int i) { return hc_startable(i); }
 static void set_note(const char *s, int tone) { hc_ui_note(s, tone); }
 
 // T358 S8: the medium of the settings that was missing at the start is looked for every two seconds; found, the person is told to restart (nothing read at the start is read again under them).
+static bool setloc_said;               // the person was told that the medium is missing
 static void setloc_ui_poll(void)
 {
     static uint32_t last;
@@ -985,7 +986,16 @@ static void setloc_ui_poll(void)
     }
     last = now_ms();
     if (fm_setloc_poll()) {
-        set_note(setloc_late_notice(), HCT_WARN);
+        if (setloc_global().settings_in_mc) {
+            set_note(setloc_late_notice(), HCT_WARN);
+        } else if (setloc_said) {                                // only the MultiCore folder is on it: nothing to restart for, and nothing to say when nobody was told that it is missing
+            set_note(setloc_late_notice(), HCT_OK);
+        }
+        return;
+    }
+    if (!setloc_said && setloc_notice()[0] && !setloc_notice_early(now_ms())) {
+        setloc_said = true;
+        set_note(setloc_notice(), HCT_BAD);
     }
 }
 
@@ -5935,7 +5945,10 @@ static void startup(void)
         direct_phase();                              // T135: a direct start never returns; otherwise the menu below, with the reason in its note (and wiz_first, T294 D6)
     }                                                // T265: started by the recovery program, no autostart and no wizard: the repair comes first (below, once the screen is up);
                                                      // T294 D20: host.cfg keeps Wizard=new, so the next normal boot shows the wizard
-    if (setloc_notice()[0]) {
+    if (setloc_notice_early(now_ms())) {
+        // the stick with the MultiCore folder is still coming up: setloc_ui_poll tells when it stays away
+    } else if (setloc_notice()[0]) {
+        setloc_said = true;
         set_note(setloc_notice(), HCT_BAD);          // T358 S8: the card or stick of the settings is not there: what is missing and what to do, on the first page
     } else {
         McEnv me;

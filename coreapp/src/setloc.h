@@ -713,7 +713,18 @@ static inline const char *setloc_notice(void)
 // The medium was not there at the start and is now (setloc_poll said so). Nothing that was read at the start is read again under the person (the network came up on defaults, the menu list is built): so the words say restart.
 static inline const char *setloc_late_notice(void)
 {
+    if (!setloc_global().settings_in_mc) {               // only the MultiCore folder is on it: the settings were read from the flash, the cores are found from now on
+        return setloc_mc_medium() == SETM_SD ? "The SD card with the MultiCore folder is there now." : "The USB stick with the MultiCore folder is there now.";
+    }
     return setloc_mc_medium() == SETM_SD ? "The SD card is back. Restart to use its settings and cores." : "The USB stick is back. Restart to use its settings and cores.";
+}
+
+// True while a missing medium is no news yet: it holds only the MultiCore folder, so the start did not wait for it, and a stick needs some seconds after power-on. `up_ms`: since the start.
+static const uint32_t SETLOC_FOLDER_GRACE_MS = 15000;
+static inline bool setloc_notice_early(uint32_t up_ms)
+{
+    const SetLocState &s = setloc_global();
+    return s.mc != SETM_FLASH && s.state == SETS_MISSING && !s.settings_in_mc && up_ms < SETLOC_FOLDER_GRACE_MS;
 }
 
 // "7.4 GB" of a size in MiB (decimal, as the packaging says)
