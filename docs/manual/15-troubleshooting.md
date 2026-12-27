@@ -14,14 +14,14 @@
 | `Sorry, the flash is protected. Deactivate and reboot?` when you start an update | `Protect Flash from updates` is on, and the board had no power cut since the last core | **RETURN**. The board restarts. Then start the update again. The setting stays on (8.5.8) |
 | `SD card with your settings is missing: defaults, nothing saved. Put it in and restart.` (or `USB stick ...`) | `settings.ptr` names a medium that is not in the board (8.19) | Put the card or stick back, restart. Nothing was saved in the meantime |
 | `Sorry, the flash is protected.` and `Deactivate once and update?` when you start an update | `Protect Flash from updates` is on; the flash is not locked (a core started by the power cycle) | **RETURN** lets this one update go on, **<-** leaves. The setting stays on (8.5.8) |
-| Updater: `No bitstream for this FPGA in this package. Nothing written.` | The package has no host for the FPGA of the board. A release from 0.4.0 on holds the host for the XC7A50T and the XC7A100T, an older one only for the XC7A50T | Take a release from 0.4.0 on |
-| Updater: `Not the expected flash (W25Q128). Nothing written.` | Another flash chip | Do not install |
-| Updater: `Package damaged. Nothing written.` | The file is damaged | Copy the file again. Compare it with `SHA256SUMS` |
-| Updater: `No SD/USB with x.y MB free for the cores. Make room. Retry?` | No medium has room for the backup, the old firmware and the cores | Free space or insert a medium. Pick **Yes** |
-| Updater: `The backup could not be written. Nothing is written to the flash.` | The medium is not writable or is full | Use a medium that is writable and has room |
-| Updater: `Update FAILED:` and `Do NOT switch off.` | A part did not verify after three tries | Do not switch off. Report the screen (15.4) |
-| Updater: `Cancelled. Nothing written.` or `Cancelled. Nothing written to the flash.` | **No** to one of the two warranty questions, or **No** to a question of the setup (2.4.3) | Nothing changed. Run the update again when you want it (2.4) |
-| Updater: `No backup, no update. Nothing written.` | No medium had room for the backup and **No** was the answer to the retry question | Insert a medium with room. Run the update again (2.4.8) |
+| Installer: `This file is for another board.` | The package has no host for the FPGA of the board. A release from 0.4.0 on holds the host for the XC7A50T and the XC7A100T, an older one only for the XC7A50T | Take a release from 0.4.0 on |
+| Installer: `This board has another flash chip:` or `This board has an unknown FPGA.` | Another board | Do not install. Nothing was written |
+| Installer: `This file is damaged:` | The file is damaged | Copy the file again. Compare it with `SHA256SUMS`. Nothing was written |
+| Installer: `No room for the backup on /...` or `No SD card and no USB stick found.` | No medium has room for the backup and the old firmware | Free space or insert a medium. Select **Try again** |
+| Installer: `The backup could not be written.` | The medium is not writable, is full or was pulled | Use a medium that is writable and has room. Nothing was written to the flash |
+| Installer: `Flash NOT complete:` | A part did not verify after three tries | **Do not switch off.** Select **Start it now** and run the original update file of your old firmware (2.5.2, 14.3a). Report the screen (15.4) |
+| Installer: `Cancelled` and `Nothing was written.` | RUN/STOP or the menu button on a question, or **Cancel** on the summary, which is preselected | Nothing changed. Run the installer again when you want it (2.4) |
+| Installer, over MultiCore: `No room for the backup` | No medium has room for the backup of the flash | Insert a medium with room. Select **Try again** (2.4.10) |
 | Menu: `No auto core is set`, `Auto core: file missing`, `Auto core: file changed (press R to check it)`, `Auto core: refused (see its badge)` | The rules 6 to 9 (under `Last` the notes begin `Last core:`) of the boot behaviour (4.7.2); with `Last`: `Last core: none yet or no longer in the menu` | Set the auto entry (7.2). Plug in the medium. Press **R** (4.4.2) |
 | Boot menu lists no core | The cores are not in `menu.cfg` | Add them with **A** in the File Browser (3.3) |
 | Badge `missing` | The medium or file is gone | Plug the medium in. Press **R** |

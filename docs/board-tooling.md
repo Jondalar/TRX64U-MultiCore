@@ -85,7 +85,7 @@ It lands in the package `trx64u-multicore/<branch>-<commit8>`; `tools/release_mc
 `trx64host_update_*` pair to a release. On a machine that runs Commodore 1.1.0, start the `.ue2`:
 1. Copy `trx64host_update_*.ue2` to a USB stick (any folder).
 2. In the firmware's file browser pick the stick, the `.ue2`, **Run Update** (T49 section 6.1).
-3. Read installed/package, YES, wait for "Update OK"; do not pull the stick or switch off meanwhile. The machine
+3. Answer the pages (RETURN is a safe answer), Install on the summary, wait for "Installed"; do not pull the stick or switch off meanwhile. The machine
    switches itself off; switch it on again. The update writes 0x000000 and 0x220000, so Commodore's firmware is gone
    from the flash afterwards (way back: its own `.ue2`, run from our menu the same way).
 
@@ -106,7 +106,7 @@ It lands in the package `trx64u-multicore/<branch>-<commit8>`; `tools/release_mc
 `trx64host_update_*` pair to a release. On a machine that runs Commodore 1.1.0, start the `.ue2`:
 1. Copy `trx64host_update_*.ue2` to a USB stick (any folder).
 2. In the firmware's file browser pick the stick, the `.ue2`, **Run Update** (the procedure of T49 section 6.1).
-3. Read installed/package, YES, wait for "Update OK"; do not pull the stick or switch off meanwhile. The machine
+3. Answer the pages (RETURN is a safe answer), Install on the summary, wait for "Installed"; do not pull the stick or switch off meanwhile. The machine
    switches itself off; switch it on again. The update writes 0x000000 and 0x220000, so Commodore's firmware is gone
    from the flash afterwards (way back: its own `.ue2`, run from a firmware whose file browser offers Run Update).
 

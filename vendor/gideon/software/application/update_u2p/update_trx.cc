@@ -144,7 +144,9 @@ static void page_cell(int x, int y, uint8_t code, uint8_t color)
     }
     screen->move_cursor(x, y);
     screen->set_color(color);
+    screen->reverse_mode(code >> 7);                       // output_raw takes seven bits of the code; the eighth, the tip of the bar, is the reverse flag
     screen->output_raw((char)code);
+    screen->reverse_mode(0);
 }
 
 // The steps of this run. A step that does not apply is off: it is not shown and not counted (D16).
@@ -223,6 +225,10 @@ static int page_key(void)
         if (c > 0) {
             return c;
         }
+        user_interface->host->checkButton();
+        if (user_interface->host->buttonPush()) {
+            return KEY_BREAK;
+        }
         wait_ms(20);
     }
 }
@@ -252,6 +258,8 @@ static void keys_forget(void)                                  // a key held on 
 {
     user_interface->keyboard->wait_free();
     user_interface->keyboard->clear_buffer();
+    user_interface->host->checkButton();
+    user_interface->host->buttonPush();
 }
 
 // text: three rows at the left; hint (or NULL): a fourth row for each answer. Returns the answer or -1.
@@ -2782,7 +2790,8 @@ static bool plan_setup(Flash *fl)
             static const char *const ans[2] = { "Yes", "No" };
             const int n = su.cores ? su.cores : apps;
             snprintf(c, sizeof(c), "%d %s%s found", n, su.cores ? "core" : "app", n == 1 ? "" : "s");
-            static const char *const other[2] = { "Others are for another board.", "Others are for another board." };
+            snprintf(b, sizeof(b), "Others are not for the %s.", rg->name);               // the part of this board, for the person who took the archive of the other one
+            const char *const other[2] = { b, b };
             const int r = ask("Cores", c, "with this file.", n == 1 ? "Copy it?" : "Copy them?", ans, 2, 0, core_wrong_alone ? other : NULL);
             if (r < 0) {
                 return false;
@@ -2790,8 +2799,11 @@ static bool plan_setup(Flash *fl)
             su.copy = r == 0;
         }
         st_on[ST_COPY] = su.copy;
-    } else if (core_wrong_alone && go_on_or_cancel("Cores", "All cores with this file are for", "another board.", "Go on without them?") != 1) {
-        return false;
+    } else if (core_wrong_alone) {
+        snprintf(b, sizeof(b), "another board. This is an %s.", rg->name);
+        if (go_on_or_cancel("Cores", "All cores with this file are for", b, "Go on without them?") != 1) {
+            return false;
+        }
     }
 
     // 5 the summary; nothing has been written up to here (S4)
@@ -3165,6 +3177,7 @@ static void flash_failed(const char *what)
             static const char *const ans[] = { "Try again" };
             snprintf(head, sizeof(head), "Flash NOT complete: %s", what);
             page_text(PG_YELLOW, head, "Do not switch off! The old firmware", "cannot start from memory. Backup:", backup_name[0] ? backup_name : "none", "Way back: manual, chapter 14.");
+            pg_row(1, PG_YELLOW, "Do not switch off! The old firmware");
             if (ask_row(5, PG_X, ans, 1, 0) == 0) {
                 return;
             }
@@ -3864,6 +3877,7 @@ static void done_page(const char *head, const char *r2, const char *r3, const ch
         pg_row(2, PG_YELLOW, r2);
     }
     pg_row(5, PG_GREY, r5);
+    pg_row(1, PG_GREY, "The machine switches off in 5 s.");
     esp32.EnableRunMode();
     vTaskDelay(200);
     wifi_command_init();
@@ -3991,6 +4005,10 @@ void do_update(void)
         snprintf(t, sizeof(t), "Restore");
     } else {
         snprintf(t, sizeof(t), "Installer %s", ver);
+    }
+    if (fpga_known) {                                         // " (50T)": which archive of a release fits this board, readable before anything is written
+        const size_t l = strlen(t);
+        snprintf(t + l, sizeof(t) - l, " (%s)", rg->name + 4);
     }
     pg_init(page_cell, t);
     pg_frame();

@@ -31,8 +31,10 @@ void fm_updater_drive_label(const char *drive, char *out, int n)
         if (c && !strcasecmp(c->get_name(), drive)) {
             const char *d = ((FileDevice *)c)->display_name;
             int k = 0;
-            for (; d && d[k] && k < n - 1; k++) {
-                out[k] = d[k];
+            for (; d && *d && k < n - 1; d++) {
+                if (*d != ' ' || (k > 0 && out[k - 1] != ' ')) {      // vendor and product are padded with spaces: one between the words is enough
+                    out[k++] = *d;
+                }
             }
             while (k > 0 && out[k - 1] == ' ') {
                 k--;

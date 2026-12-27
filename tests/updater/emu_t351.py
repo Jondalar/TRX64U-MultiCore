@@ -125,12 +125,13 @@ def image(name, folder, size, serial):
 
 def use(r, img, name):
     p = os.path.join(r.d, name + ".img")
-    clone(img, p)
+    if p != img:
+        clone(img, p)
     return p
 
 
-def core(cid, seed):
-    return cor_pack.pack_large(cid, "Made-up " + cid, "0.0.%d" % seed, test_trx_pkg.bit_file(0x7265C265, 90000 + seed, idcode=0x0362C093), bytes((i * 13 + seed) & 0xFF for i in range(4096)), fpga="xc7a50t")
+def core(cid, seed, idcode=0x0362C093, fpga="xc7a50t"):
+    return cor_pack.pack_large(cid, "Made-up " + cid, "0.0.%d" % seed, test_trx_pkg.bit_file(0x7265C265, 90000 + seed, idcode=idcode), bytes((i * 13 + seed) & 0xFF for i in range(4096)), fpga=fpga)
 
 
 # ---- keys --------------------------------------------------------------------------------------------------------------------------
@@ -224,17 +225,17 @@ def s1_default():
 
 def s2_host():
     r = Run("s2_host", "S2: the host starts on what s1_default left; with C= held it shows its menu")
-    host(r, os.path.join(A.w, "f_installed.bin"), os.path.join(A.w, "sd_installed.img"), os.path.join(A.w, "usb_installed.img"), ["--hold-key", "cbm"])
+    host(r, os.path.join(A.w, "f_installed.bin"), os.path.join(A.w, "sd_installed.img"), os.path.join(A.w, "usb_installed.img"), held=True)
     return r.done()
 
 
-def host(r, flash, sd, usb, extra=()):
+def host(r, flash, sd, usb, held=False):
     sd, usb = use(r, sd, "sd"), use(r, usb, "usb")
     prof = os.path.join(r.d, "prof")
     os.makedirs(prof)
-    ctl = "wait 9000\nrelease cbm\nwait 9000\n" if extra else "wait 18000\n"
-    r.emu(ctl + png("host_1") + "key space\nwait 1500\n" + png("host_2") + "key runstop\nwait 2500\n" + png("host_3") + "key end\nwait 1500\n" + png("host_4"), flash, sd=sd, usb=[usb],
-          extra=["--trx-io=on", "--icap", "--cor-dir", prof, "--core-dir", prof] + list(extra), firmware=A.host_elf, tag="_host", seconds=400)
+    ctl = "hold cbm\nwait 9000\nrelease cbm\nwait 9000\n" if held else "wait 18000\n"          # C= held from power-on
+    r.emu(ctl + png("host_1") + "key space\nwait 1500\n" + png("host_2") + "key runstop\nwait 2500\n" + png("host_3"), flash, sd=sd, usb=[usb],
+          extra=["--trx-io=on", "--icap", "--cor-dir", prof, "--core-dir", prof], firmware=A.host_elf, tag="_host", seconds=400)
     r.lines += ["    | " + x for x in r.log("_host").splitlines() if re.search(r"direct boot|settings|menu rows|menu\.cfg|boot\.cfg|cores folder|entries", x)][:14]
 
 
@@ -278,6 +279,19 @@ def s1_long():
     return r.done()
 
 
+def s1_other():
+    r = Run("s1_other", "S1: cores for the other FPGA beside the file: some of them (the page says so), all of them (a question); both cancelled")
+    far = {"idcode": 0x03631093, "fpga": "xc7a100t"}
+    for tag, files in (("_some", {"nes.cor": core("nes", 1), "snes.cor": core("snes", 2, **far)}), ("_all", {"nes.cor": core("nes", 1, **far)})):
+        files[UPD] = os.path.join(A.pkgs, "rel.ue2")
+        usb = image("other" + tag, fill("other" + tag, files), "128M", "5C5C0B0%d" % len(files))
+        fa = r.emu(nav(3, list(files), UPD) + page("keeps its own", RET) + page("What starts when", RET) +
+                   (page("Others are not for the XC7A50T.", RET, "4_cores_some") if tag == "_some" else page("another board. This is an XC7A50T.", RIGHT + RET, "4_cores_all")) +
+                   page("1 core" if tag == "_some" else "no cores", RET, "5_ready" + tag) + page("Cancelled", "", "", 20000), A.flash, usb=[usb], tag=tag)
+        r.ok(sha(fa) == sha(A.flash), "%s: the flash is byte-equal to before" % tag[1:])
+    return r.done()
+
+
 def s6_noroom():
     r = Run("s6_noroom", "S6: no medium with room for the backup: the page, Try again, Cancel; nothing written")
     sd = use(r, A.sdfull, "sd")
@@ -317,13 +331,13 @@ def s7_start():
     usb = use(r, A.usbfail, "usb")
     names = os.listdir(os.path.join(A.w, "d_usbfail"))
     old = os.path.basename(A.vendor110)
-    fa = r.emu(nav(3, names, "fail.ue2") + pages(pic=False) + page("Flash NOT complete", RET, "1_failed") + 'expect-c64 "Starting the old firmware" 20000\n' + png("2_starting"), A.flash, usb=[usb], tag="_broken")
+    fa = r.emu(nav(3, names, "fail.ue2") + pages(cores=None, pic=False) + page("Flash NOT complete", RET, "1_failed") + 'expect-c64 "Starting the old firmware" 20000\n' + png("2_starting"), A.flash, usb=[usb], tag="_broken")
     d, o = open(fa, "rb").read(), open(A.flash, "rb").read()
     r.ok(d[0x220000:0x220100] != o[0x220000:0x220100] and d[0x220000:0x240000] != o[0x220000:0x240000], "the application in the flash is broken at that moment (its header page: %s)" % d[0x220000:0x22000C].hex())
     r.ok(d[:0x1E0000] == o[:0x1E0000], "the bitstream in the flash is the old one")
     usb2 = use(r, A.usbfail, "usb2")
-    fb = r.emu(nav(3, names, "fail.ue2") + pages(pic=False) + page("Flash NOT complete", RET) + "wait 26000\nbutton\nwait 2500\n" + png("3_old_firmware_menu") + "screen\n" +
-               "key return\nwait 2500\nkey down\nkey down\nkey down\nwait 500\nkey return\nwait 3000\nkey return\nwait 2500\n" + "key down\n" * sorted(names, key=str.lower).index(old) + "wait 500\n" + png("4_browser") +
+    fb = r.emu(nav(3, names, "fail.ue2") + pages(cores=None, pic=False) + page("Flash NOT complete", RET) + "wait 26000\nbutton\nwait 2500\n" + png("3_old_firmware_menu") + "screen\n" +
+               "key return\nwait 2500\nkey down\nkey down\nkey down\nwait 500\nkey return\nwait 3000\nkey return\nwait 2500\n" + "key down\n" * (1 + sorted(names, key=str.lower).index(old)) + "wait 500\n" + png("4_browser") +
                "key return\nwait 3000\nkey return\n" + page("Reformat Flash Disk?", "key y\n", "5_reformat") + page("About to update", "key y\n", "6_update") +
                page("Reset Configuration", "key n\n", "7_config", 900000) + page("Turning OFF machine", "wait 3000\n", "8_done", 900000), A.flash, usb=[usb2], tag="", seconds=1500)
     d = open(fb, "rb").read()
@@ -339,7 +353,7 @@ def s7_control():
     r = Run("s7_control", "S7 control: one bit of the copy in the RAM is wrong: it is not started, the page says so")
     usb = use(r, A.usbfail, "usb")
     names = os.listdir(os.path.join(A.w, "d_usbfail"))
-    r.emu(nav(3, names, "failmut.ue2") + pages(pic=False) + page("Flash NOT complete", "c64screen\n", "1_no_copy") + page("cannot start from memory", RET) + 'expect-c64 "Writing the flash" 20000\n' +
+    r.emu(nav(3, names, "failmut.ue2") + pages(cores=None, pic=False) + page("Flash NOT complete", "c64screen\n", "1_no_copy") + page("cannot start from memory", RET) + 'expect-c64 "Writing the flash" 20000\n' +
           page("cannot start from memory", "c64screen\n", "2_again"), A.flash, usb=[usb])
     t = r.log()
     r.ok("Start it now" not in t and "Try again" in t, "'Start it now' is not offered, 'Try again' is, and it tries again")
@@ -421,7 +435,7 @@ def s12(kind):
 
 
 SCENARIOS = {
-    "s1_default": s1_default, "s1_long": s1_long, "s2_host": s2_host, "s3_other": s3_other, "s4_cancel": s4_cancel, "s6_noroom": s6_noroom, "s6_unplug": s6_unplug, "s6_copy": s6_copy, "s7_start": s7_start,
+    "s1_default": s1_default, "s1_long": s1_long, "s1_other": s1_other, "s2_host": s2_host, "s3_other": s3_other, "s4_cancel": s4_cancel, "s6_noroom": s6_noroom, "s6_unplug": s6_unplug, "s6_copy": s6_copy, "s7_start": s7_start,
     "s7_control": s7_control, "s9_many": s9_many, "s10_update": s10_update, "s10_restore": s10_restore, "s12_usbkey": lambda: s12("usbkey"), "s12_joy": lambda: s12("joy"),
 }
 AFTER_S1 = ("s2_host", "s10_update", "s10_restore")

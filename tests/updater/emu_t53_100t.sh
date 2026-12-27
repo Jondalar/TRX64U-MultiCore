@@ -282,7 +282,7 @@ WF="$fix/worst"
 release() {   # name part caps firmware flash package: the one package with the flat files of a release beside it
   emu "$1" "$3" "$4" "$5" 128M "$(body "$1" <<B
 $(ik_settings; ik_power)
-expect-c64 "Others are for another board." 60000
+expect-c64 "Others are not for the XC7A" 60000
 $(ik_cores 0 @D@/1_other_part.png; ik_go install @D@/2_summary.png)
 expect-c64 "Installed" 900000
 wait 1500
