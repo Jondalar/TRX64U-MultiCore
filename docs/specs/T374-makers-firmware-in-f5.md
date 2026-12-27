@@ -1,6 +1,6 @@
 # T374: F5 offers the current firmware of Commodore and of Gideon
 
-**Status:** IN PROGRESS (2026-12-26, #508, for 0.4.0). Built; open: the test round with T372, T373 and T358 part B, the registry's branch, the board.
+**Status:** IN PROGRESS (2026-12-26, #508, for 0.4.0). Built, units and emulator pass done (2026-12-27); open: the registry's branch, the board (S7: the `.cor` starts).
 **Repo:** `trx64-mc/registry` (the list) and TRX64U-MultiCore: the registry app, the host's F5.
 **Origin:** Alex, #508, 2026-12-25.
 **Depends on:** T239.4.2 (F5), T137 (P's converter), T355 (the packed host application).
@@ -27,13 +27,13 @@
 - **D1 (Alex, #508, 2026-12-25, translated in the ticket):** "the registry's job reads the websites. After the download the host converts the firmware into a `.cor` at once, with the converter it already has for `.cfw` and
   `.ue2` files, so that it can go into the boot menu like any other core. One progress bar covers download, unpacking and conversion, with the step named."
 - **D2 (Alex, #508):** "links and version data only, no copy of the firmware on our side, a name of its own when it asks the sites, at most once a day"; of a zip "only the one for this machine is unpacked".
-- **D3 (proposed).** The rows are a list of their own in the index, `"firmware"`, beside `"entries"`: the released readers skip an unknown key without a trace, while an entry of a new kind would show up in their
+- **D3 (accepted by the coordinator as built, 2026-12-27).** The rows are a list of their own in the index, `"firmware"`, beside `"entries"`: the released readers skip an unknown key without a trace, while an entry of a new kind would show up in their
   count of skipped entries. The board takes it from the official registry only, and only with an address on `github.com` or `downloads.commodore.net`.
-- **D4 (proposed).** The list names where the file for this machine lies in the zip (offset, packed and real size). The board needs no zip reader for that, only the inflater (`miniz_tinfl.c`, in `registry.u2a`); the
+- **D4 (accepted by the coordinator as built, 2026-12-27).** The list names where the file for this machine lies in the zip (offset, packed and real size). The board needs no zip reader for that, only the inflater (`miniz_tinfl.c`, in `registry.u2a`); the
   whole zip was compared with its SHA-256 before a byte is unpacked. The job finds the file by the FPGA's IDCODE inside the `.cfw`, not by its name.
-- **D5 (proposed).** The ids are `fw-commodore` and `fw-gideon`, so there is one `.cor` per maker, `<cores>/fw-commodore.cor`, and a new version replaces it. A person who wants to keep an old one renames it in F3.
+- **D5 (accepted by the coordinator as built, 2026-12-27).** The ids are `fw-commodore` and `fw-gideon`, so there is one `.cor` per maker, `<cores>/fw-commodore.cor`, and a new version replaces it. A person who wants to keep an old one renames it in F3.
   `fw-` ids are refused for cores in the registry.
-- **D6 (proposed).** "Installed" is the version the list named when the `.cor` was made (`version=` in the source record). The makers' versions ("3.15a") are no SemVer, so another version is an update.
+- **D6 (accepted by the coordinator as built, 2026-12-27).** "Installed" is the version the list named when the `.cor` was made (`version=` in the source record). The makers' versions ("3.15a") are no SemVer, so another version is an update.
 - **D7.** The registry app does download, check and unpacking, the host the conversion (`RcEnv::fw_make`, `hc_convert_quiet`): the converter (`fwconvert.cc`) is called, not changed. It writes the new `.cor` beside the old
   one and compares it before it takes the name.
 - **D8.** The column Registry shows the maker's site for these rows.
@@ -52,9 +52,13 @@
 - S5: `regclient.cc` of the tags v0.3.5, v0.3.6, v0.3.7, v0.3.8 and v0.3.9 with today's list with and without the key: 43 entries, 40 rows, 0 skipped each time, no error; the empty t100 list the same.
 - `downloads.commodore.net` (measured 2026-12-26): WE1 <- GTS Root R4, a fifth root certificate in `https_roots.h`. Gideon's files are redirected to `raw.githubusercontent.com`: ISRG Root YR, there already.
 - On the medium, for the moment: the zip and the unpacked file, then the unpacked file and the new `.cor` (about 22 MB for Gideon 3.16); F5 says the number when there is no room, and clears what a power cut left.
+- 2026-12-27, emulator pass: both makers' zips were downloaded by the emulated board from their own addresses over TLS (Gideon 3.16 in the first run, Commodore 1.2.1 in the second), unpacked, made into a `.cor`
+  and put into the boot menu; the box named the three steps. The files were deleted with the run. Repaired: the title of the box was cut at 480p and said "Downloading" during all three steps, now it is the name
+  of the firmware; the web page lost its rows while the board installs (it now keeps the last ones). Not repaired: at 480p the row shows `Ultimate firmware (Gi...`; a shorter name in the registry's
+  list would fit.
 
 ## Open (Alex)
 
-- **Q1.** U ("update all") also renews an installed maker's firmware, as it does a core. Proposed: yes.
-- **Q2.** D5: one `.cor` per maker, a new version replaces the old one. Proposed: yes; the other way is one file per version.
+- **Q1.** U ("update all") also renews an installed maker's firmware, as it does a core. Accepted as built (coordinator, 2026-12-27): yes.
+- **Q2.** D5: one `.cor` per maker, a new version replaces the old one. Accepted as built (coordinator, 2026-12-27).
 - **Q3.** Do Commodore and Gideon hear from you before the list goes online? The board only downloads from their own sites. Proposed: a short word to both.

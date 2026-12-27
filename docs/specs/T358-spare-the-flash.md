@@ -158,4 +158,10 @@ With part A the wear is no longer a reason for either; what they would still giv
   - Not moved: `/patches`, `/report` and `/txu` of the card. They never were in the MultiCore folder.
   - Also fixed: F3 took two partitions of one card for one volume and tried to move a file by a rename (`hostfs.cc` `same_volume`).
   - Proof so far: `tests/hostapp/test_mcmove.cc`, 27,656 checks: seven moves, each cut after every single write, rename and delete (448 cuts), a start after each cut, a second try; seven controls are noticed.
-    Open: the first build for the board, the emulator pass with pictures (S7, S12, S13, S15), the board.
+  - 2026-12-27, emulator pass (`tests/hostapp/emu_host040.py`, 480p and 720p, board and page): S7, S12, S13 and S15 PASS, each with a restart after it. All to the card (37 files, every file the same bytes) with the
+    old copy kept and with it deleted, the power cut at 35 % of the copy, no room, the card taken out, the settings into the folder and back, the rename into `/MultiCore`, H on `/SD/Part2/TRX64`.
+    Found and repaired: the question "Keep the old copy" stood under the bar on the board and could not be read (the page had it right), and the list was made in memory that was not cleared, so it was drawn as the
+    config overlay with two empty badges (`test_hostwifi` asks for that; the picture after this last repair is open); the lists of the move were cut after 15 characters; long lines of
+    the question and the end page were cut at 480p; the help of tab 3 had no room at 480p with eight rows (rows of 19 px now); the row showed "SD/MultiCore, settings: ..." and now says
+    `SD/MultiCore + settings` when the settings are there, too.
+    Open: the board (ue2emu has no power cycle: the end page then says to switch the power off and on).

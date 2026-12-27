@@ -1,6 +1,6 @@
 # T373: import ROMs from a folder
 
-**Status:** IN PROGRESS (2026-12-26): built on `host-features-040`, test round open.
+**Status:** IN PROGRESS (2026-12-27): built on `host-features-040`, units and emulator pass done; open: the board.
 **Repo:** TRX64U-MultiCore: host application and its web page.
 **Number:** T373 (registry: `TODO.md`).
 **Origin:** #516 (host 0.4.0).
@@ -31,10 +31,10 @@
   files are copied into `cores/<core>/roms/` with a progress bar, and checked." "What a core needs comes from its `.cor` (names, sizes)". "A Kickstart is taken as the Amiga cores take it: by
   size and by the version in the file." "A ROM that several cores need goes to each of them." "Only installed cores count." "A ROM that is there already is never overwritten, and the originals
   stay where they are." "drop ROM files on the page, the same function sorts them."
-- **D2 (proposed):** the key **I** on the page `Cores and ROMs`, not a row of its own: tab 1 has 12 rows, a 13th does not fit at 480p. The page is a list without a cursor.
-- **D3 (proposed):** a core that takes any Kickstart gets every different Kickstart of the folder, the version its Auto choice wants first, at most 8 (what it reads). A name longer than 39
+- **D2 (accepted by the coordinator as built, 2026-12-27):** the key **I** on the page `Cores and ROMs`, not a row of its own: tab 1 has 12 rows, a 13th does not fit at 480p. The page is a list without a cursor.
+- **D3 (accepted, 2026-12-27):** a core that takes any Kickstart gets every different Kickstart of the folder, the version its Auto choice wants first, at most 8 (what it reads). A name longer than 39
   characters becomes `kick<version>-<revision>.rom`.
-- **D4 (proposed):** files dropped on the page go into `/<drive>/rom-import` on the first drive that is not the flash; the import removes that folder when it ends.
+- **D4 (accepted, 2026-12-27):** files dropped on the page go into `/<drive>/rom-import` on the first drive that is not the flash; the import removes that folder when it ends.
 - **D5:** a page that scrolls says so (`HcPage::scroll`) and what its RETURN does (`HcPage::yes`); the web dialog draws the buttons from that, for every such page.
 
 ## §4 Out
@@ -45,7 +45,9 @@ Files with unknown names, found by their checksum: #517.
 
 - 2026-12-26: `romimport.cc` (cores, walk, sorting, copy), `host_core_flow_roms.cc` (the job), the folder pick of the File Browser with its own title and legend, `cores.import` (the page's
   button comes from the declaration), `web.sys.romdrop` and `web.sys.roms`, the drop zone. `test_romimport` 41 checks passed on the Mac with a stub for the record reader.
-
-## Open (Alex)
-
-- D2, D3, D4: confirm. Proposal: as built.
+- 2026-12-27, test round (`emu_host040.py`, 480p and 720p, board and page). Found and repaired:
+  - A pick of a folder showed the File Browser's own hints (title line, "F formats this medium as exFAT", "A adds", "Z unpacks"). The keys never acted (`test_hostcore` now asks for every letter and DEL);
+    now the title line says what is chosen and the panel what RETURN does. The same for the copy and move pick, the pick of a firmware to inspect, and the rows of the web page.
+  - The note of the pick was cut at 480p.
+  - A drop on the web page while the board was still reading Cores and ROMs was refused; the page now waits for the board, up to 40 s.
+  - After an import the File Browser stays in the folder that was used, so a second import starts there.

@@ -1,6 +1,6 @@
 # T372: the boot menu opens on the core started last, and one row of F8 checks all cores
 
-**Status:** IN PROGRESS (2026-12-26): built on `host-features-040`, test round open.
+**Status:** IN PROGRESS (2026-12-27): built on `host-features-040`, units and emulator pass done; open: the board.
 **Repo:** TRX64U-MultiCore: host application, one line of the web page.
 **Number:** T372 (registry: `TODO.md`).
 **Origin:** #510 (host 0.4.0) and #380 (tester dabbler77: "Can we have a \"Check all\" option").
@@ -29,9 +29,9 @@
 
 - **D1 (ticket #510):** "When the boot menu opens, at power-on or after coming back from a core, the cursor stands on that entry and the list is scrolled to it. If the entry is gone, the cursor
   stands on the first one." "CLR/HOME moves the cursor to entry 1. On a USB keyboard this is the Home key." "What starts by itself does not change". No jump by first letter: letters are actions.
-- **D2 (proposed):** the saved picture of the menu (T146) is shown only when its cursor is on the right row (the row is part of its key). A start after another core shows the logo instead.
-- **D3 (ticket #380):** one row in F8, "Revalidate all registered cores". Proposed name: `Check all cores`, on tab 1 below `Cores and ROMs`.
-- **D4 (proposed):** the menu is written once at the end, and only when an entry changed (the flash is spared, T358).
+- **D2 (accepted by the coordinator as built, 2026-12-27):** the saved picture of the menu (T146) is shown only when its cursor is on the right row (the row is part of its key). A start after another core shows the logo instead.
+- **D3 (ticket #380):** one row in F8, "Revalidate all registered cores". Name, accepted as built: `Check all cores`, on tab 1 below `Cores and ROMs`.
+- **D4 (accepted by the coordinator as built, 2026-12-27):** the menu is written once at the end, and only when an entry changed (the flash is spared, T358).
 
 ## §4 Out
 
@@ -42,4 +42,6 @@ CLR/HOME in the other lists: the ticket names the boot menu only.
 - 2026-12-26: `hc_nav_sel_home` (`host_core_nav.cc`), intent `list.first`, `host_core_flow_check.cc` (the job and `HcLines`, a page of lines that scrolls), rows and declarations, the page's Home
   key. The full menu (256 entries) no longer refuses R for an entry it already holds. Syntax checked on the Mac; units, RISC-V build and emulator are open.
 - 2026-12-27, test round, first half: the branch builds for the board; `test_hostcore` and `test_txp_host` pass. `tests/hostapp/emu_host040.py` (the walk of T372, T373, T374 and T358 part B, board and page):
-  S1, S2, S4, S5 and S7 pass at 480p and 720p, S6 but for the scrolling. Found and changed: the reasons on the end page were cut at 480p, a long line now goes on in the next one. Open: that picture again.
+  S1, S2, S4, S5 and S7 pass at 480p and 720p, S6 but for the scrolling. Found and changed: the reasons on the end page were cut at 480p, a long line now goes on in the next one.
+- 2026-12-27, second half: the end page is whole at 480p and 720p, on the board and on the page (S6), the page's buttons scroll it. Tab 1 has 12 rows at every mode, each label inside its box
+  (`tests/hostapp/render`: row pitch 20 px at 480p, 23 px at 1080p).
