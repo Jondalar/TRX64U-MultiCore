@@ -159,7 +159,8 @@ Repairs of the rounds:
 
 ### The independent review (2026-12-27) and what was done
 
-Repaired by reading, in the code only; proof: the round after the new look.
+Repaired by reading, in the code only; proof: the round after the new look. The tree with them builds (`tools/dev.sh update`, run 52100373192: the `.ue2` of a release 6,445,476 bytes). Unit tests
+(run 52100493243): `coreapp` green, `hostapp` red in one unit, `regload`: `REGAPP_ABI` did not follow the change of `setloc.h`; it does now (`tests/hostapp/regabi.py --check` green, the unit not run again).
 
 | # | Finding | Repair |
 |---|---|---|
