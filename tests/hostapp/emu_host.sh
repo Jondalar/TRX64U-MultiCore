@@ -70,12 +70,11 @@ installed_flash() {   # installed_flash OUT.bin
 }
 FAIL=0
 
-# nav: the start picture, F3, USB0, into cores (the list is .., <core>/, <core>.cor), the .cor, S = start; back: the hotkey's modifier with RESTORE (or the menu button), F8 System (first focus Restart core), one down to Return to host menu (T187 D8)
+# nav: the start picture, F3, USB0, into cores (the list is .., <core>/, <core>.cor), the .cor, S = start; back: the hotkey's modifier with RESTORE (or the menu button), F8 System (first focus Return to host menu, SDK 0.9.0)
 nav() { printf 'wait 15000\npng %s/host-start.png\nkey space\nwait 800\nkey f3\nwait 1500\nkey down\nwait 500\nkey down\nwait 500\nkey return\nwait 2000\n' "$out"
         printf 'key down\nwait 500\nkey return\nwait 2000\nkey down\nwait 500\nkey down\nwait 500\nkey s\nwait %s\n' "$start_ms"; }
 back() { if [ -n "$hold" ]; then printf 'hold %s\nwait 300\nrestore\nwait 300\nrelease %s\n' "$hold" "$hold"; else printf 'rocker up\n'; fi   # rocker: the menu button (run.cc)
          printf 'wait 2000\npng %s/core-menu.png\nkey f8\nwait 1500\n' "$out"
-         for ((i = 0; i < 1; i++)); do printf 'key down\nwait 300\n'; done
          printf 'key return\nwait 30000\npng %s/host-back.png\nquit\n' "$out"; }
 
 run_flow() {   # run_flow NAME WITH_COR(1|0): the whole flow; the log is $out/NAME.log
