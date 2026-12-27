@@ -1,7 +1,7 @@
 # T248 — c64scpu: the class table in LUTs and the decimal adder with a carry select, so the path into the 65C816 is shorter
 
 **Status:** IN PROGRESS (2026-11-21). Asked by Alex, 2026-11-21.
-Open (one line, as in the TODO table): Parked since 11-21: S4 timing FAIL (+0.648 ns of +3); the next step needs Alex
+Open (one line, as in the TODO table): Taken up 12-27 as C64 with SuperCPU 0.6.1 (Alex); open: benches, both bitstreams, board
 **Repo:** TRX64U-MultiCore — the core `cores/c64scpu/`: `scpu_cfgtab.v` (made by `tools/scpu_cfgtab.py`) and
 `cpu/s816_addsubbcd.vhd` (made by `tools/scpu_vendor816.py`). No application code.
 **Number:** T248.
@@ -134,3 +134,16 @@ the .cor of S4.
   runs, Master's Boom in play crashes as with the earlier cores (T241 §5 on `t241-s2-irq`). The `.cor` of run 44854024836 was not on
   the board; against the earlier board runs nothing changed. S5 PASS.
 - **Open:** the next step after S4 (with Alex).
+
+## §6 Taken up again, 2026-12-27
+
+- **Occasion:** the XC7A100T build of 0.6.0 has a WNS of +0.043 ns, the XC7A50T build +0.178 ns (an earlier one +0.009 ns). The worst
+  paths are those of §1: class table or cache -> data mux -> decimal adder -> `P`/`Y`. The change of November was never merged.
+- **D4 (Alex, 2026-12-27, translated: "Go ahead.")** on the proposal: 0.6.0 stays as it is; 0.6.1 brings the adder with a carry select, the
+  same results and cycles, for both FPGAs; one build of both, then his board test; the path of the CPU's enable is not touched. The
+  change is dropped when the build leaves less than 0.2 ns. This replaces the +3 ns of S4.
+- **D5 (Claude):** P1 (the class table in LUTs), decided and board tested in November, goes with it: it takes the block RAM's read time off
+  the same path. The proposal of 12-27 named only the adder.
+- Repository `trx64-mc/c64scpu`, branch `t248-adder`, on `sdk-0.9.0` (0.6.0). The reference of S2/S3 is now in the core's `sim/`
+  (`addsubbcd_ref.vhd`), because the SNES core's sources are not in that repository.
+- **S1 PASS** (12-27): "S1 PASS 4096/4096".
