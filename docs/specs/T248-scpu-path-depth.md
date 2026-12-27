@@ -1,7 +1,7 @@
 # T248 — c64scpu: the class table in LUTs and the decimal adder with a carry select, so the path into the 65C816 is shorter
 
 **Status:** IN PROGRESS (2026-11-21). Asked by Alex, 2026-11-21.
-Open (one line, as in the TODO table): Taken up 12-27 as C64 with SuperCPU 0.6.1 (Alex); open: benches, both bitstreams, board
+Open (one line, as in the TODO table): No 0.6.1 (50T WNS 0.007 < 0.2, D4); branch t248-adder goes with the next change of the core's gateware
 **Repo:** TRX64U-MultiCore — the core `cores/c64scpu/`: `scpu_cfgtab.v` (made by `tools/scpu_cfgtab.py`) and
 `cpu/s816_addsubbcd.vhd` (made by `tools/scpu_vendor816.py`). No application code.
 **Number:** T248.
@@ -147,3 +147,15 @@ the .cor of S4.
 - Repository `trx64-mc/c64scpu`, branch `t248-adder`, on `sdk-0.9.0` (0.6.0). The reference of S2/S3 is now in the core's `sim/`
   (`addsubbcd_ref.vhd`), because the SNES core's sources are not in that repository.
 - **S1 PASS** (12-27): "S1 PASS 4096/4096".
+- **Benches PASS** (GitHub, 12-27, on 64e9f66/b5ed3a5): S2 524288/524288, S3 4194304/4194304, `run_base`, `run_emu`, `run_speed` (1 and 20 MHz), `run_map`, `run_irq`.
+- **Both bitstreams** (run 52181988044, commit b5ed3a5), against 0.6.0:
+
+  | | XC7A50T 0.6.0 | XC7A50T 0.6.1 | XC7A100T 0.6.0 | XC7A100T 0.6.1 |
+  |---|--:|--:|--:|--:|
+  | WNS of the design | 0.178 | **0.007** | 0.043 | 0.267 |
+  | worst reported path into the 65C816 (`sid2x_mmcm`) | 0.178 | 0.318 | 0.043 | 0.622 |
+
+  The path of this spec is better on both. On the XC7A50T the design's worst paths are now others: `rmii_clock` (Ethernet) 0.007 ns and the overlay's text into the
+  picture (`hout/ovl/cy` -> `hout/pxl/yl`, `pix_mmcm`) 0.013 ns, both outside the CPU.
+- **D4 applied:** the build leaves less than 0.2 ns on the XC7A50T, so there is no 0.6.1 and no board test. 0.6.0 stays. The change waits on the branch `t248-adder` for the next change of
+  this core's gateware, which has to be built anyway.
