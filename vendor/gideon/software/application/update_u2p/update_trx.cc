@@ -218,6 +218,15 @@ static void page_count(uint32_t done, uint32_t total)
 }
 
 // cursor keys, RETURN or SPACE, the joystick (the keyboard driver gives its keys: fire is RETURN), RUN/STOP and the menu button
+static bool menu_button(void)                                  // pressed since the last look. Read here: C64::checkButton() does nothing in an updater, which never runs C64::init()
+{
+    static uint8_t before;
+    const uint8_t now = ioRead8(ITU_BUTTON_REG) & ITU_BUTTON1;
+    const bool push = now && !before;
+    before = now;
+    return push;
+}
+
 static int page_key(void)
 {
     for (;;) {
@@ -225,8 +234,7 @@ static int page_key(void)
         if (c > 0) {
             return c;
         }
-        user_interface->host->checkButton();
-        if (user_interface->host->buttonPush()) {
+        if (menu_button()) {
             return KEY_BREAK;
         }
         wait_ms(20);
@@ -258,8 +266,7 @@ static void keys_forget(void)                                  // a key held on 
 {
     user_interface->keyboard->wait_free();
     user_interface->keyboard->clear_buffer();
-    user_interface->host->checkButton();
-    user_interface->host->buttonPush();
+    menu_button();
 }
 
 // text: three rows at the left; hint (or NULL): a fourth row for each answer. Returns the answer or -1.

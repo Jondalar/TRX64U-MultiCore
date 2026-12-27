@@ -54,6 +54,8 @@ for p in "$here"/tools/patches/gideon-app/*.patch; do
   [ -e "$p" ] || continue
   patch -s -p1 -d "$dst" < "$p" || { echo "$p: does not apply to the copied files" >&2; exit 1; }
 done
+# T351: the frame and the character set of the first installer are made from its mock-up
+python3 "$here/tools/installer_screen.py"
 
 # LVGL's scripts/ are Python tools of its own build, not read by anything here (and the repository's ruff would lint them)
 rm -rf "$dst/software/lvgl/scripts"

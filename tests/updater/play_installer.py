@@ -40,8 +40,8 @@ def make_kit(pkgs, pkg, elf, vendor):
         shutil.copy(A.pkgs + "/rel." + e, KIT + "/installer." + e)
         files["trx64host_update_0.4.0." + e] = KIT + "/installer." + e
     files.update({n: A.pkg + "/" + n for n in ("registry.u2a", "netdrives.u2a")})
-    shutil.copy(T.image("usb", T.fill("usb", files), "8G", "5C5C0201"), KIT + "/usb.img")
-    shutil.copy(T.image("sd", T.fill("sd", {"GAMES/README.TXT": b"a card in use\n"}), "4G", "5C5C0202"), KIT + "/sd.img")
+    T.clone(T.image("usb", T.fill("usb", files), "8G", "5C5C0201"), KIT + "/usb.img")          # a clone keeps the holes: the kit takes megabytes, not the media's 12 GB
+    T.clone(T.image("sd", T.fill("sd", {"GAMES/README.TXT": b"a card in use\n"}), "4G", "5C5C0202"), KIT + "/sd.img")
     shutil.copy(elf, KIT + "/hostapp_emu.elf")
     shutil.rmtree(A.w)
     print("the kit is in %s" % KIT)

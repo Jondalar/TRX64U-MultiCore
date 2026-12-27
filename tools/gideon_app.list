@@ -33,9 +33,6 @@ software/application/update_u2p/recovery_icon.h
 software/application/update_u2p/sha256.c
 software/application/update_u2p/sha256.h
 software/application/update_u2p/trx_manifest.h
-software/application/update_u2p/trx_screen.h
-software/application/update_u2p/trxpages.cc
-software/application/update_u2p/trxpages.h
 software/application/update_u2p/update_binaries_trx.s
 software/application/update_u2p/update_common.h
 software/application/update_u2p/update_trx.cc
@@ -345,7 +342,6 @@ target/common/environment.mk
 target/common/ld.mk
 target/common/rules.mk
 target/u64ii/riscv/update_trx/Makefile
-target/u64ii/riscv/update_trx/chars.bin
 target/u64ii/riscv/update_trx/linker.x
 tools/Makefile
 tools/checksum.c

@@ -9,7 +9,7 @@
 #        [--tester-update <emu-test .ue2 of a package whose application is not the host>]
 #        [--cor-pack <tools/cor_pack.py with origin/flash_id (branch t137-updater)>]
 #
-# --update is copied next to the cores; the file names of the cores are the ones the package's release bundle has. Every scenario starts from a
+# --update is copied next to the cores; give two cores (the navigation counts them), whose names sort before the update file's; the file names of the cores are the ones the package's release bundle has. Every scenario starts from a
 # fresh flash (the vendor firmware: tests/updater/make_flash.py) and fresh media. The pages are T351's (installer_keys.sh); its own scenarios are in emu_t351.sh.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"

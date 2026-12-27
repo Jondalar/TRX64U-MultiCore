@@ -339,6 +339,7 @@ def s7_start():
     fb = r.emu(nav(3, names, "fail.ue2") + pages(cores=None, pic=False) + page("Flash NOT complete", RET) + "wait 26000\nbutton\nwait 2500\n" + png("3_old_firmware_menu") + "screen\n" +
                "key return\nwait 2500\nkey down\nkey down\nkey down\nwait 500\nkey return\nwait 3000\nkey return\nwait 2500\n" + "key down\n" * (1 + sorted(names, key=str.lower).index(old)) + "wait 500\n" + png("4_browser") +
                "key return\nwait 3000\nkey return\n" + page("Reformat Flash Disk?", "key y\n", "5_reformat") + page("About to update", "key y\n", "6_update") +
+               page("Flashing ESP32 Success!", "key return\n", "", 900000) +
                page("Reset Configuration", "key n\n", "7_config", 900000) + page("Turning OFF machine", "wait 3000\n", "8_done", 900000), A.flash, usb=[usb2], tag="", seconds=1500)
     d = open(fb, "rb").read()
     n = emu_check.old_parts(o)
