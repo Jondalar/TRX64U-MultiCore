@@ -72,6 +72,13 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
 - **D10 Built in one piece** for 0.4.0, no stages.
 - **D14 The look is open again** (Alex, 2026-12-25, translated: "I am not quite sure about BBS and let Codex make mock-ups on the side"): D1's BBS dialogue waits for the drafts; questions,
   pages and D2 to D13 stay. Nothing of the look is built before Alex has chosen.
+- **D15 The look** (Alex, 2026-12-27, with a mock-up made by Alex in Petmate, `T351-installer.petmate`; translated: "there is a mock-up of how it shall look"): it settles D14 and
+  replaces D1's BBS dialogue and D7's logo. Black screen; TRX64 in white and MULTICORE in blue in PETSCII on top; one line "Installer <version>" and "Step n / 9"; one bar over
+  the full width (green, a grey dither at its tip); below it the step: heading, a short text at the left, the answers at the right, the chosen one green with a check mark.
+  The logo, the line and the bar stay on every page; only the six lines below them change.
+- **D16** (Alex, 2026-12-27, on the drawings of all nine steps, translated: "it is only a mock ... if you can show the room too, gladly"): the mock-up is the model for the look, not for
+  every letter; each medium is offered with its free room. The nine steps: medium, settings, power on, cores, ready (summary, warranty, Cancel selected), saving the firmware, copying the
+  cores, writing the flash, installed. A step that does not apply is not shown and not counted. No welcome page: the first question is the first page; D12's advice stands on the summary.
 - **D13 Where things live** (Alex, 2026-12-24): the installer asks "Where do you want MultiCore to be installed?" (SD or a USB medium) and "Where shall the settings
   reside?" with two answers: "Flash (/Flash/trx)" and "MultiCore folder (KINGSTON)", the medium just chosen (Alex: "better would be", translated). The first replaces the question for the medium of backup and cores; with the second there are four questions at most (changes
   D2). The settings are MultiCore's own; those of the stock firmware stay untouched (D3). Only media that are there are offered, each by its name with its free space ("SANDISK  USB stick  7.9 GB free";
