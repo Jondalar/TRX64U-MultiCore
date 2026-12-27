@@ -8,7 +8,7 @@
   emu_t53_check.py backup <flash_before> <TRXFL..BIN>   the backup is the 16 MiB of the flash, byte for byte
   emu_t53_check.py report <TRXFL..TXT> [--has TEXT ...]  the report holds the lines asked for and nothing that looks like a setting, a name, a serial number or an address
   emu_t53_check.py cores <dir of the stick> <flash after> <fix> --part 50T|100T
-        <dir>/cores holds the cores of mk_t53_fixture.py expected() under the names they have to have, their records and nothing of the other part; boot.cfg names them; the backup
+        <dir>/MultiCore/cores holds the cores of mk_t53_fixture.py expected() under the names they have to have, their records and nothing of the other part; menu.cfg names them; the backup
         (.BIN, a .CFW that passes the package check, commodore-121.cor that cor_pack.py takes) is there and names the part
   emu_t53_check.py drive <flash before> <flash after> --part P      the flash drive and the settings did not change
   emu_t53_check.py restored <flash before> <flash after> --part P   bitstream, application and settings of the flash before the install are back, byte for byte
@@ -47,7 +47,7 @@ def cores(stick, flash, fix, part):
     import fatread
     import mk_t53_fixture as F
     want, recs = F.expected(part)
-    d = os.path.join(stick, "cores")
+    d = os.path.join(stick, "MultiCore", "cores")               # T351 (T358 D12): the folder of a new installation
     have = {n for n in os.listdir(d) if n.lower().endswith(".cor") and not n.startswith("commodore")}
     ok(have == set(want), "cores/ holds exactly the %d cores for the XC7A%s under their own names%s" % (len(want), part, "" if have == set(want) else ": %s" % sorted(have ^ set(want))))
     bad = [n for n in want if n in have and rd(os.path.join(d, n)) != rd(os.path.join(fix, "cores", want[n]))]
@@ -59,10 +59,10 @@ def cores(stick, flash, fix, part):
     ok(all(rd(os.path.join(d, k, k + ".source")) == rd(os.path.join(fix, "cores", v)) for k, v in recs.items() if got.get(k)), "each record is the one that belongs to the file")
     pm = P.PART_MAP[PART[part]]
     vol = fatread.Fat(rd(flash)[pm["low_len"]:0xFE8000])
-    cfg = vol.read(vol.find("boot.cfg")).decode()
+    cfg = vol.read(vol.find("trx/menu.cfg")).decode()
     lines = [x for x in cfg.splitlines() if x.startswith("core=")]
     names = [x.split("|")[0].rsplit("/", 1)[1] for x in lines]
-    ok(names[:1] == ["commodore-121.cor"] and set(names[1:]) <= set(want) and len(names) == min(32, 1 + len(want)), "boot.cfg: the old firmware first, then %d cores" % (len(names) - 1))
+    ok(names[:1] == ["commodore-121.cor"] and set(names[1:]) <= set(want) and len(names) == 1 + len(want), "menu.cfg: the old firmware first, then %d cores" % (len(names) - 1))
     bins = [n for n in os.listdir(d) if n.startswith("TRXBK") and n.endswith(".BIN")]
     ok(len(bins) == 1 and os.path.getsize(os.path.join(d, bins[0])) == 64 + pm["low_len"] + 0x18000 + 12, "the raw backup holds everything in front of the flash drive and the settings")
     cfw = os.path.join(d, bins[0][:-4] + ".CFW") if bins else ""

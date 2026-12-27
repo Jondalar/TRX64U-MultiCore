@@ -2571,10 +2571,12 @@ static uint64_t free_bytes(const char *path)
     return (uint64_t)free_clusters * cluster_bytes;
 }
 
-static void size_text(char *out, int n, uint64_t bytes)      // "7.9 GB", "58 GB", "512 MB"
+static void size_text(char *out, int n, uint64_t bytes)      // "1.9 TB", "58 GB", "7.9 GB", "512 MB"
 {
     const uint32_t mb = (uint32_t)(bytes / 1000000u);
-    if (mb >= 10000) {
+    if (mb >= 1000000) {
+        snprintf(out, n, "%d.%d TB", (int)(mb / 1000000), (int)(mb / 100000 % 10));
+    } else if (mb >= 10000) {
         snprintf(out, n, "%d GB", (int)(mb / 1000));
     } else if (mb >= 1000) {
         snprintf(out, n, "%d.%d GB", (int)(mb / 1000), (int)(mb / 100 % 10));
@@ -2622,6 +2624,13 @@ static bool plan_setup(Flash *fl)
     if (locate_bundle()) {
         if (bundle_cut && go_on_or_cancel("Package folder", "It could not be read to its end.", "Cores may be missing.", "") != 1) {
             return false;
+        }
+        if (bundle_left_out) {
+            snprintf(a, sizeof(a), "The installer takes %d files,", BUNDLE_MAX);
+            snprintf(b, sizeof(b), "%d more are left out.", bundle_left_out);
+            if (go_on_or_cancel("Package folder", a, b, "") != 1) {
+                return false;
+            }
         }
         bundle_sort();
     }
@@ -2693,7 +2702,7 @@ static bool plan_setup(Flash *fl)
     st_on[ST_CORES] = st_on[ST_COPY] = su.files > 0;
     st_on[ST_READY] = st_on[ST_SAVE] = st_on[ST_FLASH] = st_on[ST_DONE] = true;
     if (nf > 1) {
-        static char row[8][32], label[8][16];
+        static char row[8][32], label[8][15];                  // 14 characters: the check mark of the answers stands in column 18
         const char *ans[8], *hint[8];
         size_t wide = 0;
         for (int i = 0; i < nf; i++) {
@@ -2773,13 +2782,16 @@ static bool plan_setup(Flash *fl)
             static const char *const ans[2] = { "Yes", "No" };
             const int n = su.cores ? su.cores : apps;
             snprintf(c, sizeof(c), "%d %s%s found", n, su.cores ? "core" : "app", n == 1 ? "" : "s");
-            const int r = ask("Cores", c, "with this file.", n == 1 ? "Copy it?" : "Copy them?", ans, 2, 0);
+            static const char *const other[2] = { "Others are for another board.", "Others are for another board." };
+            const int r = ask("Cores", c, "with this file.", n == 1 ? "Copy it?" : "Copy them?", ans, 2, 0, core_wrong_alone ? other : NULL);
             if (r < 0) {
                 return false;
             }
             su.copy = r == 0;
         }
         st_on[ST_COPY] = su.copy;
+    } else if (core_wrong_alone && go_on_or_cancel("Cores", "All cores with this file are for", "another board.", "Go on without them?") != 1) {
+        return false;
     }
 
     // 5 the summary; nothing has been written up to here (S4)
@@ -3130,7 +3142,8 @@ static void flash_failed(const char *what)
 {
     char head[40];
     if (!flash_touched) {
-        refuse(what, last_line, "");
+        snprintf(head, sizeof(head), "Writing failed: %s", what);
+        refuse(head, last_line, "");
     }
     for (;;) {
         if (old_app_whole()) {

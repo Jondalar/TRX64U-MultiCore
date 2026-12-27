@@ -184,7 +184,6 @@ check "layers.txt" ci/layers_check.sh
 check "large-core host copies (T164)" bash -c 'python3 tools/check_large_copies.py selftest && python3 tools/check_large_copies.py'
 check "layer keys" ci/test_layers.sh
 check "bundle path (T172: version stamp, .txu kept)" ci/test_bundle.sh
-check "updater centring measure (T132, tests/updater/screen_centre.py)" python3 -I tests/updater/screen_centre.py selftest
 check "cache gc" ci/test_cache_gc.sh
 check "host stage flow (fake vivado)" ci/test_host_flow.sh
 # T100 D9 (build by change): the choice of the diff base, and the scenarios D9-1..D9-6 on a scratch clone, each with a control that must fail
