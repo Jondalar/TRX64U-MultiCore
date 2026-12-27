@@ -10,6 +10,8 @@
   6. every `runs-on` is a GitHub-hosted image (ubuntu-*, windows-*, macos-*), never self-hosted; the one exception (T278 D5) is job hz_vivado of matrix.yml, with exactly the
      label expression of EXCEPTIONS and EVENT_GUARD in its `if:` (matrix.yml is called by pipeline.yml, which a fork's pull request starts)
   7. no name of a private repository (the Gitea side repository, the builder repository) anywhere under .github/
+  8. (T278 D14) the secrets HCLOUD_TOKEN and EPH_APP_KEY are named only in a job of the environment `hetzner`, which holds them; such a job runs only when the dispatcher found work
+     for Hetzner (needs.dispatch.outputs.hz_...) or HETZNER_READY is `true` in its `if:` (a job that names a missing environment would make one without its branch policy)
 
   tools/check_workflows.py [DIR]      (default: .github of the checkout)
   tools/check_workflows.py --selftest"""
@@ -23,6 +25,8 @@ PRIVATE_NAMES = re.compile(r"trx64u-multicore-private|trx64mc-builder\b", re.I)
 SHA40 = re.compile(r"^[0-9a-f]{40}$")
 DIGEST = re.compile(r"@sha256:[0-9a-f]{64}\b")
 HOSTED = re.compile(r"^(ubuntu|windows|macos)-[0-9a-z.-]+$")
+HZ_SECRET = re.compile(r"\bsecrets\s*(?:\.\s*|\[\s*['\"])(HCLOUD_TOKEN|EPH_APP_KEY)\b")
+HZ_IF = re.compile(r"needs\.dispatch\.outputs\.hz_(server|publish|left) == 'true'|vars\.HETZNER_READY == 'true'")
 EXCEPTIONS = {("matrix.yml", "hz_vivado"): "${{ needs.hz_start.outputs.label }}"}
 EVENT_GUARD = "(github.event_name == 'push' || github.event_name == 'workflow_dispatch')"
 
@@ -95,6 +99,21 @@ def prerelease_guard(jid, job):
     return bad
 
 
+def hetzner_bad(name, doc):
+    bad = []
+    if HZ_SECRET.search(yaml.safe_dump({k: v for k, v in doc.items() if k != "jobs"})):
+        bad.append("%s: a secret of the environment hetzner outside a job" % name)
+    for jid, job in (doc.get("jobs") or {}).items():
+        if not isinstance(job, dict):
+            continue
+        uses, env = HZ_SECRET.search(yaml.safe_dump(job, width=10 ** 6)), env_name(job)
+        if uses and env != "hetzner":
+            bad.append("%s: job %s names the secret %s without environment: hetzner" % (name, jid, uses.group(1)))
+        if env == "hetzner" and not HZ_IF.search(str(job.get("if", ""))):
+            bad.append("%s: job %s: environment hetzner without its condition in the if:" % (name, jid))
+    return bad
+
+
 def runs_on_bad(name, jid, job):
     ro = job.get("runs-on")
     if ro is None:
@@ -123,6 +142,7 @@ def check_file(path):
         bad.append("%s: trigger %s with a secret or an environment" % (name, ", ".join(risky)))
     if doc.get("permissions") != {"contents": "read"}:
         bad.append("%s: no top-level permissions: contents: read (alone)" % name)
+    bad += hetzner_bad(name, doc)
     for jid, job in (doc.get("jobs") or {}).items():
         if not isinstance(job, dict):
             continue
@@ -229,6 +249,14 @@ def selftest():
             if bool(check_dir(td)) == ok or (not ok and src == hz):
                 errs.append("%s: %s" % (label, "refused: %s" % check_dir(td) if ok else "passed"))
         os.unlink(m)
+        key = GOOD.replace("  a:\n    runs-on: ubuntu-latest", "  a:\n    if: ${{ vars.HETZNER_READY == 'true' }}\n    environment: hetzner\n    env:\n      K: ${{ secrets.EPH_APP_KEY }}\n    runs-on: ubuntu-latest")
+        for label, src, ok in (("a job of the environment hetzner", key, True), ("its secret without the environment", key.replace("    environment: hetzner\n", ""), False),
+                               ("its secret by index", key.replace("    environment: hetzner\n", "").replace("secrets.EPH_APP_KEY", "secrets['EPH_APP_KEY']"), False),
+                               ("the environment without the condition", key.replace("    if: ${{ vars.HETZNER_READY == 'true' }}\n", ""), False),
+                               ("its secret for the whole workflow", GOOD.replace("jobs:\n", "env:\n  K: ${{ secrets.HCLOUD_TOKEN }}\njobs:\n"), False)):
+            open(w, "w").write(src)
+            if bool(check_dir(td)) == ok or src == GOOD or (not ok and src == key):
+                errs.append("%s: %s" % (label, "refused: %s" % check_dir(td) if ok else "passed"))
         open(w, "w").write(GOOD)
         open(os.path.join(td, "notes.md"), "w").write("see TRX64U-MultiCore-private\n")
         if not check_dir(td):
@@ -236,7 +264,7 @@ def selftest():
     for e in errs:
         print("selftest FAIL:", e)
     if not errs:
-        print("selftest ok (%d faults planted, one rule each, plus the clean file and the listed exception)" % (len(faults) + 4))
+        print("selftest ok (%d faults planted, one rule each, plus the clean file and the listed exception)" % (len(faults) + 8))
     return 1 if errs else 0
 
 

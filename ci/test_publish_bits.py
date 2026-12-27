@@ -25,9 +25,11 @@ class FakeApi:
     base = "https://fake"
 
     def __init__(self):
-        self.rels, self.n = {}, 0
+        self.rels, self.n, self.fail = {}, 0, ""
 
     def call(self, method, path, body=None, data_path=None, tries=3):
+        if self.fail and self.fail in path:
+            raise pr.PublishError("%s: HTTP 502" % path)
         if method == "GET" and "/releases/tags/" in path:
             tag = path.rsplit("/", 1)[1]
             return next((r for r in self.rels.values() if r["tag_name"] == tag and not r["draft"]), None)
@@ -122,6 +124,13 @@ class PublishBits(unittest.TestCase):
         with self.assertRaisesRegex(PB.BitsError, "not published: " + other):
             self.run_it(other, HOST)
         self.assertTrue(self.names(HOST))
+
+    def test_an_api_error_of_one_entry_does_not_stop_the_others(self):
+        self.api.fail = "bit-" + HOST                                           # GitHub answers no question about this release
+        with self.assertRaisesRegex(PB.BitsError, "not published: " + HOST + "$"):
+            self.run_it(HOST, AUX, MONO)
+        self.assertTrue(self.names(AUX) and self.names(MONO))
+        self.assertFalse(self.names(HOST))
 
     def test_what_is_not_the_entry_is_refused(self):
         d = os.path.join(self.tmp, "in", HOST)

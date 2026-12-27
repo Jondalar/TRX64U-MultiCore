@@ -72,6 +72,7 @@ jobs:
       hz_imports: ${{ steps.order.outputs.hz_imports }}
       hz_publish: ${{ steps.order.outputs.hz_publish }}
       hz_server: ${{ steps.order.outputs.hz_server }}
+      hz_left: ${{ steps.left.outputs.left }}                  # the run before left a server: this run's keeper adopts it
       host_missing: ${{ steps.order.outputs.host_missing }}
       bits_missing: ${{ steps.order.outputs.bits_missing }}
       bits_t100: ${{ steps.dispatch.outputs.bits_t100 }}      # T53 D6: the lanes of the XC7A100T's bitstreams
@@ -95,6 +96,15 @@ jobs:
         run: |
           echo "CI_HANDOFF=$RUNNER_TEMP/handoff" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/handoff"
+      # T278 D3: early, so that a red dispatcher still hands the server on; reads GitHub only, no secret
+      - name: Did the run before leave a Hetzner server
+        id: left
+        if: ${{ vars.HETZNER_READY == 'true' && github.event_name != 'pull_request' }}
+        continue-on-error: true
+        env:
+          GH_READ_TOKEN: ${{ github.token }}
+          REF: ${{ github.ref_name }}
+        run: python3 -I ci/ephemeral/vivado_server.py left --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID" --ref "$REF" --workflow pipeline.yml --outputs "$GITHUB_OUTPUT"
       # T303 D10 (Alex: "When we make an SDK release, it shall apply automatically at the next build."): the newest published sdk-X.Y.Z of trx64-mc/sdk-foundation (T334 D3), when it is newer
       # than the committed sdk.pin (the floor, and the answer when the repository cannot be read). Resolved once, here; the plan reads SDK_PIN and compares it with the release the base's
       # package was built against (its artifact sdk-record): only a different one counts as a changed sdk.pin (the core and host apps are built). The job sdk-pin takes the release and its SHA-256 from this job's outputs, so a release published during the run cannot split it.
@@ -179,8 +189,8 @@ jobs:
           VIVADO_HOST: ${{ vars.VIVADO_HOST }}      # T278 D2: empty = hetzner
           KEYCODE_REF: ${{ vars.KEYCODE_REF }}      # T278 Q9 b: empty = integration
           EVENT: ${{ github.event_name }}
-          HAVE_HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN != '' }}      # whether it is set, not its value
-          HAVE_EPH_APP_KEY: ${{ secrets.EPH_APP_KEY != '' }}
+          HETZNER_READY: ${{ vars.HETZNER_READY }}      # T278 D14: `true` once the environment hetzner holds its two secrets, which this job cannot see
+          RUN_REF: ${{ github.ref }}      # the environment takes only the refs of its deployment policy
         run: |
           set -u
           # into a file first: a failing ci/order.py fails this step (a pipe into tee would hide its exit code)
@@ -253,8 +263,8 @@ jobs:
           print('cancel the run:', u.urlopen(r).status)" || echo "cancel the run: refused (a fork's token cannot)"
 
   # T278 D12 (TRX64-Ultimate's U27): the repository's Hetzner server for the missing entries: taken again when its paid hour has room (ci/ephemeral/vivado_server.py lease), else made
-  # from the Vivado snapshot with one runner (ci/ephemeral/user-data-runner.sh); pipeline.yml's job vivado_server keeps and deletes it. Only for a push of Alex's account or after
-  # the approval at `vivado`, never for a pull request. Secrets: HCLOUD_TOKEN and the App's installation token, never printed; the server gets a registration token (one hour,
+  # from the Vivado snapshot with one runner (ci/ephemeral/user-data-runner.sh); the job vivado_server keeps and deletes it. Only for a push of Alex's account or after
+  # the approval at `vivado`, never for a pull request. The secrets HCLOUD_TOKEN and EPH_APP_KEY are the environment `hetzner`'s (D14: refs main, integration, release/*, hw/*, v* only), never printed; the server gets a registration token (one hour,
   # registers only) and nothing else.
   hz_start:
     permissions:     # T239.5 D25: the stop step cancels the run
@@ -268,6 +278,7 @@ jobs:
       && (needs.approve.result == 'success' || (github.event_name == 'push' && github.actor_id == '682272' && github.triggering_actor == github.actor))
       && needs.sims.result != 'failure' && needs.sims.result != 'cancelled' }}
     runs-on: ubuntu-latest
+    environment: hetzner
     timeout-minutes: 25
     env:
       EPH_TYPES: ccx33      # Q4 b: 8 dedicated vCPU, about 1.3 times the builder's time
@@ -280,6 +291,7 @@ jobs:
       server_id: ${{ steps.attach.outputs.server_id }}
       runner_id: ${{ steps.attach.outputs.runner_id }}
       reused: ${{ steps.lease.outputs.reused }}
+      attempt: ${{ steps.names.outputs.attempt }}      # hz_vivado takes the label of its own attempt only
     defaults:
       run:
         shell: bash
@@ -288,6 +300,11 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      # "Re-run failed jobs" starts no keeper when the first one ended well: a server would stay (T278 D3)
+      - name: This attempt has its keeper
+        env:
+          GH_READ_TOKEN: ${{ github.token }}
+        run: python3 -I ci/ephemeral/vivado_server.py guard --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
       - name: App token (the runner registrations of this repository; ci/ephemeral/apptoken.sh)
         id: app
         env:
@@ -299,6 +316,7 @@ jobs:
           run="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           {
             echo "run=$run"
+            echo "attempt=$GITHUB_RUN_ATTEMPT"
             echo "name=gh-vr-$run"
             echo "label=viv-$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
             echo "repo=${GITHUB_REPOSITORY//\//.}"
@@ -391,15 +409,58 @@ jobs:
           python3 -c "import os, urllib.request as u; r = u.Request(os.environ['RUN_URL'], method='POST', headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'});
           print('cancel the run:', u.urlopen(r).status)" || echo "cancel the run: refused (a fork's token cannot)"
 
+  # T278 D3 (TRX64-Ultimate's U27): the keeper of the repository's Vivado server. It holds the server this run took (and any whose holder run is over) until minute 55 of its paid hour,
+  # then deletes it when it is idle; a busy one stays until the next minute 55. It starts together with hz_start (the same needs and conditions), so its time counts from the server's
+  # creation, however long the approval or the sims took: hz_start 25 min + hz_vivado 240 min + one paid hour fit into its 340 min; what is idle when its time is up is deleted then.
+  # It ends early when a newer run of the same ref waits in the concurrency queue and this run's result is there; the step "A server is left" says so to the newer run's dispatcher
+  # (output hz_left), whose keeper adopts the server. A run with neither names no environment. No job needs it: the result, the pre-release and ci/promote.py do not wait for it.
+  # The hourly sweep (vivado-sweep.yml, from main only) is the net.
+  vivado_server:
+    name: "Vivado server (Hetzner): kept to minute 55 of its paid hour, then deleted"
+    needs: [dispatch, approve, sims]
+    if: >-
+      ${{ always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      && (needs.dispatch.outputs.hz_left == 'true' || (needs.dispatch.result == 'success' && needs.dispatch.outputs.vivado_host == 'hetzner' && needs.dispatch.outputs.hz_server == 'true'
+      && (needs.approve.result == 'success' || (github.event_name == 'push' && github.actor_id == '682272' && github.triggering_actor == github.actor))
+      && needs.sims.result != 'failure' && needs.sims.result != 'cancelled')) }}
+    runs-on: ubuntu-latest
+    environment: hetzner
+    timeout-minutes: 350
+    continue-on-error: true      # an outage of Hetzner's API here must not turn a green run red (main and a tag take over only a green one); the sweep is the net
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Keep, then delete
+        id: keep
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          EPH_APP_KEY: ${{ secrets.EPH_APP_KEY }}      # vivado_server.py mints an installation token (runner registrations) when it needs one
+          GH_READ_TOKEN: ${{ github.token }}
+          HOST: ${{ needs.dispatch.outputs.vivado_host }}
+          REF: ${{ github.ref_name }}
+        run: >-
+          python3 -I ci/ephemeral/vivado_server.py keep --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --outputs "$GITHUB_OUTPUT"
+          --ref "$REF" --host "$HOST" --event "$GITHUB_EVENT_NAME" --workflow pipeline.yml --final-job "matrix / Result (the matrix)"
+      # its result is the message to the next run of this ref (ci/ephemeral/vivado_server.py left reads the step by its name)
+      - name: A server is left
+        if: ${{ always() && steps.keep.outputs.left != 'false' }}
+        run: echo "a server is left (or this keeper did not come to its end); the next run of this ref adopts it, else the hourly sweep"
+
   # Vivado on the server's runner. The documented exception to the rule "every runs-on is a GitHub-hosted image" (tools/check_workflows.py rule 6): the runner's only label is the
   # random one hz_start returns (no default, OS or architecture label, so a fork's queued job never matches it), it runs only after hz_start, never for a pull request, and the
   # runner's job-started hook refuses any job but a push or dispatch run of pipeline.yml. No secret, no write token: the job stop-hz-vivado cancels the run when it is red.
+  # Only with the label of this attempt: a re-run of the failed jobs would else wait for a server that is gone (stop-hz-vivado says so).
   hz_vivado:
     permissions:
       contents: read
     name: "Vivado on Hetzner: build (one lane after another)"
     needs: [dispatch, hz_start]
-    if: ${{ !cancelled() && needs.hz_start.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ !cancelled() && needs.hz_start.result == 'success' && needs.hz_start.outputs.attempt == github.run_attempt && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
     runs-on: ['${{ needs.hz_start.outputs.label }}']
     timeout-minutes: 240     # every lane cold, one after another: about 100 min of Vivado on the builder
     steps:
@@ -437,7 +498,7 @@ jobs:
           path: ${{ runner.temp }}/hetzner-bits.failed
           retention-days: 7
           if-no-files-found: ignore
-      # T278 D7: on a scratch branch that has ci/ephemeral/parity.txt ("<commit> <entry>"): that tree is built and compared with the published release; its verdict is this job's
+      # T278 D7: on a branch hw/<name> that has ci/ephemeral/parity.txt ("<commit> <entry>"): that tree is built and compared with the published release; its verdict is this job's
       - name: Parity build (ci/ephemeral/parity.txt)
         if: ${{ hashFiles('ci/ephemeral/parity.txt') != '' }}
         run: |
@@ -466,6 +527,7 @@ jobs:
       && (needs.approve.result == 'success' || (github.event_name == 'push' && github.actor_id == '682272' && github.triggering_actor == github.actor))
       && (needs.hz_vivado.result != 'skipped' || needs.dispatch.outputs.hz_lanes == '{}') }}
     runs-on: ubuntu-latest
+    environment: hetzner
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
@@ -488,8 +550,10 @@ jobs:
           IMPORTS: ${{ needs.dispatch.outputs.hz_imports }}
         run: |
           set -eu
+          # a failed one does not stop the finished lanes from being published: ci/publish_bits.py is red with its name
           for e in $(python3 -I -c 'import json, sys; print(*json.loads(sys.argv[1]))' "$IMPORTS"); do
-            GITHUB_REF_TYPE=tag python3 -I ci/imports.py pack "$e" --store "$RUNNER_TEMP/store" --out "$RUNNER_TEMP/hetzner-bits/$e"
+            GITHUB_REF_TYPE=tag python3 -I ci/imports.py pack "$e" --store "$RUNNER_TEMP/store" --out "$RUNNER_TEMP/hetzner-bits/$e" ||
+              { echo "::error::the import $e was not packed"; rm -rf "$RUNNER_TEMP/hetzner-bits/$e"; }
           done
       - name: App token (the builds repository's releases; ci/ephemeral/apptoken.sh)
         id: app
@@ -1843,22 +1907,31 @@ jobs:
           print('cancel the run:', u.urlopen(r).status)" || echo "cancel the run: refused (a fork's token cannot)"
 
   stop-hz-vivado:
-    # T239.5 D25: hz_vivado runs on the rented server and gets no token that can cancel a run (T278 D8). This job does it.
-    name: "Stop the run: hz_vivado is red"
-    needs: [hz_vivado]
-    if: ${{ always() && needs.hz_vivado.result == 'failure' }}     # its own red only, not a red further up the chain
+    # T239.5 D25: hz_vivado runs on the rented server and gets no token that can cancel a run (T278 D8). This job does it, and it says why hz_vivado was left out when only the
+    # failed jobs were run again: the server and its label are the older attempt's.
+    name: "Stop the run: hz_vivado is red or has no server"
+    needs: [hz_start, hz_vivado]
+    if: >-
+      ${{ always() && (needs.hz_vivado.result == 'failure'
+      || (needs.hz_vivado.result == 'skipped' && needs.hz_start.result == 'success' && needs.hz_start.outputs.attempt != github.run_attempt)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
       actions: write
     steps:
+      - name: The server is an older attempt's
+        if: ${{ needs.hz_vivado.result == 'skipped' }}
+        run: |
+          why="the Hetzner server belongs to an older attempt of this run: use Re-run all jobs, not Re-run failed jobs"
+          echo "::error::$why"; echo "### ❌ $why" >> "$GITHUB_STEP_SUMMARY"; exit 1
       - name: The first red job ends the run (T239.5 D25)
+        if: ${{ always() }}
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.api_url }}/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/cancel
         run: >-
-          echo "### ❌ red: hz_vivado - a lane failed on the server (its log names it); the rest of the run is cancelled (T239.5 D25)" >> "$GITHUB_STEP_SUMMARY";
+          echo "### ❌ red: hz_vivado - a lane failed on the server (its log names it) or it has no server; the rest of the run is cancelled (T239.5 D25)" >> "$GITHUB_STEP_SUMMARY";
           python3 -c "import os, urllib.request as u; r = u.Request(os.environ['RUN_URL'], method='POST', headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'});
           print('cancel the run:', u.urlopen(r).status)" || echo "cancel the run: refused (a fork's token cannot)"
 

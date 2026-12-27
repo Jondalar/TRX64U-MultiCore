@@ -33,7 +33,7 @@ class OrderTest(unittest.TestCase):
     def run_order(self, children=None, cors=None, plan=None, expect_rc=0, cores=None, host_bits=False, bits_t100=None, **extra):
         env = {"PATH": os.environ["PATH"], "PLAN_JSON_FILE": plan or self.plan, "WORK_ORDER_OUT": os.path.join(self.tmp, "wo.json"), "GITHUB_OUTPUT": os.path.join(self.tmp, "out"),
                "ORDER_KEYS": self.keys, "ORDER_IMPORTS": self.imports, "MC_BUILDS_REPO": self.gh.repo, "BUILDS_API": self.gh.base, "ORDER_SHA": "a" * 40, "GH_TOKEN": "tok",
-               "VIVADO_HOST": "builder", "EVENT": "push", "ORDER_TRUSTED": self.keys, "ORDER_PARITY": os.path.join(self.tmp, "parity.txt"), **extra}
+               "VIVADO_HOST": "builder", "EVENT": "push", "ORDER_TRUSTED": self.keys, "ORDER_PARITY": os.path.join(self.tmp, "parity.txt"), "RUN_REF": "refs/heads/integration", **extra}
         if children is not None:
             env["CHILDREN"] = json.dumps(children)
         if cores is not None:
@@ -139,15 +139,15 @@ class OrderTest(unittest.TestCase):
         self.assertEqual(self.outputs["collect_missing"], "false")
 
     # T278 D12: Vivado on Hetzner
-    HZ = {"VIVADO_HOST": "", "HAVE_EPH_APP_KEY": "true", "HAVE_HCLOUD_TOKEN": "true"}
+    HZ = {"VIVADO_HOST": "", "HETZNER_READY": "true"}
 
     def publish(self, *names):
         for n in names:
             self.gh.add_release("bit-" + n, {"SHA256SUMS": b"x"})
 
-    def test_hetzner_nothing_missing_needs_no_secret(self):                               # the releases while the builder is off and no secret is entered
+    def test_hetzner_nothing_missing_needs_no_secret(self):                               # any branch, while the builder is off and nothing is set up
         self.publish(*NAMES)
-        wo, _ = self.run_order(children=["package"], cores=["diag"], host_bits=True, VIVADO_HOST="")
+        wo, _ = self.run_order(children=["package"], cores=["diag"], host_bits=True, VIVADO_HOST="", RUN_REF="refs/heads/some/topic")
         o = self.outputs
         self.assertEqual((wo["entries"], o["vivado_host"], o["missing"], o["hz_server"], o["hz_publish"], o["hz_lanes"]), ([], "hetzner", "false", "false", "false", "{}"))
         self.assertEqual((o["host_missing"], o["bits_missing"], o["collect_missing"]), ("false", "[]", "false"))
@@ -165,19 +165,30 @@ class OrderTest(unittest.TestCase):
         self.publish(*NAMES)
         imp = "imp-trx64u-0123456789abcdef"
         open(self.imports, "w").write(imp + "\n")
-        self.run_order(children=["package"], VIVADO_HOST="hetzner", HAVE_EPH_APP_KEY="true")
+        self.run_order(children=["package"], VIVADO_HOST="hetzner", HETZNER_READY="true")
         o = self.outputs
         self.assertEqual((o["missing"], o["hz_server"], o["hz_publish"], o["hz_lanes"], json.loads(o["hz_imports"])), ("true", "false", "true", "{}", [imp]))
         self.run_order(children=["cor"], cors=["large:diag"], VIVADO_HOST="hetzner")      # a run that makes no package fetches no import
         self.assertEqual((self.outputs["hz_publish"], self.outputs["hz_imports"]), ("false", "[]"))
 
-    def test_hetzner_missing_secret_is_red_with_what_to_do(self):
-        r = self.run_order(children=["package"], expect_rc=1, VIVADO_HOST="", HAVE_EPH_APP_KEY="true")
-        self.assertIn("HCLOUD_TOKEN", r.stderr)
-        self.assertNotIn("EPH_APP_KEY", r.stderr)
-        self.assertIn("settings/secrets/actions", r.stderr)
-        self.assertIn(NAMES[0], r.stderr)
-        self.assertEqual(len(r.stderr.strip().splitlines()), 1)
+    def test_hetzner_not_set_up_is_red_with_what_to_do(self):                             # T278 D14
+        for v in ("", "false"):
+            r = self.run_order(children=["package"], expect_rc=1, VIVADO_HOST="", HETZNER_READY=v)
+            for t in ("HETZNER_READY=true", "environment hetzner", "HCLOUD_TOKEN", "EPH_APP_KEY", NAMES[0]):
+                self.assertIn(t, r.stderr)
+            self.assertEqual(len(r.stderr.strip().splitlines()), 1)
+
+    def test_hetzner_takes_only_the_refs_of_the_environment(self):                        # T278 D14
+        for ref in ("heads/main", "heads/integration", "heads/release/0.4", "heads/hw/x", "tags/v0.4.0"):
+            self.run_order(children=["package"], RUN_REF="refs/" + ref, **self.HZ)
+            self.assertEqual(self.outputs["hz_server"], "true", ref)
+        for ref, name in (("heads/t278-hetzner", "t278-hetzner"), ("heads/fix/a b", "fix-a-b"), ("heads/hw/a/b", "hw-a-b"), ("heads/mainline", "mainline"), ("heads/hw", "hw"), ("tags/x", "x")):
+            r = self.run_order(children=["package"], expect_rc=1, RUN_REF="refs/" + ref, **self.HZ)
+            self.assertIn("push this as hw/%s (" % name, r.stderr)
+            self.assertEqual(len(r.stderr.strip().splitlines()), 1)
+        self.publish(*NAMES)                                                              # the parity build and an import need the environment too
+        open(os.path.join(self.tmp, "parity.txt"), "w").write("%s %s\n" % ("a" * 40, NAMES[0]))
+        self.run_order(children=["package"], expect_rc=1, RUN_REF="refs/heads/topic", **self.HZ)
 
     def test_hetzner_key_drift(self):                                                     # Q9 b
         t = os.path.join(self.tmp, "trusted")

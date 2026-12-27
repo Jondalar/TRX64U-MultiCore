@@ -255,8 +255,8 @@ def check():
             errs.append("pipeline.yml: top-level permissions contents: read is missing")
         if not (y.get("concurrency") or {}).get("group"):
             errs.append("pipeline.yml: no concurrency group (one per ref, D9)")
-        if list(jobs) != ["matrix", "vivado_server"] or called_by(jobs, "matrix.yml") != ["matrix"]:
-            errs.append("pipeline.yml: its jobs are `matrix`, calling matrix.yml (T239.5 D22), and the keeper `vivado_server` (T278 D3); found %s" % list(jobs))
+        if list(jobs) != ["matrix"] or called_by(jobs, "matrix.yml") != ["matrix"]:
+            errs.append("pipeline.yml: its one job is `matrix`, calling matrix.yml (T239.5 D22); found %s" % list(jobs))
     if not os.path.exists(mp):
         errs.append("no matrix.yml")
     else:
@@ -283,6 +283,9 @@ def check():
                 errs.append("matrix.yml: environment vivado outside job approve (job %s)" % jn)
             if env == "builds" and jn != "prerelease":
                 errs.append("matrix.yml: environment builds outside the job prerelease (job %s)" % jn)
+            need = j.get("needs", [])
+            if "vivado_server" in ([need] if isinstance(need, str) else need):
+                errs.append("matrix.yml: job %s waits for vivado_server, which keeps a server up to an hour (T278 D3)" % jn)
         for j in ("dispatch", "approve", "lint", "summary", "prerelease"):
             if j not in jobs:
                 errs.append("matrix.yml: no job %s" % j)

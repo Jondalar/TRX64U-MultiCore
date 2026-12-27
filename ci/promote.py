@@ -72,7 +72,7 @@ FINAL_JOB = "matrix / Result (the matrix)"
 
 
 def settled(gh, run, sleep):
-    """The run, as completed when its matrix is over and only the keeper of the Hetzner server (pipeline.yml vivado_server, up to an hour, T278 D3) keeps it going."""
+    """The run, as completed when its matrix is over and only the keeper of the Hetzner server (matrix.yml vivado_server, up to an hour, T278 D3) keeps it going."""
     if run.get("status") != "in_progress":
         return run
     for page in (1, 2):

@@ -18,7 +18,7 @@ The files of a gateware entry come from a machine that ran the commit's code, so
 the SHA-256 of the bitstream and of every file, and a WNS that is not below zero; aux: wns.txt, one line per design, none below zero. An import is <id>.cor and *.u2a files only.
 The release is made as a draft, every upload's digest compared with the file, SHA256SUMS last, then published (a published release is immutable). A release that is published
 already (the builder, or an earlier run) is left as it is; when publishing fails and the release is found published afterwards, that one stands. Any other failure deletes the
-draft. An entry that was not built (a lane failed) does not stop the others: they are published, then the script ends red with the names that are missing.
+draft. An entry that was not built (a lane failed) or that GitHub's API refused does not stop the others: they are published, then the script ends red with the names that are missing.
 """
 import argparse
 import hashlib
@@ -250,8 +250,8 @@ def main(argv=None):
             assets, reports, note = collect(e, d, a.sha)
             print("publish_bits: %s from %s: %s; %s" % (e, a.sha[:8], ", ".join(n for n, _ in assets), note))
             publish(api, repo, "bit-" + e, e, a.sha, assets, reports)
-        except BitsError as err:
-            print("publish_bits: RED %s" % err, file=sys.stderr)
+        except (BitsError, pr.PublishError, OSError, ValueError, KeyError) as err:       # an answer without a field, or none, is this entry's red, not the next one's
+            print("publish_bits: RED %s: %s" % (e, err or type(err).__name__), file=sys.stderr)
             red.append(e)
     if red:
         raise BitsError("not published: %s" % " ".join(red))

@@ -85,6 +85,13 @@ START = {"name": "matrix / Vivado on Hetzner: server (reuse or start)", "status"
 RESULT_DONE = {"name": "matrix / Result (the matrix)", "status": "completed", "conclusion": "success", "labels": ["ubuntu-latest"]}
 RESULT_LIVE = {"name": "matrix / Result (the matrix)", "status": "queued", "labels": ["ubuntu-latest"]}
 C = NOW - 20 * 60
+
+
+def KEEPER(left):
+    return {"name": "matrix / Vivado server (Hetzner): kept to minute 55 of its paid hour, then deleted", "status": "completed", "conclusion": "success", "labels": ["ubuntu-latest"],
+            "steps": [{"name": "Keep, then delete", "conclusion": "success"}, {"name": "A server is left", "conclusion": "success" if left else "skipped"}]}
+
+
 own = run(200, jobs=[START, RESULT_DONE])
 W = {
     "reuse": {"servers": [srv(lease="100-1")], "runners": [runner()], "runs": [run(100, "completed")]},
@@ -107,6 +114,20 @@ W = {
     "sweep": {"servers": [srv(lease="100-1"), srv(sid=12, lease="300-1", rid=8, name="gh-vr-300-1", label="viv-bbb")],
               "runners": [runner(), runner(8, "gh-vr-300-1", labels=("viv-bbb",)), runner(9, "gh-vr-old-1", status="offline", labels=("viv-ccc",))],
               "runs": [run(100, "completed"), run(300, branch="y")]},
+    # the keeper's time is up before the mark: the idle one goes, the busy one stays
+    "timeup": {"servers": [srv()], "runners": [runner()], "runs": [own]},
+    "timeupbusy": {"servers": [srv()], "runners": [runner(busy=True)], "runs": [own]},
+    "prwaits": {"servers": [srv()], "runners": [runner()], "runs": [own, run(201, "pending", event="pull_request")]},
+    # the run before (100) left a server or not; 150 was cancelled in the queue
+    "left": {"runs": [run(100, "completed", jobs=[KEEPER(True)]), run(150, "completed"), run(200)]},
+    "leftnot": {"runs": [run(90, "completed", jobs=[KEEPER(True)]), run(100, "completed", jobs=[KEEPER(False)]), run(200)]},
+    "leftdied": {"runs": [run(100, "completed", jobs=[dict(KEEPER(False), conclusion="cancelled")]), run(200)]},
+    "leftnone": {"runs": [run(100, "completed", jobs=[dict(KEEPER(False), conclusion="skipped", steps=[])]), run(200)]},
+    # a second attempt: its keeper runs, starts late, is the first attempt's, is not there
+    "guardruns": {"runs": [run(200, jobs=[dict(KEEPER(False), status="in_progress", conclusion=None)])]},
+    "guardlate": {"runs": [run(200, jobs=[dict(KEEPER(False), status="queued", conclusion=None)])], "events": [{"at": NOW + 60, "job": {"run": 200, "name": KEEPER(False)["name"], "status": "in_progress"}}]},
+    "guardold": {"runs": [run(200, jobs=[KEEPER(False)])]},
+    "guardnone": {"runs": [run(200, jobs=[START])]},
     "attachbad": {"servers": [srv()], "runners": [runner(labels=("viv-aaa", "self-hosted"))], "runs": [own]},
 }
 w = dict(W[sys.argv[1]])
@@ -164,6 +185,46 @@ t_adopt() { vs "$1" adopt keep --repo Example/repo --run 200 --attempt 1 --ref x
 t_race() { vs "$1" race "${KEEP[@]}" && q "$U/race.json" '11 in srv and srv[11]["labels"]["lease"] == "300-1" and "state" not in srv[11]["labels"]' &&
   grep -F -q "taken meanwhile" "$U/race.log"; }
 t_sweep() { vs "$1" sweep sweep --repo Example/repo && q "$U/sweep.json" 'list(srv) == [12] and 11 in gone and sorted(r["id"] for r in w["runners"]) == [8]'; }
+t_timeup() { vs "$1" timeup "${KEEP[@]}" --max-minutes 10 && q "$U/timeup.json" 'not w["servers"] and gone[11]["at"] - 1800000000 < 700' && [ "$(lease_out left timeup)" = false ] &&
+  vs "$1" timeupbusy "${KEEP[@]}" --max-minutes 10 && q "$U/timeupbusy.json" '11 in srv and "state" not in srv[11]["labels"]' && [ "$(lease_out left timeupbusy)" = true ]; }
+t_heir() { vs "$1" handover "${KEEP[@]}" && [ "$(lease_out left handover)" = true ] && vs "$1" keep55 "${KEEP[@]}" && [ "$(lease_out left keep55)" = false ] &&
+  vs "$1" prwaits "${KEEP[@]}" && q "$U/prwaits.json" 'not w["servers"]'; }
+t_left() {
+  local c
+  for c in left:true leftnot:false leftdied:true leftnone:false; do
+    vs "$1" "${c%%:*}" left --repo Example/repo --run 200 --ref x && [ "$(lease_out left "${c%%:*}")" = "${c##*:}" ] || return 1
+  done
+}
+t_guard() {
+  local c
+  vs "$1" guardruns guard --repo Example/repo --run 200 --attempt 2 && vs "$1" guardlate guard --repo Example/repo --run 200 --attempt 2 &&
+  vs "$1" guardnone guard --repo Example/repo --run 200 --attempt 1 || return 1
+  for c in guardold guardnone; do
+    ! vs "$1" "$c" guard --repo Example/repo --run 200 --attempt 2 && grep -F -q "use Re-run all jobs" "$U/$c.log" && grep -F -q "use Re-run all jobs" "$U/$c.summary" || return 1
+  done
+}
+# D14, D15: the jobs as the workflow has them: who names the environment, the keeper beside hz_start and long enough for it, the label of this attempt only
+t_jobs() { python3 - "$2" "$1" <<'PY'
+import glob, sys, yaml
+sys.path.insert(0, sys.argv[2])
+import vivado_server as v
+m = yaml.safe_load(open(sys.argv[1] + "/matrix.yml"))["jobs"]
+k, s, b, p, x = (m[n] for n in ("vivado_server", "hz_start", "hz_vivado", "hz_publish", "stop-hz-vivado"))
+have = {(f.rsplit("/", 1)[1], n) for f in glob.glob(sys.argv[1] + "/*.yml") for n, j in yaml.safe_load(open(f))["jobs"].items() if j.get("environment") == "hetzner"}
+step = lambda j, name: [i for i, q in enumerate(j["steps"]) if q.get("name", "").startswith(name)]
+ok = {
+    "environment": have == {("matrix.yml", "hz_start"), ("matrix.yml", "hz_publish"), ("matrix.yml", "vivado_server"), ("vivado-sweep.yml", "sweep"), ("vivado-host.yml", "switch")},
+    "keeper beside hz_start": k["needs"] == s["needs"] and "hz_server == 'true'" in k["if"] and "hz_left == 'true'" in k["if"],
+    "keeper long enough": s["timeout-minutes"] + b["timeout-minutes"] + 60 <= 340 < k["timeout-minutes"],
+    "keeper's names": k["name"] == v.KEEPER_JOB and step(k, v.LEFT_STEP) != [],
+    "guard before the first secret": step(s, "This attempt has its keeper")[0] < step(s, "App token")[0],
+    "label of this attempt": "needs.hz_start.outputs.attempt == github.run_attempt" in b["if"] and "attempt" in s["outputs"] and "needs.hz_start.outputs.attempt != github.run_attempt" in x["if"],
+}
+bad = [n for n, good in ok.items() if not good]
+print("t_jobs:", bad or "ok")
+sys.exit(1 if bad else 0)
+PY
+}
 t_attach() { ! vs "$1" attachbad attach --repo Example/repo --server-id 11 && grep -F -q "not only its own one" "$U/attachbad.log" &&
   q "$U/attachbad.json" 'not w["runners"]'; }
 # the label rule (D: the scripts, F: the workflows)
@@ -373,6 +434,11 @@ U27_CHECKS=(
   "keep: a server whose holder is over is adopted and deleted at 55|t_adopt"
   "keep: a run that takes the server while it is being closed keeps it|t_race"
   "sweep: the idle orphan and a stray registration go, the held server stays|t_sweep"
+  "keep: its time is up: an idle server goes at once, a busy one stays|t_timeup"
+  "keep: says whether a server is left; a waiting pull request run is no heir|t_heir"
+  "left: the newest earlier keeper left a server or died; a cancelled run is passed over|t_left"
+  "guard: a second attempt without a keeper of its own is refused with what to do|t_guard"
+  "jobs: the environment hetzner, the keeper beside hz_start, the label of this attempt only|t_jobs"
   "attach: a runner with a label more is refused and deregistered|t_attach"
   "label rule: hz_vivado runs on the run's label alone, no self-hosted anywhere|t_label_workflow"
   "label rule: the runner registers with its one label and --no-default-labels|t_label_userdata"

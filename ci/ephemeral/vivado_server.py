@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-# PROVENANCE: TRX64-Ultimate ci/ephemeral/vivado_server.py (its spec U27; Alex Damhuis' code in both repositories), T278 D12. Unchanged.
+# PROVENANCE: TRX64-Ultimate ci/ephemeral/vivado_server.py (its spec U27; Alex Damhuis' code in both repositories), T278 D12. Changed: the commands left and guard, keep --outputs, what a keeper
+# does when its time is up, a waiting pull request run is no heir (it has no keeper here).
 """U27 (docs/specs/U27-vivado-hetzner-switch.md): the Hetzner Cloud server the bitstream's Vivado runs on when VIVADO_HOST=hetzner. One server per
 repository (D3), one normal (not ephemeral) runner on it with one random label; a server lives until minute 55 of its paid hour, counted from its
 creation, and further runs in that window take it again (D2). Hetzner bills every started hour.
@@ -13,9 +14,14 @@ creation, and further runs in that window take it again (D2). Hetzner bills ever
       Waits until the server's runner is registered and online, checks that GitHub lists exactly its one label (else the registration is removed
       and the step fails), records the runner id on the server (label rid) and prints the server's and the runner's data.
   vivado_server.py keep   --repo R --run ID --attempt N --ref REF --host H --event E [--workflow F] [--start-job NAME] [--final-job NAME]
-                          [--poll SEC] [--max-minutes N]
-      The keeper of a pipeline run (job vivado_server of pipeline.yml): keeps the servers this run holds until minute 55 of their paid hour
-      and then deletes each one that is idle; a busy one is kept until the next minute 55. Details below.
+                          [--poll SEC] [--max-minutes N] [--outputs FILE]
+      The keeper of a pipeline run (job vivado_server of matrix.yml): keeps the servers this run holds until minute 55 of their paid hour
+      and then deletes each one that is idle; a busy one is kept until the next minute 55. When its time is up it deletes what is idle
+      at once. Prints left=true when a server of R is left. Details below.
+  vivado_server.py left   --repo R --run ID --ref REF [--workflow F] [--outputs FILE]
+      left=true when the newest earlier run of REF that had a keeper left a server (its step LEFT_STEP ran): this run's keeper has to adopt it. Reads GitHub only.
+  vivado_server.py guard  --repo R --run ID --attempt N [--timeout SEC]
+      Before a server is taken: fails when the attempt is above 1 and its keeper does not run ("Re-run failed jobs" leaves out a keeper that ended well).
   vivado_server.py sweep  --repo R      one pass for the hourly sweep (vivado-sweep.yml): deletes every idle server of R that no live run holds,
                                         and runner registrations of R's Vivado runners whose server is gone
   vivado_server.py status --repo R      the servers of R with their deadlines (no change)
@@ -73,6 +79,8 @@ RECHECK_S = 10
 MAX_WRITE_GAP_S = 3
 ROLE = "vivado-runner"
 RUNNER_PREFIX = "gh-vr-"
+KEEPER_JOB = "Vivado server (Hetzner): kept to minute 55 of its paid hour, then deleted"
+LEFT_STEP = "A server is left"
 LIVE_JOB = ("queued", "in_progress", "waiting", "pending", "requested")
 LABEL_OK = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9._-]{0,61}[A-Za-z0-9])?$")
 
@@ -741,6 +749,7 @@ def cmd_keep(a, t):
     def finish(why):
         left = w.servers()
         log(why)
+        emitter(a.outputs)("left", "true" if left else "false")
         if not (seen or awaited or left):
             return 0        # nothing happened (no server, no Hetzner build in this run): no summary
         lines = ["### Vivado server (Hetzner) of %s: the keeper of run %s" % (a.repo, me), ""] + log_lines + [""]
@@ -797,6 +806,11 @@ def cmd_keep(a, t):
                 if res:
                     log("%s: not deleted: %s" % (describe(s, w.now()), res))
         if w.now() >= t_end:
+            for s in w.servers():
+                if lease_run(s) == a.run:
+                    res = closer.close(s["id"], None, window=False)
+                    if res:
+                        log("%s: not deleted: %s" % (describe(s, w.now()), res))
             return finish("the keeper's time is up (%d min): the next run's keeper, the hourly sweep or the cap takes over" % a.max_minutes)
         now = w.now()
         live = [s for s in w.servers() if lease_run(s) == a.run]
@@ -808,9 +822,7 @@ def newer_waiting(w, a):
     for r in w.workflow_runs(a.workflow, a.ref):
         if r.get("id", 0) <= a.run or r.get("status") == "completed":
             continue
-        ev = r.get("event")
-        same_repo_pr = ev == "pull_request" and ((r.get("head_repository") or {}).get("full_name") == a.repo)
-        if ev in ("push", "workflow_dispatch") or same_repo_pr:     # a run with a keeper of its own (a fork's has none)
+        if r.get("event") in ("push", "workflow_dispatch"):     # a run with a keeper of its own (a pull request's has none)
             return True
     return False
 
@@ -821,6 +833,47 @@ def own_rest_done(w, a):
         if j.get("name") == a.final_job and j.get("status") == "completed":
             return True
     return False
+
+
+def keeper_of(jobs):
+    for j in jobs:
+        n = j.get("name", "")
+        if n == KEEPER_JOB or n.endswith(" / " + KEEPER_JOB):
+            return j
+    return None
+
+
+def cmd_left(a, t):
+    w = World(t, a.repo)
+    left = False
+    before = [r for r in w.workflow_runs(a.workflow, a.ref) if r.get("id", 0) < a.run and r.get("status") == "completed" and r.get("event") in ("push", "workflow_dispatch")]
+    for r in sorted(before, key=lambda r: -r["id"])[:10]:
+        k = keeper_of(w.jobs(r["id"]))
+        if k is None or k.get("conclusion") == "skipped":
+            continue                    # a run without a server, or one cancelled in the queue
+        left = k.get("conclusion") != "success" or any(s.get("name") == LEFT_STEP and s.get("conclusion") == "success" for s in k.get("steps") or [])
+        note("run %s had a keeper (%s): %s" % (r["id"], k.get("conclusion"), "a server is left" if left else "no server is left"))
+        break
+    emitter(a.outputs)("left", "true" if left else "false")
+    return 0
+
+
+def cmd_guard(a, t):
+    if a.attempt <= 1:
+        return 0
+    w = World(t, a.repo)
+    t0 = w.now()
+    while True:
+        st = (keeper_of(w.jobs(a.run, a.attempt)) or {}).get("status")
+        if st == "in_progress":
+            note("attempt %d has its keeper" % a.attempt)
+            return 0
+        if st == "completed" or w.now() - t0 >= a.timeout:
+            why = "no keeper runs in attempt %d, so nobody would delete the Hetzner server: use Re-run all jobs, not Re-run failed jobs" % a.attempt
+            print("::error::" + why, flush=True)
+            summary(["### Vivado on Hetzner: " + why])
+            raise Fail(why)
+        w.sleep(10)
 
 
 def cmd_sweep(a, t):
@@ -894,12 +947,24 @@ def main(argv=None):
     p.add_argument("--final-job", default="Result")
     p.add_argument("--poll", type=int, default=60)
     p.add_argument("--max-minutes", type=int, default=340)
+    p.add_argument("--outputs")
+    p = sub.add_parser("left")
+    p.add_argument("--repo", required=True)
+    p.add_argument("--run", type=int, required=True)
+    p.add_argument("--ref", required=True)
+    p.add_argument("--workflow", default="pipeline.yml")
+    p.add_argument("--outputs")
+    p = sub.add_parser("guard")
+    p.add_argument("--repo", required=True)
+    p.add_argument("--run", type=int, required=True)
+    p.add_argument("--attempt", type=int, required=True)
+    p.add_argument("--timeout", type=int, default=300)
     for n in ("sweep", "status"):
         p = sub.add_parser(n)
         p.add_argument("--repo", required=True)
     a = ap.parse_args(argv)
     t = Fake(a.fake) if a.fake else Real(getattr(a, "repo", None))
-    return {"deadline": cmd_deadline, "lease": cmd_lease, "attach": cmd_attach, "keep": cmd_keep, "sweep": cmd_sweep, "status": cmd_status}[a.cmd](a, t)
+    return {"deadline": cmd_deadline, "lease": cmd_lease, "attach": cmd_attach, "keep": cmd_keep, "left": cmd_left, "guard": cmd_guard, "sweep": cmd_sweep, "status": cmd_status}[a.cmd](a, t)
 
 
 if __name__ == "__main__":

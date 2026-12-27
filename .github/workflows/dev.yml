@@ -1,7 +1,7 @@
 name: Dev loop
 
 # T278 D13: tools/dev.sh pushes the caller's working tree as one commit to dev/<branch>; this workflow builds or tests it on GitHub's runner, in the image and with the
-# commands of the matrix (ci/dev_run.sh). dev/** starts nothing else (pipeline.yml and public-tree.yml leave it out; the pre-push hook has checked the commit). A newer
+# commands of the matrix (ci/dev_run.sh). dev/** starts nothing else (pipeline.yml and public-tree.yml leave it out; tools/dev.sh and the pre-push hook have checked the commit). A newer
 # push of the same branch cancels the run before it. No secret, no publish; the results are the artifact `dev`, which tools/dev.sh takes home.
 on:
   push:

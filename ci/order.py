@@ -17,14 +17,15 @@
          VIVADO_HOST      T278 D12: where Vivado runs, the repository variable of that name: empty or hetzner = a rented Hetzner server builds what is missing (the
                           jobs hz_start, hz_vivado, hz_publish); builder = the builder does, as before. Any other value is an error.
          EVENT            github.event_name: a server serves only push and workflow_dispatch (T278 D5); a fork's pull request builds nothing with hetzner
-         HAVE_HCLOUD_TOKEN, HAVE_EPH_APP_KEY   true where the repository secret is set (never its value)
+         HETZNER_READY    the repository variable: `true` once the environment hetzner holds HCLOUD_TOKEN and EPH_APP_KEY (this job cannot see an environment's secrets)
+         RUN_REF          github.ref: the environment takes only the refs of its deployment policy (HZ_REFS)
          KEYCODE_REF      the trusted ref of ci/trusted_keys.sh (Q9 b); ORDER_TRUSTED: a file with its names (tests)
-         ORDER_PARITY     the parity file (default ci/ephemeral/parity.txt, on a scratch branch only: T278 D7)
+         ORDER_PARITY     the parity file (default ci/ephemeral/parity.txt, on a branch hw/<name> only: T278 D7)
 
 With hetzner the work order is empty, so the builder has nothing to do, and host_missing, bits_missing and collect_missing are false: no job waits at the environment
 `bitstreams`. GITHUB_OUTPUT gets vivado_host (hetzner | builder | none), hz_lanes ({lane: [missing entries]}), hz_entries (the entries and imports hz_publish publishes, with the
-imports in hz_imports), hz_publish and hz_server (true when there is something to publish / a server is needed). Something missing and a secret not set, or an entry the trusted
-key code names differently, ends the dispatcher red with what to do; nothing missing needs no secret.
+imports in hz_imports), hz_publish and hz_server (true when there is something to publish / a server is needed). Something missing on a ref the environment
+hetzner does not take, or before HETZNER_READY, or an entry the trusted key code names differently, ends the dispatcher red with what to do; nothing missing needs none of it.
 
 The entries are the cache entry names ci/keys.sh prints (host-<H>, aux-<A>, mono-<id>-<K>); the release of an entry is `bit-<entry>` (D19). An entry is
 missing when that release does not exist or is still a draft. work-order.json is `{"version": 1, "sha": ..., "lanes": [...], "entries": [...]}`; entries lists the missing
@@ -127,7 +128,9 @@ def lane_of(entry):
     return "large:" + g[5:]
 
 
-SECRETS_URL = "https://github.com/Jondalar/TRX64U-MultiCore/settings/secrets/actions"
+# T278 D14: the deployment policy of the environment hetzner (branches main, integration, release/*, hw/*, tags v*; `*` takes no slash). A job that names it on another ref fails.
+HZ_REFS = re.compile(r"^refs/(heads/(main|integration|(release|hw)/[^/]+)|tags/v[^/]*)$")
+READY_URL = "https://github.com/Jondalar/TRX64U-MultiCore/settings/environments"
 
 
 def lanes_with(entries):
@@ -152,12 +155,14 @@ def hetzner(missing, imports, parity):
     """T278 D12: the Hetzner jobs' outputs, after the checks that would otherwise fail a rented server an hour later."""
     entries = missing + imports
     if entries or parity:
-        need = [("EPH_APP_KEY", "HAVE_EPH_APP_KEY")] + ([("HCLOUD_TOKEN", "HAVE_HCLOUD_TOKEN")] if missing or parity else [])
-        gone = [s for s, v in need if os.environ.get(v) != "true"]
-        if gone:
-            raise OrderError("not published yet and to be built now: %s. Vivado runs on Hetzner; not set: the repository secret %s. Enter it at %s (New repository secret), "
-                             "then run this again; with the builder switched on, the repository variable VIVADO_HOST=builder is the other way"
-                             % (" ".join(entries) or "the parity build", " and the repository secret ".join(gone), SECRETS_URL))
+        what = "not published yet and to be built now: %s. " % (" ".join(entries) or "the parity build")
+        ref = os.environ.get("RUN_REF", "")
+        if not HZ_REFS.match(ref):
+            name = re.sub(r"[^A-Za-z0-9._-]+", "-", re.sub(r"^refs/(heads|tags)/", "", ref)).strip("-.") or "<name>"
+            raise OrderError(what + "Only main, integration, release/*, hw/* and v* tags may use the Hetzner server: push this as hw/%s (git push origin HEAD:refs/heads/hw/%s)" % (name, name))
+        if os.environ.get("HETZNER_READY") != "true":
+            raise OrderError(what + "Vivado runs on Hetzner, which is not set up: enter HCLOUD_TOKEN and EPH_APP_KEY in the environment hetzner (%s), then set the repository variable "
+                             "HETZNER_READY=true and run this again; with the builder switched on, the repository variable VIVADO_HOST=builder is the other way" % READY_URL)
     if missing:
         ours = trusted_names()
         drift = [n for n in missing if n not in ours]

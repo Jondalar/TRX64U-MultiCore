@@ -213,6 +213,7 @@ check "pre-release staging (T239.1 D1, D42)" ci/test_prerelease.sh
 check "import entries (T239.1 D43)" python3 -W ignore ci/test_imports.py
 # T239.1 D13, D19, D1: the work order, the bitstream fetch and the pre-release publication, each against a fake builds repository (ci/fakegh.py, no network)
 check "work order (T239.1 D13, S15)" python3 -W ignore ci/test_order.py
+check "dev loop: what goes to the public repository (T278 D13)" python3 -W ignore tools/test_dev_sh.py
 check "publish the bitstreams (T278 D6)" python3 -W ignore ci/test_publish_bits.py
 check "Vivado on Hetzner, dry run (T278)" ci/ephemeral/test_dryrun.sh
 # the server computes its keys with the libraries of the image the dispatcher's keys come from

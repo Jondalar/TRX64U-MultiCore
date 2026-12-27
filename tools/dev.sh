@@ -20,8 +20,9 @@
 #                                                   with every negative control: CONTROLS_ALL=1, host tests, render benches, file benches), then the RISC-V
 #                                                   images, then the emulator scripts on the Mac (as `emu`)
 #
-# On GitHub: the working tree is what counts, committed or not. It becomes ONE commit on top of the merge base with integration (made beside your index and branch, which stay as they are),
-# pushed to dev/<branch> of this public repository; the pre-push hook checks it as any push, git's ignore rules leave the private overlay out. The push starts the run, this script
+# On GitHub: the working tree is what counts, committed or not, of the files git tracks (or has staged). An untracked file that no ignore rule names stops the run, because the
+# repository is public: --add PATH (a file or folder, from the top of the checkout; may be repeated) takes that one, --untracked takes all of them; both list what goes. It becomes ONE commit on top of the merge base with integration (made beside your index and branch, which stay as they are),
+# pushed to dev/<branch> of this public repository; tools/check_public_tree.py checks that commit first and the pre-push hook checks it as any push; without one of them nothing is pushed. The push starts the run, this script
 # follows it, prints the red lines and the end of its log (whole: .ci/dev/<branch>/<mode>.log), takes the results home, deletes dev/<branch> again and exits with the run's result.
 # One run per branch: a newer one cancels the older. --branch B only names the ref and the folder (default: the current branch), so two checkouts or agents never share one. Ctrl-C cancels
 # the run. --clean builds without the image cache and ccache. CI_APPTESTS_FORCE=1, CCACHE_DISABLE=1 and UPDATE_GOLDEN=1 go with the run (golden files come back in .ci/dev/<branch>/golden/).
@@ -33,16 +34,18 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 mode="${1:-}"; [ $# -eq 0 ] || shift
-branch="" clean=""
+branch="" clean="" untracked="" adds=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --branch) branch="${2:?--branch needs a name}"; shift 2 ;;
     --clean) clean=1; shift ;;
+    --untracked) untracked=1; shift ;;
+    --add) adds+=("${2:?--add needs a path}"); shift 2 ;;
     -*) echo "tools/dev.sh: unknown argument $1" >&2; exit 2 ;;
     *) echo "tools/dev.sh: unknown argument $1" >&2; exit 2 ;;
   esac
 done
-case "$mode" in build|test|riscv|update|emu|integrate) ;; *) sed -n 2,40p "$0" | sed 's/^# \{0,1\}//'; exit 2 ;; esac
+case "$mode" in build|test|riscv|update|emu|integrate) ;; *) sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 2 ;; esac
 [ -n "$branch" ] || branch="$(git rev-parse --abbrev-ref HEAD)"
 slug="$(printf '%s' "$branch" | tr '/ ' '__')"
 out=".ci/dev/$slug"; mkdir -p "$out"
@@ -117,11 +120,34 @@ ref="dev/$branch"
 [ "$branch" != HEAD ] || { echo "tools/dev.sh: no branch is checked out: name one with --branch" >&2; exit 2; }
 base="$(git merge-base HEAD origin/integration 2>/dev/null || true)"
 [ -n "$base" ] || { echo "tools/dev.sh: no merge base with origin/integration (git fetch origin)" >&2; exit 1; }
-# the working tree as one commit: a copy of the index takes every change and untracked file (git add -A keeps to the ignore rules), .dev-run says what to do
+# the push goes to a public repository: both checks have to be there before anything is made
+hook="$(git rev-parse --git-path hooks)/pre-push"
+[ -f tools/check_public_tree.py ] || { echo "tools/dev.sh: tools/check_public_tree.py is missing: nothing is pushed" >&2; exit 1; }
+[ -x "$hook" ] && grep -q check_public_tree.py "$hook" || { echo "tools/dev.sh: the pre-push hook of this repository is not switched on (git config core.hooksPath .githooks): nothing is pushed" >&2; exit 1; }
+# untracked files go only when they are named
+take=() rest=()
+while IFS= read -r -d '' f; do
+  hit="$untracked"
+  for a in ${adds[@]+"${adds[@]}"}; do a="${a#./}"; a="${a%/}"; case "$f" in "$a"|"$a"/*) hit=1 ;; esac; done
+  if [ -n "$hit" ]; then take+=("$f"); else rest+=("$f"); fi
+done < <(git ls-files -z -o --exclude-standard)
+for a in ${adds[@]+"${adds[@]}"}; do
+  a="${a#./}"; a="${a%/}"; hit=""
+  for f in ${take[@]+"${take[@]}"}; do case "$f" in "$a"|"$a"/*) hit=1 ;; esac; done
+  [ -n "$hit" ] || { echo "tools/dev.sh: --add $a: no untracked file of that name (a path from the top of the checkout; an ignored file does not go)" >&2; exit 2; }
+done
+if [ ${#rest[@]} -gt 0 ]; then
+  { echo "tools/dev.sh: these files are not tracked by git, and the run is pushed to the public repository $repo:"; printf '  %s\n' "${rest[@]}"
+    echo "Nothing was pushed. Take single ones along with --add PATH, all of them with --untracked, or remove or ignore them."; } >&2
+  exit 1
+fi
+[ ${#take[@]} -eq 0 ] || { echo "=== dev.sh $mode: untracked files that go along to the public repository:"; printf '  %s\n' "${take[@]}"; }
+# the working tree as one commit: a copy of the index takes every change of a tracked file and the named new ones, .dev-run says what to do
 w="$(mktemp -d "${TMPDIR:-/tmp}/dev-sh.XXXXXX")"; run=""
 trap 'rm -rf "$w"' EXIT
 cp "$(git rev-parse --git-path index)" "$w/index"
-GIT_INDEX_FILE="$w/index" git add -A
+GIT_INDEX_FILE="$w/index" git add -u
+[ ${#take[@]} -eq 0 ] || GIT_INDEX_FILE="$w/index" git --literal-pathspecs add -- "${take[@]}"
 gmode="$mode"; [ "$mode" != emu ] || gmode=riscv
 opts() {
   printf '%s\n' "DEV_MODE=$gmode" "DEV_BRANCH=$branch" "DEV_HEAD=$(git rev-parse --short=8 HEAD)" "DEV_SUITES=${DEV_SUITES:-}" "DEV_TIER=${DEV_TIER:-}" "DEV_KEEP_GOING=${DEV_KEEP_GOING:+1}" \
@@ -130,6 +156,7 @@ opts() {
 blob="$(opts | git hash-object -w --stdin)"
 GIT_INDEX_FILE="$w/index" git update-index --add --cacheinfo "100644,$blob,.dev-run"
 commit="$(GIT_INDEX_FILE="$w/index" git write-tree | xargs -I{} git commit-tree {} -p "$base" -m "dev run: $gmode of $branch (T278 D13, a scratch commit of tools/dev.sh)")"
+python3 -I tools/check_public_tree.py --rev "$commit" > "$w/check" 2>&1 || { cat "$w/check" >&2; echo "=== dev.sh $mode: the public-tree check refused the commit: nothing was pushed" >&2; exit 1; }
 git push -q --force origin "$commit:refs/heads/$ref" 2> "$w/push" || { cat "$w/push" >&2; exit 1; }
 drop_ref() { git push -q --force-with-lease="refs/heads/$ref:$commit" origin ":refs/heads/$ref" 2>/dev/null || true; }     # not when a newer run has moved it
 stop() { [ -z "$run" ] || gh api -X POST "repos/$repo/actions/runs/$run/cancel" >/dev/null 2>&1 || true; drop_ref; echo "=== dev.sh $mode: stopped, the run is cancelled" >&2; exit 130; }
