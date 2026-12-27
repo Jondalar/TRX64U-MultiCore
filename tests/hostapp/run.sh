@@ -404,7 +404,7 @@ cc_block test_webfsops t_test_webfsops
 
 # T360 (review of 2026-12-26): the keys that answer a browser's request for access, and the settings file that neither a failed read nor a power cut loses
 t_test_grantask() {
-  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/uicore" -o "$T/test_grantask" "$ROOT/tests/hostapp/test_grantask.cc" 2>&1
+  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$T/test_grantask" "$ROOT/tests/hostapp/test_grantask.cc" 2>&1
   "$T/test_grantask"
 }
 cc_block test_grantask t_test_grantask

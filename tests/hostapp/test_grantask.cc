@@ -21,7 +21,11 @@ int main(void)
     int r = 0;
     for (uint32_t t = 0; t < 4000; t += 60) r |= grantask_key(&g, true, true, t0 + t);
     CHECK(r == 0);                                                       // RETURN held down since before the question
-    CHECK(grantask_key(&g, true, true, t0 + 4300) == 1);                 // released and pressed again
+    CHECK(grantask_key(&g, true, true, t0 + 4700) == 1);                 // released and pressed again
+    grantask_open(&g, t0);
+    r = grantask_key(&g, true, true, t0 + 800);
+    for (uint32_t t = 1460; t < 6000; t += 120) r |= grantask_key(&g, true, true, t0 + t);
+    CHECK(r == 0);                                                       // pressed before the gap was over and held: its first repeat, 660 ms later, is no yes
     CHECK(!grantask_over(&g, t0 + 59999) && grantask_over(&g, t0 + 60000));
     printf("test_grantask: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
