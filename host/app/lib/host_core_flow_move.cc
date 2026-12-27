@@ -140,10 +140,31 @@ private:
     void say(int tone, const char *title, const char *l0, const char *hint)
     {
         hp_page(&pg, tone, title);
-        hp_line(&pg, 0, HCT_INK, l0);
+        wrap(0, HCT_INK, l0);
         snprintf(pg.hint, sizeof(pg.hint), "%s", hint);
         snprintf(pg.yes, sizeof(pg.yes), "%s", "Close");
         draw(env, pg, true);
+    }
+    // `text` from line `n` on, broken at a space where the panel ends at 480p (about 48 characters); the next free line
+    int wrap(int n, int tone, const char *text)
+    {
+        const int COLS = 48;
+        char l[COLS + 1];
+        while (n < HC_PAGE_LINES && *text) {
+            int len = (int)strlen(text), cut = len;
+            if (len > COLS) {
+                for (cut = COLS; cut > COLS / 2 && text[cut] != ' '; cut--) { }
+                cut = text[cut] == ' ' ? cut : COLS;
+            }
+            memcpy(l, text, (size_t)cut);
+            l[cut] = 0;
+            hp_line(&pg, n++, tone, l);
+            text += cut;
+            while (*text == ' ') {
+                text++;
+            }
+        }
+        return n;
     }
     void question();
     void targets();
@@ -159,6 +180,7 @@ private:
     uint32_t last;
     int shown;
     bool stopped, running, ok_run;
+    int rline = 5;                                                       // where the restart's countdown stands on the end page
 };
 
 bool MoveJob::tick(void *ctx, const char *what, uint64_t done, uint64_t total)
@@ -219,16 +241,16 @@ void MoveJob::question()
     char a[80], l[124], x[24], y[24];
     int n = 0;
     const bool all = pl.what == MCW_ALL, use = pl.what == MCW_USE;
-    hp_page(&pg, HCT_HOST, use ? "Use this folder for MultiCore?" : all ? "Move MultiCore?" : pl.what == MCW_TO_FOLDER ? "Move the settings to the MultiCore folder?" : "Move the settings to the flash?");
+    hp_page(&pg, HCT_HOST, use ? "Use this folder for MultiCore?" : all ? "Move MultiCore?" : pl.what == MCW_TO_FOLDER ? "Move the settings to the folder?" : "Move the settings to the flash?");
     if (all) {
         place_text(pl.from, a, sizeof(a));
         snprintf(l, sizeof(l), "From: %s", a);
-        hp_line(&pg, n++, HCT_INK, l);
+        n = wrap(n, HCT_INK, l);
     }
     if (pl.what != MCW_TO_FLASH) {
         place_text(pl.to, a, sizeof(a));
         snprintf(l, sizeof(l), "%s: %s", all ? "To" : "Folder", a);
-        hp_line(&pg, n++, HCT_INK, l);
+        n = wrap(n, HCT_INK, l);
     }
     if (all && !pl.rename) {
         mb_text(pl.bytes, x, sizeof(x));
@@ -282,7 +304,7 @@ bool MoveJob::run()
             snprintf(pick.row[i], sizeof(pick.row[0]), "%s%s", place[i].vol, place[i].folder);
         }
         pick.n = nplace;
-        pick.begin(we, "Which MultiCore folder?", "Cores are in more than one place. The one you choose is moved and used.");
+        pick.begin(we, "Which MultiCore folder?", "The one you choose is moved and used.");
         HJ_SUB(pick);
         if (pick.result < 0) {
             return finish(false);
@@ -323,7 +345,7 @@ bool MoveJob::run()
         snprintf(to.folder, sizeof(to.folder), "%s", MC_FOLDER);
     } else if (pl.what == MCW_ALL) {
         targets();
-        pick.begin(we, "Move all to", "The cores with their ROMs and saves go into the folder /MultiCore there.");
+        pick.begin(we, "Move all to", "Cores, ROMs and saves go into /MultiCore there.");
         HJ_SUB(pick);
         if (pick.result < 0) {
             return finish(false);
@@ -390,17 +412,19 @@ plan:
     place_text(pl.to, a, sizeof(a));
     {
         char l[124];
+        int n;
         snprintf(l, sizeof(l), "MultiCore: %s", a);
-        hp_line(&pg, 0, HCT_OK, l);
-        hp_line(&pg, 1, HCT_OK, pl.settings_after ? "Settings: in that folder" : "Settings: in the flash");
+        n = wrap(0, HCT_OK, l);
+        n = wrap(n, HCT_OK, pl.settings_after ? "Settings: in that folder" : "Settings: in the flash");
         if (pl.err[0]) {
-            hp_line(&pg, 2, HCT_WARN, pl.err);
+            n = wrap(n, HCT_WARN, pl.err);
         } else if (pl.kept) {
             snprintf(l, sizeof(l), "%d files of the old folder were kept: they are not in the new one.", pl.kept);
-            hp_line(&pg, 2, HCT_WARN, l);
+            n = wrap(n, HCT_WARN, l);
         }
+        rline = n + 1 < 5 ? 5 : n + 1 < HC_PAGE_LINES ? n + 1 : HC_PAGE_LINES - 1;
     }
-    restart.begin(env, pg, 5, "from there");
+    restart.begin(env, pg, rline, "from there");
     HJ_SUB(restart);
     say(HCT_WARN, "MultiCore folder", "Switch the power off and on. The settings are read again then.", "");      // no way back into the menu: a setting saved now would go to the old place
     for (;;) {

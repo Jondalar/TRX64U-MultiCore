@@ -296,7 +296,7 @@ static void roms_pick_start(void)
     hc_ui_go(HCV_BROWSE);
     hc_fo_pick_roms_start(hc_nav().bpath, hc_nav().bsel);
     hc_nav_set_br_mode(HCB_PICK);
-    hc_ui_note("Open the folder with your ROM files; its subfolders are searched, too.", HCT_HOST);
+    hc_ui_note("Open the folder with your ROMs. Subfolders are searched, too.", HCT_HOST);
     g_changed = true;
 }
 
@@ -306,7 +306,7 @@ void hc_ui_mc_pick_start(void)
     hc_ui_go(HCV_BROWSE);
     hc_fo_pick_mc_start(hc_nav().bpath, hc_nav().bsel);
     hc_nav_set_br_mode(HCB_PICK);
-    hc_ui_note("Open the folder that will hold cores and trx. It must be on the SD card or a USB stick.", HCT_HOST);
+    hc_ui_note("Open the new folder. It must be on the SD card or a USB stick.", HCT_HOST);
     g_changed = true;
 }
 

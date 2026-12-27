@@ -1523,6 +1523,11 @@ static void browse_sub_update(void)
     static const char *const zip_full = "Media and files. A adds to the menu, C copy, M move, DEL delete, F format, Z unzip.";
     static const char *const base_compact = "A adds to the menu, C copy, M move, DEL delete, F format.";
     static const char *const zip_compact = "A adds to the menu, C copy, M move, DEL delete, F format, Z unzip.";
+    if (nv.br_mode != HCB_NORMAL) {                          // a pick: none of those keys acts, the line says what is chosen
+        trx_lbl_set(b_sub, nv.br_mode == HCB_INSPECT ? "Choose a .cfw or .ue2 file." : hc_fo_pick_roms() ? "Choose the folder that is searched for ROM files."
+                           : hc_fo_pick_mc() ? "Choose the folder that MultiCore moves to." : hc_fo_pick_move() ? "Choose the folder to move to." : "Choose the folder to copy to.");
+        return;
+    }
     HcBrowseRow sel;
     bool zip = hc_browse_row(nv.bsel, &sel) && sel.mark[0] != '>' && hc_is_zip_name(sel.name) && !hc_browse_at_media();
     const char *t = COMPACT ? base_compact : base_full;

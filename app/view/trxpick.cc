@@ -85,6 +85,12 @@ void trx_pick_fill(TrxPickList *p, const TrxPickFill &f)
         trx_lbl_hide(p->c[i], !on);
         trx_marks_show(p->mk[i], on && k == f.sel);
         if (on) {
+            const bool alone = (!f.item[k].b || !f.item[k].b[0]) && (!f.item[k].c || !f.item[k].c[0]);
+            const PickGeo g = pick_geo(p->cw, p->ah);
+            const int aw = alone ? g.w - 48 : g.xb - 36;                    // a row without the other two columns has the whole line (T358: the list of the move)
+            if ((int)(intptr_t)lv_obj_get_user_data(p->a[i]) != aw) {
+                trx_lbl_fit(p->a[i], aw);
+            }
             trx_lbl_set(p->a[i], f.item[k].a);
             trx_lbl_set(p->b[i], f.item[k].b);
             trx_lbl_set(p->c[i], f.item[k].c);

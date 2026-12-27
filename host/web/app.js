@@ -321,13 +321,13 @@ function editor(n) {
 function filesView() {
   const crumbs = S.path.split('/').filter(Boolean)
   const nav = `<section class="meta">${crumbs.map((c, i) => btn('cd', esc(c), '/' + crumbs.slice(0, i + 1).join('/'), 'plain')).join(' / ') || '/'}</section>`
-  const L = S.list
+  const L = S.list, pick = ['pick', 'inspect'].includes(net.snap?.mode)          // in a pick the rows' own actions are not offered, as on the board
   const media = S.path === '/' ? board_rows().rows.map(r => `<div class="row pad ${r.focused ? 'selected' : ''}"><span>${btn('cdmedia', '📁 ' + esc(r.title), r.title, 'plain')}</span></div>`).join('') : ''
   const items = L ? L.items.map(f => {
     const p = S.path.replace(/\/$/, '') + '/' + f.n
-    return `<div class="row pad ${f.n === S.selFile ? 'selected' : ''}" data-file="${esc(f.n)}"><span>${f.dir ? btn('cd', '📁 ' + esc(f.n), p, 'plain') : esc(f.n) + ' <small>' + size(f.size) + '</small>'}</span><div class="tools">
+    return `<div class="row pad ${f.n === S.selFile ? 'selected' : ''}" data-file="${esc(f.n)}"><span>${f.dir ? btn('cd', '📁 ' + esc(f.n), p, 'plain') : esc(f.n) + ' <small>' + size(f.size) + '</small>'}</span>${pick ? '' : `<div class="tools">
  ${f.dir ? '' : btn('get', 'Download', p, 'start')}${/\.(cor|cfw|ue2)$/i.test(f.n) ? btn('addmenu', 'Add to boot menu', p, 'start') : ''}
- ${btn('rename', 'Rename', p, 'start')}${btn('copy', 'Copy', p, 'start')}${btn('move', 'Move', p, 'start')}${btn('delete', 'Delete', p, 'start warn')}</div></div>`
+ ${btn('rename', 'Rename', p, 'start')}${btn('copy', 'Copy', p, 'start')}${btn('move', 'Move', p, 'start')}${btn('delete', 'Delete', p, 'start warn')}</div>`}</div>`
   }).join('') : ''
   const ups = S.ups.map((u, i) => `<div class="row pad"><span>${esc(u.name)}</span><span class="tools"><span class="meta">${u.err ? esc(u.err) : u.done ? 'Done' : Math.floor(100 * u.sent / Math.max(1, u.total)) + ' %'}</span>${u.err || u.done ? '' : btn('upcancel', 'Cancel', String(i), 'start')}</span></div>`).join('')
   const pk = net.snap?.mode === 'pick' ? `<section class="panel q"><b>Choose the folder in the list, then use it.</b><div class="tools">${btn('pickhere', 'Use this folder', '', 'primary')}${btn('pickcancel', 'Cancel', '', 'start')}</div></section>` : ''
@@ -336,7 +336,7 @@ function filesView() {
  ${ups ? `<div class="panel">${ups}</div><p></p>` : ''}
  <div class="panel">${nav}${media || items || (L ? '<section>No files here.</section>' : '<section>Loading…</section>')}
  ${L && L.items.length < L.total ? `<section>${btn('more', 'Load more (' + (L.total - L.items.length) + ' left)')}</section>` : ''}</div>
- <p><button data-a="mkdir">+ New folder</button>${L && S.path !== '/' && L.items.some(f => f.dir && f.n.toLowerCase() === 'cores') ? ' ' + btn('mcuse', 'Use as MultiCore folder', '', 'start') : ''}</p>`
+ <p><button data-a="mkdir">+ New folder</button>${L && !pick && S.path !== '/' && L.items.some(f => f.dir && f.n.toLowerCase() === 'cores') ? ' ' + btn('mcuse', 'Use as MultiCore folder', '', 'start') : ''}</p>`
 }
 
 function banner() {

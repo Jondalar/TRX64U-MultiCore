@@ -81,7 +81,9 @@ class Emu(EW.Emu):
         t0, t = time.time(), ""
         while time.time() - t0 < secs:
             try:
-                t = json.dumps(self.modal(), ensure_ascii=False)
+                s = self.st()
+                m = s.get("modal") or {}
+                t = json.dumps(m, ensure_ascii=False) + (json.dumps([i.get("title") for i in s.get("items", [])], ensure_ascii=False) if m.get("kind") == "pick" else "")
             except Exception:
                 t = ""
             if any(w in t for w in words):
@@ -391,7 +393,8 @@ def f_roms(b, img):
     b.pic("cores-page-after")
     b.e.keys("i")
     time.sleep(1.5)
-    b.folder("USB0/ROM collection", True)
+    b.pic("pick-use-this")
+    b.folder("..")                                                      # after an import the File Browser stays in the folder that was used
     t = b.e.upto(["No ROM file to copy", "to the cores?"], 120)
     row(s + "S5 a second run copies nothing", "No ROM file to copy" in t, t[:300])
     b.pic("roms-nothing", True)
@@ -410,6 +413,19 @@ def f_roms(b, img):
         b.e.keys("return")
 
 
+def dl_find(b, eid):
+    """F5's cursor to the row of `eid` (its key is <id>@<registry>)."""
+    b.e.keys(*["up"] * 4)
+    for _ in range(5):
+        if (b.e.st().get("dl") or {}).get("sel", "").split("@")[0] == eid:
+            return True
+        b.e.keys("down")
+    return False
+
+
+Board.dl_find = dl_find
+
+
 def f_fw(b):
     s = b.scr + "p T374 "
     b.e.keys("f5")
@@ -417,11 +433,7 @@ def f_fw(b):
     b.e.ctl("wait 20000", 120)
     b.pic("f5-list", True)
     dl = b.e.st().get("dl") or {}
-    row(s + "S2 the two makers are rows of F5", "fw-commodore" in json.dumps(dl) or "Commodore firmware" in json.dumps(b.e.st()), json.dumps(dl)[:500])
-    for _ in range(6):
-        if (b.e.st().get("dl") or {}).get("sel") == "fw-commodore":
-            break
-        b.e.keys("down")
+    row(s + "S2 the two makers are rows of F5", b.dl_find("fw-gideon") and b.dl_find("fw-commodore"), json.dumps(dl)[:500])
     b.pic("f5-fw-row")
     if "--no-net-fw" in OPT or not b.pw:
         return
@@ -434,10 +446,10 @@ def f_fw(b):
     while time.time() - t0 < 900:
         d = b.e.st().get("dl") or {}
         t = json.dumps(d)
-        for w in ("ownload", "npack", "onvert"):
-            if d.get("busy") and w in str(d.get("note", "")) + str(d.get("step", "")) + str(d.get("busy", "")) and w not in seen:
+        for w in ("ownload", "npack", "aking the"):
+            if d.get("busy") and w in str(d.get("title", "")) + str(d.get("what", "")) and w not in seen:
                 seen[w] = t[:200]
-                b.pic("f5-fw-" + {"ownload": "download", "npack": "unpack", "onvert": "convert"}[w], w == "ownload")
+                b.pic("f5-fw-" + {"ownload": "download", "npack": "unpack", "aking the": "convert"}[w], w == "ownload")
         if not d.get("busy") and time.time() - t0 > 15:
             break
         time.sleep(0.4)
@@ -460,7 +472,7 @@ def f_tab3(b):
     t = b.e.upto("Another folder", 30)
     b.pic("mc-targets", True)
     row(s + "S12 the media with size and free space", "SD" in t and "USB1" in t.upper() and "free" in t, t[:500])
-    b.e.keys("down", "return")                                          # the full stick
+    b.e.keys("down", "down", "return")                                  # the full stick (SD, USB0 itself with its folder /MultiCore, USB1, Another folder)
     t = b.e.upto(["Not enough room", "Move MultiCore?"], 120)
     b.pic("mc-noroom", True)
     row(s + "S12 no room: said before a byte is written", "Not enough room" in t, t[:300])
@@ -469,7 +481,7 @@ def f_tab3(b):
     b.e.upto("Move all", 20)
     b.e.keys("return")
     b.e.upto("Another folder", 20)
-    b.e.keys("down", "down", "return")
+    b.e.keys("down", "down", "down", "return")
     time.sleep(1.5)
     b.pic("mc-pick-browser", True)
     b.e.keys("runstop")
@@ -597,7 +609,7 @@ def f_moves(scr, page, fl0, im):
     b.e.ctl("wait 18000", 60)
     b.e.keys("space", "f8", "3")
     b.pic("mc-missing-tab3")
-    b.e.keys("home", *["down"] * 7)
+    b.e.keys(*["up"] * 8 + ["down"] * 3)                                  # the fourth row: MultiCore folder
     b.e.keys("return")
     time.sleep(2)
     b.pic("mc-missing")
