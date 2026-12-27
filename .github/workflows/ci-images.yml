@@ -8,6 +8,8 @@ name: CI images
 # by the moving :ci tag (step 7), and that a digest changes only in a commit that a review merged.
 on:
   push:
+    branches: ['**', '!dev/**']     # dev/**: the dev loop (dev.yml, T278 D13)
+    tags: ['**']
     paths:
       - ci/build/Dockerfile
       - ci/emu/Dockerfile

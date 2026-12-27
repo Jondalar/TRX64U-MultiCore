@@ -4,6 +4,8 @@ name: Public tree
 # can carry a leaked file or an internal address, and pushes from other clones pass no pre-push hook.
 on:
   push:
+    branches: ['**', '!dev/**']     # dev/**: the dev loop (dev.yml, T278 D13); the pre-push hook of tools/dev.sh's push has checked that commit
+    tags: ['**']
   pull_request:
 
 permissions:

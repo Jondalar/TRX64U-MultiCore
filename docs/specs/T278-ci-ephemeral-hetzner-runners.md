@@ -230,4 +230,16 @@ here is a flash or persistence operation (T174 D5.4).
 
 ## §5 Decisions taken while building
 
-Filled while building.
+**D13, the dev loop on GitHub (built 2026-12-27; the decisions here are the session's).**
+- `tools/dev.sh build|test|riscv|update|integrate` makes one commit of the working tree (a copy of the index, `git write-tree`, `git commit-tree`; index and branch of the caller stay
+  as they are) on top of the merge base with integration, so the parent is the base of "changed" and no unpushed commit of the caller is published. The file `.dev-run` in that commit holds
+  the mode and its options (`ci/dev_run.sh env` takes known names and plain values only). The push to `dev/<branch>` runs `.githooks/pre-push` as every push does.
+- `.github/workflows/dev.yml` runs `ci/dev_run.sh` in the matrix's build image: `ci/trxapps.sh`, `ci/apptests.sh`, `ci/render.sh`, and for `update` `ci/fetch_bits.sh` and the children `collect`, `package`, `update`.
+  `pipeline.yml`, `public-tree.yml` and `ci-images.yml` leave `dev/**` out, so nothing else starts and the builder, which reads the runs of `pipeline.yml` only, sees nothing.
+- `tools/dev.sh` follows the run, prints its red lines, takes the artifact `dev` home, deletes the ref (with a lease: not when a newer run has moved it) and all but the newest cache of it.
+- `update` is new: the installer and both `.txu` with the published bitstreams of the tree's keys, and the installer's builds for the emulator (`tests/updater/mk_t53_pkgs.sh` with its fixture, and the
+  real parts as `both.cfw` and `50t.cfw`). It needs every gateware entry of the tree published; a missing one is red with its name. It makes no `.cor` of diag (its matrix lane does).
+- Limits: the version string shows the scratch commit, not the caller's; GitHub restores no cache of `integration` for a `dev/` ref (the tests take integration's test cache from its artifact, T300 D1),
+  so the first run of a branch compiles everything. `DEV_HOST=<ssh host>` keeps the ssh way for every mode but `update`.
+- Measured on 2026-12-27, each cold, wall clock on the Mac: `riscv` 6:52 (run 52095259487), `DEV_SUITES=hostapp` `test` 14:37 (run 52096099122, "apptests ok (tier fast) in 764s"),
+  `update` 10:18 (run 52097692460, all 7 published entries fetched, "bundle PASS"). Not run: `build`, `emu` and `integrate` by this way, the red path, Ctrl-C, a warm second run.
