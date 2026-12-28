@@ -188,8 +188,9 @@ class FileManager
     bool is_private_name(const char *p, size_t n);          // p: a path with no slash at its end, n its length
     bool (*guard_rule)(const char *p, size_t n) = 0;        // T360 D17: files everybody reads and only the host's own code changes (set_guard_rule)
     bool is_guarded(PathInfo &pi);
-    static size_t bare(PathInfo &pi, const char **p);       // the path of a walk with no slash at its end
-	FRESULT rename_impl(PathInfo &from, PathInfo &to);
+    static size_t bare(PathInfo &pi, mstring &work, const char **p);      // the path of a walk with no slash at its end, from its elements: a walk puts the names of the medium there, not in the path's own text
+	FRESULT rename_impl(PathInfo &from, PathInfo &to, bool priv = false);
+    bool own_inside(PathInfo &from, PathInfo &to);          // the folder `from` holds a file that is private or guarded there, or would be at `to`
 	FRESULT delete_file_impl(PathInfo &pathInfo, bool priv = false);
 	void release_mount_point(MountPoint *mp);
 	void discard_mounts_of_file(const char *path);
@@ -386,6 +387,7 @@ public:
     FRESULT fopen_private(const char *path, uint8_t flags, File **);
     FRESULT fstat_private(const char *path, FileInfo &info);
     FRESULT delete_private(const char *path);
+    FRESULT rename_private(const char *old_name, const char *new_name);
     FRESULT fopen(Path *path, const char *filename, uint8_t flags, File **);
     FRESULT fopen(const char *path, const char *filename, uint8_t flags, File **);
 	FRESULT fopen(const char *pathname, uint8_t flags, File **);

@@ -90,6 +90,7 @@ void hostapi_waiting();
 // one stays. hostapi_key_text: the key, false when there is none. UI task. Never for a log or a report.
 bool hostapi_key_new();
 bool hostapi_key_text(char out[UIC_TOKEN_LEN + 1]);
+bool hostapi_key_unread();              // none in memory and the file cannot be read now (uic_key_unread)
 // A file or folder changed under the board's feet (the page's upload, rename, delete, copy, move, new folder). Any task may call it; the UI task asks hostapi_fs_changed() and the board's
 // file browser reloads its rows (once per change).
 void hostapi_fs_touched();

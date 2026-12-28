@@ -89,8 +89,8 @@ bool uic_token_ok(UicService *s, const char *t)
     return s && s->port.file_load && token_matches(s, t);
 }
 
-// Guessing (T360 D17): an address that sent UIC_KEY_TRIES different wrong keys in a row waits; then each further one costs the wait again. The same wrong key again is no guess (a script or a
-// page that still has the old key). The right key ends it. The caller holds the lock.
+// Guessing (T360 D17): an address that sent UIC_KEY_TRIES different wrong keys waits UIC_KEY_PAUSE_MS; then its count starts at zero. A wrong key it sent before is no guess (a script or a page
+// that still has an old key, or two of them). The right key ends it. The caller holds the lock.
 static UicService::UicGuess *guess_of(UicService *s, const char *from)
 {
     for (int i = 0; i < UIC_KEY_ADDRS; i++) if (s->guess[i].n && !strcmp(s->guess[i].from, from)) return &s->guess[i];
@@ -101,8 +101,9 @@ static bool guess_waits(UicService *s, const char *from)
 {
     const uint32_t t = now(s);
     uic_lock(s);
-    const UicService::UicGuess *g = guess_of(s, from);
+    UicService::UicGuess *g = guess_of(s, from);
     const bool w = g && g->n >= UIC_KEY_TRIES && t - g->at < UIC_KEY_PAUSE_MS;
+    if (g && g->n >= UIC_KEY_TRIES && !w) g->n = 0;
     uic_unlock(s);
     return w;
 }
@@ -112,18 +113,19 @@ static void guess_note(UicService *s, const char *from, bool ok, uint32_t what)
     const uint32_t t = now(s);
     uic_lock(s);
     UicService::UicGuess *g = guess_of(s, from);
+    bool seen = false;
+    for (int i = 0; g && i < g->n; i++) seen = seen || g->seen[i] == what;
     if (ok) {
         if (g) g->n = 0;
-    } else if (!g || g->last != what) {
+    } else if (!seen) {
         if (!g) {                                        // a free place, else the one that is quiet longest
             g = &s->guess[0];
             for (int i = 1; i < UIC_KEY_ADDRS && g->n; i++) if (!s->guess[i].n || (int32_t)(s->guess[i].at - g->at) < 0) g = &s->guess[i];
             g->n = 0;
             snprintf(g->from, sizeof(g->from), "%s", from);
         }
-        if (g->n < UIC_KEY_TRIES) g->n++;
+        if (g->n < UIC_KEY_TRIES) g->seen[g->n++] = what;
         g->at = t;
-        g->last = what;
     }
     uic_unlock(s);
 }
@@ -136,6 +138,7 @@ int uic_gate(UicService *s, const char *method, const char *path, const char *qu
     bool ok = false, any = false;
     uint32_t h = 2166136261u;
     for (const char *g : given) if (g && g[0]) any = true;
+    if (uic_key_unread(s)) return 503;              // not "wrong": a page keeps the key it has
     if (!any) return 401;
     char addr[16];
     snprintf(addr, sizeof(addr), "%s", from ? from : "");
@@ -304,7 +307,8 @@ int uic_http(UicService *s, const char *method, const char *path, const char *bo
         uic_lock(s);
         bool have = s->tok_have;
         uic_unlock(s);
-        if (s->port.file_load) w.kb("key", have);                  // whether the board has an access key, never the key: the page says where to make one
+        if (s->port.file_load && uic_key_unread(s)) w.kb("key_unread", true);       // nobody knows now
+        else if (s->port.file_load) w.kb("key", have);             // whether the board has an access key, never the key: the page says where to make one
         w.close('}');
         *status = 200;
         return w.length();
@@ -336,6 +340,7 @@ void uic_client_open(UicService *s, UicClient *c)
     c->snap_on = true;
     uic_lock(s);
     s->nclients++;
+    c->key_gen = s->key_gen;
     uic_unlock(s);
 }
 
@@ -361,6 +366,7 @@ static int copy_snap_locked(UicService *s, char *out, int cap)
 
 int uic_client_next(UicService *s, UicClient *c, char *out, int cap)
 {
+    if (c->key_gen != s->key_gen) c->closing = true;    // the key it came in with has ended (T360 D17): the client asks again and is told so
     if (c->closing) return 0;
     if (!c->hello_sent) {
         UicW w(out, cap);

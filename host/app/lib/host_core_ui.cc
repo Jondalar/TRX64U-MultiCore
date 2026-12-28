@@ -538,6 +538,10 @@ void hc_ui_settings_change(int kind, int dir)
     case SK_WEBKEY:
         if (dir > 0) {                                  // T360 D17: RETURN asks first; nothing runs before the answer
             char old[UIC_TOKEN_LEN + 1];
+            if (!hc_key_text(old) && hc_key_unread()) {
+                hc_ui_note("The access key cannot be read now. Put the card or stick with the settings in, then try again.", HCT_WARN);
+                break;
+            }
             const char *q = hc_key_text(old) ? "Make a new access key? The old one ends at once. RETURN = yes, <- = no" : "Make an access key? RETURN = yes, <- = no";
             hc_nav_rw().pw_ask = 8;
             g_ask_t = g_ask_ret = hc_now_ms();

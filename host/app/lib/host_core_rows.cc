@@ -1061,6 +1061,7 @@ void hc_wifi_texts(HcWifiTexts *t)
 
 // ---- the settings page ----------------------------------------------------------------------------------------------------------------------------
 bool hc_key_text(char *key) { return g_pl.key_text && g_pl.key_text(key); }
+bool hc_key_unread(void) { return g_pl.key_unread && g_pl.key_unread(); }
 
 // the declared id of a row (hostdecl.cc ITEMS: "settings.<id>")
 const char *hc_set_id(int kind)
@@ -1273,13 +1274,14 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         static char key_help[240];
         name = hc_set_name(SK_WEBKEY);
         char key[UIC_TOKEN_LEN + 1];
-        const bool have = hc_key_text(key);
-        snprintf(v, sizeof(v), "%s", have ? key : "none");
+        const bool have = hc_key_text(key), unread = !have && hc_key_unread();
+        snprintf(v, sizeof(v), "%s", have ? key : unread ? "cannot be read now" : "none");
         if (with_help) {
             const SetPath p(SETF_API_TOKEN);
             const bool there = strncmp(p.path, SETLOC_NOWHERE, 2) != 0;
             snprintf(key_help, sizeof(key_help), "%s FTP: %s", have ? "The web page and your scripts need this key. RETURN makes a new one; the old one ends at once."
-                                                                    : "The web page and scripts need a key. RETURN makes one; it stays until you make a new one here.",
+                                                             : unread ? "The key's file cannot be read now, so no new key is made: is the card or stick with the settings in?"
+                                                                      : "The web page and scripts need a key. RETURN makes one; it stays until you make a new one here.",
                      there ? p.path : "the card or stick with the settings is not there");
             help = key_help;
         }

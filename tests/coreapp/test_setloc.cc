@@ -81,7 +81,7 @@ int main()
         { SETF_MENU_NEW, "/Flash/trx/menu.new" }, { SETF_MENU_BAK, "/Flash/trx/menu.bak" }, { SETF_MENU_ROWS, "/Flash/menu.rows" }, { SETF_MENU_SNAP, "/Flash/menu.snap" },
         { SETF_NETDRIVES_CFG, "/Flash/trx/netdrives.cfg" }, { SETF_NETDRIVES_PW, "/Flash/trx/netdrives.pw" }, { SETF_REG_SOURCES, "/Flash/trx/registries.txt" },
         { SETF_REG_INDEX, "/Flash/trx/registry.idx" }, { SETF_TLS_SESSIONS, "/Flash/trx/tls.sessions" }, { SETF_TXP_CFG, "/Flash/trx/txp.cfg" },
-        { SETF_SEESAW_STATE, "/Flash/trx/seesaw.state" }, { SETF_API_TOKEN, "/Flash/trx/ui.token" }, { SETF_WIZ_FLOW, "/Flash/trx/wizardFlow.toml" },
+        { SETF_SEESAW_STATE, "/Flash/trx/seesaw.state" }, { SETF_API_TOKEN, "/Flash/trx/ui.token" }, { SETF_API_TOKEN_NEW, "/Flash/trx/ui.new" }, { SETF_WIZ_FLOW, "/Flash/trx/wizardFlow.toml" },
         { SETF_WIZ_UPDATE, "/Flash/trx/updateFlow.toml" }, { SETF_RECOVERY_APP, "/Flash/trx/hostrecovery.app" }, { SETF_RECOVERY_NEW, "/Flash/trx/hostrecovery.new" },
         { SETF_RECOVERY_STAMP, "/Flash/trx/hostrecovery.stm" }, { SETF_REGISTRY_APP, "/Flash/trx/registry.u2a" }, { SETF_NETDRIVES_APP, "/Flash/trx/netdrives.u2a" },
     };

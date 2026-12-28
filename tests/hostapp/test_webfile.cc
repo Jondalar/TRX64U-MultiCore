@@ -302,11 +302,13 @@ int main()
     // N (review 6): the files of the host, by every spelling FAT knows; beside them everything is free
     setup();
     for (const char *p : { "/Flash/boot.cfg", "/flash/BOOT.CFG", "/Flash/trx/menu.cfg", "/Flash/trx/menu.new", "/Flash/trx/hostrecovery.app", "/Flash/trx/HOSTRE~1.APP", "/Flash/trx/hostrecovery.new",
-                           "/Flash/trx/hostrecovery.stm", "/Flash/trx/ui.token", "/Flash/trx/netdrives.pw", "/Flash/trx/tls.sessions" }) {
+                           "/Flash/trx/hostrecovery.stm", "/Flash/trx/ui.token", "/Flash/trx/ui.new", "/Flash/trx/netdrives.pw", "/Flash/trx/tls.sessions",
+                           "/SD/trx/ui.token", "/SD/MultiCore/TRX/UI.TOKEN", "/USB1/trx/UITOK~1.TOK", "/USB1/trx/ui.new" }) {
         r = put(std::string("path=") + p + "&overwrite=1", pattern(10, 1), 256, -1);
         if (r.status != 403) printf("not refused: %s -> %d\n", p, r.status);
         CHECK(r.status == 403 && g_fs->files.empty());
     }
+    CHECK(put("path=/SD/games/ui.token", pattern(10, 1), 256, -1).state == HS_READY);      // the name alone is nobody's
     CHECK(put("path=/Flash/trx/wizardFlow.toml", pattern(10, 1), 256, -1).state == HS_READY && put("path=/SD/boot.cfg", pattern(10, 1), 256, -1).state == HS_READY);
     {
         const char *why; char o[220];

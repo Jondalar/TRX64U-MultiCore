@@ -35,6 +35,7 @@ struct HcRowsPlatform {
     const char *app_version;
     const char *host_version;       // T221: the host gateware SemVer (the "host" chip); a test build ends in -dev+<sha8>
     bool (*key_text)(char *key);    // T360 D17: the access key of the board (the service's hostapi_key_text); null: no service
+    bool (*key_unread)(void);       // ... whether there is one is not known now: its file cannot be read (hostapi_key_unread); null: known
 };
 void hc_rows_init(const HcRowsPlatform *p);
 const char *hc_item_title(const char *page, const char *id);     // the declaration's label of a fixed row
@@ -191,6 +192,7 @@ int hc_set_kind_of(const char *key);                 // the kind of a key, also 
 int hc_wifi_row_of(const char *key);
 const char *hc_wifi_field_name(int row);
 bool hc_key_text(char *key);                      // T360 D17: the board's access key (UIC_TOKEN_LEN + 1 bytes), false when there is none; never for a log or a report
+bool hc_key_unread(void);                         // ... none in memory and its file cannot be read now: whether there is one is not known
 void hc_set_report_name(const char *name);        // the file the last bug report wrote, shown on the row
 
 // ---- the header chips ----------------------------------------------------------------------------------------------------------------------------

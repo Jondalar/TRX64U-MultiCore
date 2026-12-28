@@ -2115,7 +2115,7 @@ void hostapi_rest_text(bool net, char *out, int n)
         uic_hold(&g_svc);
         bool have = g_svc.tok_have;
         uic_release(&g_svc);
-        snprintf(out, n, "on, port %d, %s", WEB_PORT, have ? "access key required" : "no access key yet");
+        snprintf(out, n, "on, port %d, %s", WEB_PORT, have ? "access key required" : uic_key_unread(&g_svc) ? "access key cannot be read now" : "no access key yet");
     }
 }
 
@@ -2233,6 +2233,7 @@ bool hostapi_key_text(char out[UIC_TOKEN_LEN + 1])
     out[0] = 0;
     return g_up && uic_key_text(&g_svc, out);
 }
+bool hostapi_key_unread() { return g_up && uic_key_unread(&g_svc); }
 
 void hostapi_hold(const char *kind)
 {

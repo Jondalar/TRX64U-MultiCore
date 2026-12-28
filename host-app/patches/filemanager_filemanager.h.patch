@@ -59,11 +59,13 @@
  #endif
      }
  
-@@ -135,9 +164,33 @@
+@@ -135,9 +164,34 @@
      }
  
  	FRESULT find_pathentry(PathInfo &pathInfo, bool enter_mount);
 -	FRESULT fopen_impl(PathInfo &pathInfo, uint8_t flags, File **);
+-	FRESULT rename_impl(PathInfo &from, PathInfo &to);
+-	FRESULT delete_file_impl(PathInfo &pathInfo);
 +	FRESULT fopen_impl(PathInfo &pathInfo, uint8_t flags, File **, bool priv = false, bool sole = false);
 +    // T358 finding 3: the folders one task holds (hold_paths): nobody else writes, renames, deletes or makes anything at or below them
 +    enum { FM_HELD_MAX = 6 };
@@ -88,14 +90,14 @@
 +    bool is_private_name(const char *p, size_t n);          // p: a path with no slash at its end, n its length
 +    bool (*guard_rule)(const char *p, size_t n) = 0;        // T360 D17: files everybody reads and only the host's own code changes (set_guard_rule)
 +    bool is_guarded(PathInfo &pi);
-+    static size_t bare(PathInfo &pi, const char **p);       // the path of a walk with no slash at its end
- 	FRESULT rename_impl(PathInfo &from, PathInfo &to);
--	FRESULT delete_file_impl(PathInfo &pathInfo);
++    static size_t bare(PathInfo &pi, mstring &work, const char **p);      // the path of a walk with no slash at its end, from its elements: a walk puts the names of the medium there, not in the path's own text
++	FRESULT rename_impl(PathInfo &from, PathInfo &to, bool priv = false);
++    bool own_inside(PathInfo &from, PathInfo &to);          // the folder `from` holds a file that is private or guarded there, or would be at `to`
 +	FRESULT delete_file_impl(PathInfo &pathInfo, bool priv = false);
  	void release_mount_point(MountPoint *mp);
  	void discard_mounts_of_file(const char *path);
  	void get_temp_directory_path(const char *category, mstring &directory_out);
-@@ -155,13 +208,91 @@
+@@ -155,13 +209,91 @@
      void lock() {
  #ifdef OS
      	xSemaphoreTakeRecursive(serializer, portMAX_DELAY);
@@ -187,7 +189,7 @@
  public:
  
      static FileManager* getFileManager() {
-@@ -184,7 +315,7 @@
+@@ -184,7 +316,7 @@
  
      	for(int i=0;i<open_file_list.get_elements();i++) {
      		File *f = open_file_list[i];
@@ -196,7 +198,7 @@
      		printf("'%s' (%s), FS=%p\n", f->get_path(), u64_dec(f->get_size(), szbuf), f->get_file_system());
      	}
  
-@@ -239,6 +370,22 @@
+@@ -239,6 +371,23 @@
      FRESULT fstat(const char *path, const char *name, FileInfo &info);
      FRESULT fstat(const char *pathname, FileInfo &info);
  
@@ -216,10 +218,11 @@
 +    FRESULT fopen_private(const char *path, uint8_t flags, File **);
 +    FRESULT fstat_private(const char *path, FileInfo &info);
 +    FRESULT delete_private(const char *path);
++    FRESULT rename_private(const char *old_name, const char *new_name);
      FRESULT fopen(Path *path, const char *filename, uint8_t flags, File **);
      FRESULT fopen(const char *path, const char *filename, uint8_t flags, File **);
  	FRESULT fopen(const char *pathname, uint8_t flags, File **);
-@@ -253,9 +400,20 @@
+@@ -253,9 +402,20 @@
  	bool is_temp_auto_cleanup_enabled(void) { return temp_auto_cleanup_enabled; }
  	bool is_temp_use_cache_subfolder_enabled(void) { return temp_use_cache_subfolder_enabled; }
  
@@ -241,7 +244,7 @@
      FRESULT rename(Path *old_path, const char *old_name, Path *new_path, const char *new_name);
      FRESULT rename(Path *path, const char *old_name, const char *new_name);
      FRESULT rename(const char *old_name, const char *new_name);
-@@ -268,7 +426,11 @@
+@@ -268,7 +428,11 @@
      FRESULT create_dir(const char *pathname);
  
  	FRESULT open_directory(const char *path, Directory **dir, FileInfo *info = NULL);

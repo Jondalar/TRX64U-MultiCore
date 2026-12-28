@@ -259,7 +259,36 @@ static void t_token()
     E.medium_out = true;
     for (int i = 0; i < 5; i++) { E.t += 2500; ui_pass(); }
     CHECK(uic_gate(&S, "GET", "/v1/ops", t2.c_str(), 0, 0) == 0);
-    E.medium_out = false;
+    // ... and a start with the medium out: nobody knows whether there is a key. Not "wrong", no new one, and hello says so; when it is back the key is the one of before
+    {
+        const uint32_t save_t = E.t; const std::string f = E.file;
+        fresh(true); E.t = save_t; E.medium_out = true;
+        memset(&S, 0, sizeof(S)); uic_init(&S, &PORT, &D, SNAP, sizeof(SNAP));
+        CHECK(uic_key_unread(&S) && uic_gate(&S, "GET", "/v1/ops", t2.c_str(), 0, 0) == 503);              // before the first look
+        ui_pass();
+        char b[300]; int st = 0;
+        CHECK(uic_http(&S, "GET", "/v1/ui/hello", "", 0, b, sizeof(b), &st) > 0 && has(b, "\"key_unread\":true") && !has(b, "\"key\":"));
+        CHECK(uic_gate(&S, "GET", "/v1/ops", t2.c_str(), 0, 0) == 503 && uic_gate(&S, "GET", "/v1/ui/hello", 0, 0, 0) == 0 && new_key() == "" && E.file == f);
+        E.medium_out = false; E.t += 2500; ui_pass();
+        CHECK(!uic_key_unread(&S) && uic_gate(&S, "GET", "/v1/ops", t2.c_str(), 0, 0) == 0);
+    }
+    // a key that ends by another way than uic_key_new (its file exchanged, or gone) ends the sockets that came in with it
+    {
+        UicClient c1, c2; char b[400];
+        uic_client_open(&S, &c1);
+        CHECK(uic_client_next(&S, &c1, b, sizeof(b)) > 0 && !c1.closing);
+        const std::string f = E.file;
+        E.file = "trx_MadeUpKeyForTheTestsNotARealOne01234\n"; E.t += 2500; ui_pass();
+        uic_client_open(&S, &c2);
+        CHECK(uic_client_next(&S, &c1, b, sizeof(b)) == 0 && c1.closing && uic_client_next(&S, &c2, b, sizeof(b)) > 0 && !c2.closing);
+        E.file = "nothing usable\n";
+        for (int i = 0; i < 2; i++) { E.t += 2500; ui_pass(); }
+        uic_client_next(&S, &c2, b, sizeof(b));
+        CHECK(c2.closing && !uic_key_unread(&S));
+        uic_client_close(&S, &c1); uic_client_close(&S, &c2);
+        E.file = f; E.t += 2500; ui_pass();
+        CHECK(uic_gate(&S, "GET", "/v1/ops", t2.c_str(), 0, 0) == 0);
+    }
     // the file is gone: one miss may be a busy medium, two are a deleted file
     E.have_file = false;
     E.t += 2500; ui_pass();
@@ -282,9 +311,11 @@ static void t_token()
         const char *good = "0123456789abcdef0123456789abcdef", *A1 = "192.0.2.7", *A2 = "192.0.2.8";
         for (int i = 0; i < 40; i++) CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, "ffffffffffffffffffffffffffffffff", A1) == 401);      // the same old key again and again: a script, no guess
         char k[33];
-        for (int i = 0; i < UIC_KEY_TRIES - 1; i++) { snprintf(k, sizeof(k), "%032d", i); CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, k, A1) == 401); }
+        for (int i = 0; i < 40; i++) CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, i & 1 ? "ffffffffffffffffffffffffffffffff" : "00000000000000000000000000000000", A1) == 401);      // nor two old keys in turn
+        for (int i = 1; i < UIC_KEY_TRIES - 1; i++) { snprintf(k, sizeof(k), "%032d", i); CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, k, A1) == 401); }
         CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, good, A1) == 429 && uic_gate(&S, "GET", "/v1/ops", 0, 0, 0, A1) == 401 && uic_gate(&S, "GET", "/v1/ops", 0, 0, good, A2) == 0);
-        E.t += UIC_KEY_PAUSE_MS;
+        E.t += UIC_KEY_PAUSE_MS;                                                                                            // then the count starts at zero: nine more are looked at
+        for (int i = 20; i < 20 + UIC_KEY_TRIES - 1; i++) { snprintf(k, sizeof(k), "%032d", i); CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, k, A1) == 401); }
         CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, good, A1) == 0);
         CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, "1", A1) == 401 && uic_gate(&S, "GET", "/v1/ops", 0, 0, good, A1) == 0);      // the right key ended the count
     }

@@ -1,6 +1,7 @@
 // Renders the boot menu screens natively (LVGL + the real hostui.cc, firmware stubbed) to PNG files, upscaled 2x
 // nearest like the pixel layer's scale 2:  tests/hostapp/render/run.sh <outdir>
 #include <functional>
+#include "setloc.h"
 #include "../fw_part.h"
 #include "../host_rig.h"
 #include "host_core_setov.h"                    // T236 D12: the stubbed firmware, the native layer, PNG and CHECK, shared with tools/menusim
@@ -3732,6 +3733,12 @@ static void scenarios_t328(const char *out)
         const bool held = q == hc_nav().note;
         hostui_test_key(KEY_LEFT);
         t328("T360 D17", at < n && shown && held && q == "Make a new access key? The old one ends at once. RETURN = yes, <- = no" && strstr(hc_nav().note, "trx_") == 0, "F8 tab 2: Access key shows the key in one piece; RETURN asks, a held RETURN does not answer, <- leaves it");
+        static const HcRowsPlatform no_read = { hostapi_rest_text, 0, "0.0", "0.0", 0, [] { return true; } };
+        hc_rows_init(&no_read);                                          // the key's file cannot be read now: the row says so, RETURN asks nothing
+        const bool said = rows_of("settings").find("settings.webkey|Access key|cannot be read now|") != std::string::npos;
+        hostui_test_key(KEY_RETURN);
+        snprintf(p, sizeof(p), "%s/t360_access_key_unread.png", out); png(p, 2);
+        t328("T360 D17", said && !hc_nav().pw_ask && !strncmp(hc_nav().note, "The access key cannot be read now.", 34), "F8 tab 2: a key that cannot be read now is not \"none\"; RETURN says so and asks nothing");
         hc_rows_init(&no_key);
     }
     // S6: tab 1 rows and the divider
@@ -4507,6 +4514,26 @@ static void modes_pages(const char *out)
                             bad++;
                             printf("FAIL MODES %s the access key is not shown in full\n", md.name);
                         }
+                    }
+                    {   // the longest path the key can have (setloc.h): the info text has it to its end, and its lines fit on the page under the rows
+                        which = 0;
+                        static char longf[SETLOC_FOLDER_MAX];
+                        memset(longf, 'x', sizeof(longf)); longf[0] = '/'; longf[sizeof(longf) - 1] = 0;
+                        const SetLocState was = setloc_global();
+                        setloc_set_pointer(SETM_USB, true, 0x1234, longf);
+                        snprintf(setloc_global().root, sizeof(setloc_global().root), "/USB0/Part9");
+                        setloc_global().state = SETS_THERE;
+                        const char *nm, *ht, *end = "/trx/ui.token";
+                        char vt[64];
+                        hc_set_row_text(SK_WEBKEY, nm, vt, ht, true);
+                        setloc_global() = was;
+                        int hx1, hy1, hx2, hy2;
+                        const size_t hl = strlen(ht);
+                        MCHECK(hl > 200 && hl < 240 && !strcmp(ht + hl - strlen(end), end) && hostui_test_set_geo(-1, &hx1, &hy1, &hx2, &hy2));      // 240: the field's room for the page (hostmodel.h)
+                        lv_point_t sz;
+                        lv_text_get_size(&sz, ht, &lv_font_montserrat_14, 0, 0, hx2 - hx1 + 1, LV_TEXT_FLAG_NONE);
+                        MCHECK(hy1 + sz.y - 1 <= py2);
+                        printf("T360 D18 %-8s help with the longest path: %d characters, to row %d of %d\n", md.name, (int)hl, hy1 + (int)sz.y - 1, py2);
                     }
                     hc_rows_init(&no_key);
                     hostui_test_key(KEY_DOWN);

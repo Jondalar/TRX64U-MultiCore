@@ -151,7 +151,7 @@ static bool needs_token(const HttpReq &q)
     return !get && !strncmp(q.path, "/v1/", 4);
 }
 
-// 0: go on; 400: a path that is none; 401: no valid key; 403: another site; 429: this address guesses; WEBNET_NAME: a name that is not the board's. The path is judged as it is served: percent-decoded, alone.
+// 0: go on; 400: a path that is none; 401: no valid key; 503: the key cannot be read now; 403: another site; 429: this address guesses; WEBNET_NAME: a name that is not the board's. The path is judged as it is served: percent-decoded, alone.
 // A '?' or '#' that was sent as %3F or %23 is no path of the host: a route would be told apart from the text behind it in another way than here. The token is the header's or `t=` as before; a form of another site is stopped by the cross-site check, not by where the token is.
 #define WEBNET_NAME 4031
 static int guard(const HttpReq &q)
@@ -197,6 +197,9 @@ static int deny(char *out, int cap, int code)
     static const char b401[] = "{\"error\":401,\"why\":\"This needs the access key of the board: host menu, F8, tab Network, row Access key. "
                                "Send it as Authorization: Bearer <key> or X-Trx-Token.\"}";
     static const char b429[] = "{\"error\":429,\"why\":\"Too many wrong access keys from this device. Wait 30 seconds, then try again.\"}";
+    if (code == 503) {
+        return respond_error(out, cap, 503, UIC_KEY_UNREAD_WHY);
+    }
     if (code == 429) {
         return respond(out, cap, "429 Too Many Requests", "application/json", b429, sizeof(b429) - 1);
     }
@@ -244,6 +247,8 @@ static int serve_ui(const HttpReq &q, char *out, int cap, bool *ws)
 static volatile uint32_t g_page_epoch, g_page_drop;
 static void (*g_crit_enter)();
 static void (*g_crit_leave)();
+// What ends the open pages: webnet_drop_pages, and a key that ended in the service by any way (its file exchanged or gone, the settings moved; T360 D17).
+static uint32_t page_gen() { return g_page_drop + (g_uic ? g_uic->key_gen : 0); }
 void webnet_set_crit(void (*enter)(), void (*leave)()) { g_crit_enter = enter; g_crit_leave = leave; }
 // The generation of the drops that the request saw BEFORE its token was checked (webnet_serve), kept for the connection until its socket claims the page: a new access key that
 // falls between the check and the claim is a later generation, so this socket is dropped at its first turn and does not survive with a key that is gone. The connection is told
@@ -288,7 +293,7 @@ void webnet_page_claim(WebnetPage *p)
     if (g_crit_enter) g_crit_enter();
     p->epoch = ++g_page_epoch;
     if (g_crit_leave) g_crit_leave();
-    p->drop = mark_take(&gen) ? gen : g_page_drop;
+    p->drop = mark_take(&gen) ? gen : page_gen();
     p->told = false;
 }
 int webnet_page_next(WebnetPage *p, char *out, int cap)
@@ -300,7 +305,7 @@ int webnet_page_next(WebnetPage *p, char *out, int cap)
     p->told = true;
     return (int)sizeof(m) - 1;
 }
-bool webnet_page_gone(const WebnetPage *p) { return p->told || p->drop != g_page_drop; }
+bool webnet_page_gone(const WebnetPage *p) { return p->told || p->drop != page_gen(); }
 void webnet_drop_pages() { g_page_drop = g_page_drop + 1; }
 
 UicClient *webnet_ui_open()
@@ -551,7 +556,7 @@ static int serve_with(const HttpReq &q, View *v, char *out, int cap, bool *ws)
 
 static int serve_in(const HttpReq &q, char *out, int cap, bool *ws)
 {
-    const uint32_t drops = g_page_drop;                  // before the token is looked at (see mark_put)
+    const uint32_t drops = page_gen();                  // before the token is looked at (see mark_put)
     {
         int g = guard(q);
         if (g) {
@@ -580,7 +585,7 @@ static int serve_in(const HttpReq &q, char *out, int cap, bool *ws)
 int webnet_serve(const HttpReq &q, char *out, int cap, bool *ws)
 {
     const int r = serve_in(q, out, cap, ws);
-    if (r > 0 && !(ws && *ws) && strncmp(out, "HTTP/1.1 4", 10) && !still_in(q)) {       // a refusal stays what it is
+    if (r > 0 && !(ws && *ws) && strncmp(out, "HTTP/1.1 4", 10) && strncmp(out, "HTTP/1.1 5", 10) && !still_in(q)) {       // a refusal stays what it is
         return deny(out, cap, 401);                      // a key that ended meanwhile is refused now
     }
     return r;

@@ -300,10 +300,10 @@ public:
 
 }
 
-// The gate's refusal in words (webnet_guard: 401, 403, 429).
+// The gate's refusal in words (webnet_guard: 401, 403, 429, 503).
 static const char *guard_why(int code)
 {
-    return code == 403 ? "The request comes from another web page or site." : code == 429 ? "Too many wrong access keys from this device. Wait 30 seconds, then try again."
+    return code == 503 ? "The board cannot read its access key now. Is the card or stick with the settings in? Try again in a moment." : code == 403 ? "The request comes from another web page or site." : code == 429 ? "Too many wrong access keys from this device. Wait 30 seconds, then try again."
                                                                                               : "This needs the access key of the board: host menu, F8, tab Network.";
 }
 

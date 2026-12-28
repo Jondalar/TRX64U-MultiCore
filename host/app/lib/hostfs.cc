@@ -534,7 +534,11 @@ public:
         const FRESULT r = fm()->is_own_path(path) ? fm()->delete_private(path) : fm()->delete_file(path);
         return r == FR_OK || failed(path, true);
     }
-    bool rename(const char *from, const char *to) { return fm()->rename(from, to) == FR_OK || failed(to, true); }
+    bool rename(const char *from, const char *to)
+    {
+        const bool own = fm()->is_own_path(from) && fm()->is_own_path(to);       // T360 D17: ui.new -> ui.token
+        return (own ? fm()->rename_private(from, to) : fm()->rename(from, to)) == FR_OK || failed(to, true);
+    }
     bool make_dir(const char *path)
     {
         FRESULT r = fm()->create_dir(path);

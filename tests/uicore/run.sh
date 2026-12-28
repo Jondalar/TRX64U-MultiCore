@@ -24,4 +24,4 @@ control() {   # control NAME SED-EXPR FILE
     echo "  control $name: fails as it must"
 }
 control nosave 's/if (!s->port.file_save(s->port.user, key, UIC_TOKEN_LEN + 1)) return false;/if (false) return false;/' uic_svc.cc
-control tokpoll 's/} else if (n < 0 \&\& n != UIC_FILE_BAD \&\& ++s->tok_miss >= 2) {/} else if (false) {/' uic_svc.cc
+control tokpoll 's/} else if (n != UIC_FILE_BAD \&\& ++s->tok_miss >= 2) {/} else if (false) {/' uic_svc.cc

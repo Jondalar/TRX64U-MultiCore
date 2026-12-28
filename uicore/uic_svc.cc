@@ -404,14 +404,17 @@ static void token_poll(UicService *s, uint32_t t)
     uic_lock(s);
     const int len = n > 0 ? uic_key_len(b, n) : 0;
     if (len) {
+        if (s->tok_have && (memcmp(s->tok, b, len) || s->tok[len])) s->key_gen = s->key_gen + 1;       // another key took its place, by another way than uic_key_new
         memset(s->tok, 0, sizeof(s->tok));
         memcpy(s->tok, b, len);
         s->tok_have = true;
         s->tok_miss = 0;
-    } else if (n < 0 && n != UIC_FILE_BAD && ++s->tok_miss >= 2) {
+    } else if (n != UIC_FILE_BAD && ++s->tok_miss >= 2) {
+        if (s->tok_have) s->key_gen = s->key_gen + 1;
         memset(s->tok, 0, sizeof(s->tok));
         s->tok_have = false;
     }
+    s->tok_known = s->tok_have || n != UIC_FILE_BAD;
     uic_unlock(s);
 }
 
@@ -420,7 +423,7 @@ static void token_poll(UicService *s, uint32_t t)
 bool uic_key_new(UicService *s)
 {
     if (!on_ui(s)) { s->violations++; return false; }
-    if (!s->port.file_save) return false;
+    if (!s->port.file_save || uic_key_unread(s)) return false;
     uint8_t mat[200];
     int m = s->port.entropy ? s->port.entropy(s->port.user, mat, 96) : 0;
     if (m < 0) m = 0;
@@ -440,7 +443,8 @@ bool uic_key_new(UicService *s)
     uic_lock(s);
     memcpy(s->tok, key, UIC_TOKEN_LEN);
     s->tok[UIC_TOKEN_LEN] = 0;
-    s->tok_have = true;
+    if (s->tok_have) s->key_gen = s->key_gen + 1;
+    s->tok_have = s->tok_known = true;
     s->tok_miss = 0;
     uic_unlock(s);
     uic_note(s);
@@ -451,6 +455,14 @@ bool uic_key_text(UicService *s, char out[UIC_TOKEN_LEN + 1])
 {
     memcpy(out, s->tok, UIC_TOKEN_LEN + 1);
     return s->tok_have;
+}
+
+bool uic_key_unread(UicService *s)
+{
+    uic_lock(s);
+    const bool r = s->port.file_load && !s->tok_have && !s->tok_known;
+    uic_unlock(s);
+    return r;
 }
 
 // ---- the dispatcher ----------------------------------------------------------------------------------------------------------------------

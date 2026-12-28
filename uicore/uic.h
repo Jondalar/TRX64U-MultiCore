@@ -27,6 +27,7 @@
 #define UIC_KEY_TRIES 10                  // so many different wrong keys in a row from one address, and it waits UIC_KEY_PAUSE_MS before the next one is looked at (uic_gate: 429)
 #define UIC_KEY_PAUSE_MS 30000
 #define UIC_KEY_ADDRS 8                   // so many addresses are remembered
+#define UIC_KEY_UNREAD_WHY "The board cannot read its access key now. Is the card or stick with the settings in? Try again in a moment."
 #define UIC_TOKEN_LEN 40                  // the access key (T360 D18): "trx_" and 36 of A-Z a-z 0-9. A key of before, 32 lower case hex digits, stays valid until a new one is made (uic_key_len)
 
 // ---- what the target supplies ---------------------------------------------------------------------------------------------------------
@@ -178,6 +179,7 @@ struct UicJob {
 struct UicClient {                        // one WebSocket client
     bool hello_sent, first_snap_sent, snap_on, closing;
     uint32_t ev_rev, snap_rev, hello_rev;   // hello_rev: the first snapshot is at least this fresh
+    uint32_t key_gen;                       // the access key it was opened under (UicService.key_gen): another one, and it closes
 };
 
 struct UicService {
@@ -206,10 +208,12 @@ struct UicService {
     // the access key
     char tok[UIC_TOKEN_LEN + 1];
     bool tok_have;
+    bool tok_known;                       // the last look could say whether there is a key; false: none in memory and the file not read yet or not readable now (its medium is out or slow)
+    volatile uint32_t key_gen;            // grows when a key ends: a new one took its place, or its file is gone
     uint32_t tok_polled, key_n;           // key_n: counts the keys made in this run
-    struct UicGuess { char from[16]; int n; uint32_t at, last; } guess[UIC_KEY_ADDRS];   // the addresses that sent wrong keys: how many different ones in a row, when and which (a hash) last
+    struct UicGuess { char from[16]; int n; uint32_t at, seen[UIC_KEY_TRIES]; } guess[UIC_KEY_ADDRS];   // the addresses that sent wrong keys: how many different ones, when the last new one came, and which (hashes)
     bool quiet;                           // the app asks for no file access of the service's own (the look at the key's file) while it writes flash
-    int tok_miss;                         // consecutive looks that found no file: one miss may be a busy medium, two are a deleted file
+    int tok_miss;                         // consecutive looks that found no file or none with a key in it: one miss may be a busy medium, two are a deleted file
     // history
     char hist[UIC_HISTORY][UIC_HISTORY_LEN + 1];
     int hist_n, hist_cur;
@@ -257,11 +261,12 @@ void uic_hold(UicService *s);
 bool uic_key_new(UicService *s);
 int uic_key_len(const char *b, int n);           // the length of the key at the start of a file's text (either form, then a blank, a line end or the end); 0: none
 bool uic_key_text(UicService *s, char out[UIC_TOKEN_LEN + 1]);
+bool uic_key_unread(UicService *s);              // no key in memory, and the file could not be read: whether the board has one is not known now (uic_gate: 503; uic_key_new refuses). Any task
 // UI task: while true the service does not read the key's file (a flow that writes the flash must not have a file read in the middle of it); the poll goes on afterwards.
 // With file_poll no new read is asked for, but one the look just before asked for can still run.
 void uic_quiet(UicService *s, bool on);
 void uic_release(UicService *s);
-// The key's gate for every request of a transport: 0 to go on, 401 no valid key, 429 this address sent UIC_KEY_TRIES different wrong keys in a row and waits (no key is looked at meanwhile).
+// The key's gate for every request of a transport: 0 to go on, 401 no valid key, 503 the board cannot read its key now (uic_key_unread), 429 this address sent UIC_KEY_TRIES different wrong keys in a row and waits (no key is looked at meanwhile).
 // `query_tok`, `bearer`, `xtrx` are what the request carried (null when absent), `from` the client's address as text; the transport strips `t=` from its query. Public: GET /, GET /v1/ui/hello.
 int uic_gate(UicService *s, const char *method, const char *path, const char *query_tok, const char *bearer, const char *xtrx, const char *from = "");
 bool uic_route_public(const char *method, const char *path);

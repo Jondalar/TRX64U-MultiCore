@@ -57,20 +57,27 @@ bool token_folder_answers(const SetPath &p)
     return setloc_medium() == SETM_FLASH || (g_ctx->fs->stat(p.dir, &size, &dir) && dir) || g_ctx->fs->stat(setloc_root(setloc_medium()), &size, &dir);
 }
 
+int token_load(const char *path, char *buf, int cap)
+{
+    if (g_plat.token_load) {
+        return g_plat.token_load(path, buf, cap);
+    }
+    uint64_t size;
+    bool dir;
+    const int n = g_ctx->fs->load(path, buf, (uint32_t)cap);
+    return n < 0 && g_ctx->fs->stat(path, &size, &dir) && !dir ? UIC_FILE_BAD : n;         // there but not readable now: the key in memory stays
+}
+
 int token_read(char *buf, int cap)
 {
     const SetPath p(SETF_API_TOKEN);                       // first: it looks the medium up again
     if (!token_place_ok()) {
         return UIC_FILE_BAD;                               // the medium of the settings is not there: nobody knows whether there is a key
     }
-    int n;
-    if (g_plat.token_load) {
-        n = g_plat.token_load(p.path, buf, cap);
-    } else {
-        uint64_t size;
-        bool dir;
-        n = g_ctx->fs->load(p.path, buf, (uint32_t)cap);
-        n = n < 0 && g_ctx->fs->stat(p.path, &size, &dir) && !dir ? UIC_FILE_BAD : n;      // there but not readable now: the key in memory stays
+    int n = token_load(p.path, buf, cap);
+    if (n == -1) {                                         // the host was cut off while it changed the key: the new one lies beside (host: keyfile.h, which puts it right)
+        const SetPath q(SETF_API_TOKEN_NEW);
+        n = token_load(q.path, buf, cap);
     }
     if (n == -1 && !token_folder_answers(p)) {
         return UIC_FILE_BAD;

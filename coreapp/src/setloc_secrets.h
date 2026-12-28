@@ -23,7 +23,7 @@ static inline bool setloc_name_of(SetClass cls, const char *p, size_t n)
     return false;
 }
 static inline bool setloc_secret_name(const char *p, size_t n) { return setloc_name_of(SETC_SECRET, p, n); }
-// T360 D17: the access key (class GUARD: ui.token), readable for everybody (FTP), changed only by the host's own code; the same rule by name, on every volume.
+// T360 D17: the access key (class GUARD: ui.token, and ui.new while the host makes a new one), readable for everybody (FTP), changed only by the host's own code; the same rule by name, on every volume.
 static inline bool setloc_guard_name(const char *p, size_t n) { return setloc_name_of(SETC_GUARD, p, n); }
 
 // Returns how many secret files could not be registered (0: all are private, or have no path now). *first_bad: the path of the first.

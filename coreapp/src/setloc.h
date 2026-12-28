@@ -59,6 +59,7 @@ enum SetClass { SETC_MOVE = 0, SETC_STAY = 1, SETC_SECRET = 2, SETC_GUARD = 3 };
     X(TLS_SESSIONS,   "tls.sessions",    SETLOC_FLASH_TRX, SECRET) \
     X(NETDRIVES_PW,   "netdrives.pw",    SETLOC_FLASH_TRX, SECRET) \
     X(API_TOKEN,      "ui.token",        SETLOC_FLASH_TRX, GUARD)  \
+    X(API_TOKEN_NEW,  "ui.new",          SETLOC_FLASH_TRX, GUARD)  \
     X(POINTER,        SETLOC_POINTER,    SETLOC_FLASH_TRX, STAY)
 
 enum SetFile {

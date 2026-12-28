@@ -240,6 +240,16 @@ static void key_flow(void)
     uic_init(&svc, &port, &d, snapbuf, sizeof(snapbuf));
     webnet_set_service(&svc);
     g_pump_svc = &svc;
+    u_bad = true;
+    {   // with the settings' medium out: 503 in words, no 401, so a page keeps its key
+        Resp u = ask("GET /v1/ui/state HTTP/1.1\r\nHost: x\r\nX-Trx-Token: trx_MadeUpKeyForTheTestsNotARealOne01234\r\n\r\n");
+        CHECK(u.status == 503 && u.body.find("cannot read its access key now") != std::string::npos);
+        u = ask(get("/v1/ui/hello"));
+        CHECK(u.status == 200 && u.body.find("\"key_unread\":true") != std::string::npos);
+    }
+    u_bad = false;
+    u_t += 2500;
+    uic_service(&svc);
     Resp r = ask(get("/v1/ui/hello"));
     CHECK(r.status == 200 && r.body.find("\"key\":false") != std::string::npos);
     r = ask(post("/v1/ui/grant", "{\"secret\":\"askerOne12345\"}"));
@@ -287,6 +297,7 @@ static void ui_routes(void)
     port.now_ms = u_now; port.lock = u_nop; port.unlock = u_nop; port.sleep_ms = u_sleep; port.on_ui_task = u_ui; port.entropy = u_ent;
     port.file_load = u_load; port.file_save = u_save;
     uic_init(&u_svc, &port, &u_dom, u_snapbuf, sizeof(u_snapbuf));
+    uic_service(&u_svc);
     webnet_set_service(&u_svc);
     CHECK(webnet_service() == &u_svc);
     // the routes of before the service stay open, with no token
@@ -335,6 +346,8 @@ static void ui_routes(void)
         r = ask(up2);                                                    // (the bench's token is still valid): a socket whose check came after that lives
         webnet_page_claim(&after);
         CHECK(r.ws && !webnet_page_gone(&after));
+        u_svc.key_gen = u_svc.key_gen + 1;                               // a key that ended by another way (its file exchanged) lets the page go as well
+        CHECK(webnet_page_gone(&after));
     }
     up2 = up;
     up2.replace(up2.find("/v1/ui/ws"), 9, "/v1/ws");

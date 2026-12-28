@@ -29,7 +29,10 @@ or raise a question at the board. The key goes over plain HTTP in your own netwo
 16.2.2b One key opens the host and every core. It stays until you make a new one with that row: no restart, no update and no start of a core changes it. A new key ends the old one at once: open pages lose their connection, and every
 browser and script needs the new key. The key lies as `ui.token` beside the other settings (`Flash:/trx/ui.token`, or `trx/ui.token` in the MultiCore folder of the card or stick that holds the settings), and FTP reads it there:
 whoever reaches the FTP server of the board can read the key. The web page can read the file, too; no service of the board writes, renames or deletes it. If the key cannot be stored (the card or stick with the settings is out),
-the board says so and the old key stays. When that card or stick is out for a moment, nobody is logged out. Ten different wrong keys in a row from one device make the board refuse that device for 30 seconds. A core built with the
+the board says so and the old key stays: the new key is whole on the medium before the old one goes. When that card or stick is out for a moment, nobody is logged out. When it is out while the board starts, the board cannot know the key:
+the page says `The board cannot read its access key now`, scripts get `503`, F8 makes no new key, and all goes on when the medium is back; the browser keeps its key. If the file is exchanged or deleted on a PC, open pages lose
+their connection as well. Ten different wrong keys from one device make the board refuse that device for 30 seconds; a wrong key sent again is not counted. A core built with an SDK older than 0.9.0 keeps a token and a question of its
+own until it is built anew. A core built with the SDK of host 0.4.0 under an older host has no way to make a key: update the host first. A core built with the
 SDK 0.9.0 does not know the form with `trx_`: until it is built anew its page has no key, it still has the earlier question at the board, and it hides the file from FTP. If the settings are on a card, answer that question with no:
 a yes replaces the key of the board.
 
@@ -79,7 +82,7 @@ When a core runs, the host is away: the page says so, names the core and links t
 
 16.3.1a Access (T360, T200 P1/P2). Every route that changes the board needs the access key: `/v1/boot`, `/v1/menu/remove`, `/v1/default`, `/v1/video`, `/v1/answer`,
 `/v1/powercycle` and every `/v1/ui/` and `/v1/web/` route but `GET /v1/ui/hello`. `GET /v1/report` needs it too (the log). The page, `/v1/status` and
-`GET /v1/ui/hello` stay open: hello says that a MultiCore host is here, the contract version and whether the board has an access key (`key`, true or false; never the key).
+`GET /v1/ui/hello` stay open: hello says that a MultiCore host is here, the contract version and whether the board has an access key (`key`, true or false; never the key), or `key_unread` when the board cannot read it now (then the closed routes answer `503`).
 Send the key as `Authorization: Bearer <key>` or `X-Trx-Token` (or `t=<key>` in the address, as the WebSocket needs it). Without it the answer is `401` with a text that says where the key stands; a request that a page of another site sent
 (`Origin` other than `Host`, or `Sec-Fetch-Site: cross-site`) is `403`, with or without the key. The host answers to its address, to a name without a dot and to names that end in
 `.local`, `.lan`, `.home`, `.internal`, `.home.arpa` or `.fritz.box`; any other name in `Host` is `403` (a page of the internet can give the board's address a name of its own).
@@ -87,7 +90,7 @@ If you gave the board a name in a domain of your own, use the address. A running
 A `Network Password` that the stock firmware left in the board's settings is asked by a running core as `X-Password` for its routes, but not for its page and `/v1/ui/`: there the access key is the lock.
 
 16.3.1b The key for a script: read it once on the board (F8, tab 2) or by FTP from `ui.token` (16.2.2b) and give it to the script. The key is `trx_` and 36 characters of `A-Z a-z 0-9`; a key of an earlier version (32 characters of `0-9a-f`) stays valid until you make a new one.
-Ten different wrong keys in a row from one address are answered with `429` for 30 seconds, the right key too; the same wrong key sent again does not count, a request without a key does not either. `POST /v1/ui/grant` of the versions before 0.4.0 is gone:
+Ten different wrong keys from one address are answered with `429` for 30 seconds, the right key too, then the count starts again; a wrong key sent before does not count, a request without a key does not either. `POST /v1/ui/grant` of the versions before 0.4.0 is gone:
 no request makes the board ask for access or open its menu.
 
 16.3.2 Answers of a POST:

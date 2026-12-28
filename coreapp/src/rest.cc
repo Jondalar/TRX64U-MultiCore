@@ -407,7 +407,7 @@ const RestxApi *restx_api()
 // The gates every request passes before any route, in this order: the start (T192.3), the service switch (T228 R21), the name in Host and the page that sent the request (T377, the host's rules:
 // uic.h), the password (T228 R21), the access key (T192.1 D-G, T360 D17) with its brake on guessing.
 // The password is not asked of the page and of the UI service it talks to: a browser cannot send X-Password with a page or a socket, and there the access key is the lock (all but hello need it).
-enum { GATE_OK = 0, GATE_START, GATE_OFF, GATE_NAME, GATE_SITE, GATE_PASSWORD, GATE_TOKEN, GATE_GUESS };
+enum { GATE_OK = 0, GATE_START, GATE_OFF, GATE_NAME, GATE_SITE, GATE_PASSWORD, GATE_TOKEN, GATE_GUESS, GATE_UNREAD };
 static bool ui_path(const char *path) { return rest_uic && (!strcmp(path, "/") || !strncmp(path, "/v1/ui/", 7)); }
 static int gate_of(const HttpReq &q)
 {
@@ -431,7 +431,7 @@ static int gate_of(const HttpReq &q)
     }
     const int key = rest_uic ? uic_gate(rest_uic, q.method, q.path, q.tok_q, q.tok_bearer, q.tok_x, q.peer) : 0;    // S2: before every route
     if (key) {
-        return key == 429 ? GATE_GUESS : GATE_TOKEN;
+        return key == 429 ? GATE_GUESS : key == 503 ? GATE_UNREAD : GATE_TOKEN;
     }
     return GATE_OK;
 }
@@ -439,7 +439,7 @@ static int gate_of(const HttpReq &q)
 bool rest_open(const HttpReq &q)
 {
     const int g = gate_of(q);
-    return g == GATE_OK || g == GATE_TOKEN || g == GATE_GUESS;
+    return g == GATE_OK || g == GATE_TOKEN || g == GATE_GUESS || g == GATE_UNREAD;
 }
 
 // The table of the block web (webapi.h): null when the application is built without it.
@@ -507,6 +507,9 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
         const bool is_ws_path = !strcmp(q.path, "/v1/ws") || !strcmp(q.path, "/v1/ui/ws");
         return refuse(out, cap, 401, is_ws_path ? "This needs the access key of the board: ws://host/v1/ui/ws?t=<key>. The key is in the host menu, F8, tab Network."
                                                 : "This needs the access key of the board: t=<key>, Authorization: Bearer <key> or X-Trx-Token. The key is in the host menu, F8, tab Network.");
+    }
+    if (gate == GATE_UNREAD) {
+        return refuse(out, cap, 503, UIC_KEY_UNREAD_WHY);
     }
     if (gate == GATE_GUESS) {
         return refuse(out, cap, 429, "Too many wrong access keys from this device. Wait 30 seconds, then try again.");

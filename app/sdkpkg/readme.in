@@ -373,8 +373,10 @@ The base API stays 4.3; no public header changes.
   "Checksums of the known ROM dumps" above. A core without the field is packed and runs as before; hosts from 0.3.5 read a `.cor` with it.
 - **One access key, made at the board (host 0.4.0, T360 D17).** The person makes the key in the host's F8, tab Network, row Access key, reads it there or by FTP (`ui.token` beside the settings) and pastes it once into the page. A core
   reads the key and never makes one: the question "Allow web access?", `POST /v1/ui/grant` and the hand-over of a token to the host are gone, and no request without the key opens a menu or holds the machine.
-  `GET /v1/ui/hello` says `"key": true` or `false` (is there a key; `grant` and `asks` are gone). Ten different wrong keys in a row from one address are answered with 429 for 30 seconds. The key is `trx_` and 36 letters and digits, as other tools have it (T360 D18); a key from before (32 characters of `0-9a-f`) stays valid until a new one is made.
+  `GET /v1/ui/hello` says `"key": true` or `false` (is there a key; `grant` and `asks` are gone). While the board cannot read the key's file (the card or stick with the settings is out) hello says `"key_unread": true` instead of `key`, and every route that needs the key answers 503, not 401. Ten different wrong keys from one address are answered with 429 for 30 seconds; a wrong key sent again is not counted. The key is `trx_` and 36 letters and digits, as other tools have it (T360 D18); a key from before (32 characters of `0-9a-f`) stays valid until a new one is made.
   A test script puts a made-up key (either form) into `/Flash/trx/ui.token` of the emulated flash before the start (`tests/ui/emu.py` does it); with a host older than 0.4.0 the key is the token that host granted.
+  **What to know when you mix versions:** a core built with an SDK older than 0.9.0 keeps a token of its own (`ui.token` in its folder) and its own question until it is built anew. A core built with this SDK has no way to make a key:
+  under a host older than 0.4.0, which has no row Access key, its page and its routes stay closed unless that host has granted a token already. Its page says so: update the host first.
 
 ## What is new in 0.9.0 (base API 4.6)
 

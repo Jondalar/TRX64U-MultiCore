@@ -198,6 +198,12 @@ int main()
             fs.put_text(SetPath(SETF_API_TOKEN).path, A);                          // the key the host made
             look();
             CHECK(ok(A) && !ok(B));
+            fs.files.erase(lower(SetPath(SETF_API_TOKEN).path));                   // the host was cut off between the two names: the new key lies beside
+            fs.put_text(SetPath(SETF_API_TOKEN_NEW).path, B);
+            look();
+            CHECK(ok(B) && !ok(A));
+        } else {
+            CHECK(uic_key_unread(uiapp_service()));
         }
     }
     DONE("test_tokenfile");

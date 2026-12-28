@@ -153,7 +153,7 @@ export async function probe() {
     else { net.starting = ''; setConn('online'); if (was === 'away' || was === 'offline') reopen() }
     if (was !== net.conn || !net.token) emit('hello', h)
   }
-  if (net.conn !== 'online' || !h) probeSoon(h ? 2500 : 1500)       // one miss is asked again too: with the second the board counts as gone
+  if (net.conn !== 'online' || !h || (h.key_unread && !net.token)) probeSoon(h ? 2500 : 1500)       // one miss is asked again too: with the second the board counts as gone
   return net.conn
 }
 // The board has changed between the host and a core (T377): the page of the other one is at the same address, so this page loads itself again. A core built before it had a page says nothing of one
@@ -192,7 +192,8 @@ export async function useKey(text) {
 }
 // What a page without a key shows: where the key is and the field for it, or where to make one.
 export function keyView(esc, btn) {
-  if (net.hello?.key === false) return `<h2>This board has no access key yet.</h2><p>Make one at the board: ${APP === 'host' ? '' : 'go back to the host menu, then '}F8, tab Network, row Access key, RETURN. Then enter it here.</p><p>${btn('retry', 'I have made one', '', 'primary')}</p>`
+  if (net.hello?.key_unread) return '<h2>The board cannot read its access key now.</h2><p>Is the card or stick with the settings in? This page goes on by itself when the key can be read.</p>'
+  if (net.hello?.key === false) return `<h2>This board has no access key yet.</h2><p>Make one at the board: ${APP === 'host' ? '' : 'go back to the host menu, then '}F8, tab Network, row Access key, RETURN. Then enter it here.${APP === 'host' ? '' : ' A host older than 0.4.0 has no such row: update the host first.'}</p><p>${btn('retry', 'I have made one', '', 'primary')}</p>`
   return `<h2>Access key</h2><p>Paste the key of this board. It is ${KEY_AT}, and in the file ui.token beside the settings (FTP). This browser keeps it.</p>${net.keyErr ? `<p class="warn" role="alert">${esc(net.keyErr)}</p>` : ''}<form id="keyform" class="keyform"><input id="keytext" aria-label="Access key" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(net.typed)}"><button class="primary" ${net.checking ? 'disabled' : ''}>${net.checking ? 'Checking…' : 'Open'}</button></form>`
 }
 
