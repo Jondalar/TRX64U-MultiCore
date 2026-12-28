@@ -253,7 +253,7 @@ Built and benched; what is left is a step on the board (Alex, 2026-10-28, transl
 | T373 | 3 | 🔨 | F8 Cores and ROMs: import ROMs from a folder, also by drop on the web page (#516) | Built, review repaired (drop folder with a mark); open: board | [T373](docs/specs/T373-rom-import.md) |
 | T374 | 3 | 🔨 | F5: the current firmware of Commodore and Gideon as a `.cor` (#508) | Built, units and emulator ok; open: registry branch, board | [T374](docs/specs/T374-makers-firmware-in-f5.md) |
 | T376 | 1 | 🔨 | A sector read that a USB stick calls incomplete is not taken for data (found while reading for #540, not its cause) | Built, units pass; open: board | [T376](docs/specs/T376-usb-short-answer.md) |
-| T377 | 2 | 🔨 | Every core has the web UI, in the design of the host's (#515) | IN PROGRESS 12-28, for 0.4.0 (Alex) | [T377](docs/specs/T377-core-web-ui.md) |
+| T377 | 2 | 🔨 | Every core has the web UI, in the design of the host's (#515) | Proven in the emulator with two cores 12-28; open: S1 on the board, merge (0.4.0) | [T377](docs/specs/T377-core-web-ui.md) |
 | T378 | 3 | 🔨 | Optional checksums for the ROMs in a core's description (#517) | IN PROGRESS 12-28, for 0.4.0 (Alex) | [T378](docs/specs/T378-rom-checksums.md) |
 | T379 | 3 | 🔨 | A patch (.txp) in the registry: prkl with F5 (#531) | IN PROGRESS 12-28, for 0.4.0 (Alex); the author sees it before it goes live | [T379](docs/specs/T379-prkl-in-f5.md) |
 | T380 | 2 | 🔨 | C264: Frame follow (#426) | IN PROGRESS 12-28, for C264 0.6.0 (Alex) | [T380](docs/specs/T380-c264-frame-follow.md) |
