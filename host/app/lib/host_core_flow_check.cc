@@ -210,6 +210,9 @@ bool CheckAllJob::run()
     state = HCJ_PROBING;
     can_cancel = true;
     for (i = 0; i < hc_cfg().n; i++) {
+        if (hc_est(i) == ES_UNKNOWN) {
+            hc_probe_state(i);                               // a row that was never on the screen: its state first (a stat and the header), or it would count as not green
+        }
         open_[i] = hc_est(i) != ES_OK;                       // T372 D5: a green entry is not read again
         todo += open_[i];
     }
@@ -229,6 +232,7 @@ bool CheckAllJob::run()
     }
     for (int m = 0; m < hc_cfg().n; m++) {
         if (old_[m] || (open_[m] && !stopped)) {
+            hc_probe_state(m);                               // now, not when the row comes on the screen: the next check and the web page go by it
             fo.mark(fo.ctx, m);
         }
     }
@@ -246,7 +250,7 @@ bool CheckAllJob::run()
             snprintf(t, sizeof(t), "%d ready, %d not", ready, bad);
         }
         if (!list.n) {
-            list.add(HCT_INK, stopped ? "Run the check again to check the rest." : "Every checked file is complete.");
+            list.add(HCT_INK, stopped ? "Run the check again to check the rest." : todo ? "Every checked file is complete." : "Every core of the menu is ready.");
         }
         list.draw(env, stopped || bad ? HCT_WARN : HCT_OK, t, "RETURN back", "Close");
         do {

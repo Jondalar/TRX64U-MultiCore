@@ -1133,10 +1133,11 @@ int main(int argc, char **argv)
     CHECK(g_touched.size() == 2 && g_touched[0] == "/SD/cores/moved.cor" && g_touched[1] == "/Usb0/inbox/moved.cor");
     printf("T319 S4: move named %d paths: %s, %s\n", (int)g_touched.size(), g_touched.size() > 0 ? g_touched[0].c_str() : "-", g_touched.size() > 1 ? g_touched[1].c_str() : "-");
 
-    // T372 (#380): SHIFT R: the changed file is accepted again, the missing one is named, the menu is saved once; a second run saves nothing
+    // T372 (#380): SHIFT R: the changed file is accepted again, the missing one is named, the menu is saved once; a second run reads only the one that is still not green and saves nothing
     {
         vfs.put_file("/Usb0/fw/fw121.ue2", dir + "/fw121.ue2");
         hc_cfg_reset("default=0\ncore=/Usb0/fw/fw121.ue2|Vendor|00|1|1\ncore=/SD/gone.cor|Gone|aa|100|7\n");
+        hc_lazy_reset();
         for (int round = 0; round < 2; round++) {
             const unsigned before = hc_cfg_saves();
             HcJob *j = hc_checkall_job(g_fo);
@@ -1146,7 +1147,7 @@ int main(int argc, char **argv)
             for (int i = 0; i < 20 && j->state != HCJ_RESULT; i++) {
                 j->step(none);
             }
-            CHECK(!strcmp(j->page.title, "1 ready, 1 not") && strstr(j->page.line[0], "Gone: the file is not there") == j->page.line[0] && !strncmp(j->page.line[1], "   ", 3) && strlen(j->page.line[0]) <= 48);
+            CHECK(!strcmp(j->page.title, round ? "0 ready, 1 not" : "1 ready, 1 not") && strstr(j->page.line[0], "Gone: the file is not there") == j->page.line[0] && !strncmp(j->page.line[1], "   ", 3) && strlen(j->page.line[0]) <= 48);
             CHECK(hc_cfg_saves() - before == (round ? 0u : 1u) && bits[0] == hc_cfg().e[0].hash);
             CHECK(j->step(ret) && j->ok);
             delete j;
