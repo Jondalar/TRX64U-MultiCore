@@ -546,7 +546,7 @@ go:
         pick.n = 2;
         snprintf(pick.row[0], sizeof(pick.row[0]), "%s", "Keep the old copy");
         snprintf(pick.row[1], sizeof(pick.row[0]), "%s", "Delete the old copy");
-        pick.begin(we, "Moved and checked", pl.what == MCW_ALL ? "The old folder is not used any more." : "Older cores still read the settings there.");
+        pick.begin(we, "Moved and checked", pl.what == MCW_ALL ? "The old folder is not used any more." : pl.what == MCW_TO_FOLDER ? "Older cores still read the settings in the flash." : "The settings in the folder are not used any more.");
         HJ_SUB(pick);
         state = HCJ_RUNNING;
         if (pick.result == 1) {

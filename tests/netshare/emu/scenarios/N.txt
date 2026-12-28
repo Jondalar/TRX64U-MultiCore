@@ -21,7 +21,7 @@ wait 15000
 key f3
 wait 3000
 png N10-core-library
-@rep down 2 1000
+@rep down 3 1000
 png N11-core-drive-selected
 key return
 wait 8000
