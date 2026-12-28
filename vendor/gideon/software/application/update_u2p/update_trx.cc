@@ -3424,6 +3424,7 @@ static bool run_setup(Flash *fl, uint32_t installed_axss)
         if (go_on_or_cancel(TX_H_NOT_ALL, a, first_bad, "Nothing is in the flash yet.") != 1) {
             return false;
         }
+        cancel_asked = false;                                // "Go on" is the newer answer: a press of the menu button before it cancels nothing any more
         copy_page();
     }
     if (su.settings_in_mc) {
