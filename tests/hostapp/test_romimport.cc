@@ -248,12 +248,12 @@ int main()
     t.opened.clear();
     p = plan_of(t, in.c_str());
     CHECK(p->ncopies == 5 && gets(p, "SD vic20", "kernal.901486-07.bin", (in + "/chips/ue12").c_str()) && gets(p, "SD vic20", "basic", (in + "/chips/ue11.bin").c_str()));
-    CHECK(gets(p, "SD vic20", "chargen", (in + "/chips/chargen").c_str()) && gets(p, "SD amiga", "kick34-5.rom", (in + "/amiga/315093-02.bin").c_str()) && gets(p, "SD amiga", "a.rom", (in + "/amiga/a.rom").c_str()));
+    CHECK(gets(p, "SD vic20", "chargen", (in + "/chips/chargen").c_str()) && gets(p, "SD amiga", "kick34-5.rom", (in + "/amiga/315093-02.bin").c_str()) && gets(p, "SD amiga", "kick34-6.rom", (in + "/amiga/a.rom").c_str()));
     CHECK(core(p, "SD vic20")->after == 3 && core(p, "SD amiga")->after == 1);
     CHECK(t.opened.count(in + "/chips/other") && !t.opened.count(in + "/chips/big"));  // read only when the size can be a listed dump's
     for (int i = 0; i < p->ncopies; i++) {
         const RiCopy &c = p->copy[i];
-        const bool k = !strcmp(c.as, "kernal.901486-07.bin"), unl = !strcmp(c.as, "chargen") || !strcmp(c.as, "a.rom");
+        const bool k = !strcmp(c.as, "kernal.901486-07.bin"), unl = !strcmp(c.as, "chargen") || !strcmp(c.as, "kick34-6.rom");
         CHECK(unl ? !c.role && !c.label : c.role && c.label && (!k || (!strcmp(c.role, "KERNAL") && !strcmp(c.label, "901486-07 PAL"))));
         CHECK(ri_copy(t, p, i, buf, sizeof(buf), 0, 0) && !c.why);
     }
@@ -289,6 +289,55 @@ int main()
     p = plan_of(u, in.c_str());                                                       // the row has its file: nothing is copied, listed or not
     CHECK(p->ncopies == 0);
     delete p;
+    // What Auto starts stays (board, 2026-12-28: five more 3.1 files beside AmigaVision.rom, and Auto started the CD32's, the first by name)
+    {
+        const std::string a12 = "/SD/cores/amiga1200.cor", own = "/SD/cores/amiga1200/roms/", kin = "/USB1/kicks";
+        const CmReq kick31 = { "", "", "Kickstart", ".rom", { 262144, 524288 }, 1 | 4 | 40 << 4, 0 };
+        auto kicks = [&](Ram &x) {
+            x.put(a12, 10, 1);
+            x.needs[a12] = { kick31 };
+            x.put(kin + "/amiga-ext-310-cd32.rom", 524288, 41, 40, 60);
+            x.put(kin + "/amiga-os-310-a3000.rom", 524288, 42, 40, 68);
+            x.put(kin + "/amiga-os-310-a4000.rom", 524288, 43, 40, 68);
+            x.put(kin + "/amiga-os-130.rom", 262144, 45, 34, 5);
+        };
+        auto first40 = [&](Ram &x) {                                                  // the core's Auto: by name, the first of version 40
+            std::vector<std::string> v;
+            for (auto &f : x.files) if (!f.first.compare(0, own.size(), own) && f.second[13] == 40) v.push_back(f.first.substr(own.size()));
+            std::sort(v.begin(), v.end(), [](const std::string &l, const std::string &r) { return strcasecmp(l.c_str(), r.c_str()) < 0; });
+            return v.empty() ? std::string() : v[0];
+        };
+        Ram a;                                                                        // the person's file is there: Auto keeps it, the others get names behind it
+        kicks(a);
+        a.put(own + "AmigaVision.rom", 524288, 44, 40, 68);
+        p = plan_of(a, kin.c_str());
+        for (int i = 0; i < p->ncopies; i++) CHECK(ri_copy(a, p, i, buf, sizeof(buf), 0, 0) && !p->copy[i].why);
+        CHECK(p->ncopies == 4 && first40(a) == "AmigaVision.rom" && gets(p, "SD amiga1200", "kick40-60.rom", (kin + "/amiga-ext-310-cd32.rom").c_str()));
+        delete p;
+        Ram b;                                                                        // a name in front of every one we can give: left out, and said
+        kicks(b);
+        b.put(own + "zz.rom", 524288, 44, 40, 68);
+        p = plan_of(b, kin.c_str());
+        CHECK(p->ncopies == 1 && gets(p, "SD amiga1200", "amiga-os-130.rom", (kin + "/amiga-os-130.rom").c_str()) && core(p, "SD amiga1200")->left == 3);
+        delete p;
+        Ram v;                                                                        // Auto starts another version of the family (3.2): no 3.1 comes in front of it
+        kicks(v);
+        v.put(own + "kick32.rom", 524288, 46, 47, 96);
+        p = plan_of(v, kin.c_str());
+        CHECK(p->ncopies == 1 && core(p, "SD amiga1200")->left == 3);
+        delete p;
+        Ram e;                                                                        // an empty folder: two different files of the highest revision, none is taken and it is said
+        kicks(e);
+        p = plan_of(e, kin.c_str());
+        CHECK(p->ncopies == 0 && !strcmp(core(p, "SD amiga1200")->unsure, "Kickstart 40.68"));
+        delete p;
+        e.put(kin + "/x/a1200.bin", 524288, 47, 40, 68);                              // the core lists its dump: that one is what Auto starts
+        e.list_dump(a12, ROMSUM_SET, kin + "/x/a1200.bin", "3.1 (40.68) A1200");
+        p = plan_of(e, kin.c_str());
+        for (int i = 0; i < p->ncopies; i++) CHECK(ri_copy(e, p, i, buf, sizeof(buf), 0, 0) && !p->copy[i].why);
+        CHECK(p->ncopies > 1 && first40(e) == "kick40-68.rom" && e.files[own + "kick40-68.rom"] == e.files[kin + "/x/a1200.bin"]);
+        delete p;
+    }
     // the folder of the page's dropped files: only one this host made is used or emptied (T373 D4)
     setloc_volumes_fn() = [](SetVolume *v, int max) { memset(v, 0, sizeof(*v)); snprintf(v->name, sizeof(v->name), "%s", "SD/Part2"); return max > 0 ? 1 : 0; };
     const std::string dd = "/SD/Part2/trx64-rom-drop", mark = dd + "/trx64-rom-drop.id";

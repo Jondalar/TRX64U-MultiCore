@@ -75,7 +75,7 @@ struct Resp {
     }
 };
 
-static char out[34816];
+static char out[65536];                     // the page with its head; the board has more (webui.cc cfg.out_max: WEB_PAGE_MAX or the report)
 
 static const char *g_peer = "";
 static Resp ask(const std::string &raw, int cap = sizeof(out))

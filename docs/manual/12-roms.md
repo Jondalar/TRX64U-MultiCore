@@ -100,7 +100,8 @@ read, not as a source of files.
 
 12.4.2 **Amiga.** The core needs a plain image. A file that does not begin with `1111` or `1114` is not recognised as a
 Kickstart. A file that needs Cloanto's `rom.key` must be converted by you first. Every `.rom` of the right size in the core's `roms/` folder is
-offered; a `.rom` of the wrong size is refused with a message.
+offered; a `.rom` of the wrong size is refused with a message. The ROM import never changes which Kickstart `Auto` starts: a file that `Auto` would take instead
+gets another name or is left out, and the list says so. Into an empty folder it puts a Kickstart only if it can tell the right one; else pick a folder that holds just that file.
 
 12.4.3 *(Apple IIe: the core is not in the package from release 0.4.0 on, 11.21.5.)*
 

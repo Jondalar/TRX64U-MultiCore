@@ -20,6 +20,7 @@
 | S2 | P1 | RETURN copies with a bar, each file is read back; `<-` stops; the result list says what each core has | `test_romimport`, emulator |
 | S3 | P1 | A Kickstart is taken by size and version, under any name; the same bytes go once | `test_romimport` |
 | S4 | P1 | A ROM that two cores need goes to each | `test_romimport` |
+| S6 | P1 | What a core's `Auto` starts before the import it starts after it, whatever Kickstarts the folder holds | `test_romimport`, board |
 | S5 | P1 | Nothing that is there is overwritten, the originals stay, a second run copies nothing | `test_romimport` |
 | S6 | P1 | Two machines use one file name (`kernal`): the file in the folder named as the core is taken; without such a folder none is taken and the list says so | `test_romimport` |
 | S7 | P1 | Files dropped on the page `Cores and ROMs` of the web page go through the same list and question | emulator with the page |
@@ -39,6 +40,9 @@
   that folder when it ends. The host knows the folder by a file in it (`trx64-rom-drop.id`, its content is compared). A folder of that name without the file is a person's: it is neither used nor
   emptied, and an empty one is taken. The page can name only the root of a volume, no other folder. Before, the folder was `rom-import`, and a person's folder of that name was emptied.
 - **D5:** a page that scrolls says so (`HcPage::scroll`) and what its RETURN does (`HcPage::yes`); the web dialog draws the buttons from that, for every such page.
+- **D6 The import never changes what Auto starts** (Alex, 2026-12-28, translated: "that is a really big mess then ... that must not happen"). It changes D3. A core whose folder has a Kickstart gets another one only when `Auto`
+  still starts the same file; if the file's own name would come first, it gets the name by its version (`kick40-60.rom`), and if that comes first too, it is left out and the list says how many. An empty folder gets the first
+  dump of the core's list; without a list the version Auto wants, its highest revision; two different files of that revision (3.1 (40.68) of the A1200, A3000, A4000) cannot be told apart: none is taken and the list says so.
 
 ## §4 Out
 
@@ -57,3 +61,5 @@ Files with unknown names, found by their checksum: #517, built in [T378](T378-ro
 - 2026-12-27, second review: D4 as it is now (`hc_roms_drop_*` in `romimport.cc`); a folder that could not be read to its end is used as far as it was read, and the list says so. A drop right after an import could leave its files on
   the drive: the board still read the cores and refused the import. The page now waits for the board before the files and after them. `test_romimport` 50 checks and two controls; `emu_host040.py --only=roms`
   (480p, board and page), with a person's folder of the same name refused and untouched.
+- 2026-12-28, board: the import had put five Kickstarts of version 40 beside `AmigaVision.rom` (3.1 (40.68) A1200) into `cores/amiga1200/roms/`. `Auto` takes the first by name of version 40, which was then `amiga-ext-310-cd32.rom`
+  (40.60 of the CD32): AmigaVision did not boot. With `Kickstart file` = `AmigaVision.rom` it booted (Alex). No file had been overwritten. Repaired by D6; `test_romimport` 96 checks, 0 failed, with this very folder as a case.
