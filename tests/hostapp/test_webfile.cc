@@ -222,10 +222,16 @@ int main()
         CHECK(s && drain(s, 100, &head).empty() && head.find("403") != std::string::npos);
         s->free_self();
         g_fs->dirs.insert("/Flash/trx");
-        g_fs->files["/Flash/trx/ui.token"] = pattern(3, 1);
-        s = get("path=/Flash/trx/ui.token");
+        g_fs->files["/Flash/trx/tls.sessions"] = pattern(3, 1);
+        s = get("path=/Flash/trx/tls.sessions");
         CHECK(s && drain(s, 100, &head).empty() && head.find("403") != std::string::npos);
         s->free_self();
+        g_fs->files["/Flash/trx/ui.token"] = pattern(3, 1);              // T360 D17: the access key is read (by a page that has it), never written from the page
+        s = get("path=/Flash/trx/ui.token");
+        CHECK(s && drain(s, 100, &head).size() == 3 && head.find("200") != std::string::npos);
+        s->free_self();
+        r = put("path=/Flash/trx/ui.token&overwrite=1", pattern(10, 1), 256, -1);
+        CHECK(r.state == HS_BAD && r.status == 403 && g_fs->files["/Flash/trx/ui.token"] == pattern(3, 1));
     }
     // I: the token: a refused guard answers before anything is made
     g_guard = 401;

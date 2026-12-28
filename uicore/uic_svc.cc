@@ -1,4 +1,4 @@
-// uicore service: revision, event ring, the intent dispatcher, questions, jobs, history, the token. Everything here runs on the UI task except where a
+// uicore service: revision, event ring, the intent dispatcher, questions, jobs, history, the access key. Everything here runs on the UI task except where a
 // function says it is the network side (uic_net.cc).
 #include "uic_priv.h"
 #include <stdio.h>
@@ -379,7 +379,7 @@ static void do_history(UicService *s, const UicIntent &in, UicReply *r)
     r->r = UR_TAKEN;
 }
 
-// ---- token (T192.1 D-G, Q3) --------------------------------------------------------------------------------------------------------------
+// ---- the access key (T192.1 D-G, Q3; T360 D17) --------------------------------------------------------------------------------------------------------------
 static bool hex_token(const char *b, int n)
 {
     if (n < UIC_TOKEN_LEN) return false;
@@ -390,17 +390,11 @@ static bool hex_token(const char *b, int n)
     return true;
 }
 
-static int remove_file(UicService *s) { return s->port.file_remove ? s->port.file_remove(s->port.user) : s->port.file_load ? -1 : 0; }
-
 static void token_poll(UicService *s, uint32_t t)
 {
     if (s->quiet) return;
     if (!s->port.file_load || (s->tok_polled && (int32_t)(t - s->tok_polled) < 2000)) return;
     s->tok_polled = t ? t : 1;
-    if (s->tok_revoked) {                                    // the access is gone: the file is not read back before it is
-        s->tok_revoked = remove_file(s) < 0;
-        return;
-    }
     char b[80];
     int n = (s->port.file_poll ? s->port.file_poll : s->port.file_load)(s->port.user, b, sizeof(b));
     if (n == UIC_POLL_SAME) return;
@@ -417,252 +411,42 @@ static void token_poll(UicService *s, uint32_t t)
     uic_unlock(s);
 }
 
-static bool secret_ok(const char *v)
+// A new key: entropy, the key before it, the clock and a counter through SHA-256, twice as many bytes as needed. Of the hex digits only those that look like no other on a screen (no 0, 1, 8, b):
+// 32 of 12 are 114 bits, and every program that takes 32 hex digits takes it.
+bool uic_key_new(UicService *s)
 {
-    int n = (int)strlen(v);
-    if (n < 8 || n > 32) return false;
-    for (int i = 0; i < n; i++) {
-        char c = v[i];
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))) return false;
-    }
-    return true;
-}
-
-// A new token: entropy, the clock, a counter and the asker's word through SHA-256, the first 16 bytes as hex; the file first, then memory. False when the file cannot be written.
-static bool token_make(UicService *s, const char *word, char *hex_out)
-{
-    uint8_t mat[160];
-    int m = 0;
-    if (s->port.entropy) m = s->port.entropy(s->port.user, mat, 96);
+    if (!on_ui(s)) { s->violations++; return false; }
+    if (!s->port.file_save) return false;
+    uint8_t mat[200];
+    int m = s->port.entropy ? s->port.entropy(s->port.user, mat, 96) : 0;
     if (m < 0) m = 0;
-    uint32_t t1 = now(s);
-    int l = snprintf((char *)mat + m, sizeof(mat) - m, "|%u|%u|%u|%s", (unsigned)t1, (unsigned)++s->grant_n, (unsigned)s->rev, word);
-    uint8_t h[32];
-    uic_sha256(mat, (size_t)(m + l), h);
-    char hex[UIC_TOKEN_LEN + 2];
-    static const char X[] = "0123456789abcdef";
-    for (int i = 0; i < 16; i++) {
-        hex[i * 2] = X[h[i] >> 4];
-        hex[i * 2 + 1] = X[h[i] & 15];
+    m += snprintf((char *)mat + m, sizeof(mat) - m, "|%u|%u|%u|%s|", (unsigned)now(s), (unsigned)++s->key_n, (unsigned)s->rev, s->tok);
+    static const char X[] = "2345679acdef";
+    char key[UIC_TOKEN_LEN + 2];
+    int k = 0;
+    for (uint8_t round = 0; k < UIC_TOKEN_LEN; round++) {
+        mat[m] = round;
+        uint8_t h[32];
+        uic_sha256(mat, (size_t)m + 1, h);
+        for (int i = 0; i < 32 && k < UIC_TOKEN_LEN; i++) if (h[i] < 252) key[k++] = X[h[i] % 12];      // 252 = 21 * 12: every digit is as likely
     }
-    hex[UIC_TOKEN_LEN] = '\n';
-    hex[UIC_TOKEN_LEN + 1] = 0;
-    if (!s->port.file_save(s->port.user, hex, UIC_TOKEN_LEN + 1)) return false;
-    s->tok_revoked = false;                                  // the old file is replaced
+    key[UIC_TOKEN_LEN] = '\n';
+    key[UIC_TOKEN_LEN + 1] = 0;
+    if (!s->port.file_save(s->port.user, key, UIC_TOKEN_LEN + 1)) return false;
     uic_lock(s);
-    memset(s->tok, 0, sizeof(s->tok));
-    memcpy(s->tok, hex, UIC_TOKEN_LEN);
+    memcpy(s->tok, key, UIC_TOKEN_LEN);
+    s->tok[UIC_TOKEN_LEN] = 0;
     s->tok_have = true;
     s->tok_miss = 0;
     uic_unlock(s);
-    memcpy(hex_out, hex, UIC_TOKEN_LEN);
-    hex_out[UIC_TOKEN_LEN] = 0;
+    uic_note(s);
     return true;
 }
 
-int uic_revoke(UicService *s)
+bool uic_key_text(UicService *s, char out[UIC_TOKEN_LEN + 1])
 {
-    uic_lock(s);
-    bool had = s->tok_have || s->tok_revoked;
-    memset(s->tok, 0, sizeof(s->tok));
-    s->tok_have = false;
-    s->tok_miss = 0;
-    uic_unlock(s);
-    memset(s->grant_tok, 0, sizeof(s->grant_tok));
-    if (s->grant_st == 1) s->dom->grant_end();
-    s->grant_st = 0;
-    const int f = remove_file(s);
-    s->tok_revoked = f < 0;
-    return f < 0 ? UIC_REVOKE_FAILED : had || f > 0 ? UIC_REVOKE_DONE : UIC_REVOKE_NONE;
-}
-
-// The addresses that were refused (at the board, or by nobody answering): each waits longer after every refusal in a row, so a device cannot keep the board's screen busy or
-// ask until somebody presses RETURN by habit.
-static UicService::UicRefused *refused_of(UicService *s, const char *from)
-{
-    for (int i = 0; i < UIC_GRANT_ADDRS; i++) if (s->refused[i].n && !strcmp(s->refused[i].from, from)) return &s->refused[i];
-    return 0;
-}
-
-static void grant_refused(UicService *s)
-{
-    UicService::UicRefused *r = refused_of(s, s->grant_from);
-    if (!r) {                                                       // a free place, else the one that was refused longest ago
-        r = &s->refused[0];
-        for (int i = 1; i < UIC_GRANT_ADDRS && r->n; i++) {
-            if (!s->refused[i].n || (int32_t)(s->refused[i].at - r->at) < 0) r = &s->refused[i];
-        }
-        r->n = 0;
-    }
-    snprintf(r->from, sizeof(r->from), "%s", s->grant_from);
-    r->n++;
-    r->at = now(s);
-}
-
-// How long the address still has to wait, 0: it may ask.
-static uint32_t grant_pause(UicService *s, const char *from)
-{
-    UicService::UicRefused *r = refused_of(s, from);
-    if (!r) return 0;
-    uint32_t ms = UIC_GRANT_PAUSE_MS;
-    for (int i = 1; i < r->n && ms < UIC_GRANT_PAUSE_MAX_MS; i++) ms *= 2;
-    if (ms > UIC_GRANT_PAUSE_MAX_MS) ms = UIC_GRANT_PAUSE_MAX_MS;
-    const uint32_t gone = now(s) - r->at;
-    if (gone >= UIC_GRANT_PAUSE_MAX_MS * 2u) r->n = 0;              // long ago: forgotten
-    return gone >= ms ? 0 : ms - gone;
-}
-
-// The question's time is over and the board gave no answer (or does not show it any more).
-static void grant_expire(UicService *s)
-{
-    if (s->grant_st == 1 && now(s) - s->grant_since >= UIC_GRANT_MS + 2000u) {
-        s->grant_st = 3;
-        grant_refused(s);
-        s->dom->grant_end();
-    }
-}
-
-void uic_grant_result(UicService *s, const char *code, bool yes)
-{
-    grant_expire(s);
-    if (s->grant_st != 1 || !code || strcmp(code, s->grant_code)) return;
-    if (!yes) {
-        s->grant_st = 3;
-        grant_refused(s);
-        return;
-    }
-    if (UicService::UicRefused *r = refused_of(s, s->grant_from)) r->n = 0;
-    if (s->tok_have) {                                       // a second browser with the board's yes: it gets the token there is, so the first one stays in
-        memcpy(s->grant_tok, s->tok, UIC_TOKEN_LEN);
-        s->grant_tok[UIC_TOKEN_LEN] = 0;
-        s->grant_st = 2;
-        return;
-    }
-    s->grant_st = token_make(s, s->grant_secret, s->grant_tok) ? 2 : 3;
-}
-
-static void do_grant(UicService *s, const UicIntent &in, UicReply *r)
-{
-    if (!s->port.file_save) {
-        r->r = UR_REFUSED;
-        snprintf(r->why, sizeof(r->why), "this build has no token");
-        return;
-    }
-    const bool asking = in.key[0] != 0;                        // the secret of an asker that waits for the board; none: the old direct grant
-    grant_expire(s);
-    if (!asking && s->dom->grant_asks()) {
-        r->r = UR_BAD;
-        snprintf(r->why, sizeof(r->why), "send {\"secret\":\"<8 to 32 letters or digits>\"}: the board asks first");
-        return;
-    }
-    if (asking && !secret_ok(in.key)) {
-        r->r = UR_BAD;
-        snprintf(r->why, sizeof(r->why), "secret: 8 to 32 letters or digits");
-        return;
-    }
-    if (s->grant_st == 2 && asking && !strcmp(in.key, s->grant_secret)) {   // yes at the board: the token goes to the one who asked, once
-        memcpy(r->token, s->grant_tok, UIC_TOKEN_LEN + 1);
-        memset(s->grant_tok, 0, sizeof(s->grant_tok));
-        memset(s->grant_secret, 0, sizeof(s->grant_secret));
-        s->grant_st = 0;
-        r->r = UR_TAKEN;
-        return;
-    }
-    if (s->grant_st == 1) {
-        if (asking && !strcmp(in.key, s->grant_secret)) {
-            r->r = UR_ASKED;
-            snprintf(r->why, sizeof(r->why), "%s", s->grant_code);
-        } else {
-            r->r = UR_BUSY;
-            snprintf(r->why, sizeof(r->why), "another request waits for the board");
-        }
-        return;
-    }
-    if (s->grant_st == 3 && asking && !strcmp(in.key, s->grant_secret)) {
-        memset(s->grant_secret, 0, sizeof(s->grant_secret));
-        s->grant_st = 0;
-        r->r = UR_REFUSED;
-        snprintf(r->why, sizeof(r->why), "refused at the board, or nobody answered in 60 seconds");
-        return;
-    }
-    if (asking) {
-        const uint32_t wait = grant_pause(s, in.target);
-        if (wait) {
-            r->r = UR_BUSY;
-            snprintf(r->why, sizeof(r->why), "this device was refused at the board; ask again in %u seconds", (unsigned)((wait + 999) / 1000));
-            return;
-        }
-    }
-    if (s->grant_st == 2 && asking) {
-        if ((int32_t)(now(s) - s->grant_since) < 124000) {        // a yes waits for the one who asked: nobody else gets its token, nor a new question
-            r->r = UR_REFUSED;
-            snprintf(r->why, sizeof(r->why), "another request was granted a moment ago; try again");
-            return;
-        }
-        memset(s->grant_tok, 0, sizeof(s->grant_tok));            // it never came back for it
-        memset(s->grant_secret, 0, sizeof(s->grant_secret));
-        s->grant_st = 0;
-    }
-    // look at the file once more: a token file made by someone else since the last look is not ours to replace
-    if (s->tok_revoked && (s->tok_revoked = remove_file(s) < 0)) {
-        r->r = UR_BUSY;
-        snprintf(r->why, sizeof(r->why), "the access was removed at the board, but its file cannot be deleted yet; try again");
-        return;
-    }
-    char b[80];
-    int n = s->port.file_load ? s->port.file_load(s->port.user, b, sizeof(b)) : -1;
-    if (n == UIC_FILE_BAD && !s->tok_have) {                      // there is a token and it cannot be read: a new one would lock out every device that has the old one
-        r->r = UR_BUSY;
-        snprintf(r->why, sizeof(r->why), "the token file cannot be read now; try again");
-        return;
-    }
-    if (s->tok_have || (n >= 0 && hex_token(b, n))) {
-        const bool ask_board = asking && s->dom->grant_asks();    // the board is asked: its yes hands out the token there is (uic_grant_result)
-        if (!ask_board) {
-            r->r = UR_REFUSED;
-            snprintf(r->why, sizeof(r->why), "a token exists; delete %s to hand out a new one", "the token file");
-        }
-        if (n >= 0 && hex_token(b, n) && !s->tok_have) {
-            uic_lock(s);
-            memset(s->tok, 0, sizeof(s->tok));
-            memcpy(s->tok, b, UIC_TOKEN_LEN);
-            s->tok_have = true;
-            s->tok_miss = 0;
-            uic_unlock(s);
-        }
-        if (!ask_board) {
-            return;
-        }
-    }
-    if (asking) {                                                // T360 A: a question on the board with a code; the answer is picked up by repeating the request
-        uint8_t e[8];
-        int m = s->port.entropy ? s->port.entropy(s->port.user, e, 8) : 0;
-        unsigned v = (unsigned)now(s) * 2654435761u + (unsigned)++s->grant_n * 40503u;
-        for (int i = 0; i < m && i < 8; i++) v = v * 31u + e[i];
-        snprintf(s->grant_code, sizeof(s->grant_code), "%04u", (v >> 3) % 10000u);
-        snprintf(s->grant_from, sizeof(s->grant_from), "%s", in.target);
-        if (s->dom->grant_begin(s->grant_code, s->grant_from)) {
-            snprintf(s->grant_secret, sizeof(s->grant_secret), "%s", in.key);
-            s->grant_since = now(s);
-            s->grant_st = 1;
-            r->r = UR_ASKED;
-            snprintf(r->why, sizeof(r->why), "%s", s->grant_code);
-            return;
-        }
-        if (s->tok_have || s->dom->grant_asks()) {               // a board that asks never hands a token out unasked
-            r->r = UR_BUSY;
-            snprintf(r->why, sizeof(r->why), "the board cannot ask now; try again");
-            return;
-        }
-    }
-    char hex[UIC_TOKEN_LEN + 1];
-    if (!token_make(s, in.value, hex)) {
-        r->r = UR_REFUSED;
-        snprintf(r->why, sizeof(r->why), "the token file could not be written");
-        return;
-    }
-    memcpy(r->token, hex, UIC_TOKEN_LEN + 1);
-    r->r = UR_TAKEN;
+    memcpy(out, s->tok, UIC_TOKEN_LEN + 1);
+    return s->tok_have;
 }
 
 // ---- the dispatcher ----------------------------------------------------------------------------------------------------------------------
@@ -679,9 +463,6 @@ static void apply_inner(UicService *s, const UicIntent &in, UicReply *r)
     const char *owner = s->dom->keys_owner();
     const bool menu_owner = !strcmp(owner, "menu");
     switch (in.kind) {
-    case UD_GRANT:
-        do_grant(s, in, r);
-        return;
     case UD_SELECT:
     case UD_ACTIVATE:
     case UD_SET:
@@ -731,7 +512,7 @@ void uic_apply(UicService *s, const UicIntent &in, UicReply *r)
 {
     apply_inner(s, in, r);
     if (s->port.log) {
-        static const char *const N[] = { "none", "select", "activate", "set", "key", "history", "back", "open", "answer", "cancel", "op", "grant", "text" };
+        static const char *const N[] = { "none", "select", "activate", "set", "key", "history", "back", "open", "answer", "cancel", "op", "text" };
         char line[160];
         const char *arg = in.item[0] ? in.item : in.key[0] ? in.key : in.choice[0] ? in.choice : in.target;
         if (in.local && in.kind == UD_KEY) return;                // the board's own keys stay out of the log
@@ -878,7 +659,6 @@ int uic_service(UicService *s)
     int applied = 0;
     uint32_t t = now(s);
     s->dom->tick(t);
-    grant_expire(s);
     poll_question(s, t);
     poll_jobs(s);
     for (int i = 0; i < UIC_SLOTS; i++) {
@@ -888,7 +668,7 @@ int uic_service(UicService *s)
         uic_unlock(s);
         if (!take) continue;
         UicReply rep;
-        if (s->slot[i].in.kind != UD_GRANT && s->slot[i].gen != s->local_gen) {   // T192.3 S10: the person pressed a key since: the local input wins, the remote one is refused
+        if (s->slot[i].gen != s->local_gen) {   // T192.3 S10: the person pressed a key since: the local input wins, the remote one is refused
             memset(&rep, 0, sizeof(rep));
             rep.r = UR_BLOCKED;
             rep.rev = s->rev;

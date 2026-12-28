@@ -828,17 +828,31 @@ bool FileManager::is_private_name(const char *p, size_t n)
     return false;
 }
 
+size_t FileManager::bare(PathInfo &pi, const char **p)
+{
+    *p = pi.workPath.get_path();                 // "/dir/name/": a Path keeps a slash at its end
+    size_t n = strlen(*p);
+    while (n > 1 && (*p)[n - 1] == '/') {
+        n--;
+    }
+    return n;
+}
+
 bool FileManager::is_private(PathInfo &pi)
 {
     if (!private_files[0][0] && !private_rule) {
         return false;
     }
-    const char *p = pi.workPath.get_path();      // "/dir/name/": a Path keeps a slash at its end
-    size_t n = strlen(p);
-    while (n > 1 && p[n - 1] == '/') {
-        n--;
-    }
+    const char *p;
+    const size_t n = bare(pi, &p);
     return is_private_name(p, n);
+}
+
+bool FileManager::is_guarded(PathInfo &pi)
+{
+    const char *p;
+    const size_t n = bare(pi, &p);
+    return guard_rule && guard_rule(p, n);
 }
 
 bool FileManager::is_private_path(const char *path)
@@ -847,6 +861,16 @@ bool FileManager::is_private_path(const char *path)
     pathInfo.init(path);
     lock();
     const bool r = is_private(pathInfo);
+    unlock();
+    return r;
+}
+
+bool FileManager::is_own_path(const char *path)
+{
+    PathInfo pathInfo(rootfs);
+    pathInfo.init(path);
+    lock();
+    const bool r = is_private(pathInfo) || is_guarded(pathInfo);
     unlock();
     return r;
 }
@@ -888,7 +912,7 @@ FRESULT FileManager::fopen_impl(PathInfo &pathInfo, uint8_t flags, File **file, 
 {
     // Reset output file pointer
     *file = NULL;
-    if (!priv && is_private(pathInfo)) {
+    if (!priv && (is_private(pathInfo) || ((flags & ~FA_READ) && is_guarded(pathInfo)))) {
         return FR_DENIED;
     }
 
@@ -1473,7 +1497,7 @@ FRESULT FileManager::delete_file_impl(PathInfo &pathInfo, bool priv)
     if (fres != FR_OK) {
         return fres;
     }
-    if (!priv && is_private(pathInfo)) {
+    if (!priv && (is_private(pathInfo) || is_guarded(pathInfo))) {
         return FR_DENIED;
     }
     if (is_written(pathInfo) || is_held(pathInfo, true)) {             // T360: FatFs would give the clusters free that the writer still fills
@@ -1584,7 +1608,7 @@ FRESULT FileManager::rename_impl(PathInfo &from, PathInfo &to)
     }
 
     // source file was found
-    if (is_private(from)) {
+    if (is_private(from) || is_guarded(from)) {
         unlock();
         return FR_DENIED;
     }
@@ -1593,7 +1617,7 @@ FRESULT FileManager::rename_impl(PathInfo &from, PathInfo &to)
         return FR_LOCKED;
     }
     fres = find_pathentry(to, false);
-    if (is_private(to)) {
+    if (is_private(to) || is_guarded(to)) {
         unlock();
         return FR_DENIED;
     }

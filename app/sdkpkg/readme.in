@@ -371,6 +371,10 @@ The base API stays 4.3; no public header changes.
 
 - **Checksums of the known dumps of a ROM (T378, Jondalar/TRX64U-MultiCore#517).** `sha1 = ["<40 hex digits> <label>", ...]` in a `[[rom]]` and in the `[romset]` of `desc.toml`, optional: see
   "Checksums of the known ROM dumps" above. A core without the field is packed and runs as before; hosts from 0.3.5 read a `.cor` with it.
+- **One access key, made at the board (host 0.4.0, T360 D17).** The person makes the key in the host's F8, tab Network, row Access key, reads it there or by FTP (`ui.token` beside the settings) and types it once in the page. A core
+  reads the key and never makes one: the question "Allow web access?", `POST /v1/ui/grant` and the hand-over of a token to the host are gone, and no request without the key opens a menu or holds the machine.
+  `GET /v1/ui/hello` says `"key": true` or `false` (is there a key; `grant` and `asks` are gone). Ten different wrong keys in a row from one address are answered with 429 for 30 seconds. A key from before stays valid.
+  A test script puts a made-up key (32 characters of `0-9a-f`) into `/Flash/trx/ui.token` of the emulated flash before the start (`tests/ui/emu.py` does it); with a host older than 0.4.0 the key is the token that host granted.
 
 ## What is new in 0.9.0 (base API 4.6)
 

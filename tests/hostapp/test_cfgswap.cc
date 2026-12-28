@@ -100,7 +100,7 @@ int main(void)
         CHECK(cfgswap_free(&fs, F) == 0 && text(fs, &n) == "mine");         // a replace that was cut: the config is there
     }
     {
-        // the token file (hostapi_board.cc): looked for every two seconds, removed by "Remove all web access"
+        // the token file (hostapi_board.cc): looked for every two seconds
         CutFs fs;
         base(fs);
         CHECK(cfgswap_absent_quick(&fs, F) && cfgswap_remove(&fs, F) == 0);  // the folder is there and has none

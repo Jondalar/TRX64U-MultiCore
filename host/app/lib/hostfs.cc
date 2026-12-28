@@ -170,10 +170,11 @@ int hostfs_list_files(const char *path, HostDirEntry *out, int max, const char *
     return list_infos(path, max, false, NULL, put_host, out, suffix ? suffix : "");
 }
 
-// T358 review F4: a secret file (netdrives.pw, tls.sessions, ui.token: registered with the file manager by fm_setloc_protect_secrets) is opened only the host's own way; every other caller of the file manager is refused it
+// T358 review F4: a secret file (netdrives.pw, tls.sessions: registered with the file manager by fm_setloc_protect_secrets) is opened only the host's own way; every other caller of the file manager is refused it.
+// T360 D17: ui.token is read by everybody and written only this way (FileManager::is_own_path: both kinds)
 static FRESULT open_any(FileManager *fm, const char *path, uint8_t flags, File **f)
 {
-    return fm->is_private_path(path) ? fm->fopen_private(path, flags, f) : fm->fopen(path, flags, f);
+    return fm->is_own_path(path) ? fm->fopen_private(path, flags, f) : fm->fopen(path, flags, f);
 }
 
 int hostfs_load(const char *path, char *buf, int max)
@@ -203,7 +204,7 @@ static bool save_now(const char *dir, const char *name, const void *buf, int len
     char full[200];
     snprintf(full, sizeof(full), "%s/%s", dir, name);
     FRESULT r;
-    if (fm->is_private_path(full)) {                        // F4: save_file opens by the ordinary call, which refuses a secret
+    if (fm->is_own_path(full)) {                        // F4: save_file opens by the ordinary call, which refuses a secret
         File *pf = NULL;
         r = fm->fopen_private(full, FA_WRITE | FA_CREATE_ALWAYS, &pf);
         if (r == FR_OK && pf) {
@@ -419,7 +420,7 @@ public:
     bool stat(const char *path, FoStat *st)
     {
         FileInfo info(INFO_SIZE);
-        const bool priv = fm()->is_private_path(path);          // F4: a secret file is the host's own: seen only this way
+        const bool priv = fm()->is_own_path(path);          // F4: a secret file is the host's own: seen only this way
         if ((priv ? fm()->fstat_private(path, info) : fm()->fstat(path, info)) != FR_OK) {
             return false;
         }
@@ -487,7 +488,7 @@ public:
     {
         File *f = NULL;
         const uint8_t fl = FA_WRITE | FA_CREATE_ALWAYS;     // T360: one writer per file: refused while something else on the machine writes it
-        if ((fm()->is_private_path(path) ? fm()->fopen_private(path, fl, &f) : fm()->fopen_sole(path, fl, &f)) != FR_OK || !f) {
+        if ((fm()->is_own_path(path) ? fm()->fopen_private(path, fl, &f) : fm()->fopen_sole(path, fl, &f)) != FR_OK || !f) {
             failed(path, true);
             return 0;
         }
@@ -530,7 +531,7 @@ public:
     }
     bool remove(const char *path)
     {
-        const FRESULT r = fm()->is_private_path(path) ? fm()->delete_private(path) : fm()->delete_file(path);
+        const FRESULT r = fm()->is_own_path(path) ? fm()->delete_private(path) : fm()->delete_file(path);
         return r == FR_OK || failed(path, true);
     }
     bool rename(const char *from, const char *to) { return fm()->rename(from, to) == FR_OK || failed(to, true); }

@@ -105,7 +105,7 @@ const HAction ACTIONS[] = {
     FIELD("set.regadd", "Add a registry by URL", HVW_SET, "settings.regadd", 1, HAF_FLOW, "opens the entry field for the URL (T328 D14)"),
     FIELD("set.ndadd", "Add a network drive", HVW_SET, "settings.ndadd", 1, HAF_FLOW, "adds a network drive (T352)"),
     FIELD("set.power_cycle", "Power cycle the board", HVW_SET, "settings.power_cycle", 1, HAF_FLOW, "asks first (RETURN = yes, <- = no); the ESP32 control module switches the board off and on (T305)"),
-    FIELD("set.webrevoke", "Remove all web access", HVW_SET, "settings.webrevoke", 1, HAF_FLOW, "asks first (RETURN = yes, <- = no); every browser asks for the access token again (T360)"),
+    FIELD("set.webkey", "New access key", HVW_SET, "settings.webkey", 1, HAF_FLOW, "asks first (RETURN = yes, <- = no); the old key ends at once, every page and script needs the new one (T360 D17)"),
     FIELD("set.power_off", "Power off the board", HVW_SET, "settings.power_off", 1, HAF_FLOW, "asks first (RETURN = yes, <- = no); the ESP32 control module switches the board off (T305)"),
     // ---- the WiFi page (over the settings) -----------------------------------------------------------------------------------------------
     FIELD("wifi.radio", "WiFi radio on / off", HVW_SET, "wifi.radio", 1, 0, "the WiFi page"),
@@ -137,7 +137,7 @@ const HItem ITEMS[] = {
     { "settings", "wifi", HI_BUTTON, "WiFi", "settings.wifi", "set.wifi_open", 0 },
     { "settings", "ftp", HI_TOGGLE, "FTP service", "settings.ftp", "set.ftp", 0 },
     { "settings", "ntp", HI_TOGGLE, "NTP", "settings.ntp", "set.ntp", 0 },
-    { "settings", "webrevoke", HI_BUTTON, "Remove all web access", "settings.webrevoke", "set.webrevoke", 0 },
+    { "settings", "webkey", HI_BUTTON, "Access key", "settings.webkey", "set.webkey", 0 },
     { "settings", "esp", HI_BUTTON, "Inspect .cfw/.ue2 for ESP32", "settings.esp", "set.esp_inspect", 0 },
     { "settings", "cores", HI_BUTTON, "Cores and ROMs", "settings.cores", "set.cores_open", 0 },
     { "settings", "mcfolder", HI_BUTTON, "MultiCore folder", "settings.mcfolder", "set.mcfolder", 0 },

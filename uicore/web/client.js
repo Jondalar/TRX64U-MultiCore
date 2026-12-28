@@ -1,7 +1,7 @@
-// The page's client of the board, the host's and a core's alike (T360 C, T377; APP is written in by build.py: 'host' or 'core'): hello, the grant with a code on the board, the token kept in the browser, requests, uploads with progress and the WebSocket
-// of the UI service with its reconnect. No DOM here; app.js is the view. States of `net.conn`: connecting, online, offline (nothing answers), away (a core runs: the host
+// The page's client of the board, the host's and a core's alike (T360 C, T377; APP is written in by build.py: 'host' or 'core'): hello, the board's access key (typed once, kept in the browser: T360 D17), requests, uploads with progress and the WebSocket
+// of the UI service with its reconnect. No DOM here but the text of the page that asks for the key, which both views show; app.js and core.js are the views. States of `net.conn`: connecting, online, offline (nothing answers), away (a core runs: the host
 // is not there, hello is answered by the core's own application or not at all after a start was ordered).
-const KEY = 'trx64-web-token', SECRET = 'trx64-web-secret'
+const KEY = 'trx64-web-token'
 const store = {
   get: k => { try { return localStorage.getItem(k) || '' } catch (e) { return '' } },
   set: (k, v) => { try { localStorage.setItem(k, v) } catch (e) {} },
@@ -10,7 +10,7 @@ const store = {
 const subs = {}
 export const on = (t, f) => (subs[t] ??= []).push(f)
 const emit = (t, d) => (subs[t] || []).forEach(f => f(d))
-export const net = { taken: false, conn: 'connecting', token: store.get(KEY), hello: null, starting: '', snap: null, grant: null }
+export const net = { taken: false, conn: 'connecting', token: store.get(KEY), hello: null, starting: '', snap: null, typed: '', keyErr: '', checking: false }
 window.__snap = () => net.snap                                       // the proof script (tests/hostweb) reads the board's state from the page's own WebSocket, not from a request of its own
 
 function setConn(c) {
@@ -55,7 +55,7 @@ export async function call(method, path, body) {
     }
   }
   if (net.conn !== 'online') setConn('online')
-  if (r.status === 401) { forget(); throw { status: 401, why: 'Access is needed.' } }
+  if (r.status === 401) { forget(); throw { status: 401, why: 'The access key is needed.' } }
   let j = {}
   try { j = t ? JSON.parse(t) : {} } catch (e) { j = { why: t.slice(0, 200) } }
   if (!r.ok) throw { status: r.status, ...j, why: plain(j.why || j.reason || j.error || (r.status === 503 ? 'The board is busy; try again in a moment.' : 'Error ' + r.status)) }
@@ -120,10 +120,12 @@ export async function upload(path, file, progress, abort, overwrite) {
 }
 
 export const hasToken = () => !!net.token
-function forget() { net.token = ''; store.del(KEY); closeWs(); emit('auth') }
-export function revoke() { forget() }
+function forget() {                                                 // the board no longer takes the key this browser kept
+  if (net.token) { net.keyErr = KEY_OLD; net.typed = '' }
+  net.token = ''; store.del(KEY); closeWs(); emit('auth')
+}
 
-// ---- hello and the grant ----------------------------------------------------------------------------------------
+// ---- hello and the access key ----------------------------------------------------------------------------------------
 async function hello() {
   const ask = async () => { const c = new AbortController(), t = setTimeout(() => c.abort(), Date.now() < changing ? 2500 : 6000); try { const r = await fetch('/v1/ui/hello', { cache: 'no-store', signal: c.signal }); return r.ok ? await r.json() : null } finally { clearTimeout(t) } }
   while (running && Date.now() - since < 3000) await sleep(100)
@@ -164,31 +166,34 @@ function otherPage(h) {
 }
 export const starting = name => { net.starting = 'sent'; net.startName = name; probeSoon(2000) }
 
-const alnum = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('')
-
-// Asks for the token. The board shows a code and waits for a yes; the secret is this browser's own. Calls on('grant') with {state: waiting|denied|granted|failed, code}.
-let granting = false
-export async function requestAccess() {
-  if (granting) return
-  granting = true
-  let secret = store.get(SECRET)
-  if (!secret) { secret = alnum(16); store.set(SECRET, secret) }
-  const deadline = Date.now() + 75000
-  try {
-    for (;;) {
-      let r, j = {}
-      try { ;[r, j] = await queued(async () => { const x = await fetch('/v1/ui/grant', { method: 'POST', body: JSON.stringify({ secret }), headers: { 'Content-Type': 'application/json' } }); return [x, await x.json()] }) } catch (e) { net.grant = { state: 'failed', why: `The ${APP} does not answer.` }; break }
-      if (r.status === 200 && j.token) { net.token = j.token; store.set(KEY, j.token); store.del(SECRET); net.grant = { state: 'granted' }; break }
-      if (r.status === 202) net.grant = { state: 'waiting', code: j.code || '' }
-      else if (r.status === 403) { store.del(SECRET); net.grant = { state: 'denied' }; break }
-      else { net.grant = { state: 'failed', why: j.why || j.error || ('Error ' + r.status) }; break }
-      emit('grant', net.grant)
-      if (Date.now() > deadline) { net.grant = { state: 'denied' }; break }
-      await new Promise(f => setTimeout(f, 1500))
-    }
-  } finally { granting = false }
-  emit('grant', net.grant)
-  if (net.grant.state === 'granted') { openWs(); emit('auth') }
+// The access key (T360 D17): the board shows it in the host menu, F8, tab Network. It is typed here once and kept in this browser. The board shows it in groups of four, so blanks and dashes are
+// taken out; it is tried with a read before it is kept.
+const KEY_AT = 'in the host menu, F8, tab Network, row Access key'
+const KEY_OLD = `This browser's key is not valid any more. The new one is ${KEY_AT}.`
+export async function useKey(text) {
+  if (net.checking) return
+  const k = String(text).toLowerCase().replace(/[^0-9a-z]/g, '')
+  net.typed = text
+  net.keyErr = k.length !== 32 ? `An access key has 32 characters, this one has ${k.length}.` : /[^0-9a-f]/.test(k) ? 'An access key has only digits and the letters a to f.' : ''
+  if (!net.keyErr) {
+    net.checking = true
+    emit('key')
+    try {
+      const [r, t] = await queued(async () => { const x = await fetch('/v1/ui/state', { cache: 'no-store', headers: { 'X-Trx-Token': k } }); return [x, await x.text()] })
+      if (r.ok) { net.token = k; net.typed = ''; store.set(KEY, k) }
+      else if (r.status === 401) net.keyErr = `This is not the key of this board. Compare it with the key ${KEY_AT}.`
+      else if (r.status === 429) net.keyErr = 'Too many wrong keys. Wait 30 seconds, then try again.'
+      else { let j = {}; try { j = JSON.parse(t) } catch (e) {} net.keyErr = j.why || j.msg || 'The board is busy; try again in a moment.' }
+    } catch (e) { net.keyErr = `The ${APP} does not answer.` }
+    net.checking = false
+  }
+  emit('key')
+  if (net.token) { openWs(); emit('auth') }
+}
+// What a page without a key shows: where the key is and the field for it, or where to make one.
+export function keyView(esc, btn) {
+  if (net.hello?.key === false) return `<h2>This board has no access key yet.</h2><p>Make one at the board: ${APP === 'host' ? '' : 'go back to the host menu, then '}F8, tab Network, row Access key, RETURN. Then type it here.</p><p>${btn('retry', 'I have made one', '', 'primary')}</p>`
+  return `<h2>Access key</h2><p>Type the key of this board. It is ${KEY_AT}, and in the file ui.token beside the settings (FTP). This browser keeps it.</p>${net.keyErr ? `<p class="warn" role="alert">${esc(net.keyErr)}</p>` : ''}<form id="keyform" class="keyform"><input id="keytext" aria-label="Access key" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(net.typed)}"><button class="primary" ${net.checking ? 'disabled' : ''}>${net.checking ? 'Checking…' : 'Open'}</button></form>`
 }
 
 // ---- the socket of the UI service, with reconnect ---------------------------------------------------------------------
@@ -205,7 +210,7 @@ setInterval(() => {
 let changing = 0, asked = 0, looked = 0
 export const expectChange = () => { changing = Date.now() + 45000 }
 function closeWs() { clearTimeout(wsTimer); if (ws) { const w = ws; ws = null; w.onclose = null; w.close() } }
-// The socket again after a break. A read goes first: the board may have forgotten this browser meanwhile (web access removed), which a refused socket does not say and a refused read does (401).
+// The socket again after a break. A read goes first: the board may have a new access key meanwhile, which a refused socket does not say and a refused read does (401).
 let opening = false
 async function reopen() {
   if (opening || ws || !net.token || net.taken || net.conn !== 'online') return

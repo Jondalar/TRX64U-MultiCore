@@ -72,7 +72,6 @@
 #include "discover.h"
 #include "fmt.h"
 #include "fmtconfirm.h"
-#include "grantask.h"
 #include "cfgswap.h"
 #include "mcmove.h"
 #include "mediaglue.h"
@@ -2064,7 +2063,7 @@ static void net_note(const char *s, int tone)
     hostapi_note(nv.nnote, tone == HCT_BAD);
 }
 
-static const HcRowsPlatform rows_plat = { hostapi_rest_text, net_note, APP_VERSION_STRING, APP_HOST_VERSION_STRING };
+static const HcRowsPlatform rows_plat = { hostapi_rest_text, net_note, APP_VERSION_STRING, APP_HOST_VERSION_STRING, hostapi_key_text };
 
 static void update_net(void)                                // the data boxes of tab 2
 {
@@ -2085,6 +2084,7 @@ static void update_net(void)                                // the data boxes of
 static TrxBoxRow s_row[SET_SLOTS];
 static lv_obj_t *s_cell[SET_SLOTS][3];            // T352: tab 5's rows put server, access and state in columns of their own (a row's value with tabs in it)
 static int s_cell_x[3], s_cell_w[3];
+static int s_vx;                                            // the value column of the rows (set by build_settings)
 static lv_obj_t *s_key[SET_SLOTS];                          // T328 D5: the letter of an action row (B, P, O) in a keycap at the right of the row
 static lv_obj_t *s_div;                                     // T328 D11: the divider above the actions
 static TrxTabStrip s_tabs;                                  // T328 D4: F8's tab strip
@@ -2519,6 +2519,7 @@ static void build_settings(void)
         nw = lw + 4;
         vx = 14 + nw + 12;
     }
+    s_vx = vx;
     BSTEP {
         const char *titles[HC_SET_TABS];
         for (int t = 0; t < HC_SET_TABS; t++) {
@@ -2664,6 +2665,15 @@ static void update_settings(void)
                     *q = 0;
                     cell[nc++] = q + 1;
                 }
+            }
+            int x = s_vx, room = CW - s_vx - 20;
+            if (k[i] == SK_WEBKEY && trx_text_w(cell[0], F_TEXT) + 4 > room) {      // T360 D17: the key is shown in full: where the column is too narrow (480p, 576p) it starts right of the row's name
+                x = 14 + trx_text_w(name, F_TEXT) + 10;
+                room = CW - x - 6;
+            }
+            if (lv_obj_get_style_x(s_row[i].val, LV_PART_MAIN) != x) {
+                lv_obj_set_x(s_row[i].val, x);
+                lv_obj_set_user_data(s_row[i].val, (void *)(intptr_t)room);
             }
             trx_lbl_set(s_row[i].val, cell[0]);
             for (int c = 0; c < 3; c++) {
@@ -4115,56 +4125,6 @@ static bool confirm_full(const char *title)
     return k == KEY_RETURN;
 }
 
-// T360 A (T200 P2): a browser asks for the access token. RETURN at the board allows, any other key of the board refuses, 60 s without a key refuse (grantask.h: a key that came over the
-// network is no answer, nor one that was waiting or held down when the question opened). The page shows the same four digits; the answer names them, so it can only be the answer to
-// the request that is on the screen. The question goes as soon as the service does not wait for this code any more.
-static void confirm_grant(const char *code)
-{
-    char txt[200], from[16];
-    hostapi_grant_from(from);
-    snprintf(txt, sizeof(txt), "A browser%s%s asks to change this board. The page shows the code %s. RETURN allows it, any other key refuses.", from[0] ? " at " : "", from, code);
-    if (cf_root) {
-        {
-            TrxPage page(cf_root);
-            trx_lbl_set(cf_title, "Allow web access?");
-            trx_lbl_set(cf_text, txt);
-            trx_lbl_set(cf_hint, "RETURN allows    any other key refuses");
-        }
-        trx_lv_handler();
-    }
-    for (int i = 0; i < 64 && host_getch_nowait() >= 0; i++) {        // what was typed before the question is no answer to it
-    }
-    GrantAsk ga;
-    bool by_key = false;
-    grantask_open(&ga, now_ms());
-    int answer = 0;
-    bool there = true;
-    while (!answer && there) {
-        const int k = host_getch();
-        if (k >= 0) {
-            answer = grantask_key(&ga, hostapi_key_local(), k == KEY_RETURN, now_ms());
-        } else {
-            vTaskDelay(pdMS_TO_TICKS(20));
-        }
-        hostapi_pump();
-        by_key = answer != 0;
-        answer = !answer && grantask_over(&ga, now_ms()) ? -1 : answer;
-        char now_code[5];
-        there = hostapi_grant_pending(now_code) && !strcmp(now_code, code);
-    }
-    if (cf_root) {
-        trx_page_hide(cf_root);
-        trx_lv_handler();
-    }
-    if (!by_key) {
-        question_gone();
-    }
-    if (there) {
-        hostapi_grant_answer(code, answer > 0);
-    }
-    hc_ui_changed();
-}
-
 // ---- T203: the start log (startfile.h) ---------------------------------------------------------------------------------------
 // The record is kept in RAM during the start and written once, when the decision is made; a later event (a key or the network
 // starting a core) adds its line and writes the block again. No SD card or a read-only one: nothing is written, the next call tries again.
@@ -5593,7 +5553,6 @@ static void direct_phase(void)
     in.n = cfg.n;
     direct_target = in.cfg_loaded ? hc_boot_target(direct_cfg, sizeof(direct_cfg)) : -1;     // T290 D8: Auto the default entry, Last the one started last
     in.target = direct_target;
-    hostapi_token_from_core();                                      // #519: the token a core made at the board while the settings lie in the flash
     static char re_cor[HANDOVER_PATH_MAX], re_name[48], re_cfg[48];
     if (handover_restart_take((void *)HANDOVER_ADDR, re_cor, sizeof(re_cor), re_name, sizeof(re_name), re_cfg, sizeof(re_cfg))) {
         menukeys_sample();
@@ -6150,11 +6109,13 @@ static bool wm_roms_drop(const char *drive, const char **why)
     return hc_roms_drop_open(*hostfs_fo(), *hostfs_cm(), drive, dir, sizeof(dir), why);
 }
 static bool wm_roms(const char *folder) { sj_start(SJ_ROMS, folder, 1); return true; }
-static int web_revoke(void)                                  // the token goes, and with it the sockets that were opened with it
+static bool web_key_new(void)                                // T360 D17: the old key ends, and with it the sockets that were opened with it (before the next snapshot shows the new key)
 {
-    const int r = hostapi_revoke_web_access();
-    webnet_drop_pages();
-    return r;
+    const bool ok = hostapi_key_new();
+    if (ok) {
+        webnet_drop_pages();
+    }
+    return ok;
 }
 static const HostWebModel web_model = { wm_view_busy, hc_dl_web_open, hc_dl_web_close, hc_dl_web_open_now, hc_dl_web_json,
                                         hc_web_roms_json, wm_update, hc_web_cfg_op, hc_web_set_tab, hc_web_tab_title, hc_ui_web_add_progress, ue_dl_select, hc_dl_web_live, hc_web_set_data, hc_web_set_order, wm_roms_drop, wm_roms };
@@ -6323,7 +6284,7 @@ void hostui_run(void)
     hostapi_set_version(APP_VERSION_STRING);
     hostapi_set_job_tick(web_job_tick);
     hc_ui_set_web_name(hostapi_name_commit);
-    hc_ui_set_revoke(web_revoke);
+    hc_ui_set_key(web_key_new);
     hostapi_set_web_model(&web_model);
     hostapi_init(hc_model(), hostapi_board_platform());      // T192 D21: the service of the host; its routes are served once the network is up (web_pump)
     webnet_set_service(hostapi_service());
@@ -6346,13 +6307,6 @@ void hostui_run(void)
         }
         guard_poll_note();                                  // T265: something the guard's background job could not write
         setloc_ui_poll();                                   // T358: a card or stick that was missing at the start, looked for now and then
-        {
-            char gcode[5];
-            if (hostapi_grant_pending(gcode)) {
-                confirm_grant(gcode);
-                redraw_pending = true;
-            }
-        }
         web_hold_poll();
         if (hostapi_fs_changed() && hc_nav().view == HCV_BROWSE && hc_nav().br_mode == HCB_NORMAL) {      // T360: the page changed a file: the rows on the screen are read anew (the cursor stays)
             browse_load();
@@ -6863,7 +6817,7 @@ static uint32_t tp_now(void) { static uint32_t t = 1000; return t += 50; }
 void hostui_test_ui_task(bool on) { tp_on = on; }           // the bench plays the UI task while a modal wait pumps the service (the question's time-out runs then)
 void hostui_test_api_init(void)
 {
-    static HostApiPlatform pl = { tp_nop, tp_nop, tp_ui, tp_sleep, 0, tp_now, 0, 0, 0 };
+    static HostApiPlatform pl = { tp_nop, tp_nop, tp_ui, tp_sleep, 0, tp_now, 0, 0 };
     hostapi_init(hc_model(), &pl);
 }
 // One main-loop pass of the service: the keys that come out of the queue go to the screen. Returns how many.
@@ -7479,6 +7433,13 @@ bool hostui_test_set_label(int i, int which, int lab[4], int bx[4], int *bw, boo
         *over_marks = *over_marks && lv_obj_get_index(l) > lv_obj_get_index(s_row[i].mk[m]);
     }
     return true;
+}
+// T360 D17: the value of row i of F8 and the width of its text
+const char *hostui_test_set_value(int i, int *textw)
+{
+    const char *t = i >= 0 && i < SET_SLOTS && s_row[i].val ? lv_label_get_text(s_row[i].val) : "";
+    *textw = trx_text_w(t, F_TEXT);
+    return t;
 }
 // T53 D4: one value of the Board box (i 0..3: FPGA, FPGA ID, Flash, Flash ID): the label's rectangle and the box's, the text's width and the room the label was given
 // (trx_lbl_set cuts a text that is wider than its room less 4 px); false when the box is hidden.

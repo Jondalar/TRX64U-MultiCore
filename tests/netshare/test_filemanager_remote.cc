@@ -246,7 +246,7 @@ int main()
         CHECK(!loc.mem.files.count(deep + "ui.token"));
         fm->set_private_file(0);
     }
-    // 5c. T358 review F4: the three secret files of the settings block are private wherever the settings lie (the block's own paths, SD, a deep folder, the flash, a medium that is not there)
+    // 5c. T358 review F4: the two secret files of the settings block are private wherever the settings lie (the block's own paths, SD, a deep folder, the flash, a medium that is not there)
     {
         fm->set_private_file(0);
         // settings on the card (state "there"), in a folder of the volume
@@ -257,14 +257,14 @@ int main()
         st.state = SETS_THERE;
         const char *bad = 0;
         CHECK(setloc_protect_secrets(fm, &bad) == 0);
-        const SetFile secrets[3] = { SETF_NETDRIVES_PW, SETF_TLS_SESSIONS, SETF_API_TOKEN };
+        const SetFile secrets[2] = { SETF_NETDRIVES_PW, SETF_TLS_SESSIONS };
         for (SetFile sf : secrets) {
             const SetPath p(sf);
             CHECK(strlen(p.path) > 64 && !strncmp(p.path, "/loc/TRX64/", 11));
             CHECK(fm->is_private_path(p.path));
         }
         CHECK(!fm->is_private_path(SetPath(SETF_HOST_CFG).path) && !fm->is_private_path(SetPath(SETF_NETDRIVES_CFG).path));      // the other settings are not secret
-        // the same settings in the flash drive's folder: the same three, by their flash paths
+        // the same settings in the flash drive's folder: the same two, by their flash paths
         fm->set_private_file(0);
         setloc_set_pointer(SETM_FLASH, false, 0);
         CHECK(setloc_protect_secrets(fm, &bad) == 0);
@@ -272,8 +272,10 @@ int main()
         // a medium that is not there: no path, nothing registered, nothing refused; the name rule still hides a secret in any folder trx (a card with the same serial, another board's card)
         fm->set_private_file(0);
         setloc_set_pointer(SETM_SD, true, 0x1234);
-        CHECK(setloc_protect_secrets(fm, &bad) == 0 && fm->is_private_path("/SD/trx/tls.sessions") && fm->is_private_path("/USB1/Part2/a b/TRX/ui.token") && fm->is_private_path("/SD/MultiCore/trx/netdrives.pw"));
-        CHECK(!fm->is_private_path("/?no-medium/tls.sessions") && !fm->is_private_path("/SD/trx/host.cfg") && !fm->is_private_path("/SD/xtrx/ui.token") && !fm->is_private_path("/SD/cores/vc20/ui.token") && !fm->is_private_path("/SD/trx/my ui.token"));
+        CHECK(setloc_protect_secrets(fm, &bad) == 0 && fm->is_private_path("/SD/trx/tls.sessions") && fm->is_private_path("/USB1/Part2/a b/TRX/tls.sessions") && !fm->is_private_path("/USB1/Part2/a b/TRX/ui.token") && fm->is_private_path("/SD/MultiCore/trx/netdrives.pw"));
+        CHECK(!fm->is_private_path("/?no-medium/tls.sessions") && !fm->is_private_path("/SD/trx/host.cfg") && !fm->is_private_path("/SD/xtrx/tls.sessions") && !fm->is_private_path("/SD/cores/vc20/tls.sessions") && !fm->is_private_path("/SD/trx/my tls.sessions"));
+        // T360 D17: the access key by the same rule of names: the host's own to change, for everybody to read
+        CHECK(fm->is_own_path("/SD/trx/ui.token") && fm->is_own_path("/USB1/Part2/a b/TRX/ui.token") && fm->is_own_path("/SD/trx/tls.sessions") && !fm->is_own_path("/SD/xtrx/ui.token") && !fm->is_own_path("/SD/trx/host.cfg"));
         // the longest folder the pointer can name (SETLOC_FOLDER_MAX - 1 characters) on the longest volume name: every secret path still fits the list whole
         {
             static char longf[SETLOC_FOLDER_MAX];
@@ -295,6 +297,22 @@ int main()
         }
         fm->set_private_file(0);
         setloc_set_pointer(SETM_FLASH, false, 0);
+    }
+    // 5d. T360 D17: a guarded file: listed, stat'ed and read by the ordinary calls (FTP), not written, deleted, renamed or replaced by them
+    {
+        fm->set_guard_rule([](const char *p, size_t n) { return n == 13 && !strncasecmp(p, "/loc/ui.token", 13); });
+        loc.mem.files["ui.token"] = "the key";
+        loc.mem.files["b.txt"] = "other";
+        File *f = 0; FileInfo inf(128);
+        CHECK(slurp(fm, "/loc/ui.token") == "the key" && fm->fstat("/loc/ui.token", inf) == FR_OK && !fm->is_private_path("/loc/ui.token") && fm->is_own_path("/loc/ui.token"));
+        CHECK(fm->fopen("/loc/ui.token", FA_WRITE | FA_CREATE_ALWAYS, &f) == FR_DENIED && fm->fopen("/loc/ui.token", FA_READ | FA_WRITE, &f) == FR_DENIED);
+        CHECK(fm->delete_file("/loc/ui.token") == FR_DENIED && fm->rename("/loc/ui.token", "/loc/x") == FR_DENIED && fm->rename("/loc/b.txt", "/loc/ui.token") == FR_DENIED);
+        CHECK(loc.mem.files["ui.token"] == "the key");
+        CHECK(fm->fopen_private("/loc/ui.token", FA_WRITE | FA_CREATE_ALWAYS, &f) == FR_OK);
+        uint32_t w = 0; f->write("new", 3, &w); fm->fclose(f);
+        CHECK(slurp(fm, "/loc/ui.token") == "new" && fm->delete_private("/loc/ui.token") == FR_OK);
+        fm->set_guard_rule(0);
+        loc.mem.files.erase("b.txt");
     }
     // 6. a folder that cannot be listed: an error on every drive (T358 review: a local one was an empty folder)
     {

@@ -39,7 +39,7 @@ Parts:
 | S6 | P2 | Install, update and remove a core as on F5. | emulator |
 | S7 | P1 | The host is not reachable, the token is missing, the list is empty, a medium was pulled out: each has a state of its own that says what to do. | prototype pictures |
 | S8 | P3 | The page works without internet: no file comes from another server. | browser log of the prototype and the board |
-| S9 | P4 | Without a token nothing changes on the board; the token is granted with a yes at the board. | T200 S1, S2 |
+| S9 | P4 | Without the access key nothing changes on the board; the key is made at the board, F8, tab Network (D17). | T200 S1, S2 |
 | S10 | P1 | Keyboard only, and a screen reader: every action can be reached and has a name; contrast at least 4.5:1. | check of the prototype |
 
 ## §3 Decision
@@ -127,7 +127,7 @@ a hint like "press S": the page is for a finger and a mouse. Keyboard shortcuts 
 
 ### 3.3 The interface the page uses
 
-- `GET /v1/ui/hello`, `POST /v1/ui/grant`, `GET /v1/ui/state`, `POST /v1/ui/intent`, WebSocket `/v1/ui/ws` with events (`note`, `resync`). The contract is
+- `GET /v1/ui/hello`, `GET /v1/ui/state`, `POST /v1/ui/intent`, WebSocket `/v1/ui/ws` with events (`note`, `resync`). The contract is
   `uicore/uic.h` (version `UIC_CONTRACT`), what the host offers is `host/app/lib/hostdecl.cc`, the background is
   `docs/specs/done/T192.1-ui-core-framework.md` and `T192.2-host-app-on-core.md`.
 - Intents: `select`, `activate`, `set`, `key`, `back`, `open`, `answer`, `cancel`, `op`, `text`.
@@ -214,8 +214,8 @@ It is a generated C array in the application (`host/web/build.py` -> `host/app/l
 needs stay behind the token.
 
 **Access (A)** is items 5-7 above plus: every changing route and `/v1/web` write needs the token; `GET` of `/v1/web` lists need it too (the lists show files); public: `/`,
-`/w/<version>/*` (static), `GET /v1/ui/hello`, `POST /v1/ui/grant`. The page's token state (pictures/token.png): `no token` -> button "Request access" -> `waiting for the board`
-(with the question text) -> `granted` (token in `localStorage` of the page, plain HTTP) -> 401 anywhere returns to `no token`.
+`GET /v1/ui/hello`. How a browser gets in is D17 since 2026-12-28 (section "D17, built"): the page asks for the access key once and keeps it in `localStorage` (plain HTTP); a 401 anywhere asks again. The question of
+item 7 and the picture token.png are the state before it.
 
 **One row per control of the prototype**
 
@@ -249,7 +249,7 @@ needs stay behind the token.
 | F8 power cycle, power off | `/v1/powercycle`; `set.power_off` | asked on the board; token | none |
 | F8 host update | `browse.update` (screen) | upload of a `.txu` to the medium then op `update.run {path}` (board asks) | upload path above |
 | F8 bug report download | `GET /v1/report` | token only | none |
-| F8 remove all web access | none | row in F8 + `op` + `file_remove` | small |
+| F8 access key (D17; before: remove all web access) | none | row `settings.webkey` in F8 | small |
 | Footer "Reset demo", "Export demo backup", "Preview settings" | demo only | not shipped | none |
 | Keyboard, screen reader, 4.5:1 contrast | prototype | kept in the split; checked per screen | none |
 
@@ -407,3 +407,26 @@ running board or emulator, only by unit tests: the repair after a power cut, the
 **Board, 2026-12-26 (Alex, host 1e7e933c, Board Test page):** PASS for opening the page, in sync with the board, working with it (F3, F7, F5) and the second device. FAIL for a
 core started from the page: after a reload the browser shows the core's JSON answer, because a core has no page of its own yet (#515). The host's page itself was not at fault.
 The packed host application (T355) started on the board for the first time with the same update: PASS.
+
+**D17, built (2026-12-28, branch `access-key`; not yet on a board, not built for RISC-V, not in the emulator):**
+
+| Part | Built |
+|---|---|
+| Row | F8, tab Network, `Access key` (`settings.webkey`), in place of `Remove all web access`: the key in full in groups of four, or `none`; at 480p and 576p the value starts right of the row's name, so that it is not cut. RETURN asks, a held RETURN is no answer. The page has the same row with the button `New key` |
+| Key | 32 characters of `2345679acdef` (no 0/o, 1/l, 8/b), about 114 bits, made with SHA-256 from the timer jitter port the token used before, the old key, the clock and a counter. It also is 32 hex characters, so cores of SDK 0.9.0 take it; an old token stays valid. There is no hardware random source |
+| When it changes | Only by that action (`web_key_new`, `hostui.cc`). The file is written first, then the copy in memory: a write that fails keeps the old key and says so. After it all pages are dropped (`webnet_drop_pages`) and an answer still on its way for the old key is refused |
+| Place | `API_TOKEN` of the settings block, class `GUARD` (`setloc.h`): everybody lists and reads it (FTP, web page), only the host's own code writes, renames or deletes it (`FileManager::is_own_path`). A core reads it and never writes it |
+| Question | `POST /v1/ui/grant`, `grantask.h`, the core's `grant_tick`, the hand-over of a token made in a core and `file_remove` are deleted. `hello` says `key` instead of `grant` and `asks` |
+| Guessing | There was no brake. Now: ten different wrong keys in a row from one address, then 429 for 30 s for that address, the right key too; the same wrong key again (a page with an old key) does not count. A library's own socket (`token_ok`) has no brake |
+| Not told | The key is in no log line, not in the bug report, not in `hello`; the notes and questions of the row do not name it |
+
+**Limits:** whoever reaches the board's FTP reads the key (D17 asks for the file). A card or stick with the settings that is formatted or whose file is deleted on a PC ends the key. A core built with SDK 0.9.0 or older takes the key,
+but keeps its question and hides the file from FTP until it is built anew; on a board whose settings are on a card and that has no key, such a core can still make a token. A person who holds the key can still open the menu of a running core
+from the page (T377).
+
+**Proof:** units `uicore`, `test_webui`, `test_webnet`, `test_hostapi`, `test_webfile`, `test_cfgswap`, `test_hostpage`, core units handover, setloc, rest, webpage, webstate, power, tokenfile, `test_filemanager_remote`, diag `diag_uicover`: 0 failed. Main unit of the
+render bench: 4238 checks, 0 failed, with the row in all six picture modes. The scripts that took a token with the question (`emu_web.py`, `emu_host040.py`, `emu_t366_restart.py`, `uihost.py`, `tests/ui/emu.py`, `leak.py`, `sdk_measure.py`)
+use a key now; they were compiled, not run. The two pages in Safari against `mock_host.py` and `mock_core.py` (a stand-in for the board): too short, wrong letters, wrong key, right key typed with blanks, the row in F8, a board without a key.
+
+**For the SDK repository:** `uicore/`, `coreapp/src/` (without `grantask.h`), `host-app/` (FileManager, its patches, PROVENANCE), `host/app/lib/`, `app/sdkpkg/`, `tests/coreapp/`, `tests/netshare/`, `tests/ui/emu.py` (it calls `tests/updater/fatwrite.py`
+and `fatread.py`, which that repository does not have).

@@ -1,6 +1,6 @@
 // The view of the host's web page (T360 C). What the board knows comes from client.js: /v1/web/* for lists, intents of the UI service for every change. The page keeps no
 // copy of the menu that it treats as the truth: after every change and every revision the board announces it reads the list again.
-import { net, on, useHere, call, get, op, answer, upload, requestAccess, revoke, probe, starting, openWs, queued } from './client.js'
+import { net, on, useHere, call, get, op, answer, upload, useKey, keyView, probe, starting, openWs, queued } from './client.js'
 import * as P from './pages.js'
 
 const $ = s => document.querySelector(s)
@@ -361,7 +361,6 @@ function banner() {
 }
 
 function stateView() {
-  const g = net.grant
   if (net.taken) return `<section class="panel taken"><h2>The page is open on another device.</h2><p>The board takes one page at a time. Nothing is lost; the other page keeps working.</p><p>${btn('usehere', 'Use it here', '', 'primary')}</p></section>`
   if (net.conn === 'offline') return `<section class="panel"><h2>Host unreachable. Check power and the network, then retry.</h2><p>${btn('retry', 'Retry', '', 'start')}</p></section>`
   if (net.conn === 'away') {
@@ -369,21 +368,20 @@ function stateView() {
   }
   if (net.conn === 'connecting') return '<section class="panel"><h2>Connecting…</h2></section>'
   if (!net.token) {
-    const h = net.hello
-    if (h && !h.grant && !h.asks && h.grant === false) return '<section class="panel"><h2>Access is not possible: the host keeps its token elsewhere.</h2></section>'
-    if (g?.state === 'waiting') return `<section class="panel"><h2>Waiting for the board.</h2><p>Confirm code <b>${esc(g.code)}</b> at the board: RETURN allows, any other key refuses.</p></section>`
-    return `<section class="panel"><h2>Access required. Request access and confirm on the board.</h2>${g?.state === 'denied' ? '<p class="warn">The board said no, or nobody answered in time.</p>' : g?.state === 'failed' ? `<p class="warn">${esc(g.why)}</p>` : ''}<p>${btn('grant', 'Request access', '', 'primary')}</p></section>`
+    return `<section class="panel">${keyView(esc, btn)}</section>`
   }
   return ''
 }
 
+let shownState = ''
 function render() {
   if (dialog.open) return
   $('#host').textContent = net.hello ? ['C64 Ultimate', net.hello.version].filter(Boolean).join(' · ') : ''
   $('#conn').textContent = net.taken ? 'Other device' : { online: net.token ? 'Connected' : 'No access', offline: 'Offline', away: 'Host away', connecting: 'Connecting' }[net.conn]
   $('nav').innerHTML = net.taken ? '' : Object.entries(pages).map(([k, v]) => btn('tab', `<kbd>${k}</kbd>${v}`, k, S.tab === k ? 'active' : '')).join('')
   const st = stateView()
-  if (st) { $('main').innerHTML = st; return }
+  if (st) { if (st !== shownState) $('main').innerHTML = shownState = st; return }       // unchanged: what the person types into the key's field stays
+  shownState = ''
   let body
   if (S.error) {
     const e = S.error, media = e.status === 503 || e.status === 507
@@ -435,7 +433,6 @@ async function action(a, n, el) {
     case 'close': dialog.close(); return
     case 'retry': probe().then(refresh); return
     case 'usehere': useHere(); return
-    case 'grant': return requestAccess()
     case 'expand': S.expanded = !S.expanded; return render()
     case 'yes': case 'no': return board({ do: 'answer', q: n, choice: a })
     case 'cancel': return board({ do: 'cancel', job: n })
@@ -471,7 +468,7 @@ async function action(a, n, el) {
     case 'addmenu': return rowOp('browse.add', base(n), -1)
     case 'regread': return board({ do: 'key', key: 'r' })
     case 'reginstall': case 'regdown': case 'regremove': case 'regall': return P.regAct(H, a, n)
-    case 'report': case 'powercycle': case 'poweroff': case 'revoke': case 'setgo': case 'setprev': case 'setval': case 'hostupdate': case 'systab': case 'bop': case 'regrm': return P.sysAct(H, a, n)
+    case 'report': case 'powercycle': case 'poweroff': case 'setgo': case 'setprev': case 'setval': case 'hostupdate': case 'systab': case 'bop': case 'regrm': return P.sysAct(H, a, n)
   }
 }
 function go(t) {
@@ -675,8 +672,9 @@ let lastRev = 0
 on('conn', ({ was, now }) => { if (now === 'online') { if (was === 'away') toast('The host is back.'); refresh() } else boardDialog(); render() })
 on('hello', () => render())
 on('taken', () => { if (dialog.open) dialog.close(); boardDialog(); render(); if (!net.taken) refresh() })        // T360 D14: another device took the page (the view says so) or this one took it back
-on('auth', () => { S.menu = S.vols = S.list = null; if (net.token) refresh(); boardDialog(); render() })      // access removed: a question that was open here goes with it
-on('grant', () => render())
+on('auth', () => { S.menu = S.vols = S.list = null; if (net.token) refresh(); boardDialog(); render() })      // a new access key: a question that was open here goes with it
+on('key', () => render())
+document.addEventListener('submit', e => { if (e.target.id === 'keyform') { e.preventDefault(); useKey($('#keytext').value) } })
 on('snap', m => { followNote(m); syncBoard(); if (m.rev !== lastRev) { lastRev = m.rev; if (waitFor && waitFor.menu === null) { waitFor = null; refresh() } else if (!dialog.open && (S.tabChanged || !S.menu)) later(); S.tabChanged = false }; boardDialog(); render(); poll() })
 on('toast', m => setTimeout(() => net.snap?.dialog || toast(m.text), 300))               // the state that belongs to the note follows it by a moment: a note that a dialog or a panel then shows is not repeated, nor the board's words for its own keys ("DEL again deletes ...") while the question is up
 on('closed', () => later())

@@ -188,7 +188,6 @@ static int u_ent(void *, uint8_t *o, int n) { for (int i = 0; i < n && i < 16; i
 static bool u_bad;
 static int u_load(void *, char *b, int c) { if (u_bad) return UIC_FILE_BAD; if (!u_have) return -1; int n = (int)u_file.size(); if (n > c) n = c; memcpy(b, u_file.data(), n); return n; }
 static bool u_save(void *, const char *b, int n) { u_file.assign(b, n); u_have = true; return true; }
-static int u_rm(void *) { const int r = u_have; u_have = false; return r; }
 struct UDom : UicDomain {
     bool pending = false, removed = false;
     int row = -1;
@@ -222,131 +221,57 @@ UicService *g_pump_svc = &u_svc;
 static void u_pump(void) { uic_service(g_pump_svc); }
 
 
-// T360 A (T200 S2): a board that asks. The first request makes a question with a code, nothing is handed out before a yes, a no or a silence refuses, another asker waits, only
-// the asker with the same secret gets the token (once), and "remove all web access" makes every browser ask again.
-struct ADom : UDom {
-    bool asked = false;
-    std::string code;
-    bool grant_asks() override { return true; }
-    bool can = true;
-    std::string from;
-    bool grant_begin(const char *c, const char *f) override { if (!can) return false; asked = true; code = c; from = f; return true; }
-    void grant_end() override { asked = false; }
+// T360 D17: a new access key made while a request of the old one waits for its answer: that answer (it may show the new key) does not leave.
+struct KDom : UDom {
+    void snapshot(UicW &w) override { w.ks("screen", "settings"); if (make) { make = false; uic_key_new(g_pump_svc); } }
+    bool make = false;
 };
-static void grant_flow(void)
+static void key_flow(void)
 {
-    static ADom d;
+    static KDom d;
     static UicService svc;
     static char snapbuf[4096];
     UicPort port;
     memset(&port, 0, sizeof(port));
     port.now_ms = u_now; port.lock = u_nop; port.unlock = u_nop; port.sleep_ms = u_sleep; port.on_ui_task = u_ui; port.entropy = u_ent;
-    port.file_load = u_load; port.file_save = u_save; port.file_remove = u_rm;
+    port.file_load = u_load; port.file_save = u_save;
     u_have = false;
     u_file.clear();
     uic_init(&svc, &port, &d, snapbuf, sizeof(snapbuf));
     webnet_set_service(&svc);
-    // u_pump drives u_svc: point it at this one for the flow
-    extern UicService *g_pump_svc;
     g_pump_svc = &svc;
     Resp r = ask(get("/v1/ui/hello"));
-    CHECK(r.body.find("\"asks\":true") != std::string::npos && r.body.find("\"grant\":true") != std::string::npos);
-    r = ask(post("/v1/ui/grant", ""));
-    CHECK(r.status == 400 && !d.asked && !u_have);                       // no secret: nothing is asked and nothing is given
-    r = ask(post("/v1/ui/grant", "{\"secret\":\"short\"}"));
-    CHECK(r.status == 400 && !d.asked);
-    r = ask(post("/v1/ui/grant", "{\"secret\":\"asker-one-secret1\"}"));
-    CHECK(r.status == 400);                                              // a dash is no letter or digit
+    CHECK(r.status == 200 && r.body.find("\"key\":false") != std::string::npos);
     r = ask(post("/v1/ui/grant", "{\"secret\":\"askerOne12345\"}"));
-    CHECK(r.status == 202 && d.asked && d.code.size() == 4 && r.body.find("\"code\":\"" + d.code + "\"") != std::string::npos && !u_have);
-    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerOne12345\"}"));
-    CHECK(r.status == 202 && !u_have);                                   // the same asker polls: still asked
-    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerTwo12345\"}"));
-    CHECK(r.status == 503 && !u_have);                                   // another asker waits
-    uic_grant_result(&svc, d.code.c_str(), false);                                       // no at the board
-    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerTwo12345\"}"));
-    CHECK(r.status == 503 && r.body.find("ask again in 10 seconds") != std::string::npos);   // the same device with another secret: no word about the answer, and a pause after the refusal
-    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerOne12345\"}"));
-    CHECK(r.status == 403 && !u_have);
-    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerOne12345\"}"));
-    CHECK(r.status == 503);                                              // ... which holds for the first one too
-    d.asked = false;
-    u_t += 10000;
-    // a yes
-    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerThree123\"}"));
-    CHECK(r.status == 202 && d.asked);
-    uic_grant_result(&svc, d.code.c_str(), true);
-    r = ask(post("/v1/ui/grant", "{\"secret\":\"someoneElse123\"}"));
-    CHECK(r.status == 403 && r.body.find("\"token\"") == std::string::npos);   // a token exists: nobody else gets it
-    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerThree123\"}"));
-    size_t at = r.body.find("\"token\":\"");
-    CHECK(r.status == 200 && at != std::string::npos && u_have);
-    std::string tok = r.body.substr(at + 9, 32);
-    CHECK(u_file.substr(0, 32) == tok);
-    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerThree123\"}"));
-    CHECK(r.status == 202 && r.body.find(tok) == std::string::npos);                  // the token was given once: another request asks the board again
-    uic_grant_result(&svc, d.code.c_str(), false);
-    r = ask("GET /v1/ui/state HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer " + tok + "\r\n\r\n");
-    CHECK(r.status == 200);
-    // remove all web access
-    CHECK(uic_revoke(&svc) == UIC_REVOKE_DONE && !u_have);
-    r = ask("GET /v1/ui/state HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer " + tok + "\r\n\r\n");
-    CHECK(r.status == 401);
-    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerFour1234\"}"));
-    CHECK(r.status == 503);                                              // this device was refused a moment ago
-    u_t += 10000;
-    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerFour1234\"}"));
-    CHECK(r.status == 202);                                              // everybody asks again
-    uic_grant_result(&svc, d.code.c_str(), false);
-    // review 1: the answer is for the code that was on the screen, in its time, and a device that was refused waits longer every time while another one may ask
-    const uint32_t T = u_t += 3000000;
-    (void)T;
-    g_peer = "192.0.2.7";
-    r = ask(post("/v1/ui/grant", "{\"secret\":\"deviceSeven77\"}"));
-    CHECK(r.status == 202 && d.from == "192.0.2.7");
-    const std::string first = d.code;
-    u_t += 61000;
-    uic_service(&svc);
-    r = ask(post("/v1/ui/grant", "{\"secret\":\"deviceSeven77\"}"));
-    CHECK(r.status == 202);                                              // a second of grace after the board's 60
-    u_t += 2000;
-    uic_service(&svc);
-    CHECK(!d.asked);                                                     // over, without anybody asking again: the board takes the question away
-    uic_grant_result(&svc, first.c_str(), true);
-    r = ask(post("/v1/ui/grant", "{\"secret\":\"deviceSeven77\"}"));
-    CHECK(r.status == 403 && !u_have);                                   // a late yes gives nothing
-    g_peer = "192.0.2.8";
-    r = ask(post("/v1/ui/grant", "{\"secret\":\"deviceEight88\"}"));
-    CHECK(r.status == 202 && d.from == "192.0.2.8" && d.code != first);  // the pause is the other device's
-    uic_grant_result(&svc, first.c_str(), true);                         // the RETURN for the first code, pressed when the second one had taken its place
-    r = ask(post("/v1/ui/grant", "{\"secret\":\"deviceEight88\"}"));
-    CHECK(r.status == 202 && !u_have);
-    uic_grant_result(&svc, d.code.c_str(), true);
-    r = ask(post("/v1/ui/grant", "{\"secret\":\"deviceEight88\"}"));
-    CHECK(r.status == 200 && u_have);
-    g_peer = "192.0.2.7";
-    for (uint32_t pause = 10000, k = 0; k < 8; k++) {                    // 10 s (the question nobody answered), 20, 40 ... at most 600 s
-        u_t += pause - 200;
-        r = ask(post("/v1/ui/grant", "{\"secret\":\"deviceSeven77\"}"));
-        if (k) CHECK(r.status == 503);
-        u_t += 1000;
-        r = ask(post("/v1/ui/grant", "{\"secret\":\"deviceSeven77\"}"));
-        CHECK(r.status == 202);
-        uic_grant_result(&svc, d.code.c_str(), false);
-        CHECK(ask(post("/v1/ui/grant", "{\"secret\":\"deviceSeven77\"}")).status == 403);
-        pause = pause * 2 > 600000 ? 600000 : pause * 2;
+    CHECK(r.status == 401 && !u_have);                                   // the old way to ask at the board: refused, nothing opens and nothing is made
+    CHECK(uic_key_new(&svc) && u_have);
+    const std::string one = u_file.substr(0, 32);
+    r = ask(get("/v1/ui/hello"));
+    CHECK(r.body.find("\"key\":true") != std::string::npos && r.body.find(one) == std::string::npos);
+    const std::string with_one = "GET /v1/ui/state HTTP/1.1\r\nHost: x\r\nX-Trx-Token: " + one + "\r\n\r\n";
+    CHECK(ask(with_one).status == 200);
+    CHECK(uic_key_new(&svc));
+    const std::string two = u_file.substr(0, 32);
+    CHECK(two != one);
+    r = ask(with_one);
+    CHECK(r.status == 401 && r.body.find("tab Network") != std::string::npos);
+    CHECK(ask("GET /v1/ui/state HTTP/1.1\r\nHost: x\r\nX-Trx-Token: " + two + "\r\n\r\n").status == 200);
+    // the brake says so in words
+    g_peer = "192.0.2.9";
+    char k[33];
+    for (int i = 0; i < UIC_KEY_TRIES; i++) {
+        snprintf(k, sizeof(k), "%032d", i);
+        CHECK(ask(std::string("GET /v1/ui/state HTTP/1.1\r\nHost: x\r\nX-Trx-Token: ") + k + "\r\n\r\n").status == 401);
     }
+    r = ask("GET /v1/ui/state HTTP/1.1\r\nHost: x\r\nX-Trx-Token: " + two + "\r\n\r\n");
+    CHECK(r.status == 429 && r.body.find("Wait 30 seconds") != std::string::npos);
     g_peer = "";
-    CHECK(uic_revoke(&svc) == UIC_REVOKE_DONE && !u_have);
-    u_t += 3000000;
-    d.can = false;                                                       // a board that asks and cannot now: no token unasked
-    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerFive12345\"}"));
-    CHECK(r.status == 503 && !u_have);
-    d.can = true;
-    u_bad = true;                                                        // the token file cannot be read: no new token over it, and the one in memory stays
-    r = ask(post("/v1/ui/grant", "{\"secret\":\"askerFive12345\"}"));
-    CHECK(r.status == 503 && r.body.find("cannot be read") != std::string::npos);
-    u_bad = false;
+    // the answer that was made while the key changed
+    d.make = true;
+    uic_note(&svc);
+    r = ask("GET /v1/ui/state HTTP/1.1\r\nHost: x\r\nX-Trx-Token: " + two + "\r\n\r\n");
+    if (!d.make) CHECK(r.status == 401 && r.body.find("settings") == std::string::npos);
+    CHECK(!d.make);
     g_pump_svc = &u_svc;
     webnet_set_service(0);
 }
@@ -357,7 +282,7 @@ static void ui_routes(void)
     UicPort port;
     memset(&port, 0, sizeof(port));
     port.now_ms = u_now; port.lock = u_nop; port.unlock = u_nop; port.sleep_ms = u_sleep; port.on_ui_task = u_ui; port.entropy = u_ent;
-    port.file_load = u_load; port.file_save = u_save; port.file_remove = u_rm;
+    port.file_load = u_load; port.file_save = u_save;
     uic_init(&u_svc, &port, &u_dom, u_snapbuf, sizeof(u_snapbuf));
     webnet_set_service(&u_svc);
     CHECK(webnet_service() == &u_svc);
@@ -366,20 +291,15 @@ static void ui_routes(void)
     CHECK(r.status == 200);
     r = ask(get("/"));
     CHECK(r.status == 200 && r.hdr("Content-Type") == "text/html; charset=utf-8");
-    // the service's: hello is public, state needs the token, grant hands it out once
+    // the service's: hello is public, state needs the access key
     r = ask(get("/v1/ui/hello"));
-    CHECK(r.status == 200 && r.body.find("\"app\":\"host\"") != std::string::npos && r.body.find("\"grant\":true") != std::string::npos);
+    CHECK(r.status == 200 && r.body.find("\"app\":\"host\"") != std::string::npos && r.body.find("\"key\":false") != std::string::npos);
     r = ask(get("/v1/ui/state"));
     CHECK(r.status == 401);
-    r = ask(post("/v1/ui/grant", ""));
-    CHECK(r.status == 200);
-    size_t at = r.body.find("\"token\":\"");
-    CHECK(at != std::string::npos);
-    std::string tok = r.body.substr(at + 9, 32);
-    CHECK(tok.size() == 32 && u_have && u_file.substr(0, 32) == tok);
+    CHECK(uic_key_new(&u_svc));
+    std::string tok = u_file.substr(0, 32);
+    CHECK(tok.size() == 32 && u_have);
     g_tok = tok;
-    r = ask(post("/v1/ui/grant", ""));
-    CHECK(r.status == 403);
     r = ask(get("/v1/ui/state"));
     CHECK(r.status == 401);
     r = ask(get(("/v1/ui/state?t=" + tok).c_str()));
@@ -400,16 +320,16 @@ static void ui_routes(void)
     up2.replace(up2.find("/v1/ui/ws"), 9, ("/v1/ui/ws?t=" + tok).c_str());
     r = ask(up2);
     CHECK(r.ws && r.status == 101);
-    {                                                                    // "Remove all web access" between the token check and the claim of the same socket: that socket does not live on
+    {                                                                    // a new access key between the key's check and the claim of the same socket: that socket does not live on
         WebnetPage first, between, after;
         webnet_page_claim(&first);                                       // the upgrade above
         CHECK(!webnet_page_gone(&first));
         r = ask(up2);
         CHECK(r.ws && r.status == 101);                                  // the token was checked ...
-        webnet_drop_pages();                                             // ... the web access is removed here ...
+        webnet_drop_pages();                                             // ... a new key is made here ...
         webnet_page_claim(&between);                                     // ... and the socket claims the page
         CHECK(webnet_page_gone(&between));
-        r = ask(up2);                                                    // (the bench's token is still valid): a socket whose check came after the removal lives
+        r = ask(up2);                                                    // (the bench's token is still valid): a socket whose check came after that lives
         webnet_page_claim(&after);
         CHECK(r.ws && !webnet_page_gone(&after));
     }
@@ -442,7 +362,7 @@ static void ui_routes(void)
         CHECK(webnet_page_next(&a, m, sizeof(m)) == 0 && !webnet_page_gone(&a));
         n = webnet_page_next(&b, m, sizeof(m));
         CHECK(n > 0 && webnet_page_gone(&b));
-        CHECK(!webnet_page_gone(&a));                                                    // the web access is removed at the board: the open page ends without being told of another device
+        CHECK(!webnet_page_gone(&a));                                                    // a new key is made at the board: the open page ends without being told of another device
         webnet_drop_pages();
         CHECK(webnet_page_next(&a, m, sizeof(m)) == 0 && webnet_page_gone(&a));
         webnet_page_claim(&a);
@@ -491,7 +411,7 @@ static void ui_routes(void)
         const char *chg[] = { "/v1/boot", "/v1/menu/remove", "/v1/default", "/v1/video", "/v1/answer", "/v1/powercycle", "/v1/ui/intent", "/v1/web/anything" };
         for (unsigned i = 0; i < sizeof(chg) / sizeof(chg[0]); i++) {
             r = ask(post(chg[i], "index=0&hdmi=0&q=q1&choice=no"));
-            CHECK(r.status == 401 && r.body.find("access token") != std::string::npos);
+            CHECK(r.status == 401 && r.body.find("access key") != std::string::npos);
             r = ask(std::string("POST ") + chg[i] + " HTTP/1.1\r\nHost: x\r\nOrigin: http://evil.example\r\nX-Trx-Token: " + tok + "\r\nContent-Length: 0\r\n\r\n");
             CHECK(r.status == 403);
             r = ask(std::string("POST ") + chg[i] + " HTTP/1.1\r\nHost: x\r\nSec-Fetch-Site: cross-site\r\nX-Trx-Token: " + tok + "\r\nContent-Length: 0\r\n\r\n");
@@ -523,12 +443,10 @@ static void ui_routes(void)
             if (uic_host_ok(h)) printf("taken: %s\n", h);
             CHECK(!uic_host_ok(h));
         }
-        for (const char *w : { "GET /", "GET /v1/ui/hello", "GET /v1/status", "POST /v1/ui/grant", "GET /v1/web/menu" }) {
+        for (const char *w : { "GET /", "GET /v1/ui/hello", "GET /v1/status", "GET /v1/web/menu" }) {
             r = ask(std::string(w) + " HTTP/1.1\r\nHost: evil.example\r\nOrigin: http://evil.example\r\nX-Trx-Token: " + tok + "\r\nContent-Length: 0\r\n\r\n");
             CHECK(r.status == 403 && r.body.find("does not answer to this name") != std::string::npos);
         }
-        r = ask(std::string("POST /v1/ui/grant HTTP/1.1\r\nHost: x\r\nOrigin: http://evil.example\r\nContent-Length: 0\r\n\r\n"));
-        CHECK(r.status == 403);                                          // another site cannot ask for a token either
     }
     upload_flow();                                                       // with the service up: the token decides
     webnet_set_service(0);
@@ -848,7 +766,7 @@ int main(void)
         CHECK(webnet_ws_handle(&w, call, (int)strlen(call), m, 20) == -1);             // does not fit
     }
     ui_routes();
-    grant_flow();
+    key_flow();
     printf("test_webnet: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

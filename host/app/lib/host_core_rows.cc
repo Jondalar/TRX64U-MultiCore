@@ -32,6 +32,7 @@
 #include "host_core_dl.h"
 #include "host_core_fh.h"
 #include "boardinfo.h"
+#include "uic.h"
 // T223: while the menu is full the browser does not offer "A adds it"
 #define ADD_HINT(rest) (hc_cfg().n >= BOOT_MAX ? "Menu full: remove one in F7 first.\n" rest : "A adds it to the boot menu\n" rest)
 
@@ -1059,11 +1060,13 @@ void hc_wifi_texts(HcWifiTexts *t)
 }
 
 // ---- the settings page ----------------------------------------------------------------------------------------------------------------------------
+bool hc_key_text(char *key) { return g_pl.key_text && g_pl.key_text(key); }
+
 // the declared id of a row (hostdecl.cc ITEMS: "settings.<id>")
 const char *hc_set_id(int kind)
 {
     static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu", "format", "eth",
-                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "webrevoke", "checkall", "mcfolder", "source", "source", "source", "source", "source", "source", "source", "source",
+                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "webkey", "checkall", "mcfolder", "source", "source", "source", "source", "source", "source", "source", "source",
                                       "ndadd", "drive", "drive", "drive", "drive", "drive", "drive", "drive", "drive" };
     static_assert(sizeof(id) / sizeof(id[0]) == SK_COUNT && SK_SRCEND - SK_SRC0 == HC_REG_SRC_MAX && SK_COUNT - SK_ND0 == HC_ND_MAX, "one id per kind; a row per source and per drive");
     return kind >= 0 && kind < SK_COUNT ? id[kind] : "";
@@ -1098,7 +1101,7 @@ int hc_set_kinds_of_tab(int tab, int *k)
         k[n++] = SK_FTP;
         k[n++] = SK_NTP;                         // T331 P5 (#436)
         k[n++] = SK_ESP;
-        k[n++] = SK_WEBREV;                      // T360: the web page's access, all of it, after a question
+        k[n++] = SK_WEBKEY;                      // T360 D17: the access key of the board; RETURN makes a new one, after a question
         break;
     case 2:                                      // T327 D4: "Flash Health & Maintenance": the options, then the actions after the divider (T328 D11)
         k[n++] = SK_APPSLOT;                     // T327 D6
@@ -1266,11 +1269,33 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         help = ntp_state_now() ? "On: the clock is set from the time servers when a network is up. LEFT/RIGHT: off. Stored in host.cfg."
                                : "Off: no time servers; the clock is set once when a download needs it. LEFT/RIGHT: on. Stored in host.cfg.";
         break;
-    case SK_WEBREV:
-        name = hc_set_name(SK_WEBREV);
-        snprintf(v, sizeof(v), "remove");
-        help = "RETURN asks first, then every browser that was allowed to change this board from its web page has to ask for access again.";
+    case SK_WEBKEY: {                                                    // T360 D17: the key in full, in groups of four that are only for reading
+        static char key_help[240];
+        name = hc_set_name(SK_WEBKEY);
+        char key[UIC_TOKEN_LEN + 1];
+        const bool have = hc_key_text(key);
+        if (have) {
+            int o = 0;
+            for (int i = 0; key[i]; i++) {
+                if (i && i % 4 == 0) {
+                    v[o++] = ' ';
+                }
+                v[o++] = key[i];
+            }
+            v[o] = 0;
+        } else {
+            snprintf(v, sizeof(v), "none");
+        }
+        if (with_help) {
+            const SetPath p(SETF_API_TOKEN);
+            const bool there = strncmp(p.path, SETLOC_NOWHERE, 2) != 0;
+            snprintf(key_help, sizeof(key_help), "%s FTP: %s", have ? "The web page and your scripts need this key, without the blanks. RETURN makes a new one; the old one ends at once."
+                                                                    : "The web page and scripts need a key. RETURN makes one; it stays until you make a new one here.",
+                     there ? p.path : "the card or stick with the settings is not there");
+            help = key_help;
+        }
         break;
+    }
     case SK_ETH:
         name = hc_set_name(SK_ETH);
         snprintf(v, sizeof(v), "open");
@@ -1403,7 +1428,7 @@ const char *hc_set_key_name(int kind)
 {
     static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
                                      "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu", "settings.format", "settings.eth",
-                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp", "settings.webrevoke", "settings.checkall", "settings.mcfolder",
+                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp", "settings.webkey", "settings.checkall", "settings.mcfolder",
                                      "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source",
                                      "settings.ndadd", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive" };
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";

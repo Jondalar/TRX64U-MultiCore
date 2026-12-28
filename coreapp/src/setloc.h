@@ -27,7 +27,7 @@
 
 enum SetMedium { SETM_FLASH = 0, SETM_SD = 1, SETM_USB = 2 };
 enum SetState { SETS_UNKNOWN = 0, SETS_THERE = 1, SETS_MISSING = 2, SETS_AMBIGUOUS = 3 };   // ambiguous: two media answer to the pointer's serial (D13): treated like missing, never written
-enum SetClass { SETC_MOVE = 0, SETC_STAY = 1, SETC_SECRET = 2 };
+enum SetClass { SETC_MOVE = 0, SETC_STAY = 1, SETC_SECRET = 2, SETC_GUARD = 3 };   // SECRET: hidden from every caller but the host's own code; GUARD: read by everybody, changed only by the host's own code (setloc_secrets.h)
 
 #include "setloc_paths.h"
 #define SETLOC_PATH_MAX    160
@@ -58,7 +58,7 @@ enum SetClass { SETC_MOVE = 0, SETC_STAY = 1, SETC_SECRET = 2 };
     X(NETDRIVES_APP,  "netdrives.u2a",   SETLOC_FLASH_TRX, STAY)   \
     X(TLS_SESSIONS,   "tls.sessions",    SETLOC_FLASH_TRX, SECRET) \
     X(NETDRIVES_PW,   "netdrives.pw",    SETLOC_FLASH_TRX, SECRET) \
-    X(API_TOKEN,      "ui.token",        SETLOC_FLASH_TRX, SECRET) \
+    X(API_TOKEN,      "ui.token",        SETLOC_FLASH_TRX, GUARD)  \
     X(POINTER,        SETLOC_POINTER,    SETLOC_FLASH_TRX, STAY)
 
 enum SetFile {

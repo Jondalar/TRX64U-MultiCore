@@ -1,10 +1,9 @@
-// The board's side of the host's UI service (hostdomain.h): FreeRTOS critical sections, the UI task's identity, the network tasks' sleep, material for the token,
-// and the token file (setloc.h SETF_API_TOKEN, T192.1 Q2).
+// The board's side of the host's UI service (hostdomain.h): FreeRTOS critical sections, the UI task's identity, the network tasks' sleep, material for the access key,
+// and its file (setloc.h SETF_API_TOKEN, T360 D17).
 #include "hostdomain.h"
 #include "hostfs.h"
 #include "cfgswap.h"
 #include "setloc.h"
-#include "handover.h"
 #include <stdio.h>
 #include <string.h>
 #include "FreeRTOS.h"
@@ -35,7 +34,7 @@ int b_entropy(uint8_t *out, int n)
     return o;
 }
 
-// "No file" is said only when its folder answers and does not have it. A medium that is out (or a file that is there and not readable now) is UIC_FILE_BAD: the token in memory stays and no new one is made.
+// "No file" is said only when its folder answers and does not have it. A medium that is out (or a file that is there and not readable now) is UIC_FILE_BAD: the key in memory stays.
 int b_load(char *buf, int cap)
 {
     const SetPath p(SETF_API_TOKEN);
@@ -43,29 +42,12 @@ int b_load(char *buf, int cap)
     return n >= 0 ? n : setloc_file_ready(SETF_API_TOKEN) && cfgswap_absent_quick(hostfs_fo(), p.path) ? -1 : UIC_FILE_BAD;
 }
 bool b_save(const char *buf, int n) { const SetPath p(SETF_API_TOKEN); return hostfs_save(p.dir, p.name, buf, n); }
-int b_remove(void)
-{
-    const SetPath p(SETF_API_TOKEN);
-    return setloc_file_ready(SETF_API_TOKEN) ? cfgswap_remove(hostfs_fo(), p.path) : -1;
-}
 
 }
 
 const HostApiPlatform *hostapi_board_platform()
 {
     g_ui_task = xTaskGetCurrentTaskHandle();          // called by the UI task
-    static const HostApiPlatform p = { b_lock, b_unlock, b_on_ui, b_sleep, b_entropy, b_now, b_load, b_save, b_remove };
+    static const HostApiPlatform p = { b_lock, b_unlock, b_on_ui, b_sleep, b_entropy, b_now, b_load, b_save };
     return &p;
-}
-
-void hostapi_token_from_core(void)
-{
-    char t[HANDOVER_TOKEN_LEN + 2], have[80];
-    if (!handover_token_take((void *)HANDOVER_ADDR, t)) {
-        return;
-    }
-    const int got = setloc_medium() == SETM_FLASH || setloc_state() == SETS_THERE ? b_load(have, sizeof(have)) : 0;
-    const bool none = got == -1 || (got >= 0 && (setloc_medium() == SETM_FLASH || setloc_state() == SETS_THERE) && !handover_token_text_ok(have, got) && b_remove() == 1);   // a file without a token in it is none
-    t[HANDOVER_TOKEN_LEN] = '\n';
-    printf("[host] a core made the board's access token: %s\n", !none ? "not needed, there is one" : b_save(t, HANDOVER_TOKEN_LEN + 1) ? "stored" : "could not be stored");
 }

@@ -44,8 +44,8 @@ flash (W25Q128). Nothing written."
 > **WARNING.** The raw backup and the restore bundle that the installer writes hold the configuration pages of the flash. Keep the
 > medium safe.
 
-> **WARNING.** FTP, the web page and the JSON status of the host ask for no password. The remote-control routes (`/v1/ui/...`) need a token. The first client that asks while no token exists gets it, and the
-> board keeps it in a file (`/Flash/trx/ui.token` for the host). Use the board only in a network that you trust.
+> **WARNING.** FTP and the JSON status of the host ask for no password. Everything that changes the board over the web page or the JSON routes needs the access key of F8, tab Network (16.2.2). The board keeps the key in a file
+> that FTP reads (`Flash:/trx/ui.token`), so whoever reaches the board's FTP server has the key. Use the board only in a network that you trust.
 
 > **CAUTION.** A `.cor` fits only the host it was built for. Use the `.cor` files of the same release as the
 > update package.

@@ -137,8 +137,8 @@ static UicService *g_uic;
 void webnet_set_service(UicService *svc) { g_uic = svc; }
 UicService *webnet_service() { return g_uic; }
 
-// T360 A (T200 P1): which requests need the token. Everything that is not a plain read of the page or of the open facts: every method but GET under /v1/, the log, the web API's reads
-// (they list files) and the service's routes but hello and grant. The page, its files (/w/) and /v1/status are open reads as before.
+// T360 A (T200 P1): which requests need the access key. Everything that is not a plain read of the page or of the open facts: every method but GET under /v1/, the log, the web API's reads
+// (they list files) and the service's routes but hello. The page, its files (/w/) and /v1/status are open reads as before.
 static bool needs_token(const HttpReq &q)
 {
     const bool get = !strcmp(q.method, "GET");
@@ -151,7 +151,7 @@ static bool needs_token(const HttpReq &q)
     return !get && !strncmp(q.path, "/v1/", 4);
 }
 
-// 0: go on; 400: a path that is none; 401: no valid token; 403: another site; WEBNET_NAME: a name that is not the board's. The path is judged as it is served: percent-decoded, alone.
+// 0: go on; 400: a path that is none; 401: no valid key; 403: another site; 429: this address guesses; WEBNET_NAME: a name that is not the board's. The path is judged as it is served: percent-decoded, alone.
 // A '?' or '#' that was sent as %3F or %23 is no path of the host: a route would be told apart from the text behind it in another way than here. The token is the header's or `t=` as before; a form of another site is stopped by the cross-site check, not by where the token is.
 #define WEBNET_NAME 4031
 static int guard(const HttpReq &q)
@@ -165,15 +165,21 @@ static int guard(const HttpReq &q)
     if (!g_uic) {
         return 0;
     }
-    const bool grant = !strcmp(q.method, "POST") && !strcmp(q.path, "/v1/ui/grant");
     const bool need = needs_token(q);
-    if ((need || grant || q.ws_upgrade) && uic_cross_site(q.origin, q.host, q.fetch_site)) {
+    if ((need || q.ws_upgrade) && uic_cross_site(q.origin, q.host, q.fetch_site)) {
         return 403;
     }
     if (!need) {
         return 0;
     }
-    return uic_gate(g_uic, q.method, q.path, q.tok_q, q.tok_bearer, q.tok_x) == 0 ? 0 : 401;
+    return uic_gate(g_uic, q.method, q.path, q.tok_q, q.tok_bearer, q.tok_x, q.peer);
+}
+
+// Asked again when the answer is made: a new access key may have taken the place of the one the request came with while it waited for the UI task, and the answer may show the new one (the
+// row Access key of F8). No count of guesses here.
+static bool still_in(const HttpReq &q)
+{
+    return !g_uic || !g_uic->port.file_load || !needs_token(q) || uic_token_ok(g_uic, q.tok_q) || uic_token_ok(g_uic, q.tok_bearer) || uic_token_ok(g_uic, q.tok_x);
 }
 
 bool webnet_authorized(const HttpReq &q) { return guard(q) == 0; }
@@ -188,8 +194,12 @@ static int deny(char *out, int cap, int code)
         return respond_error(out, cap, 403, "The host does not answer to this name, for your protection against pages of the internet that borrow its address. "
                                             "Open it by its address (http://192.168...), by a name without a dot or by a name ending in .local.");
     }
-    static const char b401[] = "{\"error\":401,\"why\":\"This route needs the access token. Ask for it with POST /v1/ui/grant and a secret of your own (8 to 32 letters or digits): "
-                               "the board shows a question with a four digit code, a yes there hands the token out. Then send it as Authorization: Bearer <token> or X-Trx-Token.\"}";
+    static const char b401[] = "{\"error\":401,\"why\":\"This needs the access key of the board: host menu, F8, tab Network, row Access key. "
+                               "Send it as Authorization: Bearer <key> or X-Trx-Token.\"}";
+    static const char b429[] = "{\"error\":429,\"why\":\"Too many wrong access keys from this device. Wait 30 seconds, then try again.\"}";
+    if (code == 429) {
+        return respond(out, cap, "429 Too Many Requests", "application/json", b429, sizeof(b429) - 1);
+    }
     static const char b403[] = "{\"error\":403,\"why\":\"The request comes from another web page or site; the host answers only requests of its own page.\"}";
     return code == 403 ? respond(out, cap, "403 Forbidden", "application/json", b403, sizeof(b403) - 1)
                        : respond(out, cap, "401 Unauthorized", "application/json", b401, sizeof(b401) - 1);
@@ -218,7 +228,7 @@ static int serve_ui(const HttpReq &q, char *out, int cap, bool *ws)
         return -1;
     }
     int status = 200;
-    int n = uic_http(g_uic, q.method, q.path, q.body, q.body_len, out + BODY_AT, cap - BODY_AT - 1, &status, q.peer);
+    int n = uic_http(g_uic, q.method, q.path, q.body, q.body_len, out + BODY_AT, cap - BODY_AT - 1, &status);
     if (n == -2) {
         return respond_error(out, cap, 404);
     }
@@ -235,8 +245,8 @@ static volatile uint32_t g_page_epoch, g_page_drop;
 static void (*g_crit_enter)();
 static void (*g_crit_leave)();
 void webnet_set_crit(void (*enter)(), void (*leave)()) { g_crit_enter = enter; g_crit_leave = leave; }
-// The generation of the drops that the request saw BEFORE its token was checked (webnet_serve), kept for the connection until its socket claims the page: a "Remove all web access" that
-// falls between the check and the claim is a later generation, so this socket is dropped at its first turn and does not survive with a token that is gone. The connection is told
+// The generation of the drops that the request saw BEFORE its token was checked (webnet_serve), kept for the connection until its socket claims the page: a new access key that
+// falls between the check and the claim is a later generation, so this socket is dropped at its first turn and does not survive with a key that is gone. The connection is told
 // apart by the task that serves it (webnet_set_conn_id); a bench without tasks has one connection at a time.
 static uint32_t (*g_conn_id)();
 struct WsMark { uint32_t id, gen; bool used; };
@@ -539,7 +549,7 @@ static int serve_with(const HttpReq &q, View *v, char *out, int cap, bool *ws)
     return respond_error(out, cap, 404);
 }
 
-int webnet_serve(const HttpReq &q, char *out, int cap, bool *ws)
+static int serve_in(const HttpReq &q, char *out, int cap, bool *ws)
 {
     const uint32_t drops = g_page_drop;                  // before the token is looked at (see mark_put)
     {
@@ -564,6 +574,15 @@ int webnet_serve(const HttpReq &q, char *out, int cap, bool *ws)
     web_copy(&v->s, v->note, sizeof(v->note));
     int r = serve_with(q, v, out, cap, ws);
     net_delete(v);
+    return r;
+}
+
+int webnet_serve(const HttpReq &q, char *out, int cap, bool *ws)
+{
+    const int r = serve_in(q, out, cap, ws);
+    if (r > 0 && !(ws && *ws) && strncmp(out, "HTTP/1.1 4", 10) && !still_in(q)) {       // a refusal stays what it is
+        return deny(out, cap, 401);                      // a key that ended meanwhile is refused now
+    }
     return r;
 }
 
