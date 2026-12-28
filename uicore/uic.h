@@ -284,6 +284,11 @@ bool uic_route_public(const char *method, const char *path);
 // T268 B8: true when `t` is the service's token (the same comparison as uic_gate's), false for anything else, before a token exists and in a build without one.
 bool uic_token_ok(UicService *s, const char *t);
 // The /v1/ui/hello, /v1/ui/grant, /v1/ui/state and /v1/ui/intent routes. Returns the body length (status in *status), or -1 when `out` is too small,
+// What a browser says about a request (T360 A; one rule for the host and every core). Each takes a header as text, "" when the request had none.
+// uic_cross_site: a page of another origin sent it; asked for every route that needs the token, for the grant and for a socket. uic_host_ok: the name in Host is one of this board that no page
+// of the internet can take; asked for every request. `host` was kept in 64 bytes (httpreq.h): 63 characters count as cut.
+bool uic_cross_site(const char *origin, const char *host, const char *fetch_site);
+bool uic_host_ok(const char *host);
 // or -2 when the path is none of these (the transport goes on). `v1` is the transport's own handler for /v1/ui/state?v=1; here only v2.
 // `from`: the client's address as text (the grant question names it, a refusal is remembered for it).
 int uic_http(UicService *s, const char *method, const char *path, const char *body, int body_n, char *out, int cap, int *status, const char *from = "");

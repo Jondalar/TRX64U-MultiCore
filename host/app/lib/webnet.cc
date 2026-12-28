@@ -151,78 +151,6 @@ static bool needs_token(const HttpReq &q)
     return !get && !strncmp(q.path, "/v1/", 4);
 }
 
-// The browser's own words: Origin names the page that sent the request, Host the address it was sent to. A request made by a page of another origin (a cross-site form, a fetch,
-// a WebSocket from another site) is refused whatever it carries; a script or a tool sends neither header and passes. The host sends no Access-Control header, so no other
-// page can read an answer either.
-static bool cross_site(const HttpReq &q)
-{
-    if (!strcasecmp(q.fetch_site, "cross-site")) {
-        return true;
-    }
-    if (!q.origin[0]) {
-        return false;
-    }
-    const char *o = strstr(q.origin, "://");
-    o = o ? o + 3 : q.origin;
-    return !q.host[0] || strcasecmp(o, q.host) != 0;
-}
-
-// The name the browser used for this board. A page of the internet can point a name of its own at the board's address (DNS rebinding); its requests then look like the board's own page,
-// Origin and Host alike. So the host answers only to names nobody outside can make: an IPv4 address, a name without a dot (localhost, the board's name in a LAN), and names that end in a
-// top level that the public DNS does not have (.local, .lan, .home, .internal, .home.arpa) or, for .fritz.box, that the maker of the router owns. A name of the person's own
-// domain is refused: the address works. No Host at all is a script (every browser sends one).
-bool webnet_host_ok(const char *host)
-{
-    if (!host[0]) {
-        return true;
-    }
-    char h[64];
-    size_t n = strlen(host);
-    if (n >= sizeof(h) - 1) {
-        return false;                                    // HttpReq keeps 63 characters: a longer name was cut and its end is not known
-    }
-    memcpy(h, host, n + 1);
-    char *colon = strrchr(h, ':');
-    if (colon && strspn(colon + 1, "0123456789") == strlen(colon + 1)) {
-        *colon = 0;
-    }
-    n = strlen(h);
-    if (n && h[n - 1] == '.') {
-        h[--n] = 0;
-    }
-    if (!n || strspn(h, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._") != n) {
-        return false;
-    }
-    if (!strchr(h, '.')) {
-        return true;
-    }
-    int parts = 0;
-    const char *p = h;
-    for (; parts < 4; parts++) {                         // four numbers up to 255
-        const size_t d = strspn(p, "0123456789");
-        if (d < 1 || d > 3 || atoi(p) > 255) {
-            break;
-        }
-        p += d;
-        if (*p != '.') {
-            parts++;
-            break;
-        }
-        p++;
-    }
-    if (parts == 4 && !*p) {
-        return true;
-    }
-    static const char *const local[] = { ".local", ".lan", ".home", ".internal", ".home.arpa", ".fritz.box" };
-    for (const char *l : local) {
-        const size_t k = strlen(l);
-        if ((n > k && !strcasecmp(h + n - k, l)) || !strcasecmp(h, l + 1)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 // 0: go on; 400: a path that is none; 401: no valid token; 403: another site; WEBNET_NAME: a name that is not the board's. The path is judged as it is served: percent-decoded, alone.
 // A '?' or '#' that was sent as %3F or %23 is no path of the host: a route would be told apart from the text behind it in another way than here. The token is the header's or `t=` as before; a form of another site is stopped by the cross-site check, not by where the token is.
 #define WEBNET_NAME 4031
@@ -231,7 +159,7 @@ static int guard(const HttpReq &q)
     if (strpbrk(q.path, "?#")) {
         return 400;
     }
-    if (!webnet_host_ok(q.host)) {
+    if (!uic_host_ok(q.host)) {
         return WEBNET_NAME;
     }
     if (!g_uic) {
@@ -239,7 +167,7 @@ static int guard(const HttpReq &q)
     }
     const bool grant = !strcmp(q.method, "POST") && !strcmp(q.path, "/v1/ui/grant");
     const bool need = needs_token(q);
-    if ((need || grant || q.ws_upgrade) && cross_site(q)) {
+    if ((need || grant || q.ws_upgrade) && uic_cross_site(q.origin, q.host, q.fetch_site)) {
         return 403;
     }
     if (!need) {

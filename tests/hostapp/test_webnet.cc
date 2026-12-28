@@ -516,12 +516,12 @@ static void ui_routes(void)
         CHECK(ask(gett("/v1/report?x=1")).status != 401 && ask(get("/v1/report?x=%3F")).status == 401);
         // review 5: the names the host answers to; a name of the internet that points here is refused whatever it asks for
         for (const char *h : { "192.0.2.20", "192.0.2.1:80", "localhost:8080", "c64u", "C64U" ".local", "c64u" ".lan", "c64u.fritz" ".box", "fritz" ".box", "c64u.home" ".arpa", "c64u" ".local.", "" }) {
-            CHECK(webnet_host_ok(h));
+            CHECK(uic_host_ok(h));
         }
         for (const char *h : { "evil.example", "192.0.2.20.evil.example", "1.2.3", "1.2.3.4.5", "1.2.3.400", "local.evil.example", "xfritz" ".box", "evil.local.example:80", "[::1]", "a b", ".", "x..y@z",
                                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.local.evil.example" }) {
-            if (webnet_host_ok(h)) printf("taken: %s\n", h);
-            CHECK(!webnet_host_ok(h));
+            if (uic_host_ok(h)) printf("taken: %s\n", h);
+            CHECK(!uic_host_ok(h));
         }
         for (const char *w : { "GET /", "GET /v1/ui/hello", "GET /v1/status", "POST /v1/ui/grant", "GET /v1/web/menu" }) {
             r = ask(std::string(w) + " HTTP/1.1\r\nHost: evil.example\r\nOrigin: http://evil.example\r\nX-Trx-Token: " + tok + "\r\nContent-Length: 0\r\n\r\n");
