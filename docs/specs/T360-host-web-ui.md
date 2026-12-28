@@ -387,6 +387,15 @@ Each finding was checked against the code first. What holds now (a second review
 red: a console line for the listing of the emulator's empty card slot, which the scenario itself opens (the script now names it; not run again after that). Not run: the render bench, a board. Not proven on a
 running board or emulator, only by unit tests: the repair after a power cut, the refusal of a file that is being written, a failed read of a settings file, the second stick.
 
+**Review of host 0.4.0 (2026-12-28), repaired:**
+
+| Finding | Now |
+|---|---|
+| The repair of a cut change of a core's settings (row 7) ran for a start from the menu only, not for the direct boot and a core's own Restart Core | It is part of the one start sequence (`HcPlatform::settle_cfg`, `hc_start_sequence`): one look-up when nothing was cut. Unit `test_hostcore`, negative control `hc_cfg_settle_left_out` |
+| `Remove all web access` said it was done when the token file could not be deleted, and the next look read the file back | Three answers: removed, nothing there, could not be deleted. After the last one the service does not read the file back, makes no new token and tries again every two seconds; the page's request for access gets the reason. **Limit:** the mark is in memory: a core or a new start before the file is gone reads the old token. Units `uicore`, `test_cfgswap` |
+| A settings medium that was out for about 4 s logged out every browser | "No file" is said only when the folder of the file answers (`cfgswap_absent_quick`) |
+| `New config` could write over a config after a folder read that failed | The name has to be free for certain (`cfgswap_free`); a folder that cannot be read is refused with the reason. Unit `test_cfgswap`; the route itself has no unit |
+
 **Board, 2026-12-26 (Alex, host 1e7e933c, Board Test page):** PASS for opening the page, in sync with the board, working with it (F3, F7, F5) and the second device. FAIL for a
 core started from the page: after a reload the browser shows the core's JSON answer, because a core has no page of its own yet (#515). The host's page itself was not at fault.
 The packed host application (T355) started on the board for the first time with the same update: PASS.

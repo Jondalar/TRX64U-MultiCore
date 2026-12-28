@@ -1068,15 +1068,17 @@ static void core_record_flush(void);
 #define CORE_LIST_LOAD 0                                              // T347: ... and keep the whole menu in their one boot.cfg (hostfs of the bench: one file for it)
 #define CORE_LIST_SAVE 0
 #define CORE_LIST_KEEP 0
+#define CORE_SETTLE 0
 #else
 #include "cfgseesaw.h"
 #define CORE_SEESAW cs_board_switch                                   // T304 D1-D4: the settings seesaw of the stock firmwares
 #define CORE_LIST_LOAD core_list_load
 #define CORE_LIST_SAVE core_list_save
 #define CORE_LIST_KEEP core_list_keep
+#define CORE_SETTLE hc_web_cfg_settle
 #endif
 static const HcPlatform core_plat = { core_cfg_load, core_cfg_save, core_cfg_changed, &board_fs, core_log, core_now, core_start_file, core_state_load, core_state_save,
-                                      core_record, core_record_flush, CORE_SEESAW, CORE_LIST_LOAD, CORE_LIST_SAVE, CORE_LIST_KEEP, hostfs_pointer_save, core_folder_make };
+                                      core_record, core_record_flush, CORE_SEESAW, CORE_LIST_LOAD, CORE_LIST_SAVE, CORE_LIST_KEEP, hostfs_pointer_save, core_folder_make, CORE_SETTLE };
 
 // ... and of the navigation: the folder listing, and what the screen drops when the list is read anew.
 static int nav_list(const char *path, HostDirEntry *out, int max, int *total)
@@ -4068,9 +4070,6 @@ static void start_full(const char *path, const char *title, bool verify)
         start_fail("an upload from the browser is still running", false);
         return;
     }
-#ifndef HOSTUI_RENDER_TEST
-    hc_web_cfg_settle(path);                                 // a change of the core's settings that a power cut left half done
-#endif
     const HcStartEntry entry = { path, true, 0, verify };
     HcStartOutcome oc;
     const char *why = hc_start_sequence(entry, HC_START_MENU, menu_start_hooks, &oc);

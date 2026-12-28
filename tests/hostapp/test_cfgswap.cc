@@ -84,6 +84,37 @@ int main(void)
         fs.fail_rename_of = TMP;
         CHECK(!cfgswap_write(&fs, F, "new", 3) && text(fs, &n) == "old");   // the new one cannot take the name: the old one is back
     }
+    {
+        // "New config": a name is free only when the folder says so
+        CutFs fs;
+        base(fs);
+        CHECK(cfgswap_free(&fs, F) == 1);
+        fs.part = "/SD/cores/x";
+        CHECK(cfgswap_free(&fs, F) == -1);                                  // the folder could not be read to its end
+        fs.part = "";
+        fs.files[F] = b("mine");
+        CHECK(cfgswap_free(&fs, F) == 0);
+        fs.files.clear();
+        fs.files[BAK] = b("old");
+        fs.files[TMP] = b("mine");
+        CHECK(cfgswap_free(&fs, F) == 0 && text(fs, &n) == "mine");         // a replace that was cut: the config is there
+    }
+    {
+        // the token file (hostapi_board.cc): looked for every two seconds, removed by "Remove all web access"
+        CutFs fs;
+        base(fs);
+        CHECK(cfgswap_absent_quick(&fs, F) && cfgswap_remove(&fs, F) == 0);  // the folder is there and has none
+        fs.files[F] = b("t");
+        CHECK(!cfgswap_absent_quick(&fs, F));
+        fs.left = 0;
+        CHECK(cfgswap_remove(&fs, F) == -1 && fs.files.count(F));           // write protected, or busy
+        fs.left = 1 << 30;
+        CHECK(cfgswap_remove(&fs, F) == 1 && !fs.files.count(F));
+        fs.dirs = { "/SD", "/SD/cores" };
+        CHECK(cfgswap_absent_quick(&fs, F) && cfgswap_remove(&fs, F) == 0);  // no folder yet, the medium answers
+        fs.dirs.clear();
+        CHECK(!cfgswap_absent_quick(&fs, F) && cfgswap_remove(&fs, F) == -1);   // the medium is out: that is not "no file"
+    }
     printf("test_cfgswap: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

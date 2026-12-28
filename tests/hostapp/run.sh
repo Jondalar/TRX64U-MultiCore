@@ -260,6 +260,8 @@ t_test_browser_n() {
   c++ -std=gnu++11 -Wall -Wextra -I"$H" -I"$HB" -I"$ROOT/app/edit" -I"$ROOT/app/video" -I"$ROOT/host-app/software/io/c64" -o "$T/test_browser_n" "$ROOT/tests/hostapp/test_browser_n.cc" "$ROOT/tests/hostapp/hostcore_stubs.cc" \
     "$H/host_core.cc" "$H/host_core_txp.cc" "$H/txp.cc" "$H/host_core_nav.cc" "$H/startcheck.cc" "$HB/cor.cc" "$H/cfw.cc" "$HB/handover.cc" "$HB/bootcfg.cc" "$T/sha256.o" 2>&1
   "$T/test_browser_n"
+# T360: a settings file that a power cut left between its two renames is put right by every start; without the call the direct start finds no file.
+hc_control hc_cfg_settle_left_out host_core.cc 's/if (g_plat.settle_cfg \&\& /if (false \&\& /'
   return 0
 }
 cc_block test_browser_n t_test_browser_n
