@@ -59,5 +59,5 @@
 
 ## Open (Alex)
 
-- The author's look at the entry and the workflow (D1), then the registry's pull request.
+- The registry's pull request is merged (#134, 3035b01, 2026-12-28), no patch listed yet; the author has the guide and the workflow (#531). Open: his setup and first entry, a board pass with a host that has D9.
 - The version column at 480p: wider for every row, at the cost of the registry's name, or as it is with the version in the help line.
