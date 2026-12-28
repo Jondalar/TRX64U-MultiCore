@@ -88,9 +88,45 @@ void setmsg(const char *m, int tone)
 #define FW_ROW0 "Start with its settings"
 #define FW_ROW0_NOTE "The settings it had when it last ran (the first time: those in the flash)."   // the note line holds about 80 characters
 
-int rows_total(void) { return g_ov.l.n + g_ov.np + (g_ov.fw ? 1 : 2) + (g_ov.gideon ? 1 : 0); }   // No config, configs, patches, the safe row (not for a foreign firmware), the defaults row (T304)
+int rows_total(void) { return g_ov.l.n + g_ov.np + (g_ov.fw ? 1 : 2) + (g_ov.gideon ? 2 : 0); }   // No config, configs, patches, the safe row (not for a foreign firmware), the take-over row (T382) and the defaults row (T304)
 int safe_row(void) { return g_ov.fw ? -1 : g_ov.l.n + g_ov.np + 1; }                                 // T224 D1: after the patches (a firmware file has none)
-int defaults_row(void) { return g_ov.gideon ? g_ov.l.n + g_ov.np + (g_ov.fw ? 1 : 2) : -1; }          // T304 D3: the last row of a stock firmware
+int defaults_row(void) { return g_ov.gideon ? rows_total() - 1 : -1; }                                // T304 D3: the last row of a stock firmware
+int take_row(void) { return g_ov.gideon ? rows_total() - 2 : -1; }                                    // T382 D3: above it
+#define TAKE_ROW "Take over settings from ..."
+#define TAKE_NONE "No other stock firmware in the boot menu has settings yet."
+
+const HcTakeIo *g_take;
+
+// The version of an open firmware file and whether it is a stock firmware (cor: as stock_cor; ci: what it says of itself)
+bool read_fw(CorSource &s, const char *path, HcTakeFw *f)
+{
+    static CorInfo co;
+    const bool cor = !cfw_is_name(path);
+    if (cor && (cor_probe(s, co) != COR_ERR_LARGE || (co.origin != COR_ORIGIN_FOREIGN && co.origin != COR_ORIGIN_BACKUP))) {
+        return false;
+    }
+    if (cfw_probe(s, cfw_host_idcode(), f->ci) != CFW_OK || !cfw_read_self(s, f->ci)) {
+        f->ci.self_name[0] = f->ci.self_ver[0] = 0;
+    }
+    if (f->ci.self_ver[0]) {
+        snprintf(f->ver, sizeof(f->ver), "%s", f->ci.self_ver);
+    } else if (cor && strncmp(co.version, "bit ", 4) && strcmp(co.version, "unknown")) {      // the panel's rule (host_core_rows.cc): a bitstream's date is no version
+        snprintf(f->ver, sizeof(f->ver), "%s", co.version);
+    }
+    return true;
+}
+
+// "<name> <version>" in cap characters, the name cut and not the version; a name that says the version does not say it twice
+void name_ver(const HcTakeFw &f, char *out, int cap)
+{
+    const int v = f.ver[0] && !strstr(f.name, f.ver) ? (int)strlen(f.ver) + 1 : 0;
+    int n = (int)strlen(f.name);
+    if (n > cap - 1 - v) {
+        n = cap - 1 - v;
+    }
+    memcpy(out, f.name, (size_t)n);                      // cut by hand: the RISC-V image's printf ignores a precision
+    snprintf(out + n, (size_t)(cap - n), "%s%s", v ? " " : "", v ? f.ver : "");
+}
 
 // T304 D3: a stock firmware as a large .cor: its manifest says origin foreign or backup (with a .cfw/.ue2, D4: the files the legacy start treats as a stock firmware, cfw_vendor)
 bool stock_cor(const char *path)
@@ -115,6 +151,13 @@ void row_note(void)
         setmsg("This start only: Auto picture, Integer scale, no smoothing.", HCT_MUTED);
     } else if (hc_cfgov_on_defaults()) {
         setmsg("The firmware starts with its own defaults; they become its settings.", HCT_MUTED);
+    } else if (hc_cfgov_on_take()) {
+        if (g_ov.src < 0) {
+            HcTakeFw *f = new HcTakeFw;
+            g_ov.src = hc_cfgov_take_paths(f, 1) > 0;
+            delete f;
+        }
+        setmsg(g_ov.src ? "Copies the settings of another stock firmware into this one, once." : TAKE_NONE, HCT_MUTED);
     }
 }
 
@@ -280,6 +323,7 @@ bool hc_cfgov_open(const char *cor_path, const char *title, int entry, bool brow
             o.np++;
         }
     }
+    o.src = -1;
     o.browse = browse;
     snprintf(o.path, sizeof(o.path), "%s", cor_path);
     snprintf(o.title, sizeof(o.title), "%s", title);
@@ -356,6 +400,124 @@ const char *hc_cfgov_cur_name(void)
 }
 bool hc_cfgov_on_safe(void) { return g_ov.open && g_ov.cur == safe_row(); }
 bool hc_cfgov_on_defaults(void) { return g_ov.open && g_ov.cur == defaults_row(); }
+bool hc_cfgov_on_take(void) { return g_ov.open && g_ov.cur == take_row(); }
+
+// ---- T382: the settings of another stock firmware -----------------------------------------------------------------------------------------------------------------------
+void hc_cfgov_take_io(const HcTakeIo *io) { g_take = io; }
+
+bool hc_cfgov_take_ready(void)
+{
+    if (g_ov.src < 1) {
+        setmsg(TAKE_NONE, HCT_WARN);
+    }
+    return g_ov.src > 0;
+}
+
+int hc_cfgov_take_paths(HcTakeFw *out, int max)
+{
+    const BootCfg &c = hc_cfg();
+    const char **p = g_take && c.n ? (const char **)malloc((size_t)c.n * (sizeof(char *) + sizeof(bool))) : 0;
+    if (!p) {
+        return 0;
+    }
+    bool *has = (bool *)(p + c.n);
+    int n = 0;
+    for (int i = 0; i < c.n; i++) {
+        p[i] = c.e[i].path;
+    }
+    g_take->has(p, c.n, has);
+    for (int i = 0; i < c.n && n < max; i++) {
+        bool take = has[i] && strcasecmp(p[i], g_ov.path);
+        for (int k = 0; take && k < n; k++) {
+            take = strcasecmp(p[i], out[k].path) != 0;   // two entries of one file have one set of settings
+        }
+        if (take) {
+            memset(&out[n], 0, sizeof(out[n]));
+            snprintf(out[n].path, sizeof(out[n].path), "%s", p[i]);
+            snprintf(out[n].name, sizeof(out[n].name), "%s", c.e[i].name);
+            n++;
+        }
+    }
+    free(p);
+    return n;
+}
+
+bool hc_cfgov_take_read(HcTakeFw *f)
+{
+    CorSource *s = hc_fs() ? hc_fs()->open(f->path) : 0;
+    if (!s) {
+        return true;                                     // its medium is out: it ran last, its settings are in the flash; no version is said
+    }
+    const bool r = read_fw(*s, f->path, f);
+    delete s;
+    return r;
+}
+
+void hc_cfgov_take_labels(HcTakeFw *f, int n)
+{
+    for (int i = 0; i < n; i++) {
+        name_ver(f[i], f[i].label, sizeof(f[i].label));
+    }
+    for (int i = 0; i < n; i++) {
+        bool twice = false;
+        for (int k = 0; k < n; k++) {
+            HcTakeFw &o = f[k];
+            char l[sizeof(o.label)];
+            name_ver(o, l, sizeof(l));
+            twice = twice || (k != i && !strcmp(l, f[i].label));
+        }
+        if (twice) {                                     // two rows that read the same: the version and the end of the path tell them apart
+            const int v = f[i].ver[0] ? snprintf(f[i].label, sizeof(f[i].label), "%s  ", f[i].ver) : 0;
+            const int room = (int)sizeof(f[i].label) - 1 - v, l = (int)strlen(f[i].path);
+            snprintf(f[i].label + v, (size_t)room + 1, "%s%s", l > room ? "..." : "", f[i].path + (l > room ? l - room + 3 : 0));
+        }
+    }
+}
+
+void hc_cfgov_take_target(HcTakeFw *f)
+{
+    memset(f, 0, sizeof(*f));
+    snprintf(f->path, sizeof(f->path), "%s", g_ov.path);
+    snprintf(f->name, sizeof(f->name), "%s", g_ov.title);
+    hc_cfgov_take_read(f);
+}
+
+void hc_cfgov_take_ask(const HcTakeFw &src, const HcTakeFw &dst, HcTakeAsk *a)
+{
+    char s[72], d[72];
+    name_ver(src, s, sizeof(s));
+    name_ver(dst, d, sizeof(d));
+    a->n = 0;
+    const auto add = [a](int tone, const char *before, const char *what, const char *after) {
+        snprintf(a->line[a->n], sizeof(a->line[0]), "%s%s%s", before, what, after);
+        a->tone[a->n++] = (uint8_t)tone;
+    };
+    add(HCT_INK, "From: ", s, "");
+    add(HCT_INK, "To: ", d, "");
+    add(HCT_INK, "Its own settings are replaced.", "", "");
+    const char *fs = cfw_family(src.ci), *fd = cfw_family(dst.ci);
+    if (fs[0] && fd[0] && strcmp(fs, fd)) {
+        char t[40];
+        snprintf(t, sizeof(t), "%s to %s", fs, fd);
+        add(HCT_WARN, "From ", t, " firmware: some settings may not fit.");
+    } else if (cfw_older(dst.ci, src.ci)) {
+        add(HCT_WARN, "To an older version: some settings may not fit.", "", "");
+    }
+}
+
+bool hc_cfgov_take(const HcTakeFw &src)
+{
+    const char *why = "";
+    char s[33], m[96];
+    if (!g_take || !g_take->take(src.path, g_ov.path, &why)) {
+        setmsg(why, HCT_BAD);
+        return false;
+    }
+    name_ver(src, s, sizeof(s));
+    snprintf(m, sizeof(m), "Settings of %s taken over. In use from the next start.", s);
+    setmsg(m, HCT_OK);
+    return true;
+}
 
 bool hc_cfgov_default(void)
 {
@@ -396,9 +558,9 @@ int hc_cfgov_delete(void)
         setmsg("A patch goes by deleting its file in the File Browser (F3).", HCT_MUTED);
         return 0;
     }
-    if (g_ov.cur == 0 || hc_cfgov_on_safe() || hc_cfgov_on_defaults()) {
+    if (g_ov.cur == 0 || hc_cfgov_on_safe() || hc_cfgov_on_defaults() || hc_cfgov_on_take()) {
         setmsg(g_ov.cur == 0 ? (g_ov.fw ? "\"" FW_ROW0 "\" is not a config." : "\"No config\" is not a config.")
-                             : hc_cfgov_on_safe() ? "\"Boot safe graphics mode\" is not a config." : "\"Start with default settings\" is not a config.", HCT_MUTED);
+                             : hc_cfgov_on_safe() ? "\"Boot safe graphics mode\" is not a config." : hc_cfgov_on_take() ? "\"" TAKE_ROW "\" is not a config." : "\"Start with default settings\" is not a config.", HCT_MUTED);
         return 0;
     }
     if (!g_ov.ask) {
@@ -440,7 +602,7 @@ int hc_cfgov_delete(void)
 bool hc_cfgov_rename(const char *to)
 {
     hc_cfgov_disarm();
-    if (g_ov.cur == 0 || hc_cfgov_on_safe() || hc_cfgov_on_defaults() || hc_cfgov_on_patch()) {
+    if (g_ov.cur == 0 || hc_cfgov_on_safe() || hc_cfgov_on_defaults() || hc_cfgov_on_take() || hc_cfgov_on_patch()) {
         return false;
     }
     int k = g_ov.cur - 1;
@@ -572,6 +734,8 @@ void hc_cfgov_pick(HcWifiPick *p)
             snprintf(it.a, sizeof(it.a), "%s", g_ov.fw ? FW_ROW0 : "No config");    // T304 (R6): a firmware file starts with the settings it had when it last ran
         } else if (r == defaults_row()) {
             snprintf(it.a, sizeof(it.a), "Start with default settings");          // T304 D3 (a stock firmware only)
+        } else if (r == take_row()) {
+            snprintf(it.a, sizeof(it.a), TAKE_ROW);                               // T382
         } else if (r == safe_row()) {
             snprintf(it.a, sizeof(it.a), "Boot safe graphics mode");
         } else if (r > g_ov.l.n) {                                                  // T271 D12, D14: a patch row, by its manifest's name and version

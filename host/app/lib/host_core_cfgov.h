@@ -5,6 +5,8 @@
 #ifndef HOST_HOSTCORE_CFGOV_H
 #define HOST_HOSTCORE_CFGOV_H
 
+#include "bootcfg.h"
+#include "cfw.h"
 #include "configlist.h"
 #include "coremaint.h"
 #include "fileops.h"
@@ -27,8 +29,9 @@ struct HcCfgOv {
     uint8_t prow[HC_TXP_ROWS];                           // the patch's index in the registry
     bool pgrey[HC_TXP_ROWS];                             // D5: it no longer fits: greyed with its reason, neither starts nor is the default
     char pwhy[HC_TXP_ROWS][64];
+    int8_t src;                                          // T382: does another stock firmware of the boot menu have settings: -1 not looked yet (the cursor on the row looks), 0 no, 1 yes
     int cur;                                             // 0 = "No config" ("Start with its settings" for a firmware file, T304), 1..l.n = config cur-1, then the np patches, then (not for a foreign firmware) "Boot safe graphics mode" (T224 D1),
-                                                         // then (a stock firmware only) "Start with default settings" (T304 D3)
+                                                         // then (a stock firmware only) "Take over settings from ..." (T382) and "Start with default settings" (T304 D3)
     int top;                                             // first visible row
     int ask;                                             // 1: delete is armed (the second DEL deletes)
     char msg[96];
@@ -63,6 +66,35 @@ void hc_cfgov_say(const char *msg, int tone);            // the overlay's messag
 bool hc_cfgov_patch_grey(void);                          // ... and it does not fit the entry's firmware any more
 bool hc_cfgov_on_safe(void);                             // T224 D1: the cursor is on the row "Boot safe graphics mode"
 bool hc_cfgov_on_defaults(void);                         // T304 D3: the cursor is on the row "Start with default settings" (a stock firmware only)
+// ---- T382: the settings of another stock firmware copied into this one -------------------------------------------------------------------------------------------------
+// The board's side (cfgseesaw.h cs_board_has, cs_board_take); a bench gives its own, null: no firmware has settings.
+struct HcTakeIo {
+    void (*has)(const char *const *path, int n, bool *has);
+    bool (*take)(const char *src, const char *dst, const char **why);
+};
+void hc_cfgov_take_io(const HcTakeIo *io);
+struct HcTakeFw {
+    char path[BOOT_PATH_MAX + 1];
+    char name[BOOT_NAME_MAX + 1];                        // the entry's name in the boot menu
+    char ver[24];                                        // "" = not said
+    CfwInfo ci;                                          // what the file says of itself; self_name "" = nothing
+    char label[40];                                      // the row of the list: name and version, each row its own
+};
+bool hc_cfgov_on_take(void);                             // the cursor is on the row "Take over settings from ..."
+bool hc_cfgov_take_ready(void);                          // RETURN on that row: another firmware has settings; else the message line says that none has
+int hc_cfgov_take_paths(HcTakeFw *out, int max);         // the boot menu's other firmwares with settings: path and name only, no firmware file is read
+bool hc_cfgov_take_read(HcTakeFw *f);                    // reads one file's version (half a megabyte); false: the file is there and is no stock firmware (it has no place in the list)
+void hc_cfgov_take_labels(HcTakeFw *f, int n);
+// The question, `n` lines of at most HC_PAGE_LINES with their tones, unbroken; the last ones are the warnings (S5)
+struct HcTakeAsk {
+    char line[5][124];
+    uint8_t tone[5];
+    int n;
+};
+void hc_cfgov_take_target(HcTakeFw *f);                  // the overlay's own firmware
+void hc_cfgov_take_ask(const HcTakeFw &src, const HcTakeFw &dst, HcTakeAsk *a);
+bool hc_cfgov_take(const HcTakeFw &src);                 // copies; the message line says what happened
+
 // D: the config under the cursor becomes the default of the entry (again: no default); on "No config": no default. HCR_*-like: true when changed.
 bool hc_cfgov_default(void);
 // DEL: the first call arms, the second deletes the config under the cursor. Returns 1 armed, 2 deleted, 0 nothing (No config, or it failed: msg says why).

@@ -160,7 +160,8 @@ function selectRow(kind, id, extra) {                               // a click o
   return board(extra)
 }
 // The dialogs of the board in the page's look: its pages (with progress), its text entry, its pick list. Either side answers; the first answer closes both (the board's state is what is drawn).
-const SPECIAL_ROW = /^(No config|Boot safe graphics mode|Start with default settings|Start with its settings)$/
+const SPECIAL_ROW = /^(No config|Boot safe graphics mode|Start with default settings|Start with its settings|Take over settings from \.\.\.)$/
+const TAKE_ROW = 'Take over settings from ...'                                                                     // T382: the one row of a config list that opens a list and starts nothing
 let bd, bdSig = ''
 let typing = false, sendBusy = false, ownVal
 const sentTexts = new Set()                                          // what this page sent into the field since the dialog opened: the board's echo of an older one is not news
@@ -197,7 +198,7 @@ function boardDialog() {
   if (m.kind === 'pick') h += (b.items || []).map(i => {
     const special = SPECIAL_ROW.test(i.title) || /patch/i.test(i.badge || '') || (i.badge && i.badge !== 'auto'), cfgRow = m.cfg && !special && !/^(No config)$/.test(i.title)
     const tools = !m.cfg ? btn('bpick', i.focused ? 'Chosen' : 'Choose', i.id, i.focused ? 'primary' : 'start')
-      : btn('bpick', '▶ Start', i.id, 'start') + (cfgRow ? btn('bcfg', i.badge === 'auto' ? 'Clear auto' : 'Make auto', i.id + '\na', 'start') + btn('bcfg', 'Rename', i.id + '\nr', 'start') + btn('bcfg', i.focused && m.armed ? 'Delete: press again' : 'Delete', i.id + '\ndel', 'start warn') + btn('bcfgset', 'Settings', i.title, 'start') : '')
+      : btn('bpick', i.title === TAKE_ROW ? 'Choose' : '▶ Start', i.id, 'start') + (cfgRow ? btn('bcfg', i.badge === 'auto' ? 'Clear auto' : 'Make auto', i.id + '\na', 'start') + btn('bcfg', 'Rename', i.id + '\nr', 'start') + btn('bcfg', i.focused && m.armed ? 'Delete: press again' : 'Delete', i.id + '\ndel', 'start warn') + btn('bcfgset', 'Settings', i.title, 'start') : '')
     return `<div class="row ovr ${i.focused ? 'selected' : ''}" data-pickrow="${esc(i.id)}" data-pickgo="${m.cfg ? '' : '1'}"><span class="nm">${esc(i.title)}${i.badge ? ` <small>${esc(i.badge)}</small>` : ''}</span><div class="tools">${tools}</div></div>`
   }).join('') + (m.cfg ? `<div class="row ovr"><span class="nm">Saved settings of the core</span><div class="tools">${btn('bcfgset', 'Settings', '', 'start')}${btn('bnewcfg', 'New config', '', 'start')}</div></div>` : '')
   if (m.hint) h += `<p class="meta">${esc(m.hint)}</p>`
@@ -456,7 +457,7 @@ async function action(a, n, el) {
     case 'bovstep': { const [i, k] = n.split('\n'); return boardRow(+i, false).then(on => on && board({ do: 'key', key: k })) }
     case 'bovrow': case 'bovsel': return boardRow(+n, a === 'bovrow')                  // a row of an overlay: the board's own cursor keys to it (it skips headings by itself), then for Go its RETURN
     case 'bback': return board({ do: 'back' })
-    case 'bpick': { const r = board({ do: 'activate', item: n }); if (net.snap?.modal?.cfg) r.then(ok => { if (ok) starting(entry(S.cfgId)?.name || '') }); return r }          // in the config list a pick is a start: the host is about to leave
+    case 'bpick': { const r = board({ do: 'activate', item: n }); if (net.snap?.modal?.cfg && net.snap.items?.find(i => i.id === n)?.title !== TAKE_ROW) r.then(ok => { if (ok) starting(entry(S.cfgId)?.name || '') }); return r }          // in the config list a pick is a start: the host is about to leave
     case 'dlkey': return board({ do: 'key', key: n })
     case 'more': return more()
     case 'mkdir': return act('web.fs.mkdir', { path: net.snap?.path || S.path || '/' })           // the board opens its text entry for the name

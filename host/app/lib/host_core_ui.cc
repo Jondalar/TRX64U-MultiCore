@@ -1085,7 +1085,7 @@ void hc_ui_cfgov_draw(bool fresh)
         HcWifiPick p;
         hc_cfgov_pick(&p);
         static char cfoot[320];                                                              // T296: more rows than the overlay shows: its paging keys
-        const char *cbase = hc_foot(hc_cfgov().cur == 0 || hc_cfgov_on_safe() || hc_cfgov_on_defaults() || hc_cfgov_patch_grey() ? HCF_CFG_PLAIN
+        const char *cbase = hc_foot(hc_cfgov_on_take() ? HCF_CFG_TAKE : hc_cfgov().cur == 0 || hc_cfgov_on_safe() || hc_cfgov_on_defaults() || hc_cfgov_patch_grey() ? HCF_CFG_PLAIN
                                                                                                                   : (hc_cfgov_on_patch() ? HCF_CFG_PATCH : HCF_CFG));
         p.keys = hc_cfgov_paged() ? hc_foot_page(cfoot, sizeof(cfoot), cbase, HCX_CFG) : cbase;       // T271: a patch row has no rename, no delete; a greyed one cannot be the auto config either
         g_env.wifi->draw_pick(g_env.wifi->ctx, p, fresh);
@@ -1163,11 +1163,18 @@ bool cfgov_input(int act, HcUiResult *res)
         }
         break;
     case HCA_CONFIG_RENAME:
-        if (hc_cfgov().cur > 0 && !hc_cfgov_on_safe() && !hc_cfgov_on_defaults() && !hc_cfgov_on_patch()) {
+        if (hc_cfgov().cur > 0 && !hc_cfgov_on_safe() && !hc_cfgov_on_defaults() && !hc_cfgov_on_take() && !hc_cfgov_on_patch()) {
             g_env.flow(g_env.ctx, HUF_CFGRENAME, "", -2);
         }
         return true;
     case HCA_CONFIG_START: {
+        if (hc_cfgov_on_take()) {                     // T382: no start: the list of the other firmwares, over the overlay
+            if (hc_cfgov_take_ready()) {
+                g_env.flow(g_env.ctx, HUF_TAKE, "", 0);
+                return true;
+            }
+            break;
+        }
         char path[200], name[CONFIG_NAME_MAX + 1];
         const HcCfgOv &o = hc_cfgov();
         const int entry = o.entry;

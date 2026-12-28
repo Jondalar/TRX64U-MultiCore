@@ -92,9 +92,11 @@ static void defaults_row(Fake &fk)
         CHECK(hc_cfgov_open(stock, "Commodore 1.1.0", -1) && hc_cfgov().gideon);
         HcWifiPick p;
         hc_cfgov_pick(&p);
-        CHECK(p.n == 3 && !strcmp(p.item[0].a, "No config") && !strcmp(p.item[1].a, "Boot safe graphics mode") && !strcmp(p.item[2].a, "Start with default settings"));
+        CHECK(p.n == 4 && !strcmp(p.item[0].a, "No config") && !strcmp(p.item[1].a, "Boot safe graphics mode") && !strcmp(p.item[2].a, "Take over settings from ...") && !strcmp(p.item[3].a, "Start with default settings"));
         hc_cfgov_move(+1);
-        CHECK(hc_cfgov_on_safe() && !hc_cfgov_on_defaults());
+        CHECK(hc_cfgov_on_safe() && !hc_cfgov_on_defaults() && !hc_cfgov_on_take());
+        hc_cfgov_move(+1);
+        CHECK(hc_cfgov_on_take() && !hc_cfgov_on_safe() && !hc_cfgov_on_defaults() && !hc_cfgov_rename("x"));   // T382
         hc_cfgov_move(+1);
         CHECK(hc_cfgov_on_defaults() && !hc_cfgov_on_safe() && !hc_cfgov_cur_name()[0]);
         CHECK(!strcmp(hc_cfgov().msg, "The firmware starts with its own defaults; they become its settings."));
@@ -110,14 +112,16 @@ static void defaults_row(Fake &fk)
         HcWifiPick p;
         hc_cfgov_pick(&p);
         // R6 (coordinator): the first row of a firmware file starts it with the settings the seesaw keeps for it; it opens there with its note
-        CHECK(p.n == 2 && !strcmp(p.item[0].a, "Start with its settings") && !strcmp(p.item[1].a, "Start with default settings") && !strcmp(p.sub, "Firmware file"));
+        CHECK(p.n == 3 && !strcmp(p.item[0].a, "Start with its settings") && !strcmp(p.item[1].a, "Take over settings from ...") && !strcmp(p.item[2].a, "Start with default settings") && !strcmp(p.sub, "Firmware file"));
         CHECK(hc_cfgov().cur == 0 && !strcmp(hc_cfgov().msg, "The settings it had when it last ran (the first time: those in the flash)."));
         CHECK(hc_cfgov_delete() == 0 && !strcmp(hc_cfgov().msg, "\"Start with its settings\" is not a config."));
+        hc_cfgov_move(+1);
+        CHECK(hc_cfgov_on_take());
         hc_cfgov_move(+1);
         CHECK(hc_cfgov_on_defaults() && !hc_cfgov_on_safe() && !hc_cfgov_cur_name()[0]);
         CHECK(!strcmp(hc_cfgov().msg, "The firmware starts with its own defaults; they become its settings."));
         hc_cfgov_move(+1);
-        CHECK(hc_cfgov_on_defaults() && hc_cfgov().cur == 1);           // the last row
+        CHECK(hc_cfgov_on_defaults() && hc_cfgov().cur == 2);           // the last row
         hc_cfgov_close();
     }
     for (const char *other : { "/SD/cores/large.cor", "/SD/cores/vic.cor" }) {
@@ -130,6 +134,87 @@ static void defaults_row(Fake &fk)
         CHECK(hc_cfgov_on_safe() && !hc_cfgov_on_defaults());
         hc_cfgov_close();
     }
+}
+
+// T382 S4, S5: the firmwares the row "Take over settings from ..." lists, their labels, and the question
+static std::set<std::string> g_has;
+static std::string g_took;
+static void t_has(const char *const *p, int n, bool *h) { for (int i = 0; i < n; i++) h[i] = g_has.count(p[i]) > 0; }
+static bool t_take(const char *s, const char *d, const char **why) { *why = "The settings could not be written. The old ones stay."; g_took = std::string(s) + " > " + d; return g_took.find("bad") == std::string::npos; }
+static CfwInfo said(const char *maker, const char *ver)
+{
+    CfwInfo c;
+    memset(&c, 0, sizeof(c));
+    if (ver[0]) {
+        snprintf(c.self_ver, sizeof(c.self_ver), "%s", ver);
+        snprintf(c.self_name, sizeof(c.self_name), "%s %s", maker, ver);
+    }
+    return c;
+}
+static void take_over()
+{
+    static const HcTakeIo io = { t_has, t_take };
+    hc_cfgov_take_io(&io);
+    hc_cfg_reset("default=0\ncore=/SD/cores/vic.cor|VIC||0\ncore=/Usb0/fw/c64u-1.2.1.ue2|Commodore 1.2.1||0\ncore=/SD/cores/large_backup.cor|My old one||0\ncore=/SD/fw/gone.cfw|Gone 3.15||0\n"
+                 "core=/SD/cores/LARGE_backup.cor|Twice||0\ncore=/SD/cores/large.cor|Ours||0\n");
+    const auto on_row = [] {
+        CHECK(hc_cfgov_open("/Usb0/fw/c64u-1.2.1.ue2", "Commodore 1.2.1", 1));
+        hc_cfgov_move(+1);
+        CHECK(hc_cfgov_on_take());
+    };
+    // none has settings but the firmware itself: the row says so, RETURN does nothing
+    g_has = { "/Usb0/fw/c64u-1.2.1.ue2" };
+    on_row();
+    CHECK(!strcmp(hc_cfgov().msg, "No other stock firmware in the boot menu has settings yet.") && !hc_cfgov_take_ready());
+    CHECK(hc_cfgov_delete() == 0 && !strcmp(hc_cfgov().msg, "\"Take over settings from ...\" is not a config."));
+    hc_cfgov_close();
+    // every other one that has: not itself, not twice; one whose file cannot be read (its medium is out) stays, without a version; a core that is no stock firmware goes
+    g_has = { "/Usb0/fw/c64u-1.2.1.ue2", "/SD/cores/large_backup.cor", "/SD/cores/LARGE_backup.cor", "/SD/fw/gone.cfw", "/SD/cores/large.cor" };
+    on_row();
+    CHECK(!strcmp(hc_cfgov().msg, "Copies the settings of another stock firmware into this one, once.") && hc_cfgov_take_ready());
+    static HcTakeFw f[8], d;
+    CHECK(hc_cfgov_take_paths(f, 8) == 3 && !strcmp(f[0].name, "My old one") && !strcmp(f[1].name, "Gone 3.15") && !strcmp(f[2].name, "Ours"));
+    CHECK(hc_cfgov_take_read(&f[0]) && hc_cfgov_take_read(&f[1]) && !hc_cfgov_take_read(&f[2]) && !strcmp(f[0].ver, "0.3.0") && !f[1].ver[0]);
+    hc_cfgov_take_labels(f, 2);
+    CHECK(!strcmp(f[0].label, "My old one 0.3.0") && !strcmp(f[1].label, "Gone 3.15"));
+    // a long name keeps its version; two that read the same show their files
+    snprintf(f[0].name, sizeof(f[0].name), "%s", "A name of forty-seven characters is the longest");
+    snprintf(f[0].ver, sizeof(f[0].ver), "1.1.0");
+    snprintf(f[1].name, sizeof(f[1].name), "Firmware");
+    f[2] = f[1];
+    snprintf(f[1].ver, sizeof(f[1].ver), "1.1.0");
+    snprintf(f[2].ver, sizeof(f[2].ver), "1.1.0");
+    snprintf(f[2].path, sizeof(f[2].path), "/Usb0/a folder with a long name/gone.cfw");
+    hc_cfgov_take_labels(f, 3);
+    CHECK(strlen(f[0].label) == 39 && strstr(f[0].label, " 1.1.0") && !strcmp(f[1].label, "1.1.0  /SD/fw/gone.cfw") && !strcmp(f[2].label, "1.1.0  ...der with a long name/gone.cfw"));
+    // S5: the question names both; it warns for an older version of the same maker and for the other board, and says nothing it cannot tell
+    HcTakeAsk a;
+    const auto ask = [&](const char *sm, const char *sv, const char *dm, const char *dv) {
+        memset(&f[0], 0, sizeof(f[0]));
+        memset(&d, 0, sizeof(d));
+        snprintf(f[0].name, sizeof(f[0].name), "Source");
+        snprintf(d.name, sizeof(d.name), "Target %s", dv);
+        f[0].ci = said(sm, sv);
+        d.ci = said(dm, dv);
+        snprintf(f[0].ver, sizeof(f[0].ver), "%s", sv);
+        snprintf(d.ver, sizeof(d.ver), "%s", dv);
+        hc_cfgov_take_ask(f[0], d, &a);
+        return std::string(a.n > 3 ? a.line[3] : "");
+    };
+    CHECK(ask("Commodore", "1.1.0", "Commodore", "1.2.1").empty());
+    CHECK(a.n == 3 && !strcmp(a.line[0], "From: Source 1.1.0") && !strcmp(a.line[1], "To: Target 1.2.1") && !strcmp(a.line[2], "Its own settings are replaced."));
+    CHECK(ask("Commodore", "1.2.1", "Commodore", "1.1.0") == "To an older version: some settings may not fit." && a.tone[3] == HCT_WARN);
+    CHECK(ask("Gideon", "3.14d", "Gideon", "3.14") == "To an older version: some settings may not fit." && ask("Gideon", "3.9", "Gideon", "3.15").empty());
+    CHECK(ask("Gideon", "3.15", "Commodore", "1.2.1") == "From U64 to C64U firmware: some settings may not fit." && ask("Commodore", "1.2.1", "Gideon", "3.15") == "From C64U to U64 firmware: some settings may not fit.");
+    CHECK(ask("", "", "Commodore", "1.2.1").empty() && ask("Firmware", "4.0", "Commodore", "1.2.1").empty() && ask("TRX64 Ultimate", "0.3.1", "Gideon", "3.15").empty());
+    CHECK(ask("Gideon", "3.15-rc1", "Gideon", "3.15").empty() && ask("Gideon", "3.15", "Gideon", "3.15").empty());
+    // the copy: the message line says what happened
+    snprintf(f[0].path, sizeof(f[0].path), "/SD/fw/gone.cfw");
+    CHECK(hc_cfgov_take(f[0]) && g_took == "/SD/fw/gone.cfw > /Usb0/fw/c64u-1.2.1.ue2" && !strcmp(hc_cfgov().msg, "Settings of Source 3.15 taken over. In use from the next start."));
+    snprintf(f[0].path, sizeof(f[0].path), "/SD/fw/bad.cfw");
+    CHECK(!hc_cfgov_take(f[0]) && !strcmp(hc_cfgov().msg, "The settings could not be written. The old ones stay.") && hc_cfgov().msgtone == HCT_BAD);
+    hc_cfgov_close();
+    hc_cfgov_take_io(0);
 }
 
 int main(int argc, char **argv)
@@ -269,6 +354,7 @@ int main(int argc, char **argv)
     CHECK(hc_cfgov_count("/SD/cores/big.cor") == CONFIGS_MAX);
     if (argc > 1) {
         defaults_row(fk);
+        take_over();
     } else {                                                             // the S4 rows read the .cor files run.sh makes: run bare, they fail and say so (never skipped)
         g_fail++;
         printf("  FAIL test_cfgov: the S4 rows (T304) need the scratch folder of tests/hostapp/run.sh (large_backup.cor, large_foreign.cor, large.cor) as the first argument\n");

@@ -2,6 +2,7 @@
 // flash with erase semantics (the 16 MiB chip, the config sectors at 0xFE8000) and a RAM disk; both lose their power at a chosen operation (S6). Every scenario starts
 // cores the way the start sequence does: cs_switch with the core's path, whether it is a stock firmware (a stock .cor, and every .cfw/.ue2: D4), and D3's flag.
 // The flash below the config sectors holds a canary: nothing of the seesaw may touch it (S2, S4, S6).
+// T382 (docs/specs/T382-take-over-firmware-settings.md), over the same models: the settings of one firmware copied into another, S1-S3 and S6.
 //   test_cfgseesaw
 #include "cfgseesaw.h"
 #include "flash.h"
@@ -220,6 +221,142 @@ static int cut_switch(const char *last, const char *next, int seed)
     }
     CHECK(completed && cuts > 100);
     return cuts;
+}
+
+// ---- T382: the settings of one stock firmware copied into another ---------------------------------------------------------------------------------------------------------
+static CsTake take(Board &b, const char *src, const char *dst)
+{
+    static CsBuf buf;
+    return cs_take_over(&b.f, &b.fs, src, dst, &buf);
+}
+static bool has(Board &b, const char *p) { return cs_has(&b.fs, rec(b).c_str(), p); }
+
+// T382 S6: `last` ran last ("" none) and left `sess` in the store; the settings of A are taken over into B with the power cut at every operation. B's next start then has its old settings
+// (its session when it ran last, else its file) or A's, whole; A's own are what they were.
+static int cut_take(const char *last, int seed)
+{
+    const Bytes a0 = pat(seed), b0 = pat(seed + 1), sess = pat(seed + 2);
+    const Bytes a_now = !strcmp(last, A) ? sess : a0, b_old = !strcmp(last, B) ? sess : b0;
+    int cuts = 0, was_old = 0;
+    for (int64_t k = 0; k < 400; k++) {
+        Board b;
+        put_file(b, A, a0);
+        put_file(b, B, b0);
+        CHECK(cs_rec_save(&b.fs, last));
+        b.f.put_store(sess);
+        pw.cut_at = k;
+        pw.ops = 0;
+        pw.dead = false;
+        const CsTake r = take(b, A, B);
+        const bool cut = pw.dead;
+        pw.on();
+        cuts += cut;
+        CHECK(b.f.store() == sess);                               // the copy itself never writes the store
+        CHECK(sw(b, B, true) && rec(b) == B);
+        const Bytes now = b.f.store();
+        CHECK(now == a_now || now == b_old);
+        CHECK(cut || (r == CST_OK && now == a_now));
+        was_old += now == b_old;
+        CHECK(sw(b, A, true) && b.f.store() == a_now && b.f.canary_ok());
+        if (!cut) {
+            break;
+        }
+    }
+    CHECK(cuts > 25 && was_old > 0 && was_old <= cuts);
+    return cuts;
+}
+
+static void take_over()
+{
+    // S1: 1.1.0's settings (a .ue2) into 1.2.1 (a .cor), a third firmware ran last: 1.2.1 starts with them, and a change in one does not reach the other
+    {
+        Board b;
+        const Bytes g0 = pat(110), a0 = pat(111), c0 = pat(112);
+        put_file(b, G, g0);
+        put_file(b, A, a0);
+        CHECK(cs_rec_save(&b.fs, C));
+        b.f.put_store(c0);
+        CHECK(has(b, G) && has(b, A) && has(b, C) && !has(b, F) && !has(b, V));
+        CHECK(take(b, G, A) == CST_OK && file_of(b, A) == g0 && file_of(b, G) == g0 && rec(b) == C && b.f.store() == c0);
+        CHECK(sw(b, A, true) && b.f.store() == g0 && file_of(b, C) == c0);
+        Bytes a1 = g0;
+        a1[9] ^= 1;
+        b.f.put_store(a1);
+        CHECK(sw(b, G, true) && b.f.store() == g0 && file_of(b, A) == a1);
+        CHECK(sw(b, A, true) && b.f.store() == a1 && file_of(b, G) == g0);
+        // a firmware that never had settings gets them, too
+        CHECK(take(b, G, F) == CST_OK && has(b, F) && file_of(b, F) == g0);
+        printf("PASS T382 S1: the settings of %s are those of %s at its next start; each keeps its own afterwards\n", G, A);
+    }
+    // S2: 1.1.0 ran last and changed a setting: the store counts, not its file; also with its medium out
+    for (bool out : { false, true }) {
+        Board b;
+        const Bytes g0 = pat(120), g1 = pat(121);
+        put_file(b, G, g0);
+        CHECK(cs_rec_save(&b.fs, G));
+        b.f.put_store(g1);
+        if (out) {
+            b.fs.files.erase(G);
+            b.fs.files.erase("/SD/fw/c64u-1.1.0.ue2.settings.bin");
+        }
+        CHECK(has(b, G) && take(b, G, C) == CST_OK && file_of(b, C) == g1 && rec(b) == G);
+        CHECK(sw(b, C, true) && b.f.store() == g1);
+        printf("PASS T382 S2: the source ran last: its store is taken, not its older file%s\n", out ? " (its medium is out)" : "");
+    }
+    // S3: 1.2.1 ran last: its next start has 1.1.0's settings, its store is not saved over them; the same when another core starts in between
+    for (bool between : { false, true }) {
+        Board b;
+        const Bytes g0 = pat(130), a1 = pat(131);
+        put_file(b, G, g0);
+        CHECK(cs_rec_save(&b.fs, A));
+        b.f.put_store(a1);
+        CHECK(take(b, G, A) == CST_OK && rec(b).empty());
+        CHECK(!between || sw(b, V, false));
+        CHECK(sw(b, A, true) && b.f.store() == g0 && file_of(b, A) == g0 && rec(b) == A);
+        printf("PASS T382 S3: the target ran last: its next start has the new settings%s\n", between ? ", another core in between" : "");
+    }
+    // refused: the target's medium is out, the source has none (or its medium is out), a file of the wrong size, the same firmware; the record that cannot go: nothing changes for the person
+    {
+        Board b;
+        const Bytes g0 = pat(140), a0 = pat(141), a1 = pat(142);
+        put_file(b, G, g0);
+        put_file(b, A, a0);
+        put_file(b, F, Bytes(100, 1));
+        const int m = b.fs.mutations;
+        CHECK(!has(b, F) && take(b, F, A) == CST_NO_SOURCE && take(b, C, A) == CST_NO_SOURCE && take(b, A, A) == CST_NO_SOURCE);
+        b.fs.files.erase(B);
+        CHECK(take(b, G, B) == CST_NO_TARGET && b.fs.mutations == m && file_of(b, A) == a0);
+        CHECK(cs_rec_save(&b.fs, A));
+        b.f.put_store(a1);
+        b.fs.fail_remove = CS_REC_PATH;
+        CHECK(take(b, G, A) == CST_RECORD);
+        b.fs.fail_remove.clear();
+        CHECK(sw(b, A, true) && b.f.store() == a1 && file_of(b, A) == a1);
+        char p[300];
+        cs_file_path(A, p, sizeof(p));
+        b.fs.fail_remove = p;                                     // a write-protected medium
+        CHECK(take(b, G, A) == CST_NOT_WRITTEN && rec(b) == A && file_of(b, A) == a1);
+        printf("PASS T382: no target, no source, a file that cannot be written, a record that cannot go: the old settings stay\n");
+    }
+    // S6
+    for (const char *last : { "", A, B }) {
+        const int cuts = cut_take(last, 150);
+        printf("PASS T382 S6: %d power cuts in a take-over, %s ran last: the old settings whole or the new ones\n", cuts, last[0] ? last : "none");
+    }
+    // S6: only a whole temporary file is left of the target's settings (a cut of an earlier save): a take-over that fails does not lose it
+    {
+        Board b;
+        const Bytes a0 = pat(160);
+        put_file(b, G, pat(161));
+        b.fs.files["/SD/cores/c64u-1.2.1/settings/flash_config.tmp"] = a0;
+        CHECK(has(b, A));
+        pw.cut_at = 3;                                            // the rename, the two folders, then the power goes
+        pw.ops = 0;
+        CHECK(take(b, G, A) == CST_NOT_WRITTEN && pw.dead);
+        pw.on();
+        CHECK(loaded(b, A) == a0);
+        printf("PASS T382 S6: settings that a cut left under the temporary name are kept\n");
+    }
 }
 
 int main()
@@ -479,6 +616,8 @@ int main()
         printf("PASS S6: a stock firmware after another with no sector to write (%s): the other's record goes first, a record that cannot go refuses the start\n",
                has_file ? "its file holds the store" : "no file");
     }
+
+    take_over();
 
     printf("%s: %d checks, %d failed\n", fails ? "FAIL" : "PASS", checks, fails);
     return fails ? 1 : 0;
