@@ -2545,7 +2545,8 @@ void RegClient::patch_row(RcRow &r, const RcEntry &e)
         snprintf(p, sizeof(p), "%s/%s.txp", dir, e.id);
         if (is_file(env_.fs(), p)) {
             r.flags |= RCF_INSTALLED;
-            snprintf(r.medium, sizeof(r.medium), "%.*s", (int)strcspn(dir + 1, "/"), dir + 1);
+            const char *sl = strchr(dir + 1, '/');
+            snprintf(r.medium, sizeof(r.medium), "%.*s", sl ? (int)(sl - dir - 1) : (int)strlen(dir + 1), dir + 1);
             if (!env_.txp_info(p, r.installed, sizeof(r.installed), bits)) {
                 r.installed[0] = 0;
                 bits[0] = 0;

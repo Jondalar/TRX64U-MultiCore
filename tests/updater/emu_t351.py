@@ -176,12 +176,14 @@ def page(text, keys="", pic="", ms=300000):
 RET, F1, RIGHT, DOWN, UP = "key return\n", "key f1\n", "key right\nwait 250\n", "key down\nwait 250\n", "key up\nwait 250\n"
 
 
-def pages(medium=None, power="", cores="", pic=True, go=RIGHT + RET):
+def pages(medium=None, folder="", power="", cores="", pic=True, go=RIGHT + RET):
     """The questions and the summary; medium None = it is not asked, cores None = the same. The value is what is pressed in front of RETURN."""
     n = (lambda x: x if pic else "")
     t = ""
     if medium is not None:
         t += page("Where to install?", medium + (png("1b_medium") if medium and pic else "") + RET, n("1_medium"))
+    if folder is not None:                                 # None: a medium without a serial number (T383 D8)
+        t += page("Which folder?", folder + RET, n("2_folder"))
     t += page("What starts at power-on?", power + RET, n("3_power"))
     if cores is not None:
         t += page("Copy the cores?", cores + RET, n("4_cores"))
@@ -209,12 +211,12 @@ def green(path):
     return best
 
 
-def host_apps(r, f, medium):
+def host_apps(r, f, medium, folder="MultiCore"):
     """T383: registry.u2a and netdrives.u2a in <cores>/apps, also without copied cores; in the flash only netdrives.u2a, for cores of an older SDK."""
     m = emu_check.Medium(medium)
     try:
         for n in ("registry.u2a", "netdrives.u2a"):
-            p = os.path.join(m.root, "MultiCore/cores/apps", n)
+            p = os.path.join(m.root, folder, "cores/apps", n)
             r.ok(os.path.isfile(p) and open(p, "rb").read() == open(os.path.join(A.pkg, n), "rb").read(), "%s is in the MultiCore folder" % n)
     finally:
         m.close()
@@ -275,11 +277,31 @@ def s3_other():
     r = Run("s3_other", "S3: F1 back through all the questions, then the other medium, the settings in the MultiCore folder, the boot menu at power-on, no cores")
     sd, usb = use(r, A.sd, "sd"), use(r, A.usb, "usb")
     names = os.listdir(os.path.join(A.w, "d_usb"))
-    fa = r.emu(nav(3, names, UPD) + page("Where to install?", RET) + page("What starts at power-on?", RET) + page("Copy the cores?", F1) +
-               page("What starts at power-on?", F1) + pages(medium=UP, power=DOWN, cores=DOWN) + page("Installed", "", "9_installed"), A.flash, sd=sd, usb=[usb])
-    r.check("installed", "--bit", A.pkg + "/c64_basic.bit", "--app", A.pkg + "/hostapp.app", "--medium", sd, "--medium", usb, "--cores-src", A.src, "--cores", "", "--settings", "multicore", "--direct", "0")
+    fa = r.emu(nav(3, names, UPD) + page("Where to install?", RET) + page("Which folder?", RET) + page("What starts at power-on?", RET) + page("Copy the cores?", F1) +
+               page("What starts at power-on?", F1) + page("Which folder?", F1) + page("Where to install?", UP + RET) +
+               page("Which folder?", DOWN + RET) + page("Name of the new folder", RET) + page("Type a name first.", F1) +              # an empty name, back to the list
+               page("Which folder?", DOWN + RET) + page("Name of the new folder", "".join("key %s\nwait 250\n" % c for c in "ultix") + "key slash\nwait 250\n" + png("2b_name") + "key del\nwait 250\n" + RET) +
+               page("What starts at power-on?", F1) + page("Which folder?", png("2c_back") + RET) + page("Name of the new folder", RET) +      # back: the typed name is still there
+               pages(folder=None, power=DOWN, cores=DOWN) + page("Installed", "", "9_installed"), A.flash, sd=sd, usb=[usb])
+    r.check("installed", "--bit", A.pkg + "/c64_basic.bit", "--app", A.pkg + "/hostapp.app", "--medium", sd, "--medium", usb, "--cores-src", A.src, "--cores", "", "--settings", "multicore", "--direct", "0", "--folder", "ulti")
     f = Fat(open(fa, "rb").read()[0x400000:0xFE8000])
-    host_apps(r, f, sd)
+    host_apps(r, f, sd, "ulti")
+    host(r, fa, sd, usb)
+    return r.done()
+
+
+def s3_folder():
+    r = Run("s3_folder", "T383 D8: a folder that is on the card already is chosen; its file stays, the host starts from it")
+    sd, usb = use(r, A.sd, "sd"), use(r, A.usb, "usb")
+    names = os.listdir(os.path.join(A.w, "d_usb"))
+    fa = r.emu(nav(3, names, UPD) + pages(medium=UP, folder=DOWN + DOWN + png("2b_games"), cores=DOWN) + page("Installed", "", "9_installed"), A.flash, sd=sd, usb=[usb])
+    r.check("installed", "--bit", A.pkg + "/c64_basic.bit", "--app", A.pkg + "/hostapp.app", "--medium", sd, "--medium", usb, "--cores-src", A.src, "--cores", "", "--folder", "GAMES")
+    m = emu_check.Medium(sd)
+    try:
+        r.ok(open(m.root + "/GAMES/README.TXT", "rb").read() == b"a card in use\n", "the file in the folder is as it was")
+        r.ok(not os.path.exists(m.root + "/MultiCore"), "no second folder MultiCore")
+    finally:
+        m.close()
     host(r, fa, sd, usb)
     return r.done()
 
@@ -302,6 +324,7 @@ def s1_long():
     sd, usb = use(r, A.sd3, "sd"), use(r, A.usb, "usb")
     names = os.listdir(os.path.join(A.w, "d_usb"))
     r.emu(nav(3, names, UPD) + page("Where to install?", UP + png("1b_medium") + RET, "1_medium") +
+          page("Which folder?", RET, "2_folder") +
           page("What starts at power-on?", RET, "3_power") + page("Copy the cores?", RET, "4_cores") + page("Ready to install", RIGHT + png("5b_ready") + RET, "5_ready") + page("Saving your firmware", "wait 3000\n" + png("6_saving")) +
           page("Copying the cores", "", "7_copying") + page("Installed", "", "9_installed"), A.flash, sd=sd, usb=[usb])
     vols = emu_check.Medium(sd)
@@ -320,7 +343,7 @@ def s1_other():
     for tag, files in (("_some", {"nes.cor": core("nes", 1), "snes.cor": core("snes", 2, **far)}), ("_all", {"nes.cor": core("nes", 1, **far)})):
         files[UPD] = os.path.join(A.pkgs, "rel.ue2")
         usb = image("other" + tag, fill("other" + tag, files), "128M", "5C5C0B0%d" % len(files))
-        fa = r.emu(nav(3, list(files), UPD) + page("What starts at power-on?", RET) +
+        fa = r.emu(nav(3, list(files), UPD) + page("Which folder?", RET) + page("What starts at power-on?", RET) +
                    (page("Not copied, for another FPGA: 1", RET, "4_cores_some") if tag == "_some" else page("another board. This is an XC7A50T.", RIGHT + RET, "4_cores_all")) +
                    page("1 core, " if tag == "_some" else "none", RET, "5_ready" + tag) + page("Cancelled", "", "", 20000), A.flash, usb=[usb], tag=tag)
         r.ok(sha(fa) == sha(A.flash), "%s: the flash is byte-equal to before" % tag[1:])
@@ -548,7 +571,7 @@ def s12(kind):
     names = os.listdir(os.path.join(A.w, "d_usb"))
     k = (lambda x: "usbkey %s\nwait 300\n" % x) if kind == "usbkey" else (lambda x: "joy 2 %s\nwait 300\n" % ("fire" if x == "return" else x))
     ret = k("return")
-    r.emu(nav(3, names, UPD) + page("Where to install?", k("up") + k("down") + ret, "1_medium") + page("What starts at power-on?", k("down") + ret) +
+    r.emu(nav(3, names, UPD) + page("Where to install?", k("up") + k("down") + ret, "1_medium") + page("Which folder?", k("down") + k("up") + ret) + page("What starts at power-on?", k("down") + ret) +
           page("Copy the cores?", k("down") + ret) + page("Ready to install", k("right") + png("5_ready") + ret) + page("Installed", "", "9_installed"), A.flash, sd=sd, usb=[usb],
           extra=["--usb-keyboard"] if kind == "usbkey" else [])
     r.check("installed", "--bit", A.pkg + "/c64_basic.bit", "--app", A.pkg + "/hostapp.app", "--medium", usb, "--medium", sd, "--cores-src", A.src, "--cores", "", "--direct", "0", "--settings", "multicore")
@@ -556,7 +579,7 @@ def s12(kind):
 
 
 SCENARIOS = {
-    "s1_default": s1_default, "s1_long": s1_long, "s1_other": s1_other, "s2_host": s2_host, "s3_other": s3_other, "s4_cancel": s4_cancel, "s6_noroom": s6_noroom, "s6_unplug": s6_unplug, "s6_copy": s6_copy, "s7_start": s7_start,
+    "s1_default": s1_default, "s1_long": s1_long, "s1_other": s1_other, "s2_host": s2_host, "s3_other": s3_other, "s3_folder": s3_folder, "s4_cancel": s4_cancel, "s6_noroom": s6_noroom, "s6_unplug": s6_unplug, "s6_copy": s6_copy, "s7_start": s7_start,
     "s2_gpt": s2_gpt, "s6_gone": s6_gone, "s6_nomenu": s6_nomenu, "s6_norec": s6_norec, "s7_ours": s7_ours,
     "s7_control": s7_control, "s9_many": s9_many, "s10_update": s10_update, "s10_restore": s10_restore, "s12_usbkey": lambda: s12("usbkey"), "s12_joy": lambda: s12("joy"),
 }

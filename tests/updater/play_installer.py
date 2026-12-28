@@ -120,7 +120,7 @@ def play(kind):
             sys.exit("play_installer: '%s' failed:\n%s" % (k, a))
     print("Your turn: cursor keys and RETURN; ESC or F12 cancels.", flush=True)
     if QUIET:
-        for k in ('wait 600', 'key return', 'expect-c64 "What starts at power-on?" 9000', 'wait 600', 'key return', 'expect-c64 "Copy the cores?" 9000', 'wait 600',
+        for k in ('wait 600', 'key return', 'expect-c64 "Which folder?" 9000', 'wait 600', 'key return', 'expect-c64 "What starts at power-on?" 9000', 'wait 600', 'key return', 'expect-c64 "Copy the cores?" 9000', 'wait 600',
                   'key return', 'expect-c64 "Ready to install" 9000', 'wait 600', 'key right', 'wait 300', 'key return'):
             print(k, (e.ask(k) or "closed").rstrip().split("\n")[-1], flush=True)
     t0 = time.time()

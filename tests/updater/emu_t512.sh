@@ -43,7 +43,7 @@ printf 'wait 30000\nquit\n' > "$W/prep.ctl"
 { printf 'wait 20000\nbutton\nwait 2000\nkey return\nwait 2500\nkey down\nkey down\nkey down\nwait 500\nkey return\nwait 3000\nkey return\nwait 2500\n'
   for ((i = 0; i < nfiles; i++)); do echo "key down"; done
   printf 'wait 500\nkey return\nwait 3000\nkey return\n'
-  ik_medium -1 "$d/1_where.png"; ik_power; ik_cores; ik_go install        # the SD card, not the stick
+  ik_medium -1 "$d/1_where.png"; ik_folder; ik_power; ik_cores; ik_go install        # the SD card, not the stick
   printf 'expect-c64 "Records: " 600000\nc64screen\npng %s/2_source_records.png\n' "$d"      # the line ends the copy step
   printf 'expect-c64 "Installed" 600000\nwait 1500\npng %s/3_done.png\nquit\n' "$d"; } > "$d/run.ctl"
 ( cd "$U" && nice -n 15 "$BIN" run --board c64u --caps 24E40226 --headless --speed max --firmware "$v121" --roms "$U/firmware/1541ultimate/roms" --c64 trx64 \

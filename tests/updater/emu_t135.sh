@@ -84,7 +84,7 @@ corelist() { printf '%s' "$cores"; }
 # S10 + D8a: both media; the medium with the update file (the stick) is selected, the SD card is chosen
 cp "$W/sd_empty.img" "$W/s1_sd.img"
 run s1_install "$W/flash_vendor.bin" --usb-dir "$(stick all s1_install)" --usb-dir-work "$out/s1_install/usbwork" --sd "$W/s1_sd.img" < <(nav 3 2
-  ik_medium -1 @OUT@/01_medium.png; ik_power; ik_cores; ik_go install @OUT@/02_summary.png
+  ik_medium -1 @OUT@/01_medium.png; ik_folder; ik_power; ik_cores; ik_go install @OUT@/02_summary.png
   cat <<'EOF'
 expect-c64 "Copying the cores" 300000
 png @OUT@/03_copy.png
@@ -117,7 +117,7 @@ run s2_after_reboot "$out/s2_no_first/flash_after.bin" < <(printf 'wait 20000\nb
 
 # S11: RETURN on the summary: Cancel is selected
 cp "$W/sd_empty.img" "$W/s3_sd.img"
-run s3_cancel "$W/flash_vendor.bin" --usb-dir "$(stick all s3_cancel)" --usb-dir-work "$out/s3_cancel/usbwork" --sd "$W/s3_sd.img" < <(nav 3 2; ik_medium; ik_power; ik_cores; ik_cancel install; echo quit)
+run s3_cancel "$W/flash_vendor.bin" --usb-dir "$(stick all s3_cancel)" --usb-dir-work "$out/s3_cancel/usbwork" --sd "$W/s3_sd.img" < <(nav 3 2; ik_medium; ik_folder; ik_power; ik_cores; ik_cancel install; echo quit)
 check s3_cancel unchanged
 
 # a stick and no SD card: the medium is not asked
@@ -177,7 +177,7 @@ mkdir -p "$W/d_sd_keep/cores/dummy01/roms"; printf 'T240-KEEP' > "$W/d_sd_keep/c
 mkimg sd_keep "$W/d_sd_keep"
 cp "$W/sd_keep.img" "$W/s13_sd.img"
 t240_dir s13_t240_20 20 0
-run s13_t240_20 "$W/flash_vendor.bin" --usb-dir "$(stick s13_t240_20 s13_t240_20)" --usb-dir-work "$out/s13_t240_20/usbwork" --sd "$W/s13_sd.img" < <(nav 3 24; ik_medium -1; ik_power; ik_cores; ik_go install; printf 'expect-c64 "Installed" 500000\nwait 400\nc64screen\npng @OUT@/02_result.png\nquit\n')
+run s13_t240_20 "$W/flash_vendor.bin" --usb-dir "$(stick s13_t240_20 s13_t240_20)" --usb-dir-work "$out/s13_t240_20/usbwork" --sd "$W/s13_sd.img" < <(nav 3 24; ik_medium -1; ik_folder; ik_power; ik_cores; ik_go install; printf 'expect-c64 "Installed" 500000\nwait 400\nc64screen\npng @OUT@/02_result.png\nquit\n')
 check s13_t240_20 t240 --medium "$W/s13_sd.img" --medium "$(usbimg s13_t240_20)" --src "$GEN" --n-cor 20 --n-app 4 --expect-lines 21 --folders yes \
   --keep "dummy01/roms/keep.bin=T240-KEEP"
 

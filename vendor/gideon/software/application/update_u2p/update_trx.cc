@@ -155,7 +155,7 @@ static void page_cell(int x, int y, uint8_t code, uint8_t color)
 }
 
 // The steps of this run. A step that does not apply is off: it is not shown and not counted (D16).
-enum step { ST_MEDIUM, ST_SETTINGS, ST_POWER, ST_CORES, ST_READY, ST_SAVE, ST_COPY, ST_FLASH, ST_DONE, ST_N };
+enum step { ST_MEDIUM, ST_FOLDER, ST_SETTINGS, ST_POWER, ST_CORES, ST_READY, ST_SAVE, ST_COPY, ST_FLASH, ST_DONE, ST_N };
 static bool st_on[ST_N];
 static int bar_q;                                             // cells of the bar the questions have taken; the work takes the rest
 
@@ -2575,6 +2575,7 @@ static bool mount_flash_disk(void)
 }
 
 // ---- T351: what the questions decided (plan_setup), and the media they offered
+#define FOLDER_NAME_MAX 24                                    // T383 D8: with a longer one the paths of the boot menu (BOOT_PATH_MAX 95 in the host) have no room for the cores' names
 struct medium { SetVolume v; uint64_t free; };
 static medium med[8];
 static int med_n;
@@ -2582,7 +2583,7 @@ static struct {
     SetVolume v;                 // where MultiCore goes: a volume of a card or stick
     bool sd;
     char root[SETLOC_VOL_MAX + 2];                            // "/SD", "/USB0/Part1"
-    const char *folder;          // "/MultiCore", or "" for an installation that lies in the root already (T358 D12)
+    char folder[FOLDER_NAME_MAX + 2];                        // "/MultiCore" or the folder a person chose (T383 D8), "" for an installation that lies in the root already (T358 D12)
     char cores_dir[48];
     bool settings_in_mc, boot_menu, copy, have_cor;
     bool menu_failed;            // the boot menu could not be written and the person went on: the host starts with an empty menu
@@ -2618,6 +2619,10 @@ static int core_folders, core_folders_failed;   // T240 P3: core folders made or
 static void cfg_add(const char *name, const char *dir, const char *file, uint32_t size)
 {
     if (cfg_n >= BOOT_ENTRIES) {
+        cfg_dropped++;
+        return;
+    }
+    if (strlen(dir) + 1 + strlen(file) >= sizeof(cfg_ent[0].path)) {     // a cut path names no file: left out and counted
         cfg_dropped++;
         return;
     }
@@ -2899,6 +2904,175 @@ static bool medium_is_there(void)
 static uint64_t room_base(void) { return (uint64_t)backup_need() + (su.have_cor ? cplan.total : 0) + 65536; }
 
 // The files the copy step writes: the cores, the applications, the vendor .cfw files.
+// ---- T383 D8: the folder on the medium: MultiCore, a new one, or one that is there; one level below the root
+
+#define FOLDERS 64
+static struct folder_row { char name[FOLDER_NAME_MAX + 1]; bool cores; } fo[FOLDERS];     // the folders of the root that can be chosen, by name; not MultiCore, which has a row of its own
+static int fo_n, fo_more;                                     // fo_more: folders that did not fit into the list
+static bool fo_old, fo_main, fo_main_cores;                   // /cores in the root (T358 D12); /MultiCore is there; it holds cores
+static char fo_root[sizeof(su.root)];                         // the medium su.folder was preselected for
+
+static bool is_dir(const char *path)
+{
+    FileInfo info(INFO_SIZE);
+    return FileManager::getFileManager()->fstat(path, info) == FR_OK && (info.attrib & AM_DIR);
+}
+
+static bool has_cores(const char *root, const char *name)
+{
+    char p[sizeof(su.root) + FOLDER_NAME_MAX + 8];
+    snprintf(p, sizeof(p), "%s/%s/cores", root, name);
+    return is_dir(p);
+}
+
+static bool folder_name_ok(const char *name)
+{
+    char p[FOLDER_NAME_MAX + 2];
+    if (!name[0] || strlen(name) > FOLDER_NAME_MAX) {
+        return false;
+    }
+    for (const char *c = name; *c; c++) {
+        if (*c < 0x20 || *c > 0x7E || *c == '/') {            // what the screen of the installer cannot show or would make a second level
+            return false;
+        }
+    }
+    const int n = snprintf(p, sizeof(p), "/%s", name);
+    return setloc_folder_ok(p, n) == 0;
+}
+
+static void folders_look(const char *root)
+{
+    fo_n = fo_more = 0;
+    char p[sizeof(su.root) + 12];
+    snprintf(p, sizeof(p), "%s/cores", root);
+    fo_old = is_dir(p);
+    snprintf(p, sizeof(p), "%s/MultiCore", root);
+    fo_main = is_dir(p);
+    fo_main_cores = fo_main && has_cores(root, "MultiCore");
+    Path dir;
+    dir.cd(root);
+    IndexedList<FileInfo *> ents(16, NULL);
+    if (FileManager::getFileManager()->get_directory(&dir, ents, NULL) == FR_OK) {
+        for (int i = 0; i < ents.get_elements(); i++) {
+            const FileInfo *e = ents[i];
+            const char *n = e->lfname;
+            if (!(e->attrib & AM_DIR) || (e->attrib & (AM_HID | AM_SYS)) || n[0] == '.' || !strcasecmp(n, "MultiCore") || !strcasecmp(n, "cores") || !strcasecmp(n, "System Volume Information")) {
+                continue;
+            }
+            if (!folder_name_ok(n) || fo_n == FOLDERS) {
+                fo_more++;
+                continue;
+            }
+            int at = fo_n++;
+            while (at > 0 && strcasecmp(fo[at - 1].name, n) > 0) {
+                fo[at] = fo[at - 1];
+                at--;
+            }
+            snprintf(fo[at].name, sizeof(fo[at].name), "%s", n);
+        }
+    }
+    for (int i = 0; i < ents.get_elements(); i++) {
+        delete ents[i];
+    }
+    for (int i = 0; i < fo_n; i++) {
+        fo[i].cores = has_cores(root, fo[i].name);
+    }
+}
+
+// The name of a new folder, typed. 0 = su.folder is set, else ASK_BACK or -1. The keys are taken before the key map, which may make cursor keys of letters.
+static int ask_folder_name(void)
+{
+    static char name[FOLDER_NAME_MAX + 1];
+    int len = (int)strlen(name);
+    keys_forget();
+    pg_head(PG_WHITE, TX_H_FOLDER_NEW);
+    pg_text(3, PG_GREY, TX_FO_NAME_1);
+    pg_text(4, PG_GREY, TX_FO_NAME_2);
+    pg_foot(TX_FOOT_NAME, NULL);
+    for (;;) {
+        char t[FOLDER_NAME_MAX + 8];
+        snprintf(t, sizeof(t), "/%s%s", name, len < FOLDER_NAME_MAX ? "_" : "");
+        pg_text(0, PG_GREEN, t);
+        int c;
+        while ((c = user_interface->keyboard->getch()) <= 0) {
+            if (menu_button()) {
+                return -1;
+            }
+            pg_tick(now_ms());
+            wait_ms(20);
+        }
+        pg_text(6, PG_YELLOW, "");
+        if (c == KEY_BREAK || c == KEY_ESCAPE || c == KEY_MENU) {
+            return -1;
+        }
+        if (c == KEY_F1) {
+            return ASK_BACK;
+        }
+        if (c == KEY_BACK || c == KEY_DELETE) {
+            if (len) {
+                name[--len] = 0;
+            }
+        } else if (c == KEY_RETURN) {
+            char p[sizeof(su.root) + FOLDER_NAME_MAX + 2];
+            snprintf(p, sizeof(p), "%s/%s", su.root, name);
+            if (!len || !folder_name_ok(name) || !strcasecmp(name, "cores")) {
+                pg_text(6, PG_YELLOW, len ? TX_FO_BAD : TX_FO_EMPTY);
+            } else if (path_exists(p) && !is_dir(p)) {
+                pg_text(6, PG_YELLOW, TX_FO_FILE);
+            } else {                                          // a folder of that name is there already: it is that one
+                snprintf(su.folder, sizeof(su.folder), "/%s", name);
+                return 0;
+            }
+        } else if (c >= 0x20 && c <= 0x7E && len < FOLDER_NAME_MAX) {
+            if (strchr("/\\:*?\"<>|", c)) {
+                pg_text(6, PG_YELLOW, TX_FO_BAD);
+            } else {
+                name[len++] = (char)c;
+                name[len] = 0;
+            }
+        }
+    }
+}
+
+// 0 = su.folder is set, else ASK_BACK or -1
+static int ask_folder_page(void)
+{
+    static answer ans[FOLDERS + 3];
+    static char more[40];
+    for (;;) {
+        int n = 0, sel = -1;
+        const int r_old = fo_old ? n++ : -1, r_main = n++, r_new = n++, r_first = n;
+        if (fo_old) {
+            ans[r_old] = { TX_FO_ROOT, NULL, TX_FO_THERE };
+            sel = su.folder[0] ? sel : r_old;
+        }
+        ans[r_main] = { "MultiCore", NULL, fo_main_cores ? TX_FO_THERE : fo_main ? "" : TX_FO_NEW };
+        sel = !strcasecmp(su.folder, "/MultiCore") ? r_main : sel;
+        for (int i = 0; i < fo_n; i++) {
+            ans[n++] = { fo[i].name, NULL, fo[i].cores ? TX_FO_THERE : "" };
+            sel = su.folder[0] && !strcasecmp(su.folder + 1, fo[i].name) ? r_first + i : sel;
+        }
+        ans[r_new] = { TX_FO_OTHER, NULL, sel < 0 ? su.folder + 1 : "" };     // the name typed before, when a person comes back
+        snprintf(more, sizeof(more), TX_FO_MORE, fo_more);
+        const line t[] = { { PG_GREY, TX_FO_1 }, { PG_GREY, TX_FO_2 }, { PG_GREY, "" }, { PG_GREY, fo_n ? TX_FO_3 : "" }, { PG_GREY, fo_more ? more : "" } };
+        const int r = ask(PG_WHITE, TX_H_FOLDER, ans, n, sel < 0 ? r_new : sel, t, 5);
+        if (r < 0) {
+            return r;
+        }
+        if (r == r_new) {
+            const int k = ask_folder_name();
+            if (k == ASK_BACK) {
+                continue;
+            }
+            return k;
+        }
+        snprintf(su.folder, sizeof(su.folder), "%s%s", r == r_old ? "" : "/", r == r_old ? "" : r == r_main ? "MultiCore" : fo[r - r_first].name);
+        return 0;
+    }
+}
+
+static bool make_dir(const char *path);
+
 // T383 D3, D4: registry.u2a and netdrives.u2a into <cores>/apps (copy_one: compared, written, read back). The host finds them there through the settings pointer; without one (a medium without a serial
 // number) they go to the flash drive. netdrives.u2a goes there in any case: a core built with an SDK from before T383 looks for it there only.
 static bool put_reg(const char *cores, const bundle_file &b)
@@ -3052,6 +3226,8 @@ static bool plan_setup(Flash *fl)
     }
     st_on[ST_MEDIUM] = nf > 1;
     st_on[ST_SETTINGS] = false;
+    st_on[ST_FOLDER] = true;
+    fo_root[0] = 0;
     st_on[ST_POWER] = su.have_cor;
     st_on[ST_CORES] = st_on[ST_COPY] = su.files > 0;
     st_on[ST_READY] = st_on[ST_SAVE] = st_on[ST_FLASH] = st_on[ST_DONE] = true;
@@ -3059,6 +3235,7 @@ static bool plan_setup(Flash *fl)
     // F1: the question before this one that was asked; on the first one it leaves, like RUN/STOP
 #define GO_BACK(from) do { \
         if (from > ST_POWER && st_on[ST_POWER]) goto ask_power; \
+        if (from > ST_FOLDER && st_on[ST_FOLDER]) goto ask_folder; \
         if (from > ST_MEDIUM && st_on[ST_MEDIUM]) goto ask_medium; \
         back_on = false; \
         return false; \
@@ -3071,7 +3248,7 @@ ask_medium:
         static const line *per[8];
         for (int i = 0; i < nf; i++) {
             const medium &m = med[fit[i]];
-            char path[24], root[40], cores[40], sz[16];
+            char path[24], sz[16];
             snprintf(drive[i], sizeof(drive[i]), "/%s", m.v.name);
             snprintf(path, sizeof(path), "%s", m.v.name);
             if (char *cut = strchr(path, '/')) {
@@ -3091,12 +3268,9 @@ ask_medium:
             ans[i].left = label[i];
             ans[i].mid = drive[i];
             ans[i].right = free_text[i];
-            snprintf(root, sizeof(root), "%s/MultiCore", drive[i]);
-            snprintf(cores, sizeof(cores), "%s/cores", drive[i]);
-            const bool old_layout = !path_exists(root) && path_exists(cores);
             for (int r = 0; r < 6; r++) {
                 text[i][r].color = PG_GREY;
-                text[i][r].text = old_layout ? TX_MEDIUM_OLD[r] : TX_MEDIUM_NEW[r];
+                text[i][r].text = TX_MEDIUM_NEW[r];
             }
             per[i] = text[i];
         }
@@ -3111,13 +3285,34 @@ ask_medium:
     su.v = med[fit[sel]].v;
     su.sd = !strncasecmp(su.v.name, "sd", 2);
     snprintf(su.root, sizeof(su.root), "/%s", su.v.name);
-    // T358 D12: one folder on a new medium; a MultiCore that is in the root already stays there
-    snprintf(a, sizeof(a), "%s/MultiCore", su.root);
-    snprintf(b, sizeof(b), "%s/cores", su.root);
-    su.folder = (path_exists(a) || !path_exists(b)) ? "/MultiCore" : "";
+    // T383 D8: the folder on it, one level below the root; a medium without a serial number cannot be named by the pointer, the host looks for /MultiCore there
+    folders_look(su.root);
+    st_on[ST_FOLDER] = su.v.serial != 0;
+    if (strcmp(fo_root, su.root)) {                          // the first time on this medium: what is there already, else a new MultiCore
+        snprintf(fo_root, sizeof(fo_root), "%s", su.root);
+        snprintf(su.folder, sizeof(su.folder), "%s", fo_old && !fo_main ? "" : "/MultiCore");
+        for (int i = 0; i < fo_n && !fo_old && !fo_main; i++) {
+            if (fo[i].cores) {
+                snprintf(su.folder, sizeof(su.folder), "/%s", fo[i].name);
+                break;
+            }
+        }
+    }
+ask_folder:
+    if (st_on[ST_FOLDER]) {
+        go_step(ST_FOLDER);
+        const int r = ask_folder_page();
+        if (r == ASK_BACK) {
+            GO_BACK(ST_FOLDER);
+        }
+        if (r < 0) {
+            back_on = false;
+            return false;
+        }
+    }
     snprintf(su.cores_dir, sizeof(su.cores_dir), "%s%s/cores", su.root, su.folder);
 
-    // the medium's own name, for the settings question and the summary
+    // the medium's own name, for the summary
     char medium_name[16] = "";
     {
         char path[24];
@@ -3237,7 +3432,11 @@ ask_cores:
     pg_head(PG_WHITE, TX_H_READY);
     snprintf(a, sizeof(a), "%s (%s)", medium_name, su.root);
     pg_field(0, TX_MEDIUM, strlen(a) <= PG_W - 10 ? a : su.root);
-    pg_field(1, TX_SETTINGS_L, su.settings_in_mc ? TX_SET_FOLDER : TX_SET_FLASH ", " TX_SET_MACHINE);
+    if (su.settings_in_mc) {
+        pg_field(1, TX_FOLDER_L, su.folder[0] ? su.folder + 1 : TX_FO_ROOT);
+    } else {
+        pg_field(1, TX_SETTINGS_L, TX_SET_FLASH ", " TX_SET_MACHINE);
+    }
     pg_field(2, TX_POWERON, su.boot_menu ? TX_POWER_MENU : old_name);
     pg_field(3, TX_CORES, su.copy ? what : TX_NONE);
     pg_field(4, TX_BACKUP, TX_BACKUP_ALL);

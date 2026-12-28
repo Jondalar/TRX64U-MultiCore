@@ -55,7 +55,7 @@ static void texts(const char *const *t, int n, int row)
 
 int main()
 {
-    fits(TX_MEDIUM_NEW, 6); fits(TX_MEDIUM_OLD, 6); fits(TX_POWER, 6); fits(TX_FROM_MEM_OLD, 4); fits(TX_FROM_MEM_MC, 3);
+    fits(TX_MEDIUM_NEW, 6); fits(TX_POWER, 6); fits(TX_FROM_MEM_OLD, 4); fits(TX_FROM_MEM_MC, 3);
     pg_init(cell, "MultiCore 0.4.0");
     pg_frame();
 
@@ -63,6 +63,14 @@ int main()
     pg_answer(0, "SD card", "/SD", "3.2 GB free", false); pg_answer(1, "SanDisk Ultra", "/USB0", "7.9 GB free", true); pg_answer(2, "Kingston DT", "/USB1", "58 GB free", false);
     texts(TX_MEDIUM_NEW, 6, 4); pg_foot(TX_FOOT_BACK, NULL); page("1 where to install");
 
+
+    pg_step(2, 9); pg_bar(2, 35); pg_head(PG_WHITE, TX_H_FOLDER);
+    pg_answer(0, "MultiCore", NULL, TX_FO_NEW, true); pg_answer(1, TX_FO_OTHER, NULL, "", false); pg_answer(2, "C64 Stuff", NULL, "", false);
+    pg_text(4, PG_GREY, TX_FO_1); pg_text(5, PG_GREY, TX_FO_2); pg_text(7, PG_GREY, TX_FO_3); pg_foot(TX_FOOT_BACK, NULL); page("2 folder");
+
+    pg_step(2, 9); pg_head(PG_WHITE, TX_H_FOLDER_NEW);
+    pg_text(0, PG_GREEN, "/Ultimate_"); pg_text(3, PG_GREY, TX_FO_NAME_1); pg_text(4, PG_GREY, TX_FO_NAME_2); pg_text(6, PG_YELLOW, TX_FO_BAD);
+    pg_foot(TX_FOOT_NAME, NULL); page("2 new folder");
 
     pg_step(3, 9); pg_bar(3, 35); pg_head(PG_WHITE, TX_H_POWER);
     pg_answer(0, TX_POWER_OLD, NULL, "Commodore 1.2.1", true); pg_answer(1, TX_POWER_MENU, NULL, "MultiCore 0.4.0", false);
@@ -74,7 +82,7 @@ int main()
     pg_text(7, PG_GREY, "Not copied, for another FPGA: 2"); pg_text(9, PG_GREY, TX_F5_1); pg_text(10, PG_GREY, TX_F5_2); pg_foot(TX_FOOT_BACK, NULL); page("4 cores");
 
     pg_step(5, 9); pg_bar(5, 35); pg_head(PG_WHITE, TX_H_READY);
-    pg_field(0, TX_MEDIUM, "SanDisk Ultra (/USB0)"); pg_field(1, TX_SETTINGS_L, TX_SET_FOLDER); pg_field(2, TX_POWERON, "Commodore 1.2.1"); pg_field(3, TX_CORES, "22 cores, 77 MB");
+    pg_field(0, TX_MEDIUM, "SanDisk Ultra (/USB0)"); pg_field(1, TX_FOLDER_L, "MultiCore"); pg_field(2, TX_POWERON, "Commodore 1.2.1"); pg_field(3, TX_CORES, "22 cores, 77 MB");
     pg_field(4, TX_BACKUP, TX_BACKUP_ALL); pg_text(6, PG_GREY, TX_KEEP_FILE); pg_text(8, PG_YELLOW, TX_WARRANTY_1); pg_text(9, PG_YELLOW, TX_WARRANTY_2);
     static const char *const ans[2] = { TX_CANCEL, TX_INSTALL };
     pg_buttons(11, ans, 0); pg_foot(TX_FOOT_BACK, NULL); page("5 ready");

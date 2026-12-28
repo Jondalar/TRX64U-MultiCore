@@ -16,7 +16,25 @@
 #define TX_USB_STICK    "USB stick"
 #define TX_FREE         " free"
 static const char *const TX_MEDIUM_NEW[6] = { "Select a device/partition MultiCore", "will be installed to.", "", "Host, cores, configuration, roms", "and saves all go there. Existing", "files are not touched." };
-static const char *const TX_MEDIUM_OLD[6] = { "Its folder cores stays in use.", "", "Host, cores, configuration, roms", "and saves all go there. Existing", "files are not touched.", "" };
+
+// 2: the folder on the medium (T383 D8)
+#define TX_H_FOLDER     "Which folder?"
+#define TX_FO_ROOT      "No folder"                 // an installation from before the folder: /cores in the root
+#define TX_FO_THERE     "MultiCore is here"
+#define TX_FO_NEW       "new"
+#define TX_FO_OTHER     "New folder ..."
+#define TX_FO_1         "Everything of MultiCore goes into"
+#define TX_FO_2         "it. Existing files are not touched."
+#define TX_FO_3         "Your folders are further down."
+#define TX_FO_MORE      "Not listed: %d (long names)"
+#define TX_H_FOLDER_NEW "Name of the new folder"
+#define TX_FO_NAME_1    "At most 24 letters. It is made in"
+#define TX_FO_NAME_2    "the root of the medium."
+#define TX_FO_EMPTY     "Type a name first."
+#define TX_FO_BAD       "Not in a name: / \\ : * ? \" < > |"
+#define TX_FO_FILE      "A file has that name already."
+#define TX_FOOT_NAME    "DEL deletes   RETURN next   F1 back"
+#define TX_FOLDER_L     "Folder"
 
 // the place of the settings, a line of the summary (T383: not asked any more)
 #define TX_SET_FOLDER   "MultiCore folder"

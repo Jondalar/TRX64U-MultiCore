@@ -27,6 +27,7 @@ What lies outside the MultiCore folder today, read from the code on 2026-12-28:
 | S3 | P2 | An installation with its settings in the flash runs as before after the update. F8 `MultiCore folder` shows what still lies outside the folder and moves all of it in one go; menu, network, passwords and access key are as before; a power cut in between loses nothing | unit (the move of T358), emulator |
 | S4 | P3 | Patches, bug reports and `.txu` files go to `<folder>/patches`, `<folder>/report`, `<folder>/txu`; patches and `.txu` files at the old places are still found | unit, emulator |
 | S5 | P1 | A core built with an SDK from before this change still reaches its network drives | emulator with a released core |
+| S7 | D8 | Installer: a new folder is typed, or a folder on the medium is chosen; its files stay, the host starts from it, `F1` goes back and the name is kept | emulator `s3_other`, `s3_folder`, board |
 | S6 | P2 | The medium with the folder is missing at the start: the host starts, says so and writes nothing (T358 D13) | emulator |
 
 ## §3 Decisions
@@ -40,6 +41,9 @@ What lies outside the MultiCore folder today, read from the code on 2026-12-28:
 - **D6 (Alex, 2026-12-28).** In 0.4.0 ("Yes", to the question 0.4.0 or later, with 0.4.0 recommended).
 - **D7 (Alex, 2026-12-28, translated): "Yes, and then the "moving" just goes into the F8 page with everything one needs."** Nothing moves by itself at the first start. The page `MultiCore folder` (T358, F8 tab 3) gets the
   whole move: the settings from the flash, the programs, `patches`, `report` and `txu`, with what lies where, the room it needs and what happens to the old copies.
+- **D8 (Alex, 2026-12-28, translated): "In the installer it would be good to be able to make a folder too, on the target device, or to choose one. But I would be for at most 1 folder deep."** The page
+  `Which folder?` stands in the place of the settings question: `MultiCore` (preselected, or what is on the medium already), `New folder ...` with a typed name, and the folders in the root of the medium.
+  Session's own: names of at most 24 characters (a path in the boot menu holds 95), longer ones are counted and not listed; a medium without a volume serial number is not asked, the pointer cannot name it.
 
 Consequence to know: without the medium the host has no menu, no network settings and no passwords.
 

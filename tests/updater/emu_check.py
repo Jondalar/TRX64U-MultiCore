@@ -90,8 +90,11 @@ def menu_files(after, trees):
     return None, None
 
 
+FOLDER = "MultiCore"            # --folder: the one chosen in the installer (T383 D8)
+
+
 def cores_dirs(trees):
-    return [d for t in trees for d in (os.path.join(t, "MultiCore", "cores"), os.path.join(t, "cores")) if os.path.isdir(d)]
+    return [d for t in trees for d in (os.path.join(t, FOLDER, "cores"), os.path.join(t, "cores")) if os.path.isdir(d)]
 
 
 def main():
@@ -120,7 +123,10 @@ def main():
     ap.add_argument("--medium-cfg", default="trx/host.cfg", help="t358: where host.cfg lies on the first --medium (a folder of the pointer: TRX64/MultiCore/trx/host.cfg), looked for in every volume of it")
     ap.add_argument("--medium-wizard", choices=("none", "update", "absent"), help="t358: the same for /trx/host.cfg of the first --medium")
     ap.add_argument("--menu-only", action="store_true", help="t240: check only boot.cfg and the folders, not the copied files (the control updater copies fewer)")
+    ap.add_argument("--folder", default="MultiCore", help="the folder chosen in the installer (T383 D8)")
     a = ap.parse_args()
+    global FOLDER
+    FOLDER = a.folder
     before = open(os.path.join(a.run, "flash_before.bin"), "rb").read()
     after = open(os.path.join(a.run, "flash_after.bin"), "rb").read()
 
@@ -165,7 +171,7 @@ def main():
         if a.mode == "noboot":
             ok(flash_boot_cfg(after) is None, "no boot.cfg on the flash drive")
             for t in trees:
-                ok(not cores_dirs([t]) and not os.path.exists(os.path.join(t, "MultiCore")), "no cores folder on %s" % t)
+                ok(not cores_dirs([t]) and not os.path.exists(os.path.join(t, FOLDER)), "no cores folder on %s" % t)
         if a.mode in ("nobackup", "hasbackup"):
             # T135 B2: a backup of the flash (TRXBK*) is made over our own firmware when the updater runs on the machine, and not when a host started it
             found = sorted(os.path.join(r, n) for t in trees for r, _, fs in os.walk(t) for n in fs if n.upper().startswith("TRXBK"))
@@ -225,7 +231,7 @@ def main():
             holders = cores_dirs(trees)
             ok(len(holders) == 1, "exactly one medium holds a cores folder (%s)" % holders)
             cdir = holders[0]
-            ok(cdir.endswith("/MultiCore/cores") != a.root_layout, "it is %s" % ("the root layout's /cores" if a.root_layout else "/MultiCore/cores"))
+            ok(cdir.endswith("/" + FOLDER + "/cores") != a.root_layout, "it is %s" % ("the root layout's /cores" if a.root_layout else "/MultiCore/cores"))
             names = sorted(os.listdir(cdir))
             bks = [n for n in names if n.startswith("TRXBK")]
             want = sorted(["commodore-110.cor"] + [c for c in a.cores.split(",") if c])
@@ -256,7 +262,7 @@ def main():
                 ok(open(os.path.join(cdir, c), "rb").read() == open(os.path.join(a.cores_src, c), "rb").read(), "%s copied byte-equal" % c)
             p = pointer(after)
             print("    settings.ptr:", p)
-            ok(p.get("settings") == a.settings and p.get("folder", "") == ("" if a.root_layout else "/MultiCore"), "the settings pointer: settings=%s, the folder of the installation" % a.settings)
+            ok(p.get("settings") == a.settings and p.get("folder", "") == ("" if a.root_layout else "/" + FOLDER), "the settings pointer: settings=%s, the folder of the installation" % a.settings)
             boot, cfg = menu_files(after, trees)
             ok(boot is not None and cfg is not None, "boot.cfg and menu.cfg exist where the pointer says")
             if a.settings == "multicore":
