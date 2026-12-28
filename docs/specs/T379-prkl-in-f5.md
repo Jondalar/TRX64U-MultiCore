@@ -44,12 +44,12 @@
 - `firmware.json` with the bitstreams of Commodore 1.2.1 and Gideon 3.16. The two SHA-256 in prkl's `.txp` are those of Commodore 1.2.1 for the 50T and the 100T.
 - S4: `tests/hostapp/old_readers.sh`, `regclient.cc` of the tags v0.3.5 to v0.3.10 over the list with and without the key: 45 entries, 42 rows, 0 skipped, the same rows each time.
 - S1 to S3 and S6 on the host: `t379()` in `tests/hostapp/test_regclient.cc`, with one negative control (an unfit patch replaces a fitting one). S5: `tests/test_patch.py` in the registry.
-- 2026-12-28, GitHub, `tools/dev.sh test`: `apptests ok (tier fast)`, `test_regclient: 483 checks, 0 failed`, `control rc_patch_unfit_taken: fails as it must`. Three help texts of `host_core_dl.cc` were changed after
-  that run; the board build and the emulator pass below have them.
+- 2026-12-28, GitHub, `tools/dev.sh test`: `apptests ok (tier fast)`, `test_regclient: 483 checks, 0 failed`, `control rc_patch_unfit_taken: fails as it must`.
+  Run again on the final tree with the rebuilt web package: ok, and so is the board build (`riscv`).
 - 2026-12-28, emulator, `tests/hostapp/emu_t379.py` at 480p and 720p: `17 rows, 0 FAIL`. The board read a made-up registry over TLS from a server on the same machine, with a copy of `registry.u2a` whose addresses
   and one root certificate were replaced; F5 installed `1.2.1s2p9`, updated it with U to `1.2.1s2p24`, kept that when the list went on to `1.3.0s2p1`, and removed it; RIGHT in the boot menu listed the patch. The
   file on the card has the SHA-256 of the list. Repaired from the first pictures: at 480p the row cuts `1.2.1s2p24` to `1.2.1s...`, so the help line names the version.
-- Not done: a download of the real file by a board, a start of the installed patch from F5's copy, and the author's workflow on GitHub (nothing is public yet).
+- Not done: a look at the web page's patch rows in a browser, a download of the real file by a board, a start of the installed patch from F5's copy, and the author's workflow on GitHub (nothing is public yet).
 
 ## Open (Alex)
 
