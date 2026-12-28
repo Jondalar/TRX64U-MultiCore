@@ -19,6 +19,8 @@ struct Ram : FoFs, CmFs {
     std::map<std::string, Bytes> files;
     std::set<std::string> dirs;
     std::map<std::string, std::vector<CmReq> > needs;
+    std::map<std::string, std::vector<RomSum> > sums;                                 // T378: record 11 of a .cor
+    std::set<std::string> opened;                                                     // what was read
     struct H { std::string path; size_t pos; };
     void folder(const std::string &p) { for (size_t s = p.find('/', 1); ; s = p.find('/', s + 1)) { dirs.insert(p.substr(0, s)); if (s == std::string::npos) break; } }
     void put(const std::string &p, size_t n, int seed, int ver = 0, int rev = 0)
@@ -39,7 +41,7 @@ struct Ram : FoFs, CmFs {
     int dir_entries(const char *path) { if (silent.size() && silent.substr(0, silent.rfind('/')) == path) return -1; CmEntry e[200]; return list(path, e, 200); }
     bool free_bytes(const char *, uint64_t *b) { *b = 1ull << 30; return true; }
     bool same_volume(const char *, const char *) { return true; }
-    void *open_read(const char *p) { return files.count(p) ? new H{ p, 0 } : 0; }
+    void *open_read(const char *p) { opened.insert(p); return files.count(p) ? new H{ p, 0 } : 0; }
     void *open_write(const char *p) { files[p].clear(); return new H{ p, 0 }; }
     int read(void *hh, void *buf, uint32_t n)
     {
@@ -84,6 +86,24 @@ struct Ram : FoFs, CmFs {
         o->n = 0;
         for (auto &r : needs[p]) o->req[o->n++] = r;
         return true;
+    }
+    int core_sums(const char *p, RomSum *out, int max)
+    {
+        const std::vector<RomSum> &v = sums[p];
+        std::copy(v.begin(), v.end(), out);
+        return (int)v.size() <= max ? (int)v.size() : 0;
+    }
+    void list_dump(const std::string &cor, int rom, const std::string &file, const char *label)      // the file's own SHA-1 goes into the core's list
+    {
+        RomSum d;
+        Sha1 h;
+        memset(&d, 0, sizeof(d));
+        sha1_begin(&h);
+        sha1_add(&h, files[file].data(), (uint32_t)files[file].size());
+        sha1_end(&h, d.sha1);
+        d.rom = (uint8_t)rom;
+        snprintf(d.label, sizeof(d.label), "%s", label);
+        sums[cor].push_back(d);
     }
 };
 static Ram *g_ram;
@@ -186,6 +206,88 @@ int main()
     q.put("/SD/many/zz/kernal-a.bin", 8192, 3);
     p = plan_of(q, "/SD/many");
     CHECK(p->seen == 71 && p->ncopies == 1);
+    delete p;
+
+    // T378 (#517): the core lists the SHA-1 of the known dumps
+    {
+        uint8_t d[20];                                                                // FIPS 180-4: "abc", and 1000 bytes in uneven pieces against one piece
+        static const uint8_t abc[20] = { 0xA9, 0x99, 0x3E, 0x36, 0x47, 0x06, 0x81, 0x6A, 0xBA, 0x3E, 0x25, 0x71, 0x78, 0x50, 0xC2, 0x6C, 0x9C, 0xD0, 0xD8, 0x9D };
+        Sha1 h;
+        sha1_begin(&h);
+        sha1_add(&h, (const uint8_t *)"abc", 3);
+        sha1_end(&h, d);
+        CHECK(!memcmp(d, abc, 20));
+        uint8_t t[1000], d2[20];
+        for (int i = 0; i < 1000; i++) t[i] = (uint8_t)(i * 7);
+        sha1_begin(&h);
+        sha1_add(&h, t, 1000);
+        sha1_end(&h, d);
+        sha1_begin(&h);
+        for (int i = 0, k = 1; i < 1000; i += k, k = k % 90 + 1) sha1_add(&h, t + i, (uint32_t)std::min(k, 1000 - i));
+        sha1_end(&h, d2);
+        CHECK(!memcmp(d, d2, 20));
+    }
+    const std::string vc = "/SD/cores/vic20.cor", am2 = "/SD/cores/amiga.cor", in = "/USB1/in";
+    const CmReq kern2 = { "", "", "KERNAL", "kernal|kernal.901486-07.bin|kernal.901486-06.bin", { 8192 }, 1, 0 };
+    Ram t;                                                                            // S1: a listed dump under any name goes to the row it is for, under an accepted name that says its version
+    t.put(vc, 10, 1);
+    t.put(am2, 10, 1);
+    t.needs[vc] = { basic, kern2, chr };
+    t.needs[am2] = { kick13 };
+    t.put(in + "/chips/ue12", 8192, 21);
+    t.put(in + "/chips/ue11.bin", 8192, 22);
+    t.put(in + "/chips/other", 8192, 23);
+    t.put(in + "/chips/big", 8193, 23);
+    t.put(in + "/chips/chargen", 4096, 24);                                           // S2: name and size fit, the core lists another dump of it: taken as before
+    t.put(in + "/amiga/315093-02.bin", 262144, 25, 34, 5);                            // no .rom: only the sum finds it
+    t.put(in + "/amiga/a.rom", 262144, 26, 34, 6);
+    t.list_dump(vc, 1, in + "/chips/ue12", "901486-07 PAL");
+    t.list_dump(vc, 0, in + "/chips/ue11.bin", "901486-01");
+    t.list_dump(vc, 2, in + "/chips/ue12", "901460-03");                              // a dump of another size than the row takes is never used for it
+    t.list_dump(am2, ROMSUM_SET, in + "/amiga/315093-02.bin", "1.3 (34.5) A500");
+    t.opened.clear();
+    p = plan_of(t, in.c_str());
+    CHECK(p->ncopies == 5 && gets(p, "SD vic20", "kernal.901486-07.bin", (in + "/chips/ue12").c_str()) && gets(p, "SD vic20", "basic", (in + "/chips/ue11.bin").c_str()));
+    CHECK(gets(p, "SD vic20", "chargen", (in + "/chips/chargen").c_str()) && gets(p, "SD amiga", "kick34-5.rom", (in + "/amiga/315093-02.bin").c_str()) && gets(p, "SD amiga", "a.rom", (in + "/amiga/a.rom").c_str()));
+    CHECK(core(p, "SD vic20")->after == 3 && core(p, "SD amiga")->after == 1);
+    CHECK(t.opened.count(in + "/chips/other") && !t.opened.count(in + "/chips/big"));  // read only when the size can be a listed dump's
+    for (int i = 0; i < p->ncopies; i++) {
+        const RiCopy &c = p->copy[i];
+        const bool k = !strcmp(c.as, "kernal.901486-07.bin"), unl = !strcmp(c.as, "chargen") || !strcmp(c.as, "a.rom");
+        CHECK(unl ? !c.role && !c.label : c.role && c.label && (!k || (!strcmp(c.role, "KERNAL") && !strcmp(c.label, "901486-07 PAL"))));
+        CHECK(ri_copy(t, p, i, buf, sizeof(buf), 0, 0) && !c.why);
+    }
+    delete p;
+    p = plan_of(t, in.c_str());                                                       // once more: nothing left to do
+    CHECK(p->ncopies == 0);
+    delete p;
+    // a listed dump and a file of the right name: the listed one, unless the other lies in a folder named as the core; both listed: the first of the list
+    Ram u;
+    u.put(vc, 10, 1);
+    u.needs[vc] = { kern2 };
+    u.put(in + "/kernal", 8192, 31);
+    u.put(in + "/x/dump", 8192, 32);
+    u.list_dump(vc, 0, in + "/x/dump", "901486-07");
+    p = plan_of(u, in.c_str());
+    CHECK(p->ncopies == 1 && gets(p, "SD vic20", "kernal.901486-07.bin", (in + "/x/dump").c_str()));
+    delete p;
+    u.put(in + "/VIC-20/kernal", 8192, 33);                                           // a patched one in the person's own VIC-20 folder
+    p = plan_of(u, in.c_str());
+    CHECK(p->ncopies == 1 && gets(p, "SD vic20", "kernal", (in + "/VIC-20/kernal").c_str()) && !p->copy[0].role);
+    delete p;
+    u.files.erase(in + "/VIC-20/kernal");
+    u.put(in + "/a/second", 8192, 34);
+    u.list_dump(vc, 0, in + "/a/second", "901486-06");
+    p = plan_of(u, in.c_str());
+    CHECK(p->ncopies == 1 && !strcmp(p->copy[0].label, "901486-07"));
+    delete p;
+    u.put("/SD/cores/vic20/roms/kernal.901486-07.bin", 100, 35);                      // the name is there with a wrong size: that file stays, the dump gets the next name
+    p = plan_of(u, in.c_str());
+    CHECK(p->ncopies == 1 && !strcmp(p->copy[0].as, "kernal"));
+    CHECK(ri_copy(u, p, 0, buf, sizeof(buf), 0, 0) && u.files["/SD/cores/vic20/roms/kernal.901486-07.bin"].size() == 100);
+    delete p;
+    p = plan_of(u, in.c_str());                                                       // the row has its file: nothing is copied, listed or not
+    CHECK(p->ncopies == 0);
     delete p;
     // the folder of the page's dropped files: only one this host made is used or emptied (T373 D4)
     setloc_volumes_fn() = [](SetVolume *v, int max) { memset(v, 0, sizeof(*v)); snprintf(v->name, sizeof(v->name), "%s", "SD/Part2"); return max > 0 ? 1 : 0; };

@@ -66,6 +66,10 @@ The community cores TI-99/4A, ColecoVision and Defender are not in this table: t
 
 12.2.8 **Choosing the file of a ROM.** Every ROM of a core with a file of its own (the KERNAL, the SuperCPU ROM, a drive ROM ...) is a row in the core's machine settings (F5), named by its role, with the value `Auto`. `Auto` is the search of 12.2.3: the first of the names listed above. **RETURN** on the row lists `Auto` and every file in the core's `roms/` folder whose size fits the role, under any name (`scpu64-v1.40.rom`, `kernal-jiffy.bin`); choose one and the core loads it at once and starts again, as at its start, without loading the core again. The choice is kept per core in its settings file. A role with a content check (the SuperCPU ROM) checks the chosen file as it checks any other. When the chosen file is gone, has the wrong size or fails the check, the core uses `Auto` for that role and says so: the row shows `chosen file missing, Auto used` (or the reason) in yellow, and so does the line `ROMs` under F8 Status. The choice stays in the settings; put the file back and it is used again.
 
+12.2.9 **Known dumps.** A core can list the checksums (SHA-1) of the known dumps of its ROMs. Then the ROM import (F8 System > `Cores and ROMs`, key **I**) finds such a dump under any file name and gives it a name the core
+takes; the list before the copy says which ROM it is, with its version. In the core the row of the ROM (12.2.8) names the version of the file in use, for example `Auto (901486-07 PAL)`, and the list of the files names the version of each
+known one. A file that is not listed, a patched ROM for example, works as before: its name and its size count. The core never refuses a file for its checksum.
+
 ## 12.3 Legal sources
 
 12.3.1 **VICE** (https://vice-emu.sourceforge.io/). The distribution holds the Commodore ROM images in `data/VIC20/`,
