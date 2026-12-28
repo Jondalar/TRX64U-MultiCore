@@ -163,3 +163,12 @@ C64 core, drive, Timewarp engine, monitor and streams) is about 5,500 ALM with n
 - Not checked: the timing. The chip is slower than the XC7A50T, and the big cores are at the edge there already. Memory: one DDR2, probably 8 bit, about 266 MB/s at the most.
 - **HDMI is the wrong place to save**: step D gives 2 points and costs a second menu layout for 15 kHz RGB, since the menu needs at least 480 lines. Whether the analogue output can be driven at all needs the pins.
 - Recommendation (Claude, not decided): step A. It keeps HDMI, Ethernet, WiFi and USB, and gives ten cores room for the timing. B or C only for a core that needs it.
+
+## §10 The search for the pins (2026-12-28)
+
+- Gideon's whole Git history was searched for project, pin and constraint files: none for the U64. There are project files with pins for the Ultimate-II+ (Cyclone IV) and, from 2016 (`target/fpga/u2c5`),
+  a trial with a Cyclone V 5CEBA2U15: another chip package and another board.
+- Our own notes of March 2026 (`doc/JTAG_Recovery.md` in our clone, from the rescue of two boards of revision 1.2) hold what a measurement needs: a JTAG header with 2 x 5 pins near the FPGA, detected with a
+  USB-Blaster (idcode 0x2b050dd), configuration into SRAM works, the flash is a Spansion S25FL064K. So a design of our own can be tried from SRAM without touching the flash.
+- The finished bitstream (`external/u64.sof`) should name the used pins with direction and I/O standard; the open project Mistral (Ravenslofty/mistral, BSD-3-Clause) reads Cyclone V bitstreams of this
+  chip. Only the pin settings are to be read, not the logic. Not done yet.
