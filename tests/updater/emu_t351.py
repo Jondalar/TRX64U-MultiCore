@@ -280,7 +280,7 @@ def s3_other():
     fa = r.emu(nav(3, names, UPD) + page("Where to install?", RET) + page("Which folder?", RET) + page("What starts at power-on?", RET) + page("Copy the cores?", F1) +
                page("What starts at power-on?", F1) + page("Which folder?", F1) + page("Where to install?", UP + RET) +
                page("Which folder?", DOWN + RET) + page("Name of the new folder", RET) + page("Type a name first.", F1) +              # an empty name, back to the list
-               page("Which folder?", DOWN + RET) + page("Name of the new folder", "".join("key %s\nwait 250\n" % c for c in "ultix") + "key slash\nwait 250\n" + png("2b_name") + "key del\nwait 250\n" + RET) +
+               page("Which folder?", DOWN + RET) + page("Name of the new folder", "".join("key %s\nwait 250\n" % c for c in "ultix") + "key /\nwait 250\n" + png("2b_name") + "key del\nwait 250\n" + RET) +
                page("What starts at power-on?", F1) + page("Which folder?", png("2c_back") + RET) + page("Name of the new folder", RET) +      # back: the typed name is still there
                pages(folder=None, power=DOWN, cores=DOWN) + page("Installed", "", "9_installed"), A.flash, sd=sd, usb=[usb])
     r.check("installed", "--bit", A.pkg + "/c64_basic.bit", "--app", A.pkg + "/hostapp.app", "--medium", sd, "--medium", usb, "--cores-src", A.src, "--cores", "", "--settings", "multicore", "--direct", "0", "--folder", "ulti")

@@ -94,7 +94,7 @@ const HAction ACTIONS[] = {
     FIELD("set.mcfolder", "MultiCore folder", HVW_SET, "settings.mcfolder", 1, HAF_FLOW, "moves the cores and the settings to another medium or folder; asks first"),
     FIELD("set.cores_open", "Cores and ROMs page", HVW_SET, "settings.cores", 1, 0, "opens the page"),
     FIELD("set.setup_open", "Setup wizard", HVW_SET, "settings.setup", 1, 0, "starts the setup wizard at page 1 (T294)"),
-    FIELD("set.report", "Write the bug report", HVW_SET, "settings.report", 1, HAF_FLOW, "report/<date-time>.txt on the SD card, else on a USB stick"),
+    FIELD("set.report", "Write the bug report", HVW_SET, "settings.report", 1, HAF_FLOW, "report/<date-time>.txt in the MultiCore folder, else on the SD card or a USB stick"),
     FIELD("set.format", "Format the flash drive", HVW_SET, "settings.format", 2, HAF_FLOW, "asks first (RETURN = yes, <- = no); erases every file on /Flash (T327 D10)"),
     FIELD("set.appslot", "Application slot: 64 clusters more", HVW_SET, "settings.appslot", 1, 0, "256 to 1024 clusters, stored in host.cfg (T327 D6)"),
     FIELD("set.appslot_prev", "Application slot: 64 clusters less", HVW_SET, "settings.appslot", -1, 0, "256 to 1024 clusters, stored in host.cfg (T327 D6)"),

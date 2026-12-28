@@ -415,7 +415,20 @@ void hc_choice_pick(HcWifiPick *p, const char *title, const char *sub, const cha
     p->first = first;
 }
 namespace hcf { bool RestartSub::step(HcJob &) { return true; } }
-int hostfs_page(const char *, const char *, bool, HostPageEntry *, int, int *total) { *total = 0; return 0; }
+int hostfs_page(const char *path, const char *after, bool, HostPageEntry *out, int n, int *total)      // the files of a folder of the vfs, by name
+{
+    int k = 0;
+    const std::string d = std::string(path) + "/";
+    for (auto &f : vfs.files) {
+        if (!f.first.compare(0, d.size(), d) && f.first.find('/', d.size()) == std::string::npos && (!after || !after[0] || f.first.substr(d.size()) > after) && k < n) {
+            memset((void *)&out[k], 0, sizeof(out[k]));
+            snprintf(out[k].name, sizeof(out[k].name), "%s", f.first.c_str() + d.size());
+            out[k++].size = (uint32_t)f.second.size();
+        }
+    }
+    if (total) *total = k;
+    return k || vfs.dirs.count(path) ? k : -1;
+}
 struct NoIo : SetIo {
     int read(const char *, char *, int) override { return -1; }
     int read_at(const char *, uint32_t, void *, int) override { return -1; }
@@ -509,6 +522,28 @@ static void take_job(void)
     j->step(none);
     CHECK(!press(j, 6300, KEY_RETURN, false) && j->state == HCJ_RUNNING);
     delete j;
+    {   // T383 D7: the settings in the flash, a patch and somebody's file in the root of the stick: the list's first row, its line, and the question say what comes in
+        SetLocState was = setloc_global();
+        setloc_set_pointer(SETM_USB, false, 0x5C5C0101, "/MultiCore");
+        snprintf(setloc_global().root, sizeof(setloc_global().root), "%s", "/Usb0");
+        setloc_set_state(SETS_THERE);
+        vfs.dirs.insert("/Usb0/patches");
+        vfs.put("/Usb0/patches/one.txp", std::vector<uint8_t>(3000, 1));
+        vfs.put("/Usb0/patches/mine.doc", std::vector<uint8_t>(10, 1));
+        j = hc_move_job(fe, we, gate, "");
+        g_tnow = 9000;
+        j->step(none);
+        CHECK(g_tpick.n >= 2 && !strcmp(g_tpick.item[0].a, "Put everything into the folder") && strstr(g_tpick.sub, "Outside it: the settings, 1 file."));
+        CHECK(!press(j, 11000, KEY_RETURN));
+        j->step(none);
+        CHECK(j->state == HCJ_ASKING && !strcmp(j->page.title, "Put everything into one folder?") && strstr(j->page.line[1], "Settings, passwords, keys"));
+        CHECK(press(j, 14000, KEY_ESCAPE) && vfs.files.count("/Usb0/patches/one.txp") && g_note == "Cancelled. Nothing was moved.");
+        delete j;
+        vfs.files.erase("/Usb0/patches/one.txp");
+        vfs.files.erase("/Usb0/patches/mine.doc");
+        vfs.dirs.erase("/Usb0/patches");
+        setloc_global() = was;
+    }
     setloc_volumes_fn() = 0;
 }
 

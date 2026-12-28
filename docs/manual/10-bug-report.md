@@ -30,7 +30,7 @@
 
 ## 10.3 Folder and file name
 
-10.3.1 The host writes the file to the folder `report` of the SD card (`/SD/report`). If there is no SD card, or it takes no folder, the host
+10.3.1 The host writes the file to the folder `report` of the MultiCore folder. If there is none, it uses `/SD/report`; if there is no SD card, or it takes no folder, the host
 uses the folder `report` of the first USB medium (`/Usb0/report` to `/Usb3/report`) that takes a folder. The host makes the folder.
 
 10.3.2 The file name is `<year><month><day>-<hour><minute><second>.txt`, for example `20261031-142530.txt`. If a file of that name exists, the host
@@ -72,7 +72,7 @@ report reads `clock not set`. The host never replaces an older report.
 ## 10.7 Bug report of a core
 
 10.7.1 The menu of a core on the common application has the row `Bug report` on the **F8** System page, under `Support`, in every core
-including `trx64u.cor`. **RETURN** writes the report of the core. It goes to `report/` of the SD card, else of the first USB medium that takes a folder
+including `trx64u.cor`. **RETURN** writes the report of the core. It goes to `report/` of the MultiCore folder (a core built with an SDK before 0.9.1: of the SD card), else of the first USB medium that takes a folder
 (10.3), with the same file names. The same text is at `http://<address>/v1/report` of the core application.
 
 10.7.2 The report of a core holds the versions, the settings of the core, the state of its media (the name and the size

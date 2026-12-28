@@ -12,7 +12,7 @@
 | ICAP | The port inside the FPGA through which the host starts a core by IPROG |
 | Partial core | A `.cor` of 0.3.x that holds a partial bitstream. A host of 0.4.x refuses it. Its large version replaces it |
 | Large core | A `.cor` that holds a full bitstream and its application. The host starts it like a full firmware (no question, 13.5.2). It carries its own copy of the host |
-| `.u2a` | An application file that a core or the File Browser starts: `unzip.u2a`. They lie in `cores/apps` (2.7.1). The registry client `registry.u2a` lies in `/Flash/trx` (6.1.5) |
+| `.u2a` | An application file that a core or the File Browser starts: `unzip.u2a`. They lie in `cores/apps` (2.7.1). The registry client `registry.u2a` lies there too (6.1.5) |
 | Config | A named copy of the settings of one core and of its mounted media, a file in `cores/<name>/configs/` (2.7.1) |
 | Common application | The one application that runs most cores: file browser, settings, menu |
 | `boot.cfg` | The settings of the boot menu, stored in `/Flash` |

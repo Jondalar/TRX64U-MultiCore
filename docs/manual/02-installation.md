@@ -67,7 +67,7 @@ bundle, the `.cor` of the old firmware and the files that you copy. The installe
 2.3.2a Copy the `.ue2` to the medium. Copy the `.cor` files of the release into the **same folder** as the `.ue2`.
 
 2.3.3 The installer searches the media for the `.ue2` or `.cfw` of this very package (the root of each medium and up to three folder levels). It copies every `.cor`, `.cfw`
-and `.u2a` that lies in the same folder to the chosen medium (up to 256 files in all): `.cor` and `.cfw` to the cores folder, `.u2a` to `apps` in it, and a `<name>.source` record that lies beside the `.cor` it copied to the folder of that core (2.4.6). `registry.u2a` and `netdrives.u2a` go to the board's own drive. It does not copy a file whose name starts
+and `.u2a` that lies in the same folder to the chosen medium (up to 256 files in all): `.cor` and `.cfw` to the cores folder, `.u2a` to `apps` in it, and a `<name>.source` record that lies beside the `.cor` it copied to the folder of that core (2.4.6). `registry.u2a` and `netdrives.u2a` go to `apps` too, also when you copy no cores; `netdrives.u2a` goes to the board's own drive as well, for cores built with an SDK before 0.9.1. It does not copy a file whose name starts
 with `trx64host_update`, `trx64_update` or `trxbk`, and not the installer itself.
 
 ## 2.4 Install the host
@@ -100,16 +100,16 @@ Nothing is written, neither to the flash nor to a medium, before you select **In
 | Page | Question | Answers (the first is preselected) |
 |---|---|---|
 | **Where to install?** | Where the backup and the cores go. Each SD card, USB stick or partition with room for the backup is a row with its name, its drive and its free space | The medium that holds the `.ue2` is preselected. With one medium the page is not shown |
-| **Where to keep settings?** | Where the host keeps its own settings (8.19) | `MultiCore folder`: the folder of the installation on the medium, in `trx`. `Flash`: the board's own drive. Not shown for a medium without a volume serial number, a stick with a GPT partition table for example: the settings then go to the flash |
+| **Which folder?** | The folder that holds everything of MultiCore: cores, ROMs, saves, settings, patches | `MultiCore`, or the folder that holds a MultiCore already. `New folder ...`: type a name of up to 24 characters (RETURN takes it, F1 goes back). Below that the folders in the root of the medium; the files in the one you choose are not touched. A folder inside a folder cannot be chosen here. Not shown for a medium without a volume serial number, a stick with a GPT partition table for example: it gets the folder `MultiCore`, and the settings go to the board's own drive |
 | **What starts at power-on?** | What starts when you switch the machine on | `Your old firmware`: as before; hold **C=** for the boot menu. `Boot menu`: the boot menu every time. You can change this later (8.2) |
 | **Copy the cores?** | Copy the cores found beside the `.ue2`? The page names them. Not shown when there are none | `Yes, all of them`, `No` |
 
-The settings of your old firmware are not touched. They are in the backup. The page **Where to keep settings?** says so too.
+The settings of your old firmware are not touched. They are in the backup.
 
 If no medium has room, the page says how much is needed and how much is free: insert another medium and select **Try again**. If the old firmware cannot be packed as a core, or if the folder of the `.ue2`
 cannot be read to its end, holds more than 256 files or holds files whose names have more than 63 letters, the installer says so and asks whether to go on.
 
-2.4.4 The summary **Ready to install** shows the medium, the place of the settings, what starts at power-on, the cores and the backup. **Cancel** is selected. To install, press cursor right (**Install**) and RETURN. **F1** goes back to the questions.
+2.4.4 The summary **Ready to install** shows the medium, the folder, what starts at power-on, the cores and the backup. **Cancel** is selected. To install, press cursor right (**Install**) and RETURN. **F1** goes back to the questions.
 Leave the medium in its place. If it is gone when the work starts, or another one is in its place, the page `The medium that you chose is gone,` comes and nothing is written: put it in and run the file again.
 
 ![The summary](img/installer-ready.png)

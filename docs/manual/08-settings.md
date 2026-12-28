@@ -554,13 +554,12 @@ The note reads `<name> added. T tests it.`, or `Not saved: <reason>` (`This name
 
 ## 8.20 MultiCore folder
 
-8.20.1 The MultiCore folder holds `cores` (the cores with their ROMs, saves and configs) and, when you want it, `trx` (the settings of the host). It can lie on the SD card or on a USB stick, in the root or in any folder.
+8.20.1 The MultiCore folder holds everything: `cores` (the cores with their ROMs, saves and configs, and in `cores/apps` the programs they load), `trx` (the settings of the host), `patches`, `report` and `txu` (host updates). The flash drive keeps only `settings.ptr`, which says where the folder is, the recovery copy of the host, the copy for the fast start, and for now `netdrives.u2a` for older cores. An installation from before 0.4.0 stays as it is until you move it here. It can lie on the SD card or on a USB stick, in the root or in any folder.
 
 8.20.2 On tab 3 press **RETURN** on `MultiCore folder`. The list offers:
 
 - `Move all to another medium or folder`: choose a medium (the list shows its size and free space) or `Another folder (File Browser)`. The settings go with it when they are in the folder now.
-- `Move settings to the MultiCore folder` or `Move settings to the flash`. In the folder you can take them along or save them by copying the folder. Saved passwords and keys go with them.
-- `Put everything into /MultiCore`: only when `cores` lies in the root of the medium. Nothing is copied, the folder is renamed.
+- `Put everything into the folder`: shown when something of MultiCore lies outside it. The line under the title says what: settings in the flash, and patches, bug reports and updates in the root of a medium. All of it goes into the folder, passwords and keys too. When `cores` lies in the root of the medium, the row is `Put everything into /MultiCore`, and the folder is renamed first. Files that are not MultiCore's stay.
 - `Remove the unfinished copy`: only when a copy to another medium was cut. It deletes the half copy (`cores.new`). When that medium is not in the board, the row is `Forget the unfinished copy`.
 
 8.20.3 The host says what it will do and how much room it needs. When other settings lie at the new place, it says that they are replaced. **RETURN** starts, **<-** cancels. Every file is read back. **<-** also stops a running copy; then everything is as it was. From the question until the restart nobody else can change these folders: FTP answers `450`, and the web page takes no upload. A file over 4 GB does not fit on a FAT32 medium; the host says so before it starts.
@@ -571,4 +570,4 @@ The note reads `<name> added. T tests it.`, or `Not saved: <reason>` (`This name
 
 8.20.6 To use a MultiCore folder that is there already, for example `/SD/Part2/TRX64`: put the cursor on it in the File Browser and press **H**. It must hold a folder `cores`. When it has settings of its own and your settings are kept in the MultiCore folder, its settings are used.
 
-8.20.7 The folders `/SD/patches`, `/SD/report` and `/SD/txu` stay on the card.
+8.20.7 New patches, bug reports and host updates go to `patches`, `report` and `txu` in the MultiCore folder. Patches and updates at the old places, `/SD/patches` and `txu` in the root of a medium, are still found. Without the medium that holds the folder the board starts, but has no boot menu, no network settings and no passwords (8.19.3).
