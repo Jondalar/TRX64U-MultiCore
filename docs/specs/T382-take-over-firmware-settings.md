@@ -64,8 +64,8 @@ Proofs:
 
 | # | Evidence |
 |---|---|
-| S1 | `test_cfgseesaw` "T382 S1" (a third firmware ran last; each keeps its own afterwards; a target that never had settings). Emulator written, not run: `emu_host040.py --only=take`. Board: open |
-| S2 | `test_cfgseesaw` "T382 S2", also with the source's medium out. Board: open |
+| S1 | `test_cfgseesaw` "T382 S1" (a third firmware ran last; each keeps its own afterwards; a target that never had settings). Emulator: `emu_host040.py --only=take`. Board: PASS (Alex, 2026-12-28, Board Test page) |
+| S2 | `test_cfgseesaw` "T382 S2", also with the source's medium out. Board: PASS (Alex, 2026-12-28, Board Test page) |
 | S3 | `test_cfgseesaw` "T382 S3", also with another core started in between |
 | S4 | `test_cfgov` `take_over()`: none, not itself, not twice, no core that is no stock firmware, labels. Emulator written, not run |
 | S5 | `test_cfgov` `take_over()`: both names, older, other board, and what it does not say. Emulator written, not run |

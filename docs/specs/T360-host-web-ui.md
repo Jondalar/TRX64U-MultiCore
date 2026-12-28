@@ -444,3 +444,5 @@ inside the page in all six modes (row 434 of 439 at 480p). The short name is tes
 
 **For the SDK repository:** `uicore/`, `coreapp/src/` (without `grantask.h`), `host-app/` (FileManager, its patches, PROVENANCE), `host/app/lib/`, `app/sdkpkg/`, `tests/coreapp/`, `tests/uicore/`, `tests/netshare/`, `tools/hostapp_vendor.py`, `tests/ui/emu.py` (it calls `tests/updater/fatwrite.py`
 and `fatread.py`, which that repository does not have).
+
+**Board, 2026-12-28:** the update to host `afa19fb0` (step `h1_update`) and the access key (step `h1_key`): PASS (Alex, 2026-12-28, Board Test page).

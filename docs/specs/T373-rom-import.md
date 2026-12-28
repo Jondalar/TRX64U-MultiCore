@@ -1,6 +1,6 @@
 # T373: import ROMs from a folder
 
-**Status:** IN PROGRESS (2026-12-27): built on `host-features-040`, units and emulator pass done; open: the board.
+**Status:** IN PROGRESS (2026-12-27): built on `host-features-040`, units and emulator pass done; board PASS 2026-12-28 with D6's repair (step `h1_roms`). Open: merge.
 **Repo:** TRX64U-MultiCore: host application and its web page.
 **Number:** T373 (registry: `TODO.md`).
 **Origin:** #516 (host 0.4.0).

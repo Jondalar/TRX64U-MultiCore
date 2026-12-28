@@ -68,3 +68,5 @@ uses it, its functions are not linked into the core application; the video path 
 same line to the ESP32 carries the case buttons, power off and power cycle. Not checked: the slim build on the board.
 
 - **Alex, 2026-12-28** (translated), on taking the JTAG debug master out in 0.10.0: "Yes, sure. Out with the JTAG. I will gladly have a quick look at it, too." In the 0.10.0 branch (`memory-stall`); the slim core is on the board for that look.
+
+**Board, 2026-12-28:** the A1200 without the JTAG block (step `a2_slim`): PASS (Alex, 2026-12-28, Board Test page).
