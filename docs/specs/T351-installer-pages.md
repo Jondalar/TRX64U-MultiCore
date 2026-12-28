@@ -83,6 +83,10 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
   Drawing: `T351-mock2.png`, made by `T351-mock2.py` (names and numbers are examples). It replaces the logo and the row plan of D15; the nine steps of D16 stay. `F1 back` in the drawing is a
   proposal of Claude, not decided. Mock-ups only so far, nothing built.
   The nine pages as a Petmate workspace: `T351-installer-2.petmate` (own characters as its font). Alex revises the texts there (2026-12-28); building waits for that file.
+- **D19 Colour effects, only three** (Alex, 2026-12-28, translated: "only a little of it: make the highlight of the selection clearer; warnings; the rainbow logo at the end sounds cool. No more."):
+  the selected answer, the warnings, and once a rainbow through the logo on the page `Installed`. Everything else stands still. Colour RAM only, one colour per character. Proposal of Claude for the
+  form: the selected answer is an inverted green bar over the whole row that breathes slowly; a warning goes softly between yellow and white, no hard blinking; while the flash is written the colour
+  moves on only between two blocks.
 - **D13 Where things live** (Alex, 2026-12-24): the installer asks "Where do you want MultiCore to be installed?" (SD or a USB medium) and "Where shall the settings
   reside?" with two answers: "Flash (/Flash/trx)" and "MultiCore folder (KINGSTON)", the medium just chosen (Alex: "better would be", translated). The first replaces the question for the medium of backup and cores; with the second there are four questions at most (changes
   D2). The settings are MultiCore's own; those of the stock firmware stay untouched (D3). Only media that are there are offered, each by its name with its free space ("SANDISK  USB stick  7.9 GB free";
