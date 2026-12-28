@@ -73,7 +73,7 @@ _TEXT_ALLOW = (
         "tests/netshare/emu/netdrives.cfg", "tests/netshare/emu/scenarios/A.txt", "tests/netshare/emu/scenarios/C1.txt", "tests/netshare/emu/scenarios/C2.txt",
         "tests/netshare/emu/scenarios/C3.txt", "tests/netshare/emu/scenarios/D2.txt", "tests/netshare/emu/scenarios/D3.txt", "tests/netshare/emu/scenarios/D5.txt",
         "tests/netshare/emu/scenarios/D.txt", "tests/netshare/emu/scenarios/E1.txt", "tests/netshare/emu/scenarios/F2.txt", "tests/netshare/emu/scenarios/F3.txt",
-        "tests/netshare/emu/scenarios/F4.txt", "tests/netshare/emu/slowdns.py", "tests/netshare/emu/scenarios/M.txt", "tests/netshare/emu/scenarios/P1.txt", "tests/netshare/emu/scenarios/T.txt",
+        "tests/netshare/emu/scenarios/F4.txt", "tests/netshare/emu/slowdns.py", "tests/netshare/emu/scenarios/M.txt", "tests/netshare/emu/scenarios/N.txt", "tests/netshare/emu/scenarios/P1.txt", "tests/netshare/emu/scenarios/T.txt",
         "tests/netshare/emu/scenarios/X1.txt", "docs/ui/trx64u-row-audit-2026-11-18.md",
         ".claude/skills/ux-review/SKILL.md", "docs/manual/00-index.md",
         "docs/manual/03-first-start.md", "docs/specs/done/T328-f8-grouped.md", "tests/hostapp/emu_t379.py")),
