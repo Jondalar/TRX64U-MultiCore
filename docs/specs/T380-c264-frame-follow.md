@@ -25,7 +25,7 @@ Branch `frame-follow` of trx64-mc/c264 (63143e4, 1efe2e9, 45b6a2e). The timing g
 
 | # | Proof |
 |---|---|
-| S1, S2 | `cores/c264/sim/run_follow.sh`, one run, PASS: On and settled, 0 pictures twice and 0 left out, PAL 49.8605 Hz and NTSC 59.9228 Hz. Board and real monitor open |
+| S1, S2 | `cores/c264/sim/run_follow.sh`, one run, PASS: On and settled, 0 pictures twice and 0 left out, PAL 49.8605 Hz and NTSC 59.9228 Hz. Board and real monitor: PASS (Alex, 2026-12-28) |
 | S3 | the same run: no line changes by more than 1 px from one frame to the next, front porch at least 13 px; one long frame only at the first rate and at a change between PAL and NTSC |
 | S4 | the same run: Off is the timing of before in 9 rows, 0 clocks differ |
 | S5 | pipeline run 52351767909, bitstreams of run 52335037758: 50T WNS 0.241 ns, 7525 slices (92.3 %); 100T WNS 0.363 ns, 8701 slices |
