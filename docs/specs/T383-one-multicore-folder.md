@@ -53,4 +53,20 @@ Nothing yet. Files of others in `/Flash` are not touched.
 
 ## §5 Built
 
-Nothing.
+- **Paths.** `setloc_home`, `setloc_own_sub`, `setloc_app_dir` (`coreapp/src/setloc.h`): patches, reports, `.txu` files and the programs of host and cores are asked for in the folder the pointer names, then at
+  the old place. Without a pointer the old places count alone. The host update writes `registry.u2a` into the folder, `netdrives.u2a` into the folder and the flash (D4).
+- **F8, `MultiCore folder` (D7).** First row `Put everything into /MultiCore` (old layout) or `Put everything into the folder`; it is there only while something lies outside. `mc_tidy` (`mcmove.cc`) moves what is ours
+  by name and leaves other files. While the move runs, nobody else can write to `patches`, `report`, `txu`, `cores` and `trx` of the places involved (`mc_folders`, at most 18 held paths). The setup wizard's question moves the same.
+- **Installer (D2, D3, D8).** `Which folder?` with typed name; no settings question; the programs in `<folder>/cores/apps`.
+
+| # | Proof (2026-12-28) |
+|---|---|
+| S1 | `emu_t351.sh` `s1_default`, `s3_other`, `s3_folder`; `emu_t53_check.py cores` on the XC7A50T and XC7A100T flash: the pointer is there, no menu. Board open |
+| S2 | Host: scenario `N` (`tests/netshare/emu`), no library in the flash drive, `[NET] netdrives.u2a loaded` from the stick's folder. Core, F5: see below. Board open |
+| S3 | `test_mcmove` (a cut after every write, 28,791 checks); `emu_host040.py --only=moves` at 480p |
+| S4 | `test_mcmove`, `test_txu`, `run_regclient.sh`; `emu_host040.py --only=moves` |
+| S5 | open |
+| S6 | `emu_host040.py --only=moves`, "the medium is missing: said, nothing moved" |
+| S7 | `s3_other`, `s3_folder` |
+
+Not run: the comparison "a 50T package installs as before T351" of `emu_t53_100t.sh` needs `old50.cfw`, a package built from the code before T351, which no script makes and which is not kept.

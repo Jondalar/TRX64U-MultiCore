@@ -59,7 +59,8 @@ def cores(stick, flash, fix, part):
     ok(all(rd(os.path.join(d, k, k + ".source")) == rd(os.path.join(fix, "cores", v)) for k, v in recs.items() if got.get(k)), "each record is the one that belongs to the file")
     pm = P.PART_MAP[PART[part]]
     vol = fatread.Fat(rd(flash)[pm["low_len"]:0xFE8000])
-    cfg = vol.read(vol.find("trx/menu.cfg")).decode()
+    ok(not vol.find("trx/menu.cfg") and bool(vol.find("trx/settings.ptr")), "T383: the flash drive holds the pointer and no menu")
+    cfg = rd(os.path.join(stick, "MultiCore", "trx", "menu.cfg")).decode()
     lines = [x for x in cfg.splitlines() if x.startswith("core=")]
     names = [x.split("|")[0].rsplit("/", 1)[1] for x in lines]
     ok(names[:1] == ["commodore-121.cor"] and set(names[1:]) <= set(want) and len(names) == 1 + len(want), "menu.cfg: the old firmware first, then %d cores" % (len(names) - 1))
