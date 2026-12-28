@@ -20,3 +20,17 @@
 ## §3 Decision
 - **D1 (Alex, #515)** the design is the host's; the study is `docs/host-web-ui` (#514). A block of the SDK, linked only into a core with the network on.
 - **D2 (T360 D14)** one page at a time, the newest wins.
+- **D3 (built so, not Alex's)** One source for what both pages show alike: `uicore/web/` of the SDK holds the document, the style, the font, the client of the UI service and the generator; `host/web/` keeps the
+  host's view (`app.js`, `pages.js`), `uicore/web/core.js` is the view of a core. The two views stay apart, because the host draws files, registry and configs from `/v1/web/*`, a core only the state of its service.
+- **D4 (built so, not Alex's)** The block is `web`: the server on port 80 (`restsrv.cc`) and the page. Every core takes it but one with `no_network = true` in `[core]` (record flag b7). `NO_NET` of a `core.toml` is not
+  the test: it leaves out the Ethernet MAC only, and such a core is still in the network by WiFi.
+- **D5 (built so, not Alex's)** `hello` of a core says `page` and `name`. A page that finds the other application at its address loads itself again; a core without `page` (an older SDK) gets the text of today.
+
+## §4 Out
+Nothing decided.
+
+## §5 Building
+- The state of the service carries what the page needs beside T192: the areas and the places of Reset, Restart Core and Return to host menu (also while the menu is closed), the choices of a setting, the search overlay.
+  Rows of a picker take `select` and `activate`. The page is 17,112 bytes packed and goes out in blocks from the image, no buffer holds it.
+- Run (2026-12-28, on the Mac): `tests/coreapp` units webpage, rest, restoff, power, tokenfile, corelib, descrec: 0 failed; `tools/test_descrec.py` ok.
+- **Open:** every scenario of §2 (emulator with two cores, pictures at 390 and 1440 px, image size and symbols), the full test suites, a RISC-V build.

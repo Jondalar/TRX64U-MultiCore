@@ -1,4 +1,4 @@
-// The page's client of the host (T360 C): hello, the grant with a code on the board, the token kept in the browser, requests, uploads with progress and the WebSocket
+// The page's client of the board, the host's and a core's alike (T360 C, T377; APP is written in by build.py: 'host' or 'core'): hello, the grant with a code on the board, the token kept in the browser, requests, uploads with progress and the WebSocket
 // of the UI service with its reconnect. No DOM here; app.js is the view. States of `net.conn`: connecting, online, offline (nothing answers), away (a core runs: the host
 // is not there, hello is answered by the core's own application or not at all after a start was ordered).
 const KEY = 'trx64-web-token', SECRET = 'trx64-web-secret'
@@ -48,7 +48,7 @@ export async function call(method, path, body) {
       if (r.status !== 503 || t || i) break
       await sleep(400)
     } catch (e) {
-      if (i || !again) { probeSoon(); throw { status: 0, why: 'The host does not answer.' } }
+      if (i || !again) { probeSoon(); throw { status: 0, why: `The ${APP} does not answer.` } }
       await sleep(400)
     }
   }
@@ -123,7 +123,7 @@ export function revoke() { forget() }
 
 // ---- hello and the grant ----------------------------------------------------------------------------------------
 async function hello() {
-  return queued(async () => (await fetch('/v1/ui/hello', { cache: 'no-store' })).json())
+  return queued(async () => { const r = await fetch('/v1/ui/hello', { cache: 'no-store' }); return r.ok ? r.json() : null })        // a core that still starts refuses: as good as no answer
 }
 let probeTimer, misses = 0
 export function probeSoon(ms = 1500) {
@@ -142,13 +142,21 @@ export async function probe() {
   } else {
     misses = 0
     net.hello = h
-    if (h.app && h.app !== 'host') { setConn('away') }
+    if (h.app && h.app !== APP) { otherPage(h); setConn('away') }
     else if (net.conn === 'away' && net.starting === 'sent') { net.starting = 'left' ; setConn('away') }
     else { net.starting = ''; setConn('online'); if (was === 'away' || was === 'offline') reopen() }
     if (was !== net.conn || !net.token) emit('hello', h)
   }
   if (net.conn !== 'online') probeSoon(2500)
   return net.conn
+}
+// The board has changed between the host and a core (T377): the page of the other one is at the same address, so this page loads itself again. A core built before it had a page says nothing of one
+// (`page` is missing in its hello): then this page stays and says so. At most once in ten seconds, should the other page not be there after all.
+function otherPage(h) {
+  if (!h.page && h.app !== 'host') return
+  let last = 0
+  try { last = +sessionStorage.getItem('trx64-web-other') || 0; if (Date.now() - last > 10000) sessionStorage.setItem('trx64-web-other', Date.now()) } catch (e) {}
+  if (Date.now() - last > 10000) location.reload()
 }
 export const starting = name => { net.starting = 'sent'; net.startName = name; probeSoon(2000) }
 
@@ -165,7 +173,7 @@ export async function requestAccess() {
   try {
     for (;;) {
       let r, j = {}
-      try { ;[r, j] = await queued(async () => { const x = await fetch('/v1/ui/grant', { method: 'POST', body: JSON.stringify({ secret }), headers: { 'Content-Type': 'application/json' } }); return [x, await x.json()] }) } catch (e) { net.grant = { state: 'failed', why: 'The host does not answer.' }; break }
+      try { ;[r, j] = await queued(async () => { const x = await fetch('/v1/ui/grant', { method: 'POST', body: JSON.stringify({ secret }), headers: { 'Content-Type': 'application/json' } }); return [x, await x.json()] }) } catch (e) { net.grant = { state: 'failed', why: `The ${APP} does not answer.` }; break }
       if (r.status === 200 && j.token) { net.token = j.token; store.set(KEY, j.token); store.del(SECRET); net.grant = { state: 'granted' }; break }
       if (r.status === 202) net.grant = { state: 'waiting', code: j.code || '' }
       else if (r.status === 403) { store.del(SECRET); net.grant = { state: 'denied' }; break }
@@ -193,7 +201,7 @@ let opening = false
 async function reopen() {
   if (opening || ws || !net.token || net.taken || net.conn !== 'online') return
   opening = true
-  try { await get('/v1/web/fs/volumes'); openWs() } catch (e) { if (e.status > 0) openWs() } finally { opening = false }
+  try { await get(APP === 'host' ? '/v1/web/fs/volumes' : '/v1/ui/state'); openWs() } catch (e) { if (e.status > 0) openWs() } finally { opening = false }
 }
 export function openWs() {
   if (ws || !net.token || net.taken || net.conn !== 'online') return  // not online: the probe goes on and opens it when the board is back
