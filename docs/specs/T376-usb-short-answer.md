@@ -1,6 +1,6 @@
 # T376 — A sector read that a USB stick calls incomplete is not taken for data
 
-**Status:** BUILT (2026-12-28), units pass; open: board, and the reporter's answers.
+**Status:** BUILT (2026-12-28), units pass; open: board. **It is not the fix of #540** (§1).
 **Repo:** TRX64U-MultiCore, `vendor/gideon/software/io/usb` and its copy `host-app/software/io/usb`; the same files in trx64-mc/sdk-foundation (cores).
 **Number:** T376 (registry: the table in `TODO.md`).
 **Origin:** #540 (M4RCCR4FT, 2026-12-28, host 0.3.10): after an FTP upload into `/USB0/cores` only the uploaded file was left in the folder. Alex, 2026-12-28,
@@ -18,8 +18,10 @@ translated: "and then please do whatever else belongs to a clean 0.4.0, just wor
 - **P2** What it costs: a folder's sector read as zeros is an empty folder for FatFs. The next file written there takes the first entry and the sector goes back to the
   stick with that one file: every other name in it is gone, and the zero behind the new entry ends the folder. This is the picture of #540.
 
-**Not proven:** that this is what happened to the reporter. The code path exists and gives exactly that picture; the stick's answer at that moment is not known. FatFs
-itself is ruled out by S1, the changes of the FTP server since 0.3.6 by reading.
+**Not the cause of #540** (reporter's answer, 2026-12-28): the old folder was found complete as `/USB0/Curated/cores`. A bad sector read cannot move a folder. Most likely it was
+dragged onto `Curated` in FileZilla's server pane (`RNFR`/`RNTO`, which our server carries out) and the upload made a new, empty `cores`; not proven, the client's log is gone.
+Open there: `update_1.2.1.cor` has no date; a move of the folder does not touch the entries in it. The ticket waits for a log or is closed by the reporter. P1 and P2 are
+a fault found by reading on the way; the change stays as a safeguard.
 
 ## §2 Scenarios
 
@@ -36,7 +38,7 @@ itself is ruled out by S1, the changes of the FTP server since 0.3.6 by reading.
   (the volume is taken out as after any other read error). A status with the tag of the command before is a late one: the driver waits for this command's own.
 - **D2** (after the review, 2026-12-28) **A stick that works today goes on working.** Some answer with a residue or a tag that means nothing. The residue is ignored once READ CAPACITY (always
   exactly 8 bytes, before the first sector) or a read shows that the "missing" bytes were there. A stick that is always one tag behind is found out by one wait. A write that comes back
-  short with status 0 in all three tries counts, as it did before: the damage of #540 comes from reads.
+  short with status 0 in all three tries counts, as it did before: the damage of P2 comes from reads.
 
 ## §4 Out
 
