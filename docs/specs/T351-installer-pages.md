@@ -78,6 +78,10 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
   The logo, the line and the bar stay on every page; only the six lines below them change.
 - **D17 (Alex, 2026-12-27, translated: "I want to change the design anyway, so why go on testing the installer?"):** Alex changes the design again, perhaps with a font of its own (256 characters of 8 x 8,
   in the hires text mode with 16 colours or in the multicolour text mode, where a character of colour 0-7 stays hires). The emulator round and the figures of the manual come once, after it.
+- **D18 The new look** (Alex, 2026-12-28, translated: "instead of the high logo only 1/4 of the height of the screen ... perhaps MultiCore in a bar with inverted characters? Then more details in
+  the text"; of three drafts: "A, but MultiCore 0.4.0"): TRX64 in white stripes, four rows; below it a blue bar with `MultiCore <version>` in inverted characters; the rows below hold more text.
+  Drawing: `T351-mock2.png`, made by `T351-mock2.py` (names and numbers are examples). It replaces the logo and the row plan of D15; the nine steps of D16 stay. `F1 back` in the drawing is a
+  proposal of Claude, not decided. Mock-ups only so far, nothing built.
 - **D13 Where things live** (Alex, 2026-12-24): the installer asks "Where do you want MultiCore to be installed?" (SD or a USB medium) and "Where shall the settings
   reside?" with two answers: "Flash (/Flash/trx)" and "MultiCore folder (KINGSTON)", the medium just chosen (Alex: "better would be", translated). The first replaces the question for the medium of backup and cores; with the second there are four questions at most (changes
   D2). The settings are MultiCore's own; those of the stock firmware stay untouched (D3). Only media that are there are offered, each by its name with its free space ("SANDISK  USB stick  7.9 GB free";
