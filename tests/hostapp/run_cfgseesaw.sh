@@ -37,3 +37,5 @@ cs_ctl cs_record_kept 's/        if (rec\[0\] \&\& !cs_rec_save(fs, "")) {/     
 cs_ctl cs_record_stays 's/    if (rec\[0\] \&\& strcmp(rec, cor_path)) {/    if (false) {/'
 # S6: the new file is whole beside the old one before the old one goes - removing the old file first loses it when the cut comes in the write
 cs_ctl cs_old_file_first 's/    fs->remove(t);                                           \/\/ a half CS_TMP of an earlier cut/    fs->remove(f);/'
+# T382 S3, S6: the record of the target goes when it ran last - left there, its next start saves the store over the settings that were just taken over
+cs_ctl cs_take_record_stays 's/    if (same_fw(rec, dst) \&\& !cs_rec_save(fs, "")) {/    if (false) {/'

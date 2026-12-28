@@ -1064,6 +1064,7 @@ static bool core_folder_make(const char *cor_path, char *failed, int cap) { retu
 static void core_record(const char *line) { startrec_event("%s", line); }
 static void core_record_flush(void);
 #ifdef HOSTUI_RENDER_TEST
+#define CORE_TAKE 0
 #define CORE_SEESAW 0                                                 // the render bench and the menu simulator have no flash store to swap
 #define CORE_LIST_LOAD 0                                              // T347: ... and keep the whole menu in their one boot.cfg (hostfs of the bench: one file for it)
 #define CORE_LIST_SAVE 0
@@ -1071,6 +1072,8 @@ static void core_record_flush(void);
 #define CORE_SETTLE 0
 #else
 #include "cfgseesaw.h"
+static const HcTakeIo core_take = { cs_board_has, cs_board_take };    // T382
+#define CORE_TAKE &core_take
 #define CORE_SEESAW cs_board_switch                                   // T304 D1-D4: the settings seesaw of the stock firmwares
 #define CORE_LIST_LOAD core_list_load
 #define CORE_LIST_SAVE core_list_save
@@ -4818,7 +4821,7 @@ static void guard_poll_note(void)
 // ue_flow starts a job and returns; the loop steps it (sj_pump) instead of reading keys, so the UI task is never inside a flow: a flow waits where it asks and the loop
 // goes round. While a job runs nothing else of the UI runs (no key starts a core: fmt_active), as when the flows were one modal call each; what the person
 // sees and presses is the same. sj_finish is what each flow's function did after the call.
-enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_UNZIP, SJ_REPAIR, SJ_UNLOCK, SJ_CHECKALL, SJ_ROMS, SJ_MCMOVE };
+enum { SJ_RESTORE = 1, SJ_UPDATE, SJ_CONVERT, SJ_INSPECT, SJ_FORMAT, SJ_RENAME, SJ_WIFI, SJ_UNZIP, SJ_REPAIR, SJ_UNLOCK, SJ_CHECKALL, SJ_ROMS, SJ_MCMOVE, SJ_TAKE };
 static struct {
     HcJob *job;
     FlowScope *scope;
@@ -4837,7 +4840,7 @@ static void sj_finish(void)
 {
     HcJob *j = sj.job;
     bool ok = j->ok;
-    bool resume = false, pick_folder = false;
+    bool resume = false, pick_folder = false, overlay = false;
     switch (sj.kind) {
     case SJ_RESTORE:
         fm_close();
@@ -4884,6 +4887,11 @@ static void sj_finish(void)
         fm_close();
         fmt_active = false;
         break;
+    case SJ_TAKE:                                          // T382: back on the config overlay, whose message line says how it went (drawn below, when the job is gone)
+        fm_close();
+        fmt_active = false;
+        overlay = hc_cfgov_is_open();
+        break;
     case SJ_CHECKALL:
     case SJ_INSPECT:
         fm_close();
@@ -4923,6 +4931,9 @@ static void sj_finish(void)
     delete sj.scope;                                       // the service's flow ends with the call, as the old function's scope did
     sj.scope = 0;
     need_full = true;
+    if (overlay) {
+        hc_ui_cfgov_draw(true);
+    }
     if (pick_folder) {
         hc_ui_mc_pick_start();
     }
@@ -5028,6 +5039,12 @@ static void sj_start(int kind, const char *arg, int index = 0)
         fmt_active = true;
         hc_ui_changed();
         sj.job = hc_move_job(fo_env, wifi_env_ref(), move_gate, sj.arg);
+        break;
+    case SJ_TAKE:
+        sj.scope = new FlowScope("settings", "take over", true);
+        fmt_active = true;
+        hc_ui_changed();
+        sj.job = hc_take_job(flow_env, wifi_env_ref());
         break;
     case SJ_REPAIR:
         sj.scope = new FlowScope("repair", "host application", true);
@@ -5960,6 +5977,7 @@ static void startup(void)
     STARTLOG("phase UI task starts");
     mt_mark("startup begins");
     hc_init(&core_plat);
+    hc_cfgov_take_io(CORE_TAKE);
     hc_txp_install(hc_txp_board_io());
     hc_cfgov_io(hostfs_cm(), hostfs_fo());
     hc_wiz_env(&wiz_env_ref());                     // T294
@@ -6137,6 +6155,7 @@ static void ue_flow(void *, int kind, const char *arg, int index)
     case HUF_CHECKALL: sj_start(SJ_CHECKALL, arg); break;
     case HUF_ROMS: sj_start(SJ_ROMS, arg); break;
     case HUF_MCMOVE: sj_start(SJ_MCMOVE, arg); break;
+    case HUF_TAKE: sj_start(SJ_TAKE, arg); break;
     }
 }
 // T239.4.2 S24: the host update F5 downloaded and checked goes to the update flow of a .txu (it asks before it writes)

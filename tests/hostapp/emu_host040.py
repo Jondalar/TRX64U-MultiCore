@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """The host features of 0.4.0 in ue2emu, walked with the board's keys, with the web page beside it: T372 (cursor on the core started last, CLR/HOME, Check all cores), T373 (ROM import),
-T374 (the makers' firmware in F5) and T358 part B (S7, S12, S13, S15: the MultiCore folder moved, renamed, named; a power cut in the copy; S17: the question after an update).
+T374 (the makers' firmware in F5) and T358 part B (S7, S12, S13, S15: the MultiCore folder moved, renamed, named; a power cut in the copy; S17: the question after an update),
+T382 (the settings of one stock firmware taken over into another).
 
-  tests/hostapp/emu_host040.py <images dir> <out dir> --kit=DIR --cors=DIR [--only=boot,check,roms,fw,tab3,damaged,moves,ask] [--old=ELF] [--screens=480p60,720p60] [--no-page] [--no-net-fw]
+  tests/hostapp/emu_host040.py <images dir> <out dir> --kit=DIR --cors=DIR [--only=boot,check,roms,fw,tab3,damaged,moves,ask,take] [--old=ELF] [--screens=480p60,720p60] [--no-page] [--no-net-fw]
 
 --old: the released 0.3.9 as an emulator build (tag v0.3.9); part `ask` starts it once before the new host, so its flash is what an update finds (without it the host.cfg of 0.3.9 is written by hand).
 <images dir>: hostapp_emu.elf and registry.u2a of one build (tools/dev.sh riscv leaves the ELF in the builder's .dev-out/trxapps, tools/dev.sh emu copies both). --kit: ci/emu_kit.sh. --cors: a folder
@@ -937,8 +938,148 @@ def f_ask(scr, page, fl0):
     b.end()
 
 
+def f_take(scr, page):
+    """T382: "Take over settings from ..." in the config list of made-up stock firmwares (their applications say a version, nothing of a maker is in them): F1, F7 and the page, S1-S5."""
+    import cor_pack as CP
+    import mkconvtest as MK
+    import test_cor_pack as TC
+    s = scr + " T382 "
+    def app(ver):
+        rec = bytearray(MK.app_record(200000, 5))
+        t = b"Software version:   %s\n" % ver.encode()
+        rec[-90000:-90000 + len(t)] = t
+        return bytes(rec)
+    def image(ver, pre):
+        return MK.vendor_image(TC.full_bit(frames=2500, axss=None, name=b"u64_mk2_artix;UserID=0XFFFFFFFF;Version=2024.1"), app(ver), pre)
+    sets = lambda n: bytes((i * (2 * n + 1) + n * 37) >> 3 & 255 for i in range(65536)) + b"\xff" * 32768
+    d = os.path.join(W, scr + "-takesrc")
+    os.makedirs(d + "/fw")
+    os.makedirs(d + "/cores/elite/settings")
+    for name, ver, pre in (("c110.ue2", "1.1.0", False), ("c121.cfw", "1.2.1", True), ("never.cfw", "1.2.0", True)):
+        open(d + "/fw/" + name, "wb").write(image(ver, pre))
+    open(d + "/cores/elite.cor", "wb").write(CP.pack_large("fw-0a1b2c3d", "Gideon 3.15", "3.15", TC.full_bit(frames=2500), app("3.15")[12:], bytes(2048), origin="foreign"))
+    open(d + "/fw/c110.ue2.settings.bin", "wb").write(sets(1))
+    open(d + "/fw/c121.cfw.settings.bin", "wb").write(sets(2))
+    open(d + "/cores/elite/settings/flash_config.bin", "wb").write(sets(3))
+    session = sets(4)                                                                   # 1.1.0 ran last and changed its settings: they are in the flash only
+    u0 = mkimg(scr + "-take", d, U0_SER, "64M")
+    ver = subprocess.check_output([os.path.join(ROOT, "ci", "version.sh"), "hostapp"]).decode().strip()
+    ENT = [("fw/c110.ue2", "Commodore 1.1.0"), ("fw/c121.cfw", "Commodore 1.2.1"), ("cores/elite.cor", "The old Elite II"), ("fw/never.cfw", "Never started")]
+    def flash(tag, ents, last):
+        f = os.path.join(W, "%s-%s.bin" % (scr, tag))
+        shutil.copy(os.path.join(KIT, "flash.bin"), f)
+        sh(FAT + ["section", f, "trx/host.cfg", "Setup", "Wizard=none", "Version=" + ver])
+        p = os.path.join(W, scr + "-take.txt")
+        open(p, "w").write("countdown=0\ndirect=0\ndefault=0\n" + "".join("core=/Usb0/%s|%s|||0|0\n" % e for e in ents) + "end=1\n")
+        sh(FAT + ["put", f, "trx/menu.cfg", p])
+        sh(FAT + ["put", f, "boot.cfg", p])
+        if last:
+            open(p, "w").write("last=%s\n" % last)
+            sh(FAT + ["put", f, "trx/seesaw.state", p])
+        with open(f, "r+b") as h:
+            h.seek(0xFE8000)
+            h.write(session)
+        return f
+    def to(b, title):
+        for _ in range(12):
+            if titles(b, "") == [title]:
+                return True
+            b.e.keys("down")
+        raise RuntimeError("no row %r: %s" % (title, titles(b, "")))
+    ROW = "Take over settings from ..."
+    f = flash("take", ENT, "/Usb0/fw/c110.ue2")
+    b = Board("take", scr, f, ["--usb", u0], page)
+
+    # F1: into a firmware that never ran, from the one that ran last (S2); first a no
+    to(b, "Never started")
+    b.e.keys("right")
+    to(b, ROW)
+    b.pic("take-1-row", True)
+    for answer in ("larrow", "return"):
+        b.e.keys("return")
+        t = b.e.upto("The old Elite II", 60)
+        row(s + "S4 the list: every other one with settings, name and version", all(x in t for x in ("Commodore 1.1.0", "Commodore 1.2.1", "The old Elite II 3.15")) and "Never" not in json.dumps(b.e.st().get("items")), t[:400])
+        to(b, "Commodore 1.1.0")
+        b.pic("take-2-list", True)
+        b.e.keys("return")
+        t = b.e.upto("are replaced", 30)
+        b.pic("take-3-question", True)
+        row(s + "S5 the question names both and has nothing to warn of", all(x in t for x in ("From: Commodore 1.1.0", "To: Never started 1.2.0", "Its own settings are replaced.")) and "may not fit" not in t, t[:400])
+        b.e.keys(answer)
+        t = b.e.upto(["Nothing was changed", "taken over"], 60)
+        b.pic("take-4-" + ("no" if answer == "larrow" else "done"), True)
+        row(s + "the overlay is back and says it (%s)" % answer, ("Cancelled. Nothing was changed." if answer == "larrow" else "Settings of Commodore 1.1.0 taken over. In use from the next start.") in t and ROW in t, t[:400])
+    b.e.keys("larrow")
+
+    # F7: 1.2.1 from the other maker's .cor (S5: the other board), on the page where there is one
+    b.e.keys("f7")
+    to(b, "Commodore 1.2.1")
+    b.e.keys("right")
+    to(b, ROW)
+    if b.pw:
+        time.sleep(1.5)
+        b.pw.click("A", "#bd .row:has-text('%s') button" % ROW)
+        b.e.upto("The old Elite II", 60)
+        time.sleep(1.5)
+        row(s + "the page shows the same list and starts nothing", "The old Elite II 3.15" in b.pw.text("A") and "Take over settings from" in b.pw.text("A"), "")
+        b.pw.click("A", "#bd .row:has-text('The old Elite II') button")
+    else:
+        b.e.keys("return")
+        b.e.upto("The old Elite II", 60)
+        to(b, "The old Elite II 3.15")
+        b.e.keys("return")
+    t = b.e.upto("are replaced", 30)
+    b.pic("take-5-other-board", True)
+    row(s + "S5 it warns between a U64 and a C64U firmware", "From U64 to C64U firmware: some settings may not fit." in t, t[:400])
+    if b.pw:
+        time.sleep(1)
+        b.pw.click("A", "button:has-text('Take over')")
+    else:
+        b.e.keys("return")
+    t = b.e.upto("taken over", 60)
+    b.pic("take-6-done", True)
+    row(s + "S5 ... and still takes them", "Settings of The old Elite II 3.15 taken over." in t, t[:400])
+    b.e.keys("larrow", "f1", "home", "right")
+
+    # an older version (S5), answered with no
+    to(b, ROW)
+    b.e.keys("return")
+    b.e.upto("The old Elite II", 60)
+    to(b, "Commodore 1.2.1")
+    b.e.keys("return")
+    t = b.e.upto("are replaced", 30)
+    b.pic("take-7-older", True)
+    row(s + "S5 it warns of an older version", "To an older version: some settings may not fit." in t, t[:400])
+    b.e.keys("larrow", "larrow", "down")
+
+    # S1: 1.2.1 starts with them; the settings of 1.1.0 are its session's
+    at = titles(b, "")
+    b.e.key("return", 1500)
+    b.e.key("return", 300)
+    go = b.e.waitlog("settings seesaw:", 120)
+    time.sleep(4)
+    b.end()
+    now, st = tree(u0), open(f, "rb").read()[0xFE8000:0xFE8000 + 98304]
+    h = lambda x: hashlib.sha256(x).hexdigest()
+    row(s + "S2 what the one that ran last left in the flash is what the other got", now.get("/fw/never.cfw.settings.bin") == h(session), "")
+    row(s + "S1 1.2.1 starts with the settings taken over", at == ["Commodore 1.2.1"] and go and st == sets(3), "%s %s" % (at, h(st)[:16]))
+    row(s + "S1 the sources keep theirs", now.get("/fw/c110.ue2.settings.bin") == h(session) and now.get("/cores/elite/settings/flash_config.bin") == h(sets(3)), "")
+
+    # S4: nobody else has settings
+    f = flash("take-none", ENT[3:], "")
+    b = Board("take-none", scr, f, ["--usb", u0])
+    b.e.keys("right")
+    to(b, ROW)
+    b.e.keys("return")
+    b.e.ctl("wait 1500", 30)
+    t = json.dumps(b.e.modal())
+    b.pic("take-8-none")
+    row(s + "S4 none there: the row says so and does nothing", "No other stock firmware in the boot menu has settings yet." in t and titles(b, "") == [ROW], t[:400])
+    b.end()
+
+
 def main():
-    only = OPT.get("--only", "boot,check,roms,fw,tab3,damaged,moves,ask").split(",")
+    only = OPT.get("--only", "boot,check,roms,fw,tab3,damaged,moves,ask,take").split(",")
     shutil.copy(os.path.join(IMG, "hostapp_emu.elf"), os.path.join(W, "hostapp_emu.elf"))
     for m, k in (("TRXVSTAMP", "hostapp"), ("TRXHSTAMP", "host"), ("TRXBSTAMP", "bundle")):
         v = subprocess.check_output([os.path.join(ROOT, "ci", "version.sh"), k]).decode().strip()
@@ -985,6 +1126,7 @@ def main():
             part("roms", lambda: f_drop(scr, fl0))
         part("moves", lambda: f_moves(scr, page, fl0, im))
         part("ask", lambda: f_ask(scr, page, fl0))
+        part("take", lambda: f_take(scr, page))
     bad = [r for r in REP if r.startswith("FAIL")]
     print("emu_host040: %d rows, %d FAIL" % (len(REP), len(bad)))
     if "--keep" not in OPT:

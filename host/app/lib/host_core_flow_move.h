@@ -18,6 +18,9 @@ struct HcMoveGate {
     void (*decided)(void);                                          // the person moves the settings: D19's question is answered (written before the copy, so the copy has it, too)
 };
 HcJob *hc_move_job(const HcFoEnv &fe, const HcWifiEnv &we, const HcMoveGate &gate, const char *arg);
+// T382: the settings of another stock firmware into the one the config overlay is open for: the list of the others (the same panel), the question, the copy. The overlay stays open under it
+// and says the result; the screen draws it again when the job is gone.
+HcJob *hc_take_job(const HcFlowEnv &env, const HcWifiEnv &we);
 bool hc_move_wants_folder(HcJob *j);                                     // the job ended because the person picks the folder in the File Browser
 // D19: would the move of the settings into the MultiCore folder be accepted now, and where to. Looks at the media (the names of the cores folders, the settings' sizes, the free space); writes nothing.
 bool hc_move_offer(HcMoveOffer *o);

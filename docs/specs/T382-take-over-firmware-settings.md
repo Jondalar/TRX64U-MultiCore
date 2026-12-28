@@ -36,3 +36,30 @@ I think that should be under [config] in F1 and F7 ... an item 'take over settin
 - Settings that two firmwares share for good (D2).
 
 ## §5 Built
+
+- 2026-12-28, the copy (`cfgseesaw.cc`, `cs_take_over`, `cs_has`):
+  - The settings come from the flash store when the source ran last (P2). They are there even when its medium is out. When the store cannot be read, the copy is refused; the older file is not taken instead.
+  - The target's file is written as T304 writes it: temporary file, read back, rename. The store in the flash is not written and the source is not touched.
+  - When the target ran last, the record of the firmware that ran last (`seesaw.state`) is removed after its new file is whole. Its next start then writes the file into the store and saves nothing over it (S3). A cut before the
+    record is gone leaves the old settings: the next start saves the store, with the last session in it, as the file again. The other order would lose that session.
+  - Refused, with nothing changed: the target's firmware file is not there (its medium is out), the source has no readable settings, the recovery copy is being written (T265; it can take two minutes, the person is not held).
+- The row, the list, the words (`host_core_cfgov.cc`; the job in `host_core_flow_move.cc`, with that file's list and page):
+  - The list has the entries of the boot menu that have settings: the firmware that ran last, or a settings file of the right size. No firmware file is read for the row itself; the versions are read when the list opens.
+  - A row is the entry's name and the version the file gives itself (T254). A long name is cut, the version is not. Two rows that would read the same show version and path.
+  - The same list opens from the File Browser (F3) on a stock firmware, because it is the same config list.
+- The warnings of S5 come from the version line in the firmware's application (`cfw_read_self`): 1.x is Commodore's line for the C64U, 3.x Gideon's for the U64. "Older" is said only for two versions of the same line that compare.
+  Nothing is said for a file without a version, TRX64 Ultimate, any other line, or a pre-release suffix.
+- The web page draws the board's list. Its button on the row says `Choose`, and the page does not expect a start after it (`app.js`).
+
+Proofs:
+
+| # | Evidence |
+|---|---|
+| S1 | `test_cfgseesaw` "T382 S1" (a third firmware ran last; each keeps its own afterwards; a target that never had settings). Emulator written, not run: `emu_host040.py --only=take`. Board: open |
+| S2 | `test_cfgseesaw` "T382 S2", also with the source's medium out. Board: open |
+| S3 | `test_cfgseesaw` "T382 S3", also with another core started in between |
+| S4 | `test_cfgov` `take_over()`: none, not itself, not twice, no core that is no stock firmware, labels. Emulator written, not run |
+| S5 | `test_cfgov` `take_over()`: both names, older, other board, and what it does not say. Emulator written, not run |
+| S6 | `test_cfgseesaw` "T382 S6": 91 power cuts (nobody, the source, the target ran last), a failed write, a record that cannot go. Control `cs_take_record_stays` is red as it must be (8 checks) |
+
+`test_cfgseesaw` 8157 checks, `test_cfgov` 113, `test_txp_host` 204, 0 failed (Mac, 2026-12-28).

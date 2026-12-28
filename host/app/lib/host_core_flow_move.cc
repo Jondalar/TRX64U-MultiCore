@@ -1,8 +1,9 @@
-// MultiCore's folder and settings to another place (host_core_flow_move.h).
+// MultiCore's folder and settings to another place, and the settings of one stock firmware into another (host_core_flow_move.h).
 #include "host_core_flow_move.h"
 #include "host_core_flow_util.h"
 #include "host_core_job.h"
 #include "host_core.h"
+#include "host_core_cfgov.h"
 #include "host_core_wiz.h"
 #include "hostfs.h"
 #include "keyboard.h"
@@ -47,6 +48,28 @@ void mb_text(uint64_t bytes, char *out, int n)
     } else {
         snprintf(out, (size_t)n, "%u.%u GB", mb / 1024, mb % 1024 * 10 / 1024);
     }
+}
+
+// `text` from line `n` on, broken at a space where the panel ends at 480p (about 48 characters); the next free line
+int wrap_page(HcPage *pg, int n, int tone, const char *text)
+{
+    const int COLS = 48;
+    char l[COLS + 1];
+    while (n < HC_PAGE_LINES && *text) {
+        int len = (int)strlen(text), cut = len;
+        if (len > COLS) {
+            for (cut = COLS; cut > COLS / 2 && text[cut] != ' '; cut--) { }
+            cut = text[cut] == ' ' ? cut : COLS;
+        }
+        memcpy(l, text, (size_t)cut);
+        l[cut] = 0;
+        hp_line(pg, n++, tone, l);
+        text += cut;
+        while (*text == ' ') {
+            text++;
+        }
+    }
+    return n;
 }
 
 // A list of the panel the WiFi page's lists use (board and web page): `result` the row, -1 cancelled
@@ -151,27 +174,7 @@ private:
         snprintf(pg.yes, sizeof(pg.yes), "%s", "Close");
         draw(env, pg, true);
     }
-    // `text` from line `n` on, broken at a space where the panel ends at 480p (about 48 characters); the next free line
-    int wrap(int n, int tone, const char *text)
-    {
-        const int COLS = 48;
-        char l[COLS + 1];
-        while (n < HC_PAGE_LINES && *text) {
-            int len = (int)strlen(text), cut = len;
-            if (len > COLS) {
-                for (cut = COLS; cut > COLS / 2 && text[cut] != ' '; cut--) { }
-                cut = text[cut] == ' ' ? cut : COLS;
-            }
-            memcpy(l, text, (size_t)cut);
-            l[cut] = 0;
-            hp_line(&pg, n++, tone, l);
-            text += cut;
-            while (*text == ' ') {
-                text++;
-            }
-        }
-        return n;
-    }
+    int wrap(int n, int tone, const char *text) { return wrap_page(&pg, n, tone, text); }
     // From before the plan until the restart nothing else writes: an upload would go to the old place, or be deleted with it
     bool close_gate()
     {
@@ -507,8 +510,85 @@ refused:
     HJ_END();
 }
 
+// T382: "Take over settings from ..." of the config overlay (host_core_cfgov.h has the list, the words and the copy)
+class TakeJob : public HcJob {
+public:
+    TakeJob(const HcFlowEnv &e, const HcWifiEnv &w) : HcJob(e), we(w), n(0), i(0), k(0) { kind = 14; }
+
+protected:
+    bool run() override
+    {
+        HJ_BEGIN();
+        we.pick_end(we.ctx);                                             // the overlay's panel goes; its state stays, sj_finish draws it again
+        n = hc_cfgov_take_paths(fw, HCW_PICK_MAX);
+        hp_page(&pg, HCT_HOST, "Take over settings");
+        hp_line(&pg, 0, HCT_INK, "Reading the firmware files ...");
+        draw(env, pg, true);
+        HJ_YIELD();
+        for (i = 0; i < n;) {
+            if (hc_cfgov_take_read(&fw[i])) {
+                i++;
+            } else {
+                memmove(&fw[i], &fw[i + 1], (size_t)(--n - i) * sizeof(fw[0]));
+            }
+            HJ_YIELD();
+        }
+        hc_cfgov_take_target(&to);
+        if (!n) {
+            hc_cfgov_say("No other stock firmware in the boot menu has settings yet.", HCT_WARN);
+            return finish(false);
+        }
+        hc_cfgov_take_labels(fw, n);
+        for (i = 0; i < n; i++) {
+            snprintf(pick.row[i], sizeof(pick.row[0]), "%s", fw[i].label);
+        }
+        pick.n = n;
+        state = HCJ_ASKING;
+        pick.begin(we, "Take over settings from", "They are copied once. The firmware you choose keeps its own.");
+        HJ_SUB(pick);
+        if (pick.result < 0) {
+            hc_cfgov_say("Cancelled. Nothing was changed.", HCT_MUTED);
+            return finish(false);
+        }
+        hc_cfgov_take_ask(fw[pick.result], to, &ask);
+        hp_page(&pg, HCT_HOST, "Take over these settings?");
+        for (i = k = 0; i < ask.n; i++) {
+            k = wrap_page(&pg, k, ask.tone[i], ask.line[i]);
+        }
+        snprintf(pg.hint, sizeof(pg.hint), "%s", "RETURN takes them over    <- cancels");
+        snprintf(pg.yes, sizeof(pg.yes), "%s", "Take over");
+        draw(env, pg, true);
+        for (;;) {
+            HJ_WAIT_KEY(k);
+            if (k == KEY_RETURN) {
+                break;
+            }
+            if (k == KEY_ESCAPE || k == KEY_BREAK || k == KEY_LEFT) {
+                hc_cfgov_say("Cancelled. Nothing was changed.", HCT_MUTED);
+                return finish(false);
+            }
+        }
+        state = HCJ_RUNNING;
+        can_cancel = false;
+        hp_page(&pg, HCT_HOST, "Take over settings");
+        hp_line(&pg, 0, HCT_INK, "Copying and reading back ...");
+        draw(env, pg, true);
+        return finish(hc_cfgov_take(fw[pick.result]));
+        HJ_END();
+    }
+
+private:
+    const HcWifiEnv &we;
+    HcTakeFw fw[HCW_PICK_MAX], to;
+    HcTakeAsk ask;
+    PickSub pick;
+    HcPage pg;
+    int n, i, k;
+};
+
 }  // namespace
 
+HcJob *hc_take_job(const HcFlowEnv &env, const HcWifiEnv &we) { return new TakeJob(env, we); }
 HcJob *hc_move_job(const HcFoEnv &fe, const HcWifiEnv &we, const HcMoveGate &gate, const char *arg) { return new MoveJob(fe, we, gate, arg); }
 bool hc_move_wants_folder(HcJob *j) { return ((MoveJob *)j)->browse; }
 
