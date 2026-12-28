@@ -171,4 +171,10 @@ C64 core, drive, Timewarp engine, monitor and streams) is about 5,500 ALM with n
 - Our own notes of March 2026 (`doc/JTAG_Recovery.md` in our clone, from the rescue of two boards of revision 1.2) hold what a measurement needs: a JTAG header with 2 x 5 pins near the FPGA, detected with a
   USB-Blaster (idcode 0x2b050dd), configuration into SRAM works, the flash is a Spansion S25FL064K. So a design of our own can be tried from SRAM without touching the flash.
 - The finished bitstream (`external/u64.sof`) should name the used pins with direction and I/O standard; the open project Mistral (Ravenslofty/mistral, BSD-3-Clause) reads Cyclone V bitstreams of this
-  chip. Only the pin settings are to be read, not the logic. Not done yet.
+  chip. Only the pin settings are read, not the logic. Done the same day (Alex: "Ja darfst du"); the list is in the
+  private repository. What it says:
+  - **The DDR2 is 8 bit wide** (as good as certain): one group of 8 data pins at 1.8 V, 24 outputs (14 address, 3 bank, 6 control, 1 mask) and 3 for clock and strobe, exactly the signal set of
+    Gideon's open controller for the Ultimate-II+. About 266 MB/s at the most, if it runs at 133 MHz as assumed in section 9.
+  - **HDMI** very likely sits on four pin pairs driven by the FPGA itself (SSTL, 1.8 V).
+  - 209 pins carry a setting, at 1.8 V and at 3.3 V. The bitstream has no names: DDR2 and HDMI are recognised as groups, the order inside a group and all the other signals have to be measured on the board.
+  - The hard memory controller of section 1 is not available in the F23 package (Mistral's device table), so the controller in logic is the only way.
