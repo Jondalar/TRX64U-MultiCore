@@ -1294,6 +1294,10 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
             return why;
         }
         hc_last_record(e.path, reccfg);
+        // T360: every start, the direct one and a core's own Restart Core as well: the core reads <core>.cfg only, not what a cut replace of it left (<core>.tmp, <core>.bak)
+        if (g_plat.settle_cfg && plan.info.from_cor && plan.info.cor_origin == COR_ORIGIN_TRX) {
+            g_plat.settle_cfg(e.path);
+        }
         // #541 (T148 D15): the core makes its folder itself, but one attempt at a card that is not ready yet was all an older core has. Here the medium is up: the .cor was just read from it.
         // Not for a stock firmware (it uses no such folder). A failure stops nothing.
         if (g_plat.core_folder && plan.info.from_cor && plan.info.cor_origin == COR_ORIGIN_TRX) {

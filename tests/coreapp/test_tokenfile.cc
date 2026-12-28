@@ -156,6 +156,8 @@ int main()
     UiAppEnv env = { 0, env_open, env_do_open, env_key, env_intent, env_false, env_false, env_active };
     g_io.t = 10000;
 
+    fs.dirs.insert(lower(setloc_root(SETM_SD)));                                     // the card answers
+
     // S1: the file is there at the start; the service has its token at the first look, and no look reads on the UI task
     fs.put_text(FILE_, A);
     uiapp_init(&c, &env, &PLAT);
@@ -180,6 +182,11 @@ int main()
     CHECK(ok(B));
     read_look();
     CHECK(ok(B));
+    // the card is out for ten seconds: nobody is logged out (review of 0.4.0)
+    fs.gone = true;
+    for (int i = 0; i < 5; i++) read_look();
+    CHECK(ok(B));
+    fs.gone = false;
     // S4: the file is gone: two reads in a row
     fs.files.erase(lower(FILE_));
     read_look();

@@ -390,11 +390,17 @@ static bool hex_token(const char *b, int n)
     return true;
 }
 
+static int remove_file(UicService *s) { return s->port.file_remove ? s->port.file_remove(s->port.user) : s->port.file_load ? -1 : 0; }
+
 static void token_poll(UicService *s, uint32_t t)
 {
     if (s->quiet) return;
     if (!s->port.file_load || (s->tok_polled && (int32_t)(t - s->tok_polled) < 2000)) return;
     s->tok_polled = t ? t : 1;
+    if (s->tok_revoked) {                                    // the access is gone: the file is not read back before it is
+        s->tok_revoked = remove_file(s) < 0;
+        return;
+    }
     char b[80];
     int n = (s->port.file_poll ? s->port.file_poll : s->port.file_load)(s->port.user, b, sizeof(b));
     if (n == UIC_POLL_SAME) return;
@@ -442,6 +448,7 @@ static bool token_make(UicService *s, const char *word, char *hex_out)
     hex[UIC_TOKEN_LEN] = '\n';
     hex[UIC_TOKEN_LEN + 1] = 0;
     if (!s->port.file_save(s->port.user, hex, UIC_TOKEN_LEN + 1)) return false;
+    s->tok_revoked = false;                                  // the old file is replaced
     uic_lock(s);
     memset(s->tok, 0, sizeof(s->tok));
     memcpy(s->tok, hex, UIC_TOKEN_LEN);
@@ -453,10 +460,10 @@ static bool token_make(UicService *s, const char *word, char *hex_out)
     return true;
 }
 
-bool uic_revoke(UicService *s)
+int uic_revoke(UicService *s)
 {
     uic_lock(s);
-    bool had = s->tok_have;
+    bool had = s->tok_have || s->tok_revoked;
     memset(s->tok, 0, sizeof(s->tok));
     s->tok_have = false;
     s->tok_miss = 0;
@@ -464,8 +471,9 @@ bool uic_revoke(UicService *s)
     memset(s->grant_tok, 0, sizeof(s->grant_tok));
     if (s->grant_st == 1) s->dom->grant_end();
     s->grant_st = 0;
-    if (s->port.file_remove) had = s->port.file_remove(s->port.user) || had;
-    return had;
+    const int f = remove_file(s);
+    s->tok_revoked = f < 0;
+    return f < 0 ? UIC_REVOKE_FAILED : had || f > 0 ? UIC_REVOKE_DONE : UIC_REVOKE_NONE;
 }
 
 // The addresses that were refused (at the board, or by nobody answering): each waits longer after every refusal in a row, so a device cannot keep the board's screen busy or
@@ -596,6 +604,11 @@ static void do_grant(UicService *s, const UicIntent &in, UicReply *r)
         s->grant_st = 0;
     }
     // look at the file once more: a token file made by someone else since the last look is not ours to replace
+    if (s->tok_revoked && (s->tok_revoked = remove_file(s) < 0)) {
+        r->r = UR_BUSY;
+        snprintf(r->why, sizeof(r->why), "the access was removed at the board, but its file cannot be deleted yet; try again");
+        return;
+    }
     char b[80];
     int n = s->port.file_load ? s->port.file_load(s->port.user, b, sizeof(b)) : -1;
     if (n == UIC_FILE_BAD && !s->tok_have) {                      // there is a token and it cannot be read: a new one would lock out every device that has the old one

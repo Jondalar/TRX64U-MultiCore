@@ -23,7 +23,8 @@ works on a phone, a tablet and a PC. A browser without JavaScript gets a short t
 
 16.2.2 The first visit asks for access: **Request access** shows a four digit code on the page and the same code on the board's screen with `Allow web access?` and the address of the device that asks. RETURN on the board's own keyboard allows; any other key there,
 or 60 seconds without a key, refuses. Keys in the first second do not count, and a key that comes over the network does not count. After a refusal the same device waits 10 seconds before it can ask again, and longer after each further one. The browser keeps the token it is then given (plain HTTP in your own network: use the board only where you trust the network, 1.4). `F8`, tab 2 has the row
-`Remove all web access`: it deletes the token, and every browser has to ask again.
+`Remove all web access`: it deletes the token, and every browser has to ask again. When the file of the token cannot be deleted (its card or stick is out, or write protected) the board says so:
+no browser gets in, a new request for access is told to try again, and the board tries to delete the file every two seconds. Until that has worked, a core or a new start of the board reads the old token again. A card or stick that is out for a moment logs nobody out.
 
 16.2.2a The board serves one page at a time. When you open the page in a second browser, tab or device (with its access), that page takes over and the page before shows `The page is open on another device` with one button, **Use it here**, which takes the page back (the other one is then told the same). The page that was taken over stops: it does not reconnect, sends no request and cancels a running upload (the board removes the unfinished file as for any cancel). The newest page wins, so a phone that went to sleep or a forgotten tab never locks you out. A page that only lost its network and comes back while nobody else took over goes on by itself. Scripts and other programs that use the JSON routes (16.3) are not pages and are not affected.
 
@@ -75,7 +76,8 @@ When a core runs, the host is away: the page says so, names the core and links t
 Send the token as `Authorization: Bearer <token>` or `X-Trx-Token`. Without it the answer is `401` with a text that says how to get one; a request that a page of another site sent
 (`Origin` other than `Host`, or `Sec-Fetch-Site: cross-site`) is `403`, with or without a token. The host answers to its address, to a name without a dot and to names that end in
 `.local`, `.lan`, `.home`, `.internal`, `.home.arpa` or `.fritz.box`; any other name in `Host` is `403` (a page of the internet can give the board's address a name of its own).
-If you gave the board a name in a domain of your own, use the address.
+If you gave the board a name in a domain of your own, use the address. A running core answers by the same rules when it was built with the SDK of host 0.4.0 or later; an older core does not look at these headers.
+A `Network Password` that the stock firmware left in the board's settings is asked by a running core as `X-Password` for its routes, but not for its page and `/v1/ui/`: there the token is the lock.
 
 16.3.1b Asking for the token: `POST /v1/ui/grant` with `{"secret":"<8 to 32 letters or digits of your own>"}`. The board shows `Allow web access?` with a four digit code; the answer
 is `202` with the same code. RETURN at the board allows, any other key there or 60 seconds without a key refuse; only the board's own keys count. Repeat the request with the same secret: `202` while the board waits, then

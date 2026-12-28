@@ -1,7 +1,9 @@
 // uicore network side: token gate, the /v1/ui routes, the WebSocket client session. Runs on network tasks: it copies and queues, it never touches UI state.
 #include "uic_priv.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 static uint32_t now(UicService *s) { return s->port.now_ms ? s->port.now_ms(s->port.user) : 0; }
 
@@ -15,6 +17,56 @@ bool uic_route_public(const char *method, const char *path)
 {
     if (!strcmp(method, "GET") && (!strcmp(path, "/") || !strcmp(path, "/v1/ui/hello"))) return true;
     if (!strcmp(method, "POST") && !strcmp(path, "/v1/ui/grant")) return true;
+    return false;
+}
+
+// The browser's own words: Origin names the page that sent the request, Host the address it was sent to. A request made by a page of another origin (a cross-site form, a fetch,
+// a WebSocket from another site) is refused whatever it carries; a script or a tool sends neither header and passes. No answer has an Access-Control header, so no other
+// page can read one either.
+bool uic_cross_site(const char *origin, const char *host, const char *fetch_site)
+{
+    if (!strcasecmp(fetch_site, "cross-site")) return true;
+    if (!origin[0]) return false;
+    const char *o = strstr(origin, "://");
+    o = o ? o + 3 : origin;
+    return !host[0] || strcasecmp(o, host) != 0;
+}
+
+// The name the browser used for this board. A page of the internet can point a name of its own at the board's address (DNS rebinding); its requests then look like the board's own page,
+// Origin and Host alike. So the board answers only to names nobody outside can make: an IPv4 address, a name without a dot (localhost, the board's name in a LAN), and names that end in a
+// top level that the public DNS does not have (.local, .lan, .home, .internal, .home.arpa) or, for .fritz.box, that the maker of the router owns. A name of the person's own
+// domain is refused: the address works. No Host at all is a script (every browser sends one).
+bool uic_host_ok(const char *host)
+{
+    if (!host[0]) return true;
+    char h[64];
+    size_t n = strlen(host);
+    if (n >= sizeof(h) - 1) return false;                // HttpReq keeps 63 characters: a longer name was cut and its end is not known
+    memcpy(h, host, n + 1);
+    char *colon = strrchr(h, ':');
+    if (colon && strspn(colon + 1, "0123456789") == strlen(colon + 1)) *colon = 0;
+    n = strlen(h);
+    if (n && h[n - 1] == '.') h[--n] = 0;
+    if (!n || strspn(h, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._") != n) return false;
+    if (!strchr(h, '.')) return true;
+    int parts = 0;
+    const char *p = h;
+    for (; parts < 4; parts++) {                         // four numbers up to 255
+        const size_t d = strspn(p, "0123456789");
+        if (d < 1 || d > 3 || atoi(p) > 255) break;
+        p += d;
+        if (*p != '.') {
+            parts++;
+            break;
+        }
+        p++;
+    }
+    if (parts == 4 && !*p) return true;
+    static const char *const local[] = { ".local", ".lan", ".home", ".internal", ".home.arpa", ".fritz.box" };
+    for (const char *l : local) {
+        const size_t k = strlen(l);
+        if ((n > k && !strcasecmp(h + n - k, l)) || !strcasecmp(h, l + 1)) return true;
+    }
     return false;
 }
 

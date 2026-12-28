@@ -31,7 +31,6 @@ int webnet_ui_handle(UicClient *c, const char *msg, int n, char *out, int cap);
 int webnet_ui_next(UicClient *c, char *out, int cap);
 bool webnet_ui_done(UicClient *c);
 
-bool webnet_host_ok(const char *host);      // T360: the Host of a request is a name of this board that no page of the internet can take (webnet.cc)
 
 // T360 D14: ONE web page at a time. Every /v1/ui/ws session claims the page when it opens (the newest wins: a sleeping phone or a forgotten tab never locks anybody out); a session
 // that is not the newest any more is told once ({"t":"taken"}) and then closed (1001) by the transport; it takes nothing back by itself, the page offers "Use it here".

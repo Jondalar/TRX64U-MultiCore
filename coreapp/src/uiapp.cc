@@ -63,12 +63,20 @@ char g_kept[UIC_TOKEN_LEN + 1];
 
 bool token_place_ok() { return setloc_medium() == SETM_FLASH || setloc_state() == SETS_THERE; }
 
+// "No file" counts only when the folder of the token answers, or the medium does and has no such folder: a card or stick that is out for a moment has not lost the token.
+bool token_folder_answers(const SetPath &p)
+{
+    uint64_t size;
+    bool dir;
+    return setloc_medium() == SETM_FLASH || (g_ctx->fs->stat(p.dir, &size, &dir) && dir) || g_ctx->fs->stat(setloc_root(setloc_medium()), &size, &dir);
+}
+
 int token_read(char *buf, int cap)
 {
+    const SetPath p(SETF_API_TOKEN);                       // first: it looks the medium up again
     if (!token_place_ok()) {
         return UIC_FILE_BAD;                               // the medium of the settings is not there: nobody knows whether there is a token
     }
-    const SetPath p(SETF_API_TOKEN);
     int n;
     if (g_plat.token_load) {
         n = g_plat.token_load(p.path, buf, cap);
@@ -77,6 +85,9 @@ int token_read(char *buf, int cap)
         bool dir;
         n = g_ctx->fs->load(p.path, buf, (uint32_t)cap);
         n = n < 0 && g_ctx->fs->stat(p.path, &size, &dir) && !dir ? UIC_FILE_BAD : n;      // there but not readable now: no reason to make a new token over it
+    }
+    if (n == -1 && !token_folder_answers(p)) {
+        return UIC_FILE_BAD;
     }
     if (n == -1 && g_kept[0] && cap >= UIC_TOKEN_LEN) {
         memcpy(buf, g_kept, UIC_TOKEN_LEN);

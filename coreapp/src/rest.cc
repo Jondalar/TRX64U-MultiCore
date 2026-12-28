@@ -403,8 +403,11 @@ const RestxApi *restx_api()
     return x && size >= sizeof(RestxApi) ? x : 0;
 }
 
-// The gates every request passes before any route, in this order: the start (T192.3), the service switch and the password (T228 R21), the token (T192.1 D-G).
-enum { GATE_OK = 0, GATE_START, GATE_OFF, GATE_PASSWORD, GATE_TOKEN };
+// The gates every request passes before any route, in this order: the start (T192.3), the service switch (T228 R21), the name in Host and the page that sent the request (T377, the host's rules:
+// uic.h), the password (T228 R21), the token (T192.1 D-G).
+// The password is not asked of the page and of the UI service it talks to: a browser cannot send X-Password with a page or a socket, and there the token is the lock (all but hello and grant need it).
+enum { GATE_OK = 0, GATE_START, GATE_OFF, GATE_NAME, GATE_SITE, GATE_PASSWORD, GATE_TOKEN };
+static bool ui_path(const char *path) { return rest_uic && (!strcmp(path, "/") || !strncmp(path, "/v1/ui/", 7)); }
 static int gate_of(const HttpReq &q)
 {
     if (s_start_gate) {
@@ -413,7 +416,14 @@ static int gate_of(const HttpReq &q)
     if (s_hooks.enabled && !s_hooks.enabled()) {
         return GATE_OFF;
     }
-    if (s_hooks.password && !(rest_uic && !strcmp(q.path, "/v1/ui/ws"))) {
+    if (!uic_host_ok(q.host)) {
+        return GATE_NAME;
+    }
+    const bool grant = !strcmp(q.method, "POST") && !strcmp(q.path, "/v1/ui/grant");
+    if ((grant || q.ws_upgrade || !uic_route_public(q.method, q.path)) && uic_cross_site(q.origin, q.host, q.fetch_site)) {
+        return GATE_SITE;
+    }
+    if (s_hooks.password && !ui_path(q.path)) {
         const char *pw = s_hooks.password();
         if (pw && pw[0] && strcmp(q.password, pw) != 0) {                // a missing header is an empty string: it never equals a set password
             return GATE_PASSWORD;
@@ -437,6 +447,19 @@ const WebApi *web_api()
     uint32_t size = 0;
     const WebApi *x = (const WebApi *)libtab_export(WEB_API_NAME, 1, &size);
     return x && size >= sizeof(WebApi) ? x : 0;
+}
+
+// A refusal of a gate: `msg` for our own clients, `errors` beside it for the Ultimate's (T268 B2).
+static int refuse(char *out, int cap, int status, const char *msg)
+{
+    char b[900];
+    int p = 0;
+    json_put(b, sizeof(b), &p, "{\"code\":%d,\"msg\":", OPE_ARG);
+    json_put_string(b, sizeof(b), &p, msg);
+    json_put(b, sizeof(b), &p, ",\"more\":false,\"errors\":[");
+    json_put_string(b, sizeof(b), &p, msg);
+    json_put(b, sizeof(b), &p, "]}");
+    return rest_respond(out, cap, status, b, p);
 }
 
 int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
@@ -468,21 +491,20 @@ int rest_serve(CoreCtx *c, const HttpReq &q, char *out, int cap, bool *ws)
     if (gate == GATE_OFF) {
         return rest_respond_text(out, cap, 503, "The web remote control service is disabled");
     }
+    if (gate == GATE_NAME) {
+        return refuse(out, cap, 403, "The board does not answer to this name, for your protection against pages of the internet that borrow its address. "
+                                     "Open it by its address (http://192.168...), by a name without a dot or by a name ending in .local.");
+    }
+    if (gate == GATE_SITE) {
+        return refuse(out, cap, 403, "The request comes from another web page or site; the board answers only requests of its own page.");
+    }
     if (gate == GATE_PASSWORD) {                                          // T268 B2: trx64g's answer (FW api/routes.h:324-335), which C64RE reads as "wants its password"
         static const char forbidden[] = "{\"errors\":[\"Forbidden.\"]}";
         return rest_respond(out, cap, 403, forbidden, (int)sizeof(forbidden) - 1);
     }
     if (gate == GATE_TOKEN) {                                             // T192.1 D-G: the token gate comes before every route (S2); T268 B2: `errors` beside `msg`
         const bool is_ws_path = !strcmp(q.path, "/v1/ws") || !strcmp(q.path, "/v1/ui/ws");
-        const char *msg = is_ws_path ? "A token is needed: ws://host/v1/ui/ws?t=<token>" : "A token is needed: t=<token>, Authorization: Bearer <token> or X-Trx-Token";
-        char b[300];
-        int p = 0;
-        json_put(b, sizeof(b), &p, "{\"code\":%d,\"msg\":", OPE_ARG);
-        json_put_string(b, sizeof(b), &p, msg);
-        json_put(b, sizeof(b), &p, ",\"more\":false,\"errors\":[");
-        json_put_string(b, sizeof(b), &p, msg);
-        json_put(b, sizeof(b), &p, "]}");
-        return rest_respond(out, cap, 401, b, p);
+        return refuse(out, cap, 401, is_ws_path ? "A token is needed: ws://host/v1/ui/ws?t=<token>" : "A token is needed: t=<token>, Authorization: Bearer <token> or X-Trx-Token");
     }
     if (rest_uic && !strcmp(q.path, "/")) {
         if (strcmp(q.method, "GET")) {

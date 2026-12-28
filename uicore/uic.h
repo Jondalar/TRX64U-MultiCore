@@ -41,7 +41,7 @@ struct UicPort {
     int (*entropy)(void *u, uint8_t *out, int n);   // raw material for the token (T192.1 Q3): up to n bytes, returns how many; null: none
     int (*file_load)(void *u, char *buf, int cap);  // the token file's text, its length; -1 when there is no file, UIC_FILE_BAD when it is there and cannot be read
     bool (*file_save)(void *u, const char *buf, int n);   // writes the token file (replacing it); false on failure
-    bool (*file_remove)(void *u);
+    int (*file_remove)(void *u);           // 1 removed, 0 there was none (for certain), -1 it is there or may be and could not be removed (the medium is out, busy, write protected)
     void (*log)(void *u, const char *line);   // optional: one line per applied intent ("[ui] activate fs:x.adf -> asked"); null: silent
     int (*file_poll)(void *u, char *buf, int cap);  // optional: what the two-second look calls instead of file_load, without a wait for the medium: as file_load, the
                                           // result of a read no look has had yet, or UIC_POLL_SAME; null: file_load
@@ -225,6 +225,7 @@ struct UicService {
     char grant_from[16];                  // the address the open question came from
     struct UicRefused { char from[16]; int n; uint32_t at; } refused[UIC_GRANT_ADDRS];   // the addresses that were refused: how often in a row, when last
     bool quiet;                           // the app asks for no file access of the service's own (the token poll) while it writes flash
+    bool tok_revoked;                     // the access was removed and the file could not be: it is not read back, and every look tries to remove it, until it is gone or replaced
     int tok_miss;                         // consecutive looks that found no file: one miss may be a busy medium, two are a deleted file
     // history
     char hist[UIC_HISTORY][UIC_HISTORY_LEN + 1];
@@ -271,8 +272,10 @@ void uic_hold(UicService *s);
 // UI task: the board's answer to the grant question (the domain calls it after grant_begin): yes makes the token and the file, no refuses. `code` is
 // the code the person saw: an answer to a question that is not open any more (another request took its place, the time is over) is ignored.
 void uic_grant_result(UicService *s, const char *code, bool yes);
-// UI task: removes the token file and the token in memory; every client must ask again. False when there was none.
-bool uic_revoke(UicService *s);
+// UI task: removes the token file and the token in memory; every client must ask again. UIC_REVOKE_FAILED: the token in memory is gone and no request gets in, but the file could not be removed:
+// the service does not read it back and tries again every two seconds. A program that starts before that worked reads the file again.
+enum { UIC_REVOKE_NONE = 0, UIC_REVOKE_DONE = 1, UIC_REVOKE_FAILED = 2 };
+int uic_revoke(UicService *s);
 // UI task: while true the service reads no token file (a flow that writes the flash must not have a file read in the middle of it); the poll goes on afterwards.
 // With file_poll no new read is asked for, but one the look just before asked for can still run.
 void uic_quiet(UicService *s, bool on);
@@ -281,6 +284,11 @@ void uic_release(UicService *s);
 // when absent); the transport strips `t=` from its query. Public: GET /, GET /v1/ui/hello, POST /v1/ui/grant. Everything else needs the token.
 int uic_gate(UicService *s, const char *method, const char *path, const char *query_tok, const char *bearer, const char *xtrx);
 bool uic_route_public(const char *method, const char *path);
+// What a browser says about a request (T360 A; one rule for the host and every core). Each takes a header as text, "" when the request had none.
+// uic_cross_site: a page of another origin sent it; asked for every route that needs the token, for the grant and for a socket. uic_host_ok: the name in Host is one of this board that no page
+// of the internet can take; asked for every request. `host` was kept in 64 bytes (httpreq.h): 63 characters count as cut.
+bool uic_cross_site(const char *origin, const char *host, const char *fetch_site);
+bool uic_host_ok(const char *host);
 // T268 B8: true when `t` is the service's token (the same comparison as uic_gate's), false for anything else, before a token exists and in a build without one.
 bool uic_token_ok(UicService *s, const char *t);
 // The /v1/ui/hello, /v1/ui/grant, /v1/ui/state and /v1/ui/intent routes. Returns the body length (status in *status), or -1 when `out` is too small,

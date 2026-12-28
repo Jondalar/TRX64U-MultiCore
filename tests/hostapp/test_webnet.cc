@@ -188,7 +188,7 @@ static int u_ent(void *, uint8_t *o, int n) { for (int i = 0; i < n && i < 16; i
 static bool u_bad;
 static int u_load(void *, char *b, int c) { if (u_bad) return UIC_FILE_BAD; if (!u_have) return -1; int n = (int)u_file.size(); if (n > c) n = c; memcpy(b, u_file.data(), n); return n; }
 static bool u_save(void *, const char *b, int n) { u_file.assign(b, n); u_have = true; return true; }
-static bool u_rm(void *) { u_have = false; return true; }
+static int u_rm(void *) { const int r = u_have; u_have = false; return r; }
 struct UDom : UicDomain {
     bool pending = false, removed = false;
     int row = -1;
@@ -289,7 +289,7 @@ static void grant_flow(void)
     r = ask("GET /v1/ui/state HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer " + tok + "\r\n\r\n");
     CHECK(r.status == 200);
     // remove all web access
-    CHECK(uic_revoke(&svc) && !u_have);
+    CHECK(uic_revoke(&svc) == UIC_REVOKE_DONE && !u_have);
     r = ask("GET /v1/ui/state HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer " + tok + "\r\n\r\n");
     CHECK(r.status == 401);
     r = ask(post("/v1/ui/grant", "{\"secret\":\"askerFour1234\"}"));
@@ -337,7 +337,7 @@ static void grant_flow(void)
         pause = pause * 2 > 600000 ? 600000 : pause * 2;
     }
     g_peer = "";
-    CHECK(uic_revoke(&svc) && !u_have);
+    CHECK(uic_revoke(&svc) == UIC_REVOKE_DONE && !u_have);
     u_t += 3000000;
     d.can = false;                                                       // a board that asks and cannot now: no token unasked
     r = ask(post("/v1/ui/grant", "{\"secret\":\"askerFive12345\"}"));
@@ -516,12 +516,12 @@ static void ui_routes(void)
         CHECK(ask(gett("/v1/report?x=1")).status != 401 && ask(get("/v1/report?x=%3F")).status == 401);
         // review 5: the names the host answers to; a name of the internet that points here is refused whatever it asks for
         for (const char *h : { "192.0.2.20", "192.0.2.1:80", "localhost:8080", "c64u", "C64U" ".local", "c64u" ".lan", "c64u.fritz" ".box", "fritz" ".box", "c64u.home" ".arpa", "c64u" ".local.", "" }) {
-            CHECK(webnet_host_ok(h));
+            CHECK(uic_host_ok(h));
         }
         for (const char *h : { "evil.example", "192.0.2.20.evil.example", "1.2.3", "1.2.3.4.5", "1.2.3.400", "local.evil.example", "xfritz" ".box", "evil.local.example:80", "[::1]", "a b", ".", "x..y@z",
                                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.local.evil.example" }) {
-            if (webnet_host_ok(h)) printf("taken: %s\n", h);
-            CHECK(!webnet_host_ok(h));
+            if (uic_host_ok(h)) printf("taken: %s\n", h);
+            CHECK(!uic_host_ok(h));
         }
         for (const char *w : { "GET /", "GET /v1/ui/hello", "GET /v1/status", "POST /v1/ui/grant", "GET /v1/web/menu" }) {
             r = ask(std::string(w) + " HTTP/1.1\r\nHost: evil.example\r\nOrigin: http://evil.example\r\nX-Trx-Token: " + tok + "\r\nContent-Length: 0\r\n\r\n");

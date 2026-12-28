@@ -2,6 +2,7 @@
 // and the token file (setloc.h SETF_API_TOKEN, T192.1 Q2).
 #include "hostdomain.h"
 #include "hostfs.h"
+#include "cfgswap.h"
 #include "setloc.h"
 #include "handover.h"
 #include <stdio.h>
@@ -34,15 +35,19 @@ int b_entropy(uint8_t *out, int n)
     return o;
 }
 
+// "No file" is said only when its folder answers and does not have it. A medium that is out (or a file that is there and not readable now) is UIC_FILE_BAD: the token in memory stays and no new one is made.
 int b_load(char *buf, int cap)
 {
-    const char *p = setloc_cpath(SETF_API_TOKEN);
-    const int n = hostfs_load(p, buf, cap);
-    FoStat st;
-    return n < 0 && hostfs_fo()->stat(p, &st) ? UIC_FILE_BAD : n;       // there but not readable now: no new token is made over it
+    const SetPath p(SETF_API_TOKEN);
+    const int n = hostfs_load(p.path, buf, cap);
+    return n >= 0 ? n : setloc_file_ready(SETF_API_TOKEN) && cfgswap_absent_quick(hostfs_fo(), p.path) ? -1 : UIC_FILE_BAD;
 }
 bool b_save(const char *buf, int n) { const SetPath p(SETF_API_TOKEN); return hostfs_save(p.dir, p.name, buf, n); }
-bool b_remove(void) { return hostfs_fo()->remove(setloc_cpath(SETF_API_TOKEN)); }
+int b_remove(void)
+{
+    const SetPath p(SETF_API_TOKEN);
+    return setloc_file_ready(SETF_API_TOKEN) ? cfgswap_remove(hostfs_fo(), p.path) : -1;
+}
 
 }
 
@@ -60,7 +65,7 @@ void hostapi_token_from_core(void)
         return;
     }
     const int got = setloc_medium() == SETM_FLASH || setloc_state() == SETS_THERE ? b_load(have, sizeof(have)) : 0;
-    const bool none = got == -1 || (got >= 0 && (setloc_medium() == SETM_FLASH || setloc_state() == SETS_THERE) && !handover_token_text_ok(have, got) && b_remove());   // a file without a token in it is none
+    const bool none = got == -1 || (got >= 0 && (setloc_medium() == SETM_FLASH || setloc_state() == SETS_THERE) && !handover_token_text_ok(have, got) && b_remove() == 1);   // a file without a token in it is none
     t[HANDOVER_TOKEN_LEN] = '\n';
     printf("[host] a core made the board's access token: %s\n", !none ? "not needed, there is one" : b_save(t, HANDOVER_TOKEN_LEN + 1) ? "stored" : "could not be stored");
 }

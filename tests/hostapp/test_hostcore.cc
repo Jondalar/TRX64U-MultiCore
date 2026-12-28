@@ -17,6 +17,8 @@
 #include <vector>
 #include "bootcfg.h"
 #include "menulist.h"
+#include "cfgswap.h"
+#include "web_ramfs.h"
 #include <map>
 
 // the stubs of hostcore_stubs.cc
@@ -510,6 +512,25 @@ static void start_sequence()
         bool told = false;
         for (size_t i = 0; i < lines.size(); i++) told = told || lines[i] == "[host] core folder: cannot make /SD/a/roms";
         CHECK(told);
+        // T360: the power went between the two renames of a change of the core's settings (cfgswap.h): the direct start puts the file right before the core reads it, the menu's start as well;
+        // with nothing to repair it costs one look-up; a stock firmware has no such file
+        struct CountFs : RamFs { int stats = 0; bool stat(const char *p, FoStat *st) { stats++; return RamFs::stat(p, st); } };
+        static CountFs disk;
+        plat.settle_cfg = [](const char *p) { stub_calls.push_back(std::string("settle_cfg ") + p); cfgswap_settle(&disk, "/SD/a/a.cfg"); };
+        hc_init(&plat);
+        for (int mode : { HC_START_DIRECT, HC_START_MENU }) {
+            disk.files.clear();
+            disk.files["/SD/a/a.bak"] = Bytes(3, 'o');
+            disk.files["/SD/a/a.tmp"] = Bytes(4, 'n');
+            r = run_seq(true, false, false, mode);
+            CHECK(r.jumped && r.calls.find("settle_cfg /SD/a.cor") < r.calls.find("fast_oneshot"));
+            CHECK(disk.files.count("/SD/a/a.cfg") && disk.files["/SD/a/a.cfg"] == Bytes(4, 'n') && disk.files.size() == 1);
+            disk.stats = 0;
+            r = run_seq(true, false, false, mode);
+            CHECK(r.jumped && disk.stats == 1);
+        }
+        r = run_seq(true, false, false, HC_START_DIRECT, 0, false, "/SD/a.cfw");
+        CHECK(!has(r.calls, "settle_cfg"));
         static const HcPlatform none = { p_load, p_save, p_changed };
         hc_init(&none);
     }

@@ -1719,7 +1719,7 @@ bool p_ui(void *) { return g_plat.on_ui(); }
 int p_entropy(void *, uint8_t *out, int n) { return g_plat.entropy ? g_plat.entropy(out, n) : 0; }
 int p_load(void *, char *b, int c) { return g_plat.file_load(b, c); }
 bool p_save(void *, const char *b, int n) { return g_plat.file_save(b, n); }
-bool p_remove(void *) { return g_plat.file_remove(); }
+int p_remove(void *) { return g_plat.file_remove(); }
 
 }  // namespace
 
@@ -2265,9 +2265,9 @@ bool hostapi_fs_changed()
     return c;
 }
 
-bool hostapi_revoke_web_access()
+int hostapi_revoke_web_access()
 {
-    return g_up && uic_revoke(&g_svc);
+    return g_up ? uic_revoke(&g_svc) : UIC_REVOKE_NONE;
 }
 
 void hostapi_hold(const char *kind)

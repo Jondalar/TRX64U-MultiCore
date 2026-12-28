@@ -256,6 +256,40 @@ int main()
         CHECK_EQ(t.status, 401); CHECK(has(t.body, "\"errors\":[\"A token is needed") && has(t.body, "\"msg\":\"A token is needed"));
         CHECK_EQ(http(r, "GET", "/v1/info", "", "", std::string("X-Trx-Token: ") + g_tok + "\r\n").status, 200);
         CHECK_EQ(http(r, "GET", std::string("/v1/info?t=") + g_tok).status, 200);
+        // T377: the host's rules for a browser: a page of another site and a name of the internet are refused before the token, scripts (no such header) go on
+        const std::string T = std::string("X-Trx-Token: ") + g_tok + "\r\n", EVIL = "Origin: http://evil.example\r\n", CROSS = "Sec-Fetch-Site: cross-site\r\n", OWN = "Origin: http://board\r\n";
+        for (const std::string &x : { EVIL, CROSS }) {
+            Resp g = http(r, "POST", "/v1/ui/grant", "{\"secret\":\"askerOne12345\"}", "application/json", x);
+            CHECK_EQ(g.status, 403); CHECK(has(g.body, "another web page"));
+            CHECK_EQ(http(r, "GET", "/v1/info", "", "", x + T).status, 403);
+            CHECK_EQ(http(r, "GET", "/v1/ui/ws", "", "", x + T + "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n").status, 403);
+            CHECK_EQ(http(r, "GET", "/v1/ui/hello", "", "", x).status, 200);        // what everybody may read: a link of another page opens the core's page
+        }
+        CHECK_EQ(http(r, "GET", "/v1/ui/ws", "", "", OWN + T + "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n").status, 101);
+        CHECK_EQ(http(r, "GET", "/v1/info", "", "", OWN + T).status, 200);
+        CHECK_EQ(http(r, "POST", "/v1/ui/grant", "{\"secret\":\"askerOne12345\"}", "application/json", OWN).status, 503);     // it reached the service, whose UI task this bench does not run
+        for (const char *p : { "/", "/v1/ui/hello", "/v1/info" }) {
+            Resp n = http_raw(r, std::string("GET ") + p + " HTTP/1.1\r\nHost: evil.example\r\n" + T + "\r\n", 16384);
+            CHECK_EQ(n.status, 403); CHECK(has(n.body, "does not answer to this name"));
+            CHECK_EQ(http_raw(r, std::string("GET ") + p + " HTTP/1.1\r\nHost: 192.0.2.7\r\n" + T + "\r\n", 16384).status, 200);
+            CHECK_EQ(http_raw(r, std::string("GET ") + p + " HTTP/1.1\r\n" + T + "\r\n", 16384).status, 200);       // no Host: a script
+        }
+        // the page's stream asks the same gates (restsrv.cc open_stream)
+        {
+            HttpReq *q = new HttpReq;
+            auto open = [&](const std::string &h) { http_init(q); const std::string raw = "GET / HTTP/1.1\r\n" + h + "\r\n"; http_feed(q, raw.data(), (int)raw.size()); return q->state == HS_READY && rest_open(*q); };
+            CHECK(open("Host: board\r\n") && open("") && !open("Host: evil.example\r\n"));
+            // a "Network Password" of the stock firmware's settings: the page and the UI service open with the token alone, every other route wants the password as before
+            g_pw = "secret";
+            CHECK(open("Host: board\r\n"));
+            delete q;
+        }
+        CHECK_EQ(http(r, "GET", "/").status, 200);
+        CHECK_EQ(http(r, "GET", "/v1/ui/hello").status, 200);
+        CHECK_EQ(http(r, "GET", "/v1/ui/state").status, 401);                       // the token stays the lock
+        CHECK_EQ(http(r, "GET", "/v1/info", "", "", T).status, 403);
+        CHECK_EQ(http(r, "GET", "/v1/info", "", "", T + "X-Password: secret\r\n").status, 200);
+        g_pw = "";
         // a body the gate refuses is not read: the answer is the refusal, not 413
         std::string big(5000, 'x');
         CHECK_EQ(http(r, "POST", "/v1/ops/zz.fresh", big, "application/json").status, 401);
