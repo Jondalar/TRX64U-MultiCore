@@ -4,6 +4,7 @@
 #include "host_core_flow.h"
 #include "listwin.h"
 #include "cfw.h"
+#include "setloc.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -116,16 +117,37 @@ bool read_fw(CorSource &s, const char *path, HcTakeFw *f)
     return true;
 }
 
-// "<name> <version>" in cap characters, the name cut and not the version; a name that says the version does not say it twice
+// "<name> <version>" in cap characters, the name cut and not the version; a name that says the version and fits does not say it twice
 void name_ver(const HcTakeFw &f, char *out, int cap)
 {
-    const int v = f.ver[0] && !strstr(f.name, f.ver) ? (int)strlen(f.ver) + 1 : 0;
     int n = (int)strlen(f.name);
+    const int v = f.ver[0] && (n > cap - 1 || !strstr(f.name, f.ver)) ? (int)strlen(f.ver) + 1 : 0;
     if (n > cap - 1 - v) {
         n = cap - 1 - v;
     }
     memcpy(out, f.name, (size_t)n);                      // cut by hand: the RISC-V image's printf ignores a precision
     snprintf(out + n, (size_t)(cap - n), "%s%s", v ? " " : "", v ? f.ver : "");
+}
+
+// "<version>  /Usb0/...<end of the path> (<no>)" in cap characters (40 or more): the medium and the end of the path stay; a version that leaves the path less than 24 goes
+void path_ver(const HcTakeFw &f, char *out, int cap)
+{
+    char no[8] = "";
+    if (f.no) {
+        snprintf(no, sizeof(no), " (%d)", f.no);
+    }
+    const int l = (int)strlen(f.path), all = cap - 1 - (int)strlen(no);
+    int v = f.ver[0] ? (int)strlen(f.ver) + 2 : 0, m = 1 + setloc_volume_len(f.path + 1);
+    v = l > all - v && all - v < 24 ? 0 : v;
+    m = m > 12 ? 12 : m;
+    const int room = all - v;
+    snprintf(out, (size_t)cap, "%s%s", v ? f.ver : "", v ? "  " : "");
+    if (l <= room) {
+        snprintf(out + v, (size_t)(cap - v), "%s%s", f.path, no);
+    } else {
+        memcpy(out + v, f.path, (size_t)m);
+        snprintf(out + v + m, (size_t)(cap - v - m), "/...%s%s", f.path + l - (room - m - 4), no);
+    }
 }
 
 // T304 D3: a stock firmware as a large .cor: its manifest says origin foreign or backup (with a .cfw/.ue2, D4: the files the legacy start treats as a stock firmware, cfw_vendor)
@@ -413,32 +435,40 @@ bool hc_cfgov_take_ready(void)
     return g_ov.src > 0;
 }
 
-int hc_cfgov_take_paths(HcTakeFw *out, int max)
+int hc_cfgov_take_paths(HcTakeFw *out, int max, bool *more)
 {
     const BootCfg &c = hc_cfg();
-    const char **p = g_take && c.n ? (const char **)malloc((size_t)c.n * (sizeof(char *) + sizeof(bool))) : 0;
-    if (!p) {
+    char last[200] = "";
+    int n = 0;
+    if (more) {
+        *more = false;
+    }
+    if (!g_take) {
         return 0;
     }
-    bool *has = (bool *)(p + c.n);
-    int n = 0;
-    for (int i = 0; i < c.n; i++) {
-        p[i] = c.e[i].path;
-    }
-    g_take->has(p, c.n, has);
-    for (int i = 0; i < c.n && n < max; i++) {
-        bool take = has[i] && strcasecmp(p[i], g_ov.path);
-        for (int k = 0; take && k < n; k++) {
-            take = strcasecmp(p[i], out[k].path) != 0;   // two entries of one file have one set of settings
-        }
-        if (take) {
+    g_take->last(last, sizeof(last));
+    for (int pass = 0; pass < 2; pass++) {               // the firmware that ran last, then the others in the order of the boot menu
+        for (int i = 0; i < c.n; i++) {
+            const char *p = c.e[i].path;
+            bool take = (last[0] && !strcasecmp(p, last)) == (pass == 0) && strcasecmp(p, g_ov.path);
+            for (int k = 0; take && k < n; k++) {
+                take = strcasecmp(p, out[k].path) != 0;  // two entries of one file have one set of settings
+            }
+            if (!take || !g_take->has(last, p)) {
+                continue;
+            }
+            if (n == max) {
+                *more = true;
+                return n;
+            }
             memset(&out[n], 0, sizeof(out[n]));
-            snprintf(out[n].path, sizeof(out[n].path), "%s", p[i]);
+            snprintf(out[n].path, sizeof(out[n].path), "%s", p);
             snprintf(out[n].name, sizeof(out[n].name), "%s", c.e[i].name);
-            n++;
+            if (++n == max && !more) {
+                return n;
+            }
         }
     }
-    free(p);
     return n;
 }
 
@@ -457,19 +487,33 @@ void hc_cfgov_take_labels(HcTakeFw *f, int n)
 {
     for (int i = 0; i < n; i++) {
         name_ver(f[i], f[i].label, sizeof(f[i].label));
+        f[i].twice = false;
+        f[i].no = 0;
     }
     for (int i = 0; i < n; i++) {
-        bool twice = false;
-        for (int k = 0; k < n; k++) {
-            HcTakeFw &o = f[k];
-            char l[sizeof(o.label)];
-            name_ver(o, l, sizeof(l));
-            twice = twice || (k != i && !strcmp(l, f[i].label));
+        for (int k = 0; k < i; k++) {
+            if (!strcmp(f[k].label, f[i].label)) {
+                f[k].twice = f[i].twice = true;
+            }
         }
-        if (twice) {                                     // two rows that read the same: the version and the end of the path tell them apart
-            const int v = f[i].ver[0] ? snprintf(f[i].label, sizeof(f[i].label), "%s  ", f[i].ver) : 0;
-            const int room = (int)sizeof(f[i].label) - 1 - v, l = (int)strlen(f[i].path);
-            snprintf(f[i].label + v, (size_t)room + 1, "%s%s", l > room ? "..." : "", f[i].path + (l > room ? l - room + 3 : 0));
+    }
+    for (int i = 0; i < n; i++) {
+        if (f[i].twice) {                                // two rows that read the same: the version, the medium and the end of the path tell them apart
+            path_ver(f[i], f[i].label, sizeof(f[i].label));
+        }
+    }
+    for (int i = 0; i < n; i++) {                        // ... or a number
+        int same = 0, before = 0;
+        for (int k = 0; k < n; k++) {
+            const bool eq = k != i && !strcmp(f[k].label, f[i].label);
+            same += eq;
+            before += eq && k < i;
+        }
+        f[i].no = (uint8_t)(same ? before + 1 : 0);
+    }
+    for (int i = 0; i < n; i++) {
+        if (f[i].no) {
+            path_ver(f[i], f[i].label, sizeof(f[i].label));
         }
     }
 }
@@ -484,9 +528,20 @@ void hc_cfgov_take_target(HcTakeFw *f)
 
 void hc_cfgov_take_ask(const HcTakeFw &src, const HcTakeFw &dst, HcTakeAsk *a)
 {
-    char s[72], d[72];
+    char s[68], d[68];                                   // with "From: " in front two lines of the page (wrap_page), wherever the first one breaks: the page holds the warning, too
     name_ver(src, s, sizeof(s));
     name_ver(dst, d, sizeof(d));
+    const bool same = !strcmp(s, d);
+    if (same || src.twice) {                             // the names do not say which: the paths do
+        path_ver(src, s, sizeof(s));
+    }
+    if (same) {
+        path_ver(dst, d, sizeof(d));
+    }
+    if (!strcmp(s, d)) {                                 // the same medium and the same end: the paths differ in front
+        snprintf(s, sizeof(s), "%s", src.path);
+        snprintf(d, sizeof(d), "%s", dst.path);
+    }
     a->n = 0;
     const auto add = [a](int tone, const char *before, const char *what, const char *after) {
         snprintf(a->line[a->n], sizeof(a->line[0]), "%s%s%s", before, what, after);

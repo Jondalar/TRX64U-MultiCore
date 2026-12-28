@@ -1071,7 +1071,7 @@ static void core_record_flush(void);
 #define CORE_SETTLE 0
 #else
 #include "cfgseesaw.h"
-static const HcTakeIo core_take = { cs_board_has, cs_board_take };    // T382
+static const HcTakeIo core_take = { cs_board_last, cs_board_has, cs_board_take };    // T382
 #define CORE_TAKE &core_take
 #define CORE_SEESAW cs_board_switch                                   // T304 D1-D4: the settings seesaw of the stock firmwares
 #define CORE_LIST_LOAD core_list_load

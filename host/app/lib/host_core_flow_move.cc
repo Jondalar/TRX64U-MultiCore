@@ -5,6 +5,7 @@
 #include "host_core.h"
 #include "host_core_cfgov.h"
 #include "host_core_wiz.h"
+#include "fmtconfirm.h"
 #include "hostfs.h"
 #include "keyboard.h"
 #include "listwin.h"
@@ -14,6 +15,8 @@
 #include <string.h>
 
 using namespace hcf;
+
+bool hostapi_key_local();                                               // hostdomain.h (not included: it pulls the service's headers); tests/hostapp/test_txp_host.cc stands in
 
 static int no_volumes(SetVolume *, int) { return 0; }
 
@@ -72,6 +75,9 @@ int wrap_page(HcPage *pg, int n, int tone, const char *text)
     return n;
 }
 
+// Does this RETURN answer? One from the page does at once; the board's own by the rule of fmtconfirm.h (a held key, or a second tap, must not answer what the first one opened)
+bool return_counts(ReturnGuard &g, const HcFlowEnv &e) { return !hostapi_key_local() || g.counts(e.now(e.ctx)); }
+
 // A list of the panel the WiFi page's lists use (board and web page): `result` the row, -1 cancelled
 struct PickSub {
     const HcWifiEnv *e;
@@ -96,7 +102,7 @@ struct PickSub {
             }
             first = 0;
             show(true);
-            t0 = e->base->now(e->base->ctx);
+            ret.open(e->base->now(e->base->ctx));
             pc = 1;
         }
         for (;;) {
@@ -105,7 +111,7 @@ struct PickSub {
                 hcf::sleep_ms(*e->base, 20);
                 return false;
             }
-            if (k == KEY_RETURN && e->base->now(e->base->ctx) - t0 < 300) {     // the repeat of the key that opened the list
+            if (k == KEY_RETURN && !return_counts(ret, *e->base)) {
                 continue;
             }
             const int rows = e->pick_rows(e->ctx);
@@ -137,7 +143,7 @@ private:
     }
     HcWifiPick pk;
     int pc, first;
-    uint32_t t0;
+    ReturnGuard ret;
 };
 
 class MoveJob : public HcJob {
@@ -215,6 +221,7 @@ private:
     McPlace from, to, place[4], vol[8];
     int id[5], nplace, nvol, left;
     PickSub pick;
+    ReturnGuard ret;
     HcPage pg;
     RestartSub restart;
     char arg[200], sub[96];
@@ -429,10 +436,14 @@ plan:
     }
     state = HCJ_ASKING;
     question();
+    ret.open(env.now(env.ctx));
     for (;;) {
         HJ_WAIT_KEY(k);
         if (k == KEY_RETURN) {
-            break;
+            if (return_counts(ret, env)) {
+                break;
+            }
+            continue;
         }
         if (k == KEY_ESCAPE || k == KEY_BREAK || k == KEY_LEFT) {
             env.note(env.ctx, "Cancelled. Nothing was moved.", HCT_MUTED);
@@ -513,19 +524,19 @@ refused:
 // T382: "Take over settings from ..." of the config overlay (host_core_cfgov.h has the list, the words and the copy)
 class TakeJob : public HcJob {
 public:
-    TakeJob(const HcFlowEnv &e, const HcWifiEnv &w) : HcJob(e), we(w), n(0), i(0), k(0) { kind = 14; }
+    TakeJob(const HcFlowEnv &e, const HcWifiEnv &w) : HcJob(e), we(w), more(false), n(0), i(0), k(0) { kind = 14; }
 
 protected:
     bool run() override
     {
         HJ_BEGIN();
         we.pick_end(we.ctx);                                             // the overlay's panel goes; its state stays, sj_finish draws it again
-        n = hc_cfgov_take_paths(fw, HCW_PICK_MAX);
+        n = hc_cfgov_take_paths(fw, HCW_PICK_MAX, &more);
         hp_page(&pg, HCT_HOST, "Take over settings");
         hp_line(&pg, 0, HCT_INK, "Reading the firmware files ...");
         draw(env, pg, true);
         HJ_YIELD();
-        for (i = 0; i < n;) {
+        for (i = 0; i < n && i <= HC_TAKE_MAX;) {                        // one more than the list holds: then there are more
             if (hc_cfgov_take_read(&fw[i])) {
                 i++;
             } else {
@@ -533,6 +544,8 @@ protected:
             }
             HJ_YIELD();
         }
+        more = more || i > HC_TAKE_MAX;
+        n = i < HC_TAKE_MAX ? i : HC_TAKE_MAX;
         hc_cfgov_take_target(&to);
         if (!n) {
             hc_cfgov_say("No other stock firmware in the boot menu has settings yet.", HCT_WARN);
@@ -544,7 +557,11 @@ protected:
         }
         pick.n = n;
         state = HCJ_ASKING;
-        pick.begin(we, "Take over settings from", "They are copied once. The firmware you choose keeps its own.");
+        snprintf(sub, sizeof(sub), "%s", "They are copied once. The firmware you choose keeps its own.");
+        if (more) {
+            snprintf(sub, sizeof(sub), "Only the first %d are shown. They are copied once.", n);
+        }
+        pick.begin(we, "Take over settings from", sub);
         HJ_SUB(pick);
         if (pick.result < 0) {
             hc_cfgov_say("Cancelled. Nothing was changed.", HCT_MUTED);
@@ -558,10 +575,14 @@ protected:
         snprintf(pg.hint, sizeof(pg.hint), "%s", "RETURN takes them over    <- cancels");
         snprintf(pg.yes, sizeof(pg.yes), "%s", "Take over");
         draw(env, pg, true);
+        ret.open(env.now(env.ctx));
         for (;;) {
             HJ_WAIT_KEY(k);
             if (k == KEY_RETURN) {
-                break;
+                if (return_counts(ret, env)) {
+                    break;
+                }
+                continue;
             }
             if (k == KEY_ESCAPE || k == KEY_BREAK || k == KEY_LEFT) {
                 hc_cfgov_say("Cancelled. Nothing was changed.", HCT_MUTED);
@@ -573,7 +594,9 @@ protected:
         hp_page(&pg, HCT_HOST, "Take over settings");
         hp_line(&pg, 0, HCT_INK, "Copying and reading back ...");
         draw(env, pg, true);
-        return finish(hc_cfgov_take(fw[pick.result]));
+        ok = hc_cfgov_take(fw[pick.result]);
+        while (env.getch_nowait(env.ctx) >= 0) { }                       // a key pressed during the copy is no answer to its result: ESC would close the overlay with the message
+        return finish(ok);
         HJ_END();
     }
 
@@ -582,7 +605,10 @@ private:
     HcTakeFw fw[HCW_PICK_MAX], to;
     HcTakeAsk ask;
     PickSub pick;
+    ReturnGuard ret;
     HcPage pg;
+    char sub[96];
+    bool more;
     int n, i, k;
 };
 

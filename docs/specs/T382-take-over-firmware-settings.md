@@ -42,13 +42,22 @@ I think that should be under [config] in F1 and F7 ... an item 'take over settin
   - The target's file is written as T304 writes it: temporary file, read back, rename. The store in the flash is not written and the source is not touched.
   - When the target ran last, the record of the firmware that ran last (`seesaw.state`) is removed after its new file is whole. Its next start then writes the file into the store and saves nothing over it (S3). A cut before the
     record is gone leaves the old settings: the next start saves the store, with the last session in it, as the file again. The other order would lose that session.
+  - When the write fails in its last rename only, the old file is gone and the next start takes the whole temporary one. So what the next start would load is what counts: when that is the new settings, the copy goes on
+    as written, the record included, and says so. "The old ones stay" is said only when they do.
   - Refused, with nothing changed: the target's firmware file is not there (its medium is out), the source has no readable settings, the recovery copy is being written (T265; it can take two minutes, the person is not held).
 - The row, the list, the words (`host_core_cfgov.cc`; the job in `host_core_flow_move.cc`, with that file's list and page):
-  - The list has the entries of the boot menu that have settings: the firmware that ran last, or a settings file of the right size. No firmware file is read for the row itself; the versions are read when the list opens.
-  - A row is the entry's name and the version the file gives itself (T254). A long name is cut, the version is not. Two rows that would read the same show version and path.
+  - The list has the entries of the boot menu that have settings: the firmware that ran last (first in the list), or a settings file of the right size. No firmware file is read for the row itself, and its note stops
+    looking at the first one with settings; the versions are read when the list opens.
+  - The list holds 24 (`HC_TAKE_MAX`, what the web page shows of a list). With more, the line under the title says `Only the first 24 are shown. They are copied once.`
+  - A row is the entry's name and the version the file gives itself (T254). A long name is cut, the version is not: it is left out only when the name says it and fits whole. Rows that would read the same show the version, the medium and
+    the end of the path (`/Usb0/...c64u-1.1.0.ue2`), and a number when these are the same, too. Every row of a list on the web page has an id of its own, also with equal labels (`hostdomain.cc`).
+  - The question shows the path of the chosen one when another row has its name and version, and both paths when From and To would read the same. Each fits two lines of the page.
+  - A RETURN of the board answers the list and the question by the rule of `fmtconfirm.h` (`ReturnGuard`): not in the first second, not within 150 ms of the previous one. An answer from the web page counts at once.
+    The lists and the question of the MultiCore folder's move (T358) have the same rule.
+  - Keys pressed during the copy are thrown away before the result shows.
   - The same list opens from the File Browser (F3) on a stock firmware, because it is the same config list.
 - The warnings of S5 come from the version line in the firmware's application (`cfw_read_self`): 1.x is Commodore's line for the C64U, 3.x Gideon's for the U64. "Older" is said only for two versions of the same line that compare.
-  Nothing is said for a file without a version, TRX64 Ultimate, any other line, or a pre-release suffix.
+  Nothing is said for a file without a version, TRX64 Ultimate, any other line, or a pre-release suffix (`1.2.0-rc1` and `1.2`).
 - The web page draws the board's list. Its button on the row says `Choose`, and the page does not expect a start after it (`app.js`).
 
 Proofs:
@@ -62,4 +71,7 @@ Proofs:
 | S5 | `test_cfgov` `take_over()`: both names, older, other board, and what it does not say. Emulator written, not run |
 | S6 | `test_cfgseesaw` "T382 S6": 91 power cuts (nobody, the source, the target ran last), a failed write, a record that cannot go. Control `cs_take_record_stays` is red as it must be (8 checks) |
 
-`test_cfgseesaw` 8157 checks, `test_cfgov` 113, `test_txp_host` 204, 0 failed (Mac, 2026-12-28).
+After the review (2026-12-28): `test_cfgseesaw` (the last rename fails, two cases), `test_cfgov` (equal labels, the paths in the question, the version of a long name, `1.2.0-rc1`, the order and the limit of the list, the
+note's look), `test_txp_host` `take_job()` (the job itself: early and doubled RETURNs in the list and the question, the page's answer, 24 of 26, keys during the copy; the move's question) and `test_hostapi` (ids of equal labels).
+
+`test_cfgseesaw` 8163 checks and its 4 controls, `test_cfgov` 124, `test_txp_host` 226, `test_hostapi` 2730, `test_cfw` 41068, `run_fmt.sh`: 0 failed (Mac, 2026-12-28). Not run: RISC-V build, emulator, board.

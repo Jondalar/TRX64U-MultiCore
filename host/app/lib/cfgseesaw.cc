@@ -319,7 +319,8 @@ CsTake cs_take_over(Flash *fl, FoFs *fs, const char *src, const char *dst, CsBuf
     }
     // cs_load before cs_save: a whole CS_TMP may be the only copy of dst's settings, and cs_save removes it
     const bool same = cs_load(fs, dst, buf->file) && !memcmp(buf->file, buf->store, CS_BYTES);
-    if (!same && !cs_save(fs, dst, buf->store)) {
+    // a cs_save that fails in its last rename has removed the old file: the next start takes the whole CS_TMP. What cs_load gives now is what counts.
+    if (!same && !cs_save(fs, dst, buf->store) && !(cs_load(fs, dst, buf->file) && !memcmp(buf->file, buf->store, CS_BYTES))) {
         return CST_NOT_WRITTEN;
     }
     if (same_fw(rec, dst) && !cs_rec_save(fs, "")) {

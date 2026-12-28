@@ -38,7 +38,7 @@ bool cs_file_path(const char *cor_path, char *out, int cap);
 bool cs_load(FoFs *fs, const char *cor_path, uint8_t *buf);
 // Writes buf as the core's settings file: the folders are made (a .cor's core folder and settings/; a .cfw's folder is its own), the temporary file is written and
 // read back, the old file is removed, the temporary one takes the name. A cut at any point leaves the old file whole or the new one whole (S6). false: the old file,
-// if any, is as it was.
+// if any, is as it was; only when the last rename failed it is gone and cs_load finds buf in the whole temporary file.
 bool cs_save(FoFs *fs, const char *cor_path, const uint8_t *buf);
 
 // The record: the path of the stock firmware that started last ("" = none, also for a record that does not parse). cs_rec_save removes the record first, then
@@ -96,8 +96,9 @@ CsTake cs_take_over(Flash *fl, FoFs *fs, const char *src, const char *dst, CsBuf
 // must not.
 #define CS_SAY "Saving the firmware settings..."
 bool cs_board_switch(const char *cor_path, bool gideon, bool defaults, int (*say)(int step, int pct, const char *msg, void *ctx), void *ctx, const char **why);
-// T382, the same place (the config list's hooks, host_core_cfgov.h HcTakeIo): which of the n paths have settings; the copy, false with a sentence for the person.
-void cs_board_has(const char *const *path, int n, bool *has);
+// T382, the same place (the config list's hooks, host_core_cfgov.h HcTakeIo): the record; does a path have settings; the copy, false with a sentence for the person.
+void cs_board_last(char *rec, int cap);
+bool cs_board_has(const char *rec, const char *path);
 bool cs_board_take(const char *src, const char *dst, const char **why);
 
 #endif

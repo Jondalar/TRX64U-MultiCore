@@ -949,6 +949,20 @@ static void behaviour()
     hostapi_waiting();
     ks = popped();
     CHECK(ks.size() == 3 && ks[0] == KEY_DOWN && ks[1] == KEY_DOWN && ks[2] == KEY_RETURN);
+    {   // T382: rows with the same label have ids of their own (also beside a label that reads like such an id): each id chooses its row
+        const char *same[] = { "Same", "Same", "same.2" }, *ids[] = { "pick:same", "pick:same.2", "pick:same.2.2" };
+        hostapi_pick("Take over settings from", same, 3, 0, "");
+        hostapi_waiting();
+        s = snap();
+        for (int i = 0; i < 3; i++) {
+            CHECK(s.find(std::string("\"id\":\"") + ids[i] + "\"") != std::string::npos);
+            r = submit((std::string("{\"do\":\"activate\",\"item\":\"") + ids[i] + "\"}").c_str());
+            CHECK_S(reply_r(r), "taken");
+            hostapi_waiting();
+            ks = popped();
+            CHECK((int)ks.size() == i + 1 && ks.back() == KEY_RETURN);
+        }
+    }
     hostapi_pick_end();
     g_in_flow = false;
 

@@ -67,9 +67,11 @@ bool hc_cfgov_patch_grey(void);                          // ... and it does not 
 bool hc_cfgov_on_safe(void);                             // T224 D1: the cursor is on the row "Boot safe graphics mode"
 bool hc_cfgov_on_defaults(void);                         // T304 D3: the cursor is on the row "Start with default settings" (a stock firmware only)
 // ---- T382: the settings of another stock firmware copied into this one -------------------------------------------------------------------------------------------------
-// The board's side (cfgseesaw.h cs_board_has, cs_board_take); a bench gives its own, null: no firmware has settings.
+#define HC_TAKE_MAX 24                                   // the list holds as many as the web page shows of a pick list (hostdomain.cc PICK_MAX)
+// The board's side (cfgseesaw.h cs_board_last, cs_board_has, cs_board_take); a bench gives its own, null: no firmware has settings.
 struct HcTakeIo {
-    void (*has)(const char *const *path, int n, bool *has);
+    void (*last)(char *out, int cap);                    // the firmware that ran last, "" none
+    bool (*has)(const char *last, const char *path);     // `path` has settings
     bool (*take)(const char *src, const char *dst, const char **why);
 };
 void hc_cfgov_take_io(const HcTakeIo *io);
@@ -78,11 +80,14 @@ struct HcTakeFw {
     char name[BOOT_NAME_MAX + 1];                        // the entry's name in the boot menu
     char ver[24];                                        // "" = not said
     CfwInfo ci;                                          // what the file says of itself; self_name "" = nothing
-    char label[40];                                      // the row of the list: name and version, each row its own
+    char label[40];                                      // the row of the list: name and version; `twice`: version and path
+    bool twice;                                          // another row has the same name and version
+    uint8_t no;                                          // ... and the same version and path as far as the row shows it: its number among them, 0 none
 };
 bool hc_cfgov_on_take(void);                             // the cursor is on the row "Take over settings from ..."
 bool hc_cfgov_take_ready(void);                          // RETURN on that row: another firmware has settings; else the message line says that none has
-int hc_cfgov_take_paths(HcTakeFw *out, int max);         // the boot menu's other firmwares with settings: path and name only, no firmware file is read
+// The boot menu's other firmwares with settings, the one that ran last first: path and name only, no firmware file is read. *more: there are more than max; without `more` the look ends at the max-th.
+int hc_cfgov_take_paths(HcTakeFw *out, int max, bool *more = 0);
 bool hc_cfgov_take_read(HcTakeFw *f);                    // reads one file's version (half a megabyte); false: the file is there and is no stock firmware (it has no place in the list)
 void hc_cfgov_take_labels(HcTakeFw *f, int n);
 // The question, `n` lines of at most HC_PAGE_LINES with their tones, unbroken; the last ones are the warnings (S5)

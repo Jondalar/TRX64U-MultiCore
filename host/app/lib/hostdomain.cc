@@ -26,6 +26,7 @@ namespace {
 #define QMAX 320
 #define ROWS_WINDOW 24                    // rows of a list in a snapshot: the window around the cursor
 #define PICK_MAX 24
+static_assert(HC_TAKE_MAX <= PICK_MAX, "the page shows every firmware of the list of T382");
 #define CMD_BASE 0x10000                  // queue entries from CMD_BASE to CMD_BASE + CMD_N - 1 are commands; HC_ACT_KEY values (host_core.h) are intents; the rest are keys
 #define CMD_N 16
 
@@ -39,6 +40,7 @@ struct Dlg {
     char entry_title[96], entry_sub[140], entry_typed[96], entry_hint[124];
     char pick_title[96], pick_hint[124];
     char pick_label[PICK_MAX][60];
+    char pick_id[PICK_MAX][UIC_ID_MAX + 1];      // made from the label; no two rows have the same
     char pick_badge[PICK_MAX][40];
     char pick_msg[96];
     int pick_tone;                      // HcTone of pick_msg: the page takes the colour the board has
@@ -652,8 +654,7 @@ public:
         w.kopen("items", '[');
         if (g_dlg.kind == DK_PICK) {
             for (int i = 0; i < g_dlg.pick_n; i++) {
-                char id[UIC_ID_MAX + 1];
-                make_row_id("pick:", g_dlg.pick_label[i], 0, id, sizeof(id));
+                const char *id = g_dlg.pick_id[i];
                 w.sep();
                 w.open('{');
                 w.ks("id", id);
@@ -974,9 +975,7 @@ public:
         const HPage &pg = hd_current_page(d, *g_m);
         if (g_dlg.kind == DK_PICK) {
             for (int i = 0; i < g_dlg.pick_n; i++) {
-                char id[UIC_ID_MAX + 1];
-                make_row_id("pick:", g_dlg.pick_label[i], 0, id, sizeof(id));
-                if (!strcmp(id, in.item)) {
+                if (!strcmp(g_dlg.pick_id[i], in.item)) {
                     int delta = i - g_dlg.pick_sel;
                     for (int k = 0; k < (delta < 0 ? -delta : delta) && g_qn < QMAX - 2; k++) {
                         q_push(delta < 0 ? KEY_UP : KEY_DOWN);
@@ -2181,6 +2180,14 @@ void hostapi_pick(const char *title, const char *const *labels, int n, int sel, 
     g_dlg.pick_n = n < PICK_MAX ? n : PICK_MAX;
     for (int i = 0; i < g_dlg.pick_n; i++) {
         snprintf(g_dlg.pick_label[i], sizeof(g_dlg.pick_label[i]), "%s", labels[i]);
+        bool taken = true;
+        for (int dup = 0; taken; dup++) {
+            make_row_id("pick:", g_dlg.pick_label[i], dup, g_dlg.pick_id[i], sizeof(g_dlg.pick_id[i]));
+            taken = false;
+            for (int k = 0; k < i; k++) {
+                taken = taken || !strcmp(g_dlg.pick_id[k], g_dlg.pick_id[i]);
+            }
+        }
     }
     g_dlg.pick_sel = sel;
     g_dlg.pick_cfg = false;

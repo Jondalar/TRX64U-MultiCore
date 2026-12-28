@@ -95,6 +95,8 @@ class Emu(EW.Emu):
             except Exception:
                 t = ""
             if any(w in t for w in words):
+                if m.get("kind") in ("pick", "page") and (m.get("bar") is None or m["bar"] < 0):
+                    self.ctl("wait 1100", 30)                             # a list or a question takes the board's RETURN from 1 s after it opened (fmtconfirm.h ReturnGuard)
                 return t
             time.sleep(0.25)
         return ""

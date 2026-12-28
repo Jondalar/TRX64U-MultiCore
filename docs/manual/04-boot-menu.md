@@ -311,8 +311,9 @@ for the medium of that firmware; the start panel shows `Waiting for <medium> to 
 the wait. A direct start (4.7) shows no such line; there **C=** or fire stops the wait. When the wait is stopped, the settings of that session are not saved.
 
 4.11.7 The row `Take over settings from ...`, above `Start with default settings`, copies the settings of another stock firmware into this one, for example those of
-version 1.1.0 into 1.2.1. **RETURN** on it opens a list of the other stock firmwares in the boot menu that have settings, with their versions. Choose one with **RETURN**; the board
-names both firmwares and asks. **RETURN** takes the settings over, **<-** leaves everything as it is. The settings that this firmware had are replaced; the other firmware keeps its own.
+version 1.1.0 into 1.2.1. **RETURN** on it opens a list of the other stock firmwares in the boot menu that have settings, with their versions; the one that ran last stands first. Firmwares with the
+same name and version are listed with their medium and file. The list holds 24; when there are more, it says so. Choose one with **RETURN**; the board
+names both firmwares and asks (with their files when the names are the same). At the board, **RETURN** counts from one second after the list or the question has opened, so a held key answers nothing. **RETURN** takes the settings over, **<-** leaves everything as it is. The settings that this firmware had are replaced; the other firmware keeps its own.
 They are copied once: a later change in one firmware does not reach the other. The firmware uses them from its next start. The settings of the firmware that ran last are
 taken as it left them. The board warns when you take settings over into an older version, or between a U64 and a C64U firmware; it says nothing when a file does not name its version. When no other stock
 firmware in the boot menu has settings yet, the row says so. The list on the web page has the same row, with the button `Choose`.

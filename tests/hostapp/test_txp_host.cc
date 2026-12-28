@@ -13,6 +13,8 @@
 #include "host_core_flow.h"
 #include "host_core_flow_util.h"
 #include "host_core_flow_wifi.h"
+#include "host_core_flow_move.h"
+#include "mcmove.h"
 #include "hostfs.h"
 #include "cfw.h"
 #include "txp.h"
@@ -381,6 +383,133 @@ static void add_fw(const char *path, const char *name)
     FileStat st;
     CHECK(vfs.stat(path, &st));
     CHECK(hc_fo_add_full(g_fo, path, name, st.size));
+}
+
+// ---- T382: the job "Take over settings from ..." and the question of the move (host_core_flow_move.cc) with keys at a time, from the board or from the page ------------------------
+struct TKey { int k; bool at_board; };
+static std::vector<TKey> g_tkeys;
+static bool g_tlocal = true;
+static uint32_t g_tnow;
+static HcWifiPick g_tpick;
+bool hostapi_key_local() { return g_tlocal; }
+static int t_getch(void *)
+{
+    if (g_tkeys.empty()) return -1;
+    const TKey t = g_tkeys.front();
+    g_tkeys.erase(g_tkeys.begin());
+    g_tlocal = t.at_board;
+    return t.k;
+}
+static uint32_t t_now(void *) { return g_tnow; }
+static bool t_panels(void *) { return true; }
+static int t_pick_rows(void *) { return 10; }
+static void t_draw_pick(void *, const HcWifiPick &p, bool) { g_tpick = p; }
+void hc_choice_pick(HcWifiPick *p, const char *title, const char *sub, const char *const *names, int n, int sel, int first)      // host_core_flow_wifi.cc's (test_hostwifi)
+{
+    memset((void *)p, 0, sizeof(*p));
+    snprintf(p->title, sizeof(p->title), "%s", title);
+    snprintf(p->sub, sizeof(p->sub), "%s", sub);
+    for (int i = 0; i < n; i++) snprintf(p->item[i].a, sizeof(p->item[i].a), "%s", names[i]);
+    p->n = n;
+    p->sel = sel;
+    p->first = first;
+}
+namespace hcf { bool RestartSub::step(HcJob &) { return true; } }
+int hostfs_page(const char *, const char *, bool, HostPageEntry *, int, int *total) { *total = 0; return 0; }
+struct NoIo : SetIo {
+    int read(const char *, char *, int) override { return -1; }
+    int read_at(const char *, uint32_t, void *, int) override { return -1; }
+    bool write(const char *, const char *, const void *, int) override { return false; }
+    bool exists(const char *) override { return false; }
+    bool remove(const char *) override { return false; }
+};
+SetIo &hostfs_setio(void) { static NoIo io; return io; }
+static int t_volumes(SetVolume *v, int) { memset(v, 0, sizeof(*v)); snprintf(v->name, sizeof(v->name), "Usb0"); return 1; }
+static bool t_yes(void) { return true; }
+static void t_go(void) { }
+static bool t_hold(const char *const *, int) { return true; }
+static std::string g_took;
+static void t_last(char *o, int cap) { snprintf(o, (size_t)cap, "/SD/f/29.cfw"); }
+static bool t_has(const char *, const char *p) { return !strncmp(p, "/SD/f/", 6); }
+static bool t_take(const char *s, const char *, const char **why)
+{
+    *why = "";
+    g_took = s;
+    g_tkeys.push_back({ KEY_ESCAPE, true });                                                   // pressed while the copy runs
+    g_tkeys.push_back({ KEY_RETURN, true });
+    return true;
+}
+static bool press(HcJob *j, uint32_t at, int k, bool local = true)
+{
+    HcJobIn none;
+    none.key = -1;
+    g_tnow = at;
+    g_tkeys.push_back({ k, local });
+    return j->step(none);
+}
+static void take_job(void)
+{
+    static const HcTakeIo io = { t_last, t_has, t_take };
+    static const HcMoveGate gate = { t_yes, t_go, t_hold, 0 };
+    HcFlowEnv e = g_base;
+    e.getch = e.getch_nowait = t_getch;
+    e.now = t_now;
+    HcWifiEnv we;
+    memset(&we, 0, sizeof(we));
+    we.base = &e;
+    we.panels = t_panels;
+    we.pick_rows = t_pick_rows;
+    we.draw_pick = t_draw_pick;
+    we.pick_end = f_nop;
+    HcJobIn none;
+    none.key = -1;
+    const auto open = [&](int entries) {
+        std::string c = "default=0\ncore=/Usb0/fw/fw121.ue2|C64 Ultimate 1.2.1||0\n";
+        for (int i = 30 - entries; i < 30; i++) c += "core=/SD/f/" + std::to_string(i) + ".cfw|Firmware " + std::to_string(i) + "||0\n";
+        hc_cfg_reset(c.c_str());
+        CHECK(hc_cfgov_open("/Usb0/fw/fw121.ue2", "C64 Ultimate 1.2.1", 0));
+        g_tnow = 1000;
+        g_took.clear();
+        HcJob *j = hc_take_job(e, we);
+        for (int i = 0; i < 60 && j->state != HCJ_ASKING; i++) j->step(none);
+        return j;
+    };
+    hc_cfgov_take_io(&io);
+    // a held or doubled RETURN answers neither the list nor the question; an ignored one is the previous one of the next
+    HcJob *j = open(24);
+    CHECK(g_tpick.n == 24 && !strcmp(g_tpick.sub, "They are copied once. The firmware you choose keeps its own.") && !strcmp(g_tpick.item[0].a, "Firmware 29") && !strcmp(g_tpick.item[1].a, "Firmware 6"));
+    for (uint32_t t : { 1400, 1950, 2050, 2150 }) CHECK(!press(j, t, KEY_RETURN) && !j->page.yes[0]);
+    CHECK(!press(j, 2400, KEY_RETURN) && !strcmp(j->page.title, "Take over these settings?") && !strcmp(j->page.line[0], "From: Firmware 29"));
+    for (uint32_t t : { 2500, 3350, 3450, 3550 }) CHECK(!press(j, t, KEY_RETURN) && g_took.empty());
+    // what was pressed during the copy does not act on its result
+    CHECK(press(j, 3750, KEY_RETURN) && j->ok && g_took == "/SD/f/29.cfw" && g_tkeys.empty());
+    CHECK(hc_cfgov_is_open() && !strcmp(hc_cfgov().msg, "Settings of Firmware 29 taken over. In use from the next start."));
+    delete j;
+    // the page's answers count at once; more firmwares than the list holds
+    j = open(26);
+    CHECK(g_tpick.n == HC_TAKE_MAX && !strcmp(g_tpick.sub, "Only the first 24 are shown. They are copied once.") && !strcmp(g_tpick.item[0].a, "Firmware 29"));
+    CHECK(!press(j, 1000, KEY_RETURN, false) && !strcmp(j->page.title, "Take over these settings?") && press(j, 1000, KEY_RETURN, false) && j->ok);
+    delete j;
+    hc_cfgov_take_io(0);
+    hc_cfgov_close();
+    // the question of the move, the same rule
+    vfs.dirs.insert("/Usb0/MultiCore");
+    vfs.dirs.insert("/Usb0/MultiCore/cores");
+    setloc_volumes_fn() = t_volumes;
+    HcFoEnv fe = g_fo;
+    fe.base = &e;
+    j = hc_move_job(fe, we, gate, "use:/Usb0/MultiCore");
+    g_tnow = 5000;
+    j->step(none);
+    CHECK(j->state == HCJ_ASKING && !strcmp(j->page.title, "Use this folder for MultiCore?"));
+    for (uint32_t t : { 5400, 5950, 6050 }) CHECK(!press(j, t, KEY_RETURN) && j->state == HCJ_ASKING);
+    CHECK(!press(j, 6300, KEY_RETURN) && j->state == HCJ_RUNNING);                              // the work begins at the next step: not here
+    delete j;
+    j = hc_move_job(fe, we, gate, "use:/Usb0/MultiCore");
+    j->step(none);
+    CHECK(!press(j, 6300, KEY_RETURN, false) && j->state == HCJ_RUNNING);
+    delete j;
+    setloc_volumes_fn() = 0;
 }
 
 int main(int argc, char **argv)
@@ -1023,6 +1152,8 @@ int main(int argc, char **argv)
             delete j;
         }
     }
+
+    take_job();
 
     printf("test_txp_host: %d checks, %d failed\n", g_pass + g_fail, g_fail);
     return g_fail != 0;

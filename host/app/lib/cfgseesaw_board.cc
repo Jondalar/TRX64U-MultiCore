@@ -140,14 +140,8 @@ bool cs_board_switch(const char *cor_path, bool gideon, bool defaults, int (*say
     return ok;
 }
 
-void cs_board_has(const char *const *path, int n, bool *has)
-{
-    char rec[CS_PATH_MAX];
-    cs_rec_load(hostfs_fo(), rec, (int)sizeof(rec));
-    for (int i = 0; i < n; i++) {
-        has[i] = cs_has(hostfs_fo(), rec, path[i]);
-    }
-}
+void cs_board_last(char *rec, int cap) { cs_rec_load(hostfs_fo(), rec, cap); }
+bool cs_board_has(const char *rec, const char *path) { return cs_has(hostfs_fo(), rec, path); }
 
 bool cs_board_take(const char *src, const char *dst, const char **why)
 {
