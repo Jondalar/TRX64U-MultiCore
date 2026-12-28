@@ -151,6 +151,9 @@ Emulator: ue2emu, `--board c64u`, started from Commodore's own 1.1.0 (1.2.1 for 
 
 `emu_t53` in all other parts: 100T test install, refusals, install on both FPGAs, the release package with 53 cores for each: PASS.
 
+Found in the pictures, not by a check (all PASS): the pages drawn after the test menu of a test package scrolled up, the logo was gone and headings stacked (a popup of the test menu switches scrolling on again).
+Repaired (`ce77d15d3`); `emu_t53` ran again on the new build.
+
 Seen on the first start of the host after an install, C= held: "The USB stick is back. Restart to use its settings and cores." The boot menu forced by C= does not wait for the settings stick (in the emulator it enumerates about 2 s later). Host behaviour (T358), not changed here; more visible since B16.
 
 Installer without its blobs (code, constants, data): 329,232 bytes before T351, 340,328 now (+11.1 KB); the `.ue2` of a release 6.43 MB before, 6.44 MB now. Its image may reach 0x03800000: the largest package possible (both bitstreams, application and recovery program at
