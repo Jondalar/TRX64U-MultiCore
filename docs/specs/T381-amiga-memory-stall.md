@@ -51,3 +51,18 @@ Nothing yet.
 | S6 | A1200 50T WNS 0.069 ns, all 8150 slices used; 100T 0.202 ns. A500 unchanged, bitstreams reused: 0.418 and 0.397 ns |
 
 **Known:** the A1200 on the 50T has no free slice, the next gateware addition may not fit. What remains are the chipset's own misses at the start of a row; a prefetch for them is not built, S5 decides whether it is needed.
+
+**Room on the 50T (Alex, 2026-12-28, translated: "WiFi could go out, JTAG can go out if it is still in there"):** a trial build of the A1200 without the JTAG debug master (`features = "none"`, amiga branch `slim-1200`, run 52359747447), against
+run 52349985267 with the same RTL:
+
+| XC7A50T | with JTAG | without |
+|---|---|---|
+| Slice LUTs, placed | 27581 (84.6 %) | 26371 (80.9 %) |
+| Registers | 28397 | 24899 |
+| Block RAM tiles, of 75 | 69 | 66 |
+| Slices, of 8150 | 8150 | 8076 |
+| WNS | 0.069 ns | 0.248 ns |
+
+A used slice is often not full, so the LUT line says more than the slice line. What goes: reading and stopping the core over the USB Blaster. The text overlay (`overlay.v`, 459 LUT and 3.5 block RAMs at synthesis) is the next candidate: only the host's application
+uses it, its functions are not linked into the core application; the video path runs through it and needs a plain replacement; not built. It is in every core's copy of `hdmi_out.v`. WiFi stays in for now (my recommendation, not decided by Alex): the
+same line to the ESP32 carries the case buttons, power off and power cycle. Not checked: the slim build on the board.
