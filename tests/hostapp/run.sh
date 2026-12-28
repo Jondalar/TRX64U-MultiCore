@@ -730,6 +730,26 @@ t_test_fatexpand() {
   return 0   # a closing "cmd && {...}" that did not fire is no failure of the unit
 }
 cc_block test_fatexpand t_test_fatexpand
+
+# #540: a folder that grows upload by upload on FAT32 and exFAT, and what one false zero read does to it; the check of the stick's answer that keeps such a read out (usb_bot.h).
+t_test_fatdirgrow() {
+  if [ -f "$FFS/ff.c" ]; then
+    mkdir -p "$T/ffd"
+    : > "$T/ffd/FreeRTOS.h"; : > "$T/ffd/semphr.h"
+    sed -E -e "s/^(#define FF_FS_REENTRANT)[[:space:]]+1/\1 0/" -e "s/^(#define FF_MAX_SS)[[:space:]]+4096/\1 512/" "$ROOT/vendor/gideon/software/chan_fat/full/ffconf.h" > "$T/ffd/ffconf.h"
+    for c in ff ffunicode ffsystem; do
+      cc -w -O1 -I"$T/ffd" -I"$FFS" -I"$ROOT/vendor/gideon/software/filesystem" -c -o "$T/ffd/$c.o" "$FFS/$c.c"
+    done
+    c++ -std=gnu++11 -O1 -Wall -I"$T/ffd" -I"$FFS" -I"$ROOT/vendor/gideon/software/filesystem" -o "$T/test_fatdirgrow" \
+      "$ROOT/tests/hostapp/test_fatdirgrow.cc" "$T/ffd/ff.o" "$T/ffd/ffunicode.o" "$T/ffd/ffsystem.o" 2>&1
+    "$T/test_fatdirgrow"
+  else
+    echo "SKIPPED test_fatdirgrow: vendor/gideon/software is missing (tools/gideon_sources.sh)"
+  fi
+  c++ -std=gnu++11 -Wall -I"$ROOT/host-app/software/io/usb" -o "$T/test_usbbot" "$ROOT/tests/hostapp/test_usbbot.cc" 2>&1
+  "$T/test_usbbot"
+}
+cc_block test_fatdirgrow t_test_fatdirgrow
 # T115 D7 S10: the logo of a .cfw row (built in by design name, a sidecar of exactly 2048 bytes replaces it); the header must be the logo files
 kg_check python3 "$ROOT/tools/gen_cfw_icons.py" --check
 ICONT="$ROOT/tests/hostapp/test_cfwicon.cc"
