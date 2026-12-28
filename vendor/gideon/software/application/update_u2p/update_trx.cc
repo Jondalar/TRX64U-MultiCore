@@ -256,6 +256,36 @@ static bool menu_button(void)                                  // pressed since 
 static uint64_t wk_done, wk_end, wk_total;
 static bool cancel_asked;                                     // the menu button was pressed during the work; acted on at cancel_point() only
 
+// A press is shorter than a file takes to open or a folder to make, and work() only looks between two blocks: while files are read and written a small task
+// looks every 20 ms. It lives no longer than the object, which stands only where the flash is not written.
+static volatile bool latch_on;
+static void button_latch(void *)
+{
+    bool before = (ioRead8(ITU_BUTTON_REG) & ITU_BUTTON1) != 0;
+    while (latch_on) {
+        const bool now = (ioRead8(ITU_BUTTON_REG) & ITU_BUTTON1) != 0;
+        if (now && !before) {
+            cancel_asked = true;
+        }
+        before = now;
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+    vTaskDelete(NULL);
+}
+
+struct ButtonLatch {
+    ButtonLatch()
+    {
+        latch_on = true;
+        xTaskCreate(button_latch, "button", configMINIMAL_STACK_SIZE, NULL, tskIDLE_PRIORITY + 3, NULL);
+    }
+    ~ButtonLatch()
+    {
+        latch_on = false;
+        vTaskDelay(pdMS_TO_TICKS(40));                        // the task is gone before anything else starts
+    }
+};
+
 static void work_draw(void)
 {
     if (!wk_total) {
@@ -3138,6 +3168,7 @@ static bool run_setup(Flash *fl, uint32_t installed_axss)
         snprintf(file, sizeof(file), "%s.cor", cplan.stem);
     }
     cancel_asked = false;
+    ButtonLatch latch;
     memset(item, 0, sizeof(item));
     item[IT_BACKUP].on = item[IT_FLASH].on = true;
     item[IT_COPY].on = su.copy;
@@ -4367,6 +4398,7 @@ static void update_or_restore(Flash *fl, uint32_t installed_axss, bool multicore
     it_now = IT_BACKUP;
     flash_value();
     if (!no_backup) {
+        ButtonLatch latch;
         go_step(ST_SAVE);
         pg_head(PG_WHITE, TX_H_SAVING);
         items_draw();
