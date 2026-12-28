@@ -47,7 +47,7 @@ Nothing yet.
 | S2 | the same loads after: 6.6 to 7.4 %, 50.08 fps. Three loads above the board's range went from 15.2 - 19.1 to 9.9 - 12.6 %, so not clearly under 10 % |
 | S3 | `memfuzz` 8 runs of 1 M bus cycles, 0 mismatches; `memstall`, `wide`, `fbload`, `run_cpu020` and the A500's data benches PASS. Not covered: the same address from both ports |
 | S4 | A500: 5.15 % (slow RAM) and 6.08 % (fast RAM), no repair |
-| S5 | open: board, Alex |
+| S5 | open: Pinball Fantasies, board, Alex. Another title on the same core, 2026-12-28: Spaceballs (Alex, translated): "was good before, but now there are no edges in the picture at all any more". The log of that session (610 s to 1002 s) has no sound underrun and no overrun, the sound FIFO never below 415 of 480; its rate changes with what ran (menu and demo, 60 and 50 Hz), so it is no measure of the machine's speed |
 | S6 | A1200 50T WNS 0.069 ns, all 8150 slices used; 100T 0.202 ns. A500 unchanged, bitstreams reused: 0.418 and 0.397 ns |
 
 **Known:** the A1200 on the 50T has no free slice, the next gateware addition may not fit. What remains are the chipset's own misses at the start of a row; a prefetch for them is not built, S5 decides whether it is needed.

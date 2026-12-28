@@ -227,7 +227,7 @@ static void take_over()
     // a name that says its version but does not fit whole: the version stays
     snprintf(f[0].name, sizeof(f[0].name), "A long name that says it at its end 1.1.0");
     hc_cfgov_take_labels(f, 1);
-    CHECK(!strcmp(f[0].label, "A long name that says it at its e 1.1.0"));
+    CHECK(!strcmp(f[0].label, "A long name that says it at it... 1.1.0"));
     // S5: the question names both; it warns for an older version of the same maker and for the other board, and says nothing it cannot tell
     HcTakeAsk a;
     const auto ask = [&](const char *sm, const char *sv, const char *dm, const char *dv) {
