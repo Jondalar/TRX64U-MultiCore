@@ -557,9 +557,9 @@ protected:
         }
         pick.n = n;
         state = HCJ_ASKING;
-        snprintf(sub, sizeof(sub), "%s", "They are copied once. The firmware you choose keeps its own.");
+        snprintf(sub, sizeof(sub), "%s", "Copied once. The one you choose keeps its own.");
         if (more) {
-            snprintf(sub, sizeof(sub), "Only the first %d are shown. They are copied once.", n);
+            snprintf(sub, sizeof(sub), "Only the first %d are shown. Copied once.", n);
         }
         pick.begin(we, "Take over settings from", sub);
         HJ_SUB(pick);

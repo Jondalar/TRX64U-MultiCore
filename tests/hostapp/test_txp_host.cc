@@ -477,7 +477,7 @@ static void take_job(void)
     hc_cfgov_take_io(&io);
     // a held or doubled RETURN answers neither the list nor the question; an ignored one is the previous one of the next
     HcJob *j = open(24);
-    CHECK(g_tpick.n == 24 && !strcmp(g_tpick.sub, "They are copied once. The firmware you choose keeps its own.") && !strcmp(g_tpick.item[0].a, "Firmware 29") && !strcmp(g_tpick.item[1].a, "Firmware 6"));
+    CHECK(g_tpick.n == 24 && !strcmp(g_tpick.sub, "Copied once. The one you choose keeps its own.") && !strcmp(g_tpick.item[0].a, "Firmware 29") && !strcmp(g_tpick.item[1].a, "Firmware 6"));
     for (uint32_t t : { 1400, 1950, 2050, 2150 }) CHECK(!press(j, t, KEY_RETURN) && !j->page.yes[0]);
     CHECK(!press(j, 2400, KEY_RETURN) && !strcmp(j->page.title, "Take over these settings?") && !strcmp(j->page.line[0], "From: Firmware 29"));
     for (uint32_t t : { 2500, 3350, 3450, 3550 }) CHECK(!press(j, t, KEY_RETURN) && g_took.empty());
@@ -487,7 +487,7 @@ static void take_job(void)
     delete j;
     // the page's answers count at once; more firmwares than the list holds
     j = open(26);
-    CHECK(g_tpick.n == HC_TAKE_MAX && !strcmp(g_tpick.sub, "Only the first 24 are shown. They are copied once.") && !strcmp(g_tpick.item[0].a, "Firmware 29"));
+    CHECK(g_tpick.n == HC_TAKE_MAX && !strcmp(g_tpick.sub, "Only the first 24 are shown. Copied once.") && !strcmp(g_tpick.item[0].a, "Firmware 29"));
     CHECK(!press(j, 1000, KEY_RETURN, false) && !strcmp(j->page.title, "Take over these settings?") && press(j, 1000, KEY_RETURN, false) && j->ok);
     delete j;
     hc_cfgov_take_io(0);

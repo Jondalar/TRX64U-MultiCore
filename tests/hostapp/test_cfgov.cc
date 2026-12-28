@@ -191,7 +191,7 @@ static void take_over()
     snprintf(f[2].ver, sizeof(f[2].ver), "1.1.0");
     snprintf(f[2].path, sizeof(f[2].path), "/Usb0/a folder with a long name/gone.cfw");
     hc_cfgov_take_labels(f, 3);
-    CHECK(strlen(f[0].label) == 39 && strstr(f[0].label, " 1.1.0") && !strcmp(f[1].label, "1.1.0  /SD/fw/gone.cfw") && !strcmp(f[2].label, "1.1.0  /Usb0/...th a long name/gone.cfw"));
+    CHECK(strlen(f[0].label) == 39 && strstr(f[0].label, "... 1.1.0") && !strcmp(f[1].label, "1.1.0  /SD/fw/gone.cfw") && !strcmp(f[2].label, "1.1.0  /Usb0/...th a long name/gone.cfw"));
     CHECK(!f[0].twice && f[1].twice && f[2].twice && !f[1].no && !f[2].no);
     // the same file name in the same folders on two media: the medium stays; on one medium, different only where the row cuts: a number
     snprintf(f[0].path, sizeof(f[0].path), "/Usb0/firmware/commodore/c64u-1.1.0.ue2");
@@ -246,7 +246,7 @@ static void take_over()
     CHECK(a.n == 3 && !strcmp(a.line[0], "From: Source 1.1.0") && !strcmp(a.line[1], "To: Target 1.2.1") && !strcmp(a.line[2], "Its own settings are replaced."));
     CHECK(ask("Commodore", "1.2.1", "Commodore", "1.1.0") == "To an older version: some settings may not fit." && a.tone[3] == HCT_WARN);
     CHECK(ask("Gideon", "3.14d", "Gideon", "3.14") == "To an older version: some settings may not fit." && ask("Gideon", "3.9", "Gideon", "3.15").empty());
-    CHECK(ask("Gideon", "3.15", "Commodore", "1.2.1") == "From U64 to C64U firmware: some settings may not fit." && ask("Commodore", "1.2.1", "Gideon", "3.15") == "From C64U to U64 firmware: some settings may not fit.");
+    CHECK(ask("Gideon", "3.15", "Commodore", "1.2.1") == "U64 to C64U firmware: some settings may not fit." && ask("Commodore", "1.2.1", "Gideon", "3.15") == "C64U to U64 firmware: some settings may not fit.");
     CHECK(ask("", "", "Commodore", "1.2.1").empty() && ask("Firmware", "4.0", "Commodore", "1.2.1").empty() && ask("TRX64 Ultimate", "0.3.1", "Gideon", "3.15").empty());
     CHECK(ask("Commodore", "1.2.0-rc1", "Commodore", "1.2").empty() && ask("Commodore", "1.2", "Commodore", "1.2.0-rc1").empty() && ask("Commodore", "1.2.0", "Commodore", "1.2").empty() && !ask("Commodore", "1.2.1", "Commodore", "1.2").empty());
     CHECK(ask("Gideon", "3.15-rc1", "Gideon", "3.15").empty() && ask("Gideon", "3.15", "Gideon", "3.15").empty());

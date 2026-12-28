@@ -977,6 +977,9 @@ def f_take(scr, page):
         f = os.path.join(W, "%s-%s.bin" % (scr, tag))
         shutil.copy(os.path.join(KIT, "flash.bin"), f)
         sh(FAT + ["section", f, "trx/host.cfg", "Setup", "Wizard=none", "Version=" + ver])
+        k = os.path.join(W, "ui.token")                              # T360 D17: the board's access key, made up (as flash_new puts it)
+        open(k, "w").write("trx_MadeUpKeyForTheTestsNotARealOne01234\n")
+        sh(FAT + ["put", f, "trx/ui.token", k])
         p = os.path.join(W, scr + "-take.txt")
         open(p, "w").write("countdown=0\ndirect=0\ndefault=0\n" + "".join("core=/Usb0/%s|%s|||0|0\n" % e for e in ents) + "end=1\n")
         sh(FAT + ["put", f, "trx/menu.cfg", p])
@@ -989,10 +992,10 @@ def f_take(scr, page):
             h.write(session)
         return f
     def to(b, title):
-        for _ in range(12):
+        for k in ("down",) * 12 + ("up",) * 12:                   # the cursor may stand below the row (F7 keeps F1's place)
             if titles(b, "") == [title]:
                 return True
-            b.e.keys("down")
+            b.e.keys(k)
         raise RuntimeError("no row %r: %s" % (title, titles(b, "")))
     ROW = "Take over settings from ..."
     f = flash("take", ENT, "/Usb0/fw/c110.ue2")
@@ -1038,7 +1041,7 @@ def f_take(scr, page):
         b.e.keys("return")
     t = b.e.upto("are replaced", 30)
     b.pic("take-5-other-board", True)
-    row(s + "S5 it warns between a U64 and a C64U firmware", "From U64 to C64U firmware: some settings may not fit." in t, t[:400])
+    row(s + "S5 it warns between a U64 and a C64U firmware", "U64 to C64U firmware: some settings may not fit." in t.replace('", "', " "), t[:400])    # the board wraps it
     if b.pw:
         time.sleep(1)
         b.pw.click("A", "button:has-text('Take over')")
@@ -1068,10 +1071,11 @@ def f_take(scr, page):
     time.sleep(4)
     b.end()
     now, st = tree(u0), open(f, "rb").read()[0xFE8000:0xFE8000 + 98304]
+    saved = hashlib.sha256(session[:65536] + bytes.fromhex("2e4e454708020101") + session[65544:]).hexdigest()     # the host's own 8-byte record in the store it saves
     h = lambda x: hashlib.sha256(x).hexdigest()
-    row(s + "S2 what the one that ran last left in the flash is what the other got", now.get("/fw/never.cfw.settings.bin") == h(session), "")
+    row(s + "S2 what the one that ran last left in the flash is what the other got", now.get("/fw/never.cfw.settings.bin") == saved, "")
     row(s + "S1 1.2.1 starts with the settings taken over", at == ["Commodore 1.2.1"] and go and st == sets(3), "%s %s" % (at, h(st)[:16]))
-    row(s + "S1 the sources keep theirs", now.get("/fw/c110.ue2.settings.bin") == h(session) and now.get("/cores/elite/settings/flash_config.bin") == h(sets(3)), "")
+    row(s + "S1 the sources keep theirs", now.get("/fw/c110.ue2.settings.bin") == saved and now.get("/cores/elite/settings/flash_config.bin") == h(sets(3)), "")
 
     # S4: nobody else has settings
     f = flash("take-none", ENT[3:], "")

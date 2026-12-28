@@ -117,16 +117,20 @@ bool read_fw(CorSource &s, const char *path, HcTakeFw *f)
     return true;
 }
 
-// "<name> <version>" in cap characters, the name cut and not the version; a name that says the version and fits does not say it twice
+// "<name> <version>" in cap characters, the name cut (with "...") and not the version; a name that says the version and fits does not say it twice
 void name_ver(const HcTakeFw &f, char *out, int cap)
 {
     int n = (int)strlen(f.name);
     const int v = f.ver[0] && (n > cap - 1 || !strstr(f.name, f.ver)) ? (int)strlen(f.ver) + 1 : 0;
-    if (n > cap - 1 - v) {
-        n = cap - 1 - v;
+    const bool cut = n > cap - 1 - v;
+    if (cut) {
+        n = cap - 1 - v - 3;
+        while (n > 0 && f.name[n - 1] == ' ') {
+            n--;
+        }
     }
     memcpy(out, f.name, (size_t)n);                      // cut by hand: the RISC-V image's printf ignores a precision
-    snprintf(out + n, (size_t)(cap - n), "%s%s", v ? " " : "", v ? f.ver : "");
+    snprintf(out + n, (size_t)(cap - n), "%s%s%s", cut ? "..." : "", v ? " " : "", v ? f.ver : "");
 }
 
 // "<version>  /Usb0/...<end of the path> (<no>)" in cap characters (40 or more): the medium and the end of the path stay; a version that leaves the path less than 24 goes
@@ -554,7 +558,7 @@ void hc_cfgov_take_ask(const HcTakeFw &src, const HcTakeFw &dst, HcTakeAsk *a)
     if (fs[0] && fd[0] && strcmp(fs, fd)) {
         char t[40];
         snprintf(t, sizeof(t), "%s to %s", fs, fd);
-        add(HCT_WARN, "From ", t, " firmware: some settings may not fit.");
+        add(HCT_WARN, "", t, " firmware: some settings may not fit.");
     } else if (cfw_older(dst.ci, src.ci)) {
         add(HCT_WARN, "To an older version: some settings may not fit.", "", "");
     }
@@ -563,7 +567,7 @@ void hc_cfgov_take_ask(const HcTakeFw &src, const HcTakeFw &dst, HcTakeAsk *a)
 bool hc_cfgov_take(const HcTakeFw &src)
 {
     const char *why = "";
-    char s[33], m[96];
+    char s[21], m[96];                                   // short enough that the whole note fits one line at 480p
     if (!g_take || !g_take->take(src.path, g_ov.path, &why)) {
         setmsg(why, HCT_BAD);
         return false;

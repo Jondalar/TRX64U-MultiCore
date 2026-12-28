@@ -1279,10 +1279,10 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         if (with_help) {
             const SetPath p(SETF_API_TOKEN);
             const bool there = strncmp(p.path, SETLOC_NOWHERE, 2) != 0;
-            snprintf(key_help, sizeof(key_help), "%s FTP: %s", have ? "The web page and your scripts need this key. RETURN makes a new one; the old one ends at once."
+            snprintf(key_help, sizeof(key_help), "%s%s%s", have ? "The web page and your scripts need this key. RETURN makes a new one; the old one ends at once."
                                                              : unread ? "The key's file cannot be read now, so no new key is made: is the card or stick with the settings in?"
                                                                       : "The web page and scripts need a key. RETURN makes one; it stays until you make a new one here.",
-                     there ? p.path : "the card or stick with the settings is not there");
+                     unread ? "" : " FTP: ", unread ? "" : there ? p.path : "the card or stick with the settings is not there");
             help = key_help;
         }
         break;

@@ -48,7 +48,7 @@ I think that should be under [config] in F1 and F7 ... an item 'take over settin
 - The row, the list, the words (`host_core_cfgov.cc`; the job in `host_core_flow_move.cc`, with that file's list and page):
   - The list has the entries of the boot menu that have settings: the firmware that ran last (first in the list), or a settings file of the right size. No firmware file is read for the row itself, and its note stops
     looking at the first one with settings; the versions are read when the list opens.
-  - The list holds 24 (`HC_TAKE_MAX`, what the web page shows of a list). With more, the line under the title says `Only the first 24 are shown. They are copied once.`
+  - The list holds 24 (`HC_TAKE_MAX`, what the web page shows of a list). With more, the line under the title says `Only the first 24 are shown. Copied once.`
   - A row is the entry's name and the version the file gives itself (T254). A long name is cut, the version is not: it is left out only when the name says it and fits whole. Rows that would read the same show the version, the medium and
     the end of the path (`/Usb0/...c64u-1.1.0.ue2`), and a number when these are the same, too. Every row of a list on the web page has an id of its own, also with equal labels (`hostdomain.cc`).
   - The question shows the path of the chosen one when another row has its name and version, and both paths when From and To would read the same. Each fits two lines of the page.
@@ -75,3 +75,5 @@ After the review (2026-12-28): `test_cfgseesaw` (the last rename fails, two case
 note's look), `test_txp_host` `take_job()` (the job itself: early and doubled RETURNs in the list and the question, the page's answer, 24 of 26, keys during the copy; the move's question) and `test_hostapi` (ids of equal labels).
 
 `test_cfgseesaw` 8163 checks and its 4 controls, `test_cfgov` 124, `test_txp_host` 226, `test_hostapi` 2730, `test_cfw` 41068, `run_fmt.sh`: 0 failed (Mac, 2026-12-28). Not run: RISC-V build, emulator, board.
+
+**UX review, 2026-12-28 (ue2emu 480p, 720p, 1080p):** S1, S4, S5 pass; the texts at 480p did not. Repaired: a cut name ends in `...`, the note after the copy fits one line, the line under the list's title is `Copied once. The one you choose keeps its own.`, the warning is `U64 to C64U firmware: some settings may not fit.` The pictures after the repair are not taken again. Open, not this spec's: a long pick list shows no position (`1-11 of 24`).
