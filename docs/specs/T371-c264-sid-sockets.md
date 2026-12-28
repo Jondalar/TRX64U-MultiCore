@@ -121,3 +121,7 @@ Verdict: safe for the board with the SIDKick pico; safe by reading for a real 65
 - **S13 FAIL** (0.6.0-dev+45b6a2e5, SIDKick pico in socket 1, its adapter in socket 2): F5 Audio shows `None (00 00 00 00 00 00)` for both sockets; the SIDKick should answer `53 4B 10 09 03 0F`. The same chip works on this board with TRX64U, TRX64UK and firmware 1.2.1 (Alex).
 - **Cause not proven.** Candidates: the sequence does not run and the app reads empty result memory; the port is still locked; the chip is not ready, because both supplies are switched off right before the look and the wait after RESET is 100 ms.
 - **D9 (Alex, 2026-12-28, translated): "The emulation with reDIP:SID is super. That is ok for a release as it is. Move the rest into an issue of its own. And we do that in the next C264 round."** Ticket #543. 0.6.0 shows no socket rows and does not touch the sockets; the gateware and the library stay in the tree.
+
+**0.6.0 without the sockets, built (2026-12-28):** c264 branch `no-sockets-060`, 3482412, application only, the bitstreams are those of 45b6a2e. `SID card` is Off, 6581 or 8580; a stored socket value becomes Off without a notice. The application
+writes nothing to the sockets' registers (unit test), their supply stays off. Run 52359514658 green. Not checked: the board, a picture of F5 Audio.
+For #543: the empty socket 2 should answer an unanswered read with the last byte on the bus, not 00 (inference), so read back control, port lock and busy first, then write and read a pattern on the empty socket.
