@@ -52,6 +52,7 @@ class Emu(EW.Emu):
         cmd = ["nice", "-n", "15", EW.EMU, "run", "--board", "c64u", "--caps", "24E40226", "--trx-io=on", "--icap", "--firmware", os.path.join(W, self.FW), "--roms", os.path.join(KIT, "roms"),
                "--flash", flash, "--headless", "--speed", "max", "--screen", screen, "--net", "user", "--hostfwd", "tcp:127.0.0.1:%d:80" % self.wport, "--control", "127.0.0.1:%d" % self.cport,
                "--max-seconds", "3000", "--cor-dir", os.path.join(W, "cors"), "--core-dir", prof] + media
+        self.imgs = [x for x in media if os.path.isfile(x)]
         self.log = open(self.logname, "wb")
         self.p = subprocess.Popen(cmd, stdout=self.log, stderr=subprocess.STDOUT)
         for _ in range(100):
@@ -60,6 +61,9 @@ class Emu(EW.Emu):
                 break
             except OSError:
                 time.sleep(0.3)
+
+    def key_images(self):
+        return [self.flash] + self.imgs
 
     def text(self):
         self.log.flush()
@@ -249,6 +253,9 @@ def flash_new(ents, direct=0):
     open(m, "w").write(menu)
     sh(FAT + ["put", b, "trx/menu.cfg", m])
     sh(FAT + ["put", b, "boot.cfg", m])
+    k = os.path.join(W, "ui.token")                                  # T360 D17: the board's access key, made up; it goes where the settings go
+    open(k, "w").write("trx_MadeUpKeyForTheTestsNotARealOne01234\n")
+    sh(FAT + ["put", b, "trx/ui.token", k])
     # the kept list of F5: one made-up core and the two makers; the list itself is asked for at an address nobody has, so the kept one stays
     app = open(os.path.join(IMG, "registry.u2a"), "rb").read()
     row("the registry app's list address is one nobody has", b"releases/download/index/" in app)
@@ -282,9 +289,8 @@ class Board:
         self.name = name
         self.first = os.path.join(OUT, "%s-%s-start.png" % (self.scr, name))
         self.e.ctl("png " + self.first)
-        st, j = self.e.grant()
-        if not self.e.tok:
-            raise RuntimeError("no access for the page: %r" % (j,))
+        if not self.e.access():
+            raise RuntimeError("no access: no key of this board in its images")
         if page:
             from pwrig import PW
             self.pw = PW(self.e.wport)

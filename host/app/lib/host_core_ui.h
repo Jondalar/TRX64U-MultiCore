@@ -77,7 +77,7 @@ void hc_ui_web_config_none(const char *path);               // T360: the web sta
 // takes what was typed (0 done, else a status and a sentence for the entry's message line); the entry stays open on a refusal.
 void hc_ui_set_web_name(int (*commit)(int kind, const char *path, const char *name, const char **why));
 void hc_ui_web_name(int kind, const char *path);
-void hc_ui_set_revoke(int (*fn)(void));                  // T360: what F8 > Remove all web access calls after its question: UIC_REVOKE_* (uic.h); null: no service
+void hc_ui_set_key(bool (*make)(void));                  // T360 D17: what F8 > Access key calls after its question: makes and stores a new key; false: not stored, the old one stays
 void hc_ui_web_add_progress(void (*cb)(uint32_t done, uint32_t total, void *ctx), void *ctx);   // T360: the hash of the added core in slices
 bool hc_ui_web_add(const char *path, char *msg, int cap);   // T360: the page adds the file at `path` to the boot menu as F3's A does; false with the sentence in msg
 void hc_ui_web_config(const char *path, const char *name);   // T198 S13: the config a web start hands the entry at `path` (consumed by HCA_WEB_START, "" = the entry's auto config)

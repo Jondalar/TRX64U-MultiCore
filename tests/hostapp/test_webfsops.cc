@@ -46,6 +46,8 @@ int main()
     g_fs->files["/Flash/trx/ui.token"] = pat(10, 3);
     CHECK(webfs_rename(*g_fs, "/Flash/boot.cfg", "x.cfg", np, sizeof(np), &why) == 403 && g_fs->files.count("/Flash/boot.cfg"));
     CHECK(webfs_rename(*g_fs, "/Flash/trx/ui.token", "x.cfg", np, sizeof(np), &why) == 403);
+    g_fs->dirs.insert("/SD/trx"); g_fs->files["/SD/trx/ui.token"] = pat(10, 3); g_fs->files["/SD/trx/a.txt"] = pat(10, 3);      // T360 D17: another board's key on a card, outside this board's settings
+    CHECK(webfs_rename(*g_fs, "/SD/trx/ui.token", "x.cfg", np, sizeof(np), &why) == 403 && webfs_rename(*g_fs, "/SD/trx/a.txt", "ui.token", np, sizeof(np), &why) == 403);
     // review 6: neither as the source nor as the target, nor the folder they lie in; a left-over of an upload may go
     g_fs->files["/Flash/trx/menu.cfg"] = pat(10, 3); g_fs->files["/Flash/trx/hostrecovery.app"] = pat(10, 3); g_fs->files["/Flash/trx/mine.txt"] = pat(10, 3);
     CHECK(webfs_rename(*g_fs, "/Flash/trx/menu.cfg", "x.cfg", np, sizeof(np), &why) == 403 && webfs_rename(*g_fs, "/Flash/trx/hostrecovery.app", "x.app", np, sizeof(np), &why) == 403);

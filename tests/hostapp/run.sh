@@ -411,17 +411,30 @@ t_test_webfsops() {
 }
 cc_block test_webfsops t_test_webfsops
 
-# T360 (review of 2026-12-26): the keys that answer a browser's request for access, and the settings file that neither a failed read nor a power cut loses
-t_test_grantask() {
-  c++ -std=gnu++11 -Wall -I"$H" -I"$HB" -I"$ROOT/coreapp/src" -I"$ROOT/uicore" -o "$T/test_grantask" "$ROOT/tests/hostapp/test_grantask.cc" 2>&1
-  "$T/test_grantask"
-}
-cc_block test_grantask t_test_grantask
+# T360 (review of 2026-12-26): the settings file that neither a failed read nor a power cut loses
 t_test_cfgswap() {
   c++ -std=gnu++11 -Wall -Wno-unused-function -I"$ROOT/tests/hostapp" -I"$H" -I"$HB" -o "$T/test_cfgswap" "$ROOT/tests/hostapp/test_cfgswap.cc" 2>&1
   "$T/test_cfgswap"
 }
 cc_block test_cfgswap t_test_cfgswap
+
+# T360 D17: a new access key never destroys the old one before it is safe
+t_test_keyfile() {
+  c++ -std=gnu++11 -Wall -Wno-unused-function -I"$ROOT/tests/hostapp" -I"$H" -I"$HB" -I"$ROOT/uicore" -o "$T/test_keyfile" "$ROOT/tests/hostapp/test_keyfile.cc" 2>&1
+  "$T/test_keyfile"
+}
+cc_block test_keyfile t_test_keyfile
+# ... and the way before it, the old file removed first, must be seen
+c_keyfile_old_first() {
+  mkdir -p "$T/kf"
+  sed -e 's|^    void \*h = fo->open_write(fresh);|    fo->remove(path);\n&|' "$H/keyfile.h" > "$T/kf/keyfile.h"
+  cmp -s "$T/kf/keyfile.h" "$H/keyfile.h" && { echo "CONTROL keyfile_old_first: the sed changed nothing" >&2; exit 1; }
+  c++ -std=gnu++11 -w -I"$T/kf" -I"$ROOT/tests/hostapp" -I"$H" -I"$HB" -I"$ROOT/uicore" -o "$T/kf/t" "$ROOT/tests/hostapp/test_keyfile.cc" 2>&1
+  "$T/kf/t" > "$T/kf/log" 2>&1 && { echo "CONTROL keyfile_old_first: the test PASSED against the mutant" >&2; exit 1; }
+  grep -q '^FAIL' "$T/kf/log" || { echo "CONTROL keyfile_old_first: no red check" >&2; exit 1; }
+  echo "control keyfile_old_first: fails as it must ($(grep -c '^FAIL' "$T/kf/log") check(s) red)"
+}
+cc_no_controls || CC_KIND=control cc_block keyfile_old_first c_keyfile_old_first
 
 # T360: one page of a folder in constant memory (hostpage.h): 6000 entries, every one once, in order
 t_test_hostpage() {

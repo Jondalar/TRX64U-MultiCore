@@ -72,8 +72,6 @@ Dlg g_dlg;
 bool g_waiting;
 bool g_in_pump;
 char g_ask_text[120];
-bool g_grant_open;                          // T360 A: the service waits for the board to answer a grant question
-char g_grant_code[5], g_grant_from[16];
 int g_ask_yes, g_ask_no;
 bool g_ask_remote;
 char g_arm_text[96];
@@ -401,8 +399,8 @@ const char *owner()
     if (g_waiting && (g_dlg.kind == DK_PAGE || g_dlg.kind == DK_ENTRY)) {
         return "dialog";                           // a pick list is rows to select and activate: the menu's own kind of screen
     }
-    if (g_ask_text[0] || g_grant_open) {
-        return "dialog";                           // the question for a new browser takes the board's own keys only: what a page that is in already sends waits
+    if (g_ask_text[0]) {
+        return "dialog";
     }
     if (g_flow_on) {
         return "job";
@@ -1250,7 +1248,7 @@ public:
         return true;
     }
 
-    // web.sys.update {path}: the host update of a .txu the page uploaded (F8's power and revoke rows are the board's own).
+    // web.sys.update {path}: the host update of a .txu the page uploaded (F8's power and access key rows are the board's own).
     bool web_sys_op(const UicIntent &in, UicReply *r)
     {
         const char *op = in.item + 8;
@@ -1673,17 +1671,6 @@ public:
         }
     }
 
-    // T360 A: a client asks for the token: the UI loop shows the question with the code (hostapi_grant_pending) and reports the answer (hostapi_grant_answer)
-    bool grant_asks() override { return true; }
-    bool grant_begin(const char *code, const char *from) override
-    {
-        snprintf(g_grant_code, sizeof(g_grant_code), "%s", code);
-        snprintf(g_grant_from, sizeof(g_grant_from), "%s", from);
-        g_grant_open = true;
-        return true;
-    }
-    void grant_end() override { g_grant_open = false; }
-
     bool cancel_job(const char *) override { return false; }
     void set_text(const char *text) override
     {
@@ -1719,7 +1706,6 @@ bool p_ui(void *) { return g_plat.on_ui(); }
 int p_entropy(void *, uint8_t *out, int n) { return g_plat.entropy ? g_plat.entropy(out, n) : 0; }
 int p_load(void *, char *b, int c) { return g_plat.file_load(b, c); }
 bool p_save(void *, const char *b, int n) { return g_plat.file_save(b, n); }
-int p_remove(void *) { return g_plat.file_remove(); }
 
 }  // namespace
 
@@ -1738,10 +1724,9 @@ void hostapi_init(HostModel *model, const HostApiPlatform *plat)
     port.sleep_ms = p_sleep;
     port.on_ui_task = p_ui;
     port.entropy = p_entropy;
-    if (plat->file_load && plat->file_save && plat->file_remove) {
+    if (plat->file_load && plat->file_save) {
         port.file_load = p_load;
         port.file_save = p_save;
-        port.file_remove = p_remove;
     }
     uic_init(&g_svc, &port, &g_dom, g_snap, sizeof(g_snap));
     g_up = true;
@@ -2124,13 +2109,13 @@ void hostapi_rest_text(bool net, char *out, int n)
         snprintf(out, n, "off");
     } else if (!net) {
         snprintf(out, n, "waiting for the network");
-    } else if (!g_svc.port.file_save) {
-        snprintf(out, n, "on, port %d, no token", WEB_PORT);
+    } else if (!g_svc.port.file_load) {
+        snprintf(out, n, "on, port %d, no access key asked", WEB_PORT);
     } else {
         uic_hold(&g_svc);
         bool have = g_svc.tok_have;
         uic_release(&g_svc);
-        snprintf(out, n, "on, port %d, %s", WEB_PORT, have ? "token required" : "token required, none granted yet");
+        snprintf(out, n, "on, port %d, %s", WEB_PORT, have ? "access key required" : uic_key_unread(&g_svc) ? "access key cannot be read now" : "no access key yet");
     }
 }
 
@@ -2231,29 +2216,6 @@ void hostapi_pick_end()
 
 void hostapi_set_version(const char *v) { snprintf(g_version, sizeof(g_version), "%s", v ? v : ""); }
 
-bool hostapi_grant_pending(char code[5])
-{
-    if (!g_up || !g_grant_open) {
-        return false;
-    }
-    snprintf(code, 5, "%s", g_grant_code);
-    return true;
-}
-
-void hostapi_grant_from(char from[16]) { snprintf(from, 16, "%s", g_grant_from); }
-
-void hostapi_grant_answer(const char *code, bool yes)
-{
-    if (!g_grant_open || strcmp(code, g_grant_code)) {
-        return;
-    }
-    g_grant_open = false;
-    if (g_up) {
-        uic_grant_result(&g_svc, code, yes);
-        uic_note(&g_svc);
-    }
-}
-
 static volatile uint32_t g_fs_gen;
 void hostapi_fs_touched() { g_fs_gen = g_fs_gen + 1; }
 bool hostapi_fs_changed()
@@ -2265,10 +2227,13 @@ bool hostapi_fs_changed()
     return c;
 }
 
-int hostapi_revoke_web_access()
+bool hostapi_key_new() { return g_up && uic_key_new(&g_svc); }
+bool hostapi_key_text(char out[UIC_TOKEN_LEN + 1])
 {
-    return g_up ? uic_revoke(&g_svc) : UIC_REVOKE_NONE;
+    out[0] = 0;
+    return g_up && uic_key_text(&g_svc, out);
 }
+bool hostapi_key_unread() { return g_up && uic_key_unread(&g_svc); }
 
 void hostapi_hold(const char *kind)
 {
@@ -2345,7 +2310,7 @@ bool hostapi_flow_begin(const char *kind, const char *title, bool cancelable)
         return false;
     }
     g_flow_on = true;
-    uic_quiet(&g_svc, true);                                  // no token file read in the middle of a flash write
+    uic_quiet(&g_svc, true);                                  // no read of the key's file in the middle of a flash write
     g_flow_cancel_sent = false;
     g_flow_bad = false;
     g_flow_last_note[0] = 0;

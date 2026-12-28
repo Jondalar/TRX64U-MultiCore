@@ -8,7 +8,7 @@
 // One writer (T106 D2): the UI task alone changes the menu, the settings and the picture. A request puts a
 // command in the mailbox below (or, as an intent of the UI service, in its slots) and is answered at once;
 // the UI task picks it up on its next pass, applies it and refreshes the snapshot that the page and the JSON
-// are both rendered from. Since T360 A every route that changes anything needs the access token (webnet.cc).
+// are both rendered from. Since T360 A every route that changes anything needs the access key (webnet.cc).
 #ifndef HOST_WEBUI_H
 #define HOST_WEBUI_H
 

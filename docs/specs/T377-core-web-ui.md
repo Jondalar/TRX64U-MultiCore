@@ -56,8 +56,8 @@ Nothing decided.
 
 - **The block lists.** `tools/test_app_build.py` and `tests/sdk_minimal/run.sh` expect the block `web`; a unit test proves that `no_network = true` leaves the server and the page out of the build
   (`test_the_web_block_is_left_out_by_the_flag`); the SDK's readme names the block and the flag.
-- **A page of another site, a borrowed name.** A core did not look at `Origin`, `Sec-Fetch-Site` and `Host`; `POST /v1/ui/grant` is public. The host's two tests are in `uicore` now (`uic_cross_site`, `uic_host_ok`), the host
-  and `rest.cc gate_of` ask the same two: `Host` for every request, the other site for the grant, every route that needs the token and a socket. The page's stream (`open_stream`) and the body plan go through the same gate.
+- **A page of another site, a borrowed name.** A core did not look at `Origin`, `Sec-Fetch-Site` and `Host`; `POST /v1/ui/grant` was public (it is gone since T360 D17, 2026-12-28: a core asks nobody, it takes the board's access key). The host's two tests are in `uicore` now (`uic_cross_site`, `uic_host_ok`), the host
+  and `rest.cc gate_of` ask the same two: `Host` for every request, the other site for every route that needs the token and a socket. The page's stream (`open_stream`) and the body plan go through the same gate.
   A script without these headers passes as before; a name in a domain of the person's own is refused as on the host (403 with the reason). Unit `rest`.
 - **A password of the stock firmware.** `CFG_NETWORK_PASSWORD` lies in the configuration pages of the flash that the stock firmware writes ("Network Settings"), and a core registers the same store and reads it; no core of ours
   has a setting for it. Whoever set one there got 403 for the core's page. `/` and `/v1/ui/` ask for no password now (a browser cannot send `X-Password` with a page or a socket; the token is the lock), every other route does. Unit `rest`.

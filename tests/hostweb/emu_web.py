@@ -8,10 +8,10 @@ side by side in <out>/pairs/*.png, and both must show the same tab, row, folder,
 <out>/report.txt: (a) tab in the page, (b) tab by a key at the board, (c) selection both ways in F1 F3 F5 F7 F8, (d) a folder entered both ways, (e) F7 rename typed in the page,
 (f) a delete asked and answered once on each side, (g) F5 install with progress, (h) upload with progress, once cancelled at the board, (i) the config overlay: new, auto, rename,
 delete, both ways, (j) a core started from the page, (k) the settings editor and the board's page, (l) new folder and file rename, (m) a second browser follows, (n) the browser
-closed in the middle of a dialog; and the earlier checks: the grant for two browsers, uploads compared byte by byte, revoke, restart. Steps a, c, e, i are also done on a 390 px page.
+closed in the middle of a dialog; and the earlier checks: the access key typed in two browsers, uploads compared byte by byte, a new key, restart. Steps a, c, e, i are also done on a 390 px page.
 Needs: ue2emu (UE2EMU_BIN, or ~/Development/u64-emulator/target/release/ue2emu), the emulator kit (UE2EMU_KIT), python3 with PIL, ssh to the builder (Playwright image). Nothing is installed.
 """
-import hashlib, http.client, io, json, os, random, shutil, socket, subprocess, sys, time
+import hashlib, http.client, io, json, os, random, re, shutil, socket, subprocess, sys, time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -43,7 +43,7 @@ def row(name, ok, evidence):
 
 class Emu:
     def __init__(self, tag, flash, stick, screen="480p60", cordir=None, wport=None):
-        self.wport, self.cport, self.tag = wport or free_port(), free_port(), tag
+        self.wport, self.cport, self.tag, self.flash = wport or free_port(), free_port(), tag, flash
         cmd = [EMU, "run", "--board", "c64u", "--caps", "24E40226", "--trx-io=on", "--icap", "--firmware", os.path.join(W, "hostapp_emu.elf"), "--roms", os.path.join(KIT, "roms"),
                "--flash", flash, "--usb-dir", stick, "--usb-dir-work", os.path.join(W, "usbwork-" + tag), "--headless", "--speed", "max", "--screen", screen,
                "--net", "user", "--hostfwd", "tcp:127.0.0.1:%d:80" % self.wport, "--control", "127.0.0.1:%d" % self.cport, "--max-seconds", "3000"]
@@ -171,25 +171,37 @@ class Emu:
             time.sleep(1.5)
         return False
 
-    def settle_question(self):
-        """The question is up and takes keys: none counts in its first second (grantask.h). In the board's own time: the emulator's clock is not this one."""
-        time.sleep(1.5)
-        self.ctl("wait 2500", 60)
+    # ---- the access key (T360 D17): made at the board, F8, tab 2, the last row; read out of the emulator's own flash or card image, as FTP reads it on a board ----
+    def key_images(self):
+        return [self.flash]
 
-    def grant(self, secret="emuwebproof0001"):
-        st, j = self.js("POST", "/v1/ui/grant", {"secret": secret})
-        if st != 202:
-            return st, j
-        self.settle_question()
-        self.png("board-grant-question-" + secret[-1])                            # the board's screen with the question and the code
-        self.ctl("key return")
-        for _ in range(20):
-            time.sleep(1.0)
-            st, j = self.js("POST", "/v1/ui/grant", {"secret": secret})
-            if st == 200 and j.get("token"):
-                self.tok = j["token"]
-                return st, j
-        return st, j
+    def make_key(self, pic=None):
+        """RETURN on the row Access key and RETURN on its question; the board is back on F1 after it."""
+        for k in ("f8", "2") + ("down",) * 5 + ("return",):
+            self.key(k, 700)
+        if pic:
+            self.png(pic + "-question")
+        self.key("return", 2500)
+        if pic:
+            self.png(pic)
+        for k in ("1", "f1"):
+            self.key(k, 700)
+        time.sleep(3)                                                    # the emulator writes its flash image a moment later
+
+    def access(self):
+        """The key of this board: one that lies in its images (old ones can lie there too: the board says which it is), else a new one made at the board."""
+        for again in (True, False):
+            seen = []
+            for f in self.key_images():
+                with open(f, "rb") as h:
+                    seen += [k.decode() for k in re.findall(rb"(?<![0-9A-Za-z_])(trx_[A-Za-z0-9]{36})\n", h.read())]
+            for k in dict.fromkeys(seen):
+                if self.http("GET", "/v1/ui/state", headers={"X-Trx-Token": k})[0] == 200:
+                    self.tok = k
+                    return True
+            if again:
+                self.make_key()
+        return False
 
     def stop(self):
         try:
@@ -818,37 +830,12 @@ def run_pairs2(e, pw, usb, P):
 
 
 def run_review(e, pw, usb, P):
-    """The review of 2026-12-26 on the running host: who can answer the question for a new browser, the names the host answers to, the paths, its own files, and a person's own .part files."""
-    ask = lambda secret: e.js("POST", "/v1/ui/grant", {"secret": secret})
+    """The review of 2026-12-26 on the running host: nothing in the network gets a key (T360 D17), the names the host answers to, the paths, its own files, and a person's own .part files."""
     with P.scenario("(v) review"):
-        st, j = ask("reviewDevice01")
-        e.settle_question()
-        e.png("review-question")
-        r = e.intent({"do": "key", "key": "ret"})                       # a page that is in already presses RETURN over the network
-        e.ctl("wait 2000", 60)
-        st2, j2 = ask("reviewDevice01")
-        row("(v1) a RETURN from the network does not answer the question for a new browser", st == 202 and st2 == 202 and j2.get("code") == j.get("code"), "asked %d, the key %s, then %d (review-question.png names the address)" % (st, r.get("r"), st2))
-        P.key("space")
-        st3, j3 = ask("reviewDevice01")
-        st4, j4 = ask("reviewDevice02")
-        row("(v1) a key at the board refuses; the same device has to wait", st3 == 403 and st4 == 503 and "ask again in" in json.dumps(j4), "%d, then %d %s" % (st3, st4, j4.get("error")))
-        e.ctl("wait 11000", 120)
-        P.key("f3")                                                      # the RETURN below comes when the question is gone: on F1 it would start the core
-        st, j = ask("reviewDevice03")
-        e.settle_question()
-        e.ctl("wait 62000", 300)
-        e.png("review-question-over")
-        e.ctl("key return")
-        time.sleep(2)
-        st2, j2 = ask("reviewDevice03")
-        P.key("left", 1200)                                              # that RETURN opened the drive the cursor was on: back to the root, where the next scenarios begin
-        row("(v1) a RETURN after the question's 60 seconds gives nothing", st == 202 and st2 == 403, "asked %d, after the time %d (review-question-over.png: the question is gone)" % (st, st2))
-        P.home()
-        e.ctl("wait 21000", 120)
-        tok = e.tok
-        st, j = e.grant("reviewDevice04")
-        row("(v1) RETURN at the board lets the device in", st == 200 and e.tok == tok, "%d" % st)
-        e.tok = tok
+        before = e.snap()
+        st = [e.js("POST", "/v1/ui/grant", {"secret": "reviewDevice01"})[0], e.http("POST", "/v1/ui/grant", b'{"secret":"reviewDevice01"}', headers={"X-Trx-Token": ""})[0]]
+        after = e.snap()
+        row("(v1) no request makes the board ask or gives a key", st == [404, 401] and not after.get("modal") and before.get("screen") == after.get("screen"), "%s, screen %s" % (st, after.get("screen")))
         bare = {"X-Trx-Token": ""}
         st = [e.http("GET", p, headers=bare)[0] for p in ("/v1/report%3Fx", "/v1/report%23x", "/v1/report")]
         row("(v4) the report is not reached without the token", st == [400, 400, 401], "%s" % st)
@@ -1030,18 +1017,28 @@ def main():
     row("no token, no list", st == 401, "GET /v1/web/menu without a token: %d" % st)
     try:
         pw = PW(e.wport)
-        # ---- the grant for two browsers: each asks, the board shows the question with its code, RETURN there ----
-        toks = {}
+        # ---- T360 D17: a board without a key says where to make one; the key made at the board is typed in two browsers ----
+        CONN = "document.querySelector('#conn')?.textContent"
+        pw.open("A", 1440, "")
+        none = until(lambda: "no access key yet" in pw.text("A"), 20)
+        row("a board without a key: the page says where to make one", bool(none), pw.text("A")[:200].replace("\n", " | "))
+        e.make_key("access-key")
+        row("the key made at the board opens the board", e.access(), "hello %s (access-key-question.png, access-key.png)" % e.js("GET", "/v1/ui/hello")[1].get("key"))
+        key, toks = e.tok, {}
         for pg in ("A", "B"):
             pw.open(pg, 1440, "")
-            pw.click(pg, "button[data-a=grant]")
-            e.settle_question()
-            e.png("grant-question-" + pg)
-            e.ctl("key return")
-            ok = until(lambda: pw.eval(pg, "document.querySelector('#conn')?.textContent") == "Connected" and pw.eval(pg, "localStorage.getItem('trx64-web-token')"), 40)
+            until(lambda: pw.eval(pg, "!!document.querySelector('#keytext')"), 20)
+            if pg == "A":
+                pw.fill(pg, "#keytext", "trx_" + "2" * 36)
+                pw.press(pg, "Enter")
+                wrong = until(lambda: "not the key of this board" in pw.text(pg), 20)
+                row("a wrong key gets a clear message", bool(wrong), pw.text(pg)[:240].replace("\n", " | "))
+            pw.fill(pg, "#keytext", " ".join(key[i:i + 4] for i in range(0, 32, 4)))      # as the board shows it
+            pw.press(pg, "Enter")
+            ok = until(lambda: pw.eval(pg, CONN) == "Connected", 40)
             toks[pg] = pw.eval(pg, "localStorage.getItem('trx64-web-token')")
-            row("grant for browser %s: the board's question, RETURN there, the page connected" % pg, bool(ok) and bool(toks[pg]), "token %s (grant-question-%s.png)" % ("received" if toks[pg] else "none", pg))
-        row("two browsers are granted one after the other (each asks, the board allows; the second one holds the page)", bool(toks["A"]) and bool(toks["B"]), "same token: %s" % (toks["A"] == toks["B"]))
+            row("browser %s: the key typed once, the browser keeps it" % pg, bool(ok) and toks[pg] == key, "connected: %s" % bool(ok))
+        pw.log()                                                     # the wrong key's refusal is an error of the browser's console: by design
         e.tok = toks["A"]
         pw.close("B")
         pw.open("A", 1440, toks["A"])
@@ -1130,31 +1127,31 @@ def main():
         time.sleep(4)
         names = [x["n"] for x in e.js("GET", "/v1/web/fs/list?path=%s/up&n=100" % usb)[1].get("items", [])]
         row("a cut upload leaves nothing", "cut.bin" not in names and not [x for x in names if x.startswith("cut.bin")], "folder holds %s" % names)
-        # ---- F8 revoke: asked at the board, the tokens of both browsers are gone ----
+        # ---- F8 Access key: a new one from the page's own row, asked at the board; the old one ends at once ----
         e.tok = toks["A"]
         P.src, P.pages = "A", ["A"]
         P.click("A", "nav button[data-n=F8]")
         P.settle(ok=lambda v, b: v["tab"] == "F8")
         P.click("A", ".systabs button[data-n='1']")                 # the row is on the board's tab 2 (Network)
         P.settle(ok=lambda v, b: v["sys"] == "1")
-        P.pw.eval("A", "document.querySelector('button[data-a=setgo][data-n=\"settings.webrevoke\"]').click()")   # the page's own row
+        P.pw.eval("A", "document.querySelector('button[data-a=setgo][data-n=\"settings.webkey\"]').click()")   # the page's own row
         time.sleep(2)
-        P.join("revoke-question", ["A"])
+        P.join("newkey-question", ["A"])
         e.ctl("key return")
         time.sleep(4)
         st2 = e.js("GET", "/v1/web/menu")[0]
-        row("F8 remove all web access: asked at the board, the tokens are refused", st2 == 401, "after the yes at the board: %d" % st2)
-        P.join("revoke-done", ["A"])
-        P.errs += [("revoke: " + x) for x in pw.log() if "(Unauthorized)" not in x and "Authentication failed" not in x]       # the refusals of a revoked token are what the step proves
-        pre = [x for x in P.errs + pw.log() if not ("404" in x and "/v1/web/icon" in x) and not ("423" in x and "/v1/web/fs/file" in x) and not (x.startswith("(v) review") and "503" in x and "path=%2FSD&" in x)]     # a cancelled upload's PUT is answered 423 by the host: by design; (v1)'s late RETURN opens the emulator's empty card slot, whose listing is 503
+        row("F8 a new access key: asked at the board, the old key is refused", st2 == 401, "after the yes at the board: %d" % st2)
+        P.join("newkey-done", ["A"])
+        P.errs += [("new key: " + x) for x in pw.log() if "(Unauthorized)" not in x and "Authentication failed" not in x]       # the refusals of the old key are what the step proves
+        pre = [x for x in P.errs + pw.log() if not ("404" in x and "/v1/web/icon" in x) and not ("423" in x and "/v1/web/fs/file" in x)]
         row("no error of the page's console before a core is started", not pre, "%d: %s" % (len(pre), "; ".join(pre)[:1800]))
         # ---- (j) a core started from the page (the host leaves), once with a config the page made ----
         pw.open("A", 1440, "")
-        pw.click("A", "button[data-a=grant]")
-        e.settle_question()
-        e.ctl("key return")
-        until(lambda: pw.eval("A", "document.querySelector('#conn')?.textContent") == "Connected", 40)
-        e.tok = pw.eval("A", "localStorage.getItem('trx64-web-token')")
+        time.sleep(3)
+        e.access()
+        pw.fill("A", "#keytext", e.tok)
+        pw.press("A", "Enter")
+        until(lambda: pw.eval("A", CONN) == "Connected", 40)
         P.pages = ["A"]
         P.click("A", "nav button[data-n=F7]")
         P.settle(ok=lambda v, b: v["tab"] == "F7")

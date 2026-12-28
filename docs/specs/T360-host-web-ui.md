@@ -39,7 +39,7 @@ Parts:
 | S6 | P2 | Install, update and remove a core as on F5. | emulator |
 | S7 | P1 | The host is not reachable, the token is missing, the list is empty, a medium was pulled out: each has a state of its own that says what to do. | prototype pictures |
 | S8 | P3 | The page works without internet: no file comes from another server. | browser log of the prototype and the board |
-| S9 | P4 | Without a token nothing changes on the board; the token is granted with a yes at the board. | T200 S1, S2 |
+| S9 | P4 | Without the access key nothing changes on the board; the key is made at the board, F8, tab Network (D17). | T200 S1, S2 |
 | S10 | P1 | Keyboard only, and a screen reader: every action can be reached and has a name; contrast at least 4.5:1. | check of the prototype |
 
 ## §3 Decision
@@ -66,6 +66,9 @@ Parts:
   How (coordinator, not decided by Alex): F8, tab Network, a row `Access key` that shows the key, and an action that makes a new one (asks first; the old key ends at once and open pages are let go). The key is the
   `API_TOKEN` of the settings block (`ui.token` beside the other settings, flash or card), so FTP reads it and D15 holds: host and all cores take the same one. It changes only by that action. The page asks for the key
   once and the browser keeps it. A board without a key says on the page where to make one. The key never goes into a log or a bug report.
+- **D18 (Alex, 2026-12-28)** (translated): "Can you not please generate a perfectly ordinary PAT? As every other CLI/API tool does?" The key has the usual form: `trx_` and 36 random letters and digits (A-Z, a-z, 0-9), shown in one piece
+  as it stands in the file. It replaces the 32 characters of `2345679acdef` in groups of four. The key of 32 hex digits a board already has stays valid until a new one is made (coordinator). Cores built with SDK 0.9.0 or older
+  do not know the new form: their web page takes the key after they are rebuilt.
 - **D3 (proposed):** the page is a client of the UI service that the host already has (T192). It holds no logic of its own about what is
   allowed: it shows the items and offers the actions that the state names. So a new row in the host shows on the page without a change there.
 
@@ -127,7 +130,7 @@ a hint like "press S": the page is for a finger and a mouse. Keyboard shortcuts 
 
 ### 3.3 The interface the page uses
 
-- `GET /v1/ui/hello`, `POST /v1/ui/grant`, `GET /v1/ui/state`, `POST /v1/ui/intent`, WebSocket `/v1/ui/ws` with events (`note`, `resync`). The contract is
+- `GET /v1/ui/hello`, `GET /v1/ui/state`, `POST /v1/ui/intent`, WebSocket `/v1/ui/ws` with events (`note`, `resync`). The contract is
   `uicore/uic.h` (version `UIC_CONTRACT`), what the host offers is `host/app/lib/hostdecl.cc`, the background is
   `docs/specs/done/T192.1-ui-core-framework.md` and `T192.2-host-app-on-core.md`.
 - Intents: `select`, `activate`, `set`, `key`, `back`, `open`, `answer`, `cancel`, `op`, `text`.
@@ -214,8 +217,8 @@ It is a generated C array in the application (`host/web/build.py` -> `host/app/l
 needs stay behind the token.
 
 **Access (A)** is items 5-7 above plus: every changing route and `/v1/web` write needs the token; `GET` of `/v1/web` lists need it too (the lists show files); public: `/`,
-`/w/<version>/*` (static), `GET /v1/ui/hello`, `POST /v1/ui/grant`. The page's token state (pictures/token.png): `no token` -> button "Request access" -> `waiting for the board`
-(with the question text) -> `granted` (token in `localStorage` of the page, plain HTTP) -> 401 anywhere returns to `no token`.
+`GET /v1/ui/hello`. How a browser gets in is D17 since 2026-12-28 (section "D17, built"): the page asks for the access key once and keeps it in `localStorage` (plain HTTP); a 401 anywhere asks again. The question of
+item 7 and the picture token.png are the state before it.
 
 **One row per control of the prototype**
 
@@ -249,7 +252,7 @@ needs stay behind the token.
 | F8 power cycle, power off | `/v1/powercycle`; `set.power_off` | asked on the board; token | none |
 | F8 host update | `browse.update` (screen) | upload of a `.txu` to the medium then op `update.run {path}` (board asks) | upload path above |
 | F8 bug report download | `GET /v1/report` | token only | none |
-| F8 remove all web access | none | row in F8 + `op` + `file_remove` | small |
+| F8 access key (D17; before: remove all web access) | none | row `settings.webkey` in F8 | small |
 | Footer "Reset demo", "Export demo backup", "Preview settings" | demo only | not shipped | none |
 | Keyboard, screen reader, 4.5:1 contrast | prototype | kept in the split; checked per screen | none |
 
@@ -407,3 +410,37 @@ running board or emulator, only by unit tests: the repair after a power cut, the
 **Board, 2026-12-26 (Alex, host 1e7e933c, Board Test page):** PASS for opening the page, in sync with the board, working with it (F3, F7, F5) and the second device. FAIL for a
 core started from the page: after a reload the browser shows the core's JSON answer, because a core has no page of its own yet (#515). The host's page itself was not at fault.
 The packed host application (T355) started on the board for the first time with the same update: PASS.
+
+**D17, built (2026-12-28, branch `access-key`; not yet on a board, not built for RISC-V, not in the emulator):**
+
+| Part | Built |
+|---|---|
+| Row | F8, tab Network, `Access key` (`settings.webkey`), in place of `Remove all web access`: the key in full and in one piece (D18), or `none`; at 480p and 576p the value starts right of the row's name, and a key that is still too wide is set in the 14 px font or in the 8 px font of fixed width, in which every key fits (measured in six modes, below). RETURN asks, a held RETURN is no answer. The page has the same row with the button `New key` |
+| Key | `trx_` and 36 characters of `A-Z a-z 0-9` (D18; first built with 32 characters of `2345679acdef`), made with SHA-256 from 32 bytes of the host gateware's true random generator (`trng.h`; it takes turns with the TLS client), and beside them timer samples, the old key, the clock and a counter, which count for nothing; a byte of 248 or more is thrown away, so every character is as likely. The worth of a key is that of the 32 bytes: the generator tests itself, its assumed 0.5 bit per raw sample is not measured on a board here (T239.4.2). Where it does not answer (the emulator, a failed health test) the flash's and the FPGA's IDs take the place of the 32 bytes: nobody in the network sees them, but they are fixed and a person with the key or the board can read them on F8, so such a key is much weaker; the board does not say so. MAC, packet counts and key times are not used A key of before (32 characters of `0-9a-f`) is taken by the same rule at every place (`uic_key_len`, `uic.h`): header, Bearer, `t=`, socket, file; upper and lower case are different, the comparison takes the same time. The page says `This is not an access key. It starts with trx_.` for any other text |
+| When it changes | Only by that action (`web_key_new`, `hostui.cc`). The file is written first, then the copy in memory (`keyfile.h`): `ui.new` whole and read back, `ui.token` removed, `ui.new` renamed; the load takes `ui.new` when `ui.token` is missing or no key, and ends the swap. A failure up to the removal leaves the old key in the file and says so. After it all pages are dropped (`webnet_drop_pages`) and an answer still on its way for the old key is refused. A key that ends by another way (file exchanged on a PC, settings moved, file gone or without a key for two looks) ends the open pages and a core's sockets too (`UicService.key_gen`), within about four seconds |
+| Not readable | No key in memory and the file not readable (settings medium out or slow, or not looked at yet): the closed routes answer 503 in words, `hello` says `key_unread`, the page keeps its key and goes on by itself, F8 shows `cannot be read now` and makes no new key (`uic_key_unread`) |
+| Place | `API_TOKEN` of the settings block, class `GUARD` (`setloc.h`): everybody lists and reads it (FTP, web page), only the host's own code writes, renames or deletes it (`FileManager::is_own_path`), by any spelling (the check is made again on the name found), nor renames the folder that directly holds it, nor makes a folder of its name. The host's own file operations and the page refuse it in every folder `trx` of every volume (`hostown.h`); reading and copying away stay free. `API_TOKEN_NEW` (`ui.new`) is the same. A core reads it and never writes it |
+| Question | `POST /v1/ui/grant`, `grantask.h`, the core's `grant_tick`, the hand-over of a token made in a core and `file_remove` are deleted. `hello` says `key` instead of `grant` and `asks` |
+| Guessing | There was no brake. Now: ten different wrong keys from one address, then 429 for 30 s for that address, the right key too, then the count starts at zero; a wrong key sent before (a page or a script with an old key, also two in turn) does not count. A library's own socket (`token_ok`) has no brake |
+| Not told | The key is in no log line, not in the bug report, not in `hello`; the notes and questions of the row do not name it |
+
+**Limits:** whoever reaches the board's FTP reads the key (D17 asks for the file). A card or stick with the settings that is formatted or whose file is deleted on a PC ends the key. A core built with SDK 0.9.0 does not know the form
+of D18: to it the board has no key. It keeps its question and hides the file from FTP until it is built anew, and a yes to that question on a board whose settings are on a card writes a key of the old form over the new one. A core built with an SDK older than 0.9.0 keeps a token of its own; a core with the new SDK under a host older than 0.4.0 has no way to make a key
+(readme, core page and manual say so). In a core a socket that opens in the very moment the key is exchanged outside F8 can live on under the old key; the host has a mark for that moment. No key travels in the
+hand-over page: `struct Handover` has no field for it and is unchanged. In Montserrat `I` and `l` look alike: the key is made to be copied (FTP, page), not to be read off the screen. A person who holds the key can still open the menu of a running core
+from the page (T377).
+
+**Proof:** units `uicore`, `test_webui`, `test_webnet`, `test_hostapi`, `test_webfile`, `test_cfgswap`, `test_hostpage`, core units handover, setloc, rest, webpage, webstate, power, tokenfile, `test_filemanager_remote`, diag `diag_uicover`: 0 failed. Main unit of the
+render bench: 4238 checks, 0 failed, with the row in all six picture modes. The scripts that took a token with the question (`emu_web.py`, `emu_host040.py`, `emu_t366_restart.py`, `uihost.py`, `tests/ui/emu.py`, `leak.py`, `sdk_measure.py`)
+use a key now; they were compiled, not run. The two pages in Safari against `mock_host.py` and `mock_core.py` (a stand-in for the board): too short, wrong letters, wrong key, right key typed with blanks, the row in F8, a board without a key.
+
+**Proof of D18 (2026-12-28):** `uicore` 219 checks, `test_webui`, `test_webnet`, `test_hostapi` (2717 checks), core units handover, setloc, rest, webpage, webstate, tokenfile: 0 failed; main unit of the render bench 4250 checks, 0 failed. A key of
+usual width is 384 px wide in 1080p, 720p, 1024x768, 800x600 and 576p (16 px font) and 334 px at 480p (14 px font); the widest key there can be (36 times `W`) is 603 px (14 px font) on the wide canvases and 320 px (8 px font) in 800x600, 576p and 480p: shown in full
+everywhere. The emulator scripts carry a made-up key of the new form; they were not run.
+
+**Proof of the repairs after the review (2026-12-28):** `uicore` 275 checks, `test_webnet` 305, `test_hostapi` 2717, `test_webui` 144, `test_webfile` 118, `test_webfsops` 18, `test_cfgswap` 40, `test_keyfile` 41 (a cut after every step of a new key; its control, the old file removed first, goes red), `test_mcmove`, `run_fmt.sh`,
+`run_trng.sh`, `test_filemanager_remote` 123 (patterns, the short name, folder rename, `create_dir`), core units handover, setloc 529, rest 1523, webpage, webstate, tokenfile 27: 0 failed. Main unit of the render bench 4263 checks, 0 failed: with the longest path a key can have the info text is 219 characters and ends
+inside the page in all six modes (row 434 of 439 at 480p). The short name is tested over a stand-in for FatFs, not over a real FAT volume: a name with `~` that is to be made and opens already belongs to another file and is refused. Not done: RISC-V build, emulator, board, the pages in a browser.
+
+**For the SDK repository:** `uicore/`, `coreapp/src/` (without `grantask.h`), `host-app/` (FileManager, its patches, PROVENANCE), `host/app/lib/`, `app/sdkpkg/`, `tests/coreapp/`, `tests/uicore/`, `tests/netshare/`, `tools/hostapp_vendor.py`, `tests/ui/emu.py` (it calls `tests/updater/fatwrite.py`
+and `fatread.py`, which that repository does not have).

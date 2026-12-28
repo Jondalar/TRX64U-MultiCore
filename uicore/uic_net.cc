@@ -1,4 +1,4 @@
-// uicore network side: token gate, the /v1/ui routes, the WebSocket client session. Runs on network tasks: it copies and queues, it never touches UI state.
+// uicore network side: the access key's gate, the /v1/ui routes, the WebSocket client session. Runs on network tasks: it copies and queues, it never touches UI state.
 #include "uic_priv.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,12 +12,10 @@ static void sleep_ms(UicService *s, int ms)
     if (s->port.sleep_ms) s->port.sleep_ms(s->port.user, ms);
 }
 
-// ---- token gate (T192.1 D-G, S2) -------------------------------------------------------------------------------------------------------
+// ---- the access key's gate (T192.1 D-G, S2; T360 D17) -------------------------------------------------------------------------------------------------------
 bool uic_route_public(const char *method, const char *path)
 {
-    if (!strcmp(method, "GET") && (!strcmp(path, "/") || !strcmp(path, "/v1/ui/hello"))) return true;
-    if (!strcmp(method, "POST") && !strcmp(path, "/v1/ui/grant")) return true;
-    return false;
+    return !strcmp(method, "GET") && (!strcmp(path, "/") || !strcmp(path, "/v1/ui/hello"));
 }
 
 // The browser's own words: Origin names the page that sent the request, Host the address it was sent to. A request made by a page of another origin (a cross-site form, a fetch,
@@ -88,16 +86,68 @@ static bool token_matches(UicService *s, const char *given)
 
 bool uic_token_ok(UicService *s, const char *t)
 {
-    return s && s->port.file_save && token_matches(s, t);
+    return s && s->port.file_load && token_matches(s, t);
 }
 
-int uic_gate(UicService *s, const char *method, const char *path, const char *query_tok, const char *bearer, const char *xtrx)
+// Guessing (T360 D17): an address that sent UIC_KEY_TRIES different wrong keys waits UIC_KEY_PAUSE_MS; then its count starts at zero. A wrong key it sent before is no guess (a script or a page
+// that still has an old key, or two of them). The right key ends it. The caller holds the lock.
+static UicService::UicGuess *guess_of(UicService *s, const char *from)
 {
-    if (!s->port.file_save) return 0;               // a build without a token (benches of other parts)
+    for (int i = 0; i < UIC_KEY_ADDRS; i++) if (s->guess[i].n && !strcmp(s->guess[i].from, from)) return &s->guess[i];
+    return 0;
+}
+
+static bool guess_waits(UicService *s, const char *from)
+{
+    const uint32_t t = now(s);
+    uic_lock(s);
+    UicService::UicGuess *g = guess_of(s, from);
+    const bool w = g && g->n >= UIC_KEY_TRIES && t - g->at < UIC_KEY_PAUSE_MS;
+    if (g && g->n >= UIC_KEY_TRIES && !w) g->n = 0;
+    uic_unlock(s);
+    return w;
+}
+
+static void guess_note(UicService *s, const char *from, bool ok, uint32_t what)
+{
+    const uint32_t t = now(s);
+    uic_lock(s);
+    UicService::UicGuess *g = guess_of(s, from);
+    bool seen = false;
+    for (int i = 0; g && i < g->n; i++) seen = seen || g->seen[i] == what;
+    if (ok) {
+        if (g) g->n = 0;
+    } else if (!seen) {
+        if (!g) {                                        // a free place, else the one that is quiet longest
+            g = &s->guess[0];
+            for (int i = 1; i < UIC_KEY_ADDRS && g->n; i++) if (!s->guess[i].n || (int32_t)(s->guess[i].at - g->at) < 0) g = &s->guess[i];
+            g->n = 0;
+            snprintf(g->from, sizeof(g->from), "%s", from);
+        }
+        if (g->n < UIC_KEY_TRIES) g->seen[g->n++] = what;
+        g->at = t;
+    }
+    uic_unlock(s);
+}
+
+int uic_gate(UicService *s, const char *method, const char *path, const char *query_tok, const char *bearer, const char *xtrx, const char *from)
+{
+    if (!s->port.file_load) return 0;               // a build without a key (benches of other parts, a core started by a developer)
     if (uic_route_public(method, path)) return 0;
-    bool ok = token_matches(s, query_tok);
-    ok = token_matches(s, bearer) || ok;
-    ok = token_matches(s, xtrx) || ok;
+    const char *const given[] = { query_tok, bearer, xtrx };
+    bool ok = false, any = false;
+    uint32_t h = 2166136261u;
+    for (const char *g : given) if (g && g[0]) any = true;
+    if (uic_key_unread(s)) return 503;              // not "wrong": a page keeps the key it has
+    if (!any) return 401;
+    char addr[16];
+    snprintf(addr, sizeof(addr), "%s", from ? from : "");
+    if (guess_waits(s, addr)) return 429;
+    for (const char *g : given) {
+        ok = token_matches(s, g) || ok;
+        for (const char *c = g; c && *c; c++) h = (h ^ (unsigned char)*c) * 16777619u;
+    }
+    guess_note(s, addr, ok, h);
     return ok ? 0 : 401;
 }
 
@@ -173,7 +223,6 @@ void uic_submit(UicService *s, const UicIntent &in, UicReply *r)
     }
     UicIntent x = in;
     x.local = false;
-    if (x.kind == UD_GRANT) snprintf(x.value, sizeof(x.value), "%u", (unsigned)now(s));
     s->slot[idx].in = x;
     uic_lock(s);
     s->slot[idx].gen = s->local_gen;
@@ -242,7 +291,7 @@ static int err_body(char *out, int cap, int *status, int st, const char *msg)
     return w.length();
 }
 
-int uic_http(UicService *s, const char *method, const char *path, const char *body, int body_n, char *out, int cap, int *status, const char *from)
+int uic_http(UicService *s, const char *method, const char *path, const char *body, int body_n, char *out, int cap, int *status)
 {
     const bool get = !strcmp(method, "GET"), post = !strcmp(method, "POST");
     if (!strcmp(path, "/v1/ui/hello")) {
@@ -258,43 +307,11 @@ int uic_http(UicService *s, const char *method, const char *path, const char *bo
         uic_lock(s);
         bool have = s->tok_have;
         uic_unlock(s);
-        w.kb("grant", s->port.file_save && (!have || s->dom->grant_asks()));          // a board that asks grants a second browser too
-        w.kb("asks", s->dom->grant_asks());
+        if (s->port.file_load && uic_key_unread(s)) w.kb("key_unread", true);       // nobody knows now
+        else if (s->port.file_load) w.kb("key", have);             // whether the board has an access key, never the key: the page says where to make one
         w.close('}');
         *status = 200;
         return w.length();
-    }
-    if (!strcmp(path, "/v1/ui/grant")) {
-        if (!post) return err_body(out, cap, status, 405, "POST only");
-        UicIntent in;
-        memset(&in, 0, sizeof(in));
-        in.kind = UD_GRANT;
-        snprintf(in.target, sizeof(in.target), "%s", from ? from : "");
-        char sec[40];
-        if (body_n > 0 && uic_json_get(body, body_n, "secret", sec, sizeof(sec)) == 1) {
-            snprintf(in.key, sizeof(in.key), "%s", sec);                  // an asker with a word of its own: the board is asked (T200 P2)
-        }
-        UicReply r;
-        uic_submit(s, in, &r);
-        if (r.r == UR_ASKED) {
-            UicW w(out, cap);
-            w.open('{');
-            w.kb("asked", true);
-            w.ks("code", r.why);
-            w.ki("expires_s", UIC_GRANT_MS / 1000);
-            w.close('}');
-            *status = 202;
-            return w.length();
-        }
-        if (r.r == UR_TAKEN) {
-            UicW w(out, cap);
-            w.open('{');
-            w.ks("token", r.token);
-            w.close('}');
-            *status = 200;
-            return w.length();
-        }
-        return err_body(out, cap, status, r.r == UR_BUSY ? 503 : r.r == UR_BAD ? 400 : 403, r.why[0] ? r.why : "no grant");
     }
     if (!strcmp(path, "/v1/ui/state")) {
         if (!get) return err_body(out, cap, status, 405, "GET only");
@@ -323,6 +340,7 @@ void uic_client_open(UicService *s, UicClient *c)
     c->snap_on = true;
     uic_lock(s);
     s->nclients++;
+    c->key_gen = s->key_gen;
     uic_unlock(s);
 }
 
@@ -348,6 +366,7 @@ static int copy_snap_locked(UicService *s, char *out, int cap)
 
 int uic_client_next(UicService *s, UicClient *c, char *out, int cap)
 {
+    if (c->key_gen != s->key_gen) c->closing = true;    // the key it came in with has ended (T360 D17): the client asks again and is told so
     if (c->closing) return 0;
     if (!c->hello_sent) {
         UicW w(out, cap);

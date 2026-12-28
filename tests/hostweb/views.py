@@ -16,17 +16,17 @@ bad = []
 
 
 def state():
-    r = urllib.request.Request("http://127.0.0.1:%d/v1/mock/state" % port, headers={"X-Trx-Token": "mocktoken"})
+    r = urllib.request.Request("http://127.0.0.1:%d/v1/mock/state" % port, headers={"X-Trx-Token": "trx_MadeUpKeyForTheTestsNotARealOne01234"})
     return json.load(urllib.request.urlopen(r))
 
 
 def intent(obj):
-    r = urllib.request.Request("http://127.0.0.1:%d/v1/ui/intent" % port, json.dumps(obj).encode(), {"X-Trx-Token": "mocktoken", "Content-Type": "application/json"})
+    r = urllib.request.Request("http://127.0.0.1:%d/v1/ui/intent" % port, json.dumps(obj).encode(), {"X-Trx-Token": "trx_MadeUpKeyForTheTestsNotARealOne01234", "Content-Type": "application/json"})
     return json.load(urllib.request.urlopen(r))
 
 
 def fault(how):
-    urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:%d/v1/mock/fault" % port, json.dumps({"fault": how}).encode(), {"X-Trx-Token": "mocktoken", "Content-Type": "application/json"})).read()
+    urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:%d/v1/mock/fault" % port, json.dumps({"fault": how}).encode(), {"X-Trx-Token": "trx_MadeUpKeyForTheTestsNotARealOne01234", "Content-Type": "application/json"})).read()
 
 
 def check(name, ok, what=""):

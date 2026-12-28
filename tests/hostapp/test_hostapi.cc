@@ -174,7 +174,6 @@ static int p_entropy(uint8_t *o, int n) { for (int i = 0; i < n && i < 16; i++) 
 static uint32_t p_now(void) { return g_t; }
 static int p_load(char *b, int cap) { if (!g_have_file) return -1; int n = (int)g_file.size(); if (n > cap) n = cap; memcpy(b, g_file.data(), n); return n; }
 static bool p_save(const char *b, int n) { g_file.assign(b, n); g_have_file = true; return true; }
-static int p_remove(void) { const int r = g_have_file; g_have_file = false; return r; }
 
 // ---- helpers -----------------------------------------------------------------------------------------------------------------------------
 static std::string g_sub[5][2] = { { "@A@", "" }, { "@V1@", "" }, { "@V2@", "" }, { "@PG@", "" }, { "@PO@", "" } };
@@ -1064,53 +1063,26 @@ static void behaviour()
     CHECK_S(reply_r(r), "taken");
 }
 
-// The token file: without a token the routes are closed, a grant writes /Flash/trx/ui.token's contents, the gate takes it.
+// The access key: without one the routes are closed; a new one writes ui.token's contents, the gate takes it.
 static void token()
 {
     UicService *s = hostapi_service();
     CHECK(uic_gate(s, "GET", "/v1/ui/state", 0, 0, 0) == 401);
     CHECK(uic_gate(s, "GET", "/v1/ui/hello", 0, 0, 0) == 0);
     CHECK(uic_gate(s, "GET", "/", 0, 0, 0) == 0);
-    char body[200];
-    int status = 0;
-    // T360 A: the host asks before it hands the token out: the first request is 202 with the code, the board's yes (hostapi_grant_answer) lets the same secret have it, once
-    static const char SECRET[] = "{\"secret\":\"abcdefgh12\"}";
-    int n = uic_http(s, "POST", "/v1/ui/grant", SECRET, (int)strlen(SECRET), body, sizeof(body), &status);
-    CHECK(n > 0 && status == 202 && has(std::string(body, n), "\"code\":\""));
-    char code[5];
-    CHECK(hostapi_grant_pending(code) && has(std::string(body, n), (std::string("\"code\":\"") + code + "\"").c_str()));
-    CHECK(uic_gate(s, "GET", "/v1/ui/state", 0, 0, 0) == 401);                      // asked is not granted
-    {
-        char from[16];
-        hostapi_grant_from(from);
-        CHECK(!from[0]);
-        char other[5] = "0000";
-        if (!strcmp(code, other)) other[0] = '1';
-        hostapi_grant_answer(other, true);                                          // the answer to another code is none
-        CHECK(hostapi_grant_pending(code) && !g_have_file);
-    }
-    hostapi_grant_answer(code, true);
-    n = uic_http(s, "POST", "/v1/ui/grant", SECRET, (int)strlen(SECRET), body, sizeof(body), &status);
-    CHECK(n > 0 && status == 200);
-    std::string b(body, n > 0 ? n : 0);
-    size_t at = b.find("\"token\":\"");
-    CHECK(at != std::string::npos);
-    std::string tok = at != std::string::npos ? b.substr(at + 9, 32) : "";
-    CHECK(g_have_file && g_file.size() == 33);
-    CHECK_S(g_file.substr(0, 32), tok);
+    char tok_s[UIC_TOKEN_LEN + 1], line[80];
+    CHECK(!hostapi_key_text(tok_s));
+    hostapi_rest_text(true, line, sizeof(line));
+    CHECK_S(line, "on, port 80, no access key yet");
+    { bool was = g_ui; g_ui = true; CHECK(hostapi_key_new()); g_ui = was; }
+    CHECK(hostapi_key_text(tok_s));
+    const std::string tok = tok_s;
+    hostapi_rest_text(true, line, sizeof(line));
+    CHECK_S(line, "on, port 80, access key required");
+    CHECK(g_have_file && g_file == tok + "\n");
     CHECK(uic_gate(s, "GET", "/v1/ui/state", tok.c_str(), 0, 0) == 0);
     CHECK(uic_gate(s, "GET", "/v1/ui/state", 0, tok.c_str(), 0) == 0);
     CHECK(uic_gate(s, "GET", "/v1/ui/state", "00000000000000000000000000000000", 0, 0) == 401);
-    n = uic_http(s, "POST", "/v1/ui/grant", SECRET, (int)strlen(SECRET), body, sizeof(body), &status);
-    CHECK(status == 202 && hostapi_grant_pending(code));                             // a second browser: the board is asked again ...
-    hostapi_grant_answer(code, true);
-    n = uic_http(s, "POST", "/v1/ui/grant", SECRET, (int)strlen(SECRET), body, sizeof(body), &status);
-    CHECK(status == 200 && has(std::string(body, n > 0 ? n : 0), tok.c_str()));      // ... and its yes hands out the same token: the first browser stays in
-    n = uic_http(s, "POST", "/v1/ui/grant", SECRET, (int)strlen(SECRET), body, sizeof(body), &status);
-    CHECK(hostapi_grant_pending(code));
-    hostapi_grant_answer(code, false);
-    n = uic_http(s, "POST", "/v1/ui/grant", SECRET, (int)strlen(SECRET), body, sizeof(body), &status);
-    CHECK(status == 403 && uic_gate(s, "GET", "/v1/ui/state", tok.c_str(), 0, 0) == 0);   // a no gives nothing and takes nothing
     // L3: no token file is read while a flow runs (it may be writing the flash); afterwards the two-miss rule ends the token of a deleted file
     CHECK(hostapi_flow_begin("update", "x.txu", false));
     g_have_file = false;
@@ -1325,7 +1297,7 @@ static void web_reg_sys()
 
 int main()
 {
-    HostApiPlatform plat = { p_lock, p_unlock, p_ui, p_sleep, p_entropy, p_now, p_load, p_save, p_remove };
+    HostApiPlatform plat = { p_lock, p_unlock, p_ui, p_sleep, p_entropy, p_now, p_load, p_save };
     g_ui = true;
     hostapi_init(&M, &plat);
     printf("declaration\n");

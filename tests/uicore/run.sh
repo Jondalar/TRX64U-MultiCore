@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Unit tests of uicore (T192.1): the service, the token, the dispatcher, events, jobs and questions against a fake port and domain.
-# Negative controls exist for the persistence part only (CLAUDE.md, T174 D5.4): the token file. The product source is copied, one expression is broken
+# Unit tests of uicore (T192.1): the service, the access key, the dispatcher, events, jobs and questions against a fake port and domain.
+# Negative controls exist for the persistence part only (CLAUDE.md, T174 D5.4): the file of the access key. The product source is copied, one expression is broken
 # with sed, the same test is built against the broken copy and must FAIL.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -13,7 +13,7 @@ build() { local dir="$1" out="$2"; "$CXX" "${FLAGS[@]}" "$ROOT/tests/uicore/test
 build "$SRC" "$T/test"
 "$T/test"
 echo "PASS uicore"
-# the controls: a token that is not written, and a grant that ignores the existing file, must make the test fail
+# the controls: a key that is not written, and a deleted file that does not end it, must make the test fail
 control() {   # control NAME SED-EXPR FILE
     local name="$1" expr="$2" file="$3"
     mkdir -p "$T/m_$name"; cp "$SRC"/*.* "$T/m_$name/"
@@ -23,6 +23,5 @@ control() {   # control NAME SED-EXPR FILE
     if "$T/m_$name/test" >/dev/null 2>&1; then echo "FAIL control $name: the test passed against the broken source"; exit 1; fi
     echo "  control $name: fails as it must"
 }
-control nosave 's/if (!s->port.file_save(s->port.user, hex, UIC_TOKEN_LEN + 1)) return false;/if (false) return false;/' uic_svc.cc
-control regrant 's/if (s->tok_have || (n >= 0 \&\& hex_token(b, n))) {/if (false) {/' uic_svc.cc
-control tokpoll 's/} else if (n < 0 \&\& n != UIC_FILE_BAD \&\& ++s->tok_miss >= 2) {/} else if (false) {/' uic_svc.cc
+control nosave 's/if (!s->port.file_save(s->port.user, key, UIC_TOKEN_LEN + 1)) return false;/if (false) return false;/' uic_svc.cc
+control tokpoll 's/} else if (n != UIC_FILE_BAD \&\& ++s->tok_miss >= 2) {/} else if (false) {/' uic_svc.cc

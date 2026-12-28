@@ -1,6 +1,7 @@
 // Renders the boot menu screens natively (LVGL + the real hostui.cc, firmware stubbed) to PNG files, upscaled 2x
 // nearest like the pixel layer's scale 2:  tests/hostapp/render/run.sh <outdir>
 #include <functional>
+#include "setloc.h"
 #include "../fw_part.h"
 #include "../host_rig.h"
 #include "host_core_setov.h"                    // T236 D12: the stubbed firmware, the native layer, PNG and CHECK, shared with tools/menusim
@@ -1434,7 +1435,7 @@ static void api_asked_remove(void)
     net_tab();
     const char *rest = hostui_test_net_text(97);
     printf("REST row: %s\n", rest);
-    CHECK(!strstr(rest, "not in the host app") && (!strcmp(rest, "waiting for the network") || !strcmp(rest, "on, port 80, no token")));
+    CHECK(!strstr(rest, "not in the host app") && (!strcmp(rest, "waiting for the network") || !strcmp(rest, "on, port 80, no access key asked")));
 }
 
 static void scenarios_t139(const char *out)
@@ -3686,7 +3687,7 @@ static void scenarios_t328(const char *out)
     // S4, S5, S8, S9, S10: the tabs
     {
         hostui_test_key(KEY_F8);
-        static const int want_n[HC_SET_TABS] = { 12, 6, 8, 3, 1 };   // T331 P5: tab 2 has the NTP row, T360 the row Remove all web access, T372 Check all cores, T358 MultiCore folder
+        static const int want_n[HC_SET_TABS] = { 12, 6, 8, 3, 1 };   // T331 P5: tab 2 has the NTP row, T360 D17 the row Access key, T372 Check all cores, T358 MultiCore folder
         bool strip = true, rows = true, sel = true, nogap = true, info = true;
         for (int tab = 1; tab <= HC_SET_TABS; tab++) {
             hostui_test_key('0' + tab);
@@ -3713,6 +3714,32 @@ static void scenarios_t328(const char *out)
         t328("S5", nogap, "the first row or data box starts under the strip with no title or line between (gap <= 24 px)");
         t328("S8", info, "the info line has the selected row's help on every tab that has rows");
         t328("S4", rows && sel, "rows per tab 12, 6, 8 (7 without the lock) and 3; the selection index stays inside the shown rows");
+    }
+    // T360 D17: the row Access key: the key in full, in one piece, RETURN asks first and a held RETURN is no answer; the note names no key
+    {
+        static const HcRowsPlatform with_key = { hostapi_rest_text, 0, "0.0", "0.0", [](char *k) { memcpy(k, "trx_MadeUpKeyForTheTestsNotARealOne01234", 41); return true; } };
+        static const HcRowsPlatform no_key = { hostapi_rest_text, 0, "0.0", "0.0", 0 };
+        hc_rows_init(&with_key);
+        hostui_test_key('2');
+        int k[HC_SET_KINDS_CAP], n = hc_set_kinds(k), at = 0;
+        while (at < n && k[at] != SK_WEBKEY) at++;
+        while (sel_of() < at) { const int was = sel_of(); hostui_test_key(KEY_DOWN); if (sel_of() == was) break; }
+        const bool shown = rows_of("settings").find("settings.webkey|Access key|trx_MadeUpKeyForTheTestsNotARealOne01234|") != std::string::npos;
+        snprintf(p, sizeof(p), "%s/t360_access_key.png", out); png(p, 2);
+        hostui_test_key(KEY_RETURN);
+        const std::string q = hc_nav().note;
+        snprintf(p, sizeof(p), "%s/t360_access_key_q.png", out); png(p, 2);
+        hostui_test_key(KEY_RETURN);                                     // the repeat of the held key
+        const bool held = q == hc_nav().note;
+        hostui_test_key(KEY_LEFT);
+        t328("T360 D17", at < n && shown && held && q == "Make a new access key? The old one ends at once. RETURN = yes, <- = no" && strstr(hc_nav().note, "trx_") == 0, "F8 tab 2: Access key shows the key in one piece; RETURN asks, a held RETURN does not answer, <- leaves it");
+        static const HcRowsPlatform no_read = { hostapi_rest_text, 0, "0.0", "0.0", 0, [] { return true; } };
+        hc_rows_init(&no_read);                                          // the key's file cannot be read now: the row says so, RETURN asks nothing
+        const bool said = rows_of("settings").find("settings.webkey|Access key|cannot be read now|") != std::string::npos;
+        hostui_test_key(KEY_RETURN);
+        snprintf(p, sizeof(p), "%s/t360_access_key_unread.png", out); png(p, 2);
+        t328("T360 D17", said && !hc_nav().pw_ask && !strncmp(hc_nav().note, "The access key cannot be read now.", 34), "F8 tab 2: a key that cannot be read now is not \"none\"; RETURN says so and asks nothing");
+        hc_rows_init(&no_key);
     }
     // S6: tab 1 rows and the divider
     {
@@ -4309,6 +4336,7 @@ static void nolock_scenario(const char *out)
 static int dl_foot_paged, dl_foot_plain;                                  // T328 D15: the modes whose F5 foot named +/- page (list longer than its window) / did not (it fits)
 extern void hostui_test_mode(int sys, int hdmi);
 extern bool hostui_test_set_geo(int which, int *x1, int *y1, int *x2, int *y2);
+extern const char *hostui_test_set_value(int i, int *textw);
 extern bool hostui_test_set_label(int i, int which, int lab[4], int bx[4], int *bw, bool *over_marks);
 extern bool hostui_test_board_cell(int i, int lab[4], int bx[4], int *textw, int *room);
 extern const char *hostui_test_set_text(int which);
@@ -4406,7 +4434,7 @@ static void modes_pages(const char *out)
             page(tn);
             int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0, first_y1 = 0, second_y1 = 0;
 #if HOSTAPP_FLASH_LOCK
-            const int want_rows[HC_SET_TABS] = { 12, 6, 8, 3, 1 };   // T331 P5: tab 2 has the NTP row, T360 the row Remove all web access, T372 Check all cores, T358 MultiCore folder
+            const int want_rows[HC_SET_TABS] = { 12, 6, 8, 3, 1 };   // T331 P5: tab 2 has the NTP row, T360 D17 the row Access key, T372 Check all cores, T358 MultiCore folder
 #else
             const int want_rows[HC_SET_TABS] = { 12, 6, 7, 3, 1 };
 #endif
@@ -4464,6 +4492,53 @@ static void modes_pages(const char *out)
                 } else {
                     MCHECK(first_y1 > strip_y2);
                     MCHECK(!hostui_test_set_geo(-21, &x1, &y1, &x2, &y2));
+                }
+                if (tab == 2) {                                              // T360 D17: the access key is shown in full on every canvas: its label is as wide as the text, inside the box and right of the name
+                    // T360 D18: a key of usual width, and the widest one there can be (the small fixed font takes it at 480p)
+                    static const char *const KEYS[] = { "trx_MadeUpKeyForTheTestsNotARealOne01234", "trx_WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW" };
+                    static int which;
+                    static const HcRowsPlatform with_key = { hostapi_rest_text, 0, "0.0", "0.0", [](char *k) { memcpy(k, KEYS[which], 41); return true; } };
+                    static const HcRowsPlatform no_key = { hostapi_rest_text, 0, "0.0", "0.0", 0 };
+                    int ks[HC_SET_KINDS_CAP], kn = hc_set_kinds(ks), at = 0, lab[4], nlab[4], bx[4], bw, tw, nw;
+                    bool over;
+                    while (at < kn && ks[at] != SK_WEBKEY) at++;
+                    for (which = 1; which >= 0; which--) {
+                        hc_rows_init(&with_key);
+                        hostui_test_key(which ? KEY_DOWN : KEY_UP);
+                        page(which ? "access-key-wide" : "access-key");
+                        MCHECK(!strcmp(hostui_test_set_value(at, &tw), KEYS[which]));
+                        MCHECK(hostui_test_set_label(at, 0, nlab, bx, &bw, &over) && hostui_test_set_label(at, 1, lab, bx, &bw, &over));
+                        const bool full = lab[2] - lab[0] + 1 >= tw && lab[2] < bx[2] && lab[0] > nlab[2] && lab[1] >= bx[1] && lab[3] <= bx[3];
+                        printf("T360 D18 %-8s %s key: text %d px, label [%d - %d], rows %d - %d, name to %d, box to %d\n", md.name, which ? "widest" : "usual", tw, lab[0], lab[2], lab[1] - bx[1], lab[3] - bx[1], nlab[2], bx[2]);
+                        if (!full) {
+                            bad++;
+                            printf("FAIL MODES %s the access key is not shown in full\n", md.name);
+                        }
+                    }
+                    {   // the longest path the key can have (setloc.h): the info text has it to its end, and its lines fit on the page under the rows
+                        which = 0;
+                        static char longf[SETLOC_FOLDER_MAX];
+                        memset(longf, 'x', sizeof(longf)); longf[0] = '/'; longf[sizeof(longf) - 1] = 0;
+                        const SetLocState was = setloc_global();
+                        setloc_set_pointer(SETM_USB, true, 0x1234, longf);
+                        snprintf(setloc_global().root, sizeof(setloc_global().root), "/USB0/Part9");
+                        setloc_global().state = SETS_THERE;
+                        const char *nm, *ht, *end = "/trx/ui.token";
+                        char vt[64];
+                        hc_set_row_text(SK_WEBKEY, nm, vt, ht, true);
+                        setloc_global() = was;
+                        int hx1, hy1, hx2, hy2;
+                        const size_t hl = strlen(ht);
+                        MCHECK(hl > 200 && hl < 240 && !strcmp(ht + hl - strlen(end), end) && hostui_test_set_geo(-1, &hx1, &hy1, &hx2, &hy2));      // 240: the field's room for the page (hostmodel.h)
+                        lv_point_t sz;
+                        lv_text_get_size(&sz, ht, &lv_font_montserrat_14, 0, 0, hx2 - hx1 + 1, LV_TEXT_FLAG_NONE);
+                        MCHECK(hy1 + sz.y - 1 <= py2);
+                        printf("T360 D18 %-8s help with the longest path: %d characters, to row %d of %d\n", md.name, (int)hl, hy1 + (int)sz.y - 1, py2);
+                    }
+                    hc_rows_init(&no_key);
+                    hostui_test_key(KEY_DOWN);
+                    hostui_test_key(KEY_UP);
+                    MCHECK(!strcmp(hostui_test_set_value(at, &nw), "none") && hostui_test_set_label(at, 1, lab, bx, &bw, &over) && hostui_test_set_label(0, 1, nlab, bx, &bw, &over) && lab[0] == nlab[0]);      // back in the column
                 }
                 const int dv = hc_set_divider(tab - 1);
                 int d1, d2, d3, d4, r1, r2, r3, r4, q1, q2, q3, q4;

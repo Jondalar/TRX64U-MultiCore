@@ -1,6 +1,6 @@
 // The view of a running core's web page (T377). It names no core and keeps nothing it treats as true: every tab, row, value, dialog and the place of the cursor is the state the core's UI service
 // publishes from the core's description (coreapp/src/uiapp.cc), and every click is an intent of the board's own menu. So board and page always show the same (T360 D13).
-import { net, on, useHere, call, get, requestAccess, probe, starting, expectChange, openWs } from './client.js'
+import { net, on, useHere, call, get, useKey, keyView, probe, starting, expectChange, openWs } from './client.js'
 
 const $ = s => document.querySelector(s)
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -90,13 +90,12 @@ function banner(s) {
   return h
 }
 function stateView() {
-  const g = net.grant, box = h => `<section class="panel taken">${h}</section>`
+  const box = h => `<section class="panel taken">${h}</section>`
   if (net.taken) return box(`<h2>The page is open on another device.</h2><p>The board takes one page at a time. Nothing is lost; the other page keeps working.</p><p>${btn('usehere', 'Use it here', '', 'primary')}</p>`)
   if (net.conn === 'connecting') return box('<h2>Connecting…</h2>')
   if (net.conn !== 'online') return leaving ? box(`<h2>${/host/i.test(leaving) ? 'Going back to the host menu.' : 'The core starts again.'}</h2><p>This page comes back by itself.</p>`) : box(`<h2>The core does not answer.</h2><p>It may be starting, or the board is off. This page comes back by itself.</p><p>${btn('retry', 'Retry', '', 'start')}</p>`)
   if (net.token) return net.snap ? '' : box('<h2>Loading…</h2>')
-  if (g?.state === 'waiting') return box(`<h2>Waiting for the board.</h2><p>Confirm code <b>${esc(g.code)}</b> at the board: RETURN allows, any other key refuses.</p>`)
-  return box(`<h2>Access required. Request access and confirm on the board.</h2>${g?.state === 'denied' ? '<p class="warn">The board said no, or nobody answered in time.</p>' : g?.state === 'failed' ? `<p class="warn">${esc(g.why)}</p>` : ''}<p>${btn('grant', 'Request access', '', 'primary')}</p>`)
+  return box(keyView(esc, btn))
 }
 
 // ---- what stands over a screen of the board: its search, a file's actions, a picker, a text field, a viewer, an application's dialog --------------------------------------
@@ -141,7 +140,7 @@ function draw(force) {
   document.title = name() + ' · TRX64 MultiCore'
   const nav = st ? '' : (s.areas || []).map(a => btn('place', `<kbd>${esc(a.id)}</kbd>${esc(a.title)}`, a.id, a.active ? 'active' : '')).join('')
   const main = st || banner(s) + `<div class="heading"><div><h1>${esc(open ? s.title || name() : name())}</h1><small class="ready">${open ? 'Menu open' : 'Running'}${s.unsaved ? ' · Unsaved settings' : ''}</small></div><div class="tools">${open ? btn('key', 'Search', 'find', 'start') + btn('close', 'Close menu', '', 'start') : ''}${actions(s)}</div></div>` + screen(s)
-  if (!force && nav + main === last) return drawOver()
+  if ((!force || st) && nav + main === last) return drawOver()
   if (document.activeElement?.matches('main select') && !force && main !== last) { clearTimeout(draw.t); draw.t = setTimeout(draw, 700); return drawOver() }        // an open list of choices is not taken away under the finger
   last = nav + main
   const at = document.activeElement?.dataset, a = at?.a, n = at?.n, set = at?.set
@@ -168,7 +167,6 @@ async function act(a, n) {
     case 'found': { const f = net.snap?.find?.rows.findIndex(r => r.focused); for (let i = f; i !== +n && i >= 0; i += +n > i ? 1 : -1) if (!await key(+n > i ? 'down' : 'up')) return; return key('ret') }
     case 'usehere': return useHere()
     case 'retry': return probe()
-    case 'grant': return requestAccess()
   }
 }
 document.onclick = e => {
@@ -202,7 +200,8 @@ on('conn', ({ now }) => { if (now === 'online') leaving = false; draw(true) })
 on('hello', () => draw())
 on('taken', () => draw(true))
 on('auth', () => { net.snap = null; draw(true) })
-on('grant', () => draw(true))
+on('key', () => draw(true))
+document.addEventListener('submit', e => { if (e.target.id === 'keyform') { e.preventDefault(); useKey($('#keytext').value) } })
 on('snap', () => draw())
 on('toast', m => toast(m.text))
 document.addEventListener('visibilitychange', () => { if (!document.hidden) probe() })

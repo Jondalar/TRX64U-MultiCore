@@ -18,10 +18,11 @@ VER, FILES, CSP = build.web.served(build.HOST, build.web.sources(build.HOST))
 FILES = {n: (t, d) for n, t, d in FILES}
 REG = json.load(open(os.path.join(ROOT, "docs/host-web-ui/prototype/data/registry.json")))
 CORES = {c["name"]: c for c in REG["cores"]}
-TOKEN = "mocktoken"
+TOKEN = "trx_MadeUpKeyForTheTestsNotARealOne01234"              # the access key of the made-up board; MOCK_NOKEY=1: a board without one
+NOKEY = bool(os.environ.get("MOCK_NOKEY"))
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 lock = threading.RLock()
-st = {"rev": 7, "boot": "menu", "def": "amiga1200.cor", "grants": 0, "entries": [
+st = {"rev": 7, "boot": "menu", "def": "amiga1200.cor", "entries": [
     {"id": "e%d-%04x" % (i, i * 77), "file": f, "name": t, "path": "/SD/cores/" + f, "state": "ok", "startable": True,
      "configs": 2 if f == "amiga1200.cor" else 0, "version": CORES.get(f, {}).get("version", "")}
     for i, (f, t) in enumerate(REG["menu"])]}
@@ -56,7 +57,7 @@ REGS0 = [{"name": "trx64-mc/registry", "url": "https://github.com/trx64-mc/regis
         {"name": "bob/retro-registry", "url": "https://github.com/bob/retro-registry", "official": False, "read": True, "why": ""}]
 REGS = [dict(g) for g in REGS0]
 SETI = {"settings.boot": (3, "Boot behaviour", "Menu"), "settings.hdmi": (3, "Picture", "Auto"), "settings.report": (5, "Bug report", ""), "settings.power_cycle": (5, "Power cycle", ""),
-        "settings.eth": (5, "Ethernet", ""), "settings.ftp": (1, "FTP service", ""), "settings.webrevoke": (5, "Remove all web access", ""), "settings.appslot": (4, "Application slot", "1.8 MB"),
+        "settings.eth": (5, "Ethernet", ""), "settings.ftp": (1, "FTP service", ""), "settings.webkey": (5, "Access key", TOKEN), "settings.appslot": (4, "Application slot", "1.8 MB"),
         "settings.format": (5, "Format flash drive", ""), "settings.showtest": (1, "Show test entries", ""), "settings.regadd": (5, "Add registry by URL", ""), "settings.ndadd": (5, "Add network drive", "")}
 st["showtest"] = False
 
@@ -64,7 +65,7 @@ st["showtest"] = False
 def set_rows(t):
     if t == 3:
         return ["settings.showtest"] + ["settings.source#%d" % i for i in range(len(REGS))] + ["settings.regadd"]
-    return [["settings.boot", "settings.hdmi", "settings.report", "settings.power_cycle"], ["settings.eth", "settings.ftp", "settings.webrevoke"], ["settings.appslot", "settings.format"], None, ["settings.ndadd"]][t]
+    return [["settings.boot", "settings.hdmi", "settings.report", "settings.power_cycle"], ["settings.eth", "settings.ftp", "settings.webkey"], ["settings.appslot", "settings.format"], None, ["settings.ndadd"]][t]
 
 
 def set_div(t):
@@ -601,7 +602,7 @@ class H(BaseHTTPRequestHandler):
     def authed(self):
         if self.headers.get("X-Trx-Token") == TOKEN or parse_qs(urlparse(self.path).query).get("t") == [TOKEN]:
             return True
-        self.send(401, {"error": 401, "why": "This route needs the access token."})
+        self.send(401, {"error": 401, "why": "This needs the access key of the board: host menu, F8, tab Network, row Access key."})
         return False
 
     def ws(self):
@@ -646,7 +647,7 @@ class H(BaseHTTPRequestHandler):
         q = parse_qs(u.query)
         p = u.path
         if p == "/v1/ui/hello":
-            return self.send(200, {"ui": 1, "ui_min": 1, "app": "host", "grant": True, "asks": True, "version": "0.3.8"})
+            return self.send(200, {"ui": 1, "ui_min": 1, "app": "host", "key": not NOKEY, "version": "0.3.8"})
         if p == "/v1/ui/ws":
             if q.get("t") != [TOKEN]:
                 return self.send(401, {"error": 401})
@@ -654,6 +655,8 @@ class H(BaseHTTPRequestHandler):
         if p.startswith("/v1/"):
             if not self.authed():
                 return
+            if p == "/v1/ui/state":                                  # the page tries a typed key here
+                return self.send(200, snap())
             if p == "/v1/web/menu":
                 with lock:
                     return self.send(200, {"rev": st["rev"], "boot": st["boot"], "def": st["def"], "entries": [dict(x, configs=len(CFGS.get(x["file"], []))) for x in entries()]})
@@ -702,11 +705,6 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         n = int(self.headers.get("Content-Length") or 0)
         body = json.loads(self.rfile.read(n) or b"{}") if n else {}
-        if u.path == "/v1/ui/grant":
-            st["grants"] += 1
-            if st["grants"] % 3:
-                return self.send(202, {"code": "4821"})
-            return self.send(200, {"token": TOKEN})
         if not self.authed():
             return
         if u.path == "/v1/ui/intent":

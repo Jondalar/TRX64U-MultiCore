@@ -58,8 +58,8 @@ static bool g_remote_ask;
 // which counts as the previous one even when it was ignored (a held key repeats faster than that, so holding RETURN never answers). The host has no flag for a repeat.
 static uint32_t g_ask_t;                      // when the question opened (hc_now_ms)
 static uint32_t g_ask_ret;                    // the last board RETURN while it is open (the one that opened it first)
-static int (*g_revoke_web)(void);                     // T360: the service's revoke (hostui.cc sets it); null: no service
-void hc_ui_set_revoke(int (*fn)(void)) { g_revoke_web = fn; }
+static bool (*g_key_new)(void);                       // T360 D17: makes a new access key (hostui.cc sets it); null: no service
+void hc_ui_set_key(bool (*make)(void)) { g_key_new = make; }
 static int (*g_web_name)(int kind, const char *path, const char *name, const char **why);
 static int g_web_name_kind;
 static char g_web_name_path[220];
@@ -535,10 +535,16 @@ void hc_ui_settings_change(int kind, int dir)
             hc_wiz_open(HCW_PICK);                          // T294 D6, T299 D8: F8 > Setup opens the pick list at any time; the first-start mark is not touched
         }
         break;
-    case SK_WEBREV:
-        if (dir > 0) {                                  // T360: RETURN asks first; nothing runs before the answer
-            const char *q = "Remove all web access? RETURN = yes, <- = no";
+    case SK_WEBKEY:
+        if (dir > 0) {                                  // T360 D17: RETURN asks first; nothing runs before the answer
+            char old[UIC_TOKEN_LEN + 1];
+            if (!hc_key_text(old) && hc_key_unread()) {
+                hc_ui_note("The access key cannot be read now. Put the card or stick with the settings in, then try again.", HCT_WARN);
+                break;
+            }
+            const char *q = hc_key_text(old) ? "Make a new access key? The old one ends at once. RETURN = yes, <- = no" : "Make an access key? RETURN = yes, <- = no";
             hc_nav_rw().pw_ask = 8;
+            g_ask_t = g_ask_ret = hc_now_ms();
             hc_ui_note(q, HCT_WARN);
             if (g_env.ask) {
                 g_env.ask(g_env.ctx, q, KEY_RETURN, KEY_ESCAPE);
@@ -707,10 +713,9 @@ void power_answer(int act)
         hc_ui_note("Not done. Nothing was changed.", HCT_MUTED);
         return;
     }
-    if (q == 8) {                                       // T360: every browser asks for the access token again
-        const int r = g_revoke_web ? g_revoke_web() : UIC_REVOKE_NONE;
-        hc_ui_note(r == UIC_REVOKE_DONE ? "All web access is removed." : r == UIC_REVOKE_FAILED ? "Access is off, but its file could not be deleted yet. The board keeps trying." :
-                   "There was no web access to remove.", r == UIC_REVOKE_DONE ? HCT_OK : r == UIC_REVOKE_FAILED ? HCT_BAD : HCT_MUTED);
+    if (q == 8) {                                       // T360 D17: the note names no key: a note goes into the snapshot and the start log
+        const bool ok = g_key_new && g_key_new();
+        hc_ui_note(ok ? "New access key made. Every web page and script needs it now." : "Key not stored (is the card or stick out?). Nothing was changed.", ok ? HCT_OK : HCT_BAD);
         return;
     }
     if (q == 4 || q == 5 || q == 6 || q == 7) {         // T327 D4: Compact, Delete the core copy; T328 D16: remove a registry; T352: remove a network drive
@@ -1746,7 +1751,7 @@ void hc_ui_input(int k, HcUiResult *res)
     case HCX_SET_ASK: {
         const int q = hc_nav().pw_ask;
         const uint32_t now = hc_now_ms();
-        if (act == HCA_SET_POWER_YES && rawk >= 0 && q >= 3 && q <= 5 && now) {    // a remote intent is no key and is never held back
+        if (act == HCA_SET_POWER_YES && rawk >= 0 && ((q >= 3 && q <= 5) || q == 8) && now) {    // a remote intent is no key and is never held back
             const bool early = (uint32_t)(now - g_ask_t) < FMTC_MIN_GAP_MS;
             const bool repeat = (uint32_t)(now - g_ask_ret) < FMTC_REPEAT_MS;
             g_ask_ret = now;
