@@ -1,0 +1,49 @@
+# T383 — Everything of MultiCore lies in the MultiCore folder; the flash drive keeps the pointer, the recovery copy and the fast-start copy
+
+**Status:** PROPOSED (2026-12-28): the rule is Alex's (D1), the details of §3 are proposals; not built.
+**Repo:** TRX64U-MultiCore: SDK (`coreapp/src/setloc*.h`, `netlib_board.cc`, `corereport.*`), host (`host/app/lib`), `apps/registry`, installer (`vendor/gideon/.../update_u2p`).
+**Number:** T383.
+**Origin:** Alex, 2026-12-28 (translated): "My point is that MultiCore should largely need only one main folder" and "Only the pointer, the recovery app and the placeholder for the fast boot. Everything else only in
+the MultiCore folder."
+**Depends on:** T358 (the settings block and the MultiCore folder), T239.4.2 D15, T352 D1.
+**Milestone:** M3.
+
+---
+
+## §1 The problem
+
+What lies outside the MultiCore folder today, read from the code on 2026-12-28:
+
+- **P1 Programs in the flash drive.** `/Flash/trx/registry.u2a` (261 KB, F5) and `/Flash/trx/netdrives.u2a` (180 KB, the network drives; the host and every core load it). `unzip.u2a` lies in `cores/apps` already.
+- **P2 Settings in the flash drive.** Whoever chose `Flash` in the installer, and every installation from before T358, has `boot.cfg` and `menu.rows` in `/Flash` and the rest in `/Flash/trx`.
+- **P3 Three folders in the root of the medium.** `/SD/patches`, `/SD/report` and `<medium>/txu` (`setloc_sd_sub`, `regclient.cc`, `regfix.cc`).
+
+## §2 Scenarios
+
+| # | Solves | Scenario | Test |
+|---|---|---|---|
+| S1 | P1, P2, P3 | A new installation over a stock firmware: after the first start `/Flash` holds of ours only `trx/settings.ptr`, `trx/hostrecovery.*` and `legacy/`; everything else is below the MultiCore folder | emulator, board |
+| S2 | P1 | F5, a network drive in the host and a network drive in a core work with the programs in the MultiCore folder | emulator, board |
+| S3 | P2 | An installation with its settings in the flash moves them at the first start of the new host; menu, network, passwords and access key are as before; a power cut in between loses nothing | unit (the move of T358), emulator |
+| S4 | P3 | Patches, bug reports and `.txu` files go to `<folder>/patches`, `<folder>/report`, `<folder>/txu`; patches and `.txu` files at the old places are still found | unit, emulator |
+| S5 | P1 | A core built with an SDK from before this change still reaches its network drives | emulator with a released core |
+| S6 | P2 | The medium with the folder is missing at the start: the host starts, says so and writes nothing (T358 D13) | emulator |
+
+## §3 Decisions
+
+- **D1 (Alex, 2026-12-28).** The flash drive holds the pointer, the recovery application and the copy for the fast start (`/Flash/legacy`). Everything else lies in the MultiCore folder only.
+- **D2 (proposed).** The installer no longer asks `Where to keep settings?`; `Move settings to the flash` goes from F8.
+- **D3 (proposed).** `netdrives.u2a` goes to `cores/apps`. `registry.u2a` goes there too until it is part of the host application (T239.4.2 D15).
+- **D4 (proposed).** Cores of an older SDK look for `netdrives.u2a` in the flash only. Until the released cores are rebuilt, installer and update keep a copy in
+  `/Flash/trx` as well; the release that has all cores on the new SDK removes it.
+- **D5 (proposed).** An old layout (`/cores` in the root, T358 D12) keeps its place: there the root is the MultiCore folder.
+
+Consequence to know: without the medium the host has no menu, no network settings and no passwords.
+
+## §4 Deliberately out
+
+Nothing yet. Files of others in `/Flash` are not touched.
+
+## §5 Built
+
+Nothing.
