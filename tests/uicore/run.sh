@@ -16,7 +16,7 @@ echo "PASS uicore"
 # the controls: a token that is not written, and a grant that ignores the existing file, must make the test fail
 control() {   # control NAME SED-EXPR FILE
     local name="$1" expr="$2" file="$3"
-    mkdir -p "$T/m_$name"; cp "$SRC"/* "$T/m_$name/"
+    mkdir -p "$T/m_$name"; cp "$SRC"/*.* "$T/m_$name/"
     sed -i.bak "$expr" "$T/m_$name/$file"
     cmp -s "$T/m_$name/$file" "$SRC/$file" && { echo "FAIL control $name: the mutation changed nothing"; exit 1; }
     build "$T/m_$name" "$T/m_$name/test" 2>/dev/null
