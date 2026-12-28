@@ -3240,6 +3240,14 @@ static bool plan_setup(Flash *fl)
         back_on = false; \
         return false; \
     } while (0)
+    char medium_name[16];
+    line text[9];
+    auto grey = [&text](const char *const *t, int n) {
+        for (int i = 0; i < n; i++) {
+            text[i].color = PG_GREY;
+            text[i].text = t[i];
+        }
+    };
 ask_medium:
     if (nf > 1) {
         static char label[8][16], drive[8][24], free_text[8][24];
@@ -3313,7 +3321,7 @@ ask_folder:
     snprintf(su.cores_dir, sizeof(su.cores_dir), "%s%s/cores", su.root, su.folder);
 
     // the medium's own name, for the summary
-    char medium_name[16] = "";
+    medium_name[0] = 0;
     {
         char path[24];
         snprintf(path, sizeof(path), "%s", su.v.name);
@@ -3327,14 +3335,6 @@ ask_folder:
             snprintf(medium_name, sizeof(medium_name), "%s", su.sd ? TX_SD_CARD : TX_USB_STICK);
         }
     }
-    line text[9];
-    auto grey = [&text](const char *const *t, int n) {
-        for (int i = 0; i < n; i++) {
-            text[i].color = PG_GREY;
-            text[i].text = t[i];
-        }
-    };
-
     // T383 D2: the settings always go into the MultiCore folder; only a medium without a serial number cannot be named by the pointer, then they stay in the flash
     su.settings_in_mc = su.v.serial != 0;
 
