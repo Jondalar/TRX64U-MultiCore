@@ -114,8 +114,10 @@ struct RamFs : FoFs {
     bool close(void *hh) { delete (H *)hh; return true; }
     std::string fail_remove;                                      // a remove of this path fails (a write-protected or broken medium)
     bool remove(const char *path) { if (path == fail_remove) return false; if (!pw.tick()) return false; mutations++; return files.erase(path) > 0; }
+    std::string fail_rename;                                      // a rename to this path fails
     bool rename(const char *from, const char *to)
     {
+        if (to == fail_rename) return false;
         if (!pw.tick()) return false;
         mutations++;
         if (!files.count(from) || files.count(to)) return false;
@@ -337,6 +339,22 @@ static void take_over()
         b.fs.fail_remove = p;                                     // a write-protected medium
         CHECK(take(b, G, A) == CST_NOT_WRITTEN && rec(b) == A && file_of(b, A) == a1);
         printf("PASS T382: no target, no source, a file that cannot be written, a record that cannot go: the old settings stay\n");
+    }
+    // the copy failed in its last rename only: the old file is gone, the whole new one counts at the next start, so it is done, the record of the target included
+    for (const char *last : { C, A }) {
+        Board b;
+        const Bytes g0 = pat(145);
+        char p[300];
+        put_file(b, G, g0);
+        put_file(b, A, pat(146));
+        CHECK(cs_rec_save(&b.fs, last));
+        b.f.put_store(pat(147));
+        cs_file_path(A, p, sizeof(p));
+        b.fs.fail_rename = p;
+        CHECK(take(b, G, A) == CST_OK && file_of(b, A).empty() && rec(b) == (last == C ? C : ""));
+        b.fs.fail_rename.clear();
+        CHECK(sw(b, A, true) && b.f.store() == g0 && file_of(b, A) == g0);
+        printf("PASS T382: the last rename failed, %s ran last: the new settings count and it says so\n", last);
     }
     // S6
     for (const char *last : { "", A, B }) {

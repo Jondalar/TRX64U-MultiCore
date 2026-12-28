@@ -171,7 +171,8 @@ bool cfw_older(const CfwInfo &a, const CfwInfo &b)
             return *p >= 'a' && *q >= 'a' && *p < *q;            // "3.14a" and "3.14d"; anything else (a dot against a letter) cannot be told
         }
     }
-    return !*p && *q && *q != '-' && strspn(q, ".0") != strlen(q);     // "1.2" and "1.2.1", "3.14" and "3.14d"; not "1.2" and "1.2.0", nor a pre-release "1.2-rc1"
+    q += strspn(q, ".0");
+    return !*p && *q && *q != '-';                                // "1.2" and "1.2.1", "3.14" and "3.14d"; not "1.2" and "1.2.0", nor a pre-release "1.2-rc1", "1.2.0-rc1"
 }
 
 const char *cfw_title(const CfwInfo &ci)
