@@ -36,7 +36,7 @@ Nothing decided.
 - Review by reading (2026-12-28): `"more"` of a tab with too many rows was written inside the row list (no JSON any more), and choices could take the room of the rows after them: repaired, unit `webstate`.
 - Looked at in Safari with `tests/coreapp/mock_core.py` and `tests/hostweb/mock_host.py` at 1440 and 390 px: no sideways scrolling in any area of either page. Repaired: a long file name squeezed the slot's name to
   one letter a line; the machine's panel stood before the rows on a phone. `pwrig.py` and `shots.sh` refuse to use ssh unless `HOSTWEB_SSH=1`.
-- Proof in ue2emu (2026-12-28, `tests/hostweb/emu_serve.py`: the host, `amiga1200` and `vc20` 0.10.0 linked against the SDK package of the branch `core-web`, one run of the emulator; the page in Safari):
+- Proof in ue2emu (2026-12-28, `tests/hostweb/emu_serve.py`: the host, `amiga1200` and `vc20` 0.10.0 linked against the SDK package of the branch `core-web`; the page in Safari). Three starts of the emulator: S2 and S3 in the first, its faults again in the second, the way back (S1) and the pickers with the last build in the third:
   - **S1** the open page became the core's 4.8 s (Amiga) and 4.3 s (VC-20) after Start, the host's again 3.2 s and 5.5 s after Return to host menu in the page, about 7 s after the same at the board's keys.
   - **S2** Amiga: a new ADF named in the page and created, mounted in DF0, ejected; Chip RAM set to 512K ("takes effect at the next reset", kept over Restart Core); search, a question answered no, Reset, Restart Core,
     return to the host. VC-20: a D64 in drive 8, a ROM file chosen in the picker. The board's pictures show the same screen, values and cursor; a key at the board moves the page.
