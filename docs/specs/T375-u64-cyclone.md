@@ -25,6 +25,8 @@
 
 ## §2 Which core fits (estimate, +/- 10 %)
 
+**Superseded by section 9 (same day): this table counts the DDR2 controller twice and blocks the U64 does not need.**
+
 LUT and block RAM of the released 0.9.0-SDK builds (whole bitstream, host part included), ALM = LUT x 0.75 + 1,700 for a DDR2 controller in logic, M10K = tiles x 4 + 14.
 T70 closed at 85 % without the DDR2 controller and expected 95 % with it as the end of what works.
 
@@ -117,3 +119,47 @@ design into the U64E2 and that it is nearly the same."
 
 A Pocket core's source is a good start, its bitstream does not run here. Cores that read ROM or RAM at random need the Pocket's separate low-latency chips replaced by caches.
 Sources: Analogue developer FAQ and openFPGA overview.
+
+## §9 The common part cut to the minimum (2026-12-28, on paper)
+
+Asked by Alex (translated): "Do that. Gideon's small DDR2, no HDMI, and so on. Redux to the max." This section replaces the numbers of section 2.
+
+**Correction:** section 2 added 1,700 ALM for a DDR2 controller although our own one (782 LUT) is already in every core build. It also counted blocks the U64 has no use for.
+
+Common part of a large core today, from the routed C128 build (`cores/c128/mono/reports/b_r6/utilization_hier.rpt`): **11,463 LUT**. Biggest blocks: CPU 2,561, Ethernet 1,367, WiFi 1,129, DDR2 782, USB 737,
+JTAG debugger 686, HDMI encoder 623, picture and menu layer 537, transceivers 316, C64U keyboard 298.
+
+| Step | What goes | LUT left | ALM (x 0.75) | of the chip |
+|---|---|---:|---:|---:|
+| today | | 11,463 | 8,600 | 47 % |
+| A | C64U-only blocks (transceivers, clock chip, Bling board, keyboard unit, case LEDs, SD), debug blocks, flash gate; Gideon's DDR2 controller; HDMI 480p/576p without the 1080p part, HDMI sound kept simple; buffers and CPU cache from logic into block RAM | 6,800 | 5,100 | 27 % |
+| B | A, and no WiFi, no C64 text layer | 5,900 | 4,400 | 24 % |
+| C | B, and no Ethernet: USB stick only | 5,200 | 3,900 | 21 % |
+| D | C, and no HDMI: analogue RGB only | 4,600 | 3,500 | 19 % |
+
+The blocks that are rewritten (DDR2, HDMI, picture layer, keyboard over the PLD) are guesses, the others are measured sizes. Cross-check with a measurement: the same part of T70's Quartus run (15,758 ALM without
+C64 core, drive, Timewarp engine, monitor and streams) is about 5,500 ALM with network, WiFi and the full HDMI block, without DDR2. Step A may therefore end nearer 30 % than 27 %.
+
+| Core | A | B | C | D | M10K of 308 |
+|---|---:|---:|---:|---:|---:|
+| DDT No VIC | 40 | 37 | 34 | 32 | 114 |
+| Apple IIe, ZX Spectrum | 50 | 46 | 43 | 41 | 252, 278 |
+| VIC-20, Atari 800, Game Boy | 58-59 | 55 | 52 | 50 | 194-224 |
+| C264, CPC | 61 | 58 | 55 | 52 | 296 |
+| NES | 64 | 61 | 58 | 56 | 142 |
+| ZX Next | 75 | 72 | 69 | 67 | 230 |
+| PET | 80 | 76 | 73 | 71 | 316: too many |
+| C64 SuperCPU | 80 | 77 | 74 | 72 | 288 |
+| SNES | 81 | 77 | 74 | 72 | 308: full |
+| Neo Geo | 85 | 82 | 79 | 77 | 308: full |
+| MSX | 86 | 82 | 79 | 77 | 152 |
+| Amiga, GBA | 89 | 85 | 82 | 80 | 286, 270 |
+| C128 | 89 | 86 | 83 | 81 | 308: full |
+| Amiga 1200, MSX2 | 93-94 | 89-90 | 86-87 | 84-85 | 284, 258 |
+
+(percent of the logic, +/- 10 % of the value)
+
+- **The practical limit is about 80 to 85 %**: T70 sat at 85 % of the ALMs and had 97 % of the LABs in use.
+- Not checked: the timing. The chip is slower than the XC7A50T, and the big cores are at the edge there already. Memory: one DDR2, probably 8 bit, about 266 MB/s at the most.
+- **HDMI is the wrong place to save**: step D gives 2 points and costs a second menu layout for 15 kHz RGB, since the menu needs at least 480 lines. Whether the analogue output can be driven at all needs the pins.
+- Recommendation (Claude, not decided): step A. It keeps HDMI, Ethernet, WiFi and USB, and gives ten cores room for the timing. B or C only for a core that needs it.
