@@ -249,3 +249,8 @@ Logs of the model: t370-logs/h32-none.tgz. The Kickstart copy, the scratch and t
 
 **Open:** the Vivado run of both cores at 4504a36 (does the A1200 place, WNS of both; the pixel counter in a DSP48, the program in a RAMB18); the board; an A1200 with a 32-head image under its own scsi.device was read, not run.
 
+
+**Board, 2026-12-28, Pinball Fantasies on the A1200 core (AmigaVision, PAL, build of 17:15 with the glide, Frame follow On):** no black moments any more, but it still stutters and the music wavers at times (Alex).
+Counters of the core (`/v1/report`, a line every 10 s), in play for 150 s (215.9 s to 366.0 s): 48.16 to 49.96 frames per second instead of 50.08, sound underruns from 2 to 65, the sound FIFO down to 13 of 480
+(`305.9 s 48.16 fps, under 43, fill now 13`). So the machine itself runs about 2 to 4 % slow in play: `amiga_ce` pays back stalls of at most 10 % of the clocks, the stalls are above that. The same kind of fault as T340 P2, with another load;
+Frame follow cannot repair it. Not measured: which accesses wait (STAT_SEL 0 to 6), and whether the flip of the buffers in the application's loop (`Video::poll`) adds to it.
