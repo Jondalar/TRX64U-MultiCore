@@ -126,10 +126,10 @@ def play(kind):
     t0 = time.time()
     while e.alive():
         s = e.ask("c64screen") or ""
-        if "Switching off.." in s:
+        if "Rebooting.." in s:
             time.sleep(1.5)
             e.quit()
-            print("The installer switched the machine off after %d s. The installed host starts now, with C= held at power-on: its menu comes up. Close the window to end." % (time.time() - t0), flush=True)
+            print("The installer restarted the machine after %d s. The installed host starts now, with C= held at power-on: its menu comes up. Close the window to end." % (time.time() - t0), flush=True)
             e = Emu(work, "host", KIT + "/hostapp_emu.elf", ["--trx-io=on", "--icap"])
             e.ask("hold cbm")
             e.ask("wait 9000")

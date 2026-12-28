@@ -170,6 +170,9 @@ static void go_step(step s)
     }
     pg_step(n, of);
     if (s <= ST_READY) {
+        if (n < bar_q) {
+            pg_bar_reset();                                   // F1: the only way the bar goes back
+        }
         bar_q = n;
         pg_bar((uint32_t)n, PG_W);
     }
@@ -325,10 +328,16 @@ static void page_mb(uint32_t done, uint32_t total)            // "2.1 / 4.2 MB" 
     item_value(IT_BACKUP, t);
 }
 
+static bool back_on;                                          // the setup's questions: F1 goes to the page before
+
 static int page_key(void)
 {
     for (;;) {
-        int c = user_interface->keymapper(user_interface->keyboard->getch(), e_keymap_default);
+        const int raw = user_interface->keyboard->getch();
+        if (raw == KEY_F1 && back_on) {                       // before the key map, which makes "page up" of it
+            return KEY_F1;
+        }
+        int c = user_interface->keymapper(raw, e_keymap_default);
         if (c > 0) {
             return c;
         }
@@ -340,7 +349,9 @@ static int page_key(void)
     }
 }
 
-// Moves sel; true when the page is answered: *sel is the answer or -1 (cancelled).
+#define ASK_BACK -2
+
+// Moves sel; true when the page is answered: *sel is the answer, -1 (cancelled) or ASK_BACK.
 static bool page_answer(int c, int n, int *sel, bool *moved)
 {
     *moved = false;
@@ -349,6 +360,10 @@ static bool page_answer(int c, int n, int *sel, bool *moved)
     }
     if (c == KEY_BREAK || c == KEY_ESCAPE || c == KEY_MENU) {
         *sel = -1;
+        return true;
+    }
+    if (c == KEY_F1 && back_on) {
+        *sel = ASK_BACK;
         return true;
     }
     const int was = *sel;
@@ -381,7 +396,7 @@ static int ask(uint8_t head_color, const char *head, const answer *a, int n, int
     keys_forget();
     const int seen = n < ANSWERS_SEEN ? n : ANSWERS_SEEN;
     pg_head(head_color, head);
-    pg_foot(TX_FOOT, fpga_name());
+    pg_foot(back_on ? TX_FOOT_BACK : TX_FOOT, back_on ? NULL : fpga_name());
     for (;;) {
         const int first = sel < ANSWERS_SEEN ? 0 : sel - ANSWERS_SEEN + 1;
         for (int i = 0; i < seen; i++) {
@@ -2935,6 +2950,7 @@ static bool plan_setup(Flash *fl)
         }
         wait_page(TX_LOOKING);
     }
+    int r_set = 0, r_power = 0, r_cores = 0;                  // the answers stay when a person goes back
     sel = 0;
     for (int i = nf; i-- > 0;) {                             // the medium with the update file is the first choice
         const char *n = med[fit[i]].v.name;
@@ -2948,6 +2964,16 @@ static bool plan_setup(Flash *fl)
     st_on[ST_POWER] = su.have_cor;
     st_on[ST_CORES] = st_on[ST_COPY] = su.files > 0;
     st_on[ST_READY] = st_on[ST_SAVE] = st_on[ST_FLASH] = st_on[ST_DONE] = true;
+    back_on = true;
+    // F1: the question before this one that was asked; on the first one it leaves, like RUN/STOP
+#define GO_BACK(from) do { \
+        if (from > ST_POWER && st_on[ST_POWER]) goto ask_power; \
+        if (from > ST_SETTINGS && st_on[ST_SETTINGS]) goto ask_settings; \
+        if (from > ST_MEDIUM && st_on[ST_MEDIUM]) goto ask_medium; \
+        back_on = false; \
+        return false; \
+    } while (0)
+ask_medium:
     if (nf > 1) {
         static char label[8][16], drive[8][24], free_text[8][24];
         static answer ans[8];
@@ -2985,10 +3011,12 @@ static bool plan_setup(Flash *fl)
             per[i] = text[i];
         }
         go_step(ST_MEDIUM);
-        sel = ask(PG_WHITE, TX_H_MEDIUM, ans, nf, sel, NULL, 6, per);
-        if (sel < 0) {
+        const int r = ask(PG_WHITE, TX_H_MEDIUM, ans, nf, sel, NULL, 6, per);
+        if (r < 0) {
+            back_on = false;
             return false;
         }
+        sel = r;
     }
     su.v = med[fit[sel]].v;
     su.sd = !strncasecmp(su.v.name, "sd", 2);
@@ -3023,16 +3051,22 @@ static bool plan_setup(Flash *fl)
     };
 
     // 2 the settings: a medium without a serial number cannot be named by the pointer, so there is one answer then
-    if (!su.v.serial) {
-        st_on[ST_SETTINGS] = false;
-    } else {
+    st_on[ST_SETTINGS] = su.v.serial != 0;
+    su.settings_in_mc = false;
+ask_settings:
+    if (st_on[ST_SETTINGS]) {
         const answer ans[2] = { { TX_SET_FOLDER, NULL, medium_name }, { TX_SET_FLASH, NULL, TX_SET_MACHINE } };
         grey(TX_SETTINGS, 6);
         go_step(ST_SETTINGS);
-        const int r = ask(PG_WHITE, TX_H_SETTINGS, ans, 2, 0, text, 6);
+        const int r = ask(PG_WHITE, TX_H_SETTINGS, ans, 2, r_set, text, 6);
+        if (r == ASK_BACK) {
+            GO_BACK(ST_SETTINGS);
+        }
         if (r < 0) {
+            back_on = false;
             return false;
         }
+        r_set = r;
         su.settings_in_mc = r == 0;
     }
 
@@ -3041,18 +3075,25 @@ static bool plan_setup(Flash *fl)
     static char menu_name[40], old_name[24];
     snprintf(menu_name, sizeof(menu_name), "%s", page_title);
     snprintf(old_name, sizeof(old_name), "%s", su.have_cor ? cplan.name : "");
+ask_power:
     if (su.have_cor) {
         const answer ans[2] = { { TX_POWER_OLD, NULL, old_name }, { TX_POWER_MENU, NULL, menu_name } };
         grey(TX_POWER, 6);
         go_step(ST_POWER);
-        const int r = ask(PG_WHITE, TX_H_POWER, ans, 2, 0, text, 6);
+        const int r = ask(PG_WHITE, TX_H_POWER, ans, 2, r_power, text, 6);
+        if (r == ASK_BACK) {
+            GO_BACK(ST_POWER);
+        }
         if (r < 0) {
+            back_on = false;
             return false;
         }
+        r_power = r;
         su.boot_menu = r == 1;
     }
 
     // 4 the cores beside the update file
+ask_cores:
     char what[32] = "", size[16];
     size_text(size, sizeof(size), bytes + 999999);
     if (su.cores && apps) {
@@ -3069,9 +3110,15 @@ static bool plan_setup(Flash *fl)
             size_text(need, sizeof(need), bytes + 999999);
             snprintf(a, sizeof(a), "%d %s%s found: %s, but", n, su.cores ? "core" : "app", n == 1 ? "" : "s", need);
             snprintf(b, sizeof(b), "%s has no room for that.", su.root);
-            if (go_on_or_cancel(TX_H_CORES_PAGE, a, b, n == 1 ? "Go on without it?" : "Go on without them?") != 1) {
+            const int r = go_on_or_cancel(TX_H_CORES_PAGE, a, b, n == 1 ? "Go on without it?" : "Go on without them?");
+            if (r == ASK_BACK) {
+                GO_BACK(ST_CORES);
+            }
+            if (r != 1) {
+                back_on = false;
                 return false;
             }
+            su.copy = false;                                   // it may have been "yes" for another medium
         } else {
             static char names[2][40], other[40];
             core_names(names);
@@ -3088,16 +3135,26 @@ static bool plan_setup(Flash *fl)
                 snprintf(brief, sizeof(brief), "%d, %s", k, size);
             }
             const answer ans[2] = { { TX_YES_ALL, NULL, brief }, { TX_NO, NULL, TX_GET_LATER } };
-            const int r = ask(PG_WHITE, TX_H_CORES, ans, 2, 0, t, 8);
+            const int r = ask(PG_WHITE, TX_H_CORES, ans, 2, r_cores, t, 8);
+            if (r == ASK_BACK) {
+                GO_BACK(ST_CORES);
+            }
             if (r < 0) {
+                back_on = false;
                 return false;
             }
+            r_cores = r;
             su.copy = r == 0;
         }
         st_on[ST_COPY] = su.copy;
     } else if (core_wrong_alone) {
         snprintf(b, sizeof(b), "another board. This is an %s.", rg->name);
-        if (go_on_or_cancel(TX_H_CORES_PAGE, "All cores with this file are for", b, "Go on without them?") != 1) {
+        const int r = go_on_or_cancel(TX_H_CORES_PAGE, "All cores with this file are for", b, "Go on without them?");
+        if (r == ASK_BACK) {
+            GO_BACK(ST_CORES);
+        }
+        if (r != 1) {
+            back_on = false;
             return false;
         }
     }
@@ -3116,9 +3173,18 @@ static bool plan_setup(Flash *fl)
     pg_text(9, PG_YELLOW, TX_WARRANTY_2);
     pg_foot(NULL, fpga_name());
     static const char *const ans[2] = { TX_CANCEL, TX_INSTALL };
-    if (ask_buttons(ans) != 1) {
+    const int go = ask_buttons(ans);
+    if (go == ASK_BACK) {
+        if (su.files || core_wrong_alone) {
+            goto ask_cores;
+        }
+        GO_BACK(ST_CORES);
+    }
+    back_on = false;
+    if (go != 1) {
         return false;
     }
+#undef GO_BACK
 
     wk_done = wk_end = wk_total = 0;
     su.save_work = 2ull * BACKUP_TOTAL + (plan.ok ? 2ull * plan.total : 0) + (su.have_cor ? 2ull * cplan.total : 0);
@@ -3149,7 +3215,6 @@ static void copy_page(void)
     items_draw();
     pg_text(7, PG_GREY, TX_READ_BACK_1);
     pg_text(8, PG_GREY, TX_READ_BACK_2);
-    pg_text(10, PG_GREY, TX_NOT_YET);
     pg_foot(TX_FOOT_CANCEL, NULL);
 }
 
@@ -3187,7 +3252,7 @@ static bool run_setup(Flash *fl, uint32_t installed_axss)
     pg_text(5, PG_WHITE, su.have_cor ? file : "the whole flash, as TRXBK files");
     pg_text(7, PG_GREY, su.have_cor ? TX_COR_1 : TX_CFW_1);
     pg_text(8, PG_GREY, su.have_cor ? TX_COR_2 : TX_CFW_2);
-    pg_text(10, PG_GREY, TX_NOT_YET);
+    pg_text(9, PG_GREY, su.have_cor ? TX_COR_3 : "");
     pg_foot(TX_FOOT_CANCEL, NULL);
     work_phase(su.save_work);
     say_nothing();
@@ -4279,8 +4344,8 @@ static void flash_step(Flash *fl, bool ours)
     }
 }
 
-// The last page. warn: up to two rows of what is not complete ("" = none), in place of the two rows about switching off; then up to four rows of what the next power-on brings.
-// The machine switches off, later when there is a warning to read. "Installed" sends a rainbow through the logo (D19).
+// The last page. warn: up to two rows of what is not complete ("" = none), in place of the row about the restart; then up to four rows of what the next power-on brings.
+// The machine restarts through the ESP32 (a power cycle), later when there is a warning to read. "Installed" sends a rainbow through the logo (D19).
 static void done_page(const char *head, const char *warn1, const char *warn2, const line *t, int n) __attribute__((noreturn));
 static void done_page(const char *head, const char *warn1, const char *warn2, const line *t, int n)
 {
@@ -4291,10 +4356,13 @@ static void done_page(const char *head, const char *warn1, const char *warn2, co
     snprintf(item[IT_FLASH].value, sizeof(item[IT_FLASH].value), "%s", TX_VERIFIED);
     pg_head(PG_WHITE, head);
     items_draw();
-    pg_text(4, warn1[0] ? PG_YELLOW : PG_GREY, warn1[0] ? warn1 : TX_OFF_1);
-    pg_text(5, warn1[0] ? PG_YELLOW : PG_GREY, warn1[0] ? warn2 : TX_OFF_2);
+    pg_text(4, warn1[0] ? PG_YELLOW : PG_GREY, warn1[0] ? warn1 : TX_REBOOTS);
+    if (warn1[0]) {
+        pg_text(5, PG_YELLOW, warn2);
+    }
+    const int row = warn1[0] ? 7 : 6;
     for (int i = 0; i < n; i++) {
-        pg_text(7 + i, t[i].color, t[i].text);
+        pg_text(row + i, t[i].color, t[i].text);
     }
     esp32.EnableRunMode();
     vTaskDelay(200);
@@ -4312,7 +4380,7 @@ static void done_page(const char *head, const char *warn1, const char *warn2, co
         }
     }
     pg_text(11, PG_GREY, TX_OFF_NOW);
-    wifi_machine_off();
+    wifi_machine_reboot();
     for (;;) {
         vTaskDelay(200);
     }
@@ -4403,7 +4471,6 @@ static void update_or_restore(Flash *fl, uint32_t installed_axss, bool multicore
         go_step(ST_SAVE);
         pg_head(PG_WHITE, TX_H_SAVING);
         items_draw();
-        pg_text(10, PG_GREY, TX_NOT_YET);
         pg_foot(TX_FOOT_CANCEL, NULL);
         work_phase(save);
         backup_sums sums;

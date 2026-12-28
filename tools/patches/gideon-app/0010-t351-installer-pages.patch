@@ -436,6 +436,7 @@ new file mode 100644
 +#define TX_TITLE        "MultiCore"                 // followed by the version of the package
 +#define TX_TITLE_REST   "Restore"
 +#define TX_FOOT         "CRSR select   RETURN next"
++#define TX_FOOT_BACK    "CRSR select   RETURN next   F1 back"
 +#define TX_FOOT_CANCEL  "MENU button cancels"
 +
 +// 1: where to install
@@ -443,15 +444,15 @@ new file mode 100644
 +#define TX_SD_CARD      "SD card"
 +#define TX_USB_STICK    "USB stick"
 +#define TX_FREE         " free"
-+static const char *const TX_MEDIUM_NEW[6] = { "A folder MultiCore is made on it,", "for cores, their ROMs and saves.", "", "The backup of your firmware goes to", "the same medium. Your own files on", "it are not touched." };
-+static const char *const TX_MEDIUM_OLD[6] = { "Its folder cores stays in use,", "for cores, their ROMs and saves.", "", "The backup of your firmware goes to", "the same medium. Your own files on", "it are not touched." };
++static const char *const TX_MEDIUM_NEW[6] = { "Select a device/partition MultiCore", "will be installed to.", "", "Host, cores, configuration, roms", "and saves all go there. Existing", "files are not touched." };
++static const char *const TX_MEDIUM_OLD[6] = { "Its folder cores stays in use.", "", "Host, cores, configuration, roms", "and saves all go there. Existing", "files are not touched.", "" };
 +
 +// 2: the settings
 +#define TX_H_SETTINGS   "Where to keep settings?"
 +#define TX_SET_FOLDER   "MultiCore folder"
-+#define TX_SET_FLASH    "Flash"
-+#define TX_SET_MACHINE  "in the machine"
-+static const char *const TX_SETTINGS[6] = { "In the folder they move with the", "medium and spare the flash chip.", "", "These are MultiCore's settings.", "Those of your firmware stay as they", "are, and the backup has them too." };
++#define TX_SET_FLASH    "Flashdrive"
++#define TX_SET_MACHINE  "/Flash/trx"
++static const char *const TX_SETTINGS[6] = { "Choose MultiCore folder to reduce", "writes to the flash chip.", "", "These are MultiCore's settings.", "Those of your firmware stay as they", "are (a backup will be made also)" };
 +
 +// 3: power-on
 +#define TX_H_POWER      "What starts at power-on?"
@@ -468,7 +469,7 @@ new file mode 100644
 +#define TX_MORE         "%d more"
 +#define TX_OTHER_FPGA   "Not copied, for another FPGA: %d"
 +#define TX_F5_1         "F5 in the boot menu loads cores"
-+#define TX_F5_2         "from the net later."
++#define TX_F5_2         "via the MultiCore registry."
 +
 +// 5: the summary
 +#define TX_H_READY      "Ready to install"
@@ -480,8 +481,8 @@ new file mode 100644
 +#define TX_BACKUP       "Backup"
 +#define TX_BACKUP_ALL   "firmware and settings"
 +#define TX_KEEP_FILE    "Keep your old update file at hand."
-+#define TX_WARRANTY_1   "This writes the flash. The warranty"
-+#define TX_WARRANTY_2   "of Gideon and Commodore ends."
++#define TX_WARRANTY_1   "This writes the flash and possibly"
++#define TX_WARRANTY_2   "ends the warranty of your device!"
 +#define TX_CANCEL       "Cancel"
 +#define TX_INSTALL      "Install"
 +#define TX_RESTORE      "Restore"
@@ -499,11 +500,11 @@ new file mode 100644
 +#define TX_CHECKING     "checking"
 +#define TX_WAITING      "waiting"
 +#define TX_TO           "To %s:"
-+#define TX_COR_1        "Start it from the boot menu, or"
-+#define TX_COR_2        "restore it there with R."
++#define TX_COR_1        "Start your current system via boot"
++#define TX_COR_2        "menu. Press R in Filebrowser (F3)"
++#define TX_COR_3        "to recover."
 +#define TX_CFW_1        "Its .CFW file restores it:"
 +#define TX_CFW_2        "pick it and Run Update."
-+#define TX_NOT_YET      "The flash is not written yet."
 +#define TX_NOW          "Now: %s"
 +#define TX_READ_BACK_1  "Every file is read back and"
 +#define TX_READ_BACK_2  "compared."
@@ -518,8 +519,7 @@ new file mode 100644
 +#define TX_H_INSTALLED  "Installed"
 +#define TX_H_UPDATED    "Updated"
 +#define TX_H_RESTORED   "Restored"
-+#define TX_OFF_1        "The machine switches off by itself."
-+#define TX_OFF_2        "Then switch it on again."
++#define TX_REBOOTS      "The machine reboots itself now."
 +#define TX_STARTS       "It starts %s."
 +#define TX_STARTS_OLD   "It starts your old firmware."
 +#define TX_HOLD         "Hold C= for the boot menu."
@@ -529,8 +529,8 @@ new file mode 100644
 +#define TX_WAY_BACK     "Way back: R on the backup, in F3."
 +#define TX_WAY_BACK_CFW "Way back: the backup's .CFW file."
 +#define TX_STARTS_FW    "It starts the firmware of"
-+#define TX_OFF_IN       "Switching off in %d s."
-+#define TX_OFF_NOW      "Switching off.."
++#define TX_OFF_IN       "Rebooting in %d s."
++#define TX_OFF_NOW      "Rebooting.."
 +
 +// the pages that have no drawing
 +#define TX_H_WAIT       "One moment"
@@ -624,11 +624,10 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
  #define C_HI    "\033\027"
  #define C_NORM  "\033\037"
  
-@@ -89,7 +92,345 @@
- static uint8_t  io_buf[CHUNK];                         // the one chunk buffer: flash reads, backup, verify
+@@ -90,6 +93,359 @@
  static uint32_t page_buf[PAGE / 4];                    // page to program
  static uint32_t verify_buf[PAGE / 4];                  // page read back
-+
+ 
 +// ---- T351: the screen -----------------------------------------------------------------------------
 +//
 +// The person sees pages (trxpages.h). Only the test install of a test package (TRX_FLAG_TESTMENU) still writes line by line: log_view. The lines the write and check functions print go to
@@ -706,6 +705,9 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +    }
 +    pg_step(n, of);
 +    if (s <= ST_READY) {
++        if (n < bar_q) {
++            pg_bar_reset();                                   // F1: the only way the bar goes back
++        }
 +        bar_q = n;
 +        pg_bar((uint32_t)n, PG_W);
 +    }
@@ -861,10 +863,16 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +    item_value(IT_BACKUP, t);
 +}
 +
++static bool back_on;                                          // the setup's questions: F1 goes to the page before
++
 +static int page_key(void)
 +{
 +    for (;;) {
-+        int c = user_interface->keymapper(user_interface->keyboard->getch(), e_keymap_default);
++        const int raw = user_interface->keyboard->getch();
++        if (raw == KEY_F1 && back_on) {                       // before the key map, which makes "page up" of it
++            return KEY_F1;
++        }
++        int c = user_interface->keymapper(raw, e_keymap_default);
 +        if (c > 0) {
 +            return c;
 +        }
@@ -876,7 +884,9 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +    }
 +}
 +
-+// Moves sel; true when the page is answered: *sel is the answer or -1 (cancelled).
++#define ASK_BACK -2
++
++// Moves sel; true when the page is answered: *sel is the answer, -1 (cancelled) or ASK_BACK.
 +static bool page_answer(int c, int n, int *sel, bool *moved)
 +{
 +    *moved = false;
@@ -885,6 +895,10 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +    }
 +    if (c == KEY_BREAK || c == KEY_ESCAPE || c == KEY_MENU) {
 +        *sel = -1;
++        return true;
++    }
++    if (c == KEY_F1 && back_on) {
++        *sel = ASK_BACK;
 +        return true;
 +    }
 +    const int was = *sel;
@@ -917,7 +931,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +    keys_forget();
 +    const int seen = n < ANSWERS_SEEN ? n : ANSWERS_SEEN;
 +    pg_head(head_color, head);
-+    pg_foot(TX_FOOT, fpga_name());
++    pg_foot(back_on ? TX_FOOT_BACK : TX_FOOT, back_on ? NULL : fpga_name());
 +    for (;;) {
 +        const int first = sel < ANSWERS_SEEN ? 0 : sel - ANSWERS_SEEN + 1;
 +        for (int i = 0; i < seen; i++) {
@@ -951,7 +965,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +        }
 +    }
 +}
- 
++
 +static const char *fpga_name(void) { return rg ? rg->name : NULL; }        // the part of this board, at the right of the hint row
 +
 +static int go_on_or_cancel(const char *head, const char *r1, const char *r2, const char *r3)
@@ -970,7 +984,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
  // ---- sums -------------------------------------------------------------------------------------
  
  static void crc_init(void)
-@@ -324,7 +665,7 @@
+@@ -324,7 +680,7 @@
      raw_bit = (man->flags & TRX_FLAG_RAWBIT) != 0;
      if ((man->flags & ~(uint32_t)(TRX_FLAG_RESTORE | TRX_FLAG_RAWBIT | (v3 ? TRX_FLAG_TESTMENU : 0))) || (raw_bit && !restoring) ||
          (restoring && ((man->flags & TRX_FLAG_TESTMENU) || (v3 && man->bit2_len)))) {      // a restore bundle holds the one bitstream of the board it was made on (TRXPKG02 on the XC7A50T, TRXPKG03 on the XC7A100T)
@@ -979,7 +993,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
      }
      // the blobs: manifest, bitstream, app, config, recovery, second bitstream, 4-aligned, one behind the other (tools/trx_pkg.py layout, layout3)
      uint32_t bit_off = man_len, app_off = bit_off + pad4(man->bit_len), end = app_off + pad4(man->app_len);
-@@ -385,7 +726,7 @@
+@@ -385,7 +741,7 @@
          return bad;
      }
      if (bit_header_len(bit, bs.len) != bs.len) {
@@ -988,7 +1002,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
      }
      {   // T53 section 8, S3: the part the bitstream is made for is the running FPGA's. A TRXPKG02 of the first packages may carry a bitstream without an IDCODE (a test one); a TRXPKG03 never.
          uint32_t id = 0, ax = 0;
-@@ -406,32 +747,32 @@
+@@ -406,32 +762,32 @@
          uint8_t want[RAW_HDR];
          raw_header_make(want, bs.len - RAW_HDR);
          if (memcmp(bit, want, RAW_HDR)) {
@@ -1028,7 +1042,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
      }
      uint32_t s = 0, x = 0;
      for (uint32_t i = 12; i < 12 + pad4(man->app_dlen); i += 4) {
-@@ -446,7 +787,7 @@
+@@ -446,7 +802,7 @@
      bool found = walk_axss(rd_mem, (void *)bit, bs.len, &v);
      want_axss = !restoring || found;
      if (found ? v != bs.axss : (!restoring || bs.axss != 0)) {
@@ -1037,7 +1051,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
      }
      return NULL;
  }
-@@ -469,11 +810,19 @@
+@@ -469,11 +825,19 @@
  {
      if (flash_ro) {
          ro_hits++;
@@ -1058,7 +1072,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
  // programs one page of the source (zero padded to 0xFF at the end), reads it back, three tries
  static bool prog_page(Flash *fl, uint32_t addr, const uint8_t *src, uint32_t len, uint32_t index)
  {
-@@ -485,26 +834,37 @@
+@@ -485,26 +849,37 @@
      memcpy(page_buf, src + off, n);
      int page = (int)(addr / PAGE + index);
      flash_touched = true;
@@ -1101,7 +1115,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
  
  static uint32_t sector_crc(Flash *fl, uint32_t base, bool *blank)
  {
-@@ -520,6 +880,14 @@
+@@ -520,6 +895,14 @@
      return crc;
  }
  
@@ -1116,7 +1130,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
  static bool erase_sector_of(Flash *fl, uint32_t page_addr)
  {
      if (ro_refused()) {
-@@ -532,7 +900,7 @@
+@@ -532,7 +915,7 @@
      bool blank = true;
      uint32_t before = (prove && !flash_touched) ? sector_crc(fl, base, &blank) : 0;
      if (!fl->erase_sector(sector)) {
@@ -1125,7 +1139,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          flash_touched = true;                       // a chip that started an erase and did not finish has changed the sector
          return false;
      }
-@@ -541,11 +909,14 @@
+@@ -541,11 +924,14 @@
          uint32_t after = sector_crc(fl, base, &now_blank);
          if (!now_blank) {
              if (flash_touched) {                                // the caller tries the whole step again, and says what the flash holds when that fails too
@@ -1143,7 +1157,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          }
      }
      flash_touched = true;
-@@ -559,9 +930,8 @@
+@@ -559,9 +945,8 @@
      const uint32_t pages = (len + PAGE - 1) / PAGE;
      const uint32_t spp = (uint32_t)fl->get_sector_size(0) / PAGE;       // pages per sector, 16
      const uint32_t sectors = (pages + spp - 1) / spp;
@@ -1154,7 +1168,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          return false;
      }
      erase_proof_due = true;
-@@ -577,9 +947,8 @@
+@@ -577,9 +962,8 @@
                  return false;
              }
          }
@@ -1166,7 +1180,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
      }
      if (header_last) {
          for (uint32_t i = spp; i-- > 0;) {
-@@ -588,7 +957,9 @@
+@@ -588,7 +972,9 @@
              }
          }
      }
@@ -1177,7 +1191,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
      return true;
  }
  
-@@ -617,6 +988,7 @@
+@@ -617,6 +1003,7 @@
          fl->read_linear_addr((int)(addr + done), (int)n, io_buf);
          crc = crc_update(crc, io_buf, n);
          chk = chk_update(chk, io_buf, n);
@@ -1185,7 +1199,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
      }
      return crc == want_crc && chk == want_chk;
  }
-@@ -672,7 +1044,11 @@
+@@ -672,7 +1059,11 @@
  static void guard_cut_point(int n)
  {
      if (n == TRX_GUARD_CUT) {
@@ -1198,7 +1212,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          for (;;) {
              vTaskDelay(200);
          }
-@@ -731,18 +1107,17 @@
+@@ -731,18 +1122,17 @@
  // erased), and the record last. A power cut anywhere in here leaves no record: the machine boots, the host writes both at its first menu start.
  static bool write_guard(Flash *fl)
  {
@@ -1219,7 +1233,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          return false;
      }
      if (!verify_app(fl)) {                                  // the record names the application as it is in the flash now
-@@ -768,10 +1143,17 @@
+@@ -768,10 +1158,17 @@
      b->chk = chk_update(b->chk, p, n);
  }
  
@@ -1238,7 +1252,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          return false;
      }
      sums_feed(b, p, n);
-@@ -879,7 +1261,7 @@
+@@ -879,7 +1276,7 @@
          raw_header_make(raw_hdr, raw_len);
          plan.raw = true;
          plan.bit_len = RAW_HDR + raw_len;
@@ -1247,7 +1261,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
      }
      if (plan.bit_len == 0 || plan.bit_len > BITSTREAM_SLOT + (plan.raw ? RAW_HDR : 0)) {
          plan.why = "the flash holds no bitstream";
-@@ -903,7 +1285,7 @@
+@@ -903,7 +1300,7 @@
      plan.app_head[1] = dlen;
      plan.app_head[2] = run;
      plan.app_len = 12 + pad4(dlen);
@@ -1256,7 +1270,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
      if (plan.raw) {
          plan.bit_sums[0] = crc_update(0, raw_hdr, RAW_HDR);
          plan.bit_sums[1] = chk_update(0, raw_hdr, RAW_HDR);
-@@ -1045,6 +1427,12 @@
+@@ -1045,6 +1442,12 @@
      strcat(name, ".CFW");
  }
  
@@ -1269,7 +1283,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
  static bool file_exists(const char *dir, const char *name)
  {
      File *f = NULL;
-@@ -1068,26 +1456,24 @@
+@@ -1068,26 +1471,24 @@
      cfw_man_wire[mlen / 4 - 1] = crc_update(0, (const uint8_t *)cfw_man_wire, mlen - 4);
      FRESULT fres = fm->fopen(dir, name, FA_CREATE_NEW | FA_WRITE, &f);
      if (fres != FR_OK) {
@@ -1302,7 +1316,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          ok = (fm->fopen(dir, name, FA_READ, &f) == FR_OK);
          if (ok) {
              uint32_t got = 0;
-@@ -1096,18 +1482,19 @@
+@@ -1096,18 +1497,19 @@
                  uint32_t m = (plan.total - done < CHUNK) ? plan.total - done : CHUNK;
                  cfw_fill(fl, done, io_buf, m);
                  ok = (f->read(cmp_buf, m, &got) == FR_OK) && got == m && !memcmp(io_buf, cmp_buf, m);
@@ -1324,7 +1338,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
      return true;
  }
  
-@@ -1130,7 +1517,7 @@
+@@ -1130,7 +1532,7 @@
      }
      nr--;
      if (fres != FR_OK) {
@@ -1333,7 +1347,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          return false;
      }
      backup_sums b = { 0, 0 };
-@@ -1152,8 +1539,9 @@
+@@ -1152,8 +1554,9 @@
          for (uint32_t done = 0; done < ranges[r][1] && ok; done += CHUNK) {
              fl->read_linear_addr((int)(ranges[r][0] + done), (int)CHUNK, io_buf);
              ok = file_put(f, io_buf, CHUNK, &b);
@@ -1345,7 +1359,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
              }
          }
      }
-@@ -1163,15 +1551,12 @@
+@@ -1163,15 +1566,12 @@
      trailer_w[1] = b.crc;
      trailer_w[2] = b.chk;
      if (ok) {
@@ -1364,7 +1378,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          char full[80];
          snprintf(full, sizeof(full), "%s/%s", dir, name);
          fm->delete_file(full);
-@@ -1179,10 +1564,10 @@
+@@ -1179,10 +1579,10 @@
      }
  
      // read it back: the file on the medium, not the buffer, has to carry the sums
@@ -1377,7 +1391,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          return false;
      }
      backup_sums r = { 0, 0 };
-@@ -1197,6 +1582,7 @@
+@@ -1197,6 +1597,7 @@
          if (good) {
              sums_feed(&r, io_buf, want);
              total += want;
@@ -1385,7 +1399,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          }
      }
      if (good) {
-@@ -1205,7 +1591,7 @@
+@@ -1205,7 +1606,7 @@
      }
      fm->fclose(f);
      if (!good) {
@@ -1394,7 +1408,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          return false;
      }
      *out = b;
-@@ -1295,13 +1681,27 @@
+@@ -1295,13 +1696,27 @@
  static char backup_dir[48];              // where the backup went (the cores medium is offered first with it)
  static char backup_name[BK_NAME_LEN];    // and the raw file's name, for the recap line
  
@@ -1423,10 +1437,12 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          if (backup_to(fl, pl[c].path, installed_axss, name, sums)) {
              strncpy(where, pl[c].path, 47);
              where[47] = 0;
-@@ -1313,33 +1713,6 @@
+@@ -1311,33 +1726,6 @@
+         }
+     }
      return false;
- }
- 
+-}
+-
 -// Blocks until the backup exists or the tester gives up. false = no backup, do not write.
 -static bool make_backup(Flash *fl, uint32_t installed_axss)
 -{
@@ -1452,12 +1468,10 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 -            return false;
 -        }
 -    }
--}
--
+ }
+ 
  static void cfw_seg_add_to(cfw_seg *segs, int *n, uint32_t *cursor, uint32_t len, uint8_t kind, uint32_t addr)
- {
-     if (len) {
-@@ -1364,7 +1737,7 @@
+@@ -1364,7 +1752,7 @@
  #define CORE_APP_ADDR  0x30000u         // cor_pack.py LARGE_APP_ADDR: load and entry of the application of a full bitstream
  #define CORE_MAN_MAX   2048u            // the host reads at most this much manifest
  #define BUNDLE_MAX     256              // T240 P2: files of the bundle folder the fill and the copy hold (under 40 KB of RAM; the flat files of a release are the cores of both parts, their source records and applications)
@@ -1466,7 +1480,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
  #define BOOT_TEXT_MAX  (BOOT_ENTRIES * 200 + 128)   // a core= line is at most path 95 + name 47 + size, mtime and digest fields: under 200
  
  static bool package_manages_cores(void)
-@@ -1533,7 +1906,7 @@
+@@ -1533,7 +1921,7 @@
      cplan.bit_len = plan.raw ? plan.bit_len - RAW_HDR : plan.bit_len;     // the .bit file as it is in the flash, or the raw image
      cplan.app_dlen = plan.app_head[1];
      if (plan.app_head[0] != CORE_APP_ADDR || plan.app_head[2] != CORE_APP_ADDR) {
@@ -1475,7 +1489,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          return;
      }
      uint32_t id = 0, ax = 0;
-@@ -1576,7 +1949,7 @@
+@@ -1576,7 +1964,7 @@
      }
      snprintf(cplan.id, sizeof(cplan.id), "%s", cplan.stem);
      snprintf(cplan.flash_id, sizeof(cplan.flash_id), "%s", fl->get_type_string());
@@ -1484,7 +1498,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
      sha_flash(fl, BITSTREAM_ADDR, cplan.bit_len, cplan.bit_sha);
      sha_flash(fl, APP_ADDR + 12, cplan.app_dlen, cplan.app_sha);
      {
-@@ -1640,7 +2013,7 @@
+@@ -1640,7 +2028,7 @@
      File *f = NULL;
      FRESULT fres = fm->fopen(dir, name, FA_CREATE_ALWAYS | FA_WRITE, &f);
      if (fres != FR_OK) {
@@ -1493,7 +1507,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          return false;
      }
      backup_sums b = { 0, 0 };
-@@ -1649,13 +2022,12 @@
+@@ -1649,13 +2037,12 @@
          uint32_t m = (total - done < CHUNK) ? total - done : CHUNK;
          seg_fill(fl, segs, nseg, done, io_buf, m);
          ok = file_put(f, io_buf, m, &b);
@@ -1503,15 +1517,15 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +        if (((done >> 12) & 31) == 0) {
 +            page_mb(done, total);
          }
--    }
+     }
 -    if (ok && f->sync() != FR_OK) {
 -        ok = false;
-     }
+-    }
 +    const bool wrote = ok = ok && file_sync(f);
      fm->fclose(f);
      if (ok) {
          ok = (fm->fopen(dir, name, FA_READ, &f) == FR_OK);
-@@ -1666,17 +2038,19 @@
+@@ -1666,17 +2053,19 @@
                  uint32_t m = (total - done < CHUNK) ? total - done : CHUNK;
                  seg_fill(fl, segs, nseg, done, io_buf, m);
                  ok = (f->read(cmp_buf, m, &got) == FR_OK) && got == m && !memcmp(io_buf, cmp_buf, m);
@@ -1532,7 +1546,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
      return true;
  }
  
-@@ -1703,6 +2077,7 @@
+@@ -1703,6 +2092,7 @@
  static bundle_file bundle[BUNDLE_MAX];
  static int bundle_n;
  static int bundle_left_out;          // T240 P2: files of the folder that matched but did not fit into bundle[]
@@ -1540,7 +1554,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
  static bool bundle_cut;              // the folder could not be read to its end: files of the package may be missing in bundle[]
  static char bundle_dir[96];
  
-@@ -1797,16 +2172,19 @@
+@@ -1797,16 +2187,19 @@
      }
      if (here) {
          bundle_n = 0;
@@ -1563,7 +1577,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
              if (ext_is(fi, "CFW") && is_this_package(dir, fi->lfname, fi->size)) {
                  continue;
              }
-@@ -1879,7 +2257,7 @@
+@@ -1879,7 +2272,7 @@
  // ---- copying
  
  // src_dir/name to dst_dir/to. 1 = copied, 0 = the same file was there already, -1 = failed
@@ -1572,7 +1586,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
  {
      FileManager *fm = FileManager::getFileManager();
      File *s = NULL, *d = NULL;
-@@ -1899,6 +2277,7 @@
+@@ -1899,6 +2292,7 @@
          s->seek(0);
      }
      if (same) {
@@ -1580,7 +1594,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          fm->fclose(s);
          return 0;
      }
-@@ -1906,9 +2285,7 @@
+@@ -1906,9 +2300,7 @@
      for (uint32_t done = 0; ok && done < size; done += CHUNK) {
          uint32_t m = (size - done < CHUNK) ? size - done : CHUNK;
          ok = (s->read(io_buf, m, &got) == FR_OK) && got == m && (d->write(io_buf, m, &got2) == FR_OK) && got2 == m;
@@ -1591,7 +1605,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
      }
      if (ok && d->sync() != FR_OK) {
          ok = false;
-@@ -1922,6 +2299,7 @@
+@@ -1922,6 +2314,7 @@
          for (uint32_t done = 0; done < size && ok; done += CHUNK) {
              uint32_t m = (size - done < CHUNK) ? size - done : CHUNK;
              ok = (s->read(io_buf, m, &got) == FR_OK) && got == m && (d->read(cmp_buf, m, &got2) == FR_OK) && got2 == m && !memcmp(io_buf, cmp_buf, m);
@@ -1599,7 +1613,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          }
          fm->fclose(d);
      } else {
-@@ -1938,14 +2316,14 @@
+@@ -1938,14 +2331,14 @@
  }
  
  // The name a .cor on the card says about itself ("name" in its manifest record), else the file name without its extension.
@@ -1617,7 +1631,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
              static char buf[1536];
              memset(buf, 0, sizeof(buf));
              f->read(buf, sizeof(buf) - 1, &got);
-@@ -1965,7 +2343,7 @@
+@@ -1965,7 +2358,7 @@
          }
      }
      if (!out[0]) {
@@ -1626,19 +1640,19 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          char *dot = strrchr(out, '.');
          if (dot) {
              *dot = 0;
-@@ -1976,6 +2354,11 @@
-             *c = '/';
-         }
+@@ -1978,6 +2371,11 @@
      }
-+}
-+
+ }
+ 
 +static void entry_name(const char *dir, const bundle_file &bf, char *out, int n)
 +{
 +    core_name(dir, bf.to, bf.is_cor, out, n);
- }
- 
++}
++
  // T53 section 8 (S9): the part a .cor names ("idcode":"0362c093" in its manifest record, large cores). 0 = the .cor names none (a vendor .cfw, a small core): it is taken as before.
-@@ -2012,7 +2395,7 @@
+ // 1 = it is for the running FPGA, -1 = for another part: it is not copied (the host would refuse it at the boot menu anyway), and the screen names it.
+ static int cor_part_state(const char *dir, const bundle_file &bf)
+@@ -2012,7 +2410,7 @@
  }
  
  static int core_wrong_part;                   // T53 S9: .cor files beside the update file that are for the other FPGA
@@ -1647,7 +1661,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
  
  // The length of the name without "_100T.cor" or "_50T.cor" (upper and lower case alike) when that is how a file for `part` ends, else 0.
  static uint32_t suffixed_stem(const char *name, const struct trx_part *part)
-@@ -2028,7 +2411,7 @@
+@@ -2028,7 +2426,7 @@
  static void bundle_sort(void)
  {
      core_wrong_part = 0;
@@ -1656,7 +1670,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
      for (int i = 0; i < bundle_n; i++) {
          bundle_file &b = bundle[i];
          int st = cor_part_state(bundle_dir, b);
-@@ -2043,14 +2426,14 @@
+@@ -2043,14 +2441,14 @@
          for (int k = 0; k < bundle_n && bundle[i].is_cor && !bundle[i].skip; k++) {
              if (k != i && bundle[k].is_cor && !bundle[k].skip && strcasecmp(bundle[k].name, bundle[k].to) && !strcasecmp(bundle[i].to, bundle[k].to)) {
                  bundle[i].skip = true;
@@ -1673,7 +1687,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
      uint32_t col = 0;
      for (int i = 0; i < bundle_n; i++) {
          bundle_file &b = bundle[i];
-@@ -2059,10 +2442,10 @@
+@@ -2059,10 +2457,10 @@
          }
          uint32_t l = strlen(b.name), stem = 0;
          if (col && col + 1 + l > 38) {
@@ -1686,7 +1700,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          col += l + (col ? 1 : 2);
          for (unsigned p = 0; p < sizeof(trx_parts) / sizeof(trx_parts[0]) && !stem; p++) {
              stem = suffixed_stem(b.name, &trx_parts[p]);
-@@ -2072,9 +2455,9 @@
+@@ -2072,9 +2470,9 @@
          for (int k = 0; k < bundle_n && !twin; k++) {
              twin = bundle[k].is_cor && !bundle[k].skip && strlen(bundle[k].to) == stem + 4 && !strncasecmp(bundle[k].to, b.name, stem);
          }
@@ -1698,7 +1712,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
  }
  
  // ---- the flash disk and boot.cfg
-@@ -2105,6 +2488,36 @@
+@@ -2105,6 +2503,36 @@
      return ok;
  }
  
@@ -1735,7 +1749,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
  struct cfg_entry {
      char name[48];
      char path[96];
-@@ -2128,33 +2541,83 @@
+@@ -2128,33 +2556,83 @@
      e.size = size;
  }
  
@@ -1836,7 +1850,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
  }
  
  // ---- T299 D15: the update occasion of the MultiCore host ----------------------------------------------------------------------------
-@@ -2167,43 +2630,29 @@
+@@ -2167,43 +2645,29 @@
  // or two media with one serial): nothing is written, anywhere; what is lost is the update tour, the host starts as after any update and plays no tour.
  #define HOST_CFG_MAX  8192
  
@@ -1889,7 +1903,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
  // T240 P3: the core folder of <dir>/<file> (a .cor): <dir>/<name>/ with roms/, saves/ and configs/, the set coreapp/src/corefolder.cc
  // corefolder_ensure() makes (T148, T198 D10). What exists stays. Returns false after saying on the screen which folder could not be made.
  static bool make_core_folder(const char *dir, const char *file)
-@@ -2211,7 +2660,7 @@
+@@ -2211,7 +2675,7 @@
      char base[200];
      int n = snprintf(base, sizeof(base), "%s/%s", dir, file);
      if (n <= 4 || n >= (int)sizeof(base) - 10) {
@@ -1898,7 +1912,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          return false;
      }
      base[n - 4] = 0;                                          // without ".cor"
-@@ -2223,7 +2672,7 @@
+@@ -2223,7 +2687,7 @@
          snprintf(p, sizeof(p), "%s%s", base, subs[i]);
          FRESULT r = fm->create_dir(p);
          if (r != FR_OK && r != FR_EXIST) {
@@ -1907,7 +1921,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
              ok = false;
          }
      }
-@@ -2246,6 +2695,9 @@
+@@ -2246,6 +2710,9 @@
      return -1;
  }
  
@@ -1917,7 +1931,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
  static void copy_source_records(const char *cores)
  {
      int written = 0, there = 0, failed = 0;
-@@ -2272,9 +2724,7 @@
+@@ -2272,9 +2739,7 @@
              there++;
              continue;
          }
@@ -1928,13 +1942,12 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          if (r > 0) {
              written++;
          } else if (r == 0) {
-@@ -2283,161 +2733,531 @@
+@@ -2283,161 +2748,581 @@
              failed++;
          }
      }
 -    if (written || there || failed) {
 -        console_print(screen, "                                        \rSource records: %d written, %d there already, %d failed\n", written, there, failed);
--    }
 +    source_failed = failed;
 +#ifdef TRX_EMU_TEST
 +    char t[48];
@@ -1942,15 +1955,12 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +    pg_text(9, PG_GREY, t);
 +    wait_ms(1500);
 +#endif
- }
- 
--// false = the person cancelled (nothing is written to the flash yet)
--static bool install_cores(Flash *fl, uint32_t installed_axss)
++}
++
 +// ---- T351 D5: the installation over a firmware that is not ours: first the plan (questions, nothing is written), then, after "Install" on the summary, the work.
 +
 +static bool path_exists(const char *path)
- {
--    char t[24], msg[96];
++{
 +    return fm_setio().exists(path);
 +}
 +
@@ -1961,12 +1971,15 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +    uint32_t free_clusters = 0, cluster_bytes = 0;
 +    if (FileManager::getFileManager()->get_free(&p, free_clusters, cluster_bytes) != FR_OK) {
 +        return 0;
-+    }
+     }
 +    return (uint64_t)free_clusters * cluster_bytes;
-+}
-+
+ }
+ 
+-// false = the person cancelled (nothing is written to the flash yet)
+-static bool install_cores(Flash *fl, uint32_t installed_axss)
 +static void size_text(char *out, int n, uint64_t bytes)      // "1.9 TB", "58 GB", "7.9 GB", "512 MB"
-+{
+ {
+-    char t[24], msg[96];
 +    const uint32_t mb = (uint32_t)(bytes / 1000000u);
 +    if (mb >= 1000000) {
 +        snprintf(out, n, "%d.%d TB", (int)(mb / 1000000), (int)(mb / 100000 % 10));
@@ -2171,22 +2184,30 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          }
 -        if (!pl[i].sd && usb_i < 0) {
 -            usb_i = i;
--        }
--    }
++        static const answer retry[] = { { TX_TRY_AGAIN, NULL, NULL }, { TX_CANCEL, NULL, NULL } };
++        const line t[] = { { PG_GREY, a }, { PG_GREY, b }, { PG_GREY, "" }, { PG_WHITE, TX_AS_IT_WAS } };
++        if (ask(PG_YELLOW, TX_H_REFUSED, retry, 2, 0, t, 4) != 0) {
++            return false;
+         }
++        wait_page(TX_LOOKING);
+     }
 -    int pick = (sd_i >= 0) ? sd_i : usb_i;
 -    if (sd_i >= 0 && usb_i >= 0) {
 -        bool backup_on_sd = !bundle_dir[0] || !strncasecmp(bundle_dir, "/sd", 3);    // the medium that holds the update file is the first choice
 -        const char *names[] = { backup_on_sd ? " SD " : " USB ", backup_on_sd ? " USB " : " SD " };
 -        int r = user_interface->popup("Where should the backup and\nthe cores go?", 2, names, backup_on_sd ? "su" : "us");
 -        if (r == 0) {
-+        static const answer retry[] = { { TX_TRY_AGAIN, NULL, NULL }, { TX_CANCEL, NULL, NULL } };
-+        const line t[] = { { PG_GREY, a }, { PG_GREY, b }, { PG_GREY, "" }, { PG_WHITE, TX_AS_IT_WAS } };
-+        if (ask(PG_YELLOW, TX_H_REFUSED, retry, 2, 0, t, 4) != 0) {
-             return false;
+-            return false;
++    int r_set = 0, r_power = 0, r_cores = 0;                  // the answers stay when a person goes back
++    sel = 0;
++    for (int i = nf; i-- > 0;) {                             // the medium with the update file is the first choice
++        const char *n = med[fit[i]].v.name;
++        const size_t l = strlen(n);
++        if (bundle_dir[0] && !strncasecmp(bundle_dir + 1, n, l) && (bundle_dir[1 + l] == '/' || !bundle_dir[1 + l])) {
++            sel = i;
          }
 -        bool chose_first = (r == 1);
 -        pick = (backup_on_sd == chose_first) ? sd_i : usb_i;
-+        wait_page(TX_LOOKING);
      }
 -    char cores[96];
 -    snprintf(cores, sizeof(cores), "%s/cores", pl[pick].path);
@@ -2195,35 +2216,21 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 -    if (fr != FR_OK && fr != FR_EXIST) {
 -        console_print(screen, C_BAD "Cannot create %s: %s\n" C_NORM, cores, FileSystem::get_error_string(fr));
 -        user_interface->popup("Cannot create the cores folder.\nNothing is written to the flash.", BUTTON_OK);
--        return false;
--    }
--    console_print(screen, "Cores folder " C_HI "%s" C_NORM "\n", cores);
--    {   // the raw backup and the restore bundle go into the same folder (T135 D8a), then the .cor made from the same flash
--        char bname[BK_NAME_LEN];
--        backup_sums bs;
--        if (!backup_to(fl, cores, installed_axss, bname, &bs)) {
--            user_interface->popup("The backup could not be written.\nNothing is written to the flash.", BUTTON_OK);
--            return false;
-+    sel = 0;
-+    for (int i = nf; i-- > 0;) {                             // the medium with the update file is the first choice
-+        const char *n = med[fit[i]].v.name;
-+        const size_t l = strlen(n);
-+        if (bundle_dir[0] && !strncasecmp(bundle_dir + 1, n, l) && (bundle_dir[1 + l] == '/' || !bundle_dir[1 + l])) {
-+            sel = i;
-         }
--        strcpy(backup_dir, cores);
--        strcpy(backup_name, bname);
--        console_print(screen, C_OK "Backup %s\n  CRC32 %08X  CHK %08X\n" C_NORM, bname, bs.crc, bs.chk);
-     }
--    core_folders = 0;                                         // T240 P3: core folders made or found, and the ones that could not be made
--    core_folders_failed = 0;
--    if (have_cor) {
--        char file[40];
 +    st_on[ST_MEDIUM] = nf > 1;
 +    st_on[ST_SETTINGS] = true;
 +    st_on[ST_POWER] = su.have_cor;
 +    st_on[ST_CORES] = st_on[ST_COPY] = su.files > 0;
 +    st_on[ST_READY] = st_on[ST_SAVE] = st_on[ST_FLASH] = st_on[ST_DONE] = true;
++    back_on = true;
++    // F1: the question before this one that was asked; on the first one it leaves, like RUN/STOP
++#define GO_BACK(from) do { \
++        if (from > ST_POWER && st_on[ST_POWER]) goto ask_power; \
++        if (from > ST_SETTINGS && st_on[ST_SETTINGS]) goto ask_settings; \
++        if (from > ST_MEDIUM && st_on[ST_MEDIUM]) goto ask_medium; \
++        back_on = false; \
++        return false; \
++    } while (0)
++ask_medium:
 +    if (nf > 1) {
 +        static char label[8][16], drive[8][24], free_text[8][24];
 +        static answer ans[8];
@@ -2261,10 +2268,12 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +            per[i] = text[i];
 +        }
 +        go_step(ST_MEDIUM);
-+        sel = ask(PG_WHITE, TX_H_MEDIUM, ans, nf, sel, NULL, 6, per);
-+        if (sel < 0) {
++        const int r = ask(PG_WHITE, TX_H_MEDIUM, ans, nf, sel, NULL, 6, per);
++        if (r < 0) {
++            back_on = false;
 +            return false;
 +        }
++        sel = r;
 +    }
 +    su.v = med[fit[sel]].v;
 +    su.sd = !strncasecmp(su.v.name, "sd", 2);
@@ -2299,16 +2308,22 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +    };
 +
 +    // 2 the settings: a medium without a serial number cannot be named by the pointer, so there is one answer then
-+    if (!su.v.serial) {
-+        st_on[ST_SETTINGS] = false;
-+    } else {
++    st_on[ST_SETTINGS] = su.v.serial != 0;
++    su.settings_in_mc = false;
++ask_settings:
++    if (st_on[ST_SETTINGS]) {
 +        const answer ans[2] = { { TX_SET_FOLDER, NULL, medium_name }, { TX_SET_FLASH, NULL, TX_SET_MACHINE } };
 +        grey(TX_SETTINGS, 6);
 +        go_step(ST_SETTINGS);
-+        const int r = ask(PG_WHITE, TX_H_SETTINGS, ans, 2, 0, text, 6);
++        const int r = ask(PG_WHITE, TX_H_SETTINGS, ans, 2, r_set, text, 6);
++        if (r == ASK_BACK) {
++            GO_BACK(ST_SETTINGS);
++        }
 +        if (r < 0) {
++            back_on = false;
 +            return false;
 +        }
++        r_set = r;
 +        su.settings_in_mc = r == 0;
 +    }
 +
@@ -2317,18 +2332,25 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +    static char menu_name[40], old_name[24];
 +    snprintf(menu_name, sizeof(menu_name), "%s", page_title);
 +    snprintf(old_name, sizeof(old_name), "%s", su.have_cor ? cplan.name : "");
++ask_power:
 +    if (su.have_cor) {
 +        const answer ans[2] = { { TX_POWER_OLD, NULL, old_name }, { TX_POWER_MENU, NULL, menu_name } };
 +        grey(TX_POWER, 6);
 +        go_step(ST_POWER);
-+        const int r = ask(PG_WHITE, TX_H_POWER, ans, 2, 0, text, 6);
++        const int r = ask(PG_WHITE, TX_H_POWER, ans, 2, r_power, text, 6);
++        if (r == ASK_BACK) {
++            GO_BACK(ST_POWER);
++        }
 +        if (r < 0) {
++            back_on = false;
 +            return false;
 +        }
++        r_power = r;
 +        su.boot_menu = r == 1;
 +    }
 +
 +    // 4 the cores beside the update file
++ask_cores:
 +    char what[32] = "", size[16];
 +    size_text(size, sizeof(size), bytes + 999999);
 +    if (su.cores && apps) {
@@ -2345,9 +2367,15 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +            size_text(need, sizeof(need), bytes + 999999);
 +            snprintf(a, sizeof(a), "%d %s%s found: %s, but", n, su.cores ? "core" : "app", n == 1 ? "" : "s", need);
 +            snprintf(b, sizeof(b), "%s has no room for that.", su.root);
-+            if (go_on_or_cancel(TX_H_CORES_PAGE, a, b, n == 1 ? "Go on without it?" : "Go on without them?") != 1) {
++            const int r = go_on_or_cancel(TX_H_CORES_PAGE, a, b, n == 1 ? "Go on without it?" : "Go on without them?");
++            if (r == ASK_BACK) {
++                GO_BACK(ST_CORES);
++            }
++            if (r != 1) {
++                back_on = false;
 +                return false;
 +            }
++            su.copy = false;                                   // it may have been "yes" for another medium
 +        } else {
 +            static char names[2][40], other[40];
 +            core_names(names);
@@ -2364,16 +2392,26 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +                snprintf(brief, sizeof(brief), "%d, %s", k, size);
 +            }
 +            const answer ans[2] = { { TX_YES_ALL, NULL, brief }, { TX_NO, NULL, TX_GET_LATER } };
-+            const int r = ask(PG_WHITE, TX_H_CORES, ans, 2, 0, t, 8);
++            const int r = ask(PG_WHITE, TX_H_CORES, ans, 2, r_cores, t, 8);
++            if (r == ASK_BACK) {
++                GO_BACK(ST_CORES);
++            }
 +            if (r < 0) {
++                back_on = false;
 +                return false;
 +            }
++            r_cores = r;
 +            su.copy = r == 0;
 +        }
 +        st_on[ST_COPY] = su.copy;
 +    } else if (core_wrong_alone) {
 +        snprintf(b, sizeof(b), "another board. This is an %s.", rg->name);
-+        if (go_on_or_cancel(TX_H_CORES_PAGE, "All cores with this file are for", b, "Go on without them?") != 1) {
++        const int r = go_on_or_cancel(TX_H_CORES_PAGE, "All cores with this file are for", b, "Go on without them?");
++        if (r == ASK_BACK) {
++            GO_BACK(ST_CORES);
++        }
++        if (r != 1) {
++            back_on = false;
 +            return false;
 +        }
 +    }
@@ -2392,9 +2430,20 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +    pg_text(9, PG_YELLOW, TX_WARRANTY_2);
 +    pg_foot(NULL, fpga_name());
 +    static const char *const ans[2] = { TX_CANCEL, TX_INSTALL };
-+    if (ask_buttons(ans) != 1) {
-+        return false;
++    const int go = ask_buttons(ans);
++    if (go == ASK_BACK) {
++        if (su.files || core_wrong_alone) {
++            goto ask_cores;
++        }
++        GO_BACK(ST_CORES);
 +    }
++    back_on = false;
++    if (go != 1) {
+         return false;
+     }
+-    console_print(screen, "Cores folder " C_HI "%s" C_NORM "\n", cores);
+-    {   // the raw backup and the restore bundle go into the same folder (T135 D8a), then the .cor made from the same flash
++#undef GO_BACK
 +
 +    wk_done = wk_end = wk_total = 0;
 +    su.save_work = 2ull * BACKUP_TOTAL + (plan.ok ? 2ull * plan.total : 0) + (su.have_cor ? 2ull * cplan.total : 0);
@@ -2425,7 +2474,6 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +    items_draw();
 +    pg_text(7, PG_GREY, TX_READ_BACK_1);
 +    pg_text(8, PG_GREY, TX_READ_BACK_2);
-+    pg_text(10, PG_GREY, TX_NOT_YET);
 +    pg_foot(TX_FOOT_CANCEL, NULL);
 +}
 +
@@ -2442,8 +2490,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +    }
 +    char file[40] = "";
 +    if (su.have_cor) {
-         snprintf(file, sizeof(file), "%s.cor", cplan.stem);
--        console_print(screen, "Writing %s\n", file);
++        snprintf(file, sizeof(file), "%s.cor", cplan.stem);
 +    }
 +    cancel_asked = false;
 +    ButtonLatch latch;
@@ -2464,7 +2511,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +    pg_text(5, PG_WHITE, su.have_cor ? file : "the whole flash, as TRXBK files");
 +    pg_text(7, PG_GREY, su.have_cor ? TX_COR_1 : TX_CFW_1);
 +    pg_text(8, PG_GREY, su.have_cor ? TX_COR_2 : TX_CFW_2);
-+    pg_text(10, PG_GREY, TX_NOT_YET);
++    pg_text(9, PG_GREY, su.have_cor ? TX_COR_3 : "");
 +    pg_foot(TX_FOOT_CANCEL, NULL);
 +    work_phase(su.save_work);
 +    say_nothing();
@@ -2473,18 +2520,25 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +        refuse("The folder cannot be made:", last_line, "Is the medium write protected?");
 +    }
 +    {   // the raw backup and the restore bundle go into the cores folder (T135 D8a), then the .cor made from the same flash
-+        char bname[BK_NAME_LEN];
-+        backup_sums bs;
+         char bname[BK_NAME_LEN];
+         backup_sums bs;
 +        say_nothing();
-+        if (!backup_to(fl, cores, installed_axss, bname, &bs)) {
+         if (!backup_to(fl, cores, installed_axss, bname, &bs)) {
+-            user_interface->popup("The backup could not be written.\nNothing is written to the flash.", BUTTON_OK);
+-            return false;
 +            refuse("The backup could not be written.", last_line, "Try another card or stick.");
-+        }
-+        strcpy(backup_dir, cores);
-+        strcpy(backup_name, bname);
-+    }
+         }
+         strcpy(backup_dir, cores);
+         strcpy(backup_name, bname);
+-        console_print(screen, C_OK "Backup %s\n  CRC32 %08X  CHK %08X\n" C_NORM, bname, bs.crc, bs.chk);
+     }
 +    cancel_point("The backup stays on the medium.");
-+    core_folders = 0;                                         // T240 P3: core folders made or found, and the ones that could not be made
-+    core_folders_failed = 0;
+     core_folders = 0;                                         // T240 P3: core folders made or found, and the ones that could not be made
+     core_folders_failed = 0;
+-    if (have_cor) {
+-        char file[40];
+-        snprintf(file, sizeof(file), "%s.cor", cplan.stem);
+-        console_print(screen, "Writing %s\n", file);
 +    if (su.have_cor) {
 +        say_nothing();
          if (!segs_to(fl, cores, file, cor_segs, cplan.nseg, cplan.total)) {
@@ -2566,7 +2620,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
              continue;
          }
          if (bundle[i].is_app) {
-@@ -2455,60 +3275,41 @@
+@@ -2455,60 +3340,41 @@
          entry_name(cores, bundle[i], en, sizeof(en));
          cfg_add(en, cores, bundle[i].to, bundle[i].size);
      }
@@ -2649,7 +2703,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
  // ---- back to the menu the updater was started from ---------------------------------------------------------------------------------
  //
  // Run Update (filetype_u2p.cc) releases the launcher's user interface, quits the ESP32 and jumps into this image: the launcher is gone from
-@@ -2528,10 +3329,17 @@
+@@ -2528,10 +3394,17 @@
  #define TRX_MENU_OFFSET   0xFF8u                     // HANDOVER_MENU_OFFSET
  #define TRX_MENU_MAGIC    0x554E454Du                // HANDOVER_MENU_MAGIC "MENU"
  
@@ -2670,7 +2724,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
      wait_ms(1500);
      if (TRX_ICAP_ID_REG == 0x7A) {
          static const uint8_t seq[] = {
-@@ -2557,7 +3365,15 @@
+@@ -2557,7 +3430,15 @@
          wifi_command_init();
          int answer = wifi_machine_reboot();
  #ifdef TRX_EMU_TEST
@@ -2687,7 +2741,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
  #else
          (void)answer;
  #endif
-@@ -2567,47 +3383,6 @@
+@@ -2567,47 +3448,6 @@
      }
  }
  
@@ -2735,7 +2789,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
  // T135 B1: "ours" is a stamp in the bitstream AND the word TRX64 in the application in the flash (ourfw.h); a stamp alone is also what a
  // self-built firmware carries (GitHub issue #6, "1.1.1+pkrl"). The application record is {load, length, entry} at APP_ADDR, its data follows.
  static bool installed_app_marked(Flash *fl)
-@@ -2648,28 +3423,159 @@
+@@ -2648,28 +3488,159 @@
      screen->move_cursor(0, 2);
  }
  
@@ -2776,7 +2830,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +    const uint32_t load = get_le32(h), len = pad4(get_le32(h + 4)), entry = get_le32(h + 8);
 +    if (get_le32(h + 4) > OLD_APP_MAX - 12 || get_le32(h + 4) > APP_SLOT - 12 || !len || (load & 3) || (entry & 3) || load < 0x10000u || load + len > IMAGE_LOAD || entry < load || entry >= load + len) {
 +        return;                                                // no application record this can start
-+    }
+     }
 +    uint32_t crc = 0;
 +    for (uint32_t done = 0; done < len; done += CHUNK) {
 +        const uint32_t n = (len - done < CHUNK) ? len - done : CHUNK;
@@ -2792,10 +2846,13 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +#if TRX_RAM_MUTANT
 +    old_app[len / 8] ^= 1;
 +#endif
-+}
-+
+ }
+ 
+-// The first erase of a write did not take: the chip is write protected (T53 8.3 F2). Nothing written yet = back to the menu; else the flash holds a mix and stays on this screen.
+-static void stop_write_protected(uint32_t addr)
 +static bool old_app_whole(void)
-+{
+ {
+-    console_print(screen, C_BAD "\nThe erase at %06X did not take:\nthe flash is write protected.\n" C_NORM, (unsigned)addr);
 +    return old_fw.ok && crc_update(0, (const uint8_t *)old_app, old_fw.len) == old_fw.crc;
 +}
 +
@@ -2827,21 +2884,18 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +        volatile uint32_t *m = (volatile uint32_t *)(TRX_HANDOVER_PAGE + TRX_MENU_OFFSET);
 +        m[0] = TRX_MENU_MAGIC;
 +        m[1] = ~TRX_MENU_MAGIC;
-     }
++    }
 +    esp32.EnableRunMode();                                     // the ESP32 as a firmware finds it after power-on; Run Update had quit it
 +    vTaskDelay(200);
 +    C64::getMachine()->release_ownership();
 +    ioWrite8(ITU_IRQ_GLOBAL, 0);
 +    portDISABLE_INTERRUPTS();
 +    old_app_jump((void *)old_fw.load, old_app, old_fw.len, old_fw.entry);
- }
- 
--// The first erase of a write did not take: the chip is write protected (T53 8.3 F2). Nothing written yet = back to the menu; else the flash holds a mix and stays on this screen.
--static void stop_write_protected(uint32_t addr)
++}
++
 +// A step of the flash failed three times. ours: the flash held a MultiCore, whose way back is this file or the backup, not a vendor's update file. Returns when the person wants it tried again.
 +static void flash_failed(const char *what, bool ours)
- {
--    console_print(screen, C_BAD "\nThe erase at %06X did not take:\nthe flash is write protected.\n" C_NORM, (unsigned)addr);
++{
 +    char head[40], t[48], w[40];
      if (!flash_touched) {
 -        return_to_menu("The firmware in the flash is unchanged.");
@@ -2907,15 +2961,15 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
  // The title row is drawn by UserInterface::set_screen_title, centred by the length of the string it was given. A string with colour
  // codes counts them as columns (they take none), so the coloured title sat two columns left of the centre; the plain string is centred
  // exactly and the same text is drawn over it in the updater's colour (the orange nothing of Gideon's or Commodore's updaters uses).
-@@ -2680,26 +3586,10 @@
+@@ -2680,24 +3651,8 @@
      int w = screen->get_size_x();
      int pad = (w - (int)strlen(UPDATER_TITLE)) / 2;
      screen->move_cursor(pad < 0 ? 0 : pad, 0);
 -    console_print(screen, C_TITLE UPDATER_TITLE C_NORM);
 +    say(C_TITLE UPDATER_TITLE C_NORM);
      screen->move_cursor(0, 2);
- }
- 
+-}
+-
 -// One header line, centred on the screen's width, in the given colour. The text holds no escape codes, so its length is its width;
 -// spaces are added by hand (the firmware printf has no "%*s").
 -static void header_line(const char *colour, const char *text)
@@ -2930,12 +2984,10 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 -    memset(sp, ' ', pad);
 -    sp[pad] = 0;
 -    console_print(screen, "%s%s%s\n", colour, sp, text);
--}
--
+ }
+ 
  // ---- T53 section 8: the test install ------------------------------------------------------------------------------------------------
- //
- // "Test install" shows what the machine and the package are, lists what "Install" would write, and backs up the whole flash (16 MiB) to a USB stick or SD card, reads the file back from the
-@@ -2783,7 +3673,7 @@
+@@ -2783,7 +3738,7 @@
  
  static void region_line(const char *what, uint32_t from, uint32_t len)
  {
@@ -2944,7 +2996,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
      RPT("would write %s %06X-%06X (%u bytes)\n", what, from, from + (len ? len - 1 : 0), (unsigned)len);
  }
  
-@@ -2806,7 +3696,7 @@
+@@ -2806,7 +3761,7 @@
      }
      nr--;
      if (fres != FR_OK) {
@@ -2953,7 +3005,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          return false;
      }
      backup_sums b = { 0, 0 };
-@@ -2820,7 +3710,7 @@
+@@ -2820,7 +3775,7 @@
  #endif
          ok = file_put(f, io_buf, CHUNK, &b);
          if (((done >> 12) & 255) == 0) {
@@ -2962,7 +3014,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          }
      }
      if (ok && f->sync() != FR_OK) {
-@@ -2838,7 +3728,7 @@
+@@ -2838,7 +3793,7 @@
                  fl->read_linear_addr((int)done, (int)CHUNK, io_buf);
                  ok = (f->read(cmp_buf, CHUNK, &got) == FR_OK) && got == CHUNK && !memcmp(io_buf, cmp_buf, CHUNK);
                  if (((done >> 12) & 255) == 0) {
@@ -2971,7 +3023,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
                  }
              }
              fm->fclose(f);
-@@ -2990,7 +3880,7 @@
+@@ -2990,7 +3945,7 @@
      uint8_t sr1 = 0, sr2 = 0;
      uint32_t pf = 0, pt = 0;
      if (!flash_status(fl, &sr1, &sr2)) {
@@ -2980,7 +3032,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          if (report) {
              RPT("flash protection: not read (chip is no W25Q128)\n");
          }
-@@ -2998,13 +3888,13 @@
+@@ -2998,13 +3953,13 @@
      }
      w25q_protected(sr1, sr2, &pf, &pt);
      if (pf == pt) {
@@ -2996,7 +3048,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
      if (report) {
          RPT("flash protection: %06X-%06X\n", (unsigned)pf, (unsigned)(pt - 1));
      }
-@@ -3012,7 +3902,7 @@
+@@ -3012,7 +3967,7 @@
      int n = install_regions(r);
      for (int i = 0; i < n; i++) {
          if (r[i].from < pt && pf < r[i].to) {
@@ -3005,7 +3057,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
              if (report) {
                  RPT("the %s (%06X-%06X) lies in the protected range\n", r[i].what, (unsigned)r[i].from, (unsigned)(r[i].to - 1));
              }
-@@ -3032,17 +3922,17 @@
+@@ -3032,17 +3987,17 @@
      flash_ro = true;
      bk_date_init();
      clear_log();
@@ -3026,7 +3078,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
      if (!chip) {
          failed = 2;
          goto result;
-@@ -3058,7 +3948,7 @@
+@@ -3058,7 +4013,7 @@
          fl->read_linear_addr((int)BITSTREAM_ADDR, sizeof(h), h);
          char kind[48], what[40];
          bool have_hdr = bit_field(h, sizeof(h), 'a', fld, sizeof(fld));
@@ -3035,7 +3087,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          RPT("installed bitstream part %s idcode %08X\n", have_id ? part_name(id) : "none found", (unsigned)(id & TRX_IDCODE_MASK));
          if (have_hdr) {
              char dt[24];
-@@ -3069,7 +3959,7 @@
+@@ -3069,7 +4024,7 @@
              snprintf(kind, sizeof(kind), have_id ? "raw image (no .bit header)" : "nothing to read");
              RPT("installed bitstream has no .bit header\n");
          }
@@ -3044,7 +3096,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          if (have_stamp) {
              snprintf(what, sizeof(what), "stamp %08X", (unsigned)stamp);
              RPT("installed stamp %08X\n", (unsigned)stamp);
-@@ -3079,18 +3969,18 @@
+@@ -3079,18 +4034,18 @@
          }
          if (rg->type == 3 && have_id && same_part(id, rg->idcode)) {
              bool is121 = is_com121(fl);
@@ -3067,7 +3119,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          uint32_t bl = bit_flash_len();
          region_line("bitstream  ", BITSTREAM_ADDR, bl);
          bool fit = (bl <= BITSTREAM_SLOT) && (man->app_len <= APP_SLOT) && (APP_ADDR + APP_SLOT <= BACKUP_LOW_LEN);
-@@ -3101,14 +3991,14 @@
+@@ -3101,14 +4056,14 @@
          }
          region_line("application", APP_ADDR, man->app_len);
          if (!fit) {
@@ -3084,7 +3136,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          uint32_t need = FLASH_TOTAL + 0x10000;
          char msg[80];
          snprintf(msg, sizeof(msg), "No USB/SD with %d.%d MB free.\nInsert one. Retry?", (int)(need / 1000000), (int)((need / 100000) % 10));
-@@ -3121,14 +4011,14 @@
+@@ -3121,14 +4076,14 @@
                  place pl[8];
                  int n = list_places(need, pl, 8);
                  for (int c = 0; c < n && !done; c++) {
@@ -3101,7 +3153,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
                      }
                  }
                  if (tried) {                                         // a medium was there and the copy failed: no ten tries of 16 MB, ask
-@@ -3140,13 +4030,13 @@
+@@ -3140,13 +4095,13 @@
                  }
              }
              if (!done && user_interface->popup(msg, BUTTON_YES | BUTTON_NO) != BUTTON_YES) {
@@ -3117,7 +3169,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          RPT("backup %s %u bytes, CRC32 %08X CHK %08X, read back from the medium and equal to the flash\n", name, (unsigned)FLASH_TOTAL, (unsigned)sums.crc, (unsigned)sums.chk);
          snprintf(backup_dir, sizeof(backup_dir), "%s", where);
          snprintf(backup_name, sizeof(backup_name), "%s", name);
-@@ -3173,7 +4063,7 @@
+@@ -3173,7 +4128,7 @@
      RPT("flash writes refused: %d\nresult %s", ro_hits, pass ? "PASS\n" : "FAIL\n");
      if (!pass) {
          RPT("step %d failed\n", failed);
@@ -3126,7 +3178,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
      }
      {   // the report next to the backup; after an early failure on any medium with room for it
          char rname[BK_NAME_LEN], where[48];
-@@ -3204,20 +4094,20 @@
+@@ -3204,20 +4159,20 @@
              }
          }
          if (pass) {
@@ -3152,7 +3204,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          wait_return();
      }
      return pass;
-@@ -3231,8 +4121,8 @@
+@@ -3231,8 +4186,8 @@
      bool passed = false;
      for (;;) {
          clear_log();
@@ -3163,7 +3215,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
          int r = user_interface->popup(passed ? "Test install passed.\nInstall is open." : "Install is locked.\nRun Test install first.", 3, names, keys);
          if (r == 1) {
              passed = test_install(fl);
-@@ -3242,261 +4132,446 @@
+@@ -3242,261 +4197,448 @@
              }
              user_interface->popup("Install is locked.\nTest install has not passed yet.", BUTTON_OK);
          } else {
@@ -3541,8 +3593,8 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +}
  
 -off:
-+// The last page. warn: up to two rows of what is not complete ("" = none), in place of the two rows about switching off; then up to four rows of what the next power-on brings.
-+// The machine switches off, later when there is a warning to read. "Installed" sends a rainbow through the logo (D19).
++// The last page. warn: up to two rows of what is not complete ("" = none), in place of the row about the restart; then up to four rows of what the next power-on brings.
++// The machine restarts through the ESP32 (a power cycle), later when there is a warning to read. "Installed" sends a rainbow through the logo (D19).
 +static void done_page(const char *head, const char *warn1, const char *warn2, const line *t, int n) __attribute__((noreturn));
 +static void done_page(const char *head, const char *warn1, const char *warn2, const line *t, int n)
 +{
@@ -3553,10 +3605,13 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +    snprintf(item[IT_FLASH].value, sizeof(item[IT_FLASH].value), "%s", TX_VERIFIED);
 +    pg_head(PG_WHITE, head);
 +    items_draw();
-+    pg_text(4, warn1[0] ? PG_YELLOW : PG_GREY, warn1[0] ? warn1 : TX_OFF_1);
-+    pg_text(5, warn1[0] ? PG_YELLOW : PG_GREY, warn1[0] ? warn2 : TX_OFF_2);
++    pg_text(4, warn1[0] ? PG_YELLOW : PG_GREY, warn1[0] ? warn1 : TX_REBOOTS);
++    if (warn1[0]) {
++        pg_text(5, PG_YELLOW, warn2);
++    }
++    const int row = warn1[0] ? 7 : 6;
 +    for (int i = 0; i < n; i++) {
-+        pg_text(7 + i, t[i].color, t[i].text);
++        pg_text(row + i, t[i].color, t[i].text);
 +    }
      esp32.EnableRunMode();
      vTaskDelay(200);
@@ -3575,7 +3630,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +        }
 +    }
 +    pg_text(11, PG_GREY, TX_OFF_NOW);
-+    wifi_machine_off();
++    wifi_machine_reboot();
 +    for (;;) {
 +        vTaskDelay(200);
 +    }
@@ -3666,7 +3721,6 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +        go_step(ST_SAVE);
 +        pg_head(PG_WHITE, TX_H_SAVING);
 +        items_draw();
-+        pg_text(10, PG_GREY, TX_NOT_YET);
 +        pg_foot(TX_FOOT_CANCEL, NULL);
 +        work_phase(save);
 +        backup_sums sums;

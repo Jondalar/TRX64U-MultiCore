@@ -6,6 +6,7 @@
 #define TX_TITLE        "MultiCore"                 // followed by the version of the package
 #define TX_TITLE_REST   "Restore"
 #define TX_FOOT         "CRSR select   RETURN next"
+#define TX_FOOT_BACK    "CRSR select   RETURN next   F1 back"
 #define TX_FOOT_CANCEL  "MENU button cancels"
 
 // 1: where to install
@@ -13,15 +14,15 @@
 #define TX_SD_CARD      "SD card"
 #define TX_USB_STICK    "USB stick"
 #define TX_FREE         " free"
-static const char *const TX_MEDIUM_NEW[6] = { "A folder MultiCore is made on it,", "for cores, their ROMs and saves.", "", "The backup of your firmware goes to", "the same medium. Your own files on", "it are not touched." };
-static const char *const TX_MEDIUM_OLD[6] = { "Its folder cores stays in use,", "for cores, their ROMs and saves.", "", "The backup of your firmware goes to", "the same medium. Your own files on", "it are not touched." };
+static const char *const TX_MEDIUM_NEW[6] = { "Select a device/partition MultiCore", "will be installed to.", "", "Host, cores, configuration, roms", "and saves all go there. Existing", "files are not touched." };
+static const char *const TX_MEDIUM_OLD[6] = { "Its folder cores stays in use.", "", "Host, cores, configuration, roms", "and saves all go there. Existing", "files are not touched.", "" };
 
 // 2: the settings
 #define TX_H_SETTINGS   "Where to keep settings?"
 #define TX_SET_FOLDER   "MultiCore folder"
-#define TX_SET_FLASH    "Flash"
-#define TX_SET_MACHINE  "in the machine"
-static const char *const TX_SETTINGS[6] = { "In the folder they move with the", "medium and spare the flash chip.", "", "These are MultiCore's settings.", "Those of your firmware stay as they", "are, and the backup has them too." };
+#define TX_SET_FLASH    "Flashdrive"
+#define TX_SET_MACHINE  "/Flash/trx"
+static const char *const TX_SETTINGS[6] = { "Choose MultiCore folder to reduce", "writes to the flash chip.", "", "These are MultiCore's settings.", "Those of your firmware stay as they", "are (a backup will be made also)" };
 
 // 3: power-on
 #define TX_H_POWER      "What starts at power-on?"
@@ -38,7 +39,7 @@ static const char *const TX_POWER[6] = { "With the old firmware the machine", "s
 #define TX_MORE         "%d more"
 #define TX_OTHER_FPGA   "Not copied, for another FPGA: %d"
 #define TX_F5_1         "F5 in the boot menu loads cores"
-#define TX_F5_2         "from the net later."
+#define TX_F5_2         "via the MultiCore registry."
 
 // 5: the summary
 #define TX_H_READY      "Ready to install"
@@ -50,8 +51,8 @@ static const char *const TX_POWER[6] = { "With the old firmware the machine", "s
 #define TX_BACKUP       "Backup"
 #define TX_BACKUP_ALL   "firmware and settings"
 #define TX_KEEP_FILE    "Keep your old update file at hand."
-#define TX_WARRANTY_1   "This writes the flash. The warranty"
-#define TX_WARRANTY_2   "of Gideon and Commodore ends."
+#define TX_WARRANTY_1   "This writes the flash and possibly"
+#define TX_WARRANTY_2   "ends the warranty of your device!"
 #define TX_CANCEL       "Cancel"
 #define TX_INSTALL      "Install"
 #define TX_RESTORE      "Restore"
@@ -69,11 +70,11 @@ static const char *const TX_POWER[6] = { "With the old firmware the machine", "s
 #define TX_CHECKING     "checking"
 #define TX_WAITING      "waiting"
 #define TX_TO           "To %s:"
-#define TX_COR_1        "Start it from the boot menu, or"
-#define TX_COR_2        "restore it there with R."
+#define TX_COR_1        "Start your current system via boot"
+#define TX_COR_2        "menu. Press R in Filebrowser (F3)"
+#define TX_COR_3        "to recover."
 #define TX_CFW_1        "Its .CFW file restores it:"
 #define TX_CFW_2        "pick it and Run Update."
-#define TX_NOT_YET      "The flash is not written yet."
 #define TX_NOW          "Now: %s"
 #define TX_READ_BACK_1  "Every file is read back and"
 #define TX_READ_BACK_2  "compared."
@@ -88,8 +89,7 @@ static const char *const TX_POWER[6] = { "With the old firmware the machine", "s
 #define TX_H_INSTALLED  "Installed"
 #define TX_H_UPDATED    "Updated"
 #define TX_H_RESTORED   "Restored"
-#define TX_OFF_1        "The machine switches off by itself."
-#define TX_OFF_2        "Then switch it on again."
+#define TX_REBOOTS      "The machine reboots itself now."
 #define TX_STARTS       "It starts %s."
 #define TX_STARTS_OLD   "It starts your old firmware."
 #define TX_HOLD         "Hold C= for the boot menu."
@@ -99,8 +99,8 @@ static const char *const TX_POWER[6] = { "With the old firmware the machine", "s
 #define TX_WAY_BACK     "Way back: R on the backup, in F3."
 #define TX_WAY_BACK_CFW "Way back: the backup's .CFW file."
 #define TX_STARTS_FW    "It starts the firmware of"
-#define TX_OFF_IN       "Switching off in %d s."
-#define TX_OFF_NOW      "Switching off.."
+#define TX_OFF_IN       "Rebooting in %d s."
+#define TX_OFF_NOW      "Rebooting.."
 
 // the pages that have no drawing
 #define TX_H_WAIT       "One moment"

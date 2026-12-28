@@ -173,7 +173,7 @@ def page(text, keys="", pic="", ms=300000):
     return 'expect-c64 "%s" %d\nwait 600\n' % (text, ms) + (png(pic) if pic else "") + keys
 
 
-RET, RIGHT, DOWN, UP = "key return\n", "key right\nwait 250\n", "key down\nwait 250\n", "key up\nwait 250\n"
+RET, F1, RIGHT, DOWN, UP = "key return\n", "key f1\n", "key right\nwait 250\n", "key down\nwait 250\n", "key up\nwait 250\n"
 
 
 def pages(medium=None, settings="", power="", cores="", pic=True, go=RIGHT + RET):
@@ -215,7 +215,7 @@ def s1_default():
     sd, usb = use(r, A.sd, "sd"), use(r, A.usb, "usb")
     names = os.listdir(os.path.join(A.w, "d_usb"))
     frames = "".join("wait 1200\npng @D@/f%03d.png\nc64screen\n" % i for i in range(A.frames))
-    fa = r.emu(nav(3, names, UPD) + pages(medium="") + frames + page("Installed", "", "9_installed") + 'expect-c64 "Switching off" 30000\n', A.flash, sd=sd, usb=[usb])
+    fa = r.emu(nav(3, names, UPD) + pages(medium="") + frames + page("Installed", "", "9_installed") + 'expect-c64 "Rebooting" 30000\n', A.flash, sd=sd, usb=[usb])
     r.check("installed", "--bit", A.pkg + "/c64_basic.bit", "--app", A.pkg + "/hostapp.app", "--medium", usb, "--medium", sd, "--cores-src", A.src, "--cores", ",".join(n + ".cor" for n in NAMES), "--settings", "multicore")
     f = Fat(open(fa, "rb").read()[0x400000:0xFE8000])
     e = f.find("trx/registry.u2a")
@@ -262,10 +262,11 @@ def host(r, flash, sd, usb, held=False):
 
 
 def s3_other():
-    r = Run("s3_other", "S3: the other medium, the settings in the MultiCore folder, the boot menu at power-on, no cores")
+    r = Run("s3_other", "S3: F1 back through all the questions, then the other medium, the settings in the MultiCore folder, the boot menu at power-on, no cores")
     sd, usb = use(r, A.sd, "sd"), use(r, A.usb, "usb")
     names = os.listdir(os.path.join(A.w, "d_usb"))
-    fa = r.emu(nav(3, names, UPD) + pages(medium=UP, power=DOWN, cores=DOWN) + page("Installed", "", "9_installed"), A.flash, sd=sd, usb=[usb])
+    fa = r.emu(nav(3, names, UPD) + page("Where to install?", RET) + page("Where to keep settings?", RET) + page("What starts at power-on?", RET) + page("Copy the cores?", F1) +
+               page("What starts at power-on?", F1) + page("Where to keep settings?", F1) + pages(medium=UP, power=DOWN, cores=DOWN) + page("Installed", "", "9_installed"), A.flash, sd=sd, usb=[usb])
     r.check("installed", "--bit", A.pkg + "/c64_basic.bit", "--app", A.pkg + "/hostapp.app", "--medium", sd, "--medium", usb, "--cores-src", A.src, "--cores", "", "--settings", "multicore", "--direct", "0")
     f = Fat(open(fa, "rb").read()[0x400000:0xFE8000])
     r.ok(f.find("trx/registry.u2a"), "the registry app is on the flash drive although no cores are copied")

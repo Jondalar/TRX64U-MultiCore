@@ -61,20 +61,20 @@ int main()
 
     pg_step(1, 9); pg_bar(1, 35); pg_head(PG_WHITE, TX_H_MEDIUM);
     pg_answer(0, "SD card", "/SD", "3.2 GB free", false); pg_answer(1, "SanDisk Ultra", "/USB0", "7.9 GB free", true); pg_answer(2, "Kingston DT", "/USB1", "58 GB free", false);
-    texts(TX_MEDIUM_NEW, 6, 4); pg_foot(TX_FOOT, "XC7A50T"); page("1 where to install");
+    texts(TX_MEDIUM_NEW, 6, 4); pg_foot(TX_FOOT_BACK, NULL); page("1 where to install");
 
     pg_step(2, 9); pg_bar(2, 35); pg_head(PG_WHITE, TX_H_SETTINGS);
     pg_answer(0, TX_SET_FOLDER, NULL, "SanDisk Ultra", true); pg_answer(1, TX_SET_FLASH, NULL, TX_SET_MACHINE, false);
-    texts(TX_SETTINGS, 6, 3); pg_foot(TX_FOOT, "XC7A50T"); page("2 settings");
+    texts(TX_SETTINGS, 6, 3); pg_foot(TX_FOOT_BACK, NULL); page("2 settings");
 
     pg_step(3, 9); pg_bar(3, 35); pg_head(PG_WHITE, TX_H_POWER);
     pg_answer(0, TX_POWER_OLD, NULL, "Commodore 1.2.1", true); pg_answer(1, TX_POWER_MENU, NULL, "MultiCore 0.4.0", false);
-    texts(TX_POWER, 6, 3); pg_foot(TX_FOOT, "XC7A50T"); page("3 power-on");
+    texts(TX_POWER, 6, 3); pg_foot(TX_FOOT_BACK, NULL); page("3 power-on");
 
     pg_step(4, 9); pg_bar(4, 35); pg_head(PG_WHITE, TX_H_CORES);
     pg_answer(0, TX_YES_ALL, NULL, "22 cores, 77 MB", true); pg_answer(1, TX_NO, NULL, TX_GET_LATER, false);
     pg_text(3, PG_GREY, TX_FOUND); pg_text(4, PG_WHITE, "C128, C264, VIC-20, PET, Amiga,"); pg_text(5, PG_WHITE, "Amiga 1200, Atari 800, 15 more");
-    pg_text(7, PG_GREY, "Not copied, for another FPGA: 2"); pg_text(9, PG_GREY, TX_F5_1); pg_text(10, PG_GREY, TX_F5_2); pg_foot(TX_FOOT, "XC7A50T"); page("4 cores");
+    pg_text(7, PG_GREY, "Not copied, for another FPGA: 2"); pg_text(9, PG_GREY, TX_F5_1); pg_text(10, PG_GREY, TX_F5_2); pg_foot(TX_FOOT_BACK, NULL); page("4 cores");
 
     pg_step(5, 9); pg_bar(5, 35); pg_head(PG_WHITE, TX_H_READY);
     pg_field(0, TX_MEDIUM, "SanDisk Ultra (/USB0)"); pg_field(1, TX_SETTINGS_L, TX_SET_FOLDER); pg_field(2, TX_POWERON, "Commodore 1.2.1"); pg_field(3, TX_CORES, "22 cores, 77 MB");
@@ -84,12 +84,12 @@ int main()
 
     pg_step(6, 9); pg_bar(14, 35); pg_head(PG_WHITE, TX_H_SAVING);
     pg_item(0, PG_NOW, TX_I_BACKUP, "2.1 / 4.2 MB"); pg_item(1, PG_WAIT, TX_I_COPY, "22 files"); pg_item(2, PG_WAIT, TX_I_FLASH, "4.4 MB");
-    pg_text(4, PG_GREY, "To /USB0/MultiCore/cores:"); pg_text(5, PG_WHITE, "commodore-121.cor"); pg_text(7, PG_GREY, TX_COR_1); pg_text(8, PG_GREY, TX_COR_2); pg_text(10, PG_GREY, TX_NOT_YET);
+    pg_text(4, PG_GREY, "To /USB0/MultiCore/cores:"); pg_text(5, PG_WHITE, "commodore-121.cor"); pg_text(7, PG_GREY, TX_COR_1); pg_text(8, PG_GREY, TX_COR_2); pg_text(9, PG_GREY, TX_COR_3);
     pg_foot(TX_FOOT_CANCEL, NULL); page("6 saving");
 
     pg_step(7, 9); pg_bar(20, 35); pg_head(PG_WHITE, TX_H_COPYING);
     pg_item(0, PG_DONE, TX_I_BACKUP, TX_CHECKED); pg_item(1, PG_NOW, TX_I_COPY, "9 / 22"); pg_item(2, PG_WAIT, TX_I_FLASH, "4.4 MB");
-    pg_text(4, PG_WHITE, "Now: Commodore 128"); pg_text(5, PG_GREY, "c128.cor, 3.6 MB"); pg_text(7, PG_GREY, TX_READ_BACK_1); pg_text(8, PG_GREY, TX_READ_BACK_2); pg_text(10, PG_GREY, TX_NOT_YET);
+    pg_text(4, PG_WHITE, "Now: Commodore 128"); pg_text(5, PG_GREY, "c128.cor, 3.6 MB"); pg_text(7, PG_GREY, TX_READ_BACK_1); pg_text(8, PG_GREY, TX_READ_BACK_2);
     pg_foot(TX_FOOT_CANCEL, NULL); page("7 copying");
 
     pg_step(8, 9);
@@ -102,8 +102,8 @@ int main()
 
     pg_step(9, 9); pg_bar(1, 1); pg_head(PG_WHITE, TX_H_INSTALLED);
     pg_item(0, PG_DONE, TX_I_BACKUP, TX_CHECKED); pg_item(1, PG_DONE, TX_I_COPY, "22 / 22"); pg_item(2, PG_DONE, TX_I_FLASH, TX_VERIFIED);
-    pg_text(4, PG_GREY, TX_OFF_1); pg_text(5, PG_GREY, TX_OFF_2); pg_text(7, PG_GREY, "It starts Commodore 1.2.1."); pg_text(8, PG_WHITE, TX_HOLD); pg_text(10, PG_GREY, TX_WAY_BACK);
-    pg_text(11, PG_GREY, "Switching off in 5 s."); page("9 installed");
+    pg_text(4, PG_GREY, TX_REBOOTS); pg_text(6, PG_GREY, "It starts Commodore 1.2.1."); pg_text(7, PG_WHITE, TX_HOLD); pg_text(10, PG_GREY, TX_WAY_BACK);
+    pg_text(11, PG_GREY, "Rebooting in 5 s."); page("9 installed");
     pg_rainbow(0); pg_tick(900); page("9 installed, the rainbow");
 
     // the pages that have no drawing

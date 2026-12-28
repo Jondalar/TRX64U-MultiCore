@@ -100,6 +100,12 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
 
 ## §5 As built
 
+**D20 Alex's texts** (2026-12-28, translated: "I have revised the texts in the petmate file. Please adapt it"): the texts of the pages are the ones of the revised `T351-installer.petmate`. With them:
+- the last page says "The machine reboots itself now.": the installer sends the ESP32's restart command (a power cycle) after the five seconds, for the update and the restore too, where it switched off before;
+- "F1 back" stands in the hint of the questions, so it is built: the page before with the answer given there; on the first question it leaves like RUN/STOP; it works on the summary too, without a hint (as drawn).
+  The FPGA's name gave way to it on these pages and stands on the others;
+- the session's own changes to the words: "Press R in Filebrowser" (the key was missing) and "ends the warranty" (grammar). The page for a medium with an old folder `cores` keeps its first line, "Its folder cores stays in use."
+
 **State 2026-12-28:** D18 and D19 built (commits `dd582f842`, `b5d054c5b`). Built on GitHub (`tools/dev.sh update`, run 52296765617). One emulator round on run 52284490444's build; what it found was repaired (the menu button, B15)
 or was a fault of the test scripts, and only the scenarios concerned ran again, on the second build. Unit tests: run 52284488953 green (`test_regload` 54 checks, 0 failed).
 
@@ -199,7 +205,7 @@ Decisions of the session while building D18 and D19, not Alex's:
 - **B16** "MultiCore folder" is the preselected place of the settings, as drawn (before: the flash).
 - **B17** The FPGA type stands at the right of the hint row (B11's place, behind the version, is gone with the bar).
 - **B18** The parts on the flash page are listed in the order they are written: application, bitstream, recovery program (the mock-up has the recovery program first).
-- Not built: "F1 back" of the mock-up (a proposal, not decided).
+- "F1 back" of the mock-up: built with D20.
 
 ## §6 Drafts (2026-12-22; numbers made up; D8 not applied yet)
 

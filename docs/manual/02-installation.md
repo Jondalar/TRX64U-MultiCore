@@ -53,8 +53,8 @@ file for the other FPGA.
 | 2 | Open the file browser of the firmware that runs on the board. Select the `.ue2`. Pick **Run Update** | The installer starts |
 | 3 | Answer the questions: medium, settings, power on, cores (2.4.3). RETURN on every page is a safe choice | The summary shows what will be done |
 | 4 | Read the summary, select **Install** with the cursor key, press RETURN (2.4.4) | The installer saves the old firmware, copies the cores and writes the flash |
-| 5 | Wait for `Installed` | The board switches off |
-| 6 | Switch the power off and on | The old firmware starts, or the boot menu if you chose it (2.6) |
+| 5 | Wait for `Installed` | The board restarts by itself |
+| 6 | Wait for the start. Does the board not restart, switch it off and on | The old firmware starts, or the boot menu if you chose it (2.6) |
 | 7 | Hold **C=** at the next power-on | The boot menu of the host shows (chapter 3) |
 
 ## 2.3 Prepare the medium
@@ -114,7 +114,7 @@ Leave the medium in its place. If it is gone when the work starts, or another on
 
 ![The summary](img/installer-ready.png)
 
-*Figure 2-2. The summary. Installing ends the warranty of Gideon and Commodore.*
+*Figure 2-2. The summary. Installing possibly ends the warranty of your device.*
 
 2.4.5 The installer makes the folder `/MultiCore` on the medium with `cores` and, if you chose it for the settings, `trx`. If a folder `/cores` is already in the root of the medium and no `/MultiCore`, the installation stays in the root.
 
@@ -186,7 +186,7 @@ If the flash held MultiCore before, the page says `MultiCore starts from memory.
 
 **Try again** writes the part once more. If the old firmware (or MultiCore) cannot start from memory, the page says so, names the backup and offers only **Try again**: go on with chapter 14. Report the screen (15.4).
 
-2.5.3 At the end the installer shows **Installed** (or **Updated**, **Restored**), what the next power-on brings, and switches the board off after five seconds. If something is not complete, yellow lines say what (they change between yellow and white), and the page stays for 20 seconds. `The recovery program is missing.` (14.5): the board works; the MultiCore menu writes the program at its next start.
+2.5.3 At the end the installer shows **Installed** (or **Updated**, **Restored**), what the next power-on brings, and restarts the board after five seconds. If something is not complete, yellow lines say what (they change between yellow and white), and the page stays for 20 seconds. `The recovery program is missing.` (14.5): the board works; the MultiCore menu writes the program at its next start.
 
 ![Installed](img/installer-done.png)
 
@@ -196,9 +196,9 @@ If the flash held MultiCore before, the page says `MultiCore starts from memory.
 flow once (3.2.4). It looks for `host.cfg` where the settings pointer `/Flash/trx/settings.ptr` says the settings lie (8.19). When the medium of the settings is not in the machine, it writes nothing there and says `The card with the settings is gone.` (or `The stick ...`; `Two media could hold the settings.` for two with
 one serial number). The update itself is complete; only the update tour is lost.
 
-## 2.6 Power cycle
+## 2.6 The first start
 
-2.6.1 Switch the power off, wait a few seconds, then switch it on.
+2.6.1 The installer restarts the board. If the board stays dark or does not restart, switch the power off, wait a few seconds, then switch it on.
 
 2.6.2 The host starts. At this first start of a new installation the host menu comes up with the setup wizard (3.2.4); after an update of an installed
 host it comes up with the update flow once (2.5.3, 3.2.8). If you chose `Old firmware` on the page **Power On**, the boot behaviour is `Auto` and the default
