@@ -95,6 +95,8 @@ Nothing is out silently. Items the source core does not have and this spec leave
 - **D17 (Claude) SHIFT + digit on the C64 keyboard types what the C64's key says** (`"` on 2), like the other punctuation. The EXL's own signs of these keys: tap SHIFT, then the digit.
   e-grave and a-grave were missing in the table.
 - **S6:** `sim/type/run.sh` types on both keyboards against the person's ROMs and reads what the 7041 hands to the 7020: ALL PASS 12-27 (short, overlapping and long presses).
+- **0.1.1 built 12-28** (trx64-mc/exelvision f9240e8a, run 52197721949, bitstreams of run 52195207935): WNS 0.232 ns on the XC7A50T (72.9 % LUT), 0.433 ns on the XC7A100T (37.5 %). Test package for
+  Elrondo46 handed to Alex. Not on a board yet.
 - **D18 (Alex, 12-27, translated: "Yes please")** the public repository `trx64-mc/exelvision`, built on Hetzner. Version 0.1.1, SDK 0.9.0, both FPGA parts, no pre-release from a push.
 
 ---
