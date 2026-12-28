@@ -47,3 +47,10 @@ D2 to D8 are as built (2026-12-28), not yet confirmed by Alex.
   `host_core_flow_roms.cc`). The same in the SDK (branch `rom-sums`), with the section "Checksums of the known ROM dumps" in its readme for core authors.
 - S3, the released readers: `tests/hostapp/rom_sums_readers.py` (by hand: it needs the tags) compiles the record readers of v0.3.5 to v0.3.10 and this tree's, and reads a core with named ROMs and one with a ROM set, each
   packed with and without the field: 12 of 12 `PASS v0.3.x, ...: the .cor with sha1 reads as the one without`, 2 of 2 `PASS this tree, ...: reads both files, the sums of the one that has them`.
+- Units (dev run 52308286220, ok): `test_romimport: 80 checks, 0 failed` (S1, S2), `romchoice: 138 checks, 0 failed` (S2, S4), `test_bundle: 125 checks, 0 failed` (S3), `test_correc: all ok` (S3),
+  `test_descrec: 2747 checks, 0 failed`. After it one line of `romimport.cc` changed (the board's printf knows no `%.*`, found by lint): `test_romimport` again on the Mac, 80 checks, 0 failed.
+- S1, S2, the import in the emulator (`emu_host040.py --only=roms`, 480p, without the web page; released .cor files with a made-up record 11): `11 rows, 0 FAIL`. The list says
+  `basic-318006-01.bin (BASIC, 318006-01) from drawer/eprom 7.bin`; the three listed dumps lie in the cores' folders with the right contents, a KERNAL that is not listed was taken as before.
+- S4, S2, the core's menu in the emulator (`tests/ui/features_cores/romsums_vc20.feature` of the SDK, SDK run 52311286999 on `rom-sums`: `14 passed, 0 failed, 0 errors`): `KERNAL` shows `Auto (TEST-07 PAL)`, the list
+  `TEST-07 PAL  8K`, `TEST-06 NTSC  8K` and, for a file nobody lists, `8K`.
+- Not checked: the board; a Kickstart's version on the line `ROMs` in the emulator; a drop on the web page with listed dumps (it is the same import).
