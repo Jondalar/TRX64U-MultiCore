@@ -81,3 +81,39 @@ the slow speed grade; every core needs its own timing check. The C64 itself: the
 
 Feasible for about nine of the 20 cores beside the C64, with a new host port as the price. Cheapest first step, without a board: one trial synthesis of host plus VIC-20 on a GitHub runner; it
 replaces the estimate of section 2 by a number. First step on the board: pins and DDR2.
+
+## §7 What Gideon's source tree says about the board (2026-12-28)
+
+Read in our clone of `GideonZ/1541ultimate` (upstream fetched the same day). Asked by Alex (translated): "look what can be learned there about the board. I would assume that Gideon developed his U64
+design into the U64E2 and that it is nearly the same."
+
+| Topic | Finding | Where |
+|---|---|---|
+| Boards | 1.1, 1.2, 1.3 (Elite), 1.4 (standard or Elite), 2.0 to 2.2 (Elite), 2.5 (TI HDMI); five revision pins | `software/system/product.cc` |
+| Firmware core | One source tree for both, `U64 == 1` and `U64 == 2`; the register map of the C64 part is the same | `software/system/u64.h` |
+| CPU | Nios II is what ships; a RISC-V target of the firmware and of the boot loader for this board is in the tree (from 2022, still touched by build changes) | `target/u64/riscv/` |
+| DDR2 | CL3, burst 4, DQSn off; read clock found by stepping a PLL phase, 72 steps per turn; same register set as the Ultimate-II+, whose controller is open and has 8 data lines (`ddr2_ctrl_fast.vhd`, `mem_io.vhd`, Cyclone IV). So the U64 very likely has 8 lines too; not proven | `software/portable/*/ddr2_calibrator_u64.c` |
+| Flash | 8 MB; bitstream to 0x290000, app to 0x400000, flash drive to 0x7E8000, settings to 0x800000 | `software/io/flash/w25q_flash.cc` |
+| Configuration | Active Serial, one data line, EPCS64: the mode the remote update block needs; a full image takes about 0.2 s at 100 MHz | `target/u64/nios2/updater/u64.cof` |
+| Keyboard, joysticks, user port, SID sockets | Behind a Xilinx PLD with a byte bus; the source of an early version is there (2017) | `extender_u64.vhd`, `C64_PLD_*` in `u64.h` |
+| WiFi | ESP32 on a UART; no JTAG lines to the FPGA in its pin list (the U64E2's controller has them) | `software/wifi/raw_u64/main/pinout.h` |
+| Power off | A register of the FPGA (the U64E2 asks its ESP32) | `update_common.h` |
+| Video | 576p/480p; the HDMI clock is made in the FPGA (the U64E2 has a clock chip and does 1080p) | `hdmi_scan.cc`, `fpll.cc` |
+| Pins | None: no project file, constraints or top level for this FPGA, on any upstream branch looked at. `external/u64.sof` holds the finished design only | |
+
+- **Same family, not the same board.** Firmware, register map and most blocks are shared; FPGA, memory interface, video, clocks, PLD and flash size differ. The app port gets smaller, the gateware port does not.
+- **The DDR2 controller may cost much less than section 2 assumes**: Gideon's own one for the sister board is a small state machine without Intel's sequencer. At 500 instead of 1,700 ALM (a guess, not
+  measured) every row of section 2 falls by about 6 points: NES 86 %, C264 and CPC 83 %, VIC-20 80 %, ZX Next 97 %.
+- Our Apple container `u64-build-env` holds Quartus 18.1 without the Cyclone V device files (T27): it builds the firmware, not a bitstream for this chip.
+
+## §8 Compared with the Analogue Pocket
+
+| | Analogue Pocket | Ultimate 64 |
+|---|---|---|
+| FPGA for the core | Cyclone V, 49K LE, 3.4 Mbit | the same part |
+| Second FPGA | Cyclone 10, 15K LE: system, menu | none |
+| Memory | 64 MB SDRAM (16 bit), 2 x 16 MB cellular RAM (16 bit each), 256 KB SRAM (16 bit), all separate | one DDR2, 64 MB used, probably 8 bit, shared by app, video and core |
+| Host in the core's FPGA | nearly nothing | CPU, USB, network, flash, menu, HDMI: about 10,600 of 18,480 ALM |
+
+A Pocket core's source is a good start, its bitstream does not run here. Cores that read ROM or RAM at random need the Pocket's separate low-latency chips replaced by caches.
+Sources: Analogue developer FAQ and openFPGA overview.
