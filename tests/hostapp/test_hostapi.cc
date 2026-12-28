@@ -174,7 +174,7 @@ static int p_entropy(uint8_t *o, int n) { for (int i = 0; i < n && i < 16; i++) 
 static uint32_t p_now(void) { return g_t; }
 static int p_load(char *b, int cap) { if (!g_have_file) return -1; int n = (int)g_file.size(); if (n > cap) n = cap; memcpy(b, g_file.data(), n); return n; }
 static bool p_save(const char *b, int n) { g_file.assign(b, n); g_have_file = true; return true; }
-static bool p_remove(void) { g_have_file = false; return true; }
+static int p_remove(void) { const int r = g_have_file; g_have_file = false; return r; }
 
 // ---- helpers -----------------------------------------------------------------------------------------------------------------------------
 static std::string g_sub[5][2] = { { "@A@", "" }, { "@V1@", "" }, { "@V2@", "" }, { "@PG@", "" }, { "@PO@", "" } };

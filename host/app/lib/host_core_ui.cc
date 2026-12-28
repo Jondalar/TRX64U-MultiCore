@@ -4,6 +4,7 @@
 #include "host_core_setov.h"
 #include "host_core_wiz.h"
 #include "setloc.h"
+#include "uic.h"
 #include "tour.h"
 #include "host_core_nav_rw.h"
 #include "hostvideo.h"
@@ -57,8 +58,8 @@ static bool g_remote_ask;
 // which counts as the previous one even when it was ignored (a held key repeats faster than that, so holding RETURN never answers). The host has no flag for a repeat.
 static uint32_t g_ask_t;                      // when the question opened (hc_now_ms)
 static uint32_t g_ask_ret;                    // the last board RETURN while it is open (the one that opened it first)
-static bool (*g_revoke_web)(void);                    // T360: the service's revoke (hostui.cc sets it); null: no service
-void hc_ui_set_revoke(bool (*fn)(void)) { g_revoke_web = fn; }
+static int (*g_revoke_web)(void);                     // T360: the service's revoke (hostui.cc sets it); null: no service
+void hc_ui_set_revoke(int (*fn)(void)) { g_revoke_web = fn; }
 static int (*g_web_name)(int kind, const char *path, const char *name, const char **why);
 static int g_web_name_kind;
 static char g_web_name_path[220];
@@ -707,8 +708,9 @@ void power_answer(int act)
         return;
     }
     if (q == 8) {                                       // T360: every browser asks for the access token again
-        const bool ok = g_revoke_web && g_revoke_web();
-        hc_ui_note(ok ? "All web access is removed." : "There was no web access to remove.", ok ? HCT_OK : HCT_MUTED);
+        const int r = g_revoke_web ? g_revoke_web() : UIC_REVOKE_NONE;
+        hc_ui_note(r == UIC_REVOKE_DONE ? "All web access is removed." : r == UIC_REVOKE_FAILED ? "Access is off, but its file could not be deleted yet. The board keeps trying." :
+                   "There was no web access to remove.", r == UIC_REVOKE_DONE ? HCT_OK : r == UIC_REVOKE_FAILED ? HCT_BAD : HCT_MUTED);
         return;
     }
     if (q == 4 || q == 5 || q == 6 || q == 7) {         // T327 D4: Compact, Delete the core copy; T328 D16: remove a registry; T352: remove a network drive

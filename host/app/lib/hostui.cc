@@ -6150,11 +6150,11 @@ static bool wm_roms_drop(const char *drive, const char **why)
     return hc_roms_drop_open(*hostfs_fo(), *hostfs_cm(), drive, dir, sizeof(dir), why);
 }
 static bool wm_roms(const char *folder) { sj_start(SJ_ROMS, folder, 1); return true; }
-static bool web_revoke(void)                                 // the token goes, and with it the sockets that were opened with it
+static int web_revoke(void)                                  // the token goes, and with it the sockets that were opened with it
 {
-    const bool had = hostapi_revoke_web_access();
+    const int r = hostapi_revoke_web_access();
     webnet_drop_pages();
-    return had;
+    return r;
 }
 static const HostWebModel web_model = { wm_view_busy, hc_dl_web_open, hc_dl_web_close, hc_dl_web_open_now, hc_dl_web_json,
                                         hc_web_roms_json, wm_update, hc_web_cfg_op, hc_web_set_tab, hc_web_tab_title, hc_ui_web_add_progress, ue_dl_select, hc_dl_web_live, hc_web_set_data, hc_web_set_order, wm_roms_drop, wm_roms };

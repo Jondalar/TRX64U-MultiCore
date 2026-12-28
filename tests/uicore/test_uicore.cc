@@ -19,7 +19,7 @@ struct Env {
     bool ui = false;
     bool have_file = false;
     std::string file;
-    bool fail_save = false;
+    bool fail_save = false, fail_remove = false, medium_out = false;
     std::vector<std::string> log;              // order of events: "save", "answer"
     UicService *svc = nullptr;
     int locks = 0;
@@ -33,9 +33,9 @@ static void pump();
 static void p_sleep(void *, int ms) { E.t += ms; pump(); }
 static bool p_ui(void *) { return E.ui; }
 static int p_entropy(void *, uint8_t *o, int n) { for (int i = 0; i < n && i < 16; i++) o[i] = (uint8_t)(i * 7 + 3); return n < 16 ? n : 16; }
-static int p_load(void *, char *b, int cap) { if (!E.have_file) return -1; int n = (int)E.file.size(); if (n > cap) n = cap; memcpy(b, E.file.data(), n); return n; }
+static int p_load(void *, char *b, int cap) { if (E.medium_out) return UIC_FILE_BAD; if (!E.have_file) return -1; int n = (int)E.file.size(); if (n > cap) n = cap; memcpy(b, E.file.data(), n); return n; }
 static bool p_save(void *, const char *b, int n) { if (E.fail_save) return false; E.log.push_back("save"); E.file.assign(b, n); E.have_file = true; return true; }
-static bool p_remove(void *) { E.have_file = false; return true; }
+static int p_remove(void *) { if (E.medium_out || (E.have_file && E.fail_remove)) return -1; const int r = E.have_file; E.have_file = false; return r; }
 
 struct Dom : UicDomain {
     std::string owner = "menu";
@@ -256,6 +256,28 @@ static void t_token()
     CHECK(grant_token() == "");
     ui_pass();
     CHECK(uic_gate(&S, "GET", "/v1/ops", t2.c_str(), 0, 0) == 0);   // and the token that was written is the one that works
+    // the medium of the settings is out for a while: nobody is logged out; a file that is gone still ends the token (above)
+    E.medium_out = true;
+    for (int i = 0; i < 5; i++) { E.t += 2500; ui_pass(); }
+    CHECK(uic_gate(&S, "GET", "/v1/ops", t2.c_str(), 0, 0) == 0);
+    E.medium_out = false;
+    // "Remove all web access" with a file that cannot be deleted: nobody gets in, the file is not read back, no new token is made, and it goes as soon as it can
+    E.fail_remove = true;
+    CHECK(uic_revoke(&S) == UIC_REVOKE_FAILED && E.have_file);
+    for (int i = 0; i < 3; i++) { E.t += 2500; ui_pass(); }
+    CHECK(E.have_file && uic_gate(&S, "GET", "/v1/ops", t2.c_str(), 0, 0) == 401);
+    CHECK(grant_token() == "" && E.have_file);
+    E.fail_remove = false;
+    E.t += 2500; ui_pass();
+    CHECK(!E.have_file && uic_gate(&S, "GET", "/v1/ops", t2.c_str(), 0, 0) == 401);
+    CHECK(uic_revoke(&S) == UIC_REVOKE_NONE);
+    t2 = grant_token();
+    CHECK(t2.size() == 32 && uic_gate(&S, "GET", "/v1/ops", t2.c_str(), 0, 0) == 0);
+    CHECK(uic_revoke(&S) == UIC_REVOKE_DONE && !E.have_file);
+    // the browser's own words (T360 A): the host and every core ask these two
+    CHECK(!uic_cross_site("", "board", "") && !uic_cross_site("http://board", "board", "same-origin") && !uic_cross_site("", "board", "same-site"));
+    CHECK(uic_cross_site("http://evil.example", "board", "") && uic_cross_site("", "board", "cross-site") && uic_cross_site("null", "board", "") && uic_cross_site("http://board", "", ""));
+    CHECK(uic_host_ok("") && uic_host_ok("192.0.2.20:80") && uic_host_ok("board") && !uic_host_ok("evil.example"));
     // a file that cannot be written grants nothing, and leaves no half token
     fresh();
     E.fail_save = true;

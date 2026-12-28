@@ -18,7 +18,7 @@ struct HostApiPlatform {
     uint32_t (*now_ms)(void);
     int (*file_load)(char *buf, int cap);           // /Flash/trx/ui.token; -1 when there is none, UIC_FILE_BAD when it cannot be read; null (all three): no token, no authentication
     bool (*file_save)(const char *buf, int n);
-    bool (*file_remove)(void);
+    int (*file_remove)(void);                       // 1 removed, 0 there was none, -1 it could not be removed (uic.h UicPort)
 };
 
 // hostapi_board.cc: FreeRTOS and the token file; call from the UI task.
@@ -93,8 +93,8 @@ void hostapi_token_from_core(void);
 bool hostapi_grant_pending(char code[5]);
 void hostapi_grant_from(char from[16]);                    // the address the question came from, "" unknown
 void hostapi_grant_answer(const char *code, bool yes);     // `code`: the one the person saw; an answer to a question that is gone or was replaced does nothing
-// T360 A: "remove all web access": the token file and the token in memory go; every browser must ask again. False when there was no token or no service.
-bool hostapi_revoke_web_access();
+// T360 A: "remove all web access": the token file and the token in memory go; every browser must ask again. UIC_REVOKE_* (uic.h); UIC_REVOKE_NONE without a service.
+int hostapi_revoke_web_access();
 // A file or folder changed under the board's feet (the page's upload, rename, delete, copy, move, new folder). Any task may call it; the UI task asks hostapi_fs_changed() and the board's
 // file browser reloads its rows (once per change).
 void hostapi_fs_touched();
