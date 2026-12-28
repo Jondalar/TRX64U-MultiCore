@@ -102,7 +102,7 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
 
 **D20 Alex's texts** (2026-12-28, translated: "I have revised the texts in the petmate file. Please adapt it"): the texts of the pages are the ones of the revised `T351-installer.petmate`. With them:
 - the last page says "The machine reboots itself now.": the installer sends the ESP32's restart command (a power cycle) after the five seconds, for the update and the restore too, where it switched off before;
-- "F1 back" stands in the hint of the questions, so it is built: the page before with the answer given there; on the first question it leaves like RUN/STOP; it works on the summary too, without a hint (as drawn).
+- "F1 back" stands in the hint of the questions, so it is built: the page before with the answer given there; on the first question it leaves like RUN/STOP; it works on the summary too, and its hint stands there since the UX review of 0.4.0 (2026-12-28; the mock-up drew none, so the FPGA type is not on that page).
   The FPGA's name gave way to it on these pages and stands on the others;
 - the session's own changes to the words: "Press R in Filebrowser" (the key was missing) and "ends the warranty" (grammar). The page for a medium with an old folder `cores` keeps its first line, "Its folder cores stays in use."
 
@@ -140,6 +140,9 @@ Decisions made while building (by the session, not by Alex):
 - **B8** The test install of a test package (T53) keeps its line by line view: its report is a list for named testers.
 - **B9** The answers of the medium show the name of the volume and its room; the name the medium gives itself stands under the text at the left for the chosen one.
 - **B10** The pages show no version of the old firmware before the last page; the names of the drives are the ones of the file browser.
+
+- UX review of 0.4.0 (2026-12-28): the button of "Ready to update" says Update (`TX_UPDATE`), a page with one answer names only RETURN (`TX_FOOT_ONE`), the three summaries have a key hint. Seen in the pages of
+  `tests/updater/pages_dump.cc` (`0 FAIL`), not in the emulator.
 
 ### The scenarios (D18, D19; 2026-12-28)
 

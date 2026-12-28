@@ -7,6 +7,7 @@
 #define TX_TITLE_REST   "Restore"
 #define TX_FOOT         "CRSR select   RETURN next"
 #define TX_FOOT_BACK    "CRSR select   RETURN next   F1 back"
+#define TX_FOOT_ONE     "RETURN next"               // a page with one answer: nothing to select
 #define TX_FOOT_CANCEL  "MENU button cancels"
 
 // 1: where to install
@@ -56,6 +57,7 @@ static const char *const TX_POWER[6] = { "With the old firmware the machine", "s
 #define TX_CANCEL       "Cancel"
 #define TX_INSTALL      "Install"
 #define TX_RESTORE      "Restore"
+#define TX_UPDATE       "Update"
 
 // 6-8: the work
 #define TX_H_SAVING     "Saving your firmware"

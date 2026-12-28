@@ -109,7 +109,7 @@ The settings of your old firmware are not touched. They are in the backup. The p
 If no medium has room, the page says how much is needed and how much is free: insert another medium and select **Try again**. If the old firmware cannot be packed as a core, or if the folder of the `.ue2`
 cannot be read to its end, holds more than 256 files or holds files whose names have more than 63 letters, the installer says so and asks whether to go on.
 
-2.4.4 The summary **Ready to install** shows the medium, the place of the settings, what starts at power-on, the cores and the backup. **Cancel** is selected. To install, press cursor right (**Install**) and RETURN.
+2.4.4 The summary **Ready to install** shows the medium, the place of the settings, what starts at power-on, the cores and the backup. **Cancel** is selected. To install, press cursor right (**Install**) and RETURN. **F1** goes back to the questions.
 Leave the medium in its place. If it is gone when the work starts, or another one is in its place, the page `The medium that you chose is gone,` comes and nothing is written: put it in and run the file again.
 
 ![The summary](img/installer-ready.png)
@@ -141,7 +141,7 @@ installer cannot read the version, the name is `backup<date>.cor` (`backup202611
 
 2.4.9 If the backup cannot be written, the page **Not installed** says why, for example `DISK IS FULL` or `WRITE PROTECTED` and the file. Nothing is written to the flash. No backup, no installation.
 
-2.4.10 If the installed firmware is ours, the installer has one page before the work, **Ready to update**: it copies no core and does not touch the boot menu. It makes the backup (`TRXBK_<date>_nnn.BIN` and `.CFW`) in the root of the first medium that has room.
+2.4.10 If the installed firmware is ours, the installer has one page before the work, **Ready to update**: it copies no core and does not touch the boot menu. It makes the backup (`TRXBK_<date>_nnn.BIN` and `.CFW`) in the root of the first medium that has room. **Cancel** is selected; press cursor right (**Update**) and RETURN.
 If no medium has room, it says so and offers **Try again** and **Cancel**. A firmware is ours when its bitstream carries the stamp and its application in the flash holds the word `TRX64`.
 
 2.4.11 If the host started the installer (a `.cfw` or `.ue2` started from the boot menu, chapter 13) and the flash holds this firmware, the installer makes no backup; the summary says `Backup  none: the flash has MultiCore`. A backup of the host cannot bring the running firmware back.

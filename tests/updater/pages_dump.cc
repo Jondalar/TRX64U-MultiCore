@@ -80,7 +80,7 @@ int main()
     pg_field(0, TX_MEDIUM, "SanDisk Ultra (/USB0)"); pg_field(1, TX_SETTINGS_L, TX_SET_FOLDER); pg_field(2, TX_POWERON, "Commodore 1.2.1"); pg_field(3, TX_CORES, "22 cores, 77 MB");
     pg_field(4, TX_BACKUP, TX_BACKUP_ALL); pg_text(6, PG_GREY, TX_KEEP_FILE); pg_text(8, PG_YELLOW, TX_WARRANTY_1); pg_text(9, PG_YELLOW, TX_WARRANTY_2);
     static const char *const ans[2] = { TX_CANCEL, TX_INSTALL };
-    pg_buttons(11, ans, 0); pg_foot(NULL, "XC7A50T"); page("5 ready");
+    pg_buttons(11, ans, 0); pg_foot(TX_FOOT_BACK, NULL); page("5 ready");
 
     pg_step(6, 9); pg_bar(14, 35); pg_head(PG_WHITE, TX_H_SAVING);
     pg_item(0, PG_NOW, TX_I_BACKUP, "2.1 / 4.2 MB"); pg_item(1, PG_WAIT, TX_I_COPY, "22 files"); pg_item(2, PG_WAIT, TX_I_FLASH, "4.4 MB");
@@ -110,14 +110,14 @@ int main()
     pg_bar_reset(); pg_frame(); pg_step(0, 0); pg_head(PG_WHITE, TX_H_WAIT); pg_item(0, PG_DONE, TX_CHECK_FILE, TX_CHECKED); pg_item(1, PG_NOW, TX_READ_FLASH, ""); pg_item(2, PG_WAIT, TX_LOOKING, "");
     pg_text(4, PG_GREY, TX_WAIT_1); pg_text(5, PG_GREY, TX_WAIT_2); page("one moment");
     pg_step(6, 9); pg_head(PG_YELLOW, TX_H_REFUSED); pg_answer(0, TX_BACK, NULL, NULL, true); pg_text(2, PG_GREY, "The backup could not be written."); pg_text(3, PG_GREY, "Not enough room: TRXBK_0000.BIN");
-    pg_text(4, PG_GREY, "Try another card or stick."); pg_text(6, PG_WHITE, TX_AS_IT_WAS); pg_foot(TX_FOOT, "XC7A50T"); page("refused");
+    pg_text(4, PG_GREY, "Try another card or stick."); pg_text(6, PG_WHITE, TX_AS_IT_WAS); pg_foot(TX_FOOT_ONE, "XC7A50T"); page("refused");
     pg_step(8, 9); pg_head(PG_YELLOW, TX_H_FAILED); pg_answer(0, TX_START_NOW, NULL, NULL, true); pg_answer(1, TX_TRY_AGAIN, NULL, NULL, false);
     pg_text(3, PG_WHITE, "The application was not written."); pg_text(5, PG_YELLOW, TX_KEEP_ON); texts(TX_FROM_MEM_OLD, 4, 6); pg_foot(TX_FOOT, "XC7A50T"); page("flash failed");
     pg_step(0, 0); pg_head(PG_WHITE, TX_H_START_OLD); pg_text(2, PG_YELLOW, TX_KEEP_ON); page("start from memory");
     pg_step(5, 9); pg_head(PG_WHITE, TX_H_READY_UPD); pg_field(0, TX_PACKAGE, "MultiCore 0.4.1"); pg_field(1, TX_STAYS, TX_STAYS_WHAT); pg_field(2, TX_BACKUP, "made first, on /SD");
-    pg_text(8, PG_YELLOW, TX_WARRANTY_1); pg_text(9, PG_YELLOW, TX_WARRANTY_2); pg_buttons(11, ans, 1); page("update");
+    pg_text(8, PG_YELLOW, TX_WARRANTY_1); pg_text(9, PG_YELLOW, TX_WARRANTY_2); static const char *const u[2] = { TX_CANCEL, TX_UPDATE }; pg_buttons(11, u, 1); pg_foot(TX_FOOT, "XC7A50T"); page("update");
     pg_head(PG_WHITE, TX_H_READY_REST); pg_field(0, TX_PACKAGE, "TRXBK_20261228_000 and a long tail"); pg_text(2, PG_WHITE, TX_REST_BOTH); pg_field(4, TX_BACKUP, "made first, on /USB0/Part1");
-    pg_text(8, PG_YELLOW, TX_WRITES); static const char *const r[2] = { TX_CANCEL, TX_RESTORE }; pg_buttons(11, r, 0); page("restore");
+    pg_text(8, PG_YELLOW, TX_WRITES); static const char *const r[2] = { TX_CANCEL, TX_RESTORE }; pg_buttons(11, r, 0); pg_foot(TX_FOOT, "XC7A50T"); page("restore");
     pg_step(1, 9); pg_head(PG_WHITE, TX_H_MEDIUM);
     pg_answer(0, "A very long medium name", "/USB0/Part1", "7.9 GB", true); pg_answer(1, "SanDisk Ultra X", "/USB1/Part12", "1.9 TB", false); page("medium, long names");
     pg_answer(0, "Yes, all of them", NULL, "128 cores, 1.2 GB", true); page("cores, many");

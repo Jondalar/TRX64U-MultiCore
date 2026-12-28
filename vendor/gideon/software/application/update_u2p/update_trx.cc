@@ -396,7 +396,7 @@ static int ask(uint8_t head_color, const char *head, const answer *a, int n, int
     keys_forget();
     const int seen = n < ANSWERS_SEEN ? n : ANSWERS_SEEN;
     pg_head(head_color, head);
-    pg_foot(back_on ? TX_FOOT_BACK : TX_FOOT, back_on ? NULL : fpga_name());
+    pg_foot(back_on ? TX_FOOT_BACK : n > 1 ? TX_FOOT : TX_FOOT_ONE, back_on ? NULL : fpga_name());
     for (;;) {
         const int first = sel < ANSWERS_SEEN ? 0 : sel - ANSWERS_SEEN + 1;
         for (int i = 0; i < seen; i++) {
@@ -3245,7 +3245,7 @@ ask_cores:
     pg_text(6, PG_GREY, TX_KEEP_FILE);
     pg_text(8, PG_YELLOW, TX_WARRANTY_1);
     pg_text(9, PG_YELLOW, TX_WARRANTY_2);
-    pg_foot(NULL, fpga_name());
+    pg_foot(TX_FOOT_BACK, NULL);
     static const char *const ans[2] = { TX_CANCEL, TX_INSTALL };
     const int go = ask_buttons(ans);
     if (go == ASK_BACK) {
@@ -4532,8 +4532,8 @@ static void update_or_restore(Flash *fl, uint32_t installed_axss, bool multicore
             pg_text(9, PG_YELLOW, TX_WARRANTY_2);
         }
     }
-    pg_foot(NULL, fpga_name());
-    static const char *const ans_u[2] = { TX_CANCEL, TX_INSTALL }, *const ans_r[2] = { TX_CANCEL, TX_RESTORE };
+    pg_foot(TX_FOOT, fpga_name());
+    static const char *const ans_u[2] = { TX_CANCEL, TX_UPDATE }, *const ans_r[2] = { TX_CANCEL, TX_RESTORE };
     if (ask_buttons(restoring ? ans_r : ans_u) != 1) {
         return_to_menu(TX_H_CANCELLED, TX_NOTHING, "");
     }

@@ -427,7 +427,7 @@ diff --git a/software/application/update_u2p/trxtexts.h b/software/application/u
 new file mode 100644
 --- /dev/null
 +++ b/software/application/update_u2p/trxtexts.h
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,158 @@
 +// T351: the words of the installer's pages, in one place, as the mock-up docs/specs/T351-installer.petmate has them: a change of wording is a change here. At most 35 letters a
 +// line (the pages cut a longer one with ".."). The tests wait for some of them: tests/updater/emu_t351.py, installer_keys.sh, play_installer.py.
 +#ifndef TRXTEXTS_H
@@ -437,6 +437,7 @@ new file mode 100644
 +#define TX_TITLE_REST   "Restore"
 +#define TX_FOOT         "CRSR select   RETURN next"
 +#define TX_FOOT_BACK    "CRSR select   RETURN next   F1 back"
++#define TX_FOOT_ONE     "RETURN next"               // a page with one answer: nothing to select
 +#define TX_FOOT_CANCEL  "MENU button cancels"
 +
 +// 1: where to install
@@ -486,6 +487,7 @@ new file mode 100644
 +#define TX_CANCEL       "Cancel"
 +#define TX_INSTALL      "Install"
 +#define TX_RESTORE      "Restore"
++#define TX_UPDATE       "Update"
 +
 +// 6-8: the work
 +#define TX_H_SAVING     "Saving your firmware"
@@ -936,7 +938,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +    keys_forget();
 +    const int seen = n < ANSWERS_SEEN ? n : ANSWERS_SEEN;
 +    pg_head(head_color, head);
-+    pg_foot(back_on ? TX_FOOT_BACK : TX_FOOT, back_on ? NULL : fpga_name());
++    pg_foot(back_on ? TX_FOOT_BACK : n > 1 ? TX_FOOT : TX_FOOT_ONE, back_on ? NULL : fpga_name());
 +    for (;;) {
 +        const int first = sel < ANSWERS_SEEN ? 0 : sel - ANSWERS_SEEN + 1;
 +        for (int i = 0; i < seen; i++) {
@@ -2584,7 +2586,7 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +    pg_text(6, PG_GREY, TX_KEEP_FILE);
 +    pg_text(8, PG_YELLOW, TX_WARRANTY_1);
 +    pg_text(9, PG_YELLOW, TX_WARRANTY_2);
-+    pg_foot(NULL, fpga_name());
++    pg_foot(TX_FOOT_BACK, NULL);
 +    static const char *const ans[2] = { TX_CANCEL, TX_INSTALL };
 +    const int go = ask_buttons(ans);
 +    if (go == ASK_BACK) {
@@ -3864,8 +3866,8 @@ diff --git a/software/application/update_u2p/update_trx.cc b/software/applicatio
 +            pg_text(9, PG_YELLOW, TX_WARRANTY_2);
 +        }
 +    }
-+    pg_foot(NULL, fpga_name());
-+    static const char *const ans_u[2] = { TX_CANCEL, TX_INSTALL }, *const ans_r[2] = { TX_CANCEL, TX_RESTORE };
++    pg_foot(TX_FOOT, fpga_name());
++    static const char *const ans_u[2] = { TX_CANCEL, TX_UPDATE }, *const ans_r[2] = { TX_CANCEL, TX_RESTORE };
 +    if (ask_buttons(restoring ? ans_r : ans_u) != 1) {
 +        return_to_menu(TX_H_CANCELLED, TX_NOTHING, "");
 +    }
