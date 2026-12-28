@@ -53,8 +53,8 @@ file for the other FPGA.
 | 2 | Open the file browser of the firmware that runs on the board. Select the `.ue2`. Pick **Run Update** | The installer starts |
 | 3 | Answer the questions: medium, settings, power on, cores (2.4.3). RETURN on every page is a safe choice | The summary shows what will be done |
 | 4 | Read the summary, select **Install** with the cursor key, press RETURN (2.4.4) | The installer saves the old firmware, copies the cores and writes the flash |
-| 5 | Wait for `Installed` | The board switches off |
-| 6 | Switch the power off and on | The old firmware starts, or the boot menu if you chose it (2.6) |
+| 5 | Wait for `Installed` | The board restarts by itself |
+| 6 | Wait for the start. Does the board not restart, switch it off and on | The old firmware starts, or the boot menu if you chose it (2.6) |
 | 7 | Hold **C=** at the next power-on | The boot menu of the host shows (chapter 3) |
 
 ## 2.3 Prepare the medium
@@ -79,14 +79,15 @@ with `trx64host_update`, `trx64_update` or `trxbk`, and not the installer itself
 2.4.1 Put the medium in the board. Switch the board on. Open the file browser of the firmware that runs. Select the `.ue2`. Pick
 **Run Update**.
 
-2.4.2 The installer shows one page after the other. The logo, the version, the step (`Step 1 / 9`) and one bar for the whole installation stay on the screen. A step that does not apply to your board is
-not shown and not counted.
+2.4.2 The installer shows one page after the other. The logo, the bar with the version (`MultiCore <version>`), the heading with the step (`Step 1 / 9`) and one progress bar for the whole installation stay on the screen.
+A step that does not apply to your board is not shown and not counted. The pages with a choice show the FPGA of the board (`XC7A50T` or `XC7A100T`) at the lower right.
 
 | Key | Effect |
 |---|---|
-| Cursor keys, joystick in port 2 | Select an answer. The selected one is green and has a check mark |
+| Cursor keys, joystick in port 2 | Select an answer. The selected row is a green bar with a check mark |
 | RETURN, SPACE, fire | Take the selected answer |
 | RUN/STOP, the menu button | Cancel: back to the menu of the firmware |
+| The menu button while the backup is made or the cores are copied | Cancel after the file in work: nothing is in the flash yet, what is on the medium stays |
 
 Nothing is written, neither to the flash nor to a medium, before you select **Install** on the summary.
 
@@ -98,22 +99,22 @@ Nothing is written, neither to the flash nor to a medium, before you select **In
 
 | Page | Question | Answers (the first is preselected) |
 |---|---|---|
-| **Install Medium** | Where the backup and the cores go. Each SD card, USB stick or partition with room for the backup is a row with its free space. The name of the selected drive stands at the left | The medium that holds the `.ue2` is preselected. With one medium the page is not shown |
-| **Settings** | Where the host keeps its own settings (8.19) | `Flash (built in)`: the board's own drive. `/USB0/MultiCore` (the name of your medium; `MultiCore folder` on a medium with partitions): the folder of the installation, in `trx`. Not shown for a medium without a volume serial number, a stick with a GPT partition table for example: the settings then go to the flash |
-| **Power On** | What starts when you switch the machine on | `Old firmware`: as before; hold **C=** for the boot menu. `Boot menu`: the boot menu every time. You can change this later (8.2) |
-| **Cores** | Copy the cores found beside the `.ue2`? Not shown when there are none | `Yes`, `No` |
+| **Where to install?** | Where the backup and the cores go. Each SD card, USB stick or partition with room for the backup is a row with its name, its drive and its free space | The medium that holds the `.ue2` is preselected. With one medium the page is not shown |
+| **Where to keep settings?** | Where the host keeps its own settings (8.19) | `MultiCore folder`: the folder of the installation on the medium, in `trx`. `Flash`: the board's own drive. Not shown for a medium without a volume serial number, a stick with a GPT partition table for example: the settings then go to the flash |
+| **What starts at power-on?** | What starts when you switch the machine on | `Your old firmware`: as before; hold **C=** for the boot menu. `Boot menu`: the boot menu every time. You can change this later (8.2) |
+| **Copy the cores?** | Copy the cores found beside the `.ue2`? The page names them. Not shown when there are none | `Yes, all of them`, `No` |
 
-The settings of your old firmware are not touched. They are in the backup. The page **Settings** says so too.
+The settings of your old firmware are not touched. They are in the backup. The page **Where to keep settings?** says so too.
 
 If no medium has room, the page says how much is needed and how much is free: insert another medium and select **Try again**. If the old firmware cannot be packed as a core, or if the folder of the `.ue2`
 cannot be read to its end, holds more than 256 files or holds files whose names have more than 63 letters, the installer says so and asks whether to go on.
 
-2.4.4 The summary shows the medium, what goes there, and what starts at power-on. **Cancel** is selected. To install, press cursor right (**Install**) and RETURN.
+2.4.4 The summary **Ready to install** shows the medium, the place of the settings, what starts at power-on, the cores and the backup. **Cancel** is selected. To install, press cursor right (**Install**) and RETURN.
 Leave the medium in its place. If it is gone when the work starts, or another one is in its place, the page `The medium that you chose is gone,` comes and nothing is written: put it in and run the file again.
 
 ![The summary](img/installer-ready.png)
 
-*Figure 2-2. The summary. Installing ends the warranty of Gideon and Commodore.*
+*Figure 2-2. The summary. Installing possibly ends the warranty of your device.*
 
 2.4.5 The installer makes the folder `/MultiCore` on the medium with `cores` and, if you chose it for the settings, `trx`. If a folder `/cores` is already in the root of the medium and no `/MultiCore`, the installation stays in the root.
 
@@ -135,15 +136,15 @@ If a file cannot be copied, the page **Not every core was copied** names the fir
 the `.cor` is the vendor and the version of the old firmware without dots (for example `commodore-110.cor`, `gideon-315.cor`; a version that starts with another digit gives `firmware-<version>.cor`). If the
 installer cannot read the version, the name is `backup<date>.cor` (`backup20261113.cor`; `backup.cor` with no date) and the entry shows `Backup <date>`. `nnn` counts up from 000, so a new backup never replaces an older one. After each file the installer reads it back and compares it.
 
-2.4.8 It writes the boot menu where you put the settings: `menu.cfg` with the old firmware first (the default) and one entry for every copied core, up to 256 entries, and `boot.cfg` with the choice of **Power On** (8.9). An old `boot.cfg` is kept as
-`boot.cfg.bak`, an old `menu.cfg` with another list as `menu.bak`. If they cannot be written, the installer says why and asks whether to go on. The next power-on then brings the MultiCore menu, whatever you chose on the page **Power On**; add the cores there (3.3).
+2.4.8 It writes the boot menu where you put the settings: `menu.cfg` with the old firmware first (the default) and one entry for every copied core, up to 256 entries, and `boot.cfg` with the choice of **What starts at power-on?** (8.9). An old `boot.cfg` is kept as
+`boot.cfg.bak`, an old `menu.cfg` with another list as `menu.bak`. If they cannot be written, the installer says why and asks whether to go on. The next power-on then brings the MultiCore menu, whatever you chose on the page **What starts at power-on?**; add the cores there (3.3).
 
 2.4.9 If the backup cannot be written, the page **Not installed** says why, for example `DISK IS FULL` or `WRITE PROTECTED` and the file. Nothing is written to the flash. No backup, no installation.
 
 2.4.10 If the installed firmware is ours, the installer has one page before the work, **Ready to update**: it copies no core and does not touch the boot menu. It makes the backup (`TRXBK_<date>_nnn.BIN` and `.CFW`) in the root of the first medium that has room.
 If no medium has room, it says so and offers **Try again** and **Cancel**. A firmware is ours when its bitstream carries the stamp and its application in the flash holds the word `TRX64`.
 
-2.4.11 If the host started the installer (a `.cfw` or `.ue2` started from the boot menu, chapter 13) and the flash holds this firmware, the installer makes no backup; the summary says `No backup: flash holds MultiCore.` A backup of the host cannot bring the running firmware back.
+2.4.11 If the host started the installer (a `.cfw` or `.ue2` started from the boot menu, chapter 13) and the flash holds this firmware, the installer makes no backup; the summary says `Backup  none: the flash has MultiCore`. A backup of the host cannot bring the running firmware back.
 
 > **NOTE** The raw `.BIN` and the `.CFW` hold the configuration pages of the flash. Keep the medium safe.
 
@@ -159,19 +160,19 @@ The screen shows `PASS` or the number of the step that failed. A short text repo
 
 > **WARNING** Keep the `TRXFL_<date>_nnn.BIN`. It is the way back by cable (14.6). The `TRXBK_<date>_nnn.BIN` and `.CFW` that **Install** writes are not for the cable: the installer restores them (14.3).
 
-2.4.13 A package holds a bitstream for the XC7A50T, for the XC7A100T, or for both. The installer writes the one for the FPGA that runs. If the package has none for it, the page says `This file is for another board.` and nothing is written. A `.cor` in the folder of the update file that is for the other FPGA is not copied. When one of them has no file for your FPGA beside it, the page **Cores** says `Others are not for the XC7A100T.` (or `XC7A50T`).
+2.4.13 A package holds a bitstream for the XC7A50T, for the XC7A100T, or for both. The installer writes the one for the FPGA that runs. If the package has none for it, the page says `This file is for another board.` and nothing is written. A `.cor` in the folder of the update file that is for the other FPGA is not copied. When one of them has no file for your FPGA beside it, the page **Copy the cores?** says `Not copied, for another FPGA:` and their number.
 
 All files of a release may lie in one folder as they are on the release page. On a board with the XC7A100T `<core>_100T.cor` goes to the card as `<core>.cor`, and the file for the XC7A50T is not copied. In the same way `<core>_50T.cor` goes to the card as `<core>.cor` on a board with the XC7A50T. If two files for your FPGA would get the same name, the one with the FPGA in its name is taken.
 
 ## 2.5 The write
 
-2.5.1 The installer writes the application, then the bitstream, then the recovery program (14.5). The page **Writing the flash** shows `DO NOT SWITCH OFF!`, the part and its progress. After each part it compares the flash with the package.
+2.5.1 The installer writes the application, then the bitstream, then the recovery program (14.5). The page **Writing the flash** shows `DO NOT SWITCH OFF!`, the sectors written and, for each part, `waiting`, `writing`, `checking` or `verified`. After each part it compares the flash with the package.
 
 ![Writing the flash](img/installer-flash.png)
 
 *Figure 2-3. The flash is written. Do not switch off.*
 
-2.5.2 A failed write is repeated up to three times. If it still fails, the page `Flash NOT complete:` names the part. **Do not switch off.** The installer has kept your old firmware in memory:
+2.5.2 A failed write is repeated up to three times. If it still fails, the page `Flash NOT complete` names the part. **Do not switch off.** The installer has kept your old firmware in memory:
 
 1. Select **Start it now** and press RETURN. The old firmware starts from memory. The flash is still not complete.
 2. Do not switch off. Open the file browser and run the original update file of Commodore or Gideon (2.3.2).
@@ -181,11 +182,11 @@ All files of a release may lie in one folder as they are on the release page. On
 
 *Figure 2-4. A part of the flash could not be written.*
 
-If the flash held MultiCore before, the page says `MultiCore starts` instead: run this file again then, or the backup `.CFW` that the page names. No vendor's update file is needed.
+If the flash held MultiCore before, the page says `MultiCore starts from memory.` instead: run this file again then, or the backup `.CFW` that the page names. No vendor's update file is needed.
 
 **Try again** writes the part once more. If the old firmware (or MultiCore) cannot start from memory, the page says so, names the backup and offers only **Try again**: go on with chapter 14. Report the screen (15.4).
 
-2.5.3 At the end the installer shows **Installed** (or **Updated**, **Restored**), what the next power-on brings, and switches the board off after five seconds. If something is not complete, yellow lines say what, and the page stays for 20 seconds. `The recovery program is missing.` (14.5): the board works; the MultiCore menu writes the program at its next start.
+2.5.3 At the end the installer shows **Installed** (or **Updated**, **Restored**), what the next power-on brings, and restarts the board after five seconds. If something is not complete, yellow lines say what (they change between yellow and white), and the page stays for 20 seconds. `The recovery program is missing.` (14.5): the board works; the MultiCore menu writes the program at its next start.
 
 ![Installed](img/installer-done.png)
 
@@ -195,9 +196,9 @@ If the flash held MultiCore before, the page says `MultiCore starts` instead: ru
 flow once (3.2.4). It looks for `host.cfg` where the settings pointer `/Flash/trx/settings.ptr` says the settings lie (8.19). When the medium of the settings is not in the machine, it writes nothing there and says `The card with the settings is gone.` (or `The stick ...`; `Two media could hold the settings.` for two with
 one serial number). The update itself is complete; only the update tour is lost.
 
-## 2.6 Power cycle
+## 2.6 The first start
 
-2.6.1 Switch the power off, wait a few seconds, then switch it on.
+2.6.1 The installer restarts the board. If the board stays dark or does not restart, switch the power off, wait a few seconds, then switch it on.
 
 2.6.2 The host starts. At this first start of a new installation the host menu comes up with the setup wizard (3.2.4); after an update of an installed
 host it comes up with the update flow once (2.5.3, 3.2.8). If you chose `Old firmware` on the page **Power On**, the boot behaviour is `Auto` and the default

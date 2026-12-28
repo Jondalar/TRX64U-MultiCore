@@ -33,9 +33,9 @@
 
 > **NOTE** The two `TRXBK` files are for this installer (14.3.2), not for the cable. The `.BIN` is not a flash image: it has a header and holds the bitstream, the application and the configuration pages only. The cable script (14.6) takes the `TRXFL_<date>_nnn.BIN` of the Test install (2.4.12), and nothing else.
 
-14.3.2 Start the `.CFW` with **Run Update**. It opens the pages of the installer (2.4.2) with the word `Restore` under the logo, and checks the package first.
+14.3.2 Start the `.CFW` with **Run Update**. It opens the pages of the installer (2.4.2) with the word `Restore` in the bar under the logo, and checks the package first.
 
-14.3.3 The page **Settings** asks whether the settings of the backup come back too. `No` is preselected.
+14.3.3 The page **Restore the settings?** asks whether the settings of the backup come back too. `No` is preselected.
 
 - `No`: the settings of the board stay as they are now. The bitstream and the application are restored.
 - `Yes`: the saved configuration pages are written back too, after the bitstream and the application.
@@ -56,7 +56,7 @@ write up to three times. At the end it shows **Restored** and switches the board
 
 ## 14.3a The installer could not write the flash
 
-14.3a.1 When a part of the flash cannot be written three times, the installer shows `Flash NOT complete:` and the name of the part. The flash then holds neither the old nor the new firmware. **Do not switch off.**
+14.3a.1 When a part of the flash cannot be written three times, the installer shows `Flash NOT complete` and the name of the part. The flash then holds neither the old nor the new firmware. **Do not switch off.**
 
 ![The flash is not complete](img/installer-failed.png)
 

@@ -1,6 +1,6 @@
 # T351 — The installer talks to a person like a BBS: what happens, a few questions, a summary, one progress bar
 
-**Status:** IN PROGRESS (2026-12-27: built and played through in the emulator, section 5; the findings of the independent review are repaired in the code and not run yet: Alex changes the look first, then comes one test round for everything; open besides: S11 by Alex, the board: S13).
+**Status:** IN PROGRESS (2026-12-28: the look of D18 and D19 built and played through in the emulator, section 5; open: S11 by Alex, S13 and the board parts of S7 and S12, the independent `ux-review`, and one comparison of S8/D5 that could not run).
 **Repo:** TRX64U-MultiCore — the first installer (`trx64host_update_<version>.ue2` / `.cfw`), `vendor/gideon/software/application/update_u2p/update_trx.cc`, its character set, `tests/updater`. No gateware, no `coreapp/` or `uicore/` code.
 **Number:** T351.
 **Origin:** Alex, 2026-12-22 (translated): "How much would we have to bend to open up the installer (ue2/cfw) too for 0.4.0? ... we could make a PETSCII TRX64 logo, ask a few parameters, something like: do you want to take your settings along? shall the running firmware be the default at boot? onto which device do you want to install? And that in 'nice' ... one should be able to play it through with the emulator." After the drafts: "Yes of course 0.4.0 ... and that even looks good already!" Issue #488.
@@ -100,15 +100,29 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
 
 ## §5 As built
 
-**State 2026-12-27:** built twice for the RISC-V, one full test round and a second one of what was repaired. R6 and the repairs of the review (F1 to F14) came after it: no emulator run has shown them yet, and the scenario table below is the evidence of the builds before. The one round for them comes after the change of the look (Alex, 2026-12-27, translated: "I am going to change the design anyway, so why go on testing the installer?"); its new scenarios are in `emu_t351.py`: `s2_gpt` (F2, F9), `s6_gone` (F7), `s6_nomenu` (F3), `s6_norec` (F5, F8), `s7_ours` (F1, F4).
+**D20 Alex's texts** (2026-12-28, translated: "I have revised the texts in the petmate file. Please adapt it"): the texts of the pages are the ones of the revised `T351-installer.petmate`. With them:
+- the last page says "The machine reboots itself now.": the installer sends the ESP32's restart command (a power cycle) after the five seconds, for the update and the restore too, where it switched off before;
+- "F1 back" stands in the hint of the questions, so it is built: the page before with the answer given there; on the first question it leaves like RUN/STOP; it works on the summary too, without a hint (as drawn).
+  The FPGA's name gave way to it on these pages and stands on the others;
+- the session's own changes to the words: "Press R in Filebrowser" (the key was missing) and "ends the warranty" (grammar). The page for a medium with an old folder `cores` keeps its first line, "Its folder cores stays in use."
+
+**D21 The first question comes sooner, and the pages say what happens** (Alex, 2026-12-28, on the sums of the old firmware moving into the backup: "yes please, rebuild it like that right away and then also say clearly in the display
+what is happening", translated):
+- Before the first question only what the questions need: the file is checked (with a percentage, both sums in one pass), the kind and the size of the old firmware are read, media and cores are looked for. The page "One moment"
+  shows these three as a list with marks and says that nothing is written yet.
+- The sums of the old firmware (for the restore bundle and for its core, `old_sums()`) are made at the start of the backup, in one pass over the flash where it was read twice, inside the bar; the page says
+  "Reading your old firmware and computing its checksums.". The menu button cancels after it, nothing is written then.
+
+**State 2026-12-28:** D18 and D19 built (commits `dd582f842`, `b5d054c5b`). Built on GitHub (`tools/dev.sh update`, run 52296765617). One emulator round on run 52284490444's build; what it found was repaired (the menu button, B15)
+or was a fault of the test scripts, and only the scenarios concerned ran again, on the second build. Unit tests: run 52284488953 green (`test_regload` 54 checks, 0 failed).
 
 Files:
-- `docs/specs/T351-installer.petmate` -> `tools/installer_screen.py` -> `update_u2p/trx_screen.h` (rows 0-17: logo, version line, frame of the bar) and
+- `docs/specs/T351-installer.petmate` -> `tools/installer_screen.py` -> `update_u2p/trx_screen.h` (rows 0-11: logo, the bar with the version, frame of the progress bar; `--take` copies Alex's Petmate file with the glyphs it uses, no other character set bytes) and
   `target/u64ii/riscv/update_trx/chars.bin` (D6). `--check` compares, `--render` draws a page dump. The Makefile takes the `chars.bin` of its own folder before `roms/`, so the other applications
   keep theirs.
-- The character set is `roms/chars.bin` with 24 shapes of ours, drawn by rule in the script: codes $14 to $1B (logo cell, edges and ends of the bar, check mark, full cell, dither) and $80 to $8F
-  (the tip of the bar, one shape for each pixel).
-- `update_u2p/trxpages.cc`: the page functions, no hardware; `tests/updater/pages_dump.cc` draws them on the Mac.
+- The character set is the mock-up's own: shapes in codes $14 to $1B and $80 to $8F are ours, letters stay at their ASCII codes, a selected row is the same glyph with code bit 7 (reverse).
+- `update_u2p/trxpages.{h,cc}`: the page functions, no hardware (heading and `Step n / 9` in row 8, the body in rows 12-23, the hint in row 24); `trxtexts.h`: the texts of the pages in one place (a few composed lines
+  still stand in `update_trx.cc`); `tests/updater/pages_dump.cc` draws the pages on the Mac.
 - `update_u2p/update_trx.cc`: `plan_setup` (questions, nothing written) and `run_setup` (the work) replace `install_cores`; `update_or_restore` is the same for the update and the restore;
   `write_firmware` holds the write, check and retry loop as it was (D5). The lines of the write and check functions go to `say()`: an error page shows the last one.
 - D11: `keep_old_app` before the first flash write; `old_app[]` lies in the image's `.bss` behind 0x03800000 and is 0x1E0000 bytes (the biggest application slot); the heap behind it ends at
@@ -127,31 +141,38 @@ Decisions made while building (by the session, not by Alex):
 - **B9** The answers of the medium show the name of the volume and its room; the name the medium gives itself stands under the text at the left for the chosen one.
 - **B10** The pages show no version of the old firmware before the last page; the names of the drives are the ones of the file browser.
 
-### The scenarios
+### The scenarios (D18, D19; 2026-12-28)
 
-Emulator: ue2emu 0.8.2, `--board c64u` (the board's flash chip), started from Commodore's own 1.1.0 (1.2.1 for the XC7A100T) through its file browser. Scripts: `tests/updater/emu_t351.sh`, and with the new pages
-`emu_t53_100t.sh`, `emu_t265_record.sh`, `emu_t512.sh`, `emu_t135.sh` (keys: `installer_keys.sh`; packages: `mk_t351_pkgs.sh`, `mk_t53_pkgs.sh`). The bundle was a real host package of the 0.4.0 line with made-up cores.
+Emulator: ue2emu, `--board c64u`, started from Commodore's own 1.1.0 (1.2.1 for the XC7A100T) through its file browser. Scripts: `tests/updater/emu_t351.sh`, `emu_t265_record.sh`, `emu_t512.sh`, `emu_t135.sh`, `emu_t53_100t.sh`.
 
 | # | Evidence |
 |---|---|
 | S1 | PASS `s1_default`, `s1_long` (a card of three partitions, `/SD/Part2`), `s1_other` (cores for the other FPGA): every page as a picture, nothing cut, nothing on the edge. The independent `ux-review` is open |
-| S2 | PASS `s1_default`, `emu_t135` s1, s5, s6, s8: flash, `.cor` of the old firmware (byte-equal to `cor_pack.py`), cores, `menu.cfg`, `boot.cfg`, pointer, recovery program; `s2_host`: the host starts on it, C= held brings the menu with all 23 entries. `emu_t53` "S6 50T as before": the firmware regions equal those the installer before T351 writes (D5) |
-| S3 | PASS `s3_other`: the SD card instead of the stick, settings in the MultiCore folder, `direct=0`, no cores; the host starts on it. With one medium its page is not shown (`s9_many`), without files the page of the cores is not (`emu_t265`, `emu_t135` s8) |
-| S4 | PASS for RETURN on Cancel: flash (16 MiB), card and stick byte-equal. The menu button was not taken (R6): repaired, to be run again |
-| S5 | PASS `s1_default`: 150 pictures of the run, the bar never goes back, 36 steps; `DO NOT SWITCH OFF!` in every one of the flash step |
-| S6 | PASS `s6_noroom`, `s6_unplug` (the stick pulled while the backup is written), `s6_copy` (one core cannot be written: Cancel leaves the firmware, Go on installs) |
-| S7 | PASS `s7_start`: the flash is broken at that moment (the application's header is erased), the old firmware starts out of the RAM with its menu, reads the stick and runs its own update file; "Reformat Flash Disk?" Yes; then Commodore's bitstream and application are in the flash, `menu.cfg` is gone, the next power-on works. Control PASS `s7_control`: one bit of the copy flipped, it is not offered, the page names the backup, Try again tries again. The emulator loads the FPGA from no flash, so the "no restart of the FPGA" part and the ESP32 are the board's to show |
-| S8 | PASS `emu_t265_record`: full, cut 1, 2, 3; the four mutants are red as they must; the record and the recovery program equal the host's own writers. PASS `emu_t53`: protected flash, no `Flash NOT complete` when nothing was written |
-| S9 | PASS `s9_many`: 40 cores copied, 41 entries in `menu.cfg`, and the host reads 41 (`/Flash/boot.cfg: 41 cores`) |
-| S10 | PASS `s10_update`, `s10_restore` (settings yes and no) in round 1, `emu_t53` over MultiCore and the way back on both parts, `emu_t135` s9, s10 |
-| S11 | `tests/updater/play_installer.sh`, tried once in the window by script (PLAY_TRY=1, .ue2): from the first page to the host's menu in 2:30; `play_installer.sh cfw` not tried. By hand: Alex |
-| S12 | PASS `s12_usbkey`, `s12_joy` (round 1): every page to the end with the USB keyboard alone and with the joystick in port 2 alone; the C64 keyboard in all others. Board: Alex |
+| S14 | Gone with D15/D18: the pages do not type themselves |
+| S2 | PASS `s1_default`, `emu_t135` s1, s5, s6, s8, `emu_t351` `s2_host` (the host starts, C= held brings the menu with all 23 entries), `s2_gpt`. The preselected place of the settings is now the MultiCore folder (B16) |
+| S3 | PASS `s3_other` (the SD card, `Flash`/folder, boot menu, no cores), `s9_many` (one medium: not asked) |
+| S4 | PASS `s4_cancel`: RETURN on Cancel, the menu button on the summary (flash, card, stick byte-equal), the menu button while the cores are copied (flash byte-equal) |
+| S5 | PASS `s1_default`: the bar never goes back over 150 pictures; `DO NOT SWITCH OFF!` in every picture of the flash step |
+| S6 | PASS `s6_noroom`, `s6_unplug`, `s6_copy`, `s6_gone`, `s6_nomenu`, `s6_norec` |
+| S7 | PASS `s7_start` (the old firmware starts from the RAM and its own update file installs it), `s7_control`, `s7_ours`. The start on the board is not seen |
+| S8 | PASS `emu_t265_record`, 0 FAIL (full, three cuts, four mutants red as they must). PASS `emu_t53` write-protected flash. NOT RUN: `emu_t53` "S6 50T as before" compares with `old50.cfw`, built by the installer before T351; that file is gone and cannot be built here (the script reports FAIL). The new installer's regions equal the package's; no erase, write, verify or guard line changed with D18 |
+| S9 | PASS `s9_many`: 40 cores, the host reads 41 entries |
+| S10 | PASS `s10_update`, `s10_restore`, `emu_t135` s9, s10, `emu_t53` over MultiCore and the way back on both parts, `emu_t512` 0 FAIL |
+| S11 | `tests/updater/play_installer.sh` and `... cfw`, each tried once by script (PLAY_TRY=1) on a new kit, to the host's menu. By hand: Alex |
+| S12 | PASS `s12_usbkey`, `s12_joy`; the C64 keyboard in all others. Board: Alex |
 | S13 | Board, Alex |
+
+`emu_t53` in all other parts: 100T test install, refusals, install on both FPGAs, the release package with 53 cores for each: PASS.
+
+Found in the pictures, not by a check (all PASS): the pages drawn after the test menu of a test package scrolled up, the logo was gone and headings stacked (a popup of the test menu switches scrolling on again).
+Repaired (`ce77d15d3`); `emu_t53` ran again on the new build.
+
+Seen on the first start of the host after an install, C= held: "The USB stick is back. Restart to use its settings and cores." The boot menu forced by C= does not wait for the settings stick (in the emulator it enumerates about 2 s later). Host behaviour (T358), not changed here; more visible since B16.
 
 Installer without its blobs (code, constants, data): 329,232 bytes before T351, 340,328 now (+11.1 KB); the `.ue2` of a release 6.43 MB before, 6.44 MB now. Its image may reach 0x03800000: the largest package possible (both bitstreams, application and recovery program at
 their limits) ends at 0x037B2360, 311 KiB below. `.bss` 0.10 MB before, 2.15 MB now (the copy of the old firmware); the heap starts at 0x03A0D25C, 4.9 MB below the hand-over page (0x03EFF000).
 
-Repairs of the rounds:
+Repairs of the earlier rounds:
 - **R1** the eighth bit of the character code did not reach the screen (`output_raw` takes seven): the tip of the bar showed letters. It goes as the reverse flag now.
 - **R2** the lines `n files left out` and "cores for another FPGA" of the old log had no page: a question for the first, a line on the page of the cores or a question for the second.
 - **R3** the FPGA type, which the manual and the release text tell people to read on the installer's screen, had gone with the header: it stands behind the version, `Installer 0.4.0 (50T)` (**B11**, by the session, not by Alex).
@@ -185,6 +206,13 @@ Decisions of the session with these repairs, not Alex's:
 - **B12** The last page stays for 20 seconds instead of 5 when it has something to warn of.
 - **B13** The last page also says when `registry.u2a` or `netdrives.u2a` could not be copied (it was silent since T351).
 - **B14** When MultiCore itself started the installer the page offers no start from memory (B3), so F1's "MultiCore starts from memory" can come only from a TRX64 firmware that leaves no hand-over page; `pages_dump.cc` draws it.
+
+Decisions of the session while building D18 and D19, not Alex's:
+- **B15** The menu button cancels during the backup and the copying, as the mock-up says ("MENU button cancels"), at the end of the file in work. A small task latches the button every 20 ms while files are read and written and ends before any flash write; without it a short press was lost (`s4_cancel`).
+- **B16** "MultiCore folder" is the preselected place of the settings, as drawn (before: the flash).
+- **B17** The FPGA type stands at the right of the hint row (B11's place, behind the version, is gone with the bar).
+- **B18** The parts on the flash page are listed in the order they are written: application, bitstream, recovery program (the mock-up has the recovery program first).
+- "F1 back" of the mock-up: built with D20.
 
 ## §6 Drafts (2026-12-22; numbers made up; D8 not applied yet)
 

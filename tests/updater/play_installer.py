@@ -105,12 +105,12 @@ def play(kind):
     os.makedirs(work)
     for a, b in (("flash%s.bin" % v, "flash.bin"), ("sd.img", "sd.img"), ("usb.img", "usb.img")):
         subprocess.check_call(["cp", "-c", KIT + "/" + a, work + "/" + b])
-    print("Commodore's firmware starts; the script opens the installer from the USB stick. Wait for the page 'Install Medium', then it is yours.", flush=True)
+    print("Commodore's firmware starts; the script opens the installer from the USB stick. Wait for the page 'Where to install?', then it is yours.", flush=True)
     e = Emu(work, "installer", KIT + "/vendor%s.ue2" % v)
     names = sorted([os.path.basename(f) for f in ("trx64host_update_0.4.0.cfw", "trx64host_update_0.4.0.ue2", "registry.u2a", "netdrives.u2a")] + [n + ".cor" for n in
                    ("a500", "a1200", "amiga", "apple2", "atari800", "bbc", "c128", "c264", "coleco", "cpc", "gameboy", "msx", "neogeo", "nes", "oric", "pcengine", "pet", "sms", "snes", "vc20", "zx", "zxnext")])
     keys = ["wait 20000", "button", "wait 2000", "key return", "wait 2500"] + ["key down"] * 3 + ["wait 500", "key return", "wait 3000", "key return", "wait 2500"] + \
-        ["key down"] * names.index("trx64host_update_0.4.0." + kind) + ["wait 500", "key return", "wait 3000", "key return", 'expect-c64 "Install Medium" 120000']
+        ["key down"] * names.index("trx64host_update_0.4.0." + kind) + ["wait 500", "key return", "wait 3000", "key return", 'expect-c64 "Where to install?" 120000']
     for k in keys:
         a = e.ask(k)
         if a is None:
@@ -120,16 +120,16 @@ def play(kind):
             sys.exit("play_installer: '%s' failed:\n%s" % (k, a))
     print("Your turn: cursor keys and RETURN; ESC or F12 cancels.", flush=True)
     if QUIET:
-        for k in ('wait 600', 'key return', 'expect-c64 "keeps its own" 9000', 'wait 600', 'key return', 'expect-c64 "What starts when" 9000', 'wait 600', 'key return', 'expect-c64 "with this file." 9000', 'wait 600',
+        for k in ('wait 600', 'key return', 'expect-c64 "Where to keep settings?" 9000', 'wait 600', 'key return', 'expect-c64 "What starts at power-on?" 9000', 'wait 600', 'key return', 'expect-c64 "Copy the cores?" 9000', 'wait 600',
                   'key return', 'expect-c64 "Ready to install" 9000', 'wait 600', 'key right', 'wait 300', 'key return'):
             print(k, (e.ask(k) or "closed").rstrip().split("\n")[-1], flush=True)
     t0 = time.time()
     while e.alive():
         s = e.ask("c64screen") or ""
-        if "Switching off.." in s:
+        if "Rebooting.." in s:
             time.sleep(1.5)
             e.quit()
-            print("The installer switched the machine off after %d s. The installed host starts now, with C= held at power-on: its menu comes up. Close the window to end." % (time.time() - t0), flush=True)
+            print("The installer restarted the machine after %d s. The installed host starts now, with C= held at power-on: its menu comes up. Close the window to end." % (time.time() - t0), flush=True)
             e = Emu(work, "host", KIT + "/hostapp_emu.elf", ["--trx-io=on", "--icap"])
             e.ask("hold cbm")
             e.ask("wait 9000")
