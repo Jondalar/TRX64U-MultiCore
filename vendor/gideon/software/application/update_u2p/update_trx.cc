@@ -146,6 +146,7 @@ static void page_cell(int x, int y, uint8_t code, uint8_t color)
     if (log_view) {
         return;
     }
+    screen->scroll_mode(false);                            // a popup of the test menu switches scrolling on again when it closes: the last cell would push the page up
     screen->move_cursor(x, y);
     screen->set_color(color);
     screen->reverse_mode(code >> 7);                       // output_raw takes seven bits of the code; the eighth, the tip of the bar, is the reverse flag
