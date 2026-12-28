@@ -100,7 +100,7 @@ Nothing is out silently. Items the source core does not have and this spec leave
 - **0.1.2 built 12-28** (branch `del-and-sound`, 71e92a21, run 52299758978; merged and released 12-28 as `exelvision-v0.1.2`, in the registry as a `test` entry for both FPGA parts, Alex, translated: "put the Exelvision core into the registry with test"), after the tester's "Del key is not ok" and "Sound is low volume and not exact" (#376). WNS 0.351 ns (XC7A50T), 0.226 ns (XC7A100T).
   The EXL's DEL takes the character under the cursor: INST/DEL and USB Backspace now send cursor left, then DEL; SHIFT + INST/DEL and USB Delete stay the EXL's DEL. The start-up tune is the speech chip's, mixed at an eighth of
   full scale at most: now ten times instead of twice (tune +14 dB), a CIC filter in front of the 48 kHz rate. Simulated; open: board, and what "not exact" is compared with. Package `exelvision-test-0.1.2.zip`.
-- **0.1.3 (in work, 12-28):** the app of 0.1.2 has no row for the disk unit, the mouse and the Exeltel (bits 2, 3 and 0 of `cfg.flags0`), so S10, S12 and S18 cannot pass with it.
+- **0.1.3 (proposed 12-28, waits for Alex):** the app of 0.1.2 has no row for the disk unit, the mouse and the Exeltel (bits 2, 3 and 0 of `cfg.flags0`), so S10, S12 and S18 cannot pass with it.
 - **D18 (Alex, 12-27, translated: "Yes please")** the public repository `trx64-mc/exelvision`, built on Hetzner. Version 0.1.1, SDK 0.9.0, both FPGA parts, no pre-release from a push.
 
 ---
