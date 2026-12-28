@@ -440,10 +440,17 @@ static int go_on_or_cancel(const char *head, const char *r1, const char *r2, con
     return ask(PG_YELLOW, head, a, 2, 0, t, 3);
 }
 
-static void wait_page(const char *what)
+// What happens before the first question, as a list like the one of the work: the steps in front of `now` are done
+enum wait_step { WT_FILE, WT_FLASH, WT_MEDIA, WT_N };
+static void wait_page(wait_step now)
 {
+    static const char *const name[WT_N] = { TX_CHECK_FILE, TX_READ_FLASH, TX_LOOKING };
     pg_head(PG_WHITE, TX_H_WAIT);
-    pg_text(1, PG_GREY, what);
+    for (int i = 0; i < WT_N; i++) {
+        pg_item(i, i < now ? PG_DONE : i == now ? PG_NOW : PG_WAIT, name[i], i == WT_FILE && i < now ? TX_CHECKED : "");
+    }
+    pg_text(4, PG_GREY, TX_WAIT_1);
+    pg_text(5, PG_GREY, TX_WAIT_2);
 }
 
 // ---- sums -------------------------------------------------------------------------------------
@@ -731,6 +738,26 @@ static const char *check_manifest(void)
 
 static bool scan_cfg(read_fn rd, void *ctx, uint32_t size, uint32_t *idcode, uint32_t *axss, bool *have_axss);
 
+// Both sums of a part of the package in one pass, with the percentage in the list of the first page
+static uint32_t file_done, file_total;
+static bool blob_ok(const uint8_t *p, uint32_t len, uint32_t want_crc, uint32_t want_chk)
+{
+    uint32_t crc = 0, chk = 0;
+    for (uint32_t done = 0; done < len;) {
+        const uint32_t n = (len - done < 65536) ? len - done : 65536;
+        crc = crc_update(crc, p + done, n);
+        chk = chk_update(chk, p + done, n);
+        done += n;
+        file_done += n;
+        if (file_total) {
+            char t[8];
+            snprintf(t, sizeof(t), "%d %%", (int)((uint64_t)file_done * 100 / file_total));
+            pg_item(WT_FILE, PG_NOW, TX_CHECK_FILE, t);
+        }
+    }
+    return crc == want_crc && chk == want_chk;
+}
+
 // 0 when the package is whole, else the line to show
 static const char *check_package(void)
 {
@@ -765,26 +792,28 @@ static const char *check_package(void)
             return "raw bitstream header is wrong";
         }
     }
+    file_done = 0;
+    file_total = bs.len + man->rec_len + man->app_len + man->cfg_len;
     say("Bitstream CRC/CHK: ");
-    if (crc_update(0, bit, bs.len) != bs.crc || chk_update(0, bit, bs.len) != bs.chk) {
+    if (!blob_ok(bit, bs.len, bs.crc, bs.chk)) {
         return "bitstream sums wrong";
     }
     if (man->rec_len) {
         say(C_OK "OK\n" C_NORM "Recovery CRC/CHK: ");
         const uint8_t *rec = rec_blob();
-        if (crc_update(0, rec, man->rec_len) != man->rec_crc || chk_update(0, rec, man->rec_len) != man->rec_chk ||
+        if (!blob_ok(rec, man->rec_len, man->rec_crc, man->rec_chk) ||
             crc_update(0, rec, man->rec_len - 4) != get_le32(rec + man->rec_len - 4)) {      // the sums, then the image's own CRC-32 trailer (tools/rec_trailer.py)
             return "recovery image sums wrong";
         }
     }
     say(C_OK "OK\n" C_NORM "Application CRC/CHK: ");
-    if (crc_update(0, app, man->app_len) != man->app_crc || chk_update(0, app, man->app_len) != man->app_chk) {
+    if (!blob_ok(app, man->app_len, man->app_crc, man->app_chk)) {
         return "application sums wrong";
     }
     say(C_OK "OK\n" C_NORM);
     if (man->cfg_len) {
         say("Settings CRC/CHK: ");
-        if (crc_update(0, cfg_blob(), man->cfg_len) != man->cfg_crc || chk_update(0, cfg_blob(), man->cfg_len) != man->cfg_chk) {
+        if (!blob_ok(cfg_blob(), man->cfg_len, man->cfg_crc, man->cfg_chk)) {
             return "settings sums wrong";
         }
         say(C_OK "OK\n" C_NORM);
@@ -1223,6 +1252,10 @@ static void rd_rawblob(void *ctx, uint32_t addr, uint32_t len, uint8_t *out)
     }
 }
 
+// The bytes old_sums() reads: a part of the work of the backup
+static uint32_t sums_done;
+static uint32_t sums_work(void) { return plan.ok ? (plan.raw ? plan.bit_len - RAW_HDR : plan.bit_len) + plan.app_len + BACKUP_CFG_LEN : 0; }
+
 // Length of the raw image: the last byte of the bitstream slot that is not 0xFF, rounded up to 4. Everything behind it
 // is erased, so writing the image back reproduces the slot exactly, however the image ended (also if a stale tail of an
 // older, longer bitstream is there: it is part of the slot and is kept).
@@ -1243,7 +1276,8 @@ static uint32_t raw_flash_len(Flash *fl)
     return 0;
 }
 
-static void flash_sums(Flash *fl, uint32_t addr, uint32_t len, uint32_t *crc_chk, uint32_t skip_words_from, uint32_t *sum, uint32_t *xrot)
+// sha, or NULL: over the sha_len bytes from sha_from on, in the same pass. Moves the bar: work.
+static void flash_sums(Flash *fl, uint32_t addr, uint32_t len, uint32_t *crc_chk, uint32_t skip_words_from, uint32_t *sum, uint32_t *xrot, sha256_t *sha, uint32_t sha_from, uint32_t sha_len)
 {
     uint32_t crc = crc_chk[0], chk = crc_chk[1];                // the caller's start values (0, or the sums of a header in front)
     for (uint32_t done = 0; done < len; done += CHUNK) {
@@ -1258,12 +1292,23 @@ static void flash_sums(Flash *fl, uint32_t addr, uint32_t len, uint32_t *crc_chk
                 *xrot = ((*xrot << 1) | (*xrot >> 31)) ^ w;
             }
         }
+        if (sha) {
+            const uint32_t a = done < sha_from ? sha_from : done, e = done + n < sha_from + sha_len ? done + n : sha_from + sha_len;
+            if (a < e) {
+                sha256_update(sha, io_buf + (a - done), e - a);
+            }
+        }
+        sums_done += n;
+        if (((done >> 12) & 31) == 0) {
+            page_mb(sums_done, sums_work());
+        }
+        work(n);
     }
     crc_chk[0] = crc;
     crc_chk[1] = chk;
 }
 
-// What the flash holds now, as a bundle: the sums, the size. Reads the flash, writes nothing.
+// What the flash holds now, as a bundle: what it is and its size, for the questions. The sums come with the backup (old_sums), they need the whole flash.
 static void cfw_prepare(Flash *fl)
 {
     uint8_t h[512];
@@ -1304,12 +1349,7 @@ static void cfw_prepare(Flash *fl)
     if (plan.raw) {
         plan.bit_sums[0] = crc_update(0, raw_hdr, RAW_HDR);
         plan.bit_sums[1] = chk_update(0, raw_hdr, RAW_HDR);
-        flash_sums(fl, BITSTREAM_ADDR, raw_len, plan.bit_sums, 0, NULL, NULL);
-    } else {
-        flash_sums(fl, BITSTREAM_ADDR, plan.bit_len, plan.bit_sums, 0, NULL, NULL);
     }
-    flash_sums(fl, APP_ADDR, plan.app_len, plan.app_sums, 12, &plan.app_sum, &plan.app_xrot);
-    flash_sums(fl, BACKUP_CFG_ADDR, BACKUP_CFG_LEN, plan.cfg_sums, 0, NULL, NULL);
     uint32_t ax;
     plan.bit_axss = (plan.raw ? walk_axss(rd_rawblob, fl, plan.bit_len, &ax) : walk_axss(rd_flash, fl, plan.bit_len, &ax)) ? ax : 0;   // as check_package walks the blob
     uint32_t fixed = (uint32_t)(_trx_manifest_start - (uint8_t *)IMAGE_LOAD);
@@ -1911,6 +1951,7 @@ static int json_str(char *o, int n, const char *s)
 // What the flash holds as a large .cor: names from the old application, IDCODE and map from the bitstream, SHA-256 of both parts, the
 // manifest exactly as tools/cor_pack.py pack_large writes it (json.dumps sort_keys, separators "," ":"; keys origin/flash_* of T137 D1/D2).
 // Reads the flash, writes nothing.
+static void cor_make(void);
 static void cor_prepare(Flash *fl)
 {
     memset(&cplan, 0, sizeof(cplan));
@@ -1964,9 +2005,9 @@ static void cor_prepare(Flash *fl)
     }
     snprintf(cplan.id, sizeof(cplan.id), "%s", cplan.stem);
     snprintf(cplan.flash_id, sizeof(cplan.flash_id), "%s", fl->get_type_string());
-    say("Hashing the old firmware..\n");
-    sha_flash(fl, BITSTREAM_ADDR, cplan.bit_len, cplan.bit_sha);
-    sha_flash(fl, APP_ADDR + 12, cplan.app_dlen, cplan.app_sha);
+    memset(cplan.bit_sha, '0', 64);                          // the sizes are right with them; old_sums() puts the real ones in before a byte is written
+    memset(cplan.app_sha, '0', 64);
+    cplan.bit_sha[64] = cplan.app_sha[64] = 0;
     {
         sha256_t ic;
         uint8_t dg[32];
@@ -1975,7 +2016,13 @@ static void cor_prepare(Flash *fl)
         sha256_final(&ic, dg);
         sha256_hex(dg, cplan.icon_sha);
     }
+    cor_make();
+}
 
+// The .cor's own bytes and its segments, from what cplan holds
+static void cor_make(void)
+{
+    cplan.ok = false;
     char nm[160], vr[80], fi[96], idc[9], fpga[12];
     int fk = 0;
     for (const char *c = rg->name; *c && fk < (int)sizeof(fpga) - 1; c++) {      // cor_pack.py PARTS: "xc7a50t", "xc7a100t"
@@ -2019,6 +2066,30 @@ static void cor_prepare(Flash *fl)
     cfw_seg_add_to(cor_segs, &cplan.nseg, &c, cplan.bit_len, 1, BITSTREAM_ADDR);
     cplan.total = c;
     cplan.ok = true;
+}
+
+// The sums of the old firmware for its two copies, the restore bundle and the core: one pass over the flash, at the start of the backup and in its part of the bar
+static void old_sums(Flash *fl)
+{
+    if (!plan.ok) {
+        return;
+    }
+    sha256_t bit, app;
+    uint8_t digest[32];
+    sha256_init(&bit);
+    sha256_init(&app);
+    sums_done = 0;
+    const uint32_t bit_len = plan.raw ? plan.bit_len - RAW_HDR : plan.bit_len;
+    flash_sums(fl, BITSTREAM_ADDR, bit_len, plan.bit_sums, 0, NULL, NULL, cplan.ok ? &bit : NULL, 0, bit_len);
+    flash_sums(fl, APP_ADDR, plan.app_len, plan.app_sums, 12, &plan.app_sum, &plan.app_xrot, cplan.ok ? &app : NULL, 12, cplan.app_dlen);
+    flash_sums(fl, BACKUP_CFG_ADDR, BACKUP_CFG_LEN, plan.cfg_sums, 0, NULL, NULL, NULL, 0, 0);
+    if (cplan.ok) {
+        sha256_final(&bit, digest);
+        sha256_hex(digest, cplan.bit_sha);
+        sha256_final(&app, digest);
+        sha256_hex(digest, cplan.app_sha);
+        cor_make();
+    }
 }
 
 // Writes a file made of segments under dir and compares what is on the medium with what it should hold. Deletes it if either fails.
@@ -2868,6 +2939,7 @@ static bool plan_setup(Flash *fl)
     cfg_n = 0;
     cfg_dropped = 0;
     bk_date_init();
+    wait_page(WT_FLASH);
     cfw_prepare(fl);                                          // what the flash holds, as a restore bundle (the .CFW beside the raw backup)
     cor_prepare(fl);
     su.have_cor = cplan.ok;
@@ -2876,6 +2948,7 @@ static bool plan_setup(Flash *fl)
             return false;
         }
     }
+    wait_page(WT_MEDIA);
     if (locate_bundle()) {
         if (bundle_cut && go_on_or_cancel("Package folder", "It could not be read to its end.", "Cores may be missing.", "") != 1) {
             return false;
@@ -2897,6 +2970,7 @@ static bool plan_setup(Flash *fl)
         }
         bundle_sort();
     }
+    wait_page(WT_MEDIA);                                      // again: one of the pages above may have taken its place
     uint64_t bytes = 0;
     int apps = 0;
     for (int i = 0; i < bundle_n; i++) {
@@ -2948,7 +3022,7 @@ static bool plan_setup(Flash *fl)
         if (ask(PG_YELLOW, TX_H_REFUSED, retry, 2, 0, t, 4) != 0) {
             return false;
         }
-        wait_page(TX_LOOKING);
+        wait_page(WT_MEDIA);
     }
     int r_set = 0, r_power = 0, r_cores = 0;                  // the answers stay when a person goes back
     sel = 0;
@@ -3187,7 +3261,7 @@ ask_cores:
 #undef GO_BACK
 
     wk_done = wk_end = wk_total = 0;
-    su.save_work = 2ull * BACKUP_TOTAL + (plan.ok ? 2ull * plan.total : 0) + (su.have_cor ? 2ull * cplan.total : 0);
+    su.save_work = sums_work() + 2ull * BACKUP_TOTAL + (plan.ok ? 2ull * plan.total : 0) + (su.have_cor ? 2ull * cplan.total : 0);
     su.copy_work = su.copy ? 2ull * bytes : 0;
     wk_total = su.save_work + su.copy_work + flash_work();
     return true;
@@ -3246,6 +3320,12 @@ static bool run_setup(Flash *fl, uint32_t installed_axss)
     go_step(ST_SAVE);
     pg_head(PG_WHITE, TX_H_SAVING);
     items_draw();
+    pg_text(4, PG_GREY, TX_SUMS_1);
+    pg_text(5, PG_GREY, TX_SUMS_2);
+    pg_foot(TX_FOOT_CANCEL, NULL);
+    work_phase(su.save_work);
+    old_sums(fl);
+    cancel_point("");
     char to[64];
     snprintf(to, sizeof(to), TX_TO, cores);
     pg_text(4, PG_GREY, to);
@@ -3253,8 +3333,6 @@ static bool run_setup(Flash *fl, uint32_t installed_axss)
     pg_text(7, PG_GREY, su.have_cor ? TX_COR_1 : TX_CFW_1);
     pg_text(8, PG_GREY, su.have_cor ? TX_COR_2 : TX_CFW_2);
     pg_text(9, PG_GREY, su.have_cor ? TX_COR_3 : "");
-    pg_foot(TX_FOOT_CANCEL, NULL);
-    work_phase(su.save_work);
     say_nothing();
     snprintf(b, sizeof(b), "%s%s", su.root, su.folder);
     if ((su.folder[0] && !make_dir(b)) || !make_dir(cores)) {
@@ -4407,7 +4485,9 @@ static void update_or_restore(Flash *fl, uint32_t installed_axss, bool multicore
     bk_date_init();
     place pl[1];
     if (!no_backup) {
+        wait_page(WT_FLASH);
         cfw_prepare(fl);
+        wait_page(WT_MEDIA);
         for (;;) {
             bool found = false;
             for (int wait = 0; wait < 10 && !found; wait++) {        // a stick needs a few seconds to enumerate
@@ -4458,7 +4538,7 @@ static void update_or_restore(Flash *fl, uint32_t installed_axss, bool multicore
         return_to_menu(TX_H_CANCELLED, TX_NOTHING, "");
     }
     wk_done = wk_end = 0;
-    const uint64_t save = no_backup ? 0 : 2ull * BACKUP_TOTAL + (plan.ok ? 2ull * plan.total : 0);
+    const uint64_t save = no_backup ? 0 : sums_work() + 2ull * BACKUP_TOTAL + (plan.ok ? 2ull * plan.total : 0);
     wk_total = save + flash_work();
     cancel_asked = false;
     memset(item, 0, sizeof(item));
@@ -4473,6 +4553,12 @@ static void update_or_restore(Flash *fl, uint32_t installed_axss, bool multicore
         items_draw();
         pg_foot(TX_FOOT_CANCEL, NULL);
         work_phase(save);
+        pg_text(4, PG_GREY, TX_SUMS_1);
+        pg_text(5, PG_GREY, TX_SUMS_2);
+        old_sums(fl);
+        cancel_point("");
+        pg_text(4, PG_GREY, "");
+        pg_text(5, PG_GREY, "");
         backup_sums sums;
         char where[48], name[BK_NAME_LEN];
         if (!backup_pass(fl, installed_axss, where, &sums, name)) {
@@ -4516,7 +4602,7 @@ void do_update(void)
     }
     pg_init(page_cell, page_title);
     pg_frame();
-    wait_page(TX_CHECK_FILE);
+    wait_page(WT_FILE);
 #ifdef TRX_EMU_TEST
     pg_text(10, PG_YELLOW, TX_EMU);
 #endif
@@ -4550,7 +4636,7 @@ void do_update(void)
         test_menu(fl);                                        // returns only when Install was chosen after a passed Test install
         log_view = false;
         pg_frame();
-        wait_page(TX_READ_FLASH);
+        wait_page(WT_FLASH);
     }
     // T53 8.3 F2: before anything is asked or written, the chip's protection against the regions of this install
 #if TRX_PROT_SEAM != 3

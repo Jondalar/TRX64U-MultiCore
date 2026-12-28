@@ -107,7 +107,8 @@ int main()
     pg_rainbow(0); pg_tick(900); page("9 installed, the rainbow");
 
     // the pages that have no drawing
-    pg_bar_reset(); pg_frame(); pg_step(0, 0); pg_head(PG_WHITE, TX_H_WAIT); pg_text(1, PG_GREY, TX_CHECK_FILE); page("one moment");
+    pg_bar_reset(); pg_frame(); pg_step(0, 0); pg_head(PG_WHITE, TX_H_WAIT); pg_item(0, PG_DONE, TX_CHECK_FILE, TX_CHECKED); pg_item(1, PG_NOW, TX_READ_FLASH, ""); pg_item(2, PG_WAIT, TX_LOOKING, "");
+    pg_text(4, PG_GREY, TX_WAIT_1); pg_text(5, PG_GREY, TX_WAIT_2); page("one moment");
     pg_step(6, 9); pg_head(PG_YELLOW, TX_H_REFUSED); pg_answer(0, TX_BACK, NULL, NULL, true); pg_text(2, PG_GREY, "The backup could not be written."); pg_text(3, PG_GREY, "Not enough room: TRXBK_0000.BIN");
     pg_text(4, PG_GREY, "Try another card or stick."); pg_text(6, PG_WHITE, TX_AS_IT_WAS); pg_foot(TX_FOOT, "XC7A50T"); page("refused");
     pg_step(8, 9); pg_head(PG_YELLOW, TX_H_FAILED); pg_answer(0, TX_START_NOW, NULL, NULL, true); pg_answer(1, TX_TRY_AGAIN, NULL, NULL, false);

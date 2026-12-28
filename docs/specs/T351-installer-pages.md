@@ -106,6 +106,13 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
   The FPGA's name gave way to it on these pages and stands on the others;
 - the session's own changes to the words: "Press R in Filebrowser" (the key was missing) and "ends the warranty" (grammar). The page for a medium with an old folder `cores` keeps its first line, "Its folder cores stays in use."
 
+**D21 The first question comes sooner, and the pages say what happens** (Alex, 2026-12-28, on the sums of the old firmware moving into the backup: "yes please, rebuild it like that right away and then also say clearly in the display
+what is happening", translated):
+- Before the first question only what the questions need: the file is checked (with a percentage, both sums in one pass), the kind and the size of the old firmware are read, media and cores are looked for. The page "One moment"
+  shows these three as a list with marks and says that nothing is written yet.
+- The sums of the old firmware (for the restore bundle and for its core, `old_sums()`) are made at the start of the backup, in one pass over the flash where it was read twice, inside the bar; the page says
+  "Reading your old firmware and computing its checksums.". The menu button cancels after it, nothing is written then.
+
 **State 2026-12-28:** D18 and D19 built (commits `dd582f842`, `b5d054c5b`). Built on GitHub (`tools/dev.sh update`, run 52296765617). One emulator round on run 52284490444's build; what it found was repaired (the menu button, B15)
 or was a fault of the test scripts, and only the scenarios concerned ran again, on the second build. Unit tests: run 52284488953 green (`test_regload` 54 checks, 0 failed).
 

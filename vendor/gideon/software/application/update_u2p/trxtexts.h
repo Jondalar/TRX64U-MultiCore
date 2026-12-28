@@ -104,9 +104,13 @@ static const char *const TX_POWER[6] = { "With the old firmware the machine", "s
 
 // the pages that have no drawing
 #define TX_H_WAIT       "One moment"
-#define TX_CHECK_FILE   "Checking this file"
-#define TX_READ_FLASH   "Reading the flash"
-#define TX_LOOKING      "Looking for an SD card or USB stick"
+#define TX_CHECK_FILE   "Check this file for damage"
+#define TX_READ_FLASH   "Look at your firmware"
+#define TX_LOOKING      "Find media and cores"
+#define TX_WAIT_1       "Then come the questions. Nothing is"
+#define TX_WAIT_2       "written before you say Install."
+#define TX_SUMS_1       "Reading your old firmware and"
+#define TX_SUMS_2       "computing its checksums."
 #define TX_EMU          "EMULATOR TEST, NOT FOR A REAL BOARD"
 #define TX_H_REFUSED    "Not installed"
 #define TX_AS_IT_WAS    "Your firmware is as it was."
