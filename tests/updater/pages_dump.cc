@@ -66,11 +66,14 @@ int main()
 
     pg_step(2, 9); pg_bar(2, 35); pg_head(PG_WHITE, TX_H_FOLDER);
     pg_answer(0, "MultiCore", NULL, TX_FO_NEW, true); pg_answer(1, TX_FO_OTHER, NULL, "", false); pg_answer(2, "C64 Stuff", NULL, "", false);
-    pg_text(4, PG_GREY, TX_FO_1); pg_text(5, PG_GREY, TX_FO_2); pg_text(7, PG_GREY, TX_FO_3); pg_foot(TX_FOOT_BACK, NULL); page("2 folder");
+    pg_answer(3, "Demos", NULL, "", false); pg_answer(4, "Games", NULL, "", false); pg_answer(5, "Music", NULL, "", false);
+    char pos[24]; snprintf(pos, sizeof(pos), TX_FO_POS, 1, 6, 12);
+    pg_text(7, PG_GREY, TX_FO_1); pg_text(8, PG_GREY, TX_FO_2); pg_text(9, PG_GREY, pos); pg_foot(TX_FOOT_BACK, NULL); page("2 folder");
 
     pg_step(2, 9); pg_head(PG_WHITE, TX_H_FOLDER_NEW);
     pg_text(0, PG_GREEN, "/Ultimate_"); pg_text(3, PG_GREY, TX_FO_NAME_1); pg_text(4, PG_GREY, TX_FO_NAME_2); pg_text(6, PG_YELLOW, TX_FO_BAD);
     pg_foot(TX_FOOT_NAME, NULL); page("2 new folder");
+    pg_text(6, PG_YELLOW, TX_FO_NO); page("2 new folder, a name that cannot be used");
 
     pg_step(3, 9); pg_bar(3, 35); pg_head(PG_WHITE, TX_H_POWER);
     pg_answer(0, TX_POWER_OLD, NULL, "Commodore 1.2.1", true); pg_answer(1, TX_POWER_MENU, NULL, "MultiCore 0.4.0", false);

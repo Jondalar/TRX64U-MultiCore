@@ -976,6 +976,7 @@ def f_ask(scr, page, fl0):
     # a new installation
     f = os.path.join(W, scr + "-ask-new.bin")
     shutil.copy(os.path.join(KIT, "flash.bin"), f)
+    sh(FAT + ["put", f, "trx/ui.token", k])
     b, sd = board("ask-new", card, f)
     a = t(b)
     b.e.keys("runstop")
