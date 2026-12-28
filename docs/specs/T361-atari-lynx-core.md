@@ -8,7 +8,9 @@ repository holds only this spec and the registry row.
 **Depends on:** `trx64mc-cli` 0.2.1, kit 0.1.0, SDK 0.8.1.
 **Milestone:** M3 (a showcase core, experimental). Own releases.
 
-Open (one line, as in the TODO table): Runs on the board (Alex, 12-25); open: Tetris did not start, the public repository (Alex)
+Open (one line, as in the TODO table): 0.2.0 in the registry as test entry 12-28; open: board test of 0.2.0, Tetris does not start
+
+**Released, 2026-12-28 (Alex, translated: "put the Exelvision core into the registry with test and he shall test it? The same with the Lynx core please"):** public repository `trx64-mc/lynx`, release `lynx-v0.2.0`, SDK 0.9.0, for XC7A50T (WNS 0.201 ns) and XC7A100T (WNS 0.126 ns), in the registry with `listed = "test"`. The machine's logic is that of 0.1.0. Not on a board yet: 0.2.0 itself, and any XC7A100T build.
 
 **Board, 2026-12-25 (Alex, Board Test page):** first build: Roadblasters and the diagnostic cartridge start with sound, Tetris does not, no input could be set; the second build of the evening: PASS.
 
