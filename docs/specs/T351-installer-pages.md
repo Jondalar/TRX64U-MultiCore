@@ -1,6 +1,6 @@
 # T351 — The installer talks to a person like a BBS: what happens, a few questions, a summary, one progress bar
 
-**Status:** IN PROGRESS (2026-12-28: the look of D18 and D19 built and played through in the emulator, section 5; open: S11 by Alex, S13 and the board parts of S7 and S12, the independent `ux-review`, and one comparison of S8/D5 that could not run).
+**Status:** IN PROGRESS (2026-12-28: the look of D18 and D19 built and played through in the emulator, section 5; S11 PASS by Alex 12-28, `ux-review` PASS with its findings repaired; open: S13 and the board parts of S7 and S12, Logiker's logo (D7), and one comparison of S8/D5 that could not run).
 **Repo:** TRX64U-MultiCore — the first installer (`trx64host_update_<version>.ue2` / `.cfw`), `vendor/gideon/software/application/update_u2p/update_trx.cc`, its character set, `tests/updater`. No gateware, no `coreapp/` or `uicore/` code.
 **Number:** T351.
 **Origin:** Alex, 2026-12-22 (translated): "How much would we have to bend to open up the installer (ue2/cfw) too for 0.4.0? ... we could make a PETSCII TRX64 logo, ask a few parameters, something like: do you want to take your settings along? shall the running firmware be the default at boot? onto which device do you want to install? And that in 'nice' ... one should be able to play it through with the emulator." After the drafts: "Yes of course 0.4.0 ... and that even looks good already!" Issue #488.
@@ -86,6 +86,7 @@ A person installs MultiCore over a stock firmware. Read from `update_trx.cc` on 
   D2). The settings are MultiCore's own; those of the stock firmware stay untouched (D3). Only media that are there are offered, each by its name with its free space ("SANDISK  USB stick  7.9 GB free";
   Alex: "of course the installer must show the USB stick, with its free space", translated). The pointer: T358 D6, D8.
   A new installation makes the folder `/MultiCore` with `cores` and `trx` in it; when MultiCore is there already in the root of the chosen medium, that layout stays (T358 D12).
+- **D22 Accepted** (Alex, 2026-12-28, after playing it in the emulator, translated: "I have the installer in the emulator, that is really good like this! Logiker will surely make us a 'nicer' logo, but like this it is already really good"). Pages, order and texts stay. The block logo ships until Logiker's (D7) is there; the release does not wait for it.
 
 ## §4 Out
 
