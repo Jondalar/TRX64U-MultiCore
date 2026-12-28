@@ -49,3 +49,8 @@ Nothing decided.
 - **S6** 390 and 1440 px: host page and core page, no sideways scrolling.
 - Runs: SDK CI 52316120653 green; `tools/dev.sh riscv` ok; `test` uicore, coreapp, hostapp ok (loader, coreapp:cross and netshare ok on the commit before the repairs).
 - **Open:** S1 on the board. The page cannot mark files in the Library (SPACE at the board); terminal and Timewarp screens are only named, not shown.
+
+### 5.1 Review of host 0.4.0 (2026-12-28), repaired
+
+- **The block lists.** `tools/test_app_build.py` and `tests/sdk_minimal/run.sh` expect the block `web`; a unit test proves that `no_network = true` leaves the server and the page out of the build
+  (`test_the_web_block_is_left_out_by_the_flag`); the SDK's readme names the block and the flag.
