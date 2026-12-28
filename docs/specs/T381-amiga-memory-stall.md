@@ -66,3 +66,5 @@ run 52349985267 with the same RTL:
 A used slice is often not full, so the LUT line says more than the slice line. What goes: reading and stopping the core over the USB Blaster. The text overlay (`overlay.v`, 459 LUT and 3.5 block RAMs at synthesis) is the next candidate: only the host's application
 uses it, its functions are not linked into the core application; the video path runs through it and needs a plain replacement; not built. It is in every core's copy of `hdmi_out.v`. WiFi stays in for now (my recommendation, not decided by Alex): the
 same line to the ESP32 carries the case buttons, power off and power cycle. Not checked: the slim build on the board.
+
+- **Alex, 2026-12-28** (translated), on taking the JTAG debug master out in 0.10.0: "Yes, sure. Out with the JTAG. I will gladly have a quick look at it, too." In the 0.10.0 branch (`memory-stall`); the slim core is on the board for that look.
