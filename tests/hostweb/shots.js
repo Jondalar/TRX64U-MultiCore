@@ -1,8 +1,8 @@
 // T360 C: pictures of the page's screens at 390, 820 and 1440 px, by a headless browser (Playwright, in a throwaway container: tests/hostweb/shots.sh).
-// node shots.js <base url> <out dir>  - the token is put in the browser's storage as the page keeps it after a grant, except for the screen "token".
+// node shots.js <base url> <out dir>  - the token is put in the browser's storage as the page keeps it once it was typed, except for the screen "token".
 const { chromium } = require('playwright')
 const [base, out] = process.argv.slice(2)
-const TOKEN = process.env.SHOT_TOKEN || 'mocktoken'
+const TOKEN = process.env.SHOT_TOKEN || '2345679acdef2345679acdef2345679a'
 const widths = [390, 820, 1440]
 const only = process.env.SCREENS ? process.env.SCREENS.split(',') : null
 ;(async () => {
@@ -37,7 +37,7 @@ const only = process.env.SCREENS ? process.env.SCREENS.split(',') : null
     await shot('configs', w, null, async p => { await p.keyboard.press('F7'); await p.waitForTimeout(1500); await p.click('button[data-a=cfgmanage]'); await p.waitForTimeout(800) })
     await shot('settings-editor', w, null, async p => { await p.keyboard.press('F7'); await p.waitForTimeout(1500); await p.click('button[data-a=cfgmanage]'); await p.waitForTimeout(800); await p.click('dialog button[data-a=cfgedit]'); await p.waitForTimeout(2500) })
     await shot('token', w, null, null, '')
-    await shot('token-wait', w, null, p => p.click('button[data-a=grant]'), '')
+    await shot('token-wrong', w, null, async p => { await p.fill('#keytext', '0'.repeat(32)); await p.press('#keytext', 'Enter') }, '')
     await shot('empty', w, p => p.route('**/v1/web/menu', r => r.fulfill({ json: { rev: 1, boot: 'menu', def: '', entries: [] } })))
     await shot('media', w, null, async p => { await p.keyboard.press('F3'); await p.selectOption('#drive', '/Usb1') })
     await shot('offline', w, p => p.route('**/v1/**', r => r.abort()))

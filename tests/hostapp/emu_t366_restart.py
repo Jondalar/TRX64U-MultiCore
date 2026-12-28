@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""T366 D1-D5 and #519 in ue2emu, host and core one after the other: Restart Core with media in, the kept media, the one access token.
+"""T366 D1-D5 and #519 in ue2emu, host and core one after the other: Restart Core with media in, the kept media, the one access key (T360 D17).
 
   emu_t366_restart.py OUT [run ...]     runs: v720 v480 a720 a480 v039 vro vcard vjoy vdir (all without a name)
   environment: HOST (hostapp_emu.elf), VERSION (its version), HOST039 (the one of v0.3.9), VC20_COR VC20_ELF VC20_PROF, AMI_COR AMI_ELF AMI_PROF (the core's ue2emu.toml), UE2EMU, ROMS,
   FLASH (a flash image with an empty volume), VC20_OFF AMI_OFF (emu_t366_restart.gdb run on the ELF)
 What the machine wrote and the core has not written back is made at the entry of boot_restart, by the emulator's gdb port: a changed sector in the drive's GCR track with its bit in
 failed_tr_ (VIC-20), a changed track in the drive's window with its dirty bit (ADF). For the HDF the profile's mailbox asks for a write of the staging sector all the time.
-The ROM files are zeros. Not part of CI. Tokens are never printed; the logs are searched for them."""
+The ROM files are zeros. Not part of CI. The key is never printed; the logs are searched for it."""
 import json, os, re, shutil, socket, struct, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 ENV, OUT, CAPS, REP = os.environ, os.path.abspath(sys.argv[1]), "24E40226", []
 OLD = "00112233445566778899aabbccddeeff"
-BAD = "no token in this file\n"
+KEY = "2345679acdef2345679acdef2345679a"                  # the board's access key, made up; its file is put where the host stores it
 START = r"start file \S+ read and deleted"
 
 
@@ -159,29 +159,6 @@ class Emu:
 
     def st(self, tok): return self.http("GET", "/v1/ui/state", tok=tok)
 
-    def grant(self, secret):                                 # status, token, the text when there is no token
-        s, b = self.http("POST", "/v1/ui/grant", '{"secret":"%s"}' % secret)
-        t = json.loads(b).get("token", "") if s == 200 else ""
-        return s, t, "" if t else b
-
-    def ask(self, secret):                                   # after a refusal the same address waits 10 s, twice as long after each further one
-        for _ in range(60):
-            s = self.grant(secret)[0]
-            if s != 503:
-                return s
-            self.wait(4000)
-        return s
-
-    def allow(self, secret, pic=None):                       # a new browser asks, RETURN at the board allows
-        s, t, b = self.grant(secret)
-        if s != 202:
-            return s, t, b
-        self.wait(1800)
-        if pic:
-            self.png(pic)
-        self.keys("return"); self.wait(600)
-        return self.grant(secret)
-
     def op(self, name, tok, **a): return self.http("POST", "/v1/ops/%s?%s" % (name, urllib.parse.urlencode(a)), tok=tok)
 
     def items(self, tok):
@@ -292,13 +269,13 @@ def menu_cfg(cores, root):
     return "# TRX64 boot menu\ncountdown=0\ndirect=0\ndefault=0\nvideo=-1,-1\n" + "".join("core=%s/cores/%s.cor|%s|%s|1|1|00000000\n" % (root, c["id"], c["name"], "0" * 64) for c in cores) + "end=%d\n" % len(cores)
 
 
-def flash(tag, cores, version, root="/Usb0", token=None):
+def flash(tag, cores, version, root="/Usb0", token=KEY):
     p, m = os.path.join(OUT, "flash-%s.bin" % tag), os.path.join(OUT, "menu.cfg"); shutil.copy(ENV["FLASH"], p)
     fat = [sys.executable, "-I", os.path.join(ROOT, "tests", "updater", "fatwrite.py"), "--caps", CAPS]
     subprocess.check_call(fat + ["section", p, "trx/host.cfg", "Setup", "Wizard=none", "Version=" + version], stdout=subprocess.DEVNULL)
     open(m, "w").write(menu_cfg(cores, root))
-    if token:                                                # the board's token file, damaged
-        open(m + "t", "w").write(token); subprocess.check_call(fat + ["put", p, "trx/ui.token", m + "t"], stdout=subprocess.DEVNULL)
+    if token:                                                # the board's access key
+        open(m + "t", "w").write(token + "\n"); subprocess.check_call(fat + ["put", p, "trx/ui.token", m + "t"], stdout=subprocess.DEVNULL)
     for n in ("boot.cfg", "trx/menu.cfg"):
         subprocess.check_call(fat + ["put", p, n, m], stdout=subprocess.DEVNULL)
     return p
@@ -314,15 +291,11 @@ def pages(e, tok, nm):
 
 
 def joystick(e, tok, nm):
-    """the host's setting Joystick in menus is On (the start file says it): the stick moves the menu, but it is no answer to the question"""
+    """the host's setting Joystick in menus is On (the start file says it): the stick moves the menu"""
     foc = lambda: json.loads(e.st(tok)[1]).get("focus")
     def moves():
         a = foc(); e.ctl("joy 2 down 200"); e.wait(700); return a != foc()
-    e.ctl("rocker up"); e.wait(1500); m1 = moves()
-    s = e.ask("browser0005"); e.wait(1400); e.ctl("joy 2 fire 200"); e.wait(400); e.ctl("joy 2 down 200"); e.wait(700); s2 = e.grant("browser0005")[0]; e.png("question-menu")
-    row(m1 and s == 202 and s2 == 202, nm + ": the joystick moves the menu and is no answer to the question", (m1, s, s2))
-    e.keys("a"); e.wait(600); s = e.grant("browser0005")[0]; m2 = moves(); e.png("question-over")
-    row(s == 403 and m2, nm + ": after the question the menu is back and the joystick moves it again", (s, m2)); e.keys("runstop"); e.wait(800)
+    e.ctl("rocker up"); e.wait(1500); row(moves(), nm + ": the joystick moves the menu"); e.keys("runstop"); e.wait(800)
     row('"menu_open":false' in e.st(tok)[1], nm + ": RUN/STOP closes the menu")
 
 
@@ -369,45 +342,33 @@ def back(e, tok):
 def end(e, nm, tok, stick, cores):
     rc = e.quit(); t = e.log()
     row(rc == 0 and "halted:" not in t and "PANIC" not in t, nm + ": the run ended by itself", "rc %s" % rc)
-    row(not (tok and tok in t), nm + ": no token in the log")
+    row(not (tok and tok in t), nm + ": no key in the log")
     row(not any(os.path.isfile("%s/cores/%s/restart.cfg" % (stick, c["id"])) for c in cores), nm + ": restart.cfg is gone")
 
 
 def r_full(nm, cid, screen, persist, host_first):
     c, o = core(cid, "" if cid == "vc20" else "0x1A0 = 0x03\n0x1A4 = 0x64\n"), core("amiga1200" if cid == "vc20" else "vc20"); cs = [c, o]
-    st = medium(nm, cs, persist); e = Emu(nm, ENV["HOST"], flash(nm, cs, ENV["VERSION"], token=None if host_first or cid != "vc20" else BAD), st, screen, cs); tok = ""
+    st = medium(nm, cs, persist); e = Emu(nm, ENV["HOST"], flash(nm, cs, ENV["VERSION"]), st, screen, cs); tok = KEY
     row(e.up("host"), nm + ": the host is up"); e.wait(2500); e.png("host")
-    if host_first:
-        s, tok, b = e.allow("browser0001", "host-question"); row(len(tok) == 32, nm + ": a browser is allowed in the host", s)
+    row(e.st(tok)[0] == 200, nm + ": the board's key opens the host", e.st(tok)[0])
     e.keys("return"); row(e.until(START, 1) and e.up("core"), nm + ": the core started from the menu", re.findall(START + ".*", e.log())[-1:]); e.wait(4000)
     s = e.st(OLD)[0]; row(s == 401, nm + ": the core's old ui.token opens nothing", s)
-    if host_first:
-        row(e.st(tok)[0] == 200, nm + ": the browser of the host is allowed in the core without a question", e.st(tok)[0])
-    else:
-        s, b = e.http("POST", "/v1/ui/grant"); row(s == 400, nm + ": an empty grant gives 400", b)
-        s, tok, b = e.allow("browser0001", "question"); row(len(tok) == 32 and e.st(tok)[0] == 200, nm + ": the core asks, RETURN at the board allows", (s, b))
-        s = e.grant("browser0002")[0]; e.wait(1300); r = e.http("POST", "/v1/ui/intent", '{"do":"key","key":"return"}', tok); s2 = e.grant("browser0002")[0]
-        row(s == 202 and r[0] == 409 and s2 == 202, nm + ": a remote RETURN is no answer, the question stays", (s, r, s2))
-        e.keys("a"); e.wait(500); s, t, b = e.grant("browser0002"); row(s == 403 and not t, nm + ": another key refuses", (s, b))
-        s = e.ask("browser0004"); e.wait(700); e.ctl("key return 1500"); e.wait(300); s2 = e.grant("browser0004")[0]
-        row(s == 202 and s2 == 202, nm + ": a RETURN pressed at 0.7 s and held 1.5 s is no answer", (s, s2)); e.keys("a")
-        s = e.ask("browser0003"); e.wait(61500); s2, t, b = e.grant("browser0003"); row(s == 202 and s2 == 403 and not t, nm + ": 60 s without an answer refuse", (s, s2, b))
+    row(e.st(tok)[0] == 200, nm + ": the same key opens the core", e.st(tok)[0])
+    s, b = e.http("POST", "/v1/ui/grant", '{"secret":"browser0001"}'); row(s == 401 and "menu" in b and '"menu_open":false' in e.st(tok)[1].replace(" ", ""), nm + ": no request makes the core ask or open its menu", (s, b))
     if cid != "vc20":                                        # the sector the machine writes, before the disk is in: nothing is served while the menu holds the machine
         g = Gdb(e.gp); g.wr(0x01C80000, pat("HDF-NEW-" + nm, 512)); g.off()
     e.wait(500); r = mount(e, cid, tok); row(all(x[0] == 200 for x in r), nm + ": the media are in", r); e.wait(1500)
     pages(e, tok, nm); restart(e, c, tok, nm)
-    if not host_first:
-        row("a core made the board's access token: stored" in e.log(), nm + ": the host stored the token the core made")
-    s = e.st(tok)[0]; row(s == 200, nm + ": the same browser is allowed after the restart without a question", s)
+    s = e.st(tok)[0]; row(s == 200, nm + ": the same key is good after the restart", s)
     row(media_in(e, tok), nm + ": the menu shows the media"); e.png("after-restart")
     if cid != "vc20":
         row("Shared folder.adf" not in e.st(tok)[1], nm + ": the core's own driver disk is out after the restart, DF1 is empty")
-    ok = back(e, tok); s = e.st(tok)[0]; row(ok and s == 200, nm + ": back in the host's menu, the browser is allowed there", s)
+    ok = back(e, tok); s = e.st(tok)[0]; row(ok and s == 200, nm + ": back in the host's menu, the key is good there", s)
     e.png("host-again"); e.keys("return"); ok = e.until(START, 3) and e.up("core"); e.wait(4000); m = media_in(e, tok)
     row(ok and m == (persist == "Yes"), nm + ": a normal start after that: media %s with Persist medium mounts = %s" % ("in" if m else "out", persist)); e.png("normal-start")
     if host_first:
         back(e, tok); e.keys("down", "return"); ok = e.until(START, 4) and e.up("core"); e.wait(3000); s = e.st(tok)[0]
-        row(ok and s == 200 and "start file for /Usb0/cores/%s.cor" % o["id"] in e.log(), nm + ": the browser is allowed in the second core too", s)
+        row(ok and s == 200 and "start file for /Usb0/cores/%s.cor" % o["id"] in e.log(), nm + ": the key is good in the second core too", s)
     end(e, nm, tok, st, cs)
 
 
@@ -417,7 +378,7 @@ def r_inplace(nm, host, version, ro, trap):
         os.makedirs(st + "/cores/vc20/restart.cfg"); open(st + "/cores/vc20/restart.cfg/x", "w").write("x")
     e = Emu(nm, host, flash(nm, cs, version, root), st, "720p60", cs, sdcard(nm, st) if ro else None)
     row(e.until("phase Building the menu", 1, 120), nm + ": the host is up"); e.wait(9000); e.png("host"); e.keys("return")
-    row(e.up("core"), nm + ": the core started"); e.wait(6000); s, tok, b = e.allow("browser0001"); row(len(tok) == 32, nm + ": access", (s, b))
+    row(e.up("core"), nm + ": the core started"); e.wait(6000); tok = KEY; s = e.st(tok)[0]; row(s == 200, nm + ": access", s)
     if not ro:
         r = mount(e, "vc20", tok); row(r[0][0] == 200, nm + ": the disk is in", r)
     row(media_in(e, tok), nm + ": the menu shows the disk"); e.pick(tok, "Restart Core"); e.ctl("key return"); e.wait(4000); s, b = e.st(tok); n = e.log().count("[core] KERNAL:")
@@ -429,24 +390,23 @@ def r_inplace(nm, host, version, ro, trap):
 
 
 def r_card(nm):
-    """the settings on the card (the pointer in the flash names it by its serial number): the core writes the token itself, over a token file without a token in it"""
-    c = core("vc20"); cs = [c]; st = medium(nm, cs, "No"); os.makedirs(st + "/trx"); fl = flash(nm, cs, ENV["VERSION"], "/SD")
-    for n, t in (("host.cfg", "[Setup]\nWizard=none\nVersion=%s\n" % ENV["VERSION"]), ("menu.cfg", menu_cfg(cs, "/SD")), ("boot.cfg", menu_cfg(cs, "/SD")), ("ui.token", BAD)):
+    """the settings on the card (the pointer in the flash names it by its serial number): the key is the one of the card, not the one that lies in the flash"""
+    c = core("vc20"); cs = [c]; st = medium(nm, cs, "No"); os.makedirs(st + "/trx"); fl = flash(nm, cs, ENV["VERSION"], "/SD", token=OLD)
+    for n, t in (("host.cfg", "[Setup]\nWizard=none\nVersion=%s\n" % ENV["VERSION"]), ("menu.cfg", menu_cfg(cs, "/SD")), ("boot.cfg", menu_cfg(cs, "/SD")), ("ui.token", KEY + "\n")):
         open(st + "/trx/" + n, "w").write(t)
     subprocess.check_call([sys.executable, "-I", os.path.join(HERE, "t358_media.py"), "ptr", fl, "multicore=sd\nsettings=multicore\nserial=00C0FFEE\n"])
     sd = sdcard(nm, st, "00C0FFEE"); e = Emu(nm, ENV["HOST"], fl, st, "720p60", cs, sd)
     row(e.up("host") and re.search(r"\[setloc\] pointer: sd, serial 00C0FFEE, settings on it.*there on /SD", e.log()), nm + ": the host is up with its settings on the card"); e.wait(3000); e.png("host")
     e.keys("return"); row(e.until(START, 1) and e.up("core"), nm + ": the core started"); e.wait(4000)
-    s, tok, b = e.allow("browser0001"); row(len(tok) == 32 and e.st(tok)[0] == 200, nm + ": a damaged token file is no token: the core asks, RETURN allows", (s, b)); e.wait(2500)
-    row(tok and tok.encode() in open(sd, "rb").read() and "the host stores the new token" not in e.log(), nm + ": the core wrote the token onto the card")
-    media_in(e, tok); e.pick(tok, "Restart Core"); e.keys("return"); ok = e.until(START, 2) and e.up("core"); e.wait(4000); s = e.st(tok)[0]; row(ok and s == 200, nm + ": the same browser is allowed after the restart", s)
+    tok = KEY; s = (e.st(tok)[0], e.st(OLD)[0]); row(s == (200, 401), nm + ": the card's key opens the core, the flash's does not", s)
+    media_in(e, tok); e.pick(tok, "Restart Core"); e.keys("return"); ok = e.until(START, 2) and e.up("core"); e.wait(4000); s = e.st(tok)[0]; row(ok and s == 200, nm + ": the same key is good after the restart", s)
     e.ctl("rocker up"); e.wait(1200); ok = back(e, tok); s = e.st(tok)[0]; row(ok and s == 200, nm + ": and in the host", s); end(e, nm, tok, st, cs)
 
 
 def r_joy(nm):
     c = core("vc20"); cs = [c]; st = medium(nm, cs, "No"); open(st + "/trx64-start.txt", "w").write("TRXSTART1\ncor=/Usb0/cores/vc20.cor\nconfig=\nsafe=0\njoymenu=1\nrestart=1\nagain=0\n")
     e = Emu(nm, "", flash(nm, cs, ENV["VERSION"]), st, "720p60", cs, direct=True)
-    row(e.up("core") and "menus: joystick on" in e.log(), nm + ": the core is up, Joystick in menus is On"); e.wait(3000); s, tok, b = e.allow("browser0001"); row(len(tok) == 32, nm + ": access", (s, b)); e.wait(500)
+    row(e.up("core") and "menus: joystick on" in e.log(), nm + ": the core is up, Joystick in menus is On"); e.wait(3000); tok = KEY; s = e.st(tok)[0]; row(s == 200, nm + ": access", s)
     joystick(e, tok, nm); end(e, nm, tok, st, cs)
 
 

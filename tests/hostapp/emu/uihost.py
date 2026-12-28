@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """T192 D21: the host application in ue2emu, driven over the control language (key script) AND over REST/WebSocket through the emulator's user-mode network.
-Grant the token, read the snapshot, navigate by intents, run flows as jobs, answer their questions, type into an entry; a PNG of the screen after each step.
+With the access key of the board, read the snapshot, navigate by intents, run flows as jobs, answer their questions, type into an entry; a PNG of the screen after each step.
 
   uihost.py HOSTAPP_EMU.elf OUTDIR [--kit DIR] [--emu PATH]
 
@@ -31,6 +31,9 @@ os.makedirs(os.path.join(work, 'cors')); os.makedirs(os.path.join(work, 'profile
 shutil.copy(diag, os.path.join(work, 'cors', 'diag.cor'))
 subprocess.run([sys.executable, '-I', os.path.join(HERE, '..', '..', '..', 'tools', 'ue2emu_core.py'), 'profile', 'diag', diag, os.path.join(work, 'profiles')], check=True, stdout=subprocess.DEVNULL)
 shutil.copy(flash, os.path.join(work, 'flash.bin'))
+KEY = '2345679acdef2345679acdef2345679a'      # T360 D17: the board's access key, made up, in the file the host stores it in
+open(os.path.join(work, 'ui.token'), 'w').write(KEY + '\n')
+subprocess.run([sys.executable, '-I', os.path.join(HERE, '..', '..', 'updater', 'fatwrite.py'), 'put', os.path.join(work, 'flash.bin'), 'trx/ui.token', os.path.join(work, 'ui.token')], check=True, stdout=subprocess.DEVNULL)
 CTRL, HTTP = 16900 + os.getpid() % 500, 18600 + os.getpid() % 500
 log = open(os.path.join(out, 'emu.log'), 'w')
 p = subprocess.Popen(['nice', '-n', '15', emu, 'run', '--board', 'c64u', '--caps', '24E40226', '--trx-io=on', '--icap', '--cor-dir', os.path.join(work, 'cors'), '--core-dir', os.path.join(work, 'profiles'),
@@ -112,16 +115,14 @@ try:
         if st == 200: ok = True; break
         ctl('wait 500')
     check(ok, 'GET /v1/ui/hello answers over the emulated network (%s %s)' % (st, b[:80]))
-    h = j(b); check(h.get('ui') == 2 and h.get('app') == 'host' and h.get('grant') is True, 'hello: contract 2, host app, grant offered')
+    h = j(b); check(h.get('ui') == 2 and h.get('app') == 'host' and h.get('key') is True and KEY not in b, 'hello: contract 2, host app, there is an access key and it is not said')
     # ---- the old routes keep working with no token ------------------------------------------------------------------------------------------------------
     check(rest('GET', '/v1/status', token=False)[0] == 200, 'the old GET /v1/status answers with no token')
     st, pg = rest('GET', '/', token=False); check(st == 200 and 'TRX64' in pg, 'the T106 page at / answers with no token')
     check(rest('GET', '/v1/report', token=False)[0] == 200, 'the old GET /v1/report answers with no token')
     # ---- the token --------------------------------------------------------------------------------------------------------------------------------
     check(rest('GET', '/v1/ui/state', token=False)[0] == 401, 'GET /v1/ui/state without the token: 401')
-    st, b = rest('POST', '/v1/ui/grant', token=False)
-    tok = j(b).get('token'); check(st == 200 and tok and len(tok) == 32, 'the first login hands the token out')
-    check(rest('POST', '/v1/ui/grant', token=False)[0] == 403, 'control: a second fresh login does not get it')
+    tok = KEY; check(rest('POST', '/v1/ui/grant', b'{}', token=False)[0] == 401, 'nothing in the network gets a key')
     check(rest('GET', '/v1/ui/state?t=' + tok[:-1] + ('0' if tok[-1] != '0' else '1'), token=False)[0] == 401, 'control: one digit changed is refused')
     # ---- the snapshot -----------------------------------------------------------------------------------------------------------------------------
     ctl('wait 2000')

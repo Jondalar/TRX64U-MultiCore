@@ -48,7 +48,7 @@ class PW:
             raise RuntimeError("%s %s: %s" % (page, fn, r.get("err")))
         return r
 
-    def open(self, page, width=1440, token="mocktoken"):
+    def open(self, page, width=1440, token="2345679acdef2345679acdef2345679a"):
         self.rpc(page, "open", {"width": width, "token": token})
         time.sleep(1.5)
 

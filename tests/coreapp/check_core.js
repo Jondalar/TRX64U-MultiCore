@@ -1,7 +1,7 @@
 // The page of a running core against tests/coreapp/mock_core.py, run in the page as an async function body in a browser's script console: Home without a second Reset, marked files, the screens that work at
 // the board only. Returns the failures, [] when all is well.
 const bad = [], ok = (n, c) => { if (!c) bad.push(n) }, wait = async f => { for (let i = 0; i < 50 && !f(); i++) await new Promise(r => setTimeout(r, 100)); return f() }
-const go = async (place, title) => { await fetch('/v1/ui/intent', { method: 'POST', headers: { 'X-Trx-Token': 'mocktoken', 'Content-Type': 'application/json' }, body: JSON.stringify({ do: 'open', target: place }) })
+const go = async (place, title) => { await fetch('/v1/ui/intent', { method: 'POST', headers: { 'X-Trx-Token': '2345679acdef2345679acdef2345679a', 'Content-Type': 'application/json' }, body: JSON.stringify({ do: 'open', target: place }) })
   ok(place + ' is shown', await wait(() => window.__snap()?.screen === place && document.querySelector('h1')?.textContent === title)) }
 const main = () => document.querySelector('main').textContent, names = () => [...document.querySelectorAll('[data-row]')].map(r => r.dataset.row)
 await go('F1/home', 'Home')
