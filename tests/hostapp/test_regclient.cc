@@ -799,12 +799,12 @@ static void t379()
         e.ram.files[T] = P9;                                                                                                  // put there by hand: no record
         rc.refresh();
         CHECK(row(rc).mark == RCM_NOSOURCE && shows(rc, "1.2.1s2p9", "bind") && rc.install(row_of(rc, "mod"), &o) == RCR_OK && o.bound && row(rc).mark == RCM_INSTALLED);
-        const char *order[] = { "1.2.1", "1.2.1s9p1", "1.2.1s2p9", "1.2.1s1p10", "1.2.1s2p24", "1.3.0s1p1" };
-        for (int a = 0; a < 6; a++) for (int b = 0; b < 6; b++) {
+        const char *order[] = { "1.2.1", "1.2.1s9p1", "1.2.1s2p9", "1.2.1s1p10", "1.2.1s2p23n3", "1.2.1s2p24", "1.2.1s2p24n1", "1.2.1s2p24n10", "1.3.0s1p1" };
+        for (int a = 0; a < 9; a++) for (int b = 0; b < 9; b++) {
             e.ram.files[T] = txp(order[a], BA);
             CHECK(offer(rc, order[b], BA, "1.2.1", P9) && ((row(rc).flags & RCF_NEWER) != 0) == (b > a));
         }
-        CHECK(offer(rc, "1.2.1s2p24n1", BA, "1.2.1", P9) && row_of(rc, "mod") < 0 && rc.skip_count() == 1);                 // a pre-release is no entry
+        CHECK(offer(rc, "1.2.1s2p24n", BA, "1.2.1", P9) && row_of(rc, "mod") < 0 && rc.skip_count() == 1);                 // no version of a patch: no entry
         PASS("T379 S1, S2, S5 PASS: a patch: install, current, update (also U) by the number after p, an older one is none, DEL, a file without a record\n");
     }
     {   // S3: its firmware is not there, not in the menu, another version; the maker moves on

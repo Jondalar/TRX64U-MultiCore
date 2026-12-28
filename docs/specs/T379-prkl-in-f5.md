@@ -26,6 +26,9 @@
 - **D4.** The index carries the patches in a list of their own, `"patches"`, as T374 D3 did with the firmware: a released reader skips the key without a trace.
 - **D5.** Versions are `x.y.z` or `x.y.zsApB`. The order is the firmware's number, then the number after `p`, then the one after `s`. `...n1` is no version: such a release gives no entry, and the board skips such a
   row. The registry refuses a release older than its entry.
+- **D9 (Alex, 2026-12-28).** An author's second line is an entry of its own: `prkl-next` (Gideon's newest code as a patch on Commodore 1.2.1) beside `prkl`. (Translated) "Why not prkl-next as a release, too?" and "Yes, and then he can push onto it,
+  that is, link his releases." So the rule "full releases only" stays; the author publishes that line as full releases without "Latest". Its versions end in `nC` (`1.2.1s2p24n1`), read by the registry and by the host from 0.4.0 on; this
+  replaces D5's "`...n1` is no version". The registry refuses a release of one line for the other's entry.
 - **D6.** The board keeps a patch as `<patches folder>/<id>.txp` with its record `<id>.source` beside it, always on the SD card, where T271 looks. The name stays over an update, so a boot menu entry that starts
   with the patch starts with the new one. DEL clears that default, as the delete in F3 does.
 - **D7.** Whether a patch fits is the comparison of bitstreams T271 makes. The row's mark is `needs fw` (its firmware is not installed, or not in the boot menu) or `no fit` (another version of it is installed);

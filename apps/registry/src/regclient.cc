@@ -456,11 +456,11 @@ void RegClient::skipped(int src, const char *id, const char *why)
 
 // The accepted entries of `src`, or -1 with src_[src].why (the file is no index of this part).
 // T379: the order of a patch's versions: x.y.z, or x.y.zsApB ("1.2.1s2p24"), where the number after `p` counts up within one firmware; a plain x.y.z comes before
-// every patch on it. Any other form (a pre-release's "...p24n1") is no version of a patch. The registry orders the same way (tools/patchver.py there).
-static bool patch_key(const char *v, uint32_t k[5])
+// every patch on it. An author's second line on newer sources ends in nC ("1.2.1s2p24n1") and is an entry of its own. Any other form is no version of a patch. The registry orders the same way (tools/patchver.py there).
+static bool patch_key(const char *v, uint32_t k[6])
 {
-    static const char sep[5] = { '.', '.', 's', 'p', 0 };
-    uint32_t n[5] = { 0, 0, 0, 0, 0 };
+    static const char sep[5] = { '.', '.', 's', 'p', 'n' };
+    uint32_t n[6] = { 0, 0, 0, 0, 0, 0 };
     int i = 0;
     for (;; i++) {
         int digits = 0;
@@ -474,30 +474,31 @@ static bool patch_key(const char *v, uint32_t k[5])
         if (!*v) {
             break;
         }
-        if (i == 4 || *v != sep[i]) {
+        if (i == 5 || *v != sep[i]) {
             return false;
         }
         v++;
     }
-    if (i != 2 && i != 4) {
+    if (i != 2 && i != 4 && i != 5) {
         return false;
     }
     k[0] = n[0];
     k[1] = n[1];
     k[2] = n[2];
-    k[3] = i == 4 ? n[4] + 1 : 0;
+    k[3] = i >= 4 ? n[4] + 1 : 0;
     k[4] = n[3];
+    k[5] = n[5];
     return true;
 }
 
 // Is `a`, a version the index names, newer than the installed `b`? One that cannot be compared counts as newer when it differs.
 static bool patch_newer(const char *a, const char *b)
 {
-    uint32_t x[5], y[5];
+    uint32_t x[6], y[6];
     if (!patch_key(a, x) || !patch_key(b, y)) {
         return strcmp(a, b) != 0;
     }
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 6; i++) {
         if (x[i] != y[i]) {
             return x[i] > y[i];
         }
@@ -564,7 +565,7 @@ int RegClient::parse_index(int src, const char *text, int n, const char *part)
                 e.src = src;
                 e.listed = RCL_STABLE;
                 char kind[8] = "", listed[8] = "", idc[12] = "", why[RC_WHY] = "";
-                uint32_t vk[5];
+                uint32_t vk[6];
                 RcOlder oldr[RC_OLDER];
                 int nold = 0;
                 bool has_size = false, has_ver = false, has_url = false, has_sha = false, has_name = false, has_kind = false;
