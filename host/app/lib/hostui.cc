@@ -738,9 +738,9 @@ static void mt_report(void)
     printf("%s", b);
     FoFs *fo = hostfs_fo();
     if (fo) {
-        fo->make_dir(setloc_sd_sub("report"));
+        fo->make_dir(setloc_own_sub("report"));
     }
-    bool ok = hostfs_save(setloc_sd_sub("report"), "menutime.txt", b, n);
+    bool ok = hostfs_save(setloc_own_sub("report"), "menutime.txt", b, n);
     if (ok) {
         g_mt.reported = true;
         if (bt.stub) {

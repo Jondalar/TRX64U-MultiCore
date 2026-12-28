@@ -8,7 +8,7 @@
 #include <stdint.h>
 #include "directboot.h"
 
-#define STARTFILE_DIR   (setloc_sd_sub("report"))           // the folder the bug reports already use on the SD card
+#define STARTFILE_DIR   (setloc_own_sub("report"))          // the folder of the bug reports (T383: in the MultiCore folder)
 #define STARTFILE_NAME  "startlog.txt"
 #define STARTFILE_KEEP  10                     // starts kept in the file
 #define STARTFILE_MAX   8192                   // the file never grows past this; the oldest blocks go first

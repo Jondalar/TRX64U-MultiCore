@@ -80,6 +80,18 @@ bool mc_drop_copy(const McEnv &e);
 // 3 the pointer names the new place (the caller reads it again), but some paths in it are still the old ones: the next start goes on.
 int mc_resume(const McEnv &e);
 
+// T383: what of MultiCore lies outside its folder: patches, bug reports and host updates in the root of the SD card, of the folder's own volume and at `from` (the place a move just left, null: none), and
+// the registry app in the flash. Only files that are certainly ours (.txp, .source, .txu, the reports' and logs' own names) are counted or moved; the rest of such a folder stays. Each file on its own: a cut
+// leaves it at one place, whole, and the rest is found again. `run` false: only counted.
+struct McTidy {
+    int files;                                 // that can go into the folder (run: that went)
+    uint64_t bytes;                            // ... of them on another medium or in the flash, so copied
+    int kept;                                  // another file of that name is in the folder already, or it could not be moved
+    bool flash;                                // one of them is in the flash
+    char err[124];                             // the first one that could not be moved, in words
+};
+bool mc_tidy(const McEnv &e, const McPlace *from, const McPlace &to, bool run, McTidy *t);      // false: a folder could not be read, or a file not be moved (err)
+
 // The text with every path below `from` moved below `to` ("/SD/cores" -> "/USB0/MultiCore/cores"); the new length, -1 when it does not fit. *hits: how many.
 int mc_text(const char *in, int n, const char *from, const char *to, char *out, int cap, int *hits);
 

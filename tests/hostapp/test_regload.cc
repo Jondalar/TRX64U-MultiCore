@@ -183,7 +183,7 @@ int main(int argc, char **argv)
         why[0] = 0;
         CHECK(rl.open(0, env, why, sizeof(why)) == 0);
         CHECK(!strcmp(why, REGLOAD_MISSING) && rl.failed() == RLF_MISSING);   // the case F5's self-repair (regfix.cc) answers
-        CHECK(env.said(REGAPP_FILE " is not there"));
+        CHECK(env.said("registry.u2a is not there"));
         CHECK(!rl.live() && h.live.empty());
         printf("missing PASS: no client, \"%s\"\n", why);
     }

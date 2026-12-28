@@ -1646,16 +1646,31 @@ void RegClient::clean_cut()
     }
     static char parts[RC_PARTS][RC_FILE_MAX];
     for (int m = 0; m < nm; m++) {
-        char dir[FO_PATH_MAX];
-        snprintf(dir, sizeof(dir), "/%s/txu", media[m]);
-        const int np = env_.files(dir, ".txu.part", parts, RC_PARTS);
-        for (int i = 0; i < np; i++) {
-            char p[FO_PATH_MAX], l[240];
-            snprintf(p, sizeof(p), "%s/%s", dir, parts[i]);
-            snprintf(l, sizeof(l), "registry: %s, a cut host download, %s", p, fs.remove(p) ? "is deleted" : "could not be deleted");
-            env_.log(l);
+        char dir[2][FO_PATH_MAX];
+        snprintf(dir[0], sizeof(dir[0]), "/%s/txu", media[m]);
+        txu_dir(media[m], dir[1], sizeof(dir[1]));
+        for (int d = 0; d < (strcasecmp(dir[0], dir[1]) ? 2 : 1); d++) {
+            const int np = env_.files(dir[d], ".txu.part", parts, RC_PARTS);
+            for (int i = 0; i < np; i++) {
+                char p[FO_PATH_MAX], l[240];
+                snprintf(p, sizeof(p), "%s/%s", dir[d], parts[i]);
+                snprintf(l, sizeof(l), "registry: %s, a cut host download, %s", p, fs.remove(p) ? "is deleted" : "could not be deleted");
+                env_.log(l);
+            }
         }
     }
+}
+
+// T383: the txu folder of `medium`, beside its cores folder: "/SD/MultiCore/txu", in the root layout "/SD/txu"
+void RegClient::txu_dir(const char *medium, char *dir, int cap)
+{
+    char c[RC_CDIR_MAX];
+    cores_dir(medium, "", c, sizeof(c));
+    char *sl = strrchr(c, '/');
+    if (sl) {
+        *sl = 0;
+    }
+    snprintf(dir, (size_t)cap, "%s/txu", c);
 }
 
 // The medium that holds <id>.cor (the first of the media), 1 and `medium` filled; 0 when none.
@@ -2526,11 +2541,11 @@ void RegClient::patch_row(RcRow &r, const RcEntry &e)
         }
     }
     const int unfit = r.fit == RCP_OTHER ? RCM_NOFIT : RCM_NEEDFW;
-    if (env_.patches_dir(dir, sizeof(dir))) {
+    if (env_.patches_dir(dir, sizeof(dir), e.id)) {
         snprintf(p, sizeof(p), "%s/%s.txp", dir, e.id);
         if (is_file(env_.fs(), p)) {
             r.flags |= RCF_INSTALLED;
-            copy(r.medium, sizeof(r.medium), "SD");
+            snprintf(r.medium, sizeof(r.medium), "%.*s", (int)strcspn(dir + 1, "/"), dir + 1);
             if (!env_.txp_info(p, r.installed, sizeof(r.installed), bits)) {
                 r.installed[0] = 0;
                 bits[0] = 0;
@@ -2576,7 +2591,7 @@ void RegClient::patch_row(RcRow &r, const RcEntry &e)
 void RegClient::patch_clean(const RcEntry &e)
 {
     char dir[RC_CDIR_MAX], txp[FO_PATH_MAX], old[FO_PATH_MAX], part[FO_PATH_MAX], hex[65];
-    if (!env_.patches_dir(dir, sizeof(dir))) {
+    if (!env_.patches_dir(dir, sizeof(dir), e.id)) {
         return;
     }
     FoFs &fs = env_.fs();
@@ -2622,8 +2637,8 @@ RcResult RegClient::patch_act(int row, RcOutcome *o)
         return RCR_NO_FIT;
     }
     char dir[RC_CDIR_MAX], txp[FO_PATH_MAX], part[FO_PATH_MAX], rec[FO_PATH_MAX], text[RC_URL_MAX + 96], l[200];
-    if (!env_.patches_dir(dir, sizeof(dir))) {
-        copy(o->why, RC_WHY, "a patch goes to the SD card, and none is in");
+    if (!env_.patches_dir(dir, sizeof(dir), e.id)) {
+        copy(o->why, RC_WHY, "there is no SD card and no MultiCore folder for the patch");
         return RCR_WRITE;
     }
     HttpsGate g;
@@ -2660,7 +2675,7 @@ RcResult RegClient::patch_remove(int row, RcOutcome *o)
 {
     const RcRow &r = rows_[row];
     char dir[RC_CDIR_MAX], rec[FO_PATH_MAX], l[200];
-    if (!(r.flags & RCF_INSTALLED) || !env_.patches_dir(dir, sizeof(dir))) {
+    if (!(r.flags & RCF_INSTALLED) || !env_.patches_dir(dir, sizeof(dir), ent_[r.entry].id)) {
         return RCR_NOT_INSTALLED;
     }
     if (r.flags & RCF_OTHER_SOURCE) {
@@ -2915,7 +2930,7 @@ RcResult RegClient::install_host(int row, RcOutcome *o)
     }
     FoFs &fs = env_.fs();
     char dir[FO_PATH_MAX], name[RC_ID_MAX + RC_VER_MAX + 8], fin[FO_PATH_MAX], part[FO_PATH_MAX];
-    snprintf(dir, sizeof(dir), "/%s/txu", medium);
+    txu_dir(medium, dir, sizeof(dir));
     snprintf(name, sizeof(name), "%s-%s", e.id, e.version);
     for (char *c = name; *c; c++) {
         if (!((*c >= '0' && *c <= '9') || (*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || *c == '.' || *c == '-' || *c == '_')) {

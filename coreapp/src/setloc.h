@@ -989,6 +989,37 @@ static inline const char *setloc_sd_sub(const char *sub)
     return o;
 }
 
+// T383: the MultiCore folder itself, "/SD/MultiCore" or "/USB0" (the root layout): what the pointer names, once its medium is there. False: no pointer, or its medium is not there.
+static inline bool setloc_home(char *out, int n)
+{
+    const SetLocState &s = setloc_global();
+    if (s.mc == SETM_FLASH || s.state != SETS_THERE || !s.root[0]) {
+        return false;
+    }
+    return snprintf(out, (size_t)n, "%s%s", s.root, s.folder) < n;
+}
+// "<MultiCore folder>/<sub>" (patches, report, txu, cores/apps/...) in one of four buffers that live until the fifth call; without a known folder the SD card's root, as before T383.
+static inline const char *setloc_own_sub(const char *sub)
+{
+    static char b[4][SETLOC_PATH_MAX];
+    static int k;
+    char h[SETLOC_VOL_MAX + SETLOC_FOLDER_MAX + 2];
+    char *o = b[k++ & 3];
+    snprintf(o, SETLOC_PATH_MAX, "%s/%s", setloc_home(h, (int)sizeof(h)) ? h : setloc_sd(), sub);
+    return o;
+}
+
+// T383: where a program the host loads (registry.u2a, netdrives.u2a) lies. k 0: "<MultiCore folder>/cores/apps", false without a known folder; k 1: the flash, where it lay before.
+#define SETLOC_APPS_SUB "cores/apps"
+static inline bool setloc_app_dir(int k, char *out, int n)
+{
+    char h[SETLOC_VOL_MAX + SETLOC_FOLDER_MAX + 2];
+    if (k == 1) {
+        return snprintf(out, (size_t)n, "%s", SETLOC_FLASH_TRX) < n;
+    }
+    return k == 0 && setloc_home(h, (int)sizeof(h)) && snprintf(out, (size_t)n, "%s/" SETLOC_APPS_SUB, h) < n;
+}
+
 // ---- the pointer, written (D16, S15: "Use as MultiCore folder" and F8's moves call this) ----
 // T358 review F5: written new and renamed, never in place. The text gets its check line (setloc_pointer_seal), goes to settings.new, is read back, the old file goes, settings.new takes its name and the result is read back once more.
 // A cut anywhere leaves the old pointer, or no pointer with a whole settings.new (setloc_read_pointer takes that), or a settings.new that is cut and no one reads. Nothing is changed in memory here.

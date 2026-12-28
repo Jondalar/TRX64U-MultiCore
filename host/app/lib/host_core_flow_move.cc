@@ -146,6 +146,8 @@ private:
     ReturnGuard ret;
 };
 
+bool same_folder(const McPlace &a, const McPlace &b) { return !strcasecmp(a.vol, b.vol) && !strcasecmp(a.folder, b.folder); }
+
 class MoveJob : public HcJob {
 public:
     MoveJob(const HcFoEnv &fe, const HcWifiEnv &w, const HcMoveGate &g, const char *a) : HcJob(*fe.base), browse(false), we(w), gate(g), closed(false), nplace(0), nvol(0), last(0), shown(-1), stopped(false), running(false), ok_run(false)
@@ -228,6 +230,10 @@ private:
     uint32_t last;
     int shown;
     bool stopped, running, ok_run;
+    bool one = false, set_too = false;                                   // T383: everything into the folder; the settings of the flash with it, as the second step
+    McTidy tidy;
+    McPlace was;                                                         // where MultiCore lay before the move: its patches, reports and updates come along
+    void outside();
     int rline = 5;                                                       // where the restart's countdown stands on the end page
 };
 
@@ -282,6 +288,36 @@ void MoveJob::targets()
     }
     snprintf(pick.row[nvol], sizeof(pick.row[0]), "%s", "Another folder (File Browser)");
     pick.n = nvol + 1;
+}
+
+// T383: the question of "Put everything into the folder": what comes from where
+void MoveJob::outside()
+{
+    char a[80], l[124], x[24];
+    int n = 0;
+    hp_page(&pg, HCT_HOST, "Put everything into one folder?");
+    place_text(to, a, sizeof(a));
+    snprintf(l, sizeof(l), "Folder: %s", a);
+    n = wrap(n, HCT_INK, l);
+    if (!same_folder(from, to)) {
+        hp_line(&pg, n++, HCT_MUTED, "Cores, ROMs, saves: renamed, nothing is copied.");
+    }
+    if (set_too) {
+        hp_line(&pg, n++, HCT_MUTED, "Settings, passwords, keys: from the flash.");
+    }
+    if (tidy.files) {
+        mb_text(tidy.bytes, x, sizeof(x));
+        snprintf(l, sizeof(l), "Patches, reports, updates%s: %d file%s%s%s.", tidy.flash ? ", registry app" : "", tidy.files, tidy.files == 1 ? "" : "s", tidy.bytes ? ", " : "", tidy.bytes ? x : "");
+        n = wrap(n, HCT_MUTED, l);
+    }
+    if (pl.over) {
+        n = wrap(n, HCT_WARN, "Settings of another board are in that folder. They are replaced.");
+    }
+    n = wrap(n, HCT_MUTED, "Files of yours in the old folders stay there.");
+    hp_line(&pg, n++, HCT_MUTED, "The board restarts at the end.");
+    snprintf(pg.hint, sizeof(pg.hint), "%s", "RETURN starts    <- cancels");
+    snprintf(pg.yes, sizeof(pg.yes), "%s", "Start");
+    draw(env, pg, true);
 }
 
 void MoveJob::question()
@@ -378,17 +414,26 @@ bool MoveJob::run()
         pl.what = MCW_TO_FOLDER;
         goto plan;
     }
+    set_too = setloc_medium() == SETM_FLASH;                             // T383 D1, D7: what lies outside the folder, and the one row that brings it in
+    if (mc_old_layout(me, from)) {
+        snprintf(to.folder, sizeof(to.folder), "%s", MC_FOLDER);
+    }
+    mc_tidy(me, &from, to, false, &tidy);
     place_text(from, a, sizeof(a));
-    snprintf(sub, sizeof(sub), "Now: %s. Settings: in the %s.", a, setloc_medium() == SETM_FLASH ? "flash" : "folder");
+    if (set_too || tidy.files) {
+        char f[24];
+        snprintf(f, sizeof(f), "%d file%s", tidy.files, tidy.files == 1 ? "" : "s");
+        snprintf(sub, sizeof(sub), "Now: %s. Outside it: %s%s%s.", a, set_too ? "the settings" : "", set_too && tidy.files ? ", " : "", tidy.files ? f : "");
+    } else {
+        snprintf(sub, sizeof(sub), "Now: %s.%s", a, same_folder(from, to) ? " Everything is in it." : "");
+    }
     pick.n = 0;
+    if (set_too || tidy.files || !same_folder(from, to)) {
+        id[pick.n] = 0;
+        snprintf(pick.row[pick.n++], sizeof(pick.row[0]), "%s", same_folder(from, to) ? "Put everything into the folder" : "Put everything into /MultiCore");
+    }
     id[pick.n] = MCW_ALL;
     snprintf(pick.row[pick.n++], sizeof(pick.row[0]), "%s", "Move all to another medium or folder");
-    id[pick.n] = setloc_medium() == SETM_FLASH ? MCW_TO_FOLDER : MCW_TO_FLASH;
-    snprintf(pick.row[pick.n++], sizeof(pick.row[0]), "%s", setloc_medium() == SETM_FLASH ? "Move settings to the MultiCore folder" : "Move settings to the flash");
-    if (mc_old_layout(me, from)) {
-        id[pick.n] = 0;
-        snprintf(pick.row[pick.n++], sizeof(pick.row[0]), "%s", "Put everything into /MultiCore");
-    }
     left = mc_unfinished(me, &to);                                        // 1, -1: a copy the power (or a stick) cut
     if (left) {
         id[pick.n] = -1;
@@ -407,10 +452,11 @@ bool MoveJob::run()
         env.note(env.ctx, !mc_drop_copy(me) ? "The unfinished copy could not be removed." : left > 0 ? "The unfinished copy was removed." : "Forgotten. A folder cores.new on that medium can be deleted.", HCT_MUTED);
         return finish(true);
     }
-    if (pl.what == 0) {                                                 // D14
-        pl.what = MCW_ALL;
-        snprintf(to.folder, sizeof(to.folder), "%s", MC_FOLDER);
+    if (pl.what == 0) {                                                 // D14, T383 D7: up to three steps, each whole on its own: the cores' folder, the settings, the rest
+        one = true;
+        pl.what = !same_folder(from, to) ? MCW_ALL : set_too ? MCW_TO_FOLDER : 0;
     } else if (pl.what == MCW_ALL) {
+        to = from;
         targets();
         pick.begin(we, "Move all to", "Cores, ROMs and saves go into /MultiCore there.");
         HJ_SUB(pick);
@@ -428,14 +474,19 @@ plan:
     last = 0;
     stopped = false;
     hc_order_flush();                                                    // F7's order may still be in memory only
-    if (!close_gate() || !mc_plan(me, pl.what, from, to, &pl)) {
+    was = from;
+    if (!close_gate() || (pl.what && !mc_plan(me, pl.what, from, to, &pl))) {
         goto refused;
     }
     if (asked() && nplace == 1 && (!pl.over || arg[8] == '+')) {         // D19: the page before this said it all
         goto go;
     }
     state = HCJ_ASKING;
-    question();
+    if (one) {
+        outside();
+    } else {
+        question();
+    }
     ret.open(env.now(env.ctx));
     for (;;) {
         HJ_WAIT_KEY(k);
@@ -451,7 +502,7 @@ plan:
         }
     }
 go:
-    if (gate.decided && (pl.what == MCW_TO_FOLDER || pl.what == MCW_TO_FLASH)) {
+    if (gate.decided && (pl.what == MCW_TO_FOLDER || pl.what == MCW_TO_FLASH || (one && set_too))) {
         gate.decided();
     }
     state = HCJ_RUNNING;
@@ -464,13 +515,33 @@ go:
     draw(env, pg, true);
     HJ_YIELD();
     mc_places(me, place, 4);
-    if (!mc_run(me, &pl) && !pl.switched && !pl.begun) {
+    if (pl.what && !mc_run(me, &pl) && !pl.switched && !pl.begun) {
         flog(env, "[host] move: %s", pl.err);
         goto refused;
     }
+    if (one && set_too && pl.what == MCW_ALL && !pl.err[0]) {            // the cores have their folder: now the settings into it
+        if (!mc_plan(me, MCW_TO_FOLDER, to, to, &pl) || !mc_run(me, &pl)) {
+            char w[sizeof(pl.err)];
+            snprintf(w, sizeof(w), "%s", pl.err);
+            snprintf(pl.err, sizeof(pl.err), "The settings are still in the flash: %s", w);
+            pl.settings_after = false;
+        }
+    }
+    if (!pl.what) {
+        pl.to = to;
+        pl.settings_after = true;
+    }
+    memset(&tidy, 0, sizeof(tidy));
+    if ((one || pl.what == MCW_ALL) && !pl.err[0]) {                     // T383: patches, reports, updates and the registry app
+        if (!mc_tidy(me, &was, pl.to, true, &tidy)) {
+            flog(env, "[host] move: %s", tidy.err);
+        }
+        flog(env, "[host] move: %d files brought into the folder, %d kept", tidy.files, tidy.kept);
+        stopped = false;
+    }
     can_cancel = false;                                                  // from here on only the restart ends it: what is in memory was read at the old place
     flog(env, "[host] move: MultiCore is at /%s%s, settings %s%s%s", pl.to.vol, pl.to.folder, pl.settings_after ? "there" : "in the flash", pl.err[0] ? ": " : "", pl.err);
-    if (!pl.rename && pl.what != MCW_USE && !pl.err[0]) {
+    if (!pl.rename && pl.what && pl.what != MCW_USE && !pl.err[0]) {
         state = HCJ_ASKING;
         pick.n = 2;
         snprintf(pick.row[0], sizeof(pick.row[0]), "%s", "Keep the old copy");
@@ -486,7 +557,7 @@ go:
         }
     }
     state = HCJ_RESULT;
-    hp_page(&pg, pl.err[0] || pl.kept ? HCT_WARN : HCT_OK, "MultiCore folder");
+    hp_page(&pg, pl.err[0] || pl.kept || tidy.err[0] ? HCT_WARN : HCT_OK, "MultiCore folder");
     place_text(pl.to, a, sizeof(a));
     {
         char l[124];
@@ -494,6 +565,14 @@ go:
         snprintf(l, sizeof(l), "MultiCore: %s", a);
         n = wrap(0, HCT_OK, l);
         n = wrap(n, HCT_OK, pl.settings_after ? "Settings: in that folder" : "Settings: in the flash");
+        if (tidy.files) {
+            snprintf(l, sizeof(l), "Patches, reports, updates: %d file%s moved", tidy.files, tidy.files == 1 ? "" : "s");
+            n = wrap(n, HCT_OK, l);
+        }
+        if (tidy.err[0]) {
+            snprintf(l, sizeof(l), "Not moved: %s", tidy.err);
+            n = wrap(n, HCT_WARN, l);
+        }
         if (pl.err[0]) {
             n = wrap(n, HCT_WARN, pl.err);
         } else if (pl.kept) {

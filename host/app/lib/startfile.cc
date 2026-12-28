@@ -199,7 +199,7 @@ static int trim(char *b, int len, int keep, int extra)
 bool startfile_store(const StartLogFs *fs, const char *app, const char *built, const char *clock)
 {
     static char buf[STARTFILE_MAX + STARTREC_BODY + 200];
-    char path[64];
+    char path[SETLOC_PATH_MAX + 16];
     if (!fs->make_dir(fs->ctx, STARTFILE_DIR)) {
         return false;
     }

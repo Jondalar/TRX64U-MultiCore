@@ -593,7 +593,7 @@ int main(int argc, char **argv)
     hc_entry_rename(1, "C64 Ultimate 1.3.0");
 
     // S2: the registry is /SD/patches; the Config menu of a core offers the patches whose `bits` has its bitstream's hash, of no other core
-    CHECK(hc_txp_has_sd() && hc_txp_n() == 0 && hc_entry_patch_count(0) == 0 && !hc_ecfg_ok(0) && hc_ecfg_ok(2));
+    CHECK(hc_txp_place() && hc_txp_n() == 0 && hc_entry_patch_count(0) == 0 && !hc_ecfg_ok(0) && hc_ecfg_ok(2));
     CHECK(hc_cfgov_count("/Usb0/fw/fw121.ue2") == 0);
     // P on a .txp: the copy lands in /SD/patches (read back), the note names the cores that offer it
     hc_fo_register_txp(g_fo, "/Usb0/inbox/good.txp");
@@ -650,7 +650,7 @@ int main(int argc, char **argv)
     for (auto it = vfs.files.begin(); it != vfs.files.end();) { if (it->first.compare(0, 4, "/SD/") == 0) it = vfs.files.erase(it); else ++it; }
     hc_cfgov_forget();
     hc_fo_register_txp(g_fo, "/Usb0/inbox/esp09.txp");
-    CHECK(!hc_txp_has_sd() && g_note == "Cannot register: no SD card. The patches are kept on it." && g_note_tone == HCT_BAD && !vfs.files.count("/SD/patches/esp09.txp"));
+    CHECK(!hc_txp_place() && g_note == "Cannot register: there is no SD card and no MultiCore folder." && g_note_tone == HCT_BAD && !vfs.files.count("/SD/patches/esp09.txp"));
     CHECK(hc_txp_n() == 0 && hc_entry_patch_count(0) == 0);                                   // no card: nothing is offered
     vfs.dirs.insert("/SD");
     vfs.dirs.insert("/SD/patches");
@@ -910,7 +910,7 @@ int main(int argc, char **argv)
         k1.push_back('x');                                                                       // any key leaves the result page
         std::string pg = job_run(src, k1, &jok);
         CHECK(jok && vfs.files.count(pdst) && pg.find("Patch written") == 0);
-        CHECK(pg.find("registered in /SD/patches") != std::string::npos && pg.find("press R") == std::string::npos);
+        CHECK(pg.find("registered in the patches folder") != std::string::npos && pg.find("press R") == std::string::npos);
         CHECK(hc_cfgov_count("/Usb0/fw/fw130.ue2") == before + 1);                               // finding: the cache was stale after the write
         // the same file again: the question names Y too; Y replaces, any other key leaves the file as it is
         std::vector<int> ky = patch_keys(1);

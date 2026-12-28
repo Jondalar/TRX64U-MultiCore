@@ -356,7 +356,7 @@ struct TEnv : RcEnv {
     std::set<std::string> menu_bits;
     std::map<std::string, std::string> bits_of;
     std::vector<std::string> patch_log;
-    bool patches_dir(char *out, int cap) { if (no_sd) return false; snprintf(out, cap, "/SD/patches"); return true; }
+    bool patches_dir(char *out, int cap, const char *) { if (no_sd) return false; snprintf(out, cap, "/SD/patches"); return true; }
     bool txp_info(const char *path, char *version, int vcap, char bits[65])
     {
         if (!ram.has(path)) return false;

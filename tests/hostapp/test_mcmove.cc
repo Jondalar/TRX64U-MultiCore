@@ -240,6 +240,45 @@ int main()
     cuts("S7 settings to the card", "", false, MCW_TO_FOLDER, 0, "/SD/cores", "/SD/trx");
     cuts("S7 settings to the flash", "/MultiCore", true, MCW_TO_FLASH, 0, "/SD/MultiCore/cores", "/Flash/trx");
 
+    where = "T383 tidy";
+    for (int stick = 0; stick < 2; stick++) {
+        int cut = 0;
+        for (;; cut++) {                                         // the power cut after every write, then the same again
+            world(stick ? "" : "/MultiCore", false);
+            const McPlace home = at(stick ? "/USB0/MultiCore" : "/SD/MultiCore");
+            mk(stick ? "/USB0/MultiCore/cores" : "/SD/MultiCore/cores");
+            const string h = stick ? "/USB0/MultiCore" : "/SD/MultiCore";
+            file("/SD/patches/prkl.txp", "PATCH"); file("/SD/patches/prkl.source", "url"); file("/SD/patches/mine.doc", "MINE");
+            file("/SD/report/20261228-214500.txt", "REP"); file("/SD/report/startlog.txt", "OLD"); file("/SD/report/tax.txt", "TAX"); file("/SD/report/deep/20261228-214501.txt", "DEEP");
+            file("/SD/txu/host.txu", "HOST"); file("/Flash/trx/registry.u2a", "REG"); file("/Flash/trx/netdrives.u2a", "NDL");
+            file(h + "/report/startlog.txt", "NEW");
+            McTidy t;
+            CHECK(mc_tidy(env(), 0, home, false, &t) && t.files == 6 && t.kept == 0 && t.flash && F.count("/SD/patches/prkl.txp"));
+            left_ops = cut;
+            const bool ok = mc_tidy(env(), 0, home, true, &t);
+            const bool cutoff = dead;
+            left_ops = -1; dead = false;
+            for (const char *f : { "patches/prkl.txp", "patches/prkl.source", "report/20261228-214500.txt", "txu/host.txu" }) {
+                CHECK(F.count(string("/SD/") + f) || F.count(h + "/" + f));          // at one place at least, and whole there
+            }
+            CHECK(F.count("/Flash/trx/registry.u2a") || F.count(h + "/cores/apps/registry.u2a"));
+            if (cutoff) { mc_tidy(env(), 0, home, true, &t); }
+            CHECK(F[h + "/patches/prkl.txp"].d == "PATCH" && F[h + "/patches/prkl.source"].d == "url" && F[h + "/report/20261228-214500.txt"].d == "REP" && F[h + "/txu/host.txu"].d == "HOST");
+            CHECK(F[h + "/cores/apps/registry.u2a"].d == "REG" && !F.count("/Flash/trx/registry.u2a") && F.count("/Flash/trx/netdrives.u2a"));
+            CHECK(F[h + "/report/startlog.txt"].d == "NEW" && !F.count("/SD/report/startlog.txt") && !F.count("/SD/patches/prkl.txp") && !F.count("/SD/txu"));
+            CHECK(F.count("/SD/patches/mine.doc") && F.count("/SD/report/tax.txt") && F.count("/SD/report/deep/20261228-214501.txt"));      // not ours
+            CHECK(mc_tidy(env(), 0, home, false, &t) && t.files == 0);
+            if (!cutoff) { CHECK(ok); break; }
+        }
+        printf("T383 tidy %s: %d cuts\n", stick ? "to a stick" : "on the card", cut);
+    }
+    {
+        world("/MultiCore", false);
+        const McPlace home = at("/SD/MultiCore");
+        file("/SD/patches/prkl.txp", "PATCH"); file("/SD/MultiCore/patches/prkl.txp", "OTHER");
+        McTidy t;
+        CHECK(!mc_tidy(env(), 0, home, true, &t) && t.kept == 1 && strstr(t.err, "prkl.txp") && F["/SD/patches/prkl.txp"].d == "PATCH" && F["/SD/MultiCore/patches/prkl.txp"].d == "OTHER");
+    }
     where = "S15 use a folder";
     world("/A/B", false);
     McPlace none = at("/SD"), f[4];

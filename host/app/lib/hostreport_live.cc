@@ -44,7 +44,7 @@ const char *hostreport_make(const WebSnapshot *s, int *len)
     bool valid;
     uint32_t ft = hostreport_fattime(&valid);
     int tn = hostlog_tail(g_tail, sizeof(g_tail));
-    int sn = hostfs_load(setloc_sd_sub("report/startlog.txt"), g_slog, HOST_STARTLOG_MAX);      // T203: the SD card's start log
+    int sn = hostfs_load(setloc_own_sub("report/startlog.txt"), g_slog, HOST_STARTLOG_MAX);      // T203: the SD card's start log
     g_slog[sn > 0 ? sn : 0] = 0;
     char sdl[832]; /* SD_STATS_TEXT_MAX of sd_card.h: the counters and the streaming block's line */
     sdl[0] = 0;
@@ -60,17 +60,24 @@ void hostreport_release(void)
     g_busy = false;
 }
 
-static char g_dir[32] = HOST_REPORT_DIR;
+static char g_dir[SETLOC_PATH_MAX] = HOST_REPORT_DIR;
 
 const char *hostreport_dir(void)
 {
     return g_dir;
 }
 
-// D5: /SD/report on the SD card, else report/ on the first USB medium that takes a folder. A medium that is listed but takes no folder (an empty slot
+// T383: report/ in the MultiCore folder; without one that is there D5: /SD/report on the SD card, else report/ on the first USB medium that takes a folder. A medium that is listed but takes no folder (an empty slot
 // the board still lists, emulator screenshot 2026-10-30) counts as absent.
 static bool pick_dir(const WebSnapshot *s, char *why, int whylen)
 {
+    char home[SETLOC_VOL_MAX + SETLOC_FOLDER_MAX + 2];
+    if (setloc_home(home, sizeof(home))) {
+        snprintf(g_dir, sizeof(g_dir), "%s/report", home);
+        if (hostfs_fo()->make_dir(g_dir)) {
+            return true;
+        }
+    }
     if (s->sd) {
         snprintf(g_dir, sizeof(g_dir), "%s", setloc_sd_sub("report"));   // the card's volume (T358 D15)
         if (hostfs_fo()->make_dir(g_dir)) {
@@ -118,7 +125,7 @@ bool hostreport_write(const WebSnapshot *s, char *name, int namelen, char *why, 
             } else {
                 snprintf(name, namelen, "%s.txt", stamp);
             }
-            char path[96];
+            char path[SETLOC_PATH_MAX + 40];
             snprintf(path, sizeof(path), "%s/%s", g_dir, name);
             if (hostfs_exists(path)) {
                 continue;

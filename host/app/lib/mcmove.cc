@@ -757,6 +757,123 @@ bool del_visit(void *ctx, const char *path, bool dir, uint64_t)
     return true;
 }
 
+// ---- T383: what lies outside the folder ----
+enum { TS_PATCHES, TS_REPORT, TS_TXU, TS_N };
+const char *const TIDY_SUB[TS_N] = { "patches", "report", "txu" };
+
+bool digits(const char *p, int n)
+{
+    for (int i = 0; i < n; i++) {
+        if (!isdigit((unsigned char)p[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+bool our_log(const char *n) { return !strcasecmp(n, "startlog.txt") || !strcasecmp(n, "menutime.txt"); }
+bool ours(int sub, const char *n)                                       // a name only MultiCore gives
+{
+    if (sub == TS_PATCHES) {
+        return ends(n, ".txp") || ends(n, ".source");
+    }
+    if (sub == TS_TXU) {
+        return ends(n, ".txu");
+    }
+    return our_log(n) || (ends(n, ".txt") && (!strncasecmp(n, "nodate-", 7) || (digits(n, 8) && n[8] == '-' && digits(n + 9, 6))));     // 20261228-214500.txt (bugreport.h)
+}
+
+struct TidyCtx {
+    const McEnv *e;
+    McTidy *t;
+    int sub;
+    bool run, same_vol;
+    char from[SETLOC_PATH_MAX], to[SETLOC_PATH_MAX];
+    bool stopped;
+};
+int tidy_cb(void *ctx, int, uint64_t done, uint64_t total)
+{
+    TidyCtx &c = *(TidyCtx *)ctx;
+    c.stopped = c.stopped || (c.e->tick && c.e->tick(c.e->ctx, c.from, done, total));
+    return c.stopped;
+}
+bool same_file(const McEnv &e, const char *a, const char *b)
+{
+    uint8_t x[256], y[256];
+    void *h = e.fs->open_read(a), *g = h ? e.fs->open_read(b) : 0;
+    bool same = h && g;
+    int r;
+    while (same && (r = e.fs->read(h, x, sizeof(x))) != 0) {
+        same = r > 0 && e.fs->read(g, y, (uint32_t)r) == r && !memcmp(x, y, (size_t)r);
+    }
+    same = same && e.fs->read(g, y, 1) == 0;
+    if (h) {
+        e.fs->close(h);
+    }
+    if (g) {
+        e.fs->close(g);
+    }
+    return same;
+}
+void tidy_kept(TidyCtx &c, const char *name, const char *why)
+{
+    c.t->kept++;
+    if (!c.t->err[0]) {
+        char nm[41];
+        name_of(name, nm, sizeof(nm));
+        snprintf(c.t->err, sizeof(c.t->err), "%s: %s", nm, why);
+    }
+}
+// One file into the folder c.to: renamed on the same volume, else copied, read back and then deleted
+void tidy_file(TidyCtx &c, const char *src, uint64_t size)
+{
+    FoFs &fs = *c.e->fs;
+    const char *name = strrchr(src, '/') + 1;
+    char dst[FO_PATH_MAX];
+    if (snprintf(dst, sizeof(dst), "%s/%s", c.to, name) >= (int)sizeof(dst)) {
+        return tidy_kept(c, name, "its path would be too long");
+    }
+    const int d = there(fs, dst);
+    if (d < 0) {
+        return tidy_kept(c, name, "the folder cannot be read now");
+    }
+    if (d > 0 && !our_log(name)) {                                      // a log of ours: the folder's goes on, the old one goes
+        FoStat st;
+        if (!fs.stat(dst, &st) || st.dir || st.size != size || (c.run && !same_file(*c.e, src, dst))) {
+            return tidy_kept(c, name, "another file of that name is in the folder already");
+        }
+    }
+    c.t->files++;
+    if (!d && !c.same_vol) {
+        c.t->bytes += size;
+    }
+    if (!c.run) {
+        return;
+    }
+    bool ok = is_there(fs, c.to) || fs.make_dir(c.to);
+    if (ok && !d && c.same_vol) {
+        ok = fs.rename(src, dst);
+    } else if (ok) {
+        if (!d) {
+            FoPlan p;
+            ok = fo_plan(fs, src, c.to, false, &p) == FO_OK && fo_copy(fs, p, true, c.e->buf, c.e->buf_size, tidy_cb, &c) == FO_OK;
+        }
+        ok = ok && fs.remove(src);
+    }
+    if (!ok) {
+        c.t->files--;
+        tidy_kept(c, name, c.stopped ? "stopped" : "it could not be moved");
+    }
+}
+bool tidy_visit(void *ctx, const char *path, bool dir, uint64_t size)
+{
+    TidyCtx &c = *(TidyCtx *)ctx;
+    const char *b = strrchr(path, '/');
+    if (!dir && (size_t)(b - path) == strlen(c.from) && ours(c.sub, b + 1)) {      // directly in it, not deeper
+        tidy_file(c, path, size);
+    }
+    return !c.stopped;
+}
+
 bool below(const char *p, const char *dir)
 {
     const size_t l = strlen(dir);
@@ -1172,6 +1289,79 @@ int mc_folders(const McPlace &from, const McPlace &to, bool settings_flash, char
         snprintf(out[n++], SETLOC_PATH_MAX, "%s", SETLOC_FLASH_TRX);
     }
     return n;
+}
+
+bool mc_tidy(const McEnv &e, const McPlace *from, const McPlace &to, bool run, McTidy *t)
+{
+    memset(t, 0, sizeof(*t));
+    TidyCtx c;
+    memset(&c, 0, sizeof(c));
+    c.e = &e;
+    c.t = t;
+    c.run = run;
+    McPlace at[SETLOC_VOLS_MAX + 2];
+    int n = 0;
+    if (from) {
+        at[n++] = *from;
+    }
+    SetVolume v[SETLOC_VOLS_MAX];
+    const int nv = e.volumes(v, SETLOC_VOLS_MAX);
+    for (int i = 0; i < nv; i++) {
+        if (!strncasecmp(v[i].name, "SD", 2) || !strcasecmp(v[i].name, to.vol)) {
+            char r[SETLOC_VOL_MAX + 2];
+            snprintf(r, sizeof(r), "/%s", v[i].name);
+            n += mc_volume(e, r, &at[n]);
+        }
+    }
+    bool ok = true;
+    for (int i = 0; i < n && !c.stopped; i++) {
+        bool dup = same_place(at[i], to);
+        for (int k = 0; k < i; k++) {
+            dup = dup || same_place(at[k], at[i]);
+        }
+        for (c.sub = 0; c.sub < TS_N && !dup && !c.stopped; c.sub++) {
+            mc_path(at[i], TIDY_SUB[c.sub], c.from, sizeof(c.from));
+            mc_path(to, TIDY_SUB[c.sub], c.to, sizeof(c.to));
+            FoStat st;
+            if (!e.fs->stat(c.from, &st)) {
+                ok = ok && cfgswap_absent(e.fs, c.from);
+                continue;
+            }
+            if (!st.dir) {
+                continue;
+            }
+            c.same_vol = !strcasecmp(at[i].vol, to.vol);
+            Walk w(e, false, tidy_visit, &c);
+            ok = (w.run(c.from) || w.toolong) && ok;                    // too deep: a folder in it that is not ours
+            if (run) {
+                fo_delete(*e.fs, c.from);                               // only when nothing is in it
+            }
+        }
+    }
+    FoStat st;                                                          // the registry app; the network drives' library stays for cores of an older SDK (D4)
+    char src[SETLOC_PATH_MAX];
+    snprintf(src, sizeof(src), "%s", SETLOC_REGISTRY_APP);
+    if (!c.stopped && e.fs->stat(src, &st) && !st.dir) {
+        snprintf(c.from, sizeof(c.from), "%s", SETLOC_FLASH_TRX);
+        mc_path(to, SETLOC_APPS_SUB, c.to, sizeof(c.to));
+        char dst[SETLOC_PATH_MAX + 16];
+        snprintf(dst, sizeof(dst), "%s%s", c.to, strrchr(src, '/'));
+        c.same_vol = false;
+        t->flash = true;
+        if (there(*e.fs, dst) == 0) {
+            tidy_file(c, src, st.size);
+        } else {                                                        // the folder has one: it is the one that is used
+            t->files++;
+            if (run && !e.fs->remove(src)) {
+                t->files--;
+                tidy_kept(c, src, "it could not be deleted");
+            }
+        }
+    }
+    if (!ok && !t->err[0]) {
+        snprintf(t->err, sizeof(t->err), "%s", "A folder cannot be read now. Check the card, the stick or the cable.");
+    }
+    return ok && !(run && c.stopped) && !(run && t->kept);
 }
 
 int mc_unfinished(const McEnv &e, McPlace *to)
