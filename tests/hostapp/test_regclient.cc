@@ -350,6 +350,24 @@ struct TEnv : RcEnv {
     }
     bool link_seen(const char *p, uint64_t sz, uint32_t m) { return seen.count(seen_key(p, sz, m)) > 0; }
     void link_remember(const char *p, uint64_t sz, uint32_t m) { seen.insert(seen_key(p, sz, m)); }
+    // T379: a .txp of this test is the text "TXP <version> <bitstream> ..."; the boot menu's bitstreams and those of the .cor files are given
+    bool no_sd = false;
+    std::set<std::string> menu_bits;
+    std::map<std::string, std::string> bits_of;
+    std::vector<std::string> patch_log;
+    bool patches_dir(char *out, int cap) { if (no_sd) return false; snprintf(out, cap, "/SD/patches"); return true; }
+    bool txp_info(const char *path, char *version, int vcap, char bits[65])
+    {
+        if (!ram.has(path)) return false;
+        std::string t(ram.files[path].begin(), ram.files[path].end());
+        char v[RC_VER_MAX], b[65];
+        if (sscanf(t.c_str(), "TXP %23s %64s", v, b) != 2) return false;
+        snprintf(version, vcap, "%s", v); snprintf(bits, 65, "%s", b);
+        return true;
+    }
+    bool bits_in_menu(const char *bits) { return menu_bits.count(bits) > 0; }
+    bool cor_bits(const char *path, char bits[65]) { snprintf(bits, 65, "%s", bits_of[path].c_str()); return bits[0] != 0; }
+    void patch_changed(const char *file, bool gone) { patch_log.push_back(std::string(gone ? "-" : "+") + file); }
     bool cor_name(const char *path, char *name, int ncap)
     {
         if (!ram.has(path)) return false;
@@ -728,6 +746,98 @@ static void t374()
         RegClient rc(e);
         CHECK(rc.load() == RCR_OK && row_of(rc, "fw-maker") < 0 && rc.entry_total() == 2 && rc.skip_count() == 1);
         PASS("T374 PASS: a firmware row from another registry or another host is not taken\n");
+    }
+}
+
+// ---- T379 (#531): a patch (.txp) on a maker's firmware, from the index's list "patches" -------------------------------------------------------------------
+static const std::string BA(64, 'a'), BB(64, 'b');                         // the bitstreams of the firmware 1.2.1 and 1.3.0
+static Bytes txp(const char *ver, const std::string &bits)
+{
+    std::string t = std::string("TXP ") + ver + " " + bits + " ";
+    while (t.size() < 9000) t += (char)('0' + t.size() % 10);
+    return Bytes(t.begin(), t.end());
+}
+static std::string patch_index(const char *ver, const std::string &bits, const char *fwver, const Bytes &file, const char *extra = "", const char *part = "t50")
+{
+    std::vector<Ent> v;
+    v.push_back(Ent("one", "One", "core", "stable", "0.2.0", A2));
+    std::string s = index_json(v, part);
+    char t[1400];
+    snprintf(t, sizeof(t), " \"patches\": [\n  {\n   \"bits\": \"%s\",\n   \"fw\": \"fw-maker\",\n   \"fwname\": \"Maker firmware\",\n   \"fwver\": \"%s\",\n   \"id\": \"mod\",\n   \"idcode\": \"0362c093\",\n"
+             "   \"kind\": \"patch\",\n   \"listed\": \"stable\",\n   \"name\": \"Mod\",\n   \"sha256\": \"%s\",\n   \"size\": %u,\n   \"url\": \"https://github.com/o/r/releases/download/x/Mod.txp\",\n   \"version\": \"%s\"\n  }%s\n ],\n",
+             bits.c_str(), fwver, sha_of(file).c_str(), (unsigned)file.size(), ver, extra);
+    web["https://github.com/o/r/releases/download/x/Mod.txp"] = file;
+    return s.insert(s.find(" \"part\""), t);
+}
+static void t379()
+{
+    const std::string T = "/SD/patches/mod.txp", R = "/SD/patches/mod.source", FW = cor_path("SD", "fw-maker");
+    const Bytes P9 = txp("1.2.1s2p9", BA), P24 = txp("1.2.1s2p24", BA), Q1 = txp("1.3.0s2p1", BB);
+    RcOutcome o;
+    auto offer = [&](RegClient &rc, const char *ver, const std::string &bits, const char *fwver, const Bytes &f) { serve(OFFICIAL_INDEX, patch_index(ver, bits, fwver, f)); return rc.load() == RCR_OK; };
+    auto row = [&](RegClient &rc) -> const RcRow & { return rc.row(row_of(rc, "mod")); };
+    auto rest = [](TEnv &e) { return e.ram.count_suffix(".part") + e.ram.count_suffix(".old"); };
+    {   // S1, S2
+        g_mark = fails; reset_web(); TEnv e; e.ram.dirs.insert("/SD"); e.menu_bits.insert(BA);
+        RegClient rc(e);
+        CHECK(offer(rc, "1.2.1s2p9", BA, "1.2.1", P9) && rc.entry_total() == 2 && rc.skip_count() == 0);
+        CHECK(row_of(rc, "mod") >= 0 && rc.entry_of(row_of(rc, "mod")).kind == RCK_PATCH && row(rc).mark == RCM_NONE && row(rc).fit == RCP_FITS);
+        const int menu = e.cfg.n;
+        CHECK(rc.install(row_of(rc, "mod"), &o) == RCR_OK && T == o.path && e.ram.files[T] == P9 && e.ram.has(R) && e.cfg.n == menu && rest(e) == 0);
+        CHECK(e.patch_log.size() == 1 && e.patch_log[0] == "+mod.txp" && row(rc).mark == RCM_INSTALLED && !strcmp(row(rc).installed, "1.2.1s2p9") && rc.update_count() == 0);
+        CHECK(rc.install(row_of(rc, "mod"), &o) == RCR_CURRENT);
+        CHECK(offer(rc, "1.2.1s2p24", BA, "1.2.1", P24) && row(rc).mark == RCM_UPDATE && rc.update_count() == 1);       // 24 after 9: the number, not the text
+        RcAllOutcome all;
+        CHECK(rc.update_all(&all) == RCR_OK && all.updated == 1 && all.failed == 0 && e.ram.files[T] == P24 && row(rc).mark == RCM_INSTALLED && rest(e) == 0);
+        CHECK(offer(rc, "1.2.1s2p9", BA, "1.2.1", P9) && row(rc).mark == RCM_INSTALLED && rc.update_count() == 0);         // an older one in the list is no update
+        CHECK(rc.remove(row_of(rc, "mod"), &o) == RCR_OK && !e.ram.has(T) && !e.ram.has(R) && e.patch_log.back() == "-mod.txp" && row(rc).mark == RCM_NONE);
+        CHECK(rc.remove(row_of(rc, "mod"), &o) == RCR_NOT_INSTALLED);
+        e.ram.files[T] = P9;                                                                                                  // put there by hand: no record
+        rc.refresh();
+        CHECK(row(rc).mark == RCM_NOSOURCE && rc.install(row_of(rc, "mod"), &o) == RCR_OK && o.bound && row(rc).mark == RCM_INSTALLED);
+        const char *order[] = { "1.2.1", "1.2.1s9p1", "1.2.1s2p9", "1.2.1s1p10", "1.2.1s2p24", "1.3.0s1p1" };
+        for (int a = 0; a < 6; a++) for (int b = 0; b < 6; b++) {
+            e.ram.files[T] = txp(order[a], BA);
+            CHECK(offer(rc, order[b], BA, "1.2.1", P9) && ((row(rc).flags & RCF_NEWER) != 0) == (b > a));
+        }
+        CHECK(offer(rc, "1.2.1s2p24n1", BA, "1.2.1", P9) && row_of(rc, "mod") < 0 && rc.skip_count() == 1);                 // a pre-release is no entry
+        PASS("T379 S1, S2, S5 PASS: a patch: install, current, update (also U) by the number after p, an older one is none, DEL, a file without a record\n");
+    }
+    {   // S3: its firmware is not there, not in the menu, another version; the maker moves on
+        g_mark = fails; reset_web(); TEnv e; e.ram.dirs.insert("/SD"); e.ram.dirs.insert("/SD/cores");
+        RegClient rc(e);
+        CHECK(offer(rc, "1.2.1s2p24", BA, "1.2.1", P24) && row(rc).fit == RCP_NOFW && row(rc).mark == RCM_NEEDFW && !row(rc).fwhave[0]);
+        e.ram.files[FW] = A1; e.bits_of[FW] = BA;
+        rc.refresh();
+        CHECK(row(rc).fit == RCP_NOMENU && row(rc).mark == RCM_NEEDFW);
+        e.bits_of[FW] = BB; e.menu_bits.insert(BB); e.ram.put(rec_path("SD", "fw-maker"), "url=x\nversion=1.3.0\n");
+        rc.refresh();
+        CHECK(row(rc).fit == RCP_OTHER && row(rc).mark == RCM_NOFIT && !strcmp(row(rc).fwhave, "1.3.0"));
+        CHECK(rc.install(row_of(rc, "mod"), &o) == RCR_OK && row(rc).mark == RCM_NOFIT && rc.update_count() == 0 && rc.install(row_of(rc, "mod"), &o) == RCR_CURRENT);
+        CHECK(offer(rc, "1.3.0s2p1", BB, "1.3.0", Q1) && row(rc).fit == RCP_FITS && row(rc).mark == RCM_UPDATE);            // the author follows
+        CHECK(rc.install(row_of(rc, "mod"), &o) == RCR_OK && e.ram.files[T] == Q1 && row(rc).mark == RCM_INSTALLED);
+        TEnv f; f.ram.dirs.insert("/SD"); f.menu_bits.insert(BA); f.ram.files[T] = P24; f.ram.put(R, (std::string("url=") + OFFICIAL + "\nname=x\n").c_str());
+        RegClient r2(f);                                                                                                       // this board keeps the old firmware: its patch is never replaced by one that does not fit
+        CHECK(offer(r2, "1.3.0s2p1", BB, "1.3.0", Q1) && row(r2).mark == RCM_INSTALLED && (row(r2).flags & RCF_HOLDS) && r2.update_count() == 0);
+        CHECK(r2.install(row_of(r2, "mod"), &o) == RCR_NO_FIT && strstr(o.why, "1.3.0") && f.ram.files[T] == P24);
+        PASS("T379 S3 PASS: a patch without its firmware, with it off the menu, with another version; a newer one that does not fit never replaces one that does\n");
+    }
+    {   // S6: whatever goes wrong, the installed patch stays
+        g_mark = fails; reset_web(); TEnv e; e.ram.dirs.insert("/SD"); e.menu_bits.insert(BA);
+        RegClient rc(e);
+        CHECK(offer(rc, "1.2.1s2p9", BA, "1.2.1", P9) && rc.install(row_of(rc, "mod"), &o) == RCR_OK && offer(rc, "1.2.1s2p24", BA, "1.2.1", P24));
+        auto same = [&](RcResult want, RcResult got) { CHECK(want == got && e.ram.files[T] == P9 && e.ram.has(R) && rest(e) == 0 && row(rc).mark == RCM_UPDATE); };
+        corrupt_url = 1; corrupt_only = "Mod.txp"; same(RCR_HASH, rc.install(row_of(rc, "mod"), &o)); corrupt_url = 0; corrupt_only = "";
+        e.ram.room = 20000; same(RCR_NO_ROOM, rc.install(row_of(rc, "mod"), &o)); e.ram.room = -1;
+        rc.set_progress([](void *, uint32_t done, uint32_t) -> int { return done > 3000; }, 0); same(RCR_DOWNLOAD, rc.install(row_of(rc, "mod"), &o)); CHECK(!strcmp(o.why, "cancelled")); rc.set_progress(0, 0);
+        gate_ok = false; same(RCR_GATE, rc.install(row_of(rc, "mod"), &o)); gate_ok = true;
+        const Bytes wrong = txp("1.2.1s2p24", BB);                                                                             // the file is for another bitstream than the entry says
+        CHECK(offer(rc, "1.2.1s2p24", BA, "1.2.1", wrong)); same(RCR_NOT_COR, rc.install(row_of(rc, "mod"), &o));
+        CHECK(offer(rc, "1.2.1s2p24", BA, "1.2.1", P24));
+        e.no_sd = true; rc.refresh(); CHECK(rc.install(row_of(rc, "mod"), &o) == RCR_WRITE && strstr(o.why, "SD card")); e.no_sd = false;
+        e.ram.files[T + ".old"] = P9; e.ram.files.erase(T); e.ram.put(T + ".part", "half"); CHECK(rc.load() == RCR_OK); same(RCR_BAD_ROW, rc.install(-1, &o));    // a power cut between the two names
+        e.ram.files.erase(T); e.ram.files[T + ".old"] = P9; e.ram.files[T + ".part"] = P24; CHECK(rc.load() == RCR_OK && e.ram.files[T] == P24 && rest(e) == 0);
+        PASS("T379 S6 PASS: a wrong checksum, no room, a cancel, no network, a file for another bitstream, no card and a power cut leave the installed patch and no rest\n");
     }
 }
 
@@ -1924,6 +2034,7 @@ int main(int argc, char **argv)
 
     t512();
     t374();
+    t379();
 
     printf("test_regclient: %d checks, %d failed\n", checks, fails);
     return fails != 0;

@@ -42,6 +42,8 @@
 | `host` | The entry is the host (6.8). It stands in the first row |
 | `test` | A test entry that is not installed. The page lists it only when `Show test entries` is `On` (8.17) |
 | `no source` | A core of this name is installed, and no registry is recorded as its source (6.5.4) |
+| `needs fw` | A patch (6.12). Its firmware is not installed, or not in the boot menu |
+| `no fit` | A patch (6.12). Another version of its firmware is installed |
 
 6.2.4 The host row is the first row, with a gap under it. The core rows follow, sorted by name.
 
@@ -263,3 +265,15 @@ cores folder). The core is then in the boot menu and starts like any other. **D*
 | `<site> has another file there now; the list is renewed once a day` | The maker changed the file. Try again the next day |
 
 When something goes wrong or you stop with **<-**, the `.cor` that was there stays.
+
+## 6.12 Patches
+
+6.12.1 From 0.4.0 a registry can also list patches (`.txp`) for the firmware of 6.11. A patch replaces the application of that firmware and starts with it (4.7). The file stays at its author's; the registry names its address, size and SHA-256.
+
+6.12.2 **RETURN** or **I** installs the patch into `/SD/patches`. It needs the SD card. To start it, select the firmware in the boot menu (F1), press **RIGHT** and pick the patch.
+
+6.12.3 A patch belongs to one version of its firmware. The host compares the bitstream the patch names with the firmware in the boot menu. The help line names the version of the patch and says what is missing. A patch marked `needs fw` or `no fit` can be installed; it cannot be picked before its firmware is there.
+
+6.12.4 **RETURN** or **I** updates a patch, and so does **U**. When the maker has a new firmware and the author has followed, the new patch does not replace the installed one as long as the installed one fits the firmware on this board. Update the firmware first, then the patch.
+
+6.12.5 **DEL** removes the patch and its record. The firmware then starts plain.

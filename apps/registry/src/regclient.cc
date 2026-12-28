@@ -52,6 +52,7 @@ const char *rc_result_str(int r)
     case RCR_FIXED: return "the official registry stays";
     case RCR_FULL: return "the list of registries is full";
     case RCR_SAVE: return "it could not be stored";
+    case RCR_NO_FIT: return "it needs another firmware than the installed patch";
     }
     return "?";
 }
@@ -454,6 +455,56 @@ void RegClient::skipped(int src, const char *id, const char *why)
 }
 
 // The accepted entries of `src`, or -1 with src_[src].why (the file is no index of this part).
+// T379: the order of a patch's versions: x.y.z, or x.y.zsApB ("1.2.1s2p24"), where the number after `p` counts up within one firmware; a plain x.y.z comes before
+// every patch on it. Any other form (a pre-release's "...p24n1") is no version of a patch. The registry orders the same way (tools/patchver.py there).
+static bool patch_key(const char *v, uint32_t k[5])
+{
+    static const char sep[5] = { '.', '.', 's', 'p', 0 };
+    uint32_t n[5] = { 0, 0, 0, 0, 0 };
+    int i = 0;
+    for (;; i++) {
+        int digits = 0;
+        while (*v >= '0' && *v <= '9' && digits < 9) {
+            n[i] = n[i] * 10 + (uint32_t)(*v++ - '0');
+            digits++;
+        }
+        if (!digits) {
+            return false;
+        }
+        if (!*v) {
+            break;
+        }
+        if (i == 4 || *v != sep[i]) {
+            return false;
+        }
+        v++;
+    }
+    if (i != 2 && i != 4) {
+        return false;
+    }
+    k[0] = n[0];
+    k[1] = n[1];
+    k[2] = n[2];
+    k[3] = i == 4 ? n[4] + 1 : 0;
+    k[4] = n[3];
+    return true;
+}
+
+// Is `a`, a version the index names, newer than the installed `b`? One that cannot be compared counts as newer when it differs.
+static bool patch_newer(const char *a, const char *b)
+{
+    uint32_t x[5], y[5];
+    if (!patch_key(a, x) || !patch_key(b, y)) {
+        return strcmp(a, b) != 0;
+    }
+    for (int i = 0; i < 5; i++) {
+        if (x[i] != y[i]) {
+            return x[i] > y[i];
+        }
+    }
+    return false;
+}
+
 int RegClient::parse_index(int src, const char *text, int n, const char *part)
 {
     Js j = { text, text + n };
@@ -492,9 +543,10 @@ int RegClient::parse_index(int src, const char *text, int n, const char *part)
                 copy(src_[src].why, RC_WHY, "not an index file");
                 return -1;
             }
-        } else if (!strcmp(key, "entries") || (!strcmp(key, "firmware") && src_[src].official)) {      // T374: the makers' firmware in a list of its own, taken from the official registry only
+        } else if (!strcmp(key, "entries") || !strcmp(key, "patches") || (!strcmp(key, "firmware") && src_[src].official)) {      // T374: the makers' firmware in a list of its own, taken from the official registry only
             const bool fwl = key[0] == 'f';
-            have_entries = have_entries || !fwl;
+            const bool ptl = key[0] == 'p';                                 // T379: the patches in a list of their own: a host before it skips the key
+            have_entries = have_entries || (!fwl && !ptl);
             ws(j);
             if (j.p >= j.e || *j.p++ != '[') {
                 copy(src_[src].why, RC_WHY, "entries is not a list");
@@ -512,6 +564,7 @@ int RegClient::parse_index(int src, const char *text, int n, const char *part)
                 e.src = src;
                 e.listed = RCL_STABLE;
                 char kind[8] = "", listed[8] = "", idc[12] = "", why[RC_WHY] = "";
+                uint32_t vk[5];
                 RcOlder oldr[RC_OLDER];
                 int nold = 0;
                 bool has_size = false, has_ver = false, has_url = false, has_sha = false, has_name = false, has_kind = false;
@@ -551,6 +604,14 @@ int RegClient::parse_index(int src, const char *text, int n, const char *part)
                         ok = js_str(j, idc, sizeof(idc), &cut);
                     } else if (!strcmp(k, "older")) {                          // T512 D2: earlier files; every reader before it skips the key
                         ok = js_older(j, oldr, &nold);
+                    } else if (ptl && !strcmp(k, "fw")) {
+                        ok = js_str(j, e.fwid, sizeof(e.fwid), &cut);
+                    } else if (ptl && !strcmp(k, "fwname")) {
+                        ok = js_str(j, e.fwname, sizeof(e.fwname), &cut);
+                    } else if (ptl && !strcmp(k, "fwver")) {
+                        ok = js_str(j, e.fwver, sizeof(e.fwver), &cut);
+                    } else if (ptl && !strcmp(k, "bits")) {
+                        ok = js_str(j, e.bits, sizeof(e.bits), &cut);
                     } else if (fwl && !strcmp(k, "site")) {
                         ok = js_str(j, e.site, sizeof(e.site), &cut);
                     } else if (fwl && !strcmp(k, "offset")) {
@@ -592,10 +653,16 @@ int RegClient::parse_index(int src, const char *text, int n, const char *part)
                         copy(why, sizeof(why), "no usable id");
                     } else if (!has_name || !e.name[0]) {
                         copy(why, sizeof(why), "no name");
-                    } else if (!fwl && (!has_kind || (strcmp(kind, "core") && strcmp(kind, "host")))) {
+                    } else if (ptl && (!has_kind || strcmp(kind, "patch") || strlen(e.id) > RC_PATCH_ID_MAX)) {
+                        copy(why, sizeof(why), "not a patch entry");
+                    } else if (!fwl && !ptl && (!has_kind || (strcmp(kind, "core") && strcmp(kind, "host")))) {
                         copy(why, sizeof(why), "kind is neither core nor host");
                     } else if (!has_ver || !e.version[0]) {
                         copy(why, sizeof(why), "no version");
+                    } else if (ptl && !patch_key(e.version, vk)) {
+                        copy(why, sizeof(why), "its version is not a patch's");
+                    } else if (ptl && (!id_ok(e.fwid) || !e.fwname[0] || !e.fwver[0] || !sha_ok(e.bits))) {
+                        copy(why, sizeof(why), "it names no firmware");
                     } else if (!has_url || strncmp(e.url, "https://", 8)) {
                         copy(why, sizeof(why), "no https url");
                     } else if (strncasecmp(e.url, "https://github.com/", 19) && !(fwl && !strncasecmp(e.url, "https://downloads.commodore.net/", 32))) {
@@ -625,7 +692,7 @@ int RegClient::parse_index(int src, const char *text, int n, const char *part)
                 if (why[0]) {
                     skipped(src, e.id, why);
                 } else {
-                    e.kind = !fwl && !strcmp(kind, "host") ? RCK_HOST : RCK_CORE;
+                    e.kind = ptl ? RCK_PATCH : !fwl && !strcmp(kind, "host") ? RCK_HOST : RCK_CORE;
                     e.fw = fwl;
                     e.listed = !strcmp(listed, "hidden") ? RCL_HIDDEN : !strcmp(listed, "test") ? RCL_TEST : RCL_STABLE;
                     e.idcode = idc[0] ? (uint32_t)strtoul(idc, 0, 16) : 0;
@@ -1522,6 +1589,9 @@ void RegClient::clean_cut()
     int nm = env_.media(media, RC_MEDIA);
     FoFs &fs = env_.fs();
     for (int k = 0; k < nent_; k++) {
+        if (ent_[k].kind == RCK_PATCH) {
+            patch_clean(ent_[k]);
+        }
         if (ent_[k].kind != RCK_CORE) {
             continue;
         }
@@ -1751,6 +1821,8 @@ void RegClient::refresh()
             if (c == 1 || c == SEMVER_NONE) {
                 r.flags |= RCF_HOST_NEWER;
             }
+        } else if (e.kind == RCK_PATCH) {
+            patch_row(r, e);
         } else if (find_cor(e.id, r.medium)) {
             char cor[FO_PATH_MAX], rec[FO_PATH_MAX], text[RC_URL_MAX + 96];
             char cdir[RC_CDIR_MAX];
@@ -2202,6 +2274,13 @@ RcResult RegClient::fetch(const RcEntry &e, const char *dir, const char *part_pa
             r = RCR_HASH;                                           // the stream's SHA-256 is the proof; the file is not read back from the medium (T331 P2, #444)
         }
     }
+    if (r == RCR_OK && e.kind == RCK_PATCH) {                       // T379: the host reads it, and it is for the bitstream the entry names
+        char ver[RC_VER_MAX], bits[65];
+        if (!env_.txp_info(part_path, ver, sizeof(ver), bits) || strcmp(bits, e.bits)) {
+            copy(o->why, RC_WHY, "the file is not the patch the registry names");
+            r = RCR_NOT_COR;
+        }
+    }
     if (r == RCR_OK && is_cor) {
         char ver[RC_VER_MAX];
         int hooks = 0;
@@ -2395,10 +2474,222 @@ RcResult RegClient::fetch_fw(const RcEntry &e, const char *dir, const char *cor,
     return r;
 }
 
+// The folder `dir` is there, or is made
+static bool dir_ready(FoFs &fs, const char *dir)
+{
+    FoStat st;
+    if (fs.stat(dir, &st)) {
+        return true;
+    }
+    char up[FO_PATH_MAX];                                              // T358 D12: "/<medium>/MultiCore/cores": the folder above it first (a person may have removed it)
+    copy(up, sizeof(up), dir);
+    char *s = strrchr(up, '/');
+    if (s && s > up + 1 + setloc_volume_len(up + 1)) {
+        *s = 0;
+        if (!fs.stat(up, &st)) {
+            fs.make_dir(up);
+        }
+    }
+    return fs.make_dir(dir);
+}
+
+// ---- T379: a patch (.txp) on a maker's firmware: <patches>/<id>.txp, its source record <patches>/<id>.source beside it. The name stays over an update, so a boot
+// menu entry that starts with it ("@<id>.txp") starts with the new one.
+
+// The row of a patch: the installed file, where it came from, and whether its firmware is there
+void RegClient::patch_row(RcRow &r, const RcEntry &e)
+{
+    char dir[RC_CDIR_MAX], p[FO_PATH_MAX], bits[65];
+    if (env_.bits_in_menu(e.bits)) {
+        r.fit = RCP_FITS;
+    } else {
+        r.fit = RCP_NOFW;
+        char medium[RC_MEDIUM_MAX];
+        if (find_cor(e.fwid, medium)) {                                // F5 installed this maker's firmware (T374): which one?
+            char cdir[RC_CDIR_MAX], text[RC_URL_MAX + 96];
+            int hooks = 0;
+            cores_dir(medium, e.fwid, cdir, sizeof(cdir));
+            snprintf(p, sizeof(p), "%s/%s.cor", cdir, e.fwid);
+            r.fit = env_.cor_bits(p, bits) && !strcmp(bits, e.bits) ? RCP_NOMENU : RCP_OTHER;
+            if (!env_.cor_info(p, r.fwhave, sizeof(r.fwhave), &hooks)) {
+                r.fwhave[0] = 0;
+            }
+            snprintf(p, sizeof(p), "%s/%s/%s.source", cdir, e.fwid, e.fwid);
+            if (read_text(env_.fs(), p, text, sizeof(text)) > 0) {     // the version its maker's page named
+                char v[RC_VER_MAX];
+                rec_get(text, "version", v, sizeof(v));
+                if (v[0]) {
+                    copy(r.fwhave, sizeof(r.fwhave), v);
+                }
+            }
+        }
+    }
+    const int unfit = r.fit == RCP_OTHER ? RCM_NOFIT : RCM_NEEDFW;
+    if (env_.patches_dir(dir, sizeof(dir))) {
+        snprintf(p, sizeof(p), "%s/%s.txp", dir, e.id);
+        if (is_file(env_.fs(), p)) {
+            r.flags |= RCF_INSTALLED;
+            copy(r.medium, sizeof(r.medium), "SD");
+            if (!env_.txp_info(p, r.installed, sizeof(r.installed), bits)) {
+                r.installed[0] = 0;
+                bits[0] = 0;
+            }
+            if (bits[0] && env_.bits_in_menu(bits)) {
+                r.flags |= RCF_HOLDS;
+            }
+            char text[RC_URL_MAX + 96], url[RC_URL_MAX] = "", name[48] = "";
+            snprintf(p, sizeof(p), "%s/%s.source", dir, e.id);
+            if (read_text(env_.fs(), p, text, sizeof(text)) > 0) {
+                rec_get(text, "url", url, sizeof(url));
+                rec_get(text, "name", name, sizeof(name));
+            }
+            int owner = -1;
+            for (int s = 0; s < nsrc_ && url[0]; s++) {
+                if (!cmp_path(src_[s].url, url)) {
+                    owner = s;
+                }
+            }
+            copy(r.origin, sizeof(r.origin), owner >= 0 ? src_[owner].name : name[0] ? name : url);
+            if (patch_newer(e.version, r.installed)) {
+                r.flags |= RCF_NEWER;
+            }
+            if (owner < 0) {
+                r.mark = RCM_NOSOURCE;
+            } else if (owner != e.src) {
+                r.mark = RCM_NONE;
+                r.flags |= RCF_OTHER_SOURCE;
+            } else if (r.fit == RCP_FITS) {
+                r.mark = (r.flags & RCF_NEWER) ? RCM_UPDATE : RCM_INSTALLED;
+            } else {
+                r.mark = (r.flags & RCF_HOLDS) ? RCM_INSTALLED : unfit;   // the maker's firmware is as it was for the installed file; the entry's needs another
+            }
+            return;
+        }
+    }
+    if (r.fit != RCP_FITS) {
+        r.mark = unfit;
+    }
+}
+
+// A replace that a power cut stopped: as clean_cut does for a .cor
+void RegClient::patch_clean(const RcEntry &e)
+{
+    char dir[RC_CDIR_MAX], txp[FO_PATH_MAX], old[FO_PATH_MAX], part[FO_PATH_MAX], hex[65];
+    if (!env_.patches_dir(dir, sizeof(dir))) {
+        return;
+    }
+    FoFs &fs = env_.fs();
+    snprintf(txp, sizeof(txp), "%s/%s.txp", dir, e.id);
+    snprintf(old, sizeof(old), "%s.old", txp);
+    snprintf(part, sizeof(part), "%s.part", txp);
+    bool has = is_file(fs, txp), changed = false;
+    uint64_t size = 0;
+    if (!has && is_file(fs, part) && file_sha(fs, part, hex, &size) && size == e.size && !strcmp(hex, e.sha256) && fs.rename(part, txp)) {
+        has = changed = true;
+    }
+    if (is_file(fs, old)) {
+        if (has) {
+            fs.remove(old);
+        } else if (fs.rename(old, txp)) {
+            changed = true;
+        }
+    }
+    if (is_file(fs, part)) {
+        fs.remove(part);
+    }
+    if (changed) {
+        char l[200];
+        snprintf(l, sizeof(l), "registry: %s was cut in a replace; it is back", txp);
+        env_.log(l);
+        env_.patch_changed(txp + strlen(dir) + 1, false);
+    }
+}
+
+RcResult RegClient::patch_act(int row, RcOutcome *o)
+{
+    const RcRow &r = rows_[row];
+    const RcEntry &e = ent_[r.entry];
+    if (r.flags & RCF_OTHER_SOURCE) {
+        return RCR_OTHER_SOURCE;
+    }
+    const bool there = (r.flags & RCF_INSTALLED) != 0, was_nosource = r.mark == RCM_NOSOURCE;
+    if (there && !was_nosource && !(r.flags & RCF_NEWER)) {
+        return RCR_CURRENT;
+    }
+    if ((r.flags & RCF_HOLDS) && r.fit != RCP_FITS) {
+        snprintf(o->why, RC_WHY, "it needs %s %s; the installed %s fits and stays", e.fwname, e.fwver, r.installed);
+        return RCR_NO_FIT;
+    }
+    char dir[RC_CDIR_MAX], txp[FO_PATH_MAX], part[FO_PATH_MAX], rec[FO_PATH_MAX], text[RC_URL_MAX + 96], l[200];
+    if (!env_.patches_dir(dir, sizeof(dir))) {
+        copy(o->why, RC_WHY, "a patch goes to the SD card, and none is in");
+        return RCR_WRITE;
+    }
+    HttpsGate g;
+    if (!gate(&g)) {
+        copy(o->why, RC_WHY, g.why);
+        return RCR_GATE;
+    }
+    FoFs &fs = env_.fs();
+    if (!dir_ready(fs, dir)) {
+        snprintf(o->why, RC_WHY, "the folder %s could not be made", dir);
+        return RCR_WRITE;
+    }
+    snprintf(txp, sizeof(txp), "%s/%s.txp", dir, e.id);
+    snprintf(part, sizeof(part), "%s.part", txp);
+    snprintf(rec, sizeof(rec), "%s/%s.source", dir, e.id);
+    const RcResult fr = fetch(e, dir, part, txp, o, false);
+    if (fr != RCR_OK) {
+        return fr;
+    }
+    copy(o->path, sizeof(o->path), txp);
+    snprintf(text, sizeof(text), "url=%s\nname=%s\n", src_[e.src].url, src_[e.src].name);
+    const RcResult res = write_text(fs, rec, text) ? RCR_OK : RCR_RECORD;
+    o->bound = was_nosource && res == RCR_OK;
+    env_.patch_changed(txp + strlen(dir) + 1, false);
+    snprintf(l, sizeof(l), "registry: patch %s %s from %s -> %s%s", e.id, e.version, src_[e.src].name, txp, o->replaced ? " (replaced)" : "");
+    env_.log(l);
+    if (!batch_) {
+        refresh();
+    }
+    return res;
+}
+
+RcResult RegClient::patch_remove(int row, RcOutcome *o)
+{
+    const RcRow &r = rows_[row];
+    char dir[RC_CDIR_MAX], rec[FO_PATH_MAX], l[200];
+    if (!(r.flags & RCF_INSTALLED) || !env_.patches_dir(dir, sizeof(dir))) {
+        return RCR_NOT_INSTALLED;
+    }
+    if (r.flags & RCF_OTHER_SOURCE) {
+        return RCR_OTHER_SOURCE;
+    }
+    FoFs &fs = env_.fs();
+    const char *id = ent_[r.entry].id;
+    snprintf(o->path, sizeof(o->path), "%s/%s.txp", dir, id);
+    snprintf(rec, sizeof(rec), "%s/%s.source", dir, id);
+    if (!fs.remove(o->path)) {
+        snprintf(o->why, RC_WHY, "%s.txp could not be deleted", id);
+        return RCR_WRITE;
+    }
+    if (is_file(fs, rec)) {
+        fs.remove(rec);
+    }
+    env_.patch_changed(o->path + strlen(dir) + 1, true);
+    snprintf(l, sizeof(l), "registry: removed %s", o->path);
+    env_.log(l);
+    refresh();
+    return RCR_OK;
+}
+
 RcResult RegClient::act(int row, bool menu, RcOutcome *o)
 {
     link_stop();                                                        // T347 D9: a comparison in flight ends with anything that changes rows or files
     memset(o, 0, sizeof(*o));
+    if (row >= 0 && row < nrows_ && rows_[row].entry >= 0 && ent_[rows_[row].entry].kind == RCK_PATCH) {
+        return patch_act(row, o);
+    }
     if (row < 0 || row >= nrows_ || rows_[row].entry < 0 || ent_[rows_[row].entry].kind != RCK_CORE) {
         return RCR_BAD_ROW;
     }
@@ -2438,18 +2729,7 @@ RcResult RegClient::act(int row, bool menu, RcOutcome *o)
     }
     FoFs &fs = env_.fs();
     FoStat st;
-    if (!fs.stat(dir, &st)) {
-        char up[FO_PATH_MAX];                                          // T358 D12: "/<medium>/MultiCore/cores": the folder above it first (a person may have removed it)
-        copy(up, sizeof(up), dir);
-        char *s = strrchr(up, '/');
-        if (s && s > up + 1 + setloc_volume_len(up + 1)) {
-            *s = 0;
-            if (!fs.stat(up, &st)) {
-                fs.make_dir(up);
-            }
-        }
-    }
-    if (!fs.stat(dir, &st) && !fs.make_dir(dir)) {
+    if (!dir_ready(fs, dir)) {
         snprintf(o->why, RC_WHY, "the folder %s could not be made", dir);
         return RCR_WRITE;
     }
@@ -2505,7 +2785,7 @@ int RegClient::update_count() const
 {
     int n = 0;
     for (int i = 0; i < nrows_; i++) {
-        if (rows_[i].mark == RCM_UPDATE && rows_[i].entry >= 0 && ent_[rows_[i].entry].kind == RCK_CORE && !(rows_[i].flags & RCF_OTHER_SOURCE)) {
+        if (rows_[i].mark == RCM_UPDATE && rows_[i].entry >= 0 && ent_[rows_[i].entry].kind != RCK_HOST && !(rows_[i].flags & RCF_OTHER_SOURCE)) {
             n++;
         }
     }
@@ -2523,7 +2803,7 @@ RcResult RegClient::update_all(RcAllOutcome *o)
     batch_ = true;
     for (int i = 0; i < nrows_; i++) {
         const RcRow &r = rows_[i];
-        if (r.mark != RCM_UPDATE || r.entry < 0 || ent_[r.entry].kind != RCK_CORE || (r.flags & RCF_OTHER_SOURCE)) {
+        if (r.mark != RCM_UPDATE || r.entry < 0 || ent_[r.entry].kind == RCK_HOST || (r.flags & RCF_OTHER_SOURCE)) {
             continue;
         }
         k++;
@@ -2565,6 +2845,9 @@ RcResult RegClient::remove(int row, RcOutcome *o)
 {
     link_stop();                                                        // T347 D9: a comparison in flight ends with anything that changes rows or files
     memset(o, 0, sizeof(*o));
+    if (row >= 0 && row < nrows_ && rows_[row].entry >= 0 && ent_[rows_[row].entry].kind == RCK_PATCH) {
+        return patch_remove(row, o);
+    }
     if (row < 0 || row >= nrows_ || (rows_[row].entry >= 0 && ent_[rows_[row].entry].kind != RCK_CORE)) {
         return RCR_BAD_ROW;
     }
