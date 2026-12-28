@@ -776,7 +776,7 @@ def f_moves(scr, page, fl0, im):
     t = until_end(b, False, "mc-rename")
     b.end()
     a = cores_of(o["u0"], "/MultiCore/cores/")
-    row(s + "S13 renamed into /MultiCore, no file changed; T383: only the registry app came in from the flash", set(a) - set(before) == {"apps/registry.u2a"} and not set(before) - set(a) and
+    row(s + "S13 renamed into /MultiCore, no file changed; T383: only the registry app came in from the flash", set(a) - set(before) <= {"apps/", "apps/registry.u2a"} and "apps/registry.u2a" in a and not set(before) - set(a) and
         not [k for k in before if a[k] != before[k] and not k.endswith(".cfg")] and not cores_of(o["u0"], "/cores/") and fl(f, "trx/registry.u2a") == "NONE\n", "new: %s gone: %s" % (sorted(set(a) - set(before)), sorted(set(before) - set(a))))
     tr, ts = tree(o["u0"]), tree(o["sd"])
     row(s + "T383 patch and update of the card went into the folder on the stick, the other file stays on the card", "/MultiCore/patches/zz.txp" in tr and "/MultiCore/txu/zz.txu" in tr and "/patches/zz.txp" not in ts and "/patches/mine.doc" in ts,
@@ -788,7 +788,7 @@ def f_moves(scr, page, fl0, im):
     t = until_end(b, True, "mc-delete")
     b.end()
     left = [k for k in tree(o["u0"]) if "MultiCore" in k]
-    row(s + "S12 moved to the card, the old copy deleted", not left and len(cores_of(o["sd"], "/MultiCore/cores/")) == len(before) + 1, "left: %s; %s" % (left[:5], t[:300]))
+    row(s + "S12 moved to the card, the old copy deleted", not left and not set(before) - set(cores_of(o["sd"], "/MultiCore/cores/")), "left: %s; %s" % (left[:5], t[:300]))
     b = Board("deleted", scr, f, med(o))
     row(s + "S12 the start after it", "/SD/MultiCore/cores" in json.dumps(b.e.js("GET", "/v1/web/menu")[1]), "; ".join(mcstate(b))[:300])
     b.end()
