@@ -36,3 +36,18 @@
 Nothing yet.
 
 ## §5 Built
+
+2026-12-28, branch `memory-stall` of trx64-mc/amiga (bbf95aa the bench, df18e3f the change), pipeline run 52349985267. The RTL diff was read by the coordinator; an independent review is open.
+
+**Change** (`cores/amiga1200/rtl/amiga_mem.v`, A1200 only): the CPU's access starts one or two clocks before the chip bus asks, so the chip request found the cache lookup taken, mostly by an access that hits. It now gets the lookup in the clock it arrives. A CPU read that hits is answered in that clock; a miss or a write steps back once, has done nothing yet, and is taken again. This is D2's first step; a second read under way was not needed, waiting behind a prefetch or fill is under 1 %.
+
+| # | Result |
+|---|---|
+| S1 | `cores/amiga/sim/stall/run.sh`, line `held`, a program that works like a scrolling game (a model, not Pinball Fantasies), set to the board's range: 10.7 to 13.0 % held before. Load A: 12.92 %, of it 6.14 behind a CPU access that hits or writes, 6.19 the chipset's own misses |
+| S2 | the same loads after: 6.6 to 7.4 %, 50.08 fps. Three loads above the board's range went from 15.2 - 19.1 to 9.9 - 12.6 %, so not clearly under 10 % |
+| S3 | `memfuzz` 8 runs of 1 M bus cycles, 0 mismatches; `memstall`, `wide`, `fbload`, `run_cpu020` and the A500's data benches PASS. Not covered: the same address from both ports |
+| S4 | A500: 5.15 % (slow RAM) and 6.08 % (fast RAM), no repair |
+| S5 | open: board, Alex |
+| S6 | A1200 50T WNS 0.069 ns, all 8150 slices used; 100T 0.202 ns. A500 unchanged, bitstreams reused: 0.418 and 0.397 ns |
+
+**Known:** the A1200 on the 50T has no free slice, the next gateware addition may not fit. What remains are the chipset's own misses at the start of a row; a prefetch for them is not built, S5 decides whether it is needed.
