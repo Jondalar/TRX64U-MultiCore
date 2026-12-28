@@ -66,6 +66,9 @@ Parts:
   How (coordinator, not decided by Alex): F8, tab Network, a row `Access key` that shows the key, and an action that makes a new one (asks first; the old key ends at once and open pages are let go). The key is the
   `API_TOKEN` of the settings block (`ui.token` beside the other settings, flash or card), so FTP reads it and D15 holds: host and all cores take the same one. It changes only by that action. The page asks for the key
   once and the browser keeps it. A board without a key says on the page where to make one. The key never goes into a log or a bug report.
+- **D18 (Alex, 2026-12-28)** (translated): "Can you not please generate a perfectly ordinary PAT? As every other CLI/API tool does?" The key has the usual form: `trx_` and 36 random letters and digits (A-Z, a-z, 0-9), shown in one piece
+  as it stands in the file. It replaces the 32 characters of `2345679acdef` in groups of four. The key of 32 hex digits a board already has stays valid until a new one is made (coordinator). Cores built with SDK 0.9.0 or older
+  do not know the new form: their web page takes the key after they are rebuilt.
 - **D3 (proposed):** the page is a client of the UI service that the host already has (T192). It holds no logic of its own about what is
   allowed: it shows the items and offers the actions that the state names. So a new row in the host shows on the page without a change there.
 
