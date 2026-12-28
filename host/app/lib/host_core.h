@@ -190,6 +190,8 @@ struct HcPlatform {
     bool (*list_keep)(void);
     // T358 D13: writes the settings pointer (setloc.h SETLOC_POINTER) into the flash, read back by the platform: the answer to "two media have your serial number" (hc_pick_medium). Null: none.
     bool (*pointer_save)(const char *text, int n);
+    // #541 (T148 D15): makes what is missing of the core folder of a .cor (the folder, roms/, saves/, configs/) before the core starts; false and the path that could not be made. Null: none.
+    bool (*core_folder)(const char *cor_path, char *failed, int cap);
 };
 // The person answered the question "two media have the serial number of the settings" with answer idx (0 or 1): the pointer names the picked medium, written through the platform, taken at the next
 // start. 1: done; 0: nothing to answer (no such question, answered already); -1: the pointer could not be saved.

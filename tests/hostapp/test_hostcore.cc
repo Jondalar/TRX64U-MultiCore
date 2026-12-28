@@ -487,6 +487,28 @@ static void start_sequence()
     r = run_seq(true, false, false, HC_START_DIRECT);
     CHECK_S(r.calls, "lap start|legacy_stage|progress 0 50|progress 0 0|lap firmware ready|fast_oneshot|lock_flash|av_core|before_jump full|legacy_jump");
 
+    // #541 (T148 D15): the host makes the core folder before it starts a core of ours, not for a stock firmware; a folder that cannot be made is logged and stops nothing
+    {
+        static std::vector<std::string> made, lines;
+        static bool ok;
+        HcPlatform plat = { p_load, p_save, p_changed, 0, [](const char *l) { lines.push_back(l); } };
+        plat.core_folder = [](const char *p, char *failed, int cap) { made.push_back(p); snprintf(failed, cap, "%s", ok ? "" : "/SD/a/roms"); return ok; };
+        hc_init(&plat);
+        ok = true;
+        r = run_seq(true, false, false, HC_START_MENU);
+        CHECK(made.size() == 1 && made[0] == "/SD/a.cor");
+        r = run_seq(true, false, false, HC_START_MENU, 0, false, "/SD/a.cfw");
+        CHECK(made.size() == 1);
+        ok = false;
+        lines.clear();
+        r = run_seq(true, false, false, HC_START_DIRECT);
+        CHECK(made.size() == 2 && r.jumped);
+        bool told = false;
+        for (size_t i = 0; i < lines.size(); i++) told = told || lines[i] == "[host] core folder: cannot make /SD/a/roms";
+        CHECK(told);
+        static const HcPlatform none = { p_load, p_save, p_changed };
+        hc_init(&none);
+    }
     // T290 D9: a stock firmware (.cfw): menu start and direct start alike write a one-shot record and ask for the power cycle (nothing after it when it goes out), and start from
     // here when it cannot; the host writes no persistent record; a large .cor leaves no record
     stub_fast_arm_ok = true;

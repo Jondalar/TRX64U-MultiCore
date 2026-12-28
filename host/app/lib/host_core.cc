@@ -1289,6 +1289,17 @@ const char *hc_start_sequence(const HcStartEntry &e, int mode, const HcStartHook
             return why;
         }
         hc_last_record(e.path, reccfg);
+        // #541 (T148 D15): the core makes its folder itself, but one attempt at a card that is not ready yet was all an older core has. Here the medium is up: the .cor was just read from it.
+        // Not for a stock firmware (it uses no such folder). A failure stops nothing.
+        if (g_plat.core_folder && plan.info.from_cor && plan.info.cor_origin == COR_ORIGIN_TRX) {
+            char failed[256];
+            if (!g_plat.core_folder(e.path, failed, sizeof(failed)) && g_plat.log) {
+                char ln[sizeof(failed) + 48];
+                snprintf(ln, sizeof(ln), "[host] core folder: cannot make %s", failed);
+                g_plat.log(ln);
+                hc_record(ln);
+            }
+        }
         // T297 D8: every large core (a stock firmware, ours too) starts by the one-shot record and the power cycle.
         // T297 D16: not an own core whose application comes from the SD card (plan.app_sd): it hands over from here as in 0.3.1, no record, no power cycle.
         if (!plan.app_sd) {
