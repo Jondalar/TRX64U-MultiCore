@@ -9,7 +9,7 @@ T374 (the makers' firmware in F5) and T358 part B (S7, S12, S13, S15: the MultiC
 with released large cores that state their ROM needs (vc20, c264, pet, amiga, amiga1200 .cor); they are only copied into made-up media. The ROM files are made up (right name and size, no content). The
 firmware rows come from a made-up kept list; their file is the maker's own, downloaded by the emulated board as a person's board does (--no-net-fw leaves that out), and removed with <out>/work.
 The page needs ssh to the builder (tests/hostweb/pwrig.py). Pictures <out>/<screen>-<step>.png, page pictures <out>/page-<step>.png, <out>/report.txt. Exit 0 = no FAIL."""
-import glob, hashlib, json, os, plistlib, shutil, struct, subprocess, sys, time, zlib
+import glob, hashlib, json, os, plistlib, re, shutil, struct, subprocess, sys, time, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -409,10 +409,16 @@ def f_roms(b, img):
     t = b.e.upto(["ROM files to the cores", "No ROM file"], 120)
     row(s + "S1 the list says what each core gets, before a copy", "ROM files to the cores?" in t, t[:900])
     b.pic("roms-list-1", True)
-    for i in (2, 3):
+    for i in range(2, 13):                                                  # every page, to the last ("15-21 of 56")
         b.e.keys("+")
-        b.pic("roms-list-%d" % i)
-        t += b.e.upto("ROM files to the cores", 10)
+        if i < 4:
+            b.pic("roms-list-%d" % i)
+        page = b.e.upto("ROM files to the cores", 10)
+        t += page
+        n = re.search(r"-(\d+) of (\d+)", page)
+        if not n or n.group(1) == n.group(2):
+            b.pic("roms-list-last")
+            break
     for core, _, label, path, _, name in LISTED:                              # the pages of the list together
         row(b.scr + "p T378 S1 the list names the listed dump %s of %s with its label" % (path, core), name in t and label in t and os.path.dirname(path) in t, "%s, %s" % (name, label))
     b.e.key("return", 0)
