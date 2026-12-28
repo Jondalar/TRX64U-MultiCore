@@ -1,7 +1,7 @@
 // The page's F5 (the registry), F8 (the host's rows) and the details of F1 (T360 B). What the host knows comes from /v1/web/registry, /roms and /settings; every change is an intent.
 // `h` is the view helpers of app.js: esc, btn, row, size, S, act, modal, toast, get, call.
 const when = t => t ? new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : ''
-const markName = { '': 'New', installed: 'Installed', update: 'Update', test: 'Test', host: 'Host update', 'no source': 'No source' }
+const markName = { '': 'New', installed: 'Installed', update: 'Update', test: 'Test', host: 'Host update', 'no source': 'No source', 'needs fw': 'Needs firmware', 'no fit': 'Does not fit' }
 
 // ---- the registry rows ------------------------------------------------------------------------------------------------
 export const regRow = (R, file) => R?.rows?.find(r => r.kind === 'core' && r.id.split('@')[0] === file.replace(/\.cor$/i, '') && r.installed)
@@ -46,15 +46,15 @@ export function regView(h) {
   if (!R.rows.some(r => r.id === S.regSel)) S.regSel = list[0]?.id || ''       // the board's row stays the selected one, also when the filter hides it
   const n = R.rows.find(r => r.id === S.regSel)
   const busy = R.busy || (net_jobs(h).length > 0)
-  const rows = list.map(r => `<tr data-reg="${esc(r.id)}" tabindex="0" class="${r.id === S.regSel ? 'selected' : ''}"><td><div class="machine">${esc(r.name)}${r.kind === 'host' ? '<span class="tag">Host</span>' : ''}</div></td>
- <td class="meta optional">${esc(r.version || '—')}</td><td class="optional">${esc(r.installed || '—')}</td><td><span class="${r.mark === 'installed' ? 'ready' : r.mark === 'update' ? 'warn' : ''}">${esc(markName[r.mark] ?? r.mark)}</span></td>
+  const rows = list.map(r => `<tr data-reg="${esc(r.id)}" tabindex="0" class="${r.id === S.regSel ? 'selected' : ''}"><td><div class="machine">${esc(r.name)}${r.kind === 'host' ? '<span class="tag">Host</span>' : r.kind === 'patch' ? '<span class="tag">Patch</span>' : ''}</div></td>
+ <td class="meta optional">${esc(r.version || '—')}</td><td class="optional">${esc(r.installed || '—')}</td><td><span class="${r.mark === 'installed' ? 'ready' : ['update', 'needs fw', 'no fit'].includes(r.mark) ? 'warn' : ''}">${esc(markName[r.mark] ?? r.mark)}</span></td>
  <td>${r.src < 0 ? '' : btn('reginstall', r.mark === 'update' ? 'Update' : r.installed ? 'Reinstall' : 'Install', r.id, 'start', busy || (r.kind === 'host' && false))}</td></tr>`).join('')
-  const why = n && n.failed ? `<p class="warn">${esc(n.failed)}</p>` : ''
+  const why = n && (n.failed || n.needs) ? `<p class="warn">${esc(n.failed || n.needs)}</p>` : ''
   const aside = n ? `<aside class="${S.expanded ? 'expanded' : ''}">${btn('expand', (S.expanded ? '− ' : '+ ') + esc(n.name) + ' · Details', '', 'mobile-detail')}<section><div class="label">Selected</div><h2>${esc(n.name)}</h2>
  ${row('Registry', esc(n.site || R.sources?.[n.src]?.name || n.origin || '—'))}${row('In the registry', esc(n.version || '—'))}${row('Installed', esc(n.installed ? n.installed + (n.medium ? ' on ' + n.medium : '') : '—'))}
  ${row('State', esc(markName[n.mark] ?? n.mark))}${n.size ? row('Package', h.size(n.size)) : ''}${why}
  ${n.src >= 0 ? btn('reginstall', n.mark === 'update' ? 'Update' : n.installed ? 'Reinstall' : 'Install', n.id, 'primary', busy) : '<p class="meta">No registry lists this core. Add its registry on the board (F8, Registries).</p>'}
- <div class="tools">${n.src >= 0 && n.kind === 'core' ? btn('regdown', 'Download only', n.id, '', busy) : ''}${n.installed && n.kind === 'core' ? btn('regremove', 'Remove', n.id, 'warn', busy) : ''}</div></section></aside>` : ''
+ <div class="tools">${n.src >= 0 && n.kind === 'core' ? btn('regdown', 'Download only', n.id, '', busy) : ''}${n.installed && n.kind !== 'host' ? btn('regremove', 'Remove', n.id, 'warn', busy) : ''}</div></section></aside>` : ''
   const bad = R.sources?.filter(s => !s.ok) || []
   return `${bad.map(s => `<section class="panel"><span class="warn">${esc(s.name)} was not read: ${esc(s.why)}</span></section>`).join('')}${R.note && R.note !== h.net.snap?.dl?.note ? `<p class="meta note">${esc(R.note)}</p>` : ''}
  <div class="layout"><div class="panel"><table><thead><tr><th>Core</th><th class="optional">Registry</th><th class="optional">Installed</th><th>State</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>

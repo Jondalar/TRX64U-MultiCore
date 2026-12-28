@@ -74,4 +74,6 @@ rc_mutant rc_part_dropped 's/(if \(had && !fs\.rename\(old, final_path\)\) \{)/$
 rc_mutant rc_keep_unchecked 's/if \(memcmp\(dig, b \+ n - 32, 32\) \|\| memcmp\(b, KEEP_MAGIC/if (memcmp(b, KEEP_MAGIC/'
 # D13: a resumed answer is appended to the .part without checking where it begins (its Content-Range start, or a 200's whole file) -> bytes land at the wrong place
 rc_mutant rc_range_unchecked 's/if \(s->start != \(int64_t\)s->got\) \{/if (false) {/'
+# T379: a patch that does not fit replaces the installed one that does
+rc_mutant rc_patch_unfit_taken 's/if \(\(r\.flags & RCF_HOLDS\) && r\.fit != RCP_FITS\) \{/if (false) {/'
 echo "run_regclient: ok"
