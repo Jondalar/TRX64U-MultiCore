@@ -176,13 +176,12 @@ def page(text, keys="", pic="", ms=300000):
 RET, F1, RIGHT, DOWN, UP = "key return\n", "key f1\n", "key right\nwait 250\n", "key down\nwait 250\n", "key up\nwait 250\n"
 
 
-def pages(medium=None, settings="", power="", cores="", pic=True, go=RIGHT + RET):
+def pages(medium=None, power="", cores="", pic=True, go=RIGHT + RET):
     """The questions and the summary; medium None = it is not asked, cores None = the same. The value is what is pressed in front of RETURN."""
     n = (lambda x: x if pic else "")
     t = ""
     if medium is not None:
         t += page("Where to install?", medium + (png("1b_medium") if medium and pic else "") + RET, n("1_medium"))
-    t += page("Where to keep settings?", settings + (png("2b_settings") if settings and pic else "") + RET, n("2_settings"))
     t += page("What starts at power-on?", power + RET, n("3_power"))
     if cores is not None:
         t += page("Copy the cores?", cores + RET, n("4_cores"))
@@ -210,6 +209,18 @@ def green(path):
     return best
 
 
+def host_apps(r, f, medium):
+    """T383: registry.u2a and netdrives.u2a in <cores>/apps, also without copied cores; in the flash only netdrives.u2a, for cores of an older SDK."""
+    m = emu_check.Medium(medium)
+    try:
+        for n in ("registry.u2a", "netdrives.u2a"):
+            p = os.path.join(m.root, "MultiCore/cores/apps", n)
+            r.ok(os.path.isfile(p) and open(p, "rb").read() == open(os.path.join(A.pkg, n), "rb").read(), "%s is in the MultiCore folder" % n)
+    finally:
+        m.close()
+    r.ok(not f.find("trx/registry.u2a") and f.find("trx/netdrives.u2a"), "the flash drive holds netdrives.u2a and no registry.u2a")
+
+
 def s1_default():
     r = Run("s1_default", "S1 S2 S5: a stock firmware, SD card and USB stick, 22 cores; RETURN on every question; the pages, the bar")
     sd, usb = use(r, A.sd, "sd"), use(r, A.usb, "usb")
@@ -218,8 +229,7 @@ def s1_default():
     fa = r.emu(nav(3, names, UPD) + pages(medium="") + frames + page("Installed", "", "9_installed") + 'expect-c64 "Rebooting" 30000\n', A.flash, sd=sd, usb=[usb])
     r.check("installed", "--bit", A.pkg + "/c64_basic.bit", "--app", A.pkg + "/hostapp.app", "--medium", usb, "--medium", sd, "--cores-src", A.src, "--cores", ",".join(n + ".cor" for n in NAMES), "--settings", "multicore")
     f = Fat(open(fa, "rb").read()[0x400000:0xFE8000])
-    e = f.find("trx/registry.u2a")
-    r.ok(e and f.read(e) == open(A.pkg + "/registry.u2a", "rb").read(), "the registry app is on the flash drive")
+    host_apps(r, f, usb)
     rec = open(A.pkg + "/recovery_slot.app", "rb").read()
     r.ok(open(fa, "rb").read()[0x1E0000:0x1E0000 + len(rec)] == rec, "the recovery program is in its slot")
     # S5
@@ -265,11 +275,11 @@ def s3_other():
     r = Run("s3_other", "S3: F1 back through all the questions, then the other medium, the settings in the MultiCore folder, the boot menu at power-on, no cores")
     sd, usb = use(r, A.sd, "sd"), use(r, A.usb, "usb")
     names = os.listdir(os.path.join(A.w, "d_usb"))
-    fa = r.emu(nav(3, names, UPD) + page("Where to install?", RET) + page("Where to keep settings?", RET) + page("What starts at power-on?", RET) + page("Copy the cores?", F1) +
-               page("What starts at power-on?", F1) + page("Where to keep settings?", F1) + pages(medium=UP, power=DOWN, cores=DOWN) + page("Installed", "", "9_installed"), A.flash, sd=sd, usb=[usb])
+    fa = r.emu(nav(3, names, UPD) + page("Where to install?", RET) + page("What starts at power-on?", RET) + page("Copy the cores?", F1) +
+               page("What starts at power-on?", F1) + pages(medium=UP, power=DOWN, cores=DOWN) + page("Installed", "", "9_installed"), A.flash, sd=sd, usb=[usb])
     r.check("installed", "--bit", A.pkg + "/c64_basic.bit", "--app", A.pkg + "/hostapp.app", "--medium", sd, "--medium", usb, "--cores-src", A.src, "--cores", "", "--settings", "multicore", "--direct", "0")
     f = Fat(open(fa, "rb").read()[0x400000:0xFE8000])
-    r.ok(f.find("trx/registry.u2a"), "the registry app is on the flash drive although no cores are copied")
+    host_apps(r, f, sd)
     host(r, fa, sd, usb)
     return r.done()
 
@@ -291,7 +301,7 @@ def s1_long():
     r = Run("s1_long", "S1: the longest names: a card of three partitions and a stick, the installation on /SD/Part2")
     sd, usb = use(r, A.sd3, "sd"), use(r, A.usb, "usb")
     names = os.listdir(os.path.join(A.w, "d_usb"))
-    r.emu(nav(3, names, UPD) + page("Where to install?", UP + png("1b_medium") + RET, "1_medium") + page("Where to keep settings?", DOWN + png("2b_settings") + UP + RET, "2_settings") +
+    r.emu(nav(3, names, UPD) + page("Where to install?", UP + png("1b_medium") + RET, "1_medium") +
           page("What starts at power-on?", RET, "3_power") + page("Copy the cores?", RET, "4_cores") + page("Ready to install", RIGHT + png("5b_ready") + RET, "5_ready") + page("Saving your firmware", "wait 3000\n" + png("6_saving")) +
           page("Copying the cores", "", "7_copying") + page("Installed", "", "9_installed"), A.flash, sd=sd, usb=[usb])
     vols = emu_check.Medium(sd)
@@ -310,7 +320,7 @@ def s1_other():
     for tag, files in (("_some", {"nes.cor": core("nes", 1), "snes.cor": core("snes", 2, **far)}), ("_all", {"nes.cor": core("nes", 1, **far)})):
         files[UPD] = os.path.join(A.pkgs, "rel.ue2")
         usb = image("other" + tag, fill("other" + tag, files), "128M", "5C5C0B0%d" % len(files))
-        fa = r.emu(nav(3, list(files), UPD) + page("Where to keep settings?", RET) + page("What starts at power-on?", RET) +
+        fa = r.emu(nav(3, list(files), UPD) + page("What starts at power-on?", RET) +
                    (page("Not copied, for another FPGA: 1", RET, "4_cores_some") if tag == "_some" else page("another board. This is an XC7A50T.", RIGHT + RET, "4_cores_all")) +
                    page("1 core, " if tag == "_some" else "none", RET, "5_ready" + tag) + page("Cancelled", "", "", 20000), A.flash, usb=[usb], tag=tag)
         r.ok(sha(fa) == sha(A.flash), "%s: the flash is byte-equal to before" % tag[1:])
@@ -368,7 +378,7 @@ def s6_nomenu():
     clone(A.flash, f0)
     open(keep, "w").write("a folder\n")
     subprocess.check_call([sys.executable, "-I", os.path.join(HERE, "fatwrite.py"), "put", f0, "trx/settings.new/KEEP.TXT", keep], stdout=subprocess.DEVNULL)
-    fa = r.emu(nav(3, names, UPD) + pages(pic=False, settings=DOWN, cores=DOWN) + page("The boot menu is not written", "c64screen\n" + RIGHT + RET, "1_nomenu") + page("Add your cores there.", "c64screen\n", "2_installed"), f0, usb=[usb])
+    fa = r.emu(nav(3, names, UPD) + pages(pic=False, cores=DOWN) + page("The boot menu is not written", "c64screen\n" + RIGHT + RET, "1_nomenu") + page("Add your cores there.", "c64screen\n", "2_installed"), f0, usb=[usb])
     t = r.log()
     r.ok("The flash drive takes no file." in t, "the page gives the reason")
     r.ok("The boot menu could not be written." in t and "It starts your" not in t and "It starts Commodore" not in t, "the last page says so and does not name the old firmware as the one that starts")
@@ -385,7 +395,7 @@ def s6_norec():
     clone(A.flash, f0)
     open(old, "w").write("# TRX64 boot menu list\ndefault=0\ncore=/SD/cores/old.cor|Old||1|0|00000000\nend=1\n")
     subprocess.check_call([sys.executable, "-I", os.path.join(HERE, "fatwrite.py"), "put", f0, "trx/menu.cfg", old], stdout=subprocess.DEVNULL)
-    fa = r.emu(nav(3, names, "norec.ue2") + pages(settings=DOWN, cores=None, pic=False) + page("The recovery program is missing.", "", "1_norec"), f0, usb=[usb])
+    fa = r.emu(nav(3, names, "norec.ue2") + pages(cores=None, pic=False) + page("The recovery program is missing.", "", "1_norec"), f0, usb=[usb])
     d = open(fa, "rb").read()
     r.ok(emu_check.flash_file(d, "trx/menu.bak") == open(old).read(), "menu.bak is the older list, byte-equal")
     r.ok("commodore-110.cor" in (emu_check.flash_file(d, "trx/menu.cfg") or ""), "menu.cfg is the new one")
@@ -430,12 +440,12 @@ def s7_start():
     usb = use(r, A.usbfail, "usb")
     names = os.listdir(os.path.join(A.w, "d_usbfail"))
     old = os.path.basename(A.vendor110)
-    fa = r.emu(nav(3, names, "fail.ue2") + pages(settings=DOWN, cores=None, pic=False) + page("Flash NOT complete", RET, "1_failed") + 'expect-c64 "Starting the old firmware" 20000\n' + png("2_starting"), A.flash, usb=[usb], tag="_broken")
+    fa = r.emu(nav(3, names, "fail.ue2") + pages(cores=None, pic=False) + page("Flash NOT complete", RET, "1_failed") + 'expect-c64 "Starting the old firmware" 20000\n' + png("2_starting"), A.flash, usb=[usb], tag="_broken")
     d, o = open(fa, "rb").read(), open(A.flash, "rb").read()
     r.ok(d[0x220000:0x220100] != o[0x220000:0x220100] and d[0x220000:0x240000] != o[0x220000:0x240000], "the application in the flash is broken at that moment (its header page: %s)" % d[0x220000:0x22000C].hex())
     r.ok(d[:0x1E0000] == o[:0x1E0000], "the bitstream in the flash is the old one")
     usb2 = use(r, A.usbfail, "usb2")
-    fb = r.emu(nav(3, names, "fail.ue2") + pages(settings=DOWN, cores=None, pic=False) + page("Flash NOT complete", RET) + "wait 26000\nbutton\nwait 2500\n" + png("3_old_firmware_menu") + "screen\n" +
+    fb = r.emu(nav(3, names, "fail.ue2") + pages(cores=None, pic=False) + page("Flash NOT complete", RET) + "wait 26000\nbutton\nwait 2500\n" + png("3_old_firmware_menu") + "screen\n" +
                "key return\nwait 2500\nkey down\nkey down\nkey down\nwait 500\nkey return\nwait 3000\nkey return\nwait 2500\n" + "key down\n" * (1 + sorted(names, key=str.lower).index(old)) + "wait 500\n" + png("4_browser") +
                "key return\nwait 3000\nkey return\n" + page("Reformat Flash Disk?", "key y\n", "5_reformat") + page("About to update", "key y\n", "6_update") +
                page("Flashing ESP32 Success!", "key return\n", "", 900000) +
@@ -538,7 +548,7 @@ def s12(kind):
     names = os.listdir(os.path.join(A.w, "d_usb"))
     k = (lambda x: "usbkey %s\nwait 300\n" % x) if kind == "usbkey" else (lambda x: "joy 2 %s\nwait 300\n" % ("fire" if x == "return" else x))
     ret = k("return")
-    r.emu(nav(3, names, UPD) + page("Where to install?", k("up") + k("down") + ret, "1_medium") + page("Where to keep settings?", k("down") + png("2_settings") + k("up") + ret) + page("What starts at power-on?", k("down") + ret) +
+    r.emu(nav(3, names, UPD) + page("Where to install?", k("up") + k("down") + ret, "1_medium") + page("What starts at power-on?", k("down") + ret) +
           page("Copy the cores?", k("down") + ret) + page("Ready to install", k("right") + png("5_ready") + ret) + page("Installed", "", "9_installed"), A.flash, sd=sd, usb=[usb],
           extra=["--usb-keyboard"] if kind == "usbkey" else [])
     r.check("installed", "--bit", A.pkg + "/c64_basic.bit", "--app", A.pkg + "/hostapp.app", "--medium", usb, "--medium", sd, "--cores-src", A.src, "--cores", "", "--direct", "0", "--settings", "multicore")

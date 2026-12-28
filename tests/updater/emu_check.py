@@ -102,7 +102,7 @@ def main():
     ap.add_argument("--app")
     ap.add_argument("--medium", action="append", default=[])
     ap.add_argument("--root-layout", action="store_true", help="the medium held /cores before: the installation stays in its root (T358 D12)")
-    ap.add_argument("--settings", choices=("flash", "multicore"), default="flash")
+    ap.add_argument("--settings", choices=("flash", "multicore"), default="multicore", help="flash: only a medium without a serial number (T383)")
     ap.add_argument("--direct", choices=("0", "1"), default="1", help="boot.cfg direct=: 1 the old firmware starts, 0 the boot menu")
     ap.add_argument("--cores-src")
     ap.add_argument("--cores", default="")

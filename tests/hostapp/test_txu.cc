@@ -655,6 +655,20 @@ static void t_member2()
     CHECK(fs.files[REGAPP_FILE] == want_reg && fs.files[NDAPP_FILE] == want_ndl && logged.size() == 2);
     logged.clear();
     CHECK(txu_member_apply(&fs, s, l.ci, line, sizeof(line), log_to, 0) == 0 && !line[0]);                  // both there already: nothing to do
+    {   // T383: with a known MultiCore folder both go to its cores/apps; the flash keeps a copy of the library only (cores of an older SDK), and the .txu in the folder's txu repairs into it
+        setloc_set_pointer(SETM_SD, true, 0x1234, "/MultiCore");
+        snprintf(setloc_global().root, sizeof(setloc_global().root), "%s", "/SD");
+        setloc_set_state(SETS_THERE);
+        RamFs f3;
+        const char *R = "/SD/MultiCore/cores/apps/registry.u2a", *N = "/SD/MultiCore/cores/apps/netdrives.u2a";
+        CHECK(txu_member_apply(&f3, s, l.ci, line, sizeof(line), log_to, 0) == 1 && f3.files[R] == want_reg && f3.files[N] == want_ndl);
+        CHECK(!f3.files.count(REGAPP_FILE) && f3.files[NDAPP_FILE] == want_ndl && f3.files.size() == 3);
+        CHECK(txu_member_apply(&f3, s, l.ci, line, sizeof(line), log_to, 0) == 0 && !line[0]);
+        RamFs f4;
+        f4.flip_path = "/SD/MultiCore/cores/apps/registry.new";      // the card does not keep it: the flash takes it, and it is found there
+        CHECK(txu_member_apply(&f4, s, l.ci, line, sizeof(line), log_to, 0) == 1 && !f4.files.count(R) && f4.files[REGAPP_FILE] == want_reg);
+        setloc_set_pointer(SETM_FLASH, false, 0);
+    }
     RamFs bad;
     bad.flip_path = TXU_MEMBER_DIR "/netdrives.new";                                                           // a medium that does not keep the second member's bytes
     CHECK(txu_member_apply(&bad, s, l.ci, line, sizeof(line), log_to, 0) == -1 && strstr(line, "network drive library") && !bad.files.count(NDAPP_FILE) && bad.files.count(REGAPP_FILE));

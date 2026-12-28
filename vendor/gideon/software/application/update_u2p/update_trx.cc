@@ -2150,13 +2150,13 @@ struct bundle_file {
     uint32_t size;
     bool is_cor;
     bool is_app;                  // a .u2a: an application every core reads, goes to <cores>/apps (#43, appindex.h APP_SHARED_FOLDER), is no boot entry
-    bool is_reg;                  // T239.4.2 D9: registry.u2a, the host's registry app, and netdrives.u2a (T352 D1): go to REG_DIR on the flash drive, not to <cores>/apps
+    bool is_reg;                  // T239.4.2 D9: registry.u2a, the host's registry app, and netdrives.u2a (T352 D1): T383: go to <cores>/apps too, but with the host, also when no cores are copied (put_reg)
     bool is_src;                  // T512: <id>.source, the record of where the core <id>.cor came from: goes to <cores>/<id>/ beside nothing else, after that core is copied
     bool fresh;                   // T512: the file on the card is not the one that was there before this install
     bool placed;                  // T512: a .cor that was copied (or was there) and has its folder: its record may follow
 };
 
-#define REG_DIR  "/Flash/trx"     // host/app/lib/regapp.h REGAPP_FILE
+#define REG_DIR  "/Flash/trx"     // where they lay before T383
 #define REG_FILE "registry.u2a"
 #define NDL_FILE "netdrives.u2a"  // T352 D1: the library of the network drives, the same way (host-app/software/netshare/netlib.h NDAPP_FILE)
 
@@ -2899,6 +2899,23 @@ static bool medium_is_there(void)
 static uint64_t room_base(void) { return (uint64_t)backup_need() + (su.have_cor ? cplan.total : 0) + 65536; }
 
 // The files the copy step writes: the cores, the applications, the vendor .cfw files.
+// T383 D3, D4: registry.u2a and netdrives.u2a into <cores>/apps (copy_one: compared, written, read back). The host finds them there through the settings pointer; without one (a medium without a serial
+// number) they go to the flash drive. netdrives.u2a goes there in any case: a core built with an SDK from before T383 looks for it there only.
+static bool put_reg(const char *cores, const bundle_file &b)
+{
+    char apps[104];
+    bool ok = false;
+    if (su.v.serial) {
+        snprintf(apps, sizeof(apps), "%s/apps", cores);
+        ok = make_dir(apps) && copy_one(bundle_dir, b.name, apps, b.name, b.size) >= 0;
+    }
+    if (!ok || !strcasecmp(b.name, NDL_FILE)) {
+        const bool fl = mount_flash_disk() && make_dir(REG_DIR) && copy_one(bundle_dir, b.name, REG_DIR, b.name, b.size) >= 0;
+        ok = ok || fl;
+    }
+    return ok;
+}
+
 static bool to_card(const bundle_file &b) { return !b.is_reg && !b.is_src && !b.skip; }
 
 // "C128, C264, VIC-20, ..., 15 more": the names of the cores beside the update file in two rows
@@ -3024,7 +3041,7 @@ static bool plan_setup(Flash *fl)
         }
         wait_page(WT_MEDIA);
     }
-    int r_set = 0, r_power = 0, r_cores = 0;                  // the answers stay when a person goes back
+    int r_power = 0, r_cores = 0;                  // the answers stay when a person goes back
     sel = 0;
     for (int i = nf; i-- > 0;) {                             // the medium with the update file is the first choice
         const char *n = med[fit[i]].v.name;
@@ -3034,7 +3051,7 @@ static bool plan_setup(Flash *fl)
         }
     }
     st_on[ST_MEDIUM] = nf > 1;
-    st_on[ST_SETTINGS] = true;
+    st_on[ST_SETTINGS] = false;
     st_on[ST_POWER] = su.have_cor;
     st_on[ST_CORES] = st_on[ST_COPY] = su.files > 0;
     st_on[ST_READY] = st_on[ST_SAVE] = st_on[ST_FLASH] = st_on[ST_DONE] = true;
@@ -3042,7 +3059,6 @@ static bool plan_setup(Flash *fl)
     // F1: the question before this one that was asked; on the first one it leaves, like RUN/STOP
 #define GO_BACK(from) do { \
         if (from > ST_POWER && st_on[ST_POWER]) goto ask_power; \
-        if (from > ST_SETTINGS && st_on[ST_SETTINGS]) goto ask_settings; \
         if (from > ST_MEDIUM && st_on[ST_MEDIUM]) goto ask_medium; \
         back_on = false; \
         return false; \
@@ -3124,25 +3140,8 @@ ask_medium:
         }
     };
 
-    // 2 the settings: a medium without a serial number cannot be named by the pointer, so there is one answer then
-    st_on[ST_SETTINGS] = su.v.serial != 0;
-    su.settings_in_mc = false;
-ask_settings:
-    if (st_on[ST_SETTINGS]) {
-        const answer ans[2] = { { TX_SET_FOLDER, NULL, medium_name }, { TX_SET_FLASH, NULL, TX_SET_MACHINE } };
-        grey(TX_SETTINGS, 6);
-        go_step(ST_SETTINGS);
-        const int r = ask(PG_WHITE, TX_H_SETTINGS, ans, 2, r_set, text, 6);
-        if (r == ASK_BACK) {
-            GO_BACK(ST_SETTINGS);
-        }
-        if (r < 0) {
-            back_on = false;
-            return false;
-        }
-        r_set = r;
-        su.settings_in_mc = r == 0;
-    }
+    // T383 D2: the settings always go into the MultiCore folder; only a medium without a serial number cannot be named by the pointer, then they stay in the flash
+    su.settings_in_mc = su.v.serial != 0;
 
     // 3 what starts at power-on: without the old firmware as a core there is only the menu
     su.boot_menu = true;
@@ -3446,8 +3445,8 @@ static bool run_setup(Flash *fl, uint32_t installed_axss)
             return false;
         }
     }
-    for (int i = 0; i < bundle_n; i++) {                     // T239.4.2 D9: the registry app onto the flash drive (copy_one: compared, written, read back), also when no cores are copied: it belongs to the host
-        if (bundle[i].is_reg && !(mount_flash_disk() && make_dir(REG_DIR) && copy_one(bundle_dir, bundle[i].name, REG_DIR, bundle[i].name, bundle[i].size) >= 0)) {
+    for (int i = 0; i < bundle_n; i++) {                     // T239.4.2 D9: the host's own programs, also when no cores are copied: they belong to the host
+        if (bundle[i].is_reg && !put_reg(cores, bundle[i])) {
             reg_failed++;                                    // the host takes it from its next .txu
         }
     }

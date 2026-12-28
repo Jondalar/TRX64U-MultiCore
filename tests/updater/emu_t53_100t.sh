@@ -281,7 +281,7 @@ png @D@/9_done.png"
 WF="$fix/worst"
 release() {   # name part caps firmware flash package: the one package with the flat files of a release beside it
   emu "$1" "$3" "$4" "$5" 128M "$(body "$1" <<B
-$(ik_settings; ik_power)
+$(ik_power)
 expect-c64 "Not copied, for another FPGA:" 60000
 $(ik_cores 0 @D@/1_other_part.png; ik_go install @D@/2_summary.png)
 expect-c64 "Installed" 900000

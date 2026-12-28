@@ -55,7 +55,7 @@ static void texts(const char *const *t, int n, int row)
 
 int main()
 {
-    fits(TX_MEDIUM_NEW, 6); fits(TX_MEDIUM_OLD, 6); fits(TX_SETTINGS, 6); fits(TX_POWER, 6); fits(TX_FROM_MEM_OLD, 4); fits(TX_FROM_MEM_MC, 3);
+    fits(TX_MEDIUM_NEW, 6); fits(TX_MEDIUM_OLD, 6); fits(TX_POWER, 6); fits(TX_FROM_MEM_OLD, 4); fits(TX_FROM_MEM_MC, 3);
     pg_init(cell, "MultiCore 0.4.0");
     pg_frame();
 
@@ -63,9 +63,6 @@ int main()
     pg_answer(0, "SD card", "/SD", "3.2 GB free", false); pg_answer(1, "SanDisk Ultra", "/USB0", "7.9 GB free", true); pg_answer(2, "Kingston DT", "/USB1", "58 GB free", false);
     texts(TX_MEDIUM_NEW, 6, 4); pg_foot(TX_FOOT_BACK, NULL); page("1 where to install");
 
-    pg_step(2, 9); pg_bar(2, 35); pg_head(PG_WHITE, TX_H_SETTINGS);
-    pg_answer(0, TX_SET_FOLDER, NULL, "SanDisk Ultra", true); pg_answer(1, TX_SET_FLASH, NULL, TX_SET_MACHINE, false);
-    texts(TX_SETTINGS, 6, 3); pg_foot(TX_FOOT_BACK, NULL); page("2 settings");
 
     pg_step(3, 9); pg_bar(3, 35); pg_head(PG_WHITE, TX_H_POWER);
     pg_answer(0, TX_POWER_OLD, NULL, "Commodore 1.2.1", true); pg_answer(1, TX_POWER_MENU, NULL, "MultiCore 0.4.0", false);

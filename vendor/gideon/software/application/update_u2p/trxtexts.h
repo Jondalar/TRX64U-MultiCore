@@ -18,12 +18,10 @@
 static const char *const TX_MEDIUM_NEW[6] = { "Select a device/partition MultiCore", "will be installed to.", "", "Host, cores, configuration, roms", "and saves all go there. Existing", "files are not touched." };
 static const char *const TX_MEDIUM_OLD[6] = { "Its folder cores stays in use.", "", "Host, cores, configuration, roms", "and saves all go there. Existing", "files are not touched.", "" };
 
-// 2: the settings
-#define TX_H_SETTINGS   "Where to keep settings?"
+// the place of the settings, a line of the summary (T383: not asked any more)
 #define TX_SET_FOLDER   "MultiCore folder"
 #define TX_SET_FLASH    "Flashdrive"
 #define TX_SET_MACHINE  "/Flash/trx"
-static const char *const TX_SETTINGS[6] = { "Choose MultiCore folder to reduce", "writes to the flash chip.", "", "These are MultiCore's settings.", "Those of your firmware stay as they", "are (a backup will be made also)" };
 
 // 3: power-on
 #define TX_H_POWER      "What starts at power-on?"
