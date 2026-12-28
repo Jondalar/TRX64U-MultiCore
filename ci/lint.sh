@@ -112,6 +112,7 @@ check "menu controller gate: selftest" python3 tools/check_menuctl_gate.py --sel
 # T192.3 (Alex, 2026-11-09): one state and one reader of it, the UI service's; red if the v1 state (uistate, `?v=1`, `seq`) or a second reader of the screen returns
 check "no v1 UI state, no second reader (T192.3)" python3 tools/check_no_v1_ui.py
 check "no v1 UI state: selftest" python3 tools/check_no_v1_ui.py --selftest
+gcheck tree "installer's screen and characters match the mock-up (T351 D6)" python3 -I tools/installer_screen.py --check
 # T360 D8: the web page in the host application (webui_pkg.inc) is made of the files of host/web/
 check "web package matches host/web (T360 D8)" python3 -I tools/check_web_pkg.py
 # T211 S1 (D1): the host app names its keys itself; no Gideon page/help/tasks code treated as an F key

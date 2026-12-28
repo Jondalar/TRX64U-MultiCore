@@ -58,7 +58,7 @@ core_excl() {   # core_excl KEEP : exclude pathspecs for the files of every core
 suite_specs() {
   case "$1" in
     # hostapp and loader link no core's files (T174 D3): the sources of the cores are out of their key, as of the shared coreapp group
-    hostapp) printf '%s\n' "${common[@]}" tests/hostapp vendor/mbedtls apps/registry apps/miniz tools/check_host_cut.py tools/host_cut_ledger.txt tools/render_compare.py tools/app_build.py; core_excl "" ;;   # app_build.py: srclist.sh compiles the host's record with it (T239.6 S1)
+    hostapp) printf '%s\n' "${common[@]}" tests/hostapp tests/updater/pages_dump.cc vendor/mbedtls apps/registry apps/miniz tools/check_host_cut.py tools/host_cut_ledger.txt tools/render_compare.py tools/app_build.py; core_excl "" ;;   # app_build.py: srclist.sh compiles the host's record with it (T239.6 S1)
     coreapp) printf '%s\n' "${common[@]}" tests/coreapp; core_excl "" ;;
     coreapp:cross) printf '%s\n' "${common[@]}" tests/coreapp ;;
     coreapp:*) printf '%s\n' "${common[@]}" tests/coreapp; core_excl "${1#coreapp:}" ;;

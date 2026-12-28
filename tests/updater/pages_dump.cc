@@ -1,5 +1,5 @@
 // T351: the installer's page functions (vendor/gideon update_u2p/trxpages.cc) drawn on the Mac in seconds, with made-up data and the longest names. Fails when a text of the
-// body leaves its columns or a line of trxtexts.h is longer than a row.
+// body leaves its columns or a line of trxtexts.h is longer than a row (the unit installer_pages of tests/hostapp/run.sh).
 //   c++ -std=gnu++11 -Ivendor/gideon/software/application/update_u2p tests/updater/pages_dump.cc vendor/gideon/software/application/update_u2p/trxpages.cc -o /tmp/pages_dump
 //   /tmp/pages_dump > /tmp/pages.txt && python3 tools/installer_screen.py --render /tmp/pages.txt /tmp/pages.png --cols 3
 // The pages with real data are the emulator's (tests/updater/emu_t351.sh).

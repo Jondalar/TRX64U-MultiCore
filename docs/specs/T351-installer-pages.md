@@ -210,6 +210,7 @@ Decisions of the session with these repairs, not Alex's:
 Decisions of the session while building D18 and D19, not Alex's:
 - **B15** The menu button cancels during the backup and the copying, as the mock-up says ("MENU button cancels"), at the end of the file in work. A small task latches the button every 20 ms while files are read and written and ends before any flash write; without it a short press was lost (`s4_cancel`).
   "Go on" on the page "Not every core was copied" is the newer answer: a press before it cancels nothing any more (review of 0.4.0, 2026-12-28; read, not run).
+- `tests/updater/pages_dump.cc` runs as the unit `installer_pages` of `tests/hostapp/run.sh`, `tools/installer_screen.py --check` in the lint (review of 0.4.0).
 - **B16** "MultiCore folder" is the preselected place of the settings, as drawn (before: the flash).
 - **B17** The FPGA type stands at the right of the hint row (B11's place, behind the version, is gone with the bar).
 - **B18** The parts on the flash page are listed in the order they are written: application, bitstream, recovery program (the mock-up has the recovery program first).
