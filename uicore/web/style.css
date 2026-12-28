@@ -119,6 +119,7 @@ dialog.manager{width:min(650px,95vw);max-height:92dvh;overflow:auto}
 .layout .cfg{width:68px;font-size:11px;padding:5px 2px}
 .layout .statuscell{width:12px;font-size:0}.ready:before{margin-right:2px}
 .layout .start{padding:6px 4px;font-size:11px}
+.layout .machine.noicon{display:flex;flex-wrap:wrap}.regact{white-space:normal}
 .manager{padding:14px}
 }
 .info{font-size:13px;overflow-wrap:anywhere}
@@ -149,6 +150,8 @@ progress{flex:1;min-width:120px;accent-color:var(--violet)}
 .row.ovr:hover{background:#161d30}
 .row.ovr.selected{background:#211f40;box-shadow:inset 3px 0 var(--violet)}
 .row.ovr.off .nm{color:var(--dim)}
+.row.ovr.marked{background:#211f40}.mk{color:var(--cyan);margin-right:8px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .ovr .nm{flex:1;min-width:0}
 .ovr .nm small{display:inline;margin-left:8px;opacity:.75}
 .ovr .ov-v{color:#f4f3fc;text-align:right;overflow-wrap:anywhere}

@@ -49,7 +49,10 @@
 - 2026-12-28, emulator, `tests/hostapp/emu_t379.py` at 480p and 720p: `17 rows, 0 FAIL`. The board read a made-up registry over TLS from a server on the same machine, with a copy of `registry.u2a` whose addresses
   and one root certificate were replaced; F5 installed `1.2.1s2p9`, updated it with U to `1.2.1s2p24`, kept that when the list went on to `1.3.0s2p1`, and removed it; RIGHT in the boot menu listed the patch. The
   file on the card has the SHA-256 of the list. Repaired from the first pictures: at 480p the row cuts `1.2.1s2p24` to `1.2.1s...`, so the help line names the version.
-- Not done: a look at the web page's patch rows in a browser, a download of the real file by a board, a start of the installed patch from F5's copy, and the author's workflow on GitHub (nothing is public yet).
+- UX review of 0.4.0 (2026-12-28), `host/app/lib/regrow.h`: a row marked installed shows the installed version, also when the list has a newer one that does not fit or is behind; the web page has a button only
+  where `RegClient::install` acts, else the reason. A patch that is not installed keeps **Install** with `needs fw` and `no fit`: the board takes it (S3). `test_regclient: 485 checks, 0 failed`; the page seen in
+  Safari at 1440 and 390 px against the mock (`tests/hostweb/check_f5.js`: no failure).
+- Not done: a download of the real file by a board, a start of the installed patch from F5's copy, and the author's workflow on GitHub (nothing is public yet).
 
 ## Open (Alex)
 

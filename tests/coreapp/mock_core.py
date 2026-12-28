@@ -19,11 +19,12 @@ lock = threading.RLock()
 SOCKS = []
 GONE = [0, 0]                                              # Return to host menu, answered yes: for 8 s nothing is answered, what came in that time never, then hello says "host" until the page has loaded again, as it must by itself
 AREAS = [("F1", "Home", [("home", "Home")]), ("F3", "Library", [("browse", "Browse"), ("search", "Search")]), ("F5", "Machine", [("machine", "Machine"), ("sound", "Sound")]),
-         ("F7", "Tools", [("tools", "Tools")]), ("F8", "System", [("system", "System"), ("about", "About")])]
+         ("F7", "Tools", [("tools", "Tools"), ("timewarp", "Timewarp"), ("terminal", "Terminal")]), ("F8", "System", [("system", "System"), ("about", "About")])]
 VIEW = ["Row %02d of a made-up text file, long enough to reach the edge of a phone and go on behind it" % i for i in range(20)]
 S = {"rev": 1, "open": False, "screen": "F1/home", "sel": 0, "page": None, "sheet": None, "modal": None, "find": None, "q": None, "job": None, "path": "/Usb1", "a": "", "b": "", "status": "", "grants": 0, "unsaved": False,
      "set": {"Machine model": "Standard", "Memory": "512 KB", "Turbo": "Off", "Name of the machine": "Workbench", "Joystick port": "Port 2"}}
 SETS = {"Machine model": (["Standard", "Expanded", "Very long name of a made-up machine model"], False), "Memory": (["256 KB", "512 KB", "1 MB"], False), "Turbo": (["Off", "On"], True), "Joystick port": (["Port 1", "Port 2"], True)}
+MARKED = ("games", "second.d64")                            # marked at the board (SPACE)
 FILES_ = [("..", 1), ("games", 1), ("demos", 1), ("A quite long name of a disk image that needs two lines on a phone.d64", 0), ("second.d64", 0), ("notes.txt", 0)]
 
 
@@ -49,7 +50,7 @@ def rows():
                {"id": "node:pause", "kind": "button", "title": "Pause", "chip": "[P]", "enabled": True}, {"id": "node:save", "kind": "button", "title": "Save the cartridge", "sub": "No cartridge is inserted", "enabled": False, "dim": True},
                {"id": "node:st", "kind": "value", "title": "Video", "value": "PAL, 50 Hz", "enabled": False}]
     if s.startswith("F3/browse"):
-        return [{"id": "fs:%d" % i, "kind": "dir" if d else "file", "title": n, "enabled": True, **({} if d else {"primary": "View" if n.endswith("txt") else "Mount", "more": True, "sub": "170 KB"})} for i, (n, d) in enumerate(FILES_)]
+        return [{"id": "fs:%d" % i, "kind": "dir" if d else "file", "title": n, "enabled": True, **({} if d else {"primary": "View" if n.endswith("txt") else "Mount", "more": True, "sub": "170 KB"}), **({"marked": True} if n in MARKED else {})} for i, (n, d) in enumerate(FILES_)]
     if s == "F5/machine":
         out = [{"id": "h:3", "kind": "heading", "title": "Model", "enabled": False}]
         for k, (ch, live) in SETS.items():
@@ -81,7 +82,7 @@ def snap():
         it[S["sel"]]["focused"] = True
     s.update(screen="F1/drive" if S["page"] else S["screen"], title="Drive " + S["page"].upper() if S["page"] else next(t for i, t in area[2] if S["screen"].endswith("/" + i)), unsaved=S["unsaved"],
              topbar={"core": "Made-up Machine", "media": S["a"] or "none", "net": "192.0.2.5", "state": "Paused", "chips": ["UNSAVED"] if S["unsaved"] else []},
-             tabs=[{"id": i, "title": t, "active": not S["page"] and S["screen"].endswith("/" + i)} for i, t in area[2]], items=it, rows={"first": 0, "total": len(it)}, status={"text": S["status"], "bad": False}, hint="Help of the row under the cursor")
+             tabs=[{"id": i, "title": t, "active": not S["page"] and S["screen"].endswith("/" + i)} for i, t in area[2]], layout={"F7/timewarp": "timeline", "F7/terminal": "terminal"}.get(S["screen"], "list"), items=it, rows={"first": 0, "total": len(it)}, status={"text": S["status"], "bad": False}, hint="Help of the row under the cursor")
     if S["screen"] == "F3/browse" and not S["sheet"]:
         s["path"] = S["path"]
         s["rows"] = {"first": 0, "total": 60}

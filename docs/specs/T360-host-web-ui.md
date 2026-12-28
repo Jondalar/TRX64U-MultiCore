@@ -387,6 +387,8 @@ Each finding was checked against the code first. What holds now (a second review
 red: a console line for the listing of the emulator's empty card slot, which the scenario itself opens (the script now names it; not run again after that). Not run: the render bench, a board. Not proven on a
 running board or emulator, only by unit tests: the repair after a power cut, the refusal of a file that is being written, a failed read of a settings file, the second stick.
 
+**UX review of 0.4.0 (2026-12-28):** F5 at phone width gives the names the room of the icon the rows do not have (`.machine.noicon`); F5's buttons follow the board's own answer per row (`act`, T379).
+
 **Board, 2026-12-26 (Alex, host 1e7e933c, Board Test page):** PASS for opening the page, in sync with the board, working with it (F3, F7, F5) and the second device. FAIL for a
 core started from the page: after a reload the browser shows the core's JSON answer, because a core has no page of its own yet (#515). The host's page itself was not at fault.
 The packed host application (T355) started on the board for the first time with the same update: PASS.

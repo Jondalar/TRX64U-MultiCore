@@ -4,6 +4,7 @@
 // registry's own output (tests/hostapp/regindex-t50.json, tools/indexgen.py).
 //   test_regclient FIXDIR     (FIXDIR holds a1.cor a2.cor hooks.cor host.bin and regindex-t50.json)
 #include "regclient.h"
+#include "regrow.h"
 #include "regapp.h"
 #include "libapi.h"
 #include "cor.h"
@@ -776,25 +777,28 @@ static void t379()
     RcOutcome o;
     auto offer = [&](RegClient &rc, const char *ver, const std::string &bits, const char *fwver, const Bytes &f) { serve(OFFICIAL_INDEX, patch_index(ver, bits, fwver, f)); return rc.load() == RCR_OK; };
     auto row = [&](RegClient &rc) -> const RcRow & { return rc.row(row_of(rc, "mod")); };
+    auto shows = [&](RegClient &rc, const char *ver, const char *act) {                       // what F5 and the page say about the row (regrow.h)
+        return !strcmp(rc_row_version(row(rc), rc.entry_of(row_of(rc, "mod")).version), ver) && !strcmp(rc_row_act(row(rc), RCK_PATCH), act);
+    };
     auto rest = [](TEnv &e) { return e.ram.count_suffix(".part") + e.ram.count_suffix(".old"); };
     {   // S1, S2
         g_mark = fails; reset_web(); TEnv e; e.ram.dirs.insert("/SD"); e.menu_bits.insert(BA);
         RegClient rc(e);
         CHECK(offer(rc, "1.2.1s2p9", BA, "1.2.1", P9) && rc.entry_total() == 2 && rc.skip_count() == 0);
-        CHECK(row_of(rc, "mod") >= 0 && rc.entry_of(row_of(rc, "mod")).kind == RCK_PATCH && row(rc).mark == RCM_NONE && row(rc).fit == RCP_FITS);
+        CHECK(row_of(rc, "mod") >= 0 && rc.entry_of(row_of(rc, "mod")).kind == RCK_PATCH && row(rc).mark == RCM_NONE && row(rc).fit == RCP_FITS && shows(rc, "1.2.1s2p9", "install"));
         const int menu = e.cfg.n;
         CHECK(rc.install(row_of(rc, "mod"), &o) == RCR_OK && T == o.path && e.ram.files[T] == P9 && e.ram.has(R) && e.cfg.n == menu && rest(e) == 0);
         CHECK(e.patch_log.size() == 1 && e.patch_log[0] == "+mod.txp" && row(rc).mark == RCM_INSTALLED && !strcmp(row(rc).installed, "1.2.1s2p9") && rc.update_count() == 0);
-        CHECK(rc.install(row_of(rc, "mod"), &o) == RCR_CURRENT);
-        CHECK(offer(rc, "1.2.1s2p24", BA, "1.2.1", P24) && row(rc).mark == RCM_UPDATE && rc.update_count() == 1);       // 24 after 9: the number, not the text
+        CHECK(shows(rc, "1.2.1s2p9", "") && rc.install(row_of(rc, "mod"), &o) == RCR_CURRENT);
+        CHECK(offer(rc, "1.2.1s2p24", BA, "1.2.1", P24) && row(rc).mark == RCM_UPDATE && rc.update_count() == 1 && (row(rc).flags & RCF_HOLDS) && shows(rc, "1.2.1s2p24", "update"));       // 24 after 9: the number, not the text
         RcAllOutcome all;
         CHECK(rc.update_all(&all) == RCR_OK && all.updated == 1 && all.failed == 0 && e.ram.files[T] == P24 && row(rc).mark == RCM_INSTALLED && rest(e) == 0);
-        CHECK(offer(rc, "1.2.1s2p9", BA, "1.2.1", P9) && row(rc).mark == RCM_INSTALLED && rc.update_count() == 0);         // an older one in the list is no update
+        CHECK(offer(rc, "1.2.1s2p9", BA, "1.2.1", P9) && row(rc).mark == RCM_INSTALLED && rc.update_count() == 0 && shows(rc, "1.2.1s2p24", ""));         // an older one in the list is no update; the row shows what is installed
         CHECK(rc.remove(row_of(rc, "mod"), &o) == RCR_OK && !e.ram.has(T) && !e.ram.has(R) && e.patch_log.back() == "-mod.txp" && row(rc).mark == RCM_NONE);
         CHECK(rc.remove(row_of(rc, "mod"), &o) == RCR_NOT_INSTALLED);
         e.ram.files[T] = P9;                                                                                                  // put there by hand: no record
         rc.refresh();
-        CHECK(row(rc).mark == RCM_NOSOURCE && rc.install(row_of(rc, "mod"), &o) == RCR_OK && o.bound && row(rc).mark == RCM_INSTALLED);
+        CHECK(row(rc).mark == RCM_NOSOURCE && shows(rc, "1.2.1s2p9", "bind") && rc.install(row_of(rc, "mod"), &o) == RCR_OK && o.bound && row(rc).mark == RCM_INSTALLED);
         const char *order[] = { "1.2.1", "1.2.1s9p1", "1.2.1s2p9", "1.2.1s1p10", "1.2.1s2p24", "1.3.0s1p1" };
         for (int a = 0; a < 6; a++) for (int b = 0; b < 6; b++) {
             e.ram.files[T] = txp(order[a], BA);
@@ -812,13 +816,13 @@ static void t379()
         CHECK(row(rc).fit == RCP_NOMENU && row(rc).mark == RCM_NEEDFW);
         e.bits_of[FW] = BB; e.menu_bits.insert(BB); e.ram.put(rec_path("SD", "fw-maker"), "url=x\nversion=1.3.0\n");
         rc.refresh();
-        CHECK(row(rc).fit == RCP_OTHER && row(rc).mark == RCM_NOFIT && !strcmp(row(rc).fwhave, "1.3.0"));
-        CHECK(rc.install(row_of(rc, "mod"), &o) == RCR_OK && row(rc).mark == RCM_NOFIT && rc.update_count() == 0 && rc.install(row_of(rc, "mod"), &o) == RCR_CURRENT);
+        CHECK(row(rc).fit == RCP_OTHER && row(rc).mark == RCM_NOFIT && !strcmp(row(rc).fwhave, "1.3.0") && shows(rc, "1.2.1s2p24", "install"));                    // not installed: the board takes it, fitting or not
+        CHECK(rc.install(row_of(rc, "mod"), &o) == RCR_OK && row(rc).mark == RCM_NOFIT && rc.update_count() == 0 && shows(rc, "1.2.1s2p24", "") && rc.install(row_of(rc, "mod"), &o) == RCR_CURRENT);
         CHECK(offer(rc, "1.3.0s2p1", BB, "1.3.0", Q1) && row(rc).fit == RCP_FITS && row(rc).mark == RCM_UPDATE);            // the author follows
         CHECK(rc.install(row_of(rc, "mod"), &o) == RCR_OK && e.ram.files[T] == Q1 && row(rc).mark == RCM_INSTALLED);
         TEnv f; f.ram.dirs.insert("/SD"); f.menu_bits.insert(BA); f.ram.files[T] = P24; f.ram.put(R, (std::string("url=") + OFFICIAL + "\nname=x\n").c_str());
         RegClient r2(f);                                                                                                       // this board keeps the old firmware: its patch is never replaced by one that does not fit
-        CHECK(offer(r2, "1.3.0s2p1", BB, "1.3.0", Q1) && row(r2).mark == RCM_INSTALLED && (row(r2).flags & RCF_HOLDS) && r2.update_count() == 0);
+        CHECK(offer(r2, "1.3.0s2p1", BB, "1.3.0", Q1) && row(r2).mark == RCM_INSTALLED && (row(r2).flags & RCF_HOLDS) && r2.update_count() == 0 && shows(r2, "1.2.1s2p24", ""));    // installed 1.2.1s2p24, listed 1.3.0s2p1
         CHECK(r2.install(row_of(r2, "mod"), &o) == RCR_NO_FIT && strstr(o.why, "1.3.0") && f.ram.files[T] == P24);
         PASS("T379 S3 PASS: a patch without its firmware, with it off the menu, with another version; a newer one that does not fit never replaces one that does\n");
     }
@@ -1156,6 +1160,7 @@ int main(int argc, char **argv)
         CHECK(ra >= 0 && rb >= 0 && rc.row(ra).mark == RCM_UPDATE && rc.row(rb).mark == RCM_NONE && (rc.row(rb).flags & RCF_OTHER_SOURCE));
         RcOutcome o;
         Bytes before = e.ram.files[cor_path("SD", "one")];
+        CHECK(!strcmp(rc_row_act(rc.row(ra), RCK_CORE), "update") && !rc_row_act(rc.row(rb), RCK_CORE)[0] && !strcmp(rc_row_version(rc.row(rb), "0.9.0"), "0.9.0"));
         CHECK(rc.install(rb, &o) == RCR_OTHER_SOURCE && e.ram.files[cor_path("SD", "one")] == before && rc.remove(rb, &o) == RCR_OTHER_SOURCE && e.ram.has(cor_path("SD", "one")));   // S22
         CHECK(rc.install(ra, &o) == RCR_OK && e.ram.files[cor_path("SD", "one")] == A2);                       // the own source updates it
         // S23: a core copied by hand, no record
@@ -1164,13 +1169,14 @@ int main(int argc, char **argv)
         CHECK(rf.source_add(OTHER) == RCR_OK);
         CHECK(rf.load() == RCR_OK);
         int fa = row_of(rf, "one", 0), fb = row_of(rf, "one", 1);
-        CHECK(rf.row(fa).mark == RCM_NOSOURCE && rf.row(fb).mark == RCM_NOSOURCE && !strcmp(rf.entry_of(fa).version, "0.2.0"));
+        CHECK(rf.row(fa).mark == RCM_NOSOURCE && rf.row(fb).mark == RCM_NOSOURCE && !strcmp(rf.entry_of(fa).version, "0.2.0") && !strcmp(rc_row_act(rf.row(fa), RCK_CORE), "bind"));
         CHECK(f.ram.files[cor_path("SD", "one")] == A1);                                                       // it keeps starting: nothing changed by listing
         CHECK(rf.install(fa, &o) == RCR_OK && o.bound && o.replaced && f.ram.files[cor_path("SD", "one")] == A2);   // I binds it (D4)
         CHECK(folder_intact(f, "SD", "one") && f.ram.has(rec_path("SD", "one")) && f.ram.count_suffix(".part") == 0 && f.ram.count_suffix(".old") == 0);
         std::string rt(f.ram.files[rec_path("SD", "one")].begin(), f.ram.files[rec_path("SD", "one")].end());
         CHECK(rt == std::string("url=") + OFFICIAL + "\nname=trx64-mc/registry\n");
-        CHECK(rf.row(row_of(rf, "one", 0)).mark == RCM_INSTALLED && (rf.row(row_of(rf, "one", 1)).flags & RCF_OTHER_SOURCE));   // from then on S22 holds
+        CHECK(rf.row(row_of(rf, "one", 0)).mark == RCM_INSTALLED && !rc_row_act(rf.row(row_of(rf, "one", 0)), RCK_CORE)[0] && !strcmp(rc_row_version(rf.row(row_of(rf, "one", 0)), "0.1.0"), "0.2.0"));   // a list that is behind
+        CHECK((rf.row(row_of(rf, "one", 1)).flags & RCF_OTHER_SOURCE));   // from then on S22 holds
         // removing the registry keeps its cores; they show as no source (T328 D18)
         CHECK(rf.source_remove(0) == RCR_FIXED);
         CHECK(rf.source_remove(1) == RCR_OK && rf.source_count() == 1 && f.ram.has(cor_path("SD", "one")) && rf.count() == 1);

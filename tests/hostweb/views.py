@@ -59,6 +59,9 @@ try:
                 check("a tab key reaches the board: %s (%d)" % (k, width), ok, state()["screen"])
                 time.sleep(1.2)
                 open(os.path.join(OUT, "%s-%d.png" % (k, width)), "wb").write(pw.shot("A"))
+                if k == "F5":
+                    f5 = pw.eval("A", "(() => {\n%s\n})()" % open(os.path.join(here, "check_f5.js")).read())
+                    check("F5: a button only where the board takes it, else the reason; names in full width (%d)" % width, f5 == [], json.dumps(f5))
             # the page's search field IS the board's search overlay
             pw.fill("A", "#search", "net")
             check("typing in the page's search opens the board's overlay and fills it (%d)" % width, waitfor(pw, lambda: state()["modal"].get("ov") == "search" and state()["modal"].get("typed") == "net"), json.dumps(state()["modal"])[:160])

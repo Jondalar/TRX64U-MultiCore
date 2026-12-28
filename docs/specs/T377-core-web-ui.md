@@ -48,4 +48,6 @@ Nothing decided.
   `rest_serve`, `rpc_handle` is left. The state of the UI service (`CoreDomain::snapshot`, 5,592 bytes) and small helpers of the REST service stay in the image: the menu's own service links them.
 - **S6** 390 and 1440 px: host page and core page, no sideways scrolling.
 - Runs: SDK CI 52316120653 green; `tools/dev.sh riscv` ok; `test` uicore, coreapp, hostapp ok (loader, coreapp:cross and netshare ok on the commit before the repairs).
-- **Open:** S1 on the board. The page cannot mark files in the Library (SPACE at the board); terminal and Timewarp screens are only named, not shown.
+- UX review of 0.4.0 (2026-12-28): marked files have a check mark and the tint; Home leaves out the rows Reset and Restart Core, which are the buttons above; terminal and Timewarp say "This screen works at the
+  board only."; `tests/coreapp/check_core.js` against the mock in Safari at 390 px: no failure, pictures at 390 and 1440 px.
+- **Open:** S1 on the board. The page cannot mark files in the Library (SPACE at the board; it shows the marks and says so); terminal and Timewarp screens are only named, not shown.

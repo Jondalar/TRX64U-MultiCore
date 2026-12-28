@@ -35,6 +35,21 @@ MPATH = {"SD": "/SD", "USB": "/Usb1", "Flash": "/Flash"}
 B = {"ssel": 0, "screen": "menu", "tab": 0, "focus": 0, "path": "/", "fsel": 0, "modal": None, "hold": "", "mode": "normal", "dl_sel": "", "dialog": None, "jobs": [], "ov": None, "snapn": 0, "ups": None}
 SOCKS = []
 
+# F5's rows of every kind and mark, as hc_dl_web_json gives them (`act` is rc_row_act of host/app/lib/regrow.h: '' = the board refuses the row)
+def reg_row(i, name, mark, ver, inst, flags, act, kind="patch", needs="", src=0):
+    return {"id": "%s@%s" % (i, src if src >= 0 else "-"), "name": name, "kind": kind, "mark": mark, "version": ver, "installed": inst, "medium": "SD" if inst else "", "src": src, "origin": "", "site": "", "size": 900000,
+            "flags": flags, "act": act, "failed": "", **({"needs": needs} if kind == "patch" else {})}
+
+
+REG_ROWS = [reg_row("hostnew", "TRX64 MultiCore host", "host", "0.4.1", "", 4, "update", "host"),
+            reg_row("p-holds", "Patch that stays", "installed", "1.3.0s2p1", "1.2.1s2p24", 1 | 32 | 64, "", needs="It does not fit yet: it needs Maker firmware 1.3.0, installed is 1.2.1."),
+            reg_row("p-current", "Patch of today", "installed", "1.2.1s2p24", "1.2.1s2p24", 1 | 64, ""),
+            reg_row("p-update", "Patch with an update", "update", "1.2.1s2p24", "1.2.1s2p9", 1 | 32 | 64, "update"),
+            reg_row("p-needs", "Patch without its firmware", "needs fw", "1.2.1s2p24", "", 0, "install", needs="It needs Maker firmware 1.2.1, which is not in the boot menu."),
+            reg_row("p-nofit", "Patch for another version", "no fit", "1.3.0s2p1", "", 0, "install", needs="It does not fit yet: it needs Maker firmware 1.3.0, installed is 1.2.1."),
+            reg_row("c-nosrc", "Core copied by hand", "no source", "0.2.0", "0.1.0", 1, "bind", "core"),
+            reg_row("c-other", "Core of another registry", "", "0.2.0", "0.1.0", 1 | 8, "", "core"),
+            reg_row("c-loose", "Core no list has", "no source", "", "0.1.0", 1, "", "core", src=-1)]
 # F8 as the board lists it: the rows of each tab in the board's order, the divider's place, the registries and the board's cursor (hc_set_kinds_of_tab, hc_set_divider)
 REGS0 = [{"name": "trx64-mc/registry", "url": "https://github.com/trx64-mc/registry", "official": True, "read": True, "why": ""},
         {"name": "alice/cores", "url": "https://github.com/alice/cores", "official": False, "read": False, "why": "No index found at that address"},
@@ -651,6 +666,9 @@ class H(BaseHTTPRequestHandler):
             if p == "/v1/web/registry":
                 rows = [{"id": c["id"] + "@0", "name": c["title"], "kind": "core", "version": c["version"], "installed": c["version"] if c["name"] in [x["file"] for x in entries()] else "", "mark": "installed" if c["name"] in [x["file"] for x in entries()] else "",
                          "src": 0, "size": c["size"], "origin": c["registry"]} for c in REG["cores"]]
+                for r in rows:
+                    r.update({"flags": 1 if r["installed"] else 0, "act": "" if r["installed"] else "install", "failed": "", "site": ""})
+                rows = REG_ROWS + rows
                 return self.send(200, {"state": "list", "rows": rows, "sources": [{"name": "trx64-mc/registry", "ok": True}], "time": 1766600000, "updates": 0, "busy": False})
             if p == "/v1/web/roms":
                 return self.send(200, {"known": True, "folder": "/SD/roms", "need": 2, "have": 1, "rows": [{"role": "Kickstart", "required": True, "present": True, "names": ["kick.rom"]}, {"role": "Extended ROM", "required": False, "present": False, "names": ["ext.rom"]}]})
