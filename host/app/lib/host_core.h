@@ -213,6 +213,7 @@ bool hc_cfg_try_load(int *save = 0);                     // reads boot.cfg and m
 unsigned hc_cfg_saves(void);                              // how often the menu was written since the start: a caller that ran something compares before and after
 int hc_entry_checked(int i, const char *hash, unsigned size, unsigned mtime);   // T372: what a full check of entry i found, kept in the list and not saved (the caller saves once, hc_cfg_save)
 int hc_cfg_save(void);                                   // writes menu.cfg, then boot.cfg when it needs it (HCR_OK / HCR_SAVE_FAILED); marks the menu as edited by the person
+int hc_cfg_save_all(void);                               // the list and the settings: a save that another job of the flash drive refused, made up for (#528)
 bool hc_cfg_readback_ok(int i);                          // the list as the board holds it now (menu.cfg, or boot.cfg while the list is there) has as many entries as the menu and the same name at i
 
 // T347 D5: a change of the ORDER is written when the keys have rested for HC_ORDER_REST_MS, when F7 is left, and before a core starts; add, remove, rename and the default are written at once (and take the order with them).

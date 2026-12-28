@@ -1015,15 +1015,38 @@ static int core_cfg_load(char *buf, int cap)
     int n = hostfs_load(BOOTCFG_PATH, buf, cap);
     return n >= 0 ? n : core_absent_or_unknown(BOOTCFG_PATH);
 }
-static bool core_cfg_save(const char *text, int n) { const SetPath p(SETF_BOOT_CFG); return hostfs_save(p.dir, p.name, text, n); }
+// #528: a save of the menu that failed while another task holds the flash drive (the check after the start, up to a minute): kept in memory only, so a power cut would lose it.
+// save_held_pass writes it once the drive is free.
+static bool g_save_held;
+static bool save_kept(bool ok)
+{
+    if (!ok && fdrive_holder()) {
+        g_save_held = true;
+    }
+    return ok;
+}
+static void save_held_pass(uint32_t t)
+{
+    static uint32_t look;
+    if (!g_save_held || t - look < 1000 || fdrive_holder()) {
+        return;
+    }
+    look = t;
+    g_save_held = false;                                          // refused again: the hooks below set it again
+    if (hc_cfg_save_all() == HCR_OK) {
+        printf("[host] boot menu: saved now, the flash drive is free\n");
+        hc_ui_note("Boot menu saved", HCT_OK);
+    }
+}
+static bool core_cfg_save(const char *text, int n) { const SetPath p(SETF_BOOT_CFG); return save_kept(hostfs_save(p.dir, p.name, text, n)); }
 #ifndef HOSTUI_RENDER_TEST
 // T347 D1, D3: menu.cfg and its safe write (menulist.cc: menu.new written and read back, then it takes the name). Absent is certain only when the flash disk is mounted.
 static int core_list_load(char *buf, int cap) { return menulist_load(hostfs_fo(), buf, cap); }
-static bool core_list_save(const char *text, int n) { return menulist_save(hostfs_fo(), text, n); }
+static bool core_list_save(const char *text, int n) { return save_kept(menulist_save(hostfs_fo(), text, n)); }
 static bool core_list_keep(void) { return menulist_keep(hostfs_fo()); }
 #endif
 static int core_state_load(char *buf, int cap) { return hostfs_load_sure(BOOTSTATE_PATH, buf, cap); }
-static bool core_state_save(const char *text, int n) { const SetPath p(SETF_BOOT_STATE); return hostfs_save(p.dir, p.name, text, n); }
+static bool core_state_save(const char *text, int n) { const SetPath p(SETF_BOOT_STATE); return save_kept(hostfs_save(p.dir, p.name, text, n)); }
 static void core_cfg_changed(void) { arm_drop(HARM_END_GONE); hc_ui_list_changed(); }       // the entries changed: an arm on one of them does not hold
 static void core_log(const char *line) { printf("%s\n", line); }
 static uint32_t core_now(void) { return now_ms(); }
@@ -6417,6 +6440,7 @@ void hostui_run(void)
             STARTLOG("first start: the setup wizard opens");
         }
         move_ask_pass(nk, t);                                     // T358 D19
+        save_held_pass(t);                                        // #528
         if (direct_ask_pending && have_ui && nv.view == V_MENU) {
             direct_ask_pending = false;                           // T271 D20: the question is due; the menu is up, the core starts as RETURN on its row would: Y starts, N stays here
             start_boot_target("direct boot (ESP32 question)");

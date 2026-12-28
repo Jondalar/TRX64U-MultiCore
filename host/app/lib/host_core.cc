@@ -827,6 +827,11 @@ int hc_cfg_save(void)
     return cfg_store(true, false);
 }
 
+int hc_cfg_save_all(void)
+{
+    return cfg_store(true, true);
+}
+
 bool hc_cfg_readback_ok(int i)
 {
     const bool in_list = g_menu_ok && g_plat.list_load;

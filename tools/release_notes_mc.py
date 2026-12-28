@@ -258,9 +258,9 @@ MEDIA = {
     "c64scpu": "`.prg` `.p00` (Load, Load + run: into the 65816's own RAM), `.d64` `.g64` on drive 8 (the 1541), `.d81` on the 1581; `.rom` sets the 1541 ROM.",
     "amiga1200": "`.adf` (Mount DF0 ... DF3), `.hdf` (Mount HD0, HD1, HD2), or a folder as a hard disk (Mount folder as HD0/HD1/HD2).",
     "c128": "`.d64` `.g64` on drive 8 (the 1541), `.d81` on the 1581; `.rom` loads a system ROM image.",
-    "vc20": "`.prg` `.p00` (Run PRG: reset and run; Load PRG: into the running machine, nothing typed). The RAM expansion is a setting in F5. No disk drive yet.",
+    "vc20": "`.prg` `.p00` (Run PRG: reset and run; Load PRG: into the running machine, nothing typed). The RAM expansion is a setting in F5. `.crt` and cartridge images. `.d64` `.g64` `.d71` `.g71` `.d81` on drive A (1541, 1571 or 1581).",
     "pet": "`.prg` `.p00` (Run PRG, Load PRG), `.d64` on the 4040, `.d80` `.d82` on the 8250, `.tap` (Datasette).",
-    "c264": "`.prg` `.p00` (Run PRG, Load PRG), `.bin` of 16 or 32 KB (Load as cartridge: the Plus/4 model). No disk drive yet.",
+    "c264": "`.prg` `.p00` (Run PRG, Load PRG), `.bin` of 16 or 32 KB (Load as cartridge: the Plus/4 model). `.d64` `.g64` `.d71` `.g71` `.d81` on drive A (1541, 1571 or 1581).",
     "amiga": "`.adf` (Mount DF0 ... DF3) and `.hdf` (Mount HD0, HD1, HD2) from the **F3 Library**.",
     "nes": "`.nes` (Run).",
     "ddt_mandel": "none (no disk, no tape, no file).",
@@ -297,6 +297,7 @@ def render(a, cors, bit_len, alen, dest):
     L = []
     w = L.append
     present, unknown = [], []
+    trx = [f for f in ("trx64u.cor", "trx64uk.cor") if any(n.replace("_100T", "") == f for n, _ in cors)]
     for f, m in cors:
         c = core_of(m["name"])
         if c is None:
@@ -507,6 +508,13 @@ def render(a, cors, bit_len, alen, dest):
         for line in PARAS[c["id"]]:
             w(line)
         w("")
+    if trx:                                                         # TRX64-Ultimate's cores: not ours, so no line of CORES (manual 11.2.2)
+        w("### TRX64 (%s)" % ", ".join("`%s`" % f for f in trx))
+        w("")
+        w("Needs the three C64 ROMs in %s: BASIC `basic-901226-01.bin` or `basic.bin` (8,192 bytes)," % " and ".join("`cores/%s/roms/`" % f[:-4] for f in trx))
+        w("KERNAL `kernal-901227-03.bin` or `kernal.bin` (8,192) and the character ROM `chargen-901225-01.bin` or `chars.bin` (4,096).")
+        w("On the first start the core copies them from the board's flash (`/Flash/roms`) if they are there. The 1541 ROM is optional.")
+        w("")
     for name in unknown:
         w("### %s" % name)
         w("")
@@ -602,7 +610,7 @@ def render(a, cors, bit_len, alen, dest):
     w("  core's repository (`https://github.com/trx64-mc`). The known issues of a release are in its release notes.")
     if any(c["id"] == "nes" for c in present):
         w("- The NES reads the C64's own hardware: joystick 1 and 2 give the directions and A, **space** is B")
-        w("  (right shift on port 2), **F3** is Select (F7), **F1** is Start (F5). No USB pad yet.")
+        w("  (right shift on port 2), **F3** is Select (F7), **F1** is Start (F5). USB pads work too.")
     w("")
     w("## 10. Reporting")
     w("")

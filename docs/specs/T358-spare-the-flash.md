@@ -245,3 +245,8 @@ With part A the wear is no longer a reason for either; what they would still giv
   - The host's own notices at the start (missing medium, cut copy) are drawn on F1 of the board: no gap as in the core application, nothing changed. At 480p the longest ones end in "..." on the note line;
     with the boot menu on the missing medium the page itself has the whole sentence.
   - Not seen in the emulator: several MultiCore folders, a stick that appears after the menu, and an answer while the recovery copy is written. Open: the board.
+
+**A menu save the busy drive refused (2026-12-28, #528, from the tester's log in #511).** The check of the flash drive holds its lock for some seconds after the start. A core added in that time was in the menu, but `menu.cfg`
+was refused ("Not saved: the flash drive is busy"), the line was covered by "is in the boot menu", and nothing wrote it later: a power cut before the next change of the list lost it. Now `hostui.cc` keeps
+such a refusal in mind (`save_kept`) and writes list and settings once the drive is free (`save_held_pass`, `hc_cfg_save_all`). The key that took 7 seconds in the same log waited for the SHA-256 of the core that was just
+being added; that is the work of the add, not a fault.

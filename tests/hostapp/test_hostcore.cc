@@ -349,6 +349,10 @@ static void commands()
     g_disk_save_ok = false;
     bootcfg_move(&ref, 2, -1);
     CHECK(hc_entry_move(2, -1) == HCR_OK && hc_order_flush() == HCR_SAVE_FAILED && fmt(hc_cfg()) == fmt(ref) && g_disk.empty() && hc_cfg_edited() && hc_order_pending());   // the move stays in memory and pending
+    // #528: the drive was held by another job; free again, one save brings the list and the settings
+    g_disk_save_ok = true;
+    CHECK(hc_cfg_save_all() == HCR_OK && fmt(hc_cfg()) == g_disk && !hc_order_pending());
+    g_disk_save_ok = false;
 
     // try_load: nothing readable yet = false and nothing changed; then the file is read, a late boot.cfg is not "edited"
     hc_cfg_clear();
