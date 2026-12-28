@@ -12,9 +12,9 @@ start.
 
 16.1.4 An interrupted transfer continues: the server answers `REST` for `RETR` and `STOR` and has `APPE`, and a client that resumes (for example `curl -C -`) asks for the size first. An upload continues only at a position that is not beyond the size of the file that is there, and the file keeps exactly the bytes up to that position plus the new data. On a network drive (16.4) an upload continues at the end of the file only.
 
-16.1.5 A file cannot have the name of a folder that is there. The server answers `553 <name> is a folder: a file cannot have the same name.` The folder `cores/<name>/` belongs to the core `<name>.cor` (8.7.4).
-
 16.1.5 A file has one writer. While a file is uploaded, a second upload, a delete, a rename and the question for its size are answered with 450; so are an upload, a delete and a rename of a file the machine itself has open for writing, for example a mounted disk image: eject it first. A client that comes back after a broken connection waits for its own old upload to end, about one second, and continues.
+
+16.1.6 A file cannot have the name of a folder that is there. The server answers `553 <name> is a folder: a file cannot have the same name.` The folder `cores/<name>/` belongs to the core `<name>.cor` (8.7.4).
 
 ## 16.2 Web page
 
