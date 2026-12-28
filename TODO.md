@@ -259,6 +259,7 @@ Built and benched; what is left is a step on the board (Alex, 2026-10-28, transl
 | T379 | 3 | 🔨 | A patch (.txp) in the registry: prkl with F5 (#531) | Built 12-28, emulator pass; open: the author's look, registry PR, one real download on the board | [T379](docs/specs/T379-prkl-in-f5.md) |
 | T380 | 2 | 🔨 | C264: Frame follow (#426) | IN PROGRESS 12-28, for C264 0.6.0 (Alex) | [T380](docs/specs/T380-c264-frame-follow.md) |
 | T381 | 3 | 🔨 | Amiga: full speed in a busy game, the machine waits less for the DDR2 (0.10.0) | Board: 2-4 % slow in Pinball Fantasies; open: measure by cause, repair, board | [T381](docs/specs/T381-amiga-memory-stall.md) |
+| T382 | 3 | 🔨 | Take over the settings of one stock firmware into another (1.1.0 to 1.2.1) in the config list | Decided 12-28 (copied once), being built; open: review, board | [T382](docs/specs/T382-take-over-firmware-settings.md) |
 | T347 | 3 | ✅ | The boot menu holds 256 cores in menu.cfg, and F5 links a registry core that came by ZIP or FTP (#479) | DONE 12-22: board passed; #479 closed; release 0.3.7 | [T347](docs/specs/done/T347-menu-256-and-registry-link.md) |
 | T224 | 2 | ✅ | "Boot safe graphics mode" in the config overlay (RIGHT): one start with Picture Auto, Scale Integer, Smoothing Off | Done 11-18 (Alex: shipped = done) | [T224](docs/specs/done/T224-picture-reset.md) |
 | T175 | 3 | ✅ | Diag core: a timed probe engine plus TOML tests measure the joystick/paddle ports, results to SD | Done 12-07: shipped in 0.3.0-rc3 and in use (spec sweep) | [T175](docs/todo/T175.md) |
