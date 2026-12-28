@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """T377: the host application and large cores in ue2emu, their web pages open on this machine, for a person or a browser tool to click through: host > core > host without a restart of the emulator.
 
-    tests/hostweb/emu_serve.py <images dir of tools/dev.sh riscv> <out dir> [--web 8390] [--control 8391] <core id>=<core repository>...
+    tests/hostweb/emu_serve.py <images dir of tools/dev.sh riscv> <out dir> [--web 8390] [--control 8391] [--stick DIR] <core id>=<core repository>...
 
 Of each core repository it takes what tools/pack_core.sh left in build/<id>/ (<id>.cor, <id>.elf), the emulator profile cores/<id>/app/ue2emu.toml and zero-filled stand-ins of the ROM files. The page is
-http://127.0.0.1:<web>/, the emulator's control language listens on 127.0.0.1:<control> (key f1, png FILE, wait MS, quit). The stick is <out>/work/stick. It runs until `quit` or --max-seconds (3000).
+http://127.0.0.1:<web>/, the emulator's control language listens on 127.0.0.1:<control> (key f1, png FILE, wait MS, quit). The stick is <out>/work/stick, with the files of --stick DIR on it. It runs until `quit` or --max-seconds (3000).
 Needs ue2emu (UE2EMU_BIN, or ~/Development/u64-emulator/target/release/ue2emu) and the emulator kit (UE2EMU_KIT, or ~/scratch/ue2emu-kit). Nothing leaves this machine."""
 import os, shutil, subprocess, sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-opt = {"--web": "8390", "--control": "8391", "--max-seconds": "3000"}
+opt = {"--web": "8390", "--control": "8391", "--max-seconds": "3000", "--stick": ""}
 pos, a = [], sys.argv[1:]
 while a:
     x = a.pop(0)
@@ -50,6 +50,8 @@ for cid, repo in CORES:
     roms = os.path.join(W, "stick", "cores", cid, "roms")
     os.makedirs(roms)
     run(*tool, "roms", cid, roms, env=env)
+if opt["--stick"]:
+    shutil.copytree(opt["--stick"], os.path.join(W, "stick"), dirs_exist_ok=True)
 elf = os.path.join(W, "hostapp_emu.elf")
 shutil.copy(os.path.join(IMG, "hostapp_emu.elf"), elf)
 for mark, what in (("TRXVSTAMP", "hostapp"), ("TRXHSTAMP", "host"), ("TRXBSTAMP", "bundle")):
