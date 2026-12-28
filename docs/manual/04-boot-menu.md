@@ -100,6 +100,7 @@ background. A badge shows `?` until the host has looked at the entry.
 | **UP**, **DOWN** | Select an entry |
 | **RETURN** | Start the selected entry (4.5); with its auto config when it has one (4.11) |
 | **R** | Check the selected entry again (4.4.2) |
+| **SHIFT** + **R** | Check all entries that are not green (4.4.5) |
 | **RIGHT** | Open the configs of the core (4.11). Only when the core has configs |
 | **+**, **-** | One page down, one page up |
 | **CLR/HOME** (USB keyboard: **Home**) | The first entry |
@@ -114,6 +115,10 @@ background. A badge shows `?` until the host has looked at the entry.
 4.4.3 **V** opens the Picture page (`F8 System > Picture`, 8.4) from every view. The page lists `Auto` and the modes that the screen names, each with its refresh rate and the tags `now` and `native`. Browsing applies nothing. **RETURN** on a mode puts it up and starts the question `Keep this picture?`: **RETURN** or any key keeps the mode and stores it as the default, **LEFT** or **<-** goes back at once, 8 s without a key goes back (8.4.8). **LEFT** or **<-** closes the page.
 
 4.4.4 **C=** + **SPACE** opens the search over the page (a USB keyboard: the **WIN** / **CMD** key and **SPACE**). It finds the pages, the rows of the pages and the keys of the WiFi page by their names in the menu, each with its place (`F8 System > WiFi`), never a file, a folder or a boot menu entry. Type to search: all words must be in the name or the path, a name that starts with the word comes first, the rows of the page you are on come before equal hits. With nothing typed the search shows the last five rows you opened in this session. **UP**, **DOWN**, **+**, **-** and the page keys move through the hits (8 rows at a time; the footer shows `n of m`), **DEL** takes a letter back. **RETURN** opens the page of the hit and selects its row; for a button or a key it then does what **RETURN** or that key does there, with the page's own question. A row that cannot be used now shows why, and **RETURN** does nothing. **<-**, **RUN/STOP**, the left-arrow key or **C=** + **SPACE** again close the search (**CRSR LEFT** does nothing); while it is open every key belongs to it, its foot is the only key bar, and it does not open in a text field, a question or the Picture page.
+
+4.4.5 **SHIFT** + **R** checks every entry that is not green, as **R** does for one. Use it after an update of MultiCore or after copying cores, when entries are marked for a check. Green entries
+are not read again. A bar shows the progress; **<-** stops it. At the end a page says how many of the checked cores are ready and names each other one with the reason. When every entry is green, the note
+reads `All cores are ready. Nothing to check.` The web page has the same as a button above the list; it is there only while an entry is not green.
 
 ![The Picture page: Auto and the modes that the screen names, each with its refresh rate and the tag now](img/host-picture-page.png)
 

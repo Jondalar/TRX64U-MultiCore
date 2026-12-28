@@ -1067,7 +1067,7 @@ bool hc_key_unread(void) { return g_pl.key_unread && g_pl.key_unread(); }
 const char *hc_set_id(int kind)
 {
     static const char *const id[] = { "boot", "hdmi", "protect", "wifi", "ftp", "esp", "cores", "report", "av", "avcol", "setup", "coreapp", "power_cycle", "power_off", "joymenu", "format", "eth",
-                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "webkey", "checkall", "mcfolder", "source", "source", "source", "source", "source", "source", "source", "source",
+                                      "appslot", "fhbackup", "freelost", "compact", "delcopy", "showtest", "regadd", "ntp", "webkey", "mcfolder", "source", "source", "source", "source", "source", "source", "source", "source",
                                       "ndadd", "drive", "drive", "drive", "drive", "drive", "drive", "drive", "drive" };
     static_assert(sizeof(id) / sizeof(id[0]) == SK_COUNT && SK_SRCEND - SK_SRC0 == HC_REG_SRC_MAX && SK_COUNT - SK_ND0 == HC_ND_MAX, "one id per kind; a row per source and per drive");
     return kind >= 0 && kind < SK_COUNT ? id[kind] : "";
@@ -1091,7 +1091,6 @@ int hc_set_kinds_of_tab(int tab, int *k)
         k[n++] = SK_JOYMENU;                     // T287 D1: whether a joystick moves the menus
         k[n++] = SK_SETUP;                       // T294 D6
         k[n++] = SK_CORES;
-        k[n++] = SK_CHECKALL;                    // T372 (#380)
         k[n++] = SK_REPORT;                      // D5: the three actions end the tab, after the divider
         k[n++] = SK_POWER_CYCLE;                 // T305 D1
         k[n++] = SK_POWER_OFF;
@@ -1302,11 +1301,6 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         snprintf(v, sizeof(v), "open");
         help = "Each core's folder, its ROM files and saves. The page imports ROMs from a folder (I) and deletes the files that belong to no core (DEL).";
         break;
-    case SK_CHECKALL:
-        name = hc_set_name(SK_CHECKALL);
-        snprintf(v, sizeof(v), "run");
-        help = "Checks every core of the boot menu, as R does for one, and says which are not ready. Use it after an update or after copying cores. RETURN starts it; <- stops it.";
-        break;
     case SK_MCFOLDER:
         name = hc_set_name(SK_MCFOLDER);
         hc_move_row(v, sizeof(v));
@@ -1419,7 +1413,7 @@ const char *hc_set_key_name(int kind)
 {
     static const char *const n[] = { "settings.boot", "settings.hdmi", "settings.protect", "settings.wifi", "settings.ftp",
                                      "settings.esp", "settings.cores", "settings.report", "settings.av", "settings.avcol", "settings.setup", "settings.coreapp", "settings.power_cycle", "settings.power_off", "settings.joymenu", "settings.format", "settings.eth",
-                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp", "settings.webkey", "settings.checkall", "settings.mcfolder",
+                                     "settings.appslot", "settings.fhbackup", "settings.freelost", "settings.compact", "settings.delcopy", "settings.showtest", "settings.regadd", "settings.ntp", "settings.webkey", "settings.mcfolder",
                                      "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source", "settings.source",
                                      "settings.ndadd", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive", "settings.drive" };
     return kind >= 0 && kind < SK_COUNT ? n[kind] : "";

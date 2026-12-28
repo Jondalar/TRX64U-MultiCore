@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The host features of 0.4.0 in ue2emu, walked with the board's keys, with the web page beside it: T372 (cursor on the core started last, CLR/HOME, Check all cores), T373 (ROM import),
+"""The host features of 0.4.0 in ue2emu, walked with the board's keys, with the web page beside it: T372 (cursor on the core started last, CLR/HOME, SHIFT R), T373 (ROM import),
 T374 (the makers' firmware in F5) and T358 part B (S7, S12, S13, S15: the MultiCore folder moved, renamed, named; a power cut in the copy; S17: the question after an update),
 T382 (the settings of one stock firmware taken over into another).
 
@@ -369,11 +369,19 @@ def f_boot(scr, page, fl0, im, ents):
     b.end()
 
 
+def stale_menu(flash):
+    """Every entry of the menu gets a stored size that is not its file's: none is green at the start."""
+    m = os.path.join(W, "menu-stale.cfg")
+    t = open(os.path.join(W, "menu.cfg")).read()
+    open(m, "w").write(t.replace("|||0|0\n", "||%s|1|1\n" % ("ab" * 32)))
+    for f in ("trx/menu.cfg", "boot.cfg"):
+        sh(FAT + ["put", flash, f, m])
+
+
 def f_check(b):
     s = b.scr
-    b.tab(1)
-    b.pic("f8-tab1", True)
-    b.go("settings.checkall")
+    b.pic("check-f1-before", True)
+    b.e.keys("R")
     b.e.upto("of 25", 30)
     b.pic("check-bar", True)
     time.sleep(1)
@@ -382,9 +390,12 @@ def f_check(b):
     b.pic("check-stopped")
     row(s + "p T372 S7 <- stops it inside a file", "Stopped:" in t, t[:200])
     b.e.keys("return")
-    b.go("settings.checkall")
-    t = b.e.upto("ready, 11 not", 400)
-    row(s + "p T372 S5, S6 all are checked: 14 ready, 11 not", "14 ready, 11 not" in t, t[:300])
+    if b.pw:
+        b.pw.click("A", "button:has-text('not ready')")
+    else:
+        b.e.keys("R")
+    t = b.e.upto(["ready, 11 not", "ready, 12 not"], 400)
+    row(s + "p T372 S5, S6 all that are not green are checked, 11 are not ready", " ready, 11 not" in t, t[:300])
     b.pic("check-end-1", True)
     b.e.keys("down", "+")
     b.pic("check-end-2")
@@ -397,9 +408,12 @@ def f_check(b):
         b.pic("check-end-page-scrolled", True)
         row("T373 S8 the page's button scrolls the list on both", "1-7 of" in json.dumps(top) and "1-7 of" not in json.dumps(b.e.modal()), json.dumps(b.e.modal())[:200])
     b.e.keys("return")
-    b.e.keys("f1")
-    time.sleep(1)
-    b.pic("check-f1-after")
+    time.sleep(4)
+    b.pic("check-f1-after", True)
+    b.e.keys("R")
+    t = b.e.upto("0 ready, 11 not", 60)
+    row(s + "p T372 D5 a second SHIFT R reads no green entry", "0 ready, 11 not" in t, t[:300])
+    b.e.keys("return")
 
 
 def f_roms(b, img):
@@ -1120,6 +1134,8 @@ def main():
                     subprocess.check_call(["cp", "-c", im[n], o[n]])
                 f = os.path.join(W, t + ".bin")
                 shutil.copy(fl0, f)
+                if fn is f_check:
+                    stale_menu(f)
                 b = Board(fn.__name__, scr, f, ["--sd", o["sd"], "--usb", o["u0"], "--usb", o["u1"]], page)
                 fn(b, o["u0"]) if fn is f_roms else fn(b)
                 b.end()

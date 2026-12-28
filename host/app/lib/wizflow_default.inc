@@ -86,7 +86,8 @@
 "  \"\",\n"
 "  \"The host has a web page now: open the address of the board in a browser and allow it here.\",\n"
 "  \"F5 offers the firmware of Commodore and Gideon.\",\n"
-"  \"F8 can check all cores at once, import ROMs from a folder and move the MultiCore folder.\",\n"
+"  \"SHIFT R in the boot menu checks all cores that are not ready.\",\n"
+"  \"F8 can import ROMs from a folder and move the MultiCore folder.\",\n"
 "  \"The board stays off when you plug in its power supply, if you have set it so.\",\n"
 "]\n"
 "\n"
@@ -107,7 +108,8 @@
 "rows = [\n"
 "  \"Web page | open the address at the top right in a browser\",\n"
 "  \"F5 | the firmware of Commodore and Gideon as an entry of the boot menu\",\n"
-"  \"F8 | Check all cores, Import ROMs, MultiCore folder\",\n"
+"  \"F1 | SHIFT R checks all cores that are not ready\",\n"
+"  \"F8 | Import ROMs, MultiCore folder\",\n"
 "]\n"
 },
 { "tour", "folders",

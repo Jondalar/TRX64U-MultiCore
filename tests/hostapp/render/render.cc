@@ -369,7 +369,7 @@ static void scenarios(const char *out)
     hostui_test_key(KEY_DOWN);
     hostui_test_key(KEY_DOWN);                                              // 6 rows: F is row 5, off the 5-row window
     CHECK(has("F|0.1|ready"));                                        // T284: a stored hash is not read for a large core; the entry is the older kind (no mtime), its size and mtime are taken once
-    CHECK(has("foot='UP/DOWN select    RETURN start    RIGHT configs    R check entry    V picture'"));   // T223 S14: boot behaviour Auto; T224 D1: RIGHT configs on every non-full row
+    CHECK(has("foot='UP/DOWN select    RETURN start    RIGHT configs    R check entry    SHIFT R check not ready    V picture'"));   // T223 S14: boot behaviour Auto; T224 D1: RIGHT configs on every non-full row
     CHECK(hostui_test_hint_overflow() == 0);                           // the "No cores yet" hint is cut at the right edge when it is one line
     CHECK(hostui_test_foot_overflow() == 0);                           // every footer is one line (board photo 2026-10-21: it wrapped)
     hostui_test_view(3);
@@ -1616,7 +1616,7 @@ static void scenarios_t139(const char *out)
     CHECK(has("view=4 ") && has("foot='UP/DOWN select    LEFT/RIGHT or RETURN change    1-5 tab    V picture    C colour test'"));
     char se[1024];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|Setup=open|Cores and ROMs=open|Check all cores=run|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));                       // T290 D8 S18: one row for the boot behaviour, no autostart rows
     g_saves = 0; g_state_saves = 0;
     hostui_test_key(KEY_RETURN);                                         // Auto -> Last
@@ -3687,7 +3687,7 @@ static void scenarios_t328(const char *out)
     // S4, S5, S8, S9, S10: the tabs
     {
         hostui_test_key(KEY_F8);
-        static const int want_n[HC_SET_TABS] = { 12, 6, 8, 3, 1 };   // T331 P5: tab 2 has the NTP row, T360 D17 the row Access key, T372 Check all cores, T358 MultiCore folder
+        static const int want_n[HC_SET_TABS] = { 11, 6, 8, 3, 1 };   // T331 P5: tab 2 has the NTP row, T360 D17 the row Access key, T358 MultiCore folder
         bool strip = true, rows = true, sel = true, nogap = true, info = true;
         for (int tab = 1; tab <= HC_SET_TABS; tab++) {
             hostui_test_key('0' + tab);
@@ -4318,7 +4318,7 @@ static void nolock_scenario(const char *out)
     hostui_test_key(KEY_F8);
     char se[1024], p[512];
     hostui_test_settings(se, sizeof(se));
-    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|Setup=open|Cores and ROMs=open|Check all cores=run|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
+    CHECK(!strcmp(se, "sel=0|Boot behaviour=Auto|Core program=SD card|Picture=from the screen: 576p / 480p|Analogue out=RGB|A/V colour=Auto|Joystick in menus=Off|Setup=open|Cores and ROMs=open|Bug report=write to SD/USB|Power cycle=|Power off=|") ||
           (printf("settings: %s\n", se), false));
     CHECK(!strstr(se, "Protect Flash"));
     hostui_test_key('3');                                                                       // T328, T327 S7: the flash tab without Protect
@@ -4434,9 +4434,9 @@ static void modes_pages(const char *out)
             page(tn);
             int x1, y1, x2, y2, px1, py1, px2, py2, nrows = 0, last_y2 = 0, first_y1 = 0, second_y1 = 0;
 #if HOSTAPP_FLASH_LOCK
-            const int want_rows[HC_SET_TABS] = { 12, 6, 8, 3, 1 };   // T331 P5: tab 2 has the NTP row, T360 D17 the row Access key, T372 Check all cores, T358 MultiCore folder
+            const int want_rows[HC_SET_TABS] = { 11, 6, 8, 3, 1 };   // T331 P5: tab 2 has the NTP row, T360 D17 the row Access key, T358 MultiCore folder
 #else
-            const int want_rows[HC_SET_TABS] = { 12, 6, 7, 3, 1 };
+            const int want_rows[HC_SET_TABS] = { 11, 6, 7, 3, 1 };
 #endif
             MCHECK(hostui_test_set_geo(-3, &px1, &py1, &px2, &py2));
             if (tab == 1) {                                               // the Boot behaviour note is up: it stands in place of the info text, not over it

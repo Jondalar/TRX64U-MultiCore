@@ -516,11 +516,6 @@ void hc_ui_settings_change(int kind, int dir)
             hc_ui_note("Stopped with <- - Cores and ROMs shows nothing.", HCT_MUTED);
         }
         break;
-    case SK_CHECKALL:
-        if (dir > 0) {
-            g_env.flow(g_env.ctx, HUF_CHECKALL, "", 0);         // T372 (#380)
-        }
-        break;
     case SK_MCFOLDER:
         if (dir > 0) {
             if (const char *b = hc_fh_blocked()) {
@@ -1628,6 +1623,16 @@ void hc_ui_input(int k, HcUiResult *res)
             hc_fo_recheck(*g_env.fo, v.sel);                    // R: the full check of the selected entry again, storing size, mtime and header digest anew
             if (g_env.lazy_mark) {
                 g_env.lazy_mark(g_env.ctx, v.sel);
+            }
+        } else if (act == HCA_ENTRY_CHECK_ALL) {                // T372 D5 (#380): SHIFT R
+            int open = 0;
+            for (int i = 0; i < cfg().n; i++) {
+                open += hc_est(i) != ES_OK;
+            }
+            if (open) {
+                g_env.flow(g_env.ctx, HUF_CHECKALL, "", 0);
+            } else {
+                hc_ui_note(cfg().n ? "All cores are ready. Nothing to check." : "The boot menu is empty.", cfg().n ? HCT_OK : HCT_MUTED);
             }
         }
         break;

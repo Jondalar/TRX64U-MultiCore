@@ -1,4 +1,4 @@
-# T372: the boot menu opens on the core started last, and one row of F8 checks all cores
+# T372: the boot menu opens on the core started last, and SHIFT R checks all cores that are not ready
 
 **Status:** IN PROGRESS (2026-12-27): built on `host-features-040`, units and emulator pass done; open: the board.
 **Repo:** TRX64U-MultiCore: host application, one line of the web page.
@@ -21,7 +21,7 @@
 | S2 | P1 | That entry is gone: the first entry. No core was started yet: the default entry, as before | `test_hostcore` |
 | S3 | P1 | What starts at a power-on is unchanged for Auto, Last and Menu | `test_hostcore` boot_behaviour |
 | S4 | P2 | CLR/HOME, with or without SHIFT, and Home on a USB keyboard go to entry 1; Home on the page does the same | `test_listpage`, emulator |
-| S5 | P3 | F8 "Check all cores": each entry is checked as R does; a changed file that is complete is ready again; the menu is saved once | `test_txp_host` |
+| S5 | P3 | SHIFT R in the boot menu: each entry that is not green is checked as R does, a green one is not read; a changed file that is complete is ready again; the menu is saved once | `test_txp_host` |
 | S6 | P3 | The end page says how many are ready and names every other core with its reason; the list scrolls | `test_txp_host`, emulator at 480p and 720p |
 | S7 | P3 | <- or Cancel on the page stops it, also inside a large file; what was checked counts | emulator |
 
@@ -32,6 +32,8 @@
 - **D2 (accepted by the coordinator as built, 2026-12-27):** the saved picture of the menu (T146) is shown only when its cursor is on the right row (the row is part of its key). A start after another core shows the logo instead.
   Changed 2026-12-27 (T358 D18): every start shows the logo since T331, and this key made the host write the picture again after each change of core. It is not written any more.
 - **D3 (ticket #380):** one row in F8, "Revalidate all registered cores". Name, accepted as built: `Check all cores`, on tab 1 below `Cores and ROMs`.
+- **D5 (Alex, 2026-12-28), replaces D3's row.** (Translated) "Do that in F1 with SHIFT+R" and "in #380 ONLY cores that are not green are validated, not all". Green is the state `ES_OK` (`ready`, `hash ok`, `backup`, `foreign`).
+  My reading: the row in F8 goes (one place per action); with every entry green the note says so and no page opens; the web page has a button in F1 while an entry is not green.
 - **D4 (accepted by the coordinator as built, 2026-12-27):** the menu is written once at the end, and only when an entry changed (the flash is spared, T358).
 
 ## §4 Out
@@ -46,3 +48,4 @@ CLR/HOME in the other lists: the ticket names the boot menu only.
   S1, S2, S4, S5 and S7 pass at 480p and 720p, S6 but for the scrolling. Found and changed: the reasons on the end page were cut at 480p, a long line now goes on in the next one.
 - 2026-12-27, second half: the end page is whole at 480p and 720p, on the board and on the page (S6), the page's buttons scroll it. Tab 1 has 12 rows at every mode, each label inside its box
   (`tests/hostapp/render`: row pitch 20 px at 480p, 23 px at 1080p).
+- 2026-12-28 (D5): intent `entry.check_all` on `R` (the C64 keyboard's SHIFT R), `CheckAllJob` takes the entries that are not `ES_OK` when it begins, the row and `set.checkall` are gone.

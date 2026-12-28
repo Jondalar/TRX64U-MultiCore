@@ -171,7 +171,7 @@ static const HcKey KEYMAP[] = {
     K(HCX_WIFI, KEY_CBM_SPACE, FIND_OPEN), K(HCX_CORES, KEY_CBM_SPACE, FIND_OPEN), K(HCX_ETH, KEY_CBM_SPACE, FIND_OPEN),
     K(HCX_FIND, HC_KEY_ANY, FIND_KEY),
     // F1
-    K(HCX_MENU, KEY_UP, CURSOR_UP), K(HCX_MENU, KEY_DOWN, CURSOR_DOWN), K(HCX_MENU, KEY_RETURN, ENTRY_START), LET(HCX_MENU, 'r', ENTRY_RECHECK),
+    K(HCX_MENU, KEY_UP, CURSOR_UP), K(HCX_MENU, KEY_DOWN, CURSOR_DOWN), K(HCX_MENU, KEY_RETURN, ENTRY_START), K(HCX_MENU, 'r', ENTRY_RECHECK), K(HCX_MENU, 'R', ENTRY_CHECK_ALL),      // T372 D5: SHIFT R, all that are not green
     K(HCX_MENU, KEY_RIGHT, CONFIG_LIST),
     K(HCX_MENU, KEY_HOME, LIST_FIRST), K(HCX_MENU, KEY_CLEAR, LIST_FIRST),        // T372: CLR/HOME, with or without SHIFT
     K(HCX_MENU, '1', SETLOC_PICK1), K(HCX_MENU, '2', SETLOC_PICK2),            // T358 D13: the answer to "two media have your serial number"; the intent does nothing when there is no such question
@@ -337,6 +337,9 @@ void hc_key_name(int ctx, int act, char *out, int cap)
         for (unsigned i = 0; i < sizeof(KEYMAP) / sizeof(KEYMAP[0]); i++) {
             if (KEYMAP[i].ctx == want && KEYMAP[i].act == act && KEYMAP[i].key != HC_KEY_ANY && (want != HCX_LIST || find_in(ctx, KEYMAP[i].key) == HCA_NONE)) {      // a default key the view takes for itself does not name the default
                 name_of(KEYMAP[i].key, out, cap);
+                if (act == HCA_ENTRY_CHECK_ALL) {
+                    snprintf(out, cap, "SHIFT R");                       // T372 D5: a letter whose two cases differ names its SHIFT
+                }
                 break;
             }
         }
@@ -363,9 +366,9 @@ struct Foot {
 #define SEL S2("%/% select", CURSOR_UP, CURSOR_DOWN)
 #define PIC S1("% picture", PICTURE_STEP)
 
-static const Seg F_MENU[] = { SEL, S1("% start", ENTRY_START), S1("% configs", CONFIG_LIST), S1("% check entry", ENTRY_RECHECK), PIC };
+static const Seg F_MENU[] = { SEL, S1("% start", ENTRY_START), S1("% configs", CONFIG_LIST), S1("% check entry", ENTRY_RECHECK), S1("% check not ready", ENTRY_CHECK_ALL), PIC };
 static const Seg F_MENU_EMPTY[] = { S1("% download", NAV_DOWNLOAD), S1("% add", NAV_BROWSE) };   // UX review 0.3.5: no entry, so no row to select, start or check
-static const Seg F_MENU_PLAIN[] = { SEL, S1("% start", ENTRY_START), S1("% check entry", ENTRY_RECHECK), PIC };
+static const Seg F_MENU_PLAIN[] = { SEL, S1("% start", ENTRY_START), S1("% check entry", ENTRY_RECHECK), S1("% check not ready", ENTRY_CHECK_ALL), PIC };
 static const Seg F_BROWSE_PLAIN[] = { SEL, S1("% open", BROWSE_OPEN), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% copy", BROWSE_COPY),
                                       S1("% move", BROWSE_MOVE), S1("% twice deletes", BROWSE_DELETE), S1("% up", BROWSE_UP), PIC };
 static const Seg F_BROWSE[] = { SEL, S1("% open", BROWSE_OPEN), S1("% add", BROWSE_ADD), S1("% start", BROWSE_START), S1("% configs", CONFIG_LIST), S1("% copy", BROWSE_COPY),

@@ -309,7 +309,8 @@ function menuView() {
  <section class="facts"><div class="label">ROM requirements</div>${wantRoms(n) || P.romFacts(H, S.roms[n.id])}</section>
  <section><div class="label">Power on</div>${row('Boot mode', edit ? `<select aria-label="Boot mode" id="boot">${['menu', 'auto', 'last'].map(x => `<option value="${x}" ${x === m.boot ? 'selected' : ''}>${x[0].toUpperCase() + x.slice(1)}</option>`).join('')}</select>` : esc(m.boot[0].toUpperCase() + m.boot.slice(1)))}
  <div class="meta">${m.boot === 'menu' ? 'Show the boot menu' : m.boot === 'last' ? 'Start the last machine' : m.def && entry(m.def) ? 'Start ' + esc(entry(m.def).name) : 'No default selected'}</div></section></aside>` : ''
-  return `<div class="layout"><div class="panel"><table><thead><tr><th>#</th><th>Machine</th><th>Config</th><th class="optional">Registry</th><th class="optional statuscell">Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>
+  const open = edit ? 0 : m.entries.filter(c => !['ready', 'ok', 'hash ok', 'foreign', 'backup'].includes(c.state.toLowerCase())).length
+  return `<div class="layout"><div class="panel">${open ? `<div class="tools">${btn('checkall', 'Check ' + open + ' not ready', '')}</div>` : ''}<table><thead><tr><th>#</th><th>Machine</th><th>Config</th><th class="optional">Registry</th><th class="optional statuscell">Status</th><th>Action</th></tr></thead><tbody>${rows}</tbody></table>
  ${!m.entries.length ? '<section>The boot menu is empty. Add a core on the board with F5 or F7.</section>' : !list.length ? '<section>No matching machines.</section>' : ''}</div>${aside}</div>`
 }
 function wantRoms(n) {
@@ -467,6 +468,7 @@ async function action(a, n, el) {
     case 'get': return download(n)
     case 'upload': return $('#upload').click()
     case 'addmenu': return rowOp('browse.add', base(n), -1)
+    case 'checkall': return board({ do: 'op', item: 'entry.check_all' })
     case 'regread': return board({ do: 'key', key: 'r' })
     case 'reginstall': case 'regdown': case 'regremove': case 'regall': return P.regAct(H, a, n)
     case 'report': case 'powercycle': case 'poweroff': case 'setgo': case 'setprev': case 'setval': case 'hostupdate': case 'systab': case 'bop': case 'regrm': return P.sysAct(H, a, n)

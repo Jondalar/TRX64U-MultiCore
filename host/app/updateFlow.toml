@@ -11,7 +11,8 @@ text = [
   "",
   "The host has a web page now: open the address of the board in a browser and allow it here.",
   "F5 offers the firmware of Commodore and Gideon.",
-  "F8 can check all cores at once, import ROMs from a folder and move the MultiCore folder.",
+  "SHIFT R in the boot menu checks all cores that are not ready.",
+  "F8 can import ROMs from a folder and move the MultiCore folder.",
   "The board stays off when you plug in its power supply, if you have set it so.",
 ]
 
@@ -32,5 +33,6 @@ text = [
 rows = [
   "Web page | open the address at the top right in a browser",
   "F5 | the firmware of Commodore and Gideon as an entry of the boot menu",
-  "F8 | Check all cores, Import ROMs, MultiCore folder",
+  "F1 | SHIFT R checks all cores that are not ready",
+  "F8 | Import ROMs, MultiCore folder",
 ]
