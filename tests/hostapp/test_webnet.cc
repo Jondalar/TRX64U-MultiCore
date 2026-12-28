@@ -245,17 +245,20 @@ static void key_flow(void)
     r = ask(post("/v1/ui/grant", "{\"secret\":\"askerOne12345\"}"));
     CHECK(r.status == 401 && !u_have);                                   // the old way to ask at the board: refused, nothing opens and nothing is made
     CHECK(uic_key_new(&svc) && u_have);
-    const std::string one = u_file.substr(0, 32);
+    const std::string one = u_file.substr(0, UIC_TOKEN_LEN);
     r = ask(get("/v1/ui/hello"));
     CHECK(r.body.find("\"key\":true") != std::string::npos && r.body.find(one) == std::string::npos);
     const std::string with_one = "GET /v1/ui/state HTTP/1.1\r\nHost: x\r\nX-Trx-Token: " + one + "\r\n\r\n";
     CHECK(ask(with_one).status == 200);
     CHECK(uic_key_new(&svc));
-    const std::string two = u_file.substr(0, 32);
+    const std::string two = u_file.substr(0, UIC_TOKEN_LEN);
     CHECK(two != one);
     r = ask(with_one);
     CHECK(r.status == 401 && r.body.find("tab Network") != std::string::npos);
     CHECK(ask("GET /v1/ui/state HTTP/1.1\r\nHost: x\r\nX-Trx-Token: " + two + "\r\n\r\n").status == 200);
+    CHECK(ask("GET /v1/ui/state HTTP/1.1\r\nHost: x\r\nX-Trx-Token: " + two + "x\r\n\r\n").status == 401);                                  // one character more is another key, in every place
+    CHECK(ask(get(("/v1/ui/state?t=" + two + "0123456789").c_str())).status == 401);
+    CHECK(ask("GET /v1/ui/state HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer " + two + "0123456789\r\n\r\n").status == 401);
     // the brake says so in words
     g_peer = "192.0.2.9";
     char k[33];
@@ -297,8 +300,8 @@ static void ui_routes(void)
     r = ask(get("/v1/ui/state"));
     CHECK(r.status == 401);
     CHECK(uic_key_new(&u_svc));
-    std::string tok = u_file.substr(0, 32);
-    CHECK(tok.size() == 32 && u_have);
+    std::string tok = u_file.substr(0, UIC_TOKEN_LEN);
+    CHECK(tok.size() == 40 && u_have);
     g_tok = tok;
     r = ask(get("/v1/ui/state"));
     CHECK(r.status == 401);

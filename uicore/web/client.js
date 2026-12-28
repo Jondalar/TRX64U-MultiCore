@@ -1,4 +1,4 @@
-// The page's client of the board, the host's and a core's alike (T360 C, T377; APP is written in by build.py: 'host' or 'core'): hello, the board's access key (typed once, kept in the browser: T360 D17), requests, uploads with progress and the WebSocket
+// The page's client of the board, the host's and a core's alike (T360 C, T377; APP is written in by build.py: 'host' or 'core'): hello, the board's access key (given once, kept in the browser: T360 D17), requests, uploads with progress and the WebSocket
 // of the UI service with its reconnect. No DOM here but the text of the page that asks for the key, which both views show; app.js and core.js are the views. States of `net.conn`: connecting, online, offline (nothing answers), away (a core runs: the host
 // is not there, hello is answered by the core's own application or not at all after a start was ordered).
 const KEY = 'trx64-web-token'
@@ -166,15 +166,15 @@ function otherPage(h) {
 }
 export const starting = name => { net.starting = 'sent'; net.startName = name; probeSoon(2000) }
 
-// The access key (T360 D17): the board shows it in the host menu, F8, tab Network. It is typed here once and kept in this browser. The board shows it in groups of four, so blanks and dashes are
-// taken out; it is tried with a read before it is kept.
+// The access key (T360 D17): the board shows it in the host menu, F8, tab Network. It is given here once and kept in this browser; it is tried with a read before it is kept.
+// Two forms: trx_ and 36 letters and digits (D18), or the 32 hex digits of a key of before. Only blanks and line ends around it are taken off.
 const KEY_AT = 'in the host menu, F8, tab Network, row Access key'
 const KEY_OLD = `This browser's key is not valid any more. The new one is ${KEY_AT}.`
 export async function useKey(text) {
   if (net.checking) return
-  const k = String(text).toLowerCase().replace(/[^0-9a-z]/g, '')
+  const k = String(text).trim()
   net.typed = text
-  net.keyErr = k.length !== 32 ? `An access key has 32 characters, this one has ${k.length}.` : /[^0-9a-f]/.test(k) ? 'An access key has only digits and the letters a to f.' : ''
+  net.keyErr = /^(trx_[A-Za-z0-9]{36}|[0-9a-f]{32})$/.test(k) ? '' : 'This is not an access key. It starts with trx_.'
   if (!net.keyErr) {
     net.checking = true
     emit('key')
@@ -192,8 +192,8 @@ export async function useKey(text) {
 }
 // What a page without a key shows: where the key is and the field for it, or where to make one.
 export function keyView(esc, btn) {
-  if (net.hello?.key === false) return `<h2>This board has no access key yet.</h2><p>Make one at the board: ${APP === 'host' ? '' : 'go back to the host menu, then '}F8, tab Network, row Access key, RETURN. Then type it here.</p><p>${btn('retry', 'I have made one', '', 'primary')}</p>`
-  return `<h2>Access key</h2><p>Type the key of this board. It is ${KEY_AT}, and in the file ui.token beside the settings (FTP). This browser keeps it.</p>${net.keyErr ? `<p class="warn" role="alert">${esc(net.keyErr)}</p>` : ''}<form id="keyform" class="keyform"><input id="keytext" aria-label="Access key" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(net.typed)}"><button class="primary" ${net.checking ? 'disabled' : ''}>${net.checking ? 'Checking…' : 'Open'}</button></form>`
+  if (net.hello?.key === false) return `<h2>This board has no access key yet.</h2><p>Make one at the board: ${APP === 'host' ? '' : 'go back to the host menu, then '}F8, tab Network, row Access key, RETURN. Then enter it here.</p><p>${btn('retry', 'I have made one', '', 'primary')}</p>`
+  return `<h2>Access key</h2><p>Paste the key of this board. It is ${KEY_AT}, and in the file ui.token beside the settings (FTP). This browser keeps it.</p>${net.keyErr ? `<p class="warn" role="alert">${esc(net.keyErr)}</p>` : ''}<form id="keyform" class="keyform"><input id="keytext" aria-label="Access key" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(net.typed)}"><button class="primary" ${net.checking ? 'disabled' : ''}>${net.checking ? 'Checking…' : 'Open'}</button></form>`
 }
 
 // ---- the socket of the UI service, with reconnect ---------------------------------------------------------------------

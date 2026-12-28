@@ -21,7 +21,8 @@ start.
 16.2.1 With an address, the host serves its web page on port 80. Open `http://<address>/` in a browser. The page is part of the host application (it needs no file and no internet) and
 works on a phone, a tablet and a PC. A browser without JavaScript gets a short text that names the JSON route and the FTP port instead.
 
-16.2.2 The first visit asks for the **access key** of the board. The key stands on the board: F8, tab 2 (Network), row `Access key`, in eight groups of four characters. Type it once, with or without the blanks; the browser keeps it.
+16.2.2 The first visit asks for the **access key** of the board. The key stands on the board: F8, tab 2 (Network), row `Access key`, and in a file that FTP reads (16.2.2b): copy it from there and paste it once; the browser keeps it.
+It starts with `trx_`; upper and lower case are different letters. A text that cannot be a key gets `This is not an access key. It starts with trx_.`
 A wrong key gets `This is not the key of this board`. A board that has no key yet says so on the page: make one at the board, F8, tab 2, row `Access key`, RETURN, and RETURN again on the question. Nothing in the network can make a key
 or raise a question at the board. The key goes over plain HTTP in your own network: use the board only where you trust the network (1.4).
 
@@ -29,7 +30,8 @@ or raise a question at the board. The key goes over plain HTTP in your own netwo
 browser and script needs the new key. The key lies as `ui.token` beside the other settings (`Flash:/trx/ui.token`, or `trx/ui.token` in the MultiCore folder of the card or stick that holds the settings), and FTP reads it there:
 whoever reaches the FTP server of the board can read the key. The web page can read the file, too; no service of the board writes, renames or deletes it. If the key cannot be stored (the card or stick with the settings is out),
 the board says so and the old key stays. When that card or stick is out for a moment, nobody is logged out. Ten different wrong keys in a row from one device make the board refuse that device for 30 seconds. A core built with the
-SDK 0.9.0 or older takes the same key, but still has the earlier question at the board and hides the file from FTP until it is built anew.
+SDK 0.9.0 does not know the form with `trx_`: until it is built anew its page has no key, it still has the earlier question at the board, and it hides the file from FTP. If the settings are on a card, answer that question with no:
+a yes replaces the key of the board.
 
 16.2.2a The board serves one page at a time. When you open the page in a second browser, tab or device (with its access), that page takes over and the page before shows `The page is open on another device` with one button, **Use it here**, which takes the page back (the other one is then told the same). The page that was taken over stops: it does not reconnect, sends no request and cancels a running upload (the board removes the unfinished file as for any cancel). The newest page wins, so a phone that went to sleep or a forgotten tab never locks you out. A page that only lost its network and comes back while nobody else took over goes on by itself. Scripts and other programs that use the JSON routes (16.3) are not pages and are not affected.
 
@@ -78,13 +80,13 @@ When a core runs, the host is away: the page says so, names the core and links t
 16.3.1a Access (T360, T200 P1/P2). Every route that changes the board needs the access key: `/v1/boot`, `/v1/menu/remove`, `/v1/default`, `/v1/video`, `/v1/answer`,
 `/v1/powercycle` and every `/v1/ui/` and `/v1/web/` route but `GET /v1/ui/hello`. `GET /v1/report` needs it too (the log). The page, `/v1/status` and
 `GET /v1/ui/hello` stay open: hello says that a MultiCore host is here, the contract version and whether the board has an access key (`key`, true or false; never the key).
-Send the key, without blanks, as `Authorization: Bearer <key>` or `X-Trx-Token` (or `t=<key>` in the address, as the WebSocket needs it). Without it the answer is `401` with a text that says where the key stands; a request that a page of another site sent
+Send the key as `Authorization: Bearer <key>` or `X-Trx-Token` (or `t=<key>` in the address, as the WebSocket needs it). Without it the answer is `401` with a text that says where the key stands; a request that a page of another site sent
 (`Origin` other than `Host`, or `Sec-Fetch-Site: cross-site`) is `403`, with or without the key. The host answers to its address, to a name without a dot and to names that end in
 `.local`, `.lan`, `.home`, `.internal`, `.home.arpa` or `.fritz.box`; any other name in `Host` is `403` (a page of the internet can give the board's address a name of its own).
 If you gave the board a name in a domain of your own, use the address. A running core answers by the same rules when it was built with the SDK of host 0.4.0 or later; an older core does not look at these headers.
 A `Network Password` that the stock firmware left in the board's settings is asked by a running core as `X-Password` for its routes, but not for its page and `/v1/ui/`: there the access key is the lock.
 
-16.3.1b The key for a script: read it once on the board (F8, tab 2) or by FTP from `ui.token` (16.2.2b) and give it to the script. The key has 32 characters of `2345679acdef`; a key of an earlier version (32 characters of `0-9a-f`) stays valid.
+16.3.1b The key for a script: read it once on the board (F8, tab 2) or by FTP from `ui.token` (16.2.2b) and give it to the script. The key is `trx_` and 36 characters of `A-Z a-z 0-9`; a key of an earlier version (32 characters of `0-9a-f`) stays valid until you make a new one.
 Ten different wrong keys in a row from one address are answered with `429` for 30 seconds, the right key too; the same wrong key sent again does not count, a request without a key does not either. `POST /v1/ui/grant` of the versions before 0.4.0 is gone:
 no request makes the board ask for access or open its menu.
 

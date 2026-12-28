@@ -2,7 +2,7 @@
 // node shots.js <base url> <out dir>  - the token is put in the browser's storage as the page keeps it once it was typed, except for the screen "token".
 const { chromium } = require('playwright')
 const [base, out] = process.argv.slice(2)
-const TOKEN = process.env.SHOT_TOKEN || '2345679acdef2345679acdef2345679a'
+const TOKEN = process.env.SHOT_TOKEN || 'trx_MadeUpKeyForTheTestsNotARealOne01234'
 const widths = [390, 820, 1440]
 const only = process.env.SCREENS ? process.env.SCREENS.split(',') : null
 ;(async () => {

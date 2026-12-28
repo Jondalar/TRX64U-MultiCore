@@ -51,7 +51,7 @@ An option changes in its row. Only the rows `Ethernet`, `WiFi`, `Picture`, `Setu
 | 2 | `FTP service` | the state of the FTP line of the data box (`on, port 21, no password`, `waiting for the network`, `off`); every change key toggles it. The note reads `FTP service on` or `FTP service off` | on | 8.13, 16.1 |
 | 2 | `NTP` | `on`, `off`; **LEFT** and **RIGHT** toggle it. On: the host sets its clock from the time servers when a network is up. Off: no time servers; the host sets the clock once when a download needs it (6.7.2). The note reads `NTP on` or `NTP off` | on | 6.7.2 |
 | 2 | `Inspect .cfw/.ue2 for ESP32` | `open` | none | 8.6 |
-| 2 | `Access key` | the key of the web page and of scripts, in groups of four, or `none`; RETURN makes a new one and asks first | none | 8.13.5, 16.2.2 |
+| 2 | `Access key` | the key of the web page and of scripts, or `none`; RETURN makes a new one and asks first | none | 8.13.5, 16.2.2 |
 | 3 | `Application slot` | `<n> clusters (<n x 4> KiB)`; LEFT and RIGHT step by 64 clusters, from 256 to 1024 | 512 clusters | 8.16.5 |
 | 3 | `Protect Flash from updates` | `on`, `off`. The row exists only in a build with the flash lock | `off` | 8.5 |
 | 3 | `Backup while compacting` | `DDR2` or the name of the medium (`SD card`, `USB stick`); every change key toggles it | `DDR2` | 8.16.5 |
@@ -373,7 +373,7 @@ start does not read or write `Wizard` in `host.cfg` (3.2.4).
 
 8.13.4 The tab has no line for the media. The File Browser lists them (5.1.3). FTP gives access to the same media (16.1).
 
-8.13.5 `Access key` is the one key that the web page of the host, the web page of every core and your scripts need (16.2.2). The row shows it in full, in groups of four characters; the blanks do not belong to it. RETURN asks
+8.13.5 `Access key` is the one key that the web page of the host, the web page of every core and your scripts need (16.2.2). The row shows it in full: `trx_` and 36 letters and digits, or 32 digits and letters `a` to `f` when it was made by an earlier version. RETURN asks
 `Make a new access key? The old one ends at once. RETURN = yes, <- = no`; on a board without a key it asks `Make an access key?`. The key changes in no other way. The help text names the file in which FTP reads it.
 
 > **WARNING** FTP, the web page and the JSON status ask for no password. Use them in a network that you trust only.

@@ -15,7 +15,7 @@ import build  # noqa: E402
 
 VER, FILES, CSP = build.served(build.CORE, build.sources(build.CORE))
 PAGE = FILES[0][2]
-TOKEN = "2345679acdef2345679acdef2345679a"
+TOKEN = "trx_MadeUpKeyForTheTestsNotARealOne01234"
 NOKEY = bool(os.environ.get("MOCK_NOKEY"))
 lock = threading.RLock()
 SOCKS = []

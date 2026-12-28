@@ -42,7 +42,7 @@ WORK = os.path.join(HERE, "work")
 OUT = os.path.join(HERE, "out")
 
 
-KEY = "2345679acdef2345679acdef2345679a"      # T360 D17: /Flash/trx/ui.token of the emulated board, as the host stores it
+KEY = "trx_MadeUpKeyForTheTestsNotARealOne01234"      # T360 D17: /Flash/trx/ui.token of the emulated board, as the host stores it
 CORES = ("diag",)      # the cores with a test stick (the only core MultiCore builds since T336 S9) (fixtures.make_stick) and a profile cores/<core>/app/ue2emu.toml (no C64 in the machine)
 
 

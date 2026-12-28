@@ -1269,27 +1269,16 @@ void hc_set_row_text(int kind, const char *&name, char (&v)[64], const char *&he
         help = ntp_state_now() ? "On: the clock is set from the time servers when a network is up. LEFT/RIGHT: off. Stored in host.cfg."
                                : "Off: no time servers; the clock is set once when a download needs it. LEFT/RIGHT: on. Stored in host.cfg.";
         break;
-    case SK_WEBKEY: {                                                    // T360 D17: the key in full, in groups of four that are only for reading
+    case SK_WEBKEY: {                                                    // T360 D17: the key in full, as it stands in the file
         static char key_help[240];
         name = hc_set_name(SK_WEBKEY);
         char key[UIC_TOKEN_LEN + 1];
         const bool have = hc_key_text(key);
-        if (have) {
-            int o = 0;
-            for (int i = 0; key[i]; i++) {
-                if (i && i % 4 == 0) {
-                    v[o++] = ' ';
-                }
-                v[o++] = key[i];
-            }
-            v[o] = 0;
-        } else {
-            snprintf(v, sizeof(v), "none");
-        }
+        snprintf(v, sizeof(v), "%s", have ? key : "none");
         if (with_help) {
             const SetPath p(SETF_API_TOKEN);
             const bool there = strncmp(p.path, SETLOC_NOWHERE, 2) != 0;
-            snprintf(key_help, sizeof(key_help), "%s FTP: %s", have ? "The web page and your scripts need this key, without the blanks. RETURN makes a new one; the old one ends at once."
+            snprintf(key_help, sizeof(key_help), "%s FTP: %s", have ? "The web page and your scripts need this key. RETURN makes a new one; the old one ends at once."
                                                                     : "The web page and scripts need a key. RETURN makes one; it stays until you make a new one here.",
                      there ? p.path : "the card or stick with the settings is not there");
             help = key_help;

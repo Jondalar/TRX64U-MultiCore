@@ -2671,6 +2671,19 @@ static void update_settings(void)
                 x = 14 + trx_text_w(name, F_TEXT) + 10;
                 room = CW - x - 6;
             }
+            const lv_font_t *vf = F_TEXT;
+            if (k[i] == SK_WEBKEY && trx_text_w(cell[0], vf) + 4 > room) {          // T360 D18: still too wide (which letters a key has decides): the small font, then the one whose 40 characters always fit (320 px)
+                vf = trx_text_w(cell[0], F_SMALL) + 4 > room ? &lv_font_unscii_8 : F_SMALL;
+            }
+            const int vy = lv_obj_get_style_y(s_row[i].name, LV_PART_MAIN) + (lv_font_get_line_height(F_TEXT) - lv_font_get_line_height(vf)) / 2;
+            if (lv_obj_get_style_text_font(s_row[i].val, LV_PART_MAIN) != vf) {
+                lv_obj_set_style_text_font(s_row[i].val, vf, LV_PART_MAIN);
+                lv_obj_set_height(s_row[i].val, lv_font_get_line_height(vf));
+                lv_label_set_text(s_row[i].val, "");                               // the same text gets its width anew
+            }
+            if (lv_obj_get_style_y(s_row[i].val, LV_PART_MAIN) != vy) {
+                lv_obj_set_y(s_row[i].val, vy);
+            }
             if (lv_obj_get_style_x(s_row[i].val, LV_PART_MAIN) != x) {
                 lv_obj_set_x(s_row[i].val, x);
                 lv_obj_set_user_data(s_row[i].val, (void *)(intptr_t)room);
@@ -7438,7 +7451,7 @@ bool hostui_test_set_label(int i, int which, int lab[4], int bx[4], int *bw, boo
 const char *hostui_test_set_value(int i, int *textw)
 {
     const char *t = i >= 0 && i < SET_SLOTS && s_row[i].val ? lv_label_get_text(s_row[i].val) : "";
-    *textw = trx_text_w(t, F_TEXT);
+    *textw = t[0] ? trx_text_w(t, lv_obj_get_style_text_font(s_row[i].val, LV_PART_MAIN)) : 0;
     return t;
 }
 // T53 D4: one value of the Board box (i 0..3: FPGA, FPGA ID, Flash, Flash ID): the label's rectangle and the box's, the text's width and the room the label was given

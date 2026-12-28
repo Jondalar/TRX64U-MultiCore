@@ -22,7 +22,7 @@
 
 static const char *COR = "/usb0/cores/test.cor", *OLD_ = "/usb0/cores/test/ui.token";
 static char FILE_[SETLOC_PATH_MAX];
-static const char *A = "0123456789abcdef0123456789abcdef", *B = "fedcba9876543210fedcba9876543210";
+static const char *A = "trx_MadeUpKeyForTheTestsNotARealOne01234", *B = "fedcba9876543210fedcba9876543210";      // the form of D18, and the one of before
 
 // ---- the thread: sleep_ms of the token task ends when step() says so
 // Never destroyed: the token task waits on them for good when main returns, and glibc's pthread_cond_destroy at exit waits for every waiter, so

@@ -254,7 +254,7 @@ def flash_new(ents, direct=0):
     sh(FAT + ["put", b, "trx/menu.cfg", m])
     sh(FAT + ["put", b, "boot.cfg", m])
     k = os.path.join(W, "ui.token")                                  # T360 D17: the board's access key, made up; it goes where the settings go
-    open(k, "w").write("2345679acdef2345679acdef2345679a\n")
+    open(k, "w").write("trx_MadeUpKeyForTheTestsNotARealOne01234\n")
     sh(FAT + ["put", b, "trx/ui.token", k])
     # the kept list of F5: one made-up core and the two makers; the list itself is asked for at an address nobody has, so the kept one stays
     app = open(os.path.join(IMG, "registry.u2a"), "rb").read()

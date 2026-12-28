@@ -3714,16 +3714,16 @@ static void scenarios_t328(const char *out)
         t328("S8", info, "the info line has the selected row's help on every tab that has rows");
         t328("S4", rows && sel, "rows per tab 12, 6, 8 (7 without the lock) and 3; the selection index stays inside the shown rows");
     }
-    // T360 D17: the row Access key: the key in full in groups of four, RETURN asks first and a held RETURN is no answer; the note names no key
+    // T360 D17: the row Access key: the key in full, in one piece, RETURN asks first and a held RETURN is no answer; the note names no key
     {
-        static const HcRowsPlatform with_key = { hostapi_rest_text, 0, "0.0", "0.0", [](char *k) { memcpy(k, "2345679acdef2345679acdef2345679a", 33); return true; } };
+        static const HcRowsPlatform with_key = { hostapi_rest_text, 0, "0.0", "0.0", [](char *k) { memcpy(k, "trx_MadeUpKeyForTheTestsNotARealOne01234", 41); return true; } };
         static const HcRowsPlatform no_key = { hostapi_rest_text, 0, "0.0", "0.0", 0 };
         hc_rows_init(&with_key);
         hostui_test_key('2');
         int k[HC_SET_KINDS_CAP], n = hc_set_kinds(k), at = 0;
         while (at < n && k[at] != SK_WEBKEY) at++;
         while (sel_of() < at) { const int was = sel_of(); hostui_test_key(KEY_DOWN); if (sel_of() == was) break; }
-        const bool shown = rows_of("settings").find("settings.webkey|Access key|2345 679a cdef 2345 679a cdef 2345 679a|") != std::string::npos;
+        const bool shown = rows_of("settings").find("settings.webkey|Access key|trx_MadeUpKeyForTheTestsNotARealOne01234|") != std::string::npos;
         snprintf(p, sizeof(p), "%s/t360_access_key.png", out); png(p, 2);
         hostui_test_key(KEY_RETURN);
         const std::string q = hc_nav().note;
@@ -3731,7 +3731,7 @@ static void scenarios_t328(const char *out)
         hostui_test_key(KEY_RETURN);                                     // the repeat of the held key
         const bool held = q == hc_nav().note;
         hostui_test_key(KEY_LEFT);
-        t328("T360 D17", at < n && shown && held && q == "Make a new access key? The old one ends at once. RETURN = yes, <- = no" && strstr(hc_nav().note, "2345") == 0, "F8 tab 2: Access key shows the key in groups of four; RETURN asks, a held RETURN does not answer, <- leaves it");
+        t328("T360 D17", at < n && shown && held && q == "Make a new access key? The old one ends at once. RETURN = yes, <- = no" && strstr(hc_nav().note, "trx_") == 0, "F8 tab 2: Access key shows the key in one piece; RETURN asks, a held RETURN does not answer, <- leaves it");
         hc_rows_init(&no_key);
     }
     // S6: tab 1 rows and the divider
@@ -4487,23 +4487,29 @@ static void modes_pages(const char *out)
                     MCHECK(!hostui_test_set_geo(-21, &x1, &y1, &x2, &y2));
                 }
                 if (tab == 2) {                                              // T360 D17: the access key is shown in full on every canvas: its label is as wide as the text, inside the box and right of the name
-                    static const HcRowsPlatform with_key = { hostapi_rest_text, 0, "0.0", "0.0", [](char *k) { memcpy(k, "4679acd4679acd4679acd4679acd4679", 33); return true; } };
+                    // T360 D18: a key of usual width, and the widest one there can be (the small fixed font takes it at 480p)
+                    static const char *const KEYS[] = { "trx_MadeUpKeyForTheTestsNotARealOne01234", "trx_WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW" };
+                    static int which;
+                    static const HcRowsPlatform with_key = { hostapi_rest_text, 0, "0.0", "0.0", [](char *k) { memcpy(k, KEYS[which], 41); return true; } };
                     static const HcRowsPlatform no_key = { hostapi_rest_text, 0, "0.0", "0.0", 0 };
-                    int ks[HC_SET_KINDS_CAP], kn = hc_set_kinds(ks), at = 0, lab[4], nlab[4], bx[4], bw;
+                    int ks[HC_SET_KINDS_CAP], kn = hc_set_kinds(ks), at = 0, lab[4], nlab[4], bx[4], bw, tw, nw;
                     bool over;
                     while (at < kn && ks[at] != SK_WEBKEY) at++;
-                    hc_rows_init(&with_key);
-                    hostui_test_key(KEY_DOWN);
-                    page("access-key");
-                    int tw, nw;
-                    const char *kt = hostui_test_set_value(at, &tw);
-                    MCHECK(!strcmp(kt, "4679 acd4 679a cd46 79ac d467 9acd 4679"));
-                    MCHECK(hostui_test_set_label(at, 0, nlab, bx, &bw, &over) && hostui_test_set_label(at, 1, lab, bx, &bw, &over));
-                    if (lab[2] - lab[0] + 1 < tw || lab[2] >= bx[2] || lab[0] <= nlab[2]) {
-                        bad++;
-                        printf("FAIL MODES %s the access key: text %d px, label [%d - %d], name to %d, box to %d\n", md.name, tw, lab[0], lab[2], nlab[2], bx[2]);
+                    for (which = 1; which >= 0; which--) {
+                        hc_rows_init(&with_key);
+                        hostui_test_key(which ? KEY_DOWN : KEY_UP);
+                        page(which ? "access-key-wide" : "access-key");
+                        MCHECK(!strcmp(hostui_test_set_value(at, &tw), KEYS[which]));
+                        MCHECK(hostui_test_set_label(at, 0, nlab, bx, &bw, &over) && hostui_test_set_label(at, 1, lab, bx, &bw, &over));
+                        const bool full = lab[2] - lab[0] + 1 >= tw && lab[2] < bx[2] && lab[0] > nlab[2] && lab[1] >= bx[1] && lab[3] <= bx[3];
+                        printf("T360 D18 %-8s %s key: text %d px, label [%d - %d], rows %d - %d, name to %d, box to %d\n", md.name, which ? "widest" : "usual", tw, lab[0], lab[2], lab[1] - bx[1], lab[3] - bx[1], nlab[2], bx[2]);
+                        if (!full) {
+                            bad++;
+                            printf("FAIL MODES %s the access key is not shown in full\n", md.name);
+                        }
                     }
                     hc_rows_init(&no_key);
+                    hostui_test_key(KEY_DOWN);
                     hostui_test_key(KEY_UP);
                     MCHECK(!strcmp(hostui_test_set_value(at, &nw), "none") && hostui_test_set_label(at, 1, lab, bx, &bw, &over) && hostui_test_set_label(0, 1, nlab, bx, &bw, &over) && lab[0] == nlab[0]);      // back in the column
                 }

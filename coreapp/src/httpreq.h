@@ -63,9 +63,9 @@ struct HttpReq {
     char cd_name[HTTP_NAME_MAX];          // the file name of the request's Content-Disposition, "" none
     bool ws_upgrade;
     char ws_key[48];
-    char tok_q[40];                       // the token as `t=` of the query (cut out of `query`), as Authorization: Bearer, as X-Trx-Token (T192.1-S16)
-    char tok_bearer[40];
-    char tok_x[40];
+    char tok_q[48];                       // the token as `t=` of the query (cut out of `query`), as Authorization: Bearer, as X-Trx-Token (T192.1-S16)
+    char tok_bearer[48];                  // longer than a key (uic.h UIC_TOKEN_LEN): a text that is cut here is no key
+    char tok_x[48];
     char inm[24];                         // If-None-Match as sent (the first 23 bytes), "" none (T360: the page's icons are revalidated)
     char origin[96];                      // Origin as sent, "" none (T360 A)
     char host[64];                        // Host as sent, "" none

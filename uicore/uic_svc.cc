@@ -380,14 +380,17 @@ static void do_history(UicService *s, const UicIntent &in, UicReply *r)
 }
 
 // ---- the access key (T192.1 D-G, Q3; T360 D17) --------------------------------------------------------------------------------------------------------------
-static bool hex_token(const char *b, int n)
+static bool key_char(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+
+int uic_key_len(const char *b, int n)
 {
-    if (n < UIC_TOKEN_LEN) return false;
-    for (int i = 0; i < UIC_TOKEN_LEN; i++) {
-        char c = b[i];
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+    const bool pat = n >= UIC_TOKEN_LEN && !memcmp(b, "trx_", 4);
+    const int len = pat ? UIC_TOKEN_LEN : 32;
+    if (n < len || (n > len && !strchr(" \t\r\n", b[len]))) return 0;                 // strchr finds a 0 byte too: the text's end
+    for (int i = pat ? 4 : 0; i < len; i++) {
+        if (pat ? !key_char(b[i]) : !((b[i] >= '0' && b[i] <= '9') || (b[i] >= 'a' && b[i] <= 'f'))) return 0;
     }
-    return true;
+    return len;
 }
 
 static void token_poll(UicService *s, uint32_t t)
@@ -399,9 +402,10 @@ static void token_poll(UicService *s, uint32_t t)
     int n = (s->port.file_poll ? s->port.file_poll : s->port.file_load)(s->port.user, b, sizeof(b));
     if (n == UIC_POLL_SAME) return;
     uic_lock(s);
-    if (n >= 0 && hex_token(b, n)) {
+    const int len = n > 0 ? uic_key_len(b, n) : 0;
+    if (len) {
         memset(s->tok, 0, sizeof(s->tok));
-        memcpy(s->tok, b, UIC_TOKEN_LEN);
+        memcpy(s->tok, b, len);
         s->tok_have = true;
         s->tok_miss = 0;
     } else if (n < 0 && n != UIC_FILE_BAD && ++s->tok_miss >= 2) {
@@ -411,8 +415,8 @@ static void token_poll(UicService *s, uint32_t t)
     uic_unlock(s);
 }
 
-// A new key: entropy, the key before it, the clock and a counter through SHA-256, twice as many bytes as needed. Of the hex digits only those that look like no other on a screen (no 0, 1, 8, b):
-// 32 of 12 are 114 bits, and every program that takes 32 hex digits takes it.
+// A new key: entropy, the key before it, the clock and a counter through SHA-256, as many bytes as needed: "trx_" and 36 letters and digits
+// (T360 D18), the form of an ordinary access token.
 bool uic_key_new(UicService *s)
 {
     if (!on_ui(s)) { s->violations++; return false; }
@@ -421,14 +425,14 @@ bool uic_key_new(UicService *s)
     int m = s->port.entropy ? s->port.entropy(s->port.user, mat, 96) : 0;
     if (m < 0) m = 0;
     m += snprintf((char *)mat + m, sizeof(mat) - m, "|%u|%u|%u|%s|", (unsigned)now(s), (unsigned)++s->key_n, (unsigned)s->rev, s->tok);
-    static const char X[] = "2345679acdef";
-    char key[UIC_TOKEN_LEN + 2];
-    int k = 0;
+    static const char X[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    char key[UIC_TOKEN_LEN + 2] = "trx_";
+    int k = 4;
     for (uint8_t round = 0; k < UIC_TOKEN_LEN; round++) {
         mat[m] = round;
         uint8_t h[32];
         uic_sha256(mat, (size_t)m + 1, h);
-        for (int i = 0; i < 32 && k < UIC_TOKEN_LEN; i++) if (h[i] < 252) key[k++] = X[h[i] % 12];      // 252 = 21 * 12: every digit is as likely
+        for (int i = 0; i < 32 && k < UIC_TOKEN_LEN; i++) if (h[i] < 248) key[k++] = X[h[i] % 62];      // 248 = 4 * 62: every character is as likely
     }
     key[UIC_TOKEN_LEN] = '\n';
     key[UIC_TOKEN_LEN + 1] = 0;

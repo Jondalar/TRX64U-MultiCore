@@ -206,9 +206,9 @@ static void t_token()
     CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, 0) == 401);       // before there is a key everything but the public routes is refused
     CHECK(!uic_token_ok(&S, "00000000000000000000000000000000"));   // T268 B8: no token yet, nothing is one
     std::string tok = new_key();
-    CHECK(tok.size() == 32);
+    CHECK(tok.size() == 40 && tok.compare(0, 4, "trx_") == 0);
     CHECK(E.log.size() == 1 && E.log[0] == "save" && E.file == tok + "\n");           // on the medium, plain text
-    CHECK(tok.find_first_not_of("2345679acdef") == std::string::npos);                // no look-alikes, and still the 32 hex characters every older core and script takes
+    CHECK(tok.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", 4) == std::string::npos);       // T360 D18: the form of an ordinary access token
     h = http("GET", "/v1/ui/hello", 0, &st);
     CHECK(has(h, "\"key\":true") && !has(h, tok.c_str()));              // hello says that there is one, never which
     // S15/S16: token as parameter, as bearer, as header; wrong digit refused
@@ -216,14 +216,15 @@ static void t_token()
     CHECK(uic_gate(&S, "GET", "/v1/ops", tok.c_str(), 0, 0) == 0);
     CHECK(uic_gate(&S, "GET", "/v1/ops", 0, tok.c_str(), 0) == 0);
     CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, tok.c_str()) == 0);
-    std::string bad = tok; bad[31] = bad[31] == '0' ? '1' : '0';
+    std::string bad = tok; bad[39] = bad[39] == '0' ? '1' : '0';
     CHECK(uic_gate(&S, "GET", "/v1/ops", bad.c_str(), 0, 0) == 401);
     CHECK(uic_gate(&S, "GET", "/v1/ops", (tok + "0").c_str(), 0, 0) == 401);     // longer
-    CHECK(uic_gate(&S, "GET", "/v1/ops", tok.substr(0, 31).c_str(), 0, 0) == 401);   // shorter
+    CHECK(uic_gate(&S, "GET", "/v1/ops", tok.substr(0, 39).c_str(), 0, 0) == 401);   // shorter
     CHECK(uic_gate(&S, "GET", "/v1/ops", "", 0, 0) == 401);
+    for (size_t i = 4; i < tok.size(); i++) if (isalpha((unsigned char)tok[i])) { std::string c = tok; c[i] ^= 0x20; CHECK(!uic_token_ok(&S, c.c_str())); break; }     // upper and lower case are different letters
     // T268 B8: token_ok (SvcNet::token_ok for a library's own socket) says the same as the gate
     CHECK(uic_token_ok(&S, tok.c_str()));
-    CHECK(!uic_token_ok(&S, bad.c_str()) && !uic_token_ok(&S, (tok + "0").c_str()) && !uic_token_ok(&S, tok.substr(0, 31).c_str()));
+    CHECK(!uic_token_ok(&S, bad.c_str()) && !uic_token_ok(&S, (tok + "0").c_str()) && !uic_token_ok(&S, tok.substr(0, 39).c_str()));
     CHECK(!uic_token_ok(&S, "") && !uic_token_ok(&S, 0) && !uic_token_ok(0, tok.c_str()));
     // S2: the public routes are exactly these; the table walk with no token
     const char *routes[][2] = { { "GET", "/" }, { "GET", "/v1/ui/hello" }, { "GET", "/v1/info" }, { "GET", "/v1/ops" }, { "POST", "/v1/ops/x" },
@@ -245,7 +246,7 @@ static void t_token()
     CHECK(!has(ack, tok.c_str()));
     // T360 D17: a new key ends the old one at once; it changes by nothing else
     std::string t2 = new_key();
-    CHECK(t2.size() == 32 && t2 != tok);
+    CHECK(t2.size() == 40 && t2 != tok);
     CHECK(uic_gate(&S, "GET", "/v1/ops", t2.c_str(), 0, 0) == 0 && uic_gate(&S, "GET", "/v1/ops", tok.c_str(), 0, 0) == 401);
     CHECK(!uic_key_new(&S));                                       // not from a network task
     fresh(true);                                                   // a restart
@@ -268,6 +269,14 @@ static void t_token()
     E.file = "0123456789abcdef0123456789abcdef\n"; E.have_file = true;
     E.t += 2500; ui_pass();
     CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, "0123456789abcdef0123456789abcdef") == 0);
+    CHECK(uic_gate(&S, "GET", "/v1/ops", 0, 0, "0123456789ABCDEF0123456789ABCDEF") == 401);
+    // what a key's file may hold: either form, then a blank, a line end or the end
+    {
+        const std::string P = "trx_MadeUpKeyForTheTestsNotARealOne01234", H = "0123456789abcdef0123456789abcdef";
+        auto len = [](const std::string &s) { return uic_key_len(s.c_str(), (int)s.size()); };
+        CHECK(len(P) == 40 && len(P + "\n") == 40 && len(P + "\r\n") == 40 && len(H) == 32 && len(H + "\r\n") == 32);
+        CHECK(len(P + "x") == 0 && len(P.substr(0, 39)) == 0 && len(P.substr(0, 39) + "-") == 0 && len("TRX_" + P.substr(4)) == 0 && len(H + "0") == 0 && len("") == 0);
+    }
     // the brake: ten different wrong keys in a row from one address, then 30 s in which the right one is refused too; another address goes on
     {
         const char *good = "0123456789abcdef0123456789abcdef", *A1 = "192.0.2.7", *A2 = "192.0.2.8";

@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 ENV, OUT, CAPS, REP = os.environ, os.path.abspath(sys.argv[1]), "24E40226", []
 OLD = "00112233445566778899aabbccddeeff"
-KEY = "2345679acdef2345679acdef2345679a"                  # the board's access key, made up; its file is put where the host stores it
+KEY = "trx_MadeUpKeyForTheTestsNotARealOne01234"                  # the board's access key, made up; its file is put where the host stores it
 START = r"start file \S+ read and deleted"
 
 

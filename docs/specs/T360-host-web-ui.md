@@ -415,21 +415,26 @@ The packed host application (T355) started on the board for the first time with 
 
 | Part | Built |
 |---|---|
-| Row | F8, tab Network, `Access key` (`settings.webkey`), in place of `Remove all web access`: the key in full in groups of four, or `none`; at 480p and 576p the value starts right of the row's name, so that it is not cut. RETURN asks, a held RETURN is no answer. The page has the same row with the button `New key` |
-| Key | 32 characters of `2345679acdef` (no 0/o, 1/l, 8/b), about 114 bits, made with SHA-256 from the timer jitter port the token used before, the old key, the clock and a counter. It also is 32 hex characters, so cores of SDK 0.9.0 take it; an old token stays valid. There is no hardware random source |
+| Row | F8, tab Network, `Access key` (`settings.webkey`), in place of `Remove all web access`: the key in full and in one piece (D18), or `none`; at 480p and 576p the value starts right of the row's name, and a key that is still too wide is set in the 14 px font or in the 8 px font of fixed width, in which every key fits (measured in six modes, below). RETURN asks, a held RETURN is no answer. The page has the same row with the button `New key` |
+| Key | `trx_` and 36 characters of `A-Z a-z 0-9` (D18; first built with 32 characters of `2345679acdef`), made with SHA-256 from the timer jitter port the token used before, the old key, the clock and a counter; a byte of 248 or more is thrown away, so every character is as likely. There is no hardware random source. A key of before (32 characters of `0-9a-f`) is taken by the same rule at every place (`uic_key_len`, `uic.h`): header, Bearer, `t=`, socket, file; upper and lower case are different, the comparison takes the same time. The page says `This is not an access key. It starts with trx_.` for any other text |
 | When it changes | Only by that action (`web_key_new`, `hostui.cc`). The file is written first, then the copy in memory: a write that fails keeps the old key and says so. After it all pages are dropped (`webnet_drop_pages`) and an answer still on its way for the old key is refused |
 | Place | `API_TOKEN` of the settings block, class `GUARD` (`setloc.h`): everybody lists and reads it (FTP, web page), only the host's own code writes, renames or deletes it (`FileManager::is_own_path`). A core reads it and never writes it |
 | Question | `POST /v1/ui/grant`, `grantask.h`, the core's `grant_tick`, the hand-over of a token made in a core and `file_remove` are deleted. `hello` says `key` instead of `grant` and `asks` |
 | Guessing | There was no brake. Now: ten different wrong keys in a row from one address, then 429 for 30 s for that address, the right key too; the same wrong key again (a page with an old key) does not count. A library's own socket (`token_ok`) has no brake |
 | Not told | The key is in no log line, not in the bug report, not in `hello`; the notes and questions of the row do not name it |
 
-**Limits:** whoever reaches the board's FTP reads the key (D17 asks for the file). A card or stick with the settings that is formatted or whose file is deleted on a PC ends the key. A core built with SDK 0.9.0 or older takes the key,
-but keeps its question and hides the file from FTP until it is built anew; on a board whose settings are on a card and that has no key, such a core can still make a token. A person who holds the key can still open the menu of a running core
+**Limits:** whoever reaches the board's FTP reads the key (D17 asks for the file). A card or stick with the settings that is formatted or whose file is deleted on a PC ends the key. A core built with SDK 0.9.0 does not know the form
+of D18: to it the board has no key. It keeps its question and hides the file from FTP until it is built anew, and a yes to that question on a board whose settings are on a card writes a key of the old form over the new one. No key travels in the
+hand-over page: `struct Handover` has no field for it and is unchanged. In Montserrat `I` and `l` look alike: the key is made to be copied (FTP, page), not to be read off the screen. A person who holds the key can still open the menu of a running core
 from the page (T377).
 
 **Proof:** units `uicore`, `test_webui`, `test_webnet`, `test_hostapi`, `test_webfile`, `test_cfgswap`, `test_hostpage`, core units handover, setloc, rest, webpage, webstate, power, tokenfile, `test_filemanager_remote`, diag `diag_uicover`: 0 failed. Main unit of the
 render bench: 4238 checks, 0 failed, with the row in all six picture modes. The scripts that took a token with the question (`emu_web.py`, `emu_host040.py`, `emu_t366_restart.py`, `uihost.py`, `tests/ui/emu.py`, `leak.py`, `sdk_measure.py`)
 use a key now; they were compiled, not run. The two pages in Safari against `mock_host.py` and `mock_core.py` (a stand-in for the board): too short, wrong letters, wrong key, right key typed with blanks, the row in F8, a board without a key.
+
+**Proof of D18 (2026-12-28):** `uicore` 219 checks, `test_webui`, `test_webnet`, `test_hostapi` (2717 checks), core units handover, setloc, rest, webpage, webstate, tokenfile: 0 failed; main unit of the render bench 4250 checks, 0 failed. A key of
+usual width is 384 px wide in 1080p, 720p, 1024x768, 800x600 and 576p (16 px font) and 334 px at 480p (14 px font); the widest key there can be (36 times `W`) is 603 px (14 px font) on the wide canvases and 320 px (8 px font) in 800x600, 576p and 480p: shown in full
+everywhere. The emulator scripts carry a made-up key of the new form; they were not run.
 
 **For the SDK repository:** `uicore/`, `coreapp/src/` (without `grantask.h`), `host-app/` (FileManager, its patches, PROVENANCE), `host/app/lib/`, `app/sdkpkg/`, `tests/coreapp/`, `tests/netshare/`, `tests/ui/emu.py` (it calls `tests/updater/fatwrite.py`
 and `fatread.py`, which that repository does not have).

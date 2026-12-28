@@ -716,6 +716,7 @@ Since base 4.0. It replaces api->trx->announce.
 Since base 4.1 (T268 B8).
 
 4.8.16.1 `bool token_ok(const char *t)` returns true when `t` is the access key of the board: the key every REST request and the UI socket carry (`t=`, `Authorization: Bearer`, `X-Trx-Token`). The person makes it in the host's F8, tab Network, row Access key (host 0.4.0, T360 D17); the host stores it, a core only reads it. It is the same for the host and every core.
+4.8.16.1a The key is `trx_` and 36 characters of `A-Z a-z 0-9` (T360 D18), 40 in all; a key made before that is 32 characters of `0-9a-f` and stays valid until the person makes a new one. A library that keeps the text of a client's key gives it at least 42 bytes and does not change its case.
 4.8.16.2 It returns false for any other text, for null, on a board that has no key yet, and in a build without the UI service. The comparison takes the same time for every wrong key of the key's length. The brake on guessing (ten different wrong keys from one address, 30 seconds of 429) is the REST server's: a socket of the library's own has none.
 4.8.16.3 It is for a socket of the library's own (the monitor of trx64u, TRX64-Ultimate U24 T2) that checks a client's token: once per connection, the answer kept for the connection. Nothing of it goes on an image's account.
 4.8.16.4 Any task may call it. A library that calls it writes `needs base >= 4.1`.

@@ -194,7 +194,7 @@ class Emu:
             seen = []
             for f in self.key_images():
                 with open(f, "rb") as h:
-                    seen += [k.decode() for k in re.findall(rb"(?<![0-9a-z])([2345679acdef]{32})\n", h.read())]
+                    seen += [k.decode() for k in re.findall(rb"(?<![0-9A-Za-z_])(trx_[A-Za-z0-9]{36})\n", h.read())]
             for k in dict.fromkeys(seen):
                 if self.http("GET", "/v1/ui/state", headers={"X-Trx-Token": k})[0] == 200:
                     self.tok = k
@@ -1029,7 +1029,7 @@ def main():
             pw.open(pg, 1440, "")
             until(lambda: pw.eval(pg, "!!document.querySelector('#keytext')"), 20)
             if pg == "A":
-                pw.fill(pg, "#keytext", "2" * 32)
+                pw.fill(pg, "#keytext", "trx_" + "2" * 36)
                 pw.press(pg, "Enter")
                 wrong = until(lambda: "not the key of this board" in pw.text(pg), 20)
                 row("a wrong key gets a clear message", bool(wrong), pw.text(pg)[:240].replace("\n", " | "))

@@ -31,7 +31,7 @@ os.makedirs(os.path.join(work, 'cors')); os.makedirs(os.path.join(work, 'profile
 shutil.copy(diag, os.path.join(work, 'cors', 'diag.cor'))
 subprocess.run([sys.executable, '-I', os.path.join(HERE, '..', '..', '..', 'tools', 'ue2emu_core.py'), 'profile', 'diag', diag, os.path.join(work, 'profiles')], check=True, stdout=subprocess.DEVNULL)
 shutil.copy(flash, os.path.join(work, 'flash.bin'))
-KEY = '2345679acdef2345679acdef2345679a'      # T360 D17: the board's access key, made up, in the file the host stores it in
+KEY = 'trx_MadeUpKeyForTheTestsNotARealOne01234'      # T360 D17: the board's access key, made up, in the file the host stores it in
 open(os.path.join(work, 'ui.token'), 'w').write(KEY + '\n')
 subprocess.run([sys.executable, '-I', os.path.join(HERE, '..', '..', 'updater', 'fatwrite.py'), 'put', os.path.join(work, 'flash.bin'), 'trx/ui.token', os.path.join(work, 'ui.token')], check=True, stdout=subprocess.DEVNULL)
 CTRL, HTTP = 16900 + os.getpid() % 500, 18600 + os.getpid() % 500

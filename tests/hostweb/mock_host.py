@@ -18,7 +18,7 @@ VER, FILES, CSP = build.web.served(build.HOST, build.web.sources(build.HOST))
 FILES = {n: (t, d) for n, t, d in FILES}
 REG = json.load(open(os.path.join(ROOT, "docs/host-web-ui/prototype/data/registry.json")))
 CORES = {c["name"]: c for c in REG["cores"]}
-TOKEN = "2345679acdef2345679acdef2345679a"              # the access key of the made-up board; MOCK_NOKEY=1: a board without one
+TOKEN = "trx_MadeUpKeyForTheTestsNotARealOne01234"              # the access key of the made-up board; MOCK_NOKEY=1: a board without one
 NOKEY = bool(os.environ.get("MOCK_NOKEY"))
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 lock = threading.RLock()
@@ -57,7 +57,7 @@ REGS0 = [{"name": "trx64-mc/registry", "url": "https://github.com/trx64-mc/regis
         {"name": "bob/retro-registry", "url": "https://github.com/bob/retro-registry", "official": False, "read": True, "why": ""}]
 REGS = [dict(g) for g in REGS0]
 SETI = {"settings.boot": (3, "Boot behaviour", "Menu"), "settings.hdmi": (3, "Picture", "Auto"), "settings.report": (5, "Bug report", ""), "settings.power_cycle": (5, "Power cycle", ""),
-        "settings.eth": (5, "Ethernet", ""), "settings.ftp": (1, "FTP service", ""), "settings.webkey": (5, "Access key", " ".join(TOKEN[i:i + 4] for i in range(0, 32, 4))), "settings.appslot": (4, "Application slot", "1.8 MB"),
+        "settings.eth": (5, "Ethernet", ""), "settings.ftp": (1, "FTP service", ""), "settings.webkey": (5, "Access key", TOKEN), "settings.appslot": (4, "Application slot", "1.8 MB"),
         "settings.format": (5, "Format flash drive", ""), "settings.showtest": (1, "Show test entries", ""), "settings.regadd": (5, "Add registry by URL", ""), "settings.ndadd": (5, "Add network drive", "")}
 st["showtest"] = False
 

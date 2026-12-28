@@ -27,7 +27,7 @@
 #define UIC_KEY_TRIES 10                  // so many different wrong keys in a row from one address, and it waits UIC_KEY_PAUSE_MS before the next one is looked at (uic_gate: 429)
 #define UIC_KEY_PAUSE_MS 30000
 #define UIC_KEY_ADDRS 8                   // so many addresses are remembered
-#define UIC_TOKEN_LEN 32                  // the access key: 32 lower case hex digits (uic_key_new uses the twelve of them that look like no other)
+#define UIC_TOKEN_LEN 40                  // the access key (T360 D18): "trx_" and 36 of A-Z a-z 0-9. A key of before, 32 lower case hex digits, stays valid until a new one is made (uic_key_len)
 
 // ---- what the target supplies ---------------------------------------------------------------------------------------------------------
 struct UicPort {
@@ -255,6 +255,7 @@ void uic_hold(UicService *s);
 // UI task: a new access key (T360 D17), on the action of a person at the board or on its page and on nothing else: the file first, then memory. False: the file could not be written and the old
 // key stays valid. The old one ends at once; the app lets the open sessions go. uic_key_text: the key there is now, false when there is none (UI task; for the F8 row, never for a log).
 bool uic_key_new(UicService *s);
+int uic_key_len(const char *b, int n);           // the length of the key at the start of a file's text (either form, then a blank, a line end or the end); 0: none
 bool uic_key_text(UicService *s, char out[UIC_TOKEN_LEN + 1]);
 // UI task: while true the service does not read the key's file (a flow that writes the flash must not have a file read in the middle of it); the poll goes on afterwards.
 // With file_poll no new read is asked for, but one the look just before asked for can still run.

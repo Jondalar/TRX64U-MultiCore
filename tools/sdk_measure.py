@@ -596,7 +596,7 @@ def free_port():
     return p
 
 
-OPS_KEY = "2345679acdef2345679acdef2345679a"      # the access key of the emulated board, made up
+OPS_KEY = "trx_MadeUpKeyForTheTestsNotARealOne01234"      # the access key of the emulated board, made up
 
 
 def put_key(flash, key):

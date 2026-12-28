@@ -16,7 +16,7 @@ static std::string rpc(RpcSession *s, const std::string &msg)
 
 
 // T268: a UI service with a token, as uiapp.cc makes it on the board (the token file read at the first pass of the UI task)
-static const char g_tok[] = "0123456789abcdef0123456789abcdef";
+static const char g_tok[] = "trx_MadeUpKeyForTheTestsNotARealOne01234";
 struct TokDom : UicDomain {
     const char *app() override { return "core"; }
     const char *keys_owner() override { return "menu"; }
