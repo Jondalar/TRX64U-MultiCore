@@ -254,7 +254,7 @@ Built and benched; what is left is a step on the board (Alex, 2026-10-28, transl
 | T374 | 3 | 🔨 | F5: the current firmware of Commodore and Gideon as a `.cor` (#508) | Built, units and emulator ok; open: registry branch, board | [T374](docs/specs/T374-makers-firmware-in-f5.md) |
 | T376 | 1 | 🔨 | A sector read that a USB stick calls incomplete is not taken for data (found while reading for #540, not its cause) | Built, units pass; open: board | [T376](docs/specs/T376-usb-short-answer.md) |
 | T377 | 2 | 🔨 | Every core has the web UI, in the design of the host's (#515) | Proven in the emulator with two cores 12-28; open: S1 on the board, merge (0.4.0) | [T377](docs/specs/T377-core-web-ui.md) |
-| T378 | 3 | 🔨 | Optional checksums for the ROMs in a core's description (#517) | IN PROGRESS 12-28, for 0.4.0 (Alex) | [T378](docs/specs/T378-rom-checksums.md) |
+| T378 | 3 | 🔨 | Optional checksums for the ROMs in a core's description (#517) | Built, tests and emulator green; open: board, the sha1 rows into the cores | [T378](docs/specs/T378-rom-checksums.md) |
 | T379 | 3 | 🔨 | A patch (.txp) in the registry: prkl with F5 (#531) | IN PROGRESS 12-28, for 0.4.0 (Alex); the author sees it before it goes live | [T379](docs/specs/T379-prkl-in-f5.md) |
 | T380 | 2 | 🔨 | C264: Frame follow (#426) | IN PROGRESS 12-28, for C264 0.6.0 (Alex) | [T380](docs/specs/T380-c264-frame-follow.md) |
 | T347 | 3 | ✅ | The boot menu holds 256 cores in menu.cfg, and F5 links a registry core that came by ZIP or FTP (#479) | DONE 12-22: board passed; #479 closed; release 0.3.7 | [T347](docs/specs/done/T347-menu-256-and-registry-link.md) |

@@ -42,7 +42,7 @@
 
 ## §4 Out
 
-Files with unknown names, found by their checksum: #517.
+Files with unknown names, found by their checksum: #517, built in [T378](T378-rom-checksums.md).
 
 ## §5 Built
 

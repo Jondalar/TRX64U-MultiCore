@@ -9,7 +9,7 @@ T374 (the makers' firmware in F5) and T358 part B (S7, S12, S13, S15: the MultiC
 with released large cores that state their ROM needs (vc20, c264, pet, amiga, amiga1200 .cor); they are only copied into made-up media. The ROM files are made up (right name and size, no content). The
 firmware rows come from a made-up kept list; their file is the maker's own, downloaded by the emulated board as a person's board does (--no-net-fw leaves that out), and removed with <out>/work.
 The page needs ssh to the builder (tests/hostweb/pwrig.py). Pictures <out>/<screen>-<step>.png, page pictures <out>/page-<step>.png, <out>/report.txt. Exit 0 = no FAIL."""
-import glob, hashlib, json, os, plistlib, shutil, struct, subprocess, sys, time, zlib
+import glob, hashlib, json, os, plistlib, re, shutil, struct, subprocess, sys, time, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -158,12 +158,35 @@ REAL = ("vc20", "c264", "pet", "amiga", "amiga1200")
 LONGK = "Kickstart 1.3 from the old A500 on the shelf, read out in 2019.rom"
 
 
+# T378: made-up dumps the cores' records list, under names nobody lists: (core, role's number or 255 for the ROM set, label, path in the collection, contents, name it gets)
+def body(n, x, head=b""):
+    return (head + bytes((i * 7 + x) & 255 for i in range(256)) * (n // 256))[:n]
+
+
+LISTED = (("vc20", 3, "901460-03", "drawer/no name.bin", body(4096, 1), "chargen-901460-03.bin"),
+          ("c264", 2, "318006-01", "drawer/eprom 7.bin", body(16384, 2), "basic-318006-01.bin"),
+          ("amiga", 255, "1.2 (33.180)", "drawer/boot chip", body(262144, 3, kick(33, 180)), "kick33-180.rom"))
+
+
+def with_sums(src, dst, core):
+    """The released .cor with record 11 (T378) added, as cor_pack.py writes it for a core whose desc.toml has the `sha1` lists."""
+    import cor_pack as CP
+    b = open(src, "rb").read()
+    rows = [(r, hashlib.sha1(d).digest(), l) for c, r, l, _, d, _ in LISTED if c == core]
+    rows += [(0, hashlib.sha1(b"nobody has it").digest(), "318004-05")] if core == "c264" else []        # S2: the KERNAL of the collection is not the one listed
+    if rows:
+        v = b"TRXS" + struct.pack("<II", 1, len(rows)) + b"".join(h + struct.pack("<I", r) + l.encode().ljust(24, b"\0") for r, h, l in sorted(rows))
+        m, _ = CP.parse(b)
+        b = CP.retag(b[:8] + struct.pack("<I", len(b) - 12 + 8 + len(v)) + b[12:] + CP.rec(CP.T_SUMS, v), m["version"], sums_size=len(v), sums_sha256=hashlib.sha256(v).hexdigest())
+    open(dst, "wb").write(b)
+
+
 def media():
     s = os.path.join(W, "stick")
     os.makedirs(s + "/cores")
     ents = []
     for n in REAL:
-        shutil.copy(os.path.join(CORS, n + ".cor"), s + "/cores/")
+        with_sums(os.path.join(CORS, n + ".cor"), s + "/cores/%s.cor" % n, n)
         os.makedirs(s + "/cores/%s/roms" % n)
         ents.append((n, "Core " + n))
     open(s + "/cores/vc20/vc20.cfg", "w").write("[settings]\nHome Directory=/Usb0/cores/vc20\n")
@@ -194,6 +217,10 @@ def media():
     fill(r + "/amiga/copy of kick31.rom", 524288, kick(40, 68))
     shutil.copy(r + "/amiga/kick31.rom", r + "/amiga/copy of kick31.rom")
     fill(r + "/readme.txt", 300)
+    os.makedirs(r + "/drawer")
+    for _, _, _, path, data, _ in LISTED:
+        open(os.path.join(r, path), "wb").write(data)
+    fill(r + "/mixed/basic.318006-01.bin", 16384)                                    # the right name, not the listed contents: the listed dump goes before it
     os.makedirs(s + "/empty folder")
     u0 = mkimg("u0", s, U0_SER, "256M")
     e = os.path.join(W, "sdsrc")
@@ -382,9 +409,18 @@ def f_roms(b, img):
     t = b.e.upto(["ROM files to the cores", "No ROM file"], 120)
     row(s + "S1 the list says what each core gets, before a copy", "ROM files to the cores?" in t, t[:900])
     b.pic("roms-list-1", True)
-    for i in (2, 3):
+    for i in range(2, 13):                                                  # every page, to the last ("15-21 of 56")
         b.e.keys("+")
-        b.pic("roms-list-%d" % i)
+        if i < 4:
+            b.pic("roms-list-%d" % i)
+        page = b.e.upto("ROM files to the cores", 10)
+        t += page
+        n = re.search(r"-(\d+) of (\d+)", page)
+        if not n or n.group(1) == n.group(2):
+            b.pic("roms-list-last")
+            break
+    for core, _, label, path, _, name in LISTED:                              # the pages of the list together
+        row(b.scr + "p T378 S1 the list names the listed dump %s of %s with its label" % (path, core), name in t and label in t and os.path.dirname(path) in t, "%s, %s" % (name, label))
     b.e.key("return", 0)
     b.e.upto("Copying", 20)
     b.pic("roms-bar")
@@ -934,6 +970,11 @@ def main():
                 b = Board(fn.__name__, scr, f, ["--sd", o["sd"], "--usb", o["u0"], "--usb", o["u1"]], page)
                 fn(b, o["u0"]) if fn is f_roms else fn(b)
                 b.end()
+                if fn is f_roms:
+                    im2 = tree(o["u0"])
+                    for core, _, _, path, data, name in LISTED:
+                        row("%sp T378 S1 %s lies in the folder of %s as %s" % (scr, path, core, name), im2.get("/cores/%s/roms/%s" % (core, name)) == hashlib.sha256(data).hexdigest(), "")
+                    row("%sp T378 S2 the KERNAL that is not the listed one is taken as before" % scr, "/cores/c264/roms/kernal-318004-05.bin" in im2, "")
                 if getattr(b, "dropped", False):
                     row("T373 S7 ... and the page's folder is gone", not [k for k in tree(o["sd"]) if "rom-drop" in k], "")
             return run
