@@ -76,7 +76,7 @@ When a core runs, the host is away: the page says so, names the core and links t
 Send the token as `Authorization: Bearer <token>` or `X-Trx-Token`. Without it the answer is `401` with a text that says how to get one; a request that a page of another site sent
 (`Origin` other than `Host`, or `Sec-Fetch-Site: cross-site`) is `403`, with or without a token. The host answers to its address, to a name without a dot and to names that end in
 `.local`, `.lan`, `.home`, `.internal`, `.home.arpa` or `.fritz.box`; any other name in `Host` is `403` (a page of the internet can give the board's address a name of its own).
-If you gave the board a name in a domain of your own, use the address. A running core answers by the same rules (from this version on; before, a core did not look at these headers).
+If you gave the board a name in a domain of your own, use the address. A running core answers by the same rules when it was built with the SDK of host 0.4.0 or later; an older core does not look at these headers.
 A `Network Password` that the stock firmware left in the board's settings is asked by a running core as `X-Password` for its routes, but not for its page and `/v1/ui/`: there the token is the lock.
 
 16.3.1b Asking for the token: `POST /v1/ui/grant` with `{"secret":"<8 to 32 letters or digits of your own>"}`. The board shows `Allow web access?` with a four digit code; the answer
