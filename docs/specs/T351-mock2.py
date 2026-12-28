@@ -43,25 +43,25 @@ def bar5(s):                            # the bar with two lines more above and 
     for x in range(3,38): s.cell(x,4,[0]*6+[255]*2,BL); s.cell(x,6,[255]*2+[0]*6,BL)
 def logo(s,v):
     if v=='A':
-        s.big(44,4,WH,8,4,3); bar5(s); s.t(13,5,"MultiCore 0.4.0",BL,True)
+        s.big(48,4,WH,8,4,3); bar5(s); s.t(13,5,"MultiCore 0.4.0",BL,True)
     elif v=='B':
         s.big(24,12,WH,4,4,4); s.fill(19,38,2,BL)
         s.fill(19,38,2,BL); s.fill(19,38,3,BL); s.tall(20,2,"M U L T I C O R E",BL); s.t(19,4,"The multi-core host",MD)
     else:
-        s.big(44,4,WH,8,4,4); bar5(s); s.t(4,5,"MULTICORE",BL,True); s.t(38-16,5,"Installer 0.4.0",BL,True)
+        s.big(48,4,WH,8,4,4); bar5(s); s.t(4,5,"MULTICORE",BL,True); s.t(38-16,5,"Installer 0.4.0",BL,True)
 def frame(s,step,name,frac,v='A',warn=False):
     logo(s,v)
     s.t(3,8,name,YE if warn else WH)
     if step: s.r(8,"Step %d / 9"%step,CY)
-    X0,X1,Y=24,303,76
+    X0,X1,Y=24,303,80
     for x in range(X0-1,X1+2): s.d[x,Y-1]=s.d[x,Y+8]=P[GY]
     for y in range(Y-1,Y+9): s.d[X0-2,y]=s.d[X1+2,y]=P[GY]
-    w=int(280*frac)
+    w=int(280*frac); e=min(280,(w+15)//8*8)
     for x in range(w):
         for y in range(8): s.d[X0+x,Y+y]=P[GR]
-    for x in range(w,min(280,w+8)):
+    for x in range(w,e):
         for y in range(8):
-            if (x//2+y//2)%2: s.d[X0+x,Y+y]=P[MD]
+            if (x//2+y//2)%2: s.d[X0+x,Y+y]=P[GR]
 def foot(s,txt): s.t(3,24,txt,MD)
 def ans(s,y,items,sel):
     for i,(a,b) in enumerate(items):
@@ -125,3 +125,47 @@ def sheet(ims,cols,fn,caps):
     k.save(OUT+'/'+fn)
 sheet([p1('A'),p1('B'),p1('C')],3,'logos.png',["A","B","C"])
 sheet([p1(),p2(),p3(),p4(),p5(),p6(),p7(),p8(),p9()],3,'steps.png',["Schritt %d"%i for i in range(1,10)])
+
+# the same nine pages as a Petmate workspace, with our own characters as its font (typing works as with the C64's lower case set)
+import json
+def petmate(pages,names,fn):
+    bits=[[0]*8 for _ in range(256)]
+    def put(c,g): bits[c]=list(g); bits[c+128]=[b^255 for b in g]
+    for c in range(32,64): put(c,FONT[c*8:c*8+8])
+    for c in range(65,91): put(c,FONT[c*8:c*8+8]); put(c-64,FONT[(c+32)*8:(c+32)*8+8])
+    for c,a in ((0,64),(27,91),(29,93),(0x64,95)): put(c,FONT[a*8:a*8+8])
+    put(0x7A,CHK)
+    code={}
+    for c in list(range(32,64))+list(range(0,32))+list(range(64,256)):
+        if any(bits[c]) or c==32: code.setdefault(tuple(bits[c]),c)
+    free=[c for c in list(range(0x5B,0x64))+list(range(0x65,0x7A))+list(range(0x7B,0x80))+list(range(0xDB,0xE4))+list(range(0xE5,0xFA))+list(range(0xFB,0x100))]
+    fbs=[]
+    for m,name in zip(pages,names):
+        fb=[]
+        for y in range(25):
+            row=[]
+            for x in range(40):
+                g=[];col=set()
+                for j in range(8):
+                    b=0
+                    for i in range(8):
+                        v=m.d[x*8+i,y*8+j]; b=b*2+(v!=(0,0,0))
+                        if v!=(0,0,0): col.add(v)
+                    g.append(b)
+                assert len(col)<2,(name,x,y)
+                g=tuple(g)
+                if g not in code: code[g]=free.pop(0); bits[code[g]]=list(g)
+                row.append({"code":code[g],"color":P.index(col.pop()) if col else GY})
+            fb.append(row)
+        fbs.append({"width":40,"height":25,"backgroundColor":0,"borderColor":0,"charset":"custom_1","name":name,"framebuf":fb})
+    flat=[b for g in bits for b in g]
+    for m,f in zip(pages,fbs):                                  # read back: the workspace gives the same picture
+        for y in range(200):
+            for x in range(320):
+                c=f["framebuf"][y//8][x//8]; on=flat[c["code"]*8+y%8]>>(7-x%8)&1
+                assert (P[c["color"]] if on else (0,0,0))==m.d[x,y]
+    order=ORDER
+    json.dump({"version":2,"screens":list(range(len(fbs))),"framebufs":fbs,"customFonts":{"custom_1":{"name":"MC-Installer","font":{"bits":flat,"charOrder":order}}}},open(fn,"w"))
+    print(len(free),"codes free",sorted(set(order))==list(range(256)))
+ORDER=list(range(256))
+petmate([p1(),p2(),p3(),p4(),p5(),p6(),p7(),p8(),p9()],["1_where_to_install","2_settings","3_power_on","4_cores","5_ready","6_saving","7_copying","8_flash","9_installed"],OUT+"/T351-installer-2.petmate")
