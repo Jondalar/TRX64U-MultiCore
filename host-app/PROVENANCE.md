@@ -173,8 +173,8 @@ Own code (this repo's licence): `host/app/` (the host core's libraries and TOML 
 | `software/network/config/arch/sys_arch.h` | `software/network/config/arch/sys_arch.h` | 327f6b96b573 |
 | `software/network/config/lwipopts.h` | `software/network/config/lwipopts.h` | ecab05ea065a (MODIFIED: T352 step 2: TCP_WND 10 x TCP_MSS (14,600 bytes, was 7,300) for the network drives) |
 | `software/network/ftp_format.h` | `software/network/ftp_format.h` | c69933484e35 |
-| `software/network/ftpd.cc` | `software/network/ftpd.cc` | 8e0f89403569 (MODIFIED: T358 review: a listing that is not complete ends with 451, not 226, and MKD and RMD in a folder that the board moves with 450; T352 F4: an upload to a network drive whose last block was lost does not get 226; T367: a file that something else on the machine writes is refused) |
-| `software/network/ftpd.h` | `software/network/ftpd.h` | 602147c467ae |
+| `software/network/ftpd.cc` | `software/network/ftpd.cc` | b1b024adfe90 (MODIFIED: T358 review: a listing that is not complete ends with 451, not 226, and MKD and RMD in a folder that the board moves with 450; T352 F4: an upload to a network drive whose last block was lost does not get 226; T367: a file that something else on the machine writes is refused) |
+| `software/network/ftpd.h` | `software/network/ftpd.h` | e5ba7a553a6b |
 | `software/network/network_config.cc` | `software/network/network_config.cc` | e1ac25766119 |
 | `software/network/network_config.h` | `software/network/network_config.h` | 8c2d99f46d15 |
 | `software/network/sntp_time.cc` | `software/network/sntp_time.cc` | bb15d6d597f4 |

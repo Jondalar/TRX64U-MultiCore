@@ -54,6 +54,7 @@ static int64_t g_write_fail_after;      // bytes taken, then vfs_write returns -
 static int64_t g_medium_room;           // bytes the medium takes over all, then vfs_write returns a short count; -1 = unlimited
 static bool g_sync_fail, g_close_fail, g_truncate_fail, g_seek_fail, g_stat_fail, g_open_fail;
 static std::string g_ops;               // t: truncate, s: sync, w: write, in the order they came
+static std::string g_folder;            // a folder of this name is there: it cannot be opened as a file
 static std::string g_elsewhere;         // the host's copy: a file something else on the machine has open for writing
 static int64_t g_written_total;
 
@@ -72,7 +73,7 @@ vfs_file_t *vfs_open(vfs_t *fs, const char *name, const char *flags)
         return NULL;                    // the real one: one open file per session
     }
     std::string n = name;
-    if (g_open_fail || (flags[0] == 'r' && !g_fs.count(n))) {
+    if (g_open_fail || n == g_folder || (flags[0] == 'r' && !g_fs.count(n))) {
         return NULL;
     }
     if (flags[0] == 'w') {
@@ -211,6 +212,12 @@ vfs_dirent_t *vfs_readdir(vfs_dir_t *) { return NULL; }
 int vfs_stat_dirent(vfs_dirent_t *, vfs_stat_t *) { return -1; }
 int vfs_stat(vfs_t *, const char *name, vfs_stat_t *st)
 {
+    if (!g_stat_fail && !g_folder.empty() && g_folder == name) {
+        memset(st, 0, sizeof(*st));
+        st->st_mode = 1;
+        snprintf(st->name, sizeof(st->name), "%s", name);
+        return 0;
+    }
     auto it = g_fs.find(name);
     if (g_stat_fail || it == g_fs.end()) {
         return -1;
@@ -648,6 +655,11 @@ int main()
         g_open_fail = true;
         r = run(sess({ "PASV", "APPE f" }), { up(nw) });
         CHECK(code(r) == "452" && g_fs["f"].data == old, "APPE with a failing open: %s size %zu", last_line(r).c_str(), g_fs["f"].data.size());
+        reset();
+        g_folder = "update_1.2.1";                     // #540: the core's folder has the name of the upload
+        r = run(sess({ "PASV", "STOR update_1.2.1" }), { up(nw) });
+        CHECK(last_line(r).compare(0, 32, "553 update_1.2.1 is a folder: a ") == 0 && !g_fs.count("update_1.2.1"), "STOR onto a folder: %s", last_line(r).c_str());
+        g_folder.clear();
         reset();
         g_fs["f"].data = old;
         DataScript d = up(nw);

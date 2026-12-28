@@ -1,6 +1,6 @@
 # T376 — A sector read that a USB stick calls incomplete is not taken for data
 
-**Status:** BUILT (2026-12-28), units pass; open: board. **It is not the fix of #540** (§1).
+**Status:** BUILT (2026-12-28), units pass, board PASS (Alex, 2026-12-28); D3 (the FTP answer) built, unit passes. **It is not the fix of #540** (§1).
 **Repo:** TRX64U-MultiCore, `vendor/gideon/software/io/usb` and its copy `host-app/software/io/usb`; the same files in trx64-mc/sdk-foundation (cores).
 **Number:** T376 (registry: the table in `TODO.md`).
 **Origin:** #540 (M4RCCR4FT, 2026-12-28, host 0.3.10): after an FTP upload into `/USB0/cores` only the uploaded file was left in the folder. Alex, 2026-12-28,
@@ -30,7 +30,8 @@ a fault found by reading on the way; the change stays as a safeguard.
 | S1 | P2 | A folder grows upload by upload on FAT32 and exFAT (six combinations of format and cluster size, 3,300 files): nothing is lost | `test_fatdirgrow.cc` | pass |
 | S2 | P2 | The folder's sector reads as zeros with success until it is written: 1 of 41 entries is left (the picture of #540) | `test_fatdirgrow.cc` | reproduced |
 | S3 | P1 | A phase error and missing bytes are no data, a late status is not this command's; zero sectors are data; sticks whose residue, tag or write status means nothing go on working | `test_usbbot.cc` | pass |
-| S4 | P1 | Sticks in daily use work as before (mount, listing, upload, core start) | board | open |
+| S4 | P1 | Sticks in daily use work as before (mount, listing, upload, core start) | board | PASS (Alex, 2026-12-28) |
+| S5 | #540 | An FTP upload whose name is that of a folder gets `553 <name> is a folder`, not 452 | `test_ftpresume.cc` | PASS |
 
 ## §3 Decision
 
@@ -39,6 +40,10 @@ a fault found by reading on the way; the change stays as a safeguard.
 - **D2** (after the review, 2026-12-28) **A stick that works today goes on working.** Some answer with a residue or a tag that means nothing. The residue is ignored once READ CAPACITY (always
   exactly 8 bytes, before the first sector) or a read shows that the "missing" bytes were there. A stick that is always one tag behind is found out by one wait. A write that comes back
   short with status 0 in all three tries counts, as it did before: the damage of P2 comes from reads.
+
+- **D3** (Alex, 2026-12-28, "yes please", asked whether the FTP answer goes into 0.4.0) The second log of #540 shows `STOR update_1.2.1` answered with 452: `cores/update_1.2.1/` is the core folder of
+  `update_1.2.1.cor`, a file cannot have the same name. The server now asks after a failed upload whether a folder of that name is there and answers 553 with that reason. A good upload is asked nothing.
+  Files: `ftpd.{cc,h}` in vendor/gideon (patch 0012) and host-app.
 
 ## §4 Out
 

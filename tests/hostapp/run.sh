@@ -331,7 +331,7 @@ txp_control txp_ack_not_saved host_core_txp.cc 's|return ack_save() ? HCR_OK : H
 txp_control txp_ack_on_no host_core_txp.cc 's|if (!yes \|\| r < 0) {|if (r < 0) {|'
 # D7: the bitstream's SHA-256 is stored with the entry when the firmware is added; D12: deleting the file takes it out of the default of every core
 txp_control txp_hash_not_stored host_core_flow_fileops.cc 's|return add_entry(e, name, path, sha, size, 0, "firmware", old_name);|return add_entry(e, name, path, "", size, 0, "firmware", old_name);|'
-txp_control txp_delete_keeps_default host_core_flow_fileops.cc 's|hc_entry_defcfg(k, "");|(void)k;|'
+txp_control txp_delete_keeps_default host_core_txp.cc 's|hc_entry_defcfg(k, "");|(void)k;|'
 
 # T192 D23: the gate. hostui.cc changes no state outside host_core, acts on no key itself and carries no hand-written legend; what is not cut is the ledger.
 t_check_host_cut() {
