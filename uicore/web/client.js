@@ -1,4 +1,4 @@
-// The page's client of the host (T360 C): hello, the grant with a code on the board, the token kept in the browser, requests, uploads with progress and the WebSocket
+// The page's client of the board, the host's and a core's alike (T360 C, T377; APP is written in by build.py: 'host' or 'core'): hello, the grant with a code on the board, the token kept in the browser, requests, uploads with progress and the WebSocket
 // of the UI service with its reconnect. No DOM here; app.js is the view. States of `net.conn`: connecting, online, offline (nothing answers), away (a core runs: the host
 // is not there, hello is answered by the core's own application or not at all after a start was ordered).
 const KEY = 'trx64-web-token', SECRET = 'trx64-web-secret'
@@ -17,7 +17,7 @@ function setConn(c) {
   if (net.conn === c) return
   const was = net.conn
   net.conn = c
-  if (c === 'offline' || c === 'away') closeWs()                      // a board that was switched off never closed its socket: the page opens a new one when it is back
+  if (c === 'offline' || c === 'away') { closeWs(); inflight.forEach(x => x.abort()) }                      // a board that was switched off never closed its socket: the page opens a new one when it is back
   emit('conn', { was, now: c })
 }
 
@@ -25,9 +25,11 @@ function setConn(c) {
 // refuses (its slots are taken for a moment: an empty 503, sent before the request is looked at) is tried again once after a short wait. A request that got no answer at all is repeated only
 // when doing it twice is the same as doing it once: a read, or an intent of ONCE_MORE; a key, a step or a toggle may have been done, so it is not sent again.
 const ONCE_MORE = ['select', 'open', 'set', 'text', 'answer']
-let running = 0
+// A request the board took and never answered (it changed its program in the middle) would hold the queue for minutes: hello does not wait behind one older than 3 s, and what still waits is given up with the board.
+let running = 0, since = 0
+const inflight = new Set()
 const waiting = []
-const slot = () => new Promise(go => { const run = () => { running++; go() }; running < 1 ? run() : waiting.push(run) })
+const slot = () => new Promise(go => { const run = () => { running++; since = Date.now(); go() }; running < 1 ? run() : waiting.push(run) })
 export async function queued(fn) {
   await slot()
   try { return await fn() } finally { running--; const next = waiting.shift(); if (next) next() }
@@ -44,11 +46,11 @@ export async function call(method, path, body) {
   let r, t
   for (let i = 0; ; i++) {
     try {
-      ;[r, t] = await queued(async () => { const x = await fetch(path, { method, headers: h, body }); return [x, await x.text()] })
+      ;[r, t] = await queued(async () => { const c = new AbortController(); inflight.add(c); try { const x = await fetch(path, { method, headers: h, body, signal: c.signal }); return [x, await x.text()] } finally { inflight.delete(c) } })
       if (r.status !== 503 || t || i) break
       await sleep(400)
     } catch (e) {
-      if (i || !again) { probeSoon(); throw { status: 0, why: 'The host does not answer.' } }
+      if (i || !again) { probeSoon(); throw { status: 0, why: `The ${APP} does not answer.` } }
       await sleep(400)
     }
   }
@@ -123,7 +125,9 @@ export function revoke() { forget() }
 
 // ---- hello and the grant ----------------------------------------------------------------------------------------
 async function hello() {
-  return queued(async () => (await fetch('/v1/ui/hello', { cache: 'no-store' })).json())
+  const ask = async () => { const c = new AbortController(), t = setTimeout(() => c.abort(), Date.now() < changing ? 2500 : 6000); try { const r = await fetch('/v1/ui/hello', { cache: 'no-store', signal: c.signal }); return r.ok ? await r.json() : null } finally { clearTimeout(t) } }
+  while (running && Date.now() - since < 3000) await sleep(100)
+  return ask()        // a core that still starts refuses: as good as no answer
 }
 let probeTimer, misses = 0
 export function probeSoon(ms = 1500) {
@@ -142,13 +146,21 @@ export async function probe() {
   } else {
     misses = 0
     net.hello = h
-    if (h.app && h.app !== 'host') { setConn('away') }
+    if (h.app && h.app !== APP) { otherPage(h); setConn('away') }
     else if (net.conn === 'away' && net.starting === 'sent') { net.starting = 'left' ; setConn('away') }
     else { net.starting = ''; setConn('online'); if (was === 'away' || was === 'offline') reopen() }
     if (was !== net.conn || !net.token) emit('hello', h)
   }
-  if (net.conn !== 'online') probeSoon(2500)
+  if (net.conn !== 'online' || !h) probeSoon(h ? 2500 : 1500)       // one miss is asked again too: with the second the board counts as gone
   return net.conn
+}
+// The board has changed between the host and a core (T377): the page of the other one is at the same address, so this page loads itself again. A core built before it had a page says nothing of one
+// (`page` is missing in its hello): then this page stays and says so. At most once in ten seconds, should the other page not be there after all.
+function otherPage(h) {
+  if (!h.page && h.app !== 'host') return
+  let last = 0
+  try { last = +sessionStorage.getItem('trx64-web-other') || 0; if (Date.now() - last > 10000) sessionStorage.setItem('trx64-web-other', Date.now()) } catch (e) {}
+  if (Date.now() - last > 10000) location.reload()
 }
 export const starting = name => { net.starting = 'sent'; net.startName = name; probeSoon(2000) }
 
@@ -165,7 +177,7 @@ export async function requestAccess() {
   try {
     for (;;) {
       let r, j = {}
-      try { ;[r, j] = await queued(async () => { const x = await fetch('/v1/ui/grant', { method: 'POST', body: JSON.stringify({ secret }), headers: { 'Content-Type': 'application/json' } }); return [x, await x.json()] }) } catch (e) { net.grant = { state: 'failed', why: 'The host does not answer.' }; break }
+      try { ;[r, j] = await queued(async () => { const x = await fetch('/v1/ui/grant', { method: 'POST', body: JSON.stringify({ secret }), headers: { 'Content-Type': 'application/json' } }); return [x, await x.json()] }) } catch (e) { net.grant = { state: 'failed', why: `The ${APP} does not answer.` }; break }
       if (r.status === 200 && j.token) { net.token = j.token; store.set(KEY, j.token); store.del(SECRET); net.grant = { state: 'granted' }; break }
       if (r.status === 202) net.grant = { state: 'waiting', code: j.code || '' }
       else if (r.status === 403) { store.del(SECRET); net.grant = { state: 'denied' }; break }
@@ -183,17 +195,22 @@ export async function requestAccess() {
 let ws, wsTimer, wsDelay = 1000, heard = 0
 // A board that is switched off says nothing: every 10 s without a word the page asks on the socket it has (no connection of its own), and a socket that stays silent is given up.
 setInterval(() => {
-  const quiet = Date.now() - heard
-  if (!ws || ws.readyState !== 1 || quiet < 10000) return
-  if (quiet > 25000) { closeWs(); probe().then(reopen) } else ws.send('{"t":"sub","push":"snap"}')
-}, 5000)
+  const held = running && !uploading.size ? Date.now() - since : 0
+  if (held > 10000 && Date.now() - looked > 5000) { looked = Date.now(); if (held > 60000) inflight.forEach(x => x.abort()); probe() }
+  const quiet = Date.now() - heard, soon = Date.now() < changing
+  if (!ws || ws.readyState !== 1 || quiet < (soon ? 2000 : 10000) || Date.now() - asked < (soon ? 1000 : 5000)) return
+  if (quiet > (soon ? 6000 : 25000)) { closeWs(); probe().then(reopen) } else { asked = Date.now(); ws.send('{"t":"sub","push":"snap"}') }
+}, 1000)
+// The board is about to change its program (Return to host menu, Restart Core): for a while its silence is noticed after seconds.
+let changing = 0, asked = 0, looked = 0
+export const expectChange = () => { changing = Date.now() + 45000 }
 function closeWs() { clearTimeout(wsTimer); if (ws) { const w = ws; ws = null; w.onclose = null; w.close() } }
 // The socket again after a break. A read goes first: the board may have forgotten this browser meanwhile (web access removed), which a refused socket does not say and a refused read does (401).
 let opening = false
 async function reopen() {
   if (opening || ws || !net.token || net.taken || net.conn !== 'online') return
   opening = true
-  try { await get('/v1/web/fs/volumes'); openWs() } catch (e) { if (e.status > 0) openWs() } finally { opening = false }
+  try { await get(APP === 'host' ? '/v1/web/fs/volumes' : '/v1/ui/state'); openWs() } catch (e) { if (e.status > 0) openWs() } finally { opening = false }
 }
 export function openWs() {
   if (ws || !net.token || net.taken || net.conn !== 'online') return  // not online: the probe goes on and opens it when the board is back

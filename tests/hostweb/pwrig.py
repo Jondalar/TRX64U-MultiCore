@@ -1,7 +1,8 @@
 """T360 D13: the page's browser (Playwright, in a throwaway container on the builder) driven from this Mac one call at a time, so that ONE page session stays open and is clicked.
 The host (the mock, or ue2emu's network) is reached by the browser through an ssh reverse tunnel, the driver's control port by a forward tunnel; nothing is installed, the container is
-removed with --rm: PW(port).stop() ends it.   pw = PW(<port of the host on this Mac>); pw.open("A", 1440, token); pw.click("A", "button[data-a=bnewcfg]"); png = pw.shot("A")."""
-import base64, json, os, random, socket, subprocess, time, urllib.request
+removed with --rm: PW(port).stop() ends it.   pw = PW(<port of the host on this Mac>); pw.open("A", 1440, token); pw.click("A", "button[data-a=bnewcfg]"); png = pw.shot("A").
+It uses ssh, so it refuses to start without HOSTWEB_SSH=1 in the environment (T377)."""
+import base64, json, os, random, socket, subprocess, sys, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -16,6 +17,9 @@ def free_port():
 
 class PW:
     def __init__(self, host_port, builder_ctl=None):
+        if os.environ.get("HOSTWEB_SSH") != "1":
+            sys.exit("pwrig.py: this browser runs on the builder and is reached over ssh, so it starts only when a person asks for it: HOSTWEB_SSH=1. Without it: python3 tests/hostweb/mock_host.py 8377 "
+                     "and open http://127.0.0.1:8377/ in a browser of this machine.")
         self.host_port = host_port
         self.cport = free_port()
         self.bport = builder_ctl or random.randint(20000, 29000)

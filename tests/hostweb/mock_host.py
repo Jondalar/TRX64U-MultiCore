@@ -14,7 +14,7 @@ WEB = os.path.join(ROOT, "host", "web")
 sys.path.insert(0, WEB)
 import build  # noqa: E402
 
-VER, FILES, CSP = build.served(build.sources())
+VER, FILES, CSP = build.web.served(build.HOST, build.web.sources(build.HOST))
 FILES = {n: (t, d) for n, t, d in FILES}
 REG = json.load(open(os.path.join(ROOT, "docs/host-web-ui/prototype/data/registry.json")))
 CORES = {c["name"]: c for c in REG["cores"]}
