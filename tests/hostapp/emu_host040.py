@@ -869,6 +869,9 @@ def f_ask(scr, page, fl0):
     open(m, "w").write("countdown=0\ndirect=0\ndefault=0\n" + "".join("core=/SD/cores/%s.cor|Core %s|||0|0\n" % (n, n) for n in ("vc20", "pet")) + "end=1\n")
     sh(FAT + ["put", old, "trx/menu.cfg", m])
     sh(FAT + ["put", old, "boot.cfg", m])
+    k = os.path.join(W, scr + "-ask.token")                          # T360 D17: a made-up access key, for the script's own requests
+    open(k, "w").write("trx_MadeUpKeyForTheTestsNotARealOne01234\n")
+    sh(FAT + ["put", old, "trx/ui.token", k])
     if "--old" in OPT:
         shutil.copy(OPT["--old"], os.path.join(W, "old.elf"))
         Emu.FW = "old.elf"

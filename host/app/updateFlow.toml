@@ -9,7 +9,7 @@ title = "What is new"
 text = [
   "The host was updated to 0.4.0.",
   "",
-  "The host has a web page now: open the address of the board in a browser and allow it here.",
+  "The host has a web page now: open the address of the board in a browser. It asks for the access key: F8, Network.",
   "F5 offers the firmware of Commodore and Gideon.",
   "SHIFT R in the boot menu checks all cores that are not ready.",
   "F8 can import ROMs from a folder and move the MultiCore folder.",
