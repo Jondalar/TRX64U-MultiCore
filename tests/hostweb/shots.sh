@@ -3,6 +3,7 @@
 # reached through an ssh reverse tunnel; nothing is installed on the builder or here, the container is removed with --rm and the image with `docker rmi`.
 #   tests/hostweb/shots.sh <port of the server on this Mac> <out dir>
 set -euo pipefail
+[ "${HOSTWEB_SSH:-}" = 1 ] || { echo "shots.sh: this browser runs on the builder and is reached over ssh, so it starts only when a person asks for it: HOSTWEB_SSH=1" >&2; exit 2; }
 port="${1:?port of the server on this Mac}"; out="${2:?out dir}"
 here="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$out"

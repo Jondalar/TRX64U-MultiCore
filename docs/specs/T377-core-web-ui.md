@@ -31,6 +31,9 @@ Nothing decided.
 
 ## §5 Building
 - The state of the service carries what the page needs beside T192: the areas and the places of Reset, Restart Core and Return to host menu (also while the menu is closed), the choices of a setting, the search overlay.
-  Rows of a picker take `select` and `activate`. The page is 17,112 bytes packed and goes out in blocks from the image, no buffer holds it.
+  Rows of a picker take `select` and `activate`. The page is 17,294 bytes packed and goes out in blocks from the image, no buffer holds it.
 - Run (2026-12-28, on the Mac): `tests/coreapp` units webpage, rest, restoff, power, tokenfile, corelib, descrec: 0 failed; `tools/test_descrec.py` ok.
-- **Open:** every scenario of §2 (emulator with two cores, pictures at 390 and 1440 px, image size and symbols), the full test suites, a RISC-V build.
+- Review by reading (2026-12-28): `"more"` of a tab with too many rows was written inside the row list (no JSON any more), and choices could take the room of the rows after them: repaired, unit `webstate`.
+- Looked at in Safari with `tests/coreapp/mock_core.py` and `tests/hostweb/mock_host.py` at 1440 and 390 px: no sideways scrolling in any area of either page. Repaired: a long file name squeezed the slot's name to
+  one letter a line; the machine's panel stood before the rows on a phone. `pwrig.py` and `shots.sh` refuse to use ssh unless `HOSTWEB_SSH=1`.
+- **Open:** S1 to S4 in the emulator, S5 (image size and symbols), the full test suites, the RISC-V build.
