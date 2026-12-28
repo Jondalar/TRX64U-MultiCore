@@ -1,4 +1,4 @@
-# T376 — A USB stick's short or shifted answer is never taken for data
+# T376 — A sector read that a USB stick calls incomplete is not taken for data
 
 **Status:** BUILT (2026-12-28), units pass; open: board, and the reporter's answers.
 **Repo:** TRX64U-MultiCore, `vendor/gideon/software/io/usb` and its copy `host-app/software/io/usb`; the same files in trx64-mc/sdk-foundation (cores).
@@ -25,22 +25,24 @@ itself is ruled out by S1, the changes of the FTP server since 0.3.6 by reading.
 
 | # | Solves | Scenario | Test | Result |
 |---|---|---|---|---|
-| S1 | P2 | A folder grows upload by upload on FAT32 and exFAT (six cluster sizes, 3,300 files): nothing is lost | `test_fatdirgrow.cc` | pass |
-| S2 | P2 | One read of the folder's sector gives zeros and success: 1 of 41 entries is left (the picture of #540) | `test_fatdirgrow.cc` | reproduced |
-| S3 | P1 | Phase error, missing bytes, the status of an earlier command are no data; zero sectors are data; a stick whose residue means nothing goes on working | `test_usbbot.cc` | pass |
+| S1 | P2 | A folder grows upload by upload on FAT32 and exFAT (six combinations of format and cluster size, 3,300 files): nothing is lost | `test_fatdirgrow.cc` | pass |
+| S2 | P2 | The folder's sector reads as zeros with success until it is written: 1 of 41 entries is left (the picture of #540) | `test_fatdirgrow.cc` | reproduced |
+| S3 | P1 | A phase error and missing bytes are no data, a late status is not this command's; zero sectors are data; sticks whose residue, tag or write status means nothing go on working | `test_usbbot.cc` | pass |
 | S4 | P1 | Sticks in daily use work as before (mount, listing, upload, core start) | board | open |
 
 ## §3 Decision
 
-- **D1** `usb_bot.h` judges the answer to every sector read and write. Unusable = the same command again, at most three times, then an error (the volume is taken out as after
-  any other read error).
-- **D2** Some sticks send a residue that means nothing. Such a stick is recognised by data in the bytes it calls missing; from then on its residue is ignored. A foreign tag is let
-  through unless it is the one of the command before.
+- **D1** `usb_bot.h` judges the answer to every sector read and write. A read with missing bytes or a phase error = the same command again, at most three times, then an error
+  (the volume is taken out as after any other read error). A status with the tag of the command before is a late one: the driver waits for this command's own.
+- **D2** (after the review, 2026-12-28) **A stick that works today goes on working.** Some answer with a residue or a tag that means nothing. The residue is ignored once READ CAPACITY (always
+  exactly 8 bytes, before the first sector) or a read shows that the "missing" bytes were there. A stick that is always one tag behind is found out by one wait. A write that comes back
+  short with status 0 in all three tries counts, as it did before: the damage of #540 comes from reads.
 
 ## §4 Out
 
 - A reset of the stick after a phase error: the driver never had one, the third failure ends in an error.
 - FatFs's own checks of a folder before writing.
+- A stick that fills up with something else than zeros: it looks like a residue that means nothing. A stall in the data phase: an error at once, as before.
 
 ## §5 Build notes
 
